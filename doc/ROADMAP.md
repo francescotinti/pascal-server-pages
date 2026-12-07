@@ -53,7 +53,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   Esempi in `deploy/`. ⬜ Apache.
 - ✅ File di configurazione `.ini` (`--config`).
 - ✅ Pagine d'errore del sito: `404.psp`, `500.psp`.
-- ⬜ Upload di file (`multipart/form-data`) con limiti e cartella di destinazione controllata.
+- ✅ Upload di file (`multipart/form-data`): `Request.SaveFile` in una cartella fuori dalla radice
+  (`--uploads`).
 - ✅ Arresto ordinato (SIGTERM), unità systemd con utente senza privilegi (`deploy/psp.service`).
 - ⬜ Socket Unix al posto della porta TCP locale.
 - ✅ Sessioni su file (`--sessions`), per sopravvivere al riavvio.
@@ -66,7 +67,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 
 ## Fase 6 — Distribuzione e strumenti
 - ✅ Repository git (GitHub, privato) e riga di attribuzione a Pascal Script nel `README.md`.
-- ⬜ Licenza del progetto; decidere se e quando rendere pubblico il repository.
+- ⏸ Licenza del progetto: rinviata. Il progetto resta riservato (decisione dell'utente, 2026-12-07); se ne
+  riparla quando si vorrà rendere pubblico il repository.
 - ✅ Sorgente di Pascal Script: clone al commit `20c4c18` con patch (copia di Lazarus come riferimento).
 - ⬜ Seguire le pull request #313 e #324 di `remobjects/pascalscript`. La #324 è stata provata (39 test
   verdi, `Extended` e gestori di eventi corretti): quando entra, aggiornare il commit fissato e togliere la
@@ -75,8 +77,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   Actions).
 - ✅ Manuale per chi scrive pagine: `doc/MANUALE.md`.
 - ⬜ Altre piattaforme: Linux ARM64, Windows, macOS (l'interprete ha percorsi di chiamata diversi per CPU).
-- ⬜ Supporto dei file `.psp` nel plugin Active Mind Object Pascal per IntelliJ (voce di roadmap del plugin,
-  da valutare quando il formato è stabile).
+- ✅ Supporto dei file `.psp` nel plugin Active Mind Object Pascal per IntelliJ: già implementato nel plugin
+  (comunicato dall'utente il 2026-12-07; non verificato da questo progetto).
 
 ## Rischi noti
 - **Pascal Script su FPC a 64 bit** ha parti deboli (`Extended`, `array of const`, array dinamici come

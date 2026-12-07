@@ -53,6 +53,83 @@ uses
   {$ifdef unix}BaseUnix,{$endif} DateUtils;
 
 type
+  TRequestAccess = class(TRequest);
+
+{ ---------- file temporanei degli upload ----------
+
+  fcl-web li crea nella cartella temporanea comune con nomi prevedibili (CGI00000.tmp, ...) scelti
+  con un controllo "esiste?" seguito dalla creazione: due richieste insieme possono scegliere lo
+  stesso nome, e in una /tmp condivisa un altro utente può preparare un collegamento simbolico con
+  quel nome. Qui: una cartella privata (0700, creata con mkdtemp) e nomi casuali di 128 bit. }
+
+{$ifdef unix}
+function c_mkdtemp(Template: PChar): PChar; cdecl; external 'c' name 'mkdtemp';
+{$endif}
+
+var
+  UploadTempDir: string = '';
+
+function RandomTempName(const Dir, Prefix: string): string;
+var
+  F: TFileStream;
+  Buf: array[0..15] of Byte;
+  I: Integer;
+  Base: string;
+begin
+  F := TFileStream.Create('/dev/urandom', fmOpenRead or fmShareDenyNone);
+  try
+    F.ReadBuffer(Buf, SizeOf(Buf));
+  finally
+    F.Free;
+  end;
+  if Dir <> '' then
+    Base := IncludeTrailingPathDelimiter(Dir)
+  else
+    Base := GetTempDir;
+  Result := Base + Prefix;
+  for I := 0 to High(Buf) do
+    Result := Result + LowerCase(IntToHex(Buf[I], 2));
+  Result := Result + '.tmp';
+end;
+
+procedure SetupUploadTemp;
+{$ifdef unix}
+var
+  Template: string;
+begin
+  if UploadTempDir <> '' then
+    Exit;
+  Template := IncludeTrailingPathDelimiter(GetTempDir) + 'psp-upload-XXXXXX';
+  UniqueString(Template);
+  if c_mkdtemp(PChar(Template)) = nil then
+    raise Exception.Create('Impossibile creare la cartella temporanea per gli upload');
+  UploadTempDir := Template;
+  TRequest.DefaultRequestUploadDir := UploadTempDir;
+  OnGetTempFile := @RandomTempName;
+end;
+{$else}
+begin
+end;
+{$endif}
+
+procedure RemoveUploadTemp;
+var
+  Rec: TSearchRec;
+begin
+  if UploadTempDir = '' then
+    Exit;
+  if FindFirst(UploadTempDir + '/*.tmp', faAnyFile, Rec) = 0 then
+  begin
+    repeat
+      DeleteFile(UploadTempDir + '/' + Rec.Name);
+    until FindNext(Rec) <> 0;
+    FindClose(Rec);
+  end;
+  RemoveDir(UploadTempDir);
+  UploadTempDir := '';
+end;
+
+type
   THeaderAdapter = class
     Request: TRequest;
     function Lookup(const Name: string): string;
@@ -92,6 +169,7 @@ begin
   FRoot := ExcludeTrailingPathDelimiter(PspRealPath(ARoot));
   if (FRoot = '') or not DirectoryExists(FRoot) then
     raise Exception.CreateFmt('Cartella radice inesistente: %s', [ARoot]);
+  SetupUploadTemp;
   FEngine := TPspEngine.Create;
   FEngine.IncludeRoot := FRoot;
   FLogLock := TCriticalSection.Create;
@@ -223,6 +301,10 @@ begin
     CopyFields(ARequest.QueryFields, Req.Query);
     CopyFields(ARequest.ContentFields, Req.Form);
     CopyFields(ARequest.CookieFields, Req.Cookies);
+    { i file caricati stanno in file temporanei di fcl-web, cancellati a fine richiesta }
+    for I := 0 to ARequest.Files.Count - 1 do
+      Req.AddUpload(ARequest.Files[I].FieldName, ARequest.Files[I].FileName,
+        ARequest.Files[I].ContentType, ARequest.Files[I].LocalFileName, ARequest.Files[I].Size);
     Resp.StatusCode := BaseCode;
     Resp.StatusText := BaseText;
     try
@@ -355,8 +437,15 @@ begin
   LogLine(ARequest.RemoteAddress, ARequest.Method, PathInfo, AResponse.Code, GetTickCount64 - Started,
     ErrText);
   finally
+    { fcl-web non cancella da sé i file temporanei degli upload (verificato: restavano in /tmp) }
+    try
+      TRequestAccess(ARequest).DeleteTempUploadedFiles;
+    except
+    end;
     InterlockedDecrement(FActive);
   end;
 end;
 
+finalization
+  RemoveUploadTemp;
 end.

@@ -119,6 +119,40 @@ La sessione nasce alla prima scrittura. I valori sono stringhe: per i numeri, `I
 `Lock` e `Unlock` servono quando si legge un valore e lo si riscrive: senza, due richieste contemporanee si
 pestano i piedi. Se la pagina finisce o fallisce con il blocco preso, il server lo rilascia.
 
+## Caricare file
+
+```
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="token" value="<%= Session.CsrfToken %>">
+  <input type="file" name="allegato">
+</form>
+```
+
+```
+<%! var I: Integer; Nome: string; %>
+<%
+  for I := 1 to Request.FileCount do
+  begin
+    Nome := Request.SafeFileName(I);
+    if (Nome <> '') and Request.SaveFile(I, Nome) then
+      Write('Salvato ' + Server.HTMLEncode(Nome));
+  end;
+%>
+```
+
+| | |
+|---|---|
+| `Request.FileCount` | quanti file sono arrivati |
+| `Request.FileField(i)` | nome del campo del form |
+| `Request.FileName(i)` | nome dato dal browser: è testo dell'utente, va codificato e non usato come nome di file |
+| `Request.SafeFileName(i)` | lo stesso nome ridotto a lettere, cifre, `.`, `-`, `_`; può essere vuoto |
+| `Request.FileType(i)`, `Request.FileSize(i)` | tipo dichiarato dal browser (non fidarsi) e dimensione in byte |
+| `Request.SaveFile(i, 'nome')` | salva; falso se quel nome esiste già |
+
+I file finiscono nella cartella scelta da chi amministra il server (`--uploads`), fuori dal sito: una pagina
+non può decidere dove scrivere, né sovrascrivere, né rileggere ciò che ha salvato. Il nome non può finire in
+`.psp` o `.inc`. Esempio completo: `www/carica.psp`.
+
 ## Form sicuri
 
 Ogni form che modifica qualcosa porta un campo nascosto con il token della sessione, e la pagina che lo riceve

@@ -1,0 +1,38 @@
+<%!
+var
+  I: Integer;
+  Nome, Esito: string;
+%><%
+  Titolo := 'Caricare un file';
+  Esito := '';
+  if Request.ServerVariables('REQUEST_METHOD') = 'POST' then
+  begin
+    if not Session.CheckCsrf(Request.Form('token')) then
+    begin
+      Response.Status := '403 Forbidden';
+      Write('Richiesta non valida.');
+      Response.Finish;
+    end;
+    for I := 1 to Request.FileCount do
+    begin
+      { Mai il nome del client così com'è: SafeFileName lo riduce a caratteri innocui. }
+      Nome := Request.SafeFileName(I);
+      if Nome = '' then
+        Esito := Esito + '<li>Nome di file non utilizzabile.</li>'
+      else if Request.SaveFile(I, Nome) then
+        Esito := Esito + '<li>Salvato <code>' + Server.HTMLEncode(Nome) + '</code>, ' +
+          IntToStr(Request.FileSize(I)) + ' byte.</li>'
+      else
+        Esito := Esito + '<li>Esiste già un file chiamato <code>' + Server.HTMLEncode(Nome) + '</code>.</li>';
+    end;
+  end;
+%><!--#include file="parti/testa.inc"-->
+<% if Esito <> '' then begin %>
+  <ul><%= Esito %></ul>
+<% end; %>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="token" value="<%= Session.CsrfToken %>">
+    <p><input type="file" name="allegato"> <button>Carica</button></p>
+  </form>
+  <p><small>Il server salva i file solo se è stato avviato con <code>--uploads=CARTELLA</code>.</small></p>
+<!--#include file="parti/piede.inc"-->

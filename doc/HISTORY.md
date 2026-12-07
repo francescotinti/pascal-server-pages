@@ -4,6 +4,26 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Upload di file
+- Form `multipart/form-data`: la pagina vede i file con `Request.FileCount`, `FileField(i)`, `FileName(i)`,
+  `FileType(i)`, `FileSize(i)` e li salva con `Request.SaveFile(i, nome)`.
+- Dove si salva lo decide il server, non la pagina: `--uploads=CARTELLA`, che **deve stare fuori dalla
+  radice** (rifiutata all'avvio altrimenti), così un file caricato non può essere né eseguito né servito.
+  Senza l'opzione `SaveFile` è un errore.
+- Nomi: solo lettere, cifre, `.`, `-`, `_`; mai punto iniziale, mai `.psp` o `.inc`, al più 100 caratteri.
+  `Request.SafeFileName(i)` riduce il nome del client a questa forma (o a vuoto). Non si sovrascrive mai:
+  `SaveFile` restituisce falso se il nome esiste, anche come collegamento simbolico. File creati con
+  permessi 0640.
+- **Due difetti di fcl-web aggirati**: i file temporanei degli upload non venivano mai cancellati (ora a fine
+  richiesta); venivano creati in `/tmp` con nomi prevedibili scelti in modo non sicuro fra thread e fra
+  utenti (ora in una cartella privata 0700 con nomi casuali, rimossa all'arresto).
+- Il tetto resta `--max-request` (1 MB se non indicato): per file più grandi va alzato, insieme a
+  `client_max_body_size` di nginx.
+- Esempio `www/carica.psp`. Test: 75. Dal vivo: 24 upload in parallelo identici all'originale, nessun
+  temporaneo rimasto, nome `../../foto.bin` salvato come `foto.bin`, `cattiva.psp` rifiutata.
+- Deciso dall'utente: il progetto resta riservato, la licenza è rinviata. Il plugin Active Mind supporta già
+  i file `.psp`.
+
 ### Documentazione allineata
 - `pascalscript.md`, «Architettura proposta»: tolta l'indicazione «FastCGI in produzione», superata dal
   limite trovato nel blocco D (una richiesta alla volta); ora dice `pspd` dietro proxy HTTP.

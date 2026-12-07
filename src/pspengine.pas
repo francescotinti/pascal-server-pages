@@ -25,12 +25,20 @@ const
 type
   TPspHeaderLookup = function(const Name: string): string of object;
 
+  { Un file caricato con un form multipart: sta in TempPath finché dura la richiesta. }
+  TPspUpload = record
+    FieldName, FileName, ContentType, TempPath: string;
+    Size: Int64;
+  end;
+
   { Ciò che la pagina può leggere della richiesta. Le liste sono nome=valore. }
   TPspRequest = class
   public
     Method, URL, PathInfo, QueryStringRaw, RemoteAddr: string;
     Query, Form, Cookies, Headers: TStringList;
     HeaderLookup: TPspHeaderLookup;
+    Uploads: array of TPspUpload;
+    procedure AddUpload(const AFieldName, AFileName, AContentType, ATempPath: string; ASize: Int64);
     constructor Create;
     destructor Destroy; override;
     function Header(const Name: string): string;
@@ -68,6 +76,7 @@ type
     FMaxCachedPages: Integer;
     FSerializeCompile: Boolean;
     FIncludeRoot: string;
+    FUploadDir: string;
     FApplication: TObject;
     function GetSessionTimeoutSecs: Integer;
     procedure SetSessionTimeoutSecs(AValue: Integer);
@@ -105,6 +114,10 @@ type
     { Cartella (percorso reale) entro cui devono stare i file inclusi con <!--#include-->, e a cui
       si riferisce virtual="...". Vuota: la cartella della pagina. }
     property IncludeRoot: string read FIncludeRoot write FIncludeRoot;
+    { Cartella in cui Request.SaveFile salva i file caricati. Vuota: salvare non è permesso.
+      Deve stare FUORI dalla radice delle pagine: ciò che un visitatore carica non deve poter
+      essere né eseguito né servito dal server. }
+    property UploadDir: string read FUploadDir write FUploadDir;
     { Sessioni su file, per sopravvivere al riavvio. Il salvataggio è atomico. LoadSessions
       restituisce quante ne ha caricate e solleva un'eccezione se il file è malformato. }
     procedure SaveSessions(const FileName: string);
@@ -140,6 +153,20 @@ begin
   Cookies.Free;
   Headers.Free;
   inherited;
+end;
+
+procedure TPspRequest.AddUpload(const AFieldName, AFileName, AContentType, ATempPath: string;
+  ASize: Int64);
+var
+  N: Integer;
+begin
+  N := Length(Uploads);
+  SetLength(Uploads, N + 1);
+  Uploads[N].FieldName := AFieldName;
+  Uploads[N].FileName := AFileName;
+  Uploads[N].ContentType := AContentType;
+  Uploads[N].TempPath := ATempPath;
+  Uploads[N].Size := ASize;
 end;
 
 function TPspRequest.Header(const Name: string): string;
@@ -849,6 +876,13 @@ type
     function QueryItem(const Name: string; Index: Integer): string;
     function FormCount(const Name: string): Integer;
     function FormItem(const Name: string; Index: Integer): string;
+    function FileCount: Integer;
+    function FileField(Index: Integer): string;
+    function FileName(Index: Integer): string;
+    function FileType(Index: Integer): string;
+    function FileSize(Index: Integer): Integer;
+    function SafeFileName(Index: Integer): string;
+    function SaveFile(Index: Integer; const Name: string): Boolean;
     function QueryString(const Name: string): string;
     function Form(const Name: string): string;
     function Cookies(const Name: string): string;
@@ -888,6 +922,7 @@ type
     Response: TPspResponse;
     Sessions: TSessionStore;
     App: TApplicationStore;
+    UploadDir: string;
     { quante volte questa esecuzione ha preso Application.Lock senza rilasciarlo }
     AppLocks: Integer;
     SessionId: string;
@@ -1000,6 +1035,156 @@ function TScriptRequest.FormItem(const Name: string; Index: Integer): string;
 begin
   Result := ItemNamed(Ctx.Request.Form, Name, Index);
 end;
+
+{ ---------- file caricati. Gli indici partono da 1. ---------- }
+
+const
+  MaxUploadNameLen = 100;
+
+function UploadAt(Ctx: TRunContext; Index: Integer): TPspUpload;
+begin
+  if (Index < 1) or (Index > Length(Ctx.Request.Uploads)) then
+    raise Exception.CreateFmt('Request: nessun file caricato con indice %d', [Index]);
+  Result := Ctx.Request.Uploads[Index - 1];
+end;
+
+{ Nome con cui un file può essere salvato: lettere, cifre, punto, trattino, trattino basso; non
+  comincia con un punto; non è una pagina né un file da includere. }
+function ValidUploadName(const Name: string): Boolean;
+var
+  I: Integer;
+  Ext: string;
+begin
+  Result := (Name <> '') and (Length(Name) <= MaxUploadNameLen) and (Name[1] <> '.');
+  if not Result then
+    Exit;
+  for I := 1 to Length(Name) do
+    if not (Name[I] in ['A'..'Z', 'a'..'z', '0'..'9', '.', '-', '_']) then
+      Exit(False);
+  Ext := LowerCase(ExtractFileExt(Name));
+  Result := (Ext <> '.psp') and (Ext <> '.inc');
+end;
+
+function TScriptRequest.FileCount: Integer;
+begin
+  Result := Length(Ctx.Request.Uploads);
+end;
+
+function TScriptRequest.FileField(Index: Integer): string;
+begin
+  Result := UploadAt(Ctx, Index).FieldName;
+end;
+
+{ Il nome dato dal client, senza cartelle. Viene dall'utente: da codificare prima di scriverlo, e
+  mai da usare così com'è come nome di file (per quello c'è SafeFileName). }
+function TScriptRequest.FileName(Index: Integer): string;
+var
+  I: Integer;
+begin
+  Result := UploadAt(Ctx, Index).FileName;
+  for I := Length(Result) downto 1 do
+    if Result[I] in ['/', '\'] then
+    begin
+      Delete(Result, 1, I);
+      Break;
+    end;
+end;
+
+function TScriptRequest.FileType(Index: Integer): string;
+begin
+  Result := UploadAt(Ctx, Index).ContentType;
+end;
+
+function TScriptRequest.FileSize(Index: Integer): Integer;
+var
+  Size: Int64;
+begin
+  Size := UploadAt(Ctx, Index).Size;
+  if Size > MaxInt then
+    Size := MaxInt;
+  Result := Size;
+end;
+
+{ Il nome del client ridotto a un nome accettato da SaveFile: i caratteri non ammessi diventano
+  "_". Può risultare vuoto (e allora SaveFile lo rifiuta): la pagina deve prevederlo. }
+function TScriptRequest.SafeFileName(Index: Integer): string;
+var
+  I: Integer;
+  Ext: string;
+begin
+  Result := FileName(Index);
+  for I := 1 to Length(Result) do
+    if not (Result[I] in ['A'..'Z', 'a'..'z', '0'..'9', '.', '-', '_']) then
+      Result[I] := '_';
+  while (Result <> '') and (Result[1] = '.') do
+    Delete(Result, 1, 1);
+  if Length(Result) > MaxUploadNameLen then
+  begin
+    Ext := ExtractFileExt(Result);
+    if Length(Ext) > 10 then
+      Ext := '';
+    Result := Copy(Result, 1, MaxUploadNameLen - Length(Ext)) + Ext;
+  end;
+  if not ValidUploadName(Result) then
+    Result := '';
+end;
+
+{ Salva il file caricato nella cartella degli upload con il nome dato. Falso se un file con quel
+  nome c'è già (non si sovrascrive mai). Errore se il nome non è ammesso o se il server non ha una
+  cartella per gli upload. }
+function TScriptRequest.SaveFile(Index: Integer; const Name: string): Boolean;
+{$ifdef unix}
+var
+  U: TPspUpload;
+  Dest: string;
+  Src, Dst: cint;
+  Buf: array[0..65535] of Byte;
+  N: TSsize;
+  Ok: Boolean;
+begin
+  U := UploadAt(Ctx, Index);
+  if Ctx.UploadDir = '' then
+    raise Exception.Create('Request.SaveFile: il server non ha una cartella per i file caricati');
+  if not ValidUploadName(Name) then
+    raise Exception.Create('Request.SaveFile: nome di file non ammesso');
+  Dest := Ctx.UploadDir + '/' + Name;
+  Src := fpOpen(U.TempPath, O_RDONLY);
+  if Src < 0 then
+    raise Exception.Create('Request.SaveFile: file caricato non più disponibile');
+  try
+    { O_EXCL: la creazione fallisce se il nome esiste, anche come collegamento simbolico }
+    Dst := fpOpen(Dest, O_WRONLY or O_CREAT or O_EXCL, &640);
+    if Dst < 0 then
+    begin
+      if fpGetErrno = ESysEEXIST then
+        Exit(False);
+      raise Exception.Create('Request.SaveFile: impossibile creare il file');
+    end;
+    Ok := False;
+    try
+      repeat
+        N := fpRead(Src, Buf, SizeOf(Buf));
+        if (N > 0) and (fpWrite(Dst, Buf, N) <> N) then
+          N := -1;
+      until N <= 0;
+      Ok := N = 0;
+    finally
+      fpClose(Dst);
+      if not Ok then
+        fpUnlink(Dest);
+    end;
+    if not Ok then
+      raise Exception.Create('Request.SaveFile: scrittura non riuscita');
+    Result := True;
+  finally
+    fpClose(Src);
+  end;
+end;
+{$else}
+begin
+  raise Exception.Create('Request.SaveFile: non disponibile su questa piattaforma');
+end;
+{$endif}
 
 function TScriptRequest.QueryString(const Name: string): string;
 begin
@@ -1359,6 +1544,13 @@ begin
   C.RegisterMethod('function QueryItem(const Name: string; Index: Integer): string');
   C.RegisterMethod('function FormCount(const Name: string): Integer');
   C.RegisterMethod('function FormItem(const Name: string; Index: Integer): string');
+  C.RegisterMethod('function FileCount: Integer');
+  C.RegisterMethod('function FileField(Index: Integer): string');
+  C.RegisterMethod('function FileName(Index: Integer): string');
+  C.RegisterMethod('function FileType(Index: Integer): string');
+  C.RegisterMethod('function FileSize(Index: Integer): Integer');
+  C.RegisterMethod('function SafeFileName(Index: Integer): string');
+  C.RegisterMethod('function SaveFile(Index: Integer; const Name: string): Boolean');
   C.RegisterProperty('Item', 'string string', iptR);
   C.SetDefaultPropery('Item');
 
@@ -1417,6 +1609,13 @@ begin
   C.RegisterMethod(@TScriptRequest.QueryItem, 'QUERYITEM');
   C.RegisterMethod(@TScriptRequest.FormCount, 'FORMCOUNT');
   C.RegisterMethod(@TScriptRequest.FormItem, 'FORMITEM');
+  C.RegisterMethod(@TScriptRequest.FileCount, 'FILECOUNT');
+  C.RegisterMethod(@TScriptRequest.FileField, 'FILEFIELD');
+  C.RegisterMethod(@TScriptRequest.FileName, 'FILENAME');
+  C.RegisterMethod(@TScriptRequest.FileType, 'FILETYPE');
+  C.RegisterMethod(@TScriptRequest.FileSize, 'FILESIZE');
+  C.RegisterMethod(@TScriptRequest.SafeFileName, 'SAFEFILENAME');
+  C.RegisterMethod(@TScriptRequest.SaveFile, 'SAVEFILE');
   C.RegisterPropertyHelper(@RequestItemR, nil, 'ITEM');
 
   C := Result.Add2(TScriptResponse, 'TPSPRESPONSE');
@@ -1766,6 +1965,7 @@ begin
     Ctx.Response := Response;
     Ctx.Sessions := Sessions;
     Ctx.App := App;
+    Ctx.UploadDir := Engine.UploadDir;
     Ctx.MaxOutput := Engine.MaxOutputBytes;
     Ctx.SessionId := Request.Cookies.Values[PspSessionCookie];
     { un identificativo sconosciuto o scaduto non viene mai adottato }

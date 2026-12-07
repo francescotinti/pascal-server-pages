@@ -111,6 +111,8 @@ type
     procedure SessionFileMalformedLoadsNothing;
     procedure ConfigFileBecomesOptions;
     procedure ServerOptionsAreValidated;
+    procedure UploadIsDescribedAndSaved;
+    procedure UploadNamesAreConfined;
   end;
 
 { TTranslateTest }
@@ -1587,6 +1589,149 @@ begin
   AssertFalse(Build(['--port'], Port));
   AssertFalse(Build(['file.txt'], Port));
   AssertFalse(Build(['--root=/non/esiste'], Port));
+end;
+
+function ReadWholeFile(const FileName: string): string;
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
+  try
+    SetLength(Result, F.Size);
+    if F.Size > 0 then
+      F.ReadBuffer(Result[1], F.Size);
+  finally
+    F.Free;
+  end;
+end;
+
+procedure TEngineTest.UploadIsDescribedAndSaved;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Info: TSearchRec;
+begin
+  WritePage('tmp/CGI001', 'contenuto'#0'binario'#255);
+  ForceDirectories(FDir + '/caricati');
+  FEngine.UploadDir := FDir + '/caricati';
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.AddUpload('allegato', 'C:\Documenti\relazione finale (1).PDF', 'application/pdf',
+      FDir + '/tmp/CGI001', 18);
+    FEngine.RenderSource(
+      '<%= Request.FileCount %>|<%= Request.FileField(1) %>|<%= Request.FileName(1) %>|<%= Request.FileType(1) %>|' +
+      '<%= Request.FileSize(1) %>|<%= Request.SafeFileName(1) %>|' +
+      '<%= Request.SaveFile(1, Request.SafeFileName(1)) %>|<%= Request.SaveFile(1, Request.SafeFileName(1)) %>',
+      'test.psp', Req, Resp);
+    AssertEquals('1|allegato|relazione finale (1).PDF|application/pdf|18|relazione_finale__1_.PDF|True|False',
+      Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  AssertEquals('contenuto'#0'binario'#255, ReadWholeFile(FDir + '/caricati/relazione_finale__1_.PDF'));
+  {$ifdef unix}
+  AssertEquals(0, FindFirst(FDir + '/caricati/relazione_finale__1_.PDF', faAnyFile, Info));
+  AssertEquals('non eseguibile', 0, Info.Mode and &111);
+  FindClose(Info);
+  {$endif}
+  AssertEquals('0', Render('<%= Request.FileCount %>'));
+  ExpectError('<%= Request.FileName(1) %>', pekRuntime, -1, -1);
+end;
+
+procedure TEngineTest.UploadNamesAreConfined;
+
+  procedure Refused(const Name: string);
+  var
+    Req: TPspRequest;
+    Resp: TPspResponse;
+    Raised: Boolean;
+  begin
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Raised := False;
+    try
+      Req.AddUpload('f', 'x.txt', 'text/plain', FDir + '/tmp/CGI002', 3);
+      Req.Query.Add('n=' + Name);
+      try
+        FEngine.RenderSource('<% Request.SaveFile(1, Request.QueryString(''n'')); %>', 'test.psp', Req, Resp);
+      except
+        on E: EPspError do
+          Raised := E.Kind = pekRuntime;
+      end;
+    finally
+      Req.Free;
+      Resp.Free;
+    end;
+    AssertTrue('nome da rifiutare: ' + Name, Raised);
+  end;
+
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Rec: TSearchRec;
+  Found: Integer;
+begin
+  WritePage('tmp/CGI002', 'abc');
+  ForceDirectories(FDir + '/caricati');
+  { senza cartella configurata non si salva nulla }
+  Refused('buono.txt');
+  FEngine.UploadDir := FDir + '/caricati';
+  Refused('');
+  Refused('../fuori.txt');
+  Refused('sotto/dentro.txt');
+  Refused('/etc/cron.d/x');
+  Refused('.htaccess');
+  Refused('pagina.psp');
+  Refused('Pagina.PSP');
+  Refused('parte.inc');
+  Refused('nome con spazi.txt');
+  Refused('a'#0'.txt');
+  Refused('è.txt');
+  Refused(StringOfChar('a', 101));
+  {$ifdef unix}
+  { un collegamento simbolico già presente con quel nome non viene seguito }
+  fpSymlink(PChar(FDir + '/bersaglio.txt'), PChar(FDir + '/caricati/link.txt'));
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.AddUpload('f', 'x.txt', 'text/plain', FDir + '/tmp/CGI002', 3);
+    FEngine.RenderSource('<%= Request.SaveFile(1, ''link.txt'') %>', 'test.psp', Req, Resp);
+    AssertEquals('False', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  AssertFalse(FileExists(FDir + '/bersaglio.txt'));
+  {$endif}
+  { nella cartella non è stato creato nulla oltre al collegamento }
+  Found := 0;
+  if FindFirst(FDir + '/caricati/*', faAnyFile, Rec) = 0 then
+  begin
+    repeat
+      if (Rec.Name <> '.') and (Rec.Name <> '..') and (Rec.Name <> 'link.txt') then
+        Inc(Found);
+    until FindNext(Rec) <> 0;
+    FindClose(Rec);
+  end;
+  AssertEquals(0, Found);
+  { nomi di client ostili diventano nomi innocui, o vuoti }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.AddUpload('f', '../../etc/passwd', '', '', 0);
+    Req.AddUpload('f', '...', '', '', 0);
+    Req.AddUpload('f', 'shell.psp', '', '', 0);
+    Req.AddUpload('f', StringOfChar('x', 300) + '.jpeg', '', '', 0);
+    FEngine.RenderSource(
+      '<%= Request.SafeFileName(1) %>|<%= Request.SafeFileName(2) %>|<%= Request.SafeFileName(3) %>|<%= Length(Request.SafeFileName(4)) %>|<%= Copy(Request.SafeFileName(4), 96, 5) %>',
+      'test.psp', Req, Resp);
+    AssertEquals('passwd|||100|.jpeg', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
 end;
 
 var

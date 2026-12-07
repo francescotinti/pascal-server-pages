@@ -56,7 +56,8 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
 - **Difetti di fcl-web 3.2.3 aggirati** (in `pspd.pas`, `pspfcgi.pas`, `pspserve.pas`, con il motivo nel
   codice): `Application.Terminate` non sblocca la `accept` se `localhost` si risolve in `::1`; una `accept`
   interrotta da un segnale fa riaprire il socket; il FastCGI scrive l'indirizzo di ascolto con i byte
-  invertiti (bind fallisce) e serve una sola connessione alla volta.
+  invertiti (bind fallisce) e serve una sola connessione alla volta; i file temporanei degli upload non
+  vengono cancellati e hanno nomi prevedibili in `/tmp`.
 - **Limiti trovati su x86-64**:
   - le funzioni d'appoggio di una proprietà (`RegisterPropertyHelper`) vanno registrate subito dopo la
     `Add2` della loro classe, altrimenti il bytecode non si carica («Cannot Import …»);
@@ -124,7 +125,7 @@ riga di comando prevale; esempio in `deploy/psp.ini`), `--sessions=FILE` (sessio
 e all'arresto, ricaricate all'avvio), `--root`, `--port`, `--dev` (mostra
 al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
 `--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64), `--max-request=KB` (default 1024),
-`--max-fields=N` (default 1000), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
+`--max-fields=N` (default 1000), `--uploads=CARTELLA`, `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
 il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richiesta).
 
 **Cosa c'è**
@@ -143,7 +144,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
   produzione, dietro un proxy.
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
-- `tests/psptests.pas` — 73 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+- `tests/psptests.pas` — 75 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 
@@ -170,7 +171,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 
 | Oggetto | Membri |
 |---|---|
-| `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
+| `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
 | `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `Expires := minuti` (0 = `no-store`) |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)` |
 | `Session` | `Session['n']` in lettura e scrittura (stringhe), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
@@ -194,6 +195,13 @@ restituito come sorgente.
 si perdono al riavvio). Scadenza 20 minuti dall'ultimo uso, create alla prima scrittura. Cookie `PSPSESSIONID` di 128 bit da `/dev/urandom`, `HttpOnly`, `SameSite=Lax`. Un identificativo
 presentato dal client ma sconosciuto al server non viene mai adottato. Al più 10 000 sessioni e 64 KB di
 dati ciascuna; al tetto le sessioni vive restano e la richiesta in più riceve un errore.
+
+**Upload**: i file di un form `multipart/form-data` si salvano con `Request.SaveFile(i, nome)` nella
+cartella data con `--uploads=CARTELLA`, che deve stare fuori dalla radice. Nomi ristretti a lettere, cifre,
+`.`, `-`, `_` (mai `.psp`/`.inc`, mai punto iniziale); nessuna sovrascrittura. Il nome dato dal client
+(`FileName`) è testo dell'utente: si scrive con `HTMLEncode` e non si usa come nome di file — per quello c'è
+`SafeFileName`. Le pagine non possono rileggere i file salvati: per servirli serve una `location` di nginx
+su quella cartella. Tetto di dimensione: `--max-request`.
 
 **Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se ci sono, sostituiscono le risposte
 generiche (con `--dev` il dettaglio dell'errore ha la precedenza). Ricevono la richiesta originale:
@@ -235,7 +243,8 @@ verso l'esterno) → 404.
 - `deploy/psp.service` installato come servizio di sistema (provate solo le restrizioni, su un servizio
   utente transitorio); Apache; socket Unix.
 - L'integrazione continua usa il Free Pascal di Ubuntu (3.2.2), qui c'è il 3.2.3.
-- Upload di file, `Response.Flush`, `global.asa`, accesso ai dati: vedi `ROADMAP.md`.
+- `Response.Flush`, `global.asa`, accesso ai dati: vedi `ROADMAP.md`.
+- Upload via `pspfcgi` (provato solo con `pspd`).
 - `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono, fino al limite di
   tempo di quella pagina (5 s): l'attesa non è contata nel loro limite di tempo se avviene dentro la chiamata.
 - Valori di sessione diversi da stringhe.
@@ -302,5 +311,6 @@ verso l'esterno) → 404.
 
 ## Rapporto con il plugin IntelliJ
 
-Nessuno, per ora. Un eventuale supporto dell'editor ai file `.psp` (Pascal dentro HTML) sarebbe una voce di
-roadmap del plugin a sé, da valutare solo quando questo progetto esiste e il formato delle pagine è stabile.
+Il plugin Active Mind Object Pascal supporta già i file `.psp` (comunicato dall'utente il 2026-12-07; lo
+sviluppo è avvenuto nel repository del plugin, non qui). Quando il formato delle pagine cambia — nuovi tipi
+di blocco, direttive, oggetti — va segnalato a chi mantiene il plugin.

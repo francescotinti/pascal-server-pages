@@ -14,7 +14,7 @@ const
   PspOptionsHelp =
     '[--config=FILE] [--root=CARTELLA] [--port=N] [--dev] [--no-cache] [--quiet] ' +
     '[--time-limit=MS] [--memory-limit=MB] [--max-request=KB] [--max-fields=N] ' +
-    '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE]';
+    '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA]';
 
 type
   TPspStopProc = procedure of object;
@@ -55,7 +55,7 @@ procedure PspReadConfig(const FileName: string; Args: TStrings);
 implementation
 
 uses
-  {$ifdef unix}BaseUnix,{$endif} IniFiles;
+  {$ifdef unix}BaseUnix,{$endif} IniFiles, psppaths;
 
 const
   Flags: array[0..4] of string = ('dev', 'no-cache', 'quiet', 'trust-proxy', 'help');
@@ -275,7 +275,7 @@ end;
 procedure TPspServer.Apply(Args: TStrings);
 var
   I: Integer;
-  Name, Value: string;
+  Name, Value, Dir: string;
 begin
   for I := 0 to Args.Count - 1 do
   begin
@@ -299,6 +299,16 @@ begin
       FHandler.OpenLog(Value)
     else if Name = 'sessions' then
       FSessionFile := Value
+    else if Name = 'uploads' then
+    begin
+      { fuori dalla radice: un file caricato non deve poter essere eseguito né servito }
+      Dir := ExcludeTrailingPathDelimiter(PspRealPath(Value));
+      if (Dir = '') or not DirectoryExists(Dir) then
+        raise Exception.Create('--uploads: cartella inesistente: ' + Value);
+      if (Dir = FHandler.Root) or PspIsUnder(FHandler.Root, Dir) or PspIsUnder(Dir, FHandler.Root) then
+        raise Exception.Create('--uploads: la cartella deve stare fuori dalla radice delle pagine');
+      FHandler.Engine.UploadDir := Dir;
+    end
     else if Name = 'trust-proxy' then
       FHandler.TrustProxy := True
     else if Name = 'no-cache' then
