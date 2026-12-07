@@ -4,6 +4,20 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Resti della compatibilità ASP: valori tipizzati e `global.psp`
+- **`Session` e `Application` tengono anche interi, reali e booleani**, non solo stringhe:
+  `Session['n'] := Session['n'] + 1` funziona senza conversioni. I tipi sopravvivono al salvataggio delle
+  sessioni su file. Un valore mai scritto resta la stringa vuota. Le pagine già scritte con `IntToStr` e
+  `StrToIntDef` continuano a funzionare (gli 80 test precedenti sono passati senza modifiche). Limite
+  dell'interprete: interi oltre i 32 bit non sono affidabili.
+- **`global.psp`** nella radice: eseguita una volta all'avvio del server (l'`Application_OnStart` di
+  `global.asa`), per riempire `Application` e creare le tabelle. Non è mai servita a un visitatore (404,
+  anche tramite collegamento simbolico). Se fallisce il server non parte ed esce con 1.
+- Non fatti, con il motivo: `Response.Flush`/`Buffer` (fcl-web manda la risposta tutta alla fine: servirebbe
+  riscrivere l'invio); `Session_OnStart`; direttive `<%@ … %>` (in ASP scelgono linguaggio e codifica, qui
+  fissi: Pascal e UTF-8).
+- Test: 82, verdi su entrambi gli interpreti.
+
 ### Accesso ai dati: SQLite (inizio della fase 5)
 - Nuova unità `pspdb.pas` sopra SQLdb e oggetto `DB` per le pagine: `Prepare(base, sql)`, `Param(nome,
   valore)`, `ParamNull`, `Execute` (righe toccate), `EOF`/`Next`/`Field`/`FieldInt`/`FieldFloat`/

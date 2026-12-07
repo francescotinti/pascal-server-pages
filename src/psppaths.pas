@@ -21,6 +21,10 @@ type
 { Percorso reale; '' se il file non esiste. }
 function PspRealPath(const Path: string): string;
 
+const
+  { Pagina eseguita una volta all'avvio del server, se esiste nella radice (il global.asa di ASP). }
+  PspGlobalPage = 'global.psp';
+
 { Root dev'essere già un percorso reale senza barra finale. }
 function PspIsUnder(const Root, Full: string): Boolean;
 
@@ -138,7 +142,12 @@ begin
     Exit;
   Ext := ExtractFileExt(Full);
   if Ext = '.psp' then
-    Exit(pkPage);
+  begin
+    { global.psp della radice è il codice d'avvio del sito: lo esegue il server, non un visitatore }
+    if Full <> Root + '/' + PspGlobalPage then
+      Result := pkPage;
+    Exit;
+  end;
   Mime := PspMimeType(LowerCase(Ext));
   if Mime <> '' then
     Result := pkStatic;

@@ -104,7 +104,9 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 | `Session.CsrfToken`, `Session.CheckCsrf(v)` | protezione dei form, vedi sotto |
 | `Session.Regenerate` | nuovo identificativo, stessi dati: da chiamare dopo un login riuscito |
 
-La sessione nasce alla prima scrittura. I valori sono stringhe: per i numeri, `IntToStr` e `StrToIntDef`.
+La sessione nasce alla prima scrittura. I valori possono essere stringhe, interi, reali o booleani, e
+tornano con il loro tipo: `Session['visite'] := Session['visite'] + 1`. Un valore mai scritto è la stringa
+vuota: prima di farci dei conti va inizializzato (o letto con `StrToIntDef(Session['x'], 0)`).
 
 ### Application — dati condivisi da tutti
 
@@ -202,6 +204,22 @@ Tre cose da sapere:
 
 Esempio completo: `www/messaggi.psp`.
 
+## Codice all'avvio del sito
+
+Se nella radice c'è un file `global.psp`, il server lo esegue una volta sola, prima di accettare richieste.
+Serve a preparare ciò che le pagine si aspettano di trovare:
+
+```
+<%
+  Application['visite'] := 0;
+  DB.Prepare('messaggi', 'create table if not exists messaggi (id integer primary key, testo text)');
+  DB.Execute;
+%>
+```
+
+Nessun visitatore può richiederla, e ciò che scrive non va da nessuna parte. Se contiene un errore il
+server non parte e lo dice.
+
 ## Form sicuri
 
 Ogni form che modifica qualcosa porta un campo nascosto con il token della sessione, e la pagina che lo riceve
@@ -267,6 +285,7 @@ Senza `--dev` il visitatore vede un 500 generico e il dettaglio va nel registro 
 | `Response.End` | `Response.Finish` |
 | `Response.Cookies("n") = "v"` | `Response.Cookies['n'] := 'v'` |
 | `<% If x Then %>…<% End If %>` | `<% if x then begin %>…<% end; %>` |
-| valori di ogni tipo in `Session` | solo stringhe |
+| valori di ogni tipo in `Session` | stringhe, interi, reali, booleani |
+| `global.asa`, `Application_OnStart` | `global.psp` nella radice |
 | `ADODB.Connection`, `Recordset` | oggetto `DB`, solo con parametri |
 | `Server.CreateObject`, `Server.MapPath`, accesso ai file | non disponibili |

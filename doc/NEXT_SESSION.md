@@ -5,19 +5,14 @@ Aggiornato il 2026-12-07.
 ## Sessione in corso (1) — 2026-12-07
 
 Fatto (dettagli in `HISTORY.md`):
-- [x] Esperimenti di fattibilità: Pascal Script con FPC, perdite di memoria, server fcl-web minimo.
-- [x] Traduttore, motore con cache, server `pspd`; oggetti in stile ASP; limiti di tempo, memoria e output.
-- [x] `<%= %>` senza codifica, come in ASP.
-- [x] Documentazione in `doc/`; progetto su GitHub (privato):
-      https://github.com/francescotinti/pascal-server-pages
-- [x] Sorgente di Pascal Script: clone con patch. Pull request #324 provata, non adottata finché non entra.
-- [x] Piano in cinque blocchi, tutto fatto:
-  - [x] **A** robustezza e sicurezza;
-  - [x] **B** file statici;
-  - [x] **C** inclusioni, `Application`, completamento degli oggetti, `doc/MANUALE.md`;
-  - [x] **D** configurazione, sessioni su file, arresto ordinato, pagine d'errore, FastCGI, `deploy/`,
-        `heaptrc`, verifica di durata;
-  - [x] **E** `build.sh --fetch`, integrazione continua.
+- [x] Esperimenti di fattibilità; traduttore, motore con cache, server `pspd`; oggetti in stile ASP; limiti.
+- [x] Piano in cinque blocchi (A–E): robustezza, file statici, inclusioni e oggetti, messa in servizio
+      dietro nginx, integrazione continua.
+- [x] Upload di file (`Request.SaveFile`, `--uploads`).
+- [x] Accesso ai dati su SQLite (oggetto `DB`, `--db`), solo query parametrizzate.
+- [x] `Session`/`Application` con valori tipizzati; `global.psp`.
+- [x] Deciso dall'utente: il progetto resta riservato e la licenza è rinviata; il plugin Active Mind supporta
+      già i file `.psp`.
 
 Ancora da fare in questa sessione: niente di aperto.
 
@@ -25,18 +20,22 @@ Ancora da fare in questa sessione: niente di aperto.
 
 Per ripartire (a fine lavoro: commit e `git push`):
 
-    ./build.sh --fetch && ~/.cache/psp/build/main/psptests --all --format=plain     # attesi 73 test verdi
-    ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
+    ./build.sh --fetch && ~/.cache/psp/build/main/psptests --all --format=plain     # attesi 82 test verdi
+    ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev \
+        --db=messaggi=$HOME/.cache/psp/messaggi.sqlite --uploads=$HOME/.cache/psp/uploads
 
 Attività proposte, in ordine (da confermare con l'utente):
 1. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate; in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
-2. Upload di file (`multipart/form-data`) con limiti e cartella di destinazione controllata.
-3. Accesso ai dati (fase 5): SQLdb con sole query parametrizzate e connessioni definite nella configurazione.
-4. Resti della fase 3: valori di sessione non stringa, `Response.Flush`, equivalente di `global.asa`,
-   direttive `<%@ … %>`.
-5. Installazione vera come servizio di sistema su una macchina di prova, e carico di più ore.
+2. Un primo sito vero scritto in PSP, per scoprire che cosa manca nell'uso reale.
+3. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
+4. Dati: PostgreSQL o MySQL se servono; basi in sola lettura; riuso delle connessioni; interruzione delle
+   query lente.
+5. Leggere dalle pagine i file caricati (oggi si salvano ma si servono solo con una `location` di nginx).
+6. `Response.Flush`; codice all'avvio di ogni sessione.
+7. Altre piattaforme (ARM64, Windows, macOS).
 
-Decisioni da chiedere all'utente:
-- Licenza del progetto, e se il repository deve diventare pubblico (oggi è privato).
-- Quale delle attività 2–4 viene prima: dipende dal primo sito che si vuole fare con PSP.
+Da segnalare a chi mantiene il plugin Active Mind (il formato è cresciuto dopo il suo supporto ai `.psp`):
+direttiva `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`,
+`Response`, `Server`, `Session`, funzioni `Now`, `Date`, `FormatDateTime`, `ParseDateTime`, `FormatFloat`,
+`Utf8Length`, `Utf8Copy`. L'elenco completo è in `MANUALE.md`.

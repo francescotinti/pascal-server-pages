@@ -368,6 +368,18 @@ begin
       on E: Exception do
         WriteLn(StdErr, E.Message, ' (si parte senza sessioni)');
     end;
+  { Codice d'avvio del sito: tipicamente riempie Application e crea le tabelle. Se fallisce il
+    server non parte: un sito avviato a metà è peggio di un sito fermo. }
+  if FileExists(FHandler.Root + '/' + PspGlobalPage) then
+    try
+      FHandler.Engine.Render(FHandler.Root + '/' + PspGlobalPage);
+    except
+      on E: Exception do
+      begin
+        WriteLn(StdErr, PspGlobalPage, ' è fallita, il server non parte: ', E.Message);
+        Halt(1);
+      end;
+    end;
   InstallSignals;
   FWatcher := TWatcher.Create(True);
   TWatcher(FWatcher).Server := Self;

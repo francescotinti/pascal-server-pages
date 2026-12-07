@@ -146,7 +146,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
   produzione, dietro un proxy.
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
-- `tests/psptests.pas` — 80 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+- `tests/psptests.pas` — 82 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 
@@ -176,9 +176,9 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 | `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
 | `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `Expires := minuti` (0 = `no-store`) |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)` |
-| `Session` | `Session['n']` in lettura e scrittura (stringhe), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
+| `Session` | `Session['n']` in lettura e scrittura (stringhe, interi, reali, booleani), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
 | `DB` | `Prepare('base', sql)`, `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
-| `Application` | `Application['n']` in lettura e scrittura (stringhe, 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
+| `Application` | `Application['n']` in lettura e scrittura (stringhe, interi, reali, booleani; 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
 
 In più `Write(x)`, forma breve di `Response.Write(x)`, e le funzioni `Now`, `Date`, `FormatDateTime(f, d)`,
 `ParseDateTime(f, s)`, `FormatFloat(f, x)`, `Utf8Length(s)`, `Utf8Copy(s, da, quanti)`. Guida completa in
@@ -212,6 +212,10 @@ oppure il ciclo `while not DB.EOF do … DB.Next`. Un'istruzione con un apice è
 solo come parametri. Senza `BeginTransaction` ogni `Execute` è confermata subito; una transazione non
 chiusa viene annullata a fine pagina. Un'istruzione alla volta per pagina (una nuova `Prepare` chiude la
 precedente).
+
+**Avvio del sito**: se nella radice c'è `global.psp`, il server la esegue una volta prima di accettare
+richieste (riempire `Application`, creare tabelle). Non è raggiungibile dall'esterno. Se fallisce, il server
+non parte.
 
 **Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se ci sono, sostituiscono le risposte
 generiche (con `--dev` il dettaglio dell'errore ha la precedenza). Ricevono la richiesta originale:
@@ -259,7 +263,7 @@ verso l'esterno) → 404.
 - Upload via `pspfcgi` (provato solo con `pspd`).
 - `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono, fino al limite di
   tempo di quella pagina (5 s): l'attesa non è contata nel loro limite di tempo se avviene dentro la chiamata.
-- Valori di sessione diversi da stringhe.
+- Interi oltre i 32 bit in `Session`/`Application` (l'interprete li tronca).
 
 ## La decisione da prendere per prima
 

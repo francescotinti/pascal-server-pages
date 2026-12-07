@@ -41,10 +41,11 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Cookie con scadenza e `HttpOnly`: `Response.SetCookie`. ⬜ Percorso e dominio.
 - ✅ `Server.URLDecode`. ⬜ `Server.MapPath` (serve solo quando ci sarà accesso ai file, fase 5).
 - ✅ `Application['n']`: valori condivisi fra tutte le richieste, con `Lock`/`Unlock` e tetto di 1 MB.
-- ✅ `Session.Timeout`. ⬜ Valori di sessione non stringa (interi, reali, booleani).
+- ✅ `Session.Timeout`. ✅ Valori di sessione e di `Application` non stringa (interi, reali, booleani).
 - ✅ Valori ripetuti in query string e form: `Request.QueryCount/QueryItem`, `FormCount/FormItem`.
-- ⬜ Direttive di pagina `<%@ … %>` (tipo di contenuto, codifica).
-- ⬜ Equivalente di `global.asa`: codice all'avvio dell'applicazione e della sessione.
+- ⏸ Direttive di pagina `<%@ … %>`: non servono finché linguaggio e codifica sono fissi (Pascal, UTF-8).
+- ✅ Equivalente di `global.asa` per l'avvio dell'applicazione: `global.psp`. ⬜ Codice all'avvio di ogni
+  sessione.
 - ✅ Funzioni di utilità: date e ore, formattazione di numeri, stringhe UTF-8.
 
 ## Fase 4 — Servire un sito vero

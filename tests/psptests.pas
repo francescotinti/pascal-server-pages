@@ -35,6 +35,7 @@ type
     procedure HiddenFilesAreNotServed;
     procedure TraversalIsRefused;
     procedure SymlinksOutsideRootAreRefused;
+    procedure GlobalPageIsNeverServed;
   end;
 
   TEngineTest = class(TTestCase)
@@ -118,6 +119,7 @@ type
     procedure DbTransactions;
     procedure DbMisuseIsAnError;
     procedure DbUnderThreads;
+    procedure SessionAndApplicationKeepTypes;
   end;
 
 { TTranslateTest }
@@ -1889,6 +1891,69 @@ begin
     Threads[I].Free;
   end;
   AssertEquals('400', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
+end;
+
+procedure TEngineTest.SessionAndApplicationKeepTypes;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Id, FileName: string;
+  Other: TPspEngine;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource(
+      '<% Session[''n''] := 41; Session[''n''] := Session[''n''] + 1; Session[''x''] := 2.5; Session[''ok''] := True; ' +
+      'Session[''s''] := ''7''; Session[''strano''] := #1''i5''; %>', 'test.psp', Req, Resp);
+    Id := Resp.NewSessionId;
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  FileName := FDir + '/tipi.dat';
+  FEngine.SaveSessions(FileName);
+  { i tipi sopravvivono anche al salvataggio su file e al riavvio }
+  Other := TPspEngine.Create;
+  try
+    Other.LoadSessions(FileName);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    try
+      Req.Cookies.Add(PspSessionCookie + '=' + Id);
+      Other.RenderSource(
+        '<%= Session[''n''] + 1 %>|<%= FormatFloat(''0.00'', Session[''x''] * 2) %>|<% if Session[''ok''] then Write(''vero''); %>|' +
+        '<%= Session[''s''] + ''1'' %>|<%= Length(Session[''strano'']) %>|' +
+        '[<%= Session[''manca''] %>]|<% if Session[''manca''] = '''' then Write(''vuoto''); %>|<%= Server.HTMLEncode(Session[''manca'']) %>|' +
+        '<%= StrToIntDef(Session[''manca''], 0) + 1 %>|<%= Server.HTMLEncode(Session[''n'']) %>',
+        'test.psp', Req, Resp);
+      AssertEquals('43|5.00|vero|71|3|[]|vuoto||1|42', Resp.Body);
+    finally
+      Req.Free;
+      Resp.Free;
+    end;
+  finally
+    Other.Free;
+  end;
+  AssertEquals('3|6.5',
+    Render('<% Application[''visite''] := 2; Application[''visite''] := Application[''visite''] + 1; Application[''media''] := 6.5; %>' +
+      '<%= Application[''visite''] %>|<%= FormatFloat(''0.0'', Application[''media'']) %>'));
+end;
+
+procedure TPathsTest.GlobalPageIsNeverServed;
+var
+  Full, Mime: string;
+begin
+  Put(FRoot + '/global.psp', 'x');
+  Put(FRoot + '/sub/global.psp', 'x');
+  AssertTrue(PspResolve(FRoot, '/global.psp', Full, Mime) = pkNone);
+  AssertTrue(PspResolve(FRoot, '//global.psp', Full, Mime) = pkNone);
+  {$ifdef unix}
+  fpSymlink(PChar(FRoot + '/global.psp'), PChar(FRoot + '/altro.psp'));
+  AssertTrue('nemmeno tramite collegamento', PspResolve(FRoot, '/altro.psp', Full, Mime) = pkNone);
+  {$endif}
+  { solo quella della radice è speciale }
+  AssertTrue(PspResolve(FRoot, '/sub/global.psp', Full, Mime) = pkPage);
 end;
 
 var

@@ -1421,14 +1421,70 @@ begin
   end;
 end;
 
-procedure ApplicationValueR(Self: TScriptApplication; var T: string; const Name: string);
+{ ---------- valori tipizzati di Session e Application ----------
+
+  I depositi tengono stringhe. Un intero, un reale o un booleano è salvato con un prefisso
+  (#1 e una lettera) e torna alla pagina con il suo tipo; una stringa è salvata così com'è, a
+  meno che cominci per #1. Un valore mai scritto torna come stringa vuota. }
+
+var
+  StoreFormat: TFormatSettings;
+
+function EncodeStored(const V: Variant): string;
+var
+  S: string;
 begin
-  T := Self.Ctx.App.Get(Name);
+  case VarType(V) and varTypeMask of
+    varBoolean:
+      Result := #1'b' + IntToStr(Ord(Boolean(V)));
+    varSmallint, varInteger, varShortInt, varByte, varWord, varLongWord, varInt64, varQWord:
+      Result := #1'i' + IntToStr(Int64(V));
+    varSingle, varDouble, varCurrency, varDate:
+      Result := #1'f' + FloatToStrF(Double(V), ffGeneral, 17, 0, StoreFormat);
+  else
+    begin
+      S := VarToStr(V);
+      if (S <> '') and (S[1] = #1) then
+        Result := #1's' + S
+      else
+        Result := S;
+    end;
+  end;
 end;
 
-procedure ApplicationValueW(Self: TScriptApplication; const T: string; const Name: string);
+function DecodeStored(const S: string): Variant;
+var
+  I: Int64;
+  Body: string;
 begin
-  Self.Ctx.App.Put(Name, T);
+  if (Length(S) < 2) or (S[1] <> #1) then
+    Exit(S);
+  Body := Copy(S, 3, MaxInt);
+  case S[2] of
+    'b': Result := Body = '1';
+    'i':
+      begin
+        I := StrToInt64Def(Body, 0);
+        if (I >= Low(Integer)) and (I <= High(Integer)) then
+          Result := Integer(I)
+        else
+          Result := I;
+      end;
+    'f': Result := StrToFloatDef(Body, 0, StoreFormat);
+    's': Result := Body;
+  else
+    Result := S;
+  end;
+end;
+
+procedure ApplicationValueR(Self: TScriptApplication; var T: Variant; const Name: string);
+begin
+  T := DecodeStored(Self.Ctx.App.Get(Name));
+end;
+
+procedure ApplicationValueW(Self: TScriptApplication; const T: Variant; const Name: string);
+begin
+  Self.Ctx.App.Put(Name, EncodeStored(T));
 end;
 
 procedure SessionTimeoutR(Self: TScriptSession; var T: Integer);
@@ -1568,17 +1624,17 @@ begin
   Result := PspUrlDecode(S);
 end;
 
-procedure SessionValueR(Self: TScriptSession; var T: string; const Name: string);
+procedure SessionValueR(Self: TScriptSession; var T: Variant; const Name: string);
 begin
-  T := Self.Ctx.Sessions.Get(Self.Ctx.SessionId, Name);
+  T := DecodeStored(Self.Ctx.Sessions.Get(Self.Ctx.SessionId, Name));
 end;
 
-procedure SessionValueW(Self: TScriptSession; const T: string; const Name: string);
+procedure SessionValueW(Self: TScriptSession; const T: Variant; const Name: string);
 var
   Before: string;
 begin
   Before := Self.Ctx.SessionId;
-  Self.Ctx.Sessions.Put(Self.Ctx.SessionId, Name, T);
+  Self.Ctx.Sessions.Put(Self.Ctx.SessionId, Name, EncodeStored(T));
   if Self.Ctx.SessionId <> Before then
     Self.Ctx.Response.NewSessionId := Self.Ctx.SessionId;
 end;
@@ -1678,7 +1734,7 @@ begin
   C.RegisterMethod('procedure Abandon');
   C.RegisterMethod('procedure Regenerate');
   C.RegisterMethod('function CheckCsrf(const Value: string): Boolean');
-  C.RegisterProperty('Value', 'string string', iptRW);
+  C.RegisterProperty('Value', 'Variant string', iptRW);
   C.RegisterProperty('SessionID', 'string', iptR);
   C.RegisterProperty('CsrfToken', 'string', iptR);
   C.RegisterProperty('Timeout', 'Integer', iptRW);
@@ -1688,7 +1744,7 @@ begin
   C.RegisterMethod('procedure Lock');
   C.RegisterMethod('procedure Unlock');
   { "Contents" come in ASP: Application.Contents('n') là, Application['n'] qui. }
-  C.RegisterProperty('Contents', 'string string', iptRW);
+  C.RegisterProperty('Contents', 'Variant string', iptRW);
   C.SetDefaultPropery('Contents');
 
   Sender.AddUsedVariableN('Request', 'TPspRequest');
@@ -2344,4 +2400,8 @@ begin
     Bytecode, DebugData, Map, Files, FileName, Request, Response);
 end;
 
+initialization
+  StoreFormat := DefaultFormatSettings;
+  StoreFormat.DecimalSeparator := '.';
+  StoreFormat.ThousandSeparator := #0;
 end.
