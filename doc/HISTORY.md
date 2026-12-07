@@ -4,6 +4,10 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Documentazione allineata
+- `pascalscript.md`, «Architettura proposta»: tolta l'indicazione «FastCGI in produzione», superata dal
+  limite trovato nel blocco D (una richiesta alla volta); ora dice `pspd` dietro proxy HTTP.
+
 ### Verifica di durata di 30 minuti, e la correzione che ne è uscita
 - Carico: 12 connessioni su sei indirizzi (pagine, statici, 404, form che apre sessioni fino al tetto) più
   una pagina-bomba di memoria e una con errore ogni 20 secondi. **36,6 milioni di richieste**, nessuna

@@ -251,8 +251,11 @@ verso l'esterno) → 404.
 
 ## Architettura proposta (da validare)
 
-- **Server**: fcl-web, parte di Free Pascal — server HTTP incorporato per lo sviluppo, FastCGI dietro nginx o
-  Apache in produzione. Niente Web Broker.
+- **Server**: fcl-web, parte di Free Pascal. Niente Web Broker. La proposta iniziale era «server HTTP
+  incorporato per lo sviluppo, FastCGI in produzione»; **rivista il 2026-12-07**: il FastCGI di fcl-web serve
+  una richiesta alla volta, quindi in produzione si usa il server HTTP incorporato (`pspd`) dietro nginx come
+  proxy. Un solo processo serve tutto il sito: per scalare su più processi serve prima un deposito condiviso
+  per sessioni e `Application`.
 - **Pagine**: file `.psp`, HTML con blocchi `<% … %>`. Da decidere subito: un blocco è un programma completo
   (`begin … end.`, come nell'originale) o le istruzioni nude; se serve una forma breve `<%= espressione %>`;
   se le variabili sopravvivono da un blocco all'altro della stessa pagina (nell'originale no: ogni blocco è
