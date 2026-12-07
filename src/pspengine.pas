@@ -55,6 +55,11 @@ type
       Giorni 0 = cookie di sessione del browser. }
     CookieOptions: TStringList;
     Body: string;
+    { Impostati da Response.SendFile: al posto di Body il server manda questo file (percorso
+      reale, nella cartella degli upload). SendFileInline: il browser può mostrarlo; altrimenti
+      va proposto come scaricamento. ContentType è già quello giusto. }
+    SendFilePath, SendFileName: string;
+    SendFileInline: Boolean;
     { Se non vuoto, il server deve emettere il cookie di sessione con questo valore. }
     NewSessionId: string;
     constructor Create;
@@ -898,6 +903,7 @@ type
     procedure AddHeader(const Name, Value: string);
     procedure Clear;
     procedure Finish;
+    procedure SendFile(const Name: string);
     procedure SetCookie(const Name, Value: string; Days: Integer; HttpOnly: Boolean);
   end;
 
@@ -929,6 +935,7 @@ type
     function HTMLEncode(const S: string): string;
     function URLEncode(const S: string): string;
     function URLDecode(const S: string): string;
+    function UploadExists(const Name: string): Boolean;
   end;
 
   TScriptSession = class(TScriptObject)
@@ -1292,6 +1299,74 @@ procedure TScriptResponse.Finish;
 begin
   Ctx.Ended := True;
   Ctx.Exec.Stop;
+end;
+
+{ ---------- rimandare al browser un file caricato ---------- }
+
+{ Percorso del file nella cartella degli upload, o '' se non c'è. Solo file veri: un
+  collegamento simbolico non viene seguito. }
+function UploadPath(Ctx: TRunContext; const Name: string): string;
+{$ifdef unix}
+var
+  Info: BaseUnix.Stat;
+{$endif}
+begin
+  Result := '';
+  if (Ctx.UploadDir = '') or not ValidUploadName(Name) then
+    Exit;
+  {$ifdef unix}
+  if (fpLStat(Ctx.UploadDir + '/' + Name, Info) = 0) and fpS_ISREG(Info.st_mode) then
+    Result := Ctx.UploadDir + '/' + Name;
+  {$endif}
+end;
+
+{ Tipi che il browser può mostrare senza rischi anche se il contenuto viene da uno sconosciuto.
+  Niente HTML, SVG o script: caricati da un visitatore e mostrati dal sito sarebbero codice
+  eseguito con i diritti del sito. Tutto il resto viene proposto come scaricamento. }
+function InlineMime(const Ext: string): string;
+const
+  Types: array[0..10, 0..1] of string = (
+    ('.png', 'image/png'), ('.jpg', 'image/jpeg'), ('.jpeg', 'image/jpeg'), ('.gif', 'image/gif'),
+    ('.webp', 'image/webp'), ('.avif', 'image/avif'), ('.pdf', 'application/pdf'),
+    ('.txt', 'text/plain; charset=utf-8'), ('.mp4', 'video/mp4'), ('.webm', 'video/webm'),
+    ('.mp3', 'audio/mpeg'));
+var
+  I: Integer;
+begin
+  for I := 0 to High(Types) do
+    if Types[I, 0] = Ext then
+      Exit(Types[I, 1]);
+  Result := '';
+end;
+
+{ Manda al browser un file della cartella degli upload e termina la pagina. È la pagina a
+  decidere chi può averlo: prima di chiamarla si controlla la sessione. }
+procedure TScriptResponse.SendFile(const Name: string);
+var
+  Path, Mime: string;
+begin
+  if Ctx.UploadDir = '' then
+    raise Exception.Create('Response.SendFile: il server non ha una cartella per i file caricati');
+  if not ValidUploadName(Name) then
+    raise Exception.Create('Response.SendFile: nome di file non ammesso');
+  Path := UploadPath(Ctx, Name);
+  if Path = '' then
+    raise Exception.Create('Response.SendFile: file inesistente');
+  Mime := InlineMime(LowerCase(ExtractFileExt(Name)));
+  Ctx.Response.SendFileInline := Mime <> '';
+  if Mime = '' then
+    Mime := 'application/octet-stream';
+  Ctx.Response.ContentType := Mime;
+  Ctx.Response.SendFilePath := Path;
+  Ctx.Response.SendFileName := Name;
+  Ctx.Buffer.Clear;
+  Ctx.Ended := True;
+  Ctx.Exec.Stop;
+end;
+
+function TScriptServer.UploadExists(const Name: string): Boolean;
+begin
+  Result := UploadPath(Ctx, Name) <> '';
 end;
 
 procedure CheckCookieValue(const Value: string);
@@ -1723,12 +1798,14 @@ begin
   C.RegisterProperty('ContentType', 'string', iptRW);
   C.RegisterProperty('Cookies', 'string string', iptW);
   C.RegisterMethod('procedure SetCookie(const Name, Value: string; Days: Integer; HttpOnly: Boolean)');
+  C.RegisterMethod('procedure SendFile(const Name: string)');
   C.RegisterProperty('Expires', 'Integer', iptW);
 
   C := Sender.AddClassN(nil, 'TPspServer');
   C.RegisterMethod('function HTMLEncode(const S: string): string');
   C.RegisterMethod('function URLEncode(const S: string): string');
   C.RegisterMethod('function URLDecode(const S: string): string');
+  C.RegisterMethod('function UploadExists(const Name: string): Boolean');
 
   C := Sender.AddClassN(nil, 'TPspSession');
   C.RegisterMethod('procedure Abandon');
@@ -1805,12 +1882,14 @@ begin
   C.RegisterPropertyHelper(@ResponseContentTypeR, @ResponseContentTypeW, 'CONTENTTYPE');
   C.RegisterPropertyHelper(nil, @ResponseCookiesW, 'COOKIES');
   C.RegisterMethod(@TScriptResponse.SetCookie, 'SETCOOKIE');
+  C.RegisterMethod(@TScriptResponse.SendFile, 'SENDFILE');
   C.RegisterPropertyHelper(nil, @ResponseExpiresW, 'EXPIRES');
 
   C := Result.Add2(TScriptServer, 'TPSPSERVER');
   C.RegisterMethod(@TScriptServer.HTMLEncode, 'HTMLENCODE');
   C.RegisterMethod(@TScriptServer.URLEncode, 'URLENCODE');
   C.RegisterMethod(@TScriptServer.URLDecode, 'URLDECODE');
+  C.RegisterMethod(@TScriptServer.UploadExists, 'UPLOADEXISTS');
 
   C := Result.Add2(TScriptSession, 'TPSPSESSION');
   C.RegisterMethod(@TScriptSession.Abandon, 'ABANDON');

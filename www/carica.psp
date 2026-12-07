@@ -20,8 +20,8 @@ var
       if Nome = '' then
         Esito := Esito + '<li>Nome di file non utilizzabile.</li>'
       else if Request.SaveFile(I, Nome) then
-        Esito := Esito + '<li>Salvato <code>' + Server.HTMLEncode(Nome) + '</code>, ' +
-          IntToStr(Request.FileSize(I)) + ' byte.</li>'
+        Esito := Esito + '<li>Salvato <a href="file.psp?nome=' + Server.URLEncode(Nome) + '">' +
+          Server.HTMLEncode(Nome) + '</a>, ' + IntToStr(Request.FileSize(I)) + ' byte.</li>'
       else
         Esito := Esito + '<li>Esiste già un file chiamato <code>' + Server.HTMLEncode(Nome) + '</code>.</li>';
     end;

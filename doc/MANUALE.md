@@ -151,8 +151,25 @@ pestano i piedi. Se la pagina finisce o fallisce con il blocco preso, il server 
 | `Request.FileType(i)`, `Request.FileSize(i)` | tipo dichiarato dal browser (non fidarsi) e dimensione in byte |
 | `Request.SaveFile(i, 'nome')` | salva; falso se quel nome esiste già |
 
+| `Server.UploadExists('nome')` | vero se quel file è stato salvato |
+| `Response.SendFile('nome')` | manda il file al browser e termina la pagina |
+
 I file finiscono nella cartella scelta da chi amministra il server (`--uploads`), fuori dal sito: una pagina
-non può decidere dove scrivere, né sovrascrivere, né rileggere ciò che ha salvato. Il nome non può finire in
+non può decidere dove scrivere né sovrascrivere. Per mostrare o far scaricare un file serve una pagina che lo
+mandi, e che decide chi può averlo:
+
+```
+<%
+  if Session['utente'] = '' then Response.Redirect('accedi.psp');
+  if Server.UploadExists(Request.QueryString('nome')) then
+    Response.SendFile(Request.QueryString('nome'));
+  Response.Status := '404 Not Found';
+%>
+```
+
+Poi `<img src="file.psp?nome=foto.jpg">`. Immagini, PDF, testo, audio e video vengono mostrati; ogni altro
+tipo viene proposto come scaricamento. Non c'è un elenco dei file: i nomi salvati vanno tenuti nella base di
+dati. Il nome non può finire in
 `.psp` o `.inc`. Esempio completo: `www/carica.psp`.
 
 ## Leggere e scrivere dati

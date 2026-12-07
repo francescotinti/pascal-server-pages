@@ -55,7 +55,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ File di configurazione `.ini` (`--config`).
 - ✅ Pagine d'errore del sito: `404.psp`, `500.psp`.
 - ✅ Upload di file (`multipart/form-data`): `Request.SaveFile` in una cartella fuori dalla radice
-  (`--uploads`).
+  (`--uploads`), e `Response.SendFile` per rimandarli al browser. ⬜ Cancellarli ed elencarli.
 - ✅ Arresto ordinato (SIGTERM), unità systemd con utente senza privilegi (`deploy/psp.service`).
 - ⬜ Socket Unix al posto della porta TCP locale.
 - ✅ Sessioni su file (`--sessions`), per sopravvivere al riavvio.

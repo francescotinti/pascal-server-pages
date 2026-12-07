@@ -342,7 +342,20 @@ begin
         Cookie.SameSite := ssLax;
         Cookie.Secure := Secure;
       end;
-      AResponse.Content := Resp.Body;
+      if Resp.SendFilePath <> '' then
+      begin
+        { Response.SendFile: il file degli upload, dallo stream. Il nome è già ristretto a
+          lettere, cifre, punto e trattini: può stare nell'intestazione così com'è. }
+        AResponse.SetCustomHeader('X-Content-Type-Options', 'nosniff');
+        if Resp.SendFileInline then
+          AResponse.SetCustomHeader('Content-Disposition', 'inline; filename="' + Resp.SendFileName + '"')
+        else
+          AResponse.SetCustomHeader('Content-Disposition', 'attachment; filename="' + Resp.SendFileName + '"');
+        AResponse.ContentStream := TFileStream.Create(Resp.SendFilePath, fmOpenRead or fmShareDenyNone);
+        AResponse.FreeContentStream := True;
+      end
+      else
+        AResponse.Content := Resp.Body;
       Result := True;
     except
       on E: EPspError do

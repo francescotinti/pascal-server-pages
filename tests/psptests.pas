@@ -120,6 +120,7 @@ type
     procedure DbMisuseIsAnError;
     procedure DbUnderThreads;
     procedure SessionAndApplicationKeepTypes;
+    procedure SendFileOnlyFromUploads;
   end;
 
 { TTranslateTest }
@@ -1954,6 +1955,86 @@ begin
   {$endif}
   { solo quella della radice è speciale }
   AssertTrue(PspResolve(FRoot, '/sub/global.psp', Full, Mime) = pkPage);
+end;
+
+procedure TEngineTest.SendFileOnlyFromUploads;
+
+  procedure Send(const Name: string; out Resp: TPspResponse);
+  var
+    Req: TPspRequest;
+  begin
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    try
+      Req.Query.Add('f=' + Name);
+      FEngine.RenderSource('prima<% Response.SendFile(Request.QueryString(''f'')); %>dopo', 'test.psp', Req, Resp);
+    finally
+      Req.Free;
+    end;
+  end;
+
+  procedure Refused(const Name: string);
+  var
+    Resp: TPspResponse;
+    Raised: Boolean;
+  begin
+    Raised := False;
+    Resp := nil;
+    try
+      try
+        Send(Name, Resp);
+      except
+        on E: EPspError do
+          Raised := E.Kind = pekRuntime;
+      end;
+    finally
+      Resp.Free;
+    end;
+    AssertTrue('da rifiutare: ' + Name, Raised);
+  end;
+
+var
+  Resp: TPspResponse;
+begin
+  WritePage('caricati/foto.JPG', 'jpeg');
+  WritePage('caricati/pagina.html', '<script>');
+  WritePage('caricati/disegno.svg', '<svg>');
+  WritePage('segreto.txt', 'no');
+  Refused('foto.JPG');
+  FEngine.UploadDir := FDir + '/caricati';
+  Send('foto.JPG', Resp);
+  try
+    AssertEquals(FDir + '/caricati/foto.JPG', Resp.SendFilePath);
+    AssertEquals('image/jpeg', Resp.ContentType);
+    AssertTrue(Resp.SendFileInline);
+    AssertEquals('ciò che la pagina aveva scritto non parte', '', Resp.Body);
+  finally
+    Resp.Free;
+  end;
+  { ciò che un browser eseguirebbe viene solo proposto come scaricamento }
+  Send('pagina.html', Resp);
+  try
+    AssertEquals('application/octet-stream', Resp.ContentType);
+    AssertFalse(Resp.SendFileInline);
+  finally
+    Resp.Free;
+  end;
+  Send('disegno.svg', Resp);
+  try
+    AssertFalse(Resp.SendFileInline);
+  finally
+    Resp.Free;
+  end;
+  Refused('manca.jpg');
+  Refused('../segreto.txt');
+  Refused('/etc/passwd');
+  Refused('');
+  {$ifdef unix}
+  fpSymlink(PChar(FDir + '/segreto.txt'), PChar(FDir + '/caricati/link.txt'));
+  Refused('link.txt');
+  {$endif}
+  AssertEquals('True|False|False|False',
+    Render('<%= Server.UploadExists(''foto.JPG'') %>|<%= Server.UploadExists(''manca.jpg'') %>|<%= Server.UploadExists(''../segreto.txt'') %>|<%= Server.UploadExists(''link.txt'') %>'));
 end;
 
 var

@@ -146,7 +146,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
   produzione, dietro un proxy.
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
-- `tests/psptests.pas` — 82 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+- `tests/psptests.pas` — 83 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 
@@ -174,8 +174,8 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 | Oggetto | Membri |
 |---|---|
 | `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
-| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `Expires := minuti` (0 = `no-store`) |
-| `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)` |
+| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (un file caricato; termina la pagina), `Expires := minuti` (0 = `no-store`) |
+| `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `UploadExists(nome)` |
 | `Session` | `Session['n']` in lettura e scrittura (stringhe, interi, reali, booleani), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
 | `DB` | `Prepare('base', sql)`, `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
 | `Application` | `Application['n']` in lettura e scrittura (stringhe, interi, reali, booleani; 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
@@ -203,8 +203,10 @@ dati ciascuna; al tetto le sessioni vive restano e la richiesta in più riceve u
 cartella data con `--uploads=CARTELLA`, che deve stare fuori dalla radice. Nomi ristretti a lettere, cifre,
 `.`, `-`, `_` (mai `.psp`/`.inc`, mai punto iniziale); nessuna sovrascrittura. Il nome dato dal client
 (`FileName`) è testo dell'utente: si scrive con `HTMLEncode` e non si usa come nome di file — per quello c'è
-`SafeFileName`. Le pagine non possono rileggere i file salvati: per servirli serve una `location` di nginx
-su quella cartella. Tetto di dimensione: `--max-request`.
+`SafeFileName`. Per rimandare un file al browser: `Response.SendFile(nome)` (e `Server.UploadExists(nome)`);
+immagini, PDF, testo, audio e video vengono mostrati, ogni altro tipo — HTML e SVG compresi — esce come
+scaricamento. Le pagine non possono leggere il contenuto dei file né elencarli: i nomi vanno tenuti nella
+base di dati. Tetto di dimensione: `--max-request`.
 
 **Dati**: basi SQLite definite all'avvio con `--db=NOME=FILE` (file fuori dalla radice; creato se manca).
 La pagina usa il nome: `DB.Prepare('nome', 'select … where x = :x')`, `DB.Param('x', v)`, poi `DB.Execute`

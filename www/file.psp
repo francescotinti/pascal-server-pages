@@ -1,0 +1,7 @@
+<%
+  { Rimanda al browser un file caricato: /file.psp?nome=foto.jpg
+    Qui chiunque può averlo; in un sito vero, prima di SendFile si controlla la sessione. }
+  if Server.UploadExists(Request.QueryString('nome')) then
+    Response.SendFile(Request.QueryString('nome'));
+  Response.Status := '404 Not Found';
+%>File non trovato.

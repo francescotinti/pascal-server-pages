@@ -8,7 +8,7 @@ Fatto (dettagli in `HISTORY.md`):
 - [x] Esperimenti di fattibilità; traduttore, motore con cache, server `pspd`; oggetti in stile ASP; limiti.
 - [x] Piano in cinque blocchi (A–E): robustezza, file statici, inclusioni e oggetti, messa in servizio
       dietro nginx, integrazione continua.
-- [x] Upload di file (`Request.SaveFile`, `--uploads`).
+- [x] Upload di file (`Request.SaveFile`, `Response.SendFile`, `--uploads`).
 - [x] Accesso ai dati su SQLite (oggetto `DB`, `--db`), solo query parametrizzate.
 - [x] `Session`/`Application` con valori tipizzati; `global.psp`.
 - [x] Deciso dall'utente: il progetto resta riservato e la licenza è rinviata; il plugin Active Mind supporta
@@ -20,7 +20,7 @@ Ancora da fare in questa sessione: niente di aperto.
 
 Per ripartire (a fine lavoro: commit e `git push`):
 
-    ./build.sh --fetch && ~/.cache/psp/build/main/psptests --all --format=plain     # attesi 82 test verdi
+    ./build.sh --fetch && ~/.cache/psp/build/main/psptests --all --format=plain     # attesi 83 test verdi
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev \
         --db=messaggi=$HOME/.cache/psp/messaggi.sqlite --uploads=$HOME/.cache/psp/uploads
 
@@ -31,7 +31,7 @@ Attività proposte, in ordine (da confermare con l'utente):
 3. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 4. Dati: PostgreSQL o MySQL se servono; basi in sola lettura; riuso delle connessioni; interruzione delle
    query lente.
-5. Leggere dalle pagine i file caricati (oggi si salvano ma si servono solo con una `location` di nginx).
+5. Cancellare ed elencare dalle pagine i file caricati (oggi si salvano e si rimandano al browser).
 6. `Response.Flush`; codice all'avvio di ogni sessione.
 7. Altre piattaforme (ARM64, Windows, macOS).
 

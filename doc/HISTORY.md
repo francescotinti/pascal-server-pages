@@ -4,6 +4,18 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Mostrare e far scaricare i file caricati
+- Mancava: i file si salvavano fuori dal sito ma nessuna pagina poteva rimandarli al browser.
+- `Response.SendFile(nome)` manda un file della cartella degli upload e termina la pagina;
+  `Server.UploadExists(nome)` dice se c'è. Stesse regole sui nomi di `SaveFile`; i collegamenti simbolici
+  non vengono seguiti. È la pagina a decidere chi può avere il file (controllando la sessione prima).
+- Solo immagini raster, PDF, testo semplice, audio e video sono mostrati dal browser; **tutto il resto,
+  compresi HTML e SVG, esce come scaricamento** (`application/octet-stream`, `attachment`, `nosniff`):
+  un file caricato da un visitatore non può diventare codice eseguito nel sito.
+- Esempi: `www/file.psp`, e `www/carica.psp` ora collega il file appena salvato. Test: 83, verdi su
+  entrambi gli interpreti. Dal vivo: 17 000 richieste/s su un file piccolo, nessun descrittore lasciato
+  aperto.
+
 ### Resti della compatibilità ASP: valori tipizzati e `global.psp`
 - **`Session` e `Application` tengono anche interi, reali e booleani**, non solo stringhe:
   `Session['n'] := Session['n'] + 1` funziona senza conversioni. I tipi sopravvivono al salvataggio delle
