@@ -10,12 +10,13 @@ Fatto (dettagli in `HISTORY.md`):
 - [x] Oggetti `Request`, `Response`, `Server`, `Session`; limiti di tempo, memoria e output.
 - [x] `<%= %>` senza codifica, come in ASP.
 - [x] Documentazione riorganizzata in `doc/`.
+- [x] Progetto sotto git e su GitHub (privato): https://github.com/francescotinti/pascal-server-pages
 
 Ancora da fare in questa sessione: niente di aperto.
 
 ## Sessione successiva (2)
 
-Per ripartire:
+Per ripartire (a fine lavoro: commit e `git push`):
 
     ./build.sh && ~/.cache/psp/build/main/psptests --all --format=plain     # attesi 39 test verdi
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
@@ -31,6 +32,6 @@ Attività, in ordine (inizio della fase 2 della roadmap):
 5. File statici, per poter fare una pagina d'esempio con un foglio di stile.
 
 Decisioni da chiedere all'utente:
-- Mettere il progetto sotto git? Oggi la cartella non è un repository.
+- Licenza del progetto, e se il repository deve diventare pubblico (oggi è privato).
 - Inclusione di pagine (`<!--#include-->`): prima o dopo i file statici e FastCGI?
 - Sorgente di Pascal Script: restare sul clone con patch o passare alla copia di Lazarus, che compila senza?

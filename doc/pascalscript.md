@@ -4,6 +4,8 @@ Scritta il 2026-12-07 come nota di avvio e tenuta aggiornata: descrive lo stato 
 `HISTORY.md`, il piano in `ROADMAP.md`, le attività correnti in `NEXT_SESSION.md`. È un progetto **distinto** dal plugin
 Active Mind Object Pascal per IntelliJ: non va sviluppato in quel repository.
 
+Repository: https://github.com/francescotinti/pascal-server-pages (privato).
+
 ## L'idea
 
 Pagine web dinamiche scritte come HTML con blocchi di Pascal incorporati (`<% … %>`), eseguite sul server da un

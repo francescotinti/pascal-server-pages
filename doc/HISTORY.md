@@ -4,6 +4,12 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Git e GitHub
+- Progetto messo sotto git (ramo `main`) e pubblicato nel repository **privato**
+  https://github.com/francescotinti/pascal-server-pages.
+- Aggiunti `README.md` (con la riga di attribuzione a Pascal Script), `.gitignore` e `.gitattributes`
+  (la patch contiene righe CRLF del file originale e non va normalizzata, altrimenti non si applica più).
+
 ### Documentazione
 - Creata la cartella `doc/`; `pascalscript.md` spostato lì; aggiunti `HISTORY.md`, `ROADMAP.md`,
   `NEXT_SESSION.md`. `CLAUDE.md` punta ai nuovi percorsi e chiede di aggiornare `doc/` a ogni iterazione.

@@ -57,7 +57,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ⬜ Chiamate HTTP in uscita verso un elenco di host ammessi (da valutare se serve).
 
 ## Fase 6 — Distribuzione e strumenti
-- ⬜ Repository git, licenza del progetto, riga di attribuzione richiesta dalla licenza di Pascal Script.
+- ✅ Repository git (GitHub, privato) e riga di attribuzione a Pascal Script nel `README.md`.
+- ⬜ Licenza del progetto; decidere se e quando rendere pubblico il repository.
 - ⬜ Scelta della sorgente di Pascal Script: clone con patch, copia di Lazarus, o patch proposta a monte.
 - ⬜ Build riproducibile (`fpmake` o Makefile) e integrazione continua con i test.
 - ⬜ Manuale per chi scrive pagine: sintassi, oggetti, differenze da ASP, esempi.
