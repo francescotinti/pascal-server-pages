@@ -4,6 +4,15 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Sorgente di Pascal Script: deciso il clone con patch
+- Confronto con la copia inclusa in Lazarus 4.8: il progetto compila e passa i 39 test anche contro quella,
+  ma è una copia parziale e più indietro (circa 2000 righe di differenza in `uPSRuntime.pas`) e la sua
+  versione dipende dal pacchetto di sistema. Decisione dell'utente: restare sul clone al commit `20c4c18`.
+- La patch **non è stata proposta a RemObjects**: le stesse due correzioni sono già in pull request aperte
+  (#313 dall'11 luglio 2026, e #324 del 31 ottobre). Una terza proposta sarebbe solo un doppione.
+- La #324 («Fpc linux x64») dichiara di correggere anche `Extended` nelle chiamate all'ospite e di aggiungere
+  il gestore dei metodi su Linux x86-64, cioè due dei limiti trovati qui. Non è stata provata.
+
 ### Git e GitHub
 - Progetto messo sotto git (ramo `main`) e pubblicato nel repository **privato**
   https://github.com/francescotinti/pascal-server-pages.

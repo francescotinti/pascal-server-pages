@@ -10,6 +10,8 @@ Fatto (dettagli in `HISTORY.md`):
 - [x] Oggetti `Request`, `Response`, `Server`, `Session`; limiti di tempo, memoria e output.
 - [x] `<%= %>` senza codifica, come in ASP.
 - [x] Documentazione riorganizzata in `doc/`.
+- [x] Sorgente di Pascal Script decisa: clone con patch. Patch non proposta a monte perché già presente
+      nelle pull request #313 e #324 di RemObjects.
 - [x] Progetto sotto git e su GitHub (privato): https://github.com/francescotinti/pascal-server-pages
 
 Ancora da fare in questa sessione: niente di aperto.
@@ -29,9 +31,9 @@ Attività, in ordine (inizio della fase 2 della roadmap):
 2. Tetto alla dimensione della richiesta e al numero di campi.
 3. Protezione CSRF: token di sessione, funzione per emetterlo e verificarlo, esempio in `saluto.psp`.
 4. Posizione (riga e colonna) negli errori di limite.
-5. File statici, per poter fare una pagina d'esempio con un foglio di stile.
+5. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate.
+6. File statici, per poter fare una pagina d'esempio con un foglio di stile.
 
 Decisioni da chiedere all'utente:
 - Licenza del progetto, e se il repository deve diventare pubblico (oggi è privato).
 - Inclusione di pagine (`<!--#include-->`): prima o dopo i file statici e FastCGI?
-- Sorgente di Pascal Script: restare sul clone con patch o passare alla copia di Lazarus, che compila senza?

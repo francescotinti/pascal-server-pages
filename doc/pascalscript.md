@@ -62,6 +62,11 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   - l'interprete registra da sé una trentina di funzioni (`IntToStr`, `FloatToStr`, `Copy`, `Pos`, `Trim`,
     `StrToInt`, …, nessuna tocca file, processi o rete): una funzione dell'ospite con lo stesso nome non le
     sostituisce in modo affidabile, quindi i nomi vanno tenuti distinti.
+- **Sorgente scelta (deciso il 2026-12-07)**: il clone di RemObjects al commit `20c4c18` con la nostra patch.
+  La copia di Lazarus resta un secondo riferimento per capire se un difetto è nostro o dell'interprete:
+  `PASCALSCRIPT_SRC=/usr/lib64/lazarus/components/PascalScript/Source ./build.sh` (39 test verdi anche lì).
+  A monte le stesse correzioni sono nelle pull request aperte #313 e #324: quando una entra, la patch non
+  serve più.
 - **Manutenzione del repository**: attivo. 719 commit, ultimo il 2026-10-28, 152 commit nel 2026. Fra le issue
   aperte toccano FPC: #296 (`array of const` a 64 bit), #198 (risultato array dinamico → AV), #154 (costruttori
   di classi dallo script, FPC 3), #150 (open array su x64), #88 (`TFileStream`). Nessuna riguarda l'uso previsto

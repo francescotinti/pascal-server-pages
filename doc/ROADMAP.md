@@ -59,7 +59,9 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 ## Fase 6 — Distribuzione e strumenti
 - ✅ Repository git (GitHub, privato) e riga di attribuzione a Pascal Script nel `README.md`.
 - ⬜ Licenza del progetto; decidere se e quando rendere pubblico il repository.
-- ⬜ Scelta della sorgente di Pascal Script: clone con patch, copia di Lazarus, o patch proposta a monte.
+- ✅ Sorgente di Pascal Script: clone al commit `20c4c18` con patch (copia di Lazarus come riferimento).
+- ⬜ Seguire le pull request #313 e #324 di `remobjects/pascalscript`: quando entrano, aggiornare il commit
+  fissato, togliere la patch e riprovare `Extended` e i gestori di eventi.
 - ⬜ Build riproducibile (`fpmake` o Makefile) e integrazione continua con i test.
 - ⬜ Manuale per chi scrive pagine: sintassi, oggetti, differenze da ASP, esempi.
 - ⬜ Altre piattaforme: Linux ARM64, Windows, macOS (l'interprete ha percorsi di chiamata diversi per CPU).
