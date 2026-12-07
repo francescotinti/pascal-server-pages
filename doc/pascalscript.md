@@ -265,8 +265,8 @@ verso l'esterno) → 404.
 - `deploy/psp.service` installato come servizio di sistema (provate solo le restrizioni, su un servizio
   utente transitorio); Apache; socket Unix.
 - L'integrazione continua usa il Free Pascal di Ubuntu (3.2.2), qui c'è il 3.2.3.
-- Un server MySQL di Oracle e la sua libreria client (provati MariaDB 11.8 e `libmariadb`); connessioni
-  cifrate verso la base; socket Unix. `Response.Flush` via `pspfcgi` non manda nulla prima della fine.
+- La libreria client di Oracle `libmysqlclient` (i server provati — PostgreSQL 17 e 18, MariaDB 11, MySQL
+  8.4 — lo sono con `libpq` e `libmariadb`); connessioni cifrate verso la base; socket Unix. `Response.Flush` via `pspfcgi` non manda nulla prima della fine.
 - Con il riuso delle connessioni, ciò che una pagina imposta sulla connessione (`SET …`, tabelle
   temporanee) può essere visto da una pagina successiva.
 - Su SQLite una query lenta non è interrotta dal limite di tempo; la memoria usata da SQLite non conta nel tetto di

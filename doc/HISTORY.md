@@ -28,9 +28,11 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   riavviato fallisce una sola pagina, poi si riparte (provato su entrambi).
 - **Query lente interrotte** su PostgreSQL (`statement_timeout`) e MariaDB (`max_statement_time`) al limite
   di tempo della pagina. Su MySQL di Oracle si usa `max_execution_time`, che vale solo per le `select`.
-- Provato qui con PostgreSQL 18.6 e MariaDB 11.8.8 (server locali sotto `~/.cache/psp`, senza root), client
-  `libpq` 18 e `libmariadb` 3. **Non provato**: un server MySQL di Oracle e la sua libreria client;
-  connessioni cifrate (TLS); socket Unix.
+- Provato qui con PostgreSQL 18.6 (pacchetto `postgresql-server` installato dall'utente) e MariaDB 11.8.8,
+  come server privati con i dati sotto `~/.cache/psp`, senza root; client `libpq` 18 e `libmariadb` 3.
+  Nell'integrazione continua (Ubuntu, FPC 3.2.2) anche PostgreSQL 17, MariaDB 11 e **MySQL 8.4 di Oracle**,
+  tutti con `libmariadb`. **Non provato**: la libreria client di Oracle (`libmysqlclient`); connessioni
+  cifrate (TLS); socket Unix.
 - Test: 86, verdi su entrambi gli interpreti; con `heaptrc` 0 blocchi non liberati usando i due motori e
   `Flush`. I test sui server girano solo se `PSP_TEST_PG` / `PSP_TEST_MYSQL` / `PSP_TEST_MYSQL8` indicano
   un indirizzo.

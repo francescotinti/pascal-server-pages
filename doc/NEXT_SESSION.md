@@ -30,7 +30,7 @@ Attività proposte, in ordine (da confermare con l'utente):
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 2. Un primo sito vero scritto in PSP, per scoprire che cosa manca nell'uso reale.
 3. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
-4. Dati: provare un server MySQL di Oracle con la sua libreria client; TLS verso la base; basi in sola
+4. Dati: provare la libreria client di Oracle (`libmysqlclient`); TLS verso la base; basi in sola
    lettura.
 5. Cancellare ed elencare dalle pagine i file caricati (oggi si salvano e si rimandano al browser).
 6. Codice all'avvio di ogni sessione.
@@ -39,7 +39,7 @@ Attività proposte, in ordine (da confermare con l'utente):
 Server di prova per i test sui due motori (restano sotto `~/.cache/psp`, vanno riavviati dopo un riavvio
 della macchina):
 
-    R=~/.cache/psp/pg/root; LD_LIBRARY_PATH=$R/usr/lib64 $R/usr/bin/pg_ctl -D ~/.cache/psp/pg/data \
+    pg_ctl -D ~/.cache/psp/pg/data -l ~/.cache/psp/pg/log \
         -o "-p 54329 -c listen_addresses=127.0.0.1 -c unix_socket_directories=$HOME/.cache/psp/pg" start
     M=~/.cache/psp/maria; mariadbd --no-defaults --datadir=$M/data --socket=$M/sock --port=33069 \
         --bind-address=127.0.0.1 --pid-file=$M/pid --log-error=$M/err.log &
