@@ -98,7 +98,7 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   127.0.0.1, risponde 200 «hello» su `/` e 404 altrove. Passo 2 fatto.
 - **Decisione presa**: le pagine devono poter cambiare a server acceso → si usa Pascal Script.
 
-## Stato al 2026-12-07: nucleo e robustezza fatti (blocco A del piano)
+## Stato al 2026-12-07: nucleo, robustezza e file statici fatti (blocchi A e B del piano)
 
 **Come si compila e si prova**
 
@@ -120,9 +120,11 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
   nanosecondo o dimensione), esegue con un contesto per richiesta; oggetti `Request`, `Response`, `Server`,
   `Session`; sessioni in memoria; limiti. Non dipende da fcl-web.
 - `src/pspmemlimit.pas` — tetto di memoria per thread, avvolgendo il gestore di memoria di FPC.
-- `src/pspd.pas` — server fcl-web su 127.0.0.1; serve solo file `.psp` sotto la radice, `/` e le cartelle
-  rispondono con `index.psp`.
-- `tests/psptests.pas` — 47 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+- `src/psppaths.pas` — dal percorso della richiesta al file: pagina, file statico o niente.
+- `src/pspweb.pas` — gestione della richiesta sopra fcl-web (pagine, statici, errori, registro), comune a
+  tutti i tipi di server.
+- `src/pspd.pas` — server di sviluppo su 127.0.0.1: legge le opzioni e avvia.
+- `tests/psptests.pas` — 53 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `prove/` con errori e pagine-bomba volute).
 
 **Formato delle pagine (deciso: come ASP)**
@@ -156,6 +158,11 @@ parola riservata in Pascal.
 value="<%= Session.CsrfToken %>">` e la pagina che lo riceve controlla
 `Session.CheckCsrf(Request.Form('token'))`. Esempio in `www/saluto.psp`.
 
+**File statici**: serviti solo se l'estensione è nell'elenco di `psppaths.pas` (css, js, json, html, txt,
+xml, csv, immagini, font, pdf, audio e video comuni). Tutto il resto è 404: file che iniziano con `.`,
+estensioni sconosciute (`.inc`, `.pas`, basi di dati), cartelle senza `index.psp`. Un `.psp` non viene mai
+restituito come sorgente.
+
 **Sessioni**: in memoria (si perdono al riavvio), scadenza 20 minuti dall'ultimo uso, create alla prima
 scrittura. Cookie `PSPSESSIONID` di 128 bit da `/dev/urandom`, `HttpOnly`, `SameSite=Lax`. Un identificativo
 presentato dal client ma sconosciuto al server non viene mai adottato. Al più 10 000 sessioni e 64 KB di
@@ -184,7 +191,7 @@ verso l'esterno) → 404.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi
   nessuna è lenta; quelle che allocano sono fermate dal tetto di memoria).
 - Verifica di durata (ore di carico) dell'intero server.
-- File statici (CSS, immagini), FastCGI dietro nginx/Apache, upload di file, inclusione di una pagina in
+- FastCGI dietro nginx/Apache, upload di file, inclusione di una pagina in
   un'altra (`<!--#include-->` di ASP), `Application` di ASP: vedi `ROADMAP.md`.
 - Valori di sessione diversi da stringhe.
 

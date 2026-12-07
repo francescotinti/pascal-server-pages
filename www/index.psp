@@ -19,7 +19,7 @@ end;
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <title>Pascal Server Pages</title>
+  <link rel="stylesheet" href="/stile.css"><title>Pascal Server Pages</title>
 </head>
 <body>
   <h1>Pascal Server Pages — è così</h1>

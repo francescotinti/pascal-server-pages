@@ -8,7 +8,8 @@ uses
   { cmem per primo: con il gestore di memoria predefinito di FPC un blocco ancora vivo trattiene
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
-  pspmemlimit, SysUtils, Classes, fpcunit, testregistry, consoletestrunner, psptranslate, pspengine;
+  pspmemlimit, SysUtils, Classes, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
+  psppaths;
 
 type
   TTranslateTest = class(TTestCase)
@@ -17,6 +18,23 @@ type
     procedure QuotesAndControlChars;
     procedure UnterminatedBlock;
     procedure EmptyExpression;
+  end;
+
+  TPathsTest = class(TTestCase)
+  private
+    FRoot, FOutside: string;
+    procedure Put(const Rel, Content: string);
+    function Kind(const PathInfo: string): TPspPathKind;
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure PagesAndStatics;
+    procedure DirectoryServesIndex;
+    procedure UnknownExtensionsAreNotServed;
+    procedure HiddenFilesAreNotServed;
+    procedure TraversalIsRefused;
+    procedure SymlinksOutsideRootAreRefused;
   end;
 
   TEngineTest = class(TTestCase)
@@ -128,6 +146,158 @@ begin
     on E: EPspError do
       AssertEquals(2, E.Col);
   end;
+end;
+
+{ TPathsTest }
+
+procedure RemoveTree(const Dir: string);
+var
+  Rec: TSearchRec;
+  P: string;
+begin
+  if FindFirst(Dir + '/*', faAnyFile, Rec) = 0 then
+  begin
+    repeat
+      if (Rec.Name <> '.') and (Rec.Name <> '..') then
+      begin
+        P := Dir + '/' + Rec.Name;
+        if ((Rec.Attr and faDirectory) <> 0) and ((Rec.Attr and faSymLink) = 0) then
+          RemoveTree(P)
+        else
+          DeleteFile(P);
+      end;
+    until FindNext(Rec) <> 0;
+    FindClose(Rec);
+  end;
+  RemoveDir(Dir);
+end;
+
+procedure TPathsTest.Put(const Rel, Content: string);
+var
+  F: TFileStream;
+begin
+  ForceDirectories(ExtractFileDir(Rel));
+  F := TFileStream.Create(Rel, fmCreate);
+  try
+    if Content <> '' then
+      F.WriteBuffer(Content[1], Length(Content));
+  finally
+    F.Free;
+  end;
+end;
+
+procedure TPathsTest.SetUp;
+var
+  Base: string;
+begin
+  Base := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'psppaths-' + IntToStr(GetProcessID);
+  ForceDirectories(Base + '/root');
+  ForceDirectories(Base + '/outside');
+  FRoot := PspRealPath(Base + '/root');
+  FOutside := PspRealPath(Base + '/outside');
+  Put(FRoot + '/index.psp', 'x');
+  Put(FRoot + '/a.psp', 'x');
+  Put(FRoot + '/stile.css', 'x');
+  Put(FRoot + '/img/Logo.PNG', 'x');
+  Put(FRoot + '/sub/index.psp', 'x');
+  Put(FRoot + '/vuota/leggimi.txt', 'x');
+  Put(FRoot + '/parte.inc', 'x');
+  Put(FRoot + '/sorgente.pas', 'x');
+  Put(FRoot + '/dati.sqlite', 'x');
+  Put(FRoot + '/senzaestensione', 'x');
+  Put(FRoot + '/.env', 'x');
+  Put(FRoot + '/.git/config', 'x');
+  Put(FRoot + '/sub/.nascosto.css', 'x');
+  Put(FOutside + '/segreto.css', 'x');
+  Put(FOutside + '/pagina.psp', 'x');
+  Put(FOutside + '/.cartella/f.css', 'x');
+  {$ifdef unix}
+  fpSymlink(PChar(FOutside + '/segreto.css'), PChar(FRoot + '/link.css'));
+  fpSymlink(PChar(FOutside + '/pagina.psp'), PChar(FRoot + '/link.psp'));
+  fpSymlink(PChar(FOutside), PChar(FRoot + '/fuori'));
+  fpSymlink(PChar(FRoot + '/stile.css'), PChar(FRoot + '/dentro.css'));
+  fpSymlink(PChar(FRoot + '/.env'), PChar(FRoot + '/env.txt'));
+  {$endif}
+end;
+
+procedure TPathsTest.TearDown;
+begin
+  RemoveTree(ExtractFileDir(FRoot));
+end;
+
+function TPathsTest.Kind(const PathInfo: string): TPspPathKind;
+var
+  Full, Mime: string;
+begin
+  Result := PspResolve(FRoot, PathInfo, Full, Mime);
+  if Result <> pkNone then
+    AssertTrue(PathInfo + ' -> ' + Full, PspIsUnder(FRoot, Full));
+end;
+
+procedure TPathsTest.PagesAndStatics;
+var
+  Full, Mime: string;
+begin
+  AssertTrue(Kind('/a.psp') = pkPage);
+  AssertTrue(PspResolve(FRoot, '/stile.css', Full, Mime) = pkStatic);
+  AssertEquals('text/css; charset=utf-8', Mime);
+  AssertEquals(FRoot + '/stile.css', Full);
+  AssertTrue(PspResolve(FRoot, '/img/Logo.PNG', Full, Mime) = pkStatic);
+  AssertEquals('image/png', Mime);
+  AssertTrue(Kind('/manca.psp') = pkNone);
+  AssertTrue(Kind('/manca.css') = pkNone);
+  AssertTrue(Kind('a.psp') = pkNone);
+  AssertTrue(Kind('') = pkNone);
+end;
+
+procedure TPathsTest.DirectoryServesIndex;
+var
+  Full, Mime: string;
+begin
+  AssertTrue(PspResolve(FRoot, '/', Full, Mime) = pkPage);
+  AssertEquals(FRoot + '/index.psp', Full);
+  AssertTrue(PspResolve(FRoot, '/sub', Full, Mime) = pkPage);
+  AssertEquals(FRoot + '/sub/index.psp', Full);
+  AssertTrue(Kind('/sub/') = pkPage);
+  AssertTrue('cartella senza index.psp: niente elenco', Kind('/vuota/') = pkNone);
+  AssertTrue(Kind('/vuota/leggimi.txt') = pkStatic);
+end;
+
+procedure TPathsTest.UnknownExtensionsAreNotServed;
+begin
+  AssertTrue(Kind('/parte.inc') = pkNone);
+  AssertTrue(Kind('/sorgente.pas') = pkNone);
+  AssertTrue(Kind('/dati.sqlite') = pkNone);
+  AssertTrue(Kind('/senzaestensione') = pkNone);
+  AssertTrue('una pagina con estensione maiuscola non è né pagina né statico', Kind('/a.PSP') = pkNone);
+end;
+
+procedure TPathsTest.HiddenFilesAreNotServed;
+begin
+  AssertTrue(Kind('/.env') = pkNone);
+  AssertTrue(Kind('/.git/config') = pkNone);
+  AssertTrue(Kind('/sub/.nascosto.css') = pkNone);
+  AssertTrue('collegamento interno verso un file nascosto', Kind('/env.txt') = pkNone);
+end;
+
+procedure TPathsTest.TraversalIsRefused;
+begin
+  AssertTrue(Kind('/../outside/segreto.css') = pkNone);
+  AssertTrue(Kind('/sub/../../outside/segreto.css') = pkNone);
+  AssertTrue(Kind('/sub/../stile.css') = pkNone);
+  AssertTrue(Kind('/./stile.css') = pkNone);
+  AssertTrue(Kind('/stile.css'#0'.psp') = pkNone);
+  AssertTrue(Kind('/sub\..\stile.css') = pkNone);
+  AssertTrue(Kind('//etc/passwd') = pkNone);
+end;
+
+procedure TPathsTest.SymlinksOutsideRootAreRefused;
+begin
+  AssertTrue(Kind('/link.css') = pkNone);
+  AssertTrue(Kind('/link.psp') = pkNone);
+  AssertTrue(Kind('/fuori/segreto.css') = pkNone);
+  AssertTrue(Kind('/fuori/pagina.psp') = pkNone);
+  AssertTrue('collegamento che resta dentro la radice', Kind('/dentro.css') = pkStatic);
 end;
 
 { TEngineTest }
@@ -854,6 +1024,7 @@ var
 begin
   DefaultFormatSettings.DecimalSeparator := '.';
   RegisterTest(TTranslateTest);
+  RegisterTest(TPathsTest);
   RegisterTest(TEngineTest);
   App := TTestRunner.Create(nil);
   try

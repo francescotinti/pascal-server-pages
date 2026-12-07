@@ -4,6 +4,21 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Blocco B del piano: file statici (e struttura per FastCGI)
+- Nuova unità `psppaths.pas`: risoluzione del percorso della richiesta, con una regola sola — si confronta
+  con la radice il percorso reale, e ciò che non è ammesso non esiste. Pagine `.psp` solo eseguite; statici
+  solo per estensioni in un elenco di 24 tipi MIME; mai file o cartelle che iniziano con `.` (nemmeno
+  raggiunti tramite collegamento simbolico); niente elenco delle cartelle.
+- Nuova unità `pspweb.pas` (`TPspWebHandler`): tutta la gestione della richiesta, indipendente dal tipo di
+  applicazione fcl-web. `pspd.pas` è ridotto alla lettura delle opzioni. È il punto D.1 del piano, anticipato.
+- File statici: inviati da stream (5 scaricamenti di un file da 20 MB senza crescita di memoria),
+  `Last-Modified` e 304 su `If-Modified-Since`, `HEAD`, 405 sugli altri metodi,
+  `X-Content-Type-Options: nosniff`.
+- Più severo di prima: un percorso con un segmento `.` o `..` è rifiutato anche se resterebbe dentro la
+  radice (`/prove/../index.psp` ora dà 404).
+- `www/stile.css` usato dalle pagine d'esempio.
+- Test: 53 (6 nuovi sui percorsi). Dal vivo: `stile.css` circa 23 000 richieste/s.
+
 ### Blocco A del piano: robustezza e sicurezza
 - **Sessioni con tetto**: al più 10 000 sessioni (`--max-sessions`) e 64 KB di dati ciascuna. Al tetto si
   eliminano le scadute; le vive non si scartano mai e la richiesta in più riceve un errore.

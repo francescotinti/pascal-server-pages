@@ -12,8 +12,8 @@ Fatto (dettagli in `HISTORY.md`):
 - [x] Documentazione riorganizzata in `doc/`.
 - [x] Sorgente di Pascal Script decisa: clone con patch. Patch non proposta a monte perché già presente
       nelle pull request #313 e #324 di RemObjects.
-- [x] Piano completo approvato (blocchi A–E) e **blocco A fatto**: tetti a sessioni, richieste e cache,
-      CSRF, `Response.Finish`, posizione negli errori di limite, registro, `cmem`. 47 test.
+- [x] Piano completo approvato (blocchi A–E) e **blocchi A e B fatti**: tetti a sessioni, richieste e cache,
+      CSRF, `Response.Finish`, posizione negli errori di limite, registro, `cmem`. 53 test. File statici e unità `pspweb`.
 - [x] Provata la pull request #324 di RemObjects: funziona, non adottata finché non entra a monte.
 - [x] Progetto sotto git e su GitHub (privato): https://github.com/francescotinti/pascal-server-pages
 
@@ -23,7 +23,7 @@ Ancora da fare in questa sessione: niente di aperto.
 
 Per ripartire (a fine lavoro: commit e `git push`):
 
-    ./build.sh && ~/.cache/psp/build/main/psptests --all --format=plain     # attesi 47 test verdi
+    ./build.sh && ~/.cache/psp/build/main/psptests --all --format=plain     # attesi 53 test verdi
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
 
 Se `~/.cache/psp/pascalscript` non c'è più: clonare `https://github.com/remobjects/pascalscript`, portarsi al

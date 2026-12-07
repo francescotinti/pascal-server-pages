@@ -45,7 +45,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ⬜ Un insieme curato di funzioni di utilità: date e ore, formattazione di numeri, stringhe UTF-8.
 
 ## Fase 4 — Servire un sito vero
-- ⬜ File statici (CSS, JavaScript, immagini) con tipi MIME, `Last-Modified`/`ETag`, niente file nascosti.
+- ✅ File statici con elenco esplicito di tipi MIME, `Last-Modified`/304, niente file nascosti.
 - ⬜ FastCGI dietro nginx o Apache; guida alla configurazione.
 - ⬜ File di configurazione (radice, porta, limiti, sessioni) oltre alle opzioni da riga di comando.
 - ⬜ Pagine d'errore personalizzabili (404, 500).

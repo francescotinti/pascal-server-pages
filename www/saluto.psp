@@ -22,7 +22,7 @@ var
     Session['nome'] := Nome;
 %><!DOCTYPE html>
 <html lang="it">
-<head><meta charset="utf-8"><title>Saluto</title></head>
+<head><meta charset="utf-8"><link rel="stylesheet" href="/stile.css"><title>Saluto</title></head>
 <body>
 <% if Session['nome'] <> '' then begin %>
   <p>Ciao, <%= Server.HTMLEncode(Session['nome']) %>!</p>
