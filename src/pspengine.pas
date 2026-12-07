@@ -64,6 +64,7 @@ type
     FMaxOutputBytes: Int64;
     FMaxCachedPages: Integer;
     FSerializeCompile: Boolean;
+    FIncludeRoot: string;
     function GetSessionTimeoutSecs: Integer;
     procedure SetSessionTimeoutSecs(AValue: Integer);
     function GetMaxSessions: Integer;
@@ -97,6 +98,9 @@ type
     property SessionCount: Integer read GetSessionCount;
     property MaxCachedPages: Integer read FMaxCachedPages write FMaxCachedPages;
     property CachedPages: Integer read GetCachedPages;
+    { Cartella (percorso reale) entro cui devono stare i file inclusi con <!--#include-->, e a cui
+      si riferisce virtual="...". Vuota: la cartella della pagina. }
+    property IncludeRoot: string read FIncludeRoot write FIncludeRoot;
     { Se vero le compilazioni avvengono una alla volta. Default: falso. }
     property SerializeCompile: Boolean read FSerializeCompile write FSerializeCompile;
   end;
@@ -107,7 +111,7 @@ implementation
 
 uses
   {$ifdef unix}BaseUnix,{$endif}
-  Variants, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit;
+  Variants, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths;
 
 { ---------- richiesta e risposta ---------- }
 
@@ -897,11 +901,31 @@ type
     Secs, NSecs, Size: Int64;
   end;
 
+  TFileDep = record
+    Name: string;
+    Stamp: TFileStamp;
+  end;
+  TFileDeps = array of TFileDep;
+
   TCompiledPage = class
     Stamp: TFileStamp;
     Bytecode, DebugData: tbtString;
     Map: TPspLineMap;
+    { nomi dei file da cui provengono le righe: [0] è la pagina, gli altri i file inclusi }
+    Files: TPspFileList;
+    { file inclusi e loro impronta al momento della compilazione }
+    Deps: TFileDeps;
   end;
+
+  { Carica i file inclusi di una pagina, confinandoli sotto Root, e ne annota le impronte. }
+  TIncludeResolver = class
+    Root: string;
+    Deps: TFileDeps;
+    function Load(const FromFile, Spec: string; IsVirtual: Boolean; out FileName, Content: string): Boolean;
+  end;
+
+const
+  MaxIncludeBytes = 1024 * 1024;
 
 function GetStamp(const FileName: string; out Stamp: TFileStamp): Boolean;
 {$ifdef unix}
@@ -951,18 +975,56 @@ begin
   end;
 end;
 
-procedure CompilePage(const Source, PageName: string; Page: TCompiledPage);
+function TIncludeResolver.Load(const FromFile, Spec: string; IsVirtual: Boolean;
+  out FileName, Content: string): Boolean;
+var
+  Candidate: string;
+  Stamp: TFileStamp;
+  N: Integer;
+begin
+  Result := False;
+  FileName := '';
+  Content := '';
+  if (Root = '') or (Pos(#0, Spec) > 0) then
+    Exit;
+  if IsVirtual then
+    Candidate := Root + '/' + Spec
+  else if (Spec <> '') and (Spec[1] = '/') then
+    Exit
+  else
+    Candidate := ExtractFilePath(FromFile) + Spec;
+  { come per le richieste: conta il percorso reale, che deve restare sotto la radice }
+  FileName := PspRealPath(Candidate);
+  if (FileName = '') or not PspIsUnder(Root, FileName) or DirectoryExists(FileName) then
+    Exit;
+  if not GetStamp(FileName, Stamp) or (Stamp.Size > MaxIncludeBytes) then
+    Exit;
+  Content := ReadFileText(FileName);
+  N := Length(Deps);
+  SetLength(Deps, N + 1);
+  Deps[N].Name := FileName;
+  Deps[N].Stamp := Stamp;
+  Result := True;
+end;
+
+{ IncludeRoot vuota: le inclusioni sono confinate alla cartella della pagina. }
+procedure CompilePage(const Source, PageName, IncludeRoot: string; Page: TCompiledPage);
 var
   Script: string;
   Compiler: TPSPascalCompiler;
-  I, PageLine, PageCol: Integer;
+  I, FileIdx, PageLine, PageCol: Integer;
   Msg: TPSPascalCompilerMessage;
+  Resolver: TIncludeResolver;
 begin
+  Resolver := TIncludeResolver.Create;
   try
-    PspTranslatePage(Source, Script, Page.Map);
-  except
-    on E: EPspError do
-      raise EPspError.CreatePos(E.Kind, PageName, E.Line, E.Col, E.Detail);
+    Resolver.Root := IncludeRoot;
+    if Resolver.Root = '' then
+      Resolver.Root := ExcludeTrailingPathDelimiter(PspRealPath(ExtractFilePath(PageName)));
+    PspTranslatePage(Source, PageName, @Resolver.Load, Script, Page.Map, Page.Files);
+    Page.Deps := Resolver.Deps;
+  finally
+    Resolver.Free;
   end;
   Compiler := TPSPascalCompiler.Create;
   try
@@ -974,8 +1036,9 @@ begin
         Msg := Compiler.Msg[I];
         if Msg is TPSPascalCompilerError then
         begin
-          PspMapPosition(Page.Map, Msg.Row, Msg.Col, PageLine, PageCol);
-          raise EPspError.CreatePos(pekCompile, PageName, PageLine, PageCol, Msg.ShortMessageToString);
+          PspMapPosition(Page.Map, Msg.Row, Msg.Col, FileIdx, PageLine, PageCol);
+          raise EPspError.CreatePos(pekCompile, Page.Files[FileIdx], PageLine, PageCol,
+            Msg.ShortMessageToString);
         end;
       end;
       raise EPspError.CreatePos(pekCompile, PageName, 0, 0, 'compilazione fallita');
@@ -1072,8 +1135,8 @@ begin
 end;
 
 procedure RunPage(Engine: TPspEngine; Sessions: TSessionStore; Importer: TPSRuntimeClassImporter;
-  const Bytecode, DebugData: tbtString; const Map: TPspLineMap; const PageName: string;
-  Request: TPspRequest; Response: TPspResponse);
+  const Bytecode, DebugData: tbtString; const Map: TPspLineMap; const Files: TPspFileList;
+  const PageName: string; Request: TPspRequest; Response: TPspResponse);
 const
   LimitText: array[TLimitHit] of string = ('',
     'tempo di esecuzione esaurito', 'memoria esaurita', 'output troppo grande');
@@ -1082,7 +1145,7 @@ var
   Ctx: TRunContext;
   Pos, Row, Col: Cardinal;
   Fn: tbtString;
-  PageLine, PageCol: Integer;
+  FileIdx, PageLine, PageCol: Integer;
   Hit: TLimitHit;
   ErrText: string;
   HasError: Boolean;
@@ -1090,6 +1153,7 @@ begin
   Hit := lhNone;
   HasError := False;
   ErrText := '';
+  FileIdx := 0;
   PageLine := 0;
   PageCol := 0;
   Ctx := TRunContext.Create;
@@ -1147,11 +1211,11 @@ begin
       if Ctx.HasStopPos and (Ctx.StopProc <> Cardinal(-1)) then
       begin
         if Exec.TranslatePositionEx(Ctx.StopProc, Ctx.StopPos, Pos, Row, Col, Fn) then
-          PspMapPosition(Map, Row, Col, PageLine, PageCol);
+          PspMapPosition(Map, Row, Col, FileIdx, PageLine, PageCol);
       end
       else if Exec.ExceptionCode <> erNoError then
         if Exec.TranslatePositionEx(Exec.ExceptionProcNo, Exec.ExceptionPos, Pos, Row, Col, Fn) then
-          PspMapPosition(Map, Row, Col, PageLine, PageCol);
+          PspMapPosition(Map, Row, Col, FileIdx, PageLine, PageCol);
     end;
     if (Hit = lhNone) and (Exec.ExceptionCode <> erNoError) then
     begin
@@ -1159,7 +1223,7 @@ begin
       ErrText := TIFErrorToString(Exec.ExceptionCode, Exec.ExceptionString);
       Fn := '';
       if Exec.TranslatePositionEx(Exec.ExceptionProcNo, Exec.ExceptionPos, Pos, Row, Col, Fn) then
-        PspMapPosition(Map, Row, Col, PageLine, PageCol);
+        PspMapPosition(Map, Row, Col, FileIdx, PageLine, PageCol);
     end;
     if (Hit = lhNone) and not HasError then
     begin
@@ -1173,9 +1237,9 @@ begin
     Ctx.Free;
   end;
   if Hit <> lhNone then
-    raise EPspError.CreatePos(pekLimit, PageName, PageLine, PageCol, LimitText[Hit]);
+    raise EPspError.CreatePos(pekLimit, Files[FileIdx], PageLine, PageCol, LimitText[Hit]);
   if HasError then
-    raise EPspError.CreatePos(pekRuntime, PageName, PageLine, PageCol, ErrText);
+    raise EPspError.CreatePos(pekRuntime, Files[FileIdx], PageLine, PageCol, ErrText);
 end;
 
 procedure TPspEngine.RenderSource(const Source, PageName: string; Request: TPspRequest;
@@ -1188,14 +1252,14 @@ begin
     if FSerializeCompile then
       FCompileLock.Acquire;
     try
-      CompilePage(Source, PageName, Page);
+      CompilePage(Source, PageName, FIncludeRoot, Page);
       InterlockedIncrement64(FCompileCount);
     finally
       if FSerializeCompile then
         FCompileLock.Release;
     end;
     RunPage(Self, TSessionStore(FSessions), TPSRuntimeClassImporter(FImporter),
-      Page.Bytecode, Page.DebugData, Page.Map, PageName, Request, Response);
+      Page.Bytecode, Page.DebugData, Page.Map, Page.Files, PageName, Request, Response);
   finally
     Page.Free;
   end;
@@ -1239,7 +1303,11 @@ var
   Cached, Fresh: TCompiledPage;
   Bytecode, DebugData: tbtString;
   Map: TPspLineMap;
+  Files: TPspFileList;
+  Deps: TFileDeps;
+  DepStamp: TFileStamp;
   Found: Boolean;
+  I: Integer;
 begin
   if not GetStamp(FileName, Stamp) then
     raise EFOpenError.CreateFmt('pagina non trovata: %s', [FileName]);
@@ -1257,11 +1325,21 @@ begin
         Bytecode := Cached.Bytecode;
         DebugData := Cached.DebugData;
         Map := Cached.Map;
+        Files := Cached.Files;
+        Deps := Cached.Deps;
         Found := True;
       end;
     finally
       FLock.Release;
     end;
+    { la pagina va ricompilata anche se è cambiato (o sparito) uno dei file che include }
+    if Found then
+      for I := 0 to High(Deps) do
+        if not (GetStamp(Deps[I].Name, DepStamp) and SameStamp(DepStamp, Deps[I].Stamp)) then
+        begin
+          Found := False;
+          Break;
+        end;
   end;
 
   if not Found then
@@ -1272,7 +1350,7 @@ begin
       if FSerializeCompile then
         FCompileLock.Acquire;
       try
-        CompilePage(ReadFileText(FileName), FileName, Fresh);
+        CompilePage(ReadFileText(FileName), FileName, FIncludeRoot, Fresh);
         InterlockedIncrement64(FCompileCount);
       finally
         if FSerializeCompile then
@@ -1281,6 +1359,7 @@ begin
       Bytecode := Fresh.Bytecode;
       DebugData := Fresh.DebugData;
       Map := Fresh.Map;
+      Files := Fresh.Files;
       if FCacheEnabled then
       begin
         FLock.Acquire;
@@ -1301,7 +1380,7 @@ begin
   end;
 
   RunPage(Self, TSessionStore(FSessions), TPSRuntimeClassImporter(FImporter),
-    Bytecode, DebugData, Map, FileName, Request, Response);
+    Bytecode, DebugData, Map, Files, FileName, Request, Response);
 end;
 
 end.

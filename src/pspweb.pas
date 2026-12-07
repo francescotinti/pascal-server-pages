@@ -86,6 +86,7 @@ begin
   if (FRoot = '') or not DirectoryExists(FRoot) then
     raise Exception.CreateFmt('Cartella radice inesistente: %s', [ARoot]);
   FEngine := TPspEngine.Create;
+  FEngine.IncludeRoot := FRoot;
   FLogLock := TCriticalSection.Create;
   MaxRequestBytes := 1024 * 1024;
   MaxFields := 1000;

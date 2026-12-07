@@ -91,6 +91,13 @@ type
     procedure SessionRegenerate;
     procedure CacheSizeIsCapped;
     procedure ConcurrentCompileWithoutLock;
+    procedure IncludeFile;
+    procedure IncludeNestedAndVirtual;
+    procedure IncludeErrorsNameTheIncludedFile;
+    procedure IncludeChangeRecompilesThePage;
+    procedure IncludeCycleAndDepth;
+    procedure IncludeOutsideRootIsRefused;
+    procedure IncludeMalformedAndComments;
   end;
 
 { TTranslateTest }
@@ -307,21 +314,14 @@ begin
   FEngine := TPspEngine.Create;
   FDir := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'psptests-' + IntToStr(GetProcessID);
   ForceDirectories(FDir);
+  FDir := PspRealPath(FDir);
+  FEngine.IncludeRoot := FDir;
 end;
 
 procedure TEngineTest.TearDown;
-var
-  Rec: TSearchRec;
 begin
   FEngine.Free;
-  if FindFirst(FDir + '/*.psp', faAnyFile, Rec) = 0 then
-  begin
-    repeat
-      DeleteFile(FDir + '/' + Rec.Name);
-    until FindNext(Rec) <> 0;
-    FindClose(Rec);
-  end;
-  RemoveDir(FDir);
+  RemoveTree(FDir);
 end;
 
 function TEngineTest.Render(const Source: string): string;
@@ -333,6 +333,7 @@ procedure TEngineTest.WritePage(const Name, Source: string);
 var
   F: TFileStream;
 begin
+  ForceDirectories(ExtractFileDir(FDir + '/' + Name));
   F := TFileStream.Create(FDir + '/' + Name, fmCreate);
   try
     if Source <> '' then
@@ -1017,6 +1018,196 @@ begin
     AssertEquals('thread ' + IntToStr(I) + ': ' + Threads[I].FirstError, 0, Threads[I].Failures);
     Threads[I].Free;
   end;
+end;
+
+procedure TEngineTest.IncludeFile;
+begin
+  WritePage('testa.inc', '<%! var Titolo: string; %><% Titolo := ''Ciao''; %><h1><%= Titolo %></h1>'#10);
+  WritePage('p.psp', 'A'#10'<!--#include file="testa.inc"-->B <%= Titolo %>!');
+  AssertEquals('A'#10'<h1>Ciao</h1>'#10'B Ciao!', FEngine.Render(FDir + '/p.psp'));
+  { spazi e maiuscole nella direttiva, come li accetta ASP }
+  WritePage('q.psp', '<!-- #INCLUDE FILE = "testa.inc" -->fine');
+  AssertEquals('<h1>Ciao</h1>'#10'fine', FEngine.Render(FDir + '/q.psp'));
+end;
+
+procedure TEngineTest.IncludeNestedAndVirtual;
+begin
+  WritePage('parti/a.inc', '[a<!--#include file="b.inc"-->]');
+  WritePage('parti/b.inc', 'b<!--#include virtual="/comune/c.inc"-->');
+  WritePage('comune/c.inc', 'c');
+  WritePage('sub/p.psp', '<!--#include file="../parti/a.inc"-->|<!--#include virtual="comune/c.inc"-->');
+  AssertEquals('[abc]|c', FEngine.Render(FDir + '/sub/p.psp'));
+end;
+
+procedure TEngineTest.IncludeErrorsNameTheIncludedFile;
+begin
+  WritePage('rotta.inc', 'riga uno'#10'<% nonEsiste := 1; %>');
+  WritePage('p.psp', 'x'#10'y'#10'<!--#include file="rotta.inc"-->');
+  try
+    FEngine.Render(FDir + '/p.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertTrue(E.Kind = pekCompile);
+      AssertEquals(FDir + '/rotta.inc', E.FileName);
+      AssertEquals(2, E.Line);
+      AssertEquals(4, E.Col);
+    end;
+  end;
+  WritePage('esplode.inc', '<%! var A: array of Integer; %>'#10'<% SetLength(A, 1);'#10'  A[9] := 1; %>');
+  WritePage('r.psp', 'prima'#10'<!--#include file="esplode.inc"-->'#10'<% A[0] := 2; %>dopo');
+  try
+    FEngine.Render(FDir + '/r.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertTrue(E.Kind = pekRuntime);
+      AssertEquals(FDir + '/esplode.inc', E.FileName);
+      AssertEquals(3, E.Line);
+      AssertEquals(3, E.Col);
+    end;
+  end;
+  { e un errore nella pagina, dopo l'inclusione, resta attribuito alla pagina con la riga giusta }
+  WritePage('ok.inc', 'uno'#10'due'#10'tre'#10);
+  WritePage('s.psp', '<!--#include file="ok.inc"-->'#10'<% zzz; %>');
+  try
+    FEngine.Render(FDir + '/s.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertEquals(FDir + '/s.psp', E.FileName);
+      AssertEquals(2, E.Line);
+      AssertEquals(4, E.Col);
+    end;
+  end;
+end;
+
+procedure TEngineTest.IncludeChangeRecompilesThePage;
+begin
+  WritePage('v.inc', 'uno');
+  WritePage('p.psp', '[<!--#include file="v.inc"-->]');
+  AssertEquals('[uno]', FEngine.Render(FDir + '/p.psp'));
+  AssertEquals('[uno]', FEngine.Render(FDir + '/p.psp'));
+  AssertEquals(1, FEngine.CompileCount);
+  WritePage('v.inc', 'due');
+  AssertEquals('[due]', FEngine.Render(FDir + '/p.psp'));
+  AssertEquals(2, FEngine.CompileCount);
+  DeleteFile(FDir + '/v.inc');
+  try
+    FEngine.Render(FDir + '/p.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertTrue(E.Kind = pekTranslate);
+      AssertEquals(FDir + '/p.psp', E.FileName);
+      AssertEquals(1, E.Line);
+      AssertEquals(2, E.Col);
+    end;
+  end;
+end;
+
+procedure TEngineTest.IncludeCycleAndDepth;
+var
+  I: Integer;
+begin
+  WritePage('a.inc', 'a<!--#include file="b.inc"-->');
+  WritePage('b.inc', 'b<!--#include file="a.inc"-->');
+  WritePage('p.psp', '<!--#include file="a.inc"-->');
+  try
+    FEngine.Render(FDir + '/p.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertTrue(E.Kind = pekTranslate);
+      AssertEquals(FDir + '/b.inc', E.FileName);
+    end;
+  end;
+  WritePage('se.psp', 'x<!--#include file="se.psp"-->');
+  try
+    FEngine.Render(FDir + '/se.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+      AssertTrue(E.Kind = pekTranslate);
+  end;
+  { una catena lunga ma senza cicli si ferma al massimo di profondità }
+  for I := 1 to 30 do
+    WritePage(Format('d%d.inc', [I]), Format('%d<!--#include file="d%d.inc"-->', [I, I + 1]));
+  WritePage('d31.inc', 'fine');
+  WritePage('deep.psp', '<!--#include file="d1.inc"-->');
+  try
+    FEngine.Render(FDir + '/deep.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+      AssertTrue(E.Kind = pekTranslate);
+  end;
+  { lo stesso file incluso due volte, senza ciclo, è lecito }
+  WritePage('due.inc', 'x');
+  WritePage('due.psp', '<!--#include file="due.inc"--><!--#include file="due.inc"-->');
+  AssertEquals('xx', FEngine.Render(FDir + '/due.psp'));
+end;
+
+procedure TEngineTest.IncludeOutsideRootIsRefused;
+
+  procedure Refused(const Directive: string);
+  begin
+    WritePage('sito/p.psp', 'a'#10'  ' + Directive);
+    try
+      FEngine.Render(FDir + '/sito/p.psp');
+      Fail('atteso EPspError per ' + Directive);
+    except
+      on E: EPspError do
+      begin
+        AssertTrue(Directive, E.Kind = pekTranslate);
+        AssertEquals(2, E.Line);
+        AssertEquals(3, E.Col);
+      end;
+    end;
+  end;
+
+begin
+  WritePage('segreto.inc', 'SEGRETO');
+  WritePage('sito/dentro.inc', 'ok');
+  FEngine.IncludeRoot := FDir + '/sito';
+  WritePage('sito/buona.psp', '<!--#include file="dentro.inc"-->');
+  AssertEquals('ok', FEngine.Render(FDir + '/sito/buona.psp'));
+  Refused('<!--#include file="../segreto.inc"-->');
+  Refused('<!--#include virtual="/../segreto.inc"-->');
+  Refused('<!--#include file="/etc/passwd"-->');
+  Refused('<!--#include virtual="/etc/passwd"-->');
+  Refused('<!--#include file="manca.inc"-->');
+  Refused('<!--#include file="."-->');
+  {$ifdef unix}
+  fpSymlink(PChar(FDir + '/segreto.inc'), PChar(FDir + '/sito/link.inc'));
+  Refused('<!--#include file="link.inc"-->');
+  {$endif}
+end;
+
+procedure TEngineTest.IncludeMalformedAndComments;
+begin
+  WritePage('c.psp', '<!-- un commento --><!--[if IE]>x<![endif]--><!DOCTYPE html><!-- #includere no -->');
+  AssertEquals('<!-- un commento --><!--[if IE]>x<![endif]--><!DOCTYPE html><!-- #includere no -->',
+    FEngine.Render(FDir + '/c.psp'));
+  WritePage('m.psp', 'a<!--#include "x.inc"-->');
+  try
+    FEngine.Render(FDir + '/m.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertTrue(E.Kind = pekTranslate);
+      AssertEquals(2, E.Col);
+    end;
+  end;
+  { dentro un blocco di codice la direttiva non è una direttiva }
+  WritePage('k.psp', '<% Write(''<!--#include file="x.inc"-->''); %>');
+  AssertEquals('<!--#include file="x.inc"-->', FEngine.Render(FDir + '/k.psp'));
 end;
 
 var
