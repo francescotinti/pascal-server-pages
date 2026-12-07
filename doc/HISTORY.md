@@ -4,6 +4,29 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### `libmysqlclient`, connessioni cifrate e socket Unix verso la base (richiesti dall'utente)
+- **Libreria client di Oracle**: provate `libmysqlclient` 8.0 (`.so.21`), 8.4 e 9.7 (`.so.24`), oltre a
+  `libmariadb` 3.4, contro MySQL 8.4 e MariaDB 11.8: l'intera serie di test passa con tutte. Unica
+  combinazione che non funziona, e non dipende da noi: `libmysqlclient` 9.7 con MariaDB, perché Oracle ha
+  tolto dalla libreria il metodo di autenticazione `mysql_native_password` che MariaDB usa. La libreria si
+  sceglie con `PSP_LIBMYSQL=percorso` (altrimenti la prima trovata).
+- **Opzioni nell'indirizzo della base**: `?socket=/percorso` (PostgreSQL: la cartella del socket; MySQL: il
+  file), `?tls=require` (cifratura obbligatoria), `?tls=verify&ca=/file` (cifratura con controllo del
+  certificato e del nome del server). Un'opzione sconosciuta è un errore all'avvio.
+- Per MySQL socket e cifratura passano da un file di opzioni temporaneo (solo percorsi, permessi 600,
+  cancellato all'arresto): i numeri delle opzioni di `mysql_options` sono diversi fra la libreria di Oracle
+  e quella di MariaDB, e il connettore di FPC non passa il socket alla connessione.
+- Provato dal vivo su PostgreSQL 18, MariaDB 11.8 e MySQL 8.4 con ogni libreria: socket, `tls=require`,
+  `tls=verify` con l'autorità giusta (accettato) e con un'altra (rifiutato). L'intera serie di test passa
+  anche via socket e via TLS verificato.
+- **Da sapere**: senza `tls=` le librerie di Oracle e `libpq` cifrano se il server lo offre; `libmariadb`
+  no. Chi vuole la cifratura la chieda con `tls=require` o `tls=verify`.
+- L'errore di connessione a MySQL ora porta il codice (il connettore diceva solo «Server connect failed»).
+- Server di prova privati (dati e script `start.sh` sotto `~/.cache/psp/{pg,maria,mysqlsrv}`, certificati
+  in `~/.cache/psp/tls`, librerie di Oracle in `~/.cache/psp/mysqlclient`): MySQL 8.4 è scompattato dai
+  pacchetti senza installarlo.
+- Nell'integrazione continua i test girano una seconda volta con `libmysqlclient21`.
+
 ### `Response.Flush`, PostgreSQL e MySQL/MariaDB (richiesti dall'utente)
 - **`Response.Flush`** manda subito al browser ciò che la pagina ha scritto. Dopo il primo invio stato,
   intestazioni, cookie, `Redirect`, `Clear`, `SendFile` e l'apertura di una sessione nuova sono un errore

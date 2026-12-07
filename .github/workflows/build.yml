@@ -44,7 +44,7 @@ jobs:
       - name: Free Pascal
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q fpc libsqlite3-dev libpq5 libmariadb3
+          sudo apt-get install -y -q fpc libsqlite3-dev libpq5 libmariadb3 libmysqlclient21
           fpc -iV
       - name: Compila (scaricando Pascal Script al commit fissato)
         run: ./build.sh --fetch
@@ -57,6 +57,15 @@ jobs:
           ~/.cache/psp/build/main/psptests --all --format=plain | tee test.log
           grep -q '^Number of errors: *0$' test.log
           grep -q '^Number of failures: *0$' test.log
+      - name: Test con la libreria client di Oracle
+        env:
+          PSP_LIBMYSQL: libmysqlclient.so.21
+          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
+          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
+        run: |
+          ~/.cache/psp/build/main/psptests --all --format=plain | tee test2.log
+          grep -q '^Number of errors: *0$' test2.log
+          grep -q '^Number of failures: *0$' test2.log
       - name: Il server parte e risponde
         run: |
           ~/.cache/psp/build/main/pspd --root=www --port=8080 --quiet &

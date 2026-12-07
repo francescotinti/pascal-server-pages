@@ -2172,6 +2172,21 @@ begin
   Bad('postgres://u:p@h/');
   Bad('postgres://u:p@h:porta/d');
   Bad('postgres://u:p@h/d?sslmode=disable');
+  T := PspParseDbTarget('x', 'postgres://u:p@localhost/d?socket=/var/run/postgresql');
+  AssertEquals('/var/run/postgresql', T.Socket);
+  AssertEquals('d', T.Database);
+  AssertTrue(T.Tls = dtDefault);
+  T := PspParseDbTarget('x', 'mysql://u:p@h:3306/d?tls=require');
+  AssertTrue(T.Tls = dtRequire);
+  T := PspParseDbTarget('x', 'mysql://u:p@h/d?tls=verify&ca=/etc/psp/ca.pem');
+  AssertTrue(T.Tls = dtVerify);
+  AssertEquals('/etc/psp/ca.pem', T.CaFile);
+  Bad('mysql://u:p@h/d?tls=verify');
+  Bad('mysql://u:p@h/d?tls=forse');
+  Bad('mysql://u:p@h/d?ca=/etc/psp/ca.pem');
+  Bad('mysql://u:p@h/d?socket=relativo');
+  Bad('mysql://u:p@h/d?socket=/a%0Assl-mode=DISABLED');
+  Bad('postgres://u:p@h/?tls=require');
   Bad('mysql://:p@h/d');
   { un indirizzo sbagliato si scopre quando la base viene definita }
   try

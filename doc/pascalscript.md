@@ -215,6 +215,9 @@ base di dati. Tetto di dimensione: `--max-request`.
 PostgreSQL con `--db=NOME=postgres://utente:parola@host:porta/base`, MySQL/MariaDB con `mysql://…` (parola
 d'ordine anche da `PSP_DB_<NOME>_PASSWORD`; librerie client caricate al primo uso; connessioni riusate fra
 le pagine; query lente interrotte al limite di tempo della pagina, su MySQL di Oracle solo le `select`).
+In coda all'indirizzo: `?socket=/percorso` (socket Unix), `?tls=require`, `?tls=verify&ca=/file`. Senza
+`tls=` `libmariadb` non cifra. `PSP_LIBMYSQL` sceglie la libreria MySQL (provate `libmariadb` 3.4 e
+`libmysqlclient` 8.0, 8.4, 9.7).
 La pagina usa il nome: `DB.Prepare('nome', 'select … where x = :x')`, `DB.Param('x', v)`, poi `DB.Execute`
 oppure il ciclo `while not DB.EOF do … DB.Next`. Un'istruzione con un apice è rifiutata: i valori passano
 solo come parametri. Senza `BeginTransaction` ogni `Execute` è confermata subito; una transazione non
@@ -265,8 +268,8 @@ verso l'esterno) → 404.
 - `deploy/psp.service` installato come servizio di sistema (provate solo le restrizioni, su un servizio
   utente transitorio); Apache; socket Unix.
 - L'integrazione continua usa il Free Pascal di Ubuntu (3.2.2), qui c'è il 3.2.3.
-- La libreria client di Oracle `libmysqlclient` (i server provati — PostgreSQL 17 e 18, MariaDB 11, MySQL
-  8.4 — lo sono con `libpq` e `libmariadb`); connessioni cifrate verso la base; socket Unix. `Response.Flush` via `pspfcgi` non manda nulla prima della fine.
+- Certificati client verso la base (c'è solo il controllo del server); TLS con le librerie nell'integrazione
+  continua (provato solo in locale). `libmysqlclient` 9.7 non si collega a MariaDB (limite di Oracle). `Response.Flush` via `pspfcgi` non manda nulla prima della fine.
 - Con il riuso delle connessioni, ciò che una pagina imposta sulla connessione (`SET …`, tabelle
   temporanee) può essere visto da una pagina successiva.
 - Su SQLite una query lenta non è interrotta dal limite di tempo; la memoria usata da SQLite non conta nel tetto di

@@ -64,7 +64,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ SQLite dalle pagine (oggetto `DB`), **solo** con query parametrizzate e con basi definite nella
   configurazione del server, mai nella pagina.
 - ✅ PostgreSQL e MySQL/MariaDB (`--db=nome=postgres://…` o `mysql://…`), con riuso delle connessioni e
-  interruzione delle query lente. ⬜ Provare la libreria client di Oracle (`libmysqlclient`); TLS; socket Unix.
+  interruzione delle query lente. ✅ Libreria client di Oracle, TLS (`?tls=`) e socket Unix
+  (`?socket=`) verso la base. ⬜ Certificati client.
 - ⬜ Basi in sola lettura; interruzione di una query lenta su SQLite.
 - ⬜ Lettura di file di dati in una cartella dedicata, sotto controllo del server.
 - ⬜ Chiamate HTTP in uscita verso un elenco di host ammessi (da valutare se serve).

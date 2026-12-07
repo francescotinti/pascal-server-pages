@@ -25,11 +25,14 @@ type
     FNames, FPaths: TStringList;
     FIdle: TList;
     FIdleLock: TObject;
+    { file di opzioni scritti per la libreria MySQL (nome base=percorso), cancellati alla fine }
+    FOptionFiles: TStringList;
     function GetCount: Integer;
     function GetIdleCount: Integer;
     { Connessioni a PostgreSQL e MySQL tenute aperte fra una pagina e l'altra: aprirne una
       costa millisecondi (su PostgreSQL un processo nuovo sul server). Take restituisce nil se
       non ce n'è una pronta; Give la riprende o la chiude. }
+    function MysqlOptionFile(const Name: string): string;
     function Take(const Name: string): TObject;
     procedure Give(Conn: TObject);
     procedure DropIdle(const Name: string);
@@ -52,11 +55,20 @@ type
 
   TPspDbKind = (dkSqlite, dkPostgres, dkMysql);
 
+  { Cifratura della connessione: quella che la libreria fa da sé; obbligatoria senza controllo
+    di chi risponde; obbligatoria controllando certificato e nome del server. }
+  TPspDbTls = (dtDefault, dtRequire, dtVerify);
+
   { Dove sta una base di dati: per SQLite solo Database (il file). }
   TPspDbTarget = record
     Kind: TPspDbKind;
     Host, User, Password, Database: string;
     Port: Integer;
+    { ?socket=…: socket Unix al posto della rete (PostgreSQL: la cartella; MySQL: il file) }
+    Socket: string;
+    { ?tls=require oppure ?tls=verify&ca=FILE }
+    Tls: TPspDbTls;
+    CaFile: string;
   end;
 
   TPspDbSession = class
@@ -107,7 +119,8 @@ function PspDbIsUrl(const Target: string): Boolean;
 implementation
 
 uses
-  SyncObjs, db, sqldb, sqlite3conn, pqconnection, postgres3dyn, mysql80conn, mysql80dyn;
+  {$ifdef unix}BaseUnix,{$endif} dynlibs, ctypes, SyncObjs, db, sqldb, sqlite3conn, pqconnection, postgres3dyn,
+  mysql80conn, mysql80dyn;
 
 var
   { Creare, aprire e distruggere una connessione SQLdb da più thread insieme dà violazioni di
@@ -209,7 +222,7 @@ end;
 
 function PspParseDbTarget(const Name, Target: string): TPspDbTarget;
 var
-  Scheme, Rest, Auth, HostPort: string;
+  Scheme, Rest, Auth, HostPort, Opts, Opt, Key, Val: string;
   P: Integer;
 begin
   Result.Kind := dkSqlite;
@@ -217,6 +230,9 @@ begin
   Result.User := '';
   Result.Password := '';
   Result.Port := 0;
+  Result.Socket := '';
+  Result.Tls := dtDefault;
+  Result.CaFile := '';
   Result.Database := Target;
   if not PspDbIsUrl(Target) then
     Exit;
@@ -250,7 +266,42 @@ begin
   if (P = 0) or (P = Length(Rest)) then
     raise Exception.Create('indirizzo della base ' + Name + ': manca il nome della base dopo host/');
   HostPort := Copy(Rest, 1, P - 1);
-  Result.Database := PercentDecode(Copy(Rest, P + 1, MaxInt));
+  Rest := Copy(Rest, P + 1, MaxInt);
+  { opzioni dopo il nome della base: ?socket=…&tls=…&ca=… }
+  P := Pos('?', Rest);
+  if P > 0 then
+  begin
+    Opts := Copy(Rest, P + 1, MaxInt) + '&';
+    Rest := Copy(Rest, 1, P - 1);
+    while Opts <> '' do
+    begin
+      Opt := Copy(Opts, 1, Pos('&', Opts) - 1);
+      Delete(Opts, 1, Pos('&', Opts));
+      if Opt = '' then
+        Continue;
+      Key := LowerCase(Copy(Opt, 1, Pos('=', Opt) - 1));
+      Val := PercentDecode(Copy(Opt, Pos('=', Opt) + 1, MaxInt));
+      if (Key = 'socket') and (Val <> '') and (Val[1] = '/') then
+        Result.Socket := Val
+      else if (Key = 'tls') and (LowerCase(Val) = 'require') then
+        Result.Tls := dtRequire
+      else if (Key = 'tls') and (LowerCase(Val) = 'verify') then
+        Result.Tls := dtVerify
+      else if (Key = 'ca') and (Val <> '') and (Val[1] = '/') then
+        Result.CaFile := Val
+      else
+        raise Exception.Create('indirizzo della base ' + Name + ': opzione non riconosciuta "' + Opt +
+          '" (ammesse socket=/percorso, tls=require, tls=verify, ca=/file)');
+    end;
+    { righe che finirebbero in un file di opzioni: niente a-capo }
+    if (Pos(#10, Result.Socket + Result.CaFile) > 0) or (Pos(#13, Result.Socket + Result.CaFile) > 0) then
+      raise Exception.Create('indirizzo della base ' + Name + ': percorso non valido');
+    if (Result.Tls = dtVerify) and (Result.CaFile = '') then
+      raise Exception.Create('indirizzo della base ' + Name + ': tls=verify vuole anche ca=/file con il certificato dell''autorità');
+    if (Result.CaFile <> '') and (Result.Tls <> dtVerify) then
+      raise Exception.Create('indirizzo della base ' + Name + ': ca= serve solo con tls=verify');
+  end;
+  Result.Database := PercentDecode(Rest);
   P := Pos(':', HostPort);
   if P > 0 then
   begin
@@ -261,7 +312,7 @@ begin
   end
   else
     Result.Host := HostPort;
-  if (Result.User = '') or (Result.Host = '') or (Pos('?', Result.Database) > 0) then
+  if (Result.User = '') or (Result.Host = '') or (Result.Database = '') then
     raise Exception.Create('indirizzo della base ' + Name + ': atteso tipo://utente:parola@host:porta/base');
 end;
 
@@ -330,6 +381,67 @@ begin
   end;
 end;
 
+{ La libreria MySQL caricata è quella di MariaDB? Le due capiscono opzioni diverse. }
+function MysqlLibIsMariaDb: Boolean;
+begin
+  Result := GetProcedureAddress(MysqlLibraryHandle, 'mariadb_get_infov') <> nil;
+end;
+
+{ Socket e cifratura per MySQL passano da un file di opzioni: è l'unico modo che vale sia per
+  la libreria di Oracle sia per quella di MariaDB (i numeri delle opzioni di mysql_options sono
+  diversi fra le due, e il connettore di FPC non passa il socket alla connessione). Il file non
+  contiene segreti, solo percorsi. Restituisce '' se non serve. }
+function WriteMysqlOptionFile(const T: TPspDbTarget): string;
+var
+  Text, Rnd: string;
+  Buf: array[0..7] of Byte;
+  F: TFileStream;
+  I: Integer;
+  {$ifdef unix}
+  Fd: cint;
+  {$endif}
+begin
+  Result := '';
+  Text := '';
+  if T.Socket <> '' then
+    Text := Text + 'socket=' + T.Socket + LineEnding;
+  if MysqlLibIsMariaDb then
+  begin
+    case T.Tls of
+      dtRequire: Text := Text + 'ssl-enforce=1' + LineEnding + 'ssl-verify-server-cert=0' + LineEnding;
+      dtVerify: Text := Text + 'ssl-enforce=1' + LineEnding + 'ssl-ca=' + T.CaFile + LineEnding +
+        'ssl-verify-server-cert=1' + LineEnding;
+    end;
+  end
+  else
+  begin
+    case T.Tls of
+      dtRequire: Text := Text + 'ssl-mode=REQUIRED' + LineEnding;
+      dtVerify: Text := Text + 'ssl-mode=VERIFY_IDENTITY' + LineEnding + 'ssl-ca=' + T.CaFile + LineEnding;
+    end;
+  end;
+  if Text = '' then
+    Exit;
+  Text := '[psp]' + LineEnding + Text;
+  F := TFileStream.Create('/dev/urandom', fmOpenRead or fmShareDenyNone);
+  try
+    F.ReadBuffer(Buf, SizeOf(Buf));
+  finally
+    F.Free;
+  end;
+  Rnd := '';
+  for I := 0 to High(Buf) do
+    Rnd := Rnd + IntToHex(Buf[I], 2);
+  Result := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'psp-db-' + LowerCase(Rnd) + '.cnf';
+  {$ifdef unix}
+  Fd := fpOpen(Result, O_WRONLY or O_CREAT or O_EXCL, &600);
+  if Fd < 0 then
+    raise Exception.Create('DB: non riesco a scrivere il file di opzioni ' + Result);
+  fpWrite(Fd, Text[1], Length(Text));
+  fpClose(Fd);
+  {$endif}
+end;
+
 { ---------- TPspDbRegistry ---------- }
 
 constructor TPspDbRegistry.Create;
@@ -338,7 +450,31 @@ begin
   FPaths := TStringList.Create;
   FIdle := TList.Create;
   FIdleLock := TCriticalSection.Create;
+  FOptionFiles := TStringList.Create;
   MaxIdle := 8;
+end;
+
+{ Il file di opzioni di una base MySQL, scritto la prima volta che serve (la libreria dev'essere
+  già caricata: da lei dipende che cosa scriverci). }
+function TPspDbRegistry.MysqlOptionFile(const Name: string): string;
+var
+  Path: string;
+  I: Integer;
+begin
+  ClientLibsLock.Acquire;
+  try
+    I := FOptionFiles.IndexOfName(LowerCase(Name));
+    if I >= 0 then
+      Exit(FOptionFiles.ValueFromIndex[I]);
+    Find(Name, Path);
+    Result := WriteMysqlOptionFile(PspParseDbTarget(Name, Path));
+    if Result = '' then
+      FOptionFiles.Add(LowerCase(Name) + '=')
+    else
+      FOptionFiles.Add(LowerCase(Name) + '=' + Result);
+  finally
+    ClientLibsLock.Release;
+  end;
 end;
 
 function TPspDbRegistry.GetIdleCount: Integer;
@@ -481,6 +617,10 @@ begin
     TObject(FIdle[I]).Free;
   FIdle.Free;
   FIdleLock.Free;
+  for I := 0 to FOptionFiles.Count - 1 do
+    if FOptionFiles.ValueFromIndex[I] <> '' then
+      DeleteFile(FOptionFiles.ValueFromIndex[I]);
+  FOptionFiles.Free;
   FNames.Free;
   FPaths.Free;
   inherited;
@@ -583,6 +723,7 @@ var
   Path: string;
   C: TConn;
   T: TPspDbTarget;
+  OptFile, Msg: string;
 begin
   for I := 0 to FConns.Count - 1 do
     if TConn(FConns[I]).Name = LowerCase(Name) then
@@ -608,6 +749,9 @@ begin
     C.Kind := T.Kind;
     if T.Kind <> dkSqlite then
       LoadClientLib(T.Kind);
+    OptFile := '';
+    if T.Kind = dkMysql then
+      OptFile := FRegistry.MysqlOptionFile(Name);
     ConnLock.Acquire;
     try
       case T.Kind of
@@ -618,6 +762,14 @@ begin
             if T.Port > 0 then
               C.Connection.Params.Add('port=' + IntToStr(T.Port));
             C.Connection.Params.Add('connect_timeout=5');
+            case T.Tls of
+              dtRequire: C.Connection.Params.Add('sslmode=require');
+              dtVerify:
+                begin
+                  C.Connection.Params.Add('sslmode=verify-full');
+                  C.Connection.Params.Add('sslrootcert=' + T.CaFile);
+                end;
+            end;
           end;
         dkMysql:
           begin
@@ -628,6 +780,11 @@ begin
             C.Connection.CharSet := 'utf8mb4';
             if T.Port > 0 then
               TMySQL80Connection(C.Connection).Port := T.Port;
+            if OptFile <> '' then
+            begin
+              C.Connection.Params.Add('MYSQL_READ_DEFAULT_FILE=' + OptFile);
+              C.Connection.Params.Add('MYSQL_READ_DEFAULT_GROUP=psp');
+            end;
           end;
       else
         C.Connection := TSQLite3Connection.Create(nil);
@@ -637,6 +794,15 @@ begin
       if T.Kind <> dkSqlite then
       begin
         C.Connection.HostName := T.Host;
+        { socket Unix: per PostgreSQL l'host è la cartella del socket; per MySQL il percorso sta
+          nel file di opzioni e l'host dev'essere localhost perché la libreria lo usi }
+        if T.Socket <> '' then
+        begin
+          if T.Kind = dkPostgres then
+            C.Connection.HostName := T.Socket
+          else
+            C.Connection.HostName := 'localhost';
+        end;
         C.Connection.UserName := T.User;
         C.Connection.Password := T.Password;
       end;
@@ -647,10 +813,15 @@ begin
         { il messaggio del connettore può riportare l'indirizzo: la parola d'ordine non deve
           finire in una pagina d'errore }
         on E: Exception do
-          if (T.Password <> '') and (Pos(T.Password, E.Message) > 0) then
-            raise Exception.Create(StringReplace(E.Message, T.Password, '***', [rfReplaceAll]))
-          else
-            raise;
+        begin
+          Msg := E.Message;
+          { il connettore MySQL di FPC dice solo "Server connect failed.": almeno il codice }
+          if (T.Kind = dkMysql) and (E is ESQLDatabaseError) and (ESQLDatabaseError(E).ErrorCode <> 0) then
+            Msg := Msg + ' (errore MySQL ' + IntToStr(ESQLDatabaseError(E).ErrorCode) + ')';
+          if T.Password <> '' then
+            Msg := StringReplace(Msg, T.Password, '***', [rfReplaceAll]);
+          raise Exception.Create('DB ' + Name + ': ' + Msg);
+        end;
       end;
     finally
       ConnLock.Release;

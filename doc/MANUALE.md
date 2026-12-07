@@ -182,6 +182,10 @@ non sa (né le serve sapere) dove sta la base:
     --db=negozio=postgres://psp:parola@127.0.0.1:5432/negozio    PostgreSQL
     --db=clienti=mysql://psp:parola@127.0.0.1:3306/clienti       MySQL o MariaDB
 
+In coda all'indirizzo si può chiedere un socket Unix (`?socket=/var/run/postgresql` per PostgreSQL, il file
+del socket per MySQL) o la cifratura (`?tls=require`, oppure `?tls=verify&ca=/etc/psp/ca.pem` per controllare
+anche chi risponde).
+
 L'SQL è quello del motore scelto: le pagine non vengono tradotte da un dialetto all'altro.
 
 ```
