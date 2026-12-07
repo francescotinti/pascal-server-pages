@@ -27,7 +27,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Riga e colonna anche negli errori di limite.
 - ✅ Compilazione concorrente provata: lock globale spento.
 - ✅ Allocatore della libc (`cmem`) al posto del gestore di memoria di FPC.
-- ✅ `heaptrc` sull'intero server: 0 blocchi non liberati. Carico di 30 minuti: vedi `HISTORY.md`.
+- ✅ `heaptrc` sull'intero server: 0 blocchi non liberati. Carico di 30 minuti (36,6 milioni di richieste):
+  superato, dopo aver corretto la memoria trattenuta dalla libc.
 - ⬜ Carico di più ore.
 - ✅ Registro delle richieste e degli errori su file (`--log`).
 - ⬜ Rotazione del registro (oggi si affida a `logrotate` con `copytruncate`).

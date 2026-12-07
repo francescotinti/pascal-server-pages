@@ -4,6 +4,21 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Verifica di durata di 30 minuti, e la correzione che ne è uscita
+- Carico: 12 connessioni su sei indirizzi (pagine, statici, 404, form che apre sessioni fino al tetto) più
+  una pagina-bomba di memoria e una con errore ogni 20 secondi. **36,6 milioni di richieste**, nessuna
+  risposta mancata, server vivo alla fine e uscito con 0 su SIGTERM. I 3,2 milioni di 500 sono il rifiuto
+  atteso al tetto di 10 000 sessioni.
+- **Difetto trovato**: la memoria del processo saliva a gradini di 32 MB, da 7 a 387 MB, senza fermarsi.
+  Causa: la libc alza da sé fino a 32 MB la soglia sotto cui un blocco liberato resta nel processo, e ogni
+  pagina che sfora il tetto di memoria lasciava un blocco trattenuto nell'arena del suo thread. Senza
+  pagine-bomba la memoria resta a 8 MB.
+- **Correzione** (`pspserve.pas`): soglia fissata a 1 MB con `mallopt` all'avvio. Riprova: 4 minuti con 6
+  pagine-bomba sempre in esecuzione più il carico normale → 18 MB a carico finito (prima 74 MB dopo un
+  solo minuto). Velocità invariata.
+- La frase «120 pagine-bomba di fila non fanno crescere la memoria» scritta dopo il blocco A valeva solo
+  per richieste una alla volta: in parallelo non era vera fino a questa correzione.
+
 ### Blocco E del piano: build riproducibile e integrazione continua
 - `pascalscript.version`: repository, commit e patch di Pascal Script in un solo punto.
 - `./build.sh --fetch` scarica Pascal Script a quel commit e applica la patch se la cartella manca. Provato

@@ -65,6 +65,26 @@ const
 var
   TermRequested: Boolean = False;
 
+{$if defined(linux) and not defined(PSP_HEAPTRC)}
+function mallopt(Param, Value: cint): cint; cdecl; external 'c' name 'mallopt';
+
+{ La libc alza da sé, fino a 32 MB, la soglia sotto cui un blocco liberato resta nel processo
+  invece di tornare al sistema. Una pagina che sfora il tetto di memoria lascia così decine di MB
+  trattenuti, in ciascuna delle arene dei thread (misurato: 387 MB dopo 30 minuti con una
+  pagina-bomba ogni 20 secondi; 9 MB con la soglia fissa). Soglia fissa a 1 MB: i blocchi grandi
+  tornano subito al sistema. }
+procedure TuneAllocator;
+const
+  M_MMAP_THRESHOLD = -3;
+begin
+  mallopt(M_MMAP_THRESHOLD, 1024 * 1024);
+end;
+{$else}
+procedure TuneAllocator;
+begin
+end;
+{$endif}
+
 {$ifdef unix}
 procedure OnSignal(Sig: cint); cdecl;
 begin
@@ -230,6 +250,7 @@ var
   I: Integer;
   Name, Value, Root: string;
 begin
+  TuneAllocator;
   FPort := DefaultPort;
   Root := GetCurrentDir;
   for I := 0 to Args.Count - 1 do

@@ -207,14 +207,17 @@ ma serve una richiesta alla volta, e più processi non condividono sessioni né 
 
 **Limiti per esecuzione**: tempo (controllato dall'interprete a ogni istruzione, non aggirabile con
 `try/except`), memoria (un'allocazione oltre il tetto fallisce), output (16 MB). Superarne uno dà un errore
-«di limite» con riga e colonna e un 500. Provato: 120 pagine-bomba di fila non fanno crescere la memoria del processo.
+«di limite» con riga e colonna e un 500. Provato: 4 minuti con 6 pagine-bomba sempre in esecuzione, in
+parallelo al carico normale, e la memoria del processo torna a 18 MB.
 
 **Misure** (`ab -c 8`, pagine piccole): `index.psp` circa 14 000 richieste/s con cache. Prima di passare
 all'allocatore della libc (`cmem`) erano circa 4700. 20 000 sessioni occupano 16 MB.
 
 **Gestore di memoria**: i programmi usano `cmem` come prima unità. Con il gestore predefinito di FPC, in un
 server con un thread per connessione, ogni oggetto che sopravvive alla richiesta (una sessione) trattiene
-circa 128 KB. Non togliere `cmem`.
+circa 128 KB. Non togliere `cmem`. All'avvio `pspserve` fissa a 1 MB la soglia `M_MMAP_THRESHOLD`
+della libc: senza, ogni pagina che sfora il tetto di memoria lascia fino a 32 MB trattenuti per thread
+(misurato: 387 MB dopo 30 minuti). Non togliere nemmeno quella.
 
 **Verificato dai test e dal vivo**: errori con file, riga e colonna della pagina; UTF-8 intatto; 8 thread in
 parallelo senza errori; `DeleteFile`, `Halt`, `TFileStream` inesistenti per lo script; intestazioni e cookie
@@ -227,7 +230,8 @@ verso l'esterno) → 404.
   arriva a corpo già letto. In produzione il tetto va nel proxy.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi
   nessuna è lenta; quelle che allocano sono fermate dal tetto di memoria).
-- Verifica di durata di più ore (fatta quella di 30 minuti, vedi `HISTORY.md`).
+- Verifica di durata di più ore. Quella di 30 minuti è stata fatta con il programma **prima** della
+  correzione della memoria; dopo la correzione è stata rifatta solo una prova di 4 minuti.
 - `deploy/psp.service` installato come servizio di sistema (provate solo le restrizioni, su un servizio
   utente transitorio); Apache; socket Unix.
 - L'integrazione continua usa il Free Pascal di Ubuntu (3.2.2), qui c'è il 3.2.3.
