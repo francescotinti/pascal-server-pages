@@ -1,7 +1,7 @@
 # Pascal Server Pages su Free Pascal — nota di progetto
 
 Scritta il 2026-12-07 come nota di avvio e tenuta aggiornata: descrive lo stato attuale. La cronologia è in
-`HISTORY.md`, il piano in `ROADMAP.md`, le attività correnti in `NEXT_SESSION.md`. È un progetto **distinto** dal plugin
+`HISTORY.md` (in fondo c'è anche la nota di avvio originale, con le decisioni allora aperte), il piano in `ROADMAP.md`, le attività correnti in `NEXT_SESSION.md`. È un progetto **distinto** dal plugin
 Active Mind Object Pascal per IntelliJ: non va sviluppato in quel repository.
 
 Repository: https://github.com/francescotinti/pascal-server-pages (privato).
@@ -109,7 +109,7 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   127.0.0.1, risponde 200 «hello» su `/` e 404 altrove. Passo 2 fatto.
 - **Decisione presa**: le pagine devono poter cambiare a server acceso → si usa Pascal Script.
 
-## Stato al 2026-12-07: il piano in cinque blocchi (A–E) è completato
+## Stato attuale
 
 **Come si compila e si prova**
 
@@ -281,54 +281,17 @@ verso l'esterno) → 404.
   tempo di quella pagina (5 s): l'attesa non è contata nel loro limite di tempo se avviene dentro la chiamata.
 - Interi oltre i 32 bit in `Session`/`Application` (l'interprete li tronca).
 
-## La decisione da prendere per prima
+## Sicurezza
 
-**Le pagine devono poter cambiare a server acceso, senza ricompilare?**
-
-- **No** (le pagine le scrive solo chi sviluppa): lo scripting non serve. fcl-web ha già i template e il codice
-  resta Pascal compilato — più veloce, controllato dal compilatore, niente interprete da mettere in sicurezza.
-- **Sì** (pagine modificabili al volo, o scritte da altri): Pascal Script si giustifica, e il progetto è quello
-  descritto sotto.
-
-## Architettura proposta (da validare)
-
-- **Server**: fcl-web, parte di Free Pascal. Niente Web Broker. La proposta iniziale era «server HTTP
-  incorporato per lo sviluppo, FastCGI in produzione»; **rivista il 2026-12-07**: il FastCGI di fcl-web serve
-  una richiesta alla volta, quindi in produzione si usa il server HTTP incorporato (`pspd`) dietro nginx come
-  proxy. Un solo processo serve tutto il sito: per scalare su più processi serve prima un deposito condiviso
-  per sessioni e `Application`.
-- **Pagine**: file `.psp`, HTML con blocchi `<% … %>`. Da decidere subito: un blocco è un programma completo
-  (`begin … end.`, come nell'originale) o le istruzioni nude; se serve una forma breve `<%= espressione %>`;
-  se le variabili sopravvivono da un blocco all'altro della stessa pagina (nell'originale no: ogni blocco è
-  compilato a sé).
-- **Cache**: la pagina si traduce e si compila una volta, e si ricompila solo quando il file cambia. È la
-  correzione del difetto principale dell'originale. Conviene tradurre l'intera pagina in **un solo** script
-  (l'HTML diventa chiamate a `Write`) invece di compilare blocco per blocco.
-- **API offerta allo script**: solo ciò che l'ospite registra — `Write`, parametri della richiesta, intestazioni,
-  cookie, sessione. Pascal Script non vede altro.
-- **Errori**: un errore di compilazione o di esecuzione di uno script deve indicare file `.psp`, riga e colonna
-  della pagina, non dello script tradotto.
-
-## Sicurezza — da fissare prima di scrivere codice
-
-- Uno script in una pagina è **codice eseguito sul server**. Per default lo script non deve poter toccare file
-  system, processi o rete: si registra una funzione solo quando serve, e mai le unità di sistema in blocco.
-- Chi può scrivere o modificare una pagina `.psp` può eseguire codice: i permessi sulla cartella delle pagine
-  sono parte della sicurezza.
-- Tutto ciò che arriva dalla richiesta e finisce nell'HTML va codificato. **Non avviene per default**: per
-  fedeltà ad ASP `<%= %>` non codifica (decisione del 2026-12-07), quindi tocca a chi scrive la pagina usare
-  `Server.HTMLEncode`.
-- Limite di tempo e di memoria per script, per non bloccare il server con un ciclo infinito.
-- Niente percorsi di pagina presi dall'URL senza canonicalizzazione (path traversal).
-
-## Primi passi suggeriti
-
-1. Clonare `remobjects/pascalscript` e compilare con FPC un programma minimo che esegue
-   `begin Write('ok'); end.` — verifica che l'interprete funzioni su questa macchina.
-2. Un server fcl-web minimo che risponde «hello» su una porta locale.
-3. Unire i due: una pagina `.psp` con un blocco, tradotta, compilata, eseguita, servita.
-4. Cache per data di modifica del file; misura del tempo per richiesta con e senza cache.
-5. Solo dopo: API della richiesta, sessione, codifica dell'output, limiti.
+- Uno script in una pagina è codice eseguito sul server: non vede file system, processi o rete. Una funzione
+  dell'ospite si registra solo quando serve, una per una, mai le unità di sistema in blocco.
+- Chi può scrivere o modificare una pagina `.psp` può eseguire codice: i permessi sulla cartella delle
+  pagine sono parte della sicurezza.
+- Ciò che arriva dalla richiesta (o dalla base di dati) e finisce nell'HTML va codificato da chi scrive la
+  pagina con `Server.HTMLEncode`: per fedeltà ad ASP `<%= %>` non codifica (decisione del 2026-12-07).
+- Ogni esecuzione ha limiti di tempo, memoria e output.
+- Nessun percorso preso dalla richiesta senza canonicalizzazione; i valori entrano nell'SQL solo come
+  parametri.
 
 ## Ambiente già disponibile su questa macchina
 

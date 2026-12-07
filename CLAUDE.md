@@ -1,5 +1,7 @@
 Leggi @doc/pascalscript.md e @doc/NEXT_SESSION.md
 
+Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano.
+
 A ogni iterazione di lavoro aggiorna la documentazione in `doc/`:
 - `doc/HISTORY.md` — cosa è stato fatto (in cima la voce più recente);
 - `doc/NEXT_SESSION.md` — attività della sessione in corso e della successiva;
@@ -11,6 +13,7 @@ A ogni iterazione di lavoro aggiorna la documentazione in `doc/`:
 
 - `./build.sh` e i test (comandi in `doc/NEXT_SESSION.md`), poi lo stesso sul secondo interprete:
   `PASCALSCRIPT_SRC=/usr/lib64/lazarus/components/PascalScript/Source PSP_BUILD=~/.cache/psp/build/main-laz ./build.sh`
+- Un test solo: `~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain`.
 - Se tocchi `src/pspdb.pas`: avvia i server di prova e imposta `PSP_TEST_PG`, `PSP_TEST_MYSQL`,
   `PSP_TEST_MYSQL8` (vedi `doc/NEXT_SESSION.md`); senza, `DbServers` passa senza provare nulla.
 - Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia e
