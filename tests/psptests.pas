@@ -98,6 +98,15 @@ type
     procedure IncludeCycleAndDepth;
     procedure IncludeOutsideRootIsRefused;
     procedure IncludeMalformedAndComments;
+    procedure RepeatedValues;
+    procedure CookieOptionsAndExpires;
+    procedure UrlDecode;
+    procedure SessionTimeout;
+    procedure ApplicationValues;
+    procedure ApplicationLockUnderThreads;
+    procedure ApplicationLockReleasedWhenPageDies;
+    procedure DateAndNumberUtilities;
+    procedure Utf8Utilities;
   end;
 
 { TTranslateTest }
@@ -1208,6 +1217,196 @@ begin
   { dentro un blocco di codice la direttiva non è una direttiva }
   WritePage('k.psp', '<% Write(''<!--#include file="x.inc"-->''); %>');
   AssertEquals('<!--#include file="x.inc"-->', FEngine.Render(FDir + '/k.psp'));
+end;
+
+procedure TEngineTest.RepeatedValues;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Query.Add('c=rosso');
+    Req.Query.Add('x=1');
+    Req.Query.Add('c=verde');
+    Req.Form.Add('f=a');
+    Req.Form.Add('f=b');
+    Req.Form.Add('f=c');
+    FEngine.RenderSource(
+      '<%! var i: Integer; %><%= Request.QueryCount(''c'') %>:<% for i := 1 to Request.QueryCount(''c'') do Write(Request.QueryItem(''c'', i) + '',''); %>' +
+      '|<%= Request.QueryString(''c'') %>|<%= Request.QueryCount(''manca'') %>|[<%= Request.QueryItem(''c'', 9) %>]' +
+      '|<%= Request.FormCount(''f'') %>:<%= Request.FormItem(''f'', 3) %>',
+      'test.psp', Req, Resp);
+    AssertEquals('2:rosso,verde,|rosso|0|[]|3:c', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
+procedure TEngineTest.CookieOptionsAndExpires;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource(
+      '<% Response.SetCookie(''tema'', ''scuro'', 30, True); Response.SetCookie(''vista'', ''1'', 0, False); ' +
+      'Response.Expires := 10; %>', 'test.psp', Req, Resp);
+    AssertEquals('scuro', Resp.Cookies.Values['tema']);
+    AssertEquals('30,1', Resp.CookieOptions.Values['tema']);
+    AssertEquals('0,0', Resp.CookieOptions.Values['vista']);
+    AssertEquals('max-age=600', Resp.Headers.Values['Cache-Control']);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('<% Response.Expires := 0; %>', 'test.psp', Req, Resp);
+    AssertEquals('no-store', Resp.Headers.Values['Cache-Control']);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  ExpectError('<% Response.SetCookie(''a'', ''v; Domain=x'', 1, True); %>', pekRuntime, 1, 4);
+  ExpectError('<% Response.SetCookie(''a'', ''v'', -1, True); %>', pekRuntime, 1, 4);
+end;
+
+procedure TEngineTest.UrlDecode;
+begin
+  AssertEquals('a b&c=è|100%|x',
+    Render('<%= Server.URLDecode(''a+b%26c%3D%C3%A8'') %>|<%= Server.URLDecode(''100%'') %>|<%= Server.URLDecode(Server.URLEncode(''x'')) %>'));
+end;
+
+procedure TEngineTest.SessionTimeout;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Id: string;
+begin
+  AssertEquals('20', Render('<%= Session.Timeout %>'));
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('<% Session.Timeout := 5; %><%= Session.Timeout %>', 'test.psp', Req, Resp);
+    AssertEquals('5', Resp.Body);
+    Id := Resp.NewSessionId;
+    AssertTrue(Id <> '');
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { la scadenza breve del server non tocca una sessione che ne ha chiesta una più lunga }
+  FEngine.SessionTimeoutSecs := 1;
+  Sleep(1200);
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=' + Id);
+    FEngine.RenderSource('<%= Session.Timeout %>', 'test.psp', Req, Resp);
+    AssertEquals('5', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  ExpectError('<% Session.Timeout := 0; %>', pekRuntime, 1, 4);
+  ExpectError('<% Session.Timeout := 100000; %>', pekRuntime, 1, 4);
+end;
+
+procedure TEngineTest.ApplicationValues;
+begin
+  AssertEquals('[]', Render('[<%= Application[''visite''] %>]'));
+  AssertEquals('1', Render('<% Application[''visite''] := ''1''; %><%= Application[''visite''] %>'));
+  { resta fra una richiesta e l'altra, senza cookie }
+  AssertEquals('1', Render('<%= Application[''visite''] %>'));
+  ExpectError('<% Application[''a=b''] := ''x''; %>', pekRuntime, 1, 4);
+  ExpectError('<% Application[''grande''] := StringOfChar(''x'', 2000000); %>', pekRuntime, 1, 4);
+end;
+
+type
+  TCounterThread = class(TThread)
+  public
+    Engine: TPspEngine;
+    Failures: Integer;
+    procedure Execute; override;
+  end;
+
+procedure TCounterThread.Execute;
+var
+  I: Integer;
+begin
+  for I := 1 to 250 do
+    try
+      Engine.RenderSource(
+        '<% Application.Lock; Application[''n''] := IntToStr(StrToIntDef(Application[''n''], 0) + 1); Application.Unlock; %>',
+        'c.psp');
+    except
+      Inc(Failures);
+    end;
+end;
+
+procedure TEngineTest.ApplicationLockUnderThreads;
+var
+  Threads: array[0..7] of TCounterThread;
+  I: Integer;
+begin
+  for I := 0 to High(Threads) do
+  begin
+    Threads[I] := TCounterThread.Create(True);
+    Threads[I].Engine := FEngine;
+  end;
+  for I := 0 to High(Threads) do
+    Threads[I].Start;
+  for I := 0 to High(Threads) do
+  begin
+    Threads[I].WaitFor;
+    AssertEquals(0, Threads[I].Failures);
+    Threads[I].Free;
+  end;
+  { 8 thread x 250 incrementi: con il blocco nessun aggiornamento va perso }
+  AssertEquals('2000', Render('<%= Application[''n''] %>'));
+end;
+
+procedure TEngineTest.ApplicationLockReleasedWhenPageDies;
+var
+  T: QWord;
+begin
+  FEngine.TimeLimitMs := 200;
+  { pagina che prende il blocco e non lo rilascia: per errore, per limite di tempo, o uscendo }
+  ExpectError('<%! var a: array of Integer; %><% Application.Lock; a[3] := 1; %>', pekRuntime, -1, -1);
+  ExpectError('<% Application.Lock; while True do ; %>', pekLimit, -1, -1);
+  Render('<% Application.Lock; Application.Lock; %>');
+  T := GetTickCount64;
+  AssertEquals('ok', Render('<% Application.Lock; Application.Unlock; Application.Unlock; %>ok'));
+  AssertTrue('il blocco era libero', GetTickCount64 - T < 150);
+end;
+
+procedure TEngineTest.DateAndNumberUtilities;
+var
+  S: string;
+begin
+  AssertEquals('2026-12-07 14:05',
+    Render('<%= FormatDateTime(''yyyy-mm-dd hh:nn'', ParseDateTime(''yyyy-mm-dd hh:nn'', ''2026-12-07 14:05'')) %>'));
+  { aritmetica sulle date: un giorno è 1.0 }
+  AssertEquals('2027-01-01',
+    Render('<%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''yyyy-mm-dd'', ''2026-12-25'') + 7) %>'));
+  AssertEquals('1234.50|0.3|007',
+    Render('<%= FormatFloat(''0.00'', 1234.5) %>|<%= FormatFloat(''0.#'', 0.25 + 0.05) %>|<%= FormatFloat(''000'', 7) %>'));
+  S := Render('<%= FormatDateTime(''yyyy-mm-dd'', Now) %>|<%= FormatDateTime(''yyyy-mm-dd'', Date) %>|<% if Now >= Date then Write(''ok''); %>');
+  AssertEquals(FormatDateTime('yyyy-mm-dd', Now) + '|' + FormatDateTime('yyyy-mm-dd', Now) + '|ok', S);
+  ExpectError('<%= ParseDateTime(''yyyy-mm-dd'', ''non una data'') %>', pekRuntime, -1, -1);
+end;
+
+procedure TEngineTest.Utf8Utilities;
+begin
+  AssertEquals('5|10|3', Render('<%= Utf8Length(''caffè'') %>|<%= Length(''caffè €'') + 0 %>|<%= Utf8Length(''日本語'') %>'));
+  AssertEquals('è €|日本|語||caffè',
+    Render('<%= Utf8Copy(''caffè €'', 5, 3) %>|<%= Utf8Copy(''日本語'', 1, 2) %>|<%= Utf8Copy(''日本語'', 3, 10) %>|<%= Utf8Copy(''abc'', 9, 2) %>|<%= Utf8Copy(''caffè'', 1, 5) %>'));
 end;
 
 var

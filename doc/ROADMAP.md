@@ -31,18 +31,19 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Registro delle richieste e degli errori su file (`--log`).
 - ⬜ Rotazione del registro (oggi si affida a `logrotate` con `copytruncate`).
 
-## Fase 3 — Compatibilità con ASP
-- ⬜ Inclusione di una pagina in un'altra (`<!--#include file="…"-->`), con posizioni degli errori corrette
+## Fase 3 — Compatibilità con ASP (il grosso è fatto)
+- ✅ Inclusione di una pagina in un'altra (`<!--#include file="…"-->` e `virtual`), con posizioni degli errori corrette
   attraverso i file e invalidazione della cache quando cambia un file incluso.
-- ⬜ `Response.End` (con altro nome: `end` è riservata), `Response.Buffer`/`Flush`, `Response.Expires`.
-- ⬜ `Request.Cookies`/`Response.Cookies` con attributi (scadenza, percorso, `HttpOnly`).
-- ⬜ `Server.MapPath` (limitato alla radice), `Server.URLDecode`.
-- ⬜ `Application['n']`: valori condivisi fra tutte le richieste, con blocco.
-- ⬜ `Session.Timeout`; valori di sessione non stringa (interi, reali, booleani).
-- ⬜ Valori ripetuti in query string e form (`Request.QueryString('n')` con più occorrenze).
+- ✅ `Response.Finish` (il `Response.End` di ASP), `Response.Expires`.
+- ⬜ `Response.Buffer`/`Flush` (oggi l'output parte tutto alla fine).
+- ✅ Cookie con scadenza e `HttpOnly`: `Response.SetCookie`. ⬜ Percorso e dominio.
+- ✅ `Server.URLDecode`. ⬜ `Server.MapPath` (serve solo quando ci sarà accesso ai file, fase 5).
+- ✅ `Application['n']`: valori condivisi fra tutte le richieste, con `Lock`/`Unlock` e tetto di 1 MB.
+- ✅ `Session.Timeout`. ⬜ Valori di sessione non stringa (interi, reali, booleani).
+- ✅ Valori ripetuti in query string e form: `Request.QueryCount/QueryItem`, `FormCount/FormItem`.
 - ⬜ Direttive di pagina `<%@ … %>` (tipo di contenuto, codifica).
 - ⬜ Equivalente di `global.asa`: codice all'avvio dell'applicazione e della sessione.
-- ⬜ Un insieme curato di funzioni di utilità: date e ore, formattazione di numeri, stringhe UTF-8.
+- ✅ Funzioni di utilità: date e ore, formattazione di numeri, stringhe UTF-8.
 
 ## Fase 4 — Servire un sito vero
 - ✅ File statici con elenco esplicito di tipi MIME, `Last-Modified`/304, niente file nascosti.
@@ -67,7 +68,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   verdi, `Extended` e gestori di eventi corretti): quando entra, aggiornare il commit fissato e togliere la
   patch.
 - ⬜ Build riproducibile (`fpmake` o Makefile) e integrazione continua con i test.
-- ⬜ Manuale per chi scrive pagine: sintassi, oggetti, differenze da ASP, esempi.
+- ✅ Manuale per chi scrive pagine: `doc/MANUALE.md`.
 - ⬜ Altre piattaforme: Linux ARM64, Windows, macOS (l'interprete ha percorsi di chiamata diversi per CPU).
 - ⬜ Supporto dei file `.psp` nel plugin Active Mind Object Pascal per IntelliJ (voce di roadmap del plugin,
   da valutare quando il formato è stabile).

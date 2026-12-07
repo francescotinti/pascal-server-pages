@@ -4,6 +4,30 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Blocco C del piano: inclusione di pagine e completamento degli oggetti ASP
+- **Inclusioni**: `<!--#include file="…"-->` (relativo al file che include) e `virtual="…"` (relativo alla
+  radice). Il traduttore è stato riscritto attorno a una classe che tiene, per ogni riga dello script, file,
+  riga e colonna d'origine: un errore dentro un file incluso nomina quel file. Profondità massima 16, cicli
+  riconosciuti, file confinati sotto la radice con lo stesso controllo sul percorso reale usato per le
+  richieste (collegamenti simbolici compresi), al più 1 MB per file incluso. La cache ricorda l'impronta di
+  ogni file incluso: se uno cambia o sparisce la pagina si ricompila.
+- **Oggetti nuovi**: `Application['n']` con `Lock`/`Unlock` (tetto 1 MB; il blocco lasciato preso da una
+  pagina che finisce o viene fermata è rilasciato dal server), `Session.Timeout`, `Response.Expires`,
+  `Response.SetCookie(nome, valore, giorni, httpOnly)`, `Server.URLDecode`, `Request.QueryCount/QueryItem` e
+  `FormCount/FormItem` per i valori ripetuti.
+- **Funzioni di utilità**: `Now`, `Date`, `FormatDateTime`, `ParseDateTime(formato, testo)`, `FormatFloat`,
+  `Utf8Length`, `Utf8Copy`. Reali sempre `Double`. Al posto di `DateToStr`/`StrToDate` previsti dal piano ci
+  sono `FormatDateTime` e `ParseDateTime`, che non dipendono dalle impostazioni locali del server.
+- **Scoperto**: in Pascal Script le funzioni d'appoggio delle proprietà vanno registrate subito dopo la
+  `Add2` della loro classe; registrate dopo un'altra `Add2` finiscono sulla classe sbagliata e il bytecode
+  non si carica («Cannot Import VALUE»). `PadL`, `PadR`, `PadZ` predefinite danno risultati sbagliati su
+  questa piattaforma: non sono nel manuale.
+- `doc/MANUALE.md`: guida per chi scrive pagine; ogni funzione elencata è stata provata dal vivo.
+- Esempi: `www/contatore.psp` con `www/parti/testa.inc` e `piede.inc`.
+- Test: 69 (16 nuovi), verdi anche sulla copia di Pascal Script di Lazarus. Dal vivo: `contatore.psp`
+  5000 richieste con 8 connessioni → contatore a 5000 esatto, circa 14 000 richieste/s; `.inc` richiesto
+  direttamente → 404; scadenza dei cookie in UTC.
+
 ### Blocco B del piano: file statici (e struttura per FastCGI)
 - Nuova unità `psppaths.pas`: risoluzione del percorso della richiesta, con una regola sola — si confronta
   con la radice il percorso reale, e ciò che non è ammesso non esiste. Pagine `.psp` solo eseguite; statici

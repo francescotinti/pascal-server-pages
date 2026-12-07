@@ -54,6 +54,9 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   funzioni, record, array dinamici e `try/except` dentro lo script; errori di compilazione con riga e colonna;
   una funzione non registrata (`DeleteFile`) è «Unknown identifier».
 - **Limiti trovati su x86-64**:
+  - le funzioni d'appoggio di una proprietà (`RegisterPropertyHelper`) vanno registrate subito dopo la
+    `Add2` della loro classe, altrimenti il bytecode non si carica («Cannot Import …»);
+  - `PadL`, `PadR`, `PadZ` predefinite danno risultati sbagliati: non usarle;
   - una funzione dell'ospite con parametro o risultato `Extended` riceve/restituisce `NaN`: nelle funzioni
     registrate usare `Double`;
   - le procedure dello script non si possono usare come gestori di eventi dell'ospite
@@ -98,7 +101,7 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   127.0.0.1, risponde 200 «hello» su `/` e 404 altrove. Passo 2 fatto.
 - **Decisione presa**: le pagine devono poter cambiare a server acceso → si usa Pascal Script.
 
-## Stato al 2026-12-07: nucleo, robustezza e file statici fatti (blocchi A e B del piano)
+## Stato al 2026-12-07: nucleo, robustezza, file statici, inclusioni e oggetti ASP (blocchi A, B, C del piano)
 
 **Come si compila e si prova**
 
@@ -124,8 +127,9 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspweb.pas` — gestione della richiesta sopra fcl-web (pagine, statici, errori, registro), comune a
   tutti i tipi di server.
 - `src/pspd.pas` — server di sviluppo su 127.0.0.1: legge le opzioni e avvia.
-- `tests/psptests.pas` — 53 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
-  `prove/` con errori e pagine-bomba volute).
+- `tests/psptests.pas` — 69 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+  `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).
+- `doc/MANUALE.md` — guida per chi scrive pagine.
 
 **Formato delle pagine (deciso: come ASP)**
 
@@ -133,6 +137,10 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `<%= espressione %>` — scrive il valore **così com'è, senza codifica**, come in ASP (decisione
   dell'utente, 2026-12-07). Accetta stringhe, numeri, booleani.
 - `<%! dichiarazioni %>` — `var`, `type`, `const`, funzioni e procedure: finiscono prima del `begin`.
+- `<!--#include file="x.inc"-->` (relativo al file che include) e `<!--#include virtual="/x.inc"-->`
+  (relativo alla radice): il file è tradotto al posto della direttiva. Fino a 16 livelli, cicli rifiutati,
+  solo file sotto la radice, al più 1 MB ciascuno. Gli errori nominano il file incluso; se un file incluso
+  cambia, la pagina si ricompila. Una direttiva scritta male è un errore di traduzione, non testo.
 - Regole da sapere scrivendo una pagina:
   - **tutto ciò che viene dalla richiesta va scritto con `<%= Server.HTMLEncode(x) %>`**: non c'è codifica
     automatica;
@@ -146,12 +154,15 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 
 | Oggetto | Membri |
 |---|---|
-| `Request` | `QueryString('n')`, `Form('n')`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
-| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v` |
-| `Server` | `HTMLEncode(s)`, `URLEncode(s)` |
-| `Session` | `Session['n']` in lettura e scrittura (stringhe), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate` |
+| `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
+| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `Expires := minuti` (0 = `no-store`) |
+| `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)` |
+| `Session` | `Session['n']` in lettura e scrittura (stringhe), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
+| `Application` | `Application['n']` in lettura e scrittura (stringhe, 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
 
-In più `Write(x)`, forma breve di `Response.Write(x)`. `Response.End` si chiama `Response.Finish`: `end` è
+In più `Write(x)`, forma breve di `Response.Write(x)`, e le funzioni `Now`, `Date`, `FormatDateTime(f, d)`,
+`ParseDateTime(f, s)`, `FormatFloat(f, x)`, `Utf8Length(s)`, `Utf8Copy(s, da, quanti)`. Guida completa in
+`MANUALE.md`. `Response.End` si chiama `Response.Finish`: `end` è
 parola riservata in Pascal.
 
 **Form e CSRF**: ogni form che modifica qualcosa porta `<input type="hidden" name="token"
@@ -191,8 +202,9 @@ verso l'esterno) → 404.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi
   nessuna è lenta; quelle che allocano sono fermate dal tetto di memoria).
 - Verifica di durata (ore di carico) dell'intero server.
-- FastCGI dietro nginx/Apache, upload di file, inclusione di una pagina in
-  un'altra (`<!--#include-->` di ASP), `Application` di ASP: vedi `ROADMAP.md`.
+- FastCGI dietro nginx/Apache, upload di file, `Response.Flush`, `global.asa`: vedi `ROADMAP.md`.
+- `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono, fino al limite di
+  tempo di quella pagina (5 s): l'attesa non è contata nel loro limite di tempo se avviene dentro la chiamata.
 - Valori di sessione diversi da stringhe.
 
 ## La decisione da prendere per prima

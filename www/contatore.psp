@@ -1,0 +1,17 @@
+<%!
+var
+  Totale: Integer;
+%><%
+  { Un contatore condiviso da tutti i visitatori: Application, sotto blocco. }
+  Titolo := 'Contatore';
+  Application.Lock;
+  Totale := StrToIntDef(Application['visite'], 0) + 1;
+  Application['visite'] := IntToStr(Totale);
+  Application.Unlock;
+  Response.SetCookie('ultima_visita', FormatDateTime('yyyymmdd"T"hhnnss', Now), 30, True);
+%><!--#include file="parti/testa.inc"-->
+  <p>Questa pagina è stata vista <strong><%= Totale %></strong> volte da quando il server è acceso.</p>
+<% if Request.Cookies('ultima_visita') <> '' then begin %>
+  <p>La tua visita precedente: <%= Server.HTMLEncode(Request.Cookies('ultima_visita')) %>.</p>
+<% end; %>
+<!--#include virtual="/parti/piede.inc"-->

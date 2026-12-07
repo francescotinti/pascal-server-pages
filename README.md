@@ -12,7 +12,7 @@ un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pasca
 </ul>
 ```
 
-Stato: prototipo funzionante (traduttore, cache, oggetti `Request`/`Response`/`Server`/`Session`, limiti di
+Stato: prototipo funzionante (traduttore, cache, oggetti `Request`/`Response`/`Server`/`Session`/`Application`, inclusione di file, limiti di
 tempo e memoria, server di sviluppo). Non ancora adatto alla produzione.
 
 ## Compilare e provare
@@ -27,6 +27,7 @@ commit `20c4c18` con `patches/0001-fpc-3.2-x86_64-build.patch` applicata, in
 
 ## Documentazione
 
+- [`doc/MANUALE.md`](doc/MANUALE.md) — come si scrive una pagina `.psp`
 - [`doc/pascalscript.md`](doc/pascalscript.md) — stato, formato delle pagine, oggetti disponibili, sicurezza
 - [`doc/ROADMAP.md`](doc/ROADMAP.md) — piano del progetto
 - [`doc/HISTORY.md`](doc/HISTORY.md) — cronologia

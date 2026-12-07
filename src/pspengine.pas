@@ -43,6 +43,9 @@ type
     StatusText: string;
     ContentType: string;
     Headers, Cookies: TStringList;
+    { Per i cookie creati con Response.SetCookie: nome=giorni,httpOnly (es. "tema=30,1").
+      Giorni 0 = cookie di sessione del browser. }
+    CookieOptions: TStringList;
     Body: string;
     { Se non vuoto, il server deve emettere il cookie di sessione con questo valore. }
     NewSessionId: string;
@@ -65,6 +68,7 @@ type
     FMaxCachedPages: Integer;
     FSerializeCompile: Boolean;
     FIncludeRoot: string;
+    FApplication: TObject;
     function GetSessionTimeoutSecs: Integer;
     procedure SetSessionTimeoutSecs(AValue: Integer);
     function GetMaxSessions: Integer;
@@ -106,12 +110,13 @@ type
   end;
 
 function PspUrlEncode(const S: string): string;
+function PspUrlDecode(const S: string): string;
 
 implementation
 
 uses
   {$ifdef unix}BaseUnix,{$endif}
-  Variants, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths;
+  Variants, DateUtils, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths;
 
 { ---------- richiesta e risposta ---------- }
 
@@ -147,12 +152,14 @@ begin
   ContentType := 'text/html; charset=utf-8';
   Headers := TStringList.Create;
   Cookies := TStringList.Create;
+  CookieOptions := TStringList.Create;
 end;
 
 destructor TPspResponse.Destroy;
 begin
   Headers.Free;
   Cookies.Free;
+  CookieOptions.Free;
   inherited;
 end;
 
@@ -166,6 +173,27 @@ begin
       Result := Result + S[I]
     else
       Result := Result + '%' + IntToHex(Ord(S[I]), 2);
+end;
+
+function PspUrlDecode(const S: string): string;
+var
+  I, V: Integer;
+begin
+  Result := '';
+  I := 1;
+  while I <= Length(S) do
+  begin
+    if S[I] = '+' then
+      Result := Result + ' '
+    else if (S[I] = '%') and (I + 2 <= Length(S)) and TryStrToInt('$' + Copy(S, I + 1, 2), V) then
+    begin
+      Result := Result + Chr(V);
+      Inc(I, 2);
+    end
+    else
+      Result := Result + S[I];
+    Inc(I);
+  end;
 end;
 
 { Un valore che finisce in un'intestazione HTTP non può contenere ritorni a capo. }
@@ -197,6 +225,8 @@ type
     LastUsed: TDateTime;
     Bytes: Integer;
     Csrf: string;
+    { 0 = quella del server }
+    TimeoutSecs: Integer;
     constructor Create;
     destructor Destroy; override;
   end;
@@ -221,6 +251,9 @@ type
     function CheckCsrf(const Id, Value: string): Boolean;
     { Stessi dati sotto un nuovo identificativo; il vecchio smette di valere. }
     procedure Regenerate(var Id: string);
+    function IsExpired(D: TObject): Boolean;
+    function GetTimeoutMinutes(const Id: string): Integer;
+    procedure SetTimeoutMinutes(var Id: string; Minutes: Integer);
     constructor Create;
     destructor Destroy; override;
     { Vero se l'identificativo esiste e non è scaduto; ne rinnova la scadenza. }
@@ -282,7 +315,7 @@ end;
 
 procedure TSessionStore.CollectExpired(Item: TObject; const Key: string; var Continue: Boolean);
 begin
-  if (Now - TSessionData(Item).LastUsed) * SecsPerDay > TimeoutSecs then
+  if IsExpired(Item) then
     FExpired.Add(Key);
   Continue := True;
 end;
@@ -314,7 +347,7 @@ begin
     D := TSessionData(FItems.Items[Id]);
     if D = nil then
       Exit;
-    if (Now - D.LastUsed) * SecsPerDay > TimeoutSecs then
+    if IsExpired(D) then
     begin
       FItems.Delete(Id);
       Exit;
@@ -338,6 +371,47 @@ begin
     D := TSessionData(FItems.Items[Id]);
     if D <> nil then
       Result := D.Values.Values[Name];
+  finally
+    FLock.Release;
+  end;
+end;
+
+function TSessionStore.IsExpired(D: TObject): Boolean;
+var
+  Limit: Integer;
+begin
+  Limit := TSessionData(D).TimeoutSecs;
+  if Limit <= 0 then
+    Limit := TimeoutSecs;
+  Result := (Now - TSessionData(D).LastUsed) * SecsPerDay > Limit;
+end;
+
+function TSessionStore.GetTimeoutMinutes(const Id: string): Integer;
+var
+  D: TSessionData;
+begin
+  FLock.Acquire;
+  try
+    Result := TimeoutSecs div 60;
+    if Id <> '' then
+    begin
+      D := TSessionData(FItems.Items[Id]);
+      if (D <> nil) and (D.TimeoutSecs > 0) then
+        Result := D.TimeoutSecs div 60;
+    end;
+  finally
+    FLock.Release;
+  end;
+end;
+
+procedure TSessionStore.SetTimeoutMinutes(var Id: string; Minutes: Integer);
+begin
+  { al più un giorno: una sessione non deve poter restare in memoria a tempo indeterminato }
+  if (Minutes < 1) or (Minutes > 24 * 60) then
+    raise Exception.Create('Session.Timeout: ammessi da 1 a 1440 minuti');
+  FLock.Acquire;
+  try
+    Need(Id).TimeoutSecs := Minutes * 60;
   finally
     FLock.Release;
   end;
@@ -464,6 +538,7 @@ begin
     Fresh.Values.Assign(Old.Values);
     Fresh.Bytes := Old.Bytes;
     Fresh.Csrf := Old.Csrf;
+    Fresh.TimeoutSecs := Old.TimeoutSecs;
     FItems.Add(NewId, Fresh);
     FItems.Delete(Id);
     Id := NewId;
@@ -484,6 +559,85 @@ begin
   end;
 end;
 
+{ ---------- Application: valori condivisi fra tutte le richieste ---------- }
+
+type
+  TApplicationStore = class
+  private
+    FValues: TStringList;
+    FLock: TCriticalSection;      { protegge FValues }
+    FUserLock: TCriticalSection;  { Application.Lock / Unlock }
+    FBytes: Integer;
+  public
+    MaxBytes: Integer;
+    constructor Create;
+    destructor Destroy; override;
+    function Get(const Name: string): string;
+    procedure Put(const Name, Value: string);
+    procedure UserLock;
+    procedure UserUnlock;
+  end;
+
+constructor TApplicationStore.Create;
+begin
+  FValues := TStringList.Create;
+  FLock := TCriticalSection.Create;
+  FUserLock := TCriticalSection.Create;
+  MaxBytes := 1024 * 1024;
+end;
+
+destructor TApplicationStore.Destroy;
+begin
+  FValues.Free;
+  FLock.Free;
+  FUserLock.Free;
+  inherited;
+end;
+
+function TApplicationStore.Get(const Name: string): string;
+begin
+  FLock.Acquire;
+  try
+    Result := FValues.Values[Name];
+  finally
+    FLock.Release;
+  end;
+end;
+
+procedure TApplicationStore.Put(const Name, Value: string);
+var
+  I, NewBytes: Integer;
+begin
+  if (Name = '') or (Pos('=', Name) > 0) then
+    raise Exception.Create('Application: nome non valido');
+  FLock.Acquire;
+  try
+    I := FValues.IndexOfName(Name);
+    NewBytes := FBytes + Length(Name) + Length(Value) + 1;
+    if I >= 0 then
+      Dec(NewBytes, Length(FValues[I]));
+    if (MaxBytes > 0) and (NewBytes > MaxBytes) then
+      raise Exception.Create('Application: troppi dati');
+    FBytes := NewBytes;
+    if I >= 0 then
+      FValues[I] := Name + '=' + Value
+    else
+      FValues.Add(Name + '=' + Value);
+  finally
+    FLock.Release;
+  end;
+end;
+
+procedure TApplicationStore.UserLock;
+begin
+  FUserLock.Acquire;
+end;
+
+procedure TApplicationStore.UserUnlock;
+begin
+  FUserLock.Release;
+end;
+
 { ---------- contesto di esecuzione e oggetti visti dallo script ---------- }
 
 type
@@ -496,6 +650,10 @@ type
   end;
 
   TScriptRequest = class(TScriptObject)
+    function QueryCount(const Name: string): Integer;
+    function QueryItem(const Name: string; Index: Integer): string;
+    function FormCount(const Name: string): Integer;
+    function FormItem(const Name: string; Index: Integer): string;
     function QueryString(const Name: string): string;
     function Form(const Name: string): string;
     function Cookies(const Name: string): string;
@@ -508,11 +666,18 @@ type
     procedure AddHeader(const Name, Value: string);
     procedure Clear;
     procedure Finish;
+    procedure SetCookie(const Name, Value: string; Days: Integer; HttpOnly: Boolean);
+  end;
+
+  TScriptApplication = class(TScriptObject)
+    procedure Lock;
+    procedure Unlock;
   end;
 
   TScriptServer = class(TScriptObject)
     function HTMLEncode(const S: string): string;
     function URLEncode(const S: string): string;
+    function URLDecode(const S: string): string;
   end;
 
   TScriptSession = class(TScriptObject)
@@ -527,6 +692,9 @@ type
     Request: TPspRequest;
     Response: TPspResponse;
     Sessions: TSessionStore;
+    App: TApplicationStore;
+    { quante volte questa esecuzione ha preso Application.Lock senza rilasciarlo }
+    AppLocks: Integer;
     SessionId: string;
     Buffer: TMemoryStream;
     MaxOutput: Int64;
@@ -542,6 +710,7 @@ type
     SResp: TScriptResponse;
     SServer: TScriptServer;
     SSession: TScriptSession;
+    SApp: TScriptApplication;
     constructor Create;
     destructor Destroy; override;
     procedure Emit(const S: string);
@@ -559,6 +728,8 @@ begin
   SServer.Ctx := Self;
   SSession := TScriptSession.Create;
   SSession.Ctx := Self;
+  SApp := TScriptApplication.Create;
+  SApp.Ctx := Self;
 end;
 
 destructor TRunContext.Destroy;
@@ -568,6 +739,7 @@ begin
   SResp.Free;
   SServer.Free;
   SSession.Free;
+  SApp.Free;
   inherited;
 end;
 
@@ -586,6 +758,52 @@ end;
 procedure TRunContext.ScriptWrite(const V: Variant);
 begin
   Emit(VarToStr(V));
+end;
+
+{ Valori ripetuti (?c=1&c=2): quanti sono e l'i-esimo, contando da 1 come in ASP. }
+function CountNamed(L: TStrings; const Name: string): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to L.Count - 1 do
+    if L.Names[I] = Name then
+      Inc(Result);
+end;
+
+function ItemNamed(L: TStrings; const Name: string; Index: Integer): string;
+var
+  I, N: Integer;
+begin
+  Result := '';
+  N := 0;
+  for I := 0 to L.Count - 1 do
+    if L.Names[I] = Name then
+    begin
+      Inc(N);
+      if N = Index then
+        Exit(L.ValueFromIndex[I]);
+    end;
+end;
+
+function TScriptRequest.QueryCount(const Name: string): Integer;
+begin
+  Result := CountNamed(Ctx.Request.Query, Name);
+end;
+
+function TScriptRequest.QueryItem(const Name: string; Index: Integer): string;
+begin
+  Result := ItemNamed(Ctx.Request.Query, Name, Index);
+end;
+
+function TScriptRequest.FormCount(const Name: string): Integer;
+begin
+  Result := CountNamed(Ctx.Request.Form, Name);
+end;
+
+function TScriptRequest.FormItem(const Name: string; Index: Integer): string;
+begin
+  Result := ItemNamed(Ctx.Request.Form, Name, Index);
 end;
 
 function TScriptRequest.QueryString(const Name: string): string;
@@ -668,6 +886,143 @@ begin
   Ctx.Exec.Stop;
 end;
 
+procedure CheckCookieValue(const Value: string);
+var
+  I: Integer;
+begin
+  for I := 1 to Length(Value) do
+    if (Value[I] <= ' ') or (Value[I] in ['"', ',', ';', '\', #127]) then
+      raise Exception.Create('cookie: valore con caratteri non ammessi (usa Server.URLEncode)');
+end;
+
+{ Cookie con durata in giorni (0 = finché il browser resta aperto) e HttpOnly. }
+procedure TScriptResponse.SetCookie(const Name, Value: string; Days: Integer; HttpOnly: Boolean);
+var
+  I: Integer;
+begin
+  CheckToken('Response.SetCookie', Name);
+  CheckCookieValue(Value);
+  if (Days < 0) or (Days > 3650) then
+    raise Exception.Create('Response.SetCookie: giorni fra 0 e 3650');
+  I := Ctx.Response.Cookies.IndexOfName(Name);
+  if I >= 0 then
+    Ctx.Response.Cookies.Delete(I);
+  Ctx.Response.Cookies.Add(Name + '=' + Value);
+  I := Ctx.Response.CookieOptions.IndexOfName(Name);
+  if I >= 0 then
+    Ctx.Response.CookieOptions.Delete(I);
+  Ctx.Response.CookieOptions.Add(Name + '=' + IntToStr(Days) + ',' + IntToStr(Ord(HttpOnly)));
+end;
+
+{ Response.Expires := minuti; zero o meno: la pagina non va tenuta in cache. }
+procedure ResponseExpiresW(Self: TScriptResponse; const T: Integer);
+begin
+  if T <= 0 then
+    Self.Ctx.Response.Headers.Values['Cache-Control'] := 'no-store'
+  else
+    Self.Ctx.Response.Headers.Values['Cache-Control'] := 'max-age=' + IntToStr(Int64(T) * 60);
+end;
+
+procedure TScriptApplication.Lock;
+begin
+  Ctx.App.UserLock;
+  Inc(Ctx.AppLocks);
+end;
+
+procedure TScriptApplication.Unlock;
+begin
+  if Ctx.AppLocks > 0 then
+  begin
+    Dec(Ctx.AppLocks);
+    Ctx.App.UserUnlock;
+  end;
+end;
+
+procedure ApplicationValueR(Self: TScriptApplication; var T: string; const Name: string);
+begin
+  T := Self.Ctx.App.Get(Name);
+end;
+
+procedure ApplicationValueW(Self: TScriptApplication; const T: string; const Name: string);
+begin
+  Self.Ctx.App.Put(Name, T);
+end;
+
+procedure SessionTimeoutR(Self: TScriptSession; var T: Integer);
+begin
+  T := Self.Ctx.Sessions.GetTimeoutMinutes(Self.Ctx.SessionId);
+end;
+
+procedure SessionTimeoutW(Self: TScriptSession; const T: Integer);
+var
+  Before: string;
+begin
+  Before := Self.Ctx.SessionId;
+  Self.Ctx.Sessions.SetTimeoutMinutes(Self.Ctx.SessionId, T);
+  if Self.Ctx.SessionId <> Before then
+    Self.Ctx.Response.NewSessionId := Self.Ctx.SessionId;
+end;
+
+{ ---------- funzioni di utilità: date, numeri, UTF-8. I reali sono Double, mai Extended. ---------- }
+
+function ScriptNow: Double;
+begin
+  Result := Now;
+end;
+
+function ScriptDate: Double;
+begin
+  Result := Date;
+end;
+
+function ScriptFormatDateTime(const Fmt: string; D: Double): string;
+begin
+  Result := FormatDateTime(Fmt, D);
+end;
+
+function ScriptFormatFloat(const Fmt: string; X: Double): string;
+begin
+  Result := FormatFloat(Fmt, X);
+end;
+
+function ScriptParseDateTime(const Fmt, S: string): Double;
+begin
+  Result := ScanDateTime(Fmt, S);
+end;
+
+function ScriptUtf8Length(const S: string): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 1 to Length(S) do
+    if (Ord(S[I]) and $C0) <> $80 then
+      Inc(Result);
+end;
+
+{ Copy contando i caratteri (code point) e non i byte. Index parte da 1. }
+function ScriptUtf8Copy(const S: string; Index, Count: Integer): string;
+var
+  I, N, StartByte: Integer;
+begin
+  Result := '';
+  if (Index < 1) or (Count < 1) then
+    Exit;
+  N := 0;
+  StartByte := 0;
+  for I := 1 to Length(S) do
+    if (Ord(S[I]) and $C0) <> $80 then
+    begin
+      Inc(N);
+      if N = Index then
+        StartByte := I;
+      if N = Index + Count then
+        Exit(Copy(S, StartByte, I - StartByte));
+    end;
+  if StartByte > 0 then
+    Result := Copy(S, StartByte, MaxInt);
+end;
+
 { Response.Status := '404 Not Found' }
 procedure ResponseStatusR(Self: TScriptResponse; var T: string);
 begin
@@ -708,9 +1063,7 @@ var
   I: Integer;
 begin
   CheckToken('Response.Cookies', Name);
-  for I := 1 to Length(T) do
-    if (T[I] <= ' ') or (T[I] in ['"', ',', ';', '\', #127]) then
-      raise Exception.Create('Response.Cookies: valore con caratteri non ammessi (usa Server.URLEncode)');
+  CheckCookieValue(T);
   I := Self.Ctx.Response.Cookies.IndexOfName(Name);
   if I >= 0 then
     Self.Ctx.Response.Cookies.Delete(I);
@@ -725,6 +1078,11 @@ end;
 function TScriptServer.URLEncode(const S: string): string;
 begin
   Result := PspUrlEncode(S);
+end;
+
+function TScriptServer.URLDecode(const S: string): string;
+begin
+  Result := PspUrlDecode(S);
 end;
 
 procedure SessionValueR(Self: TScriptSession; var T: string; const Name: string);
@@ -789,12 +1147,23 @@ begin
   if not Result then
     Exit;
   Sender.AddDelphiFunction('procedure ' + PspWriteProc + '(const V: Variant)');
+  Sender.AddDelphiFunction('function Now: Double');
+  Sender.AddDelphiFunction('function Date: Double');
+  Sender.AddDelphiFunction('function FormatDateTime(const Fmt: string; D: Double): string');
+  Sender.AddDelphiFunction('function FormatFloat(const Fmt: string; X: Double): string');
+  Sender.AddDelphiFunction('function ParseDateTime(const Fmt, S: string): Double');
+  Sender.AddDelphiFunction('function Utf8Length(const S: string): Integer');
+  Sender.AddDelphiFunction('function Utf8Copy(const S: string; Index, Count: Integer): string');
 
   C := Sender.AddClassN(nil, 'TPspRequest');
   C.RegisterMethod('function QueryString(const Name: string): string');
   C.RegisterMethod('function Form(const Name: string): string');
   C.RegisterMethod('function Cookies(const Name: string): string');
   C.RegisterMethod('function ServerVariables(const Name: string): string');
+  C.RegisterMethod('function QueryCount(const Name: string): Integer');
+  C.RegisterMethod('function QueryItem(const Name: string; Index: Integer): string');
+  C.RegisterMethod('function FormCount(const Name: string): Integer');
+  C.RegisterMethod('function FormItem(const Name: string; Index: Integer): string');
   C.RegisterProperty('Item', 'string string', iptR);
   C.SetDefaultPropery('Item');
 
@@ -807,10 +1176,13 @@ begin
   C.RegisterProperty('Status', 'string', iptRW);
   C.RegisterProperty('ContentType', 'string', iptRW);
   C.RegisterProperty('Cookies', 'string string', iptW);
+  C.RegisterMethod('procedure SetCookie(const Name, Value: string; Days: Integer; HttpOnly: Boolean)');
+  C.RegisterProperty('Expires', 'Integer', iptW);
 
   C := Sender.AddClassN(nil, 'TPspServer');
   C.RegisterMethod('function HTMLEncode(const S: string): string');
   C.RegisterMethod('function URLEncode(const S: string): string');
+  C.RegisterMethod('function URLDecode(const S: string): string');
 
   C := Sender.AddClassN(nil, 'TPspSession');
   C.RegisterMethod('procedure Abandon');
@@ -819,12 +1191,21 @@ begin
   C.RegisterProperty('Value', 'string string', iptRW);
   C.RegisterProperty('SessionID', 'string', iptR);
   C.RegisterProperty('CsrfToken', 'string', iptR);
+  C.RegisterProperty('Timeout', 'Integer', iptRW);
   C.SetDefaultPropery('Value');
+
+  C := Sender.AddClassN(nil, 'TPspApplication');
+  C.RegisterMethod('procedure Lock');
+  C.RegisterMethod('procedure Unlock');
+  { "Contents" come in ASP: Application.Contents('n') là, Application['n'] qui. }
+  C.RegisterProperty('Contents', 'string string', iptRW);
+  C.SetDefaultPropery('Contents');
 
   Sender.AddUsedVariableN('Request', 'TPspRequest');
   Sender.AddUsedVariableN('Response', 'TPspResponse');
   Sender.AddUsedVariableN('Server', 'TPspServer');
   Sender.AddUsedVariableN('Session', 'TPspSession');
+  Sender.AddUsedVariableN('Application', 'TPspApplication');
 end;
 
 function CreateImporter: TPSRuntimeClassImporter;
@@ -837,6 +1218,10 @@ begin
   C.RegisterMethod(@TScriptRequest.Form, 'FORM');
   C.RegisterMethod(@TScriptRequest.Cookies, 'COOKIES');
   C.RegisterMethod(@TScriptRequest.ServerVariables, 'SERVERVARIABLES');
+  C.RegisterMethod(@TScriptRequest.QueryCount, 'QUERYCOUNT');
+  C.RegisterMethod(@TScriptRequest.QueryItem, 'QUERYITEM');
+  C.RegisterMethod(@TScriptRequest.FormCount, 'FORMCOUNT');
+  C.RegisterMethod(@TScriptRequest.FormItem, 'FORMITEM');
   C.RegisterPropertyHelper(@RequestItemR, nil, 'ITEM');
 
   C := Result.Add2(TScriptResponse, 'TPSPRESPONSE');
@@ -848,18 +1233,27 @@ begin
   C.RegisterPropertyHelper(@ResponseStatusR, @ResponseStatusW, 'STATUS');
   C.RegisterPropertyHelper(@ResponseContentTypeR, @ResponseContentTypeW, 'CONTENTTYPE');
   C.RegisterPropertyHelper(nil, @ResponseCookiesW, 'COOKIES');
+  C.RegisterMethod(@TScriptResponse.SetCookie, 'SETCOOKIE');
+  C.RegisterPropertyHelper(nil, @ResponseExpiresW, 'EXPIRES');
 
   C := Result.Add2(TScriptServer, 'TPSPSERVER');
   C.RegisterMethod(@TScriptServer.HTMLEncode, 'HTMLENCODE');
   C.RegisterMethod(@TScriptServer.URLEncode, 'URLENCODE');
+  C.RegisterMethod(@TScriptServer.URLDecode, 'URLDECODE');
 
   C := Result.Add2(TScriptSession, 'TPSPSESSION');
   C.RegisterMethod(@TScriptSession.Abandon, 'ABANDON');
   C.RegisterMethod(@TScriptSession.Regenerate, 'REGENERATE');
   C.RegisterMethod(@TScriptSession.CheckCsrf, 'CHECKCSRF');
   C.RegisterPropertyHelper(@SessionCsrfR, nil, 'CSRFTOKEN');
+  C.RegisterPropertyHelper(@SessionTimeoutR, @SessionTimeoutW, 'TIMEOUT');
   C.RegisterPropertyHelper(@SessionValueR, @SessionValueW, 'VALUE');
   C.RegisterPropertyHelper(@SessionIdR, nil, 'SESSIONID');
+
+  C := Result.Add2(TScriptApplication, 'TPSPAPPLICATION');
+  C.RegisterMethod(@TScriptApplication.Lock, 'LOCK');
+  C.RegisterMethod(@TScriptApplication.Unlock, 'UNLOCK');
+  C.RegisterPropertyHelper(@ApplicationValueR, @ApplicationValueW, 'CONTENTS');
 end;
 
 type
@@ -1058,6 +1452,7 @@ begin
   FLock := TCriticalSection.Create;
   FCompileLock := TCriticalSection.Create;
   FSessions := TSessionStore.Create;
+  FApplication := TApplicationStore.Create;
   FImporter := CreateImporter;
   FCacheEnabled := True;
   FTimeLimitMs := 5000;
@@ -1075,6 +1470,7 @@ begin
   FLock.Free;
   FCompileLock.Free;
   FSessions.Free;
+  FApplication.Free;
   FImporter.Free;
   inherited;
 end;
@@ -1134,7 +1530,8 @@ begin
   end;
 end;
 
-procedure RunPage(Engine: TPspEngine; Sessions: TSessionStore; Importer: TPSRuntimeClassImporter;
+procedure RunPage(Engine: TPspEngine; Sessions: TSessionStore; App: TApplicationStore;
+  Importer: TPSRuntimeClassImporter;
   const Bytecode, DebugData: tbtString; const Map: TPspLineMap; const Files: TPspFileList;
   const PageName: string; Request: TPspRequest; Response: TPspResponse);
 const
@@ -1163,6 +1560,7 @@ begin
     Ctx.Request := Request;
     Ctx.Response := Response;
     Ctx.Sessions := Sessions;
+    Ctx.App := App;
     Ctx.MaxOutput := Engine.MaxOutputBytes;
     Ctx.SessionId := Request.Cookies.Values[PspSessionCookie];
     { un identificativo sconosciuto o scaduto non viene mai adottato }
@@ -1173,6 +1571,13 @@ begin
     Exec.Id := Ctx;
     Exec.OnRunLine := @ScriptOnRunLine;
     Exec.RegisterDelphiMethod(Ctx, @TRunContext.ScriptWrite, UpperCase(PspWriteProc), cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptNow, 'NOW', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptDate, 'DATE', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptFormatDateTime, 'FORMATDATETIME', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptFormatFloat, 'FORMATFLOAT', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptParseDateTime, 'PARSEDATETIME', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptUtf8Length, 'UTF8LENGTH', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptUtf8Copy, 'UTF8COPY', cdRegister);
     RegisterClassLibraryRuntime(Exec, Importer);
     if not Exec.LoadData(Bytecode) then
       raise EPspError.CreatePos(pekRuntime, PageName, 0, 0,
@@ -1182,6 +1587,7 @@ begin
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('RESPONSE')), Ctx.SResp);
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('SERVER')), Ctx.SServer);
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('SESSION')), Ctx.SSession);
+    SetVariantToClass(Exec.GetVarNo(Exec.GetVar('APPLICATION')), Ctx.SApp);
 
     Ctx.HasDeadline := Engine.TimeLimitMs > 0;
     if Ctx.HasDeadline then
@@ -1201,6 +1607,12 @@ begin
     finally
       { il tetto va tolto PRIMA di costruire messaggi ed eccezioni }
       PspMemLimitEnd;
+      { una pagina che finisce (o viene fermata) con Application.Lock preso non blocca le altre }
+      while Ctx.AppLocks > 0 do
+      begin
+        Dec(Ctx.AppLocks);
+        App.UserUnlock;
+      end;
     end;
 
     Hit := Ctx.LimitHit;
@@ -1258,7 +1670,8 @@ begin
       if FSerializeCompile then
         FCompileLock.Release;
     end;
-    RunPage(Self, TSessionStore(FSessions), TPSRuntimeClassImporter(FImporter),
+    RunPage(Self, TSessionStore(FSessions), TApplicationStore(FApplication),
+      TPSRuntimeClassImporter(FImporter),
       Page.Bytecode, Page.DebugData, Page.Map, Page.Files, PageName, Request, Response);
   finally
     Page.Free;
@@ -1379,7 +1792,8 @@ begin
     end;
   end;
 
-  RunPage(Self, TSessionStore(FSessions), TPSRuntimeClassImporter(FImporter),
+  RunPage(Self, TSessionStore(FSessions), TApplicationStore(FApplication),
+      TPSRuntimeClassImporter(FImporter),
     Bytecode, DebugData, Map, Files, FileName, Request, Response);
 end;
 

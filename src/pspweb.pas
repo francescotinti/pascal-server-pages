@@ -190,7 +190,8 @@ var
   Cookie: TCookie;
   I: Integer;
   Secure: Boolean;
-  Detail: string;
+  Detail, Opt: string;
+  Days: Integer;
 begin
   ErrText := '';
   { Secure solo se un proxy fidato dichiara che il client è arrivato in HTTPS }
@@ -223,6 +224,16 @@ begin
         Cookie.Value := Resp.Cookies.ValueFromIndex[I];
         Cookie.Path := '/';
         Cookie.Secure := Secure;
+        { opzioni di Response.SetCookie: "giorni,httpOnly" }
+        Opt := Resp.CookieOptions.Values[Cookie.Name];
+        if Opt <> '' then
+        begin
+          Days := StrToIntDef(Copy(Opt, 1, Pos(',', Opt) - 1), 0);
+          if Days > 0 then
+            Cookie.Expires := LocalTimeToUniversal(Now) + Days;  { fcl-web la scrive come GMT }
+          Cookie.HttpOnly := Copy(Opt, Pos(',', Opt) + 1, 1) = '1';
+          Cookie.SameSite := ssLax;
+        end;
       end;
       if Resp.NewSessionId <> '' then
       begin

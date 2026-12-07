@@ -1,0 +1,188 @@
+# Scrivere pagine `.psp`
+
+Una pagina `.psp` è un file HTML con dentro del Pascal. Il server la traduce in un programma, lo compila la
+prima volta e lo riesegue a ogni richiesta; se il file cambia, lo ricompila da solo.
+
+Chi conosce le ASP classiche ritrova gli stessi oggetti (`Request`, `Response`, `Server`, `Session`,
+`Application`) con la sintassi del Pascal al posto di VBScript.
+
+## I tre tipi di blocco
+
+```
+<%! var Nome: string; I: Integer; %>          dichiarazioni: variabili, tipi, costanti, funzioni
+<% Nome := Request.QueryString('nome'); %>    istruzioni
+<p>Ciao <%= Server.HTMLEncode(Nome) %></p>    espressione: il suo valore finisce nella pagina
+```
+
+- Le variabili dichiarate in un blocco `<%! %>` valgono in tutta la pagina e nei file inclusi.
+- `<%= x %>` accetta stringhe, numeri e booleani e li scrive **così come sono**.
+- Dentro un blocco `<% %>` si scrive nella pagina con `Write(x)` o `Response.Write(x)`.
+
+## Quattro regole che evitano quasi tutti gli errori
+
+1. **Ogni istruzione finisce con `;`**, anche l'ultima prima di `%>`.
+2. **Un `if`, `for` o `while` che racchiude dell'HTML vuole `begin … end`:**
+
+   ```
+   <% if Voti > 5 then begin %>
+     <p>Promosso</p>
+   <% end else begin %>
+     <p>Rimandato</p>
+   <% end; %>
+   ```
+3. **Tutto ciò che arriva dall'utente si scrive con `Server.HTMLEncode`.** `<%= %>` non codifica nulla: scrivere
+   `<%= Request.QueryString('q') %>` permette a chiunque di iniettare HTML e JavaScript nella pagina.
+4. **`/` fra due interi fa la divisione intera** (`5 / 2` dà 2). Per il risultato reale serve un operando reale:
+   `5.0 / 2`, oppure una variabile `Double`.
+
+Altre cose da sapere: il primo `%>` chiude il blocco anche se si trova dentro una stringa; i numeri reali da
+passare alle funzioni del server sono `Double`.
+
+## Includere un file in un altro
+
+```
+<!--#include file="parti/testa.inc"-->       percorso relativo al file che contiene la direttiva
+<!--#include virtual="/parti/piede.inc"-->   percorso relativo alla radice del sito
+```
+
+Il file incluso è trattato come se il suo testo fosse al posto della direttiva: può contenere HTML, blocchi
+e altre inclusioni (fino a 16 livelli). Deve stare sotto la radice del sito. Un file `.inc` non è mai servito
+direttamente al browser. Gli errori indicano il file incluso, con riga e colonna.
+
+## Gli oggetti
+
+In ASP si scrive `Request.QueryString("x")`; qui `Request.QueryString('x')`. Dove ASP usa le parentesi per
+leggere **e scrivere** (`Session("x") = 1`), qui si usano le quadre: `Session['x'] := '1'`.
+
+### Request — ciò che arriva
+
+| | |
+|---|---|
+| `Request.QueryString('n')` | parametro dell'URL (`?n=…`) |
+| `Request.Form('n')` | campo di un form inviato con POST |
+| `Request['n']` | prima l'URL, poi il form |
+| `Request.Cookies('n')` | cookie |
+| `Request.QueryCount('n')`, `Request.QueryItem('n', i)` | parametri ripetuti (`?c=1&c=2`): quanti sono e l'i-esimo, da 1 |
+| `Request.FormCount('n')`, `Request.FormItem('n', i)` | lo stesso per il form |
+| `Request.ServerVariables('n')` | `REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, e ogni intestazione come `HTTP_USER_AGENT` |
+
+Un parametro che manca vale `''`.
+
+### Response — ciò che esce
+
+| | |
+|---|---|
+| `Response.Write(x)` | scrive nella pagina |
+| `Response.Redirect('altra.psp')` | manda il browser altrove e termina la pagina |
+| `Response.Finish` | termina la pagina inviando ciò che è stato scritto (in ASP: `Response.End`) |
+| `Response.Clear` | butta via ciò che è stato scritto finora |
+| `Response.Status := '404 Not Found'` | codice di stato |
+| `Response.ContentType := 'text/plain; charset=utf-8'` | tipo di contenuto |
+| `Response.AddHeader('X-Nome', 'valore')` | intestazione |
+| `Response.Expires := 10` | il browser può tenere la pagina 10 minuti; `0` = mai |
+| `Response.Cookies['n'] := 'v'` | cookie che dura finché il browser resta aperto |
+| `Response.SetCookie('n', 'v', 30, True)` | cookie di 30 giorni; l'ultimo parametro lo nasconde a JavaScript |
+
+Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per testo libero usare
+`Server.URLEncode` e, in lettura, `Server.URLDecode`.
+
+### Server
+
+| | |
+|---|---|
+| `Server.HTMLEncode(s)` | rende innocui `<`, `>`, `&`, `"`, `'` |
+| `Server.URLEncode(s)`, `Server.URLDecode(s)` | per comporre e leggere URL |
+
+### Session — dati di un visitatore
+
+| | |
+|---|---|
+| `Session['n']` | valore (stringa) in lettura e scrittura |
+| `Session.Abandon` | chiude la sessione |
+| `Session.Timeout := 30` | minuti di inattività prima della scadenza (default 20) |
+| `Session.SessionID` | identificativo |
+| `Session.CsrfToken`, `Session.CheckCsrf(v)` | protezione dei form, vedi sotto |
+| `Session.Regenerate` | nuovo identificativo, stessi dati: da chiamare dopo un login riuscito |
+
+La sessione nasce alla prima scrittura. I valori sono stringhe: per i numeri, `IntToStr` e `StrToIntDef`.
+
+### Application — dati condivisi da tutti
+
+```
+<%
+  Application.Lock;
+  Application['visite'] := IntToStr(StrToIntDef(Application['visite'], 0) + 1);
+  Application.Unlock;
+%>
+```
+
+`Lock` e `Unlock` servono quando si legge un valore e lo si riscrive: senza, due richieste contemporanee si
+pestano i piedi. Se la pagina finisce o fallisce con il blocco preso, il server lo rilascia.
+
+## Form sicuri
+
+Ogni form che modifica qualcosa porta un campo nascosto con il token della sessione, e la pagina che lo riceve
+lo controlla:
+
+```
+<form method="post" action="salva.psp">
+  <input type="hidden" name="token" value="<%= Session.CsrfToken %>">
+  …
+</form>
+```
+
+```
+<%
+  if not Session.CheckCsrf(Request.Form('token')) then
+  begin
+    Response.Status := '403 Forbidden';
+    Response.Finish;
+  end;
+%>
+```
+
+Senza questo controllo una pagina di un altro sito può far inviare il form al browser di un tuo utente.
+
+## Funzioni disponibili
+
+- **Stringhe:** `Length`, `Copy`, `Pos`, `Delete`, `Insert`, `Trim`, `UpperCase`, `LowerCase`, `StringOfChar`,
+  `Replicate`.
+- **Testo UTF-8:** `Utf8Length(s)` e `Utf8Copy(s, da, quanti)` contano i caratteri; `Length` e `Copy` contano
+  i byte (`Length('caffè')` dà 6).
+- **Numeri:** `IntToStr`, `StrToInt`, `StrToIntDef`, `StrToFloat`, `FloatToStr`, `FormatFloat('0.00', x)`,
+  `Round`, `Trunc`, `Int`, `Abs`, `Sqrt`, `Sin`, `Cos`, `Pi`.
+- **Date:** `Now`, `Date` (un giorno vale 1.0, quindi `Now + 7` è fra una settimana),
+  `FormatDateTime('yyyy-mm-dd hh:nn', d)`, `ParseDateTime('yyyy-mm-dd', s)`. Nel formato, `/` e `:` sono
+  sostituiti dai separatori del sistema: per averli alla lettera vanno fra virgolette (`'dd"/"mm"/"yyyy'`).
+- **Array e insiemi:** `SetLength`, `Low`, `High`, `Include`, `Exclude`.
+- **Eccezioni:** `try … except … end`, `try … finally … end`, `RaiseException`, `ExceptionToString`.
+
+Non esistono, e non si possono chiamare: funzioni per file, processi o rete. Uno script vede solo ciò che è
+elencato qui.
+
+## Limiti
+
+Ogni pagina ha un tempo massimo (5 secondi), una memoria massima (64 MB) e un output massimo (16 MB). Chi li
+supera viene fermato e il visitatore riceve un errore 500; un `try … except` nella pagina non lo evita. Una
+sessione contiene al più 64 KB; `Application` 1 MB in tutto.
+
+## Quando qualcosa va storto
+
+Avviando il server con `--dev`, l'errore compare nel browser con file, riga e colonna:
+
+    saluto.psp(12,7): errore di compilazione: Unknown identifier 'Nmoe'
+
+Senza `--dev` il visitatore vede un 500 generico e il dettaglio va nel registro del server.
+
+## Differenze da ASP, in breve
+
+| ASP (VBScript) | Qui (Pascal) |
+|---|---|
+| `Request.QueryString("x")` | `Request.QueryString('x')` |
+| `Session("x") = "v"` | `Session['x'] := 'v'` |
+| `Application("x")` | `Application['x']` |
+| `Response.End` | `Response.Finish` |
+| `Response.Cookies("n") = "v"` | `Response.Cookies['n'] := 'v'` |
+| `<% If x Then %>…<% End If %>` | `<% if x then begin %>…<% end; %>` |
+| valori di ogni tipo in `Session` | solo stringhe |
+| `Server.CreateObject`, `Server.MapPath`, accesso ai file | non disponibili |
