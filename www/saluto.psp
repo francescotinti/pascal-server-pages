@@ -3,10 +3,19 @@ var
   Nome: string;
   Visite: Integer;
 %><%
-  { Un form che si invia a sé stesso, con un contatore di sessione. }
-  Nome := Request.Form('nome');
-  if Nome = '' then
-    Nome := Request.QueryString('nome');
+  { Un form che si invia a sé stesso, con un contatore di sessione.
+    Il POST vale solo con il token della sessione: una pagina di un altro sito non può inviarlo. }
+  Nome := '';
+  if Request.ServerVariables('REQUEST_METHOD') = 'POST' then
+  begin
+    if not Session.CheckCsrf(Request.Form('token')) then
+    begin
+      Response.Status := '403 Forbidden';
+      Response.Write('Richiesta rifiutata: token mancante o non valido.');
+      Response.Finish;
+    end;
+    Nome := Request.Form('nome');
+  end;
   Visite := StrToIntDef(Session['visite'], 0) + 1;
   Session['visite'] := IntToStr(Visite);
   if Nome <> '' then
@@ -21,6 +30,7 @@ var
   <p>Come ti chiami?</p>
 <% end; %>
   <form method="post" action="saluto.psp">
+    <input type="hidden" name="token" value="<%= Session.CsrfToken %>">
     <input name="nome" value="<%= Server.HTMLEncode(Nome) %>">
     <button>Invia</button>
   </form>

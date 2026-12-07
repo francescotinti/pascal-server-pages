@@ -4,6 +4,28 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Blocco A del piano: robustezza e sicurezza
+- **Sessioni con tetto**: al più 10 000 sessioni (`--max-sessions`) e 64 KB di dati ciascuna. Al tetto si
+  eliminano le scadute; le vive non si scartano mai e la richiesta in più riceve un errore.
+- **CSRF**: `Session.CsrfToken` e `Session.CheckCsrf(valore)` (confronto a tempo costante);
+  `saluto.psp` rifiuta con 403 un POST senza token. `Session.Regenerate` cambia identificativo tenendo i dati.
+- `Response.Finish`: termina la pagina inviando ciò che è stato scritto (il `Response.End` di ASP).
+- **Errori di limite con riga e colonna** della pagina, come gli altri errori.
+- Tetto alla cache del bytecode (1000 pagine).
+- `pspd`: 413 oltre `--max-request` (default 1 MB) o `--max-fields` (default 1000); cookie `Secure` con
+  `--trust-proxy` quando il proxy dichiara HTTPS; registro delle richieste con `--log=FILE`.
+- **Compilazione concorrente**: 60 000 compilazioni da 8 thread senza lock, nessun errore → il lock globale
+  è spento (resta la proprietà `SerializeCompile`).
+- **Scoperta importante — gestore di memoria**: con quello predefinito di FPC ogni sessione tratteneva circa
+  128 KB (2000 sessioni = 256 MB, 20 000 = 2,5 GB), perché un blocco vivo trattiene tutto il pezzo di heap
+  del thread che l'ha allocato e il server usa un thread per connessione. Passando a `cmem` (allocatore della
+  libc): 20 000 sessioni in 16 MB, e `index.psp` da circa 4700 a circa 14 000 richieste/s.
+- Sotto inondazione al tetto delle sessioni il rifiuto era lento (600 richieste/s): la pulizia forzata ora
+  avviene al più una volta al secondo (19 000 richieste/s).
+- Limite noto, non risolvibile nel server incorporato: fcl-web legge tutto il corpo della richiesta prima di
+  passarla al gestore, quindi il 413 arriva a corpo già letto. Il tetto vero va nel proxy.
+- Test: 47, verdi sia con il clone sia con la copia di Lazarus.
+
 ### Provata la pull request #324 di RemObjects («Fpc linux x64»)
 - Scaricata in un albero separato (`~/.cache/psp/pascalscript-pr324`, commit `2bce5e3`, 8 commit sopra il
   nostro `20c4c18`); il clone con patch resta intatto.

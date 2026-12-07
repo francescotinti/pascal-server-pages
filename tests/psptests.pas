@@ -5,7 +5,9 @@ program psptests;
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif}
+  { cmem per primo: con il gestore di memoria predefinito di FPC un blocco ancora vivo trattiene
+    l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
+  {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, fpcunit, testregistry, consoletestrunner, psptranslate, pspengine;
 
 type
@@ -55,6 +57,7 @@ type
     procedure ResponseObject;
     procedure ResponseRejectsHeaderInjection;
     procedure RedirectEndsThePage;
+    procedure FinishEndsThePageKeepingOutput;
     procedure SessionSurvivesAcrossRequests;
     procedure UnknownSessionIdIsNotAdopted;
     procedure SessionAbandon;
@@ -63,6 +66,13 @@ type
     procedure MemoryLimitStopsRunawayAllocation;
     procedure OutputLimit;
     procedure EngineStillWorksAfterLimits;
+    procedure LimitErrorsCarryPosition;
+    procedure SessionCountIsCapped;
+    procedure SessionSizeIsCapped;
+    procedure CsrfToken;
+    procedure SessionRegenerate;
+    procedure CacheSizeIsCapped;
+    procedure ConcurrentCompileWithoutLock;
   end;
 
 { TTranslateTest }
@@ -171,8 +181,11 @@ begin
     on E: EPspError do
     begin
       AssertTrue('tipo di errore: ' + E.Message, E.Kind = AKind);
-      AssertEquals('riga: ' + E.Message, ALine, E.Line);
-      AssertEquals('colonna: ' + E.Message, ACol, E.Col);
+      if ALine >= 0 then
+      begin
+        AssertEquals('riga: ' + E.Message, ALine, E.Line);
+        AssertEquals('colonna: ' + E.Message, ACol, E.Col);
+      end;
     end;
   end;
 end;
@@ -489,6 +502,11 @@ begin
   end;
 end;
 
+procedure TEngineTest.FinishEndsThePageKeepingOutput;
+begin
+  AssertEquals('prima-dentro', Render('prima-<% Write(''dentro''); Response.Finish; Write(''mai''); %>dopo'));
+end;
+
 procedure TEngineTest.SessionSurvivesAcrossRequests;
 const
   Page = '<% if Session[''n''] = '''' then Session[''n''] := ''1'' else Session[''n''] := IntToStr(StrToInt(Session[''n'']) + 1); %><%= Session[''n''] %>';
@@ -584,7 +602,7 @@ var
 begin
   FEngine.TimeLimitMs := 200;
   T := GetTickCount64;
-  ExpectError('<%! var i: Integer; %>a<% while True do i := i + 1; %>b', pekLimit, 0, 0);
+  ExpectError('<%! var i: Integer; %>a<% while True do i := i + 1; %>b', pekLimit, -1, -1);
   T := GetTickCount64 - T;
   AssertTrue('fermato in ' + IntToStr(T) + ' ms', (T >= 150) and (T < 2000));
 end;
@@ -593,9 +611,9 @@ procedure TEngineTest.TimeLimitCannotBeCaughtByScript;
 begin
   FEngine.TimeLimitMs := 200;
   ExpectError('<%! var i: Integer; %><% while True do begin try while True do i := i + 1; except end; end; %>',
-    pekLimit, 0, 0);
+    pekLimit, -1, -1);
   ExpectError('<%! var i: Integer; %><% while True do begin try while True do i := i + 1; finally i := 0; end; end; %>',
-    pekLimit, 0, 0);
+    pekLimit, -1, -1);
 end;
 
 procedure TEngineTest.MemoryLimitStopsRunawayAllocation;
@@ -603,20 +621,20 @@ begin
   FEngine.MemoryLimit := 8 * 1024 * 1024;
   FEngine.TimeLimitMs := 10000;
   { raddoppia una stringa: senza tetto arriverebbe a gigabyte in una trentina di giri }
-  ExpectError('<%! var s: string; %><% s := ''0123456789abcdef''; while True do s := s + s; %>', pekLimit, 0, 0);
+  ExpectError('<%! var s: string; %><% s := ''0123456789abcdef''; while True do s := s + s; %>', pekLimit, -1, -1);
   { anche se lo script cattura l'eccezione }
   ExpectError('<%! var s: string; %><% s := ''0123456789abcdef''; while True do begin try s := s + s; except end; end; %>',
-    pekLimit, 0, 0);
+    pekLimit, -1, -1);
   { una sola chiamata a una funzione predefinita }
-  ExpectError('<%! var s: string; %><% s := StringOfChar(''x'', 500000000); %>', pekLimit, 0, 0);
-  ExpectError('<%! var a: array of Integer; %><% SetLength(a, 100000000); %>', pekLimit, 0, 0);
+  ExpectError('<%! var s: string; %><% s := StringOfChar(''x'', 500000000); %>', pekLimit, -1, -1);
+  ExpectError('<%! var a: array of Integer; %><% SetLength(a, 100000000); %>', pekLimit, -1, -1);
 end;
 
 procedure TEngineTest.OutputLimit;
 begin
   FEngine.MaxOutputBytes := 10000;
-  ExpectError('<% while True do Write(''0123456789''); %>', pekLimit, 0, 0);
-  ExpectError('<% while True do begin try Response.Write(''0123456789''); except end; end; %>', pekLimit, 0, 0);
+  ExpectError('<% while True do Write(''0123456789''); %>', pekLimit, -1, -1);
+  ExpectError('<% while True do begin try Response.Write(''0123456789''); except end; end; %>', pekLimit, -1, -1);
 end;
 
 procedure TEngineTest.EngineStillWorksAfterLimits;
@@ -627,9 +645,207 @@ begin
   FEngine.TimeLimitMs := 100;
   for I := 1 to 20 do
   begin
-    ExpectError('<%! var s: string; %><% s := ''0123456789abcdef''; while True do s := s + s; %>', pekLimit, 0, 0);
-    ExpectError('<% while True do ; %>', pekLimit, 0, 0);
+    ExpectError('<%! var s: string; %><% s := ''0123456789abcdef''; while True do s := s + s; %>', pekLimit, -1, -1);
+    ExpectError('<% while True do ; %>', pekLimit, -1, -1);
     AssertEquals('ok 3', Render('ok <%= 1 + 2 %>'));
+  end;
+end;
+
+procedure TEngineTest.LimitErrorsCarryPosition;
+begin
+  FEngine.TimeLimitMs := 150;
+  { il ciclo è alla riga 3, colonne 3..30 }
+  try
+    Render('<%! var i: Integer; %>'#10'<p>x</p>'#10'<% while True do i := i + 1; %>');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertTrue(E.Kind = pekLimit);
+      AssertEquals('riga: ' + E.Message, 3, E.Line);
+      AssertTrue('colonna: ' + E.Message, (E.Col >= 3) and (E.Col <= 30));
+    end;
+  end;
+  FEngine.TimeLimitMs := 5000;
+  FEngine.MemoryLimit := 8 * 1024 * 1024;
+  ExpectError('<%! var s: string; %>'#10#10'<% s := StringOfChar(''x'', 500000000); %>', pekLimit, 3, 4);
+  FEngine.MaxOutputBytes := 1000;
+  ExpectError('a'#10'<% while True do Write(''0123456789''); %>', pekLimit, 2, 18);
+end;
+
+procedure TEngineTest.SessionCountIsCapped;
+var
+  I: Integer;
+begin
+  FEngine.MaxSessions := 50;
+  for I := 1 to 50 do
+    Render('<% Session[''a''] := ''1''; %>');
+  AssertEquals(50, FEngine.SessionCount);
+  ExpectError('<% Session[''a''] := ''1''; %>', pekRuntime, 1, 4);
+  AssertEquals(50, FEngine.SessionCount);
+  { le scadute liberano posto }
+  FEngine.SessionTimeoutSecs := 0;
+  Sleep(1100);
+  AssertEquals('ok', Render('<% Session[''a''] := ''1''; %>ok'));
+  AssertEquals(1, FEngine.SessionCount);
+end;
+
+procedure TEngineTest.SessionSizeIsCapped;
+begin
+  FEngine.MaxSessionBytes := 1000;
+  AssertEquals('ok', Render('<% Session[''a''] := StringOfChar(''x'', 900); Session[''a''] := StringOfChar(''y'', 900); %>ok'));
+  ExpectError('<% Session[''a''] := StringOfChar(''x'', 900); Session[''b''] := StringOfChar(''x'', 200); %>',
+    pekRuntime, 1, 44);
+  ExpectError('<% Session[''a=b''] := ''x''; %>', pekRuntime, 1, 4);
+end;
+
+procedure TEngineTest.CsrfToken;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Id, Token: string;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('<%= Session.CsrfToken %>|<%= Session.CsrfToken %>', 'test.psp', Req, Resp);
+    Id := Resp.NewSessionId;
+    Token := Copy(Resp.Body, 1, 32);
+    AssertEquals('stesso token nella stessa sessione', Token + '|' + Token, Resp.Body);
+    AssertEquals(32, Length(Id));
+    AssertTrue('token diverso dall''identificativo di sessione', Token <> Id);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=' + Id);
+    Req.Form.Add('t=' + Token);
+    FEngine.RenderSource(
+      '<% if Session.CheckCsrf(Request.Form(''t'')) then Write(''si'') else Write(''no''); %>|' +
+      '<% if Session.CheckCsrf(''sbagliato'') then Write(''si'') else Write(''no''); %>|' +
+      '<% if Session.CheckCsrf('''') then Write(''si'') else Write(''no''); %>',
+      'test.psp', Req, Resp);
+    AssertEquals('si|no|no', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { senza sessione nessun token è valido }
+  AssertEquals('no', Render('<% if Session.CheckCsrf(''' + Token + ''') then Write(''si'') else Write(''no''); %>'));
+end;
+
+procedure TEngineTest.SessionRegenerate;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  OldId, NewId: string;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('<% Session[''u''] := ''bob''; %>', 'test.psp', Req, Resp);
+    OldId := Resp.NewSessionId;
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=' + OldId);
+    FEngine.RenderSource('<% Session.Regenerate; %><%= Session[''u''] %>', 'test.psp', Req, Resp);
+    AssertEquals('bob', Resp.Body);
+    NewId := Resp.NewSessionId;
+    AssertTrue((NewId <> '') and (NewId <> OldId));
+    AssertEquals(1, FEngine.SessionCount);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=' + OldId);
+    FEngine.RenderSource('[<%= Session[''u''] %>]', 'test.psp', Req, Resp);
+    AssertEquals('il vecchio identificativo non vale più', '[]', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
+procedure TEngineTest.CacheSizeIsCapped;
+var
+  I: Integer;
+begin
+  FEngine.MaxCachedPages := 5;
+  for I := 1 to 12 do
+  begin
+    WritePage(Format('c%d.psp', [I]), IntToStr(I));
+    AssertEquals(IntToStr(I), FEngine.Render(Format('%s/c%d.psp', [FDir, I])));
+    AssertTrue('pagine in cache: ' + IntToStr(FEngine.CachedPages), FEngine.CachedPages <= 5);
+  end;
+  AssertEquals('3', FEngine.Render(FDir + '/c3.psp'));
+end;
+
+type
+  TCompileThread = class(TThread)
+  public
+    Engine: TPspEngine;
+    Seed, Failures: Integer;
+    FirstError: string;
+    procedure Execute; override;
+  end;
+
+procedure TCompileThread.Execute;
+var
+  I: Integer;
+  S, Expected: string;
+begin
+  for I := 1 to 150 do
+    try
+      Expected := IntToStr((Seed + I) * 3) + '-' + IntToStr(Seed);
+      S := Engine.RenderSource(
+        Format('<%%! var a, b: Integer; function F(x: Integer): Integer; begin Result := x * 3; end; %%>' +
+               '<%% a := %d; b := %d; %%><%%= F(a) %%>-<%%= b %%>', [Seed + I, Seed]), 'c.psp');
+      if S <> Expected then
+      begin
+        Inc(Failures);
+        if FirstError = '' then
+          FirstError := 'atteso ' + Expected + ', ottenuto ' + Copy(S, 1, 60);
+      end;
+    except
+      on E: Exception do
+      begin
+        Inc(Failures);
+        if FirstError = '' then
+          FirstError := E.ClassName + ': ' + E.Message;
+      end;
+    end;
+end;
+
+procedure TEngineTest.ConcurrentCompileWithoutLock;
+var
+  Threads: array[0..7] of TCompileThread;
+  I: Integer;
+begin
+  FEngine.SerializeCompile := False;
+  for I := 0 to High(Threads) do
+  begin
+    Threads[I] := TCompileThread.Create(True);
+    Threads[I].Engine := FEngine;
+    Threads[I].Seed := (I + 1) * 1000;
+  end;
+  for I := 0 to High(Threads) do
+    Threads[I].Start;
+  for I := 0 to High(Threads) do
+  begin
+    Threads[I].WaitFor;
+    AssertEquals('thread ' + IntToStr(I) + ': ' + Threads[I].FirstError, 0, Threads[I].Failures);
+    Threads[I].Free;
   end;
 end;
 

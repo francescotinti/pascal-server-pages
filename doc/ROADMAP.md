@@ -16,17 +16,20 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Limiti di tempo, memoria e output per esecuzione.
 - ✅ Canonicalizzazione dei percorsi, collegamenti simbolici compresi.
 
-## Fase 2 — Robustezza e sicurezza 🔜
-- 🔜 Tetto al numero di sessioni e alla dimensione dei dati di ciascuna.
-- ⬜ Tetto alla dimensione della richiesta (corpo del POST, numero di campi).
-- ⬜ Tetto alla cache del bytecode (numero di pagine, memoria).
-- ⬜ Protezione CSRF per i form: token di sessione, con una funzione per emetterlo e verificarlo.
-- ⬜ Cookie di sessione con `Secure` quando la richiesta arriva via HTTPS (dietro proxy).
-- ⬜ Rigenerazione dell'identificativo di sessione su richiesta (dopo un login).
-- ⬜ Posizione (riga e colonna) anche negli errori di limite.
-- ⬜ Compilazione concorrente: provare a togliere il lock globale, o lasciarlo motivandolo.
+## Fase 2 — Robustezza e sicurezza ✅ (resta la verifica di durata)
+- ✅ Tetto al numero di sessioni e alla dimensione dei dati di ciascuna.
+- ✅ Tetto alla dimensione della richiesta e al numero di campi (413). Il corpo è comunque già letto dal
+  server incorporato: il tetto vero va nel proxy (fase 4).
+- ✅ Tetto alla cache del bytecode (numero di pagine).
+- ✅ Protezione CSRF: `Session.CsrfToken` e `Session.CheckCsrf`.
+- ✅ Cookie con `Secure` dietro proxy HTTPS (`--trust-proxy`).
+- ✅ `Session.Regenerate`.
+- ✅ Riga e colonna anche negli errori di limite.
+- ✅ Compilazione concorrente provata: lock globale spento.
+- ✅ Allocatore della libc (`cmem`) al posto del gestore di memoria di FPC.
 - ⬜ Verifica con `heaptrc` e con un carico lungo (ore) dell'intero server, non solo dell'interprete.
-- ⬜ Registro degli accessi e degli errori su file, con rotazione.
+- ✅ Registro delle richieste e degli errori su file (`--log`).
+- ⬜ Rotazione del registro (oggi si affida a `logrotate` con `copytruncate`).
 
 ## Fase 3 — Compatibilità con ASP
 - ⬜ Inclusione di una pagina in un'altra (`<!--#include file="…"-->`), con posizioni degli errori corrette

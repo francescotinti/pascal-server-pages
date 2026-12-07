@@ -3,7 +3,8 @@ program pspd;
 { Server delle pagine .psp: fcl-web con server HTTP incorporato.
 
   Uso: pspd [--root=CARTELLA] [--port=N] [--dev] [--no-cache] [--quiet]
-            [--time-limit=MS] [--memory-limit=MB]
+            [--time-limit=MS] [--memory-limit=MB] [--max-request=KB] [--max-fields=N]
+            [--max-sessions=N] [--trust-proxy] [--log=FILE]
 
   Ascolta solo su 127.0.0.1. Serve soltanto file .psp sotto la cartella radice.
   Senza --dev gli errori delle pagine vanno solo su stderr e il client riceve un 500 generico. }
@@ -11,8 +12,10 @@ program pspd;
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif}
-  pspmemlimit, SysUtils, Classes, httpdefs, httproute, fphttpapp, psptranslate, pspengine;
+  { cmem per primo: con il gestore di memoria predefinito di FPC un blocco ancora vivo trattiene
+    l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
+  {$ifdef unix}cmem, cthreads,{$endif}
+  pspmemlimit, SysUtils, Classes, SyncObjs, httpdefs, httproute, fphttpapp, psptranslate, pspengine;
 
 {$ifdef unix}
 function c_realpath(path, resolved: PChar): PChar; cdecl; external 'c' name 'realpath';
@@ -24,6 +27,36 @@ var
   Root: string;
   Quiet: Boolean = False;
   DevMode: Boolean = False;
+  TrustProxy: Boolean = False;
+  MaxRequestBytes: Int64 = 1024 * 1024;
+  MaxFields: Integer = 1000;
+  LogFile: TFileStream = nil;
+  LogLock: TCriticalSection;
+
+{ Una riga per richiesta: ora, indirizzo, metodo, percorso, stato, millisecondi, eventuale errore.
+  Dal percorso e dal messaggio si tolgono i caratteri di controllo: niente righe false nel registro. }
+procedure LogLine(const Addr, Method, Path: string; Status: Integer; Ms: QWord; const Err: string);
+var
+  S: string;
+  I: Integer;
+begin
+  if LogFile = nil then
+    Exit;
+  S := Path;
+  if Err <> '' then
+    S := S + ' "' + Err + '"';
+  for I := 1 to Length(S) do
+    if S[I] < ' ' then
+      S[I] := '?';
+  S := Format('%s %s %s %d %dms %s'#10,
+    [FormatDateTime('yyyy-mm-dd"T"hh:nn:ss', Now), Addr, Method, Status, Ms, S]);
+  LogLock.Acquire;
+  try
+    LogFile.WriteBuffer(S[1], Length(S));
+  finally
+    LogLock.Release;
+  end;
+end;
 
 { Percorso reale: senza "." e "..", con i collegamenti simbolici risolti. '' se non esiste. }
 function RealPath(const Path: string): string;
@@ -113,16 +146,33 @@ var
   Adapter: THeaderAdapter;
   Cookie: TCookie;
   I: Integer;
+  Started: QWord;
+  Secure: Boolean;
+  ErrText: string;
 begin
+  Started := GetTickCount64;
+  ErrText := '';
   PathInfo := ARequest.PathInfo;
   if PathInfo = '' then
     PathInfo := '/';
+  { Nota: il server incorporato ha già letto tutto il corpo quando si arriva qui. Il tetto vero
+    alla dimensione della richiesta va messo nel proxy davanti (nginx: client_max_body_size). }
+  if (ARequest.ContentLength > MaxRequestBytes) or
+     (ARequest.QueryFields.Count > MaxFields) or (ARequest.ContentFields.Count > MaxFields) then
+  begin
+    SendError(AResponse, 413, '413 Richiesta troppo grande', '');
+    LogLine(ARequest.RemoteAddress, ARequest.Method, PathInfo, 413, GetTickCount64 - Started, '');
+    Exit;
+  end;
   Page := ResolvePage(PathInfo);
   if Page = '' then
   begin
     SendError(AResponse, 404, '404 Pagina non trovata', PathInfo);
+    LogLine(ARequest.RemoteAddress, ARequest.Method, PathInfo, 404, GetTickCount64 - Started, '');
     Exit;
   end;
+  { Secure solo se un proxy fidato dichiara che il client è arrivato in HTTPS }
+  Secure := TrustProxy and (LowerCase(ARequest.GetCustomHeader('X-Forwarded-Proto')) = 'https');
   Req := TPspRequest.Create;
   Resp := TPspResponse.Create;
   Adapter := THeaderAdapter.Create;
@@ -150,6 +200,7 @@ begin
         Cookie.Name := Resp.Cookies.Names[I];
         Cookie.Value := Resp.Cookies.ValueFromIndex[I];
         Cookie.Path := '/';
+        Cookie.Secure := Secure;
       end;
       if Resp.NewSessionId <> '' then
       begin
@@ -159,11 +210,13 @@ begin
         Cookie.Path := '/';
         Cookie.HttpOnly := True;
         Cookie.SameSite := ssLax;
+        Cookie.Secure := Secure;
       end;
       AResponse.Content := Resp.Body;
     except
       on E: EPspError do
       begin
+        ErrText := StringReplace(E.Message, Root + '/', '', []);
         if not Quiet then
           WriteLn(StdErr, E.Message);
         if DevMode then
@@ -174,6 +227,7 @@ begin
       end;
       on E: Exception do
       begin
+        ErrText := E.ClassName + ': ' + E.Message;
         if not Quiet then
           WriteLn(StdErr, E.ClassName, ': ', E.Message);
         SendError(AResponse, 500, '500 Errore interno', '');
@@ -184,6 +238,7 @@ begin
     Req.Free;
     Resp.Free;
   end;
+  LogLine(ARequest.RemoteAddress, ARequest.Method, PathInfo, AResponse.Code, GetTickCount64 - Started, ErrText);
 end;
 
 function ArgValue(const Arg, Name: string; out Value: string): Boolean;
@@ -199,6 +254,7 @@ var
 begin
   Root := GetCurrentDir;
   Port := 8080;
+  LogLock := TCriticalSection.Create;
   Engine := TPspEngine.Create;
   for I := 1 to ParamCount do
   begin
@@ -210,6 +266,22 @@ begin
       Engine.TimeLimitMs := StrToInt(V)
     else if ArgValue(ParamStr(I), '--memory-limit', V) then
       Engine.MemoryLimit := PtrInt(StrToInt(V)) * 1024 * 1024
+    else if ArgValue(ParamStr(I), '--max-request', V) then
+      MaxRequestBytes := Int64(StrToInt(V)) * 1024
+    else if ArgValue(ParamStr(I), '--max-fields', V) then
+      MaxFields := StrToInt(V)
+    else if ArgValue(ParamStr(I), '--max-sessions', V) then
+      Engine.MaxSessions := StrToInt(V)
+    else if ArgValue(ParamStr(I), '--log', V) then
+    begin
+      if FileExists(V) then
+        LogFile := TFileStream.Create(V, fmOpenWrite or fmShareDenyNone)
+      else
+        LogFile := TFileStream.Create(V, fmCreate or fmShareDenyNone);
+      LogFile.Seek(0, soEnd);
+    end
+    else if ParamStr(I) = '--trust-proxy' then
+      TrustProxy := True
     else if ParamStr(I) = '--no-cache' then
       Engine.CacheEnabled := False
     else if ParamStr(I) = '--dev' then
@@ -219,7 +291,8 @@ begin
     else
     begin
       WriteLn(StdErr, 'Uso: pspd [--root=CARTELLA] [--port=N] [--dev] [--no-cache] [--quiet] ' +
-        '[--time-limit=MS] [--memory-limit=MB]');
+        '[--time-limit=MS] [--memory-limit=MB] [--max-request=KB] [--max-fields=N] ' +
+        '[--max-sessions=N] [--trust-proxy] [--log=FILE]');
       Halt(2);
     end;
   end;

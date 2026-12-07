@@ -62,8 +62,16 @@ type
     FTimeLimitMs: Integer;
     FMemoryLimit: PtrInt;
     FMaxOutputBytes: Int64;
+    FMaxCachedPages: Integer;
+    FSerializeCompile: Boolean;
     function GetSessionTimeoutSecs: Integer;
     procedure SetSessionTimeoutSecs(AValue: Integer);
+    function GetMaxSessions: Integer;
+    procedure SetMaxSessions(AValue: Integer);
+    function GetMaxSessionBytes: Integer;
+    procedure SetMaxSessionBytes(AValue: Integer);
+    function GetSessionCount: Integer;
+    function GetCachedPages: Integer;
   public
     constructor Create;
     destructor Destroy; override;
@@ -83,6 +91,14 @@ type
     property MemoryLimit: PtrInt read FMemoryLimit write FMemoryLimit;
     property MaxOutputBytes: Int64 read FMaxOutputBytes write FMaxOutputBytes;
     property SessionTimeoutSecs: Integer read GetSessionTimeoutSecs write SetSessionTimeoutSecs;
+    { Tetti alle risorse condivise fra le richieste. }
+    property MaxSessions: Integer read GetMaxSessions write SetMaxSessions;
+    property MaxSessionBytes: Integer read GetMaxSessionBytes write SetMaxSessionBytes;
+    property SessionCount: Integer read GetSessionCount;
+    property MaxCachedPages: Integer read FMaxCachedPages write FMaxCachedPages;
+    property CachedPages: Integer read GetCachedPages;
+    { Se vero le compilazioni avvengono una alla volta. Default: falso. }
+    property SerializeCompile: Boolean read FSerializeCompile write FSerializeCompile;
   end;
 
 function PspUrlEncode(const S: string): string;
@@ -175,6 +191,8 @@ type
   TSessionData = class
     Values: TStringList;
     LastUsed: TDateTime;
+    Bytes: Integer;
+    Csrf: string;
     constructor Create;
     destructor Destroy; override;
   end;
@@ -185,10 +203,20 @@ type
     FLock: TCriticalSection;
     FLastPurge: TDateTime;
     FExpired: TStringList;
-    procedure Purge;
+    procedure Purge(Force: Boolean);
     procedure CollectExpired(Item: TObject; const Key: string; var Continue: Boolean);
+    { Sotto lock. Restituisce la sessione, creandola (con nuovo Id) se manca. }
+    function Need(var Id: string): TSessionData;
   public
     TimeoutSecs: Integer;
+    MaxSessions: Integer;
+    MaxSessionBytes: Integer;
+    function Count: Integer;
+    { Token anti-CSRF della sessione; crea sessione e token se mancano. }
+    function CsrfToken(var Id: string): string;
+    function CheckCsrf(const Id, Value: string): Boolean;
+    { Stessi dati sotto un nuovo identificativo; il vecchio smette di valere. }
+    procedure Regenerate(var Id: string);
     constructor Create;
     destructor Destroy; override;
     { Vero se l'identificativo esiste e non è scaduto; ne rinnova la scadenza. }
@@ -235,6 +263,8 @@ begin
   FLock := TCriticalSection.Create;
   FExpired := TStringList.Create;
   TimeoutSecs := 20 * 60;
+  MaxSessions := 10000;
+  MaxSessionBytes := 64 * 1024;
   FLastPurge := Now;
 end;
 
@@ -253,12 +283,12 @@ begin
   Continue := True;
 end;
 
-{ Chiamata sotto lock. Al più una passata al minuto. }
-procedure TSessionStore.Purge;
+{ Chiamata sotto lock. Al più una passata al minuto, a meno di Force. }
+procedure TSessionStore.Purge(Force: Boolean);
 var
   I: Integer;
 begin
-  if (Now - FLastPurge) * SecsPerDay < 60 then
+  if (not Force) and ((Now - FLastPurge) * SecsPerDay < 60) then
     Exit;
   FLastPurge := Now;
   FExpired.Clear;
@@ -309,29 +339,130 @@ begin
   end;
 end;
 
-procedure TSessionStore.Put(var Id: string; const Name, Value: string);
-var
-  D: TSessionData;
-  I: Integer;
+function TSessionStore.Count: Integer;
 begin
   FLock.Acquire;
   try
-    D := nil;
-    if Id <> '' then
-      D := TSessionData(FItems.Items[Id]);
-    if D = nil then
+    Result := FItems.Count;
+  finally
+    FLock.Release;
+  end;
+end;
+
+function TSessionStore.Need(var Id: string): TSessionData;
+begin
+  Result := nil;
+  if Id <> '' then
+    Result := TSessionData(FItems.Items[Id]);
+  if Result = nil then
+  begin
+    Purge(False);
+    { Al tetto si eliminano le scadute; le sessioni vive non si scartano mai: chi inonda il
+      server non deve poter disconnettere gli altri. }
+    if (MaxSessions > 0) and (FItems.Count >= MaxSessions) then
     begin
-      Purge;
-      Id := NewSessionId;
-      D := TSessionData.Create;
-      FItems.Add(Id, D);
+      { al più una passata forzata al secondo: sotto inondazione il rifiuto deve costare poco }
+      if (Now - FLastPurge) * SecsPerDay >= 1 then
+        Purge(True);
+      if FItems.Count >= MaxSessions then
+        raise Exception.Create('troppe sessioni aperte');
     end;
-    { Values[] cancellerebbe la voce se il valore è vuoto: qui una stringa vuota resta un valore }
+    Id := NewSessionId;
+    Result := TSessionData.Create;
+    FItems.Add(Id, Result);
+  end;
+end;
+
+procedure TSessionStore.Put(var Id: string; const Name, Value: string);
+var
+  D: TSessionData;
+  I, NewBytes: Integer;
+begin
+  if Pos('=', Name) > 0 then
+    raise Exception.Create('Session: nome non valido');
+  FLock.Acquire;
+  try
+    D := Need(Id);
     I := D.Values.IndexOfName(Name);
+    NewBytes := D.Bytes + Length(Name) + Length(Value) + 1;
+    if I >= 0 then
+      Dec(NewBytes, Length(D.Values[I]));
+    if (MaxSessionBytes > 0) and (NewBytes > MaxSessionBytes) then
+      raise Exception.Create('Session: troppi dati in sessione');
+    D.Bytes := NewBytes;
+    { Values[] cancellerebbe la voce se il valore è vuoto: qui una stringa vuota resta un valore }
     if I >= 0 then
       D.Values[I] := Name + '=' + Value
     else
       D.Values.Add(Name + '=' + Value);
+  finally
+    FLock.Release;
+  end;
+end;
+
+function TSessionStore.CsrfToken(var Id: string): string;
+var
+  D: TSessionData;
+begin
+  FLock.Acquire;
+  try
+    D := Need(Id);
+    if D.Csrf = '' then
+      D.Csrf := NewSessionId;
+    Result := D.Csrf;
+  finally
+    FLock.Release;
+  end;
+end;
+
+function TSessionStore.CheckCsrf(const Id, Value: string): Boolean;
+var
+  D: TSessionData;
+  Expected: string;
+  I: Integer;
+  Diff: Byte;
+begin
+  Result := False;
+  if (Id = '') or (Value = '') then
+    Exit;
+  FLock.Acquire;
+  try
+    D := TSessionData(FItems.Items[Id]);
+    if D = nil then
+      Exit;
+    Expected := D.Csrf;
+  finally
+    FLock.Release;
+  end;
+  if (Expected = '') or (Length(Expected) <> Length(Value)) then
+    Exit;
+  { confronto a tempo costante }
+  Diff := 0;
+  for I := 1 to Length(Expected) do
+    Diff := Diff or (Ord(Expected[I]) xor Ord(Value[I]));
+  Result := Diff = 0;
+end;
+
+procedure TSessionStore.Regenerate(var Id: string);
+var
+  Old, Fresh: TSessionData;
+  NewId: string;
+begin
+  if Id = '' then
+    Exit;
+  FLock.Acquire;
+  try
+    Old := TSessionData(FItems.Items[Id]);
+    if Old = nil then
+      Exit;
+    NewId := NewSessionId;
+    Fresh := TSessionData.Create;
+    Fresh.Values.Assign(Old.Values);
+    Fresh.Bytes := Old.Bytes;
+    Fresh.Csrf := Old.Csrf;
+    FItems.Add(NewId, Fresh);
+    FItems.Delete(Id);
+    Id := NewId;
   finally
     FLock.Release;
   end;
@@ -372,6 +503,7 @@ type
     procedure Redirect(const URL: string);
     procedure AddHeader(const Name, Value: string);
     procedure Clear;
+    procedure Finish;
   end;
 
   TScriptServer = class(TScriptObject)
@@ -381,6 +513,8 @@ type
 
   TScriptSession = class(TScriptObject)
     procedure Abandon;
+    procedure Regenerate;
+    function CheckCsrf(const Value: string): Boolean;
   end;
 
   { Contesto di una singola esecuzione: nulla qui è condiviso fra richieste. }
@@ -396,6 +530,9 @@ type
     HasDeadline: Boolean;
     Ticks: Cardinal;
     LimitHit: TLimitHit;
+    { dove si trovava lo script quando è stato fermato }
+    StopProc, StopPos: Cardinal;
+    HasStopPos: Boolean;
     Ended: Boolean;
     SReq: TScriptRequest;
     SResp: TScriptResponse;
@@ -520,6 +657,13 @@ begin
   Ctx.Buffer.Clear;
 end;
 
+{ Response.End di ASP ("end" è riservata in Pascal): termina la pagina e invia ciò che è stato scritto. }
+procedure TScriptResponse.Finish;
+begin
+  Ctx.Ended := True;
+  Ctx.Exec.Stop;
+end;
+
 { Response.Status := '404 Not Found' }
 procedure ResponseStatusR(Self: TScriptResponse; var T: string);
 begin
@@ -599,6 +743,31 @@ begin
   T := Self.Ctx.SessionId;
 end;
 
+procedure SessionCsrfR(Self: TScriptSession; var T: string);
+var
+  Before: string;
+begin
+  Before := Self.Ctx.SessionId;
+  T := Self.Ctx.Sessions.CsrfToken(Self.Ctx.SessionId);
+  if Self.Ctx.SessionId <> Before then
+    Self.Ctx.Response.NewSessionId := Self.Ctx.SessionId;
+end;
+
+function TScriptSession.CheckCsrf(const Value: string): Boolean;
+begin
+  Result := Ctx.Sessions.CheckCsrf(Ctx.SessionId, Value);
+end;
+
+procedure TScriptSession.Regenerate;
+var
+  Before: string;
+begin
+  Before := Ctx.SessionId;
+  Ctx.Sessions.Regenerate(Ctx.SessionId);
+  if Ctx.SessionId <> Before then
+    Ctx.Response.NewSessionId := Ctx.SessionId;
+end;
+
 procedure TScriptSession.Abandon;
 begin
   Ctx.Sessions.Abandon(Ctx.SessionId);
@@ -630,6 +799,7 @@ begin
   C.RegisterMethod('procedure Redirect(const URL: string)');
   C.RegisterMethod('procedure AddHeader(const Name, Value: string)');
   C.RegisterMethod('procedure Clear');
+  C.RegisterMethod('procedure Finish');
   C.RegisterProperty('Status', 'string', iptRW);
   C.RegisterProperty('ContentType', 'string', iptRW);
   C.RegisterProperty('Cookies', 'string string', iptW);
@@ -640,8 +810,11 @@ begin
 
   C := Sender.AddClassN(nil, 'TPspSession');
   C.RegisterMethod('procedure Abandon');
+  C.RegisterMethod('procedure Regenerate');
+  C.RegisterMethod('function CheckCsrf(const Value: string): Boolean');
   C.RegisterProperty('Value', 'string string', iptRW);
   C.RegisterProperty('SessionID', 'string', iptR);
+  C.RegisterProperty('CsrfToken', 'string', iptR);
   C.SetDefaultPropery('Value');
 
   Sender.AddUsedVariableN('Request', 'TPspRequest');
@@ -667,6 +840,7 @@ begin
   C.RegisterMethod(@TScriptResponse.Redirect, 'REDIRECT');
   C.RegisterMethod(@TScriptResponse.AddHeader, 'ADDHEADER');
   C.RegisterMethod(@TScriptResponse.Clear, 'CLEAR');
+  C.RegisterMethod(@TScriptResponse.Finish, 'FINISH');
   C.RegisterPropertyHelper(@ResponseStatusR, @ResponseStatusW, 'STATUS');
   C.RegisterPropertyHelper(@ResponseContentTypeR, @ResponseContentTypeW, 'CONTENTTYPE');
   C.RegisterPropertyHelper(nil, @ResponseCookiesW, 'COOKIES');
@@ -677,9 +851,16 @@ begin
 
   C := Result.Add2(TScriptSession, 'TPSPSESSION');
   C.RegisterMethod(@TScriptSession.Abandon, 'ABANDON');
+  C.RegisterMethod(@TScriptSession.Regenerate, 'REGENERATE');
+  C.RegisterMethod(@TScriptSession.CheckCsrf, 'CHECKCSRF');
+  C.RegisterPropertyHelper(@SessionCsrfR, nil, 'CSRFTOKEN');
   C.RegisterPropertyHelper(@SessionValueR, @SessionValueW, 'VALUE');
   C.RegisterPropertyHelper(@SessionIdR, nil, 'SESSIONID');
 end;
+
+type
+  { per leggere la posizione corrente dell'interprete }
+  TPSExecAccess = class(TPSDebugExec);
 
 { Chiamata dall'interprete a ogni istruzione: qui si fermano gli script fuori limite.
   L'orologio si legge una volta ogni 256 istruzioni. }
@@ -699,6 +880,12 @@ begin
       Ctx.LimitHit := lhTime
     else
       Exit;
+  end;
+  if not Ctx.HasStopPos then
+  begin
+    Ctx.StopProc := TPSDebugExec(Sender).GetCurrentProcNo;
+    Ctx.StopPos := TPSExecAccess(Sender).FCurrentPosition;
+    Ctx.HasStopPos := True;
   end;
   Sender.Stop;
 end;
@@ -813,6 +1000,10 @@ begin
   FTimeLimitMs := 5000;
   FMemoryLimit := 64 * 1024 * 1024;
   FMaxOutputBytes := 16 * 1024 * 1024;
+  FMaxCachedPages := 1000;
+  { 60 000 compilazioni concorrenti senza lock non hanno dato errori (test
+    ConcurrentCompileWithoutLock, ripetuto 50 volte): il lock resta disponibile ma spento. }
+  FSerializeCompile := False;
 end;
 
 destructor TPspEngine.Destroy;
@@ -833,6 +1024,41 @@ end;
 procedure TPspEngine.SetSessionTimeoutSecs(AValue: Integer);
 begin
   TSessionStore(FSessions).TimeoutSecs := AValue;
+end;
+
+function TPspEngine.GetMaxSessions: Integer;
+begin
+  Result := TSessionStore(FSessions).MaxSessions;
+end;
+
+procedure TPspEngine.SetMaxSessions(AValue: Integer);
+begin
+  TSessionStore(FSessions).MaxSessions := AValue;
+end;
+
+function TPspEngine.GetMaxSessionBytes: Integer;
+begin
+  Result := TSessionStore(FSessions).MaxSessionBytes;
+end;
+
+procedure TPspEngine.SetMaxSessionBytes(AValue: Integer);
+begin
+  TSessionStore(FSessions).MaxSessionBytes := AValue;
+end;
+
+function TPspEngine.GetSessionCount: Integer;
+begin
+  Result := TSessionStore(FSessions).Count;
+end;
+
+function TPspEngine.GetCachedPages: Integer;
+begin
+  FLock.Acquire;
+  try
+    Result := FCache.Count;
+  finally
+    FLock.Release;
+  end;
 end;
 
 procedure TPspEngine.ClearCache;
@@ -914,6 +1140,19 @@ begin
     end;
 
     Hit := Ctx.LimitHit;
+    if Hit <> lhNone then
+    begin
+      Fn := '';
+      { fermato fra due istruzioni, oppure dentro una chiamata che ha sollevato un'eccezione }
+      if Ctx.HasStopPos and (Ctx.StopProc <> Cardinal(-1)) then
+      begin
+        if Exec.TranslatePositionEx(Ctx.StopProc, Ctx.StopPos, Pos, Row, Col, Fn) then
+          PspMapPosition(Map, Row, Col, PageLine, PageCol);
+      end
+      else if Exec.ExceptionCode <> erNoError then
+        if Exec.TranslatePositionEx(Exec.ExceptionProcNo, Exec.ExceptionPos, Pos, Row, Col, Fn) then
+          PspMapPosition(Map, Row, Col, PageLine, PageCol);
+    end;
     if (Hit = lhNone) and (Exec.ExceptionCode <> erNoError) then
     begin
       HasError := True;
@@ -934,7 +1173,7 @@ begin
     Ctx.Free;
   end;
   if Hit <> lhNone then
-    raise EPspError.CreatePos(pekLimit, PageName, 0, 0, LimitText[Hit]);
+    raise EPspError.CreatePos(pekLimit, PageName, PageLine, PageCol, LimitText[Hit]);
   if HasError then
     raise EPspError.CreatePos(pekRuntime, PageName, PageLine, PageCol, ErrText);
 end;
@@ -946,12 +1185,14 @@ var
 begin
   Page := TCompiledPage.Create;
   try
-    FCompileLock.Acquire;
+    if FSerializeCompile then
+      FCompileLock.Acquire;
     try
       CompilePage(Source, PageName, Page);
-      Inc(FCompileCount);
+      InterlockedIncrement64(FCompileCount);
     finally
-      FCompileLock.Release;
+      if FSerializeCompile then
+        FCompileLock.Release;
     end;
     RunPage(Self, TSessionStore(FSessions), TPSRuntimeClassImporter(FImporter),
       Page.Bytecode, Page.DebugData, Page.Map, PageName, Request, Response);
@@ -1028,12 +1269,14 @@ begin
     Fresh := TCompiledPage.Create;
     try
       Fresh.Stamp := Stamp;
-      FCompileLock.Acquire;
+      if FSerializeCompile then
+        FCompileLock.Acquire;
       try
         CompilePage(ReadFileText(FileName), FileName, Fresh);
-        Inc(FCompileCount);
+        InterlockedIncrement64(FCompileCount);
       finally
-        FCompileLock.Release;
+        if FSerializeCompile then
+          FCompileLock.Release;
       end;
       Bytecode := Fresh.Bytecode;
       DebugData := Fresh.DebugData;
@@ -1043,6 +1286,9 @@ begin
         FLock.Acquire;
         try
           FCache.Delete(FileName);
+          { tetto semplice: superato, si riparte da vuoto (ricompilare costa meno di 1 ms) }
+          if (FMaxCachedPages > 0) and (FCache.Count >= FMaxCachedPages) then
+            FCache.Clear;
           FCache.Add(FileName, Fresh);
           Fresh := nil;
         finally

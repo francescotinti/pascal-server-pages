@@ -98,7 +98,7 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   127.0.0.1, risponde 200 «hello» su `/` e 404 altrove. Passo 2 fatto.
 - **Decisione presa**: le pagine devono poter cambiare a server acceso → si usa Pascal Script.
 
-## Stato al 2026-12-07: passi 1–5 fatti
+## Stato al 2026-12-07: nucleo e robustezza fatti (blocco A del piano)
 
 **Come si compila e si prova**
 
@@ -109,7 +109,9 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
 `build.sh` si aspetta Pascal Script in `~/.cache/psp/pascalscript/Source` (variabile `PASCALSCRIPT_SRC`), con
 `patches/0001-fpc-3.2-x86_64-build.patch` applicata. Opzioni di `pspd`: `--root`, `--port`, `--dev` (mostra
 al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
-`--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64).
+`--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64), `--max-request=KB` (default 1024),
+`--max-fields=N` (default 1000), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
+il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richiesta).
 
 **Cosa c'è**
 
@@ -120,7 +122,7 @@ al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su std
 - `src/pspmemlimit.pas` — tetto di memoria per thread, avvolgendo il gestore di memoria di FPC.
 - `src/pspd.pas` — server fcl-web su 127.0.0.1; serve solo file `.psp` sotto la radice, `/` e le cartelle
   rispondono con `index.psp`.
-- `tests/psptests.pas` — 39 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+- `tests/psptests.pas` — 47 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `prove/` con errori e pagine-bomba volute).
 
 **Formato delle pagine (deciso: come ASP)**
@@ -143,23 +145,32 @@ al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su std
 | Oggetto | Membri |
 |---|---|
 | `Request` | `QueryString('n')`, `Form('n')`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
-| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v` |
+| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v` |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)` |
-| `Session` | `Session['n']` in lettura e scrittura (stringhe), `Abandon`, `SessionID` |
+| `Session` | `Session['n']` in lettura e scrittura (stringhe), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate` |
 
-In più `Write(x)`, forma breve di `Response.Write(x)`. Manca `Response.End`: `end` è parola riservata in
-Pascal.
+In più `Write(x)`, forma breve di `Response.Write(x)`. `Response.End` si chiama `Response.Finish`: `end` è
+parola riservata in Pascal.
+
+**Form e CSRF**: ogni form che modifica qualcosa porta `<input type="hidden" name="token"
+value="<%= Session.CsrfToken %>">` e la pagina che lo riceve controlla
+`Session.CheckCsrf(Request.Form('token'))`. Esempio in `www/saluto.psp`.
 
 **Sessioni**: in memoria (si perdono al riavvio), scadenza 20 minuti dall'ultimo uso, create alla prima
 scrittura. Cookie `PSPSESSIONID` di 128 bit da `/dev/urandom`, `HttpOnly`, `SameSite=Lax`. Un identificativo
-presentato dal client ma sconosciuto al server non viene mai adottato.
+presentato dal client ma sconosciuto al server non viene mai adottato. Al più 10 000 sessioni e 64 KB di
+dati ciascuna; al tetto le sessioni vive restano e la richiesta in più riceve un errore.
 
 **Limiti per esecuzione**: tempo (controllato dall'interprete a ogni istruzione, non aggirabile con
 `try/except`), memoria (un'allocazione oltre il tetto fallisce), output (16 MB). Superarne uno dà un errore
-«di limite» e un 500. Provato: 120 pagine-bomba di fila non fanno crescere la memoria del processo.
+«di limite» con riga e colonna e un 500. Provato: 120 pagine-bomba di fila non fanno crescere la memoria del processo.
 
-**Misure** (`ab -c 8`, pagine piccole, con limiti e oggetti attivi): `index.psp` 4758 richieste/s con cache;
-senza cache, prima di aggiungere limiti e oggetti, erano 1314 contro 4386.
+**Misure** (`ab -c 8`, pagine piccole): `index.psp` circa 14 000 richieste/s con cache. Prima di passare
+all'allocatore della libc (`cmem`) erano circa 4700. 20 000 sessioni occupano 16 MB.
+
+**Gestore di memoria**: i programmi usano `cmem` come prima unità. Con il gestore predefinito di FPC, in un
+server con un thread per connessione, ogni oggetto che sopravvive alla richiesta (una sessione) trattiene
+circa 128 KB. Non togliere `cmem`.
 
 **Verificato dai test e dal vivo**: errori con file, riga e colonna della pagina; UTF-8 intatto; 8 thread in
 parallelo senza errori; `DeleteFile`, `Halt`, `TFileStream` inesistenti per lo script; intestazioni e cookie
@@ -168,14 +179,13 @@ verso l'esterno) → 404.
 
 ## Cosa NON è stato verificato / non è ancora fatto
 
-- **Numero di sessioni senza tetto**: chi fa molte richieste senza cookie a una pagina che scrive in sessione
-  ne crea una per richiesta, fino alla scadenza. Serve un massimo.
+- Il server incorporato di fcl-web legge tutto il corpo della richiesta prima di passarla al gestore: il 413
+  arriva a corpo già letto. In produzione il tetto va nel proxy.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi
   nessuna è lenta; quelle che allocano sono fermate dal tetto di memoria).
-- La compilazione concorrente di Pascal Script: per prudenza è sotto un lock globale, non provata senza.
-- Nessuna protezione CSRF per i form; il cookie di sessione non ha `Secure` (il server non fa HTTPS).
+- Verifica di durata (ore di carico) dell'intero server.
 - File statici (CSS, immagini), FastCGI dietro nginx/Apache, upload di file, inclusione di una pagina in
-  un'altra (`<!--#include-->` di ASP), `Application` di ASP.
+  un'altra (`<!--#include-->` di ASP), `Application` di ASP: vedi `ROADMAP.md`.
 - Valori di sessione diversi da stringhe.
 
 ## La decisione da prendere per prima
