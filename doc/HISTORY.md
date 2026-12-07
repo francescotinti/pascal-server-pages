@@ -4,6 +4,19 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Prova di carico di due ore (22:50–00:50)
+- Programma del commit `2ae9cd2` (prima di `SendFile`, `Flush`, PostgreSQL e MySQL), con sessioni su file e
+  una base SQLite. Carico continuo: 13 client `ab` su sei pagine e un file statico, letture e scritture
+  sulla base, e ogni 10 secondi una pagina che sfora la memoria, una in ciclo infinito e una con errore.
+- **118 milioni di richieste**, nessuna risposta inattesa: gli unici stati diversi da 200 sono i 404 chiesti
+  apposta e i 500 di `saluto.psp` a tetto delle sessioni raggiunto (scelta del blocco A).
+- **Memoria**: 8 MB all'avvio, 22 MB a 15 minuti, 30 MB a 55, 33 MB a 95, poi ferma (33,1 MB a 115 minuti,
+  32,8 MB alla fine). Thread fra 7 e 10, descrittori fra 8 e 18, nessun file temporaneo rimasto.
+- Alla fine il server rispondeva 200, e con SIGTERM è uscito con 0 salvando le sessioni.
+- **Non coperto**: gli upload (la pagina di caricamento trovava il tetto delle sessioni pieno), e tutto ciò
+  che è venuto dopo quel commit. La crescita lenta della prima ora e mezza non è stata spiegata: si ferma,
+  ma una prova più lunga direbbe se è un assestamento o una perdita molto lenta.
+
 ### `libmysqlclient`, connessioni cifrate e socket Unix verso la base (richiesti dall'utente)
 - **Libreria client di Oracle**: provate `libmysqlclient` 8.0 (`.so.21`), 8.4 e 9.7 (`.so.24`), oltre a
   `libmariadb` 3.4, contro MySQL 8.4 e MariaDB 11.8: l'intera serie di test passa con tutte. Unica

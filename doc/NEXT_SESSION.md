@@ -1,6 +1,6 @@
 # Sessione in corso e successiva
 
-Aggiornato il 2026-12-07.
+Aggiornato il 2026-12-08.
 
 ## Sessione in corso (1) — 2026-12-07
 
@@ -36,6 +36,8 @@ Attività proposte, in ordine (da confermare con l'utente):
 5. Cancellare ed elencare dalle pagine i file caricati (oggi si salvano e si rimandano al browser).
 6. Codice all'avvio di ogni sessione.
 7. Altre piattaforme (ARM64, Windows, macOS).
+8. Ripetere la prova di carico, più lunga, sul programma attuale (upload, `Flush`, PostgreSQL/MySQL): la
+   memoria nella prova di due ore è salita lentamente per un'ora e mezza prima di fermarsi.
 
 Server di prova per i test sui motori di rete (privati, sotto `~/.cache/psp`; vanno riavviati dopo un
 riavvio della macchina):

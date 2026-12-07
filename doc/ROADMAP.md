@@ -16,7 +16,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Limiti di tempo, memoria e output per esecuzione.
 - ✅ Canonicalizzazione dei percorsi, collegamenti simbolici compresi.
 
-## Fase 2 — Robustezza e sicurezza ✅ (resta la verifica di durata)
+## Fase 2 — Robustezza e sicurezza ✅
 - ✅ Tetto al numero di sessioni e alla dimensione dei dati di ciascuna.
 - ✅ Tetto alla dimensione della richiesta e al numero di campi (413). Il corpo è comunque già letto dal
   server incorporato: il tetto vero va nel proxy (fase 4).
@@ -29,7 +29,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Allocatore della libc (`cmem`) al posto del gestore di memoria di FPC.
 - ✅ `heaptrc` sull'intero server: 0 blocchi non liberati. Carico di 30 minuti (36,6 milioni di richieste):
   superato, dopo aver corretto la memoria trattenuta dalla libc.
-- ⬜ Carico di più ore.
+- ✅ Carico di due ore (118 milioni di richieste, memoria ferma a 33 MB). ⬜ Ripeterlo più a lungo sul
+  programma attuale, con upload, `Flush` e una base PostgreSQL o MySQL.
 - ✅ Registro delle richieste e degli errori su file (`--log`).
 - ⬜ Rotazione del registro (oggi si affida a `logrotate` con `copytruncate`).
 

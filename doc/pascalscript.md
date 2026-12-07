@@ -264,8 +264,9 @@ verso l'esterno) → 404.
   arriva a corpo già letto. In produzione il tetto va nel proxy.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi
   nessuna è lenta; quelle che allocano sono fermate dal tetto di memoria).
-- Verifica di durata di più ore. Quella di 30 minuti è stata fatta con il programma **prima** della
-  correzione della memoria; dopo la correzione è stata rifatta solo una prova di 4 minuti.
+- Verifica di durata oltre le due ore, e con il programma attuale: quella di due ore (118 milioni di
+  richieste, memoria da 8 a 33 MB e poi ferma) è stata fatta prima di `SendFile`, `Flush`, PostgreSQL e
+  MySQL, e non copriva gli upload.
 - `deploy/psp.service` installato come servizio di sistema (provate solo le restrizioni, su un servizio
   utente transitorio); Apache; socket Unix.
 - L'integrazione continua usa il Free Pascal di Ubuntu (3.2.2), qui c'è il 3.2.3.
