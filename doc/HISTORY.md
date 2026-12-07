@@ -25,7 +25,9 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 - Server di prova privati (dati e script `start.sh` sotto `~/.cache/psp/{pg,maria,mysqlsrv}`, certificati
   in `~/.cache/psp/tls`, librerie di Oracle in `~/.cache/psp/mysqlclient`): MySQL 8.4 è scompattato dai
   pacchetti senza installarlo.
-- Nell'integrazione continua i test girano una seconda volta con `libmysqlclient21`.
+- Nell'integrazione continua i test girano una seconda volta con la libreria di Oracle.
+- Parola d'ordine della base sulla riga di comando: è visibile con `ps`. Il server ora avvisa e il manuale
+  indica i due modi sicuri (file di configurazione a 600, variabile `PSP_DB_<NOME>_PASSWORD`).
 
 ### `Response.Flush`, PostgreSQL e MySQL/MariaDB (richiesti dall'utente)
 - **`Response.Flush`** manda subito al browser ciò che la pagina ha scritto. Dopo il primo invio stato,

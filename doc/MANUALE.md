@@ -182,6 +182,13 @@ non sa (né le serve sapere) dove sta la base:
     --db=negozio=postgres://psp:parola@127.0.0.1:5432/negozio    PostgreSQL
     --db=clienti=mysql://psp:parola@127.0.0.1:3306/clienti       MySQL o MariaDB
 
+**La parola d'ordine non va scritta sulla riga di comando** fuori dalle prove: lì la legge chiunque abbia un
+accesso alla macchina (`ps`), e il server avvisa. In servizio si usa uno di questi due modi:
+
+- l'indirizzo nella sezione `[db]` del file di configurazione (`--config`), tenuto con permessi `600`;
+- l'indirizzo senza parola d'ordine (`postgres://psp@host/base`) e la parola nella variabile d'ambiente
+  `PSP_DB_<NOME>_PASSWORD` (per `negozio`: `PSP_DB_NEGOZIO_PASSWORD`).
+
 In coda all'indirizzo si può chiedere un socket Unix (`?socket=/var/run/postgresql` per PostgreSQL, il file
 del socket per MySQL) o la cifratura (`?tls=require`, oppure `?tls=verify&ca=/etc/psp/ca.pem` per controllare
 anche chi risponde).

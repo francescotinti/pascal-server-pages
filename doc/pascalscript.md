@@ -213,7 +213,8 @@ base di dati. Tetto di dimensione: `--max-request`.
 
 **Dati**: basi definite all'avvio: SQLite con `--db=NOME=FILE` (file fuori dalla radice; creato se manca),
 PostgreSQL con `--db=NOME=postgres://utente:parola@host:porta/base`, MySQL/MariaDB con `mysql://…` (parola
-d'ordine anche da `PSP_DB_<NOME>_PASSWORD`; librerie client caricate al primo uso; connessioni riusate fra
+d'ordine: mai sulla riga di comando in servizio — la vede `ps`, il server avvisa — ma nel file di
+configurazione a 600 o in `PSP_DB_<NOME>_PASSWORD`; librerie client caricate al primo uso; connessioni riusate fra
 le pagine; query lente interrotte al limite di tempo della pagina, su MySQL di Oracle solo le `select`).
 In coda all'indirizzo: `?socket=/percorso` (socket Unix), `?tls=require`, `?tls=verify&ca=/file`. Senza
 `tls=` `libmariadb` non cifra. `PSP_LIBMYSQL` sceglie la libreria MySQL (provate `libmariadb` 3.4 e

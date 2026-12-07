@@ -181,6 +181,7 @@ end;
 function PspCollectArgs: TStringList;
 var
   I: Integer;
+  A: string;
 begin
   Result := TStringList.Create;
   try
@@ -189,7 +190,15 @@ begin
         PspReadConfig(Copy(ParamStr(I), 10, MaxInt), Result);
     for I := 1 to ParamCount do
       if Copy(ParamStr(I), 1, 9) <> '--config=' then
+      begin
         Result.Add(ParamStr(I));
+        { la riga di comando di un processo la legge chiunque sulla macchina (ps) }
+        A := ParamStr(I);
+        if (Copy(A, 1, 5) = '--db=') and PspDbIsUrl(A) and
+           (Pos(':', Copy(A, Pos('://', A) + 3, LastDelimiter('@', A) - Pos('://', A) - 3)) > 0) then
+          WriteLn(StdErr, 'attenzione: la parola d''ordine di una base di dati è sulla riga di comando, visibile agli altri ',
+            'utenti della macchina: va nel file di configurazione (permessi 600) o in PSP_DB_<NOME>_PASSWORD');
+      end;
   except
     Result.Free;
     raise;
