@@ -2255,16 +2255,18 @@ begin
       Run('<% DB.Prepare(''' + B + ''', ''select id from psp_prova order by id''); while not DB.EOF do begin Write(DB.Field(''id'') + '',''); DB.Next; end; %>', ''));
     AssertEquals(Vars[V] + ' riuso dopo le transazioni', Base + 1, FEngine.Databases.IdleCount);
     { un'istruzione fallita: errore della pagina, la connessione non si riusa, la successiva va }
-    AssertTrue(Vars[V], Fails('<% DB.Prepare(''' + B + ''', ''select * from psp_non_esiste''); Write(DB.EOF); %>'));
+    AssertTrue(Vars[V] + ' tabella inesistente', Fails('<% DB.Prepare(''' + B + ''', ''select * from psp_non_esiste''); Write(DB.EOF); %>'));
     AssertEquals(Vars[V] + ' scartata dopo un errore', Base, FEngine.Databases.IdleCount);
     AssertEquals(Vars[V], '2', Run('<% DB.Prepare(''' + B + ''', ''select count(*) as c from psp_prova''); %><%= DB.Field(''c'') %>', ''));
     { una query lenta è interrotta dal server della base entro il limite di tempo della pagina }
     FEngine.TimeLimitMs := 700;
     Started := GetTickCount64;
     if V = 0 then
-      AssertTrue(Vars[V], Fails('<% DB.Prepare(''' + B + ''', ''select pg_sleep(6)''); Write(DB.EOF); %>'))
+      AssertTrue(Vars[V] + ' query lenta', Fails('<% DB.Prepare(''' + B + ''', ''select pg_sleep(6)''); Write(DB.EOF); %>'))
     else
-      AssertTrue(Vars[V], Fails('<% DB.Prepare(''' + B + ''', ''select sleep(6)''); Write(DB.EOF); Write(DB.Field(''sleep(6)'')); %>'));
+      { sleep() da sola, se interrotta, su MySQL restituisce 1 senza errore: dentro una select
+        su righe vere (due: 3 secondi ciascuna) l'interruzione è un errore su MySQL e MariaDB }
+      AssertTrue(Vars[V] + ' query lenta', Fails('<% DB.Prepare(''' + B + ''', ''select count(*) as c from psp_prova where sleep(3) = 0''); Write(DB.Field(''c'')); %>'));
     AssertTrue(Vars[V] + ': la query lenta non è stata interrotta', GetTickCount64 - Started < 4000);
     FEngine.TimeLimitMs := 5000;
     Run('<% DB.Prepare(''' + B + ''', ''drop table psp_prova''); DB.Execute; %>', '');
