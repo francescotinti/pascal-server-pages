@@ -1,0 +1,6 @@
+# Sorgente di Pascal Script usata dal progetto. Letto da build.sh --fetch.
+# Quando la pull request #313 o #324 di remobjects/pascalscript entra: aggiornare il commit,
+# svuotare PASCALSCRIPT_PATCH e rieseguire i test.
+PASCALSCRIPT_REPO=https://github.com/remobjects/pascalscript
+PASCALSCRIPT_COMMIT=20c4c18f8b73f9b27cd912751ee3e01070158101
+PASCALSCRIPT_PATCH=patches/0001-fpc-3.2-x86_64-build.patch

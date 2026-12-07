@@ -105,6 +105,10 @@ type
     { Cartella (percorso reale) entro cui devono stare i file inclusi con <!--#include-->, e a cui
       si riferisce virtual="...". Vuota: la cartella della pagina. }
     property IncludeRoot: string read FIncludeRoot write FIncludeRoot;
+    { Sessioni su file, per sopravvivere al riavvio. Il salvataggio è atomico. LoadSessions
+      restituisce quante ne ha caricate e solleva un'eccezione se il file è malformato. }
+    procedure SaveSessions(const FileName: string);
+    function LoadSessions(const FileName: string): Integer;
     { Se vero le compilazioni avvengono una alla volta. Default: falso. }
     property SerializeCompile: Boolean read FSerializeCompile write FSerializeCompile;
   end;
@@ -115,7 +119,7 @@ function PspUrlDecode(const S: string): string;
 implementation
 
 uses
-  {$ifdef unix}BaseUnix,{$endif}
+  {$ifdef unix}BaseUnix, Unix,{$endif}
   Variants, DateUtils, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths;
 
 { ---------- richiesta e risposta ---------- }
@@ -262,6 +266,14 @@ type
     { Con Id vuoto crea la sessione e ne restituisce l'identificativo. }
     procedure Put(var Id: string; const Name, Value: string);
     procedure Abandon(const Id: string);
+    { Scrive le sessioni non scadute in FileName: file temporaneo, fsync, rename. }
+    procedure SaveTo(const FileName: string);
+    { Carica le sessioni non scadute; restituisce quante. Solleva un'eccezione se il file è
+      malformato, e in quel caso non carica nulla. }
+    function LoadFrom(const FileName: string): Integer;
+  private
+    FDump: TStringList;
+    procedure DumpOne(Item: TObject; const Key: string; var Continue: Boolean);
   end;
 
 constructor TSessionData.Create;
@@ -556,6 +568,189 @@ begin
     FItems.Delete(Id);
   finally
     FLock.Release;
+  end;
+end;
+
+{ ---------- sessioni su file ----------
+
+  Formato di testo, una sessione per blocco:
+    PSPSESSIONS 1
+    S <id> <ultimo uso, secondi Unix> <scadenza propria in secondi, 0 = del server> <csrf o -> <n>
+    <nome in esadecimale> <valore in esadecimale, o ->        (n righe)
+  Nomi e valori in esadecimale: nessun carattere può rompere il formato. }
+
+function ToHex(const S: string): string;
+const
+  Digits: array[0..15] of Char = '0123456789abcdef';
+var
+  I: Integer;
+begin
+  if S = '' then
+    Exit('-');
+  SetLength(Result, Length(S) * 2);
+  for I := 1 to Length(S) do
+  begin
+    Result[I * 2 - 1] := Digits[Ord(S[I]) shr 4];
+    Result[I * 2] := Digits[Ord(S[I]) and 15];
+  end;
+end;
+
+function FromHex(const S: string): string;
+var
+  I, V: Integer;
+begin
+  if S = '-' then
+    Exit('');
+  if (S = '') or Odd(Length(S)) then
+    raise Exception.Create('esadecimale non valido');
+  SetLength(Result, Length(S) div 2);
+  for I := 1 to Length(Result) do
+  begin
+    if not TryStrToInt('$' + Copy(S, I * 2 - 1, 2), V) then
+      raise Exception.Create('esadecimale non valido');
+    Result[I] := Chr(V);
+  end;
+end;
+
+function IsHexId(const S: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := Length(S) = 32;
+  if Result then
+    for I := 1 to 32 do
+      if not (S[I] in ['0'..'9', 'a'..'f']) then
+        Exit(False);
+end;
+
+procedure TSessionStore.DumpOne(Item: TObject; const Key: string; var Continue: Boolean);
+var
+  D: TSessionData;
+  I: Integer;
+  Csrf: string;
+begin
+  Continue := True;
+  D := TSessionData(Item);
+  if IsExpired(D) then
+    Exit;
+  Csrf := D.Csrf;
+  if Csrf = '' then
+    Csrf := '-';
+  FDump.Add(Format('S %s %d %d %s %d', [Key, DateTimeToUnix(D.LastUsed), D.TimeoutSecs, Csrf,
+    D.Values.Count]));
+  for I := 0 to D.Values.Count - 1 do
+    FDump.Add(ToHex(D.Values.Names[I]) + ' ' + ToHex(D.Values.ValueFromIndex[I]));
+end;
+
+procedure TSessionStore.SaveTo(const FileName: string);
+var
+  Text, Tmp: string;
+  H: THandle;
+begin
+  FDump := TStringList.Create;
+  try
+    FDump.Add('PSPSESSIONS 1');
+    FLock.Acquire;
+    try
+      FItems.Iterate(@DumpOne);
+    finally
+      FLock.Release;
+    end;
+    FDump.LineBreak := #10;
+    Text := FDump.Text;
+  finally
+    FreeAndNil(FDump);
+  end;
+  { il file contiene identificativi di sessione: leggibile solo dal proprietario }
+  Tmp := FileName + '.tmp';
+  H := FileCreate(Tmp, fmOpenWrite, &600);
+  if H = THandle(-1) then
+    raise Exception.Create('sessioni: impossibile scrivere ' + Tmp);
+  try
+    if FileWrite(H, Text[1], Length(Text)) <> Length(Text) then
+      raise Exception.Create('sessioni: scrittura incompleta di ' + Tmp);
+    {$ifdef unix}fpfsync(H);{$endif}
+  finally
+    FileClose(H);
+  end;
+  if not RenameFile(Tmp, FileName) then
+    raise Exception.Create('sessioni: impossibile rinominare ' + Tmp);
+end;
+
+function TSessionStore.LoadFrom(const FileName: string): Integer;
+var
+  L, Parts: TStringList;
+  Loaded: TFPObjectList;
+  Ids: TStringList;
+  D: TSessionData;
+  I, J, N, P: Integer;
+  Line, Name, Value: string;
+begin
+  Result := 0;
+  L := TStringList.Create;
+  Parts := TStringList.Create;
+  Loaded := TFPObjectList.Create(True);
+  Ids := TStringList.Create;
+  try
+    L.LoadFromFile(FileName);
+    if (L.Count = 0) or (L[0] <> 'PSPSESSIONS 1') then
+      raise Exception.Create('sessioni: intestazione non riconosciuta in ' + FileName);
+    Parts.Delimiter := ' ';
+    Parts.StrictDelimiter := True;
+    I := 1;
+    while I < L.Count do
+    begin
+      Parts.DelimitedText := L[I];
+      if (Parts.Count <> 6) or (Parts[0] <> 'S') or not IsHexId(Parts[1]) or
+         ((Parts[4] <> '-') and not IsHexId(Parts[4])) then
+        raise Exception.CreateFmt('sessioni: riga %d non valida in %s', [I + 1, FileName]);
+      D := TSessionData.Create;
+      Loaded.Add(D);
+      Ids.Add(Parts[1]);
+      D.LastUsed := UnixToDateTime(StrToInt64(Parts[2]));
+      D.TimeoutSecs := StrToInt(Parts[3]);
+      if Parts[4] <> '-' then
+        D.Csrf := Parts[4];
+      N := StrToInt(Parts[5]);
+      if (N < 0) or (I + N > L.Count - 1) then
+        raise Exception.CreateFmt('sessioni: file troncato alla riga %d in %s', [I + 1, FileName]);
+      for J := 1 to N do
+      begin
+        Line := L[I + J];
+        P := Pos(' ', Line);
+        if P = 0 then
+          raise Exception.CreateFmt('sessioni: riga %d non valida in %s', [I + J + 1, FileName]);
+        Name := FromHex(Copy(Line, 1, P - 1));
+        Value := FromHex(Copy(Line, P + 1, MaxInt));
+        D.Values.Add(Name + '=' + Value);
+        Inc(D.Bytes, Length(Name) + Length(Value) + 1);
+      end;
+      Inc(I, N + 1);
+    end;
+    { tutto il file è valido: ora si adottano le sessioni non scadute, entro i tetti }
+    FLock.Acquire;
+    try
+      for I := 0 to Ids.Count - 1 do
+      begin
+        D := TSessionData(Loaded[I]);
+        if IsExpired(D) or (FItems.Items[Ids[I]] <> nil) or
+           ((MaxSessions > 0) and (FItems.Count >= MaxSessions)) or
+           ((MaxSessionBytes > 0) and (D.Bytes > MaxSessionBytes)) then
+          Continue;
+        Loaded.OwnsObjects := False;
+        Loaded[I] := nil;
+        Loaded.OwnsObjects := True;
+        FItems.Add(Ids[I], D);
+        Inc(Result);
+      end;
+    finally
+      FLock.Release;
+    end;
+  finally
+    L.Free;
+    Parts.Free;
+    Loaded.Free;
+    Ids.Free;
   end;
 end;
 
@@ -1508,6 +1703,16 @@ end;
 function TPspEngine.GetSessionCount: Integer;
 begin
   Result := TSessionStore(FSessions).Count;
+end;
+
+procedure TPspEngine.SaveSessions(const FileName: string);
+begin
+  TSessionStore(FSessions).SaveTo(FileName);
+end;
+
+function TPspEngine.LoadSessions(const FileName: string): Integer;
+begin
+  Result := TSessionStore(FSessions).LoadFrom(FileName);
 end;
 
 function TPspEngine.GetCachedPages: Integer;

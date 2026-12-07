@@ -1,0 +1,3 @@
+<% Titolo := 'Qualcosa è andato storto'; %><!--#include file="parti/testa.inc"-->
+  <p>La pagina richiesta ha avuto un errore. È stato registrato; riprova fra poco.</p>
+<!--#include file="parti/piede.inc"-->

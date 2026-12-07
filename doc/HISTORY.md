@@ -4,6 +4,44 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Blocco E del piano: build riproducibile e integrazione continua
+- `pascalscript.version`: repository, commit e patch di Pascal Script in un solo punto.
+- `./build.sh --fetch` scarica Pascal Script a quel commit e applica la patch se la cartella manca. Provato
+  da una cartella vuota: 73 test verdi.
+- `.github/workflows/build.yml`: a ogni push installa FPC, compila con `--fetch`, esegue i test, avvia `pspd`
+  e controlla tre risposte.
+- Pull request #313 e #324 di `remobjects/pascalscript`: ancora aperte al 2026-12-07.
+
+### Blocco D del piano: servire un sito vero
+- **`pspserve.pas`**, comune ai due server: opzioni da file `.ini` (`--config=FILE`, sezione `[psp]`, la
+  riga di comando prevale) con valori controllati; sessioni su file; arresto ordinato.
+- **Sessioni su file** (`--sessions=FILE`): salvate ogni 30 secondi e all'arresto, ricaricate all'avvio.
+  Scrittura atomica (file temporaneo, `fsync`, `rename`), permessi 0600, nomi e valori in esadecimale. Un
+  file malformato non viene caricato nemmeno in parte e non impedisce l'avvio.
+- **Arresto ordinato** su SIGTERM/SIGINT: le nuove richieste ricevono 503, quelle in corso hanno 10 secondi
+  per finire, le sessioni vengono salvate, il processo esce con 0. Due difetti di fcl-web aggirati: la
+  connessione finta con cui sblocca la `accept` va a `localhost`, che qui si risolve in `::1` (la apriamo
+  noi su 127.0.0.1); un segnale che interrompe la `accept` gli fa riaprire il socket (i segnali sono
+  installati con `SA_RESTART`).
+- **Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se presenti. Con `--dev` il dettaglio
+  dell'errore ha la precedenza. Una pagina d'errore rotta ricade sulla risposta generica.
+- **Porta occupata** o altro guasto del ciclo del server: il processo esce con codice 1 (prima restava vivo
+  senza servire).
+- **`pspfcgi`**: le stesse pagine via FastCGI. Provato dietro nginx 1.30: 13 richieste (pagine, statici,
+  errori, uscite dalla radice, POST con e senza token) danno stato e corpo identici a `pspd` dietro proxy
+  HTTP; variabili del server, cookie e sessioni corretti. Il socket lo apre il programma su 127.0.0.1 e lo
+  passa sul descrittore 0, perché fcl-web scrive l'indirizzo di ascolto con i byte invertiti.
+  **Limite scoperto**: il FastCGI di fcl-web serve una richiesta alla volta per processo (circa 7500
+  richieste/s contro 11 800 di `pspd` dietro nginx, e una pagina lenta ferma le altre). La forma consigliata
+  in produzione è quindi `pspd` dietro proxy HTTP.
+- **`deploy/`**: `psp.ini`, `psp.service` (systemd, utente senza privilegi, sistema in sola lettura),
+  `nginx.conf` (proxy HTTP, con la variante FastCGI). Le restrizioni dell'unità sono state provate su un
+  servizio utente transitorio (`systemd-run --user`); l'installazione come servizio di sistema no.
+- **`heaptrc` sull'intero server** (`PSP_HEAPTRC=1 ./build.sh`): 2700 richieste miste, comprese pagine con
+  errori e bombe di memoria, poi SIGTERM → 0 blocchi non liberati.
+- Esempi: `www/404.psp`, `www/500.psp`, `www/prove/lenta.psp`, `www/prove/vars.psp`.
+- Test: 73 (sessioni su file, file malformati, configurazione, opzioni), verdi su entrambi gli interpreti.
+
 ### Blocco C del piano: inclusione di pagine e completamento degli oggetti ASP
 - **Inclusioni**: `<!--#include file="…"-->` (relativo al file che include) e `virtual="…"` (relativo alla
   radice). Il traduttore è stato riscritto attorno a una classe che tiene, per ogni riga dello script, file,

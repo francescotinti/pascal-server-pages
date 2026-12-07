@@ -12,18 +12,20 @@ un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pasca
 </ul>
 ```
 
-Stato: prototipo funzionante (traduttore, cache, oggetti `Request`/`Response`/`Server`/`Session`/`Application`, inclusione di file, limiti di
-tempo e memoria, server di sviluppo). Non ancora adatto alla produzione.
+Stato: funzionante e provato dietro nginx (traduttore, cache, oggetti `Request`/`Response`/`Server`/
+`Session`/`Application`, inclusione di file, file statici, limiti di tempo e memoria, sessioni su file,
+arresto ordinato). Mancano upload di file e accesso ai dati; nessun uso in produzione finora.
 
 ## Compilare e provare
 
-Servono Free Pascal 3.2.x e i sorgenti di [Pascal Script](https://github.com/remobjects/pascalscript) al
-commit `20c4c18` con `patches/0001-fpc-3.2-x86_64-build.patch` applicata, in
-`~/.cache/psp/pascalscript` (o altrove, indicando `PASCALSCRIPT_SRC`).
+Serve Free Pascal 3.2.x. `--fetch` scarica [Pascal Script](https://github.com/remobjects/pascalscript) al
+commit indicato in `pascalscript.version`, in `~/.cache/psp/pascalscript`, e applica la patch.
 
-    ./build.sh
+    ./build.sh --fetch
     ~/.cache/psp/build/main/psptests --all --format=plain
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
+
+Per metterlo dietro nginx come servizio: [`deploy/`](deploy/) (`psp.ini`, `psp.service`, `nginx.conf`).
 
 ## Documentazione
 

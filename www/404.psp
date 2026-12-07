@@ -1,0 +1,3 @@
+<% Titolo := 'Pagina non trovata'; %><!--#include file="parti/testa.inc"-->
+  <p>Non c'è nulla all'indirizzo <code><%= Server.HTMLEncode(Request.ServerVariables('PATH_INFO')) %></code>.</p>
+<!--#include file="parti/piede.inc"-->

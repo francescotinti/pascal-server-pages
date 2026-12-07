@@ -1,14 +1,45 @@
 #!/bin/sh
-# Compila pspd e i test. I prodotti vanno fuori dal progetto (default ~/.cache/psp/build/main).
-#   PASCALSCRIPT_SRC  cartella Source di Pascal Script (clone con patches/ applicate)
+# Compila pspd, pspfcgi e i test. I prodotti vanno fuori dal progetto (default ~/.cache/psp/build/main).
+#
+#   ./build.sh            compila; Pascal Script deve già essere al suo posto
+#   ./build.sh --fetch    prima scarica Pascal Script, se manca, al commit di pascalscript.version
+#                         e applica la patch
+#
+#   PASCALSCRIPT_SRC  cartella Source di Pascal Script (default ~/.cache/psp/pascalscript/Source)
 #   PSP_BUILD         cartella di build
+#   PSP_HEAPTRC=1     heaptrc al posto di cmem, per cercare perdite (usare una PSP_BUILD a parte)
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 PS=${PASCALSCRIPT_SRC:-$HOME/.cache/psp/pascalscript/Source}
 OUT=${PSP_BUILD:-$HOME/.cache/psp/build/main}
+
+if [ "${1:-}" = "--fetch" ]; then
+  . "$HERE/pascalscript.version"
+  CLONE=$(dirname "$PS")
+  if [ -d "$PS" ]; then
+    echo "Pascal Script già presente: $PS"
+  else
+    git clone --quiet "$PASCALSCRIPT_REPO" "$CLONE"
+    git -C "$CLONE" -c advice.detachedHead=false checkout --quiet "$PASCALSCRIPT_COMMIT"
+    if [ -n "$PASCALSCRIPT_PATCH" ]; then
+      git -C "$CLONE" apply "$HERE/$PASCALSCRIPT_PATCH"
+    fi
+    echo "Pascal Script: $CLONE al commit $PASCALSCRIPT_COMMIT"
+  fi
+elif [ -n "${1:-}" ]; then
+  echo "Uso: ./build.sh [--fetch]" >&2
+  exit 2
+fi
+if [ ! -f "$PS/uPSCompiler.pas" ]; then
+  echo "Pascal Script non trovato in $PS: eseguire ./build.sh --fetch" >&2
+  exit 1
+fi
+
 mkdir -p "$OUT"
-for prog in "$HERE/src/pspd.pas" "$HERE/tests/psptests.pas"; do
-  if ! fpc -Fu"$PS" -Fi"$PS" -Fu"$HERE/src" -FU"$OUT" -FE"$OUT" -O2 -gl -vew "$prog" > "$OUT/fpc.log" 2>&1; then
+EXTRA=
+if [ "${PSP_HEAPTRC:-}" = 1 ]; then EXTRA="-gh -dPSP_HEAPTRC"; fi
+for prog in "$HERE/src/pspd.pas" "$HERE/src/pspfcgi.pas" "$HERE/tests/psptests.pas"; do
+  if ! fpc -Fu"$PS" -Fi"$PS" -Fu"$HERE/src" -FU"$OUT" -FE"$OUT" -O2 -gl -vew $EXTRA "$prog" > "$OUT/fpc.log" 2>&1; then
     grep -E 'Error|Fatal' "$OUT/fpc.log" >&2
     exit 1
   fi

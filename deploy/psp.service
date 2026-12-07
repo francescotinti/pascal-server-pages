@@ -1,0 +1,47 @@
+# /etc/systemd/system/psp.service
+#
+#   useradd --system --home-dir /var/lib/psp --shell /usr/sbin/nologin psp
+#   install -d -o psp -g psp /var/lib/psp /var/log/psp
+#   install -m 755 pspd /usr/local/bin/pspd
+#   install -D -m 644 deploy/psp.ini /etc/psp/psp.ini
+#   systemctl daemon-reload && systemctl enable --now psp
+#
+# Le pagine in /srv/psp/www devono essere leggibili ma NON scrivibili dall'utente psp:
+# chi può scrivere una pagina .psp esegue codice sul server.
+
+[Unit]
+Description=Pascal Server Pages
+After=network.target
+
+[Service]
+Type=simple
+User=psp
+Group=psp
+ExecStart=/usr/local/bin/pspd --config=/etc/psp/psp.ini --quiet
+# SIGTERM: le richieste in corso finiscono (al più 10 secondi), le sessioni vengono salvate.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+Restart=on-failure
+RestartSec=2
+
+# Il processo vede il sistema in sola lettura e scrive solo dove serve.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/psp /var/log/psp
+# Tetto complessivo, oltre a quello per pagina (--memory-limit).
+MemoryMax=1G
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target

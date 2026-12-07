@@ -9,7 +9,7 @@ uses
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
-  psppaths;
+  psppaths, pspserve;
 
 type
   TTranslateTest = class(TTestCase)
@@ -107,6 +107,10 @@ type
     procedure ApplicationLockReleasedWhenPageDies;
     procedure DateAndNumberUtilities;
     procedure Utf8Utilities;
+    procedure SessionsSurviveSaveAndLoad;
+    procedure SessionFileMalformedLoadsNothing;
+    procedure ConfigFileBecomesOptions;
+    procedure ServerOptionsAreValidated;
   end;
 
 { TTranslateTest }
@@ -1407,6 +1411,182 @@ begin
   AssertEquals('5|10|3', Render('<%= Utf8Length(''caffè'') %>|<%= Length(''caffè €'') + 0 %>|<%= Utf8Length(''日本語'') %>'));
   AssertEquals('è €|日本|語||caffè',
     Render('<%= Utf8Copy(''caffè €'', 5, 3) %>|<%= Utf8Copy(''日本語'', 1, 2) %>|<%= Utf8Copy(''日本語'', 3, 10) %>|<%= Utf8Copy(''abc'', 9, 2) %>|<%= Utf8Copy(''caffè'', 1, 5) %>'));
+end;
+
+procedure TEngineTest.SessionsSurviveSaveAndLoad;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Id, Token, FileName: string;
+  Other: TPspEngine;
+  Info: TSearchRec;
+begin
+  FileName := FDir + '/sessioni.dat';
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource(
+      '<% Session[''nome''] := ''Zoë = "x"''#10''riga due''; Session[''vuoto''] := ''''; Session.Timeout := 7; %><%= Session.CsrfToken %>',
+      'test.psp', Req, Resp);
+    Id := Resp.NewSessionId;
+    Token := Resp.Body;
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  FEngine.SaveSessions(FileName);
+  FEngine.SaveSessions(FileName);
+  AssertFalse('niente file temporaneo rimasto', FileExists(FileName + '.tmp'));
+  {$ifdef unix}
+  AssertEquals(0, FindFirst(FileName, faAnyFile, Info));
+  AssertEquals('permessi 0600', &600, Info.Mode and &777);
+  FindClose(Info);
+  {$endif}
+  Other := TPspEngine.Create;
+  try
+    AssertEquals(1, Other.LoadSessions(FileName));
+    AssertEquals(1, Other.SessionCount);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    try
+      Req.Cookies.Add(PspSessionCookie + '=' + Id);
+      Req.Form.Add('t=' + Token);
+      Other.RenderSource(
+        '<%= Session[''nome''] %>|<%= Session.Timeout %>|<% if Session.CheckCsrf(Request.Form(''t'')) then Write(''csrf ok''); %>|<%= Session.SessionID %>',
+        'test.psp', Req, Resp);
+      AssertEquals('Zoë = "x"'#10'riga due|7|csrf ok|' + Id, Resp.Body);
+      AssertEquals('nessun nuovo cookie', '', Resp.NewSessionId);
+    finally
+      Req.Free;
+      Resp.Free;
+    end;
+    { caricare due volte non duplica }
+    AssertEquals(0, Other.LoadSessions(FileName));
+  finally
+    Other.Free;
+  end;
+  { una sessione scaduta non viene né salvata né caricata }
+  Other := TPspEngine.Create;
+  try
+    Other.SessionTimeoutSecs := 1;
+    Other.RenderSource('<% Session[''a''] := ''b''; %>', 'test.psp');
+    Sleep(1200);
+    Other.SaveSessions(FileName);
+    AssertEquals(0, FEngine.LoadSessions(FileName));
+  finally
+    Other.Free;
+  end;
+end;
+
+procedure TEngineTest.SessionFileMalformedLoadsNothing;
+
+  procedure Bad(const Content: string);
+  var
+    Raised: Boolean;
+  begin
+    WritePage('s.dat', Content);
+    Raised := False;
+    try
+      FEngine.LoadSessions(FDir + '/s.dat');
+    except
+      Raised := True;
+    end;
+    AssertTrue('atteso un errore per: ' + Content, Raised);
+    AssertEquals(0, FEngine.SessionCount);
+  end;
+
+const
+  GoodId = '0123456789abcdef0123456789abcdef';
+begin
+  Bad('');
+  Bad('altro'#10);
+  Bad('PSPSESSIONS 1'#10'S corto 1 0 - 0'#10);
+  Bad('PSPSESSIONS 1'#10'S ' + GoodId + ' 99999999999 0 - 2'#10'61 62'#10);
+  Bad('PSPSESSIONS 1'#10'S ' + GoodId + ' 99999999999 0 - 1'#10'6 62'#10);
+  Bad('PSPSESSIONS 1'#10'S ' + GoodId + ' 99999999999 0 - 1'#10'zz 62'#10);
+  { una sessione buona seguita da una rotta: non si carica nemmeno la buona }
+  Bad('PSPSESSIONS 1'#10'S ' + GoodId + ' 99999999999 0 - 0'#10'S ../etc 1 0 - 0'#10);
+end;
+
+procedure TEngineTest.ConfigFileBecomesOptions;
+var
+  Args: TStringList;
+  Raised: Boolean;
+begin
+  WritePage('psp.ini', '; commento'#10'[altro]'#10'port = 1'#10'[psp]'#10'Port = 8123'#10'dev = 1'#10 +
+    'quiet = no'#10'trust-proxy = true'#10'log = /var/log/x y.log'#10);
+  Args := TStringList.Create;
+  try
+    PspReadConfig(FDir + '/psp.ini', Args);
+    AssertEquals('--port=8123'#10'--dev'#10'--trust-proxy'#10'--log=/var/log/x y.log'#10, Args.Text);
+    Args.Clear;
+    WritePage('rotto.ini', '[psp]'#10'dev = forse'#10);
+    Raised := False;
+    try
+      PspReadConfig(FDir + '/rotto.ini', Args);
+    except
+      Raised := True;
+    end;
+    AssertTrue('valore non booleano rifiutato', Raised);
+    Raised := False;
+    try
+      PspReadConfig(FDir + '/manca.ini', Args);
+    except
+      Raised := True;
+    end;
+    AssertTrue('file mancante rifiutato', Raised);
+  finally
+    Args.Free;
+  end;
+end;
+
+procedure TEngineTest.ServerOptionsAreValidated;
+
+  function Build(const Options: array of string; out Port: Integer): Boolean;
+  var
+    Args: TStringList;
+    Server: TPspServer;
+    I: Integer;
+  begin
+    Result := True;
+    Port := 0;
+    Args := TStringList.Create;
+    try
+      Args.Add('--root=' + FDir);
+      for I := 0 to High(Options) do
+        Args.Add(Options[I]);
+      try
+        Server := TPspServer.Create(Args, 8080);
+        try
+          Port := Server.Port;
+          if Server.Handler.Engine.TimeLimitMs = 1234 then
+            Port := -Port;
+        finally
+          Server.Free;
+        end;
+      except
+        Result := False;
+      end;
+    finally
+      Args.Free;
+    end;
+  end;
+
+var
+  Port: Integer;
+begin
+  AssertTrue(Build([], Port));
+  AssertEquals(8080, Port);
+  { l'opzione che viene dopo (la riga di comando dopo il file) prevale }
+  AssertTrue(Build(['--port=1', '--time-limit=1234', '--port=9001'], Port));
+  AssertEquals(-9001, Port);
+  AssertFalse(Build(['--port=abc'], Port));
+  AssertFalse(Build(['--port=70000'], Port));
+  AssertFalse(Build(['--sconosciuta=1'], Port));
+  AssertFalse(Build(['--dev=1'], Port));
+  AssertFalse(Build(['--port'], Port));
+  AssertFalse(Build(['file.txt'], Port));
+  AssertFalse(Build(['--root=/non/esiste'], Port));
 end;
 
 var

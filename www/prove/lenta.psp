@@ -1,0 +1,7 @@
+<%! var I, N: Integer; T: Double; %><%
+  { Tiene occupato il server per circa due secondi: serve a provare l'arresto ordinato. }
+  T := Now;
+  N := 0;
+  while (Now - T) * 86400 < 2 do
+    for I := 1 to 1000 do N := N + 1;
+%>finita dopo due secondi

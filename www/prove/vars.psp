@@ -1,0 +1,7 @@
+<%!
+{ Ciò che il server sa della richiesta. Tutto viene dal client: tutto passa da HTMLEncode. }
+function V(const Nome: string): string;
+begin
+  Result := Server.HTMLEncode(Request.ServerVariables(Nome));
+end;
+%><% Response.ContentType := 'text/plain; charset=utf-8'; %><%= V('REQUEST_METHOD') %>|<%= V('PATH_INFO') %>|<%= V('QUERY_STRING') %>|<%= V('REMOTE_ADDR') %>|<%= V('HTTP_USER_AGENT') %>|<%= V('HTTP_X_PROVA') %>|<%= Server.HTMLEncode(Request.QueryString('a')) %>|<%= Server.HTMLEncode(Request.Form('b')) %>|<%= Server.HTMLEncode(Request.Cookies('c')) %>

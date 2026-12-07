@@ -27,7 +27,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Riga e colonna anche negli errori di limite.
 - ✅ Compilazione concorrente provata: lock globale spento.
 - ✅ Allocatore della libc (`cmem`) al posto del gestore di memoria di FPC.
-- ⬜ Verifica con `heaptrc` e con un carico lungo (ore) dell'intero server, non solo dell'interprete.
+- ✅ `heaptrc` sull'intero server: 0 blocchi non liberati. Carico di 30 minuti: vedi `HISTORY.md`.
+- ⬜ Carico di più ore.
 - ✅ Registro delle richieste e degli errori su file (`--log`).
 - ⬜ Rotazione del registro (oggi si affida a `logrotate` con `copytruncate`).
 
@@ -47,12 +48,14 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 
 ## Fase 4 — Servire un sito vero
 - ✅ File statici con elenco esplicito di tipi MIME, `Last-Modified`/304, niente file nascosti.
-- ⬜ FastCGI dietro nginx o Apache; guida alla configurazione.
-- ⬜ File di configurazione (radice, porta, limiti, sessioni) oltre alle opzioni da riga di comando.
-- ⬜ Pagine d'errore personalizzabili (404, 500).
+- ✅ Dietro nginx: `pspd` con proxy HTTP (consigliato) e `pspfcgi` con FastCGI (una richiesta alla volta).
+  Esempi in `deploy/`. ⬜ Apache.
+- ✅ File di configurazione `.ini` (`--config`).
+- ✅ Pagine d'errore del sito: `404.psp`, `500.psp`.
 - ⬜ Upload di file (`multipart/form-data`) con limiti e cartella di destinazione controllata.
-- ⬜ Arresto ordinato (SIGTERM), servizio systemd, esecuzione con un utente senza privilegi.
-- ⬜ Sessioni persistenti (su file) per sopravvivere al riavvio.
+- ✅ Arresto ordinato (SIGTERM), unità systemd con utente senza privilegi (`deploy/psp.service`).
+- ⬜ Socket Unix al posto della porta TCP locale.
+- ✅ Sessioni su file (`--sessions`), per sopravvivere al riavvio.
 
 ## Fase 5 — Dati
 - ⬜ Accesso a database dalle pagine tramite SQLdb, **solo** con query parametrizzate e con connessioni
@@ -67,7 +70,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ⬜ Seguire le pull request #313 e #324 di `remobjects/pascalscript`. La #324 è stata provata (39 test
   verdi, `Extended` e gestori di eventi corretti): quando entra, aggiornare il commit fissato e togliere la
   patch.
-- ⬜ Build riproducibile (`fpmake` o Makefile) e integrazione continua con i test.
+- ✅ Build riproducibile (`./build.sh --fetch`, `pascalscript.version`) e integrazione continua (GitHub
+  Actions).
 - ✅ Manuale per chi scrive pagine: `doc/MANUALE.md`.
 - ⬜ Altre piattaforme: Linux ARM64, Windows, macOS (l'interprete ha percorsi di chiamata diversi per CPU).
 - ⬜ Supporto dei file `.psp` nel plugin Active Mind Object Pascal per IntelliJ (voce di roadmap del plugin,
@@ -79,4 +83,5 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - **Il ramo principale di Pascal Script** si è rotto per FPC due volte nel 2026: va fissato un commit.
 - **`<%= %>` non codifica**: l'XSS dipende dalla disciplina di chi scrive le pagine.
 - **Tutto in un processo**: un difetto dell'interprete che corrompe la memoria abbatte l'intero server.
-  FastCGI con più processi riduce il danno.
+  Più processi ridurrebbero il danno, ma sessioni e `Application` stanno nella memoria di ciascuno: servirebbe
+  prima un deposito condiviso.

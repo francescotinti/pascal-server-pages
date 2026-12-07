@@ -17,9 +17,12 @@ type
     FRoot: string;
     FLogFile: TFileStream;
     FLogLock: TCriticalSection;
+    FActive: LongInt;
     procedure SendError(AResponse: TResponse; ACode: Integer; const ATitle, ADetail: string);
-    procedure ServePage(const Page, PathInfo: string; ARequest: TRequest; AResponse: TResponse;
-      out ErrText: string);
+    function RenderPage(const Page, PathInfo: string; ARequest: TRequest; AResponse: TResponse;
+      BaseCode: Integer; const BaseText: string; out ErrText: string; out PageError: Boolean): Boolean;
+    function ErrorPage(Code: Integer; const CodeText, PathInfo, Failed: string; ARequest: TRequest;
+      AResponse: TResponse; var ErrText: string): Boolean;
     procedure ServeStatic(const FileName, Mime: string; ARequest: TRequest; AResponse: TResponse);
     procedure LogLine(const Addr, Method, Path: string; Status: Integer; Ms: QWord; const Err: string);
   public
@@ -31,11 +34,15 @@ type
     TrustProxy: Boolean;
     MaxRequestBytes: Int64;
     MaxFields: Integer;
+    { Arresto in corso: le nuove richieste ricevono 503. }
+    Stopping: Boolean;
     { ARoot deve esistere. Il motore è creato e posseduto dal gestore. }
     constructor Create(const ARoot: string);
     destructor Destroy; override;
     procedure OpenLog(const FileName: string);
     procedure Handle(ARequest: TRequest; AResponse: TResponse);
+    { Richieste in corso in questo momento. }
+    property ActiveRequests: LongInt read FActive;
     property Engine: TPspEngine read FEngine;
     property Root: string read FRoot;
   end;
@@ -181,8 +188,12 @@ begin
   AResponse.FreeContentStream := True;
 end;
 
-procedure TPspWebHandler.ServePage(const Page, PathInfo: string; ARequest: TRequest;
-  AResponse: TResponse; out ErrText: string);
+{ Esegue una pagina e ne copia il risultato nella risposta. BaseCode è lo stato di partenza
+  (200, oppure 404/500 per le pagine d'errore): la pagina può cambiarlo. Se la pagina fallisce
+  restituisce falso senza toccare la risposta; PageError dice se l'errore è della pagina. }
+function TPspWebHandler.RenderPage(const Page, PathInfo: string; ARequest: TRequest;
+  AResponse: TResponse; BaseCode: Integer; const BaseText: string; out ErrText: string;
+  out PageError: Boolean): Boolean;
 var
   Req: TPspRequest;
   Resp: TPspResponse;
@@ -190,9 +201,11 @@ var
   Cookie: TCookie;
   I: Integer;
   Secure: Boolean;
-  Detail, Opt: string;
+  Opt: string;
   Days: Integer;
 begin
+  Result := False;
+  PageError := False;
   ErrText := '';
   { Secure solo se un proxy fidato dichiara che il client è arrivato in HTTPS }
   Secure := TrustProxy and (LowerCase(ARequest.GetCustomHeader('X-Forwarded-Proto')) = 'https');
@@ -210,6 +223,8 @@ begin
     CopyFields(ARequest.QueryFields, Req.Query);
     CopyFields(ARequest.ContentFields, Req.Form);
     CopyFields(ARequest.CookieFields, Req.Cookies);
+    Resp.StatusCode := BaseCode;
+    Resp.StatusText := BaseText;
     try
       FEngine.Render(Page, Req, Resp);
       AResponse.Code := Resp.StatusCode;
@@ -246,24 +261,20 @@ begin
         Cookie.Secure := Secure;
       end;
       AResponse.Content := Resp.Body;
+      Result := True;
     except
       on E: EPspError do
       begin
+        PageError := True;
         ErrText := StringReplace(E.Message, FRoot + '/', '', []);
         if not Quiet then
           WriteLn(StdErr, E.Message);
-        if DevMode then
-          Detail := ErrText
-        else
-          Detail := '';
-        SendError(AResponse, 500, '500 Errore nella pagina', Detail);
       end;
       on E: Exception do
       begin
         ErrText := E.ClassName + ': ' + E.Message;
         if not Quiet then
           WriteLn(StdErr, ErrText);
-        SendError(AResponse, 500, '500 Errore interno', '');
       end;
     end;
   finally
@@ -273,11 +284,40 @@ begin
   end;
 end;
 
+{ Pagina d'errore del sito: <radice>/404.psp o 500.psp, se c'è. Failed è la pagina che ha
+  causato l'errore: una 500.psp rotta non richiama se stessa. Se la pagina d'errore fallisce a
+  sua volta restituisce falso e chi chiama manda la risposta generica. }
+function TPspWebHandler.ErrorPage(Code: Integer; const CodeText, PathInfo, Failed: string;
+  ARequest: TRequest; AResponse: TResponse; var ErrText: string): Boolean;
+var
+  Page, Err2: string;
+  PageError: Boolean;
+begin
+  Page := FRoot + '/' + IntToStr(Code) + '.psp';
+  Result := (Page <> Failed) and FileExists(Page) and
+    RenderPage(Page, PathInfo, ARequest, AResponse, Code, CodeText, Err2, PageError);
+  if (not Result) and (Err2 <> '') then
+  begin
+    if ErrText <> '' then
+      ErrText := ErrText + ' | ';
+    ErrText := ErrText + Err2;
+  end;
+end;
+
 procedure TPspWebHandler.Handle(ARequest: TRequest; AResponse: TResponse);
 var
-  PathInfo, Full, Mime, ErrText: string;
+  PathInfo, Full, Mime, ErrText, Detail: string;
   Started: QWord;
+  PageError: Boolean;
 begin
+  if Stopping then
+  begin
+    AResponse.SetCustomHeader('Retry-After', '5');
+    SendError(AResponse, 503, '503 Servizio in arresto', '');
+    Exit;
+  end;
+  InterlockedIncrement(FActive);
+  try
   Started := GetTickCount64;
   ErrText := '';
   PathInfo := ARequest.PathInfo;
@@ -291,14 +331,32 @@ begin
   else
     case PspResolve(FRoot, PathInfo, Full, Mime) of
       pkPage:
-        ServePage(Full, PathInfo, ARequest, AResponse, ErrText);
+        if not RenderPage(Full, PathInfo, ARequest, AResponse, 200, 'OK', ErrText, PageError) then
+        begin
+          { in sviluppo si mostra sempre il dettaglio; altrimenti la pagina d'errore del sito }
+          if DevMode and PageError then
+            SendError(AResponse, 500, '500 Errore nella pagina', ErrText)
+          else if not ErrorPage(500, 'Internal Server Error', PathInfo, Full, ARequest, AResponse,
+            ErrText) then
+          begin
+            if PageError then
+              Detail := '500 Errore nella pagina'
+            else
+              Detail := '500 Errore interno';
+            SendError(AResponse, 500, Detail, '');
+          end;
+        end;
       pkStatic:
         ServeStatic(Full, Mime, ARequest, AResponse);
     else
-      SendError(AResponse, 404, '404 Pagina non trovata', PathInfo);
+      if not ErrorPage(404, 'Not Found', PathInfo, '', ARequest, AResponse, ErrText) then
+        SendError(AResponse, 404, '404 Pagina non trovata', PathInfo);
     end;
   LogLine(ARequest.RemoteAddress, ARequest.Method, PathInfo, AResponse.Code, GetTickCount64 - Started,
     ErrText);
+  finally
+    InterlockedDecrement(FActive);
+  end;
 end;
 
 end.

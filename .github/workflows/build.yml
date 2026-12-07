@@ -1,0 +1,34 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free Pascal
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q fpc
+          fpc -iV
+      - name: Compila (scaricando Pascal Script al commit fissato)
+        run: ./build.sh --fetch
+      - name: Test
+        run: |
+          ~/.cache/psp/build/main/psptests --all --format=plain | tee test.log
+          grep -q '^Number of errors: *0$' test.log
+          grep -q '^Number of failures: *0$' test.log
+      - name: Il server parte e risponde
+        run: |
+          ~/.cache/psp/build/main/pspd --root=www --port=8080 --quiet &
+          sleep 2
+          curl -sf http://127.0.0.1:8080/index.psp > /dev/null
+          curl -sf http://127.0.0.1:8080/contatore.psp | grep -q 'stata vista'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/parti/testa.inc)" = 404
+          kill -TERM %1
+          wait %1

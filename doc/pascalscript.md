@@ -53,6 +53,10 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
 - Provato e funzionante: funzioni dell'ospite con parametri e risultati `string`, `Integer`, `Double`, `Single`;
   funzioni, record, array dinamici e `try/except` dentro lo script; errori di compilazione con riga e colonna;
   una funzione non registrata (`DeleteFile`) è «Unknown identifier».
+- **Difetti di fcl-web 3.2.3 aggirati** (in `pspd.pas`, `pspfcgi.pas`, `pspserve.pas`, con il motivo nel
+  codice): `Application.Terminate` non sblocca la `accept` se `localhost` si risolve in `::1`; una `accept`
+  interrotta da un segnale fa riaprire il socket; il FastCGI scrive l'indirizzo di ascolto con i byte
+  invertiti (bind fallisce) e serve una sola connessione alla volta.
 - **Limiti trovati su x86-64**:
   - le funzioni d'appoggio di una proprietà (`RegisterPropertyHelper`) vanno registrate subito dopo la
     `Add2` della loro classe, altrimenti il bytecode non si carica («Cannot Import …»);
@@ -101,16 +105,23 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   127.0.0.1, risponde 200 «hello» su `/` e 404 altrove. Passo 2 fatto.
 - **Decisione presa**: le pagine devono poter cambiare a server acceso → si usa Pascal Script.
 
-## Stato al 2026-12-07: nucleo, robustezza, file statici, inclusioni e oggetti ASP (blocchi A, B, C del piano)
+## Stato al 2026-12-07: il piano in cinque blocchi (A–E) è completato
 
 **Come si compila e si prova**
 
-    ./build.sh                                   # pspd e test in ~/.cache/psp/build/main
+    ./build.sh --fetch                           # scarica Pascal Script se manca, poi compila
+    ./build.sh                                   # pspd, pspfcgi e test in ~/.cache/psp/build/main
     ~/.cache/psp/build/main/psptests --all --format=plain
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev     # poi http://127.0.0.1:8080/
 
 `build.sh` si aspetta Pascal Script in `~/.cache/psp/pascalscript/Source` (variabile `PASCALSCRIPT_SRC`), con
-`patches/0001-fpc-3.2-x86_64-build.patch` applicata. Opzioni di `pspd`: `--root`, `--port`, `--dev` (mostra
+`patches/0001-fpc-3.2-x86_64-build.patch` applicata; `--fetch` lo prepara leggendo `pascalscript.version`.
+`PSP_HEAPTRC=1` compila con `heaptrc` al posto di `cmem` (usare una `PSP_BUILD` a parte). A ogni push GitHub
+Actions compila da zero ed esegue i test (`.github/workflows/build.yml`).
+
+Opzioni di `pspd` e `pspfcgi`: `--config=FILE` (file `.ini`, sezione `[psp]`, stesse voci senza `--`; la
+riga di comando prevale; esempio in `deploy/psp.ini`), `--sessions=FILE` (sessioni salvate ogni 30 secondi
+e all'arresto, ricaricate all'avvio), `--root`, `--port`, `--dev` (mostra
 al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
 `--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64), `--max-request=KB` (default 1024),
 `--max-fields=N` (default 1000), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
@@ -126,8 +137,13 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/psppaths.pas` — dal percorso della richiesta al file: pagina, file statico o niente.
 - `src/pspweb.pas` — gestione della richiesta sopra fcl-web (pagine, statici, errori, registro), comune a
   tutti i tipi di server.
-- `src/pspd.pas` — server di sviluppo su 127.0.0.1: legge le opzioni e avvia.
-- `tests/psptests.pas` — 69 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+- `src/pspserve.pas` — comune ai due server: opzioni e file di configurazione, sessioni su file, arresto
+  ordinato su SIGTERM/SIGINT.
+- `src/pspd.pas` — server HTTP su 127.0.0.1, un thread per connessione. È anche la forma consigliata in
+  produzione, dietro un proxy.
+- `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
+- `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
+- `tests/psptests.pas` — 73 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 
@@ -174,10 +190,20 @@ xml, csv, immagini, font, pdf, audio e video comuni). Tutto il resto è 404: fil
 estensioni sconosciute (`.inc`, `.pas`, basi di dati), cartelle senza `index.psp`. Un `.psp` non viene mai
 restituito come sorgente.
 
-**Sessioni**: in memoria (si perdono al riavvio), scadenza 20 minuti dall'ultimo uso, create alla prima
-scrittura. Cookie `PSPSESSIONID` di 128 bit da `/dev/urandom`, `HttpOnly`, `SameSite=Lax`. Un identificativo
+**Sessioni**: in memoria, e su file con `--sessions=FILE` (scrittura atomica, permessi 0600; senza l'opzione
+si perdono al riavvio). Scadenza 20 minuti dall'ultimo uso, create alla prima scrittura. Cookie `PSPSESSIONID` di 128 bit da `/dev/urandom`, `HttpOnly`, `SameSite=Lax`. Un identificativo
 presentato dal client ma sconosciuto al server non viene mai adottato. Al più 10 000 sessioni e 64 KB di
 dati ciascuna; al tetto le sessioni vive restano e la richiesta in più riceve un errore.
+
+**Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se ci sono, sostituiscono le risposte
+generiche (con `--dev` il dettaglio dell'errore ha la precedenza). Ricevono la richiesta originale:
+`Request.ServerVariables('PATH_INFO')` è il percorso chiesto.
+
+**Arresto**: SIGTERM o SIGINT → 503 alle nuove richieste, 10 secondi a quelle in corso per finire, sessioni
+salvate, uscita con 0. Porta occupata o guasto del ciclo del server → uscita con 1.
+
+**In produzione**: `pspd` come servizio systemd dietro nginx con proxy HTTP (`deploy/`). `pspfcgi` funziona
+ma serve una richiesta alla volta, e più processi non condividono sessioni né `Application`.
 
 **Limiti per esecuzione**: tempo (controllato dall'interprete a ogni istruzione, non aggirabile con
 `try/except`), memoria (un'allocazione oltre il tetto fallisce), output (16 MB). Superarne uno dà un errore
@@ -201,8 +227,11 @@ verso l'esterno) → 404.
   arriva a corpo già letto. In produzione il tetto va nel proxy.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi
   nessuna è lenta; quelle che allocano sono fermate dal tetto di memoria).
-- Verifica di durata (ore di carico) dell'intero server.
-- FastCGI dietro nginx/Apache, upload di file, `Response.Flush`, `global.asa`: vedi `ROADMAP.md`.
+- Verifica di durata di più ore (fatta quella di 30 minuti, vedi `HISTORY.md`).
+- `deploy/psp.service` installato come servizio di sistema (provate solo le restrizioni, su un servizio
+  utente transitorio); Apache; socket Unix.
+- L'integrazione continua usa il Free Pascal di Ubuntu (3.2.2), qui c'è il 3.2.3.
+- Upload di file, `Response.Flush`, `global.asa`, accesso ai dati: vedi `ROADMAP.md`.
 - `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono, fino al limite di
   tempo di quella pagina (5 s): l'attesa non è contata nel loro limite di tempo se avviene dentro la chiamata.
 - Valori di sessione diversi da stringhe.
