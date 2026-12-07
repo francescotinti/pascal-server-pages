@@ -44,6 +44,12 @@ type
     function Header(const Name: string): string;
   end;
 
+  TPspResponse = class;
+
+  { Chiamata da Response.Flush con il pezzo di pagina prodotto finora. Alla prima chiamata chi
+    riceve deve mandare stato, intestazioni e cookie: da lì in poi non si possono più cambiare. }
+  TPspFlushEvent = procedure(Response: TPspResponse; const Chunk: string) of object;
+
   { Ciò che la pagina produce. Headers e Cookies sono nome=valore. }
   TPspResponse = class
   public
@@ -60,6 +66,10 @@ type
       va proposto come scaricamento. ContentType è già quello giusto. }
     SendFilePath, SendFileName: string;
     SendFileInline: Boolean;
+    { Se assegnato, Response.Flush manda subito ciò che la pagina ha scritto; se no non fa nulla
+      e tutto parte alla fine. Flushed: almeno un pezzo è partito. }
+    OnFlush: TPspFlushEvent;
+    Flushed: Boolean;
     { Se non vuoto, il server deve emettere il cookie di sessione con questo valore. }
     NewSessionId: string;
     constructor Create;
@@ -903,6 +913,7 @@ type
     procedure AddHeader(const Name, Value: string);
     procedure Clear;
     procedure Finish;
+    procedure Flush;
     procedure SendFile(const Name: string);
     procedure SetCookie(const Name, Value: string; Days: Integer; HttpOnly: Boolean);
   end;
@@ -957,6 +968,8 @@ type
     AppLocks: Integer;
     SessionId: string;
     Buffer: TMemoryStream;
+    { byte già mandati con Response.Flush: contano nel tetto dell'output }
+    FlushedBytes: Int64;
     MaxOutput: Int64;
     Deadline: QWord;
     HasDeadline: Boolean;
@@ -1012,7 +1025,7 @@ procedure TRunContext.Emit(const S: string);
 begin
   if S = '' then
     Exit;
-  if (MaxOutput > 0) and (Buffer.Size + Length(S) > MaxOutput) then
+  if (MaxOutput > 0) and (FlushedBytes + Buffer.Size + Length(S) > MaxOutput) then
   begin
     LimitHit := lhOutput;
     raise Exception.Create('output troppo grande');
@@ -1271,8 +1284,39 @@ begin
 end;
 
 { Come in ASP, Redirect scarta l'output e termina la pagina. }
+{ Dopo Response.Flush stato, intestazioni e cookie sono già dal browser. }
+procedure HeadersOpen(Ctx: TRunContext; const What: string);
+begin
+  if Ctx.Response.Flushed then
+    raise Exception.Create(What + ': non più possibile dopo Response.Flush (le intestazioni sono già partite)');
+end;
+
+{ Una sessione nuova ha bisogno di un cookie: dopo Response.Flush non si può più mandare. }
+procedure SessionOpen(Ctx: TRunContext);
+begin
+  if Ctx.Response.Flushed and (Ctx.SessionId = '') then
+    raise Exception.Create('Session: la sessione va aperta prima di Response.Flush');
+end;
+
+{ Manda subito al browser ciò che la pagina ha scritto finora. }
+procedure TScriptResponse.Flush;
+var
+  Chunk: string;
+begin
+  if not Assigned(Ctx.Response.OnFlush) then
+    Exit;
+  SetLength(Chunk, Ctx.Buffer.Size);
+  if Ctx.Buffer.Size > 0 then
+    Move(Ctx.Buffer.Memory^, Chunk[1], Ctx.Buffer.Size);
+  Inc(Ctx.FlushedBytes, Ctx.Buffer.Size);
+  Ctx.Buffer.Clear;
+  Ctx.Response.Flushed := True;
+  Ctx.Response.OnFlush(Ctx.Response, Chunk);
+end;
+
 procedure TScriptResponse.Redirect(const URL: string);
 begin
+  HeadersOpen(Ctx, 'Response.Redirect');
   CheckHeaderText('Response.Redirect', URL);
   Ctx.Response.StatusCode := 302;
   Ctx.Response.StatusText := 'Found';
@@ -1284,6 +1328,7 @@ end;
 
 procedure TScriptResponse.AddHeader(const Name, Value: string);
 begin
+  HeadersOpen(Ctx, 'Response.AddHeader');
   CheckToken('Response.AddHeader', Name);
   CheckHeaderText('Response.AddHeader', Value);
   Ctx.Response.Headers.Add(Name + '=' + Value);
@@ -1291,6 +1336,7 @@ end;
 
 procedure TScriptResponse.Clear;
 begin
+  HeadersOpen(Ctx, 'Response.Clear');
   Ctx.Buffer.Clear;
 end;
 
@@ -1345,6 +1391,7 @@ procedure TScriptResponse.SendFile(const Name: string);
 var
   Path, Mime: string;
 begin
+  HeadersOpen(Ctx, 'Response.SendFile');
   if Ctx.UploadDir = '' then
     raise Exception.Create('Response.SendFile: il server non ha una cartella per i file caricati');
   if not ValidUploadName(Name) then
@@ -1383,6 +1430,7 @@ procedure TScriptResponse.SetCookie(const Name, Value: string; Days: Integer; Ht
 var
   I: Integer;
 begin
+  HeadersOpen(Ctx, 'Response.SetCookie');
   CheckToken('Response.SetCookie', Name);
   CheckCookieValue(Value);
   if (Days < 0) or (Days > 3650) then
@@ -1400,6 +1448,7 @@ end;
 { Response.Expires := minuti; zero o meno: la pagina non va tenuta in cache. }
 procedure ResponseExpiresW(Self: TScriptResponse; const T: Integer);
 begin
+  HeadersOpen(Self.Ctx, 'Response.Expires');
   if T <= 0 then
     Self.Ctx.Response.Headers.Values['Cache-Control'] := 'no-store'
   else
@@ -1571,6 +1620,7 @@ procedure SessionTimeoutW(Self: TScriptSession; const T: Integer);
 var
   Before: string;
 begin
+  SessionOpen(Self.Ctx);
   Before := Self.Ctx.SessionId;
   Self.Ctx.Sessions.SetTimeoutMinutes(Self.Ctx.SessionId, T);
   if Self.Ctx.SessionId <> Before then
@@ -1648,6 +1698,7 @@ var
   S: string;
   P, Code: Integer;
 begin
+  HeadersOpen(Self.Ctx, 'Response.Status');
   S := Trim(T);
   CheckHeaderText('Response.Status', S);
   P := Pos(' ', S);
@@ -1667,6 +1718,7 @@ end;
 
 procedure ResponseContentTypeW(Self: TScriptResponse; const T: string);
 begin
+  HeadersOpen(Self.Ctx, 'Response.ContentType');
   CheckHeaderText('Response.ContentType', T);
   Self.Ctx.Response.ContentType := T;
 end;
@@ -1676,6 +1728,7 @@ procedure ResponseCookiesW(Self: TScriptResponse; const T: string; const Name: s
 var
   I: Integer;
 begin
+  HeadersOpen(Self.Ctx, 'Response.Cookies');
   CheckToken('Response.Cookies', Name);
   CheckCookieValue(T);
   I := Self.Ctx.Response.Cookies.IndexOfName(Name);
@@ -1708,6 +1761,7 @@ procedure SessionValueW(Self: TScriptSession; const T: Variant; const Name: stri
 var
   Before: string;
 begin
+  SessionOpen(Self.Ctx);
   Before := Self.Ctx.SessionId;
   Self.Ctx.Sessions.Put(Self.Ctx.SessionId, Name, EncodeStored(T));
   if Self.Ctx.SessionId <> Before then
@@ -1723,6 +1777,7 @@ procedure SessionCsrfR(Self: TScriptSession; var T: string);
 var
   Before: string;
 begin
+  SessionOpen(Self.Ctx);
   Before := Self.Ctx.SessionId;
   T := Self.Ctx.Sessions.CsrfToken(Self.Ctx.SessionId);
   if Self.Ctx.SessionId <> Before then
@@ -1738,6 +1793,7 @@ procedure TScriptSession.Regenerate;
 var
   Before: string;
 begin
+  HeadersOpen(Ctx, 'Session.Regenerate');
   Before := Ctx.SessionId;
   Ctx.Sessions.Regenerate(Ctx.SessionId);
   if Ctx.SessionId <> Before then
@@ -1799,6 +1855,7 @@ begin
   C.RegisterProperty('Cookies', 'string string', iptW);
   C.RegisterMethod('procedure SetCookie(const Name, Value: string; Days: Integer; HttpOnly: Boolean)');
   C.RegisterMethod('procedure SendFile(const Name: string)');
+  C.RegisterMethod('procedure Flush');
   C.RegisterProperty('Expires', 'Integer', iptW);
 
   C := Sender.AddClassN(nil, 'TPspServer');
@@ -1883,6 +1940,7 @@ begin
   C.RegisterPropertyHelper(nil, @ResponseCookiesW, 'COOKIES');
   C.RegisterMethod(@TScriptResponse.SetCookie, 'SETCOOKIE');
   C.RegisterMethod(@TScriptResponse.SendFile, 'SENDFILE');
+  C.RegisterMethod(@TScriptResponse.Flush, 'FLUSH');
   C.RegisterPropertyHelper(nil, @ResponseExpiresW, 'EXPIRES');
 
   C := Result.Add2(TScriptServer, 'TPSPSERVER');
@@ -2241,6 +2299,7 @@ begin
     Ctx.Sessions := Sessions;
     Ctx.App := App;
     Ctx.UploadDir := Engine.UploadDir;
+    Engine.Databases.StatementTimeoutMs := Engine.TimeLimitMs;
     Ctx.Db := TPspDbSession.Create(Engine.Databases);
     Ctx.MaxOutput := Engine.MaxOutputBytes;
     Ctx.SessionId := Request.Cookies.Values[PspSessionCookie];

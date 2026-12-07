@@ -1,6 +1,7 @@
 unit pspdb;
 
-{ Accesso ai dati per le pagine, sopra SQLdb. Per ora solo SQLite.
+{ Accesso ai dati per le pagine, sopra SQLdb: SQLite (un file), PostgreSQL e MySQL/MariaDB
+  (un indirizzo postgres://utente:parola@host:porta/base oppure mysql://…).
 
   Due regole, entrambe imposte qui e non lasciate alla pagina:
   - le basi di dati le definisce chi amministra il server (nome -> file); la pagina conosce solo
@@ -22,7 +23,16 @@ type
   TPspDbRegistry = class
   private
     FNames, FPaths: TStringList;
+    FIdle: TList;
+    FIdleLock: TObject;
     function GetCount: Integer;
+    function GetIdleCount: Integer;
+    { Connessioni a PostgreSQL e MySQL tenute aperte fra una pagina e l'altra: aprirne una
+      costa millisecondi (su PostgreSQL un processo nuovo sul server). Take restituisce nil se
+      non ce n'è una pronta; Give la riprende o la chiude. }
+    function Take(const Name: string): TObject;
+    procedure Give(Conn: TObject);
+    procedure DropIdle(const Name: string);
   public
     constructor Create;
     destructor Destroy; override;
@@ -30,6 +40,23 @@ type
     procedure Add(const Name, Path: string);
     function Find(const Name: string; out Path: string): Boolean;
     property Count: Integer read GetCount;
+    { connessioni tenute aperte in attesa di una pagina }
+    property IdleCount: Integer read GetIdleCount;
+  public
+    { Quante connessioni inattive tenere per ciascuna base (0 = nessun riuso). }
+    MaxIdle: Integer;
+    { Tetto di durata di una singola istruzione su PostgreSQL e MySQL/MariaDB, in millisecondi
+      (0 = nessuno). Il server lo mette uguale al limite di tempo delle pagine. }
+    StatementTimeoutMs: Integer;
+  end;
+
+  TPspDbKind = (dkSqlite, dkPostgres, dkMysql);
+
+  { Dove sta una base di dati: per SQLite solo Database (il file). }
+  TPspDbTarget = record
+    Kind: TPspDbKind;
+    Host, User, Password, Database: string;
+    Port: Integer;
   end;
 
   TPspDbSession = class
@@ -68,10 +95,19 @@ type
 { Nome di una base di dati: lettere, cifre, trattino basso. }
 function PspValidDbName(const Name: string): Boolean;
 
+{ Legge la destinazione di una base: un indirizzo postgres:// (o postgresql://), mysql:// (o
+  mariadb://), altrimenti un file SQLite. Name serve per la parola d'ordine: se l'indirizzo non
+  la contiene si prende dalla variabile d'ambiente PSP_DB_<NOME>_PASSWORD. Solleva un'eccezione
+  se l'indirizzo è scritto male. }
+function PspParseDbTarget(const Name, Target: string): TPspDbTarget;
+
+{ Vero se la destinazione è un indirizzo di rete e non un file. }
+function PspDbIsUrl(const Target: string): Boolean;
+
 implementation
 
 uses
-  SyncObjs, db, sqldb, sqlite3conn;
+  SyncObjs, db, sqldb, sqlite3conn, pqconnection, postgres3dyn, mysql80conn, mysql80dyn;
 
 var
   { Creare, aprire e distruggere una connessione SQLdb da più thread insieme dà violazioni di
@@ -82,15 +118,33 @@ var
 const
   BusyTimeoutMs = 2000;
 
+var
+  { numeri scritti nelle istruzioni di servizio: sempre con il punto }
+  StoreFormat: TFormatSettings;
+
 type
   TConn = class
     Name: string;
-    Connection: TSQLite3Connection;
+    Kind: TPspDbKind;
+    Connection: TSQLConnection;
     Transaction: TSQLTransaction;
     { transazione aperta dalla pagina: senza, ogni Execute è confermata subito }
     Explicit: Boolean;
+    { un'istruzione è fallita: la connessione potrebbe essere rotta, non si riusa }
+    Failed: Boolean;
+    IdleSince: QWord;
+    { tetto di durata delle istruzioni in vigore su questa connessione }
+    TimeoutMs: Integer;
+    { ripresa fra quelle tenute aperte e non ancora usata con successo da questa pagina }
+    Unproven: Boolean;
     destructor Destroy; override;
   end;
+
+const
+  { una connessione inattiva più a lungo viene chiusa; oltre la soglia di prova viene provata
+    con una select prima di darla a una pagina (il server può averla chiusa) }
+  IdleMaxMs = 30000;
+  IdleProbeMs = 3000;
 
 destructor TConn.Destroy;
 begin
@@ -125,16 +179,308 @@ begin
         Exit(False);
 end;
 
+{ ---------- destinazioni ---------- }
+
+function PspDbIsUrl(const Target: string): Boolean;
+begin
+  Result := Pos('://', Target) > 0;
+end;
+
+function PercentDecode(const S: string): string;
+var
+  I, V: Integer;
+begin
+  Result := '';
+  I := 1;
+  while I <= Length(S) do
+  begin
+    if (S[I] = '%') and (I + 2 <= Length(S)) and TryStrToInt('$' + Copy(S, I + 1, 2), V) then
+    begin
+      Result := Result + Chr(V);
+      Inc(I, 3);
+    end
+    else
+    begin
+      Result := Result + S[I];
+      Inc(I);
+    end;
+  end;
+end;
+
+function PspParseDbTarget(const Name, Target: string): TPspDbTarget;
+var
+  Scheme, Rest, Auth, HostPort: string;
+  P: Integer;
+begin
+  Result.Kind := dkSqlite;
+  Result.Host := '';
+  Result.User := '';
+  Result.Password := '';
+  Result.Port := 0;
+  Result.Database := Target;
+  if not PspDbIsUrl(Target) then
+    Exit;
+  P := Pos('://', Target);
+  Scheme := LowerCase(Copy(Target, 1, P - 1));
+  Rest := Copy(Target, P + 3, MaxInt);
+  if (Scheme = 'postgres') or (Scheme = 'postgresql') then
+    Result.Kind := dkPostgres
+  else if (Scheme = 'mysql') or (Scheme = 'mariadb') then
+    Result.Kind := dkMysql
+  else
+    raise Exception.Create('tipo di base di dati non riconosciuto: ' + Scheme + ' (ammessi postgres e mysql)');
+  { l'ultima @ separa le credenziali: una parola d'ordine può contenerne, se scritta come %40 no }
+  P := LastDelimiter('@', Rest);
+  if P = 0 then
+    raise Exception.Create('indirizzo della base ' + Name + ': manca utente@host');
+  Auth := Copy(Rest, 1, P - 1);
+  Rest := Copy(Rest, P + 1, MaxInt);
+  P := Pos(':', Auth);
+  if P > 0 then
+  begin
+    Result.User := PercentDecode(Copy(Auth, 1, P - 1));
+    Result.Password := PercentDecode(Copy(Auth, P + 1, MaxInt));
+  end
+  else
+  begin
+    Result.User := PercentDecode(Auth);
+    Result.Password := GetEnvironmentVariable('PSP_DB_' + UpperCase(Name) + '_PASSWORD');
+  end;
+  P := Pos('/', Rest);
+  if (P = 0) or (P = Length(Rest)) then
+    raise Exception.Create('indirizzo della base ' + Name + ': manca il nome della base dopo host/');
+  HostPort := Copy(Rest, 1, P - 1);
+  Result.Database := PercentDecode(Copy(Rest, P + 1, MaxInt));
+  P := Pos(':', HostPort);
+  if P > 0 then
+  begin
+    Result.Host := Copy(HostPort, 1, P - 1);
+    Result.Port := StrToIntDef(Copy(HostPort, P + 1, MaxInt), -1);
+    if (Result.Port < 1) or (Result.Port > 65535) then
+      raise Exception.Create('indirizzo della base ' + Name + ': porta non valida');
+  end
+  else
+    Result.Host := HostPort;
+  if (Result.User = '') or (Result.Host = '') or (Pos('?', Result.Database) > 0) then
+    raise Exception.Create('indirizzo della base ' + Name + ': atteso tipo://utente:parola@host:porta/base');
+end;
+
+var
+  ClientLibsLock: TCriticalSection;
+  PgLoaded, MyLoaded: Boolean;
+
+{ Le librerie client si caricano al primo uso, una volta sola, e non si scaricano più: chi non
+  usa PostgreSQL o MySQL non ha bisogno di averle installate. I nomi provati sono quelli con il
+  numero di versione, che esistono anche senza i pacchetti di sviluppo. }
+procedure LoadClientLib(Kind: TPspDbKind);
+const
+  MyNames: array[0..5] of string = ('libmysqlclient.so.21', 'libmariadb.so.3', 'libmysqlclient.so.24',
+    'libmysqlclient.so.23', 'libmysqlclient.so.22', 'libmysqlclient.so.20');
+var
+  I: Integer;
+  Override: string;
+begin
+  ClientLibsLock.Acquire;
+  try
+    if Kind = dkPostgres then
+    begin
+      if PgLoaded then
+        Exit;
+      Override := GetEnvironmentVariable('PSP_LIBPQ');
+      try
+        if Override <> '' then
+          InitialisePostgres3(Override)
+        else
+          InitialisePostgres3;
+      except
+        on E: Exception do
+          raise Exception.Create('DB: la libreria client di PostgreSQL (libpq.so.5) non si carica: ' + E.Message);
+      end;
+      PgLoaded := True;
+    end
+    else if Kind = dkMysql then
+    begin
+      if MyLoaded then
+        Exit;
+      Override := GetEnvironmentVariable('PSP_LIBMYSQL');
+      if Override <> '' then
+      begin
+        try
+          InitialiseMysql(Override);
+          MyLoaded := True;
+        except
+          on E: Exception do
+            raise Exception.Create('DB: la libreria ' + Override + ' non si carica: ' + E.Message);
+        end;
+        Exit;
+      end;
+      for I := 0 to High(MyNames) do
+      begin
+        try
+          InitialiseMysql(MyNames[I]);
+          MyLoaded := True;
+          Exit;
+        except
+        end;
+      end;
+      raise Exception.Create('DB: nessuna libreria client di MySQL o MariaDB trovata (libmysqlclient.so.21, libmariadb.so.3)');
+    end;
+  finally
+    ClientLibsLock.Release;
+  end;
+end;
+
 { ---------- TPspDbRegistry ---------- }
 
 constructor TPspDbRegistry.Create;
 begin
   FNames := TStringList.Create;
   FPaths := TStringList.Create;
+  FIdle := TList.Create;
+  FIdleLock := TCriticalSection.Create;
+  MaxIdle := 8;
+end;
+
+function TPspDbRegistry.GetIdleCount: Integer;
+begin
+  TCriticalSection(FIdleLock).Acquire;
+  try
+    Result := FIdle.Count;
+  finally
+    TCriticalSection(FIdleLock).Release;
+  end;
+end;
+
+function TPspDbRegistry.Take(const Name: string): TObject;
+var
+  I: Integer;
+  C: TConn;
+  Old: TList;
+  Tick: QWord;
+begin
+  Result := nil;
+  Old := TList.Create;
+  try
+    repeat
+      C := nil;
+      Tick := GetTickCount64;
+      TCriticalSection(FIdleLock).Acquire;
+      try
+        { le scadute escono, di qualunque base siano; poi la più recente di quella chiesta }
+        for I := FIdle.Count - 1 downto 0 do
+          if Tick - TConn(FIdle[I]).IdleSince > IdleMaxMs then
+          begin
+            Old.Add(FIdle[I]);
+            FIdle.Delete(I);
+          end;
+        for I := FIdle.Count - 1 downto 0 do
+          if TConn(FIdle[I]).Name = LowerCase(Name) then
+          begin
+            C := TConn(FIdle[I]);
+            FIdle.Delete(I);
+            Break;
+          end;
+      finally
+        TCriticalSection(FIdleLock).Release;
+      end;
+      if C = nil then
+        Break;
+      if Tick - C.IdleSince > IdleProbeMs then
+      begin
+        try
+          C.Connection.ExecuteDirect('select 1');
+          if C.Transaction.Active then
+            C.Transaction.Commit;
+        except
+          Old.Add(C);
+          C := nil;
+          Continue;
+        end;
+      end;
+      C.Unproven := True;
+      Result := C;
+    until Result <> nil;
+  finally
+    for I := 0 to Old.Count - 1 do
+      TObject(Old[I]).Free;
+    Old.Free;
+  end;
+end;
+
+{ Chiude le connessioni inattive di una base. Serve quando una connessione ripresa fallisce al
+  primo uso: quasi sempre il server della base è stato riavviato e le altre sono morte come
+  lei. Così dopo un riavvio fallisce una pagina, non una per ogni connessione tenuta. }
+procedure TPspDbRegistry.DropIdle(const Name: string);
+var
+  I: Integer;
+  Old: TList;
+begin
+  Old := TList.Create;
+  try
+    TCriticalSection(FIdleLock).Acquire;
+    try
+      for I := FIdle.Count - 1 downto 0 do
+        if TConn(FIdle[I]).Name = LowerCase(Name) then
+        begin
+          Old.Add(FIdle[I]);
+          FIdle.Delete(I);
+        end;
+    finally
+      TCriticalSection(FIdleLock).Release;
+    end;
+    for I := 0 to Old.Count - 1 do
+      TObject(Old[I]).Free;
+  finally
+    Old.Free;
+  end;
+end;
+
+procedure TPspDbRegistry.Give(Conn: TObject);
+var
+  C: TConn;
+  I, Same: Integer;
+  Keep: Boolean;
+begin
+  C := TConn(Conn);
+  Keep := (C.Kind <> dkSqlite) and (not C.Failed) and (MaxIdle > 0);
+  if Keep then
+  begin
+    try
+      if C.Transaction.Active then
+        C.Transaction.Rollback;
+      C.Explicit := False;
+    except
+      Keep := False;
+    end;
+  end;
+  if Keep then
+  begin
+    C.IdleSince := GetTickCount64;
+    TCriticalSection(FIdleLock).Acquire;
+    try
+      Same := 0;
+      for I := 0 to FIdle.Count - 1 do
+        if TConn(FIdle[I]).Name = C.Name then
+          Inc(Same);
+      Keep := Same < MaxIdle;
+      if Keep then
+        FIdle.Add(C);
+    finally
+      TCriticalSection(FIdleLock).Release;
+    end;
+  end;
+  if not Keep then
+    C.Free;
 end;
 
 destructor TPspDbRegistry.Destroy;
+var
+  I: Integer;
 begin
+  for I := 0 to FIdle.Count - 1 do
+    TObject(FIdle[I]).Free;
+  FIdle.Free;
+  FIdleLock.Free;
   FNames.Free;
   FPaths.Free;
   inherited;
@@ -153,6 +499,8 @@ begin
     raise Exception.Create('nome di base di dati non valido: ' + Name);
   if Find(Name, Dummy) then
     raise Exception.Create('base di dati definita due volte: ' + Name);
+  { un indirizzo scritto male si scopre all'avvio, non alla prima pagina che lo usa }
+  PspParseDbTarget(Name, Path);
   FNames.Add(LowerCase(Name));
   FPaths.Add(Path);
 end;
@@ -171,6 +519,41 @@ end;
 
 { ---------- TPspDbSession ---------- }
 
+procedure MarkFailed(Registry: TPspDbRegistry; C: TConn);
+begin
+  C.Failed := True;
+  if C.Unproven and (Registry <> nil) then
+    Registry.DropIdle(C.Name);
+  C.Unproven := False;
+end;
+
+{ Tetto di durata di un'istruzione, fatto rispettare dal server della base. Una connessione
+  riusata tiene quello che aveva: si riscrive solo se è cambiato. }
+procedure ApplyTimeout(C: TConn; Ms: Integer);
+begin
+  if (C.Kind = dkSqlite) or (C.TimeoutMs = Ms) then
+    Exit;
+  case C.Kind of
+    dkPostgres:
+      C.Connection.ExecuteDirect('SET statement_timeout = ' + IntToStr(Ms));
+    dkMysql:
+      begin
+        { MariaDB: secondi, ogni istruzione. MySQL: millisecondi, solo le select. }
+        try
+          C.Connection.ExecuteDirect('SET SESSION max_statement_time = ' + FloatToStr(Ms / 1000, StoreFormat));
+        except
+          try
+            C.Connection.ExecuteDirect('SET SESSION max_execution_time = ' + IntToStr(Ms));
+          except
+          end;
+        end;
+      end;
+  end;
+  if C.Transaction.Active then
+    C.Transaction.Commit;
+  C.TimeoutMs := Ms;
+end;
+
 constructor TPspDbSession.Create(ARegistry: TPspDbRegistry);
 begin
   FRegistry := ARegistry;
@@ -186,7 +569,10 @@ begin
   except
   end;
   for I := 0 to FConns.Count - 1 do
-    TObject(FConns[I]).Free;
+    if FRegistry <> nil then
+      FRegistry.Give(TObject(FConns[I]))
+    else
+      TObject(FConns[I]).Free;
   FConns.Free;
   inherited;
 end;
@@ -196,29 +582,94 @@ var
   I: Integer;
   Path: string;
   C: TConn;
+  T: TPspDbTarget;
 begin
   for I := 0 to FConns.Count - 1 do
     if TConn(FConns[I]).Name = LowerCase(Name) then
       Exit(TObject(FConns[I]));
   if (FRegistry = nil) or not FRegistry.Find(Name, Path) then
     raise Exception.Create('DB: base di dati non definita nella configurazione del server: ' + Name);
+  Result := FRegistry.Take(Name);
+  if Result <> nil then
+  begin
+    FConns.Add(Result);
+    try
+      ApplyTimeout(TConn(Result), FRegistry.StatementTimeoutMs);
+    except
+      MarkFailed(FRegistry, TConn(Result));
+      raise;
+    end;
+    Exit;
+  end;
   C := TConn.Create;
   try
     C.Name := LowerCase(Name);
+    T := PspParseDbTarget(Name, Path);
+    C.Kind := T.Kind;
+    if T.Kind <> dkSqlite then
+      LoadClientLib(T.Kind);
     ConnLock.Acquire;
     try
-      C.Connection := TSQLite3Connection.Create(nil);
+      case T.Kind of
+        dkPostgres:
+          begin
+            C.Connection := TPQConnection.Create(nil);
+            C.Connection.CharSet := 'UTF8';
+            if T.Port > 0 then
+              C.Connection.Params.Add('port=' + IntToStr(T.Port));
+            C.Connection.Params.Add('connect_timeout=5');
+          end;
+        dkMysql:
+          begin
+            C.Connection := TMySQL80Connection.Create(nil);
+            { la libreria può essere di MariaDB o di un'altra versione di MySQL: il connettore
+              di FPC usa solo la parte dell'interfaccia comune a tutte }
+            TMySQL80Connection(C.Connection).SkipLibraryVersionCheck := True;
+            C.Connection.CharSet := 'utf8mb4';
+            if T.Port > 0 then
+              TMySQL80Connection(C.Connection).Port := T.Port;
+          end;
+      else
+        C.Connection := TSQLite3Connection.Create(nil);
+      end;
       C.Transaction := TSQLTransaction.Create(nil);
-      C.Connection.DatabaseName := Path;
+      C.Connection.DatabaseName := T.Database;
+      if T.Kind <> dkSqlite then
+      begin
+        C.Connection.HostName := T.Host;
+        C.Connection.UserName := T.User;
+        C.Connection.Password := T.Password;
+      end;
       C.Connection.Transaction := C.Transaction;
-      C.Connection.Open;
+      try
+        C.Connection.Open;
+      except
+        { il messaggio del connettore può riportare l'indirizzo: la parola d'ordine non deve
+          finire in una pagina d'errore }
+        on E: Exception do
+          if (T.Password <> '') and (Pos(T.Password, E.Message) > 0) then
+            raise Exception.Create(StringReplace(E.Message, T.Password, '***', [rfReplaceAll]))
+          else
+            raise;
+      end;
     finally
       ConnLock.Release;
     end;
-    { chi trova la base occupata da un'altra richiesta aspetta un po' invece di fallire subito;
-      le chiavi esterne in SQLite sono spente se non lo si chiede }
-    C.Connection.ExecuteDirect('PRAGMA busy_timeout = ' + IntToStr(BusyTimeoutMs));
-    C.Connection.ExecuteDirect('PRAGMA foreign_keys = ON');
+    case T.Kind of
+      dkSqlite:
+        begin
+          { chi trova la base occupata da un'altra richiesta aspetta un po' invece di fallire
+            subito; le chiavi esterne in SQLite sono spente se non lo si chiede }
+          C.Connection.ExecuteDirect('PRAGMA busy_timeout = ' + IntToStr(BusyTimeoutMs));
+          C.Connection.ExecuteDirect('PRAGMA foreign_keys = ON');
+        end;
+      dkPostgres:
+        { gli avvisi ("la tabella non esiste, salto") finirebbero su stderr }
+        C.Connection.ExecuteDirect('SET client_min_messages = warning');
+      dkMysql:
+        ;
+    end;
+    ApplyTimeout(C, FRegistry.StatementTimeoutMs);
     if C.Transaction.Active then
       C.Transaction.Commit;
   except
@@ -292,8 +743,13 @@ begin
   case VarType(V) and varTypeMask of
     varEmpty, varNull:
       begin
-        P.DataType := ftString;
         P.Clear;
+        { PostgreSQL vuole sapere il tipo di ogni parametro: un nullo dichiarato come testo
+          non entra in una colonna data o numero; "sconosciuto" si adatta alla colonna }
+        if TConn(FQueryConn).Kind = dkPostgres then
+          P.DataType := ftUnknown
+        else
+          P.DataType := ftString;
       end;
     varBoolean:
       P.AsInteger := Ord(Boolean(V));
@@ -311,6 +767,12 @@ begin
       if (Text <> '') and (Wide = '') then
         raise Exception.Create('DB.Param: il testo non è UTF-8 valido');
       P.AsWideString := Wide;
+      { PostgreSQL e MySQL: il valore resta a 16 bit ma il parametro è dichiarato testo
+        semplice, così il connettore lo converte in UTF-8 e lo tratta da testo. NON lasciarlo
+        ftWideString: il connettore MySQL di FPC 3.2 in quel caso lo incolla nell'istruzione
+        senza apici né escape (verificato: iniezione SQL). }
+      if TConn(FQueryConn).Kind <> dkSqlite then
+        P.DataType := ftString;
     end;
   end;
 end;
@@ -332,11 +794,16 @@ begin
   try
     Q.ExecSQL;
     Result := Q.RowsAffected;
+    C.Unproven := False;
     if not C.Explicit then
       C.Transaction.Commit;
   except
-    if (not C.Explicit) and C.Transaction.Active then
-      C.Transaction.Rollback;
+    MarkFailed(FRegistry, C);
+    try
+      if (not C.Explicit) and C.Transaction.Active then
+        C.Transaction.Rollback;
+    except
+    end;
     CloseQuery;
     raise;
   end;
@@ -348,7 +815,13 @@ begin
   NeedQuery;
   if not FOpened then
   begin
-    TSQLQuery(FQuery).Open;
+    try
+      TSQLQuery(FQuery).Open;
+    except
+      MarkFailed(FRegistry, TConn(FQueryConn));
+      raise;
+    end;
+    TConn(FQueryConn).Unproven := False;
     FOpened := True;
   end;
 end;
@@ -362,7 +835,12 @@ end;
 procedure TPspDbSession.Next;
 begin
   NeedOpen;
-  TSQLQuery(FQuery).Next;
+  try
+    TSQLQuery(FQuery).Next;
+  except
+    MarkFailed(FRegistry, TConn(FQueryConn));
+    raise;
+  end;
 end;
 
 function TPspDbSession.Field(const Name: string): string;
@@ -448,7 +926,11 @@ end;
 
 initialization
   ConnLock := TCriticalSection.Create;
+  ClientLibsLock := TCriticalSection.Create;
+  StoreFormat := DefaultFormatSettings;
+  StoreFormat.DecimalSeparator := '.';
 
 finalization
+  ClientLibsLock.Free;
   ConnLock.Free;
 end.

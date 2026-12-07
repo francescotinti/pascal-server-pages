@@ -57,6 +57,7 @@ begin
   end;
   Args.Free;
   Stopper := TStopper.Create;
+  Server.Handler.Streaming := True;
   HTTPRouter.RegisterRoute('/*', @Server.Handler.Handle, True);
   Application.Address := '127.0.0.1';
   Application.Port := Server.Port;

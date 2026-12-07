@@ -75,6 +75,7 @@ Un parametro che manca vale `''`.
 | `Response.Write(x)` | scrive nella pagina |
 | `Response.Redirect('altra.psp')` | manda il browser altrove e termina la pagina |
 | `Response.Finish` | termina la pagina inviando ciò che è stato scritto (in ASP: `Response.End`) |
+| `Response.Flush` | manda subito al browser ciò che è stato scritto finora; la pagina continua |
 | `Response.Clear` | butta via ciò che è stato scritto finora |
 | `Response.Status := '404 Not Found'` | codice di stato |
 | `Response.ContentType := 'text/plain; charset=utf-8'` | tipo di contenuto |
@@ -174,8 +175,14 @@ dati. Il nome non può finire in
 
 ## Leggere e scrivere dati
 
-Le basi di dati (SQLite) le definisce chi amministra il server, dando a ciascuna un nome
-(`--db=messaggi=/var/lib/psp/messaggi.sqlite`). La pagina usa quel nome.
+Le basi di dati le definisce chi amministra il server, dando a ciascuna un nome; la pagina usa quel nome e
+non sa (né le serve sapere) dove sta la base:
+
+    --db=messaggi=/var/lib/psp/messaggi.sqlite              SQLite, un file
+    --db=negozio=postgres://psp:parola@127.0.0.1:5432/negozio    PostgreSQL
+    --db=clienti=mysql://psp:parola@127.0.0.1:3306/clienti       MySQL o MariaDB
+
+L'SQL è quello del motore scelto: le pagine non vengono tradotte da un dialetto all'altro.
 
 ```
 <%
@@ -218,6 +225,11 @@ Tre cose da sapere:
   rifiutata: scrivere `'… where nome = ''' + x + ''''` non è possibile, ed è voluto.
 - **Ciò che si rilegge dalla base è ancora testo dell'utente**: va scritto con `Server.HTMLEncode`.
 - Una transazione aperta e non confermata viene annullata quando la pagina finisce, anche per un errore.
+
+- Con PostgreSQL e MySQL la connessione resta aperta e serve altre pagine: non lasciarci impostazioni
+  (`SET …`) o tabelle temporanee contando che spariscano.
+- Una query che dura più del tempo massimo della pagina viene interrotta dal server della base (non su
+  SQLite; su MySQL di Oracle solo le `select`).
 
 Esempio completo: `www/messaggi.psp`.
 
@@ -278,6 +290,23 @@ Senza questo controllo una pagina di un altro sito può far inviare il form al b
 Non esistono, e non si possono chiamare: funzioni per file, processi o rete. Uno script vede solo ciò che è
 elencato in questo manuale.
 
+## Mandare la pagina a pezzi
+
+Di norma la pagina arriva al browser tutta insieme, quando è finita. Se una parte richiede tempo, si può
+mandare subito l'inizio:
+
+```
+<h1>Rapporto</h1><p>Sto calcolando…</p>
+<% Response.Flush; %>
+<% … il lavoro lungo … %>
+```
+
+Dopo il primo `Response.Flush` le intestazioni sono già dal browser: `Response.Status`, `ContentType`,
+`AddHeader`, i cookie, `Redirect`, `Clear`, `SendFile` danno errore, e così la prima scrittura in una
+`Session` non ancora aperta (le serve un cookie). Quindi: controlli, redirect e sessione **prima**, `Flush`
+dopo. Se la pagina fallisce dopo un `Flush`, il visitatore vede la pagina troncata invece di un errore.
+Esempio: `www/prove/a-pezzi.psp`.
+
 ## Limiti
 
 Ogni pagina ha un tempo massimo (5 secondi), una memoria massima (64 MB) e un output massimo (16 MB). Chi li
@@ -300,6 +329,7 @@ Senza `--dev` il visitatore vede un 500 generico e il dettaglio va nel registro 
 | `Session("x") = "v"` | `Session['x'] := 'v'` |
 | `Application("x")` | `Application['x']` |
 | `Response.End` | `Response.Finish` |
+| `Response.Flush` | `Response.Flush` |
 | `Response.Cookies("n") = "v"` | `Response.Cookies['n'] := 'v'` |
 | `<% If x Then %>…<% End If %>` | `<% if x then begin %>…<% end; %>` |
 | valori di ogni tipo in `Session` | stringhe, interi, reali, booleani |

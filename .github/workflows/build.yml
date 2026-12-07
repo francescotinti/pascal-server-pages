@@ -9,16 +9,50 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: psp
+          POSTGRES_PASSWORD: segreto
+          POSTGRES_DB: psptest
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U psp" --health-interval 5s --health-timeout 5s --health-retries 12
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: radice
+          MARIADB_DATABASE: psp
+          MARIADB_USER: psp
+          MARIADB_PASSWORD: segreto
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 12
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: radice
+          MYSQL_DATABASE: psp
+          MYSQL_USER: psp
+          MYSQL_PASSWORD: segreto
+        ports: ['3307:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pradice" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - name: Free Pascal
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q fpc libsqlite3-dev
+          sudo apt-get install -y -q fpc libsqlite3-dev libpq5 libmariadb3
           fpc -iV
       - name: Compila (scaricando Pascal Script al commit fissato)
         run: ./build.sh --fetch
       - name: Test
+        env:
+          PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
+          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
+          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
         run: |
           ~/.cache/psp/build/main/psptests --all --format=plain | tee test.log
           grep -q '^Number of errors: *0$' test.log

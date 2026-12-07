@@ -14,7 +14,8 @@ const
   PspOptionsHelp =
     '[--config=FILE] [--root=CARTELLA] [--port=N] [--dev] [--no-cache] [--quiet] ' +
     '[--time-limit=MS] [--memory-limit=MB] [--max-request=KB] [--max-fields=N] ' +
-    '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--db=NOME=FILE ...]';
+    '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] ' +
+    '[--db=NOME=FILE | --db=NOME=postgres://utente:parola@host:porta/base | --db=NOME=mysql://… ...]';
 
 type
   TPspStopProc = procedure of object;
@@ -55,7 +56,7 @@ procedure PspReadConfig(const FileName: string; Args: TStrings);
 implementation
 
 uses
-  {$ifdef unix}BaseUnix,{$endif} IniFiles, psppaths;
+  {$ifdef unix}BaseUnix,{$endif} IniFiles, psppaths, pspdb;
 
 const
   Flags: array[0..4] of string = ('dev', 'no-cache', 'quiet', 'trust-proxy', 'help');
@@ -125,16 +126,34 @@ var
   Keys: TStringList;
   I: Integer;
   Key, Value: string;
+  Warned: Boolean;
+  {$ifdef unix}
+  Info: BaseUnix.Stat;
+  {$endif}
 begin
+  Warned := False;
   if not FileExists(FileName) then
     raise Exception.Create('File di configurazione inesistente: ' + FileName);
   Ini := TMemIniFile.Create(FileName);
   Keys := TStringList.Create;
   try
-    { [db]: nome = file, una riga per base di dati }
+    { [db]: nome = file oppure nome = postgres://… o mysql://…, una riga per base di dati }
     Ini.ReadSection('db', Keys);
     for I := 0 to Keys.Count - 1 do
-      Args.Add('--db=' + Trim(Keys[I]) + '=' + Trim(Ini.ReadString('db', Keys[I], '')));
+    begin
+      Value := Trim(Ini.ReadString('db', Keys[I], ''));
+      Args.Add('--db=' + Trim(Keys[I]) + '=' + Value);
+      {$ifdef unix}
+      { una parola d'ordine in un file che altri utenti possono leggere: lo si dice, una volta }
+      if PspDbIsUrl(Value) and (PspParseDbTarget(Trim(Keys[I]), Value).Password <> '') and
+         (Pos(':', Copy(Value, Pos('://', Value) + 3, LastDelimiter('@', Value) - Pos('://', Value) - 3)) > 0) and
+         (fpStat(FileName, Info) = 0) and ((Info.st_mode and &077) <> 0) and not Warned then
+      begin
+        Warned := True;
+        WriteLn(StdErr, 'attenzione: ', FileName, ' contiene la parola d''ordine di una base di dati ed è leggibile da altri utenti (chmod 600)');
+      end;
+      {$endif}
+    end;
     Ini.ReadSection('psp', Keys);
     for I := 0 to Keys.Count - 1 do
     begin
@@ -306,17 +325,24 @@ begin
     else if Name = 'db' then
     begin
       { --db=nome=file: una base SQLite che le pagine possono usare con quel nome. Il file sta
-        fuori dalla radice, come tutto ciò che non dev'essere servito. }
+        fuori dalla radice, come tutto ciò che non dev'essere servito.
+        --db=nome=postgres://utente:parola@host:porta/base (o mysql://…): un server di basi di
+        dati. }
       if Pos('=', Value) < 2 then
-        raise Exception.Create('--db: atteso NOME=FILE, trovato "' + Value + '"');
-      Dir := ExcludeTrailingPathDelimiter(PspRealPath(ExtractFilePath(ExpandFileName(
-        Copy(Value, Pos('=', Value) + 1, MaxInt)))));
-      if (Dir = '') or not DirectoryExists(Dir) then
-        raise Exception.Create('--db: la cartella del file non esiste: ' + Value);
-      if PspIsUnder(FHandler.Root, Dir) then
-        raise Exception.Create('--db: il file deve stare fuori dalla radice delle pagine');
-      FHandler.Engine.Databases.Add(Copy(Value, 1, Pos('=', Value) - 1),
-        Dir + '/' + ExtractFileName(Copy(Value, Pos('=', Value) + 1, MaxInt)));
+        raise Exception.Create('--db: atteso NOME=FILE oppure NOME=postgres://… o mysql://…');
+      if PspDbIsUrl(Copy(Value, Pos('=', Value) + 1, MaxInt)) then
+        FHandler.Engine.Databases.Add(Copy(Value, 1, Pos('=', Value) - 1), Copy(Value, Pos('=', Value) + 1, MaxInt))
+      else
+      begin
+        Dir := ExcludeTrailingPathDelimiter(PspRealPath(ExtractFilePath(ExpandFileName(
+          Copy(Value, Pos('=', Value) + 1, MaxInt)))));
+        if (Dir = '') or not DirectoryExists(Dir) then
+          raise Exception.Create('--db: la cartella del file non esiste: ' + Copy(Value, Pos('=', Value) + 1, MaxInt));
+        if PspIsUnder(FHandler.Root, Dir) then
+          raise Exception.Create('--db: il file deve stare fuori dalla radice delle pagine');
+        FHandler.Engine.Databases.Add(Copy(Value, 1, Pos('=', Value) - 1),
+          Dir + '/' + ExtractFileName(Copy(Value, Pos('=', Value) + 1, MaxInt)));
+      end;
     end
     else if Name = 'uploads' then
     begin

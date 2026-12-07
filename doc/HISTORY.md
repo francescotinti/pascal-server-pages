@@ -4,6 +4,37 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### `Response.Flush`, PostgreSQL e MySQL/MariaDB (richiesti dall'utente)
+- **`Response.Flush`** manda subito al browser ciò che la pagina ha scritto. Dopo il primo invio stato,
+  intestazioni, cookie, `Redirect`, `Clear`, `SendFile` e l'apertura di una sessione nuova sono un errore
+  (sono già partiti), come in ASP; una sessione aperta prima si continua a usare. La risposta esce senza
+  `Content-Length` e finisce con la chiusura della connessione; dietro nginx arriva a pezzi (provato).
+  Un errore dopo un `Flush` non può più diventare una pagina 500: la risposta si interrompe (con `--dev`
+  in coda c'è il dettaglio). Con `pspfcgi` `Flush` non fa nulla: tutto parte alla fine.
+- **Difetto corretto nel farlo**: fcl-web tiene il corpo della risposta come elenco di righe, e nel mandarlo
+  riscriveva i `CR LF` e aggiungeva un a-capo in fondo (`a\r\nb` usciva come `a\nb\n`). Ora il corpo esce
+  byte per byte.
+- **PostgreSQL e MySQL/MariaDB**: `--db=nome=postgres://utente:parola@host:porta/base` (o `mysql://…`), stesso
+  oggetto `DB`, stesse regole (solo parametri, niente apici). La parola d'ordine può stare nella variabile
+  `PSP_DB_<NOME>_PASSWORD`; un file di configurazione che la contiene ed è leggibile da altri dà un avviso.
+  Le librerie client (`libpq.so.5`, `libmysqlclient.so.21` o `libmariadb.so.3`) si caricano al primo uso:
+  chi non usa quei motori non deve averle.
+- **Difetto di SQLdb evitato**: con MySQL un parametro di testo a 16 bit viene incollato nell'istruzione
+  **senza apici né escape** (iniezione SQL). I testi passano come testo semplice convertito in UTF-8; c'è un
+  test con un valore ostile su ogni motore.
+- **Riuso delle connessioni** per i due motori di rete (fino a 8 inattive per base, chiuse dopo 30 secondi,
+  provate con una `select` se ferme da più di 3): PostgreSQL da 410 a 10 500 richieste/s, MariaDB da 3400 a
+  11 200. Una connessione su cui un'istruzione è fallita non si riusa; se il server della base viene
+  riavviato fallisce una sola pagina, poi si riparte (provato su entrambi).
+- **Query lente interrotte** su PostgreSQL (`statement_timeout`) e MariaDB (`max_statement_time`) al limite
+  di tempo della pagina. Su MySQL di Oracle si usa `max_execution_time`, che vale solo per le `select`.
+- Provato qui con PostgreSQL 18.6 e MariaDB 11.8.8 (server locali sotto `~/.cache/psp`, senza root), client
+  `libpq` 18 e `libmariadb` 3. **Non provato**: un server MySQL di Oracle e la sua libreria client;
+  connessioni cifrate (TLS); socket Unix.
+- Test: 86, verdi su entrambi gli interpreti; con `heaptrc` 0 blocchi non liberati usando i due motori e
+  `Flush`. I test sui server girano solo se `PSP_TEST_PG` / `PSP_TEST_MYSQL` / `PSP_TEST_MYSQL8` indicano
+  un indirizzo.
+
 ### Mostrare e far scaricare i file caricati
 - Mancava: i file si salvavano fuori dal sito ma nessuna pagina poteva rimandarli al browser.
 - `Response.SendFile(nome)` manda un file della cartella degli upload e termina la pagina;

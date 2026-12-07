@@ -57,7 +57,9 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   codice): `Application.Terminate` non sblocca la `accept` se `localhost` si risolve in `::1`; una `accept`
   interrotta da un segnale fa riaprire il socket; il FastCGI scrive l'indirizzo di ascolto con i byte
   invertiti (bind fallisce) e serve una sola connessione alla volta; SQLdb non regge la creazione di
-  connessioni da più thread insieme e ricodifica i parametri di testo come Latin-1; i file temporanei degli upload non
+  connessioni da più thread insieme, ricodifica i parametri di testo come Latin-1 e con MySQL incolla i
+  testi a 16 bit nell'istruzione senza escape; il corpo della risposta, tenuto come elenco di righe, perde
+  i `CR LF` e guadagna un a-capo finale; i file temporanei degli upload non
   vengono cancellati e hanno nomi prevedibili in `/tmp`.
 - **Limiti trovati su x86-64**:
   - le funzioni d'appoggio di una proprietà (`RegisterPropertyHelper`) vanno registrate subito dopo la
@@ -135,7 +137,8 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspengine.pas` — compila, tiene il bytecode in cache (ricompila se cambiano data di modifica al
   nanosecondo o dimensione), esegue con un contesto per richiesta; oggetti `Request`, `Response`, `Server`,
   `Session`; sessioni in memoria; limiti. Non dipende da fcl-web.
-- `src/pspdb.pas` — accesso ai dati (SQLite tramite SQLdb): registro delle basi e sessione per richiesta.
+- `src/pspdb.pas` — accesso ai dati tramite SQLdb (SQLite, PostgreSQL, MySQL/MariaDB): registro delle basi,
+  connessioni riusate, sessione per richiesta.
 - `src/pspmemlimit.pas` — tetto di memoria per thread, avvolgendo il gestore di memoria di FPC.
 - `src/psppaths.pas` — dal percorso della richiesta al file: pagina, file statico o niente.
 - `src/pspweb.pas` — gestione della richiesta sopra fcl-web (pagine, statici, errori, registro), comune a
@@ -146,7 +149,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
   produzione, dietro un proxy.
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
-- `tests/psptests.pas` — 83 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+- `tests/psptests.pas` — 86 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 
@@ -174,7 +177,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 | Oggetto | Membri |
 |---|---|
 | `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
-| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (un file caricato; termina la pagina), `Expires := minuti` (0 = `no-store`) |
+| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (un file caricato; termina la pagina), `Flush` (manda subito ciò che è scritto), `Expires := minuti` (0 = `no-store`) |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `UploadExists(nome)` |
 | `Session` | `Session['n']` in lettura e scrittura (stringhe, interi, reali, booleani), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
 | `DB` | `Prepare('base', sql)`, `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
@@ -208,7 +211,10 @@ immagini, PDF, testo, audio e video vengono mostrati, ogni altro tipo — HTML e
 scaricamento. Le pagine non possono leggere il contenuto dei file né elencarli: i nomi vanno tenuti nella
 base di dati. Tetto di dimensione: `--max-request`.
 
-**Dati**: basi SQLite definite all'avvio con `--db=NOME=FILE` (file fuori dalla radice; creato se manca).
+**Dati**: basi definite all'avvio: SQLite con `--db=NOME=FILE` (file fuori dalla radice; creato se manca),
+PostgreSQL con `--db=NOME=postgres://utente:parola@host:porta/base`, MySQL/MariaDB con `mysql://…` (parola
+d'ordine anche da `PSP_DB_<NOME>_PASSWORD`; librerie client caricate al primo uso; connessioni riusate fra
+le pagine; query lente interrotte al limite di tempo della pagina, su MySQL di Oracle solo le `select`).
 La pagina usa il nome: `DB.Prepare('nome', 'select … where x = :x')`, `DB.Param('x', v)`, poi `DB.Execute`
 oppure il ciclo `while not DB.EOF do … DB.Next`. Un'istruzione con un apice è rifiutata: i valori passano
 solo come parametri. Senza `BeginTransaction` ogni `Execute` è confermata subito; una transazione non
@@ -259,8 +265,11 @@ verso l'esterno) → 404.
 - `deploy/psp.service` installato come servizio di sistema (provate solo le restrizioni, su un servizio
   utente transitorio); Apache; socket Unix.
 - L'integrazione continua usa il Free Pascal di Ubuntu (3.2.2), qui c'è il 3.2.3.
-- `Response.Flush`, `global.asa`, basi di dati diverse da SQLite: vedi `ROADMAP.md`.
-- Una query lenta non è interrotta dal limite di tempo; la memoria usata da SQLite non conta nel tetto di
+- Un server MySQL di Oracle e la sua libreria client (provati MariaDB 11.8 e `libmariadb`); connessioni
+  cifrate verso la base; socket Unix. `Response.Flush` via `pspfcgi` non manda nulla prima della fine.
+- Con il riuso delle connessioni, ciò che una pagina imposta sulla connessione (`SET …`, tabelle
+  temporanee) può essere visto da una pagina successiva.
+- Su SQLite una query lenta non è interrotta dal limite di tempo; la memoria usata da SQLite non conta nel tetto di
   memoria della pagina.
 - Upload via `pspfcgi` (provato solo con `pspd`).
 - `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono, fino al limite di

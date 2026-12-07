@@ -14,11 +14,12 @@ un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pasca
 
 Stato: funzionante e provato dietro nginx (traduttore, cache, oggetti `Request`/`Response`/`Server`/
 `Session`/`Application`, inclusione di file, file statici, limiti di tempo e memoria, sessioni su file,
-arresto ordinato, upload di file, dati su SQLite). Nessun uso in produzione finora.
+arresto ordinato, upload di file, dati su SQLite, PostgreSQL e MySQL/MariaDB). Nessun uso in produzione finora.
 
 ## Compilare e provare
 
-Servono Free Pascal 3.2.x e SQLite con i file di sviluppo (`libsqlite3-dev` o `sqlite-devel`). `--fetch` scarica [Pascal Script](https://github.com/remobjects/pascalscript) al
+Servono Free Pascal 3.2.x e SQLite con i file di sviluppo (`libsqlite3-dev` o `sqlite-devel`). Per PostgreSQL e
+MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libmariadb3` o `libmysqlclient21`). `--fetch` scarica [Pascal Script](https://github.com/remobjects/pascalscript) al
 commit indicato in `pascalscript.version`, in `~/.cache/psp/pascalscript`, e applica la patch.
 
     ./build.sh --fetch

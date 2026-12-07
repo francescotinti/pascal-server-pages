@@ -9,7 +9,7 @@ uses
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
-  psppaths, pspserve;
+  psppaths, pspserve, pspdb;
 
 type
   TTranslateTest = class(TTestCase)
@@ -121,6 +121,9 @@ type
     procedure DbUnderThreads;
     procedure SessionAndApplicationKeepTypes;
     procedure SendFileOnlyFromUploads;
+    procedure FlushSendsPiecesAndFreezesHeaders;
+    procedure DbTargets;
+    procedure DbServers;
   end;
 
 { TTranslateTest }
@@ -2035,6 +2038,237 @@ begin
   {$endif}
   AssertEquals('True|False|False|False',
     Render('<%= Server.UploadExists(''foto.JPG'') %>|<%= Server.UploadExists(''manca.jpg'') %>|<%= Server.UploadExists(''../segreto.txt'') %>|<%= Server.UploadExists(''link.txt'') %>'));
+end;
+
+type
+  TFlushSink = class
+    Pieces: TStringList;
+    StatusAtFirst: Integer;
+    constructor Create;
+    destructor Destroy; override;
+    procedure Receive(Response: TPspResponse; const Chunk: string);
+  end;
+
+constructor TFlushSink.Create;
+begin
+  Pieces := TStringList.Create;
+end;
+
+destructor TFlushSink.Destroy;
+begin
+  Pieces.Free;
+  inherited;
+end;
+
+procedure TFlushSink.Receive(Response: TPspResponse; const Chunk: string);
+begin
+  if Pieces.Count = 0 then
+    StatusAtFirst := Response.StatusCode;
+  Pieces.Add(Chunk);
+end;
+
+procedure TEngineTest.FlushSendsPiecesAndFreezesHeaders;
+
+  function Run(const Source: string; Sink: TFlushSink; out Body: string): Boolean;
+  var
+    Req: TPspRequest;
+    Resp: TPspResponse;
+  begin
+    Result := True;
+    Body := '';
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    try
+      if Sink <> nil then
+        Resp.OnFlush := @Sink.Receive;
+      try
+        FEngine.RenderSource(Source, 'test.psp', Req, Resp);
+        Body := Resp.Body;
+      except
+        on E: EPspError do
+          Result := False;
+      end;
+    finally
+      Req.Free;
+      Resp.Free;
+    end;
+  end;
+
+var
+  Sink: TFlushSink;
+  Body: string;
+begin
+  Sink := TFlushSink.Create;
+  try
+    AssertTrue(Run('<% Response.Status := ''201 Created''; %>uno<% Response.Flush; %>due<% Response.Flush; Response.Flush; %>tre',
+      Sink, Body));
+    AssertEquals(3, Sink.Pieces.Count);
+    AssertEquals('uno', Sink.Pieces[0]);
+    AssertEquals('due', Sink.Pieces[1]);
+    AssertEquals('', Sink.Pieces[2]);
+    AssertEquals('il resto arriva alla fine', 'tre', Body);
+    AssertEquals(201, Sink.StatusAtFirst);
+    { dopo il primo invio intestazioni, cookie e sessione nuova non si toccano più }
+    AssertFalse(Run('a<% Response.Flush; Response.Status := ''404 Not Found''; %>', Sink, Body));
+    AssertFalse(Run('a<% Response.Flush; Response.AddHeader(''X-A'', ''b''); %>', Sink, Body));
+    AssertFalse(Run('a<% Response.Flush; Response.Cookies[''a''] := ''b''; %>', Sink, Body));
+    AssertFalse(Run('a<% Response.Flush; Response.Redirect(''/''); %>', Sink, Body));
+    AssertFalse(Run('a<% Response.Flush; Response.Clear; %>', Sink, Body));
+    AssertFalse(Run('a<% Response.Flush; Session[''a''] := 1; %>', Sink, Body));
+    { la sessione aperta prima si può usare anche dopo }
+    AssertTrue(Run('<% Session[''a''] := 1; Response.Flush; Session[''a''] := 2; %><%= Session[''a''] %>', Sink, Body));
+    AssertEquals('2', Body);
+    { il tetto dell'output conta anche ciò che è già partito }
+    FEngine.MaxOutputBytes := 1000;
+    AssertFalse(Run('<%! var i: Integer; %><% for i := 1 to 50 do begin Write(StringOfChar(''x'', 100)); Response.Flush; end; %>',
+      Sink, Body));
+  finally
+    Sink.Free;
+  end;
+  { senza chi riceve, Flush non fa nulla e la pagina resta intera e modificabile }
+  AssertTrue(Run('uno<% Response.Flush; Response.Status := ''404 Not Found''; %>due', nil, Body));
+  AssertEquals('unodue', Body);
+end;
+
+procedure TEngineTest.DbTargets;
+var
+  T: TPspDbTarget;
+
+  procedure Bad(const Target: string);
+  var
+    Raised: Boolean;
+  begin
+    Raised := False;
+    try
+      PspParseDbTarget('x', Target);
+    except
+      Raised := True;
+    end;
+    AssertTrue('da rifiutare: ' + Target, Raised);
+  end;
+
+begin
+  T := PspParseDbTarget('x', '/var/lib/psp/dati.sqlite');
+  AssertTrue(T.Kind = dkSqlite);
+  AssertEquals('/var/lib/psp/dati.sqlite', T.Database);
+  T := PspParseDbTarget('x', 'postgres://anna:s%40gr%3Ato@db.example:5433/negozio');
+  AssertTrue(T.Kind = dkPostgres);
+  AssertEquals('anna', T.User);
+  AssertEquals('s@gr:to', T.Password);
+  AssertEquals('db.example', T.Host);
+  AssertEquals(5433, T.Port);
+  AssertEquals('negozio', T.Database);
+  T := PspParseDbTarget('x', 'postgresql://anna:a@b@h/d');
+  AssertEquals('a@b', T.Password);
+  AssertEquals('h', T.Host);
+  AssertEquals(0, T.Port);
+  T := PspParseDbTarget('x', 'mariadb://u:p@127.0.0.1/d');
+  AssertTrue(T.Kind = dkMysql);
+  T := PspParseDbTarget('x', 'mysql://u:p@127.0.0.1:3306/d');
+  AssertTrue(T.Kind = dkMysql);
+  Bad('oracle://u:p@h/d');
+  Bad('postgres://h/d');
+  Bad('postgres://u:p@h');
+  Bad('postgres://u:p@h/');
+  Bad('postgres://u:p@h:porta/d');
+  Bad('postgres://u:p@h/d?sslmode=disable');
+  Bad('mysql://:p@h/d');
+  { un indirizzo sbagliato si scopre quando la base viene definita }
+  try
+    FEngine.Databases.Add('rotta', 'postgres://h/d');
+    Fail('indirizzo accettato');
+  except
+    on E: EAssertionFailedError do
+      raise;
+    on E: Exception do
+      ;
+  end;
+end;
+
+{ Gli stessi controlli su ogni server indicato dall'ambiente: PSP_TEST_PG, PSP_TEST_MYSQL,
+  PSP_TEST_MYSQL8 (un indirizzo come per --db; la base viene sporcata con la tabella psp_prova).
+  Senza variabili il test non prova nulla: SQLite è coperto dagli altri. }
+procedure TEngineTest.DbServers;
+const
+  Vars: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+  Hostile = 'Zoë 日本 😀 x'', 1); drop table psp_prova; -- \'' " \';
+var
+  V, Base: Integer;
+  Url, B, Got: string;
+  Started: QWord;
+
+  function Run(const Source, Param: string): string;
+  var
+    Req: TPspRequest;
+    Resp: TPspResponse;
+  begin
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    try
+      Req.Query.Add('t=' + Param);
+      FEngine.RenderSource(Source, 'test.psp', Req, Resp);
+      Result := Resp.Body;
+    finally
+      Req.Free;
+      Resp.Free;
+    end;
+  end;
+
+  function Fails(const Source: string): Boolean;
+  begin
+    Result := False;
+    try
+      Run(Source, '');
+    except
+      on E: EPspError do
+        Result := True;
+    end;
+  end;
+
+begin
+  for V := 0 to High(Vars) do
+  begin
+    Url := GetEnvironmentVariable(Vars[V]);
+    if Url = '' then
+      Continue;
+    B := 'b' + IntToStr(V);
+    { le connessioni rimaste dai server già provati non contano }
+    Base := FEngine.Databases.IdleCount;
+    FEngine.Databases.Add(B, Url);
+    Run('<% DB.Prepare(''' + B + ''', ''drop table if exists psp_prova''); DB.Execute; ' +
+      'DB.Prepare(''' + B + ''', ''create table psp_prova (id integer primary key, nome varchar(200), n integer, x double precision, d timestamp null)''); DB.Execute; %>', '');
+    { testo UTF-8 e ostile: entra ed esce identico, e resta un valore }
+    AssertEquals(Vars[V], '1',
+      Run('<% DB.Prepare(''' + B + ''', ''insert into psp_prova (id, nome, n, x, d) values (:id, :nome, :n, :x, :d)''); ' +
+        'DB.Param(''id'', 1); DB.Param(''nome'', Request.QueryString(''t'')); DB.Param(''n'', 41); DB.Param(''x'', 2.5); DB.ParamNull(''d''); %><%= DB.Execute %>', Hostile));
+    Got := Run('<% DB.Prepare(''' + B + ''', ''select nome, char_length(nome) as lung, n, x, d from psp_prova where id = :id''); DB.Param(''id'', 1); ' +
+      'Write(DB.Field(''nome'') + ''|'' + DB.Field(''lung'') + ''|'' + IntToStr(DB.FieldInt(''n'') + 1) + ''|'' + FormatFloat(''0.00'', DB.FieldFloat(''x'')) + ''|''); ' +
+      'Write(DB.FieldIsNull(''d'')); Write(''|'' + DB.FieldName(1)); DB.Next; Write(''|''); Write(DB.EOF); %>', '');
+    AssertEquals(Vars[V], Hostile + '|' + IntToStr(Length(UTF8Decode(Hostile)) - 1) + '|42|2.50|True|nome|True', Got);
+    { la connessione resta aperta per la pagina successiva, una sola }
+    AssertEquals(Vars[V] + ' riuso', Base + 1, FEngine.Databases.IdleCount);
+    { transazioni: annullata, confermata, lasciata aperta (= annullata a fine pagina) }
+    Run('<% DB.BeginTransaction(''' + B + '''); DB.Prepare(''' + B + ''', ''insert into psp_prova (id, nome) values (:id, :n)''); DB.Param(''id'', 2); DB.Param(''n'', ''a''); DB.Execute; DB.Rollback(''' + B + '''); ' +
+      'DB.BeginTransaction(''' + B + '''); DB.Prepare(''' + B + ''', ''insert into psp_prova (id, nome) values (:id, :n)''); DB.Param(''id'', 3); DB.Param(''n'', ''b''); DB.Execute; DB.Commit(''' + B + '''); ' +
+      'DB.BeginTransaction(''' + B + '''); DB.Prepare(''' + B + ''', ''insert into psp_prova (id, nome) values (:id, :n)''); DB.Param(''id'', 4); DB.Param(''n'', ''c''); DB.Execute; %>', '');
+    AssertEquals(Vars[V] + ' transazioni', '1,3,',
+      Run('<% DB.Prepare(''' + B + ''', ''select id from psp_prova order by id''); while not DB.EOF do begin Write(DB.Field(''id'') + '',''); DB.Next; end; %>', ''));
+    AssertEquals(Vars[V] + ' riuso dopo le transazioni', Base + 1, FEngine.Databases.IdleCount);
+    { un'istruzione fallita: errore della pagina, la connessione non si riusa, la successiva va }
+    AssertTrue(Vars[V], Fails('<% DB.Prepare(''' + B + ''', ''select * from psp_non_esiste''); Write(DB.EOF); %>'));
+    AssertEquals(Vars[V] + ' scartata dopo un errore', Base, FEngine.Databases.IdleCount);
+    AssertEquals(Vars[V], '2', Run('<% DB.Prepare(''' + B + ''', ''select count(*) as c from psp_prova''); %><%= DB.Field(''c'') %>', ''));
+    { una query lenta è interrotta dal server della base entro il limite di tempo della pagina }
+    FEngine.TimeLimitMs := 700;
+    Started := GetTickCount64;
+    if V = 0 then
+      AssertTrue(Vars[V], Fails('<% DB.Prepare(''' + B + ''', ''select pg_sleep(6)''); Write(DB.EOF); %>'))
+    else
+      AssertTrue(Vars[V], Fails('<% DB.Prepare(''' + B + ''', ''select sleep(6)''); Write(DB.EOF); Write(DB.Field(''sleep(6)'')); %>'));
+    AssertTrue(Vars[V] + ': la query lenta non è stata interrotta', GetTickCount64 - Started < 4000);
+    FEngine.TimeLimitMs := 5000;
+    Run('<% DB.Prepare(''' + B + ''', ''drop table psp_prova''); DB.Execute; %>', '');
+  end;
 end;
 
 var

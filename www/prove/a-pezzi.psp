@@ -1,0 +1,11 @@
+<%! var I, N: Integer; T: Double; %><%
+  { Manda la pagina un pezzo alla volta: senza Flush arriverebbe tutta insieme dopo tre secondi. }
+  Response.ContentType := 'text/plain; charset=utf-8';
+  for I := 1 to 3 do
+  begin
+    Write('pezzo ' + IntToStr(I) + #10);
+    Response.Flush;
+    T := Now;
+    while (Now - T) * 86400 < 1 do N := N + 1;
+  end;
+%>fine

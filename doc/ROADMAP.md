@@ -37,7 +37,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Inclusione di una pagina in un'altra (`<!--#include file="…"-->` e `virtual`), con posizioni degli errori corrette
   attraverso i file e invalidazione della cache quando cambia un file incluso.
 - ✅ `Response.Finish` (il `Response.End` di ASP), `Response.Expires`.
-- ⬜ `Response.Buffer`/`Flush` (oggi l'output parte tutto alla fine).
+- ✅ `Response.Flush` (con `pspd`; con `pspfcgi` non fa nulla). ⬜ `Response.Buffer`.
 - ✅ Cookie con scadenza e `HttpOnly`: `Response.SetCookie`. ⬜ Percorso e dominio.
 - ✅ `Server.URLDecode`. ⬜ `Server.MapPath` (serve solo quando ci sarà accesso ai file, fase 5).
 - ✅ `Application['n']`: valori condivisi fra tutte le richieste, con `Lock`/`Unlock` e tetto di 1 MB.
@@ -63,9 +63,9 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 ## Fase 5 — Dati
 - ✅ SQLite dalle pagine (oggetto `DB`), **solo** con query parametrizzate e con basi definite nella
   configurazione del server, mai nella pagina.
-- ⬜ PostgreSQL e MySQL/MariaDB (SQLdb li ha; richiedono le rispettive librerie e una base di prova).
-- ⬜ Basi in sola lettura; riuso delle connessioni fra richieste; interruzione di una query lenta (oggi il
-  limite di tempo non ferma una query in corso).
+- ✅ PostgreSQL e MySQL/MariaDB (`--db=nome=postgres://…` o `mysql://…`), con riuso delle connessioni e
+  interruzione delle query lente. ⬜ Provare un server MySQL di Oracle; TLS; socket Unix.
+- ⬜ Basi in sola lettura; interruzione di una query lenta su SQLite.
 - ⬜ Lettura di file di dati in una cartella dedicata, sotto controllo del server.
 - ⬜ Chiamate HTTP in uscita verso un elenco di host ammessi (da valutare se serve).
 

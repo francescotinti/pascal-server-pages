@@ -8,7 +8,7 @@ unit pspweb;
 interface
 
 uses
-  SysUtils, Classes, SyncObjs, httpdefs, psptranslate, pspengine, psppaths;
+  SysUtils, Classes, SyncObjs, httpdefs, httpprotocol, psptranslate, pspengine, psppaths;
 
 type
   TPspWebHandler = class
@@ -36,6 +36,9 @@ type
     MaxFields: Integer;
     { Arresto in corso: le nuove richieste ricevono 503. }
     Stopping: Boolean;
+    { Vero se il server sotto sa mandare la risposta a pezzi (quello HTTP di pspd sì, FastCGI
+      no): solo allora Response.Flush manda davvero; altrimenti tutto parte alla fine. }
+    Streaming: Boolean;
     { ARoot deve esistere. Il motore è creato e posseduto dal gestore. }
     constructor Create(const ARoot: string);
     destructor Destroy; override;
@@ -54,6 +57,15 @@ uses
 
 type
   TRequestAccess = class(TRequest);
+
+{ Il corpo della risposta, byte per byte. Non si usa Response.Content: fcl-web lo tiene come
+  elenco di righe e nel mandarlo aggiunge un a-capo in fondo e riscrive i CR LF (verificato:
+  "a\r\nb" usciva come "a\nb\n"), il che rovina tutto ciò che non è testo a righe. }
+procedure SetBody(Response: TResponse; const Bytes: string);
+begin
+  Response.FreeContentStream := True;
+  Response.ContentStream := TStringStream.Create(Bytes);
+end;
 
 { ---------- file temporanei degli upload ----------
 
@@ -224,8 +236,8 @@ procedure TPspWebHandler.SendError(AResponse: TResponse; ACode: Integer; const A
 begin
   AResponse.Code := ACode;
   AResponse.ContentType := 'text/html; charset=utf-8';
-  AResponse.Content := '<!DOCTYPE html><meta charset="utf-8"><title>' + PspHtmlEncode(ATitle) +
-    '</title><h1>' + PspHtmlEncode(ATitle) + '</h1><pre>' + PspHtmlEncode(ADetail) + '</pre>';
+  SetBody(AResponse, '<!DOCTYPE html><meta charset="utf-8"><title>' + PspHtmlEncode(ATitle) +
+    '</title><h1>' + PspHtmlEncode(ATitle) + '</h1><pre>' + PspHtmlEncode(ADetail) + '</pre>');
 end;
 
 procedure TPspWebHandler.ServeStatic(const FileName, Mime: string; ARequest: TRequest;
@@ -266,9 +278,96 @@ begin
   AResponse.FreeContentStream := True;
 end;
 
-{ Esegue una pagina e ne copia il risultato nella risposta. BaseCode è lo stato di partenza
+type
+  TResponseAccess = class(TResponse);
+
+type
+  { Porta il risultato di una pagina nella risposta di fcl-web: stato, intestazioni e cookie una
+    volta sola (alla fine, o al primo Response.Flush), poi il contenuto. }
+  TPageOutput = class
+    Response: TResponse;
+    Secure: Boolean;
+    HeadDone: Boolean;
+    procedure ApplyHead(Resp: TPspResponse);
+    procedure Flush(Resp: TPspResponse; const Chunk: string);
+    procedure SendPiece(const Chunk: string; Last: Boolean);
+  end;
+
+procedure TPageOutput.ApplyHead(Resp: TPspResponse);
+var
+  Cookie: TCookie;
+  I, Days: Integer;
+  Opt: string;
+begin
+  if HeadDone then
+    Exit;
+  HeadDone := True;
+  Response.Code := Resp.StatusCode;
+  Response.CodeText := Resp.StatusText;
+  Response.ContentType := Resp.ContentType;
+  for I := 0 to Resp.Headers.Count - 1 do
+    Response.SetCustomHeader(Resp.Headers.Names[I], Resp.Headers.ValueFromIndex[I]);
+  for I := 0 to Resp.Cookies.Count - 1 do
+  begin
+    Cookie := Response.Cookies.Add;
+    Cookie.Name := Resp.Cookies.Names[I];
+    Cookie.Value := Resp.Cookies.ValueFromIndex[I];
+    Cookie.Path := '/';
+    Cookie.Secure := Secure;
+    { opzioni di Response.SetCookie: "giorni,httpOnly" }
+    Opt := Resp.CookieOptions.Values[Cookie.Name];
+    if Opt <> '' then
+    begin
+      Days := StrToIntDef(Copy(Opt, 1, Pos(',', Opt) - 1), 0);
+      if Days > 0 then
+        Cookie.Expires := LocalTimeToUniversal(Now) + Days;  { fcl-web la scrive come GMT }
+      Cookie.HttpOnly := Copy(Opt, Pos(',', Opt) + 1, 1) = '1';
+      Cookie.SameSite := ssLax;
+    end;
+  end;
+  if Resp.NewSessionId <> '' then
+  begin
+    Cookie := Response.Cookies.Add;
+    Cookie.Name := PspSessionCookie;
+    Cookie.Value := Resp.NewSessionId;
+    Cookie.Path := '/';
+    Cookie.HttpOnly := True;
+    Cookie.SameSite := ssLax;
+    Cookie.Secure := Secure;
+  end;
+end;
+
+{ Un pezzo di pagina mandato subito. La lunghezza totale non si conosce: niente Content-Length,
+  la fine della risposta è la chiusura della connessione (il server di fcl-web la chiude comunque
+  dopo ogni richiesta). }
+procedure TPageOutput.SendPiece(const Chunk: string; Last: Boolean);
+begin
+  SetBody(Response, Chunk);
+  if not Response.HeadersSent then
+  begin
+    Response.SetHeader(hhContentLength, '');
+    Response.SetCustomHeader('Connection', 'close');
+    { nginx, se c'è, non deve trattenere i pezzi per mandarli tutti insieme }
+    Response.SetCustomHeader('X-Accel-Buffering', 'no');
+    Response.SendHeaders;
+  end;
+  if Last then
+    Response.SendContent
+  else if Chunk <> '' then
+    TResponseAccess(Response).DoSendContent;
+end;
+
+procedure TPageOutput.Flush(Resp: TPspResponse; const Chunk: string);
+begin
+  ApplyHead(Resp);
+  SendPiece(Chunk, False);
+end;
+
+{ Esegue una pagina e ne porta il risultato nella risposta. BaseCode è lo stato di partenza
   (200, oppure 404/500 per le pagine d'errore): la pagina può cambiarlo. Se la pagina fallisce
-  restituisce falso senza toccare la risposta; PageError dice se l'errore è della pagina. }
+  restituisce falso senza toccare la risposta; PageError dice se l'errore è della pagina.
+  Eccezione: se la pagina fallisce dopo un Response.Flush la risposta è già in viaggio e non si
+  può più sostituire con una pagina d'errore: si chiude lì (vero, con ErrText per il registro). }
 function TPspWebHandler.RenderPage(const Page, PathInfo: string; ARequest: TRequest;
   AResponse: TResponse; BaseCode: Integer; const BaseText: string; out ErrText: string;
   out PageError: Boolean): Boolean;
@@ -276,21 +375,20 @@ var
   Req: TPspRequest;
   Resp: TPspResponse;
   Adapter: THeaderAdapter;
-  Cookie: TCookie;
+  Output: TPageOutput;
   I: Integer;
-  Secure: Boolean;
-  Opt: string;
-  Days: Integer;
 begin
   Result := False;
   PageError := False;
   ErrText := '';
-  { Secure solo se un proxy fidato dichiara che il client è arrivato in HTTPS }
-  Secure := TrustProxy and (LowerCase(ARequest.GetCustomHeader('X-Forwarded-Proto')) = 'https');
   Req := TPspRequest.Create;
   Resp := TPspResponse.Create;
   Adapter := THeaderAdapter.Create;
+  Output := TPageOutput.Create;
   try
+    Output.Response := AResponse;
+    { Secure solo se un proxy fidato dichiara che il client è arrivato in HTTPS }
+    Output.Secure := TrustProxy and (LowerCase(ARequest.GetCustomHeader('X-Forwarded-Proto')) = 'https');
     Adapter.Request := ARequest;
     Req.Method := ARequest.Method;
     Req.URL := ARequest.URL;
@@ -307,72 +405,57 @@ begin
         ARequest.Files[I].ContentType, ARequest.Files[I].LocalFileName, ARequest.Files[I].Size);
     Resp.StatusCode := BaseCode;
     Resp.StatusText := BaseText;
+    if Streaming then
+      Resp.OnFlush := @Output.Flush;
     try
       FEngine.Render(Page, Req, Resp);
-      AResponse.Code := Resp.StatusCode;
-      AResponse.CodeText := Resp.StatusText;
-      AResponse.ContentType := Resp.ContentType;
-      for I := 0 to Resp.Headers.Count - 1 do
-        AResponse.SetCustomHeader(Resp.Headers.Names[I], Resp.Headers.ValueFromIndex[I]);
-      for I := 0 to Resp.Cookies.Count - 1 do
-      begin
-        Cookie := AResponse.Cookies.Add;
-        Cookie.Name := Resp.Cookies.Names[I];
-        Cookie.Value := Resp.Cookies.ValueFromIndex[I];
-        Cookie.Path := '/';
-        Cookie.Secure := Secure;
-        { opzioni di Response.SetCookie: "giorni,httpOnly" }
-        Opt := Resp.CookieOptions.Values[Cookie.Name];
-        if Opt <> '' then
-        begin
-          Days := StrToIntDef(Copy(Opt, 1, Pos(',', Opt) - 1), 0);
-          if Days > 0 then
-            Cookie.Expires := LocalTimeToUniversal(Now) + Days;  { fcl-web la scrive come GMT }
-          Cookie.HttpOnly := Copy(Opt, Pos(',', Opt) + 1, 1) = '1';
-          Cookie.SameSite := ssLax;
-        end;
-      end;
-      if Resp.NewSessionId <> '' then
-      begin
-        Cookie := AResponse.Cookies.Add;
-        Cookie.Name := PspSessionCookie;
-        Cookie.Value := Resp.NewSessionId;
-        Cookie.Path := '/';
-        Cookie.HttpOnly := True;
-        Cookie.SameSite := ssLax;
-        Cookie.Secure := Secure;
-      end;
-      if Resp.SendFilePath <> '' then
-      begin
-        { Response.SendFile: il file degli upload, dallo stream. Il nome è già ristretto a
-          lettere, cifre, punto e trattini: può stare nell'intestazione così com'è. }
-        AResponse.SetCustomHeader('X-Content-Type-Options', 'nosniff');
-        if Resp.SendFileInline then
-          AResponse.SetCustomHeader('Content-Disposition', 'inline; filename="' + Resp.SendFileName + '"')
-        else
-          AResponse.SetCustomHeader('Content-Disposition', 'attachment; filename="' + Resp.SendFileName + '"');
-        AResponse.ContentStream := TFileStream.Create(Resp.SendFilePath, fmOpenRead or fmShareDenyNone);
-        AResponse.FreeContentStream := True;
-      end
+      if Resp.Flushed then
+        Output.SendPiece(Resp.Body, True)
       else
-        AResponse.Content := Resp.Body;
+      begin
+        Output.ApplyHead(Resp);
+        if Resp.SendFilePath <> '' then
+        begin
+          { Response.SendFile: il file degli upload, dallo stream. Il nome è già ristretto a
+            lettere, cifre, punto e trattini: può stare nell'intestazione così com'è. }
+          AResponse.SetCustomHeader('X-Content-Type-Options', 'nosniff');
+          if Resp.SendFileInline then
+            AResponse.SetCustomHeader('Content-Disposition', 'inline; filename="' + Resp.SendFileName + '"')
+          else
+            AResponse.SetCustomHeader('Content-Disposition', 'attachment; filename="' + Resp.SendFileName + '"');
+          AResponse.ContentStream := TFileStream.Create(Resp.SendFilePath, fmOpenRead or fmShareDenyNone);
+          AResponse.FreeContentStream := True;
+        end
+        else
+          SetBody(AResponse, Resp.Body);
+      end;
       Result := True;
     except
-      on E: EPspError do
-      begin
-        PageError := True;
-        ErrText := StringReplace(E.Message, FRoot + '/', '', []);
-        if not Quiet then
-          WriteLn(StdErr, E.Message);
-      end;
       on E: Exception do
       begin
-        ErrText := E.ClassName + ': ' + E.Message;
+        PageError := E is EPspError;
+        if PageError then
+          ErrText := StringReplace(E.Message, FRoot + '/', '', [])
+        else
+          ErrText := E.ClassName + ': ' + E.Message;
         if not Quiet then
-          WriteLn(StdErr, ErrText);
+          WriteLn(StdErr, E.Message);
+        if Resp.Flushed and AResponse.HeadersSent and not AResponse.ContentSent then
+        begin
+          try
+            if DevMode and PageError then
+              Output.SendPiece(#10'<pre>' + PspHtmlEncode(ErrText) + '</pre>', True)
+            else
+              Output.SendPiece('', True);
+          except
+            { il client se n'è andato: non c'è più nessuno a cui dirlo }
+          end;
+          Result := True;
+        end;
       end;
     end;
   finally
+    Output.Free;
     Adapter.Free;
     Req.Free;
     Resp.Free;
