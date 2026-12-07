@@ -60,8 +60,11 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Sessioni su file (`--sessions`), per sopravvivere al riavvio.
 
 ## Fase 5 — Dati
-- ⬜ Accesso a database dalle pagine tramite SQLdb, **solo** con query parametrizzate e con connessioni
-  definite nella configurazione del server, mai nella pagina.
+- ✅ SQLite dalle pagine (oggetto `DB`), **solo** con query parametrizzate e con basi definite nella
+  configurazione del server, mai nella pagina.
+- ⬜ PostgreSQL e MySQL/MariaDB (SQLdb li ha; richiedono le rispettive librerie e una base di prova).
+- ⬜ Basi in sola lettura; riuso delle connessioni fra richieste; interruzione di una query lenta (oggi il
+  limite di tempo non ferma una query in corso).
 - ⬜ Lettura di file di dati in una cartella dedicata, sotto controllo del server.
 - ⬜ Chiamate HTTP in uscita verso un elenco di host ammessi (da valutare se serve).
 

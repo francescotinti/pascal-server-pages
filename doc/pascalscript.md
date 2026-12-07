@@ -56,7 +56,8 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
 - **Difetti di fcl-web 3.2.3 aggirati** (in `pspd.pas`, `pspfcgi.pas`, `pspserve.pas`, con il motivo nel
   codice): `Application.Terminate` non sblocca la `accept` se `localhost` si risolve in `::1`; una `accept`
   interrotta da un segnale fa riaprire il socket; il FastCGI scrive l'indirizzo di ascolto con i byte
-  invertiti (bind fallisce) e serve una sola connessione alla volta; i file temporanei degli upload non
+  invertiti (bind fallisce) e serve una sola connessione alla volta; SQLdb non regge la creazione di
+  connessioni da più thread insieme e ricodifica i parametri di testo come Latin-1; i file temporanei degli upload non
   vengono cancellati e hanno nomi prevedibili in `/tmp`.
 - **Limiti trovati su x86-64**:
   - le funzioni d'appoggio di una proprietà (`RegisterPropertyHelper`) vanno registrate subito dopo la
@@ -125,7 +126,7 @@ riga di comando prevale; esempio in `deploy/psp.ini`), `--sessions=FILE` (sessio
 e all'arresto, ricaricate all'avvio), `--root`, `--port`, `--dev` (mostra
 al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
 `--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64), `--max-request=KB` (default 1024),
-`--max-fields=N` (default 1000), `--uploads=CARTELLA`, `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
+`--max-fields=N` (default 1000), `--uploads=CARTELLA`, `--db=NOME=FILE` (ripetibile), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
 il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richiesta).
 
 **Cosa c'è**
@@ -134,6 +135,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspengine.pas` — compila, tiene il bytecode in cache (ricompila se cambiano data di modifica al
   nanosecondo o dimensione), esegue con un contesto per richiesta; oggetti `Request`, `Response`, `Server`,
   `Session`; sessioni in memoria; limiti. Non dipende da fcl-web.
+- `src/pspdb.pas` — accesso ai dati (SQLite tramite SQLdb): registro delle basi e sessione per richiesta.
 - `src/pspmemlimit.pas` — tetto di memoria per thread, avvolgendo il gestore di memoria di FPC.
 - `src/psppaths.pas` — dal percorso della richiesta al file: pagina, file statico o niente.
 - `src/pspweb.pas` — gestione della richiesta sopra fcl-web (pagine, statici, errori, registro), comune a
@@ -144,7 +146,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
   produzione, dietro un proxy.
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
-- `tests/psptests.pas` — 75 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+- `tests/psptests.pas` — 80 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 
@@ -160,7 +162,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
   cambia, la pagina si ricompila. Una direttiva scritta male è un errore di traduzione, non testo.
 - Regole da sapere scrivendo una pagina:
   - **tutto ciò che viene dalla richiesta va scritto con `<%= Server.HTMLEncode(x) %>`**: non c'è codifica
-    automatica;
+    automatica (vale anche per ciò che si rilegge dalla base di dati);
   - ogni istruzione di un blocco finisce con `;` (il traduttore non lo aggiunge);
   - un `if`/`for` che attraversa dell'HTML vuole `begin … end`:
     `<% if x then begin %>…<% end else begin %>…<% end; %>`;
@@ -175,6 +177,7 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 | `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `Expires := minuti` (0 = `no-store`) |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)` |
 | `Session` | `Session['n']` in lettura e scrittura (stringhe), `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
+| `DB` | `Prepare('base', sql)`, `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
 | `Application` | `Application['n']` in lettura e scrittura (stringhe, 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
 
 In più `Write(x)`, forma breve di `Response.Write(x)`, e le funzioni `Now`, `Date`, `FormatDateTime(f, d)`,
@@ -202,6 +205,13 @@ cartella data con `--uploads=CARTELLA`, che deve stare fuori dalla radice. Nomi 
 (`FileName`) è testo dell'utente: si scrive con `HTMLEncode` e non si usa come nome di file — per quello c'è
 `SafeFileName`. Le pagine non possono rileggere i file salvati: per servirli serve una `location` di nginx
 su quella cartella. Tetto di dimensione: `--max-request`.
+
+**Dati**: basi SQLite definite all'avvio con `--db=NOME=FILE` (file fuori dalla radice; creato se manca).
+La pagina usa il nome: `DB.Prepare('nome', 'select … where x = :x')`, `DB.Param('x', v)`, poi `DB.Execute`
+oppure il ciclo `while not DB.EOF do … DB.Next`. Un'istruzione con un apice è rifiutata: i valori passano
+solo come parametri. Senza `BeginTransaction` ogni `Execute` è confermata subito; una transazione non
+chiusa viene annullata a fine pagina. Un'istruzione alla volta per pagina (una nuova `Prepare` chiude la
+precedente).
 
 **Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se ci sono, sostituiscono le risposte
 generiche (con `--dev` il dettaglio dell'errore ha la precedenza). Ricevono la richiesta originale:
@@ -243,7 +253,9 @@ verso l'esterno) → 404.
 - `deploy/psp.service` installato come servizio di sistema (provate solo le restrizioni, su un servizio
   utente transitorio); Apache; socket Unix.
 - L'integrazione continua usa il Free Pascal di Ubuntu (3.2.2), qui c'è il 3.2.3.
-- `Response.Flush`, `global.asa`, accesso ai dati: vedi `ROADMAP.md`.
+- `Response.Flush`, `global.asa`, basi di dati diverse da SQLite: vedi `ROADMAP.md`.
+- Una query lenta non è interrotta dal limite di tempo; la memoria usata da SQLite non conta nel tetto di
+  memoria della pagina.
 - Upload via `pspfcgi` (provato solo con `pspd`).
 - `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono, fino al limite di
   tempo di quella pagina (5 s): l'attesa non è contata nel loro limite di tempo se avviene dentro la chiamata.

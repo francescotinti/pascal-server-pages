@@ -10,5 +10,5 @@ var
   <title><%= Server.HTMLEncode(Titolo) %></title>
 </head>
 <body>
-  <nav><a href="/">Inizio</a> · <a href="/saluto.psp">Form e sessione</a> · <a href="/contatore.psp">Contatore</a></nav>
+  <nav><a href="/">Inizio</a> · <a href="/saluto.psp">Form e sessione</a> · <a href="/contatore.psp">Contatore</a> · <a href="/carica.psp">Caricare un file</a> · <a href="/messaggi.psp">Messaggi</a></nav>
   <h1><%= Server.HTMLEncode(Titolo) %></h1>

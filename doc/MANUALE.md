@@ -153,6 +153,55 @@ I file finiscono nella cartella scelta da chi amministra il server (`--uploads`)
 non può decidere dove scrivere, né sovrascrivere, né rileggere ciò che ha salvato. Il nome non può finire in
 `.psp` o `.inc`. Esempio completo: `www/carica.psp`.
 
+## Leggere e scrivere dati
+
+Le basi di dati (SQLite) le definisce chi amministra il server, dando a ciascuna un nome
+(`--db=messaggi=/var/lib/psp/messaggi.sqlite`). La pagina usa quel nome.
+
+```
+<%
+  DB.Prepare('messaggi', 'select autore, testo from messaggi where autore = :chi order by id desc');
+  DB.Param('chi', Request.QueryString('autore'));
+  while not DB.EOF do
+  begin
+%>
+  <li><%= Server.HTMLEncode(DB.Field('autore')) %>: <%= Server.HTMLEncode(DB.Field('testo')) %></li>
+<%
+    DB.Next;
+  end;
+%>
+```
+
+```
+<%
+  DB.Prepare('messaggi', 'insert into messaggi (autore, testo) values (:autore, :testo)');
+  DB.Param('autore', Request.Form('autore'));
+  DB.Param('testo', Request.Form('testo'));
+  DB.Execute;
+%>
+```
+
+| | |
+|---|---|
+| `DB.Prepare('base', sql)` | prepara un'istruzione; chiude quella precedente |
+| `DB.Param('nome', valore)` | valore di `:nome`: stringa, intero, reale, booleano (salvato come 0/1) |
+| `DB.ParamNull('nome')` | `:nome` vale NULL |
+| `DB.Execute` | esegue insert, update, delete…; restituisce quante righe ha toccato |
+| `DB.EOF`, `DB.Next` | scorrono le righe di una select (la prima chiamata la esegue) |
+| `DB.Field('col')`, `DB.FieldInt('col')`, `DB.FieldFloat('col')` | valore della colonna nella riga corrente |
+| `DB.FieldIsNull('col')` | vero se la colonna è NULL (`Field` darebbe `''`) |
+| `DB.FieldCount`, `DB.FieldName(i)` | colonne del risultato, da 1 |
+| `DB.BeginTransaction('base')`, `DB.Commit('base')`, `DB.Rollback('base')` | più istruzioni che valgono tutte o nessuna |
+
+Tre cose da sapere:
+
+- **I valori si passano sempre con `:nome` e `DB.Param`.** Un'istruzione SQL che contiene un apice (`'`) viene
+  rifiutata: scrivere `'… where nome = ''' + x + ''''` non è possibile, ed è voluto.
+- **Ciò che si rilegge dalla base è ancora testo dell'utente**: va scritto con `Server.HTMLEncode`.
+- Una transazione aperta e non confermata viene annullata quando la pagina finisce, anche per un errore.
+
+Esempio completo: `www/messaggi.psp`.
+
 ## Form sicuri
 
 Ogni form che modifica qualcosa porta un campo nascosto con il token della sessione, e la pagina che lo riceve
@@ -192,7 +241,7 @@ Senza questo controllo una pagina di un altro sito può far inviare il form al b
 - **Eccezioni:** `try … except … end`, `try … finally … end`, `RaiseException`, `ExceptionToString`.
 
 Non esistono, e non si possono chiamare: funzioni per file, processi o rete. Uno script vede solo ciò che è
-elencato qui.
+elencato in questo manuale.
 
 ## Limiti
 
@@ -219,4 +268,5 @@ Senza `--dev` il visitatore vede un 500 generico e il dettaglio va nel registro 
 | `Response.Cookies("n") = "v"` | `Response.Cookies['n'] := 'v'` |
 | `<% If x Then %>…<% End If %>` | `<% if x then begin %>…<% end; %>` |
 | valori di ogni tipo in `Session` | solo stringhe |
+| `ADODB.Connection`, `Recordset` | oggetto `DB`, solo con parametri |
 | `Server.CreateObject`, `Server.MapPath`, accesso ai file | non disponibili |

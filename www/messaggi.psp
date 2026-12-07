@@ -1,0 +1,69 @@
+<%!
+{ Un libro degli ospiti su SQLite. Il server va avviato con --db=messaggi=/percorso/messaggi.sqlite
+  (il file sta fuori dal sito; se manca viene creato). }
+var
+  Pronta: Boolean;
+  Autore, Testo, Avviso: string;
+%><%
+  Titolo := 'Messaggi';
+  Avviso := '';
+  Pronta := True;
+  try
+    DB.Prepare('messaggi', 'create table if not exists messaggi (id integer primary key, ' +
+      'quando text not null, autore text not null, testo text not null)');
+    DB.Execute;
+  except
+    Pronta := False;
+  end;
+
+  if Pronta and (Request.ServerVariables('REQUEST_METHOD') = 'POST') then
+  begin
+    if not Session.CheckCsrf(Request.Form('token')) then
+    begin
+      Response.Status := '403 Forbidden';
+      Write('Richiesta non valida.');
+      Response.Finish;
+    end;
+    Autore := Trim(Request.Form('autore'));
+    Testo := Trim(Request.Form('testo'));
+    if (Autore = '') or (Testo = '') or (Utf8Length(Autore) > 40) or (Utf8Length(Testo) > 500) then
+      Avviso := 'Servono un nome (al più 40 caratteri) e un messaggio (al più 500).'
+    else
+    begin
+      { I valori entrano solo come parametri: mai incollati nel testo dell'SQL. }
+      DB.Prepare('messaggi', 'insert into messaggi (quando, autore, testo) values (:quando, :autore, :testo)');
+      DB.Param('quando', FormatDateTime('yyyy-mm-dd hh":"nn', Now));
+      DB.Param('autore', Autore);
+      DB.Param('testo', Testo);
+      DB.Execute;
+      { dopo un POST riuscito si rimanda alla pagina: ricaricare non reinvia il form }
+      Response.Redirect('messaggi.psp');
+    end;
+  end;
+%><!--#include file="parti/testa.inc"-->
+<% if not Pronta then begin %>
+  <p>Questa pagina ha bisogno di una base di dati: avvia il server con
+     <code>--db=messaggi=/percorso/messaggi.sqlite</code>.</p>
+<% end else begin %>
+  <% if Avviso <> '' then begin %><p><strong><%= Server.HTMLEncode(Avviso) %></strong></p><% end; %>
+  <form method="post">
+    <input type="hidden" name="token" value="<%= Session.CsrfToken %>">
+    <p><input name="autore" placeholder="Il tuo nome" maxlength="40">
+       <input name="testo" placeholder="Messaggio" maxlength="500" size="40">
+       <button>Invia</button></p>
+  </form>
+  <ul>
+<%
+    DB.Prepare('messaggi', 'select quando, autore, testo from messaggi order by id desc limit :quanti');
+    DB.Param('quanti', 20);
+    while not DB.EOF do
+    begin
+%>    <li><small><%= Server.HTMLEncode(DB.Field('quando')) %></small>
+        <strong><%= Server.HTMLEncode(DB.Field('autore')) %></strong>:
+        <%= Server.HTMLEncode(DB.Field('testo')) %></li>
+<%
+      DB.Next;
+    end;
+%>  </ul>
+<% end; %>
+<!--#include file="parti/piede.inc"-->

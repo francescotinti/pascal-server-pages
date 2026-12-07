@@ -14,7 +14,7 @@ const
   PspOptionsHelp =
     '[--config=FILE] [--root=CARTELLA] [--port=N] [--dev] [--no-cache] [--quiet] ' +
     '[--time-limit=MS] [--memory-limit=MB] [--max-request=KB] [--max-fields=N] ' +
-    '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA]';
+    '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--db=NOME=FILE ...]';
 
 type
   TPspStopProc = procedure of object;
@@ -131,6 +131,10 @@ begin
   Ini := TMemIniFile.Create(FileName);
   Keys := TStringList.Create;
   try
+    { [db]: nome = file, una riga per base di dati }
+    Ini.ReadSection('db', Keys);
+    for I := 0 to Keys.Count - 1 do
+      Args.Add('--db=' + Trim(Keys[I]) + '=' + Trim(Ini.ReadString('db', Keys[I], '')));
     Ini.ReadSection('psp', Keys);
     for I := 0 to Keys.Count - 1 do
     begin
@@ -299,6 +303,21 @@ begin
       FHandler.OpenLog(Value)
     else if Name = 'sessions' then
       FSessionFile := Value
+    else if Name = 'db' then
+    begin
+      { --db=nome=file: una base SQLite che le pagine possono usare con quel nome. Il file sta
+        fuori dalla radice, come tutto ciò che non dev'essere servito. }
+      if Pos('=', Value) < 2 then
+        raise Exception.Create('--db: atteso NOME=FILE, trovato "' + Value + '"');
+      Dir := ExcludeTrailingPathDelimiter(PspRealPath(ExtractFilePath(ExpandFileName(
+        Copy(Value, Pos('=', Value) + 1, MaxInt)))));
+      if (Dir = '') or not DirectoryExists(Dir) then
+        raise Exception.Create('--db: la cartella del file non esiste: ' + Value);
+      if PspIsUnder(FHandler.Root, Dir) then
+        raise Exception.Create('--db: il file deve stare fuori dalla radice delle pagine');
+      FHandler.Engine.Databases.Add(Copy(Value, 1, Pos('=', Value) - 1),
+        Dir + '/' + ExtractFileName(Copy(Value, Pos('=', Value) + 1, MaxInt)));
+    end
     else if Name = 'uploads' then
     begin
       { fuori dalla radice: un file caricato non deve poter essere eseguito né servito }

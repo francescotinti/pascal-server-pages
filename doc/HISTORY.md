@@ -4,6 +4,26 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Accesso ai dati: SQLite (inizio della fase 5)
+- Nuova unità `pspdb.pas` sopra SQLdb e oggetto `DB` per le pagine: `Prepare(base, sql)`, `Param(nome,
+  valore)`, `ParamNull`, `Execute` (righe toccate), `EOF`/`Next`/`Field`/`FieldInt`/`FieldFloat`/
+  `FieldIsNull`/`FieldCount`/`FieldName` per scorrere una select, `BeginTransaction`/`Commit`/`Rollback`.
+- **Le basi le definisce il server**: `--db=NOME=FILE` (o sezione `[db]` del file di configurazione), file
+  fuori dalla radice. La pagina conosce solo il nome; un nome non definito è un errore.
+- **Solo query parametrizzate, imposto dal server**: un'istruzione SQL che contiene un apice è rifiutata,
+  quindi un valore non può essere incollato nel testo. Provato con `x'); drop table …` come valore: resta
+  un valore.
+- Una connessione per richiesta, chiusa alla fine; transazione rimasta aperta (pagina finita senza `Commit`,
+  errore, limite di tempo) annullata. Risultati letti una riga alla volta. Attesa di 2 secondi se la base
+  è occupata; chiavi esterne attive.
+- **Trovato e corretto**: creare o chiudere connessioni SQLdb da più thread insieme dà violazioni di
+  accesso (ora una alla volta); un testo UTF-8 passato come parametro stringa veniva ricodificato da SQLdb
+  come Latin-1 (ora passa come testo a 16 bit; provato fino alle emoji).
+- Esempio `www/messaggi.psp`. Test: 80, verdi su entrambi gli interpreti. Dal vivo: 9500 richieste/s in
+  sola lettura, 2700 in scrittura, lettura e scrittura insieme senza errori; `heaptrc` con base di dati e
+  upload: 0 blocchi non liberati.
+- I programmi ora dipendono da `libsqlite3` (in compilazione serve il pacchetto di sviluppo).
+
 ### Upload di file
 - Form `multipart/form-data`: la pagina vede i file con `Request.FileCount`, `FileField(i)`, `FileName(i)`,
   `FileType(i)`, `FileSize(i)` e li salva con `Request.SaveFile(i, nome)`.

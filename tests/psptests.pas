@@ -113,6 +113,11 @@ type
     procedure ServerOptionsAreValidated;
     procedure UploadIsDescribedAndSaved;
     procedure UploadNamesAreConfined;
+    procedure DbInsertAndSelect;
+    procedure DbValuesAreNeverSql;
+    procedure DbTransactions;
+    procedure DbMisuseIsAnError;
+    procedure DbUnderThreads;
   end;
 
 { TTranslateTest }
@@ -1732,6 +1737,158 @@ begin
     Req.Free;
     Resp.Free;
   end;
+end;
+
+const
+  DbSetup = '<% DB.Prepare(''prova'', ''create table if not exists persone (id integer primary key, nome text not null, eta integer, peso real)''); DB.Execute; %>';
+
+procedure TEngineTest.DbInsertAndSelect;
+begin
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render(DbSetup);
+  AssertEquals('1|1|1',
+    Render('<%! var n: Integer; %><% DB.Prepare(''prova'', ''insert into persone (nome, eta, peso) values (:nome, :eta, :peso)''); ' +
+      'DB.Param(''nome'', ''Zoë''); DB.Param(''eta'', 41); DB.Param(''peso'', 61.5); n := DB.Execute; Write(n); ' +
+      'DB.Prepare(''prova'', ''insert into persone (nome, eta, peso) values (:nome, :eta, :peso)''); ' +
+      'DB.Param(''nome'', ''Ugo''); DB.ParamNull(''eta''); DB.Param(''peso'', 80); %>|<%= DB.Execute %>' +
+      '<% DB.Prepare(''prova'', ''update persone set eta = eta + 1 where nome = :n''); DB.Param(''n'', ''Zoë''); %>|<%= DB.Execute %>'));
+  { i dati restano fra una richiesta e l'altra }
+  AssertEquals('Ugo,[null],80;Zoë,42,61.5;|3|nome',
+    Render('<% DB.Prepare(''prova'', ''select nome, eta, peso from persone where peso > :min order by nome''); DB.Param(''min'', 10); ' +
+      'while not DB.EOF do begin Write(DB.Field(''nome'') + '',''); ' +
+      'if DB.FieldIsNull(''eta'') then Write(''[null]'') else Write(DB.FieldInt(''eta'')); ' +
+      'Write('','' + FormatFloat(''0.#'', DB.FieldFloat(''peso'')) + '';''); DB.Next; end; %>|<%= DB.FieldCount %>|<%= DB.FieldName(1) %>'));
+  { una select senza righe; e due istruzioni di fila sulla stessa connessione }
+  AssertEquals('vuota|2',
+    Render('<% DB.Prepare(''prova'', ''select nome from persone where eta > :e''); DB.Param(''e'', 200); if DB.EOF then Write(''vuota''); ' +
+      'DB.Prepare(''prova'', ''select count(*) as n from persone''); %>|<%= DB.FieldInt(''n'') %>'));
+end;
+
+procedure TEngineTest.DbValuesAreNeverSql;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render(DbSetup);
+  { un valore ostile passato come parametro è solo un valore }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Form.Add('nome=x''); drop table persone; --');
+    FEngine.RenderSource(
+      '<% DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', Request.Form(''nome'')); DB.Execute; ' +
+      'DB.Prepare(''prova'', ''select nome from persone''); %><%= DB.Field(''nome'') %>', 'test.psp', Req, Resp);
+    AssertEquals('x''); drop table persone; --', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { testo UTF-8 di ogni lunghezza di sequenza, andata e ritorno, e confronto fatto da SQLite }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Form.Add('nome=è € 日本 😀');
+    FEngine.RenderSource(
+      '<% DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', Request.Form(''nome'')); DB.Execute; ' +
+      'DB.Prepare(''prova'', ''select nome, length(nome) as l from persone where nome = :n''); DB.Param(''n'', Request.Form(''nome'')); %>' +
+      '<%= DB.Field(''nome'') %>|<%= DB.FieldInt(''l'') %>', 'test.psp', Req, Resp);
+    AssertEquals('è € 日本 😀|8', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { e incollarlo nel testo dell'istruzione non è possibile: un apice nell'SQL è rifiutato }
+  ExpectError('<% DB.Prepare(''prova'', ''select * from persone where nome = '''''' + Request.QueryString(''n'') + ''''''''); %>',
+    pekRuntime, 1, 4);
+  ExpectError('<% DB.Prepare(''prova'', ''select ''''x''''''); %>', pekRuntime, 1, 4);
+  AssertEquals('2', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
+end;
+
+procedure TEngineTest.DbTransactions;
+begin
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render(DbSetup);
+  Render('<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''a''); DB.Execute; ' +
+    'DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''b''); DB.Execute; DB.Commit(''prova''); %>');
+  Render('<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''delete from persone''); DB.Execute; DB.Rollback(''prova''); %>');
+  { pagina che muore a metà transazione: tutto annullato, e la base non resta bloccata }
+  ExpectError('<%! var a: array of Integer; %><% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''delete from persone''); DB.Execute; a[5] := 1; %>',
+    pekRuntime, -1, -1);
+  { pagina che finisce senza Commit: annullato }
+  Render('<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''c''); DB.Execute; %>');
+  { istruzione che fallisce fuori transazione: errore, nulla scritto (nome è not null) }
+  ExpectError('<% DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.ParamNull(''n''); DB.Execute; %>', pekRuntime, -1, -1);
+  AssertEquals('2', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
+end;
+
+procedure TEngineTest.DbMisuseIsAnError;
+begin
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render(DbSetup);
+  ExpectError('<% DB.Prepare(''altra'', ''select 1''); %>', pekRuntime, 1, 4);
+  ExpectError('<% DB.Prepare(''../prova'', ''select 1''); %>', pekRuntime, 1, 4);
+  ExpectError('<% DB.Prepare(''' + FDir + '/prova.sqlite'', ''select 1''); %>', pekRuntime, 1, 4);
+  ExpectError('<% DB.Execute; %>', pekRuntime, 1, 4);
+  ExpectError('<% if DB.EOF then ; %>', pekRuntime, -1, -1);
+  ExpectError('<% DB.Prepare(''prova'', ''select 1 as x''); DB.Param(''manca'', 1); %>', pekRuntime, -1, -1);
+  ExpectError('<% DB.Prepare(''prova'', ''select 1 as x''); Write(DB.Field(''y'')); %>', pekRuntime, -1, -1);
+  ExpectError('<% DB.Prepare(''prova'', ''selezziona tutto''); DB.Execute; %>', pekRuntime, -1, -1);
+  ExpectError('<% DB.Prepare(''prova'', ''''); %>', pekRuntime, 1, 4);
+  ExpectError('<% DB.Commit(''prova''); %>', pekRuntime, 1, 4);
+  ExpectError('<% DB.BeginTransaction(''prova''); DB.BeginTransaction(''prova''); %>', pekRuntime, -1, -1);
+  { dopo tutti questi errori la base funziona ancora }
+  AssertEquals('0', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
+end;
+
+type
+  TDbThread = class(TThread)
+  public
+    Engine: TPspEngine;
+    Failures: Integer;
+    LastError: string;
+    procedure Execute; override;
+  end;
+
+procedure TDbThread.Execute;
+var
+  I: Integer;
+begin
+  for I := 1 to 50 do
+    try
+      Engine.RenderSource(
+        '<% DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''t''); DB.Execute; ' +
+        'DB.Prepare(''prova'', ''select count(*) as n from persone''); Write(DB.FieldInt(''n'')); %>', 'd.psp');
+    except
+      on E: Exception do
+      begin
+        Inc(Failures);
+        LastError := E.Message;
+      end;
+    end;
+end;
+
+procedure TEngineTest.DbUnderThreads;
+var
+  Threads: array[0..7] of TDbThread;
+  I: Integer;
+begin
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render(DbSetup);
+  for I := 0 to High(Threads) do
+  begin
+    Threads[I] := TDbThread.Create(True);
+    Threads[I].Engine := FEngine;
+  end;
+  for I := 0 to High(Threads) do
+    Threads[I].Start;
+  for I := 0 to High(Threads) do
+  begin
+    Threads[I].WaitFor;
+    AssertEquals(Threads[I].LastError, 0, Threads[I].Failures);
+    Threads[I].Free;
+  end;
+  AssertEquals('400', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
 end;
 
 var

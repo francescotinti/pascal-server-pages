@@ -14,7 +14,7 @@ jobs:
       - name: Free Pascal
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q fpc
+          sudo apt-get install -y -q fpc libsqlite3-dev
           fpc -iV
       - name: Compila (scaricando Pascal Script al commit fissato)
         run: ./build.sh --fetch

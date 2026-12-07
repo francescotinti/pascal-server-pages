@@ -17,7 +17,7 @@ unit pspengine;
 interface
 
 uses
-  SysUtils, Classes, SyncObjs, Contnrs, psptranslate;
+  SysUtils, Classes, SyncObjs, Contnrs, psptranslate, pspdb;
 
 const
   PspSessionCookie = 'PSPSESSIONID';
@@ -78,6 +78,7 @@ type
     FIncludeRoot: string;
     FUploadDir: string;
     FApplication: TObject;
+    FDatabases: TPspDbRegistry;
     function GetSessionTimeoutSecs: Integer;
     procedure SetSessionTimeoutSecs(AValue: Integer);
     function GetMaxSessions: Integer;
@@ -118,6 +119,8 @@ type
       Deve stare FUORI dalla radice delle pagine: ciò che un visitatore carica non deve poter
       essere né eseguito né servito dal server. }
     property UploadDir: string read FUploadDir write FUploadDir;
+    { Basi di dati che le pagine possono usare con l'oggetto DB, per nome. Si riempie all'avvio. }
+    property Databases: TPspDbRegistry read FDatabases;
     { Sessioni su file, per sopravvivere al riavvio. Il salvataggio è atomico. LoadSessions
       restituisce quante ne ha caricate e solleva un'eccezione se il file è malformato. }
     procedure SaveSessions(const FileName: string);
@@ -903,6 +906,25 @@ type
     procedure Unlock;
   end;
 
+  { DB: i metodi sono quelli di TPspDbSession, una per esecuzione di pagina }
+  TScriptDB = class(TScriptObject)
+    procedure Prepare(const Conn, SQL: string);
+    procedure Param(const Name: string; const V: Variant);
+    procedure ParamNull(const Name: string);
+    function Execute: Integer;
+    function EOF: Boolean;
+    procedure Next;
+    function Field(const Name: string): string;
+    function FieldIsNull(const Name: string): Boolean;
+    function FieldInt(const Name: string): Integer;
+    function FieldFloat(const Name: string): Double;
+    function FieldCount: Integer;
+    function FieldName(Index: Integer): string;
+    procedure BeginTransaction(const Conn: string);
+    procedure Commit(const Conn: string);
+    procedure Rollback(const Conn: string);
+  end;
+
   TScriptServer = class(TScriptObject)
     function HTMLEncode(const S: string): string;
     function URLEncode(const S: string): string;
@@ -923,6 +945,7 @@ type
     Sessions: TSessionStore;
     App: TApplicationStore;
     UploadDir: string;
+    Db: TPspDbSession;
     { quante volte questa esecuzione ha preso Application.Lock senza rilasciarlo }
     AppLocks: Integer;
     SessionId: string;
@@ -941,6 +964,7 @@ type
     SServer: TScriptServer;
     SSession: TScriptSession;
     SApp: TScriptApplication;
+    SDb: TScriptDB;
     constructor Create;
     destructor Destroy; override;
     procedure Emit(const S: string);
@@ -960,6 +984,8 @@ begin
   SSession.Ctx := Self;
   SApp := TScriptApplication.Create;
   SApp.Ctx := Self;
+  SDb := TScriptDB.Create;
+  SDb.Ctx := Self;
 end;
 
 destructor TRunContext.Destroy;
@@ -970,6 +996,8 @@ begin
   SServer.Free;
   SSession.Free;
   SApp.Free;
+  SDb.Free;
+  Db.Free;
   inherited;
 end;
 
@@ -1303,6 +1331,81 @@ begin
     Self.Ctx.Response.Headers.Values['Cache-Control'] := 'max-age=' + IntToStr(Int64(T) * 60);
 end;
 
+procedure TScriptDB.Prepare(const Conn, SQL: string);
+begin
+  Ctx.Db.Prepare(Conn, SQL);
+end;
+
+procedure TScriptDB.Param(const Name: string; const V: Variant);
+begin
+  Ctx.Db.Param(Name, V);
+end;
+
+procedure TScriptDB.ParamNull(const Name: string);
+begin
+  Ctx.Db.ParamNull(Name);
+end;
+
+function TScriptDB.Execute: Integer;
+begin
+  Result := Ctx.Db.Execute;
+end;
+
+function TScriptDB.EOF: Boolean;
+begin
+  Result := Ctx.Db.EOF;
+end;
+
+procedure TScriptDB.Next;
+begin
+  Ctx.Db.Next;
+end;
+
+function TScriptDB.Field(const Name: string): string;
+begin
+  Result := Ctx.Db.Field(Name);
+end;
+
+function TScriptDB.FieldIsNull(const Name: string): Boolean;
+begin
+  Result := Ctx.Db.FieldIsNull(Name);
+end;
+
+function TScriptDB.FieldInt(const Name: string): Integer;
+begin
+  Result := Ctx.Db.FieldInt(Name);
+end;
+
+function TScriptDB.FieldFloat(const Name: string): Double;
+begin
+  Result := Ctx.Db.FieldFloat(Name);
+end;
+
+function TScriptDB.FieldCount: Integer;
+begin
+  Result := Ctx.Db.FieldCount;
+end;
+
+function TScriptDB.FieldName(Index: Integer): string;
+begin
+  Result := Ctx.Db.FieldName(Index);
+end;
+
+procedure TScriptDB.BeginTransaction(const Conn: string);
+begin
+  Ctx.Db.BeginTransaction(Conn);
+end;
+
+procedure TScriptDB.Commit(const Conn: string);
+begin
+  Ctx.Db.Commit(Conn);
+end;
+
+procedure TScriptDB.Rollback(const Conn: string);
+begin
+  Ctx.Db.Rollback(Conn);
+end;
+
 procedure TScriptApplication.Lock;
 begin
   Ctx.App.UserLock;
@@ -1593,6 +1696,24 @@ begin
   Sender.AddUsedVariableN('Server', 'TPspServer');
   Sender.AddUsedVariableN('Session', 'TPspSession');
   Sender.AddUsedVariableN('Application', 'TPspApplication');
+
+  C := Sender.AddClassN(nil, 'TPspDB');
+  C.RegisterMethod('procedure Prepare(const Conn, SQL: string)');
+  C.RegisterMethod('procedure Param(const Name: string; const V: Variant)');
+  C.RegisterMethod('procedure ParamNull(const Name: string)');
+  C.RegisterMethod('function Execute: Integer');
+  C.RegisterMethod('function EOF: Boolean');
+  C.RegisterMethod('procedure Next');
+  C.RegisterMethod('function Field(const Name: string): string');
+  C.RegisterMethod('function FieldIsNull(const Name: string): Boolean');
+  C.RegisterMethod('function FieldInt(const Name: string): Integer');
+  C.RegisterMethod('function FieldFloat(const Name: string): Double');
+  C.RegisterMethod('function FieldCount: Integer');
+  C.RegisterMethod('function FieldName(Index: Integer): string');
+  C.RegisterMethod('procedure BeginTransaction(const Conn: string)');
+  C.RegisterMethod('procedure Commit(const Conn: string)');
+  C.RegisterMethod('procedure Rollback(const Conn: string)');
+  Sender.AddUsedVariableN('DB', 'TPspDB');
 end;
 
 function CreateImporter: TPSRuntimeClassImporter;
@@ -1648,6 +1769,23 @@ begin
   C.RegisterMethod(@TScriptApplication.Lock, 'LOCK');
   C.RegisterMethod(@TScriptApplication.Unlock, 'UNLOCK');
   C.RegisterPropertyHelper(@ApplicationValueR, @ApplicationValueW, 'CONTENTS');
+
+  C := Result.Add2(TScriptDB, 'TPSPDB');
+  C.RegisterMethod(@TScriptDB.Prepare, 'PREPARE');
+  C.RegisterMethod(@TScriptDB.Param, 'PARAM');
+  C.RegisterMethod(@TScriptDB.ParamNull, 'PARAMNULL');
+  C.RegisterMethod(@TScriptDB.Execute, 'EXECUTE');
+  C.RegisterMethod(@TScriptDB.EOF, 'EOF');
+  C.RegisterMethod(@TScriptDB.Next, 'NEXT');
+  C.RegisterMethod(@TScriptDB.Field, 'FIELD');
+  C.RegisterMethod(@TScriptDB.FieldIsNull, 'FIELDISNULL');
+  C.RegisterMethod(@TScriptDB.FieldInt, 'FIELDINT');
+  C.RegisterMethod(@TScriptDB.FieldFloat, 'FIELDFLOAT');
+  C.RegisterMethod(@TScriptDB.FieldCount, 'FIELDCOUNT');
+  C.RegisterMethod(@TScriptDB.FieldName, 'FIELDNAME');
+  C.RegisterMethod(@TScriptDB.BeginTransaction, 'BEGINTRANSACTION');
+  C.RegisterMethod(@TScriptDB.Commit, 'COMMIT');
+  C.RegisterMethod(@TScriptDB.Rollback, 'ROLLBACK');
 end;
 
 type
@@ -1847,6 +1985,7 @@ begin
   FCompileLock := TCriticalSection.Create;
   FSessions := TSessionStore.Create;
   FApplication := TApplicationStore.Create;
+  FDatabases := TPspDbRegistry.Create;
   FImporter := CreateImporter;
   FCacheEnabled := True;
   FTimeLimitMs := 5000;
@@ -1865,6 +2004,7 @@ begin
   FCompileLock.Free;
   FSessions.Free;
   FApplication.Free;
+  FDatabases.Free;
   FImporter.Free;
   inherited;
 end;
@@ -1966,6 +2106,7 @@ begin
     Ctx.Sessions := Sessions;
     Ctx.App := App;
     Ctx.UploadDir := Engine.UploadDir;
+    Ctx.Db := TPspDbSession.Create(Engine.Databases);
     Ctx.MaxOutput := Engine.MaxOutputBytes;
     Ctx.SessionId := Request.Cookies.Values[PspSessionCookie];
     { un identificativo sconosciuto o scaduto non viene mai adottato }
@@ -1993,6 +2134,7 @@ begin
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('SERVER')), Ctx.SServer);
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('SESSION')), Ctx.SSession);
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('APPLICATION')), Ctx.SApp);
+    SetVariantToClass(Exec.GetVarNo(Exec.GetVar('DB')), Ctx.SDb);
 
     Ctx.HasDeadline := Engine.TimeLimitMs > 0;
     if Ctx.HasDeadline then
