@@ -1,0 +1,41 @@
+<%!
+type
+  TVoce = record
+    Nome: string;
+    Prezzo: Double;
+  end;
+var
+  Voci: array of TVoce;
+  I: Integer;
+  Totale: Double;
+
+procedure Aggiungi(const Nome: string; Prezzo: Double);
+begin
+  SetLength(Voci, Length(Voci) + 1);
+  Voci[Length(Voci) - 1].Nome := Nome;
+  Voci[Length(Voci) - 1].Prezzo := Prezzo;
+end;
+%><!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>Pascal Server Pages</title>
+</head>
+<body>
+  <h1>Pascal Server Pages — è così</h1>
+<%
+  Aggiungi('Caffè', 1.2);
+  Aggiungi('Tè <verde> & limone', 2.5);
+  Aggiungi('Cornetto', 1.5);
+  Totale := 0;
+%>
+  <table>
+<% for I := 0 to Length(Voci) - 1 do begin
+     Totale := Totale + Voci[I].Prezzo; %>
+    <tr><td><%= I + 1 %></td><td><%= Server.HTMLEncode(Voci[I].Nome) %></td><td><%= Voci[I].Prezzo %></td></tr>
+<% end; %>
+  </table>
+  <p>Totale: <%= Totale %> — <% if Totale > 5 then begin %>sopra<% end else begin %>sotto<% end; %> i 5 euro.</p>
+  <p><a href="saluto.psp">Form e sessione</a></p>
+</body>
+</html>

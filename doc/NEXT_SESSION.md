@@ -1,0 +1,36 @@
+# Sessione in corso e successiva
+
+Aggiornato il 2026-12-07.
+
+## Sessione in corso (1) — 2026-12-07
+
+Fatto (dettagli in `HISTORY.md`):
+- [x] Esperimenti di fattibilità: Pascal Script con FPC, perdite di memoria, server fcl-web minimo.
+- [x] Traduttore, motore con cache, server `pspd`, 39 test.
+- [x] Oggetti `Request`, `Response`, `Server`, `Session`; limiti di tempo, memoria e output.
+- [x] `<%= %>` senza codifica, come in ASP.
+- [x] Documentazione riorganizzata in `doc/`.
+
+Ancora da fare in questa sessione: niente di aperto.
+
+## Sessione successiva (2)
+
+Per ripartire:
+
+    ./build.sh && ~/.cache/psp/build/main/psptests --all --format=plain     # attesi 39 test verdi
+    ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
+
+Se `~/.cache/psp/pascalscript` non c'è più: clonare `https://github.com/remobjects/pascalscript`, portarsi al
+commit `20c4c18` e applicare `patches/0001-fpc-3.2-x86_64-build.patch`.
+
+Attività, in ordine (inizio della fase 2 della roadmap):
+1. Tetto al numero di sessioni e alla dimensione dei dati per sessione, con test.
+2. Tetto alla dimensione della richiesta e al numero di campi.
+3. Protezione CSRF: token di sessione, funzione per emetterlo e verificarlo, esempio in `saluto.psp`.
+4. Posizione (riga e colonna) negli errori di limite.
+5. File statici, per poter fare una pagina d'esempio con un foglio di stile.
+
+Decisioni da chiedere all'utente:
+- Mettere il progetto sotto git? Oggi la cartella non è un repository.
+- Inclusione di pagine (`<!--#include-->`): prima o dopo i file statici e FastCGI?
+- Sorgente di Pascal Script: restare sul clone con patch o passare alla copia di Lazarus, che compila senza?

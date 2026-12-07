@@ -1,0 +1,30 @@
+<%!
+var
+  Nome: string;
+  Visite: Integer;
+%><%
+  { Un form che si invia a sé stesso, con un contatore di sessione. }
+  Nome := Request.Form('nome');
+  if Nome = '' then
+    Nome := Request.QueryString('nome');
+  Visite := StrToIntDef(Session['visite'], 0) + 1;
+  Session['visite'] := IntToStr(Visite);
+  if Nome <> '' then
+    Session['nome'] := Nome;
+%><!DOCTYPE html>
+<html lang="it">
+<head><meta charset="utf-8"><title>Saluto</title></head>
+<body>
+<% if Session['nome'] <> '' then begin %>
+  <p>Ciao, <%= Server.HTMLEncode(Session['nome']) %>!</p>
+<% end else begin %>
+  <p>Come ti chiami?</p>
+<% end; %>
+  <form method="post" action="saluto.psp">
+    <input name="nome" value="<%= Server.HTMLEncode(Nome) %>">
+    <button>Invia</button>
+  </form>
+  <p>Visita numero <%= Visite %> — metodo <%= Request.ServerVariables('REQUEST_METHOD') %>.</p>
+  <p><a href="esci.psp">Esci</a></p>
+</body>
+</html>

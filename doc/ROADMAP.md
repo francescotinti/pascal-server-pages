@@ -1,0 +1,74 @@
+# Roadmap
+
+Dal prototipo attuale a un server di pagine Pascal utilizzabile in produzione. Le fasi sono in ordine di
+priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto · 🔜 prossimo · ⬜ da fare.
+
+## Fase 0 — Fattibilità ✅
+- ✅ Pascal Script compila e gira con FPC 3.2.3 su Linux x86-64 (con una patch di 3 righe).
+- ✅ Nessuna perdita di memoria su esecuzioni ripetute.
+- ✅ Server fcl-web minimo.
+
+## Fase 1 — Nucleo ✅
+- ✅ Traduttore `.psp` → un solo script, con mappa delle posizioni.
+- ✅ Cache del bytecode, invalidata quando il file cambia.
+- ✅ Errori con file, riga e colonna della pagina.
+- ✅ Oggetti `Request`, `Response`, `Server`, `Session` in stile ASP.
+- ✅ Limiti di tempo, memoria e output per esecuzione.
+- ✅ Canonicalizzazione dei percorsi, collegamenti simbolici compresi.
+
+## Fase 2 — Robustezza e sicurezza 🔜
+- 🔜 Tetto al numero di sessioni e alla dimensione dei dati di ciascuna.
+- ⬜ Tetto alla dimensione della richiesta (corpo del POST, numero di campi).
+- ⬜ Tetto alla cache del bytecode (numero di pagine, memoria).
+- ⬜ Protezione CSRF per i form: token di sessione, con una funzione per emetterlo e verificarlo.
+- ⬜ Cookie di sessione con `Secure` quando la richiesta arriva via HTTPS (dietro proxy).
+- ⬜ Rigenerazione dell'identificativo di sessione su richiesta (dopo un login).
+- ⬜ Posizione (riga e colonna) anche negli errori di limite.
+- ⬜ Compilazione concorrente: provare a togliere il lock globale, o lasciarlo motivandolo.
+- ⬜ Verifica con `heaptrc` e con un carico lungo (ore) dell'intero server, non solo dell'interprete.
+- ⬜ Registro degli accessi e degli errori su file, con rotazione.
+
+## Fase 3 — Compatibilità con ASP
+- ⬜ Inclusione di una pagina in un'altra (`<!--#include file="…"-->`), con posizioni degli errori corrette
+  attraverso i file e invalidazione della cache quando cambia un file incluso.
+- ⬜ `Response.End` (con altro nome: `end` è riservata), `Response.Buffer`/`Flush`, `Response.Expires`.
+- ⬜ `Request.Cookies`/`Response.Cookies` con attributi (scadenza, percorso, `HttpOnly`).
+- ⬜ `Server.MapPath` (limitato alla radice), `Server.URLDecode`.
+- ⬜ `Application['n']`: valori condivisi fra tutte le richieste, con blocco.
+- ⬜ `Session.Timeout`; valori di sessione non stringa (interi, reali, booleani).
+- ⬜ Valori ripetuti in query string e form (`Request.QueryString('n')` con più occorrenze).
+- ⬜ Direttive di pagina `<%@ … %>` (tipo di contenuto, codifica).
+- ⬜ Equivalente di `global.asa`: codice all'avvio dell'applicazione e della sessione.
+- ⬜ Un insieme curato di funzioni di utilità: date e ore, formattazione di numeri, stringhe UTF-8.
+
+## Fase 4 — Servire un sito vero
+- ⬜ File statici (CSS, JavaScript, immagini) con tipi MIME, `Last-Modified`/`ETag`, niente file nascosti.
+- ⬜ FastCGI dietro nginx o Apache; guida alla configurazione.
+- ⬜ File di configurazione (radice, porta, limiti, sessioni) oltre alle opzioni da riga di comando.
+- ⬜ Pagine d'errore personalizzabili (404, 500).
+- ⬜ Upload di file (`multipart/form-data`) con limiti e cartella di destinazione controllata.
+- ⬜ Arresto ordinato (SIGTERM), servizio systemd, esecuzione con un utente senza privilegi.
+- ⬜ Sessioni persistenti (su file) per sopravvivere al riavvio.
+
+## Fase 5 — Dati
+- ⬜ Accesso a database dalle pagine tramite SQLdb, **solo** con query parametrizzate e con connessioni
+  definite nella configurazione del server, mai nella pagina.
+- ⬜ Lettura di file di dati in una cartella dedicata, sotto controllo del server.
+- ⬜ Chiamate HTTP in uscita verso un elenco di host ammessi (da valutare se serve).
+
+## Fase 6 — Distribuzione e strumenti
+- ⬜ Repository git, licenza del progetto, riga di attribuzione richiesta dalla licenza di Pascal Script.
+- ⬜ Scelta della sorgente di Pascal Script: clone con patch, copia di Lazarus, o patch proposta a monte.
+- ⬜ Build riproducibile (`fpmake` o Makefile) e integrazione continua con i test.
+- ⬜ Manuale per chi scrive pagine: sintassi, oggetti, differenze da ASP, esempi.
+- ⬜ Altre piattaforme: Linux ARM64, Windows, macOS (l'interprete ha percorsi di chiamata diversi per CPU).
+- ⬜ Supporto dei file `.psp` nel plugin Active Mind Object Pascal per IntelliJ (voce di roadmap del plugin,
+  da valutare quando il formato è stabile).
+
+## Rischi noti
+- **Pascal Script su FPC a 64 bit** ha parti deboli (`Extended`, `array of const`, array dinamici come
+  risultato, gestori di eventi): ogni nuova funzione esposta allo script va provata con un test.
+- **Il ramo principale di Pascal Script** si è rotto per FPC due volte nel 2026: va fissato un commit.
+- **`<%= %>` non codifica**: l'XSS dipende dalla disciplina di chi scrive le pagine.
+- **Tutto in un processo**: un difetto dell'interprete che corrompe la memoria abbatte l'intero server.
+  FastCGI con più processi riduce il danno.

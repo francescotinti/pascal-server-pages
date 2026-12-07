@@ -1,0 +1,58 @@
+# Cronologia
+
+Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
+
+## 2026-12-07 — sessione 1
+
+### Documentazione
+- Creata la cartella `doc/`; `pascalscript.md` spostato lì; aggiunti `HISTORY.md`, `ROADMAP.md`,
+  `NEXT_SESSION.md`. `CLAUDE.md` punta ai nuovi percorsi e chiede di aggiornare `doc/` a ogni iterazione.
+
+### Oggetti ASP, limiti, `<%= %>` senza codifica (passo 5)
+- `<%= espressione %>` scrive senza codifica, come in ASP (decisione dell'utente). Tolto `WriteHtml`; la
+  codifica si chiede con `Server.HTMLEncode`.
+- Oggetti `Request`, `Response`, `Server`, `Session` esposti allo script come classi dell'ospite. Scelti al
+  posto di funzioni semplici dopo una prova (`probe3`) che ha mostrato metodi, proprietà e proprietà
+  indicizzate predefinite funzionanti su FPC x86-64.
+- Sessioni in memoria: cookie `PSPSESSIONID` di 128 bit, `HttpOnly`, `SameSite=Lax`, scadenza 20 minuti;
+  identificativi sconosciuti mai adottati.
+- Limite di tempo con `OnRunLine` + `Stop` (non aggirabile con `try/except`); limite di memoria con la nuova
+  unità `pspmemlimit` (gestore di memoria avvolto, conteggio per thread); limite di output.
+- Intestazioni, redirect e cookie rifiutano ritorni a capo e nomi non validi.
+- `pspd`: percorso reale con `realpath` (i collegamenti simbolici verso l'esterno danno 404); `--dev` per
+  mostrare gli errori al client; `--time-limit`, `--memory-limit`.
+- Pagine d'esempio `saluto.psp`, `esci.psp`, `prove/ciclo-infinito.psp`, `prove/troppa-memoria.psp`.
+- Test: da 27 a 39, tutti verdi. Dal vivo: form, sessione, redirect, limiti, 120 pagine-bomba senza crescita
+  di memoria; `index.psp` 4758 richieste/s (`ab -c 8`).
+- Inciampi: `RunError(203)` dentro il gestore di memoria termina il processo invece di sollevare
+  un'eccezione → sostituito con l'eccezione dedicata `EPspMemoryLimit`.
+
+### Traduttore, motore, cache, server (passi 3 e 4)
+- Deciso il formato: `<% %>` istruzioni nude, `<%= %>` espressione, `<%! %>` dichiarazioni; variabili valide
+  per tutta la pagina.
+- `psptranslate.pas`: la pagina diventa un solo script, con mappa riga/colonna script → pagina.
+- `pspengine.pas`: compilazione, cache per data di modifica al nanosecondo e dimensione, esecuzione con
+  contesto per richiesta, errori riportati alla pagina.
+- `pspd.pas`: server fcl-web su 127.0.0.1, solo file `.psp` sotto la radice.
+- `tests/psptests.pas` (fpcunit, 27 test), `build.sh`, pagine d'esempio in `www/`.
+- Misure: 4386 richieste/s con cache, 1314 senza.
+- Scoperte: in Pascal Script `/` fra interi è divisione intera; una funzione e l'unità che la contiene non
+  possono chiamarsi allo stesso modo (`PspTranslate` → `PspTranslatePage`); `TFPHashObjectList` ha chiavi di
+  al più 255 caratteri → usata `TFPObjectHashTable`.
+
+### Esperimenti preliminari (passi 1 e 2)
+- Clonato `remobjects/pascalscript` in `~/.cache/psp/pascalscript` (commit `20c4c18`).
+- `experiments/01-hello`: Pascal Script gira con FPC 3.2.3 x86-64 dopo
+  `patches/0001-fpc-3.2-x86_64-build.patch` (3 righe). Limiti trovati: `Extended` nelle funzioni dell'ospite
+  dà `NaN`; gestori di eventi dello script non disponibili a 64 bit; le funzioni predefinite non vanno
+  ridefinite con lo stesso nome.
+- `experiments/02-leak`: nessuna perdita di memoria su 2000 cicli compila/esegui (`heaptrc`); 0,78 ms a ciclo
+  ricompilando, 0,40 ms riusando il bytecode.
+- `experiments/03-httpd`: server fcl-web minimo che risponde «hello».
+- Verificati: manutenzione del repository (attivo, ultimo commit 2026-10-28), fcl-web sui sorgenti locali,
+  assenza di progetti equivalenti mantenuti (Brook Server Pages abbandonato nel 2014).
+- Decisione: le pagine devono poter cambiare a server acceso → Pascal Script.
+
+### Ambiente
+- `/tmp`: cancellati 2224 file `tmp-*.xpi` e 4 cartelle `Test…InFirefox…` (da 17 a 9,7 GB su 25 di quota).
+  I file `gopress-*` non si toccano: quel progetto è in corso con un altro agente.

@@ -1,0 +1,230 @@
+# Pascal Server Pages su Free Pascal — nota di progetto
+
+Scritta il 2026-12-07 come nota di avvio e tenuta aggiornata: descrive lo stato attuale. La cronologia è in
+`HISTORY.md`, il piano in `ROADMAP.md`, le attività correnti in `NEXT_SESSION.md`. È un progetto **distinto** dal plugin
+Active Mind Object Pascal per IntelliJ: non va sviluppato in quel repository.
+
+## L'idea
+
+Pagine web dinamiche scritte come HTML con blocchi di Pascal incorporati (`<% … %>`), eseguite sul server da un
+programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pascal, di PHP o delle vecchie ASP.
+
+## Cosa è stato verificato (lettura delle fonti, 2026-12-07)
+
+**L'articolo «Pascal Server Pages» — https://www.yanniel.info/2011/12/pascal-server-pages-script.html**
+- È una prova di concetto del dicembre 2011, non una libreria: un'applicazione Web Broker per **Delphi XE2**.
+  Free Pascal vi compare solo come possibilità futura.
+- Meccanismo: legge un file modello, trova i blocchi con la regex `\<\%(.)*?\%\>`, compila ciascuno con
+  `TPSPascalCompiler`, lo esegue con `TPSExec`, sostituisce il blocco con l'output accumulato in una stringa
+  globale. Esempio di blocco: `<% begin Write('Hello World'); end. %>`.
+- Difetto noto: **ricompila la pagina a ogni richiesta** (lo dicono i commenti, l'autore concorda).
+- Sorgenti in uno zip su Google Sites, **senza licenza dichiarata** e senza repository: non si riusano.
+- Un commentatore (2013) parlava di portare l'idea nel framework Brook come «BSP»; nessun rilascio risulta
+  dai commenti.
+
+**Pascal Script — https://github.com/remobjects/pascalscript**
+- Interprete incorporabile di un sottoinsieme di Object Pascal (unità `uPSCompiler`, `uPSRuntime`, …). L'uso
+  più noto è la sezione `[Code]` di Inno Setup.
+- Licenza propria, «tipo BSD»: uso e ridistribuzione permessi, con l'obbligo di una riga di attribuzione
+  visibile nell'about o nella documentazione del programma.
+- Repository: 719 commit, 52 issue e 36 pull request aperte. **La data dell'ultimo commit non è stata letta.**
+
+**Wiki di Free Pascal — https://wiki.freepascal.org/Pascal_Script** (esempi:
+https://wiki.freepascal.org/Pascal_Script_Examples)
+- Dichiara il supporto a FPC e Lazarus su macOS, Windows, Linux, x86 a 32 e 64 bit, PowerPC, ARM; nelle versioni
+  recenti di Lazarus è un componente standard.
+- La pagina è ferma al 2019 e si contraddice («limitato a Intel 32 bit», «Status: Beta», sezioni «TODO»).
+- Limiti citati: le classi dell'ospite si usano negli script ma **non si dichiarano classi dentro uno script**;
+  l'installazione del pacchetto Lazarus può fallire su due righe di `uPSR_forms.pas`.
+- Nessun accenno a usi web.
+
+## Verifiche del 2026-12-07 (esperimento 1)
+
+Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/psp/pascalscript`, build in
+`~/.cache/psp/build`.
+
+- **Pascal Script gira con FPC 3.2.3 su Linux x86-64**, ma il ramo principale (commit `20c4c18`, 2026-10-28)
+  **non compila senza patch**: `patches/0001-fpc-3.2-x86_64-build.patch` (3 righe in `uPSRuntime.pas`:
+  `Inc`/`Dec` su `Variant`, introdotti a maggio 2026, e una dichiarazione di `ResultAsRegister` in interfaccia
+  senza implementazione su FPC a 64 bit). La copia inclusa in Lazarus 4.8
+  (`/usr/lib64/lazarus/components/PascalScript/Source`) compila senza patch e dà gli stessi risultati.
+- Provato e funzionante: funzioni dell'ospite con parametri e risultati `string`, `Integer`, `Double`, `Single`;
+  funzioni, record, array dinamici e `try/except` dentro lo script; errori di compilazione con riga e colonna;
+  una funzione non registrata (`DeleteFile`) è «Unknown identifier».
+- **Limiti trovati su x86-64**:
+  - una funzione dell'ospite con parametro o risultato `Extended` riceve/restituisce `NaN`: nelle funzioni
+    registrate usare `Double`;
+  - le procedure dello script non si possono usare come gestori di eventi dell'ospite
+    (`MyAllMethodsHandler` è vuoto su FPC a 64 bit). Chiamare una procedura dello script dall'ospite resta
+    possibile;
+  - l'interprete registra da sé una trentina di funzioni (`IntToStr`, `FloatToStr`, `Copy`, `Pos`, `Trim`,
+    `StrToInt`, …, nessuna tocca file, processi o rete): una funzione dell'ospite con lo stesso nome non le
+    sostituisce in modo affidabile, quindi i nomi vanno tenuti distinti.
+- **Manutenzione del repository**: attivo. 719 commit, ultimo il 2026-10-28, 152 commit nel 2026. Fra le issue
+  aperte toccano FPC: #296 (`array of const` a 64 bit), #198 (risultato array dinamico → AV), #154 (costruttori
+  di classi dallo script, FPC 3), #150 (open array su x64), #88 (`TFileStream`). Nessuna riguarda l'uso previsto
+  qui (funzioni semplici con stringhe e numeri).
+- **fcl-web** (letto in `/usr/share/fpcsrc/packages/fcl-web`, unità compilate presenti in
+  `/usr/lib64/fpc/3.2.3/units/x86_64-linux/fcl-web`): confermati il server HTTP incorporato (`fphttpapp`,
+  `fphttpserver`), FastCGI (`fpfcgi`, `custfcgi`), il routing (`httproute`), le sessioni (`websession`,
+  `iniwebsession`). I template (`fptemplate`, in fcl-base) fanno solo sostituzione di tag: niente codice.
+- **Esiste già qualcosa di equivalente?** No, nulla di mantenuto e compatibile con FPC è stato trovato.
+  - Brook Server Pages (BSP) è esistito, costruito proprio su Pascal Script, ed è stato abbandonato: a
+    dicembre 2014 il manutentore di Brook scriveva di aspettare la correzione di una perdita di memoria in
+    Pascal Script (issue #61 di `remobjects/pascalscript`, oggi chiusa —
+    https://lists.freepascal.org/pipermail/fpc-pascal/2014-December/043259.html). Il README attuale di Brook
+    non cita pagine server né scripting. Non è stata fatta una ricerca nel codice dei repository di Brook.
+  - Powtils/PWU (erede del vecchio «Pascal Server Pages») produce eseguibili CGI compilati; Fano ha viste
+    compilate con segnaposto; mORMot 2 ha solo Mustache; DWScript ha come piattaforma Delphi e non dichiara il
+    supporto a FPC.
+- **Perdite di memoria** (`experiments/02-leak/leak.pas`, con `heaptrc`): nessuna. 2000 cicli di compilazione
+  ed esecuzione di uno script con record, array dinamici, stringhe e un'eccezione catturata: 0 blocchi non
+  liberati. Il problema che fermò BSP nel 2014 non si ripresenta in questo uso.
+- **Tempi** (stesso script, build `-O2`, 20 000 cicli): circa 0,78 ms con ricompilazione a ogni giro, 0,40 ms
+  riusando il bytecode. La compilazione pesa quindi metà del totale; dove vada il tempo dell'esecuzione
+  (creazione di `TPSExec`, `LoadData`, lo script stesso) non è stato misurato.
+- **Server fcl-web minimo** (`experiments/03-httpd/httpd.pas`): `fphttpapp` + `httproute`, in ascolto su
+  127.0.0.1, risponde 200 «hello» su `/` e 404 altrove. Passo 2 fatto.
+- **Decisione presa**: le pagine devono poter cambiare a server acceso → si usa Pascal Script.
+
+## Stato al 2026-12-07: passi 1–5 fatti
+
+**Come si compila e si prova**
+
+    ./build.sh                                   # pspd e test in ~/.cache/psp/build/main
+    ~/.cache/psp/build/main/psptests --all --format=plain
+    ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev     # poi http://127.0.0.1:8080/
+
+`build.sh` si aspetta Pascal Script in `~/.cache/psp/pascalscript/Source` (variabile `PASCALSCRIPT_SRC`), con
+`patches/0001-fpc-3.2-x86_64-build.patch` applicata. Opzioni di `pspd`: `--root`, `--port`, `--dev` (mostra
+al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
+`--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64).
+
+**Cosa c'è**
+
+- `src/psptranslate.pas` — traduce la pagina in un solo script e tiene la mappa riga/colonna script → pagina.
+- `src/pspengine.pas` — compila, tiene il bytecode in cache (ricompila se cambiano data di modifica al
+  nanosecondo o dimensione), esegue con un contesto per richiesta; oggetti `Request`, `Response`, `Server`,
+  `Session`; sessioni in memoria; limiti. Non dipende da fcl-web.
+- `src/pspmemlimit.pas` — tetto di memoria per thread, avvolgendo il gestore di memoria di FPC.
+- `src/pspd.pas` — server fcl-web su 127.0.0.1; serve solo file `.psp` sotto la radice, `/` e le cartelle
+  rispondono con `index.psp`.
+- `tests/psptests.pas` — 39 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
+  `prove/` con errori e pagine-bomba volute).
+
+**Formato delle pagine (deciso: come ASP)**
+
+- `<% istruzioni %>` — istruzioni nude; le variabili valgono per tutta la pagina.
+- `<%= espressione %>` — scrive il valore **così com'è, senza codifica**, come in ASP (decisione
+  dell'utente, 2026-12-07). Accetta stringhe, numeri, booleani.
+- `<%! dichiarazioni %>` — `var`, `type`, `const`, funzioni e procedure: finiscono prima del `begin`.
+- Regole da sapere scrivendo una pagina:
+  - **tutto ciò che viene dalla richiesta va scritto con `<%= Server.HTMLEncode(x) %>`**: non c'è codifica
+    automatica;
+  - ogni istruzione di un blocco finisce con `;` (il traduttore non lo aggiunge);
+  - un `if`/`for` che attraversa dell'HTML vuole `begin … end`:
+    `<% if x then begin %>…<% end else begin %>…<% end; %>`;
+  - il primo `%>` chiude il blocco, anche dentro una stringa;
+  - in Pascal Script `/` fra due interi fa la divisione intera (`5 / 2` = 2): serve almeno un operando reale.
+
+**Oggetti disponibili nelle pagine** (ASP usa `("x")`, qui `('x')` per i metodi e `['x']` per le proprietà)
+
+| Oggetto | Membri |
+|---|---|
+| `Request` | `QueryString('n')`, `Form('n')`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`), `Request['n']` (query string, poi form) |
+| `Response` | `Write(x)`, `Redirect(url)` (termina la pagina), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v` |
+| `Server` | `HTMLEncode(s)`, `URLEncode(s)` |
+| `Session` | `Session['n']` in lettura e scrittura (stringhe), `Abandon`, `SessionID` |
+
+In più `Write(x)`, forma breve di `Response.Write(x)`. Manca `Response.End`: `end` è parola riservata in
+Pascal.
+
+**Sessioni**: in memoria (si perdono al riavvio), scadenza 20 minuti dall'ultimo uso, create alla prima
+scrittura. Cookie `PSPSESSIONID` di 128 bit da `/dev/urandom`, `HttpOnly`, `SameSite=Lax`. Un identificativo
+presentato dal client ma sconosciuto al server non viene mai adottato.
+
+**Limiti per esecuzione**: tempo (controllato dall'interprete a ogni istruzione, non aggirabile con
+`try/except`), memoria (un'allocazione oltre il tetto fallisce), output (16 MB). Superarne uno dà un errore
+«di limite» e un 500. Provato: 120 pagine-bomba di fila non fanno crescere la memoria del processo.
+
+**Misure** (`ab -c 8`, pagine piccole, con limiti e oggetti attivi): `index.psp` 4758 richieste/s con cache;
+senza cache, prima di aggiungere limiti e oggetti, erano 1314 contro 4386.
+
+**Verificato dai test e dal vivo**: errori con file, riga e colonna della pagina; UTF-8 intatto; 8 thread in
+parallelo senza errori; `DeleteFile`, `Halt`, `TFileStream` inesistenti per lo script; intestazioni e cookie
+con ritorni a capo rifiutati; uscite dalla radice (`..`, `%2e%2e`, `%2f`, `%00`, `//`, collegamenti simbolici
+verso l'esterno) → 404.
+
+## Cosa NON è stato verificato / non è ancora fatto
+
+- **Numero di sessioni senza tetto**: chi fa molte richieste senza cookie a una pagina che scrive in sessione
+  ne crea una per richiesta, fino alla scadenza. Serve un massimo.
+- Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi
+  nessuna è lenta; quelle che allocano sono fermate dal tetto di memoria).
+- La compilazione concorrente di Pascal Script: per prudenza è sotto un lock globale, non provata senza.
+- Nessuna protezione CSRF per i form; il cookie di sessione non ha `Secure` (il server non fa HTTPS).
+- File statici (CSS, immagini), FastCGI dietro nginx/Apache, upload di file, inclusione di una pagina in
+  un'altra (`<!--#include-->` di ASP), `Application` di ASP.
+- Valori di sessione diversi da stringhe.
+
+## La decisione da prendere per prima
+
+**Le pagine devono poter cambiare a server acceso, senza ricompilare?**
+
+- **No** (le pagine le scrive solo chi sviluppa): lo scripting non serve. fcl-web ha già i template e il codice
+  resta Pascal compilato — più veloce, controllato dal compilatore, niente interprete da mettere in sicurezza.
+- **Sì** (pagine modificabili al volo, o scritte da altri): Pascal Script si giustifica, e il progetto è quello
+  descritto sotto.
+
+## Architettura proposta (da validare)
+
+- **Server**: fcl-web, parte di Free Pascal — server HTTP incorporato per lo sviluppo, FastCGI dietro nginx o
+  Apache in produzione. Niente Web Broker.
+- **Pagine**: file `.psp`, HTML con blocchi `<% … %>`. Da decidere subito: un blocco è un programma completo
+  (`begin … end.`, come nell'originale) o le istruzioni nude; se serve una forma breve `<%= espressione %>`;
+  se le variabili sopravvivono da un blocco all'altro della stessa pagina (nell'originale no: ogni blocco è
+  compilato a sé).
+- **Cache**: la pagina si traduce e si compila una volta, e si ricompila solo quando il file cambia. È la
+  correzione del difetto principale dell'originale. Conviene tradurre l'intera pagina in **un solo** script
+  (l'HTML diventa chiamate a `Write`) invece di compilare blocco per blocco.
+- **API offerta allo script**: solo ciò che l'ospite registra — `Write`, parametri della richiesta, intestazioni,
+  cookie, sessione. Pascal Script non vede altro.
+- **Errori**: un errore di compilazione o di esecuzione di uno script deve indicare file `.psp`, riga e colonna
+  della pagina, non dello script tradotto.
+
+## Sicurezza — da fissare prima di scrivere codice
+
+- Uno script in una pagina è **codice eseguito sul server**. Per default lo script non deve poter toccare file
+  system, processi o rete: si registra una funzione solo quando serve, e mai le unità di sistema in blocco.
+- Chi può scrivere o modificare una pagina `.psp` può eseguire codice: i permessi sulla cartella delle pagine
+  sono parte della sicurezza.
+- Tutto ciò che arriva dalla richiesta e finisce nell'HTML va codificato. **Non avviene per default**: per
+  fedeltà ad ASP `<%= %>` non codifica (decisione del 2026-12-07), quindi tocca a chi scrive la pagina usare
+  `Server.HTMLEncode`.
+- Limite di tempo e di memoria per script, per non bloccare il server con un ciclo infinito.
+- Niente percorsi di pagina presi dall'URL senza canonicalizzazione (path traversal).
+
+## Primi passi suggeriti
+
+1. Clonare `remobjects/pascalscript` e compilare con FPC un programma minimo che esegue
+   `begin Write('ok'); end.` — verifica che l'interprete funzioni su questa macchina.
+2. Un server fcl-web minimo che risponde «hello» su una porta locale.
+3. Unire i due: una pagina `.psp` con un blocco, tradotta, compilata, eseguita, servita.
+4. Cache per data di modifica del file; misura del tempo per richiesta con e senza cache.
+5. Solo dopo: API della richiesta, sessione, codifica dell'output, limiti.
+
+## Ambiente già disponibile su questa macchina
+
+- Free Pascal 3.2.3 (`/usr/bin/fpc`, pacchetto 3.2.4~rc1), sorgenti RTL e FCL in `/usr/share/fpcsrc`
+  (fcl-web è in `/usr/share/fpcsrc/packages/fcl-web`), Lazarus 4.8, GDB 18.1.
+- `/tmp` è un tmpfs con quota utente di 25 GB, riempito dagli artefatti di test di altri progetti (il
+  2026-12-07 era al 67 %, riportato al 38 %): download e build vanno sotto `~/.cache/psp` o nella cartella del
+  progetto.
+- Il plugin Active Mind Object Pascal (1.47.0) è installabile in IntelliJ IDEA per lavorare ai sorgenti `.pas`
+  del nuovo progetto; per fargli risolvere le unità di Pascal Script basta aggiungere la sua cartella `Source`
+  ai percorsi delle unità (*Settings → Tools → Free Pascal*).
+
+## Rapporto con il plugin IntelliJ
+
+Nessuno, per ora. Un eventuale supporto dell'editor ai file `.psp` (Pascal dentro HTML) sarebbe una voce di
+roadmap del plugin a sé, da valutare solo quando questo progetto esiste e il formato delle pagine è stabile.

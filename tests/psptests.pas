@@ -1,0 +1,649 @@
+program psptests;
+
+{ Test del traduttore e del motore .psp (fpcunit). Esce con codice diverso da 0 se un test fallisce. }
+
+{$mode objfpc}{$H+}
+
+uses
+  {$ifdef unix}cthreads,{$endif}
+  pspmemlimit, SysUtils, Classes, fpcunit, testregistry, consoletestrunner, psptranslate, pspengine;
+
+type
+  TTranslateTest = class(TTestCase)
+  published
+    procedure HtmlOnly;
+    procedure QuotesAndControlChars;
+    procedure UnterminatedBlock;
+    procedure EmptyExpression;
+  end;
+
+  TEngineTest = class(TTestCase)
+  private
+    FEngine: TPspEngine;
+    FDir: string;
+    function Render(const Source: string): string;
+    procedure ExpectError(const Source: string; AKind: TPspErrorKind; ALine, ACol: Integer);
+    procedure WritePage(const Name, Source: string);
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure PlainHtmlPassesThrough;
+    procedure StatementsAndLoop;
+    procedure ExpressionIsRawLikeAsp;
+    procedure WriteIsRaw;
+    procedure ExpressionAcceptsNumbers;
+    procedure VariablesSurviveAcrossBlocks;
+    procedure DeclarationBlockWithFunction;
+    procedure IfElseAcrossBlocks;
+    procedure Utf8PassesThrough;
+    procedure LongLineIsNotCorrupted;
+    procedure CommentAtEndOfExpression;
+    procedure CompileErrorPositionInCodeBlock;
+    procedure CompileErrorPositionInExpression;
+    procedure CompileErrorPositionInDeclaration;
+    procedure CompileErrorOnLaterLineOfBlock;
+    procedure RuntimeErrorPosition;
+    procedure HostFunctionsAreNotVisible;
+    procedure CacheCompilesOnce;
+    procedure CacheRecompilesWhenFileChanges;
+    procedure NoCacheCompilesEveryTime;
+    procedure MissingFile;
+    procedure ErrorNamesTheFile;
+    procedure ConcurrentRenders;
+    procedure RequestObject;
+    procedure ResponseObject;
+    procedure ResponseRejectsHeaderInjection;
+    procedure RedirectEndsThePage;
+    procedure SessionSurvivesAcrossRequests;
+    procedure UnknownSessionIdIsNotAdopted;
+    procedure SessionAbandon;
+    procedure TimeLimitStopsInfiniteLoop;
+    procedure TimeLimitCannotBeCaughtByScript;
+    procedure MemoryLimitStopsRunawayAllocation;
+    procedure OutputLimit;
+    procedure EngineStillWorksAfterLimits;
+  end;
+
+{ TTranslateTest }
+
+procedure TTranslateTest.HtmlOnly;
+var
+  Script: string;
+  Map: TPspLineMap;
+begin
+  PspTranslatePage('<p>ciao</p>', Script, Map);
+  AssertEquals('begin'#10'Write(''<p>ciao</p>'');'#10'end.'#10, Script);
+  AssertEquals(3, Length(Map));
+end;
+
+procedure TTranslateTest.QuotesAndControlChars;
+var
+  Script: string;
+  Map: TPspLineMap;
+begin
+  PspTranslatePage('l''a'#9'b'#13#10'c', Script, Map);
+  AssertEquals('begin'#10'Write(''l''''a''#9''b''#13#10);'#10'Write(''c'');'#10'end.'#10, Script);
+  AssertEquals(1, Map[1].PageLine);
+  AssertEquals(2, Map[2].PageLine);
+end;
+
+procedure TTranslateTest.UnterminatedBlock;
+var
+  Script: string;
+  Map: TPspLineMap;
+begin
+  try
+    PspTranslatePage('<p>'#10'  <% x := 1;', Script, Map);
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertEquals(2, E.Line);
+      AssertEquals(3, E.Col);
+      AssertTrue(E.Kind = pekTranslate);
+    end;
+  end;
+end;
+
+procedure TTranslateTest.EmptyExpression;
+var
+  Script: string;
+  Map: TPspLineMap;
+begin
+  try
+    PspTranslatePage('a<%=  %>b', Script, Map);
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+      AssertEquals(2, E.Col);
+  end;
+end;
+
+{ TEngineTest }
+
+procedure TEngineTest.SetUp;
+begin
+  FEngine := TPspEngine.Create;
+  FDir := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'psptests-' + IntToStr(GetProcessID);
+  ForceDirectories(FDir);
+end;
+
+procedure TEngineTest.TearDown;
+var
+  Rec: TSearchRec;
+begin
+  FEngine.Free;
+  if FindFirst(FDir + '/*.psp', faAnyFile, Rec) = 0 then
+  begin
+    repeat
+      DeleteFile(FDir + '/' + Rec.Name);
+    until FindNext(Rec) <> 0;
+    FindClose(Rec);
+  end;
+  RemoveDir(FDir);
+end;
+
+function TEngineTest.Render(const Source: string): string;
+begin
+  Result := FEngine.RenderSource(Source, 'test.psp');
+end;
+
+procedure TEngineTest.WritePage(const Name, Source: string);
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(FDir + '/' + Name, fmCreate);
+  try
+    if Source <> '' then
+      F.WriteBuffer(Source[1], Length(Source));
+  finally
+    F.Free;
+  end;
+end;
+
+procedure TEngineTest.ExpectError(const Source: string; AKind: TPspErrorKind; ALine, ACol: Integer);
+begin
+  try
+    Render(Source);
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertTrue('tipo di errore: ' + E.Message, E.Kind = AKind);
+      AssertEquals('riga: ' + E.Message, ALine, E.Line);
+      AssertEquals('colonna: ' + E.Message, ACol, E.Col);
+    end;
+  end;
+end;
+
+procedure TEngineTest.PlainHtmlPassesThrough;
+const
+  Html = '<!DOCTYPE html>'#10'<p class="x">l''apostrofo & il resto</p>'#13#10#9'fine'#10;
+begin
+  AssertEquals(Html, Render(Html));
+  AssertEquals('', Render(''));
+end;
+
+procedure TEngineTest.StatementsAndLoop;
+begin
+  AssertEquals('<li>1</li><li>2</li><li>3</li>',
+    Render('<%! var i: Integer; %><% for i := 1 to 3 do begin %><li><%= i %></li><% end; %>'));
+end;
+
+procedure TEngineTest.ExpressionIsRawLikeAsp;
+begin
+  AssertEquals('<b> & "x"', Render('<%= ''<b> & "x"'' %>'));
+  AssertEquals('&lt;b&gt; &amp; &quot;x&quot; &#39;y&#39;',
+    Render('<%= Server.HTMLEncode(''<b> & "x" ''''y'''''') %>'));
+  AssertEquals('a%20b%26c%3D%C3%A8', Render('<%= Server.URLEncode(''a b&c=è'') %>'));
+end;
+
+procedure TEngineTest.WriteIsRaw;
+begin
+  AssertEquals('<b>x</b>', Render('<% Write(''<b>x</b>''); %>'));
+end;
+
+procedure TEngineTest.ExpressionAcceptsNumbers;
+begin
+  AssertEquals('7|True', Render('<%= 3 + 4 %>|<%= 1 < 2 %>'));
+  AssertEquals('2.5|2.5|1.25|0.1', Render('<%! var d: Double; e: Extended; s: Single; %><% d := 2.5; e := 5; s := 1.25; %><%= d %>|<%= e / 2 %>|<%= s %>|<%= 0.1 %>'));
+  { Particolarità di Pascal Script: "/" fra due interi fa la divisione intera. }
+  AssertEquals('2.5|2|2|2.5', Render('<%! var i: Integer; d: Double; %><% i := 5; %><%= 5.0 / 2 %>|<%= 5 / 2 %>|<%= i / 2 %>|<% d := i; %><%= d / 2 %>'));
+end;
+
+procedure TEngineTest.VariablesSurviveAcrossBlocks;
+begin
+  AssertEquals('a-b-42', Render('<%! var n: Integer; %><% n := 41; %>a-<% n := n + 1; %>b-<%= n %>'));
+end;
+
+procedure TEngineTest.DeclarationBlockWithFunction;
+begin
+  AssertEquals('25',
+    Render('<%!'#10'function Sq(x: Integer): Integer;'#10'begin'#10'  Result := x * x;'#10'end;'#10'%><%= Sq(5) %>'));
+end;
+
+procedure TEngineTest.IfElseAcrossBlocks;
+const
+  Page = '<%! var n: Integer; %><% n := @; if n > 5 then begin %>alto<% end else begin %>basso<% end; %>';
+begin
+  AssertEquals('alto', Render(StringReplace(Page, '@', '9', [])));
+  AssertEquals('basso', Render(StringReplace(Page, '@', '1', [])));
+end;
+
+procedure TEngineTest.Utf8PassesThrough;
+begin
+  AssertEquals('perché € 日本 — caffè', Render('perché € 日本 — <%= ''caffè'' %>'));
+end;
+
+procedure TEngineTest.LongLineIsNotCorrupted;
+var
+  S: string;
+  I: Integer;
+begin
+  S := '';
+  for I := 1 to 400 do
+    S := S + 'àè€x''';
+  AssertEquals(S + '!', Render(S + '<%= ''!'' %>'));
+end;
+
+procedure TEngineTest.CommentAtEndOfExpression;
+begin
+  AssertEquals('3', Render('<%= 1 + 2 // somma %>'));
+end;
+
+procedure TEngineTest.CompileErrorPositionInCodeBlock;
+begin
+  { riga 2: "<p><% foo := 1; %>" — "foo" comincia alla colonna 7 }
+  ExpectError('<p>uno</p>'#10'<p><% foo := 1; %></p>', pekCompile, 2, 7);
+end;
+
+procedure TEngineTest.CompileErrorPositionInExpression;
+begin
+  { riga 3: "  <%= nope %>" — "nope" comincia alla colonna 7 }
+  ExpectError('a'#10'b'#10'  <%= nope %>', pekCompile, 3, 7);
+end;
+
+procedure TEngineTest.CompileErrorPositionInDeclaration;
+begin
+  { riga 2 del blocco di dichiarazioni: tipo sconosciuto alla colonna 8 }
+  ExpectError('<%!'#10'var x: Nope;'#10'%>ciao', pekCompile, 2, 8);
+end;
+
+procedure TEngineTest.CompileErrorOnLaterLineOfBlock;
+begin
+  ExpectError('<h1>t</h1>'#10'<%'#10'  Write(''a'');'#10'    bar(1);'#10'%>', pekCompile, 4, 5);
+end;
+
+procedure TEngineTest.RuntimeErrorPosition;
+begin
+  { l'assegnazione fuori dai limiti è alla riga 5, colonna 6 }
+  ExpectError('<%! var A: array of Integer; %>'#10'<p>prima</p>'#10'<%'#10'  SetLength(A, 2);'#10'     A[5] := 1;'#10'%>',
+    pekRuntime, 5, 6);
+end;
+
+procedure TEngineTest.HostFunctionsAreNotVisible;
+begin
+  ExpectError('<% DeleteFile(''/etc/passwd''); %>', pekCompile, 1, 4);
+  ExpectError('<% Halt; %>', pekCompile, 1, 4);
+  ExpectError('<%! var f: TFileStream; %>', pekCompile, 1, 12);
+end;
+
+procedure TEngineTest.CacheCompilesOnce;
+var
+  I: Integer;
+begin
+  WritePage('a.psp', '<%= 1 + 1 %>');
+  for I := 1 to 5 do
+    AssertEquals('2', FEngine.Render(FDir + '/a.psp'));
+  AssertEquals(1, FEngine.CompileCount);
+end;
+
+procedure TEngineTest.CacheRecompilesWhenFileChanges;
+begin
+  WritePage('a.psp', '<%= 1 + 1 %>');
+  AssertEquals('2', FEngine.Render(FDir + '/a.psp'));
+  { stessa dimensione, contenuto diverso: basta la data di modifica al nanosecondo }
+  WritePage('a.psp', '<%= 1 + 2 %>');
+  AssertEquals('3', FEngine.Render(FDir + '/a.psp'));
+  AssertEquals(2, FEngine.CompileCount);
+  AssertEquals('3', FEngine.Render(FDir + '/a.psp'));
+  AssertEquals(2, FEngine.CompileCount);
+end;
+
+procedure TEngineTest.NoCacheCompilesEveryTime;
+begin
+  FEngine.CacheEnabled := False;
+  WritePage('a.psp', 'x');
+  FEngine.Render(FDir + '/a.psp');
+  FEngine.Render(FDir + '/a.psp');
+  AssertEquals(2, FEngine.CompileCount);
+end;
+
+procedure TEngineTest.MissingFile;
+begin
+  try
+    FEngine.Render(FDir + '/manca.psp');
+    Fail('attesa eccezione');
+  except
+    on E: EFOpenError do ;
+  end;
+end;
+
+procedure TEngineTest.ErrorNamesTheFile;
+begin
+  WritePage('rotta.psp', 'a'#10'<% zzz; %>');
+  try
+    FEngine.Render(FDir + '/rotta.psp');
+    Fail('atteso EPspError');
+  except
+    on E: EPspError do
+    begin
+      AssertEquals(FDir + '/rotta.psp', E.FileName);
+      AssertEquals(FDir + '/rotta.psp(2,4): errore di compilazione: Unknown identifier ''zzz''', E.Message);
+    end;
+  end;
+end;
+
+type
+  TRenderThread = class(TThread)
+  public
+    Engine: TPspEngine;
+    FileName, Expected: string;
+    Failures: Integer;
+    FirstError: string;
+    procedure Execute; override;
+  end;
+
+procedure TRenderThread.Execute;
+var
+  I: Integer;
+  S: string;
+begin
+  for I := 1 to 300 do
+    try
+      S := Engine.Render(FileName);
+      if S <> Expected then
+      begin
+        Inc(Failures);
+        if FirstError = '' then
+          FirstError := 'output diverso: ' + Copy(S, 1, 80);
+      end;
+    except
+      on E: Exception do
+      begin
+        Inc(Failures);
+        if FirstError = '' then
+          FirstError := E.ClassName + ': ' + E.Message;
+      end;
+    end;
+end;
+
+procedure TEngineTest.ConcurrentRenders;
+const
+  Page = '<%%! var i, t: Integer; s: string; %%><%% t := 0; s := ''''; for i := 1 to 200 do begin t := t + i * %d; s := s + ''x''; end; %%><%%= t %%>:<%%= Length(s) %%>';
+var
+  Threads: array[0..7] of TRenderThread;
+  I: Integer;
+begin
+  for I := 0 to High(Threads) do
+  begin
+    WritePage(Format('t%d.psp', [I mod 4]), Format(Page, [I mod 4 + 1]));
+    Threads[I] := TRenderThread.Create(True);
+    Threads[I].Engine := FEngine;
+    Threads[I].FileName := Format('%s/t%d.psp', [FDir, I mod 4]);
+    Threads[I].Expected := Format('%d:200', [20100 * (I mod 4 + 1)]);
+  end;
+  for I := 0 to High(Threads) do
+    Threads[I].Start;
+  for I := 0 to High(Threads) do
+  begin
+    Threads[I].WaitFor;
+    AssertEquals('thread ' + IntToStr(I) + ': ' + Threads[I].FirstError, 0, Threads[I].Failures);
+    Threads[I].Free;
+  end;
+end;
+
+procedure TEngineTest.RequestObject;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Method := 'POST';
+    Req.QueryStringRaw := 'a=1&n=x';
+    Req.RemoteAddr := '127.0.0.1';
+    Req.Query.Add('a=1');
+    Req.Query.Add('n=<x>');
+    Req.Form.Add('f=modulo');
+    Req.Cookies.Add('c=biscotto');
+    Req.Headers.Add('User-Agent=prova/1.0');
+    FEngine.RenderSource(
+      '<%= Request.QueryString(''a'') %>|<%= Request.QueryString(''manca'') %>|<%= Request.Form(''f'') %>|' +
+      '<%= Request.Cookies(''c'') %>|<%= Request[''a''] %>|<%= Request[''f''] %>|' +
+      '<%= Request.ServerVariables(''REQUEST_METHOD'') %>|<%= Request.ServerVariables(''QUERY_STRING'') %>|' +
+      '<%= Request.ServerVariables(''HTTP_USER_AGENT'') %>|<%= Request.ServerVariables(''REMOTE_ADDR'') %>|' +
+      '<%= Server.HTMLEncode(Request.QueryString(''n'')) %>',
+      'test.psp', Req, Resp);
+    AssertEquals('1||modulo|biscotto|1|modulo|POST|a=1&n=x|prova/1.0|127.0.0.1|&lt;x&gt;', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
+procedure TEngineTest.ResponseObject;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource(
+      'scartato<% Response.Clear; Response.Status := ''404 Not Found''; Response.ContentType := ''text/plain''; ' +
+      'Response.AddHeader(''X-Prova'', ''a=b''); Response.Cookies[''gusto''] := ''menta''; ' +
+      'Response.Write(''corpo ''); Response.Write(7); %>[<%= Response.Status %>]',
+      'test.psp', Req, Resp);
+    AssertEquals('corpo 7[404 Not Found]', Resp.Body);
+    AssertEquals(404, Resp.StatusCode);
+    AssertEquals('Not Found', Resp.StatusText);
+    AssertEquals('text/plain', Resp.ContentType);
+    AssertEquals('a=b', Resp.Headers.Values['X-Prova']);
+    AssertEquals('menta', Resp.Cookies.Values['gusto']);
+    AssertEquals('', Resp.NewSessionId);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
+procedure TEngineTest.ResponseRejectsHeaderInjection;
+begin
+  ExpectError('<% Response.AddHeader(''X-A'', ''v'' + #13#10 + ''Set-Cookie: x=1''); %>', pekRuntime, 1, 4);
+  ExpectError('<% Response.Redirect(''/a'' + #10 + ''X: y''); %>', pekRuntime, 1, 4);
+  ExpectError('<% Response.Cookies[''a b''] := ''v''; %>', pekRuntime, 1, 4);
+  ExpectError('<% Response.Cookies[''a''] := ''v; Path=/x''; %>', pekRuntime, 1, 4);
+  ExpectError('<% Response.Status := ''abc''; %>', pekRuntime, 1, 4);
+end;
+
+procedure TEngineTest.RedirectEndsThePage;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('prima<% Response.Redirect(''/altra.psp?x=1''); Response.AddHeader(''X-Dopo'', ''1''); %>dopo',
+      'test.psp', Req, Resp);
+    AssertEquals('', Resp.Body);
+    AssertEquals(302, Resp.StatusCode);
+    AssertEquals('/altra.psp?x=1', Resp.Headers.Values['Location']);
+    AssertEquals('', Resp.Headers.Values['X-Dopo']);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
+procedure TEngineTest.SessionSurvivesAcrossRequests;
+const
+  Page = '<% if Session[''n''] = '''' then Session[''n''] := ''1'' else Session[''n''] := IntToStr(StrToInt(Session[''n'']) + 1); %><%= Session[''n''] %>';
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Id: string;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource(Page, 'test.psp', Req, Resp);
+    AssertEquals('1', Resp.Body);
+    Id := Resp.NewSessionId;
+    AssertEquals(32, Length(Id));
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=' + Id);
+    FEngine.RenderSource(Page + '|<%= Session.SessionID %>', 'test.psp', Req, Resp);
+    AssertEquals('2|' + Id, Resp.Body);
+    AssertEquals('sessione esistente: nessun nuovo cookie', '', Resp.NewSessionId);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { chi non presenta il cookie non vede nulla }
+  AssertEquals('[]', Render('[<%= Session[''n''] %>]'));
+end;
+
+procedure TEngineTest.UnknownSessionIdIsNotAdopted;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=sceltodallattaccante');
+    FEngine.RenderSource('<% Session[''u''] := ''x''; %>', 'test.psp', Req, Resp);
+    AssertTrue(Resp.NewSessionId <> '');
+    AssertTrue(Resp.NewSessionId <> 'sceltodallattaccante');
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
+procedure TEngineTest.SessionAbandon;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Id: string;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('<% Session[''u''] := ''bob''; %>', 'test.psp', Req, Resp);
+    Id := Resp.NewSessionId;
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=' + Id);
+    FEngine.RenderSource('<%= Session[''u''] %><% Session.Abandon; %>[<%= Session[''u''] %>]', 'test.psp', Req, Resp);
+    AssertEquals('bob[]', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=' + Id);
+    FEngine.RenderSource('[<%= Session[''u''] %>]', 'test.psp', Req, Resp);
+    AssertEquals('[]', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
+procedure TEngineTest.TimeLimitStopsInfiniteLoop;
+var
+  T: QWord;
+begin
+  FEngine.TimeLimitMs := 200;
+  T := GetTickCount64;
+  ExpectError('<%! var i: Integer; %>a<% while True do i := i + 1; %>b', pekLimit, 0, 0);
+  T := GetTickCount64 - T;
+  AssertTrue('fermato in ' + IntToStr(T) + ' ms', (T >= 150) and (T < 2000));
+end;
+
+procedure TEngineTest.TimeLimitCannotBeCaughtByScript;
+begin
+  FEngine.TimeLimitMs := 200;
+  ExpectError('<%! var i: Integer; %><% while True do begin try while True do i := i + 1; except end; end; %>',
+    pekLimit, 0, 0);
+  ExpectError('<%! var i: Integer; %><% while True do begin try while True do i := i + 1; finally i := 0; end; end; %>',
+    pekLimit, 0, 0);
+end;
+
+procedure TEngineTest.MemoryLimitStopsRunawayAllocation;
+begin
+  FEngine.MemoryLimit := 8 * 1024 * 1024;
+  FEngine.TimeLimitMs := 10000;
+  { raddoppia una stringa: senza tetto arriverebbe a gigabyte in una trentina di giri }
+  ExpectError('<%! var s: string; %><% s := ''0123456789abcdef''; while True do s := s + s; %>', pekLimit, 0, 0);
+  { anche se lo script cattura l'eccezione }
+  ExpectError('<%! var s: string; %><% s := ''0123456789abcdef''; while True do begin try s := s + s; except end; end; %>',
+    pekLimit, 0, 0);
+  { una sola chiamata a una funzione predefinita }
+  ExpectError('<%! var s: string; %><% s := StringOfChar(''x'', 500000000); %>', pekLimit, 0, 0);
+  ExpectError('<%! var a: array of Integer; %><% SetLength(a, 100000000); %>', pekLimit, 0, 0);
+end;
+
+procedure TEngineTest.OutputLimit;
+begin
+  FEngine.MaxOutputBytes := 10000;
+  ExpectError('<% while True do Write(''0123456789''); %>', pekLimit, 0, 0);
+  ExpectError('<% while True do begin try Response.Write(''0123456789''); except end; end; %>', pekLimit, 0, 0);
+end;
+
+procedure TEngineTest.EngineStillWorksAfterLimits;
+var
+  I: Integer;
+begin
+  FEngine.MemoryLimit := 8 * 1024 * 1024;
+  FEngine.TimeLimitMs := 100;
+  for I := 1 to 20 do
+  begin
+    ExpectError('<%! var s: string; %><% s := ''0123456789abcdef''; while True do s := s + s; %>', pekLimit, 0, 0);
+    ExpectError('<% while True do ; %>', pekLimit, 0, 0);
+    AssertEquals('ok 3', Render('ok <%= 1 + 2 %>'));
+  end;
+end;
+
+var
+  App: TTestRunner;
+begin
+  DefaultFormatSettings.DecimalSeparator := '.';
+  RegisterTest(TTranslateTest);
+  RegisterTest(TEngineTest);
+  App := TTestRunner.Create(nil);
+  try
+    App.Initialize;
+    App.Run;
+  finally
+    App.Free;
+  end;
+end.

@@ -1,0 +1,33 @@
+diff --git a/Source/uPSRuntime.pas b/Source/uPSRuntime.pas
+index 95dd780..5c2ad3d 100644
+--- a/Source/uPSRuntime.pas
++++ b/Source/uPSRuntime.pas
+@@ -889,7 +889,9 @@ const
+ function PIFVariantToVariant(Src: PIFVariant; var Dest: Variant): Boolean;
+ function VariantToPIFVariant(Exec: TPSExec; const Src: Variant; Dest: PIFVariant): Boolean;
+ function ParamAsVariable(const Modifier: tbtchar; aType: TPSTypeRec): Boolean;
+-function ResultAsRegister(b: TPSTypeRec): Boolean;
++{$if not (defined(fpc) and (defined(cpupowerpc) or defined(cpuarm) or defined(cpu64)))}
++function ResultAsRegister(b: TPSTypeRec): Boolean;
++{$ifend}
+ 
+ function PSGetRecField(const avar: TPSVariantIFC; Fieldno: Longint): TPSVariantIFC;
+ function PSGetArrayField(const avar: TPSVariantIFC; Fieldno: Longint): TPSVariantIFC;
+@@ -9167,7 +9169,7 @@ begin
+                 bts64: dec(tbts64(vd.P^));
+                 btU64: dec(tbtu64(vd.P^));
+ {$ENDIF}
+-                btVariant: dec(Variant(vd.P^));
++                btVariant: Variant(vd.P^) := Variant(vd.P^) - 1;
+               else
+                 begin
+                   CMD_Err(ErTypeMismatch);
+@@ -9200,7 +9202,7 @@ begin
+                 bts64: Inc(tbts64(vd.P^));
+                 btU64: Inc(tbtu64(vd.P^));
+ {$ENDIF}
+-                btVariant: Inc(Variant(vd.P^));
++                btVariant: Variant(vd.P^) := Variant(vd.P^) + 1;
+               else
+                 begin
+                   CMD_Err(ErTypeMismatch);

@@ -1,0 +1,7 @@
+<%! var A: array of Integer; %>
+<p>prima</p>
+<%
+  SetLength(A, 2);
+     A[5] := 1;
+%>
+<p>dopo</p>

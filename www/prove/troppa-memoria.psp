@@ -1,0 +1,3 @@
+<%! var S: string; %>
+<p>Questa pagina raddoppia una stringa all'infinito: il server la ferma al limite di memoria.</p>
+<% S := '0123456789abcdef'; while True do S := S + S; %>

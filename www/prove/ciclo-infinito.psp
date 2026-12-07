@@ -1,0 +1,3 @@
+<%! var I: Integer; %>
+<p>Questa pagina non finisce mai: il server la ferma al limite di tempo.</p>
+<% while True do I := I + 1; %>

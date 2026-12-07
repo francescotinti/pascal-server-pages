@@ -1,0 +1,12 @@
+# Prodotti di Free Pascal (la build va comunque fuori dal progetto, vedi build.sh)
+*.o
+*.ppu
+*.rsj
+*.compiled
+lib/
+# IDE
+.idea/
+*.iml
+*.lps
+# Impostazioni locali
+.claude/settings.local.json
