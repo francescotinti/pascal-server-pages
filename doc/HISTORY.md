@@ -4,6 +4,21 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 ## 2026-12-07 — sessione 1
 
+### Provata la pull request #324 di RemObjects («Fpc linux x64»)
+- Scaricata in un albero separato (`~/.cache/psp/pascalscript-pr324`, commit `2bce5e3`, 8 commit sopra il
+  nostro `20c4c18`); il clone con patch resta intatto.
+- Compila con FPC 3.2.3 **senza la nostra patch**. Il progetto compilato contro di essa passa i 39 test; dal
+  vivo limiti, sessione e form funzionano; 4611 richieste/s contro 4711 della build attuale (differenza
+  dentro il rumore di una singola misura).
+- Corregge davvero i due limiti trovati: `Extended` come parametro e come risultato di una funzione
+  dell'ospite ora dà il valore giusto (prima `NaN`); una procedura dello script usata come gestore di eventi
+  dell'ospite viene eseguita e restituisce il risultato (`experiments/04-eventi/eventi.pas`; con il clone
+  attuale la chiamata non fa nulla).
+- Nessuna perdita di memoria su 2000 cicli compila/esegui (`heaptrc`).
+- Non provato: `FPC_UNICODE`, che la #324 dichiara di rendere funzionante.
+- **Non adottata**: è una proposta non ancora accettata, di un terzo; il progetto oggi non usa né `Extended`
+  né gestori di eventi. Si resta su `20c4c18` + patch finché non entra a monte.
+
 ### Sorgente di Pascal Script: deciso il clone con patch
 - Confronto con la copia inclusa in Lazarus 4.8: il progetto compila e passa i 39 test anche contro quella,
   ma è una copia parziale e più indietro (circa 2000 righe di differenza in `uPSRuntime.pas`) e la sua

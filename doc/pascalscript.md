@@ -67,6 +67,10 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
   `PASCALSCRIPT_SRC=/usr/lib64/lazarus/components/PascalScript/Source ./build.sh` (39 test verdi anche lì).
   A monte le stesse correzioni sono nelle pull request aperte #313 e #324: quando una entra, la patch non
   serve più.
+- **Pull request #324 provata il 2026-12-07** (albero in `~/.cache/psp/pascalscript-pr324`): compila senza
+  patch, 39 test verdi, e corregge sia `Extended` sia i gestori di eventi su x86-64. Per riprovarla:
+  `PASCALSCRIPT_SRC=~/.cache/psp/pascalscript-pr324/Source PSP_BUILD=~/.cache/psp/build/main-pr324 ./build.sh`.
+  Non adottata finché non viene accettata a monte.
 - **Manutenzione del repository**: attivo. 719 commit, ultimo il 2026-10-28, 152 commit nel 2026. Fra le issue
   aperte toccano FPC: #296 (`array of const` a 64 bit), #198 (risultato array dinamico → AV), #154 (costruttori
   di classi dallo script, FPC 3), #150 (open array su x64), #88 (`TFileStream`). Nessuna riguarda l'uso previsto

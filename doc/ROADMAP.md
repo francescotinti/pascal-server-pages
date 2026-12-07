@@ -60,8 +60,9 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Repository git (GitHub, privato) e riga di attribuzione a Pascal Script nel `README.md`.
 - ⬜ Licenza del progetto; decidere se e quando rendere pubblico il repository.
 - ✅ Sorgente di Pascal Script: clone al commit `20c4c18` con patch (copia di Lazarus come riferimento).
-- ⬜ Seguire le pull request #313 e #324 di `remobjects/pascalscript`: quando entrano, aggiornare il commit
-  fissato, togliere la patch e riprovare `Extended` e i gestori di eventi.
+- ⬜ Seguire le pull request #313 e #324 di `remobjects/pascalscript`. La #324 è stata provata (39 test
+  verdi, `Extended` e gestori di eventi corretti): quando entra, aggiornare il commit fissato e togliere la
+  patch.
 - ⬜ Build riproducibile (`fpmake` o Makefile) e integrazione continua con i test.
 - ⬜ Manuale per chi scrive pagine: sintassi, oggetti, differenze da ASP, esempi.
 - ⬜ Altre piattaforme: Linux ARM64, Windows, macOS (l'interprete ha percorsi di chiamata diversi per CPU).

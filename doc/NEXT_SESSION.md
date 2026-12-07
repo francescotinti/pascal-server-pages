@@ -12,6 +12,7 @@ Fatto (dettagli in `HISTORY.md`):
 - [x] Documentazione riorganizzata in `doc/`.
 - [x] Sorgente di Pascal Script decisa: clone con patch. Patch non proposta a monte perché già presente
       nelle pull request #313 e #324 di RemObjects.
+- [x] Provata la pull request #324 di RemObjects: funziona, non adottata finché non entra a monte.
 - [x] Progetto sotto git e su GitHub (privato): https://github.com/francescotinti/pascal-server-pages
 
 Ancora da fare in questa sessione: niente di aperto.
