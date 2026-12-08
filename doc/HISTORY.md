@@ -14,6 +14,10 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 - Spostati qui in fondo, senza cambiare il testo: la lettura delle fonti, le verifiche dell'esperimento 1,
   la nota di avvio, il riepilogo della sessione 1.
 
+### Fonti in un file a parte
+- I collegamenti alle fonti stanno in `doc/FONTI.md`, con a che cosa servono e quanto sono utili; qui resta
+  solo il racconto di che cosa vi è stato letto.
+
 ## 2026-12-07 — sessione 1
 
 ### Prova di carico di due ore (22:50–00:50)
@@ -410,7 +414,9 @@ i passi fatti. Testo originale, con le revisioni già annotate allora.
 
 ### Che cosa è stato verificato leggendo le fonti (2026-12-07)
 
-**L'articolo «Pascal Server Pages» — https://www.yanniel.info/2011/12/pascal-server-pages-script.html**
+I collegamenti sono in `FONTI.md`.
+
+**L'articolo «Pascal Server Pages»**
 - È una prova di concetto del dicembre 2011, non una libreria: un'applicazione Web Broker per **Delphi XE2**.
   Free Pascal vi compare solo come possibilità futura.
 - Meccanismo: legge un file modello, trova i blocchi con la regex `\<\%(.)*?\%\>`, compila ciascuno con
@@ -421,15 +427,14 @@ i passi fatti. Testo originale, con le revisioni già annotate allora.
 - Un commentatore (2013) parlava di portare l'idea nel framework Brook come «BSP»; nessun rilascio risulta
   dai commenti.
 
-**Pascal Script — https://github.com/remobjects/pascalscript**
+**Pascal Script (repository di RemObjects)**
 - Interprete incorporabile di un sottoinsieme di Object Pascal (unità `uPSCompiler`, `uPSRuntime`, …). L'uso
   più noto è la sezione `[Code]` di Inno Setup.
 - Licenza propria, «tipo BSD»: uso e ridistribuzione permessi, con l'obbligo di una riga di attribuzione
   visibile nell'about o nella documentazione del programma.
 - Repository: 719 commit, 52 issue e 36 pull request aperte. **La data dell'ultimo commit non è stata letta.**
 
-**Wiki di Free Pascal — https://wiki.freepascal.org/Pascal_Script** (esempi:
-https://wiki.freepascal.org/Pascal_Script_Examples)
+**Wiki di Free Pascal (pagine «Pascal Script» e «Pascal Script Examples»)**
 - Dichiara il supporto a FPC e Lazarus su macOS, Windows, Linux, x86 a 32 e 64 bit, PowerPC, ARM; nelle versioni
   recenti di Lazarus è un componente standard.
 - La pagina è ferma al 2019 e si contraddice («limitato a Intel 32 bit», «Status: Beta», sezioni «TODO»).
@@ -493,8 +498,7 @@ Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/
 - **Esiste già qualcosa di equivalente?** No, nulla di mantenuto e compatibile con FPC è stato trovato.
   - Brook Server Pages (BSP) è esistito, costruito proprio su Pascal Script, ed è stato abbandonato: a
     dicembre 2014 il manutentore di Brook scriveva di aspettare la correzione di una perdita di memoria in
-    Pascal Script (issue #61 di `remobjects/pascalscript`, oggi chiusa —
-    https://lists.freepascal.org/pipermail/fpc-pascal/2014-December/043259.html). Il README attuale di Brook
+    Pascal Script (issue #61 di `remobjects/pascalscript`, oggi chiusa; messaggio in `FONTI.md`). Il README attuale di Brook
     non cita pagine server né scripting. Non è stata fatta una ricerca nel codice dei repository di Brook.
   - Powtils/PWU (erede del vecchio «Pascal Server Pages») produce eseguibili CGI compilati; Fano ha viste
     compilate con segnaposto; mORMot 2 ha solo Mustache; DWScript ha come piattaforma Delphi e non dichiara il

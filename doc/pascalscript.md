@@ -1,7 +1,7 @@
 # Pascal Server Pages — riferimento tecnico
 
 Stato attuale del progetto: da aprire quando serve un dettaglio, non a ogni sessione. Che cosa è successo e
-perché è in `HISTORY.md`; il piano in `ROADMAP.md`; la guida per chi scrive pagine in `MANUALE.md`.
+perché è in `HISTORY.md`; le fonti in `FONTI.md`; il piano in `ROADMAP.md`; la guida per chi scrive pagine in `MANUALE.md`.
 
 Pagine web dinamiche: HTML con blocchi di Pascal (`<% … %>`) eseguiti sul server da un programma Free Pascal
 tramite l'interprete Pascal Script, come le vecchie ASP. Repository privato:

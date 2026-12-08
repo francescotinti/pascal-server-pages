@@ -13,12 +13,13 @@ Attività aperte: @doc/NEXT_SESSION.md
   prima di toccare `src/`.**
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 - `doc/ROADMAP.md` — piano e priorità.
+- `doc/FONTI.md` — collegamenti e sorgenti da consultare (interprete, fcl-web, SQLdb), con la loro utilità.
 - `doc/HISTORY.md` — cronologia, misure, motivi delle scelte: solo se serve sapere perché o quando.
 
 A ogni iterazione di lavoro aggiorna: `HISTORY.md` (voce nuova in cima: è lì che va il racconto),
 `NEXT_SESSION.md` (solo ciò che resta da fare), `ROADMAP.md` (voci completate o cambiate),
 `pascalscript.md` (solo lo stato attuale, senza storia), `MANUALE.md` (se cambia ciò che vede chi scrive
-pagine).
+pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Sorgenti
 
