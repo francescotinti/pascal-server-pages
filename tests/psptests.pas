@@ -92,6 +92,7 @@ type
     procedure NewUtilityFunctions;
     procedure DbSeveralStatements;
     procedure DbLastId;
+    procedure DbSlowSqliteQueryIsInterrupted;
     procedure BeforePageIsPrepended;
     procedure RoutesWithParameters;
     procedure MailToDirectoryAndSmtp;
@@ -2369,6 +2370,30 @@ begin
   end;
   FEngine.Mailer.SetTarget('smtp://127.0.0.1:' + IntToStr(I));
   AssertEquals('no', Render(Page));
+end;
+
+procedure TEngineTest.DbSlowSqliteQueryIsInterrupted;
+const
+  Slow = 'with recursive c(x) as (select 1 union all select x + 1 from c where x < 2000000000) select count(*) as n from c';
+var
+  Started: QWord;
+begin
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render(DbSetup);
+  FEngine.TimeLimitMs := 600;
+  Started := GetTickCount64;
+  ExpectError('<% DB.Prepare(''prova'', ''' + Slow + '''); Write(DB.Field(''n'')); %>', pekRuntime, -1, -1);
+  AssertTrue('interrotta al limite di tempo della pagina', GetTickCount64 - Started < 3000);
+  { anche una scrittura lenta, e dentro una transazione: nulla resta scritto né bloccato }
+  Started := GetTickCount64;
+  ExpectError('<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''a''); DB.Execute; ' +
+    'DB.Prepare(''prova'', ''insert into persone (nome, eta) with recursive c(x) as (select 1 union all select x + 1 from c where x < 2000000000) select :n, x from c''); ' +
+    'DB.Param(''n'', ''b''); DB.Execute; DB.Commit(''prova''); %>', pekRuntime, -1, -1);
+  AssertTrue(GetTickCount64 - Started < 3000);
+  { la pagina dopo ha di nuovo tutto il suo tempo, e la base è com'era }
+  FEngine.TimeLimitMs := 5000;
+  AssertEquals('0', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
+  AssertEquals('100000', Render('<% DB.Prepare(''prova'', ''with recursive c(x) as (select 1 union all select x + 1 from c where x < 100000) select count(*) as n from c''); %><%= DB.Field(''n'') %>'));
 end;
 
 procedure TEngineTest.DbMisuseIsAnError;

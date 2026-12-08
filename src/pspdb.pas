@@ -160,7 +160,7 @@ implementation
 
 uses
   {$ifdef unix}BaseUnix,{$endif} dynlibs, ctypes, SyncObjs, db, sqldb, sqlite3conn, pqconnection, postgres3dyn,
-  mysql80conn, mysql80dyn;
+  mysql80conn, mysql80dyn, sqlite3dyn;
 
 var
   { Creare, aprire e distruggere una connessione SQLdb da più thread insieme dà violazioni di
@@ -190,6 +190,8 @@ type
     TimeoutMs: Integer;
     { ripresa fra quelle tenute aperte e non ancora usata con successo da questa pagina }
     Unproven: Boolean;
+    { SQLite: istante (GetTickCount64) oltre il quale un'istruzione in corso viene interrotta }
+    Deadline: QWord;
     destructor Destroy; override;
   end;
 
@@ -702,6 +704,15 @@ end;
 procedure MarkFailed(Registry: TPspDbRegistry; C: TConn);
 begin
   C.Failed := True;
+  { SQLite, dopo certi errori (un'istruzione interrotta mentre scriveva, disco pieno), annulla da
+    sé l'intera transazione; SQLdb la crede ancora aperta e il suo Rollback fallirebbe con
+    "no transaction is active", anche alla chiusura della connessione. Si riapre una transazione
+    vuota, così i due tornano d'accordo e l'annullamento che segue riesce. }
+  try
+    if (C.Kind = dkSqlite) and C.Transaction.Active and (sqlite3_get_autocommit(C.Connection.Handle) <> 0) then
+      sqlite3_exec(C.Connection.Handle, 'BEGIN', nil, nil, nil);
+  except
+  end;
   if C.Unproven and (Registry <> nil) then
     Registry.DropIdle(C.Name);
   C.Unproven := False;
@@ -709,9 +720,28 @@ end;
 
 { Tetto di durata di un'istruzione, fatto rispettare dal server della base. Una connessione
   riusata tiene quello che aveva: si riscrive solo se è cambiato. }
+{ SQLite non ha un tempo massimo per istruzione: lo si ottiene facendosi richiamare ogni tanto
+  mentre lavora, e rispondendo "basta" passata la scadenza. Gira nel thread della richiesta, dentro
+  la chiamata a SQLite: legge solo un campo della connessione. }
+function SqliteProgress(User: Pointer): cint; cdecl;
+begin
+  Result := Ord(GetTickCount64 > TConn(User).Deadline);
+end;
+
 procedure ApplyTimeout(C: TConn; Ms: Integer);
 begin
-  if (C.Kind = dkSqlite) or (C.TimeoutMs = Ms) then
+  if C.Kind = dkSqlite then
+  begin
+    { la scadenza si rinnova a ogni pagina che prende la connessione: il tempo è quello della
+      pagina, contato dal suo primo uso di questa base. Ogni 1000 passi della macchina di SQLite
+      (pochi microsecondi) costa un confronto. }
+    C.Deadline := GetTickCount64 + QWord(Ms);
+    if C.TimeoutMs = 0 then
+      sqlite3_progress_handler(C.Connection.Handle, 1000, @SqliteProgress, C);
+    C.TimeoutMs := Ms;
+    Exit;
+  end;
+  if C.TimeoutMs = Ms then
     Exit;
   case C.Kind of
     dkPostgres:

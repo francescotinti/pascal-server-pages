@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — query lente interrotte anche su SQLite; letto FastPlaz
+
+- **SQLite**: era l'unica base su cui una query lenta non veniva fermata (il limite di tempo della pagina
+  non può agire dentro una chiamata dell'ospite). Ora la connessione ha una scadenza, rinnovata a ogni
+  pagina, e `sqlite3_progress_handler` la controlla ogni 1000 passi. Scartato `sqlite3_interrupt` da un
+  altro thread: serve un sorvegliante e può colpire l'istruzione sbagliata.
+- Difetto trovato dal test: interrotta durante una scrittura in transazione, SQLite annulla tutto da sé;
+  SQLdb crede la transazione aperta e il suo `Rollback` solleva «no transaction is active», anche nel
+  distruttore (la pagina finiva con `EDatabaseError` invece dell'errore giusto). `MarkFailed` ora riapre
+  una transazione vuota quando `sqlite3_get_autocommit` dice che non ce n'è.
+- Sulle altre basi l'interruzione c'era già (PostgreSQL e MariaDB ogni istruzione, MySQL di Oracle solo le
+  `select`: limite del server, non nostro).
+- **FastPlaz** (chiesto dall'utente): framework a controller compilati, come Fano; nessuna licenza
+  riconoscibile, quindi solo idee. Annotate in `ROADMAP.md`: cache dell'output, modalità CGI, sessioni nella
+  base, riavvio dopo N richieste. Non letti: wiki, `docs/`, le unità sotto `src/`.
+- Socket Unix: non fatto, l'utente ha chiesto prima i vantaggi.
+- Verifiche: 99 test sui due interpreti, `prova.sh`, `heaptrc` 0 blocchi.
+
 ## 2026-12-08 — indirizzi dei prodotti fatti col nome
 
 Chiesto dall'utente: `/prodotto/24` → `/prodotto/cesoie-da-potatura`, ed eventualmente

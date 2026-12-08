@@ -34,7 +34,7 @@ sito · `pspdmain.pas` e `pspfcgimain.pas` corpo dei due server (`PspRunHttpServ
 ## Comandi
 
     ./build.sh                                              # --fetch la prima volta
-    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 98 test verdi
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 99 test verdi
     ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
 

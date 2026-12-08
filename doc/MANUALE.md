@@ -266,8 +266,8 @@ Tre cose da sapere:
 
 - Con PostgreSQL e MySQL la connessione resta aperta e serve altre pagine: non lasciarci impostazioni
   (`SET …`) o tabelle temporanee contando che spariscano.
-- Una query che dura più del tempo massimo della pagina viene interrotta dal server della base (non su
-  SQLite; su MySQL di Oracle solo le `select`).
+- Una query che dura più del tempo massimo della pagina viene interrotta (su MySQL di Oracle solo le
+  `select`): la pagina riceve un errore e, se era in una transazione, nulla resta scritto.
 
 - **`DB.Prepare` chiude l'istruzione precedente.** Per interrogare o scrivere la base mentre si scorrono le
   righe di un'altra select si usa `DB.Query`, che restituisce un oggetto con gli stessi metodi di `DB`

@@ -106,7 +106,11 @@ base di dati. Tetto di dimensione: `--max-request`.
 PostgreSQL con `--db=NOME=postgres://utente:parola@host:porta/base`, MySQL/MariaDB con `mysql://…` (parola
 d'ordine: mai sulla riga di comando in servizio — la vede `ps`, il server avvisa — ma nel file di
 configurazione a 600 o in `PSP_DB_<NOME>_PASSWORD`; librerie client caricate al primo uso; connessioni riusate fra
-le pagine; query lente interrotte al limite di tempo della pagina, su MySQL di Oracle solo le `select`).
+le pagine; query lente interrotte al limite di tempo della pagina, su MySQL di Oracle solo le `select`;
+su SQLite con `sqlite3_progress_handler`, scadenza contata dal primo uso della base nella pagina).
+Difetto aggirato: SQLite, interrotta mentre scrive, annulla da sé la transazione e SQLdb, che la crede
+aperta, fallisce al `Rollback` («no transaction is active») fin dentro il distruttore: `MarkFailed` riapre
+una transazione vuota.
 In coda all'indirizzo: `?socket=/percorso` (socket Unix), `?tls=require`, `?tls=verify&ca=/file`. Senza
 `tls=` `libmariadb` non cifra. `PSP_LIBMYSQL` sceglie la libreria MySQL (provate `libmariadb` 3.4 e
 `libmysqlclient` 8.0, 8.4, 9.7).
@@ -234,8 +238,8 @@ Limiti su x86-64, tutti verificati:
   continua (provato solo in locale). `libmysqlclient` 9.7 non si collega a MariaDB (limite di Oracle). `Response.Flush` via `pspfcgi` non manda nulla prima della fine.
 - Con il riuso delle connessioni, ciò che una pagina imposta sulla connessione (`SET …`, tabelle
   temporanee) può essere visto da una pagina successiva.
-- Su SQLite una query lenta non è interrotta dal limite di tempo; la memoria usata da SQLite non conta nel tetto di
-  memoria della pagina.
+- La memoria usata da SQLite non conta nel tetto di memoria della pagina. Su SQLite l'attesa di una base
+  occupata da un'altra richiesta (`busy_timeout`) non è accorciata dal limite di tempo della pagina.
 - Upload via `pspfcgi` (provato solo con `pspd`).
 - `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono, fino al limite di
   tempo di quella pagina (5 s): l'attesa non è contata nel loro limite di tempo se avviene dentro la chiamata.

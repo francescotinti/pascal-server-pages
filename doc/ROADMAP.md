@@ -67,7 +67,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ PostgreSQL e MySQL/MariaDB (`--db=nome=postgres://…` o `mysql://…`), con riuso delle connessioni e
   interruzione delle query lente. ✅ Libreria client di Oracle, TLS (`?tls=`) e socket Unix
   (`?socket=`) verso la base. ⬜ Certificati client.
-- ⬜ Basi in sola lettura; interruzione di una query lenta su SQLite.
+- ✅ Interruzione di una query lenta anche su SQLite. ⬜ Basi in sola lettura.
 - ⬜ Lettura di file di dati in una cartella dedicata, sotto controllo del server.
 - ⬜ Chiamate HTTP in uscita verso un elenco di host ammessi (da valutare se serve).
 
@@ -96,6 +96,9 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: risposte JSON, token CSRF monouso, limite di richieste
   per visitatore, sessioni in cookie cifrato o nella base dati.
+- ⬜ Idee da FastPlaz (`FONTI.md`), da decidere: pagine servite da una copia già pronta per N secondi (cache
+  dell'output), lo stesso programma anche come CGI per l'hosting condiviso, sessioni nella base dati,
+  riavvio dopo N richieste. Già presenti da noi: token dei moduli, cookie protetti, arresto ordinato.
 - ⬜ Altre piattaforme: Linux ARM64, Windows, macOS (l'interprete ha percorsi di chiamata diversi per CPU).
 - ✅ Supporto dei file `.psp` nel plugin Active Mind Object Pascal per IntelliJ: già implementato nel plugin
   (comunicato dall'utente il 2026-12-07; non verificato da questo progetto).
