@@ -9,8 +9,7 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    ufficiali assoluti; provare `--mail=smtp://…` contro un
    relay vero (provato solo con un relay finto nei test); posta con autenticazione e TLS, se serve.
    Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
-3. Bottega: provare a mano nel browser ciò che richiede clic e JavaScript (galleria, carrello via JSON,
-   moduli, area `/admin`): finora solo `curl` e istantanee. Poi, emerso dall'area riservata: limite ai
+3. Emerso dall'area riservata della bottega (provata a mano nel browser: funziona): limite ai
    tentativi d'accesso, controllo del contenuto dei file caricati, più utenti con ruoli.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.

@@ -249,8 +249,8 @@ Limiti su x86-64, tutti verificati:
 - `Server.SendFile` e `SendFile` del controller scelgono il tipo dall'estensione del nome: il contenuto di
   un file caricato non viene ispezionato.
 - Verifica nel browser: fatta con istantanee di Firefox senza finestra (impaginazione larga e stretta di
-  home, categoria, prodotto, listino, amministrazione). Non verificato a vista ciò che richiede clic e
-  JavaScript: galleria delle foto, aggiunta al carrello via JSON, i moduli compilati a mano.
+  home, categoria, prodotto, listino, amministrazione). La bottega con l'area `/admin` è stata poi provata
+  a mano nel browser dall'utente (2026-12-08): tutto funzionante.
 - Il server incorporato di fcl-web legge tutto il corpo della richiesta prima di passarla al gestore: il 413
   arriva a corpo già letto. In produzione il tetto va nel proxy.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi

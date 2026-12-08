@@ -25,8 +25,8 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   la shell (la riga contiene il testo cercato): vanno in due comandi. Il cookie è `PSPSESSIONID`.
 - Verifiche: 102 test sui due interpreti con i tre server di dati, `prova.sh` di emporio e bottega sui due
   interpreti (bottega: 23 controlli nuovi sull'amministrazione), heaptrc: 0 blocchi.
-- Resta: limite ai tentativi d'accesso, controllo del contenuto dei file caricati, ciò che richiede clic
-  e JavaScript non guardato a vista.
+- L'utente ha poi provato a mano nel browser: funziona tutto.
+- Resta: limite ai tentativi d'accesso, controllo del contenuto dei file caricati.
 
 ## 2026-12-08 — il resto da Spring MVC, Spring DAO e DisplayTag
 
