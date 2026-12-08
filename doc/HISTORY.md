@@ -2,6 +2,18 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — riorganizzazione della documentazione (richiesta dall'utente)
+
+- Scopo: caricare il minimo a ogni sessione. Prima si caricavano `CLAUDE.md`, `pascalscript.md` e
+  `NEXT_SESSION.md` (32,5 KB); ora `CLAUDE.md` e `NEXT_SESSION.md` (5 KB).
+- `CLAUDE.md` è autosufficiente: che cos'è il progetto, indice dei documenti con quando aprirli, sorgenti,
+  comandi, verifiche prima del commit, regole che non si rompono, trappole.
+- `pascalscript.md` è il riferimento tecnico, da aprire quando serve: solo lo stato attuale, con una sezione
+  unica su limiti dell'interprete e difetti di fcl-web e SQLdb aggirati, e l'ambiente di sviluppo.
+- `NEXT_SESSION.md` contiene solo le attività aperte.
+- Spostati qui in fondo, senza cambiare il testo: la lettura delle fonti, le verifiche dell'esperimento 1,
+  la nota di avvio, il riepilogo della sessione 1.
+
 ## 2026-12-07 — sessione 1
 
 ### Prova di carico di due ore (22:50–00:50)
@@ -395,3 +407,117 @@ i passi fatti. Testo originale, con le revisioni già annotate allora.
 3. Unire i due: una pagina `.psp` con un blocco, tradotta, compilata, eseguita, servita.
 4. Cache per data di modifica del file; misura del tempo per richiesta con e senza cache.
 5. Solo dopo: API della richiesta, sessione, codifica dell'output, limiti.
+
+### Che cosa è stato verificato leggendo le fonti (2026-12-07)
+
+**L'articolo «Pascal Server Pages» — https://www.yanniel.info/2011/12/pascal-server-pages-script.html**
+- È una prova di concetto del dicembre 2011, non una libreria: un'applicazione Web Broker per **Delphi XE2**.
+  Free Pascal vi compare solo come possibilità futura.
+- Meccanismo: legge un file modello, trova i blocchi con la regex `\<\%(.)*?\%\>`, compila ciascuno con
+  `TPSPascalCompiler`, lo esegue con `TPSExec`, sostituisce il blocco con l'output accumulato in una stringa
+  globale. Esempio di blocco: `<% begin Write('Hello World'); end. %>`.
+- Difetto noto: **ricompila la pagina a ogni richiesta** (lo dicono i commenti, l'autore concorda).
+- Sorgenti in uno zip su Google Sites, **senza licenza dichiarata** e senza repository: non si riusano.
+- Un commentatore (2013) parlava di portare l'idea nel framework Brook come «BSP»; nessun rilascio risulta
+  dai commenti.
+
+**Pascal Script — https://github.com/remobjects/pascalscript**
+- Interprete incorporabile di un sottoinsieme di Object Pascal (unità `uPSCompiler`, `uPSRuntime`, …). L'uso
+  più noto è la sezione `[Code]` di Inno Setup.
+- Licenza propria, «tipo BSD»: uso e ridistribuzione permessi, con l'obbligo di una riga di attribuzione
+  visibile nell'about o nella documentazione del programma.
+- Repository: 719 commit, 52 issue e 36 pull request aperte. **La data dell'ultimo commit non è stata letta.**
+
+**Wiki di Free Pascal — https://wiki.freepascal.org/Pascal_Script** (esempi:
+https://wiki.freepascal.org/Pascal_Script_Examples)
+- Dichiara il supporto a FPC e Lazarus su macOS, Windows, Linux, x86 a 32 e 64 bit, PowerPC, ARM; nelle versioni
+  recenti di Lazarus è un componente standard.
+- La pagina è ferma al 2019 e si contraddice («limitato a Intel 32 bit», «Status: Beta», sezioni «TODO»).
+- Limiti citati: le classi dell'ospite si usano negli script ma **non si dichiarano classi dentro uno script**;
+  l'installazione del pacchetto Lazarus può fallire su due righe di `uPSR_forms.pas`.
+- Nessun accenno a usi web.
+
+### Verifiche dell'esperimento 1 e scelte iniziali (2026-12-07)
+
+I limiti e i difetti ancora validi sono riassunti in `pascalscript.md`; qui il testo completo, con i numeri
+di allora.
+
+Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/psp/pascalscript`, build in
+`~/.cache/psp/build`.
+
+- **Pascal Script gira con FPC 3.2.3 su Linux x86-64**, ma il ramo principale (commit `20c4c18`, 2026-10-28)
+  **non compila senza patch**: `patches/0001-fpc-3.2-x86_64-build.patch` (3 righe in `uPSRuntime.pas`:
+  `Inc`/`Dec` su `Variant`, introdotti a maggio 2026, e una dichiarazione di `ResultAsRegister` in interfaccia
+  senza implementazione su FPC a 64 bit). La copia inclusa in Lazarus 4.8
+  (`/usr/lib64/lazarus/components/PascalScript/Source`) compila senza patch e dà gli stessi risultati.
+- Provato e funzionante: funzioni dell'ospite con parametri e risultati `string`, `Integer`, `Double`, `Single`;
+  funzioni, record, array dinamici e `try/except` dentro lo script; errori di compilazione con riga e colonna;
+  una funzione non registrata (`DeleteFile`) è «Unknown identifier».
+- **Difetti di fcl-web 3.2.3 aggirati** (in `pspd.pas`, `pspfcgi.pas`, `pspserve.pas`, con il motivo nel
+  codice): `Application.Terminate` non sblocca la `accept` se `localhost` si risolve in `::1`; una `accept`
+  interrotta da un segnale fa riaprire il socket; il FastCGI scrive l'indirizzo di ascolto con i byte
+  invertiti (bind fallisce) e serve una sola connessione alla volta; SQLdb non regge la creazione di
+  connessioni da più thread insieme, ricodifica i parametri di testo come Latin-1 e con MySQL incolla i
+  testi a 16 bit nell'istruzione senza escape; il corpo della risposta, tenuto come elenco di righe, perde
+  i `CR LF` e guadagna un a-capo finale; i file temporanei degli upload non
+  vengono cancellati e hanno nomi prevedibili in `/tmp`.
+- **Limiti trovati su x86-64**:
+  - le funzioni d'appoggio di una proprietà (`RegisterPropertyHelper`) vanno registrate subito dopo la
+    `Add2` della loro classe, altrimenti il bytecode non si carica («Cannot Import …»);
+  - `PadL`, `PadR`, `PadZ` predefinite danno risultati sbagliati: non usarle;
+  - una funzione dell'ospite con parametro o risultato `Extended` riceve/restituisce `NaN`: nelle funzioni
+    registrate usare `Double`;
+  - le procedure dello script non si possono usare come gestori di eventi dell'ospite
+    (`MyAllMethodsHandler` è vuoto su FPC a 64 bit). Chiamare una procedura dello script dall'ospite resta
+    possibile;
+  - l'interprete registra da sé una trentina di funzioni (`IntToStr`, `FloatToStr`, `Copy`, `Pos`, `Trim`,
+    `StrToInt`, …, nessuna tocca file, processi o rete): una funzione dell'ospite con lo stesso nome non le
+    sostituisce in modo affidabile, quindi i nomi vanno tenuti distinti.
+- **Sorgente scelta (deciso il 2026-12-07)**: il clone di RemObjects al commit `20c4c18` con la nostra patch.
+  La copia di Lazarus resta un secondo riferimento per capire se un difetto è nostro o dell'interprete:
+  `PASCALSCRIPT_SRC=/usr/lib64/lazarus/components/PascalScript/Source ./build.sh` (39 test verdi anche lì).
+  A monte le stesse correzioni sono nelle pull request aperte #313 e #324: quando una entra, la patch non
+  serve più.
+- **Pull request #324 provata il 2026-12-07** (albero in `~/.cache/psp/pascalscript-pr324`): compila senza
+  patch, 39 test verdi, e corregge sia `Extended` sia i gestori di eventi su x86-64. Per riprovarla:
+  `PASCALSCRIPT_SRC=~/.cache/psp/pascalscript-pr324/Source PSP_BUILD=~/.cache/psp/build/main-pr324 ./build.sh`.
+  Non adottata finché non viene accettata a monte.
+- **Manutenzione del repository**: attivo. 719 commit, ultimo il 2026-10-28, 152 commit nel 2026. Fra le issue
+  aperte toccano FPC: #296 (`array of const` a 64 bit), #198 (risultato array dinamico → AV), #154 (costruttori
+  di classi dallo script, FPC 3), #150 (open array su x64), #88 (`TFileStream`). Nessuna riguarda l'uso previsto
+  qui (funzioni semplici con stringhe e numeri).
+- **fcl-web** (letto in `/usr/share/fpcsrc/packages/fcl-web`, unità compilate presenti in
+  `/usr/lib64/fpc/3.2.3/units/x86_64-linux/fcl-web`): confermati il server HTTP incorporato (`fphttpapp`,
+  `fphttpserver`), FastCGI (`fpfcgi`, `custfcgi`), il routing (`httproute`), le sessioni (`websession`,
+  `iniwebsession`). I template (`fptemplate`, in fcl-base) fanno solo sostituzione di tag: niente codice.
+- **Esiste già qualcosa di equivalente?** No, nulla di mantenuto e compatibile con FPC è stato trovato.
+  - Brook Server Pages (BSP) è esistito, costruito proprio su Pascal Script, ed è stato abbandonato: a
+    dicembre 2014 il manutentore di Brook scriveva di aspettare la correzione di una perdita di memoria in
+    Pascal Script (issue #61 di `remobjects/pascalscript`, oggi chiusa —
+    https://lists.freepascal.org/pipermail/fpc-pascal/2014-December/043259.html). Il README attuale di Brook
+    non cita pagine server né scripting. Non è stata fatta una ricerca nel codice dei repository di Brook.
+  - Powtils/PWU (erede del vecchio «Pascal Server Pages») produce eseguibili CGI compilati; Fano ha viste
+    compilate con segnaposto; mORMot 2 ha solo Mustache; DWScript ha come piattaforma Delphi e non dichiara il
+    supporto a FPC.
+- **Perdite di memoria** (`experiments/02-leak/leak.pas`, con `heaptrc`): nessuna. 2000 cicli di compilazione
+  ed esecuzione di uno script con record, array dinamici, stringhe e un'eccezione catturata: 0 blocchi non
+  liberati. Il problema che fermò BSP nel 2014 non si ripresenta in questo uso.
+- **Tempi** (stesso script, build `-O2`, 20 000 cicli): circa 0,78 ms con ricompilazione a ogni giro, 0,40 ms
+  riusando il bytecode. La compilazione pesa quindi metà del totale; dove vada il tempo dell'esecuzione
+  (creazione di `TPSExec`, `LoadData`, lo script stesso) non è stato misurato.
+- **Server fcl-web minimo** (`experiments/03-httpd/httpd.pas`): `fphttpapp` + `httproute`, in ascolto su
+  127.0.0.1, risponde 200 «hello» su `/` e 404 altrove. Passo 2 fatto.
+- **Decisione presa**: le pagine devono poter cambiare a server acceso → si usa Pascal Script.
+
+### Riepilogo della sessione 1 (2026-12-07/08)
+
+- [x] Esperimenti di fattibilità; traduttore, motore con cache, server `pspd`; oggetti in stile ASP; limiti.
+- [x] Piano in cinque blocchi (A–E): robustezza, file statici, inclusioni e oggetti, messa in servizio
+      dietro nginx, integrazione continua.
+- [x] Upload di file (`Request.SaveFile`, `Response.SendFile`, `--uploads`).
+- [x] Accesso ai dati su SQLite (oggetto `DB`, `--db`), solo query parametrizzate.
+- [x] `Session`/`Application` con valori tipizzati; `global.psp`.
+- [x] `Response.Flush`; PostgreSQL e MySQL/MariaDB con riuso delle connessioni (richiesti dall'utente).
+- [x] `libmysqlclient`, TLS e socket Unix verso la base (richiesti dall'utente).
+- [x] Deciso dall'utente: il progetto resta riservato e la licenza è rinviata; il plugin Active Mind supporta
+      già i file `.psp`.

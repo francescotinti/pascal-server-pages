@@ -31,10 +31,10 @@ Per metterlo dietro nginx come servizio: [`deploy/`](deploy/) (`psp.ini`, `psp.s
 ## Documentazione
 
 - [`doc/MANUALE.md`](doc/MANUALE.md) — come si scrive una pagina `.psp`
-- [`doc/pascalscript.md`](doc/pascalscript.md) — stato, formato delle pagine, oggetti disponibili, sicurezza
+- [`doc/pascalscript.md`](doc/pascalscript.md) — riferimento tecnico: stato, opzioni, oggetti, limiti noti, sicurezza
 - [`doc/ROADMAP.md`](doc/ROADMAP.md) — piano del progetto
-- [`doc/HISTORY.md`](doc/HISTORY.md) — cronologia
-- [`doc/NEXT_SESSION.md`](doc/NEXT_SESSION.md) — attività correnti
+- [`doc/HISTORY.md`](doc/HISTORY.md) — cronologia, misure e motivi delle scelte
+- [`doc/NEXT_SESSION.md`](doc/NEXT_SESSION.md) — prossime attività
 
 ## Riconoscimenti
 

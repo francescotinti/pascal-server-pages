@@ -1,35 +1,64 @@
-Leggi @doc/pascalscript.md e @doc/NEXT_SESSION.md
+# Pascal Server Pages
 
+HTML con blocchi di Pascal (`<% … %>`) eseguiti sul server da un programma Free Pascal tramite Pascal
+Script: le pagine `.psp` funzionano come le ASP. Repository privato, ramo `main`.
 Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano.
 
-A ogni iterazione di lavoro aggiorna la documentazione in `doc/`:
-- `doc/HISTORY.md` — cosa è stato fatto (in cima la voce più recente);
-- `doc/NEXT_SESSION.md` — attività della sessione in corso e della successiva;
-- `doc/ROADMAP.md` — quando una voce viene completata, aggiunta o cambia priorità;
-- `doc/pascalscript.md` — stato, formato delle pagine, cose verificate e non verificate.
-- `doc/MANUALE.md` — quando cambia ciò che vede chi scrive pagine (oggetti, opzioni, regole).
+Attività aperte: @doc/NEXT_SESSION.md
+
+## Documentazione: leggi solo ciò che serve al compito
+
+- `doc/pascalscript.md` — riferimento tecnico: opzioni dei server, formato delle pagine, oggetti, limiti
+  dell'interprete, difetti di fcl-web e SQLdb aggirati, cose non verificate, server di prova. **Aprilo
+  prima di toccare `src/`.**
+- `doc/MANUALE.md` — guida per chi scrive pagine.
+- `doc/ROADMAP.md` — piano e priorità.
+- `doc/HISTORY.md` — cronologia, misure, motivi delle scelte: solo se serve sapere perché o quando.
+
+A ogni iterazione di lavoro aggiorna: `HISTORY.md` (voce nuova in cima: è lì che va il racconto),
+`NEXT_SESSION.md` (solo ciò che resta da fare), `ROADMAP.md` (voci completate o cambiate),
+`pascalscript.md` (solo lo stato attuale, senza storia), `MANUALE.md` (se cambia ciò che vede chi scrive
+pagine).
+
+## Sorgenti
+
+`src/psptranslate.pas` pagina → script · `pspengine.pas` compilazione, cache, oggetti delle pagine, sessioni ·
+`pspdb.pas` dati (SQLite, PostgreSQL, MySQL) · `pspweb.pas` richiesta HTTP sopra fcl-web · `psppaths.pas`
+percorso → file · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di memoria · `pspd.pas` server
+HTTP · `pspfcgi.pas` FastCGI · `tests/psptests.pas` (fpcunit) · `www/` esempi · `deploy/` servizio e nginx.
+
+## Comandi
+
+    ./build.sh                                              # --fetch la prima volta
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 86 test verdi
+    ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
+    ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
 
 ## Prima di ogni commit
 
-- `./build.sh` e i test (comandi in `doc/NEXT_SESSION.md`), poi lo stesso sul secondo interprete:
+- Build e test, poi lo stesso sul secondo interprete:
   `PASCALSCRIPT_SRC=/usr/lib64/lazarus/components/PascalScript/Source PSP_BUILD=~/.cache/psp/build/main-laz ./build.sh`
-- Un test solo: `~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain`.
-- Se tocchi `src/pspdb.pas`: avvia i server di prova e imposta `PSP_TEST_PG`, `PSP_TEST_MYSQL`,
-  `PSP_TEST_MYSQL8` (vedi `doc/NEXT_SESSION.md`); senza, `DbServers` passa senza provare nulla.
-- Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia e
-  ferma `pspd`: attesi «0 unfreed memory blocks».
-- Dopo `git push`: `gh run watch` sull'ultima esecuzione; l'integrazione continua usa FPC 3.2.2 e
-  altre versioni dei server e delle librerie.
+- Se tocchi `src/pspdb.pas`: server di prova avviati e `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8`
+  impostate (comandi in `doc/pascalscript.md`); senza, `DbServers` passa senza provare nulla.
+- Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia e ferma
+  `pspd`: attesi «0 unfreed memory blocks».
+- Ogni funzione nuova esposta alle pagine ha il suo test.
+- Dopo `git push`: `gh run watch` sull'ultima esecuzione (lì FPC è 3.2.2, con altri server e librerie).
+
+## Regole che non si rompono
+
+- Lo script non vede file, processi o rete: le funzioni dell'ospite si registrano una per una.
+- `cmem` prima unità dei programmi e `mallopt` in `pspserve`: non toglierli.
+- Funzioni dell'ospite: reali `Double` (mai `Extended`), nomi diversi dalle predefinite dell'interprete,
+  `RegisterPropertyHelper` subito dopo la `Add2` della sua classe.
+- SQL: valori solo come parametri; con MySQL mai un parametro `ftWideString` (iniezione).
+- Corpo delle risposte con `SetBody` (`pspweb.pas`), mai `Response.Content`.
 
 ## Cose che fanno perdere tempo
 
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
-- Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni («BEGIN expected»):
-  mettila prima del blocco o riapri `type` dopo.
-- Server, download e file di prova vanno sotto `~/.cache/psp`, mai in `/tmp` (lì ci sono file di
-  altri progetti da non toccare).
-- Un pacchetto che manca si può scompattare senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
-- Nei risultati di `ab`, «Failed requests» su pagine di lunghezza variabile non sono errori: conta
-  «Non-2xx responses».
-- Difetti di fcl-web e SQLdb già aggirati: l'elenco è in `doc/pascalscript.md`; un difetto nuovo va
-  aggiunto lì, con il motivo anche nel codice.
+- Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni («BEGIN expected»).
+- Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
+- Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
+- In `ab`, «Failed requests» su pagine di lunghezza variabile non sono errori: conta «Non-2xx responses».
+- Un difetto nuovo di fcl-web, SQLdb o Pascal Script va scritto in `doc/pascalscript.md` e nel codice.

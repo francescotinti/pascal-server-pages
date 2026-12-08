@@ -1,129 +1,17 @@
-# Pascal Server Pages su Free Pascal — nota di progetto
+# Pascal Server Pages — riferimento tecnico
 
-Scritta il 2026-12-07 come nota di avvio e tenuta aggiornata: descrive lo stato attuale. La cronologia è in
-`HISTORY.md` (in fondo c'è anche la nota di avvio originale, con le decisioni allora aperte), il piano in `ROADMAP.md`, le attività correnti in `NEXT_SESSION.md`. È un progetto **distinto** dal plugin
-Active Mind Object Pascal per IntelliJ: non va sviluppato in quel repository.
+Stato attuale del progetto: da aprire quando serve un dettaglio, non a ogni sessione. Che cosa è successo e
+perché è in `HISTORY.md`; il piano in `ROADMAP.md`; la guida per chi scrive pagine in `MANUALE.md`.
 
-Repository: https://github.com/francescotinti/pascal-server-pages (privato).
+Pagine web dinamiche: HTML con blocchi di Pascal (`<% … %>`) eseguiti sul server da un programma Free Pascal
+tramite l'interprete Pascal Script, come le vecchie ASP. Repository privato:
+https://github.com/francescotinti/pascal-server-pages. Progetto distinto dal plugin Active Mind Object Pascal
+per IntelliJ, che supporta già i file `.psp` (sviluppato nel suo repository): quando il formato delle pagine
+cambia va segnalato a chi lo mantiene (elenco delle novità da segnalare in `NEXT_SESSION.md`).
 
-## L'idea
+## Che cosa c'è e come si comporta
 
-Pagine web dinamiche scritte come HTML con blocchi di Pascal incorporati (`<% … %>`), eseguite sul server da un
-programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pascal, di PHP o delle vecchie ASP.
-
-## Cosa è stato verificato (lettura delle fonti, 2026-12-07)
-
-**L'articolo «Pascal Server Pages» — https://www.yanniel.info/2011/12/pascal-server-pages-script.html**
-- È una prova di concetto del dicembre 2011, non una libreria: un'applicazione Web Broker per **Delphi XE2**.
-  Free Pascal vi compare solo come possibilità futura.
-- Meccanismo: legge un file modello, trova i blocchi con la regex `\<\%(.)*?\%\>`, compila ciascuno con
-  `TPSPascalCompiler`, lo esegue con `TPSExec`, sostituisce il blocco con l'output accumulato in una stringa
-  globale. Esempio di blocco: `<% begin Write('Hello World'); end. %>`.
-- Difetto noto: **ricompila la pagina a ogni richiesta** (lo dicono i commenti, l'autore concorda).
-- Sorgenti in uno zip su Google Sites, **senza licenza dichiarata** e senza repository: non si riusano.
-- Un commentatore (2013) parlava di portare l'idea nel framework Brook come «BSP»; nessun rilascio risulta
-  dai commenti.
-
-**Pascal Script — https://github.com/remobjects/pascalscript**
-- Interprete incorporabile di un sottoinsieme di Object Pascal (unità `uPSCompiler`, `uPSRuntime`, …). L'uso
-  più noto è la sezione `[Code]` di Inno Setup.
-- Licenza propria, «tipo BSD»: uso e ridistribuzione permessi, con l'obbligo di una riga di attribuzione
-  visibile nell'about o nella documentazione del programma.
-- Repository: 719 commit, 52 issue e 36 pull request aperte. **La data dell'ultimo commit non è stata letta.**
-
-**Wiki di Free Pascal — https://wiki.freepascal.org/Pascal_Script** (esempi:
-https://wiki.freepascal.org/Pascal_Script_Examples)
-- Dichiara il supporto a FPC e Lazarus su macOS, Windows, Linux, x86 a 32 e 64 bit, PowerPC, ARM; nelle versioni
-  recenti di Lazarus è un componente standard.
-- La pagina è ferma al 2019 e si contraddice («limitato a Intel 32 bit», «Status: Beta», sezioni «TODO»).
-- Limiti citati: le classi dell'ospite si usano negli script ma **non si dichiarano classi dentro uno script**;
-  l'installazione del pacchetto Lazarus può fallire su due righe di `uPSR_forms.pas`.
-- Nessun accenno a usi web.
-
-## Verifiche del 2026-12-07 (esperimento 1)
-
-Sorgenti: `experiments/01-hello/hello.pas`. Clone di Pascal Script in `~/.cache/psp/pascalscript`, build in
-`~/.cache/psp/build`.
-
-- **Pascal Script gira con FPC 3.2.3 su Linux x86-64**, ma il ramo principale (commit `20c4c18`, 2026-10-28)
-  **non compila senza patch**: `patches/0001-fpc-3.2-x86_64-build.patch` (3 righe in `uPSRuntime.pas`:
-  `Inc`/`Dec` su `Variant`, introdotti a maggio 2026, e una dichiarazione di `ResultAsRegister` in interfaccia
-  senza implementazione su FPC a 64 bit). La copia inclusa in Lazarus 4.8
-  (`/usr/lib64/lazarus/components/PascalScript/Source`) compila senza patch e dà gli stessi risultati.
-- Provato e funzionante: funzioni dell'ospite con parametri e risultati `string`, `Integer`, `Double`, `Single`;
-  funzioni, record, array dinamici e `try/except` dentro lo script; errori di compilazione con riga e colonna;
-  una funzione non registrata (`DeleteFile`) è «Unknown identifier».
-- **Difetti di fcl-web 3.2.3 aggirati** (in `pspd.pas`, `pspfcgi.pas`, `pspserve.pas`, con il motivo nel
-  codice): `Application.Terminate` non sblocca la `accept` se `localhost` si risolve in `::1`; una `accept`
-  interrotta da un segnale fa riaprire il socket; il FastCGI scrive l'indirizzo di ascolto con i byte
-  invertiti (bind fallisce) e serve una sola connessione alla volta; SQLdb non regge la creazione di
-  connessioni da più thread insieme, ricodifica i parametri di testo come Latin-1 e con MySQL incolla i
-  testi a 16 bit nell'istruzione senza escape; il corpo della risposta, tenuto come elenco di righe, perde
-  i `CR LF` e guadagna un a-capo finale; i file temporanei degli upload non
-  vengono cancellati e hanno nomi prevedibili in `/tmp`.
-- **Limiti trovati su x86-64**:
-  - le funzioni d'appoggio di una proprietà (`RegisterPropertyHelper`) vanno registrate subito dopo la
-    `Add2` della loro classe, altrimenti il bytecode non si carica («Cannot Import …»);
-  - `PadL`, `PadR`, `PadZ` predefinite danno risultati sbagliati: non usarle;
-  - una funzione dell'ospite con parametro o risultato `Extended` riceve/restituisce `NaN`: nelle funzioni
-    registrate usare `Double`;
-  - le procedure dello script non si possono usare come gestori di eventi dell'ospite
-    (`MyAllMethodsHandler` è vuoto su FPC a 64 bit). Chiamare una procedura dello script dall'ospite resta
-    possibile;
-  - l'interprete registra da sé una trentina di funzioni (`IntToStr`, `FloatToStr`, `Copy`, `Pos`, `Trim`,
-    `StrToInt`, …, nessuna tocca file, processi o rete): una funzione dell'ospite con lo stesso nome non le
-    sostituisce in modo affidabile, quindi i nomi vanno tenuti distinti.
-- **Sorgente scelta (deciso il 2026-12-07)**: il clone di RemObjects al commit `20c4c18` con la nostra patch.
-  La copia di Lazarus resta un secondo riferimento per capire se un difetto è nostro o dell'interprete:
-  `PASCALSCRIPT_SRC=/usr/lib64/lazarus/components/PascalScript/Source ./build.sh` (39 test verdi anche lì).
-  A monte le stesse correzioni sono nelle pull request aperte #313 e #324: quando una entra, la patch non
-  serve più.
-- **Pull request #324 provata il 2026-12-07** (albero in `~/.cache/psp/pascalscript-pr324`): compila senza
-  patch, 39 test verdi, e corregge sia `Extended` sia i gestori di eventi su x86-64. Per riprovarla:
-  `PASCALSCRIPT_SRC=~/.cache/psp/pascalscript-pr324/Source PSP_BUILD=~/.cache/psp/build/main-pr324 ./build.sh`.
-  Non adottata finché non viene accettata a monte.
-- **Manutenzione del repository**: attivo. 719 commit, ultimo il 2026-10-28, 152 commit nel 2026. Fra le issue
-  aperte toccano FPC: #296 (`array of const` a 64 bit), #198 (risultato array dinamico → AV), #154 (costruttori
-  di classi dallo script, FPC 3), #150 (open array su x64), #88 (`TFileStream`). Nessuna riguarda l'uso previsto
-  qui (funzioni semplici con stringhe e numeri).
-- **fcl-web** (letto in `/usr/share/fpcsrc/packages/fcl-web`, unità compilate presenti in
-  `/usr/lib64/fpc/3.2.3/units/x86_64-linux/fcl-web`): confermati il server HTTP incorporato (`fphttpapp`,
-  `fphttpserver`), FastCGI (`fpfcgi`, `custfcgi`), il routing (`httproute`), le sessioni (`websession`,
-  `iniwebsession`). I template (`fptemplate`, in fcl-base) fanno solo sostituzione di tag: niente codice.
-- **Esiste già qualcosa di equivalente?** No, nulla di mantenuto e compatibile con FPC è stato trovato.
-  - Brook Server Pages (BSP) è esistito, costruito proprio su Pascal Script, ed è stato abbandonato: a
-    dicembre 2014 il manutentore di Brook scriveva di aspettare la correzione di una perdita di memoria in
-    Pascal Script (issue #61 di `remobjects/pascalscript`, oggi chiusa —
-    https://lists.freepascal.org/pipermail/fpc-pascal/2014-December/043259.html). Il README attuale di Brook
-    non cita pagine server né scripting. Non è stata fatta una ricerca nel codice dei repository di Brook.
-  - Powtils/PWU (erede del vecchio «Pascal Server Pages») produce eseguibili CGI compilati; Fano ha viste
-    compilate con segnaposto; mORMot 2 ha solo Mustache; DWScript ha come piattaforma Delphi e non dichiara il
-    supporto a FPC.
-- **Perdite di memoria** (`experiments/02-leak/leak.pas`, con `heaptrc`): nessuna. 2000 cicli di compilazione
-  ed esecuzione di uno script con record, array dinamici, stringhe e un'eccezione catturata: 0 blocchi non
-  liberati. Il problema che fermò BSP nel 2014 non si ripresenta in questo uso.
-- **Tempi** (stesso script, build `-O2`, 20 000 cicli): circa 0,78 ms con ricompilazione a ogni giro, 0,40 ms
-  riusando il bytecode. La compilazione pesa quindi metà del totale; dove vada il tempo dell'esecuzione
-  (creazione di `TPSExec`, `LoadData`, lo script stesso) non è stato misurato.
-- **Server fcl-web minimo** (`experiments/03-httpd/httpd.pas`): `fphttpapp` + `httproute`, in ascolto su
-  127.0.0.1, risponde 200 «hello» su `/` e 404 altrove. Passo 2 fatto.
-- **Decisione presa**: le pagine devono poter cambiare a server acceso → si usa Pascal Script.
-
-## Stato attuale
-
-**Come si compila e si prova**
-
-    ./build.sh --fetch                           # scarica Pascal Script se manca, poi compila
-    ./build.sh                                   # pspd, pspfcgi e test in ~/.cache/psp/build/main
-    ~/.cache/psp/build/main/psptests --all --format=plain
-    ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev     # poi http://127.0.0.1:8080/
-
-`build.sh` si aspetta Pascal Script in `~/.cache/psp/pascalscript/Source` (variabile `PASCALSCRIPT_SRC`), con
-`patches/0001-fpc-3.2-x86_64-build.patch` applicata; `--fetch` lo prepara leggendo `pascalscript.version`.
-`PSP_HEAPTRC=1` compila con `heaptrc` al posto di `cmem` (usare una `PSP_BUILD` a parte). A ogni push GitHub
-Actions compila da zero ed esegue i test (`.github/workflows/build.yml`).
-
-Opzioni di `pspd` e `pspfcgi`: `--config=FILE` (file `.ini`, sezione `[psp]`, stesse voci senza `--`; la
+**Opzioni di `pspd` e `pspfcgi`**: `--config=FILE` (file `.ini`, sezione `[psp]`, stesse voci senza `--`; la
 riga di comando prevale; esempio in `deploy/psp.ini`), `--sessions=FILE` (sessioni salvate ogni 30 secondi
 e all'arresto, ricaricate all'avvio), `--root`, `--port`, `--dev` (mostra
 al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
@@ -241,22 +129,60 @@ ma serve una richiesta alla volta, e più processi non condividono sessioni né 
 
 **Limiti per esecuzione**: tempo (controllato dall'interprete a ogni istruzione, non aggirabile con
 `try/except`), memoria (un'allocazione oltre il tetto fallisce), output (16 MB). Superarne uno dà un errore
-«di limite» con riga e colonna e un 500. Provato: 4 minuti con 6 pagine-bomba sempre in esecuzione, in
-parallelo al carico normale, e la memoria del processo torna a 18 MB.
+«di limite» con riga e colonna e un 500.
 
-**Misure** (`ab -c 8`, pagine piccole): `index.psp` circa 14 000 richieste/s con cache. Prima di passare
-all'allocatore della libc (`cmem`) erano circa 4700. 20 000 sessioni occupano 16 MB.
-
-**Gestore di memoria**: i programmi usano `cmem` come prima unità. Con il gestore predefinito di FPC, in un
-server con un thread per connessione, ogni oggetto che sopravvive alla richiesta (una sessione) trattiene
-circa 128 KB. Non togliere `cmem`. All'avvio `pspserve` fissa a 1 MB la soglia `M_MMAP_THRESHOLD`
-della libc: senza, ogni pagina che sfora il tetto di memoria lascia fino a 32 MB trattenuti per thread
-(misurato: 387 MB dopo 30 minuti). Non togliere nemmeno quella.
+**Misure** (`ab -c 8`, pagine piccole): `index.psp` circa 14 000 richieste/s con cache; una `select` su
+PostgreSQL o MariaDB circa 10 000; 20 000 sessioni occupano 16 MB. Due ore di carico continuo (118 milioni
+di richieste): memoria ferma a 33 MB. Le altre misure sono in `HISTORY.md`.
 
 **Verificato dai test e dal vivo**: errori con file, riga e colonna della pagina; UTF-8 intatto; 8 thread in
 parallelo senza errori; `DeleteFile`, `Halt`, `TFileStream` inesistenti per lo script; intestazioni e cookie
 con ritorni a capo rifiutati; uscite dalla radice (`..`, `%2e%2e`, `%2f`, `%00`, `//`, collegamenti simbolici
 verso l'esterno) → 404.
+
+## Interprete e librerie: limiti e difetti aggirati
+
+**Pascal Script**: clone di `remobjects/pascalscript` in `~/.cache/psp/pascalscript`, fissato al commit di
+`pascalscript.version` (`20c4c18`, 2026-10-28) con `patches/0001-fpc-3.2-x86_64-build.patch`: senza, quel
+commit non compila con FPC 3.2 a 64 bit. Le stesse correzioni sono nelle pull request #313 e #324, aperte a
+monte: quando una entra la patch non serve più (#324 provata: corregge anche `Extended` e i gestori di
+eventi). La copia inclusa in Lazarus (`/usr/lib64/lazarus/components/PascalScript/Source`) compila senza patch
+ed è il secondo riferimento: se un test fallisce su una sola delle due, il difetto è dell'interprete.
+
+Limiti su x86-64, tutti verificati:
+- le funzioni d'appoggio di una proprietà (`RegisterPropertyHelper`) vanno registrate subito dopo la `Add2`
+  della loro classe, altrimenti il bytecode non si carica («Cannot Import …»);
+- nelle funzioni dell'ospite i reali sono `Double`: con `Extended` arriva `NaN`;
+- una funzione dell'ospite non deve avere il nome di una predefinita (`IntToStr`, `FloatToStr`, `Copy`,
+  `Pos`, `Trim`, `StrToInt`, … una trentina, nessuna tocca file, processi o rete): non la sostituisce in modo
+  affidabile;
+- `PadL`, `PadR`, `PadZ` predefinite danno risultati sbagliati;
+- le procedure dello script non possono fare da gestori di eventi dell'ospite (chiamarle dall'ospite sì);
+- gli interi oltre i 32 bit vengono troncati; `/` fra due interi è la divisione intera;
+- non si dichiarano classi dentro uno script.
+
+**fcl-web 3.2.3**, difetti aggirati (il motivo è anche nel codice, in `pspd.pas`, `pspfcgi.pas`,
+`pspserve.pas`, `pspweb.pas`):
+- `Application.Terminate` non sblocca la `accept` se `localhost` si risolve in `::1`;
+- una `accept` interrotta da un segnale fa riaprire il socket (i segnali si installano con `SA_RESTART`);
+- il FastCGI scrive l'indirizzo di ascolto con i byte invertiti e serve una connessione alla volta;
+- il corpo della risposta, tenuto come elenco di righe, perde i `CR LF` e guadagna un a-capo finale: si manda
+  come stream (`SetBody` in `pspweb.pas`), mai con `Response.Content`;
+- i file temporanei degli upload non vengono cancellati e hanno nomi prevedibili in `/tmp`;
+- il corpo della richiesta viene letto tutto prima di arrivare al gestore: il 413 arriva a corpo già letto.
+
+**SQLdb**, difetti aggirati (in `pspdb.pas`):
+- creare, aprire e distruggere connessioni da più thread insieme dà violazioni di accesso (un lock globale);
+- i parametri di testo vengono ricodificati come Latin-1 (si passano a 16 bit);
+- con MySQL un parametro `ftWideString` viene incollato nell'istruzione **senza apici né escape**: il valore
+  resta a 16 bit ma il tipo dichiarato dev'essere `ftString`;
+- il connettore MySQL non passa socket né opzioni TLS e i numeri di `mysql_options` cambiano fra la libreria
+  di Oracle e quella di MariaDB: si usa un file di opzioni temporaneo;
+- un errore di connessione a MySQL dice solo «Server connect failed»: si aggiunge il codice.
+
+**Memoria**: `cmem` dev'essere la prima unità dei programmi (con il gestore di FPC ogni sessione trattiene
+128 KB) e `pspserve` fissa `M_MMAP_THRESHOLD` a 1 MB (senza, ogni pagina che sfora il tetto lascia fino a
+32 MB per thread). Non togliere né l'una né l'altra.
 
 ## Cosa NON è stato verificato / non è ancora fatto
 
@@ -293,19 +219,29 @@ verso l'esterno) → 404.
 - Nessun percorso preso dalla richiesta senza canonicalizzazione; i valori entrano nell'SQL solo come
   parametri.
 
-## Ambiente già disponibile su questa macchina
+## Ambiente di sviluppo
 
-- Free Pascal 3.2.3 (`/usr/bin/fpc`, pacchetto 3.2.4~rc1), sorgenti RTL e FCL in `/usr/share/fpcsrc`
-  (fcl-web è in `/usr/share/fpcsrc/packages/fcl-web`), Lazarus 4.8, GDB 18.1.
-- `/tmp` è un tmpfs con quota utente di 25 GB, riempito dagli artefatti di test di altri progetti (il
-  2026-12-07 era al 67 %, riportato al 38 %): download e build vanno sotto `~/.cache/psp` o nella cartella del
-  progetto.
-- Il plugin Active Mind Object Pascal (1.47.0) è installabile in IntelliJ IDEA per lavorare ai sorgenti `.pas`
-  del nuovo progetto; per fargli risolvere le unità di Pascal Script basta aggiungere la sua cartella `Source`
-  ai percorsi delle unità (*Settings → Tools → Free Pascal*).
+- Free Pascal 3.2.3 (`/usr/bin/fpc`), sorgenti RTL e FCL in `/usr/share/fpcsrc` (fcl-web in
+  `packages/fcl-web`, SQLdb in `packages/fcl-db/src/sqldb`), Lazarus 4.8, GDB. L'integrazione continua
+  (`.github/workflows/build.yml`) usa Ubuntu con FPC 3.2.2 e contenitori PostgreSQL, MariaDB e MySQL.
+- `build.sh` compila in `~/.cache/psp/build/main` (`PSP_BUILD` per un'altra cartella); `--fetch` scarica
+  Pascal Script e applica la patch; `PASCALSCRIPT_SRC` sceglie un altro albero; `PSP_HEAPTRC=1` compila con
+  `heaptrc` al posto di `cmem`.
+- `/tmp` è un tmpfs con quota, usato anche da altri progetti: build, download e dati di prova vanno sotto
+  `~/.cache/psp`.
+- Server di prova privati per i test sui motori di rete (vanno riavviati dopo un riavvio della macchina):
 
-## Rapporto con il plugin IntelliJ
+      ~/.cache/psp/pg/start.sh                      # PostgreSQL 18, 127.0.0.1:54329
+      ~/.cache/psp/maria/start.sh &                 # MariaDB 11.8, 127.0.0.1:33069
+      ~/.cache/psp/mysqlsrv/start.sh &              # MySQL 8.4, 127.0.0.1:33070 (scompattato, non installato)
+      export PSP_TEST_PG=postgres://psp:x@127.0.0.1:54329/psptest \
+             PSP_TEST_MYSQL=mysql://psp:segreto@127.0.0.1:33069/psp \
+             PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp
 
-Il plugin Active Mind Object Pascal supporta già i file `.psp` (comunicato dall'utente il 2026-12-07; lo
-sviluppo è avvenuto nel repository del plugin, non qui). Quando il formato delle pagine cambia — nuovi tipi
-di blocco, direttive, oggetti — va segnalato a chi mantiene il plugin.
+  Varianti: in coda all'indirizzo `?socket=…` (`~/.cache/psp/pg`, `~/.cache/psp/maria/sock`,
+  `~/.cache/psp/mysqlsrv/sock`) oppure `?tls=verify&ca=$HOME/.cache/psp/tls/ca.pem`; la libreria di Oracle con
+  `PSP_LIBMYSQL=~/.cache/psp/mysqlclient/mysql-libs/usr/lib64/mysql/libmysqlclient.so.24`.
+- Server di sviluppo con tutto acceso:
+
+      ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev \
+          --db=messaggi=$HOME/.cache/psp/messaggi.sqlite --uploads=$HOME/.cache/psp/uploads
