@@ -361,6 +361,11 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   dagli originali, per un prodotto o per tutti (due secondi per richiesta, poi propone di continuare). Le foto
   di quando ce n'era una sola per prodotto (`originale-prodotto-7.*`) si convertono alla prima apertura di
   `/admin/prodotti` dopo l'avvio.
+- **Registro** (`RegistroDao`, `/admin/registro`, solo amministratore): chi ha fatto che cosa, da quale
+  indirizzo. Ogni controller dell'area chiama `Registra(Azione, Oggetto, Dettaglio)` dopo un'azione riuscita
+  (`prodotto.creato`, `foto.tolta`, `ordine.stato`, `utente.parola`…: la parte prima del punto è il gruppo per
+  cui si filtra); un accesso fallito si scrive con `RegistraTentativo` e il nome provato. Non ci finisce mai
+  una parola d'ordine. Le righe non si modificano dal sito; oltre ventimila si tolgono le più vecchie.
 - **Catalogo** (ruolo `catalogo`): `/admin/prodotti/nuovo` crea un prodotto, che nasce fuori vendita;
   `/admin/categorie` crea, rinomina, riordina e toglie (solo se vuote) le categorie. Un prodotto non si
   cancella: `in_vendita = 0` lo toglie da negozio, listino, sitemap e carrelli (ogni lettura pubblica di

@@ -87,6 +87,7 @@ begin
     if not Giusta then
     begin
       Chi.Svuota;
+      RegistraTentativo(Nome, 'accesso.fallito', '');
       Modulo.Reject('parola', 'Nome o parola d’ordine non validi.');
       Status(401, 'Unauthorized');
       Mostra('Accesso', 'admin/entra');
@@ -98,6 +99,7 @@ begin
     RenewSession;
     SetSession(SESSIONE_ADMIN, IntToStr(Chi.Id));
     Utenti.SegnaAccesso(Chi.Id);
+    Registra('accesso.riuscito', '', '');
     Redirect(CasaDelRuolo(Chi.Ruolo));
   finally
     Utenti.Free;
@@ -106,6 +108,8 @@ end;
 
 procedure TAdminEsciController.Post;
 begin
+  if TUtente(Bean('Utente')).Id > 0 then
+    Registra('accesso.uscita', '', '');
   SetSession(SESSIONE_ADMIN, '');
   RenewSession;
   Flash('avviso', 'Sei uscito dall’area riservata.');

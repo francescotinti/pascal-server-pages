@@ -88,3 +88,5 @@ input[type=number] { width: 4.5rem; }
 .foto-admin { display: flex; align-items: center; gap: .75rem; padding: .4rem 0; border-bottom: 1px solid var(--riga); }
 .foto-admin .nota { flex: 1; }
 a.bottone { display: inline-block; padding: .35rem .8rem; border: 1px solid var(--riga); border-radius: 4px; background: #fff; text-decoration: none; }
+.filtro { display: flex; gap: 1rem; align-items: end; margin: .75rem 0; font-family: system-ui, sans-serif; }
+.filtro input, .filtro select { display: block; }

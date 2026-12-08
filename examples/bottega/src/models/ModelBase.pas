@@ -19,6 +19,8 @@ const
   { le misure in cui si salva una foto caricata: nome e lato più lungo, in punti }
   TAGLIE_FOTO: array[0..2] of string = ('mini', 'media', 'grande');
   LATI_FOTO: array[0..2] of Integer = (160, 600, 1200);
+  { i gruppi di azioni del registro: la parte prima del punto (prodotto.creato → prodotto) }
+  GRUPPI_REGISTRO: array[0..6] of string = ('accesso', 'prodotto', 'foto', 'categoria', 'ordine', 'utente', 'recupero');
   { quante foto può avere un prodotto }
   FOTO_MASSIME = 8;
   { miniatura e media sono quadrate, ritagliate al centro; la grande mostra la foto intera }

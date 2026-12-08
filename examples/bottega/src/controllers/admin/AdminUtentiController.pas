@@ -181,6 +181,7 @@ begin
     MostraModulo('Nuovo utente');
     Exit;
   end;
+  Registra('utente.creato', Nome, 'ruolo ' + Modulo.Value('ruolo'));
   Flash('avviso', 'Utente ' + Nome + ' creato.');
   Redirect('/admin/utenti');
 end;
@@ -211,8 +212,18 @@ begin
     Exit;
   end;
   Utenti.Aggiorna(Altro.Id, Ruolo, Attivo);
+  if (Ruolo <> Altro.Ruolo) or (Attivo <> Altro.Attivo) then
+  begin
+    if Attivo then
+      Registra('utente.modificato', Altro.Nome, 'ruolo ' + Ruolo + ', può entrare')
+    else
+      Registra('utente.modificato', Altro.Nome, 'ruolo ' + Ruolo + ', non può entrare');
+  end;
   if Parola <> '' then
+  begin
     Utenti.CambiaParola(Altro.Id, PspPasswordHash(Parola));
+    Registra('utente.parola', Altro.Nome, 'cambiata da un amministratore');
+  end;
   Flash('avviso', 'Utente ' + Altro.Nome + ' aggiornato.');
   Redirect('/admin/utenti');
 end;
@@ -247,6 +258,7 @@ begin
     Exit;
   end;
   Utenti.CambiaParola(Chi.Id, PspPasswordHash(Form('nuova')));
+  Registra('utente.parola', Chi.Nome, 'cambiata dal profilo');
   RateClear(Chiave);
   RenewSession;
   Flash('avviso', 'Parola d’ordine cambiata.');

@@ -167,6 +167,7 @@ begin
   end
   else
   begin
+    Registra('foto.rifatte', 'tutte', Format('%d rifatte, %d non leggibili', [Rifatte, NonLette]));
     Flash('avviso', Format('Foto rifatte: %d. Originali non leggibili: %d.', [Rifatte, NonLette]));
     Redirect('/admin/prodotti');
   end;
@@ -317,6 +318,7 @@ begin
   end;
   Id := Prodotti.Crea(Modulo.Value('nome'), Modulo.Value('descrizione'), PspUrlSlug(Modulo.Value('nome')),
     LowerCase(Modulo.Value('colore')), CategoriaId, Centesimi, Giacenza, PesoG);
+  Registra('prodotto.creato', Modulo.Value('nome'), 'numero ' + IntToStr(Id));
   Flash('avviso', 'Prodotto creato, ancora fuori vendita: aggiungi le foto, poi mettilo in vendita.');
   Redirect('/admin/prodotti/' + IntToStr(Id));
 end;
@@ -333,11 +335,20 @@ begin
   Prodotti.Aggiorna(Prodotto.Id, Modulo.Value('nome'), Modulo.Value('descrizione'), LowerCase(Modulo.Value('colore')),
     CategoriaId, Centesimi, Giacenza, PesoG, Modulo.Value('in_vendita') = '1');
   if Prodotto.InVendita and (Modulo.Value('in_vendita') <> '1') then
-    Flash('avviso', 'Prodotto salvato e tolto dalla vendita: il negozio non lo mostra più.')
+  begin
+    Registra('prodotto.fuori-vendita', Modulo.Value('nome'), '');
+    Flash('avviso', 'Prodotto salvato e tolto dalla vendita: il negozio non lo mostra più.');
+  end
   else if (not Prodotto.InVendita) and (Modulo.Value('in_vendita') = '1') then
-    Flash('avviso', 'Prodotto salvato e messo in vendita.')
+  begin
+    Registra('prodotto.in-vendita', Modulo.Value('nome'), '');
+    Flash('avviso', 'Prodotto salvato e messo in vendita.');
+  end
   else
+  begin
+    Registra('prodotto.modificato', Modulo.Value('nome'), Format('prezzo %s, disponibili %d', [Euro(Centesimi), Giacenza]));
     Flash('avviso', 'Prodotto salvato.');
+  end;
   Redirect('/admin/prodotti/' + IntToStr(Prodotto.Id));
 end;
 
@@ -377,7 +388,10 @@ begin
         TogliFoto(FotoId);
     end;
     if Salvata then
-      Flash('avviso', 'Foto aggiunta.')
+    begin
+      Registra('foto.aggiunta', Prodotto.Nome, '');
+      Flash('avviso', 'Foto aggiunta.');
+    end
     else
       Flash('avviso', 'La foto non si legge o è troppo grande.');
   end;
@@ -400,6 +414,7 @@ begin
     for Posizione := 1 to Quante do
       if RifaiFoto(Fotografie.AllaPosizione(Prodotto.Id, Posizione)) then
         Inc(Rifatte);
+    Registra('foto.rifatte', Prodotto.Nome, Format('%d su %d', [Rifatte, Quante]));
     if (Quante > 0) and (Rifatte = Quante) then
       Flash('avviso', 'Misure rifatte dagli originali.')
     else
@@ -410,13 +425,17 @@ begin
   else if Azione = 'togli-foto' then
   begin
     TogliFoto(FotoId);
+    Registra('foto.tolta', Prodotto.Nome, 'posizione ' + IntToStr(Posizione));
     if Fotografie.Quante(Prodotto.Id) = 0 then
       Flash('avviso', 'Foto tolta: tornano quelle disegnate.')
     else
       Flash('avviso', 'Foto tolta.');
   end
   else if Fotografie.Sposta(Prodotto.Id, Posizione, Azione = 'foto-su') then
+  begin
+    Registra('foto.spostata', Prodotto.Nome, 'dalla posizione ' + IntToStr(Posizione));
     Flash('avviso', 'Foto spostata.');
+  end;
   Redirect('/admin/prodotti/' + IntToStr(Prodotto.Id));
 end;
 

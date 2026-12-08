@@ -17,7 +17,7 @@ uses
   ProdottoModel, CategoriaModel, RigaModel, ElencoModel, SitoModel, HomeModel, SchedaModel,
   CarrelloModel, OpzioniModel, OrdineModel, UtenteModel,
   TestataInterceptor, ListinoController,
-  AdminGuard, AdminAccessController, AdminOrdiniController, AdminProdottiController, AdminCategorieController,
+  AdminGuard, AdminAccessController, AdminOrdiniController, AdminProdottiController, AdminCategorieController, AdminRegistroController,
   AdminUtentiController,
   HomeController, CategoriaController, ProdottoController, CarrelloController,
   CarrelloApiController, CheckoutController, ConfermaController, GrazieController,
@@ -78,6 +78,7 @@ begin
   PspBeans.AddController('/admin/prodotti/{id}', TAdminProdottoController);
   PspBeans.AddController('/admin/categorie', TAdminCategorieController);
   PspBeans.AddController('/admin/categorie/{id}', TAdminCategoriaController);
+  PspBeans.AddController('/admin/registro', TAdminRegistroController);
   PspBeans.AddController('/admin/utenti', TAdminUtentiController);
   PspBeans.AddController('/admin/utenti/{id}', TAdminUtenteController);
   PspBeans.AddController('/admin/profilo', TAdminProfiloController);

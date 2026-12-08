@@ -1,0 +1,18 @@
+<%! var Indice: Integer; %>
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Registro</h1>
+<p class="nota">Chi ha fatto che cosa nell’area riservata, dal più recente: <%= Tabella.Total %> righe, pagina <%= Tabella.Page %> di <%= Tabella.Pages %>. Le righe non si modificano; si tengono le ultime ventimila.</p>
+<form method="get" action="admin/registro" class="filtro">
+  <label>Utente <input type="text" name="utente" value="<%= Html(Modulo.Value('utente')) %>"></label>
+  <label>Azioni
+    <select name="gruppo">
+      <option value="">tutte</option>
+<% for Indice := 0 to Ruoli.Conta - 1 do begin %>
+      <option value="<%= Html(Ruoli.Codice(Indice)) %>"<% if Ruoli.Codice(Indice) = Ruoli.Scelta then Write(' selected'); %>><%= Html(Ruoli.Nome(Indice)) %></option>
+<% end; %>
+    </select></label>
+  <button>Mostra</button>
+</form>
+<%= Tabella.Render %>
+<!--#include file="../parti/piede.inc"-->

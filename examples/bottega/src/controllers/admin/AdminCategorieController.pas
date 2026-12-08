@@ -79,7 +79,8 @@ begin
     Id := 0;
     if Length(Form('id')) <= 9 then
       Id := StrToIntDef(Form('id'), 0);
-    Categorie.Sposta(Id, Azione = 'su');
+    if Categorie.Sposta(Id, Azione = 'su') then
+      Registra('categoria.spostata', IntToStr(Id), Azione);
     Redirect('/admin/categorie');
     Exit;
   end;
@@ -90,6 +91,7 @@ begin
     MostraElenco;
     Exit;
   end;
+  Registra('categoria.creata', Dati.Value('nome'), '/categoria/' + Dati.Value('slug'));
   Flash('avviso', 'Categoria creata: è in fondo al menu.');
   Redirect('/admin/categorie');
 end;
@@ -136,6 +138,7 @@ begin
     begin
       if Categorie.Togli(Categoria.Id) then
       begin
+        Registra('categoria.tolta', Categoria.Nome, '');
         Flash('avviso', 'Categoria «' + Categoria.Nome + '» tolta.');
         Redirect('/admin/categorie');
       end
@@ -159,6 +162,10 @@ begin
     if Dati.Value('slug') <> SlugDiPrima then
       { gli indirizzi ufficiali dei suoi prodotti cominciano con lo slug: quelli vecchi rimandano ai nuovi }
       Prodotti.RiscriviIndirizzi(Categoria.Id);
+    if Dati.Value('slug') <> SlugDiPrima then
+      Registra('categoria.modificata', Dati.Value('nome'), 'indirizzo da ' + SlugDiPrima + ' a ' + Dati.Value('slug'))
+    else
+      Registra('categoria.modificata', Dati.Value('nome'), '');
     Flash('avviso', 'Categoria salvata.');
     Redirect('/admin/categorie/' + IntToStr(Categoria.Id));
   finally

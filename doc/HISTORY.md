@@ -2,6 +2,16 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — bottega: registro delle azioni
+
+- Con più utenti e ruoli mancava il modo di sapere chi ha cambiato un prezzo o tolto un prodotto. Tabella
+  `registro`, una riga per azione riuscita, scritta dal controller che la compie (`Registra`); gli accessi
+  falliti col nome tentato, il ripristino dall'ambiente dalla guardia.
+- Gli accessi fermati dal limite ai tentativi non si scrivono: sarebbero righe a volontà per chi attacca. I
+  falliti sono già limitati a cinque ogni cinque minuti per indirizzo; in ogni caso si tengono ventimila righe.
+- Il filtro per gruppo accetta solo i gruppi noti; quello per utente è un parametro dell'istruzione.
+- Verifiche: `prova.sh` della bottega a 156 controlli (8 nuovi).
+
 ## 2026-12-08 — bottega: catalogo completo dall'amministrazione
 
 - Prima da `/admin` un prodotto si poteva solo modificare. Ora si crea (nasce fuori vendita), cambia

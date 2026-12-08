@@ -25,7 +25,7 @@ type
 implementation
 
 uses
-  SysUtils, Variants, pspdao, AdminConfig, ModelBase, UtenteModel, UtenteDao;
+  SysUtils, Variants, pspdao, AdminConfig, ModelBase, UtenteModel, UtenteDao, RegistroDao;
 
 { '/admin/ordini/BT0001' → 'ordini' }
 function ZonaDi(const Percorso: string): string;
@@ -38,6 +38,7 @@ end;
 function TAdminGuard.Before(Controller: TPspController): Boolean;
 var
   Utenti: TUtenteDao;
+  Registro: TRegistroDao;
   Chi: TUtente;
   Percorso: string;
   Id: Integer;
@@ -74,6 +75,12 @@ begin
       else
         Utenti.Crea(AdminName, AdminHash, 'amministratore');
       Chi.Svuota;
+      Registro := TRegistroDao.Create(Db);
+      try
+        Registro.Scrivi(0, AdminName, 'accesso.ripristino', AdminName, 'dall''ambiente del programma', '');
+      finally
+        Registro.Free;
+      end;
       WriteLn(StdErr, 'bottega: amministratore «', AdminName, '» ripristinato dall''ambiente; togliere BOTTEGA_ADMIN_RESET');
     end;
     Percorso := ServerVariable('PATH_INFO');

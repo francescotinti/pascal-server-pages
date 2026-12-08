@@ -8,7 +8,7 @@ unit BaseController;
 interface
 
 uses
-  SysUtils, pspbean, SitoModel, CategoriaDao, ProdottoDao, CarrelloDao, SpedizioneDao, OrdineDao, FotoDao;
+  SysUtils, pspbean, SitoModel, CategoriaDao, ProdottoDao, CarrelloDao, SpedizioneDao, OrdineDao, FotoDao, RegistroDao;
 
 type
   { Ciò che fanno tutti: DAO, titolo e vista, errori della base. }
@@ -20,6 +20,7 @@ type
     FSpedizioni: TSpedizioneDao;
     FOrdini: TOrdineDao;
     FFotografie: TFotoDao;
+    FRegistro: TRegistroDao;
   protected
     { I DAO, creati al primo uso sulla base di dati di questa richiesta. }
     function Categorie: TCategoriaDao;
@@ -28,6 +29,12 @@ type
     function Spedizioni: TSpedizioneDao;
     function Ordini: TOrdineDao;
     function Fotografie: TFotoDao;
+    function Registro: TRegistroDao;
+    { Una riga nel registro dell'area riservata, a nome di chi è entrato: Azione è gruppo.fatto
+      (prodotto.creato), Oggetto ciò su cui (il nome del prodotto), Dettaglio il resto. Mai una
+      parola d'ordine. RegistraTentativo è per quando nessuno è entrato: il nome è quello provato. }
+    procedure Registra(const Azione, Oggetto, Dettaglio: string);
+    procedure RegistraTentativo(const NomeTentato, Azione, Dettaglio: string);
     function Sito: TSito;
     function TestoCarrello: string;
     procedure Mostra(const Titolo, Vista: string);
@@ -51,7 +58,7 @@ type
 implementation
 
 uses
-  Variants, db, pspdao, ModelBase, ProdottoModel, CarrelloModel;
+  Variants, db, pspdao, ModelBase, ProdottoModel, CarrelloModel, UtenteModel;
 
 destructor TBottegaController.Destroy;
 begin
@@ -61,6 +68,7 @@ begin
   FSpedizioni.Free;
   FOrdini.Free;
   FFotografie.Free;
+  FRegistro.Free;
   inherited;
 end;
 
@@ -104,6 +112,26 @@ begin
   if FFotografie = nil then
     FFotografie := TFotoDao.Create(Db);
   Result := FFotografie;
+end;
+
+function TBottegaController.Registro: TRegistroDao;
+begin
+  if FRegistro = nil then
+    FRegistro := TRegistroDao.Create(Db);
+  Result := FRegistro;
+end;
+
+procedure TBottegaController.Registra(const Azione, Oggetto, Dettaglio: string);
+var
+  Chi: TUtente;
+begin
+  Chi := TUtente(Bean('Utente'));
+  Registro.Scrivi(Chi.Id, Chi.Nome, Azione, Oggetto, Dettaglio, ServerVariable('REMOTE_ADDR'));
+end;
+
+procedure TBottegaController.RegistraTentativo(const NomeTentato, Azione, Dettaglio: string);
+begin
+  Registro.Scrivi(0, NomeTentato, Azione, '', Dettaglio, ServerVariable('REMOTE_ADDR'));
 end;
 
 function TBottegaController.Sito: TSito;

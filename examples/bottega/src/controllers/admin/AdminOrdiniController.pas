@@ -95,7 +95,10 @@ begin
   if not Ammesso then
     Flash('avviso', 'Stato non valido.')
   else if Ordini.CambiaStato(Codice, Stato) then
-    Flash('avviso', 'Ordine ' + Codice + ': ' + Stato + '.')
+  begin
+    Registra('ordine.stato', Codice, Stato);
+    Flash('avviso', 'Ordine ' + Codice + ': ' + Stato + '.');
+  end
   else
   begin
     NonTrovata;
