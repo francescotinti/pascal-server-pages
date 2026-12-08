@@ -17,8 +17,7 @@ end;
 
 function UltimoId: Integer;
 begin
-  DB.Prepare(BASE, 'select last_insert_rowid() as id');
-  Result := DB.FieldInt('id');
+  Result := DB.LastId(BASE);
 end;
 
 procedure Categoria(Ordine: Integer; const Slug, Nome, Descrizione: string);
@@ -87,6 +86,10 @@ end;
     'spedizione text, spedizione_cent integer, pagamento text, supplemento_cent integer, merce_cent integer, totale_cent integer)');
   Sql('create table if not exists ordini_righe (id integer primary key, ordine_id integer, prodotto_id integer, nome text, quanti integer, prezzo_cent integer)');
   Sql('create index if not exists righe_ordine on ordini_righe (ordine_id)');
+
+  { indirizzi puliti: i parametri arrivano alle pagine come quelli dopo il "?" }
+  Server.Route('/categoria/{c}', '/categoria.psp');
+  Server.Route('/prodotto/{id}', '/prodotto.psp');
 
   DB.Prepare(BASE, 'select count(*) as n from categorie');
   if DB.FieldInt('n') = 0 then

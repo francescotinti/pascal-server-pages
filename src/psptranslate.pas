@@ -71,6 +71,12 @@ procedure PspTranslatePage(const Source: string; out Script: string; out Map: TP
 procedure PspTranslatePage(const Source, MainFile: string; Loader: TPspIncludeLoader;
   out Script: string; out Map: TPspLineMap; out Files: TPspFileList); overload;
 
+{ Come sopra, ma prima della pagina traduce il file Prelude (indirizzo dalla radice, come in
+  #include virtual): dichiarazioni e codice comuni a tutte le pagine del sito. Le posizioni
+  della pagina restano le sue. }
+procedure PspTranslatePage(const Source, MainFile, Prelude: string; Loader: TPspIncludeLoader;
+  out Script: string; out Map: TPspLineMap; out Files: TPspFileList); overload;
+
 { Riporta una posizione dello script (1-based) alla pagina. }
 procedure PspMapPosition(const Map: TPspLineMap; ScriptRow, ScriptCol: Integer;
   out PageLine, PageCol: Integer); overload;
@@ -455,9 +461,16 @@ end;
 
 procedure PspTranslatePage(const Source, MainFile: string; Loader: TPspIncludeLoader;
   out Script: string; out Map: TPspLineMap; out Files: TPspFileList);
+begin
+  PspTranslatePage(Source, MainFile, '', Loader, Script, Map, Files);
+end;
+
+procedure PspTranslatePage(const Source, MainFile, Prelude: string; Loader: TPspIncludeLoader;
+  out Script: string; out Map: TPspLineMap; out Files: TPspFileList);
 var
   T: TTranslator;
-  I, N, LastLine: Integer;
+  I, N, LastLine, Child: Integer;
+  IncName, IncContent: string;
 begin
   T := TTranslator.Create;
   try
@@ -465,6 +478,16 @@ begin
     T.AddFile(MainFile);
     SetLength(T.Stack, 1);
     T.Stack[0] := MainFile;
+    if Prelude <> '' then
+    begin
+      if not Loader(MainFile, Prelude, True, IncName, IncContent) then
+        T.Fail(0, 1, 1, 'codice comune non trovato o non ammesso: ' + Prelude);
+      Child := T.AddFile(IncName);
+      SetLength(T.Stack, 2);
+      T.Stack[1] := IncName;
+      T.Translate(IncContent, Child);
+      SetLength(T.Stack, 1);
+    end;
     T.Translate(Source, 0);
 
     LastLine := 1;

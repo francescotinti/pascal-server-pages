@@ -1,7 +1,6 @@
-<!--#include file="parti/negozio.inc"-->
 <%!
 var
-  Zona, Modo, Errore, Codice, Stato: string;
+  Zona, Modo, Errore, Codice, Stato, Testo: string;
   K, T, Supplemento, Totale, IdOrdine: Integer;
   Italia, Basta: Boolean;
 %>
@@ -63,8 +62,7 @@ var
       DB.Param('pag', Modo);                          DB.Param('supp', Supplemento);
       DB.Param('merce', Subtotale);                   DB.Param('tot', Totale);
       DB.Execute;
-      DB.Prepare(BASE, 'select last_insert_rowid() as id');
-      IdOrdine := DB.FieldInt('id');
+      IdOrdine := DB.LastId(BASE);
       Codice := IntToStr(IdOrdine);
       while Length(Codice) < 5 do Codice := '0' + Codice;
       Codice := 'EM' + FormatDateTime('yyyy', Now) + '-' + Codice;
@@ -78,6 +76,19 @@ var
         DB.Execute;
       end;
       DB.Commit(BASE);
+
+      { la conferma per posta, dove il server ha la posta configurata: se la consegna non riesce
+        l'ordine resta valido (il server lo annota nel suo registro) }
+      if Server.MailEnabled then
+      begin
+        Testo := 'Grazie ' + Session['ck_nome'] + ', abbiamo ricevuto il tuo ordine ' + Codice + '.' + Chr(10) + Chr(10);
+        for K := 0 to RigN - 1 do
+          Testo := Testo + IntToStr(RigQ[K]) + ' x ' + RigNome[K] + '  ' + Euro(RigQ[K] * RigPrezzo[K]) + Chr(10);
+        Testo := Testo + Chr(10) + 'Spedizione (' + TarNome[T] + '): ' + Euro(TarCosto[T]) + Chr(10);
+        if Supplemento > 0 then Testo := Testo + 'Contrassegno: ' + Euro(Supplemento) + Chr(10);
+        Testo := Testo + 'Totale: ' + Euro(Totale) + Chr(10) + Chr(10) + 'Emporio';
+        Server.SendMail(Session['ck_email'], 'Emporio: ordine ' + Codice, Testo);
+      end;
 
       Session['carrello'] := '';
       Session['sped'] := '';

@@ -71,20 +71,21 @@ type
     CaFile: string;
   end;
 
-  TPspDbSession = class
+  TPspDbSession = class;
+
+  { Un'istruzione preparata e, per una select, le sue righe. Le pagine ne hanno sempre una
+    (quella di DB.Prepare) e possono averne altre con DB.Query, per interrogare la base mentre
+    scorrono le righe di un'altra select. Appartiene alla sessione, che la libera. }
+  TPspDbStatement = class
   private
-    FRegistry: TPspDbRegistry;
-    FConns: TList;
+    FSession: TPspDbSession;
     FQuery: TObject;
     FQueryConn: TObject;
     FOpened: Boolean;
-    function NeedConn(const Name: string): TObject;
     function NeedQuery: TObject;
     procedure NeedOpen;
     procedure CloseQuery;
   public
-    constructor Create(ARegistry: TPspDbRegistry);
-    destructor Destroy; override;
     procedure Prepare(const Conn, SQL: string);
     procedure Param(const Name: string; const V: Variant);
     procedure ParamNull(const Name: string);
@@ -99,10 +100,49 @@ type
     function FieldFloat(const Name: string): Double;
     function FieldCount: Integer;
     function FieldName(Index: Integer): string;
+    { Chiude le righe e libera il posto: DB.Query potrà riusare questo oggetto. }
+    procedure Close;
+  end;
+
+  TPspDbSession = class
+  private
+    FRegistry: TPspDbRegistry;
+    FConns: TList;
+    FMain: TPspDbStatement;
+    FExtra: TList;
+    function NeedConn(const Name: string): TObject;
+    { Vero se sulla connessione C c'è un'istruzione aperta diversa da Skip. }
+    function OthersOpen(C: TObject; Skip: TPspDbStatement): Boolean;
+    procedure CloseAllOn(C: TObject);
+  public
+    constructor Create(ARegistry: TPspDbRegistry);
+    destructor Destroy; override;
+    { L'istruzione principale: i metodi qui sotto sono i suoi. }
+    procedure Prepare(const Conn, SQL: string);
+    procedure Param(const Name: string; const V: Variant);
+    procedure ParamNull(const Name: string);
+    function Execute: Integer;
+    function EOF: Boolean;
+    procedure Next;
+    function Field(const Name: string): string;
+    function FieldIsNull(const Name: string): Boolean;
+    function FieldInt(const Name: string): Integer;
+    function FieldFloat(const Name: string): Double;
+    function FieldCount: Integer;
+    function FieldName(Index: Integer): string;
+    { Un'altra istruzione, indipendente da quella principale: al più PspMaxOpenStatements
+      aperte insieme. Resta della sessione: chi la riceve non la libera. }
+    function Query(const Conn, SQL: string): TPspDbStatement;
+    { L'identificativo generato dall'ultimo insert fatto su questa connessione. }
+    function LastId(const Conn: string): Integer;
     procedure BeginTransaction(const Conn: string);
     procedure Commit(const Conn: string);
     procedure Rollback(const Conn: string);
   end;
+
+const
+  PspMaxOpenStatements = 32;
+
 
 { Nome di una base di dati: lettere, cifre, trattino basso. }
 function PspValidDbName(const Name: string): Boolean;
@@ -698,16 +738,30 @@ constructor TPspDbSession.Create(ARegistry: TPspDbRegistry);
 begin
   FRegistry := ARegistry;
   FConns := TList.Create;
+  FExtra := TList.Create;
+  FMain := TPspDbStatement.Create;
+  FMain.FSession := Self;
 end;
 
 destructor TPspDbSession.Destroy;
 var
   I: Integer;
 begin
+  { prima le istruzioni, poi le connessioni su cui lavorano }
+  for I := 0 to FExtra.Count - 1 do
+  begin
+    try
+      TPspDbStatement(FExtra[I]).FQuery.Free;
+    except
+    end;
+    TObject(FExtra[I]).Free;
+  end;
+  FExtra.Free;
   try
-    FQuery.Free;
+    FMain.FQuery.Free;
   except
   end;
+  FMain.Free;
   for I := 0 to FConns.Count - 1 do
     if FRegistry <> nil then
       FRegistry.Give(TObject(FConns[I]))
@@ -851,7 +905,7 @@ begin
   Result := C;
 end;
 
-procedure TPspDbSession.CloseQuery;
+procedure TPspDbStatement.CloseQuery;
 var
   C: TConn;
 begin
@@ -861,12 +915,14 @@ begin
   FreeAndNil(FQuery);
   FQueryConn := nil;
   FOpened := False;
-  { una select lascia aperta una transazione di lettura: si chiude, se non è della pagina }
-  if (C <> nil) and (not C.Explicit) and C.Transaction.Active then
+  { una select lascia aperta una transazione di lettura: si chiude, se non è della pagina e se
+    nessun'altra istruzione sta ancora leggendo da questa connessione (confermare la
+    transazione chiuderebbe anche le sue righe) }
+  if (C <> nil) and (not C.Explicit) and C.Transaction.Active and not FSession.OthersOpen(C, Self) then
     C.Transaction.Commit;
 end;
 
-procedure TPspDbSession.Prepare(const Conn, SQL: string);
+procedure TPspDbStatement.Prepare(const Conn, SQL: string);
 var
   C: TConn;
   Q: TSQLQuery;
@@ -876,7 +932,7 @@ begin
   if Trim(SQL) = '' then
     raise Exception.Create('DB: istruzione vuota');
   CloseQuery;
-  C := TConn(NeedConn(Conn));
+  C := TConn(FSession.NeedConn(Conn));
   Q := TSQLQuery.Create(nil);
   try
     Q.DataBase := C.Connection;
@@ -893,14 +949,14 @@ begin
   FOpened := False;
 end;
 
-function TPspDbSession.NeedQuery: TObject;
+function TPspDbStatement.NeedQuery: TObject;
 begin
   if FQuery = nil then
     raise Exception.Create('DB: nessuna istruzione preparata (manca DB.Prepare)');
   Result := FQuery;
 end;
 
-procedure TPspDbSession.Param(const Name: string; const V: Variant);
+procedure TPspDbStatement.Param(const Name: string; const V: Variant);
 var
   P: TParam;
   Text: string;
@@ -948,12 +1004,12 @@ begin
   end;
 end;
 
-procedure TPspDbSession.ParamNull(const Name: string);
+procedure TPspDbStatement.ParamNull(const Name: string);
 begin
   Param(Name, Null);
 end;
 
-function TPspDbSession.Execute: Integer;
+function TPspDbStatement.Execute: Integer;
 var
   Q: TSQLQuery;
   C: TConn;
@@ -967,12 +1023,23 @@ begin
     Result := Q.RowsAffected;
     C.Unproven := False;
     if not C.Explicit then
-      C.Transaction.Commit;
+    begin
+      { con un'altra select aperta sulla stessa connessione la conferma deve lasciarla aperta }
+      if FSession.OthersOpen(C, Self) then
+        C.Transaction.CommitRetaining
+      else
+        C.Transaction.Commit;
+    end;
   except
-    MarkFailed(FRegistry, C);
+    MarkFailed(FSession.FRegistry, C);
     try
       if (not C.Explicit) and C.Transaction.Active then
-        C.Transaction.Rollback;
+      begin
+        if FSession.OthersOpen(C, Self) then
+          C.Transaction.RollbackRetaining
+        else
+          C.Transaction.Rollback;
+      end;
     except
     end;
     CloseQuery;
@@ -981,7 +1048,7 @@ begin
   CloseQuery;
 end;
 
-procedure TPspDbSession.NeedOpen;
+procedure TPspDbStatement.NeedOpen;
 begin
   NeedQuery;
   if not FOpened then
@@ -989,7 +1056,7 @@ begin
     try
       TSQLQuery(FQuery).Open;
     except
-      MarkFailed(FRegistry, TConn(FQueryConn));
+      MarkFailed(FSession.FRegistry, TConn(FQueryConn));
       raise;
     end;
     TConn(FQueryConn).Unproven := False;
@@ -997,60 +1064,216 @@ begin
   end;
 end;
 
-function TPspDbSession.EOF: Boolean;
+function TPspDbStatement.EOF: Boolean;
 begin
   NeedOpen;
   Result := TSQLQuery(FQuery).EOF;
 end;
 
-procedure TPspDbSession.Next;
+procedure TPspDbStatement.Next;
 begin
   NeedOpen;
   try
     TSQLQuery(FQuery).Next;
   except
-    MarkFailed(FRegistry, TConn(FQueryConn));
+    MarkFailed(FSession.FRegistry, TConn(FQueryConn));
     raise;
   end;
 end;
 
-function TPspDbSession.Field(const Name: string): string;
+function TPspDbStatement.Field(const Name: string): string;
 begin
   NeedOpen;
   Result := TSQLQuery(FQuery).FieldByName(Name).AsString;
 end;
 
-function TPspDbSession.FieldIsNull(const Name: string): Boolean;
+function TPspDbStatement.FieldIsNull(const Name: string): Boolean;
 begin
   NeedOpen;
   Result := TSQLQuery(FQuery).FieldByName(Name).IsNull;
 end;
 
-function TPspDbSession.FieldInt(const Name: string): Integer;
+function TPspDbStatement.FieldInt(const Name: string): Integer;
 begin
   NeedOpen;
   Result := TSQLQuery(FQuery).FieldByName(Name).AsInteger;
 end;
 
-function TPspDbSession.FieldFloat(const Name: string): Double;
+function TPspDbStatement.FieldFloat(const Name: string): Double;
 begin
   NeedOpen;
   Result := TSQLQuery(FQuery).FieldByName(Name).AsFloat;
 end;
 
-function TPspDbSession.FieldCount: Integer;
+function TPspDbStatement.FieldCount: Integer;
 begin
   NeedOpen;
   Result := TSQLQuery(FQuery).FieldCount;
 end;
 
 { Da 1, come gli altri indici visti dalle pagine. }
-function TPspDbSession.FieldName(Index: Integer): string;
+function TPspDbStatement.FieldName(Index: Integer): string;
 begin
   NeedOpen;
   if (Index < 1) or (Index > TSQLQuery(FQuery).FieldCount) then
     raise Exception.CreateFmt('DB.FieldName: nessuna colonna con indice %d', [Index]);
   Result := TSQLQuery(FQuery).Fields[Index - 1].FieldName;
+end;
+
+procedure TPspDbStatement.Close;
+begin
+  CloseQuery;
+end;
+
+{ ---------- la sessione: istruzione principale, istruzioni in più, transazioni ---------- }
+
+procedure TPspDbSession.Prepare(const Conn, SQL: string);
+begin
+  FMain.Prepare(Conn, SQL);
+end;
+
+procedure TPspDbSession.Param(const Name: string; const V: Variant);
+begin
+  FMain.Param(Name, V);
+end;
+
+procedure TPspDbSession.ParamNull(const Name: string);
+begin
+  FMain.ParamNull(Name);
+end;
+
+function TPspDbSession.Execute: Integer;
+begin
+  Result := FMain.Execute;
+end;
+
+function TPspDbSession.EOF: Boolean;
+begin
+  Result := FMain.EOF;
+end;
+
+procedure TPspDbSession.Next;
+begin
+  FMain.Next;
+end;
+
+function TPspDbSession.Field(const Name: string): string;
+begin
+  Result := FMain.Field(Name);
+end;
+
+function TPspDbSession.FieldIsNull(const Name: string): Boolean;
+begin
+  Result := FMain.FieldIsNull(Name);
+end;
+
+function TPspDbSession.FieldInt(const Name: string): Integer;
+begin
+  Result := FMain.FieldInt(Name);
+end;
+
+function TPspDbSession.FieldFloat(const Name: string): Double;
+begin
+  Result := FMain.FieldFloat(Name);
+end;
+
+function TPspDbSession.FieldCount: Integer;
+begin
+  Result := FMain.FieldCount;
+end;
+
+function TPspDbSession.FieldName(Index: Integer): string;
+begin
+  Result := FMain.FieldName(Index);
+end;
+
+function TPspDbSession.OthersOpen(C: TObject; Skip: TPspDbStatement): Boolean;
+var
+  I: Integer;
+begin
+  Result := (FMain <> Skip) and (FMain.FQuery <> nil) and (FMain.FQueryConn = C);
+  for I := 0 to FExtra.Count - 1 do
+    if (FExtra[I] <> Pointer(Skip)) and (TPspDbStatement(FExtra[I]).FQuery <> nil) and
+      (TPspDbStatement(FExtra[I]).FQueryConn = C) then
+      Result := True;
+end;
+
+procedure TPspDbSession.CloseAllOn(C: TObject);
+var
+  I: Integer;
+begin
+  for I := 0 to FExtra.Count - 1 do
+    if TPspDbStatement(FExtra[I]).FQueryConn = C then
+      TPspDbStatement(FExtra[I]).CloseQuery;
+  if FMain.FQueryConn = C then
+    FMain.CloseQuery;
+end;
+
+{ Un oggetto chiuso viene riusato: una pagina che apre e chiude un'istruzione a ogni giro di un
+  ciclo non ne accumula. }
+function TPspDbSession.Query(const Conn, SQL: string): TPspDbStatement;
+var
+  I: Integer;
+begin
+  Result := nil;
+  for I := 0 to FExtra.Count - 1 do
+    if TPspDbStatement(FExtra[I]).FQuery = nil then
+    begin
+      Result := TPspDbStatement(FExtra[I]);
+      Break;
+    end;
+  if Result = nil then
+  begin
+    if FExtra.Count >= PspMaxOpenStatements then
+      raise Exception.CreateFmt('DB.Query: troppe istruzioni aperte insieme (al più %d): chiudi con Close quelle finite',
+        [PspMaxOpenStatements]);
+    Result := TPspDbStatement.Create;
+    Result.FSession := Self;
+    FExtra.Add(Result);
+  end;
+  Result.Prepare(Conn, SQL);
+end;
+
+function TPspDbSession.LastId(const Conn: string): Integer;
+var
+  C: TConn;
+  Q: TSQLQuery;
+  V: Int64;
+begin
+  C := TConn(NeedConn(Conn));
+  V := 0;
+  Q := TSQLQuery.Create(nil);
+  try
+    Q.DataBase := C.Connection;
+    Q.Transaction := C.Transaction;
+    case C.Kind of
+      dkPostgres: Q.SQL.Text := 'select lastval() as id';
+      dkMysql: Q.SQL.Text := 'select last_insert_id() as id';
+    else
+      Q.SQL.Text := 'select last_insert_rowid() as id';
+    end;
+    try
+      Q.Open;
+      V := Q.Fields[0].AsLargeInt;
+      Q.Close;
+    except
+      { PostgreSQL: errore se in questa connessione nessun insert ha ancora generato un id; la
+        transazione implicita resta guasta e va annullata }
+      try
+        if (not C.Explicit) and C.Transaction.Active and not OthersOpen(C, nil) then
+          C.Transaction.Rollback;
+      except
+      end;
+      raise Exception.Create('DB.LastId: su ' + Conn + ' nessun identificativo generato da un insert di questa pagina');
+    end;
+  finally
+    Q.Free;
+  end;
+  if (not C.Explicit) and C.Transaction.Active and not OthersOpen(C, nil) then
+    C.Transaction.Commit;
+  if (V < 0) or (V > High(Integer)) then
+    raise Exception.Create('DB.LastId: identificativo oltre i 32 bit, non rappresentabile in una pagina');
+  Result := V;
 end;
 
 procedure TPspDbSession.BeginTransaction(const Conn: string);
@@ -1060,8 +1283,7 @@ begin
   C := TConn(NeedConn(Conn));
   if C.Explicit then
     raise Exception.Create('DB.BeginTransaction: transazione già aperta su ' + Conn);
-  if FQueryConn = C then
-    CloseQuery;
+  CloseAllOn(C);
   if not C.Transaction.Active then
     C.Transaction.StartTransaction;
   C.Explicit := True;
@@ -1075,8 +1297,7 @@ begin
   if not C.Explicit then
     raise Exception.Create('DB.Commit: nessuna transazione aperta su ' + Conn);
   C.Explicit := False;
-  if FQueryConn = C then
-    CloseQuery;
+  CloseAllOn(C);
   if C.Transaction.Active then
     C.Transaction.Commit;
 end;
@@ -1089,8 +1310,7 @@ begin
   if not C.Explicit then
     raise Exception.Create('DB.Rollback: nessuna transazione aperta su ' + Conn);
   C.Explicit := False;
-  if FQueryConn = C then
-    CloseQuery;
+  CloseAllOn(C);
   if C.Transaction.Active then
     C.Transaction.Rollback;
 end;

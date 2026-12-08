@@ -1,4 +1,3 @@
-<!--#include file="parti/negozio.inc"-->
 <%!
 var
   Id, Foto, K, Prezzo, Ora, Giacenza, IdCat: Integer;
@@ -38,7 +37,7 @@ var
   <h1>Prodotto non trovato</h1>
   <p>Questo prodotto non è in catalogo. <a href="index.psp">Torna alla home</a>.</p>
 <% end else begin %>
-  <p class="briciole"><a href="index.psp">Home</a> › <a href="categoria.psp?c=<%= Server.URLEncode(SlugCat) %>"><%= H(NomeCat) %></a> › <%= H(Nome) %></p>
+  <p class="briciole"><a href="index.psp">Home</a> › <a href="categoria/<%= Server.URLEncode(SlugCat) %>"><%= H(NomeCat) %></a> › <%= H(Nome) %></p>
   <article class="prodotto">
     <div class="galleria">
       <a id="grande" class="grande" href="foto.psp?p=<%= Id %>&amp;n=<%= Foto %>" title="Ingrandisci">
@@ -46,7 +45,7 @@ var
       </a>
       <div class="miniature">
 <% for K := 1 to 4 do begin %>
-        <a href="prodotto.psp?id=<%= Id %>&amp;foto=<%= K %>" data-foto="foto.psp?p=<%= Id %>&amp;n=<%= K %>"<% if K = Foto then Write(' class="qui"'); %>>
+        <a href="prodotto/<%= Id %>?foto=<%= K %>" data-foto="foto.psp?p=<%= Id %>&amp;n=<%= K %>"<% if K = Foto then Write(' class="qui"'); %>>
           <img src="foto.psp?p=<%= Id %>&amp;n=<%= K %>" alt="Foto <%= K %>" width="120" height="120"></a>
 <% end; %>
       </div>

@@ -17,7 +17,8 @@ e all'arresto, ricaricate all'avvio), `--root`, `--port`, `--dev` (mostra
 al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
 `--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64), `--max-request=KB` (default 1024),
 `--max-fields=N` (default 1000), `--uploads=CARTELLA`, `--db=NOME=FILE` (ripetibile), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
-il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richiesta).
+il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richiesta),
+`--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA` e `--mail-from=INDIRIZZO` (posta di `Server.SendMail`).
 
 **Cosa c'è**
 
@@ -118,6 +119,29 @@ precedente).
 **Avvio del sito**: se nella radice c'è `global.psp`, il server la esegue una volta prima di accettare
 richieste (riempire `Application`, creare tabelle). Non è raggiungibile dall'esterno. Se fallisce, il server
 non parte.
+
+**Indirizzi con parametri**: `Server.Route('/prodotto/{id}', '/prodotto.psp')`, solo durante `global.psp`
+(`TPspEngine.RenderStartup` apre l'elenco, poi resta fisso: si legge senza lock). Si consultano solo quando
+`PspResolve` non trova un file; il primo modello definito vince; i parametri, decodificati da `%XX`
+(fcl-web consegna `PathInfo` non decodificato), entrano fra quelli della query sostituendo gli omonimi. Un
+valore con caratteri di controllo o codifica sbagliata non corrisponde (404). Al più 200 indirizzi.
+
+**Codice comune**: `before.psp` della radice è tradotta in testa a ogni pagina del sito (parametro `Prelude`
+di `PspTranslatePage`: le posizioni della pagina negli errori non cambiano), tranne `global.psp` e se
+stessa; vale anche per `404.psp` e `500.psp`. Entra fra i file da cui la pagina dipende; una pagina
+compilata senza viene ricompilata quando il file compare. Non è raggiungibile dall'esterno.
+
+**Posta** (`src/pspmail.pas`): `Server.SendMail` consegna a un relay SMTP senza autenticazione né TLS
+(quello della macchina: nessuna parola d'ordine da custodire) o scrive un file `.eml` per messaggio in una
+cartella. Un destinatario, solo testo, corpo in base64, oggetto codificato (RFC 2047); attese di rete al più
+5 secondi ciascuna, dentro la richiesta (nessuna coda propria: i ritentativi sono del relay). Al più 5
+messaggi per pagina; nessun limite per visitatore.
+
+**Più istruzioni SQL**: `DB.Query` dà un'istruzione in più (`TPspDbStatement`, al più 32 aperte per pagina,
+riusate dopo `Close`) sulla stessa connessione e transazione di `DB.Prepare`. Fuori da una transazione
+esplicita, una scrittura con altre select aperte è confermata con `CommitRetaining` (un `Commit` chiuderebbe
+le loro righe) e la transazione di lettura si chiude quando si chiude l'ultima. Provato su SQLite,
+PostgreSQL, MariaDB e MySQL. `DB.LastId`: `last_insert_rowid()`, `lastval()`, `last_insert_id()`.
 
 **Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se ci sono, sostituiscono le risposte
 generiche (con `--dev` il dettaglio dell'errore ha la precedenza). Ricevono la richiesta originale:

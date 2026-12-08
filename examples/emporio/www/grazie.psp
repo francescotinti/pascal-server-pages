@@ -1,4 +1,3 @@
-<!--#include file="parti/negozio.inc"-->
 <%!
 var
   Codice, Stato, Pagamento, Spedizione, Destinatario, Dove, Email, Creato: string;

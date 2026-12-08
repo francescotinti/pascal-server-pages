@@ -24,6 +24,9 @@ function PspRealPath(const Path: string): string;
 const
   { Pagina eseguita una volta all'avvio del server, se esiste nella radice (il global.asa di ASP). }
   PspGlobalPage = 'global.psp';
+  { Codice comune: se esiste nella radice è messo in testa a ogni pagina, come se ciascuna
+    cominciasse con <!--#include virtual="/before.psp"-->. }
+  PspBeforePage = 'before.psp';
 
 { Root dev'essere già un percorso reale senza barra finale. }
 function PspIsUnder(const Root, Full: string): Boolean;
@@ -144,7 +147,7 @@ begin
   if Ext = '.psp' then
   begin
     { global.psp della radice è il codice d'avvio del sito: lo esegue il server, non un visitatore }
-    if Full <> Root + '/' + PspGlobalPage then
+    if (Full <> Root + '/' + PspGlobalPage) and (Full <> Root + '/' + PspBeforePage) then
       Result := pkPage;
     Exit;
   end;

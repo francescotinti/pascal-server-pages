@@ -2,6 +2,43 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — le altre mancanze dell'emporio: SQL, indirizzi, codice comune, funzioni, posta
+
+Chiesto dall'utente dopo aver guardato l'emporio nel browser («va molto bene»).
+
+- **Più istruzioni SQL aperte** (`DB.Query`, tipo `TPspQuery`). `TPspDbSession` teneva una sola `TSQLQuery`;
+  ora ha un'istruzione principale e fino a 32 in più (`TPspDbStatement`), sulla stessa connessione. Il punto
+  delicato era la transazione implicita: una scrittura dentro il ciclo di una select veniva confermata con
+  `Commit`, che chiude anche le righe della select; ora, se ci sono altre istruzioni aperte, si usa
+  `CommitRetaining`. Temuto e non trovato: su MySQL una seconda istruzione mentre la prima ha righe da
+  leggere funziona (il connettore di FPC legge tutto il risultato all'apertura).
+- **`DB.LastId`**: prima l'emporio usava `last_insert_rowid()`, solo SQLite. Vale per la pagina che ha fatto
+  l'insert (un'altra pagina può avere un'altra connessione: il primo test lo dava per scontato e falliva).
+- **Funzioni**: `RandomToken`, `RandomNumber` (da `/dev/urandom`, senza la distorsione del resto),
+  `FormatNumber`, `IsEmail`, `IsDigits`, `OnlyChars`, `IsDate`. `FormatMoney` è nata provando l'emporio:
+  `FormatNumber(C / 100, …)` dava `28,00` per 2890 centesimi, perché nelle pagine `/` fra interi è intera.
+- **Indirizzi con parametri** (`Server.Route` in `global.psp`). Scartato un file di configurazione a parte:
+  `global.psp` c'è già, gli errori fermano l'avvio, non serve un altro formato. I file veri hanno la
+  precedenza, così un indirizzo non può nascondere un file statico. Trovato dal vivo: fcl-web consegna
+  `PathInfo` non decodificato (`caff%C3%A8`), quindi i parametri si decodificano qui.
+- **Codice comune** (`before.psp`). Scelta l'inclusione automatica invece di una pagina eseguita a parte:
+  solo così le dichiarazioni sono visibili alle pagine. Conseguenza accettata e scritta nel manuale: un suo
+  errore ferma tutte le pagine, anche quelle d'errore.
+- **Posta** (`Server.SendMail`, unità `pspmail`). FPC 3.2 non ha un client SMTP: scritto il minimo, verso
+  un relay senza autenticazione né TLS (quello della macchina) o in una cartella. Scartati: `sendmail` come
+  processo (un processo per messaggio, e un percorso in più da configurare); autenticazione e TLS (una
+  parola d'ordine da custodire e OpenSSL: rimandati). Contro l'iniezione di intestazioni: un solo
+  destinatario ben formato, oggetto senza caratteri di controllo e codificato, corpo in base64.
+- **Emporio aggiornato** per usare tutto: `before.psp` al posto dell'inclusione in ogni pagina,
+  `/categoria/cucina` e `/prodotto/2` (con `<base href="/">`), `DB.LastId`, `FormatMoney`, `IsEmail`,
+  conferma dell'ordine per posta. `prova.sh` ha quattro controlli in più (44).
+- Errore mio corretto prima del commit: i parametri dell'indirizzo erano tenuti in un campo del gestore,
+  condiviso fra le richieste in corso; ora sono passati come argomento.
+- Verifiche: 98 test sui due interpreti (6 nuovi: funzioni, istruzioni multiple, ultimo id, codice comune,
+  indirizzi, posta con un relay SMTP finto), `DbServers` esteso su PostgreSQL 18, MariaDB 11.8 e MySQL 8.4,
+  `prova.sh` sui due interpreti, `heaptrc` 0 blocchi.
+- Non verificato: `--mail=smtp://` contro un relay vero; gli indirizzi puliti in un browser.
+
 ## 2026-12-08 — il token dei moduli non apre più una sessione
 
 Prima mancanza trovata dal sito d'esempio, la sola che lo rendeva inadatto a stare in rete.

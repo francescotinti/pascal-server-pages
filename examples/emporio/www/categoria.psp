@@ -1,4 +1,3 @@
-<!--#include file="parti/negozio.inc"-->
 <%!
 var
   Slug, Ordine, OrdineSql, NomeCat, DescrCat, Qui: string;
@@ -6,7 +5,7 @@ var
 
 function Indirizzo(P: Integer): string;
 begin
-  Result := 'categoria.psp?c=' + Server.URLEncode(Slug) + '&amp;o=' + Ordine + '&amp;p=' + IntToStr(P);
+  Result := 'categoria/' + Server.URLEncode(Slug) + '?o=' + Ordine + '&amp;p=' + IntToStr(P);
 end;
 
 procedure Scelta(const Valore, Testo: string);
@@ -62,8 +61,7 @@ end;
 <% end else begin %>
   <h1><%= H(NomeCat) %></h1>
   <p class="nota"><%= H(DescrCat) %></p>
-  <form class="ordina" method="get" action="categoria.psp">
-    <input type="hidden" name="c" value="<%= H(Slug) %>">
+  <form class="ordina" method="get" action="categoria/<%= Server.URLEncode(Slug) %>">
     <label><%= Quanti %> prodotti, ordinati per
       <select name="o">
         <% Scelta('novita', 'novità'); Scelta('prezzo', 'prezzo crescente'); Scelta('prezzo-giu', 'prezzo decrescente'); Scelta('nome', 'nome'); %>

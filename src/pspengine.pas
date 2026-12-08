@@ -17,7 +17,7 @@ unit pspengine;
 interface
 
 uses
-  SysUtils, Classes, SyncObjs, Contnrs, psptranslate, pspdb;
+  SysUtils, Classes, SyncObjs, Contnrs, psptranslate, pspdb, pspmail;
 
 const
   PspSessionCookie = 'PSPSESSIONID';
@@ -78,6 +78,12 @@ type
     destructor Destroy; override;
   end;
 
+  { Un indirizzo con parametri: "/prodotto/{id}" → pagina "/prodotto.psp". }
+  TPspRoute = record
+    Pattern, Target: string;
+    Segs: array of string;
+  end;
+
   TPspEngine = class
   private
     FCache: TFPObjectHashTable;
@@ -96,6 +102,9 @@ type
     FUploadDir: string;
     FApplication: TObject;
     FDatabases: TPspDbRegistry;
+    FRoutes: array of TPspRoute;
+    FMailer: TPspMailer;
+    FRoutesOpen: Boolean;
     function GetSessionTimeoutSecs: Integer;
     procedure SetSessionTimeoutSecs(AValue: Integer);
     function GetMaxSessions: Integer;
@@ -109,6 +118,18 @@ type
     destructor Destroy; override;
     { Esegue la pagina. Solleva EPspError, o EFOpenError se il file manca. }
     procedure Render(const FileName: string; Request: TPspRequest; Response: TPspResponse); overload;
+    { Esegue il codice d'avvio del sito (global.psp): solo durante questa esecuzione le pagine
+      possono definire indirizzi con Server.Route. Quelli definiti prima sono dimenticati. }
+    procedure RenderStartup(const FileName: string);
+    { Indirizzi con parametri. AddRoute solleva un'eccezione se il modello o la pagina non sono
+      validi. MatchRoute: se Path corrisponde a un modello restituisce la pagina (indirizzo dalla
+      radice) e mette in Params le coppie nome=valore. Il primo modello definito vince. }
+    procedure AddRoute(const Pattern, Target: string);
+    function MatchRoute(const Path: string; out Target: string; Params: TStrings): Boolean;
+    function RouteCount: Integer;
+    property RoutesOpen: Boolean read FRoutesOpen write FRoutesOpen;
+    { Posta in uscita per Server.SendMail: va configurata prima di servire richieste. }
+    property Mailer: TPspMailer read FMailer;
     { Senza richiesta: restituisce il corpo. }
     function Render(const FileName: string): string; overload;
     { Da testo in memoria: niente cache. PageName compare negli errori. }
@@ -979,6 +1000,8 @@ type
     procedure BeginTransaction(const Conn: string);
     procedure Commit(const Conn: string);
     procedure Rollback(const Conn: string);
+    function Query(const Conn, SQL: string): TPspDbStatement;
+    function LastId(const Conn: string): Integer;
   end;
 
   TScriptServer = class(TScriptObject)
@@ -986,6 +1009,9 @@ type
     function URLEncode(const S: string): string;
     function URLDecode(const S: string): string;
     function UploadExists(const Name: string): Boolean;
+    procedure Route(const Pattern, Page: string);
+    function SendMail(const ToAddr, Subject, Body: string): Boolean;
+    function MailEnabled: Boolean;
   end;
 
   TScriptSession = class(TScriptObject)
@@ -996,6 +1022,9 @@ type
 
   { Contesto di una singola esecuzione: nulla qui è condiviso fra richieste. }
   TRunContext = class
+    Engine: TPspEngine;
+    { messaggi di posta mandati da questa esecuzione }
+    MailsSent: Integer;
     Exec: TPSExec;
     Request: TPspRequest;
     Response: TPspResponse;
@@ -1460,6 +1489,51 @@ begin
   Ctx.Exec.Stop;
 end;
 
+{ Server.Route('/prodotto/{id}', '/prodotto.psp'): solo nel codice d'avvio, così l'elenco degli
+  indirizzi non cambia mentre il server risponde. }
+procedure TScriptServer.Route(const Pattern, Page: string);
+begin
+  if (Ctx.Engine = nil) or not Ctx.Engine.RoutesOpen then
+    raise Exception.Create('Server.Route: gli indirizzi si definiscono solo in ' + PspGlobalPage);
+  Ctx.Engine.AddRoute(Pattern, Page);
+end;
+
+{ Server.SendMail: un messaggio di solo testo a un destinatario. Gli usi sbagliati sono errori
+  della pagina; una consegna non riuscita (relay fermo) restituisce falso, e la pagina decide. }
+function TScriptServer.SendMail(const ToAddr, Subject, Body: string): Boolean;
+const
+  MaxPerPage = 5;
+var
+  I: Integer;
+  Err: string;
+begin
+  if (Ctx.Engine = nil) or not Ctx.Engine.Mailer.Configured then
+    raise Exception.Create('Server.SendMail: posta non configurata (opzioni --mail e --mail-from del server)');
+  if not PspIsEmail(ToAddr) then
+    raise Exception.Create('Server.SendMail: indirizzo del destinatario non valido');
+  if (Subject = '') or (Length(Subject) > PspMailMaxSubject) then
+    raise Exception.CreateFmt('Server.SendMail: oggetto vuoto o più lungo di %d byte', [PspMailMaxSubject]);
+  for I := 1 to Length(Subject) do
+    if Subject[I] < ' ' then
+      raise Exception.Create('Server.SendMail: l''oggetto non può contenere a capo o caratteri di controllo');
+  if Length(Body) > PspMailMaxBody then
+    raise Exception.CreateFmt('Server.SendMail: testo oltre %d KB', [PspMailMaxBody div 1024]);
+  { una pagina non è un programma per spedire posta in massa }
+  if Ctx.MailsSent >= MaxPerPage then
+    raise Exception.CreateFmt('Server.SendMail: al più %d messaggi per pagina', [MaxPerPage]);
+  Inc(Ctx.MailsSent);
+  Result := Ctx.Engine.Mailer.Send(ToAddr, Subject, Body, Err);
+  if not Result then
+    WriteLn(StdErr, Err);
+end;
+
+{ Vero se chi ha avviato il server ha configurato la posta: una pagina può così fare a meno
+  della conferma via email dove la posta non c'è (in sviluppo). }
+function TScriptServer.MailEnabled: Boolean;
+begin
+  Result := (Ctx.Engine <> nil) and Ctx.Engine.Mailer.Configured;
+end;
+
 function TScriptServer.UploadExists(const Name: string): Boolean;
 begin
   Result := UploadPath(Ctx, Name) <> '';
@@ -1577,6 +1651,18 @@ end;
 procedure TScriptDB.Rollback(const Conn: string);
 begin
   Ctx.Db.Rollback(Conn);
+end;
+
+{ Un'istruzione in più, indipendente da quella di DB.Prepare: resta della sessione dati della
+  pagina, che la libera alla fine. }
+function TScriptDB.Query(const Conn, SQL: string): TPspDbStatement;
+begin
+  Result := Ctx.Db.Query(Conn, SQL);
+end;
+
+function TScriptDB.LastId(const Conn: string): Integer;
+begin
+  Result := Ctx.Db.LastId(Conn);
 end;
 
 procedure TScriptApplication.Lock;
@@ -1711,6 +1797,149 @@ begin
   for I := 1 to Length(S) do
     if (Ord(S[I]) and $C0) <> $80 then
       Inc(Result);
+end;
+
+{ ---------- funzioni aggiunte dopo il primo sito vero (examples/emporio) ---------- }
+
+{ 32 cifre esadecimali dal generatore del sistema: per codici che non si devono indovinare. }
+function ScriptRandomToken: string;
+begin
+  Result := NewSessionId;
+end;
+
+{ Un intero fra 0 e Max - 1, tutti con la stessa probabilità. }
+function ScriptRandomNumber(Max: Integer): Integer;
+var
+  F: TFileStream;
+  V, Limit: Cardinal;
+begin
+  if Max < 1 then
+    raise Exception.Create('RandomNumber: il massimo dev''essere almeno 1');
+  { si scartano i valori dell'ultima fetta incompleta, che renderebbero più probabili i primi }
+  Limit := (High(Cardinal) div Cardinal(Max)) * Cardinal(Max);
+  F := TFileStream.Create('/dev/urandom', fmOpenRead or fmShareDenyNone);
+  try
+    repeat
+      F.ReadBuffer(V, SizeOf(V));
+    until V < Limit;
+  finally
+    F.Free;
+  end;
+  Result := V mod Cardinal(Max);
+end;
+
+{ FormatNumber(1234.5, 2, ',', '.') = '1.234,50'. I separatori li sceglie la pagina: il server
+  non ha una lingua. }
+function ScriptFormatNumber(X: Double; Decimals: Integer; const DecSep, ThouSep: string): string;
+var
+  F: TFormatSettings;
+  S, IntPart, Frac: string;
+  P, I: Integer;
+  Neg: Boolean;
+begin
+  if (Decimals < 0) or (Decimals > 10) then
+    raise Exception.Create('FormatNumber: decimali fra 0 e 10');
+  if (Length(DecSep) > 4) or (Length(ThouSep) > 4) then
+    raise Exception.Create('FormatNumber: separatore troppo lungo');
+  F := DefaultFormatSettings;
+  F.DecimalSeparator := '.';
+  S := FloatToStrF(X, ffFixed, 18, Decimals, F);
+  Neg := (S <> '') and (S[1] = '-');
+  if Neg then
+    Delete(S, 1, 1);
+  P := Pos('.', S);
+  if P > 0 then
+  begin
+    IntPart := Copy(S, 1, P - 1);
+    Frac := Copy(S, P + 1, Length(S));
+  end
+  else
+  begin
+    IntPart := S;
+    Frac := '';
+  end;
+  if ThouSep <> '' then
+  begin
+    I := Length(IntPart) - 3;
+    while I > 0 do
+    begin
+      Insert(ThouSep, IntPart, I + 1);
+      Dec(I, 3);
+    end;
+  end;
+  Result := IntPart;
+  if Frac <> '' then
+    Result := Result + DecSep + Frac;
+  { "-0,00" non si scrive }
+  if Neg and (Pos('1', S) + Pos('2', S) + Pos('3', S) + Pos('4', S) + Pos('5', S) + Pos('6', S) +
+    Pos('7', S) + Pos('8', S) + Pos('9', S) > 0) then
+    Result := '-' + Result;
+end;
+
+{ Un importo tenuto in centesimi: FormatMoney(123450, ',', '.') = '1.234,50'. Solo aritmetica
+  intera: nelle pagine "/" fra due interi è una divisione intera, e Cents / 100 perderebbe i
+  centesimi. }
+function ScriptFormatMoney(Cents: Integer; const DecSep, ThouSep: string): string;
+var
+  V: Int64;
+  IntPart, Frac: string;
+  I: Integer;
+begin
+  if (Length(DecSep) > 4) or (Length(ThouSep) > 4) then
+    raise Exception.Create('FormatMoney: separatore troppo lungo');
+  V := Abs(Int64(Cents));
+  IntPart := IntToStr(V div 100);
+  Frac := IntToStr(V mod 100);
+  if Length(Frac) < 2 then
+    Frac := '0' + Frac;
+  if ThouSep <> '' then
+  begin
+    I := Length(IntPart) - 3;
+    while I > 0 do
+    begin
+      Insert(ThouSep, IntPart, I + 1);
+      Dec(I, 3);
+    end;
+  end;
+  Result := IntPart + DecSep + Frac;
+  if Cents < 0 then
+    Result := '-' + Result;
+end;
+
+{ Vero se S non è vuota ed è fatta solo di caratteri presenti in Allowed (confronto per byte:
+  per lettere accentate non serve). }
+function ScriptOnlyChars(const S, Allowed: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := S <> '';
+  for I := 1 to Length(S) do
+    if Pos(S[I], Allowed) = 0 then
+      Exit(False);
+end;
+
+function ScriptIsDigits(const S: string): Boolean;
+begin
+  Result := ScriptOnlyChars(S, '0123456789');
+end;
+
+{ Forma di un indirizzo email (pspmail): non dice se la casella esiste. }
+function ScriptIsEmail(const S: string): Boolean;
+begin
+  Result := PspIsEmail(S);
+end;
+
+{ Vero se S è una data scritta nel formato Fmt (quello di ParseDateTime). }
+function ScriptIsDate(const Fmt, S: string): Boolean;
+begin
+  Result := False;
+  if (S = '') or (Length(S) > 40) then
+    Exit;
+  try
+    ScanDateTime(Fmt, S);
+    Result := True;
+  except
+  end;
 end;
 
 { Copy contando i caratteri (code point) e non i byte. Index parte da 1. }
@@ -1908,6 +2137,14 @@ begin
   Sender.AddDelphiFunction('function ParseDateTime(const Fmt, S: string): Double');
   Sender.AddDelphiFunction('function Utf8Length(const S: string): Integer');
   Sender.AddDelphiFunction('function Utf8Copy(const S: string; Index, Count: Integer): string');
+  Sender.AddDelphiFunction('function RandomToken: string');
+  Sender.AddDelphiFunction('function RandomNumber(Max: Integer): Integer');
+  Sender.AddDelphiFunction('function FormatNumber(X: Double; Decimals: Integer; const DecSep, ThouSep: string): string');
+  Sender.AddDelphiFunction('function FormatMoney(Cents: Integer; const DecSep, ThouSep: string): string');
+  Sender.AddDelphiFunction('function OnlyChars(const S, Allowed: string): Boolean');
+  Sender.AddDelphiFunction('function IsDigits(const S: string): Boolean');
+  Sender.AddDelphiFunction('function IsEmail(const S: string): Boolean');
+  Sender.AddDelphiFunction('function IsDate(const Fmt, S: string): Boolean');
 
   C := Sender.AddClassN(nil, 'TPspRequest');
   C.RegisterMethod('function QueryString(const Name: string): string');
@@ -1947,6 +2184,9 @@ begin
   C.RegisterMethod('function URLEncode(const S: string): string');
   C.RegisterMethod('function URLDecode(const S: string): string');
   C.RegisterMethod('function UploadExists(const Name: string): Boolean');
+  C.RegisterMethod('procedure Route(const Pattern, Page: string)');
+  C.RegisterMethod('function SendMail(const ToAddr, Subject, Body: string): Boolean');
+  C.RegisterMethod('function MailEnabled: Boolean');
 
   C := Sender.AddClassN(nil, 'TPspSession');
   C.RegisterMethod('procedure Abandon');
@@ -1971,7 +2211,24 @@ begin
   Sender.AddUsedVariableN('Session', 'TPspSession');
   Sender.AddUsedVariableN('Application', 'TPspApplication');
 
+  { le istruzioni aperte con DB.Query: stessi metodi di DB, senza Prepare }
+  C := Sender.AddClassN(nil, 'TPspQuery');
+  C.RegisterMethod('procedure Param(const Name: string; const V: Variant)');
+  C.RegisterMethod('procedure ParamNull(const Name: string)');
+  C.RegisterMethod('function Execute: Integer');
+  C.RegisterMethod('function EOF: Boolean');
+  C.RegisterMethod('procedure Next');
+  C.RegisterMethod('function Field(const Name: string): string');
+  C.RegisterMethod('function FieldIsNull(const Name: string): Boolean');
+  C.RegisterMethod('function FieldInt(const Name: string): Integer');
+  C.RegisterMethod('function FieldFloat(const Name: string): Double');
+  C.RegisterMethod('function FieldCount: Integer');
+  C.RegisterMethod('function FieldName(Index: Integer): string');
+  C.RegisterMethod('procedure Close');
+
   C := Sender.AddClassN(nil, 'TPspDB');
+  C.RegisterMethod('function Query(const Conn, SQL: string): TPspQuery');
+  C.RegisterMethod('function LastId(const Conn: string): Integer');
   C.RegisterMethod('procedure Prepare(const Conn, SQL: string)');
   C.RegisterMethod('procedure Param(const Name: string; const V: Variant)');
   C.RegisterMethod('procedure ParamNull(const Name: string)');
@@ -2034,6 +2291,9 @@ begin
   C.RegisterMethod(@TScriptServer.URLEncode, 'URLENCODE');
   C.RegisterMethod(@TScriptServer.URLDecode, 'URLDECODE');
   C.RegisterMethod(@TScriptServer.UploadExists, 'UPLOADEXISTS');
+  C.RegisterMethod(@TScriptServer.Route, 'ROUTE');
+  C.RegisterMethod(@TScriptServer.SendMail, 'SENDMAIL');
+  C.RegisterMethod(@TScriptServer.MailEnabled, 'MAILENABLED');
 
   C := Result.Add2(TScriptSession, 'TPSPSESSION');
   C.RegisterMethod(@TScriptSession.Abandon, 'ABANDON');
@@ -2065,6 +2325,22 @@ begin
   C.RegisterMethod(@TScriptDB.BeginTransaction, 'BEGINTRANSACTION');
   C.RegisterMethod(@TScriptDB.Commit, 'COMMIT');
   C.RegisterMethod(@TScriptDB.Rollback, 'ROLLBACK');
+  C.RegisterMethod(@TScriptDB.Query, 'QUERY');
+  C.RegisterMethod(@TScriptDB.LastId, 'LASTID');
+
+  C := Result.Add2(TPspDbStatement, 'TPSPQUERY');
+  C.RegisterMethod(@TPspDbStatement.Param, 'PARAM');
+  C.RegisterMethod(@TPspDbStatement.ParamNull, 'PARAMNULL');
+  C.RegisterMethod(@TPspDbStatement.Execute, 'EXECUTE');
+  C.RegisterMethod(@TPspDbStatement.EOF, 'EOF');
+  C.RegisterMethod(@TPspDbStatement.Next, 'NEXT');
+  C.RegisterMethod(@TPspDbStatement.Field, 'FIELD');
+  C.RegisterMethod(@TPspDbStatement.FieldIsNull, 'FIELDISNULL');
+  C.RegisterMethod(@TPspDbStatement.FieldInt, 'FIELDINT');
+  C.RegisterMethod(@TPspDbStatement.FieldFloat, 'FIELDFLOAT');
+  C.RegisterMethod(@TPspDbStatement.FieldCount, 'FIELDCOUNT');
+  C.RegisterMethod(@TPspDbStatement.FieldName, 'FIELDNAME');
+  C.RegisterMethod(@TPspDbStatement.Close, 'CLOSE');
 end;
 
 type
@@ -2120,6 +2396,8 @@ type
     Files: TPspFileList;
     { file inclusi e loro impronta al momento della compilazione }
     Deps: TFileDeps;
+    { compilata con before.psp in testa }
+    Prelude: Boolean;
   end;
 
   { Carica i file inclusi di una pagina, confinandoli sotto Root, e ne annota le impronte. }
@@ -2213,7 +2491,8 @@ begin
 end;
 
 { IncludeRoot vuota: le inclusioni sono confinate alla cartella della pagina. }
-procedure CompilePage(const Source, PageName, IncludeRoot: string; Page: TCompiledPage);
+procedure CompilePage(const Source, PageName, IncludeRoot: string; Page: TCompiledPage;
+  const Prelude: string = '');
 var
   Script: string;
   Compiler: TPSPascalCompiler;
@@ -2226,7 +2505,7 @@ begin
     Resolver.Root := IncludeRoot;
     if Resolver.Root = '' then
       Resolver.Root := ExcludeTrailingPathDelimiter(PspRealPath(ExtractFilePath(PageName)));
-    PspTranslatePage(Source, PageName, @Resolver.Load, Script, Page.Map, Page.Files);
+    PspTranslatePage(Source, PageName, Prelude, @Resolver.Load, Script, Page.Map, Page.Files);
     Page.Deps := Resolver.Deps;
   finally
     Resolver.Free;
@@ -2265,6 +2544,7 @@ begin
   FSessions := TSessionStore.Create;
   FApplication := TApplicationStore.Create;
   FDatabases := TPspDbRegistry.Create;
+  FMailer := TPspMailer.Create;
   FImporter := CreateImporter;
   PspBeans.Import(TPSRuntimeClassImporter(FImporter));
   FCacheEnabled := True;
@@ -2285,8 +2565,178 @@ begin
   FSessions.Free;
   FApplication.Free;
   FDatabases.Free;
+  FMailer.Free;
   FImporter.Free;
   inherited;
+end;
+
+{ ---------- indirizzi con parametri ---------- }
+
+const
+  PspMaxRoutes = 200;
+
+function RouteName(const Seg: string): string;
+begin
+  Result := Copy(Seg, 2, Length(Seg) - 2);
+end;
+
+function IsRouteParam(const Seg: string): Boolean;
+begin
+  Result := (Length(Seg) > 2) and (Seg[1] = '{') and (Seg[Length(Seg)] = '}');
+end;
+
+procedure SplitPath(const Path: string; out Segs: TStringArray);
+var
+  I, Start, N: Integer;
+begin
+  Segs := nil;
+  N := 0;
+  Start := 2;
+  for I := 2 to Length(Path) + 1 do
+    if (I > Length(Path)) or (Path[I] = '/') then
+    begin
+      SetLength(Segs, N + 1);
+      Segs[N] := Copy(Path, Start, I - Start);
+      Inc(N);
+      Start := I + 1;
+    end;
+end;
+
+{ Decodifica %XX di un segmento dell'indirizzo (fcl-web consegna il percorso così com'è
+  arrivato). Il "+" resta un "+": è uno spazio solo dopo il "?". Falso se la codifica è
+  sbagliata o se il risultato contiene caratteri di controllo. }
+function DecodeSegment(const S: string; out Value: string): Boolean;
+var
+  I, H: Integer;
+begin
+  Result := False;
+  Value := '';
+  I := 1;
+  while I <= Length(S) do
+  begin
+    if S[I] = '%' then
+    begin
+      if (I + 2 > Length(S)) or not TryStrToInt('$' + Copy(S, I + 1, 2), H) or
+        not (S[I + 1] in ['0'..'9', 'A'..'F', 'a'..'f']) then
+        Exit;
+      Value := Value + Chr(H);
+      Inc(I, 3);
+    end
+    else
+    begin
+      Value := Value + S[I];
+      Inc(I);
+    end;
+  end;
+  for I := 1 to Length(Value) do
+    if Value[I] < ' ' then
+      Exit;
+  Result := Value <> '';
+end;
+
+procedure TPspEngine.AddRoute(const Pattern, Target: string);
+const
+  Plain = ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.', '~'];
+  Ident = ['A'..'Z', 'a'..'z', '0'..'9', '_'];
+var
+  Segs: TStringArray;
+  I, J, N: Integer;
+  S: string;
+  Full, Mime: string;
+begin
+  if Length(FRoutes) >= PspMaxRoutes then
+    raise Exception.CreateFmt('Server.Route: troppi indirizzi (al più %d)', [PspMaxRoutes]);
+  if (Length(Pattern) < 2) or (Pattern[1] <> '/') or (Length(Pattern) > 200) then
+    raise Exception.Create('Server.Route: il modello comincia con / e ha almeno un segmento: ' + Pattern);
+  SplitPath(Pattern, Segs);
+  for I := 0 to High(Segs) do
+  begin
+    S := Segs[I];
+    if IsRouteParam(S) then
+    begin
+      for J := 2 to Length(S) - 1 do
+        if not (S[J] in Ident) then
+          raise Exception.Create('Server.Route: nome di parametro non valido in ' + Pattern);
+      for J := 0 to I - 1 do
+        if SameText(Segs[J], S) then
+          raise Exception.Create('Server.Route: parametro ripetuto in ' + Pattern);
+    end
+    else
+    begin
+      if (S = '') or (S[1] = '.') then
+        raise Exception.Create('Server.Route: segmento vuoto o nascosto in ' + Pattern);
+      for J := 1 to Length(S) do
+        if not (S[J] in Plain) then
+          raise Exception.Create('Server.Route: carattere non ammesso in ' + Pattern +
+            ' (lettere, cifre, - _ . ~ oppure {nome})');
+    end;
+  end;
+  for N := 0 to High(FRoutes) do
+    if FRoutes[N].Pattern = Pattern then
+      raise Exception.Create('Server.Route: indirizzo già definito: ' + Pattern);
+  { la pagina deve esistere ed essere una pagina del sito: si scopre all'avvio, non al primo
+    visitatore }
+  if (FIncludeRoot <> '') and (PspResolve(FIncludeRoot, Target, Full, Mime) <> pkPage) then
+    raise Exception.Create('Server.Route: ' + Pattern + ' porta a una pagina che non esiste: ' + Target);
+  if (FIncludeRoot = '') and ((Target = '') or (Target[1] <> '/')) then
+    raise Exception.Create('Server.Route: la pagina si indica dalla radice del sito: ' + Target);
+  N := Length(FRoutes);
+  SetLength(FRoutes, N + 1);
+  FRoutes[N].Pattern := Pattern;
+  FRoutes[N].Target := Target;
+  FRoutes[N].Segs := Segs;
+end;
+
+function TPspEngine.MatchRoute(const Path: string; out Target: string; Params: TStrings): Boolean;
+var
+  Segs: TStringArray;
+  R, I: Integer;
+  Ok: Boolean;
+  Value: string;
+begin
+  Result := False;
+  Target := '';
+  if (Length(FRoutes) = 0) or (Length(Path) < 2) or (Path[1] <> '/') or (Pos(#0, Path) > 0) then
+    Exit;
+  SplitPath(Path, Segs);
+  for R := 0 to High(FRoutes) do
+  begin
+    if Length(FRoutes[R].Segs) <> Length(Segs) then
+      Continue;
+    Ok := True;
+    for I := 0 to High(Segs) do
+      if IsRouteParam(FRoutes[R].Segs[I]) then
+      begin
+        if not DecodeSegment(Segs[I], Value) then
+          Ok := False;
+      end
+      else if FRoutes[R].Segs[I] <> Segs[I] then
+        Ok := False;
+    if not Ok then
+      Continue;
+    Params.Clear;
+    for I := 0 to High(Segs) do
+      if IsRouteParam(FRoutes[R].Segs[I]) and DecodeSegment(Segs[I], Value) then
+        Params.Add(RouteName(FRoutes[R].Segs[I]) + '=' + Value);
+    Target := FRoutes[R].Target;
+    Exit(True);
+  end;
+end;
+
+function TPspEngine.RouteCount: Integer;
+begin
+  Result := Length(FRoutes);
+end;
+
+procedure TPspEngine.RenderStartup(const FileName: string);
+begin
+  FRoutes := nil;
+  FRoutesOpen := True;
+  try
+    Render(FileName);
+  finally
+    FRoutesOpen := False;
+  end;
 end;
 
 function TPspEngine.GetSessionTimeoutSecs: Integer;
@@ -2460,6 +2910,7 @@ begin
     Engine.Databases.StatementTimeoutMs := Engine.TimeLimitMs;
     Ctx.Db := TPspDbSession.Create(Engine.Databases);
     Ctx.Registry := Engine.Databases;
+    Ctx.Engine := Engine;
     Ctx.MaxOutput := Engine.MaxOutputBytes;
     Ctx.SessionId := Request.Cookies.Values[PspSessionCookie];
     { un identificativo sconosciuto o scaduto non viene mai adottato }
@@ -2477,6 +2928,14 @@ begin
     Exec.RegisterDelphiFunction(@ScriptParseDateTime, 'PARSEDATETIME', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptUtf8Length, 'UTF8LENGTH', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptUtf8Copy, 'UTF8COPY', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptRandomToken, 'RANDOMTOKEN', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptRandomNumber, 'RANDOMNUMBER', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptFormatNumber, 'FORMATNUMBER', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptFormatMoney, 'FORMATMONEY', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptOnlyChars, 'ONLYCHARS', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptIsDigits, 'ISDIGITS', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptIsEmail, 'ISEMAIL', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptIsDate, 'ISDATE', cdRegister);
     RegisterClassLibraryRuntime(Exec, Importer);
     if not Exec.LoadData(Bytecode) then
       raise EPspError.CreatePos(pekRuntime, PageName, 0, 0,
@@ -2635,11 +3094,19 @@ var
   Files: TPspFileList;
   Deps: TFileDeps;
   DepStamp: TFileStamp;
-  Found: Boolean;
+  Found, UsePrelude: Boolean;
+  Prelude: string;
   I: Integer;
 begin
   if not GetStamp(FileName, Stamp) then
     raise EFOpenError.CreateFmt('pagina non trovata: %s', [FileName]);
+  { before.psp della radice va in testa a ogni pagina del sito, tranne il codice d'avvio (che
+    gira senza visitatore) e se stessa }
+  UsePrelude := (FIncludeRoot <> '') and (FileName <> FIncludeRoot + '/' + PspGlobalPage) and
+    (FileName <> FIncludeRoot + '/' + PspBeforePage) and FileExists(FIncludeRoot + '/' + PspBeforePage);
+  Prelude := '';
+  if UsePrelude then
+    Prelude := '/' + PspBeforePage;
 
   { Le stringhe e la mappa si copiano sotto lock (sono a conteggio di riferimenti): l'esecuzione
     resta valida anche se un'altra richiesta sostituisce intanto la voce della cache. }
@@ -2649,7 +3116,8 @@ begin
     FLock.Acquire;
     try
       Cached := TCompiledPage(FCache.Items[FileName]);
-      if (Cached <> nil) and SameStamp(Cached.Stamp, Stamp) then
+      { before.psp comparsa dopo la compilazione: fra i file inclusi non c'è, va ricompilata }
+      if (Cached <> nil) and SameStamp(Cached.Stamp, Stamp) and (Cached.Prelude = UsePrelude) then
       begin
         Bytecode := Cached.Bytecode;
         DebugData := Cached.DebugData;
@@ -2676,10 +3144,11 @@ begin
     Fresh := TCompiledPage.Create;
     try
       Fresh.Stamp := Stamp;
+      Fresh.Prelude := UsePrelude;
       if FSerializeCompile then
         FCompileLock.Acquire;
       try
-        CompilePage(ReadFileText(FileName), FileName, FIncludeRoot, Fresh);
+        CompilePage(ReadFileText(FileName), FileName, FIncludeRoot, Fresh, Prelude);
         InterlockedIncrement64(FCompileCount);
       finally
         if FSerializeCompile then

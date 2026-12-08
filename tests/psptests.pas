@@ -8,7 +8,7 @@ uses
   { cmem per primo: con il gestore di memoria predefinito di FPC un blocco ancora vivo trattiene
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
-  pspmemlimit, SysUtils, Classes, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
+  pspmemlimit, SysUtils, Classes, sockets, ssockets, base64, pspmail, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
   psppaths, pspserve, pspdb, pspbean, TypInfo, Contnrs;
 
 type
@@ -89,6 +89,12 @@ type
     procedure SessionCountIsCapped;
     procedure SessionSizeIsCapped;
     procedure CsrfToken;
+    procedure NewUtilityFunctions;
+    procedure DbSeveralStatements;
+    procedure DbLastId;
+    procedure BeforePageIsPrepended;
+    procedure RoutesWithParameters;
+    procedure MailToDirectoryAndSmtp;
     procedure SessionRegenerate;
     procedure CacheSizeIsCapped;
     procedure ConcurrentCompileWithoutLock;
@@ -1907,6 +1913,446 @@ begin
   AssertEquals('2', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
 end;
 
+procedure TEngineTest.NewUtilityFunctions;
+var
+  A, B: string;
+  I: Integer;
+begin
+  A := Render('<%= RandomToken %>');
+  B := Render('<%= RandomToken %>');
+  AssertEquals(32, Length(A));
+  AssertTrue('due valori diversi', A <> B);
+  for I := 1 to 32 do
+    AssertTrue(A[I] in ['0'..'9', 'a'..'f']);
+  AssertEquals('ok', Render('<%! var i, n: Integer; visti: array[0..5] of Boolean; %><% for i := 1 to 400 do begin n := RandomNumber(6); ' +
+    'if (n < 0) or (n > 5) then Write(''fuori''); visti[n] := True; end; ' +
+    'for i := 0 to 5 do if not visti[i] then Write(''manca''); Write(''ok''); %>'));
+  AssertEquals('0', Render('<%= RandomNumber(1) %>'));
+  ExpectError('<% Write(RandomNumber(0)); %>', pekRuntime, -1, -1);
+  AssertEquals('1.234,50|1234.5|0,00|-12,35|1 000 000|-1|0,1',
+    Render('<%= FormatNumber(1234.5, 2, '','', ''.'') %>|<%= FormatNumber(1234.5, 1, ''.'', '''') %>|<%= FormatNumber(-0.001, 2, '','', ''.'') %>|' +
+      '<%= FormatNumber(-12.345, 2, '','', ''.'') %>|<%= FormatNumber(1000000, 0, '','', '' '') %>|<%= FormatNumber(-1, 0, '','', ''.'') %>|<%= FormatNumber(0.1, 1, '','', ''.'') %>'));
+  ExpectError('<% Write(FormatNumber(1, 11, ''.'', '''')); %>', pekRuntime, -1, -1);
+  AssertEquals('28,90|1.234.567,05|0,07|-12,30|1234.00',
+    Render('<%= FormatMoney(2890, '','', ''.'') %>|<%= FormatMoney(123456705, '','', ''.'') %>|<%= FormatMoney(7, '','', ''.'') %>|' +
+      '<%= FormatMoney(-1230, '','', ''.'') %>|<%= FormatMoney(123400, ''.'', '''') %>'));
+  AssertEquals('si|no|no|si|no',
+    Render('<%! procedure B(v: Boolean); begin if v then Write(''si'') else Write(''no''); end; %>' +
+      '<% B(IsDigits(''00123'')); %>|<% B(IsDigits(''12a'')); %>|<% B(IsDigits('''')); %>|<% B(OnlyChars(''AB-12'', ''AB12-'')); %>|<% B(OnlyChars(''AB 12'', ''AB12-'')); %>'));
+  AssertEquals('si|si|no|no|no|no|no|no|no|no',
+    Render('<%! procedure B(v: Boolean); begin if v then Write(''si'') else Write(''no''); end; %>' +
+      '<% B(IsEmail(''anna@example.com'')); %>|<% B(IsEmail(''a.b+c@sub.example.co.uk'')); %>|<% B(IsEmail(''anna'')); %>|<% B(IsEmail(''anna@example'')); %>|' +
+      '<% B(IsEmail(''@example.com'')); %>|<% B(IsEmail(''a b@example.com'')); %>|<% B(IsEmail(''a@b@example.com'')); %>|<% B(IsEmail(''a@example.c'')); %>|' +
+      '<% B(IsEmail(''a@-x.com'')); %>|<% B(IsEmail(''a@example.com'' + Chr(10) + ''Bcc: x@y.it'')); %>'));
+  AssertEquals('si|no|no|no',
+    Render('<%! procedure B(v: Boolean); begin if v then Write(''si'') else Write(''no''); end; %>' +
+      '<% B(IsDate(''yyyy-mm-dd'', ''2026-02-28'')); %>|<% B(IsDate(''yyyy-mm-dd'', ''2026-02-30'')); %>|<% B(IsDate(''yyyy-mm-dd'', ''ieri'')); %>|<% B(IsDate(''yyyy-mm-dd'', '''')); %>'));
+end;
+
+procedure TEngineTest.DbSeveralStatements;
+const
+  Fill = '<%! var i: Integer; %><% for i := 1 to 3 do begin DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''p'' + IntToStr(i)); DB.Execute; end; %>';
+begin
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render(DbSetup);
+  Render(Fill);
+  { una select dentro il ciclo di un'altra, e una terza dentro la seconda }
+  AssertEquals('p1:3:p3;p2:3:p3;p3:3:p3;',
+    Render('<%! var q, r: TPspQuery; %><% DB.Prepare(''prova'', ''select id, nome from persone order by id''); ' +
+      'while not DB.EOF do begin ' +
+      'q := DB.Query(''prova'', ''select count(*) as c from persone where id <> :i or id = :j''); q.Param(''i'', DB.FieldInt(''id'')); q.Param(''j'', DB.FieldInt(''id'')); ' +
+      'r := DB.Query(''prova'', ''select nome from persone order by id desc''); ' +
+      'Write(DB.Field(''nome'') + '':'' + q.Field(''c'') + '':'' + r.Field(''nome'') + '';''); r.Close; q.Close; DB.Next; end; %>'));
+  { scrivere dentro il ciclo di una select: la select continua, e la scrittura resta }
+  AssertEquals('p1,p2,p3,',
+    Render('<%! var q: TPspQuery; %><% DB.Prepare(''prova'', ''select id, nome from persone order by id''); ' +
+      'while not DB.EOF do begin Write(DB.Field(''nome'') + '',''); ' +
+      'q := DB.Query(''prova'', ''update persone set nome = :n where id = :i''); q.Param(''n'', ''x'' + DB.Field(''id'')); q.Param(''i'', DB.FieldInt(''id'')); q.Execute; DB.Next; end; %>'));
+  AssertEquals('x1,x2,x3,', Render('<% DB.Prepare(''prova'', ''select nome from persone order by id''); while not DB.EOF do begin Write(DB.Field(''nome'') + '',''); DB.Next; end; %>'));
+  { i nomi e il numero delle colonne, i nulli, i numeri }
+  AssertEquals('3 a b 7 1.5 si',
+    Render('<%! var q: TPspQuery; %><% q := DB.Query(''prova'', ''select 7 as a, 1.5 as b, null as c''); Write(q.FieldCount); Write('' '' + q.FieldName(1) + '' '' + q.FieldName(2)); ' +
+      'Write('' ''); Write(q.FieldInt(''a'')); Write('' ''); Write(FormatNumber(q.FieldFloat(''b''), 1, ''.'', '''')); if q.FieldIsNull(''c'') then Write('' si''); %>'));
+  { un ciclo che apre e chiude non accumula; senza Close il tetto ferma la pagina }
+  AssertEquals('ok', Render('<%! var i: Integer; q: TPspQuery; %><% for i := 1 to 200 do begin q := DB.Query(''prova'', ''select 1 as u''); if q.Field(''u'') <> ''1'' then Write(''?''); q.Close; end; Write(''ok''); %>'));
+  ExpectError('<%! var i: Integer; q: TPspQuery; %><% for i := 1 to 40 do begin q := DB.Query(''prova'', ''select 1 as u''); q.EOF; end; %>', pekRuntime, -1, -1);
+  { stesse regole di DB.Prepare: niente apici, base definita }
+  ExpectError('<% DB.Query(''prova'', ''select * from persone where nome = ''''a''''''); %>', pekRuntime, -1, -1);
+  ExpectError('<% DB.Query(''altra'', ''select 1''); %>', pekRuntime, -1, -1);
+  { dentro una transazione: annullando spariscono anche le scritture delle istruzioni in più }
+  Render('<%! var q: TPspQuery; %><% DB.BeginTransaction(''prova''); q := DB.Query(''prova'', ''delete from persone''); q.Execute; DB.Rollback(''prova''); %>');
+  AssertEquals('3', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
+  { un'istruzione fallita dentro un ciclo: errore della pagina, la base non resta bloccata }
+  ExpectError('<%! var q: TPspQuery; %><% DB.Prepare(''prova'', ''select id from persone''); DB.EOF; q := DB.Query(''prova'', ''insert into persone (nome) values (:n)''); q.ParamNull(''n''); q.Execute; %>', pekRuntime, -1, -1);
+  AssertEquals('3', Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
+end;
+
+procedure TEngineTest.DbLastId;
+begin
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render(DbSetup);
+  AssertEquals('1|2|2',
+    Render('<% DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''a''); DB.Execute; %><%= DB.LastId(''prova'') %>|' +
+      '<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''b''); DB.Execute; %><%= DB.LastId(''prova'') %>' +
+      '<% DB.Commit(''prova''); %>|<%= DB.LastId(''prova'') %>'));
+  { in mezzo alle righe di una select non la disturba }
+  { vale per gli insert della stessa pagina: un'altra pagina può avere un'altra connessione }
+  AssertEquals('a3b3c3', Render('<% DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''c''); DB.Execute; DB.Prepare(''prova'', ''select nome from persone order by id''); while not DB.EOF do begin Write(DB.Field(''nome'')); Write(DB.LastId(''prova'')); DB.Next; end; %>') );
+  ExpectError('<% Write(DB.LastId(''altra'')); %>', pekRuntime, -1, -1);
+end;
+
+procedure TEngineTest.BeforePageIsPrepended;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  FEngine.IncludeRoot := FDir + '/sito';
+  WritePage('sito/b.psp', 'B');
+  AssertEquals('B', FEngine.Render(FDir + '/sito/b.psp'));
+  { compare before.psp: vale anche per le pagine già compilate }
+  WritePage('sito/before.psp', '<%! function Doppio(n: Integer): Integer; begin Result := n * 2; end; %>' +
+    '[<% if Request.QueryString(''stop'') = ''1'' then begin Write(''fermo''); Response.Finish; end; %>]');
+  AssertEquals('[]B', FEngine.Render(FDir + '/sito/b.psp'));
+  WritePage('sito/a.psp', 'A<%= Doppio(21) %>');
+  AssertEquals('[]A42', FEngine.Render(FDir + '/sito/a.psp'));
+  { il codice comune può chiudere la risposta: la pagina non gira }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Query.Add('stop=1');
+    FEngine.Render(FDir + '/sito/a.psp', Req, Resp);
+    AssertEquals('[fermo', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { gli errori della pagina restano alla loro riga e colonna, nel loro file }
+  WritePage('sito/c.psp', 'riga'#10'<% manca := 1; %>');
+  try
+    FEngine.Render(FDir + '/sito/c.psp');
+    Fail('attesa un''eccezione');
+  except
+    on E: EPspError do
+    begin
+      AssertEquals(FDir + '/sito/c.psp', E.FileName);
+      AssertEquals(2, E.Line);
+      AssertEquals(4, E.Col);
+    end;
+  end;
+  { il codice d'avvio non lo riceve, e before.psp non include se stessa }
+  WritePage('sito/global.psp', 'G');
+  AssertEquals('G', FEngine.Render(FDir + '/sito/global.psp'));
+  AssertEquals('[]', FEngine.Render(FDir + '/sito/before.psp'));
+  { una modifica a before.psp ricompila le pagine; un suo errore è un errore di ogni pagina }
+  WritePage('sito/before.psp', '<% Write(''nuovo:''); %>');
+  AssertEquals('nuovo:B', FEngine.Render(FDir + '/sito/b.psp'));
+  WritePage('sito/before.psp', '<% questo non compila %>');
+  try
+    FEngine.Render(FDir + '/sito/b.psp');
+    Fail('attesa un''eccezione');
+  except
+    on E: EPspError do
+      AssertEquals(FDir + '/sito/before.psp', E.FileName);
+  end;
+  { tolta, le pagine tornano come prima }
+  DeleteFile(FDir + '/sito/before.psp');
+  AssertEquals('B', FEngine.Render(FDir + '/sito/b.psp'));
+end;
+
+procedure TEngineTest.RoutesWithParameters;
+
+  function Refused(const Pattern, Target: string): Boolean;
+  begin
+    Result := False;
+    try
+      FEngine.AddRoute(Pattern, Target);
+    except
+      on E: Exception do
+        Result := True;
+    end;
+  end;
+
+var
+  Params: TStringList;
+  Target: string;
+begin
+  FEngine.IncludeRoot := FDir + '/sito';
+  WritePage('sito/prodotto.psp', 'p');
+  WritePage('sito/sotto/scheda.psp', 's');
+  WritePage('sito/global.psp', '<% Server.Route(''/prodotto/{id}'', ''/prodotto.psp''); Server.Route(''/c/{cat}/p/{n}'', ''/sotto/scheda.psp''); ' +
+    'Server.Route(''/prodotto/nuovo'', ''/sotto/scheda.psp''); %>');
+  FEngine.RenderStartup(FDir + '/sito/global.psp');
+  AssertEquals(3, FEngine.RouteCount);
+  Params := TStringList.Create;
+  try
+    AssertTrue(FEngine.MatchRoute('/prodotto/3', Target, Params));
+    AssertEquals('/prodotto.psp', Target);
+    AssertEquals('id=3', Trim(Params.Text));
+    AssertTrue(FEngine.MatchRoute('/c/cucina/p/2', Target, Params));
+    AssertEquals('/sotto/scheda.psp', Target);
+    AssertEquals('cucina', Params.Values['cat']);
+    AssertEquals('2', Params.Values['n']);
+    { il primo definito vince }
+    AssertTrue(FEngine.MatchRoute('/prodotto/nuovo', Target, Params));
+    AssertEquals('/prodotto.psp', Target);
+    AssertFalse(FEngine.MatchRoute('/prodotto', Target, Params));
+    AssertFalse(FEngine.MatchRoute('/prodotto/', Target, Params));
+    AssertFalse(FEngine.MatchRoute('/prodotto/3/4', Target, Params));
+    AssertFalse(FEngine.MatchRoute('/Prodotto/3', Target, Params));
+    AssertFalse(FEngine.MatchRoute('/', Target, Params));
+    AssertFalse(FEngine.MatchRoute('', Target, Params));
+    AssertFalse(FEngine.MatchRoute('/c//p/2', Target, Params));
+    { i valori arrivano decodificati; una codifica sbagliata o un carattere di controllo non passano }
+    AssertTrue(FEngine.MatchRoute('/prodotto/caff%C3%A8%20a+b%2Fc', Target, Params));
+    AssertEquals('caffè a+b/c', Params.Values['id']);
+    AssertFalse(FEngine.MatchRoute('/prodotto/a%0Ab', Target, Params));
+    AssertFalse(FEngine.MatchRoute('/prodotto/a%00', Target, Params));
+    AssertFalse(FEngine.MatchRoute('/prodotto/a%2', Target, Params));
+    AssertFalse(FEngine.MatchRoute('/prodotto/a%zz', Target, Params));
+  finally
+    Params.Free;
+  end;
+  { fuori dal codice d'avvio gli indirizzi non si toccano }
+  ExpectError('<% Server.Route(''/x/{y}'', ''/prodotto.psp''); %>', pekRuntime, -1, -1);
+  AssertEquals(3, FEngine.RouteCount);
+  { modelli e pagine non validi }
+  AssertTrue(Refused('prodotto/{id}', '/prodotto.psp'));
+  AssertTrue(Refused('/', '/prodotto.psp'));
+  AssertTrue(Refused('/a//b', '/prodotto.psp'));
+  AssertTrue(Refused('/a/{x}/{x}', '/prodotto.psp'));
+  AssertTrue(Refused('/a/{x y}', '/prodotto.psp'));
+  AssertTrue(Refused('/a/{}', '/prodotto.psp'));
+  AssertTrue(Refused('/.nascosto/{x}', '/prodotto.psp'));
+  AssertTrue(Refused('/a b/{x}', '/prodotto.psp'));
+  AssertTrue(Refused('/prodotto/{id}', '/prodotto.psp'));
+  AssertTrue(Refused('/z/{id}', '/manca.psp'));
+  AssertTrue(Refused('/z/{id}', '/global.psp'));
+  AssertTrue(Refused('/z/{id}', '/../prodotto.psp'));
+  AssertTrue(Refused('/z/{id}', 'prodotto.psp'));
+  AssertEquals(3, FEngine.RouteCount);
+  { un codice d'avvio rieseguito riparte da zero }
+  WritePage('sito/global.psp', '<% Server.Route(''/solo/{x}'', ''/prodotto.psp''); %>');
+  FEngine.RenderStartup(FDir + '/sito/global.psp');
+  AssertEquals(1, FEngine.RouteCount);
+end;
+
+type
+  { Un relay SMTP finto: accetta una connessione, risponde come un server vero e tiene da parte
+    ciò che riceve. RefuseRcpt: rifiuta il destinatario. }
+  TFakeSmtp = class(TThread)
+  public
+    Listener: TInetServer;
+    Port: Word;
+    Received: string;
+    RefuseRcpt: Boolean;
+    constructor Create(ARefuse: Boolean);
+    destructor Destroy; override;
+    procedure Execute; override;
+    procedure Connected(Sender: TObject; Data: TSocketStream);
+  end;
+
+constructor TFakeSmtp.Create(ARefuse: Boolean);
+var
+  Addr: TInetSockAddr;
+  Len: TSockLen;
+begin
+  RefuseRcpt := ARefuse;
+  Listener := TInetServer.Create('127.0.0.1', 0);
+  Listener.ReuseAddress := True;
+  Listener.MaxConnections := 1;
+  Listener.OnConnect := @Connected;
+  Listener.Bind;
+  Listener.Listen;
+  Len := SizeOf(Addr);
+  fpGetSockName(Listener.Socket, @Addr, @Len);
+  Port := NToHs(Addr.sin_port);
+  inherited Create(False);
+end;
+
+destructor TFakeSmtp.Destroy;
+begin
+  inherited;
+  Listener.Free;
+end;
+
+procedure TFakeSmtp.Execute;
+begin
+  try
+    Listener.StartAccepting;
+  except
+  end;
+end;
+
+procedure TFakeSmtp.Connected(Sender: TObject; Data: TSocketStream);
+var
+  Buf: array[0..4095] of Char;
+  Line, Pending: string;
+  N, P: Integer;
+  InData: Boolean;
+
+  procedure Say(const S: string);
+  var
+    T: string;
+  begin
+    T := S + #13#10;
+    Data.Write(T[1], Length(T));
+  end;
+
+begin
+  try
+    Pending := '';
+    InData := False;
+    Say('220 finto ESMTP');
+    while True do
+    begin
+      P := Pos(#10, Pending);
+      if P = 0 then
+      begin
+        N := Data.Read(Buf, SizeOf(Buf));
+        if N <= 0 then
+          Break;
+        Pending := Pending + Copy(Buf, 1, N);
+        Continue;
+      end;
+      Line := Copy(Pending, 1, P - 1);
+      Delete(Pending, 1, P);
+      if (Line <> '') and (Line[Length(Line)] = #13) then
+        SetLength(Line, Length(Line) - 1);
+      Received := Received + Line + #10;
+      if InData then
+      begin
+        if Line = '.' then
+        begin
+          InData := False;
+          Say('250 2.0.0 accettato');
+        end;
+      end
+      else if Copy(Line, 1, 4) = 'EHLO' then
+      begin
+        Say('250-finto');
+        Say('250-SIZE 1000000');
+        Say('250 8BITMIME');
+      end
+      else if Copy(Line, 1, 4) = 'RCPT' then
+      begin
+        if RefuseRcpt then
+          Say('550 5.1.1 sconosciuto')
+        else
+          Say('250 ok');
+      end
+      else if Line = 'DATA' then
+      begin
+        InData := True;
+        Say('354 vai');
+      end
+      else if Line = 'QUIT' then
+      begin
+        Say('221 ciao');
+        Break;
+      end
+      else
+        Say('250 ok');
+    end;
+  finally
+    Data.Free;
+  end;
+end;
+
+procedure TEngineTest.MailToDirectoryAndSmtp;
+const
+  Page = '<% if Server.SendMail(''anna@example.com'', ''Ordine n. 7 — caffè'', ''Grazie.'' + Chr(10) + ''.punto'' + Chr(10) + ''Città: Forlì'') then Write(''si'') else Write(''no''); %>';
+var
+  Dir, Msg, Body64: string;
+  Found: TSearchRec;
+  L: TStringList;
+  Smtp: TFakeSmtp;
+  I: Integer;
+begin
+  AssertEquals('no', Render('<% if Server.MailEnabled then Write(''si'') else Write(''no''); %>'));
+  { senza configurazione è un errore della pagina, non un silenzio }
+  ExpectError(Page, pekRuntime, -1, -1);
+  { in una cartella: un file .eml per messaggio }
+  Dir := FDir + '/posta';
+  ForceDirectories(Dir);
+  FEngine.Mailer.SetTarget('dir:' + Dir);
+  ExpectError(Page, pekRuntime, -1, -1);
+  FEngine.Mailer.From := 'negozio@example.org';
+  AssertEquals('si', Render('<% if Server.MailEnabled then Write(''si'') else Write(''no''); %>'));
+  AssertEquals('si', Render(Page));
+  AssertEquals(0, FindFirst(Dir + '/*.eml', faAnyFile, Found));
+  L := TStringList.Create;
+  try
+    L.LoadFromFile(Dir + '/' + Found.Name);
+    FindClose(Found);
+    Msg := L.Text;
+    AssertTrue(Pos('From: <negozio@example.org>', Msg) > 0);
+    AssertTrue(Pos('To: <anna@example.com>', Msg) > 0);
+    AssertTrue('oggetto codificato', Pos('Subject: =?UTF-8?B?', Msg) > 0);
+    AssertTrue(Pos('caff', Msg) = 0);
+    AssertTrue(Pos('Content-Transfer-Encoding: base64', Msg) > 0);
+    AssertTrue(Pos('Message-ID: <', Msg) > 0);
+    { il corpo, dopo la riga vuota, è il testo in base64 }
+    Body64 := '';
+    I := L.IndexOf('');
+    AssertTrue(I > 0);
+    for I := I + 1 to L.Count - 1 do
+      Body64 := Body64 + L[I];
+    AssertEquals('Grazie.'#10'.punto'#10'Città: Forlì', DecodeStringBase64(Body64));
+  finally
+    L.Free;
+  end;
+  { usi sbagliati: destinatario non valido o con intestazioni in coda, oggetto con a capo, troppi messaggi }
+  ExpectError('<% Server.SendMail(''anna'', ''x'', ''y''); %>', pekRuntime, -1, -1);
+  ExpectError('<% Server.SendMail(''anna@example.com'' + Chr(13) + Chr(10) + ''Bcc: altri@example.com'', ''x'', ''y''); %>', pekRuntime, -1, -1);
+  ExpectError('<% Server.SendMail(''a@example.com, b@example.com'', ''x'', ''y''); %>', pekRuntime, -1, -1);
+  ExpectError('<% Server.SendMail(''anna@example.com'', ''x'' + Chr(10) + ''Bcc: altri@example.com'', ''y''); %>', pekRuntime, -1, -1);
+  ExpectError('<% Server.SendMail(''anna@example.com'', '''', ''y''); %>', pekRuntime, -1, -1);
+  ExpectError('<%! var i: Integer; %><% for i := 1 to 6 do Server.SendMail(''anna@example.com'', ''x'', ''y''); %>', pekRuntime, -1, -1);
+  { destinazioni non valide }
+  try
+    FEngine.Mailer.SetTarget('smtp://utente:parola@host');
+    Fail('attesa un''eccezione');
+  except
+    on E: EAssertionFailedError do
+      raise;
+    on E: Exception do
+      ;
+  end;
+  try
+    FEngine.Mailer.SetTarget('dir:' + FDir + '/non-esiste');
+    Fail('attesa un''eccezione');
+  except
+    on E: EAssertionFailedError do
+      raise;
+    on E: Exception do
+      ;
+  end;
+  { verso un relay SMTP }
+  Smtp := TFakeSmtp.Create(False);
+  try
+    FEngine.Mailer.SetTarget('smtp://127.0.0.1:' + IntToStr(Smtp.Port));
+    AssertEquals('si', Render(Page));
+    Smtp.WaitFor;
+    AssertTrue(Smtp.Received, Pos('EHLO localhost'#10'MAIL FROM:<negozio@example.org>'#10'RCPT TO:<anna@example.com>'#10'DATA'#10'Date: ', Smtp.Received) = 1);
+    AssertTrue(Pos(#10'.'#10'QUIT'#10, Smtp.Received) > 0);
+    AssertTrue(Pos('To: <anna@example.com>', Smtp.Received) > 0);
+  finally
+    Smtp.Free;
+  end;
+  { il relay rifiuta, o non c'è: falso, la pagina continua }
+  Smtp := TFakeSmtp.Create(True);
+  try
+    FEngine.Mailer.SetTarget('smtp://127.0.0.1:' + IntToStr(Smtp.Port));
+    AssertEquals('no', Render(Page));
+    I := Smtp.Port;
+    Smtp.WaitFor;
+  finally
+    Smtp.Free;
+  end;
+  FEngine.Mailer.SetTarget('smtp://127.0.0.1:' + IntToStr(I));
+  AssertEquals('no', Render(Page));
+end;
+
 procedure TEngineTest.DbMisuseIsAnError;
 begin
   FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
@@ -2355,6 +2801,26 @@ begin
     AssertTrue(Vars[V] + ' tabella inesistente', Fails('<% DB.Prepare(''' + B + ''', ''select * from psp_non_esiste''); Write(DB.EOF); %>'));
     AssertEquals(Vars[V] + ' scartata dopo un errore', Base, FEngine.Databases.IdleCount);
     AssertEquals(Vars[V], '2', Run('<% DB.Prepare(''' + B + ''', ''select count(*) as c from psp_prova''); %><%= DB.Field(''c'') %>', ''));
+    { più istruzioni aperte insieme: una select dentro il ciclo di un'altra, e una scrittura
+      dentro il ciclo (con MySQL una seconda istruzione sulla stessa connessione mentre la prima
+      ha righe da leggere è il caso difficile) }
+    AssertEquals(Vars[V] + ' select annidate', '1:2;3:2;',
+      Run('<%! var q: TPspQuery; %><% DB.Prepare(''' + B + ''', ''select id from psp_prova order by id''); while not DB.EOF do begin ' +
+        'q := DB.Query(''' + B + ''', ''select count(*) as c from psp_prova''); Write(DB.Field(''id'') + '':'' + q.Field(''c'') + '';''); q.Close; DB.Next; end; %>', ''));
+    AssertEquals(Vars[V] + ' scrittura nel ciclo', '1,3,',
+      Run('<%! var q: TPspQuery; %><% DB.Prepare(''' + B + ''', ''select id from psp_prova order by id''); while not DB.EOF do begin Write(DB.Field(''id'') + '',''); ' +
+        'q := DB.Query(''' + B + ''', ''update psp_prova set n = :n where id = :i''); q.Param(''n'', 5); q.Param(''i'', DB.FieldInt(''id'')); q.Execute; DB.Next; end; %>', ''));
+    AssertEquals(Vars[V] + ' scritture rimaste', '10', Run('<% DB.Prepare(''' + B + ''', ''select sum(n) as s from psp_prova''); %><%= DB.FieldInt(''s'') %>', ''));
+    { l'identificativo generato da un insert }
+    Run('<% DB.Prepare(''' + B + ''', ''drop table if exists psp_seq''); DB.Execute; %>', '');
+    if V = 0 then
+      Run('<% DB.Prepare(''' + B + ''', ''create table psp_seq (id serial primary key, nome varchar(20))''); DB.Execute; %>', '')
+    else
+      Run('<% DB.Prepare(''' + B + ''', ''create table psp_seq (id integer auto_increment primary key, nome varchar(20))''); DB.Execute; %>', '');
+    AssertEquals(Vars[V] + ' ultimo id', '1|2',
+      Run('<% DB.Prepare(''' + B + ''', ''insert into psp_seq (nome) values (:n)''); DB.Param(''n'', ''a''); DB.Execute; %><%= DB.LastId(''' + B + ''') %>|' +
+        '<% DB.BeginTransaction(''' + B + '''); DB.Prepare(''' + B + ''', ''insert into psp_seq (nome) values (:n)''); DB.Param(''n'', ''b''); DB.Execute; Write(DB.LastId(''' + B + ''')); DB.Commit(''' + B + '''); %>', ''));
+    Run('<% DB.Prepare(''' + B + ''', ''drop table psp_seq''); DB.Execute; %>', '');
     { una query lenta è interrotta dal server della base entro il limite di tempo della pagina }
     FEngine.TimeLimitMs := 700;
     Started := GetTickCount64;

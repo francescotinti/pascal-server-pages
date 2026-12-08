@@ -15,6 +15,7 @@ const
     '[--config=FILE] [--root=CARTELLA] [--port=N] [--dev] [--no-cache] [--quiet] ' +
     '[--time-limit=MS] [--memory-limit=MB] [--max-request=KB] [--max-fields=N] ' +
     '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] ' +
+    '[--mail=smtp://HOST[:PORTA]|dir:CARTELLA] [--mail-from=INDIRIZZO] ' +
     '[--db=NOME=FILE | --db=NOME=postgres://utente:parola@host:porta/base | --db=NOME=mysql://… ...]';
 
 type
@@ -56,7 +57,7 @@ procedure PspReadConfig(const FileName: string; Args: TStrings);
 implementation
 
 uses
-  {$ifdef unix}BaseUnix,{$endif} IniFiles, psppaths, pspdb;
+  {$ifdef unix}BaseUnix,{$endif} IniFiles, psppaths, pspdb, pspmail;
 
 const
   Flags: array[0..4] of string = ('dev', 'no-cache', 'quiet', 'trust-proxy', 'help');
@@ -331,6 +332,15 @@ begin
       FHandler.OpenLog(Value)
     else if Name = 'sessions' then
       FSessionFile := Value
+    else if Name = 'mail' then
+      { --mail=smtp://host[:porta] oppure --mail=dir:/cartella: dove va la posta di Server.SendMail }
+      FHandler.Engine.Mailer.SetTarget(Value)
+    else if Name = 'mail-from' then
+    begin
+      if not PspIsEmail(Value) then
+        raise Exception.Create('--mail-from: atteso un indirizzo, trovato "' + Value + '"');
+      FHandler.Engine.Mailer.From := Value;
+    end
     else if Name = 'db' then
     begin
       { --db=nome=file: una base SQLite che le pagine possono usare con quel nome. Il file sta
@@ -407,7 +417,7 @@ begin
     server non parte: un sito avviato a metà è peggio di un sito fermo. }
   if FileExists(FHandler.Root + '/' + PspGlobalPage) then
     try
-      FHandler.Engine.Render(FHandler.Root + '/' + PspGlobalPage);
+      FHandler.Engine.RenderStartup(FHandler.Root + '/' + PspGlobalPage);
     except
       on E: Exception do
       begin

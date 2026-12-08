@@ -1,4 +1,3 @@
-<!--#include file="parti/negozio.inc"-->
 <% Titolo := 'Pagina non trovata'; %>
 <!--#include file="parti/testa.inc"-->
 <h1>Pagina non trovata</h1>

@@ -7,7 +7,8 @@ PORTA="${PORTA:-8899}"
 DIR="$HOME/.cache/psp/emporio/prova-$$"
 U="http://127.0.0.1:$PORTA"
 mkdir -p "$DIR"
-"$PSPD" --root="$HERE/www" --port="$PORTA" --db=emporio="$DIR/base.sqlite" --quiet --dev &
+mkdir -p "$DIR/posta"
+"$PSPD" --root="$HERE/www" --port="$PORTA" --db=emporio="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@emporio.example --quiet --dev &
 SERVER=$!
 trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
@@ -41,6 +42,9 @@ ok "prodotto: foto principale e 4 miniature" '[ "$(echo "$P" | conta "data-foto=
 ok "prodotto: 5 caratteristiche" '[ "$(echo "$P" | sed -n "/class=\"caratteristiche\"/,/<\/table>/p" | conta "<tr>")" = 5 ]'
 ok "prodotto: pulsanti carrello e desideri" 'echo "$P" | grep -q "Aggiungi al carrello" && echo "$P" | grep -q "Aggiungi alla lista dei desideri"'
 ok "prodotto inesistente: 404" '[ "$(stato "prodotto.psp?id=9999")" = 404 ]'
+ok "indirizzi puliti: /categoria/cucina e /prodotto/2 sono le stesse pagine" 'pagina "categoria/cucina?p=2" | grep -q "Pagina 2 di 2" && pagina prodotto/2 | grep -q "id=\"grande\"" && [ "$(stato prodotto/9999)" = 404 ] && [ "$(stato categoria/nessuna)" = 404 ]'
+ok "indirizzi puliti: i collegamenti li usano" 'echo "$H" | grep -q "href=\"prodotto/[0-9]*\"" && echo "$H" | grep -q "href=\"categoria/cucina\"" && echo "$H" | grep -q "<base href=\"/\">"'
+ok "il codice comune non è una pagina" '[ "$(stato before.psp)" = 404 ]'
 ok "foto: è un SVG" 'curl -s -D - "$U/foto.psp?p=2&n=3" | grep -qi "content-type: image/svg+xml" && curl -s "$U/foto.psp?p=2&n=3" | grep -q "<polygon"'
 ok "i file inclusi non sono serviti" '[ "$(stato parti/negozio.inc)" = 404 ]'
 
@@ -90,6 +94,7 @@ ok "pagamento: ordine creato" 'echo "$R" | grep -q "^302 .*grazie.psp?o=EM"'
 CODICE="$(echo "$R" | grep -o 'EM[0-9]*-[0-9]*')"
 T="$(pagina "grazie.psp?o=$CODICE")"
 ok "grazie: ordine $CODICE con totale 166,70 (merce, espresso, contrassegno)" 'echo "$T" | grep -q "$CODICE" && echo "$T" | grep -q ">166,70 €<" && echo "$T" | grep -q "2 × Padella in ferro" && echo "$T" | grep -q "da pagare alla consegna"'
+ok "conferma per posta: un messaggio per ada@example.com con il codice dell'ordine" '[ "$(ls "$DIR/posta" | wc -l)" = 1 ] && grep -q "^To: <ada@example.com>" "$DIR"/posta/*.eml && tr -d "\r" < "$DIR"/posta/*.eml | sed "1,/^$/d" | base64 -d | grep -q "ordine $CODICE" && tr -d "\r" < "$DIR"/posta/*.eml | sed "1,/^$/d" | base64 -d | grep -q "Totale: 166,70"'
 ok "grazie: un altro visitatore non vede l'ordine" '[ "$(curl -s -o /dev/null -w "%{http_code}" "$U/grazie.psp?o=$CODICE")" = 404 ]'
 ok "dopo l'ordine il carrello è vuoto" 'pagina carrello.psp | grep -q "Il carrello è vuoto"'
 ok "la giacenza è scesa: della padella ne restano 12" 'invia carrello.psp azione=aggiungi id=1 quanti=50 > /dev/null; pagina carrello.psp | grep -q "ne restano solo 12"'

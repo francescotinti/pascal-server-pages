@@ -1,0 +1,4 @@
+<%!
+{ Messa dal server in testa a ogni pagina del sito: costanti, variabili e funzioni comuni.
+  Qui solo dichiarazioni: un errore in questo file ferma tutte le pagine. }
+%><!--#include file="parti/negozio.inc"-->

@@ -114,6 +114,9 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 |---|---|
 | `Server.HTMLEncode(s)` | rende innocui `<`, `>`, `&`, `"`, `'` |
 | `Server.URLEncode(s)`, `Server.URLDecode(s)` | per comporre e leggere URL |
+| `Server.SendMail(a, oggetto, testo)` | manda un messaggio di posta, vedi «Mandare posta» |
+| `Server.MailEnabled` | vero se il server ha la posta configurata |
+| `Server.Route(modello, pagina)` | solo in `global.psp`, vedi «Indirizzi con parametri» |
 
 ### Session — dati di un visitatore
 
@@ -250,6 +253,8 @@ L'SQL è quello del motore scelto: le pagine non vengono tradotte da un dialetto
 | `DB.FieldIsNull('col')` | vero se la colonna è NULL (`Field` darebbe `''`) |
 | `DB.FieldCount`, `DB.FieldName(i)` | colonne del risultato, da 1 |
 | `DB.BeginTransaction('base')`, `DB.Commit('base')`, `DB.Rollback('base')` | più istruzioni che valgono tutte o nessuna |
+| `DB.LastId('base')` | l'identificativo generato dall'ultimo `insert` di questa pagina |
+| `DB.Query('base', sql)` | un'altra istruzione, indipendente da quella di `DB.Prepare`: vedi sotto |
 
 Tre cose da sapere:
 
@@ -263,8 +268,30 @@ Tre cose da sapere:
 - Una query che dura più del tempo massimo della pagina viene interrotta dal server della base (non su
   SQLite; su MySQL di Oracle solo le `select`).
 
-- **Una sola istruzione per volta:** `DB.Prepare` chiude quella precedente. Per interrogare la base dentro
-  il ciclo di un'altra query, prima si copiano in un array le righe del ciclo esterno.
+- **`DB.Prepare` chiude l'istruzione precedente.** Per interrogare o scrivere la base mentre si scorrono le
+  righe di un'altra select si usa `DB.Query`, che restituisce un oggetto con gli stessi metodi di `DB`
+  (`Param`, `ParamNull`, `Execute`, `EOF`, `Next`, `Field…`) più `Close`:
+
+  ```
+  <%! var q: TPspQuery; %>
+  <%
+    DB.Prepare('negozio', 'select id, nome from categorie order by nome');
+    while not DB.EOF do
+    begin
+      q := DB.Query('negozio', 'select count(*) as n from prodotti where categoria_id = :c');
+      q.Param('c', DB.FieldInt('id'));
+      Write(Server.HTMLEncode(DB.Field('nome')) + ': ' + q.Field('n') + '<br>');
+      q.Close;
+      DB.Next;
+    end;
+  %>
+  ```
+
+  `Close` va chiamata quando l'istruzione non serve più (dentro un ciclo, a ogni giro): ne possono restare
+  aperte al più 32. Non serve dopo `Execute`, né a fine pagina. Valgono le stesse regole di `DB.Prepare`
+  (niente apici) e la stessa transazione della pagina.
+- `DB.LastId` vale per gli `insert` fatti dalla stessa pagina; con PostgreSQL è un errore chiederlo prima di
+  un `insert` che generi un identificativo.
 
 Esempi completi: `www/messaggi.psp`; un sito intero in `examples/emporio`.
 
@@ -283,6 +310,79 @@ Serve a preparare ciò che le pagine si aspettano di trovare:
 
 Nessun visitatore può richiederla, e ciò che scrive non va da nessuna parte. Se contiene un errore il
 server non parte e lo dice.
+
+## Indirizzi con parametri
+
+In `global.psp` si possono dare alle pagine indirizzi senza `.psp` e senza `?`:
+
+```
+<%
+  Server.Route('/prodotto/{id}', '/prodotto.psp');
+  Server.Route('/blog/{anno}/{titolo}', '/articolo.psp');
+%>
+```
+
+`/prodotto/42` esegue `prodotto.psp`, che legge il parametro con `Request.QueryString('id')`, come se
+l'indirizzo fosse `prodotto.psp?id=42` (che continua a funzionare). Da sapere:
+
+- un file vero a quell'indirizzo ha la precedenza; fra i modelli vince il primo definito;
+- un `{nome}` vale un solo segmento, non vuoto; il valore arriva già decodificato (`caff%C3%A8` → `caffè`) ed
+  è testo dell'utente come ogni altro parametro; se il visitatore aggiunge `?id=…` vince quello dell'indirizzo;
+- la pagina deve esistere, altrimenti il server non parte; gli indirizzi si definiscono solo in `global.psp`
+  (al più 200) e cambiano solo riavviando il server;
+- a `/prodotto/42` i collegamenti relativi (`stile.css`, `carrello.psp`) puntano dentro `/prodotto/`: conviene
+  mettere `<base href="/">` nella testata oppure scriverli dalla radice (`/stile.css`).
+
+## Codice comune a tutte le pagine
+
+Se nella radice c'è un file `before.psp`, il server lo mette in testa a ogni pagina, come se ciascuna
+cominciasse con `<!--#include virtual="/before.psp"-->`. Le sue dichiarazioni (`<%! … %>`) sono quindi
+disponibili ovunque, e il suo codice gira prima di quello della pagina: può controllare che il visitatore
+sia entrato e, se no, mandarlo altrove con `Response.Redirect` (la pagina allora non gira).
+
+```
+<%!
+function H(const s: string): string;
+begin
+  Result := Server.HTMLEncode(s);
+end;
+%><%
+  if (Session['utente'] = '') and (Request.ServerVariables('PATH_INFO') <> '/entra.psp') then
+    Response.Redirect('/entra.psp');
+%>
+```
+
+Attenzione:
+
+- **un errore in `before.psp` è un errore di tutte le pagine**, comprese `404.psp` e `500.psp`: il visitatore
+  vede l'errore generico del server. Dopo ogni modifica conviene aprire subito una pagina; meglio tenerci
+  poche cose, e semplici;
+- vale anche per le pagine d'errore: un `Response.Redirect` scritto lì scatta anche su un indirizzo
+  inesistente, se non lo si esclude;
+- non vale per `global.psp`, che gira senza visitatore;
+- ciò che scrive fuori dai blocchi (anche un a capo) esce in testa a ogni pagina: chiudere un blocco e
+  aprire il successivo sulla stessa riga (`%><%`);
+- nessun visitatore può richiederla.
+
+## Mandare posta
+
+```
+<%
+  if Server.MailEnabled then
+    if not Server.SendMail(Email, 'Ordine ricevuto', 'Grazie, il tuo ordine è il n. ' + Codice) then
+      Write('Non siamo riusciti a mandarti la conferma.');
+%>
+```
+
+`Server.SendMail(destinatario, oggetto, testo)` manda un messaggio di solo testo (UTF-8) a un indirizzo,
+dal mittente scelto da chi avvia il server (`--mail-from`). Restituisce falso se la consegna non riesce: la
+pagina prosegue e decide che fare. Sono invece errori della pagina: posta non configurata (per questo c'è
+`Server.MailEnabled`), destinatario che non è un indirizzo solo e ben formato, oggetto vuoto, con un a capo
+o oltre 200 byte, testo oltre 256 KB, più di 5 messaggi nella stessa pagina. Un indirizzo scritto dal
+visitatore si può passare così com'è: se contiene altro oltre a un indirizzo è rifiutato.
+
+Un modulo pubblico che manda posta a un indirizzo scelto dal visitatore può essere usato per infastidire
+altri: va protetto con il token dei moduli e, se serve, con un limite per visitatore tenuto in sessione.
 
 ## Form sicuri
 
@@ -322,12 +422,21 @@ sessione nascesse resta valido anche dopo.
   i byte (`Length('caffè')` dà 6).
 - **Numeri:** `IntToStr`, `StrToInt`, `StrToIntDef`, `StrToFloat`, `FloatToStr`, `FormatFloat('0.00', x)`,
   `Round`, `Trunc`, `Int`, `Abs`, `Sqrt`, `Sin`, `Cos`, `Pi`.
+- **Numeri da mostrare:** `FormatNumber(x, decimali, sepDecimali, sepMigliaia)`:
+  `FormatNumber(1234.5, 2, ',', '.')` dà `1.234,50`. Per gli importi tenuti in centesimi
+  `FormatMoney(centesimi, ',', '.')`: `FormatMoney(123450, ',', '.')` dà `1.234,50` (non usare
+  `centesimi / 100`: fra due interi `/` è una divisione intera).
+- **Valori casuali:** `RandomToken` dà 32 cifre esadecimali non prevedibili (codici d'ordine, collegamenti
+  di conferma); `RandomNumber(n)` un intero fra 0 e n − 1.
+- **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella), `IsDigits(s)`,
+  `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`),
+  `IsDate('yyyy-mm-dd', s)`.
 - **Date:** `Now`, `Date` (un giorno vale 1.0, quindi `Now + 7` è fra una settimana),
   `FormatDateTime('yyyy-mm-dd hh:nn', d)`, `ParseDateTime('yyyy-mm-dd', s)`. Nel formato, `/` e `:` sono
   sostituiti dai separatori del sistema: per averli alla lettera vanno fra virgolette (`'dd"/"mm"/"yyyy'`).
 - **Array e insiemi:** `SetLength`, `Low`, `High`, `Include`, `Exclude`.
-- I numeri reali escono sempre con il punto (`FormatFloat('0.00', 2.5)` dà `2.50`): per la virgola si
-  compone il testo dagli interi (vedi `Euro` in `examples/emporio/www/parti/negozio.inc`).
+- `FormatFloat` e `FloatToStr` usano sempre il punto (`FormatFloat('0.00', 2.5)` dà `2.50`): per la virgola
+  ci sono `FormatNumber` e `FormatMoney`.
 - Una variabile locale non può chiamarsi come una funzione della pagina («Duplicate identifier»).
 - **Eccezioni:** `try … except … end`, `try … finally … end`, `RaiseException`, `ExceptionToString`.
 

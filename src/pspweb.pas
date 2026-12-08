@@ -19,8 +19,11 @@ type
     FLogLock: TCriticalSection;
     FActive: LongInt;
     procedure SendError(AResponse: TResponse; ACode: Integer; const ATitle, ADetail: string);
+    procedure ServePage(const Page, PathInfo: string; ARequest: TRequest; AResponse: TResponse;
+      RouteParams: TStrings; var ErrText: string);
     function RenderPage(const Page, PathInfo: string; ARequest: TRequest; AResponse: TResponse;
-      BaseCode: Integer; const BaseText: string; out ErrText: string; out PageError: Boolean): Boolean;
+      BaseCode: Integer; const BaseText: string; out ErrText: string; out PageError: Boolean;
+      RouteParams: TStrings = nil): Boolean;
     function ErrorPage(Code: Integer; const CodeText, PathInfo, Failed: string; ARequest: TRequest;
       AResponse: TResponse; var ErrText: string): Boolean;
     procedure ServeStatic(const FileName, Mime: string; ARequest: TRequest; AResponse: TResponse);
@@ -370,7 +373,7 @@ end;
   può più sostituire con una pagina d'errore: si chiude lì (vero, con ErrText per il registro). }
 function TPspWebHandler.RenderPage(const Page, PathInfo: string; ARequest: TRequest;
   AResponse: TResponse; BaseCode: Integer; const BaseText: string; out ErrText: string;
-  out PageError: Boolean): Boolean;
+  out PageError: Boolean; RouteParams: TStrings): Boolean;
 var
   Req: TPspRequest;
   Resp: TPspResponse;
@@ -397,6 +400,15 @@ begin
     Req.RemoteAddr := ARequest.RemoteAddress;
     Req.HeaderLookup := @Adapter.Lookup;
     CopyFields(ARequest.QueryFields, Req.Query);
+    { i parametri dell'indirizzo ("/prodotto/{id}") si leggono come quelli dopo il "?", e
+      vincono su un parametro con lo stesso nome messo dal visitatore }
+    if RouteParams <> nil then
+      for I := 0 to RouteParams.Count - 1 do
+      begin
+        while Req.Query.IndexOfName(RouteParams.Names[I]) >= 0 do
+          Req.Query.Delete(Req.Query.IndexOfName(RouteParams.Names[I]));
+        Req.Query.Add(RouteParams[I]);
+      end;
     CopyFields(ARequest.ContentFields, Req.Form);
     CopyFields(ARequest.CookieFields, Req.Cookies);
     { i file caricati stanno in file temporanei di fcl-web, cancellati a fine richiesta }
@@ -482,11 +494,34 @@ begin
   end;
 end;
 
+{ Esegue una pagina per un visitatore; se fallisce manda la pagina d'errore. }
+procedure TPspWebHandler.ServePage(const Page, PathInfo: string; ARequest: TRequest;
+  AResponse: TResponse; RouteParams: TStrings; var ErrText: string);
+var
+  Detail: string;
+  PageError, Ok: Boolean;
+begin
+  Ok := RenderPage(Page, PathInfo, ARequest, AResponse, 200, 'OK', ErrText, PageError, RouteParams);
+  if Ok then
+    Exit;
+  { in sviluppo si mostra sempre il dettaglio; altrimenti la pagina d'errore del sito }
+  if DevMode and PageError then
+    SendError(AResponse, 500, '500 Errore nella pagina', ErrText)
+  else if not ErrorPage(500, 'Internal Server Error', PathInfo, Page, ARequest, AResponse, ErrText) then
+  begin
+    if PageError then
+      Detail := '500 Errore nella pagina'
+    else
+      Detail := '500 Errore interno';
+    SendError(AResponse, 500, Detail, '');
+  end;
+end;
+
 procedure TPspWebHandler.Handle(ARequest: TRequest; AResponse: TResponse);
 var
-  PathInfo, Full, Mime, ErrText, Detail: string;
+  PathInfo, Full, Mime, ErrText, Target: string;
   Started: QWord;
-  PageError: Boolean;
+  Params: TStringList;
 begin
   if Stopping then
   begin
@@ -509,26 +544,23 @@ begin
   else
     case PspResolve(FRoot, PathInfo, Full, Mime) of
       pkPage:
-        if not RenderPage(Full, PathInfo, ARequest, AResponse, 200, 'OK', ErrText, PageError) then
-        begin
-          { in sviluppo si mostra sempre il dettaglio; altrimenti la pagina d'errore del sito }
-          if DevMode and PageError then
-            SendError(AResponse, 500, '500 Errore nella pagina', ErrText)
-          else if not ErrorPage(500, 'Internal Server Error', PathInfo, Full, ARequest, AResponse,
-            ErrText) then
-          begin
-            if PageError then
-              Detail := '500 Errore nella pagina'
-            else
-              Detail := '500 Errore interno';
-            SendError(AResponse, 500, Detail, '');
-          end;
-        end;
+        ServePage(Full, PathInfo, ARequest, AResponse, nil, ErrText);
       pkStatic:
         ServeStatic(Full, Mime, ARequest, AResponse);
     else
-      if not ErrorPage(404, 'Not Found', PathInfo, '', ARequest, AResponse, ErrText) then
-        SendError(AResponse, 404, '404 Pagina non trovata', PathInfo);
+      begin
+        { nessun file a quell'indirizzo: forse è un indirizzo con parametri (Server.Route) }
+        Params := TStringList.Create;
+        try
+          if FEngine.MatchRoute(PathInfo, Target, Params) and
+            (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
+            ServePage(Full, PathInfo, ARequest, AResponse, Params, ErrText)
+          else if not ErrorPage(404, 'Not Found', PathInfo, '', ARequest, AResponse, ErrText) then
+            SendError(AResponse, 404, '404 Pagina non trovata', PathInfo);
+        finally
+          Params.Free;
+        end;
+      end;
     end;
   LogLine(ARequest.RemoteAddress, ARequest.Method, PathInfo, AResponse.Code, GetTickCount64 - Started,
     ErrText);

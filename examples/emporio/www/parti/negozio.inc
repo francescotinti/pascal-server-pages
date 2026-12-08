@@ -42,18 +42,8 @@ end;
 
 { 123456 -> "1.234,56 €" }
 function Euro(C: Integer): string;
-var
-  S: string;
-  I: Integer;
 begin
-  S := IntToStr(C div 100);
-  I := Length(S) - 3;
-  while I > 0 do
-  begin
-    Insert('.', S, I + 1);
-    I := I - 3;
-  end;
-  Result := S + ',' + Due(C mod 100) + ' €';
+  Result := FormatMoney(C, ',', '.') + ' €';
 end;
 
 { 4700 grammi -> "4,7": FormatFloat userebbe il punto. }
@@ -319,7 +309,7 @@ end;
 
 procedure Scheda(Id: Integer; const Nome: string; Prezzo, Ora: Integer);
 begin
-  Write('<a class="scheda" href="prodotto.psp?id=' + IntToStr(Id) + '">');
+  Write('<a class="scheda" href="prodotto/' + IntToStr(Id) + '">');
   Write('<img src="foto.psp?p=' + IntToStr(Id) + '&amp;n=1" alt="" width="300" height="300" loading="lazy">');
   Write('<span class="nome">' + H(Nome) + '</span>');
   if Ora < Prezzo then

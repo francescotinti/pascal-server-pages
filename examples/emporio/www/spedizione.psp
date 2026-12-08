@@ -1,4 +1,3 @@
-<!--#include file="parti/negozio.inc"-->
 <%! var Zona, NomeZona, Scelta, Errore: string; K, Trovata: Integer; %>
 <%
   CaricaRighe;

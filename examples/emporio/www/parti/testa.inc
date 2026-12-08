@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
+<base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= H(Titolo) %> — Emporio</title>
 <link rel="stylesheet" href="stile.css">
@@ -12,7 +13,7 @@
   <nav>
 <%! var TestaI: Integer; %>
 <% for TestaI := 0 to CatN - 1 do begin %>
-    <a href="categoria.psp?c=<%= Server.URLEncode(CatSlug[TestaI]) %>"><%= H(CatNome[TestaI]) %></a>
+    <a href="categoria/<%= Server.URLEncode(CatSlug[TestaI]) %>"><%= H(CatNome[TestaI]) %></a>
 <% end; %>
   </nav>
   <div class="conti">

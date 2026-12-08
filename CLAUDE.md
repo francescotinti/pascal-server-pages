@@ -27,14 +27,14 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 `src/psptranslate.pas` pagina → script · `pspengine.pas` compilazione, cache, oggetti delle pagine, sessioni ·
 `pspdb.pas` dati (SQLite, PostgreSQL, MySQL) · `pspweb.pas` richiesta HTTP sopra fcl-web · `psppaths.pas`
-percorso → file · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di memoria · `pspbean.pas` oggetti del
+percorso → file · `pspmail.pas` posta in uscita · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di memoria · `pspbean.pas` oggetti del
 sito · `pspdmain.pas` e `pspfcgimain.pas` corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri · `examples/emporio/` sito completo di sole pagine
 (`prova.sh`: acquisto di prova, da rieseguire se cambia il motore) · `deploy/` servizio e nginx.
 
 ## Comandi
 
     ./build.sh                                              # --fetch la prima volta
-    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 92 test verdi
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 98 test verdi
     ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
 
