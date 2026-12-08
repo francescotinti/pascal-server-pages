@@ -7,7 +7,7 @@ unit OpzioniModel;
 interface
 
 uses
-  SysUtils, Classes, pspbean, CarrelloModel;
+  SysUtils, Classes, pspbean;
 
 type
   {$M+}
@@ -32,9 +32,6 @@ type
     destructor Destroy; override;
     procedure Aggiungi(const ACodice, ANome, ANota: string; AImporto: Integer);
     function Cerca(const ACodice: string): Integer;
-    procedure CaricaPaesi;
-    { Le tariffe della zona col costo già calcolato per questo carrello. }
-    procedure CaricaTariffe(const Zona: string; Carrello: TCarrello);
     procedure CaricaPagamenti(Italia: Boolean);
   published
     function Codice(I: Integer): string;
@@ -107,40 +104,6 @@ end;
 function TOpzioni.Importo(I: Integer): Integer;
 begin
   Result := FImporti[I];
-end;
-
-procedure TOpzioni.CaricaPaesi;
-begin
-  Db.Prepare(BASE, 'select codice, nome from paesi order by zona, nome');
-  while not Db.EOF do
-  begin
-    Aggiungi(Db.Field('codice'), Db.Field('nome'), '', 0);
-    Db.Next;
-  end;
-end;
-
-{ Base, più un tanto per ogni chilo oltre il primo, gratis sopra una soglia di spesa. }
-procedure TOpzioni.CaricaTariffe(const Zona: string; Carrello: TCarrello);
-var
-  Chili, Costo: Integer;
-begin
-  if Zona = 'IT' then FTitolo := 'Italia'
-  else if Zona = 'IT-ISOLE' then FTitolo := 'Italia, isole'
-  else if Zona = 'UE' then FTitolo := 'Unione Europea'
-  else FTitolo := 'resto del mondo';
-  Chili := (Carrello.PesoG + 999) div 1000;
-  Db.Prepare(BASE, 'select codice, nome, descrizione, base_cent, kg_cent, gratis_da_cent from tariffe where zona = :z order by base_cent');
-  Db.Param('z', Zona);
-  while not Db.EOF do
-  begin
-    Costo := Db.FieldInt('base_cent');
-    if Chili > 1 then
-      Inc(Costo, (Chili - 1) * Db.FieldInt('kg_cent'));
-    if (Db.FieldInt('gratis_da_cent') > 0) and (Carrello.Subtotale >= Db.FieldInt('gratis_da_cent')) then
-      Costo := 0;
-    Aggiungi(Db.Field('codice'), Db.Field('nome'), Db.Field('descrizione'), Costo);
-    Db.Next;
-  end;
 end;
 
 procedure TOpzioni.CaricaPagamenti(Italia: Boolean);

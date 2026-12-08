@@ -3,8 +3,9 @@ program bottega;
 { La bottega: lo stesso negozio di examples/emporio, costruito «Model 2» (Model, View,
   Controller, come in Spring MVC con le JSP).
 
-      src/models/        gli oggetti che le viste mostrano, e le query che li riempiono
-      src/controllers/   un controller per indirizzo: legge la richiesta, usa i modelli,
+      src/models/        gli oggetti che le viste mostrano: dati e regole, niente SQL
+      src/dao/           l'accesso ai dati: le query, e solo lì; riempiono i model
+      src/controllers/   un controller per indirizzo: legge la richiesta, chiede ai DAO,
                          sceglie la vista
       src/views/         le pagine: mostrano gli oggetti, non interrogano la base e non decidono
       src/BottegaConfig  chi è registrato con quale nome e a quale indirizzo

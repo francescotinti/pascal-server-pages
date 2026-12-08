@@ -177,7 +177,7 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
       S: TScheda;
     begin
       S := TScheda(Bean('Scheda'));              // lo stesso oggetto che la vista chiamerà Scheda
-      if not S.Carica(QueryString('id')) then    // l'oggetto usa il suo Db
+      if not Schede.Trova(QueryString('id'), S) then   // un DAO: le query non stanno nel controller
       begin
         NotFound;                                // stato 404…
         View('404');                             // …e la vista che lo dice
@@ -225,12 +225,20 @@ Regole:
 
     src/bottega.pas          il programma: registra e avvia
     src/BottegaConfig.pas    RegisterModels, RegisterControllers: nomi degli oggetti e indirizzi
-    src/models/              una classe per file (CarrelloModel.pas → TCarrello), con le sue query
+    src/models/              una classe per file (CarrelloModel.pas → TCarrello): dati e regole, niente SQL
+    src/dao/                 l'accesso ai dati (CarrelloDao.pas → TCarrelloDao): le query stanno solo qui
     src/controllers/         un controller per file (CarrelloController.pas → TCarrelloController)
     src/views/               le viste (.psp), le parti incluse, before.psp
     www/                     solo ciò che il browser può chiedere: stile, script, global.psp
 
-Al compilatore servono le cartelle (`-Fusrc/models -Fusrc/controllers`, vedi `build.sh`).
+Al compilatore servono le cartelle (`-Fusrc/models -Fusrc/dao -Fusrc/controllers`, vedi `build.sh`).
+
+Chi chiama chi: il controller chiede a un DAO di riempire un model, poi sceglie la vista; la vista legge
+il model. Un DAO è una classe Pascal qualunque (non un oggetto del sito) creata sulla sessione della base
+della richiesta: `TProdottoDao.Create(Db)`, con `Db` quello del controller. Nella bottega la classe base
+dei controller li crea al primo uso (`Prodotti.Trova(…)`, `Carrelli.Carica(…)`) e li libera alla fine.
+Perché un DAO possa riempirli, i model hanno proprietà scrivibili: le viste, per convenzione, le leggono
+soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `BaseDao.pas`.
 
 ### Per chi viene da Spring MVC
 
@@ -249,7 +257,9 @@ Al compilatore servono le cartelle (`-Fusrc/models -Fusrc/controllers`, vedi `bu
 | `HandlerInterceptor`, `@ModelAttribute` comuni | per ora: una classe base dei controller (`BaseController.pas`) |
 | `@Valid`, `BindingResult` | per ora a mano: un oggetto modulo con valori ed errori (`ModuloModel.pas`) |
 | `RedirectAttributes` (flash) | per ora a mano: un valore di sessione letto e cancellato |
-| `@Service`, `@Repository`, DAO, Hibernate | non ancora: le query stanno nei model |
+| `@Repository`, DAO | le classi di `src/dao/`, scritte a mano: SQL con parametri, una riga → un model |
+| `@Autowired` (iniezione) | non c'è: i DAO li crea la classe base dei controller |
+| `@Service`, `@Transactional`, Hibernate | non ancora: le transazioni le apre il DAO che ne ha bisogno |
 
 ## Sicurezza
 

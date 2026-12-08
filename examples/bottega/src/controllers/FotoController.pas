@@ -18,7 +18,7 @@ type
 implementation
 
 uses
-  SysUtils, ModelBase;
+  SysUtils;
 
 { Le foto dei prodotti sono disegnate qui, come SVG, dal nome e dal colore del prodotto: il sito
   dimostrativo non porta con sé file di immagini. }
@@ -31,17 +31,13 @@ begin
   N := StrToIntDef(QueryString('n'), 1);
   if (N < 1) or (N > 4) then
     N := 1;
-  Db.Prepare(BASE, 'select nome, colore from prodotti where id = :id');
-  Db.Param('id', Id);
-  if Db.EOF then
+  if not Prodotti.PerFoto(Id, Nome, Colore) then
   begin
     NotFound;
     ContentType('text/plain; charset=utf-8');
     Write('Nessuna foto.');
     Exit;
   end;
-  Nome := Db.Field('nome');
-  Colore := Db.Field('colore');
   { il colore viene dalla base, ma finisce in un attributo: solo #rrggbb }
   if (Length(Colore) <> 7) or (Colore[1] <> '#') then
     Colore := '#888888';

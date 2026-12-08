@@ -33,7 +33,7 @@ corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` serv
 · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri ·
 `examples/emporio/` sito completo di sole pagine («Model 1») (`prova.sh`: acquisto di prova, da rieseguire se
 cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2»: `src/models/`,
-`src/controllers/`, `src/views/`, una classe per file; sua `prova.sh`) · `deploy/` servizio e nginx.
+`src/dao/` (SQL solo lì), `src/controllers/`, `src/views/`, una classe per file; sua `prova.sh`) · `deploy/` servizio e nginx.
 
 ## Comandi
 

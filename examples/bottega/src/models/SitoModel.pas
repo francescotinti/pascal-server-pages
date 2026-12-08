@@ -28,7 +28,8 @@ type
   public
     constructor Create; override;
     destructor Destroy; override;
-    procedure CaricaCategorie;
+    procedure Svuota;
+    procedure Aggiungi(C: TCategoria);
     function TrovaCategoria(const Slug: string): TCategoria;
   published
     function Categoria(I: Integer): TCategoria;
@@ -41,9 +42,6 @@ type
   end;
 
 implementation
-
-uses
-  ModelBase;
 
 constructor TSito.Create;
 begin
@@ -79,15 +77,14 @@ begin
       Result := TCategoria(FCategorie[I]);
 end;
 
-procedure TSito.CaricaCategorie;
+procedure TSito.Svuota;
 begin
   FCategorie.Clear;
-  Db.Prepare(BASE, 'select id, slug, nome, descrizione from categorie order by ordine');
-  while not Db.EOF do
-  begin
-    FCategorie.Add(LeggiCategoria(Db));
-    Db.Next;
-  end;
+end;
+
+procedure TSito.Aggiungi(C: TCategoria);
+begin
+  FCategorie.Add(C);
 end;
 
 end.

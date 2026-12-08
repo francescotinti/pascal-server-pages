@@ -7,7 +7,7 @@ unit CategoriaModel;
 interface
 
 uses
-  pspbean, pspdb;
+  pspbean;
 
 type
   TCategoria = class(TPspBean)
@@ -15,24 +15,12 @@ type
     FId: Integer;
     FSlug, FNome, FDescrizione: string;
   published
-    property Id: Integer read FId;
-    property Slug: string read FSlug;
-    property Nome: string read FNome;
-    property Descrizione: string read FDescrizione;
+    property Id: Integer read FId write FId;
+    property Slug: string read FSlug write FSlug;
+    property Nome: string read FNome write FNome;
+    property Descrizione: string read FDescrizione write FDescrizione;
   end;
 
-{ La riga corrente di una select con id, slug, nome, descrizione. }
-function LeggiCategoria(Db: TPspDbSession): TCategoria;
-
 implementation
-
-function LeggiCategoria(Db: TPspDbSession): TCategoria;
-begin
-  Result := TCategoria.Create;
-  Result.FId := Db.FieldInt('id');
-  Result.FSlug := Db.Field('slug');
-  Result.FNome := Db.Field('nome');
-  Result.FDescrizione := Db.Field('descrizione');
-end;
 
 end.

@@ -12,7 +12,7 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
 3. Controller: scegliere che cosa aggiungere, da Spring MVC (intercettori, moduli con validazione, valori
    flash, JSON, eccezioni) e non (componente tabella alla DisplayTag, posta e file caricati dal
-   controller); poi lo strato dei dati (Spring DAO, Hibernate). Elenco in `ROADMAP.md`.
+   controller); poi ciò che Spring DAO e Hibernate aggiungono ai DAO scritti a mano. Elenco in `ROADMAP.md`.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.
 6. Cancellare ed elencare dalle pagine i file caricati.

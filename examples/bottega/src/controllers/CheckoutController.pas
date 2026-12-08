@@ -25,7 +25,7 @@ type
 implementation
 
 uses
-  SysUtils, Variants, pspmail, ModelBase, CarrelloModel, OpzioniModel, OrdineModel;
+  SysUtils, Variants, pspmail, CarrelloModel, OpzioniModel, OrdineModel;
 
 function SoloCifre(const S: string): Boolean;
 var
@@ -51,7 +51,7 @@ end;
 
 procedure TCheckoutController.MostraModulo;
 begin
-  TOpzioni(Bean('Paesi')).CaricaPaesi;
+  Spedizioni.Paesi(TOpzioni(Bean('Paesi')));
   Mostra('I tuoi dati', 'checkout');
 end;
 
@@ -99,7 +99,7 @@ begin
   Controlla('note', 'le note', 500, False);
   if not PspIsEmail(M.Valore('email')) then
     M.Sbagliato('email', 'Scrivi un indirizzo email valido: serve per la conferma.');
-  if ZonaDi(Db, M.Valore('paese'), '') = '' then
+  if Spedizioni.ZonaDi(M.Valore('paese'), '') = '' then
     M.Sbagliato('paese', 'Scegli un paese dall’elenco.')
   else if M.Valore('paese') = 'IT' then
   begin

@@ -26,7 +26,7 @@ var
   E: TElenco;
   Ordine: string;
 begin
-  Sito.CaricaCategorie;
+  Categorie.Carica(Sito);
   C := Sito.TrovaCategoria(QueryString('c'));
   if C = nil then
   begin
@@ -35,7 +35,7 @@ begin
   end;
   E := TElenco(Bean('Elenco'));
   Ordine := QueryString('o');
-  E.CaricaCategoria(C.Id, Ordine, Intero('p', 1));
+  Prodotti.DiCategoria(C.Id, Ordine, Intero('p', 1), E);
   E.Titolo := C.Nome;
   E.Descrizione := C.Descrizione;
   E.Indirizzo := 'categoria/' + C.Slug;

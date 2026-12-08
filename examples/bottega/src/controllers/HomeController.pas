@@ -28,16 +28,16 @@ var
   E: TElenco;
 begin
   H := THome(Bean('Home'));
-  Sito.CaricaCategorie;
-  H.Arrivi.CaricaArrivi(5);
-  H.Offerte.CaricaOfferte(5);
+  Categorie.Carica(Sito);
+  Prodotti.Arrivi(H.Arrivi, 5);
+  Prodotti.Offerte(H.Offerte, 5);
   for I := 0 to Sito.Categorie - 1 do
   begin
     C := Sito.Categoria(I);
     E := H.NuovaClassifica;
     E.Titolo := C.Nome;
     E.Indirizzo := 'categoria/' + C.Slug;
-    E.CaricaPiuVenduti(C.Id, 5);
+    Prodotti.PiuVenduti(C.Id, E, 5);
   end;
   Mostra('Benvenuti', 'home');
 end;

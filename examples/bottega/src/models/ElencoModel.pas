@@ -27,17 +27,12 @@ type
     FTitolo, FIndirizzo, FDescrizione, FOrdine: string;
     FTotale, FPagina, FPagine: Integer;
     function GetConta: Integer;
-    procedure Raccogli(ConVenduti: Boolean);
-    procedure ContaPagine(ATotale, APagina: Integer);
   public
     constructor Create; override;
     destructor Destroy; override;
     procedure Aggiungi(P: TProdotto);
-    procedure CaricaArrivi(Quanti: Integer);
-    procedure CaricaOfferte(Quanti: Integer);
-    procedure CaricaPiuVenduti(Categoria, Quanti: Integer);
-    { AOrdine è una delle parole ammesse (novita, prezzo, prezzo-giu, nome): ogni altra vale novita. }
-    procedure CaricaCategoria(Categoria: Integer; var AOrdine: string; APagina: Integer);
+    { Quanti prodotti ci sono in tutto e quale pagina è stata chiesta: da qui Pagina e Pagine. }
+    procedure ImpostaPagine(ATotale, APagina: Integer);
   published
     function Voce(I: Integer): TProdotto;
     function Paginazione(const Indirizzo: string): string;
@@ -76,7 +71,7 @@ begin
   FVoci.Add(P);
 end;
 
-procedure TElenco.ContaPagine(ATotale, APagina: Integer);
+procedure TElenco.ImpostaPagine(ATotale, APagina: Integer);
 begin
   FTotale := ATotale;
   FPagine := (ATotale + PER_PAGINA - 1) div PER_PAGINA;
@@ -132,75 +127,6 @@ begin
   else
     Result := Result + '<span class="bottone spento">Avanti →</span>';
   Result := Result + ' <span class="nota">Pagina ' + IntToStr(FPagina) + ' di ' + IntToStr(FPagine) + '</span></nav>';
-end;
-
-procedure TElenco.Raccogli(ConVenduti: Boolean);
-begin
-  while not Db.EOF do
-  begin
-    Aggiungi(LeggiProdotto(Db, ConVenduti));
-    Db.Next;
-  end;
-end;
-
-procedure TElenco.CaricaArrivi(Quanti: Integer);
-begin
-  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'order by p.arrivato desc, p.id desc limit :n');
-  Db.Param('oggi', Oggi);
-  Db.Param('n', Quanti);
-  Raccogli(False);
-end;
-
-procedure TElenco.CaricaOfferte(Quanti: Integer);
-begin
-  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI +
-    'where p.prezzo_offerta is not null and :oggi2 between p.offerta_dal and p.offerta_al ' +
-    'order by (p.prezzo - p.prezzo_offerta) * 100 / p.prezzo desc, p.id limit :n');
-  Db.Param('oggi', Oggi);
-  Db.Param('oggi2', Oggi);
-  Db.Param('n', Quanti);
-  Raccogli(False);
-end;
-
-{ I più venduti della categoria negli ultimi trenta giorni. }
-procedure TElenco.CaricaPiuVenduti(Categoria, Quanti: Integer);
-begin
-  Db.Prepare(BASE, SELEZIONE + ', sum(r.quanti) as venduti ' +
-    'from ordini_righe r join ordini o on o.id = r.ordine_id join prodotti p on p.id = r.prodotto_id ' +
-    'join categorie c on c.id = p.categoria_id ' +
-    'where p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit :n');
-  Db.Param('oggi', Oggi);
-  Db.Param('c', Categoria);
-  Db.Param('da', FormatDateTime('yyyy-mm-dd', Now - 30));
-  Db.Param('n', Quanti);
-  Raccogli(True);
-end;
-
-procedure TElenco.CaricaCategoria(Categoria: Integer; var AOrdine: string; APagina: Integer);
-var
-  Come: string;
-begin
-  { l'ordinamento non può essere un parametro: si sceglie fra testi scritti qui }
-  if AOrdine = 'prezzo' then
-    Come := 'ora, p.id'
-  else if AOrdine = 'prezzo-giu' then
-    Come := 'ora desc, p.id'
-  else if AOrdine = 'nome' then
-    Come := 'p.nome'
-  else
-  begin
-    AOrdine := 'novita';
-    Come := 'p.arrivato desc, p.id desc';
-  end;
-  Db.Prepare(BASE, 'select count(*) as n from prodotti where categoria_id = :c');
-  Db.Param('c', Categoria);
-  ContaPagine(Db.FieldInt('n'), APagina);
-  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.categoria_id = :c order by ' + Come + ' limit :n offset :da');
-  Db.Param('oggi', Oggi);
-  Db.Param('c', Categoria);
-  Db.Param('n', PER_PAGINA);
-  Db.Param('da', (FPagina - 1) * PER_PAGINA);
-  Raccogli(False);
 end;
 
 end.

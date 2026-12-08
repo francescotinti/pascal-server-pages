@@ -29,7 +29,8 @@ type
     constructor Create; override;
     destructor Destroy; override;
     procedure Imposta(P: TProdotto);
-    procedure CaricaDati;
+    procedure SvuotaDati;
+    procedure AggiungiDato(const Nome, Valore: string);
   published
     function Prodotto: TProdotto;
     function DatoNome(I: Integer): string;
@@ -39,9 +40,6 @@ type
   end;
 
 implementation
-
-uses
-  ModelBase;
 
 constructor TScheda.Create;
 begin
@@ -85,16 +83,14 @@ begin
   Result := FDati.ValueFromIndex[I];
 end;
 
-procedure TScheda.CaricaDati;
+procedure TScheda.SvuotaDati;
 begin
   FDati.Clear;
-  Db.Prepare(BASE, 'select nome, valore from caratteristiche where prodotto_id = :p order by ordine');
-  Db.Param('p', Prodotto.Id);
-  while not Db.EOF do
-  begin
-    FDati.Add(Db.Field('nome') + '=' + Db.Field('valore'));
-    Db.Next;
-  end;
+end;
+
+procedure TScheda.AggiungiDato(const Nome, Valore: string);
+begin
+  FDati.Add(Nome + '=' + Valore);
 end;
 
 end.

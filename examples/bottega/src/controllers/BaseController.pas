@@ -1,19 +1,31 @@
 unit BaseController;
 
-{ Ciò che fanno tutti i controller della bottega: preparare la testata di ogni vista, leggere
-  un numero dalla richiesta, mettere un prodotto nel carrello. }
+{ Ciò che fanno tutti i controller della bottega: avere i DAO a portata di mano, preparare la
+  testata di ogni vista, leggere un numero dalla richiesta, mettere un prodotto nel carrello. }
 
 {$mode objfpc}{$H+}
 
 interface
 
 uses
-  pspbean, SitoModel;
+  pspbean, SitoModel, CategoriaDao, ProdottoDao, CarrelloDao, SpedizioneDao, OrdineDao;
 
 type
   { Ciò che fanno tutti: preparare la testata e rifiutare i moduli senza token. }
   TBottegaController = class(TPspController)
+  private
+    FCategorie: TCategoriaDao;
+    FProdotti: TProdottoDao;
+    FCarrelli: TCarrelloDao;
+    FSpedizioni: TSpedizioneDao;
+    FOrdini: TOrdineDao;
   protected
+    { I DAO, creati al primo uso sulla base di dati di questa richiesta. }
+    function Categorie: TCategoriaDao;
+    function Prodotti: TProdottoDao;
+    function Carrelli: TCarrelloDao;
+    function Spedizioni: TSpedizioneDao;
+    function Ordini: TOrdineDao;
     function Sito: TSito;
     function TestoCarrello: string;
     procedure Mostra(const Titolo, Vista: string);
@@ -21,12 +33,59 @@ type
     function Intero(const Nome: string; Predefinito: Integer): Integer;
     { Mette nel carrello al più la giacenza; restituisce un avviso da mostrare, o ''. }
     function Metti(Id, Quanti: Integer; Somma: Boolean): string;
+  public
+    destructor Destroy; override;
   end;
 
 implementation
 
 uses
   SysUtils, Variants, ProdottoModel, CarrelloModel;
+
+destructor TBottegaController.Destroy;
+begin
+  FCategorie.Free;
+  FProdotti.Free;
+  FCarrelli.Free;
+  FSpedizioni.Free;
+  FOrdini.Free;
+  inherited;
+end;
+
+function TBottegaController.Categorie: TCategoriaDao;
+begin
+  if FCategorie = nil then
+    FCategorie := TCategoriaDao.Create(Db);
+  Result := FCategorie;
+end;
+
+function TBottegaController.Prodotti: TProdottoDao;
+begin
+  if FProdotti = nil then
+    FProdotti := TProdottoDao.Create(Db);
+  Result := FProdotti;
+end;
+
+function TBottegaController.Carrelli: TCarrelloDao;
+begin
+  if FCarrelli = nil then
+    FCarrelli := TCarrelloDao.Create(Db);
+  Result := FCarrelli;
+end;
+
+function TBottegaController.Spedizioni: TSpedizioneDao;
+begin
+  if FSpedizioni = nil then
+    FSpedizioni := TSpedizioneDao.Create(Db);
+  Result := FSpedizioni;
+end;
+
+function TBottegaController.Ordini: TOrdineDao;
+begin
+  if FOrdini = nil then
+    FOrdini := TOrdineDao.Create(Db);
+  Result := FOrdini;
+end;
 
 function TBottegaController.Sito: TSito;
 begin
@@ -44,7 +103,7 @@ var
 begin
   S := Sito;
   if S.Categorie = 0 then
-    S.CaricaCategorie;
+    Categorie.Carica(S);
   S.Titolo := Titolo;
   S.CarrelloPezzi := CarrelloPezzi(TestoCarrello);
   S.Token := CsrfToken;
@@ -80,7 +139,7 @@ var
   Testo: string;
 begin
   Result := '';
-  P := TrovaProdotto(Db, Id, '', '');
+  P := Prodotti.Trova(Id, '', '');
   if P = nil then
     Exit('Quel prodotto non è più in catalogo.');
   try

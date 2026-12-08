@@ -2,7 +2,7 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
-## 2026-12-08 — bottega in `models/`, `controllers/`, `views/`; idee da Spring MVC
+## 2026-12-08 — bottega in `models/`, `dao/`, `controllers/`, `views/`; idee da Spring MVC
 
 - Richiesta: nomi inglesi per gli strati (Model, Controller, View), cartelle separate sotto `src/`, una
   classe per file, e Spring Web MVC come riferimento (accesso ai dati e Hibernate più avanti).
@@ -15,10 +15,15 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   - `Post` chiamata solo con il token dei moduli (403 altrimenti), come fa Spring Security;
     `PostNeedsToken` per chi vuole rispondere da sé (il controller JSON della bottega).
 - **Bottega**: `modello.pas` e `controllori.pas` divisi in 12 unità di model e 11 di controller
-  (`CarrelloModel.pas` → `TCarrello`, `CarrelloController.pas` → `TCarrelloController`); le funzioni
-  sciolte che riempivano gli oggetti sono diventate metodi dei model (`Elenco.CaricaArrivi`,
-  `Sito.CaricaCategorie`, `Tariffe.CaricaTariffe`); registrazioni in `BottegaConfig.pas`. I nomi del
+  (`CarrelloModel.pas` → `TCarrello`, `CarrelloController.pas` → `TCarrelloController`);
+  registrazioni in `BottegaConfig.pas`. I nomi del
   dominio restano in italiano. In `www/` restano solo stile, script e `global.psp`.
+- **Strato `dao/`**, chiesto subito dopo: nel primo riordino le query erano finite dentro i model
+  (`Elenco.CaricaArrivi`); ora stanno in cinque DAO (`ProdottoDao`, `CategoriaDao`, `CarrelloDao`,
+  `SpedizioneDao`, `OrdineDao`) e i model sono soli dati e regole. I DAO sono classi normali create
+  sul `Db` del controller; la classe base dei controller li crea al primo uso. Costo accettato: le
+  proprietà dei model sono diventate scrivibili (le riempie il DAO), quindi anche le viste potrebbero
+  scriverle.
 - Non preso da Spring, per ora: intercettori, moduli legati a oggetti con validazione, valori flash,
   mappatura per metodo dentro un solo controller. Elenco e tabella di confronto in `OGGETTI.md`.
 - Verifiche: 101 test sui due interpreti (nuovo `ControllerMethodsAndViewFolder`), `prova.sh` di

@@ -1,7 +1,7 @@
 unit CarrelloModel;
 
 { Il carrello del visitatore. Nella sessione stanno solo numeri di prodotto e quantità
-  ("3=1;17=2;"): prezzi e giacenze si rileggono dalla base. }
+  ("3=1;17=2;"): prezzi e giacenze li rilegge CarrelloDao a ogni richiesta. }
 
 {$mode objfpc}{$H+}
 
@@ -34,8 +34,9 @@ type
   public
     constructor Create; override;
     destructor Destroy; override;
-    { Rilegge dalla base le righe scritte in Testo; i prodotti spariti si saltano. }
-    procedure Carica(const Testo: string);
+    procedure Svuota;
+    { Una riga in più, col peso di un pezzo: subtotale e peso del pacco si aggiornano. }
+    procedure Aggiungi(R: TRiga; PesoUnitarioG: Integer);
   published
     function Riga(I: Integer): TRiga;
     property Conta: Integer read GetConta;
@@ -47,7 +48,7 @@ type
     { il peso del pacco in chili, con la virgola: 1,9 }
     property PesoChili: string read GetPesoChili;
     { la spesa oltre la quale il corriere in Italia è gratuito (0 = mai) e quanto manca }
-    property SogliaGratis: Integer read FSogliaGratis;
+    property SogliaGratis: Integer read FSogliaGratis write FSogliaGratis;
     property SpedizioneGratis: Boolean read GetSpedizioneGratis;
     property MancaAllaGratuita: Integer read GetMancaAllaGratuita;
   end;
@@ -60,7 +61,7 @@ function CarrelloPezzi(const Testo: string): Integer;
 implementation
 
 uses
-  ModelBase, ProdottoModel;
+  ModelBase;
 
 constructor TCarrello.Create;
 begin
@@ -127,51 +128,6 @@ begin
   Result := TRiga(FRighe[I]);
 end;
 
-procedure TCarrello.Carica(const Testo: string);
-var
-  Parti: TStringList;
-  I, Id, Q: Integer;
-  R: TRiga;
-  Dove: string;
-begin
-  FRighe.Clear;
-  FSubtotale := 0;
-  FPesoG := 0;
-  Parti := TStringList.Create;
-  try
-    Parti.Delimiter := ';';
-    Parti.StrictDelimiter := True;
-    Parti.DelimitedText := Testo;
-    for I := 0 to Parti.Count - 1 do
-    begin
-      Id := StrToIntDef(Parti.Names[I], 0);
-      Q := StrToIntDef(Parti.ValueFromIndex[I], 0);
-      if (Id <= 0) or (Q <= 0) then
-        Continue;
-      Db.Prepare(BASE, 'select p.nome, p.indirizzo, p.peso_g, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
-      Db.Param('oggi', Oggi);
-      Db.Param('id', Id);
-      if Db.EOF then
-        Continue;
-      Dove := Db.Field('indirizzo');
-      if Dove = '' then
-        Dove := 'prodotto/' + IntToStr(Id);
-      R := NuovaRiga(Id, Q, Db.FieldInt('ora'), Db.FieldInt('giacenza'), Db.Field('nome'), Dove);
-      FRighe.Add(R);
-      Inc(FSubtotale, R.Importo);
-      Inc(FPesoG, Q * Db.FieldInt('peso_g'));
-    end;
-  finally
-    Parti.Free;
-  end;
-  FSogliaGratis := 0;
-  Db.Prepare(BASE, 'select gratis_da_cent from tariffe where zona = :z and codice = :c');
-  Db.Param('z', 'IT');
-  Db.Param('c', 'standard');
-  if not Db.EOF then
-    FSogliaGratis := Db.FieldInt('gratis_da_cent');
-end;
-
 function CarrelloQuanti(const Testo: string; Id: Integer): Integer;
 var
   L: TStringList;
@@ -226,6 +182,20 @@ begin
   finally
     L.Free;
   end;
+end;
+
+procedure TCarrello.Svuota;
+begin
+  FRighe.Clear;
+  FSubtotale := 0;
+  FPesoG := 0;
+end;
+
+procedure TCarrello.Aggiungi(R: TRiga; PesoUnitarioG: Integer);
+begin
+  FRighe.Add(R);
+  Inc(FSubtotale, R.Importo);
+  Inc(FPesoG, R.Quanti * PesoUnitarioG);
 end;
 
 end.

@@ -35,7 +35,7 @@ ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in prod
 | | [`examples/emporio`](examples/emporio) | [`examples/bottega`](examples/bottega) |
 |---|---|---|
 | Modello | «Model 1»: solo pagine | «Model 2»: controller, oggetti e viste |
-| Chi legge la richiesta e la base | ogni pagina | i controller Pascal (`src/controllers/`) e i model (`src/models/`) |
+| Chi legge la richiesta e la base | ogni pagina | i controller (`src/controllers/`) e i DAO (`src/dao/`), che riempiono i model (`src/models/`) |
 | Che cosa fanno le pagine | tutto | mostrano gli oggetti ricevuti (`src/views/`) |
 | Programma | `pspd` così com'è | un programma proprio (`src/bottega.pas`) |
 

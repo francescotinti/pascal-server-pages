@@ -96,11 +96,12 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   `examples/bottega` è l'emporio rifatto così, con la sua `prova.sh`.
 - ✅ Da Spring MVC: viste per nome in una cartella fuori dalla radice (`--views`, come `/WEB-INF/views`),
   `Get`/`Post` nel controller con 405 per il resto, token dei moduli obbligatorio nei POST; bottega
-  riordinata in `models/`, `controllers/`, `views/`, una classe per file.
+  riordinata in `models/`, `dao/`, `controllers/`, `views/`, una classe per file (le query solo nei DAO).
 - ⬜ Da Spring MVC, il resto (tabella di confronto in `OGGETTI.md`): intercettori prima e dopo ogni
   controller, moduli legati a un oggetto con validazione (`@Valid`/`BindingResult`), valori «flash» per
   il reindirizzamento, risposte JSON senza comporre il testo a mano, gestione comune delle eccezioni.
-- ⬜ Più avanti: strato dei dati sul modello di Spring DAO e Hibernate (oggi le query stanno nei model).
+- ⬜ Più avanti: ciò che Spring DAO e Hibernate danno sopra i DAO scritti a mano della bottega (mappatura
+  riga → oggetto senza scriverla, transazioni dichiarate, eccezioni uniformi).
 - ⬜ Controller, il resto: posta e file caricati dal controller, un componente tabella (colonne, ordinamento
   e pagine, sul modello di DisplayTag: oggi c'è solo `TElenco.Paginazione` nella bottega).
 - ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).

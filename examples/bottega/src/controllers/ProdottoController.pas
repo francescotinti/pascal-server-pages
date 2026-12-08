@@ -31,14 +31,14 @@ var
 begin
   Ufficiale := QueryString('cat') <> '';
   if Ufficiale then
-    P := TrovaProdotto(Db, 0, QueryString('slug'), QueryString('cat'))
+    P := Prodotti.Trova(0, QueryString('slug'), QueryString('cat'))
   else
   begin
     Chi := QueryString('id');
     if (Chi <> '') and (Length(Chi) <= 9) and (StrToIntDef(Chi, -1) > 0) then
-      P := TrovaProdotto(Db, StrToInt(Chi), '', '')
+      P := Prodotti.Trova(StrToInt(Chi), '', '')
     else
-      P := TrovaProdotto(Db, 0, Chi, '');
+      P := Prodotti.Trova(0, Chi, '');
   end;
   if P = nil then
   begin
@@ -56,7 +56,7 @@ begin
   end;
   S := TScheda(Bean('Scheda'));
   S.Imposta(P);
-  S.CaricaDati;
+  Prodotti.Caratteristiche(S);
   S.Foto := Intero('foto', 1);
   if (S.Foto < 1) or (S.Foto > 4) then
     S.Foto := 1;

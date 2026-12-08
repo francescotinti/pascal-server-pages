@@ -27,7 +27,7 @@ var
 begin
   Codice := QueryString('codice');
   if (Codice = '') or (VarToStr(GetSession('ordine')) <> Codice) or
-    not TOrdine(Bean('Ordine')).Carica(Codice) then
+    not Ordini.Trova(Codice, TOrdine(Bean('Ordine'))) then
   begin
     NonTrovata;
     Exit;
