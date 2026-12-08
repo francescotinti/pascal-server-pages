@@ -1,0 +1,34 @@
+<%! var I: Integer; Totale: Double; Scelto: string; %><%
+  if Request.ServerVariables('REQUEST_METHOD') = 'POST' then
+  begin
+    if not Session.CheckCsrf(Request.Form('token')) then
+    begin
+      Response.Status := '403 Forbidden';
+      Response.Finish;
+    end;
+    Scelto := Request.Form('articolo');
+    if Request.Form('svuota') <> '' then
+      Carrello.Svuota
+    else if Listino.Esiste(Scelto) then
+      Carrello.Aggiungi(Scelto, StrToIntDef(Request.Form('quanti'), 1));
+    Response.Redirect('index.psp');
+  end;
+%><!DOCTYPE html>
+<html lang="it"><meta charset="utf-8"><title>Negozio</title>
+<h1>Negozio</h1>
+<form method="post">
+  <input type="hidden" name="token" value="<%= Session.CsrfToken %>">
+  <select name="articolo"><option>pane<option>latte<option>caffè</select>
+  <input name="quanti" value="1" size="3">
+  <button>Aggiungi</button> <button name="svuota" value="1">Svuota</button>
+</form>
+<h2>Carrello (<%= Carrello.Pezzi %> pezzi)</h2>
+<ul>
+<% Totale := 0;
+   for I := 1 to Carrello.Conta do begin
+     Totale := Totale + Carrello.Quantita(I) * Listino.Prezzo(Carrello.Articolo(I)); %>
+  <li><%= Carrello.Quantita(I) %> × <%= Server.HTMLEncode(Carrello.Articolo(I)) %></li>
+<% end; %>
+</ul>
+<p>Totale: <%= FormatFloat('0.00', Totale) %> <%= Server.HTMLEncode(Listino.Valuta) %></p>
+</html>

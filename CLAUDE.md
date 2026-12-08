@@ -12,6 +12,8 @@ Attività aperte: @doc/NEXT_SESSION.md
   dell'interprete, difetti di fcl-web e SQLdb aggirati, cose non verificate, server di prova. **Aprilo
   prima di toccare `src/`.**
 - `doc/MANUALE.md` — guida per chi scrive pagine.
+- `doc/OGGETTI.md` — classi Pascal rese disponibili alle pagine (`pspbean`): aprilo prima di toccare
+  `src/pspbean.pas` o di aggiungere un oggetto.
 - `doc/ROADMAP.md` — piano e priorità.
 - `doc/FONTI.md` — collegamenti e sorgenti da consultare (interprete, fcl-web, SQLdb), con la loro utilità.
 - `doc/HISTORY.md` — cronologia, misure, motivi delle scelte: solo se serve sapere perché o quando.
@@ -25,13 +27,13 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 `src/psptranslate.pas` pagina → script · `pspengine.pas` compilazione, cache, oggetti delle pagine, sessioni ·
 `pspdb.pas` dati (SQLite, PostgreSQL, MySQL) · `pspweb.pas` richiesta HTTP sopra fcl-web · `psppaths.pas`
-percorso → file · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di memoria · `pspd.pas` server
-HTTP · `pspfcgi.pas` FastCGI · `tests/psptests.pas` (fpcunit) · `www/` esempi · `deploy/` servizio e nginx.
+percorso → file · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di memoria · `pspbean.pas` oggetti del
+sito · `pspdmain.pas` corpo di `pspd` (`PspRunHttpServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri · `deploy/` servizio e nginx.
 
 ## Comandi
 
     ./build.sh                                              # --fetch la prima volta
-    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 86 test verdi
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 90 test verdi
     ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
 
@@ -41,8 +43,9 @@ HTTP · `pspfcgi.pas` FastCGI · `tests/psptests.pas` (fpcunit) · `www/` esempi
   `PASCALSCRIPT_SRC=/usr/lib64/lazarus/components/PascalScript/Source PSP_BUILD=~/.cache/psp/build/main-laz ./build.sh`
 - Se tocchi `src/pspdb.pas`: server di prova avviati e `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8`
   impostate (comandi in `doc/pascalscript.md`); senza, `DbServers` passa senza provare nulla.
-- Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia e ferma
-  `pspd`: attesi «0 unfreed memory blocks».
+- Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia `pspd` con
+  `HEAPTRC="log=FILE"`, fai qualche richiesta, fermalo: in FILE attesi «0 unfreed memory blocks» (su stderr
+  il rapporto non esce più).
 - Ogni funzione nuova esposta alle pagine ha il suo test.
 - Dopo `git push`: `gh run watch` sull'ultima esecuzione (lì FPC è 3.2.2, con altri server e librerie).
 

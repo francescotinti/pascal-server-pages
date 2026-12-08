@@ -9,7 +9,7 @@ uses
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
-  psppaths, pspserve, pspdb;
+  psppaths, pspserve, pspdb, pspbean, TypInfo;
 
 type
   TTranslateTest = class(TTestCase)
@@ -124,6 +124,10 @@ type
     procedure FlushSendsPiecesAndFreezesHeaders;
     procedure DbTargets;
     procedure DbServers;
+    procedure BeanDeclarationsComeFromTypeInfo;
+    procedure BeanMethodsAndProperties;
+    procedure BeanScopesAndSession;
+    procedure BeanMistakesAreCaughtAtRegistration;
   end;
 
 { TTranslateTest }
@@ -2288,10 +2292,229 @@ begin
   end;
 end;
 
+{ ---------- oggetti del sito (pspbean) ---------- }
+
+type
+  {$M+}
+  IProva = interface
+    ['{0B0C7F4E-55C2-4B1D-A7D0-3C1E5C1A0001}']
+    function Saluta(const Nome: string; Volte: Integer): string;
+    function Meta(X: Double): Double;
+    function Nega(B: Boolean): Boolean;
+    procedure Cambia(var Testo: string; out Lung: Integer);
+    procedure Rompi;
+    procedure Ricorda(const V: Variant);
+    function Ricordato: Variant;
+    function Passo: Integer;
+  end;
+
+  IConExtended = interface
+    ['{0B0C7F4E-55C2-4B1D-A7D0-3C1E5C1A0002}']
+    function Meta(X: Extended): Integer;
+  end;
+
+  INonPubblicato = interface
+    ['{0B0C7F4E-55C2-4B1D-A7D0-3C1E5C1A0003}']
+    function Nascosto: Integer;
+  end;
+  {$M-}
+
+  ISenzaRtti = interface
+    ['{0B0C7F4E-55C2-4B1D-A7D0-3C1E5C1A0004}']
+    function Passo: Integer;
+  end;
+
+  TConInt64 = class(TPspBean)
+  private
+    FGrande: Int64;
+  published
+    property Grande: Int64 read FGrande write FGrande;
+  end;
+
+  TProva = class(TPspBean, IProva, IConExtended, INonPubblicato, ISenzaRtti)
+  private
+    FNome: string;
+    FConto: Integer;
+    FPeso: Double;
+    FAttivo: Boolean;
+    function GetDoppio: Integer;
+  public
+    constructor Create; override;
+    function Meta(X: Extended): Integer; overload;
+    function Nascosto: Integer;
+  published
+    function Saluta(const Nome: string; Volte: Integer): string;
+    function Meta(X: Double): Double; overload;
+    function Nega(B: Boolean): Boolean;
+    procedure Cambia(var Testo: string; out Lung: Integer);
+    procedure Rompi;
+    procedure Ricorda(const V: Variant);
+    function Ricordato: Variant;
+    function Passo: Integer;
+    property Nome: string read FNome write FNome;
+    property Conto: Integer read FConto write FConto;
+    property Peso: Double read FPeso write FPeso;
+    property Attivo: Boolean read FAttivo write FAttivo;
+    property Doppio: Integer read GetDoppio;
+  end;
+
+var
+  ProvaCreated: Integer = 0;
+
+constructor TProva.Create;
+begin
+  inherited Create;
+  Inc(ProvaCreated);
+end;
+
+function TProva.GetDoppio: Integer; begin Result := FConto * 2; end;
+function TProva.Meta(X: Extended): Integer; begin Result := Round(X / 2); end;
+function TProva.Nascosto: Integer; begin Result := 1; end;
+function TProva.Saluta(const Nome: string; Volte: Integer): string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 1 to Volte do
+    Result := Result + 'ciao ' + Nome + ' ';
+end;
+function TProva.Meta(X: Double): Double; begin Result := X / 2; end;
+function TProva.Nega(B: Boolean): Boolean; begin Result := not B; end;
+procedure TProva.Cambia(var Testo: string; out Lung: Integer); begin Testo := Testo + '!'; Lung := Length(Testo); end;
+procedure TProva.Rompi; begin raise Exception.Create('rotto apposta'); end;
+procedure TProva.Ricorda(const V: Variant); begin SetSession('ricordo', V); SetApplication('ricordo', V); end;
+function TProva.Ricordato: Variant; begin Result := GetSession('ricordo'); end;
+function TProva.Passo: Integer; begin Inc(FConto); Result := FConto; end;
+
+procedure TEngineTest.BeanDeclarationsComeFromTypeInfo;
+begin
+  AssertEquals(
+    'function Saluta(const Nome: string; Volte: Integer): string' + LineEnding +
+    'function Meta(X: Double): Double' + LineEnding +
+    'function Nega(B: Boolean): Boolean' + LineEnding +
+    'procedure Cambia(var Testo: string; var Lung: Integer)' + LineEnding +
+    'procedure Rompi' + LineEnding +
+    'procedure Ricorda(const V: Variant)' + LineEnding +
+    'function Ricordato: Variant' + LineEnding +
+    'function Passo: Integer' + LineEnding +
+    'property Nome: string' + LineEnding +
+    'property Conto: Integer' + LineEnding +
+    'property Peso: Double' + LineEnding +
+    'property Attivo: Boolean' + LineEnding +
+    'property Doppio: Integer (sola lettura)' + LineEnding,
+    PspBeanDeclarations(TProva, TypeInfo(IProva)));
+end;
+
+procedure TEngineTest.BeanMethodsAndProperties;
+begin
+  AssertEquals('ciao Zoë ciao Zoë |1.25|True|x!2',
+    Render('<%! var s: string; n: Integer; %><%= Prova.Saluta(''Zoë'', 2) %>|<%= Prova.Meta(2.5) %>|<%= Prova.Nega(False) %>|' +
+      '<% s := ''x''; Prova.Cambia(s, n); Write(s); Write(n); %>'));
+  AssertEquals('Zoë|7|14|2.5|True',
+    Render('<% Prova.Nome := ''Zoë''; Prova.Conto := 7; Prova.Peso := 2.5; Prova.Attivo := True; %>' +
+      '<%= Prova.Nome %>|<%= Prova.Conto %>|<%= Prova.Doppio %>|<%= Prova.Peso %>|<%= Prova.Attivo %>'));
+  { una proprietà di sola lettura non si scrive; un membro non dichiarato non esiste }
+  ExpectError('<% Prova.Doppio := 1; %>', pekCompile, 1, 21);
+  ExpectError('<% Prova.Nascosto; %>', pekCompile, 1, 10);
+  { un'eccezione nell'oggetto è un errore della pagina, con la posizione della chiamata }
+  ExpectError('uno' + LineEnding + '<% Prova.Rompi; %>', pekRuntime, 2, 4);
+end;
+
+procedure TEngineTest.BeanScopesAndSession;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Sid: string;
+  Before: Integer;
+begin
+  { un oggetto per esecuzione di pagina, anche se la pagina non lo nomina }
+  Before := ProvaCreated;
+  AssertEquals('ciao', Render('ciao'));
+  AssertEquals('un oggetto per pagina', Before + 1, ProvaCreated);
+  Render('<%= Prova.Passo %> <%= Prova.Passo %>');
+  AssertEquals('uno solo anche con due chiamate', Before + 2, ProvaCreated);
+  { la pagina può prendere l'eccezione dell'oggetto }
+  AssertEquals('preso', Render('<% try Prova.Rompi; Write(''no''); except Write(''preso''); end; %>'));
+  { Prova: un oggetto nuovo a ogni pagina. Unica: lo stesso per tutte. }
+  AssertEquals('1 2', Render('<%= Prova.Passo %> <%= Prova.Passo %>'));
+  AssertEquals('1', Render('<%= Prova.Passo %>'));
+  Render('<% Unica.Conto := 0; %>');
+  AssertEquals('1 2', Render('<%= Unica.Passo %> <%= Unica.Passo %>'));
+  AssertEquals('3', Render('<%= Unica.Passo %>'));
+  { l'oggetto scrive nella sessione di chi sta guardando la pagina, e apre la sessione se manca }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('<% Prova.Ricorda(42); %><%= Prova.Ricordato %>|<%= Session[''ricordo''] + 1 %>|<%= Application[''ricordo''] %>',
+      'test.psp', Req, Resp);
+    AssertEquals('42|43|42', Resp.Body);
+    Sid := Resp.NewSessionId;
+    AssertTrue('sessione aperta dall''oggetto', Sid <> '');
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspSessionCookie + '=' + Sid);
+    FEngine.RenderSource('<%= Prova.Ricordato %>', 'test.psp', Req, Resp);
+    AssertEquals('42', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { un altro visitatore non vede nulla }
+  AssertEquals('', Render('<%= Prova.Ricordato %>'));
+end;
+
+procedure TEngineTest.BeanMistakesAreCaughtAtRegistration;
+
+  procedure Bad(const What: string; Intf: PTypeInfo; const Expect: string);
+  var
+    Msg: string;
+  begin
+    Msg := '';
+    try
+      PspBeanDeclarations(TProva, Intf);
+    except
+      on E: Exception do
+        Msg := E.Message;
+    end;
+    AssertTrue(What + ': «' + Msg + '»', Pos(Expect, Msg) > 0);
+  end;
+
+var
+  Msg: string;
+begin
+  Bad('Extended', TypeInfo(IConExtended), 'Double');
+  Bad('metodo non published', TypeInfo(INonPubblicato), 'published');
+  Bad('interfaccia senza $M+', TypeInfo(ISenzaRtti), '{$M+}');
+  Msg := '';
+  try
+    PspBeanDeclarations(TConInt64, nil);
+  except
+    on E: Exception do
+      Msg := E.Message;
+  end;
+  AssertTrue(Msg, Pos('usa un metodo', Msg) > 0);
+  { dopo la creazione di un motore non si registra più nulla }
+  Msg := '';
+  try
+    PspBeans.Add('Tardi', TProva, TypeInfo(IProva));
+  except
+    on E: Exception do
+      Msg := E.Message;
+  end;
+  AssertTrue(Msg, Pos('prima di creare il server', Msg) > 0);
+end;
+
 var
   App: TTestRunner;
 begin
   DefaultFormatSettings.DecimalSeparator := '.';
+  PspBeans.Add('Prova', TProva, TypeInfo(IProva));
+  PspBeans.AddShared('Unica', TProva.Create, TypeInfo(IProva));
   RegisterTest(TTranslateTest);
   RegisterTest(TPathsTest);
   RegisterTest(TEngineTest);

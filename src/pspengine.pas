@@ -151,7 +151,7 @@ implementation
 
 uses
   {$ifdef unix}BaseUnix, Unix,{$endif}
-  Variants, DateUtils, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths;
+  Variants, DateUtils, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, pspbean;
 
 { ---------- richiesta e risposta ---------- }
 
@@ -985,6 +985,8 @@ type
     SSession: TScriptSession;
     SApp: TScriptApplication;
     SDb: TScriptDB;
+    { oggetti del sito creati per questa esecuzione: liberati alla fine }
+    Beans: TObjectList;
     constructor Create;
     destructor Destroy; override;
     procedure Emit(const S: string);
@@ -1018,6 +1020,7 @@ begin
   SApp.Free;
   SDb.Free;
   Db.Free;
+  Beans.Free;
   inherited;
 end;
 
@@ -1904,6 +1907,8 @@ begin
   C.RegisterMethod('procedure Commit(const Conn: string)');
   C.RegisterMethod('procedure Rollback(const Conn: string)');
   Sender.AddUsedVariableN('DB', 'TPspDB');
+  { gli oggetti del sito (pspbean): dichiarati dalle loro informazioni di tipo }
+  PspBeans.Declare(Sender);
 end;
 
 function CreateImporter: TPSRuntimeClassImporter;
@@ -2180,6 +2185,7 @@ begin
   FApplication := TApplicationStore.Create;
   FDatabases := TPspDbRegistry.Create;
   FImporter := CreateImporter;
+  PspBeans.Import(TPSRuntimeClassImporter(FImporter));
   FCacheEnabled := True;
   FTimeLimitMs := 5000;
   FMemoryLimit := 64 * 1024 * 1024;
@@ -2267,6 +2273,36 @@ begin
   end;
 end;
 
+type
+  { La pagina in esecuzione vista dagli oggetti del sito (pspbean). }
+  TContextAccess = class(TPspPageAccess)
+    Ctx: TRunContext;
+    function SessionGet(const Name: string): Variant; override;
+    procedure SessionSet(const Name: string; const Value: Variant); override;
+    function ApplicationGet(const Name: string): Variant; override;
+    procedure ApplicationSet(const Name: string; const Value: Variant); override;
+  end;
+
+function TContextAccess.SessionGet(const Name: string): Variant;
+begin
+  SessionValueR(Ctx.SSession, Result, Name);
+end;
+
+procedure TContextAccess.SessionSet(const Name: string; const Value: Variant);
+begin
+  SessionValueW(Ctx.SSession, Value, Name);
+end;
+
+function TContextAccess.ApplicationGet(const Name: string): Variant;
+begin
+  ApplicationValueR(Ctx.SApp, Result, Name);
+end;
+
+procedure TContextAccess.ApplicationSet(const Name: string; const Value: Variant);
+begin
+  ApplicationValueW(Ctx.SApp, Value, Name);
+end;
+
 procedure RunPage(Engine: TPspEngine; Sessions: TSessionStore; App: TApplicationStore;
   Importer: TPSRuntimeClassImporter;
   const Bytecode, DebugData: tbtString; const Map: TPspLineMap; const Files: TPspFileList;
@@ -2277,6 +2313,11 @@ const
 var
   Exec: TPSDebugExec;
   Ctx: TRunContext;
+  BeanIdx: Integer;
+  BeanVar: Cardinal;
+  Bean: TObject;
+  BeanOwned: Boolean;
+  Access: TContextAccess;
   Pos, Row, Col: Cardinal;
   Fn: tbtString;
   FileIdx, PageLine, PageCol: Integer;
@@ -2291,6 +2332,9 @@ begin
   PageLine := 0;
   PageCol := 0;
   Ctx := TRunContext.Create;
+  Access := TContextAccess.Create;
+  Access.Ctx := Ctx;
+  PspSetCurrentPage(Access);
   Exec := TPSDebugExec.Create;
   try
     Ctx.Exec := Exec;
@@ -2329,6 +2373,20 @@ begin
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('SESSION')), Ctx.SSession);
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('APPLICATION')), Ctx.SApp);
     SetVariantToClass(Exec.GetVarNo(Exec.GetVar('DB')), Ctx.SDb);
+    for BeanIdx := 0 to PspBeans.Count - 1 do
+    begin
+      BeanVar := Exec.GetVar(tbtString(PspBeans.VarName(BeanIdx)));
+      if BeanVar = InvalidVal then
+        Continue;
+      Bean := PspBeans.Instance(BeanIdx, BeanOwned);
+      if BeanOwned then
+      begin
+        if Ctx.Beans = nil then
+          Ctx.Beans := TObjectList.Create(True);
+        Ctx.Beans.Add(Bean);
+      end;
+      SetVariantToClass(Exec.GetVarNo(BeanVar), Bean);
+    end;
 
     Ctx.HasDeadline := Engine.TimeLimitMs > 0;
     if Ctx.HasDeadline then
@@ -2388,6 +2446,8 @@ begin
     PspMemLimitEnd;
     Exec.Free;
     Ctx.Free;
+    PspSetCurrentPage(nil);
+    Access.Free;
   end;
   if Hit <> lhNone then
     raise EPspError.CreatePos(pekLimit, Files[FileIdx], PageLine, PageCol, LimitText[Hit]);

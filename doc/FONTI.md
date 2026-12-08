@@ -18,6 +18,7 @@ lettura.
 
 | Fonte | A che cosa serve | Utilità |
 |---|---|---|
+| `/usr/share/fpcsrc/rtl/objpas/typinfo.pp` | Informazioni di tipo: `TIntfMethodTable`, `TIntfMethodEntry`, `TVmtMethodParam`, `GetPropList` | Alta per `pspbean`: dice che cosa FPC 3.2 conserva di metodi e proprietà |
 | `/usr/share/fpcsrc/packages/fcl-web/src/base` | Sorgenti di fcl-web: `httpdefs.pp` (richiesta, risposta, cookie, upload), `fphttpserver.pp` (server HTTP), `custfcgi.pp` (FastCGI), `httpprotocol.pp` (nomi delle intestazioni). | **Essenziale.** La documentazione non basta: i difetti aggirati sono stati trovati tutti leggendo qui. |
 | `/usr/share/fpcsrc/packages/fcl-db/src/sqldb` | Sorgenti di SQLdb: `sqldb.pp`, `postgres/pqconnection.pp`, `mysql/mysqlconn.inc`, `sqlite/`. | **Essenziale** prima di toccare `src/pspdb.pas` (tipi dei parametri, codifiche, opzioni di connessione). |
 | `/usr/share/fpcsrc/packages/mysql/src/mysql.inc`, `packages/postgres/src/postgres3dyn.pp` | Caricamento delle librerie client e loro nomi. | Utile se una libreria non si carica. |

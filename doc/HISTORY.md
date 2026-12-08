@@ -2,6 +2,43 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — oggetti Pascal nelle pagine con una riga (`pspbean`)
+
+Richiesta dell'utente: documentare come si espone una classe alle pagine; renderlo semplice come passare un
+bean a una JSP; mappare da soli proprietà e metodi.
+
+- Prima servivano cinque interventi a mano in `pspengine.pas`, con la firma di ogni metodo riscritta come
+  stringa e mai confrontata con il metodo vero. Ora: `PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello))`.
+- Da dove vengono le dichiarazioni: FPC 3.2 conserva i parametri dei metodi solo per le interfacce `{$M+}`
+  (per le classi solo nome e indirizzo dei metodi `published`). Quindi firma dall'interfaccia, indirizzo da
+  `MethodAddress`, proprietà dalle informazioni di tipo della classe. Scartata l'alternativa di scrivere le
+  firme come stringhe: è proprio la duplicazione che si voleva togliere.
+- `experiments/05-bean`: provato prima isolato, su entrambi gli interpreti. Ha trovato due differenze:
+  `RegisterPropertyHelperName` in scrittura passa il valore per riferimento nella copia di Lazarus e per
+  valore in quella di RemObjects (sulla prima: valori sbagliati e heap corrotto); le proprietà `published`
+  cercate dall'interprete da sé funzionano su entrambe per interi, `Boolean`, `string`, `Double`, non per
+  `Variant` (nessuna) né `Int64` (Lazarus). Scelta: nessuna funzione d'appoggio, `Int64` e `Variant` rifiutate
+  nelle proprietà alla registrazione.
+- Due durate: `Add` (oggetto per esecuzione di pagina, creato anche se la pagina non lo nomina: l'interprete non dice
+  quali variabili dell'ospite uno script usa) e `AddShared`
+  (uno per il server). Su segnalazione arrivata durante il lavoro (un oggetto per pagina nasce vuoto, mentre
+  in JSP arriva riempito per la richiesta) aggiunto l'accesso alla sessione e ai valori condivisi della
+  pagina chiamante: `GetSession`/`SetSession`, `GetApplication`/`SetApplication` (variabile di thread
+  impostata da `RunPage`). `Request` e `DB` dall'oggetto: non fatti.
+- Il corpo di `pspd` è diventato `PspRunHttpServer` in `pspdmain.pas`: un server con oggetti propri è un
+  programma di sei righe. Esempio `examples/negozio` (carrello in sessione, listino condiviso con lock),
+  compilato da `build.sh` e quindi anche in integrazione continua.
+- Errori di registrazione (tipo non ammesso, `Extended`, metodo non `published`, interfaccia senza `{$M+}`,
+  overload, nome riservato o doppio) sollevati da `Add`, all'avvio, con classe, metodo e parametro.
+- Verifiche: 90 test (4 nuovi) verdi su entrambi gli interpreti; dal vivo il carrello resta separato per
+  visitatore, un'eccezione dell'oggetto dà l'errore con riga e colonna della pagina; 20 000 richieste a
+  16 300/s senza risposte non 2xx (`pspd` sulla pagina d'indice: 18 400/s, invariato); `heaptrc` 0 blocchi
+  non liberati su `pspd` e su `negozio`.
+- Trovato per strada: con il corpo in `pspdmain` il rapporto di `heaptrc` non esce più su stderr; su file
+  (`HEAPTRC="log=FILE"`) sì. Motivo non cercato; comando aggiornato in `CLAUDE.md`.
+- Trappola: un'unità e una funzione con lo stesso nome (`pspbeans`/`PspBeans`) si nascondono a vicenda
+  («Identifier not found "Declare"»): l'unità si chiama `pspbean`.
+
 ## 2026-12-08 — riorganizzazione della documentazione (richiesta dall'utente)
 
 - Scopo: caricare il minimo a ogni sessione. Prima si caricavano `CLAUDE.md`, `pascalscript.md` e

@@ -22,7 +22,8 @@ Chi conosce le ASP classiche ritrova gli stessi oggetti (`Request`, `Response`, 
 
 In una pagina **non si possono dichiarare classi né interfacce** (è un limite dell'interprete: `type T = class`
 dà un errore di compilazione), e non si possono creare oggetti: gli unici oggetti sono quelli che il server
-mette a disposizione (`Request`, `Response`, …). Per dare una forma ai dati si usano i record, con funzioni
+mette a disposizione (`Request`, `Response`, … e quelli che chi gestisce il server ha aggiunto: classi
+scritte in Free Pascal, vedi `OGGETTI.md`). Per dare una forma ai dati si usano i record, con funzioni
 e procedure che li ricevono:
 
 ```

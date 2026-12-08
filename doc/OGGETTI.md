@@ -1,0 +1,181 @@
+# Oggetti Pascal nelle pagine
+
+Nelle pagine non si dichiarano classi (limite dell'interprete). Le classi si scrivono in Free Pascal, nel
+programma server, e si rendono disponibili alle pagine come variabili già pronte: come i bean passati a una
+JSP con `setAttribute`. Ci sono due vie:
+
+- **`pspbean`** (consigliata): una riga per oggetto; metodi e proprietà sono ricavati dalle informazioni di
+  tipo della classe. È il resto di questo documento.
+- **a mano**, dentro `pspengine.pas`: serve solo per ciò che `pspbean` non copre. È in fondo.
+
+Esempio completo e funzionante: `examples/negozio/` (programma, unità con due oggetti, due pagine).
+
+## In breve
+
+    PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello));          // uno nuovo per ogni pagina
+    PspBeans.AddShared('Listino', TListino.Create, TypeInfo(IListino)); // uno solo per tutto il server
+    PspRunHttpServer('negozio');
+
+e in ogni pagina:
+
+    <% Carrello.Aggiungi('pane', 2); %>
+    <p><%= Carrello.Pezzi %> pezzi, <%= Listino.Prezzo('pane') %> <%= Listino.Valuta %></p>
+
+## La classe
+
+    uses pspbean;
+
+    type
+      {$M+}
+      ICarrello = interface
+        ['{2B9C6D0E-6C51-4C0B-9B36-0C6B0E5A7A11}']
+        procedure Aggiungi(const Articolo: string; Quanti: Integer);
+        function Conta: Integer;
+      end;
+      {$M-}
+
+      TCarrello = class(TPspBean, ICarrello)
+      private
+        function GetPezzi: Integer;
+      public
+        constructor Create; override;
+      published
+        procedure Aggiungi(const Articolo: string; Quanti: Integer);
+        function Conta: Integer;
+        property Pezzi: Integer read GetPezzi;
+      end;
+
+Tre cose da rispettare:
+
+1. la classe deriva da `TPspBean`;
+2. i metodi per le pagine sono dichiarati in un'interfaccia compilata con `{$M+}`, che la classe implementa;
+3. nella classe quei metodi, e le proprietà per le pagine, stanno nella sezione `published`.
+
+Che cosa vedono le pagine: **le proprietà `published` della classe e i metodi dell'interfaccia**, nient'altro
+(un metodo pubblico fuori dall'interfaccia non esiste per le pagine). Una proprietà senza `write` è di sola
+lettura anche nelle pagine.
+
+**Perché serve l'interfaccia.** Free Pascal 3.2 conserva, per i metodi di una classe, solo nome e indirizzo;
+i parametri e i tipi li conserva solo per i metodi di un'interfaccia compilata con `{$M+}`. `pspbean` prende
+la firma dall'interfaccia e l'indirizzo dalla classe; il compilatore garantisce che coincidano. L'interfaccia
+è anche l'elenco esplicito di ciò che il sito espone alle pagine. `TPspBean` non conta i riferimenti: la
+vita dell'oggetto la decide il server, non l'interfaccia.
+
+## Tipi ammessi
+
+| Dove | Tipi |
+|---|---|
+| parametri e risultati dei metodi | interi (`Integer`, `Cardinal`, `Byte`, …), `Int64`, `Boolean`, `string`, `Double`, `Variant` |
+| proprietà | gli stessi, meno `Int64` e `Variant` |
+
+- Parametri `const`, `var` e `out` funzionano (`out` nelle pagine è `var`).
+- I reali devono essere `Double`: con `Extended` l'interprete passa valori sbagliati.
+- Niente overload, array, record, oggetti o enumerazioni come parametri; niente proprietà indicizzate (usa
+  un metodo: `Riga(I)`).
+- Un tipo non ammesso, un metodo non `published`, un'interfaccia senza `{$M+}`, un nome già usato
+  (`Request`, `Session`, …): **l'errore arriva da `PspBeans.Add`, all'avvio**, e nomina classe, metodo e
+  parametro. Non alla prima pagina.
+- `PspBeanDeclarations(TCarrello, TypeInfo(ICarrello))` restituisce le dichiarazioni che le pagine vedranno,
+  una per riga: utile per controllare e per documentare.
+
+## Durata dell'oggetto
+
+| Registrazione | Oggetto | Stato |
+|---|---|---|
+| `PspBeans.Add(nome, classe, interfaccia)` | creato con `Create` a ogni esecuzione di pagina, liberato alla fine | vuoto a ogni pagina: ciò che deve durare va in sessione o nella base dati |
+| `PspBeans.AddShared(nome, oggetto, interfaccia)` | uno solo, liberato all'uscita del programma | condiviso da **più thread insieme**: i suoi metodi si proteggono con un lock |
+
+L'oggetto è creato a ogni pagina, **anche se la pagina non lo usa**: il costruttore dev'essere leggero
+(niente connessioni o letture di file lì dentro; si fanno al primo metodo che ne ha bisogno). Il costruttore è `constructor Create; override;` senza
+parametri. Le registrazioni vanno fatte **prima** di creare il server: dopo, `Add` solleva un'eccezione.
+
+## Sessione e valori condivisi
+
+Dentro un metodo o una proprietà chiamati da una pagina, l'oggetto vede la sessione di chi sta guardando la
+pagina e i valori condivisi, con le stesse regole di `Session['n']` e `Application['n']`:
+
+    Result := GetSession('carrello');      SetSession('carrello', Testo);
+    Result := GetApplication('visite');    SetApplication('visite', N);
+
+È così che un oggetto «per pagina» risulta già riempito per il visitatore corrente: rilegge il suo stato
+dalla sessione (vedi `TCarrello` nell'esempio). `SetSession` apre la sessione se non c'è.
+
+L'oggetto **non** vede `Request`, `Response` né `DB`: i dati della richiesta glieli passa la pagina come
+parametri (`Carrello.Aggiungi(Request.Form('articolo'), …)`).
+
+## Errori
+
+Un'eccezione sollevata dall'oggetto diventa un errore della pagina, con file, riga e colonna della chiamata e
+il messaggio dell'eccezione; la pagina può prenderla con `try … except`. Il messaggio arriva al visitatore
+solo in modalità sviluppo: non metterci dati riservati.
+
+## Il programma
+
+Un server con oggetti propri è `pspd` con le registrazioni davanti (`examples/negozio/negozio.pas`):
+
+    program negozio;
+    {$mode objfpc}{$H+}
+    uses
+      {$ifdef unix}{$ifndef PSP_HEAPTRC}cmem,{$endif} cthreads,{$endif}
+      pspmemlimit, pspdmain, pspbean, carrello;
+    begin
+      PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello));
+      PspBeans.AddShared('Listino', TListino.Create, TypeInfo(IListino));
+      PspRunHttpServer('negozio');
+    end.
+
+`cmem` resta la prima unità. Opzioni, file di configurazione e arresto sono quelli di `pspd`. Si compila
+come `pspd` (vedi `build.sh`: `-Fu` verso `src/` e verso Pascal Script).
+
+## Sicurezza
+
+Il metodo di un oggetto è codice Pascal senza i limiti delle pagine: può aprire file, processi e rete, e
+**non è fermato dal tempo massimo della pagina** (il limite agisce tra un'istruzione dello script e l'altra).
+Quindi: ogni metodo controlla i suoi argomenti come se venissero da un estraneo, non riceve percorsi di
+file né SQL dalla pagina, e non resta in attesa senza un proprio limite di tempo.
+
+## Che cosa non c'è
+
+- Le pagine non creano oggetti (`TCarrello.Create` non esiste): usano quelli registrati.
+- Un oggetto non può restituire un altro oggetto, né riceverlo.
+- Nessun accesso a `Request`, `Response`, `DB` dall'oggetto.
+- Non c'è una variante FastCGI pronta di `PspRunHttpServer`: con `pspfcgi` le registrazioni vanno aggiunte
+  a una copia di `src/pspfcgi.pas`, prima della creazione del server.
+- Durata «per sessione» automatica: si ottiene con `Add` più `GetSession`/`SetSession`.
+
+## A mano, in `pspengine.pas`
+
+Serve per ciò che `pspbean` non copre: proprietà indicizzate (`Session['n']`), proprietà `Variant`, oggetti
+che devono vedere richiesta, risposta o base dati. È il modo in cui sono fatti `Request`, `Response`,
+`Server`, `Session`, `Application`, `DB`. Cinque passi, tutti in `src/pspengine.pas`:
+
+1. **La classe**, derivata da `TScriptObject` (ha `Ctx`, il contesto dell'esecuzione: richiesta, risposta,
+   sessione). I metodi sono metodi normali.
+2. **Dichiarazione per il compilatore**, in `ScriptOnUses`:
+
+       C := Sender.AddClassN(nil, 'TPspCosa');
+       C.RegisterMethod('function Doppio(N: Integer): Integer');
+       C.RegisterProperty('Nome', 'string', iptRW);
+       Sender.AddUsedVariableN('Cosa', 'TPspCosa');
+
+3. **Indirizzi per l'esecuzione**, in `CreateImporter`, con i nomi in maiuscolo:
+
+       C := Result.Add2(TScriptCosa, 'TPSPCOSA');
+       C.RegisterMethod(@TScriptCosa.Doppio, 'DOPPIO');
+       C.RegisterPropertyHelper(@CosaNomeR, @CosaNomeW, 'NOME');
+
+   con le funzioni d'appoggio `procedure CosaNomeR(Self: TScriptCosa; var T: string)` e
+   `procedure CosaNomeW(Self: TScriptCosa; const T: string)`.
+4. **L'oggetto**: un campo in `TRunContext`, creato nel costruttore e liberato nel distruttore.
+5. **Il legame con la variabile**, in `RunPage`:
+   `SetVariantToClass(Exec.GetVarNo(Exec.GetVar('COSA')), Ctx.SCosa);`
+
+Regole (un errore qui si vede solo a tempo di esecuzione):
+
+- la stringa del passo 2 e il metodo vero devono coincidere: nessuno lo controlla, e una differenza dà
+  valori sbagliati o un crash, non un errore di compilazione;
+- reali `Double`, mai `Extended`; nomi diversi dalle funzioni predefinite dell'interprete;
+- `RegisterPropertyHelper` subito dopo la `Add2` della sua classe, altrimenti il bytecode non si carica;
+- `RegisterPropertyHelperName` non va usata: in scrittura la copia di Lazarus passa il valore per
+  riferimento e quella di RemObjects per valore;
+- un test per ogni metodo e proprietà, da eseguire su entrambi gli interpreti.

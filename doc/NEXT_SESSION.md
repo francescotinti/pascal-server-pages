@@ -10,9 +10,12 @@ Aggiornato il 2026-12-08. Niente di aperto dalla sessione precedente. Da conferm
 5. Cancellare ed elencare dalle pagine i file caricati.
 6. Codice all'avvio di ogni sessione.
 7. Altre piattaforme (ARM64, Windows, macOS).
-8. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
+8. Oggetti del sito (`doc/OGGETTI.md`): accesso a `Request` e `DB`, variante FastCGI di
+   `PspRunHttpServer`, oggetti che restituiscono oggetti. Solo se il primo sito ne ha bisogno.
+9. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
    lentamente per un'ora e mezza prima di fermarsi.
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server`, `Session`, le funzioni di utilità. Elenco completo in `MANUALE.md`.
+(ultimo: `Flush`), `Server`, `Session`, le funzioni di utilità, e le variabili aggiunte dal programma con `pspbean`
+(dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

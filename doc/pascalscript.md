@@ -160,7 +160,14 @@ Limiti su x86-64, tutti verificati:
 - le procedure dello script non possono fare da gestori di eventi dell'ospite (chiamarle dall'ospite sì);
 - gli interi oltre i 32 bit vengono troncati; `/` fra due interi è la divisione intera;
 - in uno script non si dichiarano classi né interfacce (errore di compilazione) e non c'è nessuna classe
-  dell'ospite istanziabile (`TStringList` è «Unknown type»): le pagine usano record, array e funzioni.
+  dell'ospite istanziabile (`TStringList` è «Unknown type»): le pagine usano record, array e funzioni,
+  più gli oggetti registrati dal programma (`pspbean`, vedi `OGGETTI.md`);
+- `RegisterPropertyHelperName` in scrittura passa il valore per valore nel clone di RemObjects e per
+  riferimento nella copia di Lazarus: non usarla. Le proprietà `published` l'interprete le legge e scrive
+  da sé (`GetPropInfo`), tranne `Variant` (nessuna delle due copie) e `Int64` (copia di Lazarus): `pspbean`
+  le rifiuta alla registrazione;
+- Free Pascal 3.2 dà i parametri dei metodi solo per le interfacce `{$M+}`, non per le classi: per questo
+  `pspbean` chiede un'interfaccia.
 
 **fcl-web 3.2.3**, difetti aggirati (il motivo è anche nel codice, in `pspd.pas`, `pspfcgi.pas`,
 `pspserve.pas`, `pspweb.pas`):
@@ -227,7 +234,8 @@ Limiti su x86-64, tutti verificati:
   (`.github/workflows/build.yml`) usa Ubuntu con FPC 3.2.2 e contenitori PostgreSQL, MariaDB e MySQL.
 - `build.sh` compila in `~/.cache/psp/build/main` (`PSP_BUILD` per un'altra cartella); `--fetch` scarica
   Pascal Script e applica la patch; `PASCALSCRIPT_SRC` sceglie un altro albero; `PSP_HEAPTRC=1` compila con
-  `heaptrc` al posto di `cmem`.
+  `heaptrc` al posto di `cmem` (il rapporto va chiesto su file: `HEAPTRC="log=FILE"`; da quando il corpo di
+  `pspd` sta in `pspdmain` su stderr non esce più, motivo non cercato).
 - `/tmp` è un tmpfs con quota, usato anche da altri progetti: build, download e dati di prova vanno sotto
   `~/.cache/psp`.
 - Server di prova privati per i test sui motori di rete (vanno riavviati dopo un riavvio della macchina):
