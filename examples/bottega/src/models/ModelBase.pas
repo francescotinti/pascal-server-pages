@@ -19,6 +19,9 @@ const
   { le misure in cui si salva una foto caricata: nome e lato più lungo, in punti }
   TAGLIE_FOTO: array[0..2] of string = ('mini', 'media', 'grande');
   LATI_FOTO: array[0..2] of Integer = (160, 600, 1200);
+  { i tipi accettati, come li riconosce il motore dal contenuto, e l'estensione dell'originale }
+  TIPI_FOTO: array[0..2] of string = ('image/jpeg', 'image/png', 'image/webp');
+  ESTENSIONI_FOTO: array[0..2] of string = ('.jpg', '.png', '.webp');
   { gli stati che un ordine può avere, per chi amministra }
   STATI_ORDINE: array[0..4] of string = ('pagato', 'in attesa del bonifico', 'da pagare alla consegna',
     'spedito', 'annullato');
@@ -32,6 +35,10 @@ function EuroInCentesimi(const Testo: string; out Centesimi: Integer): Boolean;
   ('prodotto-7-media.jpg'), e la misura valida più vicina a una parola qualsiasi. }
 function NomeFoto(Id: Integer; const Taglia: string): string;
 function TagliaFoto(const Parola: string): string;
+{ Il file caricato, tenuto così com'è per poter rifare le misure: non viene mai servito.
+  L'estensione viene dal tipo vero del file ('' se non è fra quelli accettati). }
+function NomeOriginale(Id: Integer; const Estensione: string): string;
+function EstensioneFoto(const Tipo: string): string;
 { 1234 → «12,34 €». }
 function Euro(Centesimi: Integer): string;
 { Quanto costa in più quel modo di pagamento. }
@@ -90,6 +97,21 @@ end;
 function NomeFoto(Id: Integer; const Taglia: string): string;
 begin
   Result := 'prodotto-' + IntToStr(Id) + '-' + Taglia + '.jpg';
+end;
+
+function NomeOriginale(Id: Integer; const Estensione: string): string;
+begin
+  Result := 'originale-prodotto-' + IntToStr(Id) + Estensione;
+end;
+
+function EstensioneFoto(const Tipo: string): string;
+var
+  Indice: Integer;
+begin
+  Result := '';
+  for Indice := 0 to High(TIPI_FOTO) do
+    if Tipo = TIPI_FOTO[Indice] then
+      Result := ESTENSIONI_FOTO[Indice];
 end;
 
 function TagliaFoto(const Parola: string): string;

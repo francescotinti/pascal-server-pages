@@ -337,7 +337,8 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 - **Ordini e prodotti**: `TPspTable` per gli elenchi, `TPspForm` per la modifica, `Flash` per l'esito.
 - **Foto**: il tipo si legge dal file (`FileKind`), non da ciò che dichiara il browser; la foto si salva
   con `SaveImage` in tre misure, sempre JPEG (`prodotto-7-mini.jpg` 160, `-media.jpg` 600, `-grande.jpg`
-  1200 punti di lato), e l'originale non si tiene. Prima una prova di lettura, così una foto rotta non
+  1200 punti di lato). L'originale si tiene (`originale-prodotto-7.jpg`) per poter rifare le misure, ma
+  nessun indirizzo lo serve: ha ancora i dati della fotocamera. Prima una prova di lettura, così una foto rotta non
   cancella quella di prima. `/foto/{id}/{n}/{taglia}` manda la misura chiesta con `SendFile`; le pagine
   usano la miniatura negli elenchi e nel carrello, la media nella scheda, la grande nell'ingrandimento.
 

@@ -21,7 +21,8 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   accettato e riempito di grigio: ora è rifiutato.
 - Confronto con Pillow (stessa riduzione a media): differenza media sotto 1,5 su 255 per canale, in tutti
   i formati; l'immagine senza perdita esce identica.
-- Bottega: tre misure per foto (160, 600, 1200), sempre JPEG, originale non tenuto;
+- Bottega: tre misure per foto (160, 600, 1200), sempre JPEG; l'originale si tiene ma non si serve (scelta
+  dell'utente: senza, per cambiare misure le foto andrebbero ricaricate tutte);
   `/foto/{id}/{n}/{taglia}`; le pagine usano la misura adatta; foto non quadrate ritagliate dal CSS
   (`object-fit`). Guardata la scheda di un prodotto con una foto caricata in un'istantanea.
 - Verifiche: 103 test (nuovo `Images`, con immagini di prova in `tests/immagini/`) sui due interpreti,

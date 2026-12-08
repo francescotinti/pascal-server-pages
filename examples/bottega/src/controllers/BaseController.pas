@@ -35,7 +35,7 @@ type
     function Metti(Id, Quanti: Integer; Somma: Boolean): string;
     { La foto caricata dall'amministrazione per quel prodotto, in una delle sue misure (mini,
       media, grande): il nome del file ('' se non c'è, e allora vale quella disegnata), e
-      toglierla, in tutte le misure. }
+      toglierla, in tutte le misure e con l'originale. }
     function FotoCaricata(Id: Integer; const Taglia: string): string;
     function TogliFoto(Id: Integer): Boolean;
   public
@@ -157,6 +157,8 @@ begin
   Result := False;
   for Indice := 0 to High(TAGLIE_FOTO) do
     Result := DeleteUpload(NomeFoto(Id, TAGLIE_FOTO[Indice])) or Result;
+  for Indice := 0 to High(ESTENSIONI_FOTO) do
+    Result := DeleteUpload(NomeOriginale(Id, ESTENSIONI_FOTO[Indice])) or Result;
 end;
 
 function TBottegaController.Metti(Id, Quanti: Integer; Somma: Boolean): string;

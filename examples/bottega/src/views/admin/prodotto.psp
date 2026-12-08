@@ -21,7 +21,7 @@
       <input type="hidden" name="azione" value="foto">
       <p class="campo"><label for="foto">Nuova foto (JPEG, PNG o WebP)</label>
         <input type="file" id="foto" name="foto" accept="image/jpeg,image/png,image/webp" required></p>
-      <p class="nota">Viene salvata in tre misure (160, 600 e 1200 punti), senza i dati della fotocamera.</p>
+      <p class="nota">Il negozio mostra tre copie ridotte (160, 600 e 1200 punti), senza i dati della fotocamera; l’originale resta sul server, non visibile.</p>
       <p><button>Carica</button></p>
     </form>
     <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">

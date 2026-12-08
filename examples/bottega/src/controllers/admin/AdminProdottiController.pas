@@ -156,7 +156,7 @@ begin
   if FileCount = 1 then
     { il tipo vero, dai primi byte del file: quello dichiarato dal browser non conta }
     Tipo := FileKind(1);
-  if (Tipo <> 'image/jpeg') and (Tipo <> 'image/png') and (Tipo <> 'image/webp') then
+  if EstensioneFoto(Tipo) = '' then
     Flash('avviso', 'Scegli una foto JPEG, PNG o WebP.')
   else if (FileImageWidth(1) < LATO_MINIMO) or (FileImageHeight(1) < LATO_MINIMO) then
     Flash('avviso', Format('La foto è troppo piccola: servono almeno %d punti per lato.', [LATO_MINIMO]))
@@ -169,7 +169,9 @@ begin
     if Salvata then
     begin
       TogliFoto(Prodotto.Id);
-      { l'originale non si tiene: tre copie ridotte, riscritte come JPEG }
+      { l'originale si tiene, ma nessun indirizzo lo serve (ha ancora i dati della fotocamera):
+        serve a rifare le misure; al negozio vanno tre copie ridotte, riscritte come JPEG }
+      Salvata := SaveFile(1, NomeOriginale(Prodotto.Id, EstensioneFoto(Tipo)));
       for Indice := 0 to High(TAGLIE_FOTO) do
         Salvata := SaveImage(1, NomeFoto(Prodotto.Id, TAGLIE_FOTO[Indice]), LATI_FOTO[Indice], LATI_FOTO[Indice]) and Salvata;
     end;
