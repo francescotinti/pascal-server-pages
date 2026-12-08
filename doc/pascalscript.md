@@ -58,7 +58,8 @@ l'indirizzo del sito dalla richiesta.
 - `src/psppassword.pas` — impronte delle parole d'ordine: PBKDF2-HMAC-SHA1, 600000 giri, sale di 16 byte,
   formato `pbkdf2-sha1$giri$sale$impronta`; confronto a tempo costante. Nelle pagine `PasswordHash`,
   `PasswordCheck`. Nella stessa unità i token monouso: `Server.RandomToken` (32 byte da `/dev/urandom`, 64
-  cifre esadecimali) e `Server.TokenHash` (SHA-1 in esadecimale, per conservarli; non per le parole d'ordine).
+  cifre esadecimali) e `Server.TokenHash` (SHA-256 in esadecimale, per conservarli; non per le parole d'ordine: è veloce). FPC
+  3.2.2 non ha SHA-256: `PspSha256Hex` è scritta lì, provata sui vettori di FIPS 180-4.
 - `src/pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` — per i siti con controller: modulo con
   validazione, tabella ordinabile a pagine, base dei DAO, JSON (sopra `fpjson` di FPC). Vedi `OGGETTI.md`.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.

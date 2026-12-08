@@ -4169,20 +4169,23 @@ begin
     AssertEquals('[https://negozio.example]', Resp.Body);
     AssertEquals('[https://negozio.example]', PageWithSession('[<%= Server.PublicUrl %>]'));
     FEngine.PublicUrl := '';
-    { --- token monouso: 64 cifre esadecimali ogni volta diverse; l'impronta è quella dell'RFC 3174 }
+    { --- token monouso: 64 cifre esadecimali ogni volta diverse; l'impronta è SHA-256 (vettori di FIPS 180-4) }
     Go('GET', ['fa=token'], []);
-    AssertEquals(64 + 1 + 40, Length(Resp.Body));
-    AssertEquals('a9993e364706816aba3e25717850c26c9cd0d89d', Copy(Resp.Body, 66, 40));
+    AssertEquals(64 + 1 + 64, Length(Resp.Body));
+    AssertEquals('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', Copy(Resp.Body, 66, 64));
+    AssertEquals('248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
+      PspSha256Hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'));
+    AssertEquals('cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0', PspSha256Hex(StringOfChar('a', 1000000)));
     Gettone := Copy(Resp.Body, 1, 64);
     for Server := 1 to 64 do
       AssertTrue('cifra esadecimale minuscola', Gettone[Server] in ['0'..'9', 'a'..'f']);
     Go('GET', ['fa=token'], []);
     AssertTrue('due token non sono uguali', Gettone <> Copy(Resp.Body, 1, 64));
     Gettone := PageWithSession('<%= Server.RandomToken %>|<%= Server.RandomToken %>|<%= Server.TokenHash(''abc'') %>|<%= Server.TokenHash('''') %>');
-    AssertEquals(64 + 1 + 64 + 1 + 40 + 1 + 40, Length(Gettone));
+    AssertEquals(64 + 1 + 64 + 1 + 64 + 1 + 64, Length(Gettone));
     AssertTrue(Copy(Gettone, 1, 64) <> Copy(Gettone, 66, 64));
-    AssertEquals('a9993e364706816aba3e25717850c26c9cd0d89d|da39a3ee5e6b4b0d3255bfef95601890afd80709', Copy(Gettone, 131, 81));
-    AssertEquals(PspTokenHash('abc'), Copy(Gettone, 131, 40));
+    AssertEquals('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad|e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', Copy(Gettone, 131, 129));
+    AssertEquals(PspTokenHash('abc'), Copy(Gettone, 131, 64));
     { --- limite ai tentativi: conto del server, finestra fissa, con un orologio finto }
     FEngine.RateLimiter.ClockOverride := 1000000;
     Go('GET', ['fa=limite'], []);

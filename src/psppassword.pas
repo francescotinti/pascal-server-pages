@@ -35,10 +35,12 @@ function PspPbkdf2Sha1(const Password, Salt: string; Rounds: Integer): string;
   un indirizzo): 32 byte dal sistema, 64 cifre esadecimali. }
 function PspRandomToken: string;
 { L'impronta con cui conservare un token: nella base va questa, non il token, così chi legge la
-  base non può usare i collegamenti ancora validi. SHA-1 in esadecimale: per un segreto casuale
-  di 256 bit basta che non si torni indietro dall'impronta, e non serve un calcolo lento come per
-  le parole d'ordine. Non usarla per una parola scelta da una persona. }
+  base non può usare i collegamenti ancora validi. SHA-256 in esadecimale (64 cifre): un calcolo
+  veloce, giusto per un segreto casuale lungo. Non usarla per una parola scelta da una persona:
+  per quelle c'è PspPasswordHash, che è lento apposta. }
 function PspTokenHash(const Token: string): string;
+{ SHA-256 (FIPS 180-4) in esadecimale minuscolo. Scritta qui perché FPC 3.2.2 non ne ha una. }
+function PspSha256Hex(const Data: string): string;
 
 implementation
 
@@ -152,9 +154,77 @@ begin
   end;
 end;
 
+function PspSha256Hex(const Data: string): string;
+const
+  RoundConstants: array[0..63] of LongWord = (
+    $428a2f98, $71374491, $b5c0fbcf, $e9b5dba5, $3956c25b, $59f111f1, $923f82a4, $ab1c5ed5,
+    $d807aa98, $12835b01, $243185be, $550c7dc3, $72be5d74, $80deb1fe, $9bdc06a7, $c19bf174,
+    $e49b69c1, $efbe4786, $0fc19dc6, $240ca1cc, $2de92c6f, $4a7484aa, $5cb0a9dc, $76f988da,
+    $983e5152, $a831c66d, $b00327c8, $bf597fc7, $c6e00bf3, $d5a79147, $06ca6351, $14292967,
+    $27b70a85, $2e1b2138, $4d2c6dfc, $53380d13, $650a7354, $766a0abb, $81c2c92e, $92722c85,
+    $a2bfe8a1, $a81a664b, $c24b8b70, $c76c51a3, $d192e819, $d6990624, $f40e3585, $106aa070,
+    $19a4c116, $1e376c08, $2748774c, $34b0bcb5, $391c0cb3, $4ed8aa4a, $5b9cca4f, $682e6ff3,
+    $748f82ee, $78a5636f, $84c87814, $8cc70208, $90befffa, $a4506ceb, $bef9a3f7, $c67178f2);
+var
+  State, Working: array[0..7] of LongWord;
+  Schedule: array[0..63] of LongWord;
+  Padded: string;
+  BitLength: QWord;
+  BlockStart, Step, Index: Integer;
+  Small0, Small1, Big0, Big1, Choice, Majority, First, Second: LongWord;
+begin
+  State[0] := $6a09e667; State[1] := $bb67ae85; State[2] := $3c6ef372; State[3] := $a54ff53a;
+  State[4] := $510e527f; State[5] := $9b05688c; State[6] := $1f83d9ab; State[7] := $5be0cd19;
+  { il messaggio, un bit a uno, zeri fino a 56 byte nel blocco, la lunghezza in bit su 8 byte }
+  Padded := Data + #$80;
+  while Length(Padded) mod 64 <> 56 do
+    Padded := Padded + #0;
+  BitLength := QWord(Length(Data)) * 8;
+  for Index := 7 downto 0 do
+    Padded := Padded + Chr((BitLength shr (8 * Index)) and $FF);
+{$push}{$Q-}{$R-}
+  BlockStart := 1;
+  while BlockStart <= Length(Padded) do
+  begin
+    for Step := 0 to 15 do
+      Schedule[Step] := (LongWord(Ord(Padded[BlockStart + 4 * Step])) shl 24) or
+        (LongWord(Ord(Padded[BlockStart + 4 * Step + 1])) shl 16) or
+        (LongWord(Ord(Padded[BlockStart + 4 * Step + 2])) shl 8) or
+        LongWord(Ord(Padded[BlockStart + 4 * Step + 3]));
+    for Step := 16 to 63 do
+    begin
+      Small0 := RorDWord(Schedule[Step - 15], 7) xor RorDWord(Schedule[Step - 15], 18) xor (Schedule[Step - 15] shr 3);
+      Small1 := RorDWord(Schedule[Step - 2], 17) xor RorDWord(Schedule[Step - 2], 19) xor (Schedule[Step - 2] shr 10);
+      Schedule[Step] := Schedule[Step - 16] + Small0 + Schedule[Step - 7] + Small1;
+    end;
+    for Index := 0 to 7 do
+      Working[Index] := State[Index];
+    for Step := 0 to 63 do
+    begin
+      Big1 := RorDWord(Working[4], 6) xor RorDWord(Working[4], 11) xor RorDWord(Working[4], 25);
+      Choice := (Working[4] and Working[5]) xor ((not Working[4]) and Working[6]);
+      First := Working[7] + Big1 + Choice + RoundConstants[Step] + Schedule[Step];
+      Big0 := RorDWord(Working[0], 2) xor RorDWord(Working[0], 13) xor RorDWord(Working[0], 22);
+      Majority := (Working[0] and Working[1]) xor (Working[0] and Working[2]) xor (Working[1] and Working[2]);
+      Second := Big0 + Majority;
+      Working[7] := Working[6]; Working[6] := Working[5]; Working[5] := Working[4];
+      Working[4] := Working[3] + First;
+      Working[3] := Working[2]; Working[2] := Working[1]; Working[1] := Working[0];
+      Working[0] := First + Second;
+    end;
+    for Index := 0 to 7 do
+      State[Index] := State[Index] + Working[Index];
+    Inc(BlockStart, 64);
+  end;
+{$pop}
+  Result := '';
+  for Index := 0 to 7 do
+    Result := Result + LowerCase(IntToHex(State[Index], 8));
+end;
+
 function PspTokenHash(const Token: string): string;
 begin
-  Result := SHA1Print(SHA1String(Token));
+  Result := PspSha256Hex(Token);
 end;
 
 function RandomSalt: string;

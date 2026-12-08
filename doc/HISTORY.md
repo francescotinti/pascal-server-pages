@@ -5,8 +5,10 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 ## 2026-12-08 — bottega: recupero della parola per posta
 
 - Motore: `Server.RandomToken` (32 byte da `/dev/urandom`, 64 cifre esadecimali) e `Server.TokenHash`;
-  gli stessi metodi nei controller. L'impronta è SHA-1 e non SHA-256 come nel piano: FPC 3.2.2 non ha
-  un'unità SHA-256, e per un segreto casuale di 256 bit basta che dall'impronta non si torni al token.
+  gli stessi metodi nei controller. L'impronta è SHA-256, come nel piano. Una prima versione, pubblicata
+  per pochi minuti, usava SHA-1 perché FPC 3.2.2 non ha un'unità SHA-256: per un token casuale bastava, ma
+  la funzione è pubblica e qualcuno potrebbe usarla per altro. Ora `PspSha256Hex` è scritta in
+  `psppassword.pas` e provata sui vettori di FIPS 180-4 (anche un milione di «a»).
 - Bottega: `utenti.email` (unica, facoltativa) e `utenti.versione`; tabella `recuperi` con la sola impronta.
   `/admin/recupera` dà la stessa risposta che l'utente esista o no (da lì non si impara chi è registrato);
   limite di 5 richieste per indirizzo e 3 per nome ogni quarto d'ora. `/admin/reimposta/{token}`: 30 minuti,
