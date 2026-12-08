@@ -106,6 +106,9 @@ Dentro un metodo o una proprietà chiamati da una pagina, `TPspBean` offre (meto
   esecuzione: l'istruzione che la pagina sta scorrendo non viene toccata; le transazioni della pagina e
   degli oggetti sono distinte; alla fine della pagina si chiude da sé. I valori vanno sempre come parametri
   (`Db.Param`), mai incollati nell'SQL. I nomi delle basi sono quelli di `--db`.
+- **Regola pratica:** le scritture che devono riuscire o fallire insieme si fanno tutte dalla pagina oppure
+  tutte dall'oggetto. Esempio di ciò che non va: la pagina apre una transazione e salva l'ordine, l'oggetto
+  scala il magazzino; se la pagina annulla, il magazzino resta scalato.
 - Valgono anche per un oggetto condiviso (`AddShared`): vede la pagina del thread che lo sta chiamando.
 - Fuori da una chiamata di pagina (per esempio nel costruttore di un oggetto condiviso, creato prima del
   server) sollevano un'eccezione.
