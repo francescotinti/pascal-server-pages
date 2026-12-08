@@ -37,14 +37,20 @@ type
 implementation
 
 uses
-  SysUtils, Contnrs, psptable, pspdao, psppassword, ModelBase, OpzioniModel;
+  SysUtils, Contnrs, psptable, pspdao, pspmail, psppassword, ModelBase, OpzioniModel, AdminGuard;
 
 const
   PAROLA_CORTA = 'Almeno 10 caratteri.';
 
-function ParolaAccettabile(const Parola: string): Boolean;
+{ L'indirizzo di posta scritto in un modulo, in minuscolo; '' è ammesso (nessun indirizzo).
+  Falso, con l'errore nel modulo, se non è un indirizzo. }
+function LeggiEmail(Modulo: TPspForm; out Email: string): Boolean;
 begin
-  Result := (Length(Parola) >= PAROLA_MINIMA) and (Length(Parola) <= 200);
+  Email := LowerCase(Trim(Modulo.Value('email')));
+  Modulo.SetValue('email', Email);
+  Result := (Email = '') or ((Length(Email) <= 120) and PspIsEmail(Email));
+  if not Result then
+    Modulo.Reject('email', 'Non è un indirizzo di posta.');
 end;
 
 procedure TAdminUtentiController.Get;
@@ -126,6 +132,7 @@ begin
     Modulo.SetValue('nome', Altro.Nome);
     Modulo.SetValue('ruolo', Altro.Ruolo);
     Modulo.SetValue('attivo', IntToStr(Ord(Altro.Attivo)));
+    Modulo.SetValue('email', Altro.Email);
     MostraModulo('Utente ' + Altro.Nome);
   finally
     Altro.Free;
@@ -156,9 +163,11 @@ end;
 
 procedure TAdminUtenteController.Crea(Modulo: TPspForm);
 var
-  Nome: string;
+  Nome, Email, Esito: string;
+  Nuovo: TUtente;
 begin
-  Modulo.Bind(['nome', 'ruolo']);
+  Modulo.Bind(['nome', 'ruolo', 'email']);
+  LeggiEmail(Modulo, Email);
   Modulo.SetValue('id', 'nuovo');
   Modulo.SetValue('attivo', '1');
   Nome := LowerCase(Trim(Modulo.Value('nome')));
@@ -181,17 +190,29 @@ begin
     MostraModulo('Nuovo utente');
     Exit;
   end;
+  Esito := 'Utente ' + Nome + ' creato.';
+  if Email <> '' then
+  begin
+    Nuovo := TUtente.Create;
+    try
+      if Utenti.PerNome(Nome, Nuovo) and not Utenti.ImpostaEmail(Nuovo.Id, Email) then
+        Esito := 'Utente ' + Nome + ' creato, ma senza indirizzo di posta: quello scritto è già di un altro utente.';
+    finally
+      Nuovo.Free;
+    end;
+  end;
   Registra('utente.creato', Nome, 'ruolo ' + Modulo.Value('ruolo'));
-  Flash('avviso', 'Utente ' + Nome + ' creato.');
+  Flash('avviso', Esito);
   Redirect('/admin/utenti');
 end;
 
 procedure TAdminUtenteController.Modifica(Modulo: TPspForm; Altro: TUtente);
 var
-  Ruolo, Parola: string;
+  Ruolo, Parola, Email: string;
   Attivo, PerdeIlComando: Boolean;
 begin
-  Modulo.Bind(['ruolo']);
+  Modulo.Bind(['ruolo', 'email']);
+  LeggiEmail(Modulo, Email);
   Attivo := Form('attivo') = '1';
   Modulo.SetValue('id', IntToStr(Altro.Id));
   Modulo.SetValue('nome', Altro.Nome);
@@ -206,6 +227,13 @@ begin
     Modulo.Reject('ruolo', 'Deve restare almeno un amministratore attivo.');
   if (Parola <> '') and not ParolaAccettabile(Parola) then
     Modulo.Reject('parola', PAROLA_CORTA);
+  if Modulo.Valid and (Email <> Altro.Email) then
+  begin
+    if Utenti.ImpostaEmail(Altro.Id, Email) then
+      Registra('utente.modificato', Altro.Nome, 'indirizzo di posta cambiato')
+    else
+      Modulo.Reject('email', 'Questo indirizzo è già di un altro utente.');
+  end;
   if not Modulo.Valid then
   begin
     MostraModulo('Utente ' + Altro.Nome);
@@ -230,21 +258,35 @@ end;
 
 procedure TAdminProfiloController.Get;
 begin
+  TPspForm(Bean('Modulo')).SetValue('email', Chi.Email);
   Mostra('Il tuo profilo', 'admin/profilo');
 end;
 
+{ Due moduli, tutti e due con la parola attuale: cambiare la parola, oppure (azione=email)
+  l'indirizzo a cui arriva il collegamento per recuperarla. }
 procedure TAdminProfiloController.Post;
 var
   Modulo: TPspForm;
-  Chiave: string;
+  Chiave, Email: string;
+  CambiaEmail: Boolean;
 begin
   Modulo := TPspForm(Bean('Modulo'));
+  CambiaEmail := Form('azione') = 'email';
+  Modulo.Bind(['email']);
+  if not CambiaEmail then
+    Modulo.SetValue('email', Chi.Email);
+  Email := '';
   { anche chi è già dentro non può provare la parola attuale all'infinito (una sessione rubata) }
   Chiave := 'admin-profilo:' + IntToStr(Chi.Id);
   if not RateLimit(Chiave, 5, 300) then
     Modulo.Reject('attuale', 'Troppi tentativi: riprova fra qualche minuto.')
   else if not PspPasswordCheck(Form('attuale'), Chi.Impronta) then
     Modulo.Reject('attuale', 'La parola attuale non è questa.')
+  else if CambiaEmail then
+  begin
+    if LeggiEmail(Modulo, Email) and not Utenti.ImpostaEmail(Chi.Id, Email) then
+      Modulo.Reject('email', 'Questo indirizzo è già di un altro utente.');
+  end
   else
   begin
     if not ParolaAccettabile(Form('nuova')) then
@@ -254,13 +296,24 @@ begin
   end;
   if not Modulo.Valid then
   begin
+    Modulo.SetValue('azione', Form('azione'));
     Mostra('Il tuo profilo', 'admin/profilo');
+    Exit;
+  end;
+  RateClear(Chiave);
+  if CambiaEmail then
+  begin
+    Registra('utente.modificato', Chi.Nome, 'indirizzo di posta cambiato dal profilo');
+    Flash('avviso', 'Indirizzo di posta salvato.');
+    Redirect('/admin/profilo');
     Exit;
   end;
   Utenti.CambiaParola(Chi.Id, PspPasswordHash(Form('nuova')));
   Registra('utente.parola', Chi.Nome, 'cambiata dal profilo');
-  RateClear(Chiave);
+  { la versione è cresciuta: le altre sessioni di questo utente sono fuori, questa resta }
+  Utenti.PerId(Chi.Id, Chi);
   RenewSession;
+  SetSession(SESSIONE_VERSIONE, IntToStr(Chi.Versione));
   Flash('avviso', 'Parola d’ordine cambiata.');
   Redirect('/admin/profilo');
 end;

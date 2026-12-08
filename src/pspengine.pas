@@ -1132,6 +1132,8 @@ type
     function SendMail(const ToAddr, Subject, Body: string): Boolean;
     function MailEnabled: Boolean;
     function PublicUrl: string;
+    function RandomToken: string;
+    function TokenHash(const Token: string): string;
   end;
 
   TScriptSession = class(TScriptObject)
@@ -1852,6 +1854,18 @@ end;
 
 { Vero se chi ha avviato il server ha configurato la posta: una pagina può così fare a meno
   della conferma via email dove la posta non c'è (in sviluppo). }
+{ Server.RandomToken: un segreto casuale di 64 cifre esadecimali, per un collegamento che vale
+  una volta. Server.TokenHash: l'impronta con cui conservarlo nella base al posto del token. }
+function TScriptServer.RandomToken: string;
+begin
+  Result := PspRandomToken;
+end;
+
+function TScriptServer.TokenHash(const Token: string): string;
+begin
+  Result := PspTokenHash(Token);
+end;
+
 procedure TPspEngine.SetPublicUrl(const Value: string);
 begin
   if Trim(Value) = '' then
@@ -2754,6 +2768,8 @@ begin
   C.RegisterMethod('function SendMail(const ToAddr, Subject, Body: string): Boolean');
   C.RegisterMethod('function MailEnabled: Boolean');
   C.RegisterMethod('function PublicUrl: string');
+  C.RegisterMethod('function RandomToken: string');
+  C.RegisterMethod('function TokenHash(const Token: string): string');
 
   C := Sender.AddClassN(nil, 'TPspSession');
   C.RegisterMethod('procedure Abandon');
@@ -2879,6 +2895,8 @@ begin
   C.RegisterMethod(@TScriptServer.SendMail, 'SENDMAIL');
   C.RegisterMethod(@TScriptServer.MailEnabled, 'MAILENABLED');
   C.RegisterMethod(@TScriptServer.PublicUrl, 'PUBLICURL');
+  C.RegisterMethod(@TScriptServer.RandomToken, 'RANDOMTOKEN');
+  C.RegisterMethod(@TScriptServer.TokenHash, 'TOKENHASH');
 
   C := Result.Add2(TScriptSession, 'TPSPSESSION');
   C.RegisterMethod(@TScriptSession.Abandon, 'ABANDON');

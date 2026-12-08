@@ -98,6 +98,7 @@ begin
     { identificativo di sessione nuovo: quello di prima dell'accesso non vale più }
     RenewSession;
     SetSession(SESSIONE_ADMIN, IntToStr(Chi.Id));
+    SetSession(SESSIONE_VERSIONE, IntToStr(Chi.Versione));
     Utenti.SegnaAccesso(Chi.Id);
     Registra('accesso.riuscito', '', '');
     Redirect(CasaDelRuolo(Chi.Ruolo));

@@ -118,6 +118,8 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 | `Server.SendMail(a, oggetto, testo)` | manda un messaggio di posta, vedi «Mandare posta» |
 | `Server.MailEnabled` | vero se il server ha la posta configurata |
 | `Server.PublicUrl` | come si chiama il sito da fuori (`https://negozio.example`, senza barra finale), o `''` se chi avvia il server non l'ha detto (`--public-url`): per i collegamenti assoluti nella posta, la sitemap, `rel="canonical"`. Non usare `Host` della richiesta: lo scrive il visitatore |
+| `Server.RandomToken` | un segreto casuale di 64 cifre esadecimali, ogni volta diverso: per un collegamento che vale una volta (recupero della parola, conferma di un indirizzo) |
+| `Server.TokenHash(token)` | l'impronta con cui conservare quel token nella base al posto suo (40 cifre esadecimali): chi legge la base non può usare i collegamenti ancora validi. Non è per le parole d'ordine: per quelle c'è `PasswordHash` |
 | `Server.Route(modello, pagina)` | solo in `global.psp`, vedi «Indirizzi con parametri» |
 
 ### Session — dati di un visitatore

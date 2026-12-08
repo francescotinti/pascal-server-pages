@@ -6,6 +6,7 @@
   <p class="campo"><label for="parola">Parola d’ordine</label>
     <input type="password" id="parola" name="parola" autocomplete="current-password"<% if Modulo.Error('parola') <> '' then Write(' aria-invalid="true"'); %>>
 <% if Modulo.Error('parola') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('parola')) %></span><% end; %></p>
-  <p><button class="primario">Entra</button></p>
+  <p><button class="primario">Entra</button>
+<% if Server.MailEnabled and (Server.PublicUrl <> '') then begin %> <a href="admin/recupera">Parola dimenticata?</a><% end; %></p>
 </form>
 <!--#include file="../parti/piede.inc"-->

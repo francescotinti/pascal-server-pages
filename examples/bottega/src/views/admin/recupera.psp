@@ -1,0 +1,14 @@
+<!--#include file="../parti/testa.inc"-->
+<h1>Parola dimenticata</h1>
+<% if Modulo.Value('disponibile') = '1' then begin %>
+<p class="nota">Scrivi il tuo nome nell’area riservata, o l’indirizzo di posta che vi hai registrato: ti mandiamo un collegamento per scegliere una parola nuova.</p>
+<form method="post" action="admin/recupera" class="stretto">
+  <% CampoToken; %>
+  <% Campo('chi', 'Nome o indirizzo di posta', 'text'); %>
+  <p><button class="primario">Manda il collegamento</button> <a href="admin/entra">Torna all’accesso</a></p>
+</form>
+<% end else begin %>
+<p>Su questo sito il recupero per posta non è configurato: chiedi a un amministratore di darti una parola nuova.</p>
+<p><a href="admin/entra">Torna all’accesso</a></p>
+<% end; %>
+<!--#include file="../parti/piede.inc"-->

@@ -15,6 +15,7 @@
 <% end; %>
     </select>
 <% if Modulo.Error('ruolo') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('ruolo')) %></span><% end; %></p>
+  <% Campo('email', 'Indirizzo di posta, per recuperare la parola (facoltativo)', 'email'); %>
 <% if Modulo.Value('id') = 'nuovo' then begin %>
   <% CampoParola('parola', 'Parola d’ordine (almeno 10 caratteri)', 'new-password'); %>
   <p><button class="primario">Crea</button></p>

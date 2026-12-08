@@ -166,6 +166,10 @@ type
     function MailEnabled: Boolean;
     { L'indirizzo pubblico del sito (--public-url), senza barra finale; '' se non è stato dato. }
     function PublicUrl: string;
+    { Un segreto casuale per un collegamento che vale una volta, e l'impronta con cui conservarlo
+      nella base al posto suo: come Server.RandomToken e Server.TokenHash nelle pagine. }
+    function RandomToken: string;
+    function TokenHash(const Token: string): string;
     function FileCount: Integer;
     function FileField(Index: Integer): string;
     function FileName(Index: Integer): string;
@@ -298,6 +302,9 @@ procedure PspSetCurrentPage(Access: TPspPageAccess);
 function PspBeans: TPspBeanRegistry;
 
 implementation
+
+uses
+  psppassword;
 
 type
   TMember = class
@@ -484,6 +491,16 @@ end;
 function TPspController.SendMail(const ToAddr, Subject, Body: string): Boolean;
 begin
   Result := NeedPage.SendMail(ToAddr, Subject, Body);
+end;
+
+function TPspController.RandomToken: string;
+begin
+  Result := PspRandomToken;
+end;
+
+function TPspController.TokenHash(const Token: string): string;
+begin
+  Result := PspTokenHash(Token);
 end;
 
 function TPspController.PublicUrl: string;

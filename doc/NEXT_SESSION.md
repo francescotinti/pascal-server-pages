@@ -12,6 +12,8 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    provarli a mano. Foto: provare a mano con foto vere di telefono
    (orientamento, colori) e guardare le miniature quadrate nel negozio. Catalogo (`/admin/prodotti/nuovo`,
    `/admin/categorie`, più foto con ordine): verificato con `prova.sh` e istantanee, da provare a mano.
+   Registro (`/admin/registro`) e recupero della parola (`/admin/recupera`): solo `prova.sh`, con la posta
+   in una cartella; da provare a mano con un relay vero.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.
 6. Codice all'avvio di ogni sessione.
@@ -22,6 +24,6 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

@@ -20,8 +20,8 @@ type
 
   TUtente = class(TPspBean, IUtente)
   private
-    FId: Integer;
-    FNome, FRuolo, FCreato, FUltimoAccesso, FImpronta: string;
+    FId, FVersione: Integer;
+    FNome, FRuolo, FCreato, FUltimoAccesso, FImpronta, FEmail: string;
     FAttivo, FPermesso: Boolean;
   public
     procedure Svuota;
@@ -32,12 +32,16 @@ type
     property Permesso: Boolean read FPermesso write FPermesso;
     property Creato: string read FCreato write FCreato;
     property UltimoAccesso: string read FUltimoAccesso write FUltimoAccesso;
+    { cresce a ogni cambio di parola: una sessione aperta con un numero diverso non vale più }
+    property Versione: Integer read FVersione write FVersione;
   published
     { Zona è un pezzo dell'area riservata: ordini, prodotti, utenti. }
     function Puo(const Zona: string): Boolean;
     property Id: Integer read FId write FId;
     property Nome: string read FNome write FNome;
     property Ruolo: string read FRuolo write FRuolo;
+    { dove mandargli il collegamento per una parola nuova; '' se non l'ha dato }
+    property Email: string read FEmail write FEmail;
   end;
 
 implementation
@@ -51,6 +55,8 @@ begin
   FNome := '';
   FRuolo := '';
   FImpronta := '';
+  FEmail := '';
+  FVersione := 0;
   FAttivo := False;
   FPermesso := False;
 end;

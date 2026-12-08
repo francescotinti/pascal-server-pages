@@ -206,6 +206,7 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 | `OnError(E)` | chiamata se `Get`/`Post` sollevano un'eccezione: se restituisce `True` la risposta è quella che ha preparato; scritta nella classe base vale per tutto il sito |
 | `SendMail(A, Oggetto, Testo)`, `MailEnabled` | come `Server.SendMail` nelle pagine (stessi limiti) |
 | `PublicUrl` | l'indirizzo pubblico del sito (`--public-url`), senza barra finale; `''` se non dato |
+| `RandomToken`, `TokenHash(Token)` | un segreto casuale per un collegamento monouso, e l'impronta con cui conservarlo nella base |
 | `SaveImageCropped(N, Nome, Larghezza, Altezza)`, `ResizeUpload(Origine, Nome, Larghezza, Altezza)`, `ResizeUploadCropped(...)`, `UploadKind(Nome)`, `UploadImageWidth(Nome)`, `UploadImageHeight(Nome)` | ritaglio alla proporzione chiesta; le stesse riduzioni da un file già salvato; tipo e misure di un file già salvato |
 | `FileKind(N)`, `FileImageWidth(N)`, `FileImageHeight(N)`, `SaveImage(N, Nome, Larghezza, Altezza)` | il tipo vero del file dai suoi primi byte, le misure dell'immagine, e il salvataggio ridotto come `.jpg` o `.png` (vedi `MANUALE.md`, «Foto caricate») |
 | `FileCount`, `FileField(N)`, `FileName(N)`, `FileType(N)`, `FileSize(N)`, `SaveFile(N, Nome)` | i file caricati, come in `Request` (N da 1; `FileName` è già ripulito) |
@@ -336,6 +337,14 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   `BOTTEGA_ADMIN_PASSWORD`, almeno 10 caratteri) quando la tabella è vuota; poi l'ambiente non conta più.
   Senza utenti e senza ambiente `/admin` dà 404. Parola dimenticata: un avvio con `BOTTEGA_ADMIN_RESET=1`
   e le due variabili ricrea quell'amministratore, o lo riporta attivo, con quella parola (poi va tolta).
+- **Recupero per posta** (`AdminRecuperoController`, `RecuperoDao`): «Parola dimenticata?» compare in
+  `/admin/entra` solo se il server ha posta e `--public-url`. `/admin/recupera` risponde allo stesso modo che
+  l'utente esista o no, e ha un limite per indirizzo e per nome chiesto; se l'utente ha registrato un indirizzo
+  (dal profilo, con la parola attuale, o da `/admin/utenti/{id}`) parte una lettera con
+  `/admin/reimposta/<token>`, valido 30 minuti e una volta. Nella base c'è solo l'impronta del token.
+- **Sessioni e parola**: `utenti.versione` cresce a ogni cambio di parola (profilo, amministratore, recupero,
+  ambiente) e la sessione porta quella dell'accesso: la guardia le confronta, così un cambio di parola chiude
+  le altre sessioni di quell'utente.
 - **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti, categorie e foto,
   `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente

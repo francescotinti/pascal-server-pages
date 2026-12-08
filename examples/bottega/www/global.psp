@@ -203,6 +203,18 @@ end;
     Sql('alter table prodotti add column slug text');
     Sql('alter table prodotti add column indirizzo text');
   end;
+  { Recupero della parola per posta: l'indirizzo di ogni utente (facoltativo, unico), un numero che
+    cresce a ogni cambio di parola (le sessioni aperte con quella di prima non valgono più), e i
+    collegamenti monouso mandati, di cui si tiene solo l'impronta. }
+  DB.Prepare(BASE, 'select count(*) as n from pragma_table_info(:t) where name = :c');
+  DB.Param('t', 'utenti'); DB.Param('c', 'email');
+  if DB.FieldInt('n') = 0 then
+  begin
+    Sql('alter table utenti add column email text');
+    Sql('alter table utenti add column versione integer');
+  end;
+  Sql('create unique index if not exists utenti_email on utenti (email)');
+  Sql('create table if not exists recuperi (id integer primary key, utente_id integer, impronta text unique, scade text, usato integer)');
   { Un prodotto non si cancella: si toglie dalla vendita. Quelli di prima sono tutti in vendita. }
   DB.Prepare(BASE, 'select count(*) as n from pragma_table_info(:t) where name = :c');
   DB.Param('t', 'prodotti'); DB.Param('c', 'in_vendita');

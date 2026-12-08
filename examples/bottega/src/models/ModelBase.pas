@@ -45,6 +45,8 @@ function RuoloPuo(const Ruolo, Zona: string): Boolean;
 function CasaDelRuolo(const Ruolo: string): string;
 { Da 3 a 40 fra lettere minuscole, cifre, punto e trattino. }
 function NomeUtenteValido(const Nome: string): Boolean;
+{ Una parola d'ordine che si può accettare: da PAROLA_MINIMA a 200 caratteri. }
+function ParolaAccettabile(const Parola: string): Boolean;
 function Html(const Testo: string): string;
 { 1234 → «12,34», per un campo da modificare. }
 function EuroSemplice(Centesimi: Integer): string;
@@ -74,6 +76,11 @@ function Supplemento(const Modo: string): Integer;
 function NomeZona(const Zona: string): string;
 
 implementation
+
+function ParolaAccettabile(const Parola: string): Boolean;
+begin
+  Result := (Length(Parola) >= PAROLA_MINIMA) and (Length(Parola) <= 200);
+end;
 
 function Html(const Testo: string): string;
 begin

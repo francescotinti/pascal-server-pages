@@ -3598,6 +3598,8 @@ begin
       Ord(SaveImageCropped(1, 'caricata-quadra.jpg', 40, 40))]))
   else if Fa = 'pubblico' then
     Write('[' + PublicUrl + ']')
+  else if Fa = 'token' then
+    Write(RandomToken + '|' + TokenHash('abc'))
   else if Fa = 'limite' then
   begin
     { tre tentativi ogni dieci secondi; ?azzera= ricomincia }
@@ -3965,7 +3967,7 @@ procedure TEngineTest.ControllerAdditions;
 var
   Req: TPspRequest;
   Resp: TPspResponse;
-  Sessione, Zona, Vecchia, Impronta: string;
+  Sessione, Zona, Vecchia, Impronta, Gettone: string;
 
   function HexOf(const Bytes: string): string;
   var
@@ -4167,6 +4169,20 @@ begin
     AssertEquals('[https://negozio.example]', Resp.Body);
     AssertEquals('[https://negozio.example]', PageWithSession('[<%= Server.PublicUrl %>]'));
     FEngine.PublicUrl := '';
+    { --- token monouso: 64 cifre esadecimali ogni volta diverse; l'impronta è quella dell'RFC 3174 }
+    Go('GET', ['fa=token'], []);
+    AssertEquals(64 + 1 + 40, Length(Resp.Body));
+    AssertEquals('a9993e364706816aba3e25717850c26c9cd0d89d', Copy(Resp.Body, 66, 40));
+    Gettone := Copy(Resp.Body, 1, 64);
+    for Server := 1 to 64 do
+      AssertTrue('cifra esadecimale minuscola', Gettone[Server] in ['0'..'9', 'a'..'f']);
+    Go('GET', ['fa=token'], []);
+    AssertTrue('due token non sono uguali', Gettone <> Copy(Resp.Body, 1, 64));
+    Gettone := PageWithSession('<%= Server.RandomToken %>|<%= Server.RandomToken %>|<%= Server.TokenHash(''abc'') %>|<%= Server.TokenHash('''') %>');
+    AssertEquals(64 + 1 + 64 + 1 + 40 + 1 + 40, Length(Gettone));
+    AssertTrue(Copy(Gettone, 1, 64) <> Copy(Gettone, 66, 64));
+    AssertEquals('a9993e364706816aba3e25717850c26c9cd0d89d|da39a3ee5e6b4b0d3255bfef95601890afd80709', Copy(Gettone, 131, 81));
+    AssertEquals(PspTokenHash('abc'), Copy(Gettone, 131, 40));
     { --- limite ai tentativi: conto del server, finestra fissa, con un orologio finto }
     FEngine.RateLimiter.ClockOverride := 1000000;
     Go('GET', ['fa=limite'], []);

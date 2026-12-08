@@ -17,7 +17,7 @@ uses
   ProdottoModel, CategoriaModel, RigaModel, ElencoModel, SitoModel, HomeModel, SchedaModel,
   CarrelloModel, OpzioniModel, OrdineModel, UtenteModel,
   TestataInterceptor, ListinoController,
-  AdminGuard, AdminAccessController, AdminOrdiniController, AdminProdottiController, AdminCategorieController, AdminRegistroController,
+  AdminGuard, AdminAccessController, AdminRecuperoController, AdminOrdiniController, AdminProdottiController, AdminCategorieController, AdminRegistroController,
   AdminUtentiController,
   HomeController, CategoriaController, ProdottoController, CarrelloController,
   CarrelloApiController, CheckoutController, ConfermaController, GrazieController,
@@ -72,6 +72,8 @@ begin
   PspBeans.AddController('/robots.txt', TRobotsController);
   PspBeans.AddController('/admin/entra', TAdminEntraController);
   PspBeans.AddController('/admin/esci', TAdminEsciController);
+  PspBeans.AddController('/admin/recupera', TAdminRecuperaController);
+  PspBeans.AddController('/admin/reimposta/{token}', TAdminReimpostaController);
   PspBeans.AddController('/admin/ordini', TAdminOrdiniController);
   PspBeans.AddController('/admin/ordini/{codice}', TAdminOrdineController);
   PspBeans.AddController('/admin/prodotti', TAdminProdottiController);

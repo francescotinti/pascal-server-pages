@@ -31,6 +31,14 @@ function PspPasswordHash(const Password: string): string;
 function PspPasswordCheck(const Password, Stored: string): Boolean;
 { PBKDF2-HMAC-SHA1: i primi 20 byte, come stringa di byte. Pubblica per i test (RFC 6070). }
 function PspPbkdf2Sha1(const Password, Salt: string; Rounds: Integer): string;
+{ Un segreto casuale per un collegamento che vale una volta (recupero della parola, conferma di
+  un indirizzo): 32 byte dal sistema, 64 cifre esadecimali. }
+function PspRandomToken: string;
+{ L'impronta con cui conservare un token: nella base va questa, non il token, così chi legge la
+  base non può usare i collegamenti ancora validi. SHA-1 in esadecimale: per un segreto casuale
+  di 256 bit basta che non si torni indietro dall'impronta, e non serve un calcolo lento come per
+  le parole d'ordine. Non usarla per una parola scelta da una persona. }
+function PspTokenHash(const Token: string): string;
 
 implementation
 
@@ -120,6 +128,33 @@ begin
       Exit(False);
     Bytes := Bytes + Chr(Value);
   end;
+end;
+
+function PspRandomToken: string;
+const
+  HexDigits = '0123456789abcdef';
+var
+  Source: TFileStream;
+  Bytes: array[0..31] of Byte;
+  Position: Integer;
+begin
+  Source := TFileStream.Create('/dev/urandom', fmOpenRead or fmShareDenyNone);
+  try
+    Source.ReadBuffer(Bytes, SizeOf(Bytes));
+  finally
+    Source.Free;
+  end;
+  SetLength(Result, 2 * SizeOf(Bytes));
+  for Position := 0 to High(Bytes) do
+  begin
+    Result[2 * Position + 1] := HexDigits[Bytes[Position] shr 4 + 1];
+    Result[2 * Position + 2] := HexDigits[Bytes[Position] and 15 + 1];
+  end;
+end;
+
+function PspTokenHash(const Token: string): string;
+begin
+  Result := SHA1Print(SHA1String(Token));
 end;
 
 function RandomSalt: string;

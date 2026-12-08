@@ -15,6 +15,8 @@ uses
 const
   { il valore di sessione che dice chi è entrato: l'id dell'utente }
   SESSIONE_ADMIN = 'admin';
+  { la versione dell'utente al momento dell'accesso: se la parola cambia, la sessione non vale più }
+  SESSIONE_VERSIONE = 'admin-versione';
 
 type
   TAdminGuard = class(TPspInterceptor)
@@ -85,7 +87,8 @@ begin
     end;
     Percorso := ServerVariable('PATH_INFO');
     Id := StrToIntDef(VarToStr(GetSession(SESSIONE_ADMIN)), 0);
-    if (Id > 0) and Utenti.PerId(Id, Chi) and Chi.Attivo then
+    if (Id > 0) and Utenti.PerId(Id, Chi) and Chi.Attivo and
+      (VarToStr(GetSession(SESSIONE_VERSIONE)) = IntToStr(Chi.Versione)) then
     begin
       Chi.Permesso := RuoloPuo(Chi.Ruolo, ZonaDi(Percorso));
       Exit(True);
@@ -93,7 +96,8 @@ begin
     Chi.Svuota;
     if Id > 0 then
       SetSession(SESSIONE_ADMIN, '');
-    Result := Percorso = '/admin/entra';
+    { accesso e recupero della parola sono per chi non è entrato }
+    Result := (Percorso = '/admin/entra') or (Percorso = '/admin/recupera') or (Copy(Percorso, 1, 17) = '/admin/reimposta/');
     if not Result then
       Redirect('/admin/entra');
   finally

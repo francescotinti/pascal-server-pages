@@ -12,27 +12,36 @@ uses
 type
   TUtenteDao = class(TBaseDao)
   private
-    FNuovoNome, FNuovaImpronta, FNuovoRuolo: string;
+    FNuovoNome, FNuovaImpronta, FNuovoRuolo, FNuovaEmail: string;
+    FQuale: Integer;
     procedure Inserisci;
+    procedure ScriviEmail;
     procedure LeggiRiga(Utente: TUtente);
   public
     function Quanti: Integer;
     function AmministratoriAttivi: Integer;
     function PerNome(const Nome: string; Utente: TUtente): Boolean;
     function PerId(Id: Integer; Utente: TUtente): Boolean;
+    function PerEmail(const Email: string; Utente: TUtente): Boolean;
+    { L'indirizzo di posta ('' lo toglie). Falso se è già di un altro utente. }
+    function ImpostaEmail(Id: Integer; const Email: string): Boolean;
     { Tutti, in ordine di nome: la lista è di chi chiama. }
     function Elenco: TObjectList;
     { Solleva EPspDuplicateKey (pspdao) se il nome c'è già. }
     procedure Crea(const Nome, Impronta, Ruolo: string);
     function Aggiorna(Id: Integer; const Ruolo: string; Attivo: Boolean): Boolean;
+    { Cambia anche la versione: le sessioni aperte con la parola di prima non valgono più. }
     function CambiaParola(Id: Integer; const Impronta: string): Boolean;
     procedure SegnaAccesso(Id: Integer);
   end;
 
 implementation
 
+uses
+  pspdao;
+
 const
-  COLONNE = 'id, nome, impronta, ruolo, attivo, creato, ultimo_accesso';
+  COLONNE = 'id, nome, impronta, ruolo, attivo, creato, ultimo_accesso, email, versione';
 
 function Adesso: string;
 begin
@@ -48,6 +57,8 @@ begin
   Utente.Attivo := Db.FieldInt('attivo') = 1;
   Utente.Creato := Db.Field('creato');
   Utente.UltimoAccesso := Db.Field('ultimo_accesso');
+  Utente.Email := Db.Field('email');
+  Utente.Versione := Db.FieldInt('versione');
 end;
 
 function TUtenteDao.Quanti: Integer;
@@ -79,6 +90,43 @@ begin
   Result := not Db.EOF;
   if Result then
     LeggiRiga(Utente);
+end;
+
+function TUtenteDao.PerEmail(const Email: string; Utente: TUtente): Boolean;
+begin
+  Result := False;
+  if Email = '' then
+    Exit;
+  Db.Prepare(BASE, 'select ' + COLONNE + ' from utenti where email = :e');
+  Db.Param('e', Email);
+  Result := not Db.EOF;
+  if Result then
+    LeggiRiga(Utente);
+end;
+
+procedure TUtenteDao.ScriviEmail;
+begin
+  Db.Prepare(BASE, 'update utenti set email = :e where id = :id');
+  { senza indirizzo la colonna resta vuota davvero: l'unicità non vale fra i vuoti }
+  if FNuovaEmail = '' then
+    Db.ParamNull('e')
+  else
+    Db.Param('e', FNuovaEmail);
+  Db.Param('id', FQuale);
+  Db.Execute;
+end;
+
+function TUtenteDao.ImpostaEmail(Id: Integer; const Email: string): Boolean;
+begin
+  FQuale := Id;
+  FNuovaEmail := Email;
+  Result := True;
+  try
+    Guarded(@ScriviEmail);
+  except
+    on EPspDuplicateKey do
+      Result := False;
+  end;
 end;
 
 function TUtenteDao.Elenco: TObjectList;
@@ -131,7 +179,7 @@ end;
 
 function TUtenteDao.CambiaParola(Id: Integer; const Impronta: string): Boolean;
 begin
-  Db.Prepare(BASE, 'update utenti set impronta = :i where id = :id');
+  Db.Prepare(BASE, 'update utenti set impronta = :i, versione = coalesce(versione, 0) + 1 where id = :id');
   Db.Param('i', Impronta);
   Db.Param('id', Id);
   Result := Db.Execute = 1;

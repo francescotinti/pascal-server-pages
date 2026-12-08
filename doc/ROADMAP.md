@@ -123,7 +123,9 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Bottega: più utenti nella base, con ruoli (amministratore, catalogo, ordini), gestione da `/admin/utenti`,
   cambio della propria parola; il primo amministratore nasce dall'ambiente.
 - ✅ Bottega: registro delle azioni dell'area riservata (`/admin/registro`).
-- ⬜ Emerso dall'area riservata: recupero della parola via posta, secondo
+- ✅ Bottega: recupero della parola per posta, con `Server.RandomToken` e `Server.TokenHash` nel motore; un
+  cambio di parola chiude le altre sessioni.
+- ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
 - ✅ SEO, il resto: `--public-url` e `Server.PublicUrl`; `sitemap.xml`, `robots.txt` e indirizzi ufficiali

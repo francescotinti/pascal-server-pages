@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — bottega: recupero della parola per posta
+
+- Motore: `Server.RandomToken` (32 byte da `/dev/urandom`, 64 cifre esadecimali) e `Server.TokenHash`;
+  gli stessi metodi nei controller. L'impronta è SHA-1 e non SHA-256 come nel piano: FPC 3.2.2 non ha
+  un'unità SHA-256, e per un segreto casuale di 256 bit basta che dall'impronta non si torni al token.
+- Bottega: `utenti.email` (unica, facoltativa) e `utenti.versione`; tabella `recuperi` con la sola impronta.
+  `/admin/recupera` dà la stessa risposta che l'utente esista o no (da lì non si impara chi è registrato);
+  limite di 5 richieste per indirizzo e 3 per nome ogni quarto d'ora. `/admin/reimposta/{token}`: 30 minuti,
+  una volta; la pagina manda `Referrer-Policy: no-referrer` perché ha un segreto nell'indirizzo.
+- La sessione porta la versione dell'utente: ogni cambio di parola chiude le altre sessioni (prima un cambio
+  fatto da un amministratore lasciava dentro chi era già entrato). Chi è dentro al momento
+  dell'aggiornamento deve rientrare una volta.
+- Senza posta o senza `--public-url` il collegamento non compare e la pagina dice di chiedere a un amministratore.
+- Verifiche: `prova.sh` della bottega a 178 controlli (22 nuovi), il test `ControllerAdditions` esteso.
+
 ## 2026-12-08 — bottega: registro delle azioni
 
 - Con più utenti e ruoli mancava il modo di sapere chi ha cambiato un prezzo o tolto un prodotto. Tabella

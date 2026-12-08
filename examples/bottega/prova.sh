@@ -267,12 +267,50 @@ ok "con reset e un nome nuovo nasce un altro amministratore" '[ "$(invia admin/e
 # --- per i motori: senza indirizzo pubblico niente sitemap; con, indirizzi assoluti
 ok "sitemap: senza --public-url non c è" '[ "$(stato sitemap.xml)" = 404 ] && ! pagina robots.txt | grep -q Sitemap && pagina robots.txt | grep -q "Disallow: /admin"'
 ok "indirizzo ufficiale: senza --public-url resta un percorso" 'pagina cucina/tagliere-in-ulivo | grep -q "rel=\"canonical\" href=\"/cucina/tagliere-in-ulivo\""'
+ok "recupero: senza indirizzo pubblico non si offre" '! pagina admin/entra | grep -q "admin/recupera" && pagina admin/recupera | grep -q "non è configurato" && [ "$(invia admin/recupera chi=prova | cut -d" " -f1)" = 200 ] && grep -q "non è configurato" "$DIR/risposta"'
 riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-dopo-il-reset PUBBLICO=https://bottega.example
 S="$(pagina sitemap.xml)"
 ok "sitemap: home, listino, 5 categorie e 43 prodotti in vendita, tutti assoluti" '[ "$(echo "$S" | conta "<loc>https://bottega.example/")" = 50 ] && [ "$(echo "$S" | conta "<loc>")" = 50 ] && ! echo "$S" | grep -q tovaglia && echo "$S" | grep -q "<loc>https://bottega.example/categoria/tessili</loc>" && echo "$S" | grep -q "<loc>https://bottega.example/cucina/tagliere-in-ulivo</loc>" && echo "$S" | grep -q "<loc>https://bottega.example/categoria/cucina</loc>"'
 ok "sitemap: è XML ben formato" 'echo "$S" | python3 -c "import sys, xml.dom.minidom; xml.dom.minidom.parseString(sys.stdin.read())" && curl -s -o /dev/null -D - "$U/sitemap.xml" | grep -qi "content-type: application/xml"'
 ok "robots: dice dov è la sitemap" 'pagina robots.txt | grep -q "^Sitemap: https://bottega.example/sitemap.xml"'
 ok "indirizzo ufficiale assoluto: prodotto, categoria, home" 'pagina cucina/tagliere-in-ulivo | grep -q "rel=\"canonical\" href=\"https://bottega.example/cucina/tagliere-in-ulivo\"" && pagina categoria/cucina | grep -q "rel=\"canonical\" href=\"https://bottega.example/categoria/cucina\"" && pagina "" | grep -q "rel=\"canonical\" href=\"https://bottega.example/\""'
+
+# --- parola dimenticata: una lettera con un collegamento che vale una volta e per mezz'ora
+lettera() { python3 -c 'import sys, glob, os, email
+ultima = max(glob.glob(sys.argv[1] + "/*"), key=os.path.getmtime)
+messaggio = email.message_from_file(open(ultima))
+print(messaggio["To"]); print(messaggio.get_payload(decode=True).decode())' "$DIR/posta"; }
+lettere() { ls "$DIR/posta" | wc -l; }
+scadi() { python3 -c 'import sqlite3, sys
+base = sqlite3.connect(sys.argv[1]); base.execute("update recuperi set scade = ? where usato = 0", ("2000-01-01 00:00:00",)); base.commit()' "$DIR/base.sqlite"; }
+ok "recupero: con posta e indirizzo pubblico c è il collegamento" 'pagina admin/entra | grep -q "href=\"admin/recupera\"" && pagina admin/recupera | grep -q "Manda il collegamento"'
+ok "recupero: entra l amministratore" '[ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ]'
+ok "profilo: indirizzo non valido o parola sbagliata rifiutati" 'invia admin/profilo azione=email email=nonvalido attuale=parola-dopo-il-reset > /dev/null; grep -q "Non è un indirizzo di posta" "$DIR/risposta" && invia admin/profilo azione=email email=prova@example.com attuale=sbagliata > /dev/null; grep -q "La parola attuale non è questa" "$DIR/risposta"'
+ok "profilo: indirizzo salvato, in minuscolo" '[ "$(invia admin/profilo azione=email email=Prova@Example.com attuale=parola-dopo-il-reset)" = "302 $U/admin/profilo" ] && pagina admin/profilo | grep -q "value=\"prova@example.com\""'
+ok "utenti: l indirizzo di un altro è rifiutato, uno suo accettato" 'invia admin/utenti/2 ruolo=ordini attivo=1 email=prova@example.com > /dev/null; grep -q "già di un altro utente" "$DIR/risposta" && [ "$(invia admin/utenti/2 ruolo=ordini attivo=1 email=magazzino@example.com)" = "302 $U/admin/utenti" ] && pagina admin/utenti/2 | grep -q "value=\"magazzino@example.com\""'
+rm -f "$J2"; TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "recupero: intanto lo stesso utente è dentro da un altro browser" '[ "$(come "$J2" invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
+invia admin/esci > /dev/null; nuovotoken admin/recupera
+PRIMA="$(lettere)"
+ok "recupero: nome che non c è: stessa risposta, nessuna lettera" '[ "$(invia admin/recupera chi=nessuno)" = "302 $U/admin/entra" ] && pagina admin/entra | grep -q "è partita una lettera" && [ "$(lettere)" = "$PRIMA" ]'
+ok "recupero: utente senza indirizzo: stessa risposta, nessuna lettera" '[ "$(invia admin/recupera chi=soccorso)" = "302 $U/admin/entra" ] && pagina admin/entra | grep -q "è partita una lettera" && [ "$(lettere)" = "$PRIMA" ]'
+ok "recupero: utente con indirizzo: stessa risposta, e la lettera parte" '[ "$(invia admin/recupera chi=Prova)" = "302 $U/admin/entra" ] && pagina admin/entra | grep -q "è partita una lettera" && [ "$(lettere)" = "$((PRIMA + 1))" ] && [ "$(lettera | head -1)" = "<prova@example.com>" ]'
+GETTONE="$(lettera | grep -o "https://bottega.example/admin/reimposta/[0-9a-f]*" | cut -d/ -f6)"
+ok "recupero: il token è di 64 cifre e nella base non c è" '[ ${#GETTONE} = 64 ] && ! grep -a -q "$GETTONE" "$DIR"/base.sqlite*'
+ok "reimposta: token sbagliato o monco: 404" '[ "$(stato "admin/reimposta/$(echo "$GETTONE" | rev)")" = 404 ] && [ "$(stato admin/reimposta/abc)" = 404 ] && pagina admin/reimposta/abc | grep -q "Chiedine un altro"'
+ok "reimposta: token giusto: il modulo, senza provenienza né copia" 'pagina "admin/reimposta/$GETTONE" | grep -q "Scegli una parola nuova" && curl -s -o /dev/null -D - "$U/admin/reimposta/$GETTONE" | tr -d "\r" | grep -qi "^referrer-policy: no-referrer$"'
+nuovotoken "admin/reimposta/$GETTONE"
+ok "reimposta: parola corta o non ripetuta uguale rifiutate" 'invia "admin/reimposta/$GETTONE" nuova=corta ripeti=corta > /dev/null; grep -q "Almeno 10 caratteri" "$DIR/risposta" && invia "admin/reimposta/$GETTONE" nuova=parola-recuperata-1 ripeti=parola-diversa-22 > /dev/null; grep -q "non sono uguali" "$DIR/risposta"'
+ok "reimposta: parola cambiata" '[ "$(invia "admin/reimposta/$GETTONE" nuova=parola-recuperata-1 ripeti=parola-recuperata-1)" = "302 $U/admin/entra" ]'
+ok "reimposta: il collegamento vale una volta sola" '[ "$(stato "admin/reimposta/$GETTONE")" = 404 ] && nuovotoken admin/entra && [ "$(invia "admin/reimposta/$GETTONE" nuova=parola-recuperata-2 ripeti=parola-recuperata-2)" = "404 " ]'
+ok "reimposta: chi era dentro con la parola di prima è fuori" '[ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
+nuovotoken admin/entra
+ok "reimposta: vale la parola nuova, la vecchia no" '[ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-recuperata-1)" = "302 $U/admin/ordini" ]'
+ok "registro: recupero chiesto e completato, senza il token" 'R="$(pagina "admin/registro?gruppo=recupero")"; echo "$R" | grep -q "<td>prova</td><td>recupero.chiesto</td>" && echo "$R" | grep -q "<td>prova</td><td>recupero.completato</td>" && ! pagina admin/registro | grep -q "$GETTONE"'
+rm -f "$J2"; TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "profilo: cambiando la parola si resta dentro, gli altri browser escono" '[ "$(come "$J2" invia admin/entra nome=prova parola=parola-recuperata-1)" = "302 $U/admin/ordini" ] && [ "$(invia admin/profilo attuale=parola-recuperata-1 nuova=parola-dal-profilo ripeti=parola-dal-profilo)" = "302 $U/admin/profilo" ] && [ "$(stato admin/profilo)" = 200 ] && [ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
+ok "recupero: per indirizzo di posta; un collegamento scaduto non vale" '[ "$(invia admin/recupera chi=prova@example.com)" = "302 $U/admin/entra" ] && [ "$(lettere)" = "$((PRIMA + 2))" ] && SECONDO="$(lettera | grep -o "admin/reimposta/[0-9a-f]*")" && [ "$(stato "$SECONDO")" = 200 ] && scadi && [ "$(stato "$SECONDO")" = 404 ]'
+ok "recupero: troppe richieste: 429" '[ "$(invia admin/recupera chi=prova)" = "302 $U/admin/entra" ] && [ "$(invia admin/recupera chi=prova | cut -d" " -f1)" = 429 ] && grep -q "Troppe richieste" "$DIR/risposta"'
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI
