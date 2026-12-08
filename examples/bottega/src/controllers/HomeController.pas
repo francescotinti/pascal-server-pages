@@ -39,6 +39,7 @@ begin
     Classifica.Indirizzo := 'categoria/' + Categoria.Slug;
     Prodotti.PiuVenduti(Categoria.Id, Classifica, 5);
   end;
+  Sito.Canonico := '/';
   Mostra('Benvenuti', 'home');
 end;
 

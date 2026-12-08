@@ -21,7 +21,7 @@ uses
   AdminUtentiController,
   HomeController, CategoriaController, ProdottoController, CarrelloController,
   CarrelloApiController, CheckoutController, ConfermaController, GrazieController,
-  FotoController, NonTrovataController;
+  FotoController, SitemapController, NonTrovataController;
 
 { Il nome è quello con cui le viste trovano l'oggetto. Le classi che altri oggetti
   restituiscono (AddClass) vanno registrate prima di chi le nomina. }
@@ -68,6 +68,8 @@ begin
   PspBeans.AddController('/grazie/{codice}', TGrazieController);
   PspBeans.AddController('/foto/{id}/{n}', TFotoController);
   PspBeans.AddController('/foto/{id}/{n}/{taglia}', TFotoController);
+  PspBeans.AddController('/sitemap.xml', TSitemapController);
+  PspBeans.AddController('/robots.txt', TRobotsController);
   PspBeans.AddController('/admin/entra', TAdminEntraController);
   PspBeans.AddController('/admin/esci', TAdminEsciController);
   PspBeans.AddController('/admin/ordini', TAdminOrdiniController);

@@ -40,6 +40,7 @@ begin
   Elenco.Descrizione := Categoria.Descrizione;
   Elenco.Indirizzo := 'categoria/' + Categoria.Slug;
   Elenco.Ordine := Ordine;
+  Sito.Canonico := '/categoria/' + Categoria.Slug;
   Mostra(Categoria.Nome, 'categoria');
 end;
 

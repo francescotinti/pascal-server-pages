@@ -15,7 +15,7 @@ const
     '[--config=FILE] [--root=CARTELLA] [--port=N] [--dev] [--no-cache] [--quiet] ' +
     '[--time-limit=MS] [--memory-limit=MB] [--max-request=KB] [--max-fields=N] ' +
     '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] ' +
-    '[--mail=smtp://HOST[:PORTA]|dir:CARTELLA] [--mail-from=INDIRIZZO] ' +
+    '[--mail=smtp://HOST[:PORTA]|dir:CARTELLA] [--mail-from=INDIRIZZO] [--public-url=https://HOST] ' +
     '[--db=NOME=FILE | --db=NOME=postgres://utente:parola@host:porta/base | --db=NOME=mysql://… ...]';
 
 type
@@ -340,6 +340,16 @@ begin
       if not PspIsEmail(Value) then
         raise Exception.Create('--mail-from: atteso un indirizzo, trovato "' + Value + '"');
       FHandler.Engine.Mailer.From := Value;
+    end
+    else if Name = 'public-url' then
+    begin
+      { l'indirizzo con cui il sito è raggiunto da fuori: per Server.PublicUrl }
+      try
+        FHandler.Engine.PublicUrl := Value;
+      except
+        on Error: Exception do
+          raise Exception.Create('--public-url: ' + Error.Message + ' (trovato "' + Value + '")');
+      end;
     end
     else if Name = 'db' then
     begin

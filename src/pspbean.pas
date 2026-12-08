@@ -90,6 +90,7 @@ type
     procedure FlashSet(const Name, Value: string); virtual; abstract;
     function SendMail(const ToAddr, Subject, Body: string): Boolean; virtual; abstract;
     function MailEnabled: Boolean; virtual; abstract;
+    function PublicUrl: string; virtual; abstract;
     function FileCount: Integer; virtual; abstract;
     function FileField(Index: Integer): string; virtual; abstract;
     function FileName(Index: Integer): string; virtual; abstract;
@@ -163,6 +164,8 @@ type
       limiti e stesse regole). FileName è il nome dato dal visitatore, già ripulito. }
     function SendMail(const ToAddr, Subject, Body: string): Boolean;
     function MailEnabled: Boolean;
+    { L'indirizzo pubblico del sito (--public-url), senza barra finale; '' se non è stato dato. }
+    function PublicUrl: string;
     function FileCount: Integer;
     function FileField(Index: Integer): string;
     function FileName(Index: Integer): string;
@@ -481,6 +484,11 @@ end;
 function TPspController.SendMail(const ToAddr, Subject, Body: string): Boolean;
 begin
   Result := NeedPage.SendMail(ToAddr, Subject, Body);
+end;
+
+function TPspController.PublicUrl: string;
+begin
+  Result := NeedPage.PublicUrl;
 end;
 
 function TPspController.MailEnabled: Boolean;

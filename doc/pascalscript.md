@@ -18,7 +18,9 @@ al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su std
 `--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64), `--max-request=KB` (default 1024),
 `--max-fields=N` (default 1000), `--uploads=CARTELLA`, `--views=CARTELLA` (viste dei controller, fuori dalla radice), `--db=NOME=FILE` (ripetibile), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
 il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richiesta),
-`--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA` e `--mail-from=INDIRIZZO` (posta di `Server.SendMail`).
+`--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA` e `--mail-from=INDIRIZZO` (posta di `Server.SendMail`). `--public-url=https://HOST[:PORTA]` (solo schema, host
+e porta: rifiutato all'avvio se c'è altro) è ciò che restituisce `Server.PublicUrl`; il motore non ricava mai
+l'indirizzo del sito dalla richiesta.
 
 **Cosa c'è**
 

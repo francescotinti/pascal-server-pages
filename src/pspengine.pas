@@ -111,7 +111,9 @@ type
     FFixedRoutes: Integer;
     FMailer: TPspMailer;
     FRateLimiter: TPspRateLimiter;
+    FPublicUrl: string;
     FRoutesOpen: Boolean;
+    procedure SetPublicUrl(const Value: string);
     procedure AddRouteTo(const Pattern, Target: string; Controller: TPspControllerClass);
     function GetSessionTimeoutSecs: Integer;
     procedure SetSessionTimeoutSecs(AValue: Integer);
@@ -148,6 +150,9 @@ type
     property Mailer: TPspMailer read FMailer;
     { I contatori di Server.RateLimit: uno per tutto il server. }
     property RateLimiter: TPspRateLimiter read FRateLimiter;
+    { L'indirizzo pubblico del sito (https://negozio.example), per Server.PublicUrl: '' se chi
+      avvia il server non l'ha dato. Non si ricava mai dalla richiesta: Host lo scrive il cliente. }
+    property PublicUrl: string read FPublicUrl write SetPublicUrl;
     { Senza richiesta: restituisce il corpo. }
     function Render(const FileName: string): string; overload;
     { Da testo in memoria: niente cache. PageName compare negli errori. }
@@ -199,12 +204,56 @@ function PspUrlDecode(const S: string): string;
   vicino; i precedenti li può aver scritti il visitatore. Senza fiducia, o senza intestazione,
   l'indirizzo della connessione. }
 function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
+{ L'indirizzo pubblico del sito (--public-url) in forma normale: schema http o https, nome
+  dell'host in minuscolo, porta facoltativa, niente percorso né barra finale. Solleva
+  un'eccezione se non è così: finisce nelle pagine e nella posta, e non deve poter contenere altro. }
+function PspPublicUrl(const Value: string): string;
 
 implementation
 
 uses
   {$ifdef unix}BaseUnix, Unix,{$endif}
   Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, psppassword, pspimage;
+
+function PspPublicUrl(const Value: string): string;
+var
+  Rest, Host, Port: string;
+  Position, Colon: Integer;
+begin
+  Result := Trim(Value);
+  while (Result <> '') and (Result[Length(Result)] = '/') do
+    SetLength(Result, Length(Result) - 1);
+  if LowerCase(Copy(Result, 1, 8)) = 'https://' then
+    Rest := Copy(Result, 9, MaxInt)
+  else if LowerCase(Copy(Result, 1, 7)) = 'http://' then
+    Rest := Copy(Result, 8, MaxInt)
+  else
+    raise Exception.Create('indirizzo pubblico: deve cominciare con http:// o https://');
+  Port := '';
+  Colon := Pos(':', Rest);
+  if Colon > 0 then
+  begin
+    Host := Copy(Rest, 1, Colon - 1);
+    Port := Copy(Rest, Colon + 1, MaxInt);
+    if (Port = '') or (Length(Port) > 5) then
+      raise Exception.Create('indirizzo pubblico: porta non valida');
+    for Position := 1 to Length(Port) do
+      if not (Port[Position] in ['0'..'9']) then
+        raise Exception.Create('indirizzo pubblico: solo schema, host e porta (niente percorso)');
+    if (StrToInt(Port) < 1) or (StrToInt(Port) > 65535) then
+      raise Exception.Create('indirizzo pubblico: porta non valida');
+  end
+  else
+    Host := Rest;
+  for Position := 1 to Length(Host) do
+    if not (Host[Position] in ['a'..'z', 'A'..'Z', '0'..'9', '.', '-']) then
+      raise Exception.Create('indirizzo pubblico: solo schema, host e porta (niente percorso)');
+  if (Host = '') or (Length(Host) > 253) or (Host[1] in ['.', '-']) or (Host[Length(Host)] in ['.', '-']) then
+    raise Exception.Create('indirizzo pubblico: nome dell''host non valido');
+  Result := LowerCase(Copy(Result, 1, Length(Result) - Length(Rest))) + LowerCase(Host);
+  if Port <> '' then
+    Result := Result + ':' + Port;
+end;
 
 function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
 var
@@ -1079,6 +1128,7 @@ type
     procedure Route(const Pattern, Page: string);
     function SendMail(const ToAddr, Subject, Body: string): Boolean;
     function MailEnabled: Boolean;
+    function PublicUrl: string;
   end;
 
   TScriptSession = class(TScriptObject)
@@ -1799,6 +1849,24 @@ end;
 
 { Vero se chi ha avviato il server ha configurato la posta: una pagina può così fare a meno
   della conferma via email dove la posta non c'è (in sviluppo). }
+procedure TPspEngine.SetPublicUrl(const Value: string);
+begin
+  if Trim(Value) = '' then
+    FPublicUrl := ''
+  else
+    FPublicUrl := PspPublicUrl(Value);
+end;
+
+{ Server.PublicUrl: l'indirizzo pubblico del sito, senza barra finale, o '' se chi ha avviato
+  il server non l'ha dato (--public-url). Serve per i collegamenti assoluti: posta, sitemap. }
+function TScriptServer.PublicUrl: string;
+begin
+  if Ctx.Engine = nil then
+    Result := ''
+  else
+    Result := Ctx.Engine.PublicUrl;
+end;
+
 function TScriptServer.MailEnabled: Boolean;
 begin
   Result := (Ctx.Engine <> nil) and Ctx.Engine.Mailer.Configured;
@@ -2677,6 +2745,7 @@ begin
   C.RegisterMethod('procedure Route(const Pattern, Page: string)');
   C.RegisterMethod('function SendMail(const ToAddr, Subject, Body: string): Boolean');
   C.RegisterMethod('function MailEnabled: Boolean');
+  C.RegisterMethod('function PublicUrl: string');
 
   C := Sender.AddClassN(nil, 'TPspSession');
   C.RegisterMethod('procedure Abandon');
@@ -2801,6 +2870,7 @@ begin
   C.RegisterMethod(@TScriptServer.Route, 'ROUTE');
   C.RegisterMethod(@TScriptServer.SendMail, 'SENDMAIL');
   C.RegisterMethod(@TScriptServer.MailEnabled, 'MAILENABLED');
+  C.RegisterMethod(@TScriptServer.PublicUrl, 'PUBLICURL');
 
   C := Result.Add2(TScriptSession, 'TPSPSESSION');
   C.RegisterMethod(@TScriptSession.Abandon, 'ABANDON');
@@ -3365,6 +3435,7 @@ type
     procedure FlashSet(const Name, Value: string); override;
     function SendMail(const ToAddr, Subject, Body: string): Boolean; override;
     function MailEnabled: Boolean; override;
+    function PublicUrl: string; override;
     function FileCount: Integer; override;
     function FileField(Index: Integer): string; override;
     function FileName(Index: Integer): string; override;
@@ -3414,6 +3485,11 @@ end;
 function TContextAccess.SendMail(const ToAddr, Subject, Body: string): Boolean;
 begin
   Result := Ctx.SServer.SendMail(ToAddr, Subject, Body);
+end;
+
+function TContextAccess.PublicUrl: string;
+begin
+  Result := Ctx.SServer.PublicUrl;
 end;
 
 function TContextAccess.MailEnabled: Boolean;

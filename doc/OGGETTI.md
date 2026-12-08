@@ -205,6 +205,7 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 | `Json(Testo)` | risposta `application/json`; il testo da `PspJsonOf(Oggetto)` o `PspJsonText(…)` (unità `pspjson`, sopra `fpjson`) |
 | `OnError(E)` | chiamata se `Get`/`Post` sollevano un'eccezione: se restituisce `True` la risposta è quella che ha preparato; scritta nella classe base vale per tutto il sito |
 | `SendMail(A, Oggetto, Testo)`, `MailEnabled` | come `Server.SendMail` nelle pagine (stessi limiti) |
+| `PublicUrl` | l'indirizzo pubblico del sito (`--public-url`), senza barra finale; `''` se non dato |
 | `SaveImageCropped(N, Nome, Larghezza, Altezza)`, `ResizeUpload(Origine, Nome, Larghezza, Altezza)`, `ResizeUploadCropped(...)`, `UploadKind(Nome)`, `UploadImageWidth(Nome)`, `UploadImageHeight(Nome)` | ritaglio alla proporzione chiesta; le stesse riduzioni da un file già salvato; tipo e misure di un file già salvato |
 | `FileKind(N)`, `FileImageWidth(N)`, `FileImageHeight(N)`, `SaveImage(N, Nome, Larghezza, Altezza)` | il tipo vero del file dai suoi primi byte, le misure dell'immagine, e il salvataggio ridotto come `.jpg` o `.png` (vedi `MANUALE.md`, «Foto caricate») |
 | `FileCount`, `FileField(N)`, `FileName(N)`, `FileType(N)`, `FileSize(N)`, `SaveFile(N, Nome)` | i file caricati, come in `Request` (N da 1; `FileName` è già ripulito) |

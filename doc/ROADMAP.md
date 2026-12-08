@@ -122,7 +122,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ⬜ Emerso dall'area riservata: recupero della parola via posta, registro di chi ha fatto che cosa, secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
-- ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).
+- ✅ SEO, il resto: `--public-url` e `Server.PublicUrl`; `sitemap.xml`, `robots.txt` e indirizzi ufficiali
+  assoluti in emporio e bottega.
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: risposte JSON, token CSRF monouso, limite di richieste
   per visitatore, sessioni in cookie cifrato o nella base dati.

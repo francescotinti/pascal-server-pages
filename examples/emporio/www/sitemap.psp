@@ -1,0 +1,37 @@
+<%!
+{ Per i motori di ricerca: gli indirizzi del negozio, assoluti. Esiste solo se chi avvia il server
+  ha detto come si chiama il sito da fuori (--public-url). Risponde a /sitemap.xml (global.psp). }
+procedure Voce(const Percorso: string);
+begin
+  Write('<url><loc>' + Html(Server.PublicUrl + '/' + Percorso) + '</loc></url>' + Chr(10));
+end;
+%><%
+  { la dichiarazione XML deve essere il primo byte: via l'a capo lasciato da before.psp }
+  Response.Clear;
+  if Server.PublicUrl = '' then
+  begin
+    Response.Status := '404 Not Found';
+    Response.ContentType := 'text/plain; charset=utf-8';
+    Write('Nessuna sitemap: il server non conosce il proprio indirizzo pubblico.');
+  end
+  else
+  begin
+    Response.ContentType := 'application/xml; charset=utf-8';
+    Write('<?xml version="1.0" encoding="UTF-8"?>' + Chr(10));
+    Write('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + Chr(10));
+    Voce('');
+    DB.Prepare('emporio', 'select slug from categorie order by ordine');
+    while not DB.EOF do
+    begin
+      Voce('categoria/' + DB.Field('slug'));
+      DB.Next;
+    end;
+    DB.Prepare('emporio', 'select indirizzo from prodotti order by id');
+    while not DB.EOF do
+    begin
+      Voce(DB.Field('indirizzo'));
+      DB.Next;
+    end;
+    Write('</urlset>' + Chr(10));
+  end;
+%>

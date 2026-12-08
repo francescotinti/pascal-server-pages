@@ -33,6 +33,7 @@ end;
   end
   else
     Titolo := NomeCategoria;
+    Canonico := '/categoria/' + Slug;
 
   { l'ordinamento si sceglie da un elenco fisso: nell'SQL non entra mai testo dell'utente }
   Ordine := Request.QueryString('o');

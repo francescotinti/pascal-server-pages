@@ -198,8 +198,8 @@ ok "fermato anche con la parola giusta, e da un altro browser" '[ "$(invia admin
 ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
 
 # --- parola dimenticata: un riavvio con BOTTEGA_ADMIN_RESET=1 ripristina l'amministratore, sulla stessa base
-riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
-  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev 2>/dev/null &
+riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; local PUBBLICO=""; for c in "$@"; do case "$c" in PUBBLICO=*) PUBBLICO="${c#PUBBLICO=}";; esac; done
+  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
   SERVER=$!
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done; rm -f "$J"; nuovotoken admin/entra; }
 riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=altra-parola-senza-reset
@@ -208,6 +208,16 @@ riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-dopo-il-reset BOTTEGA_
 ok "con reset vale la parola nuova, e la vecchia non più" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ] && pagina admin/utenti | grep -q ">magazzino</a>"'
 riavvia BOTTEGA_ADMIN=soccorso BOTTEGA_ADMIN_PASSWORD=parola-di-soccorso BOTTEGA_ADMIN_RESET=1
 ok "con reset e un nome nuovo nasce un altro amministratore" '[ "$(invia admin/entra nome=soccorso parola=parola-di-soccorso)" = "302 $U/admin/ordini" ] && [ "$(pagina admin/utenti | grep -o "<td>amministratore</td>" | wc -l)" = 2 ]'
+
+# --- per i motori: senza indirizzo pubblico niente sitemap; con, indirizzi assoluti
+ok "sitemap: senza --public-url non c è" '[ "$(stato sitemap.xml)" = 404 ] && ! pagina robots.txt | grep -q Sitemap && pagina robots.txt | grep -q "Disallow: /admin"'
+ok "indirizzo ufficiale: senza --public-url resta un percorso" 'pagina cucina/tagliere-in-ulivo | grep -q "rel=\"canonical\" href=\"/cucina/tagliere-in-ulivo\""'
+riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-dopo-il-reset PUBBLICO=https://bottega.example
+S="$(pagina sitemap.xml)"
+ok "sitemap: home, listino, 4 categorie e 43 prodotti, tutti assoluti" '[ "$(echo "$S" | conta "<loc>https://bottega.example/")" = 49 ] && [ "$(echo "$S" | conta "<loc>")" = 49 ] && echo "$S" | grep -q "<loc>https://bottega.example/cucina/tagliere-in-ulivo</loc>" && echo "$S" | grep -q "<loc>https://bottega.example/categoria/cucina</loc>"'
+ok "sitemap: è XML ben formato" 'echo "$S" | python3 -c "import sys, xml.dom.minidom; xml.dom.minidom.parseString(sys.stdin.read())" && curl -s -o /dev/null -D - "$U/sitemap.xml" | grep -qi "content-type: application/xml"'
+ok "robots: dice dov è la sitemap" 'pagina robots.txt | grep -q "^Sitemap: https://bottega.example/sitemap.xml"'
+ok "indirizzo ufficiale assoluto: prodotto, categoria, home" 'pagina cucina/tagliere-in-ulivo | grep -q "rel=\"canonical\" href=\"https://bottega.example/cucina/tagliere-in-ulivo\"" && pagina categoria/cucina | grep -q "rel=\"canonical\" href=\"https://bottega.example/categoria/cucina\"" && pagina "" | grep -q "rel=\"canonical\" href=\"https://bottega.example/\""'
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI

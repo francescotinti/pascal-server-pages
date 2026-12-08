@@ -117,6 +117,7 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 | `Server.URLEncode(s)`, `Server.URLDecode(s)` | per comporre e leggere URL |
 | `Server.SendMail(a, oggetto, testo)` | manda un messaggio di posta, vedi «Mandare posta» |
 | `Server.MailEnabled` | vero se il server ha la posta configurata |
+| `Server.PublicUrl` | come si chiama il sito da fuori (`https://negozio.example`, senza barra finale), o `''` se chi avvia il server non l'ha detto (`--public-url`): per i collegamenti assoluti nella posta, la sitemap, `rel="canonical"`. Non usare `Host` della richiesta: lo scrive il visitatore |
 | `Server.Route(modello, pagina)` | solo in `global.psp`, vedi «Indirizzi con parametri» |
 
 ### Session — dati di un visitatore

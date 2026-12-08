@@ -109,5 +109,17 @@ ok "la giacenza è scesa: della padella ne restano 12" 'invia carrello.psp azion
 ok "la vendita entra in classifica" 'pagina index.psp | grep -q "Padella in ferro 28 cm<br><small>59,00 € · 10 venduti"'
 ok "pagina inesistente: 404 con la testata del sito" '[ "$(stato nessuna.psp)" = 404 ] && pagina nessuna.psp | grep -q "Pagina non trovata"'
 
+# --- per i motori: senza indirizzo pubblico niente sitemap; con, indirizzi assoluti
+ok "sitemap: senza --public-url non c è" '[ "$(curl -s -o /dev/null -w "%{http_code}" "$U/sitemap.xml")" = 404 ] && ! curl -s "$U/robots.txt" | grep -q Sitemap && curl -s "$U/robots.txt" | grep -q "Disallow: /carrello.psp"'
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+"$PSPD" --root="$HERE/www" --port="$PORTA" --db=emporio="$DIR/base.sqlite" --public-url=https://emporio.example --quiet --dev &
+SERVER=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
+S="$(curl -s "$U/sitemap.xml")"
+ok "sitemap: home, 4 categorie e 43 prodotti, tutti assoluti" '[ "$(echo "$S" | grep -o "<loc>https://emporio.example/" | wc -l)" = 48 ] && [ "$(echo "$S" | head -c 5)" = "<?xml" ] && echo "$S" | grep -q "<loc>https://emporio.example/giardino/cesoie-da-potatura</loc>"'
+ok "sitemap: è XML ben formato" 'echo "$S" | python3 -c "import sys, xml.dom.minidom; xml.dom.minidom.parseString(sys.stdin.read())" && curl -s -o /dev/null -D - "$U/sitemap.xml" | grep -qi "content-type: application/xml"'
+ok "robots: dice dov è la sitemap" 'curl -s "$U/robots.txt" | grep -q "^Sitemap: https://emporio.example/sitemap.xml"'
+ok "indirizzo ufficiale assoluto" 'curl -s "$U/giardino/cesoie-da-potatura" | grep -q "rel=\"canonical\" href=\"https://emporio.example/giardino/cesoie-da-potatura\"" && curl -s "$U/categoria/cucina" | grep -q "rel=\"canonical\" href=\"https://emporio.example/categoria/cucina\""'
+
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI FALLITI"; fi
 exit $((ERRORI != 0))

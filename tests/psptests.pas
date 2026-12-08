@@ -3593,6 +3593,8 @@ begin
     Write(Format('%s|%dx%d|%d%d%d', [UploadKind('a-grande.png'), UploadImageWidth('a-grande.png'), UploadImageHeight('a-grande.png'),
       Ord(ResizeUploadCropped('a-grande.png', 'rifatta-quadra.jpg', 60, 60)), Ord(ResizeUpload('a-grande.png', 'rifatta.jpg', 60, 60)),
       Ord(SaveImageCropped(1, 'caricata-quadra.jpg', 40, 40))]))
+  else if Fa = 'pubblico' then
+    Write('[' + PublicUrl + ']')
   else if Fa = 'limite' then
   begin
     { tre tentativi ogni dieci secondi; ?azzera= ricomincia }
@@ -4131,6 +4133,37 @@ begin
     AssertEquals('l''ultimo è quello del proxy', '2001:db8::7', PspClientAddress('127.0.0.1', '1.2.3.4, 2001:db8::7', True));
     AssertEquals('127.0.0.1', PspClientAddress('127.0.0.1', '', True));
     AssertEquals('non è un indirizzo', '127.0.0.1', PspClientAddress('127.0.0.1', '1.2.3.4, <script>', True));
+    { --- indirizzo pubblico del sito: forma normale, e nient'altro che schema, host e porta }
+    AssertEquals('https://negozio.example', PspPublicUrl(' HTTPS://Negozio.Example/ '));
+    AssertEquals('http://127.0.0.1:8091', PspPublicUrl('http://127.0.0.1:8091'));
+    for Server := 1 to 9 do
+      try
+        case Server of
+          1: PspPublicUrl('negozio.example');
+          2: PspPublicUrl('ftp://negozio.example');
+          3: PspPublicUrl('https://negozio.example/negozio');
+          4: PspPublicUrl('https://negozio.example:0');
+          5: PspPublicUrl('https://negozio.example:99999');
+          6: PspPublicUrl('https://');
+          7: PspPublicUrl('https://negozio.example"><script>');
+          8: PspPublicUrl('https://utente@negozio.example');
+          9: PspPublicUrl('https://-negozio.example');
+        end;
+        Fail('indirizzo pubblico accettato: caso ' + IntToStr(Server));
+      except
+        on Error: EAssertionFailedError do
+          raise;
+        on Error: Exception do
+          AssertTrue(Error.Message, Pos('indirizzo pubblico', Error.Message) = 1);
+      end;
+    Go('GET', ['fa=pubblico'], []);
+    AssertEquals('senza opzione è vuoto', '[]', Resp.Body);
+    AssertEquals('[]', PageWithSession('[<%= Server.PublicUrl %>]'));
+    FEngine.PublicUrl := 'https://Negozio.example/';
+    Go('GET', ['fa=pubblico'], []);
+    AssertEquals('[https://negozio.example]', Resp.Body);
+    AssertEquals('[https://negozio.example]', PageWithSession('[<%= Server.PublicUrl %>]'));
+    FEngine.PublicUrl := '';
     { --- limite ai tentativi: conto del server, finestra fissa, con un orologio finto }
     FEngine.RateLimiter.ClockOverride := 1000000;
     Go('GET', ['fa=limite'], []);

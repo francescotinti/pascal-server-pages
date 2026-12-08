@@ -90,6 +90,8 @@ end;
   Sql('create index if not exists righe_ordine on ordini_righe (ordine_id)');
 
   { indirizzi puliti: i parametri arrivano alle pagine come quelli dopo il "?" }
+  Server.Route('/sitemap.xml', '/sitemap.psp');
+  Server.Route('/robots.txt', '/robots.psp');
   Server.Route('/categoria/{c}', '/categoria.psp');
   Server.Route('/prodotto/{id}', '/prodotto.psp');
   { l'indirizzo ufficiale di un prodotto: /giardino/cesoie-da-potatura. Va per ultimo: vale per

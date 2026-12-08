@@ -2,6 +2,18 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — indirizzo pubblico, sitemap, indirizzi ufficiali assoluti
+
+- Primo di quattro passi scelti dall'utente (poi: catalogo completo, registro delle azioni, recupero della
+  parola via posta). Serve anche all'ultimo: un collegamento in una lettera deve essere assoluto.
+- `--public-url` e `Server.PublicUrl` (`PublicUrl` nei controller). Il server non ricava il proprio nome
+  da `Host`, che è scritto dal visitatore: lo dice chi lo avvia, e si accettano solo schema, host e porta.
+- Emporio e bottega: `/sitemap.xml` (404 senza indirizzo pubblico), `/robots.txt`, `rel="canonical"`
+  assoluto, ora anche su home e categorie.
+- Inciampo: nell'emporio `before.psp` lascia un a capo prima di ogni pagina, e una dichiarazione XML deve
+  essere il primo byte: `Response.Clear` in testa a `sitemap.psp`.
+- I prodotti di prova sono 43, non 40 come credevo scrivendo i controlli.
+
 ## 2026-12-08 — foto: ritaglio e misure rifatte dagli originali
 
 - L'originale si teneva ma non serviva a nulla: `SaveImage` riduceva solo un file appena caricato. Ora
@@ -241,7 +253,7 @@ Chiesto dall'utente: `/prodotto/24` → `/prodotto/cesoie-da-potatura`, ed event
 - Segnalato da una nota durante il lavoro: gli indirizzi nascono solo all'avvio. Un prodotto inserito dopo
   senza indirizzo ora resta raggiungibile col numero (`DoveProdotto`), con un controllo in `prova.sh`; chi
   inserisce prodotti deve calcolarlo con `UrlSlug`, ed è scritto nel manuale.
-- Non fatto: `sitemap.xml`; l'indirizzo ufficiale è relativo alla radice, non assoluto.
+- Non fatto allora (fatto poi): `sitemap.xml`; l'indirizzo ufficiale è relativo alla radice, non assoluto.
 - Verifiche: 98 test sui due interpreti, `prova.sh` (51 controlli) sui due interpreti, `heaptrc` 0 blocchi.
 
 ## 2026-12-08 — le altre mancanze dell'emporio: SQL, indirizzi, codice comune, funzioni, posta

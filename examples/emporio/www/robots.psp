@@ -1,0 +1,14 @@
+<%
+  { Le zone che non interessano ai motori e, se si può, dove sta la sitemap. Risponde a /robots.txt. }
+  Response.Clear;
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Write('User-agent: *' + Chr(10));
+  Write('Disallow: /carrello.psp' + Chr(10));
+  Write('Disallow: /checkout.psp' + Chr(10));
+  Write('Disallow: /spedizione.psp' + Chr(10));
+  Write('Disallow: /pagamento.psp' + Chr(10));
+  Write('Disallow: /grazie.psp' + Chr(10));
+  Write('Disallow: /desideri.psp' + Chr(10));
+  if Server.PublicUrl <> '' then
+    Write('Sitemap: ' + Server.PublicUrl + '/sitemap.xml' + Chr(10));
+%>

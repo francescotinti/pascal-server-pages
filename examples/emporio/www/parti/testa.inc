@@ -6,7 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= Html(Titolo) %> — Emporio</title>
 <link rel="stylesheet" href="stile.css">
-<% if Canonico <> '' then Write('<link rel="canonical" href="' + Html(Canonico) + '">'); %>
+<% { l'indirizzo ufficiale della pagina: assoluto, se il server sa come si chiama il sito da fuori }
+   if Canonico <> '' then Write('<link rel="canonical" href="' + Html(Server.PublicUrl + Canonico) + '">'); %>
 </head>
 <body>
 <header class="testata">
