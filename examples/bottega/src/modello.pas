@@ -215,9 +215,12 @@ type
   TCarrello = class(TPspBean, ICarrello)
   private
     FRighe: TObjectList;
-    FSubtotale, FPesoG: Integer;
+    FSubtotale, FPesoG, FSogliaGratis: Integer;
     function GetConta: Integer;
     function GetPezzi: Integer;
+    function GetPesoChili: string;
+    function GetSpedizioneGratis: Boolean;
+    function GetMancaAllaGratuita: Integer;
     function GetImponibile: Integer;
     function GetImposta: Integer;
   public
@@ -233,6 +236,12 @@ type
     property Imponibile: Integer read GetImponibile;
     property Imposta: Integer read GetImposta;
     property PesoG: Integer read FPesoG;
+    { il peso del pacco in chili, con la virgola: 1,9 }
+    property PesoChili: string read GetPesoChili;
+    { la spesa oltre la quale il corriere in Italia è gratuito (0 = mai) e quanto manca }
+    property SogliaGratis: Integer read FSogliaGratis;
+    property SpedizioneGratis: Boolean read GetSpedizioneGratis;
+    property MancaAllaGratuita: Integer read GetMancaAllaGratuita;
   end;
 
   { Un elenco di scelte per un modulo: paesi, tariffe di spedizione, modi di pagamento. }
@@ -649,6 +658,27 @@ begin
   Result := FSubtotale - GetImponibile;
 end;
 
+function TCarrello.GetPesoChili: string;
+var
+  Etti: Integer;
+begin
+  Etti := (FPesoG + 50) div 100;
+  Result := IntToStr(Etti div 10) + ',' + IntToStr(Etti mod 10);
+end;
+
+function TCarrello.GetSpedizioneGratis: Boolean;
+begin
+  Result := (FSogliaGratis > 0) and (FSubtotale >= FSogliaGratis);
+end;
+
+function TCarrello.GetMancaAllaGratuita: Integer;
+begin
+  if (FSogliaGratis > 0) and (FSubtotale < FSogliaGratis) then
+    Result := FSogliaGratis - FSubtotale
+  else
+    Result := 0;
+end;
+
 function TCarrello.Riga(I: Integer): TRiga;
 begin
   if (I < 0) or (I >= FRighe.Count) then
@@ -697,6 +727,12 @@ begin
   finally
     Parti.Free;
   end;
+  FSogliaGratis := 0;
+  Db.Prepare(BASE, 'select gratis_da_cent from tariffe where zona = :z and codice = :c');
+  Db.Param('z', 'IT');
+  Db.Param('c', 'standard');
+  if not Db.EOF then
+    FSogliaGratis := Db.FieldInt('gratis_da_cent');
 end;
 
 constructor TOpzioni.Create;

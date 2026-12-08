@@ -5,9 +5,10 @@
 <p>Il carrello è vuoto. <a href="/">Torna al catalogo</a>.</p>
 <% end else begin %>
 <table class="righe">
-  <tr><th>Prodotto</th><th class="num">Prezzo</th><th>Quantità</th><th class="num">Importo</th><th></th></tr>
+  <tr><th></th><th>Prodotto</th><th class="num">Prezzo</th><th>Quantità</th><th class="num">Importo</th><th></th></tr>
 <% for I := 0 to Carrello.Conta - 1 do begin R := Carrello.Riga(I); %>
   <tr>
+    <td><a href="<%= H(R.Indirizzo) %>"><img src="foto/<%= R.Id %>/1" alt="" width="64" height="64"></a></td>
     <td><a href="<%= H(R.Indirizzo) %>"><%= H(R.Nome) %></a><% if R.Quanti > R.Giacenza then begin %><span class="errore">Ne restano <%= R.Giacenza %></span><% end; %></td>
     <td class="num"><%= Euro(R.Prezzo) %></td>
     <td><form method="post" action="carrello"><% CampoToken; %><input type="hidden" name="azione" value="cambia"><input type="hidden" name="id" value="<%= R.Id %>">
@@ -18,13 +19,26 @@
 <% end; %>
 </table>
 <div class="due">
-  <div></div>
-  <table class="totali">
-    <tr><th>Imponibile</th><td class="num"><%= Euro(Carrello.Imponibile) %></td></tr>
-    <tr><th>IVA</th><td class="num"><%= Euro(Carrello.Imposta) %></td></tr>
-    <tr class="totale"><th>Subtotale</th><td class="num" id="subtotale"><%= Euro(Carrello.Subtotale) %></td></tr>
-  </table>
+  <div class="riquadro">
+    <h2>Spedizione</h2>
+    <p>Peso del pacco: <%= Carrello.PesoChili %> kg.</p>
+<% if Carrello.SpedizioneGratis then begin %>
+    <p class="disponibile">Hai diritto alla spedizione gratuita con corriere in Italia.</p>
+<% end else if Carrello.SogliaGratis > 0 then begin %>
+    <p>In Italia il corriere è gratuito sopra <%= Euro(Carrello.SogliaGratis) %>: ti mancano <b><%= Euro(Carrello.MancaAllaGratuita) %></b>.</p>
+<% end; %>
+    <p class="nota">Il costo esatto dipende da dove abiti (Italia, isole, Europa, resto del mondo) e dal peso: lo vedi dopo aver inserito l’indirizzo, prima di confermare. Il ritiro in negozio a Milano è gratuito.</p>
+  </div>
+  <div class="riquadro">
+    <h2>Riepilogo</h2>
+    <table class="totali">
+      <tr><th>Imponibile</th><td class="num"><%= Euro(Carrello.Imponibile) %></td></tr>
+      <tr><th>IVA 22%</th><td class="num"><%= Euro(Carrello.Imposta) %></td></tr>
+      <tr class="totale"><th>Totale merce</th><td class="num" id="subtotale"><%= Euro(Carrello.Subtotale) %></td></tr>
+      <tr><th>Spedizione</th><td class="num">da calcolare</td></tr>
+    </table>
+    <p><a class="bottone primario" href="checkout">Procedi all’acquisto</a></p>
+  </div>
 </div>
-<p><a class="bottone primario" href="checkout">Procedi all’ordine</a></p>
 <% end; %>
 <!--#include file="parti/piede.inc"-->

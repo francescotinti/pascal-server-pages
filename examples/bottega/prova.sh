@@ -63,6 +63,7 @@ K="$(pagina carrello)"
 # 2 taglieri in offerta a 28,90 + 1 padella a 59,00 = 116,80
 ok "carrello: subtotale ricalcolato dalla base" 'echo "$K" | grep -q "id=\"subtotale\">116,80 €"'
 ok "carrello: IVA scorporata" 'echo "$K" | grep -q "95,74 €" && echo "$K" | grep -q "21,06 €"'
+ok "carrello: miniature, peso e quanto manca alla spedizione gratuita" '[ "$(echo "$K" | conta "<img src=\"foto/")" = 2 ] && echo "$K" | grep -q "Peso del pacco: 3,7 kg" && echo "$K" | grep -q "Hai diritto alla spedizione gratuita"'
 ok "carrello: contatore nella testata" 'echo "$K" | grep -q "<span id=\"pezzi\">3</span>"'
 invia carrello azione=cambia id=2 quanti=1 > /dev/null
 ok "carrello: quantità cambiata" 'pagina carrello | grep -q "id=\"subtotale\">87,90 €"'
@@ -71,6 +72,7 @@ K="$(pagina carrello)"
 ok "carrello: più della giacenza no, con avviso" 'echo "$K" | grep -q "ne restano solo 14"'
 ok "carrello: l avviso si mostra una volta sola" '! pagina carrello | grep -q "class=\"avviso\""'
 invia carrello azione=togli id=1 > /dev/null
+ok "carrello: sotto la soglia dice quanto manca" 'pagina carrello | grep -q "gratuito sopra 79,00 €: ti mancano <b>50,10 €</b>"'
 ok "carrello: riga tolta" 'pagina carrello | grep -q "id=\"subtotale\">28,90 €"'
 
 # --- checkout
