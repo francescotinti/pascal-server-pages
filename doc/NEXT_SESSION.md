@@ -10,9 +10,9 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    ufficiali assoluti; provare `--mail=smtp://…` contro un
    relay vero (provato solo con un relay finto nei test); posta con autenticazione e TLS, se serve.
    Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
-3. Controller: scegliere che cosa aggiungere, da Spring MVC (intercettori, moduli con validazione, valori
-   flash, JSON, eccezioni) e non (componente tabella alla DisplayTag, posta e file caricati dal
-   controller); poi ciò che Spring DAO e Hibernate aggiungono ai DAO scritti a mano. Elenco in `ROADMAP.md`.
+3. Controller e DAO, ciò che resta: provare `EPspDuplicateKey` con PostgreSQL e MySQL; guardare in un
+   browser `/listino` della bottega; decidere se servono lettura di JSON, intercettori per indirizzo,
+   esportazione della tabella, entità alla Hibernate. Elenco in `ROADMAP.md`.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.
 6. Cancellare ed elencare dalle pagine i file caricati.
@@ -26,5 +26,5 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
 (ultimo: `Flush`), `Server` (ultimi: `Route`, `SendMail`, `MailEnabled`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
-`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), e le variabili aggiunte dal programma con `pspbean`
+`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash` e `SetFlash`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

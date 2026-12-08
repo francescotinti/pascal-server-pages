@@ -2,7 +2,7 @@
 <!--#include file="parti/testa.inc"-->
 <% Passi(1); %>
 <h1>I tuoi dati</h1>
-<% if Modulo.Errori > 0 then begin %><p class="avviso" role="alert">Controlla i campi segnati: <%= Modulo.Errori %> da correggere.</p><% end; %>
+<% if Modulo.ErrorCount > 0 then begin %><p class="avviso" role="alert">Controlla i campi segnati: <%= Modulo.ErrorCount %> da correggere.</p><% end; %>
 <form method="post" action="checkout" novalidate>
   <% CampoToken; %>
   <div class="due">
@@ -12,18 +12,18 @@
     <div>
 <% Campo('indirizzo', 'Via e numero', 'text'); Campo('cap', 'CAP', 'text'); Campo('citta', 'Città', 'text'); Campo('provincia', 'Provincia (sigla, solo Italia)', 'text'); %>
       <p class="campo"><label for="paese">Paese</label>
-        <select id="paese" name="paese"<% if Modulo.Errore('paese') <> '' then Write(' aria-invalid="true"'); %>>
+        <select id="paese" name="paese"<% if Modulo.Error('paese') <> '' then Write(' aria-invalid="true"'); %>>
 <% for Indice := 0 to Paesi.Conta - 1 do begin %>
-          <option value="<%= Html(Paesi.Codice(Indice)) %>"<% if Paesi.Codice(Indice) = Modulo.Valore('paese') then Write(' selected'); %>><%= Html(Paesi.Nome(Indice)) %></option>
+          <option value="<%= Html(Paesi.Codice(Indice)) %>"<% if Paesi.Codice(Indice) = Modulo.Value('paese') then Write(' selected'); %>><%= Html(Paesi.Nome(Indice)) %></option>
 <% end; %>
         </select>
-<% if Modulo.Errore('paese') <> '' then begin %><span class="errore"><%= Html(Modulo.Errore('paese')) %></span><% end; %>
+<% if Modulo.Error('paese') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('paese')) %></span><% end; %>
       </p>
     </div>
   </div>
   <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
-    <textarea id="note" name="note" rows="3"><%= Html(Modulo.Valore('note')) %></textarea>
-<% if Modulo.Errore('note') <> '' then begin %><span class="errore"><%= Html(Modulo.Errore('note')) %></span><% end; %>
+    <textarea id="note" name="note" rows="3"><%= Html(Modulo.Value('note')) %></textarea>
+<% if Modulo.Error('note') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('note')) %></span><% end; %>
   </p>
   <p><button class="primario">Continua</button> <a href="carrello">Torna al carrello</a></p>
 </form>

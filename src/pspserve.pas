@@ -387,7 +387,10 @@ begin
     else if Name = 'no-cache' then
       FHandler.Engine.CacheEnabled := False
     else if Name = 'dev' then
-      FHandler.DevMode := True
+    begin
+      FHandler.DevMode := True;
+      FHandler.Engine.DevMode := True;
+    end
     else if Name = 'quiet' then
       FHandler.Quiet := True
     else

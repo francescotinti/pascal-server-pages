@@ -27,7 +27,7 @@ un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pasca
 - **Limiti per pagina** di tempo e memoria; lo script non vede file, processi o rete se non attraverso le
   funzioni che il programma gli dà.
 
-Stato: funzionante, con 101 test automatici su due versioni dell'interprete e due siti d'esempio provati a
+Stato: funzionante, con 102 test automatici su due versioni dell'interprete e due siti d'esempio provati a
 ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in produzione finora.**
 
 ## Due modi di scrivere un sito

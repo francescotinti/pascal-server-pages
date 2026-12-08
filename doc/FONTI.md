@@ -31,6 +31,9 @@ lettura.
 |---|---|---|
 | https://www.yanniel.info/2011/12/pascal-server-pages-script.html | L'articolo da cui parte l'idea (2011): prova di concetto per Delphi XE2 e Web Broker, un blocco compilato alla volta, pagina ricompilata a ogni richiesta. | Solo storica. I sorgenti sono senza licenza: non si riusano. |
 | https://lists.freepascal.org/pipermail/fpc-pascal/2014-December/043259.html | Il manutentore di Brook spiega perché Brook Server Pages (su Pascal Script) si fermò: una perdita di memoria dell'interprete. | Solo storica: la perdita non si ripresenta (verificato con `heaptrc`). |
+| https://github.com/risoflora/brookfreepascal (sezione «Alternatives») | Elenco di framework web per FPC: Brook framework, mORMot, Free Spider, fcl-web. | Free Spider ha unità per moduli e tabelle (`spiderform`, `spidertable`) ma README vuoto e nessuna licenza: solo idee. |
+| https://wiki.freepascal.org/fcl-json | `fpjson`, `fpjsonrtti`: la libreria JSON di FPC, usata da `pspjson`. | `TJSONStreamer.ObjectToJSON` per le proprietà published; `FormatJSON` con `foSkipWhiteSpace` per il testo compatto. |
+| https://github.com/ikelaiah/simplejson-fp | JSON per FPC 3.2.2+, MIT, senza dipendenze. | Scartata: «in sviluppo», niente oggetti via RTTI; `fpjson` è già in FPC. |
 | Powtils/PWU, Fano, mORMot 2, DWScript | Alternative guardate: CGI compilati, viste compilate, solo Mustache, solo Delphi. | Nessuna fa pagine interpretate su FPC: non serve tornarci. |
 
 ## Il progetto

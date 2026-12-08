@@ -2,6 +2,40 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — il resto da Spring MVC, Spring DAO e DisplayTag
+
+- Richiesta: completare le voci della roadmap su Spring MVC, Spring DAO e controller; guardare le
+  «Alternatives» di Brook; per il JSON usare qualcosa di già esistente.
+- **Motore** (`pspbean`, `pspengine` e quattro unità nuove):
+  - intercettori (`TPspInterceptor`, `PspBeans.AddInterceptor`): `Before` può fermare la richiesta,
+    `After` gira prima della vista, anche dopo un'eccezione gestita;
+  - `OnError` nel controller: l'eccezione gestita non è più un 500;
+  - valori «flash»: `Flash`/`FlashValue` nel controller, `Flash`/`SetFlash` nelle pagine. Stanno in un
+    valore di sessione (`psp.flash`), ritirato alla prima lettura; leggere senza sessione non ne apre una;
+  - `Json` nel controller e unità `pspjson`: `PspJsonOf(Oggetto)`, `PspJsonText(TJSONData)`;
+  - posta e file caricati dal controller, sugli stessi metodi (e limiti) delle pagine;
+  - `pspform` (`TPspForm`), `psptable` (`TPspTable`), `pspdao` (`TPspDao`).
+- **JSON: `fpjson`**, la libreria di Free Pascal, con `fpjsonrtti` per gli oggetti. Avevo cominciato uno
+  scrittore mio: tolto. `simplejson-fp` (MIT) guardata e scartata: si dichiara «in sviluppo», non
+  serializza oggetti, e sarebbe una dipendenza in più per ciò che FPC ha già.
+- **Alternative elencate da Brook**: mORMot (ORM e MVC con Mustache, già guardato), Free Spider (ha unità
+  per moduli e tabelle, `spiderform` e `spidertable`, ma README vuoto e nessuna licenza: solo la conferma
+  che i due componenti servono), fcl-web (è già la base). Nessun codice preso.
+- **Bottega**: i DAO derivano da `TPspDao` (`MapRow` al posto di dodici assegnazioni in `ProdottoDao`,
+  `InTransaction` in `OrdineDao`, con `EGiacenzaFinita` per annullare); `ModuloModel` tolto, il modulo è
+  `TPspForm` (nelle viste `Modulo.Value`, `Modulo.Error`, `Modulo.ErrorCount`); la testata la riempie
+  `TestataInterceptor`; avviso con `Flash`; JSON del carrello con `fpjson`; conferma d'ordine per posta;
+  errori della base → pagina «Riprova fra poco» con 503 (`OnError` in `BaseController`), ma non con
+  `--dev` (`DevMode` del controller): lì resta l'errore 500 con il messaggio della base; pagina nuova
+  `/listino` con `TPspTable`.
+- Inciampi: le colonne di `DB.FieldName` si contano da 1; una funzione dell'ospite legata al contesto va
+  dichiarata come metodo (`@TRunContext.ScriptFlash`): una funzione libera con `Self` primo parametro,
+  passata a `RegisterDelphiMethod`, ha dato un Access violation alla fine della pagina.
+- Verifiche: 102 test sui due interpreti (nuovo `ControllerAdditions`), `prova.sh` di emporio e bottega
+  sui due interpreti (bottega: listino e posta), heaptrc sulla bottega: 0 blocchi.
+- Non verificato: `EPspDuplicateKey` con PostgreSQL e MySQL (riconosciuta dal testo dell'errore, provata
+  solo con SQLite); `/listino` e pagina d'errore non guardate in un browser.
+
 ## 2026-12-08 — bottega in `models/`, `dao/`, `controllers/`, `views/`; idee da Spring MVC
 
 - Richiesta: nomi inglesi per gli strati (Model, Controller, View), cartelle separate sotto `src/`, una

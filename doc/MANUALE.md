@@ -470,6 +470,9 @@ sessione nascesse resta valido anche dopo.
   `centesimi / 100`: fra due interi `/` è una divisione intera).
 - **Valori casuali:** `RandomToken` dà 32 cifre esadecimali non prevedibili (codici d'ordine, collegamenti
   di conferma); `RandomNumber(n)` un intero fra 0 e n − 1.
+- **Avvisi per la pagina successiva:** `SetFlash('avviso', 'Salvato.')` prima di `Response.Redirect`; la
+  pagina d'arrivo lo legge con `Flash('avviso')`, una volta sola (alla lettura sparisce; vuoto se non c'è).
+  Sta nella sessione: `SetFlash` la apre, `Flash` no.
 - **Indirizzi:** `UrlSlug(s)`, vedi «Indirizzi fatti col nome».
 - **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella), `IsDigits(s)`,
   `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`),

@@ -37,8 +37,10 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspd.pas` — server HTTP su 127.0.0.1, un thread per connessione. È anche la forma consigliata in
   produzione, dietro un proxy.
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
-- `src/pspbean.pas`, `pspdmain.pas`, `pspfcgimain.pas` — oggetti Pascal del sito nelle pagine e corpo dei
-  due server come procedure: vedi `OGGETTI.md`.
+- `src/pspbean.pas`, `pspdmain.pas`, `pspfcgimain.pas` — oggetti Pascal del sito nelle pagine, controller,
+  intercettori e corpo dei due server come procedure: vedi `OGGETTI.md`.
+- `src/pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` — per i siti con controller: modulo con
+  validazione, tabella ordinabile a pagine, base dei DAO, JSON (sopra `fpjson` di FPC). Vedi `OGGETTI.md`.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
 - `tests/psptests.pas` — 86 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).
@@ -237,6 +239,8 @@ Limiti su x86-64, tutti verificati:
 
 ## Cosa NON è stato verificato / non è ancora fatto
 
+- `EPspDuplicateKey` (`pspdao`) riconosce l'unicità violata dal testo dell'errore: provata con SQLite, non
+  con PostgreSQL e MySQL.
 - Il server incorporato di fcl-web legge tutto il corpo della richiesta prima di passarla al gestore: il 413
   arriva a corpo già letto. In produzione il tetto va nel proxy.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi

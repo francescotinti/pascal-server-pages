@@ -97,13 +97,16 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Da Spring MVC: viste per nome in una cartella fuori dalla radice (`--views`, come `/WEB-INF/views`),
   `Get`/`Post` nel controller con 405 per il resto, token dei moduli obbligatorio nei POST; bottega
   riordinata in `models/`, `dao/`, `controllers/`, `views/`, una classe per file (le query solo nei DAO).
-- ⬜ Da Spring MVC, il resto (tabella di confronto in `OGGETTI.md`): intercettori prima e dopo ogni
-  controller, moduli legati a un oggetto con validazione (`@Valid`/`BindingResult`), valori «flash» per
-  il reindirizzamento, risposte JSON senza comporre il testo a mano, gestione comune delle eccezioni.
-- ⬜ Più avanti: ciò che Spring DAO e Hibernate danno sopra i DAO scritti a mano della bottega (mappatura
-  riga → oggetto senza scriverla, transazioni dichiarate, eccezioni uniformi).
-- ⬜ Controller, il resto: posta e file caricati dal controller, un componente tabella (colonne, ordinamento
-  e pagine, sul modello di DisplayTag: oggi c'è solo `TElenco.Paginazione` nella bottega).
+- ✅ Da Spring MVC, il resto (tabella di confronto in `OGGETTI.md`): intercettori (`TPspInterceptor`),
+  moduli con validazione (`TPspForm`), valori «flash», risposte JSON (`pspjson`, sopra `fpjson`), gestione
+  comune delle eccezioni (`OnError`).
+- ✅ Da Spring DAO: `TPspDao` con mappatura riga → oggetto (`MapRow`), transazioni (`InTransaction`),
+  eccezioni uniformi (`EPspDataError`, `EPspDuplicateKey`).
+- ✅ Controller: posta e file caricati (`SendMail`, `FileCount`… `SaveFile`), componente tabella sul modello
+  di DisplayTag (`TPspTable`: colonne, ordinamento, pagine; nella bottega `/listino`).
+- ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, intercettori legati a un
+  modello d'indirizzo, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
+- ⬜ `EPspDuplicateKey` provata solo con SQLite: da provare con PostgreSQL e MySQL.
 - ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: risposte JSON, token CSRF monouso, limite di richieste

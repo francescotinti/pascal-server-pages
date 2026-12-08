@@ -102,6 +102,7 @@ type
     FSerializeCompile: Boolean;
     FIncludeRoot: string;
     FViewRoot: string;
+    FDevMode: Boolean;
     FUploadDir: string;
     FApplication: TObject;
     FDatabases: TPspDbRegistry;
@@ -171,6 +172,8 @@ type
       ViewRoot/carrello.psp. Le inclusioni delle viste restano lì dentro, e il before.psp che
       vale per loro è quello di questa cartella. Percorso reale, senza barra finale. }
     property ViewRoot: string read FViewRoot write FViewRoot;
+    { Il server è in modalità sviluppo (--dev): lo chiede un controller con DevMode. }
+    property DevMode: Boolean read FDevMode write FDevMode;
     { Cartella in cui Request.SaveFile salva i file caricati. Vuota: salvare non è permesso.
       Deve stare FUORI dalla radice delle pagine: ciò che un visitatore carica non deve poter
       essere né eseguito né servito dal server. }
@@ -1082,12 +1085,25 @@ type
     CsrfSeed: string;
     { sessione dati degli oggetti del sito, distinta da quella della pagina }
     BeanDb: TPspDbSession;
+    { valori «flash»: quelli arrivati dalla richiesta precedente (nil finché nessuno li chiede)
+      e quelli lasciati da questa per la prossima }
+    FlashIn, FlashOut: TStringList;
     Registry: TPspDbRegistry;
     constructor Create;
     destructor Destroy; override;
     procedure Emit(const S: string);
     procedure ScriptWrite(const V: Variant);
+    procedure FlashLoad;
+    function FlashRead(const Name: string): string;
+    procedure FlashWrite(const Name, Value: string);
+    { Flash e SetFlash delle pagine }
+    function ScriptFlash(const Name: string): string;
+    procedure ScriptSetFlash(const Name, Value: string);
   end;
+
+const
+  { il valore di sessione che porta i «flash» da una richiesta alla successiva }
+  FlashKey = 'psp.flash';
 
 constructor TRunContext.Create;
 begin
@@ -1108,6 +1124,8 @@ end;
 
 destructor TRunContext.Destroy;
 begin
+  FlashIn.Free;
+  FlashOut.Free;
   Buffer.Free;
   SReq.Free;
   SResp.Free;
@@ -1132,6 +1150,78 @@ begin
     raise Exception.Create('output troppo grande');
   end;
   Buffer.WriteBuffer(S[1], Length(S));
+end;
+
+procedure SessionValueR(Self: TScriptSession; var T: Variant; const Name: string); forward;
+procedure SessionValueW(Self: TScriptSession; const T: Variant; const Name: string); forward;
+
+{ Prende i valori lasciati dalla richiesta precedente e li toglie dalla sessione: chi li legge
+  li consuma. Senza sessione non c'è nulla da leggere (e non se ne apre una). }
+procedure TRunContext.FlashLoad;
+var
+  V: Variant;
+  S: string;
+begin
+  if FlashIn <> nil then
+    Exit;
+  FlashIn := TStringList.Create;
+  FlashIn.Delimiter := #1;
+  FlashIn.StrictDelimiter := True;
+  S := '';
+  if SessionId <> '' then
+  begin
+    SessionValueR(SSession, V, FlashKey);
+    S := VarToStr(V);
+  end;
+  if S <> '' then
+  begin
+    FlashIn.DelimitedText := S;
+    SessionValueW(SSession, '', FlashKey);
+  end;
+end;
+
+function TRunContext.FlashRead(const Name: string): string;
+var
+  I: Integer;
+begin
+  FlashLoad;
+  I := FlashIn.IndexOfName(Name);
+  if I >= 0 then
+    Result := FlashIn.ValueFromIndex[I]
+  else
+    Result := '';
+end;
+
+procedure TRunContext.FlashWrite(const Name, Value: string);
+var
+  I: Integer;
+begin
+  if (Name = '') or (Pos('=', Name) > 0) or (Pos(#1, Name) > 0) then
+    raise Exception.Create('Flash: nome non valido');
+  { prima si ritirano quelli in arrivo: scrivere non deve cancellarli né mescolarli ai nuovi }
+  FlashLoad;
+  if FlashOut = nil then
+  begin
+    FlashOut := TStringList.Create;
+    FlashOut.Delimiter := #1;
+    FlashOut.StrictDelimiter := True;
+    FlashOut.QuoteChar := #0;
+  end;
+  I := FlashOut.IndexOfName(Name);
+  if I >= 0 then
+    FlashOut.Delete(I);
+  FlashOut.Add(Name + '=' + StringReplace(StringReplace(Value, #1, ' ', [rfReplaceAll]), #0, ' ', [rfReplaceAll]));
+  SessionValueW(SSession, FlashOut.DelimitedText, FlashKey);
+end;
+
+function TRunContext.ScriptFlash(const Name: string): string;
+begin
+  Result := FlashRead(Name);
+end;
+
+procedure TRunContext.ScriptSetFlash(const Name, Value: string);
+begin
+  FlashWrite(Name, Value);
 end;
 
 procedure TRunContext.ScriptWrite(const V: Variant);
@@ -2232,6 +2322,8 @@ begin
   Sender.AddDelphiFunction('function Utf8Length(const S: string): Integer');
   Sender.AddDelphiFunction('function Utf8Copy(const S: string; Index, Count: Integer): string');
   Sender.AddDelphiFunction('function RandomToken: string');
+  Sender.AddDelphiFunction('function Flash(const Name: string): string');
+  Sender.AddDelphiFunction('procedure SetFlash(const Name, Value: string)');
   Sender.AddDelphiFunction('function RandomNumber(Max: Integer): Integer');
   Sender.AddDelphiFunction('function FormatNumber(X: Double; Decimals: Integer; const DecSep, ThouSep: string): string');
   Sender.AddDelphiFunction('function FormatMoney(Cents: Integer; const DecSep, ThouSep: string): string');
@@ -2947,7 +3039,79 @@ type
     procedure Write(const S: string); override;
     function CsrfToken: string; override;
     function CheckCsrf(const Value: string): Boolean; override;
+    function FlashGet(const Name: string): string; override;
+    function HasView: Boolean; override;
+    function DevMode: Boolean; override;
+    procedure FlashSet(const Name, Value: string); override;
+    function SendMail(const ToAddr, Subject, Body: string): Boolean; override;
+    function MailEnabled: Boolean; override;
+    function FileCount: Integer; override;
+    function FileField(Index: Integer): string; override;
+    function FileName(Index: Integer): string; override;
+    function FileType(Index: Integer): string; override;
+    function FileSize(Index: Integer): Integer; override;
+    function SaveFile(Index: Integer; const Name: string): Boolean; override;
   end;
+
+function TContextAccess.DevMode: Boolean;
+begin
+  Result := (Ctx.Engine <> nil) and Ctx.Engine.DevMode;
+end;
+
+function TContextAccess.HasView: Boolean;
+begin
+  Result := (Ctx.ViewName <> '') and not Ctx.Ended;
+end;
+
+function TContextAccess.FlashGet(const Name: string): string;
+begin
+  Result := Ctx.FlashRead(Name);
+end;
+
+procedure TContextAccess.FlashSet(const Name, Value: string);
+begin
+  Ctx.FlashWrite(Name, Value);
+end;
+
+function TContextAccess.SendMail(const ToAddr, Subject, Body: string): Boolean;
+begin
+  Result := Ctx.SServer.SendMail(ToAddr, Subject, Body);
+end;
+
+function TContextAccess.MailEnabled: Boolean;
+begin
+  Result := Ctx.SServer.MailEnabled;
+end;
+
+function TContextAccess.FileCount: Integer;
+begin
+  Result := Ctx.SReq.FileCount;
+end;
+
+function TContextAccess.FileField(Index: Integer): string;
+begin
+  Result := Ctx.SReq.FileField(Index);
+end;
+
+function TContextAccess.FileName(Index: Integer): string;
+begin
+  Result := Ctx.SReq.SafeFileName(Index);
+end;
+
+function TContextAccess.FileType(Index: Integer): string;
+begin
+  Result := Ctx.SReq.FileType(Index);
+end;
+
+function TContextAccess.FileSize(Index: Integer): Integer;
+begin
+  Result := Ctx.SReq.FileSize(Index);
+end;
+
+function TContextAccess.SaveFile(Index: Integer; const Name: string): Boolean;
+begin
+  Result := Ctx.SReq.SaveFile(Index, Name);
+end;
 
 { L'oggetto del sito numero Index per questa esecuzione: quello condiviso, oppure uno nuovo che
   muore con l'esecuzione. Controller e pagina ricevono lo stesso. }
@@ -3115,7 +3279,8 @@ var
   Files: TPspFileList;
   PageName, ViewFile, ViewBase: string;
   Ctl: TPspController;
-  DoScript: Boolean;
+  Around: TObjectList;
+  DoScript, Proceed: Boolean;
   Pos, Row, Col: Cardinal;
   Fn: tbtString;
   FileIdx, PageLine, PageCol: Integer;
@@ -3165,9 +3330,39 @@ begin
       SetLength(Files, 1);
       Files[0] := Controller.ClassName;
       Ctl := Controller.Create;
+      Around := TObjectList.Create(True);
       try
         try
-          Ctl.Handle;
+          { gli intercettori del sito: Before nell'ordine di registrazione; il primo che dice
+            di no ferma tutto, e la risposta è quella che ha preparato }
+          Proceed := True;
+          for BeanIdx := 0 to PspBeans.InterceptorCount - 1 do
+          begin
+            Around.Add(PspBeans.InterceptorClass(BeanIdx).Create);
+            if not TPspInterceptor(Around.Last).Before(Ctl) then
+            begin
+              Proceed := False;
+              Ctx.Ended := True;
+              Break;
+            end;
+          end;
+          if Proceed then
+          begin
+            { un'eccezione di Handle che OnError gestisce non salta gli After: la vista
+              d'errore vuole la stessa testata delle altre }
+            try
+              if not Ctx.Ended then
+                Ctl.Handle;
+            except
+              on E: EPspError do
+                raise;
+              on E: Exception do
+                if not Ctl.OnError(E) then
+                  raise;
+            end;
+            for BeanIdx := Around.Count - 1 downto 0 do
+              TPspInterceptor(Around[BeanIdx]).After(Ctl);
+          end;
         except
           on E: EPspError do
             raise;
@@ -3175,6 +3370,7 @@ begin
             raise EPspError.CreatePos(pekRuntime, Controller.ClassName, 0, 0, E.Message);
         end;
       finally
+        Around.Free;
         Ctl.Free;
       end;
       if Ctx.LimitHit <> lhNone then
@@ -3216,6 +3412,8 @@ begin
     Exec.RegisterDelphiFunction(@ScriptUtf8Length, 'UTF8LENGTH', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptUtf8Copy, 'UTF8COPY', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptRandomToken, 'RANDOMTOKEN', cdRegister);
+    Exec.RegisterDelphiMethod(Ctx, @TRunContext.ScriptFlash, 'FLASH', cdRegister);
+    Exec.RegisterDelphiMethod(Ctx, @TRunContext.ScriptSetFlash, 'SETFLASH', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptRandomNumber, 'RANDOMNUMBER', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptFormatNumber, 'FORMATNUMBER', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptFormatMoney, 'FORMATMONEY', cdRegister);

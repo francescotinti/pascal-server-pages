@@ -9,7 +9,7 @@ uses
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, sockets, ssockets, base64, pspmail, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
-  psppaths, pspserve, pspdb, pspbean, TypInfo, Contnrs;
+  psppaths, pspserve, pspdb, pspbean, pspform, psptable, pspjson, pspdao, fpjson, TypInfo, Contnrs;
 
 type
   TTranslateTest = class(TTestCase)
@@ -139,6 +139,7 @@ type
     procedure BeanSeesRequestAndDb;
     procedure ControllerThenView;
     procedure ControllerMethodsAndViewFolder;
+    procedure ControllerAdditions;
   end;
 
 { TTranslateTest }
@@ -3393,6 +3394,404 @@ begin
   end;
 end;
 
+type
+  { Un controller per le aggiunte prese da Spring: che cosa fare lo dice ?fa=. }
+  TCtlAggiunte = class(TPspController)
+  protected
+    procedure Get; override;
+    procedure Post; override;
+    function PostNeedsToken: Boolean; override;
+  public
+    function OnError(E: Exception): Boolean; override;
+  end;
+
+  { Attivo solo se la richiesta porta ?guardia=: «no» ferma tutto con un reindirizzamento. }
+  TGuardiaProva = class(TPspInterceptor)
+  public
+    function Before(Controller: TPspController): Boolean; override;
+    procedure After(Controller: TPspController); override;
+  end;
+
+  EGestita = class(Exception);
+
+  TDaoProva = class(TPspDao)
+  private
+    FNome: string;
+    procedure Inserisci;
+    procedure InserisciERompi;
+    procedure SelezionaNulla;
+  public
+    procedure Prepara;
+    function Conta: Integer;
+    procedure Leggi(Target: TObject);
+    { 'ok', 'doppia' (unicità violata), 'annullata' (eccezione propria: nulla scritto) }
+    function Scrivi(const Nome: string; Rompi: Boolean): string;
+    function TabellaCheNonCe: string;
+  end;
+
+procedure TDaoProva.Prepara;
+begin
+  Db.Prepare('prova', 'create table if not exists cose (id integer primary key, nome text unique, peso_g integer)');
+  Db.Execute;
+end;
+
+procedure TDaoProva.Inserisci;
+begin
+  Db.Prepare('prova', 'insert into cose (nome, peso_g) values (:n, :p)');
+  Db.Param('n', FNome);
+  Db.Param('p', 250);
+  Db.Execute;
+end;
+
+procedure TDaoProva.InserisciERompi;
+begin
+  Inserisci;
+  raise EGestita.Create('ripensamento');
+end;
+
+function TDaoProva.Conta: Integer;
+begin
+  Db.Prepare('prova', 'select count(*) as n from cose');
+  Result := Db.FieldInt('n');
+end;
+
+procedure TDaoProva.Leggi(Target: TObject);
+begin
+  Db.Prepare('prova', 'select nome, peso_g as conto, :peso as peso, 1 as attivo, 9 as senza_proprieta from cose order by id');
+  Db.Param('peso', 1.5);
+  MapRow(Target);
+end;
+
+function TDaoProva.Scrivi(const Nome: string; Rompi: Boolean): string;
+begin
+  FNome := Nome;
+  Result := 'ok';
+  try
+    if Rompi then
+      InTransaction('prova', @InserisciERompi)
+    else
+      InTransaction('prova', @Inserisci);
+  except
+    on E: EPspDuplicateKey do
+      Result := 'doppia';
+    on E: EGestita do
+      Result := 'annullata';
+  end;
+end;
+
+procedure TDaoProva.SelezionaNulla;
+begin
+  Db.Prepare('prova', 'select * from non_esiste');
+  Db.EOF;
+end;
+
+function TDaoProva.TabellaCheNonCe: string;
+begin
+  Result := 'nessun errore';
+  try
+    Guarded(@SelezionaNulla);
+  except
+    on E: EPspDuplicateKey do
+      Result := 'doppia';
+    on E: EPspDataError do
+      Result := 'errore dei dati';
+  end;
+end;
+
+function TGuardiaProva.Before(Controller: TPspController): Boolean;
+begin
+  Result := QueryString('guardia') <> 'no';
+  if not Result then
+    Redirect('/entra');
+end;
+
+procedure TGuardiaProva.After(Controller: TPspController);
+begin
+  if (QueryString('guardia') <> '') and Controller.HasView then
+    TProva(Bean('Prova')).Nome := TProva(Bean('Prova')).Nome + '+dopo';
+end;
+
+function TCtlAggiunte.PostNeedsToken: Boolean;
+begin
+  Result := False;
+end;
+
+function TCtlAggiunte.OnError(E: Exception): Boolean;
+begin
+  Result := E is EGestita;
+  if Result then
+  begin
+    Status(500, 'Internal Server Error');
+    TProva(Bean('Prova')).Nome := 'gestito: ' + E.Message;
+    View('mostra');
+  end;
+end;
+
+procedure TCtlAggiunte.Get;
+var
+  Fa: string;
+  Tabella: TPspTable;
+  Dao: TDaoProva;
+  Riga: Integer;
+begin
+  Fa := QueryString('fa');
+  TProva(Bean('Prova')).Nome := 'x';
+  if Fa = 'vista' then
+    View('mostra')
+  else if Fa = 'gestita' then
+    raise EGestita.Create('finito')
+  else if Fa = 'rotta' then
+    raise Exception.Create('guasto vero')
+  else if Fa = 'lascia' then
+  begin
+    Flash('avviso', 'salvato & "fatto"');
+    Flash('altro', 'due');
+    Redirect('/dopo');
+  end
+  else if Fa = 'sviluppo' then
+  begin
+    if DevMode then Write('dev') else Write('servizio');
+  end
+  else if Fa = 'leggi' then
+    Write('[' + FlashValue('avviso') + '|' + FlashValue('altro') + ']')
+  else if Fa = 'json' then
+  begin
+    TProva(Bean('Prova')).Conto := 7;
+    Json(PspJsonOf(Bean('Prova')));
+  end
+  else if Fa = 'jsonmano' then
+    Json(PspJsonText(TJSONObject.Create(['pezzi', 3, 'avviso', 'Zoë "ok" <b>'])))
+  else if Fa = 'posta' then
+  begin
+    if MailEnabled and SendMail('anna@example.com', 'Ordine 7', 'Grazie.') then Write('spedita') else Write('no');
+  end
+  else if Fa = 'file' then
+  begin
+    Write(Format('%d|%s|%s|%s|%d|', [FileCount, FileField(1), FileName(1), FileType(1), FileSize(1)]));
+    if SaveFile(1, 'salvato.txt') then Write('salvato');
+  end
+  else if Fa = 'tabella' then
+  begin
+    Tabella := TPspTable(Bean('Tabella'));
+    Tabella.Setup('/listino?c=cucina', 10);
+    Tabella.AddColumn('nome', 'Nome', True);
+    Tabella.AddColumn('prezzo', 'Prezzo', True, 'numero');
+    Tabella.AddColumn('azioni', 'Azioni', False);
+    Tabella.ReadRequest('nome');
+    Tabella.Total := 45;
+    Riga := Tabella.AddRow;
+    Tabella.SetCell(Riga, 'nome', 'Pane & <burro>');
+    Tabella.SetCellHtml(Riga, 'prezzo', '<b>3,00</b>');
+    TProva(Bean('Prova')).Nome := Format('%s|%d|%d|%d', [Tabella.SortColumn, Ord(Tabella.Descending), Tabella.Offset, Tabella.PageSize]);
+    View('tabella');
+  end
+  else if Fa = 'dao' then
+  begin
+    Dao := TDaoProva.Create(Db);
+    try
+      Dao.Prepara;
+      Write(Dao.Scrivi('uno', False) + ',' + Dao.Scrivi('uno', False) + ',' + Dao.Scrivi('due', True) + ',');
+      Write(IntToStr(Dao.Conta) + ',' + Dao.TabellaCheNonCe + ',');
+      Dao.Leggi(Bean('Prova'));
+      Write(Format('%s|%d|%.1f|%d', [TProva(Bean('Prova')).Nome, TProva(Bean('Prova')).Conto,
+        TProva(Bean('Prova')).Peso, Ord(TProva(Bean('Prova')).Attivo)]));
+    finally
+      Dao.Free;
+    end;
+  end;
+end;
+
+procedure TCtlAggiunte.Post;
+var
+  Modulo: TPspForm;
+  Prova: TProva;
+begin
+  Modulo := TPspForm(Bean('Modulo'));
+  Prova := TProva(Bean('Prova'));
+  Modulo.Bind(['nome', 'email', 'cap', 'sigla', 'conto', 'attivo', 'modo']);
+  Modulo.Required('nome', 'Scrivi il nome.');
+  Modulo.MaxLength('nome', 5, 'Troppo lungo.');
+  Modulo.Email('email', 'Email non valida.');
+  Modulo.Digits('cap', 5, 'Cinque cifre.');
+  Modulo.Letters('sigla', 2, 'Due lettere.');
+  Modulo.OneOf('modo', ['carta', 'bonifico'], 'Scegli.');
+  Modulo.CopyTo(Prova);
+  if Modulo.Valid then
+  begin
+    Modulo.SaveToSession('m_');
+    Write(Format('ok %s %d %d', [Prova.Nome, Prova.Conto, Ord(Prova.Attivo)]));
+  end
+  else
+    View('modulo');
+end;
+
+procedure TEngineTest.ControllerAdditions;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Sessione: string;
+
+  procedure Go(const Method: string; const Query, Form: array of string);
+  var
+    Position: Integer;
+  begin
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.Method := Method;
+    for Position := 0 to High(Query) do
+      Req.Query.Add(Query[Position]);
+    for Position := 0 to High(Form) do
+      Req.Form.Add(Form[Position]);
+    if Sessione <> '' then
+      Req.Cookies.Add(PspSessionCookie + '=' + Sessione);
+    FEngine.RenderController(TCtlAggiunte, Req, Resp);
+    if Resp.NewSessionId <> '' then
+      Sessione := Resp.NewSessionId;
+  end;
+
+  function PageWithSession(const Source: string): string;
+  begin
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.Cookies.Add(PspSessionCookie + '=' + Sessione);
+    FEngine.RenderSource(Source, 'test.psp', Req, Resp);
+    Result := Resp.Body;
+  end;
+
+var
+  Raised: Boolean;
+  Found: TSearchRec;
+begin
+  Req := nil;
+  Resp := nil;
+  Sessione := '';
+  FEngine.ViewRoot := FDir + '/viste';
+  WritePage('viste/mostra.psp', '[<%= Prova.Nome %>]');
+  WritePage('viste/tabella.psp', '<%= Prova.Nome %>#<%= Tabella.Render %>#<%= Tabella.Page %>/<%= Tabella.Pages %>/<%= Tabella.RowCount %>#<%= Tabella.Cell(0, ''nome'') %>');
+  WritePage('viste/modulo.psp', '<%= Modulo.ErrorCount %>:<%= Modulo.Value(''nome'') %>:<%= Modulo.Error(''nome'') %>:<%= Modulo.Error(''email'') %>:' +
+    '<%= Modulo.Error(''cap'') %>:<%= Modulo.Error(''sigla'') %>:<%= Modulo.Error(''conto'') %>:<%= Modulo.Error(''modo'') %>');
+  try
+    { --- intercettori: senza ?guardia non fanno nulla }
+    Go('GET', ['fa=vista'], []);
+    AssertEquals('[x]', Resp.Body);
+    { After gira dopo il controller e prima della vista }
+    Go('GET', ['fa=vista', 'guardia=si'], []);
+    AssertEquals('[x+dopo]', Resp.Body);
+    { Before che dice di no: il controller non gira, resta la risposta dell'intercettore }
+    Go('GET', ['fa=vista', 'guardia=no'], []);
+    AssertEquals(302, Resp.StatusCode);
+    AssertEquals('/entra', Resp.Headers.Values['Location']);
+    AssertEquals('', Resp.Body);
+    { --- eccezioni: quella che OnError gestisce diventa la sua risposta (e After gira lo stesso) }
+    Go('GET', ['fa=gestita', 'guardia=si'], []);
+    AssertEquals(500, Resp.StatusCode);
+    AssertEquals('[gestito: finito+dopo]', Resp.Body);
+    Raised := False;
+    try
+      Go('GET', ['fa=rotta'], []);
+    except
+      on E: EPspError do
+        Raised := Pos('guasto vero', E.Detail) > 0;
+    end;
+    AssertTrue('un''eccezione non gestita resta un errore', Raised);
+    Go('GET', ['fa=sviluppo'], []);
+    AssertEquals('servizio', Resp.Body);
+    FEngine.DevMode := True;
+    Go('GET', ['fa=sviluppo'], []);
+    AssertEquals('dev', Resp.Body);
+    FEngine.DevMode := False;
+    { --- flash: lasciati da una richiesta, letti una volta dalla successiva }
+    Go('GET', ['fa=leggi'], []);
+    AssertEquals('[|]', Resp.Body);
+    AssertEquals('leggere senza sessione non ne apre una', '', Sessione);
+    Go('GET', ['fa=lascia'], []);
+    AssertTrue(Sessione <> '');
+    Go('GET', ['fa=leggi'], []);
+    AssertEquals('[salvato & "fatto"|due]', Resp.Body);
+    Go('GET', ['fa=leggi'], []);
+    AssertEquals('[|]', Resp.Body);
+    { dalle pagine: Flash e SetFlash }
+    Go('GET', ['fa=lascia'], []);
+    AssertEquals('salvato & "fatto"', PageWithSession('<%= Flash(''avviso'') %><% SetFlash(''dalla'', ''pagina''); %>'));
+    AssertEquals('|pagina', PageWithSession('<%= Flash(''avviso'') %>|<%= Flash(''dalla'') %>'));
+    AssertEquals('', PageWithSession('<%= Flash(''dalla'') %>'));
+    { --- JSON }
+    Go('GET', ['fa=json'], []);
+    AssertEquals('application/json; charset=utf-8', Resp.ContentType);
+    AssertTrue(Resp.Body, Pos('"Nome":"x"', Resp.Body) > 0);
+    AssertTrue(Resp.Body, Pos('"Conto":7', Resp.Body) > 0);
+    AssertTrue(Resp.Body, Pos('"Attivo":false', Resp.Body) > 0);
+    Go('GET', ['fa=jsonmano'], []);
+    AssertEquals('{"pezzi":3,"avviso":"Zoë \"ok\" <b>"}', Resp.Body);
+    AssertEquals('null', PspJsonOf(nil));
+    { --- posta dal controller }
+    Go('GET', ['fa=posta'], []);
+    AssertEquals('no', Resp.Body);
+    ForceDirectories(FDir + '/posta');
+    FEngine.Mailer.SetTarget('dir:' + FDir + '/posta');
+    FEngine.Mailer.From := 'negozio@example.org';
+    Go('GET', ['fa=posta'], []);
+    AssertEquals('spedita', Resp.Body);
+    AssertEquals(0, FindFirst(FDir + '/posta/*.eml', faAnyFile, Found));
+    FindClose(Found);
+    { --- file caricati dal controller }
+    WritePage('tmp/CGI009', 'abc');
+    ForceDirectories(FDir + '/caricati');
+    FEngine.UploadDir := FDir + '/caricati';
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.Method := 'GET';
+    Req.Query.Add('fa=file');
+    Req.AddUpload('allegato', 'C:\Documenti\relazione (1).PDF', 'application/pdf', FDir + '/tmp/CGI009', 3);
+    FEngine.RenderController(TCtlAggiunte, Req, Resp);
+    AssertEquals('1|allegato|relazione__1_.PDF|application/pdf|3|salvato', Resp.Body);
+    AssertTrue(FileExists(FDir + '/caricati/salvato.txt'));
+    { --- modulo: valori, controlli, errori nella vista }
+    Go('POST', [], ['nome= Ada ', 'email=ada@example.com', 'cap=20100', 'sigla=mi', 'conto=12', 'attivo=on', 'modo=carta']);
+    AssertEquals('ok Ada 12 1', Resp.Body);
+    AssertEquals('Ada', PageWithSession('<%= Session[''m_nome''] %>'));
+    Go('POST', [], ['nome=', 'email=sbagliata', 'cap=2010x', 'sigla=m1', 'conto=dodici', 'modo=baratto']);
+    AssertEquals('6::Scrivi il nome.:Email non valida.:Cinque cifre.:Due lettere.:Scrivi un numero.:Scegli.', Resp.Body);
+    { i controlli sul formato lasciano passare il vuoto; resta il primo errore del campo }
+    Go('POST', [], ['nome=Beatrice', 'modo=bonifico']);
+    AssertEquals('1:Beatrice:Troppo lungo.:::::', Resp.Body);
+    { --- tabella }
+    Go('GET', ['fa=tabella'], []);
+    AssertTrue(Resp.Body, Pos('nome|0|0|10#<table class="tabella">', Resp.Body) = 1);
+    AssertTrue('colonna in vigore: un clic inverte', Pos('<th scope="col" aria-sort="ascending"><a href="/listino?c=cucina&amp;o=nome&amp;d=giu">Nome ▲</a></th>', Resp.Body) > 0);
+    AssertTrue(Pos('<th scope="col" class="numero"><a href="/listino?c=cucina&amp;o=prezzo">Prezzo</a></th>', Resp.Body) > 0);
+    AssertTrue('colonna non ordinabile senza collegamento', Pos('<th scope="col">Azioni</th>', Resp.Body) > 0);
+    AssertTrue('testo protetto, HTML lasciato', Pos('<tr><td>Pane &amp; &lt;burro&gt;</td><td class="numero"><b>3,00</b></td><td></td></tr>', Resp.Body) > 0);
+    AssertTrue(Pos('<a rel="next" href="/listino?c=cucina&amp;o=nome&amp;p=2">Avanti ›</a>', Resp.Body) > 0);
+    AssertTrue(Pos('#1/5/1#Pane &amp; &lt;burro&gt;', Resp.Body) > 0);
+    Go('GET', ['fa=tabella', 'o=prezzo', 'd=giu', 'p=3'], []);
+    AssertTrue(Resp.Body, Pos('prezzo|1|20|10#', Resp.Body) = 1);
+    AssertTrue(Pos('aria-sort="descending"><a href="/listino?c=cucina&amp;o=prezzo">Prezzo ▼</a>', Resp.Body) > 0);
+    AssertTrue(Pos('<a class="qui" aria-current="page" href="/listino?c=cucina&amp;o=prezzo&amp;d=giu&amp;p=3">3</a>', Resp.Body) > 0);
+    { ciò che arriva dal visitatore non diventa mai un nome di colonna }
+    Go('GET', ['fa=tabella', 'o=azioni', 'p=-4'], []);
+    AssertTrue(Resp.Body, Pos('nome|0|0|10#', Resp.Body) = 1);
+    Go('GET', ['fa=tabella', 'o=nome; drop table', 'p=abc'], []);
+    AssertTrue(Resp.Body, Pos('nome|0|0|10#', Resp.Body) = 1);
+    { --- DAO: transazione confermata, unicità violata, annullata; riga → oggetto }
+    FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+    Go('GET', ['fa=dao'], []);
+    AssertEquals('ok,doppia,annullata,1,errore dei dati,uno|250|1.5|1', StringReplace(Resp.Body, ',5|', '.5|', []));
+    AssertTrue(PspIsDuplicateKey('Duplicate entry 7 for key nome'));
+    AssertFalse(PspIsDuplicateKey('no such table: cose'));
+  finally
+    FEngine.ViewRoot := '';
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
 procedure TEngineTest.ControllerThenView;
 var
   Req: TPspRequest;
@@ -3539,6 +3938,9 @@ begin
   PspBeans.AddShared('Unica', TProva.Create, TypeInfo(IProva));
   PspBeans.AddController('/ctl/{id}', TCtlProva);
   PspBeans.AddController('/', TCtlProva);
+  PspBeans.Add('Modulo', TPspForm, TypeInfo(IPspForm));
+  PspBeans.Add('Tabella', TPspTable, TypeInfo(IPspTable));
+  PspBeans.AddInterceptor(TGuardiaProva);
   RegisterTest(TTranslateTest);
   RegisterTest(TPathsTest);
   RegisterTest(TEngineTest);

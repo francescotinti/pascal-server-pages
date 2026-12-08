@@ -9,13 +9,13 @@ unit ConfermaController;
 interface
 
 uses
-  BaseController, CarrelloModel, ModuloModel, OpzioniModel;
+  BaseController, CarrelloModel, pspform, OpzioniModel;
 
 type
   TConfermaController = class(TBottegaController)
   private
     FCarrello: TCarrello;
-    FModulo: TModulo;
+    FModulo: TPspForm;
     FTariffe, FPagamenti: TOpzioni;
     { Carica carrello, dati del cliente, tariffe e pagamenti. Falso se manca qualcosa: ha già
       reindirizzato al passo da rifare. }
@@ -32,7 +32,6 @@ uses
 
 function TConfermaController.Prepara: Boolean;
 var
-  Indice: Integer;
   Zona: string;
 begin
   Result := False;
@@ -43,10 +42,9 @@ begin
     Redirect('/carrello');
     Exit;
   end;
-  FModulo := TModulo(Bean('Modulo'));
-  for Indice := 0 to High(CAMPI_CLIENTE) do
-    FModulo.Imposta(CAMPI_CLIENTE[Indice], VarToStr(GetSession('ck_' + CAMPI_CLIENTE[Indice])));
-  Zona := Spedizioni.ZonaDi(FModulo.Valore('paese'), FModulo.Valore('provincia'));
+  FModulo := TPspForm(Bean('Modulo'));
+  FModulo.LoadFromSession(CAMPI_CLIENTE, 'ck_');
+  Zona := Spedizioni.ZonaDi(FModulo.Value('paese'), FModulo.Value('provincia'));
   if (VarToStr(GetSession('ck_ok')) <> '1') or (Zona = '') then
   begin
     Redirect('/checkout');
@@ -82,10 +80,10 @@ begin
   TariffaScelta := FTariffe.Cerca(FTariffe.Scelta);
   Modo := FPagamenti.Scelta;
   if TariffaScelta < 0 then
-    FModulo.Sbagliato('sped', 'Scegli come ricevere l’ordine.');
+    FModulo.Reject('sped', 'Scegli come ricevere l’ordine.');
   if (FPagamenti.Cerca(Modo) < 0) or ((Modo = 'contrassegno') and (FTariffe.Scelta = 'ritiro')) then
-    FModulo.Sbagliato('modo', 'Scegli un modo di pagamento.');
-  if FModulo.Errori > 0 then
+    FModulo.Reject('modo', 'Scegli un modo di pagamento.');
+  if not FModulo.Valid then
   begin
     Mostra('Spedizione e pagamento', 'conferma');
     Exit;
@@ -93,10 +91,16 @@ begin
   Codice := Ordini.Crea(FCarrello, FModulo, FTariffe.Nome(TariffaScelta), FTariffe.Importo(TariffaScelta), Modo);
   if Codice = '' then
   begin
-    SetSession('avviso', 'Nel frattempo un prodotto del carrello è finito o ne resta meno: controlla le quantità.');
+    Flash('avviso', 'Nel frattempo un prodotto del carrello è finito o ne resta meno: controlla le quantità.');
     Redirect('/carrello');
     Exit;
   end;
+  { la conferma per posta, dove il server ha la posta configurata: se non parte, l'ordine resta }
+  if MailEnabled then
+    SendMail(FModulo.Value('email'), 'Bottega: ordine ' + Codice,
+      'Grazie ' + FModulo.Value('nome') + ','#10#10'abbiamo ricevuto il tuo ordine ' + Codice + '.'#10 +
+      'Totale: ' + Euro(FCarrello.Subtotale + FTariffe.Importo(TariffaScelta) + Supplemento(Modo)) + #10 +
+      'Consegna: ' + FTariffe.Nome(TariffaScelta) + #10);
   SetSession('carrello', '');
   SetSession('ordine', Codice);
   Redirect('/grazie/' + Codice);

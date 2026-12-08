@@ -84,6 +84,18 @@ type
     procedure Write(const S: string); virtual; abstract;
     function CsrfToken: string; virtual; abstract;
     function CheckCsrf(const Value: string): Boolean; virtual; abstract;
+    function FlashGet(const Name: string): string; virtual; abstract;
+    function HasView: Boolean; virtual; abstract;
+    function DevMode: Boolean; virtual; abstract;
+    procedure FlashSet(const Name, Value: string); virtual; abstract;
+    function SendMail(const ToAddr, Subject, Body: string): Boolean; virtual; abstract;
+    function MailEnabled: Boolean; virtual; abstract;
+    function FileCount: Integer; virtual; abstract;
+    function FileField(Index: Integer): string; virtual; abstract;
+    function FileName(Index: Integer): string; virtual; abstract;
+    function FileType(Index: Integer): string; virtual; abstract;
+    function FileSize(Index: Integer): Integer; virtual; abstract;
+    function SaveFile(Index: Integer; const Name: string): Boolean; virtual; abstract;
   end;
 
   { Un controller: codice compilato che riceve la richiesta PRIMA della pagina. Legge la
@@ -122,12 +134,50 @@ type
     procedure Post; virtual;
     function PostNeedsToken: Boolean; virtual;
     procedure MethodNotAllowed;
+    { Un valore per la richiesta successiva, di solito dopo un Redirect («ordine registrato»):
+      resta nella sessione finché qualcuno lo legge (FlashValue qui, Flash('nome') nelle
+      pagine), poi sparisce. }
+    procedure Flash(const Name, Value: string);
+    function FlashValue(const Name: string): string;
+    { Risposta JSON: il testo si compone con TPspJson o PspJsonOf (unità pspjson). }
+    procedure Json(const Text: string);
+    { Posta e file caricati, come Server.SendMail e Request.FileCount… nelle pagine (stessi
+      limiti e stesse regole). FileName è il nome dato dal visitatore, già ripulito. }
+    function SendMail(const ToAddr, Subject, Body: string): Boolean;
+    function MailEnabled: Boolean;
+    function FileCount: Integer;
+    function FileField(Index: Integer): string;
+    function FileName(Index: Integer): string;
+    function FileType(Index: Integer): string;
+    function FileSize(Index: Integer): Integer;
+    function SaveFile(Index: Integer; const Name: string): Boolean;
   public
+    { Chiamata se Handle solleva un'eccezione. Vero = gestita: la risposta è quella che questo
+      metodo ha preparato (Status, View, Write…). Falso (così se non la si riscrive) = errore
+      500 come sempre. Scritta in una classe base vale per tutti i controller del sito. }
+    function OnError(E: Exception): Boolean; virtual;
+    { Vero se è stata scelta una vista e la risposta non è già decisa (Redirect): a un
+      intercettore dice se vale la pena preparare ciò che le viste si aspettano. }
+    function HasView: Boolean;
+    { Vero se il server è avviato con --dev: lì gli errori si mostrano, non si addolciscono. }
+    function DevMode: Boolean;
     { Smista su Get e Post. Chi vuole fare tutto da sé la riscrive. }
     procedure Handle; virtual;
   end;
 
   TPspControllerClass = class of TPspController;
+
+  { Codice attorno a ogni controller del sito: Before prima di Handle, After dopo Handle e prima
+    della vista. Ha gli stessi strumenti di un controller (Bean, Redirect, Status, sessione…).
+    Before che restituisce Falso ferma tutto: la risposta è quella che ha preparato (per esempio
+    un Redirect alla pagina d'ingresso). After serve a riempire ciò che ogni vista si aspetta. }
+  TPspInterceptor = class(TPspController)
+  public
+    function Before(Controller: TPspController): Boolean; virtual;
+    procedure After(Controller: TPspController); virtual;
+  end;
+
+  TPspInterceptorClass = class of TPspInterceptor;
 
   TPspBeanRegistry = class
   private
@@ -136,6 +186,7 @@ type
     FUsed: Boolean;
     FCtlPatterns: TStringList;
     FCtlClasses: TList;
+    FInterceptors: TList;
     function GetCount: Integer;
     function NeedClass(AClass: TPspBeanClass; Intf: PTypeInfo): TObject;
     procedure Register(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo; Shared: TPspBean);
@@ -159,6 +210,10 @@ type
     function ControllerCount: Integer;
     function ControllerPattern(Index: Integer): string;
     function ControllerClass(Index: Integer): TPspControllerClass;
+    { Gli intercettori girano nell'ordine di registrazione (After in ordine inverso). }
+    procedure AddInterceptor(AClass: TPspInterceptorClass);
+    function InterceptorCount: Integer;
+    function InterceptorClass(Index: Integer): TPspInterceptorClass;
     { Per il motore. }
     procedure Declare(Compiler: TPSPascalCompiler);
     procedure Import(Importer: TPSRuntimeClassImporter);
@@ -291,6 +346,103 @@ end;
 function TPspController.CsrfValid: Boolean;
 begin
   Result := NeedPage.CheckCsrf(NeedPage.Form('token'));
+end;
+
+function TPspInterceptor.Before(Controller: TPspController): Boolean;
+begin
+  Result := True;
+end;
+
+procedure TPspInterceptor.After(Controller: TPspController);
+begin
+end;
+
+procedure TPspBeanRegistry.AddInterceptor(AClass: TPspInterceptorClass);
+begin
+  if AClass = nil then
+    raise Exception.Create('PspBeans.AddInterceptor: manca la classe');
+  FInterceptors.Add(AClass);
+end;
+
+function TPspBeanRegistry.InterceptorCount: Integer;
+begin
+  Result := FInterceptors.Count;
+end;
+
+function TPspBeanRegistry.InterceptorClass(Index: Integer): TPspInterceptorClass;
+begin
+  Result := TPspInterceptorClass(FInterceptors[Index]);
+end;
+
+function TPspController.DevMode: Boolean;
+begin
+  Result := NeedPage.DevMode;
+end;
+
+function TPspController.HasView: Boolean;
+begin
+  Result := NeedPage.HasView;
+end;
+
+function TPspController.OnError(E: Exception): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TPspController.Flash(const Name, Value: string);
+begin
+  NeedPage.FlashSet(Name, Value);
+end;
+
+function TPspController.FlashValue(const Name: string): string;
+begin
+  Result := NeedPage.FlashGet(Name);
+end;
+
+procedure TPspController.Json(const Text: string);
+begin
+  ContentType('application/json; charset=utf-8');
+  Write(Text);
+end;
+
+function TPspController.SendMail(const ToAddr, Subject, Body: string): Boolean;
+begin
+  Result := NeedPage.SendMail(ToAddr, Subject, Body);
+end;
+
+function TPspController.MailEnabled: Boolean;
+begin
+  Result := NeedPage.MailEnabled;
+end;
+
+function TPspController.FileCount: Integer;
+begin
+  Result := NeedPage.FileCount;
+end;
+
+function TPspController.FileField(Index: Integer): string;
+begin
+  Result := NeedPage.FileField(Index);
+end;
+
+function TPspController.FileName(Index: Integer): string;
+begin
+  Result := NeedPage.FileName(Index);
+end;
+
+function TPspController.FileType(Index: Integer): string;
+begin
+  Result := NeedPage.FileType(Index);
+end;
+
+function TPspController.FileSize(Index: Integer): Integer;
+begin
+  Result := NeedPage.FileSize(Index);
+end;
+
+function TPspController.SaveFile(Index: Integer; const Name: string): Boolean;
+begin
+  Result := NeedPage.SaveFile(Index, Name);
 end;
 
 procedure TPspController.MethodNotAllowed;
@@ -610,6 +762,7 @@ begin
   FClasses := TList.Create;
   FCtlPatterns := TStringList.Create;
   FCtlClasses := TList.Create;
+  FInterceptors := TList.Create;
 end;
 
 destructor TPspBeanRegistry.Destroy;
@@ -625,6 +778,7 @@ begin
   FClasses.Free;
   FCtlPatterns.Free;
   FCtlClasses.Free;
+  FInterceptors.Free;
   inherited;
 end;
 

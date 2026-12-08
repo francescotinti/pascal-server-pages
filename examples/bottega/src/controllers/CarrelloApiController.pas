@@ -20,24 +20,7 @@ type
 implementation
 
 uses
-  SysUtils, CarrelloModel;
-
-function Json(const Testo: string): string;
-var
-  Posizione: Integer;
-begin
-  Result := '"';
-  for Posizione := 1 to Length(Testo) do
-    case Testo[Posizione] of
-      '"': Result := Result + '\"';
-      '\': Result := Result + '\\';
-      #0..#31: Result := Result + '\u' + IntToHex(Ord(Testo[Posizione]), 4);
-      '<': Result := Result + '<';
-    else
-      Result := Result + Testo[Posizione];
-    end;
-  Result := Result + '"';
-end;
+  SysUtils, fpjson, pspjson, CarrelloModel;
 
 function TCarrelloApiController.PostNeedsToken: Boolean;
 begin
@@ -48,15 +31,14 @@ procedure TCarrelloApiController.Post;
 var
   Avviso: string;
 begin
-  ContentType('application/json; charset=utf-8');
   if not CsrfValid then
   begin
     Status(403, 'Forbidden');
-    Write('{"errore":"token non valido"}');
+    Json(PspJsonText(TJSONObject.Create(['errore', 'token non valido'])));
     Exit;
   end;
   Avviso := Metti(Intero('id', 0), Intero('quanti', 1), True);
-  Write('{"pezzi":' + IntToStr(CarrelloPezzi(TestoCarrello)) + ',"avviso":' + Json(Avviso) + '}');
+  Json(PspJsonText(TJSONObject.Create(['pezzi', CarrelloPezzi(TestoCarrello), 'avviso', Avviso])));
 end;
 
 end.

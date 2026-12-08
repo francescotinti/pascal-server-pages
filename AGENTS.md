@@ -28,7 +28,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `src/psptranslate.pas` pagina → script · `pspengine.pas` compilazione, cache, oggetti delle pagine, sessioni ·
 `pspdb.pas` dati (SQLite, PostgreSQL, MySQL) · `pspweb.pas` richiesta HTTP sopra fcl-web · `psppaths.pas`
 percorso → file · `pspmail.pas` posta in uscita · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di
-memoria · `pspbean.pas` oggetti del sito e controller (`TPspController`) · `pspdmain.pas` e `pspfcgimain.pas`
+memoria · `pspbean.pas` oggetti del sito, controller e intercettori (`TPspController`) · `pspform.pas`,
+`psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON per i controller · `pspdmain.pas` e `pspfcgimain.pas`
 corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI
 · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri ·
 `examples/emporio/` sito completo di sole pagine («Model 1») (`prova.sh`: acquisto di prova, da rieseguire se
@@ -38,7 +39,7 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 ## Comandi
 
     ./build.sh                                              # --fetch la prima volta
-    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 101 test verdi
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 102 test verdi
     ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev                    # Model 1; la bottega: examples/bottega/avvia.sh 8091 --dev
@@ -82,6 +83,8 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 - I server lasciati accesi per il browser (emporio 8090, bottega 8091; la 8080 è di un altro programma)
   vanno riavviati dopo ogni build: `--dev` ricarica le pagine, non il programma.
 - Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
+- `DB.FieldName(N)` conta da 1. Una funzione dell'ospite legata al contesto si registra come metodo
+  (`@TRunContext.Nome`), non come funzione libera con `Self`: altrimenti Access violation a fine pagina.
 - Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni («BEGIN expected»).
 - Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
 - Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.

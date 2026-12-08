@@ -201,6 +201,13 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 | `Status(Codice, Testo)`, `NotFound`, `MethodNotAllowed` | lo stato della risposta |
 | `ContentType(V)`, `Write(S)` | risposta scritta dal controller (JSON, SVG): senza `View` il corpo è questo |
 | `IsPost`, `CsrfToken`, `CsrfValid` | modulo inviato; token dei moduli (lo stesso di `Session.CsrfToken`) e suo controllo |
+| `Flash('nome', V)`, `FlashValue('nome')` | un valore per la richiesta successiva (dopo un `Redirect`): chi lo legge lo consuma. Nelle pagine: `Flash('nome')`, `SetFlash('nome', V)` |
+| `Json(Testo)` | risposta `application/json`; il testo da `PspJsonOf(Oggetto)` o `PspJsonText(…)` (unità `pspjson`, sopra `fpjson`) |
+| `OnError(E)` | chiamata se `Get`/`Post` sollevano un'eccezione: se restituisce `True` la risposta è quella che ha preparato; scritta nella classe base vale per tutto il sito |
+| `SendMail(A, Oggetto, Testo)`, `MailEnabled` | come `Server.SendMail` nelle pagine (stessi limiti) |
+| `FileCount`, `FileField(N)`, `FileName(N)`, `FileType(N)`, `FileSize(N)`, `SaveFile(N, Nome)` | i file caricati, come in `Request` (N da 1; `FileName` è già ripulito) |
+| `DevMode` | il server è avviato con `--dev`: per non nascondere gli errori a chi sviluppa |
+| `HasView` | è stata scelta una vista e non c'è un reindirizzamento: serve agli intercettori |
 | `QueryString`, `Form`, `Cookie`, `ServerVariable`, `GetSession`, `SetSession`, `Db` | come in ogni oggetto |
 
 Regole:
@@ -219,7 +226,78 @@ Regole:
   riga della vista.
 - Come ogni metodo di un oggetto, il controller **non è fermato dal tempo massimo della pagina** (le sue
   query sì).
-- Dal controller non si manda posta e non si leggono i file caricati (non ancora).
+- Un'eccezione che `OnError` gestisce non è più un errore 500: la risposta è la sua.
+
+### Intercettori: codice attorno a ogni controller
+
+    type
+      TGuardia = class(TPspInterceptor)
+      public
+        function Before(Controller: TPspController): Boolean; override;
+        procedure After(Controller: TPspController); override;
+      end;
+
+    PspBeans.AddInterceptor(TGuardia);
+
+- `Before` gira prima del controller, nell'ordine di registrazione. Se restituisce `False` il controller
+  non gira e la risposta è quella preparata lì (di solito `Redirect('/entra')`).
+- `After` gira dopo il controller e prima della vista, in ordine inverso: riempie ciò che ogni vista si
+  aspetta (nella bottega la testata: categorie, pezzi nel carrello, avviso). Gira anche dopo un'eccezione
+  gestita da `OnError`; con `Controller.HasView` si evita il lavoro per JSON, immagini e reindirizzamenti.
+- Un intercettore ha gli stessi strumenti di un controller (`Bean`, `Db`, sessione, `Redirect`…) e vale
+  per tutti i controller: per distinguere si guarda l'indirizzo (`ServerVariable('PATH_INFO')`).
+
+### Moduli: `TPspForm` (unità `pspform`)
+
+    PspBeans.Add('Modulo', TPspForm, TypeInfo(IPspForm));
+
+    Modulo := TPspForm(Bean('Modulo'));
+    Modulo.Bind(['nome', 'email', 'cap']);              // dai campi inviati, senza spazi attorno
+    Modulo.Required('nome', 'Scrivi il nome.');
+    Modulo.Email('email', 'Indirizzo non valido.');
+    Modulo.Digits('cap', 5, 'Il CAP ha cinque cifre.');
+    if not Modulo.Valid then begin View('modulo'); Exit; end;
+    Modulo.CopyTo(Cliente);                             // proprietà published con il nome dei campi
+
+| Metodo | Che cosa fa |
+|---|---|
+| `Bind(campi)`, `SetValue`, `LoadFromSession(campi, prefisso)`, `SaveToSession(prefisso)` | i valori |
+| `Required`, `MaxLength`, `Email`, `Digits(campo, quante)`, `Letters(campo, quante)`, `OneOf(campo, ammessi)`, `Reject` | i controlli: ognuno con il suo messaggio; un campo tiene il primo errore; quelli sul formato lasciano passare il vuoto |
+| `Valid`, `CopyTo(Oggetto)` | esito; valori nelle proprietà (testi, interi, booleani: un intero scritto male è un errore del campo) |
+| nelle viste: `Modulo.Value('nome')`, `Modulo.Error('nome')`, `Modulo.ErrorCount` | per rimostrare il modulo |
+
+### Tabelle: `TPspTable` (unità `psptable`)
+
+Sul modello di DisplayTag: il controller dichiara colonne e righe, la vista scrive `<%= Tabella.Render %>`
+e ottiene `<table>` con intestazioni che ordinano e collegamenti alle pagine.
+
+    PspBeans.Add('Tabella', TPspTable, TypeInfo(IPspTable));
+
+    Tabella.Setup('/listino', 15);                      // indirizzo e righe per pagina
+    Tabella.AddColumn('nome', 'Prodotto', True);        // nome, titolo, ordinabile
+    Tabella.AddColumn('prezzo', 'Prezzo', True, 'numero');   // con una classe CSS
+    Tabella.ReadRequest('nome');                        // ?o=colonna&d=giu&p=3
+    Tabella.Total := Prodotti.Quanti;
+    Prodotti.Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Elenco);
+    Riga := Tabella.AddRow;
+    Tabella.SetCell(Riga, 'nome', Prodotto.Nome);       // testo: esce protetto
+    Tabella.SetCellHtml(Riga, 'prezzo', '<b>3,00 €</b>');
+
+- `SortColumn` è sempre uno dei nomi dichiarati ordinabili (altrimenti quello predefinito): il DAO lo
+  traduce in un pezzo di SQL scritto da lui, e nell'SQL non arriva mai testo del visitatore.
+- Nelle viste anche `Tabella.Pager`, `Tabella.Cell(riga, 'colonna')`, `RowCount`, `Total`, `Page`, `Pages`,
+  `Caption`, `CssClass`, `EmptyText`. Esempio: `/listino` nella bottega.
+
+### DAO: `TPspDao` (unità `pspdao`)
+
+    TProdottoDao = class(TPspDao) … end;        Dao := TProdottoDao.Create(Db);
+
+| Nel DAO | Che cosa fa |
+|---|---|
+| `MapRow(Oggetto)` | la riga corrente nelle proprietà published che hanno il nome delle colonne (`peso_g` → `PesoG`); colonne senza proprietà e valori NULL si saltano. Per i nomi diversi basta un `as` nella query |
+| `InTransaction(Base, @Metodo)` | apre la transazione, esegue il metodo (senza parametri: ciò che gli serve sta nei campi del DAO), conferma; a un'eccezione annulla e la rilancia |
+| `Guarded(@Metodo)` | esegue senza transazione, con la stessa traduzione degli errori |
+| `EPspDataError`, `EPspDuplicateKey` | gli errori della base escono da `InTransaction` e `Guarded` con questa forma, qualunque sia il motore; il secondo per un'unicità violata |
 
 ### Come organizzare un sito: `examples/bottega`
 
@@ -254,12 +332,19 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `@ResponseBody` | `ContentType` + `Write`, senza `View` |
 | token CSRF di Spring Security, obbligatorio nei POST | `PostNeedsToken` (sì, se non si dice altro) |
 | classe `@Configuration` | l'unità di configurazione del sito (`BottegaConfig.pas`) |
-| `HandlerInterceptor`, `@ModelAttribute` comuni | per ora: una classe base dei controller (`BaseController.pas`) |
-| `@Valid`, `BindingResult` | per ora a mano: un oggetto modulo con valori ed errori (`ModuloModel.pas`) |
-| `RedirectAttributes` (flash) | per ora a mano: un valore di sessione letto e cancellato |
-| `@Repository`, DAO | le classi di `src/dao/`, scritte a mano: SQL con parametri, una riga → un model |
+| `HandlerInterceptor` (`preHandle`, `postHandle`), `@ModelAttribute` comuni | `TPspInterceptor` (`Before`, `After`) e `PspBeans.AddInterceptor` |
+| `@Valid`, `BindingResult`, `<form:errors>` | `TPspForm`: `Bind`, i controlli, `Valid`, `CopyTo`; nella vista `Modulo.Error('campo')` |
+| `RedirectAttributes.addFlashAttribute` | `Flash('avviso', …)` prima di `Redirect`; poi `FlashValue` o, nella pagina, `Flash('avviso')` |
+| `@ResponseBody` con Jackson | `Json(PspJsonOf(Oggetto))` |
+| `@ExceptionHandler`, `@ControllerAdvice` | `OnError` nella classe base dei controller |
+| `JavaMailSender`, `MultipartFile` | `SendMail`, `FileCount`… `SaveFile` del controller |
+| DisplayTag (`<display:table>`, `sortable`, `pagesize`) | `TPspTable` e `<%= Tabella.Render %>` |
+| `@Repository`, DAO | le classi di `src/dao/`, da `TPspDao`: SQL con parametri |
+| `RowMapper`, `BeanPropertyRowMapper` | `MapRow(Oggetto)` |
+| `TransactionTemplate`, `@Transactional` | `InTransaction(Base, @Metodo)` |
+| `DataAccessException`, `DuplicateKeyException` | `EPspDataError`, `EPspDuplicateKey` |
 | `@Autowired` (iniezione) | non c'è: i DAO li crea la classe base dei controller |
-| `@Service`, `@Transactional`, Hibernate | non ancora: le transazioni le apre il DAO che ne ha bisogno |
+| `@Service`, Hibernate (entità, sessione, caricamento pigro, HQL) | non c'è: l'SQL si scrive, `MapRow` toglie solo le assegnazioni |
 
 ## Sicurezza
 

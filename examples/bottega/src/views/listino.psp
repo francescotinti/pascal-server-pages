@@ -1,0 +1,5 @@
+<!--#include file="parti/testa.inc"-->
+<h1>Listino</h1>
+<p class="nota"><%= Tabella.Total %> prodotti, pagina <%= Tabella.Page %> di <%= Tabella.Pages %>. Un clic sull’intestazione ordina la colonna.</p>
+<%= Tabella.Render %>
+<!--#include file="parti/piede.inc"-->

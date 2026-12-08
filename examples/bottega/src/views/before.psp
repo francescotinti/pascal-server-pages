@@ -36,10 +36,10 @@ end;
 procedure Campo(const Nome, Etichetta, Tipo: string);
 begin
   Write('<p class="campo"><label for="' + Nome + '">' + Html(Etichetta) + '</label>');
-  Write('<input type="' + Tipo + '" id="' + Nome + '" name="' + Nome + '" value="' + Html(Modulo.Valore(Nome)) + '"');
-  if Modulo.Errore(Nome) <> '' then Write(' aria-invalid="true"');
+  Write('<input type="' + Tipo + '" id="' + Nome + '" name="' + Nome + '" value="' + Html(Modulo.Value(Nome)) + '"');
+  if Modulo.Error(Nome) <> '' then Write(' aria-invalid="true"');
   Write('>');
-  if Modulo.Errore(Nome) <> '' then Write('<span class="errore">' + Html(Modulo.Errore(Nome)) + '</span>');
+  if Modulo.Error(Nome) <> '' then Write('<span class="errore">' + Html(Modulo.Error(Nome)) + '</span>');
   Write('</p>');
 end;
 

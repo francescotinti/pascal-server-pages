@@ -8,10 +8,10 @@ unit BaseController;
 interface
 
 uses
-  pspbean, SitoModel, CategoriaDao, ProdottoDao, CarrelloDao, SpedizioneDao, OrdineDao;
+  SysUtils, pspbean, SitoModel, CategoriaDao, ProdottoDao, CarrelloDao, SpedizioneDao, OrdineDao;
 
 type
-  { Ciò che fanno tutti: preparare la testata e rifiutare i moduli senza token. }
+  { Ciò che fanno tutti: DAO, titolo e vista, errori della base. }
   TBottegaController = class(TPspController)
   private
     FCategorie: TCategoriaDao;
@@ -35,12 +35,13 @@ type
     function Metti(Id, Quanti: Integer; Somma: Boolean): string;
   public
     destructor Destroy; override;
+    function OnError(E: Exception): Boolean; override;
   end;
 
 implementation
 
 uses
-  SysUtils, Variants, ProdottoModel, CarrelloModel;
+  Variants, db, pspdao, ProdottoModel, CarrelloModel;
 
 destructor TBottegaController.Destroy;
 begin
@@ -97,21 +98,25 @@ begin
   Result := VarToStr(GetSession('carrello'));
 end;
 
+{ Il resto della testata (categorie, pezzi nel carrello, avviso) lo mette TTestataInterceptor,
+  per ogni vista: anche per quella d'errore. }
 procedure TBottegaController.Mostra(const Titolo, Vista: string);
-var
-  Testata: TSito;
 begin
-  Testata := Sito;
-  if Testata.Categorie = 0 then
-    Categorie.Carica(Testata);
-  Testata.Titolo := Titolo;
-  Testata.CarrelloPezzi := CarrelloPezzi(TestoCarrello);
-  Testata.Token := CsrfToken;
-  { un avviso lasciato dalla richiesta precedente si mostra una volta sola }
-  Testata.Avviso := VarToStr(GetSession('avviso'));
-  if Testata.Avviso <> '' then
-    SetSession('avviso', '');
+  Sito.Titolo := Titolo;
   View(Vista);
+end;
+
+{ Un errore della base di dati, in qualunque controller: una pagina garbata e 503, invece
+  dell'errore 500 del server. Il dettaglio va nel registro, non al visitatore. In sviluppo
+  (--dev) no: chi sta scrivendo un DAO deve vedere l'errore della sua query nel browser. }
+function TBottegaController.OnError(E: Exception): Boolean;
+begin
+  Result := (not DevMode) and ((E is EPspDataError) or (E is EDatabaseError));
+  if not Result then
+    Exit;
+  WriteLn(StdErr, ClassName, ': ', E.Message);
+  Status(503, 'Service Unavailable');
+  Mostra('Riprova fra poco', 'errore');
 end;
 
 procedure TBottegaController.NonTrovata;

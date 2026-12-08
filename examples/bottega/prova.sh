@@ -6,8 +6,8 @@ BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"
 PORTA="${PORTA:-8898}"
 DIR="$HOME/.cache/psp/bottega/prova-$$"
 U="http://127.0.0.1:$PORTA"
-mkdir -p "$DIR"
-"$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --quiet --dev &
+mkdir -p "$DIR/posta"
+"$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --quiet --dev &
 SERVER=$!
 trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
@@ -76,6 +76,13 @@ invia carrello azione=togli id=1 > /dev/null
 ok "carrello: sotto la soglia dice quanto manca" 'pagina carrello | grep -q "gratuito sopra 79,00 €: ti mancano <b>50,10 €</b>"'
 ok "carrello: riga tolta" 'pagina carrello | grep -q "id=\"subtotale\">28,90 €"'
 
+# --- listino: il componente tabella del motore
+L="$(pagina listino)"
+ok "listino: 15 righe, ordinate per nome, con le pagine" '[ "$(echo "$L" | conta "<tr><td>")" = 15 ] && echo "$L" | grep -q "aria-sort=\"ascending\"" && echo "$L" | grep -q "rel=\"next\" href=\"/listino?o=nome&amp;p=2\""'
+L="$(pagina "listino?o=prezzo&d=giu")"
+ok "listino: per prezzo decrescente" 'echo "$L" | grep -q "aria-sort=\"descending\"" && [ "$(echo "$L" | grep -o "[0-9]*,[0-9][0-9] €</td>" | head -1)" = "$(echo "$L" | grep -o "[0-9]*,[0-9][0-9] €</td>" | sort -t, -k1,1nr | head -1)" ]'
+ok "listino: colonna inventata vale nome, pagina oltre l ultima vuota ma servita" 'pagina "listino?o=drop%20table" | grep -q "o=nome&amp;d=giu" && [ "$(stato "listino?p=99")" = 200 ]'
+
 # --- checkout
 ok "conferma senza dati: torna al checkout" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/conferma")" = "302 $U/checkout" ]'
 invia checkout nome= cognome=Rossi email=sbagliata indirizzo="Via Roma 1" cap=123 citta=Milano provincia=M paese=IT > /dev/null
@@ -99,6 +106,7 @@ G="$(pagina "${ESITO#302 $U/}")"
 ok "grazie: totale giusto" 'echo "$G" | grep -q "id=\"totale\">38,70 €"'
 ok "grazie: destinatario e stato" 'echo "$G" | grep -q "Anna Rossi" && echo "$G" | grep -q "da pagare alla consegna" && echo "$G" | grep -q "(MI), Italia"'
 ok "giacenza scesa di uno" '[ "$(pagina cucina/tagliere-in-ulivo | grep -o "max=\"[0-9]*\"" | head -1)" = "max=\"21\"" ] && [ "$PRIMA" = "max=\"22\"" ]'
+ok "conferma per posta spedita dal controller" 'grep -lq "To: <anna@example.com>" "$DIR"/posta/*.eml && grep -q "BT20" "$DIR"/posta/*.eml'
 ok "carrello vuoto dopo l ordine" 'pagina carrello | grep -q "Il carrello è vuoto"'
 ok "l ordine non si mostra a un altro visitatore" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" "$U/${ESITO#302 $U/}")" = 404 ]'
 ok "carrello vuoto: il checkout rimanda al carrello" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/checkout")" = "302 $U/carrello" ]'

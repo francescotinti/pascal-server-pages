@@ -33,6 +33,10 @@ type
     procedure Caratteristiche(Scheda: TScheda);
     { Nome e colore, per disegnare la foto. Falso se il prodotto non c'è. }
     function PerFoto(Id: Integer; out Nome, Colore: string): Boolean;
+    { Il listino: tutti i prodotti, ordinati per una delle colonne nome, categoria, prezzo,
+      giacenza (ogni altra parola diventa nome). }
+    function Quanti: Integer;
+    procedure Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer; Elenco: TElenco);
   end;
 
 implementation
@@ -41,28 +45,18 @@ uses
   ModelBase;
 
 const
-  SELEZIONE = 'select p.id, p.nome, p.descrizione, p.prezzo, p.peso_g, p.giacenza, p.indirizzo, p.offerta_al, ' +
-    'c.nome as cat, c.slug as catslug, ' + PREZZO_ORA + ' as ora ';
+  SELEZIONE = 'select p.id, p.nome, p.descrizione, p.prezzo, p.peso_g, p.giacenza, p.indirizzo, p.offerta_al as offerta_fino_al, ' +
+    'c.nome as categoria, c.slug as categoria_slug, ' + PREZZO_ORA + ' as prezzo_attuale ';
   DA_PRODOTTI = 'from prodotti p join categorie c on c.id = p.categoria_id ';
 
+{ Le colonne hanno il nome delle proprietà di TProdotto (peso_g → PesoG, prezzo_attuale →
+  PrezzoAttuale, venduti quando c'è): le assegna MapRow. }
 function TProdottoDao.Leggi(ConVenduti: Boolean): TProdotto;
 begin
   Result := TProdotto.Create;
-  Result.Id := Db.FieldInt('id');
-  Result.Nome := Db.Field('nome');
-  Result.Descrizione := Db.Field('descrizione');
-  Result.Prezzo := Db.FieldInt('prezzo');
-  Result.PrezzoAttuale := Db.FieldInt('ora');
-  Result.Giacenza := Db.FieldInt('giacenza');
-  Result.PesoG := Db.FieldInt('peso_g');
-  Result.Indirizzo := Db.Field('indirizzo');
+  MapRow(Result);
   if Result.Indirizzo = '' then
     Result.Indirizzo := 'prodotto/' + IntToStr(Result.Id);
-  Result.OffertaFinoAl := Db.Field('offerta_al');
-  Result.Categoria := Db.Field('cat');
-  Result.CategoriaSlug := Db.Field('catslug');
-  if ConVenduti then
-    Result.Venduti := Db.FieldInt('venduti');
 end;
 
 procedure TProdottoDao.Raccogli(Elenco: TElenco; ConVenduti: Boolean);
@@ -136,9 +130,9 @@ var
 begin
   { l'ordinamento non può essere un parametro: si sceglie fra testi scritti qui }
   if Ordine = 'prezzo' then
-    Ordinamento := 'ora, p.id'
+    Ordinamento := 'prezzo_attuale, p.id'
   else if Ordine = 'prezzo-giu' then
-    Ordinamento := 'ora desc, p.id'
+    Ordinamento := 'prezzo_attuale desc, p.id'
   else if Ordine = 'nome' then
     Ordinamento := 'p.nome'
   else
@@ -181,6 +175,36 @@ begin
     Nome := Db.Field('nome');
     Colore := Db.Field('colore');
   end;
+end;
+
+function TProdottoDao.Quanti: Integer;
+begin
+  Db.Prepare(BASE, 'select count(*) as n from prodotti');
+  Result := Db.FieldInt('n');
+end;
+
+procedure TProdottoDao.Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer; Elenco: TElenco);
+var
+  Verso, Ordinamento: string;
+begin
+  if Discendente then
+    Verso := ' desc'
+  else
+    Verso := '';
+  { come in DiCategoria: l'ordinamento si sceglie fra testi scritti qui }
+  if Colonna = 'categoria' then
+    Ordinamento := 'c.nome' + Verso + ', p.nome'
+  else if Colonna = 'prezzo' then
+    Ordinamento := 'prezzo_attuale' + Verso
+  else if Colonna = 'giacenza' then
+    Ordinamento := 'p.giacenza' + Verso
+  else
+    Ordinamento := 'p.nome' + Verso;
+  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'order by ' + Ordinamento + ', p.id limit :n offset :da');
+  Db.Param('oggi', Oggi);
+  Db.Param('n', Righe);
+  Db.Param('da', Salta);
+  Raccogli(Elenco, False);
 end;
 
 end.

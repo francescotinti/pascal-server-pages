@@ -13,9 +13,10 @@ procedure RegisterControllers;
 implementation
 
 uses
-  pspbean,
+  pspbean, pspform, psptable,
   ProdottoModel, CategoriaModel, RigaModel, ElencoModel, SitoModel, HomeModel, SchedaModel,
-  CarrelloModel, OpzioniModel, ModuloModel, OrdineModel,
+  CarrelloModel, OpzioniModel, OrdineModel,
+  TestataInterceptor, ListinoController,
   HomeController, CategoriaController, ProdottoController, CarrelloController,
   CarrelloApiController, CheckoutController, ConfermaController, GrazieController,
   FotoController, NonTrovataController;
@@ -33,7 +34,9 @@ begin
   PspBeans.Add('Elenco', TElenco, TypeInfo(IElenco));
   PspBeans.Add('Scheda', TScheda, TypeInfo(IScheda));
   PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello));
-  PspBeans.Add('Modulo', TModulo, TypeInfo(IModulo));
+  { il modulo e la tabella sono quelli del motore: pspform, psptable }
+  PspBeans.Add('Modulo', TPspForm, TypeInfo(IPspForm));
+  PspBeans.Add('Tabella', TPspTable, TypeInfo(IPspTable));
   PspBeans.Add('Paesi', TOpzioni, TypeInfo(IOpzioni));
   PspBeans.Add('Tariffe', TOpzioni, TypeInfo(IOpzioni));
   PspBeans.Add('Pagamenti', TOpzioni, TypeInfo(IOpzioni));
@@ -44,11 +47,14 @@ end;
   pezzi rimasto. I file veri di www/ (stile.css, bottega.js) hanno comunque la precedenza. }
 procedure RegisterControllers;
 begin
+  { attorno a ogni controller: prepara la testata per la vista scelta }
+  PspBeans.AddInterceptor(TTestataInterceptor);
   PspBeans.AddController('/', THomeController);
   PspBeans.AddController('/categoria/{c}', TCategoriaController);
   PspBeans.AddController('/prodotto/{id}', TProdottoController);
   PspBeans.AddController('/carrello', TCarrelloController);
   PspBeans.AddController('/api/carrello', TCarrelloApiController);
+  PspBeans.AddController('/listino', TListinoController);
   PspBeans.AddController('/checkout', TCheckoutController);
   PspBeans.AddController('/conferma', TConfermaController);
   PspBeans.AddController('/grazie/{codice}', TGrazieController);

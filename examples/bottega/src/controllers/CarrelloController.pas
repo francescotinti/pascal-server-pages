@@ -43,7 +43,7 @@ begin
   else if Azione = 'togli' then
     SetSession('carrello', CarrelloImposta(TestoCarrello, Id, 0));
   if Avviso <> '' then
-    SetSession('avviso', Avviso);
+    Flash('avviso', Avviso);
   Redirect('/carrello');
 end;
 

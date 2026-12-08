@@ -13,8 +13,8 @@ begin
     if Opzioni.Importo(Posizione) = 0 then Write('gratis') else Write(Euro(Opzioni.Importo(Posizione)));
     Write('<br><small>' + Html(Opzioni.Nota(Posizione)) + '</small></span></label>');
   end;
-  if Modulo.Errore(Campo) <> '' then
-    Write('<span class="errore">' + Html(Modulo.Errore(Campo)) + '</span>');
+  if Modulo.Error(Campo) <> '' then
+    Write('<span class="errore">' + Html(Modulo.Error(Campo)) + '</span>');
 end;
 %>
 <!--#include file="parti/testa.inc"-->
@@ -23,10 +23,10 @@ end;
 <div class="due">
   <div class="riquadro">
     <h2>Consegna a</h2>
-    <p><%= Html(Modulo.Valore('nome')) %> <%= Html(Modulo.Valore('cognome')) %><br>
-      <%= Html(Modulo.Valore('indirizzo')) %><br>
-      <%= Html(Modulo.Valore('cap')) %> <%= Html(Modulo.Valore('citta')) %> <%= Html(Modulo.Valore('provincia')) %><br>
-      <%= Html(Modulo.Valore('email')) %></p>
+    <p><%= Html(Modulo.Value('nome')) %> <%= Html(Modulo.Value('cognome')) %><br>
+      <%= Html(Modulo.Value('indirizzo')) %><br>
+      <%= Html(Modulo.Value('cap')) %> <%= Html(Modulo.Value('citta')) %> <%= Html(Modulo.Value('provincia')) %><br>
+      <%= Html(Modulo.Value('email')) %></p>
     <p><a href="checkout">Modifica</a></p>
   </div>
   <table class="totali">
