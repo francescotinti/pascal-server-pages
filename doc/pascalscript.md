@@ -159,7 +159,8 @@ Limiti su x86-64, tutti verificati:
 - `PadL`, `PadR`, `PadZ` predefinite danno risultati sbagliati;
 - le procedure dello script non possono fare da gestori di eventi dell'ospite (chiamarle dall'ospite sì);
 - gli interi oltre i 32 bit vengono troncati; `/` fra due interi è la divisione intera;
-- non si dichiarano classi dentro uno script.
+- in uno script non si dichiarano classi né interfacce (errore di compilazione) e non c'è nessuna classe
+  dell'ospite istanziabile (`TStringList` è «Unknown type»): le pagine usano record, array e funzioni.
 
 **fcl-web 3.2.3**, difetti aggirati (il motivo è anche nel codice, in `pspd.pas`, `pspfcgi.pas`,
 `pspserve.pas`, `pspweb.pas`):

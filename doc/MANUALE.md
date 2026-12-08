@@ -18,6 +18,26 @@ Chi conosce le ASP classiche ritrova gli stessi oggetti (`Request`, `Response`, 
 - `<%= x %>` accetta stringhe, numeri e booleani e li scrive **così come sono**.
 - Dentro un blocco `<% %>` si scrive nella pagina con `Write(x)` o `Response.Write(x)`.
 
+## Tipi propri: record sì, classi no
+
+In una pagina **non si possono dichiarare classi né interfacce** (è un limite dell'interprete: `type T = class`
+dà un errore di compilazione), e non si possono creare oggetti: gli unici oggetti sono quelli che il server
+mette a disposizione (`Request`, `Response`, …). Per dare una forma ai dati si usano i record, con funzioni
+e procedure che li ricevono:
+
+```
+<%!
+  type TPunto = record X, Y: Integer; Nome: string; end;
+  function Somma(const P: TPunto): Integer; begin Result := P.X + P.Y; end;
+  procedure Sposta(var P: TPunto; D: Integer); begin P.X := P.X + D; end;
+  var P: TPunto; Lista: array of TPunto;
+%>
+<% P.X := 1; P.Y := 2; Sposta(P, 10); SetLength(Lista, 1); Lista[0] := P; %>
+<%= Somma(P) %>
+```
+
+Tipi e funzioni usati da più pagine si mettono in un file `.inc` e si includono.
+
 ## Quattro regole che evitano quasi tutti gli errori
 
 1. **Ogni istruzione finisce con `;`**, anche l'ultima prima di `%>`.
@@ -347,3 +367,4 @@ Senza `--dev` il visitatore vede un 500 generico e il dettaglio va nel registro 
 | `global.asa`, `Application_OnStart` | `global.psp` nella radice |
 | `ADODB.Connection`, `Recordset` | oggetto `DB`, solo con parametri |
 | `Server.CreateObject`, `Server.MapPath`, accesso ai file | non disponibili |
+| `Class … End Class` (VBScript 5) | non disponibile: record e funzioni |

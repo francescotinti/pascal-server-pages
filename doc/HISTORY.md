@@ -14,6 +14,14 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 - Spostati qui in fondo, senza cambiare il testo: la lettura delle fonti, le verifiche dell'esperimento 1,
   la nota di avvio, il riepilogo della sessione 1.
 
+### Classi nelle pagine: provato, non si può
+- Domanda dell'utente. Provato dal vivo: `type T = class … end` in un blocco `<%! %>` dà «Identifier
+  expected», un'`interface` anche; `TStringList.Create` dà «Unknown type» (nessuna classe dell'ospite è
+  registrata come istanziabile, per scelta). Record con stringhe, array dinamici di record, funzioni e
+  procedure con parametri `const` e `var` funzionano.
+- Finora il limite era scritto nella documentazione solo perché lo diceva la wiki di Free Pascal; ora è
+  verificato. Aggiunta al manuale la sezione «Tipi propri: record sì, classi no».
+
 ### Fonti in un file a parte
 - I collegamenti alle fonti stanno in `doc/FONTI.md`, con a che cosa servono e quanto sono utili; qui resta
   solo il racconto di che cosa vi è stato letto.
