@@ -16,6 +16,9 @@ const
   CONTRASSEGNO_CENT = 390;
 
 const
+  { le misure in cui si salva una foto caricata: nome e lato più lungo, in punti }
+  TAGLIE_FOTO: array[0..2] of string = ('mini', 'media', 'grande');
+  LATI_FOTO: array[0..2] of Integer = (160, 600, 1200);
   { gli stati che un ordine può avere, per chi amministra }
   STATI_ORDINE: array[0..4] of string = ('pagato', 'in attesa del bonifico', 'da pagare alla consegna',
     'spedito', 'annullato');
@@ -25,10 +28,10 @@ function Html(const Testo: string): string;
 function EuroSemplice(Centesimi: Integer): string;
 { «12», «12,5», «12,50» o «12.50» → 1200, 1250, 1250, 1250. Falso se non è un importo. }
 function EuroInCentesimi(const Testo: string; out Centesimi: Integer): Boolean;
-{ Il nome del file della foto caricata per un prodotto, e l'estensione per un tipo di immagine
-  ammesso ('' se non lo è). }
-function NomeFoto(Id: Integer; const Estensione: string): string;
-function EstensioneFoto(const Tipo: string): string;
+{ Una foto caricata si salva in tre misure, sempre JPEG: il nome del file di una misura
+  ('prodotto-7-media.jpg'), e la misura valida più vicina a una parola qualsiasi. }
+function NomeFoto(Id: Integer; const Taglia: string): string;
+function TagliaFoto(const Parola: string): string;
 { 1234 → «12,34 €». }
 function Euro(Centesimi: Integer): string;
 { Quanto costa in più quel modo di pagamento. }
@@ -84,17 +87,19 @@ begin
   Centesimi := StrToInt(Intera) * 100 + StrToInt(Decimale);
 end;
 
-function NomeFoto(Id: Integer; const Estensione: string): string;
+function NomeFoto(Id: Integer; const Taglia: string): string;
 begin
-  Result := 'prodotto-' + IntToStr(Id) + Estensione;
+  Result := 'prodotto-' + IntToStr(Id) + '-' + Taglia + '.jpg';
 end;
 
-function EstensioneFoto(const Tipo: string): string;
+function TagliaFoto(const Parola: string): string;
+var
+  Indice: Integer;
 begin
-  if Tipo = 'image/jpeg' then Result := '.jpg'
-  else if Tipo = 'image/png' then Result := '.png'
-  else if Tipo = 'image/webp' then Result := '.webp'
-  else Result := '';
+  for Indice := 0 to High(TAGLIE_FOTO) do
+    if Parola = TAGLIE_FOTO[Indice] then
+      Exit(Parola);
+  Result := 'media';
 end;
 
 function Euro(Centesimi: Integer): string;

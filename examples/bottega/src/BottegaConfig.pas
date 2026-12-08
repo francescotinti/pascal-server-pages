@@ -62,6 +62,7 @@ begin
   PspBeans.AddController('/conferma', TConfermaController);
   PspBeans.AddController('/grazie/{codice}', TGrazieController);
   PspBeans.AddController('/foto/{id}/{n}', TFotoController);
+  PspBeans.AddController('/foto/{id}/{n}/{taglia}', TFotoController);
   PspBeans.AddController('/admin/entra', TAdminEntraController);
   PspBeans.AddController('/admin/esci', TAdminEsciController);
   PspBeans.AddController('/admin/ordini', TAdminOrdiniController);

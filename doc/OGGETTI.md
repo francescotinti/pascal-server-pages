@@ -205,6 +205,7 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 | `Json(Testo)` | risposta `application/json`; il testo da `PspJsonOf(Oggetto)` o `PspJsonText(…)` (unità `pspjson`, sopra `fpjson`) |
 | `OnError(E)` | chiamata se `Get`/`Post` sollevano un'eccezione: se restituisce `True` la risposta è quella che ha preparato; scritta nella classe base vale per tutto il sito |
 | `SendMail(A, Oggetto, Testo)`, `MailEnabled` | come `Server.SendMail` nelle pagine (stessi limiti) |
+| `FileKind(N)`, `FileImageWidth(N)`, `FileImageHeight(N)`, `SaveImage(N, Nome, Larghezza, Altezza)` | il tipo vero del file dai suoi primi byte, le misure dell'immagine, e il salvataggio ridotto come `.jpg` o `.png` (vedi `MANUALE.md`, «Foto caricate») |
 | `FileCount`, `FileField(N)`, `FileName(N)`, `FileType(N)`, `FileSize(N)`, `SaveFile(N, Nome)` | i file caricati, come in `Request` (N da 1; `FileName` è già ripulito) |
 | `DevMode` | il server è avviato con `--dev`: per non nascondere gli errori a chi sviluppa |
 | `UploadExists(Nome)`, `DeleteUpload(Nome)`, `SendFile(Nome)` | i file già nella cartella degli upload: c'è, toglilo, mandalo come risposta (niente vista) |
@@ -334,8 +335,11 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   prima di segnare l'accesso nella sessione. Al più 5 tentativi ogni 5 minuti per indirizzo
   (`RateLimit`): oltre, 429 con `Retry-After` e la parola non viene nemmeno controllata.
 - **Ordini e prodotti**: `TPspTable` per gli elenchi, `TPspForm` per la modifica, `Flash` per l'esito.
-- **Foto**: `SaveFile` con un nome deciso dal sito (`prodotto-7.jpg`), solo JPEG, PNG, WebP; il controller
-  delle foto la manda con `SendFile` se c'è, altrimenti disegna quella di prima.
+- **Foto**: il tipo si legge dal file (`FileKind`), non da ciò che dichiara il browser; la foto si salva
+  con `SaveImage` in tre misure, sempre JPEG (`prodotto-7-mini.jpg` 160, `-media.jpg` 600, `-grande.jpg`
+  1200 punti di lato), e l'originale non si tiene. Prima una prova di lettura, così una foto rotta non
+  cancella quella di prima. `/foto/{id}/{n}/{taglia}` manda la misura chiesta con `SendFile`; le pagine
+  usano la miniatura negli elenchi e nel carrello, la media nella scheda, la grande nell'ingrandimento.
 
 ### Per chi viene da Spring MVC
 

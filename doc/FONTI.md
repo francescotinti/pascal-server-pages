@@ -34,6 +34,7 @@ lettura.
 | https://github.com/risoflora/brookfreepascal (sezione «Alternatives») | Elenco di framework web per FPC: Brook framework, mORMot, Free Spider, fcl-web. | Free Spider ha unità per moduli e tabelle (`spiderform`, `spidertable`) ma README vuoto e nessuna licenza: solo idee. |
 | https://wiki.freepascal.org/fcl-json | `fpjson`, `fpjsonrtti`: la libreria JSON di FPC, usata da `pspjson`. | `TJSONStreamer.ObjectToJSON` per le proprietà published; `FormatJSON` con `foSkipWhiteSpace` per il testo compatto. |
 | https://www.rfc-editor.org/rfc/rfc8018 e https://www.rfc-editor.org/rfc/rfc6070 | PBKDF2 e i suoi vettori di prova con HMAC-SHA1, per `psppassword`. | Due vettori dell'RFC 6070 sono nei test. |
+| https://gitlab.com/freepascal.org/fpc/source/-/tree/main/packages/fcl-image/src | Sorgenti di fcl-image nel ramo di sviluppo (3.3.1): lettori e scrittori WebP, immagini compatte, EXIF. | Da qui vengono i file di `src/fpc-webp/`. |
 | https://github.com/ikelaiah/simplejson-fp | JSON per FPC 3.2.2+, MIT, senza dipendenze. | Scartata: «in sviluppo», niente oggetti via RTTI; `fpjson` è già in FPC. |
 | Powtils/PWU, Fano, mORMot 2, DWScript | Alternative guardate: CGI compilati, viste compilate, solo Mustache, solo Delphi. | Nessuna fa pagine interpretate su FPC: non serve tornarci. |
 

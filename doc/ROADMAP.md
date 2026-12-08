@@ -110,8 +110,13 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   `SendFile`) e, nelle pagine, `Server.DeleteUpload`, `UploadCount`, `UploadName`.
 - ✅ Limite ai tentativi (`Server.RateLimit`, nei controller `RateLimit`), usato dall'accesso della bottega;
   con `--trust-proxy` `REMOTE_ADDR` è il visitatore e non il proxy.
-- ⬜ Emerso dall'area riservata: controllo del contenuto dei
-  file caricati, più utenti con ruoli, impronte con SHA-256 quando ci sarà FPC 3.3.
+- ✅ File caricati: tipo vero dal contenuto (`FileKind`), misure, e foto ridotte e riscritte in più misure
+  (`SaveImage`: JPEG, PNG, GIF, WebP in ingresso; orientamento applicato, metadati tolti). La bottega salva
+  miniatura, media e grande.
+- ⬜ Immagini, se servirà: ritaglio (quadrato, punto d'interesse), scrittura WebP, profili di colore,
+  HEIC/AVIF; passare a FPC 3.3 quando esce (toglie `src/fpc-webp/`, dà SHA-256 per le parole d'ordine).
+- ⬜ Emerso dall'area riservata: più utenti con ruoli; antivirus sui file che non sono immagini (un servizio
+  esterno, dal programma ospite).
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
 - ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.

@@ -9,7 +9,7 @@ uses
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, sockets, ssockets, base64, pspmail, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
-  psppaths, pspserve, pspdb, pspbean, pspform, psptable, pspjson, pspdao, psppassword, fpjson, TypInfo, Contnrs;
+  psppaths, pspserve, pspdb, pspbean, pspform, psptable, pspjson, pspdao, psppassword, pspimage, FPImage, FPReadJPEG, FPReadPNG, fpjson, TypInfo, Contnrs;
 
 type
   TTranslateTest = class(TTestCase)
@@ -140,6 +140,7 @@ type
     procedure ControllerThenView;
     procedure ControllerMethodsAndViewFolder;
     procedure ControllerAdditions;
+    procedure Images;
   end;
 
 { TTranslateTest }
@@ -3585,6 +3586,9 @@ begin
     RenewSession;
     Write('ok');
   end
+  else if Fa = 'immagine' then
+    Write(Format('%s|%dx%d|%d%d', [FileKind(1), FileImageWidth(1), FileImageHeight(1),
+      Ord(SaveImage(1, 'dal-controller.jpg', 100, 100)), Ord(SaveImage(1, 'dal-controller.jpg', 100, 100))]))
   else if Fa = 'limite' then
   begin
     { tre tentativi ogni dieci secondi; ?azzera= ricomincia }
@@ -3681,6 +3685,219 @@ begin
   end
   else
     View('modulo');
+end;
+
+{ Immagini caricate: tipo dal contenuto, misure, riduzione. Le immagini di prova stanno in
+  tests/immagini (o nella cartella detta da PSP_TEST_IMAGES): rosso in alto a sinistra, blu in
+  basso a destra, verde in mezzo. }
+procedure TEngineTest.Images;
+var
+  Folder: string;
+  Width, Height: Integer;
+  Req: TPspRequest;
+  Resp: TPspResponse;
+
+  { copia l'immagine di prova fra i file temporanei, come farebbe un caricamento }
+  function Uploaded(const Name: string): string;
+  begin
+    WritePage('tmp/' + Name, ReadWholeFile(Folder + '/' + Name));
+    Result := FDir + '/tmp/' + Name;
+  end;
+
+  function SizeOf2(const Path: string): string;
+  begin
+    if PspImageSize(Path, Width, Height) then
+      Result := Format('%dx%d', [Width, Height])
+    else
+      Result := 'no';
+  end;
+
+  { riduce e scrive in FDir/uscita/Name; restituisce le misure del risultato o l'errore }
+  function Reduce(const Source, Name: string; MaxWidth, MaxHeight: Integer): string;
+  var
+    Output: TFileStream;
+    Kind: string;
+  begin
+    if ExtractFileExt(Name) = '.png' then Kind := 'image/png'
+    else if ExtractFileExt(Name) = '.jpg' then Kind := 'image/jpeg'
+    else Kind := 'image/gif';
+    ForceDirectories(FDir + '/uscita');
+    Output := TFileStream.Create(FDir + '/uscita/' + Name, fmCreate);
+    try
+      try
+        PspImageResize(Source, Output, Kind, MaxWidth, MaxHeight);
+        Result := '';
+      except
+        on Error: EPspImage do
+          Result := 'errore';
+      end;
+    finally
+      Output.Free;
+    end;
+    if Result = '' then
+      Result := PspFileKind(FDir + '/uscita/' + Name) + ' ' + SizeOf2(FDir + '/uscita/' + Name);
+  end;
+
+  { il colore di un punto del risultato, a parole }
+  function Colour(const Name: string; X, Y: Integer): string;
+  var
+    Image: TFPMemoryImage;
+    Reader: TFPCustomImageReader;
+    Point: TFPColor;
+  begin
+    Image := TFPMemoryImage.Create(0, 0);
+    if ExtractFileExt(Name) = '.png' then
+      Reader := TFPReaderPNG.Create
+    else
+      Reader := TFPReaderJPEG.Create;
+    try
+      Image.LoadFromFile(FDir + '/uscita/' + Name, Reader);
+      Point := Image.Colors[X, Y];
+    finally
+      Reader.Free;
+      Image.Free;
+    end;
+    if Point.alpha < $1000 then Result := 'vuoto'
+    else if (Point.red > $B000) and (Point.green > $B000) and (Point.blue > $B000) then Result := 'bianco'
+    else if (Point.red > $B000) and (Point.green < $6000) and (Point.blue < $6000) then Result := 'rosso'
+    else if (Point.blue > $B000) and (Point.red < $6000) and (Point.green < $6000) then Result := 'blu'
+    else if (Point.green > $7000) and (Point.red < $6000) and (Point.blue < $7000) then Result := 'verde'
+    else Result := Format('altro %x %x %x', [Point.red, Point.green, Point.blue]);
+  end;
+
+begin
+  Folder := GetEnvironmentVariable('PSP_TEST_IMAGES');
+  if Folder = '' then
+    Folder := 'tests/immagini';
+  if not FileExists(Folder + '/dritta.jpg') then
+    Fail('immagini di prova non trovate in ' + Folder + ': esegui dalla radice del progetto o imposta PSP_TEST_IMAGES');
+  { --- il tipo, dai primi byte }
+  AssertEquals('image/jpeg', PspFileKind(Folder + '/dritta.jpg'));
+  AssertEquals('image/png', PspFileKind(Folder + '/trasparente.png'));
+  AssertEquals('image/gif', PspFileKind(Folder + '/tavolozza.gif'));
+  AssertEquals('image/webp', PspFileKind(Folder + '/perdita.webp'));
+  WritePage('tmp/finta.png', '<html><script>alert(1)</script></html>');
+  WritePage('tmp/doc', '%PDF-1.7'#10'resto');
+  WritePage('tmp/zip', 'PK'#3#4'resto');
+  WritePage('tmp/corto', 'GI');
+  WritePage('tmp/vuoto', '');
+  AssertEquals('', PspFileKind(FDir + '/tmp/finta.png'));
+  AssertEquals('application/pdf', PspFileKind(FDir + '/tmp/doc'));
+  AssertEquals('application/zip', PspFileKind(FDir + '/tmp/zip'));
+  AssertEquals('', PspFileKind(FDir + '/tmp/corto'));
+  AssertEquals('', PspFileKind(FDir + '/tmp/vuoto'));
+  AssertEquals('', PspFileKind(FDir + '/tmp/non-esiste'));
+  { --- le misure, dall'intestazione: quelle che si vedono, dopo l'orientamento }
+  AssertEquals('480x320', SizeOf2(Folder + '/dritta.jpg'));
+  AssertEquals('320x480', SizeOf2(Folder + '/girata.jpg'));
+  AssertEquals('480x320', SizeOf2(Folder + '/progressiva.jpg'));
+  AssertEquals('400x300', SizeOf2(Folder + '/perdita.webp'));
+  AssertEquals('400x300', SizeOf2(Folder + '/senza-perdita.webp'));
+  AssertEquals('400x300', SizeOf2(Folder + '/trasparente.webp'));
+  AssertEquals('400x300', SizeOf2(Folder + '/trasparente.png'));
+  AssertEquals('200x150', SizeOf2(Folder + '/tavolozza.gif'));
+  AssertEquals('un WebP animato non è una foto', 'no', SizeOf2(Folder + '/animata.webp'));
+  AssertEquals('no', SizeOf2(FDir + '/tmp/finta.png'));
+  AssertEquals('no', SizeOf2(FDir + '/tmp/vuoto'));
+  { --- riduzione: misure, colori al posto giusto }
+  AssertEquals('image/jpeg 240x160', Reduce(Folder + '/dritta.jpg', 'dritta.jpg', 240, 240));
+  AssertEquals('rosso verde blu', Colour('dritta.jpg', 10, 10) + ' ' + Colour('dritta.jpg', 120, 80) + ' ' + Colour('dritta.jpg', 230, 150));
+  AssertEquals('basta un lato a decidere', 'image/jpeg 150x100', Reduce(Folder + '/dritta.jpg', 'bassa.jpg', 1000, 100));
+  AssertEquals('mai ingrandita', 'image/jpeg 480x320', Reduce(Folder + '/dritta.jpg', 'uguale.jpg', 2000, 2000));
+  AssertEquals('image/jpeg 60x40', Reduce(Folder + '/dritta.jpg', 'mini.jpg', 60, 60));
+  AssertEquals('rosso blu', Colour('mini.jpg', 3, 3) + ' ' + Colour('mini.jpg', 56, 36));
+  { girata dalla fotocamera: il rosso finisce in alto a destra; i dati della fotocamera non passano }
+  AssertTrue(Pos('Fotocamera di prova', ReadWholeFile(Folder + '/girata.jpg')) > 0);
+  AssertEquals('image/jpeg 160x240', Reduce(Folder + '/girata.jpg', 'girata.jpg', 240, 240));
+  AssertEquals('rosso blu verde', Colour('girata.jpg', 150, 10) + ' ' + Colour('girata.jpg', 10, 230) + ' ' + Colour('girata.jpg', 10, 10));
+  AssertEquals(0, Pos('Fotocamera di prova', ReadWholeFile(FDir + '/uscita/girata.jpg')));
+  AssertEquals(0, Pos('Exif', ReadWholeFile(FDir + '/uscita/girata.jpg')));
+  AssertEquals('image/jpeg 240x160', Reduce(Folder + '/progressiva.jpg', 'progressiva.jpg', 240, 240));
+  AssertEquals('rosso blu', Colour('progressiva.jpg', 10, 10) + ' ' + Colour('progressiva.jpg', 230, 150));
+  AssertEquals('image/jpeg 240x160', Reduce(Folder + '/grigia.jpg', 'grigia.jpg', 240, 240));
+  { WebP, con e senza perdita }
+  AssertEquals('image/jpeg 200x150', Reduce(Folder + '/perdita.webp', 'perdita.jpg', 200, 200));
+  AssertEquals('rosso verde blu', Colour('perdita.jpg', 8, 8) + ' ' + Colour('perdita.jpg', 100, 75) + ' ' + Colour('perdita.jpg', 190, 140));
+  AssertEquals('image/png 200x150', Reduce(Folder + '/senza-perdita.webp', 'senza.png', 200, 200));
+  AssertEquals('rosso verde blu', Colour('senza.png', 8, 8) + ' ' + Colour('senza.png', 100, 75) + ' ' + Colour('senza.png', 190, 140));
+  { trasparenza: resta in un PNG, diventa bianco in un JPEG }
+  AssertEquals('image/png 200x150', Reduce(Folder + '/trasparente.png', 'trasparente.png', 200, 200));
+  AssertEquals('vuoto rosso blu', Colour('trasparente.png', 10, 140) + ' ' + Colour('trasparente.png', 8, 8) + ' ' + Colour('trasparente.png', 190, 140));
+  AssertEquals('image/jpeg 200x150', Reduce(Folder + '/trasparente.png', 'trasparente.jpg', 200, 200));
+  AssertEquals('bianco rosso', Colour('trasparente.jpg', 10, 140) + ' ' + Colour('trasparente.jpg', 8, 8));
+  AssertEquals('image/png 200x150', Reduce(Folder + '/trasparente.webp', 'trasparente2.png', 200, 200));
+  AssertEquals('vuoto blu', Colour('trasparente2.png', 10, 140) + ' ' + Colour('trasparente2.png', 190, 140));
+  AssertEquals('image/jpeg 100x75', Reduce(Folder + '/tavolozza.gif', 'tavolozza.jpg', 100, 100));
+  AssertEquals('rosso blu', Colour('tavolozza.jpg', 4, 4) + ' ' + Colour('tavolozza.jpg', 95, 70));
+  { --- ciò che non è un'immagine, o non si può aprire }
+  AssertEquals('errore', Reduce(FDir + '/tmp/finta.png', 'no1.jpg', 100, 100));
+  AssertEquals('errore', Reduce(Folder + '/animata.webp', 'no2.jpg', 100, 100));
+  WritePage('tmp/tronca.jpg', Copy(ReadWholeFile(Folder + '/dritta.jpg'), 1, 1500));
+  AssertEquals('JPEG finito a metà', 'errore', Reduce(FDir + '/tmp/tronca.jpg', 'no3.jpg', 100, 100));
+  WritePage('tmp/tronca.webp', Copy(ReadWholeFile(Folder + '/perdita.webp'), 1, 200));
+  AssertEquals('errore', Reduce(FDir + '/tmp/tronca.webp', 'no4.jpg', 100, 100));
+  WritePage('tmp/tronca.png', Copy(ReadWholeFile(Folder + '/trasparente.png'), 1, 300));
+  AssertEquals('errore', Reduce(FDir + '/tmp/tronca.png', 'no5.jpg', 100, 100));
+  { un'intestazione che dichiara 20000 × 20000 punti: rifiutata prima di decodificare }
+  WritePage('tmp/enorme.png', #$89'PNG'#13#10#26#10#0#0#0#13'IHDR'#0#0#$4E#$20#0#0#$4E#$20#8#6#0#0#0'resto');
+  AssertEquals('20000x20000', SizeOf2(FDir + '/tmp/enorme.png'));
+  AssertEquals('errore', Reduce(FDir + '/tmp/enorme.png', 'no6.jpg', 100, 100));
+  AssertEquals('si scrive solo JPEG o PNG', 'errore', Reduce(Folder + '/dritta.jpg', 'no7.gif', 100, 100));
+  AssertEquals('errore', Reduce(Folder + '/dritta.jpg', 'no8.jpg', 0, 100));
+  { --- dalle pagine e dai controller }
+  ForceDirectories(FDir + '/caricati');
+  FEngine.UploadDir := FDir + '/caricati';
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    { il browser dichiara PNG, il file è un JPEG girato }
+    Req.AddUpload('foto', 'vacanze.png', 'image/png', Uploaded('girata.jpg'), 3701);
+    FEngine.RenderSource('<%= Request.FileType(1) %>|<%= Request.FileKind(1) %>|' +
+      '<%= Request.FileImageWidth(1) %>x<%= Request.FileImageHeight(1) %>|' +
+      '<%= Request.SaveImage(1, ''a-mini.jpg'', 80, 80) %>|<%= Request.SaveImage(1, ''a-mini.jpg'', 80, 80) %>|' +
+      '<%= Request.SaveImage(1, ''a-grande.png'', 2000, 2000) %>', 'test.psp', Req, Resp);
+    AssertEquals('image/png|image/jpeg|320x480|True|False|True', Resp.Body);
+    AssertEquals('53x80', SizeOf2(FDir + '/caricati/a-mini.jpg'));
+    AssertEquals('image/png', PspFileKind(FDir + '/caricati/a-grande.png'));
+    AssertEquals('320x480', SizeOf2(FDir + '/caricati/a-grande.png'));
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    { un HTML dichiarato come immagine: riconosciuto, non salvato, nessun file lasciato lì }
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.AddUpload('foto', 'bella.png', 'image/png', FDir + '/tmp/finta.png', 38);
+    FEngine.RenderSource('[<%= Request.FileKind(1) %>]|<%= Request.FileImageWidth(1) %>|' +
+      '<%= Request.SaveImage(1, ''b.jpg'', 80, 80) %>', 'test.psp', Req, Resp);
+    AssertEquals('[]|0|False', Resp.Body);
+    AssertFalse(FileExists(FDir + '/caricati/b.jpg'));
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    { il nome decide il formato: solo .jpg e .png }
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.AddUpload('foto', 'x.jpg', 'image/jpeg', Uploaded('dritta.jpg'), 3633);
+    try
+      FEngine.RenderSource('<% Request.SaveImage(1, ''c.webp'', 80, 80); %>', 'test.psp', Req, Resp);
+      Fail('un nome .webp doveva essere rifiutato');
+    except
+      on Error: EPspError do
+        AssertTrue(Error.Message, Pos('.jpg o .png', Error.Message) > 0);
+    end;
+    AssertFalse(FileExists(FDir + '/caricati/c.webp'));
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.Method := 'GET';
+    Req.Query.Add('fa=immagine');
+    Req.AddUpload('foto', 'x.bin', 'application/octet-stream', Uploaded('perdita.webp'), 492);
+    FEngine.RenderController(TCtlAggiunte, Req, Resp);
+    AssertEquals('image/webp|400x300|10', Resp.Body);
+    AssertEquals('100x75', SizeOf2(FDir + '/caricati/dal-controller.jpg'));
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
 end;
 
 procedure TEngineTest.ControllerAdditions;

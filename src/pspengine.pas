@@ -204,7 +204,7 @@ implementation
 
 uses
   {$ifdef unix}BaseUnix, Unix,{$endif}
-  Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, psppassword;
+  Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, psppassword, pspimage;
 
 function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
 var
@@ -1011,6 +1011,10 @@ type
     function FileSize(Index: Integer): Integer;
     function SafeFileName(Index: Integer): string;
     function SaveFile(Index: Integer; const Name: string): Boolean;
+    function FileKind(Index: Integer): string;
+    function FileImageWidth(Index: Integer): Integer;
+    function FileImageHeight(Index: Integer): Integer;
+    function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
     function QueryString(const Name: string): string;
     function Form(const Name: string): string;
     function Cookies(const Name: string): string;
@@ -1409,6 +1413,87 @@ end;
 { Salva il file caricato nella cartella degli upload con il nome dato. Falso se un file con quel
   nome c'è già (non si sovrascrive mai). Errore se il nome non è ammesso o se il server non ha una
   cartella per gli upload. }
+{ Il tipo vero del file, dai suoi primi byte: 'image/jpeg', 'image/png', 'image/gif',
+  'image/webp', 'application/pdf', 'application/zip'; '' per tutto il resto. FileType invece è
+  ciò che ha dichiarato il browser, cioè chi carica. }
+function TScriptRequest.FileKind(Index: Integer): string;
+begin
+  Result := PspFileKind(UploadAt(Ctx, Index).TempPath);
+end;
+
+{ Le dimensioni dell'immagine come si vede, lette dall'intestazione; 0 se non è un'immagine. }
+function TScriptRequest.FileImageWidth(Index: Integer): Integer;
+var
+  Height: Integer;
+begin
+  PspImageSize(UploadAt(Ctx, Index).TempPath, Result, Height);
+end;
+
+function TScriptRequest.FileImageHeight(Index: Integer): Integer;
+var
+  Width: Integer;
+begin
+  PspImageSize(UploadAt(Ctx, Index).TempPath, Width, Result);
+end;
+
+{ Salva l'immagine caricata ridotta perché stia in MaxWidth × MaxHeight (mai ingrandita), come
+  JPEG o PNG secondo l'estensione del nome. Il file viene decodificato e riscritto: ciò che non
+  è davvero un'immagine non si salva, e i metadati non passano. Falso se il nome esiste già o se
+  l'immagine non si legge o è troppo grande. Si può chiamare più volte sullo stesso file, per
+  le diverse misure. }
+function TScriptRequest.SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+{$ifdef unix}
+var
+  Upload: TPspUpload;
+  Destination, Extension, Kind: string;
+  Handle: cint;
+  Output: THandleStream;
+begin
+  Upload := UploadAt(Ctx, Index);
+  if Ctx.UploadDir = '' then
+    raise Exception.Create('Request.SaveImage: il server non ha una cartella per i file caricati');
+  if not ValidUploadName(Name) then
+    raise Exception.Create('Request.SaveImage: nome di file non ammesso');
+  Extension := LowerCase(ExtractFileExt(Name));
+  if (Extension = '.jpg') or (Extension = '.jpeg') then
+    Kind := 'image/jpeg'
+  else if Extension = '.png' then
+    Kind := 'image/png'
+  else
+    raise Exception.Create('Request.SaveImage: il nome deve finire in .jpg o .png');
+  if (MaxWidth < 1) or (MaxHeight < 1) or (MaxWidth > 10000) or (MaxHeight > 10000) then
+    raise Exception.Create('Request.SaveImage: misure non valide');
+  Destination := Ctx.UploadDir + '/' + Name;
+  Handle := fpOpen(Destination, O_WRONLY or O_CREAT or O_EXCL, &640);
+  if Handle < 0 then
+  begin
+    if fpGetErrno = ESysEEXIST then
+      Exit(False);
+    raise Exception.Create('Request.SaveImage: impossibile creare il file');
+  end;
+  Result := False;
+  Output := THandleStream.Create(Handle);
+  try
+    try
+      PspImageResize(Upload.TempPath, Output, Kind, MaxWidth, MaxHeight);
+      Result := True;
+    except
+      on EPspImage do
+        Result := False;
+    end;
+  finally
+    Output.Free;
+    fpClose(Handle);
+    if not Result then
+      fpUnlink(Destination);
+  end;
+end;
+{$else}
+begin
+  raise Exception.Create('Request.SaveImage: non disponibile su questa piattaforma');
+end;
+{$endif}
+
 function TScriptRequest.SaveFile(Index: Integer; const Name: string): Boolean;
 {$ifdef unix}
 var
@@ -2465,6 +2550,10 @@ begin
   C.RegisterMethod('function FileSize(Index: Integer): Integer');
   C.RegisterMethod('function SafeFileName(Index: Integer): string');
   C.RegisterMethod('function SaveFile(Index: Integer; const Name: string): Boolean');
+  C.RegisterMethod('function FileKind(Index: Integer): string');
+  C.RegisterMethod('function FileImageWidth(Index: Integer): Integer');
+  C.RegisterMethod('function FileImageHeight(Index: Integer): Integer');
+  C.RegisterMethod('function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean');
   C.RegisterProperty('Item', 'string string', iptR);
   C.SetDefaultPropery('Item');
 
@@ -2580,6 +2669,10 @@ begin
   C.RegisterMethod(@TScriptRequest.FileSize, 'FILESIZE');
   C.RegisterMethod(@TScriptRequest.SafeFileName, 'SAFEFILENAME');
   C.RegisterMethod(@TScriptRequest.SaveFile, 'SAVEFILE');
+  C.RegisterMethod(@TScriptRequest.FileKind, 'FILEKIND');
+  C.RegisterMethod(@TScriptRequest.FileImageWidth, 'FILEIMAGEWIDTH');
+  C.RegisterMethod(@TScriptRequest.FileImageHeight, 'FILEIMAGEHEIGHT');
+  C.RegisterMethod(@TScriptRequest.SaveImage, 'SAVEIMAGE');
   C.RegisterPropertyHelper(@RequestItemR, nil, 'ITEM');
 
   C := Result.Add2(TScriptResponse, 'TPSPRESPONSE');
@@ -3181,6 +3274,10 @@ type
     function FileType(Index: Integer): string; override;
     function FileSize(Index: Integer): Integer; override;
     function SaveFile(Index: Integer; const Name: string): Boolean; override;
+    function FileKind(Index: Integer): string; override;
+    function FileImageWidth(Index: Integer): Integer; override;
+    function FileImageHeight(Index: Integer): Integer; override;
+    function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean; override;
     function UploadExists(const Name: string): Boolean; override;
     function DeleteUpload(const Name: string): Boolean; override;
     procedure SendFile(const Name: string); override;
@@ -3285,6 +3382,26 @@ end;
 procedure TContextAccess.RenewSession;
 begin
   Ctx.SSession.Regenerate;
+end;
+
+function TContextAccess.FileKind(Index: Integer): string;
+begin
+  Result := Ctx.SReq.FileKind(Index);
+end;
+
+function TContextAccess.FileImageWidth(Index: Integer): Integer;
+begin
+  Result := Ctx.SReq.FileImageWidth(Index);
+end;
+
+function TContextAccess.FileImageHeight(Index: Integer): Integer;
+begin
+  Result := Ctx.SReq.FileImageHeight(Index);
+end;
+
+function TContextAccess.SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := Ctx.SReq.SaveImage(Index, Name, MaxWidth, MaxHeight);
 end;
 
 function TContextAccess.SaveFile(Index: Integer; const Name: string): Boolean;

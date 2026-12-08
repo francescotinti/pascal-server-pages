@@ -27,7 +27,7 @@ un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pasca
 - **Limiti per pagina** di tempo e memoria; lo script non vede file, processi o rete se non attraverso le
   funzioni che il programma gli dà.
 
-Stato: funzionante, con 102 test automatici su due versioni dell'interprete e due siti d'esempio provati a
+Stato: funzionante, con 103 test automatici su due versioni dell'interprete e due siti d'esempio provati a
 ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in produzione finora.**
 
 ## Due modi di scrivere un sito
@@ -73,7 +73,8 @@ Per metterlo dietro nginx come servizio: [`deploy/`](deploy/) (`psp.ini`, `psp.s
 programmi chiusi o commerciali, conservando la nota di copyright.
 
 La licenza copre questo repository. Ciò su cui poggia ha le sue: Pascal Script quella di RemObjects (vedi
-sotto), Free Pascal e le sue librerie la LGPL con eccezione per il collegamento statico.
+sotto), Free Pascal e le sue librerie la LGPL con eccezione per il collegamento statico. Fanno eccezione alla
+MIT i quattro file in `src/fpc-webp/`, copiati da Free Pascal 3.3.1 e rimasti sotto quella licenza.
 
 ## Riconoscimenti
 

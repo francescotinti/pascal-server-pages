@@ -135,12 +135,25 @@ ok "prodotto: il modulo ha i valori attuali" 'pagina admin/prodotti/2 | grep -q 
 ok "prodotto: prezzo sbagliato rifiutato" 'invia admin/prodotti/2 nome=Tagliere prezzo=tanto giacenza=5 > /dev/null; grep -q "Scrivi un prezzo" "$DIR/risposta"'
 ok "prodotto: salvato" '[ "$(invia admin/prodotti/1 nome="Padella in ferro 28 cm" descrizione="Nuova descrizione" prezzo=61,5 giacenza=7)" = "302 $U/admin/prodotti/1" ]'
 ok "prodotto: il negozio mostra il prezzo nuovo" 'pagina cucina/padella-in-ferro-28-cm | grep -q "61,50 €" && pagina cucina/padella-in-ferro-28-cm | grep -q "Nuova descrizione"'
-printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$DIR/foto.png"
+IMMAGINI="$HERE/../../tests/immagini"
+misure() { python3 -c "import struct,sys;d=open(sys.argv[1],'rb').read();i=2
+while i<len(d):
+    m=d[i+1];n=struct.unpack('>H',d[i+2:i+4])[0]
+    if 0xC0<=m<=0xCF and m not in(0xC4,0xC8,0xCC):h,w=struct.unpack('>HH',d[i+5:i+9]);print('%dx%d'%(w,h));break
+    i+=2+n" "$1"; }
+carica() { curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" --form-string "token=$TOKEN" --form-string azione=foto -F "foto=@$1;type=$2" "$U/admin/prodotti/$3"; }
 ok "foto: prima è quella disegnata" '[ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/1")" = "image/svg+xml" ]'
-ok "foto: caricata" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" --form-string "token=$TOKEN" --form-string azione=foto -F "foto=@$DIR/foto.png;type=image/png" "$U/admin/prodotti/1")" = "302 $U/admin/prodotti/1" ] && [ -f "$DIR/caricati/prodotto-1.png" ]'
-ok "foto: il negozio serve quella caricata" '[ "$(curl -s -o "$DIR/servita" -w "%{content_type}" "$U/foto/1/1")" = "image/png" ] && cmp -s "$DIR/servita" "$DIR/foto.png"'
-ok "foto: un file che non è un immagine rifiutato" 'curl -s -o /dev/null -b "$J" -c "$J" --form-string "token=$TOKEN" --form-string azione=foto -F "foto=@$HERE/prova.sh;type=text/plain" "$U/admin/prodotti/2"; [ -z "$(ls "$DIR/caricati" | grep prodotto-2)" ]'
-ok "foto: tolta, torna quella disegnata" 'invia admin/prodotti/1 azione=togli-foto > /dev/null; [ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/1")" = "image/svg+xml" ] && [ ! -f "$DIR/caricati/prodotto-1.png" ]'
+ok "foto: caricata (un JPEG girato dalla fotocamera, dichiarato come PNG)" '[ "$(carica "$IMMAGINI/girata.jpg" image/png 1)" = "302 $U/admin/prodotti/1" ] && [ "$(ls "$DIR/caricati" | tr "\n" " ")" = "prodotto-1-grande.jpg prodotto-1-media.jpg prodotto-1-mini.jpg " ]'
+ok "foto: tre misure, raddrizzate, mai ingrandite" '[ "$(misure "$DIR/caricati/prodotto-1-mini.jpg") $(misure "$DIR/caricati/prodotto-1-media.jpg") $(misure "$DIR/caricati/prodotto-1-grande.jpg")" = "107x160 320x480 320x480" ]'
+ok "foto: i dati della fotocamera non passano" 'grep -q "Fotocamera di prova" "$IMMAGINI/girata.jpg" && ! grep -q "Fotocamera di prova" "$DIR/caricati/prodotto-1-grande.jpg"'
+ok "foto: il negozio serve la misura chiesta" '[ "$(curl -s -o "$DIR/servita" -w "%{content_type}" "$U/foto/1/1/mini")" = "image/jpeg" ] && cmp -s "$DIR/servita" "$DIR/caricati/prodotto-1-mini.jpg" && curl -s "$U/foto/1/1" | cmp -s - "$DIR/caricati/prodotto-1-media.jpg" && curl -s "$U/foto/1/1/grande" | cmp -s - "$DIR/caricati/prodotto-1-grande.jpg" && curl -s "$U/foto/1/1/inventata" | cmp -s - "$DIR/caricati/prodotto-1-media.jpg"'
+ok "foto: le pagine usano la miniatura e la grande" 'pagina cucina/padella-in-ferro-28-cm | grep -q "href=\"foto/1/1/grande\"" && pagina cucina/padella-in-ferro-28-cm | grep -q "src=\"foto/1/1/mini\""'
+ok "foto: un WebP sostituisce quella di prima" '[ "$(carica "$IMMAGINI/perdita.webp" image/webp 1)" = "302 $U/admin/prodotti/1" ] && [ "$(misure "$DIR/caricati/prodotto-1-media.jpg")" = "400x300" ] && [ "$(ls "$DIR/caricati" | wc -l)" = 3 ]'
+ok "foto: un file che non è un immagine rifiutato, anche se dichiarato tale" 'carica "$HERE/prova.sh" image/png 2 > /dev/null; pagina admin/prodotti/2 | grep -q "Scegli una foto JPEG, PNG o WebP" && [ -z "$(ls "$DIR/caricati" | grep prodotto-2)" ]'
+ok "foto: troppo piccola rifiutata" 'carica "$IMMAGINI/tavolozza.gif" image/gif 2 > /dev/null; carica "$IMMAGINI/animata.webp" image/webp 2 > /dev/null; pagina admin/prodotti/2 | grep -q "troppo piccola" && [ -z "$(ls "$DIR/caricati" | grep prodotto-2)" ]'
+head -c 1500 "$IMMAGINI/dritta.jpg" > "$DIR/tronca.jpg"
+ok "foto: una rotta rifiutata, e quella di prima resta" 'carica "$DIR/tronca.jpg" image/jpeg 1 > /dev/null; pagina admin/prodotti/1 | grep -q "non si legge" && [ "$(misure "$DIR/caricati/prodotto-1-media.jpg")" = "400x300" ] && [ "$(ls "$DIR/caricati" | wc -l)" = 3 ]'
+ok "foto: tolta, torna quella disegnata" 'invia admin/prodotti/1 azione=togli-foto > /dev/null; [ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/1/mini")" = "image/svg+xml" ] && [ -z "$(ls "$DIR/caricati")" ]'
 ok "senza token niente modifiche" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d stato=annullato "$U/admin/ordini/$CODICE")" = 403 ]'
 ok "un altro visitatore non entra" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
 ok "uscita: l area torna chiusa" '[ "$(invia admin/esci)" = "302 $U/" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ]'

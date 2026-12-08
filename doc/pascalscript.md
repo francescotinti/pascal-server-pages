@@ -39,6 +39,15 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `src/pspbean.pas`, `pspdmain.pas`, `pspfcgimain.pas` — oggetti Pascal del sito nelle pagine, controller,
   intercettori e corpo dei due server come procedure: vedi `OGGETTI.md`.
+- `src/pspimage.pas` — immagini caricate: tipo dalla firma (`Request.FileKind`), misure dall'intestazione
+  (`FileImageWidth`, `FileImageHeight`), riduzione e riscrittura (`Request.SaveImage`; nei controller gli
+  stessi nomi senza `Request.`). Legge JPEG, PNG, GIF, WebP; scrive JPEG (qualità 85) o PNG; applica
+  l'orientamento EXIF e non copia i metadati. WebP: decodificatori di FPC 3.3.1 copiati in `src/fpc-webp/`
+  (LGPL con eccezione di collegamento; `LEGGIMI.md` lì dice origine e come aggiornarli).
+- Difetto di fcl-image aggirato: `TFPReaderJPEG` (FPC 3.2) ignora `Scale` e `MinWidth`/`MinHeight`, quindi
+  decodifica sempre l'immagine intera (una foto da 24 milioni di punti: 96 MB), e nella 3.2.3 gira
+  l'immagine secondo l'EXIF senza dirlo. `pspimage` usa direttamente `pasjpeg`, che riduce in decodifica
+  a 1/2, 1/4, 1/8: la stessa foto si riduce a 1200 punti in 60 ms con 11 MB.
 - `src/pspratelimit.pas` — limite ai tentativi per chiave (`Server.RateLimit`, `RateRetryAfter`,
   `RateClear`; nei controller gli stessi nomi), un contatore per tutto il server.
 - `REMOTE_ADDR`: l'indirizzo della connessione; con `--trust-proxy` l'ultimo di `X-Forwarded-For`.
@@ -255,8 +264,14 @@ Limiti su x86-64, tutti verificati:
   non chi ne usa molti, e chi condivide l'indirizzo con chi sbaglia resta fuori con lui.
 - Con `--trust-proxy` l'indirizzo del visitatore è l'ultimo di `X-Forwarded-For`: vale se il proxy lo
   scrive o lo accoda (`deploy/nginx.conf` lo fa). Con più proxy in fila si vede il penultimo proxy.
-- `Server.SendFile` e `SendFile` del controller scelgono il tipo dall'estensione del nome: il contenuto di
-  un file caricato non viene ispezionato.
+- Immagini (`pspimage`): 8 milioni di punti al più per PNG, GIF, WebP e JPEG progressivi (si decodificano
+  interi: 4–6 byte per punto, col tetto di 64 MB per pagina), 50 milioni per i JPEG normali (decodificati
+  già ridotti). Non si leggono WebP animati, TIFF, HEIC, AVIF; non si scrive WebP. Di un GIF animato si
+  prende il primo fotogramma. I profili di colore non vengono applicati (una foto in un profilo largo esce
+  un po' spenta). Il ritaglio non c'è: solo riduzione in proporzione. Provato con immagini generate, non
+  con un archivio di foto vere di molte fotocamere.
+- `Server.SendFile` sceglie il tipo dall'estensione del nome: per ciò che non passa da `SaveImage` (PDF,
+  archivi) il contenuto si controlla solo con `Request.FileKind`, cioè la firma iniziale.
 - Verifica nel browser: fatta con istantanee di Firefox senza finestra (impaginazione larga e stretta di
   home, categoria, prodotto, listino, amministrazione). La bottega con l'area `/admin` è stata poi provata
   a mano nel browser dall'utente (2026-12-08): tutto funzionante.

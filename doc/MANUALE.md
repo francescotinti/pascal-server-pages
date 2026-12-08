@@ -176,6 +176,9 @@ pestano i piedi. Se la pagina finisce o fallisce con il blocco preso, il server 
 | `Request.SafeFileName(i)` | lo stesso nome ridotto a lettere, cifre, `.`, `-`, `_`; può essere vuoto |
 | `Request.FileType(i)`, `Request.FileSize(i)` | tipo dichiarato dal browser (non fidarsi) e dimensione in byte |
 | `Request.SaveFile(i, 'nome')` | salva; falso se quel nome esiste già |
+| `Request.FileKind(i)` | il tipo **vero**, dai primi byte del file: `image/jpeg`, `image/png`, `image/gif`, `image/webp`, `application/pdf`, `application/zip`; vuoto per tutto il resto. `FileType` è solo ciò che dichiara il browser: non fidarti |
+| `Request.FileImageWidth(i)`, `Request.FileImageHeight(i)` | le misure dell'immagine come si vede; 0 se non è un'immagine |
+| `Request.SaveImage(i, 'nome.jpg', larghezza, altezza)` | salva l'immagine ridotta perché stia in quelle misure (mai ingrandita), come JPEG o PNG secondo l'estensione del nome; falso se il nome esiste, se non è un'immagine leggibile o se è troppo grande |
 
 | `Server.UploadExists('nome')` | vero se quel file è stato salvato |
 | `Server.DeleteUpload('nome')` | lo toglie; falso se non c'era |
@@ -472,6 +475,13 @@ sessione nascesse resta valido anche dopo.
   `centesimi / 100`: fra due interi `/` è una divisione intera).
 - **Valori casuali:** `RandomToken` dà 32 cifre esadecimali non prevedibili (codici d'ordine, collegamenti
   di conferma); `RandomNumber(n)` un intero fra 0 e n − 1.
+- **Foto caricate:** non salvare mai l'originale per mostrarlo. Controlla `Request.FileKind(i)`, poi chiama
+  `Request.SaveImage` una volta per ogni misura che ti serve (per esempio 160 per le miniature, 600 e 1200
+  per le pagine): l'immagine viene decodificata e riscritta, quindi ciò che non è davvero un'immagine non
+  si salva, la foto del telefono esce dritta e i dati della fotocamera (posizione compresa) non passano.
+  Legge JPEG, PNG, GIF e WebP; scrive `.jpg` (la trasparenza diventa bianco) o `.png`. Limiti: 8 milioni
+  di punti per PNG, GIF, WebP e JPEG progressivi, 50 milioni per gli altri JPEG. SVG non è fra le
+  immagini accettate: può contenere script.
 - **Parole d'ordine:** nella base si salva `PasswordHash(parola)`, mai la parola; all'accesso
   `PasswordCheck(parolaScritta, improntaSalvata)`. L'impronta è lenta di proposito (circa due decimi di
   secondo) e ogni volta diversa. Dopo un accesso riuscito chiama `Session.Regenerate`.

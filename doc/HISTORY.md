@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — foto caricate: tipo vero, miniature, misure ridotte
+
+- Chiesto dall'utente: la bottega deve creare miniature e immagini ridotte per il negozio (il mio piano si
+  fermava al controllo del tipo e a un tetto di 4000 × 4000, inutilizzabile in una pagina).
+- `src/pspimage.pas`: `PspFileKind` (firma), `PspImageSize` (intestazione), `PspImageResize` (decodifica,
+  riduzione a media pesata sull'area, orientamento EXIF, riscrittura JPEG o PNG). Alle pagine
+  `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`; ai controller gli stessi.
+- **WebP**: l'utente ha segnalato che FPC 3.3.1 lo legge. Tre strade valutate (restare su 3.2 senza WebP,
+  passare a 3.3.1, copiare le unità); scelta dell'utente: provare la copia, poi restare su 3.2. I due
+  decodificatori (`fpwebpvp8`, `fpwebpvp8l`, `webpcomn`) compilano con la 3.2.3 senza modifiche; l'involucro
+  `fpreadwebp` no (chiede unità nuove), e il contenitore lo legge `pspimage`. Copia in `src/fpc-webp/`.
+- **JPEG**: `TFPReaderJPEG` non riduce in decodifica nonostante `Scale` e `MinWidth`, e nella 3.2.3 gira
+  l'immagine da sé: comportamento diverso fra versioni, e 96 MB per una foto da 24 milioni di punti. Usato
+  `pasjpeg` direttamente. Misure: 6000 × 4000 → 1200 in 60 ms e 11 MB di picco; 3600 × 2700 PNG o WebP
+  → 1200 in 0,3 s e 44–54 MB (da qui il tetto di 8 milioni di punti per ciò che si decodifica intero).
+  Un JPEG progressivo sta tutto in memoria (6 byte per punto): stesso tetto. Un JPEG troncato veniva
+  accettato e riempito di grigio: ora è rifiutato.
+- Confronto con Pillow (stessa riduzione a media): differenza media sotto 1,5 su 255 per canale, in tutti
+  i formati; l'immagine senza perdita esce identica.
+- Bottega: tre misure per foto (160, 600, 1200), sempre JPEG, originale non tenuto;
+  `/foto/{id}/{n}/{taglia}`; le pagine usano la misura adatta; foto non quadrate ritagliate dal CSS
+  (`object-fit`). Guardata la scheda di un prodotto con una foto caricata in un'istantanea.
+- Verifiche: 103 test (nuovo `Images`, con immagini di prova in `tests/immagini/`) sui due interpreti,
+  `prova.sh` di emporio e bottega, heaptrc 0; dal vivo, foto da 24 milioni di punti caricata in 0,12 s.
+- `X-Content-Type-Options: nosniff` e `Content-Disposition` su `SendFile` c'erano già.
+
 ## 2026-12-08 — limite ai tentativi d'accesso
 
 - `src/pspratelimit.pas`: contatore per chiave, in memoria, a finestra fissa, uno per server. Nelle pagine

@@ -33,6 +33,10 @@ implementation
 uses
   SysUtils, psptable, ModelBase, ElencoModel, SchedaModel;
 
+const
+  { una foto più piccola di così non si accetta: nel negozio verrebbe sgranata }
+  LATO_MINIMO = 300;
+
 procedure TAdminProdottiController.Get;
 var
   Tabella: TPspTable;
@@ -141,22 +145,38 @@ begin
 end;
 
 procedure TAdminProdottoController.CaricaFoto(Prodotto: TProdotto);
+const
+  PROVA = 'prova-foto.jpg';
 var
-  Estensione: string;
+  Tipo: string;
+  Indice: Integer;
+  Salvata: Boolean;
 begin
-  Estensione := '';
+  Tipo := '';
   if FileCount = 1 then
-    Estensione := EstensioneFoto(FileType(1));
-  if Estensione = '' then
+    { il tipo vero, dai primi byte del file: quello dichiarato dal browser non conta }
+    Tipo := FileKind(1);
+  if (Tipo <> 'image/jpeg') and (Tipo <> 'image/png') and (Tipo <> 'image/webp') then
     Flash('avviso', 'Scegli una foto JPEG, PNG o WebP.')
+  else if (FileImageWidth(1) < LATO_MINIMO) or (FileImageHeight(1) < LATO_MINIMO) then
+    Flash('avviso', Format('La foto è troppo piccola: servono almeno %d punti per lato.', [LATO_MINIMO]))
   else
   begin
-    { una foto sola per prodotto: quella di prima, anche di altro tipo, se ne va }
-    TogliFoto(Prodotto.Id);
-    if SaveFile(1, NomeFoto(Prodotto.Id, Estensione)) then
+    { prima una prova: se l'immagine non si legge, la foto di prima resta dov'è }
+    DeleteUpload(PROVA);
+    Salvata := SaveImage(1, PROVA, LATI_FOTO[0], LATI_FOTO[0]);
+    DeleteUpload(PROVA);
+    if Salvata then
+    begin
+      TogliFoto(Prodotto.Id);
+      { l'originale non si tiene: tre copie ridotte, riscritte come JPEG }
+      for Indice := 0 to High(TAGLIE_FOTO) do
+        Salvata := SaveImage(1, NomeFoto(Prodotto.Id, TAGLIE_FOTO[Indice]), LATI_FOTO[Indice], LATI_FOTO[Indice]) and Salvata;
+    end;
+    if Salvata then
       Flash('avviso', 'Foto caricata.')
     else
-      Flash('avviso', 'La foto non è stata salvata.');
+      Flash('avviso', 'La foto non si legge o è troppo grande.');
   end;
   Redirect('/admin/prodotti/' + IntToStr(Prodotto.Id));
 end;

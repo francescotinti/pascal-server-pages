@@ -16,7 +16,7 @@
       <h2><a href="<%= Html(Classifica.Indirizzo) %>"><%= Html(Classifica.Titolo) %></a></h2>
       <ol>
 <%   for Indice := 0 to Classifica.Conta - 1 do begin %>
-        <li><a href="<%= Html(Classifica.Voce(Indice).Indirizzo) %>"><img src="foto/<%= Classifica.Voce(Indice).Id %>/1" alt="" width="56" height="56" loading="lazy">
+        <li><a href="<%= Html(Classifica.Voce(Indice).Indirizzo) %>"><img src="foto/<%= Classifica.Voce(Indice).Id %>/1/mini" alt="" width="56" height="56" loading="lazy">
           <span><%= Html(Classifica.Voce(Indice).Nome) %><br><small><%= Euro(Classifica.Voce(Indice).PrezzoAttuale) %> · <%= Classifica.Voce(Indice).Venduti %> venduti</small></span></a></li>
 <%   end; %>
       </ol>

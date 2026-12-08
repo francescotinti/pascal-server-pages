@@ -8,7 +8,7 @@
   <tr><th></th><th>Prodotto</th><th class="num">Prezzo</th><th>Quantità</th><th class="num">Importo</th><th></th></tr>
 <% for Indice := 0 to Carrello.Conta - 1 do begin Riga := Carrello.Riga(Indice); %>
   <tr>
-    <td><a href="<%= Html(Riga.Indirizzo) %>"><img src="foto/<%= Riga.Id %>/1" alt="" width="64" height="64"></a></td>
+    <td><a href="<%= Html(Riga.Indirizzo) %>"><img src="foto/<%= Riga.Id %>/1/mini" alt="" width="64" height="64"></a></td>
     <td><a href="<%= Html(Riga.Indirizzo) %>"><%= Html(Riga.Nome) %></a><% if Riga.Quanti > Riga.Giacenza then begin %><span class="errore">Ne restano <%= Riga.Giacenza %></span><% end; %></td>
     <td class="num"><%= Euro(Riga.Prezzo) %></td>
     <td><form method="post" action="carrello"><% CampoToken; %><input type="hidden" name="azione" value="cambia"><input type="hidden" name="id" value="<%= Riga.Id %>">

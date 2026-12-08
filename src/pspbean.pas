@@ -96,6 +96,10 @@ type
     function FileType(Index: Integer): string; virtual; abstract;
     function FileSize(Index: Integer): Integer; virtual; abstract;
     function SaveFile(Index: Integer; const Name: string): Boolean; virtual; abstract;
+    function FileKind(Index: Integer): string; virtual; abstract;
+    function FileImageWidth(Index: Integer): Integer; virtual; abstract;
+    function FileImageHeight(Index: Integer): Integer; virtual; abstract;
+    function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean; virtual; abstract;
     function UploadExists(const Name: string): Boolean; virtual; abstract;
     function DeleteUpload(const Name: string): Boolean; virtual; abstract;
     procedure SendFile(const Name: string); virtual; abstract;
@@ -159,6 +163,15 @@ type
     function FileType(Index: Integer): string;
     function FileSize(Index: Integer): Integer;
     function SaveFile(Index: Integer; const Name: string): Boolean;
+    { Il tipo vero del file dai suoi primi byte ('image/jpeg', 'image/png', 'image/gif',
+      'image/webp', 'application/pdf', 'application/zip', '' se ignoto): FileType è solo ciò che
+      dichiara il browser. Le misure di un'immagine (0 se non lo è). SaveImage la salva ridotta
+      perché stia in MaxWidth × MaxHeight, come .jpg o .png secondo il nome; falso se il nome
+      esiste o l'immagine non si legge. }
+    function FileKind(Index: Integer): string;
+    function FileImageWidth(Index: Integer): Integer;
+    function FileImageHeight(Index: Integer): Integer;
+    function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
     { I file già nella cartella degli upload, come Server.UploadExists, Server.DeleteUpload e
       Response.SendFile nelle pagine. Dopo SendFile la risposta è il file: niente vista. }
     function UploadExists(const Name: string): Boolean;
@@ -482,6 +495,26 @@ end;
 function TPspController.FileSize(Index: Integer): Integer;
 begin
   Result := NeedPage.FileSize(Index);
+end;
+
+function TPspController.FileKind(Index: Integer): string;
+begin
+  Result := NeedPage.FileKind(Index);
+end;
+
+function TPspController.FileImageWidth(Index: Integer): Integer;
+begin
+  Result := NeedPage.FileImageWidth(Index);
+end;
+
+function TPspController.FileImageHeight(Index: Integer): Integer;
+begin
+  Result := NeedPage.FileImageHeight(Index);
+end;
+
+function TPspController.SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := NeedPage.SaveImage(Index, Name, MaxWidth, MaxHeight);
 end;
 
 function TPspController.SaveFile(Index: Integer; const Name: string): Boolean;

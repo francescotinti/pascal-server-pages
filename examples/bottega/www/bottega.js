@@ -8,7 +8,7 @@
     a.addEventListener('click', function (e) {
       e.preventDefault();
       img.src = a.dataset.foto;
-      grande.href = a.dataset.foto;
+      grande.href = a.dataset.foto + '/grande';
       document.querySelectorAll('.miniature a').forEach(function (b) { b.classList.remove('qui'); });
       a.classList.add('qui');
     });
