@@ -9,6 +9,7 @@ program bottega;
                          sceglie la vista
       src/views/         le pagine: mostrano gli oggetti, non interrogano la base e non decidono
       src/BottegaConfig  chi è registrato con quale nome e a quale indirizzo
+      src/controllers/admin/   l'area riservata /admin: accesso, ordini, prodotti, foto
       www/               solo ciò che il browser può chiedere: stile, script, codice d'avvio
 
       ./build.sh
@@ -19,9 +20,10 @@ program bottega;
 
 uses
   {$ifdef unix}{$ifndef PSP_HEAPTRC}cmem,{$endif} cthreads,{$endif}
-  pspmemlimit, pspdmain, BottegaConfig;
+  pspmemlimit, pspdmain, BottegaConfig, AdminConfig;
 
 begin
+  LoadAdminFromEnvironment;
   RegisterModels;
   RegisterControllers;
   PspRunHttpServer('bottega');

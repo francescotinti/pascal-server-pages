@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — licenza MIT, verifiche, area riservata della bottega
+
+- **Licenza**: MIT, © Francesco Tinti e Active Mind Srl (`LICENSE`, sezione nel README con le licenze di ciò
+  che sta sotto). Scelta perché chi usa il progetto compila il proprio sito insieme al motore.
+- **`EPspDuplicateKey`** provata su PostgreSQL, MariaDB e MySQL (dentro `ControllerAdditions`, con le
+  variabili `PSP_TEST_…`): passava già col testo dell'errore; ora si guarda prima il codice del motore
+  (SQLSTATE 23505, errore MySQL 1062).
+- **Browser**: gli strumenti di Chrome non si sono collegati (Chrome è un Flatpak e il file di collegamento
+  non c'è). Usato Firefox senza finestra con `--screenshot`. Le immagini con `loading="lazy"` restano
+  bianche nell'istantanea: è l'istantanea, non il sito (verificato su una copia della pagina senza
+  l'attributo). Nessun difetto d'impaginazione trovato, larga e stretta.
+- **Area `/admin` della bottega**, scritta da zero con i componenti nuovi per vedere che cosa mancava.
+  Mancavano, e ora ci sono nel motore: intercettori legati a un indirizzo (`AddInterceptorFor`), impronte
+  delle parole d'ordine (`psppassword`: PBKDF2-HMAC-SHA1, vettori dell'RFC 6070 nei test), `RenewSession`,
+  `UploadExists` / `DeleteUpload` / `SendFile` dal controller, `Server.DeleteUpload`, `UploadCount`,
+  `UploadName` nelle pagine. Non mancava: gli indirizzi a più pezzi (`/admin/prodotti/{id}`) andavano già.
+- L'amministratore viene dall'ambiente (`BOTTEGA_ADMIN`, `BOTTEGA_ADMIN_PASSWORD`), non da un'opzione
+  `--admin` come pensato: il server rifiuta le opzioni che non conosce, e così anche il nome resta fuori
+  dalla riga di comando.
+- Inciampi: `kill $(pgrep -f '[b]ottega …--port=N')` nello stesso comando che poi avvia quel server uccide
+  la shell (la riga contiene il testo cercato): vanno in due comandi. Il cookie è `PSPSESSIONID`.
+- Verifiche: 102 test sui due interpreti con i tre server di dati, `prova.sh` di emporio e bottega sui due
+  interpreti (bottega: 23 controlli nuovi sull'amministrazione), heaptrc: 0 blocchi.
+- Resta: limite ai tentativi d'accesso, controllo del contenuto dei file caricati, ciò che richiede clic
+  e JavaScript non guardato a vista.
+
 ## 2026-12-08 — il resto da Spring MVC, Spring DAO e DisplayTag
 
 - Richiesta: completare le voci della roadmap su Spring MVC, Spring DAO e controller; guardare le

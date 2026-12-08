@@ -1,10 +1,13 @@
 #!/bin/sh
 # Avvia la bottega con il programma compilato da ./build.sh. Uso: avvia.sh [PORTA] [altre opzioni]
+# L'area /admin esiste solo se l'ambiente dà BOTTEGA_ADMIN (nome) e BOTTEGA_ADMIN_PASSWORD (almeno 10
+# caratteri); le foto caricate vanno in PSP_BOTTEGA_UPLOADS.
 # La base SQLite sta fuori dal sito; PSP_BOTTEGA_DB sceglie un altro file, BOTTEGA un altro programma.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"
 DBFILE="${PSP_BOTTEGA_DB:-$HOME/.cache/psp/bottega/bottega.sqlite}"
 PORT="${1:-8080}"
 [ $# -gt 0 ] && shift
-mkdir -p "$(dirname "$DBFILE")"
-exec "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORT" --db=bottega="$DBFILE" "$@"
+UPLOADS="${PSP_BOTTEGA_UPLOADS:-$HOME/.cache/psp/bottega/caricati}"
+mkdir -p "$(dirname "$DBFILE")" "$UPLOADS"
+exec "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORT" --db=bottega="$DBFILE" --uploads="$UPLOADS" "$@"

@@ -33,6 +33,10 @@ type
     function Intero(const Nome: string; Predefinito: Integer): Integer;
     { Mette nel carrello al più la giacenza; restituisce un avviso da mostrare, o ''. }
     function Metti(Id, Quanti: Integer; Somma: Boolean): string;
+    { La foto caricata dall'amministrazione per quel prodotto: il nome del file ('' se non
+      c'è, e allora vale quella disegnata), e toglierla. }
+    function FotoCaricata(Id: Integer): string;
+    function TogliFoto(Id: Integer): Boolean;
   public
     destructor Destroy; override;
     function OnError(E: Exception): Boolean; override;
@@ -41,7 +45,7 @@ type
 implementation
 
 uses
-  Variants, db, pspdao, ProdottoModel, CarrelloModel;
+  Variants, db, pspdao, ModelBase, ProdottoModel, CarrelloModel;
 
 destructor TBottegaController.Destroy;
 begin
@@ -136,6 +140,32 @@ begin
     Result := Predefinito
   else
     Result := StrToIntDef(Valore, Predefinito);
+end;
+
+const
+  ESTENSIONI_FOTO: array[0..2] of string = ('.jpg', '.png', '.webp');
+
+function TBottegaController.FotoCaricata(Id: Integer): string;
+var
+  Indice: Integer;
+begin
+  for Indice := 0 to High(ESTENSIONI_FOTO) do
+    if UploadExists(NomeFoto(Id, ESTENSIONI_FOTO[Indice])) then
+      Exit(NomeFoto(Id, ESTENSIONI_FOTO[Indice]));
+  Result := '';
+end;
+
+function TBottegaController.TogliFoto(Id: Integer): Boolean;
+var
+  Nome: string;
+begin
+  Result := False;
+  Nome := FotoCaricata(Id);
+  while Nome <> '' do
+  begin
+    Result := DeleteUpload(Nome) or Result;
+    Nome := FotoCaricata(Id);
+  end;
 end;
 
 function TBottegaController.Metti(Id, Quanti: Integer; Somma: Boolean): string;

@@ -9,7 +9,7 @@ uses
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, sockets, ssockets, base64, pspmail, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
-  psppaths, pspserve, pspdb, pspbean, pspform, psptable, pspjson, pspdao, fpjson, TypInfo, Contnrs;
+  psppaths, pspserve, pspdb, pspbean, pspform, psptable, pspjson, pspdao, psppassword, fpjson, TypInfo, Contnrs;
 
 type
   TTranslateTest = class(TTestCase)
@@ -3412,15 +3412,23 @@ type
     procedure After(Controller: TPspController); override;
   end;
 
+  { Legato a /zona: fuori di lì non deve girare. }
+  TGuardiaZona = class(TPspInterceptor)
+  public
+    function Before(Controller: TPspController): Boolean; override;
+  end;
+
   EGestita = class(Exception);
 
   TDaoProva = class(TPspDao)
   private
-    FNome: string;
+    FNome, FBase: string;
     procedure Inserisci;
     procedure InserisciERompi;
     procedure SelezionaNulla;
   public
+    constructor Create(ADb: TPspDbSession); override;
+    property Base: string read FBase write FBase;
     procedure Prepara;
     function Conta: Integer;
     procedure Leggi(Target: TObject);
@@ -3429,15 +3437,23 @@ type
     function TabellaCheNonCe: string;
   end;
 
+constructor TDaoProva.Create(ADb: TPspDbSession);
+begin
+  inherited;
+  FBase := 'prova';
+end;
+
 procedure TDaoProva.Prepara;
 begin
-  Db.Prepare('prova', 'create table if not exists cose (id integer primary key, nome text unique, peso_g integer)');
+  Db.Prepare(FBase, 'drop table if exists psp_cose');
+  Db.Execute;
+  Db.Prepare(FBase, 'create table psp_cose (nome varchar(50) primary key, peso_g integer)');
   Db.Execute;
 end;
 
 procedure TDaoProva.Inserisci;
 begin
-  Db.Prepare('prova', 'insert into cose (nome, peso_g) values (:n, :p)');
+  Db.Prepare(FBase, 'insert into psp_cose (nome, peso_g) values (:n, :p)');
   Db.Param('n', FNome);
   Db.Param('p', 250);
   Db.Execute;
@@ -3451,13 +3467,13 @@ end;
 
 function TDaoProva.Conta: Integer;
 begin
-  Db.Prepare('prova', 'select count(*) as n from cose');
+  Db.Prepare(FBase, 'select count(*) as n from psp_cose');
   Result := Db.FieldInt('n');
 end;
 
 procedure TDaoProva.Leggi(Target: TObject);
 begin
-  Db.Prepare('prova', 'select nome, peso_g as conto, :peso as peso, 1 as attivo, 9 as senza_proprieta from cose order by id');
+  Db.Prepare(FBase, 'select nome, peso_g as conto, :peso as peso, 1 as attivo, 9 as senza_proprieta from psp_cose order by nome');
   Db.Param('peso', 1.5);
   MapRow(Target);
 end;
@@ -3468,9 +3484,9 @@ begin
   Result := 'ok';
   try
     if Rompi then
-      InTransaction('prova', @InserisciERompi)
+      InTransaction(FBase, @InserisciERompi)
     else
-      InTransaction('prova', @Inserisci);
+      InTransaction(FBase, @Inserisci);
   except
     on E: EPspDuplicateKey do
       Result := 'doppia';
@@ -3481,7 +3497,7 @@ end;
 
 procedure TDaoProva.SelezionaNulla;
 begin
-  Db.Prepare('prova', 'select * from non_esiste');
+  Db.Prepare(FBase, 'select * from non_esiste');
   Db.EOF;
 end;
 
@@ -3496,6 +3512,12 @@ begin
     on E: EPspDataError do
       Result := 'errore dei dati';
   end;
+end;
+
+function TGuardiaZona.Before(Controller: TPspController): Boolean;
+begin
+  Result := False;
+  Redirect('/fuori-dalla-zona');
 end;
 
 function TGuardiaProva.Before(Controller: TPspController): Boolean;
@@ -3548,6 +3570,21 @@ begin
     Flash('altro', 'due');
     Redirect('/dopo');
   end
+  else if Fa = 'caricati' then
+  begin
+    { i file già nella cartella: esiste, cancella, manda }
+    Write(Format('%d%d', [Ord(UploadExists('salvato.txt')), Ord(UploadExists('manca.txt'))]));
+    if QueryString('togli') <> '' then
+      Write(Format('|%d%d', [Ord(DeleteUpload('salvato.txt')), Ord(DeleteUpload('salvato.txt'))]));
+  end
+  else if Fa = 'manda' then
+    SendFile('salvato.txt')
+  else if Fa = 'rinnova' then
+  begin
+    SetSession('chi', 'ada');
+    RenewSession;
+    Write('ok');
+  end
   else if Fa = 'sviluppo' then
   begin
     if DevMode then Write('dev') else Write('servizio');
@@ -3584,6 +3621,19 @@ begin
     Tabella.SetCellHtml(Riga, 'prezzo', '<b>3,00</b>');
     TProva(Bean('Prova')).Nome := Format('%s|%d|%d|%d', [Tabella.SortColumn, Ord(Tabella.Descending), Tabella.Offset, Tabella.PageSize]);
     View('tabella');
+  end
+  else if Fa = 'daoserver' then
+  begin
+    { gli stessi errori su un motore di rete: la base la dice ?b= }
+    Dao := TDaoProva.Create(Db);
+    try
+      Dao.Base := QueryString('b');
+      Dao.Prepara;
+      Write(Dao.Scrivi('uno', False) + ',' + Dao.Scrivi('uno', False) + ',' + Dao.Scrivi('due', True) + ',');
+      Write(IntToStr(Dao.Conta) + ',' + Dao.TabellaCheNonCe);
+    finally
+      Dao.Free;
+    end;
   end
   else if Fa = 'dao' then
   begin
@@ -3629,7 +3679,16 @@ procedure TEngineTest.ControllerAdditions;
 var
   Req: TPspRequest;
   Resp: TPspResponse;
-  Sessione: string;
+  Sessione, Zona, Vecchia, Impronta: string;
+
+  function HexOf(const Bytes: string): string;
+  var
+    Position: Integer;
+  begin
+    Result := '';
+    for Position := 1 to Length(Bytes) do
+      Result := Result + LowerCase(IntToHex(Ord(Bytes[Position]), 2));
+  end;
 
   procedure Go(const Method: string; const Query, Form: array of string);
   var
@@ -3646,6 +3705,7 @@ var
       Req.Form.Add(Form[Position]);
     if Sessione <> '' then
       Req.Cookies.Add(PspSessionCookie + '=' + Sessione);
+    Req.PathInfo := Zona;
     FEngine.RenderController(TCtlAggiunte, Req, Resp);
     if Resp.NewSessionId <> '' then
       Sessione := Resp.NewSessionId;
@@ -3662,9 +3722,12 @@ var
     Result := Resp.Body;
   end;
 
+const
+  ServerVars: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
 var
   Raised: Boolean;
   Found: TSearchRec;
+  Server: Integer;
 begin
   Req := nil;
   Resp := nil;
@@ -3752,6 +3815,48 @@ begin
     FEngine.RenderController(TCtlAggiunte, Req, Resp);
     AssertEquals('1|allegato|relazione__1_.PDF|application/pdf|3|salvato', Resp.Body);
     AssertTrue(FileExists(FDir + '/caricati/salvato.txt'));
+    { --- file già caricati: dal controller e dalle pagine }
+    Go('GET', ['fa=caricati'], []);
+    AssertEquals('10', Resp.Body);
+    Go('GET', ['fa=manda'], []);
+    AssertEquals(FDir + '/caricati/salvato.txt', Resp.SendFilePath);
+    AssertEquals('text/plain; charset=utf-8', Resp.ContentType);
+    AssertEquals('1|salvato.txt', PageWithSession('<%= Server.UploadCount %>|<%= Server.UploadName(1) %>'));
+    Go('GET', ['fa=caricati', 'togli=1'], []);
+    AssertEquals('10|10', Resp.Body);
+    AssertEquals('0|0', PageWithSession('<%= Server.UploadCount %>|<% if Server.DeleteUpload(''salvato.txt'') then Write(1) else Write(0); %>'));
+    AssertFalse(FileExists(FDir + '/caricati/salvato.txt'));
+    { --- sessione rinnovata: identificativo nuovo, stessi valori }
+    Vecchia := Sessione;
+    Go('GET', ['fa=rinnova'], []);
+    AssertTrue('identificativo cambiato', (Sessione <> '') and (Sessione <> Vecchia));
+    AssertEquals('ada', PageWithSession('<%= Session[''chi''] %>'));
+    { --- intercettore legato a un indirizzo: solo lì sotto }
+    Go('GET', ['fa=vista'], []);
+    AssertEquals('[x]', Resp.Body);
+    Zona := '/zonale';
+    Go('GET', ['fa=vista'], []);
+    AssertEquals('un nome che comincia uguale non basta', '[x]', Resp.Body);
+    Zona := '/zona/dentro';
+    Go('GET', ['fa=vista'], []);
+    AssertEquals('/fuori-dalla-zona', Resp.Headers.Values['Location']);
+    Zona := '/zona';
+    Go('GET', ['fa=vista'], []);
+    AssertEquals(302, Resp.StatusCode);
+    Zona := '';
+    { --- parole d'ordine: vettore dell'RFC 6070, impronta e controllo dalle pagine }
+    AssertEquals('4b007901b765489abead49d926f721d065a429c1', HexOf(PspPbkdf2Sha1('password', 'salt', 4096)));
+    { il quarto vettore dell'RFC chiede 25 byte: qui i primi 20 }
+    AssertEquals('3d2eec4fe41c849b80c8d83662c0e44a8b291a96', HexOf(PspPbkdf2Sha1('passwordPASSWORDpassword', 'saltSALTsaltSALTsaltSALTsaltSALTsalt', 4096)));
+    Impronta := PageWithSession('<%= PasswordHash(''segreto ë'') %>');
+    AssertTrue(Impronta, Pos('pbkdf2-sha1$' + IntToStr(PspPasswordRounds) + '$', Impronta) = 1);
+    AssertTrue('sale casuale', Impronta <> PspPasswordHash('segreto ë'));
+    AssertTrue(PspPasswordCheck('segreto ë', Impronta));
+    AssertFalse(PspPasswordCheck('Segreto ë', Impronta));
+    AssertFalse(PspPasswordCheck('segreto ë', 'pbkdf2-sha1$0$00$00'));
+    AssertFalse(PspPasswordCheck('segreto ë', 'non è un''impronta'));
+    AssertFalse(PspPasswordCheck('', Impronta));
+    AssertEquals('si|no', PageWithSession('<%! var I: string; %><% I := PasswordHash(''abc''); if PasswordCheck(''abc'', I) then Write(''si''); %>|<% if PasswordCheck(''abd'', I) then Write(''si'') else Write(''no''); %>'));
     { --- modulo: valori, controlli, errori nella vista }
     Go('POST', [], ['nome= Ada ', 'email=ada@example.com', 'cap=20100', 'sigla=mi', 'conto=12', 'attivo=on', 'modo=carta']);
     AssertEquals('ok Ada 12 1', Resp.Body);
@@ -3783,6 +3888,14 @@ begin
     FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
     Go('GET', ['fa=dao'], []);
     AssertEquals('ok,doppia,annullata,1,errore dei dati,uno|250|1.5|1', StringReplace(Resp.Body, ',5|', '.5|', []));
+    { lo stesso su PostgreSQL, MariaDB e MySQL, se i server di prova sono dati }
+    for Server := 0 to High(ServerVars) do
+      if GetEnvironmentVariable(ServerVars[Server]) <> '' then
+      begin
+        FEngine.Databases.Add('d' + IntToStr(Server), GetEnvironmentVariable(ServerVars[Server]));
+        Go('GET', ['fa=daoserver', 'b=d' + IntToStr(Server)], []);
+        AssertEquals(ServerVars[Server], 'ok,doppia,annullata,1,errore dei dati', Resp.Body);
+      end;
     AssertTrue(PspIsDuplicateKey('Duplicate entry 7 for key nome'));
     AssertFalse(PspIsDuplicateKey('no such table: cose'));
   finally
@@ -3941,6 +4054,7 @@ begin
   PspBeans.Add('Modulo', TPspForm, TypeInfo(IPspForm));
   PspBeans.Add('Tabella', TPspTable, TypeInfo(IPspTable));
   PspBeans.AddInterceptor(TGuardiaProva);
+  PspBeans.AddInterceptorFor('/zona', TGuardiaZona);
   RegisterTest(TTranslateTest);
   RegisterTest(TPathsTest);
   RegisterTest(TEngineTest);

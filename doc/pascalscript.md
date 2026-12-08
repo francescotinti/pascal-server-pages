@@ -39,6 +39,9 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `src/pspbean.pas`, `pspdmain.pas`, `pspfcgimain.pas` — oggetti Pascal del sito nelle pagine, controller,
   intercettori e corpo dei due server come procedure: vedi `OGGETTI.md`.
+- `src/psppassword.pas` — impronte delle parole d'ordine: PBKDF2-HMAC-SHA1, 600000 giri, sale di 16 byte,
+  formato `pbkdf2-sha1$giri$sale$impronta`; confronto a tempo costante. Nelle pagine `PasswordHash`,
+  `PasswordCheck`.
 - `src/pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` — per i siti con controller: modulo con
   validazione, tabella ordinabile a pagine, base dei DAO, JSON (sopra `fpjson` di FPC). Vedi `OGGETTI.md`.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
@@ -239,8 +242,15 @@ Limiti su x86-64, tutti verificati:
 
 ## Cosa NON è stato verificato / non è ancora fatto
 
-- `EPspDuplicateKey` (`pspdao`) riconosce l'unicità violata dal testo dell'errore: provata con SQLite, non
-  con PostgreSQL e MySQL.
+- Parole d'ordine: SHA-1 dentro PBKDF2 perché FPC 3.2 non ha SHA-256 (arriva con la 3.3), né bcrypt o
+  Argon2. I 600000 giri sono meno di quanto si raccomanda oggi per SHA-1 (1,3 milioni): è un compromesso
+  col tempo di un accesso, da rivedere con FPC 3.3. Ogni tentativo costa al server due decimi di secondo
+  di calcolo non interrompibile, e non c'è un limite ai tentativi per visitatore: va messo nel proxy.
+- `Server.SendFile` e `SendFile` del controller scelgono il tipo dall'estensione del nome: il contenuto di
+  un file caricato non viene ispezionato.
+- Verifica nel browser: fatta con istantanee di Firefox senza finestra (impaginazione larga e stretta di
+  home, categoria, prodotto, listino, amministrazione). Non verificato a vista ciò che richiede clic e
+  JavaScript: galleria delle foto, aggiunta al carrello via JSON, i moduli compilati a mano.
 - Il server incorporato di fcl-web legge tutto il corpo della richiesta prima di passarla al gestore: il 413
   arriva a corpo già letto. In produzione il tetto va nel proxy.
 - Il limite di tempo non interrompe una singola chiamata lunga a una funzione dell'ospite o predefinita (oggi

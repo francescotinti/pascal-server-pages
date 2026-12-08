@@ -15,7 +15,20 @@ const
   PER_PAGINA = 9;
   CONTRASSEGNO_CENT = 390;
 
+const
+  { gli stati che un ordine può avere, per chi amministra }
+  STATI_ORDINE: array[0..4] of string = ('pagato', 'in attesa del bonifico', 'da pagare alla consegna',
+    'spedito', 'annullato');
+
 function Html(const Testo: string): string;
+{ 1234 → «12,34», per un campo da modificare. }
+function EuroSemplice(Centesimi: Integer): string;
+{ «12», «12,5», «12,50» o «12.50» → 1200, 1250, 1250, 1250. Falso se non è un importo. }
+function EuroInCentesimi(const Testo: string; out Centesimi: Integer): Boolean;
+{ Il nome del file della foto caricata per un prodotto, e l'estensione per un tipo di immagine
+  ammesso ('' se non lo è). }
+function NomeFoto(Id: Integer; const Estensione: string): string;
+function EstensioneFoto(const Tipo: string): string;
 { 1234 → «12,34 €». }
 function Euro(Centesimi: Integer): string;
 { Quanto costa in più quel modo di pagamento. }
@@ -31,6 +44,57 @@ begin
   Result := StringReplace(Result, '<', '&lt;', [rfReplaceAll]);
   Result := StringReplace(Result, '>', '&gt;', [rfReplaceAll]);
   Result := StringReplace(Result, '"', '&quot;', [rfReplaceAll]);
+end;
+
+function EuroSemplice(Centesimi: Integer): string;
+begin
+  Result := Format('%d,%.2d', [Centesimi div 100, Centesimi mod 100]);
+end;
+
+function EuroInCentesimi(const Testo: string; out Centesimi: Integer): Boolean;
+var
+  Intera, Decimale: string;
+  Separatore, Posizione: Integer;
+begin
+  Centesimi := 0;
+  Separatore := Pos(',', Testo);
+  if Separatore = 0 then
+    Separatore := Pos('.', Testo);
+  if Separatore = 0 then
+  begin
+    Intera := Testo;
+    Decimale := '00';
+  end
+  else
+  begin
+    Intera := Copy(Testo, 1, Separatore - 1);
+    Decimale := Copy(Testo, Separatore + 1, 10);
+    if Length(Decimale) = 1 then
+      Decimale := Decimale + '0';
+  end;
+  Result := (Intera <> '') and (Length(Intera) <= 6) and (Length(Decimale) = 2);
+  if not Result then
+    Exit;
+  for Posizione := 1 to Length(Intera) do
+    if not (Intera[Posizione] in ['0'..'9']) then
+      Exit(False);
+  for Posizione := 1 to 2 do
+    if not (Decimale[Posizione] in ['0'..'9']) then
+      Exit(False);
+  Centesimi := StrToInt(Intera) * 100 + StrToInt(Decimale);
+end;
+
+function NomeFoto(Id: Integer; const Estensione: string): string;
+begin
+  Result := 'prodotto-' + IntToStr(Id) + Estensione;
+end;
+
+function EstensioneFoto(const Tipo: string): string;
+begin
+  if Tipo = 'image/jpeg' then Result := '.jpg'
+  else if Tipo = 'image/png' then Result := '.png'
+  else if Tipo = 'image/webp' then Result := '.webp'
+  else Result := '';
 end;
 
 function Euro(Centesimi: Integer): string;

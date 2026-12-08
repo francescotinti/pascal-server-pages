@@ -104,9 +104,13 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   eccezioni uniformi (`EPspDataError`, `EPspDuplicateKey`).
 - ✅ Controller: posta e file caricati (`SendMail`, `FileCount`… `SaveFile`), componente tabella sul modello
   di DisplayTag (`TPspTable`: colonne, ordinamento, pagine; nella bottega `/listino`).
-- ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, intercettori legati a un
-  modello d'indirizzo, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
-- ⬜ `EPspDuplicateKey` provata solo con SQLite: da provare con PostgreSQL e MySQL.
+- ✅ Area riservata della bottega (`/admin`: accesso, ordini, prodotti, foto) e ciò che le serviva nel
+  motore: intercettori legati a un indirizzo (`AddInterceptorFor`), parole d'ordine (`PasswordHash`,
+  `PasswordCheck`), `RenewSession`, file caricati dal controller (`UploadExists`, `DeleteUpload`,
+  `SendFile`) e, nelle pagine, `Server.DeleteUpload`, `UploadCount`, `UploadName`.
+- ⬜ Emerso dall'area riservata: limite ai tentativi d'accesso (oggi nessuno), controllo del contenuto dei
+  file caricati, più utenti con ruoli, impronte con SHA-256 quando ci sarà FPC 3.3.
+- ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
 - ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: risposte JSON, token CSRF monouso, limite di richieste

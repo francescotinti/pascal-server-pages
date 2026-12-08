@@ -207,6 +207,8 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 | `SendMail(A, Oggetto, Testo)`, `MailEnabled` | come `Server.SendMail` nelle pagine (stessi limiti) |
 | `FileCount`, `FileField(N)`, `FileName(N)`, `FileType(N)`, `FileSize(N)`, `SaveFile(N, Nome)` | i file caricati, come in `Request` (N da 1; `FileName` è già ripulito) |
 | `DevMode` | il server è avviato con `--dev`: per non nascondere gli errori a chi sviluppa |
+| `UploadExists(Nome)`, `DeleteUpload(Nome)`, `SendFile(Nome)` | i file già nella cartella degli upload: c'è, toglilo, mandalo come risposta (niente vista) |
+| `RenewSession` | identificativo di sessione nuovo con gli stessi valori: da chiamare all'accesso (come `Session.Regenerate`) |
 | `HasView` | è stata scelta una vista e non c'è un reindirizzamento: serve agli intercettori |
 | `QueryString`, `Form`, `Cookie`, `ServerVariable`, `GetSession`, `SetSession`, `Db` | come in ogni oggetto |
 
@@ -244,8 +246,9 @@ Regole:
 - `After` gira dopo il controller e prima della vista, in ordine inverso: riempie ciò che ogni vista si
   aspetta (nella bottega la testata: categorie, pezzi nel carrello, avviso). Gira anche dopo un'eccezione
   gestita da `OnError`; con `Controller.HasView` si evita il lavoro per JSON, immagini e reindirizzamenti.
-- Un intercettore ha gli stessi strumenti di un controller (`Bean`, `Db`, sessione, `Redirect`…) e vale
-  per tutti i controller: per distinguere si guarda l'indirizzo (`ServerVariable('PATH_INFO')`).
+- Un intercettore ha gli stessi strumenti di un controller (`Bean`, `Db`, sessione, `Redirect`…).
+- `PspBeans.AddInterceptorFor('/admin', TGuardia)` lo lega a un pezzo del sito: gira per `/admin` e per
+  tutto ciò che sta sotto (`/admin/ordini/7`), non per `/administrator`. Con `AddInterceptor` vale ovunque.
 
 ### Moduli: `TPspForm` (unità `pspform`)
 
@@ -306,6 +309,8 @@ e ottiene `<table>` con intestazioni che ordinano e collegamenti alle pagine.
     src/models/              una classe per file (CarrelloModel.pas → TCarrello): dati e regole, niente SQL
     src/dao/                 l'accesso ai dati (CarrelloDao.pas → TCarrelloDao): le query stanno solo qui
     src/controllers/         un controller per file (CarrelloController.pas → TCarrelloController)
+    src/controllers/admin/   l'area riservata: guardia (AdminGuard), accesso, ordini, prodotti e foto
+    src/AdminConfig.pas      nome e parola dell'amministratore, dall'ambiente del programma
     src/views/               le viste (.psp), le parti incluse, before.psp
     www/                     solo ciò che il browser può chiedere: stile, script, global.psp
 
@@ -317,6 +322,17 @@ della richiesta: `TProdottoDao.Create(Db)`, con `Db` quello del controller. Nell
 dei controller li crea al primo uso (`Prodotti.Trova(…)`, `Carrelli.Carica(…)`) e li libera alla fine.
 Perché un DAO possa riempirli, i model hanno proprietà scrivibili: le viste, per convenzione, le leggono
 soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `BaseDao.pas`.
+
+### Un'area riservata: `/admin` nella bottega
+
+- **Chi entra**: nome e parola arrivano dall'ambiente (`BOTTEGA_ADMIN`, `BOTTEGA_ADMIN_PASSWORD`, almeno 10
+  caratteri); in memoria resta l'impronta (`PspPasswordHash`, unità `psppassword`). Senza, `/admin` dà 404.
+- **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`.
+- **Accesso**: un solo messaggio per nome o parola sbagliati, stesso tempo nei due casi, e `RenewSession`
+  prima di segnare l'accesso nella sessione. Non c'è un limite ai tentativi: va messo nel proxy.
+- **Ordini e prodotti**: `TPspTable` per gli elenchi, `TPspForm` per la modifica, `Flash` per l'esito.
+- **Foto**: `SaveFile` con un nome deciso dal sito (`prodotto-7.jpg`), solo JPEG, PNG, WebP; il controller
+  delle foto la manda con `SendFile` se c'è, altrimenti disegna quella di prima.
 
 ### Per chi viene da Spring MVC
 
@@ -337,6 +353,8 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `RedirectAttributes.addFlashAttribute` | `Flash('avviso', …)` prima di `Redirect`; poi `FlashValue` o, nella pagina, `Flash('avviso')` |
 | `@ResponseBody` con Jackson | `Json(PspJsonOf(Oggetto))` |
 | `@ExceptionHandler`, `@ControllerAdvice` | `OnError` nella classe base dei controller |
+| `HandlerInterceptor` con `addPathPatterns("/admin/**")` | `PspBeans.AddInterceptorFor('/admin', …)` |
+| `PasswordEncoder`, `changeSessionId()` di Spring Security | `PspPasswordHash` / `PspPasswordCheck`, `RenewSession` |
 | `JavaMailSender`, `MultipartFile` | `SendMail`, `FileCount`… `SaveFile` del controller |
 | DisplayTag (`<display:table>`, `sortable`, `pagesize`) | `TPspTable` e `<%= Tabella.Render %>` |
 | `@Repository`, DAO | le classi di `src/dao/`, da `TPspDao`: SQL con parametri |

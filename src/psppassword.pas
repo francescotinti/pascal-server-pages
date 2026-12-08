@@ -1,0 +1,183 @@
+unit psppassword;
+
+{ Parole d'ordine: se ne conserva un'impronta lenta e salata, mai il testo.
+
+    Impronta := PspPasswordHash('la parola');         // da salvare nella base
+    if PspPasswordCheck(Scritta, Impronta) then …     // all'accesso
+
+  PBKDF2 con HMAC-SHA1 (RFC 8018), sale casuale di 16 byte, impronta di 20. Il risultato porta
+  con sé metodo, numero di giri e sale: «pbkdf2-sha1$600000$<sale>$<impronta>», in esadecimale.
+  Così i giri si possono alzare senza invalidare le impronte già salvate.
+
+  SHA-1 perché è ciò che Free Pascal 3.2 offre (SHA-256 arriva con la 3.3; bcrypt e Argon2 non ci
+  sono): dentro HMAC e PBKDF2 le sue collisioni non contano, ma il numero di giri resta sotto
+  quello che si chiederebbe oggi a SHA-1. Vedi doc/pascalscript.md. }
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  SysUtils, Classes;
+
+const
+  { Circa due decimi di secondo su un processore del 2020: è il prezzo di ogni tentativo. }
+  PspPasswordRounds = 600000;
+  { Oltre non si calcola nulla: una «parola» di un megabyte sarebbe solo lavoro regalato. }
+  PspPasswordMaxLength = 1024;
+
+function PspPasswordHash(const Password: string): string;
+{ Falso anche se l'impronta è scritta male o chiede un numero di giri fuori misura. }
+function PspPasswordCheck(const Password, Stored: string): Boolean;
+{ PBKDF2-HMAC-SHA1: i primi 20 byte, come stringa di byte. Pubblica per i test (RFC 6070). }
+function PspPbkdf2Sha1(const Password, Salt: string; Rounds: Integer): string;
+
+implementation
+
+uses
+  sha1;
+
+const
+  BlockSize = 64;
+  DigestSize = 20;
+  MaxRounds = 5000000;
+
+function PspPbkdf2Sha1(const Password, Salt: string; Rounds: Integer): string;
+var
+  Key, Pad: array[0..BlockSize - 1] of Byte;
+  Inner, Outer, Work: TSHA1Context;
+  Block, Total: TSHA1Digest;
+  Round, Position: Integer;
+  Tail: array[0..3] of Byte = (0, 0, 0, 1);
+begin
+  if Rounds < 1 then
+    raise Exception.Create('PBKDF2: almeno un giro');
+  { la chiave di HMAC: la parola, o la sua impronta se è più lunga di un blocco }
+  FillChar(Key, SizeOf(Key), 0);
+  if Length(Password) > BlockSize then
+  begin
+    Block := SHA1String(Password);
+    Move(Block, Key, DigestSize);
+  end
+  else if Password <> '' then
+    Move(Password[1], Key, Length(Password));
+  { i due stati di partenza si calcolano una volta: ogni giro costa due blocchi, non quattro }
+  for Position := 0 to BlockSize - 1 do
+    Pad[Position] := Key[Position] xor $36;
+  SHA1Init(Inner);
+  SHA1Update(Inner, Pad, BlockSize);
+  for Position := 0 to BlockSize - 1 do
+    Pad[Position] := Key[Position] xor $5C;
+  SHA1Init(Outer);
+  SHA1Update(Outer, Pad, BlockSize);
+  { primo giro: HMAC(sale + numero del blocco, qui sempre 1) }
+  Work := Inner;
+  if Salt <> '' then
+    SHA1Update(Work, Salt[1], Length(Salt));
+  SHA1Update(Work, Tail, 4);
+  SHA1Final(Work, Block);
+  Work := Outer;
+  SHA1Update(Work, Block, DigestSize);
+  SHA1Final(Work, Block);
+  Total := Block;
+  for Round := 2 to Rounds do
+  begin
+    Work := Inner;
+    SHA1Update(Work, Block, DigestSize);
+    SHA1Final(Work, Block);
+    Work := Outer;
+    SHA1Update(Work, Block, DigestSize);
+    SHA1Final(Work, Block);
+    for Position := 0 to DigestSize - 1 do
+      Total[Position] := Total[Position] xor Block[Position];
+  end;
+  SetLength(Result, DigestSize);
+  Move(Total, Result[1], DigestSize);
+  FillChar(Key, SizeOf(Key), 0);
+  FillChar(Pad, SizeOf(Pad), 0);
+end;
+
+function ToHex(const Bytes: string): string;
+var
+  Position: Integer;
+begin
+  Result := '';
+  for Position := 1 to Length(Bytes) do
+    Result := Result + LowerCase(IntToHex(Ord(Bytes[Position]), 2));
+end;
+
+function FromHex(const Text: string; out Bytes: string): Boolean;
+var
+  Position, Value: Integer;
+begin
+  Bytes := '';
+  Result := (Length(Text) mod 2 = 0) and (Text <> '');
+  if not Result then
+    Exit;
+  for Position := 0 to Length(Text) div 2 - 1 do
+  begin
+    if not TryStrToInt('$' + Copy(Text, Position * 2 + 1, 2), Value) then
+      Exit(False);
+    Bytes := Bytes + Chr(Value);
+  end;
+end;
+
+function RandomSalt: string;
+var
+  Source: TFileStream;
+begin
+  SetLength(Result, 16);
+  Source := TFileStream.Create('/dev/urandom', fmOpenRead or fmShareDenyNone);
+  try
+    Source.ReadBuffer(Result[1], Length(Result));
+  finally
+    Source.Free;
+  end;
+end;
+
+function PspPasswordHash(const Password: string): string;
+var
+  Salt: string;
+begin
+  if Password = '' then
+    raise Exception.Create('PasswordHash: parola d''ordine vuota');
+  if Length(Password) > PspPasswordMaxLength then
+    raise Exception.CreateFmt('PasswordHash: parola d''ordine oltre %d byte', [PspPasswordMaxLength]);
+  Salt := RandomSalt;
+  Result := Format('pbkdf2-sha1$%d$%s$%s', [PspPasswordRounds, ToHex(Salt),
+    ToHex(PspPbkdf2Sha1(Password, Salt, PspPasswordRounds))]);
+end;
+
+function PspPasswordCheck(const Password, Stored: string): Boolean;
+var
+  Parts: TStringList;
+  Salt, Expected, Got: string;
+  Rounds, Position: Integer;
+  Difference: Byte;
+begin
+  Result := False;
+  if (Password = '') or (Length(Password) > PspPasswordMaxLength) or (Length(Stored) > 200) then
+    Exit;
+  Parts := TStringList.Create;
+  try
+    Parts.Delimiter := '$';
+    Parts.StrictDelimiter := True;
+    Parts.DelimitedText := Stored;
+    if (Parts.Count <> 4) or (Parts[0] <> 'pbkdf2-sha1') then
+      Exit;
+    Rounds := StrToIntDef(Parts[1], 0);
+    if (Rounds < 1) or (Rounds > MaxRounds) or not FromHex(Parts[2], Salt) or
+      not FromHex(Parts[3], Expected) or (Length(Expected) <> DigestSize) then
+      Exit;
+  finally
+    Parts.Free;
+  end;
+  Got := PspPbkdf2Sha1(Password, Salt, Rounds);
+  { confronto a tempo costante: non si esce al primo byte diverso }
+  Difference := 0;
+  for Position := 1 to DigestSize do
+    Difference := Difference or (Ord(Got[Position]) xor Ord(Expected[Position]));
+  Result := Difference = 0;
+end;
+
+end.

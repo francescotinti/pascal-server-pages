@@ -195,7 +195,7 @@ implementation
 
 uses
   {$ifdef unix}BaseUnix, Unix,{$endif}
-  Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths;
+  Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, psppassword;
 
 { ---------- richiesta e risposta ---------- }
 
@@ -1031,6 +1031,9 @@ type
     function URLEncode(const S: string): string;
     function URLDecode(const S: string): string;
     function UploadExists(const Name: string): Boolean;
+    function DeleteUpload(const Name: string): Boolean;
+    function UploadCount: Integer;
+    function UploadName(Index: Integer): string;
     procedure Route(const Pattern, Page: string);
     function SendMail(const ToAddr, Subject, Body: string): Boolean;
     function MailEnabled: Boolean;
@@ -1088,6 +1091,8 @@ type
     { valori «flash»: quelli arrivati dalla richiesta precedente (nil finché nessuno li chiede)
       e quelli lasciati da questa per la prossima }
     FlashIn, FlashOut: TStringList;
+    { l'elenco dei file caricati, letto al primo uso }
+    UploadNames: TStringList;
     Registry: TPspDbRegistry;
     constructor Create;
     destructor Destroy; override;
@@ -1126,6 +1131,7 @@ destructor TRunContext.Destroy;
 begin
   FlashIn.Free;
   FlashOut.Free;
+  UploadNames.Free;
   Buffer.Free;
   SReq.Free;
   SResp.Free;
@@ -1664,6 +1670,60 @@ end;
 function TScriptServer.UploadExists(const Name: string): Boolean;
 begin
   Result := UploadPath(Ctx, Name) <> '';
+end;
+
+{ Server.DeleteUpload: toglie un file dalla cartella degli upload. Falso se non c'era. Come per
+  SendFile, è la pagina a decidere chi può farlo. }
+function TScriptServer.DeleteUpload(const Name: string): Boolean;
+var
+  Path: string;
+begin
+  if Ctx.UploadDir = '' then
+    raise Exception.Create('Server.DeleteUpload: il server non ha una cartella per i file caricati');
+  if not ValidUploadName(Name) then
+    raise Exception.Create('Server.DeleteUpload: nome di file non ammesso');
+  Path := UploadPath(Ctx, Name);
+  Result := (Path <> '') and DeleteFile(Path);
+  FreeAndNil(Ctx.UploadNames);
+end;
+
+{ L'elenco dei file caricati, in ordine di nome, letto una volta per pagina (al più MaxListed:
+  una cartella enorme non deve fermare la pagina). }
+procedure NeedUploadNames(Ctx: TRunContext);
+const
+  MaxListed = 10000;
+var
+  Found: TSearchRec;
+begin
+  if Ctx.UploadNames <> nil then
+    Exit;
+  Ctx.UploadNames := TStringList.Create;
+  if Ctx.UploadDir = '' then
+    Exit;
+  if FindFirst(Ctx.UploadDir + '/*', faAnyFile and not faDirectory, Found) = 0 then
+  begin
+    repeat
+      if ValidUploadName(Found.Name) and (UploadPath(Ctx, Found.Name) <> '') then
+        Ctx.UploadNames.Add(Found.Name);
+    until (FindNext(Found) <> 0) or (Ctx.UploadNames.Count >= MaxListed);
+    FindClose(Found);
+  end;
+  Ctx.UploadNames.Sort;
+end;
+
+function TScriptServer.UploadCount: Integer;
+begin
+  NeedUploadNames(Ctx);
+  Result := Ctx.UploadNames.Count;
+end;
+
+{ Da 1, come i file della richiesta. }
+function TScriptServer.UploadName(Index: Integer): string;
+begin
+  NeedUploadNames(Ctx);
+  if (Index < 1) or (Index > Ctx.UploadNames.Count) then
+    raise Exception.CreateFmt('Server.UploadName: nessun file con indice %d', [Index]);
+  Result := Ctx.UploadNames[Index - 1];
 end;
 
 procedure CheckCookieValue(const Value: string);
@@ -2322,6 +2382,8 @@ begin
   Sender.AddDelphiFunction('function Utf8Length(const S: string): Integer');
   Sender.AddDelphiFunction('function Utf8Copy(const S: string; Index, Count: Integer): string');
   Sender.AddDelphiFunction('function RandomToken: string');
+  Sender.AddDelphiFunction('function PasswordHash(const Password: string): string');
+  Sender.AddDelphiFunction('function PasswordCheck(const Password, Stored: string): Boolean');
   Sender.AddDelphiFunction('function Flash(const Name: string): string');
   Sender.AddDelphiFunction('procedure SetFlash(const Name, Value: string)');
   Sender.AddDelphiFunction('function RandomNumber(Max: Integer): Integer');
@@ -2372,6 +2434,9 @@ begin
   C.RegisterMethod('function URLEncode(const S: string): string');
   C.RegisterMethod('function URLDecode(const S: string): string');
   C.RegisterMethod('function UploadExists(const Name: string): Boolean');
+  C.RegisterMethod('function DeleteUpload(const Name: string): Boolean');
+  C.RegisterMethod('function UploadCount: Integer');
+  C.RegisterMethod('function UploadName(Index: Integer): string');
   C.RegisterMethod('procedure Route(const Pattern, Page: string)');
   C.RegisterMethod('function SendMail(const ToAddr, Subject, Body: string): Boolean');
   C.RegisterMethod('function MailEnabled: Boolean');
@@ -2480,6 +2545,9 @@ begin
   C.RegisterMethod(@TScriptServer.URLEncode, 'URLENCODE');
   C.RegisterMethod(@TScriptServer.URLDecode, 'URLDECODE');
   C.RegisterMethod(@TScriptServer.UploadExists, 'UPLOADEXISTS');
+  C.RegisterMethod(@TScriptServer.DeleteUpload, 'DELETEUPLOAD');
+  C.RegisterMethod(@TScriptServer.UploadCount, 'UPLOADCOUNT');
+  C.RegisterMethod(@TScriptServer.UploadName, 'UPLOADNAME');
   C.RegisterMethod(@TScriptServer.Route, 'ROUTE');
   C.RegisterMethod(@TScriptServer.SendMail, 'SENDMAIL');
   C.RegisterMethod(@TScriptServer.MailEnabled, 'MAILENABLED');
@@ -3051,6 +3119,10 @@ type
     function FileType(Index: Integer): string; override;
     function FileSize(Index: Integer): Integer; override;
     function SaveFile(Index: Integer; const Name: string): Boolean; override;
+    function UploadExists(const Name: string): Boolean; override;
+    function DeleteUpload(const Name: string): Boolean; override;
+    procedure SendFile(const Name: string); override;
+    procedure RenewSession; override;
   end;
 
 function TContextAccess.DevMode: Boolean;
@@ -3106,6 +3178,27 @@ end;
 function TContextAccess.FileSize(Index: Integer): Integer;
 begin
   Result := Ctx.SReq.FileSize(Index);
+end;
+
+function TContextAccess.UploadExists(const Name: string): Boolean;
+begin
+  Result := Ctx.SServer.UploadExists(Name);
+end;
+
+function TContextAccess.DeleteUpload(const Name: string): Boolean;
+begin
+  Result := Ctx.SServer.DeleteUpload(Name);
+end;
+
+procedure TContextAccess.SendFile(const Name: string);
+begin
+  Ctx.SResp.SendFile(Name);
+  Ctx.ViewName := '';
+end;
+
+procedure TContextAccess.RenewSession;
+begin
+  Ctx.SSession.Regenerate;
 end;
 
 function TContextAccess.SaveFile(Index: Integer; const Name: string): Boolean;
@@ -3338,6 +3431,11 @@ begin
           Proceed := True;
           for BeanIdx := 0 to PspBeans.InterceptorCount - 1 do
           begin
+            { quelli legati a un indirizzo girano solo lì sotto }
+            ViewBase := PspBeans.InterceptorPath(BeanIdx);
+            if (ViewBase <> '') and (Request.PathInfo <> ViewBase) and
+              (Copy(Request.PathInfo, 1, Length(ViewBase) + 1) <> ViewBase + '/') then
+              Continue;
             Around.Add(PspBeans.InterceptorClass(BeanIdx).Create);
             if not TPspInterceptor(Around.Last).Before(Ctl) then
             begin
@@ -3412,6 +3510,8 @@ begin
     Exec.RegisterDelphiFunction(@ScriptUtf8Length, 'UTF8LENGTH', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptUtf8Copy, 'UTF8COPY', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptRandomToken, 'RANDOMTOKEN', cdRegister);
+    Exec.RegisterDelphiFunction(@PspPasswordHash, 'PASSWORDHASH', cdRegister);
+    Exec.RegisterDelphiFunction(@PspPasswordCheck, 'PASSWORDCHECK', cdRegister);
     Exec.RegisterDelphiMethod(Ctx, @TRunContext.ScriptFlash, 'FLASH', cdRegister);
     Exec.RegisterDelphiMethod(Ctx, @TRunContext.ScriptSetFlash, 'SETFLASH', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptRandomNumber, 'RANDOMNUMBER', cdRegister);

@@ -1,0 +1,33 @@
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<p class="briciole"><a href="admin/prodotti">Prodotti</a> › <%= Html(Scheda.Prodotto.Nome) %></p>
+<h1>Modifica prodotto</h1>
+<div class="due">
+  <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">
+    <% CampoToken; %>
+    <% Campo('nome', 'Nome', 'text'); %>
+    <p class="campo"><label for="descrizione">Descrizione</label>
+      <textarea id="descrizione" name="descrizione" rows="4"><%= Html(Modulo.Value('descrizione')) %></textarea>
+<% if Modulo.Error('descrizione') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('descrizione')) %></span><% end; %></p>
+    <% Campo('prezzo', 'Prezzo di listino, in euro', 'text'); %>
+    <% Campo('giacenza', 'Disponibili', 'number'); %>
+    <p><button class="primario">Salva</button> <a href="<%= Html(Scheda.Prodotto.Indirizzo) %>">Vedi nel negozio</a></p>
+  </form>
+  <div class="riquadro">
+    <h2>Foto</h2>
+    <p><img src="foto/<%= Scheda.Prodotto.Id %>/1" alt="Foto attuale di <%= Html(Scheda.Prodotto.Nome) %>" width="240" height="240"></p>
+    <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>" enctype="multipart/form-data">
+      <% CampoToken; %>
+      <input type="hidden" name="azione" value="foto">
+      <p class="campo"><label for="foto">Nuova foto (JPEG, PNG o WebP)</label>
+        <input type="file" id="foto" name="foto" accept="image/jpeg,image/png,image/webp" required></p>
+      <p><button>Carica</button></p>
+    </form>
+    <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">
+      <% CampoToken; %>
+      <input type="hidden" name="azione" value="togli-foto">
+      <p><button>Torna alla foto disegnata</button></p>
+    </form>
+  </div>
+</div>
+<!--#include file="../parti/piede.inc"-->

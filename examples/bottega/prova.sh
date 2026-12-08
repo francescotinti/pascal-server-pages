@@ -6,8 +6,9 @@ BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"
 PORTA="${PORTA:-8898}"
 DIR="$HOME/.cache/psp/bottega/prova-$$"
 U="http://127.0.0.1:$PORTA"
-mkdir -p "$DIR/posta"
-"$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --quiet --dev &
+mkdir -p "$DIR/posta" "$DIR/caricati"
+# l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
+BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev &
 SERVER=$!
 trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
@@ -110,6 +111,39 @@ ok "conferma per posta spedita dal controller" 'grep -lq "To: <anna@example.com>
 ok "carrello vuoto dopo l ordine" 'pagina carrello | grep -q "Il carrello è vuoto"'
 ok "l ordine non si mostra a un altro visitatore" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" "$U/${ESITO#302 $U/}")" = 404 ]'
 ok "carrello vuoto: il checkout rimanda al carrello" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/checkout")" = "302 $U/carrello" ]'
+
+# --- amministrazione: guardia, accesso, ordini, prodotti, foto
+CODICE="${ESITO#302 $U/grazie/}"
+nuovotoken() { TOKEN="$(pagina "$1" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"; }
+ok "admin senza accesso: alla pagina d ingresso" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/prodotti/2")" = "302 $U/admin/entra" ]'
+ok "la guardia vale solo sotto /admin" '[ "$(stato administrator)" = 404 ] && [ "$(stato listino)" = 200 ]'
+nuovotoken admin/entra
+ok "accesso: parola sbagliata rifiutata" '[ "$(invia admin/entra nome=prova parola=sbagliata)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+ok "accesso: nome sbagliato rifiutato allo stesso modo" '[ "$(invia admin/entra nome=altro parola=parola-solo-per-la-prova)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+PRIMA_S="$(grep PSPSESSIONID "$J" | awk "{print \$7}")"
+ok "accesso: giusto, si va agli ordini" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
+ok "accesso: l identificativo di sessione è stato rinnovato" '[ -n "$PRIMA_S" ] && [ "$(grep PSPSESSIONID "$J" | awk "{print \$7}")" != "$PRIMA_S" ]'
+nuovotoken admin/ordini
+O="$(pagina admin/ordini)"
+ok "ordini: l ordine appena fatto è in tabella" 'echo "$O" | grep -q "admin/ordini/$CODICE" && echo "$O" | grep -q "Anna Rossi" && echo "$O" | grep -q "38,70 €"'
+ok "ordine: dettaglio" 'pagina "admin/ordini/$CODICE" | grep -q "<option selected>da pagare alla consegna</option>"'
+ok "ordine: stato cambiato" '[ "$(invia "admin/ordini/$CODICE" stato=spedito)" = "302 $U/admin/ordini/$CODICE" ] && pagina "admin/ordini/$CODICE" | grep -q "<option selected>spedito</option>"'
+ok "ordine: stato inventato rifiutato" 'invia "admin/ordini/$CODICE" stato=regalato > /dev/null; pagina "admin/ordini/$CODICE" | grep -q "<option selected>spedito</option>"'
+ok "ordine inesistente: 404" '[ "$(stato admin/ordini/BT0000-99999)" = 404 ]'
+ok "prodotti: tabella con le azioni" '[ "$(pagina admin/prodotti | conta ">Modifica</a>")" = 20 ]'
+ok "prodotto: il modulo ha i valori attuali" 'pagina admin/prodotti/2 | grep -q "name=\"prezzo\" value=\"34,00\""'
+ok "prodotto: prezzo sbagliato rifiutato" 'invia admin/prodotti/2 nome=Tagliere prezzo=tanto giacenza=5 > /dev/null; grep -q "Scrivi un prezzo" "$DIR/risposta"'
+ok "prodotto: salvato" '[ "$(invia admin/prodotti/1 nome="Padella in ferro 28 cm" descrizione="Nuova descrizione" prezzo=61,5 giacenza=7)" = "302 $U/admin/prodotti/1" ]'
+ok "prodotto: il negozio mostra il prezzo nuovo" 'pagina cucina/padella-in-ferro-28-cm | grep -q "61,50 €" && pagina cucina/padella-in-ferro-28-cm | grep -q "Nuova descrizione"'
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$DIR/foto.png"
+ok "foto: prima è quella disegnata" '[ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/1")" = "image/svg+xml" ]'
+ok "foto: caricata" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" --form-string "token=$TOKEN" --form-string azione=foto -F "foto=@$DIR/foto.png;type=image/png" "$U/admin/prodotti/1")" = "302 $U/admin/prodotti/1" ] && [ -f "$DIR/caricati/prodotto-1.png" ]'
+ok "foto: il negozio serve quella caricata" '[ "$(curl -s -o "$DIR/servita" -w "%{content_type}" "$U/foto/1/1")" = "image/png" ] && cmp -s "$DIR/servita" "$DIR/foto.png"'
+ok "foto: un file che non è un immagine rifiutato" 'curl -s -o /dev/null -b "$J" -c "$J" --form-string "token=$TOKEN" --form-string azione=foto -F "foto=@$HERE/prova.sh;type=text/plain" "$U/admin/prodotti/2"; [ -z "$(ls "$DIR/caricati" | grep prodotto-2)" ]'
+ok "foto: tolta, torna quella disegnata" 'invia admin/prodotti/1 azione=togli-foto > /dev/null; [ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/1")" = "image/svg+xml" ] && [ ! -f "$DIR/caricati/prodotto-1.png" ]'
+ok "senza token niente modifiche" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d stato=annullato "$U/admin/ordini/$CODICE")" = 403 ]'
+ok "un altro visitatore non entra" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
+ok "uscita: l area torna chiusa" '[ "$(invia admin/esci)" = "302 $U/" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI

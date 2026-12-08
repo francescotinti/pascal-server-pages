@@ -1,0 +1,6 @@
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Prodotti</h1>
+<p class="nota"><%= Tabella.Total %> prodotti, pagina <%= Tabella.Page %> di <%= Tabella.Pages %>.</p>
+<%= Tabella.Render %>
+<!--#include file="../parti/piede.inc"-->

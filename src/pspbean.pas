@@ -96,6 +96,10 @@ type
     function FileType(Index: Integer): string; virtual; abstract;
     function FileSize(Index: Integer): Integer; virtual; abstract;
     function SaveFile(Index: Integer; const Name: string): Boolean; virtual; abstract;
+    function UploadExists(const Name: string): Boolean; virtual; abstract;
+    function DeleteUpload(const Name: string): Boolean; virtual; abstract;
+    procedure SendFile(const Name: string); virtual; abstract;
+    procedure RenewSession; virtual; abstract;
   end;
 
   { Un controller: codice compilato che riceve la richiesta PRIMA della pagina. Legge la
@@ -151,6 +155,14 @@ type
     function FileType(Index: Integer): string;
     function FileSize(Index: Integer): Integer;
     function SaveFile(Index: Integer; const Name: string): Boolean;
+    { I file già nella cartella degli upload, come Server.UploadExists, Server.DeleteUpload e
+      Response.SendFile nelle pagine. Dopo SendFile la risposta è il file: niente vista. }
+    function UploadExists(const Name: string): Boolean;
+    function DeleteUpload(const Name: string): Boolean;
+    procedure SendFile(const Name: string);
+    { Un identificativo di sessione nuovo, con gli stessi valori: da chiamare all'accesso, così
+      un identificativo noto a qualcun altro prima del login non vale più (Session.Regenerate). }
+    procedure RenewSession;
   public
     { Chiamata se Handle solleva un'eccezione. Vero = gestita: la risposta è quella che questo
       metodo ha preparato (Status, View, Write…). Falso (così se non la si riscrive) = errore
@@ -187,6 +199,7 @@ type
     FCtlPatterns: TStringList;
     FCtlClasses: TList;
     FInterceptors: TList;
+    FInterceptorPaths: TStringList;
     function GetCount: Integer;
     function NeedClass(AClass: TPspBeanClass; Intf: PTypeInfo): TObject;
     procedure Register(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo; Shared: TPspBean);
@@ -212,6 +225,11 @@ type
     function ControllerClass(Index: Integer): TPspControllerClass;
     { Gli intercettori girano nell'ordine di registrazione (After in ordine inverso). }
     procedure AddInterceptor(AClass: TPspInterceptorClass);
+    { Solo per gli indirizzi sotto Path: '/admin' vale per /admin e per /admin/qualunque/cosa
+      (non per /administrator). }
+    procedure AddInterceptorFor(const Path: string; AClass: TPspInterceptorClass);
+    { '' se l'intercettore vale per ogni indirizzo. }
+    function InterceptorPath(Index: Integer): string;
     function InterceptorCount: Integer;
     function InterceptorClass(Index: Integer): TPspInterceptorClass;
     { Per il motore. }
@@ -362,6 +380,20 @@ begin
   if AClass = nil then
     raise Exception.Create('PspBeans.AddInterceptor: manca la classe');
   FInterceptors.Add(AClass);
+  FInterceptorPaths.Add('');
+end;
+
+procedure TPspBeanRegistry.AddInterceptorFor(const Path: string; AClass: TPspInterceptorClass);
+begin
+  if (Length(Path) < 2) or (Path[1] <> '/') or (Path[Length(Path)] = '/') then
+    raise Exception.Create('PspBeans.AddInterceptorFor: l''indirizzo comincia con / e non finisce con /: ' + Path);
+  AddInterceptor(AClass);
+  FInterceptorPaths[FInterceptorPaths.Count - 1] := Path;
+end;
+
+function TPspBeanRegistry.InterceptorPath(Index: Integer): string;
+begin
+  Result := FInterceptorPaths[Index];
 end;
 
 function TPspBeanRegistry.InterceptorCount: Integer;
@@ -443,6 +475,26 @@ end;
 function TPspController.SaveFile(Index: Integer; const Name: string): Boolean;
 begin
   Result := NeedPage.SaveFile(Index, Name);
+end;
+
+function TPspController.UploadExists(const Name: string): Boolean;
+begin
+  Result := NeedPage.UploadExists(Name);
+end;
+
+function TPspController.DeleteUpload(const Name: string): Boolean;
+begin
+  Result := NeedPage.DeleteUpload(Name);
+end;
+
+procedure TPspController.SendFile(const Name: string);
+begin
+  NeedPage.SendFile(Name);
+end;
+
+procedure TPspController.RenewSession;
+begin
+  NeedPage.RenewSession;
 end;
 
 procedure TPspController.MethodNotAllowed;
@@ -763,6 +815,7 @@ begin
   FCtlPatterns := TStringList.Create;
   FCtlClasses := TList.Create;
   FInterceptors := TList.Create;
+  FInterceptorPaths := TStringList.Create;
 end;
 
 destructor TPspBeanRegistry.Destroy;
@@ -779,6 +832,7 @@ begin
   FCtlPatterns.Free;
   FCtlClasses.Free;
   FInterceptors.Free;
+  FInterceptorPaths.Free;
   inherited;
 end;
 

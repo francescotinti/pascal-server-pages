@@ -7,7 +7,7 @@ unit OrdineDao;
 interface
 
 uses
-  SysUtils, pspform, BaseDao, CarrelloModel, OrdineModel;
+  SysUtils, Contnrs, pspform, BaseDao, CarrelloModel, OrdineModel;
 
 type
   { Un prodotto del carrello non basta più: l'ordine non si può creare. }
@@ -28,6 +28,12 @@ type
       SpedizioneCent: Integer; const Modo: string): string;
     { Riempie Ordine con l'ordine che ha quel codice. Falso se non c'è. }
     function Trova(const Codice: string; Ordine: TOrdine): Boolean;
+    { Per l'amministrazione: quanti sono, una pagina dell'elenco (oggetti TOrdine senza righe:
+      la lista è di chi chiama), e il cambio di stato. Colonna è una fra codice, creato,
+      stato, totale: ogni altra parola diventa creato. }
+    function Quanti: Integer;
+    function Elenco(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer): TObjectList;
+    function CambiaStato(const Codice, Stato: string): Boolean;
   end;
 
 implementation
@@ -139,6 +145,55 @@ begin
     Ordine.AggiungiRiga(Db.Field('nome'), Db.FieldInt('quanti'), Db.FieldInt('quanti') * Db.FieldInt('prezzo_cent'));
     Db.Next;
   end;
+end;
+
+function TOrdineDao.Quanti: Integer;
+begin
+  Db.Prepare(BASE, 'select count(*) as n from ordini where codice is not null');
+  Result := Db.FieldInt('n');
+end;
+
+function TOrdineDao.Elenco(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer): TObjectList;
+var
+  Ordinamento: string;
+  Ordine: TOrdine;
+begin
+  if Colonna = 'codice' then
+    Ordinamento := 'id'
+  else if Colonna = 'stato' then
+    Ordinamento := 'stato'
+  else if Colonna = 'totale' then
+    Ordinamento := 'totale_cent'
+  else
+    Ordinamento := 'creato';
+  if Discendente then
+    Ordinamento := Ordinamento + ' desc';
+  Result := TObjectList.Create(True);
+  try
+    Db.Prepare(BASE, 'select codice, creato, stato, nome, cognome, totale_cent from ordini where codice is not null ' +
+      'order by ' + Ordinamento + ', id limit :n offset :da');
+    Db.Param('n', Righe);
+    Db.Param('da', Salta);
+    while not Db.EOF do
+    begin
+      Ordine := TOrdine.Create;
+      Result.Add(Ordine);
+      MapRow(Ordine);
+      Ordine.Destinatario := Db.Field('nome') + ' ' + Db.Field('cognome');
+      Db.Next;
+    end;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+function TOrdineDao.CambiaStato(const Codice, Stato: string): Boolean;
+begin
+  Db.Prepare(BASE, 'update ordini set stato = :s where codice = :c');
+  Db.Param('s', Stato);
+  Db.Param('c', Codice);
+  Result := Db.Execute = 1;
 end;
 
 end.

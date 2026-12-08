@@ -27,7 +27,7 @@ type
   { Un ordine concluso, per la pagina di ringraziamento. }
   TOrdine = class(TPspBean, IOrdine)
   private
-    FCodice, FStato, FDestinatario, FRecapito, FEmail, FSpedizione, FPagamento: string;
+    FCreato, FCodice, FStato, FDestinatario, FRecapito, FEmail, FSpedizione, FPagamento: string;
     FSpedizioneCent, FSupplementoCent, FMerceCent, FTotaleCent: Integer;
     FNomi: TStringList;
     FQuanti, FImporti: array of Integer;
@@ -43,6 +43,7 @@ type
     property Righe: Integer read GetRighe;
     property Codice: string read FCodice write FCodice;
     property Stato: string read FStato write FStato;
+    property Creato: string read FCreato write FCreato;
     property Destinatario: string read FDestinatario write FDestinatario;
     property Recapito: string read FRecapito write FRecapito;
     property Email: string read FEmail write FEmail;

@@ -31,6 +31,12 @@ begin
   NumeroFoto := StrToIntDef(QueryString('n'), 1);
   if (NumeroFoto < 1) or (NumeroFoto > 4) then
     NumeroFoto := 1;
+  { la prima foto è quella caricata dall'amministrazione, se c'è }
+  if (NumeroFoto = 1) and (FotoCaricata(Id) <> '') then
+  begin
+    SendFile(FotoCaricata(Id));
+    Exit;
+  end;
   if not Prodotti.PerFoto(Id, Nome, Colore) then
   begin
     NotFound;

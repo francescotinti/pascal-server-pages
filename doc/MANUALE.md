@@ -178,6 +178,8 @@ pestano i piedi. Se la pagina finisce o fallisce con il blocco preso, il server 
 | `Request.SaveFile(i, 'nome')` | salva; falso se quel nome esiste già |
 
 | `Server.UploadExists('nome')` | vero se quel file è stato salvato |
+| `Server.DeleteUpload('nome')` | lo toglie; falso se non c'era |
+| `Server.UploadCount`, `Server.UploadName(i)` | quanti file ci sono e il nome dell'i-esimo (da 1, in ordine di nome; al più 10000) |
 | `Response.SendFile('nome')` | manda il file al browser e termina la pagina |
 
 I file finiscono nella cartella scelta da chi amministra il server (`--uploads`), fuori dal sito: una pagina
@@ -470,6 +472,9 @@ sessione nascesse resta valido anche dopo.
   `centesimi / 100`: fra due interi `/` è una divisione intera).
 - **Valori casuali:** `RandomToken` dà 32 cifre esadecimali non prevedibili (codici d'ordine, collegamenti
   di conferma); `RandomNumber(n)` un intero fra 0 e n − 1.
+- **Parole d'ordine:** nella base si salva `PasswordHash(parola)`, mai la parola; all'accesso
+  `PasswordCheck(parolaScritta, improntaSalvata)`. L'impronta è lenta di proposito (circa due decimi di
+  secondo) e ogni volta diversa. Dopo un accesso riuscito chiama `Session.Regenerate`.
 - **Avvisi per la pagina successiva:** `SetFlash('avviso', 'Salvato.')` prima di `Response.Redirect`; la
   pagina d'arrivo lo legge con `Flash('avviso')`, una volta sola (alla lettura sparisce; vuoto se non c'è).
   Sta nella sessione: `SetFlash` la apre, `Flash` no.

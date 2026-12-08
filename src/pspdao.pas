@@ -54,7 +54,7 @@ function PspIsDuplicateKey(const Message: string): Boolean;
 implementation
 
 uses
-  db;
+  db, sqldb;
 
 function PspIsDuplicateKey(const Message: string): Boolean;
 var
@@ -72,7 +72,9 @@ begin
     Exit;
   if E is EDatabaseError then
   begin
-    if PspIsDuplicateKey(E.Message) then
+    { prima i codici del motore (PostgreSQL 23505, MySQL 1062), poi il testo (SQLite) }
+    if ((E is ESQLDatabaseError) and ((ESQLDatabaseError(E).SQLState = '23505') or
+      (ESQLDatabaseError(E).ErrorCode = 1062))) or PspIsDuplicateKey(E.Message) then
       raise EPspDuplicateKey.Create(E.Message)
     else
       raise EPspDataError.Create(E.Message);

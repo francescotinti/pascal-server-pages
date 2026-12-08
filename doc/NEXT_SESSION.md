@@ -2,7 +2,6 @@
 
 Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
 
-0. Scegliere la licenza: il repository è pubblico ma senza licenza (nessun diritto di riuso).
 1. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 2. Rimasto dopo il lavoro sulle mancanze dell'emporio: guardare in un browser gli indirizzi nuovi del sito
@@ -10,21 +9,19 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    ufficiali assoluti; provare `--mail=smtp://…` contro un
    relay vero (provato solo con un relay finto nei test); posta con autenticazione e TLS, se serve.
    Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
-3. Controller e DAO, ciò che resta: provare `EPspDuplicateKey` con PostgreSQL e MySQL; guardare in un
-   browser `/listino` della bottega; decidere se servono lettura di JSON, intercettori per indirizzo,
-   esportazione della tabella, entità alla Hibernate. Elenco in `ROADMAP.md`.
+3. Bottega: provare a mano nel browser ciò che richiede clic e JavaScript (galleria, carrello via JSON,
+   moduli, area `/admin`): finora solo `curl` e istantanee. Poi, emerso dall'area riservata: limite ai
+   tentativi d'accesso, controllo del contenuto dei file caricati, più utenti con ruoli.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.
-6. Cancellare ed elencare dalle pagine i file caricati.
-7. Codice all'avvio di ogni sessione.
-8. Altre piattaforme (ARM64, Windows, macOS).
-9. Scegliere quali idee prese da Fano Framework fare (elenco in `ROADMAP.md`, fase 6): restano risposte
-   JSON, token monouso, limite di richieste per visitatore, altri depositi per le sessioni.
-10. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
+6. Codice all'avvio di ogni sessione.
+7. Altre piattaforme (ARM64, Windows, macOS).
+8. Scegliere quali idee prese da Fano Framework fare (elenco in `ROADMAP.md`, fase 6): restano token monouso, limite di richieste per visitatore, altri depositi per le sessioni.
+9. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
    lentamente per un'ora e mezza prima di fermarsi.
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
 (ultimo: `Flush`), `Server` (ultimi: `Route`, `SendMail`, `MailEnabled`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
-`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash` e `SetFlash`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), e le variabili aggiunte dal programma con `pspbean`
+`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

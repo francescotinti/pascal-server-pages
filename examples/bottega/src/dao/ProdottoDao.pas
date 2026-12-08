@@ -36,6 +36,8 @@ type
     { Il listino: tutti i prodotti, ordinati per una delle colonne nome, categoria, prezzo,
       giacenza (ogni altra parola diventa nome). }
     function Quanti: Integer;
+    { Per l'amministrazione. L'indirizzo ufficiale del prodotto non cambia col nome. }
+    function Aggiorna(Id: Integer; const Nome, Descrizione: string; Prezzo, Giacenza: Integer): Boolean;
     procedure Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer; Elenco: TElenco);
   end;
 
@@ -175,6 +177,17 @@ begin
     Nome := Db.Field('nome');
     Colore := Db.Field('colore');
   end;
+end;
+
+function TProdottoDao.Aggiorna(Id: Integer; const Nome, Descrizione: string; Prezzo, Giacenza: Integer): Boolean;
+begin
+  Db.Prepare(BASE, 'update prodotti set nome = :n, descrizione = :d, prezzo = :p, giacenza = :g where id = :id');
+  Db.Param('n', Nome);
+  Db.Param('d', Descrizione);
+  Db.Param('p', Prezzo);
+  Db.Param('g', Giacenza);
+  Db.Param('id', Id);
+  Result := Db.Execute = 1;
 end;
 
 function TProdottoDao.Quanti: Integer;

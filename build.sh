@@ -39,7 +39,7 @@ mkdir -p "$OUT"
 EXTRA=
 if [ "${PSP_HEAPTRC:-}" = 1 ]; then EXTRA="-gh -dPSP_HEAPTRC"; fi
 for prog in "$HERE/src/pspd.pas" "$HERE/src/pspfcgi.pas" "$HERE/tests/psptests.pas" "$HERE/examples/negozio/negozio.pas" "$HERE/examples/negozio/negoziofcgi.pas" "$HERE/examples/bottega/src/bottega.pas"; do
-  if ! fpc -Fu"$PS" -Fi"$PS" -Fu"$HERE/src" -Fu"$HERE/examples/bottega/src" -Fu"$HERE/examples/bottega/src/models" -Fu"$HERE/examples/bottega/src/dao" -Fu"$HERE/examples/bottega/src/controllers" -FU"$OUT" -FE"$OUT" -O2 -gl -vew $EXTRA "$prog" > "$OUT/fpc.log" 2>&1; then
+  if ! fpc -Fu"$PS" -Fi"$PS" -Fu"$HERE/src" -Fu"$HERE/examples/bottega/src" -Fu"$HERE/examples/bottega/src/models" -Fu"$HERE/examples/bottega/src/dao" -Fu"$HERE/examples/bottega/src/controllers" -Fu"$HERE/examples/bottega/src/controllers/admin" -FU"$OUT" -FE"$OUT" -O2 -gl -vew $EXTRA "$prog" > "$OUT/fpc.log" 2>&1; then
     grep -E 'Error|Fatal' "$OUT/fpc.log" >&2
     exit 1
   fi

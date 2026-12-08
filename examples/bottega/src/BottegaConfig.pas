@@ -17,6 +17,7 @@ uses
   ProdottoModel, CategoriaModel, RigaModel, ElencoModel, SitoModel, HomeModel, SchedaModel,
   CarrelloModel, OpzioniModel, OrdineModel,
   TestataInterceptor, ListinoController,
+  AdminGuard, AdminAccessController, AdminOrdiniController, AdminProdottiController,
   HomeController, CategoriaController, ProdottoController, CarrelloController,
   CarrelloApiController, CheckoutController, ConfermaController, GrazieController,
   FotoController, NonTrovataController;
@@ -49,6 +50,8 @@ procedure RegisterControllers;
 begin
   { attorno a ogni controller: prepara la testata per la vista scelta }
   PspBeans.AddInterceptor(TTestataInterceptor);
+  { solo sotto /admin: chi non è entrato va alla pagina d'accesso }
+  PspBeans.AddInterceptorFor('/admin', TAdminGuard);
   PspBeans.AddController('/', THomeController);
   PspBeans.AddController('/categoria/{c}', TCategoriaController);
   PspBeans.AddController('/prodotto/{id}', TProdottoController);
@@ -59,6 +62,12 @@ begin
   PspBeans.AddController('/conferma', TConfermaController);
   PspBeans.AddController('/grazie/{codice}', TGrazieController);
   PspBeans.AddController('/foto/{id}/{n}', TFotoController);
+  PspBeans.AddController('/admin/entra', TAdminEntraController);
+  PspBeans.AddController('/admin/esci', TAdminEsciController);
+  PspBeans.AddController('/admin/ordini', TAdminOrdiniController);
+  PspBeans.AddController('/admin/ordini/{codice}', TAdminOrdineController);
+  PspBeans.AddController('/admin/prodotti', TAdminProdottiController);
+  PspBeans.AddController('/admin/prodotti/{id}', TAdminProdottoController);
   PspBeans.AddController('/{cat}/{slug}', TProdottoController);
   PspBeans.AddController('/{altro}', TNonTrovataController);
 end;

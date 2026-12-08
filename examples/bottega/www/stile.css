@@ -76,3 +76,7 @@ input[type=number] { width: 4.5rem; }
 .tabella th, .tabella td { padding: .45rem .7rem; border-bottom: 1px solid var(--riga); text-align: left; }
 .tabella th a { text-decoration: none; }
 .tabella .numero { text-align: right; font-variant-numeric: tabular-nums; }
+
+.admin { display: flex; gap: 1rem; align-items: center; background: #fff; border: 1px solid var(--riga); border-radius: 6px; padding: .5rem .8rem; margin-bottom: 1rem; font-family: system-ui, sans-serif; }
+.admin form { margin-left: auto; }
+.stretto { max-width: 24rem; }

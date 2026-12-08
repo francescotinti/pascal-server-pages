@@ -69,8 +69,11 @@ Per metterlo dietro nginx come servizio: [`deploy/`](deploy/) (`psp.ini`, `psp.s
 
 ## Licenza
 
-Non è ancora stata scelta una licenza: il codice è consultabile, ma per ora non è concesso il diritto di
-riusarlo o ridistribuirlo.
+[MIT](LICENSE) — © 2026 Francesco Tinti e Active Mind Srl. Si può usare, modificare e ridistribuire, anche in
+programmi chiusi o commerciali, conservando la nota di copyright.
+
+La licenza copre questo repository. Ciò su cui poggia ha le sue: Pascal Script quella di RemObjects (vedi
+sotto), Free Pascal e le sue librerie la LGPL con eccezione per il collegamento statico.
 
 ## Riconoscimenti
 

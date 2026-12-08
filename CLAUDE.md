@@ -1,7 +1,7 @@
 # Pascal Server Pages
 
 HTML con blocchi di Pascal (`<% … %>`) eseguiti sul server da un programma Free Pascal tramite Pascal
-Script: le pagine `.psp` funzionano come le ASP. Repository pubblico, ramo `main`.
+Script: le pagine `.psp` funzionano come le ASP. Repository pubblico, ramo `main`, licenza MIT.
 Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano.
 
 Attività aperte: @doc/NEXT_SESSION.md
@@ -29,12 +29,14 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `pspdb.pas` dati (SQLite, PostgreSQL, MySQL) · `pspweb.pas` richiesta HTTP sopra fcl-web · `psppaths.pas`
 percorso → file · `pspmail.pas` posta in uscita · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di
 memoria · `pspbean.pas` oggetti del sito, controller e intercettori (`TPspController`) · `pspform.pas`,
-`psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON per i controller · `pspdmain.pas` e `pspfcgimain.pas`
+`psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON per i controller ·
+`psppassword.pas` impronte delle parole d'ordine · `pspdmain.pas` e `pspfcgimain.pas`
 corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI
 · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri ·
 `examples/emporio/` sito completo di sole pagine («Model 1») (`prova.sh`: acquisto di prova, da rieseguire se
 cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2»: `src/models/`,
-`src/dao/` (SQL solo lì), `src/controllers/`, `src/views/`, una classe per file; sua `prova.sh`) · `deploy/` servizio e nginx.
+`src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
+file; sua `prova.sh`) · `deploy/` servizio e nginx.
 
 ## Comandi
 
@@ -78,7 +80,8 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
 - In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe
   `TPspBean` un parametro `Db` si scontra con il metodo ereditato.
-- Per fermare un server di prova: `kill $(pgrep -f '[b]ottega --root=.*--port=8091')`; `pkill -f` senza
+- Per fermare un server di prova: `kill $(pgrep -f '[b]ottega --root=.*--port=8091')`, in un comando a sé
+  (se la stessa riga poi riavvia quel server, contiene il testo cercato e muore la shell); `pkill -f` senza
   la parentesi quadra colpisce anche la shell che lo esegue.
 - I server lasciati accesi per il browser (emporio 8090, bottega 8091; la 8080 è di un altro programma)
   vanno riavviati dopo ogni build: `--dev` ricarica le pagine, non il programma.
