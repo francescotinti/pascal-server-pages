@@ -2,12 +2,11 @@
 
 Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 
-1. **Prossimo passo, deciso dall'utente il 2026-12-09**: prendere il compilatore Blaise
-   (https://github.com/graemeg/blaise) e sfruttare ciò che esiste già in
-   https://github.com/graemeg/blaise-microservice-demo (server HTTP su fibre, 6000 richieste insieme). Da
-   chiarire all'inizio che cosa si porta: Blaise è un altro dialetto (un solo modo, stringhe UTF-8 da 0,
-   ARC su tutte le classi, niente GUID nelle interfacce) e non ha fcl-web, SQLdb né Pascal Script, che oggi
-   sono le fondamenta del motore. Letti solo i due README: nulla è stato ancora compilato con Blaise.
+1. **Versione per Blaise** (`blaise/`, cominciata il 2026-12-09; stato e mancanze in `blaise/README.md`).
+   Prima di proseguire l'utente deve scegliere come eseguire le pagine: viste compilate nel programma
+   oppure un interprete nuovo. Poi, in ordine: corpo delle richieste (POST), cookie e sessioni; SQLite
+   attraverso `libsqlite3`; oggetti delle pagine; controller e viste. Da guardare anche che cosa si può
+   prendere da https://github.com/graemeg/blaise-microservice-demo oltre al server a fibre già usato.
 2. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 3. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata

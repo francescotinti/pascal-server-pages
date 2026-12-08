@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project>
+  <name>psp-blaise</name>
+  <version>0.1.0</version>
+  <author>Pascal Server Pages</author>
+  <license>MIT</license>
+
+  <compilers>
+    <compiler>
+      <name>blaise</name>
+      <minimumVersion>0.16.2</minimumVersion>
+    </compiler>
+  </compilers>
+
+  <build>
+    <mainSource>pspd.pas</mainSource>
+    <executableName>pspd</executableName>
+  </build>
+
+  <test>
+    <framework>blaise</framework>
+    <testSource>testrunner.pas</testSource>
+  </test>
+</project>

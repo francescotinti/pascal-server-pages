@@ -38,7 +38,8 @@ corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` serv
 cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2»: `src/models/`,
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
 file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
-non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
+non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto di Blaise, con PasBuild
+(`blaise/build.sh`: attesi 31 test; `blaise/prova.sh`; stato in `blaise/README.md`) · `deploy/` servizio e nginx.
 
 ## Comandi
 
@@ -97,3 +98,6 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 - Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
   passalo come parametro.
 - Un difetto nuovo di fcl-web, SQLdb o Pascal Script va scritto in `doc/pascalscript.md` e nel codice.
+- Blaise: stringhe di byte da 0 (`S[0]` è un numero, `Pos` dà −1), parentesi obbligatorie nelle chiamate
+  senza argomenti, niente `IntToHex`/`StringOfChar`/`Now`; una modifica al motore FPC che tocca un'unità
+  portata va ripetuta in `blaise/src/main/pascal`.

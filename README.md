@@ -48,6 +48,10 @@ ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in prod
 Per cominciare un sito proprio c'è [`examples/scheletro`](examples/scheletro): il minimo con model, DAO,
 controller e viste, da copiare e compilare.
 
+In [`blaise/`](blaise) è cominciata una seconda versione, scritta per il compilatore
+[Blaise](https://github.com/graemeg/blaise) e compilata con PasBuild: per ora traduce le pagine e serve i
+file statici.
+
 ## Compilare e provare
 
 Servono Free Pascal 3.2.x e SQLite con i file di sviluppo (`libsqlite3-dev` o `sqlite-devel`). Per PostgreSQL e

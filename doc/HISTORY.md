@@ -2,6 +2,27 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — comincia la versione per Blaise (`blaise/`)
+
+- Deciso dall'utente: due versioni, una per Free Pascal e una per Blaise, anche se costa il doppio.
+- **Blaise v0.16.2 compilato dai sorgenti** seguendo il suo README (il programma della release compila
+  il compilatore: 16 secondi, senza C né `make`). `master` era 58 commit oltre la release e chiede il
+  «rolling bootstrap»: si è scelta la release, fissata in `blaise/toolchain.version`.
+- **Progetto PasBuild** in `blaise/`: `project.xml`, `src/main/pascal`, `src/test/pascal`; `pasbuild test`
+  con `blaise.testing`. `toolchain.sh` prepara Blaise e PasBuild da zero (provato in una cartella vuota),
+  `build.sh` compila e prova, `prova.sh` controlla il server dal vivo. In CI un lavoro a parte.
+- **Portate quattro unità** che non dipendono da Pascal Script, fcl-web o SQLdb: traduttore delle pagine,
+  percorsi, parole d'ordine e token, limite ai tentativi; 31 test, in gran parte gli stessi casi dei test
+  per Free Pascal. Il traduttore e i percorsi hanno compilato e passato i test al primo tentativo.
+  PBKDF2 usa uno SHA-1 scritto lì (lo stato si copia: due blocchi per giro) e le impronte sono le stesse
+  della versione per Free Pascal. `realpath` è scritto lì: Blaise non passa dalla libc.
+- **Il server**: `pspd` sul server HTTP a fibre della libreria serve i file statici con le regole di
+  `psppaths`; una pagina è tradotta ma non eseguita (501).
+- **Ciò che non è un adattamento**: eseguire le pagine (Pascal Script non c'è: viste compilate oppure un
+  interprete nuovo, da decidere), i moduli (il server della libreria non legge il corpo delle richieste),
+  i dati (nessuna libreria: serve un collegamento a `libsqlite3`), `pspbean` (RTTI di Free Pascal),
+  immagini. Elenco e differenze di dialetto in `blaise/README.md`.
+
 ## 2026-12-09 — scheletro di progetto, prova di PasBuild, verifiche rimaste
 
 - **Verifiche rimaste**: recupero della parola provato dall'inizio alla fine contro un server SMTP vero

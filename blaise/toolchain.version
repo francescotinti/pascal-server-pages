@@ -1,0 +1,7 @@
+# Le versioni di Blaise e PasBuild con cui questa cartella è compilata e provata.
+BLAISE_REPO=https://github.com/graemeg/blaise.git
+BLAISE_TAG=v0.16.2
+BLAISE_COMMIT=a25a5fce
+BLAISE_RELEASE=https://github.com/graemeg/blaise/releases/download/v0.16.2/blaise-v0.16.2-linux-x86_64.tar.gz
+PASBUILD_VERSION=1.11.1
+PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.11.1/pasbuild-1.11.1-x86_64-linux.zip
