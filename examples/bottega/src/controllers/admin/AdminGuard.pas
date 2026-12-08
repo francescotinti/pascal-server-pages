@@ -63,6 +63,19 @@ begin
           { un'altra richiesta è arrivata prima: va bene così }
       end;
     end;
+    { parola dimenticata: l'ambiente chiede di ripristinare l'amministratore (una volta per avvio) }
+    if AdminResetDue then
+    begin
+      if Utenti.PerNome(AdminName, Chi) then
+      begin
+        Utenti.Aggiorna(Chi.Id, 'amministratore', True);
+        Utenti.CambiaParola(Chi.Id, AdminHash);
+      end
+      else
+        Utenti.Crea(AdminName, AdminHash, 'amministratore');
+      Chi.Svuota;
+      WriteLn(StdErr, 'bottega: amministratore «', AdminName, '» ripristinato dall''ambiente; togliere BOTTEGA_ADMIN_RESET');
+    end;
     Percorso := ServerVariable('PATH_INFO');
     Id := StrToIntDef(VarToStr(GetSession(SESSIONE_ADMIN)), 0);
     if (Id > 0) and Utenti.PerId(Id, Chi) and Chi.Attivo then

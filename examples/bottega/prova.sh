@@ -197,5 +197,17 @@ ok "il sesto è fermato: 429 con Retry-After" '[ "$(invia admin/entra nome=prova
 ok "fermato anche con la parola giusta, e da un altro browser" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "429 " ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" --data-urlencode "token=$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o "name=\"token\" value=\"[0-9a-f]*\"" | head -1 | cut -d\" -f4)" -d nome=prova -d parola=parola-solo-per-la-prova "$U/admin/entra")" = 429 ]'
 ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
 
+# --- parola dimenticata: un riavvio con BOTTEGA_ADMIN_RESET=1 ripristina l'amministratore, sulla stessa base
+riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev 2>/dev/null &
+  SERVER=$!
+  for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done; rm -f "$J"; nuovotoken admin/entra; }
+riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=altra-parola-senza-reset
+ok "senza reset l ambiente non cambia la parola di chi c è già" '[ "$(invia admin/entra nome=prova parola=altra-parola-senza-reset)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
+riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-dopo-il-reset BOTTEGA_ADMIN_RESET=1
+ok "con reset vale la parola nuova, e la vecchia non più" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ] && pagina admin/utenti | grep -q ">magazzino</a>"'
+riavvia BOTTEGA_ADMIN=soccorso BOTTEGA_ADMIN_PASSWORD=parola-di-soccorso BOTTEGA_ADMIN_RESET=1
+ok "con reset e un nome nuovo nasce un altro amministratore" '[ "$(invia admin/entra nome=soccorso parola=parola-di-soccorso)" = "302 $U/admin/ordini" ] && [ "$(pagina admin/utenti | grep -o "<td>amministratore</td>" | wc -l)" = 2 ]'
+
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI

@@ -333,7 +333,8 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 - **Chi entra**: gli utenti stanno nella base (`utenti`: nome, impronta della parola, ruolo, attivo), con
   `TUtente` e `TUtenteDao`. Il primo amministratore nasce dall'ambiente (`BOTTEGA_ADMIN`,
   `BOTTEGA_ADMIN_PASSWORD`, almeno 10 caratteri) quando la tabella è vuota; poi l'ambiente non conta più.
-  Senza utenti e senza ambiente `/admin` dà 404.
+  Senza utenti e senza ambiente `/admin` dà 404. Parola dimenticata: un avvio con `BOTTEGA_ADMIN_RESET=1`
+  e le due variabili ricrea quell'amministratore, o lo riporta attivo, con quella parola (poi va tolta).
 - **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti e foto,
   `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente

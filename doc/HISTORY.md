@@ -35,6 +35,9 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   se stesso, quindi chi modifica è sempre un altro amministratore attivo. Resta come difesa.
 - Verifiche: 103 test sui due interpreti, `prova.sh` di emporio e bottega (18 controlli nuovi), heaptrc 0,
   istantanee di elenco, modifica e profilo.
+- Aggiunto dopo, su segnalazione: con gli utenti nella base una parola dimenticata dall'unico
+  amministratore non si recuperava più. `BOTTEGA_ADMIN_RESET=1` all'avvio lo ripristina dall'ambiente, una
+  volta per processo; provato in `prova.sh` riavviando il server sulla stessa base.
 
 ## 2026-12-08 — foto caricate: tipo vero, miniature, misure ridotte
 
