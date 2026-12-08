@@ -22,22 +22,22 @@ uses
 
 procedure THomeController.Get;
 var
-  H: THome;
-  I: Integer;
-  C: TCategoria;
-  E: TElenco;
+  Home: THome;
+  Indice: Integer;
+  Categoria: TCategoria;
+  Classifica: TElenco;
 begin
-  H := THome(Bean('Home'));
+  Home := THome(Bean('Home'));
   Categorie.Carica(Sito);
-  Prodotti.Arrivi(H.Arrivi, 5);
-  Prodotti.Offerte(H.Offerte, 5);
-  for I := 0 to Sito.Categorie - 1 do
+  Prodotti.Arrivi(Home.Arrivi, 5);
+  Prodotti.Offerte(Home.Offerte, 5);
+  for Indice := 0 to Sito.Categorie - 1 do
   begin
-    C := Sito.Categoria(I);
-    E := H.NuovaClassifica;
-    E.Titolo := C.Nome;
-    E.Indirizzo := 'categoria/' + C.Slug;
-    Prodotti.PiuVenduti(C.Id, E, 5);
+    Categoria := Sito.Categoria(Indice);
+    Classifica := Home.NuovaClassifica;
+    Classifica.Titolo := Categoria.Nome;
+    Classifica.Indirizzo := 'categoria/' + Categoria.Slug;
+    Prodotti.PiuVenduti(Categoria.Id, Classifica, 5);
   end;
   Mostra('Benvenuti', 'home');
 end;

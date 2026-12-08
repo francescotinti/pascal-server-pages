@@ -18,9 +18,9 @@ type
   {$M+}
   IOrdine = interface
     ['{0C1E6B8A-1B0E-4B56-9C55-6B0D3B1F0A08}']
-    function RigaNome(I: Integer): string;
-    function RigaQuanti(I: Integer): Integer;
-    function RigaImporto(I: Integer): Integer;
+    function RigaNome(Indice: Integer): string;
+    function RigaQuanti(Indice: Integer): Integer;
+    function RigaImporto(Indice: Integer): Integer;
   end;
   {$M-}
 
@@ -37,9 +37,9 @@ type
     destructor Destroy; override;
     procedure AggiungiRiga(const Nome: string; Quanti, Importo: Integer);
   published
-    function RigaNome(I: Integer): string;
-    function RigaQuanti(I: Integer): Integer;
-    function RigaImporto(I: Integer): Integer;
+    function RigaNome(Indice: Integer): string;
+    function RigaQuanti(Indice: Integer): Integer;
+    function RigaImporto(Indice: Integer): Integer;
     property Righe: Integer read GetRighe;
     property Codice: string read FCodice write FCodice;
     property Stato: string read FStato write FStato;
@@ -73,31 +73,31 @@ begin
   Result := FNomi.Count;
 end;
 
-function TOrdine.RigaNome(I: Integer): string;
+function TOrdine.RigaNome(Indice: Integer): string;
 begin
-  Result := FNomi[I];
+  Result := FNomi[Indice];
 end;
 
-function TOrdine.RigaQuanti(I: Integer): Integer;
+function TOrdine.RigaQuanti(Indice: Integer): Integer;
 begin
-  Result := FQuanti[I];
+  Result := FQuanti[Indice];
 end;
 
-function TOrdine.RigaImporto(I: Integer): Integer;
+function TOrdine.RigaImporto(Indice: Integer): Integer;
 begin
-  Result := FImporti[I];
+  Result := FImporti[Indice];
 end;
 
 procedure TOrdine.AggiungiRiga(const Nome: string; Quanti, Importo: Integer);
 var
-  N: Integer;
+  NumeroRighe: Integer;
 begin
   FNomi.Add(Nome);
-  N := FNomi.Count;
-  SetLength(FQuanti, N);
-  SetLength(FImporti, N);
-  FQuanti[N - 1] := Quanti;
-  FImporti[N - 1] := Importo;
+  NumeroRighe := FNomi.Count;
+  SetLength(FQuanti, NumeroRighe);
+  SetLength(FImporti, NumeroRighe);
+  FQuanti[NumeroRighe - 1] := Quanti;
+  FImporti[NumeroRighe - 1] := Importo;
 end;
 
 end.

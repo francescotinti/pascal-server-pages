@@ -52,7 +52,7 @@ begin
   Result.Nome := Db.Field('nome');
   Result.Descrizione := Db.Field('descrizione');
   Result.Prezzo := Db.FieldInt('prezzo');
-  Result.Ora := Db.FieldInt('ora');
+  Result.PrezzoAttuale := Db.FieldInt('ora');
   Result.Giacenza := Db.FieldInt('giacenza');
   Result.PesoG := Db.FieldInt('peso_g');
   Result.Indirizzo := Db.Field('indirizzo');
@@ -132,24 +132,24 @@ end;
 
 procedure TProdottoDao.DiCategoria(Categoria: Integer; var Ordine: string; Pagina: Integer; Elenco: TElenco);
 var
-  Come: string;
+  Ordinamento: string;
 begin
   { l'ordinamento non può essere un parametro: si sceglie fra testi scritti qui }
   if Ordine = 'prezzo' then
-    Come := 'ora, p.id'
+    Ordinamento := 'ora, p.id'
   else if Ordine = 'prezzo-giu' then
-    Come := 'ora desc, p.id'
+    Ordinamento := 'ora desc, p.id'
   else if Ordine = 'nome' then
-    Come := 'p.nome'
+    Ordinamento := 'p.nome'
   else
   begin
     Ordine := 'novita';
-    Come := 'p.arrivato desc, p.id desc';
+    Ordinamento := 'p.arrivato desc, p.id desc';
   end;
   Db.Prepare(BASE, 'select count(*) as n from prodotti where categoria_id = :c');
   Db.Param('c', Categoria);
   Elenco.ImpostaPagine(Db.FieldInt('n'), Pagina);
-  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.categoria_id = :c order by ' + Come + ' limit :n offset :da');
+  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.categoria_id = :c order by ' + Ordinamento + ' limit :n offset :da');
   Db.Param('oggi', Oggi);
   Db.Param('c', Categoria);
   Db.Param('n', PER_PAGINA);

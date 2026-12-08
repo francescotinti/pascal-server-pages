@@ -22,25 +22,25 @@ uses
 
 procedure TCategoriaController.Get;
 var
-  C: TCategoria;
-  E: TElenco;
+  Categoria: TCategoria;
+  Elenco: TElenco;
   Ordine: string;
 begin
   Categorie.Carica(Sito);
-  C := Sito.TrovaCategoria(QueryString('c'));
-  if C = nil then
+  Categoria := Sito.TrovaCategoria(QueryString('c'));
+  if Categoria = nil then
   begin
     NonTrovata;
     Exit;
   end;
-  E := TElenco(Bean('Elenco'));
+  Elenco := TElenco(Bean('Elenco'));
   Ordine := QueryString('o');
-  Prodotti.DiCategoria(C.Id, Ordine, Intero('p', 1), E);
-  E.Titolo := C.Nome;
-  E.Descrizione := C.Descrizione;
-  E.Indirizzo := 'categoria/' + C.Slug;
-  E.Ordine := Ordine;
-  Mostra(C.Nome, 'categoria');
+  Prodotti.DiCategoria(Categoria.Id, Ordine, Intero('p', 1), Elenco);
+  Elenco.Titolo := Categoria.Nome;
+  Elenco.Descrizione := Categoria.Descrizione;
+  Elenco.Indirizzo := 'categoria/' + Categoria.Slug;
+  Elenco.Ordine := Ordine;
+  Mostra(Categoria.Nome, 'categoria');
 end;
 
 end.

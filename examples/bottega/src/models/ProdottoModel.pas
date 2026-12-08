@@ -12,7 +12,7 @@ uses
 type
   TProdotto = class(TPspBean)
   private
-    FId, FPrezzo, FOra, FGiacenza, FPesoG, FVenduti: Integer;
+    FId, FPrezzo, FPrezzoAttuale, FGiacenza, FPesoG, FVenduti: Integer;
     FNome, FDescrizione, FIndirizzo, FCategoria, FCategoriaSlug, FOffertaFinoAl: string;
     function GetInOfferta: Boolean;
   published
@@ -21,7 +21,7 @@ type
     property Descrizione: string read FDescrizione write FDescrizione;
     { prezzo di listino e prezzo in vigore oggi (più basso se c'è un'offerta) }
     property Prezzo: Integer read FPrezzo write FPrezzo;
-    property Ora: Integer read FOra write FOra;
+    property PrezzoAttuale: Integer read FPrezzoAttuale write FPrezzoAttuale;
     property InOfferta: Boolean read GetInOfferta;
     property OffertaFinoAl: string read FOffertaFinoAl write FOffertaFinoAl;
     property Giacenza: Integer read FGiacenza write FGiacenza;
@@ -37,7 +37,7 @@ implementation
 
 function TProdotto.GetInOfferta: Boolean;
 begin
-  Result := FOra < FPrezzo;
+  Result := FPrezzoAttuale < FPrezzo;
 end;
 
 end.

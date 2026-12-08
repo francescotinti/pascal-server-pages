@@ -13,7 +13,7 @@ type
   {$M+}
   ISito = interface
     ['{0C1E6B8A-1B0E-4B56-9C55-6B0D3B1F0A02}']
-    function Categoria(I: Integer): TCategoria;
+    function Categoria(Indice: Integer): TCategoria;
   end;
   {$M-}
 
@@ -29,10 +29,10 @@ type
     constructor Create; override;
     destructor Destroy; override;
     procedure Svuota;
-    procedure Aggiungi(C: TCategoria);
+    procedure Aggiungi(NuovaCategoria: TCategoria);
     function TrovaCategoria(const Slug: string): TCategoria;
   published
-    function Categoria(I: Integer): TCategoria;
+    function Categoria(Indice: Integer): TCategoria;
     property Categorie: Integer read GetCategorie;
     property Titolo: string read FTitolo write FTitolo;
     property Canonico: string read FCanonico write FCanonico;
@@ -60,21 +60,21 @@ begin
   Result := FCategorie.Count;
 end;
 
-function TSito.Categoria(I: Integer): TCategoria;
+function TSito.Categoria(Indice: Integer): TCategoria;
 begin
-  if (I < 0) or (I >= FCategorie.Count) then
-    raise Exception.CreateFmt('Sito.Categoria: nessuna categoria %d', [I]);
-  Result := TCategoria(FCategorie[I]);
+  if (Indice < 0) or (Indice >= FCategorie.Count) then
+    raise Exception.CreateFmt('Sito.Categoria: nessuna categoria %d', [Indice]);
+  Result := TCategoria(FCategorie[Indice]);
 end;
 
 function TSito.TrovaCategoria(const Slug: string): TCategoria;
 var
-  I: Integer;
+  Indice: Integer;
 begin
   Result := nil;
-  for I := 0 to FCategorie.Count - 1 do
-    if TCategoria(FCategorie[I]).Slug = Slug then
-      Result := TCategoria(FCategorie[I]);
+  for Indice := 0 to FCategorie.Count - 1 do
+    if TCategoria(FCategorie[Indice]).Slug = Slug then
+      Result := TCategoria(FCategorie[Indice]);
 end;
 
 procedure TSito.Svuota;
@@ -82,9 +82,9 @@ begin
   FCategorie.Clear;
 end;
 
-procedure TSito.Aggiungi(C: TCategoria);
+procedure TSito.Aggiungi(NuovaCategoria: TCategoria);
 begin
-  FCategorie.Add(C);
+  FCategorie.Add(NuovaCategoria);
 end;
 
 end.

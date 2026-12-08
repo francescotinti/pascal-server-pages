@@ -52,12 +52,12 @@ end;
 
 procedure TModulo.Imposta(const Campo, AValore: string);
 var
-  I: Integer;
+  Indice: Integer;
 begin
   { non Values[]: un valore vuoto toglierebbe la voce, e un a capo nel valore la spezzerebbe }
-  I := FValori.IndexOfName(Campo);
-  if I >= 0 then
-    FValori.Delete(I);
+  Indice := FValori.IndexOfName(Campo);
+  if Indice >= 0 then
+    FValori.Delete(Indice);
   FValori.Add(Campo + '=' + AValore);
 end;
 
@@ -69,11 +69,11 @@ end;
 
 function TModulo.Valore(const Campo: string): string;
 var
-  I: Integer;
+  Indice: Integer;
 begin
-  I := FValori.IndexOfName(Campo);
-  if I >= 0 then
-    Result := FValori.ValueFromIndex[I]
+  Indice := FValori.IndexOfName(Campo);
+  if Indice >= 0 then
+    Result := FValori.ValueFromIndex[Indice]
   else
     Result := '';
 end;

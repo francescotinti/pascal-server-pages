@@ -27,13 +27,13 @@ implementation
 uses
   SysUtils, Variants, pspmail, CarrelloModel, OpzioniModel, OrdineModel;
 
-function SoloCifre(const S: string): Boolean;
+function SoloCifre(const Testo: string): Boolean;
 var
-  I: Integer;
+  Indice: Integer;
 begin
-  Result := S <> '';
-  for I := 1 to Length(S) do
-    if not (S[I] in ['0'..'9']) then
+  Result := Testo <> '';
+  for Indice := 1 to Length(Testo) do
+    if not (Testo[Indice] in ['0'..'9']) then
       Exit(False);
 end;
 
@@ -57,23 +57,23 @@ end;
 
 procedure TCheckoutController.Controlla(const Campo, Che: string; Massimo: Integer; Obbligatorio: Boolean);
 var
-  V: string;
+  Valore: string;
 begin
-  V := Modulo.Valore(Campo);
-  if Obbligatorio and (V = '') then
+  Valore := Modulo.Valore(Campo);
+  if Obbligatorio and (Valore = '') then
     Modulo.Sbagliato(Campo, 'Scrivi ' + Che + '.')
-  else if Length(UTF8Decode(V)) > Massimo then
+  else if Length(UTF8Decode(Valore)) > Massimo then
     Modulo.Sbagliato(Campo, Format('Al massimo %d caratteri.', [Massimo]));
 end;
 
 procedure TCheckoutController.Get;
 var
-  I: Integer;
+  Indice: Integer;
 begin
   if CarrelloVuoto then
     Exit;
-  for I := 0 to High(CAMPI_CLIENTE) do
-    Modulo.Imposta(CAMPI_CLIENTE[I], VarToStr(GetSession('ck_' + CAMPI_CLIENTE[I])));
+  for Indice := 0 to High(CAMPI_CLIENTE) do
+    Modulo.Imposta(CAMPI_CLIENTE[Indice], VarToStr(GetSession('ck_' + CAMPI_CLIENTE[Indice])));
   if Modulo.Valore('paese') = '' then
     Modulo.Imposta('paese', 'IT');
   MostraModulo;
@@ -81,44 +81,44 @@ end;
 
 procedure TCheckoutController.Post;
 var
-  M: TModulo;
-  I: Integer;
-  V: string;
+  Dati: TModulo;
+  Indice: Integer;
+  Valore: string;
 begin
   if CarrelloVuoto then
     Exit;
-  M := Modulo;
-  for I := 0 to High(CAMPI_CLIENTE) do
-    M.Imposta(CAMPI_CLIENTE[I], Trim(Form(CAMPI_CLIENTE[I])));
-  M.Imposta('provincia', UpperCase(M.Valore('provincia')));
+  Dati := Modulo;
+  for Indice := 0 to High(CAMPI_CLIENTE) do
+    Dati.Imposta(CAMPI_CLIENTE[Indice], Trim(Form(CAMPI_CLIENTE[Indice])));
+  Dati.Imposta('provincia', UpperCase(Dati.Valore('provincia')));
   Controlla('nome', 'il nome', 60, True);
   Controlla('cognome', 'il cognome', 60, True);
   Controlla('indirizzo', 'via e numero', 120, True);
   Controlla('citta', 'la città', 80, True);
   Controlla('telefono', 'il telefono', 30, False);
   Controlla('note', 'le note', 500, False);
-  if not PspIsEmail(M.Valore('email')) then
-    M.Sbagliato('email', 'Scrivi un indirizzo email valido: serve per la conferma.');
-  if Spedizioni.ZonaDi(M.Valore('paese'), '') = '' then
-    M.Sbagliato('paese', 'Scegli un paese dall’elenco.')
-  else if M.Valore('paese') = 'IT' then
+  if not PspIsEmail(Dati.Valore('email')) then
+    Dati.Sbagliato('email', 'Scrivi un indirizzo email valido: serve per la conferma.');
+  if Spedizioni.ZonaDi(Dati.Valore('paese'), '') = '' then
+    Dati.Sbagliato('paese', 'Scegli un paese dall’elenco.')
+  else if Dati.Valore('paese') = 'IT' then
   begin
-    V := M.Valore('cap');
-    if (Length(V) <> 5) or not SoloCifre(V) then
-      M.Sbagliato('cap', 'Il CAP italiano ha cinque cifre.');
-    V := M.Valore('provincia');
-    if (Length(V) <> 2) or not (V[1] in ['A'..'Z']) or not (V[2] in ['A'..'Z']) then
-      M.Sbagliato('provincia', 'La sigla della provincia ha due lettere.');
+    Valore := Dati.Valore('cap');
+    if (Length(Valore) <> 5) or not SoloCifre(Valore) then
+      Dati.Sbagliato('cap', 'Il CAP italiano ha cinque cifre.');
+    Valore := Dati.Valore('provincia');
+    if (Length(Valore) <> 2) or not (Valore[1] in ['A'..'Z']) or not (Valore[2] in ['A'..'Z']) then
+      Dati.Sbagliato('provincia', 'La sigla della provincia ha due lettere.');
   end
   else
     Controlla('cap', 'il codice postale', 12, True);
-  if M.Errori > 0 then
+  if Dati.Errori > 0 then
   begin
     MostraModulo;
     Exit;
   end;
-  for I := 0 to High(CAMPI_CLIENTE) do
-    SetSession('ck_' + CAMPI_CLIENTE[I], M.Valore(CAMPI_CLIENTE[I]));
+  for Indice := 0 to High(CAMPI_CLIENTE) do
+    SetSession('ck_' + CAMPI_CLIENTE[Indice], Dati.Valore(CAMPI_CLIENTE[Indice]));
   SetSession('ck_ok', '1');
   Redirect('/conferma');
 end;

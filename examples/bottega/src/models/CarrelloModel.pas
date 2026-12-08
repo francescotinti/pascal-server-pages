@@ -14,7 +14,7 @@ type
   {$M+}
   ICarrello = interface
     ['{0C1E6B8A-1B0E-4B56-9C55-6B0D3B1F0A05}']
-    function Riga(I: Integer): TRiga;
+    function Riga(Indice: Integer): TRiga;
   end;
   {$M-}
 
@@ -36,9 +36,9 @@ type
     destructor Destroy; override;
     procedure Svuota;
     { Una riga in più, col peso di un pezzo: subtotale e peso del pacco si aggiornano. }
-    procedure Aggiungi(R: TRiga; PesoUnitarioG: Integer);
+    procedure Aggiungi(NuovaRiga: TRiga; PesoUnitarioG: Integer);
   published
-    function Riga(I: Integer): TRiga;
+    function Riga(Indice: Integer): TRiga;
     property Conta: Integer read GetConta;
     property Pezzi: Integer read GetPezzi;
     property Subtotale: Integer read FSubtotale;
@@ -82,11 +82,11 @@ end;
 
 function TCarrello.GetPezzi: Integer;
 var
-  I: Integer;
+  Indice: Integer;
 begin
   Result := 0;
-  for I := 0 to FRighe.Count - 1 do
-    Inc(Result, TRiga(FRighe[I]).Quanti);
+  for Indice := 0 to FRighe.Count - 1 do
+    Inc(Result, TRiga(FRighe[Indice]).Quanti);
 end;
 
 { L'IVA è già nei prezzi: la si scorpora per mostrarla. }
@@ -121,66 +121,66 @@ begin
     Result := 0;
 end;
 
-function TCarrello.Riga(I: Integer): TRiga;
+function TCarrello.Riga(Indice: Integer): TRiga;
 begin
-  if (I < 0) or (I >= FRighe.Count) then
-    raise Exception.CreateFmt('Carrello.Riga: nessuna riga %d', [I]);
-  Result := TRiga(FRighe[I]);
+  if (Indice < 0) or (Indice >= FRighe.Count) then
+    raise Exception.CreateFmt('Carrello.Riga: nessuna riga %d', [Indice]);
+  Result := TRiga(FRighe[Indice]);
 end;
 
 function CarrelloQuanti(const Testo: string; Id: Integer): Integer;
 var
-  L: TStringList;
+  Voci: TStringList;
 begin
-  L := TStringList.Create;
+  Voci := TStringList.Create;
   try
-    L.Delimiter := ';';
-    L.StrictDelimiter := True;
-    L.DelimitedText := Testo;
-    Result := StrToIntDef(L.Values[IntToStr(Id)], 0);
+    Voci.Delimiter := ';';
+    Voci.StrictDelimiter := True;
+    Voci.DelimitedText := Testo;
+    Result := StrToIntDef(Voci.Values[IntToStr(Id)], 0);
   finally
-    L.Free;
+    Voci.Free;
   end;
 end;
 
 function CarrelloImposta(const Testo: string; Id, Quanti: Integer): string;
 var
-  L: TStringList;
-  I: Integer;
+  Voci: TStringList;
+  Indice: Integer;
 begin
-  L := TStringList.Create;
+  Voci := TStringList.Create;
   try
-    L.Delimiter := ';';
-    L.StrictDelimiter := True;
-    L.DelimitedText := Testo;
-    for I := L.Count - 1 downto 0 do
-      if (L[I] = '') or (L.Names[I] = IntToStr(Id)) then
-        L.Delete(I);
+    Voci.Delimiter := ';';
+    Voci.StrictDelimiter := True;
+    Voci.DelimitedText := Testo;
+    for Indice := Voci.Count - 1 downto 0 do
+      if (Voci[Indice] = '') or (Voci.Names[Indice] = IntToStr(Id)) then
+        Voci.Delete(Indice);
     if Quanti > 0 then
-      L.Add(IntToStr(Id) + '=' + IntToStr(Quanti));
+      Voci.Add(IntToStr(Id) + '=' + IntToStr(Quanti));
     Result := '';
-    for I := 0 to L.Count - 1 do
-      Result := Result + L[I] + ';';
+    for Indice := 0 to Voci.Count - 1 do
+      Result := Result + Voci[Indice] + ';';
   finally
-    L.Free;
+    Voci.Free;
   end;
 end;
 
 function CarrelloPezzi(const Testo: string): Integer;
 var
-  L: TStringList;
-  I: Integer;
+  Voci: TStringList;
+  Indice: Integer;
 begin
   Result := 0;
-  L := TStringList.Create;
+  Voci := TStringList.Create;
   try
-    L.Delimiter := ';';
-    L.StrictDelimiter := True;
-    L.DelimitedText := Testo;
-    for I := 0 to L.Count - 1 do
-      Inc(Result, StrToIntDef(L.ValueFromIndex[I], 0));
+    Voci.Delimiter := ';';
+    Voci.StrictDelimiter := True;
+    Voci.DelimitedText := Testo;
+    for Indice := 0 to Voci.Count - 1 do
+      Inc(Result, StrToIntDef(Voci.ValueFromIndex[Indice], 0));
   finally
-    L.Free;
+    Voci.Free;
   end;
 end;
 
@@ -191,11 +191,11 @@ begin
   FPesoG := 0;
 end;
 
-procedure TCarrello.Aggiungi(R: TRiga; PesoUnitarioG: Integer);
+procedure TCarrello.Aggiungi(NuovaRiga: TRiga; PesoUnitarioG: Integer);
 begin
-  FRighe.Add(R);
-  Inc(FSubtotale, R.Importo);
-  Inc(FPesoG, R.Quanti * PesoUnitarioG);
+  FRighe.Add(NuovaRiga);
+  Inc(FSubtotale, NuovaRiga.Importo);
+  Inc(FPesoG, NuovaRiga.Quanti * PesoUnitarioG);
 end;
 
 end.

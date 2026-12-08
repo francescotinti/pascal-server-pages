@@ -13,10 +13,10 @@ type
   {$M+}
   IOpzioni = interface
     ['{0C1E6B8A-1B0E-4B56-9C55-6B0D3B1F0A06}']
-    function Codice(I: Integer): string;
-    function Nome(I: Integer): string;
-    function Nota(I: Integer): string;
-    function Importo(I: Integer): Integer;
+    function Codice(Indice: Integer): string;
+    function Nome(Indice: Integer): string;
+    function Nota(Indice: Integer): string;
+    function Importo(Indice: Integer): Integer;
   end;
   {$M-}
 
@@ -34,10 +34,10 @@ type
     function Cerca(const ACodice: string): Integer;
     procedure CaricaPagamenti(Italia: Boolean);
   published
-    function Codice(I: Integer): string;
-    function Nome(I: Integer): string;
-    function Nota(I: Integer): string;
-    function Importo(I: Integer): Integer;
+    function Codice(Indice: Integer): string;
+    function Nome(Indice: Integer): string;
+    function Nota(Indice: Integer): string;
+    function Importo(Indice: Integer): Integer;
     property Conta: Integer read GetConta;
     property Scelta: string read FScelta write FScelta;
     property Titolo: string read FTitolo write FTitolo;
@@ -86,24 +86,24 @@ begin
   Result := FCodici.Count;
 end;
 
-function TOpzioni.Codice(I: Integer): string;
+function TOpzioni.Codice(Indice: Integer): string;
 begin
-  Result := FCodici[I];
+  Result := FCodici[Indice];
 end;
 
-function TOpzioni.Nome(I: Integer): string;
+function TOpzioni.Nome(Indice: Integer): string;
 begin
-  Result := FNomi[I];
+  Result := FNomi[Indice];
 end;
 
-function TOpzioni.Nota(I: Integer): string;
+function TOpzioni.Nota(Indice: Integer): string;
 begin
-  Result := FNote[I];
+  Result := FNote[Indice];
 end;
 
-function TOpzioni.Importo(I: Integer): Integer;
+function TOpzioni.Importo(Indice: Integer): Integer;
 begin
-  Result := FImporti[I];
+  Result := FImporti[Indice];
 end;
 
 procedure TOpzioni.CaricaPagamenti(Italia: Boolean);

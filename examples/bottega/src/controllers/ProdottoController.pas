@@ -24,44 +24,44 @@ uses
   /prodotto/24 vi rimandano per sempre. }
 procedure TProdottoController.Get;
 var
-  P: TProdotto;
-  S: TScheda;
-  Chi, Verso: string;
+  Prodotto: TProdotto;
+  Scheda: TScheda;
+  IdOppureNome, Destinazione: string;
   Ufficiale: Boolean;
 begin
   Ufficiale := QueryString('cat') <> '';
   if Ufficiale then
-    P := Prodotti.Trova(0, QueryString('slug'), QueryString('cat'))
+    Prodotto := Prodotti.Trova(0, QueryString('slug'), QueryString('cat'))
   else
   begin
-    Chi := QueryString('id');
-    if (Chi <> '') and (Length(Chi) <= 9) and (StrToIntDef(Chi, -1) > 0) then
-      P := Prodotti.Trova(StrToInt(Chi), '', '')
+    IdOppureNome := QueryString('id');
+    if (IdOppureNome <> '') and (Length(IdOppureNome) <= 9) and (StrToIntDef(IdOppureNome, -1) > 0) then
+      Prodotto := Prodotti.Trova(StrToInt(IdOppureNome), '', '')
     else
-      P := Prodotti.Trova(0, Chi, '');
+      Prodotto := Prodotti.Trova(0, IdOppureNome, '');
   end;
-  if P = nil then
+  if Prodotto = nil then
   begin
     NonTrovata;
     Exit;
   end;
-  if (not Ufficiale) and (Copy(P.Indirizzo, 1, 9) <> 'prodotto/') then
+  if (not Ufficiale) and (Copy(Prodotto.Indirizzo, 1, 9) <> 'prodotto/') then
   begin
-    Verso := '/' + P.Indirizzo;
+    Destinazione := '/' + Prodotto.Indirizzo;
     if QueryString('foto') <> '' then
-      Verso := Verso + '?foto=' + IntToStr(Intero('foto', 1));
-    P.Free;
-    RedirectPermanent(Verso);
+      Destinazione := Destinazione + '?foto=' + IntToStr(Intero('foto', 1));
+    Prodotto.Free;
+    RedirectPermanent(Destinazione);
     Exit;
   end;
-  S := TScheda(Bean('Scheda'));
-  S.Imposta(P);
-  Prodotti.Caratteristiche(S);
-  S.Foto := Intero('foto', 1);
-  if (S.Foto < 1) or (S.Foto > 4) then
-    S.Foto := 1;
-  Sito.Canonico := '/' + P.Indirizzo;
-  Mostra(P.Nome, 'prodotto');
+  Scheda := TScheda(Bean('Scheda'));
+  Scheda.Imposta(Prodotto);
+  Prodotti.Caratteristiche(Scheda);
+  Scheda.Foto := Intero('foto', 1);
+  if (Scheda.Foto < 1) or (Scheda.Foto > 4) then
+    Scheda.Foto := 1;
+  Sito.Canonico := '/' + Prodotto.Indirizzo;
+  Mostra(Prodotto.Nome, 'prodotto');
 end;
 
 end.

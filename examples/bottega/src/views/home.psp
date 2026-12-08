@@ -1,9 +1,9 @@
-<%! var I, K: Integer; E: TElenco; %>
+<%! var Indice, Posizione: Integer; Classifica: TElenco; %>
 <!--#include file="parti/testa.inc"-->
 <section>
   <h1>Ultimi arrivi</h1>
   <div class="fila">
-<% for I := 0 to Home.Arrivi.Conta - 1 do Vetrina(Home.Arrivi.Voce(I)); %>
+<% for Indice := 0 to Home.Arrivi.Conta - 1 do Vetrina(Home.Arrivi.Voce(Indice)); %>
   </div>
 </section>
 
@@ -11,13 +11,13 @@
   <h1>I più venduti</h1>
   <p class="nota">Le classifiche degli ultimi trenta giorni, categoria per categoria.</p>
   <div class="classifiche">
-<% for K := 0 to Home.Classifiche - 1 do begin E := Home.Classifica(K); %>
+<% for Posizione := 0 to Home.Classifiche - 1 do begin Classifica := Home.Classifica(Posizione); %>
     <div class="classifica">
-      <h2><a href="<%= H(E.Indirizzo) %>"><%= H(E.Titolo) %></a></h2>
+      <h2><a href="<%= Html(Classifica.Indirizzo) %>"><%= Html(Classifica.Titolo) %></a></h2>
       <ol>
-<%   for I := 0 to E.Conta - 1 do begin %>
-        <li><a href="<%= H(E.Voce(I).Indirizzo) %>"><img src="foto/<%= E.Voce(I).Id %>/1" alt="" width="56" height="56" loading="lazy">
-          <span><%= H(E.Voce(I).Nome) %><br><small><%= Euro(E.Voce(I).Ora) %> · <%= E.Voce(I).Venduti %> venduti</small></span></a></li>
+<%   for Indice := 0 to Classifica.Conta - 1 do begin %>
+        <li><a href="<%= Html(Classifica.Voce(Indice).Indirizzo) %>"><img src="foto/<%= Classifica.Voce(Indice).Id %>/1" alt="" width="56" height="56" loading="lazy">
+          <span><%= Html(Classifica.Voce(Indice).Nome) %><br><small><%= Euro(Classifica.Voce(Indice).PrezzoAttuale) %> · <%= Classifica.Voce(Indice).Venduti %> venduti</small></span></a></li>
 <%   end; %>
       </ol>
     </div>
@@ -28,7 +28,7 @@
 <section>
   <h1>Offerte del mese</h1>
   <div class="fila">
-<% for I := 0 to Home.Offerte.Conta - 1 do Vetrina(Home.Offerte.Voce(I)); %>
+<% for Indice := 0 to Home.Offerte.Conta - 1 do Vetrina(Home.Offerte.Voce(Indice)); %>
   </div>
 </section>
 <!--#include file="parti/piede.inc"-->

@@ -15,15 +15,15 @@ const
   PER_PAGINA = 9;
   CONTRASSEGNO_CENT = 390;
 
-function Html(const S: string): string;
+function Html(const Testo: string): string;
 { Come si chiama per il cliente una zona di consegna (IT, IT-ISOLE, UE, MONDO). }
 function NomeZona(const Zona: string): string;
 
 implementation
 
-function Html(const S: string): string;
+function Html(const Testo: string): string;
 begin
-  Result := StringReplace(S, '&', '&amp;', [rfReplaceAll]);
+  Result := StringReplace(Testo, '&', '&amp;', [rfReplaceAll]);
   Result := StringReplace(Result, '<', '&lt;', [rfReplaceAll]);
   Result := StringReplace(Result, '>', '&gt;', [rfReplaceAll]);
   Result := StringReplace(Result, '"', '&quot;', [rfReplaceAll]);

@@ -1,23 +1,23 @@
 <%!
-var I: Integer;
+var Indice: Integer;
 
 procedure Ordina(const Codice, Nome: string);
 begin
   if Elenco.Ordine = Codice then
     Write('<b>' + Nome + '</b> ')
   else
-    Write('<a href="' + H(Elenco.Indirizzo + '?o=' + Codice) + '">' + Nome + '</a> ');
+    Write('<a href="' + Html(Elenco.Indirizzo + '?o=' + Codice) + '">' + Nome + '</a> ');
 end;
 %>
 <!--#include file="parti/testa.inc"-->
-<p class="briciole"><a href="/">Home</a> › <%= H(Elenco.Titolo) %></p>
-<h1><%= H(Elenco.Titolo) %></h1>
-<p><%= H(Elenco.Descrizione) %></p>
+<p class="briciole"><a href="/">Home</a> › <%= Html(Elenco.Titolo) %></p>
+<h1><%= Html(Elenco.Titolo) %></h1>
+<p><%= Html(Elenco.Descrizione) %></p>
 <p class="ordina">Ordina per:
 <% Ordina('novita', 'novità'); Ordina('prezzo', 'prezzo crescente'); Ordina('prezzo-giu', 'prezzo decrescente'); Ordina('nome', 'nome'); %>
 · <%= Elenco.Totale %> prodotti</p>
 <div class="griglia">
-<% for I := 0 to Elenco.Conta - 1 do Vetrina(Elenco.Voce(I)); %>
+<% for Indice := 0 to Elenco.Conta - 1 do Vetrina(Elenco.Voce(Indice)); %>
 </div>
 <%= Elenco.Paginazione(Elenco.Indirizzo + '?o=' + Elenco.Ordine) %>
 <!--#include file="parti/piede.inc"-->

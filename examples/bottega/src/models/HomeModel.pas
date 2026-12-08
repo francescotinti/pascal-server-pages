@@ -15,7 +15,7 @@ type
     ['{0C1E6B8A-1B0E-4B56-9C55-6B0D3B1F0A03}']
     function Arrivi: TElenco;
     function Offerte: TElenco;
-    function Classifica(I: Integer): TElenco;
+    function Classifica(Indice: Integer): TElenco;
   end;
   {$M-}
 
@@ -31,7 +31,7 @@ type
   published
     function Arrivi: TElenco;
     function Offerte: TElenco;
-    function Classifica(I: Integer): TElenco;
+    function Classifica(Indice: Integer): TElenco;
     property Classifiche: Integer read GetClassifiche;
   end;
 
@@ -74,11 +74,11 @@ begin
   Result := FOfferte;
 end;
 
-function THome.Classifica(I: Integer): TElenco;
+function THome.Classifica(Indice: Integer): TElenco;
 begin
-  if (I < 0) or (I >= FClassifiche.Count) then
-    raise Exception.CreateFmt('Home.Classifica: nessuna classifica %d', [I]);
-  Result := TElenco(FClassifiche[I]);
+  if (Indice < 0) or (Indice >= FClassifiche.Count) then
+    raise Exception.CreateFmt('Home.Classifica: nessuna classifica %d', [Indice]);
+  Result := TElenco(FClassifiche[Indice]);
 end;
 
 end.

@@ -13,7 +13,7 @@ type
   {$M+}
   IElenco = interface
     ['{0C1E6B8A-1B0E-4B56-9C55-6B0D3B1F0A01}']
-    function Voce(I: Integer): TProdotto;
+    function Voce(Indice: Integer): TProdotto;
     function Paginazione(const Indirizzo: string): string;
   end;
   {$M-}
@@ -30,11 +30,11 @@ type
   public
     constructor Create; override;
     destructor Destroy; override;
-    procedure Aggiungi(P: TProdotto);
+    procedure Aggiungi(Prodotto: TProdotto);
     { Quanti prodotti ci sono in tutto e quale pagina è stata chiesta: da qui Pagina e Pagine. }
     procedure ImpostaPagine(ATotale, APagina: Integer);
   published
-    function Voce(I: Integer): TProdotto;
+    function Voce(Indice: Integer): TProdotto;
     function Paginazione(const Indirizzo: string): string;
     property Conta: Integer read GetConta;
     property Titolo: string read FTitolo write FTitolo;
@@ -66,9 +66,9 @@ begin
   inherited;
 end;
 
-procedure TElenco.Aggiungi(P: TProdotto);
+procedure TElenco.Aggiungi(Prodotto: TProdotto);
 begin
-  FVoci.Add(P);
+  FVoci.Add(Prodotto);
 end;
 
 procedure TElenco.ImpostaPagine(ATotale, APagina: Integer);
@@ -89,39 +89,39 @@ begin
   Result := FVoci.Count;
 end;
 
-function TElenco.Voce(I: Integer): TProdotto;
+function TElenco.Voce(Indice: Integer): TProdotto;
 begin
-  if (I < 0) or (I >= FVoci.Count) then
-    raise Exception.CreateFmt('Elenco.Voce: nessuna voce %d', [I]);
-  Result := TProdotto(FVoci[I]);
+  if (Indice < 0) or (Indice >= FVoci.Count) then
+    raise Exception.CreateFmt('Elenco.Voce: nessuna voce %d', [Indice]);
+  Result := TProdotto(FVoci[Indice]);
 end;
 
 { Indirizzo è quello dell'elenco, già con i suoi parametri; qui si aggiunge solo la pagina. }
 function TElenco.Paginazione(const Indirizzo: string): string;
 var
-  I: Integer;
-  Con: string;
+  Indice: Integer;
+  Separatore: string;
 
-  function Verso(P: Integer): string;
+  function Verso(NumeroPagina: Integer): string;
   begin
-    Result := Html(Indirizzo + Con + 'p=' + IntToStr(P));
+    Result := Html(Indirizzo + Separatore + 'p=' + IntToStr(NumeroPagina));
   end;
 
 begin
   if Pos('?', Indirizzo) > 0 then
-    Con := '&'
+    Separatore := '&'
   else
-    Con := '?';
+    Separatore := '?';
   Result := '<nav class="pagine" aria-label="Pagine">';
   if FPagina > 1 then
     Result := Result + '<a class="bottone" rel="prev" href="' + Verso(FPagina - 1) + '">← Indietro</a> '
   else
     Result := Result + '<span class="bottone spento">← Indietro</span> ';
-  for I := 1 to FPagine do
-    if I = FPagina then
-      Result := Result + '<a class="qui" aria-current="page" href="' + Verso(I) + '">' + IntToStr(I) + '</a> '
+  for Indice := 1 to FPagine do
+    if Indice = FPagina then
+      Result := Result + '<a class="qui" aria-current="page" href="' + Verso(Indice) + '">' + IntToStr(Indice) + '</a> '
     else
-      Result := Result + '<a href="' + Verso(I) + '">' + IntToStr(I) + '</a> ';
+      Result := Result + '<a href="' + Verso(Indice) + '">' + IntToStr(Indice) + '</a> ';
   if FPagina < FPagine then
     Result := Result + '<a class="bottone" rel="next" href="' + Verso(FPagina + 1) + '">Avanti →</a>'
   else

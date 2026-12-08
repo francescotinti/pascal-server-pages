@@ -14,8 +14,8 @@ type
   IScheda = interface
     ['{0C1E6B8A-1B0E-4B56-9C55-6B0D3B1F0A04}']
     function Prodotto: TProdotto;
-    function DatoNome(I: Integer): string;
-    function DatoValore(I: Integer): string;
+    function DatoNome(Indice: Integer): string;
+    function DatoValore(Indice: Integer): string;
   end;
   {$M-}
 
@@ -28,13 +28,13 @@ type
   public
     constructor Create; override;
     destructor Destroy; override;
-    procedure Imposta(P: TProdotto);
+    procedure Imposta(NuovoProdotto: TProdotto);
     procedure SvuotaDati;
     procedure AggiungiDato(const Nome, Valore: string);
   published
     function Prodotto: TProdotto;
-    function DatoNome(I: Integer): string;
-    function DatoValore(I: Integer): string;
+    function DatoNome(Indice: Integer): string;
+    function DatoValore(Indice: Integer): string;
     property Dati: Integer read GetDati;
     property Foto: Integer read FFoto write FFoto;
   end;
@@ -55,10 +55,10 @@ begin
   inherited;
 end;
 
-procedure TScheda.Imposta(P: TProdotto);
+procedure TScheda.Imposta(NuovoProdotto: TProdotto);
 begin
   FProdotto.Free;
-  FProdotto := P;
+  FProdotto := NuovoProdotto;
 end;
 
 function TScheda.Prodotto: TProdotto;
@@ -73,14 +73,14 @@ begin
   Result := FDati.Count;
 end;
 
-function TScheda.DatoNome(I: Integer): string;
+function TScheda.DatoNome(Indice: Integer): string;
 begin
-  Result := FDati.Names[I];
+  Result := FDati.Names[Indice];
 end;
 
-function TScheda.DatoValore(I: Integer): string;
+function TScheda.DatoValore(Indice: Integer): string;
 begin
-  Result := FDati.ValueFromIndex[I];
+  Result := FDati.ValueFromIndex[Indice];
 end;
 
 procedure TScheda.SvuotaDati;

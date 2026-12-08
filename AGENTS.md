@@ -60,6 +60,9 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 
 ## Regole che non si rompono
 
+- Nomi che si spiegano da soli per variabili, parametri e funzioni: niente abbreviazioni di una o due
+  lettere (`H`, `C`, `I`, `P`), nemmeno per gli indici dei cicli. Fatto in `examples/bottega`; il resto
+  del codice si adegua quando lo si tocca.
 - Lo script non vede file, processi o rete: le funzioni dell'ospite si registrano una per una.
 - `cmem` prima unità dei programmi e `mallopt` in `pspserve`: non toglierli.
 - Funzioni dell'ospite: reali `Double` (mai `Extended`), nomi diversi dalle predefinite dell'interprete,

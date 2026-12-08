@@ -99,17 +99,17 @@ end;
 
 procedure TBottegaController.Mostra(const Titolo, Vista: string);
 var
-  S: TSito;
+  Testata: TSito;
 begin
-  S := Sito;
-  if S.Categorie = 0 then
-    Categorie.Carica(S);
-  S.Titolo := Titolo;
-  S.CarrelloPezzi := CarrelloPezzi(TestoCarrello);
-  S.Token := CsrfToken;
+  Testata := Sito;
+  if Testata.Categorie = 0 then
+    Categorie.Carica(Testata);
+  Testata.Titolo := Titolo;
+  Testata.CarrelloPezzi := CarrelloPezzi(TestoCarrello);
+  Testata.Token := CsrfToken;
   { un avviso lasciato dalla richiesta precedente si mostra una volta sola }
-  S.Avviso := VarToStr(GetSession('avviso'));
-  if S.Avviso <> '' then
+  Testata.Avviso := VarToStr(GetSession('avviso'));
+  if Testata.Avviso <> '' then
     SetSession('avviso', '');
   View(Vista);
 end;
@@ -122,40 +122,40 @@ end;
 
 function TBottegaController.Intero(const Nome: string; Predefinito: Integer): Integer;
 var
-  S: string;
+  Valore: string;
 begin
-  S := Form(Nome);
-  if S = '' then
-    S := QueryString(Nome);
-  if Length(S) > 9 then
+  Valore := Form(Nome);
+  if Valore = '' then
+    Valore := QueryString(Nome);
+  if Length(Valore) > 9 then
     Result := Predefinito
   else
-    Result := StrToIntDef(S, Predefinito);
+    Result := StrToIntDef(Valore, Predefinito);
 end;
 
 function TBottegaController.Metti(Id, Quanti: Integer; Somma: Boolean): string;
 var
-  P: TProdotto;
+  Prodotto: TProdotto;
   Testo: string;
 begin
   Result := '';
-  P := Prodotti.Trova(Id, '', '');
-  if P = nil then
+  Prodotto := Prodotti.Trova(Id, '', '');
+  if Prodotto = nil then
     Exit('Quel prodotto non è più in catalogo.');
   try
     Testo := TestoCarrello;
     if Somma then
       Inc(Quanti, CarrelloQuanti(Testo, Id));
-    if Quanti > P.Giacenza then
+    if Quanti > Prodotto.Giacenza then
     begin
-      Quanti := P.Giacenza;
-      Result := Format('Di «%s» ne restano solo %d.', [P.Nome, P.Giacenza]);
+      Quanti := Prodotto.Giacenza;
+      Result := Format('Di «%s» ne restano solo %d.', [Prodotto.Nome, Prodotto.Giacenza]);
     end;
     if Quanti < 0 then
       Quanti := 0;
     SetSession('carrello', CarrelloImposta(Testo, Id, Quanti));
   finally
-    P.Free;
+    Prodotto.Free;
   end;
 end;
 

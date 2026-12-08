@@ -20,18 +20,18 @@ implementation
 
 procedure TCategoriaDao.Carica(Sito: TSito);
 var
-  C: TCategoria;
+  Categoria: TCategoria;
 begin
   Sito.Svuota;
   Db.Prepare(BASE, 'select id, slug, nome, descrizione from categorie order by ordine');
   while not Db.EOF do
   begin
-    C := TCategoria.Create;
-    C.Id := Db.FieldInt('id');
-    C.Slug := Db.Field('slug');
-    C.Nome := Db.Field('nome');
-    C.Descrizione := Db.Field('descrizione');
-    Sito.Aggiungi(C);
+    Categoria := TCategoria.Create;
+    Categoria.Id := Db.FieldInt('id');
+    Categoria.Slug := Db.Field('slug');
+    Categoria.Nome := Db.Field('nome');
+    Categoria.Descrizione := Db.Field('descrizione');
+    Sito.Aggiungi(Categoria);
     Db.Next;
   end;
 end;

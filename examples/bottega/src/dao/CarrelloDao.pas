@@ -24,40 +24,40 @@ uses
 
 procedure TCarrelloDao.Carica(Carrello: TCarrello; const Testo: string);
 var
-  Parti: TStringList;
-  I, Id, Q: Integer;
-  R: TRiga;
+  Voci: TStringList;
+  Indice, Id, Quantita: Integer;
+  Riga: TRiga;
 begin
   Carrello.Svuota;
-  Parti := TStringList.Create;
+  Voci := TStringList.Create;
   try
-    Parti.Delimiter := ';';
-    Parti.StrictDelimiter := True;
-    Parti.DelimitedText := Testo;
-    for I := 0 to Parti.Count - 1 do
+    Voci.Delimiter := ';';
+    Voci.StrictDelimiter := True;
+    Voci.DelimitedText := Testo;
+    for Indice := 0 to Voci.Count - 1 do
     begin
-      Id := StrToIntDef(Parti.Names[I], 0);
-      Q := StrToIntDef(Parti.ValueFromIndex[I], 0);
-      if (Id <= 0) or (Q <= 0) then
+      Id := StrToIntDef(Voci.Names[Indice], 0);
+      Quantita := StrToIntDef(Voci.ValueFromIndex[Indice], 0);
+      if (Id <= 0) or (Quantita <= 0) then
         Continue;
       Db.Prepare(BASE, 'select p.nome, p.indirizzo, p.peso_g, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
       Db.Param('oggi', Oggi);
       Db.Param('id', Id);
       if Db.EOF then
         Continue;
-      R := TRiga.Create;
-      R.Id := Id;
-      R.Quanti := Q;
-      R.Nome := Db.Field('nome');
-      R.Indirizzo := Db.Field('indirizzo');
-      if R.Indirizzo = '' then
-        R.Indirizzo := 'prodotto/' + IntToStr(Id);
-      R.Prezzo := Db.FieldInt('ora');
-      R.Giacenza := Db.FieldInt('giacenza');
-      Carrello.Aggiungi(R, Db.FieldInt('peso_g'));
+      Riga := TRiga.Create;
+      Riga.Id := Id;
+      Riga.Quanti := Quantita;
+      Riga.Nome := Db.Field('nome');
+      Riga.Indirizzo := Db.Field('indirizzo');
+      if Riga.Indirizzo = '' then
+        Riga.Indirizzo := 'prodotto/' + IntToStr(Id);
+      Riga.Prezzo := Db.FieldInt('ora');
+      Riga.Giacenza := Db.FieldInt('giacenza');
+      Carrello.Aggiungi(Riga, Db.FieldInt('peso_g'));
     end;
   finally
-    Parti.Free;
+    Voci.Free;
   end;
   { la spesa oltre la quale il corriere in Italia è gratuito }
   Carrello.SogliaGratis := 0;

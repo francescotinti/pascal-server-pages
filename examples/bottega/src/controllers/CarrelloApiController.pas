@@ -22,19 +22,19 @@ implementation
 uses
   SysUtils, CarrelloModel;
 
-function Json(const S: string): string;
+function Json(const Testo: string): string;
 var
-  I: Integer;
+  Posizione: Integer;
 begin
   Result := '"';
-  for I := 1 to Length(S) do
-    case S[I] of
+  for Posizione := 1 to Length(Testo) do
+    case Testo[Posizione] of
       '"': Result := Result + '\"';
       '\': Result := Result + '\\';
-      #0..#31: Result := Result + '\u' + IntToHex(Ord(S[I]), 4);
+      #0..#31: Result := Result + '\u' + IntToHex(Ord(Testo[Posizione]), 4);
       '<': Result := Result + '<';
     else
-      Result := Result + S[I];
+      Result := Result + Testo[Posizione];
     end;
   Result := Result + '"';
 end;

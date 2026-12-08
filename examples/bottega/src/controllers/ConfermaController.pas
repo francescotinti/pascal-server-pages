@@ -32,7 +32,7 @@ uses
 
 function TConfermaController.Prepara: Boolean;
 var
-  I: Integer;
+  Indice: Integer;
   Zona: string;
 begin
   Result := False;
@@ -44,8 +44,8 @@ begin
     Exit;
   end;
   FModulo := TModulo(Bean('Modulo'));
-  for I := 0 to High(CAMPI_CLIENTE) do
-    FModulo.Imposta(CAMPI_CLIENTE[I], VarToStr(GetSession('ck_' + CAMPI_CLIENTE[I])));
+  for Indice := 0 to High(CAMPI_CLIENTE) do
+    FModulo.Imposta(CAMPI_CLIENTE[Indice], VarToStr(GetSession('ck_' + CAMPI_CLIENTE[Indice])));
   Zona := Spedizioni.ZonaDi(FModulo.Valore('paese'), FModulo.Valore('provincia'));
   if (VarToStr(GetSession('ck_ok')) <> '1') or (Zona = '') then
   begin
@@ -72,16 +72,16 @@ end;
 
 procedure TConfermaController.Post;
 var
-  T: Integer;
+  TariffaScelta: Integer;
   Modo, Codice: string;
 begin
   if not Prepara then
     Exit;
   FTariffe.Scelta := Form('sped');
   FPagamenti.Scelta := Form('modo');
-  T := FTariffe.Cerca(FTariffe.Scelta);
+  TariffaScelta := FTariffe.Cerca(FTariffe.Scelta);
   Modo := FPagamenti.Scelta;
-  if T < 0 then
+  if TariffaScelta < 0 then
     FModulo.Sbagliato('sped', 'Scegli come ricevere l’ordine.');
   if (FPagamenti.Cerca(Modo) < 0) or ((Modo = 'contrassegno') and (FTariffe.Scelta = 'ritiro')) then
     FModulo.Sbagliato('modo', 'Scegli un modo di pagamento.');
@@ -90,7 +90,7 @@ begin
     Mostra('Spedizione e pagamento', 'conferma');
     Exit;
   end;
-  Codice := Ordini.Crea(FCarrello, FModulo, FTariffe.Nome(T), FTariffe.Importo(T), Modo);
+  Codice := Ordini.Crea(FCarrello, FModulo, FTariffe.Nome(TariffaScelta), FTariffe.Importo(TariffaScelta), Modo);
   if Codice = '' then
   begin
     SetSession('avviso', 'Nel frattempo un prodotto del carrello è finito o ne resta meno: controlla le quantità.');

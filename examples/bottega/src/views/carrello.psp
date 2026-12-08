@@ -1,4 +1,4 @@
-<%! var I: Integer; R: TRiga; %>
+<%! var Indice: Integer; Riga: TRiga; %>
 <!--#include file="parti/testa.inc"-->
 <h1>Carrello</h1>
 <% if Carrello.Conta = 0 then begin %>
@@ -6,15 +6,15 @@
 <% end else begin %>
 <table class="righe">
   <tr><th></th><th>Prodotto</th><th class="num">Prezzo</th><th>Quantità</th><th class="num">Importo</th><th></th></tr>
-<% for I := 0 to Carrello.Conta - 1 do begin R := Carrello.Riga(I); %>
+<% for Indice := 0 to Carrello.Conta - 1 do begin Riga := Carrello.Riga(Indice); %>
   <tr>
-    <td><a href="<%= H(R.Indirizzo) %>"><img src="foto/<%= R.Id %>/1" alt="" width="64" height="64"></a></td>
-    <td><a href="<%= H(R.Indirizzo) %>"><%= H(R.Nome) %></a><% if R.Quanti > R.Giacenza then begin %><span class="errore">Ne restano <%= R.Giacenza %></span><% end; %></td>
-    <td class="num"><%= Euro(R.Prezzo) %></td>
-    <td><form method="post" action="carrello"><% CampoToken; %><input type="hidden" name="azione" value="cambia"><input type="hidden" name="id" value="<%= R.Id %>">
-      <input type="number" name="quanti" value="<%= R.Quanti %>" min="1" max="<%= R.Giacenza %>" aria-label="Quantità"> <button>Aggiorna</button></form></td>
-    <td class="num"><%= Euro(R.Importo) %></td>
-    <td><form method="post" action="carrello"><% CampoToken; %><input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= R.Id %>"><button aria-label="Togli <%= H(R.Nome) %>">Togli</button></form></td>
+    <td><a href="<%= Html(Riga.Indirizzo) %>"><img src="foto/<%= Riga.Id %>/1" alt="" width="64" height="64"></a></td>
+    <td><a href="<%= Html(Riga.Indirizzo) %>"><%= Html(Riga.Nome) %></a><% if Riga.Quanti > Riga.Giacenza then begin %><span class="errore">Ne restano <%= Riga.Giacenza %></span><% end; %></td>
+    <td class="num"><%= Euro(Riga.Prezzo) %></td>
+    <td><form method="post" action="carrello"><% CampoToken; %><input type="hidden" name="azione" value="cambia"><input type="hidden" name="id" value="<%= Riga.Id %>">
+      <input type="number" name="quanti" value="<%= Riga.Quanti %>" min="1" max="<%= Riga.Giacenza %>" aria-label="Quantità"> <button>Aggiorna</button></form></td>
+    <td class="num"><%= Euro(Riga.Importo) %></td>
+    <td><form method="post" action="carrello"><% CampoToken; %><input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= Riga.Id %>"><button aria-label="Togli <%= Html(Riga.Nome) %>">Togli</button></form></td>
   </tr>
 <% end; %>
 </table>
