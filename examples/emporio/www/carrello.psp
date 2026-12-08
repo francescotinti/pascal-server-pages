@@ -1,0 +1,92 @@
+<!--#include file="parti/negozio.inc"-->
+<%! var Id, Q, K, Giac, Soglia: Integer; Avviso: string; %>
+<%
+  if InviatoConPost then
+  begin
+    ControllaToken;
+    LeggiCarrello;
+    Id := StrToIntDef(Request.Form('id'), 0);
+    Q := StrToIntDef(Request.Form('quanti'), 1);
+    Giac := -1;
+    DB.Prepare(BASE, 'select giacenza from prodotti where id = :id');
+    DB.Param('id', Id);
+    if not DB.EOF then Giac := DB.FieldInt('giacenza');
+    if Giac >= 0 then
+    begin
+      if Request.Form('azione') = 'aggiungi' then
+      begin
+        if Q < 1 then Q := 1;
+        CarrelloMetti(Id, Q, True);
+      end
+      else if Request.Form('azione') = 'cambia' then
+        CarrelloMetti(Id, Q, False)
+      else if Request.Form('azione') = 'togli' then
+        CarrelloMetti(Id, 0, False);
+      { mai più di quanto c'è in magazzino }
+      for K := 0 to CarN - 1 do
+        if (CarId[K] = Id) and (CarQ[K] > Giac) then
+        begin
+          CarrelloMetti(Id, Giac, False);
+          Session['avviso'] := 'Di questo prodotto ne restano solo ' + IntToStr(Giac) + ': la quantità è stata ridotta.';
+        end;
+    end;
+    Response.Redirect('carrello.psp');
+  end;
+  Titolo := 'Carrello';
+  Avviso := Session['avviso'];
+  if Avviso <> '' then Session['avviso'] := '';
+%>
+<!--#include file="parti/testa.inc"-->
+<% CaricaRighe; Passi(1); %>
+<h1>Carrello</h1>
+<% if Avviso <> '' then begin %><p class="avviso"><%= H(Avviso) %></p><% end; %>
+<% if RigN = 0 then begin %>
+  <p>Il carrello è vuoto. <a href="index.psp">Vai al catalogo</a>.</p>
+<% end else begin %>
+  <table class="righe">
+    <tr><th></th><th>Prodotto</th><th class="num">Prezzo</th><th>Quantità</th><th class="num">Importo</th><th></th></tr>
+<% for K := 0 to RigN - 1 do begin %>
+    <tr>
+      <td><a href="prodotto.psp?id=<%= RigId[K] %>"><img src="foto.psp?p=<%= RigId[K] %>&amp;n=1" alt="" width="64" height="64"></a></td>
+      <td><a href="prodotto.psp?id=<%= RigId[K] %>"><%= H(RigNome[K]) %></a></td>
+      <td class="num"><%= Euro(RigPrezzo[K]) %></td>
+      <td><form method="post" action="carrello.psp"><%= CampoToken %>
+          <input type="hidden" name="azione" value="cambia"><input type="hidden" name="id" value="<%= RigId[K] %>">
+          <input type="number" name="quanti" value="<%= RigQ[K] %>" min="0" max="99"> <button>Aggiorna</button></form></td>
+      <td class="num"><%= Euro(RigPrezzo[K] * RigQ[K]) %></td>
+      <td><form method="post" action="carrello.psp"><%= CampoToken %>
+          <input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= RigId[K] %>">
+          <button>Togli</button></form></td>
+    </tr>
+<% end; %>
+  </table>
+  <div class="due">
+    <div class="riquadro">
+      <h2>Spedizione</h2>
+<%
+    Soglia := 0;
+    DB.Prepare(BASE, 'select gratis_da_cent from tariffe where zona = :z and codice = :c');
+    DB.Param('z', 'IT'); DB.Param('c', 'standard');
+    if not DB.EOF then Soglia := DB.FieldInt('gratis_da_cent');
+%>
+      <p>Peso del pacco: <%= InChili(PesoTot) %> kg.</p>
+<% if (Soglia > 0) and (Subtotale >= Soglia) then begin %>
+      <p class="disponibile">Hai diritto alla spedizione gratuita con corriere in Italia.</p>
+<% end else if Soglia > 0 then begin %>
+      <p>In Italia il corriere è gratuito sopra <%= Euro(Soglia) %>: ti mancano <b><%= Euro(Soglia - Subtotale) %></b>.</p>
+<% end; %>
+      <p class="nota">Il costo esatto dipende da dove abiti (Italia, isole, Europa, resto del mondo) e dal peso: lo vedi dopo aver inserito l’indirizzo, prima di pagare. Il ritiro in negozio a Milano è gratuito.</p>
+    </div>
+    <div class="riquadro">
+      <h2>Riepilogo</h2>
+      <table class="totali">
+        <tr><th>Imponibile</th><td class="num"><%= Euro(Subtotale - IvaInclusa(Subtotale)) %></td></tr>
+        <tr><th>IVA <%= IVA %>%</th><td class="num"><%= Euro(IvaInclusa(Subtotale)) %></td></tr>
+        <tr class="totale"><th>Totale merce</th><td class="num"><%= Euro(Subtotale) %></td></tr>
+        <tr><th>Spedizione</th><td class="num">da calcolare</td></tr>
+      </table>
+      <p><a class="bottone primario" href="checkout.psp">Procedi all’acquisto</a></p>
+    </div>
+  </div>
+<% end; %>
+<!--#include file="parti/piede.inc"-->

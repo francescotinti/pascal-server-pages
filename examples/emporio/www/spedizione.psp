@@ -1,0 +1,53 @@
+<!--#include file="parti/negozio.inc"-->
+<%! var Zona, NomeZona, Scelta, Errore: string; K, Trovata: Integer; %>
+<%
+  CaricaRighe;
+  if RigN = 0 then Response.Redirect('carrello.psp');
+  if Session['ck_ok'] <> '1' then Response.Redirect('checkout.psp');
+  Zona := ZonaDi(Session['ck_paese'], Session['ck_provincia']);
+  if Zona = '' then Response.Redirect('checkout.psp');
+  CaricaTariffe(Zona);
+  if Zona = 'IT' then NomeZona := 'Italia'
+  else if Zona = 'IT-ISOLE' then NomeZona := 'Italia, isole'
+  else if Zona = 'UE' then NomeZona := 'Unione Europea'
+  else NomeZona := 'resto del mondo';
+
+  Errore := '';
+  if InviatoConPost then
+  begin
+    ControllaToken;
+    Scelta := Request.Form('sped');
+    Trovata := -1;
+    for K := 0 to TarN - 1 do
+      if TarCod[K] = Scelta then Trovata := K;
+    if Trovata >= 0 then
+    begin
+      Session['sped'] := Scelta;
+      Response.Redirect('pagamento.psp');
+    end;
+    Errore := 'Scegli un modo di spedizione.';
+  end;
+  Scelta := Session['sped'];
+  if (TariffaScelta < 0) and (TarN > 0) then Scelta := TarCod[0];
+  Titolo := 'Spedizione';
+%>
+<!--#include file="parti/testa.inc"-->
+<% Passi(3); %>
+<h1>Spedizione</h1>
+<p>Consegna a <b><%= H(Session['ck_nome'] + ' ' + Session['ck_cognome']) %></b>, <%= H(Session['ck_indirizzo']) %>,
+  <%= H(Session['ck_cap'] + ' ' + Session['ck_citta']) %> <%= H(Session['ck_provincia']) %> (<%= H(Session['ck_paese']) %>).
+  <a href="checkout.psp">Cambia</a></p>
+<p class="nota">Zona di consegna: <b><%= NomeZona %></b>. Peso del pacco: <%= InChili(PesoTot) %> kg. Merce: <%= Euro(Subtotale) %>.</p>
+<% if Errore <> '' then begin %><p class="avviso"><%= H(Errore) %></p><% end; %>
+<form class="modulo" method="post" action="spedizione.psp">
+  <%= CampoToken %>
+<% for K := 0 to TarN - 1 do begin %>
+  <label class="opzione">
+    <input type="radio" name="sped" value="<%= H(TarCod[K]) %>"<% if TarCod[K] = Scelta then Write(' checked'); %>>
+    <span><b><%= H(TarNome[K]) %></b> — <% if TarCosto[K] = 0 then Write('gratis') else Write(Euro(TarCosto[K])); %><br>
+      <small><%= H(TarDescr[K]) %> · <% if TarGiorni[K] = 1 then Write('1 giorno lavorativo') else Write(IntToStr(TarGiorni[K]) + ' giorni lavorativi'); %></small></span>
+  </label>
+<% end; %>
+  <p><a class="bottone" href="checkout.psp">← I tuoi dati</a> <button class="primario">Continua: pagamento</button></p>
+</form>
+<!--#include file="parti/piede.inc"-->

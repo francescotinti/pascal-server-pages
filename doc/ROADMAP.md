@@ -85,6 +85,11 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Oggetti Pascal del sito nelle pagine con una riga (`pspbean`, `doc/OGGETTI.md`, `examples/negozio`).
 - ✅ Oggetti del sito: accesso a richiesta e basi di dati, `PspRunFcgiServer`, oggetti che restituiscono
   oggetti (`AddClass`).
+- ✅ Primo sito vero: `examples/emporio`, negozio completo dal catalogo all'ordine, con prova automatica
+  (`prova.sh`, anche in integrazione continua).
+- ⬜ Token dei moduli senza sessione sul server (oggi ogni visitatore di una pagina con un modulo occupa una
+  delle 10 000 sessioni); più istruzioni SQL aperte insieme; funzioni per importi, identificativi casuali,
+  ultimo id inserito, controlli dei moduli, email.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: indirizzi con parametri (`/utente/{nome}` → pagina),
   codice comune prima di ogni pagina (autenticazione, CSRF), validazione dei campi dei moduli, risposte JSON,
   token CSRF monouso, limite di richieste per visitatore, sessioni in cookie cifrato o nella base dati.

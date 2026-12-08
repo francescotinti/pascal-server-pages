@@ -1,0 +1,163 @@
+<!--#include file="parti/negozio.inc"-->
+<%!
+var
+  Nome, Cognome, Email, Telefono, Indirizzo, Cap, Citta, Provincia, Paese, Note: string;
+  ENome, ECognome, EEmail, ETelefono, EIndirizzo, ECap, ECitta, EProvincia, EPaese, ENote: string;
+  Errori, K: Integer;
+  PaesiCod, PaesiNome: array of string;
+  PaesiN: Integer;
+
+function SoloCifre(const S: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := S <> '';
+  for I := 1 to Length(S) do
+    if (S[I] < '0') or (S[I] > '9') then Result := False;
+end;
+
+function SoloLettere(const S: string): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := S <> '';
+  for I := 1 to Length(S) do
+  begin
+    C := S[I];
+    if not (((C >= 'A') and (C <= 'Z')) or ((C >= 'a') and (C <= 'z'))) then Result := False;
+  end;
+end;
+
+{ Vuoto se il testo va bene, altrimenti il messaggio da mostrare accanto al campo. }
+function Testo(const S, Che: string; Massimo: Integer; Obbligatorio: Boolean): string;
+begin
+  Result := '';
+  if Obbligatorio and (S = '') then Result := 'Scrivi ' + Che + '.'
+  else if Utf8Length(S) > Massimo then Result := 'Al massimo ' + IntToStr(Massimo) + ' caratteri.';
+  if Result <> '' then Errori := Errori + 1;
+end;
+
+function EmailValida(const S: string): Boolean;
+var
+  A, P: Integer;
+begin
+  A := Pos('@', S);
+  P := Pos('.', Copy(S, A + 2, Length(S)));
+  Result := (A > 1) and (P > 0) and (Pos(' ', S) = 0) and (Copy(S, Length(S), 1) <> '.') and (Length(S) <= 120);
+end;
+
+procedure Campo(const Id, Etichetta, Tipo, Valore, Errore, Completa: string);
+begin
+  Write('<p class="campo"><label for="' + Id + '">' + Etichetta + '</label>');
+  Write('<input id="' + Id + '" name="' + Id + '" type="' + Tipo + '" value="' + H(Valore) + '" autocomplete="' + Completa + '"');
+  if Errore <> '' then Write(' aria-invalid="true"');
+  Write('>');
+  if Errore <> '' then Write('<span class="errore">' + H(Errore) + '</span>');
+  Write('</p>');
+end;
+%>
+<%
+  LeggiCarrello;
+  if CarN = 0 then Response.Redirect('carrello.psp');
+
+  PaesiN := 0;
+  DB.Prepare(BASE, 'select codice, nome from paesi order by zona, nome');
+  while not DB.EOF do
+  begin
+    PaesiN := PaesiN + 1;
+    SetLength(PaesiCod, PaesiN); SetLength(PaesiNome, PaesiN);
+    PaesiCod[PaesiN - 1] := DB.Field('codice');
+    PaesiNome[PaesiN - 1] := DB.Field('nome');
+    DB.Next;
+  end;
+
+  Errori := 0;
+  if InviatoConPost then
+  begin
+    ControllaToken;
+    Nome := Trim(Request.Form('nome'));           Cognome := Trim(Request.Form('cognome'));
+    Email := Trim(Request.Form('email'));         Telefono := Trim(Request.Form('telefono'));
+    Indirizzo := Trim(Request.Form('indirizzo')); Cap := Trim(Request.Form('cap'));
+    Citta := Trim(Request.Form('citta'));         Provincia := UpperCase(Trim(Request.Form('provincia')));
+    Paese := Request.Form('paese');               Note := Trim(Request.Form('note'));
+
+    ENome := Testo(Nome, 'il nome', 60, True);
+    ECognome := Testo(Cognome, 'il cognome', 60, True);
+    EIndirizzo := Testo(Indirizzo, 'via e numero civico', 120, True);
+    ECitta := Testo(Citta, 'la città', 80, True);
+    ETelefono := Testo(Telefono, 'il telefono', 30, False);
+    ENote := Testo(Note, 'le note', 300, False);
+    if not EmailValida(Email) then begin EEmail := 'Scrivi un indirizzo email valido: serve per la conferma.'; Errori := Errori + 1; end;
+    EPaese := 'Scegli il paese dall’elenco.';
+    for K := 0 to PaesiN - 1 do
+      if PaesiCod[K] = Paese then EPaese := '';
+    if EPaese <> '' then Errori := Errori + 1;
+    if Paese = 'IT' then
+    begin
+      if (Length(Cap) <> 5) or not SoloCifre(Cap) then begin ECap := 'In Italia il CAP ha cinque cifre.'; Errori := Errori + 1; end;
+      if (Length(Provincia) <> 2) or not SoloLettere(Provincia) then begin EProvincia := 'La sigla della provincia, due lettere (MI, PA…).'; Errori := Errori + 1; end;
+    end
+    else
+    begin
+      ECap := Testo(Cap, 'il codice postale', 12, True);
+      EProvincia := Testo(Provincia, 'la provincia', 40, False);
+    end;
+
+    if Errori = 0 then
+    begin
+      Session['ck_nome'] := Nome;           Session['ck_cognome'] := Cognome;
+      Session['ck_email'] := Email;         Session['ck_telefono'] := Telefono;
+      Session['ck_indirizzo'] := Indirizzo; Session['ck_cap'] := Cap;
+      Session['ck_citta'] := Citta;         Session['ck_provincia'] := Provincia;
+      Session['ck_paese'] := Paese;         Session['ck_note'] := Note;
+      Session['ck_ok'] := '1';
+      { cambiato l'indirizzo, la spedizione va scelta di nuovo }
+      Session['sped'] := '';
+      Response.Redirect('spedizione.psp');
+    end;
+  end
+  else
+  begin
+    Nome := Session['ck_nome'];           Cognome := Session['ck_cognome'];
+    Email := Session['ck_email'];         Telefono := Session['ck_telefono'];
+    Indirizzo := Session['ck_indirizzo']; Cap := Session['ck_cap'];
+    Citta := Session['ck_citta'];         Provincia := Session['ck_provincia'];
+    Paese := Session['ck_paese'];         Note := Session['ck_note'];
+    if Paese = '' then Paese := 'IT';
+  end;
+  Titolo := 'I tuoi dati';
+%>
+<!--#include file="parti/testa.inc"-->
+<% Passi(2); %>
+<h1>I tuoi dati</h1>
+<% if Errori > 0 then begin %><p class="avviso">Controlla i campi segnati: <%= Errori %> da correggere.</p><% end; %>
+<form class="modulo" method="post" action="checkout.psp" novalidate>
+  <%= CampoToken %>
+  <div class="due">
+    <div>
+      <% Campo('nome', 'Nome', 'text', Nome, ENome, 'given-name'); %>
+      <% Campo('cognome', 'Cognome', 'text', Cognome, ECognome, 'family-name'); %>
+      <% Campo('email', 'Email', 'email', Email, EEmail, 'email'); %>
+      <% Campo('telefono', 'Telefono (facoltativo, per il corriere)', 'tel', Telefono, ETelefono, 'tel'); %>
+    </div>
+    <div>
+      <% Campo('indirizzo', 'Via e numero civico', 'text', Indirizzo, EIndirizzo, 'street-address'); %>
+      <% Campo('cap', 'CAP', 'text', Cap, ECap, 'postal-code'); %>
+      <% Campo('citta', 'Città', 'text', Citta, ECitta, 'address-level2'); %>
+      <% Campo('provincia', 'Provincia (sigla, per l’Italia)', 'text', Provincia, EProvincia, 'address-level1'); %>
+      <p class="campo"><label for="paese">Paese</label>
+        <select id="paese" name="paese" autocomplete="country">
+<% for K := 0 to PaesiN - 1 do begin %>
+          <option value="<%= H(PaesiCod[K]) %>"<% if PaesiCod[K] = Paese then Write(' selected'); %>><%= H(PaesiNome[K]) %></option>
+<% end; %>
+        </select>
+        <% if EPaese <> '' then Write('<span class="errore">' + H(EPaese) + '</span>'); %></p>
+    </div>
+  </div>
+  <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
+    <textarea id="note" name="note" rows="3"><%= H(Note) %></textarea>
+    <% if ENote <> '' then Write('<span class="errore">' + H(ENote) + '</span>'); %></p>
+  <p><a class="bottone" href="carrello.psp">← Carrello</a> <button class="primario">Continua: spedizione</button></p>
+</form>
+<!--#include file="parti/piede.inc"-->

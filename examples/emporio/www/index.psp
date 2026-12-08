@@ -1,0 +1,70 @@
+<!--#include file="parti/negozio.inc"-->
+<%! var K, Posto: Integer; %>
+<% Titolo := 'Benvenuti'; %>
+<!--#include file="parti/testa.inc"-->
+<section>
+  <h1>Appena arrivati</h1>
+  <div class="fila">
+<%
+  DB.Prepare(BASE, 'select p.id, p.nome, p.prezzo, ' + PREZZO_ORA + ' as ora from prodotti p order by p.arrivato desc, p.id desc limit 5');
+  DB.Param('oggi', Oggi);
+  while not DB.EOF do
+  begin
+    Scheda(DB.FieldInt('id'), DB.Field('nome'), DB.FieldInt('prezzo'), DB.FieldInt('ora'));
+    DB.Next;
+  end;
+%>
+  </div>
+</section>
+
+<section>
+  <h1>Offerte del mese</h1>
+  <div class="fila">
+<%
+  DB.Prepare(BASE, 'select p.id, p.nome, p.prezzo, p.prezzo_offerta as ora from prodotti p ' +
+    'where p.prezzo_offerta is not null and :oggi between p.offerta_dal and p.offerta_al ' +
+    'order by (p.prezzo - p.prezzo_offerta) * 100 / p.prezzo desc, p.id limit 5');
+  DB.Param('oggi', Oggi);
+  if DB.EOF then Write('<p>Questo mese nessuna offerta.</p>');
+  while not DB.EOF do
+  begin
+    Scheda(DB.FieldInt('id'), DB.Field('nome'), DB.FieldInt('prezzo'), DB.FieldInt('ora'));
+    DB.Next;
+  end;
+%>
+  </div>
+</section>
+
+<section>
+  <h1>I più venduti</h1>
+  <p class="nota">Le classifiche degli ultimi trenta giorni, categoria per categoria.</p>
+  <div class="classifiche">
+<% for K := 0 to CatN - 1 do begin %>
+    <div class="classifica">
+      <h2><a href="categoria.psp?c=<%= Server.URLEncode(CatSlug[K]) %>"><%= H(CatNome[K]) %></a></h2>
+      <ol>
+<%
+    DB.Prepare(BASE, 'select p.id, p.nome, sum(r.quanti) as venduti, ' + PREZZO_ORA + ' as ora ' +
+      'from ordini_righe r join ordini o on o.id = r.ordine_id join prodotti p on p.id = r.prodotto_id ' +
+      'where p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit 5');
+    DB.Param('oggi', Oggi);
+    DB.Param('c', CatId[K]);
+    DB.Param('da', FormatDateTime('yyyy-mm-dd', Now - 30));
+    Posto := 0;
+    while not DB.EOF do
+    begin
+      Posto := Posto + 1;
+%>
+        <li><a href="prodotto.psp?id=<%= DB.FieldInt('id') %>"><img src="foto.psp?p=<%= DB.FieldInt('id') %>&amp;n=1" alt="" width="56" height="56" loading="lazy">
+          <span><%= H(DB.Field('nome')) %><br><small><%= Euro(DB.FieldInt('ora')) %> · <%= DB.FieldInt('venduti') %> venduti</small></span></a></li>
+<%
+      DB.Next;
+    end;
+    if Posto = 0 then Write('<li>Ancora nessuna vendita.</li>');
+%>
+      </ol>
+    </div>
+<% end; %>
+  </div>
+</section>
+<!--#include file="parti/piede.inc"-->

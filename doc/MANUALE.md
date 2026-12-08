@@ -263,7 +263,10 @@ Tre cose da sapere:
 - Una query che dura più del tempo massimo della pagina viene interrotta dal server della base (non su
   SQLite; su MySQL di Oracle solo le `select`).
 
-Esempio completo: `www/messaggi.psp`.
+- **Una sola istruzione per volta:** `DB.Prepare` chiude quella precedente. Per interrogare la base dentro
+  il ciclo di un'altra query, prima si copiano in un array le righe del ciclo esterno.
+
+Esempi completi: `www/messaggi.psp`; un sito intero in `examples/emporio`.
 
 ## Codice all'avvio del sito
 
@@ -305,6 +308,10 @@ lo controlla:
 
 Senza questo controllo una pagina di un altro sito può far inviare il form al browser di un tuo utente.
 
+`Session.CsrfToken` apre una sessione: una pagina pubblica che contiene un modulo ne apre una per ogni
+visitatore, anche per i motori di ricerca, e le sessioni hanno un tetto (10 000). Su pagine molto visitate
+conviene mostrare il modulo solo a chi ha già una sessione, finché il server non offre un token più leggero.
+
 ## Funzioni disponibili
 
 - **Stringhe:** `Length`, `Copy`, `Pos`, `Delete`, `Insert`, `Trim`, `UpperCase`, `LowerCase`, `StringOfChar`,
@@ -317,6 +324,9 @@ Senza questo controllo una pagina di un altro sito può far inviare il form al b
   `FormatDateTime('yyyy-mm-dd hh:nn', d)`, `ParseDateTime('yyyy-mm-dd', s)`. Nel formato, `/` e `:` sono
   sostituiti dai separatori del sistema: per averli alla lettera vanno fra virgolette (`'dd"/"mm"/"yyyy'`).
 - **Array e insiemi:** `SetLength`, `Low`, `High`, `Include`, `Exclude`.
+- I numeri reali escono sempre con il punto (`FormatFloat('0.00', 2.5)` dà `2.50`): per la virgola si
+  compone il testo dagli interi (vedi `Euro` in `examples/emporio/www/parti/negozio.inc`).
+- Una variabile locale non può chiamarsi come una funzione della pagina («Duplicate identifier»).
 - **Eccezioni:** `try … except … end`, `try … finally … end`, `RaiseException`, `ExceptionToString`.
 
 Non esistono, e non si possono chiamare: funzioni per file, processi o rete. Uno script vede solo ciò che è

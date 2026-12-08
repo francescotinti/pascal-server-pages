@@ -1,0 +1,123 @@
+<!--#include file="parti/negozio.inc"-->
+<%!
+var
+  Zona, Modo, Errore, Codice, Stato: string;
+  K, T, Supplemento, Totale, IdOrdine: Integer;
+  Italia, Basta: Boolean;
+%>
+<%
+  CaricaRighe;
+  if RigN = 0 then Response.Redirect('carrello.psp');
+  if Session['ck_ok'] <> '1' then Response.Redirect('checkout.psp');
+  Zona := ZonaDi(Session['ck_paese'], Session['ck_provincia']);
+  if Zona = '' then Response.Redirect('checkout.psp');
+  { prezzi e spedizione si ricalcolano qui dalla base: dalla sessione arrivano solo le scelte }
+  CaricaTariffe(Zona);
+  T := TariffaScelta;
+  if T < 0 then Response.Redirect('spedizione.psp');
+  Italia := (Zona = 'IT') or (Zona = 'IT-ISOLE');
+
+  Errore := '';
+  Modo := Request.Form('modo');
+  if InviatoConPost then
+  begin
+    ControllaToken;
+    if (Modo <> 'carta') and (Modo <> 'bonifico') and not ((Modo = 'contrassegno') and Italia and (TarCod[T] <> 'ritiro')) then
+      Errore := 'Scegli un modo di pagamento.'
+    else
+    begin
+      Supplemento := 0;
+      if Modo = 'contrassegno' then Supplemento := CONTRASSEGNO_CENT;
+      Totale := Subtotale + TarCosto[T] + Supplemento;
+      if Modo = 'carta' then Stato := 'pagato' else if Modo = 'bonifico' then Stato := 'in attesa del bonifico' else Stato := 'da pagare alla consegna';
+
+      DB.BeginTransaction(BASE);
+      { le giacenze scendono solo se bastano: due clienti non comprano lo stesso ultimo pezzo }
+      Basta := True;
+      for K := 0 to RigN - 1 do
+        if Basta then
+        begin
+          DB.Prepare(BASE, 'update prodotti set giacenza = giacenza - :q where id = :id and giacenza >= :q2');
+          DB.Param('q', RigQ[K]); DB.Param('q2', RigQ[K]); DB.Param('id', RigId[K]);
+          if DB.Execute <> 1 then Basta := False;
+        end;
+      if not Basta then
+      begin
+        DB.Rollback(BASE);
+        Session['avviso'] := 'Nel frattempo un prodotto del carrello è finito o ne resta meno: controlla le quantità.';
+        Response.Redirect('carrello.psp');
+      end;
+
+      DB.Prepare(BASE, 'insert into ordini (creato, stato, nome, cognome, email, telefono, indirizzo, cap, citta, provincia, paese, note, ' +
+        'spedizione, spedizione_cent, pagamento, supplemento_cent, merce_cent, totale_cent) values ' +
+        '(:creato, :stato, :nome, :cognome, :email, :telefono, :indirizzo, :cap, :citta, :provincia, :paese, :note, ' +
+        ':sped, :spedc, :pag, :supp, :merce, :tot)');
+      DB.Param('creato', FormatDateTime('yyyy-mm-dd hh:nn', Now));
+      DB.Param('stato', Stato);
+      DB.Param('nome', Session['ck_nome']);           DB.Param('cognome', Session['ck_cognome']);
+      DB.Param('email', Session['ck_email']);         DB.Param('telefono', Session['ck_telefono']);
+      DB.Param('indirizzo', Session['ck_indirizzo']); DB.Param('cap', Session['ck_cap']);
+      DB.Param('citta', Session['ck_citta']);         DB.Param('provincia', Session['ck_provincia']);
+      DB.Param('paese', Session['ck_paese']);         DB.Param('note', Session['ck_note']);
+      DB.Param('sped', TarNome[T]);                   DB.Param('spedc', TarCosto[T]);
+      DB.Param('pag', Modo);                          DB.Param('supp', Supplemento);
+      DB.Param('merce', Subtotale);                   DB.Param('tot', Totale);
+      DB.Execute;
+      DB.Prepare(BASE, 'select last_insert_rowid() as id');
+      IdOrdine := DB.FieldInt('id');
+      Codice := IntToStr(IdOrdine);
+      while Length(Codice) < 5 do Codice := '0' + Codice;
+      Codice := 'EM' + FormatDateTime('yyyy', Now) + '-' + Codice;
+      DB.Prepare(BASE, 'update ordini set codice = :c where id = :id');
+      DB.Param('c', Codice); DB.Param('id', IdOrdine);
+      DB.Execute;
+      for K := 0 to RigN - 1 do
+      begin
+        DB.Prepare(BASE, 'insert into ordini_righe (ordine_id, prodotto_id, nome, quanti, prezzo_cent) values (:o, :p, :n, :q, :c)');
+        DB.Param('o', IdOrdine); DB.Param('p', RigId[K]); DB.Param('n', RigNome[K]); DB.Param('q', RigQ[K]); DB.Param('c', RigPrezzo[K]);
+        DB.Execute;
+      end;
+      DB.Commit(BASE);
+
+      Session['carrello'] := '';
+      Session['sped'] := '';
+      Session['ordine'] := Codice;
+      Response.Redirect('grazie.psp?o=' + Server.URLEncode(Codice));
+    end;
+  end;
+  if Modo = '' then Modo := 'carta';
+  Titolo := 'Pagamento';
+%>
+<!--#include file="parti/testa.inc"-->
+<% Passi(4); %>
+<h1>Pagamento</h1>
+<% if Errore <> '' then begin %><p class="avviso"><%= H(Errore) %></p><% end; %>
+<div class="due">
+  <div class="riquadro">
+    <h2>Il tuo ordine</h2>
+    <table class="totali">
+<% for K := 0 to RigN - 1 do begin %>
+      <tr><th><%= RigQ[K] %> × <%= H(RigNome[K]) %></th><td class="num"><%= Euro(RigPrezzo[K] * RigQ[K]) %></td></tr>
+<% end; %>
+      <tr><th>Spedizione: <%= H(TarNome[T]) %></th><td class="num"><% if TarCosto[T] = 0 then Write('gratis') else Write(Euro(TarCosto[T])); %></td></tr>
+      <tr class="totale"><th>Totale</th><td class="num"><%= Euro(Subtotale + TarCosto[T]) %></td></tr>
+      <tr><th>di cui IVA <%= IVA %>%</th><td class="num"><%= Euro(IvaInclusa(Subtotale + TarCosto[T])) %></td></tr>
+    </table>
+    <p class="nota">Consegna a <%= H(Session['ck_nome'] + ' ' + Session['ck_cognome']) %>, <%= H(Session['ck_indirizzo']) %>,
+      <%= H(Session['ck_cap'] + ' ' + Session['ck_citta']) %>. <a href="spedizione.psp">Cambia spedizione</a></p>
+  </div>
+  <form class="modulo riquadro" method="post" action="pagamento.psp">
+    <%= CampoToken %>
+    <h2>Come vuoi pagare</h2>
+    <label class="opzione"><input type="radio" name="modo" value="carta"<% if Modo = 'carta' then Write(' checked'); %>>
+      <span><b>Carta di prova</b><br><small>Sito dimostrativo: non viene chiesto né addebitato nulla, l’ordine risulta pagato.</small></span></label>
+    <label class="opzione"><input type="radio" name="modo" value="bonifico"<% if Modo = 'bonifico' then Write(' checked'); %>>
+      <span><b>Bonifico bancario</b><br><small>Ricevi le coordinate nella pagina successiva; spediamo all’arrivo del bonifico.</small></span></label>
+<% if Italia and (TarCod[T] <> 'ritiro') then begin %>
+    <label class="opzione"><input type="radio" name="modo" value="contrassegno"<% if Modo = 'contrassegno' then Write(' checked'); %>>
+      <span><b>Contrassegno</b> — supplemento <%= Euro(CONTRASSEGNO_CENT) %><br><small>Paghi in contanti al corriere, alla consegna.</small></span></label>
+<% end; %>
+    <p><a class="bottone" href="spedizione.psp">← Spedizione</a> <button class="primario">Paga e concludi l’ordine</button></p>
+  </form>
+</div>
+<!--#include file="parti/piede.inc"-->

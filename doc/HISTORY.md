@@ -2,6 +2,43 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — primo sito vero: `examples/emporio`, un negozio sul modello di WooCommerce
+
+Richiesta dell'utente: catalogo, home (ultimi 5 arrivi, classifica dei 5 più venduti per categoria, 5
+offerte del mese), categorie in griglia 3 × 3 con paginazione, prodotto con foto, galleria ingrandibile,
+caratteristiche, carrello e lista dei desideri, carrello con costi, IVA e indicazioni di spedizione,
+checkout (dati, spedizione per zona geografica, pagamento), pagina di ringraziamento.
+
+- Fatto con sole pagine `.psp`, `pspd` standard e SQLite, senza toccare `src/`: 11 pagine, 3 file inclusi,
+  CSS e un piccolo JavaScript. `global.psp` crea le tabelle e 43 prodotti; le foto sono SVG disegnati da
+  `foto.psp`. Prezzi in centesimi IVA inclusa, mai tenuti in sessione; ordine creato in una transazione con
+  scarico delle giacenze condizionato (`where giacenza >= :q`); pagamento simulato, nessun dato di carta.
+- `prova.sh`: 40 controlli con `curl` su un acquisto completo (anche tariffe per Milano, Palermo, Francia,
+  Stati Uniti; token mancante; ordine non visibile a un altro visitatore). Verde sui due interpreti, in
+  integrazione continua, e con `heaptrc` (0 blocchi). Quasi tutto ha funzionato alla prima stesura: i
+  difetti trovati dalla prova erano due attese sbagliate e i due limiti qui sotto (decimali, nome doppio).
+- Misure (8 connessioni): home 3 500 richieste/s (7 query), categoria 5 700, prodotto 6 100, foto 7 900.
+- **Non verificato**: l'aspetto in un browser e il JavaScript della galleria (solo l'HTML è controllato).
+
+Che cosa è mancato o ha pesato, in ordine:
+
+1. **Il token dei moduli apre una sessione.** La pagina di prodotto ha due moduli, quindi ogni visita senza
+   cookie occupa una sessione: dopo 10 000 (misurato con `ab`) il tetto è raggiunto e ogni nuovo visitatore
+   riceve un errore finché le sessioni non scadono. Un motore di ricerca basta a provocarlo. Rimedio da
+   fare nel server: token che non occupa memoria (cookie casuale più firma).
+2. **Una sola istruzione SQL per volta.** Categorie e righe del carrello vanno prima copiate in array; il
+   carrello fa una query per riga.
+3. **Nessun codice comune automatico né indirizzi puliti**: ogni pagina include tre file e ripete i
+   controlli d'ingresso; gli indirizzi sono `categoria.psp?c=cucina`.
+4. **Funzioni che non ci sono**: numero casuale (il codice d'ordine è prevedibile, per questo la pagina di
+   ringraziamento lo accetta solo dalla sessione che ha ordinato); ultimo id inserito (usato
+   `last_insert_rowid()`, solo SQLite); importi con la virgola (`FormatFloat` usa il punto: `Euro` e
+   `InChili` scritte a mano); controlli dei campi (scritti a mano in `checkout.psp`); email di conferma.
+5. Interprete: una variabile locale con il nome di una funzione globale è «Duplicate identifier».
+6. Ha funzionato senza attriti: SQL solo con parametri anche per 300 righe di dati iniziali, record e array
+   dinamici, inclusioni con funzioni condivise, `Response.Status` 404 dentro una pagina normale, SVG da
+   una pagina.
+
 ## 2026-12-08 — oggetti del sito: richiesta, basi di dati, FastCGI, oggetti da oggetti
 
 Richiesta dell'utente: procedere con la voce rimasta in `NEXT_SESSION.md`; guardare Fano Framework.

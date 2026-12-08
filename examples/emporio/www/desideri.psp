@@ -1,0 +1,53 @@
+<!--#include file="parti/negozio.inc"-->
+<%! var Id, K: Integer; %>
+<%
+  if InviatoConPost then
+  begin
+    ControllaToken;
+    LeggiDesideri;
+    Id := StrToIntDef(Request.Form('id'), 0);
+    { si aggiunge solo un prodotto che esiste }
+    DB.Prepare(BASE, 'select id from prodotti where id = :id');
+    DB.Param('id', Id);
+    if not DB.EOF then
+    begin
+      if Request.Form('azione') = 'aggiungi' then DesideriCambia(Id, True)
+      else if Request.Form('azione') = 'togli' then DesideriCambia(Id, False);
+    end;
+    Response.Redirect('desideri.psp');
+  end;
+  Titolo := 'Lista dei desideri';
+%>
+<!--#include file="parti/testa.inc"-->
+<h1>Lista dei desideri</h1>
+<% if DesN = 0 then begin %>
+  <p>La lista è vuota. Nella pagina di un prodotto premi «Aggiungi alla lista dei desideri».</p>
+<% end else begin %>
+  <table class="righe">
+<% for K := 0 to DesN - 1 do begin
+     DB.Prepare(BASE, 'select p.nome, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
+     DB.Param('oggi', Oggi);
+     DB.Param('id', DesId[K]);
+     if not DB.EOF then begin %>
+    <tr>
+      <td><a href="prodotto.psp?id=<%= DesId[K] %>"><img src="foto.psp?p=<%= DesId[K] %>&amp;n=1" alt="" width="64" height="64"></a></td>
+      <td><a href="prodotto.psp?id=<%= DesId[K] %>"><%= H(DB.Field('nome')) %></a></td>
+      <td class="num"><%= Euro(DB.FieldInt('ora')) %></td>
+      <td>
+<% if DB.FieldInt('giacenza') > 0 then begin %>
+        <form method="post" action="carrello.psp"><%= CampoToken %>
+          <input type="hidden" name="azione" value="aggiungi"><input type="hidden" name="id" value="<%= DesId[K] %>"><input type="hidden" name="quanti" value="1">
+          <button class="primario">Nel carrello</button></form>
+<% end else begin %>
+        <span class="esaurito">Esaurito</span>
+<% end; %>
+      </td>
+      <td><form method="post" action="desideri.psp"><%= CampoToken %>
+          <input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= DesId[K] %>">
+          <button>Togli</button></form></td>
+    </tr>
+<%   end;
+   end; %>
+  </table>
+<% end; %>
+<!--#include file="parti/piede.inc"-->

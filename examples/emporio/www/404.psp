@@ -1,0 +1,6 @@
+<!--#include file="parti/negozio.inc"-->
+<% Titolo := 'Pagina non trovata'; %>
+<!--#include file="parti/testa.inc"-->
+<h1>Pagina non trovata</h1>
+<p>Questo indirizzo non porta da nessuna parte. <a href="index.psp">Torna alla home</a>.</p>
+<!--#include file="parti/piede.inc"-->

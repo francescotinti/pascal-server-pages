@@ -1,0 +1,82 @@
+<!--#include file="parti/negozio.inc"-->
+<%!
+var
+  Codice, Stato, Pagamento, Spedizione, Destinatario, Dove, Email, Creato: string;
+  IdOrdine, SpedCent, Supp, Merce, Totale: Integer;
+%>
+<%
+  { l'ordine si mostra solo a chi lo ha appena fatto: il codice da solo non basta }
+  Codice := Request.QueryString('o');
+  IdOrdine := 0;
+  if (Codice <> '') and (Codice = Session['ordine']) then
+  begin
+    DB.Prepare(BASE, 'select * from ordini where codice = :c');
+    DB.Param('c', Codice);
+    if not DB.EOF then
+    begin
+      IdOrdine := DB.FieldInt('id');
+      Stato := DB.Field('stato');             Pagamento := DB.Field('pagamento');
+      Spedizione := DB.Field('spedizione');   SpedCent := DB.FieldInt('spedizione_cent');
+      Supp := DB.FieldInt('supplemento_cent'); Merce := DB.FieldInt('merce_cent');
+      Totale := DB.FieldInt('totale_cent');   Email := DB.Field('email');
+      Creato := DB.Field('creato');
+      Destinatario := DB.Field('nome') + ' ' + DB.Field('cognome');
+      Dove := DB.Field('indirizzo') + ', ' + DB.Field('cap') + ' ' + DB.Field('citta') + ' ' + DB.Field('provincia') + ' (' + DB.Field('paese') + ')';
+    end;
+  end;
+  if IdOrdine = 0 then
+  begin
+    Response.Status := '404 Not Found';
+    Titolo := 'Ordine non trovato';
+  end
+  else
+    Titolo := 'Grazie!';
+%>
+<!--#include file="parti/testa.inc"-->
+<% if IdOrdine = 0 then begin %>
+  <h1>Ordine non trovato</h1>
+  <p>Questa pagina mostra l’ordine solo a chi lo ha appena concluso, dallo stesso browser. <a href="index.psp">Torna alla home</a>.</p>
+<% end else begin %>
+  <% Passi(5); %>
+  <h1>Grazie, <%= H(Session['ck_nome']) %>!</h1>
+  <p>Abbiamo ricevuto il tuo ordine <b><%= H(Codice) %></b> del <%= H(Creato) %>. Stato: <b><%= H(Stato) %></b>.</p>
+  <p class="nota">Sito dimostrativo: nessuna email viene inviata a <%= H(Email) %> e nulla viene spedito.</p>
+<% if Pagamento = 'bonifico' then begin %>
+  <div class="riquadro">
+    <h2>Coordinate per il bonifico</h2>
+    <p>Intestatario: Emporio (dimostrativo) · IBAN: IT00 X000 0000 0000 0000 0000 000 (finto)<br>
+      Importo: <b><%= Euro(Totale) %></b> · Causale: <b><%= H(Codice) %></b></p>
+  </div>
+<% end; %>
+  <div class="due">
+    <div class="riquadro">
+      <h2>Che cosa hai ordinato</h2>
+      <table class="totali">
+<%
+    DB.Prepare(BASE, 'select nome, quanti, prezzo_cent from ordini_righe where ordine_id = :o order by id');
+    DB.Param('o', IdOrdine);
+    while not DB.EOF do
+    begin
+%>
+        <tr><th><%= DB.FieldInt('quanti') %> × <%= H(DB.Field('nome')) %></th><td class="num"><%= Euro(DB.FieldInt('quanti') * DB.FieldInt('prezzo_cent')) %></td></tr>
+<%
+      DB.Next;
+    end;
+%>
+        <tr><th>Merce</th><td class="num"><%= Euro(Merce) %></td></tr>
+        <tr><th>Spedizione: <%= H(Spedizione) %></th><td class="num"><% if SpedCent = 0 then Write('gratis') else Write(Euro(SpedCent)); %></td></tr>
+<% if Supp > 0 then begin %>
+        <tr><th>Supplemento contrassegno</th><td class="num"><%= Euro(Supp) %></td></tr>
+<% end; %>
+        <tr class="totale"><th>Totale</th><td class="num"><%= Euro(Totale) %></td></tr>
+        <tr><th>di cui IVA <%= IVA %>%</th><td class="num"><%= Euro(IvaInclusa(Totale)) %></td></tr>
+      </table>
+    </div>
+    <div class="riquadro">
+      <h2>Dove arriva</h2>
+      <p><%= H(Destinatario) %><br><%= H(Dove) %></p>
+      <p><a class="bottone primario" href="index.psp">Continua a guardare</a></p>
+    </div>
+  </div>
+<% end; %>
+<!--#include file="parti/piede.inc"-->

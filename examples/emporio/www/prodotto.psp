@@ -1,0 +1,110 @@
+<!--#include file="parti/negozio.inc"-->
+<%!
+var
+  Id, Foto, K, Prezzo, Ora, Giacenza, IdCat: Integer;
+  Nome, Descr, AlFine, NomeCat, SlugCat: string;
+%>
+<%
+  Id := StrToIntDef(Request.QueryString('id'), 0);
+  Nome := '';
+  DB.Prepare(BASE, 'select p.nome, p.descrizione, p.prezzo, p.giacenza, p.offerta_al, p.categoria_id, c.nome as cat, c.slug, ' + PREZZO_ORA +
+    ' as ora from prodotti p join categorie c on c.id = p.categoria_id where p.id = :id');
+  DB.Param('oggi', Oggi);
+  DB.Param('id', Id);
+  if DB.EOF then
+  begin
+    Id := 0;
+    Response.Status := '404 Not Found';
+    Titolo := 'Prodotto non trovato';
+  end
+  else
+  begin
+    Nome := DB.Field('nome');
+    Descr := DB.Field('descrizione');
+    Prezzo := DB.FieldInt('prezzo');
+    Ora := DB.FieldInt('ora');
+    Giacenza := DB.FieldInt('giacenza');
+    AlFine := DB.Field('offerta_al');
+    NomeCat := DB.Field('cat');
+    SlugCat := DB.Field('slug');
+    Titolo := Nome;
+  end;
+  { senza JavaScript le miniature sono collegamenti a questa stessa pagina con un'altra foto }
+  Foto := StrToIntDef(Request.QueryString('foto'), 1);
+  if (Foto < 1) or (Foto > 4) then Foto := 1;
+%>
+<!--#include file="parti/testa.inc"-->
+<% if Id = 0 then begin %>
+  <h1>Prodotto non trovato</h1>
+  <p>Questo prodotto non è in catalogo. <a href="index.psp">Torna alla home</a>.</p>
+<% end else begin %>
+  <p class="briciole"><a href="index.psp">Home</a> › <a href="categoria.psp?c=<%= Server.URLEncode(SlugCat) %>"><%= H(NomeCat) %></a> › <%= H(Nome) %></p>
+  <article class="prodotto">
+    <div class="galleria">
+      <a id="grande" class="grande" href="foto.psp?p=<%= Id %>&amp;n=<%= Foto %>" title="Ingrandisci">
+        <img src="foto.psp?p=<%= Id %>&amp;n=<%= Foto %>" alt="<%= H(Nome) %>, foto <%= Foto %>" width="600" height="600">
+      </a>
+      <div class="miniature">
+<% for K := 1 to 4 do begin %>
+        <a href="prodotto.psp?id=<%= Id %>&amp;foto=<%= K %>" data-foto="foto.psp?p=<%= Id %>&amp;n=<%= K %>"<% if K = Foto then Write(' class="qui"'); %>>
+          <img src="foto.psp?p=<%= Id %>&amp;n=<%= K %>" alt="Foto <%= K %>" width="120" height="120"></a>
+<% end; %>
+      </div>
+    </div>
+    <div class="dati">
+      <h1><%= H(Nome) %></h1>
+<% if Ora < Prezzo then begin %>
+      <p class="prezzo grande-prezzo"><s><%= Euro(Prezzo) %></s> <b class="offerta"><%= Euro(Ora) %></b></p>
+      <p class="nota">Offerta del mese, fino al <%= H(Copy(AlFine, 9, 2) + '/' + Copy(AlFine, 6, 2) + '/' + Copy(AlFine, 1, 4)) %>.</p>
+<% end else begin %>
+      <p class="prezzo grande-prezzo"><%= Euro(Prezzo) %></p>
+<% end; %>
+      <p class="nota">IVA inclusa, spedizione esclusa.</p>
+      <p><%= H(Descr) %></p>
+<% if Giacenza > 5 then begin %>
+      <p class="disponibile">Disponibile</p>
+<% end else if Giacenza > 0 then begin %>
+      <p class="pochi">Ne restano <%= Giacenza %></p>
+<% end else begin %>
+      <p class="esaurito">Esaurito</p>
+<% end; %>
+      <div class="azioni">
+<% if Giacenza > 0 then begin %>
+        <form method="post" action="carrello.psp">
+          <%= CampoToken %>
+          <input type="hidden" name="azione" value="aggiungi">
+          <input type="hidden" name="id" value="<%= Id %>">
+          <label>Quantità <input type="number" name="quanti" value="1" min="1" max="<%= Giacenza %>"></label>
+          <button class="primario">Aggiungi al carrello</button>
+        </form>
+<% end; %>
+        <form method="post" action="desideri.psp">
+          <%= CampoToken %>
+          <input type="hidden" name="id" value="<%= Id %>">
+<% if NeiDesideri(Id) then begin %>
+          <input type="hidden" name="azione" value="togli">
+          <button>♥ Nella lista dei desideri (togli)</button>
+<% end else begin %>
+          <input type="hidden" name="azione" value="aggiungi">
+          <button>♡ Aggiungi alla lista dei desideri</button>
+<% end; %>
+        </form>
+      </div>
+      <h2>Caratteristiche</h2>
+      <table class="caratteristiche">
+<%
+    DB.Prepare(BASE, 'select nome, valore from caratteristiche where prodotto_id = :id order by ordine');
+    DB.Param('id', Id);
+    while not DB.EOF do
+    begin
+%>
+        <tr><th><%= H(DB.Field('nome')) %></th><td><%= H(DB.Field('valore')) %></td></tr>
+<%
+      DB.Next;
+    end;
+%>
+      </table>
+    </div>
+  </article>
+<% end; %>
+<!--#include file="parti/piede.inc"-->

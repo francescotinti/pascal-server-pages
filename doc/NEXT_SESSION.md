@@ -1,10 +1,18 @@
 # Prossime attività
 
-Aggiornato il 2026-12-08. Niente di aperto dalla sessione precedente. Da confermare con l'utente, in ordine:
+Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
 
 1. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
-2. Un primo sito vero scritto in PSP, per scoprire che cosa manca nell'uso reale.
+2. Mancanze trovate scrivendo `examples/emporio` (dettagli in `HISTORY.md`), in ordine di peso:
+   a. il token dei moduli apre una sessione a ogni visitatore: 10 000 visite senza cookie a una pagina di
+      prodotto esauriscono le sessioni e bloccano i nuovi visitatori (misurato). Serve un token che non
+      occupi memoria sul server (cookie firmato);
+   b. una sola istruzione SQL aperta per volta: cicli annidati solo passando per array;
+   c. indirizzi con parametri e codice comune prima di ogni pagina;
+   d. funzioni mancanti: numero casuale o identificativo non prevedibile, ultimo id inserito, importi e
+      decimali con la virgola, controlli dei campi dei moduli, invio di email.
+   Da fare anche: guardare il sito in un browser (aspetto e JavaScript non sono stati verificati).
 3. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 4. Dati: certificati client verso la base; basi in sola lettura.
 5. Cancellare ed elencare dalle pagine i file caricati.

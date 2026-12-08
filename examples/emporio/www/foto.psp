@@ -1,0 +1,39 @@
+<%!
+{ Le foto dei prodotti sono disegnate qui, come SVG, dal nome e dal colore del prodotto: il sito
+  dimostrativo non porta con sé file di immagini. p = prodotto, n = quale foto (1..4). }
+var Id, N: Integer; Nome, Colore: string;
+%><%
+  Id := StrToIntDef(Request.QueryString('p'), 0);
+  N := StrToIntDef(Request.QueryString('n'), 1);
+  if (N < 1) or (N > 4) then N := 1;
+  DB.Prepare('emporio', 'select nome, colore from prodotti where id = :id');
+  DB.Param('id', Id);
+  if DB.EOF then
+  begin
+    Response.Status := '404 Not Found';
+    Response.Finish;
+  end;
+  Nome := DB.Field('nome');
+  Colore := DB.Field('colore');
+  Response.ContentType := 'image/svg+xml';
+  Response.Expires := 60;
+%><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<rect width="600" height="600" fill="#f4f1ea"/>
+<% if N = 1 then begin %>
+<circle cx="300" cy="270" r="170" fill="<%= Server.HTMLEncode(Colore) %>"/>
+<circle cx="240" cy="210" r="46" fill="#ffffff" opacity="0.35"/>
+<% end else if N = 2 then begin %>
+<rect x="150" y="110" width="300" height="320" rx="36" fill="<%= Server.HTMLEncode(Colore) %>" transform="rotate(-8 300 270)"/>
+<rect x="190" y="150" width="90" height="240" rx="20" fill="#ffffff" opacity="0.25" transform="rotate(-8 300 270)"/>
+<% end else if N = 3 then begin %>
+<polygon points="300,90 480,430 120,430" fill="<%= Server.HTMLEncode(Colore) %>"/>
+<polygon points="300,190 390,400 210,400" fill="#ffffff" opacity="0.3"/>
+<% end else begin %>
+<rect x="60" y="100" width="480" height="340" fill="<%= Server.HTMLEncode(Colore) %>"/>
+<rect x="60" y="170" width="480" height="26" fill="#ffffff" opacity="0.35"/>
+<rect x="60" y="250" width="480" height="26" fill="#ffffff" opacity="0.35"/>
+<rect x="60" y="330" width="480" height="26" fill="#ffffff" opacity="0.35"/>
+<% end; %>
+<text x="300" y="520" text-anchor="middle" font-family="Georgia, serif" font-size="30" fill="#3a3630"><%= Server.HTMLEncode(Nome) %></text>
+<text x="300" y="560" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#8a8478">foto <%= N %> di 4</text>
+</svg>

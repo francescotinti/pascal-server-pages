@@ -78,3 +78,5 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/parti/testa.inc)" = 404
           kill -TERM %1
           wait %1
+      - name: Il sito d'esempio regge un acquisto completo
+        run: examples/emporio/prova.sh

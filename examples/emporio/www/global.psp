@@ -1,0 +1,187 @@
+<%!
+{ Eseguita una volta all'avvio del server: crea le tabelle se mancano e, se la base è vuota,
+  la riempie con un catalogo dimostrativo. A ogni avvio riporta a oggi le offerte e lo storico
+  di vendite dimostrativi, così la home ha sempre qualcosa da mostrare.
+  Nell'SQL non ci sono apici (il server li rifiuta): ogni valore è un parametro. }
+const
+  BASE = 'emporio';
+var
+  Cat, Ultimo, Demo, N, I: Integer;
+  Primo, UltimoDelMese: Double;
+
+procedure Sql(const S: string);
+begin
+  DB.Prepare(BASE, S);
+  DB.Execute;
+end;
+
+function UltimoId: Integer;
+begin
+  DB.Prepare(BASE, 'select last_insert_rowid() as id');
+  Result := DB.FieldInt('id');
+end;
+
+procedure Categoria(Ordine: Integer; const Slug, Nome, Descrizione: string);
+begin
+  DB.Prepare(BASE, 'insert into categorie (ordine, slug, nome, descrizione) values (:o, :s, :n, :d)');
+  DB.Param('o', Ordine); DB.Param('s', Slug); DB.Param('n', Nome); DB.Param('d', Descrizione);
+  DB.Execute;
+  Cat := UltimoId;
+end;
+
+procedure Dato(const Nome, Valore: string);
+begin
+  N := N + 1;
+  DB.Prepare(BASE, 'insert into caratteristiche (prodotto_id, ordine, nome, valore) values (:p, :o, :n, :v)');
+  DB.Param('p', Ultimo); DB.Param('o', N); DB.Param('n', Nome); DB.Param('v', Valore);
+  DB.Execute;
+end;
+
+{ Prezzo e Offerta in centesimi (Offerta 0 = nessuna); GiorniFa = da quanti giorni è arrivato. }
+procedure Prodotto(const Nome, Descrizione: string; Prezzo, Offerta, PesoG, Giacenza, GiorniFa: Integer;
+  const Colore, Materiale, Misure, Origine: string);
+begin
+  DB.Prepare(BASE, 'insert into prodotti (categoria_id, nome, descrizione, prezzo, prezzo_offerta, peso_g, giacenza, arrivato, colore) ' +
+    'values (:c, :n, :d, :p, :o, :g, :q, :a, :col)');
+  DB.Param('c', Cat); DB.Param('n', Nome); DB.Param('d', Descrizione); DB.Param('p', Prezzo);
+  if Offerta > 0 then DB.Param('o', Offerta) else DB.ParamNull('o');
+  DB.Param('g', PesoG); DB.Param('q', Giacenza);
+  DB.Param('a', FormatDateTime('yyyy-mm-dd', Now - GiorniFa));
+  DB.Param('col', Colore);
+  DB.Execute;
+  Ultimo := UltimoId;
+  N := 0;
+  Dato('Materiale', Materiale);
+  Dato('Misure', Misure);
+  if PesoG >= 1000 then Dato('Peso', IntToStr(PesoG div 1000) + ',' + IntToStr((PesoG mod 1000) div 100) + ' kg') else Dato('Peso', IntToStr(PesoG) + ' g');
+  Dato('Provenienza', Origine);
+  Dato('Garanzia', '2 anni');
+end;
+
+procedure Paese(const Codice, Nome, Zona: string);
+begin
+  DB.Prepare(BASE, 'insert into paesi (codice, nome, zona) values (:c, :n, :z)');
+  DB.Param('c', Codice); DB.Param('n', Nome); DB.Param('z', Zona);
+  DB.Execute;
+end;
+
+procedure Tariffa(const Zona, Codice, Nome, Descrizione: string; BaseCent, KgCent, GratisDa, Giorni: Integer);
+begin
+  DB.Prepare(BASE, 'insert into tariffe (zona, codice, nome, descrizione, base_cent, kg_cent, gratis_da_cent, giorni) values (:z, :c, :n, :d, :b, :k, :g, :t)');
+  DB.Param('z', Zona); DB.Param('c', Codice); DB.Param('n', Nome); DB.Param('d', Descrizione);
+  DB.Param('b', BaseCent); DB.Param('k', KgCent); DB.Param('g', GratisDa); DB.Param('t', Giorni);
+  DB.Execute;
+end;
+%><%
+  Sql('create table if not exists categorie (id integer primary key, ordine integer, slug text unique, nome text, descrizione text)');
+  Sql('create table if not exists prodotti (id integer primary key, categoria_id integer, nome text, descrizione text, ' +
+    'prezzo integer, prezzo_offerta integer, offerta_dal text, offerta_al text, peso_g integer, giacenza integer, arrivato text, colore text)');
+  Sql('create index if not exists prodotti_categoria on prodotti (categoria_id)');
+  Sql('create table if not exists caratteristiche (id integer primary key, prodotto_id integer, ordine integer, nome text, valore text)');
+  Sql('create index if not exists caratteristiche_prodotto on caratteristiche (prodotto_id)');
+  Sql('create table if not exists paesi (codice text primary key, nome text, zona text)');
+  Sql('create table if not exists tariffe (id integer primary key, zona text, codice text, nome text, descrizione text, ' +
+    'base_cent integer, kg_cent integer, gratis_da_cent integer, giorni integer)');
+  Sql('create table if not exists ordini (id integer primary key, codice text unique, creato text, stato text, ' +
+    'nome text, cognome text, email text, telefono text, indirizzo text, cap text, citta text, provincia text, paese text, note text, ' +
+    'spedizione text, spedizione_cent integer, pagamento text, supplemento_cent integer, merce_cent integer, totale_cent integer)');
+  Sql('create table if not exists ordini_righe (id integer primary key, ordine_id integer, prodotto_id integer, nome text, quanti integer, prezzo_cent integer)');
+  Sql('create index if not exists righe_ordine on ordini_righe (ordine_id)');
+
+  DB.Prepare(BASE, 'select count(*) as n from categorie');
+  if DB.FieldInt('n') = 0 then
+  begin
+    DB.BeginTransaction(BASE);
+
+    Categoria(1, 'cucina', 'Cucina', 'Pentole, utensili e tutto ciò che serve per cucinare e portare in tavola.');
+    Prodotto('Padella in ferro 28 cm', 'Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.', 5900, 0, 1900, 14, 3, '#3d3d3d', 'Ferro', '28 cm di diametro', 'Italia');
+    Prodotto('Tagliere in ulivo', 'Tagliere ricavato da un solo pezzo di legno di ulivo, con venature sempre diverse.', 3400, 2890, 900, 22, 9, '#b08552', 'Legno di ulivo', '35 × 20 × 2 cm', 'Italia');
+    Prodotto('Coltello da chef 20 cm', 'Lama forgiata in acciaio al carbonio, manico in noce. Affilato a mano.', 8900, 0, 220, 8, 15, '#7f8c8d', 'Acciaio al carbonio, noce', 'Lama 20 cm', 'Italia');
+    Prodotto('Moka in alluminio 3 tazze', 'La caffettiera di sempre, con valvola di sicurezza e manico che non scotta.', 2450, 0, 380, 40, 20, '#95a5a6', 'Alluminio', '3 tazze', 'Italia');
+    Prodotto('Mortaio in marmo', 'Mortaio in marmo di Carrara con pestello in legno, per pesto e spezie.', 4600, 3900, 3200, 6, 28, '#dfe6e9', 'Marmo di Carrara, faggio', '16 cm di diametro', 'Italia');
+    Prodotto('Set 6 bicchieri soffiati', 'Bicchieri in vetro soffiato a bocca, uno diverso dall’altro.', 3900, 0, 1300, 18, 35, '#74b9ff', 'Vetro soffiato', '25 cl ciascuno', 'Italia');
+    Prodotto('Grembiule in lino', 'Grembiule in lino lavato, con tasca davanti e lacci regolabili.', 3200, 0, 260, 30, 41, '#a29bfe', 'Lino', 'Taglia unica', 'Lituania');
+    Prodotto('Pentola in ghisa 4 litri', 'Pentola in ghisa smaltata per cotture lente, adatta anche al forno.', 12900, 10900, 4800, 5, 48, '#d63031', 'Ghisa smaltata', '4 litri, 24 cm', 'Francia');
+    Prodotto('Macinapepe in faggio', 'Macinino con meccanismo in ceramica regolabile.', 2800, 0, 310, 25, 55, '#e17055', 'Faggio, ceramica', '18 cm di altezza', 'Italia');
+    Prodotto('Strofinacci in cotone, 3 pezzi', 'Strofinacci a nido d’ape, assorbono molto e asciugano in fretta.', 1800, 0, 240, 60, 62, '#fdcb6e', 'Cotone', '50 × 70 cm', 'Portogallo');
+    Prodotto('Oliera in acciaio', 'Oliera con beccuccio salvagoccia, da mezzo litro.', 2200, 0, 290, 20, 70, '#b2bec3', 'Acciaio inox', '0,5 litri', 'Italia');
+    Prodotto('Mestoli in ciliegio, 4 pezzi', 'Quattro mestoli e spatole in ciliegio, levigati a mano.', 2600, 0, 330, 16, 78, '#c0835a', 'Legno di ciliegio', '30 cm', 'Italia');
+
+    Categoria(2, 'casa', 'Casa', 'Tessili, luci e oggetti per stare bene in casa.');
+    Prodotto('Coperta in lana merino', 'Coperta tessuta su telai tradizionali, calda e leggera.', 11900, 0, 1400, 9, 2, '#636e72', 'Lana merino', '130 × 180 cm', 'Italia');
+    Prodotto('Lampada da tavolo in ottone', 'Lampada orientabile con paralume in ottone spazzolato.', 14500, 12500, 1700, 4, 12, '#d4a017', 'Ottone', '42 cm di altezza', 'Italia');
+    Prodotto('Candela alla cera d’api', 'Candela colata a mano, brucia per circa quaranta ore.', 1600, 0, 400, 50, 18, '#f6c453', 'Cera d’api', '8 × 10 cm', 'Italia');
+    Prodotto('Cuscino in velluto', 'Cuscino sfoderabile in velluto di cotone, con imbottitura in piuma.', 3800, 0, 700, 24, 25, '#6c5ce7', 'Velluto di cotone', '45 × 45 cm', 'Italia');
+    Prodotto('Vaso in ceramica', 'Vaso tornito a mano con smalto opaco.', 4200, 3500, 1500, 11, 33, '#00b894', 'Ceramica', '26 cm di altezza', 'Italia');
+    Prodotto('Tappeto in juta', 'Tappeto intrecciato a mano, resistente e facile da pulire.', 8900, 0, 5200, 7, 44, '#c8a97e', 'Juta', '140 × 200 cm', 'India');
+    Prodotto('Specchio rotondo', 'Specchio con cornice sottile in ferro verniciato.', 7400, 0, 3900, 6, 52, '#2d3436', 'Vetro, ferro', '60 cm di diametro', 'Italia');
+    Prodotto('Cesto in vimini', 'Cesto con manici, per legna, giochi o biancheria.', 4500, 0, 1100, 13, 60, '#a47148', 'Vimini', '40 × 35 cm', 'Italia');
+    Prodotto('Orologio da parete', 'Orologio silenzioso con quadrante in betulla.', 5200, 0, 800, 10, 67, '#e6d3b3', 'Betulla', '30 cm di diametro', 'Italia');
+    Prodotto('Appendiabiti in rovere', 'Appendiabiti a parete con cinque pomoli.', 3600, 0, 950, 15, 74, '#9c6b3f', 'Rovere', '60 cm di lunghezza', 'Italia');
+    Prodotto('Portariviste in feltro', 'Portariviste pieghevole in feltro di lana.', 2900, 0, 600, 12, 81, '#81ecec', 'Feltro di lana', '35 × 30 cm', 'Germania');
+
+    Categoria(3, 'giardino', 'Giardino', 'Attrezzi e accessori per orto, balcone e giardino.');
+    Prodotto('Cesoie da potatura', 'Cesoie a lama passante in acciaio temprato, con ricambi disponibili.', 4200, 0, 260, 20, 1, '#27ae60', 'Acciaio temprato', '21 cm', 'Italia');
+    Prodotto('Annaffiatoio in zinco 9 litri', 'Annaffiatoio zincato con rosetta in ottone smontabile.', 3900, 3200, 1300, 9, 8, '#7f8fa6', 'Acciaio zincato', '9 litri', 'Italia');
+    Prodotto('Guanti in pelle', 'Guanti da giardino in pelle morbida, resistenti alle spine.', 2400, 0, 180, 35, 16, '#cd6133', 'Pelle', 'Taglie S, M, L', 'Italia');
+    Prodotto('Vanga forgiata', 'Vanga con lama forgiata e manico in frassino.', 6800, 0, 2100, 7, 23, '#2f3640', 'Acciaio, frassino', '110 cm', 'Italia');
+    Prodotto('Vaso in terracotta 30 cm', 'Vaso in terracotta dell’Impruneta, resiste al gelo.', 3300, 0, 5600, 14, 30, '#e58e26', 'Terracotta', '30 cm di diametro', 'Italia');
+    Prodotto('Semi di pomodoro antico', 'Bustina di semi di una varietà antica, non ibrida.', 350, 0, 10, 120, 38, '#e84118', 'Semi', '50 semi', 'Italia');
+    Prodotto('Amaca in cotone', 'Amaca intrecciata con barre in legno, per due persone.', 7900, 6500, 2400, 5, 46, '#f5cd79', 'Cotone, legno', '200 × 140 cm', 'Brasile');
+    Prodotto('Lanterna a olio', 'Lanterna antivento in metallo verniciato.', 2700, 0, 550, 18, 57, '#0097e6', 'Metallo, vetro', '25 cm di altezza', 'Germania');
+    Prodotto('Spago in canapa 100 m', 'Spago naturale per legature in orto e in giardino.', 600, 0, 200, 80, 65, '#d2b48c', 'Canapa', '100 metri', 'Italia');
+    Prodotto('Casetta per uccelli', 'Casetta nido in larice non trattato.', 2900, 0, 900, 12, 72, '#b97a57', 'Larice', '18 × 15 × 25 cm', 'Italia');
+
+    Categoria(4, 'cancelleria', 'Cancelleria', 'Carta, penne e oggetti da scrivania.');
+    Prodotto('Quaderno cucito a mano', 'Quaderno con copertina in cartone pressato e carta avorio.', 1400, 0, 250, 45, 4, '#34495e', 'Carta riciclata', 'A5, 96 pagine', 'Italia');
+    Prodotto('Penna stilografica', 'Stilografica in resina con pennino in acciaio, a cartuccia o a stantuffo.', 6900, 5900, 60, 10, 11, '#1e3799', 'Resina, acciaio', '13,5 cm', 'Italia');
+    Prodotto('Inchiostro blu notte 50 ml', 'Inchiostro per stilografica in boccetta di vetro.', 1300, 0, 180, 30, 19, '#0c2461', 'Inchiostro', '50 ml', 'Germania');
+    Prodotto('Matite in cedro, 12 pezzi', 'Matite HB in cedro profumato, non verniciate.', 900, 0, 90, 70, 27, '#e1b12c', 'Cedro, grafite', '17,5 cm', 'Italia');
+    Prodotto('Agenda settimanale', 'Agenda non datata con una settimana su due pagine.', 2200, 0, 320, 25, 36, '#8e44ad', 'Carta, tela', 'A5', 'Italia');
+    Prodotto('Portapenne in sughero', 'Portapenne tornito da un blocco di sughero.', 1500, 0, 120, 28, 43, '#c69c6d', 'Sughero', '9 × 10 cm', 'Portogallo');
+    Prodotto('Carta da lettere, 40 fogli', 'Fogli e buste in carta di cotone con filigrana.', 1900, 1500, 300, 16, 51, '#f8efba', 'Carta di cotone', 'A4', 'Italia');
+    Prodotto('Tagliacarte in ottone', 'Tagliacarte pieno, pesante il giusto.', 2100, 0, 140, 14, 59, '#b8860b', 'Ottone', '20 cm', 'Italia');
+    Prodotto('Righello in acciaio 30 cm', 'Righello inciso, con base antiscivolo.', 800, 0, 110, 50, 66, '#a4b0be', 'Acciaio inox', '30 cm', 'Italia');
+    Prodotto('Timbro con alfabeto', 'Set di lettere in gomma con tampone, in scatola di latta.', 1700, 0, 350, 20, 73, '#eb4d4b', 'Gomma, legno', '4 mm per lettera', 'Italia');
+
+    Paese('IT', 'Italia', 'IT');
+    Paese('FR', 'Francia', 'UE'); Paese('DE', 'Germania', 'UE'); Paese('ES', 'Spagna', 'UE');
+    Paese('AT', 'Austria', 'UE'); Paese('BE', 'Belgio', 'UE'); Paese('NL', 'Paesi Bassi', 'UE');
+    Paese('PT', 'Portogallo', 'UE'); Paese('IE', 'Irlanda', 'UE'); Paese('GR', 'Grecia', 'UE');
+    Paese('CH', 'Svizzera', 'MONDO'); Paese('GB', 'Regno Unito', 'MONDO'); Paese('US', 'Stati Uniti', 'MONDO');
+
+    Tariffa('IT', 'ritiro', 'Ritiro in negozio', 'Ritiri a Milano, in negozio, quando vuoi', 0, 0, 0, 1);
+    Tariffa('IT', 'standard', 'Corriere', 'Consegna a casa con corriere', 590, 100, 7900, 3);
+    Tariffa('IT', 'espresso', 'Corriere espresso', 'Consegna il giorno lavorativo successivo', 990, 150, 0, 1);
+    Tariffa('IT-ISOLE', 'standard', 'Corriere', 'Consegna a casa con corriere (Sicilia e Sardegna)', 890, 150, 11900, 5);
+    Tariffa('IT-ISOLE', 'espresso', 'Corriere espresso', 'Consegna in due giorni lavorativi', 1390, 200, 0, 2);
+    Tariffa('UE', 'standard', 'Corriere europeo', 'Consegna con corriere nell’Unione Europea', 1490, 200, 0, 6);
+    Tariffa('UE', 'espresso', 'Corriere europeo espresso', 'Consegna rapida nell’Unione Europea', 2490, 300, 0, 3);
+    Tariffa('MONDO', 'standard', 'Spedizione internazionale', 'Dazi e imposte del paese di arrivo a carico di chi riceve', 2990, 500, 0, 12);
+
+    { uno storico di vendite, per avere una classifica fin dal primo avvio }
+    DB.Prepare(BASE, 'insert into ordini (codice, creato, stato) values (:c, :d, :s)');
+    DB.Param('c', 'DEMO'); DB.Param('d', FormatDateTime('yyyy-mm-dd', Now)); DB.Param('s', 'demo');
+    DB.Execute;
+    Demo := UltimoId;
+    for I := 1 to Ultimo do
+    begin
+      DB.Prepare(BASE, 'insert into ordini_righe (ordine_id, prodotto_id, nome, quanti, prezzo_cent) values (:o, :p, :n, :q, 0)');
+      DB.Param('o', Demo); DB.Param('p', I); DB.Param('n', 'demo'); DB.Param('q', (I * 7) mod 11 + 1);
+      DB.Execute;
+    end;
+
+    DB.Commit(BASE);
+  end;
+
+  { le offerte dimostrative valgono sempre per il mese in corso }
+  Primo := ParseDateTime('yyyy-mm-dd', FormatDateTime('yyyy-mm', Now) + '-01');
+  UltimoDelMese := ParseDateTime('yyyy-mm-dd', FormatDateTime('yyyy-mm', Primo + 32) + '-01') - 1;
+  DB.Prepare(BASE, 'update prodotti set offerta_dal = :dal, offerta_al = :al where prezzo_offerta is not null');
+  DB.Param('dal', FormatDateTime('yyyy-mm-dd', Primo));
+  DB.Param('al', FormatDateTime('yyyy-mm-dd', UltimoDelMese));
+  DB.Execute;
+  DB.Prepare(BASE, 'update ordini set creato = :d where stato = :s');
+  DB.Param('d', FormatDateTime('yyyy-mm-dd', Now)); DB.Param('s', 'demo');
+  DB.Execute;
+%>
