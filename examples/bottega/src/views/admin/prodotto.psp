@@ -1,42 +1,75 @@
+<%! var Indice: Integer; Nuovo: Boolean; %>
+<% Nuovo := Modulo.Value('id') = 'nuovo'; %>
 <!--#include file="../parti/testa.inc"-->
 <!--#include file="../parti/admin.inc"-->
-<p class="briciole"><a href="admin/prodotti">Prodotti</a> › <%= Html(Scheda.Prodotto.Nome) %></p>
-<h1>Modifica prodotto</h1>
+<p class="briciole"><a href="admin/prodotti">Prodotti</a> › <%= Html(Sito.Titolo) %></p>
+<h1><% if Nuovo then Write('Nuovo prodotto') else Write('Modifica prodotto'); %></h1>
 <div class="due">
-  <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">
+  <form method="post" action="admin/prodotti/<%= Html(Modulo.Value('id')) %>">
     <% CampoToken; %>
     <% Campo('nome', 'Nome', 'text'); %>
+    <p class="campo"><label for="categoria">Categoria</label>
+      <select id="categoria" name="categoria">
+<% for Indice := 0 to Sito.Categorie - 1 do begin %>
+        <option value="<%= Sito.Categoria(Indice).Id %>"<% if IntToStr(Sito.Categoria(Indice).Id) = Modulo.Value('categoria') then Write(' selected'); %>><%= Html(Sito.Categoria(Indice).Nome) %></option>
+<% end; %>
+      </select>
+<% if Modulo.Error('categoria') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('categoria')) %></span><% end; %></p>
     <p class="campo"><label for="descrizione">Descrizione</label>
       <textarea id="descrizione" name="descrizione" rows="4"><%= Html(Modulo.Value('descrizione')) %></textarea>
 <% if Modulo.Error('descrizione') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('descrizione')) %></span><% end; %></p>
     <% Campo('prezzo', 'Prezzo di listino, in euro', 'text'); %>
     <% Campo('giacenza', 'Disponibili', 'number'); %>
-    <p><button class="primario">Salva</button> <a href="<%= Html(Scheda.Prodotto.Indirizzo) %>">Vedi nel negozio</a></p>
+    <% Campo('peso', 'Peso in grammi (per la spedizione)', 'number'); %>
+    <% Campo('colore', 'Colore della foto disegnata', 'color'); %>
+<% if Nuovo then begin %>
+    <p class="nota">Il prodotto nasce fuori vendita: dopo averlo creato aggiungi le foto e mettilo in vendita.</p>
+    <p><button class="primario">Crea</button></p>
+<% end else begin %>
+    <p class="campo"><label><input type="checkbox" name="in_vendita" value="1"<% if Modulo.Value('in_vendita') = '1' then Write(' checked'); %>> In vendita</label></p>
+    <p class="nota">Un prodotto non si cancella: tolto dalla vendita sparisce dal negozio e dai carrelli, ma gli ordini già fatti restano interi.</p>
+    <p><button class="primario">Salva</button>
+<%   if Modulo.Value('in_vendita') = '1' then begin %> <a href="<%= Html(Modulo.Value('indirizzo')) %>">Vedi nel negozio</a><% end; %></p>
+<% end; %>
   </form>
+<% if not Nuovo then begin %>
   <div class="riquadro">
     <h2>Foto</h2>
-    <p><img src="foto/<%= Scheda.Prodotto.Id %>/1" alt="Foto attuale di <%= Html(Scheda.Prodotto.Nome) %>" width="240" height="240"></p>
+<% if Scheda.QuanteFoto = 0 then begin %>
+    <p class="nota">Nessuna foto caricata: il negozio mostra quelle disegnate.</p>
+    <p><img src="foto/<%= Scheda.Prodotto.Id %>/1" alt="Foto disegnata di <%= Html(Scheda.Prodotto.Nome) %>" width="160" height="160"></p>
+<% end; %>
+<% for Indice := 1 to Scheda.QuanteFoto do begin %>
+    <form class="foto-admin" method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">
+      <% CampoToken; %>
+      <input type="hidden" name="posizione" value="<%= Indice %>">
+      <img src="foto/<%= Scheda.Prodotto.Id %>/<%= Indice %>/mini" alt="Foto <%= Indice %>" width="80" height="80">
+      <span class="nota"><% if Indice = 1 then Write('Prima: è quella di elenchi e carrello. '); %>Originale: <%= Html(Modulo.Value('originale-' + IntToStr(Indice))) %>.</span>
+      <span>
+<%   if Indice > 1 then begin %>        <button name="azione" value="foto-su" title="Sposta prima">↑</button><% end; %>
+<%   if Indice < Scheda.QuanteFoto then begin %>        <button name="azione" value="foto-giu" title="Sposta dopo">↓</button><% end; %>
+        <button name="azione" value="togli-foto">Togli</button>
+      </span>
+    </form>
+<% end; %>
+<% if Scheda.QuanteFoto < 8 then begin %>
     <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>" enctype="multipart/form-data">
       <% CampoToken; %>
       <input type="hidden" name="azione" value="foto">
-      <p class="campo"><label for="foto">Nuova foto (JPEG, PNG o WebP)</label>
+      <p class="campo"><label for="foto">Aggiungi una foto (JPEG, PNG o WebP)</label>
         <input type="file" id="foto" name="foto" accept="image/jpeg,image/png,image/webp" required></p>
-      <p class="nota">Il negozio mostra tre copie ridotte, senza i dati della fotocamera: miniatura e media quadrate (160 e 600 punti, ritagliate al centro), grande intera (1200). L’originale resta sul server, non visibile.</p>
+      <p class="nota">Il negozio mostra tre copie ridotte, senza i dati della fotocamera: miniatura e media quadrate (160 e 600 punti, ritagliate al centro), grande intera (1200). L’originale resta sul server, non visibile. Al massimo 8 foto.</p>
       <p><button>Carica</button></p>
     </form>
-<% if Modulo.Value('originale') <> '' then begin %>
+<% end; %>
+<% if Scheda.QuanteFoto > 0 then begin %>
     <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">
       <% CampoToken; %>
       <input type="hidden" name="azione" value="rigenera">
-      <p class="nota">Originale: <%= Html(Modulo.Value('originale')) %>.</p>
-      <p><button>Rifai le misure dall’originale</button></p>
+      <p><button>Rifai le misure dagli originali</button></p>
     </form>
 <% end; %>
-    <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">
-      <% CampoToken; %>
-      <input type="hidden" name="azione" value="togli-foto">
-      <p><button>Torna alla foto disegnata</button></p>
-    </form>
   </div>
+<% end; %>
 </div>
 <!--#include file="../parti/piede.inc"-->

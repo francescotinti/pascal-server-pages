@@ -8,7 +8,7 @@ unit BaseController;
 interface
 
 uses
-  SysUtils, pspbean, SitoModel, CategoriaDao, ProdottoDao, CarrelloDao, SpedizioneDao, OrdineDao;
+  SysUtils, pspbean, SitoModel, CategoriaDao, ProdottoDao, CarrelloDao, SpedizioneDao, OrdineDao, FotoDao;
 
 type
   { Ciò che fanno tutti: DAO, titolo e vista, errori della base. }
@@ -19,6 +19,7 @@ type
     FCarrelli: TCarrelloDao;
     FSpedizioni: TSpedizioneDao;
     FOrdini: TOrdineDao;
+    FFotografie: TFotoDao;
   protected
     { I DAO, creati al primo uso sulla base di dati di questa richiesta. }
     function Categorie: TCategoriaDao;
@@ -26,6 +27,7 @@ type
     function Carrelli: TCarrelloDao;
     function Spedizioni: TSpedizioneDao;
     function Ordini: TOrdineDao;
+    function Fotografie: TFotoDao;
     function Sito: TSito;
     function TestoCarrello: string;
     procedure Mostra(const Titolo, Vista: string);
@@ -33,15 +35,14 @@ type
     function Intero(const Nome: string; Predefinito: Integer): Integer;
     { Mette nel carrello al più la giacenza; restituisce un avviso da mostrare, o ''. }
     function Metti(Id, Quanti: Integer; Somma: Boolean): string;
-    { La foto caricata dall'amministrazione per quel prodotto, in una delle sue misure (mini,
-      media, grande): il nome del file ('' se non c'è, e allora vale quella disegnata), e
-      toglierla, in tutte le misure e con l'originale. }
-    function FotoCaricata(Id: Integer; const Taglia: string): string;
-    function TogliFoto(Id: Integer): Boolean;
-    { L'originale tenuto per quel prodotto ('' se non c'è), e le tre misure rifatte da lì: falso
-      se l'originale manca o non si legge, e allora le misure di prima restano. }
-    function OriginaleFoto(Id: Integer): string;
-    function RifaiFoto(Id: Integer): Boolean;
+    { Una foto caricata dall'amministrazione: il file della foto che il prodotto mostra in quella
+      posizione (da 1), in una delle misure (mini, media, grande); '' se non c'è. }
+    function FotoCaricata(ProdottoId, Posizione: Integer; const Taglia: string): string;
+    { Riscrive le tre misure di una foto dal suo originale: falso se l'originale manca o non si
+      legge, e allora le misure di prima restano. }
+    function RifaiFoto(FotoId: Integer): Boolean;
+    { Toglie una foto: le misure, l'originale e la riga. }
+    procedure TogliFoto(FotoId: Integer);
   public
     destructor Destroy; override;
     function OnError(E: Exception): Boolean; override;
@@ -59,6 +60,7 @@ begin
   FCarrelli.Free;
   FSpedizioni.Free;
   FOrdini.Free;
+  FFotografie.Free;
   inherited;
 end;
 
@@ -95,6 +97,13 @@ begin
   if FOrdini = nil then
     FOrdini := TOrdineDao.Create(Db);
   Result := FOrdini;
+end;
+
+function TBottegaController.Fotografie: TFotoDao;
+begin
+  if FFotografie = nil then
+    FFotografie := TFotoDao.Create(Db);
+  Result := FFotografie;
 end;
 
 function TBottegaController.Sito: TSito;
@@ -147,32 +156,28 @@ begin
     Result := StrToIntDef(Valore, Predefinito);
 end;
 
-function TBottegaController.FotoCaricata(Id: Integer; const Taglia: string): string;
+function TBottegaController.FotoCaricata(ProdottoId, Posizione: Integer; const Taglia: string): string;
+var
+  FotoId: Integer;
 begin
-  Result := NomeFoto(Id, TagliaFoto(Taglia));
+  Result := '';
+  FotoId := Fotografie.AllaPosizione(ProdottoId, Posizione);
+  if FotoId = 0 then
+    Exit;
+  Result := NomeFoto(FotoId, TagliaFoto(Taglia));
   if not UploadExists(Result) then
     Result := '';
 end;
 
-function TBottegaController.OriginaleFoto(Id: Integer): string;
-var
-  Indice: Integer;
-begin
-  Result := '';
-  for Indice := 0 to High(ESTENSIONI_FOTO) do
-    if UploadExists(NomeOriginale(Id, ESTENSIONI_FOTO[Indice])) then
-      Result := NomeOriginale(Id, ESTENSIONI_FOTO[Indice]);
-end;
-
-function TBottegaController.RifaiFoto(Id: Integer): Boolean;
+function TBottegaController.RifaiFoto(FotoId: Integer): Boolean;
 const
   PROVA = 'prova-foto.jpg';
 var
   Originale, Nome: string;
   Indice: Integer;
 begin
-  Originale := OriginaleFoto(Id);
-  if Originale = '' then
+  Originale := Fotografie.Originale(FotoId);
+  if (Originale = '') or not UploadExists(Originale) then
     Exit(False);
   { prima una prova: se l'originale non si legge, le misure di prima restano dove sono }
   DeleteUpload(PROVA);
@@ -182,7 +187,7 @@ begin
     Exit;
   for Indice := 0 to High(TAGLIE_FOTO) do
   begin
-    Nome := NomeFoto(Id, TAGLIE_FOTO[Indice]);
+    Nome := NomeFoto(FotoId, TAGLIE_FOTO[Indice]);
     DeleteUpload(Nome);
     if QUADRATE_FOTO[Indice] then
       Result := ResizeUploadCropped(Originale, Nome, LATI_FOTO[Indice], LATI_FOTO[Indice]) and Result
@@ -191,15 +196,17 @@ begin
   end;
 end;
 
-function TBottegaController.TogliFoto(Id: Integer): Boolean;
+procedure TBottegaController.TogliFoto(FotoId: Integer);
 var
+  Originale: string;
   Indice: Integer;
 begin
-  Result := False;
+  Originale := Fotografie.Originale(FotoId);
   for Indice := 0 to High(TAGLIE_FOTO) do
-    Result := DeleteUpload(NomeFoto(Id, TAGLIE_FOTO[Indice])) or Result;
-  for Indice := 0 to High(ESTENSIONI_FOTO) do
-    Result := DeleteUpload(NomeOriginale(Id, ESTENSIONI_FOTO[Indice])) or Result;
+    DeleteUpload(NomeFoto(FotoId, TAGLIE_FOTO[Indice]));
+  if Originale <> '' then
+    DeleteUpload(Originale);
+  Fotografie.Togli(FotoId);
 end;
 
 function TBottegaController.Metti(Id, Quanti: Integer; Somma: Boolean): string;

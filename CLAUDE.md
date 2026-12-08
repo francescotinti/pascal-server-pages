@@ -93,4 +93,6 @@ file; sua `prova.sh`) · `deploy/` servizio e nginx.
 - Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
 - Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
 - In `ab`, «Failed requests» su pagine di lunghezza variabile non sono errori: conta «Non-2xx responses».
+- Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
+  passalo come parametro.
 - Un difetto nuovo di fcl-web, SQLdb o Pascal Script va scritto in `doc/pascalscript.md` e nel codice.

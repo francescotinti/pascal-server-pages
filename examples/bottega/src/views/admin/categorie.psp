@@ -1,0 +1,35 @@
+<%! var Indice: Integer; %>
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Categorie</h1>
+<p class="nota">Nell’ordine in cui compaiono nel menu del negozio.</p>
+<table class="tabella">
+  <thead><tr><th>Categoria</th><th>Indirizzo</th><th class="numero">Prodotti</th><th></th></tr></thead>
+  <tbody>
+<% for Indice := 0 to Sito.Categorie - 1 do begin %>
+    <tr>
+      <td><a href="admin/categorie/<%= Sito.Categoria(Indice).Id %>"><%= Html(Sito.Categoria(Indice).Nome) %></a></td>
+      <td>/categoria/<%= Html(Sito.Categoria(Indice).Slug) %></td>
+      <td class="numero"><%= Html(Modulo.Value('prodotti-' + IntToStr(Sito.Categoria(Indice).Id))) %></td>
+      <td>
+        <form method="post" action="admin/categorie">
+          <% CampoToken; %>
+          <input type="hidden" name="id" value="<%= Sito.Categoria(Indice).Id %>">
+<%   if Indice > 0 then begin %>          <button name="azione" value="su" title="Sposta prima">↑</button><% end; %>
+<%   if Indice < Sito.Categorie - 1 then begin %>          <button name="azione" value="giu" title="Sposta dopo">↓</button><% end; %>
+        </form>
+      </td>
+    </tr>
+<% end; %>
+  </tbody>
+</table>
+<h2>Nuova categoria</h2>
+<form method="post" action="admin/categorie" class="stretto">
+  <% CampoToken; %>
+  <input type="hidden" name="azione" value="crea">
+  <% Campo('nome', 'Nome', 'text'); %>
+  <% Campo('slug', 'Indirizzo (vuoto: dal nome)', 'text'); %>
+  <% Campo('descrizione', 'Descrizione', 'text'); %>
+  <p><button class="primario">Crea</button></p>
+</form>
+<!--#include file="../parti/piede.inc"-->

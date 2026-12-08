@@ -1,0 +1,22 @@
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<p class="briciole"><a href="admin/categorie">Categorie</a> › <%= Html(Sito.Titolo) %></p>
+<h1><%= Html(Sito.Titolo) %></h1>
+<form method="post" action="admin/categorie/<%= Html(Modulo.Value('id')) %>" class="stretto">
+  <% CampoToken; %>
+  <% Campo('nome', 'Nome', 'text'); %>
+  <% Campo('slug', 'Indirizzo: /categoria/…', 'text'); %>
+  <p class="nota">Cambiandolo cambiano anche gli indirizzi dei suoi prodotti: quelli di prima rimandano ai nuovi, la pagina della categoria no.</p>
+  <% Campo('descrizione', 'Descrizione', 'text'); %>
+  <p><button class="primario">Salva</button> <a href="categoria/<%= Html(Modulo.Value('slug')) %>">Vedi nel negozio</a></p>
+</form>
+<form method="post" action="admin/categorie/<%= Html(Modulo.Value('id')) %>" class="stretto">
+  <% CampoToken; %>
+  <input type="hidden" name="azione" value="togli">
+<% if Modulo.Value('prodotti') = '0' then begin %>
+  <p><button>Togli la categoria</button> <span class="nota">È vuota.</span></p>
+<% end else begin %>
+  <p class="nota">Ha <%= Html(Modulo.Value('prodotti')) %> prodotti: si può togliere solo quando è vuota.</p>
+<% end; %>
+</form>
+<!--#include file="../parti/piede.inc"-->

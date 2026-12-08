@@ -1967,6 +1967,9 @@ begin
     Render('<%= UrlSlug(''Lampada da tavolo in ottone'') %>|<%= UrlSlug(''  Caffè & Tè — 100% '') %>|<%= UrlSlug(''Straße ŒUVRE Łódź'') %>|' +
       '<%= UrlSlug(''a/../b'') %>|<%= UrlSlug(''日本 !?'') %>|<%= UrlSlug(''--x--'') %>'));
   AssertEquals(80, Length(Render('<%= UrlSlug(StringOfChar(''a'', 300)) %>')));
+  { la stessa funzione, per i programmi compilati }
+  AssertEquals('caffe-te-100', PspUrlSlug('  Caffè & Tè — 100% '));
+  AssertEquals('', PspUrlSlug('日本 !?'));
   AssertEquals('si|no|no|no',
     Render('<%! procedure B(v: Boolean); begin if v then Write(''si'') else Write(''no''); end; %>' +
       '<% B(IsDate(''yyyy-mm-dd'', ''2026-02-28'')); %>|<% B(IsDate(''yyyy-mm-dd'', ''2026-02-30'')); %>|<% B(IsDate(''yyyy-mm-dd'', ''ieri'')); %>|<% B(IsDate(''yyyy-mm-dd'', '''')); %>'));

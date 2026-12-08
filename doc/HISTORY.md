@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — bottega: catalogo completo dall'amministrazione
+
+- Prima da `/admin` un prodotto si poteva solo modificare. Ora si crea (nasce fuori vendita), cambia
+  categoria, peso e colore, e si toglie dalla vendita. Non si cancella mai: gli ordini fatti lo nominano, e
+  un `delete` avrebbe lasciato righe orfane o costretto a un «cancellato» finto. Tutte le letture pubbliche
+  del DAO filtrano `in_vendita`; un prodotto tolto sparisce anche dai carrelli aperti.
+- Categorie dall'amministrazione; il loro slug non può essere `admin`, `carrello` e simili, perché
+  `/{cat}/{slug}` è l'ultimo modello e un prodotto finirebbe sotto un indirizzo già del sito.
+- Cambiando categoria (o slug della categoria) l'indirizzo ufficiale cambia: quello di prima rimanda con un
+  301 cercando il prodotto dal solo slug. La pagina `/categoria/vecchio-slug` invece dà 404.
+- Foto: fino a otto per prodotto, tabella `foto`. Il nome del file porta il numero della foto, non del
+  prodotto né la posizione: riordinare è scambiare due numeri nella base, senza toccare file.
+- Le foto col nome vecchio si convertono alla prima apertura di `/admin/prodotti` dopo l'avvio (una volta
+  per processo, due secondi per volta), tenendo l'originale dov'è.
+- Inciampo: `update … set indirizzo = :c || '/' || slug` è stato rifiutato dal motore («l'istruzione
+  contiene un apice»): la regola vale anche per i testi fissi, e la barra è diventata parte del parametro.
+- Non fatto: offerte e caratteristiche dall'amministrazione.
+- Verifiche: 103 test sui due interpreti, `prova.sh` della bottega da 124 a 148 controlli, heaptrc 0,
+  istantanee di prodotto e categorie.
+
 ## 2026-12-08 — indirizzo pubblico, sitemap, indirizzi ufficiali assoluti
 
 - Primo di quattro passi scelti dall'utente (poi: catalogo completo, registro delle azioni, recupero della

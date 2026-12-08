@@ -23,7 +23,7 @@ type
   private
     FProdotto: TProdotto;
     FDati: TStringList;
-    FFoto: Integer;
+    FFoto, FQuanteFoto: Integer;
     function GetDati: Integer;
   public
     constructor Create; override;
@@ -36,7 +36,9 @@ type
     function DatoNome(Indice: Integer): string;
     function DatoValore(Indice: Integer): string;
     property Dati: Integer read GetDati;
+    { la foto mostrata in grande (da 1) e quante ce ne sono: le caricate, o le quattro disegnate }
     property Foto: Integer read FFoto write FFoto;
+    property QuanteFoto: Integer read FQuanteFoto write FQuanteFoto;
   end;
 
 implementation

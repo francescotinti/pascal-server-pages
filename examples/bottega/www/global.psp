@@ -200,6 +200,18 @@ end;
     Sql('alter table prodotti add column slug text');
     Sql('alter table prodotti add column indirizzo text');
   end;
+  { Un prodotto non si cancella: si toglie dalla vendita. Quelli di prima sono tutti in vendita. }
+  DB.Prepare(BASE, 'select count(*) as n from pragma_table_info(:t) where name = :c');
+  DB.Param('t', 'prodotti'); DB.Param('c', 'in_vendita');
+  if DB.FieldInt('n') = 0 then
+  begin
+    Sql('alter table prodotti add column in_vendita integer');
+    Sql('update prodotti set in_vendita = 1');
+  end;
+  { Le foto caricate: una riga per foto, nell'ordine in cui il negozio le mostra. I file hanno il
+    numero della riga nel nome; originale è il file tenuto per rifare le misure. }
+  Sql('create table if not exists foto (id integer primary key, prodotto_id integer, ordine integer, originale text)');
+  Sql('create index if not exists foto_prodotto on foto (prodotto_id, ordine)');
   Sql('create unique index if not exists prodotti_slug on prodotti (slug)');
   DB.BeginTransaction(BASE);
   DB.Prepare(BASE, 'select p.id, p.nome, c.slug as cat from prodotti p join categorie c on c.id = p.categoria_id where p.slug is null order by p.id');

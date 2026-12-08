@@ -40,7 +40,7 @@ begin
       Quantita := StrToIntDef(Voci.ValueFromIndex[Indice], 0);
       if (Id <= 0) or (Quantita <= 0) then
         Continue;
-      Db.Prepare(BASE, 'select p.nome, p.indirizzo, p.peso_g, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
+      Db.Prepare(BASE, 'select p.nome, p.indirizzo, p.peso_g, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id and p.in_vendita = 1');
       Db.Param('oggi', Oggi);
       Db.Param('id', Id);
       if Db.EOF then

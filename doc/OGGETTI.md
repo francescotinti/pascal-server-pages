@@ -336,7 +336,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   `BOTTEGA_ADMIN_PASSWORD`, almeno 10 caratteri) quando la tabella è vuota; poi l'ambiente non conta più.
   Senza utenti e senza ambiente `/admin` dà 404. Parola dimenticata: un avvio con `BOTTEGA_ADMIN_RESET=1`
   e le due variabili ricrea quell'amministratore, o lo riporta attivo, con quella parola (poi va tolta).
-- **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti e foto,
+- **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti, categorie e foto,
   `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente
   dalla base a ogni richiesta (chi viene disattivato o cambia ruolo lo sente subito) e riempie l'oggetto
@@ -351,13 +351,25 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   nuova. Nessuno cambia il proprio ruolo né si disattiva. `/admin/profilo`: ognuno cambia la sua parola,
   dando quella attuale.
 - **Ordini e prodotti**: `TPspTable` per gli elenchi, `TPspForm` per la modifica, `Flash` per l'esito.
-- **Foto**: il tipo si legge dal file (`FileKind`), non da ciò che dichiara il browser. Si salva l'originale
-  (`originale-prodotto-7.jpg`: nessun indirizzo lo serve, ha ancora i dati della fotocamera) e da lì
-  `RifaiFoto` scrive tre misure, sempre JPEG: miniatura e media quadrate, ritagliate al centro
-  (`ResizeUploadCropped`, 160 e 600 punti), grande intera (`ResizeUpload`, 1200). Prima una prova di
-  lettura, così una foto rotta non cancella quella di prima. «Rifai le misure» sul prodotto e «Rifai le
-  misure di tutte le foto» nell'elenco ripetono lo stesso percorso dagli originali; il secondo lavora due
-  secondi per richiesta e propone di continuare. `/foto/{id}/{n}/{taglia}` manda la misura chiesta.
+- **Foto**: fino a otto per prodotto, una riga ciascuna nella tabella `foto` (`FotoDao`: quali, in che ordine,
+  da quale originale). Il tipo si legge dal file (`FileKind`), non da ciò che dichiara il browser. Si salva
+  l'originale (`originale-foto-12.jpg`: nessun indirizzo lo serve, ha ancora i dati della fotocamera) e da lì
+  `RifaiFoto` scrive tre misure, sempre JPEG (`foto-12-mini.jpg`…): miniatura e media quadrate, ritagliate al
+  centro (160 e 600 punti), grande intera (1200). Il numero nel nome è quello della foto, non del prodotto:
+  spostarla o toglierla non rinomina nulla. `/foto/{id}/{n}/{taglia}` manda la foto che il prodotto ha in
+  posizione `n`; senza foto caricate valgono le quattro disegnate. «Rifai le misure» ripete lo stesso percorso
+  dagli originali, per un prodotto o per tutti (due secondi per richiesta, poi propone di continuare). Le foto
+  di quando ce n'era una sola per prodotto (`originale-prodotto-7.*`) si convertono alla prima apertura di
+  `/admin/prodotti` dopo l'avvio.
+- **Catalogo** (ruolo `catalogo`): `/admin/prodotti/nuovo` crea un prodotto, che nasce fuori vendita;
+  `/admin/categorie` crea, rinomina, riordina e toglie (solo se vuote) le categorie. Un prodotto non si
+  cancella: `in_vendita = 0` lo toglie da negozio, listino, sitemap e carrelli (ogni lettura pubblica di
+  `ProdottoDao` filtra `IN_VENDITA`; l'amministrazione usa `PerAmministrazione` e `Listino(…, True)`), mentre gli
+  ordini fatti restano interi perché le loro righe hanno nome e prezzo propri. L'indirizzo ufficiale
+  (`categoria/slug`) si riscrive quando il prodotto cambia categoria o la categoria cambia slug
+  (`RiscriviIndirizzi`); l'indirizzo di prima rimanda con un 301. Lo slug di una categoria non può essere una
+  parola che il sito usa come primo pezzo (`SlugCategoriaValido`). `PspUrlSlug` (unità `pspengine`) è
+  l'`UrlSlug` delle pagine, per i programmi compilati.
 
 ### Per chi viene da Spring MVC
 

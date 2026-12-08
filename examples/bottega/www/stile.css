@@ -83,3 +83,8 @@ input[type=number] { width: 4.5rem; }
 .stretto { max-width: 24rem; }
 .admin .chi { margin-left: auto; color: var(--tenue); font-size: .9rem; }
 .admin .chi + form { margin-left: 0; }
+
+/* amministrazione: le foto di un prodotto, una per riga, e un collegamento che sembra un pulsante */
+.foto-admin { display: flex; align-items: center; gap: .75rem; padding: .4rem 0; border-bottom: 1px solid var(--riga); }
+.foto-admin .nota { flex: 1; }
+a.bottone { display: inline-block; padding: .35rem .8rem; border: 1px solid var(--riga); border-radius: 4px; background: #fff; text-decoration: none; }

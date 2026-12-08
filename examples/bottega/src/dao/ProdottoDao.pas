@@ -23,6 +23,13 @@ type
     { Il prodotto col numero Id, oppure con quello slug (e, se data, in quella categoria); nil se
       non c'è. L'oggetto è di chi chiama. }
     function Trova(Id: Integer; const Slug, CategoriaSlug: string): TProdotto;
+    { Per l'amministrazione: anche se è fuori vendita. }
+    function PerAmministrazione(Id: Integer): TProdotto;
+    { Un prodotto nuovo, fuori vendita: restituisce il suo numero. Lo slug proposto (dal nome)
+      diventa unico aggiungendo il numero, se serve. }
+    function Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Integer): Integer;
+    { Dopo che una categoria ha cambiato slug: gli indirizzi ufficiali dei suoi prodotti. }
+    procedure RiscriviIndirizzi(CategoriaId: Integer);
     procedure Arrivi(Elenco: TElenco; Quanti: Integer);
     procedure Offerte(Elenco: TElenco; Quanti: Integer);
     { I più venduti della categoria negli ultimi trenta giorni. }
@@ -35,12 +42,13 @@ type
     function PerFoto(Id: Integer; out Nome, Colore: string): Boolean;
     { Il listino: tutti i prodotti, ordinati per una delle colonne nome, categoria, prezzo,
       giacenza (ogni altra parola diventa nome). }
-    function Quanti: Integer;
+    function Quanti(AncheFuoriVendita: Boolean = False): Integer;
+    function DellaCategoria(CategoriaId: Integer): Integer;
     { L'id più alto: per scorrere tutti i prodotti. }
     function UltimoId: Integer;
     { Per l'amministrazione. L'indirizzo ufficiale del prodotto non cambia col nome. }
-    function Aggiorna(Id: Integer; const Nome, Descrizione: string; Prezzo, Giacenza: Integer): Boolean;
-    procedure Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer; Elenco: TElenco);
+    function Aggiorna(Id: Integer; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Integer; InVendita: Boolean): Boolean;
+    procedure Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer; Elenco: TElenco; AncheFuoriVendita: Boolean = False);
   end;
 
 implementation
@@ -50,8 +58,10 @@ uses
 
 const
   SELEZIONE = 'select p.id, p.nome, p.descrizione, p.prezzo, p.peso_g, p.giacenza, p.indirizzo, p.offerta_al as offerta_fino_al, ' +
-    'c.nome as categoria, c.slug as categoria_slug, ' + PREZZO_ORA + ' as prezzo_attuale ';
+    'p.categoria_id, p.colore, p.in_vendita, c.nome as categoria, c.slug as categoria_slug, ' + PREZZO_ORA + ' as prezzo_attuale ';
   DA_PRODOTTI = 'from prodotti p join categorie c on c.id = p.categoria_id ';
+  { ciò che il negozio mostra: tutte le letture pubbliche lo mettono nel where }
+  IN_VENDITA = 'p.in_vendita = 1 ';
 
 { Le colonne hanno il nome delle proprietà di TProdotto (peso_g → PesoG, prezzo_attuale →
   PrezzoAttuale, venduti quando c'è): le assegna MapRow. }
@@ -77,17 +87,17 @@ begin
   Result := nil;
   if Slug = '' then
   begin
-    Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.id = :id');
+    Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.id = :id and ' + IN_VENDITA);
     Db.Param('id', Id);
   end
   else if CategoriaSlug = '' then
   begin
-    Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.slug = :s');
+    Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.slug = :s and ' + IN_VENDITA);
     Db.Param('s', Slug);
   end
   else
   begin
-    Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.slug = :s and c.slug = :c');
+    Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.slug = :s and c.slug = :c and ' + IN_VENDITA);
     Db.Param('s', Slug);
     Db.Param('c', CategoriaSlug);
   end;
@@ -98,7 +108,7 @@ end;
 
 procedure TProdottoDao.Arrivi(Elenco: TElenco; Quanti: Integer);
 begin
-  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'order by p.arrivato desc, p.id desc limit :n');
+  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where ' + IN_VENDITA + 'order by p.arrivato desc, p.id desc limit :n');
   Db.Param('oggi', Oggi);
   Db.Param('n', Quanti);
   Raccogli(Elenco, False);
@@ -107,7 +117,7 @@ end;
 procedure TProdottoDao.Offerte(Elenco: TElenco; Quanti: Integer);
 begin
   Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI +
-    'where p.prezzo_offerta is not null and :oggi2 between p.offerta_dal and p.offerta_al ' +
+    'where ' + IN_VENDITA + 'and p.prezzo_offerta is not null and :oggi2 between p.offerta_dal and p.offerta_al ' +
     'order by (p.prezzo - p.prezzo_offerta) * 100 / p.prezzo desc, p.id limit :n');
   Db.Param('oggi', Oggi);
   Db.Param('oggi2', Oggi);
@@ -120,7 +130,7 @@ begin
   Db.Prepare(BASE, SELEZIONE + ', sum(r.quanti) as venduti ' +
     'from ordini_righe r join ordini o on o.id = r.ordine_id join prodotti p on p.id = r.prodotto_id ' +
     'join categorie c on c.id = p.categoria_id ' +
-    'where p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit :n');
+    'where ' + IN_VENDITA + 'and p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit :n');
   Db.Param('oggi', Oggi);
   Db.Param('c', Categoria);
   Db.Param('da', FormatDateTime('yyyy-mm-dd', Now - 30));
@@ -144,10 +154,10 @@ begin
     Ordine := 'novita';
     Ordinamento := 'p.arrivato desc, p.id desc';
   end;
-  Db.Prepare(BASE, 'select count(*) as n from prodotti where categoria_id = :c');
+  Db.Prepare(BASE, 'select count(*) as n from prodotti p where p.categoria_id = :c and ' + IN_VENDITA);
   Db.Param('c', Categoria);
   Elenco.ImpostaPagine(Db.FieldInt('n'), Pagina);
-  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.categoria_id = :c order by ' + Ordinamento + ' limit :n offset :da');
+  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.categoria_id = :c and ' + IN_VENDITA + 'order by ' + Ordinamento + ' limit :n offset :da');
   Db.Param('oggi', Oggi);
   Db.Param('c', Categoria);
   Db.Param('n', PER_PAGINA);
@@ -181,15 +191,89 @@ begin
   end;
 end;
 
-function TProdottoDao.Aggiorna(Id: Integer; const Nome, Descrizione: string; Prezzo, Giacenza: Integer): Boolean;
+function TProdottoDao.PerAmministrazione(Id: Integer): TProdotto;
 begin
-  Db.Prepare(BASE, 'update prodotti set nome = :n, descrizione = :d, prezzo = :p, giacenza = :g where id = :id');
+  Result := nil;
+  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.id = :id');
+  Db.Param('id', Id);
+  Db.Param('oggi', Oggi);
+  if not Db.EOF then
+    Result := Leggi(False);
+end;
+
+function TProdottoDao.Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Integer): Integer;
+var
+  Slug: string;
+begin
+  Db.Prepare(BASE, 'insert into prodotti (categoria_id, nome, descrizione, prezzo, peso_g, giacenza, arrivato, colore, in_vendita) ' +
+    'values (:c, :n, :d, :p, :peso, :g, :oggi, :colore, 0)');
+  Db.Param('c', CategoriaId);
   Db.Param('n', Nome);
   Db.Param('d', Descrizione);
   Db.Param('p', Prezzo);
+  Db.Param('peso', PesoG);
   Db.Param('g', Giacenza);
+  Db.Param('oggi', Oggi);
+  Db.Param('colore', Colore);
+  Db.Execute;
+  Result := Db.LastId(BASE);
+  { lo slug è unico: se il nome ne dà uno già preso, o nessuno, entra il numero del prodotto }
+  Slug := SlugProposto;
+  if Slug = '' then
+    Slug := 'prodotto-' + IntToStr(Result)
+  else
+  begin
+    Db.Prepare(BASE, 'select count(*) as n from prodotti where slug = :s');
+    Db.Param('s', Slug);
+    if Db.FieldInt('n') > 0 then
+      Slug := Slug + '-' + IntToStr(Result);
+  end;
+  Db.Prepare(BASE, 'update prodotti set slug = :s where id = :id');
+  Db.Param('s', Slug);
+  Db.Param('id', Result);
+  Db.Execute;
+  RiscriviIndirizzi(CategoriaId);
+end;
+
+procedure TProdottoDao.RiscriviIndirizzi(CategoriaId: Integer);
+var
+  SlugCategoria: string;
+begin
+  Db.Prepare(BASE, 'select slug from categorie where id = :c');
+  Db.Param('c', CategoriaId);
+  if Db.EOF then
+    Exit;
+  SlugCategoria := Db.Field('slug');
+  { niente testi fissi nell'istruzione: anche la barra arriva come parametro }
+  Db.Prepare(BASE, 'update prodotti set indirizzo = :prefisso || slug where categoria_id = :id and slug is not null');
+  Db.Param('prefisso', SlugCategoria + '/');
+  Db.Param('id', CategoriaId);
+  Db.Execute;
+end;
+
+function TProdottoDao.Aggiorna(Id: Integer; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Integer; InVendita: Boolean): Boolean;
+begin
+  Db.Prepare(BASE, 'update prodotti set nome = :n, descrizione = :d, colore = :colore, categoria_id = :c, prezzo = :p, ' +
+    'giacenza = :g, peso_g = :peso, in_vendita = :v where id = :id');
+  Db.Param('n', Nome);
+  Db.Param('d', Descrizione);
+  Db.Param('colore', Colore);
+  Db.Param('c', CategoriaId);
+  Db.Param('p', Prezzo);
+  Db.Param('g', Giacenza);
+  Db.Param('peso', PesoG);
+  Db.Param('v', Ord(InVendita));
   Db.Param('id', Id);
   Result := Db.Execute = 1;
+  { l'indirizzo ufficiale comincia con la categoria: se è cambiata, cambia anche lui }
+  RiscriviIndirizzi(CategoriaId);
+end;
+
+function TProdottoDao.DellaCategoria(CategoriaId: Integer): Integer;
+begin
+  Db.Prepare(BASE, 'select count(*) as n from prodotti where categoria_id = :c');
+  Db.Param('c', CategoriaId);
+  Result := Db.FieldInt('n');
 end;
 
 function TProdottoDao.UltimoId: Integer;
@@ -198,16 +282,24 @@ begin
   Result := Db.FieldInt('n');
 end;
 
-function TProdottoDao.Quanti: Integer;
+function TProdottoDao.Quanti(AncheFuoriVendita: Boolean = False): Integer;
 begin
-  Db.Prepare(BASE, 'select count(*) as n from prodotti');
+  if AncheFuoriVendita then
+    Db.Prepare(BASE, 'select count(*) as n from prodotti')
+  else
+    Db.Prepare(BASE, 'select count(*) as n from prodotti p where ' + IN_VENDITA);
   Result := Db.FieldInt('n');
 end;
 
-procedure TProdottoDao.Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer; Elenco: TElenco);
+procedure TProdottoDao.Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer; Elenco: TElenco;
+  AncheFuoriVendita: Boolean = False);
 var
-  Verso, Ordinamento: string;
+  Verso, Ordinamento, Quali: string;
 begin
+  if AncheFuoriVendita then
+    Quali := ''
+  else
+    Quali := 'where ' + IN_VENDITA;
   if Discendente then
     Verso := ' desc'
   else
@@ -221,7 +313,7 @@ begin
     Ordinamento := 'p.giacenza' + Verso
   else
     Ordinamento := 'p.nome' + Verso;
-  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'order by ' + Ordinamento + ', p.id limit :n offset :da');
+  Db.Prepare(BASE, SELEZIONE + DA_PRODOTTI + Quali + 'order by ' + Ordinamento + ', p.id limit :n offset :da');
   Db.Param('oggi', Oggi);
   Db.Param('n', Righe);
   Db.Param('da', Salta);

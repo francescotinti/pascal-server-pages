@@ -19,6 +19,8 @@ const
   { le misure in cui si salva una foto caricata: nome e lato più lungo, in punti }
   TAGLIE_FOTO: array[0..2] of string = ('mini', 'media', 'grande');
   LATI_FOTO: array[0..2] of Integer = (160, 600, 1200);
+  { quante foto può avere un prodotto }
+  FOTO_MASSIME = 8;
   { miniatura e media sono quadrate, ritagliate al centro; la grande mostra la foto intera }
   QUADRATE_FOTO: array[0..2] of Boolean = (True, True, False);
   { i tipi accettati, come li riconosce il motore dal contenuto, e l'estensione dell'originale }
@@ -26,7 +28,7 @@ const
   ESTENSIONI_FOTO: array[0..2] of string = ('.jpg', '.png', '.webp');
   { chi può entrare nell'area riservata, e che cosa vede }
   RUOLI: array[0..2] of string = ('amministratore', 'catalogo', 'ordini');
-  DESCRIZIONI_RUOLI: array[0..2] of string = ('tutto, utenti compresi', 'prodotti e foto', 'gli ordini dei clienti');
+  DESCRIZIONI_RUOLI: array[0..2] of string = ('tutto, utenti compresi', 'prodotti, categorie e foto', 'gli ordini dei clienti');
   PAROLA_MINIMA = 10;
   { gli stati che un ordine può avere, per chi amministra }
   STATI_ORDINE: array[0..4] of string = ('pagato', 'in attesa del bonifico', 'da pagare alla consegna',
@@ -47,8 +49,16 @@ function EuroSemplice(Centesimi: Integer): string;
 { «12», «12,5», «12,50» o «12.50» → 1200, 1250, 1250, 1250. Falso se non è un importo. }
 function EuroInCentesimi(const Testo: string; out Centesimi: Integer): Boolean;
 { Una foto caricata si salva in tre misure, sempre JPEG: il nome del file di una misura
-  ('prodotto-7-media.jpg'), e la misura valida più vicina a una parola qualsiasi. }
+  ('foto-12-media.jpg': il numero è quello della foto, non del prodotto), e la misura valida più vicina a una parola qualsiasi. }
 function NomeFoto(Id: Integer; const Taglia: string): string;
+{ I nomi di prima, quando ogni prodotto aveva una foto sola: servono a convertire quelle già caricate. }
+function NomeFotoVecchia(ProdottoId: Integer; const Taglia: string): string;
+function NomeOriginaleVecchio(ProdottoId: Integer; const Estensione: string): string;
+{ Il pezzo d'indirizzo di una categoria: da 2 a 40 fra minuscole, cifre e trattini, non in testa
+  né in coda, e diverso dalle parole che il sito usa già come primo pezzo (admin, carrello…). }
+function SlugCategoriaValido(const Slug: string): Boolean;
+{ #rrggbb }
+function ColoreValido(const Colore: string): Boolean;
 function TagliaFoto(const Parola: string): string;
 { Il file caricato, tenuto così com'è per poter rifare le misure: non viene mai servito.
   L'estensione viene dal tipo vero del file ('' se non è fra quelli accettati). }
@@ -88,7 +98,7 @@ begin
   else if (Ruolo = 'amministratore') or (Zona = 'profilo') or (Zona = 'esci') then
     Result := True
   else if Ruolo = 'catalogo' then
-    Result := Zona = 'prodotti'
+    Result := (Zona = 'prodotti') or (Zona = 'categorie')
   else
     Result := Zona = 'ordini';
 end;
@@ -151,12 +161,49 @@ end;
 
 function NomeFoto(Id: Integer; const Taglia: string): string;
 begin
-  Result := 'prodotto-' + IntToStr(Id) + '-' + Taglia + '.jpg';
+  Result := 'foto-' + IntToStr(Id) + '-' + Taglia + '.jpg';
+end;
+
+function NomeFotoVecchia(ProdottoId: Integer; const Taglia: string): string;
+begin
+  Result := 'prodotto-' + IntToStr(ProdottoId) + '-' + Taglia + '.jpg';
+end;
+
+function NomeOriginaleVecchio(ProdottoId: Integer; const Estensione: string): string;
+begin
+  Result := 'originale-prodotto-' + IntToStr(ProdottoId) + Estensione;
+end;
+
+function SlugCategoriaValido(const Slug: string): Boolean;
+const
+  RISERVATI: array[0..11] of string = ('admin', 'api', 'carrello', 'categoria', 'checkout', 'conferma',
+    'foto', 'grazie', 'listino', 'prodotto', 'robots', 'sitemap');
+var
+  Indice: Integer;
+begin
+  Result := (Length(Slug) >= 2) and (Length(Slug) <= 40) and (Slug[1] <> '-') and (Slug[Length(Slug)] <> '-');
+  for Indice := 1 to Length(Slug) do
+    if not (Slug[Indice] in ['a'..'z', '0'..'9', '-']) then
+      Result := False;
+  for Indice := 0 to High(RISERVATI) do
+    if Slug = RISERVATI[Indice] then
+      Result := False;
+end;
+
+function ColoreValido(const Colore: string): Boolean;
+var
+  Indice: Integer;
+begin
+  Result := (Length(Colore) = 7) and (Colore[1] = '#');
+  if Result then
+    for Indice := 2 to 7 do
+      if not (Colore[Indice] in ['0'..'9', 'a'..'f', 'A'..'F']) then
+        Result := False;
 end;
 
 function NomeOriginale(Id: Integer; const Estensione: string): string;
 begin
-  Result := 'originale-prodotto-' + IntToStr(Id) + Estensione;
+  Result := 'originale-foto-' + IntToStr(Id) + Estensione;
 end;
 
 function EstensioneFoto(const Tipo: string): string;

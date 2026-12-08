@@ -10,7 +10,8 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
 3. Bottega: utenti e ruoli (`/admin/utenti`, `/admin/profilo`) verificati solo con `prova.sh` e istantanee:
    provarli a mano. Foto: provare a mano con foto vere di telefono
-   (orientamento, colori) e guardare le miniature quadrate nel negozio.
+   (orientamento, colori) e guardare le miniature quadrate nel negozio. Catalogo (`/admin/prodotti/nuovo`,
+   `/admin/categorie`, più foto con ordine): verificato con `prova.sh` e istantanee, da provare a mano.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.
 6. Codice all'avvio di ogni sessione.

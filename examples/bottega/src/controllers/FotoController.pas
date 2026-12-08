@@ -24,19 +24,25 @@ uses
   dimostrativo non porta con sé file di immagini. }
 procedure TFotoController.Get;
 var
-  Id, NumeroFoto, Indice, Seme: Integer;
+  Id, NumeroFoto, Indice, Seme, Caricate: Integer;
   Nome, Colore, Punti: string;
 begin
   Id := StrToIntDef(QueryString('id'), 0);
   NumeroFoto := StrToIntDef(QueryString('n'), 1);
+  { le foto caricate dall'amministrazione, se ce ne sono, prendono il posto di quelle disegnate }
+  Caricate := Fotografie.Quante(Id);
+  if Caricate > 0 then
+  begin
+    if (NumeroFoto < 1) or (NumeroFoto > Caricate) then
+      NumeroFoto := 1;
+    if FotoCaricata(Id, NumeroFoto, QueryString('taglia')) <> '' then
+    begin
+      SendFile(FotoCaricata(Id, NumeroFoto, QueryString('taglia')));
+      Exit;
+    end;
+  end;
   if (NumeroFoto < 1) or (NumeroFoto > 4) then
     NumeroFoto := 1;
-  { la prima foto è quella caricata dall'amministrazione, se c'è }
-  if (NumeroFoto = 1) and (FotoCaricata(Id, QueryString('taglia')) <> '') then
-  begin
-    SendFile(FotoCaricata(Id, QueryString('taglia')));
-    Exit;
-  end;
   if not Prodotti.PerFoto(Id, Nome, Colore) then
   begin
     NotFound;

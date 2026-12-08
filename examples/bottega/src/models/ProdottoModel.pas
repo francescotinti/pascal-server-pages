@@ -12,8 +12,9 @@ uses
 type
   TProdotto = class(TPspBean)
   private
-    FId, FPrezzo, FPrezzoAttuale, FGiacenza, FPesoG, FVenduti: Integer;
-    FNome, FDescrizione, FIndirizzo, FCategoria, FCategoriaSlug, FOffertaFinoAl: string;
+    FId, FPrezzo, FPrezzoAttuale, FGiacenza, FPesoG, FVenduti, FCategoriaId: Integer;
+    FNome, FDescrizione, FIndirizzo, FCategoria, FCategoriaSlug, FOffertaFinoAl, FColore: string;
+    FInVendita: Boolean;
     function GetInOfferta: Boolean;
   published
     property Id: Integer read FId write FId;
@@ -31,6 +32,11 @@ type
     property Indirizzo: string read FIndirizzo write FIndirizzo;
     property Categoria: string read FCategoria write FCategoria;
     property CategoriaSlug: string read FCategoriaSlug write FCategoriaSlug;
+    property CategoriaId: Integer read FCategoriaId write FCategoriaId;
+    { il colore con cui si disegna la foto quando non ce n'è una caricata: #rrggbb }
+    property Colore: string read FColore write FColore;
+    { fuori vendita il prodotto resta nella base (gli ordini fatti lo nominano) ma il negozio non lo mostra }
+    property InVendita: Boolean read FInVendita write FInVendita;
   end;
 
 implementation

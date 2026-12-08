@@ -117,6 +117,9 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   la bottega tiene l'originale e rifà miniature e misure quando serve.
 - ⬜ Immagini, se servirà: punto d'interesse per il ritaglio, scrittura WebP, profili di colore,
   HEIC/AVIF; passare a FPC 3.3 quando esce (toglie `src/fpc-webp/`, dà SHA-256 per le parole d'ordine).
+- ✅ Bottega, catalogo dall'amministrazione: prodotti nuovi, «in vendita» al posto della cancellazione,
+  categorie (creare, rinominare, riordinare, togliere se vuote), fino a otto foto per prodotto con ordine.
+- ⬜ Catalogo, il resto: offerte e caratteristiche dall'amministrazione, varianti (taglie, colori), importazione.
 - ✅ Bottega: più utenti nella base, con ruoli (amministratore, catalogo, ordini), gestione da `/admin/utenti`,
   cambio della propria parola; il primo amministratore nasce dall'ambiente.
 - ⬜ Emerso dall'area riservata: recupero della parola via posta, registro di chi ha fatto che cosa, secondo

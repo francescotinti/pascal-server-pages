@@ -208,6 +208,9 @@ function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Bo
   dell'host in minuscolo, porta facoltativa, niente percorso né barra finale. Solleva
   un'eccezione se non è così: finisce nelle pagine e nella posta, e non deve poter contenere altro. }
 function PspPublicUrl(const Value: string): string;
+{ UrlSlug delle pagine, per i programmi compilati: da un nome a un pezzo di indirizzo. Può
+  restituire '' (nome senza lettere né cifre latine). }
+function PspUrlSlug(const S: string): string;
 
 implementation
 
@@ -2410,6 +2413,11 @@ begin
     SetLength(Result, 80);
   while (Result <> '') and (Result[Length(Result)] = '-') do
     SetLength(Result, Length(Result) - 1);
+end;
+
+function PspUrlSlug(const S: string): string;
+begin
+  Result := ScriptUrlSlug(S);
 end;
 
 { Un importo tenuto in centesimi: FormatMoney(123450, ',', '.') = '1.234,50'. Solo aritmetica

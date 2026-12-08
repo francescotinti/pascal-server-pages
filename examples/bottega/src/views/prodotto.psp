@@ -6,7 +6,7 @@
   <div class="galleria">
     <a class="grande" id="grande" href="foto/<%= Prodotto.Id %>/<%= Scheda.Foto %>/grande"><img src="foto/<%= Prodotto.Id %>/<%= Scheda.Foto %>" alt="<%= Html(Prodotto.Nome) %>" width="600" height="600"></a>
     <div class="miniature">
-<% for Indice := 1 to 4 do begin %>
+<% for Indice := 1 to Scheda.QuanteFoto do begin %>
       <a href="<%= Html(Prodotto.Indirizzo) %>?foto=<%= Indice %>" data-foto="foto/<%= Prodotto.Id %>/<%= Indice %>"<% if Indice = Scheda.Foto then Write(' class="qui"'); %>><img src="foto/<%= Prodotto.Id %>/<%= Indice %>/mini" alt="Foto <%= Indice %>" width="140" height="140"></a>
 <% end; %>
     </div>

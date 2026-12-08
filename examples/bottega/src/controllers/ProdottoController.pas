@@ -40,6 +40,19 @@ begin
     else
       Prodotto := Prodotti.Trova(0, IdOppureNome, '');
   end;
+  if (Prodotto = nil) and Ufficiale then
+  begin
+    { la categoria nell'indirizzo non è più la sua (prodotto spostato, categoria rinominata):
+      si rimanda all'indirizzo di adesso }
+    Prodotto := Prodotti.Trova(0, QueryString('slug'), '');
+    if Prodotto <> nil then
+    begin
+      Destinazione := '/' + Prodotto.Indirizzo;
+      Prodotto.Free;
+      RedirectPermanent(Destinazione);
+      Exit;
+    end;
+  end;
   if Prodotto = nil then
   begin
     NonTrovata;
@@ -57,8 +70,11 @@ begin
   Scheda := TScheda(Bean('Scheda'));
   Scheda.Imposta(Prodotto);
   Prodotti.Caratteristiche(Scheda);
+  Scheda.QuanteFoto := Fotografie.Quante(Prodotto.Id);
+  if Scheda.QuanteFoto = 0 then
+    Scheda.QuanteFoto := 4;
   Scheda.Foto := Intero('foto', 1);
-  if (Scheda.Foto < 1) or (Scheda.Foto > 4) then
+  if (Scheda.Foto < 1) or (Scheda.Foto > Scheda.QuanteFoto) then
     Scheda.Foto := 1;
   Sito.Canonico := '/' + Prodotto.Indirizzo;
   Mostra(Prodotto.Nome, 'prodotto');

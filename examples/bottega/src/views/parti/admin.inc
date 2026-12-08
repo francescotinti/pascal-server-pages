@@ -2,6 +2,7 @@
   <b>Amministrazione</b>
 <% if Utente.Puo('ordini') then begin %>  <a href="admin/ordini">Ordini</a><% end; %>
 <% if Utente.Puo('prodotti') then begin %>  <a href="admin/prodotti">Prodotti</a><% end; %>
+<% if Utente.Puo('categorie') then begin %>  <a href="admin/categorie">Categorie</a><% end; %>
 <% if Utente.Puo('utenti') then begin %>  <a href="admin/utenti">Utenti</a><% end; %>
   <span class="chi"><a href="admin/profilo"><%= Html(Utente.Nome) %></a> · <%= Html(Utente.Ruolo) %></span>
   <form method="post" action="admin/esci"><% CampoToken; %><button>Esci</button></form>
