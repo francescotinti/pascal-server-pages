@@ -18,6 +18,7 @@ lettura.
 
 | Fonte | A che cosa serve | Utilità |
 |---|---|---|
+| https://fanoframework.github.io/ | Fano Framework: applicazioni web in Free Pascal con controller, rotte, middleware, contenitore di dipendenze (licenza MIT). Lette: avvio, rotte, middleware, viste, sessioni, CSRF, distribuzione | Media: impostazione diversa (codice compilato, non pagine) e modelli con sola sostituzione `[[nome]]`; utile come elenco di funzioni che a noi mancano |
 | `/usr/share/fpcsrc/rtl/objpas/typinfo.pp` | Informazioni di tipo: `TIntfMethodTable`, `TIntfMethodEntry`, `TVmtMethodParam`, `GetPropList` | Alta per `pspbean`: dice che cosa FPC 3.2 conserva di metodi e proprietà |
 | `/usr/share/fpcsrc/packages/fcl-web/src/base` | Sorgenti di fcl-web: `httpdefs.pp` (richiesta, risposta, cookie, upload), `fphttpserver.pp` (server HTTP), `custfcgi.pp` (FastCGI), `httpprotocol.pp` (nomi delle intestazioni). | **Essenziale.** La documentazione non basta: i difetti aggirati sono stati trovati tutti leggendo qui. |
 | `/usr/share/fpcsrc/packages/fcl-db/src/sqldb` | Sorgenti di SQLdb: `sqldb.pp`, `postgres/pqconnection.pp`, `mysql/mysqlconn.inc`, `sqlite/`. | **Essenziale** prima di toccare `src/pspdb.pas` (tipi dei parametri, codifiche, opzioni di connessione). |

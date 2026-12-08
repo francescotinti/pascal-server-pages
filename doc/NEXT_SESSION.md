@@ -10,8 +10,8 @@ Aggiornato il 2026-12-08. Niente di aperto dalla sessione precedente. Da conferm
 5. Cancellare ed elencare dalle pagine i file caricati.
 6. Codice all'avvio di ogni sessione.
 7. Altre piattaforme (ARM64, Windows, macOS).
-8. Oggetti del sito (`doc/OGGETTI.md`): accesso a `Request` e `DB`, variante FastCGI di
-   `PspRunHttpServer`, oggetti che restituiscono oggetti. Solo se il primo sito ne ha bisogno.
+8. Scegliere quali idee prese da Fano Framework fare (elenco in `ROADMAP.md`, fase 6): le più vicine alle
+   pagine sono indirizzi con parametri, codice comune prima di ogni pagina, validazione dei moduli.
 9. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
    lentamente per un'ora e mezza prima di fermarsi.
 

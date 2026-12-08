@@ -83,8 +83,11 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   Actions).
 - ✅ Manuale per chi scrive pagine: `doc/MANUALE.md`.
 - ✅ Oggetti Pascal del sito nelle pagine con una riga (`pspbean`, `doc/OGGETTI.md`, `examples/negozio`).
-- ⬜ Oggetti del sito: accesso a `Request` e `DB`, variante FastCGI di `PspRunHttpServer`, oggetti che
-  restituiscono oggetti.
+- ✅ Oggetti del sito: accesso a richiesta e basi di dati, `PspRunFcgiServer`, oggetti che restituiscono
+  oggetti (`AddClass`).
+- ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: indirizzi con parametri (`/utente/{nome}` → pagina),
+  codice comune prima di ogni pagina (autenticazione, CSRF), validazione dei campi dei moduli, risposte JSON,
+  token CSRF monouso, limite di richieste per visitatore, sessioni in cookie cifrato o nella base dati.
 - ⬜ Altre piattaforme: Linux ARM64, Windows, macOS (l'interprete ha percorsi di chiamata diversi per CPU).
 - ✅ Supporto dei file `.psp` nel plugin Active Mind Object Pascal per IntelliJ: già implementato nel plugin
   (comunicato dall'utente il 2026-12-07; non verificato da questo progetto).

@@ -9,11 +9,9 @@ program negozio;
 
 uses
   {$ifdef unix}{$ifndef PSP_HEAPTRC}cmem,{$endif} cthreads,{$endif}
-  pspmemlimit, pspdmain, pspbean, carrello;
+  pspmemlimit, pspdmain, carrello;
 
 begin
-  { un Carrello nuovo per ogni pagina; un solo Listino per tutto il server }
-  PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello));
-  PspBeans.AddShared('Listino', TListino.Create, TypeInfo(IListino));
+  RegistraNegozio;
   PspRunHttpServer('negozio');
 end.

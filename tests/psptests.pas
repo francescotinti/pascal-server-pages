@@ -9,7 +9,7 @@ uses
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
-  psppaths, pspserve, pspdb, pspbean, TypInfo;
+  psppaths, pspserve, pspdb, pspbean, TypInfo, Contnrs;
 
 type
   TTranslateTest = class(TTestCase)
@@ -128,6 +128,8 @@ type
     procedure BeanMethodsAndProperties;
     procedure BeanScopesAndSession;
     procedure BeanMistakesAreCaughtAtRegistration;
+    procedure BeanObjectsFromObjects;
+    procedure BeanSeesRequestAndDb;
   end;
 
 { TTranslateTest }
@@ -2295,7 +2297,15 @@ end;
 { ---------- oggetti del sito (pspbean) ---------- }
 
 type
+  TRigaP = class;
+
   {$M+}
+  IRigaP = interface
+    ['{0B0C7F4E-55C2-4B1D-A7D0-3C1E5C1A0005}']
+    function Testo: string;
+    function Doppia: TRigaP;
+  end;
+
   IProva = interface
     ['{0B0C7F4E-55C2-4B1D-A7D0-3C1E5C1A0001}']
     function Saluta(const Nome: string; Volte: Integer): string;
@@ -2306,6 +2316,16 @@ type
     procedure Ricorda(const V: Variant);
     function Ricordato: Variant;
     function Passo: Integer;
+    function Riga(N: Integer): TRigaP;
+    function Nessuna: TRigaP;
+    function Pesa(R: TRigaP): Integer;
+    function DaRichiesta(const Nome: string): string;
+    function ContaRighe(const Base: string; Minimo: Integer): Integer;
+  end;
+
+  ISenzaClasse = interface
+    ['{0B0C7F4E-55C2-4B1D-A7D0-3C1E5C1A0006}']
+    function Lista: TStringList;
   end;
 
   IConExtended = interface
@@ -2331,15 +2351,30 @@ type
     property Grande: Int64 read FGrande write FGrande;
   end;
 
+  TRigaP = class(TPspBean, IRigaP)
+  private
+    FNumero: Integer;
+    FFiglia: TRigaP;
+  public
+    destructor Destroy; override;
+  published
+    function Testo: string;
+    function Doppia: TRigaP;
+    property Numero: Integer read FNumero write FNumero;
+  end;
+
   TProva = class(TPspBean, IProva, IConExtended, INonPubblicato, ISenzaRtti)
   private
     FNome: string;
     FConto: Integer;
     FPeso: Double;
     FAttivo: Boolean;
+    FRighe: TObjectList;
     function GetDoppio: Integer;
   public
     constructor Create; override;
+    destructor Destroy; override;
+    function Lista: TStringList;
     function Meta(X: Extended): Integer; overload;
     function Nascosto: Integer;
   published
@@ -2351,6 +2386,11 @@ type
     procedure Ricorda(const V: Variant);
     function Ricordato: Variant;
     function Passo: Integer;
+    function Riga(N: Integer): TRigaP;
+    function Nessuna: TRigaP;
+    function Pesa(R: TRigaP): Integer;
+    function DaRichiesta(const Nome: string): string;
+    function ContaRighe(const Base: string; Minimo: Integer): Integer;
     property Nome: string read FNome write FNome;
     property Conto: Integer read FConto write FConto;
     property Peso: Double read FPeso write FPeso;
@@ -2365,6 +2405,77 @@ constructor TProva.Create;
 begin
   inherited Create;
   Inc(ProvaCreated);
+  FRighe := TObjectList.Create(True);
+end;
+
+destructor TProva.Destroy;
+begin
+  FRighe.Free;
+  inherited;
+end;
+
+destructor TRigaP.Destroy;
+begin
+  FFiglia.Free;
+  inherited;
+end;
+
+function TRigaP.Testo: string;
+begin
+  Result := 'riga ' + IntToStr(FNumero);
+end;
+
+{ L'oggetto restituito resta di chi lo ha creato. }
+function TRigaP.Doppia: TRigaP;
+begin
+  if FFiglia = nil then
+  begin
+    FFiglia := TRigaP.Create;
+    FFiglia.FNumero := FNumero * 2;
+  end;
+  Result := FFiglia;
+end;
+
+function TProva.Lista: TStringList;
+begin
+  Result := nil;
+end;
+
+function TProva.Riga(N: Integer): TRigaP;
+begin
+  Result := TRigaP.Create;
+  FRighe.Add(Result);
+  Result.FNumero := N;
+end;
+
+function TProva.Nessuna: TRigaP;
+begin
+  Result := nil;
+end;
+
+function TProva.Pesa(R: TRigaP): Integer;
+begin
+  if R = nil then
+    Result := -1
+  else
+    Result := R.FNumero * 10;
+end;
+
+function TProva.DaRichiesta(const Nome: string): string;
+begin
+  Result := QueryString(Nome) + '|' + Form(Nome) + '|' + Cookie(Nome) + '|' + ServerVariable('REQUEST_METHOD');
+end;
+
+function TProva.ContaRighe(const Base: string; Minimo: Integer): Integer;
+begin
+  Result := 0;
+  Db.Prepare(Base, 'select n from t where n >= :m');
+  Db.Param('m', Minimo);
+  while not Db.EOF do
+  begin
+    Inc(Result);
+    Db.Next;
+  end;
 end;
 
 function TProva.GetDoppio: Integer; begin Result := FConto * 2; end;
@@ -2397,6 +2508,11 @@ begin
     'procedure Ricorda(const V: Variant)' + LineEnding +
     'function Ricordato: Variant' + LineEnding +
     'function Passo: Integer' + LineEnding +
+    'function Riga(N: Integer): TRigaP' + LineEnding +
+    'function Nessuna: TRigaP' + LineEnding +
+    'function Pesa(R: TRigaP): Integer' + LineEnding +
+    'function DaRichiesta(const Nome: string): string' + LineEnding +
+    'function ContaRighe(const Base: string; Minimo: Integer): Integer' + LineEnding +
     'property Nome: string' + LineEnding +
     'property Conto: Integer' + LineEnding +
     'property Peso: Double' + LineEnding +
@@ -2490,6 +2606,7 @@ begin
   Bad('Extended', TypeInfo(IConExtended), 'Double');
   Bad('metodo non published', TypeInfo(INonPubblicato), 'published');
   Bad('interfaccia senza $M+', TypeInfo(ISenzaRtti), '{$M+}');
+  Bad('classe non registrata', TypeInfo(ISenzaClasse), 'AddClass');
   Msg := '';
   try
     PspBeanDeclarations(TConInt64, nil);
@@ -2509,10 +2626,53 @@ begin
   AssertTrue(Msg, Pos('prima di creare il server', Msg) > 0);
 end;
 
+procedure TEngineTest.BeanObjectsFromObjects;
+begin
+  { un metodo restituisce un oggetto; la pagina lo tiene in una variabile del suo tipo }
+  AssertEquals('riga 3|3|riga 6|9|90',
+    Render('<%! var r: TRigaP; %><% r := Prova.Riga(3); %><%= r.Testo %>|<%= r.Numero %>|<%= r.Doppia.Testo %>|' +
+      '<% r.Numero := 9; %><%= Prova.Riga(4).Numero + 5 %>|<%= Prova.Pesa(r) %>'));
+  { nil si riconosce, si può passare, e usarlo è un errore della pagina, non un crash }
+  AssertEquals('vuota -1', Render('<%! var r: TRigaP; %><% r := Prova.Nessuna; if r = nil then Write(''vuota''); %> <%= Prova.Pesa(r) %>'));
+  ExpectError('<% Write(Prova.Nessuna.Testo); %>', pekRuntime, 1, 4);
+  { le pagine non creano oggetti }
+  ExpectError('<%! var r: TRigaP; %><% r := TRigaP.Create; %>', pekCompile, 1, 37);
+end;
+
+procedure TEngineTest.BeanSeesRequestAndDb;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+begin
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Method := 'POST';
+    Req.Query.Add('x=dalla query');
+    Req.Form.Add('x=dal modulo');
+    Req.Cookies.Add('x=dal cookie');
+    FEngine.RenderSource('<%= Prova.DaRichiesta(''x'') %>', 'test.psp', Req, Resp);
+    AssertEquals('dalla query|dal modulo|dal cookie|POST', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { l'oggetto usa le basi di dati del server senza disturbare l'istruzione in corso della pagina }
+  FEngine.Databases.Add('prova', FDir + '/prova.sqlite');
+  Render('<% DB.Prepare(''prova'', ''create table t (n integer)''); DB.Execute; ' +
+    'DB.Prepare(''prova'', ''insert into t values (1), (2), (3), (4)''); DB.Execute; %>');
+  AssertEquals('1:4 2:3 3:2 4:1 ',
+    Render('<% DB.Prepare(''prova'', ''select n from t order by n''); ' +
+      'while not DB.EOF do begin Write(DB.Field(''n'')); Write('':''); Write(Prova.ContaRighe(''prova'', DB.FieldInt(''n''))); Write('' ''); DB.Next; end; %>'));
+  { una base sconosciuta è un errore della pagina }
+  ExpectError('<% Prova.ContaRighe(''nessuna'', 1); %>', pekRuntime, 1, 4);
+end;
+
 var
   App: TTestRunner;
 begin
   DefaultFormatSettings.DecimalSeparator := '.';
+  PspBeans.AddClass(TRigaP, TypeInfo(IRigaP));
   PspBeans.Add('Prova', TProva, TypeInfo(IProva));
   PspBeans.AddShared('Unica', TProva.Create, TypeInfo(IProva));
   RegisterTest(TTranslateTest);

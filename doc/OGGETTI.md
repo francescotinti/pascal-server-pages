@@ -14,7 +14,7 @@ Esempio completo e funzionante: `examples/negozio/` (programma, unità con due o
 
     PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello));          // uno nuovo per ogni pagina
     PspBeans.AddShared('Listino', TListino.Create, TypeInfo(IListino)); // uno solo per tutto il server
-    PspRunHttpServer('negozio');
+    PspRunHttpServer('negozio');                                        // oppure PspRunFcgiServer
 
 e in ogni pagina:
 
@@ -65,12 +65,12 @@ vita dell'oggetto la decide il server, non l'interfaccia.
 
 | Dove | Tipi |
 |---|---|
-| parametri e risultati dei metodi | interi (`Integer`, `Cardinal`, `Byte`, …), `Int64`, `Boolean`, `string`, `Double`, `Variant` |
-| proprietà | gli stessi, meno `Int64` e `Variant` |
+| parametri e risultati dei metodi | interi (`Integer`, `Cardinal`, `Byte`, …), `Int64`, `Boolean`, `string`, `Double`, `Variant`, oggetti di una classe registrata |
+| proprietà | gli stessi, meno `Int64`, `Variant` e gli oggetti |
 
 - Parametri `const`, `var` e `out` funzionano (`out` nelle pagine è `var`).
 - I reali devono essere `Double`: con `Extended` l'interprete passa valori sbagliati.
-- Niente overload, array, record, oggetti o enumerazioni come parametri; niente proprietà indicizzate (usa
+- Niente overload, array, record o enumerazioni come parametri; niente proprietà indicizzate (usa
   un metodo: `Riga(I)`).
 - Un tipo non ammesso, un metodo non `published`, un'interfaccia senza `{$M+}`, un nome già usato
   (`Request`, `Session`, …): **l'errore arriva da `PspBeans.Add`, all'avvio**, e nomina classe, metodo e
@@ -89,19 +89,46 @@ L'oggetto è creato a ogni pagina, **anche se la pagina non lo usa**: il costrut
 (niente connessioni o letture di file lì dentro; si fanno al primo metodo che ne ha bisogno). Il costruttore è `constructor Create; override;` senza
 parametri. Le registrazioni vanno fatte **prima** di creare il server: dopo, `Add` solleva un'eccezione.
 
-## Sessione e valori condivisi
+## Che cosa vede l'oggetto della pagina che lo chiama
 
-Dentro un metodo o una proprietà chiamati da una pagina, l'oggetto vede la sessione di chi sta guardando la
-pagina e i valori condivisi, con le stesse regole di `Session['n']` e `Application['n']`:
+Dentro un metodo o una proprietà chiamati da una pagina, `TPspBean` offre (metodi protetti):
 
-    Result := GetSession('carrello');      SetSession('carrello', Testo);
-    Result := GetApplication('visite');    SetApplication('visite', N);
+| Metodo | Equivale nelle pagine a |
+|---|---|
+| `GetSession('n')`, `SetSession('n', V)` | `Session['n']` (`SetSession` apre la sessione se non c'è) |
+| `GetApplication('n')`, `SetApplication('n', V)` | `Application['n']` |
+| `QueryString('n')`, `Form('n')`, `Cookie('n')`, `ServerVariable('n')` | i metodi di `Request` con lo stesso nome |
+| `Db.Prepare`, `Db.Param`, `Db.Execute`, `Db.EOF`, `Db.Next`, `Db.Field…`, transazioni | l'oggetto `DB` |
 
-È così che un oggetto «per pagina» risulta già riempito per il visitatore corrente: rilegge il suo stato
-dalla sessione (vedi `TCarrello` nell'esempio). `SetSession` apre la sessione se non c'è.
+- È così che un oggetto «per pagina» risulta già riempito per il visitatore corrente: rilegge il suo stato
+  dalla sessione o dalla base dati (vedi `TCarrello` nell'esempio).
+- `Db` è una sessione dati **a parte** da quella della pagina, comune agli oggetti durante la stessa
+  esecuzione: l'istruzione che la pagina sta scorrendo non viene toccata; le transazioni della pagina e
+  degli oggetti sono distinte; alla fine della pagina si chiude da sé. I valori vanno sempre come parametri
+  (`Db.Param`), mai incollati nell'SQL. I nomi delle basi sono quelli di `--db`.
+- Valgono anche per un oggetto condiviso (`AddShared`): vede la pagina del thread che lo sta chiamando.
+- Fuori da una chiamata di pagina (per esempio nel costruttore di un oggetto condiviso, creato prima del
+  server) sollevano un'eccezione.
+- `Response` non è accessibile: l'oggetto restituisce valori, a scrivere è la pagina.
 
-L'oggetto **non** vede `Request`, `Response` né `DB`: i dati della richiesta glieli passa la pagina come
-parametri (`Carrello.Aggiungi(Request.Form('articolo'), …)`).
+## Oggetti restituiti da altri oggetti
+
+    PspBeans.AddClass(TRiga, TypeInfo(IRiga));                 // prima della classe che la nomina
+    PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello));  // function Riga(I: Integer): TRiga;
+
+    <%! var R: TRiga; %>
+    <% R := Carrello.Riga(1); %> <%= R.Quanti %> × <%= R.Articolo %> = <%= R.Importo %>
+
+- `AddClass` registra una classe senza variabile; nelle pagine il tipo ha il nome della classe Pascal. Anche
+  le classi di `Add` e `AddShared` si possono usare così.
+- Un metodo può restituire o ricevere un oggetto di una classe registrata; una proprietà no.
+- **Di chi è l'oggetto restituito: di chi lo ha creato.** Il server non lo libera: l'oggetto che lo
+  restituisce lo tiene in un suo elenco e lo libera nel proprio distruttore (per un oggetto «per pagina»:
+  alla fine della pagina). Un oggetto condiviso che crea oggetti a ogni chiamata li accumulerebbe: lì si
+  restituiscono solo oggetti che vivono quanto lui.
+- `nil` è ammesso: la pagina lo riconosce con `if R = nil`; chiamare un metodo su `nil` è un errore della
+  pagina, non un crash.
+- Le pagine non creano oggetti (`TRiga.Create` non esiste) e non li liberano.
 
 ## Errori
 
@@ -117,15 +144,18 @@ Un server con oggetti propri è `pspd` con le registrazioni davanti (`examples/n
     {$mode objfpc}{$H+}
     uses
       {$ifdef unix}{$ifndef PSP_HEAPTRC}cmem,{$endif} cthreads,{$endif}
-      pspmemlimit, pspdmain, pspbean, carrello;
+      pspmemlimit, pspdmain, carrello;
     begin
-      PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello));
-      PspBeans.AddShared('Listino', TListino.Create, TypeInfo(IListino));
+      RegistraNegozio;     // le PspBeans.Add…, in carrello.pas
       PspRunHttpServer('negozio');
     end.
 
 `cmem` resta la prima unità. Opzioni, file di configurazione e arresto sono quelli di `pspd`. Si compila
 come `pspd` (vedi `build.sh`: `-Fu` verso `src/` e verso Pascal Script).
+
+Per FastCGI è uguale, con `pspfcgimain` e `PspRunFcgiServer('nome')` (`examples/negozio/negoziofcgi.pas`).
+Conviene mettere le registrazioni in una procedura dell'unità degli oggetti (`RegistraNegozio`), chiamata
+dai due programmi.
 
 ## Sicurezza
 
@@ -136,17 +166,16 @@ file né SQL dalla pagina, e non resta in attesa senza un proprio limite di temp
 
 ## Che cosa non c'è
 
-- Le pagine non creano oggetti (`TCarrello.Create` non esiste): usano quelli registrati.
-- Un oggetto non può restituire un altro oggetto, né riceverlo.
-- Nessun accesso a `Request`, `Response`, `DB` dall'oggetto.
-- Non c'è una variante FastCGI pronta di `PspRunHttpServer`: con `pspfcgi` le registrazioni vanno aggiunte
-  a una copia di `src/pspfcgi.pas`, prima della creazione del server.
+- Le pagine non creano oggetti: usano quelli registrati e quelli che ricevono dai metodi.
+- Nessun accesso a `Response` dall'oggetto; di `Request` solo i quattro metodi elencati (non i file
+  caricati né i valori ripetuti).
+- Proprietà di tipo oggetto, `Int64`, `Variant`; proprietà indicizzate; array e record come parametri.
 - Durata «per sessione» automatica: si ottiene con `Add` più `GetSession`/`SetSession`.
 
 ## A mano, in `pspengine.pas`
 
 Serve per ciò che `pspbean` non copre: proprietà indicizzate (`Session['n']`), proprietà `Variant`, oggetti
-che devono vedere richiesta, risposta o base dati. È il modo in cui sono fatti `Request`, `Response`,
+che devono scrivere nella risposta. È il modo in cui sono fatti `Request`, `Response`,
 `Server`, `Session`, `Application`, `DB`. Cinque passi, tutti in `src/pspengine.pas`:
 
 1. **La classe**, derivata da `TScriptObject` (ha `Ctx`, il contesto dell'esecuzione: richiesta, risposta,

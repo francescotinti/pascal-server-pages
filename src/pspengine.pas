@@ -987,6 +987,9 @@ type
     SDb: TScriptDB;
     { oggetti del sito creati per questa esecuzione: liberati alla fine }
     Beans: TObjectList;
+    { sessione dati degli oggetti del sito, distinta da quella della pagina }
+    BeanDb: TPspDbSession;
+    Registry: TPspDbRegistry;
     constructor Create;
     destructor Destroy; override;
     procedure Emit(const S: string);
@@ -1020,7 +1023,9 @@ begin
   SApp.Free;
   SDb.Free;
   Db.Free;
+  { prima gli oggetti, che possono usare la loro sessione dati nel distruttore }
   Beans.Free;
+  BeanDb.Free;
   inherited;
 end;
 
@@ -2281,7 +2286,40 @@ type
     procedure SessionSet(const Name: string; const Value: Variant); override;
     function ApplicationGet(const Name: string): Variant; override;
     procedure ApplicationSet(const Name: string; const Value: Variant); override;
+    function QueryString(const Name: string): string; override;
+    function Form(const Name: string): string; override;
+    function Cookie(const Name: string): string; override;
+    function ServerVariable(const Name: string): string; override;
+    function BeanDb: TPspDbSession; override;
   end;
+
+function TContextAccess.QueryString(const Name: string): string;
+begin
+  Result := Ctx.SReq.QueryString(Name);
+end;
+
+function TContextAccess.Form(const Name: string): string;
+begin
+  Result := Ctx.SReq.Form(Name);
+end;
+
+function TContextAccess.Cookie(const Name: string): string;
+begin
+  Result := Ctx.SReq.Cookies(Name);
+end;
+
+function TContextAccess.ServerVariable(const Name: string): string;
+begin
+  Result := Ctx.SReq.ServerVariables(Name);
+end;
+
+{ La sessione dati degli oggetti del sito: creata alla prima richiesta, liberata con il contesto. }
+function TContextAccess.BeanDb: TPspDbSession;
+begin
+  if Ctx.BeanDb = nil then
+    Ctx.BeanDb := TPspDbSession.Create(Ctx.Registry);
+  Result := Ctx.BeanDb;
+end;
 
 function TContextAccess.SessionGet(const Name: string): Variant;
 begin
@@ -2345,6 +2383,7 @@ begin
     Ctx.UploadDir := Engine.UploadDir;
     Engine.Databases.StatementTimeoutMs := Engine.TimeLimitMs;
     Ctx.Db := TPspDbSession.Create(Engine.Databases);
+    Ctx.Registry := Engine.Databases;
     Ctx.MaxOutput := Engine.MaxOutputBytes;
     Ctx.SessionId := Request.Cookies.Values[PspSessionCookie];
     { un identificativo sconosciuto o scaduto non viene mai adottato }

@@ -28,7 +28,7 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, Classes, TypInfo, uPSCompiler, uPSRuntime, uPSUtils;
+  SysUtils, Classes, TypInfo, uPSCompiler, uPSRuntime, uPSUtils, pspdb;
 
 type
   { Classe base degli oggetti del sito. Implementa IUnknown senza conteggio dei riferimenti:
@@ -45,6 +45,18 @@ type
     procedure SetSession(const Name: string; const Value: Variant);
     function GetApplication(const Name: string): Variant;
     procedure SetApplication(const Name: string; const Value: Variant);
+    { La richiesta che la pagina sta servendo, come Request.QueryString('n'), Request.Form('n'),
+      Request.Cookies('n'), Request.ServerVariables('n') nelle pagine. }
+    function QueryString(const Name: string): string;
+    function Form(const Name: string): string;
+    function Cookie(const Name: string): string;
+    function ServerVariable(const Name: string): string;
+    { Le basi di dati del server, con gli stessi metodi dell'oggetto DB delle pagine (Prepare,
+      Param, Execute, EOF, Next, Field, …). È una sessione a parte da quella della pagina,
+      comune a tutti gli oggetti durante la stessa esecuzione: l'istruzione in corso della pagina
+      non viene toccata, e le transazioni della pagina e degli oggetti sono distinte. Chiusa
+      alla fine della pagina (una transazione rimasta aperta viene annullata). }
+    function Db: TPspDbSession;
   public
     constructor Create; virtual;
   end;
@@ -58,14 +70,23 @@ type
     procedure SessionSet(const Name: string; const Value: Variant); virtual; abstract;
     function ApplicationGet(const Name: string): Variant; virtual; abstract;
     procedure ApplicationSet(const Name: string; const Value: Variant); virtual; abstract;
+    function QueryString(const Name: string): string; virtual; abstract;
+    function Form(const Name: string): string; virtual; abstract;
+    function Cookie(const Name: string): string; virtual; abstract;
+    function ServerVariable(const Name: string): string; virtual; abstract;
+    function BeanDb: TPspDbSession; virtual; abstract;
   end;
 
   TPspBeanRegistry = class
   private
-    FItems: TList;
+    FItems: TList;     { le variabili }
+    FClasses: TList;   { le classi, ognuna dichiarata una volta sola }
     FUsed: Boolean;
     function GetCount: Integer;
-    function Register(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo; Shared: TPspBean): TObject;
+    function NeedClass(AClass: TPspBeanClass; Intf: PTypeInfo): TObject;
+    procedure Register(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo; Shared: TPspBean);
+    procedure CheckOpen(const What: string);
+    function HasClass(Info: PTypeInfo): Boolean;
   public
     constructor Create;
     destructor Destroy; override;
@@ -73,6 +94,10 @@ type
     procedure Add(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo);
     { L'oggetto diventa del registro, che lo libera alla fine del programma. }
     procedure AddShared(const Name: string; Instance: TPspBean; Intf: PTypeInfo);
+    { Una classe senza variabile: serve agli oggetti che altri oggetti restituiscono o ricevono
+      (function Riga(I: Integer): TRiga). Va registrata prima della classe che la nomina. Nelle
+      pagine il tipo ha il nome della classe: var R: TRiga. }
+    procedure AddClass(AClass: TPspBeanClass; Intf: PTypeInfo);
     { Per il motore. }
     procedure Declare(Compiler: TPSPascalCompiler);
     procedure Import(Importer: TPSRuntimeClassImporter);
@@ -105,12 +130,18 @@ type
     Writable: Boolean;  { proprietà }
   end;
 
-  TItem = class
-    Name, TypeName: string;
+  TClassItem = class
     BeanClass: TPspBeanClass;
-    Shared: TPspBean;
+    Intf: PTypeInfo;
     Methods, Props: TList;
     constructor Create;
+    destructor Destroy; override;
+  end;
+
+  TItem = class
+    Name: string;
+    Cls: TClassItem;
+    Shared: TPspBean;
     destructor Destroy; override;
   end;
 
@@ -136,10 +167,35 @@ function NeedPage: TPspPageAccess;
 begin
   Result := CurrentPage;
   if Result = nil then
-    raise Exception.Create('sessione e valori condivisi sono disponibili solo mentre una pagina chiama l''oggetto');
+    raise Exception.Create('sessione, richiesta e basi di dati sono disponibili solo mentre una pagina chiama l''oggetto');
 end;
 
 { ---------- TPspBean ---------- }
+
+function TPspBean.QueryString(const Name: string): string;
+begin
+  Result := NeedPage.QueryString(Name);
+end;
+
+function TPspBean.Form(const Name: string): string;
+begin
+  Result := NeedPage.Form(Name);
+end;
+
+function TPspBean.Cookie(const Name: string): string;
+begin
+  Result := NeedPage.Cookie(Name);
+end;
+
+function TPspBean.ServerVariable(const Name: string): string;
+begin
+  Result := NeedPage.ServerVariable(Name);
+end;
+
+function TPspBean.Db: TPspDbSession;
+begin
+  Result := NeedPage.BeanDb;
+end;
 
 function TPspBean.GetSession(const Name: string): Variant;
 begin
@@ -205,6 +261,12 @@ begin
         Result := 'Boolean';
     tkAString: Result := 'string';
     tkVariant: Result := 'Variant';
+    tkClass:
+      if PspBeans.HasClass(T) then
+        Result := T^.Name
+      else
+        raise Exception.Create(Where + ': la classe ' + T^.Name +
+          ' non è registrata; registrala prima con PspBeans.AddClass');
     tkFloat:
       if GetTypeData(T)^.FloatType = ftDouble then
         Result := 'Double'
@@ -311,9 +373,9 @@ begin
       Item.Kind := Props^[I]^.PropType^.Kind;
       { l'interprete legge e scrive da sé le proprietà published, ma non quelle Int64 (copia di
         Lazarus) né Variant (nessuna delle due): verificato, esperimento 05 }
-      if Item.Kind in [tkInt64, tkVariant] then
+      if Item.Kind in [tkInt64, tkVariant, tkClass] then
         raise Exception.Create(AClass.ClassName + '.' + Item.Name +
-          ': una proprietà non può essere Int64 né Variant; usa un metodo');
+          ': una proprietà non può essere Int64, Variant né un oggetto; usa un metodo');
       Item.Writable := Props^[I]^.SetProc <> nil;
       if Props^[I]^.GetProc = nil then
         raise Exception.Create(AClass.ClassName + '.' + Item.Name + ': una proprietà di sola scrittura non è ammessa');
@@ -326,11 +388,11 @@ end;
 
 function PspBeanDeclarations(AClass: TPspBeanClass; Intf: PTypeInfo): string;
 var
-  Item: TItem;
+  Item: TClassItem;
   I: Integer;
 begin
   Result := '';
-  Item := TItem.Create;
+  Item := TClassItem.Create;
   try
     CollectMethods(AClass, Intf, Item.Methods);
     CollectProps(AClass, Item.Props);
@@ -348,15 +410,15 @@ begin
   end;
 end;
 
-{ ---------- TItem ---------- }
+{ ---------- TClassItem, TItem ---------- }
 
-constructor TItem.Create;
+constructor TClassItem.Create;
 begin
   Methods := TList.Create;
   Props := TList.Create;
 end;
 
-destructor TItem.Destroy;
+destructor TClassItem.Destroy;
 var
   I: Integer;
 begin
@@ -366,6 +428,11 @@ begin
     TObject(Props[I]).Free;
   Methods.Free;
   Props.Free;
+  inherited;
+end;
+
+destructor TItem.Destroy;
+begin
   Shared.Free;
   inherited;
 end;
@@ -375,15 +442,20 @@ end;
 constructor TPspBeanRegistry.Create;
 begin
   FItems := TList.Create;
+  FClasses := TList.Create;
 end;
 
 destructor TPspBeanRegistry.Destroy;
 var
   I: Integer;
 begin
+  { prima gli oggetti condivisi, poi le descrizioni delle classi }
   for I := 0 to FItems.Count - 1 do
     TObject(FItems[I]).Free;
+  for I := 0 to FClasses.Count - 1 do
+    TObject(FClasses[I]).Free;
   FItems.Free;
+  FClasses.Free;
   inherited;
 end;
 
@@ -392,15 +464,70 @@ begin
   Result := FItems.Count;
 end;
 
-function TPspBeanRegistry.Register(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo; Shared: TPspBean): TObject;
+function TPspBeanRegistry.HasClass(Info: PTypeInfo): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 0 to FClasses.Count - 1 do
+    if TClassItem(FClasses[I]).BeanClass.ClassInfo = Pointer(Info) then
+      Exit;
+  Result := False;
+end;
+
+procedure TPspBeanRegistry.CheckOpen(const What: string);
+begin
+  if FUsed then
+    raise Exception.Create('PspBeans: ' + What + ' va registrato prima di creare il server');
+end;
+
+function TPspBeanRegistry.NeedClass(AClass: TPspBeanClass; Intf: PTypeInfo): TObject;
+const
+  Reserved: array[0..5] of string = ('TPspRequest', 'TPspResponse', 'TPspServer', 'TPspSession',
+    'TPspApplication', 'TPspDB');
+var
+  Item: TClassItem;
+  I: Integer;
+begin
+  for I := 0 to FClasses.Count - 1 do
+  begin
+    Item := TClassItem(FClasses[I]);
+    if Item.BeanClass = AClass then
+    begin
+      if Item.Intf <> Intf then
+        raise Exception.Create('PspBeans: ' + AClass.ClassName + ' è già registrata con un''altra interfaccia');
+      Exit(Item);
+    end;
+    if SameText(Item.BeanClass.ClassName, AClass.ClassName) then
+      raise Exception.Create('PspBeans: due classi diverse si chiamano ' + AClass.ClassName);
+  end;
+  for I := 0 to High(Reserved) do
+    if SameText(Reserved[I], AClass.ClassName) then
+      raise Exception.Create('PspBeans: il nome ' + AClass.ClassName + ' è già di una classe delle pagine');
+  Item := TClassItem.Create;
+  Item.BeanClass := AClass;
+  Item.Intf := Intf;
+  { in elenco prima di leggerne i metodi: un metodo può restituire un oggetto della sua classe }
+  FClasses.Add(Item);
+  try
+    CollectMethods(AClass, Intf, Item.Methods);
+    CollectProps(AClass, Item.Props);
+  except
+    FClasses.Remove(Item);
+    Item.Free;
+    raise;
+  end;
+  Result := Item;
+end;
+
+procedure TPspBeanRegistry.Register(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo; Shared: TPspBean);
 const
   Reserved: array[0..7] of string = ('request', 'response', 'server', 'session', 'application', 'db', 'write', 'result');
 var
   Item: TItem;
   I: Integer;
 begin
-  if FUsed then
-    raise Exception.Create('PspBeans: ' + Name + ' va registrato prima di creare il server');
+  CheckOpen(Name);
   if (Name = '') or not (Name[1] in ['A'..'Z', 'a'..'z']) or (Length(Name) > 40) then
     raise Exception.Create('PspBeans: nome non valido: ' + Name);
   for I := 1 to Length(Name) do
@@ -415,18 +542,13 @@ begin
   Item := TItem.Create;
   try
     Item.Name := Name;
-    Item.TypeName := 'TPspBean_' + Name;
-    Item.BeanClass := AClass;
-    if Intf <> nil then
-      CollectMethods(AClass, Intf, Item.Methods);
-    CollectProps(AClass, Item.Props);
+    Item.Cls := TClassItem(NeedClass(AClass, Intf));
   except
     Item.Free;
     raise;
   end;
   Item.Shared := Shared;
   FItems.Add(Item);
-  Result := Item;
 end;
 
 procedure TPspBeanRegistry.Add(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo);
@@ -438,45 +560,61 @@ procedure TPspBeanRegistry.AddShared(const Name: string; Instance: TPspBean; Int
 begin
   if Instance = nil then
     raise Exception.Create('PspBeans: ' + Name + ': oggetto mancante');
-  Register(Name, TPspBeanClass(Instance.ClassType), Intf, Instance);
+  try
+    Register(Name, TPspBeanClass(Instance.ClassType), Intf, Instance);
+  except
+    { l'oggetto è già del registro: se la registrazione fallisce non resta a nessuno }
+    Instance.Free;
+    raise;
+  end;
+end;
+
+procedure TPspBeanRegistry.AddClass(AClass: TPspBeanClass; Intf: PTypeInfo);
+begin
+  CheckOpen(AClass.ClassName);
+  NeedClass(AClass, Intf);
 end;
 
 procedure TPspBeanRegistry.Declare(Compiler: TPSPascalCompiler);
 var
   I, J: Integer;
-  Item: TItem;
-  C: TPSCompileTimeClass;
+  Item: TClassItem;
+  C: array of TPSCompileTimeClass;
   Mode: TPSPropType;
 begin
-  for I := 0 to FItems.Count - 1 do
+  { prima tutti i tipi, poi i membri: un metodo può nominare una classe registrata dopo }
+  SetLength(C, FClasses.Count);
+  for I := 0 to FClasses.Count - 1 do
+    C[I] := Compiler.AddClassN(nil, tbtString(TClassItem(FClasses[I]).BeanClass.ClassName));
+  for I := 0 to FClasses.Count - 1 do
   begin
-    Item := TItem(FItems[I]);
-    C := Compiler.AddClassN(nil, tbtString(Item.TypeName));
+    Item := TClassItem(FClasses[I]);
     for J := 0 to Item.Methods.Count - 1 do
-      C.RegisterMethod(tbtString(TMember(Item.Methods[J]).Decl));
+      C[I].RegisterMethod(tbtString(TMember(Item.Methods[J]).Decl));
     for J := 0 to Item.Props.Count - 1 do
     begin
       if TMember(Item.Props[J]).Writable then
         Mode := iptRW
       else
         Mode := iptR;
-      C.RegisterProperty(tbtString(TMember(Item.Props[J]).Name), tbtString(TMember(Item.Props[J]).Decl), Mode);
+      C[I].RegisterProperty(tbtString(TMember(Item.Props[J]).Name), tbtString(TMember(Item.Props[J]).Decl), Mode);
     end;
-    Compiler.AddUsedVariableN(tbtString(Item.Name), tbtString(Item.TypeName));
   end;
+  for I := 0 to FItems.Count - 1 do
+    Compiler.AddUsedVariableN(tbtString(TItem(FItems[I]).Name), tbtString(TItem(FItems[I]).Cls.BeanClass.ClassName));
 end;
 
 procedure TPspBeanRegistry.Import(Importer: TPSRuntimeClassImporter);
 var
   I, J: Integer;
-  Item: TItem;
+  Item: TClassItem;
   C: TPSRuntimeClass;
 begin
   FUsed := True;
-  for I := 0 to FItems.Count - 1 do
+  for I := 0 to FClasses.Count - 1 do
   begin
-    Item := TItem(FItems[I]);
-    C := Importer.Add2(Item.BeanClass, tbtString(UpperCase(Item.TypeName)));
+    Item := TClassItem(FClasses[I]);
+    C := Importer.Add2(Item.BeanClass, tbtString(UpperCase(Item.BeanClass.ClassName)));
     for J := 0 to Item.Methods.Count - 1 do
       C.RegisterMethod(TMember(Item.Methods[J]).Addr, tbtString(UpperCase(TMember(Item.Methods[J]).Name)));
     { le proprietà published non si registrano: l'interprete le cerca da sé nelle informazioni
@@ -496,7 +634,7 @@ begin
   Result := TItem(FItems[Index]).Shared;
   Owned := Result = nil;
   if Owned then
-    Result := TItem(FItems[Index]).BeanClass.Create;
+    Result := TItem(FItems[Index]).Cls.BeanClass.Create;
 end;
 
 finalization

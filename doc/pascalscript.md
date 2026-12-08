@@ -36,6 +36,8 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspd.pas` — server HTTP su 127.0.0.1, un thread per connessione. È anche la forma consigliata in
   produzione, dietro un proxy.
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
+- `src/pspbean.pas`, `pspdmain.pas`, `pspfcgimain.pas` — oggetti Pascal del sito nelle pagine e corpo dei
+  due server come procedure: vedi `OGGETTI.md`.
 - `deploy/` — `psp.ini`, `psp.service` (systemd), `nginx.conf`.
 - `tests/psptests.pas` — 86 test fpcunit; `www/` — esempi (`index.psp`, `saluto.psp` con form e sessione,
   `contatore.psp` con inclusioni e `Application`, `prove/` con errori e pagine-bomba volute).

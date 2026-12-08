@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — oggetti del sito: richiesta, basi di dati, FastCGI, oggetti da oggetti
+
+Richiesta dell'utente: procedere con la voce rimasta in `NEXT_SESSION.md`; guardare Fano Framework.
+
+- `TPspBean` vede la richiesta (`QueryString`, `Form`, `Cookie`, `ServerVariable`) e le basi di dati (`Db`).
+  `Db` è una sessione dati distinta da quella della pagina, creata al primo uso e chiusa a fine pagina:
+  condividere quella della pagina avrebbe fatto perdere alla pagina l'istruzione che sta scorrendo (c'è una
+  sola istruzione in corso per sessione). Prezzo: transazioni di pagina e oggetti separate.
+- Oggetti restituiti e ricevuti dai metodi: `PspBeans.AddClass(TRiga, TypeInfo(IRiga))`. Il registro ora
+  tiene le classi separate dalle variabili: ogni classe è dichiarata una volta, con il suo nome Pascal (prima
+  il tipo era `TPspBean_<variabile>`), e le pagine possono dichiarare `var R: TRiga`. Proprietà di tipo
+  oggetto: rifiutate (non provate). Proprietà dell'oggetto restituito: resta di chi lo crea; il server non
+  libera nulla, perché non può sapere se è nuovo o interno a un oggetto condiviso.
+- `pspfcgimain.pas` con `PspRunFcgiServer`; `pspfcgi.pas` ridotto a una chiamata. Esempio
+  `examples/negozio/negoziofcgi.pas`; le registrazioni in `RegistraNegozio`, comune ai due programmi.
+- Verifiche: 92 test (2 nuovi) verdi sui due interpreti: oggetto restituito, `nil` riconosciuto e usato
+  (errore di pagina), `TRiga.Create` rifiutato, richiesta letta dall'oggetto, query dell'oggetto dentro il
+  ciclo di una query della pagina. Dal vivo il negozio dà lo stesso risultato via HTTP e via FastCGI dietro
+  nginx; 20 000 richieste con sessione a 16 700/s senza risposte non 2xx; `heaptrc` 0 blocchi su `negozio`
+  e `pspd`. Nota: senza cookie di sessione metà delle 20 000 richieste è rifiutata, perché la pagina apre una
+  sessione a ogni visita e il tetto è 10 000: è il tetto che lavora, non un difetto.
+- Fano Framework letto (avvio, rotte, middleware, contenitore, viste, sessioni, CSRF, distribuzione; non
+  lette: validazione, configurazione, JSON, CORS, limiti di frequenza): è un framework a controller compilati,
+  i suoi modelli fanno solo sostituzione di `[[nome]]`. Non c'è nulla da copiare per la sintassi delle
+  pagine; le idee utili sono funzioni attorno alle pagine, elencate in `ROADMAP.md` in attesa di decisione.
+
 ## 2026-12-08 — oggetti Pascal nelle pagine con una riga (`pspbean`)
 
 Richiesta dell'utente: documentare come si espone una classe alle pagine; renderlo semplice come passare un

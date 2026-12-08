@@ -8,19 +8,27 @@ unit carrello;
 interface
 
 uses
-  SysUtils, Classes, SyncObjs, pspbean;
+  SysUtils, Classes, Contnrs, SyncObjs, pspbean;
 
 type
   { I metodi che le pagine possono chiamare si dichiarano in un'interfaccia compilata con $M+:
     è da qui che il server ne ricava nomi, parametri e tipi. }
+  TRiga = class;
+
   {$M+}
+  { Un oggetto che un altro oggetto restituisce: Carrello.Riga(I). }
+  IRiga = interface
+    ['{5A1D3C2E-9F47-4E0A-8B6D-1E2F3A4B5C33}']
+    function Importo: Double;
+  end;
+
   ICarrello = interface
     ['{2B9C6D0E-6C51-4C0B-9B36-0C6B0E5A7A11}']
     procedure Aggiungi(const Articolo: string; Quanti: Integer);
     procedure Svuota;
     function Conta: Integer;
-    function Articolo(I: Integer): string;
-    function Quantita(I: Integer): Integer;
+    function Riga(I: Integer): TRiga;
+    function AggiungiDalModulo: Boolean;
   end;
 
   IListino = interface
@@ -31,10 +39,25 @@ type
   end;
   {$M-}
 
+  TListino = class;
+
+  TRiga = class(TPspBean, IRiga)
+  private
+    FArticolo: string;
+    FQuanti: Integer;
+    FPrezzo: Double;
+  published
+    function Importo: Double;
+    property Articolo: string read FArticolo;
+    property Quanti: Integer read FQuanti;
+    property Prezzo: Double read FPrezzo;
+  end;
+
   { Uno per ogni esecuzione di pagina: il contenuto sta nella sessione, da cui viene riletto. }
   TCarrello = class(TPspBean, ICarrello)
   private
     FRighe: TStringList;   { articolo=quantità }
+    FDate: TObjectList;    { le righe restituite alle pagine: restano del carrello }
     procedure Salva;
     function GetPezzi: Integer;
   public
@@ -44,8 +67,9 @@ type
     procedure Aggiungi(const Articolo: string; Quanti: Integer);
     procedure Svuota;
     function Conta: Integer;
-    function Articolo(I: Integer): string;
-    function Quantita(I: Integer): Integer;
+    function Riga(I: Integer): TRiga;
+    { legge da sé i campi «articolo» e «quanti» del modulo inviato; falso se l'articolo non esiste }
+    function AggiungiDalModulo: Boolean;
     { le proprietà published diventano proprietà nelle pagine, senza altro da scrivere }
     property Pezzi: Integer read GetPezzi;
   end;
@@ -66,6 +90,9 @@ type
     property Valuta: string read FValuta write FValuta;
   end;
 
+{ Le registrazioni del negozio, da chiamare prima di avviare il server. }
+procedure RegistraNegozio;
+
 implementation
 
 uses
@@ -74,14 +101,34 @@ uses
 const
   Chiave = 'carrello';
 
+var
+  IlListino: TListino;
+
+procedure RegistraNegozio;
+begin
+  IlListino := TListino.Create;
+  { la classe delle righe prima di quella che le restituisce }
+  PspBeans.AddClass(TRiga, TypeInfo(IRiga));
+  { un Carrello nuovo per ogni pagina; un solo Listino per tutto il server }
+  PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello));
+  PspBeans.AddShared('Listino', IlListino, TypeInfo(IListino));
+end;
+
+function TRiga.Importo: Double;
+begin
+  Result := FQuanti * FPrezzo;
+end;
+
 constructor TCarrello.Create;
 begin
   inherited Create;
   FRighe := TStringList.Create;
+  FDate := TObjectList.Create(True);
 end;
 
 destructor TCarrello.Destroy;
 begin
+  FDate.Free;
   FRighe.Free;
   inherited;
 end;
@@ -126,20 +173,23 @@ begin
   Result := Carica(Self).Count;
 end;
 
-function TCarrello.Articolo(I: Integer): string;
+function TCarrello.Riga(I: Integer): TRiga;
 begin
   Carica(Self);
   if (I < 1) or (I > FRighe.Count) then
     raise Exception.CreateFmt('nessuna riga %d nel carrello', [I]);
-  Result := FRighe.Names[I - 1];
+  Result := TRiga.Create;
+  FDate.Add(Result);
+  Result.FArticolo := FRighe.Names[I - 1];
+  Result.FQuanti := StrToIntDef(FRighe.ValueFromIndex[I - 1], 0);
+  Result.FPrezzo := IlListino.Prezzo(Result.FArticolo);
 end;
 
-function TCarrello.Quantita(I: Integer): Integer;
+function TCarrello.AggiungiDalModulo: Boolean;
 begin
-  Carica(Self);
-  if (I < 1) or (I > FRighe.Count) then
-    raise Exception.CreateFmt('nessuna riga %d nel carrello', [I]);
-  Result := StrToIntDef(FRighe.ValueFromIndex[I - 1], 0);
+  Result := IlListino.Esiste(Form('articolo'));
+  if Result then
+    Aggiungi(Form('articolo'), StrToIntDef(Form('quanti'), 1));
 end;
 
 function TCarrello.GetPezzi: Integer;
