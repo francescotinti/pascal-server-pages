@@ -228,6 +228,10 @@ Limiti su x86-64, tutti verificati:
 - Ogni esecuzione ha limiti di tempo, memoria e output.
 - Nessun percorso preso dalla richiesta senza canonicalizzazione; i valori entrano nell'SQL solo come
   parametri.
+- Token dei moduli: con una sessione è un valore casuale tenuto nella sessione; senza sessione è
+  HMAC-SHA1 (segreto casuale del processo, 256 bit) del valore casuale del cookie `PSPCSRF` (`HttpOnly`,
+  `SameSite=Lax`, `Secure` come il cookie di sessione). `CheckCsrf` accetta l'uno o l'altro, con confronto a
+  tempo costante. Il segreto non è salvato: dopo un riavvio i token senza sessione non valgono più.
 
 ## Ambiente di sviluppo
 

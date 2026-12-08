@@ -21,6 +21,8 @@ uses
 
 const
   PspSessionCookie = 'PSPSESSIONID';
+  { Cookie del token dei moduli per chi non ha una sessione: vedi SessionCsrfR. }
+  PspCsrfCookie = 'PSPCSRF';
 
 type
   TPspHeaderLookup = function(const Name: string): string of object;
@@ -151,7 +153,7 @@ implementation
 
 uses
   {$ifdef unix}BaseUnix, Unix,{$endif}
-  Variants, DateUtils, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, pspbean;
+  Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, pspbean;
 
 { ---------- richiesta e risposta ---------- }
 
@@ -286,6 +288,7 @@ type
     FLock: TCriticalSection;
     FLastPurge: TDateTime;
     FExpired: TStringList;
+    FCsrfSecret: string;
     procedure Purge(Force: Boolean);
     procedure CollectExpired(Item: TObject; const Key: string; var Continue: Boolean);
     { Sotto lock. Restituisce la sessione, creandola (con nuovo Id) se manca. }
@@ -298,6 +301,10 @@ type
     { Token anti-CSRF della sessione; crea sessione e token se mancano. }
     function CsrfToken(var Id: string): string;
     function CheckCsrf(const Id, Value: string): Boolean;
+    { Token dei moduli per chi non ha una sessione: la firma, con un segreto del server, del
+      valore casuale che il visitatore porta nel cookie PSPCSRF. Non occupa memoria sul server. }
+    function CookieToken(const Seed: string): string;
+    function CheckCookieToken(const Seed, Value: string): Boolean;
     { Stessi dati sotto un nuovo identificativo; il vecchio smette di valere. }
     procedure Regenerate(var Id: string);
     function IsExpired(D: TObject): Boolean;
@@ -356,6 +363,9 @@ begin
   FItems := TFPObjectHashTable.Create(True);
   FLock := TCriticalSection.Create;
   FExpired := TStringList.Create;
+  { vale finché vive il processo: dopo un riavvio i moduli aperti da chi non ha una sessione
+    vanno ricaricati }
+  FCsrfSecret := NewSessionId + NewSessionId;
   TimeoutSecs := 20 * 60;
   MaxSessions := 10000;
   MaxSessionBytes := 64 * 1024;
@@ -550,12 +560,47 @@ begin
   end;
 end;
 
+{ Confronto a tempo costante: il tempo non dice quanti caratteri iniziali coincidono. }
+function SameSecret(const Expected, Value: string): Boolean;
+var
+  I: Integer;
+  Diff: Byte;
+begin
+  Result := False;
+  if (Expected = '') or (Length(Expected) <> Length(Value)) then
+    Exit;
+  Diff := 0;
+  for I := 1 to Length(Expected) do
+    Diff := Diff or (Ord(Expected[I]) xor Ord(Value[I]));
+  Result := Diff = 0;
+end;
+
+{ 32 cifre esadecimali minuscole, come le produce NewSessionId. }
+function ValidSeed(const S: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := Length(S) = 32;
+  if Result then
+    for I := 1 to 32 do
+      if not (S[I] in ['0'..'9', 'a'..'f']) then
+        Result := False;
+end;
+
+function TSessionStore.CookieToken(const Seed: string): string;
+begin
+  Result := HMACSHA1(FCsrfSecret, Seed);
+end;
+
+function TSessionStore.CheckCookieToken(const Seed, Value: string): Boolean;
+begin
+  Result := ValidSeed(Seed) and SameSecret(CookieToken(Seed), Value);
+end;
+
 function TSessionStore.CheckCsrf(const Id, Value: string): Boolean;
 var
   D: TSessionData;
   Expected: string;
-  I: Integer;
-  Diff: Byte;
 begin
   Result := False;
   if (Id = '') or (Value = '') then
@@ -569,13 +614,7 @@ begin
   finally
     FLock.Release;
   end;
-  if (Expected = '') or (Length(Expected) <> Length(Value)) then
-    Exit;
-  { confronto a tempo costante }
-  Diff := 0;
-  for I := 1 to Length(Expected) do
-    Diff := Diff or (Ord(Expected[I]) xor Ord(Value[I]));
-  Result := Diff = 0;
+  Result := SameSecret(Expected, Value);
 end;
 
 procedure TSessionStore.Regenerate(var Id: string);
@@ -987,6 +1026,8 @@ type
     SDb: TScriptDB;
     { oggetti del sito creati per questa esecuzione: liberati alla fine }
     Beans: TObjectList;
+    { valore del cookie PSPCSRF usato in questa esecuzione (vuoto finché non serve) }
+    CsrfSeed: string;
     { sessione dati degli oggetti del sito, distinta da quella della pagina }
     BeanDb: TPspDbSession;
     Registry: TPspDbRegistry;
@@ -1781,10 +1822,35 @@ begin
   T := Self.Ctx.SessionId;
 end;
 
+{ Session.CsrfToken. Chi ha una sessione riceve il token della sessione. Chi non ce l'ha non ne
+  apre una per questo: una pagina pubblica con un modulo, visitata da chiunque (anche dai motori
+  di ricerca), esaurirebbe il tetto delle sessioni (misurato su examples/emporio: 10 000 visite e
+  i visitatori nuovi ricevono un errore). Riceve invece la firma di un valore casuale tenuto nel
+  cookie PSPCSRF: un altro sito non può né leggere il cookie né calcolare la firma. }
 procedure SessionCsrfR(Self: TScriptSession; var T: string);
 var
-  Before: string;
+  Before, Seed: string;
+  Ctx: TRunContext;
 begin
+  Ctx := Self.Ctx;
+  if Ctx.SessionId = '' then
+  begin
+    if Ctx.CsrfSeed = '' then
+    begin
+      Seed := Ctx.Request.Cookies.Values[PspCsrfCookie];
+      if not ValidSeed(Seed) then
+      begin
+        HeadersOpen(Ctx, 'Session.CsrfToken');
+        Seed := NewSessionId;
+        Ctx.Response.Cookies.Add(PspCsrfCookie + '=' + Seed);
+        { "giorni,httpOnly": dura quanto il browser, invisibile a JavaScript }
+        Ctx.Response.CookieOptions.Add(PspCsrfCookie + '=0,1');
+      end;
+      Ctx.CsrfSeed := Seed;
+    end;
+    T := Ctx.Sessions.CookieToken(Ctx.CsrfSeed);
+    Exit;
+  end;
   SessionOpen(Self.Ctx);
   Before := Self.Ctx.SessionId;
   T := Self.Ctx.Sessions.CsrfToken(Self.Ctx.SessionId);
@@ -1792,9 +1858,19 @@ begin
     Self.Ctx.Response.NewSessionId := Self.Ctx.SessionId;
 end;
 
+{ Vale il token della sessione, e vale quello legato al cookie: un modulo può essere stato
+  mostrato prima che la sessione nascesse e inviato dopo. }
 function TScriptSession.CheckCsrf(const Value: string): Boolean;
+var
+  Seed: string;
 begin
   Result := Ctx.Sessions.CheckCsrf(Ctx.SessionId, Value);
+  if Result or (Value = '') then
+    Exit;
+  Seed := Ctx.CsrfSeed;
+  if Seed = '' then
+    Seed := Ctx.Request.Cookies.Values[PspCsrfCookie];
+  Result := Ctx.Sessions.CheckCookieToken(Seed, Value);
 end;
 
 procedure TScriptSession.Regenerate;

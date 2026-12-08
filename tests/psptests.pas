@@ -906,17 +906,19 @@ procedure TEngineTest.CsrfToken;
 var
   Req: TPspRequest;
   Resp: TPspResponse;
-  Id, Token: string;
+  Id, Token, Seed, CookieToken: string;
 begin
+  { con una sessione: il token è della sessione }
   Req := TPspRequest.Create;
   Resp := TPspResponse.Create;
   try
-    FEngine.RenderSource('<%= Session.CsrfToken %>|<%= Session.CsrfToken %>', 'test.psp', Req, Resp);
+    FEngine.RenderSource('<% Session[''x''] := 1; %><%= Session.CsrfToken %>|<%= Session.CsrfToken %>', 'test.psp', Req, Resp);
     Id := Resp.NewSessionId;
     Token := Copy(Resp.Body, 1, 32);
     AssertEquals('stesso token nella stessa sessione', Token + '|' + Token, Resp.Body);
     AssertEquals(32, Length(Id));
     AssertTrue('token diverso dall''identificativo di sessione', Token <> Id);
+    AssertEquals('nessun cookie del token', -1, Resp.Cookies.IndexOfName(PspCsrfCookie));
   finally
     Req.Free;
     Resp.Free;
@@ -936,8 +938,79 @@ begin
     Req.Free;
     Resp.Free;
   end;
-  { senza sessione nessun token è valido }
+  { senza sessione e senza cookie nessun token è valido }
   AssertEquals('no', Render('<% if Session.CheckCsrf(''' + Token + ''') then Write(''si'') else Write(''no''); %>'));
+
+  { senza sessione: chiedere il token NON ne apre una; il token è legato a un cookie }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('<%= Session.CsrfToken %>|<%= Session.CsrfToken %>', 'test.psp', Req, Resp);
+    AssertEquals('nessuna sessione aperta', '', Resp.NewSessionId);
+    CookieToken := Copy(Resp.Body, 1, Pos('|', Resp.Body) - 1);
+    AssertEquals('stesso token nella stessa pagina', CookieToken + '|' + CookieToken, Resp.Body);
+    AssertEquals(40, Length(CookieToken));
+    Seed := Resp.Cookies.Values[PspCsrfCookie];
+    AssertEquals('cookie con il valore casuale', 32, Length(Seed));
+    AssertEquals('un cookie solo', 1, Resp.Cookies.Count);
+    AssertEquals('nascosto a JavaScript', '0,1', Resp.CookieOptions.Values[PspCsrfCookie]);
+    AssertTrue('il token non è il valore del cookie', Pos(Seed, CookieToken) = 0);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { alla pagina dopo: stesso cookie, stesso token, nessun cookie nuovo, e il token vale }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspCsrfCookie + '=' + Seed);
+    Req.Form.Add('t=' + CookieToken);
+    FEngine.RenderSource('<%= Session.CsrfToken %>|' +
+      '<% if Session.CheckCsrf(Request.Form(''t'')) then Write(''si'') else Write(''no''); %>|' +
+      '<% if Session.CheckCsrf(''' + Seed + ''') then Write(''si'') else Write(''no''); %>',
+      'test.psp', Req, Resp);
+    AssertEquals(CookieToken + '|si|no', Resp.Body);
+    AssertEquals('nessun cookie nuovo', 0, Resp.Cookies.Count);
+    AssertEquals('ancora nessuna sessione', '', Resp.NewSessionId);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  { con un altro cookie, con un cookie scritto male o senza cookie quel token non vale }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspCsrfCookie + '=' + StringOfChar('a', 32));
+    FEngine.RenderSource('<% if Session.CheckCsrf(''' + CookieToken + ''') then Write(''si'') else Write(''no''); %>', 'test.psp', Req, Resp);
+    AssertEquals('no', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspCsrfCookie + '=x');
+    FEngine.RenderSource('<%= Session.CsrfToken %>', 'test.psp', Req, Resp);
+    AssertEquals('un cookie non valido viene sostituito', 32, Length(Resp.Cookies.Values[PspCsrfCookie]));
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  AssertEquals('no', Render('<% if Session.CheckCsrf(''' + CookieToken + ''') then Write(''si'') else Write(''no''); %>'));
+  { un modulo mostrato prima che la sessione nascesse resta valido dopo }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.Cookies.Add(PspCsrfCookie + '=' + Seed);
+    Req.Cookies.Add(PspSessionCookie + '=' + Id);
+    FEngine.RenderSource('<% if Session.CheckCsrf(''' + CookieToken + ''') then Write(''si'') else Write(''no''); %>|' +
+      '<% if Session.CheckCsrf(''' + Token + ''') then Write(''si'') else Write(''no''); %>|<%= Session.CsrfToken %>', 'test.psp', Req, Resp);
+    AssertEquals('si|si|' + Token, Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
 end;
 
 procedure TEngineTest.SessionRegenerate;
@@ -2113,6 +2186,9 @@ begin
     AssertEquals('due', Sink.Pieces[1]);
     AssertEquals('', Sink.Pieces[2]);
     AssertEquals('il resto arriva alla fine', 'tre', Body);
+    { il token dei moduli di chi non ha sessione vuole un cookie: dopo Flush è tardi }
+    AssertFalse('token dopo Flush', Run('uno<% Response.Flush; Write(Session.CsrfToken); %>', Sink, Body));
+    AssertTrue('token prima di Flush', Run('<% Write(Session.CsrfToken); Response.Flush; %>', Sink, Body));
     AssertEquals(201, Sink.StatusAtFirst);
     { dopo il primo invio intestazioni, cookie e sessione nuova non si toccano più }
     AssertFalse(Run('a<% Response.Flush; Response.Status := ''404 Not Found''; %>', Sink, Body));

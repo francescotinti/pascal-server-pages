@@ -123,7 +123,7 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 | `Session.Abandon` | chiude la sessione |
 | `Session.Timeout := 30` | minuti di inattività prima della scadenza (default 20) |
 | `Session.SessionID` | identificativo |
-| `Session.CsrfToken`, `Session.CheckCsrf(v)` | protezione dei form, vedi sotto |
+| `Session.CsrfToken`, `Session.CheckCsrf(v)` | protezione dei form, vedi sotto (non aprono una sessione) |
 | `Session.Regenerate` | nuovo identificativo, stessi dati: da chiamare dopo un login riuscito |
 
 La sessione nasce alla prima scrittura. I valori possono essere stringhe, interi, reali o booleani, e
@@ -308,9 +308,11 @@ lo controlla:
 
 Senza questo controllo una pagina di un altro sito può far inviare il form al browser di un tuo utente.
 
-`Session.CsrfToken` apre una sessione: una pagina pubblica che contiene un modulo ne apre una per ogni
-visitatore, anche per i motori di ricerca, e le sessioni hanno un tetto (10 000). Su pagine molto visitate
-conviene mostrare il modulo solo a chi ha già una sessione, finché il server non offre un token più leggero.
+`Session.CsrfToken` non apre una sessione: a chi non ne ha una dà un token legato a un cookie (`PSPCSRF`),
+che non occupa memoria sul server. Un modulo può quindi stare in una pagina pubblica visitata da chiunque.
+Tre cose da sapere: il token va chiesto prima di `Response.Flush` (serve un cookie); dopo un riavvio del
+server i moduli aperti da chi non aveva una sessione vanno ricaricati; un modulo mostrato prima che la
+sessione nascesse resta valido anche dopo.
 
 ## Funzioni disponibili
 

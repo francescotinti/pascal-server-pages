@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — il token dei moduli non apre più una sessione
+
+Prima mancanza trovata dal sito d'esempio, la sola che lo rendeva inadatto a stare in rete.
+
+- Prima: `Session.CsrfToken` creava la sessione. Una pagina pubblica con un modulo ne apriva una per ogni
+  visita senza cookie; a 10 000 il tetto fermava i visitatori nuovi (misurato: 3 000 errori su 8 000 dopo le
+  prime 5 000 visite).
+- Ora: chi ha una sessione riceve il token della sessione, come prima. Chi non ce l'ha riceve la firma
+  (HMAC-SHA1 con un segreto casuale del processo) di un valore casuale tenuto nel cookie `PSPCSRF`: nessuna
+  memoria sul server. Un altro sito non può leggere il cookie né calcolare la firma. `CheckCsrf` accetta
+  entrambi i token, perché un modulo può essere mostrato prima che la sessione nasca e inviato dopo.
+- Scartato: alzare il tetto delle sessioni (sposta il problema e costa memoria); legare il token al solo
+  cookie senza firma (chi riesce a impostare un cookie da un sottodominio lo aggirerebbe).
+- HMAC-SHA1 e non SHA-256 perché FPC 3.2 ha solo `hmac` con MD5 e SHA-1; per una firma con chiave segreta
+  SHA-1 è adeguato.
+- Limite accettato: il segreto vive quanto il processo, quindi dopo un riavvio i moduli aperti da chi non
+  aveva una sessione vanno ricaricati.
+- Verifiche: test `CsrfToken` riscritto (nessuna sessione aperta, cookie, token stabile fra pagine, rifiuto
+  con cookie diverso, mancante o malformato, validità dopo la nascita della sessione, errore dopo `Flush`);
+  92 test e `prova.sh` verdi sui due interpreti; 25 000 visite senza cookie alla pagina di prodotto senza
+  risposte non 2xx, e subito dopo un visitatore nuovo mette un prodotto nel carrello; `heaptrc` 0 blocchi.
+
 ## 2026-12-08 — primo sito vero: `examples/emporio`, un negozio sul modello di WooCommerce
 
 Richiesta dell'utente: catalogo, home (ultimi 5 arrivi, classifica dei 5 più venduti per categoria, 5
