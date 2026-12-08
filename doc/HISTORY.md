@@ -2,6 +2,14 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — repository reso pubblico
+
+- Deciso dall'utente: il repository diventa pubblico. Prima: cercati segreti e dati personali nei file e
+  nella storia (nessuno; le password nel flusso di integrazione sono quelle dei server usa e getta).
+- `README.md` riscritto come pagina d'ingresso: che cosa c'è, i due siti d'esempio a confronto.
+- La licenza resta da scegliere: scritto nel `README.md` che per ora il riuso non è concesso.
+- Bottega: nel carrello miniature, riquadro della spedizione e riepilogo, come nell'emporio.
+
 ## 2026-12-08 — controller compilati davanti alle pagine; `examples/bottega`
 
 - Richiesta: tenere l'emporio com'è, come esempio «Model 1» (ogni pagina fa tutto), e avere un secondo

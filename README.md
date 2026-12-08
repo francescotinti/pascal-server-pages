@@ -12,9 +12,38 @@ un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pasca
 </ul>
 ```
 
-Stato: funzionante e provato dietro nginx (traduttore, cache, oggetti `Request`/`Response`/`Server`/
-`Session`/`Application`, inclusione di file, file statici, limiti di tempo e memoria, sessioni su file,
-arresto ordinato, upload di file, dati su SQLite, PostgreSQL e MySQL/MariaDB). Nessun uso in produzione finora.
+## Che cosa c'è
+
+- **Pagine `.psp`** con gli oggetti delle ASP: `Request`, `Response`, `Server`, `Session`, `Application`;
+  inclusione di file, codice all'avvio del sito (`global.psp`) e comune a ogni pagina (`before.psp`).
+- **Dati**: SQLite, PostgreSQL, MySQL/MariaDB con l'oggetto `DB`; valori solo come parametri, transazioni,
+  più istruzioni aperte insieme.
+- **Indirizzi puliti**: `Server.Route('/prodotto/{id}', '/prodotto.psp')`, indirizzi fatti col nome
+  (`UrlSlug`), reindirizzamenti permanenti.
+- **Moduli sicuri** (token contro le richieste contraffatte), caricamento di file, posta in uscita.
+- **Oggetti e controller Pascal compilati** nel programma del sito: le pagine possono fare tutto da sole
+  («Model 1») oppure limitarsi a mostrare ciò che un controller ha preparato («Model 2», come servlet e JSP).
+- **Due server**: HTTP (`pspd`, da mettere dietro nginx) e FastCGI (`pspfcgi`).
+- **Limiti per pagina** di tempo e memoria; lo script non vede file, processi o rete se non attraverso le
+  funzioni che il programma gli dà.
+
+Stato: funzionante, con 100 test automatici su due versioni dell'interprete e due siti d'esempio provati a
+ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in produzione finora.**
+
+## Due modi di scrivere un sito
+
+| | [`examples/emporio`](examples/emporio) | [`examples/bottega`](examples/bottega) |
+|---|---|---|
+| Modello | «Model 1»: solo pagine | «Model 2»: controller, oggetti e viste |
+| Chi legge la richiesta e la base | ogni pagina | i controller Pascal (`src/controllori.pas`) |
+| Che cosa fanno le pagine | tutto | mostrano gli oggetti ricevuti (`www/_viste/`) |
+| Programma | `pspd` così com'è | un programma proprio (`src/bottega.pas`) |
+
+È lo stesso negozio (catalogo, carrello, ordine) fatto nei due modi. In ognuno `avvia.sh` lo avvia e
+`prova.sh` esegue un acquisto completo con i controlli.
+
+    examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/
+    examples/bottega/avvia.sh 8091 --dev      # http://127.0.0.1:8091/
 
 ## Compilare e provare
 
@@ -31,16 +60,17 @@ Per metterlo dietro nginx come servizio: [`deploy/`](deploy/) (`psp.ini`, `psp.s
 ## Documentazione
 
 - [`doc/MANUALE.md`](doc/MANUALE.md) — come si scrive una pagina `.psp`
-- [`doc/OGGETTI.md`](doc/OGGETTI.md) — classi Pascal rese disponibili alle pagine
-- [`examples/emporio`](examples/emporio) — un negozio completo scritto solo in pagine `.psp`: `avvia.sh` lo
-  avvia, `prova.sh` esegue un acquisto di prova («Model 1»: ogni pagina fa tutto)
-- [`examples/bottega`](examples/bottega) — lo stesso negozio con controller e oggetti compilati e le pagine
-  come sole viste («Model 2»): stessi `avvia.sh` e `prova.sh`
+- [`doc/OGGETTI.md`](doc/OGGETTI.md) — oggetti e controller Pascal del sito
 - [`doc/pascalscript.md`](doc/pascalscript.md) — riferimento tecnico: stato, opzioni, oggetti, limiti noti, sicurezza
 - [`doc/ROADMAP.md`](doc/ROADMAP.md) — piano del progetto
 - [`doc/FONTI.md`](doc/FONTI.md) — fonti: collegamenti, a che cosa servono, quanto sono utili
 - [`doc/HISTORY.md`](doc/HISTORY.md) — cronologia, misure e motivi delle scelte
 - [`doc/NEXT_SESSION.md`](doc/NEXT_SESSION.md) — prossime attività
+
+## Licenza
+
+Non è ancora stata scelta una licenza: il codice è consultabile, ma per ora non è concesso il diritto di
+riusarlo o ridistribuirlo.
 
 ## Riconoscimenti
 

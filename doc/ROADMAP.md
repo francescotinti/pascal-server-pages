@@ -72,7 +72,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ⬜ Chiamate HTTP in uscita verso un elenco di host ammessi (da valutare se serve).
 
 ## Fase 6 — Distribuzione e strumenti
-- ✅ Repository git (GitHub, privato) e riga di attribuzione a Pascal Script nel `README.md`.
+- ✅ Repository git (GitHub, pubblico dal 2026-12-08; licenza ancora da scegliere) e riga di attribuzione a Pascal Script nel `README.md`.
 - ⏸ Licenza del progetto: rinviata. Il progetto resta riservato (decisione dell'utente, 2026-12-07); se ne
   riparla quando si vorrà rendere pubblico il repository.
 - ✅ Sorgente di Pascal Script: clone al commit `20c4c18` con patch (copia di Lazarus come riferimento).

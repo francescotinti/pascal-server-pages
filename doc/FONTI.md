@@ -37,4 +37,4 @@ lettura.
 
 | Fonte | A che cosa serve |
 |---|---|
-| https://github.com/francescotinti/pascal-server-pages | Repository (privato) e integrazione continua (`gh run list`, `gh run watch`). |
+| https://github.com/francescotinti/pascal-server-pages | Repository (pubblico dal 2026-12-08) e integrazione continua (`gh run list`, `gh run watch`). |

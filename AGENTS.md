@@ -1,7 +1,7 @@
 # Pascal Server Pages
 
 HTML con blocchi di Pascal (`<% … %>`) eseguiti sul server da un programma Free Pascal tramite Pascal
-Script: le pagine `.psp` funzionano come le ASP. Repository privato, ramo `main`.
+Script: le pagine `.psp` funzionano come le ASP. Repository pubblico, ramo `main`.
 Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano.
 
 Attività aperte: @doc/NEXT_SESSION.md
@@ -27,15 +27,21 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 `src/psptranslate.pas` pagina → script · `pspengine.pas` compilazione, cache, oggetti delle pagine, sessioni ·
 `pspdb.pas` dati (SQLite, PostgreSQL, MySQL) · `pspweb.pas` richiesta HTTP sopra fcl-web · `psppaths.pas`
-percorso → file · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di memoria · `pspbean.pas` oggetti del
-sito · `pspdmain.pas` e `pspfcgimain.pas` corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri · `deploy/` servizio e nginx.
+percorso → file · `pspmail.pas` posta in uscita · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di
+memoria · `pspbean.pas` oggetti del sito e controller (`TPspController`) · `pspdmain.pas` e `pspfcgimain.pas`
+corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI
+· `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri ·
+`examples/emporio/` sito completo di sole pagine («Model 1») (`prova.sh`: acquisto di prova, da rieseguire se
+cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2», `src/` +
+`www/_viste/`, sua `prova.sh`) · `deploy/` servizio e nginx.
 
 ## Comandi
 
     ./build.sh                                              # --fetch la prima volta
-    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 92 test verdi
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 100 test verdi
     ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
+    examples/emporio/avvia.sh 8090 --dev                    # Model 1; la bottega: examples/bottega/avvia.sh 8091 --dev
 
 ## Prima di ogni commit
 
@@ -46,6 +52,9 @@ sito · `pspdmain.pas` e `pspfcgimain.pas` corpo dei due server (`PspRunHttpServ
 - Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia `pspd` con
   `HEAPTRC="log=FILE"`, fai qualche richiesta, fermalo: in FILE attesi «0 unfreed memory blocks» (su stderr
   il rapporto non esce più).
+- Se cambia il motore: `examples/emporio/prova.sh` e `examples/bottega/prova.sh`, anche sul secondo
+  interprete (`PSPD=~/.cache/psp/build/main-laz/pspd`, `BOTTEGA=~/.cache/psp/build/main-laz/bottega`);
+  attesa l'ultima riga «TUTTO OK».
 - Ogni funzione nuova esposta alle pagine ha il suo test.
 - Dopo `git push`: `gh run watch` sull'ultima esecuzione (lì FPC è 3.2.2, con altri server e librerie).
 
@@ -56,11 +65,19 @@ sito · `pspdmain.pas` e `pspfcgimain.pas` corpo dei due server (`PspRunHttpServ
 - Funzioni dell'ospite: reali `Double` (mai `Extended`), nomi diversi dalle predefinite dell'interprete,
   `RegisterPropertyHelper` subito dopo la `Add2` della sua classe.
 - SQL: valori solo come parametri; con MySQL mai un parametro `ftWideString` (iniezione).
+- Un file o una cartella il cui nome comincia con `_` o `.` non si serve mai: lì stanno le viste dei controller.
 - Corpo delle risposte con `SetBody` (`pspweb.pas`), mai `Response.Content`.
 
 ## Cose che fanno perdere tempo
 
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
+- In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe
+  `TPspBean` un parametro `Db` si scontra con il metodo ereditato.
+- Per fermare un server di prova: `kill $(pgrep -f '[b]ottega --root=.*--port=8091')`; `pkill -f` senza
+  la parentesi quadra colpisce anche la shell che lo esegue.
+- I server lasciati accesi per il browser (emporio 8090, bottega 8091; la 8080 è di un altro programma)
+  vanno riavviati dopo ogni build: `--dev` ricarica le pagine, non il programma.
+- Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
 - Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni («BEGIN expected»).
 - Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
 - Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.

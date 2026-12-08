@@ -1,7 +1,7 @@
 # Pascal Server Pages
 
 HTML con blocchi di Pascal (`<% … %>`) eseguiti sul server da un programma Free Pascal tramite Pascal
-Script: le pagine `.psp` funzionano come le ASP. Repository privato, ramo `main`.
+Script: le pagine `.psp` funzionano come le ASP. Repository pubblico, ramo `main`.
 Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano.
 
 Attività aperte: @doc/NEXT_SESSION.md

@@ -2,6 +2,7 @@
 
 Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
 
+0. Scegliere la licenza: il repository è pubblico ma senza licenza (nessun diritto di riuso).
 1. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 2. Rimasto dopo il lavoro sulle mancanze dell'emporio: guardare in un browser gli indirizzi nuovi del sito
