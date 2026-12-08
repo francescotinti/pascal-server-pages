@@ -1,0 +1,20 @@
+<%!
+{ Ciò che serve a ogni vista. Qui non si legge la richiesta e non si tocca la base: lo hanno
+  già fatto i controller. }
+function Html(const Testo: string): string;
+begin
+  Result := Server.HTMLEncode(Testo);
+end;
+
+{ Il campo nascosto che ogni modulo inviato con POST deve avere. }
+procedure CampoToken;
+begin
+  Write('<input type="hidden" name="token" value="' + Html(Pagina.Token) + '">');
+end;
+
+procedure Errore(const Nome: string);
+begin
+  if Modulo.Error(Nome) <> '' then
+    Write('<span class="errore" role="alert">' + Html(Modulo.Error(Nome)) + '</span>');
+end;
+%>

@@ -1,0 +1,4 @@
+<!--#include file="parti/testa.inc"-->
+<h1>Pagina non trovata</h1>
+<p><a href="/">Torna all’elenco</a></p>
+<!--#include file="parti/piede.inc"-->

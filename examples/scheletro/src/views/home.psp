@@ -1,0 +1,21 @@
+<!--#include file="parti/testa.inc"-->
+<h1>Appunti</h1>
+<%! var IndiceNota: Integer; %>
+<% if Pagina.Conta = 0 then begin %>
+<p class="nota">Ancora nessun appunto: scrivi il primo.</p>
+<% end; %>
+<ul class="elenco">
+<% for IndiceNota := 0 to Pagina.Conta - 1 do begin %>
+  <li><a href="nota/<%= Pagina.Nota(IndiceNota).Id %>"><%= Html(Pagina.Nota(IndiceNota).Titolo) %></a> <small><%= Html(Pagina.Nota(IndiceNota).Creata) %></small></li>
+<% end; %>
+</ul>
+<h2>Nuovo appunto</h2>
+<form method="post" action="/">
+  <% CampoToken; %>
+  <p><label for="titolo">Titolo</label>
+    <input type="text" id="titolo" name="titolo" value="<%= Html(Modulo.Value('titolo')) %>"><% Errore('titolo'); %></p>
+  <p><label for="testo">Testo</label>
+    <textarea id="testo" name="testo" rows="5"><%= Html(Modulo.Value('testo')) %></textarea><% Errore('testo'); %></p>
+  <p><button>Salva</button></p>
+</form>
+<!--#include file="parti/piede.inc"-->

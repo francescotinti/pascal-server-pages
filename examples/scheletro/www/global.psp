@@ -1,0 +1,10 @@
+<%!
+{ Eseguita una volta all'avvio del server: crea le tabelle se mancano.
+  Nell'SQL non ci sono apici (il server li rifiuta): ogni valore è un parametro. }
+const
+  BASE = 'scheletro';
+%>
+<%
+  DB.Prepare(BASE, 'create table if not exists note (id integer primary key, titolo text not null, testo text, creata text)');
+  DB.Execute;
+%>

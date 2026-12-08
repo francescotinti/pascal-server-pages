@@ -82,3 +82,7 @@ jobs:
         run: examples/emporio/prova.sh
       - name: Lo stesso sito con controller e viste
         run: examples/bottega/prova.sh
+      - name: Lo scheletro di progetto compila e funziona
+        run: |
+          examples/scheletro/build.sh
+          examples/scheletro/prova.sh

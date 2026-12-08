@@ -1,19 +1,18 @@
 # Prossime attività
 
-Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
+Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 
-1. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
+1. **Prossimo passo, deciso dall'utente il 2026-12-09**: prendere il compilatore Blaise
+   (https://github.com/graemeg/blaise) e sfruttare ciò che esiste già in
+   https://github.com/graemeg/blaise-microservice-demo (server HTTP su fibre, 6000 richieste insieme). Da
+   chiarire all'inizio che cosa si porta: Blaise è un altro dialetto (un solo modo, stringhe UTF-8 da 0,
+   ARC su tutte le classi, niente GUID nelle interfacce) e non ha fcl-web, SQLdb né Pascal Script, che oggi
+   sono le fondamenta del motore. Letti solo i due README: nulla è stato ancora compilato con Blaise.
+2. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
-2. Rimasto dopo il lavoro sulle mancanze dell'emporio: guardare in un browser gli indirizzi nuovi del sito
-   (`/giardino/cesoie-da-potatura`, `/categoria/cucina`: verificati solo con `curl`); provare `--mail=smtp://…` contro un
-   relay vero (provato solo con un relay finto nei test); posta con autenticazione e TLS, se serve.
-   Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
-3. Bottega: utenti e ruoli (`/admin/utenti`, `/admin/profilo`) verificati solo con `prova.sh` e istantanee:
-   provarli a mano. Foto: provare a mano con foto vere di telefono
-   (orientamento, colori) e guardare le miniature quadrate nel negozio. Catalogo (`/admin/prodotti/nuovo`,
-   `/admin/categorie`, più foto con ordine): verificato con `prova.sh` e istantanee, da provare a mano.
-   Registro (`/admin/registro`) e recupero della parola (`/admin/recupera`): solo `prova.sh`, con la posta
-   in una cartella; da provare a mano con un relay vero.
+3. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata
+   (utenti, catalogo, registro, recupero della parola), foto vere di telefono. Posta: provata contro un
+   server SMTP vero in locale (aiosmtpd), non contro un relay su Internet; autenticazione e TLS non ci sono.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.
 6. Codice all'avvio di ogni sessione.

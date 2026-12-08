@@ -1,0 +1,9 @@
+<!--#include file="parti/testa.inc"-->
+<h1><%= Html(Nota.Titolo) %></h1>
+<p class="nota">Scritto il <%= Html(Nota.Creata) %></p>
+<p class="testo"><%= Html(Nota.Testo) %></p>
+<form method="post" action="nota/<%= Nota.Id %>">
+  <% CampoToken; %>
+  <p><a href="/">Torna all’elenco</a> <button>Togli</button></p>
+</form>
+<!--#include file="parti/piede.inc"-->

@@ -37,7 +37,8 @@ corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` serv
 `examples/emporio/` sito completo di sole pagine («Model 1») (`prova.sh`: acquisto di prova, da rieseguire se
 cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2»: `src/models/`,
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
-file; sua `prova.sh`) · `deploy/` servizio e nginx.
+file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
+non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 
 ## Comandi
 
@@ -58,7 +59,7 @@ file; sua `prova.sh`) · `deploy/` servizio e nginx.
   il rapporto non esce più).
 - Se cambia il motore: `examples/emporio/prova.sh` e `examples/bottega/prova.sh`, anche sul secondo
   interprete (`PSPD=~/.cache/psp/build/main-laz/pspd`, `BOTTEGA=~/.cache/psp/build/main-laz/bottega`);
-  attesa l'ultima riga «TUTTO OK».
+  attesa l'ultima riga «TUTTO OK». Anche `examples/scheletro/build.sh && examples/scheletro/prova.sh`.
 - Ogni funzione nuova esposta alle pagine ha il suo test.
 - Dopo `git push`: `gh run watch` sull'ultima esecuzione (lì FPC è 3.2.2, con altri server e librerie).
 

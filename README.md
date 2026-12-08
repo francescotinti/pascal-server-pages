@@ -45,6 +45,9 @@ ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in prod
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/
     examples/bottega/avvia.sh 8091 --dev      # http://127.0.0.1:8091/
 
+Per cominciare un sito proprio c'è [`examples/scheletro`](examples/scheletro): il minimo con model, DAO,
+controller e viste, da copiare e compilare.
+
 ## Compilare e provare
 
 Servono Free Pascal 3.2.x e SQLite con i file di sviluppo (`libsqlite3-dev` o `sqlite-devel`). Per PostgreSQL e

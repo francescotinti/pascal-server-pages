@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — scheletro di progetto, prova di PasBuild, verifiche rimaste
+
+- **Verifiche rimaste**: recupero della parola provato dall'inizio alla fine contro un server SMTP vero
+  in locale (aiosmtpd in `~/.cache/psp/smtp`): busta, intestazioni e corpo giusti, collegamento usato.
+  Istantanee di `/admin/entra`, `/admin/recupera`, `/admin/reimposta/…`, profilo, registro, utente, categorie.
+- **`examples/scheletro/`**: il punto di partenza per un sito nuovo (un quaderno di appunti: model, DAO, due
+  controller, tre viste, `global.psp`), con `build.sh` proprio (`PSP_SRC` se copiato fuori dal repository),
+  `avvia.sh`, `prova.sh` (9 controlli) e README. Non sta nel `build.sh` del motore: le sue unità hanno gli
+  stessi nomi di quelle della bottega (`HomeController`, `BaseController`) e nella stessa cartella di build
+  si scontrerebbero. In CI ha il suo passo.
+- **PasBuild 1.11.1** (programma pronto dalle release; oggi è scritto in Blaise ma compila anche con FPC):
+  una copia della bottega in `~/.cache/psp/pasbuild/bottega-pasbuild` con la disposizione di Maven
+  (`src/main/pascal/` con `models/`, `dao/`, `controllers/`; `views/` e `www/` accanto) e un `project.xml`
+  di venti righe. `pasbuild compile` riesce al primo tentativo, senza correzioni; il programma passa i 178
+  controlli di `prova.sh`. Le sottocartelle di `src/main/pascal` diventano `-Fu` da sole. Limiti della
+  prova: motore e Pascal Script dati come `-Fu` con percorsi assoluti in `<compilerOptions>`, non come
+  dipendenze di PasBuild; `pasbuild test` non provato; ottimizzazione predefinita `-O1`. Nel repository non
+  è entrato nulla: il `build.sh` resta com'è.
+
 ## 2026-12-08 — bottega: recupero della parola per posta
 
 - Motore: `Server.RandomToken` (32 byte da `/dev/urandom`, 64 cifre esadecimali) e `Server.TokenHash`;

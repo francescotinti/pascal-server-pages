@@ -37,6 +37,10 @@ lettura.
 | https://gitlab.com/freepascal.org/fpc/source/-/tree/main/packages/fcl-image/src | Sorgenti di fcl-image nel ramo di sviluppo (3.3.1): lettori e scrittori WebP, immagini compatte, EXIF. | Da qui vengono i file di `src/fpc-webp/`. |
 | https://github.com/ikelaiah/simplejson-fp | JSON per FPC 3.2.2+, MIT, senza dipendenze. | Scartata: «in sviluppo», niente oggetti via RTTI; `fpjson` è già in FPC. |
 | Powtils/PWU, Fano, mORMot 2, DWScript | Alternative guardate: CGI compilati, viste compilate, solo Mustache, solo Delphi. | Nessuna fa pagine interpretate su FPC: non serve tornarci. |
+| https://github.com/graemeg/PasBuild | Strumento di build alla Maven per FPC e Blaise (`project.xml`, `src/main/pascal`), BSD-3. Programmi pronti nelle release. | Provato l'1.11.1 su una copia della bottega: compila senza correzioni (vedi `HISTORY.md`, 2026-12-09). |
+| https://github.com/graemeg/blaise | Compilatore Object Pascal nuovo, Apache-2.0: un solo dialetto, ARC, stringhe UTF-8, fibre, un server HTTP/1.1 minimo nella libreria. | Prossimo passo del progetto; letto solo il README. |
+| https://github.com/graemeg/blaise-microservice-demo | Microservizio in Blaise su fibre (`aggregator.pas`, `loadgen.pas`), BSD-3. | Da cui partire per il passo su Blaise. |
+| https://aiosmtpd.aio-libs.org/ | Server SMTP in Python, per provare la posta in locale contro un'implementazione vera. | Installato in `~/.cache/psp/smtp/venv`, con `server.py` che salva le lettere in una cartella. |
 
 ## Il progetto
 

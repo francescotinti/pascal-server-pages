@@ -1,0 +1,14 @@
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #222; background: #faf9f5; }
+header, footer { padding: 1rem 1.25rem; background: #fff; border-bottom: 1px solid #ddd; }
+footer { border: 0; border-top: 1px solid #ddd; color: #777; font-size: .85rem; }
+header a { font-weight: bold; text-decoration: none; color: inherit; }
+main { max-width: 640px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+a { color: #a3402a; }
+label { display: block; }
+input[type=text], textarea { width: 100%; box-sizing: border-box; padding: .5rem; font: inherit; border: 1px solid #bbb; border-radius: 4px; }
+button { padding: .5rem 1rem; font: inherit; border: 1px solid #222; border-radius: 4px; background: #fff; cursor: pointer; }
+.elenco { padding-left: 1.2rem; }
+.elenco small, .nota { color: #777; }
+.testo { white-space: pre-wrap; }
+.errore { display: block; color: #a3402a; font-size: .9rem; }
+.avviso { padding: .5rem .75rem; border: 1px solid #a3402a; border-radius: 4px; background: #fbeee9; }
