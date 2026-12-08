@@ -37,4 +37,5 @@ lettura.
 
 | Fonte | A che cosa serve |
 |---|---|
+| https://docs.spring.io/spring-framework/reference/web/webmvc.html | Spring Web MVC: modello per controller, nomi logici delle viste, metodi per verbo HTTP. Confronto voce per voce in `OGGETTI.md`. Utile. Da leggere più avanti: accesso ai dati (Spring DAO) e Hibernate. |
 | https://github.com/francescotinti/pascal-server-pages | Repository (pubblico dal 2026-12-08) e integrazione continua (`gh run list`, `gh run watch`). |

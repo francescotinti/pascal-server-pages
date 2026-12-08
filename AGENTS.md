@@ -32,13 +32,13 @@ memoria · `pspbean.pas` oggetti del sito e controller (`TPspController`) · `ps
 corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI
 · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri ·
 `examples/emporio/` sito completo di sole pagine («Model 1») (`prova.sh`: acquisto di prova, da rieseguire se
-cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2», `src/` +
-`www/_viste/`, sua `prova.sh`) · `deploy/` servizio e nginx.
+cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2»: `src/models/`,
+`src/controllers/`, `src/views/`, una classe per file; sua `prova.sh`) · `deploy/` servizio e nginx.
 
 ## Comandi
 
     ./build.sh                                              # --fetch la prima volta
-    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 100 test verdi
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 101 test verdi
     ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev                    # Model 1; la bottega: examples/bottega/avvia.sh 8091 --dev
@@ -65,7 +65,8 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 - Funzioni dell'ospite: reali `Double` (mai `Extended`), nomi diversi dalle predefinite dell'interprete,
   `RegisterPropertyHelper` subito dopo la `Add2` della sua classe.
 - SQL: valori solo come parametri; con MySQL mai un parametro `ftWideString` (iniezione).
-- Un file o una cartella il cui nome comincia con `_` o `.` non si serve mai: lì stanno le viste dei controller.
+- Un file o una cartella il cui nome comincia con `_` o `.` non si serve mai; le viste dei controller stanno
+  fuori dalla radice (`--views`).
 - Corpo delle risposte con `SetBody` (`pspweb.pas`), mai `Response.Content`.
 
 ## Cose che fanno perdere tempo

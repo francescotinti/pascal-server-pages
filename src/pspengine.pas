@@ -101,6 +101,7 @@ type
     FMaxCachedPages: Integer;
     FSerializeCompile: Boolean;
     FIncludeRoot: string;
+    FViewRoot: string;
     FUploadDir: string;
     FApplication: TObject;
     FDatabases: TPspDbRegistry;
@@ -123,7 +124,7 @@ type
     destructor Destroy; override;
     { Per il motore: la pagina compilata, dalla cache se è ancora buona. }
     procedure LoadCompiled(const FileName: string; out Bytecode, DebugData: string;
-      out Map: TPspLineMap; out Files: TPspFileList);
+      out Map: TPspLineMap; out Files: TPspFileList; const ARoot: string = '');
     { Esegue la pagina. Solleva EPspError, o EFOpenError se il file manca. }
     procedure Render(const FileName: string; Request: TPspRequest; Response: TPspResponse); overload;
     { Esegue il codice d'avvio del sito (global.psp): solo durante questa esecuzione le pagine
@@ -166,6 +167,10 @@ type
     { Cartella (percorso reale) entro cui devono stare i file inclusi con <!--#include-->, e a cui
       si riferisce virtual="...". Vuota: la cartella della pagina. }
     property IncludeRoot: string read FIncludeRoot write FIncludeRoot;
+    { La cartella delle viste dei controller, fuori dalla radice: View('carrello') mostra
+      ViewRoot/carrello.psp. Le inclusioni delle viste restano lì dentro, e il before.psp che
+      vale per loro è quello di questa cartella. Percorso reale, senza barra finale. }
+    property ViewRoot: string read FViewRoot write FViewRoot;
     { Cartella in cui Request.SaveFile salva i file caricati. Vuota: salvare non è permesso.
       Deve stare FUORI dalla radice delle pagine: ciò che un visitatore carica non deve poter
       essere né eseguito né servito dal server. }
@@ -2976,9 +2981,21 @@ begin
 end;
 
 procedure TContextAccess.SetView(const Page: string);
+var
+  I: Integer;
 begin
-  if (Page = '') or (Page[1] <> '/') then
-    raise Exception.Create('Controller.View: la pagina si indica dalla radice del sito: ' + Page);
+  if Page = '' then
+    raise Exception.Create('Controller.View: manca il nome della vista');
+  { '/cartella/pagina.psp' è una pagina del sito; 'carrello' o 'ordine/grazie' è il nome di una
+    vista nella cartella delle viste }
+  if Page[1] <> '/' then
+  begin
+    for I := 1 to Length(Page) do
+      if not (Page[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '-', '/']) then
+        raise Exception.Create('Controller.View: nome di vista non valido: ' + Page);
+    if (Pos('//', Page) > 0) or (Page[Length(Page)] = '/') then
+      raise Exception.Create('Controller.View: nome di vista non valido: ' + Page);
+  end;
   Ctx.ViewName := Page;
 end;
 
@@ -3096,7 +3113,7 @@ var
   Bytecode, DebugData: tbtString;
   Map: TPspLineMap;
   Files: TPspFileList;
-  PageName, ViewFile: string;
+  PageName, ViewFile, ViewBase: string;
   Ctl: TPspController;
   DoScript: Boolean;
   Pos, Row, Col: Cardinal;
@@ -3165,12 +3182,24 @@ begin
       DoScript := (not Ctx.Ended) and (Ctx.ViewName <> '');
       if DoScript then
       begin
-        ViewFile := PspRealPath(Engine.IncludeRoot + Ctx.ViewName);
-        if (Engine.IncludeRoot = '') or (ViewFile = '') or not PspIsUnder(Engine.IncludeRoot, ViewFile) or
+        if Ctx.ViewName[1] = '/' then
+        begin
+          ViewBase := Engine.IncludeRoot;
+          ViewFile := PspRealPath(ViewBase + Ctx.ViewName);
+        end
+        else
+        begin
+          ViewBase := Engine.ViewRoot;
+          if ViewBase = '' then
+            raise EPspError.CreatePos(pekRuntime, Controller.ClassName, 0, 0,
+              'nessuna cartella delle viste (opzione --views): ' + Ctx.ViewName);
+          ViewFile := PspRealPath(ViewBase + '/' + Ctx.ViewName + '.psp');
+        end;
+        if (ViewBase = '') or (ViewFile = '') or not PspIsUnder(ViewBase, ViewFile) or
           (ExtractFileExt(ViewFile) <> '.psp') then
           raise EPspError.CreatePos(pekRuntime, Controller.ClassName, 0, 0,
             'la vista non esiste o non è una pagina del sito: ' + Ctx.ViewName);
-        Engine.LoadCompiled(ViewFile, Bytecode, DebugData, Map, Files);
+        Engine.LoadCompiled(ViewFile, Bytecode, DebugData, Map, Files, ViewBase);
         PageName := ViewFile;
       end;
     end;
@@ -3360,8 +3389,9 @@ end;
 
 { La pagina compilata, dalla cache se è ancora buona. }
 procedure TPspEngine.LoadCompiled(const FileName: string; out Bytecode, DebugData: string;
-  out Map: TPspLineMap; out Files: TPspFileList);
+  out Map: TPspLineMap; out Files: TPspFileList; const ARoot: string = '');
 var
+  Root: string;
   Stamp: TFileStamp;
   Cached, Fresh: TCompiledPage;
   Deps: TFileDeps;
@@ -3372,10 +3402,14 @@ var
 begin
   if not GetStamp(FileName, Stamp) then
     raise EFOpenError.CreateFmt('pagina non trovata: %s', [FileName]);
+  { la radice per inclusioni e codice comune: quella del sito, o quella delle viste }
+  Root := ARoot;
+  if Root = '' then
+    Root := FIncludeRoot;
   { before.psp della radice va in testa a ogni pagina del sito, tranne il codice d'avvio (che
     gira senza visitatore) e se stessa }
-  UsePrelude := (FIncludeRoot <> '') and (FileName <> FIncludeRoot + '/' + PspGlobalPage) and
-    (FileName <> FIncludeRoot + '/' + PspBeforePage) and FileExists(FIncludeRoot + '/' + PspBeforePage);
+  UsePrelude := (Root <> '') and (FileName <> Root + '/' + PspGlobalPage) and
+    (FileName <> Root + '/' + PspBeforePage) and FileExists(Root + '/' + PspBeforePage);
   Prelude := '';
   if UsePrelude then
     Prelude := '/' + PspBeforePage;
@@ -3420,7 +3454,7 @@ begin
       if FSerializeCompile then
         FCompileLock.Acquire;
       try
-        CompilePage(ReadFileText(FileName), FileName, FIncludeRoot, Fresh, Prelude);
+        CompilePage(ReadFileText(FileName), FileName, Root, Fresh, Prelude);
         InterlockedIncrement64(FCompileCount);
       finally
         if FSerializeCompile then

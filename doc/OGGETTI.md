@@ -160,31 +160,30 @@ Per FastCGI è uguale, con `pspfcgimain` e `PspRunFcgiServer('nome')` (`examples
 Conviene mettere le registrazioni in una procedura dell'unità degli oggetti (`RegistraNegozio`), chiamata
 dai due programmi.
 
-## Controller: il codice prima della pagina («Model 2»)
+## Controller: il codice prima della pagina («Model 2», MVC)
 
 Un controller è una classe Pascal legata a un indirizzo. Gira **prima** della pagina, nella stessa
 esecuzione: stessa sessione, stessa base dati (`Db`), stessi oggetti. Legge la richiesta, riempie gli
-oggetti e sceglie la pagina che li mostra. Per chi viene dalle JSP: il controller è la servlet,
-`Bean('Nome')` fa da `request.setAttribute`, `View` da `forward`, la pagina è la JSP che legge i bean.
+oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 
     type
       TProdottoController = class(TPspController)
-      public
-        procedure Handle; override;
+      protected
+        procedure Get; override;                 // GET /prodotto/{id}
       end;
 
-    procedure TProdottoController.Handle;
+    procedure TProdottoController.Get;
     var
       S: TScheda;
     begin
-      S := TScheda(Bean('Scheda'));              // lo stesso oggetto che la pagina chiamerà Scheda
-      if not S.Carica(QueryString('id')) then   // l'oggetto usa il suo Db
+      S := TScheda(Bean('Scheda'));              // lo stesso oggetto che la vista chiamerà Scheda
+      if not S.Carica(QueryString('id')) then    // l'oggetto usa il suo Db
       begin
         NotFound;                                // stato 404…
-        View('/_viste/404.psp');                 // …e la pagina che lo dice
+        View('404');                             // …e la vista che lo dice
         Exit;
       end;
-      View('/_viste/prodotto.psp');
+      View('prodotto');                          // views/prodotto.psp
     end;
 
     PspBeans.Add('Scheda', TScheda, TypeInfo(IScheda));
@@ -192,12 +191,16 @@ oggetti e sceglie la pagina che li mostra. Per chi viene dalle JSP: il controlle
 
 | Nel controller | Che cosa fa |
 |---|---|
+| `Get`, `Post` | da riscrivere: la richiesta arrivata con GET (o HEAD) o con POST. Quella non riscritta risponde 405 |
+| `PostNeedsToken` | `Post` viene chiamata solo se il campo `token` del modulo è giusto, altrimenti 403; riscritta per restituire `False`, il controllo lo fa `Post` (con `CsrfValid`) |
+| `Handle` | smista su `Get` e `Post`; la riscrive chi vuole rispondere allo stesso modo a ogni metodo |
 | `Bean('Nome')` | l'oggetto registrato con quel nome, per questa richiesta (eccezione se il nome non c'è) |
-| `View('/cartella/pagina.psp')` | la pagina da mostrare, dalla radice del sito |
+| `View('nome')` | la vista da mostrare: `nome.psp` nella cartella delle viste (`--views`); anche `View('ordine/fatto')` |
+| `View('/cartella/pagina.psp')` | con la barra iniziale: una pagina del sito, dalla radice |
 | `Redirect(URL)`, `RedirectPermanent(URL)` | 302 o 301; la vista non viene eseguita |
-| `Status(Codice, Testo)`, `NotFound` | lo stato della risposta; poi di solito `View` |
+| `Status(Codice, Testo)`, `NotFound`, `MethodNotAllowed` | lo stato della risposta |
 | `ContentType(V)`, `Write(S)` | risposta scritta dal controller (JSON, SVG): senza `View` il corpo è questo |
-| `IsPost`, `CsrfToken`, `CsrfValid` | modulo inviato; token dei moduli (lo stesso di `Session.CsrfToken`) e controllo del campo `token` |
+| `IsPost`, `CsrfToken`, `CsrfValid` | modulo inviato; token dei moduli (lo stesso di `Session.CsrfToken`) e suo controllo |
 | `QueryString`, `Form`, `Cookie`, `ServerVariable`, `GetSession`, `SetSession`, `Db` | come in ogni oggetto |
 
 Regole:
@@ -205,17 +208,48 @@ Regole:
 - **Indirizzi**: gli stessi modelli di `Server.Route` (`{nome}` = un pezzo, letto con `QueryString`), più
   `/` per la home. Un file vero a quell'indirizzo ha la precedenza; fra i modelli vince il primo
   registrato, e i controller vengono prima delle `Server.Route` di `global.psp`.
-- **Viste private**: una cartella o un file il cui nome comincia con `_` non si può richiedere dal
-  browser (404), ma un controller lo può mostrare e una pagina lo può includere. Le viste vanno lì
-  (`www/_viste/`). `before.psp` vale anche per le viste.
+- **Cartella delle viste** (`--views=CARTELLA`, fuori dalla radice): il browser non può chiederle in nessun
+  modo. Le inclusioni di una vista restano dentro quella cartella, e il `before.psp` che vale per le viste
+  è quello della cartella delle viste (non quello della radice). Il nome dato a `View` ha solo lettere,
+  cifre, `_`, `-` e `/`.
+- In alternativa le viste possono stare nella radice, in una cartella che comincia con `_` (non servibile):
+  `View('/_viste/prodotto.psp')`.
 - Un controller nasce e muore con la richiesta: lo stato va negli oggetti, nella sessione o nella base.
 - Un'eccezione nel controller è un errore 500 che nomina la classe; un errore nella vista indica file e
   riga della vista.
 - Come ogni metodo di un oggetto, il controller **non è fermato dal tempo massimo della pagina** (le sue
-  query sì). Dopo `Response.Flush` non c'entra: il controller gira prima che la pagina scriva.
+  query sì).
 - Dal controller non si manda posta e non si leggono i file caricati (non ancora).
 
-Esempio completo: `examples/bottega` (lo stesso negozio di `examples/emporio`, che invece è di sole pagine).
+### Come organizzare un sito: `examples/bottega`
+
+    src/bottega.pas          il programma: registra e avvia
+    src/BottegaConfig.pas    RegisterModels, RegisterControllers: nomi degli oggetti e indirizzi
+    src/models/              una classe per file (CarrelloModel.pas → TCarrello), con le sue query
+    src/controllers/         un controller per file (CarrelloController.pas → TCarrelloController)
+    src/views/               le viste (.psp), le parti incluse, before.psp
+    www/                     solo ciò che il browser può chiedere: stile, script, global.psp
+
+Al compilatore servono le cartelle (`-Fusrc/models -Fusrc/controllers`, vedi `build.sh`).
+
+### Per chi viene da Spring MVC
+
+| Spring MVC | Qui |
+|---|---|
+| `DispatcherServlet`, `@RequestMapping("/prodotto/{id}")` | il server e `PspBeans.AddController('/prodotto/{id}', …)` |
+| `@GetMapping`, `@PostMapping` | `Get`, `Post` del controller (un controller per indirizzo, non per metodo) |
+| `@PathVariable`, `@RequestParam` | `QueryString('id')`, `Form('nome')` |
+| `Model.addAttribute("scheda", …)` | `Bean('Scheda')`: l'oggetto esiste già, il controller lo riempie |
+| nome logico della vista e `InternalResourceViewResolver` (`/WEB-INF/views/` + nome + `.jsp`) | `View('prodotto')` e `--views=CARTELLA` (+ nome + `.psp`) |
+| `/WEB-INF`: non raggiungibile dal browser | la cartella delle viste sta fuori dalla radice |
+| `return "redirect:/carrello"` | `Redirect('/carrello')` |
+| `@ResponseBody` | `ContentType` + `Write`, senza `View` |
+| token CSRF di Spring Security, obbligatorio nei POST | `PostNeedsToken` (sì, se non si dice altro) |
+| classe `@Configuration` | l'unità di configurazione del sito (`BottegaConfig.pas`) |
+| `HandlerInterceptor`, `@ModelAttribute` comuni | per ora: una classe base dei controller (`BaseController.pas`) |
+| `@Valid`, `BindingResult` | per ora a mano: un oggetto modulo con valori ed errori (`ModuloModel.pas`) |
+| `RedirectAttributes` (flash) | per ora a mano: un valore di sessione letto e cancellato |
+| `@Service`, `@Repository`, DAO, Hibernate | non ancora: le query stanno nei model |
 
 ## Sicurezza
 

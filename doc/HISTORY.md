@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — bottega in `models/`, `controllers/`, `views/`; idee da Spring MVC
+
+- Richiesta: nomi inglesi per gli strati (Model, Controller, View), cartelle separate sotto `src/`, una
+  classe per file, e Spring Web MVC come riferimento (accesso ai dati e Hibernate più avanti).
+- **Motore**, tre cose prese da Spring MVC:
+  - viste per nome in una cartella fuori dalla radice: `View('carrello')` con `--views=CARTELLA`, come
+    `InternalResourceViewResolver` su `/WEB-INF/views`. Serviva comunque per portare le viste sotto
+    `src/`. Inclusioni e `before.psp` delle viste sono relativi a quella cartella. `View('/x.psp')`
+    resta, per le viste tenute nella radice in cartelle `_…`;
+  - `Get` e `Post` nel controller, smistati da `Handle` (ora non più astratta); 405 per il resto;
+  - `Post` chiamata solo con il token dei moduli (403 altrimenti), come fa Spring Security;
+    `PostNeedsToken` per chi vuole rispondere da sé (il controller JSON della bottega).
+- **Bottega**: `modello.pas` e `controllori.pas` divisi in 12 unità di model e 11 di controller
+  (`CarrelloModel.pas` → `TCarrello`, `CarrelloController.pas` → `TCarrelloController`); le funzioni
+  sciolte che riempivano gli oggetti sono diventate metodi dei model (`Elenco.CaricaArrivi`,
+  `Sito.CaricaCategorie`, `Tariffe.CaricaTariffe`); registrazioni in `BottegaConfig.pas`. I nomi del
+  dominio restano in italiano. In `www/` restano solo stile, script e `global.psp`.
+- Non preso da Spring, per ora: intercettori, moduli legati a oggetti con validazione, valori flash,
+  mappatura per metodo dentro un solo controller. Elenco e tabella di confronto in `OGGETTI.md`.
+- Verifiche: 101 test sui due interpreti (nuovo `ControllerMethodsAndViewFolder`), `prova.sh` di
+  emporio e bottega sui due interpreti, heaptrc sulla bottega.
+
 ## 2026-12-08 — repository reso pubblico
 
 - Deciso dall'utente: il repository diventa pubblico. Prima: cercati segreti e dati personali nei file e

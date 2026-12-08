@@ -364,13 +364,16 @@ pezzi che non sia un file: è la pagina a dover rispondere 404 per quelli che no
 
 ## Pagine come viste di un controller
 
-Un sito può anche essere fatto in due strati: classi Pascal compilate nel programma (i *controller*) che
-leggono la richiesta e interrogano la base, e pagine che mostrano soltanto gli oggetti ricevuti. In quel
-caso le pagine stanno in una cartella il cui nome comincia con `_` (per esempio `_viste/`): **ciò che
-comincia con `_` non si può richiedere dal browser**, ma si può includere e un controller lo può mostrare.
-Una vista è una pagina come le altre (vale anche `before.psp`); per convenzione non usa `DB` né
-`Request`, solo gli oggetti del sito. Come si scrivono i controller: `doc/OGGETTI.md`; esempio:
-`examples/bottega`.
+Un sito può anche essere fatto a strati (MVC): classi Pascal compilate nel programma (i *controller*)
+leggono la richiesta e interrogano la base, e le pagine mostrano soltanto gli oggetti ricevuti. Le pagine
+allora sono *viste* e stanno in una cartella fuori dalla radice del sito, indicata al server con
+`--views=CARTELLA`: il browser non le può chiedere, le mostra solo un controller. Una vista è una pagina
+come le altre; per convenzione non usa `DB` né `Request`, solo gli oggetti del sito. Per le viste valgono
+il `before.psp` e le inclusioni della cartella delle viste, non quelli della radice. Come si scrivono i
+controller: `doc/OGGETTI.md`; esempio: `examples/bottega`.
+
+Vale anche senza `--views`: nella radice, **ciò che comincia con `_` non si può richiedere dal browser**,
+ma si può includere e un controller lo può mostrare.
 
 ## Codice comune a tutte le pagine
 

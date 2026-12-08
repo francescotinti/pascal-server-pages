@@ -16,7 +16,7 @@ riga di comando prevale; esempio in `deploy/psp.ini`), `--sessions=FILE` (sessio
 e all'arresto, ricaricate all'avvio), `--root`, `--port`, `--dev` (mostra
 al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
 `--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64), `--max-request=KB` (default 1024),
-`--max-fields=N` (default 1000), `--uploads=CARTELLA`, `--db=NOME=FILE` (ripetibile), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
+`--max-fields=N` (default 1000), `--uploads=CARTELLA`, `--views=CARTELLA` (viste dei controller, fuori dalla radice), `--db=NOME=FILE` (ripetibile), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando
 il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richiesta),
 `--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA` e `--mail-from=INDIRIZZO` (posta di `Server.SendMail`).
 
@@ -134,8 +134,11 @@ valore con caratteri di controllo o codifica sbagliata non corrisponde (404). Al
 registrati dal programma, aggiunti alle rotte alla nascita del motore e conservati da `RenderStartup`
 (vengono prima delle `Server.Route`; `/` ammesso solo per loro). `TPspEngine.RenderController` esegue
 `Handle` dentro `RunPage`, nel contesto della richiesta e prima dello script; gli oggetti del sito si
-creano alla prima richiesta (`ContextBean`) e sono gli stessi per controller e vista. La vista scelta con
-`View` si carica con `LoadCompiled` (stessa cache delle pagine) e deve essere un `.psp` sotto la radice;
+creano alla prima richiesta (`ContextBean`) e sono gli stessi per controller e vista. `Handle` smista su
+`Get`/`Post` (405 per gli altri metodi; `Post` solo con il token dei moduli, 403 altrimenti). La vista
+scelta con `View` si carica con `LoadCompiled` (stessa cache delle pagine): `View('nome')` è
+`ViewRoot/nome.psp` (`--views`; inclusioni e `before.psp` relativi a `ViewRoot`, passata come radice a
+`LoadCompiled`), `View('/x.psp')` è un `.psp` sotto la radice del sito;
 senza vista, o dopo `Redirect`, il corpo è ciò che il controller ha scritto. Errori del controller:
 `EPspError` con il nome della classe al posto del file. Un pezzo di percorso che comincia con `_` non è
 servibile (`psppaths.HasDotSegment`), come quelli che cominciano con un punto. Dettagli in `OGGETTI.md`.

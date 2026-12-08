@@ -27,7 +27,7 @@ un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pasca
 - **Limiti per pagina** di tempo e memoria; lo script non vede file, processi o rete se non attraverso le
   funzioni che il programma gli dà.
 
-Stato: funzionante, con 100 test automatici su due versioni dell'interprete e due siti d'esempio provati a
+Stato: funzionante, con 101 test automatici su due versioni dell'interprete e due siti d'esempio provati a
 ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in produzione finora.**
 
 ## Due modi di scrivere un sito
@@ -35,8 +35,8 @@ ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in prod
 | | [`examples/emporio`](examples/emporio) | [`examples/bottega`](examples/bottega) |
 |---|---|---|
 | Modello | «Model 1»: solo pagine | «Model 2»: controller, oggetti e viste |
-| Chi legge la richiesta e la base | ogni pagina | i controller Pascal (`src/controllori.pas`) |
-| Che cosa fanno le pagine | tutto | mostrano gli oggetti ricevuti (`www/_viste/`) |
+| Chi legge la richiesta e la base | ogni pagina | i controller Pascal (`src/controllers/`) e i model (`src/models/`) |
+| Che cosa fanno le pagine | tutto | mostrano gli oggetti ricevuti (`src/views/`) |
 | Programma | `pspd` così com'è | un programma proprio (`src/bottega.pas`) |
 
 È lo stesso negozio (catalogo, carrello, ordine) fatto nei due modi. In ognuno `avvia.sh` lo avvia e

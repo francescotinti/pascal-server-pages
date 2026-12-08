@@ -7,7 +7,7 @@ PORTA="${PORTA:-8898}"
 DIR="$HOME/.cache/psp/bottega/prova-$$"
 U="http://127.0.0.1:$PORTA"
 mkdir -p "$DIR"
-"$BOTTEGA" --root="$HERE/www" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --quiet --dev &
+"$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --quiet --dev &
 SERVER=$!
 trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
@@ -46,7 +46,7 @@ ok "foto: SVG dal controller" '[ "$(curl -s -o /dev/null -w "%{content_type}" "$
 ok "foto inesistente: 404" '[ "$(stato foto/9999/1)" = 404 ]'
 
 # --- ciò che non si deve poter chiedere
-ok "le viste non si richiedono" '[ "$(stato _viste/home.psp)" = 404 ] && [ "$(stato _viste/parti/testa.inc)" = 404 ]'
+ok "le viste non si richiedono" '[ "$(stato home.psp)" = 404 ] && [ "$(stato views/home.psp)" = 404 ] && [ "$(stato ../src/views/home.psp)" = 404 ]'
 ok "nemmeno il codice comune e quello d avvio" '[ "$(stato before.psp)" = 404 ] && [ "$(stato global.psp)" = 404 ]'
 ok "indirizzo sconosciuto: 404 con la pagina del sito" '[ "$(stato nulla)" = 404 ] && pagina nulla | grep -q "Torna alla home"'
 ok "i file veri si servono" '[ "$(stato stile.css)" = 200 ] && [ "$(stato bottega.js)" = 200 ]'
@@ -58,6 +58,7 @@ ok "modulo senza token rifiutato" '[ "$(curl -s -o /dev/null -w "%{http_code}" -
 ok "aggiunta: reindirizza al carrello" '[ "$(invia carrello azione=aggiungi id=2 quanti=2)" = "302 $U/carrello" ]'
 ok "seconda aggiunta via JSON" '[ "$(invia api/carrello id=1 quanti=1 | cut -d" " -f1)" = 200 ] && grep -q "\"pezzi\":3" "$DIR/risposta"'
 ok "JSON senza token: 403" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -d id=1 "$U/api/carrello")" = 403 ]'
+ok "il carrello con PUT: 405" '[ "$(curl -s -o /dev/null -w "%{http_code}" -X PUT "$U/carrello")" = 405 ]'
 ok "JSON con GET: 405" '[ "$(stato api/carrello)" = 405 ]'
 K="$(pagina carrello)"
 # 2 taglieri in offerta a 28,90 + 1 padella a 59,00 = 116,80

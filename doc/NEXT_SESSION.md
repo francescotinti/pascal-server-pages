@@ -10,8 +10,9 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    ufficiali assoluti; provare `--mail=smtp://…` contro un
    relay vero (provato solo con un relay finto nei test); posta con autenticazione e TLS, se serve.
    Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
-3. Controller: scegliere che cosa aggiungere (componente tabella alla DisplayTag, posta e file caricati
-   dal controller, risposte JSON); elenco in `ROADMAP.md`.
+3. Controller: scegliere che cosa aggiungere, da Spring MVC (intercettori, moduli con validazione, valori
+   flash, JSON, eccezioni) e non (componente tabella alla DisplayTag, posta e file caricati dal
+   controller); poi lo strato dei dati (Spring DAO, Hibernate). Elenco in `ROADMAP.md`.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.
 6. Cancellare ed elencare dalle pagine i file caricati.

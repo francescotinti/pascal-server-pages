@@ -7,4 +7,4 @@ DBFILE="${PSP_BOTTEGA_DB:-$HOME/.cache/psp/bottega/bottega.sqlite}"
 PORT="${1:-8080}"
 [ $# -gt 0 ] && shift
 mkdir -p "$(dirname "$DBFILE")"
-exec "$BOTTEGA" --root="$HERE/www" --port="$PORT" --db=bottega="$DBFILE" "$@"
+exec "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORT" --db=bottega="$DBFILE" "$@"

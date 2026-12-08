@@ -98,8 +98,10 @@ type
     { L'oggetto che la pagina di questa richiesta vedrà con quel nome (registrato con
       PspBeans.Add o AddShared): il controller lo riempie, la pagina lo legge. }
     function Bean(const Name: string): TPspBean;
-    { La pagina che mostra il risultato, dalla radice del sito: View('/_viste/prodotto.psp').
-      Senza View né Redirect la risposta è ciò che il controller ha scritto con Write. }
+    { La pagina che mostra il risultato. View('prodotto') è prodotto.psp nella cartella delle
+      viste (opzione --views, fuori dalla radice); View('/_viste/prodotto.psp') è una pagina
+      del sito, dalla radice. Senza View né Redirect la risposta è ciò che il controller ha
+      scritto con Write. }
     procedure View(const Page: string);
     procedure Redirect(const URL: string);
     procedure RedirectPermanent(const URL: string);
@@ -113,8 +115,16 @@ type
       sul campo «token» del modulo inviato. }
     function CsrfToken: string;
     function CsrfValid: Boolean;
+    { La richiesta è arrivata con GET (o HEAD) oppure con POST: si riscrive quella che serve;
+      l'altra risponde 405. Post viene chiamata solo se il modulo porta il token giusto
+      (altrimenti 403), a meno che PostNeedsToken non dica di no. }
+    procedure Get; virtual;
+    procedure Post; virtual;
+    function PostNeedsToken: Boolean; virtual;
+    procedure MethodNotAllowed;
   public
-    procedure Handle; virtual; abstract;
+    { Smista su Get e Post. Chi vuole fare tutto da sé la riscrive. }
+    procedure Handle; virtual;
   end;
 
   TPspControllerClass = class of TPspController;
@@ -281,6 +291,50 @@ end;
 function TPspController.CsrfValid: Boolean;
 begin
   Result := NeedPage.CheckCsrf(NeedPage.Form('token'));
+end;
+
+procedure TPspController.MethodNotAllowed;
+begin
+  Status(405, 'Method Not Allowed');
+  ContentType('text/plain; charset=utf-8');
+  Write('Metodo non ammesso per questo indirizzo.');
+end;
+
+procedure TPspController.Get;
+begin
+  MethodNotAllowed;
+end;
+
+procedure TPspController.Post;
+begin
+  MethodNotAllowed;
+end;
+
+function TPspController.PostNeedsToken: Boolean;
+begin
+  Result := True;
+end;
+
+procedure TPspController.Handle;
+var
+  M: string;
+begin
+  M := NeedPage.ServerVariable('REQUEST_METHOD');
+  if (M = 'GET') or (M = 'HEAD') then
+    Get
+  else if M = 'POST' then
+  begin
+    if PostNeedsToken and not CsrfValid then
+    begin
+      Status(403, 'Forbidden');
+      ContentType('text/plain; charset=utf-8');
+      Write('Modulo scaduto o non valido: torna indietro e ricarica la pagina.');
+    end
+    else
+      Post;
+  end
+  else
+    MethodNotAllowed;
 end;
 
 function TPspBean.QueryString(const Name: string): string;

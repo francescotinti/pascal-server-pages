@@ -138,6 +138,7 @@ type
     procedure BeanObjectsFromObjects;
     procedure BeanSeesRequestAndDb;
     procedure ControllerThenView;
+    procedure ControllerMethodsAndViewFolder;
   end;
 
 { TTranslateTest }
@@ -3274,6 +3275,122 @@ begin
   end
   else if Fa = 'ignoto' then
     Bean('NonRegistrato');
+end;
+
+type
+  { Un controller che lascia smistare a Handle: Get mostra una vista per nome, Post risponde. }
+  TCtlMetodi = class(TPspController)
+  protected
+    procedure Get; override;
+    procedure Post; override;
+  end;
+
+  TCtlSoloGet = class(TPspController)
+  protected
+    procedure Get; override;
+  end;
+
+procedure TCtlMetodi.Get;
+begin
+  TProva(Bean('Prova')).Nome := 'x';
+  View(QueryString('v'));
+end;
+
+procedure TCtlMetodi.Post;
+begin
+  Write('post');
+end;
+
+procedure TCtlSoloGet.Get;
+begin
+  Write('get');
+end;
+
+procedure TEngineTest.ControllerMethodsAndViewFolder;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Token, Seed: string;
+
+  procedure Go(Ctl: TPspControllerClass; const Method, V: string);
+  begin
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.Method := Method;
+    Req.Query.Add('v=' + V);
+    if Token <> '' then
+    begin
+      Req.Cookies.Add(PspCsrfCookie + '=' + Seed);
+      Req.Form.Add('token=' + Token);
+    end;
+    FEngine.RenderController(Ctl, Req, Resp);
+  end;
+
+  function Fails(const V, Expected: string): Boolean;
+  begin
+    Result := False;
+    try
+      Go(TCtlMetodi, 'GET', V);
+    except
+      on E: EPspError do
+        Result := Pos(Expected, E.Detail) > 0;
+    end;
+  end;
+
+begin
+  Req := nil;
+  Resp := nil;
+  Token := '';
+  FEngine.IncludeRoot := FDir + '/sito';
+  WritePage('sito/before.psp', '<%! const DOVE = ''sito''; %>');
+  WritePage('viste/before.psp', '<%! const DOVE = ''viste''; %>');
+  WritePage('viste/mostra.psp', '<!--#include file="parti/testa.inc"-->[<%= Prova.Nome %>|<%= DOVE %>]');
+  WritePage('viste/parti/testa.inc', 'T');
+  WritePage('viste/ordine/fatto.psp', 'fatto');
+  WritePage('segreto.psp', 'SEGRETO');
+  try
+    { senza cartella delle viste un nome non basta }
+    AssertTrue(Fails('mostra', '--views'));
+    FEngine.ViewRoot := FDir + '/viste';
+    { la vista per nome: le sue inclusioni e il suo before.psp sono quelli della cartella delle viste }
+    Go(TCtlMetodi, 'GET', 'mostra');
+    AssertEquals('T[x|viste]', Resp.Body);
+    Go(TCtlMetodi, 'HEAD', 'ordine/fatto');
+    AssertEquals('fatto', Resp.Body);
+    AssertTrue(Fails('non-esiste', 'la vista non esiste'));
+    AssertTrue(Fails('../segreto', 'non valido'));
+    AssertTrue(Fails('mostra.psp', 'non valido'));
+    AssertTrue(Fails('ordine//fatto', 'non valido'));
+    { Post solo con il token dei moduli }
+    Go(TCtlMetodi, 'POST', '');
+    AssertEquals(403, Resp.StatusCode);
+    AssertTrue(Pos('post', Resp.Body) = 0);
+    Go(TCtlSoloGet, 'GET', '');
+    AssertEquals('get', Resp.Body);
+    Seed := Resp.Cookies.Values[PspCsrfCookie];
+    { il token si chiede a una pagina, come farebbe la vista }
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    FEngine.RenderSource('<%= Session.CsrfToken %>', 'test.psp', Req, Resp);
+    Token := Resp.Body;
+    Seed := Resp.Cookies.Values[PspCsrfCookie];
+    Go(TCtlMetodi, 'POST', '');
+    AssertEquals(200, Resp.StatusCode);
+    AssertEquals('post', Resp.Body);
+    { il metodo che il controller non ha, e quelli che nessuno ha }
+    Go(TCtlSoloGet, 'POST', '');
+    AssertEquals(405, Resp.StatusCode);
+    Go(TCtlMetodi, 'DELETE', '');
+    AssertEquals(405, Resp.StatusCode);
+  finally
+    FEngine.ViewRoot := '';
+    Req.Free;
+    Resp.Free;
+  end;
 end;
 
 procedure TEngineTest.ControllerThenView;

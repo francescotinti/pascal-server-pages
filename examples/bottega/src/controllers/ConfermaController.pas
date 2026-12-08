@@ -1,0 +1,104 @@
+unit ConfermaController;
+
+{ GET /conferma mostra spedizioni e pagamenti possibili; POST /conferma crea l'ordine.
+  Prezzi, giacenze e tariffe si rileggono dalla base: dalla sessione e dal modulo arrivano solo
+  le scelte. }
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  BaseController, CarrelloModel, ModuloModel, OpzioniModel;
+
+type
+  TConfermaController = class(TBottegaController)
+  private
+    FCarrello: TCarrello;
+    FModulo: TModulo;
+    FTariffe, FPagamenti: TOpzioni;
+    { Carica carrello, dati del cliente, tariffe e pagamenti. Falso se manca qualcosa: ha già
+      reindirizzato al passo da rifare. }
+    function Prepara: Boolean;
+  protected
+    procedure Get; override;
+    procedure Post; override;
+  end;
+
+implementation
+
+uses
+  Variants, ModelBase, OrdineModel;
+
+function TConfermaController.Prepara: Boolean;
+var
+  I: Integer;
+  Zona: string;
+begin
+  Result := False;
+  FCarrello := TCarrello(Bean('Carrello'));
+  FCarrello.Carica(TestoCarrello);
+  if FCarrello.Conta = 0 then
+  begin
+    Redirect('/carrello');
+    Exit;
+  end;
+  FModulo := TModulo(Bean('Modulo'));
+  for I := 0 to High(CAMPI_CLIENTE) do
+    FModulo.Imposta(CAMPI_CLIENTE[I], VarToStr(GetSession('ck_' + CAMPI_CLIENTE[I])));
+  Zona := ZonaDi(Db, FModulo.Valore('paese'), FModulo.Valore('provincia'));
+  if (VarToStr(GetSession('ck_ok')) <> '1') or (Zona = '') then
+  begin
+    Redirect('/checkout');
+    Exit;
+  end;
+  FTariffe := TOpzioni(Bean('Tariffe'));
+  FTariffe.CaricaTariffe(Zona, FCarrello);
+  FPagamenti := TOpzioni(Bean('Pagamenti'));
+  FPagamenti.CaricaPagamenti((Zona = 'IT') or (Zona = 'IT-ISOLE'));
+  Result := True;
+end;
+
+procedure TConfermaController.Get;
+begin
+  if not Prepara then
+    Exit;
+  if FTariffe.Conta > 0 then
+    FTariffe.Scelta := FTariffe.Codice(0);
+  FPagamenti.Scelta := 'carta';
+  Mostra('Spedizione e pagamento', 'conferma');
+end;
+
+procedure TConfermaController.Post;
+var
+  T: Integer;
+  Modo, Codice: string;
+begin
+  if not Prepara then
+    Exit;
+  FTariffe.Scelta := Form('sped');
+  FPagamenti.Scelta := Form('modo');
+  T := FTariffe.Cerca(FTariffe.Scelta);
+  Modo := FPagamenti.Scelta;
+  if T < 0 then
+    FModulo.Sbagliato('sped', 'Scegli come ricevere l’ordine.');
+  if (FPagamenti.Cerca(Modo) < 0) or ((Modo = 'contrassegno') and (FTariffe.Scelta = 'ritiro')) then
+    FModulo.Sbagliato('modo', 'Scegli un modo di pagamento.');
+  if FModulo.Errori > 0 then
+  begin
+    Mostra('Spedizione e pagamento', 'conferma');
+    Exit;
+  end;
+  Codice := CreaOrdine(Db, FCarrello, FModulo, FTariffe.Nome(T), FTariffe.Importo(T), Modo);
+  if Codice = '' then
+  begin
+    SetSession('avviso', 'Nel frattempo un prodotto del carrello è finito o ne resta meno: controlla le quantità.');
+    Redirect('/carrello');
+    Exit;
+  end;
+  SetSession('carrello', '');
+  SetSession('ordine', Codice);
+  Redirect('/grazie/' + Codice);
+end;
+
+end.

@@ -14,7 +14,7 @@ const
   PspOptionsHelp =
     '[--config=FILE] [--root=CARTELLA] [--port=N] [--dev] [--no-cache] [--quiet] ' +
     '[--time-limit=MS] [--memory-limit=MB] [--max-request=KB] [--max-fields=N] ' +
-    '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] ' +
+    '[--max-sessions=N] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] ' +
     '[--mail=smtp://HOST[:PORTA]|dir:CARTELLA] [--mail-from=INDIRIZZO] ' +
     '[--db=NOME=FILE | --db=NOME=postgres://utente:parola@host:porta/base | --db=NOME=mysql://… ...]';
 
@@ -362,6 +362,15 @@ begin
         FHandler.Engine.Databases.Add(Copy(Value, 1, Pos('=', Value) - 1),
           Dir + '/' + ExtractFileName(Copy(Value, Pos('=', Value) + 1, MaxInt)));
       end;
+    end
+    else if Name = 'views' then
+    begin
+      Dir := ExcludeTrailingPathDelimiter(PspRealPath(Value));
+      if (Dir = '') or not DirectoryExists(Dir) then
+        raise Exception.Create('--views: cartella inesistente: ' + Value);
+      if PspIsUnder(FHandler.Root, Dir) or (Dir = FHandler.Root) then
+        raise Exception.Create('--views: la cartella deve stare fuori dalla radice delle pagine');
+      FHandler.Engine.ViewRoot := Dir;
     end
     else if Name = 'uploads' then
     begin

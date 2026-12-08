@@ -1,10 +1,14 @@
 program bottega;
 
-{ La bottega: lo stesso negozio di examples/emporio, costruito «Model 2».
+{ La bottega: lo stesso negozio di examples/emporio, costruito «Model 2» (Model, View,
+  Controller, come in Spring MVC con le JSP).
 
-  examples/emporio   «Model 1»: solo pagine, ogni pagina fa tutto (richiesta, base dati, HTML).
-  examples/bottega   «Model 2»: controller e oggetti compilati (questo programma), e le pagine
-                     di www/_viste che si limitano a mostrare ciò che ricevono.
+      src/models/        gli oggetti che le viste mostrano, e le query che li riempiono
+      src/controllers/   un controller per indirizzo: legge la richiesta, usa i modelli,
+                         sceglie la vista
+      src/views/         le pagine: mostrano gli oggetti, non interrogano la base e non decidono
+      src/BottegaConfig  chi è registrato con quale nome e a quale indirizzo
+      www/               solo ciò che il browser può chiedere: stile, script, codice d'avvio
 
       ./build.sh
       examples/bottega/avvia.sh            # http://127.0.0.1:8080/
@@ -14,10 +18,10 @@ program bottega;
 
 uses
   {$ifdef unix}{$ifndef PSP_HEAPTRC}cmem,{$endif} cthreads,{$endif}
-  pspmemlimit, pspdmain, modello, controllori;
+  pspmemlimit, pspdmain, BottegaConfig;
 
 begin
-  RegistraModello;
-  RegistraControllori;
+  RegisterModels;
+  RegisterControllers;
   PspRunHttpServer('bottega');
 end.

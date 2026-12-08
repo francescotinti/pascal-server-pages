@@ -92,11 +92,17 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   la virgola, valori casuali, controlli dei campi, posta (`Server.SendMail`).
 - ✅ Indirizzi con parametri (`Server.Route`) e codice comune a tutte le pagine (`before.psp`).
 - ✅ Indirizzi fatti col nome (`UrlSlug`, `Response.RedirectPermanent`; nell'emporio `/giardino/cesoie-da-potatura`).
-- ✅ Controller compilati davanti alle pagine («Model 2»): `TPspController`, `PspBeans.AddController`, viste
-  in cartelle `_private`; `examples/bottega` è l'emporio rifatto così, con la sua `prova.sh`.
+- ✅ Controller compilati davanti alle pagine («Model 2»): `TPspController`, `PspBeans.AddController`;
+  `examples/bottega` è l'emporio rifatto così, con la sua `prova.sh`.
+- ✅ Da Spring MVC: viste per nome in una cartella fuori dalla radice (`--views`, come `/WEB-INF/views`),
+  `Get`/`Post` nel controller con 405 per il resto, token dei moduli obbligatorio nei POST; bottega
+  riordinata in `models/`, `controllers/`, `views/`, una classe per file.
+- ⬜ Da Spring MVC, il resto (tabella di confronto in `OGGETTI.md`): intercettori prima e dopo ogni
+  controller, moduli legati a un oggetto con validazione (`@Valid`/`BindingResult`), valori «flash» per
+  il reindirizzamento, risposte JSON senza comporre il testo a mano, gestione comune delle eccezioni.
+- ⬜ Più avanti: strato dei dati sul modello di Spring DAO e Hibernate (oggi le query stanno nei model).
 - ⬜ Controller, il resto: posta e file caricati dal controller, un componente tabella (colonne, ordinamento
-  e pagine, sul modello di DisplayTag: oggi c'è solo `TElenco.Paginazione` nella bottega), risposte JSON
-  senza comporre il testo a mano.
+  e pagine, sul modello di DisplayTag: oggi c'è solo `TElenco.Paginazione` nella bottega).
 - ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: risposte JSON, token CSRF monouso, limite di richieste
