@@ -22,10 +22,23 @@ const
   { i tipi accettati, come li riconosce il motore dal contenuto, e l'estensione dell'originale }
   TIPI_FOTO: array[0..2] of string = ('image/jpeg', 'image/png', 'image/webp');
   ESTENSIONI_FOTO: array[0..2] of string = ('.jpg', '.png', '.webp');
+  { chi può entrare nell'area riservata, e che cosa vede }
+  RUOLI: array[0..2] of string = ('amministratore', 'catalogo', 'ordini');
+  DESCRIZIONI_RUOLI: array[0..2] of string = ('tutto, utenti compresi', 'prodotti e foto', 'gli ordini dei clienti');
+  PAROLA_MINIMA = 10;
   { gli stati che un ordine può avere, per chi amministra }
   STATI_ORDINE: array[0..4] of string = ('pagato', 'in attesa del bonifico', 'da pagare alla consegna',
     'spedito', 'annullato');
 
+{ I ruoli dell'area riservata. Zona è il pezzo d'indirizzo dopo /admin/ (ordini, prodotti,
+  utenti, profilo, esci): l'amministratore può tutto, gli altri la propria zona; profilo e uscita
+  sono di chiunque sia entrato; una zona che qui non è nominata è solo dell'amministratore. }
+function RuoloValido(const Ruolo: string): Boolean;
+function RuoloPuo(const Ruolo, Zona: string): Boolean;
+{ Dove va chi è appena entrato. }
+function CasaDelRuolo(const Ruolo: string): string;
+{ Da 3 a 40 fra lettere minuscole, cifre, punto e trattino. }
+function NomeUtenteValido(const Nome: string): Boolean;
 function Html(const Testo: string): string;
 { 1234 → «12,34», per un campo da modificare. }
 function EuroSemplice(Centesimi: Integer): string;
@@ -54,6 +67,46 @@ begin
   Result := StringReplace(Result, '<', '&lt;', [rfReplaceAll]);
   Result := StringReplace(Result, '>', '&gt;', [rfReplaceAll]);
   Result := StringReplace(Result, '"', '&quot;', [rfReplaceAll]);
+end;
+
+function RuoloValido(const Ruolo: string): Boolean;
+var
+  Indice: Integer;
+begin
+  Result := False;
+  for Indice := 0 to High(RUOLI) do
+    if Ruolo = RUOLI[Indice] then
+      Result := True;
+end;
+
+function RuoloPuo(const Ruolo, Zona: string): Boolean;
+begin
+  if not RuoloValido(Ruolo) then
+    Result := False
+  else if (Ruolo = 'amministratore') or (Zona = 'profilo') or (Zona = 'esci') then
+    Result := True
+  else if Ruolo = 'catalogo' then
+    Result := Zona = 'prodotti'
+  else
+    Result := Zona = 'ordini';
+end;
+
+function CasaDelRuolo(const Ruolo: string): string;
+begin
+  if Ruolo = 'catalogo' then
+    Result := '/admin/prodotti'
+  else
+    Result := '/admin/ordini';
+end;
+
+function NomeUtenteValido(const Nome: string): Boolean;
+var
+  Posizione: Integer;
+begin
+  Result := (Length(Nome) >= 3) and (Length(Nome) <= 40);
+  for Posizione := 1 to Length(Nome) do
+    if not (Nome[Posizione] in ['a'..'z', '0'..'9', '.', '-']) then
+      Result := False;
 end;
 
 function EuroSemplice(Centesimi: Integer): string;

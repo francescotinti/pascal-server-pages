@@ -88,6 +88,8 @@ end;
     'spedizione text, spedizione_cent integer, pagamento text, supplemento_cent integer, merce_cent integer, totale_cent integer)');
   Sql('create table if not exists ordini_righe (id integer primary key, ordine_id integer, prodotto_id integer, nome text, quanti integer, prezzo_cent integer)');
   Sql('create index if not exists righe_ordine on ordini_righe (ordine_id)');
+  { chi entra nell'area riservata: della parola d'ordine solo l'impronta }
+  Sql('create table if not exists utenti (id integer primary key, nome text unique, impronta text, ruolo text, attivo integer, creato text, ultimo_accesso text)');
 
 
   DB.Prepare(BASE, 'select count(*) as n from categorie');

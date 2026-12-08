@@ -312,8 +312,9 @@ e ottiene `<table>` con intestazioni che ordinano e collegamenti alle pagine.
     src/models/              una classe per file (CarrelloModel.pas → TCarrello): dati e regole, niente SQL
     src/dao/                 l'accesso ai dati (CarrelloDao.pas → TCarrelloDao): le query stanno solo qui
     src/controllers/         un controller per file (CarrelloController.pas → TCarrelloController)
-    src/controllers/admin/   l'area riservata: guardia (AdminGuard), accesso, ordini, prodotti e foto
-    src/AdminConfig.pas      nome e parola dell'amministratore, dall'ambiente del programma
+    src/controllers/admin/   l'area riservata: guardia (AdminGuard), base col controllo del ruolo
+                             (AdminController), accesso, ordini, prodotti e foto, utenti e profilo
+    src/AdminConfig.pas      il primo amministratore, dall'ambiente del programma
     src/views/               le viste (.psp), le parti incluse, before.psp
     www/                     solo ciò che il browser può chiedere: stile, script, global.psp
 
@@ -328,12 +329,24 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 
 ### Un'area riservata: `/admin` nella bottega
 
-- **Chi entra**: nome e parola arrivano dall'ambiente (`BOTTEGA_ADMIN`, `BOTTEGA_ADMIN_PASSWORD`, almeno 10
-  caratteri); in memoria resta l'impronta (`PspPasswordHash`, unità `psppassword`). Senza, `/admin` dà 404.
-- **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`.
-- **Accesso**: un solo messaggio per nome o parola sbagliati, stesso tempo nei due casi, e `RenewSession`
-  prima di segnare l'accesso nella sessione. Al più 5 tentativi ogni 5 minuti per indirizzo
-  (`RateLimit`): oltre, 429 con `Retry-After` e la parola non viene nemmeno controllata.
+- **Chi entra**: gli utenti stanno nella base (`utenti`: nome, impronta della parola, ruolo, attivo), con
+  `TUtente` e `TUtenteDao`. Il primo amministratore nasce dall'ambiente (`BOTTEGA_ADMIN`,
+  `BOTTEGA_ADMIN_PASSWORD`, almeno 10 caratteri) quando la tabella è vuota; poi l'ambiente non conta più.
+  Senza utenti e senza ambiente `/admin` dà 404.
+- **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti e foto,
+  `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
+- **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente
+  dalla base a ogni richiesta (chi viene disattivato o cambia ruolo lo sente subito) e riempie l'oggetto
+  `Utente` per le viste. Il ruolo lo guarda `TAdminController.Handle`, la base dei controller dell'area:
+  403 con una pagina, senza chiamare `Get` o `Post`. Non lo fa la guardia perché un intercettore che dice
+  di no non può mostrare una vista.
+- **Accesso**: un solo messaggio e lo stesso tempo per nome inesistente, utente disattivato e parola
+  sbagliata (l'impronta si calcola sempre); `RenewSession` prima di segnare l'accesso. Al più 5 tentativi
+  ogni 5 minuti per indirizzo e 10 per nome (`RateLimit`): oltre, 429 con `Retry-After` e la parola non
+  viene nemmeno controllata.
+- **Utenti** (`/admin/utenti`, solo amministratori): creare, cambiare ruolo, disattivare, dare una parola
+  nuova. Nessuno cambia il proprio ruolo né si disattiva. `/admin/profilo`: ognuno cambia la sua parola,
+  dando quella attuale.
 - **Ordini e prodotti**: `TPspTable` per gli elenchi, `TPspForm` per la modifica, `Flash` per l'esito.
 - **Foto**: il tipo si legge dal file (`FileKind`), non da ciò che dichiara il browser; la foto si salva
   con `SaveImage` in tre misure, sempre JPEG (`prodotto-7-mini.jpg` 160, `-media.jpg` 600, `-grande.jpg`

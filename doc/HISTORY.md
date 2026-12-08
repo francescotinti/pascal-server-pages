@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — bottega: utenti e ruoli
+
+- Prima c'era un solo amministratore, definito nell'ambiente. Ora gli utenti stanno nella base (`utenti`),
+  con tre ruoli fissi: amministratore, catalogo (prodotti e foto), ordini. Tutto nella bottega: al motore
+  non è servito nulla di nuovo.
+- Il primo amministratore nasce dall'ambiente quando la tabella è vuota (lo crea la guardia alla prima
+  richiesta sotto `/admin`: `global.psp` non vede l'ambiente, e così deve restare).
+- Il ruolo non lo controlla la guardia ma `TAdminController.Handle`: un intercettore che risponde di no
+  chiude la richiesta e non può mostrare una vista, e per il 403 serviva una pagina con la testata. La
+  guardia decide comunque il permesso dall'indirizzo (una zona non nominata è solo dell'amministratore);
+  il controller si limita a rispettarlo.
+- L'utente si rilegge a ogni richiesta: disattivazione e cambio di ruolo valgono subito. Non vale subito
+  il cambio di parola fatto da un amministratore: chi è già dentro ci resta fino all'uscita.
+- Inciampo: una variabile `Ruoli` accanto alla costante `RUOLI` («Type mismatch»: il Pascal non distingue
+  le maiuscole).
+- La regola «deve restare un amministratore attivo» c'è ma oggi non può scattare: nessuno può declassare
+  se stesso, quindi chi modifica è sempre un altro amministratore attivo. Resta come difesa.
+- Verifiche: 103 test sui due interpreti, `prova.sh` di emporio e bottega (18 controlli nuovi), heaptrc 0,
+  istantanee di elenco, modifica e profilo.
+
 ## 2026-12-08 — foto caricate: tipo vero, miniature, misure ridotte
 
 - Chiesto dall'utente: la bottega deve creare miniature e immagini ridotte per il negozio (il mio piano si

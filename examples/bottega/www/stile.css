@@ -56,6 +56,7 @@ input, select, textarea { padding: .4rem .5rem; border: 1px solid #b9b3a6; borde
 input[type=number] { width: 4.5rem; }
 .campo label { display: block; font-family: system-ui, sans-serif; font-size: .9rem; margin-bottom: .2rem; }
 .campo input, .campo select, .campo textarea { width: 100%; }
+.campo input[type=checkbox] { width: auto; margin-right: .4rem; }
 .campo [aria-invalid=true] { border-color: var(--accento); }
 .errore { display: block; color: var(--accento); font-family: system-ui, sans-serif; font-size: .85rem; }
 .avviso { background: #fbeee9; border: 1px solid var(--accento); border-radius: 4px; padding: .5rem .75rem; }
@@ -82,3 +83,5 @@ input[type=number] { width: 4.5rem; }
 .stretto { max-width: 24rem; }
 /* le foto caricate non sono quadrate: si ritagliano al centro, senza deformarle */
 .scheda img, .classifica img, .miniature img, .galleria .grande img, .righe img, .riquadro img { aspect-ratio: 1; object-fit: cover; }
+.admin .chi { margin-left: auto; color: var(--tenue); font-size: .9rem; }
+.admin .chi + form { margin-left: 0; }

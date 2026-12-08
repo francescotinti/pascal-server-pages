@@ -8,15 +8,15 @@ unit AdminProdottiController;
 interface
 
 uses
-  pspform, BaseController, ProdottoModel;
+  pspform, BaseController, AdminController, ProdottoModel;
 
 type
-  TAdminProdottiController = class(TBottegaController)
+  TAdminProdottiController = class(TAdminController)
   protected
     procedure Get; override;
   end;
 
-  TAdminProdottoController = class(TBottegaController)
+  TAdminProdottoController = class(TAdminController)
   private
     function Modulo: TPspForm;
     { Il prodotto dell'indirizzo, messo anche nella scheda per la vista; nil (e 404) se non c'è. }

@@ -8,15 +8,15 @@ unit AdminOrdiniController;
 interface
 
 uses
-  BaseController;
+  BaseController, AdminController;
 
 type
-  TAdminOrdiniController = class(TBottegaController)
+  TAdminOrdiniController = class(TAdminController)
   protected
     procedure Get; override;
   end;
 
-  TAdminOrdineController = class(TBottegaController)
+  TAdminOrdineController = class(TAdminController)
   protected
     procedure Get; override;
     procedure Post; override;

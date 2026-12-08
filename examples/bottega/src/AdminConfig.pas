@@ -1,8 +1,10 @@
 unit AdminConfig;
 
-{ Chi amministra la bottega. Nome e parola d'ordine arrivano dall'ambiente del programma
-  (BOTTEGA_ADMIN e BOTTEGA_ADMIN_PASSWORD), mai dalla riga di comando né dai sorgenti: senza,
-  l'area /admin non esiste (404). In memoria resta solo l'impronta della parola. }
+{ Il primo amministratore della bottega. Nome e parola d'ordine arrivano dall'ambiente del
+  programma (BOTTEGA_ADMIN e BOTTEGA_ADMIN_PASSWORD), mai dalla riga di comando né dai sorgenti.
+  Servono una volta sola: quando la tabella degli utenti è vuota, la guardia dell'area riservata
+  crea con questi il primo amministratore; poi gli utenti stanno nella base e l'ambiente non
+  conta più. In memoria resta solo l'impronta della parola. }
 
 {$mode objfpc}{$H+}
 
@@ -11,9 +13,10 @@ interface
 procedure LoadAdminFromEnvironment;
 function AdminEnabled: Boolean;
 function AdminName: string;
-{ Vero se nome e parola sono quelli giusti. Costa sempre lo stesso tempo: l'impronta si
-  calcola anche quando il nome è sbagliato, così la risposta non dice quale dei due lo era. }
-function AdminLogin(const Name, Password: string): Boolean;
+function AdminHash: string;
+{ Un'impronta che non corrisponde a nessuna parola nota: l'accesso la controlla quando il nome
+  non esiste, così la risposta impiega lo stesso tempo e non dice se il nome c'è. }
+function ImprontaFinta: string;
 
 implementation
 
@@ -21,13 +24,14 @@ uses
   SysUtils, psppassword;
 
 var
-  StoredName, StoredHash: string;
+  StoredName, StoredHash, DummyHash: string;
 
 procedure LoadAdminFromEnvironment;
 var
   Password: string;
 begin
-  StoredName := GetEnvironmentVariable('BOTTEGA_ADMIN');
+  DummyHash := PspPasswordHash('nessuno-' + IntToStr(Random(MaxInt)));
+  StoredName := LowerCase(Trim(GetEnvironmentVariable('BOTTEGA_ADMIN')));
   Password := GetEnvironmentVariable('BOTTEGA_ADMIN_PASSWORD');
   if (StoredName = '') or (Password = '') then
   begin
@@ -50,14 +54,14 @@ begin
   Result := StoredName;
 end;
 
-function AdminLogin(const Name, Password: string): Boolean;
-var
-  Matches: Boolean;
+function AdminHash: string;
 begin
-  if not AdminEnabled then
-    Exit(False);
-  Matches := PspPasswordCheck(Password, StoredHash);
-  Result := Matches and (Name = StoredName);
+  Result := StoredHash;
+end;
+
+function ImprontaFinta: string;
+begin
+  Result := DummyHash;
 end;
 
 end.

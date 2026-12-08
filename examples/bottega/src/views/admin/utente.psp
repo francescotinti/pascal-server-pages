@@ -1,0 +1,27 @@
+<%! var Indice: Integer; %>
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<p class="briciole"><a href="admin/utenti">Utenti</a> › <%= Html(Sito.Titolo) %></p>
+<h1><%= Html(Sito.Titolo) %></h1>
+<form method="post" action="admin/utenti/<%= Html(Modulo.Value('id')) %>" class="stretto">
+  <% CampoToken; %>
+<% if Modulo.Value('id') = 'nuovo' then begin %>
+  <% Campo('nome', 'Nome (lettere minuscole, cifre, punto, trattino)', 'text'); %>
+<% end; %>
+  <p class="campo"><label for="ruolo">Ruolo</label>
+    <select id="ruolo" name="ruolo">
+<% for Indice := 0 to Ruoli.Conta - 1 do begin %>
+      <option value="<%= Html(Ruoli.Codice(Indice)) %>"<% if Ruoli.Codice(Indice) = Ruoli.Scelta then Write(' selected'); %>><%= Html(Ruoli.Nome(Indice)) %> — <%= Html(Ruoli.Nota(Indice)) %></option>
+<% end; %>
+    </select>
+<% if Modulo.Error('ruolo') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('ruolo')) %></span><% end; %></p>
+<% if Modulo.Value('id') = 'nuovo' then begin %>
+  <% CampoParola('parola', 'Parola d’ordine (almeno 10 caratteri)', 'new-password'); %>
+  <p><button class="primario">Crea</button></p>
+<% end else begin %>
+  <p class="campo"><label><input type="checkbox" name="attivo" value="1"<% if Modulo.Value('attivo') = '1' then Write(' checked'); %>> Può entrare</label></p>
+  <% CampoParola('parola', 'Nuova parola d’ordine (vuota: resta quella di prima)', 'new-password'); %>
+  <p><button class="primario">Salva</button></p>
+<% end; %>
+</form>
+<!--#include file="../parti/piede.inc"-->

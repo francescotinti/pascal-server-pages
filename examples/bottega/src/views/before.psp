@@ -43,6 +43,17 @@ begin
   Write('</p>');
 end;
 
+{ Un campo per una parola d'ordine: non riporta mai ciò che è stato scritto. }
+procedure CampoParola(const Nome, Etichetta, Completamento: string);
+begin
+  Write('<p class="campo"><label for="' + Nome + '">' + Html(Etichetta) + '</label>');
+  Write('<input type="password" id="' + Nome + '" name="' + Nome + '" autocomplete="' + Completamento + '"');
+  if Modulo.Error(Nome) <> '' then Write(' aria-invalid="true"');
+  Write('>');
+  if Modulo.Error(Nome) <> '' then Write('<span class="errore" role="alert">' + Html(Modulo.Error(Nome)) + '</span>');
+  Write('</p>');
+end;
+
 procedure Passi(Qui: Integer);
 begin
   Write('<ol class="passi">');

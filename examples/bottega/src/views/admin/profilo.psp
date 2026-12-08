@@ -1,0 +1,13 @@
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Il tuo profilo</h1>
+<p>Sei <b><%= Html(Utente.Nome) %></b>, con il ruolo <b><%= Html(Utente.Ruolo) %></b>.</p>
+<h2>Cambia la parola d’ordine</h2>
+<form method="post" action="admin/profilo" class="stretto">
+  <% CampoToken; %>
+  <% CampoParola('attuale', 'Parola attuale', 'current-password'); %>
+  <% CampoParola('nuova', 'Nuova parola (almeno 10 caratteri)', 'new-password'); %>
+  <% CampoParola('ripeti', 'Ripeti la nuova parola', 'new-password'); %>
+  <p><button class="primario">Cambia</button></p>
+</form>
+<!--#include file="../parti/piede.inc"-->

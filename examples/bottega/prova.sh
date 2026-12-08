@@ -159,6 +159,32 @@ ok "senza token niente modifiche" '[ "$(curl -s -o /dev/null -w "%{http_code}" -
 ok "un altro visitatore non entra" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
 ok "uscita: l area torna chiusa" '[ "$(invia admin/esci)" = "302 $U/" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
 
+# --- utenti e ruoli: il primo amministratore viene dall'ambiente, gli altri li crea lui
+come() { local J="$1" TOKEN="$TOKEN2"; shift; "$@"; }     # la stessa cosa, dall'altro browser
+vai() { curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/$1"; }
+nuovotoken admin/entra
+ok "utenti: entra il primo amministratore" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ] && pagina admin/utenti | grep -q ">prova</a>" && pagina admin/utenti | grep -q "<td>amministratore</td>"'
+ok "utenti: parola corta, nome non valido, ruolo inventato rifiutati" 'invia admin/utenti/nuovo nome="Mario Rossi" ruolo=capo parola=corta > /dev/null; grep -q "Almeno 10 caratteri" "$DIR/risposta" && grep -q "lettere minuscole, cifre" "$DIR/risposta" && grep -q "Scegli un ruolo" "$DIR/risposta"'
+ok "utenti: creato" '[ "$(invia admin/utenti/nuovo nome=Magazzino ruolo=ordini parola=parola-del-magazzino)" = "302 $U/admin/utenti" ] && pagina admin/utenti | grep -q "admin/utenti/2\">magazzino</a>"'
+ok "utenti: nome doppio rifiutato" 'invia admin/utenti/nuovo nome=magazzino ruolo=catalogo parola=parola-del-magazzino > /dev/null; grep -q "già un utente con questo nome" "$DIR/risposta"'
+ok "utenti: non ci si toglie il comando da soli" 'invia admin/utenti/1 ruolo=ordini attivo=1 > /dev/null; grep -q "Non puoi cambiare il tuo ruolo" "$DIR/risposta" && invia admin/utenti/1 ruolo=amministratore > /dev/null; grep -q "Non puoi cambiare il tuo ruolo" "$DIR/risposta"'
+ok "utenti: l impronta della parola non finisce in pagina" '! pagina admin/utenti/2 | grep -q "pbkdf2" && ! pagina admin/utenti | grep -q "pbkdf2"'
+ok "utenti: uno che non c è: 404" '[ "$(stato admin/utenti/99)" = 404 ]'
+TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "ruoli: chi ha «ordini» entra e vede gli ordini" '[ "$(come "$J2" invia admin/entra nome=magazzino parola=parola-del-magazzino)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
+ok "ruoli: 403 su prodotti e utenti, con una pagina" '[ "$(come "$J2" stato admin/prodotti)" = 403 ] && [ "$(come "$J2" stato admin/prodotti/1)" = 403 ] && [ "$(come "$J2" stato admin/utenti)" = 403 ] && [ "$(come "$J2" stato admin/utenti/nuovo)" = 403 ] && come "$J2" pagina admin/prodotti | grep -q "Accesso negato"'
+ok "ruoli: il menù mostra solo ciò che si può" 'come "$J2" pagina admin/ordini | grep -q "href=\"admin/ordini\"" && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/prodotti\"" && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/utenti\""'
+ok "ruoli: 403 anche scrivendo" '[ "$(come "$J2" invia admin/prodotti/1 nome=Intruso prezzo=1 giacenza=1)" = "403 " ] && [ "$(come "$J2" invia admin/utenti/nuovo nome=intruso ruolo=amministratore parola=parola-da-intruso)" = "403 " ] && ! pagina admin/utenti | grep -q intruso'
+ok "profilo: parola attuale sbagliata, nuove diverse" 'come "$J2" invia admin/profilo attuale=sbagliata nuova=seconda-parola-lunga ripeti=seconda-parola-lunga > /dev/null; grep -q "non è questa" "$DIR/risposta" && come "$J2" invia admin/profilo attuale=parola-del-magazzino nuova=seconda-parola-lunga ripeti=altra-parola-lunga > /dev/null; grep -q "non sono uguali" "$DIR/risposta"'
+ok "profilo: parola cambiata, si resta dentro" '[ "$(come "$J2" invia admin/profilo attuale=parola-del-magazzino nuova=seconda-parola-lunga ripeti=seconda-parola-lunga)" = "302 $U/admin/profilo" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
+ok "utenti: il ruolo cambiato vale dalla richiesta dopo" '[ "$(invia admin/utenti/2 ruolo=catalogo attivo=1)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" stato admin/prodotti)" = 200 ] && [ "$(come "$J2" stato admin/ordini)" = 403 ]'
+ok "utenti: disattivato, è fuori dalla richiesta dopo" '[ "$(invia admin/utenti/2 ruolo=catalogo)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" vai admin/prodotti)" = "302 $U/admin/entra" ]'
+ok "utenti: un disattivato non rientra" '[ "$(come "$J2" invia admin/entra nome=magazzino parola=seconda-parola-lunga)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+ok "utenti: riattivato con una parola nuova: la vecchia non vale più" '[ "$(invia admin/utenti/2 ruolo=ordini attivo=1 parola=terza-parola-lunga)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" invia admin/entra nome=magazzino parola=seconda-parola-lunga)" = "401 " ] && [ "$(come "$J2" invia admin/entra nome=magazzino parola=terza-parola-lunga)" = "302 $U/admin/ordini" ]'
+ok "utenti: senza token niente" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d nome=furbo -d ruolo=amministratore -d parola=parola-del-furbo "$U/admin/utenti/nuovo")" = 403 ]'
+come "$J2" invia admin/esci > /dev/null
+invia admin/esci > /dev/null
+
 # --- troppi tentativi d'accesso: dopo cinque sbagliati non si prova più, nemmeno con la parola giusta
 nuovotoken admin/entra
 for n in 1 2 3 4; do invia admin/entra nome=prova parola=sbagliata-$n > /dev/null; done

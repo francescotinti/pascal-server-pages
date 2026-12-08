@@ -1,7 +1,8 @@
 #!/bin/sh
 # Avvia la bottega con il programma compilato da ./build.sh. Uso: avvia.sh [PORTA] [altre opzioni]
-# L'area /admin esiste solo se l'ambiente dà BOTTEGA_ADMIN (nome) e BOTTEGA_ADMIN_PASSWORD (almeno 10
-# caratteri); le foto caricate vanno in PSP_BOTTEGA_UPLOADS.
+# Area /admin: la prima volta l'ambiente deve dare BOTTEGA_ADMIN (nome) e BOTTEGA_ADMIN_PASSWORD (almeno 10
+# caratteri): con quelli nasce il primo amministratore, che poi crea gli altri utenti da /admin/utenti; dopo
+# le due variabili non servono più. Le foto caricate vanno in PSP_BOTTEGA_UPLOADS.
 # La base SQLite sta fuori dal sito; PSP_BOTTEGA_DB sceglie un altro file, BOTTEGA un altro programma.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"

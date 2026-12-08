@@ -1,0 +1,6 @@
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Utenti</h1>
+<p><a class="bottone" href="admin/utenti/nuovo">Nuovo utente</a></p>
+<%= Tabella.Render %>
+<!--#include file="../parti/piede.inc"-->

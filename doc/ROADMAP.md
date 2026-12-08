@@ -115,8 +115,10 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   miniatura, media e grande.
 - ⬜ Immagini, se servirà: ritaglio (quadrato, punto d'interesse), scrittura WebP, profili di colore,
   HEIC/AVIF; passare a FPC 3.3 quando esce (toglie `src/fpc-webp/`, dà SHA-256 per le parole d'ordine).
-- ⬜ Emerso dall'area riservata: più utenti con ruoli; antivirus sui file che non sono immagini (un servizio
-  esterno, dal programma ospite).
+- ✅ Bottega: più utenti nella base, con ruoli (amministratore, catalogo, ordini), gestione da `/admin/utenti`,
+  cambio della propria parola; il primo amministratore nasce dall'ambiente.
+- ⬜ Emerso dall'area riservata: recupero della parola via posta, registro di chi ha fatto che cosa, secondo
+  fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
 - ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.

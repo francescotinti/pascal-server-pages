@@ -15,9 +15,10 @@ implementation
 uses
   pspbean, pspform, psptable,
   ProdottoModel, CategoriaModel, RigaModel, ElencoModel, SitoModel, HomeModel, SchedaModel,
-  CarrelloModel, OpzioniModel, OrdineModel,
+  CarrelloModel, OpzioniModel, OrdineModel, UtenteModel,
   TestataInterceptor, ListinoController,
   AdminGuard, AdminAccessController, AdminOrdiniController, AdminProdottiController,
+  AdminUtentiController,
   HomeController, CategoriaController, ProdottoController, CarrelloController,
   CarrelloApiController, CheckoutController, ConfermaController, GrazieController,
   FotoController, NonTrovataController;
@@ -42,6 +43,9 @@ begin
   PspBeans.Add('Tariffe', TOpzioni, TypeInfo(IOpzioni));
   PspBeans.Add('Pagamenti', TOpzioni, TypeInfo(IOpzioni));
   PspBeans.Add('Ordine', TOrdine, TypeInfo(IOrdine));
+  { chi è entrato nell'area riservata (lo riempie la guardia) e i ruoli fra cui scegliere }
+  PspBeans.Add('Utente', TUtente, TypeInfo(IUtente));
+  PspBeans.Add('Ruoli', TOpzioni, TypeInfo(IOpzioni));
 end;
 
 { L'ordine conta: fra i modelli vince il primo, e /{cat}/{slug} prende ogni indirizzo di due
@@ -50,7 +54,8 @@ procedure RegisterControllers;
 begin
   { attorno a ogni controller: prepara la testata per la vista scelta }
   PspBeans.AddInterceptor(TTestataInterceptor);
-  { solo sotto /admin: chi non è entrato va alla pagina d'accesso }
+  { solo sotto /admin: chi non è entrato va alla pagina d'accesso; il ruolo lo guarda poi
+    TAdminController, da cui derivano i controller di quell'area }
   PspBeans.AddInterceptorFor('/admin', TAdminGuard);
   PspBeans.AddController('/', THomeController);
   PspBeans.AddController('/categoria/{c}', TCategoriaController);
@@ -69,6 +74,9 @@ begin
   PspBeans.AddController('/admin/ordini/{codice}', TAdminOrdineController);
   PspBeans.AddController('/admin/prodotti', TAdminProdottiController);
   PspBeans.AddController('/admin/prodotti/{id}', TAdminProdottoController);
+  PspBeans.AddController('/admin/utenti', TAdminUtentiController);
+  PspBeans.AddController('/admin/utenti/{id}', TAdminUtenteController);
+  PspBeans.AddController('/admin/profilo', TAdminProfiloController);
   PspBeans.AddController('/{cat}/{slug}', TProdottoController);
   PspBeans.AddController('/{altro}', TNonTrovataController);
 end;
