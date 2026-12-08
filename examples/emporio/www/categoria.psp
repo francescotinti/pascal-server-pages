@@ -1,11 +1,11 @@
 <%!
 var
-  Slug, Ordine, OrdineSql, NomeCat, DescrCat, Qui: string;
-  IdCat, Pagina, Pagine, Quanti: Integer;
+  Slug, Ordine, OrdineSql, NomeCategoria, DescrizioneCategoria, Evidenza: string;
+  IdCategoria, Pagina, Pagine, Quanti, NumeroPagina: Integer;
 
-function Indirizzo(P: Integer): string;
+function Indirizzo(QualePagina: Integer): string;
 begin
-  Result := 'categoria/' + Server.URLEncode(Slug) + '?o=' + Ordine + '&amp;p=' + IntToStr(P);
+  Result := 'categoria/' + Server.URLEncode(Slug) + '?o=' + Ordine + '&amp;p=' + IntToStr(QualePagina);
 end;
 
 procedure Scelta(const Valore, Testo: string);
@@ -17,22 +17,22 @@ end;
 %>
 <%
   Slug := Request.QueryString('c');
-  IdCat := 0;
+  IdCategoria := 0;
   DB.Prepare(BASE, 'select id, nome, descrizione from categorie where slug = :s');
   DB.Param('s', Slug);
   if not DB.EOF then
   begin
-    IdCat := DB.FieldInt('id');
-    NomeCat := DB.Field('nome');
-    DescrCat := DB.Field('descrizione');
+    IdCategoria := DB.FieldInt('id');
+    NomeCategoria := DB.Field('nome');
+    DescrizioneCategoria := DB.Field('descrizione');
   end;
-  if IdCat = 0 then
+  if IdCategoria = 0 then
   begin
     Response.Status := '404 Not Found';
     Titolo := 'Categoria non trovata';
   end
   else
-    Titolo := NomeCat;
+    Titolo := NomeCategoria;
 
   { l'ordinamento si sceglie da un elenco fisso: nell'SQL non entra mai testo dell'utente }
   Ordine := Request.QueryString('o');
@@ -42,10 +42,10 @@ end;
   else begin Ordine := 'novita'; OrdineSql := 'p.arrivato desc, p.id desc'; end;
 
   Quanti := 0;
-  if IdCat > 0 then
+  if IdCategoria > 0 then
   begin
     DB.Prepare(BASE, 'select count(*) as n from prodotti where categoria_id = :c');
-    DB.Param('c', IdCat);
+    DB.Param('c', IdCategoria);
     Quanti := DB.FieldInt('n');
   end;
   Pagine := (Quanti + PER_PAGINA - 1) div PER_PAGINA;
@@ -55,12 +55,12 @@ end;
   if Pagina > Pagine then Pagina := Pagine;
 %>
 <!--#include file="parti/testa.inc"-->
-<% if IdCat = 0 then begin %>
+<% if IdCategoria = 0 then begin %>
   <h1>Categoria non trovata</h1>
   <p>Questa categoria non esiste. <a href="index.psp">Torna alla home</a>.</p>
 <% end else begin %>
-  <h1><%= H(NomeCat) %></h1>
-  <p class="nota"><%= H(DescrCat) %></p>
+  <h1><%= Html(NomeCategoria) %></h1>
+  <p class="nota"><%= Html(DescrizioneCategoria) %></p>
   <form class="ordina" method="get" action="categoria/<%= Server.URLEncode(Slug) %>">
     <label><%= Quanti %> prodotti, ordinati per
       <select name="o">
@@ -73,7 +73,7 @@ end;
     DB.Prepare(BASE, 'select p.id, p.indirizzo, p.nome, p.prezzo, ' + PREZZO_ORA + ' as ora from prodotti p where p.categoria_id = :c order by ' +
       OrdineSql + ' limit :quanti offset :da');
     DB.Param('oggi', Oggi);
-    DB.Param('c', IdCat);
+    DB.Param('c', IdCategoria);
     DB.Param('quanti', PER_PAGINA);
     DB.Param('da', (Pagina - 1) * PER_PAGINA);
     while not DB.EOF do
@@ -90,10 +90,10 @@ end;
     <span class="spento">← Indietro</span>
 <% end; %>
 <%
-    for IdCat := 1 to Pagine do
+    for NumeroPagina := 1 to Pagine do
     begin
-      if IdCat = Pagina then Qui := ' class="qui" aria-current="page"' else Qui := '';
-      Write('<a' + Qui + ' href="' + Indirizzo(IdCat) + '">' + IntToStr(IdCat) + '</a> ');
+      if NumeroPagina = Pagina then Evidenza := ' class="qui" aria-current="page"' else Evidenza := '';
+      Write('<a' + Evidenza + ' href="' + Indirizzo(NumeroPagina) + '">' + IntToStr(NumeroPagina) + '</a> ');
     end;
 %>
 <% if Pagina < Pagine then begin %>

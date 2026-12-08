@@ -1,32 +1,32 @@
-<%! var Id, Q, K, Giac, Soglia: Integer; Avviso: string; %>
+<%! var Id, Quantita, Indice, Giacenza, Soglia: Integer; Avviso: string; %>
 <%
   if InviatoConPost then
   begin
     ControllaToken;
     LeggiCarrello;
     Id := StrToIntDef(Request.Form('id'), 0);
-    Q := StrToIntDef(Request.Form('quanti'), 1);
-    Giac := -1;
+    Quantita := StrToIntDef(Request.Form('quanti'), 1);
+    Giacenza := -1;
     DB.Prepare(BASE, 'select giacenza from prodotti where id = :id');
     DB.Param('id', Id);
-    if not DB.EOF then Giac := DB.FieldInt('giacenza');
-    if Giac >= 0 then
+    if not DB.EOF then Giacenza := DB.FieldInt('giacenza');
+    if Giacenza >= 0 then
     begin
       if Request.Form('azione') = 'aggiungi' then
       begin
-        if Q < 1 then Q := 1;
-        CarrelloMetti(Id, Q, True);
+        if Quantita < 1 then Quantita := 1;
+        CarrelloMetti(Id, Quantita, True);
       end
       else if Request.Form('azione') = 'cambia' then
-        CarrelloMetti(Id, Q, False)
+        CarrelloMetti(Id, Quantita, False)
       else if Request.Form('azione') = 'togli' then
         CarrelloMetti(Id, 0, False);
       { mai più di quanto c'è in magazzino }
-      for K := 0 to CarN - 1 do
-        if (CarId[K] = Id) and (CarQ[K] > Giac) then
+      for Indice := 0 to VociCarrello - 1 do
+        if (IdCarrello[Indice] = Id) and (QuantitaCarrello[Indice] > Giacenza) then
         begin
-          CarrelloMetti(Id, Giac, False);
-          Session['avviso'] := 'Di questo prodotto ne restano solo ' + IntToStr(Giac) + ': la quantità è stata ridotta.';
+          CarrelloMetti(Id, Giacenza, False);
+          Session['avviso'] := 'Di questo prodotto ne restano solo ' + IntToStr(Giacenza) + ': la quantità è stata ridotta.';
         end;
     end;
     Response.Redirect('carrello.psp');
@@ -38,23 +38,23 @@
 <!--#include file="parti/testa.inc"-->
 <% CaricaRighe; Passi(1); %>
 <h1>Carrello</h1>
-<% if Avviso <> '' then begin %><p class="avviso"><%= H(Avviso) %></p><% end; %>
-<% if RigN = 0 then begin %>
+<% if Avviso <> '' then begin %><p class="avviso"><%= Html(Avviso) %></p><% end; %>
+<% if NumeroRighe = 0 then begin %>
   <p>Il carrello è vuoto. <a href="index.psp">Vai al catalogo</a>.</p>
 <% end else begin %>
   <table class="righe">
     <tr><th></th><th>Prodotto</th><th class="num">Prezzo</th><th>Quantità</th><th class="num">Importo</th><th></th></tr>
-<% for K := 0 to RigN - 1 do begin %>
+<% for Indice := 0 to NumeroRighe - 1 do begin %>
     <tr>
-      <td><a href="<%= H(RigUrl[K]) %>"><img src="foto.psp?p=<%= RigId[K] %>&amp;n=1" alt="" width="64" height="64"></a></td>
-      <td><a href="<%= H(RigUrl[K]) %>"><%= H(RigNome[K]) %></a></td>
-      <td class="num"><%= Euro(RigPrezzo[K]) %></td>
+      <td><a href="<%= Html(IndirizziRighe[Indice]) %>"><img src="foto.psp?p=<%= IdRighe[Indice] %>&amp;n=1" alt="" width="64" height="64"></a></td>
+      <td><a href="<%= Html(IndirizziRighe[Indice]) %>"><%= Html(NomiRighe[Indice]) %></a></td>
+      <td class="num"><%= Euro(PrezziRighe[Indice]) %></td>
       <td><form method="post" action="carrello.psp"><%= CampoToken %>
-          <input type="hidden" name="azione" value="cambia"><input type="hidden" name="id" value="<%= RigId[K] %>">
-          <input type="number" name="quanti" value="<%= RigQ[K] %>" min="0" max="99"> <button>Aggiorna</button></form></td>
-      <td class="num"><%= Euro(RigPrezzo[K] * RigQ[K]) %></td>
+          <input type="hidden" name="azione" value="cambia"><input type="hidden" name="id" value="<%= IdRighe[Indice] %>">
+          <input type="number" name="quanti" value="<%= QuantitaRighe[Indice] %>" min="0" max="99"> <button>Aggiorna</button></form></td>
+      <td class="num"><%= Euro(PrezziRighe[Indice] * QuantitaRighe[Indice]) %></td>
       <td><form method="post" action="carrello.psp"><%= CampoToken %>
-          <input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= RigId[K] %>">
+          <input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= IdRighe[Indice] %>">
           <button>Togli</button></form></td>
     </tr>
 <% end; %>
@@ -68,7 +68,7 @@
     DB.Param('z', 'IT'); DB.Param('c', 'standard');
     if not DB.EOF then Soglia := DB.FieldInt('gratis_da_cent');
 %>
-      <p>Peso del pacco: <%= InChili(PesoTot) %> kg.</p>
+      <p>Peso del pacco: <%= InChili(PesoTotale) %> kg.</p>
 <% if (Soglia > 0) and (Subtotale >= Soglia) then begin %>
       <p class="disponibile">Hai diritto alla spedizione gratuita con corriere in Italia.</p>
 <% end else if Soglia > 0 then begin %>

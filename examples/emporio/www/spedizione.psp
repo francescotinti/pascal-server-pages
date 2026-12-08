@@ -1,7 +1,7 @@
-<%! var Zona, NomeZona, Scelta, Errore: string; K, Trovata: Integer; %>
+<%! var Zona, NomeZona, Scelta, Errore: string; Indice, Trovata: Integer; %>
 <%
   CaricaRighe;
-  if RigN = 0 then Response.Redirect('carrello.psp');
+  if NumeroRighe = 0 then Response.Redirect('carrello.psp');
   if Session['ck_ok'] <> '1' then Response.Redirect('checkout.psp');
   Zona := ZonaDi(Session['ck_paese'], Session['ck_provincia']);
   if Zona = '' then Response.Redirect('checkout.psp');
@@ -17,8 +17,8 @@
     ControllaToken;
     Scelta := Request.Form('sped');
     Trovata := -1;
-    for K := 0 to TarN - 1 do
-      if TarCod[K] = Scelta then Trovata := K;
+    for Indice := 0 to NumeroTariffe - 1 do
+      if CodiciTariffe[Indice] = Scelta then Trovata := Indice;
     if Trovata >= 0 then
     begin
       Session['sped'] := Scelta;
@@ -27,24 +27,24 @@
     Errore := 'Scegli un modo di spedizione.';
   end;
   Scelta := Session['sped'];
-  if (TariffaScelta < 0) and (TarN > 0) then Scelta := TarCod[0];
+  if (TariffaScelta < 0) and (NumeroTariffe > 0) then Scelta := CodiciTariffe[0];
   Titolo := 'Spedizione';
 %>
 <!--#include file="parti/testa.inc"-->
 <% Passi(3); %>
 <h1>Spedizione</h1>
-<p>Consegna a <b><%= H(Session['ck_nome'] + ' ' + Session['ck_cognome']) %></b>, <%= H(Session['ck_indirizzo']) %>,
-  <%= H(Session['ck_cap'] + ' ' + Session['ck_citta']) %> <%= H(Session['ck_provincia']) %> (<%= H(Session['ck_paese']) %>).
+<p>Consegna a <b><%= Html(Session['ck_nome'] + ' ' + Session['ck_cognome']) %></b>, <%= Html(Session['ck_indirizzo']) %>,
+  <%= Html(Session['ck_cap'] + ' ' + Session['ck_citta']) %> <%= Html(Session['ck_provincia']) %> (<%= Html(Session['ck_paese']) %>).
   <a href="checkout.psp">Cambia</a></p>
-<p class="nota">Zona di consegna: <b><%= NomeZona %></b>. Peso del pacco: <%= InChili(PesoTot) %> kg. Merce: <%= Euro(Subtotale) %>.</p>
-<% if Errore <> '' then begin %><p class="avviso"><%= H(Errore) %></p><% end; %>
+<p class="nota">Zona di consegna: <b><%= NomeZona %></b>. Peso del pacco: <%= InChili(PesoTotale) %> kg. Merce: <%= Euro(Subtotale) %>.</p>
+<% if Errore <> '' then begin %><p class="avviso"><%= Html(Errore) %></p><% end; %>
 <form class="modulo" method="post" action="spedizione.psp">
   <%= CampoToken %>
-<% for K := 0 to TarN - 1 do begin %>
+<% for Indice := 0 to NumeroTariffe - 1 do begin %>
   <label class="opzione">
-    <input type="radio" name="sped" value="<%= H(TarCod[K]) %>"<% if TarCod[K] = Scelta then Write(' checked'); %>>
-    <span><b><%= H(TarNome[K]) %></b> — <% if TarCosto[K] = 0 then Write('gratis') else Write(Euro(TarCosto[K])); %><br>
-      <small><%= H(TarDescr[K]) %> · <% if TarGiorni[K] = 1 then Write('1 giorno lavorativo') else Write(IntToStr(TarGiorni[K]) + ' giorni lavorativi'); %></small></span>
+    <input type="radio" name="sped" value="<%= Html(CodiciTariffe[Indice]) %>"<% if CodiciTariffe[Indice] = Scelta then Write(' checked'); %>>
+    <span><b><%= Html(NomiTariffe[Indice]) %></b> — <% if CostiTariffe[Indice] = 0 then Write('gratis') else Write(Euro(CostiTariffe[Indice])); %><br>
+      <small><%= Html(DescrizioniTariffe[Indice]) %> · <% if GiorniTariffe[Indice] = 1 then Write('1 giorno lavorativo') else Write(IntToStr(GiorniTariffe[Indice]) + ' giorni lavorativi'); %></small></span>
   </label>
 <% end; %>
   <p><a class="bottone" href="checkout.psp">← I tuoi dati</a> <button class="primario">Continua: pagamento</button></p>

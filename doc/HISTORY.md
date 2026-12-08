@@ -26,7 +26,10 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   scriverle.
 - Nomi: su richiesta, nella bottega via le variabili di una o due lettere (`H`, `C`, `I`, `P`…) in
   model, DAO, controller e viste; `H()` delle viste è diventata `Html()`, `Prodotto.Ora`
-  `Prodotto.PrezzoAttuale`. Il resto del progetto (`src/`, test, emporio) non è stato toccato.
+  `Prodotto.PrezzoAttuale`. Poi lo stesso nell'emporio: variabili comuni di `negozio.inc`
+  (`CatN` → `NumeroCategorie`, `RigQ` → `QuantitaRighe`, `TarCosto` → `CostiTariffe`…), indici e
+  parametri di ogni pagina; `categoria.psp` usava `IdCat` anche per contare le pagine, ora ha una
+  variabile sua. Restano da adeguare `src/` e i test.
 - Non preso da Spring, per ora: intercettori, moduli legati a oggetti con validazione, valori flash,
   mappatura per metodo dentro un solo controller. Elenco e tabella di confronto in `OGGETTI.md`.
 - Verifiche: 101 test sui due interpreti (nuovo `ControllerMethodsAndViewFolder`), `prova.sh` di

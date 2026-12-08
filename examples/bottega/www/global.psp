@@ -6,14 +6,14 @@
 const
   BASE = 'bottega';
 var
-  Cat, Ultimo, Demo, N, I: Integer;
-  Pezzo: string;
-  Q: TPspQuery;
+  IdCategoria, Ultimo, OrdineDemo, OrdineDato, Indice: Integer;
+  SlugProdotto: string;
+  Query: TPspQuery;
   Primo, UltimoDelMese: Double;
 
-procedure Sql(const S: string);
+procedure Sql(const Istruzione: string);
 begin
-  DB.Prepare(BASE, S);
+  DB.Prepare(BASE, Istruzione);
   DB.Execute;
 end;
 
@@ -27,14 +27,14 @@ begin
   DB.Prepare(BASE, 'insert into categorie (ordine, slug, nome, descrizione) values (:o, :s, :n, :d)');
   DB.Param('o', Ordine); DB.Param('s', Slug); DB.Param('n', Nome); DB.Param('d', Descrizione);
   DB.Execute;
-  Cat := UltimoId;
+  IdCategoria := UltimoId;
 end;
 
 procedure Dato(const Nome, Valore: string);
 begin
-  N := N + 1;
+  OrdineDato := OrdineDato + 1;
   DB.Prepare(BASE, 'insert into caratteristiche (prodotto_id, ordine, nome, valore) values (:p, :o, :n, :v)');
-  DB.Param('p', Ultimo); DB.Param('o', N); DB.Param('n', Nome); DB.Param('v', Valore);
+  DB.Param('p', Ultimo); DB.Param('o', OrdineDato); DB.Param('n', Nome); DB.Param('v', Valore);
   DB.Execute;
 end;
 
@@ -44,14 +44,14 @@ procedure Prodotto(const Nome, Descrizione: string; Prezzo, Offerta, PesoG, Giac
 begin
   DB.Prepare(BASE, 'insert into prodotti (categoria_id, nome, descrizione, prezzo, prezzo_offerta, peso_g, giacenza, arrivato, colore) ' +
     'values (:c, :n, :d, :p, :o, :g, :q, :a, :col)');
-  DB.Param('c', Cat); DB.Param('n', Nome); DB.Param('d', Descrizione); DB.Param('p', Prezzo);
+  DB.Param('c', IdCategoria); DB.Param('n', Nome); DB.Param('d', Descrizione); DB.Param('p', Prezzo);
   if Offerta > 0 then DB.Param('o', Offerta) else DB.ParamNull('o');
   DB.Param('g', PesoG); DB.Param('q', Giacenza);
   DB.Param('a', FormatDateTime('yyyy-mm-dd', Now - GiorniFa));
   DB.Param('col', Colore);
   DB.Execute;
   Ultimo := UltimoId;
-  N := 0;
+  OrdineDato := 0;
   Dato('Materiale', Materiale);
   Dato('Misure', Misure);
   if PesoG >= 1000 then Dato('Peso', IntToStr(PesoG div 1000) + ',' + IntToStr((PesoG mod 1000) div 100) + ' kg') else Dato('Peso', IntToStr(PesoG) + ' g');
@@ -165,11 +165,11 @@ end;
     DB.Prepare(BASE, 'insert into ordini (codice, creato, stato) values (:c, :d, :s)');
     DB.Param('c', 'DEMO'); DB.Param('d', FormatDateTime('yyyy-mm-dd', Now)); DB.Param('s', 'demo');
     DB.Execute;
-    Demo := UltimoId;
-    for I := 1 to Ultimo do
+    OrdineDemo := UltimoId;
+    for Indice := 1 to Ultimo do
     begin
       DB.Prepare(BASE, 'insert into ordini_righe (ordine_id, prodotto_id, nome, quanti, prezzo_cent) values (:o, :p, :n, :q, 0)');
-      DB.Param('o', Demo); DB.Param('p', I); DB.Param('n', 'demo'); DB.Param('q', (I * 7) mod 11 + 1);
+      DB.Param('o', OrdineDemo); DB.Param('p', Indice); DB.Param('n', 'demo'); DB.Param('q', (Indice * 7) mod 11 + 1);
       DB.Execute;
     end;
 
@@ -203,15 +203,15 @@ end;
   DB.Prepare(BASE, 'select p.id, p.nome, c.slug as cat from prodotti p join categorie c on c.id = p.categoria_id where p.slug is null order by p.id');
   while not DB.EOF do
   begin
-    Pezzo := UrlSlug(DB.Field('nome'));
-    if Pezzo = '' then Pezzo := 'prodotto-' + DB.Field('id');
-    Q := DB.Query(BASE, 'select count(*) as n from prodotti where slug = :s');
-    Q.Param('s', Pezzo);
-    if Q.FieldInt('n') > 0 then Pezzo := Pezzo + '-' + DB.Field('id');
-    Q.Close;
-    Q := DB.Query(BASE, 'update prodotti set slug = :s, indirizzo = :i where id = :id');
-    Q.Param('s', Pezzo); Q.Param('i', DB.Field('cat') + '/' + Pezzo); Q.Param('id', DB.FieldInt('id'));
-    Q.Execute;
+    SlugProdotto := UrlSlug(DB.Field('nome'));
+    if SlugProdotto = '' then SlugProdotto := 'prodotto-' + DB.Field('id');
+    Query := DB.Query(BASE, 'select count(*) as n from prodotti where slug = :s');
+    Query.Param('s', SlugProdotto);
+    if Query.FieldInt('n') > 0 then SlugProdotto := SlugProdotto + '-' + DB.Field('id');
+    Query.Close;
+    Query := DB.Query(BASE, 'update prodotti set slug = :s, indirizzo = :i where id = :id');
+    Query.Param('s', SlugProdotto); Query.Param('i', DB.Field('cat') + '/' + SlugProdotto); Query.Param('id', DB.FieldInt('id'));
+    Query.Execute;
     DB.Next;
   end;
   DB.Commit(BASE);

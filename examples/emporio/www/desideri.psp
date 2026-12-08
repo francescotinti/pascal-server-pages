@@ -1,4 +1,4 @@
-<%! var Id, K: Integer; %>
+<%! var Id, Indice: Integer; %>
 <%
   if InviatoConPost then
   begin
@@ -19,30 +19,30 @@
 %>
 <!--#include file="parti/testa.inc"-->
 <h1>Lista dei desideri</h1>
-<% if DesN = 0 then begin %>
+<% if VociDesideri = 0 then begin %>
   <p>La lista è vuota. Nella pagina di un prodotto premi «Aggiungi alla lista dei desideri».</p>
 <% end else begin %>
   <table class="righe">
-<% for K := 0 to DesN - 1 do begin
+<% for Indice := 0 to VociDesideri - 1 do begin
      DB.Prepare(BASE, 'select p.nome, p.indirizzo, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
      DB.Param('oggi', Oggi);
-     DB.Param('id', DesId[K]);
+     DB.Param('id', IdDesideri[Indice]);
      if not DB.EOF then begin %>
     <tr>
-      <td><a href="<%= H(DoveProdotto(DB.Field('indirizzo'), DesId[K])) %>"><img src="foto.psp?p=<%= DesId[K] %>&amp;n=1" alt="" width="64" height="64"></a></td>
-      <td><a href="<%= H(DoveProdotto(DB.Field('indirizzo'), DesId[K])) %>"><%= H(DB.Field('nome')) %></a></td>
+      <td><a href="<%= Html(DoveProdotto(DB.Field('indirizzo'), IdDesideri[Indice])) %>"><img src="foto.psp?p=<%= IdDesideri[Indice] %>&amp;n=1" alt="" width="64" height="64"></a></td>
+      <td><a href="<%= Html(DoveProdotto(DB.Field('indirizzo'), IdDesideri[Indice])) %>"><%= Html(DB.Field('nome')) %></a></td>
       <td class="num"><%= Euro(DB.FieldInt('ora')) %></td>
       <td>
 <% if DB.FieldInt('giacenza') > 0 then begin %>
         <form method="post" action="carrello.psp"><%= CampoToken %>
-          <input type="hidden" name="azione" value="aggiungi"><input type="hidden" name="id" value="<%= DesId[K] %>"><input type="hidden" name="quanti" value="1">
+          <input type="hidden" name="azione" value="aggiungi"><input type="hidden" name="id" value="<%= IdDesideri[Indice] %>"><input type="hidden" name="quanti" value="1">
           <button class="primario">Nel carrello</button></form>
 <% end else begin %>
         <span class="esaurito">Esaurito</span>
 <% end; %>
       </td>
       <td><form method="post" action="desideri.psp"><%= CampoToken %>
-          <input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= DesId[K] %>">
+          <input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= IdDesideri[Indice] %>">
           <button>Togli</button></form></td>
     </tr>
 <%   end;

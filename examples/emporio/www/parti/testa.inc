@@ -4,21 +4,21 @@
 <meta charset="utf-8">
 <base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><%= H(Titolo) %> — Emporio</title>
+<title><%= Html(Titolo) %> — Emporio</title>
 <link rel="stylesheet" href="stile.css">
-<% if Canonico <> '' then Write('<link rel="canonical" href="' + H(Canonico) + '">'); %>
+<% if Canonico <> '' then Write('<link rel="canonical" href="' + Html(Canonico) + '">'); %>
 </head>
 <body>
 <header class="testata">
   <a class="marchio" href="index.psp">Emporio</a>
   <nav>
-<%! var TestaI: Integer; %>
-<% for TestaI := 0 to CatN - 1 do begin %>
-    <a href="categoria/<%= Server.URLEncode(CatSlug[TestaI]) %>"><%= H(CatNome[TestaI]) %></a>
+<%! var IndiceTestata: Integer; %>
+<% for IndiceTestata := 0 to NumeroCategorie - 1 do begin %>
+    <a href="categoria/<%= Server.URLEncode(SlugCategorie[IndiceTestata]) %>"><%= Html(NomiCategorie[IndiceTestata]) %></a>
 <% end; %>
   </nav>
   <div class="conti">
-    <a href="desideri.psp">♡ Desideri (<%= DesN %>)</a>
+    <a href="desideri.psp">♡ Desideri (<%= VociDesideri %>)</a>
     <a href="carrello.psp">Carrello (<%= CarrelloPezzi %>)</a>
   </div>
 </header>

@@ -1,4 +1,4 @@
-<%! var K, Posto: Integer; %>
+<%! var Indice, Posto: Integer; %>
 <% Titolo := 'Benvenuti'; %>
 <!--#include file="parti/testa.inc"-->
 <section>
@@ -38,24 +38,24 @@
   <h1>I più venduti</h1>
   <p class="nota">Le classifiche degli ultimi trenta giorni, categoria per categoria.</p>
   <div class="classifiche">
-<% for K := 0 to CatN - 1 do begin %>
+<% for Indice := 0 to NumeroCategorie - 1 do begin %>
     <div class="classifica">
-      <h2><a href="categoria/<%= Server.URLEncode(CatSlug[K]) %>"><%= H(CatNome[K]) %></a></h2>
+      <h2><a href="categoria/<%= Server.URLEncode(SlugCategorie[Indice]) %>"><%= Html(NomiCategorie[Indice]) %></a></h2>
       <ol>
 <%
     DB.Prepare(BASE, 'select p.id, p.indirizzo, p.nome, sum(r.quanti) as venduti, ' + PREZZO_ORA + ' as ora ' +
       'from ordini_righe r join ordini o on o.id = r.ordine_id join prodotti p on p.id = r.prodotto_id ' +
       'where p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit 5');
     DB.Param('oggi', Oggi);
-    DB.Param('c', CatId[K]);
+    DB.Param('c', IdCategorie[Indice]);
     DB.Param('da', FormatDateTime('yyyy-mm-dd', Now - 30));
     Posto := 0;
     while not DB.EOF do
     begin
       Posto := Posto + 1;
 %>
-        <li><a href="<%= H(DoveProdotto(DB.Field('indirizzo'), DB.FieldInt('id'))) %>"><img src="foto.psp?p=<%= DB.FieldInt('id') %>&amp;n=1" alt="" width="56" height="56" loading="lazy">
-          <span><%= H(DB.Field('nome')) %><br><small><%= Euro(DB.FieldInt('ora')) %> · <%= DB.FieldInt('venduti') %> venduti</small></span></a></li>
+        <li><a href="<%= Html(DoveProdotto(DB.Field('indirizzo'), DB.FieldInt('id'))) %>"><img src="foto.psp?p=<%= DB.FieldInt('id') %>&amp;n=1" alt="" width="56" height="56" loading="lazy">
+          <span><%= Html(DB.Field('nome')) %><br><small><%= Euro(DB.FieldInt('ora')) %> · <%= DB.FieldInt('venduti') %> venduti</small></span></a></li>
 <%
       DB.Next;
     end;

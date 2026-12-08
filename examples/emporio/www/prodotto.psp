@@ -1,7 +1,7 @@
 <%!
 var
-  Id, Foto, K, Prezzo, Ora, Giacenza, IdCat: Integer;
-  Nome, Descr, AlFine, NomeCat, SlugCat, Indirizzo, Chi, Cat, Dove: string;
+  Id, Foto, Indice, Prezzo, PrezzoAttuale, Giacenza, IdCategoria: Integer;
+  Nome, Descrizione, FineOfferta, NomeCategoria, SlugCategoria, Indirizzo, IdOppureNome, SlugRichiesto, Condizione: string;
 %>
 <%
   { Il prodotto si trova in tre modi:
@@ -10,20 +10,20 @@ var
       /prodotto/24, prodotto.psp?id=24  col numero, come prima
     Gli ultimi due rimandano per sempre (301) al primo: così i motori di ricerca vedono una
     pagina sola per prodotto, e i vecchi collegamenti continuano a funzionare. }
-  Cat := Request.QueryString('cat');
-  Chi := Request.QueryString('slug');
-  if Chi = '' then Chi := Request.QueryString('id');
-  if Cat <> '' then Dove := 'p.slug = :chi and c.slug = :cat'
-  else if IsDigits(Chi) and (Length(Chi) <= 9) then Dove := 'p.id = :chi'
-  else Dove := 'p.slug = :chi';
+  SlugRichiesto := Request.QueryString('cat');
+  IdOppureNome := Request.QueryString('slug');
+  if IdOppureNome = '' then IdOppureNome := Request.QueryString('id');
+  if SlugRichiesto <> '' then Condizione := 'p.slug = :chi and c.slug = :cat'
+  else if IsDigits(IdOppureNome) and (Length(IdOppureNome) <= 9) then Condizione := 'p.id = :chi'
+  else Condizione := 'p.slug = :chi';
   Id := 0;
   Nome := '';
   DB.Prepare(BASE, 'select p.id, p.indirizzo, p.nome, p.descrizione, p.prezzo, p.giacenza, p.offerta_al, p.categoria_id, c.nome as cat, c.slug, ' + PREZZO_ORA +
-    ' as ora from prodotti p join categorie c on c.id = p.categoria_id where ' + Dove);
+    ' as ora from prodotti p join categorie c on c.id = p.categoria_id where ' + Condizione);
   DB.Param('oggi', Oggi);
-  DB.Param('chi', Chi);
-  if Cat <> '' then DB.Param('cat', Cat);
-  if (not DB.EOF) and (Cat = '') and (DB.Field('indirizzo') <> '') and (Request.ServerVariables('REQUEST_METHOD') = 'GET') then
+  DB.Param('chi', IdOppureNome);
+  if SlugRichiesto <> '' then DB.Param('cat', SlugRichiesto);
+  if (not DB.EOF) and (SlugRichiesto = '') and (DB.Field('indirizzo') <> '') and (Request.ServerVariables('REQUEST_METHOD') = 'GET') then
   begin
     Indirizzo := '/' + DB.Field('indirizzo');
     if Request.QueryString('foto') <> '' then
@@ -42,13 +42,13 @@ var
     Indirizzo := DoveProdotto(DB.Field('indirizzo'), DB.FieldInt('id'));
     Canonico := '/' + Indirizzo;
     Nome := DB.Field('nome');
-    Descr := DB.Field('descrizione');
+    Descrizione := DB.Field('descrizione');
     Prezzo := DB.FieldInt('prezzo');
-    Ora := DB.FieldInt('ora');
+    PrezzoAttuale := DB.FieldInt('ora');
     Giacenza := DB.FieldInt('giacenza');
-    AlFine := DB.Field('offerta_al');
-    NomeCat := DB.Field('cat');
-    SlugCat := DB.Field('slug');
+    FineOfferta := DB.Field('offerta_al');
+    NomeCategoria := DB.Field('cat');
+    SlugCategoria := DB.Field('slug');
     Titolo := Nome;
   end;
   { senza JavaScript le miniature sono collegamenti a questa stessa pagina con un'altra foto }
@@ -60,29 +60,29 @@ var
   <h1>Prodotto non trovato</h1>
   <p>Questo prodotto non è in catalogo. <a href="index.psp">Torna alla home</a>.</p>
 <% end else begin %>
-  <p class="briciole"><a href="index.psp">Home</a> › <a href="categoria/<%= Server.URLEncode(SlugCat) %>"><%= H(NomeCat) %></a> › <%= H(Nome) %></p>
+  <p class="briciole"><a href="index.psp">Home</a> › <a href="categoria/<%= Server.URLEncode(SlugCategoria) %>"><%= Html(NomeCategoria) %></a> › <%= Html(Nome) %></p>
   <article class="prodotto">
     <div class="galleria">
       <a id="grande" class="grande" href="foto.psp?p=<%= Id %>&amp;n=<%= Foto %>" title="Ingrandisci">
-        <img src="foto.psp?p=<%= Id %>&amp;n=<%= Foto %>" alt="<%= H(Nome) %>, foto <%= Foto %>" width="600" height="600">
+        <img src="foto.psp?p=<%= Id %>&amp;n=<%= Foto %>" alt="<%= Html(Nome) %>, foto <%= Foto %>" width="600" height="600">
       </a>
       <div class="miniature">
-<% for K := 1 to 4 do begin %>
-        <a href="<%= H(Indirizzo) %>?foto=<%= K %>" data-foto="foto.psp?p=<%= Id %>&amp;n=<%= K %>"<% if K = Foto then Write(' class="qui"'); %>>
-          <img src="foto.psp?p=<%= Id %>&amp;n=<%= K %>" alt="Foto <%= K %>" width="120" height="120"></a>
+<% for Indice := 1 to 4 do begin %>
+        <a href="<%= Html(Indirizzo) %>?foto=<%= Indice %>" data-foto="foto.psp?p=<%= Id %>&amp;n=<%= Indice %>"<% if Indice = Foto then Write(' class="qui"'); %>>
+          <img src="foto.psp?p=<%= Id %>&amp;n=<%= Indice %>" alt="Foto <%= Indice %>" width="120" height="120"></a>
 <% end; %>
       </div>
     </div>
     <div class="dati">
-      <h1><%= H(Nome) %></h1>
-<% if Ora < Prezzo then begin %>
-      <p class="prezzo grande-prezzo"><s><%= Euro(Prezzo) %></s> <b class="offerta"><%= Euro(Ora) %></b></p>
-      <p class="nota">Offerta del mese, fino al <%= H(Copy(AlFine, 9, 2) + '/' + Copy(AlFine, 6, 2) + '/' + Copy(AlFine, 1, 4)) %>.</p>
+      <h1><%= Html(Nome) %></h1>
+<% if PrezzoAttuale < Prezzo then begin %>
+      <p class="prezzo grande-prezzo"><s><%= Euro(Prezzo) %></s> <b class="offerta"><%= Euro(PrezzoAttuale) %></b></p>
+      <p class="nota">Offerta del mese, fino al <%= Html(Copy(FineOfferta, 9, 2) + '/' + Copy(FineOfferta, 6, 2) + '/' + Copy(FineOfferta, 1, 4)) %>.</p>
 <% end else begin %>
       <p class="prezzo grande-prezzo"><%= Euro(Prezzo) %></p>
 <% end; %>
       <p class="nota">IVA inclusa, spedizione esclusa.</p>
-      <p><%= H(Descr) %></p>
+      <p><%= Html(Descrizione) %></p>
 <% if Giacenza > 5 then begin %>
       <p class="disponibile">Disponibile</p>
 <% end else if Giacenza > 0 then begin %>
@@ -120,7 +120,7 @@ var
     while not DB.EOF do
     begin
 %>
-        <tr><th><%= H(DB.Field('nome')) %></th><td><%= H(DB.Field('valore')) %></td></tr>
+        <tr><th><%= Html(DB.Field('nome')) %></th><td><%= Html(DB.Field('valore')) %></td></tr>
 <%
       DB.Next;
     end;

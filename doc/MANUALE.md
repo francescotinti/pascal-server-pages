@@ -384,9 +384,9 @@ sia entrato e, se no, mandarlo altrove con `Response.Redirect` (la pagina allora
 
 ```
 <%!
-function H(const s: string): string;
+function Html(const Testo: string): string;
 begin
-  Result := Server.HTMLEncode(s);
+  Result := Server.HTMLEncode(Testo);
 end;
 %><%
   if (Session['utente'] = '') and (Request.ServerVariables('PATH_INFO') <> '/entra.psp') then

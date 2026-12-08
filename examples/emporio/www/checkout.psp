@@ -2,63 +2,63 @@
 var
   Nome, Cognome, Email, Telefono, Indirizzo, Cap, Citta, Provincia, Paese, Note: string;
   ENome, ECognome, EEmail, ETelefono, EIndirizzo, ECap, ECitta, EProvincia, EPaese, ENote: string;
-  Errori, K: Integer;
-  PaesiCod, PaesiNome: array of string;
-  PaesiN: Integer;
+  Errori, Indice: Integer;
+  CodiciPaesi, NomiPaesi: array of string;
+  NumeroPaesi: Integer;
 
-function SoloCifre(const S: string): Boolean;
+function SoloCifre(const Valore: string): Boolean;
 var
-  I: Integer;
+  Posizione: Integer;
 begin
-  Result := S <> '';
-  for I := 1 to Length(S) do
-    if (S[I] < '0') or (S[I] > '9') then Result := False;
+  Result := Valore <> '';
+  for Posizione := 1 to Length(Valore) do
+    if (Valore[Posizione] < '0') or (Valore[Posizione] > '9') then Result := False;
 end;
 
-function SoloLettere(const S: string): Boolean;
+function SoloLettere(const Valore: string): Boolean;
 var
-  I: Integer;
-  C: Char;
+  Posizione: Integer;
+  Carattere: Char;
 begin
-  Result := S <> '';
-  for I := 1 to Length(S) do
+  Result := Valore <> '';
+  for Posizione := 1 to Length(Valore) do
   begin
-    C := S[I];
-    if not (((C >= 'A') and (C <= 'Z')) or ((C >= 'a') and (C <= 'z'))) then Result := False;
+    Carattere := Valore[Posizione];
+    if not (((Carattere >= 'A') and (Carattere <= 'Z')) or ((Carattere >= 'a') and (Carattere <= 'z'))) then Result := False;
   end;
 end;
 
 { Vuoto se il testo va bene, altrimenti il messaggio da mostrare accanto al campo. }
-function Testo(const S, Che: string; Massimo: Integer; Obbligatorio: Boolean): string;
+function Testo(const Valore, NomeCampo: string; Massimo: Integer; Obbligatorio: Boolean): string;
 begin
   Result := '';
-  if Obbligatorio and (S = '') then Result := 'Scrivi ' + Che + '.'
-  else if Utf8Length(S) > Massimo then Result := 'Al massimo ' + IntToStr(Massimo) + ' caratteri.';
+  if Obbligatorio and (Valore = '') then Result := 'Scrivi ' + NomeCampo + '.'
+  else if Utf8Length(Valore) > Massimo then Result := 'Al massimo ' + IntToStr(Massimo) + ' caratteri.';
   if Result <> '' then Errori := Errori + 1;
 end;
 
 procedure Campo(const Id, Etichetta, Tipo, Valore, Errore, Completa: string);
 begin
   Write('<p class="campo"><label for="' + Id + '">' + Etichetta + '</label>');
-  Write('<input id="' + Id + '" name="' + Id + '" type="' + Tipo + '" value="' + H(Valore) + '" autocomplete="' + Completa + '"');
+  Write('<input id="' + Id + '" name="' + Id + '" type="' + Tipo + '" value="' + Html(Valore) + '" autocomplete="' + Completa + '"');
   if Errore <> '' then Write(' aria-invalid="true"');
   Write('>');
-  if Errore <> '' then Write('<span class="errore">' + H(Errore) + '</span>');
+  if Errore <> '' then Write('<span class="errore">' + Html(Errore) + '</span>');
   Write('</p>');
 end;
 %>
 <%
   LeggiCarrello;
-  if CarN = 0 then Response.Redirect('carrello.psp');
+  if VociCarrello = 0 then Response.Redirect('carrello.psp');
 
-  PaesiN := 0;
+  NumeroPaesi := 0;
   DB.Prepare(BASE, 'select codice, nome from paesi order by zona, nome');
   while not DB.EOF do
   begin
-    PaesiN := PaesiN + 1;
-    SetLength(PaesiCod, PaesiN); SetLength(PaesiNome, PaesiN);
-    PaesiCod[PaesiN - 1] := DB.Field('codice');
-    PaesiNome[PaesiN - 1] := DB.Field('nome');
+    NumeroPaesi := NumeroPaesi + 1;
+    SetLength(CodiciPaesi, NumeroPaesi); SetLength(NomiPaesi, NumeroPaesi);
+    CodiciPaesi[NumeroPaesi - 1] := DB.Field('codice');
+    NomiPaesi[NumeroPaesi - 1] := DB.Field('nome');
     DB.Next;
   end;
 
@@ -80,8 +80,8 @@ end;
     ENote := Testo(Note, 'le note', 300, False);
     if not IsEmail(Email) then begin EEmail := 'Scrivi un indirizzo email valido: serve per la conferma.'; Errori := Errori + 1; end;
     EPaese := 'Scegli il paese dall’elenco.';
-    for K := 0 to PaesiN - 1 do
-      if PaesiCod[K] = Paese then EPaese := '';
+    for Indice := 0 to NumeroPaesi - 1 do
+      if CodiciPaesi[Indice] = Paese then EPaese := '';
     if EPaese <> '' then Errori := Errori + 1;
     if Paese = 'IT' then
     begin
@@ -138,16 +138,16 @@ end;
       <% Campo('provincia', 'Provincia (sigla, per l’Italia)', 'text', Provincia, EProvincia, 'address-level1'); %>
       <p class="campo"><label for="paese">Paese</label>
         <select id="paese" name="paese" autocomplete="country">
-<% for K := 0 to PaesiN - 1 do begin %>
-          <option value="<%= H(PaesiCod[K]) %>"<% if PaesiCod[K] = Paese then Write(' selected'); %>><%= H(PaesiNome[K]) %></option>
+<% for Indice := 0 to NumeroPaesi - 1 do begin %>
+          <option value="<%= Html(CodiciPaesi[Indice]) %>"<% if CodiciPaesi[Indice] = Paese then Write(' selected'); %>><%= Html(NomiPaesi[Indice]) %></option>
 <% end; %>
         </select>
-        <% if EPaese <> '' then Write('<span class="errore">' + H(EPaese) + '</span>'); %></p>
+        <% if EPaese <> '' then Write('<span class="errore">' + Html(EPaese) + '</span>'); %></p>
     </div>
   </div>
   <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
-    <textarea id="note" name="note" rows="3"><%= H(Note) %></textarea>
-    <% if ENote <> '' then Write('<span class="errore">' + H(ENote) + '</span>'); %></p>
+    <textarea id="note" name="note" rows="3"><%= Html(Note) %></textarea>
+    <% if ENote <> '' then Write('<span class="errore">' + Html(ENote) + '</span>'); %></p>
   <p><a class="bottone" href="carrello.psp">← Carrello</a> <button class="primario">Continua: spedizione</button></p>
 </form>
 <!--#include file="parti/piede.inc"-->
