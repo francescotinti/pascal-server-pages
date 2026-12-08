@@ -130,6 +130,16 @@ non parte.
 (fcl-web consegna `PathInfo` non decodificato), entrano fra quelli della query sostituendo gli omonimi. Un
 valore con caratteri di controllo o codifica sbagliata non corrisponde (404). Al più 200 indirizzi.
 
+**Controller** (`pspbean`: `TPspController`, `PspBeans.AddController(modello, classe)`): indirizzi fissi
+registrati dal programma, aggiunti alle rotte alla nascita del motore e conservati da `RenderStartup`
+(vengono prima delle `Server.Route`; `/` ammesso solo per loro). `TPspEngine.RenderController` esegue
+`Handle` dentro `RunPage`, nel contesto della richiesta e prima dello script; gli oggetti del sito si
+creano alla prima richiesta (`ContextBean`) e sono gli stessi per controller e vista. La vista scelta con
+`View` si carica con `LoadCompiled` (stessa cache delle pagine) e deve essere un `.psp` sotto la radice;
+senza vista, o dopo `Redirect`, il corpo è ciò che il controller ha scritto. Errori del controller:
+`EPspError` con il nome della classe al posto del file. Un pezzo di percorso che comincia con `_` non è
+servibile (`psppaths.HasDotSegment`), come quelli che cominciano con un punto. Dettagli in `OGGETTI.md`.
+
 **Codice comune**: `before.psp` della radice è tradotta in testa a ogni pagina del sito (parametro `Prelude`
 di `PspTranslatePage`: le posizioni della pagina negli errori non cambiano), tranne `global.psp` e se
 stessa; vale anche per `404.psp` e `500.psp`. Entra fra i file da cui la pagina dipende; una pagina

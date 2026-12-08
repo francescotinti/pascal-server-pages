@@ -92,6 +92,11 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   la virgola, valori casuali, controlli dei campi, posta (`Server.SendMail`).
 - ✅ Indirizzi con parametri (`Server.Route`) e codice comune a tutte le pagine (`before.psp`).
 - ✅ Indirizzi fatti col nome (`UrlSlug`, `Response.RedirectPermanent`; nell'emporio `/giardino/cesoie-da-potatura`).
+- ✅ Controller compilati davanti alle pagine («Model 2»): `TPspController`, `PspBeans.AddController`, viste
+  in cartelle `_private`; `examples/bottega` è l'emporio rifatto così, con la sua `prova.sh`.
+- ⬜ Controller, il resto: posta e file caricati dal controller, un componente tabella (colonne, ordinamento
+  e pagine, sul modello di DisplayTag: oggi c'è solo `TElenco.Paginazione` nella bottega), risposte JSON
+  senza comporre il testo a mano.
 - ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: risposte JSON, token CSRF monouso, limite di richieste

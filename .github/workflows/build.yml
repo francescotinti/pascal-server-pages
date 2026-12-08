@@ -80,3 +80,5 @@ jobs:
           wait %1
       - name: Il sito d'esempio regge un acquisto completo
         run: examples/emporio/prova.sh
+      - name: Lo stesso sito con controller e viste
+        run: examples/bottega/prova.sh

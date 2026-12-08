@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — controller compilati davanti alle pagine; `examples/bottega`
+
+- Richiesta: tenere l'emporio com'è, come esempio «Model 1» (ogni pagina fa tutto), e avere un secondo
+  progetto «Model 2», nel senso delle JSP: controller compilati che preparano gli oggetti, pagine che li
+  mostrano. Viene dall'esperienza Java dell'utente (Spring, JSP, DisplayTag).
+- **Motore**: `TPspController` in `pspbean` e `PspBeans.AddController(modello, classe)`. Il controller
+  gira dentro `RunPage`, prima dello script, nello stesso contesto: così sessione, base dati e oggetti
+  sono gli stessi della vista senza copiarli. Gli oggetti ora nascono alla prima richiesta
+  (`ContextBean`) invece che tutti all'inizio. La parte «cache e compilazione» di `Render` è diventata
+  `LoadCompiled`, usata anche per la vista.
+- Scelte: le viste stanno in cartelle che cominciano con `_`, rese non servibili (una regola in
+  `psppaths`, niente opzione nuova); i controller sono rotte «fisse» che `RenderStartup` non cancella e
+  vengono prima delle `Server.Route`; `/` è ammesso solo per loro; un file vero vince sempre. Scartato
+  un `forward` dalle pagine (`Server.Transfer`): non serve al modello e apre casi difficili dopo `Flush`.
+- **`examples/bottega`**: lo stesso negozio e la stessa base dell'emporio. `src/modello.pas` (oggetti e
+  query), `src/controllori.pas` (undici indirizzi, compresi foto SVG e un carrello JSON per
+  JavaScript), `www/_viste/` (nessuna vista tocca `DB` o `Request`). `global.psp` è quello
+  dell'emporio senza le rotte. `TElenco.Paginazione` è un primo componente riusabile, lontano ancora
+  da DisplayTag. Il checkout è in due passi invece di tre; mancano desideri e posta di conferma.
+- Inciampi: una procedura `Scheda` nelle viste si scontrava con l'oggetto `Scheda`; un parametro `Db`
+  nei metodi degli oggetti si scontrava con `TPspBean.Db`.
+- Verifiche: 100 test sui due interpreti (nuovo `ControllerThenView`), `prova.sh` di emporio e bottega
+  sui due interpreti, heaptrc sulla bottega durante un acquisto: 0 blocchi.
+- Cambia per i siti esistenti: un file o una cartella che comincia con `_` non è più raggiungibile.
+
 ## 2026-12-08 — query lente interrotte anche su SQLite; letto FastPlaz
 
 - **SQLite**: era l'unica base su cui una query lenta non veniva fermata (il limite di tempo della pagina

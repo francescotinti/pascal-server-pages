@@ -137,6 +137,7 @@ type
     procedure BeanMistakesAreCaughtAtRegistration;
     procedure BeanObjectsFromObjects;
     procedure BeanSeesRequestAndDb;
+    procedure ControllerThenView;
   end;
 
 { TTranslateTest }
@@ -3224,6 +3225,165 @@ begin
   ExpectError('<%! var r: TRigaP; %><% r := TRigaP.Create; %>', pekCompile, 1, 37);
 end;
 
+type
+  { Un controller di prova: che cosa fa lo dice il parametro «fa». }
+  TCtlProva = class(TPspController)
+  public
+    procedure Handle; override;
+  end;
+
+procedure TCtlProva.Handle;
+var
+  Fa: string;
+  P: TProva;
+begin
+  Fa := QueryString('fa');
+  if Fa = 'vista' then
+  begin
+    P := TProva(Bean('Prova'));
+    P.Nome := 'da ' + QueryString('id');
+    P.Conto := 7;
+    SetSession('visto', 'si');
+    View('/_viste/mostra.psp');
+  end
+  else if Fa = 'via' then
+    Redirect('/altrove')
+  else if Fa = 'sempre' then
+    RedirectPermanent('/nuovo')
+  else if Fa = 'json' then
+  begin
+    ContentType('application/json');
+    Write('{"ok":true}');
+  end
+  else if Fa = 'manca' then
+  begin
+    NotFound;
+    View('/_viste/mostra.psp');
+  end
+  else if Fa = 'rotto' then
+    raise Exception.Create('guasto')
+  else if Fa = 'nonvista' then
+    View('/_viste/non-esiste.psp')
+  else if Fa = 'fuori' then
+    View('/../segreto.psp')
+  else if Fa = 'token' then
+    Write(CsrfToken)
+  else if Fa = 'post' then
+  begin
+    if IsPost and CsrfValid then Write('si') else Write('no');
+  end
+  else if Fa = 'ignoto' then
+    Bean('NonRegistrato');
+end;
+
+procedure TEngineTest.ControllerThenView;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Params: TStringList;
+  Target, Full, Mime, Token, Seed: string;
+  Ctl: TPspControllerClass;
+
+  procedure Go(const Fa: string);
+  begin
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.Query.Add('fa=' + Fa);
+    Req.Query.Add('id=5');
+    FEngine.RenderController(TCtlProva, Req, Resp);
+  end;
+
+  function Fails(const Fa, Expected: string): Boolean;
+  begin
+    Result := False;
+    try
+      Go(Fa);
+    except
+      on E: EPspError do
+        Result := (E.FileName = 'TCtlProva') and (Pos(Expected, E.Detail) > 0);
+    end;
+  end;
+
+begin
+  Req := nil;
+  Resp := nil;
+  FEngine.IncludeRoot := FDir + '/sito';
+  WritePage('segreto.psp', 'SEGRETO');
+  WritePage('sito/_viste/mostra.psp', '[<%= Prova.Nome %>|<%= Prova.Conto %>|<%= Session[''visto''] %>]');
+  Params := TStringList.Create;
+  try
+    { gli indirizzi dei controller: registrati dal programma, restano dopo il codice d'avvio }
+    AssertTrue(FEngine.MatchRoute('/ctl/5', Target, Ctl, Params));
+    AssertTrue(Ctl = TCtlProva);
+    AssertEquals('5', Params.Values['id']);
+    AssertTrue('la radice', FEngine.MatchRoute('/', Target, Ctl, Params) and (Ctl = TCtlProva));
+    AssertEquals(0, FEngine.RouteCount);
+    WritePage('sito/global.psp', '');
+    FEngine.RenderStartup(FDir + '/sito/global.psp');
+    AssertTrue(FEngine.MatchRoute('/ctl/5', Target, Ctl, Params) and (Ctl = TCtlProva));
+    { le viste non si richiedono: solo un controller le mostra }
+    AssertTrue(PspResolve(FDir + '/sito', '/_viste/mostra.psp', Full, Mime) = pkNone);
+    { il controller riempie l'oggetto e la sessione, la vista li mostra }
+    Go('vista');
+    AssertEquals('[da 5|7|si]', Resp.Body);
+    AssertEquals(200, Resp.StatusCode);
+    AssertEquals(32, Length(Resp.NewSessionId));
+    Go('manca');
+    AssertEquals(404, Resp.StatusCode);
+    AssertEquals('[|0|]', Resp.Body);
+    { senza vista: reindirizzamento, oppure ciò che il controller ha scritto }
+    Go('via');
+    AssertEquals(302, Resp.StatusCode);
+    AssertEquals('/altrove', Resp.Headers.Values['Location']);
+    AssertEquals('', Resp.Body);
+    Go('sempre');
+    AssertEquals(301, Resp.StatusCode);
+    Go('json');
+    AssertEquals('{"ok":true}', Resp.Body);
+    AssertEquals('application/json', Resp.ContentType);
+    { il token dei moduli è lo stesso delle pagine }
+    Go('token');
+    Token := Resp.Body;
+    Seed := Resp.Cookies.Values[PspCsrfCookie];
+    AssertEquals(40, Length(Token));
+    Go('post');
+    AssertEquals('no', Resp.Body);
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.Method := 'POST';
+    Req.Query.Add('fa=post');
+    Req.Cookies.Add(PspCsrfCookie + '=' + Seed);
+    Req.Form.Add('token=' + Token);
+    FEngine.RenderController(TCtlProva, Req, Resp);
+    AssertEquals('si', Resp.Body);
+    { errori: del controller, della vista che manca o sta fuori dal sito, di un oggetto ignoto }
+    AssertTrue(Fails('rotto', 'guasto'));
+    AssertTrue(Fails('nonvista', 'la vista non esiste'));
+    AssertTrue(Fails('fuori', 'la vista non esiste'));
+    AssertTrue(Fails('ignoto', 'NonRegistrato'));
+    { un errore nella vista è della vista, con la sua riga }
+    WritePage('sito/_viste/mostra.psp', 'a'#10'<% Prova.Rompi; %>');
+    try
+      Go('vista');
+      Fail('attesa un''eccezione');
+    except
+      on E: EPspError do
+      begin
+        AssertEquals(FDir + '/sito/_viste/mostra.psp', E.FileName);
+        AssertEquals(2, E.Line);
+      end;
+    end;
+  finally
+    Params.Free;
+    Req.Free;
+    Resp.Free;
+  end;
+end;
+
 procedure TEngineTest.BeanSeesRequestAndDb;
 var
   Req: TPspRequest;
@@ -3260,6 +3420,8 @@ begin
   PspBeans.AddClass(TRigaP, TypeInfo(IRigaP));
   PspBeans.Add('Prova', TProva, TypeInfo(IProva));
   PspBeans.AddShared('Unica', TProva.Create, TypeInfo(IProva));
+  PspBeans.AddController('/ctl/{id}', TCtlProva);
+  PspBeans.AddController('/', TCtlProva);
   RegisterTest(TTranslateTest);
   RegisterTest(TPathsTest);
   RegisterTest(TEngineTest);

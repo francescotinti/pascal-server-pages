@@ -160,6 +160,63 @@ Per FastCGI è uguale, con `pspfcgimain` e `PspRunFcgiServer('nome')` (`examples
 Conviene mettere le registrazioni in una procedura dell'unità degli oggetti (`RegistraNegozio`), chiamata
 dai due programmi.
 
+## Controller: il codice prima della pagina («Model 2»)
+
+Un controller è una classe Pascal legata a un indirizzo. Gira **prima** della pagina, nella stessa
+esecuzione: stessa sessione, stessa base dati (`Db`), stessi oggetti. Legge la richiesta, riempie gli
+oggetti e sceglie la pagina che li mostra. Per chi viene dalle JSP: il controller è la servlet,
+`Bean('Nome')` fa da `request.setAttribute`, `View` da `forward`, la pagina è la JSP che legge i bean.
+
+    type
+      TProdottoController = class(TPspController)
+      public
+        procedure Handle; override;
+      end;
+
+    procedure TProdottoController.Handle;
+    var
+      S: TScheda;
+    begin
+      S := TScheda(Bean('Scheda'));              // lo stesso oggetto che la pagina chiamerà Scheda
+      if not S.Carica(QueryString('id')) then   // l'oggetto usa il suo Db
+      begin
+        NotFound;                                // stato 404…
+        View('/_viste/404.psp');                 // …e la pagina che lo dice
+        Exit;
+      end;
+      View('/_viste/prodotto.psp');
+    end;
+
+    PspBeans.Add('Scheda', TScheda, TypeInfo(IScheda));
+    PspBeans.AddController('/prodotto/{id}', TProdottoController);
+
+| Nel controller | Che cosa fa |
+|---|---|
+| `Bean('Nome')` | l'oggetto registrato con quel nome, per questa richiesta (eccezione se il nome non c'è) |
+| `View('/cartella/pagina.psp')` | la pagina da mostrare, dalla radice del sito |
+| `Redirect(URL)`, `RedirectPermanent(URL)` | 302 o 301; la vista non viene eseguita |
+| `Status(Codice, Testo)`, `NotFound` | lo stato della risposta; poi di solito `View` |
+| `ContentType(V)`, `Write(S)` | risposta scritta dal controller (JSON, SVG): senza `View` il corpo è questo |
+| `IsPost`, `CsrfToken`, `CsrfValid` | modulo inviato; token dei moduli (lo stesso di `Session.CsrfToken`) e controllo del campo `token` |
+| `QueryString`, `Form`, `Cookie`, `ServerVariable`, `GetSession`, `SetSession`, `Db` | come in ogni oggetto |
+
+Regole:
+
+- **Indirizzi**: gli stessi modelli di `Server.Route` (`{nome}` = un pezzo, letto con `QueryString`), più
+  `/` per la home. Un file vero a quell'indirizzo ha la precedenza; fra i modelli vince il primo
+  registrato, e i controller vengono prima delle `Server.Route` di `global.psp`.
+- **Viste private**: una cartella o un file il cui nome comincia con `_` non si può richiedere dal
+  browser (404), ma un controller lo può mostrare e una pagina lo può includere. Le viste vanno lì
+  (`www/_viste/`). `before.psp` vale anche per le viste.
+- Un controller nasce e muore con la richiesta: lo stato va negli oggetti, nella sessione o nella base.
+- Un'eccezione nel controller è un errore 500 che nomina la classe; un errore nella vista indica file e
+  riga della vista.
+- Come ogni metodo di un oggetto, il controller **non è fermato dal tempo massimo della pagina** (le sue
+  query sì). Dopo `Response.Flush` non c'entra: il controller gira prima che la pagina scriva.
+- Dal controller non si manda posta e non si leggono i file caricati (non ancora).
+
+Esempio completo: `examples/bottega` (lo stesso negozio di `examples/emporio`, che invece è di sole pagine).
+
 ## Sicurezza
 
 Il metodo di un oggetto è codice Pascal senza i limiti delle pagine: può aprire file, processi e rete, e

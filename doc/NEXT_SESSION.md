@@ -8,18 +8,21 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    (`/giardino/cesoie-da-potatura`, `/categoria/cucina`: verificati solo con `curl`); `sitemap.xml` e indirizzi
    ufficiali assoluti; provare `--mail=smtp://…` contro un
    relay vero (provato solo con un relay finto nei test); posta con autenticazione e TLS, se serve.
-3. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
-4. Dati: certificati client verso la base; basi in sola lettura.
-5. Cancellare ed elencare dalle pagine i file caricati.
-6. Codice all'avvio di ogni sessione.
-7. Altre piattaforme (ARM64, Windows, macOS).
-8. Scegliere quali idee prese da Fano Framework fare (elenco in `ROADMAP.md`, fase 6): restano risposte
+   Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
+3. Controller: scegliere che cosa aggiungere (componente tabella alla DisplayTag, posta e file caricati
+   dal controller, risposte JSON); elenco in `ROADMAP.md`.
+4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
+5. Dati: certificati client verso la base; basi in sola lettura.
+6. Cancellare ed elencare dalle pagine i file caricati.
+7. Codice all'avvio di ogni sessione.
+8. Altre piattaforme (ARM64, Windows, macOS).
+9. Scegliere quali idee prese da Fano Framework fare (elenco in `ROADMAP.md`, fase 6): restano risposte
    JSON, token monouso, limite di richieste per visitatore, altri depositi per le sessioni.
-9. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
+10. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
    lentamente per un'ora e mezza prima di fermarsi.
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
 (ultimo: `Flush`), `Server` (ultimi: `Route`, `SendMail`, `MailEnabled`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
-`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, e le variabili aggiunte dal programma con `pspbean`
+`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

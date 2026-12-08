@@ -1,0 +1,30 @@
+<%! var I: Integer; R: TRiga; %>
+<!--#include file="parti/testa.inc"-->
+<h1>Carrello</h1>
+<% if Carrello.Conta = 0 then begin %>
+<p>Il carrello è vuoto. <a href="/">Torna al catalogo</a>.</p>
+<% end else begin %>
+<table class="righe">
+  <tr><th>Prodotto</th><th class="num">Prezzo</th><th>Quantità</th><th class="num">Importo</th><th></th></tr>
+<% for I := 0 to Carrello.Conta - 1 do begin R := Carrello.Riga(I); %>
+  <tr>
+    <td><a href="<%= H(R.Indirizzo) %>"><%= H(R.Nome) %></a><% if R.Quanti > R.Giacenza then begin %><span class="errore">Ne restano <%= R.Giacenza %></span><% end; %></td>
+    <td class="num"><%= Euro(R.Prezzo) %></td>
+    <td><form method="post" action="carrello"><% CampoToken; %><input type="hidden" name="azione" value="cambia"><input type="hidden" name="id" value="<%= R.Id %>">
+      <input type="number" name="quanti" value="<%= R.Quanti %>" min="1" max="<%= R.Giacenza %>" aria-label="Quantità"> <button>Aggiorna</button></form></td>
+    <td class="num"><%= Euro(R.Importo) %></td>
+    <td><form method="post" action="carrello"><% CampoToken; %><input type="hidden" name="azione" value="togli"><input type="hidden" name="id" value="<%= R.Id %>"><button aria-label="Togli <%= H(R.Nome) %>">Togli</button></form></td>
+  </tr>
+<% end; %>
+</table>
+<div class="due">
+  <div></div>
+  <table class="totali">
+    <tr><th>Imponibile</th><td class="num"><%= Euro(Carrello.Imponibile) %></td></tr>
+    <tr><th>IVA</th><td class="num"><%= Euro(Carrello.Imposta) %></td></tr>
+    <tr class="totale"><th>Subtotale</th><td class="num" id="subtotale"><%= Euro(Carrello.Subtotale) %></td></tr>
+  </table>
+</div>
+<p><a class="bottone primario" href="checkout">Procedi all’ordine</a></p>
+<% end; %>
+<!--#include file="parti/piede.inc"-->

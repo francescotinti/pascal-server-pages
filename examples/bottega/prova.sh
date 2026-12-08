@@ -1,0 +1,104 @@
+#!/bin/bash
+# Prova la bottega dall'inizio alla fine di un acquisto, su una base nuova. Esce con 0 se tutto torna.
+# Uso: prova.sh        BOTTEGA=/percorso/bottega per provare un altro programma, PORTA=N per un'altra porta.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"
+PORTA="${PORTA:-8898}"
+DIR="$HOME/.cache/psp/bottega/prova-$$"
+U="http://127.0.0.1:$PORTA"
+mkdir -p "$DIR"
+"$BOTTEGA" --root="$HERE/www" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --quiet --dev &
+SERVER=$!
+trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
+
+ERRORI=0
+J="$DIR/biscotti"; J2="$DIR/biscotti2"
+ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; ERRORI=$((ERRORI + 1)); fi; }
+pagina() { curl -s -b "$J" -c "$J" "$U/$1"; }
+stato() { curl -s -o /dev/null -w '%{http_code}' -b "$J" -c "$J" "$U/$1"; }
+conta() { grep -o "$1" | wc -l; }
+# invia un modulo: invia INDIRIZZO campo=valore ...   (il token si aggiunge da sé)
+invia() { local p="$1"; shift; local a=(); for c in "$@"; do a+=(--data-urlencode "$c"); done
+  curl -s -o "$DIR/risposta" -w '%{http_code} %{redirect_url}' -b "$J" -c "$J" --data-urlencode "token=$TOKEN" "${a[@]}" "$U/$p"; }
+
+# --- catalogo: controller che riempiono oggetti, viste che li mostrano
+H="$(pagina "")"
+ok "home: 5 arrivi e 5 offerte" '[ "$(echo "$H" | conta "class=\"scheda\"")" = 10 ]'
+ok "home: classifica di 5 prodotti per ognuna delle 4 categorie" '[ "$(echo "$H" | conta " venduti</small>")" = 20 ]'
+ok "home: le offerte hanno il prezzo barrato" 'echo "$H" | grep -q "<s>34,00 €</s> <b class=\"offerta\">28,90 €</b>"'
+C="$(pagina categoria/cucina)"
+ok "categoria: 9 prodotti in prima pagina" '[ "$(echo "$C" | conta "class=\"scheda\"")" = 9 ]'
+ok "categoria: paginazione dal componente" 'echo "$C" | grep -q "Pagina 1 di 2"'
+ok "categoria: seconda pagina con il resto" '[ "$(pagina "categoria/cucina?p=2" | conta "class=\"scheda\"")" -ge 1 ]'
+ok "categoria: pagina oltre l ultima riportata all ultima" 'pagina "categoria/cucina?p=99" | grep -q "Pagina 2 di 2"'
+ok "categoria: ordinamento sconosciuto vale novità" 'pagina "categoria/cucina?o=boh" | grep -q "<b>novità</b>"'
+ok "categoria: ordinamento per prezzo conservato nelle pagine" 'pagina "categoria/cucina?o=prezzo" | grep -q "categoria/cucina?o=prezzo&amp;p=2"'
+ok "categoria inesistente: 404 con la pagina del sito" '[ "$(stato categoria/boh)" = 404 ] && pagina categoria/boh | grep -q "Pagina non trovata"'
+P="$(pagina cucina/tagliere-in-ulivo)"
+ok "prodotto: indirizzo ufficiale" 'echo "$P" | grep -q "<h1>Tagliere in ulivo</h1>"'
+ok "prodotto: indirizzo ufficiale dichiarato" 'echo "$P" | grep -q "rel=\"canonical\" href=\"/cucina/tagliere-in-ulivo\""'
+ok "prodotto: 4 miniature e caratteristiche" '[ "$(echo "$P" | conta "data-foto=")" = 4 ] && echo "$P" | grep -q "<th>Materiale</th>"'
+ok "prodotto: dal numero si va per sempre all indirizzo ufficiale" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/prodotto/2")" = "301 $U/cucina/tagliere-in-ulivo" ]'
+ok "prodotto: anche dal solo nome" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/prodotto/tagliere-in-ulivo")" = "301 $U/cucina/tagliere-in-ulivo" ]'
+ok "prodotto inesistente: 404" '[ "$(stato prodotto/9999)" = 404 ] && [ "$(stato cucina/non-esiste)" = 404 ] && [ "$(stato giardino/tagliere-in-ulivo)" = 404 ]'
+ok "foto: SVG dal controller" '[ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/2/1")" = "image/svg+xml" ] && curl -s "$U/foto/2/3" | grep -q "<polygon"'
+ok "foto inesistente: 404" '[ "$(stato foto/9999/1)" = 404 ]'
+
+# --- ciò che non si deve poter chiedere
+ok "le viste non si richiedono" '[ "$(stato _viste/home.psp)" = 404 ] && [ "$(stato _viste/parti/testa.inc)" = 404 ]'
+ok "nemmeno il codice comune e quello d avvio" '[ "$(stato before.psp)" = 404 ] && [ "$(stato global.psp)" = 404 ]'
+ok "indirizzo sconosciuto: 404 con la pagina del sito" '[ "$(stato nulla)" = 404 ] && pagina nulla | grep -q "Torna alla home"'
+ok "i file veri si servono" '[ "$(stato stile.css)" = 200 ] && [ "$(stato bottega.js)" = 200 ]'
+
+# --- carrello
+TOKEN="$(echo "$P" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "il token dei moduli c è" '[ ${#TOKEN} = 40 ]'
+ok "modulo senza token rifiutato" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d azione=aggiungi -d id=2 -d quanti=1 "$U/carrello")" = 403 ]'
+ok "aggiunta: reindirizza al carrello" '[ "$(invia carrello azione=aggiungi id=2 quanti=2)" = "302 $U/carrello" ]'
+ok "seconda aggiunta via JSON" '[ "$(invia api/carrello id=1 quanti=1 | cut -d" " -f1)" = 200 ] && grep -q "\"pezzi\":3" "$DIR/risposta"'
+ok "JSON senza token: 403" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -d id=1 "$U/api/carrello")" = 403 ]'
+ok "JSON con GET: 405" '[ "$(stato api/carrello)" = 405 ]'
+K="$(pagina carrello)"
+# 2 taglieri in offerta a 28,90 + 1 padella a 59,00 = 116,80
+ok "carrello: subtotale ricalcolato dalla base" 'echo "$K" | grep -q "id=\"subtotale\">116,80 €"'
+ok "carrello: IVA scorporata" 'echo "$K" | grep -q "95,74 €" && echo "$K" | grep -q "21,06 €"'
+ok "carrello: contatore nella testata" 'echo "$K" | grep -q "<span id=\"pezzi\">3</span>"'
+invia carrello azione=cambia id=2 quanti=1 > /dev/null
+ok "carrello: quantità cambiata" 'pagina carrello | grep -q "id=\"subtotale\">87,90 €"'
+invia carrello azione=cambia id=1 quanti=999 > /dev/null
+K="$(pagina carrello)"
+ok "carrello: più della giacenza no, con avviso" 'echo "$K" | grep -q "ne restano solo 14"'
+ok "carrello: l avviso si mostra una volta sola" '! pagina carrello | grep -q "class=\"avviso\""'
+invia carrello azione=togli id=1 > /dev/null
+ok "carrello: riga tolta" 'pagina carrello | grep -q "id=\"subtotale\">28,90 €"'
+
+# --- checkout
+ok "conferma senza dati: torna al checkout" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/conferma")" = "302 $U/checkout" ]'
+invia checkout nome= cognome=Rossi email=sbagliata indirizzo="Via Roma 1" cap=123 citta=Milano provincia=M paese=IT > /dev/null
+R="$(cat "$DIR/risposta")"
+ok "checkout: dati sbagliati rifiutati con i messaggi" 'echo "$R" | grep -q "Scrivi il nome" && echo "$R" | grep -q "cinque cifre" && echo "$R" | grep -q "email valido" && echo "$R" | grep -q "due lettere"'
+ok "checkout: i valori giusti restano nel modulo" 'echo "$R" | grep -q "value=\"Via Roma 1\""'
+ok "checkout: paese fuori elenco rifiutato" 'invia checkout nome=A cognome=B email=a@b.it indirizzo=X cap=1 citta=Y paese=ZZ > /dev/null; grep -q "Scegli un paese" "$DIR/risposta"'
+tariffe() { invia checkout nome=Anna cognome=Rossi email=anna@example.com indirizzo="Via Roma 1" cap="$1" citta="$2" provincia="$3" paese="$4" > /dev/null; pagina conferma; }
+ok "tariffe: Milano" 'tariffe 20100 Milano MI IT | grep -q "zona: Italia)"'
+ok "tariffe: Palermo è isole" 'tariffe 90100 Palermo PA IT | grep -q "8,90 €"'
+ok "tariffe: Francia" 'tariffe 75001 Parigi "" FR | grep -q "14,90 €"'
+ok "tariffe: Stati Uniti senza contrassegno" 'T="$(tariffe 10001 "New York" "" US)"; echo "$T" | grep -q "29,90 €" && ! echo "$T" | grep -q contrassegno'
+ok "checkout: dati giusti, si passa alla conferma" '[ "$(invia checkout nome=Anna cognome=Rossi email=anna@example.com indirizzo="Via Roma 1" cap=20100 citta=Milano provincia=mi paese=IT)" = "302 $U/conferma" ]'
+ok "conferma: contrassegno col ritiro rifiutato" 'invia conferma sped=ritiro modo=contrassegno > /dev/null; grep -q "Scegli un modo di pagamento" "$DIR/risposta"'
+ok "conferma: spedizione inventata rifiutata" 'invia conferma sped=teletrasporto modo=carta > /dev/null; grep -q "Scegli come ricevere" "$DIR/risposta"'
+PRIMA="$(pagina cucina/tagliere-in-ulivo | grep -o 'max="[0-9]*"' | head -1)"
+ESITO="$(invia conferma sped=standard modo=contrassegno)"
+ok "ordine creato: si va al ringraziamento" 'echo "$ESITO" | grep -q "^302 $U/grazie/BT"'
+G="$(pagina "${ESITO#302 $U/}")"
+# 28,90 + 5,90 di corriere + 3,90 di contrassegno = 38,70
+ok "grazie: totale giusto" 'echo "$G" | grep -q "id=\"totale\">38,70 €"'
+ok "grazie: destinatario e stato" 'echo "$G" | grep -q "Anna Rossi" && echo "$G" | grep -q "da pagare alla consegna" && echo "$G" | grep -q "(MI), Italia"'
+ok "giacenza scesa di uno" '[ "$(pagina cucina/tagliere-in-ulivo | grep -o "max=\"[0-9]*\"" | head -1)" = "max=\"21\"" ] && [ "$PRIMA" = "max=\"22\"" ]'
+ok "carrello vuoto dopo l ordine" 'pagina carrello | grep -q "Il carrello è vuoto"'
+ok "l ordine non si mostra a un altro visitatore" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" "$U/${ESITO#302 $U/}")" = 404 ]'
+ok "carrello vuoto: il checkout rimanda al carrello" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/checkout")" = "302 $U/carrello" ]'
+
+if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
+exit $ERRORI

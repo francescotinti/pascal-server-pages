@@ -1,0 +1,54 @@
+<%!
+{ Ciò che serve a ogni vista: come si scrive un testo, un prezzo, la scheda di un prodotto.
+  Qui non si legge la richiesta e non si tocca la base: lo hanno già fatto i controller. }
+function H(const S: string): string;
+begin
+  Result := Server.HTMLEncode(S);
+end;
+
+function Euro(Cent: Integer): string;
+begin
+  Result := FormatMoney(Cent, ',', '.') + ' €';
+end;
+
+function Prezzo(P: TProdotto): string;
+begin
+  if P.InOfferta then
+    Result := '<s>' + Euro(P.Prezzo) + '</s> <b class="offerta">' + Euro(P.Ora) + '</b>'
+  else
+    Result := Euro(P.Ora);
+end;
+
+procedure Vetrina(P: TProdotto);
+begin
+  Write('<a class="scheda" href="' + H(P.Indirizzo) + '">');
+  Write('<img src="foto/' + IntToStr(P.Id) + '/1" alt="" width="300" height="300" loading="lazy">');
+  Write('<span class="nome">' + H(P.Nome) + '</span>');
+  Write('<span class="prezzo">' + Prezzo(P) + '</span></a>');
+end;
+
+procedure CampoToken;
+begin
+  Write('<input type="hidden" name="token" value="' + H(Sito.Token) + '">');
+end;
+
+{ Un campo di testo del modulo, col suo errore accanto. }
+procedure Campo(const Nome, Etichetta, Tipo: string);
+begin
+  Write('<p class="campo"><label for="' + Nome + '">' + H(Etichetta) + '</label>');
+  Write('<input type="' + Tipo + '" id="' + Nome + '" name="' + Nome + '" value="' + H(Modulo.Valore(Nome)) + '"');
+  if Modulo.Errore(Nome) <> '' then Write(' aria-invalid="true"');
+  Write('>');
+  if Modulo.Errore(Nome) <> '' then Write('<span class="errore">' + H(Modulo.Errore(Nome)) + '</span>');
+  Write('</p>');
+end;
+
+procedure Passi(Qui: Integer);
+begin
+  Write('<ol class="passi">');
+  if Qui = 1 then Write('<li class="qui">I tuoi dati</li>') else Write('<li>I tuoi dati</li>');
+  if Qui = 2 then Write('<li class="qui">Spedizione e pagamento</li>') else Write('<li>Spedizione e pagamento</li>');
+  if Qui = 3 then Write('<li class="qui">Fatto</li>') else Write('<li>Fatto</li>');
+  Write('</ol>');
+end;
+%>

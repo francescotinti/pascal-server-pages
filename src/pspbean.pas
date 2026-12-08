@@ -75,13 +75,57 @@ type
     function Cookie(const Name: string): string; virtual; abstract;
     function ServerVariable(const Name: string): string; virtual; abstract;
     function BeanDb: TPspDbSession; virtual; abstract;
+    { Per i controller. }
+    function Bean(const Name: string): TObject; virtual; abstract;
+    procedure SetView(const Page: string); virtual; abstract;
+    procedure Redirect(const URL: string; Permanent: Boolean); virtual; abstract;
+    procedure SetStatus(Code: Integer; const Text: string); virtual; abstract;
+    procedure SetContentType(const Value: string); virtual; abstract;
+    procedure Write(const S: string); virtual; abstract;
+    function CsrfToken: string; virtual; abstract;
+    function CheckCsrf(const Value: string): Boolean; virtual; abstract;
   end;
+
+  { Un controller: codice compilato che riceve la richiesta PRIMA della pagina. Legge la
+    richiesta e la sessione (i metodi di TPspBean), lavora, riempie gli oggetti che la pagina
+    mostrerà (Bean) e dice quale pagina li mostra (View); oppure manda il visitatore altrove
+    (Redirect) o risponde da sé (Write: per esempio JSON). È il «Model 2» delle JSP: servlet e
+    controller dietro, pagine come viste.
+    Ne nasce uno per richiesta, e muore prima che la pagina giri: ciò che serve alla pagina va
+    messo negli oggetti, non nei campi del controller. }
+  TPspController = class(TPspBean)
+  protected
+    { L'oggetto che la pagina di questa richiesta vedrà con quel nome (registrato con
+      PspBeans.Add o AddShared): il controller lo riempie, la pagina lo legge. }
+    function Bean(const Name: string): TPspBean;
+    { La pagina che mostra il risultato, dalla radice del sito: View('/_viste/prodotto.psp').
+      Senza View né Redirect la risposta è ciò che il controller ha scritto con Write. }
+    procedure View(const Page: string);
+    procedure Redirect(const URL: string);
+    procedure RedirectPermanent(const URL: string);
+    procedure Status(Code: Integer; const Text: string);
+    { Stato 404; poi chi chiama sceglie la vista (di solito la pagina 404 del sito). }
+    procedure NotFound;
+    procedure ContentType(const Value: string);
+    procedure Write(const S: string);
+    function IsPost: Boolean;
+    { Il token dei moduli della sessione (Session.CsrfToken delle pagine) e il suo controllo
+      sul campo «token» del modulo inviato. }
+    function CsrfToken: string;
+    function CsrfValid: Boolean;
+  public
+    procedure Handle; virtual; abstract;
+  end;
+
+  TPspControllerClass = class of TPspController;
 
   TPspBeanRegistry = class
   private
     FItems: TList;     { le variabili }
     FClasses: TList;   { le classi, ognuna dichiarata una volta sola }
     FUsed: Boolean;
+    FCtlPatterns: TStringList;
+    FCtlClasses: TList;
     function GetCount: Integer;
     function NeedClass(AClass: TPspBeanClass; Intf: PTypeInfo): TObject;
     procedure Register(const Name: string; AClass: TPspBeanClass; Intf: PTypeInfo; Shared: TPspBean);
@@ -98,6 +142,13 @@ type
       (function Riga(I: Integer): TRiga). Va registrata prima della classe che la nomina. Nelle
       pagine il tipo ha il nome della classe: var R: TRiga. }
     procedure AddClass(AClass: TPspBeanClass; Intf: PTypeInfo);
+    { Un controller per un indirizzo: '/', '/prodotto/{id}', '/{cat}/{slug}'. I parametri fra
+      graffe si leggono con QueryString. Un file vero a quell'indirizzo ha la precedenza; fra i
+      modelli vince il primo registrato. Il modello è controllato quando nasce il server. }
+    procedure AddController(const Pattern: string; AClass: TPspControllerClass);
+    function ControllerCount: Integer;
+    function ControllerPattern(Index: Integer): string;
+    function ControllerClass(Index: Integer): TPspControllerClass;
     { Per il motore. }
     procedure Declare(Compiler: TPSPascalCompiler);
     procedure Import(Importer: TPSRuntimeClassImporter);
@@ -171,6 +222,66 @@ begin
 end;
 
 { ---------- TPspBean ---------- }
+
+function TPspController.Bean(const Name: string): TPspBean;
+var
+  O: TObject;
+begin
+  O := NeedPage.Bean(Name);
+  if not (O is TPspBean) then
+    raise Exception.Create('Controller: nessun oggetto registrato con il nome ' + Name);
+  Result := TPspBean(O);
+end;
+
+procedure TPspController.View(const Page: string);
+begin
+  NeedPage.SetView(Page);
+end;
+
+procedure TPspController.Redirect(const URL: string);
+begin
+  NeedPage.Redirect(URL, False);
+end;
+
+procedure TPspController.RedirectPermanent(const URL: string);
+begin
+  NeedPage.Redirect(URL, True);
+end;
+
+procedure TPspController.Status(Code: Integer; const Text: string);
+begin
+  NeedPage.SetStatus(Code, Text);
+end;
+
+procedure TPspController.NotFound;
+begin
+  NeedPage.SetStatus(404, 'Not Found');
+end;
+
+procedure TPspController.ContentType(const Value: string);
+begin
+  NeedPage.SetContentType(Value);
+end;
+
+procedure TPspController.Write(const S: string);
+begin
+  NeedPage.Write(S);
+end;
+
+function TPspController.IsPost: Boolean;
+begin
+  Result := NeedPage.ServerVariable('REQUEST_METHOD') = 'POST';
+end;
+
+function TPspController.CsrfToken: string;
+begin
+  Result := NeedPage.CsrfToken;
+end;
+
+function TPspController.CsrfValid: Boolean;
+begin
+  Result := NeedPage.CheckCsrf(NeedPage.Form('token'));
+end;
 
 function TPspBean.QueryString(const Name: string): string;
 begin
@@ -443,6 +554,8 @@ constructor TPspBeanRegistry.Create;
 begin
   FItems := TList.Create;
   FClasses := TList.Create;
+  FCtlPatterns := TStringList.Create;
+  FCtlClasses := TList.Create;
 end;
 
 destructor TPspBeanRegistry.Destroy;
@@ -456,6 +569,8 @@ begin
     TObject(FClasses[I]).Free;
   FItems.Free;
   FClasses.Free;
+  FCtlPatterns.Free;
+  FCtlClasses.Free;
   inherited;
 end;
 
@@ -627,6 +742,32 @@ end;
 function TPspBeanRegistry.VarName(Index: Integer): string;
 begin
   Result := UpperCase(TItem(FItems[Index]).Name);
+end;
+
+procedure TPspBeanRegistry.AddController(const Pattern: string; AClass: TPspControllerClass);
+begin
+  CheckOpen('un controller');
+  if AClass = nil then
+    raise Exception.Create('PspBeans.AddController: classe mancante per ' + Pattern);
+  if FCtlPatterns.IndexOf(Pattern) >= 0 then
+    raise Exception.Create('PspBeans.AddController: indirizzo già registrato: ' + Pattern);
+  FCtlPatterns.Add(Pattern);
+  FCtlClasses.Add(AClass);
+end;
+
+function TPspBeanRegistry.ControllerCount: Integer;
+begin
+  Result := FCtlPatterns.Count;
+end;
+
+function TPspBeanRegistry.ControllerPattern(Index: Integer): string;
+begin
+  Result := FCtlPatterns[Index];
+end;
+
+function TPspBeanRegistry.ControllerClass(Index: Integer): TPspControllerClass;
+begin
+  Result := TPspControllerClass(FCtlClasses[Index]);
 end;
 
 function TPspBeanRegistry.Instance(Index: Integer; out Owned: Boolean): TObject;

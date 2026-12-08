@@ -1,0 +1,25 @@
+<%! var I: Integer; %>
+<!--#include file="parti/testa.inc"-->
+<% Passi(3); %>
+<h1>Grazie, ordine <%= H(Ordine.Codice) %> ricevuto</h1>
+<p>Stato: <b><%= H(Ordine.Stato) %></b>.</p>
+<div class="due">
+  <div class="riquadro">
+    <h2>Consegna a</h2>
+    <p><%= H(Ordine.Destinatario) %><br><%= H(Ordine.Recapito) %><br><%= H(Ordine.Email) %></p>
+    <p><%= H(Ordine.Spedizione) %> · pagamento: <%= H(Ordine.Pagamento) %></p>
+  </div>
+  <table class="totali">
+<% for I := 0 to Ordine.Righe - 1 do begin %>
+    <tr><th><%= Ordine.RigaQuanti(I) %> × <%= H(Ordine.RigaNome(I)) %></th><td class="num"><%= Euro(Ordine.RigaImporto(I)) %></td></tr>
+<% end; %>
+    <tr><th>Merce</th><td class="num"><%= Euro(Ordine.MerceCent) %></td></tr>
+    <tr><th>Spedizione</th><td class="num"><%= Euro(Ordine.SpedizioneCent) %></td></tr>
+<% if Ordine.SupplementoCent > 0 then begin %>
+    <tr><th>Contrassegno</th><td class="num"><%= Euro(Ordine.SupplementoCent) %></td></tr>
+<% end; %>
+    <tr class="totale"><th>Totale</th><td class="num" id="totale"><%= Euro(Ordine.TotaleCent) %></td></tr>
+  </table>
+</div>
+<p><a class="bottone" href="/">Torna al catalogo</a></p>
+<!--#include file="parti/piede.inc"-->

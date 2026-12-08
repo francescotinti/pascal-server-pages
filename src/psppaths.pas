@@ -6,7 +6,9 @@ unit psppaths;
   simbolici risolti). Ciò che non è esplicitamente ammesso non esiste:
     - le pagine .psp si eseguono, non si leggono mai come sorgente;
     - i file statici si servono solo se l'estensione è nell'elenco dei tipi MIME;
-    - niente file o cartelle il cui nome comincia con "." (né nella richiesta né nel percorso reale). }
+    - niente file o cartelle il cui nome comincia con "." o con "_" (né nella richiesta né nel
+      percorso reale): "_viste/pagina.psp" si può includere o mostrare da un controller, non
+      richiedere. }
 
 {$mode objfpc}{$H+}
 
@@ -107,14 +109,15 @@ begin
   Result := (Full = Root) or (Copy(Full, 1, Length(Root) + 1) = Root + '/');
 end;
 
-{ Vero se un segmento del percorso comincia con un punto. }
+{ Vero se un segmento del percorso comincia con un punto (file nascosti) o con un trattino basso
+  (cartelle e file privati del sito: le viste dei controller, i pezzi da includere). }
 function HasDotSegment(const Path: string): Boolean;
 var
   I: Integer;
 begin
   Result := False;
   for I := 1 to Length(Path) do
-    if (Path[I] = '.') and ((I = 1) or (Path[I - 1] = '/')) then
+    if (Path[I] in ['.', '_']) and ((I = 1) or (Path[I - 1] = '/')) then
       Exit(True);
 end;
 

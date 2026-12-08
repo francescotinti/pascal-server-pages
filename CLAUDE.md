@@ -28,13 +28,13 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `src/psptranslate.pas` pagina → script · `pspengine.pas` compilazione, cache, oggetti delle pagine, sessioni ·
 `pspdb.pas` dati (SQLite, PostgreSQL, MySQL) · `pspweb.pas` richiesta HTTP sopra fcl-web · `psppaths.pas`
 percorso → file · `pspmail.pas` posta in uscita · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di memoria · `pspbean.pas` oggetti del
-sito · `pspdmain.pas` e `pspfcgimain.pas` corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri · `examples/emporio/` sito completo di sole pagine
-(`prova.sh`: acquisto di prova, da rieseguire se cambia il motore) · `deploy/` servizio e nginx.
+sito · `pspdmain.pas` e `pspfcgimain.pas` corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri · `examples/emporio/` sito completo di sole pagine («Model 1»)
+(`prova.sh`: acquisto di prova, da rieseguire se cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2», `src/` + `www/_viste/`, sua `prova.sh`) · `deploy/` servizio e nginx.
 
 ## Comandi
 
     ./build.sh                                              # --fetch la prima volta
-    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 99 test verdi
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 100 test verdi
     ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
 
@@ -62,6 +62,8 @@ sito · `pspdmain.pas` e `pspfcgimain.pas` corpo dei due server (`PspRunHttpServ
 ## Cose che fanno perdere tempo
 
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
+- In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe
+  `TPspBean` un parametro `Db` si scontra con il metodo ereditato.
 - Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni («BEGIN expected»).
 - Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
 - Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.

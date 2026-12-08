@@ -362,6 +362,16 @@ rimanda con `Response.RedirectPermanent` all'indirizzo ufficiale; se non lo trov
 pezzi che non sia un file: è la pagina a dover rispondere 404 per quelli che non conosce. Esempio completo:
 `examples/emporio` (`global.psp`, `prodotto.psp`).
 
+## Pagine come viste di un controller
+
+Un sito può anche essere fatto in due strati: classi Pascal compilate nel programma (i *controller*) che
+leggono la richiesta e interrogano la base, e pagine che mostrano soltanto gli oggetti ricevuti. In quel
+caso le pagine stanno in una cartella il cui nome comincia con `_` (per esempio `_viste/`): **ciò che
+comincia con `_` non si può richiedere dal browser**, ma si può includere e un controller lo può mostrare.
+Una vista è una pagina come le altre (vale anche `before.psp`); per convenzione non usa `DB` né
+`Request`, solo gli oggetti del sito. Come si scrivono i controller: `doc/OGGETTI.md`; esempio:
+`examples/bottega`.
+
 ## Codice comune a tutte le pagine
 
 Se nella radice c'è un file `before.psp`, il server lo mette in testa a ogni pagina, come se ciascuna

@@ -1,0 +1,45 @@
+<%! var I: Integer; P: TProdotto; %>
+<% P := Scheda.Prodotto; %>
+<!--#include file="parti/testa.inc"-->
+<p class="briciole"><a href="/">Home</a> › <a href="categoria/<%= Server.URLEncode(P.CategoriaSlug) %>"><%= H(P.Categoria) %></a> › <%= H(P.Nome) %></p>
+<div class="prodotto">
+  <div class="galleria">
+    <a class="grande" id="grande" href="foto/<%= P.Id %>/<%= Scheda.Foto %>"><img src="foto/<%= P.Id %>/<%= Scheda.Foto %>" alt="<%= H(P.Nome) %>" width="600" height="600"></a>
+    <div class="miniature">
+<% for I := 1 to 4 do begin %>
+      <a href="<%= H(P.Indirizzo) %>?foto=<%= I %>" data-foto="foto/<%= P.Id %>/<%= I %>"<% if I = Scheda.Foto then Write(' class="qui"'); %>><img src="foto/<%= P.Id %>/<%= I %>" alt="Foto <%= I %>" width="140" height="140"></a>
+<% end; %>
+    </div>
+  </div>
+  <div>
+    <h1><%= H(P.Nome) %></h1>
+    <p class="grande-prezzo"><%= Prezzo(P) %></p>
+<% if P.InOfferta then begin %>
+    <p class="nota">Offerta valida fino al <%= H(P.OffertaFinoAl) %>.</p>
+<% end; %>
+    <p><%= H(P.Descrizione) %></p>
+<% if P.Giacenza = 0 then begin %>
+    <p class="esaurito">Esaurito</p>
+<% end else begin %>
+<%   if P.Giacenza <= 5 then begin %>
+    <p class="pochi">Ne restano solo <%= P.Giacenza %></p>
+<%   end else begin %>
+    <p class="disponibile">Disponibile</p>
+<%   end; %>
+    <form class="azioni" method="post" action="carrello" data-api="api/carrello">
+      <% CampoToken; %>
+      <input type="hidden" name="azione" value="aggiungi">
+      <input type="hidden" name="id" value="<%= P.Id %>">
+      <label>Quantità <input type="number" name="quanti" value="1" min="1" max="<%= P.Giacenza %>"></label>
+      <button class="primario">Aggiungi al carrello</button>
+      <span id="esito" class="nota" role="status"></span>
+    </form>
+<% end; %>
+    <table class="caratteristiche">
+<% for I := 0 to Scheda.Dati - 1 do begin %>
+      <tr><th><%= H(Scheda.DatoNome(I)) %></th><td><%= H(Scheda.DatoValore(I)) %></td></tr>
+<% end; %>
+    </table>
+  </div>
+</div>
+<!--#include file="parti/piede.inc"-->

@@ -8,7 +8,7 @@ unit pspweb;
 interface
 
 uses
-  SysUtils, Classes, SyncObjs, httpdefs, httpprotocol, psptranslate, pspengine, psppaths;
+  SysUtils, Classes, SyncObjs, httpdefs, httpprotocol, psptranslate, pspengine, psppaths, pspbean;
 
 type
   TPspWebHandler = class
@@ -20,10 +20,10 @@ type
     FActive: LongInt;
     procedure SendError(AResponse: TResponse; ACode: Integer; const ATitle, ADetail: string);
     procedure ServePage(const Page, PathInfo: string; ARequest: TRequest; AResponse: TResponse;
-      RouteParams: TStrings; var ErrText: string);
+      RouteParams: TStrings; var ErrText: string; Controller: TPspControllerClass = nil);
     function RenderPage(const Page, PathInfo: string; ARequest: TRequest; AResponse: TResponse;
       BaseCode: Integer; const BaseText: string; out ErrText: string; out PageError: Boolean;
-      RouteParams: TStrings = nil): Boolean;
+      RouteParams: TStrings = nil; Controller: TPspControllerClass = nil): Boolean;
     function ErrorPage(Code: Integer; const CodeText, PathInfo, Failed: string; ARequest: TRequest;
       AResponse: TResponse; var ErrText: string): Boolean;
     procedure ServeStatic(const FileName, Mime: string; ARequest: TRequest; AResponse: TResponse);
@@ -373,7 +373,7 @@ end;
   può più sostituire con una pagina d'errore: si chiude lì (vero, con ErrText per il registro). }
 function TPspWebHandler.RenderPage(const Page, PathInfo: string; ARequest: TRequest;
   AResponse: TResponse; BaseCode: Integer; const BaseText: string; out ErrText: string;
-  out PageError: Boolean; RouteParams: TStrings): Boolean;
+  out PageError: Boolean; RouteParams: TStrings; Controller: TPspControllerClass): Boolean;
 var
   Req: TPspRequest;
   Resp: TPspResponse;
@@ -420,7 +420,10 @@ begin
     if Streaming then
       Resp.OnFlush := @Output.Flush;
     try
-      FEngine.Render(Page, Req, Resp);
+      if Controller <> nil then
+        FEngine.RenderController(Controller, Req, Resp)
+      else
+        FEngine.Render(Page, Req, Resp);
       if Resp.Flushed then
         Output.SendPiece(Resp.Body, True)
       else
@@ -496,12 +499,12 @@ end;
 
 { Esegue una pagina per un visitatore; se fallisce manda la pagina d'errore. }
 procedure TPspWebHandler.ServePage(const Page, PathInfo: string; ARequest: TRequest;
-  AResponse: TResponse; RouteParams: TStrings; var ErrText: string);
+  AResponse: TResponse; RouteParams: TStrings; var ErrText: string; Controller: TPspControllerClass);
 var
   Detail: string;
   PageError, Ok: Boolean;
 begin
-  Ok := RenderPage(Page, PathInfo, ARequest, AResponse, 200, 'OK', ErrText, PageError, RouteParams);
+  Ok := RenderPage(Page, PathInfo, ARequest, AResponse, 200, 'OK', ErrText, PageError, RouteParams, Controller);
   if Ok then
     Exit;
   { in sviluppo si mostra sempre il dettaglio; altrimenti la pagina d'errore del sito }
@@ -522,6 +525,7 @@ var
   PathInfo, Full, Mime, ErrText, Target: string;
   Started: QWord;
   Params: TStringList;
+  Controller: TPspControllerClass;
 begin
   if Stopping then
   begin
@@ -552,8 +556,10 @@ begin
         { nessun file a quell'indirizzo: forse è un indirizzo con parametri (Server.Route) }
         Params := TStringList.Create;
         try
-          if FEngine.MatchRoute(PathInfo, Target, Params) and
-            (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
+          Controller := nil;
+          if FEngine.MatchRoute(PathInfo, Target, Controller, Params) and (Controller <> nil) then
+            ServePage('', PathInfo, ARequest, AResponse, Params, ErrText, Controller)
+          else if (Controller = nil) and (Target <> '') and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
             ServePage(Full, PathInfo, ARequest, AResponse, Params, ErrText)
           else if not ErrorPage(404, 'Not Found', PathInfo, '', ARequest, AResponse, ErrText) then
             SendError(AResponse, 404, '404 Pagina non trovata', PathInfo);

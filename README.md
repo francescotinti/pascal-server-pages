@@ -33,7 +33,9 @@ Per metterlo dietro nginx come servizio: [`deploy/`](deploy/) (`psp.ini`, `psp.s
 - [`doc/MANUALE.md`](doc/MANUALE.md) — come si scrive una pagina `.psp`
 - [`doc/OGGETTI.md`](doc/OGGETTI.md) — classi Pascal rese disponibili alle pagine
 - [`examples/emporio`](examples/emporio) — un negozio completo scritto solo in pagine `.psp`: `avvia.sh` lo
-  avvia, `prova.sh` esegue un acquisto di prova
+  avvia, `prova.sh` esegue un acquisto di prova («Model 1»: ogni pagina fa tutto)
+- [`examples/bottega`](examples/bottega) — lo stesso negozio con controller e oggetti compilati e le pagine
+  come sole viste («Model 2»): stessi `avvia.sh` e `prova.sh`
 - [`doc/pascalscript.md`](doc/pascalscript.md) — riferimento tecnico: stato, opzioni, oggetti, limiti noti, sicurezza
 - [`doc/ROADMAP.md`](doc/ROADMAP.md) — piano del progetto
 - [`doc/FONTI.md`](doc/FONTI.md) — fonti: collegamenti, a che cosa servono, quanto sono utili

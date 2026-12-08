@@ -1,0 +1,48 @@
+<%!
+var I: Integer;
+
+procedure Scelte(O: TOpzioni; const Campo: string);
+var
+  K: Integer;
+begin
+  for K := 0 to O.Conta - 1 do
+  begin
+    Write('<label class="opzione"><input type="radio" name="' + Campo + '" value="' + H(O.Codice(K)) + '"');
+    if O.Codice(K) = O.Scelta then Write(' checked');
+    Write('><span><b>' + H(O.Nome(K)) + '</b> — ');
+    if O.Importo(K) = 0 then Write('gratis') else Write(Euro(O.Importo(K)));
+    Write('<br><small>' + H(O.Nota(K)) + '</small></span></label>');
+  end;
+  if Modulo.Errore(Campo) <> '' then
+    Write('<span class="errore">' + H(Modulo.Errore(Campo)) + '</span>');
+end;
+%>
+<!--#include file="parti/testa.inc"-->
+<% Passi(2); %>
+<h1>Spedizione e pagamento</h1>
+<div class="due">
+  <div class="riquadro">
+    <h2>Consegna a</h2>
+    <p><%= H(Modulo.Valore('nome')) %> <%= H(Modulo.Valore('cognome')) %><br>
+      <%= H(Modulo.Valore('indirizzo')) %><br>
+      <%= H(Modulo.Valore('cap')) %> <%= H(Modulo.Valore('citta')) %> <%= H(Modulo.Valore('provincia')) %><br>
+      <%= H(Modulo.Valore('email')) %></p>
+    <p><a href="checkout">Modifica</a></p>
+  </div>
+  <table class="totali">
+<% for I := 0 to Carrello.Conta - 1 do begin %>
+    <tr><th><%= Carrello.Riga(I).Quanti %> × <%= H(Carrello.Riga(I).Nome) %></th><td class="num"><%= Euro(Carrello.Riga(I).Importo) %></td></tr>
+<% end; %>
+    <tr class="totale"><th>Merce</th><td class="num"><%= Euro(Carrello.Subtotale) %></td></tr>
+  </table>
+</div>
+<form method="post" action="conferma">
+  <% CampoToken; %>
+  <h2>Come lo ricevi <small>(zona: <%= H(Tariffe.Titolo) %>)</small></h2>
+<% Scelte(Tariffe, 'sped'); %>
+  <h2>Come paghi</h2>
+<% Scelte(Pagamenti, 'modo'); %>
+  <p class="nota">Il totale con spedizione ed eventuale supplemento è calcolato alla conferma e mostrato nella pagina successiva.</p>
+  <p><button class="primario">Conferma l’ordine</button></p>
+</form>
+<!--#include file="parti/piede.inc"-->

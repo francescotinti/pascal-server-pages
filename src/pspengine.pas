@@ -17,7 +17,7 @@ unit pspengine;
 interface
 
 uses
-  SysUtils, Classes, SyncObjs, Contnrs, psptranslate, pspdb, pspmail;
+  SysUtils, Classes, SyncObjs, Contnrs, psptranslate, pspdb, pspmail, pspbean;
 
 const
   PspSessionCookie = 'PSPSESSIONID';
@@ -82,6 +82,8 @@ type
   TPspRoute = record
     Pattern, Target: string;
     Segs: array of string;
+    { nil: l'indirizzo porta alla pagina Target; altrimenti a questo controller }
+    Controller: TPspControllerClass;
   end;
 
   TPspEngine = class
@@ -103,8 +105,11 @@ type
     FApplication: TObject;
     FDatabases: TPspDbRegistry;
     FRoutes: array of TPspRoute;
+    { i primi sono quelli dei controller, registrati dal programma: global.psp non li tocca }
+    FFixedRoutes: Integer;
     FMailer: TPspMailer;
     FRoutesOpen: Boolean;
+    procedure AddRouteTo(const Pattern, Target: string; Controller: TPspControllerClass);
     function GetSessionTimeoutSecs: Integer;
     procedure SetSessionTimeoutSecs(AValue: Integer);
     function GetMaxSessions: Integer;
@@ -116,6 +121,9 @@ type
   public
     constructor Create;
     destructor Destroy; override;
+    { Per il motore: la pagina compilata, dalla cache se è ancora buona. }
+    procedure LoadCompiled(const FileName: string; out Bytecode, DebugData: string;
+      out Map: TPspLineMap; out Files: TPspFileList);
     { Esegue la pagina. Solleva EPspError, o EFOpenError se il file manca. }
     procedure Render(const FileName: string; Request: TPspRequest; Response: TPspResponse); overload;
     { Esegue il codice d'avvio del sito (global.psp): solo durante questa esecuzione le pagine
@@ -125,7 +133,12 @@ type
       validi. MatchRoute: se Path corrisponde a un modello restituisce la pagina (indirizzo dalla
       radice) e mette in Params le coppie nome=valore. Il primo modello definito vince. }
     procedure AddRoute(const Pattern, Target: string);
-    function MatchRoute(const Path: string; out Target: string; Params: TStrings): Boolean;
+    function MatchRoute(const Path: string; out Target: string; Params: TStrings): Boolean; overload;
+    { Come sopra; se l'indirizzo è di un controller, Controller non è nil e Target è vuoto. }
+    function MatchRoute(const Path: string; out Target: string; out Controller: TPspControllerClass;
+      Params: TStrings): Boolean; overload;
+    { Esegue un controller e poi, se ne ha scelta una, la pagina che fa da vista. }
+    procedure RenderController(Controller: TPspControllerClass; Request: TPspRequest; Response: TPspResponse);
     function RouteCount: Integer;
     property RoutesOpen: Boolean read FRoutesOpen write FRoutesOpen;
     { Posta in uscita per Server.SendMail: va configurata prima di servire richieste. }
@@ -174,7 +187,7 @@ implementation
 
 uses
   {$ifdef unix}BaseUnix, Unix,{$endif}
-  Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, pspbean;
+  Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths;
 
 { ---------- richiesta e risposta ---------- }
 
@@ -1024,6 +1037,10 @@ type
   { Contesto di una singola esecuzione: nulla qui è condiviso fra richieste. }
   TRunContext = class
     Engine: TPspEngine;
+    { oggetti del sito di questa esecuzione, per indice nel registro (nil = non ancora creato) }
+    BeanObjs: array of TObject;
+    { la pagina scelta dal controller come vista }
+    ViewName: string;
     { messaggi di posta mandati da questa esecuzione }
     MailsSent: Integer;
     Exec: TPSExec;
@@ -2612,6 +2629,8 @@ end;
 { ---------- TPspEngine ---------- }
 
 constructor TPspEngine.Create;
+var
+  I: Integer;
 begin
   FCache := TFPObjectHashTable.Create(True);
   FLock := TCriticalSection.Create;
@@ -2622,6 +2641,9 @@ begin
   FMailer := TPspMailer.Create;
   FImporter := CreateImporter;
   PspBeans.Import(TPSRuntimeClassImporter(FImporter));
+  for I := 0 to PspBeans.ControllerCount - 1 do
+    AddRouteTo(PspBeans.ControllerPattern(I), '', PspBeans.ControllerClass(I));
+  FFixedRoutes := Length(FRoutes);
   FCacheEnabled := True;
   FTimeLimitMs := 5000;
   FMemoryLimit := 64 * 1024 * 1024;
@@ -2710,6 +2732,11 @@ begin
 end;
 
 procedure TPspEngine.AddRoute(const Pattern, Target: string);
+begin
+  AddRouteTo(Pattern, Target, nil);
+end;
+
+procedure TPspEngine.AddRouteTo(const Pattern, Target: string; Controller: TPspControllerClass);
 const
   Plain = ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.', '~'];
   Ident = ['A'..'Z', 'a'..'z', '0'..'9', '_'];
@@ -2721,12 +2748,16 @@ var
 begin
   if Length(FRoutes) >= PspMaxRoutes then
     raise Exception.CreateFmt('Server.Route: troppi indirizzi (al più %d)', [PspMaxRoutes]);
-  if (Length(Pattern) < 2) or (Pattern[1] <> '/') or (Length(Pattern) > 200) then
+  { la radice del sito può essere solo di un controller: per le pagine c'è index.psp }
+  if (Pattern = '') or (Pattern[1] <> '/') or (Length(Pattern) > 200) or
+    ((Length(Pattern) < 2) and (Controller = nil)) then
     raise Exception.Create('Server.Route: il modello comincia con / e ha almeno un segmento: ' + Pattern);
   SplitPath(Pattern, Segs);
   for I := 0 to High(Segs) do
   begin
     S := Segs[I];
+    if (Pattern = '/') then
+      Break;
     if IsRouteParam(S) then
     begin
       for J := 2 to Length(S) - 1 do
@@ -2751,18 +2782,27 @@ begin
       raise Exception.Create('Server.Route: indirizzo già definito: ' + Pattern);
   { la pagina deve esistere ed essere una pagina del sito: si scopre all'avvio, non al primo
     visitatore }
-  if (FIncludeRoot <> '') and (PspResolve(FIncludeRoot, Target, Full, Mime) <> pkPage) then
+  if (Controller = nil) and (FIncludeRoot <> '') and (PspResolve(FIncludeRoot, Target, Full, Mime) <> pkPage) then
     raise Exception.Create('Server.Route: ' + Pattern + ' porta a una pagina che non esiste: ' + Target);
-  if (FIncludeRoot = '') and ((Target = '') or (Target[1] <> '/')) then
+  if (Controller = nil) and (FIncludeRoot = '') and ((Target = '') or (Target[1] <> '/')) then
     raise Exception.Create('Server.Route: la pagina si indica dalla radice del sito: ' + Target);
   N := Length(FRoutes);
   SetLength(FRoutes, N + 1);
   FRoutes[N].Pattern := Pattern;
   FRoutes[N].Target := Target;
   FRoutes[N].Segs := Segs;
+  FRoutes[N].Controller := Controller;
 end;
 
 function TPspEngine.MatchRoute(const Path: string; out Target: string; Params: TStrings): Boolean;
+var
+  Controller: TPspControllerClass;
+begin
+  Result := MatchRoute(Path, Target, Controller, Params) and (Controller = nil);
+end;
+
+function TPspEngine.MatchRoute(const Path: string; out Target: string; out Controller: TPspControllerClass;
+  Params: TStrings): Boolean;
 var
   Segs: TStringArray;
   R, I: Integer;
@@ -2771,7 +2811,8 @@ var
 begin
   Result := False;
   Target := '';
-  if (Length(FRoutes) = 0) or (Length(Path) < 2) or (Path[1] <> '/') or (Pos(#0, Path) > 0) then
+  Controller := nil;
+  if (Length(FRoutes) = 0) or (Path = '') or (Path[1] <> '/') or (Pos(#0, Path) > 0) then
     Exit;
   SplitPath(Path, Segs);
   for R := 0 to High(FRoutes) do
@@ -2794,18 +2835,19 @@ begin
       if IsRouteParam(FRoutes[R].Segs[I]) and DecodeSegment(Segs[I], Value) then
         Params.Add(RouteName(FRoutes[R].Segs[I]) + '=' + Value);
     Target := FRoutes[R].Target;
+    Controller := FRoutes[R].Controller;
     Exit(True);
   end;
 end;
 
 function TPspEngine.RouteCount: Integer;
 begin
-  Result := Length(FRoutes);
+  Result := Length(FRoutes) - FFixedRoutes;
 end;
 
 procedure TPspEngine.RenderStartup(const FileName: string);
 begin
-  FRoutes := nil;
+  SetLength(FRoutes, FFixedRoutes);
   FRoutesOpen := True;
   try
     Render(FileName);
@@ -2892,7 +2934,102 @@ type
     function Cookie(const Name: string): string; override;
     function ServerVariable(const Name: string): string; override;
     function BeanDb: TPspDbSession; override;
+    function Bean(const Name: string): TObject; override;
+    procedure SetView(const Page: string); override;
+    procedure Redirect(const URL: string; Permanent: Boolean); override;
+    procedure SetStatus(Code: Integer; const Text: string); override;
+    procedure SetContentType(const Value: string); override;
+    procedure Write(const S: string); override;
+    function CsrfToken: string; override;
+    function CheckCsrf(const Value: string): Boolean; override;
   end;
+
+{ L'oggetto del sito numero Index per questa esecuzione: quello condiviso, oppure uno nuovo che
+  muore con l'esecuzione. Controller e pagina ricevono lo stesso. }
+function ContextBean(Ctx: TRunContext; Index: Integer): TObject;
+var
+  Owned: Boolean;
+begin
+  if Length(Ctx.BeanObjs) = 0 then
+    SetLength(Ctx.BeanObjs, PspBeans.Count);
+  if Ctx.BeanObjs[Index] = nil then
+  begin
+    Ctx.BeanObjs[Index] := PspBeans.Instance(Index, Owned);
+    if Owned then
+    begin
+      if Ctx.Beans = nil then
+        Ctx.Beans := TObjectList.Create(True);
+      Ctx.Beans.Add(Ctx.BeanObjs[Index]);
+    end;
+  end;
+  Result := Ctx.BeanObjs[Index];
+end;
+
+function TContextAccess.Bean(const Name: string): TObject;
+var
+  I: Integer;
+begin
+  Result := nil;
+  for I := 0 to PspBeans.Count - 1 do
+    if SameText(PspBeans.VarName(I), Name) then
+      Exit(ContextBean(Ctx, I));
+end;
+
+procedure TContextAccess.SetView(const Page: string);
+begin
+  if (Page = '') or (Page[1] <> '/') then
+    raise Exception.Create('Controller.View: la pagina si indica dalla radice del sito: ' + Page);
+  Ctx.ViewName := Page;
+end;
+
+procedure TContextAccess.Redirect(const URL: string; Permanent: Boolean);
+begin
+  CheckHeaderText('Controller.Redirect', URL);
+  if Permanent then
+  begin
+    Ctx.Response.StatusCode := 301;
+    Ctx.Response.StatusText := 'Moved Permanently';
+  end
+  else
+  begin
+    Ctx.Response.StatusCode := 302;
+    Ctx.Response.StatusText := 'Found';
+  end;
+  Ctx.Response.Headers.Values['Location'] := URL;
+  Ctx.Buffer.Clear;
+  Ctx.ViewName := '';
+  Ctx.Ended := True;
+end;
+
+procedure TContextAccess.SetStatus(Code: Integer; const Text: string);
+begin
+  if (Code < 100) or (Code > 599) then
+    raise Exception.Create('Controller.Status: codice non valido');
+  CheckHeaderText('Controller.Status', Text);
+  Ctx.Response.StatusCode := Code;
+  Ctx.Response.StatusText := Text;
+end;
+
+procedure TContextAccess.SetContentType(const Value: string);
+begin
+  CheckHeaderText('Controller.ContentType', Value);
+  Ctx.Response.ContentType := Value;
+end;
+
+procedure TContextAccess.Write(const S: string);
+begin
+  Ctx.Emit(S);
+end;
+
+function TContextAccess.CsrfToken: string;
+begin
+  SessionCsrfR(Ctx.SSession, Result);
+end;
+
+function TContextAccess.CheckCsrf(const Value: string): Boolean;
+begin
+  Result := Ctx.SSession.CheckCsrf(Value);
+end;
 
 function TContextAccess.QueryString(const Name: string): string;
 begin
@@ -2944,8 +3081,9 @@ end;
 
 procedure RunPage(Engine: TPspEngine; Sessions: TSessionStore; App: TApplicationStore;
   Importer: TPSRuntimeClassImporter;
-  const Bytecode, DebugData: tbtString; const Map: TPspLineMap; const Files: TPspFileList;
-  const PageName: string; Request: TPspRequest; Response: TPspResponse);
+  const ABytecode, ADebugData: tbtString; const AMap: TPspLineMap; const AFiles: TPspFileList;
+  const APageName: string; Request: TPspRequest; Response: TPspResponse;
+  Controller: TPspControllerClass = nil);
 const
   LimitText: array[TLimitHit] of string = ('',
     'tempo di esecuzione esaurito', 'memoria esaurita', 'output troppo grande');
@@ -2954,9 +3092,13 @@ var
   Ctx: TRunContext;
   BeanIdx: Integer;
   BeanVar: Cardinal;
-  Bean: TObject;
-  BeanOwned: Boolean;
   Access: TContextAccess;
+  Bytecode, DebugData: tbtString;
+  Map: TPspLineMap;
+  Files: TPspFileList;
+  PageName, ViewFile: string;
+  Ctl: TPspController;
+  DoScript: Boolean;
   Pos, Row, Col: Cardinal;
   Fn: tbtString;
   FileIdx, PageLine, PageCol: Integer;
@@ -2970,6 +3112,12 @@ begin
   FileIdx := 0;
   PageLine := 0;
   PageCol := 0;
+  Bytecode := ABytecode;
+  DebugData := ADebugData;
+  Map := AMap;
+  Files := AFiles;
+  PageName := APageName;
+  DoScript := True;
   Ctx := TRunContext.Create;
   Access := TContextAccess.Create;
   Access.Ctx := Ctx;
@@ -2992,6 +3140,41 @@ begin
     if not Sessions.Touch(Ctx.SessionId) then
       Ctx.SessionId := '';
 
+    { Il controller gira qui: stessa sessione, stessa base dati e stessi oggetti che poi vedrà la
+      pagina. È codice compilato: il limite di tempo della pagina non lo può fermare (le sue query
+      sì, le ferma la base). Poi si carica la vista che ha scelto. }
+    if Controller <> nil then
+    begin
+      SetLength(Files, 1);
+      Files[0] := Controller.ClassName;
+      Ctl := Controller.Create;
+      try
+        try
+          Ctl.Handle;
+        except
+          on E: EPspError do
+            raise;
+          on E: Exception do
+            raise EPspError.CreatePos(pekRuntime, Controller.ClassName, 0, 0, E.Message);
+        end;
+      finally
+        Ctl.Free;
+      end;
+      if Ctx.LimitHit <> lhNone then
+        raise EPspError.CreatePos(pekLimit, Controller.ClassName, 0, 0, LimitText[Ctx.LimitHit]);
+      DoScript := (not Ctx.Ended) and (Ctx.ViewName <> '');
+      if DoScript then
+      begin
+        ViewFile := PspRealPath(Engine.IncludeRoot + Ctx.ViewName);
+        if (Engine.IncludeRoot = '') or (ViewFile = '') or not PspIsUnder(Engine.IncludeRoot, ViewFile) or
+          (ExtractFileExt(ViewFile) <> '.psp') then
+          raise EPspError.CreatePos(pekRuntime, Controller.ClassName, 0, 0,
+            'la vista non esiste o non è una pagina del sito: ' + Ctx.ViewName);
+        Engine.LoadCompiled(ViewFile, Bytecode, DebugData, Map, Files);
+        PageName := ViewFile;
+      end;
+    end;
+
     Exec.DebugEnabled := False;
     Exec.Id := Ctx;
     Exec.OnRunLine := @ScriptOnRunLine;
@@ -3013,6 +3196,8 @@ begin
     Exec.RegisterDelphiFunction(@ScriptIsEmail, 'ISEMAIL', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptIsDate, 'ISDATE', cdRegister);
     RegisterClassLibraryRuntime(Exec, Importer);
+    if DoScript then
+    begin
     if not Exec.LoadData(Bytecode) then
       raise EPspError.CreatePos(pekRuntime, PageName, 0, 0,
         'bytecode non caricabile: ' + TIFErrorToString(Exec.ExceptionCode, Exec.ExceptionString));
@@ -3028,14 +3213,7 @@ begin
       BeanVar := Exec.GetVar(tbtString(PspBeans.VarName(BeanIdx)));
       if BeanVar = InvalidVal then
         Continue;
-      Bean := PspBeans.Instance(BeanIdx, BeanOwned);
-      if BeanOwned then
-      begin
-        if Ctx.Beans = nil then
-          Ctx.Beans := TObjectList.Create(True);
-        Ctx.Beans.Add(Bean);
-      end;
-      SetVariantToClass(Exec.GetVarNo(BeanVar), Bean);
+      SetVariantToClass(Exec.GetVarNo(BeanVar), ContextBean(Ctx, BeanIdx));
     end;
 
     Ctx.HasDeadline := Engine.TimeLimitMs > 0;
@@ -3085,6 +3263,7 @@ begin
       Fn := '';
       if Exec.TranslatePositionEx(Exec.ExceptionProcNo, Exec.ExceptionPos, Pos, Row, Col, Fn) then
         PspMapPosition(Map, Row, Col, FileIdx, PageLine, PageCol);
+    end;
     end;
     if (Hit = lhNone) and not HasError then
     begin
@@ -3163,11 +3342,28 @@ end;
 
 procedure TPspEngine.Render(const FileName: string; Request: TPspRequest; Response: TPspResponse);
 var
-  Stamp: TFileStamp;
-  Cached, Fresh: TCompiledPage;
-  Bytecode, DebugData: tbtString;
+  Bytecode, DebugData: string;
   Map: TPspLineMap;
   Files: TPspFileList;
+begin
+  LoadCompiled(FileName, Bytecode, DebugData, Map, Files);
+  RunPage(Self, TSessionStore(FSessions), TApplicationStore(FApplication),
+    TPSRuntimeClassImporter(FImporter), Bytecode, DebugData, Map, Files, FileName, Request, Response);
+end;
+
+procedure TPspEngine.RenderController(Controller: TPspControllerClass; Request: TPspRequest;
+  Response: TPspResponse);
+begin
+  RunPage(Self, TSessionStore(FSessions), TApplicationStore(FApplication),
+    TPSRuntimeClassImporter(FImporter), '', '', nil, nil, Controller.ClassName, Request, Response, Controller);
+end;
+
+{ La pagina compilata, dalla cache se è ancora buona. }
+procedure TPspEngine.LoadCompiled(const FileName: string; out Bytecode, DebugData: string;
+  out Map: TPspLineMap; out Files: TPspFileList);
+var
+  Stamp: TFileStamp;
+  Cached, Fresh: TCompiledPage;
   Deps: TFileDeps;
   DepStamp: TFileStamp;
   Found, UsePrelude: Boolean;
@@ -3253,9 +3449,6 @@ begin
     end;
   end;
 
-  RunPage(Self, TSessionStore(FSessions), TApplicationStore(FApplication),
-      TPSRuntimeClassImporter(FImporter),
-    Bytecode, DebugData, Map, Files, FileName, Request, Response);
 end;
 
 initialization
