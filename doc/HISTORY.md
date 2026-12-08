@@ -2,6 +2,20 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — limite ai tentativi d'accesso
+
+- `src/pspratelimit.pas`: contatore per chiave, in memoria, a finestra fissa, uno per server. Nelle pagine
+  `Server.RateLimit(chiave, max, secondi)`, `RateRetryAfter`, `RateClear`; nei controller gli stessi nomi,
+  più `Header(nome, valore)` che mancava (serviva per `Retry-After`).
+- Bottega: 5 tentativi ogni 5 minuti per indirizzo su `/admin/entra`; al sesto 429, e la parola non viene
+  controllata (è il calcolo costoso che non si vuole far ripetere). Un accesso riuscito azzera.
+- Scoperto facendolo: dietro nginx `REMOTE_ADDR` era l'indirizzo del proxy, quindi il limite avrebbe
+  contato tutti insieme (e chiunque avrebbe potuto chiudere fuori l'amministratore). Ora con
+  `--trust-proxy` vale l'ultimo indirizzo di `X-Forwarded-For`. Provato dal vivo con e senza l'opzione.
+- Scelte: finestra fissa e non scorrevole (più semplice, basta per gli accessi); tetto di 10000 chiavi
+  perché le chiavi le decide il visitatore; orologio sostituibile per provare le scadenze senza attese.
+- Verifiche: 102 test sui due interpreti, `prova.sh` di emporio e bottega (4 controlli nuovi), heaptrc 0.
+
 ## 2026-12-08 — licenza MIT, verifiche, area riservata della bottega
 
 - **Licenza**: MIT, © Francesco Tinti e Active Mind Srl (`LICENSE`, sezione nel README con le licenze di ciò

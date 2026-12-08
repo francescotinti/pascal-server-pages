@@ -145,5 +145,13 @@ ok "senza token niente modifiche" '[ "$(curl -s -o /dev/null -w "%{http_code}" -
 ok "un altro visitatore non entra" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
 ok "uscita: l area torna chiusa" '[ "$(invia admin/esci)" = "302 $U/" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
 
+# --- troppi tentativi d'accesso: dopo cinque sbagliati non si prova più, nemmeno con la parola giusta
+nuovotoken admin/entra
+for n in 1 2 3 4; do invia admin/entra nome=prova parola=sbagliata-$n > /dev/null; done
+ok "il quinto tentativo sbagliato è ancora un 401" '[ "$(invia admin/entra nome=prova parola=sbagliata-5)" = "401 " ]'
+ok "il sesto è fermato: 429 con Retry-After" '[ "$(invia admin/entra nome=prova parola=sbagliata-6)" = "429 " ] && grep -q "Troppi tentativi: riprova fra 5 minuti" "$DIR/risposta" && curl -s -o /dev/null -D - -b "$J" -c "$J" --data-urlencode "token=$TOKEN" -d nome=prova -d parola=x "$U/admin/entra" | grep -qi "^Retry-After: [0-9]"'
+ok "fermato anche con la parola giusta, e da un altro browser" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "429 " ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" --data-urlencode "token=$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o "name=\"token\" value=\"[0-9a-f]*\"" | head -1 | cut -d\" -f4)" -d nome=prova -d parola=parola-solo-per-la-prova "$U/admin/entra")" = 429 ]'
+ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
+
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI

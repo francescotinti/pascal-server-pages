@@ -475,6 +475,11 @@ sessione nascesse resta valido anche dopo.
 - **Parole d'ordine:** nella base si salva `PasswordHash(parola)`, mai la parola; all'accesso
   `PasswordCheck(parolaScritta, improntaSalvata)`. L'impronta è lenta di proposito (circa due decimi di
   secondo) e ogni volta diversa. Dopo un accesso riuscito chiama `Session.Regenerate`.
+- **Limite ai tentativi:** `Server.RateLimit('accesso:' + Request.ServerVariables('REMOTE_ADDR'), 5, 300)`
+  conta un tentativo e dà falso quando sono più di 5 in 300 secondi: allora rispondi 429 senza controllare
+  nulla. `Server.RateRetryAfter(chiave)` dice fra quanti secondi si riparte, `Server.RateClear(chiave)`
+  azzera (dopo un accesso riuscito). Il conto è del server, non della sessione. Dietro un proxy serve
+  `--trust-proxy`, altrimenti `REMOTE_ADDR` è l'indirizzo del proxy e tutti contano insieme.
 - **Avvisi per la pagina successiva:** `SetFlash('avviso', 'Salvato.')` prima di `Response.Redirect`; la
   pagina d'arrivo lo legge con `Flash('avviso')`, una volta sola (alla lettura sparisce; vuoto se non c'è).
   Sta nella sessione: `SetFlash` la apre, `Flash` no.

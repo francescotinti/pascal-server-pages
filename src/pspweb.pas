@@ -397,7 +397,7 @@ begin
     Req.URL := ARequest.URL;
     Req.PathInfo := PathInfo;
     Req.QueryStringRaw := ARequest.QueryString;
-    Req.RemoteAddr := ARequest.RemoteAddress;
+    Req.RemoteAddr := PspClientAddress(ARequest.RemoteAddress, ARequest.GetCustomHeader('X-Forwarded-For'), TrustProxy);
     Req.HeaderLookup := @Adapter.Lookup;
     CopyFields(ARequest.QueryFields, Req.Query);
     { i parametri dell'indirizzo ("/prodotto/{id}") si leggono come quelli dopo il "?", e

@@ -30,7 +30,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 percorso → file · `pspmail.pas` posta in uscita · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di
 memoria · `pspbean.pas` oggetti del sito, controller e intercettori (`TPspController`) · `pspform.pas`,
 `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON per i controller ·
-`psppassword.pas` impronte delle parole d'ordine · `pspdmain.pas` e `pspfcgimain.pas`
+`psppassword.pas` impronte delle parole d'ordine · `pspratelimit.pas` limite ai tentativi · `pspdmain.pas` e `pspfcgimain.pas`
 corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` server HTTP · `pspfcgi.pas` FastCGI
 · `tests/psptests.pas` (fpcunit) · `www/` esempi · `examples/negozio/` server con oggetti propri ·
 `examples/emporio/` sito completo di sole pagine («Model 1») (`prova.sh`: acquisto di prova, da rieseguire se

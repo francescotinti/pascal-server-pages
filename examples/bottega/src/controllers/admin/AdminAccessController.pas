@@ -24,7 +24,11 @@ type
 implementation
 
 uses
-  Variants, pspform, AdminConfig, AdminGuard;
+  SysUtils, Variants, pspform, AdminConfig, AdminGuard;
+
+const
+  TENTATIVI = 5;
+  ATTESA_SECONDI = 300;
 
 procedure TAdminEntraController.Get;
 begin
@@ -37,9 +41,21 @@ end;
 procedure TAdminEntraController.Post;
 var
   Modulo: TPspForm;
+  Chiave: string;
 begin
   Modulo := TPspForm(Bean('Modulo'));
   Modulo.Bind(['nome']);
+  { al più TENTATIVI ogni ATTESA_SECONDI dallo stesso indirizzo: oltre, la parola non viene
+    nemmeno controllata (il controllo costa, ed è ciò che chi prova a indovinare vuole ripetere) }
+  Chiave := 'admin-accesso:' + ServerVariable('REMOTE_ADDR');
+  if not RateLimit(Chiave, TENTATIVI, ATTESA_SECONDI) then
+  begin
+    Modulo.Reject('parola', Format('Troppi tentativi: riprova fra %d minuti.', [(RateRetryAfter(Chiave) + 59) div 60]));
+    Status(429, 'Too Many Requests');
+    Header('Retry-After', IntToStr(RateRetryAfter(Chiave)));
+    Mostra('Accesso', 'admin/entra');
+    Exit;
+  end;
   if not AdminLogin(Modulo.Value('nome'), Form('parola')) then
   begin
     { un solo messaggio per nome e parola: non si dice quale dei due era sbagliato }
@@ -49,6 +65,7 @@ begin
     Exit;
   end;
   { identificativo di sessione nuovo: quello di prima dell'accesso non vale più }
+  RateClear(Chiave);
   RenewSession;
   SetSession(SESSIONE_ADMIN, AdminName);
   Redirect('/admin/ordini');

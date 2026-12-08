@@ -39,6 +39,9 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `src/pspbean.pas`, `pspdmain.pas`, `pspfcgimain.pas` — oggetti Pascal del sito nelle pagine, controller,
   intercettori e corpo dei due server come procedure: vedi `OGGETTI.md`.
+- `src/pspratelimit.pas` — limite ai tentativi per chiave (`Server.RateLimit`, `RateRetryAfter`,
+  `RateClear`; nei controller gli stessi nomi), un contatore per tutto il server.
+- `REMOTE_ADDR`: l'indirizzo della connessione; con `--trust-proxy` l'ultimo di `X-Forwarded-For`.
 - `src/psppassword.pas` — impronte delle parole d'ordine: PBKDF2-HMAC-SHA1, 600000 giri, sale di 16 byte,
   formato `pbkdf2-sha1$giri$sale$impronta`; confronto a tempo costante. Nelle pagine `PasswordHash`,
   `PasswordCheck`.
@@ -245,7 +248,13 @@ Limiti su x86-64, tutti verificati:
 - Parole d'ordine: SHA-1 dentro PBKDF2 perché FPC 3.2 non ha SHA-256 (arriva con la 3.3), né bcrypt o
   Argon2. I 600000 giri sono meno di quanto si raccomanda oggi per SHA-1 (1,3 milioni): è un compromesso
   col tempo di un accesso, da rivedere con FPC 3.3. Ogni tentativo costa al server due decimi di secondo
-  di calcolo non interrompibile, e non c'è un limite ai tentativi per visitatore: va messo nel proxy.
+  di calcolo non interrompibile: chi offre un accesso lo limita con `Server.RateLimit`.
+- `Server.RateLimit`: conti in memoria, nel processo. Un riavvio li azzera; più processi dietro lo stesso
+  proxy contano ognuno per sé; finestra fissa (al confine fra due finestre passano fino a 2 × Max); al più
+  10000 chiavi, oltre si perdono le più vecchie. Limitare per indirizzo ferma chi prova da un indirizzo,
+  non chi ne usa molti, e chi condivide l'indirizzo con chi sbaglia resta fuori con lui.
+- Con `--trust-proxy` l'indirizzo del visitatore è l'ultimo di `X-Forwarded-For`: vale se il proxy lo
+  scrive o lo accoda (`deploy/nginx.conf` lo fa). Con più proxy in fila si vede il penultimo proxy.
 - `Server.SendFile` e `SendFile` del controller scelgono il tipo dall'estensione del nome: il contenuto di
   un file caricato non viene ispezionato.
 - Verifica nel browser: fatta con istantanee di Firefox senza finestra (impaginazione larga e stretta di

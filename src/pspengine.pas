@@ -17,7 +17,7 @@ unit pspengine;
 interface
 
 uses
-  SysUtils, Classes, SyncObjs, Contnrs, psptranslate, pspdb, pspmail, pspbean;
+  SysUtils, Classes, SyncObjs, Contnrs, psptranslate, pspdb, pspmail, pspbean, pspratelimit;
 
 const
   PspSessionCookie = 'PSPSESSIONID';
@@ -110,6 +110,7 @@ type
     { i primi sono quelli dei controller, registrati dal programma: global.psp non li tocca }
     FFixedRoutes: Integer;
     FMailer: TPspMailer;
+    FRateLimiter: TPspRateLimiter;
     FRoutesOpen: Boolean;
     procedure AddRouteTo(const Pattern, Target: string; Controller: TPspControllerClass);
     function GetSessionTimeoutSecs: Integer;
@@ -145,6 +146,8 @@ type
     property RoutesOpen: Boolean read FRoutesOpen write FRoutesOpen;
     { Posta in uscita per Server.SendMail: va configurata prima di servire richieste. }
     property Mailer: TPspMailer read FMailer;
+    { I contatori di Server.RateLimit: uno per tutto il server. }
+    property RateLimiter: TPspRateLimiter read FRateLimiter;
     { Senza richiesta: restituisce il corpo. }
     function Render(const FileName: string): string; overload;
     { Da testo in memoria: niente cache. PageName compare negli errori. }
@@ -191,11 +194,37 @@ type
 function PspUrlEncode(const S: string): string;
 function PspUrlDecode(const S: string): string;
 
+{ L'indirizzo del visitatore. Dietro un proxy la connessione arriva dal proxy: se ci si fida
+  (--trust-proxy) vale l'ultimo indirizzo di X-Forwarded-For, quello scritto dal proxy più
+  vicino; i precedenti li può aver scritti il visitatore. Senza fiducia, o senza intestazione,
+  l'indirizzo della connessione. }
+function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
+
 implementation
 
 uses
   {$ifdef unix}BaseUnix, Unix,{$endif}
   Variants, DateUtils, hmac, uPSCompiler, uPSRuntime, uPSUtils, uPSDebugger, pspmemlimit, psppaths, psppassword;
+
+function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
+var
+  Position: Integer;
+  Last: string;
+begin
+  Result := Connection;
+  if not TrustProxy then
+    Exit;
+  Position := Length(ForwardedFor);
+  while (Position > 0) and (ForwardedFor[Position] <> ',') do
+    Dec(Position);
+  Last := Trim(Copy(ForwardedFor, Position + 1, MaxInt));
+  if (Last = '') or (Length(Last) > 45) then
+    Exit;
+  for Position := 1 to Length(Last) do
+    if not (Last[Position] in ['0'..'9', 'a'..'f', 'A'..'F', '.', ':']) then
+      Exit;
+  Result := Last;
+end;
 
 { ---------- richiesta e risposta ---------- }
 
@@ -1034,6 +1063,9 @@ type
     function DeleteUpload(const Name: string): Boolean;
     function UploadCount: Integer;
     function UploadName(Index: Integer): string;
+    function RateLimit(const Key: string; Max, Seconds: Integer): Boolean;
+    function RateRetryAfter(const Key: string): Integer;
+    procedure RateClear(const Key: string);
     procedure Route(const Pattern, Page: string);
     function SendMail(const ToAddr, Subject, Body: string): Boolean;
     function MailEnabled: Boolean;
@@ -1724,6 +1756,28 @@ begin
   if (Index < 1) or (Index > Ctx.UploadNames.Count) then
     raise Exception.CreateFmt('Server.UploadName: nessun file con indice %d', [Index]);
   Result := Ctx.UploadNames[Index - 1];
+end;
+
+{ Server.RateLimit('accesso:' + indirizzo, 5, 300): conta un tentativo e dice se è ancora entro
+  «5 ogni 300 secondi». Il conto è del server, non della sessione: cambiare cookie non lo azzera. }
+function TScriptServer.RateLimit(const Key: string; Max, Seconds: Integer): Boolean;
+begin
+  if Ctx.Engine = nil then
+    Exit(True);
+  Result := Ctx.Engine.RateLimiter.Hit(Key, Max, Seconds);
+end;
+
+function TScriptServer.RateRetryAfter(const Key: string): Integer;
+begin
+  if Ctx.Engine = nil then
+    Exit(0);
+  Result := Ctx.Engine.RateLimiter.RetryAfter(Key);
+end;
+
+procedure TScriptServer.RateClear(const Key: string);
+begin
+  if Ctx.Engine <> nil then
+    Ctx.Engine.RateLimiter.Clear(Key);
 end;
 
 procedure CheckCookieValue(const Value: string);
@@ -2437,6 +2491,9 @@ begin
   C.RegisterMethod('function DeleteUpload(const Name: string): Boolean');
   C.RegisterMethod('function UploadCount: Integer');
   C.RegisterMethod('function UploadName(Index: Integer): string');
+  C.RegisterMethod('function RateLimit(const Key: string; Max, Seconds: Integer): Boolean');
+  C.RegisterMethod('function RateRetryAfter(const Key: string): Integer');
+  C.RegisterMethod('procedure RateClear(const Key: string)');
   C.RegisterMethod('procedure Route(const Pattern, Page: string)');
   C.RegisterMethod('function SendMail(const ToAddr, Subject, Body: string): Boolean');
   C.RegisterMethod('function MailEnabled: Boolean');
@@ -2548,6 +2605,9 @@ begin
   C.RegisterMethod(@TScriptServer.DeleteUpload, 'DELETEUPLOAD');
   C.RegisterMethod(@TScriptServer.UploadCount, 'UPLOADCOUNT');
   C.RegisterMethod(@TScriptServer.UploadName, 'UPLOADNAME');
+  C.RegisterMethod(@TScriptServer.RateLimit, 'RATELIMIT');
+  C.RegisterMethod(@TScriptServer.RateRetryAfter, 'RATERETRYAFTER');
+  C.RegisterMethod(@TScriptServer.RateClear, 'RATECLEAR');
   C.RegisterMethod(@TScriptServer.Route, 'ROUTE');
   C.RegisterMethod(@TScriptServer.SendMail, 'SENDMAIL');
   C.RegisterMethod(@TScriptServer.MailEnabled, 'MAILENABLED');
@@ -2804,6 +2864,7 @@ begin
   FApplication := TApplicationStore.Create;
   FDatabases := TPspDbRegistry.Create;
   FMailer := TPspMailer.Create;
+  FRateLimiter := TPspRateLimiter.Create;
   FImporter := CreateImporter;
   PspBeans.Import(TPSRuntimeClassImporter(FImporter));
   for I := 0 to PspBeans.ControllerCount - 1 do
@@ -2828,6 +2889,7 @@ begin
   FApplication.Free;
   FDatabases.Free;
   FMailer.Free;
+  FRateLimiter.Free;
   FImporter.Free;
   inherited;
 end;
@@ -3123,6 +3185,10 @@ type
     function DeleteUpload(const Name: string): Boolean; override;
     procedure SendFile(const Name: string); override;
     procedure RenewSession; override;
+    function RateLimit(const Key: string; Max, Seconds: Integer): Boolean; override;
+    function RateRetryAfter(const Key: string): Integer; override;
+    procedure RateClear(const Key: string); override;
+    procedure SetHeader(const Name, Value: string); override;
   end;
 
 function TContextAccess.DevMode: Boolean;
@@ -3194,6 +3260,26 @@ procedure TContextAccess.SendFile(const Name: string);
 begin
   Ctx.SResp.SendFile(Name);
   Ctx.ViewName := '';
+end;
+
+function TContextAccess.RateLimit(const Key: string; Max, Seconds: Integer): Boolean;
+begin
+  Result := Ctx.SServer.RateLimit(Key, Max, Seconds);
+end;
+
+function TContextAccess.RateRetryAfter(const Key: string): Integer;
+begin
+  Result := Ctx.SServer.RateRetryAfter(Key);
+end;
+
+procedure TContextAccess.RateClear(const Key: string);
+begin
+  Ctx.SServer.RateClear(Key);
+end;
+
+procedure TContextAccess.SetHeader(const Name, Value: string);
+begin
+  Ctx.SResp.AddHeader(Name, Value);
 end;
 
 procedure TContextAccess.RenewSession;

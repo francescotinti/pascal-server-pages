@@ -3585,6 +3585,14 @@ begin
     RenewSession;
     Write('ok');
   end
+  else if Fa = 'limite' then
+  begin
+    { tre tentativi ogni dieci secondi; ?azzera= ricomincia }
+    if QueryString('azzera') <> '' then
+      RateClear('prova');
+    if RateLimit('prova', 3, 10) then Write('si') else Write('no:' + IntToStr(RateRetryAfter('prova')));
+    Header('X-Prova', 'intestazione');
+  end
   else if Fa = 'sviluppo' then
   begin
     if DevMode then Write('dev') else Write('servizio');
@@ -3844,6 +3852,43 @@ begin
     Go('GET', ['fa=vista'], []);
     AssertEquals(302, Resp.StatusCode);
     Zona := '';
+    { --- indirizzo del visitatore dietro un proxy }
+    AssertEquals('10.0.0.1', PspClientAddress('10.0.0.1', '203.0.113.7', False));
+    AssertEquals('203.0.113.7', PspClientAddress('127.0.0.1', '203.0.113.7', True));
+    AssertEquals('l''ultimo è quello del proxy', '2001:db8::7', PspClientAddress('127.0.0.1', '1.2.3.4, 2001:db8::7', True));
+    AssertEquals('127.0.0.1', PspClientAddress('127.0.0.1', '', True));
+    AssertEquals('non è un indirizzo', '127.0.0.1', PspClientAddress('127.0.0.1', '1.2.3.4, <script>', True));
+    { --- limite ai tentativi: conto del server, finestra fissa, con un orologio finto }
+    FEngine.RateLimiter.ClockOverride := 1000000;
+    Go('GET', ['fa=limite'], []);
+    AssertEquals('si', Resp.Body);
+    AssertEquals('intestazione', Resp.Headers.Values['X-Prova']);
+    Go('GET', ['fa=limite'], []);
+    Go('GET', ['fa=limite'], []);
+    AssertEquals('si', Resp.Body);
+    FEngine.RateLimiter.ClockOverride := 1004000;
+    Go('GET', ['fa=limite'], []);
+    AssertEquals('il quarto è di troppo; mancano 6 secondi', 'no:6', Resp.Body);
+    { dalle pagine è lo stesso conto; una chiave diversa conta per sé }
+    AssertEquals('no|si|6', PageWithSession('<% if Server.RateLimit(''prova'', 3, 10) then Write(''si'') else Write(''no''); %>|' +
+      '<% if Server.RateLimit(''altra'', 1, 10) then Write(''si'') else Write(''no''); %>|<%= Server.RateRetryAfter(''prova'') %>'));
+    { scaduta la finestra si riparte }
+    FEngine.RateLimiter.ClockOverride := 1010000;
+    Go('GET', ['fa=limite'], []);
+    AssertEquals('si', Resp.Body);
+    Go('GET', ['fa=limite'], []);
+    Go('GET', ['fa=limite'], []);
+    Go('GET', ['fa=limite'], []);
+    AssertEquals('no:10', Resp.Body);
+    Go('GET', ['fa=limite', 'azzera=1'], []);
+    AssertEquals('azzerato', 'si', Resp.Body);
+    AssertEquals('si', PageWithSession('<% Server.RateClear(''altra''); if Server.RateLimit(''altra'', 1, 10) then Write(''si''); %>'));
+    { chi inventa chiavi non fa crescere la tabella oltre il tetto }
+    FEngine.RateLimiter.MaxKeys := 50;
+    for Server := 1 to 500 do
+      FEngine.RateLimiter.Hit('inventata-' + IntToStr(Server), 5, 60);
+    AssertTrue(IntToStr(FEngine.RateLimiter.Count), FEngine.RateLimiter.Count <= 50);
+    FEngine.RateLimiter.ClockOverride := 0;
     { --- parole d'ordine: vettore dell'RFC 6070, impronta e controllo dalle pagine }
     AssertEquals('4b007901b765489abead49d926f721d065a429c1', HexOf(PspPbkdf2Sha1('password', 'salt', 4096)));
     { il quarto vettore dell'RFC chiede 25 byte: qui i primi 20 }

@@ -9,18 +9,18 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
    ufficiali assoluti; provare `--mail=smtp://…` contro un
    relay vero (provato solo con un relay finto nei test); posta con autenticazione e TLS, se serve.
    Anche la bottega (`examples/bottega/avvia.sh`) è stata verificata solo con `curl`.
-3. Emerso dall'area riservata della bottega (provata a mano nel browser: funziona): limite ai
-   tentativi d'accesso, controllo del contenuto dei file caricati, più utenti con ruoli.
+3. Emerso dall'area riservata della bottega (provata a mano nel browser: funziona): controllo
+   del contenuto dei file caricati (piano proposto, da confermare), più utenti con ruoli.
 4. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 5. Dati: certificati client verso la base; basi in sola lettura.
 6. Codice all'avvio di ogni sessione.
 7. Altre piattaforme (ARM64, Windows, macOS).
-8. Scegliere quali idee prese da Fano Framework fare (elenco in `ROADMAP.md`, fase 6): restano token monouso, limite di richieste per visitatore, altri depositi per le sessioni.
+8. Scegliere quali idee prese da Fano Framework fare (elenco in `ROADMAP.md`, fase 6): restano token monouso, altri depositi per le sessioni.
 9. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
    lentamente per un'ora e mezza prima di fermarsi.
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `Route`, `SendMail`, `MailEnabled`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

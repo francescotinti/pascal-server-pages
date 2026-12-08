@@ -108,7 +108,9 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   motore: intercettori legati a un indirizzo (`AddInterceptorFor`), parole d'ordine (`PasswordHash`,
   `PasswordCheck`), `RenewSession`, file caricati dal controller (`UploadExists`, `DeleteUpload`,
   `SendFile`) e, nelle pagine, `Server.DeleteUpload`, `UploadCount`, `UploadName`.
-- ⬜ Emerso dall'area riservata: limite ai tentativi d'accesso (oggi nessuno), controllo del contenuto dei
+- ✅ Limite ai tentativi (`Server.RateLimit`, nei controller `RateLimit`), usato dall'accesso della bottega;
+  con `--trust-proxy` `REMOTE_ADDR` è il visitatore e non il proxy.
+- ⬜ Emerso dall'area riservata: controllo del contenuto dei
   file caricati, più utenti con ruoli, impronte con SHA-256 quando ci sarà FPC 3.3.
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
 - ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).

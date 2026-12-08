@@ -100,6 +100,10 @@ type
     function DeleteUpload(const Name: string): Boolean; virtual; abstract;
     procedure SendFile(const Name: string); virtual; abstract;
     procedure RenewSession; virtual; abstract;
+    function RateLimit(const Key: string; Max, Seconds: Integer): Boolean; virtual; abstract;
+    function RateRetryAfter(const Key: string): Integer; virtual; abstract;
+    procedure RateClear(const Key: string); virtual; abstract;
+    procedure SetHeader(const Name, Value: string); virtual; abstract;
   end;
 
   { Un controller: codice compilato che riceve la richiesta PRIMA della pagina. Legge la
@@ -163,6 +167,14 @@ type
     { Un identificativo di sessione nuovo, con gli stessi valori: da chiamare all'accesso, così
       un identificativo noto a qualcun altro prima del login non vale più (Session.Regenerate). }
     procedure RenewSession;
+    { Limite ai tentativi, come Server.RateLimit nelle pagine: conta un tentativo per quella
+      chiave e dice se è ancora entro «Max ogni Seconds secondi». RateRetryAfter: fra quanti
+      secondi riparte; RateClear: azzera (dopo un accesso riuscito). }
+    function RateLimit(const Key: string; Max, Seconds: Integer): Boolean;
+    function RateRetryAfter(const Key: string): Integer;
+    procedure RateClear(const Key: string);
+    { Un'intestazione della risposta, come Response.AddHeader nelle pagine. }
+    procedure Header(const Name, Value: string);
   public
     { Chiamata se Handle solleva un'eccezione. Vero = gestita: la risposta è quella che questo
       metodo ha preparato (Status, View, Write…). Falso (così se non la si riscrive) = errore
@@ -490,6 +502,26 @@ end;
 procedure TPspController.SendFile(const Name: string);
 begin
   NeedPage.SendFile(Name);
+end;
+
+function TPspController.RateLimit(const Key: string; Max, Seconds: Integer): Boolean;
+begin
+  Result := NeedPage.RateLimit(Key, Max, Seconds);
+end;
+
+function TPspController.RateRetryAfter(const Key: string): Integer;
+begin
+  Result := NeedPage.RateRetryAfter(Key);
+end;
+
+procedure TPspController.RateClear(const Key: string);
+begin
+  NeedPage.RateClear(Key);
+end;
+
+procedure TPspController.Header(const Name, Value: string);
+begin
+  NeedPage.SetHeader(Name, Value);
 end;
 
 procedure TPspController.RenewSession;

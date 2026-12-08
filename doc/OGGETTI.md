@@ -208,6 +208,8 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 | `FileCount`, `FileField(N)`, `FileName(N)`, `FileType(N)`, `FileSize(N)`, `SaveFile(N, Nome)` | i file caricati, come in `Request` (N da 1; `FileName` è già ripulito) |
 | `DevMode` | il server è avviato con `--dev`: per non nascondere gli errori a chi sviluppa |
 | `UploadExists(Nome)`, `DeleteUpload(Nome)`, `SendFile(Nome)` | i file già nella cartella degli upload: c'è, toglilo, mandalo come risposta (niente vista) |
+| `RateLimit(Chiave, Max, Secondi)`, `RateRetryAfter(Chiave)`, `RateClear(Chiave)` | limite ai tentativi: conta e dice se si è entro «Max ogni Secondi»; fra quanto riparte; azzera |
+| `Header(Nome, Valore)` | un'intestazione della risposta |
 | `RenewSession` | identificativo di sessione nuovo con gli stessi valori: da chiamare all'accesso (come `Session.Regenerate`) |
 | `HasView` | è stata scelta una vista e non c'è un reindirizzamento: serve agli intercettori |
 | `QueryString`, `Form`, `Cookie`, `ServerVariable`, `GetSession`, `SetSession`, `Db` | come in ogni oggetto |
@@ -329,7 +331,8 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   caratteri); in memoria resta l'impronta (`PspPasswordHash`, unità `psppassword`). Senza, `/admin` dà 404.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`.
 - **Accesso**: un solo messaggio per nome o parola sbagliati, stesso tempo nei due casi, e `RenewSession`
-  prima di segnare l'accesso nella sessione. Non c'è un limite ai tentativi: va messo nel proxy.
+  prima di segnare l'accesso nella sessione. Al più 5 tentativi ogni 5 minuti per indirizzo
+  (`RateLimit`): oltre, 429 con `Retry-After` e la parola non viene nemmeno controllata.
 - **Ordini e prodotti**: `TPspTable` per gli elenchi, `TPspForm` per la modifica, `Flash` per l'esito.
 - **Foto**: `SaveFile` con un nome deciso dal sito (`prodotto-7.jpg`), solo JPEG, PNG, WebP; il controller
   delle foto la manda con `SendFile` se c'è, altrimenti disegna quella di prima.
