@@ -36,6 +36,8 @@ type
     { Il listino: tutti i prodotti, ordinati per una delle colonne nome, categoria, prezzo,
       giacenza (ogni altra parola diventa nome). }
     function Quanti: Integer;
+    { L'id più alto: per scorrere tutti i prodotti. }
+    function UltimoId: Integer;
     { Per l'amministrazione. L'indirizzo ufficiale del prodotto non cambia col nome. }
     function Aggiorna(Id: Integer; const Nome, Descrizione: string; Prezzo, Giacenza: Integer): Boolean;
     procedure Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Integer; Elenco: TElenco);
@@ -188,6 +190,12 @@ begin
   Db.Param('g', Giacenza);
   Db.Param('id', Id);
   Result := Db.Execute = 1;
+end;
+
+function TProdottoDao.UltimoId: Integer;
+begin
+  Db.Prepare(BASE, 'select coalesce(max(id), 0) as n from prodotti');
+  Result := Db.FieldInt('n');
 end;
 
 function TProdottoDao.Quanti: Integer;

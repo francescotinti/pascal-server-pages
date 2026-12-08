@@ -21,9 +21,17 @@
       <input type="hidden" name="azione" value="foto">
       <p class="campo"><label for="foto">Nuova foto (JPEG, PNG o WebP)</label>
         <input type="file" id="foto" name="foto" accept="image/jpeg,image/png,image/webp" required></p>
-      <p class="nota">Il negozio mostra tre copie ridotte (160, 600 e 1200 punti), senza i dati della fotocamera; l’originale resta sul server, non visibile.</p>
+      <p class="nota">Il negozio mostra tre copie ridotte, senza i dati della fotocamera: miniatura e media quadrate (160 e 600 punti, ritagliate al centro), grande intera (1200). L’originale resta sul server, non visibile.</p>
       <p><button>Carica</button></p>
     </form>
+<% if Modulo.Value('originale') <> '' then begin %>
+    <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">
+      <% CampoToken; %>
+      <input type="hidden" name="azione" value="rigenera">
+      <p class="nota">Originale: <%= Html(Modulo.Value('originale')) %>.</p>
+      <p><button>Rifai le misure dall’originale</button></p>
+    </form>
+<% end; %>
     <form method="post" action="admin/prodotti/<%= Scheda.Prodotto.Id %>">
       <% CampoToken; %>
       <input type="hidden" name="azione" value="togli-foto">

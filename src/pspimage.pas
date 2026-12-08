@@ -39,9 +39,12 @@ function PspFileKind(const Path: string): string;
   un'immagine riconosciuta o l'intestazione è rotta. }
 function PspImageSize(const Path: string; out Width, Height: Integer): Boolean;
 { Riduce perché stia in MaxWidth × MaxHeight e scrive su Target come TargetKind ('image/jpeg' o
-  'image/png'). Solleva EPspImage se il file non si legge come immagine o è troppo grande. }
+  'image/png'). Con Crop il risultato ha proprio quella proporzione: l'immagine riempie il
+  riquadro e ciò che avanza, ai lati o sopra e sotto, si taglia in parti uguali; se l'originale è
+  più piccolo del riquadro resta alla sua grandezza, tagliato alla stessa proporzione. Solleva
+  EPspImage se il file non si legge come immagine o è troppo grande. }
 procedure PspImageResize(const SourcePath: string; Target: TStream; const TargetKind: string;
-  MaxWidth, MaxHeight: Integer);
+  MaxWidth, MaxHeight: Integer; Crop: Boolean = False);
 
 implementation
 
@@ -628,12 +631,32 @@ begin
     raise EPspImage.Create('WebP non leggibile');
 end;
 
+{ La parte centrale, di NewWidth × NewHeight punti. }
+function Centre(const Source: TWebPPixels; var Width, Height: Integer; NewWidth, NewHeight: Integer): TWebPPixels;
+var
+  Left, Top, Y: Integer;
+begin
+  if (NewWidth >= Width) and (NewHeight >= Height) then
+    Exit(Source);
+  if NewWidth > Width then NewWidth := Width;
+  if NewHeight > Height then NewHeight := Height;
+  Left := (Width - NewWidth) div 2;
+  Top := (Height - NewHeight) div 2;
+  Result := nil;
+  SetLength(Result, NewWidth * NewHeight);
+  for Y := 0 to NewHeight - 1 do
+    Move(Source[(Top + Y) * Width + Left], Result[Y * NewWidth], NewWidth * SizeOf(LongWord));
+  Width := NewWidth;
+  Height := NewHeight;
+end;
+
 procedure PspImageResize(const SourcePath: string; Target: TStream; const TargetKind: string;
-  MaxWidth, MaxHeight: Integer);
+  MaxWidth, MaxHeight: Integer; Crop: Boolean = False);
 var
   Stream: TFileStream;
   Kind: string;
-  Width, Height, Orientation, ShownWidth, ShownHeight, TargetWidth, TargetHeight, Swap, Index, Denominator: Integer;
+  Width, Height, Orientation, ShownWidth, ShownHeight, TargetWidth, TargetHeight, Swap, Index, Denominator,
+    FinalWidth, FinalHeight: Integer;
   Image: TPixelImage;
   Reader: TFPCustomImageReader;
   Writer: TFPCustomImageWriter;
@@ -671,15 +694,35 @@ begin
       end;
       TargetWidth := ShownWidth;
       TargetHeight := ShownHeight;
-      if TargetWidth > MaxWidth then
+      if Crop then
       begin
-        TargetHeight := (Int64(TargetHeight) * MaxWidth + TargetWidth div 2) div TargetWidth;
-        TargetWidth := MaxWidth;
-      end;
-      if TargetHeight > MaxHeight then
+        { ridotta finché il lato che avanza meno tocca il riquadro: l'altro sporge e si taglia dopo }
+        if Int64(ShownWidth) * MaxHeight > Int64(ShownHeight) * MaxWidth then
+        begin
+          if TargetHeight > MaxHeight then
+          begin
+            TargetWidth := (Int64(ShownWidth) * MaxHeight + ShownHeight div 2) div ShownHeight;
+            TargetHeight := MaxHeight;
+          end;
+        end
+        else if TargetWidth > MaxWidth then
+        begin
+          TargetHeight := (Int64(ShownHeight) * MaxWidth + ShownWidth div 2) div ShownWidth;
+          TargetWidth := MaxWidth;
+        end;
+      end
+      else
       begin
-        TargetWidth := (Int64(ShownWidth) * MaxHeight + ShownHeight div 2) div ShownHeight;
-        TargetHeight := MaxHeight;
+        if TargetWidth > MaxWidth then
+        begin
+          TargetHeight := (Int64(TargetHeight) * MaxWidth + TargetWidth div 2) div TargetWidth;
+          TargetWidth := MaxWidth;
+        end;
+        if TargetHeight > MaxHeight then
+        begin
+          TargetWidth := (Int64(ShownWidth) * MaxHeight + ShownHeight div 2) div ShownHeight;
+          TargetHeight := MaxHeight;
+        end;
       end;
       if TargetWidth < 1 then TargetWidth := 1;
       if TargetHeight < 1 then TargetHeight := 1;
@@ -727,6 +770,21 @@ begin
       Width := TargetWidth;
       Height := TargetHeight;
       Pixels := Upright(Pixels, Width, Height, Orientation);
+      if Crop then
+      begin
+        { il rettangolo più grande con la proporzione chiesta che sta nell'immagine e nel riquadro }
+        FinalWidth := Width;
+        if FinalWidth > MaxWidth then FinalWidth := MaxWidth;
+        FinalHeight := Height;
+        if FinalHeight > MaxHeight then FinalHeight := MaxHeight;
+        if Int64(FinalWidth) * MaxHeight > Int64(FinalHeight) * MaxWidth then
+          FinalWidth := (Int64(FinalHeight) * MaxWidth + MaxHeight div 2) div MaxHeight
+        else
+          FinalHeight := (Int64(FinalWidth) * MaxHeight + MaxWidth div 2) div MaxWidth;
+        if FinalWidth < 1 then FinalWidth := 1;
+        if FinalHeight < 1 then FinalHeight := 1;
+        Pixels := Centre(Pixels, Width, Height, FinalWidth, FinalHeight);
+      end;
       Opaque := True;
       for Index := 0 to Width * Height - 1 do
         if Pixels[Index] shr 24 <> $FF then

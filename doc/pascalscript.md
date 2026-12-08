@@ -40,8 +40,10 @@ il proxy dichiara `X-Forwarded-Proto: https`), `--log=FILE` (una riga per richie
 - `src/pspbean.pas`, `pspdmain.pas`, `pspfcgimain.pas` — oggetti Pascal del sito nelle pagine, controller,
   intercettori e corpo dei due server come procedure: vedi `OGGETTI.md`.
 - `src/pspimage.pas` — immagini caricate: tipo dalla firma (`Request.FileKind`), misure dall'intestazione
-  (`FileImageWidth`, `FileImageHeight`), riduzione e riscrittura (`Request.SaveImage`; nei controller gli
-  stessi nomi senza `Request.`). Legge JPEG, PNG, GIF, WebP; scrive JPEG (qualità 85) o PNG; applica
+  (`FileImageWidth`, `FileImageHeight`), riduzione e riscrittura (`Request.SaveImage`, `SaveImageCropped`
+  col ritaglio al centro), e lo stesso su un file già salvato (`Server.ResizeUpload`,
+  `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`); nei controller gli stessi
+  nomi senza prefisso. Legge JPEG, PNG, GIF, WebP; scrive JPEG (qualità 85) o PNG; applica
   l'orientamento EXIF e non copia i metadati. WebP: decodificatori di FPC 3.3.1 copiati in `src/fpc-webp/`
   (LGPL con eccezione di collegamento; `LEGGIMI.md` lì dice origine e come aggiornarli).
 - Difetto di fcl-image aggirato: `TFPReaderJPEG` (FPC 3.2) ignora `Scale` e `MinWidth`/`MinHeight`, quindi
@@ -268,7 +270,7 @@ Limiti su x86-64, tutti verificati:
   interi: 4–6 byte per punto, col tetto di 64 MB per pagina), 50 milioni per i JPEG normali (decodificati
   già ridotti). Non si leggono WebP animati, TIFF, HEIC, AVIF; non si scrive WebP. Di un GIF animato si
   prende il primo fotogramma. I profili di colore non vengono applicati (una foto in un profilo largo esce
-  un po' spenta). Il ritaglio non c'è: solo riduzione in proporzione. Provato con immagini generate, non
+  un po' spenta). Il ritaglio è solo al centro: non c'è un punto d'interesse. Provato con immagini generate, non
   con un archivio di foto vere di molte fotocamere.
 - `Server.SendFile` sceglie il tipo dall'estensione del nome: per ciò che non passa da `SaveImage` (PDF,
   archivi) il contenuto si controlla solo con `Request.FileKind`, cioè la firma iniziale.

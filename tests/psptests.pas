@@ -3589,6 +3589,10 @@ begin
   else if Fa = 'immagine' then
     Write(Format('%s|%dx%d|%d%d', [FileKind(1), FileImageWidth(1), FileImageHeight(1),
       Ord(SaveImage(1, 'dal-controller.jpg', 100, 100)), Ord(SaveImage(1, 'dal-controller.jpg', 100, 100))]))
+  else if Fa = 'rifai' then
+    Write(Format('%s|%dx%d|%d%d%d', [UploadKind('a-grande.png'), UploadImageWidth('a-grande.png'), UploadImageHeight('a-grande.png'),
+      Ord(ResizeUploadCropped('a-grande.png', 'rifatta-quadra.jpg', 60, 60)), Ord(ResizeUpload('a-grande.png', 'rifatta.jpg', 60, 60)),
+      Ord(SaveImageCropped(1, 'caricata-quadra.jpg', 40, 40))]))
   else if Fa = 'limite' then
   begin
     { tre tentativi ogni dieci secondi; ?azzera= ricomincia }
@@ -3713,7 +3717,7 @@ var
   end;
 
   { riduce e scrive in FDir/uscita/Name; restituisce le misure del risultato o l'errore }
-  function Reduce(const Source, Name: string; MaxWidth, MaxHeight: Integer): string;
+  function Reduce(const Source, Name: string; MaxWidth, MaxHeight: Integer; Crop: Boolean = False): string;
   var
     Output: TFileStream;
     Kind: string;
@@ -3725,7 +3729,7 @@ var
     Output := TFileStream.Create(FDir + '/uscita/' + Name, fmCreate);
     try
       try
-        PspImageResize(Source, Output, Kind, MaxWidth, MaxHeight);
+        PspImageResize(Source, Output, Kind, MaxWidth, MaxHeight, Crop);
         Result := '';
       except
         on Error: EPspImage do
@@ -3829,6 +3833,19 @@ begin
   AssertEquals('vuoto blu', Colour('trasparente2.png', 10, 140) + ' ' + Colour('trasparente2.png', 190, 140));
   AssertEquals('image/jpeg 100x75', Reduce(Folder + '/tavolozza.gif', 'tavolozza.jpg', 100, 100));
   AssertEquals('rosso blu', Colour('tavolozza.jpg', 4, 4) + ' ' + Colour('tavolozza.jpg', 95, 70));
+  { --- ritaglio: proprio la proporzione chiesta, tagliando al centro in parti uguali }
+  AssertEquals('image/jpeg 160x160', Reduce(Folder + '/dritta.jpg', 'quadra.jpg', 160, 160, True));
+  AssertEquals('gli angoli restano, tagliati', 'rosso blu verde', Colour('quadra.jpg', 5, 5) + ' ' + Colour('quadra.jpg', 155, 155) + ' ' + Colour('quadra.jpg', 80, 80));
+  AssertEquals('tagliata ai due lati, non da uno solo', 'verde verde', Colour('quadra.jpg', 35, 5) + ' ' + Colour('quadra.jpg', 125, 155));
+  AssertEquals('image/jpeg 100x200', Reduce(Folder + '/dritta.jpg', 'alta.jpg', 100, 200, True));
+  AssertEquals('qui gli angoli colorati cadono fuori', 'verde verde', Colour('alta.jpg', 5, 5) + ' ' + Colour('alta.jpg', 95, 195));
+  AssertEquals('image/jpeg 300x100', Reduce(Folder + '/dritta.jpg', 'larga.jpg', 300, 100, True));
+  AssertEquals('prima girata, poi ritagliata', 'image/jpeg 100x100', Reduce(Folder + '/girata.jpg', 'girata-quadra.jpg', 100, 100, True));
+  AssertEquals('rosso blu', Colour('girata-quadra.jpg', 95, 4) + ' ' + Colour('girata-quadra.jpg', 5, 95));
+  AssertEquals('più piccola del riquadro: non ingrandita, stessa proporzione', 'image/jpeg 320x320', Reduce(Folder + '/dritta.jpg', 'piccola-quadra.jpg', 1000, 1000, True));
+  AssertEquals('image/jpeg 480x240', Reduce(Folder + '/dritta.jpg', 'piccola-larga.jpg', 2000, 1000, True));
+  AssertEquals('image/png 150x150', Reduce(Folder + '/trasparente.webp', 'vuota-quadra.png', 150, 150, True));
+  AssertEquals('image/jpeg 100x75', Reduce(Folder + '/perdita.webp', 'giusta.jpg', 100, 75, True));
   { --- ciò che non è un'immagine, o non si può aprire }
   AssertEquals('errore', Reduce(FDir + '/tmp/finta.png', 'no1.jpg', 100, 100));
   AssertEquals('errore', Reduce(Folder + '/animata.webp', 'no2.jpg', 100, 100));
@@ -3894,6 +3911,45 @@ begin
     FEngine.RenderController(TCtlAggiunte, Req, Resp);
     AssertEquals('image/webp|400x300|10', Resp.Body);
     AssertEquals('100x75', SizeOf2(FDir + '/caricati/dal-controller.jpg'));
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    { --- ritaglio di un file caricato; tipo, misure e riduzioni di un file già salvato }
+    WritePage('caricati/nota.txt', 'non sono una foto');
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.AddUpload('foto', 'x.jpg', 'image/jpeg', Uploaded('dritta.jpg'), 3633);
+    FEngine.RenderSource('<%= Request.SaveImageCropped(1, ''q.jpg'', 50, 50) %>|' +
+      '<%= Server.UploadKind(''a-grande.png'') %>|<%= Server.UploadImageWidth(''a-grande.png'') %>x<%= Server.UploadImageHeight(''a-grande.png'') %>|' +
+      '<%= Server.ResizeUpload(''a-grande.png'', ''r1.jpg'', 100, 100) %>|<%= Server.ResizeUpload(''a-grande.png'', ''r1.jpg'', 100, 100) %>|' +
+      '<%= Server.ResizeUploadCropped(''a-grande.png'', ''r2.jpg'', 100, 100) %>|' +
+      '<%= Server.ResizeUpload(''manca.png'', ''r3.jpg'', 10, 10) %>|<%= Server.ResizeUpload(''nota.txt'', ''r4.jpg'', 10, 10) %>|' +
+      '[<%= Server.UploadKind(''manca.png'') %>][<%= Server.UploadKind(''nota.txt'') %>]<%= Server.UploadImageWidth(''manca.png'') %><%= Server.UploadImageHeight(''nota.txt'') %>|' +
+      '<%= Server.UploadCount %>', 'test.psp', Req, Resp);
+    AssertEquals('True|image/png|320x480|True|False|True|False|False|[][]00|7', Resp.Body);
+    AssertEquals('50x50', SizeOf2(FDir + '/caricati/q.jpg'));
+    AssertEquals('67x100', SizeOf2(FDir + '/caricati/r1.jpg'));
+    AssertEquals('100x100', SizeOf2(FDir + '/caricati/r2.jpg'));
+    AssertFalse(FileExists(FDir + '/caricati/r3.jpg'));
+    AssertFalse('un file che non è una foto non lascia nulla', FileExists(FDir + '/caricati/r4.jpg'));
+    try
+      FEngine.RenderSource('<% Server.ResizeUpload(''../tmp/dritta.jpg'', ''fuori.jpg'', 10, 10); %>', 'test.psp', Req, Resp);
+      Fail('un nome fuori dalla cartella doveva essere rifiutato');
+    except
+      on Error: EPspError do
+        AssertTrue(Error.Message, Pos('nome di file non ammesso', Error.Message) > 0);
+    end;
+    FreeAndNil(Req);
+    FreeAndNil(Resp);
+    Req := TPspRequest.Create;
+    Resp := TPspResponse.Create;
+    Req.Method := 'GET';
+    Req.Query.Add('fa=rifai');
+    Req.AddUpload('foto', 'x.jpg', 'image/jpeg', Uploaded('dritta.jpg'), 3633);
+    FEngine.RenderController(TCtlAggiunte, Req, Resp);
+    AssertEquals('image/png|320x480|111', Resp.Body);
+    AssertEquals('60x60', SizeOf2(FDir + '/caricati/rifatta-quadra.jpg'));
+    AssertEquals('40x60', SizeOf2(FDir + '/caricati/rifatta.jpg'));
+    AssertEquals('40x40', SizeOf2(FDir + '/caricati/caricata-quadra.jpg'));
   finally
     Req.Free;
     Resp.Free;

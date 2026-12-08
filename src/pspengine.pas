@@ -1015,6 +1015,7 @@ type
     function FileImageWidth(Index: Integer): Integer;
     function FileImageHeight(Index: Integer): Integer;
     function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+    function SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
     function QueryString(const Name: string): string;
     function Form(const Name: string): string;
     function Cookies(const Name: string): string;
@@ -1067,6 +1068,11 @@ type
     function DeleteUpload(const Name: string): Boolean;
     function UploadCount: Integer;
     function UploadName(Index: Integer): string;
+    function UploadKind(const Name: string): string;
+    function UploadImageWidth(const Name: string): Integer;
+    function UploadImageHeight(const Name: string): Integer;
+    function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+    function ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
     function RateLimit(const Key: string; Max, Seconds: Integer): Boolean;
     function RateRetryAfter(const Key: string): Integer;
     procedure RateClear(const Key: string);
@@ -1436,46 +1442,44 @@ begin
   PspImageSize(UploadAt(Ctx, Index).TempPath, Width, Result);
 end;
 
-{ Salva l'immagine caricata ridotta perché stia in MaxWidth × MaxHeight (mai ingrandita), come
-  JPEG o PNG secondo l'estensione del nome. Il file viene decodificato e riscritto: ciò che non
-  è davvero un'immagine non si salva, e i metadati non passano. Falso se il nome esiste già o se
-  l'immagine non si legge o è troppo grande. Si può chiamare più volte sullo stesso file, per
-  le diverse misure. }
-function TScriptRequest.SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+{ Riduce l'immagine in SourcePath e la scrive nella cartella degli upload col nome Name, come JPEG
+  o PNG secondo l'estensione. Falso se il nome esiste già o se l'immagine non si legge o è troppo
+  grande: in quel caso non resta nessun file. Who è il nome della funzione, per gli errori. }
+function WriteImage(Ctx: TRunContext; const SourcePath, Name: string; MaxWidth, MaxHeight: Integer;
+  Crop: Boolean; const Who: string): Boolean;
 {$ifdef unix}
 var
-  Upload: TPspUpload;
   Destination, Extension, Kind: string;
   Handle: cint;
   Output: THandleStream;
 begin
-  Upload := UploadAt(Ctx, Index);
   if Ctx.UploadDir = '' then
-    raise Exception.Create('Request.SaveImage: il server non ha una cartella per i file caricati');
+    raise Exception.Create(Who + ': il server non ha una cartella per i file caricati');
   if not ValidUploadName(Name) then
-    raise Exception.Create('Request.SaveImage: nome di file non ammesso');
+    raise Exception.Create(Who + ': nome di file non ammesso');
   Extension := LowerCase(ExtractFileExt(Name));
   if (Extension = '.jpg') or (Extension = '.jpeg') then
     Kind := 'image/jpeg'
   else if Extension = '.png' then
     Kind := 'image/png'
   else
-    raise Exception.Create('Request.SaveImage: il nome deve finire in .jpg o .png');
+    raise Exception.Create(Who + ': il nome deve finire in .jpg o .png');
   if (MaxWidth < 1) or (MaxHeight < 1) or (MaxWidth > 10000) or (MaxHeight > 10000) then
-    raise Exception.Create('Request.SaveImage: misure non valide');
+    raise Exception.Create(Who + ': misure non valide');
   Destination := Ctx.UploadDir + '/' + Name;
+  { O_EXCL: la creazione fallisce se il nome esiste, anche come collegamento simbolico }
   Handle := fpOpen(Destination, O_WRONLY or O_CREAT or O_EXCL, &640);
   if Handle < 0 then
   begin
     if fpGetErrno = ESysEEXIST then
       Exit(False);
-    raise Exception.Create('Request.SaveImage: impossibile creare il file');
+    raise Exception.Create(Who + ': impossibile creare il file');
   end;
   Result := False;
   Output := THandleStream.Create(Handle);
   try
     try
-      PspImageResize(Upload.TempPath, Output, Kind, MaxWidth, MaxHeight);
+      PspImageResize(SourcePath, Output, Kind, MaxWidth, MaxHeight, Crop);
       Result := True;
     except
       on EPspImage do
@@ -1486,13 +1490,29 @@ begin
     fpClose(Handle);
     if not Result then
       fpUnlink(Destination);
+    FreeAndNil(Ctx.UploadNames);
   end;
 end;
 {$else}
 begin
-  raise Exception.Create('Request.SaveImage: non disponibile su questa piattaforma');
+  raise Exception.Create(Who + ': non disponibile su questa piattaforma');
 end;
 {$endif}
+
+{ Salva l'immagine caricata ridotta perché stia in MaxWidth × MaxHeight (mai ingrandita), come
+  JPEG o PNG secondo l'estensione del nome. Il file viene decodificato e riscritto: ciò che non
+  è davvero un'immagine non si salva, e i metadati non passano. Falso se il nome esiste già o se
+  l'immagine non si legge o è troppo grande. Si può chiamare più volte sullo stesso file, per
+  le diverse misure. SaveImageCropped dà proprio quella proporzione, tagliando al centro. }
+function TScriptRequest.SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := WriteImage(Ctx, UploadAt(Ctx, Index).TempPath, Name, MaxWidth, MaxHeight, False, 'Request.SaveImage');
+end;
+
+function TScriptRequest.SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := WriteImage(Ctx, UploadAt(Ctx, Index).TempPath, Name, MaxWidth, MaxHeight, True, 'Request.SaveImageCropped');
+end;
 
 function TScriptRequest.SaveFile(Index: Integer; const Name: string): Boolean;
 {$ifdef unix}
@@ -1791,6 +1811,71 @@ end;
 
 { Server.DeleteUpload: toglie un file dalla cartella degli upload. Falso se non c'era. Come per
   SendFile, è la pagina a decidere chi può farlo. }
+{ Il percorso di un file già nella cartella degli upload, per le funzioni che lo leggono; '' se
+  non c'è. Who è il nome della funzione, per gli errori. }
+function ExistingUpload(Ctx: TRunContext; const Name, Who: string): string;
+begin
+  if Ctx.UploadDir = '' then
+    raise Exception.Create(Who + ': il server non ha una cartella per i file caricati');
+  if not ValidUploadName(Name) then
+    raise Exception.Create(Who + ': nome di file non ammesso');
+  Result := UploadPath(Ctx, Name);
+end;
+
+{ Tipo (dai primi byte) e misure di un file già salvato: come Request.FileKind e
+  Request.FileImageWidth per uno appena caricato. '' e 0 se il file non c'è. }
+function TScriptServer.UploadKind(const Name: string): string;
+var
+  Path: string;
+begin
+  Path := ExistingUpload(Ctx, Name, 'Server.UploadKind');
+  if Path = '' then
+    Result := ''
+  else
+    Result := PspFileKind(Path);
+end;
+
+function TScriptServer.UploadImageWidth(const Name: string): Integer;
+var
+  Path: string;
+  Height: Integer;
+begin
+  Result := 0;
+  Path := ExistingUpload(Ctx, Name, 'Server.UploadImageWidth');
+  if Path <> '' then
+    PspImageSize(Path, Result, Height);
+end;
+
+function TScriptServer.UploadImageHeight(const Name: string): Integer;
+var
+  Path: string;
+  Width: Integer;
+begin
+  Result := 0;
+  Path := ExistingUpload(Ctx, Name, 'Server.UploadImageHeight');
+  if Path <> '' then
+    PspImageSize(Path, Width, Result);
+end;
+
+{ Come Request.SaveImage, ma partendo da un file già salvato (Source): serve a rifare le misure
+  di una foto dal suo originale. Falso se Source non c'è, se Name esiste già o se l'immagine non
+  si legge. }
+function TScriptServer.ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+var
+  Path: string;
+begin
+  Path := ExistingUpload(Ctx, Source, 'Server.ResizeUpload');
+  Result := (Path <> '') and WriteImage(Ctx, Path, Name, MaxWidth, MaxHeight, False, 'Server.ResizeUpload');
+end;
+
+function TScriptServer.ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+var
+  Path: string;
+begin
+  Path := ExistingUpload(Ctx, Source, 'Server.ResizeUploadCropped');
+  Result := (Path <> '') and WriteImage(Ctx, Path, Name, MaxWidth, MaxHeight, True, 'Server.ResizeUploadCropped');
+end;
+
 function TScriptServer.DeleteUpload(const Name: string): Boolean;
 var
   Path: string;
@@ -2554,6 +2639,7 @@ begin
   C.RegisterMethod('function FileImageWidth(Index: Integer): Integer');
   C.RegisterMethod('function FileImageHeight(Index: Integer): Integer');
   C.RegisterMethod('function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean');
+  C.RegisterMethod('function SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean');
   C.RegisterProperty('Item', 'string string', iptR);
   C.SetDefaultPropery('Item');
 
@@ -2580,6 +2666,11 @@ begin
   C.RegisterMethod('function DeleteUpload(const Name: string): Boolean');
   C.RegisterMethod('function UploadCount: Integer');
   C.RegisterMethod('function UploadName(Index: Integer): string');
+  C.RegisterMethod('function UploadKind(const Name: string): string');
+  C.RegisterMethod('function UploadImageWidth(const Name: string): Integer');
+  C.RegisterMethod('function UploadImageHeight(const Name: string): Integer');
+  C.RegisterMethod('function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean');
+  C.RegisterMethod('function ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean');
   C.RegisterMethod('function RateLimit(const Key: string; Max, Seconds: Integer): Boolean');
   C.RegisterMethod('function RateRetryAfter(const Key: string): Integer');
   C.RegisterMethod('procedure RateClear(const Key: string)');
@@ -2673,6 +2764,7 @@ begin
   C.RegisterMethod(@TScriptRequest.FileImageWidth, 'FILEIMAGEWIDTH');
   C.RegisterMethod(@TScriptRequest.FileImageHeight, 'FILEIMAGEHEIGHT');
   C.RegisterMethod(@TScriptRequest.SaveImage, 'SAVEIMAGE');
+  C.RegisterMethod(@TScriptRequest.SaveImageCropped, 'SAVEIMAGECROPPED');
   C.RegisterPropertyHelper(@RequestItemR, nil, 'ITEM');
 
   C := Result.Add2(TScriptResponse, 'TPSPRESPONSE');
@@ -2698,6 +2790,11 @@ begin
   C.RegisterMethod(@TScriptServer.DeleteUpload, 'DELETEUPLOAD');
   C.RegisterMethod(@TScriptServer.UploadCount, 'UPLOADCOUNT');
   C.RegisterMethod(@TScriptServer.UploadName, 'UPLOADNAME');
+  C.RegisterMethod(@TScriptServer.UploadKind, 'UPLOADKIND');
+  C.RegisterMethod(@TScriptServer.UploadImageWidth, 'UPLOADIMAGEWIDTH');
+  C.RegisterMethod(@TScriptServer.UploadImageHeight, 'UPLOADIMAGEHEIGHT');
+  C.RegisterMethod(@TScriptServer.ResizeUpload, 'RESIZEUPLOAD');
+  C.RegisterMethod(@TScriptServer.ResizeUploadCropped, 'RESIZEUPLOADCROPPED');
   C.RegisterMethod(@TScriptServer.RateLimit, 'RATELIMIT');
   C.RegisterMethod(@TScriptServer.RateRetryAfter, 'RATERETRYAFTER');
   C.RegisterMethod(@TScriptServer.RateClear, 'RATECLEAR');
@@ -3278,6 +3375,12 @@ type
     function FileImageWidth(Index: Integer): Integer; override;
     function FileImageHeight(Index: Integer): Integer; override;
     function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean; override;
+    function SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean; override;
+    function UploadKind(const Name: string): string; override;
+    function UploadImageWidth(const Name: string): Integer; override;
+    function UploadImageHeight(const Name: string): Integer; override;
+    function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean; override;
+    function ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean; override;
     function UploadExists(const Name: string): Boolean; override;
     function DeleteUpload(const Name: string): Boolean; override;
     procedure SendFile(const Name: string); override;
@@ -3397,6 +3500,36 @@ end;
 function TContextAccess.FileImageHeight(Index: Integer): Integer;
 begin
   Result := Ctx.SReq.FileImageHeight(Index);
+end;
+
+function TContextAccess.SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := Ctx.SReq.SaveImageCropped(Index, Name, MaxWidth, MaxHeight);
+end;
+
+function TContextAccess.UploadKind(const Name: string): string;
+begin
+  Result := Ctx.SServer.UploadKind(Name);
+end;
+
+function TContextAccess.UploadImageWidth(const Name: string): Integer;
+begin
+  Result := Ctx.SServer.UploadImageWidth(Name);
+end;
+
+function TContextAccess.UploadImageHeight(const Name: string): Integer;
+begin
+  Result := Ctx.SServer.UploadImageHeight(Name);
+end;
+
+function TContextAccess.ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := Ctx.SServer.ResizeUpload(Source, Name, MaxWidth, MaxHeight);
+end;
+
+function TContextAccess.ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := Ctx.SServer.ResizeUploadCropped(Source, Name, MaxWidth, MaxHeight);
 end;
 
 function TContextAccess.SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;

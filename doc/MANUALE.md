@@ -178,6 +178,9 @@ pestano i piedi. Se la pagina finisce o fallisce con il blocco preso, il server 
 | `Request.SaveFile(i, 'nome')` | salva; falso se quel nome esiste già |
 | `Request.FileKind(i)` | il tipo **vero**, dai primi byte del file: `image/jpeg`, `image/png`, `image/gif`, `image/webp`, `application/pdf`, `application/zip`; vuoto per tutto il resto. `FileType` è solo ciò che dichiara il browser: non fidarti |
 | `Request.FileImageWidth(i)`, `Request.FileImageHeight(i)` | le misure dell'immagine come si vede; 0 se non è un'immagine |
+| `Request.SaveImageCropped(i, 'nome.jpg', larghezza, altezza)` | come `SaveImage`, ma il risultato ha proprio quella proporzione: riempie il riquadro e taglia al centro ciò che avanza (miniature tutte uguali) |
+| `Server.ResizeUpload('originale.jpg', 'nome.jpg', larghezza, altezza)`, `Server.ResizeUploadCropped(...)` | le stesse due riduzioni partendo da un file già salvato: per rifare le misure di una foto dal suo originale |
+| `Server.UploadKind('nome')`, `Server.UploadImageWidth('nome')`, `Server.UploadImageHeight('nome')` | tipo vero e misure di un file già salvato |
 | `Request.SaveImage(i, 'nome.jpg', larghezza, altezza)` | salva l'immagine ridotta perché stia in quelle misure (mai ingrandita), come JPEG o PNG secondo l'estensione del nome; falso se il nome esiste, se non è un'immagine leggibile o se è troppo grande |
 
 | `Server.UploadExists('nome')` | vero se quel file è stato salvato |
@@ -475,7 +478,8 @@ sessione nascesse resta valido anche dopo.
   `centesimi / 100`: fra due interi `/` è una divisione intera).
 - **Valori casuali:** `RandomToken` dà 32 cifre esadecimali non prevedibili (codici d'ordine, collegamenti
   di conferma); `RandomNumber(n)` un intero fra 0 e n − 1.
-- **Foto caricate:** non salvare mai l'originale per mostrarlo. Controlla `Request.FileKind(i)`, poi chiama
+- **Foto caricate:** non mostrare mai l'originale (se lo tieni per rifare le misure con
+  `Server.ResizeUpload`, non servirlo: ha ancora i dati della fotocamera). Controlla `Request.FileKind(i)`, poi chiama
   `Request.SaveImage` una volta per ogni misura che ti serve (per esempio 160 per le miniature, 600 e 1200
   per le pagine): l'immagine viene decodificata e riscritta, quindi ciò che non è davvero un'immagine non
   si salva, la foto del telefono esce dritta e i dati della fotocamera (posizione compresa) non passano.

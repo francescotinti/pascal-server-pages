@@ -100,6 +100,12 @@ type
     function FileImageWidth(Index: Integer): Integer; virtual; abstract;
     function FileImageHeight(Index: Integer): Integer; virtual; abstract;
     function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean; virtual; abstract;
+    function SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean; virtual; abstract;
+    function UploadKind(const Name: string): string; virtual; abstract;
+    function UploadImageWidth(const Name: string): Integer; virtual; abstract;
+    function UploadImageHeight(const Name: string): Integer; virtual; abstract;
+    function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean; virtual; abstract;
+    function ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean; virtual; abstract;
     function UploadExists(const Name: string): Boolean; virtual; abstract;
     function DeleteUpload(const Name: string): Boolean; virtual; abstract;
     procedure SendFile(const Name: string); virtual; abstract;
@@ -172,6 +178,16 @@ type
     function FileImageWidth(Index: Integer): Integer;
     function FileImageHeight(Index: Integer): Integer;
     function SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+    { Come SaveImage, ma il risultato ha proprio la proporzione chiesta: riempie il riquadro e
+      taglia al centro ciò che avanza. }
+    function SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+    { Un file già nella cartella degli upload: tipo e misure, e le stesse riduzioni partendo da
+      lui (Source), per rifare le misure di una foto dal suo originale. }
+    function UploadKind(const Name: string): string;
+    function UploadImageWidth(const Name: string): Integer;
+    function UploadImageHeight(const Name: string): Integer;
+    function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+    function ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
     { I file già nella cartella degli upload, come Server.UploadExists, Server.DeleteUpload e
       Response.SendFile nelle pagine. Dopo SendFile la risposta è il file: niente vista. }
     function UploadExists(const Name: string): Boolean;
@@ -510,6 +526,36 @@ end;
 function TPspController.FileImageHeight(Index: Integer): Integer;
 begin
   Result := NeedPage.FileImageHeight(Index);
+end;
+
+function TPspController.SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := NeedPage.SaveImageCropped(Index, Name, MaxWidth, MaxHeight);
+end;
+
+function TPspController.UploadKind(const Name: string): string;
+begin
+  Result := NeedPage.UploadKind(Name);
+end;
+
+function TPspController.UploadImageWidth(const Name: string): Integer;
+begin
+  Result := NeedPage.UploadImageWidth(Name);
+end;
+
+function TPspController.UploadImageHeight(const Name: string): Integer;
+begin
+  Result := NeedPage.UploadImageHeight(Name);
+end;
+
+function TPspController.ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := NeedPage.ResizeUpload(Source, Name, MaxWidth, MaxHeight);
+end;
+
+function TPspController.ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+begin
+  Result := NeedPage.ResizeUploadCropped(Source, Name, MaxWidth, MaxHeight);
 end;
 
 function TPspController.SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;

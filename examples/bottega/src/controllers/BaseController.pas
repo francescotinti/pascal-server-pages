@@ -38,6 +38,10 @@ type
       toglierla, in tutte le misure e con l'originale. }
     function FotoCaricata(Id: Integer; const Taglia: string): string;
     function TogliFoto(Id: Integer): Boolean;
+    { L'originale tenuto per quel prodotto ('' se non c'è), e le tre misure rifatte da lì: falso
+      se l'originale manca o non si legge, e allora le misure di prima restano. }
+    function OriginaleFoto(Id: Integer): string;
+    function RifaiFoto(Id: Integer): Boolean;
   public
     destructor Destroy; override;
     function OnError(E: Exception): Boolean; override;
@@ -148,6 +152,43 @@ begin
   Result := NomeFoto(Id, TagliaFoto(Taglia));
   if not UploadExists(Result) then
     Result := '';
+end;
+
+function TBottegaController.OriginaleFoto(Id: Integer): string;
+var
+  Indice: Integer;
+begin
+  Result := '';
+  for Indice := 0 to High(ESTENSIONI_FOTO) do
+    if UploadExists(NomeOriginale(Id, ESTENSIONI_FOTO[Indice])) then
+      Result := NomeOriginale(Id, ESTENSIONI_FOTO[Indice]);
+end;
+
+function TBottegaController.RifaiFoto(Id: Integer): Boolean;
+const
+  PROVA = 'prova-foto.jpg';
+var
+  Originale, Nome: string;
+  Indice: Integer;
+begin
+  Originale := OriginaleFoto(Id);
+  if Originale = '' then
+    Exit(False);
+  { prima una prova: se l'originale non si legge, le misure di prima restano dove sono }
+  DeleteUpload(PROVA);
+  Result := ResizeUpload(Originale, PROVA, LATI_FOTO[0], LATI_FOTO[0]);
+  DeleteUpload(PROVA);
+  if not Result then
+    Exit;
+  for Indice := 0 to High(TAGLIE_FOTO) do
+  begin
+    Nome := NomeFoto(Id, TAGLIE_FOTO[Indice]);
+    DeleteUpload(Nome);
+    if QUADRATE_FOTO[Indice] then
+      Result := ResizeUploadCropped(Originale, Nome, LATI_FOTO[Indice], LATI_FOTO[Indice]) and Result
+    else
+      Result := ResizeUpload(Originale, Nome, LATI_FOTO[Indice], LATI_FOTO[Indice]) and Result;
+  end;
 end;
 
 function TBottegaController.TogliFoto(Id: Integer): Boolean;

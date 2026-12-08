@@ -113,7 +113,9 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ File caricati: tipo vero dal contenuto (`FileKind`), misure, e foto ridotte e riscritte in più misure
   (`SaveImage`: JPEG, PNG, GIF, WebP in ingresso; orientamento applicato, metadati tolti). La bottega salva
   miniatura, media e grande.
-- ⬜ Immagini, se servirà: ritaglio (quadrato, punto d'interesse), scrittura WebP, profili di colore,
+- ✅ Ritaglio al centro (`SaveImageCropped`) e misure rifatte da un file già salvato (`Server.ResizeUpload`):
+  la bottega tiene l'originale e rifà miniature e misure quando serve.
+- ⬜ Immagini, se servirà: punto d'interesse per il ritaglio, scrittura WebP, profili di colore,
   HEIC/AVIF; passare a FPC 3.3 quando esce (toglie `src/fpc-webp/`, dà SHA-256 per le parole d'ordine).
 - ✅ Bottega: più utenti nella base, con ruoli (amministratore, catalogo, ordini), gestione da `/admin/utenti`,
   cambio della propria parola; il primo amministratore nasce dall'ambiente.

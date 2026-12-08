@@ -19,6 +19,8 @@ const
   { le misure in cui si salva una foto caricata: nome e lato più lungo, in punti }
   TAGLIE_FOTO: array[0..2] of string = ('mini', 'media', 'grande');
   LATI_FOTO: array[0..2] of Integer = (160, 600, 1200);
+  { miniatura e media sono quadrate, ritagliate al centro; la grande mostra la foto intera }
+  QUADRATE_FOTO: array[0..2] of Boolean = (True, True, False);
   { i tipi accettati, come li riconosce il motore dal contenuto, e l'estensione dell'originale }
   TIPI_FOTO: array[0..2] of string = ('image/jpeg', 'image/png', 'image/webp');
   ESTENSIONI_FOTO: array[0..2] of string = ('.jpg', '.png', '.webp');

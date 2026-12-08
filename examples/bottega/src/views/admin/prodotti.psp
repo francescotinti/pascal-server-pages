@@ -3,4 +3,11 @@
 <h1>Prodotti</h1>
 <p class="nota"><%= Tabella.Total %> prodotti, pagina <%= Tabella.Page %> di <%= Tabella.Pages %>.</p>
 <%= Tabella.Render %>
+<form method="post" action="admin/prodotti">
+  <% CampoToken; %>
+  <input type="hidden" name="azione" value="rigenera">
+  <input type="hidden" name="da" value="<%= Html(Modulo.Value('da')) %>">
+  <p><button><% if Modulo.Value('da') = '1' then Write('Rifai le misure di tutte le foto') else Write('Continua a rifare le misure'); %></button>
+    <span class="nota">Dagli originali tenuti: serve quando cambiano misure o ritaglio.</span></p>
+</form>
 <!--#include file="../parti/piede.inc"-->

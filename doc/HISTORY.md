@@ -2,6 +2,20 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — foto: ritaglio e misure rifatte dagli originali
+
+- L'originale si teneva ma non serviva a nulla: `SaveImage` riduceva solo un file appena caricato. Ora
+  `Server.ResizeUpload` e `ResizeUploadCropped` partono da un file già salvato; `UploadKind`,
+  `UploadImageWidth`, `UploadImageHeight` lo descrivono. `SaveImageCropped` ritaglia al centro alla
+  proporzione chiesta (mai ingrandendo: un originale piccolo resta alla sua grandezza, alla stessa
+  proporzione). Il ritaglio avviene dopo riduzione e orientamento, sull'immagine già piccola.
+- Nel motore la scrittura di un'immagine è una sola funzione (`WriteImage`), usata da tutte e quattro.
+- Bottega: miniatura e media ora sono quadrate davvero (prima le ritagliava il CSS, su file più pesanti
+  del necessario); caricare una foto e rifarla passano dallo stesso `RifaiFoto`. «Rifai tutte» lavora due
+  secondi per richiesta e propone di continuare: una richiesta ha un tempo massimo.
+- Verifiche: 103 test sui due interpreti (`Images` esteso: i quadrati colorati dicono se il taglio è al
+  centro), `prova.sh` di emporio e bottega (4 controlli nuovi), heaptrc 0.
+
 ## 2026-12-08 — bottega: utenti e ruoli
 
 - Prima c'era un solo amministratore, definito nell'ambiente. Ora gli utenti stanno nella base (`utenti`),
