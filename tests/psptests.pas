@@ -709,6 +709,20 @@ begin
     Req.Free;
     Resp.Free;
   end;
+  { il reindirizzamento permanente: stesso comportamento, stato 301 }
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    FEngine.RenderSource('prima<% Response.RedirectPermanent(''/nuovo''); %>dopo', 'test.psp', Req, Resp);
+    AssertEquals('', Resp.Body);
+    AssertEquals(301, Resp.StatusCode);
+    AssertEquals('Moved Permanently', Resp.StatusText);
+    AssertEquals('/nuovo', Resp.Headers.Values['Location']);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  ExpectError('<% Response.RedirectPermanent(''/a'' + #10 + ''X: y''); %>', pekRuntime, 1, 4);
 end;
 
 procedure TEngineTest.FinishEndsThePageKeepingOutput;
@@ -1944,6 +1958,10 @@ begin
       '<% B(IsEmail(''anna@example.com'')); %>|<% B(IsEmail(''a.b+c@sub.example.co.uk'')); %>|<% B(IsEmail(''anna'')); %>|<% B(IsEmail(''anna@example'')); %>|' +
       '<% B(IsEmail(''@example.com'')); %>|<% B(IsEmail(''a b@example.com'')); %>|<% B(IsEmail(''a@b@example.com'')); %>|<% B(IsEmail(''a@example.c'')); %>|' +
       '<% B(IsEmail(''a@-x.com'')); %>|<% B(IsEmail(''a@example.com'' + Chr(10) + ''Bcc: x@y.it'')); %>'));
+  AssertEquals('lampada-da-tavolo-in-ottone|caffe-te-100|strasse-ouvre-lodz|a-b||x',
+    Render('<%= UrlSlug(''Lampada da tavolo in ottone'') %>|<%= UrlSlug(''  Caffè & Tè — 100% '') %>|<%= UrlSlug(''Straße ŒUVRE Łódź'') %>|' +
+      '<%= UrlSlug(''a/../b'') %>|<%= UrlSlug(''日本 !?'') %>|<%= UrlSlug(''--x--'') %>'));
+  AssertEquals(80, Length(Render('<%= UrlSlug(StringOfChar(''a'', 300)) %>')));
   AssertEquals('si|no|no|no',
     Render('<%! procedure B(v: Boolean); begin if v then Write(''si'') else Write(''no''); end; %>' +
       '<% B(IsDate(''yyyy-mm-dd'', ''2026-02-28'')); %>|<% B(IsDate(''yyyy-mm-dd'', ''2026-02-30'')); %>|<% B(IsDate(''yyyy-mm-dd'', ''ieri'')); %>|<% B(IsDate(''yyyy-mm-dd'', '''')); %>'));

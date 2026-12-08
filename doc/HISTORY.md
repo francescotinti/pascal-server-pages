@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-08 — indirizzi dei prodotti fatti col nome
+
+Chiesto dall'utente: `/prodotto/24` → `/prodotto/cesoie-da-potatura`, ed eventualmente
+`/giardino/cesoie-da-potatura`.
+
+- Nel motore sono bastate due funzioni generiche: `UrlSlug` (minuscole, accenti tolti con una tabella per
+  U+00C0–U+017F generata da Unicode, il resto trattini, 80 caratteri) e `Response.RedirectPermanent` (301).
+  Il resto lo facevano già gli indirizzi con parametri: nessun «modulo» a parte nel server, che non può
+  sapere come un sito associa nomi e righe.
+- Emporio: indirizzo ufficiale `/categoria/nome` (modello `/{cat}/{slug}`, definito per ultimo);
+  `/prodotto/nome`, `/prodotto/24` e `prodotto.psp?id=24` vi rimandano con 301; `<link rel="canonical">`
+  nella testata. Slug e indirizzo completo sono colonne di `prodotti` riempite da `global.psp`, che aggiorna
+  anche una base creata prima (provato su quella dell'utente): così i collegamenti non costano query in più
+  (pagina di prodotto 5 700 richieste al secondo, home 3 400, come prima).
+- Segnalato da una nota durante il lavoro: gli indirizzi nascono solo all'avvio. Un prodotto inserito dopo
+  senza indirizzo ora resta raggiungibile col numero (`DoveProdotto`), con un controllo in `prova.sh`; chi
+  inserisce prodotti deve calcolarlo con `UrlSlug`, ed è scritto nel manuale.
+- Non fatto: `sitemap.xml`; l'indirizzo ufficiale è relativo alla radice, non assoluto.
+- Verifiche: 98 test sui due interpreti, `prova.sh` (51 controlli) sui due interpreti, `heaptrc` 0 blocchi.
+
 ## 2026-12-08 — le altre mancanze dell'emporio: SQL, indirizzi, codice comune, funzioni, posta
 
 Chiesto dall'utente dopo aver guardato l'emporio nel browser («va molto bene»).

@@ -1,15 +1,35 @@
 <%!
 var
   Id, Foto, K, Prezzo, Ora, Giacenza, IdCat: Integer;
-  Nome, Descr, AlFine, NomeCat, SlugCat: string;
+  Nome, Descr, AlFine, NomeCat, SlugCat, Indirizzo, Chi, Cat, Dove: string;
 %>
 <%
-  Id := StrToIntDef(Request.QueryString('id'), 0);
+  { Il prodotto si trova in tre modi:
+      /giardino/cesoie-da-potatura      l'indirizzo ufficiale (parametri cat e slug)
+      /prodotto/cesoie-da-potatura      senza categoria
+      /prodotto/24, prodotto.psp?id=24  col numero, come prima
+    Gli ultimi due rimandano per sempre (301) al primo: così i motori di ricerca vedono una
+    pagina sola per prodotto, e i vecchi collegamenti continuano a funzionare. }
+  Cat := Request.QueryString('cat');
+  Chi := Request.QueryString('slug');
+  if Chi = '' then Chi := Request.QueryString('id');
+  if Cat <> '' then Dove := 'p.slug = :chi and c.slug = :cat'
+  else if IsDigits(Chi) and (Length(Chi) <= 9) then Dove := 'p.id = :chi'
+  else Dove := 'p.slug = :chi';
+  Id := 0;
   Nome := '';
-  DB.Prepare(BASE, 'select p.nome, p.descrizione, p.prezzo, p.giacenza, p.offerta_al, p.categoria_id, c.nome as cat, c.slug, ' + PREZZO_ORA +
-    ' as ora from prodotti p join categorie c on c.id = p.categoria_id where p.id = :id');
+  DB.Prepare(BASE, 'select p.id, p.indirizzo, p.nome, p.descrizione, p.prezzo, p.giacenza, p.offerta_al, p.categoria_id, c.nome as cat, c.slug, ' + PREZZO_ORA +
+    ' as ora from prodotti p join categorie c on c.id = p.categoria_id where ' + Dove);
   DB.Param('oggi', Oggi);
-  DB.Param('id', Id);
+  DB.Param('chi', Chi);
+  if Cat <> '' then DB.Param('cat', Cat);
+  if (not DB.EOF) and (Cat = '') and (DB.Field('indirizzo') <> '') and (Request.ServerVariables('REQUEST_METHOD') = 'GET') then
+  begin
+    Indirizzo := '/' + DB.Field('indirizzo');
+    if Request.QueryString('foto') <> '' then
+      Indirizzo := Indirizzo + '?foto=' + IntToStr(StrToIntDef(Request.QueryString('foto'), 1));
+    Response.RedirectPermanent(Indirizzo);
+  end;
   if DB.EOF then
   begin
     Id := 0;
@@ -18,6 +38,9 @@ var
   end
   else
   begin
+    Id := DB.FieldInt('id');
+    Indirizzo := DoveProdotto(DB.Field('indirizzo'), DB.FieldInt('id'));
+    Canonico := '/' + Indirizzo;
     Nome := DB.Field('nome');
     Descr := DB.Field('descrizione');
     Prezzo := DB.FieldInt('prezzo');
@@ -45,7 +68,7 @@ var
       </a>
       <div class="miniature">
 <% for K := 1 to 4 do begin %>
-        <a href="prodotto/<%= Id %>?foto=<%= K %>" data-foto="foto.psp?p=<%= Id %>&amp;n=<%= K %>"<% if K = Foto then Write(' class="qui"'); %>>
+        <a href="<%= H(Indirizzo) %>?foto=<%= K %>" data-foto="foto.psp?p=<%= Id %>&amp;n=<%= K %>"<% if K = Foto then Write(' class="qui"'); %>>
           <img src="foto.psp?p=<%= Id %>&amp;n=<%= K %>" alt="Foto <%= K %>" width="120" height="120"></a>
 <% end; %>
       </div>

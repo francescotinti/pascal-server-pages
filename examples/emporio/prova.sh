@@ -37,14 +37,22 @@ ok "categoria: una pagina oltre l'ultima porta all'ultima" 'pagina "categoria.ps
 ok "categoria: ordinamento per prezzo, il meno caro per primo" 'pagina "categoria.psp?c=cucina&o=prezzo" | grep -o "class=\"nome\">[^<]*" | head -1 | grep -q "Strofinacci"'
 ok "categoria: un ordinamento inventato non rompe nulla" '[ "$(stato "categoria.psp?c=cucina&o=x;drop")" = 200 ]'
 ok "categoria inesistente: 404" '[ "$(stato "categoria.psp?c=nessuna")" = 404 ]'
-P="$(pagina "prodotto.psp?id=2")"
+P="$(curl -s -L -b "$J" -c "$J" "$U/prodotto.psp?id=2")"
+rinvio() { curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/$1"; }
+UFF="$(rinvio prodotto/2 | grep -o "[a-z]*/[a-z0-9-]*$")"
+ok "indirizzo dal nome: /prodotto/2 e prodotto.psp?id=2 rimandano per sempre a categoria/nome ($UFF)" 'rinvio prodotto/2 | grep -q "^301 .*/cucina/[a-z0-9-]*$" && [ "$(rinvio "prodotto.psp?id=2")" = "$(rinvio prodotto/2)" ]'
+ok "indirizzo dal nome: anche /prodotto/nome rimanda, e la foto scelta si conserva" '[ "$(rinvio "prodotto/${UFF#*/}?foto=3")" = "301 $U/$UFF?foto=3" ]'
+ok "indirizzo dal nome: la pagina ufficiale risponde e si dichiara tale" '[ "$(stato "$UFF")" = 200 ] && pagina "$UFF" | grep -q "<link rel=\"canonical\" href=\"/$UFF\">"'
+ok "indirizzo dal nome: categoria sbagliata o nome inventato danno 404" '[ "$(stato "giardino/${UFF#*/}")" = 404 ] && [ "$(stato cucina/non-esiste)" = 404 ] && [ "$(stato prodotto/non-esiste)" = 404 ]'
 ok "prodotto: foto principale e 4 miniature" '[ "$(echo "$P" | conta "data-foto=")" = 4 ] && echo "$P" | grep -q "id=\"grande\""'
 ok "prodotto: 5 caratteristiche" '[ "$(echo "$P" | sed -n "/class=\"caratteristiche\"/,/<\/table>/p" | conta "<tr>")" = 5 ]'
 ok "prodotto: pulsanti carrello e desideri" 'echo "$P" | grep -q "Aggiungi al carrello" && echo "$P" | grep -q "Aggiungi alla lista dei desideri"'
 ok "prodotto inesistente: 404" '[ "$(stato "prodotto.psp?id=9999")" = 404 ]'
-ok "indirizzi puliti: /categoria/cucina e /prodotto/2 sono le stesse pagine" 'pagina "categoria/cucina?p=2" | grep -q "Pagina 2 di 2" && pagina prodotto/2 | grep -q "id=\"grande\"" && [ "$(stato prodotto/9999)" = 404 ] && [ "$(stato categoria/nessuna)" = 404 ]'
-ok "indirizzi puliti: i collegamenti li usano" 'echo "$H" | grep -q "href=\"prodotto/[0-9]*\"" && echo "$H" | grep -q "href=\"categoria/cucina\"" && echo "$H" | grep -q "<base href=\"/\">"'
+ok "indirizzi puliti: /categoria/cucina è la stessa pagina" 'pagina "categoria/cucina?p=2" | grep -q "Pagina 2 di 2" && [ "$(stato prodotto/9999)" = 404 ] && [ "$(stato categoria/nessuna)" = 404 ]'
+ok "indirizzi puliti: i collegamenti li usano" 'echo "$H" | grep -q "class=\"scheda\" href=\"[a-z]*/[a-z0-9-]*\"" && echo "$H" | grep -q "href=\"categoria/cucina\"" && echo "$H" | grep -q "<base href=\"/\">"'
 ok "il codice comune non è una pagina" '[ "$(stato before.psp)" = 404 ]'
+sqlite3 "$DIR/base.sqlite" "insert into prodotti (categoria_id, nome, descrizione, prezzo, peso_g, giacenza, arrivato, colore) values (1, 'Senza indirizzo', 'x', 100, 10, 1, '2000-01-01', '#888888')" 2>/dev/null && NUOVO="$(sqlite3 "$DIR/base.sqlite" "select max(id) from prodotti")"
+[ -n "$NUOVO" ] && ok "un prodotto inserito senza indirizzo resta raggiungibile col numero" '[ "$(stato "prodotto/$NUOVO")" = 200 ] && pagina "prodotto/$NUOVO" | grep -q "href=\"/prodotto/$NUOVO\"" && sqlite3 "$DIR/base.sqlite" "delete from prodotti where id = $NUOVO"'
 ok "foto: è un SVG" 'curl -s -D - "$U/foto.psp?p=2&n=3" | grep -qi "content-type: image/svg+xml" && curl -s "$U/foto.psp?p=2&n=3" | grep -q "<polygon"'
 ok "i file inclusi non sono serviti" '[ "$(stato parti/negozio.inc)" = 404 ]'
 

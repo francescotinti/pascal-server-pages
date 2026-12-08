@@ -7,6 +7,8 @@ const
   BASE = 'emporio';
 var
   Cat, Ultimo, Demo, N, I: Integer;
+  Pezzo: string;
+  Q: TPspQuery;
   Primo, UltimoDelMese: Double;
 
 procedure Sql(const S: string);
@@ -90,6 +92,10 @@ end;
   { indirizzi puliti: i parametri arrivano alle pagine come quelli dopo il "?" }
   Server.Route('/categoria/{c}', '/categoria.psp');
   Server.Route('/prodotto/{id}', '/prodotto.psp');
+  { l'indirizzo ufficiale di un prodotto: /giardino/cesoie-da-potatura. Va per ultimo: vale per
+    qualunque indirizzo di due pezzi che non sia un file o uno dei modelli qui sopra, e la pagina
+    risponde 404 se categoria e prodotto non esistono. }
+  Server.Route('/{cat}/{slug}', '/prodotto.psp');
 
   DB.Prepare(BASE, 'select count(*) as n from categorie');
   if DB.FieldInt('n') = 0 then
@@ -187,4 +193,33 @@ end;
   DB.Prepare(BASE, 'update ordini set creato = :d where stato = :s');
   DB.Param('d', FormatDateTime('yyyy-mm-dd', Now)); DB.Param('s', 'demo');
   DB.Execute;
+
+  { Indirizzi dei prodotti per i motori di ricerca. Ogni prodotto ha uno "slug" ricavato dal nome
+    (unico: se due nomi danno lo stesso, il secondo prende in coda il suo numero) e un indirizzo
+    completo, categoria/slug, che le pagine usano nei collegamenti senza doverlo ricomporre.
+    Una base creata prima di questa colonna viene aggiornata qui. }
+  DB.Prepare(BASE, 'select count(*) as n from pragma_table_info(:t) where name = :c');
+  DB.Param('t', 'prodotti'); DB.Param('c', 'slug');
+  if DB.FieldInt('n') = 0 then
+  begin
+    Sql('alter table prodotti add column slug text');
+    Sql('alter table prodotti add column indirizzo text');
+  end;
+  Sql('create unique index if not exists prodotti_slug on prodotti (slug)');
+  DB.BeginTransaction(BASE);
+  DB.Prepare(BASE, 'select p.id, p.nome, c.slug as cat from prodotti p join categorie c on c.id = p.categoria_id where p.slug is null order by p.id');
+  while not DB.EOF do
+  begin
+    Pezzo := UrlSlug(DB.Field('nome'));
+    if Pezzo = '' then Pezzo := 'prodotto-' + DB.Field('id');
+    Q := DB.Query(BASE, 'select count(*) as n from prodotti where slug = :s');
+    Q.Param('s', Pezzo);
+    if Q.FieldInt('n') > 0 then Pezzo := Pezzo + '-' + DB.Field('id');
+    Q.Close;
+    Q := DB.Query(BASE, 'update prodotti set slug = :s, indirizzo = :i where id = :id');
+    Q.Param('s', Pezzo); Q.Param('i', DB.Field('cat') + '/' + Pezzo); Q.Param('id', DB.FieldInt('id'));
+    Q.Execute;
+    DB.Next;
+  end;
+  DB.Commit(BASE);
 %>

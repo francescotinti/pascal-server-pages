@@ -70,7 +70,7 @@ end;
   </form>
   <div class="griglia">
 <%
-    DB.Prepare(BASE, 'select p.id, p.nome, p.prezzo, ' + PREZZO_ORA + ' as ora from prodotti p where p.categoria_id = :c order by ' +
+    DB.Prepare(BASE, 'select p.id, p.indirizzo, p.nome, p.prezzo, ' + PREZZO_ORA + ' as ora from prodotti p where p.categoria_id = :c order by ' +
       OrdineSql + ' limit :quanti offset :da');
     DB.Param('oggi', Oggi);
     DB.Param('c', IdCat);
@@ -78,7 +78,7 @@ end;
     DB.Param('da', (Pagina - 1) * PER_PAGINA);
     while not DB.EOF do
     begin
-      Scheda(DB.FieldInt('id'), DB.Field('nome'), DB.FieldInt('prezzo'), DB.FieldInt('ora'));
+      Scheda(DB.FieldInt('id'), DB.Field('indirizzo'), DB.Field('nome'), DB.FieldInt('prezzo'), DB.FieldInt('ora'));
       DB.Next;
     end;
 %>

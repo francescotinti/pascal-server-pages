@@ -24,13 +24,13 @@
 <% end else begin %>
   <table class="righe">
 <% for K := 0 to DesN - 1 do begin
-     DB.Prepare(BASE, 'select p.nome, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
+     DB.Prepare(BASE, 'select p.nome, p.indirizzo, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
      DB.Param('oggi', Oggi);
      DB.Param('id', DesId[K]);
      if not DB.EOF then begin %>
     <tr>
-      <td><a href="prodotto/<%= DesId[K] %>"><img src="foto.psp?p=<%= DesId[K] %>&amp;n=1" alt="" width="64" height="64"></a></td>
-      <td><a href="prodotto/<%= DesId[K] %>"><%= H(DB.Field('nome')) %></a></td>
+      <td><a href="<%= H(DoveProdotto(DB.Field('indirizzo'), DesId[K])) %>"><img src="foto.psp?p=<%= DesId[K] %>&amp;n=1" alt="" width="64" height="64"></a></td>
+      <td><a href="<%= H(DoveProdotto(DB.Field('indirizzo'), DesId[K])) %>"><%= H(DB.Field('nome')) %></a></td>
       <td class="num"><%= Euro(DB.FieldInt('ora')) %></td>
       <td>
 <% if DB.FieldInt('giacenza') > 0 then begin %>

@@ -12,6 +12,8 @@ const
 
 var
   Titolo: string;
+  { indirizzo ufficiale della pagina, per i motori di ricerca: se non è vuoto va nella testata }
+  Canonico: string;
   { categorie, caricate dalla testata }
   CatN: Integer;
   CatId: array of Integer;
@@ -24,6 +26,7 @@ var
   { righe del carrello con i dati presi dalla base }
   RigN, Subtotale, PesoTot: Integer;
   RigId, RigQ, RigPrezzo, RigGiac: array of Integer;
+  RigUrl: array of string;
   RigNome: array of string;
   { tariffe di spedizione per la zona del cliente }
   TarN: Integer;
@@ -44,6 +47,16 @@ end;
 function Euro(C: Integer): string;
 begin
   Result := FormatMoney(C, ',', '.') + ' €';
+end;
+
+{ Dove porta il collegamento a un prodotto: all'indirizzo salvato nella base (categoria/nome). Un
+  prodotto che non lo ha ancora (inserito dopo l'avvio da qualcosa che non lo ha calcolato) resta
+  raggiungibile col suo numero. Chi inserisce prodotti deve calcolarlo con UrlSlug, come fa
+  global.psp. }
+function DoveProdotto(const Salvato: string; Id: Integer): string;
+begin
+  if Salvato <> '' then Result := Salvato
+  else Result := 'prodotto/' + IntToStr(Id);
 end;
 
 { 4700 grammi -> "4,7": FormatFloat userebbe il punto. }
@@ -233,16 +246,17 @@ var
 begin
   LeggiCarrello;
   RigN := 0; Subtotale := 0; PesoTot := 0;
-  SetLength(RigId, 0); SetLength(RigQ, 0); SetLength(RigPrezzo, 0); SetLength(RigGiac, 0); SetLength(RigNome, 0);
+  SetLength(RigId, 0); SetLength(RigQ, 0); SetLength(RigPrezzo, 0); SetLength(RigGiac, 0); SetLength(RigNome, 0); SetLength(RigUrl, 0);
   for I := 0 to CarN - 1 do
   begin
-    DB.Prepare(BASE, 'select p.nome, p.peso_g, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
+    DB.Prepare(BASE, 'select p.nome, p.indirizzo, p.peso_g, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id');
     DB.Param('oggi', Oggi);
     DB.Param('id', CarId[I]);
     if not DB.EOF then
     begin
       RigN := RigN + 1;
-      SetLength(RigId, RigN); SetLength(RigQ, RigN); SetLength(RigPrezzo, RigN); SetLength(RigGiac, RigN); SetLength(RigNome, RigN);
+      SetLength(RigId, RigN); SetLength(RigQ, RigN); SetLength(RigPrezzo, RigN); SetLength(RigGiac, RigN); SetLength(RigNome, RigN); SetLength(RigUrl, RigN);
+      RigUrl[RigN - 1] := DoveProdotto(DB.Field('indirizzo'), CarId[I]);
       RigId[RigN - 1] := CarId[I];
       RigQ[RigN - 1] := CarQ[I];
       RigNome[RigN - 1] := DB.Field('nome');
@@ -307,9 +321,9 @@ end;
 
 { ---------- pezzi di pagina ---------- }
 
-procedure Scheda(Id: Integer; const Nome: string; Prezzo, Ora: Integer);
+procedure Scheda(Id: Integer; const Indirizzo, Nome: string; Prezzo, Ora: Integer);
 begin
-  Write('<a class="scheda" href="prodotto/' + IntToStr(Id) + '">');
+  Write('<a class="scheda" href="' + H(DoveProdotto(Indirizzo, Id)) + '">');
   Write('<img src="foto.psp?p=' + IntToStr(Id) + '&amp;n=1" alt="" width="300" height="300" loading="lazy">');
   Write('<span class="nome">' + H(Nome) + '</span>');
   if Ora < Prezzo then

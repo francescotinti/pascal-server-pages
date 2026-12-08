@@ -970,6 +970,7 @@ type
   TScriptResponse = class(TScriptObject)
     procedure Write(const V: Variant);
     procedure Redirect(const URL: string);
+    procedure RedirectPermanent(const URL: string);
     procedure AddHeader(const Name, Value: string);
     procedure Clear;
     procedure Finish;
@@ -1398,6 +1399,20 @@ begin
   CheckHeaderText('Response.Redirect', URL);
   Ctx.Response.StatusCode := 302;
   Ctx.Response.StatusText := 'Found';
+  Ctx.Response.Headers.Values['Location'] := URL;
+  Ctx.Buffer.Clear;
+  Ctx.Ended := True;
+  Ctx.Exec.Stop;
+end;
+
+{ Come Redirect, ma dice a browser e motori di ricerca che l'indirizzo è cambiato per sempre
+  (301): serve quando una pagina ha un indirizzo nuovo e il vecchio deve cedergli il posto. }
+procedure TScriptResponse.RedirectPermanent(const URL: string);
+begin
+  HeadersOpen(Ctx, 'Response.RedirectPermanent');
+  CheckHeaderText('Response.RedirectPermanent', URL);
+  Ctx.Response.StatusCode := 301;
+  Ctx.Response.StatusText := 'Moved Permanently';
   Ctx.Response.Headers.Values['Location'] := URL;
   Ctx.Buffer.Clear;
   Ctx.Ended := True;
@@ -1876,6 +1891,63 @@ begin
     Result := '-' + Result;
 end;
 
+{ Da un nome a un pezzo di indirizzo: UrlSlug('Lampada da tavolo in ottone') =
+  'lampada-da-tavolo-in-ottone'. Minuscole, lettere accentate ridotte alla lettera base, tutto il
+  resto diventa un trattino (mai due di fila, mai in testa o in coda), al più 80 caratteri. Può
+  restituire '' (testo senza lettere né cifre latine): chi chiama deve prevederlo. }
+function ScriptUrlSlug(const S: string): string;
+const
+  { U+00C0..U+00FF: la lettera base di ogni carattere ('' = si salta, es. × e ÷) }
+  Latin1: array[$C0..$FF] of string = (
+    'a', 'a', 'a', 'a', 'a', 'a', 'ae', 'c', 'e', 'e', 'e', 'e', 'i', 'i', 'i', 'i',
+    'd', 'n', 'o', 'o', 'o', 'o', 'o', '', 'o', 'u', 'u', 'u', 'u', 'y', 'th', 'ss',
+    'a', 'a', 'a', 'a', 'a', 'a', 'ae', 'c', 'e', 'e', 'e', 'e', 'i', 'i', 'i', 'i',
+    'd', 'n', 'o', 'o', 'o', 'o', 'o', '', 'o', 'u', 'u', 'u', 'u', 'y', 'th', 'y');
+  { U+0100..U+017F (Latin Extended-A): una lettera per carattere }
+  LatinA = 'aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkklllllll' +
+    'lllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs';
+var
+  I, Code: Integer;
+  Piece: string;
+  Dash: Boolean;
+begin
+  Result := '';
+  Dash := False;
+  I := 1;
+  while (I <= Length(S)) and (Length(Result) < 80) do
+  begin
+    Piece := '';
+    case S[I] of
+      'a'..'z', '0'..'9': Piece := S[I];
+      'A'..'Z': Piece := Chr(Ord(S[I]) + 32);
+      #$C3..#$C5:
+        if (I < Length(S)) and ((Ord(S[I + 1]) and $C0) = $80) then
+        begin
+          Code := ((Ord(S[I]) and $1F) shl 6) or (Ord(S[I + 1]) and $3F);
+          if (Code >= $C0) and (Code <= $FF) then
+            Piece := Latin1[Code]
+          else if (Code >= $100) and (Code - $100 < Length(LatinA)) then
+            Piece := LatinA[Code - $100 + 1];
+          Inc(I);
+        end;
+    end;
+    if Piece <> '' then
+    begin
+      if Dash and (Result <> '') then
+        Result := Result + '-';
+      Dash := False;
+      Result := Result + Piece;
+    end
+    else
+      Dash := True;
+    Inc(I);
+  end;
+  if Length(Result) > 80 then
+    SetLength(Result, 80);
+  while (Result <> '') and (Result[Length(Result)] = '-') do
+    SetLength(Result, Length(Result) - 1);
+end;
+
 { Un importo tenuto in centesimi: FormatMoney(123450, ',', '.') = '1.234,50'. Solo aritmetica
   intera: nelle pagine "/" fra due interi è una divisione intera, e Cents / 100 perderebbe i
   centesimi. }
@@ -2141,6 +2213,7 @@ begin
   Sender.AddDelphiFunction('function RandomNumber(Max: Integer): Integer');
   Sender.AddDelphiFunction('function FormatNumber(X: Double; Decimals: Integer; const DecSep, ThouSep: string): string');
   Sender.AddDelphiFunction('function FormatMoney(Cents: Integer; const DecSep, ThouSep: string): string');
+  Sender.AddDelphiFunction('function UrlSlug(const S: string): string');
   Sender.AddDelphiFunction('function OnlyChars(const S, Allowed: string): Boolean');
   Sender.AddDelphiFunction('function IsDigits(const S: string): Boolean');
   Sender.AddDelphiFunction('function IsEmail(const S: string): Boolean');
@@ -2168,6 +2241,7 @@ begin
   C := Sender.AddClassN(nil, 'TPspResponse');
   C.RegisterMethod('procedure Write(const V: Variant)');
   C.RegisterMethod('procedure Redirect(const URL: string)');
+  C.RegisterMethod('procedure RedirectPermanent(const URL: string)');
   C.RegisterMethod('procedure AddHeader(const Name, Value: string)');
   C.RegisterMethod('procedure Clear');
   C.RegisterMethod('procedure Finish');
@@ -2275,6 +2349,7 @@ begin
   C := Result.Add2(TScriptResponse, 'TPSPRESPONSE');
   C.RegisterMethod(@TScriptResponse.Write, 'WRITE');
   C.RegisterMethod(@TScriptResponse.Redirect, 'REDIRECT');
+  C.RegisterMethod(@TScriptResponse.RedirectPermanent, 'REDIRECTPERMANENT');
   C.RegisterMethod(@TScriptResponse.AddHeader, 'ADDHEADER');
   C.RegisterMethod(@TScriptResponse.Clear, 'CLEAR');
   C.RegisterMethod(@TScriptResponse.Finish, 'FINISH');
@@ -2932,6 +3007,7 @@ begin
     Exec.RegisterDelphiFunction(@ScriptRandomNumber, 'RANDOMNUMBER', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptFormatNumber, 'FORMATNUMBER', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptFormatMoney, 'FORMATMONEY', cdRegister);
+    Exec.RegisterDelphiFunction(@ScriptUrlSlug, 'URLSLUG', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptOnlyChars, 'ONLYCHARS', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptIsDigits, 'ISDIGITS', cdRegister);
     Exec.RegisterDelphiFunction(@ScriptIsEmail, 'ISEMAIL', cdRegister);

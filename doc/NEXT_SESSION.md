@@ -4,8 +4,9 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
 
 1. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
-2. Rimasto dopo il lavoro sulle mancanze dell'emporio: guardare in un browser gli indirizzi puliti del sito
-   (`/prodotto/2`, `/categoria/cucina`: verificati solo con `curl`); provare `--mail=smtp://…` contro un
+2. Rimasto dopo il lavoro sulle mancanze dell'emporio: guardare in un browser gli indirizzi nuovi del sito
+   (`/giardino/cesoie-da-potatura`, `/categoria/cucina`: verificati solo con `curl`); `sitemap.xml` e indirizzi
+   ufficiali assoluti; provare `--mail=smtp://…` contro un
    relay vero (provato solo con un relay finto nei test); posta con autenticazione e TLS, se serve.
 3. Installazione come servizio di sistema su una macchina di prova (serve root), con nginx e HTTPS.
 4. Dati: certificati client verso la base; basi in sola lettura.
@@ -19,6 +20,6 @@ Aggiornato il 2026-12-08. Da confermare con l'utente, in ordine:
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `Route`, `SendMail`, `MailEnabled`), `Session`, `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `Route`, `SendMail`, `MailEnabled`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

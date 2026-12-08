@@ -95,6 +95,7 @@ Un parametro che manca vale `''`.
 |---|---|
 | `Response.Write(x)` | scrive nella pagina |
 | `Response.Redirect('altra.psp')` | manda il browser altrove e termina la pagina |
+| `Response.RedirectPermanent('/nuovo')` | lo stesso, ma per sempre (301): vedi «Indirizzi fatti col nome» |
 | `Response.Finish` | termina la pagina inviando ciò che è stato scritto (in ASP: `Response.End`) |
 | `Response.Flush` | manda subito al browser ciò che è stato scritto finora; la pagina continua |
 | `Response.Clear` | butta via ciò che è stato scritto finora |
@@ -333,6 +334,34 @@ l'indirizzo fosse `prodotto.psp?id=42` (che continua a funzionare). Da sapere:
 - a `/prodotto/42` i collegamenti relativi (`stile.css`, `carrello.psp`) puntano dentro `/prodotto/`: conviene
   mettere `<base href="/">` nella testata oppure scriverli dalla radice (`/stile.css`).
 
+### Indirizzi fatti col nome, per i motori di ricerca
+
+Per avere `/giardino/cesoie-da-potatura` al posto di `/prodotto/24` bastano gli indirizzi con parametri e
+due funzioni:
+
+- `UrlSlug('Cesoie da potatura')` dà `cesoie-da-potatura`: minuscole, lettere accentate ridotte alla lettera
+  base (`Caffè` → `caffe`), tutto il resto un trattino, al più 80 caratteri. Va calcolato **quando si
+  inserisce la riga** e salvato nella base in una colonna con indice unico, non ricalcolato a ogni pagina:
+  così il prodotto si cerca per quella colonna. Due nomi possono dare lo stesso risultato (si aggiunge il
+  numero) e un nome senza lettere latine dà `''`. Se poi il nome cambia l'indirizzo salvato resta quello:
+  per i motori di ricerca è un bene; chi lo vuole cambiare deve rimandare dal vecchio al nuovo.
+- `Response.RedirectPermanent(indirizzo)` è come `Response.Redirect` ma risponde 301: dice ai motori di
+  ricerca che il vecchio indirizzo è sostituito dal nuovo.
+
+```
+<% { global.psp: i modelli più precisi prima, quello generico per ultimo }
+  Server.Route('/prodotto/{id}', '/prodotto.psp');
+  Server.Route('/{cat}/{slug}', '/prodotto.psp');
+%>
+```
+
+La pagina cerca il prodotto per `cat` e `slug`; se è stata chiamata col numero, lo cerca per numero e
+rimanda con `Response.RedirectPermanent` all'indirizzo ufficiale; se non lo trova risponde
+`Response.Status := '404 Not Found'`. Nella testata conviene dichiarare l'indirizzo ufficiale con
+`<link rel="canonical" href="…">`. Un modello generico come `/{cat}/{slug}` cattura ogni indirizzo di due
+pezzi che non sia un file: è la pagina a dover rispondere 404 per quelli che non conosce. Esempio completo:
+`examples/emporio` (`global.psp`, `prodotto.psp`).
+
 ## Codice comune a tutte le pagine
 
 Se nella radice c'è un file `before.psp`, il server lo mette in testa a ogni pagina, come se ciascuna
@@ -428,6 +457,7 @@ sessione nascesse resta valido anche dopo.
   `centesimi / 100`: fra due interi `/` è una divisione intera).
 - **Valori casuali:** `RandomToken` dà 32 cifre esadecimali non prevedibili (codici d'ordine, collegamenti
   di conferma); `RandomNumber(n)` un intero fra 0 e n − 1.
+- **Indirizzi:** `UrlSlug(s)`, vedi «Indirizzi fatti col nome».
 - **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella), `IsDigits(s)`,
   `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`),
   `IsDate('yyyy-mm-dd', s)`.

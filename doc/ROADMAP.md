@@ -91,6 +91,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Più istruzioni SQL aperte insieme (`DB.Query`), ultimo id inserito (`DB.LastId`), importi e numeri con
   la virgola, valori casuali, controlli dei campi, posta (`Server.SendMail`).
 - ✅ Indirizzi con parametri (`Server.Route`) e codice comune a tutte le pagine (`before.psp`).
+- ✅ Indirizzi fatti col nome (`UrlSlug`, `Response.RedirectPermanent`; nell'emporio `/giardino/cesoie-da-potatura`).
+- ⬜ SEO, il resto: `sitemap.xml`, indirizzi ufficiali assoluti (serve sapere schema e nome del sito).
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: risposte JSON, token CSRF monouso, limite di richieste
   per visitatore, sessioni in cookie cifrato o nella base dati.

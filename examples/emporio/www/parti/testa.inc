@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= H(Titolo) %> — Emporio</title>
 <link rel="stylesheet" href="stile.css">
+<% if Canonico <> '' then Write('<link rel="canonical" href="' + H(Canonico) + '">'); %>
 </head>
 <body>
 <header class="testata">
