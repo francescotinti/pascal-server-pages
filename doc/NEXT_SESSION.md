@@ -6,6 +6,12 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    Prossimi passi, in ordine:
+   - **da decidere con l'utente**: un JPEG oltre 24 milioni di punti qui è rifiutato, nella versione
+     per Free Pascal passa fino a 50 (i telefoni recenti scattano a 48–50): la stessa foto è salvata
+     da un server e rifiutata dall'altro, e `confronta.sh` non lo vede (immagini di prova piccole).
+     Vie: alzare il tetto a 50 (200 MB per riduzione: serve un limite alle riduzioni insieme),
+     decodificare già ridotto con libjpeg (`scale_denom`) al posto di libgd per i soli JPEG, o
+     lasciare e scriverlo nel manuale;
    - controller e viste (la bottega);
    - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
