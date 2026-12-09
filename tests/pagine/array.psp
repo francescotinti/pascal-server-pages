@@ -1,0 +1,53 @@
+<%!
+type
+  TVoce = record
+    Nome: string;
+    Prezzo: Double;
+    Quantita: Integer;
+  end;
+var
+  Voci: array of TVoce;
+  Numeri: array of Integer;
+  Nomi: array of string;
+  Giro: Integer;
+  Totale: Double;
+  Copia: TVoce;
+
+procedure Aggiungi(const Nome: string; Prezzo: Double; Quantita: Integer);
+begin
+  SetLength(Voci, Length(Voci) + 1);
+  Voci[Length(Voci) - 1].Nome := Nome;
+  Voci[Length(Voci) - 1].Prezzo := Prezzo;
+  Voci[Length(Voci) - 1].Quantita := Quantita;
+end;
+%><pre>
+<%
+  Riga('vuoto', IntToStr(Length(Numeri)) + ' ' + IntToStr(High(Numeri)));
+  SetLength(Numeri, 5);
+  for Giro := 0 to High(Numeri) do Numeri[Giro] := Giro * Giro;
+  Write('quadrati =');
+  for Giro := Low(Numeri) to High(Numeri) do Write(' ' + IntToStr(Numeri[Giro]));
+  Write(#10);
+  SetLength(Numeri, 2);
+  Riga('accorciato', IntToStr(Length(Numeri)) + ' ' + IntToStr(Numeri[1]));
+  SetLength(Nomi, 2);
+  Nomi[0] := 'primo';
+  Nomi[1] := 'secondo';
+  SetLength(Nomi, 3);
+  Riga('nomi', Nomi[0] + ',' + Nomi[1] + ',[' + Nomi[2] + ']');
+
+  Aggiungi('Caffè', 1.2, 2);
+  Aggiungi('Tè <verde>', 2.5, 1);
+  Aggiungi('Cornetto', 1.5, 3);
+  Totale := 0;
+  for Giro := 0 to Length(Voci) - 1 do
+  begin
+    Totale := Totale + Voci[Giro].Prezzo * Voci[Giro].Quantita;
+    Riga(Html(Voci[Giro].Nome), FloatToStr(Voci[Giro].Prezzo) + ' x ' + IntToStr(Voci[Giro].Quantita));
+  end;
+  Riga('totale', FloatToStr(Totale));
+  Copia := Voci[0];
+  Copia.Nome := 'Altro';
+  Riga('copia', Copia.Nome + ' ' + Voci[0].Nome);
+%>
+</pre>

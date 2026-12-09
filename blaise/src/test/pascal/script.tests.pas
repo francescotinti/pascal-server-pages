@@ -37,6 +37,7 @@ type
     procedure RecursionAndForward;
     procedure Constants;
     procedure DynamicArrays;
+    procedure Records;
     procedure TryExceptAndFinally;
     procedure Comments;
     procedure HostObjects;
@@ -299,6 +300,32 @@ begin
     + 'Griglia[1][2] := 7; Write(Griglia[1][2]) end.'));
 end;
 
+procedure TScriptTests.Records;
+begin
+  AssertEquals('Ada 36|0', Run('type TPersona = record Nome: string; Anni: Integer; end; var Una, Vuota: TPersona; '
+    + 'begin Una.Nome := ''Ada''; Una.Anni := 36; Write(Una.Nome + '' ''); Write(Una.Anni); Write(''|'' + Vuota.Nome); '
+    + 'Write(Vuota.Anni) end.'));
+  { assegnare un record lo copia }
+  AssertEquals('1 2', Run('type TPunto = record X, Y: Integer end; var Primo, Secondo: TPunto; begin Primo.X := 1; '
+    + 'Secondo := Primo; Secondo.X := 2; Write(Primo.X); Write('' ''); Write(Secondo.X) end.'));
+  AssertEquals('Caffè=1.2 Tè=2.5 ', Run('type TVoce = record Nome: string; Prezzo: Double; end; var Voci: array of TVoce; '
+    + 'Giro: Integer; procedure Aggiungi(const Nome: string; Prezzo: Double); begin SetLength(Voci, Length(Voci) + 1); '
+    + 'Voci[Length(Voci) - 1].Nome := Nome; Voci[Length(Voci) - 1].Prezzo := Prezzo end; '
+    + 'begin Aggiungi(''Caffè'', 1.2); Aggiungi(''Tè'', 2.5); for Giro := 0 to High(Voci) do begin '
+    + 'Write(Voci[Giro].Nome + ''=''); Write(Voci[Giro].Prezzo); Write('' '') end end.'));
+  { record dentro record, per parametro e come risultato }
+  AssertEquals('3 4 7|0', Run('type TPunto = record X, Y: Integer end; TLinea = record Da, A: TPunto end; '
+    + 'function Punto(X, Y: Integer): TPunto; begin Result.X := X; Result.Y := Y end; '
+    + 'procedure Azzera(Dato: TPunto); begin Dato.X := 0 end; '
+    + 'procedure AzzeraDavvero(var Dato: TPunto); begin Dato.X := 0 end; '
+    + 'var Linea: TLinea; begin Linea.A := Punto(3, 4); Write(Linea.A.X); Write('' ''); Write(Linea.A.Y); '
+    + 'Write('' ''); Write(Punto(7, 8).X); Azzera(Linea.A); AzzeraDavvero(Linea.A); Write(''|''); Write(Linea.A.X) end.'));
+  AssertEquals('5', Run('type TNumero = Integer; var Conto: TNumero; begin Conto := 5; Write(Conto) end.'));
+  AssertEquals('C 1:70 il record non ha il campo «z»', ErrorOf('type TPunto = record X, Y: Integer end; var Dato: TPunto; begin Dato.Z := 1 end.'));
+  AssertEquals('R', Copy(ErrorOf('type TUno = record X: Integer end; TDue = record X: Integer end; var Primo: TUno; '
+    + 'Secondo: TDue; begin Primo := Secondo end.'), 0, 1));
+end;
+
 procedure TScriptTests.TryExceptAndFinally;
 begin
   AssertEquals('prima preso dopo', Run('begin Write(''prima ''); try Write(StrToInt(''x'')); Write(''mai'') except Write(''preso'') end; '
@@ -384,12 +411,14 @@ end;
 
 procedure TScriptTests.RuntimeErrors;
 begin
-  AssertEquals('R 1:15 divisione per zero', ErrorOf('begin Write(1 div 0) end.'));
-  AssertEquals('R 1:15 divisione per zero', ErrorOf('begin Write(1 / 0) end.'));
-  AssertEquals('R 2:9 «12x» non è un numero intero', ErrorOf('begin' + Chr(10) + '  Write(StrToInt(''12x''))' + Chr(10) + 'end.'));
-  AssertEquals('R 1:71 indice 3 fuori dall''array (lungo 2)', ErrorOf('var Numeri: array of Integer; begin SetLength(Numeri, 2); '
+  { la posizione è l'inizio dell'istruzione, anche dopo il ritorno da una funzione }
+  AssertEquals('R 1:63 divisione per zero', ErrorOf('function Uno: Integer; begin Result := 1 end; begin Write(1); Write(Uno div 0) end.'));
+  AssertEquals('R 1:7 divisione per zero', ErrorOf('begin Write(1 div 0) end.'));
+  AssertEquals('R 1:7 divisione per zero', ErrorOf('begin Write(1 / 0) end.'));
+  AssertEquals('R 2:3 «12x» non è un numero intero', ErrorOf('begin' + Chr(10) + '  Write(StrToInt(''12x''))' + Chr(10) + 'end.'));
+  AssertEquals('R 1:59 indice 3 fuori dall''array (lungo 2)', ErrorOf('var Numeri: array of Integer; begin SetLength(Numeri, 2); '
     + 'Write(Numeri[3]) end.'));
-  AssertEquals('R 1:53 posizione 5 fuori dalla stringa (lunga 3)', ErrorOf('var Testo: string; begin Testo := ''abc''; '
+  AssertEquals('R 1:42 posizione 5 fuori dalla stringa (lunga 3)', ErrorOf('var Testo: string; begin Testo := ''abc''; '
     + 'Write(Testo[5]) end.'));
   AssertEquals('R 1:7 rifiutato dall''ospite', ErrorOf('begin Fake.Fail end.'));
 end;
@@ -399,11 +428,11 @@ begin
   AssertEquals('R 1:27 tipo non compatibile: atteso intero, trovato stringa', ErrorOf('var Conto: Integer; begin Conto := ''testo'' end.'));
   AssertEquals('R 1:27 tipo non compatibile: atteso intero, trovato reale', ErrorOf('var Conto: Integer; begin Conto := 1.5 end.'));
   AssertEquals('R 1:26 tipo non compatibile: atteso stringa, trovato intero', ErrorOf('var Testo: string; begin Testo := 5 end.'));
-  AssertEquals('R 1:17 non si possono sommare stringa e intero', ErrorOf('begin Write(''a'' + 1) end.'));
-  AssertEquals('R 1:10 atteso un booleano, trovato intero', ErrorOf('begin if 1 then Write(1) end.'));
-  AssertEquals('R 1:58 tipo non compatibile: atteso intero, trovato stringa', ErrorOf('procedure Vuole(Numero: Integer); begin end; '
+  AssertEquals('R 1:7 non si possono sommare stringa e intero', ErrorOf('begin Write(''a'' + 1) end.'));
+  AssertEquals('R 1:7 atteso un booleano, trovato intero', ErrorOf('begin if 1 then Write(1) end.'));
+  AssertEquals('R 1:52 tipo non compatibile: atteso intero, trovato stringa', ErrorOf('procedure Vuole(Numero: Integer); begin end; '
     + 'begin Vuole(''testo'') end.'));
-  AssertEquals('R 1:16 atteso un intero, trovato stringa', ErrorOf('begin IntToStr(''a'') end.'));
+  AssertEquals('R 1:7 atteso un intero, trovato stringa', ErrorOf('begin IntToStr(''a'') end.'));
 end;
 
 procedure TScriptTests.Limits;

@@ -2,11 +2,17 @@
 
 Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 
-1. **Versione per Blaise** (`blaise/`, cominciata il 2026-12-09; stato e mancanze in `blaise/README.md`).
-   Prima di proseguire l'utente deve scegliere come eseguire le pagine: viste compilate nel programma
-   oppure un interprete nuovo. Poi, in ordine: corpo delle richieste (POST), cookie e sessioni; SQLite
-   attraverso `libsqlite3`; oggetti delle pagine; controller e viste. Da guardare anche che cosa si può
-   prendere da https://github.com/graemeg/blaise-microservice-demo oltre al server a fibre già usato.
+1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). Le pagine
+   girano con l'interprete scritto lì (`pspscript.pas`). Prossimi passi, in ordine:
+   - un nostro strato HTTP sopra `Net.Tcp` al posto di `THttpFiberServer`: corpo delle richieste (POST),
+     cookie, query string com'è arrivata, risposta in un solo invio, chiusura giusta per HTTP/1.0; e
+     vedere se la crescita di memoria per connessione resta (se resta è in `Net.Tcp` o nelle fibre);
+   - sessioni e token dei moduli; `Application`;
+   - SQLite attraverso `libsqlite3` e l'oggetto `DB`;
+   - le funzioni di utilità che mancano (`FormatNumber`, `FormatMoney`, `UrlSlug`, …), `global.psp`;
+   - controller e viste.
+   Da proporre all'utente: segnalare a chi mantiene Blaise i due difetti del server HTTP (memoria per
+   connessione, due invii per risposta).
 2. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 3. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata

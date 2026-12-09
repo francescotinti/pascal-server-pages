@@ -1,0 +1,12 @@
+<pre>
+<%
+  Riga('data', FormatDateTime('dd"/"mm"/"yyyy', 45000));
+  Riga('ora', FormatDateTime('hh":"nn":"ss', 45000.75));
+  Riga('insieme', FormatDateTime('d"."m"."yy h"."n"."s', 36526.5078125));
+  Riga('nomi', FormatDateTime('dddd d mmmm yyyy, ddd mmm', 45000));
+  Riga('minuti', FormatDateTime('hh:mm', 45000.26041666667) + ' ' + FormatDateTime('mm', 45000.26041666667));
+  Riga('dodici', FormatDateTime('h am/pm', 45000.75) + ' ' + FormatDateTime('hh a/p', 45000.25));
+  Riga('bisestile', FormatDateTime('dd"/"mm"/"yyyy', 45351));
+  Riga('oggi', IntToStr(Length(FormatDateTime('yyyy', Now))) + ' ' + IntToStr(Length(FormatDateTime('yyyy', Date))));
+%>
+</pre>

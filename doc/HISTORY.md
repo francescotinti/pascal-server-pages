@@ -2,6 +2,34 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: l'interprete delle pagine
+
+- Scelta dell'utente fra viste compilate e interprete: **«Procedi scrivendo l'interprete»**.
+- **`pspscript.pas`**: lessico, grammatica a discesa ricorsiva, albero eseguito per visita. Variabili
+  risolte a caselle quando si legge; `Exit`/`Break`/`Continue` con un segnale, senza eccezioni; l'albero
+  non cambia eseguendo, quindi sta in cache e serve più richieste insieme (il conteggio dei riferimenti
+  di Blaise è atomico: verificato nella sua documentazione). Ha compilato al primo tentativo.
+- **Scostamenti dal piano**: i record e la sezione `type` erano rimandati, ma la home del sito d'esempio
+  li usa: fatti subito. `and`/`or` valutano tutti e due gli operandi, come Pascal Script (che di suo non
+  fa corto circuito), non come diceva il piano. La posizione di un errore d'esecuzione è l'inizio
+  dell'istruzione, perché così la dà Pascal Script.
+- **Differenza voluta**: `/` fra interi dà un reale. Pascal Script fa la divisione intera (già scritto
+  nel manuale, col consiglio di usare un operando reale): non si è copiato il difetto.
+- **`pspengine.pas`**: inclusioni dentro la radice, `before.psp`, cache per data e misura di ogni file
+  coinvolto, `Request`/`Response`/`Server` in parte; ciò che manca dà un errore che lo dice.
+  **`pspformat.pas`**: `Now`, `Date`, `FormatDateTime` (la `404.psp` del sito d'esempio li usa).
+- **Stack**: le fibre del server hanno 64 KB; ogni pagina gira in una fibra sua da 4 MB. Provato dal
+  vivo con pagine che superano ogni limite (5000 chiamate, 5000 parentesi, catena di 5000 somme): errore
+  di limite, il server resta in piedi.
+- **`confronta.sh`**: 23 indirizzi chiesti ai due server, stesso stato e stesso corpo byte per byte. Ha
+  trovato da solo le differenze vere: `Inc(X, N)` che Pascal Script rifiuta, `IntToStr(Abs(-9))` che in
+  Pascal Script dà una stringa vuota, la divisione fra interi, `am/pm` che segue le maiuscole del formato.
+- **Misure**: `www/index.psp` circa 20 000 richieste al secondo con una connessione per richiesta (Free
+  Pascal sulla stessa pagina: 18 400). 68 test.
+- **Difetti trovati nel server HTTP di Blaise** (anche con un programma minimo): memoria che cresce a ogni
+  connessione chiusa (300–800 byte), 40 ms sulle connessioni persistenti (due invii per risposta),
+  `keep-alive` risposto a HTTP/1.0. Dettagli in `blaise/README.md`.
+
 ## 2026-12-09 — comincia la versione per Blaise (`blaise/`)
 
 - Deciso dall'utente: due versioni, una per Free Pascal e una per Blaise, anche se costa il doppio.

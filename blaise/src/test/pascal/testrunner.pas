@@ -7,7 +7,8 @@ uses
   Translate.Tests,
   Paths.Tests,
   RateLimit.Tests,
-  Script.Tests;
+  Script.Tests,
+  Engine.Tests;
 
 begin
   Halt(RunAll());

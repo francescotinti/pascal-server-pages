@@ -1,0 +1,17 @@
+<%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Response.AddHeader('X-Prova', 'valore di prova');
+  Riga('nome', Request.QueryString('nome'));
+  Riga('manca', '[' + Request.QueryString('manca') + ']');
+  Riga('codificato', Request.QueryString('testo'));
+  Riga('metodo', Request.ServerVariables('REQUEST_METHOD'));
+  Riga('percorso', Request.ServerVariables('PATH_INFO'));
+  Riga('intestazione', Request.ServerVariables('HTTP_X_CHIESTO'));
+  Riga('html', Server.HTMLEncode('<a href="x">&</a>'));
+  Riga('url', Server.URLEncode('a b&c=d/è~-_.'));
+  Riga('urldecode', Server.URLDecode('a+b%26c%3Dd'));
+  Riga('tipo', Response.ContentType);
+  Riga('stato', Response.Status);
+  Riga('impronta', Server.TokenHash('abc'));
+  Riga('token', IntToStr(Length(Server.RandomToken)));
+%>

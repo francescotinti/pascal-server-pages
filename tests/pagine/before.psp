@@ -1,0 +1,12 @@
+<%!
+{ Codice comune alle pagine di confronto: è messo in testa a ognuna. }
+function Html(const Testo: string): string;
+begin
+  Result := Server.HTMLEncode(Testo);
+end;
+
+procedure Riga(const Nome, Valore: string);
+begin
+  Write(Nome + ' = ' + Valore + #10);
+end;
+%>

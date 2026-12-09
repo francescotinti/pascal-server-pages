@@ -86,6 +86,12 @@ jobs:
         run: |
           examples/scheletro/build.sh
           examples/scheletro/prova.sh
+      - name: Blaise e PasBuild
+        run: blaise/toolchain.sh
+      - name: Stessa pagina, stesso risultato dai due server (Free Pascal e Blaise)
+        run: |
+          blaise/build.sh compile
+          blaise/confronta.sh
 
   blaise:
     # La versione per Blaise: strumenti alle versioni fissate in blaise/toolchain.version.

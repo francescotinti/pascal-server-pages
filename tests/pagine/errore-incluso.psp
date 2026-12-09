@@ -1,0 +1,3 @@
+<%! var Numero: Integer; %>
+<% Numero := 0; %>
+<!--#include file="parti/rotta.inc"-->

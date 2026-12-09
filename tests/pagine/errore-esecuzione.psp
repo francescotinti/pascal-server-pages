@@ -1,0 +1,6 @@
+<%! var Numero: Integer; %>
+<p>prima</p>
+<%
+  Numero := 0;
+  Numero := 10 div Numero;
+%>

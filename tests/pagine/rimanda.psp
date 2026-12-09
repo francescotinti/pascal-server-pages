@@ -1,0 +1,3 @@
+prima
+<% Response.Redirect('/costrutti.psp?da=rimanda'); %>
+dopo

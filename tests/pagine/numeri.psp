@@ -1,0 +1,29 @@
+<%!
+var
+  Intero: Integer;
+  Reale, Altro: Double;
+%><pre>
+<%
+  Riga('precedenze', IntToStr(2 + 3 * 4) + ' ' + IntToStr((2 + 3) * 4) + ' ' + IntToStr(-2 - 3) + ' ' + IntToStr(10 - 4 - 3));
+  Riga('div mod', IntToStr(17 div 5) + ' ' + IntToStr(17 mod 5) + ' ' + IntToStr(-17 div 5) + ' ' + IntToStr(-17 mod 5));
+  Riga('bit', IntToStr($FF) + ' ' + IntToStr(1 shl 10) + ' ' + IntToStr(1024 shr 3) + ' ' + IntToStr(12 and 10) + ' ' +
+    IntToStr(12 or 3) + ' ' + IntToStr(12 xor 10));
+  Intero := 7;
+  Inc(Intero);
+  Intero := Intero + 10 - 3;
+  Dec(Intero);
+  Riga('inc dec', IntToStr(Intero));
+  Riga('abs', FloatToStr(Abs(-9)) + ' ' + FloatToStr(Abs(9.5)));
+  Reale := 7;
+  Reale := Reale / 2;
+  Riga('reale', FloatToStr(Reale) + ' ' + FloatToStr(1.0 / 4) + ' ' + FloatToStr(0.1 + 0.2) + ' ' + FloatToStr(10.0 / 4 * 2));
+  Riga('terzo', FloatToStr(1.0 / 3) + ' ' + FloatToStr(2.0 / 3) + ' ' + FloatToStr(100.0 / 3));
+  Riga('arrotonda', IntToStr(Round(2.5)) + ' ' + IntToStr(Round(3.5)) + ' ' + IntToStr(Round(-2.5)) + ' ' +
+    IntToStr(Round(2.4999)) + ' ' + IntToStr(Trunc(2.99)) + ' ' + IntToStr(Trunc(-2.99)));
+  Altro := StrToFloat('12.75');
+  Riga('strtofloat', FloatToStr(Altro * 2) + ' ' + FloatToStr(Abs(-1.5)));
+  Riga('grandi', FloatToStr(123456789.125) + ' ' + FloatToStr(1000000) + ' ' + FloatToStr(0.001) + ' ' + FloatToStr(-0.5));
+  if (Reale > 3) and (Reale < 4) and (Reale = 3.5) and (2 >= 2.0) then Riga('confronti', 'giusti') else Riga('confronti', 'sbagliati');
+%>
+<%= Reale %> <%= 1.2 %> <%= 2.5 + 1.5 %> <%= Intero * 1000000 %>
+</pre>

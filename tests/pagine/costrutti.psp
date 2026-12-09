@@ -1,0 +1,103 @@
+<%!
+const
+  Limite = 5;
+var
+  Giro, Somma: Integer;
+  Testo: string;
+
+function Fattoriale(Numero: Integer): Integer;
+begin
+  if Numero <= 1 then
+    Result := 1
+  else
+    Result := Numero * Fattoriale(Numero - 1);
+end;
+
+function Dispari(Numero: Integer): Boolean; forward;
+
+function Pari(Numero: Integer): Boolean;
+begin
+  if Numero = 0 then Result := True else Result := Dispari(Numero - 1);
+end;
+
+function Dispari(Numero: Integer): Boolean;
+begin
+  if Numero = 0 then Result := False else Result := Pari(Numero - 1);
+end;
+
+procedure Scambia(var Primo, Secondo: Integer);
+var
+  Appoggio: Integer;
+begin
+  Appoggio := Primo;
+  Primo := Secondo;
+  Secondo := Appoggio;
+end;
+
+function Nome(Numero: Integer): string;
+begin
+  case Numero of
+    1: Result := 'uno';
+    2, 3: Result := 'pochi';
+    4..9: Result := 'molti';
+  else
+    Result := 'troppi';
+  end;
+end;
+
+function Primo(Fino: Integer): Integer;
+var
+  Conto: Integer;
+begin
+  Result := -1;
+  for Conto := 1 to Fino do
+  begin
+    if Conto mod 7 = 0 then
+    begin
+      Result := Conto;
+      Exit;
+    end;
+  end;
+end;
+%><pre>
+<%
+  for Giro := 1 to Limite do Write(Giro);
+  Write(' ');
+  for Giro := Limite downto 1 do Write(Giro);
+  Write(#10);
+
+  Somma := 0;
+  Giro := 0;
+  while Giro < 10 do
+  begin
+    Inc(Giro);
+    if Giro = 3 then Continue;
+    if Giro = 8 then Break;
+    Somma := Somma + Giro;
+  end;
+  Riga('somma', IntToStr(Somma));
+
+  Giro := 3;
+  Testo := '';
+  repeat
+    Testo := Testo + IntToStr(Giro);
+    Dec(Giro);
+  until Giro = 0;
+  Riga('repeat', Testo);
+
+  Riga('fattoriale', IntToStr(Fattoriale(10)));
+  if Pari(10) and not Pari(7) then Riga('pari', 'giusto') else Riga('pari', 'sbagliato');
+
+  Giro := 1;
+  Somma := 2;
+  Scambia(Giro, Somma);
+  Riga('scambia', IntToStr(Giro) + ' ' + IntToStr(Somma));
+
+  Riga('case', Nome(1) + ' ' + Nome(3) + ' ' + Nome(7) + ' ' + Nome(40));
+  Riga('exit', IntToStr(Primo(30)) + ' ' + IntToStr(Primo(5)));
+%>
+<% if Somma > 0 then begin %>ramo vero<% end else begin %>ramo falso<% end; %>
+<% for Giro := 1 to 3 do begin %>
+  riga <%= Giro %>
+<% end; %>
+</pre>

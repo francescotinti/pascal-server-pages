@@ -49,8 +49,8 @@ Per cominciare un sito proprio c'è [`examples/scheletro`](examples/scheletro): 
 controller e viste, da copiare e compilare.
 
 In [`blaise/`](blaise) è cominciata una seconda versione, scritta per il compilatore
-[Blaise](https://github.com/graemeg/blaise) e compilata con PasBuild: per ora traduce le pagine e serve i
-file statici.
+[Blaise](https://github.com/graemeg/blaise) e compilata con PasBuild: esegue le pagine con un interprete
+suo e dà lo stesso risultato sulle pagine di confronto; moduli, sessioni e dati non ci sono ancora.
 
 ## Compilare e provare
 

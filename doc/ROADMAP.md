@@ -128,9 +128,10 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Scheletro di progetto (`examples/scheletro/`) da cui partire per un sito con controller e viste.
 - ⬜ PasBuild: provato su una copia della bottega (compila e funziona senza correzioni); da decidere se
   offrire un `project.xml` e il motore come dipendenza.
-- 🔄 Versione per Blaise in `blaise/`, compilata e provata con PasBuild: portati traduttore, percorsi,
-  parole d'ordine, limite ai tentativi; il server serve i file statici. Mancano l'esecuzione delle pagine
-  (scelta da fare), POST, sessioni, dati, controller (`blaise/README.md`).
+- 🔄 Versione per Blaise in `blaise/`, compilata e provata con PasBuild: le pagine sono eseguite da un
+  interprete scritto lì, con lo stesso risultato della versione per Free Pascal sulle pagine di
+  `tests/pagine` (`blaise/confronta.sh`). Mancano POST, cookie, sessioni, dati, controller
+  (`blaise/README.md`).
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).

@@ -1,0 +1,18 @@
+<%!
+var
+  Traccia: string;
+
+function Segna(const Nome: string; Esito: Boolean): Boolean;
+begin
+  Traccia := Traccia + Nome;
+  Result := Esito;
+end;
+%><pre>
+<%
+  Traccia := '';
+  if Segna('a', False) and Segna('b', True) then Traccia := Traccia + '!';
+  if Segna('c', True) or Segna('d', False) then Traccia := Traccia + '!';
+  Riga('traccia', Traccia);
+  Write(True and False); Write(' '); Write(True or False); Write(' '); Write(not True); Write(' '); Write(True xor False);
+%>
+</pre>

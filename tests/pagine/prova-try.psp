@@ -1,0 +1,40 @@
+<%!
+var
+  Numero: Integer;
+
+function Sicuro(const Testo: string): Integer;
+begin
+  try
+    Result := StrToInt(Testo);
+  except
+    Result := -1;
+  end;
+end;
+
+procedure ConFinale;
+begin
+  try
+    Write('corpo ');
+    Exit;
+  finally
+    Write('finale ');
+  end;
+end;
+%><pre>
+<%
+  Riga('sicuro', IntToStr(Sicuro('12')) + ' ' + IntToStr(Sicuro('dodici')));
+  ConFinale;
+  Write(#10);
+  Numero := 0;
+  try
+    try
+      Numero := 10 div Numero;
+      Write('mai');
+    finally
+      Write('interno ');
+    end;
+  except
+    Write('preso');
+  end;
+%>
+</pre>

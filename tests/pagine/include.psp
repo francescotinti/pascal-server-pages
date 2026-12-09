@@ -1,0 +1,3 @@
+<%! var Titolo: string; %><% Titolo := 'Inclusioni'; %><!--#include file="parti/testa.inc"-->
+corpo
+<!--#include virtual="/parti/piede.inc"-->

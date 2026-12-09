@@ -1,5 +1,6 @@
 #!/bin/bash
-# Avvia il server per Blaise sul sito d'esempio (../www) e controlla ciò che oggi fa.
+# Avvia il server per Blaise sul sito d'esempio (../www) e controlla ciò che oggi fa: file statici,
+# divieti, pagine eseguite dall'interprete, errori con la loro posizione, limiti.
 # Ultima riga attesa: TUTTO OK.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PSPD="${PSPD_BLAISE:-$HERE/target/pspd}"
@@ -15,8 +16,15 @@ stato() { curl -s -o /dev/null -w '%{http_code}' --path-as-is "$U/$1"; }
 ok "file statico: identico all originale, col suo tipo" 'curl -s "$U/stile.css" | cmp -s - "$HERE/../www/stile.css" && curl -s -o /dev/null -D - "$U/stile.css" | grep -qi "content-type: text/css; charset=utf-8"'
 ok "ciò che non si serve: inclusi, codice d avvio, nascosti, fuori dalla radice" '[ "$(stato parti/testa.inc)" = 404 ] && [ "$(stato global.psp)" = 404 ] && [ "$(stato .env)" = 404 ] && [ "$(stato ../README.md)" = 404 ] && [ "$(stato manca.css)" = 404 ]'
 ok "solo GET e HEAD" '[ "$(curl -s -o /dev/null -w "%{http_code}" -d a=1 "$U/stile.css")" = 405 ]'
-ok "una pagina è riconosciuta e tradotta, non ancora eseguita" '[ "$(stato saluto.psp)" = 501 ] && curl -s "$U/saluto.psp" | grep -q "^begin$" && curl -s "$U/saluto.psp" | grep -q "Write("'
-ok "molte richieste insieme" 'seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/stile.css" | sort | uniq -c | grep -q "200 200"'
+ok "la pagina d esempio è eseguita: record, array, ciclo, numeri reali" '[ "$(stato index.psp)" = 200 ] && curl -s "$U/index.psp" | grep -q "<td>3</td><td>Cornetto</td><td>1.5</td>" && curl -s "$U/index.psp" | grep -q "Totale: 5.2 — sopra i 5 euro"'
+ok "la cartella dà la sua index.psp" 'curl -s "$U/" | grep -q "Pascal Server Pages — è così"'
+ok "il testo fuori dal codice è protetto dove serve" 'curl -s "$U/index.psp" | grep -q "Tè &lt;verde&gt; &amp; limone"'
+ok "indirizzo che non c è: la 404.psp del sito, con inclusioni e data" '[ "$(stato non-esiste.psp)" = 404 ] && curl -s "$U/non-esiste.psp" | grep -q "<code>/non-esiste.psp</code>" && curl -s "$U/non-esiste.psp" | grep -q -E "Pagina generata il [0-9]{2}/[0-9]{2}/[0-9]{4} alle [0-9:]{8}"'
+ok "errore di compilazione: 500 con file, riga e colonna" '[ "$(stato prove/errore-compilazione.psp)" = 500 ] && curl -s "$U/prove/errore-compilazione.psp" | grep -q "prove/errore-compilazione.psp(2,12): errore di compilazione"'
+ok "errore di esecuzione: 500 con file, riga e colonna" 'curl -s "$U/prove/errore-esecuzione.psp" | grep -q "prove/errore-esecuzione.psp(5,6): errore di esecuzione"'
+ok "ciclo infinito: fermato dal limite, e il server continua" 'curl -s "$U/prove/ciclo-infinito.psp" | grep -q "errore di limite" && [ "$(stato index.psp)" = 200 ]'
+ok "ciò che manca ancora lo dice: sessioni" 'curl -s "$U/saluto.psp" | grep -q "Session non c.*ancora in questa versione"'
+ok "molte richieste insieme, file e pagine" 'seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/stile.css" | sort | uniq -c | grep -q "200 200" && seq 300 | xargs -P 30 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/index.psp" | sort | uniq -c | grep -q "300 200"'
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI

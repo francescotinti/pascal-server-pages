@@ -1,0 +1,814 @@
+{ Il motore delle pagine per la versione Blaise: traduce la pagina (psptranslate), la fa leggere
+  all'interprete (pspscript), tiene il risultato in cache finché nessuno dei file coinvolti
+  cambia, e la esegue con gli oggetti Request, Response e Server della richiesta.
+
+  Di questi oggetti c'è per ora una parte (elenco in blaise/README.md): un membro che la
+  versione per Free Pascal ha e questa non ancora dà un errore che lo dice chiaramente.
+  Session, Application e DB non ci sono ancora. }
+unit pspengine;
+
+interface
+
+uses
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.sync, psptranslate, psppaths,
+  pspscript, psppassword, pspratelimit, pspformat;
+
+const
+  PspMaxIncludeBytes = 1048576;
+  PspDefaultContentType = 'text/html; charset=utf-8';
+
+type
+  { Ciò che il motore deve sapere della richiesta. }
+  TPspPageRequest = class
+  public
+    Method, Path: string;
+    Query: TOrderedDictionary<string, string>;
+    { una riga per intestazione: «Nome: valore» }
+    Headers: TList<String>;
+    constructor Create;
+    function Header(const Name: string): string;
+  end;
+
+  { Ciò che la pagina produce. }
+  TPspPageResponse = class
+  public
+    StatusCode: Int;
+    StatusText: string;
+    ContentType: string;
+    HeaderNames, HeaderValues: TList<String>;
+    Body: string;
+    constructor Create;
+  end;
+
+  TPspFileStamp = record
+    Millis, Size: Int64;
+  end;
+
+  { Una pagina letta e controllata, con i file da cui dipende. }
+  TPspCachedPage = class
+  public
+    Code: TPspCode;
+    Translation: TPspTranslation;
+    UsesPrelude: Boolean;
+    FileNames: TList<String>;
+    Stamps: TList<TPspFileStamp>;
+  end;
+
+  TPspEngine = class
+  private
+    FRoot: string;
+    FLock: TFiberMutex;
+    FPages: TOrderedDictionary<string, TPspCachedPage>;
+    FRateLimiter: TPspRateLimiter;
+    function ShownName(const FileName: string): string;
+    function IsFresh(Page: TPspCachedPage; UsesPrelude: Boolean): Boolean;
+    function Load(const FileName: string; Host: TPspHost): TPspCachedPage;
+  public
+    MaxSteps: Int64;
+    MaxOutput: Int;
+    { Per i test: quante volte una pagina è stata tradotta e letta (non presa dalla cache). }
+    Compilations: Int;
+    { Root è la radice del sito, come percorso reale; '' confina le inclusioni… a nulla. }
+    constructor Create(const Root: string);
+    { Esegue la pagina FileName (percorso reale) e riempie Response. Solleva EPspError. }
+    procedure Render(const FileName: string; Request: TPspPageRequest; Response: TPspPageResponse);
+    property RateLimiter: TPspRateLimiter read FRateLimiter;
+    property Root: string read FRoot;
+  end;
+
+function PspUrlEncode(const Text: string): string;
+function PspUrlDecode(const Text: string): string;
+
+implementation
+
+{ ------------------------------------------------------------------ utilità }
+
+function PspUrlEncode(const Text: string): string;
+const
+  HexDigits = '0123456789ABCDEF';
+var
+  Builder: TStringBuilder;
+  Position, Code: Int;
+begin
+  Builder := TStringBuilder.Create();
+  for Position := 0 to Length(Text) - 1 do
+  begin
+    Code := Text[Position];
+    if ((Code >= 65) and (Code <= 90)) or ((Code >= 97) and (Code <= 122)) or ((Code >= 48) and (Code <= 57))
+      or (Code = 45) or (Code = 95) or (Code = 46) or (Code = 126) then
+      Builder.AppendByte(UInt8(Code))
+    else
+    begin
+      Builder.AppendByte(37);
+      Builder.AppendByte(HexDigits[Code div 16]);
+      Builder.AppendByte(HexDigits[Code mod 16]);
+    end;
+  end;
+  Result := Builder.ToString();
+end;
+
+function PspUrlDecode(const Text: string): string;
+var
+  Builder: TStringBuilder;
+  Position: Int;
+  Number: Int64;
+begin
+  Builder := TStringBuilder.Create();
+  Position := 0;
+  while Position < Length(Text) do
+  begin
+    if Text[Position] = 43 then
+      Builder.AppendByte(32)
+    else if (Text[Position] = 37) and (Position + 2 < Length(Text))
+      and PspParseInteger('$' + Copy(Text, Position + 1, 2), Number) then
+    begin
+      Builder.AppendByte(UInt8(Number));
+      Position := Position + 2;
+    end
+    else
+      Builder.AppendByte(Text[Position]);
+    Inc(Position);
+  end;
+  Result := Builder.ToString();
+end;
+
+function GetStamp(const FileName: string; out Stamp: TPspFileStamp): Boolean;
+begin
+  Stamp.Millis := 0;
+  Stamp.Size := 0;
+  Result := GetFileKind(FileName, True) = fkFile;
+  if Result then
+  begin
+    Stamp.Millis := GetModifiedMillis(FileName);
+    Stamp.Size := FileSize(FileName);
+  end;
+end;
+
+procedure CheckHeaderText(const What, Text: string);
+var
+  Position: Int;
+begin
+  for Position := 0 to Length(Text) - 1 do
+    if (Text[Position] = 0) or (Text[Position] = 10) or (Text[Position] = 13) then
+      raise Exception.Create(What + ': caratteri di controllo non ammessi');
+end;
+
+{ Il nome di un'intestazione: lettere, cifre e pochi segni, come vuole HTTP. }
+procedure CheckToken(const What, Text: string);
+var
+  Position, Code: Int;
+  Fine: Boolean;
+begin
+  if Text = '' then
+    raise Exception.Create(What + ': nome vuoto');
+  for Position := 0 to Length(Text) - 1 do
+  begin
+    Code := Text[Position];
+    Fine := ((Code >= 65) and (Code <= 90)) or ((Code >= 97) and (Code <= 122)) or ((Code >= 48) and (Code <= 57))
+      or (Code = 45) or (Code = 95);
+    if not Fine then
+      raise Exception.Create(What + ': nome non valido');
+  end;
+end;
+
+procedure NeedCount(Args: TList<TPspValue>; Count: Int; const What: string);
+begin
+  if Args.Count <> Count then
+    raise Exception.Create(What + ': attesi ' + IntToStr(Count) + ' argomenti, trovati ' + IntToStr(Args.Count));
+end;
+
+function TextArg(Args: TList<TPspValue>; Index: Int; const What: string): string;
+begin
+  if Args[Index].Kind <> vkString then
+    raise Exception.Create(What + ': l''argomento ' + IntToStr(Index + 1) + ' dev''essere una stringa');
+  Result := Args[Index].Text;
+end;
+
+function IntegerArg(Args: TList<TPspValue>; Index: Int; const What: string): Int64;
+begin
+  if Args[Index].Kind <> vkInteger then
+    raise Exception.Create(What + ': l''argomento ' + IntToStr(Index + 1) + ' dev''essere un intero');
+  Result := Args[Index].IntValue;
+end;
+
+procedure NotYet(const What: string);
+begin
+  raise Exception.Create(What + ' non c''è ancora in questa versione');
+end;
+
+function IsOneOf(const Name: string; const Names: string): Boolean;
+begin
+  Result := Pos(' ' + Name + ' ', Names) >= 0;
+end;
+
+{ ------------------------------------------------------------------ richiesta e risposta }
+
+constructor TPspPageRequest.Create;
+begin
+  inherited Create();
+  Method := 'GET';
+  Path := '/';
+  Query := TOrderedDictionary<string, string>.Create();
+  Headers := TList<String>.Create();
+end;
+
+function TPspPageRequest.Header(const Name: string): string;
+var
+  Index, Colon: Int;
+  Wanted: string;
+begin
+  Result := '';
+  Wanted := LowerCase(Name);
+  for Index := 0 to Headers.Count - 1 do
+  begin
+    Colon := Pos(':', Headers[Index]);
+    if (Colon > 0) and (LowerCase(Copy(Headers[Index], 0, Colon)) = Wanted) then
+      Exit(Trim(Copy(Headers[Index], Colon + 1, Length(Headers[Index]) - Colon - 1)));
+  end;
+end;
+
+constructor TPspPageResponse.Create;
+begin
+  inherited Create();
+  StatusCode := 200;
+  StatusText := 'OK';
+  ContentType := PspDefaultContentType;
+  HeaderNames := TList<String>.Create();
+  HeaderValues := TList<String>.Create();
+  Body := '';
+end;
+
+{ ------------------------------------------------------------------ oggetti delle pagine }
+
+type
+  { Una richiesta in corso: ciò che gli oggetti della pagina toccano. }
+  TPageRun = class
+  public
+    Engine: TPspEngine;
+    Request: TPspPageRequest;
+    Response: TPspPageResponse;
+    Execution: TPspExecution;
+  end;
+
+  TPageObject = class(TPspHostObject)
+  public
+    Run: TPageRun;
+  end;
+
+  TRequestObject = class(TPageObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TResponseObject = class(TPageObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TServerObject = class(TPageObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TFunctionsObject = class(TPageObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  { Un oggetto che la versione per Free Pascal ha e questa non ancora. }
+  TMissingObject = class(TPspHostObject)
+  public
+    Name: string;
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+const
+  RequestMembers = ' querystring servervariables querycount queryitem  form cookies formcount formitem filecount '
+    + 'filefield filename filetype filesize safefilename savefile filekind fileimagewidth fileimageheight '
+    + 'saveimage saveimagecropped ';
+  ResponseMembers = ' write redirect redirectpermanent addheader clear finish status contenttype cookies '
+    + 'setcookie sendfile flush expires ';
+  ServerMembers = ' htmlencode urlencode urldecode ratelimit rateretryafter rateclear randomtoken tokenhash '
+    + 'uploadexists deleteupload uploadcount uploadname uploadkind uploadimagewidth uploadimageheight '
+    + 'resizeupload resizeuploadcropped route sendmail mailenabled publicurl ';
+  FreeFunctions = ' randomtoken passwordhash passwordcheck now date formatdatetime formatfloat parsedatetime '
+    + 'utf8length utf8copy flash setflash randomnumber formatnumber formatmoney urlslug onlychars isdigits '
+    + 'isemail isdate ';
+
+function TRequestObject.HasMember(const Member: string): Boolean;
+begin
+  Result := (Member = '') or IsOneOf(Member, RequestMembers);
+end;
+
+function TRequestObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Name, Found: string;
+begin
+  Result := PspNone();
+  if IsAssignment then
+    raise Exception.Create('Request.' + Member + ': non si può assegnare');
+  case Member of
+    'querystring', '':
+      begin
+        NeedCount(Args, 1, 'Request.QueryString');
+        Found := '';
+        if not Run.Request.Query.TryGetValue(TextArg(Args, 0, 'Request.QueryString'), Found) then
+          Found := '';
+        Result := PspText(Found);
+      end;
+    'querycount':
+      begin
+        NeedCount(Args, 1, 'Request.QueryCount');
+        if Run.Request.Query.ContainsKey(TextArg(Args, 0, 'Request.QueryCount')) then
+          Result := PspInteger(1)
+        else
+          Result := PspInteger(0);
+      end;
+    'queryitem':
+      begin
+        NeedCount(Args, 2, 'Request.QueryItem');
+        Found := '';
+        if (IntegerArg(Args, 1, 'Request.QueryItem') <> 1)
+          or not Run.Request.Query.TryGetValue(TextArg(Args, 0, 'Request.QueryItem'), Found) then
+          Found := '';
+        Result := PspText(Found);
+      end;
+    'servervariables':
+      begin
+        NeedCount(Args, 1, 'Request.ServerVariables');
+        Name := UpperCase(TextArg(Args, 0, 'Request.ServerVariables'));
+        if Name = 'REQUEST_METHOD' then
+          Result := PspText(Run.Request.Method)
+        else if (Name = 'PATH_INFO') or (Name = 'URL') then
+          Result := PspText(Run.Request.Path)
+        else if Copy(Name, 0, 5) = 'HTTP_' then
+          Result := PspText(Run.Request.Header(ReplaceAll(Copy(Name, 5, Length(Name) - 5), '_', '-')))
+        else
+          Result := PspText('');
+      end;
+  else
+    NotYet('Request.' + Member);
+  end;
+end;
+
+function TResponseObject.HasMember(const Member: string): Boolean;
+begin
+  Result := IsOneOf(Member, ResponseMembers);
+end;
+
+function TResponseObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Text: string;
+  Space: Int;
+  Code: Int64;
+begin
+  Result := PspNone();
+  case Member of
+    'write':
+      begin
+        NeedCount(Args, 1, 'Response.Write');
+        Run.Execution.Emit(PspValueText(Args[0]));
+      end;
+    'redirect', 'redirectpermanent':
+      begin
+        NeedCount(Args, 1, 'Response.Redirect');
+        Text := TextArg(Args, 0, 'Response.Redirect');
+        CheckHeaderText('Response.Redirect', Text);
+        if Member = 'redirect' then
+        begin
+          Run.Response.StatusCode := 302;
+          Run.Response.StatusText := 'Found';
+        end
+        else
+        begin
+          Run.Response.StatusCode := 301;
+          Run.Response.StatusText := 'Moved Permanently';
+        end;
+        Run.Response.HeaderNames.Add('Location');
+        Run.Response.HeaderValues.Add(Text);
+        Run.Execution.Output.Clear();
+        Run.Execution.Stop();
+      end;
+    'addheader':
+      begin
+        NeedCount(Args, 2, 'Response.AddHeader');
+        CheckToken('Response.AddHeader', TextArg(Args, 0, 'Response.AddHeader'));
+        CheckHeaderText('Response.AddHeader', TextArg(Args, 1, 'Response.AddHeader'));
+        Run.Response.HeaderNames.Add(Args[0].Text);
+        Run.Response.HeaderValues.Add(Args[1].Text);
+      end;
+    'clear':
+      begin
+        NeedCount(Args, 0, 'Response.Clear');
+        Run.Execution.Output.Clear();
+      end;
+    'finish':
+      begin
+        NeedCount(Args, 0, 'Response.Finish');
+        Run.Execution.Stop();
+      end;
+    'status':
+      if IsAssignment then
+      begin
+        Text := Trim(TextArg(Args, 0, 'Response.Status'));
+        CheckHeaderText('Response.Status', Text);
+        Space := Pos(' ', Text);
+        if Space < 0 then
+          Space := Length(Text);
+        Code := 0;
+        if not PspParseInteger(Copy(Text, 0, Space), Code) or (Code < 100) or (Code > 599) then
+          raise Exception.Create('Response.Status: codice non valido');
+        Run.Response.StatusCode := Int(Code);
+        Run.Response.StatusText := Trim(Copy(Text, Space + 1, Length(Text)));
+      end
+      else
+        Result := PspText(Trim(IntToStr(Run.Response.StatusCode) + ' ' + Run.Response.StatusText));
+    'contenttype':
+      if IsAssignment then
+      begin
+        Text := TextArg(Args, 0, 'Response.ContentType');
+        CheckHeaderText('Response.ContentType', Text);
+        Run.Response.ContentType := Text;
+      end
+      else
+        Result := PspText(Run.Response.ContentType);
+  else
+    NotYet('Response.' + Member);
+  end;
+end;
+
+function TServerObject.HasMember(const Member: string): Boolean;
+begin
+  Result := IsOneOf(Member, ServerMembers);
+end;
+
+function TServerObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+begin
+  Result := PspNone();
+  if IsAssignment then
+    raise Exception.Create('Server.' + Member + ': non si può assegnare');
+  case Member of
+    'htmlencode':
+      begin
+        NeedCount(Args, 1, 'Server.HTMLEncode');
+        Result := PspText(PspHtmlEncode(TextArg(Args, 0, 'Server.HTMLEncode')));
+      end;
+    'urlencode':
+      begin
+        NeedCount(Args, 1, 'Server.URLEncode');
+        Result := PspText(PspUrlEncode(TextArg(Args, 0, 'Server.URLEncode')));
+      end;
+    'urldecode':
+      begin
+        NeedCount(Args, 1, 'Server.URLDecode');
+        Result := PspText(PspUrlDecode(TextArg(Args, 0, 'Server.URLDecode')));
+      end;
+    'ratelimit':
+      begin
+        NeedCount(Args, 3, 'Server.RateLimit');
+        Result := PspBoolean(Run.Engine.RateLimiter.Hit(TextArg(Args, 0, 'Server.RateLimit'),
+          Int(IntegerArg(Args, 1, 'Server.RateLimit')), Int(IntegerArg(Args, 2, 'Server.RateLimit'))));
+      end;
+    'rateretryafter':
+      begin
+        NeedCount(Args, 1, 'Server.RateRetryAfter');
+        Result := PspInteger(Run.Engine.RateLimiter.RetryAfter(TextArg(Args, 0, 'Server.RateRetryAfter')));
+      end;
+    'rateclear':
+      begin
+        NeedCount(Args, 1, 'Server.RateClear');
+        Run.Engine.RateLimiter.Clear(TextArg(Args, 0, 'Server.RateClear'));
+      end;
+    'randomtoken':
+      begin
+        NeedCount(Args, 0, 'Server.RandomToken');
+        Result := PspText(PspRandomToken());
+      end;
+    'tokenhash':
+      begin
+        NeedCount(Args, 1, 'Server.TokenHash');
+        Result := PspText(PspTokenHash(TextArg(Args, 0, 'Server.TokenHash')));
+      end;
+  else
+    NotYet('Server.' + Member);
+  end;
+end;
+
+function TFunctionsObject.HasMember(const Member: string): Boolean;
+begin
+  Result := IsOneOf(Member, FreeFunctions);
+end;
+
+function TFunctionsObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+begin
+  Result := PspNone();
+  case Member of
+    'randomtoken':
+      begin
+        NeedCount(Args, 0, 'RandomToken');
+        Result := PspText(PspRandomToken());
+      end;
+    'passwordhash':
+      begin
+        NeedCount(Args, 1, 'PasswordHash');
+        Result := PspText(PspPasswordHash(TextArg(Args, 0, 'PasswordHash')));
+      end;
+    'now':
+      begin
+        NeedCount(Args, 0, 'Now');
+        Result := PspFloat(PspNow());
+      end;
+    'date':
+      begin
+        NeedCount(Args, 0, 'Date');
+        Result := PspFloat(PspToday());
+      end;
+    'formatdatetime':
+      begin
+        NeedCount(Args, 2, 'FormatDateTime');
+        if Args[1].Kind = vkInteger then
+          Result := PspText(PspFormatDateTime(TextArg(Args, 0, 'FormatDateTime'), Args[1].IntValue))
+        else if Args[1].Kind = vkFloat then
+          Result := PspText(PspFormatDateTime(TextArg(Args, 0, 'FormatDateTime'), Args[1].FloatValue))
+        else
+          raise Exception.Create('FormatDateTime: il secondo argomento dev''essere una data');
+      end;
+    'passwordcheck':
+      begin
+        NeedCount(Args, 2, 'PasswordCheck');
+        Result := PspBoolean(PspPasswordCheck(TextArg(Args, 0, 'PasswordCheck'), TextArg(Args, 1, 'PasswordCheck')));
+      end;
+  else
+    NotYet(Member);
+  end;
+end;
+
+function TMissingObject.HasMember(const Member: string): Boolean;
+begin
+  Result := True;
+end;
+
+function TMissingObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+begin
+  Result := PspNone();
+  NotYet(Name);
+end;
+
+function BuildHost(Run: TPageRun): TPspHost;
+var
+  Request: TRequestObject;
+  Response: TResponseObject;
+  Server: TServerObject;
+  Functions: TFunctionsObject;
+  Missing: TMissingObject;
+  Index: Int;
+  Names: TList<String>;
+begin
+  Result := TPspHost.Create();
+  Request := TRequestObject.Create();
+  Request.Run := Run;
+  Result.AddObject('Request', Request);
+  Response := TResponseObject.Create();
+  Response.Run := Run;
+  Result.AddObject('Response', Response);
+  Server := TServerObject.Create();
+  Server.Run := Run;
+  Result.AddObject('Server', Server);
+  Functions := TFunctionsObject.Create();
+  Functions.Run := Run;
+  Result.Functions := Functions;
+  Names := TList<String>.Create();
+  Names.Add('Session');
+  Names.Add('Application');
+  Names.Add('DB');
+  for Index := 0 to Names.Count - 1 do
+  begin
+    Missing := TMissingObject.Create();
+    Missing.Name := Names[Index];
+    Result.AddObject(Names[Index], Missing);
+  end;
+end;
+
+{ Scioglie i riferimenti circolari fra la richiesta e i suoi oggetti, che il conteggio dei
+  riferimenti da solo non libererebbe mai. }
+procedure ReleaseHost(Run: TPageRun; Host: TPspHost);
+var
+  Found: TPspHostObject;
+begin
+  Run.Execution := nil;
+  Found := Host.Find('request');
+  if Found <> nil then
+    TPageObject(Found).Run := nil;
+  Found := Host.Find('response');
+  if Found <> nil then
+    TPageObject(Found).Run := nil;
+  Found := Host.Find('server');
+  if Found <> nil then
+    TPageObject(Found).Run := nil;
+  if Host.Functions <> nil then
+    TPageObject(Host.Functions).Run := nil;
+end;
+
+{ ------------------------------------------------------------------ inclusioni }
+
+type
+  TIncludeLoader = class(IPspIncludeLoader)
+  public
+    Root: string;
+    FileNames: TList<String>;
+    Stamps: TList<TPspFileStamp>;
+    constructor Create(const ARoot: string);
+    function LoadInclude(const FromFile, Spec: string; IsVirtual: Boolean; out FileName, Content: string): Boolean;
+  end;
+
+constructor TIncludeLoader.Create(const ARoot: string);
+begin
+  inherited Create();
+  Root := ARoot;
+  FileNames := TList<String>.Create();
+  Stamps := TList<TPspFileStamp>.Create();
+end;
+
+function TIncludeLoader.LoadInclude(const FromFile, Spec: string; IsVirtual: Boolean;
+  out FileName, Content: string): Boolean;
+var
+  Candidate: string;
+  Stamp: TPspFileStamp;
+begin
+  Result := False;
+  FileName := '';
+  Content := '';
+  if (Root = '') or (Pos(Chr(0), Spec) >= 0) then
+    Exit;
+  if IsVirtual then
+    Candidate := Root + '/' + Spec
+  else if (Spec <> '') and (Spec[0] = 47) then
+    Exit
+  else
+    Candidate := ExtractFileDir(FromFile) + '/' + Spec;
+  { come per le richieste: conta il percorso reale, che deve restare sotto la radice }
+  FileName := PspRealPath(Candidate);
+  if (FileName = '') or not PspIsUnder(Root, FileName) then
+    Exit;
+  if not GetStamp(FileName, Stamp) or (Stamp.Size > PspMaxIncludeBytes) then
+    Exit;
+  Content := ReadFile(FileName);
+  FileNames.Add(FileName);
+  Stamps.Add(Stamp);
+  Result := True;
+end;
+
+{ ------------------------------------------------------------------ motore }
+
+constructor TPspEngine.Create(const Root: string);
+begin
+  inherited Create();
+  FRoot := Root;
+  FLock := TFiberMutex.Create();
+  FPages := TOrderedDictionary<string, TPspCachedPage>.Create();
+  FRateLimiter := TPspRateLimiter.Create();
+  MaxSteps := PspDefaultMaxSteps;
+  MaxOutput := PspDefaultMaxOutput;
+  Compilations := 0;
+end;
+
+{ Il nome di un file come compare negli errori: dalla radice del sito, senza il percorso del disco. }
+function TPspEngine.ShownName(const FileName: string): string;
+begin
+  if (FRoot <> '') and PspIsUnder(FRoot, FileName) then
+    Result := Copy(FileName, Length(FRoot) + 1, Length(FileName) - Length(FRoot) - 1)
+  else
+    Result := FileName;
+end;
+
+function TPspEngine.IsFresh(Page: TPspCachedPage; UsesPrelude: Boolean): Boolean;
+var
+  Index: Int;
+  Stamp: TPspFileStamp;
+begin
+  Result := False;
+  { before.psp comparsa o sparita dopo la lettura: fra i file della pagina non risulta }
+  if Page.UsesPrelude <> UsesPrelude then
+    Exit;
+  for Index := 0 to Page.FileNames.Count - 1 do
+  begin
+    if not GetStamp(Page.FileNames[Index], Stamp) then
+      Exit;
+    if (Stamp.Millis <> Page.Stamps[Index].Millis) or (Stamp.Size <> Page.Stamps[Index].Size) then
+      Exit;
+  end;
+  Result := True;
+end;
+
+function TPspEngine.Load(const FileName: string; Host: TPspHost): TPspCachedPage;
+var
+  UsesPrelude: Boolean;
+  Prelude, Problem: string;
+  Loader: TIncludeLoader;
+  Fresh: TPspCachedPage;
+  Stamp: TPspFileStamp;
+  ProblemRow, ProblemCol, FileIndex, PageLine, PageCol: Int;
+begin
+  { before.psp della radice va in testa a ogni pagina del sito, tranne il codice d'avvio e sé stessa }
+  UsesPrelude := (FRoot <> '') and (FileName <> FRoot + '/' + PspGlobalPage)
+    and (FileName <> FRoot + '/' + PspBeforePage) and (GetFileKind(FRoot + '/' + PspBeforePage, True) = fkFile);
+  Result := nil;
+  if FPages.TryGetValue(FileName, Result) and IsFresh(Result, UsesPrelude) then
+    Exit;
+  Prelude := '';
+  if UsesPrelude then
+    Prelude := '/' + PspBeforePage;
+  if not GetStamp(FileName, Stamp) then
+    raise EPspError.CreatePos(pekTranslate, ShownName(FileName), 0, 0, 'pagina non trovata');
+  Loader := TIncludeLoader.Create(FRoot);
+  Fresh := TPspCachedPage.Create();
+  Fresh.UsesPrelude := UsesPrelude;
+  Fresh.Translation := PspTranslatePage(ReadFile(FileName), FileName, Prelude, Loader);
+  Problem := '';
+  ProblemRow := 0;
+  ProblemCol := 0;
+  try
+    Fresh.Code := PspCompile(Fresh.Translation.Script, Host);
+  except
+    on E: EPspScriptError do
+    begin
+      Problem := E.Message;
+      ProblemRow := E.Row;
+      ProblemCol := E.Col;
+    end;
+  end;
+  if Problem <> '' then
+  begin
+    Fresh.Translation.MapPosition(ProblemRow, ProblemCol, FileIndex, PageLine, PageCol);
+    raise EPspError.CreatePos(pekCompile, ShownName(Fresh.Translation.Files[FileIndex]), PageLine, PageCol, Problem);
+  end;
+  Fresh.FileNames := Loader.FileNames;
+  Fresh.Stamps := Loader.Stamps;
+  Fresh.FileNames.Add(FileName);
+  Fresh.Stamps.Add(Stamp);
+  Inc(Compilations);
+  if FPages.ContainsKey(FileName) then
+    FPages.Remove(FileName);
+  FPages.Add(FileName, Fresh);
+  Result := Fresh;
+end;
+
+procedure TPspEngine.Render(const FileName: string; Request: TPspPageRequest; Response: TPspPageResponse);
+var
+  Run: TPageRun;
+  Host: TPspHost;
+  Page: TPspCachedPage;
+  Execution: TPspExecution;
+  Problem: string;
+  ProblemKind: TPspErrorKind;
+  ProblemRow, ProblemCol, FileIndex, PageLine, PageCol: Int;
+begin
+  Run := TPageRun.Create();
+  Run.Engine := Self;
+  Run.Request := Request;
+  Run.Response := Response;
+  Host := BuildHost(Run);
+  try
+    FLock.Lock();
+    try
+      Page := Load(FileName, Host);
+    finally
+      FLock.Unlock();
+    end;
+    Execution := TPspExecution.Create(Page.Code, Host);
+    Execution.MaxSteps := MaxSteps;
+    Execution.MaxOutput := MaxOutput;
+    Run.Execution := Execution;
+    Problem := '';
+    ProblemKind := pekRuntime;
+    ProblemRow := 0;
+    ProblemCol := 0;
+    try
+      Execution.Run();
+    except
+      on E: EPspScriptError do
+      begin
+        Problem := E.Message;
+        ProblemRow := E.Row;
+        ProblemCol := E.Col;
+        if E.Kind = sekLimit then
+          ProblemKind := pekLimit;
+      end;
+    end;
+    if Problem <> '' then
+    begin
+      Page.Translation.MapPosition(ProblemRow, ProblemCol, FileIndex, PageLine, PageCol);
+      raise EPspError.CreatePos(ProblemKind, ShownName(Page.Translation.Files[FileIndex]), PageLine, PageCol, Problem);
+    end;
+    Response.Body := Execution.Output.ToString();
+  finally
+    ReleaseHost(Run, Host);
+  end;
+end;
+
+end.

@@ -5,7 +5,8 @@
 
   Che cosa capisce: sezioni var e const, procedure e funzioni (parametri per valore, const, var;
   variabili locali; Result; forward), if, while, repeat, for, case, try..except, try..finally,
-  Exit, Break, Continue; interi a 64 bit, reali, stringhe, booleani, array dinamici.
+  Exit, Break, Continue; interi a 64 bit, reali, stringhe, booleani, array dinamici, record
+  (sezione type).
 
   Le pagine vedono il Pascal classico, non il dialetto di Blaise: stringhe contate da 1, Pos dà 0
   se non trova. Come in Pascal Script, «and» e «or» valutano sempre tutti e due gli operandi.
@@ -36,10 +37,10 @@ type
     constructor CreateAt(AKind: TPspScriptErrorKind; ARow, ACol: Int; const Msg: string);
   end;
 
-  TPspValueKind = (vkNone, vkInteger, vkFloat, vkString, vkBoolean, vkObject, vkArray);
+  TPspValueKind = (vkNone, vkInteger, vkFloat, vkString, vkBoolean, vkObject, vkArray, vkRecord);
 
-  { Un valore dello script. Un booleano sta in IntValue (0 o 1); un oggetto dell'ospite o un
-    array in Ref. }
+  { Un valore dello script. Un booleano sta in IntValue (0 o 1); un oggetto dell'ospite, un
+    array o un record in Ref. }
   TPspValue = record
     Kind: TPspValueKind;
     IntValue: Int64;
@@ -74,12 +75,15 @@ type
     function IsTypeName(const Name: string): Boolean;
   end;
 
-  TPspTypeKind = (tyInteger, tyFloat, tyString, tyChar, tyBoolean, tyArray, tyObject);
+  TPspTypeKind = (tyInteger, tyFloat, tyString, tyChar, tyBoolean, tyArray, tyObject, tyRecord);
 
   TPspType = class
   public
     Kind: TPspTypeKind;
     Element: TPspType;
+    { solo per un record }
+    FieldNames: TList<String>;
+    FieldTypes: TList<TPspType>;
   end;
 
   TPspArray = class
@@ -88,7 +92,13 @@ type
     ElementType: TPspType;
   end;
 
-  TPspNodeKind = (nkConst, nkGlobal, nkLocal, nkIndex, nkUnary, nkBinary, nkCallRoutine,
+  TPspRecord = class
+  public
+    Fields: array of TPspValue;
+    RecordType: TPspType;
+  end;
+
+  TPspNodeKind = (nkConst, nkGlobal, nkLocal, nkIndex, nkField, nkUnary, nkBinary, nkCallRoutine,
     nkCallBuiltin, nkHostCall, nkHostFunction, nkBlock, nkAssign, nkIf, nkWhile, nkRepeat, nkFor,
     nkCase, nkCaseArm, nkRange, nkTryExcept, nkTryFinally, nkExit, nkBreak, nkContinue,
     nkCallStatement, nkEmpty);
@@ -167,6 +177,8 @@ type
     function EvaluateBinary(Node: TPspNode): TPspValue;
     function EvaluateUnary(Node: TPspNode): TPspValue;
     function EvaluateIndex(Node: TPspNode): TPspValue;
+    function RecordOf(Node: TPspNode): TPspRecord;
+    function CopyRecord(Source: TPspRecord): TPspValue;
     function CallRoutine(Node: TPspNode): TPspValue;
     function CallBuiltin(Node: TPspNode): TPspValue;
     function CallHost(Node: TPspNode; Assigned: Boolean; const NewValue: TPspValue): TPspValue;
@@ -464,6 +476,7 @@ begin
     vkBoolean: Result := 'booleano';
     vkObject: Result := 'oggetto';
     vkArray: Result := 'array';
+    vkRecord: Result := 'record';
   else
     Result := 'nessun valore';
   end;
@@ -478,6 +491,7 @@ begin
     tyChar: Result := 'carattere';
     tyBoolean: Result := 'booleano';
     tyArray: Result := 'array';
+    tyRecord: Result := 'record';
   else
     Result := 'oggetto';
   end;
@@ -629,6 +643,7 @@ type
     FHost: TPspHost;
     FCode: TPspCode;
     FGlobalSymbols, FLocalSymbols: TOrderedDictionary<string, TSymbol>;
+    FTypes: TOrderedDictionary<string, TPspType>;
     FRoutine: TPspRoutine;
     FRoutineName: string;
     FNesting, FLoopDepth: Int;
@@ -650,6 +665,7 @@ type
     function DeclareVariable(const Name: string; ValueType: TPspType; Row, Col: Int): TSymbol;
     function HostIndex(const Name: string): Int;
     function ParseType: TPspType;
+    procedure ParseTypeSection;
     procedure ParseVarSection;
     procedure ParseConstSection;
     procedure ParseRoutine;
@@ -698,6 +714,7 @@ begin
   FCode.Routines := TList<TPspRoutine>.Create();
   FCode.HostNames := TList<String>.Create();
   FGlobalSymbols := TOrderedDictionary<string, TSymbol>.Create();
+  FTypes := TOrderedDictionary<string, TPspType>.Create();
   FLocalSymbols := nil;
   FRoutine := nil;
   FRoutineName := '';
@@ -1064,9 +1081,49 @@ end;
 function TCompiler.ParseType: TPspType;
 var
   Name: string;
+  Names: TList<String>;
+  FieldType: TPspType;
+  Index, Earlier: Int;
 begin
+  if (FToken.Kind = tokIdentifier) and FTypes.TryGetValue(FToken.Text, Result) then
+  begin
+    Advance();
+    Exit;
+  end;
   Result := TPspType.Create();
   Result.Element := nil;
+  if IsWord('record') then
+  begin
+    Advance();
+    Result.Kind := tyRecord;
+    Result.FieldNames := TList<String>.Create();
+    Result.FieldTypes := TList<TPspType>.Create();
+    while not IsWord('end') do
+    begin
+      Names := TList<String>.Create();
+      repeat
+        if Names.Count > 0 then
+          Advance();
+        Names.Add(TakeName('il nome di un campo'));
+      until not IsSymbol(',');
+      ExpectSymbol(':');
+      FieldType := ParseType();
+      for Index := 0 to Names.Count - 1 do
+      begin
+        for Earlier := 0 to Result.FieldNames.Count - 1 do
+          if Result.FieldNames[Earlier] = Names[Index] then
+            FailHere('campo doppio: ' + Names[Index]);
+        Result.FieldNames.Add(Names[Index]);
+        Result.FieldTypes.Add(FieldType);
+      end;
+      if IsSymbol(';') then
+        Advance()
+      else if not IsWord('end') then
+        FailHere('atteso «;» oppure «end», trovato ' + TokenText(FToken));
+    end;
+    Advance();
+    Exit;
+  end;
   if IsWord('array') then
   begin
     Advance();
@@ -1098,6 +1155,28 @@ begin
       FailHere('tipo sconosciuto: ' + Name);
   end;
   Advance();
+end;
+
+procedure TCompiler.ParseTypeSection;
+var
+  Name: string;
+  Row, Col: Int;
+  Declared: TPspType;
+begin
+  if FRoutine <> nil then
+    FailHere('i tipi si dichiarano fuori dalle procedure');
+  ExpectWord('type');
+  repeat
+    Row := FToken.Row;
+    Col := FToken.Col;
+    Name := TakeName('il nome di un tipo');
+    ExpectSymbol('=');
+    Declared := ParseType();
+    ExpectSymbol(';');
+    if FTypes.ContainsKey(Name) or FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil) then
+      Fail(Row, Col, 'identificatore doppio: ' + Name);
+    FTypes.Add(Name, Declared);
+  until (FToken.Kind <> tokIdentifier) or IsReserved(FToken.Text);
 end;
 
 procedure TCompiler.ParseVarSection;
@@ -1307,7 +1386,7 @@ function TCompiler.IsAssignable(Node: TPspNode): Boolean;
 begin
   case Node.Kind of
     nkGlobal, nkLocal: Result := not Node.ReadOnly;
-    nkIndex: Result := IsAssignable(Node.First);
+    nkIndex, nkField: Result := IsAssignable(Node.First);
     nkHostCall: Result := True;
   else
     Result := False;
@@ -1317,7 +1396,7 @@ end;
 function TCompiler.ParseDesignator(AsStatement: Boolean): TPspNode;
 var
   Name, Member: string;
-  Row, Col, MinArgs, MaxArgs, Index: Int;
+  Row, Col, MinArgs, MaxArgs, Index, FieldIndex: Int;
   Symbol: TSymbol;
   Builtin: TPspBuiltin;
   Routine: TPspRoutine;
@@ -1347,6 +1426,7 @@ begin
     Routine := FCode.Routines[Symbol.Slot];
     Result := NewNode(nkCallRoutine);
     Result.Slot := Symbol.Slot;
+    Result.ValueType := Routine.SlotTypes[0];
     ParseArguments(Result);
     if Result.Items.Count <> Routine.ParamCount then
       Fail(Row, Col, Name + ': attesi ' + IntToStr(Routine.ParamCount) + ' argomenti, trovati '
@@ -1416,11 +1496,33 @@ begin
   begin
     if IsSymbol('[') then
     begin
+      { la posizione è quella del nome, come la dà Pascal Script }
       Outer := NewNode(nkIndex);
+      Outer.Row := Result.Row;
+      Outer.Col := Result.Col;
       Advance();
       Outer.First := Result;
       Outer.Second := ParseExpression();
       ExpectSymbol(']');
+      if (Result.ValueType <> nil) and (Result.ValueType.Kind = tyArray) then
+        Outer.ValueType := Result.ValueType.Element;
+    end
+    else if (Result.ValueType <> nil) and (Result.ValueType.Kind = tyRecord) then
+    begin
+      Advance();
+      if FToken.Kind <> tokIdentifier then
+        FailHere('atteso il nome di un campo');
+      FieldIndex := -1;
+      for Index := 0 to Result.ValueType.FieldNames.Count - 1 do
+        if Result.ValueType.FieldNames[Index] = FToken.Text then
+          FieldIndex := Index;
+      if FieldIndex < 0 then
+        FailHere('il record non ha il campo «' + FToken.Text + '»');
+      Outer := NewNode(nkField);
+      Outer.First := Result;
+      Outer.Slot := FieldIndex;
+      Outer.ValueType := Result.ValueType.FieldTypes[FieldIndex];
+      Advance();
     end
     else
     begin
@@ -1833,7 +1935,7 @@ begin
     else if IsWord('procedure') or IsWord('function') then
       ParseRoutine()
     else if IsWord('type') then
-      FailHere('le dichiarazioni «type» non ci sono ancora in questa versione')
+      ParseTypeSection()
     else
       FailHere('atteso «begin», trovato ' + TokenText(FToken));
   end;
@@ -1878,9 +1980,11 @@ begin
   MaxNesting := PspDefaultMaxNesting;
 end;
 
+{ La posizione di un errore d'esecuzione è l'inizio dell'istruzione in corso, come in Pascal
+  Script: così le due versioni indicano lo stesso punto della pagina. }
 procedure TPspExecution.Fail(Node: TPspNode; const Msg: string);
 begin
-  if Node <> nil then
+  if (FRow = 0) and (Node <> nil) then
     raise EPspScriptError.CreateAt(sekRuntime, Node.Row, Node.Col, Msg);
   raise EPspScriptError.CreateAt(sekRuntime, FRow, FCol, Msg);
 end;
@@ -1921,10 +2025,23 @@ end;
 function TPspExecution.DefaultValue(Wanted: TPspType): TPspValue;
 var
   Fresh: TPspArray;
+  Blank: TPspRecord;
+  Index: Int;
 begin
   if Wanted = nil then
     Exit(PspNone());
   case Wanted.Kind of
+    tyRecord:
+      begin
+        Blank := TPspRecord.Create();
+        Blank.RecordType := Wanted;
+        SetLength(Blank.Fields, Wanted.FieldTypes.Count);
+        for Index := 0 to Wanted.FieldTypes.Count - 1 do
+          Blank.Fields[Index] := DefaultValue(Wanted.FieldTypes[Index]);
+        Result := PspNone();
+        Result.Kind := vkRecord;
+        Result.Ref := Blank;
+      end;
     tyInteger: Result := PspInteger(0);
     tyFloat: Result := PspFloat(0.0);
     tyString: Result := PspText('');
@@ -1964,6 +2081,10 @@ begin
     tyBoolean: Fits := Value.Kind = vkBoolean;
     tyArray: Fits := Value.Kind = vkArray;
     tyObject: Fits := Value.Kind = vkObject;
+    tyRecord:
+      { un record si copia: due variabili non condividono mai i campi }
+      if (Value.Kind = vkRecord) and (TPspRecord(Value.Ref).RecordType = Wanted) then
+        Exit(CopyRecord(TPspRecord(Value.Ref)));
   end;
   if not Fits then
     Fail(Node, 'tipo non compatibile: atteso ' + TypeName(Wanted) + ', trovato ' + KindName(Value.Kind));
@@ -2205,11 +2326,39 @@ begin
     Fail(Node, 'le parentesi quadre vogliono una stringa o un array, trovato ' + KindName(Base.Kind));
 end;
 
+function TPspExecution.RecordOf(Node: TPspNode): TPspRecord;
+var
+  Holder: TPspValue;
+begin
+  Holder := Evaluate(Node);
+  if Holder.Kind <> vkRecord then
+    Fail(Node, 'atteso un record, trovato ' + KindName(Holder.Kind));
+  Result := TPspRecord(Holder.Ref);
+end;
+
+function TPspExecution.CopyRecord(Source: TPspRecord): TPspValue;
+var
+  Copied: TPspRecord;
+  Index: Int;
+begin
+  Copied := TPspRecord.Create();
+  Copied.RecordType := Source.RecordType;
+  SetLength(Copied.Fields, Length(Source.Fields));
+  for Index := 0 to Length(Source.Fields) - 1 do
+    if Source.Fields[Index].Kind = vkRecord then
+      Copied.Fields[Index] := CopyRecord(TPspRecord(Source.Fields[Index].Ref))
+    else
+      Copied.Fields[Index] := Source.Fields[Index];
+  Result := PspNone();
+  Result.Kind := vkRecord;
+  Result.Ref := Copied;
+end;
+
 function TPspExecution.CallRoutine(Node: TPspNode): TPspValue;
 var
   Routine: TPspRoutine;
   Fresh, Saved: TPspFrame;
-  Index: Int;
+  Index, SavedRow, SavedCol: Int;
 begin
   Routine := FCode.Routines[Node.Slot];
   if FSignal = sgStop then
@@ -2224,12 +2373,16 @@ begin
     Fresh.Slots[Index + 1] := Coerce(Evaluate(Node.Items[Index]), Routine.SlotTypes[Index + 1],
       Node.Items[Index]);
   Saved := FFrame;
+  SavedRow := FRow;
+  SavedCol := FCol;
   FFrame := Fresh;
   Inc(FCallDepth);
   Execute(Routine.Body);
   if FSignal = sgExit then
     FSignal := sgNone;
   FFrame := Saved;
+  FRow := SavedRow;
+  FCol := SavedCol;
   Dec(FCallDepth);
   for Index := 0 to Routine.ParamCount - 1 do
     if Routine.ByReference[Index] then
@@ -2266,7 +2419,7 @@ begin
     bfWrite:
       begin
         Value := Evaluate(Node.Items[0]);
-        if (Value.Kind = vkObject) or (Value.Kind = vkArray) or (Value.Kind = vkNone) then
+        if not (IsNumber(Value) or (Value.Kind = vkString) or (Value.Kind = vkBoolean)) then
           Fail(Node, 'Write non sa scrivere: ' + KindName(Value.Kind));
         Emit(PspValueText(Value));
       end;
@@ -2501,6 +2654,7 @@ begin
         else
           Fail(Target, 'le parentesi quadre vogliono una stringa o un array, trovato ' + KindName(Base.Kind));
       end;
+    nkField: RecordOf(Target.First).Fields[Target.Slot] := Coerce(Value, Target.ValueType, Target);
     nkHostCall: CallHost(Target, True, Value);
   else
     Fail(Target, 'qui non si può assegnare un valore');
@@ -2523,6 +2677,7 @@ begin
     nkGlobal: Result := FGlobals[Node.Slot];
     nkLocal: Result := FFrame.Slots[Node.Slot];
     nkIndex: Result := EvaluateIndex(Node);
+    nkField: Result := RecordOf(Node.First).Fields[Node.Slot];
     nkUnary: Result := EvaluateUnary(Node);
     nkBinary: Result := EvaluateBinary(Node);
     nkCallRoutine: Result := CallRoutine(Node);

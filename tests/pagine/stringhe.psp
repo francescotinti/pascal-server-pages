@@ -1,0 +1,33 @@
+<%!
+var
+  Testo: string;
+  Lettera: Char;
+  Giro: Integer;
+%><pre>
+<%
+  Testo := 'Pascal Server Pages';
+  Riga('lunghezza', IntToStr(Length(Testo)));
+  Riga('copy', Copy(Testo, 8, 6) + '|' + Copy(Testo, 15, 100) + '|' + Copy(Testo, 50, 3) + '|' + Copy(Testo, 1, 0));
+  Riga('pos', IntToStr(Pos('Server', Testo)) + ' ' + IntToStr(Pos('manca', Testo)) + ' ' + IntToStr(Pos('P', Testo)));
+  Riga('maiuscole', UpperCase(Testo) + ' ' + LowerCase(Testo));
+  Riga('trim', '[' + Trim('   in mezzo   ') + ']');
+  Riga('carattere', Testo[1] + Testo[8] + Testo[Length(Testo)]);
+  Testo[1] := 'p';
+  Riga('cambiato', Testo);
+  Lettera := 'Z';
+  Riga('char', Lettera + ' ' + IntToStr(Ord(Lettera)) + ' ' + Chr(65) + Chr(66));
+  Riga('numeri', IntToStr(StrToInt('42') + 1) + ' ' + IntToStr(StrToIntDef('x', 7)) + ' ' + IntToStr(StrToInt('-15')));
+  Riga('speciali', 'a''b' + #9 + 'c' + #$41);
+  Testo := '';
+  for Giro := 1 to 5 do Testo := Testo + Chr(96 + Giro);
+  SetLength(Testo, 3);
+  Riga('setlength', Testo);
+  if ('abc' < 'abd') and ('B' < 'a') and ('abc' > 'ab') and ('x' = 'x') and ('x' <> 'X') then
+    Riga('confronti', 'giusti')
+  else
+    Riga('confronti', 'sbagliati');
+  Riga('html', Html('<b> & "virgolette" ''apici'''));
+%>
+Fuori dal codice: è, à, €, 日本.
+<%= 'una stringa' %> <%= 12 %> <%= 3 > 2 %> <%= 3 < 2 %>
+</pre>
