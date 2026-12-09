@@ -4132,6 +4132,19 @@ begin
     AssertEquals(FDir + '/caricati/salvato.txt', Resp.SendFilePath);
     AssertEquals('text/plain; charset=utf-8', Resp.ContentType);
     AssertEquals('1|salvato.txt', PageWithSession('<%= Server.UploadCount %>|<%= Server.UploadName(1) %>'));
+    { l'ordine dell'elenco è per byte (maiuscole prima), uguale su ogni macchina qualunque sia la lingua }
+    with TStringList.Create do
+      try
+        Text := 'x';
+        SaveToFile(FDir + '/caricati/Zeta.TXT');
+        SaveToFile(FDir + '/caricati/alfa.txt');
+      finally
+        Free;
+      end;
+    AssertEquals('Zeta.TXT alfa.txt salvato.txt ', PageWithSession(
+      '<%! var Numero: Integer; %><% for Numero := 1 to Server.UploadCount do Write(Server.UploadName(Numero) + '' ''); %>'));
+    DeleteFile(FDir + '/caricati/Zeta.TXT');
+    DeleteFile(FDir + '/caricati/alfa.txt');
     Go('GET', ['fa=caricati', 'togli=1'], []);
     AssertEquals('10|10', Resp.Body);
     AssertEquals('0|0', PageWithSession('<%= Server.UploadCount %>|<% if Server.DeleteUpload(''salvato.txt'') then Write(1) else Write(0); %>'));

@@ -1974,6 +1974,13 @@ begin
   FreeAndNil(Ctx.UploadNames);
 end;
 
+{ L'ordine dell'elenco: byte per byte (maiuscole prima delle minuscole). TStringList.Sort userebbe
+  l'ordinamento della lingua del sistema, e lo stesso sito darebbe elenchi diversi su due macchine. }
+function CompareUploadNames(List: TStringList; First, Second: Integer): Integer;
+begin
+  Result := CompareStr(List[First], List[Second]);
+end;
+
 { L'elenco dei file caricati, in ordine di nome, letto una volta per pagina (al più MaxListed:
   una cartella enorme non deve fermare la pagina). }
 procedure NeedUploadNames(Ctx: TRunContext);
@@ -1995,7 +2002,7 @@ begin
     until (FindNext(Found) <> 0) or (Ctx.UploadNames.Count >= MaxListed);
     FindClose(Found);
   end;
-  Ctx.UploadNames.Sort;
+  Ctx.UploadNames.CustomSort(@CompareUploadNames);
 end;
 
 function TScriptServer.UploadCount: Integer;
