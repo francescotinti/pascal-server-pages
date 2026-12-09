@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo;
+  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -490,6 +490,36 @@ begin
   Result := PspUploadPath(Run.Engine.UploadDir, Name);
 end;
 
+{ Riduce l'immagine in Data e la salva nella cartella dei caricati col nome Name, come JPEG o PNG
+  secondo l'estensione. Falso se il nome esiste già o se l'immagine non si legge o è troppo grande:
+  in quel caso non resta nessun file. Who è il nome del metodo, per gli errori. }
+function WriteImage(Run: TPageRun; const Data, Name: string; MaxWidth, MaxHeight: Int64; Crop: Boolean;
+  const Who: string): Boolean;
+var
+  Extension, Kind, Reduced: string;
+begin
+  if Run.Engine.UploadDir = '' then
+    raise Exception.Create(Who + ': il server non ha una cartella per i file caricati');
+  if not PspValidUploadName(Name) then
+    raise Exception.Create(Who + ': nome di file non ammesso');
+  Extension := LowerCase(ExtractFileExt(Name));
+  if (Extension = '.jpg') or (Extension = '.jpeg') then
+    Kind := 'image/jpeg'
+  else if Extension = '.png' then
+    Kind := 'image/png'
+  else
+    raise Exception.Create(Who + ': il nome deve finire in .jpg o .png');
+  if (MaxWidth < 1) or (MaxHeight < 1) or (MaxWidth > PspImageMaxSide) or (MaxHeight > PspImageMaxSide) then
+    raise Exception.Create(Who + ': misure non valide');
+  Run.UploadNames := nil;
+  { un nome che c'è già (anche come collegamento) è un «no», prima ancora di aprire l'immagine }
+  if GetFileKind(Run.Engine.UploadDir + '/' + Name, False) <> fkNone then
+    Exit(False);
+  if not PspImageResize(Data, Kind, Int(MaxWidth), Int(MaxHeight), Crop, Reduced) then
+    Exit(False);
+  Result := PspSaveUploadAs(Run.Engine.UploadDir, Name, Reduced, Who);
+end;
+
 function TRequestObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
 var
   Name, Found: string;
@@ -556,6 +586,19 @@ begin
           Result := PspInteger(Width)
         else
           Result := PspInteger(Height);
+      end;
+    'saveimage', 'saveimagecropped':
+      begin
+        { l'immagine ridotta perché stia nelle misure (mai ingrandita); «cropped» taglia al centro
+          per avere proprio quella proporzione }
+        if Member = 'saveimage' then
+          Name := 'Request.SaveImage'
+        else
+          Name := 'Request.SaveImageCropped';
+        NeedCount(Args, 4, Name);
+        Upload := UploadAt(Run, IntegerArg(Args, 0, Name));
+        Result := PspBoolean(WriteImage(Run, Upload.Data, TextArg(Args, 1, Name), IntegerArg(Args, 2, Name),
+          IntegerArg(Args, 3, Name), Member = 'saveimagecropped', Name));
       end;
     'savefile':
       begin
@@ -863,6 +906,18 @@ begin
         Result := PspBoolean(Run.Engine.Mailer.Send(Recipient, Subject, Body, Problem));
         if Problem <> '' then
           WriteLn('pspd: ' + Problem);
+      end;
+    'resizeupload', 'resizeuploadcropped':
+      begin
+        { le stesse due riduzioni partendo da un file già salvato: falso anche se quel file non c'è }
+        if Member = 'resizeupload' then
+          Subject := 'Server.ResizeUpload'
+        else
+          Subject := 'Server.ResizeUploadCropped';
+        NeedCount(Args, 4, Subject);
+        Path := ExistingUpload(Run, TextArg(Args, 0, Subject), Subject);
+        Result := PspBoolean((Path <> '') and WriteImage(Run, PspReadFile(Path), TextArg(Args, 1, Subject),
+          IntegerArg(Args, 2, Subject), IntegerArg(Args, 3, Subject), Member = 'resizeuploadcropped', Subject));
       end;
     'uploadexists':
       begin

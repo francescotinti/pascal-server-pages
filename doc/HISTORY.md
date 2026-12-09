@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: riduzione delle immagini con libgd
+
+- Utente: «Se possibile prendi librerie esistenti e adatta. Creare da zero è molto costoso». Scelta
+  **libgd** (pacchetti `gd`, `libgd3`): una sola libreria legge JPEG, PNG, GIF e WebP dalla memoria,
+  riduce e scrive JPEG e PNG, con funzioni C che prendono un puntatore (nessuna struttura da
+  ricopiare). Scartate libjpeg + libpng + libwebp (tre collegamenti e la riduzione da scrivere) e
+  ImageMagick (troppo grande).
+- `blaise/src/main/pascal/pspgd.pas` (le dichiarazioni), `pspimage.pas` (`PspImageResize`), i quattro
+  metodi in `pspengine.pas` (`Request.SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`,
+  `ResizeUploadCropped`) con gli stessi controlli e messaggi della versione per Free Pascal.
+- Le misure finali e il taglio sono calcolati con le stesse righe di `src/pspimage.pas`; libgd fa
+  solo decodifica, ricampionamento e scrittura. Orientamento EXIF applicato da noi, punto per punto.
+- Differenze dalla versione per Free Pascal: i file ridotti **non sono uguali byte per byte**
+  (misurato su 60 file: stesso tipo, misure e trasparenza, scarto medio fra i punti al massimo 0,4%);
+  tetto di 24 milioni di punti per un JPEG (là 50: decodifica già ridotto); trasparenza a 7 bit.
+- libgd apre anche un JPEG troncato, col fondo grigio: lo si rifiuta prima (`JpegIsWhole`: il segno di
+  fine dopo l'inizio dei dati), come fa la versione per Free Pascal. I messaggi di libgd sull'uscita
+  degli errori sono spenti (`gdSetErrorMethod`).
+- Memoria: la funzione da sola non perde nulla (1 500 giri: ferma). Dal vivo sale finché ognuno dei
+  24 thread ha fatto la sua prima riduzione, poi resta ferma (29 MB da 500 a 4 000 richieste).
+- Verifiche: 150 test Blaise (7 nuovi: misure, taglio, verso, trasparenza, file tagliati in ogni
+  punto, i quattro metodi); `confronta.sh` con `tests/pagine/immagini.psp` (14 richieste, 60 file
+  confrontati con ImageMagick); `prova.sh` con 3 000 riduzioni, quattro alla volta. CI: `libgd-dev`
+  nei due lavori.
+
 ## 2026-12-09 — Moduli con file: ordine d'invio, file vuoti, 400 per un corpo non intero
 
 - Utente, sulle tre stranezze di fcl-web copiate in Blaise: **«correggi nei due server»**.

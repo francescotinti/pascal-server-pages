@@ -13,7 +13,8 @@ uses
   Session.Tests,
   Db.Tests,
   Number.Tests,
-  Upload.Tests;
+  Upload.Tests,
+  Image.Tests;
 
 begin
   Halt(RunAll());

@@ -24,8 +24,9 @@ function PspSafeUploadName(const ClientName: string): string;
 { Il percorso di un file regolare della cartella (non un collegamento); '' se non c'è. }
 function PspUploadPath(const Folder, Name: string): string;
 { Crea il file: falso se un file con quel nome c'è già (non si sovrascrive mai, nemmeno un
-  collegamento simbolico). Solleva un'eccezione, col nome del metodo delle pagine che la usa, se non
-  si riesce a creare o a scrivere. }
+  collegamento simbolico). Solleva un'eccezione se non si riesce a creare o a scrivere: il messaggio
+  comincia con Who, il nome del metodo delle pagine che salva (PspSaveUpload: Request.SaveFile). }
+function PspSaveUploadAs(const Folder, Name, Data, Who: string): Boolean;
 function PspSaveUpload(const Folder, Name, Data: string): Boolean;
 function PspDeleteUpload(const Folder, Name: string): Boolean;
 { I nomi dei file della cartella, in ordine di byte. }
@@ -131,6 +132,11 @@ begin
 end;
 
 function PspSaveUpload(const Folder, Name, Data: string): Boolean;
+begin
+  Result := PspSaveUploadAs(Folder, Name, Data, 'Request.SaveFile');
+end;
+
+function PspSaveUploadAs(const Folder, Name, Data, Who: string): Boolean;
 var
   Target, Rest: string;
   Descriptor: Int32;
@@ -144,7 +150,7 @@ begin
     { c'è già qualcosa con quel nome (anche un collegamento): non è un errore, è un «no» }
     if GetFileKind(Target, False) <> fkNone then
       Exit(False);
-    raise Exception.Create('Request.SaveFile: impossibile creare il file');
+    raise Exception.Create(Who + ': impossibile creare il file');
   end;
   Complete := False;
   try
@@ -170,7 +176,7 @@ begin
       c_unlink(Pointer(Target));
   end;
   if not Complete then
-    raise Exception.Create('Request.SaveFile: scrittura non riuscita');
+    raise Exception.Create(Who + ': scrittura non riuscita');
   Result := True;
 end;
 

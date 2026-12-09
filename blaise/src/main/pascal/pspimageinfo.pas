@@ -18,6 +18,8 @@ function PspKindOfBytes(const Data: string): string;
 { Larghezza e altezza come si vedono (già girate secondo l'orientamento EXIF). Falso, e zero, se
   non è un'immagine riconosciuta, se l'intestazione è rotta o se è un WebP animato. }
 function PspImageSizeOfBytes(const Data: string; out Width, Height: Int): Boolean;
+{ Tipo, misure come sono nel file (non girate) e orientamento EXIF (1..8). Falso come sopra. }
+function PspImageInfoOfBytes(const Data: string; out Kind: string; out Width, Height, Orientation: Int): Boolean;
 function PspFileKind(const Path: string): string;
 function PspImageSize(const Path: string; out Width, Height: Int): Boolean;
 
@@ -208,10 +210,8 @@ begin
   Result := Found and (Width > 0) and (Height > 0);
 end;
 
-function PspImageSizeOfBytes(const Data: string; out Width, Height: Int): Boolean;
+function PspImageInfoOfBytes(const Data: string; out Kind: string; out Width, Height, Orientation: Int): Boolean;
 var
-  Kind: string;
-  Orientation, Swap: Int;
   Animated: Boolean;
 begin
   Result := False;
@@ -242,6 +242,19 @@ begin
   else if Kind = 'image/webp' then
     Result := WebPInfo(Data, Width, Height, Orientation, Animated) and not Animated;
   Result := Result and (Width > 0) and (Height > 0);
+  if not Result then
+  begin
+    Width := 0;
+    Height := 0;
+  end;
+end;
+
+function PspImageSizeOfBytes(const Data: string; out Width, Height: Int): Boolean;
+var
+  Kind: string;
+  Orientation, Swap: Int;
+begin
+  Result := PspImageInfoOfBytes(Data, Kind, Width, Height, Orientation);
   if Result and (Orientation >= 5) then
   begin
     Swap := Width;

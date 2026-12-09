@@ -1,0 +1,41 @@
+<%!
+var
+  Larga, Alta: Integer;
+  Base: string;
+procedure Mostra(const Nome: string; Esito: Boolean);
+begin
+  if Esito then
+    Write(Nome + ': si [' + Server.UploadKind(Nome) + '] ' + IntToStr(Server.UploadImageWidth(Nome)) + 'x' +
+      IntToStr(Server.UploadImageHeight(Nome)) + #10)
+  else
+    Write(Nome + ': no' + #10);
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Base := Request.QueryString('base');
+  Larga := StrToIntDef(Request.QueryString('larga'), 0);
+  Alta := StrToIntDef(Request.QueryString('alta'), 0);
+  Write('file: ' + IntToStr(Request.FileCount) + ' riquadro ' + IntToStr(Larga) + 'x' + IntToStr(Alta) + #10);
+  if Request.FileCount > 0 then
+  begin
+    Mostra(Base + '-r.jpg', Request.SaveImage(1, Base + '-r.jpg', Larga, Alta));
+    Mostra(Base + '-t.jpg', Request.SaveImageCropped(1, Base + '-t.jpg', Larga, Alta));
+    Mostra(Base + '-r.png', Request.SaveImage(1, Base + '-r.png', Larga, Alta));
+    Mostra(Base + '-t.png', Request.SaveImageCropped(1, Base + '-t.png', Larga, Alta));
+    { lo stesso nome una seconda volta: no }
+    Mostra(Base + '-r.jpg', Request.SaveImage(1, Base + '-r.jpg', Larga, Alta));
+    { dall'originale salvato }
+    Write('originale: ');
+    if Request.SaveFile(1, Base + '-o.bin') then Write('si' + #10) else Write('no' + #10);
+    Mostra(Base + '-d.jpeg', Server.ResizeUpload(Base + '-o.bin', Base + '-d.jpeg', Larga div 2 + 1, Alta));
+    Mostra(Base + '-e.png', Server.ResizeUploadCropped(Base + '-o.bin', Base + '-e.png', Alta, Larga));
+    Mostra(Base + '-d.jpeg', Server.ResizeUpload(Base + '-o.bin', Base + '-d.jpeg', Larga, Alta));
+    Mostra(Base + '-m.jpg', Server.ResizeUpload('manca.jpg', Base + '-m.jpg', Larga, Alta));
+    try Request.SaveImage(1, Base + '.gif', Larga, Alta); Write('gif: nessun errore' + #10); except Write('gif: ERRORE' + #10); end;
+    try Request.SaveImage(1, '../' + Base + '.jpg', Larga, Alta); Write('fuori: nessun errore' + #10); except Write('fuori: ERRORE' + #10); end;
+    try Request.SaveImage(1, Base + '-z.jpg', 0, Alta); Write('zero: nessun errore' + #10); except Write('zero: ERRORE' + #10); end;
+    try Request.SaveImageCropped(1, Base + '-z.jpg', Larga, 10001); Write('enorme: nessun errore' + #10); except Write('enorme: ERRORE' + #10); end;
+    try Server.ResizeUpload('../x', Base + '-z.jpg', Larga, Alta); Write('origine fuori: nessun errore' + #10); except Write('origine fuori: ERRORE' + #10); end;
+    try Request.SaveImage(2, Base + '-z.jpg', Larga, Alta); Write('indice: nessun errore' + #10); except Write('indice: ERRORE' + #10); end;
+  end;
+%>

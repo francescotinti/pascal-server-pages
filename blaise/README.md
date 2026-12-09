@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 143 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 150 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -40,9 +40,10 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` | 2, su 3 000 numeri generati da Free Pascal |
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` | con il motore |
 | `pspmail.pas` | posta di `Server.SendMail` consegnata in una cartella (`--mail=dir:…`) | con il motore |
-| `pspmultipart.pas` | i moduli `multipart/form-data` (campi e file), letti come li legge fcl-web | 14 con le due qui sotto |
+| `pspmultipart.pas` | i moduli `multipart/form-data` (campi e file, nell'ordine d'invio) | 14 con le due qui sotto |
 | `pspupload.pas` | la cartella dei file caricati: nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione | |
 | `pspimageinfo.pas` | tipo di un file dalla firma, misure di un'immagine dall'intestazione (JPEG, PNG, GIF, WebP) | |
+| `pspgd.pas`, `pspimage.pas` | il collegamento a `libgd`; riduzione e taglio delle immagini caricate | 6, più una nell'interprete |
 | `psppaths.pas` | percorso chiesto → file da servire, con i divieti (portata) | 8 |
 | `psppassword.pas` | impronte delle parole d'ordine, token (portata: impronte intercambiabili) | 6 |
 | `pspratelimit.pas` | limite ai tentativi (portata) | 5 |
@@ -54,7 +55,7 @@ stesso file, riga, colonna e tipo d'errore. Ogni server ha la sua base SQLite, v
 (`--db=prova=…`). Poi i due server ripartono su `../tests/pagine-avvio`, che ha una `global.psp`: indirizzi
 con parametri, `Server.PublicUrl`, posta su cartella (i messaggi consegnati devono essere uguali, tolte data
 e identificativo) e sette avvii che devono fallire su tutti e due (indirizzo verso una pagina che manca,
-errore in `global.psp`, `--public-url` o `--mail` sbagliati). I primi due server hanno anche una cartella `--uploads` ciascuno: 44 richieste con file (immagini, nomi ostili, doppioni, file vuoto, corpi fatti a mano, rilettura, cancellazione), poi le due cartelle confrontate byte per byte, permessi compresi; e il registro delle richieste (`--log`), riga per riga. Oggi: 120 richieste singole (anche moduli inviati, cookie, metodi, dati, oltre 280 casi di formati, date e divisioni) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
+errore in `global.psp`, `--public-url` o `--mail` sbagliati). I primi due server hanno anche una cartella `--uploads` ciascuno: 51 richieste con file (immagini, nomi ostili, doppioni, file vuoto, corpi fatti a mano, rilettura, cancellazione), poi le due cartelle confrontate byte per byte, permessi compresi; 14 richieste che riducono e tagliano immagini, coi 60 file ridotti confrontati per tipo, misure, trasparenza e punti; e il registro delle richieste (`--log`), riga per riga. Oggi: 153 richieste singole (anche moduli inviati, cookie, metodi, dati, oltre 280 casi di formati, date e divisioni) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
 moduli, messaggi «flash», `Application`: 36 richieste), nessuna differenza. `MOSTRA=1 ./confronta.sh` fa
 vedere ciò che gli scambi hanno confrontato. Una pagina che dà 500 su tutti e due senza volerlo conta come fallita.
 
@@ -182,13 +183,31 @@ dalla radice** delle pagine (creato se manca), come nella versione per Free Pasc
   «database is locked» dopo i 2 secondi d'attesa. I due numeri delle scritture sono gli stessi della
   versione per Free Pascal: è SQLite col suo diario predefinito, un `fsync` per inserimento.
 
+## Riduzione delle immagini
+
+`Request.SaveImage`, `SaveImageCropped`, `Server.ResizeUpload` e `ResizeUploadCropped` fanno ciò che
+fanno nella versione per Free Pascal, con gli stessi controlli e gli stessi messaggi. Blaise non ha
+codificatori JPEG o PNG: li dà **libgd** (`pspgd.pas`), che legge JPEG, PNG, GIF e WebP dalla memoria.
+
+- Il programma chiede `libgd.so.3` (pacchetti `gd` su Fedora, `libgd3` su Debian e Ubuntu): senza,
+  `pspd` non parte. Per compilare serve il pacchetto di sviluppo (`gd-devel`, `libgd-dev`);
+  `build.sh` fallisce se il programma chiede il nome senza versione, come per SQLite.
+- Misure finali, taglio e orientamento (EXIF) sono calcolati qui con le stesse righe di
+  `src/pspimage.pas`: i due server danno immagini con le stesse misure, lo stesso verso, lo stesso
+  taglio e la stessa trasparenza. **I byte no**: decodifica, ricampionamento e scrittura sono di
+  libgd. `confronta.sh` confronta i punti con ImageMagick (scarto medio massimo misurato: 0,4%;
+  tetto 2%).
+- Tetti: 24 milioni di punti per un JPEG (96 MB durante la riduzione; la versione per Free Pascal
+  arriva a 50 perché decodifica già ridotto), 8 milioni per gli altri formati. Oltre: «falso».
+- Un JPEG troncato, che libgd aprirebbe col fondo grigio, è rifiutato; un WebP animato anche.
+- La trasparenza di libgd ha 7 bit: un PNG semitrasparente perde un bit di precisione.
+- Memoria: sale finché ogni thread del server ha fatto la sua prima riduzione, poi resta ferma
+  (29 MB da 500 a 4 000 richieste con una foto piccola).
+
 ## Che cosa manca
 
 - **Sessioni salvate su file** al riavvio (`--sessions`): oggi stanno solo in memoria.
 - **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
-- **Riduzione delle immagini** (`Request.SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`,
-  `ResizeUploadCropped`): errore «non c'è ancora». Blaise non ha codificatori JPEG o PNG: da scegliere fra
-  librerie di sistema e codice nostro.
 - **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
   `Net.Smtp`, ma senza tempi massimi affidabili).
 - **Il resto**: controller e viste (`pspbean`); il tetto ai campi di un modulo (1 000 nella versione per

@@ -44,7 +44,7 @@ jobs:
       - name: Free Pascal
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q fpc libsqlite3-dev libpq5 libmariadb3
+          sudo apt-get install -y -q fpc libsqlite3-dev libpq5 libmariadb3 libgd-dev imagemagick
           # la libreria di Oracle cambia numero da una versione di Ubuntu all'altra
           sudo apt-get install -y -q libmysqlclient24 || sudo apt-get install -y -q libmysqlclient21
           fpc -iV
@@ -99,10 +99,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: SQLite per compilare (al programma poi basta la libreria di sistema)
+      - name: SQLite e libgd per compilare (al programma poi bastano le librerie di sistema)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libsqlite3-dev
+          sudo apt-get install -y -q libsqlite3-dev libgd-dev
       - name: Blaise e PasBuild
         run: blaise/toolchain.sh
       - name: Compila e prova con PasBuild

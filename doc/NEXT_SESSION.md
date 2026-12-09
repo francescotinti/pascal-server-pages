@@ -4,9 +4,8 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 
 1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). L'emporio
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
-   cartella, funzioni di utilità). Prossimi passi, in ordine:
-   - riduzione delle immagini (`SaveImage`, `SaveImageCropped`, `ResizeUpload`, `ResizeUploadCropped`):
-     piano a sé, scegliendo fra librerie di sistema e codice nostro;
+   cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
+   Prossimi passi, in ordine:
    - controller e viste (la bottega);
    - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati

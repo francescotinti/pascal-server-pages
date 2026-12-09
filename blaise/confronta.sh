@@ -164,6 +164,50 @@ else
   echo "FAIL file salvati"; diff "$LAVORO/cartella-fpc.txt" "$LAVORO/cartella-blaise.txt" | head -12; ERRORI=$((ERRORI + 1))
 fi
 
+# ---- riduzione delle immagini: stesse risposte, stesse misure; i byte no (lì codice di Free
+# Pascal, qui libgd), perciò dei file ridotti si confrontano tipo, misure, trasparenza e punti ----
+for caso in "dritta.jpg 200 200" "girata.jpg 200 200" "girata.jpg 100 300" "trasparente.png 150 150" \
+    "tavolozza.gif 90 120" "perdita.webp 1000 1000" "trasparente.webp 64 64" "senza-perdita.webp 7 300" \
+    "animata.webp 100 100" "grigia.jpg 480 320" "progressiva.jpg 1 1"; do
+  set -- $caso
+  confronta "immagini.psp?base=${1%.*}$2&larga=$2&alta=$3" -F "foto=@$IMMAGINI/$1"
+done
+confronta 'immagini.psp?base=testo&larga=100&alta=100' -F "foto=@$LAVORO/nota.txt"
+head -c 3000 "$IMMAGINI/dritta.jpg" > "$LAVORO/tronca.jpg"
+confronta 'immagini.psp?base=tronca&larga=100&alta=100' -F "foto=@$LAVORO/tronca.jpg"
+confronta 'immagini.psp?base=niente&larga=100&alta=100'
+ridotti() { ( cd "$LAVORO/caricati-$1" && ls | grep -E -- '-[rtde]\.(jpg|jpeg|png)$' ); }
+if [ "$(ridotti fpc | wc -l)" -ge 60 ] && [ "$(ridotti fpc)" = "$(ridotti blaise)" ]; then
+  echo "ok   immagini ridotte: $(ridotti fpc | wc -l) file con gli stessi nomi"
+else
+  echo "FAIL immagini ridotte: nomi diversi ($(ridotti fpc | wc -l) e $(ridotti blaise | wc -l))"; ERRORI=$((ERRORI + 1))
+fi
+# ImageMagick 7 ha il comando magick, il 6 (Ubuntu) i comandi identify e compare
+if command -v magick > /dev/null; then GUARDA="magick identify"; PARAGONA="magick compare"
+elif command -v identify > /dev/null && command -v compare > /dev/null; then GUARDA=identify; PARAGONA=compare
+else GUARDA=""; fi
+if [ -n "$GUARDA" ]; then
+  SBAGLIATE=0
+  PEGGIORE=0
+  for file in $(ridotti fpc); do
+    forma_fpc="$($GUARDA -format '%m %wx%h %[channels] %[opaque]' "$LAVORO/caricati-fpc/$file" 2>&1)"
+    forma_blaise="$($GUARDA -format '%m %wx%h %[channels] %[opaque]' "$LAVORO/caricati-blaise/$file" 2>&1)"
+    # lo scarto medio fra i punti, da 0 a 1
+    scarto="$($PARAGONA -metric RMSE "$LAVORO/caricati-fpc/$file" "$LAVORO/caricati-blaise/$file" null: 2>&1 | sed -n 's/.*(\(.*\)).*/\1/p')"
+    if [ "$forma_fpc" != "$forma_blaise" ] || [ -z "$scarto" ] || ! awk -v s="$scarto" 'BEGIN { exit !(s + 0 < 0.02) }'; then
+      echo "FAIL $file: [$forma_fpc] [$forma_blaise] scarto [$scarto]"; SBAGLIATE=$((SBAGLIATE + 1))
+    fi
+    PEGGIORE="$(awk -v s="$scarto" -v p="$PEGGIORE" 'BEGIN { if (s + 0 > p + 0) print s + 0; else print p + 0 }')"
+  done
+  if [ $SBAGLIATE = 0 ]; then
+    echo "ok   immagini ridotte: stesso tipo, misure e trasparenza; scarto massimo fra i punti $PEGGIORE (tetto 0.02)"
+  else
+    ERRORI=$((ERRORI + SBAGLIATE))
+  fi
+else
+  echo "nota: manca ImageMagick: i punti delle immagini ridotte non sono stati confrontati"
+fi
+
 # ---- scambi di più richieste: sessioni, token dei moduli, messaggi «flash», Application ----
 # Ogni server ha il suo barattolo di cookie. Identificativi e token cambiano a ogni avvio: nel
 # confronto il loro valore è sostituito, restano nome e attributi del cookie.

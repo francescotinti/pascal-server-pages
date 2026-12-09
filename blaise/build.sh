@@ -18,4 +18,11 @@ for programma in target/pspd target/TestRunner; do
          "(sqlite-devel, libsqlite3-dev) o sta in una cartella che build.sh non conosce (LIBRARY_PATH)" >&2
     exit 1
   fi
+  # lo stesso per libgd (la riduzione delle immagini): il nome vero è libgd.so.3
+  if [ -f "$programma" ] && command -v readelf > /dev/null \
+     && readelf -d "$programma" | grep -q 'libgd\.so\]'; then
+    echo "ERRORE: $programma chiede libgd.so senza versione: manca il pacchetto di sviluppo di libgd" \
+         "(gd-devel, libgd-dev) o sta in una cartella che build.sh non conosce (LIBRARY_PATH)" >&2
+    exit 1
+  fi
 done

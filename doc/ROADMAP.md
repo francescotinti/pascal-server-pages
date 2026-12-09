@@ -130,7 +130,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   offrire un `project.xml` e il motore come dipendenza.
 - 🔄 Versione per Blaise in `blaise/`, compilata e provata con PasBuild: le pagine sono eseguite da un
   interprete scritto lì, con lo stesso risultato della versione per Free Pascal sulle pagine di
-  `tests/pagine` (`blaise/confronta.sh`), uno strato HTTP suo con moduli, cookie, sessioni, token dei moduli e `Application`, i dati su SQLite (`DB`, `TPspQuery`, `--db`), le funzioni di utilità, `global.psp`, indirizzi con parametri e posta su cartella: **l'emporio gira senza modifiche** (stesse 57 verifiche, pagine uguali byte per byte). Ci sono anche i file caricati (`--uploads`, tipo e misure delle immagini, `Response.SendFile`), `REMOTE_ADDR` e `--trust-proxy`, il registro delle richieste e l'arresto ordinato. Mancano la riduzione delle immagini, PostgreSQL e MySQL, SMTP, controller e viste
+  `tests/pagine` (`blaise/confronta.sh`), uno strato HTTP suo con moduli, cookie, sessioni, token dei moduli e `Application`, i dati su SQLite (`DB`, `TPspQuery`, `--db`), le funzioni di utilità, `global.psp`, indirizzi con parametri e posta su cartella: **l'emporio gira senza modifiche** (stesse 57 verifiche, pagine uguali byte per byte). Ci sono anche i file caricati (`--uploads`, tipo e misure delle immagini, `Response.SendFile`, riduzione delle immagini con libgd), `REMOTE_ADDR` e `--trust-proxy`, il registro delle richieste e l'arresto ordinato. Mancano PostgreSQL e MySQL, SMTP, controller e viste
   (`blaise/README.md`).
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).

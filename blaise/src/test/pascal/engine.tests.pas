@@ -52,6 +52,7 @@ type
     procedure UploadedFiles;
     procedure SavedFiles;
     procedure SendsASavedFile;
+    procedure ReducedImages;
     procedure DataFromAPage;
     procedure DataErrorsAndTheEndOfThePage;
     procedure LimitsStopAPage;
@@ -539,8 +540,8 @@ end;
 
 procedure TEngineTests.MissingPartsSaySo;
 begin
-  Put(FRoot + '/modulo.psp', '<%= Request.SaveImage(1, ''a.jpg'', 10, 10) %>');
-  AssertTrue(Pos('Request.saveimage non c''è ancora', ErrorOf('modulo.psp')) >= 0);
+  Put(FRoot + '/modulo.psp', '<% Response.Flush; %>');
+  AssertTrue(Pos('Response.flush non c''è ancora', ErrorOf('modulo.psp')) >= 0);
   Put(FRoot + '/inventato.psp', '<%= Request.Inventato %>');
   AssertTrue(Pos('errore di compilazione: request non ha il membro «inventato»', ErrorOf('inventato.psp')) >= 0);
 end;
@@ -942,6 +943,40 @@ begin
   Put(FRoot + '/fuori.psp', '<% Request.SaveFile(1, ''../root/entra.psp''); %>');
   AssertTrue(Pos('Request.SaveFile: nome di file non ammesso', Upload('fuori.psp', 'a', 'a.txt', '', 'x')) >= 0);
   AssertTrue(GetFileKind(FRoot + '/entra.psp', True) = fkNone);
+end;
+
+{ I quattro metodi che riducono un'immagine: da un file appena caricato o da uno già salvato. }
+procedure TEngineTests.ReducedImages;
+begin
+  Put(FRoot + '/riduce.psp', '<%= Request.SaveImage(1, ''piccola.jpg'', 100, 100) %> <%= Request.SaveImageCropped(1, ''quadra.png'', 100, 100) %> '
+    + '<%= Request.SaveImage(1, ''piccola.jpg'', 50, 50) %> <%= Request.SaveFile(1, ''originale.bin'') %> '
+    + '<%= Server.ResizeUpload(''originale.bin'', ''dopo.jpeg'', 60, 600) %> <%= Server.ResizeUploadCropped(''originale.bin'', ''striscia.png'', 300, 100) %> '
+    + '<%= Server.ResizeUpload(''manca.bin'', ''nulla.jpg'', 60, 60) %>|<%= Server.UploadKind(''piccola.jpg'') %> <%= Server.UploadImageWidth(''piccola.jpg'') %>x'
+    + '<%= Server.UploadImageHeight(''piccola.jpg'') %> <%= Server.UploadImageWidth(''quadra.png'') %>x<%= Server.UploadImageHeight(''quadra.png'') %> '
+    + '<%= Server.UploadImageWidth(''dopo.jpeg'') %>x<%= Server.UploadImageHeight(''dopo.jpeg'') %> <%= Server.UploadImageWidth(''striscia.png'') %>x'
+    + '<%= Server.UploadImageHeight(''striscia.png'') %> <%= Server.UploadCount %>');
+  AssertTrue(Pos('Request.SaveImage: il server non ha una cartella per i file caricati',
+    Upload('riduce.psp', 'foto', 'girata.jpg', 'image/jpeg', TestImage('girata.jpg'))) >= 0);
+  FEngine.UploadDir := FOutside;
+  AssertEquals('True True False True True True False|image/jpeg 67x100 100x100 60x90 300x100 5',
+    Upload('riduce.psp', 'foto', 'girata.jpg', 'image/jpeg', TestImage('girata.jpg')));
+  { ciò che non è un'immagine: no, e nessun file lasciato a metà }
+  Put(FRoot + '/finta.psp', '<%= Request.SaveImage(1, ''finta.jpg'', 100, 100) %> <%= Request.SaveImageCropped(1, ''finta.png'', 100, 100) %> '
+    + '<%= Server.UploadExists(''finta.jpg'') %> <%= Server.UploadExists(''finta.png'') %>');
+  AssertEquals('False False False False', Upload('finta.psp', 'foto', 'finta.jpg', 'image/jpeg', '%PDF-1.4 finto'));
+  { nomi, estensioni e misure non ammessi sono errori di chi scrive la pagina }
+  Put(FRoot + '/gif.psp', '<%= Server.ResizeUpload(''originale.bin'', ''a.gif'', 10, 10) %>');
+  AssertTrue(Pos('Server.ResizeUpload: il nome deve finire in .jpg o .png', ErrorOf('gif.psp')) >= 0);
+  Put(FRoot + '/fuori.psp', '<%= Server.ResizeUploadCropped(''originale.bin'', ''../a.jpg'', 10, 10) %>');
+  AssertTrue(Pos('Server.ResizeUploadCropped: nome di file non ammesso', ErrorOf('fuori.psp')) >= 0);
+  Put(FRoot + '/zero.psp', '<%= Server.ResizeUpload(''originale.bin'', ''a.jpg'', 0, 10) %>');
+  AssertTrue(Pos('Server.ResizeUpload: misure non valide', ErrorOf('zero.psp')) >= 0);
+  Put(FRoot + '/enorme.psp', '<%= Server.ResizeUpload(''originale.bin'', ''a.jpg'', 10, 10001) %>');
+  AssertTrue(Pos('Server.ResizeUpload: misure non valide', ErrorOf('enorme.psp')) >= 0);
+  Put(FRoot + '/origine.psp', '<%= Server.ResizeUpload(''../x'', ''a.jpg'', 10, 10) %>');
+  AssertTrue(Pos('Server.ResizeUpload: nome di file non ammesso', ErrorOf('origine.psp')) >= 0);
+  Put(FRoot + '/indice.psp', '<%= Request.SaveImage(1, ''a.jpg'', 10, 10) %>');
+  AssertTrue(Pos('nessun file', ErrorOf('indice.psp')) >= 0);
 end;
 
 procedure TEngineTests.SavedFiles;

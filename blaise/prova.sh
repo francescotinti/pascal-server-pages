@@ -109,6 +109,26 @@ kill $GUARDIA 2>/dev/null
 wait $RICHIESTA
 ok "arresto ordinato: la richiesta in corso finisce e il programma esce con 0" '[ $ESITO = 0 ] && grep -q "^fine [0-9]" "$DATI/lenta.txt" && grep -q " GET 200 [0-9]*ms /lenta.psp$" "$DATI/registro.txt"'
 
+# riduzione delle immagini (libgd): un server a parte sulle pagine di confronto, molte riduzioni
+# insieme, e la memoria che non cresce (ogni richiesta a immagini.psp riduce sei volte)
+PORTA_IMMAGINI="${PORTA_IMMAGINI:-8197}"
+mkdir -p "$DATI/ridotte"
+"$PSPD" --root="$HERE/../tests/pagine" --port="$PORTA_IMMAGINI" --dev --quiet --uploads="$DATI/ridotte" &
+RIDUTTORE=$!
+UI="http://127.0.0.1:$PORTA_IMMAGINI"
+for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UI/stile.css" && break; sleep 0.3; done
+riduzioni() { seq "$1" "$2" | xargs -P 4 -I{} curl -s -o /dev/null -F "foto=@$FOTO" "$UI/immagini.psp?base=giro{}&larga=150&alta=100"; }
+ok "immagine ridotta e tagliata: misure giuste, girata secondo la fotocamera" 'curl -s -F "foto=@$FOTO" "$UI/immagini.psp?base=una&larga=200&alta=200" > "$DATI/ridotta.txt"; grep -q "^una-r.jpg: si \[image/jpeg\] 133x200$" "$DATI/ridotta.txt" && grep -q "^una-t.png: si \[image/png\] 200x200$" "$DATI/ridotta.txt" && [ "$(stat -c %a "$DATI/ridotte/una-r.jpg")" = 640 ]'
+ok "ciò che non è un immagine intera: no, e nessun file" 'head -c 2000 "$FOTO" > "$DATI/tronca.jpg"; curl -s -F "foto=@$DATI/tronca.jpg" "$UI/immagini.psp?base=tronca&larga=50&alta=50" | grep -q "^tronca-r.jpg: no$" && [ ! -e "$DATI/ridotte/tronca-r.jpg" ] && [ ! -e "$DATI/ridotte/tronca-t.png" ]'
+if [ -r "/proc/$RIDUTTORE/status" ]; then
+  memoria_riduttore() { grep VmRSS "/proc/$RIDUTTORE/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
+  # il riscaldamento è lungo: la memoria sale finché ogni thread del server ha fatto la sua prima
+  # riduzione (misurato: ferma a 29 MB da 500 a 4000 richieste), poi non deve più crescere
+  riduzioni 1 500; PRIMA=$(memoria_riduttore); riduzioni 501 800; DOPO=$(memoria_riduttore)
+  ok "memoria dopo altre 1800 riduzioni, quattro alla volta: non cresce (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 3000 ] && [ "$(ls "$DATI/ridotte" | grep -c "^giro.*-t.png$")" = 800 ] && kill -0 $RIDUTTORE'
+fi
+kill -TERM $RIDUTTORE 2>/dev/null; wait $RIDUTTORE 2>/dev/null
+
 # un sito intero: l'acquisto di prova dell'emporio (examples/emporio), le stesse verifiche che passa
 # sul server per Free Pascal: global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
