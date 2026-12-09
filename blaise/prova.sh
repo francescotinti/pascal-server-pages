@@ -156,6 +156,37 @@ else
   ok "il programma negozio per Blaise si compila (blaise/examples/negozio/build.sh)" 'false'; tail -5 "$DATI/negozio-build.txt"
 fi
 
+# controller e viste: lo scheletro per Blaise, compilato qui, con la prova dello scheletro e poi
+# sotto carico (ognuno il suo avviso, la memoria che non cresce)
+SCHELETRO="${SCHELETRO_BLAISE:-$HOME/.cache/psp/build/blaise-scheletro/scheletro}"
+if "$HERE/examples/scheletro/build.sh" > "$DATI/scheletro-build.txt" 2>&1 && [ -x "$SCHELETRO" ]; then
+  SITO="$HERE/../examples/scheletro"
+  ok "lo scheletro (controller e viste): la sua prova contro il programma Blaise" '[ "$(SCHELETRO="$SCHELETRO" PORTA="${PORTA_SCHELETRO:-8197}" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
+  PORTA_SCHELETRO="${PORTA_SCHELETRO:-8197}"
+  "$SCHELETRO" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_SCHELETRO" --db="scheletro=$DATI/scheletro.sqlite" --quiet &
+  CUSTODE=$!
+  US="http://127.0.0.1:$PORTA_SCHELETRO"
+  for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$US/stile.css" && break; sleep 0.3; done
+  # 200 visitatori insieme: ognuno scrive un appunto e, seguendo il reindirizzamento, vede il suo avviso e il suo titolo
+  scrive() { local barattolo="$DATI/s$1" gettone
+    gettone="$(curl -s -c "$barattolo" "$US/" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+    curl -s -L -b "$barattolo" -c "$barattolo" --data-urlencode "token=$gettone" --data-urlencode "titolo=visitatore $1" "$US/" \
+      | grep -c -E "Appunto salvato|<h1>visitatore $1</h1>"; rm -f "$barattolo"; }
+  export -f scrive; export DATI US
+  ok "200 visitatori insieme: a ognuno il suo appunto e il suo avviso" '[ "$(seq 200 | xargs -P 16 -I{} bash -c "scrive {}" | grep -c "^2$")" = 200 ]'
+  ok "tutti gli appunti sono in elenco" '[ "$(curl -s "$US/" | grep -o "href=\"nota/[0-9]*\">visitatore" | wc -l)" = 200 ]'
+  if [ -r "/proc/$CUSTODE/status" ]; then
+    memoria_scheletro() { grep VmRSS "/proc/$CUSTODE/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
+    # una vista con dati, una pagina 404 delle viste, un modulo rifiutato (403)
+    giri_scheletro() { seq "$1" | xargs -P 8 -I{} sh -c "curl -s -o /dev/null $US/nota/7; curl -s -o /dev/null $US/nota/99999; curl -s -o /dev/null -d titolo=x $US/"; }
+    giri_scheletro 1500; PRIMA=$(memoria_scheletro); giri_scheletro 3000; DOPO=$(memoria_scheletro)
+    ok "controller e viste: la memoria non cresce in 9000 richieste (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 1500 ] && kill -0 $CUSTODE'
+  fi
+  kill -TERM $CUSTODE 2>/dev/null; wait $CUSTODE 2>/dev/null
+else
+  ok "lo scheletro per Blaise si compila (blaise/examples/scheletro/build.sh)" 'false'; tail -5 "$DATI/scheletro-build.txt"
+fi
+
 # un sito intero: l'acquisto di prova dell'emporio (examples/emporio), le stesse verifiche che passa
 # sul server per Free Pascal: global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null

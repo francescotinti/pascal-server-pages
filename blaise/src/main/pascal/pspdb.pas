@@ -50,6 +50,10 @@ type
 
   TPspDbSession = class;
 
+  { Un errore che viene dalla base (SQL sbagliato, vincolo violato, base irraggiungibile), non
+    dall'uso sbagliato di DB: i DAO lo distinguono dagli errori del sito (pspdao). }
+  EPspDbError = class(Exception);
+
   { Un'istruzione preparata e, per una select, le sue righe. }
   TPspDbStatement = class
   private
@@ -110,6 +114,22 @@ type
       connessioni. Dopo, la sessione non si usa più. }
     procedure Finish;
     property Main: TPspDbStatement read FMain;
+    { L'istruzione principale, come DB.Prepare, DB.Param… nelle pagine: per i DAO. }
+    procedure Prepare(const Conn, Sql: string);
+    procedure ParamText(const Name, Value: string);
+    procedure ParamInteger(const Name: string; Value: Int64);
+    procedure ParamFloat(const Name: string; Value: Float64);
+    procedure ParamBoolean(const Name: string; Value: Boolean);
+    procedure ParamNull(const Name: string);
+    function Execute: Int;
+    function EOF: Boolean;
+    procedure Next;
+    function Field(const Name: string): string;
+    function FieldIsNull(const Name: string): Boolean;
+    function FieldInt(const Name: string): Int64;
+    function FieldFloat(const Name: string): Float64;
+    function FieldCount: Int;
+    function FieldName(Index: Int): string;
     { Un'altra istruzione, indipendente da quella principale: al più PspMaxOpenStatements
       aperte insieme. Un oggetto chiuso con Close viene riusato. }
     function Query(const Conn, Sql: string): TPspDbStatement;
@@ -480,7 +500,7 @@ begin
   if FStatement <> nil then
     Exit;
   Problem := FPrepareError;
-  raise Exception.Create('DB: ' + Problem);
+  raise EPspDbError.Create('DB: ' + Problem);
 end;
 
 procedure TPspDbStatement.Param(const Name: string; const Value: TPspValue);
@@ -545,7 +565,7 @@ begin
     on E: Exception do
     begin
       CloseQuery();
-      raise Exception.Create(E.Message);
+      raise EPspDbError.Create(E.Message);
     end;
   end;
   CloseQuery();
@@ -820,7 +840,7 @@ begin
     Result.Sqlite := TSqliteConnection.Create(Path);
   except
     on E: Exception do
-      raise Exception.Create('DB ' + Name + ': ' + E.Message);
+      raise EPspDbError.Create('DB ' + Name + ': ' + E.Message);
   end;
   try
     { chi trova la base occupata da un'altra richiesta aspetta un po' invece di fallire subito;
@@ -832,7 +852,7 @@ begin
     on E: Exception do
     begin
       Result.Sqlite.Close();
-      raise Exception.Create('DB ' + Name + ': ' + E.Message);
+      raise EPspDbError.Create('DB ' + Name + ': ' + E.Message);
     end;
   end;
   FConns.Add(Result);
@@ -874,6 +894,81 @@ begin
   Result := NeedConn(Conn).Sqlite.LastRowId();
   if (Result < 0) or (Result > 2147483647) then
     raise Exception.Create('DB.LastId: identificativo oltre i 32 bit, non rappresentabile in una pagina');
+end;
+
+procedure TPspDbSession.Prepare(const Conn, Sql: string);
+begin
+  FMain.Prepare(Conn, Sql);
+end;
+
+procedure TPspDbSession.ParamText(const Name, Value: string);
+begin
+  FMain.Param(Name, PspText(Value));
+end;
+
+procedure TPspDbSession.ParamInteger(const Name: string; Value: Int64);
+begin
+  FMain.Param(Name, PspInteger(Value));
+end;
+
+procedure TPspDbSession.ParamFloat(const Name: string; Value: Float64);
+begin
+  FMain.Param(Name, PspFloat(Value));
+end;
+
+procedure TPspDbSession.ParamBoolean(const Name: string; Value: Boolean);
+begin
+  FMain.Param(Name, PspBoolean(Value));
+end;
+
+procedure TPspDbSession.ParamNull(const Name: string);
+begin
+  FMain.ParamNull(Name);
+end;
+
+function TPspDbSession.Execute: Int;
+begin
+  Result := FMain.Execute();
+end;
+
+function TPspDbSession.EOF: Boolean;
+begin
+  Result := FMain.EOF();
+end;
+
+procedure TPspDbSession.Next;
+begin
+  FMain.Next();
+end;
+
+function TPspDbSession.Field(const Name: string): string;
+begin
+  Result := FMain.Field(Name);
+end;
+
+function TPspDbSession.FieldIsNull(const Name: string): Boolean;
+begin
+  Result := FMain.FieldIsNull(Name);
+end;
+
+function TPspDbSession.FieldInt(const Name: string): Int64;
+begin
+  Result := FMain.FieldInt(Name);
+end;
+
+function TPspDbSession.FieldFloat(const Name: string): Float64;
+begin
+  Result := FMain.FieldFloat(Name);
+end;
+
+function TPspDbSession.FieldCount: Int;
+begin
+  Result := FMain.FieldCount();
+end;
+
+function TPspDbSession.FieldName(Index: Int): string;
+begin
+  Result := FMain.FieldName(Index);
 end;
 
 procedure TPspDbSession.BeginTransaction(const Conn: string);

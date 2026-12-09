@@ -207,6 +207,31 @@ restituisce, la pagina la vedono come nella versione per Free Pascal.
 Il costruttore è `constructor Create; override;` senza parametri, e chiama `inherited Create()`. In una classe
 del sito non usare per un tipo nomi che cominciano per `vt` (`vtInteger`…): Blaise li ha già come costanti.
 
+### Controller, intercettori e viste su Blaise
+
+Ci sono, con lo stesso comportamento descritto più sotto: indirizzi con parametri, `Get`/`Post`/`Handle`,
+token dei moduli (403), 405, `OnError`, intercettori, `--views`, `TPspForm`, `TPspTable`, `TPspDao`, JSON.
+**Viste e pagine sono le stesse** (`examples/scheletro/www` e `src/views` girano coi due programmi, risposte
+uguali: `blaise/confronta.sh`). **Il codice Pascal del sito invece si porta a mano**: controller, DAO e
+modelli sono riscritti nel dialetto di Blaise (`blaise/examples/scheletro/src`), e le due copie vanno tenute
+allineate. Che cosa cambia scrivendoli:
+
+| | Free Pascal | Blaise |
+|---|---|---|
+| Registrazione | `PspBeans.AddController('/nota/{id}', TNotaController)` | uguale, con le parentesi: `PspBeans().AddController(…)`; `AddInterceptor(TClasse)`, `AddInterceptorFor('/admin', TClasse)` |
+| Oggetti riempiti dal controller | qualunque classe registrata | la classe deriva da `TPspBean` e passa dal generatore: `CopyTo`, `MapRow` e `PspJsonOf` trovano le proprietà dall'elenco che il generatore scrive |
+| `TPspForm`, `TPspTable` | `Add('Modulo', TPspForm, TypeInfo(…))` | `Add('Modulo', 'TPspForm')`: il loro collegamento è già nel motore (`pspstdbeans.pas`) |
+| Dati in un DAO | `Db.Prepare`, `Db.Param('id', Id)` (`Variant`) | `Db()` è una funzione; un metodo per tipo: `Db().ParamText`, `ParamInteger`, `ParamFloat`, `ParamBoolean`, `ParamNull` |
+| Basi per `TPspDao` | SQLite, PostgreSQL, MySQL | solo SQLite (chiave doppia → `EPspDuplicateKey` dal suo codice d'errore) |
+| `InTransaction(Base, @Lavoro)` | uguale | uguale (`TPspDaoWork = procedure of object`) |
+| JSON | `fpjson` (`TJSONObject`), `Json(Oggetto)` | `TPspJsonObject`, `TPspJsonArray` di `pspjson` (`AddText`, `AddInteger`, `AddFloat`, `AddBoolean`, `AddNull`, `AddObject`, `AddArray`), poi `Json(Risposta.Text())` |
+| Numeri reali nel JSON | `1.2500000000000000E+001` | `12.5` |
+| `Bind`, `OneOf`, `LoadFromSession` | `['nome', 'testo']` | uguale |
+| Dialetto | | parentesi nelle chiamate senza argomenti, `Int`, `Float64`, niente `Free` |
+
+Esempio completo: `blaise/examples/scheletro/` (il suo `build.sh`: generatore sui modelli, poi il programma);
+si prova con `SCHELETRO=~/.cache/psp/build/blaise-scheletro/scheletro examples/scheletro/prova.sh`.
+
 ## Controller: il codice prima della pagina («Model 2», MVC)
 
 Un controller è una classe Pascal legata a un indirizzo. Gira **prima** della pagina, nella stessa

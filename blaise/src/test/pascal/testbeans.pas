@@ -44,6 +44,25 @@ type
     property Grande: Int64 read FGrande write FGrande;
   end;
 
+  { un modello: lo riempiono il modulo (CopyTo) e il DAO (MapRow), lo scrive PspJsonOf }
+  TArticolo = class(TPspBean)
+  private
+    FId, FPrezzoCent: Int;
+    FNome: string;
+    FAttivo: Boolean;
+    FPeso: Float64;
+    FGrande: Int64;
+    function GetDoppio: Int;
+  published
+    property Id: Int read FId write FId;
+    property Nome: string read FNome write FNome;
+    property PrezzoCent: Int read FPrezzoCent write FPrezzoCent;
+    property Peso: Float64 read FPeso write FPeso;
+    property Attivo: Boolean read FAttivo write FAttivo;
+    property Grande: Int64 read FGrande write FGrande;
+    property Doppio: Int read GetDoppio;
+  end;
+
   { condiviso da tutte le pagine }
   TContatore = class(TPspBean)
   private
@@ -55,6 +74,11 @@ type
   end;
 
 implementation
+
+function TArticolo.GetDoppio: Int;
+begin
+  Result := FId * 2;
+end;
 
 function TConNome.Saluto: string;
 begin

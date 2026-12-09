@@ -92,6 +92,7 @@ jobs:
         run: |
           blaise/build.sh compile
           blaise/examples/negozio/build.sh
+          blaise/examples/scheletro/build.sh
           blaise/confronta.sh
 
   blaise:

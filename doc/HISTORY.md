@@ -2,6 +2,50 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: controller, intercettori e viste (tappa 2 di 3)
+
+- Traguardo raggiunto: `examples/scheletro` gira sul server Blaise con **viste e pagine non
+  modificate**, e la sua `prova.sh` dà «TUTTO OK» contro il programma Blaise
+  (`blaise/examples/scheletro`). `src/` non è stato toccato.
+- Prima di scrivere, prove di poche righe sul compilatore (esiti in `blaise/README.md`, «Il
+  dialetto»): puntatori a metodo, vettori aperti, riferimenti a classe con costruttore virtuale,
+  valori predefiniti, `is`, `raise;` funzionano. Quindi, diversamente dal piano, controller e
+  intercettori si registrano **per classe** come in Free Pascal (`AddController('/x', TClasse)`),
+  senza passare dal generatore, e `InTransaction(Base, @Lavoro)`, `Bind(['a', 'b'])` restano uguali.
+  Due limiti trovati: un riferimento a classe non può essere `nil` (motore e server si passano un
+  `TPspControllerEntry`), e una proprietà ereditata da un'altra unità non si vede senza `Self.`
+  (`TPspDao.Db` è una funzione: `Db()`).
+- `pspbean.pas`: `TPspController` con tutti i membri della versione per Free Pascal,
+  `TPspInterceptor`, il registro di indirizzi e intercettori, e l'elenco delle proprietà di ogni
+  classe del sito (nome, tipo, se si scrive), ricavato dalle dichiarazioni che il generatore già
+  scriveva: è ciò che usano `TPspForm.CopyTo`, `TPspDao.MapRow` e `PspJsonOf` al posto delle
+  informazioni di tipo. Per questo i modelli derivano da `TPspBean` e passano dal generatore.
+- `pspengine.pas`: gli indirizzi dei controller in una tabella loro (il codice d'avvio non li
+  cancella, e non può ridefinirli), esecuzione intercettori → controller → `OnError` → intercettori
+  al contrario → vista; viste per nome dalla cartella `--views` (con il suo `before.psp` e le sue
+  inclusioni) o pagine della radice (`/x.psp`); il controller riceve il contesto della richiesta
+  direttamente, niente variabili per thread.
+- Nuove `pspform.pas`, `psptable.pas`, `pspdao.pas` (solo SQLite), `pspjson.pas` (un costruttore
+  piccolo scritto qui, con le regole di escape di `fpjson`; i
+  numeri reali escono `12.5`, non `1.25E+001` come da `fpjson`), `pspstdbeans.pas` (generata).
+  `pspdb.pas`: `EPspDbError` e i metodi per tipo sull'istruzione principale (`ParamText`…).
+- **Modulo e tabella uguali byte per byte**: `tests/riferimento/tabella_modulo.pas` è un programma
+  Free Pascal che scrive ciò che `TPspTable` e `TPspForm` producono in cinque scenari;
+  l'uscita è in archivio e i test Blaise la vogliono identica; `confronta.sh` ricompila il programma
+  e controlla che il file sia ancora attuale.
+- Trovato scrivendo i test: `FileName` del controller dava il nome del visitatore non ripulito
+  (ora quello di `Request.SafeFileName`, come in Free Pascal).
+- Verifiche: 172 test Blaise (12 nuovi: indirizzi, controller → vista, risposte senza vista, metodi
+  e token, errori, intercettori, flash e sessione, strumenti, modulo e tabella, DAO e JSON, unità
+  generata attuale); `confronta.sh` «TUTTO OK» con i due programmi `scheletro` sulle stesse viste
+  (25 richieste: 403 senza token, 404 con la pagina delle viste, 405, HEAD); `prova.sh` «TUTTO OK»:
+  200 visitatori insieme, a ognuno il suo appunto e il suo avviso; memoria da 20 336 a 20 344 kB in
+  9 000 richieste a controller e viste; 105 test Free Pascal.
+- **Da sapere per la tappa 3** (nota di un agente a fianco, giusta): su Blaise il codice Pascal di
+  un sito si riscrive a mano, restano uguali solo viste e pagine. Per lo scheletro sono sei unità;
+  per la bottega circa 28 controller, 10 DAO e 12 modelli in due copie da tenere allineate. Va
+  deciso con l'utente prima di cominciare (`NEXT_SESSION.md`).
+
 ## 2026-12-09 — Blaise: oggetti del sito nelle pagine, con un generatore (tappa 1 di 3)
 
 - Controller e viste su Blaise non si portano com'è: Blaise conserva solo nome e indirizzo dei

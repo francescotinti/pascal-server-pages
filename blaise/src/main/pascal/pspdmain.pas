@@ -16,7 +16,7 @@ procedure PspRunHttpServer(const ProgramName: string);
 implementation
 
 uses
-  SysUtils, StrUtils, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil;
+  SysUtils, StrUtils, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspstdbeans;
 
 var
   GServer: TPspHttpListener;
@@ -89,14 +89,14 @@ end;
 
 procedure PspRunHttpServer(const ProgramName: string);
 var
-  Root, Uploads: string;
+  Root, Uploads, Views: string;
   Port, MaxBodyKb, MaxSessions, Threads: Int;
 begin
   Root := Option('root', '');
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--uploads=CARTELLA] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--dev]');
     Halt(2);
   end;
   try
@@ -115,6 +115,16 @@ begin
       if (Uploads = GHandler.Root) or PspIsUnder(GHandler.Root, Uploads) or PspIsUnder(Uploads, GHandler.Root) then
         raise Exception.Create('--uploads: la cartella deve stare fuori dalla radice delle pagine');
       GHandler.Engine.UploadDir := Uploads;
+    end;
+    { le viste dei controller: fuori dalla radice, così nessuno le chiede direttamente }
+    if Option('views', '') <> '' then
+    begin
+      Views := PspRealPath(Option('views', ''));
+      if (Views = '') or (GetFileKind(Views, True) <> fkDirectory) then
+        raise Exception.Create('--views: cartella inesistente: ' + Option('views', ''));
+      if (Views = GHandler.Root) or PspIsUnder(GHandler.Root, Views) then
+        raise Exception.Create('--views: la cartella deve stare fuori dalla radice delle pagine');
+      GHandler.Engine.ViewRoot := Views;
     end;
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then

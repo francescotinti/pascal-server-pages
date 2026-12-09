@@ -1,0 +1,550 @@
+{ Controller, intercettori e un DAO di prova per Controller.Tests. Gli scenari di tabella e modulo
+  sono gli stessi di tests/riferimento/tabella_modulo.pas (versione per Free Pascal): se cambiano
+  qui, cambiano là. }
+unit testcontrollers;
+
+interface
+
+uses
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspform, psptable, pspdao, pspjson, testbeans;
+
+type
+  EGestita = class(Exception);
+
+  { /ctl/(azione): un'azione per ciò che un controller può fare }
+  TCtlProva = class(TPspController)
+  protected
+    procedure Get; override;
+    procedure Post; override;
+  public
+    function OnError(E: Exception): Boolean; override;
+  end;
+
+  TCtlSoloGet = class(TPspController)
+  protected
+    procedure Get; override;
+  end;
+
+  TCtlSenzaToken = class(TPspController)
+  protected
+    procedure Post; override;
+    function PostNeedsToken: Boolean; override;
+  end;
+
+  { fa tutto da sé: qualunque metodo }
+  TCtlTutto = class(TPspController)
+  public
+    procedure Handle; override;
+  end;
+
+  { /aiuti/(azione): tabella, modulo, DAO e JSON }
+  TCtlAiuti = class(TPspController)
+  private
+    procedure Tabella;
+    procedure Modulo;
+    procedure Dati;
+  public
+    procedure Handle; override;
+  end;
+
+  { attorno a ogni controller: agisce solo se il parametro «guardia» lo chiede }
+  TGuardiaProva = class(TPspInterceptor)
+  public
+    function Before(Controller: TPspController): Boolean; override;
+    procedure After(Controller: TPspController); override;
+  end;
+
+  { solo a /zona e sotto }
+  TGuardiaZona = class(TPspInterceptor)
+  public
+    function Before(Controller: TPspController): Boolean; override;
+  end;
+
+  TDaoProva = class(TPspDao)
+  private
+    FPrimo, FSecondo: string;
+    procedure InserisciDue;
+    procedure InserisciERompi;
+    procedure SqlSbagliato;
+  public
+    procedure Prepara;
+    function Inserisci(const Nome: string; PrezzoCent: Int): Int;
+    function Leggi(Id: Int; Articolo: TArticolo): Int;
+    function Conta: Int;
+    procedure DueInsieme(const Primo, Secondo: string);
+    procedure UnoPoiErrore(const Nome: string);
+    procedure Guasto;
+  end;
+
+procedure RegisterTestControllers;
+
+implementation
+
+const
+  BASE = 'prova';
+
+function SiNo(Value: Boolean): string;
+begin
+  if Value then
+    Result := 'si'
+  else
+    Result := 'no';
+end;
+
+{ come WriteLn di un booleano in Free Pascal }
+function Maiuscolo(Value: Boolean): string;
+begin
+  if Value then
+    Result := 'TRUE'
+  else
+    Result := 'FALSE';
+end;
+
+{ ---------- TCtlProva ---------- }
+
+procedure TCtlProva.Get;
+var
+  Azione: string;
+begin
+  Azione := QueryString('azione');
+  case Azione of
+    'vista':
+      begin
+        TArticolo(Bean('ArticoloDiProva')).Nome := 'dal controller';
+        SetSession('visto', PspText('in sessione'));
+        View('mostra');
+      end;
+    'radice':
+      begin
+        TArticolo(Bean('ArticoloDiProva')).Nome := 'per la radice';
+        View('/vista-radice.psp');
+      end;
+    'sotto': View('sotto/dentro');
+    'rimanda':
+      begin
+        Write('da buttare');
+        Redirect('/altrove?x=1');
+      end;
+    'sempre': RedirectPermanent('/nuovo');
+    'scrive':
+      begin
+        ContentType('text/plain; charset=utf-8');
+        Write('scritto dal ');
+        Write('controller');
+      end;
+    'prima':
+      begin
+        Write('prima|');
+        View('mostra');
+      end;
+    'stato':
+      begin
+        Status(201, 'Created');
+        Header('X-Prova', 'si');
+        Write('creato');
+      end;
+    'nontrovata':
+      begin
+        NotFound();
+        Write('non trovata');
+      end;
+    'errore': raise Exception.Create('guasto del controller');
+    'gestito': raise EGestita.Create('previsto');
+    'manca': View('non-esiste');
+    'nome': View('../segreta');
+    'oggetto': Bean('Nessuno');
+    'rotta': View('rotta');
+    'flash':
+      begin
+        Flash('avviso', 'salvato');
+        Redirect('/ctl/leggeflash');
+      end;
+    'leggeflash': Write('[' + FlashValue('avviso') + ']');
+    'token': Write(CsrfToken());
+    'rinnova':
+      begin
+        SetSession('chi', PspText('ada'));
+        RenewSession();
+        Write('ok');
+      end;
+    'chi': Write('[' + SessionText('chi') + ']');
+    'dev': Write(SiNo(DevMode()) + '|' + SiNo(HasView()));
+    'limite':
+      if RateLimit('prova-ctl', 2, 60) then
+        Write('si')
+      else
+        Write('no:' + IntToStr(RateRetryAfter('prova-ctl')));
+    'azzera':
+      begin
+        RateClear('prova-ctl');
+        Write('azzerato');
+      end;
+    'posta':
+      if not MailEnabled() then
+        Write('no')
+      else if SendMail('cliente@example.org', 'Prova', 'Testo della prova') then
+        Write('spedita')
+      else
+        Write('non spedita');
+    'gettone': Write(RandomToken() + '|' + TokenHash('abc'));
+    'pubblico': Write('[' + PublicUrl() + ']');
+    'file':
+      Write(IntToStr(FileCount()) + '|' + FileField(1) + '|' + FileName(1) + '|' + FileType(1) + '|'
+        + IntToStr(FileSize(1)) + '|' + FileKind(1) + '|' + SiNo(SaveFile(1, 'salvato.txt')) + '|'
+        + SiNo(SaveFile(1, 'salvato.txt')) + '|' + SiNo(UploadExists('salvato.txt')));
+    'manda': SendFile('salvato.txt');
+    'togli': Write(SiNo(DeleteUpload('salvato.txt')) + '|' + SiNo(DeleteUpload('salvato.txt')));
+  else
+    Write('azione sconosciuta');
+  end;
+end;
+
+procedure TCtlProva.Post;
+begin
+  Write('post: ' + Form('campo'));
+end;
+
+function TCtlProva.OnError(E: Exception): Boolean;
+begin
+  Result := E is EGestita;
+  if Result then
+  begin
+    Status(500, 'Internal Server Error');
+    ContentType('text/plain; charset=utf-8');
+    Write('gestito: ' + E.Message);
+  end;
+end;
+
+procedure TCtlSoloGet.Get;
+begin
+  Write('solo get');
+end;
+
+procedure TCtlSenzaToken.Post;
+begin
+  Write('post senza token: ' + Form('campo'));
+end;
+
+function TCtlSenzaToken.PostNeedsToken: Boolean;
+begin
+  Result := False;
+end;
+
+procedure TCtlTutto.Handle;
+begin
+  Write('tutto: ' + ServerVariable('REQUEST_METHOD') + ' ' + QueryString('dove'));
+end;
+
+{ ---------- TCtlAiuti ---------- }
+
+{ Lo scenario «Tabella» del programma di riferimento: tre righe di testo. }
+procedure TCtlAiuti.Tabella;
+var
+  Elenco: TPspTable;
+  Riga, Righe, Totale: Int;
+begin
+  Totale := StrToIntDef(QueryString('totale'), 0);
+  Righe := StrToIntDef(QueryString('righe'), 0);
+  Elenco := TPspTable(Bean('TabellaDiProva'));
+  Elenco.Setup('/listino?c=cucina&x="1"', 10);
+  Elenco.AddColumn('nome', 'Nome <b>', True);
+  Elenco.AddColumn('prezzo', 'Prezzo', True, 'numero');
+  Elenco.AddColumn('note', 'Note', False);
+  Elenco.ReadRequest('nome');
+  Elenco.Total := Totale;
+  Elenco.Caption := 'Listino & co';
+  for Riga := 1 to Righe do
+  begin
+    Elenco.AddRow();
+    Elenco.SetCell(Riga - 1, 'nome', 'Tè <' + IntToStr(Riga) + '>');
+    Elenco.SetCellHtml(Riga - 1, 'prezzo', '<b>' + IntToStr(Riga) + '</b>');
+  end;
+  if QueryString('vista') <> '' then
+  begin
+    View('tabella');
+    Exit;
+  end;
+  Write('[' + QueryString('o') + '|' + QueryString('d') + '|' + QueryString('p') + '|' + IntToStr(Totale) + '] '
+    + Elenco.SortColumn + ' ' + Maiuscolo(Elenco.Descending) + ' ' + IntToStr(Elenco.Page) + ' '
+    + IntToStr(Elenco.Pages) + ' ' + IntToStr(Elenco.Offset) + ' ' + IntToStr(Elenco.RowCount) + #10);
+  Write(Elenco.Render() + #10);
+  Write(Elenco.Cell(0, 'nome') + '|' + Elenco.Cell(9, 'nome') + '|' + Elenco.Cell(0, 'manca') + #10);
+end;
+
+{ Lo scenario del modulo nel programma di riferimento: due righe di testo. }
+procedure TCtlAiuti.Modulo;
+var
+  Scheda: TPspForm;
+  Articolo: TArticolo;
+begin
+  Scheda := TPspForm(Bean('ModuloDiProva'));
+  Scheda.Bind(['nome', 'id', 'prezzocent', 'attivo', 'grande', 'vuoto']);
+  if QueryString('vista') <> '' then
+  begin
+    Scheda.Required('vuoto', 'Manca <vuoto>.');
+    View('modulo');
+    Exit;
+  end;
+  if QueryString('salva') <> '' then
+  begin
+    Scheda.SaveToSession('m.');
+    Write('salvato');
+    Exit;
+  end;
+  if QueryString('carica') <> '' then
+  begin
+    Scheda.LoadFromSession(['nome', 'id', 'mai'], 'm.');
+    Write('[' + Scheda.Value('nome') + '|' + Scheda.Value('id') + '|' + Scheda.Value('mai') + ']');
+    Exit;
+  end;
+  Scheda.SetValue('email', 'non-valida');
+  Scheda.SetValue('cap', '2010');
+  Scheda.SetValue('sigla', 'M1');
+  Scheda.SetValue('scelta', 'blu');
+  Scheda.SetValue('lungo', 'èèèèè😀');
+  Scheda.Required('nome', 'manca il nome');
+  Scheda.Required('vuoto', 'manca vuoto');
+  Scheda.Required('vuoto', 'secondo errore');
+  Scheda.Email('email', 'email no');
+  Scheda.Email('vuoto', 'non conta');
+  Scheda.Digits('cap', 5, 'cap no');
+  Scheda.Letters('sigla', 2, 'sigla no');
+  Scheda.OneOf('scelta', ['rosso', 'verde'], 'scelta no');
+  Scheda.MaxLength('lungo', 6, 'lungo no');
+  Scheda.MaxLength('nome', 3, 'nome ok');
+  Articolo := TArticolo(Bean('ArticoloDiProva'));
+  Articolo.Peso := 1.5;
+  Scheda.CopyTo(Articolo, 'numero no');
+  Write(Maiuscolo(Scheda.Valid()) + ' ' + IntToStr(Scheda.ErrorCount) + ' [' + Scheda.Value('nome') + '] ['
+    + Scheda.Value('NOME') + '] ' + Scheda.Error('vuoto') + '|' + Scheda.Error('email') + '|' + Scheda.Error('cap')
+    + '|' + Scheda.Error('sigla') + '|' + Scheda.Error('scelta') + '|' + Scheda.Error('lungo') + '|'
+    + Scheda.Error('nome') + '|' + Scheda.Error('prezzocent') + '|' + Scheda.Error('grande') + '|'
+    + Scheda.Error('id') + #10);
+  Write(IntToStr(Articolo.Id) + ' [' + Articolo.Nome + '] ' + IntToStr(Articolo.PrezzoCent) + ' '
+    + Maiuscolo(Articolo.Attivo) + ' ' + IntToStr(Articolo.Grande) + ' ' + IntToStr(Articolo.Doppio) + #10);
+end;
+
+procedure TCtlAiuti.Dati;
+var
+  Archivio: TDaoProva;
+  Articolo: TArticolo;
+  Primo, Secondo, Riempite: Int;
+begin
+  Archivio := TDaoProva.Create(Db());
+  Archivio.Prepara();
+  Primo := Archivio.Inserisci('tè', 450);
+  Secondo := Archivio.Inserisci('caffè', 120);
+  Write('creati ' + IntToStr(Primo) + ' ' + IntToStr(Secondo) + #10);
+  Articolo := TArticolo(Bean('ArticoloDiProva'));
+  Articolo.Peso := 9;
+  Riempite := Archivio.Leggi(Primo, Articolo);
+  Write('riga: ' + IntToStr(Riempite) + ' ' + PspJsonOf(Articolo) + #10);
+  Write('manca: ' + IntToStr(Archivio.Leggi(99, Articolo)) + #10);
+  { una transazione che fallisce a metà non lascia nulla }
+  try
+    Archivio.DueInsieme('latte', 'tè');
+    Write('doppia: nessun errore' + #10);
+  except
+    on E: EPspDuplicateKey do
+      Write('doppia: chiave doppia' + #10);
+    on E: Exception do
+      Write('doppia: ' + E.ClassName + ' ' + E.Message + #10);
+  end;
+  Write('conta: ' + IntToStr(Archivio.Conta()) + #10);
+  { un errore del sito passa com'è, dopo l'annullamento }
+  try
+    Archivio.UnoPoiErrore('pane');
+    Write('sito: nessun errore' + #10);
+  except
+    on E: EPspDataError do
+      Write('sito: tradotto' + #10);
+    on E: Exception do
+      Write('sito: ' + E.Message + #10);
+  end;
+  Write('conta: ' + IntToStr(Archivio.Conta()) + #10);
+  try
+    Archivio.Guasto();
+    Write('guasto: nessun errore' + #10);
+  except
+    on E: EPspDuplicateKey do
+      Write('guasto: chiave doppia' + #10);
+    on E: EPspDataError do
+      Write('guasto: errore dei dati' + #10);
+    on E: Exception do
+      Write('guasto: ' + E.ClassName + #10);
+  end;
+  Archivio.DueInsieme('latte', 'pane');
+  Write('conta: ' + IntToStr(Archivio.Conta()) + #10);
+end;
+
+procedure TCtlAiuti.Handle;
+var
+  Azione: string;
+  Risposta: TPspJsonObject;
+  Elenco: TPspJsonArray;
+begin
+  Azione := QueryString('azione');
+  if Azione = 'tabella' then
+    Tabella()
+  else if Azione = 'modulo' then
+    Modulo()
+  else if Azione = 'dati' then
+    Dati()
+  else if Azione = 'json' then
+  begin
+    Risposta := TPspJsonObject.Create();
+    Risposta.AddInteger('pezzi', 3);
+    Risposta.AddText('avviso', 'Zoë "ok" <b>');
+    Json(Risposta.Text());
+  end
+  else if Azione = 'jsontutto' then
+  begin
+    Elenco := TPspJsonArray.Create();
+    Elenco.AddInteger(1);
+    Elenco.AddText('due');
+    Elenco.AddFloat(2.5);
+    Elenco.AddBoolean(False);
+    Elenco.AddNull();
+    Elenco.AddObject(TPspJsonObject.Create());
+    Risposta := TPspJsonObject.Create();
+    Risposta.AddText('testo', 'a"b\c/d' + #9 + 'e' + #10 + 'f' + #1 + 'g è €');
+    Risposta.AddBoolean('ok', True);
+    Risposta.AddNull('niente');
+    Risposta.AddFloat('reale', 0.1);
+    Risposta.AddArray('valori', Elenco);
+    Risposta.AddJson('oggetto', PspJsonOf(nil));
+    Json(Risposta.Text());
+  end
+  else
+    Write('azione sconosciuta');
+end;
+
+{ ---------- intercettori ---------- }
+
+function TGuardiaProva.Before(Controller: TPspController): Boolean;
+var
+  Chiesto: string;
+begin
+  Result := True;
+  Chiesto := QueryString('guardia');
+  if Chiesto = 'ferma' then
+  begin
+    Status(403, 'Forbidden');
+    Write('fermato');
+    Result := False;
+  end
+  else if Chiesto = 'rimanda' then
+  begin
+    Redirect('/ingresso');
+    Result := False;
+  end
+  else if Chiesto = 'dopo' then
+    Write('[prima]');
+end;
+
+procedure TGuardiaProva.After(Controller: TPspController);
+begin
+  if QueryString('guardia') = 'dopo' then
+    Write('[dopo: vista ' + SiNo(Controller.HasView()) + ']');
+end;
+
+function TGuardiaZona.Before(Controller: TPspController): Boolean;
+begin
+  Header('X-Zona', 'si');
+  Result := True;
+end;
+
+{ ---------- TDaoProva ---------- }
+
+procedure TDaoProva.Prepara;
+begin
+  Db().Prepare(BASE, 'create table if not exists articoli (id integer primary key, nome text not null unique, '
+    + 'prezzo_cent integer, peso real, attivo integer, grande bigint)');
+  Db().Execute();
+end;
+
+function TDaoProva.Inserisci(const Nome: string; PrezzoCent: Int): Int;
+begin
+  Db().Prepare(BASE, 'insert into articoli (nome, prezzo_cent, peso, attivo, grande) values (:nome, :prezzo, :peso, :attivo, :grande)');
+  Db().ParamText('nome', Nome);
+  Db().ParamInteger('prezzo', PrezzoCent);
+  Db().ParamFloat('peso', 0.25);
+  Db().ParamBoolean('attivo', True);
+  { FieldInt, come nelle pagine e nella versione per Free Pascal, dà un intero a 32 bit }
+  Db().ParamInteger('grande', 2000000000);
+  Db().Execute();
+  Result := Int(Db().LastId(BASE));
+end;
+
+function TDaoProva.Leggi(Id: Int; Articolo: TArticolo): Int;
+begin
+  { una colonna senza proprietà, una proprietà di sola lettura, una colonna NULL: tutte saltate }
+  Db().Prepare(BASE, 'select id, nome, prezzo_cent, peso, attivo, grande, nome as sconosciuta, id as doppio, '
+    + 'null as testo_nullo from articoli where id = :id');
+  Db().ParamInteger('id', Id);
+  if Db().EOF() then
+    Exit(-1);
+  Result := MapRow(Articolo);
+end;
+
+function TDaoProva.Conta: Int;
+begin
+  Db().Prepare(BASE, 'select count(*) as quante from articoli');
+  Result := Int(Db().FieldInt('quante'));
+end;
+
+procedure TDaoProva.InserisciDue;
+begin
+  Inserisci(FPrimo, 1);
+  Inserisci(FSecondo, 2);
+end;
+
+procedure TDaoProva.InserisciERompi;
+begin
+  Inserisci(FPrimo, 1);
+  raise Exception.Create('errore del sito');
+end;
+
+procedure TDaoProva.SqlSbagliato;
+begin
+  Db().Prepare(BASE, 'select niente from nessuna_tabella');
+  Db().EOF();
+end;
+
+procedure TDaoProva.DueInsieme(const Primo, Secondo: string);
+begin
+  FPrimo := Primo;
+  FSecondo := Secondo;
+  InTransaction(BASE, @InserisciDue);
+end;
+
+procedure TDaoProva.UnoPoiErrore(const Nome: string);
+begin
+  FPrimo := Nome;
+  InTransaction(BASE, @InserisciERompi);
+end;
+
+procedure TDaoProva.Guasto;
+begin
+  Guarded(@SqlSbagliato);
+end;
+
+procedure RegisterTestControllers;
+begin
+  PspBeans().Add('ArticoloDiProva', 'TArticolo');
+  PspBeans().Add('ModuloDiProva', 'TPspForm');
+  PspBeans().Add('TabellaDiProva', 'TPspTable');
+  PspBeans().AddInterceptor(TGuardiaProva);
+  PspBeans().AddInterceptorFor('/zona', TGuardiaZona);
+  PspBeans().AddController('/ctl/{azione}', TCtlProva);
+  PspBeans().AddController('/sologet', TCtlSoloGet);
+  PspBeans().AddController('/senzatoken', TCtlSenzaToken);
+  PspBeans().AddController('/tutto', TCtlTutto);
+  PspBeans().AddController('/zona', TCtlTutto);
+  PspBeans().AddController('/zona/{dove}', TCtlTutto);
+  PspBeans().AddController('/zonale', TCtlTutto);
+  PspBeans().AddController('/aiuti/{azione}', TCtlAiuti);
+  PspBeans().AddController('/', TCtlSoloGet);
+end;
+
+end.

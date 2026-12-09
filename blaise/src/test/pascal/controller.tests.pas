@@ -1,0 +1,478 @@
+{ Controller, intercettori e viste (pspbean, pspengine) e gli aiuti pspform, psptable, pspdao,
+  pspjson. I controller di prova sono in testcontrollers.pas e si registrano qui, all'avvio del
+  programma di prova. Tabella e modulo devono dare lo stesso testo della versione per Free Pascal,
+  che sta in tests/riferimento/tabella-modulo.txt. }
+unit Controller.Tests;
+
+interface
+
+uses
+  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspform, psptable, pspjson, pspstdbeans, testbeans,
+  testbeansgen, testcontrollers, pspbeangen;
+
+type
+  TControllerTests = class(TTestCase)
+  private
+    FBase, FRoot, FViews: string;
+    FEngine: TPspEngine;
+    FResponse: TPspPageResponse;
+    { i cookie del visitatore, da una richiesta all'altra }
+    FCookies: TPspPairs;
+    { se non è nil, il file caricato con la prossima richiesta }
+    FUpload: TPspUpload;
+    procedure Save(const FileName, Text: string);
+    function Ask(const Method, Path, Query, Form: string): string;
+    function Get(const Path, Query: string): string;
+    function ErrorOf(const Path, Query: string): string;
+    function HeaderOf(const Name: string): string;
+    function Reference: string;
+    function MainFile(const Name: string): string;
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure AddressesOfControllers;
+    procedure ControllerThenView;
+    procedure AnswersWithoutAView;
+    procedure MethodsAndToken;
+    procedure ErrorsOfControllersAndViews;
+    procedure Interceptors;
+    procedure FlashAndSession;
+    procedure ToolsOfTheController;
+    procedure TableAndFormLikeFreePascal;
+    procedure FormInAView;
+    procedure DaoAndJson;
+    procedure TheStandardBindingIsCurrent;
+  end;
+
+implementation
+
+procedure TControllerTests.Save(const FileName, Text: string);
+var
+  Output: TFileOutputStream;
+begin
+  ForceDirectories(ExtractFileDir(FileName));
+  Output := TFileOutputStream.Create(FileName);
+  if Text <> '' then
+    Output.Write(Pointer(Text), Length(Text));
+  Output.Close();
+end;
+
+procedure TControllerTests.SetUp;
+begin
+  FBase := ExcludeTrailingPathDelimiter(GetTempDir()) + '/pspctl-' + IntToStr(GetProcessID());
+  ForceDirectories(FBase + '/root');
+  ForceDirectories(FBase + '/viste/parti');
+  FRoot := PspRealPath(FBase + '/root');
+  FViews := PspRealPath(FBase + '/viste');
+  Save(FViews + '/before.psp', '<%! function Riquadro(const Testo: string): string; begin Result := ''['' + Testo + '']''; end; %>');
+  Save(FViews + '/parti/testa.inc', 'testa:');
+  Save(FViews + '/mostra.psp', '<!--#include file="parti/testa.inc"--><%= Riquadro(ArticoloDiProva.Nome) %> <%= Session[''visto''] %>');
+  Save(FViews + '/sotto/dentro.psp', 'dentro');
+  Save(FViews + '/rotta.psp', 'riga uno' + #10 + '<% Write(StrToInt(''abc'')); %>');
+  Save(FViews + '/modulo.psp', '<%= ModuloDiProva.ErrorCount %>|<%= Server.HTMLEncode(ModuloDiProva.Value(''nome'')) %>|<%= Server.HTMLEncode(ModuloDiProva.Error(''vuoto'')) %>|<%= ModuloDiProva.Error(''nome'') %>');
+  Save(FViews + '/tabella.psp', '<%= TabellaDiProva.RowCount %> di <%= TabellaDiProva.Total %>, pagina <%= TabellaDiProva.Page %> di <%= TabellaDiProva.Pages %>: <%= TabellaDiProva.Cell(0, ''nome'') %><% TabellaDiProva.EmptyText := ''vuota''; %><%= Length(TabellaDiProva.Pager) > 0 %>');
+  Save(FRoot + '/vista-radice.psp', 'radice: <%= ArticoloDiProva.Nome %>');
+  FEngine := TPspEngine.Create(FRoot);
+  FEngine.ViewRoot := FViews;
+  FEngine.Databases.Add('prova', FBase + '/prova.sqlite');
+  FResponse := nil;
+  FUpload := nil;
+  FCookies := TPspPairs.Create();
+end;
+
+procedure TControllerTests.TearDown;
+begin
+  DeleteTree(FBase);
+end;
+
+{ Come fa il server: il controller dell'indirizzo, i suoi parametri fra quelli della richiesta. }
+function TControllerTests.Ask(const Method, Path, Query, Form: string): string;
+var
+  Request: TPspPageRequest;
+  Params: TPspPairs;
+  Controller: TPspControllerEntry;
+  Index, Semicolon, Equals: Int;
+  Line: string;
+begin
+  Request := TPspPageRequest.Create();
+  Request.Method := Method;
+  Request.Path := Path;
+  Request.QueryString := Query;
+  PspParsePairs(Query, Request.Query);
+  PspParsePairs(Form, Request.Form);
+  for Index := 0 to FCookies.Names.Count - 1 do
+    Request.Cookies.Add(FCookies.Names[Index], FCookies.Values[Index]);
+  if FUpload <> nil then
+  begin
+    Request.Uploads.Add(FUpload);
+    FUpload := nil;
+  end;
+  Params := TPspPairs.Create();
+  Controller := FEngine.MatchController(Path, Params);
+  AssertTrue('nessun controller per ' + Path, Controller <> nil);
+  for Index := 0 to Params.Names.Count - 1 do
+    Request.Query.Add(Params.Names[Index], Params.Values[Index]);
+  FResponse := TPspPageResponse.Create();
+  FEngine.RenderController(Controller, Request, FResponse);
+  for Index := 0 to FResponse.CookieLines.Count - 1 do
+  begin
+    Line := FResponse.CookieLines[Index];
+    Semicolon := Pos(';', Line);
+    if Semicolon < 0 then
+      Semicolon := Length(Line);
+    Equals := Pos('=', Line);
+    FCookies.Names.Insert(0, Copy(Line, 0, Equals));
+    FCookies.Values.Insert(0, Copy(Line, Equals + 1, Semicolon - Equals - 1));
+  end;
+  Result := FResponse.Body;
+end;
+
+function TControllerTests.Get(const Path, Query: string): string;
+begin
+  Result := Ask('GET', Path, Query, '');
+end;
+
+function TControllerTests.ErrorOf(const Path, Query: string): string;
+begin
+  Result := '';
+  try
+    Get(Path, Query);
+  except
+    on E: EPspError do
+      Result := E.Message;
+  end;
+end;
+
+function TControllerTests.HeaderOf(const Name: string): string;
+var
+  Index: Int;
+begin
+  Result := '';
+  for Index := 0 to FResponse.HeaderNames.Count - 1 do
+    if FResponse.HeaderNames[Index] = Name then
+      Result := FResponse.HeaderValues[Index];
+end;
+
+function TControllerTests.Reference: string;
+const
+  Name = 'tests/riferimento/tabella-modulo.txt';
+begin
+  Result := PspReadFile(Name);
+  if Result = '' then
+    Result := PspReadFile('../' + Name);
+  if Result = '' then
+    Result := PspReadFile('../../' + Name);
+  AssertTrue(Name + ' non si legge', Result <> '');
+end;
+
+procedure TControllerTests.AddressesOfControllers;
+var
+  Params: TPspPairs;
+  Target: string;
+begin
+  Params := TPspPairs.Create();
+  AssertTrue(FEngine.MatchController('/ctl/vista', Params) <> nil);
+  AssertEquals('vista', Params.First('azione'));
+  AssertTrue('la radice', FEngine.MatchController('/', TPspPairs.Create()) <> nil);
+  AssertTrue(FEngine.MatchController('/ctl', TPspPairs.Create()) = nil);
+  AssertTrue(FEngine.MatchController('/ctl/a/b', TPspPairs.Create()) = nil);
+  AssertTrue(FEngine.MatchController('/altro', TPspPairs.Create()) = nil);
+  Params := TPspPairs.Create();
+  AssertTrue(FEngine.MatchController('/zona/caff%C3%A8', Params) <> nil);
+  AssertEquals('caffè', Params.First('dove'));
+  { gli indirizzi dei controller non sono fra quelli delle pagine, e il codice d'avvio non li toglie }
+  AssertEquals(0, FEngine.RouteCount());
+  AssertFalse(FEngine.MatchRoute('/ctl/vista', Target, TPspPairs.Create()));
+  Save(FRoot + '/pagina.psp', 'pagina');
+  Save(FRoot + '/global.psp', '<% Server.Route(''/p/{n}'', ''/pagina.psp''); %>');
+  FEngine.RenderStartup(FRoot + '/global.psp');
+  AssertEquals(1, FEngine.RouteCount());
+  AssertTrue(FEngine.MatchController('/ctl/vista', TPspPairs.Create()) <> nil);
+  AssertTrue(FEngine.MatchRoute('/p/7', Target, TPspPairs.Create()));
+  { un indirizzo di un controller non si può ridefinire da global.psp }
+  Save(FRoot + '/global.psp', '<% Server.Route(''/ctl/{azione}'', ''/pagina.psp''); %>');
+  try
+    FEngine.RenderStartup(FRoot + '/global.psp');
+    Fail('indirizzo doppio accettato');
+  except
+    on E: EPspError do
+      AssertTrue(E.Message, Pos('indirizzo già definito', E.Message) >= 0);
+  end;
+end;
+
+procedure TControllerTests.ControllerThenView;
+begin
+  { il controller riempie un oggetto e la sessione; la vista, con before.psp e le inclusioni
+    della cartella delle viste, li mostra }
+  AssertEquals('testa:[dal controller] in sessione', Get('/ctl/vista', ''));
+  AssertEquals(200, FResponse.StatusCode);
+  AssertEquals('text/html; charset=utf-8', FResponse.ContentType);
+  AssertEquals('dentro', Get('/ctl/sotto', ''));
+  { una pagina del sito come vista: senza il before.psp delle viste }
+  AssertEquals('radice: per la radice', Get('/ctl/radice', ''));
+  { ciò che il controller scrive viene prima di ciò che scrive la vista }
+  AssertEquals('prima|testa:[] in sessione', Get('/ctl/prima', ''));
+  { la vista si rilegge se cambia }
+  Save(FViews + '/sotto/dentro.psp', 'dentro, cambiata');
+  AssertEquals('dentro, cambiata', Get('/ctl/sotto', ''));
+end;
+
+procedure TControllerTests.AnswersWithoutAView;
+begin
+  AssertEquals('', Get('/ctl/rimanda', ''));
+  AssertEquals(302, FResponse.StatusCode);
+  AssertEquals('Found', FResponse.StatusText);
+  AssertEquals('/altrove?x=1', HeaderOf('Location'));
+  AssertEquals('', Get('/ctl/sempre', ''));
+  AssertEquals(301, FResponse.StatusCode);
+  AssertEquals('/nuovo', HeaderOf('Location'));
+  AssertEquals('scritto dal controller', Get('/ctl/scrive', ''));
+  AssertEquals('text/plain; charset=utf-8', FResponse.ContentType);
+  AssertEquals('creato', Get('/ctl/stato', ''));
+  AssertEquals(201, FResponse.StatusCode);
+  AssertEquals('Created', FResponse.StatusText);
+  AssertEquals('si', HeaderOf('X-Prova'));
+  AssertEquals('non trovata', Get('/ctl/nontrovata', ''));
+  AssertEquals(404, FResponse.StatusCode);
+  AssertEquals('azione sconosciuta', Get('/ctl/boh', ''));
+  { un controller che non sceglie la vista e non scrive: risposta vuota }
+  AssertEquals('{"pezzi":3,"avviso":"Zoë \"ok\" <b>"}', Get('/aiuti/json', ''));
+  AssertEquals('application/json; charset=utf-8', FResponse.ContentType);
+end;
+
+procedure TControllerTests.MethodsAndToken;
+var
+  Token: string;
+begin
+  { POST senza il token dei moduli: 403, e Post non gira }
+  AssertEquals('Modulo scaduto o non valido: torna indietro e ricarica la pagina.', Ask('POST', '/ctl/x', '', 'campo=uno'));
+  AssertEquals(403, FResponse.StatusCode);
+  AssertEquals('text/plain; charset=utf-8', FResponse.ContentType);
+  Ask('POST', '/ctl/x', '', 'campo=uno&token=sbagliato');
+  AssertEquals(403, FResponse.StatusCode);
+  { il token è lo stesso che le pagine hanno da Session.CsrfToken }
+  Token := Get('/ctl/token', '');
+  AssertTrue(Token, Length(Token) >= 32);
+  AssertEquals(Token, Get('/ctl/token', ''));
+  AssertEquals('post: uno', Ask('POST', '/ctl/x', '', 'campo=uno&token=' + Token));
+  AssertEquals(200, FResponse.StatusCode);
+  { chi non riscrive Post risponde 405; così per i metodi che Handle non conosce }
+  AssertEquals('solo get', Get('/sologet', ''));
+  AssertEquals('solo get', Ask('HEAD', '/sologet', '', ''));
+  AssertEquals('Metodo non ammesso per questo indirizzo.', Ask('POST', '/sologet', '', 'token=' + Token));
+  AssertEquals(405, FResponse.StatusCode);
+  AssertEquals('Method Not Allowed', FResponse.StatusText);
+  Ask('PUT', '/ctl/x', '', '');
+  AssertEquals(405, FResponse.StatusCode);
+  Ask('GET', '/senzatoken', '', '');
+  AssertEquals(405, FResponse.StatusCode);
+  { PostNeedsToken falso: niente controllo }
+  AssertEquals('post senza token: due', Ask('POST', '/senzatoken', '', 'campo=due'));
+  { Handle riscritta: ogni metodo }
+  AssertEquals('tutto: DELETE ', Ask('DELETE', '/tutto', '', ''));
+end;
+
+procedure TControllerTests.ErrorsOfControllersAndViews;
+var
+  Message: string;
+begin
+  AssertEquals('TCtlProva: errore di esecuzione: guasto del controller', ErrorOf('/ctl/errore', ''));
+  { OnError dice «gestita»: la risposta è la sua }
+  AssertEquals('gestito: previsto', Get('/ctl/gestito', ''));
+  AssertEquals(500, FResponse.StatusCode);
+  AssertEquals('TCtlProva: errore di esecuzione: la vista non esiste o non è una pagina del sito: non-esiste',
+    ErrorOf('/ctl/manca', ''));
+  AssertEquals('TCtlProva: errore di esecuzione: Controller.View: nome di vista non valido: ../segreta',
+    ErrorOf('/ctl/nome', ''));
+  AssertEquals('TCtlProva: errore di esecuzione: Controller.Bean: nessun oggetto registrato col nome «Nessuno»',
+    ErrorOf('/ctl/oggetto', ''));
+  { un errore dentro la vista: col suo file e la sua riga }
+  Message := ErrorOf('/ctl/rotta', '');
+  AssertTrue(Message, Pos('/viste/rotta.psp(2,', Message) >= 0);
+  AssertTrue(Message, Pos('errore di esecuzione', Message) >= 0);
+  { una vista della radice che non c'è, o che non è una pagina }
+  Save(FRoot + '/vista-radice.psp', '<% Write(Sconosciuta); %>');
+  Message := ErrorOf('/ctl/radice', '');
+  AssertTrue(Message, Pos('vista-radice.psp(1,', Message) >= 0);
+  AssertTrue(Message, Pos('errore di compilazione', Message) >= 0);
+  { senza cartella delle viste una vista per nome è un errore; quelle della radice no }
+  FEngine.ViewRoot := '';
+  AssertEquals('TCtlProva: errore di esecuzione: nessuna cartella delle viste (opzione --views): mostra',
+    ErrorOf('/ctl/vista', ''));
+  Save(FRoot + '/vista-radice.psp', 'radice');
+  AssertEquals('radice', Get('/ctl/radice', ''));
+end;
+
+procedure TControllerTests.Interceptors;
+begin
+  { Before che dice di no: il controller non gira, la risposta è quella dell'intercettore }
+  AssertEquals('fermato', Get('/ctl/vista', 'guardia=ferma'));
+  AssertEquals(403, FResponse.StatusCode);
+  AssertEquals('', Get('/ctl/vista', 'guardia=rimanda'));
+  AssertEquals(302, FResponse.StatusCode);
+  AssertEquals('/ingresso', HeaderOf('Location'));
+  { After gira dopo il controller e prima della vista, e sa se c'è una vista }
+  AssertEquals('[prima][dopo: vista si]testa:[dal controller] in sessione', Get('/ctl/vista', 'guardia=dopo'));
+  AssertEquals('[prima]scritto dal controller[dopo: vista no]', Get('/ctl/scrive', 'guardia=dopo'));
+  AssertEquals('[dopo: vista no]', Get('/ctl/rimanda', 'guardia=dopo'));
+  { anche dopo un errore che OnError ha gestito }
+  AssertEquals('[prima]gestito: previsto[dopo: vista no]', Get('/ctl/gestito', 'guardia=dopo'));
+  { quello legato a un indirizzo: lì e sotto, non dove il nome comincia soltanto uguale }
+  AssertEquals('tutto: GET ', Get('/zona', ''));
+  AssertEquals('si', HeaderOf('X-Zona'));
+  AssertEquals('tutto: GET dentro', Get('/zona/dentro', ''));
+  AssertEquals('si', HeaderOf('X-Zona'));
+  AssertEquals('tutto: GET ', Get('/zonale', ''));
+  AssertEquals('', HeaderOf('X-Zona'));
+  Get('/tutto', '');
+  AssertEquals('', HeaderOf('X-Zona'));
+  try
+    PspBeans().AddInterceptorFor('zona', TGuardiaZona);
+    Fail('indirizzo senza barra accettato');
+  except
+    on E: Exception do
+      AssertTrue(E.Message, Pos('comincia con /', E.Message) >= 0);
+  end;
+end;
+
+procedure TControllerTests.FlashAndSession;
+var
+  Before: string;
+begin
+  { un valore per la richiesta dopo: si legge una volta }
+  Get('/ctl/flash', '');
+  AssertEquals(302, FResponse.StatusCode);
+  AssertEquals('[salvato]', Get('/ctl/leggeflash', ''));
+  AssertEquals('[]', Get('/ctl/leggeflash', ''));
+  { la sessione rinnovata: identificativo nuovo, stessi valori }
+  Get('/ctl/rinnova', '');
+  Before := FCookies.First('PSPSESSIONID');
+  AssertTrue(Before <> '');
+  AssertEquals('[ada]', Get('/ctl/chi', ''));
+  Get('/ctl/rinnova', '');
+  AssertTrue('identificativo cambiato', FCookies.First('PSPSESSIONID') <> Before);
+  AssertEquals('[ada]', Get('/ctl/chi', ''));
+end;
+
+procedure TControllerTests.ToolsOfTheController;
+var
+  Answer: string;
+begin
+  AssertEquals('no|no', Get('/ctl/dev', ''));
+  FEngine.DevMode := True;
+  AssertEquals('si|no', Get('/ctl/dev', ''));
+  AssertEquals('si', Get('/ctl/limite', ''));
+  AssertEquals('si', Get('/ctl/limite', ''));
+  AssertEquals('no:', Copy(Get('/ctl/limite', ''), 0, 3));
+  Get('/ctl/azzera', '');
+  AssertEquals('si', Get('/ctl/limite', ''));
+  Get('/ctl/azzera', '');
+  AssertEquals('[]', Get('/ctl/pubblico', ''));
+  FEngine.SetPublicUrl('https://Negozio.example/');
+  AssertEquals('[https://negozio.example]', Get('/ctl/pubblico', ''));
+  Answer := Get('/ctl/gettone', '');
+  AssertEquals(129, Length(Answer));
+  AssertEquals('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', Copy(Answer, 65, 64));
+  AssertTrue(Copy(Answer, 0, 64) <> Copy(Get('/ctl/gettone', ''), 0, 64));
+  { posta }
+  AssertEquals('no', Get('/ctl/posta', ''));
+  ForceDirectories(FBase + '/posta');
+  FEngine.Mailer.SetTarget('dir:' + FBase + '/posta');
+  FEngine.Mailer.From := 'negozio@example.org';
+  AssertEquals('spedita', Get('/ctl/posta', ''));
+  { file caricati }
+  ForceDirectories(FBase + '/caricati');
+  FEngine.UploadDir := PspRealPath(FBase + '/caricati');
+  FUpload := TPspUpload.Create();
+  FUpload.FieldName := 'allegato';
+  FUpload.FileName := 'C:\Documenti\relazione (1).PDF';
+  FUpload.ContentType := 'application/pdf';
+  FUpload.Data := '%PDF-1.4 abc';
+  AssertEquals('1|allegato|relazione__1_.PDF|application/pdf|12|application/pdf|si|no|si', Get('/ctl/file', ''));
+  AssertEquals('%PDF-1.4 abc', PspReadFile(FBase + '/caricati/salvato.txt'));
+  AssertEquals('', Get('/ctl/manda', ''));
+  AssertEquals(FEngine.UploadDir + '/salvato.txt', FResponse.SendFilePath);
+  AssertEquals('text/plain; charset=utf-8', FResponse.ContentType);
+  AssertEquals('si|no', Get('/ctl/togli', ''));
+end;
+
+procedure TControllerTests.TableAndFormLikeFreePascal;
+var
+  Answer: string;
+begin
+  Answer := Get('/aiuti/tabella', 'o=prezzo&d=giu&p=3&totale=95&righe=2')
+    + Get('/aiuti/tabella', 'o=note&d=&p=0&totale=0&righe=0')
+    + Get('/aiuti/tabella', 'o=&d=su&p=1234567&totale=25&righe=1')
+    + Get('/aiuti/tabella', 'o=nome&d=&p=7&totale=200&righe=1')
+    + Ask('POST', '/aiuti/modulo', '', 'nome=++Ada++&id=42&prezzocent=dodici&attivo=ON&grande=12345678901');
+  AssertEquals(Reference(), Answer);
+end;
+
+procedure TControllerTests.FormInAView;
+begin
+  { la vista rimostra valori ed errori; i nomi dei campi non badano a maiuscole }
+  AssertEquals('1|&lt;Ada&gt;|Manca &lt;vuoto&gt;.|', Ask('POST', '/aiuti/modulo', 'vista=1', 'nome=+<Ada>+'));
+  { da una richiesta all'altra, nella sessione }
+  AssertEquals('salvato', Ask('POST', '/aiuti/modulo', 'salva=1', 'nome=Ada&id=7'));
+  AssertEquals('[Ada|7|]', Get('/aiuti/modulo', 'carica=1'));
+  { la tabella in una vista: proprietà e metodi }
+  AssertEquals('2 di 25, pagina 2 di 3: Tè &lt;1&gt;True', Get('/aiuti/tabella', 'vista=1&p=2&totale=25&righe=2'));
+end;
+
+procedure TControllerTests.DaoAndJson;
+begin
+  AssertEquals('creati 1 2' + #10
+    + 'riga: 6 {"Attivo":true,"Doppio":2,"Grande":2000000000,"Id":1,"Nome":"tè","Peso":0.25,"PrezzoCent":450}' + #10
+    + 'manca: -1' + #10
+    + 'doppia: chiave doppia' + #10
+    + 'conta: 2' + #10
+    + 'sito: errore del sito' + #10
+    + 'conta: 2' + #10
+    + 'guasto: errore dei dati' + #10
+    + 'conta: 4' + #10, Get('/aiuti/dati', ''));
+  AssertEquals('{"testo":"a\"b\\c/d\te\nf\u0001g è €","ok":true,"niente":null,"reale":0.1,'
+    + '"valori":[1,"due",2.5,false,null,{}],"oggetto":null}', Get('/aiuti/jsontutto', ''));
+  AssertEquals('null', PspJsonOf(nil));
+  AssertEquals('"\b\f\r"', PspJsonString(Chr(8) + Chr(12) + Chr(13)));
+end;
+
+function TControllerTests.MainFile(const Name: string): string;
+begin
+  Result := PspReadFile('src/main/pascal/' + Name);
+  if Result = '' then
+    Result := PspReadFile('../src/main/pascal/' + Name);
+  if Result = '' then
+    Result := PspReadFile('blaise/src/main/pascal/' + Name);
+  AssertTrue('src/main/pascal/' + Name + ' non si legge', Result <> '');
+end;
+
+{ pspstdbeans.pas è in archivio: dev'essere ciò che il generatore scrive oggi da pspform.pas e
+  psptable.pas. Se fallisce: tools/pspbeans --unit=pspstdbeans --output=src/main/pascal/pspstdbeans.pas
+  src/main/pascal/pspform.pas src/main/pascal/psptable.pas }
+procedure TControllerTests.TheStandardBindingIsCurrent;
+var
+  Sources: TList<TPspBeanSource>;
+  Source: TPspBeanSource;
+  Output, Problem: string;
+begin
+  Sources := TList<TPspBeanSource>.Create();
+  Source := TPspBeanSource.Create();
+  Source.FileName := 'pspform.pas';
+  Source.Text := MainFile('pspform.pas');
+  Sources.Add(Source);
+  Source := TPspBeanSource.Create();
+  Source.FileName := 'psptable.pas';
+  Source.Text := MainFile('psptable.pas');
+  Sources.Add(Source);
+  AssertTrue(PspGenerateBeans(Sources, 'pspstdbeans', Output, Problem));
+  AssertEquals('', Problem);
+  AssertTrue('pspstdbeans.pas va rifatta col generatore', Output = MainFile('pspstdbeans.pas'));
+end;
+
+initialization
+  RegisterTestControllers();
+  RegisterTest(TControllerTests);
+
+end.

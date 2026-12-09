@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 160 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 172 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -43,6 +43,7 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `pspmultipart.pas` | i moduli `multipart/form-data` (campi e file, nell'ordine d'invio) | 14 con le due qui sotto |
 | `pspupload.pas` | la cartella dei file caricati: nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione | |
 | `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine; il generatore del loro collegamento (programma `tools/pspbeans.pas`) | 9 |
+| `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas`, `pspstdbeans.pas` | controller (`TPspController` è in `pspbean.pas`), modulo, tabella, base dei DAO, JSON; `pspstdbeans.pas` è **generata** da `pspform.pas` e `psptable.pas` (se cambiano si rifà: il comando è nel test `TheStandardBindingIsCurrent`) | 12; modulo e tabella contro l'uscita della versione per Free Pascal (`../tests/riferimento`) |
 | `pspdmain.pas` | il corpo del server come procedura: `pspd` e i programmi con oggetti propri | |
 | `pspimageinfo.pas` | tipo di un file dalla firma, misure di un'immagine dall'intestazione (JPEG, PNG, GIF, WebP) | |
 | `pspgd.pas`, `pspimage.pas` | il collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate | 7, più una nell'interprete |
@@ -222,7 +223,7 @@ della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
 - **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
 - **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
   `Net.Smtp`, ma senza tempi massimi affidabili).
-- **Il resto**: controller e viste (gli oggetti del sito ci sono: `doc/OGGETTI.md`, «Nella versione per Blaise», ed `examples/negozio`); il tetto ai campi di un modulo (1 000 nella versione per
+- **Il resto**: la bottega (controller e viste ci sono: `doc/OGGETTI.md`, «Controller, intercettori e viste su Blaise», ed `examples/scheletro`; il codice Pascal di un sito si riscrive nel dialetto, viste e pagine no); `TPspDao` su altre basi; il tetto ai campi di un modulo (1 000 nella versione per
   Free Pascal, 413 oltre).
 
 ## File caricati
@@ -284,7 +285,14 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
 - una chiamata senza argomenti vuole le parentesi: `Lista.Count` è una proprietà, `Oggetto.Metodo()` una chiamata;
 - niente `{$mode}`, niente `Free` obbligatorio (ARC su tutte le classi), `Int` al posto di `Integer`;
   attenzione ai riferimenti circolari, che l'ARC non scioglie (`ReleaseHost` in `pspengine.pas`);
-- al posto dei puntatori a metodo (`of object`) un'interfaccia, senza GUID;
+- i puntatori a metodo ci sono (`procedure of object`, `@Metodo`), e così i vettori aperti (`array of string`
+  con `['a', 'b']`), i riferimenti a classe con costruttore virtuale (`class of T`, `Tipo.Create()`), i valori
+  predefiniti dei parametri, `is`, `raise;` dentro `on E: … do`, `Oggetto.ClassName` (provati per i controller);
+- un riferimento a classe **non può essere `nil`** («argument type mismatch») e non ha `ClassName`: si passa un
+  oggetto che lo contiene (`TPspControllerEntry`);
+- una **proprietà** ereditata da una classe di un'altra unità, usata senza `Self.`, dà «Undeclared variable»:
+  se serve a chi deriva si fa funzione (`TPspDao.Db()`);
+- le variabili per thread funzionano, ma una fibra può riprendere su un altro thread: non usarle per la richiesta;
 - liste e dizionari generici (`TList<String>`, `TOrderedDictionary<K, V>`) al posto di `TStringList`;
 - `case` funziona anche sulle stringhe;
 - nomi che mancano e si sostituiscono: `IntToHex`, `StringOfChar` (`DupeString`), `Now` (`InstantNow`),

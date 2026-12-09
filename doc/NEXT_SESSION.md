@@ -6,10 +6,14 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    Prossimi passi, in ordine:
-   - **tappa 2** (piano a sé): controller e intercettori (`TPspController`), viste fuori dalla radice
-     (`--views`), `pspform`, `psptable`, `pspdao`, `pspjson`; gli oggetti del sito ci sono già
-     (generatore `blaise/tools/pspbeans`, esempio `blaise/examples/negozio`, `doc/OGGETTI.md`);
-   - **tappa 3**: la bottega intera, con la sua `prova.sh`;
+   - **tappa 3** (piano a sé): la bottega intera, con la sua `prova.sh`. Controller, intercettori,
+     viste, modulo, tabella, DAO e JSON ci sono (`blaise/examples/scheletro`, `doc/OGGETTI.md`).
+     **Da decidere prima con l'utente**: il codice Pascal di un sito su Blaise si riscrive a mano
+     (solo viste e pagine restano uguali), quindi la bottega sarebbero due copie da tenere allineate:
+     circa 28 controller, 10 DAO, 12 modelli. Alternative da valutare nel piano: copia intera, una
+     parte rappresentativa (catalogo, carrello, ordine, un pezzo dell'area riservata), o uno strato
+     comune che riduca le differenze (`Db.Param`, JSON). Da guardare lì anche: gli oggetti condivisi
+     su Blaise non vedono la pagina (la bottega non ne ha), `TPspDao` solo su SQLite;
    - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,

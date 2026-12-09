@@ -39,8 +39,8 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
 file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
 non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto di Blaise, con PasBuild
-(`blaise/build.sh`: attesi 160 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
-`tests/pagine-avvio` (quella con `global.psp`) ai due server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans` (`blaise/examples/negozio/build.sh`; se cambia `pspbeangen.pas` rifare `src/test/pascal/testbeansgen.pas`, il comando è nel test); stato in `blaise/README.md`) · `deploy/` servizio e nginx.
+(`blaise/build.sh`: attesi 172 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
+`tests/pagine-avvio` (quella con `global.psp`) ai due server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans` (`blaise/examples/negozio/build.sh`; se cambia `pspbeangen.pas` rifare `src/test/pascal/testbeansgen.pas` e, anche se cambiano `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`: i comandi sono nei test; controller e viste: `blaise/examples/scheletro/build.sh`, codice del sito riscritto nel dialetto, viste di `examples/scheletro`; `tests/riferimento`: uscita di modulo e tabella della versione FPC, attesa uguale dai test Blaise); stato in `blaise/README.md`) · `deploy/` servizio e nginx.
 
 ## Comandi
 
@@ -59,7 +59,7 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
 - Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia `pspd` con
   `HEAPTRC="log=FILE"`, fai qualche richiesta, fermalo: in FILE attesi «0 unfreed memory blocks» (su stderr
   il rapporto non esce più).
-- Se cambia `blaise/`, `tests/pagine*` o `examples/emporio`: `blaise/build.sh && blaise/prova.sh && blaise/confronta.sh`
+- Se cambia `blaise/`, `tests/pagine*`, `tests/riferimento`, `examples/emporio` o `examples/scheletro`: `examples/scheletro/build.sh && blaise/examples/scheletro/build.sh`, poi `blaise/build.sh && blaise/prova.sh && blaise/confronta.sh`
   (`prova.sh` esegue anche l'acquisto di prova dell'emporio sul server Blaise).
 - Se cambia il motore: `examples/emporio/prova.sh` e `examples/bottega/prova.sh`, anche sul secondo
   interprete (`PSPD=~/.cache/psp/build/main-laz/pspd`, `BOTTEGA=~/.cache/psp/build/main-laz/bottega`);
@@ -102,7 +102,7 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
   passalo come parametro.
 - Un difetto nuovo di fcl-web, SQLdb o Pascal Script va scritto in `doc/pascalscript.md` e nel codice.
 - Blaise: stringhe di byte da 0 (`S[0]` è un numero, `Pos` dà −1), parentesi obbligatorie nelle chiamate
-  senza argomenti, niente `IntToHex`/`StringOfChar`/`Now`/`FloatToStr`/`Double` (`Float64`), niente enumerazioni con nomi `vt…` (già costanti di sistema: nascoste senza errore), in un commento `{…}` niente graffe (`{id}` lo chiude); una modifica al motore FPC che tocca
+  senza argomenti, niente `IntToHex`/`StringOfChar`/`Now`/`FloatToStr`/`Double` (`Float64`), niente enumerazioni con nomi `vt…` (già costanti di sistema: nascoste senza errore), in un commento `{…}` niente graffe (`{id}` lo chiude), un riferimento a classe non può essere `nil`, una proprietà ereditata da un'altra unità si usa come funzione (`Db()`); una modifica al motore FPC che tocca
   un'unità portata va ripetuta in `blaise/src/main/pascal`; una funzione nuova per le pagine va anche in
   `tests/pagine` (una pagina di confronto sbagliata dà 500 su tutti e due: guarda il corpo). Niente tempi
   massimi di `Net.Tcp` né `TTcpServer` (fanno cadere il programma sotto carico: `blaise/README.md`); niente

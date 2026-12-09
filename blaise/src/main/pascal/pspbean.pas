@@ -18,9 +18,11 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspdb;
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspdb, psppassword, psputil;
 
 type
+  TPspBean = class;
+
   { Ciò che un oggetto vede della pagina che lo sta chiamando. Lo realizza il motore. }
   TPspBeanContext = class
   public
@@ -34,6 +36,44 @@ type
     function ServerVariable(const Name: string): string; virtual; abstract;
     { Una sessione dati a parte da quella della pagina, comune agli oggetti della stessa esecuzione. }
     function Db: TPspDbSession; virtual; abstract;
+    { ---- per i controller ---- }
+    function Bean(const Name: string): TPspBean; virtual; abstract;
+    procedure SetView(const Page: string); virtual; abstract;
+    procedure Redirect(const Url: string; Permanent: Boolean); virtual; abstract;
+    procedure SetStatus(Code: Int; const Text: string); virtual; abstract;
+    procedure SetContentType(const Value: string); virtual; abstract;
+    procedure Emit(const Text: string); virtual; abstract;
+    function CsrfToken: string; virtual; abstract;
+    function CheckCsrf(const Value: string): Boolean; virtual; abstract;
+    function FlashGet(const Name: string): string; virtual; abstract;
+    procedure FlashSet(const Name, Value: string); virtual; abstract;
+    function HasView: Boolean; virtual; abstract;
+    function DevMode: Boolean; virtual; abstract;
+    function SendMail(const Recipient, Subject, Body: string): Boolean; virtual; abstract;
+    function MailEnabled: Boolean; virtual; abstract;
+    function PublicUrl: string; virtual; abstract;
+    function FileCount: Int; virtual; abstract;
+    function FileField(Index: Int): string; virtual; abstract;
+    function FileName(Index: Int): string; virtual; abstract;
+    function FileType(Index: Int): string; virtual; abstract;
+    function FileSize(Index: Int): Int; virtual; abstract;
+    function SaveFile(Index: Int; const Name: string): Boolean; virtual; abstract;
+    function FileKind(Index: Int): string; virtual; abstract;
+    function FileImageWidth(Index: Int): Int; virtual; abstract;
+    function FileImageHeight(Index: Int): Int; virtual; abstract;
+    function SaveImage(Index: Int; const Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean; virtual; abstract;
+    function UploadKind(const Name: string): string; virtual; abstract;
+    function UploadImageWidth(const Name: string): Int; virtual; abstract;
+    function UploadImageHeight(const Name: string): Int; virtual; abstract;
+    function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean; virtual; abstract;
+    function UploadExists(const Name: string): Boolean; virtual; abstract;
+    function DeleteUpload(const Name: string): Boolean; virtual; abstract;
+    procedure SendFile(const Name: string); virtual; abstract;
+    procedure RenewSession; virtual; abstract;
+    function RateLimit(const Key: string; Max, Seconds: Int): Boolean; virtual; abstract;
+    function RateRetryAfter(const Key: string): Int; virtual; abstract;
+    procedure RateClear(const Key: string); virtual; abstract;
+    procedure SetHeader(const Name, Value: string); virtual; abstract;
   end;
 
   { La classe da cui derivano gli oggetti del sito. I metodi qui sotto sono ciò che l'oggetto può
@@ -71,9 +111,118 @@ type
     function Identity: TObject; override;
   end;
 
+  { Un controller: codice compilato che riceve la richiesta PRIMA della pagina. Legge la
+    richiesta e la sessione (i metodi di TPspBean), lavora, riempie gli oggetti che la pagina
+    mostrerà (Bean) e dice quale pagina li mostra (View); oppure manda il visitatore altrove
+    (Redirect) o risponde da sé (Write: per esempio JSON).
+    Ne nasce uno per richiesta, e finisce prima che la pagina giri: ciò che serve alla pagina va
+    messo negli oggetti, non nei campi del controller. Stessi membri della versione per Free
+    Pascal (doc/OGGETTI.md). }
+  TPspController = class(TPspBean)
+  protected
+    { L'oggetto che la pagina di questa richiesta vedrà con quel nome (PspBeans.Add o AddShared). }
+    function Bean(const Name: string): TPspBean;
+    { View('prodotto') è prodotto.psp nella cartella delle viste (--views, fuori dalla radice);
+      View('/_viste/prodotto.psp') è una pagina del sito, dalla radice. }
+    procedure View(const Page: string);
+    procedure Redirect(const Url: string);
+    procedure RedirectPermanent(const Url: string);
+    procedure Status(Code: Int; const Text: string);
+    procedure NotFound;
+    procedure ContentType(const Value: string);
+    procedure Write(const Text: string);
+    function IsPost: Boolean;
+    function CsrfToken: string;
+    function CsrfValid: Boolean;
+    { GET (o HEAD) oppure POST: si riscrive quella che serve; l'altra risponde 405. Post viene
+      chiamata solo se il modulo porta il token giusto (altrimenti 403), a meno che
+      PostNeedsToken non dica di no. }
+    procedure Get; virtual;
+    procedure Post; virtual;
+    function PostNeedsToken: Boolean; virtual;
+    procedure MethodNotAllowed;
+    procedure Flash(const Name, Value: string);
+    function FlashValue(const Name: string): string;
+    procedure Json(const Text: string);
+    function SendMail(const Recipient, Subject, Body: string): Boolean;
+    function MailEnabled: Boolean;
+    function PublicUrl: string;
+    function RandomToken: string;
+    function TokenHash(const Token: string): string;
+    function FileCount: Int;
+    function FileField(Index: Int): string;
+    function FileName(Index: Int): string;
+    function FileType(Index: Int): string;
+    function FileSize(Index: Int): Int;
+    function SaveFile(Index: Int; const Name: string): Boolean;
+    function FileKind(Index: Int): string;
+    function FileImageWidth(Index: Int): Int;
+    function FileImageHeight(Index: Int): Int;
+    function SaveImage(Index: Int; const Name: string; MaxWidth, MaxHeight: Int): Boolean;
+    function SaveImageCropped(Index: Int; const Name: string; MaxWidth, MaxHeight: Int): Boolean;
+    function UploadKind(const Name: string): string;
+    function UploadImageWidth(const Name: string): Int;
+    function UploadImageHeight(const Name: string): Int;
+    function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Int): Boolean;
+    function ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Int): Boolean;
+    function UploadExists(const Name: string): Boolean;
+    function DeleteUpload(const Name: string): Boolean;
+    procedure SendFile(const Name: string);
+    procedure RenewSession;
+    function RateLimit(const Key: string; Max, Seconds: Int): Boolean;
+    function RateRetryAfter(const Key: string): Int;
+    procedure RateClear(const Key: string);
+    procedure Header(const Name, Value: string);
+  public
+    { Chiamata se Handle solleva un'eccezione. Vero = gestita: la risposta è quella che questo
+      metodo ha preparato. Falso (così se non la si riscrive) = errore 500 come sempre. }
+    function OnError(E: Exception): Boolean; virtual;
+    function HasView: Boolean;
+    function DevMode: Boolean;
+    { Smista su Get e Post. Chi vuole fare tutto da sé la riscrive. }
+    procedure Handle; virtual;
+  end;
+
+  TPspControllerClass = class of TPspController;
+
+  { Codice attorno a ogni controller del sito: Before prima di Handle, After dopo Handle e prima
+    della vista. Before che restituisce Falso ferma tutto: la risposta è quella che ha preparato. }
+  TPspInterceptor = class(TPspController)
+  public
+    function Before(Controller: TPspController): Boolean; virtual;
+    procedure After(Controller: TPspController); virtual;
+  end;
+
+  TPspInterceptorClass = class of TPspInterceptor;
+
+  TPspControllerEntry = class
+  public
+    Pattern: string;
+    ControllerClass: TPspControllerClass;
+  end;
+
+  TPspInterceptorEntry = class
+  public
+    { '' = ovunque; altrimenti solo a quell'indirizzo e sotto }
+    Path: string;
+    InterceptorClass: TPspInterceptorClass;
+  end;
+
+  TPspPropertyKind = (propText, propInteger, propBoolean, propFloat, propOther);
+
+  { Una proprietà published di una classe del sito, per chi le riempie per nome (modulo, DAO, JSON). }
+  TPspBeanProperty = class
+  public
+    Name, LowerName: string;
+    Kind: TPspPropertyKind;
+    Writable: Boolean;
+  end;
+
   { Una classe di oggetti del sito, come la descrive il generatore. }
   TPspBeanClass = class
   public
+    { ricavate dalle dichiarazioni quando la classe viene consegnata al registro }
+    Properties: TList<TPspBeanProperty>;
     function TypeName: string; virtual; abstract;
     { un oggetto nuovo, col costruttore senza parametri }
     function NewBean: TPspBean; virtual; abstract;
@@ -95,6 +244,8 @@ type
     FClasses: TList<TPspBeanClass>;
     FTypeNames: TList<String>;
     FVariables: TList<TPspBeanVariable>;
+    FControllers: TList<TPspControllerEntry>;
+    FInterceptors: TList<TPspInterceptorEntry>;
     FSealed: Boolean;
     procedure CheckOpen(const What: string);
     procedure CheckVariableName(const Name, What: string);
@@ -109,6 +260,16 @@ type
     procedure Add(const Name, TypeName: string);
     { Una variabile delle pagine: lo stesso oggetto per tutto il server. }
     procedure AddShared(const Name, TypeName: string; Instance: TPspBean);
+    { Un controller per gli indirizzi di quel modello ('/', '/nota/(id fra graffe)'): fra i modelli vince il
+      primo registrato; un file vero della radice ha comunque la precedenza. }
+    procedure AddController(const Pattern: string; ControllerClass: TPspControllerClass);
+    { Un intercettore per tutti i controller, o solo per quelli a un indirizzo e sotto ('/admin'). }
+    procedure AddInterceptor(InterceptorClass: TPspInterceptorClass);
+    procedure AddInterceptorFor(const Path: string; InterceptorClass: TPspInterceptorClass);
+    function ControllerCount: Int;
+    function ControllerAt(Index: Int): TPspControllerEntry;
+    function InterceptorCount: Int;
+    function InterceptorAt(Index: Int): TPspInterceptorEntry;
     { Dopo: nessun'altra registrazione (la chiama il server quando parte). }
     procedure Seal;
     function TypeNameCount: Int;
@@ -121,6 +282,15 @@ type
 
 { Il registro degli oggetti del sito, unico per il programma. }
 function PspBeans: TPspBeanRegistry;
+
+{ ---- proprietà per nome: la classe dell'oggetto dev'essere fra quelle date al generatore ---- }
+
+{ Le proprietà published di un oggetto del sito, nell'ordine in cui sono dichiarate. }
+function PspBeanProperties(Bean: TPspBean): TList<TPspBeanProperty>;
+{ Quella con quel nome (senza badare a maiuscole); nil se non c'è. }
+function PspBeanProperty(Bean: TPspBean; const Name: string): TPspBeanProperty;
+function PspBeanGet(Bean: TPspBean; const Name: string): TPspValue;
+procedure PspBeanSet(Bean: TPspBean; const Name: string; const Value: TPspValue);
 
 { ---- per il codice generato: argomenti e risultati dei membri ---- }
 
@@ -218,6 +388,387 @@ begin
   Result := NeedContext().Db();
 end;
 
+{ ---------- TPspController ---------- }
+
+function TPspController.Bean(const Name: string): TPspBean;
+begin
+  Result := NeedContext().Bean(Name);
+  if Result = nil then
+    raise Exception.Create('Controller.Bean: nessun oggetto registrato col nome «' + Name + '»');
+end;
+
+procedure TPspController.View(const Page: string);
+begin
+  NeedContext().SetView(Page);
+end;
+
+procedure TPspController.Redirect(const Url: string);
+begin
+  NeedContext().Redirect(Url, False);
+end;
+
+procedure TPspController.RedirectPermanent(const Url: string);
+begin
+  NeedContext().Redirect(Url, True);
+end;
+
+procedure TPspController.Status(Code: Int; const Text: string);
+begin
+  NeedContext().SetStatus(Code, Text);
+end;
+
+procedure TPspController.NotFound;
+begin
+  NeedContext().SetStatus(404, 'Not Found');
+end;
+
+procedure TPspController.ContentType(const Value: string);
+begin
+  NeedContext().SetContentType(Value);
+end;
+
+procedure TPspController.Write(const Text: string);
+begin
+  NeedContext().Emit(Text);
+end;
+
+function TPspController.IsPost: Boolean;
+begin
+  Result := NeedContext().ServerVariable('REQUEST_METHOD') = 'POST';
+end;
+
+function TPspController.CsrfToken: string;
+begin
+  Result := NeedContext().CsrfToken();
+end;
+
+function TPspController.CsrfValid: Boolean;
+begin
+  Result := NeedContext().CheckCsrf(NeedContext().Form('token'));
+end;
+
+procedure TPspController.MethodNotAllowed;
+begin
+  NeedContext().SetStatus(405, 'Method Not Allowed');
+  NeedContext().SetContentType('text/plain; charset=utf-8');
+  NeedContext().Emit('Metodo non ammesso per questo indirizzo.');
+end;
+
+procedure TPspController.Get;
+begin
+  MethodNotAllowed();
+end;
+
+procedure TPspController.Post;
+begin
+  MethodNotAllowed();
+end;
+
+function TPspController.PostNeedsToken: Boolean;
+begin
+  Result := True;
+end;
+
+procedure TPspController.Handle;
+var
+  Method: string;
+begin
+  Method := NeedContext().ServerVariable('REQUEST_METHOD');
+  if (Method = 'GET') or (Method = 'HEAD') then
+    Get()
+  else if Method = 'POST' then
+  begin
+    if PostNeedsToken() and not CsrfValid() then
+    begin
+      NeedContext().SetStatus(403, 'Forbidden');
+      NeedContext().SetContentType('text/plain; charset=utf-8');
+      NeedContext().Emit('Modulo scaduto o non valido: torna indietro e ricarica la pagina.');
+    end
+    else
+      Post();
+  end
+  else
+    MethodNotAllowed();
+end;
+
+procedure TPspController.Flash(const Name, Value: string);
+begin
+  NeedContext().FlashSet(Name, Value);
+end;
+
+function TPspController.FlashValue(const Name: string): string;
+begin
+  Result := NeedContext().FlashGet(Name);
+end;
+
+procedure TPspController.Json(const Text: string);
+begin
+  NeedContext().SetContentType('application/json; charset=utf-8');
+  NeedContext().Emit(Text);
+end;
+
+function TPspController.SendMail(const Recipient, Subject, Body: string): Boolean;
+begin
+  Result := NeedContext().SendMail(Recipient, Subject, Body);
+end;
+
+function TPspController.MailEnabled: Boolean;
+begin
+  Result := NeedContext().MailEnabled();
+end;
+
+function TPspController.PublicUrl: string;
+begin
+  Result := NeedContext().PublicUrl();
+end;
+
+function TPspController.RandomToken: string;
+begin
+  Result := PspRandomToken();
+end;
+
+function TPspController.TokenHash(const Token: string): string;
+begin
+  Result := PspTokenHash(Token);
+end;
+
+function TPspController.FileCount: Int;
+begin
+  Result := NeedContext().FileCount();
+end;
+
+function TPspController.FileField(Index: Int): string;
+begin
+  Result := NeedContext().FileField(Index);
+end;
+
+function TPspController.FileName(Index: Int): string;
+begin
+  Result := NeedContext().FileName(Index);
+end;
+
+function TPspController.FileType(Index: Int): string;
+begin
+  Result := NeedContext().FileType(Index);
+end;
+
+function TPspController.FileSize(Index: Int): Int;
+begin
+  Result := NeedContext().FileSize(Index);
+end;
+
+function TPspController.SaveFile(Index: Int; const Name: string): Boolean;
+begin
+  Result := NeedContext().SaveFile(Index, Name);
+end;
+
+function TPspController.FileKind(Index: Int): string;
+begin
+  Result := NeedContext().FileKind(Index);
+end;
+
+function TPspController.FileImageWidth(Index: Int): Int;
+begin
+  Result := NeedContext().FileImageWidth(Index);
+end;
+
+function TPspController.FileImageHeight(Index: Int): Int;
+begin
+  Result := NeedContext().FileImageHeight(Index);
+end;
+
+function TPspController.SaveImage(Index: Int; const Name: string; MaxWidth, MaxHeight: Int): Boolean;
+begin
+  Result := NeedContext().SaveImage(Index, Name, MaxWidth, MaxHeight, False);
+end;
+
+function TPspController.SaveImageCropped(Index: Int; const Name: string; MaxWidth, MaxHeight: Int): Boolean;
+begin
+  Result := NeedContext().SaveImage(Index, Name, MaxWidth, MaxHeight, True);
+end;
+
+function TPspController.UploadKind(const Name: string): string;
+begin
+  Result := NeedContext().UploadKind(Name);
+end;
+
+function TPspController.UploadImageWidth(const Name: string): Int;
+begin
+  Result := NeedContext().UploadImageWidth(Name);
+end;
+
+function TPspController.UploadImageHeight(const Name: string): Int;
+begin
+  Result := NeedContext().UploadImageHeight(Name);
+end;
+
+function TPspController.ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Int): Boolean;
+begin
+  Result := NeedContext().ResizeUpload(Source, Name, MaxWidth, MaxHeight, False);
+end;
+
+function TPspController.ResizeUploadCropped(const Source, Name: string; MaxWidth, MaxHeight: Int): Boolean;
+begin
+  Result := NeedContext().ResizeUpload(Source, Name, MaxWidth, MaxHeight, True);
+end;
+
+function TPspController.UploadExists(const Name: string): Boolean;
+begin
+  Result := NeedContext().UploadExists(Name);
+end;
+
+function TPspController.DeleteUpload(const Name: string): Boolean;
+begin
+  Result := NeedContext().DeleteUpload(Name);
+end;
+
+procedure TPspController.SendFile(const Name: string);
+begin
+  NeedContext().SendFile(Name);
+end;
+
+procedure TPspController.RenewSession;
+begin
+  NeedContext().RenewSession();
+end;
+
+function TPspController.RateLimit(const Key: string; Max, Seconds: Int): Boolean;
+begin
+  Result := NeedContext().RateLimit(Key, Max, Seconds);
+end;
+
+function TPspController.RateRetryAfter(const Key: string): Int;
+begin
+  Result := NeedContext().RateRetryAfter(Key);
+end;
+
+procedure TPspController.RateClear(const Key: string);
+begin
+  NeedContext().RateClear(Key);
+end;
+
+procedure TPspController.Header(const Name, Value: string);
+begin
+  NeedContext().SetHeader(Name, Value);
+end;
+
+function TPspController.OnError(E: Exception): Boolean;
+begin
+  Result := False;
+end;
+
+function TPspController.HasView: Boolean;
+begin
+  Result := NeedContext().HasView();
+end;
+
+function TPspController.DevMode: Boolean;
+begin
+  Result := NeedContext().DevMode();
+end;
+
+function TPspInterceptor.Before(Controller: TPspController): Boolean;
+begin
+  Result := True;
+end;
+
+procedure TPspInterceptor.After(Controller: TPspController);
+begin
+end;
+
+{ ---------- proprietà per nome ---------- }
+
+function KindOfPropertyType(const TypeName: string): TPspPropertyKind;
+var
+  Lower: string;
+begin
+  Lower := ' ' + LowerCase(TypeName) + ' ';
+  if Pos(Lower, ' int integer int64 int32 int16 int8 uint8 uint16 uint32 byte word cardinal longint smallint shortint ') >= 0 then
+    Result := propInteger
+  else if Lower = ' boolean ' then
+    Result := propBoolean
+  else if Lower = ' string ' then
+    Result := propText
+  else if (Lower = ' double ') or (Lower = ' float64 ') then
+    Result := propFloat
+  else
+    Result := propOther;
+end;
+
+{ Dalle righe «property Nome: Tipo read [write];» delle dichiarazioni scritte dal generatore. }
+function PropertiesOf(const Declarations: string): TList<TPspBeanProperty>;
+var
+  Lines, Words: TList<String>;
+  Index, Colon: Int;
+  Line, Rest: string;
+  Found: TPspBeanProperty;
+begin
+  Result := TList<TPspBeanProperty>.Create();
+  Lines := SplitChar(Declarations, 10);
+  for Index := 0 to Lines.Count - 1 do
+  begin
+    Line := Lines[Index];
+    if Copy(Line, 0, 9) <> 'property ' then
+      Continue;
+    Colon := Pos(':', Line);
+    if Colon < 0 then
+      Continue;
+    Found := TPspBeanProperty.Create();
+    Found.Name := Trim(Copy(Line, 9, Colon - 9));
+    Found.LowerName := LowerCase(Found.Name);
+    Rest := Trim(Copy(Line, Colon + 1, Length(Line) - Colon - 1));
+    Words := SplitChar(ReplaceAll(Rest, ';', ''), 32);
+    Found.Kind := propOther;
+    if Words.Count > 0 then
+      Found.Kind := KindOfPropertyType(Words[0]);
+    Found.Writable := Pos(' write', Rest) >= 0;
+    Result.Add(Found);
+  end;
+end;
+
+function ClassOfBean(Bean: TPspBean; const What: string): TPspBeanClass;
+begin
+  if Bean = nil then
+    raise Exception.Create(What + ': manca l''oggetto');
+  Result := PspBeans().FindClass(Bean.ClassName);
+  if Result = nil then
+    raise Exception.Create(What + ': la classe ' + Bean.ClassName + ' non è fra quelle descritte dal generatore '
+      + '(la sua unità è fra quelle date a pspbeans?)');
+end;
+
+function PspBeanProperties(Bean: TPspBean): TList<TPspBeanProperty>;
+begin
+  Result := ClassOfBean(Bean, 'pspbean').Properties;
+end;
+
+function PspBeanProperty(Bean: TPspBean; const Name: string): TPspBeanProperty;
+var
+  Properties: TList<TPspBeanProperty>;
+  Index: Int;
+  Wanted: string;
+begin
+  Result := nil;
+  Properties := PspBeanProperties(Bean);
+  Wanted := LowerCase(Name);
+  for Index := 0 to Properties.Count - 1 do
+    if Properties[Index].LowerName = Wanted then
+      Exit(Properties[Index]);
+end;
+
+function PspBeanGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := ClassOfBean(Bean, 'pspbean').Wrap(Bean).Invoke(LowerCase(Name), TList<TPspValue>.Create(), False);
+end;
+
+procedure PspBeanSet(Bean: TPspBean; const Name: string; const Value: TPspValue);
+var
+  Args: TList<TPspValue>;
+begin
+  Args := TList<TPspValue>.Create();
+  Args.Add(Value);
+  ClassOfBean(Bean, 'pspbean').Wrap(Bean).Invoke(LowerCase(Name), Args, True);
+end;
+
 function TPspBeanObject.Identity: TObject;
 begin
   Result := Bean;
@@ -234,6 +785,8 @@ begin
   FClasses := TList<TPspBeanClass>.Create();
   FTypeNames := TList<String>.Create();
   FVariables := TList<TPspBeanVariable>.Create();
+  FControllers := TList<TPspControllerEntry>.Create();
+  FInterceptors := TList<TPspInterceptorEntry>.Create();
   FSealed := False;
 end;
 
@@ -247,6 +800,7 @@ procedure TPspBeanRegistry.Provide(BeanClass: TPspBeanClass);
 begin
   if FindClass(BeanClass.TypeName()) <> nil then
     raise Exception.Create('pspbean: la classe ' + BeanClass.TypeName() + ' è descritta due volte');
+  BeanClass.Properties := PropertiesOf(BeanClass.Declarations());
   FClasses.Add(BeanClass);
 end;
 
@@ -276,6 +830,63 @@ begin
     if LowerCase(FTypeNames[Index]) = LowerCase(TypeName) then
       Exit;
   FTypeNames.Add(Found.TypeName());
+end;
+
+procedure TPspBeanRegistry.AddController(const Pattern: string; ControllerClass: TPspControllerClass);
+var
+  Index: Int;
+  Entry: TPspControllerEntry;
+begin
+  CheckOpen('PspBeans.AddController');
+  for Index := 0 to FControllers.Count - 1 do
+    if FControllers[Index].Pattern = Pattern then
+      raise Exception.Create('PspBeans.AddController: indirizzo già registrato: ' + Pattern);
+  Entry := TPspControllerEntry.Create();
+  Entry.Pattern := Pattern;
+  Entry.ControllerClass := ControllerClass;
+  FControllers.Add(Entry);
+end;
+
+procedure TPspBeanRegistry.AddInterceptor(InterceptorClass: TPspInterceptorClass);
+var
+  Entry: TPspInterceptorEntry;
+begin
+  Entry := TPspInterceptorEntry.Create();
+  Entry.Path := '';
+  Entry.InterceptorClass := InterceptorClass;
+  FInterceptors.Add(Entry);
+end;
+
+procedure TPspBeanRegistry.AddInterceptorFor(const Path: string; InterceptorClass: TPspInterceptorClass);
+var
+  Entry: TPspInterceptorEntry;
+begin
+  if (Length(Path) < 2) or (Path[0] <> 47) or (Path[Length(Path) - 1] = 47) then
+    raise Exception.Create('PspBeans.AddInterceptorFor: l''indirizzo comincia con / e non finisce con /: ' + Path);
+  Entry := TPspInterceptorEntry.Create();
+  Entry.Path := Path;
+  Entry.InterceptorClass := InterceptorClass;
+  FInterceptors.Add(Entry);
+end;
+
+function TPspBeanRegistry.ControllerCount: Int;
+begin
+  Result := FControllers.Count;
+end;
+
+function TPspBeanRegistry.ControllerAt(Index: Int): TPspControllerEntry;
+begin
+  Result := FControllers[Index];
+end;
+
+function TPspBeanRegistry.InterceptorCount: Int;
+begin
+  Result := FInterceptors.Count;
+end;
+
+function TPspBeanRegistry.InterceptorAt(Index: Int): TPspInterceptorEntry;
+begin
+  Result := FInterceptors[Index];
 end;
 
 procedure TPspBeanRegistry.CheckVariableName(const Name, What: string);

@@ -15,7 +15,8 @@ uses
   Number.Tests,
   Upload.Tests,
   Image.Tests,
-  Beans.Tests;
+  Beans.Tests,
+  Controller.Tests;
 
 begin
   Halt(RunAll());

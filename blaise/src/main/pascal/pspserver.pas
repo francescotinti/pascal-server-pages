@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp, pspmultipart;
+  psptranslate, pspengine, psphttp, pspmultipart, pspbean;
 
 const
   { Stack della fibra di una connessione, dove gira la pagina: basta ai limiti di annidamento
@@ -30,9 +30,9 @@ type
     procedure Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
     FEngine: TPspEngine;
     function RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
-      AResponse: TPspHttpResponse; RouteParams: TPspPairs; out Problem: string): Boolean;
+      AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string): Boolean;
     procedure ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
-      RouteParams: TPspPairs; out Problem: string);
+      RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string);
     procedure SendError(AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
     function ErrorPage(Status: Int; const Failed: string; ARequest: TPspHttpRequest;
       AResponse: TPspHttpResponse): Boolean;
@@ -66,6 +66,7 @@ begin
   FLogFd := -1;
   FLogLock := TPspLock.Create();
   FEngine := TPspEngine.Create(FRoot);
+  FEngine.DevMode := Dev;
 end;
 
 procedure TPspHandler.OpenLog(const FileName: string);
@@ -114,7 +115,7 @@ end;
 
 { Esegue la pagina e, se va bene, riempie la risposta; altrimenti Problem dice perché. }
 function TPspHandler.RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
-  AResponse: TPspHttpResponse; RouteParams: TPspPairs; out Problem: string): Boolean;
+  AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string): Boolean;
 var
   Request: TPspPageRequest;
   Response: TPspPageResponse;
@@ -156,7 +157,10 @@ begin
   Problem := '';
   Result := True;
   try
-    FEngine.Render(Full, Request, Response);
+    if Controller <> nil then
+      FEngine.RenderController(Controller, Request, Response)
+    else
+      FEngine.Render(Full, Request, Response);
   except
     on E: Exception do
     begin
@@ -201,14 +205,14 @@ var
 begin
   Page := FRoot + '/' + IntToStr(Status) + '.psp';
   Result := (Page <> Failed) and (GetFileKind(Page, True) = fkFile)
-    and RenderPage(Page, ARequest, Status, AResponse, nil, Problem);
+    and RenderPage(Page, ARequest, Status, AResponse, nil, nil, Problem);
 end;
 
 { Esegue la pagina; se fallisce, in sviluppo mostra il dettaglio, altrimenti la pagina d'errore del sito. }
 procedure TPspHandler.ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
-  RouteParams: TPspPairs; out Problem: string);
+  RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string);
 begin
-  if RenderPage(Full, ARequest, 200, AResponse, RouteParams, Problem) then
+  if RenderPage(Full, ARequest, 200, AResponse, RouteParams, Controller, Problem) then
     Exit;
   if FDev then
     SendError(AResponse, 500, '500 Errore nella pagina', Problem)
@@ -239,6 +243,7 @@ var
   Full, Mime, Target: string;
   Kind: TPspPathKind;
   Params: TPspPairs;
+  Controller: TPspControllerEntry;
 begin
   Problem := '';
   Response.AddHeader('X-Content-Type-Options', 'nosniff');
@@ -263,13 +268,17 @@ begin
       Response.SetText(200, Mime, PspReadFile(Full));
   end
   else if Kind = pkPage then
-    ServePage(Full, Request, Response, nil, Problem)
+    ServePage(Full, Request, Response, nil, nil, Problem)
   else
   begin
     { nessun file a quell'indirizzo: forse è un indirizzo con parametri (Server.Route) }
+    { nessun file a quell'indirizzo: un controller del programma, poi gli indirizzi di global.psp }
     Params := TPspPairs.Create();
-    if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
-      ServePage(Full, Request, Response, Params, Problem)
+    Controller := FEngine.MatchController(Request.RawPath, Params);
+    if Controller <> nil then
+      ServePage('', Request, Response, Params, Controller, Problem)
+    else if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
+      ServePage(Full, Request, Response, Params, nil, Problem)
     else if not ErrorPage(404, '', Request, Response) then
       SendError(Response, 404, '404 Pagina non trovata', Request.RawPath);
   end;

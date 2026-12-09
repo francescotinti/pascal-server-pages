@@ -264,6 +264,140 @@ begin
 end;
 
 type
+  TArticolo_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TArticolo_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TArticolo_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id nome prezzocent peso attivo grande doppio ') >= 0;
+end;
+
+function TArticolo_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TArticolo;
+begin
+  Result := PspNone();
+  Target := TArticolo(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticolo.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TArticolo.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticolo.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticolo.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TArticolo.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticolo.Nome');
+        Result := PspText(Target.Nome);
+      end;
+    'prezzocent':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticolo.PrezzoCent');
+        Target.PrezzoCent := Int(PspBeanInteger(Args, 0, 'TArticolo.PrezzoCent'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticolo.PrezzoCent');
+        Result := PspInteger(Int64(Target.PrezzoCent));
+      end;
+    'peso':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticolo.Peso');
+        Target.Peso := PspBeanFloat(Args, 0, 'TArticolo.Peso');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticolo.Peso');
+        Result := PspFloat(Target.Peso);
+      end;
+    'attivo':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticolo.Attivo');
+        Target.Attivo := PspBeanBoolean(Args, 0, 'TArticolo.Attivo');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticolo.Attivo');
+        Result := PspBoolean(Target.Attivo);
+      end;
+    'grande':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticolo.Grande');
+        Target.Grande := Int64(PspBeanInteger(Args, 0, 'TArticolo.Grande'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticolo.Grande');
+        Result := PspInteger(Int64(Target.Grande));
+      end;
+    'doppio':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TArticolo.Doppio');
+        PspBeanNeedCount(Args, 0, 'TArticolo.Doppio');
+        Result := PspInteger(Int64(Target.Doppio));
+      end;
+  else
+    PspBeanNoMember('TArticolo', Member);
+  end;
+end;
+
+function TArticolo_Class.TypeName: string;
+begin
+  Result := 'TArticolo';
+end;
+
+function TArticolo_Class.NewBean: TPspBean;
+begin
+  Result := TArticolo.Create();
+end;
+
+function TArticolo_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TArticolo_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TArticolo';
+end;
+
+function TArticolo_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Nome: string read write;' + #10
+    + 'property PrezzoCent: Int read write;' + #10
+    + 'property Peso: Float64 read write;' + #10
+    + 'property Attivo: Boolean read write;' + #10
+    + 'property Grande: Int64 read write;' + #10
+    + 'property Doppio: Int read;' + #10
+    ;
+end;
+
+type
   TContatore_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -342,6 +476,7 @@ end;
 initialization
   PspBeans().Provide(TConNome_Class.Create());
   PspBeans().Provide(TPunto_Class.Create());
+  PspBeans().Provide(TArticolo_Class.Create());
   PspBeans().Provide(TContatore_Class.Create());
 
 end.

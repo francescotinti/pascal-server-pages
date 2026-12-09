@@ -1,0 +1,237 @@
+{ Scritta da pspbeans: non modificarla a mano, si rifà a ogni build.
+  Collega alle pagine le classi del sito che derivano da TPspBean (vedi pspbean.pas). }
+unit pspstdbeans;
+
+interface
+
+implementation
+
+uses
+  SysUtils, Generics.Collections, pspscript, pspbean, pspform, psptable;
+
+type
+  TPspForm_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TPspForm_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TPspForm_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' value error errorcount ') >= 0;
+end;
+
+function TPspForm_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TPspForm;
+begin
+  Result := PspNone();
+  Target := TPspForm(Bean);
+  case Member of
+    'value':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.Value');
+        PspBeanNeedCount(Args, 1, 'TPspForm.Value');
+        Result := PspText(Target.Value(PspBeanText(Args, 0, 'TPspForm.Value')));
+      end;
+    'error':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.Error');
+        PspBeanNeedCount(Args, 1, 'TPspForm.Error');
+        Result := PspText(Target.Error(PspBeanText(Args, 0, 'TPspForm.Error')));
+      end;
+    'errorcount':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.ErrorCount');
+        PspBeanNeedCount(Args, 0, 'TPspForm.ErrorCount');
+        Result := PspInteger(Int64(Target.ErrorCount));
+      end;
+  else
+    PspBeanNoMember('TPspForm', Member);
+  end;
+end;
+
+function TPspForm_Class.TypeName: string;
+begin
+  Result := 'TPspForm';
+end;
+
+function TPspForm_Class.NewBean: TPspBean;
+begin
+  Result := TPspForm.Create();
+end;
+
+function TPspForm_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TPspForm_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TPspForm';
+end;
+
+function TPspForm_Class.Declarations: string;
+begin
+  Result := ''
+    + 'function Value(Field: string): string;' + #10
+    + 'function Error(Field: string): string;' + #10
+    + 'property ErrorCount: Int read;' + #10
+    ;
+end;
+
+type
+  TPspTable_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TPspTable_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TPspTable_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' render pager cell rowcount total page pages caption cssclass emptytext ') >= 0;
+end;
+
+function TPspTable_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TPspTable;
+begin
+  Result := PspNone();
+  Target := TPspTable(Bean);
+  case Member of
+    'render':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspTable.Render');
+        PspBeanNeedCount(Args, 0, 'TPspTable.Render');
+        Result := PspText(Target.Render());
+      end;
+    'pager':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspTable.Pager');
+        PspBeanNeedCount(Args, 0, 'TPspTable.Pager');
+        Result := PspText(Target.Pager());
+      end;
+    'cell':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspTable.Cell');
+        PspBeanNeedCount(Args, 2, 'TPspTable.Cell');
+        Result := PspText(Target.Cell(Int(PspBeanInteger(Args, 0, 'TPspTable.Cell')), PspBeanText(Args, 1, 'TPspTable.Cell')));
+      end;
+    'rowcount':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspTable.RowCount');
+        PspBeanNeedCount(Args, 0, 'TPspTable.RowCount');
+        Result := PspInteger(Int64(Target.RowCount));
+      end;
+    'total':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPspTable.Total');
+        Target.Total := Int(PspBeanInteger(Args, 0, 'TPspTable.Total'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPspTable.Total');
+        Result := PspInteger(Int64(Target.Total));
+      end;
+    'page':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspTable.Page');
+        PspBeanNeedCount(Args, 0, 'TPspTable.Page');
+        Result := PspInteger(Int64(Target.Page));
+      end;
+    'pages':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspTable.Pages');
+        PspBeanNeedCount(Args, 0, 'TPspTable.Pages');
+        Result := PspInteger(Int64(Target.Pages));
+      end;
+    'caption':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPspTable.Caption');
+        Target.Caption := PspBeanText(Args, 0, 'TPspTable.Caption');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPspTable.Caption');
+        Result := PspText(Target.Caption);
+      end;
+    'cssclass':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPspTable.CssClass');
+        Target.CssClass := PspBeanText(Args, 0, 'TPspTable.CssClass');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPspTable.CssClass');
+        Result := PspText(Target.CssClass);
+      end;
+    'emptytext':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPspTable.EmptyText');
+        Target.EmptyText := PspBeanText(Args, 0, 'TPspTable.EmptyText');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPspTable.EmptyText');
+        Result := PspText(Target.EmptyText);
+      end;
+  else
+    PspBeanNoMember('TPspTable', Member);
+  end;
+end;
+
+function TPspTable_Class.TypeName: string;
+begin
+  Result := 'TPspTable';
+end;
+
+function TPspTable_Class.NewBean: TPspBean;
+begin
+  Result := TPspTable.Create();
+end;
+
+function TPspTable_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TPspTable_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TPspTable';
+end;
+
+function TPspTable_Class.Declarations: string;
+begin
+  Result := ''
+    + 'function Render: string;' + #10
+    + 'function Pager: string;' + #10
+    + 'function Cell(Row: Int; Column: string): string;' + #10
+    + 'property RowCount: Int read;' + #10
+    + 'property Total: Int read write;' + #10
+    + 'property Page: Int read;' + #10
+    + 'property Pages: Int read;' + #10
+    + 'property Caption: string read write;' + #10
+    + 'property CssClass: string read write;' + #10
+    + 'property EmptyText: string read write;' + #10
+    ;
+end;
+
+initialization
+  PspBeans().Provide(TPspForm_Class.Create());
+  PspBeans().Provide(TPspTable_Class.Create());
+
+end.

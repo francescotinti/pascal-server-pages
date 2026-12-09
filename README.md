@@ -52,7 +52,8 @@ In [`blaise/`](blaise) è cominciata una seconda versione, scritta per il compil
 [Blaise](https://github.com/graemeg/blaise) e compilata con PasBuild: esegue le pagine con un interprete
 suo e dà lo stesso risultato sulle pagine di confronto, moduli, cookie, sessioni, dati su SQLite e file
 caricati compresi;
-il sito d'esempio `examples/emporio` ci gira senza modifiche.
+il sito d'esempio `examples/emporio` ci gira senza modifiche, e ci sono controller e viste
+(`blaise/examples/scheletro`: stesse viste, codice Pascal del sito riscritto nel dialetto di Blaise).
 
 ## Compilare e provare
 

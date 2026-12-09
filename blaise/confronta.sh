@@ -3,7 +3,7 @@
 # di tests/pagine e pretende da tutti e due lo stesso stato, le stesse intestazioni che contano
 # e lo stesso corpo, byte per byte. Di una pagina che fallisce si confrontano stato, file,
 # riga, colonna e tipo dell'errore (il testo del messaggio è di ciascun interprete).
-# Ultima riga attesa: TUTTO OK.
+# Ultima riga attesa: TUTTO OK. Con TIENI=1 la cartella di lavoro resta, per guardare le risposte.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PAGINE="$HERE/../tests/pagine"
 PSPD_FPC="${PSPD:-$HOME/.cache/psp/build/main/pspd}"
@@ -19,7 +19,7 @@ mkdir -p "$LAVORO/caricati-fpc" "$LAVORO/caricati-blaise"
 SERVER_FPC=$!
 "$PSPD_BLAISE" --root="$PAGINE" --port="$PORTA_BLAISE" --dev --quiet --db="prova=$LAVORO/blaise.sqlite" --log="$LAVORO/registro-blaise.txt" --uploads="$LAVORO/caricati-blaise" > "$LAVORO/blaise.log" 2>&1 &
 SERVER_BLAISE=$!
-trap 'kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null; rm -rf "$LAVORO"' EXIT
+trap 'kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null; [ -n "${TIENI:-}" ] && echo "lavoro: $LAVORO" || rm -rf "$LAVORO"' EXIT
 for porta in $PORTA_FPC $PORTA_BLAISE; do
   for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/stile.css" && break; sleep 0.3; done
 done
@@ -426,6 +426,97 @@ if [ -x "$NEGOZIO_FPC" ] && [ -x "$NEGOZIO_BLAISE" ]; then
   fi
 else
   echo "FAIL manca un programma negozio ($NEGOZIO_FPC: ./build.sh; $NEGOZIO_BLAISE: blaise/examples/negozio/build.sh)"; ERRORI=$((ERRORI + 1))
+fi
+
+# ---- controller e viste: i due programmi «scheletro» (examples/scheletro e blaise/examples/scheletro)
+# con la stessa radice e le stesse viste, ognuno con la sua base ----
+SCHELETRO_FPC="${SCHELETRO:-$HOME/.cache/psp/build/scheletro/scheletro}"
+SCHELETRO_BLAISE="${SCHELETRO_BLAISE:-$HOME/.cache/psp/build/blaise-scheletro/scheletro}"
+if [ -x "$SCHELETRO_FPC" ] && [ -x "$SCHELETRO_BLAISE" ]; then
+  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+  SITO="$HERE/../examples/scheletro"
+  "$SCHELETRO_FPC" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_FPC" --dev --db="scheletro=$LAVORO/scheletro-fpc.sqlite" > "$LAVORO/fpc.log" 2>&1 &
+  SERVER_FPC=$!
+  "$SCHELETRO_BLAISE" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BLAISE" --dev --quiet --db="scheletro=$LAVORO/scheletro-blaise.sqlite" > "$LAVORO/blaise.log" 2>&1 &
+  SERVER_BLAISE=$!
+  for porta in $PORTA_FPC $PORTA_BLAISE; do
+    for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/stile.css" && break; sleep 0.3; done
+  done
+  # giro PORTA INDIRIZZO [opzioni di curl]: stato, intestazioni che contano e corpo, senza ciò che
+  # cambia da una volta all'altra (token dei moduli, ora in cui l'appunto è stato scritto)
+  giro() {
+    local porta="$1" indirizzo="$2" stato
+    shift 2
+    rm -f "$LAVORO/giro.body"
+    # (le opzioni di chi chiama vengono prima: di due -o curl usa la prima)
+    stato=$(curl -s -b "$LAVORO/barattolo-$porta" -c "$LAVORO/barattolo-$porta" -D "$LAVORO/giro.head" \
+      "$@" -o "$LAVORO/giro.body" -w '%{http_code}' "http://127.0.0.1:$porta/$indirizzo")
+    echo "--- /$indirizzo ${*:+[$# opzioni]} stato: $stato"
+    grep -i -E '^(content-type|location|allow|set-cookie):' "$LAVORO/giro.head" | tr -d '\r' | tr 'A-Z' 'a-z' \
+      | sed -E 's/=[0-9a-f]{32,}/=…/' | sort
+    # (con -o /dev/null il corpo non si confronta: per HEAD e per i file)
+    [ -f "$LAVORO/giro.body" ] && sed -E 's/value="[0-9a-f]{32,}"/value="…"/g; s/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}/DATA ORA/g' "$LAVORO/giro.body"
+    echo
+    return 0
+  }
+  gettone() { curl -s -b "$LAVORO/barattolo-$1" -c "$LAVORO/barattolo-$1" "http://127.0.0.1:$1/" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4; }
+  scambio_scheletro() {
+    local gettone
+    rm -f "$LAVORO/barattolo-$1"
+    giro "$1" ''
+    giro "$1" '' -d titolo=Intruso
+    gettone="$(gettone "$1")"
+    giro "$1" '' --data-urlencode "token=$gettone" --data-urlencode 'titolo=' --data-urlencode 'testo=da non perdere <b>'
+    giro "$1" '' --data-urlencode "token=$gettone" --data-urlencode 'titolo=Latte & <pane>' --data-urlencode 'testo=Domani mattina'
+    giro "$1" '' --data-urlencode "token=$gettone" --data-urlencode 'titolo=  Secondo  ' --data-urlencode 'testo='
+    giro "$1" 'nota/1'
+    giro "$1" 'nota/1'
+    giro "$1" 'nota/1?id=2'
+    giro "$1" ''
+    giro "$1" 'nota/99'
+    giro "$1" 'nota/abc'
+    giro "$1" 'nota/1/altro'
+    giro "$1" 'nota'
+    giro "$1" 'home.psp'
+    giro "$1" 'before.psp'
+    giro "$1" 'parti/testa.inc'
+    giro "$1" 'stile.css' -o /dev/null
+    giro "$1" '' -X PUT
+    giro "$1" 'nota/1' -X DELETE
+    giro "$1" '' -I -o /dev/null
+    giro "$1" 'nota/1' -d 'token=sbagliato'
+    giro "$1" 'nota/1' --data-urlencode "token=$gettone"
+    giro "$1" 'nota/1' --data-urlencode "token=$gettone"
+    giro "$1" ''
+    giro "$1" ''
+  }
+  scambio_scheletro "$PORTA_FPC" > "$LAVORO/scheletro-fpc.txt"
+  scambio_scheletro "$PORTA_BLAISE" > "$LAVORO/scheletro-blaise.txt"
+  if grep -q 'Appunto salvato' "$LAVORO/scheletro-fpc.txt" && grep -q 'Appunto tolto' "$LAVORO/scheletro-fpc.txt" \
+      && grep -q 'stato: 403' "$LAVORO/scheletro-fpc.txt" && grep -q 'stato: 405' "$LAVORO/scheletro-fpc.txt" \
+      && grep -q 'Scrivi un titolo' "$LAVORO/scheletro-fpc.txt" && ! grep -q 'stato: 500' "$LAVORO/scheletro-fpc.txt" \
+      && cmp -s "$LAVORO/scheletro-fpc.txt" "$LAVORO/scheletro-blaise.txt"; then
+    echo "ok   scambio controller e viste ($(grep -c '^--- ' "$LAVORO/scheletro-fpc.txt") richieste)"
+  else
+    echo "FAIL scambio controller e viste"; diff "$LAVORO/scheletro-fpc.txt" "$LAVORO/scheletro-blaise.txt" | head -30; ERRORI=$((ERRORI + 1))
+    [ "${MOSTRA:-}" = 1 ] && cat "$LAVORO/scheletro-fpc.txt"
+  fi
+else
+  echo "FAIL manca un programma scheletro ($SCHELETRO_FPC: examples/scheletro/build.sh; $SCHELETRO_BLAISE: blaise/examples/scheletro/build.sh)"; ERRORI=$((ERRORI + 1))
+fi
+
+# ---- il riferimento dei test Blaise per tabella e modulo è ancora ciò che produce la versione per Free Pascal ----
+RIFERIMENTO="$HERE/../tests/riferimento"
+SORGENTI_PS="${PASCALSCRIPT_SRC:-$HOME/.cache/psp/pascalscript/Source}"
+mkdir -p "$LAVORO/riferimento"
+if fpc -Fu"$HERE/../src" -Fu"$SORGENTI_PS" -Fi"$SORGENTI_PS" -Fu"$HERE/../src/fpc-webp" -Fi"$HERE/../src/fpc-webp" \
+    -FU"$LAVORO/riferimento" -FE"$LAVORO/riferimento" "$RIFERIMENTO/tabella_modulo.pas" > "$LAVORO/riferimento/fpc.log" 2>&1 \
+    && "$LAVORO/riferimento/tabella_modulo" > "$LAVORO/riferimento/uscita.txt" \
+    && cmp -s "$LAVORO/riferimento/uscita.txt" "$RIFERIMENTO/tabella-modulo.txt"; then
+  echo "ok   riferimento di tabella e modulo (tests/riferimento)"
+else
+  echo "FAIL tests/riferimento/tabella-modulo.txt non è ciò che produce tabella_modulo.pas"; grep -E 'Error|Fatal' "$LAVORO/riferimento/fpc.log" | head -5
+  diff "$LAVORO/riferimento/uscita.txt" "$RIFERIMENTO/tabella-modulo.txt" 2>/dev/null | head -6; ERRORI=$((ERRORI + 1))
 fi
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI DIFFERENZE"; fi

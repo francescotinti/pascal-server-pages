@@ -71,11 +71,17 @@ type
   public
     Pattern, Target: string;
     Segments: TList<String>;
+    { nil per un indirizzo che porta a una pagina }
+    Controller: TPspControllerEntry;
   end;
 
   TPspEngine = class
   private
     FRoutes: TList<TPspRoute>;
+    { gli indirizzi dei controller, registrati dal programma: vengono prima di quelli di global.psp }
+    FControllerRoutes: TList<TPspRoute>;
+    FViewRoot: string;
+    FDevMode: Boolean;
     FRoutesOpen: Boolean;
     FPublicUrl: string;
     FUploadDir: string;
@@ -89,7 +95,11 @@ type
     FDatabases: TPspDbRegistry;
     function ShownName(const FileName: string): string;
     function IsFresh(Page: TPspCachedPage; UsesPrelude: Boolean): Boolean;
-    function Load(const FileName: string; Host: TPspHost): TPspCachedPage;
+    function Load(const FileName, Base: string; Host: TPspHost): TPspCachedPage;
+    function NewRoute(const Pattern, Target: string; Controller: TPspControllerEntry): TPspRoute;
+    function MatchIn(Routes: TList<TPspRoute>; const RawPath: string; Params: TPspPairs): TPspRoute;
+    procedure RunPage(const FileName: string; Controller: TPspControllerEntry;
+      Request: TPspPageRequest; Response: TPspPageResponse);
   public
     MaxSteps: Int64;
     MaxOutput: Int;
@@ -99,6 +109,16 @@ type
     constructor Create(const Root: string);
     { Esegue la pagina FileName (percorso reale) e riempie Response. Solleva EPspError. }
     procedure Render(const FileName: string; Request: TPspPageRequest; Response: TPspPageResponse);
+    { Esegue un controller (pspbean), poi la vista che ha scelto, se ne ha scelta una. }
+    procedure RenderController(Controller: TPspControllerEntry; Request: TPspPageRequest;
+      Response: TPspPageResponse);
+    { Il controller registrato per quell'indirizzo, coi parametri in Params; nil se non ce n'è. }
+    function MatchController(const RawPath: string; Params: TPspPairs): TPspControllerEntry;
+    { La cartella delle viste dei controller (--views), fuori dalla radice: '' se non c'è. Le
+      inclusioni delle viste restano lì dentro, e il before.psp che le precede è il suo. }
+    property ViewRoot: string read FViewRoot write FViewRoot;
+    { Vero con --dev: i controller lo chiedono con DevMode. }
+    property DevMode: Boolean read FDevMode write FDevMode;
     { Esegue il codice d'avvio del sito (global.psp): solo durante questa esecuzione le pagine
       possono definire indirizzi con Server.Route. Quelli definiti prima sono dimenticati. }
     procedure RenderStartup(const FileName: string);
@@ -384,8 +404,18 @@ type
     Db: TPspDbSession;
     { I dati degli oggetti del sito, a parte da quelli della pagina: nil finché non servono. }
     BeanDb: TPspDbSession;
-    { Ciò che gli oggetti del sito vedono di questa pagina: nil se il sito non ne ha. }
+    { Ciò che gli oggetti del sito vedono di questa pagina. }
     BeanContext: TPspBeanContext;
+    { Per i controller: ciò che hanno scritto (va prima di ciò che scrive la vista), la vista
+      scelta, e se la risposta è già decisa (Redirect, SendFile, un intercettore che ferma). }
+    Early, ViewName, ControllerName: string;
+    Ended: Boolean;
+    Host: TPspHost;
+    procedure ClearOutput;
+    function CsrfToken: string;
+    function CheckCsrf(const Offered: string): Boolean;
+    function SendMail(const Who, Recipient, Subject, Body: string): Boolean;
+    procedure RenewSession;
     function ServerVariable(const Name: string): string;
     function NeedDb: TPspDbSession;
     procedure SessionPut(const Name: string; const Value: TPspValue);
@@ -737,7 +767,7 @@ begin
           Run.Response.StatusText := 'Moved Permanently';
         end;
         Run.Response.SetHeader('Location', Text);
-        Run.Execution.Output.Clear();
+        Run.ClearOutput();
         Run.Execution.Stop();
       end;
     'addheader':
@@ -751,7 +781,7 @@ begin
     'clear':
       begin
         NeedCount(Args, 0, 'Response.Clear');
-        Run.Execution.Output.Clear();
+        Run.ClearOutput();
       end;
     'finish':
       begin
@@ -772,7 +802,7 @@ begin
         if Run.Response.ContentType = '' then
           Run.Response.ContentType := 'application/octet-stream';
         Run.Response.SendFileName := Text;
-        Run.Execution.Output.Clear();
+        Run.ClearOutput();
         Run.Execution.Stop();
       end;
     'status':
@@ -882,23 +912,7 @@ begin
         Recipient := TextArg(Args, 0, 'Server.SendMail');
         Subject := TextArg(Args, 1, 'Server.SendMail');
         Body := TextArg(Args, 2, 'Server.SendMail');
-        if not Run.Engine.Mailer.Configured() then
-          raise Exception.Create('Server.SendMail: posta non configurata (opzioni --mail e --mail-from del server)');
-        if not PspIsEmail(Recipient) then
-          raise Exception.Create('Server.SendMail: indirizzo del destinatario non valido');
-        if (Subject = '') or (Length(Subject) > PspMailMaxSubject) then
-          raise Exception.Create('Server.SendMail: oggetto vuoto o più lungo di ' + IntToStr(PspMailMaxSubject) + ' byte');
-        for Position := 0 to Length(Subject) - 1 do
-          if Subject[Position] < 32 then
-            raise Exception.Create('Server.SendMail: l''oggetto non può contenere a capo o caratteri di controllo');
-        if Length(Body) > PspMailMaxBody then
-          raise Exception.Create('Server.SendMail: testo oltre ' + IntToStr(PspMailMaxBody div 1024) + ' KB');
-        if Run.MailsSent >= PspMailMaxPerPage then
-          raise Exception.Create('Server.SendMail: al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per pagina');
-        Run.MailsSent := Run.MailsSent + 1;
-        Result := PspBoolean(Run.Engine.Mailer.Send(Recipient, Subject, Body, Problem));
-        if Problem <> '' then
-          WriteLn('pspd: ' + Problem);
+        Result := PspBoolean(Run.SendMail('Server.SendMail', Recipient, Subject, Body));
       end;
     'resizeupload', 'resizeuploadcropped':
       begin
@@ -1167,6 +1181,88 @@ begin
     Result := '';
 end;
 
+procedure TPageRun.ClearOutput;
+begin
+  Early := '';
+  if Execution <> nil then
+    Execution.Output.Clear();
+end;
+
+{ Il token dei moduli di questo visitatore. Chi non ha una sessione non ne apre una per questo:
+  una pagina pubblica con un modulo, visitata da chiunque, esaurirebbe il tetto delle sessioni.
+  Riceve la firma di un valore casuale tenuto nel cookie PSPCSRF: un altro sito non può né
+  leggere il cookie né calcolare la firma. }
+function TPageRun.CsrfToken: string;
+var
+  Seed: string;
+begin
+  if SessionId <> '' then
+    Exit(Engine.Sessions.CsrfToken(SessionId));
+  if CsrfSeed = '' then
+  begin
+    Seed := Request.Cookies.First(PspCsrfCookie);
+    if not PspValidSeed(Seed) then
+    begin
+      Seed := PspNewSessionId();
+      Response.SetCookieLine(PspCsrfCookie, PspCsrfCookie + '=' + Seed + '; Path=/; HttpOnly; SameSite=Lax');
+    end;
+    CsrfSeed := Seed;
+  end;
+  Result := Engine.Sessions.CookieToken(CsrfSeed);
+end;
+
+{ Vale il token della sessione, e vale quello legato al cookie: un modulo può essere stato
+  mostrato prima che la sessione nascesse e inviato dopo. }
+function TPageRun.CheckCsrf(const Offered: string): Boolean;
+var
+  Seed: string;
+begin
+  if Engine.Sessions.CheckCsrf(SessionId, Offered) then
+    Exit(True);
+  if Offered = '' then
+    Exit(False);
+  Seed := CsrfSeed;
+  if Seed = '' then
+    Seed := Request.Cookies.First(PspCsrfCookie);
+  Result := Engine.Sessions.CheckCookieToken(Seed, Offered);
+end;
+
+procedure TPageRun.RenewSession;
+var
+  Before: string;
+begin
+  Before := SessionId;
+  Engine.Sessions.Regenerate(SessionId);
+  if SessionId <> Before then
+    NewSessionId := SessionId;
+end;
+
+{ Un messaggio di solo testo a un destinatario; gli usi sbagliati sono errori di chi chiama (Who). }
+function TPageRun.SendMail(const Who, Recipient, Subject, Body: string): Boolean;
+var
+  Problem: string;
+  Position: Int;
+begin
+  if not Engine.Mailer.Configured() then
+    raise Exception.Create(Who + ': posta non configurata (opzioni --mail e --mail-from del server)');
+  if not PspIsEmail(Recipient) then
+    raise Exception.Create(Who + ': indirizzo del destinatario non valido');
+  if (Subject = '') or (Length(Subject) > PspMailMaxSubject) then
+    raise Exception.Create(Who + ': oggetto vuoto o più lungo di ' + IntToStr(PspMailMaxSubject) + ' byte');
+  for Position := 0 to Length(Subject) - 1 do
+    if Subject[Position] < 32 then
+      raise Exception.Create(Who + ': l''oggetto non può contenere a capo o caratteri di controllo');
+  if Length(Body) > PspMailMaxBody then
+    raise Exception.Create(Who + ': testo oltre ' + IntToStr(PspMailMaxBody div 1024) + ' KB');
+  if MailsSent >= PspMailMaxPerPage then
+    raise Exception.Create(Who + ': al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per pagina');
+  MailsSent := MailsSent + 1;
+  Problem := '';
+  Result := Engine.Mailer.Send(Recipient, Subject, Body, Problem);
+  if Problem <> '' then
+    WriteLn('pspd: ' + Problem);
+end;
+
 { ---------- oggetti del sito (pspbean) ---------- }
 
 type
@@ -1184,6 +1280,43 @@ type
     function Cookie(const Name: string): string; override;
     function ServerVariable(const Name: string): string; override;
     function Db: TPspDbSession; override;
+    function Bean(const Name: string): TPspBean; override;
+    procedure SetView(const Page: string); override;
+    procedure Redirect(const Url: string; Permanent: Boolean); override;
+    procedure SetStatus(Code: Int; const Text: string); override;
+    procedure SetContentType(const Value: string); override;
+    procedure Emit(const Text: string); override;
+    function CsrfToken: string; override;
+    function CheckCsrf(const Value: string): Boolean; override;
+    function FlashGet(const Name: string): string; override;
+    procedure FlashSet(const Name, Value: string); override;
+    function HasView: Boolean; override;
+    function DevMode: Boolean; override;
+    function SendMail(const Recipient, Subject, Body: string): Boolean; override;
+    function MailEnabled: Boolean; override;
+    function PublicUrl: string; override;
+    function FileCount: Int; override;
+    function FileField(Index: Int): string; override;
+    function FileName(Index: Int): string; override;
+    function FileType(Index: Int): string; override;
+    function FileSize(Index: Int): Int; override;
+    function SaveFile(Index: Int; const Name: string): Boolean; override;
+    function FileKind(Index: Int): string; override;
+    function FileImageWidth(Index: Int): Int; override;
+    function FileImageHeight(Index: Int): Int; override;
+    function SaveImage(Index: Int; const Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean; override;
+    function UploadKind(const Name: string): string; override;
+    function UploadImageWidth(const Name: string): Int; override;
+    function UploadImageHeight(const Name: string): Int; override;
+    function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean; override;
+    function UploadExists(const Name: string): Boolean; override;
+    function DeleteUpload(const Name: string): Boolean; override;
+    procedure SendFile(const Name: string); override;
+    procedure RenewSession; override;
+    function RateLimit(const Key: string; Max, Seconds: Int): Boolean; override;
+    function RateRetryAfter(const Key: string): Int; override;
+    procedure RateClear(const Key: string); override;
+    procedure SetHeader(const Name, Value: string); override;
   end;
 
 function TEngineBeanContext.NeedRun: TPageRun;
@@ -1238,6 +1371,289 @@ begin
   if NeedRun().BeanDb = nil then
     Run.BeanDb := TPspDbSession.Create(Run.Engine.Databases);
   Result := Run.BeanDb;
+end;
+
+{ ---- ciò che serve ai controller ---- }
+
+function TEngineBeanContext.Bean(const Name: string): TPspBean;
+var
+  Found: TPspHostObject;
+begin
+  Result := nil;
+  if NeedRun().Host = nil then
+    Exit;
+  Found := Run.Host.Find(LowerCase(Name));
+  if (Found <> nil) and (Found is TPspBeanObject) then
+    Result := TPspBeanObject(Found).Bean;
+end;
+
+procedure TEngineBeanContext.SetView(const Page: string);
+const
+  ViewChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/';
+begin
+  if Page = '' then
+    raise Exception.Create('Controller.View: manca il nome della vista');
+  { '/cartella/pagina.psp' è una pagina del sito; 'carrello' o 'ordine/grazie' è il nome di una
+    vista nella cartella delle viste }
+  if Page[0] <> 47 then
+    if not PspOnlyChars(Page, ViewChars) or (Pos('//', Page) >= 0) or (Page[Length(Page) - 1] = 47) then
+      raise Exception.Create('Controller.View: nome di vista non valido: ' + Page);
+  NeedRun().ViewName := Page;
+end;
+
+procedure TEngineBeanContext.Redirect(const Url: string; Permanent: Boolean);
+begin
+  CheckHeaderText('Controller.Redirect', Url);
+  if Permanent then
+  begin
+    NeedRun().Response.StatusCode := 301;
+    Run.Response.StatusText := 'Moved Permanently';
+  end
+  else
+  begin
+    NeedRun().Response.StatusCode := 302;
+    Run.Response.StatusText := 'Found';
+  end;
+  Run.Response.SetHeader('Location', Url);
+  Run.ClearOutput();
+  Run.ViewName := '';
+  Run.Ended := True;
+end;
+
+procedure TEngineBeanContext.SetStatus(Code: Int; const Text: string);
+begin
+  if (Code < 100) or (Code > 599) then
+    raise Exception.Create('Controller.Status: codice non valido');
+  CheckHeaderText('Controller.Status', Text);
+  NeedRun().Response.StatusCode := Code;
+  Run.Response.StatusText := Text;
+end;
+
+procedure TEngineBeanContext.SetContentType(const Value: string);
+begin
+  CheckHeaderText('Controller.ContentType', Value);
+  NeedRun().Response.ContentType := Value;
+end;
+
+procedure TEngineBeanContext.Emit(const Text: string);
+begin
+  if Length(NeedRun().Early) + Length(Text) > Run.Engine.MaxOutput then
+    raise EPspError.CreatePos(pekLimit, Run.ControllerName, 0, 0,
+      'la pagina produce troppo testo (limite ' + IntToStr(Run.Engine.MaxOutput) + ' byte)');
+  Run.Early := Run.Early + Text;
+end;
+
+function TEngineBeanContext.CsrfToken: string;
+begin
+  Result := NeedRun().CsrfToken();
+end;
+
+function TEngineBeanContext.CheckCsrf(const Value: string): Boolean;
+begin
+  Result := NeedRun().CheckCsrf(Value);
+end;
+
+function TEngineBeanContext.FlashGet(const Name: string): string;
+begin
+  Result := NeedRun().FlashRead(Name);
+end;
+
+procedure TEngineBeanContext.FlashSet(const Name, Value: string);
+begin
+  NeedRun().FlashWrite(Name, Value);
+end;
+
+function TEngineBeanContext.HasView: Boolean;
+begin
+  Result := (NeedRun().ViewName <> '') and not Run.Ended;
+end;
+
+function TEngineBeanContext.DevMode: Boolean;
+begin
+  Result := NeedRun().Engine.DevMode;
+end;
+
+function TEngineBeanContext.SendMail(const Recipient, Subject, Body: string): Boolean;
+begin
+  Result := NeedRun().SendMail('Controller.SendMail', Recipient, Subject, Body);
+end;
+
+function TEngineBeanContext.MailEnabled: Boolean;
+begin
+  Result := NeedRun().Engine.Mailer.Configured();
+end;
+
+function TEngineBeanContext.PublicUrl: string;
+begin
+  Result := NeedRun().Engine.PublicUrl;
+end;
+
+function TEngineBeanContext.FileCount: Int;
+begin
+  Result := NeedRun().Request.Uploads.Count;
+end;
+
+function TEngineBeanContext.FileField(Index: Int): string;
+begin
+  Result := UploadAt(NeedRun(), Index).FieldName;
+end;
+
+{ il nome dato dal visitatore, già ripulito: ciò che Request.SafeFileName dà alle pagine }
+function TEngineBeanContext.FileName(Index: Int): string;
+begin
+  Result := PspSafeUploadName(UploadAt(NeedRun(), Index).FileName);
+end;
+
+function TEngineBeanContext.FileType(Index: Int): string;
+begin
+  Result := UploadAt(NeedRun(), Index).ContentType;
+end;
+
+function TEngineBeanContext.FileSize(Index: Int): Int;
+begin
+  Result := Length(UploadAt(NeedRun(), Index).Data);
+end;
+
+function TEngineBeanContext.SaveFile(Index: Int; const Name: string): Boolean;
+var
+  Upload: TPspUpload;
+begin
+  Upload := UploadAt(NeedRun(), Index);
+  if Run.Engine.UploadDir = '' then
+    raise Exception.Create('Controller.SaveFile: il server non ha una cartella per i file caricati');
+  if not PspValidUploadName(Name) then
+    raise Exception.Create('Controller.SaveFile: nome di file non ammesso');
+  Result := PspSaveUpload(Run.Engine.UploadDir, Name, Upload.Data);
+  Run.UploadNames := nil;
+end;
+
+function TEngineBeanContext.FileKind(Index: Int): string;
+begin
+  Result := PspKindOfBytes(UploadAt(NeedRun(), Index).Data);
+end;
+
+function TEngineBeanContext.FileImageWidth(Index: Int): Int;
+var
+  Height: Int;
+begin
+  Result := 0;
+  Height := 0;
+  PspImageSizeOfBytes(UploadAt(NeedRun(), Index).Data, Result, Height);
+end;
+
+function TEngineBeanContext.FileImageHeight(Index: Int): Int;
+var
+  Width: Int;
+begin
+  Result := 0;
+  Width := 0;
+  PspImageSizeOfBytes(UploadAt(NeedRun(), Index).Data, Width, Result);
+end;
+
+function TEngineBeanContext.SaveImage(Index: Int; const Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean;
+begin
+  Result := WriteImage(NeedRun(), UploadAt(Run, Index).Data, Name, MaxWidth, MaxHeight, Crop, 'Controller.SaveImage');
+end;
+
+function TEngineBeanContext.UploadKind(const Name: string): string;
+var
+  Path: string;
+begin
+  Path := ExistingUpload(NeedRun(), Name, 'Controller.UploadKind');
+  if Path = '' then
+    Result := ''
+  else
+    Result := PspFileKind(Path);
+end;
+
+function TEngineBeanContext.UploadImageWidth(const Name: string): Int;
+var
+  Path: string;
+  Height: Int;
+begin
+  Result := 0;
+  Height := 0;
+  Path := ExistingUpload(NeedRun(), Name, 'Controller.UploadImageWidth');
+  if Path <> '' then
+    PspImageSize(Path, Result, Height);
+end;
+
+function TEngineBeanContext.UploadImageHeight(const Name: string): Int;
+var
+  Path: string;
+  Width: Int;
+begin
+  Result := 0;
+  Width := 0;
+  Path := ExistingUpload(NeedRun(), Name, 'Controller.UploadImageHeight');
+  if Path <> '' then
+    PspImageSize(Path, Width, Result);
+end;
+
+function TEngineBeanContext.ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean;
+var
+  Path: string;
+begin
+  Path := ExistingUpload(NeedRun(), Source, 'Controller.ResizeUpload');
+  Result := (Path <> '') and WriteImage(Run, PspReadFile(Path), Name, MaxWidth, MaxHeight, Crop, 'Controller.ResizeUpload');
+end;
+
+function TEngineBeanContext.UploadExists(const Name: string): Boolean;
+begin
+  Result := PspUploadPath(NeedRun().Engine.UploadDir, Name) <> '';
+end;
+
+function TEngineBeanContext.DeleteUpload(const Name: string): Boolean;
+var
+  Path: string;
+begin
+  Path := ExistingUpload(NeedRun(), Name, 'Controller.DeleteUpload');
+  Result := (Path <> '') and PspDeleteUpload(Run.Engine.UploadDir, Name);
+  Run.UploadNames := nil;
+end;
+
+{ La risposta diventa il file: niente vista. }
+procedure TEngineBeanContext.SendFile(const Name: string);
+begin
+  NeedRun().Response.SendFilePath := ExistingUpload(Run, Name, 'Controller.SendFile');
+  if Run.Response.SendFilePath = '' then
+    raise Exception.Create('Controller.SendFile: file inesistente');
+  Run.Response.ContentType := PspInlineMime(LowerCase(ExtractFileExt(Name)));
+  Run.Response.SendFileInline := Run.Response.ContentType <> '';
+  if Run.Response.ContentType = '' then
+    Run.Response.ContentType := 'application/octet-stream';
+  Run.Response.SendFileName := Name;
+  Run.ClearOutput();
+  Run.ViewName := '';
+  Run.Ended := True;
+end;
+
+procedure TEngineBeanContext.RenewSession;
+begin
+  NeedRun().RenewSession();
+end;
+
+function TEngineBeanContext.RateLimit(const Key: string; Max, Seconds: Int): Boolean;
+begin
+  Result := NeedRun().Engine.RateLimiter.Hit(Key, Max, Seconds);
+end;
+
+function TEngineBeanContext.RateRetryAfter(const Key: string): Int;
+begin
+  Result := Int(NeedRun().Engine.RateLimiter.RetryAfter(Key));
+end;
+
+procedure TEngineBeanContext.RateClear(const Key: string);
+begin
+  NeedRun().Engine.RateLimiter.Clear(Key);
+end;
+
+procedure TEngineBeanContext.SetHeader(const Name, Value: string);
+begin
+  CheckToken('Controller.Header', Name);
+  CheckHeaderText('Controller.Header', Value);
+  NeedRun().Response.HeaderNames.Add(Name);
+  Run.Response.HeaderValues.Add(Value);
 end;
 
 procedure TPageRun.SessionPut(const Name: string; const Value: TPspValue);
@@ -1356,52 +1772,19 @@ begin
     'csrftoken':
       begin
         NeedCount(Args, 0, 'Session.CsrfToken');
-        if Run.SessionId = '' then
-        begin
-          { Chi non ha una sessione non ne apre una per questo: una pagina pubblica con un
-            modulo, visitata da chiunque, esaurirebbe il tetto delle sessioni. Riceve la firma di
-            un valore casuale tenuto nel cookie PSPCSRF: un altro sito non può né leggere il
-            cookie né calcolare la firma. }
-          if Run.CsrfSeed = '' then
-          begin
-            Seed := Run.Request.Cookies.First(PspCsrfCookie);
-            if not PspValidSeed(Seed) then
-            begin
-              Seed := PspNewSessionId();
-              Run.Response.SetCookieLine(PspCsrfCookie, PspCsrfCookie + '=' + Seed + '; Path=/; HttpOnly; SameSite=Lax');
-            end;
-            Run.CsrfSeed := Seed;
-          end;
-          Result := PspText(Run.Engine.Sessions.CookieToken(Run.CsrfSeed));
-        end
-        else
-          Result := PspText(Run.Engine.Sessions.CsrfToken(Run.SessionId));
+        Result := PspText(Run.CsrfToken());
       end;
     'checkcsrf':
       begin
         { Vale il token della sessione, e vale quello legato al cookie: un modulo può essere
           stato mostrato prima che la sessione nascesse e inviato dopo. }
         NeedCount(Args, 1, 'Session.CheckCsrf');
-        Offered := TextArg(Args, 0, 'Session.CheckCsrf');
-        if Run.Engine.Sessions.CheckCsrf(Run.SessionId, Offered) then
-          Result := PspBoolean(True)
-        else if Offered = '' then
-          Result := PspBoolean(False)
-        else
-        begin
-          Seed := Run.CsrfSeed;
-          if Seed = '' then
-            Seed := Run.Request.Cookies.First(PspCsrfCookie);
-          Result := PspBoolean(Run.Engine.Sessions.CheckCookieToken(Seed, Offered));
-        end;
+        Result := PspBoolean(Run.CheckCsrf(TextArg(Args, 0, 'Session.CheckCsrf')));
       end;
     'regenerate':
       begin
         NeedCount(Args, 0, 'Session.Regenerate');
-        Before := Run.SessionId;
-        Run.Engine.Sessions.Regenerate(Run.SessionId);
-        if Run.SessionId <> Before then
-          Run.NewSessionId := Run.SessionId;
+        Run.RenewSession();
       end;
     'abandon':
       begin
@@ -1656,23 +2039,21 @@ begin
   Result.AddTypeName('TPspQuery');
   { gli oggetti del sito: uno nuovo per pagina, oppure quello condiviso da tutto il server }
   PspBeans().Seal();
-  if PspBeans().VariableCount() > 0 then
+  Context := TEngineBeanContext.Create();
+  Context.Run := Run;
+  Run.BeanContext := Context;
+  Run.Host := Result;
+  for Index := 0 to PspBeans().VariableCount() - 1 do
   begin
-    Context := TEngineBeanContext.Create();
-    Context.Run := Run;
-    Run.BeanContext := Context;
-    for Index := 0 to PspBeans().VariableCount() - 1 do
+    Variable := PspBeans().VariableAt(Index);
+    if Variable.Shared <> nil then
+      Bean := Variable.Shared
+    else
     begin
-      Variable := PspBeans().VariableAt(Index);
-      if Variable.Shared <> nil then
-        Bean := Variable.Shared
-      else
-      begin
-        Bean := Variable.BeanClass.NewBean();
-        Bean.Context := Context;
-      end;
-      Result.AddObject(Variable.Name, Variable.BeanClass.Wrap(Bean));
+      Bean := Variable.BeanClass.NewBean();
+      Bean.Context := Context;
     end;
+    Result.AddObject(Variable.Name, Variable.BeanClass.Wrap(Bean));
   end;
   for Index := 0 to PspBeans().TypeNameCount() - 1 do
     Result.AddTypeName(PspBeans().TypeNameAt(Index));
@@ -1685,6 +2066,7 @@ var
   Found: TPspHostObject;
 begin
   Run.Execution := nil;
+  Run.Host := nil;
   { gli oggetti del sito che sopravvivono alla pagina non la vedono più }
   if Run.BeanContext <> nil then
   begin
@@ -1765,6 +2147,8 @@ end;
 { ------------------------------------------------------------------ motore }
 
 constructor TPspEngine.Create(const Root: string);
+var
+  Index: Int;
 begin
   inherited Create();
   FRoot := Root;
@@ -1775,6 +2159,12 @@ begin
   FApplication := TPspApplicationStore.Create();
   FDatabases := TPspDbRegistry.Create();
   FRoutes := TList<TPspRoute>.Create();
+  FControllerRoutes := TList<TPspRoute>.Create();
+  FViewRoot := '';
+  FDevMode := False;
+  { i controller registrati dal programma: un modello sbagliato ferma il server all'avvio }
+  for Index := 0 to PspBeans().ControllerCount() - 1 do
+    FControllerRoutes.Add(NewRoute(PspBeans().ControllerAt(Index).Pattern, '', PspBeans().ControllerAt(Index)));
   FRoutesOpen := False;
   FPublicUrl := '';
   FMailer := TPspMailer.Create();
@@ -1914,55 +2304,69 @@ begin
   Result := Value <> '';
 end;
 
-procedure TPspEngine.AddRoute(const Pattern, Target: string);
+{ Controlla il modello e ne fa un indirizzo. Un controller può stare anche alla radice («/»). }
+function TPspEngine.NewRoute(const Pattern, Target: string; Controller: TPspControllerEntry): TPspRoute;
 var
   Segments: TList<String>;
   Index, Earlier: Int;
   Segment, Full, Mime: string;
-  Route: TPspRoute;
 begin
-  if FRoutes.Count >= PspMaxRoutes then
-    raise Exception.Create('Server.Route: troppi indirizzi (al più ' + IntToStr(PspMaxRoutes) + ')');
-  if (Length(Pattern) < 2) or (Pattern[0] <> 47) or (Length(Pattern) > 200) then
+  if (Pattern = '') or (Pattern[0] <> 47) or (Length(Pattern) > 200) or ((Length(Pattern) < 2) and (Controller = nil)) then
     raise Exception.Create('Server.Route: il modello comincia con / e ha almeno un segmento: ' + Pattern);
   Segments := SplitPath(Pattern);
-  for Index := 0 to Segments.Count - 1 do
-  begin
-    Segment := Segments[Index];
-    if IsRouteParam(Segment) then
+  if Pattern <> '/' then
+    for Index := 0 to Segments.Count - 1 do
     begin
-      if not PspOnlyChars(Copy(Segment, 1, Length(Segment) - 2), NameChars) then
-        raise Exception.Create('Server.Route: nome di parametro non valido in ' + Pattern);
-      for Earlier := 0 to Index - 1 do
-        if LowerCase(Segments[Earlier]) = LowerCase(Segment) then
-          raise Exception.Create('Server.Route: parametro ripetuto in ' + Pattern);
-    end
-    else
-    begin
-      if (Segment = '') or (Segment[0] = 46) then
-        raise Exception.Create('Server.Route: segmento vuoto o nascosto in ' + Pattern);
-      if not PspOnlyChars(Segment, PlainChars) then
-        raise Exception.Create('Server.Route: carattere non ammesso in ' + Pattern
-          + ' (lettere, cifre, - _ . ~ oppure {nome})');
+      Segment := Segments[Index];
+      if IsRouteParam(Segment) then
+      begin
+        if not PspOnlyChars(Copy(Segment, 1, Length(Segment) - 2), NameChars) then
+          raise Exception.Create('Server.Route: nome di parametro non valido in ' + Pattern);
+        for Earlier := 0 to Index - 1 do
+          if LowerCase(Segments[Earlier]) = LowerCase(Segment) then
+            raise Exception.Create('Server.Route: parametro ripetuto in ' + Pattern);
+      end
+      else
+      begin
+        if (Segment = '') or (Segment[0] = 46) then
+          raise Exception.Create('Server.Route: segmento vuoto o nascosto in ' + Pattern);
+        if not PspOnlyChars(Segment, PlainChars) then
+          raise Exception.Create('Server.Route: carattere non ammesso in ' + Pattern
+            + ' (lettere, cifre, - _ . ~ oppure {nome})');
+      end;
     end;
-  end;
   for Index := 0 to FRoutes.Count - 1 do
     if FRoutes[Index].Pattern = Pattern then
       raise Exception.Create('Server.Route: indirizzo già definito: ' + Pattern);
-  { la pagina deve esistere ed essere una pagina del sito: si scopre all'avvio, non al primo
-    visitatore }
-  if (FRoot <> '') and (PspResolve(FRoot, Target, Full, Mime) <> pkPage) then
-    raise Exception.Create('Server.Route: ' + Pattern + ' porta a una pagina che non esiste: ' + Target);
-  if (FRoot = '') and ((Target = '') or (Target[0] <> 47)) then
-    raise Exception.Create('Server.Route: la pagina si indica dalla radice del sito: ' + Target);
-  Route := TPspRoute.Create();
-  Route.Pattern := Pattern;
-  Route.Target := Target;
-  Route.Segments := Segments;
-  FRoutes.Add(Route);
+  for Index := 0 to FControllerRoutes.Count - 1 do
+    if FControllerRoutes[Index].Pattern = Pattern then
+      raise Exception.Create('Server.Route: indirizzo già definito: ' + Pattern);
+  if Controller = nil then
+  begin
+    { la pagina deve esistere ed essere una pagina del sito: si scopre all'avvio, non al primo
+      visitatore }
+    if (FRoot <> '') and (PspResolve(FRoot, Target, Full, Mime) <> pkPage) then
+      raise Exception.Create('Server.Route: ' + Pattern + ' porta a una pagina che non esiste: ' + Target);
+    if (FRoot = '') and ((Target = '') or (Target[0] <> 47)) then
+      raise Exception.Create('Server.Route: la pagina si indica dalla radice del sito: ' + Target);
+  end;
+  Result := TPspRoute.Create();
+  Result.Pattern := Pattern;
+  Result.Target := Target;
+  Result.Segments := Segments;
+  Result.Controller := Controller;
 end;
 
-function TPspEngine.MatchRoute(const RawPath: string; out Target: string; Params: TPspPairs): Boolean;
+procedure TPspEngine.AddRoute(const Pattern, Target: string);
+begin
+  if FRoutes.Count >= PspMaxRoutes then
+    raise Exception.Create('Server.Route: troppi indirizzi (al più ' + IntToStr(PspMaxRoutes) + ')');
+  FRoutes.Add(NewRoute(Pattern, Target, nil));
+end;
+
+{ Il primo indirizzo dell'elenco che corrisponde a RawPath (il percorso com'è arrivato): i suoi
+  parametri, già decodificati, finiscono in Params. nil se nessuno corrisponde. }
+function TPspEngine.MatchIn(Routes: TList<TPspRoute>; const RawPath: string; Params: TPspPairs): TPspRoute;
 var
   Segments: TList<String>;
   RouteIndex, Index: Int;
@@ -1970,14 +2374,13 @@ var
   Matches: Boolean;
   Value: string;
 begin
-  Result := False;
-  Target := '';
-  if (FRoutes.Count = 0) or (RawPath = '') or (RawPath[0] <> 47) then
+  Result := nil;
+  if (Routes.Count = 0) or (RawPath = '') or (RawPath[0] <> 47) then
     Exit;
   Segments := SplitPath(RawPath);
-  for RouteIndex := 0 to FRoutes.Count - 1 do
+  for RouteIndex := 0 to Routes.Count - 1 do
   begin
-    Route := FRoutes[RouteIndex];
+    Route := Routes[RouteIndex];
     if Route.Segments.Count <> Segments.Count then
       Continue;
     Matches := True;
@@ -1994,9 +2397,29 @@ begin
     for Index := 0 to Segments.Count - 1 do
       if IsRouteParam(Route.Segments[Index]) and DecodeSegment(Segments[Index], Value) then
         Params.Add(Copy(Route.Segments[Index], 1, Length(Route.Segments[Index]) - 2), Value);
-    Target := Route.Target;
-    Exit(True);
+    Exit(Route);
   end;
+end;
+
+function TPspEngine.MatchRoute(const RawPath: string; out Target: string; Params: TPspPairs): Boolean;
+var
+  Route: TPspRoute;
+begin
+  Target := '';
+  Route := MatchIn(FRoutes, RawPath, Params);
+  Result := Route <> nil;
+  if Result then
+    Target := Route.Target;
+end;
+
+function TPspEngine.MatchController(const RawPath: string; Params: TPspPairs): TPspControllerEntry;
+var
+  Route: TPspRoute;
+begin
+  Result := nil;
+  Route := MatchIn(FControllerRoutes, RawPath, Params);
+  if Route <> nil then
+    Result := Route.Controller;
 end;
 
 function TPspEngine.RouteCount: Int;
@@ -2043,7 +2466,8 @@ begin
   Result := True;
 end;
 
-function TPspEngine.Load(const FileName: string; Host: TPspHost): TPspCachedPage;
+{ Base è la radice per inclusioni e before.psp: quella del sito, o la cartella delle viste. }
+function TPspEngine.Load(const FileName, Base: string; Host: TPspHost): TPspCachedPage;
 var
   UsesPrelude: Boolean;
   Prelude, Problem: string;
@@ -2053,8 +2477,8 @@ var
   ProblemRow, ProblemCol, FileIndex, PageLine, PageCol: Int;
 begin
   { before.psp della radice va in testa a ogni pagina del sito, tranne il codice d'avvio e sé stessa }
-  UsesPrelude := (FRoot <> '') and (FileName <> FRoot + '/' + PspGlobalPage)
-    and (FileName <> FRoot + '/' + PspBeforePage) and (GetFileKind(FRoot + '/' + PspBeforePage, True) = fkFile);
+  UsesPrelude := (Base <> '') and (FileName <> Base + '/' + PspGlobalPage)
+    and (FileName <> Base + '/' + PspBeforePage) and (GetFileKind(Base + '/' + PspBeforePage, True) = fkFile);
   Result := nil;
   if FPages.TryGetValue(FileName, Result) and IsFresh(Result, UsesPrelude) then
     Exit;
@@ -2063,7 +2487,7 @@ begin
     Prelude := '/' + PspBeforePage;
   if not GetStamp(FileName, Stamp) then
     raise EPspError.CreatePos(pekTranslate, ShownName(FileName), 0, 0, 'pagina non trovata');
-  Loader := TIncludeLoader.Create(FRoot);
+  Loader := TIncludeLoader.Create(Base);
   Fresh := TPspCachedPage.Create();
   Fresh.UsesPrelude := UsesPrelude;
   Fresh.Translation := PspTranslatePage(PspReadFile(FileName), FileName, Prelude, Loader);
@@ -2097,7 +2521,83 @@ begin
 end;
 
 procedure TPspEngine.Render(const FileName: string; Request: TPspPageRequest; Response: TPspPageResponse);
+begin
+  RunPage(FileName, nil, Request, Response);
+end;
+
+procedure TPspEngine.RenderController(Controller: TPspControllerEntry; Request: TPspPageRequest;
+  Response: TPspPageResponse);
+begin
+  if Controller = nil then
+    raise Exception.Create('RenderController: manca il controller');
+  RunPage('', Controller, Request, Response);
+end;
+
+{ Il controller con i suoi intercettori: Before nell'ordine di registrazione (il primo che dice di
+  no ferma tutto, e la risposta è quella che ha preparato), poi Handle, poi After al contrario.
+  È codice compilato: i limiti delle pagine non lo fermano (le sue query sì, le ferma la base). }
+procedure RunController(Run: TPageRun; Registered: TPspControllerEntry);
 var
+  Controller: TPspController;
+  Interceptor: TPspInterceptor;
+  Around: TList<TPspInterceptor>;
+  Entry: TPspInterceptorEntry;
+  Index: Int;
+  Proceed: Boolean;
+begin
+  Controller := Registered.ControllerClass.Create();
+  Controller.Context := Run.BeanContext;
+  Run.ControllerName := Controller.ClassName;
+  Around := TList<TPspInterceptor>.Create();
+  try
+    Proceed := True;
+    for Index := 0 to PspBeans().InterceptorCount() - 1 do
+    begin
+      Entry := PspBeans().InterceptorAt(Index);
+      { quelli legati a un indirizzo girano solo lì sotto }
+      if (Entry.Path <> '') and (Run.Request.Path <> Entry.Path)
+        and (Copy(Run.Request.Path, 0, Length(Entry.Path) + 1) <> Entry.Path + '/') then
+        Continue;
+      Interceptor := Entry.InterceptorClass.Create();
+      Interceptor.Context := Run.BeanContext;
+      Around.Add(Interceptor);
+      if not Interceptor.Before(Controller) then
+      begin
+        Proceed := False;
+        Run.Ended := True;
+        Break;
+      end;
+    end;
+    if Proceed then
+    begin
+      { un'eccezione di Handle che OnError gestisce non salta gli After: la vista d'errore vuole
+        la stessa testata delle altre }
+      try
+        if not Run.Ended then
+          Controller.Handle();
+      except
+        on E: EPspError do
+          raise;
+        on E: Exception do
+          if not Controller.OnError(E) then
+            raise;
+      end;
+      for Index := Around.Count - 1 downto 0 do
+        Around[Index].After(Controller);
+    end;
+  except
+    on E: EPspError do
+      raise;
+    on E: Exception do
+      raise EPspError.CreatePos(pekRuntime, Run.ControllerName, 0, 0, E.Message);
+  end;
+end;
+
+procedure TPspEngine.RunPage(const FileName: string; Controller: TPspControllerEntry;
+  Request: TPspPageRequest; Response: TPspPageResponse);
+var
+  PageFile, Base: string;
+  RunsPage: Boolean;
   Run: TPageRun;
   Host: TPspHost;
   Page: TPspCachedPage;
@@ -2115,6 +2615,11 @@ begin
   Run.Db := nil;
   Run.BeanDb := nil;
   Run.BeanContext := nil;
+  Run.Host := nil;
+  Run.Early := '';
+  Run.ViewName := '';
+  Run.ControllerName := '';
+  Run.Ended := False;
   Run.NewSessionId := '';
   Run.CsrfSeed := '';
   { il cookie porta un identificativo: vale solo se il deposito lo conosce e non è scaduto }
@@ -2123,9 +2628,38 @@ begin
     Run.SessionId := '';
   Host := BuildHost(Run);
   try
+    PageFile := FileName;
+    Base := FRoot;
+    RunsPage := True;
+    if Controller <> nil then
+    begin
+      { stessa sessione, stessa base dati e stessi oggetti che poi vedrà la vista }
+      RunController(Run, Controller);
+      RunsPage := not Run.Ended and (Run.ViewName <> '');
+      if RunsPage then
+      begin
+        if Run.ViewName[0] = 47 then
+          PageFile := PspRealPath(Base + Run.ViewName)
+        else
+        begin
+          Base := FViewRoot;
+          if Base = '' then
+            raise EPspError.CreatePos(pekRuntime, Run.ControllerName, 0, 0,
+              'nessuna cartella delle viste (opzione --views): ' + Run.ViewName);
+          PageFile := PspRealPath(Base + '/' + Run.ViewName + '.psp');
+        end;
+        if (Base = '') or (PageFile = '') or not PspIsUnder(Base, PageFile) or (ExtractFileExt(PageFile) <> '.psp') then
+          raise EPspError.CreatePos(pekRuntime, Run.ControllerName, 0, 0,
+            'la vista non esiste o non è una pagina del sito: ' + Run.ViewName);
+      end;
+    end;
+    if not RunsPage then
+      Response.Body := Run.Early
+    else
+    begin
     FLock.Lock();
     try
-      Page := Load(FileName, Host);
+      Page := Load(PageFile, Base, Host);
     finally
       FLock.Unlock();
     end;
@@ -2154,7 +2688,8 @@ begin
       Page.Translation.MapPosition(ProblemRow, ProblemCol, FileIndex, PageLine, PageCol);
       raise EPspError.CreatePos(ProblemKind, ShownName(Page.Translation.Files[FileIndex]), PageLine, PageCol, Problem);
     end;
-    Response.Body := Execution.Output.ToString();
+    Response.Body := Run.Early + Execution.Output.ToString();
+    end;
     if Run.NewSessionId <> '' then
       Response.SetCookieLine(PspSessionCookie, PspSessionCookie + '=' + Run.NewSessionId
         + '; Path=/; HttpOnly; SameSite=Lax');
