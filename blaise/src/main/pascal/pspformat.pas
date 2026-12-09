@@ -14,6 +14,8 @@ uses
 
 { Adesso, nell'ora locale del server. }
 function PspNow: Float64;
+{ Adesso, nell'ora universale. }
+function PspNowUtc: Float64;
 { Oggi a mezzanotte. }
 function PspToday: Float64;
 function PspFormatDateTime(const Format: string; Moment: Float64): string;
@@ -41,6 +43,11 @@ var
 begin
   LocalMillis := InstantNow().ToUnixMillis() + Int64(_TimeLocalOffsetSecs()) * 1000;
   Result := WholeToFloat(LocalMillis) / WholeToFloat(MillisPerDay) + WholeToFloat(UnixEpochDay);
+end;
+
+function PspNowUtc: Float64;
+begin
+  Result := WholeToFloat(InstantNow().ToUnixMillis()) / WholeToFloat(MillisPerDay) + WholeToFloat(UnixEpochDay);
 end;
 
 function FloorDay(Moment: Float64): Int64;

@@ -1,0 +1,1 @@
+<% Response.Cookies['nome'] := 'a;b'; %>mai

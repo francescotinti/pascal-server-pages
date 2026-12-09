@@ -1,0 +1,20 @@
+<%!
+var
+  Indice: Integer;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Riga('metodo', Request.ServerVariables('REQUEST_METHOD'));
+  Riga('query', Request.ServerVariables('QUERY_STRING'));
+  Riga('nome dal modulo', Request.Form('nome'));
+  Riga('nome dalla query', Request.QueryString('nome'));
+  Riga('nome comunque', Request['nome']);
+  Riga('solo nel modulo', Request['citta']);
+  Riga('manca', '[' + Request.Form('manca') + ']');
+  Riga('testo', Request.Form('testo'));
+  Riga('vuoto', '[' + Request.Form('vuoto') + ']');
+  Riga('scelte', IntToStr(Request.FormCount('scelta')));
+  for Indice := 1 to Request.FormCount('scelta') do
+    Riga('scelta ' + IntToStr(Indice), Request.FormItem('scelta', Indice));
+  Riga('oltre', '[' + Request.FormItem('scelta', 9) + ']');
+  Riga('colori nella query', IntToStr(Request.QueryCount('colore')) + ' ' + Request.QueryItem('colore', 2));
+%>

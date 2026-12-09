@@ -6,7 +6,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psptranslate, psppaths,
-  pspengine, pspformat;
+  pspengine, pspformat, psphttp;
 
 type
   TEngineTests = class(TTestCase)
@@ -28,6 +28,7 @@ type
     procedure CacheFollowsTheFiles;
     procedure ErrorsPointAtThePage;
     procedure RequestAndServer;
+    procedure FormsAndCookies;
     procedure ResponseControlsTheAnswer;
     procedure MissingPartsSaySo;
     procedure LimitsStopAPage;
@@ -72,7 +73,7 @@ var
 begin
   Request := TPspPageRequest.Create();
   Request.Path := '/' + Name;
-  Request.Headers.Add('X-Prova: un valore');
+  Request.Headers.Add('x-prova', 'un valore');
   if QueryName <> '' then
     Request.Query.Add(QueryName, QueryValue);
   FResponse := TPspPageResponse.Create();
@@ -173,6 +174,45 @@ begin
   AssertTrue(Pos('errore di traduzione', ErrorOf('non-esiste.psp')) >= 0);
 end;
 
+procedure TEngineTests.FormsAndCookies;
+var
+  Request: TPspPageRequest;
+  Lines: string;
+  Index: Int;
+begin
+  Put(FRoot + '/modulo.psp', '<%= Request.Form(''nome'') %>|<%= Request[''nome''] %>|<%= Request[''citta''] %>|'
+    + '<%= Request.FormCount(''scelta'') %>|<%= Request.FormItem(''scelta'', 2) %>|<%= Request.QueryItem(''nome'', 1) %>|'
+    + '<%= Request.Cookies(''gusto'') %>|<%= Request.ServerVariables(''QUERY_STRING'') %>'
+    + '<% Response.SetCookie(''durevole'', ''uno'', 2, True); Response.SetCookie(''visibile'', ''due'', 0, False);'
+    + ' Response.Cookies[''semplice''] := ''prima''; Response.Cookies[''semplice''] := ''dopo''; Response.Expires := 5; %>');
+  Request := TPspPageRequest.Create();
+  Request.Method := 'POST';
+  Request.QueryString := 'nome=query';
+  Request.Query.Add('nome', 'query');
+  Request.Form.Add('nome', 'modulo');
+  Request.Form.Add('citta', 'Londra');
+  Request.Form.Add('scelta', 'uno');
+  Request.Form.Add('scelta', 'due');
+  Request.Cookies.Add('gusto', 'limone');
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/modulo.psp', Request, FResponse);
+  AssertEquals('modulo|query|Londra|2|due|query|limone|nome=query', FResponse.Body);
+  Lines := '';
+  for Index := 0 to FResponse.CookieLines.Count - 1 do
+    Lines := Lines + FResponse.CookieLines[Index] + '|';
+  AssertTrue(Lines, StartsStr('durevole=uno; Path=/; Expires=', Lines));
+  AssertTrue(Lines, EndsStr(' GMT; HttpOnly; SameSite=Lax|visibile=due; Path=/; SameSite=Lax|semplice=dopo; Path=/|', Lines));
+  AssertEquals('max-age=300', HeaderValue('Cache-Control'));
+  Put(FRoot + '/rotto.psp', '<% Response.Cookies[''nome''] := ''a;b''; %>');
+  AssertTrue(Pos('cookie: valore con caratteri non ammessi', ErrorOf('rotto.psp')) >= 0);
+  Put(FRoot + '/rotto2.psp', '<% Response.SetCookie(''no me'', ''x'', 0, True); %>');
+  AssertTrue(ErrorOf('rotto2.psp') <> '');
+  Put(FRoot + '/rotto3.psp', '<% Response.SetCookie(''nome'', ''x'', 4000, True); %>');
+  AssertTrue(Pos('giorni fra 0 e 3650', ErrorOf('rotto3.psp')) >= 0);
+  Put(FRoot + '/legge.psp', '<%= Response.Cookies[''nome''] %>');
+  AssertTrue(Pos('si può solo assegnare', ErrorOf('legge.psp')) >= 0);
+end;
+
 procedure TEngineTests.RequestAndServer;
 begin
   Put(FRoot + '/chiede.psp', '<%= Request.QueryString(''nome'') %>|<%= Request.QueryString(''manca'') %>|<%= Request[''nome''] %>|'
@@ -224,8 +264,8 @@ begin
   AssertEquals('sessione.psp(1,1): errore di esecuzione: Session non c''è ancora in questa versione', ErrorOf('sessione.psp'));
   Put(FRoot + '/dati.psp', '<% DB.Prepare(''x'', ''select 1''); %>');
   AssertTrue(Pos('DB non c''è ancora', ErrorOf('dati.psp')) >= 0);
-  Put(FRoot + '/modulo.psp', '<%= Request.Form(''x'') %>');
-  AssertTrue(Pos('Request.form non c''è ancora', ErrorOf('modulo.psp')) >= 0);
+  Put(FRoot + '/modulo.psp', '<%= Request.FileCount %>');
+  AssertTrue(Pos('Request.filecount non c''è ancora', ErrorOf('modulo.psp')) >= 0);
   Put(FRoot + '/inventato.psp', '<%= Request.Inventato %>');
   AssertTrue(Pos('errore di compilazione: request non ha il membro «inventato»', ErrorOf('inventato.psp')) >= 0);
 end;

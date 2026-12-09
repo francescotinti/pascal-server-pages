@@ -27,23 +27,30 @@ ERRORI=0
 # Scrive in $LAVORO/$1.txt ciò che si confronta della risposta di un server.
 chiedi() {
   local nome="$1" porta="$2" indirizzo="$3" stato
+  shift 3
   stato=$(curl -s --path-as-is -H 'X-Chiesto: intestazione chiesta' -D "$LAVORO/$nome.head" -o "$LAVORO/$nome.body" \
-    -w '%{http_code}' "http://127.0.0.1:$porta/$indirizzo")
+    -w '%{http_code}' "$@" "http://127.0.0.1:$porta/$indirizzo")
   {
     echo "stato: $stato"
-    grep -i -E '^(content-type|location|x-prova):' "$LAVORO/$nome.head" | tr -d '\r' | tr 'A-Z' 'a-z' | sort
+    # di una scadenza si confronta il giorno: i secondi cambiano fra una richiesta e l'altra
+    grep -i -E '^(content-type|location|x-prova|set-cookie|cache-control|allow):' "$LAVORO/$nome.head" | tr -d '\r' \
+      | tr 'A-Z' 'a-z' | sed -E 's/ [0-9]{2}:[0-9]{2}:[0-9]{2} gmt/ ora gmt/' | sort
     if [ "$stato" = 500 ]; then
-      grep -o -E '<pre>[^(<]*\([0-9]+,[0-9]+\): errore di [a-z]+' "$LAVORO/$nome.body" || echo "errore senza posizione"
+      grep -o -E '<pre>[^(<]*\([0-9]+,[0-9]+\): errore di [a-z]+' "$LAVORO/$nome.body" || cat "$LAVORO/$nome.body"
     else
       cat "$LAVORO/$nome.body"
     fi
   } > "$LAVORO/$nome.txt"
 }
+# confronta INDIRIZZO [opzioni di curl...]
 confronta() {
-  chiedi fpc "$PORTA_FPC" "$1"
-  chiedi blaise "$PORTA_BLAISE" "$1"
-  if cmp -s "$LAVORO/fpc.txt" "$LAVORO/blaise.txt"; then
-    echo "ok   $1 ($(head -1 "$LAVORO/fpc.txt"))"
+  chiedi fpc "$PORTA_FPC" "$@"
+  chiedi blaise "$PORTA_BLAISE" "$@"
+  # due errori uguali non sono un successo: un 500 va bene solo dove è voluto
+  if grep -q '^stato: 500' "$LAVORO/fpc.txt" && [[ "$1" != errore-* && "$1" != cookie-rifiutato.psp ]]; then
+    echo "FAIL $1: 500 non voluto"; sed -n 2,4p "$LAVORO/fpc.txt" | sed 's/^/     /'; ERRORI=$((ERRORI + 1))
+  elif cmp -s "$LAVORO/fpc.txt" "$LAVORO/blaise.txt"; then
+    echo "ok   $1${2:+ [$2 …]} ($(head -1 "$LAVORO/fpc.txt"))"
   else
     echo "FAIL $1"
     diff "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" | head -20 | sed 's/^/     /'
@@ -57,6 +64,19 @@ for pagina in costrutti.psp stringhe.psp numeri.psp array.psp booleani.psp prova
     stile.css manca.psp before.psp parti/testa.inc _riservata/segreta.psp ../psptests.pas; do
   confronta "$pagina"
 done
+
+# moduli inviati, cookie, metodi
+confronta 'modulo.psp?nome=query&colore=rosso&colore=verde'
+confronta 'modulo.psp?nome=query&colore=rosso&colore=verde' -d 'nome=Ada+Lovelace&citta=Londra&scelta=uno&scelta=due&scelta=tre&testo=a%26b%3Dc+%C3%A8+%3Cb%3E'
+confronta modulo.psp -d 'scelta=sola&vuoto=&senzauguale'
+confronta modulo.psp -d ''
+confronta cookie.psp
+confronta cookie.psp -H 'Cookie: gusto=limone; altro=x=y'
+confronta cookie-rifiutato.psp
+confronta senza-cache.psp
+confronta stile.css -d 'a=1'
+confronta costrutti.psp -X DELETE
+confronta stile.css -X DELETE
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI DIFFERENZE"; fi
 exit $ERRORI

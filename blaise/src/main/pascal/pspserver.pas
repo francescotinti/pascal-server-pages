@@ -3,35 +3,34 @@
 
   Una pagina gira in una fibra sua, con uno stack più grande di quello delle fibre del server
   (64 KB): l'interprete visita un albero e ha bisogno di spazio in proporzione a quanto sono
-  annidate espressioni e chiamate.
-
-  Per ora solo GET e HEAD: il server HTTP della libreria non legge il corpo delle richieste. }
+  annidate espressioni e chiamate. }
 unit pspserver;
 
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, Net.Http.Server, IO.Files, async.fibers, async.sync, psppaths,
-  psptranslate, pspengine;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, async.sync, psppaths,
+  psptranslate, pspengine, psphttp;
 
 const
   { Stack della fibra che esegue una pagina: basta ai limiti di annidamento dell'interprete. }
   PspPageStackBytes = 4194304;
 
 type
-  TPspHandler = class(IRequestHandler)
+  TPspHandler = class(IPspHttpHandler)
   private
     FRoot: string;
     FDev: Boolean;
     FEngine: TPspEngine;
-    function RenderPage(const Full: string; ARequest: THttpRequest; BaseStatus: Int;
-      AResponse: THttpResponse; out Problem: string): Boolean;
-    procedure SendError(AResponse: THttpResponse; Status: Int; const Title, Detail: string);
-    function ErrorPage(Status: Int; const Failed: string; ARequest: THttpRequest; AResponse: THttpResponse): Boolean;
+    function RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
+      AResponse: TPspHttpResponse; out Problem: string): Boolean;
+    procedure SendError(AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
+    function ErrorPage(Status: Int; const Failed: string; ARequest: TPspHttpRequest;
+      AResponse: TPspHttpResponse): Boolean;
   public
     { Root è la radice del sito: dev'esistere. Dev mostra il dettaglio degli errori delle pagine. }
     constructor Create(const Root: string; Dev: Boolean);
-    procedure Handle(ARequest: THttpRequest; AResponse: THttpResponse);
+    procedure Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
     property Root: string read FRoot;
     property Engine: TPspEngine read FEngine;
   end;
@@ -78,15 +77,15 @@ begin
   FEngine := TPspEngine.Create(FRoot);
 end;
 
-procedure TPspHandler.SendError(AResponse: THttpResponse; Status: Int; const Title, Detail: string);
+procedure TPspHandler.SendError(AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
 begin
   AResponse.SetText(Status, 'text/html; charset=utf-8', '<!DOCTYPE html><meta charset="utf-8"><title>'
     + PspHtmlEncode(Title) + '</title><h1>' + PspHtmlEncode(Title) + '</h1><pre>' + PspHtmlEncode(Detail) + '</pre>');
 end;
 
 { Esegue la pagina e, se va bene, riempie la risposta; altrimenti Problem dice perché. }
-function TPspHandler.RenderPage(const Full: string; ARequest: THttpRequest; BaseStatus: Int;
-  AResponse: THttpResponse; out Problem: string): Boolean;
+function TPspHandler.RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
+  AResponse: TPspHttpResponse; out Problem: string): Boolean;
 var
   Job: TPageJob;
   Index: Int;
@@ -97,12 +96,16 @@ begin
   Job.Request := TPspPageRequest.Create();
   Job.Request.Method := ARequest.Method;
   Job.Request.Path := ARequest.Path;
-  for Index := 0 to ARequest.Query.Count - 1 do
-    Job.Request.Query.Add(ARequest.Query.Keys[Index], ARequest.Query.Values[Index]);
-  for Index := 0 to ARequest.RawHeaders.Count - 1 do
-    Job.Request.Headers.Add(ARequest.RawHeaders[Index]);
+  Job.Request.QueryString := ARequest.QueryString;
+  Job.Request.Headers := ARequest.Headers;
+  PspParsePairs(ARequest.QueryString, Job.Request.Query);
+  PspParseCookies(ARequest.Header('cookie'), Job.Request.Cookies);
+  { un modulo inviato nel modo solito; i file caricati (multipart) non ci sono ancora }
+  if StartsStr('application/x-www-form-urlencoded', LowerCase(ARequest.Header('content-type'))) then
+    PspParsePairs(ARequest.Body, Job.Request.Form);
   Job.Response := TPspPageResponse.Create();
   Job.Response.StatusCode := BaseStatus;
+  Job.Response.StatusText := PspStatusText(BaseStatus);
   Job.Failed := False;
   Job.Problem := '';
   Job.Finished := TFiberWaitGroup.Create();
@@ -115,13 +118,16 @@ begin
   if not Result then
     Exit;
   AResponse.SetText(Job.Response.StatusCode, Job.Response.ContentType, Job.Response.Body);
+  AResponse.StatusText := Job.Response.StatusText;
   for Index := 0 to Job.Response.HeaderNames.Count - 1 do
     AResponse.AddHeader(Job.Response.HeaderNames[Index], Job.Response.HeaderValues[Index]);
+  for Index := 0 to Job.Response.CookieLines.Count - 1 do
+    AResponse.AddHeader('Set-Cookie', Job.Response.CookieLines[Index]);
 end;
 
 { La pagina d'errore del sito (<radice>/404.psp o 500.psp), se c'è e non è quella che ha fallito. }
-function TPspHandler.ErrorPage(Status: Int; const Failed: string; ARequest: THttpRequest;
-  AResponse: THttpResponse): Boolean;
+function TPspHandler.ErrorPage(Status: Int; const Failed: string; ARequest: TPspHttpRequest;
+  AResponse: TPspHttpResponse): Boolean;
 var
   Page, Problem: string;
 begin
@@ -130,37 +136,40 @@ begin
     and RenderPage(Page, ARequest, Status, AResponse, Problem);
 end;
 
-procedure TPspHandler.Handle(ARequest: THttpRequest; AResponse: THttpResponse);
+procedure TPspHandler.Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
 var
   Full, Mime, Problem: string;
   Kind: TPspPathKind;
 begin
-  AResponse.AddHeader('X-Content-Type-Options', 'nosniff');
-  if (ARequest.Method <> 'GET') and (ARequest.Method <> 'HEAD') then
-  begin
-    AResponse.AddHeader('Allow', 'GET, HEAD');
-    AResponse.SetText(405, 'text/plain; charset=utf-8', 'Metodo non ammesso: in questa versione solo GET.');
-    Exit;
-  end;
-  Kind := PspResolve(FRoot, ARequest.Path, Full, Mime);
+  Response.AddHeader('X-Content-Type-Options', 'nosniff');
+  Kind := PspResolve(FRoot, Request.Path, Full, Mime);
   if Kind = pkStatic then
-    AResponse.SetText(200, Mime, ReadFile(Full))
+  begin
+    { un file si legge soltanto; una pagina riceve ogni metodo e decide lei (REQUEST_METHOD) }
+    if (Request.Method <> 'GET') and (Request.Method <> 'HEAD') then
+    begin
+      Response.AddHeader('Allow', 'GET, HEAD');
+      SendError(Response, 405, '405 Metodo non ammesso', '');
+    end
+    else
+      Response.SetText(200, Mime, ReadFile(Full));
+  end
   else if Kind = pkPage then
   begin
-    if RenderPage(Full, ARequest, 200, AResponse, Problem) then
+    if RenderPage(Full, Request, 200, Response, Problem) then
       Exit;
     { in sviluppo si mostra sempre il dettaglio; altrimenti la pagina d'errore del sito }
     if FDev then
-      SendError(AResponse, 500, '500 Errore nella pagina', Problem)
+      SendError(Response, 500, '500 Errore nella pagina', Problem)
     else
     begin
       WriteLn('pspd: ' + Problem);
-      if not ErrorPage(500, Full, ARequest, AResponse) then
-        SendError(AResponse, 500, '500 Errore nella pagina', '');
+      if not ErrorPage(500, Full, Request, Response) then
+        SendError(Response, 500, '500 Errore nella pagina', '');
     end;
   end
-  else if not ErrorPage(404, '', ARequest, AResponse) then
-    SendError(AResponse, 404, '404 Pagina non trovata', ARequest.Path);
+  else if not ErrorPage(404, '', Request, Response) then
+    SendError(Response, 404, '404 Pagina non trovata', Request.Path);
 end;
 
 end.

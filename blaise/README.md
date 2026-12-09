@@ -2,9 +2,9 @@
 
 La seconda versione del progetto, scritta nel dialetto di [Blaise](https://github.com/graemeg/blaise) e
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
-versione completa: questa esegue già le pagine, ma senza moduli, sessioni e dati.
+versione completa: questa esegue le pagine, legge moduli e cookie, ma non ha ancora sessioni e dati.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 68 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 78 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -23,16 +23,18 @@ La disposizione è quella che PasBuild si aspetta: `project.xml`, `src/main/pasc
 |---|---|---|
 | `psptranslate.pas` | pagina `.psp` → testo Pascal, inclusioni, posizioni degli errori (portata: stesso testo) | 12 |
 | `pspscript.pas` | **l'interprete** del Pascal delle pagine: al posto di Pascal Script, scritto qui | 26 |
-| `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 10 |
+| `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 11 |
+| `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni | 9 |
 | `pspformat.pas` | date come numeri reali, `FormatDateTime` | 1 |
 | `psppaths.pas` | percorso chiesto → file da servire, con i divieti (portata) | 8 |
 | `psppassword.pas` | impronte delle parole d'ordine, token (portata: impronte intercambiabili) | 6 |
 | `pspratelimit.pas` | limite ai tentativi (portata) | 5 |
-| `pspserver.pas`, `pspd.pas` | il server: file statici, pagine, `404.psp` e `500.psp` del sito, dettaglio degli errori con `--dev` | `prova.sh` |
+| `pspserver.pas`, `pspd.pas` | il server: file statici, pagine, `404.psp` e `500.psp` del sito, dettaglio degli errori con `--dev` | `prova.sh`, `protocollo.py` |
 
 `confronta.sh` chiede le pagine di `../tests/pagine` al server per Free Pascal e a questo e pretende lo
 stesso stato, le stesse intestazioni e lo stesso corpo, byte per byte; di una pagina che fallisce, lo
-stesso file, riga, colonna e tipo d'errore. Oggi: 23 indirizzi, nessuna differenza.
+stesso file, riga, colonna e tipo d'errore. Oggi: 34 richieste (anche moduli inviati, cookie, metodi),
+nessuna differenza. Una pagina che dà 500 su tutti e due senza volerlo conta come fallita.
 
 ## L'interprete
 
@@ -49,8 +51,8 @@ insieme. Una pagina modificata (o un suo file incluso, o `before.psp`) è rilett
   `Trunc`, `SetLength`, `High`, `Low`; dal motore `Now`, `Date`, `FormatDateTime`, `RandomToken`,
   `PasswordHash`, `PasswordCheck`.
 - **Oggetti**: `Response` (`Write`, `Redirect`, `RedirectPermanent`, `AddHeader`, `Clear`, `Finish`,
-  `Status`, `ContentType`), `Request` (`QueryString`, `QueryCount`, `QueryItem`, `ServerVariables`,
-  `Request['nome']`), `Server` (`HTMLEncode`, `URLEncode`, `URLDecode`, `RateLimit`, `RateRetryAfter`,
+  `Status`, `ContentType`, `SetCookie`, `Cookies[…] :=`, `Expires`), `Request` (`QueryString`, `QueryCount`,
+  `QueryItem`, `Form`, `FormCount`, `FormItem`, `Cookies`, `ServerVariables`, `Request['nome']`), `Server` (`HTMLEncode`, `URLEncode`, `URLDecode`, `RateLimit`, `RateRetryAfter`,
   `RateClear`, `RandomToken`, `TokenHash`). Gli altri membri che la versione per Free Pascal ha, e
   `Session`, `Application`, `DB`, danno l'errore «… non c'è ancora in questa versione».
 - **Isolamento**: lo script non vede file, processi o rete; solo le funzioni predefinite e gli oggetti
@@ -74,28 +76,46 @@ Script, `and` e `or` valutano sempre tutti e due gli operandi. Le differenze vol
   errore d'esecuzione su quella riga, non di compilazione;
 - i messaggi d'errore sono in italiano e diversi nel testo; file, riga e colonna coincidono.
 
+## Lo strato HTTP (`psphttp.pas`)
+
+Nostro, sopra le connessioni TCP e le fibre della libreria: una fibra per connessione, richieste una
+dopo l'altra finché il cliente chiude.
+
+- HTTP/1.0 e 1.1; connessioni persistenti (in 1.0 solo se chieste); `HEAD` senza corpo; risposta in un
+  solo invio.
+- Corpo con `Content-Length`, fino a `--max-body` (1024 KB se non detto): oltre, 413.
+- Rifiuta e chiude: riga di richiesta malformata (400), versione sconosciuta (505), indirizzo oltre
+  8 KB (414), intestazioni oltre 64 KB o più di 100 (431), nome d'intestazione con spazi o righe di
+  continuazione (400), due `Content-Length` diversi (400), `Transfer-Encoding` (501: davanti c'è un
+  proxy che manda la lunghezza).
+- Un'intestazione di risposta con un a capo è scartata: una pagina non può spezzare la risposta.
+- Ascolta solo su 127.0.0.1. **Non ha tempi massimi**: una connessione ferma resta aperta finché il
+  cliente non la chiude (il motivo è qui sotto). Davanti va un proxy con i suoi tempi massimi, come nginx.
+
+Misure (20 clienti, stessa macchina): file statico 95 000 richieste al secondo su connessioni persistenti
+e 22 000 con una connessione per richiesta; `www/index.psp` 45 000 e 16 000. Memoria ferma a 4,3 MB dopo
+1 200 000 richieste.
+
 ## Che cosa manca
 
-- **Moduli (POST), cookie, sessioni.** Il server HTTP della libreria non legge il corpo delle richieste
-  e non dà la query string com'è arrivata: serve un nostro strato HTTP sopra `Net.Tcp`.
+- **Sessioni** e token dei moduli, `Application`.
 - **Dati.** Nessuna libreria per le basi di dati: serve un collegamento a `libsqlite3`.
-- **Il resto**: `Application`, file caricati, immagini, posta (la libreria ha `Net.Smtp`), controller e
-  viste (`pspbean`), `Server.Route`, `global.psp` all'avvio, registro delle richieste, arresto ordinato.
+- **File caricati** (`multipart/form-data`: oggi `Request.Form` legge solo i moduli inviati nel modo solito).
+- **Il resto**: immagini, posta (la libreria ha `Net.Smtp`), controller e viste (`pspbean`), `Server.Route`,
+  `global.psp` all'avvio, registro delle richieste, arresto ordinato, `REMOTE_ADDR`.
 
-## Difetti del server HTTP della libreria (Blaise v0.16.2)
+## Difetti della libreria di Blaise (v0.16.2)
 
-Misurati qui, anche con un programma minimo che usa solo `THttpFiberServer`:
+Misurati qui; da segnalare a chi mantiene Blaise (deciso con l'utente: alla fine del lavoro).
 
-- **memoria**: cresce a ogni connessione chiusa e non torna (circa 300 byte nel programma minimo, fino a
-  800 nel nostro): 100 000 connessioni, 30–80 MB. Sulle connessioni persistenti non cresce.
-- **connessioni persistenti lente**: intestazioni e corpo partono in due invii, e la seconda richiesta
-  sulla stessa connessione aspetta circa 40 ms (Nagle). Con una connessione per richiesta, come fa nginx
-  per impostazione predefinita: circa 20 000 richieste al secondo, pagine comprese (Free Pascal: 18 400).
-- **HTTP/1.0**: a una richiesta senza `Connection` risponde `keep-alive` e non chiude (`ab` senza `-k`
-  resta in attesa: usare `ab -H "Connection: close"`).
-
-Sono un motivo in più per scrivere il nostro strato HTTP; il primo e il secondo vanno segnalati a chi
-mantiene Blaise.
+- **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
+  `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`, che ne usa una di 50 ms) avvia una fibra
+  d'appoggio (`async.io.DeadlineHelper`); sotto carico su più processori il programma muore lì con un
+  errore di segmentazione (salto a un indirizzo non valido). Riprodotto più volte con `ab -c 20`. Per
+  questo `psphttp` non usa scadenze e ha un ciclo di accettazione suo (`TPspHttpListener`).
+- **`THttpFiberServer`** (non lo usiamo più): memoria che cresce a ogni connessione chiusa (300–800
+  byte); intestazioni e corpo in due invii, con 40 ms di attesa sulle connessioni persistenti;
+  `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto.
 
 ## Il dialetto, in pratica
 

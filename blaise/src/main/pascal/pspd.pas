@@ -1,20 +1,22 @@
-{ Pascal Server Pages su Blaise: il server HTTP, sopra il server a fibre della libreria.
+{ Pascal Server Pages su Blaise: il server HTTP, con il nostro strato HTTP (psphttp) sopra le
+  fibre e le connessioni TCP della libreria: una fibra per connessione.
 
-      pspd --root=CARTELLA [--port=8080] [--dev]
+      pspd --root=CARTELLA [--port=8080] [--max-body=KB] [--dev]
 
   Ascolta solo su 127.0.0.1, come la versione per Free Pascal: davanti va un proxy. }
 program pspd;
 
 uses
-  SysUtils, StrUtils, async.fibers, Net.Tcp, Net.Http.Server, pspserver;
+  SysUtils, StrUtils, async.fibers, psphttp, pspserver;
 
 var
-  GServer: THttpFiberServer;
+  GServer: TPspHttpListener;
   GHandler: TPspHandler;
+  GConnections: TPspHttpConnections;
 
 procedure ServerFiber(Arg: Pointer);
 begin
-  GServer.Serve(GHandler);
+  GServer.Serve();
 end;
 
 { Il valore di --nome=valore fra gli argomenti; Default se non c'è. }
@@ -42,13 +44,13 @@ end;
 
 var
   Root: string;
-  Port: Int;
+  Port, MaxBodyKb: Int;
 begin
   Root := Option('root', '');
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--dev]');
+    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-body=KB] [--dev]');
     Halt(2);
   end;
   try
@@ -60,8 +62,16 @@ begin
       Halt(2);
     end;
   end;
-  GServer := THttpFiberServer.Create(Port);
-  if not GServer.Start() then
+  GConnections := TPspHttpConnections.Create(GHandler);
+  MaxBodyKb := StrToIntDef(Option('max-body', '1024'), 0);
+  if (MaxBodyKb < 1) or (MaxBodyKb > 1048576) then
+  begin
+    WriteLn('pspd: --max-body fra 1 e 1048576 (KB)');
+    Halt(2);
+  end;
+  GConnections.MaxBodyBytes := MaxBodyKb * 1024;
+  GServer := TPspHttpListener.Create(GConnections);
+  if not GServer.Start(Port) then
   begin
     WriteLn('pspd: la porta ' + IntToStr(Port) + ' non è disponibile');
     Halt(1);

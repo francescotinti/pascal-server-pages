@@ -1,0 +1,12 @@
+<%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Response.SetCookie('durevole', 'valore-1', 2, True);
+  Response.SetCookie('visibile', 'valore-2', 0, False);
+  Response.Cookies['semplice'] := 'valore-3';
+  Response.Cookies['doppio'] := 'prima';
+  Response.Cookies['doppio'] := 'seconda';
+  Response.Expires := 5;
+  Riga('ricevuto', '[' + Request.Cookies('gusto') + ']');
+  Riga('secondo', '[' + Request.Cookies('altro') + ']');
+  Riga('assente', '[' + Request.Cookies('assente') + ']');
+%>

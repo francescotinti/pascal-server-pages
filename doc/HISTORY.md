@@ -2,6 +2,27 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: lo strato HTTP nostro, moduli e cookie
+
+- Utente: i difetti della libreria di Blaise si segnalano **alla fine**, non ora.
+- **`psphttp.pas`** al posto di `THttpFiberServer`: richiesta letta intera con i suoi limiti, corpo con
+  `Content-Length`, risposta in un solo invio, chiusura giusta per HTTP/1.0. Severo dove due server
+  potrebbero leggere due richieste diverse (due lunghezze, `Transfer-Encoding`, spazi nei nomi).
+- **Caduta sotto carico** (segnalata anche dall'agente che osserva): errore di segmentazione dentro
+  `async.io.DeadlineHelper` della libreria. Prima ipotesi, i nostri tempi massimi di lettura: tolti, cadeva
+  ancora. Causa completa: anche `TTcpServer.Serve` accetta con una scadenza di 50 ms. Scritto un ciclo
+  di accettazione nostro (`TPspHttpListener`, `FiberAccept` senza scadenza): 1 200 000 richieste in tre
+  modi di connessione, nessuna caduta. Prezzo: nessun tempo massimo sulle connessioni ferme (ci pensa il proxy).
+- **Effetti**: spariti la crescita di memoria per connessione (4,3 MB fermi) e i 40 ms sulle connessioni
+  persistenti; file statico da 487 a 95 000 richieste al secondo con `ab -k`.
+- **Motore**: `Request.Form`, `FormCount`, `FormItem`, `Cookies`, `QUERY_STRING`, `Response.SetCookie`,
+  `Response.Cookies[…] :=`, `Response.Expires`; valori ripetuti nella query (`QueryCount`, `QueryItem`).
+- **Come la versione per Free Pascal**: una pagina riceve ogni metodo, un file solo GET e HEAD (405).
+- **`confronta.sh`** da 23 a 34 richieste (POST, cookie, metodi). Le prime pagine nuove erano sbagliate
+  e davano 500 su tutti e due i server: il confronto le dava per buone. Ora un 500 non voluto è un fallimento.
+- **`protocollo.py`**, chiamato da `prova.sh`: richieste malformate, in pezzi, in fila, a mano su una
+  connessione. 78 test.
+
 ## 2026-12-09 — Blaise: l'interprete delle pagine
 
 - Scelta dell'utente fra viste compilate e interprete: **«Procedi scrivendo l'interprete»**.

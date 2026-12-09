@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, async.sync, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat;
+  pspscript, psppassword, pspratelimit, pspformat, psphttp;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -21,10 +21,10 @@ type
   { Ciò che il motore deve sapere della richiesta. }
   TPspPageRequest = class
   public
-    Method, Path: string;
-    Query: TOrderedDictionary<string, string>;
-    { una riga per intestazione: «Nome: valore» }
-    Headers: TList<String>;
+    Method, Path, QueryString: string;
+    { Query dall'indirizzo, Form dal corpo di un modulo inviato, Cookies dall'intestazione;
+      Headers con i nomi in minuscolo. }
+    Query, Form, Cookies, Headers: TPspPairs;
     constructor Create;
     function Header(const Name: string): string;
   end;
@@ -36,8 +36,12 @@ type
     StatusText: string;
     ContentType: string;
     HeaderNames, HeaderValues: TList<String>;
+    { I cookie da mandare, ognuno già scritto come va nell'intestazione Set-Cookie. }
+    CookieNames, CookieLines: TList<String>;
     Body: string;
     constructor Create;
+    procedure SetHeader(const Name, Value: string);
+    procedure SetCookieLine(const Name, Line: string);
   end;
 
   TPspFileStamp = record
@@ -208,23 +212,16 @@ begin
   inherited Create();
   Method := 'GET';
   Path := '/';
-  Query := TOrderedDictionary<string, string>.Create();
-  Headers := TList<String>.Create();
+  QueryString := '';
+  Query := TPspPairs.Create();
+  Form := TPspPairs.Create();
+  Cookies := TPspPairs.Create();
+  Headers := TPspPairs.Create();
 end;
 
 function TPspPageRequest.Header(const Name: string): string;
-var
-  Index, Colon: Int;
-  Wanted: string;
 begin
-  Result := '';
-  Wanted := LowerCase(Name);
-  for Index := 0 to Headers.Count - 1 do
-  begin
-    Colon := Pos(':', Headers[Index]);
-    if (Colon > 0) and (LowerCase(Copy(Headers[Index], 0, Colon)) = Wanted) then
-      Exit(Trim(Copy(Headers[Index], Colon + 1, Length(Headers[Index]) - Colon - 1)));
-  end;
+  Result := Headers.First(LowerCase(Name));
 end;
 
 constructor TPspPageResponse.Create;
@@ -235,7 +232,51 @@ begin
   ContentType := PspDefaultContentType;
   HeaderNames := TList<String>.Create();
   HeaderValues := TList<String>.Create();
+  CookieNames := TList<String>.Create();
+  CookieLines := TList<String>.Create();
   Body := '';
+end;
+
+{ Un'intestazione che c'è una volta sola: la nuova prende il posto della vecchia. }
+procedure TPspPageResponse.SetHeader(const Name, Value: string);
+var
+  Index: Int;
+begin
+  for Index := 0 to HeaderNames.Count - 1 do
+    if HeaderNames[Index] = Name then
+    begin
+      HeaderValues[Index] := Value;
+      Exit;
+    end;
+  HeaderNames.Add(Name);
+  HeaderValues.Add(Value);
+end;
+
+procedure TPspPageResponse.SetCookieLine(const Name, Line: string);
+var
+  Index: Int;
+begin
+  for Index := 0 to CookieNames.Count - 1 do
+    if CookieNames[Index] = Name then
+    begin
+      CookieNames.Delete(Index);
+      CookieLines.Delete(Index);
+      Break;
+    end;
+  CookieNames.Add(Name);
+  CookieLines.Add(Line);
+end;
+
+procedure CheckCookieValue(const Value: string);
+var
+  Position, Code: Int;
+begin
+  for Position := 0 to Length(Value) - 1 do
+  begin
+    Code := Value[Position];
+    if (Code <= 32) or (Code = 34) or (Code = 44) or (Code = 59) or (Code = 92) or (Code = 127) then
+      raise Exception.Create('cookie: valore con caratteri non ammessi (usa Server.URLEncode)');
+  end;
 end;
 
 { ------------------------------------------------------------------ oggetti delle pagine }
@@ -288,7 +329,7 @@ type
   end;
 
 const
-  RequestMembers = ' querystring servervariables querycount queryitem  form cookies formcount formitem filecount '
+  RequestMembers = ' querystring servervariables querycount queryitem form cookies formcount formitem filecount '
     + 'filefield filename filetype filesize safefilename savefile filekind fileimagewidth fileimageheight '
     + 'saveimage saveimagecropped ';
   ResponseMembers = ' write redirect redirectpermanent addheader clear finish status contenttype cookies '
@@ -313,30 +354,51 @@ begin
   if IsAssignment then
     raise Exception.Create('Request.' + Member + ': non si può assegnare');
   case Member of
-    'querystring', '':
+    'querystring':
       begin
         NeedCount(Args, 1, 'Request.QueryString');
-        Found := '';
-        if not Run.Request.Query.TryGetValue(TextArg(Args, 0, 'Request.QueryString'), Found) then
-          Found := '';
+        Result := PspText(Run.Request.Query.First(TextArg(Args, 0, 'Request.QueryString')));
+      end;
+    'form':
+      begin
+        NeedCount(Args, 1, 'Request.Form');
+        Result := PspText(Run.Request.Form.First(TextArg(Args, 0, 'Request.Form')));
+      end;
+    'cookies':
+      begin
+        NeedCount(Args, 1, 'Request.Cookies');
+        Result := PspText(Run.Request.Cookies.First(TextArg(Args, 0, 'Request.Cookies')));
+      end;
+    '':
+      begin
+        { Request['nome']: prima l'indirizzo, poi il modulo }
+        NeedCount(Args, 1, 'Request');
+        Found := Run.Request.Query.First(TextArg(Args, 0, 'Request'));
+        if Found = '' then
+          Found := Run.Request.Form.First(Args[0].Text);
         Result := PspText(Found);
       end;
     'querycount':
       begin
         NeedCount(Args, 1, 'Request.QueryCount');
-        if Run.Request.Query.ContainsKey(TextArg(Args, 0, 'Request.QueryCount')) then
-          Result := PspInteger(1)
-        else
-          Result := PspInteger(0);
+        Result := PspInteger(Run.Request.Query.CountOf(TextArg(Args, 0, 'Request.QueryCount')));
       end;
     'queryitem':
       begin
         NeedCount(Args, 2, 'Request.QueryItem');
-        Found := '';
-        if (IntegerArg(Args, 1, 'Request.QueryItem') <> 1)
-          or not Run.Request.Query.TryGetValue(TextArg(Args, 0, 'Request.QueryItem'), Found) then
-          Found := '';
-        Result := PspText(Found);
+        Result := PspText(Run.Request.Query.Item(TextArg(Args, 0, 'Request.QueryItem'),
+          Int(IntegerArg(Args, 1, 'Request.QueryItem'))));
+      end;
+    'formcount':
+      begin
+        NeedCount(Args, 1, 'Request.FormCount');
+        Result := PspInteger(Run.Request.Form.CountOf(TextArg(Args, 0, 'Request.FormCount')));
+      end;
+    'formitem':
+      begin
+        NeedCount(Args, 2, 'Request.FormItem');
+        Result := PspText(Run.Request.Form.Item(TextArg(Args, 0, 'Request.FormItem'),
+          Int(IntegerArg(Args, 1, 'Request.FormItem'))));
       end;
     'servervariables':
       begin
@@ -344,6 +406,8 @@ begin
         Name := UpperCase(TextArg(Args, 0, 'Request.ServerVariables'));
         if Name = 'REQUEST_METHOD' then
           Result := PspText(Run.Request.Method)
+        else if Name = 'QUERY_STRING' then
+          Result := PspText(Run.Request.QueryString)
         else if (Name = 'PATH_INFO') or (Name = 'URL') then
           Result := PspText(Run.Request.Path)
         else if Copy(Name, 0, 5) = 'HTTP_' then
@@ -363,12 +427,47 @@ end;
 
 function TResponseObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
 var
-  Text: string;
+  Text, Line: string;
   Space: Int;
-  Code: Int64;
+  Code, Days: Int64;
 begin
   Result := PspNone();
   case Member of
+    'setcookie':
+      begin
+        NeedCount(Args, 4, 'Response.SetCookie');
+        CheckToken('Response.SetCookie', TextArg(Args, 0, 'Response.SetCookie'));
+        CheckCookieValue(TextArg(Args, 1, 'Response.SetCookie'));
+        Days := IntegerArg(Args, 2, 'Response.SetCookie');
+        if (Days < 0) or (Days > 3650) then
+          raise Exception.Create('Response.SetCookie: giorni fra 0 e 3650');
+        if Args[3].Kind <> vkBoolean then
+          raise Exception.Create('Response.SetCookie: l''argomento 4 dev''essere un booleano');
+        Line := Args[0].Text + '=' + Args[1].Text + '; Path=/';
+        if Days > 0 then
+          Line := Line + '; Expires=' + PspFormatDateTime('ddd", "dd mmm yyyy hh":"nn":"ss" GMT"', PspNowUtc() + Days);
+        if Args[3].IntValue <> 0 then
+          Line := Line + '; HttpOnly';
+        Run.Response.SetCookieLine(Args[0].Text, Line + '; SameSite=Lax');
+      end;
+    'cookies':
+      begin
+        if not IsAssignment then
+          raise Exception.Create('Response.Cookies si può solo assegnare: per leggere usa Request.Cookies');
+        NeedCount(Args, 2, 'Response.Cookies');
+        CheckToken('Response.Cookies', TextArg(Args, 0, 'Response.Cookies'));
+        CheckCookieValue(TextArg(Args, 1, 'Response.Cookies'));
+        Run.Response.SetCookieLine(Args[0].Text, Args[0].Text + '=' + Args[1].Text + '; Path=/');
+      end;
+    'expires':
+      begin
+        if not IsAssignment then
+          raise Exception.Create('Response.Expires si può solo assegnare');
+        if IntegerArg(Args, 0, 'Response.Expires') <= 0 then
+          Run.Response.SetHeader('Cache-Control', 'no-store')
+        else
+          Run.Response.SetHeader('Cache-Control', 'max-age=' + IntToStr(Args[0].IntValue * 60));
+      end;
     'write':
       begin
         NeedCount(Args, 1, 'Response.Write');
@@ -389,8 +488,7 @@ begin
           Run.Response.StatusCode := 301;
           Run.Response.StatusText := 'Moved Permanently';
         end;
-        Run.Response.HeaderNames.Add('Location');
-        Run.Response.HeaderValues.Add(Text);
+        Run.Response.SetHeader('Location', Text);
         Run.Execution.Output.Clear();
         Run.Execution.Stop();
       end;

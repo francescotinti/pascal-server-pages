@@ -8,7 +8,8 @@ uses
   Paths.Tests,
   RateLimit.Tests,
   Script.Tests,
-  Engine.Tests;
+  Engine.Tests,
+  Http.Tests;
 
 begin
   Halt(RunAll());
