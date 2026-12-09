@@ -7,10 +7,13 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    La bottega c'è intera (`blaise/examples/bottega`: codice del sito in due copie da tenere allineate).
    Ci sono anche `--config`, sessioni su file, relay SMTP, PostgreSQL, MySQL e MariaDB: la tappa 4 è chiusa.
-   **Prossimo passo**: la segnalazione è pronta in `blaise/segnalazione/` (testo in inglese, sette
-   programmi di riproduzione riprovati il 2026-12-09, tre volte ciascuno); **da inviare quando l'utente lo dice** (una
-   issue sola o una per difetto: da decidere). Mancano programmi minimi per i tempi massimi, per
-   `TFiberWaitGroup`/`TFiberMutex` e per `THttpFiberServer`. In origine: segnalare a chi mantiene Blaise i difetti della libreria elencati
+   **Segnalazione inviata** il 2026-12-09: https://github.com/graemeg/blaise/issues/280 (una issue sola, come
+   la #274 di un altro utente; testo e programmi in `blaise/segnalazione/`). Da seguire: risposte, e a ogni
+   release di Blaise riprovare i programmi e togliere i rimedi che non servono più. Sul ramo principale
+   (`c8999ceb`, v0.17.0-SNAPSHOT) `Format` con la precisione è già corretto e c'è `FloatToStr`; gli altri sei
+   si riproducono ancora. Non riprovati là, e senza programma minimo: tempi massimi,
+   `TFiberWaitGroup`/`TFiberMutex`, `THttpFiberServer`. Quando i tempi massimi saranno corretti, rimetterli
+   in `psphttp`. In origine: segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
    memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
    `case` su una funzione, `ListDirectory`, `@Result` che ferma il compilatore), con i programmi di riproduzione di

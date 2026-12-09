@@ -2,6 +2,16 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Segnalazione a Blaise inviata
+
+- Utente: «fai la segnalazione». Issue https://github.com/graemeg/blaise/issues/280, una sola (come la
+  #274 già accolta là), col testo di `blaise/segnalazione/SEGNALAZIONE.md` e il collegamento ai programmi.
+- Prima dell'invio, i programmi riprovati sul ramo principale di Blaise (`c8999ceb`, v0.17.0-SNAPSHOT,
+  compilato in `~/.cache/psp/blaise-master`): `Format` con la precisione è già corretto (tolto
+  dall'elenco, con un grazie), gli altri sei si riproducono con gli stessi numeri. Tolta anche la
+  sezione «non difetti»: nel frattempo là è uscita una guida per chi viene da Free Pascal.
+- La versione fissata resta la v0.16.2: i rimedi restano tutti.
+
 ## 2026-12-09 — Prestazioni dei due siti, guida a Blaise, segnalazione pronta
 
 - **`doc/PRESTAZIONI.md`** e `tests/prestazioni.sh`: emporio e bottega sui due server, prova breve e

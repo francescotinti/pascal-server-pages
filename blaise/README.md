@@ -331,8 +331,9 @@ con più di 15 cifre o un esponente oltre ±22 può differire nell'ultima cifra.
 
 ## Difetti di Blaise (v0.16.2) e come sono aggirati
 
-Misurati qui. La segnalazione per chi mantiene Blaise è pronta in `segnalazione/` (`SEGNALAZIONE.md`, in
-inglese, con i programmi che li riproducono senza nulla di nostro): **non ancora inviata**. Le regole che
+Misurati qui. La segnalazione per chi mantiene Blaise è in `segnalazione/` (`SEGNALAZIONE.md`, in
+inglese, con i programmi che li riproducono senza nulla di nostro): inviata il 2026-12-09,
+https://github.com/graemeg/blaise/issues/280. Sul ramo principale di Blaise `Format` è già corretto. Le regole che
 ne derivano per chi scrive codice sono in `../doc/BLAISE.md`.
 
 - **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
