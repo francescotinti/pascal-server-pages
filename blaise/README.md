@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 118 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 125 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -17,6 +17,14 @@ README (una ventina di secondi). Solo Linux x86_64, per ora.
 La disposizione è quella che PasBuild si aspetta: `project.xml`, `src/main/pascal/` (i sorgenti),
 `src/test/pascal/` (i test, con `blaise.testing`), `target/` (i prodotti, non nel repository).
 
+## Un sito intero: l'emporio
+
+`examples/emporio` (17 pagine: catalogo, carrello, checkout, ordine, conferma per posta, sitemap) gira
+su questo server senza modifiche: `PSPD=blaise/target/pspd examples/emporio/prova.sh` passa le stesse 57
+verifiche che passa sul server per Free Pascal, e `prova.sh` qui lo esegue ogni volta. Le sue pagine
+chieste ai due server con basi nuove (88 richieste, un ordine intero) sono uguali byte per byte. Per
+vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --dev`.
+
 ## Che cosa c'è
 
 | Unità | Che cosa fa | Test |
@@ -28,7 +36,10 @@ La disposizione è quella che PasBuild si aspetta: `project.xml`, `src/main/pasc
 | `pspsession.pas` | sessioni in memoria, token dei moduli, valori di `Application` | 11 |
 | `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema | con gli altri |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni | 9 |
-| `pspformat.pas` | date come numeri reali, `FormatDateTime` | 1 |
+| `pspformat.pas` | date come numeri reali, `FormatDateTime`, `ParseDateTime` (le regole di `ScanDateTime`) | con il motore |
+| `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` | 2, su 3 000 numeri generati da Free Pascal |
+| `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` | con il motore |
+| `pspmail.pas` | posta di `Server.SendMail` consegnata in una cartella (`--mail=dir:…`) | con il motore |
 | `psppaths.pas` | percorso chiesto → file da servire, con i divieti (portata) | 8 |
 | `psppassword.pas` | impronte delle parole d'ordine, token (portata: impronte intercambiabili) | 6 |
 | `pspratelimit.pas` | limite ai tentativi (portata) | 5 |
@@ -37,7 +48,10 @@ La disposizione è quella che PasBuild si aspetta: `project.xml`, `src/main/pasc
 `confronta.sh` chiede le pagine di `../tests/pagine` al server per Free Pascal e a questo e pretende lo
 stesso stato, le stesse intestazioni e lo stesso corpo, byte per byte; di una pagina che fallisce, lo
 stesso file, riga, colonna e tipo d'errore. Ogni server ha la sua base SQLite, vuota all'avvio
-(`--db=prova=…`). Oggi: 49 richieste singole (anche moduli inviati, cookie, metodi, dati) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
+(`--db=prova=…`). Poi i due server ripartono su `../tests/pagine-avvio`, che ha una `global.psp`: indirizzi
+con parametri, `Server.PublicUrl`, posta su cartella (i messaggi consegnati devono essere uguali, tolte data
+e identificativo) e sette avvii che devono fallire su tutti e due (indirizzo verso una pagina che manca,
+errore in `global.psp`, `--public-url` o `--mail` sbagliati). Oggi: 76 richieste singole (anche moduli inviati, cookie, metodi, dati, oltre 280 casi di formati, date e divisioni) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
 moduli, messaggi «flash», `Application`: 36 richieste), nessuna differenza. `MOSTRA=1 ./confronta.sh` fa
 vedere ciò che gli scambi hanno confrontato. Una pagina che dà 500 su tutti e due senza volerlo conta come fallita.
 
@@ -76,8 +90,8 @@ insieme. Una pagina modificata (o un suo file incluso, o `before.psp`) è rilett
 Le pagine vedono il Pascal classico (stringhe contate da 1, `Pos` dà 0 se non trova) e, come in Pascal
 Script, `and` e `or` valutano sempre tutti e due gli operandi. Le differenze volute:
 
-- `/` fra due interi dà un reale (`5 / 2` = 2.5); Pascal Script fa la divisione intera. Chi segue il
-  manuale (un operando reale: `5.0 / 2`) ha lo stesso risultato sui due.
+- `StrToInt` di un testo che non è un numero è un errore; in Pascal Script vale −1 senza errore, e un
+  numero oltre i 32 bit esce troncato (`pascalscript.md`). `StrToIntDef` è uguale sui due;
 - gli interi sono a 64 bit (in Pascal Script oltre i 32 bit vengono troncati);
 - `Inc(X, N)` e `Dec(X, N)` con due argomenti sono accettati; `Abs` di un intero dà un intero;
 - i controlli sui tipi avvengono eseguendo, non leggendo: un'assegnazione col tipo sbagliato è un
@@ -89,7 +103,7 @@ dell'interprete (`TPspValue.Loose`), con le stesse regole, misurate su un centin
 il tipo della variabile a cui si assegnano o del parametro a cui si passano; due testi restano testi
 per `+` e per i confronti; un testo accanto a un numero dev'essere scritto come un numero (`'42' + 1`
 fa 43, `'testo' + 1` e `'' + 1` sono errori); un reale diventa intero arrotondando al pari; un
-booleano accanto a un numero vale -1 o 0. Differenze rimaste: `/` fra due interi (come sopra); gli
+booleano accanto a un numero vale -1 o 0. Differenze rimaste: gli
 interi oltre i 32 bit, qui conservati; `Chr`, `Ord` e l'indice di un array accettano un valore di
 sessione (Pascal Script li rifiuta leggendo); `div` con un reale è un errore (Pascal Script divide).
 
@@ -164,11 +178,16 @@ dalla radice** delle pagine (creato se manca), come nella versione per Free Pasc
 
 - **Sessioni salvate su file** al riavvio (`--sessions`): oggi stanno solo in memoria.
 - **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
-- **Funzioni di utilità**: `FormatNumber`, `FormatMoney`, `UrlSlug`, `ParseDateTime`, `FormatFloat`,
-  `RandomNumber`, `OnlyChars`, `IsDigits`, `IsEmail`, `IsDate`.
 - **File caricati** (`multipart/form-data`: oggi `Request.Form` legge solo i moduli inviati nel modo solito).
-- **Il resto**: immagini, posta (la libreria ha `Net.Smtp`), controller e viste (`pspbean`), `Server.Route`,
-  `global.psp` all'avvio, registro delle richieste, arresto ordinato, `REMOTE_ADDR`.
+- **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
+  `Net.Smtp`, ma senza tempi massimi affidabili).
+- **Il resto**: immagini, controller e viste (`pspbean`), registro delle richieste, arresto ordinato,
+  `REMOTE_ADDR`.
+
+Di `ParseDateTime` mancano i codici `t`, `c`, `ddddd` e `am/pm` (errore che lo dice). Differenze piccole
+lasciate: un `%XX` sbagliato o un `%00` nel percorso dà 400 (404 dalla versione per Free Pascal);
+`FormatNumber` di un numero enorme (`1.5e300`) scrive tutte le cifre (là `1,5E+300`); un letterale reale
+con più di 15 cifre o un esponente oltre ±22 può differire nell'ultima cifra.
 
 ## Difetti di Blaise (v0.16.2) e come sono aggirati
 

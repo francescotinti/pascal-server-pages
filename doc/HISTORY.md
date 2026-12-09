@@ -2,6 +2,63 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — L'emporio gira sul server Blaise
+
+- Utente: **«ok andiamo avanti. Che cosa proponi ora?»**, poi il piano approvato: invece di portare le
+  funzioni mancanti come elenco, un traguardo che le contiene: `PSPD=blaise/target/pspd
+  examples/emporio/prova.sh` deve finire con «TUTTO OK». Quattro passi, un commit ciascuno.
+- **Funzioni di utilità** (`psputil.pas`, `pspformat.pas`): `FormatNumber`, `FormatMoney`, `FormatFloat`,
+  `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber`, `ParseDateTime`, `IsDate`; `Delete` e
+  `Insert` nell'interprete. Prima, tre pagine di casi dubbi chieste al server per Free Pascal (ora in
+  `tests/pagine`: `utilita.psp`, `numeri-formati.psp`, `divisione.psp`, oltre 280 casi).
+- **I numeri reali scritti come li scrive Free Pascal** (`pspnumber.pas`). `FloatToStr` del server Blaise
+  usava le 15 cifre più vicine: su un campione di 300 000 numeri generato da Free Pascal sbagliava lo
+  0,67% dei casi, e tutti i numeri sotto 0,0001 (`0.00005` usciva `5E-5`). Le regole, lette nei sorgenti
+  (`flt_core.inc`, `sysstr.inc`, `fmtflt.inc`) e controllate con un modello: Free Pascal prende le cifre
+  esatte del numero, le porta a 17 arrotondando al pari, poi taglia dove serve con «metà in su» e una
+  correzione per le code di 9 (per questo `FormatNumber(1.005, 2)` dà `1,01` benché il numero sia
+  1.00499…; e `1e25` con zero decimali dà `10000000000000001000000000`). `FormatFloat` passa da 21
+  cifre a 17 e poi arrotonda una seconda volta. La nuova unità calcola le cifre esatte con interi
+  grandi e applica gli stessi passi: uguale a Free Pascal su tutti i 300 000 numeri (3 000, metà dei
+  quali scelti fra i casi dove l'arrotondamento più vicino darebbe un altro testo, sono un test:
+  `blaise/src/test/resources/numeri.txt`).
+- **Tre differenze dell'interprete trovate dal confronto e tolte**: `/` fra due interi ora è la
+  divisione intera anche in Blaise (`7 / 2` = 3: così dice il manuale, e una pagina che ci conta dava
+  un altro risultato); i letterali reali si leggono senza doppio arrotondamento (`1e25`,
+  `9007199254740993.0`); `PATH_INFO` è il percorso com'è arrivato, con i suoi `%XX`.
+- **`ParseDateTime` è `ScanDateTime` di Free Pascal**, portato passo per passo, stranezze comprese
+  (decisione da prendere, sotto): nel formato `/` vuole il separatore delle date, che sul server è il
+  trattino, quindi `dd/mm/yyyy` rifiuta `09/12/2026` (serve `'dd"/"mm"/"yyyy'`, già nel manuale); ciò che
+  segue la fine del formato si ignora; **un mese o un giorno a zero non è un errore**: la data letta è
+  il 30 dicembre 1899 e `IsDate` dice «sì».
+- **`global.psp`, `Server.Route`, `--public-url`**: il server Blaise esegue `global.psp` prima di
+  accettare richieste e non parte se fallisce; indirizzi con parametri con le stesse regole e gli
+  stessi messaggi. Confronto su una seconda radice (`tests/pagine-avvio`): 24 indirizzi (segmenti
+  codificati, `%2F`, parametro che vince sul `?`, modelli che non corrispondono) e sette avvii che
+  devono fallire su tutti e due i server.
+- **Posta su cartella** (`pspmail.pas`): `--mail=dir:…`, `--mail-from`, `Server.SendMail`,
+  `Server.MailEnabled`; `smtp://` rifiutato all'avvio. I messaggi consegnati dai due server per la
+  stessa pagina sono uguali, tolte data e identificativo.
+- **Il traguardo**: l'acquisto di prova dell'emporio, 57 verifiche, è passato sul server Blaise alla
+  prima esecuzione, senza toccare le sue pagine; ora è dentro `blaise/prova.sh`. Poi 88 richieste
+  all'emporio (tutte le 43 schede, categorie, carrello, un ordine intero, sitemap, robots, 404) fatte
+  ai due server con basi nuove: **nessuna differenza**, messaggio di conferma compreso.
+- Carico sull'emporio (`ab`, 20 connessioni, 10 000 richieste per pagina): Blaise 4 800 richieste al
+  secondo sulla home (Free Pascal 4 000–4 400), 5 700–6 300 su categoria, scheda, sitemap, carrello
+  (Free Pascal 5 900–8 000); nessuna risposta sbagliata. Memoria del server Blaise su 200 000 richieste
+  alternate: sale e scende di una trentina di byte a richiesta, senza crescere.
+- **Trovato e non corretto: in Pascal Script `StrToInt` non dà mai errore.** `StrToInt('abc')`,
+  `StrToInt('')`, `StrToInt(' 42 ')` valgono −1, e un numero troppo grande esce troncato
+  (`99999999999` → 1215752191): l'interprete usa una sua funzione, non quella di Free Pascal. Una
+  pagina che conta sull'eccezione per rifiutare un campo non la riceve mai. Nella versione Blaise è
+  un errore, come ci si aspetta. Scritto in `pascalscript.md` e nel manuale; da decidere se
+  correggerlo (sotto). `StrToFloat` invece dà errore in tutti e due.
+- Altre differenze note, lasciate: un `%XX` sbagliato o un `%00` nel percorso dà 404 da Free Pascal e
+  400 dallo strato HTTP di Blaise; `FormatNumber(1.5e300, 1, …)` dà `1,5E+300` da Free Pascal (oltre
+  una certa grandezza cambia forma) e tutte le cifre da Blaise.
+- 125 test in Blaise; `confronta.sh`: 76 richieste singole, quattro scambi, i messaggi di posta, sette
+  avvii che devono fallire. `src/` non è stato toccato.
+
 ## 2026-12-09 — Blaise: SQLite e l'oggetto `DB`; due difetti trovati nella versione per Free Pascal
 
 - Utente: **«ottimo procedi»**, poi il piano approvato: le pagine che usano `DB` e `TPspQuery` su SQLite

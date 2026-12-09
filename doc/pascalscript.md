@@ -227,6 +227,12 @@ Limiti su x86-64, tutti verificati:
   `Pos`, `Trim`, `StrToInt`, … una trentina, nessuna tocca file, processi o rete): non la sostituisce in modo
   affidabile;
 - `PadL`, `PadR`, `PadZ` predefinite danno risultati sbagliati;
+- **`StrToInt` predefinita non dà mai errore**: di un testo che non è un numero (`'abc'`, `''`, `' 42 '`) vale −1,
+  e un numero oltre i 32 bit esce troncato (`'99999999999'` → 1215752191). L'interprete usa una sua funzione
+  (`uPSUtils`), non quella di Free Pascal. Per controllare un campo: `IsDigits` prima, oppure `StrToIntDef` con
+  un valore che non può essere giusto. `StrToFloat` invece dà errore. (La versione Blaise dà errore.)
+- `ParseDateTime` e `IsDate` (`ScanDateTime` di Free Pascal) accettano un mese o un giorno a zero: nessun
+  errore, la data letta è il 30 dicembre 1899; ciò che segue la fine del formato è ignorato;
 - le procedure dello script non possono fare da gestori di eventi dell'ospite (chiamarle dall'ospite sì);
 - gli interi oltre i 32 bit vengono troncati; `/` fra due interi è la divisione intera;
 - in uno script non si dichiarano classi né interfacce (errore di compilazione) e non c'è nessuna classe
