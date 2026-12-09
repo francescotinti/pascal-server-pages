@@ -6,9 +6,8 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    La bottega c'è intera (`blaise/examples/bottega`: codice del sito in due copie da tenere allineate).
-   Prossimi passi, in ordine:
-   - MySQL e MariaDB (tappa 4d).
-   **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
+   Ci sono anche `--config`, sessioni su file, relay SMTP, PostgreSQL, MySQL e MariaDB: la tappa 4 è chiusa.
+   **Prossimo passo** (deciso dall'utente, con un piano suo): segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
    memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
    `case` su una funzione, `ListDirectory`, `@Result` che ferma il compilatore), con i programmi di riproduzione di
@@ -24,8 +23,11 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    accanto alla base, da dire nel manuale), oppure una coda delle scritture dentro il processo
    (su Blaise si può con `sqlite3_stmt_readonly`; su SQLdb è più difficile). La verifica di
    `blaise/prova.sh` ora chiede ciò che è garantito: ogni 302 ha la sua riga.
-   **Tappa 4** (piano approvato): fatte 4a (`--config`, `--sessions`), 4b (posta verso un relay
-   SMTP) e 4c (PostgreSQL); resta 4d MySQL e MariaDB.
+   **Non verificato** della tappa 4: bottega e `TPspDao` su PostgreSQL e su MySQL (le istruzioni della
+   bottega sono per SQLite); la lettera d'ordine della bottega attraverso un relay; il server Blaise senza
+   `libpq` o `libmariadb` installate; la salita lenta della memoria coi thread predefiniti su PostgreSQL e
+   MySQL (ferma con `--threads=1`; causa non dimostrata). Una volta sola, non riprodotto: «413
+   max-request» fallito in `blaise/prova.sh`.
    **Da decidere** (piccolo, tutte e due le versioni): `DB.LastId` su PostgreSQL, senza un insert
    nella pagina, su una connessione ripresa dà l'identificativo di una pagina precedente invece
    dell'errore promesso dal manuale.

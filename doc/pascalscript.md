@@ -194,7 +194,7 @@ esplicita, una scrittura con altre select aperte è confermata con `CommitRetain
 le loro righe) e la transazione di lettura si chiude quando si chiude l'ultima. Provato su SQLite,
 PostgreSQL, MariaDB e MySQL. `DB.LastId`: `last_insert_rowid()`, `lastval()`, `last_insert_id()`. Su PostgreSQL un parametro seguito da `::tipo`
 (`:n::integer`) non è riconosciuto da SQLdb («l'istruzione non ha un parametro :n»): si scrive
-`cast(:n as integer)`. La versione Blaise ha PostgreSQL con le stesse regole (`blaise/README.md`).
+`cast(:n as integer)`. La versione Blaise ha PostgreSQL, MySQL e MariaDB con le stesse regole (`blaise/README.md`); con MySQL usa solo `libmariadb` e le istruzioni preparate.
 
 **Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se ci sono, sostituiscono le risposte
 generiche (con `--dev` il dettaglio dell'errore ha la precedenza). Ricevono la richiesta originale:

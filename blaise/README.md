@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 184 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 186 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -32,7 +32,7 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `psptranslate.pas` | pagina `.psp` → testo Pascal, inclusioni, posizioni degli errori (portata: stesso testo) | 12 |
 | `pspscript.pas` | **l'interprete** del Pascal delle pagine: al posto di Pascal Script, scritto qui | 26 |
 | `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 19 |
-| `pspdbdriver.pas`, `pspsqlite.pas`, `psppg.pas`, `pspdb.pas` | ciò che si chiede a un motore di dati; il collegamento a `libsqlite3` e quello a `libpq` (PostgreSQL); basi definite all'avvio, `DB` e le istruzioni di `DB.Query`, con i tipi delle colonne come li dà SQLdb | 20 |
+| `pspdbdriver.pas`, `pspsqlite.pas`, `psppg.pas`, `pspmysql.pas`, `pspdb.pas` | ciò che si chiede a un motore di dati; il collegamento a `libsqlite3`, quello a `libpq` (PostgreSQL) e quello a `libmariadb` (MySQL e MariaDB); basi definite all'avvio, `DB` e le istruzioni di `DB.Query`, con i tipi delle colonne come li dà SQLdb | 20 |
 | `pspsession.pas` | sessioni in memoria, token dei moduli, valori di `Application` | 11 |
 | `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema | con gli altri |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni | 9 |
@@ -224,6 +224,50 @@ Free Pascal: stesse regole, stessi messaggi per un indirizzo sbagliato.
   SQLite); una base che cade mentre il server lavora è provata chiudendo la connessione dal lato del
   server (`pg_terminate_backend`), non riavviando PostgreSQL.
 
+### MySQL e MariaDB (`pspmysql.pas`)
+
+`--db=NOME=mysql://utente:parola@host:porta/base` (o `mariadb://…`; anche `?socket=/file`, `?tls=require`,
+`?tls=verify&ca=/file`; senza parola nell'indirizzo vale `PSP_DB_<NOME>_PASSWORD`), come nella versione per
+Free Pascal.
+
+- **libmariadb si carica quando serve** (`dlopen` di `libmariadb.so.3`: pacchetto `mariadb-connector-c` su
+  Fedora, `libmariadb3` su Debian e Ubuntu), come libpq. Parla con MariaDB e con MySQL di Oracle. La
+  libreria di Oracle (`libmysqlclient`, che la versione per Free Pascal sa usare con `PSP_LIBMYSQL`) qui
+  non si usa: le sue strutture hanno un'altra disposizione.
+- **I valori sono sempre parametri di un'istruzione preparata** (`mysql_stmt_prepare`,
+  `mysql_stmt_bind_param`): i `:nome` diventano `?`, il testo dell'istruzione va al server senza valori, e
+  i valori partono a parte, in binario (testo con la sua lunghezza, intero a 64 bit, reale, nullo; un
+  booleano è 0 o 1). Nel file non c'è un punto in cui un valore entri nel testo dell'SQL. È più stretto
+  della versione per Free Pascal, dove SQLdb i valori li scrive nel testo con le sue regole di protezione.
+- `MYSQL_BIND` e `MYSQL_FIELD` sono strutture del C composte e lette in memoria alle loro posizioni (Linux
+  a 64 bit), controllate su `mariadb_stmt.h` e `mysql.h` di Connector/C 3.4 insieme ai numeri di opzioni e
+  tipi. Sono le stesse dalla 3.0; con un'altra piattaforma vanno ricontrollate.
+- Le righe di una select arrivano tutte insieme (`mysql_stmt_store_result`): così più istruzioni restano
+  aperte sulla stessa connessione (una scrittura dentro il ciclo di una select). Una select enorme sta
+  quindi in memoria intera, come in SQLdb.
+- I tipi delle colonne si leggono come li legge SQLdb: interi, `bigint`, `int unsigned` (come intero a 64
+  bit), `decimal` (come reale: `166.70` si legge `166.7`; senza cifre decimali come intero), reali, date e
+  ore (i millesimi di `datetime(3)` restano), testo. Differenza nota: una colonna `int unsigned` nulla si
+  legge `0` nella versione per Free Pascal e vuota qui.
+- Tetto di durata di un'istruzione, come là: `max_statement_time` (MariaDB, ogni istruzione) e, se il
+  server non lo conosce, `max_execution_time` (MySQL, solo le select).
+- Un errore porta in coda il suo numero («(errore MySQL 1062)»): `TPspDao` ci riconosce la chiave doppia.
+  Gli errori di connessione qui portano il testo della libreria («Access denied for user…»); nella
+  versione per Free Pascal solo «Server connect failed» e il numero. La parola d'ordine non compare mai.
+- Provati e uguali nei due server, su MariaDB 11.8 e MySQL 8.4: `tests/pagine-mysql` (in `confronta.sh`
+  con `PSP_TEST_MYSQL` e `PSP_TEST_MYSQL8`); a mano socket Unix, `tls=require` (cifra
+  `TLS_AES_256_GCM_SHA384`), `tls=verify` con l'autorità giusta e con una sbagliata, senza `tls=`
+  (non cifrata), porta chiusa, parola sbagliata, connessione chiusa dalla base mentre riposa (la prima
+  pagina entro 3 secondi fallisce, la successiva va; dopo 3 secondi la prova se ne accorge).
+- Misure (2026-12-09, in locale, 16 connessioni insieme): una select con un parametro 16 000 richieste
+  al secondo su tutti e due i server (la versione per Free Pascal 15 000 su MariaDB, 12 000 su MySQL).
+  Memoria con un thread: ferma, su pagine buone (17 584 kB per 200 000 richieste) e su pagine che
+  falliscono (17 688 kB per 40 000, ognuna con una connessione nuova). Coi thread predefiniti sale
+  rallentando come con PostgreSQL (da 20,8 a 21,4 MB in 200 000 richieste).
+- **Non verificato**: il server avviato senza la libreria installata (il messaggio c'è, la prova no);
+  `TPspDao` e la bottega su MySQL; `libmariadb` più vecchie della 3.4 in locale (la CI usa quella di
+  Ubuntu); una select con moltissime righe.
+
 ## Riduzione delle immagini
 
 `Request.SaveImage`, `SaveImageCropped`, `Server.ResizeUpload` e `ResizeUploadCropped` fanno ciò che
@@ -257,7 +301,7 @@ della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
 
 ## Che cosa manca
 
-- **Dati**: MySQL e MariaDB (un indirizzo `mysql://…` è rifiutato all'avvio).
+- **Dati**: `libmysqlclient` di Oracle al posto di `libmariadb` (`PSP_LIBMYSQL`); certificati client.
 - **Tetti per pagina** della versione per Free Pascal: `--time-limit`, `--memory-limit`, `--max-fields`, e
   `--no-cache`. Qui c'è un tetto ai passi eseguiti, non alla memoria. Le quattro opzioni non fermano
   l'avvio (lo stesso file di configurazione serve ai due server) ma **non hanno effetto**: lo dice una riga
@@ -302,7 +346,9 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
   `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable` (300 000 chiamate: da 13 a 23 MB persi; le altre
   provate, da `IntToStr` a `Format`, sono a posto). Un file servito era un file perso, e ogni numero
   reale scritto da una pagina 64 byte. Al loro posto: `PspReadFile` (`psppaths.pas`) e `Format('%.15g')`
-  dentro `PspFloatText`. `ParamStr` e `GetCurrentDir` restano, usate solo all'avvio.
+  dentro `PspFloatText`; per l'ambiente `getenv` di libc (`PspEnvironment` in `pspdb.pas`: la parola
+  d'ordine di una base si legge a ogni connessione nuova, ed erano 47 byte persi l'una). `ParamStr` e
+  `GetCurrentDir` restano, usate solo all'avvio.
 - **Memoria per ogni fibra creata**: circa 170 byte che non tornano (600 000 fibre vuote: 100 MB). Per
   questo le fibre delle connessioni si riusano.
 - **Attesa di un'altra fibra** (`TFiberWaitGroup`) e **`TFiberMutex`**: con la pagina in una fibra
@@ -318,7 +364,9 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
 - **`case Funzione(...) of` su un testo** non rilascia il valore (39 byte a giro): prima in una variabile.
 - **`@Result` in una funzione piccola** chiamata più volte da un'altra routine ferma il compilatore
   («register promotion: address taken of promoted register»; `~/.cache/psp/perdita/indirizzo_result.pas`):
-  il valore passa per una variabile locale (`GetPointer` in `psppg.pas`).
+  il valore passa per una variabile locale (`GetPointer` in `psppg.pas`). È successo di nuovo in `pspmysql.pas`
+  con l'indirizzo di un parametro e di una variabile locale (non separati): ora `PutInt64` e le altre
+  copiano prima in una variabile loro.
 - **`ListDirectory`** perde memoria a ogni chiamata, un centinaio di byte per file: la cartella dei file
   caricati si legge con `opendir` e `readdir` di libc (`pspupload.pas`).
 - **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle

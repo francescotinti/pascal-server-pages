@@ -1,0 +1,113 @@
+<%!
+{ Transazioni, istruzioni annidate ed errori presi dalla pagina, su MySQL e MariaDB. }
+var
+  Tabella: string;
+  Altra: TPspQuery;
+  Giro: Integer;
+
+function Quante: string;
+begin
+  DB.Prepare('my', 'select count(*) as n from ' + Tabella);
+  Result := DB.Field('n');
+end;
+
+procedure Metti(const Nome: string);
+begin
+  DB.Prepare('my', 'insert into ' + Tabella + ' (nome) values (:nome)');
+  DB.Param('nome', Nome);
+  DB.Execute;
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  if Request.QueryString('lato') = 'b' then Tabella := 'psp_casi_b' else Tabella := 'psp_casi_a';
+  DB.Prepare('my', 'drop table if exists ' + Tabella);
+  DB.Execute;
+  DB.Prepare('my', 'create table ' + Tabella + ' (id integer auto_increment primary key, nome varchar(190) not null unique) default charset=utf8mb4');
+  DB.Execute;
+
+  DB.BeginTransaction('my');
+  Metti('annullata');
+  Write('dentro la transazione: ' + Quante + #10);
+  DB.Rollback('my');
+  Write('dopo Rollback: ' + Quante + #10);
+
+  DB.BeginTransaction('my');
+  for Giro := 1 to 3 do
+    Metti('riga ' + IntToStr(Giro));
+  DB.Commit('my');
+  Write('dopo Commit: ' + Quante + ', ultimo id ' + IntToStr(DB.LastId('my')) + #10);
+
+  try
+    Metti('riga 2');
+    Write('doppione accettato' + #10);
+  except
+    Write('doppione rifiutato' + #10);
+  end;
+  Write('dopo il doppione: ' + Quante + #10);
+
+  { un errore dentro una transazione: qui la transazione resta viva, e si annulla tutta }
+  DB.BeginTransaction('my');
+  Metti('prima dell''errore');
+  try
+    Metti('riga 1');
+  except
+    Write('errore nella transazione' + #10);
+  end;
+  try
+    Write('ancora viva: ' + Quante + #10);
+  except
+    Write('transazione guasta' + #10);
+  end;
+  DB.Rollback('my');
+  Write('dopo l''annullamento: ' + Quante + #10);
+
+  try
+    DB.Prepare('my', 'select * from tabella_che_non_esiste');
+    Write(DB.Field('x'));
+  except
+    Write('tabella che non esiste: errore' + #10);
+  end;
+  try
+    DB.Prepare('my', 'select nome from ' + Tabella + ' where id = :id');
+    DB.Param('id', 'uno');
+    Write('testo per un intero: [' + DB.Field('nome') + ']' + #10);
+  except
+    Write('testo per un intero: errore' + #10);
+  end;
+  try
+    DB.Prepare('my', 'select 1 as uno');
+    DB.Param('manca', 1);
+  except
+    Write('parametro che non c''è: errore' + #10);
+  end;
+  try
+    DB.Prepare('my', 'insert into ' + Tabella + ' (nome) values (:nome)');
+    DB.ParamNull('nome');
+    DB.Execute;
+  except
+    Write('nullo in una colonna obbligatoria: errore' + #10);
+  end;
+  Write('la base risponde ancora: ' + Quante + #10);
+
+  { un'altra istruzione mentre si scorrono le righe della prima }
+  DB.Prepare('my', 'select id, nome from ' + Tabella + ' order by id');
+  while not DB.EOF do
+  begin
+    Altra := DB.Query('my', 'select upper(:nome) as grande, :id * 10 as dieci');
+    Altra.Param('nome', DB.Field('nome'));
+    Altra.Param('id', DB.FieldInt('id'));
+    Write(DB.Field('id') + ': ' + Altra.Field('grande') + ' ' + Altra.Field('dieci') + #10);
+    Altra.Close;
+    DB.Next;
+  end;
+
+  { lo stesso parametro due volte }
+  DB.Prepare('my', 'select :n + :n as somma, concat(:t, :t) as due, concat(7, 3) as testo');
+  DB.Param('n', 20);
+  DB.Param('t', 'ab');
+  Write('somma=' + DB.Field('somma') + ' due=' + DB.Field('due') + ' testo=' + DB.Field('testo') + #10);
+
+  { una transazione lasciata aperta si annulla a fine pagina }
+  DB.BeginTransaction('my');
+  Metti('dimenticata');
+%>

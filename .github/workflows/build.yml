@@ -91,6 +91,8 @@ jobs:
       - name: Stessa pagina, stesso risultato dai due server (Free Pascal e Blaise)
         env:
           PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
+          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
+          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
         run: |
           blaise/build.sh compile
           blaise/examples/negozio/build.sh
@@ -112,17 +114,39 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U psp" --health-interval 5s --health-timeout 5s --health-retries 12
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: radice
+          MARIADB_DATABASE: psp
+          MARIADB_USER: psp
+          MARIADB_PASSWORD: segreto
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 12
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: radice
+          MYSQL_DATABASE: psp
+          MYSQL_USER: psp
+          MYSQL_PASSWORD: segreto
+        ports: ['3307:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pradice" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - name: SQLite, libgd e TurboJPEG per compilare (al programma poi bastano le librerie di sistema)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libsqlite3-dev libgd-dev libturbojpeg0-dev libpq5
+          sudo apt-get install -y -q libsqlite3-dev libgd-dev libturbojpeg0-dev libpq5 libmariadb3
       - name: Blaise e PasBuild
         run: blaise/toolchain.sh
       - name: Compila e prova con PasBuild
         env:
           PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
+          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
+          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
         run: |
           blaise/build.sh test | tee blaise-test.log
           grep -q '^OK (' blaise-test.log

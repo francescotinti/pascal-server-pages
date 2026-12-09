@@ -13,7 +13,7 @@ unit pspdb;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, psplock, pspscript, pspformat, pspdbdriver, pspsqlite, psppg;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, Net.Sockets, psplock, pspscript, pspformat, pspdbdriver, pspsqlite, psppg, pspmysql;
 
 const
   PspMaxOpenStatements = 32;
@@ -208,6 +208,21 @@ const
   { giorni fra il 30 dicembre 1899 e il primo gennaio 1970 }
   UnixEpochDay = 25569;
 
+function c_getenv(Name: Pointer): Pointer; external name 'getenv';
+function c_strlen(Text: Pointer): Int64; external name 'strlen';
+
+{ Una variabile d'ambiente, '' se manca. Non GetEnvironmentVariable: non rilascia il testo che
+  restituisce (Blaise 0.16.2, README), e qui si legge a ogni connessione nuova. }
+function PspEnvironment(const Name: string): string;
+var
+  Value: Pointer;
+begin
+  Value := c_getenv(Pointer(Name));
+  if Value = nil then
+    Exit('');
+  Result := BytesToString(Value, Int(c_strlen(Value)));
+end;
+
 function IntegerToFloat(Number: Int64): Float64;
 begin
   Result := Number;
@@ -327,7 +342,7 @@ begin
   else
   begin
     Result.User := PercentDecode(Auth);
-    Result.Password := GetEnvironmentVariable('PSP_DB_' + UpperCase(Name) + '_PASSWORD');
+    Result.Password := PspEnvironment('PSP_DB_' + UpperCase(Name) + '_PASSWORD');
   end;
   Position := Pos('/', Rest);
   if (Position < 0) or (Position = Length(Rest) - 1) then
@@ -750,8 +765,9 @@ begin
   begin
     { un indirizzo sbagliato ferma l'avvio, non la prima pagina che usa la base }
     if PspParseDbTarget(Name, Path).Kind = dkMysql then
-      raise Exception.Create('base di dati ' + Name + ': MySQL e MariaDB non ci sono ancora in questa versione (ci sono SQLite e PostgreSQL)');
-    PspPgLoad();
+      PspMysqlLoad()
+    else
+      PspPgLoad();
   end;
   if Path = '' then
     raise Exception.Create('base di dati ' + Name + ': manca il file');
@@ -1217,7 +1233,9 @@ end;
 function TPspDbSession.NeedConn(const Name: string): TPspDbConn;
 var
   Index: Int;
-  Path, Wanted, SslMode, Host: string;
+  Path, Wanted, SslMode, Host, Seconds, Millis: string;
+  TlsMode: Int;
+  Limited: Boolean;
   Target: TPspDbTarget;
   Sqlite: TSqliteConnection;
 begin
@@ -1274,8 +1292,47 @@ begin
     FConns.Add(Result);
     Exit;
   end;
-  if Target.Kind <> dkSqlite then
-    raise EPspDbError.Create('DB ' + Name + ': motore non disponibile in questa versione');
+  if Target.Kind = dkMysql then
+  begin
+    Host := Target.Host;
+    { socket Unix: il file del socket, e l'host dev'essere localhost perché la libreria lo usi }
+    if Target.Socket <> '' then
+      Host := 'localhost';
+    TlsMode := 0;
+    if Target.Tls = dtRequire then
+      TlsMode := 1
+    else if Target.Tls = dtVerify then
+      TlsMode := 2;
+    try
+      Result.Link := TMyConnection.Create(Host, Target.Port, Target.User, Target.Password, Target.Database,
+        Target.Socket, TlsMode, Target.CaFile);
+    except
+      on E: Exception do
+        raise EPspDbError.Create('DB ' + Name + ': ' + E.Message);
+    end;
+    { il tetto di durata di un'istruzione. MariaDB: secondi, ogni istruzione. MySQL: millisecondi,
+      solo le select. Si prova il primo, poi il secondo. }
+    Seconds := 'SET SESSION max_statement_time = ' + IntToStr(FRegistry.StatementTimeoutMs div 1000) + '.'
+      + IntToStr((FRegistry.StatementTimeoutMs mod 1000) div 100);
+    Millis := 'SET SESSION max_execution_time = ' + IntToStr(FRegistry.StatementTimeoutMs);
+    Limited := False;
+    try
+      Result.Link.Exec(Seconds);
+      Limited := True;
+    except
+      on E: Exception do
+        Limited := False;
+    end;
+    if not Limited then
+      try
+        Result.Link.Exec(Millis);
+      except
+        on E: Exception do
+          Limited := False;
+      end;
+    FConns.Add(Result);
+    Exit;
+  end;
   try
     Sqlite := TSqliteConnection.Create(Path);
   except

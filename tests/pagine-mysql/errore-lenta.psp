@@ -1,0 +1,7 @@
+<%
+  { oltre il tempo massimo di un'istruzione il server della base la interrompe: MariaDB con un
+    errore, MySQL facendo tornare sleep() prima del tempo }
+  Response.ContentType := 'text/plain; charset=utf-8';
+  DB.Prepare('my', 'select sleep(20) as interrotta');
+  Write('interrotta: ' + DB.Field('interrotta'));
+%>

@@ -1,0 +1,4 @@
+<%
+  DB.Prepare('my', 'select colonna_che_non_esiste from information_schema.tables');
+  Write(DB.Field('x'));
+%>

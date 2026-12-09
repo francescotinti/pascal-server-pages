@@ -946,6 +946,42 @@ else
   echo "---- PostgreSQL: saltato (PSP_TEST_PG non impostata)"
 fi
 
+# ---- MySQL e MariaDB: le stesse pagine sui due server, per ogni server di prova indicato da PSP_TEST_MYSQL e
+# PSP_TEST_MYSQL8 (indirizzi come per --db; la base viene sporcata con le tabelle psp_confronto_… e psp_casi_…) ----
+for variabile in PSP_TEST_MYSQL PSP_TEST_MYSQL8; do
+  indirizzo="${!variabile:-}"
+  if [ -z "$indirizzo" ]; then
+    echo "---- MySQL: saltato ($variabile non impostata)"
+    continue
+  fi
+  "$PSPD_FPC" --root="$HERE/../tests/pagine-mysql" --port="$PORTA_FPC" --dev --quiet --db="my=$indirizzo" > "$LAVORO/fpc.log" 2>&1 & SERVER_FPC=$!
+  "$PSPD_BLAISE" --root="$HERE/../tests/pagine-mysql" --port="$PORTA_BLAISE" --dev --quiet --db="my=$indirizzo" > "$LAVORO/blaise.log" 2>&1 & SERVER_BLAISE=$!
+  for porta in $PORTA_FPC $PORTA_BLAISE; do
+    for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$porta/manca" && break; sleep 0.2; done
+  done
+  confronta_mysql() {
+    chiedi fpc "$PORTA_FPC" "$1?lato=a"
+    chiedi blaise "$PORTA_BLAISE" "$1?lato=b"
+    if grep -q '^stato: 500' "$LAVORO/fpc.txt" && [[ "$1" != errore-* ]]; then
+      echo "FAIL $variabile $1: errore inatteso"; head -3 "$LAVORO/fpc.txt" | cut -c1-300; ERRORI=$((ERRORI + 1))
+    elif cmp -s "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" && [ "$(wc -c < "$LAVORO/fpc.txt")" -gt 20 ]; then
+      echo "ok   $variabile $1"
+    else
+      echo "FAIL $variabile $1"; diff "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" | cut -c1-200 | head -12; ERRORI=$((ERRORI + 1))
+    fi
+  }
+  # due volte: la seconda sulle connessioni tenute da parte
+  for giro in 1 2; do
+    confronta_mysql tipi.psp
+    confronta_mysql casi.psp
+    confronta_mysql dopo.psp
+  done
+  confronta_mysql errore-sql.psp
+  confronta_mysql errore-lenta.psp
+  confronta_mysql dopo.psp
+  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+done
+
 # ---- le regole della bottega (prezzi, carrello nella sessione, numeri, pagine): lo stesso programma nelle due
 # versioni del sito, tests/riferimento/bottega_regole.pas e blaise/examples/bottega/src/regole.pas ----
 REGOLE_BLAISE="$(dirname "$BOTTEGA_BLAISE")/regole"

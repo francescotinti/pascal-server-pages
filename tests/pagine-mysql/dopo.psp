@@ -1,0 +1,9 @@
+<%
+  { Dopo casi.psp: la transazione lasciata aperta non ha scritto nulla. }
+  Response.ContentType := 'text/plain; charset=utf-8';
+  if Request.QueryString('lato') = 'b' then
+    DB.Prepare('my', 'select count(*) as n, max(nome) as ultimo from psp_casi_b')
+  else
+    DB.Prepare('my', 'select count(*) as n, max(nome) as ultimo from psp_casi_a');
+  Write('righe: ' + DB.Field('n') + ', ultima: ' + DB.Field('ultimo'));
+%>

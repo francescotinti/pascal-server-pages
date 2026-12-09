@@ -6,7 +6,7 @@ unit Db.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Generics.Collections, IO.Files, pspscript, psppg, pspdao, pspdb;
+  blaise.testing, SysUtils, StrUtils, Generics.Collections, IO.Files, pspscript, psppg, pspmysql, pspdao, pspdb;
 
 type
   TDbTests = class(TTestCase)
@@ -47,6 +47,8 @@ type
     procedure Addresses;
     procedure PostgresNumbering;
     procedure PostgresServer;
+    procedure MysqlMarking;
+    procedure MysqlServers;
   end;
 
 implementation
@@ -182,7 +184,8 @@ begin
     on E: Exception do
       Message := E.Message;
   end;
-  AssertTrue(Message, Pos('MySQL e MariaDB non ci sono ancora', Message) >= 0);
+  { anche MySQL e MariaDB, se la loro libreria client è installata }
+  AssertTrue(Message, (Message = '') or (Pos('libmariadb.so.3) non si carica', Message) >= 0));
   Message := '';
   try
     Registry.Add('storta', 'postgres://host/base');
@@ -269,6 +272,165 @@ begin
   AssertEquals('23505', PspPgSqlState('ERROR: duplicate key value violates unique constraint "t_nome_key" (stato SQL 23505)'));
   AssertEquals('', PspPgSqlState('database is locked'));
   AssertTrue(PspIsDuplicateKey('ERROR: duplicate key value violates unique constraint "t_nome_key" (stato SQL 23505)'));
+end;
+
+{ I :nome diventano «?»: ogni occorrenza il suo, con la posizione del nome a cui appartiene. }
+procedure TDbTests.MysqlMarking;
+var
+  Names: TList<String>;
+  Order: TList<Int>;
+begin
+  Names := TList<String>.Create();
+  Order := TList<Int>.Create();
+  AssertEquals('select * from t where a = ? and b = ? or c = ?',
+    PspMysqlMarked('select * from t where a = :Primo and b = :secondo or c = :primo', Names, Order));
+  AssertEquals(2, Names.Count);
+  AssertEquals('primo', Names[0]);
+  AssertEquals('secondo', Names[1]);
+  AssertEquals(3, Order.Count);
+  AssertEquals(0, Order[0]);
+  AssertEquals(1, Order[1]);
+  AssertEquals(0, Order[2]);
+  Names := TList<String>.Create();
+  Order := TList<Int>.Create();
+  AssertEquals('select 1', PspMysqlMarked('select 1', Names, Order));
+  AssertEquals(0, Order.Count);
+  AssertEquals(1062, PspMysqlErrorCode('Duplicate entry ''a'' for key ''nome'' (errore MySQL 1062)'));
+  AssertEquals(0, PspMysqlErrorCode('database is locked'));
+end;
+
+{ Con PSP_TEST_MYSQL e PSP_TEST_MYSQL8 (indirizzi come per --db; la base viene sporcata con la
+  tabella psp_prova_blaise): le stesse cose contro MariaDB e MySQL veri, coi casi d'iniezione
+  di TEngineTest.DbServers della versione per Free Pascal. Senza, il test non prova nulla. }
+procedure TDbTests.MysqlServers;
+const
+  Variables: array[0..1] of string = ('PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+  { apice, barra rovesciata prima dell'apice, virgolette, commento, più istruzioni, un byte
+    che in certe codifiche «mangia» la barra: tutto deve restare un valore }
+  Hostile = 'Zoë 日本 😀 x'', 1); drop table psp_prova_blaise; -- \'' " \';
+  Greedy = 'a' + #92 + #39 + ' or 1=1 -- ' + #92;
+var
+  Address, Message, Name: string;
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Statement: TPspDbStatement;
+  Server, Index: Int;
+begin
+  for Server := 0 to 1 do
+  begin
+    Address := GetEnvironmentVariable(Variables[Server]);
+    if Address = '' then
+      Continue;
+    Name := Variables[Server];
+    Registry := TPspDbRegistry.Create();
+    Registry.Add('my', Address);
+    Session := TPspDbSession.Create(Registry);
+    Session.Prepare('my', 'drop table if exists psp_prova_blaise');
+    Session.Execute();
+    Session.Prepare('my', 'create table psp_prova_blaise (id integer auto_increment primary key, nome varchar(190) not null unique, '
+      + 'quanti integer, prezzo decimal(10,2), reale double, quando datetime(3)) default charset=utf8mb4');
+    Session.Execute();
+    Session.Prepare('my', 'insert into psp_prova_blaise (nome, quanti, prezzo, reale, quando) values (:nome, :quanti, :prezzo, :reale, :quando)');
+    Session.ParamText('nome', Hostile);
+    Session.ParamInteger('quanti', 42);
+    Session.ParamFloat('prezzo', 166.7);
+    Session.ParamFloat('reale', 0.1 + 0.2);
+    Session.ParamText('quando', '2026-12-09 18:30:15.250');
+    AssertEquals(Name, 1, Session.Execute());
+    AssertEquals(Name, 1, Int(Session.LastId('my')));
+    Session.Prepare('my', 'insert into psp_prova_blaise (nome, quanti) values (:nome, :quanti)');
+    Session.ParamText('nome', Greedy);
+    Session.ParamNull('quanti');
+    AssertEquals(Name, 1, Session.Execute());
+    { i valori ostili sono rimasti valori: due righe, la tabella c'è, e si ritrovano identici }
+    Session.Prepare('my', 'select count(*) as n from psp_prova_blaise');
+    AssertEquals(Name, '2', Session.Field('n'));
+    Session.Prepare('my', 'select * from psp_prova_blaise where nome = :nome');
+    Session.ParamText('nome', Hostile);
+    AssertTrue(Name, not Session.EOF());
+    AssertEquals(Name, Hostile, Session.Field('nome'));
+    AssertEquals(Name, 42, Int(Session.FieldInt('quanti')));
+    AssertEquals(Name, '166.7', Session.Field('prezzo'));
+    AssertTrue(Name, Session.FieldFloat('reale') = 0.1 + 0.2);
+    AssertEquals(Name, '9-12-26 18:30:15', Session.Field('quando'));
+    AssertEquals(Name, 6, Session.FieldCount());
+    Session.Next();
+    AssertTrue(Name, Session.EOF());
+    Session.Prepare('my', 'select id, quanti from psp_prova_blaise where nome = :nome');
+    Session.ParamText('nome', Greedy);
+    AssertEquals(Name, '2', Session.Field('id'));
+    AssertTrue(Name, Session.FieldIsNull('quanti'));
+    Session.Next();
+    AssertTrue(Name + ': il valore non ha allargato la ricerca', Session.EOF());
+    { un valore che prova a chiudere il testo non trova nulla, invece di trovare tutto }
+    Session.Prepare('my', 'select count(*) as n from psp_prova_blaise where nome = :nome');
+    Session.ParamText('nome', 'x'' or ''1''=''1');
+    AssertEquals(Name, '0', Session.Field('n'));
+    { un numero passato come testo ostile resta un testo confrontato con un numero }
+    Session.Prepare('my', 'select count(*) as n from psp_prova_blaise where id = :id');
+    Session.ParamText('id', '1 or 1=1');
+    AssertEquals(Name, '1', Session.Field('n'));
+    { una chiave doppia si riconosce dal numero dell'errore }
+    Message := '';
+    try
+      Session.Prepare('my', 'insert into psp_prova_blaise (nome) values (:nome)');
+      Session.ParamText('nome', Hostile);
+      Session.Execute();
+    except
+      on E: Exception do
+        Message := E.Message;
+    end;
+    AssertEquals(Name + ': ' + Message, 1062, PspMysqlErrorCode(Message));
+    { una connessione su cui un'istruzione è fallita non si tiene; una sana sì }
+    Session.Finish();
+    AssertEquals(Name, 0, Registry.IdleCount());
+    Session := TPspDbSession.Create(Registry);
+    Session.Prepare('my', 'select count(*) as n from psp_prova_blaise');
+    AssertEquals(Name, '2', Session.Field('n'));
+    { una transazione lasciata aperta si annulla quando la pagina finisce }
+    Session.BeginTransaction('my');
+    Session.Prepare('my', 'delete from psp_prova_blaise');
+    AssertEquals(Name, 2, Session.Execute());
+    Session.Finish();
+    AssertEquals(Name, 1, Registry.IdleCount());
+    Session := TPspDbSession.Create(Registry);
+    Session.Prepare('my', 'select count(*) as n from psp_prova_blaise');
+    AssertEquals(Name, '2', Session.Field('n'));
+    { una scrittura mentre si scorrono le righe di una select sulla stessa connessione }
+    Session.Prepare('my', 'select id from psp_prova_blaise order by id');
+    Index := 0;
+    while not Session.EOF() do
+    begin
+      Statement := Session.Query('my', 'update psp_prova_blaise set quanti = :quanti where id = :id');
+      Statement.Param('quanti', PspInteger(5));
+      Statement.Param('id', PspInteger(Session.FieldInt('id')));
+      AssertEquals(Name, 1, Statement.Execute());
+      Index := Index + 1;
+      Session.Next();
+    end;
+    AssertEquals(Name, 2, Index);
+    Session.Prepare('my', 'select sum(quanti) as somma from psp_prova_blaise');
+    AssertEquals(Name, 10, Int(Session.FieldInt('somma')));
+    Session.Prepare('my', 'drop table psp_prova_blaise');
+    Session.Execute();
+    Session.Finish();
+  end;
+  { un indirizzo che non risponde: l'errore non riporta la parola d'ordine }
+  if GetEnvironmentVariable('PSP_TEST_MYSQL') = '' then
+    Exit;
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('spenta', 'mysql://ada:parola-molto-segreta@127.0.0.1:1/base');
+  Session := TPspDbSession.Create(Registry);
+  Message := '';
+  try
+    Session.Prepare('spenta', 'select 1 as uno');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertTrue(Message, StartsStr('DB spenta: ', Message));
+  AssertTrue(Message, Pos('parola-molto-segreta', Message) < 0);
+  Session.Finish();
 end;
 
 { Con PSP_TEST_PG (un indirizzo come per --db; la base viene sporcata con la tabella

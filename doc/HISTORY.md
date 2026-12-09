@@ -2,6 +2,43 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: MySQL e MariaDB (tappa 4d)
+
+- `pspmysql.pas` su `libmariadb.so.3`, caricata con `dlopen` come libpq, **solo con le istruzioni
+  preparate** (`mysql_stmt_*`): i `:nome` diventano `?` e i valori partono a parte, in binario.
+  `MYSQL_BIND` (112 byte) e `MYSQL_FIELD` si compongono e si leggono in memoria: il dialetto lo
+  regge. Disposizione, numeri delle opzioni e dei tipi controllati su `mariadb_stmt.h`, `mysql.h` e
+  `mariadb_com.h` di Connector/C 3.4 (presi dal suo deposito: il pacchetto di sviluppo non si
+  scaricava). Il ripiego vietato dal piano (valori nel testo) non è servito.
+- Righe tutte in memoria (`mysql_stmt_store_result`, con `STMT_ATTR_UPDATE_MAX_LENGTH` per sapere
+  quanto spazio dare a ogni colonna): più istruzioni aperte sulla stessa connessione. Colonne lette
+  come testo, i reali come numeri; tipi classificati come in `mysqlconn.inc` di SQLdb.
+- `pspdb.pas`: ramo MySQL (socket, TLS, tetto di durata con `max_statement_time` e poi
+  `max_execution_time`), `pspdao.pas` riconosce la chiave doppia dal numero 1062.
+- Confronto (`tests/pagine-mysql`, in `confronta.sh` con `PSP_TEST_MYSQL` e `PSP_TEST_MYSQL8`; nella
+  CI ci sono, e il lavoro `blaise` ha ora MariaDB e MySQL): diciassette tipi di colonna con valori
+  e nulli, UTF-8 a quattro byte, barra rovesciata e virgolette, un valore ostile, transazioni,
+  chiave doppia, istruzioni annidate, errore di SQL, istruzione interrotta. Uguali su MariaDB 11.8
+  e MySQL 8.4 tranne una cosa lasciata fuori dalla pagina: una colonna `int unsigned` nulla si
+  legge `0` con SQLdb e vuota con Blaise. A mano e uguali: socket Unix, `tls=require`,
+  `tls=verify`, porta chiusa, parola sbagliata, connessione chiusa dalla base mentre riposa.
+- Test `MysqlMarking` e `MysqlServers` (i casi d'iniezione di `TEngineTest.DbServers`: apice,
+  barra rovesciata prima dell'apice, più istruzioni, `' or '1'='1`, un numero passato come testo
+  ostile): 186 test.
+- **Perdita trovata e tolta, nata nella 4c**: una pagina che fallisce su MySQL perdeva 47 byte.
+  Non era il driver (programma a parte: fermo) né lo strato dei dati (idem); un tracciatore di
+  `malloc` precaricato (`~/.cache/psp/tappa4/traccia`) ha mostrato che la libreria C non perdeva
+  nulla. Era `GetEnvironmentVariable`, già nell'elenco dei difetti di Blaise, chiamata a ogni
+  connessione nuova per `PSP_DB_<NOME>_PASSWORD`: con PostgreSQL non l'avevo vista perché la
+  prova aveva la parola nell'indirizzo. Ora `getenv` di libc (`PspEnvironment`). Riproduzione:
+  `~/.cache/psp/perdita/ambiente.pas` (78 byte a chiamata). Una prima ipotesi (un testo composto
+  dentro un `try`) era sbagliata.
+- Il compilatore si è fermato di nuovo («address taken of promoted register») compilando `Run`,
+  dove c'erano l'indirizzo di una variabile locale e chiamate a funzioncine che prendevano
+  l'indirizzo di un parametro: tolti tutti e due insieme, quale dei due fosse non l'ho separato.
+- Misure e ciò che non è verificato: `blaise/README.md`, «MySQL e MariaDB». `confronta.sh` 217.
+- Con questa la tappa 4 è chiusa.
+
 ## 2026-12-09 — Blaise: PostgreSQL (tappa 4c)
 
 - Sonda prima (`~/.cache/psp/tappa4/sonda/sondapq.pas`): dal dialetto si carica `libpq.so.5` con

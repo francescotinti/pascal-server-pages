@@ -16,7 +16,7 @@ unit pspdao;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspsqlite, psppg, pspdb, pspbean;
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspsqlite, psppg, pspmysql, pspdb, pspbean;
 
 type
   EPspDataError = class(Exception);
@@ -65,10 +65,10 @@ procedure Translate(E: Exception);
 begin
   if E is EPspDataError then
     Exit;
-  if (E is EPspDbError) or (E is ESqlite) or (E is EPostgres) then
+  if (E is EPspDbError) or (E is ESqlite) or (E is EPostgres) or (E is EMysql) then
   begin
-    { prima il codice del motore (PostgreSQL 23505), poi il testo (SQLite) }
-    if (PspPgSqlState(E.Message) = '23505') or PspIsDuplicateKey(E.Message) then
+    { prima il codice del motore (PostgreSQL 23505, MySQL 1062), poi il testo (SQLite) }
+    if (PspPgSqlState(E.Message) = '23505') or (PspMysqlErrorCode(E.Message) = 1062) or PspIsDuplicateKey(E.Message) then
       raise EPspDuplicateKey.Create(E.Message)
     else
       raise EPspDataError.Create(E.Message);
