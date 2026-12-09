@@ -14,9 +14,9 @@ LAVORO="$(mktemp -d "${TMPDIR:-/tmp}/psp-confronta.XXXXXX")"
 for programma in "$PSPD_FPC" "$PSPD_BLAISE"; do
   [ -x "$programma" ] || { echo "manca $programma"; exit 2; }
 done
-"$PSPD_FPC" --root="$PAGINE" --port="$PORTA_FPC" --dev --db="prova=$LAVORO/fpc.sqlite" > "$LAVORO/fpc.log" 2>&1 &
+"$PSPD_FPC" --root="$PAGINE" --port="$PORTA_FPC" --dev --db="prova=$LAVORO/fpc.sqlite" --log="$LAVORO/registro-fpc.txt" > "$LAVORO/fpc.log" 2>&1 &
 SERVER_FPC=$!
-"$PSPD_BLAISE" --root="$PAGINE" --port="$PORTA_BLAISE" --dev --quiet --db="prova=$LAVORO/blaise.sqlite" > "$LAVORO/blaise.log" 2>&1 &
+"$PSPD_BLAISE" --root="$PAGINE" --port="$PORTA_BLAISE" --dev --quiet --db="prova=$LAVORO/blaise.sqlite" --log="$LAVORO/registro-blaise.txt" > "$LAVORO/blaise.log" 2>&1 &
 SERVER_BLAISE=$!
 trap 'kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null; rm -rf "$LAVORO"' EXIT
 for porta in $PORTA_FPC $PORTA_BLAISE; do
@@ -184,6 +184,17 @@ done
 
 # ---- codice d'avvio e indirizzi con parametri: un'altra radice, con la sua global.psp ----
 kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+
+# il registro delle richieste (--log): le stesse righe, tolti l'ora, i millisecondi e il testo
+# dell'errore (che è di ciascun interprete; restano file, riga e colonna)
+for nome in fpc blaise; do
+  sed -E 's/^[0-9-]{10}T[0-9:]{8} //; s/ [0-9]+ms / /; s/( "[^"(]*\([0-9]+,[0-9]+\): errore di [a-z]+).*$/\1/' "$LAVORO/registro-$nome.txt" > "$LAVORO/righe-$nome.txt"
+done
+if [ "$(wc -l < "$LAVORO/righe-fpc.txt")" -gt 50 ] && cmp -s "$LAVORO/righe-fpc.txt" "$LAVORO/righe-blaise.txt"; then
+  echo "ok   registro: $(wc -l < "$LAVORO/righe-fpc.txt") righe uguali"
+else
+  echo "FAIL registro delle richieste ($(wc -l < "$LAVORO/righe-fpc.txt") e $(wc -l < "$LAVORO/righe-blaise.txt") righe)"; diff "$LAVORO/righe-fpc.txt" "$LAVORO/righe-blaise.txt" | head -12; ERRORI=$((ERRORI + 1))
+fi
 AVVIO="$HERE/../tests/pagine-avvio"
 mkdir -p "$LAVORO/posta-fpc" "$LAVORO/posta-blaise"
 "$PSPD_FPC" --root="$AVVIO" --port="$PORTA_FPC" --dev --trust-proxy --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-fpc" --mail-from=sito@example.com > "$LAVORO/fpc.log" 2>&1 &

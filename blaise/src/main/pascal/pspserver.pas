@@ -10,7 +10,7 @@ unit pspserver;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, psppaths,
+  SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
   psptranslate, pspengine, psphttp;
 
 const
@@ -24,11 +24,15 @@ type
     FRoot: string;
     FDev: Boolean;
     FTrustProxy: Boolean;
+    FLogFd: Int32;
+    FLogLock: TPspLock;
+    procedure LogLine(const Address, Method, Path: string; Status: Int; Millis: Int64; const Problem: string);
+    procedure Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
     FEngine: TPspEngine;
     function RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
       AResponse: TPspHttpResponse; RouteParams: TPspPairs; out Problem: string): Boolean;
     procedure ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
-      RouteParams: TPspPairs);
+      RouteParams: TPspPairs; out Problem: string);
     procedure SendError(AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
     function ErrorPage(Status: Int; const Failed: string; ARequest: TPspHttpRequest;
       AResponse: TPspHttpResponse): Boolean;
@@ -36,6 +40,9 @@ type
     { Root è la radice del sito: dev'esistere. Dev mostra il dettaglio degli errori delle pagine. }
     constructor Create(const Root: string; Dev: Boolean);
     procedure Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
+    { Il registro delle richieste: una riga ciascuna, aggiunta in fondo al file (creato se manca).
+      Solleva un'eccezione se il file non si apre. }
+    procedure OpenLog(const FileName: string);
     { Si fida di X-Forwarded-For per l'indirizzo del visitatore e di X-Forwarded-Proto per mettere
       Secure sui cookie: solo dietro un proxy che scrive lui quelle intestazioni. }
     property TrustProxy: Boolean read FTrustProxy write FTrustProxy;
@@ -45,6 +52,9 @@ type
 
 implementation
 
+function _FdOpenAppend(Path: Pointer): Int32; external name '_FdOpenAppend';
+function _FdWrite(Fd: Int32; Buf: Pointer; Count: Int): Int; external name '_FdWrite';
+
 constructor TPspHandler.Create(const Root: string; Dev: Boolean);
 begin
   inherited Create();
@@ -53,7 +63,47 @@ begin
     raise Exception.Create('la radice non esiste: ' + Root);
   FDev := Dev;
   FTrustProxy := False;
+  FLogFd := -1;
+  FLogLock := TPspLock.Create();
   FEngine := TPspEngine.Create(FRoot);
+end;
+
+procedure TPspHandler.OpenLog(const FileName: string);
+begin
+  FLogFd := _FdOpenAppend(Pointer(FileName));
+  if FLogFd < 0 then
+    raise Exception.Create('--log: il file non si apre: ' + FileName);
+end;
+
+{ Una riga per richiesta: ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore.
+  Dal percorso e dal messaggio si tolgono i caratteri di controllo: niente righe false nel registro. }
+procedure TPspHandler.LogLine(const Address, Method, Path: string; Status: Int; Millis: Int64; const Problem: string);
+var
+  Builder: TStringBuilder;
+  Tail, Line: string;
+  Position: Int;
+begin
+  if FLogFd < 0 then
+    Exit;
+  Tail := Path;
+  if Problem <> '' then
+    Tail := Tail + ' "' + Problem + '"';
+  Builder := TStringBuilder.Create();
+  Builder.Append(PspFormatDateTime('yyyy-mm-dd"T"hh:nn:ss', PspNow()) + ' ' + Address + ' ' + Method + ' '
+    + IntToStr(Status) + ' ' + IntToStr(Millis) + 'ms ');
+  for Position := 0 to Length(Tail) - 1 do
+    if Tail[Position] < 32 then
+      Builder.AppendByte(63)
+    else
+      Builder.AppendByte(Tail[Position]);
+  Builder.AppendByte(10);
+  Line := Builder.ToString();
+  FLogLock.Lock();
+  try
+    _FdWrite(FLogFd, Pointer(Line), Length(Line));
+  finally
+    FLogLock.Unlock();
+  end;
 end;
 
 procedure TPspHandler.SendError(AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
@@ -142,9 +192,7 @@ end;
 
 { Esegue la pagina; se fallisce, in sviluppo mostra il dettaglio, altrimenti la pagina d'errore del sito. }
 procedure TPspHandler.ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
-  RouteParams: TPspPairs);
-var
-  Problem: string;
+  RouteParams: TPspPairs; out Problem: string);
 begin
   if RenderPage(Full, ARequest, 200, AResponse, RouteParams, Problem) then
     Exit;
@@ -152,7 +200,9 @@ begin
     SendError(AResponse, 500, '500 Errore nella pagina', Problem)
   else
   begin
-    WriteLn('pspd: ' + Problem);
+    { senza registro l'errore si vede almeno sull'uscita del programma }
+    if FLogFd < 0 then
+      WriteLn('pspd: ' + Problem);
     if not ErrorPage(500, Full, ARequest, AResponse) then
       SendError(AResponse, 500, '500 Errore nella pagina', '');
   end;
@@ -160,10 +210,23 @@ end;
 
 procedure TPspHandler.Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
 var
+  Started: Int64;
+  Problem: string;
+begin
+  Started := InstantNow().ToUnixMillis();
+  Problem := '';
+  Serve(Request, Response, Problem);
+  LogLine(Request.RemoteAddress, Request.Method, Request.RawPath, Response.Status,
+    InstantNow().ToUnixMillis() - Started, Problem);
+end;
+
+procedure TPspHandler.Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
+var
   Full, Mime, Target: string;
   Kind: TPspPathKind;
   Params: TPspPairs;
 begin
+  Problem := '';
   Response.AddHeader('X-Content-Type-Options', 'nosniff');
   Kind := PspResolve(FRoot, Request.Path, Full, Mime);
   if Kind = pkStatic then
@@ -178,13 +241,13 @@ begin
       Response.SetText(200, Mime, PspReadFile(Full));
   end
   else if Kind = pkPage then
-    ServePage(Full, Request, Response, nil)
+    ServePage(Full, Request, Response, nil, Problem)
   else
   begin
     { nessun file a quell'indirizzo: forse è un indirizzo con parametri (Server.Route) }
     Params := TPspPairs.Create();
     if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
-      ServePage(Full, Request, Response, Params)
+      ServePage(Full, Request, Response, Params, Problem)
     else if not ErrorPage(404, '', Request, Response) then
       SendError(Response, 404, '404 Pagina non trovata', Request.RawPath);
   end;
