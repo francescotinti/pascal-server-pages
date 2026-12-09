@@ -916,7 +916,13 @@ begin
           { chi trova la base occupata da un'altra richiesta aspetta un po' invece di fallire
             subito; le chiavi esterne in SQLite sono spente se non lo si chiede }
           C.Connection.ExecuteDirect('PRAGMA busy_timeout = ' + IntToStr(BusyTimeoutMs));
-          C.Connection.ExecuteDirect('PRAGMA foreign_keys = ON');
+          { Difetto di SQLdb aggirato: ExecuteDirect apre una transazione, e dentro una
+            transazione SQLite ignora «PRAGMA foreign_keys» senza dire nulla (le chiavi esterne
+            restavano spente). Si chiude la transazione e si parla a SQLite direttamente. }
+          if C.Transaction.Active then
+            C.Transaction.Commit;
+          if sqlite3_exec(C.Connection.Handle, 'PRAGMA foreign_keys = ON', nil, nil, nil) <> SQLITE_OK then
+            raise Exception.Create('DB ' + Name + ': non si accendono le chiavi esterne');
         end;
       dkPostgres:
         { gli avvisi ("la tabella non esiste, salto") finirebbero su stderr }
@@ -1326,8 +1332,9 @@ begin
   C := TConn(NeedConn(Conn));
   if not C.Explicit then
     raise Exception.Create('DB.Commit: nessuna transazione aperta su ' + Conn);
-  C.Explicit := False;
+  { le istruzioni si chiudono finché la transazione è ancora della pagina: vedi Rollback }
   CloseAllOn(C);
+  C.Explicit := False;
   if C.Transaction.Active then
     C.Transaction.Commit;
 end;
@@ -1339,8 +1346,11 @@ begin
   C := TConn(NeedConn(Conn));
   if not C.Explicit then
     raise Exception.Create('DB.Rollback: nessuna transazione aperta su ' + Conn);
-  C.Explicit := False;
+  { Prima si chiudono le istruzioni, poi la transazione smette d'essere della pagina. Al
+    contrario, chiudere una select ancora aperta confermava la transazione (CloseQuery lo fa
+    per quelle che non sono della pagina) e l'annullamento non annullava più nulla. }
   CloseAllOn(C);
+  C.Explicit := False;
   if C.Transaction.Active then
     C.Transaction.Rollback;
 end;

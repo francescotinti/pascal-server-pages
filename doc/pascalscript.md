@@ -134,6 +134,10 @@ su SQLite con `sqlite3_progress_handler`, scadenza contata dal primo uso della b
 Difetto aggirato: SQLite, interrotta mentre scrive, annulla da sé la transazione e SQLdb, che la crede
 aperta, fallisce al `Rollback` («no transaction is active») fin dentro il distruttore: `MarkFailed` riapre
 una transazione vuota.
+Difetto aggirato: `ExecuteDirect` di SQLdb apre una transazione, e dentro una transazione SQLite ignora
+`PRAGMA foreign_keys = ON` senza errore: le chiavi esterne si accendono con `sqlite3_exec` dopo aver chiuso
+la transazione. `Commit` e `Rollback` chiudono le istruzioni **prima** di togliere alla transazione il
+segno «della pagina»: al contrario, la chiusura di una select aperta confermava ciò che si voleva annullare.
 In coda all'indirizzo: `?socket=/percorso` (socket Unix), `?tls=require`, `?tls=verify&ca=/file`. Senza
 `tls=` `libmariadb` non cifra. `PSP_LIBMYSQL` sceglie la libreria MySQL (provate `libmariadb` 3.4 e
 `libmysqlclient` 8.0, 8.4, 9.7).

@@ -1922,6 +1922,16 @@ begin
   Render('<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''a''); DB.Execute; ' +
     'DB.Prepare(''prova'', ''insert into persone (nome) values (:n)''); DB.Param(''n'', ''b''); DB.Execute; DB.Commit(''prova''); %>');
   Render('<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''delete from persone''); DB.Execute; DB.Rollback(''prova''); %>');
+  { annullare con una select ancora aperta: annulla lo stesso (una volta confermava) }
+  Render('<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''delete from persone''); DB.Execute; ' +
+    'DB.Prepare(''prova'', ''select count(*) as n from persone''); DB.EOF; DB.Rollback(''prova''); %>');
+  AssertEquals('annullata con una select aperta', '2',
+    Render('<% DB.Prepare(''prova'', ''select count(*) as n from persone''); %><%= DB.FieldInt(''n'') %>'));
+  { le chiavi esterne sono accese: SQLite di suo le tiene spente }
+  AssertEquals('1', Render('<% DB.Prepare(''prova'', ''PRAGMA foreign_keys''); %><%= DB.Field(''foreign_keys'') %>'));
+  Render('<% DB.Prepare(''prova'', ''create table figli (id integer primary key, persona_id integer references persone(id))''); DB.Execute; %>');
+  ExpectError('<% DB.Prepare(''prova'', ''insert into figli (persona_id) values (:p)''); DB.Param(''p'', 9999); DB.Execute; %>', pekRuntime, -1, -1);
+  AssertEquals('0', Render('<% DB.Prepare(''prova'', ''select count(*) as n from figli''); %><%= DB.FieldInt(''n'') %>'));
   { pagina che muore a metà transazione: tutto annullato, e la base non resta bloccata }
   ExpectError('<%! var a: array of Integer; %><% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''delete from persone''); DB.Execute; a[5] := 1; %>',
     pekRuntime, -1, -1);
@@ -2844,6 +2854,9 @@ begin
     Run('<% DB.BeginTransaction(''' + B + '''); DB.Prepare(''' + B + ''', ''insert into psp_prova (id, nome) values (:id, :n)''); DB.Param(''id'', 2); DB.Param(''n'', ''a''); DB.Execute; DB.Rollback(''' + B + '''); ' +
       'DB.BeginTransaction(''' + B + '''); DB.Prepare(''' + B + ''', ''insert into psp_prova (id, nome) values (:id, :n)''); DB.Param(''id'', 3); DB.Param(''n'', ''b''); DB.Execute; DB.Commit(''' + B + '''); ' +
       'DB.BeginTransaction(''' + B + '''); DB.Prepare(''' + B + ''', ''insert into psp_prova (id, nome) values (:id, :n)''); DB.Param(''id'', 4); DB.Param(''n'', ''c''); DB.Execute; %>', '');
+    { annullare con una select ancora aperta annulla lo stesso }
+    Run('<% DB.BeginTransaction(''' + B + '''); DB.Prepare(''' + B + ''', ''insert into psp_prova (id, nome) values (:id, :n)''); DB.Param(''id'', 5); DB.Param(''n'', ''e''); DB.Execute; ' +
+      'DB.Prepare(''' + B + ''', ''select count(*) as quanti from psp_prova''); DB.EOF; DB.Rollback(''' + B + '''); %>', '');
     AssertEquals(Vars[V] + ' transazioni', '1,3,',
       Run('<% DB.Prepare(''' + B + ''', ''select id from psp_prova order by id''); while not DB.EOF do begin Write(DB.Field(''id'') + '',''); DB.Next; end; %>', ''));
     AssertEquals(Vars[V] + ' riuso dopo le transazioni', Base + 1, FEngine.Databases.IdleCount);
