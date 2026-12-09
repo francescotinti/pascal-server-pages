@@ -1,7 +1,7 @@
-# Blaise v0.16.2 — defects found while porting a web server
+# Blaise v0.16.2 and master — defects found while porting a web server
 
 <!-- Bozza della segnalazione per chi mantiene Blaise (https://github.com/graemeg/blaise). È in inglese
-     perché la legge chi mantiene il compilatore. NON ancora inviata: la decide l'utente. -->
+     perché la legge chi mantiene il compilatore. Inviata il 2026-12-09 con l'OK dell'utente (il numero della issue è in doc/NEXT_SESSION.md). -->
 
 **Context.** We ported Pascal Server Pages (an HTML-with-Pascal page server, about 20 000 lines, MIT)
 from Free Pascal to Blaise: a page interpreter, an HTTP/1.1 layer on fibers, SQLite, PostgreSQL and
@@ -9,47 +9,44 @@ MySQL through C libraries, image resizing through libgd. The port passes 186 tes
 byte-for-byte like the Free Pascal version on some 200 compared requests. Blaise did the job; the
 items below are what we had to work around on the way.
 
-**Environment.** Blaise `v0.16.2` (commit `a25a5fce`, release tarball `blaise-v0.16.2-linux-x86_64`),
-PasBuild 1.11.1, Linux x86-64 (Fedora 44, kernel 7.3; CI on Ubuntu). Memory is measured from outside
-with `/usr/bin/time -f "%M KB"` (peak resident size).
+**Environment.** Everything was found on Blaise `v0.16.2` (commit `a25a5fce`, release tarball
+`blaise-v0.16.2-linux-x86_64`), which is what the project is pinned to, and then re-run on `master`
+at `c8999ceb` (2026-12-09, `v0.17.0-SNAPSHOT`), built from source with the v0.16.2 release binary.
+PasBuild 1.11.1, Linux x86-64 (Fedora 44; CI on Ubuntu). Memory is measured from outside with
+`/usr/bin/time -f "%M KB"` (peak resident size).
 
 **How to run a reproduction.** Each `.pas` file in this folder is self-contained:
 
     blaise --source NAME.pas --output NAME
     /usr/bin/time -f "%M KB" ./NAME ARGUMENTS
 
-The numbers quoted are from one idle machine (24 logical cores), each measurement run three times on
-2026-12-09 after recompiling every program. Items 1–7 have a standalone program;
-items 8–10 were seen only inside the server under load and have no minimal program yet (we can try
-to build one if it helps).
+The numbers quoted are from one idle machine (24 logical cores), each measurement run three times
+with v0.16.2 on 2026-12-09 after recompiling every program; on `master` each was run twice and gave
+the same figures within 1%.
+
+**Already fixed on master** (thank you): `Format` now honours a precision on `%d` — it printed
+`12,5` for `Format('%d,%.2d', [12, 5])` on v0.16.2, and prints `12,05` on `c8999ceb`
+(`format_precision.pas`). It is left out of the list below.
+
+Items 1–6 have a standalone program and still reproduce on `master` at `c8999ceb`. Items 7–9 were
+seen only inside the server under load, on v0.16.2; they have no minimal program yet and were not
+re-tested on `master` (we can try to build one if it helps).
 
 | # | Area | Summary | Reproduction |
 |---|---|---|---|
-| 1 | RTL | `Format` ignores the precision of integers (`%.2d`) | `format_precision.pas` |
-| 2 | RTL | `DoubleToStr`, `ParamStr`, `GetCurrentDir`, `ReadFile`, `GetEnvironmentVariable` never release their result | `string_result_leak.pas` |
-| 3 | Compiler | `case F(...) of` on a string leaks the string | `case_on_function_leak.pas` |
-| 4 | Stdlib | `ListDirectory` leaks on every call | `list_directory_leak.pas` |
-| 5 | Fibers | every spawned fiber costs about 154 bytes that are not returned after it ends | `fiber_leak.pas` |
-| 6 | Compiler | `@Data[i]` on a `const` string parameter over-releases the string | `address_of_const_string.pas` |
-| 7 | Compiler | `@Result` in a small function stops the compiler | `address_of_result.pas` |
-| 8 | async.io | deadlines (`ReadTimeoutMs`, `WriteTimeoutMs`, `TTcpServer.Serve`) crash under load | none yet |
-| 9 | Fibers | `TFiberWaitGroup` + `TFiberMutex` under load: one crash, one hang | none yet |
-| 10 | Net.Http | `THttpFiberServer`: observations | none yet |
+| 1 | RTL | `DoubleToStr`, `ParamStr`, `GetCurrentDir`, `ReadFile`, `GetEnvironmentVariable` never release their result | `string_result_leak.pas` |
+| 2 | Compiler | `case F(...) of` on a string leaks the string | `case_on_function_leak.pas` |
+| 3 | Stdlib | `ListDirectory` leaks on every call | `list_directory_leak.pas` |
+| 4 | Fibers | every spawned fiber costs about 154 bytes that are not returned after it ends | `fiber_leak.pas` |
+| 5 | Compiler | `@Data[i]` on a `const` string parameter over-releases the string | `address_of_const_string.pas` |
+| 6 | Compiler | `@Result` in a small function stops the compiler | `address_of_result.pas` |
+| 7 | async.io | deadlines (`ReadTimeoutMs`, `WriteTimeoutMs`, `TTcpServer.Serve`) crash under load | none yet |
+| 8 | Fibers | `TFiberWaitGroup` + `TFiberMutex` under load: one crash, one hang | none yet |
+| 9 | Net.Http | `THttpFiberServer`: observations | none yet |
 
 ---
 
-## 1. `Format` ignores the precision of integer specifiers
-
-`format_precision.pas`
-
-| | Output |
-|---|---|
-| Expected (Free Pascal, Delphi) | `12,05` · `BT2026-00042` · `[007]` |
-| Blaise v0.16.2 | `12,5` · `BT2026-42` · `[7]` |
-
-No error and no warning: prices and order codes come out wrong silently. Workaround: pad by hand.
-
-## 2. RTL functions that never release the string they return
+## 1. RTL functions that never release the string they return
 
 `string_result_leak.pas MODE COUNT` — peak memory, three runs each (lowest–highest).
 
@@ -69,9 +66,7 @@ round we tried 23 functions with the same method; the other ones (`IntToStr`, `C
 Workarounds: `Format('%.15g')` for reals, `open`/`read` from libc for files, `getenv` from libc for
 the environment.
 
-Side note: `ReadFile('/proc/self/status')` returns an empty string (files that report size 0).
-
-## 3. `case F(...) of` on a string does not release the string
+## 2. `case F(...) of` on a string does not release the string
 
 `case_on_function_leak.pas MODE COUNT` — three runs each.
 
@@ -80,7 +75,7 @@ Side note: `ReadFile('/proc/self/status')` returns an empty string (files that r
 | 0 | `case Pick(Step) of 'a': …` | 7 932 KB | 78 012–78 396 KB | 78 bytes |
 | 1 | `Text := Pick(Step); case Text of 'a': …` | 392 KB | 392 KB | 0 |
 
-## 4. `ListDirectory` leaks on every call
+## 3. `ListDirectory` leaks on every call
 
 `list_directory_leak.pas COUNT FOLDER` — three runs each, folders of empty files.
 
@@ -92,7 +87,7 @@ Side note: `ReadFile('/proc/self/status')` returns an empty string (files that r
 
 Workaround: `opendir`/`readdir` from libc.
 
-## 5. Memory per spawned fiber is not returned after the fiber has ended
+## 4. Memory per spawned fiber is not returned after the fiber has ended
 
 `fiber_leak.pas MODE COUNT` — a parent fiber spawns 100 empty children, sleeps until all of them
 have ended, and repeats; at most 100 children are alive at any time. `RunSchedulerMC(1)`. The
@@ -113,7 +108,7 @@ Seen while writing this program, not measured further: if the parent waits with 
 `FiberSleep(0)`) in a loop instead of `FiberSleep(1)`, the spawned children never run and the
 program does not end, with one worker.
 
-## 6. `@Data[i]` on a `const` string parameter over-releases the string
+## 5. `@Data[i]` on a `const` string parameter over-releases the string
 
 `address_of_const_string.pas N` — a procedure with a `const Data: string` parameter takes
 `@Data[Offset]`; the caller passes a string that has another owner (a field of an object) and calls
@@ -128,7 +123,7 @@ The dependence on `N` fits a reference count that goes wrong rather than a plain
 it showed up as a crash much later, in unrelated code. Workaround: `Pointer(Data)` to pass a string
 to a C function.
 
-## 7. `@Result` in a small function stops the compiler
+## 6. `@Result` in a small function stops the compiler
 
 `address_of_result.pas` does not compile:
 
@@ -139,7 +134,7 @@ constructor. `GetPointerOk` in the same file, which copies through a local varia
 used instead. We hit the same message again with the address of a parameter and of a local variable
 in a bigger routine; we did not separate those two cases.
 
-## 8. Deadlines crash the program under load (no standalone program yet)
+## 7. Deadlines crash the program under load (no standalone program yet)
 
 Every wait with a deadline (`ReadTimeoutMs`, `WriteTimeoutMs`, and the accept loop of
 `TTcpServer.Serve`, which uses a 50 ms one) starts a helper fiber (`async.io.DeadlineHelper`). With
@@ -151,7 +146,7 @@ without a deadline (`FiberAccept`). After that: 1 200 000 requests, no crash.
 Consequence for us: the server has no timeout on idle connections and must sit behind a proxy. This
 is the item we would most like to see fixed.
 
-## 9. `TFiberWaitGroup` and `TFiberMutex` under load (no standalone program yet)
+## 8. `TFiberWaitGroup` and `TFiberMutex` under load (no standalone program yet)
 
 With the page running in a child fiber awaited through `TFiberWaitGroup`, and shared stores guarded by
 `TFiberMutex` — a use the library comments allow — under load we saw one segmentation fault (reading
@@ -160,23 +155,10 @@ connections waiting in the listen queue, the listening descriptor still register
 not isolate the cause. Running the page in the connection's own fiber and using an operating-system
 mutex made both disappear (more than a million requests since).
 
-## 10. `THttpFiberServer` — observations (we do not use it)
+## 9. `THttpFiberServer` — observations (we do not use it)
 
 - headers and body are sent with two writes: about 40 ms of delay per request on keep-alive
   connections (it looks like Nagle meeting delayed ACK; our own layer sends one write and has no delay);
 - `Connection: keep-alive` is answered to HTTP/1.0 clients that did not ask for it;
 - the request body is not read;
-- memory grows with every connection (item 5).
-
----
-
-## Not defects, but worth a line in the documentation
-
-These cost us time coming from Free Pascal; none of them is wrong.
-
-- `StrToIntDef` has different rules (Free Pascal accepts a leading space, `$1F`, `0x1f`).
-- A class reference (`class of T`) cannot be `nil`.
-- An inherited property declared in another unit, used without `Self.`, reports
-  «Undeclared variable».
-- An enumeration with members named `vt…` is silently hidden by system constants.
-- A brace inside a `{ … }` comment closes it (`{id}` in a comment about a URL).
+- memory grows with every connection (item 4).
