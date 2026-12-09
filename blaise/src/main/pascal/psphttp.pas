@@ -50,6 +50,8 @@ type
     Method, Target, Path, QueryString, Version: string;
     { il percorso com'è arrivato, con i suoi %XX: per gli indirizzi con parametri }
     RawPath: string;
+    { l'indirizzo da cui arriva la connessione (dietro un proxy è quello del proxy) }
+    RemoteAddress: string;
     { nomi delle intestazioni in minuscolo }
     Headers: TPspPairs;
     Body: string;
@@ -85,6 +87,8 @@ type
     ReadTimeoutMs: Int64;
     constructor Create(App: IPspHttpHandler);
     procedure Handle(AConn: TTcpConn);
+    { Come Handle, sapendo da dove arriva la connessione. }
+    procedure HandleFrom(AConn: TTcpConn; const RemoteAddress: string);
   end;
 
   { Ascolta su 127.0.0.1 e dà ogni connessione a una fibra sua. Al posto di TTcpServer della
@@ -545,6 +549,11 @@ begin
 end;
 
 procedure TPspHttpConnections.Handle(AConn: TTcpConn);
+begin
+  HandleFrom(AConn, '');
+end;
+
+procedure TPspHttpConnections.HandleFrom(AConn: TTcpConn; const RemoteAddress: string);
 var
   Head: string;
   Request: TPspHttpRequest;
@@ -562,6 +571,7 @@ begin
     if Refusal < 0 then
       Break;
     Request := TPspHttpRequest.Create();
+    Request.RemoteAddress := RemoteAddress;
     Response := TPspHttpResponse.Create();
     ContentLength := -1;
     if Refusal = 0 then
@@ -596,6 +606,24 @@ begin
   end;
 end;
 
+function getpeername(Fd: Int32; Address, AddressLength: Pointer): Int32; external name 'getpeername';
+
+{ L'indirizzo IPv4 dall'altra parte di una connessione (si ascolta solo su IPv4); '' se non si sa. }
+function PeerAddress(Fd: Int): string;
+var
+  Address: array[0..31] of UInt8;
+  AddressLength: array[0..0] of UInt32;
+begin
+  Result := '';
+  AddressLength[0] := 32;
+  if getpeername(Int32(Fd), @Address[0], @AddressLength[0]) <> 0 then
+    Exit;
+  { struct sockaddr_in: famiglia (2 byte), porta (2), indirizzo (4) }
+  if AddressLength[0] < 8 then
+    Exit;
+  Result := IntToStr(Address[4]) + '.' + IntToStr(Address[5]) + '.' + IntToStr(Address[6]) + '.' + IntToStr(Address[7]);
+end;
+
 { Una fibra serve una connessione dopo l'altra, e fra l'una e l'altra aspetta ferma. Le fibre si
   riusano perché la libreria (Blaise v0.16.2) trattiene circa 170 byte per ogni fibra creata:
   con una fibra nuova per connessione la memoria crescerebbe senza fine. Se ne creano di nuove
@@ -625,7 +653,7 @@ begin
     Conn := TTcpConn.Create(Fd);
     try
       try
-        Listener.FConnections.Handle(Conn);
+        Listener.FConnections.HandleFrom(Conn, PeerAddress(Fd));
       except
         { un errore su una connessione non deve togliere la fibra alle prossime }
         on E: Exception do

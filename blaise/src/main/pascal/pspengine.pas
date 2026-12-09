@@ -27,6 +27,9 @@ type
     Query, Form, Cookies, Headers: TPspPairs;
     constructor Create;
     function Header(const Name: string): string;
+  public
+    { l'indirizzo del visitatore: REMOTE_ADDR }
+    RemoteAddr: string;
   end;
 
   { Ciò che la pagina produce. }
@@ -120,6 +123,10 @@ function PspUrlDecode(const Text: string): string;
   minuscolo, porta facoltativa, niente percorso né barra finale. Solleva un'eccezione se non è
   così: finisce nelle pagine e nella posta, e non deve poter contenere altro. }
 function PspPublicUrl(const Value: string): string;
+{ L'indirizzo del visitatore. Senza TrustProxy è quello della connessione. Con TrustProxy è
+  l'ultimo di X-Forwarded-For (quello aggiunto dal proxy più vicino: i precedenti li scrive chi
+  vuole), purché abbia la forma di un indirizzo; altrimenti resta quello della connessione. }
+function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
 
 implementation
 
@@ -517,6 +524,8 @@ begin
           Result := PspText(Run.Request.QueryString)
         else if (Name = 'PATH_INFO') or (Name = 'URL') then
           Result := PspText(Run.Request.Path)
+        else if Name = 'REMOTE_ADDR' then
+          Result := PspText(Run.Request.RemoteAddr)
         else if Copy(Name, 0, 5) = 'HTTP_' then
           Result := PspText(Run.Request.Header(ReplaceAll(Copy(Name, 5, Length(Name) - 5), '_', '-')))
         else
@@ -1438,6 +1447,23 @@ const
   HostChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-';
   PlainChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~';
   NameChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
+
+function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
+var
+  Position: Int;
+  Last: string;
+begin
+  Result := Connection;
+  if not TrustProxy then
+    Exit;
+  Position := Length(ForwardedFor) - 1;
+  while (Position >= 0) and (ForwardedFor[Position] <> 44) do
+    Dec(Position);
+  Last := Trim(Copy(ForwardedFor, Position + 1, Length(ForwardedFor) - Position - 1));
+  if (Last = '') or (Length(Last) > 45) or not PspOnlyChars(Last, '0123456789abcdefABCDEF.:') then
+    Exit;
+  Result := Last;
+end;
 
 function PspPublicUrl(const Value: string): string;
 var

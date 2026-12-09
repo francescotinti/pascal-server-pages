@@ -37,7 +37,7 @@ chiedi() {
     echo "stato: $stato"
     # di una scadenza si confronta il giorno: i secondi cambiano fra una richiesta e l'altra
     grep -i -E '^(content-type|location|x-prova|set-cookie|cache-control|allow):' "$LAVORO/$nome.head" | tr -d '\r' \
-      | tr 'A-Z' 'a-z' | sed -E 's/ [0-9]{2}:[0-9]{2}:[0-9]{2} gmt/ ora gmt/' | sort
+      | tr 'A-Z' 'a-z' | sed -E 's/ [0-9]{2}:[0-9]{2}:[0-9]{2} gmt/ ora gmt/; s/(pspsessionid|pspcsrf)=[0-9a-f]{32,}/\1=…/' | sort
     if [ "$stato" = 500 ]; then
       grep -o -E '<pre>[^(<]*\([0-9]+,[0-9]+\): errore di [a-z]+' "$LAVORO/$nome.body" || cat "$LAVORO/$nome.body"
     else
@@ -79,6 +79,10 @@ confronta cookie-rifiutato.psp
 confronta senza-cache.psp
 confronta stile.css -d 'a=1'
 confronta costrutti.psp -X DELETE
+# l'indirizzo del visitatore: senza --trust-proxy ciò che dice X-Forwarded-For non conta
+confronta indirizzo.psp
+confronta indirizzo.psp -H 'X-Forwarded-For: 203.0.113.7'
+confronta 'indirizzo.psp?cookie=1' -H 'X-Forwarded-Proto: https'
 confronta stile.css -X DELETE
 
 # dati: ogni server ha la sua base SQLite, vuota all'avvio (--db=prova=…)
@@ -182,9 +186,9 @@ done
 kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
 AVVIO="$HERE/../tests/pagine-avvio"
 mkdir -p "$LAVORO/posta-fpc" "$LAVORO/posta-blaise"
-"$PSPD_FPC" --root="$AVVIO" --port="$PORTA_FPC" --dev --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-fpc" --mail-from=sito@example.com > "$LAVORO/fpc.log" 2>&1 &
+"$PSPD_FPC" --root="$AVVIO" --port="$PORTA_FPC" --dev --trust-proxy --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-fpc" --mail-from=sito@example.com > "$LAVORO/fpc.log" 2>&1 &
 SERVER_FPC=$!
-"$PSPD_BLAISE" --root="$AVVIO" --port="$PORTA_BLAISE" --dev --quiet --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-blaise" --mail-from=sito@example.com > "$LAVORO/blaise.log" 2>&1 &
+"$PSPD_BLAISE" --root="$AVVIO" --port="$PORTA_BLAISE" --dev --quiet --trust-proxy --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-blaise" --mail-from=sito@example.com > "$LAVORO/blaise.log" 2>&1 &
 SERVER_BLAISE=$!
 for porta in $PORTA_FPC $PORTA_BLAISE; do
   for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/index.psp" && break; sleep 0.3; done
@@ -199,6 +203,19 @@ for indirizzo in index.psp prodotto/42 'prodotto/caff%C3%A8' 'prodotto/a%2Fb' 'p
   confronta "$indirizzo"
 done
 confronta prodotto/42 -d 'id=dal-modulo'
+
+# con --trust-proxy: l'ultimo indirizzo di X-Forwarded-For, se ha la forma di un indirizzo; cookie Secure
+confronta indirizzo.psp
+confronta indirizzo.psp -H 'X-Forwarded-For: 203.0.113.7'
+confronta indirizzo.psp -H 'X-Forwarded-For: 198.51.100.1, 203.0.113.7 '
+confronta indirizzo.psp -H 'X-Forwarded-For: 2001:db8::1'
+confronta indirizzo.psp -H 'X-Forwarded-For: 203.0.113.7, non-un-indirizzo'
+confronta indirizzo.psp -H 'X-Forwarded-For: 203.0.113.7,'
+confronta indirizzo.psp -H 'X-Forwarded-For: <script>'
+confronta 'indirizzo.psp?cookie=1' -H 'X-Forwarded-Proto: https'
+confronta 'indirizzo.psp?cookie=1' -H 'X-Forwarded-Proto: HTTPS'
+confronta 'indirizzo.psp?cookie=1' -H 'X-Forwarded-Proto: http'
+confronta 'indirizzo.psp?cookie=1'
 
 # posta su cartella: gli stessi messaggi, tolte data e identificativo (un messaggio per riga, ordinati)
 confronta posta.psp

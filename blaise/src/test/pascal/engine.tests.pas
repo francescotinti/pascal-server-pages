@@ -47,6 +47,7 @@ type
     procedure StartupAndRoutes;
     procedure PublicAddress;
     procedure MailToAFolder;
+    procedure VisitorAddress;
     procedure DataFromAPage;
     procedure DataErrorsAndTheEndOfThePage;
     procedure LimitsStopAPage;
@@ -740,6 +741,27 @@ begin
   Put(FRoot + '/a-capo.psp', '<% Server.SendMail(''ada@example.com'', ''Oggetto'' + #13#10 + ''Bcc: altri@example.com'', ''Testo''); %>');
   AssertTrue(ErrorOf('a-capo.psp'), Pos('non può contenere a capo', ErrorOf('a-capo.psp')) >= 0);
   AssertEquals(6, ListDirectory(FOutside).Count);
+end;
+
+{ REMOTE_ADDR: l'indirizzo della connessione, o l'ultimo di X-Forwarded-For se ci si fida del proxy. }
+procedure TEngineTests.VisitorAddress;
+var
+  Request: TPspPageRequest;
+begin
+  AssertEquals('127.0.0.1', PspClientAddress('127.0.0.1', '203.0.113.7', False));
+  AssertEquals('203.0.113.7', PspClientAddress('127.0.0.1', '203.0.113.7', True));
+  AssertEquals('203.0.113.7', PspClientAddress('127.0.0.1', '198.51.100.1, 203.0.113.7 ', True));
+  AssertEquals('2001:db8::1', PspClientAddress('127.0.0.1', '2001:db8::1', True));
+  AssertEquals('127.0.0.1', PspClientAddress('127.0.0.1', '', True));
+  AssertEquals('127.0.0.1', PspClientAddress('127.0.0.1', '203.0.113.7,', True));
+  AssertEquals('127.0.0.1', PspClientAddress('127.0.0.1', '203.0.113.7, <script>', True));
+  AssertEquals('127.0.0.1', PspClientAddress('127.0.0.1', DupeString('1', 46), True));
+  Put(FRoot + '/chi.psp', '[<%= Request.ServerVariables(''REMOTE_ADDR'') %>]');
+  Request := TPspPageRequest.Create();
+  Request.RemoteAddr := '203.0.113.7';
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/chi.psp', Request, FResponse);
+  AssertEquals('[203.0.113.7]', FResponse.Body);
 end;
 
 { DB e TPspQuery dalle pagine, su una base fuori dalla radice. }

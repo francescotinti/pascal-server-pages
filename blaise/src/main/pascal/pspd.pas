@@ -86,11 +86,12 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--dev]');
+    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--dev]');
     Halt(2);
   end;
   try
     GHandler := TPspHandler.Create(Root, Flag('dev'));
+    GHandler.TrustProxy := Flag('trust-proxy');
     AddDatabases();
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then

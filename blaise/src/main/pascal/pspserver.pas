@@ -23,6 +23,7 @@ type
   private
     FRoot: string;
     FDev: Boolean;
+    FTrustProxy: Boolean;
     FEngine: TPspEngine;
     function RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
       AResponse: TPspHttpResponse; RouteParams: TPspPairs; out Problem: string): Boolean;
@@ -35,6 +36,9 @@ type
     { Root è la radice del sito: dev'esistere. Dev mostra il dettaglio degli errori delle pagine. }
     constructor Create(const Root: string; Dev: Boolean);
     procedure Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
+    { Si fida di X-Forwarded-For per l'indirizzo del visitatore e di X-Forwarded-Proto per mettere
+      Secure sui cookie: solo dietro un proxy che scrive lui quelle intestazioni. }
+    property TrustProxy: Boolean read FTrustProxy write FTrustProxy;
     property Root: string read FRoot;
     property Engine: TPspEngine read FEngine;
   end;
@@ -48,6 +52,7 @@ begin
   if FRoot = '' then
     raise Exception.Create('la radice non esiste: ' + Root);
   FDev := Dev;
+  FTrustProxy := False;
   FEngine := TPspEngine.Create(FRoot);
 end;
 
@@ -70,6 +75,7 @@ begin
   { PATH_INFO è il percorso com'è arrivato, con i suoi %XX, come nella versione per Free Pascal }
   Request.Path := ARequest.RawPath;
   Request.QueryString := ARequest.QueryString;
+  Request.RemoteAddr := PspClientAddress(ARequest.RemoteAddress, ARequest.Header('x-forwarded-for'), FTrustProxy);
   Request.Headers := ARequest.Headers;
   PspParsePairs(ARequest.QueryString, Request.Query);
   { i parametri dell'indirizzo (Server.Route) vincono su quelli con lo stesso nome dopo il «?» }
@@ -114,7 +120,13 @@ begin
   for Index := 0 to Response.HeaderNames.Count - 1 do
     AResponse.AddHeader(Response.HeaderNames[Index], Response.HeaderValues[Index]);
   for Index := 0 to Response.CookieLines.Count - 1 do
-    AResponse.AddHeader('Set-Cookie', Response.CookieLines[Index]);
+  begin
+    { Secure solo se un proxy fidato dichiara che il cliente è arrivato in HTTPS }
+    if FTrustProxy and (LowerCase(ARequest.Header('x-forwarded-proto')) = 'https') then
+      AResponse.AddHeader('Set-Cookie', ReplaceAll(Response.CookieLines[Index], '; SameSite=', '; Secure; SameSite='))
+    else
+      AResponse.AddHeader('Set-Cookie', Response.CookieLines[Index]);
+  end;
 end;
 
 { La pagina d'errore del sito (<radice>/404.psp o 500.psp), se c'è e non è quella che ha fallito. }

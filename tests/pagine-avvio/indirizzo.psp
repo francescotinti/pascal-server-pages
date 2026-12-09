@@ -1,0 +1,2 @@
+<% Response.ContentType := 'text/plain; charset=utf-8'; %>visitatore = [<%= Request.ServerVariables('REMOTE_ADDR') %>]
+<% if Request.QueryString('cookie') <> '' then begin Response.SetCookie('gusto', 'limone', 0, True); Session['x'] := 'y'; end; %>
