@@ -53,7 +53,7 @@ In [`blaise/`](blaise) è cominciata una seconda versione, scritta per il compil
 suo e dà lo stesso risultato sulle pagine di confronto, moduli, cookie, sessioni, dati su SQLite e file
 caricati compresi;
 il sito d'esempio `examples/emporio` ci gira senza modifiche, e ci sono controller e viste
-(`blaise/examples/scheletro` e la prima parte della bottega, `blaise/examples/bottega`: stesse viste,
+(`blaise/examples/scheletro` e la bottega intera, `blaise/examples/bottega`: stesse viste,
 codice Pascal del sito riscritto nel dialetto di Blaise).
 
 ## Compilare e provare

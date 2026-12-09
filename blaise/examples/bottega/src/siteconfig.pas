@@ -1,7 +1,5 @@
 { La configurazione del sito: quali oggetti vedono le viste, e quale controller risponde a
-  quale indirizzo. È l'unico posto dove i pezzi si conoscono fra loro. Gli indirizzi
-  dell'area riservata che qui mancano (prodotti, categorie, utenti, registro, recupero della
-  parola) e /sitemap.xml, /robots.txt non sono ancora portati: rispondono 404. }
+  quale indirizzo. È l'unico posto dove i pezzi si conoscono fra loro. }
 unit siteconfig;
 
 interface
@@ -14,10 +12,11 @@ implementation
 uses
   pspbean,
   testatainterceptor, listinocontroller,
-  adminguard, adminaccesscontroller, adminordinicontroller,
+  adminguard, adminaccesscontroller, adminrecuperocontroller, adminordinicontroller, adminprodotticontroller,
+  admincategoriecontroller, adminregistrocontroller, adminutenticontroller,
   homecontroller, categoriacontroller, prodottocontroller, carrellocontroller,
   carrelloapicontroller, checkoutcontroller, confermacontroller, graziecontroller,
-  fotocontroller, nontrovatacontroller;
+  fotocontroller, sitemapcontroller, nontrovatacontroller;
 
 { Il nome è quello con cui le viste trovano l'oggetto; la classe si indica per nome (il suo
   collegamento lo scrive il generatore, in bottegabeans). Le classi che altri oggetti
@@ -65,16 +64,22 @@ begin
   PspBeans().AddController('/grazie/{codice}', TGrazieController);
   PspBeans().AddController('/foto/{id}/{n}', TFotoController);
   PspBeans().AddController('/foto/{id}/{n}/{taglia}', TFotoController);
+  PspBeans().AddController('/sitemap.xml', TSitemapController);
+  PspBeans().AddController('/robots.txt', TRobotsController);
   PspBeans().AddController('/admin/entra', TAdminEntraController);
   PspBeans().AddController('/admin/esci', TAdminEsciController);
+  PspBeans().AddController('/admin/recupera', TAdminRecuperaController);
+  PspBeans().AddController('/admin/reimposta/{token}', TAdminReimpostaController);
   PspBeans().AddController('/admin/ordini', TAdminOrdiniController);
   PspBeans().AddController('/admin/ordini/{codice}', TAdminOrdineController);
-  { non ancora portati: 404, ma dietro la guardia come gli altri indirizzi dell'area riservata
-    (quelli di due pezzi, come /admin/prodotti, li prende già l'indirizzo qui sotto) }
-  PspBeans().AddController('/admin/prodotti/{id}', TNonTrovataController);
-  PspBeans().AddController('/admin/categorie/{id}', TNonTrovataController);
-  PspBeans().AddController('/admin/utenti/{id}', TNonTrovataController);
-  PspBeans().AddController('/admin/reimposta/{token}', TNonTrovataController);
+  PspBeans().AddController('/admin/prodotti', TAdminProdottiController);
+  PspBeans().AddController('/admin/prodotti/{id}', TAdminProdottoController);
+  PspBeans().AddController('/admin/categorie', TAdminCategorieController);
+  PspBeans().AddController('/admin/categorie/{id}', TAdminCategoriaController);
+  PspBeans().AddController('/admin/registro', TAdminRegistroController);
+  PspBeans().AddController('/admin/utenti', TAdminUtentiController);
+  PspBeans().AddController('/admin/utenti/{id}', TAdminUtenteController);
+  PspBeans().AddController('/admin/profilo', TAdminProfiloController);
   PspBeans().AddController('/{cat}/{slug}', TProdottoController);
   PspBeans().AddController('/{altro}', TNonTrovataController);
 end;

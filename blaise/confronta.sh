@@ -455,7 +455,7 @@ if [ -x "$SCHELETRO_FPC" ] && [ -x "$SCHELETRO_BLAISE" ]; then
     grep -i -E '^(content-type|location|allow|set-cookie):' "$LAVORO/giro.head" | tr -d '\r' | tr 'A-Z' 'a-z' \
       | sed -E 's/=[0-9a-f]{32,}/=…/' | sort
     # (con -o /dev/null il corpo non si confronta: per HEAD e per i file)
-    [ -f "$LAVORO/giro.body" ] && sed -E 's/value="[0-9a-f]{32,}"/value="…"/g; s/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}/DATA ORA/g' "$LAVORO/giro.body"
+    [ -f "$LAVORO/giro.body" ] && sed -E 's/value="[0-9a-f]{32,}"/value="…"/g; s/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})?/DATA ORA/g' "$LAVORO/giro.body"
     echo
     return 0
   }
@@ -506,7 +506,7 @@ else
 fi
 
 # ---- un sito intero con controller e viste: i due programmi «bottega» (examples/bottega e
-# blaise/examples/bottega, che ne ha la prima parte) sulle stesse viste e la stessa global.psp ----
+# blaise/examples/bottega) sulle stesse viste e la stessa global.psp ----
 BOTTEGA_FPC="${BOTTEGA:-$(dirname "$PSPD_FPC")/bottega}"
 BOTTEGA_BLAISE="${BOTTEGA_BLAISE:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
 if [ -x "$BOTTEGA_FPC" ] && [ -x "$BOTTEGA_BLAISE" ] && declare -F giro > /dev/null; then
@@ -516,10 +516,10 @@ if [ -x "$BOTTEGA_FPC" ] && [ -x "$BOTTEGA_BLAISE" ] && declare -F giro > /dev/n
   # l'amministratore del confronto: nome e parola valgono solo per questi due server
   export BOTTEGA_ADMIN=confronto BOTTEGA_ADMIN_PASSWORD=parola-solo-per-il-confronto
   "$BOTTEGA_FPC" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_FPC" --db="bottega=$LAVORO/bottega-fpc.sqlite" \
-    --mail="dir:$LAVORO/bottega-posta-fpc" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati-fpc" --quiet > "$LAVORO/fpc.log" 2>&1 &
+    --mail="dir:$LAVORO/bottega-posta-fpc" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati-fpc" --public-url=https://bottega.example --quiet > "$LAVORO/fpc.log" 2>&1 &
   SERVER_FPC=$!
   "$BOTTEGA_BLAISE" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BLAISE" --db="bottega=$LAVORO/bottega-blaise.sqlite" \
-    --mail="dir:$LAVORO/bottega-posta-blaise" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati-blaise" --quiet > "$LAVORO/blaise.log" 2>&1 &
+    --mail="dir:$LAVORO/bottega-posta-blaise" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati-blaise" --public-url=https://bottega.example --quiet > "$LAVORO/blaise.log" 2>&1 &
   SERVER_BLAISE=$!
   unset BOTTEGA_ADMIN BOTTEGA_ADMIN_PASSWORD
   for porta in $PORTA_FPC $PORTA_BLAISE; do
@@ -531,8 +531,22 @@ if [ -x "$BOTTEGA_FPC" ] && [ -x "$BOTTEGA_BLAISE" ] && declare -F giro > /dev/n
   invio() { local porta="$1" indirizzo="$2" campi=() campo; shift 2
     for campo in "$@"; do campi+=(--data-urlencode "$campo"); done
     giro "$porta" "$indirizzo" --data-urlencode "token=$GETTONE" "${campi[@]}"; }
+  # carica PORTA PRODOTTO FILE TIPO: una foto dal modulo del prodotto
+  carica() { giro "$1" "admin/prodotti/$2" -F "token=$GETTONE" -F azione=foto -F "foto=@$3;type=$4"; }
+  # i file caricati con le loro misure: i byte cambiano da una libreria all'altra, larghezza e altezza no
+  misure() { local file; for file in "$LAVORO/bottega-caricati-$1"/*; do
+      [ -f "$file" ] && echo "file $(basename "$file") $(file -b "$file" | grep -o '[0-9]\+ *x *[0-9]\+' | tail -1 | tr -d ' ')"; done; }
+  # lettere NOME: le lettere scritte da quel server, col corpo decodificato, senza data e identificativo
+  lettere() { python3 - "$LAVORO/bottega-posta-$1" <<'PYTHON'
+import email, glob, sys
+for percorso in sorted(glob.glob(sys.argv[1] + '/*.eml')):
+    lettera = email.message_from_binary_file(open(percorso, 'rb'))
+    testate = ['%s: %s' % voce for voce in lettera.items() if voce[0].lower() not in ('date', 'message-id')]
+    print('|'.join(testate + lettera.get_payload(decode=True).decode('utf-8').split('\n')))
+PYTHON
+  }
   scambio_bottega() {
-    local porta="$1" indirizzo codice
+    local porta="$1" nome="$2" indirizzo codice immagini="$HERE/../tests/immagini" segreto
     rm -f "$LAVORO/barattolo-$porta"
     # catalogo: home, categorie a pagine e ordinate, schede coi tre indirizzi, listino, foto disegnate
     for indirizzo in '' 'categoria/cucina' 'categoria/cucina?o=prezzo&p=2' 'categoria/cucina?o=prezzo-giu' 'categoria/giardino?o=nome' \
@@ -542,7 +556,7 @@ if [ -x "$BOTTEGA_FPC" ] && [ -x "$BOTTEGA_BLAISE" ] && declare -F giro > /dev/n
         'prodotto/12345678901' 'giardino/padella-in-ferro-28-cm' 'cucina/nessuno' 'listino' 'listino?o=prezzo&d=giu&p=2' \
         'listino?o=categoria' 'listino?o=giacenza&d=giu' 'listino?o=boh&p=99' 'foto/1/1' 'foto/1/2' 'foto/1/3' 'foto/1/4' 'foto/1/9' \
         'foto/7/3' 'foto/23/3' 'foto/41/4' 'foto/1/1/mini' 'foto/99999/1' 'foto/abc/1' 'global.psp' 'home.psp' 'before.psp' \
-        'parti/testa.inc' 'boh' 'uno/due/tre' 'sitemap.xml'; do
+        'parti/testa.inc' 'boh' 'uno/due/tre' 'sitemap.xml' 'robots.txt'; do
       giro "$porta" "$indirizzo"
     done
     giro "$porta" 'stile.css' -o /dev/null
@@ -597,7 +611,8 @@ if [ -x "$BOTTEGA_FPC" ] && [ -x "$BOTTEGA_BLAISE" ] && declare -F giro > /dev/n
     # un altro visitatore non vede quell'ordine
     curl -s -o /dev/null -w "altro visitatore: %{http_code}\n" "http://127.0.0.1:$porta/grazie/$codice"
     # area riservata: guardia, accesso, ordini
-    for indirizzo in 'admin' 'admin/ordini' 'admin/prodotti/2' 'admin/boh' 'administrator' 'admin/entra'; do giro "$porta" "$indirizzo"; done
+    for indirizzo in 'admin' 'admin/ordini' 'admin/prodotti/2' 'admin/boh' 'administrator' 'admin/entra' 'admin/recupera' \
+        'admin/reimposta/abc' "admin/reimposta/$(printf 'a%.0s' $(seq 64))" 'admin/utenti' 'admin/registro' 'admin/profilo'; do giro "$porta" "$indirizzo"; done
     GETTONE="$(gettone_da "$porta" admin/entra)"
     invio "$porta" admin/entra nome=confronto parola=sbagliata
     invio "$porta" admin/entra nome=nessuno parola=parola-solo-per-il-confronto
@@ -611,32 +626,175 @@ if [ -x "$BOTTEGA_FPC" ] && [ -x "$BOTTEGA_BLAISE" ] && declare -F giro > /dev/n
     invio "$porta" 'admin/ordini/BT0000-99999' stato=spedito
     giro "$porta" "admin/ordini/$codice"
     giro "$porta" 'admin/ordini' -X PUT
+    # prodotti: tabella, modulo, dati sbagliati, creazione, modifica, fuori vendita
+    for indirizzo in 'admin/prodotti' 'admin/prodotti?o=prezzo&d=giu&p=2' 'admin/prodotti?o=boh&p=99' 'admin/prodotti?continua=7' \
+        'admin/prodotti/nuovo' 'admin/prodotti/1' 'admin/prodotti/99999' 'admin/prodotti/abc' 'admin/prodotti/%201'; do giro "$porta" "$indirizzo"; done
+    giro "$porta" 'admin/prodotti/1' -d nome=Senza-token
+    invio "$porta" admin/prodotti/nuovo nome=
+    invio "$porta" admin/prodotti/nuovo nome= categoria=99 prezzo=gratis giacenza=-1 peso=x colore=rosso
+    invio "$porta" admin/prodotti/nuovo nome='Brocca <di> vetro & "sughero"' descrizione='Un litro.' categoria=1 prezzo=18,5 giacenza=7 peso=640 colore='#A0C0E0'
+    invio "$porta" admin/prodotti/nuovo nome='Padella in ferro 28 cm' categoria=2 prezzo=12.00 giacenza=0100 peso=0 colore='#123456'
+    invio "$porta" admin/prodotti/nuovo nome='Senza prezzo' categoria=1 prezzo=0 giacenza=123456 peso=1234567 colore='#12345'
+    giro "$porta" 'admin/prodotti/41'
+    giro "$porta" 'prodotto/41'
+    invio "$porta" admin/prodotti/41 nome='Brocca di vetro' descrizione='Un litro abbondante.' categoria=1 prezzo=19 giacenza=6 peso=650 colore='#a0c0e0' in_vendita=1
+    invio "$porta" admin/prodotti/41 nome='Brocca di vetro' categoria=1 prezzo=19,90 giacenza=6 peso=650 colore='#a0c0e0' in_vendita=1
+    invio "$porta" admin/prodotti/2 nome='Tagliere in ulivo' categoria=1 prezzo=34 giacenza=22 peso=900 colore='#b08552'
+    invio "$porta" admin/prodotti/99999 nome=Nessuno categoria=1 prezzo=1 giacenza=1 peso=1 colore='#000000'
+    for indirizzo in 'prodotto/41' 'cucina/brocca-di-vetro-sughero' 'prodotto/2' 'categoria/cucina?o=nome' 'admin/prodotti?o=giacenza'; do giro "$porta" "$indirizzo"; done
+    # foto: caricate (JPEG, PNG, WebP), rifiutate, spostate, rifatte, tolte; dei file contano nomi e misure
+    carica "$porta" 1 "$immagini/dritta.jpg" image/jpeg
+    carica "$porta" 1 "$immagini/girata.jpg" image/jpeg
+    carica "$porta" 1 "$immagini/trasparente.png" image/png
+    carica "$porta" 1 "$immagini/perdita.webp" image/webp
+    carica "$porta" 1 "$immagini/senza-perdita.webp" image/jpeg
+    carica "$porta" 1 "$immagini/tavolozza.gif" image/gif
+    carica "$porta" 1 "$immagini/animata.webp" image/webp
+    carica "$porta" 1 "$immagini/genera.py" image/jpeg
+    carica "$porta" 41 "$immagini/cmyk.jpg" image/jpeg
+    carica "$porta" 41 "$immagini/grigia.jpg" image/jpeg
+    carica "$porta" 41 "$immagini/progressiva.jpg" image/jpeg
+    carica "$porta" 41 "$immagini/grande.jpg" image/jpeg
+    carica "$porta" 99999 "$immagini/dritta.jpg" image/jpeg
+    giro "$porta" 'admin/prodotti/1' -F azione=foto -F "foto=@$immagini/dritta.jpg;type=image/jpeg"
+    misure "$nome"
+    for indirizzo in 'admin/prodotti/1' 'admin/prodotti/41' 'prodotto/1' 'prodotto/1?foto=2' 'cucina/padella-in-ferro-28-cm?foto=9'; do giro "$porta" "$indirizzo"; done
+    for indirizzo in 'foto/1/1' 'foto/1/2' 'foto/1/2/mini' 'foto/1/2/grande' 'foto/1/2/boh' 'foto/1/9' 'foto/41/1' 'foto/41/1/media'; do giro "$porta" "$indirizzo" -o /dev/null; done
+    invio "$porta" admin/prodotti/1 azione=foto-su posizione=2
+    invio "$porta" admin/prodotti/1 azione=foto-giu posizione=1
+    invio "$porta" admin/prodotti/1 azione=foto-su posizione=1
+    invio "$porta" admin/prodotti/1 azione=foto-giu posizione=77
+    invio "$porta" admin/prodotti/1 azione=togli-foto posizione=2
+    invio "$porta" admin/prodotti/1 azione=togli-foto posizione=9
+    invio "$porta" admin/prodotti/1 azione=togli-foto posizione=abc
+    invio "$porta" admin/prodotti/1 azione=rigenera
+    invio "$porta" admin/prodotti/2 azione=rigenera
+    invio "$porta" admin/prodotti azione=rigenera da=1
+    invio "$porta" admin/prodotti azione=rigenera da=-5
+    invio "$porta" admin/prodotti azione=boh
+    giro "$porta" 'admin/prodotti'
+    giro "$porta" 'admin/prodotti/1'
+    misure "$nome"
+    # categorie: create, slug doppio o riservato, spostate, salvate, tolte
+    for indirizzo in 'admin/categorie' 'admin/categorie/1' 'admin/categorie/99' 'admin/categorie/abc'; do giro "$porta" "$indirizzo"; done
+    invio "$porta" admin/categorie azione=crea nome=
+    invio "$porta" admin/categorie azione=crea nome='Tessili & Co.' descrizione='Lino e cotone.'
+    invio "$porta" admin/categorie azione=crea nome=Altra slug=admin
+    invio "$porta" admin/categorie azione=crea nome=Altra slug=cucina
+    invio "$porta" admin/categorie azione=crea nome=Vuota slug=vuota
+    invio "$porta" admin/categorie azione=crea nome=Storta slug='Con Spazi'
+    invio "$porta" admin/categorie azione=su id=5
+    invio "$porta" admin/categorie azione=su id=1
+    invio "$porta" admin/categorie azione=giu id=1
+    invio "$porta" admin/categorie azione=giu id=99
+    invio "$porta" admin/categorie azione=su id=12345678901
+    invio "$porta" admin/categorie/5 nome=Tessili slug=tessili descrizione=
+    invio "$porta" admin/categorie/5 nome=Tessili slug=giardino
+    invio "$porta" admin/categorie/1 nome=Cucina slug=in-cucina descrizione='Pentole e utensili.'
+    invio "$porta" admin/categorie/1 azione=togli
+    invio "$porta" admin/categorie/6 azione=togli
+    invio "$porta" admin/categorie/99 azione=togli
+    for indirizzo in 'admin/categorie' 'admin/categorie/5' '' 'categoria/tessili' 'categoria/in-cucina' 'categoria/cucina' \
+        'cucina/padella-in-ferro-28-cm' 'in-cucina/padella-in-ferro-28-cm' 'prodotto/1' 'sitemap.xml'; do giro "$porta" "$indirizzo"; done
+    # utenti e ruoli
+    for indirizzo in 'admin/utenti' 'admin/utenti/nuovo' 'admin/utenti/1' 'admin/utenti/99' 'admin/utenti/abc' 'admin/profilo'; do giro "$porta" "$indirizzo"; done
+    invio "$porta" admin/utenti/nuovo nome=
+    invio "$porta" admin/utenti/nuovo nome=ab ruolo=boh parola=corta email=nonvalido
+    invio "$porta" admin/utenti/nuovo nome=Magazzino ruolo=catalogo parola=parola-del-magazzino email=Magazzino@Example.com
+    invio "$porta" admin/utenti/nuovo nome=magazzino ruolo=ordini parola=parola-del-magazzino
+    invio "$porta" admin/utenti/nuovo nome=spedizioni ruolo=ordini parola=parola-delle-spedizioni email=magazzino@example.com
+    invio "$porta" admin/utenti/1 ruolo=ordini attivo=1
+    invio "$porta" admin/utenti/1 ruolo=amministratore
+    invio "$porta" admin/utenti/3 ruolo=catalogo attivo=1 email=magazzino@example.com
+    invio "$porta" admin/utenti/3 ruolo=catalogo email=spedizioni@example.com parola=corta
+    invio "$porta" admin/utenti/3 ruolo=catalogo attivo=1 email=spedizioni@example.com parola=parola-nuova-delle-spedizioni
+    invio "$porta" admin/utenti/99 ruolo=ordini attivo=1
+    invio "$porta" admin/profilo attuale=sbagliata nuova=parola-nuova-lunga ripeti=parola-nuova-lunga
+    invio "$porta" admin/profilo attuale=parola-solo-per-il-confronto nuova=corta ripeti=corta
+    invio "$porta" admin/profilo attuale=parola-solo-per-il-confronto nuova=parola-nuova-lunga ripeti=parola-diversa-lunga
+    invio "$porta" admin/profilo azione=email email=nonvalido attuale=parola-solo-per-il-confronto
+    invio "$porta" admin/profilo azione=email email=Magazzino@example.com attuale=parola-solo-per-il-confronto
+    invio "$porta" admin/profilo azione=email email=Confronto@Example.com attuale=parola-solo-per-il-confronto
+    invio "$porta" admin/profilo attuale=parola-solo-per-il-confronto nuova=parola-nuova-lunga ripeti=parola-nuova-lunga
+    for indirizzo in 'admin/utenti' 'admin/utenti/2' 'admin/profilo' 'admin/ordini'; do giro "$porta" "$indirizzo"; done
+    # registro: filtri e pagine
+    for indirizzo in 'admin/registro' 'admin/registro?p=2' 'admin/registro?gruppo=foto' 'admin/registro?utente=Confronto&gruppo=prodotto' \
+        'admin/registro?utente=nessuno' 'admin/registro?gruppo=boh&p=99' 'admin/registro?utente=a%20b%26c&gruppo=utente'; do giro "$porta" "$indirizzo"; done
+    invio "$porta" admin/registro azione=svuota
+    invio "$porta" admin/esci
+    # un altro ruolo: il catalogo sì, ordini utenti e registro no
+    GETTONE="$(gettone_da "$porta" admin/entra)"
+    invio "$porta" admin/entra nome=magazzino parola=parola-del-magazzino
+    GETTONE="$(gettone_da "$porta" admin/prodotti)"
+    for indirizzo in 'admin' 'admin/prodotti' 'admin/categorie' 'admin/ordini' 'admin/utenti' 'admin/utenti/1' 'admin/registro' 'admin/profilo'; do giro "$porta" "$indirizzo"; done
+    invio "$porta" admin/utenti/nuovo nome=intruso ruolo=amministratore parola=parola-da-intruso
+    invio "$porta" "admin/ordini/$codice" stato=annullato
+    invio "$porta" admin/esci
+    # parola dimenticata: la lettera, il collegamento, una volta sola
+    giro "$porta" 'admin/recupera'
+    GETTONE="$(gettone_da "$porta" admin/recupera)"
+    invio "$porta" admin/recupera chi=
+    invio "$porta" admin/recupera chi=nessuno
+    invio "$porta" admin/recupera chi=spedizioni@example.com
+    segreto="$(lettere "$nome" | grep -o 'admin/reimposta/[0-9a-f]\{64\}' | tail -1 | cut -d/ -f3)"
+    giro "$porta" "admin/reimposta/$segreto"
+    GETTONE="$(gettone_da "$porta" "admin/reimposta/$segreto")"
+    invio "$porta" "admin/reimposta/$segreto" nuova=corta ripeti=corta
+    invio "$porta" "admin/reimposta/$segreto" nuova=parola-recuperata-1 ripeti=parola-recuperata-2
+    invio "$porta" "admin/reimposta/$segreto" nuova=parola-recuperata-1 ripeti=parola-recuperata-1
+    giro "$porta" "admin/reimposta/$segreto"
+    invio "$porta" "admin/reimposta/$segreto" nuova=parola-recuperata-3 ripeti=parola-recuperata-3
+    giro "$porta" 'admin/entra'
+    GETTONE="$(gettone_da "$porta" admin/entra)"
+    invio "$porta" admin/entra nome=spedizioni parola=parola-nuova-delle-spedizioni
+    invio "$porta" admin/entra nome=spedizioni parola=parola-recuperata-1
+    giro "$porta" 'admin/prodotti'
+    GETTONE="$(gettone_da "$porta" admin/profilo)"
     invio "$porta" admin/esci
     giro "$porta" 'admin/ordini'
     giro "$porta" ''
   }
-  scambio_bottega "$PORTA_FPC" > "$LAVORO/bottega-fpc.txt"
-  scambio_bottega "$PORTA_BLAISE" > "$LAVORO/bottega-blaise.txt"
-  # sitemap.xml non è ancora portata: è l'unica risposta che può essere diversa, e si toglie dal confronto
+  scambio_bottega "$PORTA_FPC" fpc > "$LAVORO/bottega-fpc.txt"
+  scambio_bottega "$PORTA_BLAISE" blaise > "$LAVORO/bottega-blaise.txt"
+  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
   for nome in fpc blaise; do
-    awk '/^--- \/sitemap.xml /{salta=1; next} /^--- /{salta=0} !salta' "$LAVORO/bottega-$nome.txt" > "$LAVORO/bottega-$nome.pulito"
-    for messaggio in "$LAVORO/bottega-posta-$nome"/*.eml; do
-      [ -f "$messaggio" ] && grep -v -i -E '^(date|message-id):' "$messaggio" | tr -d '\r' | tr '\n' '|'; echo
-    done | sort > "$LAVORO/bottega-posta-$nome.txt"
+    # il token del collegamento per la parola nuova cambia ogni volta
+    sed -E 's/[0-9a-f]{64}/COLLEGAMENTO/g' "$LAVORO/bottega-$nome.txt" > "$LAVORO/bottega-$nome.pulito"
+    lettere "$nome" | tr -d '\r' | sed -E 's/[0-9a-f]{64}/COLLEGAMENTO/g' | sort > "$LAVORO/bottega-posta-$nome.txt"
+    # le righe di ogni tabella, tolto ciò che cambia da una volta all'altra: date, impronte
+    python3 - "$LAVORO/bottega-$nome.sqlite" > "$LAVORO/bottega-base-$nome.txt" <<'PYTHON'
+import sqlite3, sys
+base = sqlite3.connect(sys.argv[1])
+cambia = ('creato', 'quando', 'ultimo_accesso', 'scade', 'impronta')
+for (tabella,) in base.execute("select name from sqlite_master where type = 'table' order by name").fetchall():
+    colonne = [riga[1] for riga in base.execute('pragma table_info(%s)' % tabella)]
+    for riga in base.execute('select * from %s order by 1' % tabella):
+        print(tabella, [(colonna, '…' if colonna in cambia and valore else valore) for colonna, valore in zip(colonne, riga)])
+PYTHON
   done
   if grep -q 'stato: 301' "$LAVORO/bottega-fpc.txt" && grep -q 'stato: 403' "$LAVORO/bottega-fpc.txt" && grep -q 'stato: 401' "$LAVORO/bottega-fpc.txt" \
       && grep -q 'stato: 405' "$LAVORO/bottega-fpc.txt" && grep -q 'location: /grazie/bt' "$LAVORO/bottega-fpc.txt" \
       && grep -q 'ne restano solo' "$LAVORO/bottega-fpc.txt" && grep -q 'Il CAP italiano ha cinque cifre' "$LAVORO/bottega-fpc.txt" \
       && grep -q '<option selected>spedito</option>' "$LAVORO/bottega-fpc.txt" && grep -q 'altro visitatore: 404' "$LAVORO/bottega-fpc.txt" \
+      && grep -q 'stato: 429\|Foto aggiunta' "$LAVORO/bottega-fpc.txt" && grep -q 'file foto-9-grande.jpg 1200x900' "$LAVORO/bottega-fpc.txt" \
+      && grep -q '<loc>https://bottega.example/in-cucina/padella-in-ferro-28-cm</loc>' "$LAVORO/bottega-fpc.txt" \
+      && grep -q 'Parola d’ordine cambiata: ora puoi entrare' "$LAVORO/bottega-fpc.txt" \
       && ! grep -q 'stato: 50' "$LAVORO/bottega-fpc.pulito" && cmp -s "$LAVORO/bottega-fpc.pulito" "$LAVORO/bottega-blaise.pulito"; then
-    echo "ok   scambio bottega: catalogo, carrello, ordine, area riservata ($(grep -c '^--- ' "$LAVORO/bottega-fpc.pulito") richieste)"
+    echo "ok   scambio bottega: catalogo, carrello, ordine, tutta l'area riservata ($(grep -c '^--- ' "$LAVORO/bottega-fpc.pulito") richieste)"
   else
     echo "FAIL scambio bottega"; diff "$LAVORO/bottega-fpc.pulito" "$LAVORO/bottega-blaise.pulito" | cut -c1-300 | head -40; ERRORI=$((ERRORI + 1))
   fi
-  if [ "$(grep -c 'Subject' "$LAVORO/bottega-posta-fpc.txt")" = 1 ] && cmp -s "$LAVORO/bottega-posta-fpc.txt" "$LAVORO/bottega-posta-blaise.txt"; then
-    echo "ok   bottega: la conferma d'ordine per posta è uguale"
+  if [ "$(grep -c 'Subject' "$LAVORO/bottega-posta-fpc.txt")" = 2 ] && grep -q COLLEGAMENTO "$LAVORO/bottega-posta-fpc.txt" \
+      && cmp -s "$LAVORO/bottega-posta-fpc.txt" "$LAVORO/bottega-posta-blaise.txt"; then
+    echo "ok   bottega: le due lettere (conferma d'ordine, collegamento per la parola nuova) sono uguali"
   else
-    echo "FAIL bottega: conferma per posta diversa (o non una)"; diff "$LAVORO/bottega-posta-fpc.txt" "$LAVORO/bottega-posta-blaise.txt" | cut -c1-400 | head -6; ERRORI=$((ERRORI + 1))
+    echo "FAIL bottega: lettere diverse (o non due)"; diff "$LAVORO/bottega-posta-fpc.txt" "$LAVORO/bottega-posta-blaise.txt" | cut -c1-400 | head -6; ERRORI=$((ERRORI + 1))
+  fi
+  if [ "$(grep -c . "$LAVORO/bottega-base-fpc.txt")" -ge 150 ] && grep -q "^registro .*foto.aggiunta" "$LAVORO/bottega-base-fpc.txt" \
+      && cmp -s "$LAVORO/bottega-base-fpc.txt" "$LAVORO/bottega-base-blaise.txt"; then
+    echo "ok   bottega: alla fine le due basi hanno le stesse righe ($(grep -c . "$LAVORO/bottega-base-fpc.txt"), tolte date e impronte)"
+  else
+    echo "FAIL bottega: le due basi sono diverse"; diff "$LAVORO/bottega-base-fpc.txt" "$LAVORO/bottega-base-blaise.txt" | cut -c1-300 | head -12; ERRORI=$((ERRORI + 1))
   fi
 else
   echo "FAIL manca un programma bottega ($BOTTEGA_FPC: ./build.sh; $BOTTEGA_BLAISE: blaise/examples/bottega/build.sh)"; ERRORI=$((ERRORI + 1))

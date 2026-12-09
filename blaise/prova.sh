@@ -187,16 +187,19 @@ else
   ok "lo scheletro per Blaise si compila (blaise/examples/scheletro/build.sh)" 'false'; tail -5 "$DATI/scheletro-build.txt"
 fi
 
-# un sito con controller e viste: la prima parte della bottega per Blaise (catalogo, carrello, ordine,
-# accesso e ordini dell'area riservata), compilata qui; la prova della bottega, poi sotto carico
+# un sito con controller e viste: la bottega per Blaise (negozio e area riservata), compilata qui;
+# la prova della bottega, intera, poi sotto carico
 BOTTEGA="${BOTTEGA_BLAISE:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
 if "$HERE/examples/bottega/build.sh" > "$DATI/bottega-build.txt" 2>&1 && [ -x "$BOTTEGA" ]; then
   SITO="$HERE/../examples/bottega"
   PORTA_BOTTEGA="${PORTA_BOTTEGA:-8197}"
-  ok "la bottega (prima parte): la sua prova contro il programma Blaise" '[ "$(PARTI= BOTTEGA="$BOTTEGA" PORTA="$PORTA_BOTTEGA" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
-  mkdir -p "$DATI/bottega-posta"
-  "$BOTTEGA" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BOTTEGA" --db="bottega=$DATI/bottega.sqlite" --mail="dir:$DATI/bottega-posta" --mail-from=bottega@example.com --quiet &
+  ok "la bottega: la sua prova, intera, contro il programma Blaise" '[ "$(BOTTEGA="$BOTTEGA" PORTA="$PORTA_BOTTEGA" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
+  mkdir -p "$DATI/bottega-posta" "$DATI/bottega-caricati"
+  # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
+  export BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova
+  "$BOTTEGA" --uploads="$DATI/bottega-caricati" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BOTTEGA" --db="bottega=$DATI/bottega.sqlite" --mail="dir:$DATI/bottega-posta" --mail-from=bottega@example.com --quiet &
   BOTTEGAIO=$!
+  unset BOTTEGA_ADMIN BOTTEGA_ADMIN_PASSWORD
   UB="http://127.0.0.1:$PORTA_BOTTEGA"
   for tentativo in $(seq 40); do curl -s -o /dev/null "$UB/stile.css" && break; sleep 0.3; done
   # 40 visitatori insieme, ognuno compra un prodotto diverso fino alla pagina di ringraziamento:
@@ -215,12 +218,40 @@ if "$HERE/examples/bottega/build.sh" > "$DATI/bottega-build.txt" 2>&1 && [ -x "$
   seq 40 | xargs -P 12 -I{} bash -c "compra {}" > "$DATI/bottega-ordini.txt"
   ok "40 visitatori insieme: a ognuno il suo ordine, 40 codici diversi" '[ "$(grep -c "^ordine BT" "$DATI/bottega-ordini.txt")" = 40 ] && [ "$(sort -u "$DATI/bottega-ordini.txt" | wc -l)" = 40 ]'
   ok "40 conferme per posta, una per cliente" '[ "$(cat "$DATI/bottega-posta"/*.eml 2>/dev/null | grep -i "^To: " | sort -u | wc -l)" = 40 ]'
+  # area riservata: 12 foto caricate insieme su 12 prodotti diversi, tre immagini di misure diverse a rotazione;
+  # a ogni prodotto la sua (la misura grande dice quale), 36 file ridotti e 12 originali, nessuno scambiato
+  BA="$DATI/b-admin"; IMMAGINI="$HERE/../tests/immagini"
+  GA="$(curl -s -c "$BA" "$UB/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+  curl -s -o /dev/null -b "$BA" -c "$BA" --data-urlencode "token=$GA" -d nome=prova -d parola=parola-solo-per-la-prova "$UB/admin/entra"
+  GA="$(curl -s -b "$BA" "$UB/admin/prodotti/1" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+  foto_di() { case $(($1 % 3)) in 0) echo "dritta.jpg image/jpeg 480x320";; 1) echo "trasparente.png image/png 400x300";; *) echo "girata.jpg image/jpeg 320x480";; esac; }
+  carica_foto() { set -- "$1" $(foto_di "$1"); curl -s -o /dev/null -w '%{http_code}\n' -b "$BA" -F "token=$GA" -F azione=foto -F "foto=@$IMMAGINI/$2;type=$3" "$UB/admin/prodotti/$1"; }
+  export -f carica_foto foto_di; export BA GA IMMAGINI
+  seq 12 | xargs -P 6 -I{} bash -c "carica_foto {}" > "$DATI/bottega-caricamenti.txt"
+  foto_giuste() { local prodotto numero attesa file
+    for prodotto in $(seq 12); do
+      numero="$(python3 -c 'import sqlite3, sys; riga = sqlite3.connect(sys.argv[1]).execute("select id from foto where prodotto_id = ?", (sys.argv[2],)).fetchall(); print(riga[0][0] if len(riga) == 1 else 0)' "$DATI/bottega.sqlite" "$prodotto")"
+      set -- $(foto_di "$prodotto"); attesa="$3"; file="$DATI/bottega-caricati/foto-$numero-grande.jpg"
+      [ -f "$file" ] && [ "$(file -b "$file" | grep -o '[0-9]\+ *x *[0-9]\+' | tail -1 | tr -d ' ')" = "$attesa" ] || return 1
+    done; }
+  ok "12 foto caricate insieme: 12 risposte 302, 36 misure e 12 originali" '[ "$(grep -c "^302$" "$DATI/bottega-caricamenti.txt")" = 12 ] && [ "$(ls "$DATI/bottega-caricati" | grep -c "^foto-[0-9]*-\(mini\|media\|grande\).jpg$")" = 36 ] && [ "$(ls "$DATI/bottega-caricati" | grep -c "^originale-foto-")" = 12 ]'
+  ok "12 foto caricate insieme: a ogni prodotto la sua" 'foto_giuste'
   if [ -r "/proc/$BOTTEGAIO/status" ]; then
     memoria_bottega() { grep VmRSS "/proc/$BOTTEGAIO/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
     # home, una categoria, una scheda, il listino, una foto disegnata, un modulo senza token (403)
     giri_bottega() { seq "$1" | xargs -P 8 -I{} sh -c "curl -s -o /dev/null $UB/; curl -s -o /dev/null '$UB/categoria/cucina?p=2'; curl -s -o /dev/null $UB/cucina/padella-in-ferro-28-cm; curl -s -o /dev/null '$UB/listino?o=prezzo'; curl -s -o /dev/null $UB/foto/3/3; curl -s -o /dev/null -d azione=aggiungi $UB/carrello"; }
     giri_bottega 500; PRIMA=$(memoria_bottega); giri_bottega 1000; DOPO=$(memoria_bottega)
     ok "bottega: la memoria non cresce in 6000 richieste (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 1500 ] && kill -0 $BOTTEGAIO'
+    # foto caricata e tolta, e le misure rifatte, tante volte: nulla resta sul disco, e in memoria non
+    # restano le immagini (una sola persa a giro sarebbero decine di MB; qualche MB nei primi giri
+    # è la base che cresce col registro, poi si ferma: misurato su 1500 giri)
+    giri_foto() { local giro; for giro in $(seq "$1"); do
+        curl -s -o /dev/null -b "$BA" -F "token=$GA" -F azione=foto -F "foto=@$IMMAGINI/dritta.jpg;type=image/jpeg" "$UB/admin/prodotti/20"
+        curl -s -o /dev/null -b "$BA" --data-urlencode "token=$GA" -d azione=rigenera "$UB/admin/prodotti/20"
+        curl -s -o /dev/null "$UB/foto/20/1/grande"
+        curl -s -o /dev/null -b "$BA" --data-urlencode "token=$GA" -d azione=togli-foto -d posizione=1 "$UB/admin/prodotti/20"; done; }
+    giri_foto 40; PRIMA=$(memoria_bottega); giri_foto 150; DOPO=$(memoria_bottega)
+    ok "bottega: 150 foto caricate, rifatte e tolte, le immagini non restano in memoria (da $PRIMA a $DOPO kB) né sul disco" '[ $((DOPO - PRIMA)) -lt 4000 ] && kill -0 $BOTTEGAIO && [ "$(ls "$DATI/bottega-caricati" | wc -l)" = 48 ]'
   fi
   kill -TERM $BOTTEGAIO 2>/dev/null; wait $BOTTEGAIO 2>/dev/null
 else

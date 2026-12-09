@@ -2,6 +2,44 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: la bottega intera (tappa 3b)
+
+- Portato il resto: prodotti con le foto caricate, categorie, utenti e ruoli, profilo, registro,
+  recupero della parola (`RecuperoDao`), sitemap e robots. Sette unità, circa 1 370 righe; in
+  `siteconfig.pas` gli indirizzi sono ora gli stessi di `examples/bottega/src/BottegaConfig.pas`.
+  Motore Blaise e `src/` non toccati: non mancava nulla.
+- **`examples/bottega/prova.sh` passa intera contro il programma Blaise: 178 verifiche su 178**,
+  al primo tentativo dopo la compilazione. `PARTI=` è sparita da `blaise/prova.sh`; la variabile
+  resta nello script ma nessuno la usa.
+- Scelte: il segnale «le foto col nome vecchio sono da cercare» (in Free Pascal
+  `InterlockedExchange` su una variabile dell'unità) sta in `adminconfig.pas` dietro il
+  `TPspLock` già creato all'avvio; l'orologio è `InstantNow().ToUnixMillis()`; i `Format` con
+  `%d` sono diventati concatenazioni; il controllo del token (64 cifre esadecimali) usa
+  `PspOnlyChars`.
+- `blaise/tools/traduci.py` ha imparato dal lavoro: variabili locali col nome di un metodo, `try`/
+  `finally` con soli `Free`, `LineEnding`, `StrToIntDef`, `Inc`; non sovrascrive più un file che
+  esiste. Rifatte per prova quattro unità: restano da correggere a mano 2, 7, 24 e 32 righe.
+- `confronta.sh`: lo scambio fra i due programmi copre tutto il sito, 283 richieste (prima 114)
+  con risposte uguali — prodotti, 13 caricamenti di foto (JPEG, PNG, WebP, CMYK, grigia,
+  progressiva, da 50 milioni di punti; GIF, WebP animata e un file di testo rifiutati) con nomi
+  e misure dei file uguali (i byte no: librerie diverse), categorie, utenti, un secondo ruolo,
+  registro, recupero della parola fino al nuovo accesso, sitemap con `--public-url`. Uguali
+  anche le due lettere (decodificate; tolto il token) e, alla fine, le 390 righe delle due basi
+  (tolte date e impronte). Il mio primo scambio non mandava la lettera di recupero (utente
+  lasciato disattivo, lettere in base64 lette senza decodificarle): se ne sono accorti i
+  controlli «due lettere» e li ho corretti nello script, non nel sito.
+- `blaise/prova.sh`: 12 foto caricate insieme su 12 prodotti, a ognuno la sua (lo dice la
+  misura), 36 file ridotti e 12 originali; 150 giri di foto caricata, rifatta, servita e tolta
+  senza file rimasti. Memoria nei giri di foto, misurata a parte su 1 500 giri: da 18,5 MB sale a
+  27,7 MB nei primi 650 giri, poi è ferma (27,7 → 27,9 MB negli ultimi 900). Non l'ho
+  dimostrato, ma la spiegazione più probabile è la base che cresce col registro (tre righe a
+  giro) fino a riempire la memoria che SQLite tiene per connessione; un'immagine persa a giro
+  sarebbero centinaia di MB. La verifica nello script ammette 4 MB.
+- Visto strada facendo, versione Free Pascal: avviata con l'ambiente sbagliato la bottega scrive
+  il messaggio giusto ed esce con 217, ma poi stampa anche due «EAccessViolation»; la versione
+  Blaise no. Annotato in `NEXT_SESSION.md`, non corretto qui.
+- 172 test Blaise, 105 Free Pascal, prova della bottega sui due interpreti Free Pascal.
+
 ## 2026-12-09 — Blaise: la prima parte della bottega (tappa 3a)
 
 - Decisione dell'utente: cominciare da una parte rappresentativa, con la bottega intera come

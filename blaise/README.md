@@ -223,7 +223,7 @@ della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
 - **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
 - **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
   `Net.Smtp`, ma senza tempi massimi affidabili).
-- **Il resto**: la seconda parte della bottega (`examples/bottega` ha catalogo, carrello, ordine, accesso e ordini dell'area riservata; mancano prodotti con le foto, categorie, utenti, registro, recupero della parola, sitemap: quegli indirizzi rispondono 404) (controller e viste ci sono: `doc/OGGETTI.md`, «Controller, intercettori e viste su Blaise», ed `examples/scheletro`; il codice Pascal di un sito si riscrive nel dialetto, viste e pagine no); `TPspDao` su altre basi; il tetto ai campi di un modulo (1 000 nella versione per
+- **Il resto**: la bottega c'è intera (`examples/bottega`: negozio e area riservata, 178 verifiche su 178 della sua `prova.sh`) (controller e viste: `doc/OGGETTI.md`, «Controller, intercettori e viste su Blaise», ed `examples/scheletro`; il codice Pascal di un sito si riscrive nel dialetto, viste e pagine no); `TPspDao` su altre basi; il tetto ai campi di un modulo (1 000 nella versione per
   Free Pascal, 413 oltre).
 
 ## File caricati

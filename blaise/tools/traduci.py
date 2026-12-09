@@ -7,22 +7,31 @@ Fa solo la parte ripetitiva: nome dell'unità e delle unità del sito in minusco
 d'apertura prima di «unit», Integer -> Int, out -> var, Db -> Db(), parentesi alle chiamate senza
 argomenti dei nomi elencati in SENZA, Db.Param -> ParamText o ParamInteger (a intuito: il
 compilatore segnala quelli sbagliati), FormatDateTime/Now -> PspFormatDateTime/PspNow(),
-Copy(X, 1, N) -> Copy(X, 0, N). SOVRASCRIVE la destinazione: non usarlo su un file già corretto.
+Copy(X, 1, N) -> Copy(X, 0, N), LineEnding -> #10, StrToIntDef -> Numero (modelbase: va nelle
+uses), Inc(X) -> X := X + 1, via i try/finally con soli Free. Non sovrascrive una destinazione
+che esiste già.
 
 Resta a mano, e il compilatore NON lo segnala sempre:
 - stringhe contate da 0: Pos(...) > 0 -> >= 0, Copy e indici, insiemi di caratteri
   (-> PspOnlyChars, PspIsDigits);
 - Format con %.2d o %.5d: Blaise ignora la precisione (-> ConZeri, EuroSemplice di modelbase);
-- StrToIntDef -> Numero (modelbase): stesse regole di Free Pascal;
-- TObjectList -> TList<T>, TStringList -> TList<String>; via try/finally con Free e i distruttori;
+- Format con %d e %s -> concatenazione con IntToStr (quello di Blaise c'è, ma meglio non fidarsi);
+- TObjectList -> TList<T>, TStringList -> TList<String>; via i distruttori;
+- GetTickCount64 -> InstantNow().ToUnixMillis() (DateUtils); una variabile globale condivisa fra
+  richieste va dietro un TPspLock creato all'avvio (adminconfig.pas);
 - VarToStr(GetSession(x)) -> SessionText(x); SetSession(x, PspText(...));
 - fpjson -> TPspJsonObject; EDatabaseError -> EPspDbError, ESqlite; InterlockedExchange -> TPspLock;
-- una variabile locale col nome di un metodo dell'elenco SENZA riceve parentesi che non vuole;
+- una proprietà senza argomenti con un nome dell'elenco SENZA (Sito().Categorie) riceve parentesi
+  che non vuole; un metodo proprio chiamato come istruzione (MostraElenco;) le vuole e non le riceve;
 - graffe dentro un commento (un indirizzo con parametri) lo chiudono: -> parentesi tonde;
 - i modelli: via le interfacce con M+, published resta; vanno dati al generatore.
 Poi: blaise/examples/bottega/build.sh, e blaise/confronta.sh per vedere se le risposte sono uguali."""
 import re, sys, os
+if len(sys.argv) != 3:
+    sys.exit(__doc__)
 src, dst = sys.argv[1], sys.argv[2]
+if os.path.exists(dst):
+    sys.exit('%s esiste già: non lo sovrascrivo (le correzioni a mano andrebbero perse)' % dst)
 s = open(src).read()
 UNITA = ['ModelBase','ProdottoModel','CategoriaModel','RigaModel','ElencoModel','SitoModel','HomeModel','SchedaModel',
  'CarrelloModel','OpzioniModel','OrdineModel','UtenteModel','BaseDao','CategoriaDao','ProdottoDao','FotoDao','CarrelloDao',
@@ -58,6 +67,39 @@ for n in SENZA:
                           lambda mm: mm.group(0) + '()', riga)
         righe.append(riga)
     s = '\n'.join(righe)
+# una variabile locale o un parametro con uno di quei nomi non è una chiamata
+for n in SENZA:
+    if re.search(r'^\s*(?:(?:procedure|function) [\w.]+\((?:.*; )?(?:const |var )?)?(?:\w+, )*%s(?:, \w+)*: \w' % n, s, re.M) \
+            and not re.search(r'^\s*function (?:\w+\.)?%s\b' % n, s, re.M):
+        s = re.sub(r'\b%s\(\)' % n, n, s)
+# try … finally con soli Free: resta il corpo (l'ARC rilascia da sé)
+def senza_try(testo):
+    righe = testo.split('\n')
+    while True:
+        fatto = False
+        for inizio, riga in enumerate(righe):
+            trovato = re.match(r'^(\s*)try\s*$', riga)
+            if not trovato:
+                continue
+            rientro = trovato.group(1)
+            if rientro + 'finally' not in righe[inizio + 1:]:
+                continue
+            mezzo = righe.index(rientro + 'finally', inizio + 1)
+            if rientro + 'end;' not in righe[mezzo + 1:]:
+                continue
+            fine = righe.index(rientro + 'end;', mezzo + 1)
+            if any(altra.strip() and not altra.startswith(rientro + ' ') for altra in righe[inizio + 1:mezzo]) \
+                    or not all(re.match(r'^\s*[\w().]+\.Free;$', altra) for altra in righe[mezzo + 1:fine]):
+                continue
+            righe = righe[:inizio] + [altra[2:] if altra.startswith('  ') else altra for altra in righe[inizio + 1:mezzo]] + righe[fine + 1:]
+            fatto = True
+            break
+        if not fatto:
+            return '\n'.join(righe)
+s = senza_try(s)
+s = re.sub(r'\bLineEnding\b', '#10', s)
+s = re.sub(r'\bStrToIntDef\(', 'Numero(', s)
+s = re.sub(r'\bInc\((\w+)\)', r'\1 := \1 + 1', s)
 # i parametri: testo se l'espressione sembra un testo, altrimenti intero (il compilatore dice il resto)
 def param(mm):
     nome, espr = mm.group(1), mm.group(2)

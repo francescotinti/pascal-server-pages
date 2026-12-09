@@ -230,12 +230,13 @@ allineate. Che cosa cambia scrivendoli:
 | Dialetto | | parentesi nelle chiamate senza argomenti, `Int`, `Float64`, niente `Free` |
 
 **Portare un'unità di un sito**: `blaise/tools/traduci.py SORGENTE DESTINAZIONE` fa la parte ripetitiva
-(parentesi, `Db()`, `Int`, parametri per tipo); in testa allo script c'è l'elenco di ciò che resta a mano e che
+(parentesi, `Db()`, `Int`, parametri per tipo, `try`/`finally` con soli `Free`); non sovrascrive un file che c'è già; in testa allo script c'è l'elenco di ciò che resta a mano e che
 il compilatore non sempre segnala (stringhe da 0, `Format('%.2d')` che Blaise sbaglia in silenzio,
 `StrToIntDef`, liste, sessione). Poi si confrontano le risposte dei due programmi (`blaise/confronta.sh`).
 
-Un sito intero: `blaise/examples/bottega/` è la prima parte di `examples/bottega` (catalogo, carrello,
-ordine, accesso e ordini dell'area riservata), con le stesse viste e la stessa `global.psp`.
+Un sito intero: `blaise/examples/bottega/` è `examples/bottega` (negozio e area riservata) con le stesse
+viste e la stessa `global.psp`. Una variabile condivisa fra richieste (lì: «le foto vecchie sono da
+cercare») sta dietro un `TPspLock` creato all'avvio, non in una variabile del controller.
 
 Esempio completo: `blaise/examples/scheletro/` (il suo `build.sh`: generatore sui modelli, poi il programma);
 si prova con `SCHELETRO=~/.cache/psp/build/blaise-scheletro/scheletro examples/scheletro/prova.sh`.

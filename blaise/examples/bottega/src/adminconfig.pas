@@ -21,6 +21,10 @@ function AdminResetDue: Boolean;
 { Un'impronta che non corrisponde a nessuna parola nota: l'accesso la controlla quando il nome
   non esiste, così la risposta impiega lo stesso tempo e non dice se il nome c'è. }
 function ImprontaFinta: string;
+{ Le foto col nome vecchio si cercano una volta per avvio: vero per una sola fra più richieste
+  insieme, finché la ricerca è da fare. Chi non riesce a finirla la rimette. }
+function PrendiRicercaFotoVecchie: Boolean;
+procedure RimettiRicercaFotoVecchie;
 
 implementation
 
@@ -32,6 +36,8 @@ var
   { vero finché il ripristino chiesto dall'ambiente è da fare; lo protegge ResetLock }
   ResetPending: Boolean = False;
   ResetLock: TPspLock;
+  { vero finché le foto col nome vecchio non sono state cercate; lo protegge lo stesso ResetLock }
+  FotoVecchieDaCercare: Boolean = True;
 
 procedure LoadAdminFromEnvironment;
 var
@@ -62,6 +68,21 @@ begin
   ResetLock.Lock();
   Result := ResetPending;
   ResetPending := False;
+  ResetLock.Unlock();
+end;
+
+function PrendiRicercaFotoVecchie: Boolean;
+begin
+  ResetLock.Lock();
+  Result := FotoVecchieDaCercare;
+  FotoVecchieDaCercare := False;
+  ResetLock.Unlock();
+end;
+
+procedure RimettiRicercaFotoVecchie;
+begin
+  ResetLock.Lock();
+  FotoVecchieDaCercare := True;
   ResetLock.Unlock();
 end;
 

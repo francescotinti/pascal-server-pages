@@ -5,7 +5,7 @@
 # fanno sempre: prodotti (prodotti, foto e categorie dall'amministrazione), utenti (utenti, ruoli e
 # registro: vuole anche prodotti), riavvii (ripristino dell'amministratore, sitemap, recupero della
 # parola). Senza PARTI si fanno tutti; PARTI= nessuno (per un programma che ha solo la prima parte:
-# la versione per Blaise, blaise/examples/bottega).
+# serve mentre si porta un sito altrove; oggi nessuno la usa).
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"
 PORTA="${PORTA:-8898}"

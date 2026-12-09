@@ -5,15 +5,8 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). L'emporio
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
+   La bottega c'è intera (`blaise/examples/bottega`: codice del sito in due copie da tenere allineate).
    Prossimi passi, in ordine:
-   - **tappa 3b** (piano a sé; deciso dall'utente: l'obiettivo è la bottega intera): il resto
-     dell'area riservata in `blaise/examples/bottega` — prodotti con le foto caricate
-     (`AdminProdottiController`: `GetTickCount64` → `InstantNow().ToUnixMillis()`,
-     `InterlockedExchange` → `TPspLock`), categorie, utenti e ruoli, registro, recupero della
-     parola (`RecuperoDao`), sitemap e robots. Si parte da `blaise/tools/traduci.py`; i DAO sono
-     già interi. Alla fine `PARTI=` sparisce da `blaise/prova.sh` (la `prova.sh` della bottega
-     intera contro Blaise), il confronto non salta più `sitemap.xml`, e in `siteconfig.pas` si
-     tolgono i quattro indirizzi provvisori verso `TNonTrovataController`;
    - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
@@ -22,6 +15,11 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    `~/.cache/psp/perdita`; quando i tempi massimi saranno corretti, rimetterli in `psphttp`
    (`PspDefaultReadTimeoutMs`). Fino ad allora il server Blaise non chiude le connessioni ferme: davanti
    va **sempre** un proxy con i suoi tempi massimi (nginx), anche in prova su una macchina esposta.
+   **Da decidere** (piccolo, versione Free Pascal): la bottega avviata con l'ambiente sbagliato
+   (`BOTTEGA_ADMIN_RESET=1` da solo, parola corta) scrive il messaggio giusto ed esce con 217, ma
+   dopo il messaggio stampa anche due «EAccessViolation» (l'eccezione parte prima che il server
+   esista); la versione Blaise scrive solo il messaggio. Si sistema prendendo l'eccezione in
+   `examples/bottega/src/bottega.pas` e uscendo con `Halt(1)`.
    **Da decidere**: nella CI del 2026-12-09 la verifica «300 messaggi insieme, nessuno perso» di
    `blaise/prova.sh` è fallita una volta (passata rilanciando; prima volta in dodici esecuzioni).
    Con 30 scritture SQLite insieme su una macchina lenta una può aspettare più dei 2 secondi di
