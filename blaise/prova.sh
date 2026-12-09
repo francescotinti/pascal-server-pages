@@ -65,6 +65,32 @@ fi
 python3 "$HERE/protocollo.py" "$PORTA"; ERRORI=$((ERRORI + $?))
 ok "dopo le richieste malformate il server risponde ancora" '[ "$(stato index.psp)" = 200 ]'
 
+# registro delle richieste e arresto ordinato, su un sito di due pagine con una pagina lenta
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+ESITO=$?; ok "SIGTERM a riposo: il server esce con 0" '[ $ESITO = 0 ]'
+mkdir -p "$DATI/lento"
+echo 'ciao' > "$DATI/lento/index.psp"
+echo '<%! var Giro, Somma: Integer; %><% for Giro := 1 to 3000000 do Somma := Somma + Giro mod 7; %>fine <%= Somma %>' > "$DATI/lento/lenta.psp"
+echo '<%! var Zero: Integer; %><% Zero := 0; Zero := 10 div Zero; %>' > "$DATI/lento/rotta.psp"
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --quiet --log="$DATI/registro.txt" > "$DATI/uscita.txt" 2>&1 &
+SERVER=$!
+for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done
+curl -s -o /dev/null "$U/rotta.psp"; curl -s -o /dev/null -d 'a=1' "$U/manca.psp?x=1"
+ok "registro: una riga per richiesta, con indirizzo, metodo, stato e durata" 'grep -q -E "^[0-9-]{10}T[0-9:]{8} 127\.0\.0\.1 GET 200 [0-9]+ms /index\.psp$" "$DATI/registro.txt" && grep -q -E " POST 404 [0-9]+ms /manca\.psp$" "$DATI/registro.txt"'
+ok "registro: l errore di una pagina sta nel registro, non sull uscita" 'grep -q -E " GET 500 [0-9]+ms /rotta\.psp \"rotta\.psp\(1,[0-9]+\): errore di esecuzione" "$DATI/registro.txt" && ! grep -q rotta "$DATI/uscita.txt"'
+(curl -s -m 20 "$U/lenta.psp" > "$DATI/lenta.txt") &
+RICHIESTA=$!
+sleep 0.3
+kill -TERM $SERVER
+sleep 0.2
+ok "arresto ordinato: dopo SIGTERM non si accettano connessioni nuove" '[ "$(curl -s -m 3 -o /dev/null -w "%{http_code}" "$U/index.psp")" = 000 ]'
+( sleep 15; kill -9 $SERVER 2>/dev/null ) &
+GUARDIA=$!
+wait $SERVER; ESITO=$?
+kill $GUARDIA 2>/dev/null
+wait $RICHIESTA
+ok "arresto ordinato: la richiesta in corso finisce e il programma esce con 0" '[ $ESITO = 0 ] && grep -q "^fine [0-9]" "$DATI/lenta.txt" && grep -q " GET 200 [0-9]*ms /lenta.psp$" "$DATI/registro.txt"'
+
 # un sito intero: l'acquisto di prova dell'emporio (examples/emporio), le stesse verifiche che passa
 # sul server per Free Pascal: global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null

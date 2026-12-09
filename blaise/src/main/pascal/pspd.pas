@@ -162,6 +162,7 @@ begin
   end;
   if not Flag('quiet') then
     WriteLn('pspd (Blaise): http://127.0.0.1:' + IntToStr(Port) + '/  radice ' + GHandler.Root);
+  PspInstallStopSignals();
   SpawnFiber(@ServerFiber, nil);
   RunSchedulerMC(Threads);
 end.

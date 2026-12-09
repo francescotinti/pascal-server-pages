@@ -23,6 +23,8 @@ const
   PspAcceptPulseMs = 20;
   { Quante fibre ferme si tengono pronte per le prossime connessioni: vedi WorkerFiber. }
   PspMaxIdleFibers = 256;
+  { quanto si aspettano le richieste in corso prima di chiudere, all'arresto }
+  PspDrainSeconds = 10;
   { Risposte di NextConnection quando non c'è una connessione da servire. }
   PspWaitForConnection = -1;
   PspLeavePool = -2;
@@ -81,6 +83,9 @@ type
   TPspHttpConnections = class(IConnHandler)
   private
     FApp: IPspHttpHandler;
+    FActive: Int;
+    FActiveLock: TPspLock;
+    procedure CountActive(Change: Int);
     function ReadHead(AConn: TTcpConn; out Head: string): Int;
   public
     MaxBodyBytes: Int;
@@ -89,6 +94,8 @@ type
     procedure Handle(AConn: TTcpConn);
     { Come Handle, sapendo da dove arriva la connessione. }
     procedure HandleFrom(AConn: TTcpConn; const RemoteAddress: string);
+    { Quante richieste sono in corso (lette le intestazioni, risposta non ancora scritta). }
+    function ActiveRequests: Int;
   end;
 
   { Ascolta su 127.0.0.1 e dà ogni connessione a una fibra sua. Al posto di TTcpServer della
@@ -110,9 +117,15 @@ type
     constructor Create(Connections: TPspHttpConnections);
     { Falso se la porta non è disponibile. }
     function Start(Port: Int): Boolean;
-    { Il ciclo di accettazione: va chiamato da dentro una fibra e non torna. }
+    { Il ciclo di accettazione: va chiamato da dentro una fibra e non torna. Quando arriva un
+      segnale d'arresto (PspInstallStopSignals) si smette di accettare, si aspettano le richieste
+      in corso fino a PspDrainSeconds e il programma finisce con esito 0. }
     procedure Serve;
   end;
+
+{ Arresto ordinato: SIGTERM e SIGINT alzano una bandiera che il ciclo di accettazione guarda. }
+procedure PspInstallStopSignals;
+function PspStopRequested: Boolean;
 
 { Legge riga di richiesta e intestazioni (Head arriva senza la riga vuota finale). 0 se va bene,
   altrimenti il codice HTTP con cui rifiutare. ContentLength è -1 se non c'è corpo dichiarato. }
@@ -506,6 +519,8 @@ end;
 constructor TPspHttpConnections.Create(App: IPspHttpHandler);
 begin
   inherited Create();
+  FActive := 0;
+  FActiveLock := TPspLock.Create();
   FApp := App;
   MaxBodyBytes := PspDefaultMaxBodyBytes;
   ReadTimeoutMs := PspDefaultReadTimeoutMs;
@@ -546,6 +561,20 @@ begin
     if Length(Collected) > PspMaxHeadBytes then
       Exit(431);
   end;
+end;
+
+procedure TPspHttpConnections.CountActive(Change: Int);
+begin
+  FActiveLock.Lock();
+  FActive := FActive + Change;
+  FActiveLock.Unlock();
+end;
+
+function TPspHttpConnections.ActiveRequests: Int;
+begin
+  FActiveLock.Lock();
+  Result := FActive;
+  FActiveLock.Unlock();
 end;
 
 procedure TPspHttpConnections.Handle(AConn: TTcpConn);
@@ -590,20 +619,50 @@ begin
       AConn.Write(PspBuildResponse(Response, False, True));
       Break;
     end;
-    KeepAlive := PspKeepsAlive(Request);
+    KeepAlive := PspKeepsAlive(Request) and not PspStopRequested();
+    CountActive(1);
     try
-      FApp.Handle(Request, Response);
-    except
-      on E: Exception do
-      begin
-        Response := TPspHttpResponse.Create();
-        Response.SetText(500, 'text/plain; charset=utf-8', '500 Internal Server Error');
-        KeepAlive := False;
+      try
+        FApp.Handle(Request, Response);
+      except
+        on E: Exception do
+        begin
+          Response := TPspHttpResponse.Create();
+          Response.SetText(500, 'text/plain; charset=utf-8', '500 Internal Server Error');
+          KeepAlive := False;
+        end;
       end;
+      if not AConn.Write(PspBuildResponse(Response, KeepAlive, Request.Method <> 'HEAD')) then
+        KeepAlive := False;
+    finally
+      CountActive(-1);
     end;
-    if not AConn.Write(PspBuildResponse(Response, KeepAlive, Request.Method <> 'HEAD')) then
-      Break;
   end;
+end;
+
+function c_close(Fd: Int32): Int32; external name 'close';
+function shutdown(Fd, How: Int32): Int32; external name 'shutdown';
+function c_signal(Number: Int32; Handler: Pointer): Pointer; external name 'signal';
+
+var
+  GStopSignal: Int32;
+
+{ Gira dentro il gestore del segnale: può solo scrivere la bandiera. }
+procedure OnStopSignal(Number: Int32);
+begin
+  GStopSignal := 1;
+end;
+
+procedure PspInstallStopSignals;
+begin
+  GStopSignal := 0;
+  c_signal(15, Pointer(@OnStopSignal));
+  c_signal(2, Pointer(@OnStopSignal));
+end;
+
+function PspStopRequested: Boolean;
+begin
+  Result := GStopSignal <> 0;
 end;
 
 function getpeername(Fd: Int32; Address, AddressLength: Pointer): Int32; external name 'getpeername';
@@ -746,13 +805,24 @@ end;
 procedure PulseFiber(Arg: Pointer);
 var
   Listener: TPspHttpListener;
+  Waited: Int;
 begin
   Listener := TPspHttpListener(Arg);
-  while True do
+  while not PspStopRequested() do
   begin
     FiberSleep(PspAcceptPulseMs);
     FiberResume(Listener.FAcceptTask);
   end;
+  { Arresto ordinato. Si smette d'ascoltare (chi arriva ora viene rifiutato dal sistema e il proxy
+    lo manda altrove), si aspettano le richieste in corso, poi il programma finisce con esito 0. }
+  shutdown(Int32(Listener.FListenFd), 2);
+  Waited := 0;
+  while (Listener.FConnections.ActiveRequests() > 0) and (Waited < PspDrainSeconds * 20) do
+  begin
+    FiberSleep(50);
+    Inc(Waited);
+  end;
+  Halt(0);
 end;
 
 procedure TPspHttpListener.Serve;
@@ -766,6 +836,14 @@ begin
   while True do
   begin
     Fd := FiberAccept(FListenFd);
+    if PspStopRequested() then
+    begin
+      { arresto in corso (lo conduce PulseFiber): ciò che arriva adesso non si serve }
+      if Fd >= 0 then
+        c_close(Int32(Fd));
+      FiberSleep(50);
+      Continue;
+    end;
     if Fd < 0 then
     begin
       { connessione caduta prima d'essere accettata, o descrittori finiti: si riprova, con una
