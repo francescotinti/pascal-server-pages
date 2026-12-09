@@ -6,17 +6,17 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    Prossimi passi, in ordine:
-   - **tappa 3** (piano a sé): la bottega intera, con la sua `prova.sh`. Controller, intercettori,
-     viste, modulo, tabella, DAO e JSON ci sono (`blaise/examples/scheletro`, `doc/OGGETTI.md`).
-     **Da decidere prima con l'utente**: il codice Pascal di un sito su Blaise si riscrive a mano
-     (solo viste e pagine restano uguali), quindi la bottega sarebbero due copie da tenere allineate:
-     circa 28 controller, 10 DAO, 12 modelli. Alternative da valutare nel piano: copia intera, una
-     parte rappresentativa (catalogo, carrello, ordine, un pezzo dell'area riservata), o uno strato
-     comune che riduca le differenze (`Db.Param`, JSON). Da guardare lì anche: gli oggetti condivisi
-     su Blaise non vedono la pagina (la bottega non ne ha), `TPspDao` solo su SQLite;
+   - **tappa 3b** (piano a sé; deciso dall'utente: l'obiettivo è la bottega intera): il resto
+     dell'area riservata in `blaise/examples/bottega` — prodotti con le foto caricate
+     (`AdminProdottiController`: `GetTickCount64` → `InstantNow().ToUnixMillis()`,
+     `InterlockedExchange` → `TPspLock`), categorie, utenti e ruoli, registro, recupero della
+     parola (`RecuperoDao`), sitemap e robots. Si parte da `blaise/tools/traduci.py`; i DAO sono
+     già interi. Alla fine `PARTI=` sparisce da `blaise/prova.sh` (la `prova.sh` della bottega
+     intera contro Blaise), il confronto non salta più `sitemap.xml`, e in `siteconfig.pas` si
+     tolgono i quattro indirizzi provvisori verso `TNonTrovataController`;
    - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
-   in `blaise/README.md` (caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
+   in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
    memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
    `case` su una funzione, `ListDirectory`), con i programmi di riproduzione di
    `~/.cache/psp/perdita`; quando i tempi massimi saranno corretti, rimetterli in `psphttp`

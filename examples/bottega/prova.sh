@@ -1,6 +1,11 @@
 #!/bin/bash
 # Prova la bottega dall'inizio alla fine di un acquisto, su una base nuova. Esce con 0 se tutto torna.
 # Uso: prova.sh        BOTTEGA=/percorso/bottega per provare un altro programma, PORTA=N per un'altra porta.
+# PARTI sceglie i gruppi di verifiche oltre a negozio, accesso, ordini e limite ai tentativi, che si
+# fanno sempre: prodotti (prodotti, foto e categorie dall'amministrazione), utenti (utenti, ruoli e
+# registro: vuole anche prodotti), riavvii (ripristino dell'amministratore, sitemap, recupero della
+# parola). Senza PARTI si fanno tutti; PARTI= nessuno (per un programma che ha solo la prima parte:
+# la versione per Blaise, blaise/examples/bottega).
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"
 PORTA="${PORTA:-8898}"
@@ -14,6 +19,8 @@ trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' E
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
 
 ERRORI=0
+PARTI="${PARTI-prodotti utenti riavvii}"
+parte() { case " $PARTI " in *" $1 "*) return 0;; esac; return 1; }
 J="$DIR/biscotti"; J2="$DIR/biscotti2"
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; ERRORI=$((ERRORI + 1)); fi; }
 pagina() { curl -s -b "$J" -c "$J" "$U/$1"; }
@@ -131,6 +138,7 @@ ok "ordine: dettaglio" 'pagina "admin/ordini/$CODICE" | grep -q "<option selecte
 ok "ordine: stato cambiato" '[ "$(invia "admin/ordini/$CODICE" stato=spedito)" = "302 $U/admin/ordini/$CODICE" ] && pagina "admin/ordini/$CODICE" | grep -q "<option selected>spedito</option>"'
 ok "ordine: stato inventato rifiutato" 'invia "admin/ordini/$CODICE" stato=regalato > /dev/null; pagina "admin/ordini/$CODICE" | grep -q "<option selected>spedito</option>"'
 ok "ordine inesistente: 404" '[ "$(stato admin/ordini/BT0000-99999)" = 404 ]'
+if parte prodotti; then
 ok "prodotti: tabella con le azioni" '[ "$(pagina admin/prodotti | conta ">Modifica</a>")" = 20 ]'
 ok "prodotto: il modulo ha i valori attuali" 'pagina admin/prodotti/2 | grep -q "name=\"prezzo\" value=\"34,00\""'
 ok "prodotto: prezzo sbagliato rifiutato" 'invia admin/prodotti/2 nome=Tagliere prezzo=tanto giacenza=5 > /dev/null; grep -q "Scrivi un prezzo" "$DIR/risposta"'
@@ -200,10 +208,12 @@ ok "categoria: piena non si toglie, vuota sì" 'invia admin/categorie/5 azione=t
 TAGLIERE="$(pagina cucina/tagliere-in-ulivo | grep -o 'name="id" value="[0-9]*"' | head -1 | cut -d'"' -f4)"
 ok "prodotto già venduto: tolto dalla vendita, l ordine resta intero" '[ "$(salva "$TAGLIERE" in_vendita=)" = "302 $U/admin/prodotti/$TAGLIERE" ] && [ "$(stato cucina/tagliere-in-ulivo)" = 404 ] && ! pagina "listino?o=nome&d=giu" | grep -q "Tagliere in ulivo" && ! pagina "listino?o=nome&d=giu&p=2" | grep -q "Tagliere in ulivo" && pagina "admin/ordini/$CODICE" | grep -q "Tagliere in ulivo" && pagina "admin/ordini/$CODICE" | grep -q "38,70"; salva "$TAGLIERE" in_vendita=1 > /dev/null; [ "$(stato cucina/tagliere-in-ulivo)" = 200 ]'
 salva "$NP" in_vendita= > /dev/null
+fi
 ok "senza token niente modifiche" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d stato=annullato "$U/admin/ordini/$CODICE")" = 403 ]'
 ok "un altro visitatore non entra" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
 ok "uscita: l area torna chiusa" '[ "$(invia admin/esci)" = "302 $U/" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
 
+if parte utenti; then
 # --- utenti e ruoli: il primo amministratore viene dall'ambiente, gli altri li crea lui
 come() { local J="$1" TOKEN="$TOKEN2"; shift; "$@"; }     # la stessa cosa, dall'altro browser
 vai() { curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/$1"; }
@@ -239,6 +249,7 @@ ok "registro: a pagine, dal più recente" 'pagina admin/registro | grep -q "rel=
 ok "registro: solo l amministratore lo legge, nessuno lo scrive" '[ "$(come "$J2" stato admin/registro)" = 403 ] && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/registro\"" && pagina admin/ordini | grep -q "href=\"admin/registro\"" && [ "$(invia admin/registro azione=svuota | cut -d" " -f1)" = 405 ]'
 come "$J2" invia admin/esci > /dev/null
 invia admin/esci > /dev/null
+fi
 
 # --- troppi tentativi d'accesso: dopo cinque sbagliati non si prova più, nemmeno con la parola giusta
 nuovotoken admin/entra
@@ -248,6 +259,7 @@ ok "il sesto è fermato: 429 con Retry-After" '[ "$(invia admin/entra nome=prova
 ok "fermato anche con la parola giusta, e da un altro browser" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "429 " ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" --data-urlencode "token=$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o "name=\"token\" value=\"[0-9a-f]*\"" | head -1 | cut -d\" -f4)" -d nome=prova -d parola=parola-solo-per-la-prova "$U/admin/entra")" = 429 ]'
 ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
 
+if parte riavvii; then
 # --- parola dimenticata: un riavvio con BOTTEGA_ADMIN_RESET=1 ripristina l'amministratore, sulla stessa base
 riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; local PUBBLICO=""; for c in "$@"; do case "$c" in PUBBLICO=*) PUBBLICO="${c#PUBBLICO=}";; esac; done
   env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
@@ -311,6 +323,8 @@ rm -f "$J2"; TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'nam
 ok "profilo: cambiando la parola si resta dentro, gli altri browser escono" '[ "$(come "$J2" invia admin/entra nome=prova parola=parola-recuperata-1)" = "302 $U/admin/ordini" ] && [ "$(invia admin/profilo attuale=parola-recuperata-1 nuova=parola-dal-profilo ripeti=parola-dal-profilo)" = "302 $U/admin/profilo" ] && [ "$(stato admin/profilo)" = 200 ] && [ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
 ok "recupero: per indirizzo di posta; un collegamento scaduto non vale" '[ "$(invia admin/recupera chi=prova@example.com)" = "302 $U/admin/entra" ] && [ "$(lettere)" = "$((PRIMA + 2))" ] && SECONDO="$(lettera | grep -o "admin/reimposta/[0-9a-f]*")" && [ "$(stato "$SECONDO")" = 200 ] && scadi && [ "$(stato "$SECONDO")" = 404 ]'
 ok "recupero: troppe richieste: 429" '[ "$(invia admin/recupera chi=prova)" = "302 $U/admin/entra" ] && [ "$(invia admin/recupera chi=prova | cut -d" " -f1)" = 429 ] && grep -q "Troppe richieste" "$DIR/risposta"'
+
+fi
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI

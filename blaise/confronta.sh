@@ -505,6 +505,143 @@ else
   echo "FAIL manca un programma scheletro ($SCHELETRO_FPC: examples/scheletro/build.sh; $SCHELETRO_BLAISE: blaise/examples/scheletro/build.sh)"; ERRORI=$((ERRORI + 1))
 fi
 
+# ---- un sito intero con controller e viste: i due programmi «bottega» (examples/bottega e
+# blaise/examples/bottega, che ne ha la prima parte) sulle stesse viste e la stessa global.psp ----
+BOTTEGA_FPC="${BOTTEGA:-$(dirname "$PSPD_FPC")/bottega}"
+BOTTEGA_BLAISE="${BOTTEGA_BLAISE:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
+if [ -x "$BOTTEGA_FPC" ] && [ -x "$BOTTEGA_BLAISE" ] && declare -F giro > /dev/null; then
+  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+  SITO="$HERE/../examples/bottega"
+  mkdir -p "$LAVORO/bottega-posta-fpc" "$LAVORO/bottega-posta-blaise" "$LAVORO/bottega-caricati-fpc" "$LAVORO/bottega-caricati-blaise"
+  # l'amministratore del confronto: nome e parola valgono solo per questi due server
+  export BOTTEGA_ADMIN=confronto BOTTEGA_ADMIN_PASSWORD=parola-solo-per-il-confronto
+  "$BOTTEGA_FPC" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_FPC" --db="bottega=$LAVORO/bottega-fpc.sqlite" \
+    --mail="dir:$LAVORO/bottega-posta-fpc" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati-fpc" --quiet > "$LAVORO/fpc.log" 2>&1 &
+  SERVER_FPC=$!
+  "$BOTTEGA_BLAISE" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BLAISE" --db="bottega=$LAVORO/bottega-blaise.sqlite" \
+    --mail="dir:$LAVORO/bottega-posta-blaise" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati-blaise" --quiet > "$LAVORO/blaise.log" 2>&1 &
+  SERVER_BLAISE=$!
+  unset BOTTEGA_ADMIN BOTTEGA_ADMIN_PASSWORD
+  for porta in $PORTA_FPC $PORTA_BLAISE; do
+    for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$porta/stile.css" && break; sleep 0.3; done
+  done
+  # il token dei moduli com'è scritto in una pagina
+  gettone_da() { curl -s -b "$LAVORO/barattolo-$1" -c "$LAVORO/barattolo-$1" "http://127.0.0.1:$1/$2" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4; }
+  # invio PORTA INDIRIZZO campo=valore…: un modulo col token in vigore
+  invio() { local porta="$1" indirizzo="$2" campi=() campo; shift 2
+    for campo in "$@"; do campi+=(--data-urlencode "$campo"); done
+    giro "$porta" "$indirizzo" --data-urlencode "token=$GETTONE" "${campi[@]}"; }
+  scambio_bottega() {
+    local porta="$1" indirizzo codice
+    rm -f "$LAVORO/barattolo-$porta"
+    # catalogo: home, categorie a pagine e ordinate, schede coi tre indirizzi, listino, foto disegnate
+    for indirizzo in '' 'categoria/cucina' 'categoria/cucina?o=prezzo&p=2' 'categoria/cucina?o=prezzo-giu' 'categoria/giardino?o=nome' \
+        'categoria/cucina?o=boh&p=99' 'categoria/cucina?p=-3' 'categoria/nessuna' 'cucina/padella-in-ferro-28-cm' \
+        'cucina/padella-in-ferro-28-cm?foto=3' 'cucina/padella-in-ferro-28-cm?foto=77' 'prodotto/1' 'prodotto/1?foto=2' \
+        'prodotto/padella-in-ferro-28-cm' 'prodotto/99999' 'prodotto/0' 'prodotto/-4' 'prodotto/%2B5' 'prodotto/%241F' 'prodotto/%205' \
+        'prodotto/12345678901' 'giardino/padella-in-ferro-28-cm' 'cucina/nessuno' 'listino' 'listino?o=prezzo&d=giu&p=2' \
+        'listino?o=categoria' 'listino?o=giacenza&d=giu' 'listino?o=boh&p=99' 'foto/1/1' 'foto/1/2' 'foto/1/3' 'foto/1/4' 'foto/1/9' \
+        'foto/7/3' 'foto/23/3' 'foto/41/4' 'foto/1/1/mini' 'foto/99999/1' 'foto/abc/1' 'global.psp' 'home.psp' 'before.psp' \
+        'parti/testa.inc' 'boh' 'uno/due/tre' 'sitemap.xml'; do
+      giro "$porta" "$indirizzo"
+    done
+    giro "$porta" 'stile.css' -o /dev/null
+    giro "$porta" 'bottega.js' -o /dev/null
+    giro "$porta" '' -X PUT
+    giro "$porta" 'carrello' -X DELETE
+    giro "$porta" '' -I -o /dev/null
+    giro "$porta" 'boh' -X POST
+    # carrello: dal modulo e da JavaScript
+    giro "$porta" 'carrello'
+    giro "$porta" 'carrello' -d azione=aggiungi -d id=1
+    giro "$porta" 'api/carrello' -d id=1
+    GETTONE="$(gettone_da "$porta" cucina/padella-in-ferro-28-cm)"
+    invio "$porta" carrello azione=aggiungi id=1 quanti=2
+    invio "$porta" carrello azione=aggiungi id=3 quanti=999
+    giro "$porta" 'carrello'
+    giro "$porta" 'carrello'
+    invio "$porta" carrello azione=cambia id=1 quanti=1
+    invio "$porta" carrello azione=cambia id=3 quanti=-2
+    invio "$porta" carrello azione=aggiungi id=99999
+    giro "$porta" 'carrello'
+    invio "$porta" carrello azione=togli id=1
+    invio "$porta" carrello azione=boh id=1
+    invio "$porta" api/carrello id=2 quanti=3
+    invio "$porta" api/carrello id=2
+    invio "$porta" api/carrello id=abc quanti=1
+    invio "$porta" api/carrello id=5 quanti=100000
+    giro "$porta" 'carrello'
+    giro "$porta" ''
+    # i dati del cliente: sbagliati, poi giusti
+    giro "$porta" 'conferma'
+    giro "$porta" 'checkout'
+    invio "$porta" checkout
+    invio "$porta" checkout nome=Anna cognome=Bianchi email=non-valida indirizzo='Via Roma 1' citta=Torino paese=IT cap=1012 provincia=t
+    invio "$porta" checkout nome=Anna cognome=Bianchi email=anna@example.com indirizzo='Via Roma 1' citta=Torino paese=XX cap=10121
+    invio "$porta" checkout nome=Anna cognome=Bianchi email=anna@example.com indirizzo='Via Roma 1' citta=Parigi paese=FR cap=75001-ABCDEFGH
+    invio "$porta" checkout nome='Anna <b>' cognome='Bianchi & "figli"' email=anna@example.com telefono='011 555' indirizzo='Via Roma 1' \
+      citta=Palermo paese=IT cap=90100 provincia=pa note='Suonare due volte'
+    giro "$porta" 'checkout'
+    giro "$porta" 'conferma'
+    invio "$porta" conferma
+    invio "$porta" conferma sped=inventata modo=carta
+    invio "$porta" conferma sped=ritiro modo=contrassegno
+    invio "$porta" conferma sped=standard modo=contrassegno
+    codice="$(grep -i '^location:' "$LAVORO/giro.head" | tr -d '\r' | sed 's|.*/grazie/||')"
+    giro "$porta" "grazie/$codice"
+    giro "$porta" 'grazie/BT0000-00000'
+    giro "$porta" 'carrello'
+    giro "$porta" 'checkout'
+    giro "$porta" 'conferma'
+    giro "$porta" 'listino?o=giacenza'
+    # un altro visitatore non vede quell'ordine
+    curl -s -o /dev/null -w "altro visitatore: %{http_code}\n" "http://127.0.0.1:$porta/grazie/$codice"
+    # area riservata: guardia, accesso, ordini
+    for indirizzo in 'admin' 'admin/ordini' 'admin/prodotti/2' 'admin/boh' 'administrator' 'admin/entra'; do giro "$porta" "$indirizzo"; done
+    GETTONE="$(gettone_da "$porta" admin/entra)"
+    invio "$porta" admin/entra nome=confronto parola=sbagliata
+    invio "$porta" admin/entra nome=nessuno parola=parola-solo-per-il-confronto
+    invio "$porta" admin/entra nome=' Confronto ' parola=parola-solo-per-il-confronto
+    GETTONE="$(gettone_da "$porta" admin/ordini)"
+    for indirizzo in 'admin/entra' 'admin/ordini' 'admin/ordini?o=totale&d=giu' 'admin/ordini?o=codice' 'admin/ordini?o=stato&p=9' \
+        "admin/ordini/$codice" 'admin/ordini/BT0000-99999'; do giro "$porta" "$indirizzo"; done
+    giro "$porta" "admin/ordini/$codice" -d stato=annullato
+    invio "$porta" "admin/ordini/$codice" stato=spedito
+    invio "$porta" "admin/ordini/$codice" stato=regalato
+    invio "$porta" 'admin/ordini/BT0000-99999' stato=spedito
+    giro "$porta" "admin/ordini/$codice"
+    giro "$porta" 'admin/ordini' -X PUT
+    invio "$porta" admin/esci
+    giro "$porta" 'admin/ordini'
+    giro "$porta" ''
+  }
+  scambio_bottega "$PORTA_FPC" > "$LAVORO/bottega-fpc.txt"
+  scambio_bottega "$PORTA_BLAISE" > "$LAVORO/bottega-blaise.txt"
+  # sitemap.xml non è ancora portata: è l'unica risposta che può essere diversa, e si toglie dal confronto
+  for nome in fpc blaise; do
+    awk '/^--- \/sitemap.xml /{salta=1; next} /^--- /{salta=0} !salta' "$LAVORO/bottega-$nome.txt" > "$LAVORO/bottega-$nome.pulito"
+    for messaggio in "$LAVORO/bottega-posta-$nome"/*.eml; do
+      [ -f "$messaggio" ] && grep -v -i -E '^(date|message-id):' "$messaggio" | tr -d '\r' | tr '\n' '|'; echo
+    done | sort > "$LAVORO/bottega-posta-$nome.txt"
+  done
+  if grep -q 'stato: 301' "$LAVORO/bottega-fpc.txt" && grep -q 'stato: 403' "$LAVORO/bottega-fpc.txt" && grep -q 'stato: 401' "$LAVORO/bottega-fpc.txt" \
+      && grep -q 'stato: 405' "$LAVORO/bottega-fpc.txt" && grep -q 'location: /grazie/bt' "$LAVORO/bottega-fpc.txt" \
+      && grep -q 'ne restano solo' "$LAVORO/bottega-fpc.txt" && grep -q 'Il CAP italiano ha cinque cifre' "$LAVORO/bottega-fpc.txt" \
+      && grep -q '<option selected>spedito</option>' "$LAVORO/bottega-fpc.txt" && grep -q 'altro visitatore: 404' "$LAVORO/bottega-fpc.txt" \
+      && ! grep -q 'stato: 50' "$LAVORO/bottega-fpc.pulito" && cmp -s "$LAVORO/bottega-fpc.pulito" "$LAVORO/bottega-blaise.pulito"; then
+    echo "ok   scambio bottega: catalogo, carrello, ordine, area riservata ($(grep -c '^--- ' "$LAVORO/bottega-fpc.pulito") richieste)"
+  else
+    echo "FAIL scambio bottega"; diff "$LAVORO/bottega-fpc.pulito" "$LAVORO/bottega-blaise.pulito" | cut -c1-300 | head -40; ERRORI=$((ERRORI + 1))
+  fi
+  if [ "$(grep -c 'Subject' "$LAVORO/bottega-posta-fpc.txt")" = 1 ] && cmp -s "$LAVORO/bottega-posta-fpc.txt" "$LAVORO/bottega-posta-blaise.txt"; then
+    echo "ok   bottega: la conferma d'ordine per posta è uguale"
+  else
+    echo "FAIL bottega: conferma per posta diversa (o non una)"; diff "$LAVORO/bottega-posta-fpc.txt" "$LAVORO/bottega-posta-blaise.txt" | cut -c1-400 | head -6; ERRORI=$((ERRORI + 1))
+  fi
+else
+  echo "FAIL manca un programma bottega ($BOTTEGA_FPC: ./build.sh; $BOTTEGA_BLAISE: blaise/examples/bottega/build.sh)"; ERRORI=$((ERRORI + 1))
+fi
+
 # ---- il riferimento dei test Blaise per tabella e modulo è ancora ciò che produce la versione per Free Pascal ----
 RIFERIMENTO="$HERE/../tests/riferimento"
 SORGENTI_PS="${PASCALSCRIPT_SRC:-$HOME/.cache/psp/pascalscript/Source}"
@@ -517,6 +654,20 @@ if fpc -Fu"$HERE/../src" -Fu"$SORGENTI_PS" -Fi"$SORGENTI_PS" -Fu"$HERE/../src/fp
 else
   echo "FAIL tests/riferimento/tabella-modulo.txt non è ciò che produce tabella_modulo.pas"; grep -E 'Error|Fatal' "$LAVORO/riferimento/fpc.log" | head -5
   diff "$LAVORO/riferimento/uscita.txt" "$RIFERIMENTO/tabella-modulo.txt" 2>/dev/null | head -6; ERRORI=$((ERRORI + 1))
+fi
+
+# ---- le regole della bottega (prezzi, carrello nella sessione, numeri, pagine): lo stesso programma nelle due
+# versioni del sito, tests/riferimento/bottega_regole.pas e blaise/examples/bottega/src/regole.pas ----
+REGOLE_BLAISE="$(dirname "$BOTTEGA_BLAISE")/regole"
+mkdir -p "$LAVORO/regole"
+if fpc -Fu"$HERE/../src" -Fu"$SORGENTI_PS" -Fi"$SORGENTI_PS" -Fu"$HERE/../src/fpc-webp" -Fi"$HERE/../src/fpc-webp" \
+    -Fu"$HERE/../examples/bottega/src/models" -FU"$LAVORO/regole" -FE"$LAVORO/regole" "$RIFERIMENTO/bottega_regole.pas" > "$LAVORO/regole/fpc.log" 2>&1 \
+    && "$LAVORO/regole/bottega_regole" > "$LAVORO/regole/fpc.txt" && [ -x "$REGOLE_BLAISE" ] && "$REGOLE_BLAISE" > "$LAVORO/regole/blaise.txt" \
+    && [ "$(grep -c . "$LAVORO/regole/fpc.txt")" -ge 80 ] && cmp -s "$LAVORO/regole/fpc.txt" "$LAVORO/regole/blaise.txt"; then
+  echo "ok   regole della bottega uguali nelle due versioni ($(grep -c . "$LAVORO/regole/fpc.txt") righe)"
+else
+  echo "FAIL regole della bottega diverse (o un programma manca: blaise/examples/bottega/build.sh)"; grep -E 'Error|Fatal' "$LAVORO/regole/fpc.log" | head -5
+  diff "$LAVORO/regole/fpc.txt" "$LAVORO/regole/blaise.txt" 2>/dev/null | cut -c1-200 | head -10; ERRORI=$((ERRORI + 1))
 fi
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI DIFFERENZE"; fi

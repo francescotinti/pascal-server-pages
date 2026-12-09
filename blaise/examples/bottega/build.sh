@@ -1,0 +1,22 @@
+#!/bin/bash
+# Compila la bottega per Blaise: prima il generatore (tools/pspbeans), che dalla sezione
+# published dei modelli scrive bottegabeans.pas, poi il programma, e il programma delle regole.
+# Risultato: ~/.cache/psp/build/blaise-bottega/bottega (o $PSP_BUILD).
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BLAISE_DIR="$HERE/../.."
+TOOLS="${PSP_TOOLS:-$HOME/.cache/psp}"
+"$BLAISE_DIR/toolchain.sh" > /dev/null
+COMPILER="$TOOLS/blaise/src/compiler/target/blaise"
+OUT="${PSP_BUILD:-$HOME/.cache/psp/build/blaise-bottega}"
+mkdir -p "$OUT/generated"
+export LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}"
+"$COMPILER" --source "$BLAISE_DIR/tools/pspbeans.pas" --output "$OUT/pspbeans" --unit-path "$BLAISE_DIR/src/main/pascal"
+"$OUT/pspbeans" --unit=bottegabeans --output="$OUT/generated/bottegabeans.pas" "$HERE"/src/models/*.pas
+"$COMPILER" --source "$HERE/src/bottega.pas" --output "$OUT/bottega" \
+  --unit-path "$BLAISE_DIR/src/main/pascal" --unit-path "$HERE/src" --unit-path "$HERE/src/models" \
+  --unit-path "$HERE/src/dao" --unit-path "$HERE/src/controllers" --unit-path "$HERE/src/controllers/admin" --unit-path "$OUT/generated"
+# le regole del sito con ingressi fissati: confronta.sh vuole la stessa uscita dalla versione per Free Pascal
+"$COMPILER" --source "$HERE/src/regole.pas" --output "$OUT/regole" \
+  --unit-path "$BLAISE_DIR/src/main/pascal" --unit-path "$HERE/src/models"
+echo "build: $OUT"

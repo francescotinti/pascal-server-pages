@@ -2,6 +2,40 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: la prima parte della bottega (tappa 3a)
+
+- Decisione dell'utente: cominciare da una parte rappresentativa, con la bottega intera come
+  obiettivo. In `blaise/examples/bottega` ci sono catalogo (home, categorie, schede, listino,
+  foto disegnate), carrello (modulo e `/api/carrello`), checkout, conferma, ringraziamento, e
+  dell'area riservata guardia, accesso, uscita e ordini: 12 modelli, 8 DAO interi, 16 controller.
+  Viste, `www` e `global.psp` sono quelle di `examples/bottega`, non toccate. Il resto dell'area
+  riservata risponde 404 (dietro la guardia) fino alla tappa 3b.
+- Al motore non mancava nulla: nessuna modifica a `blaise/src/main/pascal` né a `src/`.
+- **Difetto di Blaise trovato**: `Format` ignora la precisione degli interi (`%.2d`, `%.5d`),
+  senza errore: 12,05 € sarebbe uscito «12,5 €» e il codice d'ordine `BT2026-42`. Riproduzione in
+  `~/.cache/psp/perdita/formato_zeri.pas`, voce nei difetti di `blaise/README.md`, da segnalare
+  alla fine con gli altri. Nel sito: `ConZeri`.
+- Altre differenze della libreria chiuse nel sito: il carrello nella sessione (`"3=1;17=2;"`)
+  riletto senza `TStringList` (`CarrelloVoci`); `StrToIntDef` di Free Pascal accetta spazi
+  davanti, `$1F`, `0x1f` e tronca oltre i 32 bit, quello di Blaise no (`/prodotto/%205` dava 301
+  da una parte e 404 dall'altra): funzione `Numero` con le regole di Free Pascal; `TObjectList`
+  di Blaise tiene puntatori, quindi `TList<T>`; `InterlockedExchange` → `TPspLock`.
+- Traduzione: `blaise/tools/traduci.py` fa la parte ripetitiva (salvato nel repository su
+  indicazione di un agente a fianco: serve per la 3b); il resto a mano, elencato in testa allo
+  script. Prove sul compilatore prima di scrivere: costante vettore a `array of string`, `on E do`
+  senza variabile, globali inizializzate, `/` fra interi, `Math`, funzioni annidate: tutto funziona.
+- `examples/bottega/prova.sh` ha la variabile `PARTI` (predefinito: tutto, come prima; `PARTI=`
+  solo negozio, accesso, ordini e limite ai tentativi): unica modifica fuori da `blaise/`.
+- Verifiche: 79 verifiche della prova della bottega contro il programma Blaise, 178 contro i due
+  programmi Free Pascal; `confronta.sh`: 114 richieste alla bottega con risposte uguali (tolta
+  `sitemap.xml`, non ancora portata), la conferma per posta uguale, e 83 righe di regole del sito
+  (prezzi, carrello, numeri, pagine: `tests/riferimento/bottega_regole.pas` e
+  `blaise/examples/bottega/src/regole.pas`) uguali; `blaise/prova.sh`: 40 visitatori insieme fino
+  all'ordine, a ognuno il suo, 40 codici diversi, 40 lettere. Memoria: oscilla di qualche
+  centinaio di kB senza crescere (26 140 → 26 232 kB fra due punti uguali del ciclo, 42 000
+  richieste dopo). 172 test Blaise, 105 Free Pascal. Il lavoro `blaise` della CI passa da 10 a 20
+  minuti di tempo massimo, perché `prova.sh` ora compila e prova anche la bottega.
+
 ## 2026-12-09 — Blaise: controller, intercettori e viste (tappa 2 di 3)
 
 - Traguardo raggiunto: `examples/scheletro` gira sul server Blaise con **viste e pagine non

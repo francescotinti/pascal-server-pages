@@ -187,6 +187,46 @@ else
   ok "lo scheletro per Blaise si compila (blaise/examples/scheletro/build.sh)" 'false'; tail -5 "$DATI/scheletro-build.txt"
 fi
 
+# un sito con controller e viste: la prima parte della bottega per Blaise (catalogo, carrello, ordine,
+# accesso e ordini dell'area riservata), compilata qui; la prova della bottega, poi sotto carico
+BOTTEGA="${BOTTEGA_BLAISE:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
+if "$HERE/examples/bottega/build.sh" > "$DATI/bottega-build.txt" 2>&1 && [ -x "$BOTTEGA" ]; then
+  SITO="$HERE/../examples/bottega"
+  PORTA_BOTTEGA="${PORTA_BOTTEGA:-8197}"
+  ok "la bottega (prima parte): la sua prova contro il programma Blaise" '[ "$(PARTI= BOTTEGA="$BOTTEGA" PORTA="$PORTA_BOTTEGA" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
+  mkdir -p "$DATI/bottega-posta"
+  "$BOTTEGA" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BOTTEGA" --db="bottega=$DATI/bottega.sqlite" --mail="dir:$DATI/bottega-posta" --mail-from=bottega@example.com --quiet &
+  BOTTEGAIO=$!
+  UB="http://127.0.0.1:$PORTA_BOTTEGA"
+  for tentativo in $(seq 40); do curl -s -o /dev/null "$UB/stile.css" && break; sleep 0.3; done
+  # 40 visitatori insieme, ognuno compra un prodotto diverso fino alla pagina di ringraziamento:
+  # a ognuno il suo ordine (il suo nome, il suo prodotto), e nessun codice dato due volte
+  compra() { local barattolo="$DATI/b$1" gettone pagina
+    gettone="$(curl -s -c "$barattolo" "$UB/prodotto/$1" -L | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+    curl -s -o /dev/null -b "$barattolo" -c "$barattolo" --data-urlencode "token=$gettone" -d azione=aggiungi -d "id=$1" -d quanti=1 "$UB/carrello"
+    curl -s -o /dev/null -b "$barattolo" -c "$barattolo" --data-urlencode "token=$gettone" -d nome=Cliente -d "cognome=Numero$1" \
+      -d "email=cliente$1@example.com" --data-urlencode 'indirizzo=Via Roma 1' -d citta=Torino -d paese=IT -d cap=10121 -d provincia=TO "$UB/checkout"
+    pagina="$(curl -s -L -b "$barattolo" -c "$barattolo" --data-urlencode "token=$gettone" -d sped=standard -d modo=carta -w '\nINDIRIZZO %{url_effective}\n' "$UB/conferma")"
+    rm -f "$barattolo"
+    if echo "$pagina" | grep -q "Cliente Numero$1<br>" && echo "$pagina" | grep -q "cliente$1@example.com" && [ "$(echo "$pagina" | grep -c "<th>1 × ")" = 1 ]; then
+      echo "$pagina" | grep '^INDIRIZZO ' | sed 's|.*/grazie/|ordine |'
+    else echo "mancato $1"; fi; }
+  export -f compra; export DATI UB
+  seq 40 | xargs -P 12 -I{} bash -c "compra {}" > "$DATI/bottega-ordini.txt"
+  ok "40 visitatori insieme: a ognuno il suo ordine, 40 codici diversi" '[ "$(grep -c "^ordine BT" "$DATI/bottega-ordini.txt")" = 40 ] && [ "$(sort -u "$DATI/bottega-ordini.txt" | wc -l)" = 40 ]'
+  ok "40 conferme per posta, una per cliente" '[ "$(cat "$DATI/bottega-posta"/*.eml 2>/dev/null | grep -i "^To: " | sort -u | wc -l)" = 40 ]'
+  if [ -r "/proc/$BOTTEGAIO/status" ]; then
+    memoria_bottega() { grep VmRSS "/proc/$BOTTEGAIO/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
+    # home, una categoria, una scheda, il listino, una foto disegnata, un modulo senza token (403)
+    giri_bottega() { seq "$1" | xargs -P 8 -I{} sh -c "curl -s -o /dev/null $UB/; curl -s -o /dev/null '$UB/categoria/cucina?p=2'; curl -s -o /dev/null $UB/cucina/padella-in-ferro-28-cm; curl -s -o /dev/null '$UB/listino?o=prezzo'; curl -s -o /dev/null $UB/foto/3/3; curl -s -o /dev/null -d azione=aggiungi $UB/carrello"; }
+    giri_bottega 500; PRIMA=$(memoria_bottega); giri_bottega 1000; DOPO=$(memoria_bottega)
+    ok "bottega: la memoria non cresce in 6000 richieste (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 1500 ] && kill -0 $BOTTEGAIO'
+  fi
+  kill -TERM $BOTTEGAIO 2>/dev/null; wait $BOTTEGAIO 2>/dev/null
+else
+  ok "la bottega per Blaise si compila (blaise/examples/bottega/build.sh)" 'false'; tail -5 "$DATI/bottega-build.txt"
+fi
+
 # un sito intero: l'acquisto di prova dell'emporio (examples/emporio), le stesse verifiche che passa
 # sul server per Free Pascal: global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null

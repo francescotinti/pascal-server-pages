@@ -93,12 +93,13 @@ jobs:
           blaise/build.sh compile
           blaise/examples/negozio/build.sh
           blaise/examples/scheletro/build.sh
+          blaise/examples/bottega/build.sh
           blaise/confronta.sh
 
   blaise:
     # La versione per Blaise: strumenti alle versioni fissate in blaise/toolchain.version.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: SQLite, libgd e TurboJPEG per compilare (al programma poi bastano le librerie di sistema)

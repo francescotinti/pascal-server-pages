@@ -223,7 +223,7 @@ della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
 - **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
 - **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
   `Net.Smtp`, ma senza tempi massimi affidabili).
-- **Il resto**: la bottega (controller e viste ci sono: `doc/OGGETTI.md`, «Controller, intercettori e viste su Blaise», ed `examples/scheletro`; il codice Pascal di un sito si riscrive nel dialetto, viste e pagine no); `TPspDao` su altre basi; il tetto ai campi di un modulo (1 000 nella versione per
+- **Il resto**: la seconda parte della bottega (`examples/bottega` ha catalogo, carrello, ordine, accesso e ordini dell'area riservata; mancano prodotti con le foto, categorie, utenti, registro, recupero della parola, sitemap: quegli indirizzi rispondono 404) (controller e viste ci sono: `doc/OGGETTI.md`, «Controller, intercettori e viste su Blaise», ed `examples/scheletro`; il codice Pascal di un sito si riscrive nel dialetto, viste e pagine no); `TPspDao` su altre basi; il tetto ai campi di un modulo (1 000 nella versione per
   Free Pascal, 413 oltre).
 
 ## File caricati
@@ -255,6 +255,10 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
   d'appoggio (`async.io.DeadlineHelper`); sotto carico su più processori il programma muore lì con un
   errore di segmentazione (salto a un indirizzo non valido). Riprodotto più volte con `ab -c 20`. Per
   questo `psphttp` non usa scadenze e ha un ciclo di accettazione suo (`TPspHttpListener`).
+- **`Format` ignora la precisione degli interi.** `Format('%d,%.2d', [12, 5])` dà `12,5` e non `12,05`,
+  `Format('%.5d', [42])` dà `42`: senza errore. In un negozio sono prezzi e codici d'ordine sbagliati.
+  Riproduzione: `~/.cache/psp/perdita/formato_zeri.pas`. Il motore non lo usa; nei siti gli zeri si
+  mettono a mano (`ConZeri` in `examples/bottega/src/models/modelbase.pas`) o con `PspFormatMoney`.
 - **Funzioni del compilatore che non rilasciano il testo restituito**: `ReadFile`, `DoubleToStr`,
   `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable` (300 000 chiamate: da 13 a 23 MB persi; le altre
   provate, da `IntToStr` a `Format`, sono a posto). Un file servito era un file perso, e ogni numero
@@ -292,6 +296,13 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
   oggetto che lo contiene (`TPspControllerEntry`);
 - una **proprietà** ereditata da una classe di un'altra unità, usata senza `Self.`, dà «Undeclared variable»:
   se serve a chi deriva si fa funzione (`TPspDao.Db()`);
+- provati per la bottega, funzionano: una costante `array[0..N] of string` passata a un `array of string`,
+  `on EClasse do` senza variabile (anche col corpo vuoto), variabili globali inizializzate, `/` fra interi
+  (dà un reale), `Cos`, `Sin`, `Pi` di `Math`, funzioni annidate, `Exit(valore)`, `Self.ClassName`;
+- `StrToIntDef` non segue le regole di Free Pascal (là uno spazio davanti, `$1F`, `0x1f` sono numeri, e oltre
+  i 32 bit il numero viene troncato): dove le due versioni di un sito devono rispondere uguale serve una
+  funzione propria (`Numero` nella bottega); `TStringList` non ha `Delimiter`, `Names`, `Values`, e
+  `TObjectList` tiene puntatori (l'ARC non trattiene gli oggetti): `TList<T>`;
 - le variabili per thread funzionano, ma una fibra può riprendere su un altro thread: non usarle per la richiesta;
 - liste e dizionari generici (`TList<String>`, `TOrderedDictionary<K, V>`) al posto di `TStringList`;
 - `case` funziona anche sulle stringhe;
