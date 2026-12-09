@@ -7,7 +7,7 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    La bottega c'è intera (`blaise/examples/bottega`: codice del sito in due copie da tenere allineate).
    Prossimi passi, in ordine:
-   - posta verso un relay SMTP, PostgreSQL, MySQL (tappe 4b, 4c, 4d).
+   - PostgreSQL, MySQL (tappe 4c, 4d).
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
    memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
@@ -24,8 +24,8 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    accanto alla base, da dire nel manuale), oppure una coda delle scritture dentro il processo
    (su Blaise si può con `sqlite3_stmt_readonly`; su SQLdb è più difficile). La verifica di
    `blaise/prova.sh` ora chiede ciò che è garantito: ogni 302 ha la sua riga.
-   **Tappa 4** (piano approvato): 4a fatta (`--config`, `--sessions`); restano 4b posta verso un
-   relay SMTP, 4c PostgreSQL, 4d MySQL e MariaDB.
+   **Tappa 4** (piano approvato): fatte 4a (`--config`, `--sessions`) e 4b (posta verso un relay
+   SMTP); restano 4c PostgreSQL, 4d MySQL e MariaDB.
 2. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 3. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata

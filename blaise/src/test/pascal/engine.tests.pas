@@ -48,6 +48,7 @@ type
     procedure StartupAndRoutes;
     procedure PublicAddress;
     procedure MailToAFolder;
+    procedure MailToARelay;
     procedure VisitorAddress;
     procedure UploadedFiles;
     procedure SavedFiles;
@@ -719,8 +720,8 @@ begin
   try Render('posta.psp', 'a', 'ada@example.com'); except on E: Exception do Problem := E.Message; end;
   AssertTrue(Problem, Pos('Server.SendMail: posta non configurata', Problem) >= 0);
   Problem := '';
-  try FEngine.Mailer.SetTarget('smtp://localhost:25'); except on E: Exception do Problem := E.Message; end;
-  AssertTrue(Problem, Pos('solo dir:', Problem) >= 0);
+  try FEngine.Mailer.SetTarget('posta:qui'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('atteso smtp://host[:porta] oppure dir:/percorso', Problem) >= 0);
   Problem := '';
   try FEngine.Mailer.SetTarget('dir:' + FOutside + '/manca'); except on E: Exception do Problem := E.Message; end;
   AssertTrue(Problem, Pos('la cartella non esiste', Problem) >= 0);
@@ -746,6 +747,48 @@ begin
   Put(FRoot + '/a-capo.psp', '<% Server.SendMail(''ada@example.com'', ''Oggetto'' + #13#10 + ''Bcc: altri@example.com'', ''Testo''); %>');
   AssertTrue(ErrorOf('a-capo.psp'), Pos('non può contenere a capo', ErrorOf('a-capo.psp')) >= 0);
   AssertEquals(6, ListDirectory(FOutside).Count);
+end;
+
+{ --mail=smtp://host[:porta]: gli indirizzi accettati e rifiutati, e un relay che non c'è: la
+  pagina lo sa (False), il motivo va a chi guarda il registro. Il dialogo vero è in confronta.sh. }
+procedure TEngineTests.MailToARelay;
+const
+  Wrong: array[0..7] of string = ('smtp://', 'smtp://utente:parola@host', 'smtp://host/percorso', 'smtp://host:0',
+    'smtp://host:65536', 'smtp://host:25x', 'smtp://host:', 'smtp://:25');
+  Reason: array[0..7] of string = ('atteso smtp://host[:porta], senza utente', 'atteso smtp://host[:porta], senza utente',
+    'atteso smtp://host[:porta], senza utente', 'porta non valida', 'porta non valida', 'porta non valida',
+    'porta non valida', 'nome dell''host non valido');
+var
+  Problem: string;
+  Index: Int;
+begin
+  for Index := 0 to 7 do
+  begin
+    Problem := '';
+    try FEngine.Mailer.SetTarget(Wrong[Index]); except on E: Exception do Problem := E.Message; end;
+    AssertTrue(Wrong[Index] + ': ' + Problem, Pos(Reason[Index], Problem) >= 0);
+  end;
+  Problem := '';
+  try FEngine.Mailer.SetTarget('smtp://host_strano'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('nome dell''host non valido', Problem) >= 0);
+  FEngine.Mailer.SetTarget('smtp://posta.example.org');
+  AssertEquals('posta.example.org', FEngine.Mailer.Host);
+  AssertEquals(25, FEngine.Mailer.Port);
+  FEngine.Mailer.SetTarget('smtp://127.0.0.1:1');
+  AssertEquals('127.0.0.1', FEngine.Mailer.Host);
+  AssertEquals(1, FEngine.Mailer.Port);
+  AssertTrue(not FEngine.Mailer.Configured());
+  FEngine.Mailer.From := 'ordini@emporio.example';
+  AssertTrue(FEngine.Mailer.Configured());
+  { sulla porta 1 non ascolta nessuno }
+  AssertTrue(not FEngine.Mailer.Send('ada@example.com', 'Oggetto', 'Testo', Problem));
+  AssertEquals('posta, 127.0.0.1:1: connessione non riuscita', Problem);
+  FEngine.Mailer.SetTarget('smtp://non.esiste.invalid');
+  AssertTrue(not FEngine.Mailer.Send('ada@example.com', 'Oggetto', 'Testo', Problem));
+  AssertEquals('posta, non.esiste.invalid:25: nome dell''host non trovato', Problem);
+  Put(FRoot + '/relay.psp', '<% if Server.SendMail(''ada@example.com'', ''Oggetto'', ''Testo'') then Write(''spedito'') else Write(''non spedito''); %>');
+  FEngine.Mailer.SetTarget('smtp://127.0.0.1:1');
+  AssertEquals('non spedito', Render('relay.psp', '', ''));
 end;
 
 { REMOTE_ADDR: l'indirizzo della connessione, o l'ultimo di X-Forwarded-For se ci si fida del proxy. }

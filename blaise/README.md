@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 180 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 181 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -39,7 +39,7 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `pspformat.pas` | date come numeri reali, `FormatDateTime`, `ParseDateTime` (le regole di `ScanDateTime`) | con il motore |
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` | 2, su 3 000 numeri generati da Free Pascal |
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` | con il motore |
-| `pspmail.pas` | posta di `Server.SendMail` consegnata in una cartella (`--mail=dir:…`) | con il motore |
+| `pspmail.pas` | posta di `Server.SendMail`: in una cartella (`--mail=dir:…`) o a un relay SMTP (`--mail=smtp://host[:porta]`, senza autenticazione né TLS, come nella versione per Free Pascal). Il relay si raggiunge con un socket di libc e i suoi tempi massimi (`SO_RCVTIMEO`, `SO_SNDTIMEO`), non con `Net.Smtp` della libreria: un relay che tace ferma per 5 secondi al più il thread di quella richiesta, le altre proseguono | con il motore, `confronta.sh` con `tools/relay_finto.py` |
 | `pspmultipart.pas` | i moduli `multipart/form-data` (campi e file, nell'ordine d'invio) | 14 con le due qui sotto |
 | `pspupload.pas` | la cartella dei file caricati: nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione | |
 | `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine; il generatore del loro collegamento (programma `tools/pspbeans.pas`) | 9 |
@@ -145,7 +145,7 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
   cliente non la chiude (il motivo è qui sotto). Davanti va un proxy con i suoi tempi massimi, come nginx.
 
 Opzioni di `pspd`: `--root`, `--port`, `--dev`, `--quiet`, `--max-request=KB`, `--max-sessions=N`, `--db=NOME=FILE`,
-`--public-url`, `--mail=dir:CARTELLA`, `--mail-from`, `--trust-proxy`, `--log=FILE`, `--uploads=CARTELLA` (come
+`--public-url`, `--mail=dir:CARTELLA` o `--mail=smtp://HOST[:PORTA]`, `--mail-from`, `--trust-proxy`, `--log=FILE`, `--uploads=CARTELLA` (come
 nella versione per Free Pascal), `--config=FILE` (file `.ini`: sezione `[psp]` con le stesse voci senza i
 trattini, sezione `[db]` con una riga `nome = file` per base; la riga di comando prevale; unità
 `pspconfig.pas`), `--sessions=FILE` (sessioni salvate ogni 30 secondi e all'arresto, rilette all'avvio; il
@@ -229,9 +229,7 @@ della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
   `--no-cache`. Qui c'è un tetto ai passi eseguiti, non alla memoria. Le quattro opzioni non fermano
   l'avvio (lo stesso file di configurazione serve ai due server) ma **non hanno effetto**: lo dice una riga
   su stderr per ciascuna.
-- **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
-  `Net.Smtp`, ma senza tempi massimi affidabili).
-- **Il resto**: la bottega c'è intera (`examples/bottega`: negozio e area riservata, 178 verifiche su 178 della sua `prova.sh`) (controller e viste: `doc/OGGETTI.md`, «Controller, intercettori e viste su Blaise», ed `examples/scheletro`; il codice Pascal di un sito si riscrive nel dialetto, viste e pagine no); `TPspDao` su altre basi; il tetto ai campi di un modulo (1 000 nella versione per
+- **Il resto**: la bottega c'è intera (`examples/bottega`: negozio e area riservata, 180 verifiche su 180 della sua `prova.sh`) (controller e viste: `doc/OGGETTI.md`, «Controller, intercettori e viste su Blaise», ed `examples/scheletro`; il codice Pascal di un sito si riscrive nel dialetto, viste e pagine no); `TPspDao` su altre basi; il tetto ai campi di un modulo (1 000 nella versione per
   Free Pascal, 413 oltre).
 
 ## File caricati

@@ -866,6 +866,50 @@ else
   echo "FAIL opzioni sbagliate: risposte diverse"; diff "$LAVORO/conf/rifiuti-fpc.txt" "$LAVORO/conf/rifiuti-blaise.txt" | cut -c1-200 | head -10; ERRORI=$((ERRORI + 1))
 fi
 
+# ---- posta verso un relay SMTP: stessa lettera, stessi esiti (relay che rifiuta, che tace, che non c'è) ----
+PORTA_RELAY="${PORTA_RELAY:-8195}"
+mkdir -p "$LAVORO/relay/www"
+cat > "$LAVORO/relay/www/posta.psp" <<'PAGINA'
+<% if Server.SendMail(Request.QueryString('a'), 'Città: prova n. 1 — è arrivata?', 'Buongiorno,' + #13#10 + '.questa riga comincia con un punto' + #13#10 + '.' + #13#10 + 'Totale: 166,70 €') then Write('inviata') else Write('non inviata'); %>
+PAGINA
+python3 "$HERE/tools/relay_finto.py" "$PORTA_RELAY" "$LAVORO/relay/lettere" & RELAY=$!
+for tentativo in $(seq 40); do (exec 3<>"/dev/tcp/127.0.0.1/$PORTA_RELAY") 2>/dev/null && break; sleep 0.1; done
+posta_relay() { # posta_relay NOME PROGRAMMA PORTA: quattro invii, esiti e tempi in relay/esiti-NOME.txt
+  local inizio fine risposta
+  "$2" --root="$LAVORO/relay/www" --port="$3" --quiet --mail="smtp://127.0.0.1:$PORTA_RELAY" --mail-from=sito@example.com > "$LAVORO/relay/uscita-$1.txt" 2>&1 & SERVER_RELAY=$!
+  for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$3/manca" && break; sleep 0.2; done
+  for destinatario in ada@example.com rifiutato@example.com pieno@example.com muto@example.com; do
+    inizio=$(date +%s); risposta="$(curl -s "http://127.0.0.1:$3/posta.psp?a=$destinatario")"; fine=$(date +%s)
+    echo "$destinatario: $risposta$([ $((fine - inizio)) -gt 9 ] && echo ' TROPPO LENTA')"
+  done > "$LAVORO/relay/esiti-$1.txt"
+  kill -TERM $SERVER_RELAY 2>/dev/null; wait $SERVER_RELAY 2>/dev/null
+  # ciò che il server dice a chi guarda il registro, senza il nome del programma
+  grep -o 'posta, .*' "$LAVORO/relay/uscita-$1.txt" >> "$LAVORO/relay/esiti-$1.txt"
+  # e a relay spento
+  "$2" --root="$LAVORO/relay/www" --port="$3" --quiet --mail="smtp://127.0.0.1:1" --mail-from=sito@example.com > /dev/null 2>&1 & SERVER_RELAY=$!
+  for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$3/manca" && break; sleep 0.2; done
+  echo "relay spento: $(curl -s "http://127.0.0.1:$3/posta.psp?a=ada@example.com")" >> "$LAVORO/relay/esiti-$1.txt"
+  kill -TERM $SERVER_RELAY 2>/dev/null; wait $SERVER_RELAY 2>/dev/null; }
+posta_relay fpc "$PSPD_FPC" "$PORTA_FPC"
+posta_relay blaise "$PSPD_BLAISE" "$PORTA_BLAISE"
+kill $RELAY 2>/dev/null; wait $RELAY 2>/dev/null
+for lettera in "$LAVORO"/relay/lettere/*.eml; do sed -E 's/^(Date|Message-ID): .*/\1: …/' "$lettera" > "$lettera.senza-data"; done
+if [ "$(ls "$LAVORO"/relay/lettere/*.eml 2>/dev/null | wc -l)" = 2 ] && cmp -s "$LAVORO/relay/lettere/001.eml.senza-data" "$LAVORO/relay/lettere/002.eml.senza-data" \
+    && grep -q '^X-Envelope-From: sito@example.com' "$LAVORO/relay/lettere/002.eml" && grep -q '^X-Envelope-To: ada@example.com' "$LAVORO/relay/lettere/002.eml" \
+    && [ "$(python3 -c 'import email,sys; print(email.message_from_binary_file(open(sys.argv[1],"rb")).get_payload(decode=True).decode().splitlines()[1])' "$LAVORO/relay/lettere/002.eml")" = ".questa riga comincia con un punto" ]; then
+  echo "ok   posta via relay: la stessa lettera dai due server (busta, intestazioni, corpo)"
+else
+  echo "FAIL posta via relay: lettere diverse o mancanti"; diff "$LAVORO/relay/lettere/001.eml.senza-data" "$LAVORO/relay/lettere/002.eml.senza-data" | head -6; ERRORI=$((ERRORI + 1))
+fi
+if cmp -s "$LAVORO/relay/esiti-fpc.txt" "$LAVORO/relay/esiti-blaise.txt" && [ "$(grep -c ': non inviata$' "$LAVORO/relay/esiti-blaise.txt")" = 4 ] \
+    && [ "$(grep -c '^posta, ' "$LAVORO/relay/esiti-blaise.txt")" = 3 ] && grep -q '^ada@example.com: inviata$' "$LAVORO/relay/esiti-blaise.txt"; then
+  echo "ok   posta via relay: rifiuto, casella piena, relay che tace (entro il tempo massimo) e relay spento, stessi esiti e stesso registro"
+else
+  echo "FAIL posta via relay: esiti diversi"; diff "$LAVORO/relay/esiti-fpc.txt" "$LAVORO/relay/esiti-blaise.txt" | cut -c1-200 | head -8; cat "$LAVORO/relay/esiti-blaise.txt" | cut -c1-160; ERRORI=$((ERRORI + 1))
+fi
+non_parte "relay con utente e parola d'ordine nell'indirizzo" "$LAVORO/relay/www" --mail=smtp://utente:parola@host --mail-from=sito@example.com
+non_parte "relay con una porta che non è una porta" "$LAVORO/relay/www" --mail=smtp://host:70000 --mail-from=sito@example.com
+
 # ---- le regole della bottega (prezzi, carrello nella sessione, numeri, pagine): lo stesso programma nelle due
 # versioni del sito, tests/riferimento/bottega_regole.pas e blaise/examples/bottega/src/regole.pas ----
 REGOLE_BLAISE="$(dirname "$BOTTEGA_BLAISE")/regole"

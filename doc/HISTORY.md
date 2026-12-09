@@ -2,6 +2,29 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: posta verso un relay SMTP (tappa 4b)
+
+- Prima la sonda (`~/.cache/psp/tappa4/sonda/sonda.pas`): dal dialetto si apre un socket di
+  libc (`getaddrinfo`, `socket`, `connect`, `send`, `recv` dichiarate `external`) con
+  `SO_RCVTIMEO` e `SO_SNDTIMEO`. Con 1,5 s di tempo massimo: relay che tace 1505 ms, coda
+  d'ascolto piena 1508 ms, porta chiusa e nome inesistente subito. I tempi massimi della
+  libreria di Blaise (che fanno cadere il programma) non servono.
+- `blaise/src/main/pascal/pspmail.pas`: `--mail=smtp://host[:porta]` con le regole e i
+  messaggi di `src/pspmail.pas`, dialogo nella classe `TSmtpTalk` (saluto, EHLO, MAIL FROM,
+  RCPT TO, DATA, QUIT; risposte su più righe; 5 secondi per passo). Niente autenticazione né
+  TLS, come là.
+- Misure sul server Blaise: la stessa lettera della versione per Free Pascal contro un server
+  SMTP vero (aiosmtpd), byte per byte tolte data e identificativo; con tre invii fermi su un
+  relay muto, 200 altre richieste servite in meno di un millesimo di secondo l'una; 1100
+  lettere a 8 alla volta: memoria ferma (13180 → 13204 kB), 6 descrittori aperti alla fine.
+- `blaise/tools/relay_finto.py` (solo libreria standard, così gira nella CI) e quattro
+  verifiche nuove in `confronta.sh` (188): stessa lettera dai due server, stessi esiti e
+  stesse righe di registro per rifiuto (550), casella piena (452 dopo il testo), relay che
+  tace e relay spento; due avvii rifiutati. Un test nuovo (181): indirizzi accettati e
+  rifiutati, relay che non c'è, nome che non esiste.
+- Non fatto: la conferma d'ordine della bottega Blaise mandata a un relay (la bottega usa lo
+  stesso `TPspMailer`; provata la pagina, non il sito intero).
+
 ## 2026-12-09 — Blaise: file di configurazione e sessioni su file (tappa 4a)
 
 - `--config=FILE` (unità nuova `pspconfig.pas`, lettore `.ini` scritto a mano con le regole di
