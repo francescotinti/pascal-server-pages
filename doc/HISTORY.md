@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Il progetto compilato con Blaise 0.17.0-SNAPSHOT
+
+- Prova, senza cambiare la versione fissata (v0.16.2): copia di lavoro a parte e
+  `PSP_TOOLS=~/.cache/psp/tools-master` (ramo principale di Blaise, `c8999ceb`). Compila senza
+  modifiche: 186 test, `prova.sh` 74, `confronta.sh` 217 con le tre basi, bottega 180.
+- Rimedi che là non servirebbero più: gli zeri a mano per `Format('%.2d')`; `IntToHex` c'è;
+  `FloatToStr` c'è e non perde memoria (dà `166.7`, `0.3`, `1E20`); `StrToIntDef` ora accetta
+  `$1F` e `0x1f` come Free Pascal (non lo spazio davanti).
+- Rimedi che servono ancora (riprovati): le cinque funzioni che non rilasciano il testo, `case` su
+  una funzione, `ListDirectory`, memoria per fibra, `@Testo[i]`, `@Result`, riferimento a classe
+  `nil`, graffa in un commento. Mancano ancora `StringOfChar`, `StrToFloat`, `Now`, `StringReplace`.
+- **Tempi massimi: ora c'è il programma minimo** (`blaise/segnalazione/deadline_crash.pas`: un
+  `TTcpServer` che legge con una scadenza e risponde; `ab -c 20`). Sulla v0.16.2 cade (errore di
+  segmentazione) entro 300 000 richieste, due prove su due; sul ramo principale è caduto in una
+  prova su due (l'altra ha retto 500 000 richieste). Senza scadenze sulle connessioni non cade
+  (300 000 richieste, tutte e due le versioni). `async.io.pas`, `net.tcp.pas`, `async.sync.pas`,
+  `io.files.pas` e `net.http.server.pas` sono identici alla v0.16.2. Non ancora aggiunto alla issue.
+- Nota: due versioni del compilatore nella stessa cartella si confondono i file `.o` già compilati
+  («unreadable iface»): una cartella per versione.
+
 ## 2026-12-09 — Segnalazione a Blaise inviata
 
 - Utente: «fai la segnalazione». Issue https://github.com/graemeg/blaise/issues/280, una sola (come la

@@ -11,8 +11,11 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    la #274 di un altro utente; testo e programmi in `blaise/segnalazione/`). Da seguire: risposte, e a ogni
    release di Blaise riprovare i programmi e togliere i rimedi che non servono più. Sul ramo principale
    (`c8999ceb`, v0.17.0-SNAPSHOT) `Format` con la precisione è già corretto e c'è `FloatToStr`; gli altri sei
-   si riproducono ancora. Non riprovati là, e senza programma minimo: tempi massimi,
-   `TFiberWaitGroup`/`TFiberMutex`, `THttpFiberServer`. Quando i tempi massimi saranno corretti, rimetterli
+   si riproducono ancora. Per i tempi massimi ora c'è il programma minimo
+   (`blaise/segnalazione/deadline_crash.pas`: cade anche sul ramo principale): **da aggiungere alla issue se
+   l'utente lo dice**. Senza programma minimo: `TFiberWaitGroup`/`TFiberMutex`, `THttpFiberServer`. Con
+   la 0.17 (quando esce) si possono togliere gli zeri a mano di `Format` e la `IntToHex` nostra; il progetto
+   già compila e passa tutte le prove col ramo principale (`HISTORY.md`). Quando i tempi massimi saranno corretti, rimetterli
    in `psphttp`. In origine: segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
    memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
