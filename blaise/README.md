@@ -2,9 +2,9 @@
 
 La seconda versione del progetto, scritta nel dialetto di [Blaise](https://github.com/graemeg/blaise) e
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
-versione completa: questa esegue le pagine, legge moduli e cookie, ma non ha ancora sessioni e dati.
+versione completa: questa esegue le pagine, con moduli, cookie e sessioni, ma non ha ancora i dati.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 78 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 95 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -23,7 +23,9 @@ La disposizione è quella che PasBuild si aspetta: `project.xml`, `src/main/pasc
 |---|---|---|
 | `psptranslate.pas` | pagina `.psp` → testo Pascal, inclusioni, posizioni degli errori (portata: stesso testo) | 12 |
 | `pspscript.pas` | **l'interprete** del Pascal delle pagine: al posto di Pascal Script, scritto qui | 26 |
-| `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 11 |
+| `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 16 |
+| `pspsession.pas` | sessioni in memoria, token dei moduli, valori di `Application` | 11 |
+| `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema | con gli altri |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni | 9 |
 | `pspformat.pas` | date come numeri reali, `FormatDateTime` | 1 |
 | `psppaths.pas` | percorso chiesto → file da servire, con i divieti (portata) | 8 |
@@ -33,8 +35,10 @@ La disposizione è quella che PasBuild si aspetta: `project.xml`, `src/main/pasc
 
 `confronta.sh` chiede le pagine di `../tests/pagine` al server per Free Pascal e a questo e pretende lo
 stesso stato, le stesse intestazioni e lo stesso corpo, byte per byte; di una pagina che fallisce, lo
-stesso file, riga, colonna e tipo d'errore. Oggi: 34 richieste (anche moduli inviati, cookie, metodi),
-nessuna differenza. Una pagina che dà 500 su tutti e due senza volerlo conta come fallita.
+stesso file, riga, colonna e tipo d'errore. Oggi: 34 richieste singole (anche moduli inviati, cookie,
+metodi) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
+moduli, messaggi «flash», `Application`: 36 richieste), nessuna differenza. `MOSTRA=1 ./confronta.sh` fa
+vedere ciò che gli scambi hanno confrontato. Una pagina che dà 500 su tutti e due senza volerlo conta come fallita.
 
 ## L'interprete
 
@@ -53,8 +57,10 @@ insieme. Una pagina modificata (o un suo file incluso, o `before.psp`) è rilett
 - **Oggetti**: `Response` (`Write`, `Redirect`, `RedirectPermanent`, `AddHeader`, `Clear`, `Finish`,
   `Status`, `ContentType`, `SetCookie`, `Cookies[…] :=`, `Expires`), `Request` (`QueryString`, `QueryCount`,
   `QueryItem`, `Form`, `FormCount`, `FormItem`, `Cookies`, `ServerVariables`, `Request['nome']`), `Server` (`HTMLEncode`, `URLEncode`, `URLDecode`, `RateLimit`, `RateRetryAfter`,
-  `RateClear`, `RandomToken`, `TokenHash`). Gli altri membri che la versione per Free Pascal ha, e
-  `Session`, `Application`, `DB`, danno l'errore «… non c'è ancora in questa versione».
+  `RateClear`, `RandomToken`, `TokenHash`), `Session` (`Session['nome']`, `SessionID`, `Timeout`,
+  `CsrfToken`, `CheckCsrf`, `Regenerate`, `Abandon`), `Application` (`Application['nome']`, `Contents`,
+  `Lock`, `Unlock`), le funzioni `Flash` e `SetFlash`. Gli altri membri che la versione per Free Pascal
+  ha, e `DB`, danno l'errore «… non c'è ancora in questa versione» (che una pagina può prendere con `try`).
 - **Isolamento**: lo script non vede file, processi o rete; solo le funzioni predefinite e gli oggetti
   registrati uno per uno (`TPspHost`).
 - **Limiti**: venti milioni di istruzioni, 8 MB di output, 200 chiamate una dentro l'altra, annidamento
@@ -76,14 +82,33 @@ Script, `and` e `or` valutano sempre tutti e due gli operandi. Le differenze vol
   errore d'esecuzione su quella riga, non di compilazione;
 - i messaggi d'errore sono in italiano e diversi nel testo; file, riga e colonna coincidono.
 
+I valori di `Session` e `Application` in Pascal Script sono `Variant`: qui sono valori «variante»
+dell'interprete (`TPspValue.Loose`), con le stesse regole, misurate su un centinaio di casi: prendono
+il tipo della variabile a cui si assegnano o del parametro a cui si passano; due testi restano testi
+per `+` e per i confronti; un testo accanto a un numero dev'essere scritto come un numero (`'42' + 1`
+fa 43, `'testo' + 1` e `'' + 1` sono errori); un reale diventa intero arrotondando al pari; un
+booleano accanto a un numero vale -1 o 0. Differenze rimaste: `/` fra due interi (come sopra); gli
+interi oltre i 32 bit, qui conservati; `Chr`, `Ord` e l'indice di un array accettano un valore di
+sessione (Pascal Script li rifiuta leggendo); `div` con un reale è un errore (Pascal Script divide).
+
 ## Lo strato HTTP (`psphttp.pas`)
 
 Nostro, sopra le connessioni TCP e le fibre della libreria: una fibra per connessione, richieste una
-dopo l'altra finché il cliente chiude.
+dopo l'altra finché il cliente chiude. La pagina gira in quella stessa fibra, che per questo ha uno
+stack di 4 MB (riservati, non occupati). Le fibre si riusano: finita una connessione aspettano la
+prossima, e se ne creano di nuove solo quando sono tutte occupate (fino a 256 restano pronte).
+
+L'uso delle fibre è stato confrontato con l'esempio dell'autore di Blaise
+([blaise-microservice-demo](https://github.com/graemeg/blaise-microservice-demo)): lì c'è
+`THttpFiberServer` con `SpawnFiber` e `RunSchedulerMC(0)`, e fibre figlie attese con `TTaskGroup`. Qui
+restano `SpawnFiber`, `RunSchedulerMC` e le letture e scritture della libreria; al posto del resto c'è
+codice nostro, per i difetti elencati sotto. I dati condivisi (sessioni, `Application`, cache delle
+pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistema: fra `Lock` e
+`Unlock` non si fa nulla che sospenda la fibra.
 
 - HTTP/1.0 e 1.1; connessioni persistenti (in 1.0 solo se chieste); `HEAD` senza corpo; risposta in un
   solo invio.
-- Corpo con `Content-Length`, fino a `--max-body` (1024 KB se non detto): oltre, 413.
+- Corpo con `Content-Length`, fino a `--max-request` (1024 KB se non detto): oltre, 413.
 - Rifiuta e chiude: riga di richiesta malformata (400), versione sconosciuta (505), indirizzo oltre
   8 KB (414), intestazioni oltre 64 KB o più di 100 (431), nome d'intestazione con spazi o righe di
   continuazione (400), due `Content-Length` diversi (400), `Transfer-Encoding` (501: davanti c'è un
@@ -92,30 +117,51 @@ dopo l'altra finché il cliente chiude.
 - Ascolta solo su 127.0.0.1. **Non ha tempi massimi**: una connessione ferma resta aperta finché il
   cliente non la chiude (il motivo è qui sotto). Davanti va un proxy con i suoi tempi massimi, come nginx.
 
-Misure (20 clienti, stessa macchina): file statico 95 000 richieste al secondo su connessioni persistenti
-e 22 000 con una connessione per richiesta; `www/index.psp` 45 000 e 16 000. Memoria ferma a 4,3 MB dopo
-1 200 000 richieste.
+Opzioni di `pspd`: `--root`, `--port`, `--dev`, `--quiet`, `--max-request=KB`, `--max-sessions=N` (come
+nella versione per Free Pascal), `--threads=N` (quanti thread eseguono le fibre; 0, il predefinito, è uno
+per processore).
+
+Misure (50 clienti, stessa macchina, 24 thread): file statico 80 000 richieste al secondo su connessioni
+persistenti e 25 000 con una connessione per richiesta; `www/index.psp` 80 000 e 18 000. Memoria: ferma
+(meno di 2 byte a richiesta su 100 000 richieste, in tutti i casi: file, pagine, errori, con e senza
+connessioni persistenti); con 10 000 sessioni aperte, il tetto, 33 MB. Le misure di memoria della
+versione precedente («4,3 MB fermi») erano sbagliate: guardavano un altro processo.
 
 ## Che cosa manca
 
-- **Sessioni** e token dei moduli, `Application`.
+- **Sessioni salvate su file** al riavvio (`--sessions`): oggi stanno solo in memoria.
 - **Dati.** Nessuna libreria per le basi di dati: serve un collegamento a `libsqlite3`.
 - **File caricati** (`multipart/form-data`: oggi `Request.Form` legge solo i moduli inviati nel modo solito).
 - **Il resto**: immagini, posta (la libreria ha `Net.Smtp`), controller e viste (`pspbean`), `Server.Route`,
   `global.psp` all'avvio, registro delle richieste, arresto ordinato, `REMOTE_ADDR`.
 
-## Difetti della libreria di Blaise (v0.16.2)
+## Difetti di Blaise (v0.16.2) e come sono aggirati
 
-Misurati qui; da segnalare a chi mantiene Blaise (deciso con l'utente: alla fine del lavoro).
+Misurati qui; da segnalare a chi mantiene Blaise (deciso con l'utente: alla fine del lavoro). I
+programmi di poche righe che li riproducono senza nulla di nostro sono descritti in `doc/HISTORY.md`.
 
 - **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
   `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`, che ne usa una di 50 ms) avvia una fibra
   d'appoggio (`async.io.DeadlineHelper`); sotto carico su più processori il programma muore lì con un
   errore di segmentazione (salto a un indirizzo non valido). Riprodotto più volte con `ab -c 20`. Per
   questo `psphttp` non usa scadenze e ha un ciclo di accettazione suo (`TPspHttpListener`).
-- **`THttpFiberServer`** (non lo usiamo più): memoria che cresce a ogni connessione chiusa (300–800
-  byte); intestazioni e corpo in due invii, con 40 ms di attesa sulle connessioni persistenti;
-  `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto.
+- **Funzioni del compilatore che non rilasciano il testo restituito**: `ReadFile`, `DoubleToStr`,
+  `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable` (300 000 chiamate: da 13 a 23 MB persi; le altre
+  provate, da `IntToStr` a `Format`, sono a posto). Un file servito era un file perso, e ogni numero
+  reale scritto da una pagina 64 byte. Al loro posto: `PspReadFile` (`psppaths.pas`) e `Format('%.15g')`
+  dentro `PspFloatText`. `ParamStr` e `GetCurrentDir` restano, usate solo all'avvio.
+- **Memoria per ogni fibra creata**: circa 170 byte che non tornano (600 000 fibre vuote: 100 MB). Per
+  questo le fibre delle connessioni si riusano.
+- **Attesa di un'altra fibra** (`TFiberWaitGroup`) e **`TFiberMutex`**: con la pagina in una fibra
+  figlia attesa dalla fibra della connessione, e i depositi protetti da `TFiberMutex`, sotto carico il
+  server è caduto (errore di segmentazione dentro la lettura di una richiesta già rilasciata) e una
+  volta ha smesso di accettare connessioni, con tutti i thread addormentati e quattro connessioni in
+  coda. La causa esatta dentro la libreria non è stata isolata; tolte le fibre figlie e quel mutex, più
+  di un milione di richieste in raffiche senza cadute né blocchi. Per prudenza resta anche una fibra che
+  ogni 20 ms risveglia il ciclo di accettazione (`PulseFiber`).
+- **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle
+  connessioni persistenti; `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto; memoria
+  che cresce a ogni connessione (la fibra creata, vedi sopra).
 
 ## Il dialetto, in pratica
 

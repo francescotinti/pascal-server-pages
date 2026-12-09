@@ -39,7 +39,7 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
 file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
 non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto di Blaise, con PasBuild
-(`blaise/build.sh`: attesi 78 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` ai due
+(`blaise/build.sh`: attesi 95 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` ai due
 server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; stato in `blaise/README.md`) · `deploy/` servizio e nginx.
 
 ## Comandi
@@ -104,4 +104,8 @@ server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psph
   senza argomenti, niente `IntToHex`/`StringOfChar`/`Now`/`FloatToStr`; una modifica al motore FPC che tocca
   un'unità portata va ripetuta in `blaise/src/main/pascal`; una funzione nuova per le pagine va anche in
   `tests/pagine` (una pagina di confronto sbagliata dà 500 su tutti e due: guarda il corpo). Niente tempi
-  massimi di `Net.Tcp` né `TTcpServer` (fanno cadere il programma sotto carico: `blaise/README.md`).
+  massimi di `Net.Tcp` né `TTcpServer` (fanno cadere il programma sotto carico: `blaise/README.md`); niente
+  `ReadFile` né `DoubleToStr` (non rilasciano il testo: `PspReadFile`, `PspFloatText`), niente fibra nuova
+  per richiesta (170 byte persi l'una), niente `TFiberMutex`/`TFiberWaitGroup` (`psplock.pas`).
+- Memoria di un server di prova: `$!` del programma avviato, non `pgrep` (prende la shell e misura
+  quella); dentro un programma Blaise `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.

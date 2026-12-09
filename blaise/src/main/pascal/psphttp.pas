@@ -12,13 +12,20 @@ unit psphttp;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, async.fibers, async.io, Net.Sockets, Net.Tcp;
+  SysUtils, StrUtils, Generics.Collections, async.fibers, async.io, Net.Sockets, Net.Tcp, psplock;
 
 const
   PspMaxHeadBytes = 65536;
   PspMaxTargetBytes = 8192;
   PspMaxHeaders = 100;
   PspDefaultMaxBodyBytes = 1048576;
+  { Ogni quanto si riprova l'accettazione senza che nessuno l'abbia svegliata: vedi PulseFiber. }
+  PspAcceptPulseMs = 20;
+  { Quante fibre ferme si tengono pronte per le prossime connessioni: vedi WorkerFiber. }
+  PspMaxIdleFibers = 256;
+  { Risposte di NextConnection quando non c'è una connessione da servire. }
+  PspWaitForConnection = -1;
+  PspLeavePool = -2;
   { Zero: nessun tempo massimo. Quello della libreria (una fibra d'appoggio per ogni attesa) fa
     cadere il programma sotto carico su più processori (Blaise v0.16.2, async.io.DeadlineHelper):
     finché non è corretto, le connessioni ferme le chiude il proxy che sta davanti. }
@@ -84,7 +91,16 @@ type
   private
     FListenFd: Int;
     FConnections: TPspHttpConnections;
+    FAcceptTask: TFiberTask;
+    { le connessioni accettate che aspettano una fibra, e le fibre che aspettano una connessione }
+    FQueueLock: TPspLock;
+    FPending: TList<Int>;
+    FIdle: TList<TFiberTask>;
+    procedure Dispatch(Fd: Int);
+    function NextConnection(Me: TFiberTask): Int;
   public
+    { Lo stack di ogni fibra di connessione; 0 = quello della libreria (64 KB). }
+    StackBytes: Int64;
     constructor Create(Connections: TPspHttpConnections);
     { Falso se la porta non è disponibile. }
     function Start(Port: Int): Boolean;
@@ -577,31 +593,45 @@ begin
   end;
 end;
 
-{ Ciò che riceve la fibra di una connessione: un record semplice e non un oggetto, perché
-  SpawnFiber prende un puntatore nudo e il conteggio dei riferimenti non lo terrebbe in vita. }
-type
-  PConnectionStart = ^TConnectionStart;
-  TConnectionStart = record
-    Fd: Int;
-    Listener: Pointer;
-  end;
-
-procedure ConnectionFiber(Arg: Pointer);
+{ Una fibra serve una connessione dopo l'altra, e fra l'una e l'altra aspetta ferma. Le fibre si
+  riusano perché la libreria (Blaise v0.16.2) trattiene circa 170 byte per ogni fibra creata:
+  con una fibra nuova per connessione la memoria crescerebbe senza fine. Se ne creano di nuove
+  solo quando tutte sono occupate.
+  Riceve l'ascoltatore come puntatore nudo: vive quanto il programma. }
+procedure WorkerFiber(Arg: Pointer);
 var
-  Start: PConnectionStart;
   Listener: TPspHttpListener;
+  Me: TFiberTask;
   Fd: Int;
   Conn: TTcpConn;
 begin
-  Start := PConnectionStart(Arg);
-  Fd := Start^.Fd;
-  Listener := TPspHttpListener(Start^.Listener);
-  FreeMem(Start);
-  Conn := TTcpConn.Create(Fd);
-  try
-    Listener.FConnections.Handle(Conn);
-  finally
-    Conn.Close();
+  Listener := TPspHttpListener(Arg);
+  Me := CurrentFiberTask();
+  while True do
+  begin
+    Fd := Listener.NextConnection(Me);
+    if Fd = PspLeavePool then
+      Break;
+    if Fd = PspWaitForConnection then
+    begin
+      { un risveglio arrivato fra NextConnection e qui non si perde: la libreria se lo segna e
+        non ferma la fibra; uno di troppo fa solo un altro giro }
+      FiberParkCurrent();
+      Continue;
+    end;
+    Conn := TTcpConn.Create(Fd);
+    try
+      try
+        Listener.FConnections.Handle(Conn);
+      except
+        { un errore su una connessione non deve togliere la fibra alle prossime }
+        on E: Exception do
+          Conn.Close();
+      end;
+    finally
+      Conn.Close();
+    end;
+    Conn := nil;
   end;
 end;
 
@@ -610,6 +640,11 @@ begin
   inherited Create();
   FConnections := Connections;
   FListenFd := -1;
+  FAcceptTask := nil;
+  StackBytes := 0;
+  FQueueLock := TPspLock.Create();
+  FPending := TList<Int>.Create();
+  FIdle := TList<TFiberTask>.Create();
 end;
 
 function TPspHttpListener.Start(Port: Int): Boolean;
@@ -620,12 +655,83 @@ begin
     SetNonBlocking(FListenFd);
 end;
 
+{ Affida una connessione accettata: a una fibra ferma se c'è, altrimenti a una nuova. }
+procedure TPspHttpListener.Dispatch(Fd: Int);
+var
+  Waiting: TFiberTask;
+begin
+  Waiting := nil;
+  FQueueLock.Lock();
+  try
+    FPending.Add(Fd);
+    if FIdle.Count > 0 then
+    begin
+      Waiting := FIdle[FIdle.Count - 1];
+      FIdle.Delete(FIdle.Count - 1);
+    end;
+  finally
+    FQueueLock.Unlock();
+  end;
+  if Waiting <> nil then
+    FiberResume(Waiting)
+  else
+    SpawnFiber(@WorkerFiber, Pointer(Self), StackBytes);
+end;
+
+{ La prossima connessione per la fibra Me; se non ce n'è, la segna fra le ferme
+  (PspWaitForConnection) o, se di ferme ce ne sono già abbastanza, la congeda (PspLeavePool). }
+function TPspHttpListener.NextConnection(Me: TFiberTask): Int;
+var
+  Place: Int;
+begin
+  FQueueLock.Lock();
+  try
+    Place := FIdle.IndexOf(Me);
+    if FPending.Count > 0 then
+    begin
+      Result := FPending[0];
+      FPending.Delete(0);
+      if Place >= 0 then
+        FIdle.Delete(Place);
+    end
+    else if Place >= 0 then
+      Result := PspWaitForConnection
+    else if FIdle.Count >= PspMaxIdleFibers then
+      Result := PspLeavePool
+    else
+    begin
+      FIdle.Add(Me);
+      Result := PspWaitForConnection;
+    end;
+  finally
+    FQueueLock.Unlock();
+  end;
+end;
+
+{ Ogni tanto riprova l'accettazione anche se nessuno l'ha svegliata. Serve perché nella
+  libreria (Blaise v0.16.2) può capitare che tutti i thread dormano e nessuno interroghi più
+  epoll: le connessioni restano in coda finché qualcosa non sveglia lo scheduler. Un risveglio
+  in più è innocuo: il ciclo di accettazione riprova e, se non c'è nulla, torna ad aspettare. }
+procedure PulseFiber(Arg: Pointer);
+var
+  Listener: TPspHttpListener;
+begin
+  Listener := TPspHttpListener(Arg);
+  while True do
+  begin
+    FiberSleep(PspAcceptPulseMs);
+    FiberResume(Listener.FAcceptTask);
+  end;
+end;
+
 procedure TPspHttpListener.Serve;
 var
   Fd, Failures: Int;
-  Start: PConnectionStart;
 begin
   Failures := 0;
+  FAcceptTask := CurrentFiberTask();
+  { l'ascoltatore vive quanto il programma: il puntatore nudo resta valido }
+  SpawnFiber(@PulseFiber, Pointer(Self));
   while True do
   begin
     Fd := FiberAccept(FListenFd);
@@ -639,10 +745,7 @@ begin
       Continue;
     end;
     Failures := 0;
-    Start := PConnectionStart(GetMem(SizeOf(TConnectionStart)));
-    Start^.Fd := Fd;
-    Start^.Listener := Pointer(Self);
-    SpawnFiber(@ConnectionFiber, Pointer(Start));
+    Dispatch(Fd);
   end;
 end;
 

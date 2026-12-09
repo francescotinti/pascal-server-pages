@@ -9,7 +9,7 @@ unit pspsession;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, async.sync, Security.Crypto, pspscript, psppassword;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, psplock, Security.Crypto, pspscript, psppassword;
 
 const
   PspSessionCookie = 'PSPSESSIONID';
@@ -31,7 +31,7 @@ type
   TPspSessionStore = class
   private
     FItems: TOrderedDictionary<string, TPspSessionData>;
-    FLock: TFiberMutex;
+    FLock: TPspLock;
     FLastPurgeMs: Int64;
     FCsrfSecret: string;
     function NowMs: Int64;
@@ -70,15 +70,16 @@ type
   TPspApplicationStore = class
   private
     FValues: TOrderedDictionary<string, string>;
-    FLock: TFiberMutex;
-    FUserLock: TFiberMutex;
+    FLock: TPspLock;
+    FUserLock: TPspLock;
     FBytes: Int;
   public
     MaxBytes: Int;
     constructor Create;
     function Get(const Name: string): string;
     procedure Put(const Name, Value: string);
-    { Application.Lock e Unlock. Non rientrante: chi chiama tiene il conto (vedi il motore). }
+    { Application.Lock e Unlock. Non rientrante: chi chiama tiene il conto (vedi il motore).
+      Chi aspetta ferma il suo thread finché la pagina che lo tiene non lo rilascia. }
     procedure UserLock;
     procedure UserUnlock;
   end;
@@ -190,7 +191,7 @@ constructor TPspSessionStore.Create;
 begin
   inherited Create();
   FItems := TOrderedDictionary<string, TPspSessionData>.Create();
-  FLock := TFiberMutex.Create();
+  FLock := TPspLock.Create();
   { vale finché vive il processo: dopo un riavvio i moduli aperti da chi non ha una sessione
     vanno ricaricati }
   FCsrfSecret := PspRandomToken();
@@ -460,8 +461,8 @@ constructor TPspApplicationStore.Create;
 begin
   inherited Create();
   FValues := TOrderedDictionary<string, string>.Create();
-  FLock := TFiberMutex.Create();
-  FUserLock := TFiberMutex.Create();
+  FLock := TPspLock.Create();
+  FUserLock := TPspLock.Create();
   FBytes := 0;
   MaxBytes := 1024 * 1024;
 end;

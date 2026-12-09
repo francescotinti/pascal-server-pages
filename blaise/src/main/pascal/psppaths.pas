@@ -8,7 +8,7 @@ unit psppaths;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, Net.Sockets;
 
 type
   TPspPathKind = (pkNone, pkPage, pkStatic);
@@ -26,12 +26,50 @@ function PspRealPath(const Path: string): string;
 function PspIsUnder(const Root, Full: string): Boolean;
 
 { Risolve PathInfo ("/a/b.psp"). Full è il percorso reale, Mime il tipo per i file statici. }
+{ Il contenuto di un file; '' se non si può aprire. Al posto di ReadFile del compilatore, che
+  in Blaise v0.16.2 non rilascia mai il testo che restituisce: un file servito, un file perso. }
+function PspReadFile(const FileName: string): string;
 function PspResolve(const Root, PathInfo: string; out Full, Mime: string): TPspPathKind;
 
 { Tipo MIME per estensione (con il punto, minuscola); '' se l'estensione non è servita. }
 function PspMimeType(const Ext: string): string;
 
 implementation
+
+function _FdOpenRead(Path: Pointer): Int32; external name '_FdOpenRead';
+function _FdRead(Fd: Int32; Buf: Pointer; Count: Int): Int; external name '_FdRead';
+function _FsClose(Fd: Int32): Int32; external name '_FsClose';
+
+const
+  ReadChunkBytes = 65536;
+
+function PspReadFile(const FileName: string): string;
+var
+  Descriptor: Int32;
+  Buffer: Pointer;
+  Got: Int;
+  Builder: TStringBuilder;
+begin
+  Result := '';
+  Descriptor := _FdOpenRead(Pointer(FileName));
+  if Descriptor < 0 then
+    Exit;
+  Buffer := GetMem(ReadChunkBytes);
+  Builder := TStringBuilder.Create();
+  try
+    while True do
+    begin
+      Got := _FdRead(Descriptor, Buffer, ReadChunkBytes);
+      if Got <= 0 then
+        Break;
+      Builder.Append(BytesToString(Buffer, Int32(Got)));
+    end;
+    Result := Builder.ToString();
+  finally
+    FreeMem(Buffer);
+    _FsClose(Descriptor);
+  end;
+end;
 
 const
   Slash = 47;

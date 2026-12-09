@@ -130,7 +130,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   offrire un `project.xml` e il motore come dipendenza.
 - 🔄 Versione per Blaise in `blaise/`, compilata e provata con PasBuild: le pagine sono eseguite da un
   interprete scritto lì, con lo stesso risultato della versione per Free Pascal sulle pagine di
-  `tests/pagine` (`blaise/confronta.sh`), e uno strato HTTP suo con moduli e cookie. Mancano sessioni, dati, controller
+  `tests/pagine` (`blaise/confronta.sh`), e uno strato HTTP suo con moduli, cookie, sessioni, token dei moduli e `Application`. Mancano dati, file caricati, controller
   (`blaise/README.md`).
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).

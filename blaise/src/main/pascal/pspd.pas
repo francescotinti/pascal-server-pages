@@ -1,7 +1,7 @@
 { Pascal Server Pages su Blaise: il server HTTP, con il nostro strato HTTP (psphttp) sopra le
   fibre e le connessioni TCP della libreria: una fibra per connessione.
 
-      pspd --root=CARTELLA [--port=8080] [--max-body=KB] [--dev]
+      pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--dev]
 
   Ascolta solo su 127.0.0.1, come la versione per Free Pascal: davanti va un proxy. }
 program pspd;
@@ -44,13 +44,13 @@ end;
 
 var
   Root: string;
-  Port, MaxBodyKb: Int;
+  Port, MaxBodyKb, MaxSessions, Threads: Int;
 begin
   Root := Option('root', '');
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-body=KB] [--dev]');
+    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--dev]');
     Halt(2);
   end;
   try
@@ -63,14 +63,30 @@ begin
     end;
   end;
   GConnections := TPspHttpConnections.Create(GHandler);
-  MaxBodyKb := StrToIntDef(Option('max-body', '1024'), 0);
+  { gli stessi nomi e limiti della versione per Free Pascal }
+  MaxBodyKb := StrToIntDef(Option('max-request', '1024'), 0);
   if (MaxBodyKb < 1) or (MaxBodyKb > 1048576) then
   begin
-    WriteLn('pspd: --max-body fra 1 e 1048576 (KB)');
+    WriteLn('pspd: --max-request fra 1 e 1048576 (KB)');
     Halt(2);
   end;
+  MaxSessions := StrToIntDef(Option('max-sessions', '10000'), 0);
+  if (MaxSessions < 1) or (MaxSessions > 10000000) then
+  begin
+    WriteLn('pspd: --max-sessions fra 1 e 10000000');
+    Halt(2);
+  end;
+  { quanti thread eseguono le fibre: 0 = uno per processore }
+  Threads := StrToIntDef(Option('threads', '0'), -1);
+  if (Threads < 0) or (Threads > 1024) then
+  begin
+    WriteLn('pspd: --threads fra 0 (uno per processore) e 1024');
+    Halt(2);
+  end;
+  GHandler.Engine.Sessions.MaxSessions := MaxSessions;
   GConnections.MaxBodyBytes := MaxBodyKb * 1024;
   GServer := TPspHttpListener.Create(GConnections);
+  GServer.StackBytes := PspPageStackBytes;
   if not GServer.Start(Port) then
   begin
     WriteLn('pspd: la porta ' + IntToStr(Port) + ' non è disponibile');
@@ -79,5 +95,5 @@ begin
   if not Flag('quiet') then
     WriteLn('pspd (Blaise): http://127.0.0.1:' + IntToStr(Port) + '/  radice ' + GHandler.Root);
   SpawnFiber(@ServerFiber, nil);
-  RunSchedulerMC(0);
+  RunSchedulerMC(Threads);
 end.

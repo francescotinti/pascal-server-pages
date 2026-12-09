@@ -2,6 +2,46 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: sessioni, token dei moduli, `Application`; caccia ai difetti sotto carico
+
+- Utente: **«procedi»** sul piano (sessioni, token, `Flash`, `Application` con lo stesso risultato della
+  versione per Free Pascal). Poi, davanti a cadute e blocchi: **«Per fiber siamo sicuri di fare tutto
+  giusto? Hai guardato l'esempio blaise-microservice-demo?»**. Non l'avevo guardato.
+- **`pspsession.pas`**: sessioni in memoria (20 minuti, 10 000, 64 KB l'una), token dei moduli, token per
+  chi non ha sessione (cookie `PSPCSRF`), `Application` (1 MB, `Lock`/`Unlock`). Stessi limiti, messaggi
+  e cookie della versione per Free Pascal.
+- **Valori «variante»** nell'interprete: prima misurato Pascal Script su 106 casi, poi copiato; restano
+  quattro differenze, scritte nel README di `blaise/`.
+- **`confronta.sh`**: scambi di più richieste con un barattolo di cookie per server (sessione 18
+  richieste, token 11, flash 4, `Application` 3). Due pagine di confronto sbagliate su tutti e due i
+  server erano passate per «uguali»: ora si legge che cosa è stato confrontato (`MOSTRA=1`).
+- **Scostamenti dal piano**: token del cookie con HMAC-SHA256 troncato a 40 cifre (la libreria ha
+  quello; il piano diceva HMAC-SHA1); niente `--session-timeout` (la versione per Free Pascal non
+  l'ha); `--max-body` rinominata `--max-request` come là; aggiunta `--threads`.
+- **Confronto con l'esempio dell'autore**: usa `THttpFiberServer`, `SpawnFiber`, `RunSchedulerMC(0)` e
+  `TTaskGroup` per le fibre figlie. Noi avevamo una fibra figlia per pagina attesa con
+  `TFiberWaitGroup` e i depositi sotto `TFiberMutex`: uso lecito secondo i commenti della libreria, ma
+  sotto carico una caduta (dentro `TPspPairs.Item`, richiesta già rilasciata) e un blocco (tutti i
+  thread addormentati, 4 connessioni in coda, descrittore d'ascolto registrato in epoll). Causa nella
+  libreria non isolata. Rimedio: la pagina gira nella fibra della connessione (stack di 4 MB), blocchi
+  con un mutex del sistema (`psplock.pas`), una fibra che risveglia l'accettazione ogni 20 ms.
+- **Memoria**: la misura «4,3 MB fermi» della voce precedente era falsa (guardava il processo
+  sbagliato: `pgrep` prendeva la shell). In realtà cresceva, anche nella versione già pubblicata.
+  Tre cause, tutte di Blaise, trovate dividendo il problema (file di misure diverse: perso un blocco
+  grande come il file; pagine di una riga: perso solo con un numero reale):
+  1. `ReadFile` del compilatore non rilascia il testo (anche `DoubleToStr`, `ParamStr`,
+     `GetCurrentDir`, `GetEnvironmentVariable`; provate 23 funzioni) → `PspReadFile`, `Format('%.15g')`;
+  2. circa 170 byte per fibra creata → fibre delle connessioni riusate;
+  3. ipotesi sbagliata lungo la strada: le code dell'allocatore fra thread (svuotarle non cambiava
+     nulla; con un thread solo perdeva lo stesso).
+  Dopo: meno di 2 byte a richiesta su 100 000, in ogni caso provato.
+- **Programmi di riproduzione** (in `~/.cache/psp/perdita`, da allegare alla segnalazione): `interne.pas`
+  (le funzioni del compilatore, picco di memoria dopo 300 000 chiamate), `fibre.pas` (600 000 fibre
+  vuote: 100 MB). Un mio primo programma di misura dava sempre 0 perché leggeva `/proc/self/status`
+  con `ReadFile`, che per quei file restituisce vuoto: misurare da fuori (`/usr/bin/time -f %M`).
+- **Carico**: sei più quattro giri di 150 raffiche miste (file, pagine, sessioni), più 420 000 richieste
+  sullo scenario che si era bloccato: nessuna caduta, nessun blocco. 95 test.
+
 ## 2026-12-09 — Blaise: lo strato HTTP nostro, moduli e cookie
 
 - Utente: i difetti della libreria di Blaise si segnalano **alla fine**, non ora.

@@ -11,7 +11,7 @@ unit pspratelimit;
 interface
 
 uses
-  SysUtils, Generics.Collections, DateUtils, async.sync;
+  SysUtils, Generics.Collections, DateUtils, psplock;
 
 type
   TPspRateWindow = class
@@ -22,7 +22,7 @@ type
 
   TPspRateLimiter = class
   private
-    FLock: TFiberMutex;
+    FLock: TPspLock;
     FItems: TOrderedDictionary<string, TPspRateWindow>;
     FMaxKeys: Int;
     function NowMs: Int64;
@@ -48,7 +48,7 @@ const
 constructor TPspRateLimiter.Create;
 begin
   inherited Create();
-  FLock := TFiberMutex.Create();
+  FLock := TPspLock.Create();
   FItems := TOrderedDictionary<string, TPspRateWindow>.Create();
   FMaxKeys := 10000;
 end;

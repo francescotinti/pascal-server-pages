@@ -1,0 +1,14 @@
+<%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  if Request.QueryString('lascia') <> '' then
+  begin
+    SetFlash('esito', 'salvato');
+    SetFlash('nota', 'a=b & c');
+    SetFlash('esito', Request.QueryString('lascia'));
+  end;
+  Riga('esito', '[' + Flash('esito') + ']');
+  Riga('nota', '[' + Flash('nota') + ']');
+  Riga('manca', '[' + Flash('manca') + ']');
+  Riga('ancora', '[' + Flash('esito') + ']');
+  Riga('sessione', IntToStr(Length(Session.SessionID)));
+%>

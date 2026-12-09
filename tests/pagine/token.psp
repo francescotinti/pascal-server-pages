@@ -1,0 +1,14 @@
+<%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  if Request.QueryString('apri') <> '' then
+    Session['utente'] := 'ada';
+  if Request.QueryString('mostra') <> '' then
+    Write(Session.CsrfToken)
+  else
+  begin
+    Riga('lunghezza', IntToStr(Length(Session.CsrfToken)));
+    Riga('offerto', IntToStr(Length(Request.Form('token'))));
+    if Session.CheckCsrf(Request.Form('token')) then Riga('esito', 'buono') else Riga('esito', 'rifiutato');
+    Riga('sessione', IntToStr(Length(Session.SessionID)));
+  end;
+%>

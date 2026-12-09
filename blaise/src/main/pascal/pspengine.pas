@@ -10,8 +10,8 @@ unit pspengine;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.sync, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
+  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -61,9 +61,11 @@ type
   TPspEngine = class
   private
     FRoot: string;
-    FLock: TFiberMutex;
+    FLock: TPspLock;
     FPages: TOrderedDictionary<string, TPspCachedPage>;
     FRateLimiter: TPspRateLimiter;
+    FSessions: TPspSessionStore;
+    FApplication: TPspApplicationStore;
     function ShownName(const FileName: string): string;
     function IsFresh(Page: TPspCachedPage; UsesPrelude: Boolean): Boolean;
     function Load(const FileName: string; Host: TPspHost): TPspCachedPage;
@@ -77,6 +79,8 @@ type
     { Esegue la pagina FileName (percorso reale) e riempie Response. Solleva EPspError. }
     procedure Render(const FileName: string; Request: TPspPageRequest; Response: TPspPageResponse);
     property RateLimiter: TPspRateLimiter read FRateLimiter;
+    property Sessions: TPspSessionStore read FSessions;
+    property Application: TPspApplicationStore read FApplication;
     property Root: string read FRoot;
   end;
 
@@ -181,15 +185,24 @@ begin
     raise Exception.Create(What + ': attesi ' + IntToStr(Count) + ' argomenti, trovati ' + IntToStr(Args.Count));
 end;
 
+{ Un valore «variante» (di Session o Application) passato a un oggetto prende il tipo che serve
+  e lo tiene: chi legge poi Args[Index] trova il valore già convertito. }
 function TextArg(Args: TList<TPspValue>; Index: Int; const What: string): string;
 begin
+  if Args[Index].Loose and ((Args[Index].Kind = vkInteger) or (Args[Index].Kind = vkFloat)
+    or (Args[Index].Kind = vkBoolean) or (Args[Index].Kind = vkString)) then
+    Args[Index] := PspText(PspValueText(Args[Index]));
   if Args[Index].Kind <> vkString then
     raise Exception.Create(What + ': l''argomento ' + IntToStr(Index + 1) + ' dev''essere una stringa');
   Result := Args[Index].Text;
 end;
 
 function IntegerArg(Args: TList<TPspValue>; Index: Int; const What: string): Int64;
+var
+  Whole: Int64;
 begin
+  if Args[Index].Loose and PspLooseToInteger(Args[Index], Whole) then
+    Args[Index] := PspInteger(Whole);
   if Args[Index].Kind <> vkInteger then
     raise Exception.Create(What + ': l''argomento ' + IntToStr(Index + 1) + ' dev''essere un intero');
   Result := Args[Index].IntValue;
@@ -289,6 +302,20 @@ type
     Request: TPspPageRequest;
     Response: TPspPageResponse;
     Execution: TPspExecution;
+    { La sessione del visitatore: '' finché non ne ha una. NewSessionId, se non vuoto, è
+      l'identificativo da mandargli nel cookie (nata o cambiata in questa richiesta). }
+    SessionId, NewSessionId: string;
+    { Il valore del cookie PSPCSRF usato in questa richiesta per chi non ha una sessione. }
+    CsrfSeed: string;
+    { Quante volte la pagina ha preso Application.Lock senza rilasciarlo. }
+    AppLocks: Int;
+    { I messaggi «flash»: quelli arrivati dalla richiesta di prima (nil finché non si leggono) e
+      quelli lasciati per la prossima. }
+    FlashIn, FlashOut: TPspPairs;
+    procedure SessionPut(const Name: string; const Value: TPspValue);
+    procedure FlashLoad;
+    function FlashRead(const Name: string): string;
+    procedure FlashWrite(const Name, Value: string);
   end;
 
   TPageObject = class(TPspHostObject)
@@ -315,6 +342,18 @@ type
   end;
 
   TFunctionsObject = class(TPageObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TSessionObject = class(TPageObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TApplicationObject = class(TPageObject)
   public
     function HasMember(const Member: string): Boolean; override;
     function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
@@ -636,6 +675,16 @@ begin
         else
           raise Exception.Create('FormatDateTime: il secondo argomento dev''essere una data');
       end;
+    'flash':
+      begin
+        NeedCount(Args, 1, 'Flash');
+        Result := PspText(Run.FlashRead(TextArg(Args, 0, 'Flash')));
+      end;
+    'setflash':
+      begin
+        NeedCount(Args, 2, 'SetFlash');
+        Run.FlashWrite(TextArg(Args, 0, 'SetFlash'), TextArg(Args, 1, 'SetFlash'));
+      end;
     'passwordcheck':
       begin
         NeedCount(Args, 2, 'PasswordCheck');
@@ -643,6 +692,233 @@ begin
       end;
   else
     NotYet(Member);
+  end;
+end;
+
+{ ------------------------------------------------------------------ sessione e Application }
+
+const
+  { il valore di sessione che porta i «flash» da una richiesta alla successiva: coppie
+    nome=valore separate da #1 }
+  FlashKey = 'psp.flash';
+  SessionMembers = ' value sessionid csrftoken timeout abandon regenerate checkcsrf ';
+  ApplicationMembers = ' contents lock unlock ';
+
+procedure TPageRun.SessionPut(const Name: string; const Value: TPspValue);
+var
+  Before: string;
+begin
+  Before := SessionId;
+  Engine.Sessions.Put(SessionId, Name, PspEncodeStored(Value));
+  if SessionId <> Before then
+    NewSessionId := SessionId;
+end;
+
+{ Prende i valori lasciati dalla richiesta precedente e li toglie dalla sessione: chi li legge
+  li consuma. Senza sessione non c'è nulla da leggere (e non se ne apre una). }
+procedure TPageRun.FlashLoad;
+var
+  Stored: string;
+  Parts: TList<String>;
+  Index, Equals: Int;
+begin
+  if FlashIn <> nil then
+    Exit;
+  FlashIn := TPspPairs.Create();
+  if SessionId = '' then
+    Exit;
+  Stored := PspValueText(PspDecodeStored(Engine.Sessions.Get(SessionId, FlashKey)));
+  if Stored = '' then
+    Exit;
+  Parts := SplitChar(Stored, 1);
+  for Index := 0 to Parts.Count - 1 do
+  begin
+    Equals := Pos('=', Parts[Index]);
+    if Equals >= 0 then
+      FlashIn.Add(Copy(Parts[Index], 0, Equals), Copy(Parts[Index], Equals + 1, Length(Parts[Index]) - Equals - 1));
+  end;
+  SessionPut(FlashKey, PspText(''));
+end;
+
+function TPageRun.FlashRead(const Name: string): string;
+begin
+  FlashLoad();
+  Result := FlashIn.First(Name);
+end;
+
+procedure TPageRun.FlashWrite(const Name, Value: string);
+var
+  Index: Int;
+  Joined, Clean: string;
+begin
+  if (Name = '') or (Pos('=', Name) >= 0) or (Pos(Chr(1), Name) >= 0) then
+    raise Exception.Create('Flash: nome non valido');
+  { prima si ritirano quelli in arrivo: scrivere non deve cancellarli né mescolarli ai nuovi }
+  FlashLoad();
+  if FlashOut = nil then
+    FlashOut := TPspPairs.Create();
+  for Index := 0 to FlashOut.Names.Count - 1 do
+    if FlashOut.Names[Index] = Name then
+    begin
+      FlashOut.Names.Delete(Index);
+      FlashOut.Values.Delete(Index);
+      Break;
+    end;
+  Clean := ReplaceAll(ReplaceAll(Value, Chr(1), ' '), Chr(0), ' ');
+  FlashOut.Add(Name, Clean);
+  Joined := '';
+  for Index := 0 to FlashOut.Names.Count - 1 do
+  begin
+    if Index > 0 then
+      Joined := Joined + Chr(1);
+    Joined := Joined + FlashOut.Names[Index] + '=' + FlashOut.Values[Index];
+  end;
+  SessionPut(FlashKey, PspText(Joined));
+end;
+
+function TSessionObject.HasMember(const Member: string): Boolean;
+begin
+  Result := (Member = '') or IsOneOf(Member, SessionMembers);
+end;
+
+function TSessionObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Before, Seed, Offered: string;
+begin
+  Result := PspNone();
+  case Member of
+    '', 'value':
+      if IsAssignment then
+      begin
+        NeedCount(Args, 2, 'Session');
+        Run.SessionPut(TextArg(Args, 0, 'Session'), Args[1]);
+      end
+      else
+      begin
+        NeedCount(Args, 1, 'Session');
+        Result := PspLoose(PspDecodeStored(Run.Engine.Sessions.Get(Run.SessionId, TextArg(Args, 0, 'Session'))));
+      end;
+    'sessionid':
+      begin
+        NeedCount(Args, 0, 'Session.SessionID');
+        Result := PspText(Run.SessionId);
+      end;
+    'timeout':
+      if IsAssignment then
+      begin
+        NeedCount(Args, 1, 'Session.Timeout');
+        Before := Run.SessionId;
+        Run.Engine.Sessions.SetTimeoutMinutes(Run.SessionId, Int(IntegerArg(Args, 0, 'Session.Timeout')));
+        if Run.SessionId <> Before then
+          Run.NewSessionId := Run.SessionId;
+      end
+      else
+      begin
+        NeedCount(Args, 0, 'Session.Timeout');
+        Result := PspInteger(Run.Engine.Sessions.GetTimeoutMinutes(Run.SessionId));
+      end;
+    'csrftoken':
+      begin
+        NeedCount(Args, 0, 'Session.CsrfToken');
+        if Run.SessionId = '' then
+        begin
+          { Chi non ha una sessione non ne apre una per questo: una pagina pubblica con un
+            modulo, visitata da chiunque, esaurirebbe il tetto delle sessioni. Riceve la firma di
+            un valore casuale tenuto nel cookie PSPCSRF: un altro sito non può né leggere il
+            cookie né calcolare la firma. }
+          if Run.CsrfSeed = '' then
+          begin
+            Seed := Run.Request.Cookies.First(PspCsrfCookie);
+            if not PspValidSeed(Seed) then
+            begin
+              Seed := PspNewSessionId();
+              Run.Response.SetCookieLine(PspCsrfCookie, PspCsrfCookie + '=' + Seed + '; Path=/; HttpOnly; SameSite=Lax');
+            end;
+            Run.CsrfSeed := Seed;
+          end;
+          Result := PspText(Run.Engine.Sessions.CookieToken(Run.CsrfSeed));
+        end
+        else
+          Result := PspText(Run.Engine.Sessions.CsrfToken(Run.SessionId));
+      end;
+    'checkcsrf':
+      begin
+        { Vale il token della sessione, e vale quello legato al cookie: un modulo può essere
+          stato mostrato prima che la sessione nascesse e inviato dopo. }
+        NeedCount(Args, 1, 'Session.CheckCsrf');
+        Offered := TextArg(Args, 0, 'Session.CheckCsrf');
+        if Run.Engine.Sessions.CheckCsrf(Run.SessionId, Offered) then
+          Result := PspBoolean(True)
+        else if Offered = '' then
+          Result := PspBoolean(False)
+        else
+        begin
+          Seed := Run.CsrfSeed;
+          if Seed = '' then
+            Seed := Run.Request.Cookies.First(PspCsrfCookie);
+          Result := PspBoolean(Run.Engine.Sessions.CheckCookieToken(Seed, Offered));
+        end;
+      end;
+    'regenerate':
+      begin
+        NeedCount(Args, 0, 'Session.Regenerate');
+        Before := Run.SessionId;
+        Run.Engine.Sessions.Regenerate(Run.SessionId);
+        if Run.SessionId <> Before then
+          Run.NewSessionId := Run.SessionId;
+      end;
+    'abandon':
+      begin
+        NeedCount(Args, 0, 'Session.Abandon');
+        Run.Engine.Sessions.Abandon(Run.SessionId);
+        Run.SessionId := '';
+        Run.NewSessionId := '';
+      end;
+  else
+    NotYet('Session.' + Member);
+  end;
+end;
+
+function TApplicationObject.HasMember(const Member: string): Boolean;
+begin
+  Result := (Member = '') or IsOneOf(Member, ApplicationMembers);
+end;
+
+function TApplicationObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+begin
+  Result := PspNone();
+  case Member of
+    '', 'contents':
+      if IsAssignment then
+      begin
+        NeedCount(Args, 2, 'Application');
+        Run.Engine.Application.Put(TextArg(Args, 0, 'Application'), PspEncodeStored(Args[1]));
+      end
+      else
+      begin
+        NeedCount(Args, 1, 'Application');
+        Result := PspLoose(PspDecodeStored(Run.Engine.Application.Get(TextArg(Args, 0, 'Application'))));
+      end;
+    'lock':
+      begin
+        { il blocco della libreria non è rientrante: il secondo Lock della stessa pagina conta soltanto }
+        NeedCount(Args, 0, 'Application.Lock');
+        if Run.AppLocks = 0 then
+          Run.Engine.Application.UserLock();
+        Inc(Run.AppLocks);
+      end;
+    'unlock':
+      begin
+        NeedCount(Args, 0, 'Application.Unlock');
+        if Run.AppLocks > 0 then
+        begin
+          Dec(Run.AppLocks);
+          if Run.AppLocks = 0 then
+            Run.Engine.Application.UserUnlock();
+        end;
+      end;
+  else
+    NotYet('Application.' + Member);
   end;
 end;
 
@@ -663,6 +939,8 @@ var
   Response: TResponseObject;
   Server: TServerObject;
   Functions: TFunctionsObject;
+  Session: TSessionObject;
+  Application: TApplicationObject;
   Missing: TMissingObject;
   Index: Int;
   Names: TList<String>;
@@ -680,9 +958,13 @@ begin
   Functions := TFunctionsObject.Create();
   Functions.Run := Run;
   Result.Functions := Functions;
+  Session := TSessionObject.Create();
+  Session.Run := Run;
+  Result.AddObject('Session', Session);
+  Application := TApplicationObject.Create();
+  Application.Run := Run;
+  Result.AddObject('Application', Application);
   Names := TList<String>.Create();
-  Names.Add('Session');
-  Names.Add('Application');
   Names.Add('DB');
   for Index := 0 to Names.Count - 1 do
   begin
@@ -706,6 +988,12 @@ begin
   if Found <> nil then
     TPageObject(Found).Run := nil;
   Found := Host.Find('server');
+  if Found <> nil then
+    TPageObject(Found).Run := nil;
+  Found := Host.Find('session');
+  if Found <> nil then
+    TPageObject(Found).Run := nil;
+  Found := Host.Find('application');
   if Found <> nil then
     TPageObject(Found).Run := nil;
   if Host.Functions <> nil then
@@ -755,7 +1043,7 @@ begin
     Exit;
   if not GetStamp(FileName, Stamp) or (Stamp.Size > PspMaxIncludeBytes) then
     Exit;
-  Content := ReadFile(FileName);
+  Content := PspReadFile(FileName);
   FileNames.Add(FileName);
   Stamps.Add(Stamp);
   Result := True;
@@ -767,9 +1055,11 @@ constructor TPspEngine.Create(const Root: string);
 begin
   inherited Create();
   FRoot := Root;
-  FLock := TFiberMutex.Create();
+  FLock := TPspLock.Create();
   FPages := TOrderedDictionary<string, TPspCachedPage>.Create();
   FRateLimiter := TPspRateLimiter.Create();
+  FSessions := TPspSessionStore.Create();
+  FApplication := TPspApplicationStore.Create();
   MaxSteps := PspDefaultMaxSteps;
   MaxOutput := PspDefaultMaxOutput;
   Compilations := 0;
@@ -826,7 +1116,7 @@ begin
   Loader := TIncludeLoader.Create(FRoot);
   Fresh := TPspCachedPage.Create();
   Fresh.UsesPrelude := UsesPrelude;
-  Fresh.Translation := PspTranslatePage(ReadFile(FileName), FileName, Prelude, Loader);
+  Fresh.Translation := PspTranslatePage(PspReadFile(FileName), FileName, Prelude, Loader);
   Problem := '';
   ProblemRow := 0;
   ProblemCol := 0;
@@ -870,6 +1160,13 @@ begin
   Run.Engine := Self;
   Run.Request := Request;
   Run.Response := Response;
+  Run.AppLocks := 0;
+  Run.NewSessionId := '';
+  Run.CsrfSeed := '';
+  { il cookie porta un identificativo: vale solo se il deposito lo conosce e non è scaduto }
+  Run.SessionId := Request.Cookies.First(PspSessionCookie);
+  if not FSessions.Touch(Run.SessionId) then
+    Run.SessionId := '';
   Host := BuildHost(Run);
   try
     FLock.Lock();
@@ -904,7 +1201,16 @@ begin
       raise EPspError.CreatePos(ProblemKind, ShownName(Page.Translation.Files[FileIndex]), PageLine, PageCol, Problem);
     end;
     Response.Body := Execution.Output.ToString();
+    if Run.NewSessionId <> '' then
+      Response.SetCookieLine(PspSessionCookie, PspSessionCookie + '=' + Run.NewSessionId
+        + '; Path=/; HttpOnly; SameSite=Lax');
   finally
+    { una pagina che finisce (o viene fermata) con Application.Lock preso non blocca le altre }
+    if Run.AppLocks > 0 then
+    begin
+      Run.AppLocks := 0;
+      FApplication.UserUnlock();
+    end;
     ReleaseHost(Run, Host);
   end;
 end;

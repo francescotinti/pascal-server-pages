@@ -5,8 +5,8 @@ unit Engine.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psptranslate, psppaths,
-  pspengine, pspformat, psphttp;
+  blaise.testing, SysUtils, StrUtils, DateUtils, Streams, IO.Files, Generics.Collections, psptranslate, psppaths,
+  pspengine, pspformat, psphttp, pspsession;
 
 type
   TEngineTests = class(TTestCase)
@@ -18,6 +18,9 @@ type
     function Render(const Name, QueryName, QueryValue: string): string;
     function ErrorOf(const Name: string): string;
     function HeaderValue(const Name: string): string;
+    function Visit(const Name: string; var Jar: string): string;
+    function CookieLine(const Name: string): string;
+    function VisitError(const Name: string; var Jar: string): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -29,6 +32,11 @@ type
     procedure ErrorsPointAtThePage;
     procedure RequestAndServer;
     procedure FormsAndCookies;
+    procedure SessionLivesAcrossRequests;
+    procedure SessionValuesBehaveLikeVariants;
+    procedure FormTokens;
+    procedure FlashIsReadOnce;
+    procedure ApplicationIsShared;
     procedure ResponseControlsTheAnswer;
     procedure MissingPartsSaySo;
     procedure LimitsStopAPage;
@@ -174,6 +182,262 @@ begin
   AssertTrue(Pos('errore di traduzione', ErrorOf('non-esiste.psp')) >= 0);
 end;
 
+{ Una visita con un barattolo di cookie: «nome=valore; nome=valore», aggiornato con quelli che la
+  pagina manda. }
+function TEngineTests.Visit(const Name: string; var Jar: string): string;
+var
+  Request: TPspPageRequest;
+  Kept: TPspPairs;
+  Index, Position, Ending: Int;
+  CookieName, Line: string;
+begin
+  Request := TPspPageRequest.Create();
+  Request.Path := '/' + Name;
+  PspParseCookies(Jar, Request.Cookies);
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/' + Name, Request, FResponse);
+  Result := FResponse.Body;
+  Kept := TPspPairs.Create();
+  PspParseCookies(Jar, Kept);
+  for Index := 0 to FResponse.CookieLines.Count - 1 do
+  begin
+    Line := FResponse.CookieLines[Index];
+    CookieName := FResponse.CookieNames[Index];
+    Ending := Pos(';', Line);
+    if Ending < 0 then
+      Ending := Length(Line);
+    for Position := 0 to Kept.Names.Count - 1 do
+      if Kept.Names[Position] = CookieName then
+      begin
+        Kept.Names.Delete(Position);
+        Kept.Values.Delete(Position);
+        Break;
+      end;
+    Kept.Add(CookieName, Copy(Line, Length(CookieName) + 1, Ending - Length(CookieName) - 1));
+  end;
+  Jar := '';
+  for Index := 0 to Kept.Names.Count - 1 do
+  begin
+    if Index > 0 then
+      Jar := Jar + '; ';
+    Jar := Jar + Kept.Names[Index] + '=' + Kept.Values[Index];
+  end;
+end;
+
+function TEngineTests.VisitError(const Name: string; var Jar: string): string;
+begin
+  Result := '';
+  try
+    Visit(Name, Jar);
+  except
+    on E: EPspError do
+      Result := E.Message;
+  end;
+end;
+
+function TEngineTests.CookieLine(const Name: string): string;
+var
+  Index: Int;
+begin
+  Result := '';
+  for Index := 0 to FResponse.CookieNames.Count - 1 do
+    if FResponse.CookieNames[Index] = Name then
+      Result := FResponse.CookieLines[Index];
+end;
+
+procedure TEngineTests.SessionLivesAcrossRequests;
+var
+  Jar, Other, First, Line: string;
+begin
+  Put(FRoot + '/conta.psp', '<% Session[''visite''] := StrToIntDef(Session[''visite''], 0) + 1; %>'
+    + '<%= Session[''visite''] %>|<%= Length(Session.SessionID) %>|<%= Session.Timeout %>');
+  Put(FRoot + '/legge.psp', '[<%= Session[''visite''] %>]<%= Length(Session.SessionID) %>');
+  Put(FRoot + '/rinnova.psp', '<% Session.Regenerate; %><%= Session[''visite''] %>');
+  Put(FRoot + '/esce.psp', '<% Session.Abandon; %>[<%= Session[''visite''] %>]<%= Length(Session.SessionID) %>');
+  Put(FRoot + '/durata.psp', '<% Session.Timeout := 5; %><%= Session.Timeout %>');
+  Jar := '';
+  { chi legge soltanto non apre una sessione e non riceve cookie }
+  AssertEquals('[]0', Visit('legge.psp', Jar));
+  AssertEquals('', Jar);
+  AssertEquals(0, FEngine.Sessions.Count());
+  AssertEquals('1|32|20', Visit('conta.psp', Jar));
+  Line := CookieLine(PspSessionCookie);
+  AssertTrue(Line, StartsStr(PspSessionCookie + '=', Line) and EndsStr('; Path=/; HttpOnly; SameSite=Lax', Line));
+  First := Jar;
+  AssertEquals('2|32|20', Visit('conta.psp', Jar));
+  AssertEquals('il cookie si manda una volta sola', '', CookieLine(PspSessionCookie));
+  AssertEquals('[2]32', Visit('legge.psp', Jar));
+  { un altro visitatore ha la sua }
+  Other := '';
+  AssertEquals('1|32|20', Visit('conta.psp', Other));
+  AssertTrue(Other <> Jar);
+  AssertEquals(2, FEngine.Sessions.Count());
+  { identificativo nuovo, stessi dati; il vecchio non vale più }
+  AssertEquals('2', Visit('rinnova.psp', Jar));
+  AssertTrue(Jar <> First);
+  AssertTrue(CookieLine(PspSessionCookie) <> '');
+  AssertEquals('[2]32', Visit('legge.psp', Jar));
+  AssertEquals('[]0', Visit('legge.psp', First));
+  AssertEquals('5', Visit('durata.psp', Jar));
+  { scaduta: come se non ci fosse mai stata }
+  FEngine.Sessions.ClockOverride := InstantNow().ToUnixMillis() + 6 * 60000;
+  AssertEquals('[]0', Visit('legge.psp', Jar));
+  FEngine.Sessions.ClockOverride := 0;
+  AssertEquals('[1]32', Visit('legge.psp', Other));
+  AssertEquals('[]0', Visit('esce.psp', Other));
+  AssertEquals('', CookieLine(PspSessionCookie));
+  AssertEquals('[]0', Visit('legge.psp', Other));
+  { un identificativo inventato dal visitatore non diventa una sessione }
+  Jar := PspSessionCookie + '=0123456789abcdef0123456789abcdef';
+  AssertEquals('1|32|20', Visit('conta.psp', Jar));
+  AssertTrue(Jar <> PspSessionCookie + '=0123456789abcdef0123456789abcdef');
+end;
+
+procedure TEngineTests.SessionValuesBehaveLikeVariants;
+var
+  Jar: string;
+begin
+  Put(FRoot + '/semina.psp', '<% Session[''n''] := 5; Session[''r''] := 2.5; Session[''b''] := True; Session[''s''] := ''testo'';'
+    + ' Session[''num''] := ''42''; Session[''grande''] := 3000000000; %>ok');
+  Jar := '';
+  AssertEquals('ok', Visit('semina.psp', Jar));
+  { tornano col loro tipo, e si scrivono }
+  Put(FRoot + '/a.psp', '<%= Session[''n''] %>|<%= Session[''r''] %>|<%= Session[''b''] %>|<%= Session[''s''] %>|<%= Session[''mai''] %>|<%= Session[''grande''] %>');
+  AssertEquals('5|2.5|True|testo||3000000000', Visit('a.psp', Jar));
+  { prendono il tipo della variabile }
+  Put(FRoot + '/b.psp', '<%! var N: Integer; S: string; R: Double; B: Boolean; %><% N := Session[''n'']; S := Session[''n'']; R := Session[''n'']; B := Session[''b'']; '
+    + 'Write(N + 1); Write(''|'' + S + ''|''); Write(R / 2); if B then Write(''|vero''); N := Session[''num'']; Write(N + 1); N := Session[''r'']; Write(N); S := Session[''mai'']; Write(''['' + S + '']''); %>');
+  AssertEquals('6|5|2.5|vero432[]', Visit('b.psp', Jar));
+  { nelle operazioni: due testi restano testi, un testo accanto a un numero dev'essere un numero }
+  Put(FRoot + '/c.psp', '<%= Session[''n''] + 1 %>|<%= Session[''n''] + Session[''r''] %>|<%= Session[''s''] + '' in coda'' %>|<%= Session[''num''] + 1 %>|'
+    + '<%= Session[''num''] + Session[''num''] %>|<%= Session[''n''] * 2 %>|<%= -Session[''n''] %>|<%= Session[''mai''] + ''x'' %>|<%= Session[''n''] mod 2 %>');
+  AssertEquals('6|7.5|testo in coda|43|4242|10|-5|x|1', Visit('c.psp', Jar));
+  Put(FRoot + '/d.psp', '<%= Session[''mai''] = '''' %>|<%= Session[''n''] = 5 %>|<%= Session[''n''] = ''5'' %>|<%= Session[''num''] > 5 %>|<%= Session[''num''] > ''5'' %>|'
+    + '<%= not Session[''b''] %>|<%= Session[''n''] > Session[''r''] %><% if Session[''b''] then Write(''|si''); if Session[''n''] then Write(''|si''); %>');
+  AssertEquals('True|True|True|True|False|False|True|si|si', Visit('d.psp', Jar));
+  { passati a funzioni e oggetti }
+  Put(FRoot + '/e.psp', '<%! procedure Mostra(const Testo: string); begin Write(''['' + Testo + '']''); end; var Indice: Integer; %><% Mostra(Session[''n'']); Write(IntToStr(Session[''n''])); '
+    + 'Write(Length(Session[''s''])); Write(UpperCase(Session[''s''])); Write(Server.HTMLEncode(Session[''n''])); Write(StrToIntDef(Session[''mai''], 7)); '
+    + 'for Indice := 1 to Session[''n''] do Write(Indice); case Session[''n''] of 5: Write(''cinque''); else Write(''altro''); end; Session[''copia''] := Session[''n'']; Write(Session[''copia''] + 1); %>');
+  AssertEquals('[5]55TESTO5712345cinque6', Visit('e.psp', Jar));
+  { ciò che non si può convertire è un errore su quella riga, non un valore a caso }
+  Put(FRoot + '/f1.psp', '<%! var N: Integer; %><% N := Session[''mai'']; %>');
+  Put(FRoot + '/f2.psp', '<% Write(''testo '' + Session[''n'']); %>');
+  Put(FRoot + '/f3.psp', '<% Session[''c''] := Session[''mai''] + 1; %>');
+  Put(FRoot + '/f4.psp', '<% if Session[''mai''] then Write(''x''); %>');
+  Put(FRoot + '/f5.psp', '<% if Session[''mai''] = 0 then Write(''x''); %>');
+  Put(FRoot + '/f6.psp', '<% Inc(Session[''n'']); %>');
+  AssertTrue('f1', Pos('errore di esecuzione', VisitError('f1.psp', Jar)) >= 0);
+  AssertTrue('f2', Pos('errore di esecuzione', VisitError('f2.psp', Jar)) >= 0);
+  AssertTrue('f3', Pos('errore di esecuzione', VisitError('f3.psp', Jar)) >= 0);
+  AssertTrue('f4', Pos('errore di esecuzione', VisitError('f4.psp', Jar)) >= 0);
+  AssertTrue('f5', Pos('errore di esecuzione', VisitError('f5.psp', Jar)) >= 0);
+  AssertTrue(Pos('errore di compilazione', ErrorOf('f6.psp')) >= 0);
+end;
+
+procedure TEngineTests.FormTokens;
+var
+  Jar, Token, Empty, Line, SessionToken: string;
+  Request: TPspPageRequest;
+begin
+  Put(FRoot + '/modulo.psp', '<%= Session.CsrfToken %>');
+  Put(FRoot + '/apre.psp', '<% Session[''utente''] := ''ada''; %><%= Session.CsrfToken %>');
+  Put(FRoot + '/controlla.psp', '<%= Session.CheckCsrf(Request.QueryString(''t'')) %>');
+  { senza sessione: un cookie col seme, la firma come token, nessuna sessione aperta }
+  Jar := '';
+  Token := Visit('modulo.psp', Jar);
+  AssertEquals(40, Length(Token));
+  Line := CookieLine(PspCsrfCookie);
+  AssertTrue(Line, StartsStr(PspCsrfCookie + '=', Line) and EndsStr('; Path=/; HttpOnly; SameSite=Lax', Line));
+  AssertEquals(0, FEngine.Sessions.Count());
+  AssertEquals('stesso seme, stesso token', Token, Visit('modulo.psp', Jar));
+  AssertEquals('il cookie c''è già', '', CookieLine(PspCsrfCookie));
+  Request := TPspPageRequest.Create();
+  PspParseCookies(Jar, Request.Cookies);
+  Request.Query.Add('t', Token);
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/controlla.psp', Request, FResponse);
+  AssertEquals('True', FResponse.Body);
+  Request := TPspPageRequest.Create();
+  PspParseCookies(Jar, Request.Cookies);
+  Request.Query.Add('t', Copy(Token, 0, 39) + 'x');
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/controlla.psp', Request, FResponse);
+  AssertEquals('False', FResponse.Body);
+  { senza il cookie il token non vale: è ciò che ferma un altro sito }
+  Request := TPspPageRequest.Create();
+  Request.Query.Add('t', Token);
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/controlla.psp', Request, FResponse);
+  AssertEquals('False', FResponse.Body);
+  Empty := '';
+  AssertEquals('False', Visit('controlla.psp', Empty));
+  { con la sessione: il token è della sessione, e quello del cookie vale ancora (il modulo può
+    essere stato mostrato prima dell'accesso) }
+  SessionToken := Visit('apre.psp', Jar);
+  AssertEquals(32, Length(SessionToken));
+  AssertEquals(SessionToken, Visit('modulo.psp', Jar));
+  Request := TPspPageRequest.Create();
+  PspParseCookies(Jar, Request.Cookies);
+  Request.Query.Add('t', SessionToken);
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/controlla.psp', Request, FResponse);
+  AssertEquals('True', FResponse.Body);
+  Request := TPspPageRequest.Create();
+  PspParseCookies(Jar, Request.Cookies);
+  Request.Query.Add('t', Token);
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/controlla.psp', Request, FResponse);
+  AssertEquals('True', FResponse.Body);
+end;
+
+procedure TEngineTests.FlashIsReadOnce;
+var
+  Jar, Empty: string;
+begin
+  Put(FRoot + '/lascia.psp', '<% SetFlash(''esito'', ''salvato''); SetFlash(''nota'', ''a=b''); SetFlash(''esito'', ''salvato due volte''); %>fatto');
+  Put(FRoot + '/mostra.psp', '[<%= Flash(''esito'') %>][<%= Flash(''nota'') %>][<%= Flash(''manca'') %>][<%= Flash(''esito'') %>]');
+  Put(FRoot + '/passa.psp', '<% SetFlash(''nuovo'', Flash(''esito'') + ''!''); %>[<%= Flash(''nuovo'') %>]');
+  Jar := '';
+  Empty := '';
+  AssertEquals('senza sessione non c''è nulla, e non se ne apre una', '[][][][]', Visit('mostra.psp', Empty));
+  AssertEquals('', Empty);
+  AssertEquals('fatto', Visit('lascia.psp', Jar));
+  AssertTrue(Jar <> '');
+  AssertEquals('[salvato due volte][a=b][][salvato due volte]', Visit('mostra.psp', Jar));
+  AssertEquals('letti una volta, non ci sono più', '[][][][]', Visit('mostra.psp', Jar));
+  { ciò che si scrive si legge alla richiesta dopo, non in questa }
+  AssertEquals('fatto', Visit('lascia.psp', Jar));
+  AssertEquals('[]', Visit('passa.psp', Jar));
+  Put(FRoot + '/nuovo.psp', '[<%= Flash(''nuovo'') %>][<%= Flash(''esito'') %>]');
+  AssertEquals('[salvato due volte!][]', Visit('nuovo.psp', Jar));
+  Put(FRoot + '/rotto.psp', '<% SetFlash(''a=b'', ''x''); %>');
+  AssertTrue(Pos('Flash: nome non valido', ErrorOf('rotto.psp')) >= 0);
+end;
+
+procedure TEngineTests.ApplicationIsShared;
+var
+  First, Second: string;
+begin
+  Put(FRoot + '/visite.psp', '<% Application.Lock; Application[''visite''] := StrToIntDef(Application[''visite''], 0) + 1; '
+    + 'Application.Unlock; %><%= Application[''visite''] %>|<%= Application.Contents(''visite'') %>');
+  First := '';
+  Second := '';
+  AssertEquals('1|1', Visit('visite.psp', First));
+  AssertEquals('2|2', Visit('visite.psp', Second));
+  AssertEquals('non serve una sessione', '', First);
+  { una pagina che finisce, o fallisce, col blocco preso non ferma le altre }
+  Put(FRoot + '/dimentica.psp', '<% Application.Lock; Application.Lock; Application[''x''] := ''y''; %>ok');
+  AssertEquals('ok', Visit('dimentica.psp', First));
+  Put(FRoot + '/cade.psp', '<% Application.Lock; Write(1 div (Length(''a'') - 1)); %>');
+  AssertTrue(Pos('divisione per zero', ErrorOf('cade.psp')) >= 0);
+  Put(FRoot + '/libera.psp', '<% Application.Unlock; Application.Unlock; %>ok');
+  AssertEquals('ok', Visit('libera.psp', First));
+  AssertEquals('3|3', Visit('visite.psp', First));
+  Put(FRoot + '/nome.psp', '<% Application[''''] := 1; %>');
+  AssertTrue(Pos('Application: nome non valido', ErrorOf('nome.psp')) >= 0);
+end;
+
 procedure TEngineTests.FormsAndCookies;
 var
   Request: TPspPageRequest;
@@ -260,8 +524,8 @@ end;
 
 procedure TEngineTests.MissingPartsSaySo;
 begin
-  Put(FRoot + '/sessione.psp', '<%= Session.SessionID %>');
-  AssertEquals('sessione.psp(1,1): errore di esecuzione: Session non c''è ancora in questa versione', ErrorOf('sessione.psp'));
+  Put(FRoot + '/dati.psp', '<% DB.Prepare(''base'', ''select 1''); %>');
+  AssertEquals('dati.psp(1,4): errore di esecuzione: DB non c''è ancora in questa versione', ErrorOf('dati.psp'));
   Put(FRoot + '/dati.psp', '<% DB.Prepare(''x'', ''select 1''); %>');
   AssertTrue(Pos('DB non c''è ancora', ErrorOf('dati.psp')) >= 0);
   Put(FRoot + '/modulo.psp', '<%= Request.FileCount %>');

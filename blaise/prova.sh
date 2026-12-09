@@ -1,6 +1,6 @@
 #!/bin/bash
 # Avvia il server per Blaise sul sito d'esempio (../www) e controlla ciò che oggi fa: file statici,
-# divieti, pagine eseguite dall'interprete, errori con la loro posizione, limiti, moduli, e il
+# divieti, pagine eseguite dall'interprete, errori con la loro posizione, limiti, moduli, sessioni, e il
 # protocollo HTTP a mano (protocollo.py: richieste malformate, in pezzi, in fila).
 # Ultima riga attesa: TUTTO OK.
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -8,9 +8,9 @@ PSPD="${PSPD_BLAISE:-$HERE/target/pspd}"
 PORTA="${PORTA:-8196}"
 "$PSPD" --root="$HERE/../www" --port="$PORTA" --dev --quiet &
 SERVER=$!
-trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null' EXIT
 U="http://127.0.0.1:$PORTA"; ERRORI=0
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.3; done
+kill -0 $SERVER 2>/dev/null || { echo "il server non parte: la porta $PORTA è occupata?"; exit 1; }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; ERRORI=$((ERRORI + 1)); fi; }
 stato() { curl -s -o /dev/null -w '%{http_code}' --path-as-is "$U/$1"; }
 
@@ -24,10 +24,29 @@ ok "indirizzo che non c è: la 404.psp del sito, con inclusioni e data" '[ "$(st
 ok "errore di compilazione: 500 con file, riga e colonna" '[ "$(stato prove/errore-compilazione.psp)" = 500 ] && curl -s "$U/prove/errore-compilazione.psp" | grep -q "prove/errore-compilazione.psp(2,12): errore di compilazione"'
 ok "errore di esecuzione: 500 con file, riga e colonna" 'curl -s "$U/prove/errore-esecuzione.psp" | grep -q "prove/errore-esecuzione.psp(5,6): errore di esecuzione"'
 ok "ciclo infinito: fermato dal limite, e il server continua" 'curl -s "$U/prove/ciclo-infinito.psp" | grep -q "errore di limite" && [ "$(stato index.psp)" = 200 ]'
-ok "ciò che manca ancora lo dice: sessioni" 'curl -s "$U/saluto.psp" | grep -q "Session non c.*ancora in questa versione"'
+ok "ciò che manca ancora è un errore che la pagina può prendere: dati" '[ "$(stato messaggi.psp)" = 200 ] && curl -s "$U/messaggi.psp" | grep -q "ha bisogno di una base di dati"'
+B="$(mktemp)"; trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -f "$B"' EXIT
+token() { curl -s -b "$B" -c "$B" "$U/saluto.psp" | grep -o 'name="token" value="[0-9a-f]*"' | grep -o '[0-9a-f]\{32,\}'; }
+ok "sessione: il contatore sale da una visita all altra" 'curl -s -c "$B" "$U/saluto.psp" | grep -q "Visita numero 1 " && curl -s -b "$B" -c "$B" "$U/saluto.psp" | grep -q "Visita numero 2 "'
+ok "sessione: un altro visitatore riparte da uno" 'curl -s "$U/saluto.psp" | grep -q "Visita numero 1 "'
+ok "modulo col token: accettato, e il nome resta in sessione" 'T="$(token)"; curl -s -b "$B" -c "$B" -d "token=$T" --data-urlencode "nome=Ada <b>" "$U/saluto.psp" | grep -q "Ciao, Ada &lt;b&gt;!" && curl -s -b "$B" "$U/saluto.psp" | grep -q "Ciao, Ada &lt;b&gt;!"'
+ok "modulo senza token o col token sbagliato: 403" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -d "nome=Eva" "$U/saluto.psp")" = 403 ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -d "token=0123456789abcdef0123456789abcdef&nome=Eva" "$U/saluto.psp")" = 403 ] && curl -s -b "$B" "$U/saluto.psp" | grep -q "Ciao, Ada"'
+ok "il cookie di sessione è HttpOnly e SameSite=Lax" 'curl -s -o /dev/null -D - "$U/saluto.psp" | grep -i "^set-cookie: PSPSESSIONID=[0-9a-f]\{32\}; Path=/; HttpOnly; SameSite=Lax" > /dev/null'
+ok "Application sotto blocco: 300 visite insieme, nessuna persa" 'PRIMA=$(curl -s "$U/contatore.psp" | grep -o "<strong>[0-9]*</strong>" | grep -o "[0-9]*"); seq 300 | xargs -P 30 -I{} curl -s -o /dev/null "$U/contatore.psp"; DOPO=$(curl -s "$U/contatore.psp" | grep -o "<strong>[0-9]*</strong>" | grep -o "[0-9]*"); [ "$((DOPO - PRIMA))" = 301 ]'
 ok "molte richieste insieme, file e pagine" 'seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/stile.css" | sort | uniq -c | grep -q "200 200" && seq 300 | xargs -P 30 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/index.psp" | sort | uniq -c | grep -q "300 200"'
 ok "modulo inviato: campo, query e cookie arrivano alla pagina" 'curl -s -d "b=a%26b+%C3%A8" -b "c=biscotto" "$U/prove/vars.psp?a=q" | grep -q "^POST|/prove/vars.psp|a=q|.*|q|a&amp;b è|biscotto$"'
-ok "corpo oltre --max-body: 413, e il server continua" '[ "$(head -c 1200000 /dev/zero | tr "\\0" a | curl -s -o /dev/null -w "%{http_code}" -H "Expect:" --data-binary @- "$U/prove/vars.psp")" = 413 ] && [ "$(stato index.psp)" = 200 ]'
+ok "corpo oltre --max-request: 413, e il server continua" '[ "$(head -c 1200000 /dev/zero | tr "\\0" a | curl -s -o /dev/null -w "%{http_code}" -H "Expect:" --data-binary @- "$U/prove/vars.psp")" = 413 ] && [ "$(stato index.psp)" = 200 ]'
+
+# la memoria: con i difetti di Blaise non aggirati (README) queste richieste ne lasciano 20 MB
+if command -v ab > /dev/null; then
+  residente() { awk '/VmRSS/{print $2}' /proc/$SERVER/status; }
+  for pagina in stile.css index.psp; do ab -q -n 5000 -c 20 "$U/$pagina" > /dev/null 2>&1; done
+  PRIMA=$(residente)
+  for pagina in stile.css index.psp; do ab -q -n 20000 -c 20 "$U/$pagina" > /dev/null 2>&1; done
+  ok "la memoria non cresce: 40000 richieste, una connessione ciascuna" '[ "$(( $(residente) - PRIMA ))" -lt 1500 ] && [ "$(stato index.psp)" = 200 ]'
+else
+  echo "salto la prova di memoria: manca ab"
+fi
 
 # il protocollo, a mano su una connessione
 python3 "$HERE/protocollo.py" "$PORTA"; ERRORI=$((ERRORI + $?))

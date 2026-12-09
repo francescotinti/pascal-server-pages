@@ -23,6 +23,9 @@ for porta in $PORTA_FPC $PORTA_BLAISE; do
   for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/stile.css" && break; sleep 0.3; done
 done
 
+for server in $SERVER_FPC $SERVER_BLAISE; do
+  kill -0 $server 2>/dev/null || { echo "un server non parte: le porte $PORTA_FPC e $PORTA_BLAISE sono libere?"; exit 1; }
+done
 ERRORI=0
 # Scrive in $LAVORO/$1.txt ciò che si confronta della risposta di un server.
 chiedi() {
@@ -77,6 +80,91 @@ confronta senza-cache.psp
 confronta stile.css -d 'a=1'
 confronta costrutti.psp -X DELETE
 confronta stile.css -X DELETE
+
+# ---- scambi di più richieste: sessioni, token dei moduli, messaggi «flash», Application ----
+# Ogni server ha il suo barattolo di cookie. Identificativi e token cambiano a ogni avvio: nel
+# confronto il loro valore è sostituito, restano nome e attributi del cookie.
+# passo PORTA INDIRIZZO [opzioni di curl...]: una richiesta col barattolo, e ciò che si confronta.
+passo() {
+  local porta="$1" indirizzo="$2" stato
+  shift 2
+  stato=$(curl -s -b "$LAVORO/barattolo-$porta" -c "$LAVORO/barattolo-$porta" -D "$LAVORO/passo.head" \
+    -o "$LAVORO/passo.body" -w '%{http_code}' "$@" "http://127.0.0.1:$porta/$indirizzo")
+  echo "--- $indirizzo ${*:+[$# opzioni]} stato: $stato"
+  grep -i '^set-cookie:' "$LAVORO/passo.head" | tr -d '\r' | sed -E 's/^[^:]*: //; s/=[0-9a-f]{32,}/=…/' | sort
+  if [ "$stato" = 500 ]; then
+    grep -o -E '<pre>[^(<]*\([0-9]+,[0-9]+\): errore di [a-z]+' "$LAVORO/passo.body" || cat "$LAVORO/passo.body"
+  else
+    cat "$LAVORO/passo.body"
+  fi
+}
+# Il token dei moduli che un server dà a questo visitatore (non si confronta: si usa).
+token_di() { curl -s -b "$LAVORO/barattolo-$1" -c "$LAVORO/barattolo-$1" "http://127.0.0.1:$1/token.psp?mostra=1${2:+&$2}" | tr -d '\n'; }
+
+scambio_sessione() {
+  passo "$1" 'sessione.psp'
+  passo "$1" 'sessione.psp?azione=conta'
+  passo "$1" 'sessione.psp?azione=conta'
+  passo "$1" 'sessione.psp?azione=semina'
+  passo "$1" 'sessione.psp?azione=tipi'
+  for caso in intero somma vuoto booleano confronto nessuno; do passo "$1" "sessione-errore.psp?caso=$caso"; done
+  passo "$1" 'sessione.psp?azione=rinnova'
+  passo "$1" 'sessione.psp?azione=durata'
+  passo "$1" 'sessione.psp?azione=conta'
+  passo "$1" 'sessione.psp?azione=esci'
+  passo "$1" 'sessione.psp'
+  passo "$1" 'sessione.psp?azione=rinnova'
+  passo "$1" 'sessione.psp' -H 'Cookie: PSPSESSIONID=0123456789abcdef0123456789abcdef'
+}
+scambio_token() {
+  local senza con
+  passo "$1" 'token.psp'
+  senza=$(token_di "$1")
+  echo "token senza sessione: ${#senza} caratteri"
+  passo "$1" 'token.psp' -d "token=$senza"
+  passo "$1" 'token.psp' -d "token=${senza%?}x"
+  passo "$1" 'token.psp' -d 'token='
+  con=$(token_di "$1" 'apri=1')
+  echo "token della sessione: ${#con} caratteri"
+  passo "$1" 'token.psp' -d "token=$con"
+  passo "$1" 'token.psp' -d "token=$senza"
+  passo "$1" 'token.psp' -d "token=${con%?}x"
+  passo "$1" 'sessione.psp?azione=rinnova'
+  passo "$1" 'token.psp' -d "token=$con"
+  passo "$1" 'sessione.psp?azione=esci'
+  passo "$1" 'token.psp' -d "token=$con"
+}
+scambio_flash() {
+  passo "$1" 'flash.psp'
+  passo "$1" 'flash.psp?lascia=fatto+due+volte'
+  passo "$1" 'flash.psp'
+  passo "$1" 'flash.psp'
+}
+scambio_applicazione() {
+  passo "$1" 'applicazione.psp'
+  passo "$1" 'applicazione.psp'
+  rm -f "$LAVORO/barattolo-$1"
+  passo "$1" 'applicazione.psp'
+}
+for scambio in sessione token flash applicazione; do
+  for porta in $PORTA_FPC $PORTA_BLAISE; do
+    rm -f "$LAVORO/barattolo-$porta"
+    "scambio_$scambio" "$porta" > "$LAVORO/scambio-$porta.txt" 2>&1
+  done
+  # un 500 va bene solo dove è voluto: le pagine sessione-errore con un caso
+  if grep 'stato: 500' "$LAVORO/scambio-$PORTA_FPC.txt" | grep -q -v 'sessione-errore.psp?caso=[a-z]* *stato: 500'; then
+    echo "FAIL scambio $scambio: 500 non voluto"; grep -A2 'stato: 500' "$LAVORO/scambio-$PORTA_FPC.txt" | head -6 | sed 's/^/     /'
+    ERRORI=$((ERRORI + 1))
+  elif cmp -s "$LAVORO/scambio-$PORTA_FPC.txt" "$LAVORO/scambio-$PORTA_BLAISE.txt"; then
+    echo "ok   scambio $scambio ($(grep -c '^--- ' "$LAVORO/scambio-$PORTA_FPC.txt") richieste)"
+  else
+    echo "FAIL scambio $scambio"
+    diff "$LAVORO/scambio-$PORTA_FPC.txt" "$LAVORO/scambio-$PORTA_BLAISE.txt" | head -30 | sed 's/^/     /'
+    ERRORI=$((ERRORI + 1))
+  fi
+  # MOSTRA=1 blaise/confronta.sh fa vedere ciò che si è confrontato
+  if [ -n "$MOSTRA" ]; then cat "$LAVORO/scambio-$PORTA_FPC.txt"; fi
+done
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI DIFFERENZE"; fi
 exit $ERRORI

@@ -24,6 +24,7 @@ type
     procedure TraversalIsRefused;
     procedure SymlinksOutsideRootAreRefused;
     procedure GlobalPageIsNeverServed;
+    procedure ReadsWholeFiles;
   end;
 
 implementation
@@ -179,6 +180,30 @@ begin
   AssertTrue(Kind('/global.psp') = pkNone);
   AssertTrue(Kind('/before.psp') = pkNone);
   AssertTrue('solo quello della radice è speciale', Kind('/sub/global.psp') = pkPage);
+end;
+
+{ PspReadFile sta al posto di ReadFile del compilatore: stesso contenuto, anche oltre il pezzo
+  che legge per volta e con byte qualsiasi; '' per ciò che non si apre. }
+procedure TPathsTests.ReadsWholeFiles;
+var
+  Output: TFileOutputStream;
+  Builder: TStringBuilder;
+  Content, FileName: string;
+  Position: Int;
+begin
+  Builder := TStringBuilder.Create();
+  for Position := 0 to 149999 do
+    Builder.AppendByte(Position mod 251);
+  Content := Builder.ToString();
+  FileName := FRoot + '/grande.bin';
+  Output := TFileOutputStream.Create(FileName);
+  Output.Write(@Content[0], Length(Content));
+  Output.Close();
+  AssertEquals(150000, Length(PspReadFile(FileName)));
+  AssertTrue('stesso contenuto', PspReadFile(FileName) = Content);
+  AssertEquals('x', PspReadFile(FRoot + '/stile.css'));
+  AssertEquals('', PspReadFile(FRoot + '/non-esiste.css'));
+  AssertEquals('', PspReadFile(FRoot + '/sub'));
 end;
 
 initialization

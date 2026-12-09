@@ -1,0 +1,15 @@
+<%!
+var
+  Totale: Integer;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Application.Lock;
+  Totale := StrToIntDef(Application['visite'], 0) + 1;
+  Application['visite'] := Totale;
+  Application['nome'] := 'prova';
+  Application.Unlock;
+  Riga('visite', IntToStr(Totale));
+  Write(Application['visite'] + 1); Write('|'); Write(Application.Contents['nome']); Write('|');
+  Write('[' + Application['mai'] + ']'); Write(#10);
+  Riga('sessione', IntToStr(Length(Session.SessionID)));
+%>

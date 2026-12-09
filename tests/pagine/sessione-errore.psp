@@ -1,0 +1,23 @@
+<%!
+var
+  Numero: Integer;
+  Caso: string;
+%><%
+  { Ciò che un valore di sessione non può diventare: un errore su quella riga. }
+  Caso := Request.QueryString('caso');
+  if Caso = 'intero' then
+    Numero := Session['mai']
+  else if Caso = 'somma' then
+    Write('testo ' + Session['intero'])
+  else if Caso = 'vuoto' then
+    Session['c'] := Session['mai'] + 1
+  else if Caso = 'booleano' then
+  begin
+    if Session['mai'] then Write('x');
+  end
+  else if Caso = 'confronto' then
+  begin
+    if Session['mai'] = 0 then Write('x');
+  end;
+  Write('nessun errore');
+%>

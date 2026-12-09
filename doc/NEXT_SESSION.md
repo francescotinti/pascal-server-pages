@@ -3,16 +3,18 @@
 Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 
 1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). Le pagine
-   girano con l'interprete scritto lì (`pspscript.pas`) e lo strato HTTP nostro (`psphttp.pas`): moduli e
-   cookie ci sono. Prossimi passi, in ordine:
-   - sessioni e token dei moduli; `Application`;
+   girano con l'interprete scritto lì (`pspscript.pas`) e lo strato HTTP nostro (`psphttp.pas`): moduli,
+   cookie, sessioni, token dei moduli e `Application` ci sono. Prossimi passi, in ordine:
    - SQLite attraverso `libsqlite3` e l'oggetto `DB`;
    - le funzioni di utilità che mancano (`FormatNumber`, `FormatMoney`, `UrlSlug`, …), `global.psp`;
    - file caricati (`multipart/form-data`); `REMOTE_ADDR`; arresto ordinato;
    - controller e viste.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
-   in `blaise/README.md` (caduta nei tempi massimi, memoria e due invii di `THttpFiberServer`); quando i
-   tempi massimi saranno corretti, rimetterli in `psphttp` (`PspDefaultReadTimeoutMs`).
+   in `blaise/README.md` (caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
+   memoria per fibra creata, attese fra fibre, `THttpFiberServer`), con i programmi di riproduzione di
+   `~/.cache/psp/perdita`; quando i tempi massimi saranno corretti, rimetterli in `psphttp`
+   (`PspDefaultReadTimeoutMs`). Fino ad allora il server Blaise non chiude le connessioni ferme: davanti
+   va **sempre** un proxy con i suoi tempi massimi (nginx), anche in prova su una macchina esposta.
 2. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 3. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata

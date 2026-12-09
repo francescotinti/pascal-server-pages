@@ -1,0 +1,65 @@
+<%!
+var
+  Azione, Testo: string;
+  Numero: Integer;
+  Reale: Double;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Azione := Request.QueryString('azione');
+  if Azione = 'conta' then
+    Session['visite'] := StrToIntDef(Session['visite'], 0) + 1
+  else if Azione = 'semina' then
+  begin
+    Session['intero'] := 5;
+    Session['reale'] := 2.5;
+    Session['vero'] := True;
+    Session['falso'] := False;
+    Session['testo'] := 'tè & <b>';
+    Session['cifre'] := '42';
+    Session['vuoto'] := '';
+  end
+  else if Azione = 'rinnova' then
+    Session.Regenerate
+  else if Azione = 'esci' then
+    Session.Abandon
+  else if Azione = 'durata' then
+    Session.Timeout := 5;
+  Write('visite = ['); Write(Session['visite']); Write(']' + #10);
+  Riga('identificativo', IntToStr(Length(Session.SessionID)));
+  Riga('durata', IntToStr(Session.Timeout));
+  if Azione = 'tipi' then
+  begin
+    Write(Session['intero']); Write('|'); Write(Session['reale']); Write('|'); Write(Session['vero']); Write('|');
+    Write(Session['falso']); Write('|'); Write(Session['testo']); Write('|'); Write(Session['mai']); Write(#10);
+    Numero := Session['intero'];
+    Testo := Session['intero'];
+    Reale := Session['intero'];
+    Riga('assegnati', IntToStr(Numero + 1) + ' ' + Testo + ' ' + FloatToStr(Reale * 1.5));
+    Numero := Session['cifre'];
+    Reale := Session['reale'];
+    Testo := Session['reale'];
+    Riga('convertiti', IntToStr(Numero + 1) + ' ' + FloatToStr(Reale * 2.0) + ' ' + Testo);
+    Write(Session['intero'] + 1); Write('|'); Write(Session['intero'] + Session['reale']); Write('|');
+    Write(Session['cifre'] + 1); Write('|'); Write(Session['cifre'] + Session['cifre']); Write('|');
+    Write(Session['intero'] * 2); Write('|'); Write(-Session['intero']); Write('|');
+    Write(Session['intero'] mod 2); Write('|'); Write(Session['intero'] div 2); Write('|');
+    Write(Session['testo'] + '!'); Write('|'); Write(Session['mai'] + 'x'); Write(#10);
+    Write(Session['mai'] = ''); Write('|'); Write(Session['intero'] = 5); Write('|'); Write(Session['intero'] = '5');
+    Write('|'); Write(Session['cifre'] > 5); Write('|'); Write(Session['cifre'] > '5'); Write('|');
+    Write(not Session['vero']); Write('|'); Write(Session['intero'] > Session['reale']); Write('|');
+    Write(Session['vero'] and Session['falso']); Write('|'); Write(Session['vero'] or Session['falso']); Write(#10);
+    if Session['vero'] then Write('vero ');
+    if not Session['falso'] then Write('non falso ');
+    if Session['vuoto'] = '' then Write('vuoto ');
+    Write(Length(Session['testo'])); Write(' '); Write(UpperCase(Session['cifre'])); Write(' ');
+    Write(Server.HTMLEncode(Session['testo'])); Write(' '); Write(IntToStr(Session['intero'])); Write(' ');
+    for Numero := 1 to Session['intero'] do Write(Numero);
+    case Session['intero'] of
+      5: Write(' cinque');
+    else
+      Write(' altro');
+    end;
+    Session['copia'] := Session['intero'];
+    Write(' '); Write(Session['copia'] + 1); Write(#10);
+  end;
+%>

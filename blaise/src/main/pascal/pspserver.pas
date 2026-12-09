@@ -1,19 +1,21 @@
 { Il gestore delle richieste: dal percorso al file con le regole di psppaths, poi il file statico
   così com'è oppure la pagina eseguita dal motore (pspengine).
 
-  Una pagina gira in una fibra sua, con uno stack più grande di quello delle fibre del server
-  (64 KB): l'interprete visita un albero e ha bisogno di spazio in proporzione a quanto sono
-  annidate espressioni e chiamate. }
+  La pagina gira nella fibra della connessione, che per questo nasce con uno stack grande
+  (PspPageStackBytes, dato a TPspHttpListener): l'interprete visita un albero e ha bisogno di
+  spazio in proporzione a quanto sono annidate espressioni e chiamate. Niente fibre figlie da
+  aspettare: nella libreria l'attesa di un'altra fibra può tornare prima del tempo. }
 unit pspserver;
 
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, async.sync, psppaths,
+  SysUtils, StrUtils, Generics.Collections, IO.Files, psppaths,
   psptranslate, pspengine, psphttp;
 
 const
-  { Stack della fibra che esegue una pagina: basta ai limiti di annidamento dell'interprete. }
+  { Stack della fibra di una connessione, dove gira la pagina: basta ai limiti di annidamento
+    dell'interprete. È memoria riservata, non occupata: conta solo quella che la pagina tocca. }
   PspPageStackBytes = 4194304;
 
 type
@@ -37,36 +39,6 @@ type
 
 implementation
 
-type
-  { Una pagina da eseguire nella sua fibra, e come è andata. }
-  TPageJob = class
-  public
-    Engine: TPspEngine;
-    FileName: string;
-    Request: TPspPageRequest;
-    Response: TPspPageResponse;
-    Failed: Boolean;
-    Problem: string;
-    Finished: TFiberWaitGroup;
-  end;
-
-procedure PageFiber(Arg: Pointer);
-var
-  Job: TPageJob;
-begin
-  Job := TPageJob(Arg);
-  try
-    Job.Engine.Render(Job.FileName, Job.Request, Job.Response);
-  except
-    on E: Exception do
-    begin
-      Job.Failed := True;
-      Job.Problem := E.Message;
-    end;
-  end;
-  Job.Finished.Done();
-end;
-
 constructor TPspHandler.Create(const Root: string; Dev: Boolean);
 begin
   inherited Create();
@@ -87,42 +59,43 @@ end;
 function TPspHandler.RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
   AResponse: TPspHttpResponse; out Problem: string): Boolean;
 var
-  Job: TPageJob;
+  Request: TPspPageRequest;
+  Response: TPspPageResponse;
   Index: Int;
 begin
-  Job := TPageJob.Create();
-  Job.Engine := FEngine;
-  Job.FileName := Full;
-  Job.Request := TPspPageRequest.Create();
-  Job.Request.Method := ARequest.Method;
-  Job.Request.Path := ARequest.Path;
-  Job.Request.QueryString := ARequest.QueryString;
-  Job.Request.Headers := ARequest.Headers;
-  PspParsePairs(ARequest.QueryString, Job.Request.Query);
-  PspParseCookies(ARequest.Header('cookie'), Job.Request.Cookies);
+  Request := TPspPageRequest.Create();
+  Request.Method := ARequest.Method;
+  Request.Path := ARequest.Path;
+  Request.QueryString := ARequest.QueryString;
+  Request.Headers := ARequest.Headers;
+  PspParsePairs(ARequest.QueryString, Request.Query);
+  PspParseCookies(ARequest.Header('cookie'), Request.Cookies);
   { un modulo inviato nel modo solito; i file caricati (multipart) non ci sono ancora }
   if StartsStr('application/x-www-form-urlencoded', LowerCase(ARequest.Header('content-type'))) then
-    PspParsePairs(ARequest.Body, Job.Request.Form);
-  Job.Response := TPspPageResponse.Create();
-  Job.Response.StatusCode := BaseStatus;
-  Job.Response.StatusText := PspStatusText(BaseStatus);
-  Job.Failed := False;
-  Job.Problem := '';
-  Job.Finished := TFiberWaitGroup.Create();
-  Job.Finished.Add(1);
-  SpawnFiber(@PageFiber, Pointer(Job), PspPageStackBytes);
-  Job.Finished.Wait();
-  { negli errori i file si chiamano dalla radice del sito, non col percorso del disco }
-  Problem := ReplaceAll(Job.Problem, FRoot + '/', '');
-  Result := not Job.Failed;
+    PspParsePairs(ARequest.Body, Request.Form);
+  Response := TPspPageResponse.Create();
+  Response.StatusCode := BaseStatus;
+  Response.StatusText := PspStatusText(BaseStatus);
+  Problem := '';
+  Result := True;
+  try
+    FEngine.Render(Full, Request, Response);
+  except
+    on E: Exception do
+    begin
+      Result := False;
+      { negli errori i file si chiamano dalla radice del sito, non col percorso del disco }
+      Problem := ReplaceAll(E.Message, FRoot + '/', '');
+    end;
+  end;
   if not Result then
     Exit;
-  AResponse.SetText(Job.Response.StatusCode, Job.Response.ContentType, Job.Response.Body);
-  AResponse.StatusText := Job.Response.StatusText;
-  for Index := 0 to Job.Response.HeaderNames.Count - 1 do
-    AResponse.AddHeader(Job.Response.HeaderNames[Index], Job.Response.HeaderValues[Index]);
-  for Index := 0 to Job.Response.CookieLines.Count - 1 do
-    AResponse.AddHeader('Set-Cookie', Job.Response.CookieLines[Index]);
+  AResponse.SetText(Response.StatusCode, Response.ContentType, Response.Body);
+  AResponse.StatusText := Response.StatusText;
+  for Index := 0 to Response.HeaderNames.Count - 1 do
+    AResponse.AddHeader(Response.HeaderNames[Index], Response.HeaderValues[Index]);
+  for Index := 0 to Response.CookieLines.Count - 1 do
+    AResponse.AddHeader('Set-Cookie', Response.CookieLines[Index]);
 end;
 
 { La pagina d'errore del sito (<radice>/404.psp o 500.psp), se c'è e non è quella che ha fallito. }
@@ -152,7 +125,7 @@ begin
       SendError(Response, 405, '405 Metodo non ammesso', '');
     end
     else
-      Response.SetText(200, Mime, ReadFile(Full));
+      Response.SetText(200, Mime, PspReadFile(Full));
   end
   else if Kind = pkPage then
   begin
