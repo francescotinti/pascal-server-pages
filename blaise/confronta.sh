@@ -910,6 +910,42 @@ fi
 non_parte "relay con utente e parola d'ordine nell'indirizzo" "$LAVORO/relay/www" --mail=smtp://utente:parola@host --mail-from=sito@example.com
 non_parte "relay con una porta che non è una porta" "$LAVORO/relay/www" --mail=smtp://host:70000 --mail-from=sito@example.com
 
+# ---- PostgreSQL: le stesse pagine sui due server, se PSP_TEST_PG dice dov'è un server di prova (un indirizzo
+# come per --db; la base viene sporcata con le tabelle psp_confronto_… e psp_casi_…) ----
+if [ -n "${PSP_TEST_PG:-}" ]; then
+  "$PSPD_FPC" --root="$HERE/../tests/pagine-pg" --port="$PORTA_FPC" --dev --quiet --db="pg=$PSP_TEST_PG" > "$LAVORO/fpc.log" 2>&1 & SERVER_FPC=$!
+  "$PSPD_BLAISE" --root="$HERE/../tests/pagine-pg" --port="$PORTA_BLAISE" --dev --quiet --db="pg=$PSP_TEST_PG" > "$LAVORO/blaise.log" 2>&1 & SERVER_BLAISE=$!
+  for porta in $PORTA_FPC $PORTA_BLAISE; do
+    for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$porta/manca" && break; sleep 0.2; done
+  done
+  # ogni server ha le sue tabelle (?lato=): la base è la stessa
+  confronta_pg() {
+    chiedi fpc "$PORTA_FPC" "$1?lato=a"
+    chiedi blaise "$PORTA_BLAISE" "$1?lato=b"
+    if grep -q '^stato: 500' "$LAVORO/fpc.txt" && [[ "$1" != errore-* ]]; then
+      echo "FAIL PostgreSQL $1: errore inatteso"; head -3 "$LAVORO/fpc.txt" | cut -c1-300; ERRORI=$((ERRORI + 1))
+    elif cmp -s "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" && [ "$(wc -c < "$LAVORO/fpc.txt")" -gt 20 ]; then
+      echo "ok   PostgreSQL $1"
+    else
+      echo "FAIL PostgreSQL $1"; diff "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" | cut -c1-200 | head -12; ERRORI=$((ERRORI + 1))
+    fi
+  }
+  # due volte: la seconda sulle connessioni tenute da parte
+  for giro in 1 2; do
+    confronta_pg tipi.psp
+    confronta_pg casi.psp
+    confronta_pg dopo.psp
+  done
+  confronta_pg errore-sql.psp
+  confronta_pg errore-lenta.psp
+  confronta_pg dopo.psp
+  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+  non_parte "indirizzo di PostgreSQL senza utente" "$HERE/../tests/pagine-pg" --db=pg=postgres://host/base
+  non_parte "indirizzo di PostgreSQL con un'opzione sconosciuta" "$HERE/../tests/pagine-pg" --db="pg=postgres://ada@host/base?boh=1"
+else
+  echo "---- PostgreSQL: saltato (PSP_TEST_PG non impostata)"
+fi
+
 # ---- le regole della bottega (prezzi, carrello nella sessione, numeri, pagine): lo stesso programma nelle due
 # versioni del sito, tests/riferimento/bottega_regole.pas e blaise/examples/bottega/src/regole.pas ----
 REGOLE_BLAISE="$(dirname "$BOTTEGA_BLAISE")/regole"

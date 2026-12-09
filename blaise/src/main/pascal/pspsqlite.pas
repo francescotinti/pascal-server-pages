@@ -11,7 +11,7 @@ unit pspsqlite;
 interface
 
 uses
-  SysUtils, StrUtils, DateUtils, Net.Sockets;
+  SysUtils, StrUtils, DateUtils, Net.Sockets, pspdbdriver;
 
 const
   { i tipi con cui SQLite conserva un valore }
@@ -24,7 +24,7 @@ const
 type
   ESqlite = class(Exception);
 
-  TSqliteConnection = class
+  TSqliteConnection = class(TPspDriverConnection)
   private
     FHandle: Pointer;
     { quando scade l'istruzione in corso, in millisecondi dall'epoca; 0 = mai }
@@ -34,20 +34,21 @@ type
     { Apre il file, creandolo se manca. }
     constructor Create(const FileName: string);
     destructor Destroy; override;
-    procedure Close;
+    procedure Close; override;
     { Una o più istruzioni senza parametri e senza righe da leggere. }
-    procedure Exec(const Sql: string);
+    procedure Exec(const Sql: string); override;
+    function Prepare(const Sql: string): TPspDriverStatement; override;
     { Il messaggio dell'ultimo errore su questa connessione. }
     function ErrorText: string;
-    function Changes: Int;
-    function LastRowId: Int64;
+    function Changes: Int; override;
+    function LastRowId: Int64; override;
     procedure SetBusyTimeout(Milliseconds: Int);
     { Da ora le istruzioni hanno questo tempo: oltre, SQLite le interrompe. }
     procedure SetDeadline(Milliseconds: Int64);
     property Handle: Pointer read FHandle;
   end;
 
-  TSqliteStatement = class
+  TSqliteStatement = class(TPspDriverStatement)
   private
     FConnection: TSqliteConnection;
     FHandle: Pointer;
@@ -56,24 +57,25 @@ type
     { Prepara la prima istruzione del testo; un errore di SQL è una ESqlite. }
     constructor Create(Connection: TSqliteConnection; const Sql: string);
     destructor Destroy; override;
-    procedure Finalize;
+    procedure Finalize; override;
     { La posizione del parametro :Name, senza badare a maiuscole e minuscole; 0 se non c'è. }
-    function ParamIndex(const Name: string): Int;
-    procedure BindText(Index: Int; const Value: string);
-    procedure BindInteger(Index: Int; Value: Int64);
-    procedure BindFloat(Index: Int; Value: Float64);
-    procedure BindNull(Index: Int);
+    function ParamIndex(const Name: string): Int; override;
+    procedure BindText(Index: Int; const Value: string); override;
+    procedure BindInteger(Index: Int; Value: Int64); override;
+    procedure BindFloat(Index: Int; Value: Float64); override;
+    procedure BindBoolean(Index: Int; Value: Boolean); override;
+    procedure BindNull(Index: Int); override;
     { Un passo: vero se c'è una riga da leggere, falso se l'istruzione è finita. }
-    function Step: Boolean;
-    function ColumnCount: Int;
-    function ColumnName(Column: Int): string;
+    function Step: Boolean; override;
+    function ColumnCount: Int; override;
+    function ColumnName(Column: Int): string; override;
     { Il tipo dichiarato nella tabella, '' per un'espressione. }
-    function ColumnDeclaredType(Column: Int): string;
+    function ColumnDeclaredType(Column: Int): string; override;
     { Il tipo del valore nella riga corrente: SqliteInteger … SqliteNull. }
-    function ColumnType(Column: Int): Int;
-    function ColumnText(Column: Int): string;
-    function ColumnInteger(Column: Int): Int64;
-    function ColumnFloat(Column: Int): Float64;
+    function ColumnType(Column: Int): Int; override;
+    function ColumnText(Column: Int): string; override;
+    function ColumnInteger(Column: Int): Int64; override;
+    function ColumnFloat(Column: Int): Float64; override;
   end;
 
 implementation
@@ -196,6 +198,11 @@ begin
     raise ESqlite.Create(ErrorText());
 end;
 
+function TSqliteConnection.Prepare(const Sql: string): TPspDriverStatement;
+begin
+  Result := TSqliteStatement.Create(Self, Sql);
+end;
+
 function TSqliteConnection.Changes: Int;
 begin
   Result := sqlite3_changes(FHandle);
@@ -293,6 +300,14 @@ end;
 procedure TSqliteStatement.BindFloat(Index: Int; Value: Float64);
 begin
   Check(sqlite3_bind_double(FHandle, Int32(Index), Value));
+end;
+
+procedure TSqliteStatement.BindBoolean(Index: Int; Value: Boolean);
+begin
+  if Value then
+    BindInteger(Index, 1)
+  else
+    BindInteger(Index, 0);
 end;
 
 procedure TSqliteStatement.BindNull(Index: Int);

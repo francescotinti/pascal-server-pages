@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 181 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 184 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -32,7 +32,7 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `psptranslate.pas` | pagina `.psp` → testo Pascal, inclusioni, posizioni degli errori (portata: stesso testo) | 12 |
 | `pspscript.pas` | **l'interprete** del Pascal delle pagine: al posto di Pascal Script, scritto qui | 26 |
 | `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 19 |
-| `pspsqlite.pas`, `pspdb.pas` | il collegamento a `libsqlite3`; basi definite all'avvio, `DB` e le istruzioni di `DB.Query`, con i tipi delle colonne come li dà SQLdb | 20 |
+| `pspdbdriver.pas`, `pspsqlite.pas`, `psppg.pas`, `pspdb.pas` | ciò che si chiede a un motore di dati; il collegamento a `libsqlite3` e quello a `libpq` (PostgreSQL); basi definite all'avvio, `DB` e le istruzioni di `DB.Query`, con i tipi delle colonne come li dà SQLdb | 20 |
 | `pspsession.pas` | sessioni in memoria, token dei moduli, valori di `Application` | 11 |
 | `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema | con gli altri |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni | 9 |
@@ -190,6 +190,40 @@ dalla radice** delle pagine (creato se manca), come nella versione per Free Pasc
   «database is locked» dopo i 2 secondi d'attesa. I due numeri delle scritture sono gli stessi della
   versione per Free Pascal: è SQLite col suo diario predefinito, un `fsync` per inserimento.
 
+### PostgreSQL (`psppg.pas`)
+
+`--db=NOME=postgres://utente:parola@host:porta/base` (anche `?socket=/cartella`, `?tls=require`,
+`?tls=verify&ca=/file`; senza parola nell'indirizzo vale `PSP_DB_<NOME>_PASSWORD`), come nella versione per
+Free Pascal: stesse regole, stessi messaggi per un indirizzo sbagliato.
+
+- `pspdbdriver.pas` è ciò che `pspdb.pas` chiede a un motore (connessione, istruzione); `pspsqlite.pas` e
+  `psppg.pas` ne sono le due versioni. `pspdb.pas` non sa con quale parla.
+- **libpq si carica quando serve** (`dlopen` di `libpq.so.5`, chiamata tramite puntatori a funzione): il
+  programma non la chiede per partire e per compilare non serve il pacchetto di sviluppo. Se una base è
+  PostgreSQL e la libreria manca, il server non parte e lo dice.
+- **I valori sono sempre parametri** (`PQexecParams`): i `:nome` diventano `$1`, `$2`…, e ogni valore parte
+  col tipo che gli dà SQLdb nella versione per Free Pascal (testo, intero a 64 bit, reale, intero per un
+  booleano, sconosciuto per un nullo). Perciò valgono le stesse regole: per una data `cast(:d as date)`,
+  per un booleano `:b = 1`.
+- I tipi delle colonne vengono dagli OID e si leggono come là: interi, `bigint`, reali, `numeric` (come
+  reale: `166.70` si legge `166.7`), booleani (`True`/`False`), date e ore, `timestamptz` riportato all'ora
+  universale. Gli altri tipi (uuid, json, intervalli, bytea) arrivano come li scrive PostgreSQL: non
+  confrontati con la versione per Free Pascal.
+- Connessioni tenute da parte fra una pagina e l'altra (al più 8 per base, 30 secondi, con una prova dopo
+  3 secondi di riposo), come là; una connessione su cui un'istruzione è fallita si chiude. `DB.LastId` è
+  `lastval()`: su una connessione ripresa può dare l'identificativo di una pagina precedente, in tutte e
+  due le versioni.
+- Un errore porta in coda lo stato SQL («(stato SQL 23505)»): `TPspDao` ci riconosce la chiave doppia.
+- Misure (2026-12-09, PostgreSQL 18 in locale, 16 connessioni insieme): una select con un parametro
+  16 000 richieste al secondo (la versione per Free Pascal 13 000; senza riuso delle connessioni erano
+  2 500). Memoria: con un thread ferma (22 044 kB per 320 000 richieste); coi 24 thread predefiniti sale
+  rallentando (da 31 a 35,6 MB in 1,2 milioni di richieste, 2 byte l'una nell'ultima metà). Il driver da
+  solo non perde (120 000 istruzioni in un programma a parte: memoria ferma); la causa della salita non
+  l'ho dimostrata, l'ipotesi sono le arene dell'allocatore, una per thread.
+- **Non verificato**: `TPspDao` e la bottega su PostgreSQL (le istruzioni della bottega sono scritte per
+  SQLite); una base che cade mentre il server lavora è provata chiudendo la connessione dal lato del
+  server (`pg_terminate_backend`), non riavviando PostgreSQL.
+
 ## Riduzione delle immagini
 
 `Request.SaveImage`, `SaveImageCropped`, `Server.ResizeUpload` e `ResizeUploadCropped` fanno ciò che
@@ -223,8 +257,7 @@ della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
 
 ## Che cosa manca
 
-- **Dati**: PostgreSQL e MySQL (un indirizzo `postgres://…` o `mysql://…` è rifiutato all'avvio; gli avvisi
-  sulla parola d'ordine in un posto sbagliato ci sono già).
+- **Dati**: MySQL e MariaDB (un indirizzo `mysql://…` è rifiutato all'avvio).
 - **Tetti per pagina** della versione per Free Pascal: `--time-limit`, `--memory-limit`, `--max-fields`, e
   `--no-cache`. Qui c'è un tetto ai passi eseguiti, non alla memoria. Le quattro opzioni non fermano
   l'avvio (lo stesso file di configurazione serve ai due server) ma **non hanno effetto**: lo dice una riga
@@ -283,6 +316,9 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
   volta di troppo, e chi lo possiede resta con memoria liberata (`~/.cache/psp/perdita/indirizzo.pas`:
   cade all'uscita). Per passare un testo a una funzione C: `Pointer(Testo)`.
 - **`case Funzione(...) of` su un testo** non rilascia il valore (39 byte a giro): prima in una variabile.
+- **`@Result` in una funzione piccola** chiamata più volte da un'altra routine ferma il compilatore
+  («register promotion: address taken of promoted register»; `~/.cache/psp/perdita/indirizzo_result.pas`):
+  il valore passa per una variabile locale (`GetPointer` in `psppg.pas`).
 - **`ListDirectory`** perde memoria a ogni chiamata, un centinaio di byte per file: la cartella dei file
   caricati si legge con `opendir` e `readdir` di libc (`pspupload.pas`).
 - **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle

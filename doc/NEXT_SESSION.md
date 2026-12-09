@@ -7,11 +7,11 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    La bottega c'è intera (`blaise/examples/bottega`: codice del sito in due copie da tenere allineate).
    Prossimi passi, in ordine:
-   - PostgreSQL, MySQL (tappe 4c, 4d).
+   - MySQL e MariaDB (tappa 4d).
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
    memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
-   `case` su una funzione, `ListDirectory`), con i programmi di riproduzione di
+   `case` su una funzione, `ListDirectory`, `@Result` che ferma il compilatore), con i programmi di riproduzione di
    `~/.cache/psp/perdita`; quando i tempi massimi saranno corretti, rimetterli in `psphttp`
    (`PspDefaultReadTimeoutMs`). Fino ad allora il server Blaise non chiude le connessioni ferme: davanti
    va **sempre** un proxy con i suoi tempi massimi (nginx), anche in prova su una macchina esposta.
@@ -24,8 +24,11 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    accanto alla base, da dire nel manuale), oppure una coda delle scritture dentro il processo
    (su Blaise si può con `sqlite3_stmt_readonly`; su SQLdb è più difficile). La verifica di
    `blaise/prova.sh` ora chiede ciò che è garantito: ogni 302 ha la sua riga.
-   **Tappa 4** (piano approvato): fatte 4a (`--config`, `--sessions`) e 4b (posta verso un relay
-   SMTP); restano 4c PostgreSQL, 4d MySQL e MariaDB.
+   **Tappa 4** (piano approvato): fatte 4a (`--config`, `--sessions`), 4b (posta verso un relay
+   SMTP) e 4c (PostgreSQL); resta 4d MySQL e MariaDB.
+   **Da decidere** (piccolo, tutte e due le versioni): `DB.LastId` su PostgreSQL, senza un insert
+   nella pagina, su una connessione ripresa dà l'identificativo di una pagina precedente invece
+   dell'errore promesso dal manuale.
 2. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 3. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata

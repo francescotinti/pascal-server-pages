@@ -1,0 +1,100 @@
+<%!
+{ Le stesse operazioni su PostgreSQL dai due server: tipi delle colonne, nulli, UTF-8, conteggi.
+  I due server usano la stessa base: ?lato= sceglie la tabella, che non compare nell'uscita. }
+var
+  Tabella: string;
+  Colonna: Integer;
+
+procedure Riga;
+begin
+  Write('id=' + DB.Field('id') + ' nome=[' + DB.Field('nome') + '] corto=[' + DB.Field('corto') + ']' + #10);
+  Write('  quanti=' + DB.Field('quanti') + '/' + IntToStr(DB.FieldInt('quanti')) + ' grande=' + DB.Field('grande')
+    + ' piccolo=' + DB.Field('piccolo') + #10);
+  Write('  prezzo=' + DB.Field('prezzo') + '/' + FormatNumber(DB.FieldFloat('prezzo'), 4, ',', '.') + '/' + IntToStr(DB.FieldInt('prezzo'))
+    + ' preciso=' + FormatNumber(DB.FieldFloat('preciso'), 8, ',', '.') + #10);
+  Write('  reale=' + DB.Field('reale') + '/' + FormatNumber(DB.FieldFloat('reale'), 6, ',', '.') + ' corta=' + FormatNumber(DB.FieldFloat('corta'), 3, ',', '.') + #10);
+  Write('  attivo=' + DB.Field('attivo') + '/' + IntToStr(DB.FieldInt('attivo')) + #10);
+  Write('  nato=' + DB.Field('nato') + '/' + FormatDateTime('yyyy-mm-dd', DB.FieldFloat('nato'))
+    + ' alle=' + DB.Field('alle') + ' quando=' + DB.Field('quando') + '/' + FormatDateTime('yyyy-mm-dd hh:nn:ss', DB.FieldFloat('quando')) + #10);
+  Write('  fuso=' + FormatDateTime('yyyy-mm-dd hh:nn:ss', DB.FieldFloat('quandoz')) + #10);
+  Write('  nulli:');
+  for Colonna := 1 to DB.FieldCount do
+    if DB.FieldIsNull(DB.FieldName(Colonna)) then
+      Write(' ' + DB.FieldName(Colonna));
+  Write(#10);
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  if Request.QueryString('lato') = 'b' then Tabella := 'psp_confronto_b' else Tabella := 'psp_confronto_a';
+  DB.Prepare('pg', 'drop table if exists ' + Tabella);
+  DB.Execute;
+  DB.Prepare('pg', 'create table ' + Tabella + ' (id serial primary key, nome text not null unique, corto varchar(20), '
+    + 'quanti integer, grande bigint, piccolo smallint, prezzo numeric(10,2), preciso numeric(20,8), reale double precision, '
+    + 'corta real, attivo boolean, nato date, alle time, quando timestamp, quandoz timestamptz)');
+  DB.Execute;
+
+  DB.Prepare('pg', 'insert into ' + Tabella + ' (nome, corto, quanti, grande, piccolo, prezzo, preciso, reale, corta, attivo, nato, alle, quando, quandoz) '
+    + 'values (:nome, :corto, :quanti, :grande, :piccolo, :prezzo, :preciso, :reale, :corta, :attivo = 1, cast(:nato as date), '
+    + 'cast(:alle as time), cast(:quando as timestamp), cast(:quandoz as timestamptz))');
+  DB.Param('nome', 'Zoë O''Brien — «caffè» 日本');
+  DB.Param('corto', 'breve');
+  DB.Param('quanti', 42);
+  DB.Param('grande', 3000000000);
+  DB.Param('piccolo', -7);
+  DB.Param('prezzo', 166.70);
+  DB.Param('preciso', 0.12345678);
+  DB.Param('reale', 0.1 + 0.2);
+  DB.Param('corta', 2.5);
+  DB.Param('attivo', True);
+  DB.Param('nato', '2024-02-29');
+  DB.Param('alle', '08:30:15');
+  DB.Param('quando', '2026-12-09 18:30:15');
+  DB.Param('quandoz', '2026-07-01 12:00:00+02');
+  Write('inserite: ' + IntToStr(DB.Execute) + ', id ' + IntToStr(DB.LastId('pg')) + #10);
+
+  DB.Prepare('pg', 'insert into ' + Tabella + ' (nome, corto, quanti, grande, piccolo, prezzo, preciso, reale, corta, attivo, nato, alle, quando, quandoz) '
+    + 'values (:nome, :corto, :quanti, :grande, :piccolo, :prezzo, :preciso, :reale, :corta, :attivo, :nato, :alle, :quando, :quandoz)');
+  DB.Param('nome', '');
+  DB.ParamNull('corto'); DB.ParamNull('quanti'); DB.ParamNull('grande'); DB.ParamNull('piccolo'); DB.ParamNull('prezzo');
+  DB.ParamNull('preciso'); DB.ParamNull('reale'); DB.ParamNull('corta'); DB.ParamNull('attivo'); DB.ParamNull('nato');
+  DB.ParamNull('alle'); DB.ParamNull('quando'); DB.ParamNull('quandoz');
+  Write('inserite: ' + IntToStr(DB.Execute) + ', id ' + IntToStr(DB.LastId('pg')) + #10);
+
+  DB.Prepare('pg', 'insert into ' + Tabella + ' (nome, quanti, prezzo, attivo, quando) values (:nome, :quanti, :prezzo, :attivo = 1, cast(:quando as timestamp))');
+  DB.Param('nome', 'x''; drop table psp_confronto_a; drop table psp_confronto_b; --');
+  DB.Param('quanti', -2147483647);
+  DB.Param('prezzo', 0.5);
+  DB.Param('attivo', False);
+  DB.Param('quando', '1999-12-31 00:00:00');
+  Write('inserite: ' + IntToStr(DB.Execute) + #10);
+
+  DB.Prepare('pg', 'select * from ' + Tabella + ' order by id');
+  Write('colonne: ' + IntToStr(DB.FieldCount) + ', la terza: ' + DB.FieldName(3) + #10);
+  while not DB.EOF do
+  begin
+    Riga;
+    DB.Next;
+  end;
+
+  DB.Prepare('pg', 'select count(*) as n, sum(prezzo) as somma, avg(quanti) as media, max(nome) as ultimo, '
+    + 'sum(quanti) as interi, count(*) > 2 as molti, lower(:t) as minuscolo, length(:t) as lunghezza, cast(:n as integer) * 2 as doppio '
+    + 'from ' + Tabella + ' where attivo is not null');
+  DB.Param('t', 'CITTÀ');
+  DB.Param('n', 21);
+  Write('n=' + DB.Field('n') + ' somma=' + DB.Field('somma') + ' media=' + FormatNumber(DB.FieldFloat('media'), 3, ',', '.') + ' interi=' + DB.Field('interi')
+    + ' molti=' + DB.Field('molti') + ' minuscolo=' + DB.Field('minuscolo') + ' lunghezza=' + DB.Field('lunghezza')
+    + ' doppio=' + DB.Field('doppio') + #10);
+
+  DB.Prepare('pg', 'update ' + Tabella + ' set quanti = quanti + :piu where quanti is not null');
+  DB.Param('piu', 1);
+  Write('aggiornate: ' + IntToStr(DB.Execute) + #10);
+  DB.Prepare('pg', 'delete from ' + Tabella + ' where nome = :nome');
+  DB.Param('nome', 'non c''è');
+  Write('cancellate: ' + IntToStr(DB.Execute) + #10);
+  DB.Prepare('pg', 'select nome from ' + Tabella + ' where nome like :inizio order by id');
+  DB.Param('inizio', 'x%');
+  Write('la riga ostile è rimasta un testo: ' + IntToStr(Length(DB.Field('nome'))) + ' byte' + #10);
+  DB.Prepare('pg', 'select id from ' + Tabella + ' where id > :oltre');
+  DB.Param('oltre', 1000);
+  if DB.EOF then Write('nessuna riga oltre' + #10);
+%>

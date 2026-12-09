@@ -39,7 +39,7 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
 file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
 non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto di Blaise, con PasBuild
-(`blaise/build.sh`: attesi 181 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
+(`blaise/build.sh`: attesi 184 test; con `PSP_TEST_PG` prova anche PostgreSQL, come `blaise/confronta.sh` con `tests/pagine-pg`; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
 `tests/pagine-avvio` (quella con `global.psp`) ai due server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans` (`blaise/examples/negozio/build.sh`; se cambia `pspbeangen.pas` rifare `src/test/pascal/testbeansgen.pas` e, anche se cambiano `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`: i comandi sono nei test; controller e viste: `blaise/examples/scheletro/build.sh` e `blaise/examples/bottega/build.sh` (la bottega intera: `BOTTEGA=~/.cache/psp/build/blaise-bottega/bottega examples/bottega/prova.sh`), codice del sito riscritto nel dialetto (`blaise/tools/traduci.py` fa la parte ripetitiva), viste di `examples/`; una modifica a `examples/bottega/src` va ripetuta in `blaise/examples/bottega/src`, e un caso nuovo delle regole in `tests/riferimento/bottega_regole.pas` e `blaise/examples/bottega/src/regole.pas`; `tests/riferimento`: uscita di modulo e tabella della versione FPC, attesa uguale dai test Blaise); stato in `blaise/README.md`) · `deploy/` servizio e nginx.
 
 ## Comandi
@@ -59,7 +59,7 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
 - Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia `pspd` con
   `HEAPTRC="log=FILE"`, fai qualche richiesta, fermalo: in FILE attesi «0 unfreed memory blocks» (su stderr
   il rapporto non esce più).
-- Se cambia `blaise/`, `tests/pagine*`, `tests/riferimento`, `examples/emporio`, `examples/scheletro` o `examples/bottega`: `examples/scheletro/build.sh && blaise/examples/scheletro/build.sh && blaise/examples/bottega/build.sh`, poi `blaise/build.sh && blaise/prova.sh && blaise/confronta.sh`
+- Se cambia `blaise/` (con `PSP_TEST_PG` impostata se tocchi i dati), `tests/pagine*`, `tests/riferimento`, `examples/emporio`, `examples/scheletro` o `examples/bottega`: `examples/scheletro/build.sh && blaise/examples/scheletro/build.sh && blaise/examples/bottega/build.sh`, poi `blaise/build.sh && blaise/prova.sh && blaise/confronta.sh`
   (`prova.sh` esegue anche l'acquisto di prova dell'emporio sul server Blaise).
 - Se cambia il motore: `examples/emporio/prova.sh` e `examples/bottega/prova.sh`, anche sul secondo
   interprete (`PSPD=~/.cache/psp/build/main-laz/pspd`, `BOTTEGA=~/.cache/psp/build/main-laz/bottega`);
@@ -108,7 +108,7 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
   massimi di `Net.Tcp` né `TTcpServer` (fanno cadere il programma sotto carico: `blaise/README.md`); niente
   `ReadFile` né `DoubleToStr` (non rilasciano il testo: `PspReadFile`, `PspFloatText`), niente fibra nuova
   per richiesta (170 byte persi l'una), niente `TFiberMutex`/`TFiberWaitGroup` (`psplock.pas`), niente `@Testo[i]` su un parametro (rovina la memoria:
-  `Pointer(Testo)`), niente `case Funzione(...) of` su un testo né `ListDirectory` (perdono memoria).
+  `Pointer(Testo)`), niente `case Funzione(...) of` su un testo né `ListDirectory` (perdono memoria), niente `@Result` (ferma il compilatore: una variabile locale).
 - Prima di confrontare due server controlla che la porta sia libera (`ss -ltn`): un server vecchio rimasto
   acceso risponde al posto di quello nuovo, che non parte, e il confronto dice «uguali».
 - Blaise, SQLite, libgd e TurboJPEG (riduzione delle immagini: `gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve il pacchetto di sviluppo; `blaise/build.sh` fallisce se il programma

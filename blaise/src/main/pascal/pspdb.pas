@@ -13,7 +13,7 @@ unit pspdb;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspformat, pspsqlite;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, psplock, pspscript, pspformat, pspdbdriver, pspsqlite, psppg;
 
 const
   PspMaxOpenStatements = 32;
@@ -21,16 +21,34 @@ const
   PspDbBusyTimeoutMs = 2000;
   { il tempo di un'istruzione, contato dal primo uso della base nella pagina }
   PspDefaultStatementTimeoutMs = 5000;
+  { una connessione a un server tenuta da parte: oltre questo tempo si chiude, e dopo
+    PspDbIdleProbeMs si prova con un «select 1» prima di ridarla a una pagina }
+  PspDbIdleMaxMs = 30000;
+  PspDbIdleProbeMs = 3000;
 
 type
-  { Le basi che le pagine possono usare: nome → file. Si riempie all'avvio e poi si legge soltanto. }
+  TPspDbConn = class;
+
+  { Le basi che le pagine possono usare: nome → file o indirizzo. Si riempie all'avvio e poi si
+    legge soltanto; in più tiene da parte le connessioni ai server fra una pagina e l'altra. }
   TPspDbRegistry = class
   private
     FNames: TList<String>;
     FPaths: TList<String>;
+    FIdle: TList<TPspDbConn>;
+    FIdleLock: TPspLock;
   public
     StatementTimeoutMs: Int;
+    { Quante connessioni inattive tenere per ciascuna base (0 = nessun riuso). }
+    MaxIdle: Int;
     constructor Create;
+    { Connessioni a PostgreSQL tenute aperte fra una pagina e l'altra: aprirne una costa
+      millisecondi e un processo nuovo sul server. Take restituisce nil se non ce n'è una
+      pronta; Give la riprende o la chiude; DropIdle chiude quelle di una base. }
+    function Take(const Name: string): TPspDbConn;
+    procedure Give(Conn: TPspDbConn);
+    procedure DropIdle(const Name: string);
+    function IdleCount: Int;
     { Un nome non valido, già usato, o un indirizzo che non è un file sono eccezioni. }
     procedure Add(const Name, Path: string);
     function Find(const Name: string; out Path: string): Boolean;
@@ -40,12 +58,37 @@ type
   { Come SQLdb classifica una colonna. }
   TPspFieldKind = (fkInteger, fkLargeInt, fkFloat, fkBoolean, fkDateTime, fkDate, fkTime, fkText);
 
+  TPspDbKind = (dkSqlite, dkPostgres, dkMysql);
+
+  { Cifratura della connessione: quella che la libreria fa da sé; obbligatoria senza controllo
+    di chi risponde; obbligatoria controllando certificato e nome del server. }
+  TPspDbTls = (dtDefault, dtRequire, dtVerify);
+
+  { Dove sta una base di dati: per SQLite solo Database (il file). }
+  TPspDbTarget = class
+  public
+    Kind: TPspDbKind;
+    Host, User, Password, Database: string;
+    Port: Int;
+    { ?socket=…: socket Unix al posto della rete (PostgreSQL: la cartella) }
+    Socket: string;
+    { ?tls=require oppure ?tls=verify&ca=FILE }
+    Tls: TPspDbTls;
+    CaFile: string;
+  end;
+
   TPspDbConn = class
   public
     Name: string;
-    Sqlite: TSqliteConnection;
+    Kind: TPspDbKind;
+    Link: TPspDriverConnection;
     { la pagina ha aperto una transazione con BeginTransaction }
     Explicit: Boolean;
+    { un'istruzione è fallita: a fine pagina la connessione si chiude invece di tenerla }
+    Failed: Boolean;
+    { ripresa fra quelle tenute da parte e non ancora usata con successo }
+    Unproven: Boolean;
+    IdleSinceMs: Int64;
   end;
 
   TPspDbSession = class;
@@ -60,7 +103,7 @@ type
     [Unretained] FSession: TPspDbSession;
     FConn: TPspDbConn;
     FSql: string;
-    FStatement: TSqliteStatement;
+    FStatement: TPspDriverStatement;
     { un errore di SQL si scopre preparando, ma la pagina lo riceve quando esegue, come con SQLdb }
     FPrepareError: string;
     FPrepared, FOpened, FAtEnd: Boolean;
@@ -144,6 +187,10 @@ type
 function PspValidDbName(const Name: string): Boolean;
 { Vero per postgres://… e mysql://…: indirizzi di un server, non file. }
 function PspDbIsUrl(const Target: string): Boolean;
+{ Legge la destinazione di una base: un indirizzo postgres:// (o postgresql://), mysql:// (o
+  mariadb://), altrimenti il file di SQLite. Senza parola d'ordine nell'indirizzo la prende da
+  PSP_DB_<NOME>_PASSWORD. Un indirizzo sbagliato è un'eccezione che non riporta la parola. }
+function PspParseDbTarget(const Name, Target: string): TPspDbTarget;
 { Il tipo che SQLdb dà a una colonna dichiarata così; Known è falso se non lo riconosce (allora
   conta il valore della prima riga). }
 function PspFieldKindOf(const DeclaredType: string; out Known: Boolean): TPspFieldKind;
@@ -187,7 +234,172 @@ var
   Lower: string;
 begin
   Lower := LowerCase(Target);
-  Result := StartsStr('postgres://', Lower) or StartsStr('postgresql://', Lower) or StartsStr('mysql://', Lower);
+  Result := StartsStr('postgres://', Lower) or StartsStr('postgresql://', Lower) or StartsStr('mysql://', Lower)
+    or StartsStr('mariadb://', Lower);
+end;
+
+function HexDigit(Code: Int): Int;
+begin
+  if (Code >= 48) and (Code <= 57) then
+    Exit(Code - 48);
+  if (Code >= 65) and (Code <= 70) then
+    Exit(Code - 55);
+  if (Code >= 97) and (Code <= 102) then
+    Exit(Code - 87);
+  Result := -1;
+end;
+
+function PercentDecode(const Text: string): string;
+var
+  Builder: TStringBuilder;
+  Position: Int;
+begin
+  Builder := TStringBuilder.Create();
+  Position := 0;
+  while Position < Length(Text) do
+  begin
+    if (Text[Position] = 37) and (Position + 2 < Length(Text)) and (HexDigit(Text[Position + 1]) >= 0)
+      and (HexDigit(Text[Position + 2]) >= 0) then
+    begin
+      Builder.AppendByte(HexDigit(Text[Position + 1]) * 16 + HexDigit(Text[Position + 2]));
+      Position := Position + 3;
+    end
+    else
+    begin
+      Builder.AppendByte(Text[Position]);
+      Position := Position + 1;
+    end;
+  end;
+  Result := Builder.ToString();
+end;
+
+function LastPosOf(Code: Int; const Text: string): Int;
+var
+  Position: Int;
+begin
+  Result := -1;
+  for Position := 0 to Length(Text) - 1 do
+    if Text[Position] = Code then
+      Result := Position;
+end;
+
+function TextFrom(const Text: string; Start: Int): string;
+begin
+  Result := Copy(Text, Start, Length(Text) - Start);
+end;
+
+function PspParseDbTarget(const Name, Target: string): TPspDbTarget;
+var
+  Scheme, Rest, Auth, HostPort, Options, Option, Key, Value, PortText: string;
+  Position, Index, Number: Int;
+begin
+  Result := TPspDbTarget.Create();
+  Result.Kind := dkSqlite;
+  Result.Host := '';
+  Result.User := '';
+  Result.Password := '';
+  Result.Port := 0;
+  Result.Socket := '';
+  Result.Tls := dtDefault;
+  Result.CaFile := '';
+  Result.Database := Target;
+  if not PspDbIsUrl(Target) then
+    Exit;
+  Position := Pos('://', Target);
+  Scheme := LowerCase(Copy(Target, 0, Position));
+  Rest := TextFrom(Target, Position + 3);
+  if (Scheme = 'postgres') or (Scheme = 'postgresql') then
+    Result.Kind := dkPostgres
+  else
+    Result.Kind := dkMysql;
+  { l'ultima @ separa le credenziali: una parola d'ordine può contenerne, se scritta come %40 no }
+  Position := LastPosOf(64, Rest);
+  if Position < 0 then
+    raise Exception.Create('indirizzo della base ' + Name + ': manca utente@host');
+  Auth := Copy(Rest, 0, Position);
+  Rest := TextFrom(Rest, Position + 1);
+  Position := Pos(':', Auth);
+  if Position >= 0 then
+  begin
+    Result.User := PercentDecode(Copy(Auth, 0, Position));
+    Result.Password := PercentDecode(TextFrom(Auth, Position + 1));
+  end
+  else
+  begin
+    Result.User := PercentDecode(Auth);
+    Result.Password := GetEnvironmentVariable('PSP_DB_' + UpperCase(Name) + '_PASSWORD');
+  end;
+  Position := Pos('/', Rest);
+  if (Position < 0) or (Position = Length(Rest) - 1) then
+    raise Exception.Create('indirizzo della base ' + Name + ': manca il nome della base dopo host/');
+  HostPort := Copy(Rest, 0, Position);
+  Rest := TextFrom(Rest, Position + 1);
+  { opzioni dopo il nome della base: ?socket=…&tls=…&ca=… }
+  Position := Pos('?', Rest);
+  if Position >= 0 then
+  begin
+    Options := TextFrom(Rest, Position + 1) + '&';
+    Rest := Copy(Rest, 0, Position);
+    while Options <> '' do
+    begin
+      Position := Pos('&', Options);
+      Option := Copy(Options, 0, Position);
+      Options := TextFrom(Options, Position + 1);
+      if Option = '' then
+        Continue;
+      Position := Pos('=', Option);
+      if Position < 0 then
+      begin
+        Key := '';
+        Value := PercentDecode(Option);
+      end
+      else
+      begin
+        Key := LowerCase(Copy(Option, 0, Position));
+        Value := PercentDecode(TextFrom(Option, Position + 1));
+      end;
+      if (Key = 'socket') and (Value <> '') and (Value[0] = 47) then
+        Result.Socket := Value
+      else if (Key = 'tls') and (LowerCase(Value) = 'require') then
+        Result.Tls := dtRequire
+      else if (Key = 'tls') and (LowerCase(Value) = 'verify') then
+        Result.Tls := dtVerify
+      else if (Key = 'ca') and (Value <> '') and (Value[0] = 47) then
+        Result.CaFile := Value
+      else
+        raise Exception.Create('indirizzo della base ' + Name + ': opzione non riconosciuta "' + Option
+          + '" (ammesse socket=/percorso, tls=require, tls=verify, ca=/file)');
+    end;
+    if (Pos(#10, Result.Socket + Result.CaFile) >= 0) or (Pos(#13, Result.Socket + Result.CaFile) >= 0) then
+      raise Exception.Create('indirizzo della base ' + Name + ': percorso non valido');
+    if (Result.Tls = dtVerify) and (Result.CaFile = '') then
+      raise Exception.Create('indirizzo della base ' + Name + ': tls=verify vuole anche ca=/file con il certificato dell''autorità');
+    if (Result.CaFile <> '') and (Result.Tls <> dtVerify) then
+      raise Exception.Create('indirizzo della base ' + Name + ': ca= serve solo con tls=verify');
+  end;
+  Result.Database := PercentDecode(Rest);
+  Position := Pos(':', HostPort);
+  if Position >= 0 then
+  begin
+    Result.Host := Copy(HostPort, 0, Position);
+    PortText := TextFrom(HostPort, Position + 1);
+    Number := 0;
+    if (PortText = '') or (Length(PortText) > 5) then
+      Number := -1
+    else
+      for Index := 0 to Length(PortText) - 1 do
+        if (Number >= 0) and (PortText[Index] >= 48) and (PortText[Index] <= 57) then
+          Number := Number * 10 + (PortText[Index] - 48)
+        else
+          Number := -1;
+    if (Number < 1) or (Number > 65535) then
+      raise Exception.Create('indirizzo della base ' + Name + ': porta non valida');
+    Result.Port := Number;
+  end
+  else
+    Result.Host := HostPort;
+  if (Result.User = '') or (Result.Host = '') or (Result.Database = '') then
+    raise Exception.Create('indirizzo della base ' + Name + ': atteso tipo://utente:parola@host:porta/base');
 end;
 
 function IsNameByte(Code: Int): Boolean;
@@ -373,7 +585,157 @@ begin
   inherited Create();
   FNames := TList<String>.Create();
   FPaths := TList<String>.Create();
+  FIdle := TList<TPspDbConn>.Create();
+  FIdleLock := TPspLock.Create();
   StatementTimeoutMs := PspDefaultStatementTimeoutMs;
+  MaxIdle := 8;
+end;
+
+function NowMs(): Int64;
+begin
+  Result := InstantNow().ToUnixMillis();
+end;
+
+procedure CloseQuietly(Conn: TPspDbConn);
+begin
+  try
+    Conn.Link.Close();
+  except
+    on E: Exception do
+      Conn.Failed := True;
+  end;
+end;
+
+function TPspDbRegistry.Take(const Name: string): TPspDbConn;
+var
+  Index: Int;
+  Candidate: TPspDbConn;
+  Old: TList<TPspDbConn>;
+  Tick: Int64;
+  Wanted: string;
+  Alive, Searching: Boolean;
+begin
+  Result := nil;
+  Wanted := LowerCase(Name);
+  Old := TList<TPspDbConn>.Create();
+  Searching := True;
+  while Searching do
+  begin
+    Candidate := nil;
+    Tick := NowMs();
+    FIdleLock.Lock();
+    try
+      { le scadute escono, di qualunque base siano; poi la più recente di quella chiesta }
+      for Index := FIdle.Count - 1 downto 0 do
+        if Tick - FIdle[Index].IdleSinceMs > PspDbIdleMaxMs then
+        begin
+          Old.Add(FIdle[Index]);
+          FIdle.Delete(Index);
+        end;
+      for Index := FIdle.Count - 1 downto 0 do
+        if (Candidate = nil) and (FIdle[Index].Name = Wanted) then
+        begin
+          Candidate := FIdle[Index];
+          FIdle.Delete(Index);
+        end;
+    finally
+      FIdleLock.Unlock();
+    end;
+    if Candidate = nil then
+      Searching := False
+    else
+    begin
+      Alive := True;
+      if Tick - Candidate.IdleSinceMs > PspDbIdleProbeMs then
+        try
+          Candidate.Link.Exec('select 1');
+        except
+          on E: Exception do
+            Alive := False;
+        end;
+      if Alive then
+      begin
+        Candidate.Unproven := True;
+        Result := Candidate;
+        Searching := False;
+      end
+      else
+        Old.Add(Candidate);
+    end;
+  end;
+  for Index := 0 to Old.Count - 1 do
+    CloseQuietly(Old[Index]);
+end;
+
+{ Chiude le connessioni inattive di una base. Serve quando una connessione ripresa fallisce al
+  primo uso: quasi sempre il server della base è stato riavviato e le altre sono morte come
+  lei. Così dopo un riavvio fallisce una pagina, non una per ogni connessione tenuta. }
+procedure TPspDbRegistry.DropIdle(const Name: string);
+var
+  Index: Int;
+  Old: TList<TPspDbConn>;
+  Wanted: string;
+begin
+  Wanted := LowerCase(Name);
+  Old := TList<TPspDbConn>.Create();
+  FIdleLock.Lock();
+  try
+    for Index := FIdle.Count - 1 downto 0 do
+      if FIdle[Index].Name = Wanted then
+      begin
+        Old.Add(FIdle[Index]);
+        FIdle.Delete(Index);
+      end;
+  finally
+    FIdleLock.Unlock();
+  end;
+  for Index := 0 to Old.Count - 1 do
+    CloseQuietly(Old[Index]);
+end;
+
+procedure TPspDbRegistry.Give(Conn: TPspDbConn);
+var
+  Index, Same: Int;
+  Keep: Boolean;
+begin
+  Keep := (Conn.Kind <> dkSqlite) and (not Conn.Failed) and (MaxIdle > 0);
+  if Keep and Conn.Explicit then
+    { una transazione aperta e non confermata si annulla, anche dopo un errore della pagina }
+    try
+      Conn.Link.Exec('ROLLBACK');
+    except
+      on E: Exception do
+        Keep := False;
+    end;
+  Conn.Explicit := False;
+  if Keep then
+  begin
+    Conn.IdleSinceMs := NowMs();
+    FIdleLock.Lock();
+    try
+      Same := 0;
+      for Index := 0 to FIdle.Count - 1 do
+        if FIdle[Index].Name = Conn.Name then
+          Same := Same + 1;
+      Keep := Same < MaxIdle;
+      if Keep then
+        FIdle.Add(Conn);
+    finally
+      FIdleLock.Unlock();
+    end;
+  end;
+  if not Keep then
+    CloseQuietly(Conn);
+end;
+
+function TPspDbRegistry.IdleCount: Int;
+begin
+  FIdleLock.Lock();
+  try
+    Result := FIdle.Count;
+  finally
+    FIdleLock.Unlock();
+  end;
 end;
 
 procedure TPspDbRegistry.Add(const Name, Path: string);
@@ -385,7 +747,12 @@ begin
   if Find(Name, Existing) then
     raise Exception.Create('base di dati definita due volte: ' + Name);
   if PspDbIsUrl(Path) then
-    raise Exception.Create('base di dati ' + Name + ': PostgreSQL e MySQL non ci sono ancora in questa versione, solo un file SQLite');
+  begin
+    { un indirizzo sbagliato ferma l'avvio, non la prima pagina che usa la base }
+    if PspParseDbTarget(Name, Path).Kind = dkMysql then
+      raise Exception.Create('base di dati ' + Name + ': MySQL e MariaDB non ci sono ancora in questa versione (ci sono SQLite e PostgreSQL)');
+    PspPgLoad();
+  end;
   if Path = '' then
     raise Exception.Create('base di dati ' + Name + ': manca il file');
   FNames.Add(LowerCase(Name));
@@ -477,7 +844,7 @@ begin
   FSql := Sql;
   FPrepared := True;
   try
-    FStatement := TSqliteStatement.Create(FConn.Sqlite, Sql);
+    FStatement := FConn.Link.Prepare(Sql);
   except
     on E: Exception do
     begin
@@ -485,6 +852,18 @@ begin
       FPrepareError := E.Message;
     end;
   end;
+end;
+
+{ Un'istruzione è fallita su questa connessione: a fine pagina non la si tiene. Se era stata
+  appena ripresa da quelle tenute da parte, le altre della stessa base sono sospette. }
+procedure MarkFailed(Registry: TPspDbRegistry; Conn: TPspDbConn);
+begin
+  if Conn = nil then
+    Exit;
+  Conn.Failed := True;
+  if Conn.Unproven and (Registry <> nil) then
+    Registry.DropIdle(Conn.Name);
+  Conn.Unproven := False;
 end;
 
 procedure TPspDbStatement.NeedQuery;
@@ -531,11 +910,7 @@ begin
     Exit;
   case Value.Kind of
     vkNone: FStatement.BindNull(Index);
-    vkBoolean:
-      if Value.IntValue <> 0 then
-        FStatement.BindInteger(Index, 1)
-      else
-        FStatement.BindInteger(Index, 0);
+    vkBoolean: FStatement.BindBoolean(Index, Value.IntValue <> 0);
     vkInteger: FStatement.BindInteger(Index, Value.IntValue);
     vkFloat: FStatement.BindFloat(Index, Value.FloatValue);
     vkString: FStatement.BindText(Index, Value.Text);
@@ -560,10 +935,12 @@ begin
   try
     RaisePrepareError();
     FStatement.Step();
-    Result := Conn.Sqlite.Changes();
+    Result := Conn.Link.Changes();
+    Conn.Unproven := False;
   except
     on E: Exception do
     begin
+      MarkFailed(FSession.FRegistry, Conn);
       CloseQuery();
       raise EPspDbError.Create(E.Message);
     end;
@@ -585,8 +962,8 @@ begin
     Kind := PspFieldKindOf(FStatement.ColumnDeclaredType(Column), Known);
     if not Known then
       case FStatement.ColumnType(Column) of
-        SqliteInteger: Kind := fkLargeInt;
-        SqliteFloat: Kind := fkFloat;
+        DriverInteger: Kind := fkLargeInt;
+        DriverFloat: Kind := fkFloat;
       else
         Kind := fkText;
       end;
@@ -605,7 +982,7 @@ var
 begin
   for Column := 0 to FNames.Count - 1 do
   begin
-    FNulls.SetItem(Column, FStatement.ColumnType(Column) = SqliteNull);
+    FNulls.SetItem(Column, FStatement.ColumnType(Column) = DriverNull);
     FTexts.SetItem(Column, '');
     FIntegers.SetItem(Column, 0);
     FFloats.SetItem(Column, 0.0);
@@ -622,7 +999,7 @@ begin
       fkDateTime, fkDate, fkTime:
         begin
           if PspParseIsoMoment(FStatement.ColumnText(Column), Moment) then
-            FFloats.SetItem(Column, Moment);
+            FFloats.SetItem(Column, Moment + FStatement.ColumnMomentShift(Column));
         end;
     else
       FTexts.SetItem(Column, FStatement.ColumnText(Column));
@@ -638,7 +1015,16 @@ begin
   if FOpened then
     Exit;
   RaisePrepareError();
-  HasRow := FStatement.Step();
+  try
+    HasRow := FStatement.Step();
+  except
+    on E: Exception do
+    begin
+      MarkFailed(FSession.FRegistry, FConn);
+      raise EPspDbError.Create(E.Message);
+    end;
+  end;
+  FConn.Unproven := False;
   { un'istruzione senza colonne è stata eseguita lo stesso, ma non ha righe da scorrere }
   if FStatement.ColumnCount() = 0 then
     raise Exception.Create('DB: l''istruzione non restituisce righe (per insert, update e delete c''è DB.Execute)');
@@ -806,18 +1192,24 @@ begin
   for Index := 0 to FConns.Count - 1 do
   begin
     Conn := FConns[Index];
+    if (Conn.Kind <> dkSqlite) and (FRegistry <> nil) then
+    begin
+      { una connessione a un server torna fra quelle tenute da parte, se è sana }
+      FRegistry.Give(Conn);
+      Continue;
+    end;
     if Conn.Explicit then
     begin
       { una transazione aperta e non confermata si annulla, anche dopo un errore della pagina }
       try
-        Conn.Sqlite.Exec('ROLLBACK');
+        Conn.Link.Exec('ROLLBACK');
       except
         on E: Exception do
           Conn.Explicit := False;
       end;
       Conn.Explicit := False;
     end;
-    Conn.Sqlite.Close();
+    Conn.Link.Close();
   end;
   FConns.Clear();
 end;
@@ -825,7 +1217,9 @@ end;
 function TPspDbSession.NeedConn(const Name: string): TPspDbConn;
 var
   Index: Int;
-  Path, Wanted: string;
+  Path, Wanted, SslMode, Host: string;
+  Target: TPspDbTarget;
+  Sqlite: TSqliteConnection;
 begin
   Wanted := LowerCase(Name);
   for Index := 0 to FConns.Count - 1 do
@@ -833,25 +1227,72 @@ begin
       Exit(FConns[Index]);
   if (FRegistry = nil) or not FRegistry.Find(Name, Path) then
     raise Exception.Create('DB: base di dati non definita nella configurazione del server: ' + Name);
+  Result := FRegistry.Take(Name);
+  if Result <> nil then
+  begin
+    FConns.Add(Result);
+    Exit;
+  end;
+  Target := PspParseDbTarget(Name, Path);
   Result := TPspDbConn.Create();
+  Result.Failed := False;
+  Result.Unproven := False;
+  Result.IdleSinceMs := 0;
   Result.Name := Wanted;
+  Result.Kind := Target.Kind;
   Result.Explicit := False;
+  if Target.Kind = dkPostgres then
+  begin
+    SslMode := '';
+    if Target.Tls = dtRequire then
+      SslMode := 'require'
+    else if Target.Tls = dtVerify then
+      SslMode := 'verify-full';
+    Host := Target.Host;
+    { socket Unix: per PostgreSQL l'host è la cartella del socket }
+    if Target.Socket <> '' then
+      Host := Target.Socket;
+    try
+      Result.Link := TPgConnection.Create(Host, Target.Port, Target.User, Target.Password, Target.Database, SslMode,
+        Target.CaFile);
+    except
+      on E: Exception do
+        raise EPspDbError.Create('DB ' + Name + ': ' + E.Message);
+    end;
+    try
+      { gli avvisi («la tabella non esiste, salto») finirebbero su stderr; il tetto di durata
+        di un'istruzione lo fa rispettare il server della base }
+      Result.Link.Exec('SET client_min_messages = warning');
+      Result.Link.Exec('SET statement_timeout = ' + IntToStr(FRegistry.StatementTimeoutMs));
+    except
+      on E: Exception do
+      begin
+        Result.Link.Close();
+        raise EPspDbError.Create('DB ' + Name + ': ' + E.Message);
+      end;
+    end;
+    FConns.Add(Result);
+    Exit;
+  end;
+  if Target.Kind <> dkSqlite then
+    raise EPspDbError.Create('DB ' + Name + ': motore non disponibile in questa versione');
   try
-    Result.Sqlite := TSqliteConnection.Create(Path);
+    Sqlite := TSqliteConnection.Create(Path);
   except
     on E: Exception do
       raise EPspDbError.Create('DB ' + Name + ': ' + E.Message);
   end;
+  Result.Link := Sqlite;
   try
     { chi trova la base occupata da un'altra richiesta aspetta un po' invece di fallire subito;
       le chiavi esterne in SQLite sono spente se non lo si chiede }
-    Result.Sqlite.SetBusyTimeout(PspDbBusyTimeoutMs);
-    Result.Sqlite.Exec('PRAGMA foreign_keys = ON');
-    Result.Sqlite.SetDeadline(FRegistry.StatementTimeoutMs);
+    Sqlite.SetBusyTimeout(PspDbBusyTimeoutMs);
+    Sqlite.Exec('PRAGMA foreign_keys = ON');
+    Sqlite.SetDeadline(FRegistry.StatementTimeoutMs);
   except
     on E: Exception do
     begin
-      Result.Sqlite.Close();
+      Sqlite.Close();
       raise EPspDbError.Create('DB ' + Name + ': ' + E.Message);
     end;
   end;
@@ -891,7 +1332,13 @@ end;
 
 function TPspDbSession.LastId(const Conn: string): Int64;
 begin
-  Result := NeedConn(Conn).Sqlite.LastRowId();
+  try
+    Result := NeedConn(Conn).Link.LastRowId();
+  except
+    { PostgreSQL: errore se in questa connessione nessun insert ha ancora generato un id }
+    on E: EPostgres do
+      raise Exception.Create('DB.LastId: su ' + Conn + ' nessun identificativo generato da un insert di questa pagina');
+  end;
   if (Result < 0) or (Result > 2147483647) then
     raise Exception.Create('DB.LastId: identificativo oltre i 32 bit, non rappresentabile in una pagina');
 end;
@@ -979,7 +1426,7 @@ begin
   if Target.Explicit then
     raise Exception.Create('DB.BeginTransaction: transazione già aperta su ' + Conn);
   CloseAllOn(Target);
-  Target.Sqlite.Exec('BEGIN');
+  Target.Link.Exec('BEGIN');
   Target.Explicit := True;
 end;
 
@@ -992,7 +1439,7 @@ begin
     raise Exception.Create('DB.Commit: nessuna transazione aperta su ' + Conn);
   Target.Explicit := False;
   CloseAllOn(Target);
-  Target.Sqlite.Exec('COMMIT');
+  Target.Link.Exec('COMMIT');
 end;
 
 procedure TPspDbSession.Rollback(const Conn: string);
@@ -1004,7 +1451,7 @@ begin
     raise Exception.Create('DB.Rollback: nessuna transazione aperta su ' + Conn);
   Target.Explicit := False;
   CloseAllOn(Target);
-  Target.Sqlite.Exec('ROLLBACK');
+  Target.Link.Exec('ROLLBACK');
 end;
 
 end.

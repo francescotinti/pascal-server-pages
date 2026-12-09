@@ -1,0 +1,4 @@
+<%
+  DB.Prepare('pg', 'select colonna_che_non_esiste from pg_class');
+  Write(DB.Field('x'));
+%>

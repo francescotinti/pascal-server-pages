@@ -6,7 +6,7 @@ unit Db.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Generics.Collections, IO.Files, pspscript, pspdb;
+  blaise.testing, SysUtils, StrUtils, Generics.Collections, IO.Files, pspscript, psppg, pspdao, pspdb;
 
 type
   TDbTests = class(TTestCase)
@@ -44,6 +44,9 @@ type
     procedure UnknownDatabase;
     procedure TwoPagesOneFile;
     procedure LongStatementIsInterrupted;
+    procedure Addresses;
+    procedure PostgresNumbering;
+    procedure PostgresServer;
   end;
 
 implementation
@@ -170,8 +173,227 @@ begin
     on E: Exception do
       Message := E.Message;
   end;
-  AssertTrue('un server di basi di dati non c''è ancora', Pos('non ci sono ancora', Message) >= 0);
-  AssertEquals(1, Registry.Count());
+  { PostgreSQL c'è: l'indirizzo è accettato, se la libreria client è installata }
+  AssertTrue(Message, (Message = '') or (Pos('libpq.so.5) non si carica', Message) >= 0));
+  Message := '';
+  try
+    Registry.Add('altra', 'mysql://utente@host/base');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertTrue(Message, Pos('MySQL e MariaDB non ci sono ancora', Message) >= 0);
+  Message := '';
+  try
+    Registry.Add('storta', 'postgres://host/base');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('indirizzo della base storta: manca utente@host', Message);
+end;
+
+{ Gli indirizzi postgres:// e mysql://, con le regole di src/pspdb.pas. }
+procedure TDbTests.Addresses;
+const
+  Wrong: array[0..8] of string = ('postgres://host/base', 'postgres://utente@host', 'postgres://utente@host/',
+    'postgres://utente@host:porta/base', 'postgres://utente@host:70000/base', 'postgres://utente@host/base?boh=1',
+    'postgres://utente@host/base?tls=verify', 'postgres://utente@host/base?tls=require&ca=/file', 'postgres://@host/base');
+  Reason: array[0..8] of string = ('manca utente@host', 'manca il nome della base', 'manca il nome della base',
+    'porta non valida', 'porta non valida', 'opzione non riconosciuta "boh=1"', 'tls=verify vuole anche ca=/file',
+    'ca= serve solo con tls=verify', 'atteso tipo://utente:parola@host:porta/base');
+var
+  Target: TPspDbTarget;
+  Message: string;
+  Index: Int;
+begin
+  Target := PspParseDbTarget('negozio', '/var/lib/psp/negozio.sqlite');
+  AssertTrue(Target.Kind = dkSqlite);
+  AssertEquals('/var/lib/psp/negozio.sqlite', Target.Database);
+  Target := PspParseDbTarget('negozio', 'postgres://ada:se%40gr:eto@db.example.org:5433/negozio%20uno');
+  AssertTrue(Target.Kind = dkPostgres);
+  AssertEquals('ada', Target.User);
+  AssertEquals('se@gr:eto', Target.Password);
+  AssertEquals('db.example.org', Target.Host);
+  AssertEquals(5433, Target.Port);
+  AssertEquals('negozio uno', Target.Database);
+  AssertTrue(Target.Tls = dtDefault);
+  { l'ultima @ separa le credenziali }
+  Target := PspParseDbTarget('negozio', 'PostgreSQL://ada:p@ss@host/base?socket=/run/postgresql');
+  AssertEquals('p@ss', Target.Password);
+  AssertEquals('host', Target.Host);
+  AssertEquals(0, Target.Port);
+  AssertEquals('/run/postgresql', Target.Socket);
+  Target := PspParseDbTarget('negozio', 'postgres://ada:x@host/base?tls=verify&ca=/etc/ssl/ca.pem');
+  AssertTrue(Target.Tls = dtVerify);
+  AssertEquals('/etc/ssl/ca.pem', Target.CaFile);
+  Target := PspParseDbTarget('negozio', 'postgres://ada:x@host/base?tls=require');
+  AssertTrue(Target.Tls = dtRequire);
+  Target := PspParseDbTarget('negozio', 'mariadb://ada:x@host/base');
+  AssertTrue(Target.Kind = dkMysql);
+  { senza parola nell'indirizzo: dall'ambiente, PSP_DB_<NOME>_PASSWORD (qui non c'è) }
+  Target := PspParseDbTarget('senza_parola_di_prova', 'postgres://ada@host/base');
+  AssertEquals('', Target.Password);
+  for Index := 0 to 8 do
+  begin
+    Message := '';
+    try
+      PspParseDbTarget('negozio', Wrong[Index]);
+    except
+      on E: Exception do
+        Message := E.Message;
+    end;
+    AssertTrue(Wrong[Index] + ': ' + Message, Pos(Reason[Index], Message) >= 0);
+    AssertTrue(Message, StartsStr('indirizzo della base negozio: ', Message));
+  end;
+end;
+
+{ I :nome diventano $1, $2…: lo stesso nome ha lo stesso numero, «::» resta un cambio di tipo. }
+procedure TDbTests.PostgresNumbering;
+var
+  Names: TList<String>;
+begin
+  Names := TList<String>.Create();
+  AssertEquals('select * from t where a = $1 and b = $2 or c = $1',
+    PspPgNumbered('select * from t where a = :Primo and b = :secondo or c = :primo', Names));
+  AssertEquals(2, Names.Count);
+  AssertEquals('primo', Names[0]);
+  AssertEquals('secondo', Names[1]);
+  Names := TList<String>.Create();
+  AssertEquals('select id::text, $1 from t', PspPgNumbered('select id::text, :x from t', Names));
+  AssertEquals(1, Names.Count);
+  Names := TList<String>.Create();
+  AssertEquals('select 1', PspPgNumbered('select 1', Names));
+  AssertEquals(0, Names.Count);
+  AssertEquals('$1', PspPgNumbered(':solo', Names));
+  AssertEquals('23505', PspPgSqlState('ERROR: duplicate key value violates unique constraint "t_nome_key" (stato SQL 23505)'));
+  AssertEquals('', PspPgSqlState('database is locked'));
+  AssertTrue(PspIsDuplicateKey('ERROR: duplicate key value violates unique constraint "t_nome_key" (stato SQL 23505)'));
+end;
+
+{ Con PSP_TEST_PG (un indirizzo come per --db; la base viene sporcata con la tabella
+  psp_prova_blaise): le stesse cose contro un server vero. Senza, il test non prova nulla: il
+  confronto con la versione per Free Pascal è in confronta.sh. }
+procedure TDbTests.PostgresServer;
+const
+  Hostile = 'Zoë 日本 😀 x'', 1); drop table psp_prova_blaise; -- \'' " \';
+var
+  Address, Message: string;
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Statement: TPspDbStatement;
+  Index: Int;
+begin
+  Address := GetEnvironmentVariable('PSP_TEST_PG');
+  if Address = '' then
+    Exit;
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('pg', Address);
+  Session := TPspDbSession.Create(Registry);
+  Session.Prepare('pg', 'drop table if exists psp_prova_blaise');
+  Session.Execute();
+  Session.Prepare('pg', 'create table psp_prova_blaise (id serial primary key, nome text not null unique, quanti integer, '
+    + 'prezzo numeric(10,2), attivo boolean, quando timestamp)');
+  Session.Execute();
+  { senza un insert in questa connessione non c'è un identificativo }
+  Message := '';
+  try
+    Session.LastId('pg');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('DB.LastId: su pg nessun identificativo generato da un insert di questa pagina', Message);
+  Session.Prepare('pg', 'insert into psp_prova_blaise (nome, quanti, prezzo, attivo, quando) '
+    + 'values (:nome, :quanti, :prezzo, :attivo = 1, cast(:quando as timestamp))');
+  Session.ParamText('nome', Hostile);
+  Session.ParamInteger('quanti', 42);
+  Session.ParamFloat('prezzo', 166.7);
+  Session.ParamBoolean('attivo', True);
+  Session.ParamText('quando', '2026-12-09 18:30:15.250');
+  AssertEquals(1, Session.Execute());
+  AssertEquals(1, Int(Session.LastId('pg')));
+  { il valore ostile è rimasto un valore, e la tabella c'è ancora }
+  Session.Prepare('pg', 'select * from psp_prova_blaise where nome = :nome');
+  Session.ParamText('nome', Hostile);
+  AssertTrue(not Session.EOF());
+  AssertEquals(Hostile, Session.Field('nome'));
+  AssertEquals(42, Int(Session.FieldInt('quanti')));
+  AssertEquals('166.7', Session.Field('prezzo'));
+  AssertEquals('True', Session.Field('attivo'));
+  AssertEquals('9-12-26 18:30:15', Session.Field('quando'));
+  AssertEquals(6, Session.FieldCount());
+  Session.Next();
+  AssertTrue(Session.EOF());
+  { una chiave doppia si riconosce dallo stato SQL }
+  Message := '';
+  try
+    Session.Prepare('pg', 'insert into psp_prova_blaise (nome) values (:nome)');
+    Session.ParamText('nome', Hostile);
+    Session.Execute();
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('23505', PspPgSqlState(Message));
+  AssertTrue(Message, PspIsDuplicateKey(Message));
+  { una connessione su cui un'istruzione è fallita non si tiene; una sana sì }
+  Session.Finish();
+  AssertEquals(0, Registry.IdleCount());
+  Session := TPspDbSession.Create(Registry);
+  Session.Prepare('pg', 'select count(*) as n from psp_prova_blaise');
+  AssertEquals('1', Session.Field('n'));
+  Session.Finish();
+  AssertEquals(1, Registry.IdleCount());
+  { la pagina dopo la riprende; se nel frattempo il server l'ha chiusa fallisce quella pagina
+    sola, e le altre tenute da parte si buttano }
+  Session := TPspDbSession.Create(Registry);
+  Message := '';
+  try
+    Session.Prepare('pg', 'select pg_terminate_backend(pg_backend_pid()) as chiusa');
+    Session.Field('chiusa');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertTrue('la connessione è caduta', Message <> '');
+  Session.Finish();
+  AssertEquals(0, Registry.IdleCount());
+  Session := TPspDbSession.Create(Registry);
+  Session.Prepare('pg', 'select count(*) as n from psp_prova_blaise');
+  AssertEquals('1', Session.Field('n'));
+  { una transazione lasciata aperta si annulla quando la pagina finisce }
+  Session.BeginTransaction('pg');
+  Session.Prepare('pg', 'delete from psp_prova_blaise');
+  AssertEquals(1, Session.Execute());
+  Session.Finish();
+  Session := TPspDbSession.Create(Registry);
+  Session.Prepare('pg', 'select count(*) as n from psp_prova_blaise');
+  AssertEquals('1', Session.Field('n'));
+  { molte istruzioni aperte insieme sulla stessa connessione }
+  for Index := 1 to 5 do
+  begin
+    Statement := Session.Query('pg', 'select cast(:n as integer) * 2 as doppio');
+    Statement.Param('n', PspInteger(Index));
+    AssertEquals(IntToStr(Index * 2), Statement.Field('doppio'));
+  end;
+  Session.Prepare('pg', 'drop table psp_prova_blaise');
+  Session.Execute();
+  Session.Finish();
+  { un indirizzo che non risponde: l'errore non riporta la parola d'ordine }
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('spenta', 'postgres://ada:parola-molto-segreta@127.0.0.1:1/base');
+  Session := TPspDbSession.Create(Registry);
+  Message := '';
+  try
+    Session.Prepare('spenta', 'select 1 as uno');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertTrue(Message, StartsStr('DB spenta: ', Message));
+  AssertTrue(Message, Pos('parola-molto-segreta', Message) < 0);
+  Session.Finish();
 end;
 
 procedure TDbTests.ParamNames;

@@ -139,7 +139,7 @@ begin
     Target := Copy(Value, Equal + 1, Length(Value) - Equal - 1);
     if PspDbIsUrl(Target) then
     begin
-      { il registro lo rifiuta dicendo che cosa manca }
+      { un server (PostgreSQL): l'indirizzo lo controlla il registro, che rifiuta ciò che non c'è }
       GHandler.Engine.Databases.Add(Name, Target);
       Continue;
     end;
@@ -175,7 +175,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try

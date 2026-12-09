@@ -192,7 +192,9 @@ messaggi per pagina; nessun limite per visitatore.
 riusate dopo `Close`) sulla stessa connessione e transazione di `DB.Prepare`. Fuori da una transazione
 esplicita, una scrittura con altre select aperte è confermata con `CommitRetaining` (un `Commit` chiuderebbe
 le loro righe) e la transazione di lettura si chiude quando si chiude l'ultima. Provato su SQLite,
-PostgreSQL, MariaDB e MySQL. `DB.LastId`: `last_insert_rowid()`, `lastval()`, `last_insert_id()`.
+PostgreSQL, MariaDB e MySQL. `DB.LastId`: `last_insert_rowid()`, `lastval()`, `last_insert_id()`. Su PostgreSQL un parametro seguito da `::tipo`
+(`:n::integer`) non è riconosciuto da SQLdb («l'istruzione non ha un parametro :n»): si scrive
+`cast(:n as integer)`. La versione Blaise ha PostgreSQL con le stesse regole (`blaise/README.md`).
 
 **Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se ci sono, sostituiscono le risposte
 generiche (con `--dev` il dettaglio dell'errore ha la precedenza). Ricevono la richiesta originale:

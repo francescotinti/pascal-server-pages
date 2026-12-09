@@ -1,0 +1,5 @@
+<%
+  { oltre il tempo massimo di un'istruzione il server della base la interrompe }
+  DB.Prepare('pg', 'select pg_sleep(20)');
+  DB.Execute;
+%>

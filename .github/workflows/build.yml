@@ -89,6 +89,8 @@ jobs:
       - name: Blaise e PasBuild
         run: blaise/toolchain.sh
       - name: Stessa pagina, stesso risultato dai due server (Free Pascal e Blaise)
+        env:
+          PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
         run: |
           blaise/build.sh compile
           blaise/examples/negozio/build.sh
@@ -100,15 +102,27 @@ jobs:
     # La versione per Blaise: strumenti alle versioni fissate in blaise/toolchain.version.
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: psp
+          POSTGRES_PASSWORD: segreto
+          POSTGRES_DB: psptest
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U psp" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - name: SQLite, libgd e TurboJPEG per compilare (al programma poi bastano le librerie di sistema)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libsqlite3-dev libgd-dev libturbojpeg0-dev
+          sudo apt-get install -y -q libsqlite3-dev libgd-dev libturbojpeg0-dev libpq5
       - name: Blaise e PasBuild
         run: blaise/toolchain.sh
       - name: Compila e prova con PasBuild
+        env:
+          PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
         run: |
           blaise/build.sh test | tee blaise-test.log
           grep -q '^OK (' blaise-test.log

@@ -2,6 +2,36 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: PostgreSQL (tappa 4c)
+
+- Sonda prima (`~/.cache/psp/tappa4/sonda/sondapq.pas`): dal dialetto si carica `libpq.so.5` con
+  `dlopen` e la si chiama tramite puntatori a funzione; le classi con metodi astratti
+  funzionano. Diverso dal piano, e meglio: nessuna dipendenza fissa del programma (come la
+  versione per Free Pascal, che carica la libreria al primo uso), nessun pacchetto di sviluppo,
+  nessun controllo in più in `blaise/build.sh`.
+- `pspdbdriver.pas` (connessione e istruzione astratte), `pspsqlite.pas` adattato, `psppg.pas`
+  nuovo, `pspdb.pas` che parla coi due: `PspParseDbTarget` portata con gli stessi messaggi,
+  valori solo come parametri (`PQexecParams`, tipi come li dichiara SQLdb), colonne dagli OID,
+  connessioni tenute da parte come in `src/pspdb.pas`, stato SQL in coda agli errori (chiave
+  doppia: 23505).
+- Confronto coi due server sulla stessa base (`tests/pagine-pg`, in `confronta.sh` se c'è
+  `PSP_TEST_PG`; nella CI c'è): quindici tipi di colonna con valori e con nulli, UTF-8 e un
+  valore ostile, conteggi di insert, update e delete, somme e medie, transazione annullata,
+  confermata, guasta dopo un errore, lasciata aperta; chiave doppia; istruzioni annidate;
+  errore di SQL; istruzione interrotta dopo 5 secondi dal server della base. Uguali al primo
+  confronto tranne due cose mie nella pagina. Provati a mano e uguali: socket Unix,
+  `tls=require`, `tls=verify` con l'autorità giusta e con una sbagliata.
+- Trovato confrontando: nella versione per Free Pascal un parametro seguito da `::tipo`
+  (`:n::integer`) non è riconosciuto da SQLdb («l'istruzione non ha un parametro :n»); su
+  Blaise sì. Si scrive `cast(:n as integer)`, che vale per tutti e due. E `DB.LastId` senza
+  insert, su una connessione ripresa, dà un identificativo vecchio (annotato in
+  `NEXT_SESSION.md`).
+- Difetto nuovo del compilatore: `@Result` in una funzione piccola lo ferma
+  (`~/.cache/psp/perdita/indirizzo_result.pas`).
+- Misure e ciò che non è verificato: `blaise/README.md`, «PostgreSQL». 184 test Blaise (3
+  nuovi: indirizzi, numerazione dei parametri, server vero con caduta della connessione),
+  `confronta.sh` 199 con PostgreSQL, `prova.sh` 74.
+
 ## 2026-12-09 — Blaise: posta verso un relay SMTP (tappa 4b)
 
 - Prima la sonda (`~/.cache/psp/tappa4/sonda/sonda.pas`): dal dialetto si apre un socket di
