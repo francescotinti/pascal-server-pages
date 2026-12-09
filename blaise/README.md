@@ -91,7 +91,8 @@ Le pagine vedono il Pascal classico (stringhe contate da 1, `Pos` dà 0 se non t
 Script, `and` e `or` valutano sempre tutti e due gli operandi. Le differenze volute:
 
 - `StrToInt` di un testo che non è un numero è un errore; in Pascal Script vale −1 senza errore, e un
-  numero oltre i 32 bit esce troncato (`pascalscript.md`). `StrToIntDef` è uguale sui due;
+  numero oltre i 32 bit esce troncato (`pascalscript.md`): differenza voluta, decisa dall'utente.
+  `StrToIntDef` è uguale sui due;
 - gli interi sono a 64 bit (in Pascal Script oltre i 32 bit vengono troncati);
 - `Inc(X, N)` e `Dec(X, N)` con due argomenti sono accettati; `Abs` di un intero dà un intero;
 - i controlli sui tipi avvengono eseguendo, non leggendo: un'assegnazione col tipo sbagliato è un

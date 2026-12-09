@@ -585,8 +585,9 @@ begin
     + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''d mmm yyyy'', ''9 dec 2026'')) %> '
     + '<% Dice(IsDate(''yyyy-mm-dd'', ''2024-02-29'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-02-29'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-13-01''));'
     + ' Dice(IsDate(''yyyy-mm-dd'', '''')); Dice(IsDate(''yyyy-mm-dd'', ''ieri'')); Dice(IsDate(''dd/mm/yyyy'', ''09/12/2026''));'
-    + ' Dice(IsDate(''hh:nn'', ''08:30'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-12'')); %>');
-  AssertEquals('2026-12-09 08:30:15 2026-02-10 2026-12-09 2026-12-09 2026-12-09 snnnnnsn', Render('date.psp', '', ''));
+    + ' Dice(IsDate(''hh:nn'', ''08:30'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-12'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-00-10''));'
+    + ' Dice(IsDate(''yyyy-mm-dd'', ''2026-12-00'')); Dice(IsDate(''yyyy-mm-dd'', ''0000-01-01'')); Dice(IsDate(''yyyy-mm-dd'', ''1899-12-30'')); Dice(IsDate(''yyyy-mm'', ''2026-12'')); %>');
+  AssertEquals('2026-12-09 08:30:15 2026-02-10 2026-12-09 2026-12-09 2026-12-09 snnnnnsnnnnsn', Render('date.psp', '', ''));
   Put(FRoot + '/non-data.psp', '<%= ParseDateTime(''yyyy-mm-dd'', ''non una data'') %>');
   AssertTrue(ErrorOf('non-data.psp'), Pos('errore di esecuzione: ParseDateTime', ErrorOf('non-data.psp')) >= 0);
 end;

@@ -1521,6 +1521,15 @@ begin
   S := Render('<%= FormatDateTime(''yyyy-mm-dd'', Now) %>|<%= FormatDateTime(''yyyy-mm-dd'', Date) %>|<% if Now >= Date then Write(''ok''); %>');
   AssertEquals(FormatDateTime('yyyy-mm-dd', Now) + '|' + FormatDateTime('yyyy-mm-dd', Now) + '|ok', S);
   ExpectError('<%= ParseDateTime(''yyyy-mm-dd'', ''non una data'') %>', pekRuntime, -1, -1);
+  { mese, giorno o anno a zero: ScanDateTime li lascerebbe passare come «nessuna data» }
+  ExpectError('<%= ParseDateTime(''yyyy-mm-dd'', ''2026-00-10'') %>', pekRuntime, -1, -1);
+  ExpectError('<%= ParseDateTime(''yyyy-mm-dd'', ''2026-12-00'') %>', pekRuntime, -1, -1);
+  ExpectError('<%= ParseDateTime(''yyyy-mm-dd'', ''0000-01-01'') %>', pekRuntime, -1, -1);
+  ExpectError('<%= ParseDateTime(''yyyy-mm'', ''2026-12'') %>', pekRuntime, -1, -1);
+  AssertEquals('zero', 'no no si si 1899-12-30 08:30',
+    Render('<%! procedure Dice(Valore: Boolean); begin if Valore then Write(''si '') else Write(''no ''); end; %>' +
+      '<% Dice(IsDate(''yyyy-mm-dd'', ''2026-00-10'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-12-00'')); Dice(IsDate(''hh:nn'', ''08:30''));' +
+      ' Dice(IsDate(''yyyy-mm-dd'', ''1899-12-30'')); %><%= FormatDateTime(''yyyy-mm-dd hh:nn'', ParseDateTime(''hh:nn'', ''08:30'')) %>'));
 end;
 
 procedure TEngineTest.Utf8Utilities;

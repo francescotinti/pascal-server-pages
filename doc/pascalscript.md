@@ -231,8 +231,9 @@ Limiti su x86-64, tutti verificati:
   e un numero oltre i 32 bit esce troncato (`'99999999999'` → 1215752191). L'interprete usa una sua funzione
   (`uPSUtils`), non quella di Free Pascal. Per controllare un campo: `IsDigits` prima, oppure `StrToIntDef` con
   un valore che non può essere giusto. `StrToFloat` invece dà errore. (La versione Blaise dà errore.)
-- `ParseDateTime` e `IsDate` (`ScanDateTime` di Free Pascal) accettano un mese o un giorno a zero: nessun
-  errore, la data letta è il 30 dicembre 1899; ciò che segue la fine del formato è ignorato;
+- `ScanDateTime` di Free Pascal con anno, mese o giorno a zero non dà errore e restituisce la sola ora (il 30
+  dicembre 1899): `ParseDateTime` e `IsDate` lo rifiutano da sé (`ScriptParseDateTime`). Ciò che segue la fine
+  del formato resta ignorato;
 - le procedure dello script non possono fare da gestori di eventi dell'ospite (chiamarle dall'ospite sì);
 - gli interi oltre i 32 bit vengono troncati; `/` fra due interi è la divisione intera;
 - in uno script non si dichiarano classi né interfacce (errore di compilazione) e non c'è nessuna classe

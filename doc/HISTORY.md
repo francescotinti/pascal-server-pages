@@ -2,6 +2,19 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Date a zero rifiutate nei due server; `StrToInt` resta com'è
+
+- Utente, sulle due decisioni lasciate aperte: **«1. sono d'accordo. 2. d'accordo.»**
+- **`ParseDateTime` e `IsDate` rifiutano anno, mese o giorno a zero** (`2026-00-10`, `2026-12-00`,
+  `0000-01-01`) e le date incomplete (formato `yyyy-mm`): prima `ScanDateTime` restituiva la sola ora,
+  cioè il 30 dicembre 1899, e `IsDate` diceva «sì». In `src/pspengine.pas` (`ScriptParseDateTime`: se
+  il formato chiede una data e il risultato non ne ha una è un errore; il 30 dicembre 1899 scritto per
+  intero resta leggibile) e in `blaise/…/pspformat.pas`. Un formato di sola ora (`hh:nn`, `hh:mm`)
+  funziona come prima. Diciotto casi nuovi in `tests/pagine/utilita.psp`, uguali sui due server.
+- **`StrToInt`**: Pascal Script resta com'è (−1 senza errore), Blaise dà errore; l'avviso è nel manuale.
+- Controlli, perché è cambiato `src/`: 103 test sui due interpreti, emporio e bottega su tutti e due,
+  scheletro, 0 blocchi non rilasciati; Blaise 125 test, `prova.sh`, `confronta.sh`.
+
 ## 2026-12-09 — L'emporio gira sul server Blaise
 
 - Utente: **«ok andiamo avanti. Che cosa proponi ora?»**, poi il piano approvato: invece di portare le
@@ -27,7 +40,7 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   un altro risultato); i letterali reali si leggono senza doppio arrotondamento (`1e25`,
   `9007199254740993.0`); `PATH_INFO` è il percorso com'è arrivato, con i suoi `%XX`.
 - **`ParseDateTime` è `ScanDateTime` di Free Pascal**, portato passo per passo, stranezze comprese
-  (decisione da prendere, sotto): nel formato `/` vuole il separatore delle date, che sul server è il
+  (decisione presa poi: voce sopra): nel formato `/` vuole il separatore delle date, che sul server è il
   trattino, quindi `dd/mm/yyyy` rifiuta `09/12/2026` (serve `'dd"/"mm"/"yyyy'`, già nel manuale); ciò che
   segue la fine del formato si ignora; **un mese o un giorno a zero non è un errore**: la data letta è
   il 30 dicembre 1899 e `IsDate` dice «sì».
