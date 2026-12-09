@@ -6,9 +6,6 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    Prossimi passi, in ordine:
-   - **da fare a mano (serve root)**: `sudo dnf install turbojpeg turbojpeg-devel`. Finché manca, il
-     server Blaise parte e si compila solo con
-     `LIBRARY_PATH` e `LD_LIBRARY_PATH` su `~/.cache/psp/turbojpeg/usr/lib64` (pacchetto scompattato lì);
    - controller e viste (la bottega);
    - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
