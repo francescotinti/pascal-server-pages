@@ -797,7 +797,9 @@ end;
     PSPSESSIONS 1
     S <id> <ultimo uso, secondi Unix> <scadenza propria in secondi, 0 = del server> <csrf o -> <n>
     <nome in esadecimale> <valore in esadecimale, o ->        (n righe)
-  Nomi e valori in esadecimale: nessun carattere può rompere il formato. }
+  Nomi e valori in esadecimale: nessun carattere può rompere il formato.
+  I secondi sono Unix davvero (UTC), non l'ora locale: il file vale anche a cavallo del cambio
+  dell'ora e lo rilegge la versione per Blaise. }
 
 function ToHex(const S: string): string;
 const
@@ -856,7 +858,7 @@ begin
   Csrf := D.Csrf;
   if Csrf = '' then
     Csrf := '-';
-  FDump.Add(Format('S %s %d %d %s %d', [Key, DateTimeToUnix(D.LastUsed), D.TimeoutSecs, Csrf,
+  FDump.Add(Format('S %s %d %d %s %d', [Key, DateTimeToUnix(D.LastUsed, False), D.TimeoutSecs, Csrf,
     D.Values.Count]));
   for I := 0 to D.Values.Count - 1 do
     FDump.Add(ToHex(D.Values.Names[I]) + ' ' + ToHex(D.Values.ValueFromIndex[I]));
@@ -927,7 +929,7 @@ begin
       D := TSessionData.Create;
       Loaded.Add(D);
       Ids.Add(Parts[1]);
-      D.LastUsed := UnixToDateTime(StrToInt64(Parts[2]));
+      D.LastUsed := UnixToDateTime(StrToInt64(Parts[2]), False);
       D.TimeoutSecs := StrToInt(Parts[3]);
       if Parts[4] <> '-' then
         D.Csrf := Parts[4];

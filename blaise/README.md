@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 172 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 180 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -146,7 +146,11 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
 
 Opzioni di `pspd`: `--root`, `--port`, `--dev`, `--quiet`, `--max-request=KB`, `--max-sessions=N`, `--db=NOME=FILE`,
 `--public-url`, `--mail=dir:CARTELLA`, `--mail-from`, `--trust-proxy`, `--log=FILE`, `--uploads=CARTELLA` (come
-nella versione per Free Pascal), `--threads=N` (quanti thread eseguono le fibre; 0, il predefinito, è uno
+nella versione per Free Pascal), `--config=FILE` (file `.ini`: sezione `[psp]` con le stesse voci senza i
+trattini, sezione `[db]` con una riga `nome = file` per base; la riga di comando prevale; unità
+`pspconfig.pas`), `--sessions=FILE` (sessioni salvate ogni 30 secondi e all'arresto, rilette all'avvio; il
+file, permessi 600, ha lo stesso formato nelle due versioni: scritto dall'una, lo rilegge l'altra). Un'opzione
+sconosciuta ferma l'avvio («Opzione non riconosciuta», esito 2), come là. `--threads=N` (quanti thread eseguono le fibre; 0, il predefinito, è uno
 per processore).
 
 Misure (50 clienti, stessa macchina, 24 thread): file statico 80 000 richieste al secondo su connessioni
@@ -219,8 +223,12 @@ della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
 
 ## Che cosa manca
 
-- **Sessioni salvate su file** al riavvio (`--sessions`): oggi stanno solo in memoria.
-- **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
+- **Dati**: PostgreSQL e MySQL (un indirizzo `postgres://…` o `mysql://…` è rifiutato all'avvio; gli avvisi
+  sulla parola d'ordine in un posto sbagliato ci sono già).
+- **Tetti per pagina** della versione per Free Pascal: `--time-limit`, `--memory-limit`, `--max-fields`, e
+  `--no-cache`. Qui c'è un tetto ai passi eseguiti, non alla memoria. Le quattro opzioni non fermano
+  l'avvio (lo stesso file di configurazione serve ai due server) ma **non hanno effetto**: lo dice una riga
+  su stderr per ciascuna.
 - **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
   `Net.Smtp`, ma senza tempi massimi affidabili).
 - **Il resto**: la bottega c'è intera (`examples/bottega`: negozio e area riservata, 178 verifiche su 178 della sua `prova.sh`) (controller e viste: `doc/OGGETTI.md`, «Controller, intercettori e viste su Blaise», ed `examples/scheletro`; il codice Pascal di un sito si riscrive nel dialetto, viste e pagine no); `TPspDao` su altre basi; il tetto ai campi di un modulo (1 000 nella versione per

@@ -123,6 +123,16 @@ type
     procedure Serve;
   end;
 
+  { Ciò che il programma vuole fare all'arresto ordinato, finite le richieste in corso e prima
+    di uscire (salvare le sessioni): una classe derivata, messa in PspStopHook. }
+  TPspStopHook = class
+  public
+    procedure BeforeExit; virtual;
+  end;
+
+var
+  PspStopHook: TPspStopHook;
+
 { Arresto ordinato: SIGTERM e SIGINT alzano una bandiera che il ciclo di accettazione guarda. }
 procedure PspInstallStopSignals;
 function PspStopRequested: Boolean;
@@ -653,6 +663,10 @@ begin
   GStopSignal := 1;
 end;
 
+procedure TPspStopHook.BeforeExit;
+begin
+end;
+
 procedure PspInstallStopSignals;
 begin
   GStopSignal := 0;
@@ -822,6 +836,8 @@ begin
     FiberSleep(50);
     Inc(Waited);
   end;
+  if PspStopHook <> nil then
+    PspStopHook.BeforeExit();
   Halt(0);
 end;
 

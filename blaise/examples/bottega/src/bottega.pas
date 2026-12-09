@@ -8,10 +8,20 @@
 program bottega;
 
 uses
-  pspdmain, siteconfig, adminconfig, bottegabeans;
+  SysUtils, pspdmain, siteconfig, adminconfig, bottegabeans;
 
 begin
-  LoadAdminFromEnvironment();
+  { un ambiente sbagliato (parola corta, ripristino senza nome) ferma l'avvio con una riga sola,
+    come un'opzione sbagliata }
+  try
+    LoadAdminFromEnvironment();
+  except
+    on E: Exception do
+    begin
+      WriteLn(StdErr, 'bottega: ' + E.Message);
+      Halt(2);
+    end;
+  end;
   RegisterModels();
   RegisterControllers();
   PspRunHttpServer('bottega');

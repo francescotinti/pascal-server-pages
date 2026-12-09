@@ -13,7 +13,7 @@ cambia va segnalato a chi lo mantiene (elenco delle novità da segnalare in `NEX
 
 **Opzioni di `pspd` e `pspfcgi`**: `--config=FILE` (file `.ini`, sezione `[psp]`, stesse voci senza `--`; la
 riga di comando prevale; esempio in `deploy/psp.ini`), `--sessions=FILE` (sessioni salvate ogni 30 secondi
-e all'arresto, ricaricate all'avvio), `--root`, `--port`, `--dev` (mostra
+e all'arresto, ricaricate all'avvio; l'ultimo uso è in secondi Unix veri, UTC), `--root`, `--port`, `--dev` (mostra
 al client il dettaglio degli errori; senza, 500 generico e dettaglio solo su stderr), `--no-cache`, `--quiet`,
 `--time-limit=MS` (default 5000), `--memory-limit=MB` (default 64), `--max-request=KB` (default 1024),
 `--max-fields=N` (default 1000), `--uploads=CARTELLA`, `--views=CARTELLA` (viste dei controller, fuori dalla radice), `--db=NOME=FILE` (ripetibile), `--max-sessions=N` (default 10 000), `--trust-proxy` (cookie `Secure` quando

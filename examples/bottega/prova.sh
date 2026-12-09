@@ -265,6 +265,10 @@ riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; local PUBB
   env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
   SERVER=$!
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done; rm -f "$J"; nuovotoken admin/entra; }
+# un ambiente sbagliato ferma l'avvio: una riga sola che dice perché, esito 2, e la parola non compare
+rifiuto() { env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$((PORTA + 1))" --db=bottega="$DIR/altra.sqlite" --quiet > "$DIR/rifiuto.txt" 2>&1; echo $?; }
+ok "avvio: il ripristino senza nome e parola è rifiutato con una riga sola" '[ "$(rifiuto BOTTEGA_ADMIN_RESET=1)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "bottega: BOTTEGA_ADMIN_RESET: servono anche BOTTEGA_ADMIN e BOTTEGA_ADMIN_PASSWORD" ]'
+ok "avvio: una parola troppo corta è rifiutata, e non è scritta nel messaggio" '[ "$(rifiuto BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=cortina)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "bottega: BOTTEGA_ADMIN_PASSWORD: almeno 10 caratteri" ]'
 # intanto, due file lasciati da quando ogni prodotto aveva una foto sola: si convertono alla prima apertura dell'elenco
 cp "$IMMAGINI/girata.jpg" "$DIR/caricati/originale-prodotto-3.jpg"; cp "$IMMAGINI/dritta.jpg" "$DIR/caricati/prodotto-3-mini.jpg"
 riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=altra-parola-senza-reset

@@ -39,7 +39,7 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
 file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
 non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto di Blaise, con PasBuild
-(`blaise/build.sh`: attesi 172 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
+(`blaise/build.sh`: attesi 180 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
 `tests/pagine-avvio` (quella con `global.psp`) ai due server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans` (`blaise/examples/negozio/build.sh`; se cambia `pspbeangen.pas` rifare `src/test/pascal/testbeansgen.pas` e, anche se cambiano `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`: i comandi sono nei test; controller e viste: `blaise/examples/scheletro/build.sh` e `blaise/examples/bottega/build.sh` (la bottega intera: `BOTTEGA=~/.cache/psp/build/blaise-bottega/bottega examples/bottega/prova.sh`), codice del sito riscritto nel dialetto (`blaise/tools/traduci.py` fa la parte ripetitiva), viste di `examples/`; una modifica a `examples/bottega/src` va ripetuta in `blaise/examples/bottega/src`, e un caso nuovo delle regole in `tests/riferimento/bottega_regole.pas` e `blaise/examples/bottega/src/regole.pas`; `tests/riferimento`: uscita di modulo e tabella della versione FPC, attesa uguale dai test Blaise); stato in `blaise/README.md`) · `deploy/` servizio e nginx.
 
 ## Comandi

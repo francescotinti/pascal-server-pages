@@ -7,7 +7,7 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    La bottega c'è intera (`blaise/examples/bottega`: codice del sito in due copie da tenere allineate).
    Prossimi passi, in ordine:
-   - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
+   - posta verso un relay SMTP, PostgreSQL, MySQL (tappe 4b, 4c, 4d).
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
    memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
@@ -15,16 +15,17 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    `~/.cache/psp/perdita`; quando i tempi massimi saranno corretti, rimetterli in `psphttp`
    (`PspDefaultReadTimeoutMs`). Fino ad allora il server Blaise non chiude le connessioni ferme: davanti
    va **sempre** un proxy con i suoi tempi massimi (nginx), anche in prova su una macchina esposta.
-   **Da decidere** (piccolo, versione Free Pascal): la bottega avviata con l'ambiente sbagliato
-   (`BOTTEGA_ADMIN_RESET=1` da solo, parola corta) scrive il messaggio giusto ed esce con 217, ma
-   dopo il messaggio stampa anche due «EAccessViolation» (l'eccezione parte prima che il server
-   esista); la versione Blaise scrive solo il messaggio. Si sistema prendendo l'eccezione in
-   `examples/bottega/src/bottega.pas` e uscendo con `Halt(1)`.
-   **Da decidere**: nella CI del 2026-12-09 la verifica «300 messaggi insieme, nessuno perso» di
-   `blaise/prova.sh` è fallita una volta (passata rilanciando; prima volta in dodici esecuzioni).
-   Con 30 scritture SQLite insieme su una macchina lenta una può aspettare più dei 2 secondi di
-   `PspDbBusyTimeoutMs` (uguale nelle due versioni) e la pagina risponde 500: o si allunga
-   l'attesa, o la prova usa meno scritture insieme. Non dipende dalla bottega.
+   **Da decidere** (motore, tutte e due le versioni): sotto scritture continue SQLite si satura e
+   qualche richiesta aspetta oltre `PspDbBusyTimeoutMs` (2 s): risponde 500 («database is
+   locked»), non scrive a metà. Misurato il 2026-12-09 con 300 scritture a 30 alla volta e un
+   disco che sincronizza in 6,6 ms: perse da 7 a 30 su 300 nelle due versioni; con 5 s di attesa
+   ne restano; col file in WAL il tempo scende da 17 a 6,5 s ma ne restano; con un thread solo
+   (`--threads=1`) nessuna. Le strade: WAL con `synchronous=NORMAL` (file `-wal` e `-shm`
+   accanto alla base, da dire nel manuale), oppure una coda delle scritture dentro il processo
+   (su Blaise si può con `sqlite3_stmt_readonly`; su SQLdb è più difficile). La verifica di
+   `blaise/prova.sh` ora chiede ciò che è garantito: ogni 302 ha la sua riga.
+   **Tappa 4** (piano approvato): 4a fatta (`--config`, `--sessions`); restano 4b posta verso un
+   relay SMTP, 4c PostgreSQL, 4d MySQL e MariaDB.
 2. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 3. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata

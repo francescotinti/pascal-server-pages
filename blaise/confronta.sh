@@ -814,6 +814,58 @@ else
   diff "$LAVORO/riferimento/uscita.txt" "$RIFERIMENTO/tabella-modulo.txt" 2>/dev/null | head -6; ERRORI=$((ERRORI + 1))
 fi
 
+# ---- file di configurazione e sessioni su file: stesso file .ini ai due server, e le sessioni scritte dall'uno
+# rilette dall'altro, nei due versi ----
+kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+mkdir -p "$LAVORO/conf/www"
+cat > "$LAVORO/conf/www/s.psp" <<'PAGINA'
+<% if Request.QueryString('metti') <> '' then begin Session['nome'] := Request.QueryString('metti'); Session['conta'] := 7; Session['prezzo'] := 12.5; Session['si'] := True; Session['vuoto'] := ''; Session.Timeout := 30; end; %>
+nome=<%= Session['nome'] %> conta=<%= Session['conta'] + 1 %> prezzo=<%= Session['prezzo'] * 2 %> si=<% if Session['si'] then Write('vero'); %> vuoto=[<%= Session['vuoto'] %>] durata=<%= Session.Timeout %> pubblico=<%= Server.PublicUrl %> token=<% if Session.CheckCsrf(Request.QueryString('t')) then Write('vale'); %>
+PAGINA
+echo '<%= Session.CsrfToken %>' > "$LAVORO/conf/www/t.psp"
+# (la porta del file è sbagliata apposta: vince quella della riga di comando)
+printf '; il sito di prova\n[psp]\nRoot = %s\nport = 1\nquiet = si\ndev = 0\npublic-url = https://conf.example\nsessions = %s\n\n[db]\nprova = %s\n' \
+  "$LAVORO/conf/www" "$LAVORO/conf/sessioni.dat" "$LAVORO/conf/prova.sqlite" > "$LAVORO/conf/psp.ini"
+# avvia_conf PROGRAMMA PORTA: il server con quel file; ferma_conf lo ferma (e lui salva le sessioni)
+avvia_conf() { "$1" --config="$LAVORO/conf/psp.ini" --port="$2" > "$LAVORO/conf/uscita.txt" 2>&1 & SERVER_CONF=$!
+  for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$2/t.psp" && break; sleep 0.2; done; }
+ferma_conf() { kill -TERM $SERVER_CONF 2>/dev/null; wait $SERVER_CONF 2>/dev/null; }
+passaggio() { # passaggio CHI_SCRIVE PORTA CHI_RILEGGE PORTA NOME
+  local gettone prima dopo
+  rm -f "$LAVORO/conf/sessioni.dat" "$LAVORO/conf/barattolo"
+  avvia_conf "$1" "$2"
+  gettone="$(curl -s -c "$LAVORO/conf/barattolo" "http://127.0.0.1:$2/s.psp?metti=Zo%C3%AB%20%3D%201" > /dev/null; curl -s -b "$LAVORO/conf/barattolo" -c "$LAVORO/conf/barattolo" "http://127.0.0.1:$2/t.psp" | tr -d '\n')"
+  prima="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$2/s.psp?t=$gettone")"
+  ferma_conf
+  avvia_conf "$3" "$4"
+  dopo="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$4/s.psp?t=$gettone")"
+  ferma_conf
+  if [ "$prima" = "$dopo" ] && echo "$dopo" | grep -q 'nome=Zoë = 1 conta=8 prezzo=25 si=vero vuoto=\[\] durata=30 pubblico=https://conf.example token=vale' \
+      && [ "$(stat -c %a "$LAVORO/conf/sessioni.dat")" = 600 ]; then
+    echo "ok   sessioni su file: $5"
+  else
+    echo "FAIL sessioni su file: $5"; echo "  prima: $prima"; echo "  dopo:  $dopo"; ERRORI=$((ERRORI + 1))
+  fi; }
+passaggio "$PSPD_FPC" "$PORTA_FPC" "$PSPD_BLAISE" "$PORTA_BLAISE" "scritte dalla versione Free Pascal, rilette da Blaise (stesso --config)"
+passaggio "$PSPD_BLAISE" "$PORTA_BLAISE" "$PSPD_FPC" "$PORTA_FPC" "scritte da Blaise, rilette dalla versione Free Pascal"
+passaggio "$PSPD_BLAISE" "$PORTA_BLAISE" "$PSPD_BLAISE" "$PORTA_BLAISE" "Blaise le ritrova dopo il riavvio"
+# opzioni e file sbagliati: stesso messaggio (prima riga, tolto il nome del programma) e stesso esito
+printf '[psp]\ndev = forse\n' > "$LAVORO/conf/rotto.ini"
+printf '[psp]\nconfig = altro.ini\n' > "$LAVORO/conf/annidato.ini"
+rifiuto() { local nome="$1" programma="$2"; shift 2; timeout 5 "$programma" "$@" > "$LAVORO/conf/rifiuto.txt" 2>&1; echo "esito $?: $(head -1 "$LAVORO/conf/rifiuto.txt" | sed 's/^pspd: //')"; }
+for caso in "--root=$LAVORO/conf/www --boh=1" "--root=$LAVORO/conf/www --dev=1" "--root=$LAVORO/conf/www --port" "--config=$LAVORO/conf/rotto.ini" \
+    "--config=$LAVORO/conf/annidato.ini" "--config=$LAVORO/conf/manca.ini" "--root=$LAVORO/conf/www --port=99999"; do
+  rifiuto fpc "$PSPD_FPC" $caso; done > "$LAVORO/conf/rifiuti-fpc.txt"
+for caso in "--root=$LAVORO/conf/www --boh=1" "--root=$LAVORO/conf/www --dev=1" "--root=$LAVORO/conf/www --port" "--config=$LAVORO/conf/rotto.ini" \
+    "--config=$LAVORO/conf/annidato.ini" "--config=$LAVORO/conf/manca.ini" "--root=$LAVORO/conf/www --port=99999"; do
+  rifiuto blaise "$PSPD_BLAISE" $caso; done > "$LAVORO/conf/rifiuti-blaise.txt"
+if [ "$(grep -c '^esito 2: ' "$LAVORO/conf/rifiuti-fpc.txt")" -ge 6 ] && [ "$(head -6 "$LAVORO/conf/rifiuti-fpc.txt")" = "$(head -6 "$LAVORO/conf/rifiuti-blaise.txt")" ] \
+    && [ "$(tail -1 "$LAVORO/conf/rifiuti-blaise.txt" | cut -c1-8)" = "esito 2:" ]; then
+  echo "ok   opzioni e file di configurazione sbagliati: stessi messaggi, stesso esito (6 casi)"
+else
+  echo "FAIL opzioni sbagliate: risposte diverse"; diff "$LAVORO/conf/rifiuti-fpc.txt" "$LAVORO/conf/rifiuti-blaise.txt" | cut -c1-200 | head -10; ERRORI=$((ERRORI + 1))
+fi
+
 # ---- le regole della bottega (prezzi, carrello nella sessione, numeri, pagine): lo stesso programma nelle due
 # versioni del sito, tests/riferimento/bottega_regole.pas e blaise/examples/bottega/src/regole.pas ----
 REGOLE_BLAISE="$(dirname "$BOTTEGA_BLAISE")/regole"

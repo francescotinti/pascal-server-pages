@@ -342,10 +342,8 @@ begin
 end;
 
 procedure TAdminProdottoController.AggiungiFoto(Prodotto: TProdotto);
-const
-  PROVA = 'prova-foto.jpg';
 var
-  Tipo: string;
+  Tipo, Prova: string;
   FotoId: Int;
   Salvata: Boolean;
 begin
@@ -361,10 +359,12 @@ begin
     Flash('avviso', 'La foto è troppo piccola: servono almeno ' + IntToStr(LATO_MINIMO) + ' punti per lato.')
   else
   begin
-    { prima una prova: una foto che non si legge non lascia né file né righe }
-    DeleteUpload(PROVA);
-    Salvata := SaveImage(1, PROVA, LATI_FOTO[0], LATI_FOTO[0]);
-    DeleteUpload(PROVA);
+    { prima una prova: una foto che non si legge non lascia né file né righe. Il nome è di questa
+      richiesta sola: con un nome fisso due caricamenti nello stesso istante si pestavano, e uno
+      era rifiutato come «non si legge» }
+    Prova := 'prova-foto-' + Copy(RandomToken(), 0, 16) + '.jpg';
+    Salvata := SaveImage(1, Prova, LATI_FOTO[0], LATI_FOTO[0]);
+    DeleteUpload(Prova);
     if Salvata then
     begin
       { l'originale si tiene, ma nessun indirizzo lo serve (ha ancora i dati della fotocamera);

@@ -20,10 +20,20 @@ program bottega;
 
 uses
   {$ifdef unix}{$ifndef PSP_HEAPTRC}cmem,{$endif} cthreads,{$endif}
-  pspmemlimit, pspdmain, BottegaConfig, AdminConfig;
+  pspmemlimit, SysUtils, pspdmain, BottegaConfig, AdminConfig;
 
 begin
-  LoadAdminFromEnvironment;
+  { un ambiente sbagliato (parola corta, ripristino senza nome) ferma l'avvio con una riga sola,
+    come un'opzione sbagliata: l'eccezione non deve arrivare fin fuori dal programma }
+  try
+    LoadAdminFromEnvironment;
+  except
+    on E: Exception do
+    begin
+      WriteLn(StdErr, 'bottega: ', E.Message);
+      Halt(2);
+    end;
+  end;
   RegisterModels;
   RegisterControllers;
   PspRunHttpServer('bottega');

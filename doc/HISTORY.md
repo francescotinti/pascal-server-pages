@@ -2,6 +2,49 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: file di configurazione e sessioni su file (tappa 4a)
+
+- `--config=FILE` (unità nuova `pspconfig.pas`, lettore `.ini` scritto a mano con le regole di
+  `src/pspserve.pas`) e `--sessions=FILE` (`TPspSessionStore.SaveTo`/`LoadFrom`: stesso formato
+  di testo della versione per Free Pascal, scrittura atomica, permessi 600, salvataggio ogni 30
+  secondi e all'arresto ordinato tramite un gancio nuovo in `psphttp`, `PspStopHook`).
+- **Difetto vero della versione per Free Pascal, trovato leggendo un suo file con Blaise**:
+  l'ultimo uso di una sessione era scritto come ora locale spacciata per UTC (in Italia un'ora
+  o due avanti). Dentro la stessa versione tornava, tranne a cavallo del cambio dell'ora (una
+  sessione poteva durare un'ora di più o scadere subito). Ora sono secondi Unix veri
+  (`src/pspengine.pas`, con un test che senza la correzione fallisce). Al primo riavvio dopo
+  l'aggiornamento un file vecchio è letto spostato di quell'ora, una volta.
+- Fuori dal piano, deciso strada facendo (segnalato anche da un agente a fianco): il server
+  Blaise ignorava in silenzio le opzioni sconosciute. Ora un'opzione sconosciuta ferma l'avvio
+  come nella versione per Free Pascal (un `--trust-proxi` non passa più inosservato); le
+  quattro che là esistono e qui no (`--time-limit`, `--memory-limit`, `--max-fields`,
+  `--no-cache`) non fermano l'avvio, perché lo stesso file serva ai due server, ma scrivono
+  su stderr che non hanno effetto.
+- Avvisi sulla parola d'ordine di una base (sulla riga di comando; in un file leggibile da
+  altri): portati, anche se PostgreSQL e MySQL arrivano con le tappe 4c e 4d.
+- **Corsa vera nella bottega, nelle due versioni**: la foto di prova prima di accettare un
+  caricamento aveva un nome fisso (`prova-foto.jpg`); due caricamenti nello stesso istante si
+  pestavano e uno era rifiutato come «non si legge». Nella tappa 3b la verifica delle 12 foto
+  insieme era passata per caso; oggi è fallita e ha mostrato il difetto. Ora il nome è della
+  richiesta: 36 foto insieme, 144 file su 144, tre volte, nei due programmi.
+- La bottega avviata con l'ambiente sbagliato: una riga sola (`bottega: …`) ed esito 2 nelle
+  due versioni (in Free Pascal uscivano anche due «EAccessViolation»); due verifiche nuove
+  nella sua `prova.sh` (180).
+- «300 messaggi insieme»: riprodotto e capito. Non è l'attesa corta: è SQLite saturo dalle
+  scritture, e chi aspetta riprova a intervalli e può restare indietro oltre il tempo massimo
+  («database is locked», 500, nulla scritto a metà). Uguale nelle due versioni; 5 secondi non
+  bastano, WAL aiuta ma non basta (misure e strade in `NEXT_SESSION.md`). Per il piano il
+  motore resta com'è; la verifica ora chiede ciò che è garantito (ogni 302 ha la sua riga,
+  almeno 200 su 300 passano, il resto sono errori dichiarati).
+- Verifiche: 180 test Blaise (8 nuovi: sessioni salvate e rilette, file della versione per
+  Free Pascal riletto, scadute, tetti, dodici file rovinati, configurazione); `confronta.sh`
+  184: stesso `.ini` ai due server, sessione scritta dall'uno e riletta dall'altro nei due
+  versi (valori col loro tipo, scadenza propria, token dei moduli), sei avvii rifiutati con lo
+  stesso messaggio; 105 test Free Pascal sui due interpreti, nessuna perdita di memoria;
+  prove di bottega, emporio, scheletro. Una volta, in `blaise/prova.sh`, la verifica «corpo
+  oltre --max-request: 413» è fallita; rifatta 12 volte prima e dopo le modifiche, sempre 413:
+  non l'ho spiegata.
+
 ## 2026-12-09 — Blaise: la bottega intera (tappa 3b)
 
 - Portato il resto: prodotti con le foto caricate, categorie, utenti e ruoli, profilo, registro,

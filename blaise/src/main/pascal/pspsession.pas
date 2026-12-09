@@ -9,7 +9,7 @@ unit pspsession;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, psplock, Security.Crypto, pspscript, psppassword;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, psplock, Security.Crypto, pspscript, psppassword, psppaths;
 
 const
   PspSessionCookie = 'PSPSESSIONID';
@@ -65,6 +65,13 @@ type
       casuale che il visitatore porta nel cookie PSPCSRF. Non occupa memoria sul server. }
     function CookieToken(const Seed: string): string;
     function CheckCookieToken(const Seed, Value: string): Boolean;
+    { Sessioni su file, per sopravvivere al riavvio: lo stesso formato della versione per Free
+      Pascal (un file scritto dall'una si rilegge con l'altra). Il salvataggio è atomico e il
+      file è leggibile solo dal proprietario. LoadFrom dà quante sessioni ha adottato: quelle
+      scadute, doppie od oltre i tetti si saltano; un file non valido solleva un'eccezione e
+      non adotta nulla. }
+    procedure SaveTo(const FileName: string);
+    function LoadFrom(const FileName: string): Int;
   end;
 
   TPspApplicationStore = class
@@ -176,6 +183,20 @@ begin
 end;
 
 { ------------------------------------------------------------------ sessioni }
+
+function c_open(Path: Pointer; Flags: Int32; Mode: Int32): Int32; external name 'open';
+function c_close(Fd: Int32): Int32; external name 'close';
+function c_fsync(Fd: Int32): Int32; external name 'fsync';
+function c_unlink(Path: Pointer): Int32; external name 'unlink';
+function _FdWrite(Fd: Int32; Buf: Pointer; Count: Int): Int; external name '_FdWrite';
+function _FsRename(const OldPath, NewPath: string): Int32; external name '_FsRename';
+
+const
+  { O_WRONLY or O_CREAT or O_TRUNC or O_NOFOLLOW }
+  SessionFileFlags = 1 or 64 or 512 or 131072;
+  { 600: il file contiene identificativi di sessione }
+  SessionFileMode = 384;
+  HexDigits = '0123456789abcdef';
 
 constructor TPspSessionData.Create;
 begin
@@ -453,6 +474,240 @@ end;
 function TPspSessionStore.CheckCookieToken(const Seed, Value: string): Boolean;
 begin
   Result := PspValidSeed(Seed) and SameSecret(CookieToken(Seed), Value);
+end;
+
+
+{ ---------- sessioni su file ----------
+
+  Formato di testo, una sessione per blocco:
+    PSPSESSIONS 1
+    S <id> <ultimo uso, secondi Unix> <scadenza propria in secondi, 0 = del server> <csrf o -> <n>
+    <nome in esadecimale> <valore in esadecimale, o ->        (n righe)
+  Nomi e valori in esadecimale: nessun carattere può rompere il formato. }
+
+function ToHex(const Text: string): string;
+var
+  Builder: TStringBuilder;
+  Position, Code: Int;
+begin
+  if Text = '' then
+    Exit('-');
+  Builder := TStringBuilder.Create();
+  for Position := 0 to Length(Text) - 1 do
+  begin
+    Code := Text[Position];
+    Builder.Append(Copy(HexDigits, Code shr 4, 1));
+    Builder.Append(Copy(HexDigits, Code and 15, 1));
+  end;
+  Result := Builder.ToString();
+end;
+
+function HexValue(Code: Int): Int;
+begin
+  if (Code >= 48) and (Code <= 57) then
+    Result := Code - 48
+  else if (Code >= 97) and (Code <= 102) then
+    Result := Code - 87
+  else if (Code >= 65) and (Code <= 70) then
+    Result := Code - 55
+  else
+    Result := -1;
+end;
+
+function FromHex(const Text: string): string;
+var
+  Builder: TStringBuilder;
+  Position, High, Low: Int;
+begin
+  if Text = '-' then
+    Exit('');
+  if (Text = '') or (Length(Text) mod 2 <> 0) then
+    raise Exception.Create('esadecimale non valido');
+  Builder := TStringBuilder.Create();
+  Position := 0;
+  while Position < Length(Text) do
+  begin
+    High := HexValue(Text[Position]);
+    Low := HexValue(Text[Position + 1]);
+    if (High < 0) or (Low < 0) then
+      raise Exception.Create('esadecimale non valido');
+    Builder.Append(Chr(High * 16 + Low));
+    Position := Position + 2;
+  end;
+  Result := Builder.ToString();
+end;
+
+{ Le righe di un testo: chiuse da LF, con o senza CR; l'ultima può non essere chiusa. }
+function LinesOf(const Text: string): TList<String>;
+var
+  Start, Position, Stop: Int;
+begin
+  Result := TList<String>.Create();
+  Start := 0;
+  for Position := 0 to Length(Text) - 1 do
+    if Text[Position] = 10 then
+    begin
+      Stop := Position;
+      if (Stop > Start) and (Text[Stop - 1] = 13) then
+        Stop := Stop - 1;
+      Result.Add(Copy(Text, Start, Stop - Start));
+      Start := Position + 1;
+    end;
+  if Start < Length(Text) then
+    Result.Add(Copy(Text, Start, Length(Text) - Start));
+end;
+
+{ I pezzi di una riga separati da uno spazio solo: due spazi di fila danno un pezzo vuoto. }
+function PartsOf(const Line: string): TList<String>;
+var
+  Start, Position: Int;
+begin
+  Result := TList<String>.Create();
+  Start := 0;
+  for Position := 0 to Length(Line) - 1 do
+    if Line[Position] = 32 then
+    begin
+      Result.Add(Copy(Line, Start, Position - Start));
+      Start := Position + 1;
+    end;
+  Result.Add(Copy(Line, Start, Length(Line) - Start));
+end;
+
+procedure TPspSessionStore.SaveTo(const FileName: string);
+var
+  Builder: TStringBuilder;
+  Data: TPspSessionData;
+  Text, Rest, Temporary, Csrf: string;
+  Index, Entry, Written, Got: Int;
+  Descriptor: Int32;
+  Complete: Boolean;
+begin
+  Builder := TStringBuilder.Create();
+  Builder.Append('PSPSESSIONS 1' + #10);
+  FLock.Lock();
+  try
+    for Index := 0 to FItems.Count - 1 do
+    begin
+      Data := FItems.Values[Index];
+      if IsExpired(Data) then
+        Continue;
+      Csrf := Data.Csrf;
+      if Csrf = '' then
+        Csrf := '-';
+      Builder.Append('S ' + FItems.Keys[Index] + ' ' + IntToStr(Data.LastUsedMs div 1000) + ' ' + IntToStr(Data.TimeoutSecs)
+        + ' ' + Csrf + ' ' + IntToStr(Data.Values.Count) + #10);
+      for Entry := 0 to Data.Values.Count - 1 do
+        Builder.Append(ToHex(Data.Values.Keys[Entry]) + ' ' + ToHex(Data.Values.Values[Entry]) + #10);
+    end;
+  finally
+    FLock.Unlock();
+  end;
+  Text := Builder.ToString();
+  Temporary := FileName + '.tmp';
+  Descriptor := c_open(Pointer(Temporary), SessionFileFlags, SessionFileMode);
+  if Descriptor < 0 then
+    raise Exception.Create('sessioni: impossibile scrivere ' + Temporary);
+  Complete := False;
+  try
+    Written := 0;
+    Rest := Text;
+    while Written < Length(Text) do
+    begin
+      Got := _FdWrite(Descriptor, Pointer(Rest), Length(Rest));
+      if Got <= 0 then
+        Break;
+      Written := Written + Got;
+      if Written < Length(Text) then
+        Rest := Copy(Text, Written, Length(Text) - Written);
+    end;
+    Complete := Written = Length(Text);
+    if Complete then
+      c_fsync(Descriptor);
+  finally
+    c_close(Descriptor);
+    if not Complete then
+      c_unlink(Pointer(Temporary));
+  end;
+  if not Complete then
+    raise Exception.Create('sessioni: scrittura incompleta di ' + Temporary);
+  if _FsRename(Temporary, FileName) <> 0 then
+    raise Exception.Create('sessioni: impossibile rinominare ' + Temporary);
+end;
+
+function TPspSessionStore.LoadFrom(const FileName: string): Int;
+var
+  Lines, Parts, Ids: TList<String>;
+  Loaded: TList<TPspSessionData>;
+  Data: TPspSessionData;
+  Index, Entry, Count, Space: Int;
+  Seconds, Timeout, Declared: Int64;
+  Line, Name, Value: string;
+begin
+  Result := 0;
+  Lines := LinesOf(PspReadFile(FileName));
+  if (Lines.Count = 0) or (Lines[0] <> 'PSPSESSIONS 1') then
+    raise Exception.Create('sessioni: intestazione non riconosciuta in ' + FileName);
+  Loaded := TList<TPspSessionData>.Create();
+  Ids := TList<String>.Create();
+  Index := 1;
+  while Index < Lines.Count do
+  begin
+    Parts := PartsOf(Lines[Index]);
+    if (Parts.Count <> 6) or (Parts[0] <> 'S') or not PspValidSeed(Parts[1])
+        or ((Parts[4] <> '-') and not PspValidSeed(Parts[4]))
+        or not PspParseInteger(Parts[2], Seconds) or not PspParseInteger(Parts[3], Timeout)
+        or not PspParseInteger(Parts[5], Declared) or (Timeout < 0) or (Timeout > 86400) then
+      raise Exception.Create('sessioni: riga ' + IntToStr(Index + 1) + ' non valida in ' + FileName);
+    if (Declared < 0) or (Index + Declared > Lines.Count - 1) then
+      raise Exception.Create('sessioni: file troncato alla riga ' + IntToStr(Index + 1) + ' in ' + FileName);
+    Count := Int(Declared);
+    Data := TPspSessionData.Create();
+    Data.LastUsedMs := Seconds * 1000;
+    Data.TimeoutSecs := Int(Timeout);
+    if Parts[4] <> '-' then
+      Data.Csrf := Parts[4];
+    for Entry := 1 to Count do
+    begin
+      Line := Lines[Index + Entry];
+      Space := Pos(' ', Line);
+      if Space < 0 then
+        raise Exception.Create('sessioni: riga ' + IntToStr(Index + Entry + 1) + ' non valida in ' + FileName);
+      try
+        Name := FromHex(Copy(Line, 0, Space));
+        Value := FromHex(Copy(Line, Space + 1, Length(Line) - Space - 1));
+      except
+        on Exception do
+          raise Exception.Create('sessioni: riga ' + IntToStr(Index + Entry + 1) + ' non valida in ' + FileName);
+      end;
+      { un nome ripetuto: vale l'ultimo, come per una sessione scritta due volte }
+      if Data.Values.ContainsKey(Name) then
+      begin
+        Data.Bytes := Data.Bytes - (Length(Name) + Length(Data.Values[Name]) + 1);
+        Data.Values.Remove(Name);
+      end;
+      Data.Values.Add(Name, Value);
+      Data.Bytes := Data.Bytes + Length(Name) + Length(Value) + 1;
+    end;
+    Loaded.Add(Data);
+    Ids.Add(Parts[1]);
+    Index := Index + Count + 1;
+  end;
+  { tutto il file è valido: ora si adottano le sessioni non scadute, entro i tetti }
+  FLock.Lock();
+  try
+    for Index := 0 to Ids.Count - 1 do
+    begin
+      Data := Loaded[Index];
+      if IsExpired(Data) or FItems.ContainsKey(Ids[Index])
+          or ((MaxSessions > 0) and (FItems.Count >= MaxSessions))
+          or ((MaxSessionBytes > 0) and (Data.Bytes > MaxSessionBytes)) then
+        Continue;
+      FItems.Add(Ids[Index], Data);
+      Result := Result + 1;
+    end;
+  finally
+    FLock.Unlock();
+  end;
 end;
 
 { ------------------------------------------------------------------ Application }

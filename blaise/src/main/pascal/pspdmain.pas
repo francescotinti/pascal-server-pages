@@ -2,7 +2,7 @@
   oggetti propri (pspbean) lo chiama dopo averli registrati (examples/negozio). Il nostro strato
   HTTP (psphttp) sta sopra le fibre e le connessioni TCP della libreria: una fibra per connessione.
 
-      PROGRAMMA --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--dev]
+      PROGRAMMA --root=CARTELLA [--port=8080] [--config=FILE] [--sessions=FILE] [--dev] …
 
   Ascolta solo su 127.0.0.1, come la versione per Free Pascal: davanti va un proxy. }
 unit pspdmain;
@@ -16,39 +16,107 @@ procedure PspRunHttpServer(const ProgramName: string);
 implementation
 
 uses
-  SysUtils, StrUtils, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspstdbeans;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans;
 
 var
   GServer: TPspHttpListener;
   GHandler: TPspHandler;
   GConnections: TPspHttpConnections;
+  GArgs: TList<String>;
+
+const
+  SaveEverySeconds = 30;
 
 procedure ServerFiber(Arg: Pointer);
 begin
   GServer.Serve();
 end;
 
-{ Il valore di --nome=valore fra gli argomenti; Default se non c'è. }
+{ Il valore di --nome=valore fra le opzioni raccolte (file di configurazione, poi riga di
+  comando); Default se non c'è. }
 function Option(const Name, Default: string): string;
-var
-  Index: Int;
-  Prefix: string;
 begin
-  Result := Default;
-  Prefix := '--' + Name + '=';
-  for Index := 1 to ParamCount() do
-    if StartsStr(Prefix, ParamStr(Index)) then
-      Result := Copy(ParamStr(Index), Length(Prefix), Length(ParamStr(Index)) - Length(Prefix));
+  Result := PspArgValue(GArgs, Name, Default);
 end;
 
 function Flag(const Name: string): Boolean;
-var
-  Index: Int;
 begin
-  Result := False;
-  for Index := 1 to ParamCount() do
-    if ParamStr(Index) = '--' + Name then
-      Result := True;
+  Result := PspArgFlag(GArgs, Name);
+end;
+
+const
+  KnownOptions: array[0..16] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'db', 'public-url', 'mail',
+    'mail-from', 'log', 'uploads', 'views', 'sessions', 'dev', 'quiet', 'trust-proxy', 'help');
+  { opzioni della versione per Free Pascal che qui non ci sono: si dicono e si ignorano, perché
+    lo stesso file di configurazione possa servire ai due server }
+  MissingOptions: array[0..3] of string = ('time-limit', 'memory-limit', 'max-fields', 'no-cache');
+
+{ Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
+  silenzio. Stesso messaggio della versione per Free Pascal. }
+procedure CheckOptions;
+var
+  Index, Known: Int;
+  Name: string;
+  Found, WantsValue: Boolean;
+begin
+  for Index := 0 to GArgs.Count - 1 do
+  begin
+    Name := PspArgName(GArgs[Index]);
+    Found := False;
+    for Known := 0 to High(KnownOptions) do
+      if KnownOptions[Known] = Name then
+        Found := True;
+    { una bandiera non ha valore, le altre lo vogliono }
+    WantsValue := Pos('=', GArgs[Index]) >= 0;
+    if Found and (PspIsFlagName(Name) = WantsValue) then
+      Found := False;
+    if Found then
+      Continue;
+    for Known := 0 to High(MissingOptions) do
+      if MissingOptions[Known] = Name then
+        Found := True;
+    if not Found then
+      raise Exception.Create('Opzione non riconosciuta: ' + GArgs[Index]);
+    WriteLn(StdErr, 'attenzione: --' + Name + ' non c''è nella versione per Blaise: ignorata');
+  end;
+end;
+
+{ Le sessioni su file (--sessions): salvate all'arresto ordinato e ogni mezzo minuto, come nella
+  versione per Free Pascal. }
+type
+  TSessionSaver = class(TPspStopHook)
+  public
+    FileName: string;
+    procedure Save;
+    procedure BeforeExit; override;
+  end;
+
+var
+  GSessionSaver: TSessionSaver;
+
+procedure TSessionSaver.Save;
+begin
+  try
+    GHandler.Engine.Sessions.SaveTo(FileName);
+  except
+    on E: Exception do
+      WriteLn(StdErr, E.Message);
+  end;
+end;
+
+procedure TSessionSaver.BeforeExit;
+begin
+  Save();
+end;
+
+procedure SessionSaverFiber(Arg: Pointer);
+begin
+  while not PspStopRequested() do
+  begin
+    FiberSleep(SaveEverySeconds * 1000);
+    if not PspStopRequested() then
+      GSessionSaver.Save();
+  end;
 end;
 
 { Le basi di dati: ogni --db=NOME=FILE, con gli stessi controlli della versione per Free Pascal.
@@ -59,11 +127,11 @@ var
   Index, Equal: Int;
   Value, Name, Target, Folder: string;
 begin
-  for Index := 1 to ParamCount() do
+  for Index := 0 to GArgs.Count - 1 do
   begin
-    if not StartsStr('--db=', ParamStr(Index)) then
+    if not StartsStr('--db=', GArgs[Index]) then
       Continue;
-    Value := Copy(ParamStr(Index), 5, Length(ParamStr(Index)) - 5);
+    Value := Copy(GArgs[Index], 5, Length(GArgs[Index]) - 5);
     Equal := Pos('=', Value);
     if Equal < 1 then
       raise Exception.Create('--db: atteso NOME=FILE');
@@ -90,13 +158,24 @@ end;
 procedure PspRunHttpServer(const ProgramName: string);
 var
   Root, Uploads, Views: string;
-  Port, MaxBodyKb, MaxSessions, Threads: Int;
+  Port, MaxBodyKb, MaxSessions, Threads, Loaded: Int;
+  SessionFile: string;
 begin
+  try
+    GArgs := PspCollectArgs();
+    CheckOptions();
+  except
+    on E: Exception do
+    begin
+      WriteLn(ProgramName + ': ' + E.Message);
+      Halt(2);
+    end;
+  end;
   Root := Option('root', '');
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -171,6 +250,23 @@ begin
     Halt(2);
   end;
   GHandler.Engine.Sessions.MaxSessions := MaxSessions;
+  { le sessioni di prima del riavvio: un file rovinato non deve impedire l'avvio }
+  SessionFile := Option('sessions', '');
+  if SessionFile <> '' then
+  begin
+    if GetFileKind(SessionFile, True) = fkFile then
+      try
+        Loaded := GHandler.Engine.Sessions.LoadFrom(SessionFile);
+        if not Flag('quiet') then
+          WriteLn(StdErr, 'sessioni caricate: ' + IntToStr(Loaded));
+      except
+        on E: Exception do
+          WriteLn(StdErr, E.Message + ' (si parte senza sessioni)');
+      end;
+    GSessionSaver := TSessionSaver.Create();
+    GSessionSaver.FileName := SessionFile;
+    PspStopHook := GSessionSaver;
+  end;
   GConnections.MaxBodyBytes := MaxBodyKb * 1024;
   { Codice d'avvio del sito: tipicamente riempie Application, crea le tabelle, definisce gli
     indirizzi. Se fallisce il server non parte: un sito avviato a metà è peggio di un sito fermo. }
@@ -195,6 +291,8 @@ begin
     WriteLn(ProgramName + ' (Blaise): http://127.0.0.1:' + IntToStr(Port) + '/  radice ' + GHandler.Root);
   PspInstallStopSignals();
   SpawnFiber(@ServerFiber, nil);
+  if GSessionSaver <> nil then
+    SpawnFiber(@SessionSaverFiber, nil);
   RunSchedulerMC(Threads);
 end;
 

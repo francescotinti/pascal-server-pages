@@ -1548,6 +1548,7 @@ var
   Id, Token, FileName: string;
   Other: TPspEngine;
   Info: TSearchRec;
+  Saved: TStringList;
 begin
   FileName := FDir + '/sessioni.dat';
   Req := TPspRequest.Create;
@@ -1565,6 +1566,17 @@ begin
   FEngine.SaveSessions(FileName);
   FEngine.SaveSessions(FileName);
   AssertFalse('niente file temporaneo rimasto', FileExists(FileName + '.tmp'));
+  { l'ultimo uso è scritto in secondi Unix veri (UTC), non in ora locale: lo stesso file lo
+    rilegge la versione per Blaise, e vale a cavallo del cambio dell'ora }
+  Saved := TStringList.Create;
+  try
+    Saved.LoadFromFile(FileName);
+    {$ifdef unix}
+    AssertTrue('ora Unix dell''ultimo uso: ' + Saved[1], Abs(StrToInt64(Copy(Saved[1], 36, 10)) - fpTime) <= 5);
+    {$endif}
+  finally
+    Saved.Free;
+  end;
   {$ifdef unix}
   AssertEquals(0, FindFirst(FileName, faAnyFile, Info));
   AssertEquals('permessi 0600', &600, Info.Mode and &777);
