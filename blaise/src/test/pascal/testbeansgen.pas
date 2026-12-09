@@ -1,0 +1,347 @@
+{ Scritta da pspbeans: non modificarla a mano, si rifà a ogni build.
+  Collega alle pagine le classi del sito che derivano da TPspBean (vedi pspbean.pas). }
+unit testbeansgen;
+
+interface
+
+implementation
+
+uses
+  SysUtils, Generics.Collections, pspscript, pspbean, testbeans;
+
+type
+  TConNome_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TConNome_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TConNome_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' saluto nome ') >= 0;
+end;
+
+function TConNome_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TConNome;
+begin
+  Result := PspNone();
+  Target := TConNome(Bean);
+  case Member of
+    'saluto':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TConNome.Saluto');
+        PspBeanNeedCount(Args, 0, 'TConNome.Saluto');
+        Result := PspText(Target.Saluto());
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConNome.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TConNome.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConNome.Nome');
+        Result := PspText(Target.Nome);
+      end;
+  else
+    PspBeanNoMember('TConNome', Member);
+  end;
+end;
+
+function TConNome_Class.TypeName: string;
+begin
+  Result := 'TConNome';
+end;
+
+function TConNome_Class.NewBean: TPspBean;
+begin
+  Result := TConNome.Create();
+end;
+
+function TConNome_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TConNome_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TConNome';
+end;
+
+function TConNome_Class.Declarations: string;
+begin
+  Result := ''
+    + 'function Saluto: string;' + #10
+    + 'property Nome: string read write;' + #10
+    ;
+end;
+
+type
+  TPunto_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TPunto_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TPunto_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' sposta distanza copia nessuno somma fallisce dallapagina insessione dasessione ascissa ordinata attivo grande saluto nome ') >= 0;
+end;
+
+function TPunto_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TPunto;
+begin
+  Result := PspNone();
+  Target := TPunto(Bean);
+  case Member of
+    'sposta':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.Sposta');
+        PspBeanNeedCount(Args, 2, 'TPunto.Sposta');
+        Target.Sposta(PspBeanFloat(Args, 0, 'TPunto.Sposta'), PspBeanFloat(Args, 1, 'TPunto.Sposta'));
+      end;
+    'distanza':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.Distanza');
+        PspBeanNeedCount(Args, 1, 'TPunto.Distanza');
+        Result := PspFloat(Target.Distanza(TPunto(PspBeanInstance(Args, 0, 'TPunto', 'TPunto.Distanza'))));
+      end;
+    'copia':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.Copia');
+        PspBeanNeedCount(Args, 0, 'TPunto.Copia');
+        Result := PspBeanResult(Bean, Target.Copia(), 'TPunto');
+      end;
+    'nessuno':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.Nessuno');
+        PspBeanNeedCount(Args, 0, 'TPunto.Nessuno');
+        Result := PspBeanResult(Bean, Target.Nessuno(), 'TPunto');
+      end;
+    'somma':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.Somma');
+        PspBeanNeedCount(Args, 4, 'TPunto.Somma');
+        Result := PspText(Target.Somma(Int(PspBeanInteger(Args, 0, 'TPunto.Somma')), Int64(PspBeanInteger(Args, 1, 'TPunto.Somma')), PspBeanText(Args, 2, 'TPunto.Somma'), PspBeanBoolean(Args, 3, 'TPunto.Somma')));
+      end;
+    'fallisce':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.Fallisce');
+        PspBeanNeedCount(Args, 1, 'TPunto.Fallisce');
+        Target.Fallisce(PspBeanText(Args, 0, 'TPunto.Fallisce'));
+      end;
+    'dallapagina':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.DallaPagina');
+        PspBeanNeedCount(Args, 1, 'TPunto.DallaPagina');
+        Result := PspText(Target.DallaPagina(PspBeanText(Args, 0, 'TPunto.DallaPagina')));
+      end;
+    'insessione':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.InSessione');
+        PspBeanNeedCount(Args, 2, 'TPunto.InSessione');
+        Target.InSessione(PspBeanText(Args, 0, 'TPunto.InSessione'), PspBeanText(Args, 1, 'TPunto.InSessione'));
+      end;
+    'dasessione':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.DaSessione');
+        PspBeanNeedCount(Args, 1, 'TPunto.DaSessione');
+        Result := PspText(Target.DaSessione(PspBeanText(Args, 0, 'TPunto.DaSessione')));
+      end;
+    'ascissa':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPunto.Ascissa');
+        Target.Ascissa := PspBeanFloat(Args, 0, 'TPunto.Ascissa');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPunto.Ascissa');
+        Result := PspFloat(Target.Ascissa);
+      end;
+    'ordinata':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.Ordinata');
+        PspBeanNeedCount(Args, 0, 'TPunto.Ordinata');
+        Result := PspFloat(Target.Ordinata);
+      end;
+    'attivo':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPunto.Attivo');
+        Target.Attivo := PspBeanBoolean(Args, 0, 'TPunto.Attivo');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPunto.Attivo');
+        Result := PspBoolean(Target.Attivo);
+      end;
+    'grande':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPunto.Grande');
+        Target.Grande := Int64(PspBeanInteger(Args, 0, 'TPunto.Grande'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPunto.Grande');
+        Result := PspInteger(Int64(Target.Grande));
+      end;
+    'saluto':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPunto.Saluto');
+        PspBeanNeedCount(Args, 0, 'TPunto.Saluto');
+        Result := PspText(Target.Saluto());
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPunto.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TPunto.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPunto.Nome');
+        Result := PspText(Target.Nome);
+      end;
+  else
+    PspBeanNoMember('TPunto', Member);
+  end;
+end;
+
+function TPunto_Class.TypeName: string;
+begin
+  Result := 'TPunto';
+end;
+
+function TPunto_Class.NewBean: TPspBean;
+begin
+  Result := TPunto.Create();
+end;
+
+function TPunto_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TPunto_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TPunto';
+end;
+
+function TPunto_Class.Declarations: string;
+begin
+  Result := ''
+    + 'procedure Sposta(DeltaAscissa: Float64; DeltaOrdinata: Float64);' + #10
+    + 'function Distanza(Altro: TPunto): Float64;' + #10
+    + 'function Copia: TPunto;' + #10
+    + 'function Nessuno: TPunto;' + #10
+    + 'function Somma(Primo: Int; Secondo: Int64; Etichetta: string; Doppio: Boolean): string;' + #10
+    + 'procedure Fallisce(Motivo: string);' + #10
+    + 'function DallaPagina(Campo: string): string;' + #10
+    + 'procedure InSessione(Chiave: string; Valore: string);' + #10
+    + 'function DaSessione(Chiave: string): string;' + #10
+    + 'property Ascissa: Float64 read write;' + #10
+    + 'property Ordinata: Float64 read;' + #10
+    + 'property Attivo: Boolean read write;' + #10
+    + 'property Grande: Int64 read write;' + #10
+    + 'function Saluto: string;' + #10
+    + 'property Nome: string read write;' + #10
+    ;
+end;
+
+type
+  TContatore_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TContatore_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TContatore_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' avanti modulo valore ') >= 0;
+end;
+
+function TContatore_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TContatore;
+begin
+  Result := PspNone();
+  Target := TContatore(Bean);
+  case Member of
+    'avanti':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TContatore.Avanti');
+        PspBeanNeedCount(Args, 0, 'TContatore.Avanti');
+        Result := PspInteger(Int64(Target.Avanti()));
+      end;
+    'modulo':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TContatore.Modulo');
+        PspBeanNeedCount(Args, 0, 'TContatore.Modulo');
+        Result := PspText(Target.Modulo());
+      end;
+    'valore':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TContatore.Valore');
+        PspBeanNeedCount(Args, 0, 'TContatore.Valore');
+        Result := PspInteger(Int64(Target.Valore));
+      end;
+  else
+    PspBeanNoMember('TContatore', Member);
+  end;
+end;
+
+function TContatore_Class.TypeName: string;
+begin
+  Result := 'TContatore';
+end;
+
+function TContatore_Class.NewBean: TPspBean;
+begin
+  Result := TContatore.Create();
+end;
+
+function TContatore_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TContatore_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TContatore';
+end;
+
+function TContatore_Class.Declarations: string;
+begin
+  Result := ''
+    + 'function Avanti: Int;' + #10
+    + 'function Modulo: string;' + #10
+    + 'property Valore: Int read;' + #10
+    ;
+end;
+
+initialization
+  PspBeans().Provide(TConNome_Class.Create());
+  PspBeans().Provide(TPunto_Class.Create());
+  PspBeans().Provide(TContatore_Class.Create());
+
+end.

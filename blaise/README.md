@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 151 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 160 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -42,6 +42,8 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `pspmail.pas` | posta di `Server.SendMail` consegnata in una cartella (`--mail=dir:…`) | con il motore |
 | `pspmultipart.pas` | i moduli `multipart/form-data` (campi e file, nell'ordine d'invio) | 14 con le due qui sotto |
 | `pspupload.pas` | la cartella dei file caricati: nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione | |
+| `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine; il generatore del loro collegamento (programma `tools/pspbeans.pas`) | 9 |
+| `pspdmain.pas` | il corpo del server come procedura: `pspd` e i programmi con oggetti propri | |
 | `pspimageinfo.pas` | tipo di un file dalla firma, misure di un'immagine dall'intestazione (JPEG, PNG, GIF, WebP) | |
 | `pspgd.pas`, `pspimage.pas` | il collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate | 7, più una nell'interprete |
 | `psppaths.pas` | percorso chiesto → file da servire, con i divieti (portata) | 8 |
@@ -220,7 +222,7 @@ della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
 - **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
 - **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
   `Net.Smtp`, ma senza tempi massimi affidabili).
-- **Il resto**: controller e viste (`pspbean`); il tetto ai campi di un modulo (1 000 nella versione per
+- **Il resto**: controller e viste (gli oggetti del sito ci sono: `doc/OGGETTI.md`, «Nella versione per Blaise», ed `examples/negozio`); il tetto ai campi di un modulo (1 000 nella versione per
   Free Pascal, 413 oltre).
 
 ## File caricati

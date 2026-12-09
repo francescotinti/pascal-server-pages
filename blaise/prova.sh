@@ -129,6 +129,33 @@ if [ -r "/proc/$RIDUTTORE/status" ]; then
 fi
 kill -TERM $RIDUTTORE 2>/dev/null; wait $RIDUTTORE 2>/dev/null
 
+# oggetti del sito (pspbean): il programma «negozio» per Blaise, compilato qui col suo generatore,
+# sulle pagine di confronto; molte richieste insieme e la memoria che non cresce
+NEGOZIO="${NEGOZIO_BLAISE:-$HOME/.cache/psp/build/blaise-negozio/negozio}"
+if "$HERE/examples/negozio/build.sh" > "$DATI/negozio-build.txt" 2>&1 && [ -x "$NEGOZIO" ]; then
+  PORTA_NEGOZIO="${PORTA_NEGOZIO:-8197}"
+  "$NEGOZIO" --root="$HERE/../tests/pagine-oggetti" --port="$PORTA_NEGOZIO" --dev --quiet &
+  NEGOZIANTE=$!
+  UN="http://127.0.0.1:$PORTA_NEGOZIO"
+  for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UN/oggetti.psp" && break; sleep 0.3; done
+  CN="$DATI/barattolo-negozio"
+  ok "oggetti del sito: il carrello resta nella sessione, il listino è di tutti" 'curl -s -c "$CN" "$UN/oggetti.psp?azione=aggiungi&articolo=pane&quanti=3" | grep -q "^1: 3 x pane a 2.50 = 7.50$" && curl -s -b "$CN" "$UN/oggetti.psp?azione=aggiungi&articolo=latte" | grep -q "^pezzi 4 righe 2$" && curl -s "$UN/oggetti.psp" | grep -q "^pezzi 0 righe 0$"'
+  ok "un errore dell oggetto: 500 con la riga della pagina, e il server continua" 'curl -s "$UN/errore-oggetto.psp" | grep -q "errore-oggetto.psp(2,4): errore di esecuzione: .*quantità non valida" && [ "$(curl -s -o /dev/null -w "%{http_code}" "$UN/oggetti.psp")" = 200 ]'
+  # 400 visitatori, ognuno aggiunge due volte: nessun carrello perso né mescolato
+  visitatore() { local barattolo="$DATI/v$1"; curl -s -o /dev/null -c "$barattolo" "$UN/oggetti.psp?azione=aggiungi&articolo=pane&quanti=$1"; curl -s -b "$barattolo" "$UN/oggetti.psp?azione=aggiungi&articolo=latte" | grep -c "^pezzi $(($1 + 1)) righe 2$"; rm -f "$barattolo"; }
+  export -f visitatore; export DATI UN
+  ok "400 visitatori insieme: a ognuno il suo carrello" '[ "$(seq 400 | xargs -P 20 -I{} bash -c "visitatore {}" | grep -c "^1$")" = 400 ]'
+  if [ -r "/proc/$NEGOZIANTE/status" ]; then
+    memoria_negozio() { grep VmRSS "/proc/$NEGOZIANTE/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
+    giri() { seq "$1" | xargs -P 8 -I{} curl -s -o /dev/null -b "$CN" "$UN/oggetti.psp?azione=presi"; }
+    giri 2000; PRIMA=$(memoria_negozio); giri 6000; DOPO=$(memoria_negozio)
+    ok "oggetti del sito: la memoria non cresce in 6000 richieste (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 1500 ] && kill -0 $NEGOZIANTE'
+  fi
+  kill -TERM $NEGOZIANTE 2>/dev/null; wait $NEGOZIANTE 2>/dev/null
+else
+  ok "il programma negozio per Blaise si compila (blaise/examples/negozio/build.sh)" 'false'; tail -5 "$DATI/negozio-build.txt"
+fi
+
 # un sito intero: l'acquisto di prova dell'emporio (examples/emporio), le stesse verifiche che passa
 # sul server per Free Pascal: global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null

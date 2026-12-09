@@ -1,0 +1,18 @@
+#!/bin/bash
+# Compila l'esempio «negozio» per Blaise: prima il generatore (tools/pspbeans), che dalla sezione
+# published delle classi di carrello.pas scrive negoziobeans.pas, poi il programma.
+# Risultato: ~/.cache/psp/build/blaise-negozio/negozio (o $PSP_BUILD).
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BLAISE_DIR="$HERE/../.."
+TOOLS="${PSP_TOOLS:-$HOME/.cache/psp}"
+"$BLAISE_DIR/toolchain.sh" > /dev/null
+COMPILER="$TOOLS/blaise/src/compiler/target/blaise"
+OUT="${PSP_BUILD:-$HOME/.cache/psp/build/blaise-negozio}"
+mkdir -p "$OUT/generated"
+export LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}"
+"$COMPILER" --source "$BLAISE_DIR/tools/pspbeans.pas" --output "$OUT/pspbeans" --unit-path "$BLAISE_DIR/src/main/pascal"
+"$OUT/pspbeans" --unit=negoziobeans --output="$OUT/generated/negoziobeans.pas" "$HERE/carrello.pas"
+"$COMPILER" --source "$HERE/negozio.pas" --output "$OUT/negozio" \
+  --unit-path "$BLAISE_DIR/src/main/pascal" --unit-path "$HERE" --unit-path "$OUT/generated"
+echo "build: $OUT"

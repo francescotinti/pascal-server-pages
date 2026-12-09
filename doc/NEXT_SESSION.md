@@ -6,7 +6,10 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    Prossimi passi, in ordine:
-   - controller e viste (la bottega);
+   - **tappa 2** (piano a sé): controller e intercettori (`TPspController`), viste fuori dalla radice
+     (`--views`), `pspform`, `psptable`, `pspdao`, `pspjson`; gli oggetti del sito ci sono già
+     (generatore `blaise/tools/pspbeans`, esempio `blaise/examples/negozio`, `doc/OGGETTI.md`);
+   - **tappa 3**: la bottega intera, con la sua `prova.sh`;
    - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,

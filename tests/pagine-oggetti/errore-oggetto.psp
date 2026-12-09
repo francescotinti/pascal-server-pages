@@ -1,0 +1,3 @@
+prima riga
+<% Carrello.Aggiungi('pane', 5000); %>
+dopo

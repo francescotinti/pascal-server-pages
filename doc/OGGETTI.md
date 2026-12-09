@@ -160,6 +160,53 @@ Per FastCGI è uguale, con `pspfcgimain` e `PspRunFcgiServer('nome')` (`examples
 Conviene mettere le registrazioni in una procedura dell'unità degli oggetti (`RegistraNegozio`), chiamata
 dai due programmi.
 
+## Nella versione per Blaise
+
+Le pagine sono le stesse (`examples/negozio/www` gira coi due programmi). Cambia come si dichiarano le
+classi, perché Blaise conserva solo nome e indirizzo dei metodi `published`, non parametri né proprietà:
+il collegamento lo scrive un **generatore**, `blaise/tools/pspbeans`, a ogni build.
+
+    type
+      TCarrello = class(TPspBean)
+      private
+        function GetPezzi: Int;
+      published
+        procedure Aggiungi(const Articolo: string; Quanti: Int);
+        function Riga(Numero: Int): TRiga;
+        property Pezzi: Int read GetPezzi;
+      end;
+
+    PspBeans().AddClass('TRiga');
+    PspBeans().Add('Carrello', 'TCarrello');
+    PspBeans().AddShared('Listino', 'TListino', IlListino);
+
+    pspbeans --unit=negoziobeans --output=…/negoziobeans.pas carrello.pas    # prima di compilare
+
+Esempio completo: `blaise/examples/negozio/` (`build.sh` fa i tre passi: generatore, unità generata, programma).
+
+| | Free Pascal | Blaise |
+|---|---|---|
+| Che cosa vedono le pagine | i metodi dell'interfaccia `{$M+}` e le proprietà `published` | metodi e proprietà `published` della classe (anche ereditati da un'altra classe del sito): niente interfaccia |
+| Registrazione | `PspBeans.Add('Carrello', TCarrello, TypeInfo(ICarrello))` | `PspBeans().Add('Carrello', 'TCarrello')`: la classe per nome; l'unità generata va nella `uses` del programma |
+| Un tipo non ammesso, un nome doppio | errore all'avvio del server | errore del generatore, cioè **compilando**, con file, classe e membro |
+| Tipi | interi, `Int64`, `Boolean`, `string`, `Double`, `Variant`, oggetti | interi, `Int64`, `Boolean`, `string`, `Float64`, oggetti; `Int64` anche nelle proprietà. Niente `Variant` |
+| Parametri `var` e `out` | ammessi | rifiutati dal generatore |
+| Sessione e `Application` dall'oggetto | `Variant` | `GetSession` dà un valore dell'interprete (`TPspValue`); `SessionText('n')` il testo; si scrive con `SetSession('n', PspText(…))` |
+| Oggetto condiviso (`AddShared`) | vede la pagina del thread che lo chiama | **non vede la pagina**: `GetSession`, `Form`, `Db` e gli altri sollevano un'eccezione (vedi sotto) |
+| Di chi è un oggetto restituito | di chi lo ha creato, che lo libera | di nessuno: Blaise conta i riferimenti |
+| Due variabili con lo stesso oggetto | uguali (`=`) | uguali (`=`); `nil` c'è |
+
+**Perché un oggetto condiviso non vede la pagina.** Nella versione per Free Pascal ogni richiesta ha il suo
+thread, e il server ricorda lì quale pagina sta chiamando. In Blaise le richieste sono fibre che passano da
+un thread all'altro: una variabile per thread si può usare (provato), ma se il metodo dell'oggetto fa
+un'attesa di rete della libreria la fibra può riprendere su un altro thread, e l'oggetto vedrebbe la sessione
+di **un altro visitatore**. Un difetto così non si accetta per comodità: ciò che a un oggetto condiviso serve
+della pagina glielo passa la pagina come argomento. Un oggetto «per pagina» (`Add`), e quelli che lui
+restituisce, la pagina la vedono come nella versione per Free Pascal.
+
+Il costruttore è `constructor Create; override;` senza parametri, e chiama `inherited Create()`. In una classe
+del sito non usare per un tipo nomi che cominciano per `vt` (`vtInteger`…): Blaise li ha già come costanti.
+
 ## Controller: il codice prima della pagina («Model 2», MVC)
 
 Un controller è una classe Pascal legata a un indirizzo. Gira **prima** della pagina, nella stessa

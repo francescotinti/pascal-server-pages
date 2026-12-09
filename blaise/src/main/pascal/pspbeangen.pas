@@ -1,0 +1,902 @@
+{ Il generatore del collegamento fra le classi del sito e le pagine (vedi pspbean.pas).
+
+  Legge il testo di una o più unità Blaise, trova nella parte interface le classi che derivano da
+  TPspBean e, dalla loro sezione published, scrive un'unità che descrive ogni classe a pspbean:
+  i membri che le pagine vedono, con il controllo di numero e tipo degli argomenti.
+
+  Che cosa le pagine vedono: metodi e proprietà published, compresi quelli ereditati da un'altra
+  classe del sito. Tipi ammessi: interi, Boolean, string, Double (Float64) e, per parametri e
+  risultati dei metodi, le classi del sito. Ciò che non si può collegare (un tipo non ammesso, un
+  parametro var o out, due metodi con lo stesso nome) è un errore qui, cioè compilando il sito, con
+  file, classe e membro: nella versione per Free Pascal lo stesso errore arriva all'avvio. }
+unit pspbeangen;
+
+interface
+
+uses
+  SysUtils, StrUtils, Generics.Collections;
+
+type
+  TPspBeanSource = class
+  public
+    { il nome del file, per i messaggi }
+    FileName: string;
+    Text: string;
+  end;
+
+{ Scrive in Output l'unità UnitName. Falso, con il motivo in Problem, se una dichiarazione non si
+  può collegare o se nelle unità date non c'è nessuna classe del sito. }
+function PspGenerateBeans(Sources: TList<TPspBeanSource>; const UnitName: string; out Output, Problem: string): Boolean;
+
+implementation
+
+const
+  LineEnd = #10;
+
+type
+  TTokenKind = (tkEnd, tkWord, tkSymbol, tkText, tkNumber);
+
+  TToken = class
+  public
+    Kind: TTokenKind;
+    { una parola in minuscolo; un simbolo com'è }
+    Value: string;
+    { la parola come è scritta }
+    Written: string;
+  end;
+
+  TValueKind = (tipoNessuno, tipoIntero, tipoBooleano, tipoTesto, tipoReale, tipoOggetto);
+
+  TParam = class
+  public
+    Name, TypeName: string;
+    Kind: TValueKind;
+  end;
+
+  TMemberKind = (mkProcedure, mkFunction, mkProperty);
+
+  TMember = class
+  public
+    Kind: TMemberKind;
+    Name: string;
+    Params: TList<TParam>;
+    { il tipo del risultato o della proprietà }
+    TypeName: string;
+    ValueKind: TValueKind;
+    Readable, Writable: Boolean;
+  end;
+
+  TBeanClass = class
+  public
+    Name, Parent, UnitName, FileName: string;
+    Members: TList<TMember>;
+    IsBean: Boolean;
+  end;
+
+  EGenerate = class(Exception);
+
+{ ---------- lettura del testo ---------- }
+
+function IsLetter(Code: Int): Boolean;
+begin
+  Result := ((Code >= 65) and (Code <= 90)) or ((Code >= 97) and (Code <= 122)) or (Code = 95) or (Code >= 128);
+end;
+
+function IsDigit(Code: Int): Boolean;
+begin
+  Result := (Code >= 48) and (Code <= 57);
+end;
+
+{ Il testo in parole e simboli, senza commenti. }
+function Tokens(const Text: string): TList<TToken>;
+var
+  Position, Start, Code: Int;
+  Token: TToken;
+begin
+  Result := TList<TToken>.Create();
+  Position := 0;
+  while Position < Length(Text) do
+  begin
+    Code := Text[Position];
+    if Code <= 32 then
+      Position := Position + 1
+    else if Code = 123 then
+    begin
+      { un commento fra graffe }
+      while (Position < Length(Text)) and (Text[Position] <> 125) do
+        Position := Position + 1;
+      Position := Position + 1;
+    end
+    else if (Code = 40) and (Position + 1 < Length(Text)) and (Text[Position + 1] = 42) then
+    begin
+      { un commento fra parentesi e asterisco }
+      Position := Position + 2;
+      while (Position + 1 < Length(Text)) and not ((Text[Position] = 42) and (Text[Position + 1] = 41)) do
+        Position := Position + 1;
+      Position := Position + 2;
+    end
+    else if (Code = 47) and (Position + 1 < Length(Text)) and (Text[Position + 1] = 47) then
+    begin
+      while (Position < Length(Text)) and (Text[Position] <> 10) do
+        Position := Position + 1;
+    end
+    else if Code = 39 then
+    begin
+      Start := Position;
+      Position := Position + 1;
+      while (Position < Length(Text)) and (Text[Position] <> 39) do
+        Position := Position + 1;
+      Position := Position + 1;
+      Token := TToken.Create();
+      Token.Kind := tkText;
+      Token.Written := Copy(Text, Start, Position - Start);
+      Token.Value := Token.Written;
+      Result.Add(Token);
+    end
+    else if IsLetter(Code) then
+    begin
+      Start := Position;
+      { un nome può avere punti dentro (Generics.Collections), mai in fondo }
+      while (Position < Length(Text)) and (IsLetter(Text[Position]) or IsDigit(Text[Position])
+          or ((Text[Position] = 46) and (Position + 1 < Length(Text)) and IsLetter(Text[Position + 1]))) do
+        Position := Position + 1;
+      Token := TToken.Create();
+      Token.Kind := tkWord;
+      Token.Written := Copy(Text, Start, Position - Start);
+      Token.Value := LowerCase(Token.Written);
+      Result.Add(Token);
+    end
+    else if IsDigit(Code) or (Code = 36) or (Code = 35) then
+    begin
+      Start := Position;
+      Position := Position + 1;
+      while (Position < Length(Text)) and (IsLetter(Text[Position]) or IsDigit(Text[Position])) do
+        Position := Position + 1;
+      Token := TToken.Create();
+      Token.Kind := tkNumber;
+      Token.Written := Copy(Text, Start, Position - Start);
+      Token.Value := Token.Written;
+      Result.Add(Token);
+    end
+    else
+    begin
+      Token := TToken.Create();
+      Token.Kind := tkSymbol;
+      Token.Written := Copy(Text, Position, 1);
+      Token.Value := Token.Written;
+      Result.Add(Token);
+      Position := Position + 1;
+    end;
+  end;
+  Token := TToken.Create();
+  Token.Kind := tkEnd;
+  Token.Value := '';
+  Token.Written := '';
+  Result.Add(Token);
+end;
+
+type
+  TReader = class
+  public
+    Items: TList<TToken>;
+    Position: Int;
+    FileName, UnitName: string;
+    Classes: TList<TBeanClass>;
+    function Peek: TToken;
+    function PeekAt(Ahead: Int): TToken;
+    function Next: TToken;
+    function Is_(const Value: string): Boolean;
+    function IsSymbol(const Value: string): Boolean;
+    procedure Fail(const Where, What: string);
+    procedure SkipToSemicolon;
+    procedure SkipDirectives;
+    function ReadTypeName(const Where: string): string;
+    procedure ReadParams(Member: TMember; const Where: string);
+    procedure ReadClassBody(Found: TBeanClass);
+    procedure ReadUnit(BodiesToo: Boolean);
+  end;
+
+function TReader.Peek: TToken;
+begin
+  Result := Items[Position];
+end;
+
+function TReader.PeekAt(Ahead: Int): TToken;
+begin
+  if Position + Ahead < Items.Count then
+    Result := Items[Position + Ahead]
+  else
+    Result := Items[Items.Count - 1];
+end;
+
+function TReader.Next: TToken;
+begin
+  Result := Items[Position];
+  if Position < Items.Count - 1 then
+    Position := Position + 1;
+end;
+
+function TReader.Is_(const Value: string): Boolean;
+begin
+  Result := (Peek().Kind = tkWord) and (Peek().Value = Value);
+end;
+
+function TReader.IsSymbol(const Value: string): Boolean;
+begin
+  Result := (Peek().Kind = tkSymbol) and (Peek().Value = Value);
+end;
+
+procedure TReader.Fail(const Where, What: string);
+begin
+  raise EGenerate.Create(FileName + ': ' + Where + ': ' + What);
+end;
+
+{ Fino al punto e virgola che chiude la dichiarazione, saltando ciò che sta fra parentesi. }
+procedure TReader.SkipToSemicolon;
+var
+  Depth: Int;
+begin
+  Depth := 0;
+  while Peek().Kind <> tkEnd do
+  begin
+    if IsSymbol('(') or IsSymbol('[') then
+      Depth := Depth + 1
+    else if IsSymbol(')') or IsSymbol(']') then
+      Depth := Depth - 1
+    else if IsSymbol(';') and (Depth <= 0) then
+    begin
+      Next();
+      Exit;
+    end
+    else if (Depth <= 0) and Is_('end') then
+      Exit;
+    Next();
+  end;
+end;
+
+{ Le parole che possono seguire un metodo: virtual; override; e simili. }
+procedure TReader.SkipDirectives;
+begin
+  while (Peek().Kind = tkWord) and (Pos(' ' + Peek().Value + ' ',
+      ' virtual override abstract overload reintroduce static inline final dynamic ') >= 0)
+      and (PeekAt(1).Kind = tkSymbol) and (PeekAt(1).Value = ';') do
+  begin
+    Next();
+    Next();
+  end;
+end;
+
+function TReader.ReadTypeName(const Where: string): string;
+begin
+  if Peek().Kind <> tkWord then
+    Fail(Where, 'atteso il nome di un tipo, trovato «' + Peek().Written + '»');
+  Result := Next().Written;
+  if IsSymbol('<') or IsSymbol('[') or Is_('of') then
+    Fail(Where, 'il tipo «' + Result + '…» non è ammesso (niente array né tipi generici)');
+end;
+
+{ ( [const] A, B: Tipo; C: Tipo ) }
+procedure TReader.ReadParams(Member: TMember; const Where: string);
+var
+  Names: TList<String>;
+  Index: Int;
+  TypeName: string;
+  Param: TParam;
+begin
+  if not IsSymbol('(') then
+    Exit;
+  Next();
+  while not IsSymbol(')') do
+  begin
+    if Peek().Kind = tkEnd then
+      Fail(Where, 'parentesi non chiusa');
+    if Is_('var') or Is_('out') then
+      Fail(Where, 'il parametro «' + PeekAt(1).Written + '» è ' + Peek().Value
+        + ': in questa versione i parametri passano solo per valore');
+    if Is_('const') then
+      Next();
+    Names := TList<String>.Create();
+    while True do
+    begin
+      if Peek().Kind <> tkWord then
+        Fail(Where, 'atteso il nome di un parametro, trovato «' + Peek().Written + '»');
+      Names.Add(Next().Written);
+      if not IsSymbol(',') then
+        Break;
+      Next();
+    end;
+    if not IsSymbol(':') then
+      Fail(Where, 'il parametro «' + Names[0] + '» non ha un tipo');
+    Next();
+    TypeName := ReadTypeName(Where);
+    if IsSymbol('=') then
+      Fail(Where, 'il parametro «' + Names[0] + '» ha un valore predefinito: non è ammesso');
+    for Index := 0 to Names.Count - 1 do
+    begin
+      Param := TParam.Create();
+      Param.Name := Names[Index];
+      Param.TypeName := TypeName;
+      Member.Params.Add(Param);
+    end;
+    if IsSymbol(';') then
+      Next()
+    else if not IsSymbol(')') then
+      Fail(Where, 'atteso «;» o «)» dopo il parametro «' + Names[0] + '», trovato «' + Peek().Written + '»');
+  end;
+  Next();
+end;
+
+{ Dopo «class(…)»: le sezioni e i membri, fino a «end». Si tengono solo i membri published. }
+procedure TReader.ReadClassBody(Found: TBeanClass);
+var
+  IsPublished: Boolean;
+  Member: TMember;
+  Where, Keyword: string;
+  Index: Int;
+begin
+  IsPublished := False;
+  while True do
+  begin
+    if Peek().Kind = tkEnd then
+      Fail(Found.Name, 'la classe non è chiusa da «end»');
+    if Is_('end') then
+    begin
+      Next();
+      Exit;
+    end;
+    if Is_('strict') then
+      Next()
+    else if Is_('private') or Is_('protected') or Is_('public') then
+    begin
+      IsPublished := False;
+      Next();
+    end
+    else if Is_('published') then
+    begin
+      IsPublished := True;
+      Next();
+    end
+    else if IsSymbol('[') then
+    begin
+      { un attributo, come [Unretained] }
+      while not IsSymbol(']') and (Peek().Kind <> tkEnd) do
+        Next();
+      Next();
+    end
+    else if Is_('class') and ((PeekAt(1).Value = 'procedure') or (PeekAt(1).Value = 'function')
+        or (PeekAt(1).Value = 'var')) then
+    begin
+      if IsPublished then
+        Fail(Found.Name, 'un membro «class» nella sezione published non si può offrire alle pagine');
+      SkipToSemicolon();
+      SkipDirectives();
+    end
+    else if Is_('procedure') or Is_('function') then
+    begin
+      Keyword := Next().Value;
+      if Peek().Kind <> tkWord then
+        Fail(Found.Name, 'atteso il nome di un metodo');
+      if not IsPublished then
+      begin
+        SkipToSemicolon();
+        SkipDirectives();
+        Continue;
+      end;
+      Member := TMember.Create();
+      Member.Params := TList<TParam>.Create();
+      Member.Name := Next().Written;
+      Where := Found.Name + '.' + Member.Name;
+      for Index := 0 to Found.Members.Count - 1 do
+        if LowerCase(Found.Members[Index].Name) = LowerCase(Member.Name) then
+          Fail(Where, 'due membri con lo stesso nome: le pagine non distinguono gli overload');
+      ReadParams(Member, Where);
+      if Keyword = 'function' then
+      begin
+        Member.Kind := mkFunction;
+        if not IsSymbol(':') then
+          Fail(Where, 'la funzione non ha un tipo di risultato');
+        Next();
+        Member.TypeName := ReadTypeName(Where);
+      end
+      else
+        Member.Kind := mkProcedure;
+      if not IsSymbol(';') then
+        Fail(Where, 'atteso «;», trovato «' + Peek().Written + '»');
+      Next();
+      SkipDirectives();
+      Found.Members.Add(Member);
+    end
+    else if Is_('property') then
+    begin
+      if not IsPublished then
+      begin
+        SkipToSemicolon();
+        if Is_('default') then
+          SkipToSemicolon();
+        Continue;
+      end;
+      Next();
+      Member := TMember.Create();
+      Member.Params := TList<TParam>.Create();
+      Member.Kind := mkProperty;
+      if Peek().Kind <> tkWord then
+        Fail(Found.Name, 'atteso il nome di una proprietà');
+      Member.Name := Next().Written;
+      Where := Found.Name + '.' + Member.Name;
+      for Index := 0 to Found.Members.Count - 1 do
+        if LowerCase(Found.Members[Index].Name) = LowerCase(Member.Name) then
+          Fail(Where, 'due membri con lo stesso nome');
+      if IsSymbol('[') then
+        Fail(Where, 'le proprietà con indice non sono ammesse: usa un metodo');
+      if not IsSymbol(':') then
+        Fail(Where, 'la proprietà non ha un tipo');
+      Next();
+      Member.TypeName := ReadTypeName(Where);
+      while not IsSymbol(';') and (Peek().Kind <> tkEnd) do
+      begin
+        if Is_('read') then
+          Member.Readable := True
+        else if Is_('write') then
+          Member.Writable := True;
+        Next();
+      end;
+      Next();
+      if not Member.Readable then
+        Fail(Where, 'una proprietà per le pagine deve avere «read»');
+      Found.Members.Add(Member);
+    end
+    else if Is_('constructor') or Is_('destructor') then
+    begin
+      SkipToSemicolon();
+      SkipDirectives();
+    end
+    else
+    begin
+      { un campo }
+      if IsPublished and (Peek().Kind = tkWord) then
+        Fail(Found.Name, 'il campo «' + Peek().Written + '» è nella sezione published: per le pagine serve una proprietà');
+      SkipToSemicolon();
+    end;
+  end;
+end;
+
+function FindClass(Classes: TList<TBeanClass>; const Name: string): TBeanClass; forward;
+
+{ Le classi dichiarate nella parte interface dell'unità. Si legge due volte: la prima solo nomi e
+  genitori, per sapere quali classi sono del sito (anche se il genitore sta in un'altra unità);
+  la seconda, con BodiesToo, i membri di quelle sole. Una classe che non deriva da TPspBean può
+  dichiarare ciò che vuole: non la si guarda. }
+procedure TReader.ReadUnit(BodiesToo: Boolean);
+var
+  Found: TBeanClass;
+  Name: string;
+begin
+  if not Is_('unit') then
+    Fail('inizio', 'non è un''unità (manca «unit»)');
+  Next();
+  if Peek().Kind <> tkWord then
+    Fail('inizio', 'manca il nome dell''unità');
+  UnitName := Next().Written;
+  while (Peek().Kind <> tkEnd) and not Is_('implementation') do
+  begin
+    { Nome = class [(Genitore…)] … end; }
+    if (Peek().Kind = tkWord) and (PeekAt(1).Kind = tkSymbol) and (PeekAt(1).Value = '=')
+        and (PeekAt(2).Kind = tkWord) and (PeekAt(2).Value = 'class') then
+    begin
+      Name := Next().Written;
+      Next();
+      Next();
+      if Is_('of') or IsSymbol(';') then
+        Continue;
+      if BodiesToo then
+      begin
+        Found := FindClass(Classes, Name);
+        if IsSymbol('(') then
+        begin
+          while not IsSymbol(')') and (Peek().Kind <> tkEnd) do
+            Next();
+          Next();
+        end;
+        if (Found <> nil) and Found.IsBean and (Found.FileName = FileName) and not IsSymbol(';') then
+          ReadClassBody(Found);
+        Continue;
+      end;
+      Found := TBeanClass.Create();
+      Found.Name := Name;
+      Found.Parent := '';
+      Found.UnitName := UnitName;
+      Found.FileName := FileName;
+      Found.Members := TList<TMember>.Create();
+      if IsSymbol('(') then
+      begin
+        Next();
+        if Peek().Kind = tkWord then
+          Found.Parent := Peek().Written;
+        while not IsSymbol(')') and (Peek().Kind <> tkEnd) do
+          Next();
+        Next();
+      end;
+      Classes.Add(Found);
+    end
+    else
+      Next();
+  end;
+end;
+
+{ ---------- dalle classi al testo ---------- }
+
+function FindClass(Classes: TList<TBeanClass>; const Name: string): TBeanClass;
+var
+  Index: Int;
+begin
+  Result := nil;
+  for Index := 0 to Classes.Count - 1 do
+    if LowerCase(Classes[Index].Name) = LowerCase(Name) then
+      Exit(Classes[Index]);
+end;
+
+{ Vero se la classe deriva, anche per più passi, da TPspBean. }
+function DescendsFromBean(Classes: TList<TBeanClass>; Found: TBeanClass): Boolean;
+var
+  Current: TBeanClass;
+  Steps: Int;
+begin
+  Result := False;
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    if LowerCase(Current.Parent) = 'tpspbean' then
+      Exit(True);
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+end;
+
+function KindOfType(Classes: TList<TBeanClass>; const TypeName: string): TValueKind;
+var
+  Lower: string;
+  Found: TBeanClass;
+begin
+  Lower := ' ' + LowerCase(TypeName) + ' ';
+  if Pos(Lower, ' int integer int64 int32 int16 int8 uint8 uint16 uint32 byte word cardinal longint smallint shortint ') >= 0 then
+    Exit(tipoIntero);
+  if Lower = ' boolean ' then
+    Exit(tipoBooleano);
+  if Lower = ' string ' then
+    Exit(tipoTesto);
+  if (Lower = ' double ') or (Lower = ' float64 ') then
+    Exit(tipoReale);
+  Found := FindClass(Classes, TypeName);
+  if (Found <> nil) and Found.IsBean then
+    Exit(tipoOggetto);
+  Result := tipoNessuno;
+end;
+
+{ I membri che le pagine vedono: quelli della classe e, sotto, quelli ereditati che lei non ridefinisce. }
+function AllMembers(Classes: TList<TBeanClass>; Found: TBeanClass): TList<TMember>;
+var
+  Current: TBeanClass;
+  Index, Other, Steps: Int;
+  Known: Boolean;
+begin
+  Result := TList<TMember>.Create();
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    for Index := 0 to Current.Members.Count - 1 do
+    begin
+      Known := False;
+      for Other := 0 to Result.Count - 1 do
+        if LowerCase(Result[Other].Name) = LowerCase(Current.Members[Index].Name) then
+          Known := True;
+      if not Known then
+        Result.Add(Current.Members[Index]);
+    end;
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+end;
+
+procedure CheckTypes(Classes: TList<TBeanClass>; Found: TBeanClass);
+var
+  Index, ParamIndex: Int;
+  Member: TMember;
+  Where: string;
+begin
+  for Index := 0 to Found.Members.Count - 1 do
+  begin
+    Member := Found.Members[Index];
+    Where := Found.FileName + ': ' + Found.Name + '.' + Member.Name + ': ';
+    for ParamIndex := 0 to Member.Params.Count - 1 do
+    begin
+      Member.Params[ParamIndex].Kind := KindOfType(Classes, Member.Params[ParamIndex].TypeName);
+      if Member.Params[ParamIndex].Kind = tipoNessuno then
+        raise EGenerate.Create(Where + 'il tipo «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
+          + Member.Params[ParamIndex].Name + '» non è ammesso (interi, Boolean, string, Double, classi del sito)');
+    end;
+    if Member.Kind <> mkProcedure then
+    begin
+      Member.ValueKind := KindOfType(Classes, Member.TypeName);
+      if Member.ValueKind = tipoNessuno then
+        raise EGenerate.Create(Where + 'il tipo «' + Member.TypeName + '» non è ammesso (interi, Boolean, string, Double'
+          + ', classi del sito)');
+      if (Member.Kind = mkProperty) and (Member.ValueKind = tipoOggetto) then
+        raise EGenerate.Create(Where + 'una proprietà non può essere un oggetto: usa un metodo');
+    end;
+  end;
+end;
+
+{ Il valore dell'argomento Index, nel tipo del parametro. }
+function ArgumentText(Param: TParam; Index: Int; const What: string): string;
+var
+  Tail: string;
+begin
+  Tail := '(Args, ' + IntToStr(Index) + ', ' + What + ')';
+  case Param.Kind of
+    tipoIntero: Result := Param.TypeName + '(PspBeanInteger' + Tail + ')';
+    tipoBooleano: Result := 'PspBeanBoolean' + Tail;
+    tipoTesto: Result := 'PspBeanText' + Tail;
+    tipoReale: Result := 'PspBeanFloat' + Tail;
+  else
+    Result := Param.TypeName + '(PspBeanInstance(Args, ' + IntToStr(Index) + ', ''' + Param.TypeName + ''', ' + What + '))';
+  end;
+end;
+
+{ Expression, che ha il tipo Kind, come valore per la pagina. }
+function ResultText(Kind: TValueKind; const TypeName, Expression: string): string;
+begin
+  case Kind of
+    tipoIntero: Result := 'PspInteger(Int64(' + Expression + '))';
+    tipoBooleano: Result := 'PspBoolean(' + Expression + ')';
+    tipoTesto: Result := 'PspText(' + Expression + ')';
+    tipoReale: Result := 'PspFloat(' + Expression + ')';
+  else
+    Result := 'PspBeanResult(Bean, ' + Expression + ', ''' + TypeName + ''')';
+  end;
+end;
+
+function DeclarationText(Member: TMember): string;
+var
+  Index: Int;
+begin
+  case Member.Kind of
+    mkProcedure: Result := 'procedure ' + Member.Name;
+    mkFunction: Result := 'function ' + Member.Name;
+  else
+    Result := 'property ' + Member.Name;
+  end;
+  if Member.Params.Count > 0 then
+  begin
+    Result := Result + '(';
+    for Index := 0 to Member.Params.Count - 1 do
+    begin
+      if Index > 0 then
+        Result := Result + '; ';
+      Result := Result + Member.Params[Index].Name + ': ' + Member.Params[Index].TypeName;
+    end;
+    Result := Result + ')';
+  end;
+  if Member.Kind <> mkProcedure then
+    Result := Result + ': ' + Member.TypeName;
+  if Member.Kind = mkProperty then
+  begin
+    Result := Result + ' read';
+    if Member.Writable then
+      Result := Result + ' write';
+  end;
+  Result := Result + ';';
+end;
+
+function ClassText(Classes: TList<TBeanClass>; Found: TBeanClass): string;
+var
+  Members: TList<TMember>;
+  Member: TMember;
+  Index, ParamIndex: Int;
+  Names, What, Call, Declarations: string;
+begin
+  Members := AllMembers(Classes, Found);
+  Names := ' ';
+  Declarations := '';
+  for Index := 0 to Members.Count - 1 do
+  begin
+    Names := Names + LowerCase(Members[Index].Name) + ' ';
+    Declarations := Declarations + '    + ''' + DeclarationText(Members[Index]) + ''' + #10' + LineEnd;
+  end;
+  Result := 'type' + LineEnd
+    + '  ' + Found.Name + '_Object = class(TPspBeanObject)' + LineEnd
+    + '  public' + LineEnd
+    + '    function HasMember(const Member: string): Boolean; override;' + LineEnd
+    + '    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;' + LineEnd
+    + '  end;' + LineEnd + LineEnd
+    + '  ' + Found.Name + '_Class = class(TPspBeanClass)' + LineEnd
+    + '  public' + LineEnd
+    + '    function TypeName: string; override;' + LineEnd
+    + '    function NewBean: TPspBean; override;' + LineEnd
+    + '    function Wrap(Bean: TPspBean): TPspBeanObject; override;' + LineEnd
+    + '    function Declarations: string; override;' + LineEnd
+    + '  end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Object.HasMember(const Member: string): Boolean;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := Pos('' '' + Member + '' '', ''' + Names + ''') >= 0;' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;' + LineEnd
+    + 'var' + LineEnd
+    + '  Target: ' + Found.Name + ';' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := PspNone();' + LineEnd
+    + '  Target := ' + Found.Name + '(Bean);' + LineEnd
+    + '  case Member of' + LineEnd;
+  for Index := 0 to Members.Count - 1 do
+  begin
+    Member := Members[Index];
+    What := '''' + Found.Name + '.' + Member.Name + '''';
+    Result := Result + '    ''' + LowerCase(Member.Name) + ''':' + LineEnd;
+    if Member.Kind = mkProperty then
+    begin
+      if Member.Writable then
+      begin
+        { il valore assegnato è l'unico argomento, e ha il tipo della proprietà }
+        Member.Params.Clear();
+        Member.Params.Add(TParam.Create());
+        Member.Params[0].Name := 'Value';
+        Member.Params[0].TypeName := Member.TypeName;
+        Member.Params[0].Kind := Member.ValueKind;
+        Result := Result
+          + '      if IsAssignment then' + LineEnd
+          + '      begin' + LineEnd
+          + '        PspBeanNeedCount(Args, 1, ' + What + ');' + LineEnd
+          + '        Target.' + Member.Name + ' := ' + ArgumentText(Member.Params[0], 0, What) + ';' + LineEnd
+          + '      end' + LineEnd
+          + '      else' + LineEnd
+          + '      begin' + LineEnd
+          + '        PspBeanNeedCount(Args, 0, ' + What + ');' + LineEnd
+          + '        Result := ' + ResultText(Member.ValueKind, Member.TypeName, 'Target.' + Member.Name) + ';' + LineEnd
+          + '      end;' + LineEnd;
+        Member.Params.Clear();
+      end
+      else
+        Result := Result
+          + '      begin' + LineEnd
+          + '        PspBeanReadOnly(IsAssignment, ' + What + ');' + LineEnd
+          + '        PspBeanNeedCount(Args, 0, ' + What + ');' + LineEnd
+          + '        Result := ' + ResultText(Member.ValueKind, Member.TypeName, 'Target.' + Member.Name) + ';' + LineEnd
+          + '      end;' + LineEnd;
+    end
+    else
+    begin
+      Call := 'Target.' + Member.Name + '(';
+      for ParamIndex := 0 to Member.Params.Count - 1 do
+      begin
+        if ParamIndex > 0 then
+          Call := Call + ', ';
+        Call := Call + ArgumentText(Member.Params[ParamIndex], ParamIndex, What);
+      end;
+      Call := Call + ')';
+      if Member.Kind = mkFunction then
+        Call := 'Result := ' + ResultText(Member.ValueKind, Member.TypeName, Call);
+      Result := Result
+        + '      begin' + LineEnd
+        + '        PspBeanReadOnly(IsAssignment, ' + What + ');' + LineEnd
+        + '        PspBeanNeedCount(Args, ' + IntToStr(Member.Params.Count) + ', ' + What + ');' + LineEnd
+        + '        ' + Call + ';' + LineEnd
+        + '      end;' + LineEnd;
+    end;
+  end;
+  Result := Result
+    + '  else' + LineEnd
+    + '    PspBeanNoMember(''' + Found.Name + ''', Member);' + LineEnd
+    + '  end;' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Class.TypeName: string;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ''' + Found.Name + ''';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Class.NewBean: TPspBean;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ' + Found.Name + '.Create();' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Class.Wrap(Bean: TPspBean): TPspBeanObject;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ' + Found.Name + '_Object.Create();' + LineEnd
+    + '  Result.Bean := Bean;' + LineEnd
+    + '  Result.TypeName := ''' + Found.Name + ''';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Class.Declarations: string;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ''''' + LineEnd
+    + Declarations
+    + '    ;' + LineEnd
+    + 'end;' + LineEnd + LineEnd;
+end;
+
+function PspGenerateBeans(Sources: TList<TPspBeanSource>; const UnitName: string; out Output, Problem: string): Boolean;
+var
+  Classes: TList<TBeanClass>;
+  Units: TList<String>;
+  Reader: TReader;
+  Index, Other, Count: Int;
+  Body, Uses_, Setup: string;
+begin
+  Result := False;
+  Output := '';
+  Problem := '';
+  Classes := TList<TBeanClass>.Create();
+  Units := TList<String>.Create();
+  try
+    for Index := 0 to Sources.Count - 1 do
+    begin
+      Reader := TReader.Create();
+      Reader.Items := Tokens(Sources[Index].Text);
+      Reader.Position := 0;
+      Reader.FileName := Sources[Index].FileName;
+      Reader.Classes := Classes;
+      Count := Classes.Count;
+      Reader.ReadUnit(False);
+      for Other := Count to Classes.Count - 1 do
+        if FindClass(Classes, Classes[Other].Name) <> Classes[Other] then
+          raise EGenerate.Create(Sources[Index].FileName + ': la classe ' + Classes[Other].Name + ' è dichiarata anche in '
+            + FindClass(Classes, Classes[Other].Name).FileName);
+    end;
+    for Index := 0 to Classes.Count - 1 do
+      Classes[Index].IsBean := DescendsFromBean(Classes, Classes[Index]);
+    for Index := 0 to Sources.Count - 1 do
+    begin
+      Reader := TReader.Create();
+      Reader.Items := Tokens(Sources[Index].Text);
+      Reader.Position := 0;
+      Reader.FileName := Sources[Index].FileName;
+      Reader.Classes := Classes;
+      Reader.ReadUnit(True);
+    end;
+    Body := '';
+    Setup := '';
+    Count := 0;
+    for Index := 0 to Classes.Count - 1 do
+      if Classes[Index].IsBean then
+      begin
+        CheckTypes(Classes, Classes[Index]);
+        Count := Count + 1;
+      end;
+    for Index := 0 to Classes.Count - 1 do
+      if Classes[Index].IsBean then
+      begin
+        Body := Body + ClassText(Classes, Classes[Index]);
+        Setup := Setup + '  PspBeans().Provide(' + Classes[Index].Name + '_Class.Create());' + LineEnd;
+      end;
+    if Count = 0 then
+      raise EGenerate.Create('nessuna classe che derivi da TPspBean nella parte interface delle unità date');
+    Uses_ := '';
+    for Index := 0 to Classes.Count - 1 do
+      if Classes[Index].IsBean then
+      begin
+        Count := 0;
+        for Other := 0 to Units.Count - 1 do
+          if LowerCase(Units[Other]) = LowerCase(Classes[Index].UnitName) then
+            Count := 1;
+        if Count = 0 then
+        begin
+          Units.Add(Classes[Index].UnitName);
+          Uses_ := Uses_ + ', ' + Classes[Index].UnitName;
+        end;
+      end;
+    Output := '{ Scritta da pspbeans: non modificarla a mano, si rifà a ogni build.' + LineEnd
+      + '  Collega alle pagine le classi del sito che derivano da TPspBean (vedi pspbean.pas). }' + LineEnd
+      + 'unit ' + UnitName + ';' + LineEnd + LineEnd
+      + 'interface' + LineEnd + LineEnd
+      + 'implementation' + LineEnd + LineEnd
+      + 'uses' + LineEnd
+      + '  SysUtils, Generics.Collections, pspscript, pspbean' + Uses_ + ';' + LineEnd + LineEnd
+      + Body
+      + 'initialization' + LineEnd
+      + Setup + LineEnd
+      + 'end.' + LineEnd;
+    Result := True;
+  except
+    on E: EGenerate do
+      Problem := E.Message;
+  end;
+end;
+
+end.

@@ -91,6 +91,7 @@ jobs:
       - name: Stessa pagina, stesso risultato dai due server (Free Pascal e Blaise)
         run: |
           blaise/build.sh compile
+          blaise/examples/negozio/build.sh
           blaise/confronta.sh
 
   blaise:

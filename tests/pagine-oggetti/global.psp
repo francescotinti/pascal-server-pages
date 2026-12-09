@@ -1,0 +1,6 @@
+<%
+  { All'avvio del server: il listino. }
+  Listino.Imposta('pane', 2.5);
+  Listino.Imposta('latte', 1.2);
+  Listino.Imposta('caffè', 4.9);
+%>

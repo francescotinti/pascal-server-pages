@@ -383,5 +383,50 @@ non_parte "indirizzo pubblico senza schema" "$AVVIO" --public-url=sito.example
 non_parte "posta in una cartella che non esiste" "$AVVIO" --mail="dir:$LAVORO/manca"
 non_parte "mittente della posta che non è un indirizzo" "$AVVIO" --mail="dir:$LAVORO/posta-fpc" --mail-from=nessuno
 
+# ---- oggetti del sito: i due programmi «negozio» (examples/negozio e blaise/examples/negozio:
+# un oggetto per pagina, uno condiviso, uno restituito da un metodo) sulle stesse pagine ----
+NEGOZIO_FPC="${NEGOZIO:-$HOME/.cache/psp/build/main/negozio}"
+NEGOZIO_BLAISE="${NEGOZIO_BLAISE:-$HOME/.cache/psp/build/blaise-negozio/negozio}"
+if [ -x "$NEGOZIO_FPC" ] && [ -x "$NEGOZIO_BLAISE" ]; then
+  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+  OGGETTI="$HERE/../tests/pagine-oggetti"
+  "$NEGOZIO_FPC" --root="$OGGETTI" --port="$PORTA_FPC" --dev > "$LAVORO/fpc.log" 2>&1 &
+  SERVER_FPC=$!
+  "$NEGOZIO_BLAISE" --root="$OGGETTI" --port="$PORTA_BLAISE" --dev --quiet > "$LAVORO/blaise.log" 2>&1 &
+  SERVER_BLAISE=$!
+  for porta in $PORTA_FPC $PORTA_BLAISE; do
+    for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/oggetti.psp" && break; sleep 0.3; done
+  done
+  scambio_oggetti() {
+    rm -f "$LAVORO/barattolo-$1"
+    passo "$1" 'oggetti.psp'
+    passo "$1" 'oggetti.psp?azione=aggiungi&articolo=pane&quanti=3'
+    passo "$1" 'oggetti.psp?azione=aggiungi&articolo=caff%C3%A8&quanti=2'
+    passo "$1" 'oggetti.psp?azione=aggiungi&articolo=pane'
+    passo "$1" 'oggetti.psp?azione=modulo' -d articolo=latte -d quanti=4
+    passo "$1" 'oggetti.psp?azione=modulo' -d articolo=finto
+    passo "$1" 'oggetti.psp?azione=presi'
+    passo "$1" 'oggetti.psp?azione=prezzo&articolo=pane'
+    passo "$1" 'oggetti.psp?azione=valuta&valore=CHF'
+    passo "$1" 'errore-oggetto.psp'
+    passo "$1" 'oggetti.psp'
+    passo "$1" 'oggetti.psp?azione=svuota'
+    # un altro visitatore: carrello vuoto, ma il listino condiviso è quello cambiato
+    rm -f "$LAVORO/barattolo-$1"
+    passo "$1" 'oggetti.psp'
+  }
+  scambio_oggetti "$PORTA_FPC" > "$LAVORO/oggetti-fpc.txt"
+  scambio_oggetti "$PORTA_BLAISE" > "$LAVORO/oggetti-blaise.txt"
+  if grep -q 'pezzi 10 righe 3' "$LAVORO/oggetti-fpc.txt" && grep -q 'totale .* CHF' "$LAVORO/oggetti-fpc.txt" \
+      && grep -q 'errore di esecuzione' "$LAVORO/oggetti-fpc.txt" && cmp -s "$LAVORO/oggetti-fpc.txt" "$LAVORO/oggetti-blaise.txt"; then
+    echo "ok   scambio oggetti del sito ($(grep -c '^--- ' "$LAVORO/oggetti-fpc.txt") richieste)"
+  else
+    echo "FAIL scambio oggetti del sito"; diff "$LAVORO/oggetti-fpc.txt" "$LAVORO/oggetti-blaise.txt" | head -20; ERRORI=$((ERRORI + 1))
+    [ "${MOSTRA:-}" = 1 ] && cat "$LAVORO/oggetti-fpc.txt"
+  fi
+else
+  echo "FAIL manca un programma negozio ($NEGOZIO_FPC: ./build.sh; $NEGOZIO_BLAISE: blaise/examples/negozio/build.sh)"; ERRORI=$((ERRORI + 1))
+fi
+
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI DIFFERENZE"; fi
 exit $ERRORI

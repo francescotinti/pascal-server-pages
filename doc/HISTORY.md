@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: oggetti del sito nelle pagine, con un generatore (tappa 1 di 3)
+
+- Controller e viste su Blaise non si portano com'è: Blaise conserva solo nome e indirizzo dei
+  metodi `published` (niente parametri, niente proprietà), quindi `pspbean` non può ricavare i membri
+  dalla classe. Scelte dell'utente: **generatore** (classi normali, una riga per oggetto) e **a
+  tappe** (oggetti; poi controller, viste, modulo, tabella, JSON; poi la bottega).
+- `blaise/src/main/pascal/pspbeangen.pas` e il programma `blaise/tools/pspbeans.pas`: leggono le
+  unità del sito, trovano le classi che derivano da `TPspBean` e dalla sezione `published` scrivono
+  l'unità che le collega alle pagine. Gli errori (tipo non ammesso, `var`/`out`, overload, campo in
+  `published`) escono compilando, con file, classe e membro.
+- `pspbean.pas` per Blaise: `TPspBean` (sessione, `Application`, modulo, cookie, variabili del server,
+  dati a parte da quelli della pagina), registro `PspBeans()`. Motore: oggetti per pagina, condivisi,
+  restituiti da altri oggetti. Interprete: `nil`, confronto fra oggetti, un oggetto passato come
+  argomento. `pspdmain.pas`: il corpo di `pspd` come procedura, per i programmi con oggetti propri.
+- `blaise/examples/negozio`: l'esempio portato; **le pagine di `examples/negozio/www` non cambiano**.
+- Differenza non prevista nel piano, segnalata da un agente a lato: un oggetto **condiviso** su Blaise
+  non vede la pagina che lo chiama. Una variabile per thread funziona (provata), ma una fibra che
+  attende sulla rete può riprendere su un altro thread e l'oggetto vedrebbe la sessione di un altro
+  visitatore: lasciato il divieto, spiegato in `OGGETTI.md`. La bottega non ha oggetti condivisi.
+- Inciampo: un'enumerazione con nomi `vtInteger`, `vtNone`… in Blaise è nascosta dalle costanti di
+  sistema con lo stesso nome, senza errore (i confronti danno sempre vero). Rinominata.
+- Verifiche: 160 test Blaise (9 nuovi; `testbeansgen.pas` in archivio dev'essere ciò che il
+  generatore scrive oggi); `confronta.sh`: i due `negozio` su `tests/pagine-oggetti`, 13 richieste
+  uguali (errore dell'oggetto con la stessa riga e colonna); `prova.sh`: 400 visitatori insieme, a
+  ognuno il suo carrello; memoria ferma in 6 000 richieste (13 208 → 13 212 kB).
+
 ## 2026-12-09 — Blaise: i JPEG grandi si decodificano già ridotti (TurboJPEG)
 
 - Segnalato da un agente a lato: con libgd il tetto dei JPEG era 24 milioni di punti, nella versione

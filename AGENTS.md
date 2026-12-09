@@ -39,8 +39,8 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
 file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
 non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto di Blaise, con PasBuild
-(`blaise/build.sh`: attesi 151 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
-`tests/pagine-avvio` (quella con `global.psp`) ai due server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; stato in `blaise/README.md`) · `deploy/` servizio e nginx.
+(`blaise/build.sh`: attesi 160 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
+`tests/pagine-avvio` (quella con `global.psp`) ai due server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans` (`blaise/examples/negozio/build.sh`; se cambia `pspbeangen.pas` rifare `src/test/pascal/testbeansgen.pas`, il comando è nel test); stato in `blaise/README.md`) · `deploy/` servizio e nginx.
 
 ## Comandi
 
@@ -102,7 +102,7 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
   passalo come parametro.
 - Un difetto nuovo di fcl-web, SQLdb o Pascal Script va scritto in `doc/pascalscript.md` e nel codice.
 - Blaise: stringhe di byte da 0 (`S[0]` è un numero, `Pos` dà −1), parentesi obbligatorie nelle chiamate
-  senza argomenti, niente `IntToHex`/`StringOfChar`/`Now`/`FloatToStr`, in un commento `{…}` niente graffe (`{id}` lo chiude); una modifica al motore FPC che tocca
+  senza argomenti, niente `IntToHex`/`StringOfChar`/`Now`/`FloatToStr`/`Double` (`Float64`), niente enumerazioni con nomi `vt…` (già costanti di sistema: nascoste senza errore), in un commento `{…}` niente graffe (`{id}` lo chiude); una modifica al motore FPC che tocca
   un'unità portata va ripetuta in `blaise/src/main/pascal`; una funzione nuova per le pagine va anche in
   `tests/pagine` (una pagina di confronto sbagliata dà 500 su tutti e due: guarda il corpo). Niente tempi
   massimi di `Net.Tcp` né `TTcpServer` (fanno cadere il programma sotto carico: `blaise/README.md`); niente

@@ -14,7 +14,8 @@ uses
   Db.Tests,
   Number.Tests,
   Upload.Tests,
-  Image.Tests;
+  Image.Tests,
+  Beans.Tests;
 
 begin
   Halt(RunAll());

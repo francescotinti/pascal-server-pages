@@ -59,6 +59,8 @@ type
   public
     function HasMember(const Member: string): Boolean; virtual; abstract;
     function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; virtual; abstract;
+    { Ciò che conta quando una pagina confronta due oggetti con = o <>: di solito l'oggetto stesso. }
+    function Identity: TObject; virtual;
   end;
 
   { Ciò che lo script può vedere oltre alle funzioni predefinite. }
@@ -102,7 +104,7 @@ type
   end;
 
   TPspNodeKind = (nkConst, nkGlobal, nkLocal, nkIndex, nkField, nkUnary, nkBinary, nkCallRoutine,
-    nkCallBuiltin, nkHostCall, nkHostFunction, nkBlock, nkAssign, nkIf, nkWhile, nkRepeat, nkFor,
+    nkCallBuiltin, nkHostCall, nkHostFunction, nkHostObject, nkBlock, nkAssign, nkIf, nkWhile, nkRepeat, nkFor,
     nkCase, nkCaseArm, nkRange, nkTryExcept, nkTryFinally, nkExit, nkBreak, nkContinue,
     nkCallStatement, nkEmpty);
 
@@ -603,6 +605,11 @@ end;
 
 { ------------------------------------------------------------------ ospite }
 
+function TPspHostObject.Identity: TObject;
+begin
+  Result := Self;
+end;
+
 constructor TPspHost.Create;
 begin
   inherited Create();
@@ -809,7 +816,7 @@ begin
     'and', 'array', 'begin', 'case', 'const', 'div', 'do', 'downto', 'else', 'end', 'except',
     'finally', 'for', 'function', 'if', 'mod', 'not', 'of', 'or', 'procedure', 'repeat', 'shl',
     'shr', 'then', 'to', 'try', 'type', 'until', 'var', 'while', 'xor', 'forward', 'exit',
-    'break', 'continue', 'true', 'false', 'on', 'raise', 'with', 'in', 'record', 'out':
+    'break', 'continue', 'true', 'false', 'on', 'raise', 'with', 'in', 'record', 'out', 'nil':
       Result := True;
   else
     Result := False;
@@ -1576,7 +1583,12 @@ begin
       Advance();
     end
     else if not IsSymbol('[') then
-      Fail(Row, Col, Name + ' è un oggetto: serve un suo membro (' + Name + '.Membro)');
+    begin
+      { il nome da solo è l'oggetto stesso: lo si passa a un metodo che ne vuole uno }
+      Result := NewNode(nkHostObject);
+      Result.Slot := HostIndex(Name);
+      Exit;
+    end;
     if not HostObject.HasMember(Member) then
       Fail(Row, Col, Name + ' non ha il membro «' + Member + '»');
     Result := NewNode(nkHostCall);
@@ -1714,6 +1726,13 @@ begin
   begin
     Result := NewNode(nkConst);
     Result.Value := PspBoolean(IsWord('true'));
+    Advance();
+  end
+  else if IsWord('nil') then
+  begin
+    { nessun oggetto: ciò che un metodo dell'ospite può restituire al posto di un oggetto }
+    Result := NewNode(nkConst);
+    Result.Value := PspObject(nil);
     Advance();
   end
   else if IsSymbol('[') then
@@ -2381,6 +2400,17 @@ begin
     else if Left.Text > Right.Text then
       Result := 1;
   end
+  else if (Left.Kind = vkObject) and (Right.Kind = vkObject) then
+  begin
+    { due oggetti sono uguali se sono lo stesso (o tutti e due nil): ha senso solo con = e <> }
+    if (Left.Ref = nil) or (Right.Ref = nil) then
+    begin
+      if Left.Ref <> Right.Ref then
+        Result := 1;
+    end
+    else if TPspHostObject(Left.Ref).Identity() <> TPspHostObject(Right.Ref).Identity() then
+      Result := 1;
+  end
   else if (Left.Kind = vkBoolean) and (Right.Kind = vkBoolean) then
   begin
     if Left.IntValue < Right.IntValue then
@@ -2947,6 +2977,7 @@ begin
     nkCallRoutine: Result := CallRoutine(Node);
     nkCallBuiltin: Result := CallBuiltin(Node);
     nkHostCall, nkHostFunction: Result := CallHost(Node, False, PspNone());
+    nkHostObject: Result := PspObject(FHostObjects[Node.Slot]);
   else
     begin
       Fail(Node, 'qui serve un valore');

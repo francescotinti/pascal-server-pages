@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage;
+  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -382,6 +382,11 @@ type
     FlashIn, FlashOut: TPspPairs;
     { I dati della pagina: nil finché non usa DB. }
     Db: TPspDbSession;
+    { I dati degli oggetti del sito, a parte da quelli della pagina: nil finché non servono. }
+    BeanDb: TPspDbSession;
+    { Ciò che gli oggetti del sito vedono di questa pagina: nil se il sito non ne ha. }
+    BeanContext: TPspBeanContext;
+    function ServerVariable(const Name: string): string;
     function NeedDb: TPspDbSession;
     procedure SessionPut(const Name: string; const Value: TPspValue);
     procedure FlashLoad;
@@ -656,19 +661,7 @@ begin
     'servervariables':
       begin
         NeedCount(Args, 1, 'Request.ServerVariables');
-        Name := UpperCase(TextArg(Args, 0, 'Request.ServerVariables'));
-        if Name = 'REQUEST_METHOD' then
-          Result := PspText(Run.Request.Method)
-        else if Name = 'QUERY_STRING' then
-          Result := PspText(Run.Request.QueryString)
-        else if (Name = 'PATH_INFO') or (Name = 'URL') then
-          Result := PspText(Run.Request.Path)
-        else if Name = 'REMOTE_ADDR' then
-          Result := PspText(Run.Request.RemoteAddr)
-        else if Copy(Name, 0, 5) = 'HTTP_' then
-          Result := PspText(Run.Request.Header(ReplaceAll(Copy(Name, 5, Length(Name) - 5), '_', '-')))
-        else
-          Result := PspText('');
+        Result := PspText(Run.ServerVariable(TextArg(Args, 0, 'Request.ServerVariables')));
       end;
   else
     NotYet('Request.' + Member);
@@ -1154,6 +1147,99 @@ const
   SessionMembers = ' value sessionid csrftoken timeout abandon regenerate checkcsrf ';
   ApplicationMembers = ' contents lock unlock ';
 
+{ Request.ServerVariables: le poche che ci sono; '' per le altre. }
+function TPageRun.ServerVariable(const Name: string): string;
+var
+  Wanted: string;
+begin
+  Wanted := UpperCase(Name);
+  if Wanted = 'REQUEST_METHOD' then
+    Result := Request.Method
+  else if Wanted = 'QUERY_STRING' then
+    Result := Request.QueryString
+  else if (Wanted = 'PATH_INFO') or (Wanted = 'URL') then
+    Result := Request.Path
+  else if Wanted = 'REMOTE_ADDR' then
+    Result := Request.RemoteAddr
+  else if Copy(Wanted, 0, 5) = 'HTTP_' then
+    Result := Request.Header(ReplaceAll(Copy(Wanted, 5, Length(Wanted) - 5), '_', '-'))
+  else
+    Result := '';
+end;
+
+{ ---------- oggetti del sito (pspbean) ---------- }
+
+type
+  { Ciò che un oggetto del sito vede della pagina che lo chiama. Run torna nil a fine pagina. }
+  TEngineBeanContext = class(TPspBeanContext)
+  public
+    Run: TPageRun;
+    function NeedRun: TPageRun;
+    function GetSession(const Name: string): TPspValue; override;
+    procedure SetSession(const Name: string; const Value: TPspValue); override;
+    function GetApplication(const Name: string): TPspValue; override;
+    procedure SetApplication(const Name: string; const Value: TPspValue); override;
+    function QueryString(const Name: string): string; override;
+    function Form(const Name: string): string; override;
+    function Cookie(const Name: string): string; override;
+    function ServerVariable(const Name: string): string; override;
+    function Db: TPspDbSession; override;
+  end;
+
+function TEngineBeanContext.NeedRun: TPageRun;
+begin
+  if Run = nil then
+    raise Exception.Create('la pagina a cui questo oggetto rispondeva è finita');
+  Result := Run;
+end;
+
+function TEngineBeanContext.GetSession(const Name: string): TPspValue;
+begin
+  Result := PspLoose(PspDecodeStored(NeedRun().Engine.Sessions.Get(NeedRun().SessionId, Name)));
+end;
+
+procedure TEngineBeanContext.SetSession(const Name: string; const Value: TPspValue);
+begin
+  NeedRun().SessionPut(Name, Value);
+end;
+
+function TEngineBeanContext.GetApplication(const Name: string): TPspValue;
+begin
+  Result := PspLoose(PspDecodeStored(NeedRun().Engine.Application.Get(Name)));
+end;
+
+procedure TEngineBeanContext.SetApplication(const Name: string; const Value: TPspValue);
+begin
+  NeedRun().Engine.Application.Put(Name, PspEncodeStored(Value));
+end;
+
+function TEngineBeanContext.QueryString(const Name: string): string;
+begin
+  Result := NeedRun().Request.Query.First(Name);
+end;
+
+function TEngineBeanContext.Form(const Name: string): string;
+begin
+  Result := NeedRun().Request.Form.First(Name);
+end;
+
+function TEngineBeanContext.Cookie(const Name: string): string;
+begin
+  Result := NeedRun().Request.Cookies.First(Name);
+end;
+
+function TEngineBeanContext.ServerVariable(const Name: string): string;
+begin
+  Result := NeedRun().ServerVariable(Name);
+end;
+
+function TEngineBeanContext.Db: TPspDbSession;
+begin
+  if NeedRun().BeanDb = nil then
+    Run.BeanDb := TPspDbSession.Create(Run.Engine.Databases);
+  Result := Run.BeanDb;
+end;
+
 procedure TPageRun.SessionPut(const Name: string; const Value: TPspValue);
 var
   Before: string;
@@ -1540,6 +1626,10 @@ var
   Session: TSessionObject;
   Application: TApplicationObject;
   Data: TDbObject;
+  Context: TEngineBeanContext;
+  Variable: TPspBeanVariable;
+  Bean: TPspBean;
+  Index: Int;
 begin
   Result := TPspHost.Create();
   Request := TRequestObject.Create();
@@ -1564,6 +1654,28 @@ begin
   Data.Run := Run;
   Result.AddObject('DB', Data);
   Result.AddTypeName('TPspQuery');
+  { gli oggetti del sito: uno nuovo per pagina, oppure quello condiviso da tutto il server }
+  PspBeans().Seal();
+  if PspBeans().VariableCount() > 0 then
+  begin
+    Context := TEngineBeanContext.Create();
+    Context.Run := Run;
+    Run.BeanContext := Context;
+    for Index := 0 to PspBeans().VariableCount() - 1 do
+    begin
+      Variable := PspBeans().VariableAt(Index);
+      if Variable.Shared <> nil then
+        Bean := Variable.Shared
+      else
+      begin
+        Bean := Variable.BeanClass.NewBean();
+        Bean.Context := Context;
+      end;
+      Result.AddObject(Variable.Name, Variable.BeanClass.Wrap(Bean));
+    end;
+  end;
+  for Index := 0 to PspBeans().TypeNameCount() - 1 do
+    Result.AddTypeName(PspBeans().TypeNameAt(Index));
 end;
 
 { Scioglie i riferimenti circolari fra la richiesta e i suoi oggetti, che il conteggio dei
@@ -1573,6 +1685,12 @@ var
   Found: TPspHostObject;
 begin
   Run.Execution := nil;
+  { gli oggetti del sito che sopravvivono alla pagina non la vedono più }
+  if Run.BeanContext <> nil then
+  begin
+    TEngineBeanContext(Run.BeanContext).Run := nil;
+    Run.BeanContext := nil;
+  end;
   Found := Host.Find('request');
   if Found <> nil then
     TPageObject(Found).Run := nil;
@@ -1995,6 +2113,8 @@ begin
   Run.AppLocks := 0;
   Run.MailsSent := 0;
   Run.Db := nil;
+  Run.BeanDb := nil;
+  Run.BeanContext := nil;
   Run.NewSessionId := '';
   Run.CsrfSeed := '';
   { il cookie porta un identificativo: vale solo se il deposito lo conosce e non è scaduto }
@@ -2050,6 +2170,11 @@ begin
     begin
       Run.Db.Finish();
       Run.Db := nil;
+    end;
+    if Run.BeanDb <> nil then
+    begin
+      Run.BeanDb.Finish();
+      Run.BeanDb := nil;
     end;
     ReleaseHost(Run, Host);
   end;

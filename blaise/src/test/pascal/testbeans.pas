@@ -1,0 +1,134 @@
+{ Oggetti di prova per pspbean: ciò che un sito può dichiarare. Il collegamento (testbeansgen.pas)
+  è scritto dal generatore; un test controlla che sia quello che il generatore scrive oggi. }
+unit testbeans;
+
+interface
+
+uses
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean;
+
+type
+  TContatore = class;
+
+  { una classe base del sito: i suoi membri published passano a chi ne deriva }
+  TConNome = class(TPspBean)
+  private
+    FNome: string;
+  published
+    function Saluto: string;
+    property Nome: string read FNome write FNome;
+  end;
+
+  TPunto = class(TConNome)
+  private
+    FAscissa, FOrdinata: Float64;
+    FAttivo: Boolean;
+    FGrande: Int64;
+  public
+    { non per le pagine }
+    function Segreto: string;
+  published
+    procedure Sposta(DeltaAscissa, DeltaOrdinata: Float64);
+    function Distanza(Altro: TPunto): Float64;
+    function Copia: TPunto;
+    function Nessuno: TPunto;
+    function Somma(Primo: Int; Secondo: Int64; const Etichetta: string; Doppio: Boolean): string;
+    procedure Fallisce(const Motivo: string);
+    { ciò che l'oggetto vede della pagina }
+    function DallaPagina(const Campo: string): string;
+    procedure InSessione(const Chiave, Valore: string);
+    function DaSessione(const Chiave: string): string;
+    property Ascissa: Float64 read FAscissa write FAscissa;
+    property Ordinata: Float64 read FOrdinata;
+    property Attivo: Boolean read FAttivo write FAttivo;
+    property Grande: Int64 read FGrande write FGrande;
+  end;
+
+  { condiviso da tutte le pagine }
+  TContatore = class(TPspBean)
+  private
+    FValore: Int;
+  published
+    function Avanti: Int;
+    function Modulo: string;
+    property Valore: Int read FValore;
+  end;
+
+implementation
+
+function TConNome.Saluto: string;
+begin
+  Result := 'Ciao, ' + FNome + '!';
+end;
+
+function TPunto.Segreto: string;
+begin
+  Result := 'segreto';
+end;
+
+procedure TPunto.Sposta(DeltaAscissa, DeltaOrdinata: Float64);
+begin
+  FAscissa := FAscissa + DeltaAscissa;
+  FOrdinata := FOrdinata + DeltaOrdinata;
+end;
+
+function TPunto.Distanza(Altro: TPunto): Float64;
+begin
+  if Altro = nil then
+    raise Exception.Create('manca l''altro punto');
+  Result := Abs(FAscissa - Altro.FAscissa) + Abs(FOrdinata - Altro.FOrdinata);
+end;
+
+function TPunto.Copia: TPunto;
+begin
+  Result := TPunto.Create();
+  Result.FAscissa := FAscissa;
+  Result.FOrdinata := FOrdinata;
+  Result.FNome := FNome + ' (copia)';
+end;
+
+function TPunto.Nessuno: TPunto;
+begin
+  Result := nil;
+end;
+
+function TPunto.Somma(Primo: Int; Secondo: Int64; const Etichetta: string; Doppio: Boolean): string;
+begin
+  if Doppio then
+    Result := Etichetta + IntToStr((Int64(Primo) + Secondo) * 2)
+  else
+    Result := Etichetta + IntToStr(Int64(Primo) + Secondo);
+end;
+
+procedure TPunto.Fallisce(const Motivo: string);
+begin
+  raise Exception.Create(Motivo);
+end;
+
+function TPunto.DallaPagina(const Campo: string): string;
+begin
+  Result := QueryString(Campo) + '|' + Form(Campo) + '|' + Cookie(Campo) + '|' + ServerVariable('REQUEST_METHOD');
+end;
+
+procedure TPunto.InSessione(const Chiave, Valore: string);
+begin
+  SetSession(Chiave, PspText(Valore));
+end;
+
+function TPunto.DaSessione(const Chiave: string): string;
+begin
+  Result := SessionText(Chiave);
+end;
+
+function TContatore.Avanti: Int;
+begin
+  FValore := FValore + 1;
+  Result := FValore;
+end;
+
+function TContatore.Modulo: string;
+begin
+  Result := Form('x');
+end;
+
+end.

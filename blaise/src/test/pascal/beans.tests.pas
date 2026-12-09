@@ -1,0 +1,364 @@
+{ Gli oggetti del sito nelle pagine (pspbean) e il generatore del loro collegamento (pspbeangen).
+  Gli oggetti di prova sono in testbeans.pas; si registrano qui, all'avvio del programma di prova,
+  perché dopo la prima pagina eseguita il registro non accetta più nulla. }
+unit Beans.Tests;
+
+interface
+
+uses
+  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
+  psptranslate, pspbean, pspbeangen, testbeans, testbeansgen;
+
+type
+  TBeanTests = class(TTestCase)
+  private
+    FRoot: string;
+    FEngine: TPspEngine;
+    FResponse: TPspPageResponse;
+    { ogni pagina ha un nome suo: due con lo stesso nome e la stessa lunghezza, scritte nello
+      stesso secondo, per la cache sarebbero la stessa }
+    FPages: Int;
+    function Page(const Source: string): string;
+    function PageWith(const Source, QueryValue, FormValue, Cookies: string): string;
+    function ErrorOf(const Source: string): string;
+    function Generated(const Text: string): string;
+    function TestFile(const Name: string): string;
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure TheGeneratedUnitIsCurrent;
+    procedure PagesUseSiteObjects;
+    procedure ANewObjectForEachPageAndOneShared;
+    procedure ObjectsReturnedByObjects;
+    procedure ErrorsOfTheObjectAreErrorsOfThePage;
+    procedure TheObjectSeesThePage;
+    procedure RegistrationsAreChecked;
+    procedure WhatTheGeneratorReads;
+    procedure WhatTheGeneratorRefuses;
+  end;
+
+implementation
+
+var
+  GShared: TContatore;
+
+procedure TBeanTests.SetUp;
+var
+  Base: string;
+begin
+  Base := ExcludeTrailingPathDelimiter(GetTempDir()) + '/pspbeans-' + IntToStr(GetProcessID());
+  ForceDirectories(Base + '/root');
+  FRoot := PspRealPath(Base + '/root');
+  FEngine := TPspEngine.Create(FRoot);
+  FResponse := nil;
+  FPages := 0;
+end;
+
+procedure TBeanTests.TearDown;
+begin
+  DeleteTree(ExtractFileDir(FRoot));
+end;
+
+function TBeanTests.PageWith(const Source, QueryValue, FormValue, Cookies: string): string;
+var
+  Request: TPspPageRequest;
+  Output: TFileOutputStream;
+  Name: string;
+begin
+  FPages := FPages + 1;
+  Name := 'pagina' + IntToStr(FPages) + '.psp';
+  Output := TFileOutputStream.Create(FRoot + '/' + Name);
+  if Source <> '' then
+    Output.Write(Pointer(Source), Length(Source));
+  Output.Close();
+  Request := TPspPageRequest.Create();
+  Request.Method := 'GET';
+  Request.Path := '/' + Name;
+  if QueryValue <> '' then
+    Request.Query.Add('campo', QueryValue);
+  if FormValue <> '' then
+  begin
+    Request.Method := 'POST';
+    Request.Form.Add('campo', FormValue);
+    Request.Form.Add('x', FormValue);
+  end;
+  if Cookies <> '' then
+    Request.Cookies.Add('campo', Cookies);
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/' + Name, Request, FResponse);
+  Result := FResponse.Body;
+end;
+
+function TBeanTests.Page(const Source: string): string;
+begin
+  Result := PageWith(Source, '', '', '');
+end;
+
+function TBeanTests.ErrorOf(const Source: string): string;
+begin
+  Result := '';
+  try
+    Page(Source);
+  except
+    on E: EPspError do
+      Result := E.Message;
+  end;
+end;
+
+{ Ciò che il generatore dice di un'unità: 'ok' o il motivo del rifiuto. }
+function TBeanTests.Generated(const Text: string): string;
+var
+  Sources: TList<TPspBeanSource>;
+  Source: TPspBeanSource;
+  Output: string;
+begin
+  Sources := TList<TPspBeanSource>.Create();
+  Source := TPspBeanSource.Create();
+  Source.FileName := 'sito.pas';
+  Source.Text := Text;
+  Sources.Add(Source);
+  if PspGenerateBeans(Sources, 'sitobeans', Output, Result) then
+    Result := 'ok';
+end;
+
+function TBeanTests.TestFile(const Name: string): string;
+begin
+  Result := PspReadFile('src/test/pascal/' + Name);
+  if Result = '' then
+    Result := PspReadFile('../src/test/pascal/' + Name);
+  if Result = '' then
+    Result := PspReadFile('../../src/test/pascal/' + Name);
+  if Result = '' then
+    Result := PspReadFile('blaise/src/test/pascal/' + Name);
+  AssertTrue('src/test/pascal/' + Name + ' non si legge', Result <> '');
+end;
+
+{ testbeansgen.pas è in archivio: dev'essere ciò che il generatore scrive oggi da testbeans.pas.
+  Se fallisce: tools/pspbeans --unit=testbeansgen --output=src/test/pascal/testbeansgen.pas
+  src/test/pascal/testbeans.pas }
+procedure TBeanTests.TheGeneratedUnitIsCurrent;
+var
+  Sources: TList<TPspBeanSource>;
+  Source: TPspBeanSource;
+  Output, Problem: string;
+begin
+  Sources := TList<TPspBeanSource>.Create();
+  Source := TPspBeanSource.Create();
+  Source.FileName := 'testbeans.pas';
+  Source.Text := TestFile('testbeans.pas');
+  Sources.Add(Source);
+  AssertTrue(PspGenerateBeans(Sources, 'testbeansgen', Output, Problem));
+  AssertEquals('', Problem);
+  AssertTrue('testbeansgen.pas va rifatta col generatore', Output = TestFile('testbeansgen.pas'));
+end;
+
+procedure TBeanTests.PagesUseSiteObjects;
+begin
+  AssertEquals('Ciao, Ada!|1.5|2|True|5000000000|n=6|n=3',
+    Page('<% PuntoDiProva.Nome := ''Ada''; PuntoDiProva.Sposta(1.5, 2); PuntoDiProva.Attivo := True; '
+      + 'PuntoDiProva.Grande := 5000000000; %><%= PuntoDiProva.Saluto %>|<%= PuntoDiProva.Ascissa %>|<%= PuntoDiProva.Ordinata %>|'
+      + '<%= PuntoDiProva.Attivo %>|<%= PuntoDiProva.Grande %>|<%= PuntoDiProva.Somma(1, 2, ''n='', True) %>|'
+      + '<%= PuntoDiProva.Somma(1, 2, ''n='', False) %>'));
+  { i nomi dei membri, come tutto in Pascal, non distinguono le maiuscole }
+  AssertEquals('Ciao, !', Page('<%= puntodiprova.SALUTO %>'));
+  { una proprietà con write si assegna; un intero vale dove serve un reale }
+  AssertEquals('7', Page('<% PuntoDiProva.Ascissa := 7; %><%= PuntoDiProva.Ascissa %>'));
+  { le dichiarazioni che le pagine vedono }
+  AssertTrue(Pos('procedure Sposta(DeltaAscissa: Float64; DeltaOrdinata: Float64);', PspBeans().Declarations('TPunto')) >= 0);
+  AssertTrue(Pos('property Ordinata: Float64 read;', PspBeans().Declarations('TPunto')) >= 0);
+  AssertTrue(Pos('property Nome: string read write;', PspBeans().Declarations('tpunto')) >= 0);
+  AssertTrue(Pos('Segreto', PspBeans().Declarations('TPunto')) < 0);
+end;
+
+procedure TBeanTests.ANewObjectForEachPageAndOneShared;
+var
+  First: Int;
+begin
+  AssertEquals('[Ada]', Page('<% PuntoDiProva.Nome := ''Ada''; %>[<%= PuntoDiProva.Nome %>]'));
+  { un'altra pagina: l'oggetto «per pagina» è nuovo }
+  AssertEquals('[]', Page('[<%= PuntoDiProva.Nome %>]'));
+  { quello condiviso è lo stesso, anche per un altro motore }
+  First := StrToIntDef(Page('<%= ContatoreDiProva.Avanti %>'), -1);
+  AssertTrue(First >= 1);
+  AssertEquals(IntToStr(First + 1), Page('<%= ContatoreDiProva.Avanti %>'));
+  AssertEquals(IntToStr(First + 1), Page('<%= ContatoreDiProva.Valore %>'));
+  AssertEquals(First + 1, GShared.Valore);
+end;
+
+procedure TBeanTests.ObjectsReturnedByObjects;
+begin
+  AssertEquals('2|Ada (copia)|Ciao, Ada (copia)!|nil',
+    Page('<%! var Altro: TPunto; %><% PuntoDiProva.Nome := ''Ada''; PuntoDiProva.Sposta(3, 4); Altro := PuntoDiProva.Copia; '
+      + 'Altro.Sposta(1, 1); %><%= Altro.Distanza(PuntoDiProva) %>|<%= Altro.Nome %>|<%= Altro.Saluto %>|'
+      + '<% Altro := PuntoDiProva.Nessuno; if Altro = nil then Write(''nil''); %>'));
+  { due variabili sono uguali se tengono lo stesso oggetto }
+  AssertEquals('True False True',
+    Page('<%! var Uno, Due: TPunto; %><% Uno := PuntoDiProva.Copia; Due := Uno; %><%= Uno = Due %> <%= Uno = PuntoDiProva %> <%= Uno <> nil %>'));
+  { un oggetto restituito vede la pagina come chi lo ha restituito }
+  AssertEquals('v|||GET', PageWith('<%! var Altro: TPunto; %><% Altro := PuntoDiProva.Copia; %><%= Altro.DallaPagina(''campo'') %>',
+    'v', '', ''));
+  { nil passato a un metodo arriva come nil; un metodo chiamato su nil è un errore della pagina }
+  AssertTrue(Pos('manca l''altro punto', ErrorOf('<%= PuntoDiProva.Distanza(PuntoDiProva.Nessuno) %>')) >= 0);
+  AssertTrue(Pos('il punto vuole un oggetto', ErrorOf('<%! var Altro: TPunto; %><% Altro := PuntoDiProva.Nessuno; %><%= Altro.Nome %>')) >= 0);
+  { un oggetto di un'altra classe non passa per un TPunto }
+  AssertTrue(Pos('dev''essere un oggetto TPunto', ErrorOf('<%= PuntoDiProva.Distanza(ContatoreDiProva) %>')) >= 0);
+end;
+
+procedure TBeanTests.ErrorsOfTheObjectAreErrorsOfThePage;
+var
+  Message: string;
+begin
+  Message := ErrorOf('riga uno' + #10 + '<% PuntoDiProva.Fallisce(''qualcosa non va''); %>');
+  AssertTrue(Message, Pos('qualcosa non va', Message) >= 0);
+  AssertTrue(Message, Pos('.psp(2,', Message) >= 0);
+  { la pagina può prenderlo }
+  AssertEquals('preso', Page('<% try PuntoDiProva.Fallisce(''x''); except Write(''preso''); end; %>'));
+  AssertTrue(Pos('TPunto.Ordinata non si assegna', ErrorOf('<% PuntoDiProva.Ordinata := 1; %>')) >= 0);
+  AssertTrue(Pos('TPunto.Sposta: attesi 2 argomenti, trovati 1', ErrorOf('<% PuntoDiProva.Sposta(1); %>')) >= 0);
+  AssertTrue(Pos('TPunto.Sposta: l''argomento 2 dev''essere un numero', ErrorOf('<% PuntoDiProva.Sposta(1, ''a''); %>')) >= 0);
+  AssertTrue(Pos('TPunto.Somma: l''argomento 1 dev''essere un intero', ErrorOf('<%= PuntoDiProva.Somma(''a'', 2, ''n'', True) %>')) >= 0);
+  AssertTrue(Pos('TPunto.Somma: l''argomento 4 dev''essere un booleano', ErrorOf('<%= PuntoDiProva.Somma(1, 2, ''n'', 3) %>')) >= 0);
+  { ciò che non è published per le pagine non esiste }
+  AssertTrue(ErrorOf('<%= PuntoDiProva.Segreto %>') <> '');
+  AssertTrue(ErrorOf('<%= PuntoDiProva.FNome %>') <> '');
+end;
+
+procedure TBeanTests.TheObjectSeesThePage;
+begin
+  AssertEquals('q|||GET', PageWith('<%= PuntoDiProva.DallaPagina(''campo'') %>', 'q', '', ''));
+  AssertEquals('q|f|c|POST', PageWith('<%= PuntoDiProva.DallaPagina(''campo'') %>', 'q', 'f', 'c'));
+  { la sessione è quella della pagina: ciò che l'oggetto scrive, la pagina lo legge, e viceversa }
+  AssertEquals('[]valore|valore|da pagina', Page('[<%= PuntoDiProva.DaSessione(''k'') %>]<% PuntoDiProva.InSessione(''k'', ''valore''); %>'
+    + '<%= PuntoDiProva.DaSessione(''k'') %>|<%= Session[''k''] %>|<% Session[''j''] := ''da pagina''; %><%= PuntoDiProva.DaSessione(''j'') %>'));
+  AssertEquals('aprire la sessione manda il cookie', 1, FResponse.CookieLines.Count);
+  AssertTrue(Pos('PSPSESSIONID=', FResponse.CookieLines[0]) >= 0);
+  { un oggetto condiviso non vede la pagina }
+  AssertTrue(Pos('non sta rispondendo a una pagina', ErrorOf('<%= ContatoreDiProva.Modulo %>')) >= 0);
+end;
+
+procedure TBeanTests.RegistrationsAreChecked;
+var
+  Registry: TPspBeanRegistry;
+
+  function Refused(const Name, TypeName: string): string;
+  begin
+    Result := '';
+    try
+      Registry.Add(Name, TypeName);
+    except
+      on E: Exception do
+        Result := E.Message;
+    end;
+  end;
+
+begin
+  Registry := TPspBeanRegistry.Create();
+  Registry.Provide(PspBeans().FindClass('TPunto'));
+  AssertEquals('', Refused('Punto', 'TPunto'));
+  AssertEquals(1, Registry.VariableCount());
+  AssertTrue(Pos('già registrato', Refused('punto', 'TPunto')) >= 0);
+  AssertTrue(Pos('già di un oggetto delle pagine', Refused('Request', 'TPunto')) >= 0);
+  AssertTrue(Pos('già di un oggetto delle pagine', Refused('db', 'TPunto')) >= 0);
+  AssertTrue(Pos('non è un nome di variabile', Refused('un punto', 'TPunto')) >= 0);
+  AssertTrue(Pos('non è un nome di variabile', Refused('1Punto', 'TPunto')) >= 0);
+  AssertTrue(Pos('manca il nome', Refused('', 'TPunto')) >= 0);
+  AssertTrue(Pos('la classe TManca non è fra quelle descritte dal generatore', Refused('Altro', 'TManca')) >= 0);
+  Registry.Seal();
+  AssertTrue(Pos('prima di avviare il server', Refused('Dopo', 'TPunto')) >= 0);
+  AssertEquals(1, Registry.VariableCount());
+  AssertEquals(1, Registry.TypeNameCount());
+  AssertEquals('TPunto', Registry.TypeNameAt(0));
+end;
+
+const
+  UnitStart = 'unit sito;' + #10 + 'interface' + #10 + 'uses pspbean;' + #10 + 'type' + #10;
+  UnitEnd = 'implementation' + #10 + 'end.' + #10;
+
+procedure TBeanTests.WhatTheGeneratorReads;
+var
+  Sources: TList<TPspBeanSource>;
+  Source: TPspBeanSource;
+  Output, Problem: string;
+begin
+  { commenti, attributi, sezioni, direttive, campi di tipi qualunque fuori da published }
+  Sources := TList<TPspBeanSource>.Create();
+  Source := TPspBeanSource.Create();
+  Source.FileName := 'sito.pas';
+  Source.Text := UnitStart
+    + '  TAltro = class' + #10 + '  published' + #10 + '    procedure NonDelSito(var Cosa: Pointer);' + #10 + '  end;' + #10
+    + '  TDopo = class;' + #10
+    + '  { un commento con published dentro }' + #10
+    + '  TUno = class(TPspBean) // published' + #10
+    + '  private' + #10 + '    [Unretained] FAltro: TAltro;' + #10 + '    FLista: TList<String>;' + #10
+    + '    procedure Interna(var Testo: string; out Numero: Int);' + #10
+    + '  strict protected' + #10 + '    function Protetta: Pointer; virtual; abstract;' + #10
+    + '  public' + #10 + '    constructor Create; override;' + #10 + '    property Lista: TList<String> read FLista;' + #10
+    + '  published' + #10 + '    (* anche questo è un commento *)' + #10
+    + '    function Fai(const Primo, Secondo: string; Terzo: Int): TDopo; virtual;' + #10
+    + '    procedure Niente; virtual; abstract;' + #10
+    + '    property Conto: Int read FConto write SetConto;' + #10
+    + '  end;' + #10
+    + '  TDopo = class(TUno)' + #10 + '  published' + #10 + '    function Fai(const Primo, Secondo: string; Terzo: Int): TDopo; override;' + #10
+    + '    function Nuovo: Boolean;' + #10 + '  end;' + #10
+    + UnitEnd;
+  Sources.Add(Source);
+  AssertTrue(PspGenerateBeans(Sources, 'sitobeans', Output, Problem));
+  AssertEquals('', Problem);
+  AssertTrue(Pos('unit sitobeans;', Output) >= 0);
+  AssertTrue(Pos('pspbean, sito;', Output) >= 0);
+  { TAltro non deriva da TPspBean: non c'è }
+  AssertTrue(Pos('TAltro_Object', Output) < 0);
+  AssertTrue(Pos(''' fai niente conto ''', Output) >= 0);
+  { TDopo eredita Niente e Conto, e ha la sua Fai una volta sola }
+  AssertTrue(Pos(''' fai nuovo niente conto ''', Output) >= 0);
+  AssertTrue(Pos('Target.Fai(PspBeanText(Args, 0, ''TUno.Fai''), PspBeanText(Args, 1, ''TUno.Fai''), Int(PspBeanInteger(Args, 2, ''TUno.Fai'')))', Output) >= 0);
+  AssertTrue(Pos('PspBeans().Provide(TUno_Class.Create());', Output) >= 0);
+  AssertTrue(Pos('PspBeans().Provide(TDopo_Class.Create());', Output) >= 0);
+end;
+
+procedure TBeanTests.WhatTheGeneratorRefuses;
+const
+  Start = UnitStart + '  TUno = class(TPspBean)' + #10 + '  published' + #10;
+  Finish = '  end;' + #10 + UnitEnd;
+begin
+  AssertEquals('ok', Generated(Start + '    function Va: Int;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Va: il tipo «Pointer» non è ammesso (interi, Boolean, string, Double, classi del sito)',
+    Generated(Start + '    function Va: Pointer;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Va: il tipo «TStrano» del parametro «Cosa» non è ammesso (interi, Boolean, string, Double, classi del sito)',
+    Generated(Start + '    procedure Va(Numero: Int; Cosa: TStrano);' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Va: il parametro «Testo» è var: in questa versione i parametri passano solo per valore',
+    Generated(Start + '    procedure Va(var Testo: string);' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Va: il parametro «Numero» è out: in questa versione i parametri passano solo per valore',
+    Generated(Start + '    procedure Va(out Numero: Int);' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Va: due membri con lo stesso nome: le pagine non distinguono gli overload',
+    Generated(Start + '    procedure Va(Numero: Int); overload;' + #10 + '    procedure Va(Testo: string); overload;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Va: il parametro «Numero» ha un valore predefinito: non è ammesso',
+    Generated(Start + '    procedure Va(Numero: Int = 3);' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Va: il tipo «TList…» non è ammesso (niente array né tipi generici)',
+    Generated(Start + '    function Va: TList<String>;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Voce: le proprietà con indice non sono ammesse: usa un metodo',
+    Generated(Start + '    property Voce[Numero: Int]: string read GetVoce;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Solo: una proprietà per le pagine deve avere «read»',
+    Generated(Start + '    property Solo: string write FSolo;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Altro: una proprietà non può essere un oggetto: usa un metodo',
+    Generated(Start + '    property Altro: TUno read FAltro;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno: il campo «FNome» è nella sezione published: per le pagine serve una proprietà',
+    Generated(Start + '    FNome: string;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno: la classe non è chiusa da «end»',
+    Generated(Start + '    function Va: Int;' + #10));
+  AssertEquals('nessuna classe che derivi da TPspBean nella parte interface delle unità date',
+    Generated(UnitStart + '  TUno = class' + #10 + '  end;' + #10 + UnitEnd));
+  { una classe del sito dichiarata dopo «implementation» non si può collegare: non conta }
+  AssertEquals('nessuna classe che derivi da TPspBean nella parte interface delle unità date',
+    Generated('unit sito;' + #10 + 'interface' + #10 + 'implementation' + #10 + 'type' + #10 + '  TUno = class(TPspBean)' + #10 + '  end;' + #10 + 'end.'));
+  AssertEquals('sito.pas: inizio: non è un''unità (manca «unit»)', Generated('program sito; begin end.'));
+end;
+
+initialization
+  GShared := TContatore.Create();
+  PspBeans().Add('PuntoDiProva', 'TPunto');
+  PspBeans().AddShared('ContatoreDiProva', 'TContatore', GShared);
+  RegisterTest(TBeanTests);
+
+end.
