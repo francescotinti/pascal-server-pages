@@ -6,7 +6,7 @@ unit pspserver;
 interface
 
 uses
-  SysUtils, Net.Http.Server, psppaths, psptranslate;
+  SysUtils, Net.Http.Server, psppaths, psptranslate, pspscript;
 
 type
   TPspHandler = class(IRequestHandler)

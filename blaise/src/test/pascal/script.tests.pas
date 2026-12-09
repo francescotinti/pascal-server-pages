@@ -1,0 +1,460 @@
+{ L'interprete delle pagine: un caso per costrutto, per errore e per limite. }
+unit Script.Tests;
+
+interface
+
+uses
+  blaise.testing, SysUtils, Generics.Collections, pspscript;
+
+type
+  { Un oggetto dell'ospite per le prove: ricorda un testo e sa raddoppiare un numero. }
+  TFakeObject = class(TPspHostObject)
+  public
+    Stored: string;
+    Calls: Int;
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TScriptTests = class(TTestCase)
+  private
+    FFake: TFakeObject;
+    function NewHost: TPspHost;
+    function Run(const Source: string): string;
+    function ErrorOf(const Source: string): string;
+  published
+    procedure WritesValues;
+    procedure Arithmetic;
+    procedure RealNumbers;
+    procedure Strings;
+    procedure Comparisons;
+    procedure BooleansEvaluateBothSides;
+    procedure IfWhileRepeatFor;
+    procedure BreakContinueExit;
+    procedure CaseStatement;
+    procedure ProceduresAndFunctions;
+    procedure ParametersByReference;
+    procedure RecursionAndForward;
+    procedure Constants;
+    procedure DynamicArrays;
+    procedure TryExceptAndFinally;
+    procedure Comments;
+    procedure HostObjects;
+    procedure HostFunctionsAndObjectValues;
+    procedure CodeRunsManyTimes;
+    procedure CompileErrors;
+    procedure RuntimeErrors;
+    procedure TypeErrors;
+    procedure Limits;
+    procedure StopEndsThePage;
+    procedure NumberParsing;
+  end;
+
+implementation
+
+function TFakeObject.HasMember(const Member: string): Boolean;
+begin
+  Result := (Member = 'double') or (Member = 'stored') or (Member = 'fail') or (Member = '')
+    or (Member = 'self') or (Member = 'answer');
+end;
+
+function TFakeObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+begin
+  Inc(Calls);
+  Result := PspNone();
+  case Member of
+    'double', 'answer':
+      if Member = 'answer' then
+        Result := PspInteger(42)
+      else
+        Result := PspInteger(Args[0].IntValue * 2);
+    'stored':
+      if IsAssignment then
+        Stored := Args[0].Text
+      else
+        Result := PspText(Stored);
+    '':
+      if IsAssignment then
+        Stored := Args[0].Text + '=' + Args[1].Text
+      else
+        Result := PspText('[' + Args[0].Text + ']');
+    'self': Result := PspObject(Self);
+    'fail': raise Exception.Create('rifiutato dall''ospite');
+  end;
+end;
+
+function TScriptTests.NewHost: TPspHost;
+begin
+  FFake := TFakeObject.Create();
+  Result := TPspHost.Create();
+  Result.AddObject('Fake', FFake);
+  Result.AddTypeName('TFake');
+  Result.Functions := FFake;
+end;
+
+function TScriptTests.Run(const Source: string): string;
+var
+  Host: TPspHost;
+  Execution: TPspExecution;
+begin
+  Host := NewHost();
+  Execution := TPspExecution.Create(PspCompile(Source, Host), Host);
+  Execution.Run();
+  Result := Execution.Output.ToString();
+end;
+
+{ 'C riga:colonna messaggio' (C compilazione, R esecuzione, L limite), oppure '' se non c'è errore. }
+function TScriptTests.ErrorOf(const Source: string): string;
+var
+  Host: TPspHost;
+  Execution: TPspExecution;
+  Letter: string;
+begin
+  Result := '';
+  Host := NewHost();
+  try
+    Execution := TPspExecution.Create(PspCompile(Source, Host), Host);
+    Execution.MaxSteps := 100000;
+    Execution.MaxOutput := 1000;
+    Execution.MaxCallDepth := 50;
+    Execution.Run();
+  except
+    on E: EPspScriptError do
+    begin
+      case E.Kind of
+        sekCompile: Letter := 'C';
+        sekRuntime: Letter := 'R';
+      else
+        Letter := 'L';
+      end;
+      Result := Letter + ' ' + IntToStr(E.Row) + ':' + IntToStr(E.Col) + ' ' + E.Message;
+    end;
+  end;
+end;
+
+procedure TScriptTests.WritesValues;
+begin
+  AssertEquals('ciao 7 True False 2.5', Run('begin Write(''ciao ''); Write(7); Write('' ''); Write(True); '
+    + 'Write('' ''); Write(1 > 2); Write('' ''); Write(2.5) end.'));
+  AssertEquals('', Run('begin end.'));
+  AssertEquals('a''b' + Chr(13) + Chr(10) + 'A', Run('begin Write(''a''''b''#13#10#$41) end.'));
+end;
+
+procedure TScriptTests.Arithmetic;
+begin
+  AssertEquals('14', Run('begin Write(2 + 3 * 4) end.'));
+  AssertEquals('20', Run('begin Write((2 + 3) * 4) end.'));
+  AssertEquals('3 1 -3 -1', Run('begin Write(7 div 2); Write('' ''); Write(7 mod 2); Write('' ''); '
+    + 'Write(-7 div 2); Write('' ''); Write(-7 mod 2) end.'));
+  AssertEquals('-5', Run('begin Write(-2 - 3) end.'));
+  AssertEquals('6', Run('begin Write(2 * - -3) end.'));
+  AssertEquals('255 16 4 6 1', Run('begin Write($FF); Write('' ''); Write(1 shl 4); Write('' ''); '
+    + 'Write(16 shr 2); Write('' ''); Write(7 and 6); Write('' ''); Write(3 xor 2) end.'));
+  AssertEquals('9000000000', Run('begin Write(3000000000 * 3) end.'));
+end;
+
+procedure TScriptTests.RealNumbers;
+begin
+  AssertEquals('3.5', Run('begin Write(7 / 2) end.'));
+  AssertEquals('2', Run('begin Write(4 / 2) end.'));
+  AssertEquals('0.3', Run('begin Write(0.1 + 0.2) end.'));
+  AssertEquals('0.333333333333333', Run('begin Write(1 / 3) end.'));
+  AssertEquals('1250', Run('begin Write(1.25e3) end.'));
+  AssertEquals('1E20', Run('begin Write(1e20) end.'));
+  AssertEquals('3 4 2 4 -2', Run('begin Write(Trunc(3.9)); Write('' ''); Write(Round(3.6)); Write('' ''); '
+    + 'Write(Round(2.5)); Write('' ''); Write(Round(3.5)); Write('' ''); Write(Trunc(-2.7)) end.'));
+  AssertEquals('2.5 7', Run('var Prezzo: Double; begin Prezzo := 2; Prezzo := Prezzo + 0.5; Write(Prezzo); '
+    + 'Write('' ''); Write(Abs(-7)) end.'));
+  AssertEquals('3.25|4.5', Run('begin Write(FloatToStr(3.25)); Write(''|''); Write(StrToFloat(''4.5'')) end.'));
+end;
+
+procedure TScriptTests.Strings;
+begin
+  AssertEquals('abcdef', Run('begin Write(''abc'' + ''def'') end.'));
+  AssertEquals('bcd|def||abc', Run('begin Write(Copy(''abcdef'', 2, 3)); Write(''|''); Write(Copy(''abcdef'', 4, 100)); '
+    + 'Write(''|''); Write(Copy(''abc'', 9, 2)); Write(''|''); Write(Copy(''abc'', 0, 3)) end.'));
+  AssertEquals('3 0 1 0', Run('begin Write(Pos(''cd'', ''abcdef'')); Write('' ''); Write(Pos(''x'', ''abc'')); '
+    + 'Write('' ''); Write(Pos(''a'', ''abc'')); Write('' ''); Write(Pos('''', ''abc'')) end.'));
+  AssertEquals('6 x ABC abc', Run('begin Write(Length(''abcdef'')); Write('' ''); Write(Trim(''  x '')); '
+    + 'Write('' ''); Write(UpperCase(''aBc'')); Write('' ''); Write(LowerCase(''AbC'')) end.'));
+  AssertEquals('b aXc 65 A', Run('var Testo: string; begin Testo := ''abc''; Write(Testo[2]); Testo[2] := ''X''; '
+    + 'Write('' '' + Testo + '' ''); Write(Ord(''A'')); Write('' '' + Chr(65)) end.'));
+  AssertEquals('12 -4 9 7', Run('begin Write(StrToInt(''12'')); Write('' ''); Write(StrToInt(''-4'')); Write('' ''); '
+    + 'Write(StrToIntDef(''x'', 9)); Write('' ''); Write(StrToIntDef(''7'', 9)) end.'));
+  AssertEquals('ab|2', Run('var Testo: string; begin Testo := ''abcd''; SetLength(Testo, 2); Write(Testo + ''|''); '
+    + 'Write(Length(Testo)) end.'));
+  AssertEquals('x', Run('var Lettera: Char; begin Lettera := ''x''; Write(Lettera) end.'));
+end;
+
+procedure TScriptTests.Comparisons;
+begin
+  AssertEquals('TrueTrueFalseTrueTrueTrue', Run('begin Write(1 < 2); Write(2 <= 2); Write(3 = 4); Write(3 <> 4); '
+    + 'Write(2.5 > 2); Write(2 >= 2.0) end.'));
+  AssertEquals('TrueTrueFalseTrue', Run('begin Write(''a'' < ''b''); Write(''B'' < ''a''); Write(''a'' = ''A''); '
+    + 'Write(''abc'' > ''ab'') end.'));
+  AssertEquals('TrueFalse', Run('begin Write(True <> False); Write((1 = 1) = (1 = 2)) end.'));
+end;
+
+procedure TScriptTests.BooleansEvaluateBothSides;
+begin
+  AssertEquals('FalseTrueTrueFalse', Run('begin Write(True and False); Write(True or False); Write(not False); '
+    + 'Write(True xor True) end.'));
+  { come in Pascal Script: il secondo operando è valutato anche quando non servirebbe }
+  AssertEquals('ssFalse|ssTrue', Run('function Segna(Esito: Boolean): Boolean; begin Write(''s''); Result := Esito end; '
+    + 'begin Write(Segna(False) and Segna(True)); Write(''|''); Write(Segna(True) or Segna(False)) end.'));
+end;
+
+procedure TScriptTests.IfWhileRepeatFor;
+begin
+  AssertEquals('si no', Run('begin if 1 < 2 then Write(''si'') else Write(''mai''); Write('' ''); '
+    + 'if 1 > 2 then Write(''mai'') else Write(''no'') end.'));
+  AssertEquals('123', Run('var Giro: Integer; begin Giro := 1; while Giro <= 3 do begin Write(Giro); Inc(Giro) end end.'));
+  AssertEquals('321', Run('var Giro: Integer; begin Giro := 3; repeat Write(Giro); Dec(Giro) until Giro = 0 end.'));
+  AssertEquals('1234|4321|', Run('var Giro: Integer; begin for Giro := 1 to 4 do Write(Giro); Write(''|''); '
+    + 'for Giro := 4 downto 1 do Write(Giro); Write(''|''); for Giro := 5 to 4 do Write(''mai'') end.'));
+  AssertEquals('10 8', Run('var Somma, Giro: Integer; begin Somma := 0; for Giro := 1 to 4 do Inc(Somma, Giro); '
+    + 'Write(Somma); Dec(Somma, 2); Write('' ''); Write(Somma) end.'));
+end;
+
+procedure TScriptTests.BreakContinueExit;
+begin
+  AssertEquals('1245', Run('var Giro: Integer; begin for Giro := 1 to 9 do begin if Giro = 3 then Continue; '
+    + 'if Giro = 6 then Break; Write(Giro) end end.'));
+  AssertEquals('ab', Run('var Giro: Integer; begin Giro := 0; while True do begin Inc(Giro); if Giro > 2 then Break; '
+    + 'Write(Chr(96 + Giro)) end end.'));
+  AssertEquals('prima', Run('begin Write(''prima''); Exit; Write(''dopo'') end.'));
+  AssertEquals('1 dentro fuori', Run('function Primo: Integer; begin Result := 1; Exit; Result := 2 end; '
+    + 'procedure Meta; begin Write('' dentro''); Exit; Write('' mai'') end; begin Write(Primo); Meta; Write('' fuori'') end.'));
+  { Break ferma solo il ciclo più interno }
+  AssertEquals('1a2a', Run('var Fuori, Dentro: Integer; begin for Fuori := 1 to 2 do begin Write(Fuori); '
+    + 'for Dentro := 1 to 5 do begin if Dentro = 2 then Break; Write(''a'') end end end.'));
+end;
+
+procedure TScriptTests.CaseStatement;
+begin
+  AssertEquals('uno pochi pochi molti altro ', Run('procedure Di(Numero: Integer); begin case Numero of 1: Write(''uno ''); '
+    + '2, 3: Write(''pochi ''); 4..9: Write(''molti '') else Write(''altro '') end end; '
+    + 'begin Di(1); Di(2); Di(3); Di(7); Di(10) end.'));
+  AssertEquals('rosso?', Run('procedure Di(Nome: string); begin case Nome of ''r'': Write(''rosso''); ''v'': Write(''verde''); '
+    + 'else Write(''?''); end end; begin Di(''r''); Di(''x'') end.'));
+  AssertEquals('', Run('begin case 5 of 1: Write(''mai''); end end.'));
+end;
+
+procedure TScriptTests.ProceduresAndFunctions;
+begin
+  AssertEquals('7 ciao, Ada!', Run('function Somma(Primo, Secondo: Integer): Integer; begin Result := Primo + Secondo end; '
+    + 'procedure Saluta(const Nome: string); begin Write('' ciao, '' + Nome + ''!'') end; '
+    + 'begin Write(Somma(3, 4)); Saluta(''Ada'') end.'));
+  { variabili locali: ogni chiamata ha le sue, e non toccano le globali con lo stesso nome }
+  AssertEquals('10 5', Run('var Conto: Integer; function Doppio(Numero: Integer): Integer; var Conto: Integer; '
+    + 'begin Conto := Numero * 2; Result := Conto end; begin Conto := 5; Write(Doppio(Conto)); Write('' ''); Write(Conto) end.'));
+  { il nome della funzione al posto di Result }
+  AssertEquals('9', Run('function Nove: Integer; begin Nove := 9 end; begin Write(Nove) end.'));
+  AssertEquals('0||False', Run('function Numero: Integer; begin end; function Testo: string; begin end; '
+    + 'function Esito: Boolean; begin end; begin Write(Numero); Write(''|''); Write(Testo); Write(''|''); Write(Esito) end.'));
+  AssertEquals('2.5', Run('function Meta(Numero: Double): Double; begin Result := Numero / 2 end; begin Write(Meta(5)) end.'));
+end;
+
+procedure TScriptTests.ParametersByReference;
+begin
+  AssertEquals('2 1', Run('procedure Scambia(var Primo, Secondo: Integer); var Appoggio: Integer; '
+    + 'begin Appoggio := Primo; Primo := Secondo; Secondo := Appoggio end; '
+    + 'var Sinistra, Destra: Integer; begin Sinistra := 1; Destra := 2; Scambia(Sinistra, Destra); '
+    + 'Write(Sinistra); Write('' ''); Write(Destra) end.'));
+  AssertEquals('5', Run('procedure Lascia(Numero: Integer); begin Numero := 99 end; var Valore: Integer; '
+    + 'begin Valore := 5; Lascia(Valore); Write(Valore) end.'));
+  AssertEquals('ab!', Run('procedure Esclama(var Testo: string); begin Testo := Testo + ''!'' end; var Frase: string; '
+    + 'begin Frase := ''ab''; Esclama(Frase); Write(Frase) end.'));
+end;
+
+procedure TScriptTests.RecursionAndForward;
+begin
+  AssertEquals('3628800', Run('function Fattoriale(Numero: Integer): Integer; begin if Numero <= 1 then Result := 1 '
+    + 'else Result := Numero * Fattoriale(Numero - 1) end; begin Write(Fattoriale(10)) end.'));
+  AssertEquals('TrueFalse', Run('function Dispari(Numero: Integer): Boolean; forward; '
+    + 'function Pari(Numero: Integer): Boolean; begin if Numero = 0 then Result := True else Result := Dispari(Numero - 1) end; '
+    + 'function Dispari(Numero: Integer): Boolean; begin if Numero = 0 then Result := False else Result := Pari(Numero - 1) end; '
+    + 'begin Write(Pari(10)); Write(Pari(7)) end.'));
+end;
+
+procedure TScriptTests.Constants;
+begin
+  AssertEquals('22% IVA 44', Run('const Aliquota = 22; Nome = ''IVA''; Doppia: Integer = 44; '
+    + 'begin Write(Aliquota); Write(''% '' + Nome + '' ''); Write(Doppia) end.'));
+end;
+
+procedure TScriptTests.DynamicArrays;
+begin
+  AssertEquals('3 2 0|10 20 30 ', Run('var Numeri: array of Integer; Giro: Integer; begin SetLength(Numeri, 3); '
+    + 'Write(Length(Numeri)); Write('' ''); Write(High(Numeri)); Write('' ''); Write(Low(Numeri)); Write(''|''); '
+    + 'for Giro := 0 to High(Numeri) do Numeri[Giro] := (Giro + 1) * 10; '
+    + 'for Giro := 0 to High(Numeri) do begin Write(Numeri[Giro]); Write('' '') end end.'));
+  AssertEquals('a,b,,', Run('var Nomi: array of string; Giro: Integer; begin SetLength(Nomi, 2); Nomi[0] := ''a''; '
+    + 'Nomi[1] := ''b''; SetLength(Nomi, 4); for Giro := 0 to 3 do begin Write(Nomi[Giro]); if Giro < 3 then Write('','') end end.'));
+  AssertEquals('0 -1', Run('var Vuoto: array of Integer; begin Write(Length(Vuoto)); Write('' ''); Write(High(Vuoto)) end.'));
+  { ogni chiamata ha il suo array locale }
+  AssertEquals('1 1', Run('function Conta: Integer; var Locale: array of Integer; begin SetLength(Locale, Length(Locale) + 1); '
+    + 'Result := Length(Locale) end; begin Write(Conta); Write('' ''); Write(Conta) end.'));
+  AssertEquals('7', Run('var Griglia: array of array of Integer; begin SetLength(Griglia, 2); SetLength(Griglia[1], 3); '
+    + 'Griglia[1][2] := 7; Write(Griglia[1][2]) end.'));
+end;
+
+procedure TScriptTests.TryExceptAndFinally;
+begin
+  AssertEquals('prima preso dopo', Run('begin Write(''prima ''); try Write(StrToInt(''x'')); Write(''mai'') except Write(''preso'') end; '
+    + 'Write('' dopo'') end.'));
+  AssertEquals('bene', Run('begin try Write(''bene'') except Write(''mai'') end end.'));
+  AssertEquals('corpo fine', Run('begin try Write(''corpo'') finally Write('' fine'') end end.'));
+  { finally gira anche uscendo con Exit, e dopo un errore preso più fuori }
+  AssertEquals('a fine b', Run('procedure Prova; begin try Write(''a''); Exit; Write(''mai'') finally Write('' fine'') end end; '
+    + 'begin Prova; Write('' b'') end.'));
+  AssertEquals('fine preso', Run('begin try try Write(1 div 0) finally Write(''fine'') end except Write('' preso'') end end.'));
+  { un errore dentro una funzione chiamata: dopo «except» le variabili locali sono quelle giuste }
+  AssertEquals('5', Run('function Rompe(Numero: Integer): Integer; begin Result := Numero div 0 end; '
+    + 'function Prova: Integer; var Locale: Integer; begin Locale := 5; try Locale := Rompe(1) except end; Result := Locale end; '
+    + 'begin Write(Prova) end.'));
+  AssertEquals('ospite', Run('begin try Fake.Fail except Write(''ospite'') end end.'));
+end;
+
+procedure TScriptTests.Comments;
+begin
+  AssertEquals('123', Run('{ uno } begin Write(1); (* due' + Chr(10) + 'righe *) Write(2); // fine riga' + Chr(10) + 'Write(3) end.'));
+end;
+
+procedure TScriptTests.HostObjects;
+begin
+  AssertEquals('14 42', Run('begin Write(Fake.Double(7)); Write('' ''); Write(Fake.Answer) end.'));
+  AssertEquals('messo', Run('begin Fake.Stored := ''messo''; Write(Fake.Stored) end.'));
+  AssertEquals('messo', FFake.Stored);
+  AssertEquals('[chiave]', Run('begin Write(Fake[''chiave'']) end.'));
+  Run('begin Fake[''nome''] := ''valore'' end.');
+  AssertEquals('nome=valore', FFake.Stored);
+  { maiuscole e minuscole non contano, nemmeno per gli oggetti }
+  AssertEquals('6', Run('BEGIN WRITE(fake.DOUBLE(3)) END.'));
+end;
+
+procedure TScriptTests.HostFunctionsAndObjectValues;
+begin
+  AssertEquals('8', Run('begin Write(Double(4)) end.'));
+  AssertEquals('10', Run('var Altro: TFake; begin Altro := Fake.Self; Write(Altro.Double(5)) end.'));
+end;
+
+procedure TScriptTests.CodeRunsManyTimes;
+var
+  Host: TPspHost;
+  Code: TPspCode;
+  First, Second: TPspExecution;
+begin
+  Host := NewHost();
+  Code := PspCompile('var Conto: Integer; Nomi: array of string; begin Inc(Conto); SetLength(Nomi, Length(Nomi) + 1); '
+    + 'Write(Conto); Write(Length(Nomi)) end.', Host);
+  First := TPspExecution.Create(Code, Host);
+  First.Run();
+  Second := TPspExecution.Create(Code, Host);
+  Second.Run();
+  AssertEquals('11', First.Output.ToString());
+  AssertEquals('ogni esecuzione parte da zero', '11', Second.Output.ToString());
+end;
+
+procedure TScriptTests.CompileErrors;
+begin
+  AssertEquals('C 1:7 identificatore sconosciuto: manca', ErrorOf('begin Manca := 1 end.'));
+  AssertEquals('C 2:3 identificatore sconosciuto: scrivi', ErrorOf('begin' + Chr(10) + '  Scrivi(1)' + Chr(10) + 'end.'));
+  AssertEquals('C 1:25 identificatore doppio: conto', ErrorOf('var Conto: Integer; var Conto: string; begin end.'));
+  AssertEquals('C 1:5 identificatore doppio: fake', ErrorOf('var Fake: Integer; begin end.'));
+  AssertEquals('C 1:12 tipo sconosciuto: tmistero', ErrorOf('var Conto: TMistero; begin end.'));
+  AssertEquals('C 1:16 atteso «;» oppure «end», trovato «write»', ErrorOf('begin Write(1) Write(2) end.'));
+  AssertEquals('C 1:15 atteso «then», trovato «write»', ErrorOf('begin if True Write(1) end.'));
+  AssertEquals('C 1:13 stringa non chiusa', ErrorOf('begin Write(''aperta) end.'));
+  AssertEquals('C 1:7 commento non chiuso', ErrorOf('begin { aperto end.'));
+  AssertEquals('C 1:7 copy: numero di argomenti sbagliato', ErrorOf('begin Copy(''a'', 1) end.'));
+  AssertEquals('C 1:74 somma: attesi 2 argomenti, trovati 1', ErrorOf('function Somma(Primo, Secondo: Integer): '
+    + 'Integer; begin end; begin Write(Somma(1)) end.'));
+  AssertEquals('C 1:7 Break: «break» fuori da un ciclo', 'C 1:7 Break: ' + Copy(ErrorOf('begin Break end.'), 6, 100));
+  AssertEquals('C 1:7 fake non ha il membro «manca»', ErrorOf('begin Fake.Manca end.'));
+  AssertEquals('C 1:42 scrive è una procedura: non dà un valore', ErrorOf('procedure Scrive; begin end; begin Write(Scrive) end.'));
+  AssertEquals('C 1:24 qui non si può assegnare un valore', ErrorOf('const Fisso = 1; begin Fisso := 2 end.'));
+  AssertEquals('C 1:62 passa: l''argomento 1 dev''essere una variabile', ErrorOf('procedure Passa(var Numero: Integer); '
+    + 'begin end; begin Passa(5) end.'));
+  AssertEquals('C 1:10 atteso «.», trovato la fine del testo', ErrorOf('begin end'));
+  AssertEquals('C 1:1 atteso «begin», trovato «write»', ErrorOf('Write(1)'));
+  AssertEquals('C 1:10 dichiarata «forward» ma mai scritta: dopo', ErrorOf('function Dopo: Integer; forward; begin end.'));
+  AssertEquals('C 1:15 carattere inatteso', ErrorOf('begin Write(1 ? 2) end.'));
+end;
+
+procedure TScriptTests.RuntimeErrors;
+begin
+  AssertEquals('R 1:15 divisione per zero', ErrorOf('begin Write(1 div 0) end.'));
+  AssertEquals('R 1:15 divisione per zero', ErrorOf('begin Write(1 / 0) end.'));
+  AssertEquals('R 2:9 «12x» non è un numero intero', ErrorOf('begin' + Chr(10) + '  Write(StrToInt(''12x''))' + Chr(10) + 'end.'));
+  AssertEquals('R 1:71 indice 3 fuori dall''array (lungo 2)', ErrorOf('var Numeri: array of Integer; begin SetLength(Numeri, 2); '
+    + 'Write(Numeri[3]) end.'));
+  AssertEquals('R 1:53 posizione 5 fuori dalla stringa (lunga 3)', ErrorOf('var Testo: string; begin Testo := ''abc''; '
+    + 'Write(Testo[5]) end.'));
+  AssertEquals('R 1:7 rifiutato dall''ospite', ErrorOf('begin Fake.Fail end.'));
+end;
+
+procedure TScriptTests.TypeErrors;
+begin
+  AssertEquals('R 1:27 tipo non compatibile: atteso intero, trovato stringa', ErrorOf('var Conto: Integer; begin Conto := ''testo'' end.'));
+  AssertEquals('R 1:27 tipo non compatibile: atteso intero, trovato reale', ErrorOf('var Conto: Integer; begin Conto := 1.5 end.'));
+  AssertEquals('R 1:26 tipo non compatibile: atteso stringa, trovato intero', ErrorOf('var Testo: string; begin Testo := 5 end.'));
+  AssertEquals('R 1:17 non si possono sommare stringa e intero', ErrorOf('begin Write(''a'' + 1) end.'));
+  AssertEquals('R 1:10 atteso un booleano, trovato intero', ErrorOf('begin if 1 then Write(1) end.'));
+  AssertEquals('R 1:58 tipo non compatibile: atteso intero, trovato stringa', ErrorOf('procedure Vuole(Numero: Integer); begin end; '
+    + 'begin Vuole(''testo'') end.'));
+  AssertEquals('R 1:16 atteso un intero, trovato stringa', ErrorOf('begin IntToStr(''a'') end.'));
+end;
+
+procedure TScriptTests.Limits;
+begin
+  AssertEquals('L', Copy(ErrorOf('begin while True do begin end end.'), 0, 1));
+  AssertEquals('L', Copy(ErrorOf('var Giro: Integer; begin for Giro := 1 to 500 do Write(''0123456789'') end.'), 0, 1));
+  AssertEquals('L', Copy(ErrorOf('procedure Senza; begin Senza end; begin Senza end.'), 0, 1));
+  { «except» non prende il superamento di un limite }
+  AssertEquals('L', Copy(ErrorOf('begin try while True do begin end except Write(''preso'') end end.'), 0, 1));
+end;
+
+procedure TScriptTests.StopEndsThePage;
+var
+  Host: TPspHost;
+  Execution: TPspExecution;
+begin
+  Host := NewHost();
+  Execution := TPspExecution.Create(PspCompile('var Giro: Integer; begin for Giro := 1 to 5 do begin Write(Giro); '
+    + 'if Giro = 2 then Fake.Double(Giro) end end.', Host), Host);
+  Execution.MaxSteps := 14;
+  try
+    Execution.Run();
+  except
+    on E: EPspScriptError do
+      Execution.Stop();
+  end;
+  AssertTrue(Execution.Stopped());
+  Execution.Emit('ignorato');
+  AssertEquals('12', Copy(Execution.Output.ToString(), 0, 2));
+end;
+
+procedure TScriptTests.NumberParsing;
+var
+  Whole: Int64;
+  Real: Float64;
+begin
+  AssertTrue(PspParseInteger('  42', Whole));
+  AssertEquals(42, Int(Whole));
+  AssertTrue(PspParseInteger('$1F', Whole));
+  AssertEquals(31, Int(Whole));
+  AssertFalse(PspParseInteger('', Whole));
+  AssertFalse(PspParseInteger('4 ', Whole));
+  AssertFalse(PspParseInteger('99999999999999999999', Whole));
+  AssertTrue(PspParseFloat('-2.5e1', Real));
+  AssertEquals('-25', PspFloatText(Real));
+  AssertFalse(PspParseFloat('.', Real));
+  AssertFalse(PspParseFloat('1e', Real));
+  AssertEquals('1.5E-7', PspFloatText(0.00000015));
+end;
+
+initialization
+  RegisterTest(TScriptTests);
+
+end.

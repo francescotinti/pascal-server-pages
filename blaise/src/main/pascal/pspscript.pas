@@ -1,0 +1,2738 @@
+{ L'interprete del Pascal delle pagine, per la versione Blaise (nella versione per Free Pascal
+  lo fa Pascal Script). Legge il testo prodotto da psptranslate, costruisce un albero una volta
+  sola (PspCompile) e lo esegue quante volte si vuole (TPspExecution): l'albero non cambia
+  durante l'esecuzione, perciò può essere tenuto in cache e usato da più richieste insieme.
+
+  Che cosa capisce: sezioni var e const, procedure e funzioni (parametri per valore, const, var;
+  variabili locali; Result; forward), if, while, repeat, for, case, try..except, try..finally,
+  Exit, Break, Continue; interi a 64 bit, reali, stringhe, booleani, array dinamici.
+
+  Le pagine vedono il Pascal classico, non il dialetto di Blaise: stringhe contate da 1, Pos dà 0
+  se non trova. Come in Pascal Script, «and» e «or» valutano sempre tutti e due gli operandi.
+
+  Lo script non vede file, processi o rete: solo le funzioni predefinite qui sotto e gli oggetti
+  che l'ospite registra uno per uno (TPspHost). }
+unit pspscript;
+
+interface
+
+uses
+  SysUtils, StrUtils, Generics.Collections;
+
+const
+  PspDefaultMaxSteps = 20000000;
+  PspDefaultMaxOutput = 8388608;
+  PspDefaultMaxCallDepth = 200;
+  PspDefaultMaxNesting = 1200;
+
+type
+  TPspScriptErrorKind = (sekCompile, sekRuntime, sekLimit);
+
+  { Row e Col sono la posizione nel testo dello script, da 1; 0 se non c'è. }
+  EPspScriptError = class(Exception)
+  public
+    Kind: TPspScriptErrorKind;
+    Row, Col: Int;
+    constructor CreateAt(AKind: TPspScriptErrorKind; ARow, ACol: Int; const Msg: string);
+  end;
+
+  TPspValueKind = (vkNone, vkInteger, vkFloat, vkString, vkBoolean, vkObject, vkArray);
+
+  { Un valore dello script. Un booleano sta in IntValue (0 o 1); un oggetto dell'ospite o un
+    array in Ref. }
+  TPspValue = record
+    Kind: TPspValueKind;
+    IntValue: Int64;
+    FloatValue: Float64;
+    Text: string;
+    Ref: TObject;
+  end;
+
+  { Un oggetto che l'ospite offre alle pagine. Member arriva in minuscolo; '' è la proprietà
+    predefinita (Oggetto['chiave']). In un'assegnazione (Oggetto.Membro := Valore) IsAssignment
+    è vero e il valore è l'ultimo degli argomenti. Un errore si segnala con una Exception. }
+  TPspHostObject = class
+  public
+    function HasMember(const Member: string): Boolean; virtual; abstract;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; virtual; abstract;
+  end;
+
+  { Ciò che lo script può vedere oltre alle funzioni predefinite. }
+  TPspHost = class
+  private
+    FNames: TList<String>;
+    FObjects: TList<TPspHostObject>;
+    FTypeNames: TList<String>;
+  public
+    { Funzioni libere dell'ospite (un nome senza oggetto davanti); può mancare. }
+    Functions: TPspHostObject;
+    constructor Create;
+    procedure AddObject(const Name: string; Instance: TPspHostObject);
+    { Un nome di tipo che le pagine possono usare per le variabili che tengono un oggetto. }
+    procedure AddTypeName(const Name: string);
+    function Find(const Name: string): TPspHostObject;
+    function IsTypeName(const Name: string): Boolean;
+  end;
+
+  TPspTypeKind = (tyInteger, tyFloat, tyString, tyChar, tyBoolean, tyArray, tyObject);
+
+  TPspType = class
+  public
+    Kind: TPspTypeKind;
+    Element: TPspType;
+  end;
+
+  TPspArray = class
+  public
+    Items: array of TPspValue;
+    ElementType: TPspType;
+  end;
+
+  TPspNodeKind = (nkConst, nkGlobal, nkLocal, nkIndex, nkUnary, nkBinary, nkCallRoutine,
+    nkCallBuiltin, nkHostCall, nkHostFunction, nkBlock, nkAssign, nkIf, nkWhile, nkRepeat, nkFor,
+    nkCase, nkCaseArm, nkRange, nkTryExcept, nkTryFinally, nkExit, nkBreak, nkContinue,
+    nkCallStatement, nkEmpty);
+
+  TPspOperation = (opAdd, opSubtract, opMultiply, opDivide, opIntDivide, opModulo, opAnd, opOr,
+    opXor, opShiftLeft, opShiftRight, opEqual, opNotEqual, opLess, opLessEqual, opGreater,
+    opGreaterEqual, opNegate, opNot);
+
+  { Un nodo dell'albero. Il significato di First..Fourth e Items dipende da Kind. }
+  TPspNode = class
+  public
+    Kind: TPspNodeKind;
+    Row, Col: Int;
+    First, Second, Third, Fourth: TPspNode;
+    Items: TList<TPspNode>;
+    Value: TPspValue;
+    Slot: Int;
+    Name: string;
+    Operation: TPspOperation;
+    Descending: Boolean;
+    ReadOnly: Boolean;
+    ValueType: TPspType;
+  end;
+
+  TPspRoutine = class
+  public
+    Name: string;
+    HasResult: Boolean;
+    ParamCount: Int;
+    { Un tipo per casella: la 0 è Result, poi i parametri, poi le variabili locali. }
+    SlotTypes: TList<TPspType>;
+    ByReference: TList<Boolean>;
+    Body: TPspNode;
+    Row, Col: Int;
+  end;
+
+  { Uno script letto e controllato, pronto da eseguire. }
+  TPspCode = class
+  public
+    GlobalTypes: TList<TPspType>;
+    Routines: TList<TPspRoutine>;
+    HostNames: TList<String>;
+    Initialisers: TPspNode;
+    Main: TPspNode;
+  end;
+
+  TPspFrame = class
+  public
+    Slots: array of TPspValue;
+  end;
+
+  TPspSignal = (sgNone, sgBreak, sgContinue, sgExit, sgStop);
+
+  { Un'esecuzione di uno script: tiene variabili e output, e si usa una volta sola. }
+  TPspExecution = class
+  private
+    FCode: TPspCode;
+    FHost: TPspHost;
+    FHostObjects: TList<TPspHostObject>;
+    FGlobals: array of TPspValue;
+    FFrame: TPspFrame;
+    FSignal: TPspSignal;
+    FSteps: Int64;
+    FCallDepth, FNesting: Int;
+    FRow, FCol: Int;
+    procedure Fail(Node: TPspNode; const Msg: string);
+    procedure Limit(const Msg: string);
+    function DefaultValue(Wanted: TPspType): TPspValue;
+    function Coerce(const Value: TPspValue; Wanted: TPspType; Node: TPspNode): TPspValue;
+    function Truth(Node: TPspNode): Boolean;
+    function IntegerOf(Node: TPspNode): Int64;
+    function TextOf(Node: TPspNode): string;
+    function Compare(const Left, Right: TPspValue; Node: TPspNode): Int;
+    function Evaluate(Node: TPspNode): TPspValue;
+    function EvaluateNode(Node: TPspNode): TPspValue;
+    function EvaluateBinary(Node: TPspNode): TPspValue;
+    function EvaluateUnary(Node: TPspNode): TPspValue;
+    function EvaluateIndex(Node: TPspNode): TPspValue;
+    function CallRoutine(Node: TPspNode): TPspValue;
+    function CallBuiltin(Node: TPspNode): TPspValue;
+    function CallHost(Node: TPspNode; Assigned: Boolean; const NewValue: TPspValue): TPspValue;
+    procedure Store(Target: TPspNode; const Value: TPspValue);
+    procedure Execute(Node: TPspNode);
+    procedure ExecuteNode(Node: TPspNode);
+    procedure ExecuteFor(Node: TPspNode);
+    procedure ExecuteCase(Node: TPspNode);
+    procedure ExecuteTryExcept(Node: TPspNode);
+    function LoopEnds: Boolean;
+    procedure Tick(Node: TPspNode);
+  public
+    Output: TStringBuilder;
+    MaxSteps: Int64;
+    MaxOutput, MaxCallDepth, MaxNesting: Int;
+    constructor Create(ACode: TPspCode; AHost: TPspHost);
+    procedure Run;
+    { Aggiunge testo all'output (lo fa Write; può farlo anche l'ospite). }
+    procedure Emit(const Text: string);
+    { Ferma lo script senza errore: ciò che resta non viene eseguito. }
+    procedure Stop;
+    function Stopped: Boolean;
+    property Steps: Int64 read FSteps;
+  end;
+
+{ Legge e controlla lo script. Host dice quali oggetti e funzioni esistono (i loro membri sono
+  controllati qui); può essere un altro, con gli stessi nomi, da quello usato per eseguire. }
+function PspCompile(const Source: string; Host: TPspHost): TPspCode;
+
+function PspNone: TPspValue;
+function PspInteger(Number: Int64): TPspValue;
+function PspFloat(Number: Float64): TPspValue;
+function PspText(const Text: string): TPspValue;
+function PspBoolean(Flag: Boolean): TPspValue;
+function PspObject(Instance: TObject): TPspValue;
+
+{ Il testo di un valore come lo scrive Write. }
+function PspValueText(const Value: TPspValue): string;
+function PspFloatText(Number: Float64): string;
+function PspParseInteger(const Text: string; out Number: Int64): Boolean;
+function PspParseFloat(const Text: string; out Number: Float64): Boolean;
+
+implementation
+
+{ ------------------------------------------------------------------ valori }
+
+constructor EPspScriptError.CreateAt(AKind: TPspScriptErrorKind; ARow, ACol: Int; const Msg: string);
+begin
+  inherited Create(Msg);
+  Kind := AKind;
+  Row := ARow;
+  Col := ACol;
+end;
+
+function PspNone: TPspValue;
+begin
+  Result.Kind := vkNone;
+  Result.IntValue := 0;
+  Result.FloatValue := 0.0;
+  Result.Text := '';
+  Result.Ref := nil;
+end;
+
+function PspInteger(Number: Int64): TPspValue;
+begin
+  Result := PspNone();
+  Result.Kind := vkInteger;
+  Result.IntValue := Number;
+end;
+
+function PspFloat(Number: Float64): TPspValue;
+begin
+  Result := PspNone();
+  Result.Kind := vkFloat;
+  Result.FloatValue := Number;
+end;
+
+function PspText(const Text: string): TPspValue;
+begin
+  Result := PspNone();
+  Result.Kind := vkString;
+  Result.Text := Text;
+end;
+
+function PspBoolean(Flag: Boolean): TPspValue;
+begin
+  Result := PspNone();
+  Result.Kind := vkBoolean;
+  if Flag then
+    Result.IntValue := 1;
+end;
+
+function PspObject(Instance: TObject): TPspValue;
+begin
+  Result := PspNone();
+  Result.Kind := vkObject;
+  Result.Ref := Instance;
+end;
+
+function IntegerToFloat(Number: Int64): Float64;
+begin
+  Result := Number;
+end;
+
+function IsDigitCode(Code: Int): Boolean;
+begin
+  Result := (Code >= 48) and (Code <= 57);
+end;
+
+function IsLetterCode(Code: Int): Boolean;
+begin
+  Result := ((Code >= 65) and (Code <= 90)) or ((Code >= 97) and (Code <= 122)) or (Code = 95);
+end;
+
+function HexDigitValue(Code: Int): Int;
+begin
+  if IsDigitCode(Code) then
+    Result := Code - 48
+  else if (Code >= 65) and (Code <= 70) then
+    Result := Code - 55
+  else if (Code >= 97) and (Code <= 102) then
+    Result := Code - 87
+  else
+    Result := -1;
+end;
+
+function ByteAt(const Text: string; Position: Int): Int;
+begin
+  if (Position < 0) or (Position >= Length(Text)) then
+    Result := 0
+  else
+    Result := Text[Position];
+end;
+
+function PspParseInteger(const Text: string; out Number: Int64): Boolean;
+var
+  Position, Digits, Digit: Int;
+  Negative: Boolean;
+begin
+  Result := False;
+  Number := 0;
+  Position := 0;
+  while ByteAt(Text, Position) = 32 do
+    Inc(Position);
+  Negative := ByteAt(Text, Position) = 45;
+  if Negative or (ByteAt(Text, Position) = 43) then
+    Inc(Position);
+  Digits := 0;
+  if ByteAt(Text, Position) = 36 then
+  begin
+    Inc(Position);
+    while HexDigitValue(ByteAt(Text, Position)) >= 0 do
+    begin
+      Digit := HexDigitValue(ByteAt(Text, Position));
+      Number := Number * 16 + Digit;
+      Inc(Position);
+      Inc(Digits);
+    end;
+    if Digits > 15 then
+      Exit;
+  end
+  else
+  begin
+    while IsDigitCode(ByteAt(Text, Position)) do
+    begin
+      Number := Number * 10 + (ByteAt(Text, Position) - 48);
+      Inc(Position);
+      Inc(Digits);
+      if Digits > 18 then
+        Exit;
+    end;
+  end;
+  if (Digits = 0) or (Position <> Length(Text)) then
+    Exit;
+  if Negative then
+    Number := -Number;
+  Result := True;
+end;
+
+function PspParseFloat(const Text: string; out Number: Float64): Boolean;
+var
+  Position, Digits, Exponent, Written, Count: Int;
+  Negative, NegativeExponent: Boolean;
+  Mantissa, Scale: Float64;
+begin
+  Result := False;
+  Number := 0.0;
+  Position := 0;
+  while ByteAt(Text, Position) = 32 do
+    Inc(Position);
+  Negative := ByteAt(Text, Position) = 45;
+  if Negative or (ByteAt(Text, Position) = 43) then
+    Inc(Position);
+  Mantissa := 0.0;
+  Digits := 0;
+  Exponent := 0;
+  while IsDigitCode(ByteAt(Text, Position)) do
+  begin
+    Mantissa := Mantissa * 10.0 + IntegerToFloat(ByteAt(Text, Position) - 48);
+    Inc(Position);
+    Inc(Digits);
+  end;
+  if ByteAt(Text, Position) = 46 then
+  begin
+    Inc(Position);
+    while IsDigitCode(ByteAt(Text, Position)) do
+    begin
+      Mantissa := Mantissa * 10.0 + IntegerToFloat(ByteAt(Text, Position) - 48);
+      Dec(Exponent);
+      Inc(Position);
+      Inc(Digits);
+    end;
+  end;
+  if Digits = 0 then
+    Exit;
+  if (ByteAt(Text, Position) = 69) or (ByteAt(Text, Position) = 101) then
+  begin
+    Inc(Position);
+    NegativeExponent := ByteAt(Text, Position) = 45;
+    if NegativeExponent or (ByteAt(Text, Position) = 43) then
+      Inc(Position);
+    Written := 0;
+    Count := 0;
+    while IsDigitCode(ByteAt(Text, Position)) do
+    begin
+      if Written < 10000 then
+        Written := Written * 10 + (ByteAt(Text, Position) - 48);
+      Inc(Position);
+      Inc(Count);
+    end;
+    if Count = 0 then
+      Exit;
+    if NegativeExponent then
+      Exponent := Exponent - Written
+    else
+      Exponent := Exponent + Written;
+  end;
+  if Position <> Length(Text) then
+    Exit;
+  if (Exponent > 400) or (Exponent < -400) then
+    Exit;
+  Scale := 1.0;
+  for Count := 1 to Abs(Exponent) do
+    Scale := Scale * 10.0;
+  if Exponent < 0 then
+    Number := Mantissa / Scale
+  else
+    Number := Mantissa * Scale;
+  if Negative then
+    Number := -Number;
+  Result := True;
+end;
+
+{ Come FloatToStr di Free Pascal: quindici cifre significative, esponente con la E maiuscola. }
+function PspFloatText(Number: Float64): string;
+var
+  Raw: string;
+  Builder: TStringBuilder;
+  Position: Int;
+begin
+  Raw := DoubleToStr(Number);
+  if Pos('e', Raw) < 0 then
+    Exit(Raw);
+  Builder := TStringBuilder.Create();
+  for Position := 0 to Length(Raw) - 1 do
+    if Raw[Position] = 101 then
+      Builder.AppendByte(69)
+    else if Raw[Position] <> 43 then
+      Builder.AppendByte(Raw[Position]);
+  Result := Builder.ToString();
+end;
+
+function PspValueText(const Value: TPspValue): string;
+begin
+  case Value.Kind of
+    vkInteger: Result := IntToStr(Value.IntValue);
+    vkFloat: Result := PspFloatText(Value.FloatValue);
+    vkString: Result := Value.Text;
+    vkBoolean:
+      if Value.IntValue <> 0 then
+        Result := 'True'
+      else
+        Result := 'False';
+  else
+    Result := '';
+  end;
+end;
+
+function KindName(Kind: TPspValueKind): string;
+begin
+  case Kind of
+    vkInteger: Result := 'intero';
+    vkFloat: Result := 'reale';
+    vkString: Result := 'stringa';
+    vkBoolean: Result := 'booleano';
+    vkObject: Result := 'oggetto';
+    vkArray: Result := 'array';
+  else
+    Result := 'nessun valore';
+  end;
+end;
+
+function TypeName(Wanted: TPspType): string;
+begin
+  case Wanted.Kind of
+    tyInteger: Result := 'intero';
+    tyFloat: Result := 'reale';
+    tyString: Result := 'stringa';
+    tyChar: Result := 'carattere';
+    tyBoolean: Result := 'booleano';
+    tyArray: Result := 'array';
+  else
+    Result := 'oggetto';
+  end;
+end;
+
+{ ------------------------------------------------------------------ ospite }
+
+constructor TPspHost.Create;
+begin
+  inherited Create();
+  FNames := TList<String>.Create();
+  FObjects := TList<TPspHostObject>.Create();
+  FTypeNames := TList<String>.Create();
+  Functions := nil;
+end;
+
+procedure TPspHost.AddObject(const Name: string; Instance: TPspHostObject);
+begin
+  FNames.Add(LowerCase(Name));
+  FObjects.Add(Instance);
+end;
+
+procedure TPspHost.AddTypeName(const Name: string);
+begin
+  FTypeNames.Add(LowerCase(Name));
+end;
+
+function TPspHost.Find(const Name: string): TPspHostObject;
+var
+  Index: Int;
+begin
+  Result := nil;
+  for Index := 0 to FNames.Count - 1 do
+    if FNames[Index] = Name then
+      Exit(FObjects[Index]);
+end;
+
+function TPspHost.IsTypeName(const Name: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := False;
+  for Index := 0 to FTypeNames.Count - 1 do
+    if FTypeNames[Index] = Name then
+      Exit(True);
+end;
+
+{ ------------------------------------------------------------------ funzioni predefinite }
+
+type
+  TPspBuiltin = (bfWrite, bfIntToStr, bfStrToInt, bfStrToIntDef, bfFloatToStr, bfStrToFloat,
+    bfLength, bfCopy, bfPos, bfTrim, bfUpperCase, bfLowerCase, bfInc, bfDec, bfChr, bfOrd, bfAbs,
+    bfRound, bfTrunc, bfSetLength, bfHigh, bfLow);
+
+function FindBuiltin(const Name: string; out Builtin: TPspBuiltin; out MinArgs, MaxArgs: Int): Boolean;
+begin
+  Result := True;
+  MinArgs := 1;
+  MaxArgs := 1;
+  Builtin := bfWrite;
+  case Name of
+    'write': Builtin := bfWrite;
+    'inttostr': Builtin := bfIntToStr;
+    'strtoint': Builtin := bfStrToInt;
+    'strtointdef':
+      begin
+        Builtin := bfStrToIntDef;
+        MinArgs := 2;
+        MaxArgs := 2;
+      end;
+    'floattostr': Builtin := bfFloatToStr;
+    'strtofloat': Builtin := bfStrToFloat;
+    'length': Builtin := bfLength;
+    'copy':
+      begin
+        Builtin := bfCopy;
+        MinArgs := 3;
+        MaxArgs := 3;
+      end;
+    'pos':
+      begin
+        Builtin := bfPos;
+        MinArgs := 2;
+        MaxArgs := 2;
+      end;
+    'trim': Builtin := bfTrim;
+    'uppercase': Builtin := bfUpperCase;
+    'lowercase': Builtin := bfLowerCase;
+    'inc':
+      begin
+        Builtin := bfInc;
+        MaxArgs := 2;
+      end;
+    'dec':
+      begin
+        Builtin := bfDec;
+        MaxArgs := 2;
+      end;
+    'chr': Builtin := bfChr;
+    'ord': Builtin := bfOrd;
+    'abs': Builtin := bfAbs;
+    'round': Builtin := bfRound;
+    'trunc': Builtin := bfTrunc;
+    'setlength':
+      begin
+        Builtin := bfSetLength;
+        MinArgs := 2;
+        MaxArgs := 2;
+      end;
+    'high': Builtin := bfHigh;
+    'low': Builtin := bfLow;
+  else
+    Result := False;
+  end;
+end;
+
+{ ------------------------------------------------------------------ lettura }
+
+const
+  MaxSourceNesting = 150;
+
+type
+  TTokenKind = (tokIdentifier, tokInteger, tokFloat, tokString, tokSymbol, tokEnd);
+
+  TToken = record
+    Kind: TTokenKind;
+    { identificatore in minuscolo, simbolo, oppure il contenuto di una stringa }
+    Text: string;
+    IntValue: Int64;
+    FloatValue: Float64;
+    Row, Col: Int;
+  end;
+
+  TSymbolKind = (skGlobal, skLocal, skRoutine);
+
+  TSymbol = class
+  public
+    Kind: TSymbolKind;
+    Slot: Int;
+    ValueType: TPspType;
+    ReadOnly: Boolean;
+  end;
+
+  TCompiler = class
+  private
+    FSource: string;
+    FLength, FPosition, FRow, FLineStart: Int;
+    FToken: TToken;
+    FHost: TPspHost;
+    FCode: TPspCode;
+    FGlobalSymbols, FLocalSymbols: TOrderedDictionary<string, TSymbol>;
+    FRoutine: TPspRoutine;
+    FRoutineName: string;
+    FNesting, FLoopDepth: Int;
+    procedure Fail(Row, Col: Int; const Msg: string);
+    procedure FailHere(const Msg: string);
+    function Peek(Offset: Int): Int;
+    procedure SkipBlanks;
+    procedure LexNumber;
+    procedure LexString;
+    procedure Advance;
+    function IsSymbol(const Text: string): Boolean;
+    function IsWord(const Text: string): Boolean;
+    procedure ExpectSymbol(const Text: string);
+    procedure ExpectWord(const Text: string);
+    function TakeName(const What: string): string;
+    function NewNode(Kind: TPspNodeKind): TPspNode;
+    function FindSymbol(const Name: string): TSymbol;
+    procedure Declare(const Name: string; Symbol: TSymbol; Row, Col: Int);
+    function DeclareVariable(const Name: string; ValueType: TPspType; Row, Col: Int): TSymbol;
+    function HostIndex(const Name: string): Int;
+    function ParseType: TPspType;
+    procedure ParseVarSection;
+    procedure ParseConstSection;
+    procedure ParseRoutine;
+    procedure ParseArguments(Node: TPspNode);
+    function IsAssignable(Node: TPspNode): Boolean;
+    function ParseDesignator(AsStatement: Boolean): TPspNode;
+    function ParseFactor: TPspNode;
+    function ParseTerm: TPspNode;
+    function ParseSimple: TPspNode;
+    function ParseExpression: TPspNode;
+    function ParseStatementList: TPspNode;
+    function ParseCompound: TPspNode;
+    function ParseStatement: TPspNode;
+    function ParseCase: TPspNode;
+    function ParseTry: TPspNode;
+    function ParseFor: TPspNode;
+  public
+    constructor Create(const Source: string; Host: TPspHost);
+    function Compile: TPspCode;
+  end;
+
+function IsReserved(const Name: string): Boolean;
+begin
+  case Name of
+    'and', 'array', 'begin', 'case', 'const', 'div', 'do', 'downto', 'else', 'end', 'except',
+    'finally', 'for', 'function', 'if', 'mod', 'not', 'of', 'or', 'procedure', 'repeat', 'shl',
+    'shr', 'then', 'to', 'try', 'type', 'until', 'var', 'while', 'xor', 'forward', 'exit',
+    'break', 'continue', 'true', 'false', 'on', 'raise', 'with', 'in', 'record', 'out':
+      Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+constructor TCompiler.Create(const Source: string; Host: TPspHost);
+begin
+  inherited Create();
+  FSource := Source;
+  FLength := Length(Source);
+  FPosition := 0;
+  FRow := 1;
+  FLineStart := 0;
+  FHost := Host;
+  FCode := TPspCode.Create();
+  FCode.GlobalTypes := TList<TPspType>.Create();
+  FCode.Routines := TList<TPspRoutine>.Create();
+  FCode.HostNames := TList<String>.Create();
+  FGlobalSymbols := TOrderedDictionary<string, TSymbol>.Create();
+  FLocalSymbols := nil;
+  FRoutine := nil;
+  FRoutineName := '';
+  FNesting := 0;
+  FLoopDepth := 0;
+end;
+
+procedure TCompiler.Fail(Row, Col: Int; const Msg: string);
+begin
+  raise EPspScriptError.CreateAt(sekCompile, Row, Col, Msg);
+end;
+
+procedure TCompiler.FailHere(const Msg: string);
+begin
+  Fail(FToken.Row, FToken.Col, Msg);
+end;
+
+function TCompiler.Peek(Offset: Int): Int;
+begin
+  Result := ByteAt(FSource, FPosition + Offset);
+end;
+
+procedure TCompiler.SkipBlanks;
+var
+  Code, StartRow, StartCol: Int;
+  Closed: Boolean;
+begin
+  while FPosition < FLength do
+  begin
+    Code := Peek(0);
+    if Code = 10 then
+    begin
+      Inc(FRow);
+      Inc(FPosition);
+      FLineStart := FPosition;
+    end
+    else if Code <= 32 then
+      Inc(FPosition)
+    else if (Code = 123) or ((Code = 40) and (Peek(1) = 42)) then
+    begin
+      StartRow := FRow;
+      StartCol := FPosition - FLineStart + 1;
+      Closed := False;
+      if Code = 40 then
+        FPosition := FPosition + 2
+      else
+        Inc(FPosition);
+      while (FPosition < FLength) and not Closed do
+      begin
+        if (Code = 123) and (Peek(0) = 125) then
+        begin
+          Closed := True;
+          Inc(FPosition);
+        end
+        else if (Code = 40) and (Peek(0) = 42) and (Peek(1) = 41) then
+        begin
+          Closed := True;
+          FPosition := FPosition + 2;
+        end
+        else
+        begin
+          if Peek(0) = 10 then
+          begin
+            Inc(FRow);
+            FLineStart := FPosition + 1;
+          end;
+          Inc(FPosition);
+        end;
+      end;
+      if not Closed then
+        Fail(StartRow, StartCol, 'commento non chiuso');
+    end
+    else if (Code = 47) and (Peek(1) = 47) then
+    begin
+      while (FPosition < FLength) and (Peek(0) <> 10) do
+        Inc(FPosition);
+    end
+    else
+      Break;
+  end;
+end;
+
+procedure TCompiler.LexNumber;
+var
+  Start, Digits: Int;
+  IsFloat: Boolean;
+  Lexeme: string;
+begin
+  Start := FPosition;
+  if Peek(0) = 36 then
+  begin
+    Inc(FPosition);
+    Digits := 0;
+    while HexDigitValue(Peek(0)) >= 0 do
+    begin
+      Inc(FPosition);
+      Inc(Digits);
+    end;
+    FToken.Kind := tokInteger;
+    if not PspParseInteger(Copy(FSource, Start, FPosition - Start), FToken.IntValue) then
+      FailHere('numero esadecimale non valido');
+    Exit;
+  end;
+  while IsDigitCode(Peek(0)) do
+    Inc(FPosition);
+  IsFloat := False;
+  if (Peek(0) = 46) and IsDigitCode(Peek(1)) then
+  begin
+    IsFloat := True;
+    Inc(FPosition);
+    while IsDigitCode(Peek(0)) do
+      Inc(FPosition);
+  end;
+  if ((Peek(0) = 69) or (Peek(0) = 101)) and (IsDigitCode(Peek(1))
+    or (((Peek(1) = 43) or (Peek(1) = 45)) and IsDigitCode(Peek(2)))) then
+  begin
+    IsFloat := True;
+    FPosition := FPosition + 2;
+    while IsDigitCode(Peek(0)) do
+      Inc(FPosition);
+  end;
+  Lexeme := Copy(FSource, Start, FPosition - Start);
+  if IsFloat then
+  begin
+    FToken.Kind := tokFloat;
+    if not PspParseFloat(Lexeme, FToken.FloatValue) then
+      FailHere('numero non valido');
+  end
+  else
+  begin
+    FToken.Kind := tokInteger;
+    if not PspParseInteger(Lexeme, FToken.IntValue) then
+      FailHere('numero troppo grande');
+  end;
+end;
+
+procedure TCompiler.LexString;
+var
+  Builder: TStringBuilder;
+  Code, Digits: Int;
+  Number: Int64;
+  Start: Int;
+  Open: Boolean;
+begin
+  Builder := TStringBuilder.Create();
+  while True do
+  begin
+    Code := Peek(0);
+    if Code = 39 then
+    begin
+      Inc(FPosition);
+      Open := True;
+      while Open do
+      begin
+        if (FPosition >= FLength) or (Peek(0) = 10) then
+          FailHere('stringa non chiusa');
+        if Peek(0) = 39 then
+        begin
+          if Peek(1) = 39 then
+          begin
+            Builder.AppendByte(39);
+            FPosition := FPosition + 2;
+          end
+          else
+          begin
+            Inc(FPosition);
+            Open := False;
+          end;
+        end
+        else
+        begin
+          Builder.AppendByte(UInt8(Peek(0)));
+          Inc(FPosition);
+        end;
+      end;
+    end
+    else if Code = 35 then
+    begin
+      Inc(FPosition);
+      Start := FPosition;
+      Digits := 0;
+      if Peek(0) = 36 then
+        Inc(FPosition);
+      while HexDigitValue(Peek(0)) >= 0 do
+      begin
+        Inc(FPosition);
+        Inc(Digits);
+      end;
+      Number := 0;
+      if (Digits = 0) or not PspParseInteger(Copy(FSource, Start, FPosition - Start), Number)
+        or (Number > 255) then
+        FailHere('carattere # non valido');
+      Builder.AppendByte(UInt8(Number));
+    end
+    else
+      Break;
+  end;
+  FToken.Kind := tokString;
+  FToken.Text := Builder.ToString();
+end;
+
+procedure TCompiler.Advance;
+var
+  Code, Start: Int;
+  Pair: string;
+begin
+  SkipBlanks();
+  FToken.Row := FRow;
+  FToken.Col := FPosition - FLineStart + 1;
+  FToken.Text := '';
+  FToken.IntValue := 0;
+  FToken.FloatValue := 0.0;
+  if FPosition >= FLength then
+  begin
+    FToken.Kind := tokEnd;
+    Exit;
+  end;
+  Code := Peek(0);
+  if IsLetterCode(Code) then
+  begin
+    Start := FPosition;
+    while IsLetterCode(Peek(0)) or IsDigitCode(Peek(0)) do
+      Inc(FPosition);
+    FToken.Kind := tokIdentifier;
+    FToken.Text := LowerCase(Copy(FSource, Start, FPosition - Start));
+    Exit;
+  end;
+  if IsDigitCode(Code) or (Code = 36) then
+  begin
+    LexNumber();
+    Exit;
+  end;
+  if (Code = 39) or (Code = 35) then
+  begin
+    LexString();
+    Exit;
+  end;
+  FToken.Kind := tokSymbol;
+  Pair := Copy(FSource, FPosition, 2);
+  if (Pair = ':=') or (Pair = '<=') or (Pair = '>=') or (Pair = '<>') or (Pair = '..') then
+  begin
+    FToken.Text := Pair;
+    FPosition := FPosition + 2;
+  end
+  else if Pos(Chr(Code), '+-*/=<>()[],;:.') >= 0 then
+  begin
+    FToken.Text := Chr(Code);
+    Inc(FPosition);
+  end
+  else
+    FailHere('carattere inatteso');
+end;
+
+function TCompiler.IsSymbol(const Text: string): Boolean;
+begin
+  Result := (FToken.Kind = tokSymbol) and (FToken.Text = Text);
+end;
+
+function TCompiler.IsWord(const Text: string): Boolean;
+begin
+  Result := (FToken.Kind = tokIdentifier) and (FToken.Text = Text);
+end;
+
+function TokenText(const Token: TToken): string;
+begin
+  case Token.Kind of
+    tokIdentifier, tokSymbol: Result := '«' + Token.Text + '»';
+    tokInteger, tokFloat: Result := 'un numero';
+    tokString: Result := 'una stringa';
+  else
+    Result := 'la fine del testo';
+  end;
+end;
+
+procedure TCompiler.ExpectSymbol(const Text: string);
+begin
+  if not IsSymbol(Text) then
+    FailHere('atteso «' + Text + '», trovato ' + TokenText(FToken));
+  Advance();
+end;
+
+procedure TCompiler.ExpectWord(const Text: string);
+begin
+  if not IsWord(Text) then
+    FailHere('atteso «' + Text + '», trovato ' + TokenText(FToken));
+  Advance();
+end;
+
+function TCompiler.TakeName(const What: string): string;
+begin
+  if (FToken.Kind <> tokIdentifier) or IsReserved(FToken.Text) then
+    FailHere('atteso ' + What + ', trovato ' + TokenText(FToken));
+  Result := FToken.Text;
+  Advance();
+end;
+
+function TCompiler.NewNode(Kind: TPspNodeKind): TPspNode;
+begin
+  Result := TPspNode.Create();
+  Result.Kind := Kind;
+  Result.Row := FToken.Row;
+  Result.Col := FToken.Col;
+  Result.Value := PspNone();
+  Result.Slot := -1;
+  Result.Name := '';
+  Result.Items := nil;
+end;
+
+function TCompiler.FindSymbol(const Name: string): TSymbol;
+begin
+  Result := nil;
+  if (FLocalSymbols <> nil) and FLocalSymbols.TryGetValue(Name, Result) then
+    Exit;
+  Result := nil;
+  if not FGlobalSymbols.TryGetValue(Name, Result) then
+    Result := nil;
+end;
+
+procedure TCompiler.Declare(const Name: string; Symbol: TSymbol; Row, Col: Int);
+begin
+  if FLocalSymbols <> nil then
+  begin
+    if FLocalSymbols.ContainsKey(Name) then
+      Fail(Row, Col, 'identificatore doppio: ' + Name);
+    FLocalSymbols.Add(Name, Symbol);
+    Exit;
+  end;
+  if FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil) then
+    Fail(Row, Col, 'identificatore doppio: ' + Name);
+  FGlobalSymbols.Add(Name, Symbol);
+end;
+
+function TCompiler.DeclareVariable(const Name: string; ValueType: TPspType; Row, Col: Int): TSymbol;
+begin
+  Result := TSymbol.Create();
+  Result.ValueType := ValueType;
+  Result.ReadOnly := False;
+  if FRoutine <> nil then
+  begin
+    Result.Kind := skLocal;
+    Result.Slot := FRoutine.SlotTypes.Count;
+    FRoutine.SlotTypes.Add(ValueType);
+  end
+  else
+  begin
+    Result.Kind := skGlobal;
+    Result.Slot := FCode.GlobalTypes.Count;
+    FCode.GlobalTypes.Add(ValueType);
+  end;
+  Declare(Name, Result, Row, Col);
+end;
+
+function TCompiler.HostIndex(const Name: string): Int;
+var
+  Index: Int;
+begin
+  for Index := 0 to FCode.HostNames.Count - 1 do
+    if FCode.HostNames[Index] = Name then
+      Exit(Index);
+  FCode.HostNames.Add(Name);
+  Result := FCode.HostNames.Count - 1;
+end;
+
+function TCompiler.ParseType: TPspType;
+var
+  Name: string;
+begin
+  Result := TPspType.Create();
+  Result.Element := nil;
+  if IsWord('array') then
+  begin
+    Advance();
+    if IsSymbol('[') then
+      FailHere('gli array di lunghezza fissa non ci sono ancora in questa versione: usa «array of» e SetLength');
+    ExpectWord('of');
+    Result.Kind := tyArray;
+    Result.Element := ParseType();
+    Exit;
+  end;
+  if FToken.Kind <> tokIdentifier then
+    FailHere('atteso un tipo, trovato ' + TokenText(FToken));
+  Name := FToken.Text;
+  case Name of
+    'integer', 'longint', 'int64', 'byte', 'word', 'cardinal', 'smallint', 'shortint', 'longword':
+      Result.Kind := tyInteger;
+    'double', 'extended', 'single', 'real', 'currency':
+      Result.Kind := tyFloat;
+    'string', 'ansistring', 'widestring', 'unicodestring':
+      Result.Kind := tyString;
+    'char', 'ansichar':
+      Result.Kind := tyChar;
+    'boolean':
+      Result.Kind := tyBoolean;
+  else
+    if FHost.IsTypeName(Name) then
+      Result.Kind := tyObject
+    else
+      FailHere('tipo sconosciuto: ' + Name);
+  end;
+  Advance();
+end;
+
+procedure TCompiler.ParseVarSection;
+var
+  Names: TList<String>;
+  Rows, Cols: TList<Int>;
+  ValueType: TPspType;
+  Index: Int;
+begin
+  ExpectWord('var');
+  repeat
+    Names := TList<String>.Create();
+    Rows := TList<Int>.Create();
+    Cols := TList<Int>.Create();
+    repeat
+      if Names.Count > 0 then
+        Advance();
+      Rows.Add(FToken.Row);
+      Cols.Add(FToken.Col);
+      Names.Add(TakeName('il nome di una variabile'));
+    until not IsSymbol(',');
+    ExpectSymbol(':');
+    ValueType := ParseType();
+    ExpectSymbol(';');
+    for Index := 0 to Names.Count - 1 do
+      DeclareVariable(Names[Index], ValueType, Rows[Index], Cols[Index]);
+  until (FToken.Kind <> tokIdentifier) or IsReserved(FToken.Text);
+end;
+
+procedure TCompiler.ParseConstSection;
+var
+  Name: string;
+  Row, Col: Int;
+  ValueType: TPspType;
+  Symbol: TSymbol;
+  Assignment, Target: TPspNode;
+begin
+  if FRoutine <> nil then
+    FailHere('le costanti dentro una procedura non ci sono ancora in questa versione');
+  ExpectWord('const');
+  repeat
+    Row := FToken.Row;
+    Col := FToken.Col;
+    Name := TakeName('il nome di una costante');
+    ValueType := nil;
+    if IsSymbol(':') then
+    begin
+      Advance();
+      ValueType := ParseType();
+    end;
+    ExpectSymbol('=');
+    Assignment := NewNode(nkAssign);
+    Assignment.Second := ParseExpression();
+    ExpectSymbol(';');
+    Symbol := DeclareVariable(Name, ValueType, Row, Col);
+    Symbol.ReadOnly := True;
+    Target := NewNode(nkGlobal);
+    Target.Row := Row;
+    Target.Col := Col;
+    Target.Slot := Symbol.Slot;
+    Target.ValueType := ValueType;
+    Assignment.First := Target;
+    FCode.Initialisers.Items.Add(Assignment);
+  until (FToken.Kind <> tokIdentifier) or IsReserved(FToken.Text);
+end;
+
+procedure TCompiler.ParseRoutine;
+var
+  IsFunction, ByReference, Constant, Completing: Boolean;
+  Name: string;
+  Row, Col, Index, FirstOfGroup: Int;
+  Symbol, Parameter, Existing: TSymbol;
+  Routine: TPspRoutine;
+  ValueType: TPspType;
+  Names: TList<String>;
+begin
+  if FRoutine <> nil then
+    FailHere('una procedura dentro un''altra non è ammessa');
+  IsFunction := IsWord('function');
+  Advance();
+  Row := FToken.Row;
+  Col := FToken.Col;
+  Name := TakeName('il nome della procedura');
+  Existing := nil;
+  Completing := FGlobalSymbols.TryGetValue(Name, Existing) and (Existing.Kind = skRoutine)
+    and (FCode.Routines[Existing.Slot].Body = nil);
+  if Completing then
+    Routine := FCode.Routines[Existing.Slot]
+  else
+  begin
+    Routine := TPspRoutine.Create();
+    Symbol := TSymbol.Create();
+    Symbol.Kind := skRoutine;
+    Symbol.Slot := FCode.Routines.Count;
+    Symbol.ValueType := nil;
+    Declare(Name, Symbol, Row, Col);
+    FCode.Routines.Add(Routine);
+  end;
+  Routine.Name := Name;
+  Routine.Row := Row;
+  Routine.Col := Col;
+  Routine.HasResult := IsFunction;
+  Routine.Body := nil;
+  Routine.SlotTypes := TList<TPspType>.Create();
+  Routine.SlotTypes.Add(nil);
+  Routine.ByReference := TList<Boolean>.Create();
+  FRoutine := Routine;
+  FRoutineName := Name;
+  FLocalSymbols := TOrderedDictionary<string, TSymbol>.Create();
+  if IsSymbol('(') then
+  begin
+    Advance();
+    while not IsSymbol(')') do
+    begin
+      ByReference := IsWord('var') or IsWord('out');
+      Constant := IsWord('const');
+      if ByReference or Constant then
+        Advance();
+      Names := TList<String>.Create();
+      FirstOfGroup := FToken.Row;
+      repeat
+        if Names.Count > 0 then
+          Advance();
+        Names.Add(TakeName('il nome di un parametro'));
+      until not IsSymbol(',');
+      ExpectSymbol(':');
+      ValueType := ParseType();
+      for Index := 0 to Names.Count - 1 do
+      begin
+        Parameter := DeclareVariable(Names[Index], ValueType, FirstOfGroup, 1);
+        Parameter.ReadOnly := Constant;
+        Routine.ByReference.Add(ByReference);
+      end;
+      if IsSymbol(';') then
+        Advance()
+      else if not IsSymbol(')') then
+        FailHere('atteso «;» oppure «)», trovato ' + TokenText(FToken));
+    end;
+    Advance();
+  end;
+  Routine.ParamCount := Routine.ByReference.Count;
+  if IsFunction then
+  begin
+    ExpectSymbol(':');
+    ValueType := ParseType();
+    Routine.SlotTypes[0] := ValueType;
+    Parameter := TSymbol.Create();
+    Parameter.Kind := skLocal;
+    Parameter.Slot := 0;
+    Parameter.ValueType := ValueType;
+    Parameter.ReadOnly := False;
+    Declare('result', Parameter, Row, Col);
+  end;
+  ExpectSymbol(';');
+  if IsWord('forward') then
+  begin
+    if Completing then
+      FailHere('procedura già dichiarata: ' + Name);
+    Advance();
+    ExpectSymbol(';');
+  end
+  else
+  begin
+    while IsWord('var') or IsWord('const') or IsWord('procedure') or IsWord('function') do
+    begin
+      if IsWord('var') then
+        ParseVarSection()
+      else if IsWord('const') then
+        ParseConstSection()
+      else
+        FailHere('una procedura dentro un''altra non è ammessa');
+    end;
+    Routine.Body := ParseCompound();
+    ExpectSymbol(';');
+  end;
+  FLocalSymbols := nil;
+  FRoutine := nil;
+  FRoutineName := '';
+end;
+
+procedure TCompiler.ParseArguments(Node: TPspNode);
+var
+  Closing: string;
+begin
+  Node.Items := TList<TPspNode>.Create();
+  if not (IsSymbol('(') or IsSymbol('[')) then
+    Exit;
+  if IsSymbol('(') then
+    Closing := ')'
+  else
+    Closing := ']';
+  Advance();
+  if IsSymbol(Closing) then
+  begin
+    Advance();
+    Exit;
+  end;
+  repeat
+    if Node.Items.Count > 0 then
+      Advance();
+    Node.Items.Add(ParseExpression());
+  until not IsSymbol(',');
+  ExpectSymbol(Closing);
+end;
+
+function TCompiler.IsAssignable(Node: TPspNode): Boolean;
+begin
+  case Node.Kind of
+    nkGlobal, nkLocal: Result := not Node.ReadOnly;
+    nkIndex: Result := IsAssignable(Node.First);
+    nkHostCall: Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+function TCompiler.ParseDesignator(AsStatement: Boolean): TPspNode;
+var
+  Name, Member: string;
+  Row, Col, MinArgs, MaxArgs, Index: Int;
+  Symbol: TSymbol;
+  Builtin: TPspBuiltin;
+  Routine: TPspRoutine;
+  Outer: TPspNode;
+  HostObject: TPspHostObject;
+begin
+  Row := FToken.Row;
+  Col := FToken.Col;
+  if (FToken.Kind <> tokIdentifier) or IsReserved(FToken.Text) then
+    FailHere('atteso un nome, trovato ' + TokenText(FToken));
+  Name := FToken.Text;
+  Advance();
+  Symbol := FindSymbol(Name);
+  HostObject := nil;
+  if Symbol = nil then
+    HostObject := FHost.Find(Name);
+  if (Symbol <> nil) and (Symbol.Kind = skRoutine) and (FRoutine <> nil) and (Name = FRoutineName)
+    and FRoutine.HasResult and IsSymbol(':=') then
+  begin
+    { Nome := valore dentro la funzione Nome: è Result }
+    Result := NewNode(nkLocal);
+    Result.Slot := 0;
+    Result.ValueType := FRoutine.SlotTypes[0];
+  end
+  else if (Symbol <> nil) and (Symbol.Kind = skRoutine) then
+  begin
+    Routine := FCode.Routines[Symbol.Slot];
+    Result := NewNode(nkCallRoutine);
+    Result.Slot := Symbol.Slot;
+    ParseArguments(Result);
+    if Result.Items.Count <> Routine.ParamCount then
+      Fail(Row, Col, Name + ': attesi ' + IntToStr(Routine.ParamCount) + ' argomenti, trovati '
+        + IntToStr(Result.Items.Count));
+    for Index := 0 to Routine.ParamCount - 1 do
+      if Routine.ByReference[Index] and not IsAssignable(Result.Items[Index]) then
+        Fail(Result.Items[Index].Row, Result.Items[Index].Col, Name + ': l''argomento '
+          + IntToStr(Index + 1) + ' dev''essere una variabile');
+    if not AsStatement and not Routine.HasResult then
+      Fail(Row, Col, Name + ' è una procedura: non dà un valore');
+  end
+  else if Symbol <> nil then
+  begin
+    if Symbol.Kind = skLocal then
+      Result := NewNode(nkLocal)
+    else
+      Result := NewNode(nkGlobal);
+    Result.Slot := Symbol.Slot;
+    Result.ValueType := Symbol.ValueType;
+    Result.ReadOnly := Symbol.ReadOnly;
+  end
+  else if HostObject <> nil then
+  begin
+    Member := '';
+    if IsSymbol('.') then
+    begin
+      Advance();
+      if FToken.Kind <> tokIdentifier then
+        FailHere('atteso il nome di un membro di ' + Name);
+      Member := FToken.Text;
+      Advance();
+    end
+    else if not IsSymbol('[') then
+      Fail(Row, Col, Name + ' è un oggetto: serve un suo membro (' + Name + '.Membro)');
+    if not HostObject.HasMember(Member) then
+      Fail(Row, Col, Name + ' non ha il membro «' + Member + '»');
+    Result := NewNode(nkHostCall);
+    Result.Slot := HostIndex(Name);
+    Result.Name := Member;
+    ParseArguments(Result);
+  end
+  else if FindBuiltin(Name, Builtin, MinArgs, MaxArgs) then
+  begin
+    Result := NewNode(nkCallBuiltin);
+    Result.Slot := Ord(Builtin);
+    ParseArguments(Result);
+    if (Result.Items.Count < MinArgs) or (Result.Items.Count > MaxArgs) then
+      Fail(Row, Col, Name + ': numero di argomenti sbagliato');
+    if (Builtin = bfInc) or (Builtin = bfDec) or (Builtin = bfSetLength) then
+      if not IsAssignable(Result.Items[0]) then
+        Fail(Row, Col, Name + ': il primo argomento dev''essere una variabile');
+  end
+  else if (FHost.Functions <> nil) and FHost.Functions.HasMember(Name) then
+  begin
+    Result := NewNode(nkHostFunction);
+    Result.Name := Name;
+    ParseArguments(Result);
+  end
+  else
+  begin
+    Fail(Row, Col, 'identificatore sconosciuto: ' + Name);
+    Result := nil;
+  end;
+  Result.Row := Row;
+  Result.Col := Col;
+  while IsSymbol('[') or IsSymbol('.') do
+  begin
+    if IsSymbol('[') then
+    begin
+      Outer := NewNode(nkIndex);
+      Advance();
+      Outer.First := Result;
+      Outer.Second := ParseExpression();
+      ExpectSymbol(']');
+    end
+    else
+    begin
+      Advance();
+      if FToken.Kind <> tokIdentifier then
+        FailHere('atteso il nome di un membro');
+      Outer := NewNode(nkHostCall);
+      Outer.First := Result;
+      Outer.Name := FToken.Text;
+      Advance();
+      ParseArguments(Outer);
+    end;
+    Result := Outer;
+  end;
+end;
+
+function TCompiler.ParseFactor: TPspNode;
+begin
+  Inc(FNesting);
+  if FNesting > MaxSourceNesting then
+    FailHere('espressione troppo annidata');
+  if FToken.Kind = tokInteger then
+  begin
+    Result := NewNode(nkConst);
+    Result.Value := PspInteger(FToken.IntValue);
+    Advance();
+  end
+  else if FToken.Kind = tokFloat then
+  begin
+    Result := NewNode(nkConst);
+    Result.Value := PspFloat(FToken.FloatValue);
+    Advance();
+  end
+  else if FToken.Kind = tokString then
+  begin
+    Result := NewNode(nkConst);
+    Result.Value := PspText(FToken.Text);
+    Advance();
+  end
+  else if IsSymbol('(') then
+  begin
+    Advance();
+    Result := ParseExpression();
+    ExpectSymbol(')');
+  end
+  else if IsWord('not') then
+  begin
+    Result := NewNode(nkUnary);
+    Result.Operation := opNot;
+    Advance();
+    Result.First := ParseFactor();
+  end
+  else if IsSymbol('-') then
+  begin
+    Result := NewNode(nkUnary);
+    Result.Operation := opNegate;
+    Advance();
+    Result.First := ParseFactor();
+  end
+  else if IsSymbol('+') then
+  begin
+    Advance();
+    Result := ParseFactor();
+  end
+  else if IsWord('true') or IsWord('false') then
+  begin
+    Result := NewNode(nkConst);
+    Result.Value := PspBoolean(IsWord('true'));
+    Advance();
+  end
+  else if IsSymbol('[') then
+  begin
+    FailHere('gli insiemi non ci sono in questa versione');
+    Result := nil;
+  end
+  else if (FToken.Kind = tokIdentifier) and not IsReserved(FToken.Text) then
+    Result := ParseDesignator(False)
+  else
+  begin
+    FailHere('attesa un''espressione, trovato ' + TokenText(FToken));
+    Result := nil;
+  end;
+  Dec(FNesting);
+end;
+
+function TCompiler.ParseTerm: TPspNode;
+var
+  Outer: TPspNode;
+  Found: Boolean;
+  Operation: TPspOperation;
+begin
+  Result := ParseFactor();
+  while True do
+  begin
+    Found := True;
+    Operation := opMultiply;
+    if IsSymbol('*') then
+      Operation := opMultiply
+    else if IsSymbol('/') then
+      Operation := opDivide
+    else if IsWord('div') then
+      Operation := opIntDivide
+    else if IsWord('mod') then
+      Operation := opModulo
+    else if IsWord('and') then
+      Operation := opAnd
+    else if IsWord('shl') then
+      Operation := opShiftLeft
+    else if IsWord('shr') then
+      Operation := opShiftRight
+    else
+      Found := False;
+    if not Found then
+      Break;
+    Outer := NewNode(nkBinary);
+    Outer.Operation := Operation;
+    Advance();
+    Outer.First := Result;
+    Outer.Second := ParseFactor();
+    Result := Outer;
+  end;
+end;
+
+function TCompiler.ParseSimple: TPspNode;
+var
+  Outer: TPspNode;
+  Found: Boolean;
+  Operation: TPspOperation;
+begin
+  Result := ParseTerm();
+  while True do
+  begin
+    Found := True;
+    Operation := opAdd;
+    if IsSymbol('+') then
+      Operation := opAdd
+    else if IsSymbol('-') then
+      Operation := opSubtract
+    else if IsWord('or') then
+      Operation := opOr
+    else if IsWord('xor') then
+      Operation := opXor
+    else
+      Found := False;
+    if not Found then
+      Break;
+    Outer := NewNode(nkBinary);
+    Outer.Operation := Operation;
+    Advance();
+    Outer.First := Result;
+    Outer.Second := ParseTerm();
+    Result := Outer;
+  end;
+end;
+
+function TCompiler.ParseExpression: TPspNode;
+var
+  Outer: TPspNode;
+  Found: Boolean;
+  Operation: TPspOperation;
+begin
+  Inc(FNesting);
+  if FNesting > MaxSourceNesting then
+    FailHere('espressione troppo annidata');
+  Result := ParseSimple();
+  while True do
+  begin
+    Found := True;
+    Operation := opEqual;
+    if IsSymbol('=') then
+      Operation := opEqual
+    else if IsSymbol('<>') then
+      Operation := opNotEqual
+    else if IsSymbol('<') then
+      Operation := opLess
+    else if IsSymbol('<=') then
+      Operation := opLessEqual
+    else if IsSymbol('>') then
+      Operation := opGreater
+    else if IsSymbol('>=') then
+      Operation := opGreaterEqual
+    else
+      Found := False;
+    if not Found then
+      Break;
+    Outer := NewNode(nkBinary);
+    Outer.Operation := Operation;
+    Advance();
+    Outer.First := Result;
+    Outer.Second := ParseSimple();
+    Result := Outer;
+  end;
+  Dec(FNesting);
+end;
+
+function TCompiler.ParseStatementList: TPspNode;
+begin
+  Result := NewNode(nkBlock);
+  Result.Items := TList<TPspNode>.Create();
+  while True do
+  begin
+    Result.Items.Add(ParseStatement());
+    if IsSymbol(';') then
+      Advance()
+    else
+      Break;
+  end;
+end;
+
+function TCompiler.ParseCompound: TPspNode;
+begin
+  ExpectWord('begin');
+  Result := ParseStatementList();
+  if not IsWord('end') then
+    FailHere('atteso «;» oppure «end», trovato ' + TokenText(FToken));
+  Advance();
+end;
+
+function TCompiler.ParseFor: TPspNode;
+begin
+  Result := NewNode(nkFor);
+  Advance();
+  Result.First := ParseDesignator(False);
+  if not ((Result.First.Kind = nkGlobal) or (Result.First.Kind = nkLocal)) or Result.First.ReadOnly then
+    Fail(Result.First.Row, Result.First.Col, 'il contatore di un «for» dev''essere una variabile');
+  ExpectSymbol(':=');
+  Result.Second := ParseExpression();
+  if IsWord('downto') then
+    Result.Descending := True
+  else if not IsWord('to') then
+    FailHere('atteso «to» oppure «downto», trovato ' + TokenText(FToken));
+  Advance();
+  Result.Third := ParseExpression();
+  ExpectWord('do');
+  Inc(FLoopDepth);
+  Result.Fourth := ParseStatement();
+  Dec(FLoopDepth);
+end;
+
+function TCompiler.ParseCase: TPspNode;
+var
+  Arm, Mark, Range: TPspNode;
+begin
+  Result := NewNode(nkCase);
+  Result.Items := TList<TPspNode>.Create();
+  Advance();
+  Result.First := ParseExpression();
+  ExpectWord('of');
+  while not (IsWord('end') or IsWord('else')) do
+  begin
+    Arm := NewNode(nkCaseArm);
+    Arm.Items := TList<TPspNode>.Create();
+    repeat
+      if Arm.Items.Count > 0 then
+        Advance();
+      Mark := ParseExpression();
+      if IsSymbol('..') then
+      begin
+        Range := NewNode(nkRange);
+        Advance();
+        Range.First := Mark;
+        Range.Second := ParseExpression();
+        Mark := Range;
+      end;
+      Arm.Items.Add(Mark);
+    until not IsSymbol(',');
+    ExpectSymbol(':');
+    Arm.First := ParseStatement();
+    Result.Items.Add(Arm);
+    if IsSymbol(';') then
+      Advance()
+    else if not (IsWord('end') or IsWord('else')) then
+      FailHere('atteso «;» oppure «end», trovato ' + TokenText(FToken));
+  end;
+  if IsWord('else') then
+  begin
+    Advance();
+    Result.Second := ParseStatementList();
+  end;
+  ExpectWord('end');
+end;
+
+function TCompiler.ParseTry: TPspNode;
+begin
+  Result := NewNode(nkTryExcept);
+  Advance();
+  Result.First := ParseStatementList();
+  if IsWord('finally') then
+    Result.Kind := nkTryFinally
+  else if not IsWord('except') then
+    FailHere('atteso «except» oppure «finally», trovato ' + TokenText(FToken));
+  Advance();
+  if IsWord('on') then
+    FailHere('«on … do» non c''è in questa versione: scrivi le istruzioni subito dopo «except»');
+  Result.Second := ParseStatementList();
+  ExpectWord('end');
+end;
+
+function TCompiler.ParseStatement: TPspNode;
+var
+  Target: TPspNode;
+begin
+  Inc(FNesting);
+  if FNesting > MaxSourceNesting then
+    FailHere('istruzioni troppo annidate');
+  if IsWord('begin') then
+    Result := ParseCompound()
+  else if IsWord('if') then
+  begin
+    Result := NewNode(nkIf);
+    Advance();
+    Result.First := ParseExpression();
+    ExpectWord('then');
+    Result.Second := ParseStatement();
+    if IsWord('else') then
+    begin
+      Advance();
+      Result.Third := ParseStatement();
+    end;
+  end
+  else if IsWord('while') then
+  begin
+    Result := NewNode(nkWhile);
+    Advance();
+    Result.First := ParseExpression();
+    ExpectWord('do');
+    Inc(FLoopDepth);
+    Result.Second := ParseStatement();
+    Dec(FLoopDepth);
+  end
+  else if IsWord('repeat') then
+  begin
+    Result := NewNode(nkRepeat);
+    Advance();
+    Inc(FLoopDepth);
+    Result.First := ParseStatementList();
+    Dec(FLoopDepth);
+    ExpectWord('until');
+    Result.Second := ParseExpression();
+  end
+  else if IsWord('for') then
+    Result := ParseFor()
+  else if IsWord('case') then
+    Result := ParseCase()
+  else if IsWord('try') then
+    Result := ParseTry()
+  else if IsWord('exit') then
+  begin
+    Result := NewNode(nkExit);
+    Advance();
+  end
+  else if IsWord('break') or IsWord('continue') then
+  begin
+    if FLoopDepth = 0 then
+      FailHere('«' + FToken.Text + '» fuori da un ciclo');
+    if IsWord('break') then
+      Result := NewNode(nkBreak)
+    else
+      Result := NewNode(nkContinue);
+    Advance();
+  end
+  else if IsWord('raise') or IsWord('with') or IsWord('type') then
+  begin
+    FailHere('«' + FToken.Text + '» non c''è in questa versione');
+    Result := nil;
+  end
+  else if (FToken.Kind = tokIdentifier) and not IsReserved(FToken.Text) then
+  begin
+    Target := ParseDesignator(True);
+    if IsSymbol(':=') then
+    begin
+      if not IsAssignable(Target) then
+        Fail(Target.Row, Target.Col, 'qui non si può assegnare un valore');
+      Result := NewNode(nkAssign);
+      Result.Row := Target.Row;
+      Result.Col := Target.Col;
+      Advance();
+      Result.First := Target;
+      Result.Second := ParseExpression();
+    end
+    else
+    begin
+      if not ((Target.Kind = nkCallRoutine) or (Target.Kind = nkCallBuiltin)
+        or (Target.Kind = nkHostCall) or (Target.Kind = nkHostFunction)) then
+        FailHere('atteso «:=», trovato ' + TokenText(FToken));
+      Result := NewNode(nkCallStatement);
+      Result.Row := Target.Row;
+      Result.Col := Target.Col;
+      Result.First := Target;
+    end;
+  end
+  else
+    Result := NewNode(nkEmpty);
+  Dec(FNesting);
+end;
+
+function TCompiler.Compile: TPspCode;
+var
+  Index: Int;
+begin
+  Advance();
+  FCode.Initialisers := NewNode(nkBlock);
+  FCode.Initialisers.Items := TList<TPspNode>.Create();
+  while not IsWord('begin') do
+  begin
+    if IsWord('var') then
+      ParseVarSection()
+    else if IsWord('const') then
+      ParseConstSection()
+    else if IsWord('procedure') or IsWord('function') then
+      ParseRoutine()
+    else if IsWord('type') then
+      FailHere('le dichiarazioni «type» non ci sono ancora in questa versione')
+    else
+      FailHere('atteso «begin», trovato ' + TokenText(FToken));
+  end;
+  FCode.Main := ParseCompound();
+  ExpectSymbol('.');
+  if FToken.Kind <> tokEnd then
+    FailHere('testo dopo la fine del programma');
+  for Index := 0 to FCode.Routines.Count - 1 do
+    if FCode.Routines[Index].Body = nil then
+      Fail(FCode.Routines[Index].Row, FCode.Routines[Index].Col,
+        'dichiarata «forward» ma mai scritta: ' + FCode.Routines[Index].Name);
+  Result := FCode;
+end;
+
+function PspCompile(const Source: string; Host: TPspHost): TPspCode;
+var
+  Compiler: TCompiler;
+begin
+  Compiler := TCompiler.Create(Source, Host);
+  Result := Compiler.Compile();
+end;
+
+{ ------------------------------------------------------------------ esecuzione }
+
+constructor TPspExecution.Create(ACode: TPspCode; AHost: TPspHost);
+begin
+  inherited Create();
+  FCode := ACode;
+  FHost := AHost;
+  FHostObjects := TList<TPspHostObject>.Create();
+  FFrame := nil;
+  FSignal := sgNone;
+  FSteps := 0;
+  FCallDepth := 0;
+  FNesting := 0;
+  FRow := 0;
+  FCol := 0;
+  Output := TStringBuilder.Create();
+  MaxSteps := PspDefaultMaxSteps;
+  MaxOutput := PspDefaultMaxOutput;
+  MaxCallDepth := PspDefaultMaxCallDepth;
+  MaxNesting := PspDefaultMaxNesting;
+end;
+
+procedure TPspExecution.Fail(Node: TPspNode; const Msg: string);
+begin
+  if Node <> nil then
+    raise EPspScriptError.CreateAt(sekRuntime, Node.Row, Node.Col, Msg);
+  raise EPspScriptError.CreateAt(sekRuntime, FRow, FCol, Msg);
+end;
+
+procedure TPspExecution.Limit(const Msg: string);
+begin
+  raise EPspScriptError.CreateAt(sekLimit, FRow, FCol, Msg);
+end;
+
+procedure TPspExecution.Emit(const Text: string);
+begin
+  if FSignal = sgStop then
+    Exit;
+  if Output.Length + Length(Text) > MaxOutput then
+    Limit('la pagina produce troppo testo (limite ' + IntToStr(MaxOutput) + ' byte)');
+  Output.Append(Text);
+end;
+
+procedure TPspExecution.Stop;
+begin
+  FSignal := sgStop;
+end;
+
+function TPspExecution.Stopped: Boolean;
+begin
+  Result := FSignal = sgStop;
+end;
+
+procedure TPspExecution.Tick(Node: TPspNode);
+begin
+  Inc(FSteps);
+  FRow := Node.Row;
+  FCol := Node.Col;
+  if FSteps > MaxSteps then
+    Limit('la pagina esegue troppe istruzioni (limite ' + IntToStr(MaxSteps) + ')');
+end;
+
+function TPspExecution.DefaultValue(Wanted: TPspType): TPspValue;
+var
+  Fresh: TPspArray;
+begin
+  if Wanted = nil then
+    Exit(PspNone());
+  case Wanted.Kind of
+    tyInteger: Result := PspInteger(0);
+    tyFloat: Result := PspFloat(0.0);
+    tyString: Result := PspText('');
+    tyChar: Result := PspText(Chr(0));
+    tyBoolean: Result := PspBoolean(False);
+    tyArray:
+      begin
+        Fresh := TPspArray.Create();
+        Fresh.ElementType := Wanted.Element;
+        SetLength(Fresh.Items, 0);
+        Result := PspNone();
+        Result.Kind := vkArray;
+        Result.Ref := Fresh;
+      end;
+  else
+    Result := PspObject(nil);
+  end;
+end;
+
+function TPspExecution.Coerce(const Value: TPspValue; Wanted: TPspType; Node: TPspNode): TPspValue;
+var
+  Fits: Boolean;
+begin
+  if Wanted = nil then
+    Exit(Value);
+  Fits := False;
+  case Wanted.Kind of
+    tyInteger: Fits := Value.Kind = vkInteger;
+    tyFloat:
+      begin
+        if Value.Kind = vkInteger then
+          Exit(PspFloat(IntegerToFloat(Value.IntValue)));
+        Fits := Value.Kind = vkFloat;
+      end;
+    tyString: Fits := Value.Kind = vkString;
+    tyChar: Fits := (Value.Kind = vkString) and (Length(Value.Text) = 1);
+    tyBoolean: Fits := Value.Kind = vkBoolean;
+    tyArray: Fits := Value.Kind = vkArray;
+    tyObject: Fits := Value.Kind = vkObject;
+  end;
+  if not Fits then
+    Fail(Node, 'tipo non compatibile: atteso ' + TypeName(Wanted) + ', trovato ' + KindName(Value.Kind));
+  Result := Value;
+end;
+
+function TPspExecution.Truth(Node: TPspNode): Boolean;
+var
+  Value: TPspValue;
+begin
+  Value := Evaluate(Node);
+  if Value.Kind <> vkBoolean then
+    Fail(Node, 'atteso un booleano, trovato ' + KindName(Value.Kind));
+  Result := Value.IntValue <> 0;
+end;
+
+function TPspExecution.IntegerOf(Node: TPspNode): Int64;
+var
+  Value: TPspValue;
+begin
+  Value := Evaluate(Node);
+  if Value.Kind <> vkInteger then
+    Fail(Node, 'atteso un intero, trovato ' + KindName(Value.Kind));
+  Result := Value.IntValue;
+end;
+
+function TPspExecution.TextOf(Node: TPspNode): string;
+var
+  Value: TPspValue;
+begin
+  Value := Evaluate(Node);
+  if Value.Kind <> vkString then
+    Fail(Node, 'attesa una stringa, trovato ' + KindName(Value.Kind));
+  Result := Value.Text;
+end;
+
+function IsNumber(const Value: TPspValue): Boolean;
+begin
+  Result := (Value.Kind = vkInteger) or (Value.Kind = vkFloat);
+end;
+
+function AsFloat(const Value: TPspValue): Float64;
+begin
+  if Value.Kind = vkInteger then
+    Result := IntegerToFloat(Value.IntValue)
+  else
+    Result := Value.FloatValue;
+end;
+
+{ -1, 0 o 1: numeri fra loro, stringhe fra loro (byte per byte), booleani fra loro. }
+function TPspExecution.Compare(const Left, Right: TPspValue; Node: TPspNode): Int;
+var
+  LeftNumber, RightNumber: Float64;
+begin
+  Result := 0;
+  if (Left.Kind = vkInteger) and (Right.Kind = vkInteger) then
+  begin
+    if Left.IntValue < Right.IntValue then
+      Result := -1
+    else if Left.IntValue > Right.IntValue then
+      Result := 1;
+  end
+  else if IsNumber(Left) and IsNumber(Right) then
+  begin
+    LeftNumber := AsFloat(Left);
+    RightNumber := AsFloat(Right);
+    if LeftNumber < RightNumber then
+      Result := -1
+    else if LeftNumber > RightNumber then
+      Result := 1;
+  end
+  else if (Left.Kind = vkString) and (Right.Kind = vkString) then
+  begin
+    if Left.Text < Right.Text then
+      Result := -1
+    else if Left.Text > Right.Text then
+      Result := 1;
+  end
+  else if (Left.Kind = vkBoolean) and (Right.Kind = vkBoolean) then
+  begin
+    if Left.IntValue < Right.IntValue then
+      Result := -1
+    else if Left.IntValue > Right.IntValue then
+      Result := 1;
+  end
+  else
+    Fail(Node, 'confronto fra ' + KindName(Left.Kind) + ' e ' + KindName(Right.Kind));
+end;
+
+function TPspExecution.EvaluateBinary(Node: TPspNode): TPspValue;
+var
+  Left, Right: TPspValue;
+  BothIntegers, BothBooleans: Boolean;
+  Order: Int;
+begin
+  Left := Evaluate(Node.First);
+  Right := Evaluate(Node.Second);
+  BothIntegers := (Left.Kind = vkInteger) and (Right.Kind = vkInteger);
+  BothBooleans := (Left.Kind = vkBoolean) and (Right.Kind = vkBoolean);
+  Result := PspNone();
+  case Node.Operation of
+    opAdd:
+      if BothIntegers then
+        Result := PspInteger(Left.IntValue + Right.IntValue)
+      else if (Left.Kind = vkString) and (Right.Kind = vkString) then
+        Result := PspText(Left.Text + Right.Text)
+      else if IsNumber(Left) and IsNumber(Right) then
+        Result := PspFloat(AsFloat(Left) + AsFloat(Right))
+      else
+        Fail(Node, 'non si possono sommare ' + KindName(Left.Kind) + ' e ' + KindName(Right.Kind));
+    opSubtract, opMultiply:
+      begin
+        if not (IsNumber(Left) and IsNumber(Right)) then
+          Fail(Node, 'operazione fra ' + KindName(Left.Kind) + ' e ' + KindName(Right.Kind));
+        if BothIntegers then
+        begin
+          if Node.Operation = opSubtract then
+            Result := PspInteger(Left.IntValue - Right.IntValue)
+          else
+            Result := PspInteger(Left.IntValue * Right.IntValue);
+        end
+        else if Node.Operation = opSubtract then
+          Result := PspFloat(AsFloat(Left) - AsFloat(Right))
+        else
+          Result := PspFloat(AsFloat(Left) * AsFloat(Right));
+      end;
+    opDivide:
+      begin
+        if not (IsNumber(Left) and IsNumber(Right)) then
+          Fail(Node, 'divisione fra ' + KindName(Left.Kind) + ' e ' + KindName(Right.Kind));
+        if AsFloat(Right) = 0.0 then
+          Fail(Node, 'divisione per zero');
+        Result := PspFloat(AsFloat(Left) / AsFloat(Right));
+      end;
+    opIntDivide, opModulo, opShiftLeft, opShiftRight:
+      begin
+        if not BothIntegers then
+          Fail(Node, 'servono due interi, trovati ' + KindName(Left.Kind) + ' e ' + KindName(Right.Kind));
+        if Node.Operation = opShiftLeft then
+          Result := PspInteger(Left.IntValue shl Right.IntValue)
+        else if Node.Operation = opShiftRight then
+          Result := PspInteger(Left.IntValue shr Right.IntValue)
+        else
+        begin
+          if Right.IntValue = 0 then
+            Fail(Node, 'divisione per zero');
+          if Node.Operation = opIntDivide then
+            Result := PspInteger(Left.IntValue div Right.IntValue)
+          else
+            Result := PspInteger(Left.IntValue mod Right.IntValue);
+        end;
+      end;
+    opAnd, opOr, opXor:
+      if BothBooleans then
+      begin
+        if Node.Operation = opAnd then
+          Result := PspBoolean((Left.IntValue <> 0) and (Right.IntValue <> 0))
+        else if Node.Operation = opOr then
+          Result := PspBoolean((Left.IntValue <> 0) or (Right.IntValue <> 0))
+        else
+          Result := PspBoolean(Left.IntValue <> Right.IntValue);
+      end
+      else if BothIntegers then
+      begin
+        if Node.Operation = opAnd then
+          Result := PspInteger(Left.IntValue and Right.IntValue)
+        else if Node.Operation = opOr then
+          Result := PspInteger(Left.IntValue or Right.IntValue)
+        else
+          Result := PspInteger(Left.IntValue xor Right.IntValue);
+      end
+      else
+        Fail(Node, 'servono due booleani o due interi, trovati ' + KindName(Left.Kind) + ' e '
+          + KindName(Right.Kind));
+  else
+    begin
+      Order := Compare(Left, Right, Node);
+      case Node.Operation of
+        opEqual: Result := PspBoolean(Order = 0);
+        opNotEqual: Result := PspBoolean(Order <> 0);
+        opLess: Result := PspBoolean(Order < 0);
+        opLessEqual: Result := PspBoolean(Order <= 0);
+        opGreater: Result := PspBoolean(Order > 0);
+      else
+        Result := PspBoolean(Order >= 0);
+      end;
+    end;
+  end;
+end;
+
+function TPspExecution.EvaluateUnary(Node: TPspNode): TPspValue;
+var
+  Operand: TPspValue;
+begin
+  Operand := Evaluate(Node.First);
+  Result := PspNone();
+  if Node.Operation = opNot then
+  begin
+    if Operand.Kind = vkBoolean then
+      Result := PspBoolean(Operand.IntValue = 0)
+    else if Operand.Kind = vkInteger then
+      Result := PspInteger(not Operand.IntValue)
+    else
+      Fail(Node, '«not» vuole un booleano o un intero, trovato ' + KindName(Operand.Kind));
+  end
+  else if Operand.Kind = vkInteger then
+    Result := PspInteger(-Operand.IntValue)
+  else if Operand.Kind = vkFloat then
+    Result := PspFloat(-Operand.FloatValue)
+  else
+    Fail(Node, 'il segno meno vuole un numero, trovato ' + KindName(Operand.Kind));
+end;
+
+function TPspExecution.EvaluateIndex(Node: TPspNode): TPspValue;
+var
+  Base: TPspValue;
+  Position: Int64;
+  Elements: TPspArray;
+begin
+  Base := Evaluate(Node.First);
+  Position := IntegerOf(Node.Second);
+  Result := PspNone();
+  if Base.Kind = vkString then
+  begin
+    if (Position < 1) or (Position > Length(Base.Text)) then
+      Fail(Node, 'posizione ' + IntToStr(Position) + ' fuori dalla stringa (lunga '
+        + IntToStr(Length(Base.Text)) + ')');
+    Result := PspText(Copy(Base.Text, Int(Position) - 1, 1));
+  end
+  else if Base.Kind = vkArray then
+  begin
+    Elements := TPspArray(Base.Ref);
+    if (Position < 0) or (Position >= Length(Elements.Items)) then
+      Fail(Node, 'indice ' + IntToStr(Position) + ' fuori dall''array (lungo '
+        + IntToStr(Length(Elements.Items)) + ')');
+    Result := Elements.Items[Int(Position)];
+  end
+  else
+    Fail(Node, 'le parentesi quadre vogliono una stringa o un array, trovato ' + KindName(Base.Kind));
+end;
+
+function TPspExecution.CallRoutine(Node: TPspNode): TPspValue;
+var
+  Routine: TPspRoutine;
+  Fresh, Saved: TPspFrame;
+  Index: Int;
+begin
+  Routine := FCode.Routines[Node.Slot];
+  if FSignal = sgStop then
+    Exit(DefaultValue(Routine.SlotTypes[0]));
+  if FCallDepth >= MaxCallDepth then
+    Limit('troppe chiamate una dentro l''altra (limite ' + IntToStr(MaxCallDepth) + ')');
+  Fresh := TPspFrame.Create();
+  SetLength(Fresh.Slots, Routine.SlotTypes.Count);
+  for Index := 0 to Routine.SlotTypes.Count - 1 do
+    Fresh.Slots[Index] := DefaultValue(Routine.SlotTypes[Index]);
+  for Index := 0 to Routine.ParamCount - 1 do
+    Fresh.Slots[Index + 1] := Coerce(Evaluate(Node.Items[Index]), Routine.SlotTypes[Index + 1],
+      Node.Items[Index]);
+  Saved := FFrame;
+  FFrame := Fresh;
+  Inc(FCallDepth);
+  Execute(Routine.Body);
+  if FSignal = sgExit then
+    FSignal := sgNone;
+  FFrame := Saved;
+  Dec(FCallDepth);
+  for Index := 0 to Routine.ParamCount - 1 do
+    if Routine.ByReference[Index] then
+      Store(Node.Items[Index], Fresh.Slots[Index + 1]);
+  Result := Fresh.Slots[0];
+end;
+
+function TrimBlanks(const Text: string): string;
+var
+  First, Last: Int;
+begin
+  First := 0;
+  Last := Length(Text) - 1;
+  while (First <= Last) and (Text[First] <= 32) do
+    Inc(First);
+  while (Last >= First) and (Text[Last] <= 32) do
+    Dec(Last);
+  Result := Copy(Text, First, Last - First + 1);
+end;
+
+function TPspExecution.CallBuiltin(Node: TPspNode): TPspValue;
+var
+  Builtin: TPspBuiltin;
+  Value, Second: TPspValue;
+  Number, Amount: Int64;
+  RealNumber: Float64;
+  Text, Wanted: string;
+  Elements: TPspArray;
+  Before, Index: Int;
+begin
+  Builtin := TPspBuiltin(Node.Slot);
+  Result := PspNone();
+  case Builtin of
+    bfWrite:
+      begin
+        Value := Evaluate(Node.Items[0]);
+        if (Value.Kind = vkObject) or (Value.Kind = vkArray) or (Value.Kind = vkNone) then
+          Fail(Node, 'Write non sa scrivere: ' + KindName(Value.Kind));
+        Emit(PspValueText(Value));
+      end;
+    bfIntToStr: Result := PspText(IntToStr(IntegerOf(Node.Items[0])));
+    bfStrToInt:
+      begin
+        Text := TextOf(Node.Items[0]);
+        if not PspParseInteger(Text, Number) then
+          Fail(Node, '«' + Text + '» non è un numero intero');
+        Result := PspInteger(Number);
+      end;
+    bfStrToIntDef:
+      begin
+        Text := TextOf(Node.Items[0]);
+        Amount := IntegerOf(Node.Items[1]);
+        if PspParseInteger(Text, Number) then
+          Result := PspInteger(Number)
+        else
+          Result := PspInteger(Amount);
+      end;
+    bfFloatToStr:
+      begin
+        Value := Evaluate(Node.Items[0]);
+        if not IsNumber(Value) then
+          Fail(Node, 'FloatToStr vuole un numero, trovato ' + KindName(Value.Kind));
+        Result := PspText(PspFloatText(AsFloat(Value)));
+      end;
+    bfStrToFloat:
+      begin
+        Text := TextOf(Node.Items[0]);
+        if not PspParseFloat(Text, RealNumber) then
+          Fail(Node, '«' + Text + '» non è un numero');
+        Result := PspFloat(RealNumber);
+      end;
+    bfLength:
+      begin
+        Value := Evaluate(Node.Items[0]);
+        if Value.Kind = vkString then
+          Result := PspInteger(Length(Value.Text))
+        else if Value.Kind = vkArray then
+          Result := PspInteger(Length(TPspArray(Value.Ref).Items))
+        else
+          Fail(Node, 'Length vuole una stringa o un array, trovato ' + KindName(Value.Kind));
+      end;
+    bfCopy:
+      begin
+        Text := TextOf(Node.Items[0]);
+        Number := IntegerOf(Node.Items[1]);
+        Amount := IntegerOf(Node.Items[2]);
+        if Number < 1 then
+          Number := 1;
+        if (Amount <= 0) or (Number > Length(Text)) then
+          Result := PspText('')
+        else
+        begin
+          if Amount > Length(Text) then
+            Amount := Length(Text);
+          Result := PspText(Copy(Text, Int(Number) - 1, Int(Amount)));
+        end;
+      end;
+    bfPos:
+      begin
+        Wanted := TextOf(Node.Items[0]);
+        Text := TextOf(Node.Items[1]);
+        if Wanted = '' then
+          Result := PspInteger(0)
+        else
+          Result := PspInteger(Pos(Wanted, Text) + 1);
+      end;
+    bfTrim: Result := PspText(TrimBlanks(TextOf(Node.Items[0])));
+    bfUpperCase: Result := PspText(UpperCase(TextOf(Node.Items[0])));
+    bfLowerCase: Result := PspText(LowerCase(TextOf(Node.Items[0])));
+    bfInc, bfDec:
+      begin
+        Number := IntegerOf(Node.Items[0]);
+        Amount := 1;
+        if Node.Items.Count > 1 then
+          Amount := IntegerOf(Node.Items[1]);
+        if Builtin = bfInc then
+          Store(Node.Items[0], PspInteger(Number + Amount))
+        else
+          Store(Node.Items[0], PspInteger(Number - Amount));
+      end;
+    bfChr:
+      begin
+        Number := IntegerOf(Node.Items[0]);
+        if (Number < 0) or (Number > 255) then
+          Fail(Node, 'Chr vuole un numero fra 0 e 255');
+        Result := PspText(Chr(Int(Number)));
+      end;
+    bfOrd:
+      begin
+        Value := Evaluate(Node.Items[0]);
+        if (Value.Kind = vkString) and (Length(Value.Text) = 1) then
+          Result := PspInteger(Value.Text[0])
+        else if (Value.Kind = vkInteger) or (Value.Kind = vkBoolean) then
+          Result := PspInteger(Value.IntValue)
+        else
+          Fail(Node, 'Ord vuole un carattere');
+      end;
+    bfAbs:
+      begin
+        Value := Evaluate(Node.Items[0]);
+        if Value.Kind = vkInteger then
+          Result := PspInteger(Abs(Value.IntValue))
+        else if Value.Kind = vkFloat then
+          Result := PspFloat(Abs(Value.FloatValue))
+        else
+          Fail(Node, 'Abs vuole un numero, trovato ' + KindName(Value.Kind));
+      end;
+    bfRound, bfTrunc:
+      begin
+        Value := Evaluate(Node.Items[0]);
+        if not IsNumber(Value) then
+          Fail(Node, 'atteso un numero, trovato ' + KindName(Value.Kind));
+        if Value.Kind = vkInteger then
+          Result := Value
+        else if Builtin = bfRound then
+          Result := PspInteger(Round(Value.FloatValue))
+        else
+          Result := PspInteger(Trunc(Value.FloatValue));
+      end;
+    bfSetLength:
+      begin
+        Value := Evaluate(Node.Items[0]);
+        Amount := IntegerOf(Node.Items[1]);
+        if (Amount < 0) or (Amount > MaxOutput) then
+          Fail(Node, 'SetLength: lunghezza non valida: ' + IntToStr(Amount));
+        if Value.Kind = vkString then
+        begin
+          if Amount <= Length(Value.Text) then
+            Store(Node.Items[0], PspText(Copy(Value.Text, 0, Int(Amount))))
+          else
+            Store(Node.Items[0], PspText(Value.Text + DupeString(Chr(0), Int(Amount) - Length(Value.Text))));
+        end
+        else if Value.Kind = vkArray then
+        begin
+          Elements := TPspArray(Value.Ref);
+          Before := Length(Elements.Items);
+          SetLength(Elements.Items, Int(Amount));
+          for Index := Before to Int(Amount) - 1 do
+            Elements.Items[Index] := DefaultValue(Elements.ElementType);
+        end
+        else
+          Fail(Node, 'SetLength vuole una stringa o un array, trovato ' + KindName(Value.Kind));
+      end;
+    bfHigh, bfLow:
+      begin
+        Second := Evaluate(Node.Items[0]);
+        if Second.Kind <> vkArray then
+          Fail(Node, 'atteso un array, trovato ' + KindName(Second.Kind));
+        if Builtin = bfHigh then
+          Result := PspInteger(Length(TPspArray(Second.Ref).Items) - 1)
+        else
+          Result := PspInteger(0);
+      end;
+  end;
+end;
+
+function TPspExecution.CallHost(Node: TPspNode; Assigned: Boolean; const NewValue: TPspValue): TPspValue;
+var
+  Target: TPspHostObject;
+  Holder: TPspValue;
+  Args: TList<TPspValue>;
+  Index: Int;
+  Problem: string;
+begin
+  Target := nil;
+  if Node.Kind = nkHostFunction then
+    Target := FHost.Functions
+  else if Node.First <> nil then
+  begin
+    Holder := Evaluate(Node.First);
+    if (Holder.Kind <> vkObject) or (Holder.Ref = nil) then
+      Fail(Node, 'il punto vuole un oggetto, trovato ' + KindName(Holder.Kind));
+    Target := TPspHostObject(Holder.Ref);
+  end
+  else
+    Target := FHostObjects[Node.Slot];
+  if Target = nil then
+    Fail(Node, 'oggetto non disponibile');
+  Args := TList<TPspValue>.Create();
+  for Index := 0 to Node.Items.Count - 1 do
+    Args.Add(Evaluate(Node.Items[Index]));
+  if Assigned then
+    Args.Add(NewValue);
+  Problem := '';
+  Result := PspNone();
+  try
+    Result := Target.Invoke(Node.Name, Args, Assigned);
+  except
+    on E: EPspScriptError do
+      raise;
+    on E: Exception do
+      Problem := E.Message;
+  end;
+  if Problem <> '' then
+    Fail(Node, Problem);
+end;
+
+procedure TPspExecution.Store(Target: TPspNode; const Value: TPspValue);
+var
+  Base: TPspValue;
+  Position: Int64;
+  Elements: TPspArray;
+begin
+  case Target.Kind of
+    nkGlobal: FGlobals[Target.Slot] := Coerce(Value, Target.ValueType, Target);
+    nkLocal: FFrame.Slots[Target.Slot] := Coerce(Value, Target.ValueType, Target);
+    nkIndex:
+      begin
+        Base := Evaluate(Target.First);
+        Position := IntegerOf(Target.Second);
+        if Base.Kind = vkArray then
+        begin
+          Elements := TPspArray(Base.Ref);
+          if (Position < 0) or (Position >= Length(Elements.Items)) then
+            Fail(Target, 'indice ' + IntToStr(Position) + ' fuori dall''array (lungo '
+              + IntToStr(Length(Elements.Items)) + ')');
+          Elements.Items[Int(Position)] := Coerce(Value, Elements.ElementType, Target);
+        end
+        else if Base.Kind = vkString then
+        begin
+          if (Position < 1) or (Position > Length(Base.Text)) then
+            Fail(Target, 'posizione ' + IntToStr(Position) + ' fuori dalla stringa (lunga '
+              + IntToStr(Length(Base.Text)) + ')');
+          if (Value.Kind <> vkString) or (Length(Value.Text) <> 1) then
+            Fail(Target, 'in una posizione di una stringa va un carattere');
+          Store(Target.First, PspText(Copy(Base.Text, 0, Int(Position) - 1) + Value.Text
+            + Copy(Base.Text, Int(Position), Length(Base.Text) - Int(Position))));
+        end
+        else
+          Fail(Target, 'le parentesi quadre vogliono una stringa o un array, trovato ' + KindName(Base.Kind));
+      end;
+    nkHostCall: CallHost(Target, True, Value);
+  else
+    Fail(Target, 'qui non si può assegnare un valore');
+  end;
+end;
+
+function TPspExecution.Evaluate(Node: TPspNode): TPspValue;
+begin
+  Inc(FNesting);
+  if FNesting > MaxNesting then
+    Limit('espressione o chiamate troppo annidate');
+  Result := EvaluateNode(Node);
+  Dec(FNesting);
+end;
+
+function TPspExecution.EvaluateNode(Node: TPspNode): TPspValue;
+begin
+  case Node.Kind of
+    nkConst: Result := Node.Value;
+    nkGlobal: Result := FGlobals[Node.Slot];
+    nkLocal: Result := FFrame.Slots[Node.Slot];
+    nkIndex: Result := EvaluateIndex(Node);
+    nkUnary: Result := EvaluateUnary(Node);
+    nkBinary: Result := EvaluateBinary(Node);
+    nkCallRoutine: Result := CallRoutine(Node);
+    nkCallBuiltin: Result := CallBuiltin(Node);
+    nkHostCall, nkHostFunction: Result := CallHost(Node, False, PspNone());
+  else
+    begin
+      Fail(Node, 'qui serve un valore');
+      Result := PspNone();
+    end;
+  end;
+end;
+
+{ Dopo il corpo di un ciclo: vero se il ciclo deve finire. }
+function TPspExecution.LoopEnds: Boolean;
+begin
+  Result := False;
+  if FSignal = sgBreak then
+  begin
+    FSignal := sgNone;
+    Result := True;
+  end
+  else if FSignal = sgContinue then
+    FSignal := sgNone
+  else if FSignal <> sgNone then
+    Result := True;
+end;
+
+procedure TPspExecution.ExecuteFor(Node: TPspNode);
+var
+  Current, Last: Int64;
+begin
+  Current := IntegerOf(Node.Second);
+  Last := IntegerOf(Node.Third);
+  while (Node.Descending and (Current >= Last)) or (not Node.Descending and (Current <= Last)) do
+  begin
+    Tick(Node);
+    Store(Node.First, PspInteger(Current));
+    Execute(Node.Fourth);
+    if LoopEnds() then
+      Break;
+    if Node.Descending then
+      Dec(Current)
+    else
+      Inc(Current);
+  end;
+end;
+
+procedure TPspExecution.ExecuteCase(Node: TPspNode);
+var
+  Selector: TPspValue;
+  Arm, Mark: TPspNode;
+  ArmIndex, MarkIndex: Int;
+  Matches: Boolean;
+begin
+  Selector := Evaluate(Node.First);
+  for ArmIndex := 0 to Node.Items.Count - 1 do
+  begin
+    Arm := Node.Items[ArmIndex];
+    for MarkIndex := 0 to Arm.Items.Count - 1 do
+    begin
+      Mark := Arm.Items[MarkIndex];
+      if Mark.Kind = nkRange then
+        Matches := (Compare(Selector, Evaluate(Mark.First), Mark) >= 0)
+          and (Compare(Selector, Evaluate(Mark.Second), Mark) <= 0)
+      else
+        Matches := Compare(Selector, Evaluate(Mark), Mark) = 0;
+      if Matches then
+      begin
+        Execute(Arm.First);
+        Exit;
+      end;
+    end;
+  end;
+  Execute(Node.Second);
+end;
+
+{ «except» prende gli errori dello script e dell'ospite, non il superamento di un limite. }
+procedure TPspExecution.ExecuteTryExcept(Node: TPspNode);
+var
+  SavedFrame: TPspFrame;
+  SavedDepth, SavedNesting: Int;
+  Caught: Boolean;
+begin
+  SavedFrame := FFrame;
+  SavedDepth := FCallDepth;
+  SavedNesting := FNesting;
+  Caught := False;
+  try
+    Execute(Node.First);
+  except
+    on E: EPspScriptError do
+    begin
+      if E.Kind <> sekRuntime then
+        raise;
+      Caught := True;
+    end;
+  end;
+  if Caught then
+  begin
+    FFrame := SavedFrame;
+    FCallDepth := SavedDepth;
+    FNesting := SavedNesting;
+    FSignal := sgNone;
+    Execute(Node.Second);
+  end;
+end;
+
+procedure TPspExecution.Execute(Node: TPspNode);
+begin
+  if (Node = nil) or (FSignal <> sgNone) then
+    Exit;
+  Inc(FNesting);
+  if FNesting > MaxNesting then
+    Limit('istruzioni o chiamate troppo annidate');
+  Tick(Node);
+  ExecuteNode(Node);
+  Dec(FNesting);
+end;
+
+procedure TPspExecution.ExecuteNode(Node: TPspNode);
+var
+  Index: Int;
+  Pending: TPspSignal;
+  SavedFrame: TPspFrame;
+  SavedDepth, SavedNesting: Int;
+begin
+  case Node.Kind of
+    nkBlock:
+      for Index := 0 to Node.Items.Count - 1 do
+      begin
+        Execute(Node.Items[Index]);
+        if FSignal <> sgNone then
+          Break;
+      end;
+    nkAssign: Store(Node.First, Evaluate(Node.Second));
+    nkCallStatement: Evaluate(Node.First);
+    nkIf:
+      if Truth(Node.First) then
+        Execute(Node.Second)
+      else
+        Execute(Node.Third);
+    nkWhile:
+      while Truth(Node.First) do
+      begin
+        Tick(Node);
+        Execute(Node.Second);
+        if LoopEnds() then
+          Break;
+      end;
+    nkRepeat:
+      while True do
+      begin
+        Tick(Node);
+        Execute(Node.First);
+        if LoopEnds() then
+          Break;
+        if Truth(Node.Second) then
+          Break;
+      end;
+    nkFor: ExecuteFor(Node);
+    nkCase: ExecuteCase(Node);
+    nkTryExcept: ExecuteTryExcept(Node);
+    nkTryFinally:
+      begin
+        SavedFrame := FFrame;
+        SavedDepth := FCallDepth;
+        SavedNesting := FNesting;
+        try
+          Execute(Node.First);
+        finally
+          FFrame := SavedFrame;
+          FCallDepth := SavedDepth;
+          FNesting := SavedNesting;
+          Pending := FSignal;
+          if Pending <> sgStop then
+          begin
+            FSignal := sgNone;
+            Execute(Node.Second);
+            if FSignal = sgNone then
+              FSignal := Pending;
+          end;
+        end;
+      end;
+    nkExit: FSignal := sgExit;
+    nkBreak: FSignal := sgBreak;
+    nkContinue: FSignal := sgContinue;
+  end;
+end;
+
+procedure TPspExecution.Run;
+var
+  Index: Int;
+  Found: TPspHostObject;
+begin
+  SetLength(FGlobals, FCode.GlobalTypes.Count);
+  for Index := 0 to FCode.GlobalTypes.Count - 1 do
+    FGlobals[Index] := DefaultValue(FCode.GlobalTypes[Index]);
+  FHostObjects.Clear();
+  for Index := 0 to FCode.HostNames.Count - 1 do
+  begin
+    Found := FHost.Find(FCode.HostNames[Index]);
+    if Found = nil then
+      raise EPspScriptError.CreateAt(sekRuntime, 0, 0, 'oggetto non disponibile: ' + FCode.HostNames[Index]);
+    FHostObjects.Add(Found);
+  end;
+  Execute(FCode.Initialisers);
+  Execute(FCode.Main);
+  if FSignal = sgExit then
+    FSignal := sgNone;
+end;
+
+end.

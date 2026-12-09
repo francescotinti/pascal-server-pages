@@ -6,7 +6,8 @@ uses
   Password.Tests,
   Translate.Tests,
   Paths.Tests,
-  RateLimit.Tests;
+  RateLimit.Tests,
+  Script.Tests;
 
 begin
   Halt(RunAll());
