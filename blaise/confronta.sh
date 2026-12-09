@@ -64,7 +64,7 @@ confronta() {
 for pagina in costrutti.psp stringhe.psp numeri.psp array.psp booleani.psp prova-try.psp date.psp include.psp \
     'oggetti.psp?nome=Ada&testo=a%20b%26c+d%C3%A8' stato.psp rimanda.psp rimanda-per-sempre.psp finisce.psp \
     errore-compilazione.psp errore-esecuzione.psp errore-incluso.psp errore-traduzione.psp \
-    utf8.psp stile.css manca.psp before.psp parti/testa.inc _riservata/segreta.psp ../psptests.pas; do
+    utf8.psp utilita.psp numeri-formati.psp divisione.psp stile.css manca.psp before.psp parti/testa.inc _riservata/segreta.psp ../psptests.pas; do
   confronta "$pagina"
 done
 

@@ -21,6 +21,13 @@ function PspToday: Float64;
 function PspFormatDateTime(const Format: string; Moment: Float64): string;
 { Dal giorno (parte intera di una data) ad anno, mese, giorno e giorno della settimana (1 = domenica). }
 procedure PspDecodeDay(Day: Int64; out Year, Month, DayOfMonth, WeekDay: Int);
+{ Il contrario di FormatDateTime, come ScanDateTime di Free Pascal senza impostazioni locali:
+  y, m, d, h, n, s, z (dopo un'ora «m» sono i minuti), nomi di giorni e mesi in inglese, «/» vuole
+  il separatore delle date («-») e «:» quello delle ore, testo fra virgolette alla lettera, «?»
+  un carattere qualsiasi. Ciò che segue la fine del formato si ignora. Solleva un'eccezione se
+  il testo non corrisponde o la data non esiste. }
+function PspParseDateTime(const Format, Text: string): Float64;
+function PspIsDate(const Format, Text: string): Boolean;
 
 implementation
 
@@ -86,6 +93,294 @@ begin
     Inc(Year);
   { il 30 dicembre 1899 era un sabato }
   WeekDay := Int(((Day mod 7) + 7 + 6) mod 7) + 1;
+end;
+
+{ ---------- ParseDateTime: scandatetime di dateutil.inc, con gli stessi passi ---------- }
+
+type
+  TDateScanner = class
+  public
+    Pattern, Text: string;
+    PatternPos, TextPos: Int;
+    Year, Month, Day: Int;
+    Clock: Float64;
+    procedure Fail;
+    function PatternRun: Int;
+    function FixedInt(MaxDigits: Int): Int;
+    procedure MatchByte(Code: Int);
+    function MatchName(const Names: string; Size: Int; RunLength: Int): Int;
+    procedure Scan;
+  end;
+
+const
+  ShortMonths = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec';
+  ShortDayWords = 'Sun Mon Tue Wed Thu Fri Sat';
+
+function UpperCode(Code: Int): Int;
+begin
+  Result := Code;
+  if (Code >= 97) and (Code <= 122) then
+    Result := Code - 32;
+end;
+
+procedure TDateScanner.Fail;
+begin
+  raise Exception.Create('ParseDateTime: «' + Text + '» non corrisponde al formato «' + Pattern + '»');
+end;
+
+{ Quanti caratteri uguali di fila ha il formato da qui. }
+function TDateScanner.PatternRun: Int;
+var
+  Position: Int;
+begin
+  Position := PatternPos;
+  while (Position < Length(Pattern)) and (Pattern[Position] = Pattern[PatternPos]) do
+    Inc(Position);
+  Result := Position - PatternPos;
+end;
+
+{ Salta i caratteri uguali del formato e legge dal testo fino a MaxDigits cifre: almeno una. }
+function TDateScanner.FixedInt(MaxDigits: Int): Int;
+var
+  Code, Before: Int;
+begin
+  Result := 0;
+  Before := TextPos;
+  Code := Pattern[PatternPos];
+  while (PatternPos < Length(Pattern)) and (Pattern[PatternPos] = Code) do
+    Inc(PatternPos);
+  while (MaxDigits > 0) and (TextPos < Length(Text)) and (Text[TextPos] >= 48) and (Text[TextPos] <= 57) do
+  begin
+    Result := Result * 10 + Text[TextPos] - 48;
+    Inc(TextPos);
+    Dec(MaxDigits);
+  end;
+  if TextPos = Before then
+    Fail();
+end;
+
+procedure TDateScanner.MatchByte(Code: Int);
+begin
+  if (TextPos >= Length(Text)) or (Text[TextPos] <> Code) then
+    Fail();
+  Inc(PatternPos);
+  Inc(TextPos);
+end;
+
+{ Il nome (di Size lettere, o intero se Size = 0) che comincia qui nel testo: il suo numero da 1. }
+function TDateScanner.MatchName(const Names: string; Size: Int; RunLength: Int): Int;
+var
+  Words: TList<String>;
+  Index: Int;
+  Name: string;
+begin
+  Words := SplitChar(Names, 32);
+  for Index := 0 to Words.Count - 1 do
+  begin
+    Name := Words[Index];
+    if Size > 0 then
+      Name := Copy(Name, 0, Size);
+    if LowerCase(Copy(Text, TextPos, Length(Name))) = LowerCase(Name) then
+    begin
+      TextPos := TextPos + Length(Name);
+      PatternPos := PatternPos + RunLength;
+      Exit(Index + 1);
+    end;
+  end;
+  Fail();
+  Result := 0;
+end;
+
+procedure TDateScanner.Scan;
+var
+  Code, Upper, LastToken, ActiveQuote, RunLength, ThisYear, Unused, Pivot: Int;
+  Rest: string;
+begin
+  LastToken := 32;
+  ActiveQuote := 0;
+  while (TextPos < Length(Text)) and (PatternPos < Length(Pattern)) do
+  begin
+    Code := Pattern[PatternPos];
+    Upper := UpperCode(Code);
+    if ActiveQuote <> 0 then
+    begin
+      if ActiveQuote = Upper then
+      begin
+        ActiveQuote := 0;
+        Inc(PatternPos);
+      end
+      else
+        MatchByte(Code);
+      Continue;
+    end;
+    if (Upper = 77) and (LastToken = 72) then
+    begin
+      { «m» dopo un'ora: minuti }
+      if PatternRun() > 2 then
+        Fail();
+      Clock := Clock + WholeToFloat(FixedInt(2)) / 1440.0;
+    end
+    else if Upper = 72 then
+      Clock := Clock + WholeToFloat(FixedInt(2)) / 24.0
+    else if Upper = 78 then
+      Clock := Clock + WholeToFloat(FixedInt(2)) / 1440.0
+    else if Upper = 83 then
+      Clock := Clock + WholeToFloat(FixedInt(2)) / 86400.0
+    else if Upper = 90 then
+      Clock := Clock + WholeToFloat(FixedInt(3)) / 86400000.0
+    else if Upper = 68 then
+    begin
+      RunLength := PatternRun();
+      if RunLength <= 2 then
+        Day := FixedInt(2)
+      else if RunLength = 3 then
+        Day := MatchName(ShortDayWords, 0, RunLength)
+      else if RunLength = 4 then
+        Day := MatchName(LongDays, 0, RunLength)
+      else
+        raise Exception.Create('ParseDateTime: «ddddd» non c''è in questa versione');
+    end
+    else if Upper = 89 then
+    begin
+      RunLength := PatternRun();
+      if RunLength <= 2 then
+      begin
+        { due cifre: il secolo è quello della finestra di cinquant'anni attorno a oggi }
+        Year := FixedInt(2);
+        PspDecodeDay(FloorDay(PspNow()), ThisYear, Unused, Unused, Unused);
+        Pivot := ThisYear - 50;
+        Year := Year + (Pivot div 100) * 100;
+        if Year < Pivot then
+          Year := Year + 100;
+      end
+      else
+        Year := FixedInt(RunLength);
+    end
+    else if Upper = 77 then
+    begin
+      RunLength := PatternRun();
+      if RunLength <= 2 then
+        Month := FixedInt(2)
+      else if RunLength = 3 then
+        Month := MatchName(ShortMonths, 0, RunLength)
+      else if RunLength = 4 then
+        Month := MatchName(LongMonths, 0, RunLength)
+      else
+        Fail();
+    end
+    else if (Upper = 84) or (Upper = 67) then
+      raise Exception.Create('ParseDateTime: «t» e «c» non ci sono in questa versione')
+    else if Upper = 65 then
+    begin
+      Rest := LowerCase(Copy(Pattern, PatternPos, 5));
+      if (Rest = 'am/pm') or (Copy(Rest, 0, 3) = 'a/p') or (Copy(Rest, 0, 4) = 'ampm') then
+        raise Exception.Create('ParseDateTime: «am/pm» non c''è in questa versione');
+      MatchByte(Code);
+    end
+    else if Upper = 47 then
+      MatchByte(45)
+    else if Upper = 58 then
+    begin
+      MatchByte(58);
+      Upper := LastToken;
+    end
+    else if (Upper = 39) or (Upper = 34) then
+    begin
+      ActiveQuote := Upper;
+      Inc(PatternPos);
+    end
+    else if Upper = 63 then
+    begin
+      Inc(PatternPos);
+      Inc(TextPos);
+    end
+    else if Upper = 9 then
+    begin
+      while (TextPos < Length(Text)) and ((Text[TextPos] = 32) or (Text[TextPos] = 13) or (Text[TextPos] = 10)) do
+        Inc(TextPos);
+      Inc(PatternPos);
+    end
+    else
+      MatchByte(Code);
+    LastToken := Upper;
+  end;
+  { il formato dev'essere stato letto tutto, salvo uno spazio da saltare o una virgoletta in coda }
+  if (PatternPos < Length(Pattern)) and (Pattern[Length(Pattern) - 1] <> 9) and (Pattern[Length(Pattern) - 1] <> 34) then
+    Fail();
+end;
+
+function DaysOfMonth(Year, Month: Int): Int;
+begin
+  if Month = 2 then
+  begin
+    if ((Year mod 4 = 0) and (Year mod 100 <> 0)) or (Year mod 400 = 0) then
+      Result := 29
+    else
+      Result := 28;
+  end
+  else if (Month = 4) or (Month = 6) or (Month = 9) or (Month = 11) then
+    Result := 30
+  else
+    Result := 31;
+end;
+
+{ I giorni dal 30 dicembre 1899 («days from civil»). }
+function EncodeDay(Year, Month, Day: Int): Int64;
+var
+  Shifted, Era, YearOfEra, DayOfYear, DayOfEra: Int64;
+begin
+  Shifted := Year;
+  if Month <= 2 then
+    Shifted := Shifted - 1;
+  if Shifted >= 0 then
+    Era := Shifted div 400
+  else
+    Era := (Shifted - 399) div 400;
+  YearOfEra := Shifted - Era * 400;
+  if Month > 2 then
+    DayOfYear := (153 * (Month - 3) + 2) div 5 + Day - 1
+  else
+    DayOfYear := (153 * (Month + 9) + 2) div 5 + Day - 1;
+  DayOfEra := YearOfEra * 365 + YearOfEra div 4 - YearOfEra div 100 + DayOfYear;
+  Result := Era * 146097 + DayOfEra - 719468 + UnixEpochDay;
+end;
+
+function PspParseDateTime(const Format, Text: string): Float64;
+var
+  Scanner: TDateScanner;
+begin
+  Scanner := TDateScanner.Create();
+  Scanner.Pattern := Format;
+  Scanner.Text := Text;
+  Scanner.PatternPos := 0;
+  Scanner.TextPos := 0;
+  Scanner.Year := 0;
+  Scanner.Month := 0;
+  Scanner.Day := 0;
+  Scanner.Clock := 0.0;
+  Scanner.Scan();
+  Result := Scanner.Clock;
+  { come Free Pascal: senza anno, mese e giorno tutti maggiori di zero la data non si conta }
+  if (Scanner.Year > 0) and (Scanner.Month > 0) and (Scanner.Day > 0) then
+  begin
+    if (Scanner.Year > 9999) or (Scanner.Month > 12) or (Scanner.Day > DaysOfMonth(Scanner.Year, Scanner.Month)) then
+      raise Exception.Create('ParseDateTime: «' + Text + '» non è una data che esiste');
+    Result := Result + WholeToFloat(EncodeDay(Scanner.Year, Scanner.Month, Scanner.Day));
+  end;
+end;
+
+function PspIsDate(const Format, Text: string): Boolean;
+begin
+  Result := False;
+  if (Text = '') or (Length(Text) > 40) then
+    Exit;
+  try
+    PspParseDateTime(Format, Text);
+    Result := True;
+  except
+    on E: Exception do
+      Result := False;
+  end;
 end;
 
 function Padded(Number, Width: Int): string;

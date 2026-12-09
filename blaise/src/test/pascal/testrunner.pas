@@ -11,7 +11,8 @@ uses
   Engine.Tests,
   Http.Tests,
   Session.Tests,
-  Db.Tests;
+  Db.Tests,
+  Number.Tests;
 
 begin
   Halt(RunAll());

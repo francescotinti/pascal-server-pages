@@ -18,7 +18,7 @@ unit pspscript;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections;
+  SysUtils, StrUtils, Generics.Collections, pspnumber;
 
 const
   PspDefaultMaxSteps = 20000000;
@@ -380,8 +380,9 @@ end;
 
 function PspParseFloat(const Text: string; out Number: Float64): Boolean;
 var
-  Position, Digits, Exponent, Written, Count: Int;
-  Negative, NegativeExponent: Boolean;
+  Position, Digits, Kept, Exponent, Written, Count: Int;
+  Negative, NegativeExponent, AfterDot: Boolean;
+  Whole: Int64;
   Mantissa, Scale: Float64;
 begin
   Result := False;
@@ -392,25 +393,31 @@ begin
   Negative := ByteAt(Text, Position) = 45;
   if Negative or (ByteAt(Text, Position) = 43) then
     Inc(Position);
-  Mantissa := 0.0;
+  { le prime 18 cifre stanno esatte in un intero; le altre spostano solo l'esponente }
+  Whole := 0;
   Digits := 0;
+  Kept := 0;
   Exponent := 0;
-  while IsDigitCode(ByteAt(Text, Position)) do
+  AfterDot := False;
+  while IsDigitCode(ByteAt(Text, Position)) or ((ByteAt(Text, Position) = 46) and not AfterDot) do
   begin
-    Mantissa := Mantissa * 10.0 + IntegerToFloat(ByteAt(Text, Position) - 48);
-    Inc(Position);
-    Inc(Digits);
-  end;
-  if ByteAt(Text, Position) = 46 then
-  begin
-    Inc(Position);
-    while IsDigitCode(ByteAt(Text, Position)) do
+    if ByteAt(Text, Position) = 46 then
+      AfterDot := True
+    else
     begin
-      Mantissa := Mantissa * 10.0 + IntegerToFloat(ByteAt(Text, Position) - 48);
-      Dec(Exponent);
-      Inc(Position);
       Inc(Digits);
+      if Kept < 18 then
+      begin
+        Whole := Whole * 10 + (ByteAt(Text, Position) - 48);
+        if Whole > 0 then
+          Inc(Kept);
+        if AfterDot then
+          Dec(Exponent);
+      end
+      else if not AfterDot then
+        Inc(Exponent);
     end;
+    Inc(Position);
   end;
   if Digits = 0 then
     Exit;
@@ -440,6 +447,34 @@ begin
     Exit;
   if (Exponent > 400) or (Exponent < -400) then
     Exit;
+  { gli zeri in coda dopo la virgola si tolgono da interi: 9007199254740993.0 è quel numero
+    intero, senza una divisione in più che arrotonderebbe due volte }
+  while (Exponent < 0) and (Whole <> 0) and (Whole mod 10 = 0) do
+  begin
+    Whole := Whole div 10;
+    Inc(Exponent);
+  end;
+  Mantissa := Whole;
+  { 10^22 è l'ultima potenza di dieci esatta in un reale. Con al più 15 cifre e un esponente
+    fino a 22 l'arrotondamento è uno solo, quindi il numero è quello giusto; ciò che avanza
+    dell'esponente passa alla mantissa finché resta un intero esatto (1e25 = 1000 × 10^22).
+    Oltre (più di 15 cifre, esponenti molto grandi o molto piccoli) si scala a pezzi e
+    l'ultima cifra del numero letto può differire da quella di Free Pascal. }
+  while (Exponent > 22) and (Mantissa < 900000000000000.0) do
+  begin
+    Mantissa := Mantissa * 10.0;
+    Dec(Exponent);
+  end;
+  while Exponent > 22 do
+  begin
+    Mantissa := Mantissa * 1e22;
+    Exponent := Exponent - 22;
+  end;
+  while Exponent < -22 do
+  begin
+    Mantissa := Mantissa / 1e22;
+    Exponent := Exponent + 22;
+  end;
   Scale := 1.0;
   for Count := 1 to Abs(Exponent) do
     Scale := Scale * 10.0;
@@ -456,27 +491,10 @@ end;
   senza segno più e senza zeri davanti (1.5E-7, 1E20).
   Con Format e non con DoubleToStr: in Blaise v0.16.2 DoubleToStr non rilascia mai il testo che
   restituisce (64 byte persi per ogni numero scritto da una pagina). }
+{ Come FloatToStr di Free Pascal, cifra per cifra: le regole stanno in pspnumber. }
 function PspFloatText(Number: Float64): string;
-var
-  Raw: string;
-  Builder: TStringBuilder;
-  Position, Mark: Int;
 begin
-  Raw := Format('%.15g', [Number]);
-  Mark := Pos('e', Raw);
-  if Mark < 0 then
-    Exit(Raw);
-  Builder := TStringBuilder.Create();
-  Builder.Append(Copy(Raw, 0, Mark));
-  Builder.AppendByte(69);
-  Position := Mark + 1;
-  if (Position < Length(Raw)) and (Raw[Position] = 45) then
-    Builder.AppendByte(45);
-  { via il segno e gli zeri davanti all'esponente, ma almeno una cifra resta }
-  while (Position < Length(Raw) - 1) and ((Raw[Position] = 43) or (Raw[Position] = 45) or (Raw[Position] = 48)) do
-    Position := Position + 1;
-  Builder.Append(Copy(Raw, Position, Length(Raw) - Position));
-  Result := Builder.ToString();
+  Result := PspGeneralText(Number);
 end;
 
 function PspValueText(const Value: TPspValue): string;
@@ -630,7 +648,7 @@ end;
 type
   TPspBuiltin = (bfWrite, bfIntToStr, bfStrToInt, bfStrToIntDef, bfFloatToStr, bfStrToFloat,
     bfLength, bfCopy, bfPos, bfTrim, bfUpperCase, bfLowerCase, bfInc, bfDec, bfChr, bfOrd, bfAbs,
-    bfRound, bfTrunc, bfSetLength, bfHigh, bfLow);
+    bfRound, bfTrunc, bfSetLength, bfHigh, bfLow, bfDelete, bfInsert);
 
 function FindBuiltin(const Name: string; out Builtin: TPspBuiltin; out MinArgs, MaxArgs: Int): Boolean;
 begin
@@ -686,6 +704,18 @@ begin
         Builtin := bfSetLength;
         MinArgs := 2;
         MaxArgs := 2;
+      end;
+    'delete':
+      begin
+        Builtin := bfDelete;
+        MinArgs := 3;
+        MaxArgs := 3;
+      end;
+    'insert':
+      begin
+        Builtin := bfInsert;
+        MinArgs := 3;
+        MaxArgs := 3;
       end;
     'high': Builtin := bfHigh;
     'low': Builtin := bfLow;
@@ -1565,6 +1595,12 @@ begin
       { una proprietà di un oggetto (Session['n']) si assegna ma non è una variabile }
       if not IsAssignable(Result.Items[0]) or (Result.Items[0].Kind = nkHostCall) then
         Fail(Row, Col, Name + ': il primo argomento dev''essere una variabile');
+    if Builtin = bfDelete then
+      if not IsAssignable(Result.Items[0]) or (Result.Items[0].Kind = nkHostCall) then
+        Fail(Row, Col, Name + ': il primo argomento dev''essere una variabile');
+    if Builtin = bfInsert then
+      if not IsAssignable(Result.Items[1]) or (Result.Items[1].Kind = nkHostCall) then
+        Fail(Row, Col, Name + ': il secondo argomento dev''essere una variabile');
   end
   else if (FHost.Functions <> nil) and FHost.Functions.HasMember(Name) then
   begin
@@ -2402,7 +2438,11 @@ begin
           Fail(Node, 'divisione fra ' + KindName(Left.Kind) + ' e ' + KindName(Right.Kind));
         if AsFloat(Right) = 0.0 then
           Fail(Node, 'divisione per zero');
-        Result := PspFloat(AsFloat(Left) / AsFloat(Right));
+        { come in Pascal Script: fra due interi «/» è la divisione intera (5 / 2 = 2) }
+        if BothIntegers then
+          Result := PspInteger(Left.IntValue div Right.IntValue)
+        else
+          Result := PspFloat(AsFloat(Left) / AsFloat(Right));
       end;
     opIntDivide, opModulo, opShiftLeft, opShiftRight:
       begin
@@ -2760,6 +2800,35 @@ begin
         end
         else
           Fail(Node, 'SetLength vuole una stringa o un array, trovato ' + KindName(Value.Kind));
+      end;
+    bfDelete:
+      begin
+        { Delete(Testo, Da, Quanti): Da conta da 1; fuori dal testo non fa nulla }
+        Text := TextOf(Node.Items[0]);
+        Number := IntegerOf(Node.Items[1]);
+        Amount := IntegerOf(Node.Items[2]);
+        if (Number >= 1) and (Number <= Length(Text)) and (Amount > 0) then
+        begin
+          if Amount > Length(Text) - Number + 1 then
+            Amount := Length(Text) - Number + 1;
+          Store(Node.Items[0], PspText(Copy(Text, 0, Int(Number) - 1)
+            + Copy(Text, Int(Number + Amount) - 1, Length(Text) - Int(Number + Amount) + 1)));
+        end;
+      end;
+    bfInsert:
+      begin
+        { Insert(Pezzo, Testo, Da): prima dell'inizio va in testa, oltre la fine va in coda }
+        Wanted := TextOf(Node.Items[0]);
+        Text := TextOf(Node.Items[1]);
+        Number := IntegerOf(Node.Items[2]);
+        if Number < 1 then
+          Number := 1;
+        if Number > Length(Text) + 1 then
+          Number := Length(Text) + 1;
+        if Length(Text) + Length(Wanted) > MaxOutput then
+          Fail(Node, 'Insert: testo troppo lungo');
+        Store(Node.Items[1], PspText(Copy(Text, 0, Int(Number) - 1) + Wanted
+          + Copy(Text, Int(Number) - 1, Length(Text) - Int(Number) + 1)));
       end;
     bfHigh, bfLow:
       begin

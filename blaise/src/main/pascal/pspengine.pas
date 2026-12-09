@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb;
+  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -209,6 +209,21 @@ begin
   if Args[Index].Kind <> vkInteger then
     raise Exception.Create(What + ': l''argomento ' + IntToStr(Index + 1) + ' dev''essere un intero');
   Result := Args[Index].IntValue;
+end;
+
+{ Un numero reale; un intero vale come reale, come nelle pagine. }
+function FloatArg(Args: TList<TPspValue>; Index: Int; const What: string): Float64;
+var
+  Whole: Int64;
+begin
+  if Args[Index].Loose and (Args[Index].Kind <> vkFloat) and PspLooseToInteger(Args[Index], Whole) then
+    Args[Index] := PspInteger(Whole);
+  if Args[Index].Kind = vkFloat then
+    Result := Args[Index].FloatValue
+  else if Args[Index].Kind = vkInteger then
+    Result := Args[Index].IntValue
+  else
+    raise Exception.Create(What + ': l''argomento ' + IntToStr(Index + 1) + ' dev''essere un numero');
 end;
 
 procedure NotYet(const What: string);
@@ -733,6 +748,58 @@ begin
           Result := PspText(PspFormatDateTime(TextArg(Args, 0, 'FormatDateTime'), Args[1].FloatValue))
         else
           raise Exception.Create('FormatDateTime: il secondo argomento dev''essere una data');
+      end;
+    'formatnumber':
+      begin
+        NeedCount(Args, 4, 'FormatNumber');
+        Result := PspText(PspFormatNumber(FloatArg(Args, 0, 'FormatNumber'), IntegerArg(Args, 1, 'FormatNumber'),
+          TextArg(Args, 2, 'FormatNumber'), TextArg(Args, 3, 'FormatNumber')));
+      end;
+    'formatmoney':
+      begin
+        NeedCount(Args, 3, 'FormatMoney');
+        Result := PspText(PspFormatMoney(IntegerArg(Args, 0, 'FormatMoney'), TextArg(Args, 1, 'FormatMoney'),
+          TextArg(Args, 2, 'FormatMoney')));
+      end;
+    'formatfloat':
+      begin
+        NeedCount(Args, 2, 'FormatFloat');
+        Result := PspText(PspFormatFloat(TextArg(Args, 0, 'FormatFloat'), FloatArg(Args, 1, 'FormatFloat')));
+      end;
+    'parsedatetime':
+      begin
+        NeedCount(Args, 2, 'ParseDateTime');
+        Result := PspFloat(PspParseDateTime(TextArg(Args, 0, 'ParseDateTime'), TextArg(Args, 1, 'ParseDateTime')));
+      end;
+    'isdate':
+      begin
+        NeedCount(Args, 2, 'IsDate');
+        Result := PspBoolean(PspIsDate(TextArg(Args, 0, 'IsDate'), TextArg(Args, 1, 'IsDate')));
+      end;
+    'urlslug':
+      begin
+        NeedCount(Args, 1, 'UrlSlug');
+        Result := PspText(PspUrlSlug(TextArg(Args, 0, 'UrlSlug')));
+      end;
+    'onlychars':
+      begin
+        NeedCount(Args, 2, 'OnlyChars');
+        Result := PspBoolean(PspOnlyChars(TextArg(Args, 0, 'OnlyChars'), TextArg(Args, 1, 'OnlyChars')));
+      end;
+    'isdigits':
+      begin
+        NeedCount(Args, 1, 'IsDigits');
+        Result := PspBoolean(PspIsDigits(TextArg(Args, 0, 'IsDigits')));
+      end;
+    'isemail':
+      begin
+        NeedCount(Args, 1, 'IsEmail');
+        Result := PspBoolean(PspIsEmail(TextArg(Args, 0, 'IsEmail')));
+      end;
+    'randomnumber':
+      begin
+        NeedCount(Args, 1, 'RandomNumber');
+        Result := PspInteger(PspRandomNumber(IntegerArg(Args, 0, 'RandomNumber')));
       end;
     'utf8length':
       begin

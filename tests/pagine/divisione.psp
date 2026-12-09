@@ -1,0 +1,30 @@
+<%!
+var
+  Intero, Altro: Integer;
+  Reale: Double;
+  Grande: Int64;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Intero := 7; Altro := 2; Reale := 2;
+  try Riga('data fra virgolette', FormatDateTime('yyyy-mm-dd', ParseDateTime('dd"/"mm"/"yyyy', '09/12/2026'))); except Riga('data fra virgolette', 'ERRORE'); end;
+  try Riga('7 / 2 letterali', FloatToStr(7 / 2)); except Riga('7 / 2 letterali', 'ERRORE'); end;
+  try Riga('variabili intere', FloatToStr(Intero / Altro)); except Riga('variabili intere', 'ERRORE'); end;
+  try Riga('-7 / 2', FloatToStr(-7 / 2)); except Riga('-7 / 2', 'ERRORE'); end;
+  try Riga('-Intero / Altro', FloatToStr(-Intero / Altro)); except Riga('-Intero / Altro', 'ERRORE'); end;
+  try Riga('intero / reale', FloatToStr(Intero / Reale)); except Riga('intero / reale', 'ERRORE'); end;
+  try Riga('reale / intero', FloatToStr(Reale / Intero)); except Riga('reale / intero', 'ERRORE'); end;
+  try Riga('7 / 2.0', FloatToStr(7 / 2.0)); except Riga('7 / 2.0', 'ERRORE'); end;
+  try Riga('IntToStr(7 / 2)', IntToStr(7 / 2)); except Riga('IntToStr(7 / 2)', 'ERRORE'); end;
+  try Reale := Intero / Altro; Riga('assegnato a reale', FloatToStr(Reale)); except Riga('assegnato a reale', 'ERRORE'); end;
+  try Intero := Intero / Altro; Riga('assegnato a intero', IntToStr(Intero)); except Riga('assegnato a intero', 'ERRORE'); end;
+  Intero := 7; Altro := 0;
+  try Riga('intero / 0', FloatToStr(Intero / Altro)); except Riga('intero / 0', 'ERRORE'); end;
+  Grande := 10000000000; Altro := 3;
+  try Riga('int64 / intero', FloatToStr(Grande / Altro)); except Riga('int64 / intero', 'ERRORE'); end;
+  try Riga('(1 + 2) / 2', FloatToStr((1 + 2) / 2)); except Riga('(1 + 2) / 2', 'ERRORE'); end;
+  try Riga('1 / 2 * 4.0', FloatToStr(1 / 2 * 4.0)); except Riga('1 / 2 * 4.0', 'ERRORE'); end;
+  try Riga('Length / 2', FloatToStr(Length('abcde') / 2)); except Riga('Length / 2', 'ERRORE'); end;
+  try Riga('Round(7 / 2)', IntToStr(Round(7 / 2))); except Riga('Round(7 / 2)', 'ERRORE'); end;
+  try Write('scritto: '); Write(7 / 2); Write(' '); Write(7.0 / 2); Write(#10); except Riga('Write', 'ERRORE'); end;
+  try Riga('1e25', FloatToStr(1e25)); Riga('StrToFloat', FloatToStr(StrToFloat('1e25')) + ' ' + FloatToStr(StrToFloat('0.1')) + ' ' + FormatNumber(StrToFloat('1e25'), 0, '', '') + ' ' + FormatNumber(StrToFloat('123456789012345678'), 0, '', '') + ' ' + FormatNumber(4.35, 1, '', '') + ' ' + FormatNumber(1e-7, 10, '.', '')); except Riga('1e25', 'ERRORE'); end;
+%>

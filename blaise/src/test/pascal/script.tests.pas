@@ -156,10 +156,18 @@ end;
 
 procedure TScriptTests.RealNumbers;
 begin
-  AssertEquals('3.5', Run('begin Write(7 / 2) end.'));
+  { come in Pascal Script: «/» fra due interi è la divisione intera }
+  AssertEquals('3 -3 3.5 3.5 2', Run('var Intero: Integer; begin Write(7 / 2); Write('' ''); Write(-7 / 2); Write('' ''); Write(7 / 2.0); Write('' '');'
+    + ' Write(7.0 / 2); Intero := 5 / 2; Write('' '' + IntToStr(Intero)) end.'));
+  AssertTrue(Pos('divisione per zero', ErrorOf('var Zero: Integer; begin Write(7 / Zero) end.')) >= 0);
+  AssertEquals('bcdef|ab|abcdef|XYabcdef|abXYcdef|abcdefXY', Run('var Testo: string; begin Testo := ''abcdef''; Delete(Testo, 1, 1); Write(Testo + ''|'');'
+    + ' Testo := ''abcdef''; Delete(Testo, 3, 10); Write(Testo + ''|''); Testo := ''abcdef''; Delete(Testo, 0, 2); Delete(Testo, 7, 1); Write(Testo + ''|'');'
+    + ' Testo := ''abcdef''; Insert(''XY'', Testo, 0); Write(Testo + ''|''); Testo := ''abcdef''; Insert(''XY'', Testo, 3); Write(Testo + ''|'');'
+    + ' Testo := ''abcdef''; Insert(''XY'', Testo, 20); Write(Testo) end.'));
+  AssertEquals('1E25 123456789.123457 0.00005', Run('begin Write(1e25); Write('' ''); Write(123456789.12345678); Write('' ''); Write(0.00005) end.'));
   AssertEquals('2', Run('begin Write(4 / 2) end.'));
   AssertEquals('0.3', Run('begin Write(0.1 + 0.2) end.'));
-  AssertEquals('0.333333333333333', Run('begin Write(1 / 3) end.'));
+  AssertEquals('0.333333333333333', Run('begin Write(1.0 / 3) end.'));
   AssertEquals('1250', Run('begin Write(1.25e3) end.'));
   AssertEquals('1E20', Run('begin Write(1e20) end.'));
   AssertEquals('3 4 2 4 -2', Run('begin Write(Trunc(3.9)); Write('' ''); Write(Round(3.6)); Write('' ''); '

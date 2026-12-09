@@ -40,6 +40,8 @@ type
     procedure ResponseControlsTheAnswer;
     procedure MissingPartsSaySo;
     procedure Utf8Characters;
+    procedure UtilityFunctions;
+    procedure DatesFromText;
     procedure DataFromAPage;
     procedure DataErrorsAndTheEndOfThePage;
     procedure LimitsStopAPage;
@@ -538,6 +540,50 @@ begin
   Put(FRoot + '/utf8.psp', '<%= Utf8Length(''Zoë €'') %> <%= Utf8Length('''') %> [<%= Utf8Copy(''Zoë € fine'', 3, 3) %>]'
     + '[<%= Utf8Copy(''Zoë'', 3, 10) %>][<%= Utf8Copy(''Zoë'', 0, 2) %>][<%= Utf8Copy(''Zoë'', 4, 1) %>][<%= Utf8Copy(''Zoë'', 1, 0) %>]');
   AssertEquals('5 0 [ë €][ë][][][]', Render('utf8.psp', '', ''));
+end;
+
+{ Le funzioni di utilità, con i risultati misurati sulla versione per Free Pascal. }
+procedure TEngineTests.UtilityFunctions;
+begin
+  Put(FRoot + '/numeri.psp', '<%= FormatNumber(1234567.891, 2, '','', ''.'') %> <%= FormatNumber(1.005, 2, '','', ''.'') %>'
+    + ' <%= FormatNumber(-0.001, 2, '','', ''.'') %> <%= FormatNumber(-1234.5, 1, '','', ''.'') %> <%= FormatNumber(7, 0, '','', ''.'') %>'
+    + ' <%= FormatMoney(123450, '','', ''.'') %> <%= FormatMoney(-5, '','', ''.'') %> <%= FormatMoney(0, ''.'', '''') %>'
+    + ' <%= FormatFloat(''0.00'', 2.5) %> <%= FormatFloat(''#,##0.00'', 1234567.891) %> <%= FormatFloat(''0'', 7) %>');
+  AssertEquals('1.234.567,89 1,01 0,00 -1.234,5 7 1.234,50 -0,05 0.00 2.50 1,234,567.89 7', Render('numeri.psp', '', ''));
+  Put(FRoot + '/decimali.psp', '<%= FormatNumber(1, 11, '','', ''.'') %>');
+  AssertTrue(ErrorOf('decimali.psp'), Pos('errore di esecuzione: FormatNumber: decimali fra 0 e 10', ErrorOf('decimali.psp')) >= 0);
+  Put(FRoot + '/separatore.psp', '<%= FormatMoney(1, ''lungo'', ''.'') %>');
+  AssertTrue(ErrorOf('separatore.psp'), Pos('FormatMoney: separatore troppo lungo', ErrorOf('separatore.psp')) >= 0);
+  Put(FRoot + '/slug.psp', '[<%= UrlSlug(''  Tè  VERDE -- bio!  '') %>][<%= UrlSlug(''Straße Ærø Þór'') %>][<%= UrlSlug(''Łódź Čapek'') %>]'
+    + '[<%= UrlSlug(''日本語 ok'') %>][<%= UrlSlug(''---'') %>][<%= Length(UrlSlug(Request.QueryString(''lungo''))) %>]');
+  AssertEquals('[te-verde-bio][strasse-aero-thor][lodz-capek][ok][][80]',
+    Render('slug.psp', 'lungo', DupeString('parola lunga ', 20)));
+  Put(FRoot + '/campi.psp', '<%! procedure Dice(Valore: Boolean); begin if Valore then Write(''s'') else Write(''n''); end; %>'
+    + '<% Dice(IsEmail(''ada@example.com'')); Dice(IsEmail(''a@b.c'')); Dice(IsEmail(''a..b@example.com'')); Dice(IsEmail(''a@-b.com''));'
+    + ' Dice(IsDigits(''0123'')); Dice(IsDigits('''')); Dice(IsDigits(''12a'')); Dice(OnlyChars(''abba'', ''ab'')); Dice(OnlyChars(''abc'', ''ab'')); %>');
+  AssertEquals('snnnsnnsn', Render('campi.psp', '', ''));
+  Put(FRoot + '/caso.psp', '<%! var Giro, Fuori, Numero: Integer; %><% for Giro := 1 to 500 do begin Numero := RandomNumber(7);'
+    + ' if (Numero < 0) or (Numero > 6) then Fuori := Fuori + 1; end; %><%= Fuori %> <%= RandomNumber(1) %>');
+  AssertEquals('0 0', Render('caso.psp', '', ''));
+  Put(FRoot + '/zero.psp', '<%= RandomNumber(0) %>');
+  AssertTrue(ErrorOf('zero.psp'), Pos('RandomNumber: il massimo dev''essere almeno 1', ErrorOf('zero.psp')) >= 0);
+end;
+
+{ ParseDateTime e IsDate: le regole (anche quelle strane) sono di ScanDateTime di Free Pascal. }
+procedure TEngineTests.DatesFromText;
+begin
+  Put(FRoot + '/date.psp', '<%! procedure Dice(Valore: Boolean); begin if Valore then Write(''s'') else Write(''n''); end; %>'
+    + '<%= FormatDateTime(''yyyy-mm-dd hh:nn:ss'', ParseDateTime(''yyyy-mm-dd hh:nn:ss'', ''2026-12-09 08:30:15'')) %>'
+    + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''yyyy-mm-dd'', ''2026-2-9 e altro'') + 1) %>'
+    + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''dd"/"mm"/"yyyy'', ''09/12/2026'')) %>'
+    + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''dd/mm/yyyy'', ''09-12-2026'')) %>'
+    + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''d mmm yyyy'', ''9 dec 2026'')) %> '
+    + '<% Dice(IsDate(''yyyy-mm-dd'', ''2024-02-29'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-02-29'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-13-01''));'
+    + ' Dice(IsDate(''yyyy-mm-dd'', '''')); Dice(IsDate(''yyyy-mm-dd'', ''ieri'')); Dice(IsDate(''dd/mm/yyyy'', ''09/12/2026''));'
+    + ' Dice(IsDate(''hh:nn'', ''08:30'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-12'')); %>');
+  AssertEquals('2026-12-09 08:30:15 2026-02-10 2026-12-09 2026-12-09 2026-12-09 snnnnnsn', Render('date.psp', '', ''));
+  Put(FRoot + '/non-data.psp', '<%= ParseDateTime(''yyyy-mm-dd'', ''non una data'') %>');
+  AssertTrue(ErrorOf('non-data.psp'), Pos('errore di esecuzione: ParseDateTime', ErrorOf('non-data.psp')) >= 0);
 end;
 
 { DB e TPspQuery dalle pagine, su una base fuori dalla radice. }
