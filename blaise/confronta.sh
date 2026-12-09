@@ -178,5 +178,52 @@ for scambio in sessione token flash applicazione; do
   if [ -n "$MOSTRA" ]; then cat "$LAVORO/scambio-$PORTA_FPC.txt"; fi
 done
 
+# ---- codice d'avvio e indirizzi con parametri: un'altra radice, con la sua global.psp ----
+kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+AVVIO="$HERE/../tests/pagine-avvio"
+"$PSPD_FPC" --root="$AVVIO" --port="$PORTA_FPC" --dev --public-url=https://Sito.Example:8443/ > "$LAVORO/fpc.log" 2>&1 &
+SERVER_FPC=$!
+"$PSPD_BLAISE" --root="$AVVIO" --port="$PORTA_BLAISE" --dev --quiet --public-url=https://Sito.Example:8443/ > "$LAVORO/blaise.log" 2>&1 &
+SERVER_BLAISE=$!
+for porta in $PORTA_FPC $PORTA_BLAISE; do
+  for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/index.psp" && break; sleep 0.3; done
+done
+for server in $SERVER_FPC $SERVER_BLAISE; do
+  kill -0 $server 2>/dev/null || { echo "FAIL un server non parte sulla radice con global.psp"; cat "$LAVORO/fpc.log" "$LAVORO/blaise.log"; ERRORI=$((ERRORI + 1)); }
+done
+# (un %XX sbagliato o un %00 nel percorso: 404 da Free Pascal, 400 dallo strato HTTP di Blaise)
+for indirizzo in index.psp prodotto/42 'prodotto/caff%C3%A8' 'prodotto/a%2Fb' 'prodotto/a+b%20c' 'prodotto/42?id=7&altro=x&ID=8' \
+    'prodotto.psp?id=5' prodotto/ prodotto 'prodotto/%0A' 'prodotto/%7Bid%7D' PRODOTTO/42 prodotto/42/ prodotto/42/extra \
+    blog/2026/ciao-mondo blog/2026 blog//ciao fisso/indirizzo fisso/altro sitemap.xml global.psp errore-rotta.psp; do
+  confronta "$indirizzo"
+done
+confronta prodotto/42 -d 'id=dal-modulo'
+
+# Un sito che non si avvia bene non parte: stessa scelta per i due server.
+# non_parte DESCRIZIONE RADICE [opzioni...]
+non_parte() {
+  local descrizione="$1" radice="$2" programma esito
+  shift 2
+  for programma in "$PSPD_FPC" "$PSPD_BLAISE"; do
+    timeout 5 "$programma" --root="$radice" --port="$PORTA_FPC" "$@" > "$LAVORO/non-parte.log" 2>&1
+    esito=$?
+    if [ $esito = 0 ] || [ $esito = 124 ]; then
+      echo "FAIL $descrizione: $(basename "$(dirname "$programma")")/pspd è partito (esito $esito)"; ERRORI=$((ERRORI + 1)); return
+    fi
+  done
+  echo "ok   non parte: $descrizione"
+}
+kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+mkdir -p "$LAVORO/rotta" "$LAVORO/errore" "$LAVORO/doppia"
+echo "<% Server.Route('/a/{id}', '/manca.psp'); %>" > "$LAVORO/rotta/global.psp"
+printf '<%%! var Zero: Integer; %%><%% Zero := 0; Zero := 10 div Zero; %%>' > "$LAVORO/errore/global.psp"
+echo "<% Server.Route('/a/{id}', '/p.psp'); Server.Route('/a/{id}', '/p.psp'); %>" > "$LAVORO/doppia/global.psp"
+echo "pagina" > "$LAVORO/doppia/p.psp"
+non_parte "indirizzo verso una pagina che non esiste" "$LAVORO/rotta"
+non_parte "global.psp con un errore" "$LAVORO/errore"
+non_parte "indirizzo definito due volte" "$LAVORO/doppia"
+non_parte "indirizzo pubblico con un percorso" "$AVVIO" --public-url=https://sito.example/negozio
+non_parte "indirizzo pubblico senza schema" "$AVVIO" --public-url=sito.example
+
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI DIFFERENZE"; fi
 exit $ERRORI

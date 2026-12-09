@@ -1,0 +1,13 @@
+<%! var Numero: Integer; %><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Write('id = [' + Request.QueryString('id') + ']'#10);
+  Write('altro = [' + Request.QueryString('altro') + ']'#10);
+  Write('quanti id = ' + IntToStr(Request.QueryCount('id')) + #10);
+  for Numero := 1 to Request.QueryCount('id') do
+    Write('  ' + IntToStr(Numero) + ': [' + Request.QueryItem('id', Numero) + ']'#10);
+  Write('metodo = ' + Request.ServerVariables('REQUEST_METHOD') + #10);
+  Write('percorso = ' + Request.ServerVariables('PATH_INFO') + #10);
+  Write('dopo il ? = ' + Request.ServerVariables('QUERY_STRING') + #10);
+  Write('avvio = ' + Application['avvio'] + #10);
+  Write('pubblico = ' + Server.PublicUrl + ' (' + Application['indirizzo'] + ')'#10);
+%>

@@ -1,0 +1,10 @@
+<%
+  { Codice d'avvio: il server lo esegue una volta, prima di rispondere. }
+  Application['avvio'] := 'fatto';
+  Application['indirizzo'] := Server.PublicUrl;
+  Server.Route('/prodotto/{id}', '/prodotto.psp');
+  Server.Route('/blog/{anno}/{titolo}', '/articolo.psp');
+  Server.Route('/fisso/indirizzo', '/prodotto.psp');
+  Server.Route('/sitemap.xml', '/mappa.psp');
+  Server.Route('/prodotto/{id}/{altro}', '/articolo.psp');
+%>

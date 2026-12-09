@@ -17,6 +17,8 @@ type
     procedure Put(const Name, Content: string);
     function Render(const Name, QueryName, QueryValue: string): string;
     function ErrorOf(const Name: string): string;
+    function RouteError(const Pattern, Target: string): string;
+    function Matched(const RawPath: string): string;
     function HeaderValue(const Name: string): string;
     function Visit(const Name: string; var Jar: string): string;
     function CookieLine(const Name: string): string;
@@ -42,6 +44,8 @@ type
     procedure Utf8Characters;
     procedure UtilityFunctions;
     procedure DatesFromText;
+    procedure StartupAndRoutes;
+    procedure PublicAddress;
     procedure DataFromAPage;
     procedure DataErrorsAndTheEndOfThePage;
     procedure LimitsStopAPage;
@@ -584,6 +588,113 @@ begin
   AssertEquals('2026-12-09 08:30:15 2026-02-10 2026-12-09 2026-12-09 2026-12-09 snnnnnsn', Render('date.psp', '', ''));
   Put(FRoot + '/non-data.psp', '<%= ParseDateTime(''yyyy-mm-dd'', ''non una data'') %>');
   AssertTrue(ErrorOf('non-data.psp'), Pos('errore di esecuzione: ParseDateTime', ErrorOf('non-data.psp')) >= 0);
+end;
+
+function TEngineTests.RouteError(const Pattern, Target: string): string;
+begin
+  Result := '';
+  try
+    FEngine.AddRoute(Pattern, Target);
+  except
+    on E: Exception do
+      Result := E.Message;
+  end;
+end;
+
+{ La pagina e i parametri trovati per un indirizzo: "pagina nome=valore …", o '' se nessuno. }
+function TEngineTests.Matched(const RawPath: string): string;
+var
+  Params: TPspPairs;
+  Target: string;
+  Index: Int;
+begin
+  Params := TPspPairs.Create();
+  if not FEngine.MatchRoute(RawPath, Target, Params) then
+    Exit('');
+  Result := Target;
+  for Index := 0 to Params.Names.Count - 1 do
+    Result := Result + ' ' + Params.Names[Index] + '=' + Params.Values[Index];
+end;
+
+{ global.psp gira una volta all'avvio; solo lì si definiscono gli indirizzi con parametri. }
+procedure TEngineTests.StartupAndRoutes;
+var
+  Problem: string;
+begin
+  Put(FRoot + '/prodotto.psp', 'id <%= Request.QueryString(''id'') %> avvio <%= Application[''avvio''] %>');
+  Put(FRoot + '/articolo.psp', 'articolo');
+  Put(FRoot + '/global.psp', '<% Application[''avvio''] := ''fatto''; Server.Route(''/prodotto/{id}'', ''/prodotto.psp'');'
+    + ' Server.Route(''/blog/{anno}/{titolo}'', ''/articolo.psp''); Server.Route(''/fisso/qui'', ''/articolo.psp''); %>');
+  FEngine.RenderStartup(FRoot + '/global.psp');
+  AssertEquals(3, FEngine.RouteCount());
+  AssertEquals('id 42 avvio fatto', Render('prodotto.psp', 'id', '42'));
+  AssertEquals('/prodotto.psp id=42', Matched('/prodotto/42'));
+  AssertEquals('/prodotto.psp id=caffè & tè', Matched('/prodotto/caff%C3%A8%20%26%20t%C3%A8'));
+  AssertEquals('/prodotto.psp id=a/b+c', Matched('/prodotto/a%2Fb+c'));
+  AssertEquals('/articolo.psp anno=2026 titolo=ciao', Matched('/blog/2026/ciao'));
+  AssertEquals('/articolo.psp', Matched('/fisso/qui'));
+  AssertEquals('', Matched('/prodotto'));
+  AssertEquals('', Matched('/prodotto/'));
+  AssertEquals('', Matched('/prodotto/42/'));
+  AssertEquals('', Matched('/PRODOTTO/42'));
+  AssertEquals('', Matched('/prodotto/%zz'));
+  AssertEquals('', Matched('/prodotto/%0A'));
+  AssertEquals('', Matched('/blog/2026'));
+  AssertEquals('', Matched('prodotto/42'));
+  { a server avviato l'elenco non cambia più }
+  Put(FRoot + '/tardi.psp', '<% Server.Route(''/tardi/{id}'', ''/prodotto.psp''); %>');
+  AssertTrue(ErrorOf('tardi.psp'), Pos('Server.Route: gli indirizzi si definiscono solo in global.psp', ErrorOf('tardi.psp')) >= 0);
+  AssertEquals(3, FEngine.RouteCount());
+  AssertTrue(Pos('già definito', RouteError('/prodotto/{id}', '/prodotto.psp')) >= 0);
+  AssertTrue(Pos('pagina che non esiste', RouteError('/altro/{id}', '/manca.psp')) >= 0);
+  AssertTrue(Pos('pagina che non esiste', RouteError('/altro/{id}', '/global.psp')) >= 0);
+  AssertTrue(Pos('almeno un segmento', RouteError('/', '/prodotto.psp')) >= 0);
+  AssertTrue(Pos('almeno un segmento', RouteError('senza-barra', '/prodotto.psp')) >= 0);
+  AssertTrue(Pos('parametro ripetuto', RouteError('/a/{id}/{ID}', '/prodotto.psp')) >= 0);
+  AssertTrue(Pos('nome di parametro non valido', RouteError('/a/{un-id}', '/prodotto.psp')) >= 0);
+  AssertTrue(Pos('segmento vuoto o nascosto', RouteError('/a//b', '/prodotto.psp')) >= 0);
+  AssertTrue(Pos('segmento vuoto o nascosto', RouteError('/a/.b', '/prodotto.psp')) >= 0);
+  AssertTrue(Pos('carattere non ammesso', RouteError('/a/b c', '/prodotto.psp')) >= 0);
+  AssertEquals(3, FEngine.RouteCount());
+  { un avvio ripetuto dimentica gli indirizzi di prima; un errore arriva a chi avvia }
+  Put(FRoot + '/global.psp', '<% Server.Route(''/solo/{id}'', ''/prodotto.psp''); Server.Route(''/rotto/{id}'', ''/manca.psp''); %>');
+  Problem := '';
+  try
+    FEngine.RenderStartup(FRoot + '/global.psp');
+  except
+    on E: Exception do
+      Problem := E.Message;
+  end;
+  AssertTrue(Problem, Pos('/rotto/{id} porta a una pagina che non esiste: /manca.psp', Problem) >= 0);
+  AssertEquals(1, FEngine.RouteCount());
+  AssertEquals('', Matched('/prodotto/42'));
+  AssertEquals('/prodotto.psp id=7', Matched('/solo/7'));
+end;
+
+procedure TEngineTests.PublicAddress;
+var
+  Problem: string;
+begin
+  Put(FRoot + '/dove.psp', '[<%= Server.PublicUrl %>]');
+  AssertEquals('[]', Render('dove.psp', '', ''));
+  FEngine.SetPublicUrl('  HTTPS://Negozio.Example:8443/ ');
+  AssertEquals('[https://negozio.example:8443]', Render('dove.psp', '', ''));
+  AssertEquals('http://localhost', PspPublicUrl('http://localhost//'));
+  Problem := '';
+  try PspPublicUrl('negozio.example'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('deve cominciare con http:// o https://', Problem) >= 0);
+  Problem := '';
+  try PspPublicUrl('https://negozio.example/negozio'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('niente percorso', Problem) >= 0);
+  Problem := '';
+  try PspPublicUrl('https://negozio.example:99999'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('porta non valida', Problem) >= 0);
+  Problem := '';
+  try PspPublicUrl('https://-negozio.example'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('host non valido', Problem) >= 0);
+  Problem := '';
+  try PspPublicUrl('https://a"><script>.example'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Problem <> '');
 end;
 
 { DB e TPspQuery dalle pagine, su una base fuori dalla radice. }

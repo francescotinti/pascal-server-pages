@@ -1,0 +1,1 @@
+<% Response.ContentType := 'text/plain; charset=utf-8'; %>anno [<%= Request.QueryString('anno') %>] titolo [<%= Request.QueryString('titolo') %>] id [<%= Request.QueryString('id') %>] altro [<%= Request.QueryString('altro') %>]

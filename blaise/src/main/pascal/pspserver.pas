@@ -25,7 +25,9 @@ type
     FDev: Boolean;
     FEngine: TPspEngine;
     function RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
-      AResponse: TPspHttpResponse; out Problem: string): Boolean;
+      AResponse: TPspHttpResponse; RouteParams: TPspPairs; out Problem: string): Boolean;
+    procedure ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
+      RouteParams: TPspPairs);
     procedure SendError(AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
     function ErrorPage(Status: Int; const Failed: string; ARequest: TPspHttpRequest;
       AResponse: TPspHttpResponse): Boolean;
@@ -57,18 +59,35 @@ end;
 
 { Esegue la pagina e, se va bene, riempie la risposta; altrimenti Problem dice perché. }
 function TPspHandler.RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
-  AResponse: TPspHttpResponse; out Problem: string): Boolean;
+  AResponse: TPspHttpResponse; RouteParams: TPspPairs; out Problem: string): Boolean;
 var
   Request: TPspPageRequest;
   Response: TPspPageResponse;
-  Index: Int;
+  Index, Position: Int;
 begin
   Request := TPspPageRequest.Create();
   Request.Method := ARequest.Method;
-  Request.Path := ARequest.Path;
+  { PATH_INFO è il percorso com'è arrivato, con i suoi %XX, come nella versione per Free Pascal }
+  Request.Path := ARequest.RawPath;
   Request.QueryString := ARequest.QueryString;
   Request.Headers := ARequest.Headers;
   PspParsePairs(ARequest.QueryString, Request.Query);
+  { i parametri dell'indirizzo (Server.Route) vincono su quelli con lo stesso nome dopo il «?» }
+  if RouteParams <> nil then
+    for Index := 0 to RouteParams.Names.Count - 1 do
+    begin
+      Position := Request.Query.Names.Count - 1;
+      while Position >= 0 do
+      begin
+        if LowerCase(Request.Query.Names[Position]) = LowerCase(RouteParams.Names[Index]) then
+        begin
+          Request.Query.Names.Delete(Position);
+          Request.Query.Values.Delete(Position);
+        end;
+        Dec(Position);
+      end;
+      Request.Query.Add(RouteParams.Names[Index], RouteParams.Values[Index]);
+    end;
   PspParseCookies(ARequest.Header('cookie'), Request.Cookies);
   { un modulo inviato nel modo solito; i file caricati (multipart) non ci sono ancora }
   if StartsStr('application/x-www-form-urlencoded', LowerCase(ARequest.Header('content-type'))) then
@@ -106,13 +125,32 @@ var
 begin
   Page := FRoot + '/' + IntToStr(Status) + '.psp';
   Result := (Page <> Failed) and (GetFileKind(Page, True) = fkFile)
-    and RenderPage(Page, ARequest, Status, AResponse, Problem);
+    and RenderPage(Page, ARequest, Status, AResponse, nil, Problem);
+end;
+
+{ Esegue la pagina; se fallisce, in sviluppo mostra il dettaglio, altrimenti la pagina d'errore del sito. }
+procedure TPspHandler.ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
+  RouteParams: TPspPairs);
+var
+  Problem: string;
+begin
+  if RenderPage(Full, ARequest, 200, AResponse, RouteParams, Problem) then
+    Exit;
+  if FDev then
+    SendError(AResponse, 500, '500 Errore nella pagina', Problem)
+  else
+  begin
+    WriteLn('pspd: ' + Problem);
+    if not ErrorPage(500, Full, ARequest, AResponse) then
+      SendError(AResponse, 500, '500 Errore nella pagina', '');
+  end;
 end;
 
 procedure TPspHandler.Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
 var
-  Full, Mime, Problem: string;
+  Full, Mime, Target: string;
   Kind: TPspPathKind;
+  Params: TPspPairs;
 begin
   Response.AddHeader('X-Content-Type-Options', 'nosniff');
   Kind := PspResolve(FRoot, Request.Path, Full, Mime);
@@ -128,21 +166,16 @@ begin
       Response.SetText(200, Mime, PspReadFile(Full));
   end
   else if Kind = pkPage then
+    ServePage(Full, Request, Response, nil)
+  else
   begin
-    if RenderPage(Full, Request, 200, Response, Problem) then
-      Exit;
-    { in sviluppo si mostra sempre il dettaglio; altrimenti la pagina d'errore del sito }
-    if FDev then
-      SendError(Response, 500, '500 Errore nella pagina', Problem)
-    else
-    begin
-      WriteLn('pspd: ' + Problem);
-      if not ErrorPage(500, Full, Request, Response) then
-        SendError(Response, 500, '500 Errore nella pagina', '');
-    end;
-  end
-  else if not ErrorPage(404, '', Request, Response) then
-    SendError(Response, 404, '404 Pagina non trovata', Request.Path);
+    { nessun file a quell'indirizzo: forse è un indirizzo con parametri (Server.Route) }
+    Params := TPspPairs.Create();
+    if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
+      ServePage(Full, Request, Response, Params)
+    else if not ErrorPage(404, '', Request, Response) then
+      SendError(Response, 404, '404 Pagina non trovata', Request.RawPath);
+  end;
 end;
 
 end.

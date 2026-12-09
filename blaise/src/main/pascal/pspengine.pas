@@ -58,8 +58,18 @@ type
     Stamps: TList<TPspFileStamp>;
   end;
 
+  { Un indirizzo con parametri: un modello come /prodotto/(id fra graffe) e la pagina a cui porta. }
+  TPspRoute = class
+  public
+    Pattern, Target: string;
+    Segments: TList<String>;
+  end;
+
   TPspEngine = class
   private
+    FRoutes: TList<TPspRoute>;
+    FRoutesOpen: Boolean;
+    FPublicUrl: string;
     FRoot: string;
     FLock: TPspLock;
     FPages: TOrderedDictionary<string, TPspCachedPage>;
@@ -79,6 +89,20 @@ type
     constructor Create(const Root: string);
     { Esegue la pagina FileName (percorso reale) e riempie Response. Solleva EPspError. }
     procedure Render(const FileName: string; Request: TPspPageRequest; Response: TPspPageResponse);
+    { Esegue il codice d'avvio del sito (global.psp): solo durante questa esecuzione le pagine
+      possono definire indirizzi con Server.Route. Quelli definiti prima sono dimenticati. }
+    procedure RenderStartup(const FileName: string);
+    { Indirizzi con parametri. AddRoute solleva un'eccezione se il modello o la pagina non sono
+      validi. MatchRoute: se RawPath (il percorso com'è arrivato, con i suoi %XX) corrisponde a
+      un modello restituisce la pagina (indirizzo dalla radice) e i parametri, già decodificati. }
+    procedure AddRoute(const Pattern, Target: string);
+    function MatchRoute(const RawPath: string; out Target: string; Params: TPspPairs): Boolean;
+    function RouteCount: Int;
+    { L'indirizzo pubblico del sito (--public-url), per Server.PublicUrl: '' se non è stato dato.
+      Solleva un'eccezione se non è nella forma di PspPublicUrl. }
+    procedure SetPublicUrl(const Value: string);
+    property PublicUrl: string read FPublicUrl;
+    property RoutesOpen: Boolean read FRoutesOpen;
     property RateLimiter: TPspRateLimiter read FRateLimiter;
     property Sessions: TPspSessionStore read FSessions;
     property Application: TPspApplicationStore read FApplication;
@@ -89,6 +113,10 @@ type
 
 function PspUrlEncode(const Text: string): string;
 function PspUrlDecode(const Text: string): string;
+{ L'indirizzo pubblico del sito in forma normale: schema http o https, nome dell'host in
+  minuscolo, porta facoltativa, niente percorso né barra finale. Solleva un'eccezione se non è
+  così: finisce nelle pagine e nella posta, e non deve poter contenere altro. }
+function PspPublicUrl(const Value: string): string;
 
 implementation
 
@@ -666,6 +694,19 @@ begin
       begin
         NeedCount(Args, 1, 'Server.TokenHash');
         Result := PspText(PspTokenHash(TextArg(Args, 0, 'Server.TokenHash')));
+      end;
+    'route':
+      begin
+        { solo nel codice d'avvio, così l'elenco degli indirizzi non cambia mentre il server risponde }
+        NeedCount(Args, 2, 'Server.Route');
+        if not Run.Engine.RoutesOpen then
+          raise Exception.Create('Server.Route: gli indirizzi si definiscono solo in ' + PspGlobalPage);
+        Run.Engine.AddRoute(TextArg(Args, 0, 'Server.Route'), TextArg(Args, 1, 'Server.Route'));
+      end;
+    'publicurl':
+      begin
+        NeedCount(Args, 0, 'Server.PublicUrl');
+        Result := PspText(Run.Engine.PublicUrl);
       end;
   else
     NotYet('Server.' + Member);
@@ -1343,9 +1384,227 @@ begin
   FSessions := TPspSessionStore.Create();
   FApplication := TPspApplicationStore.Create();
   FDatabases := TPspDbRegistry.Create();
+  FRoutes := TList<TPspRoute>.Create();
+  FRoutesOpen := False;
+  FPublicUrl := '';
   MaxSteps := PspDefaultMaxSteps;
   MaxOutput := PspDefaultMaxOutput;
   Compilations := 0;
+end;
+
+{ ---------- indirizzo pubblico e indirizzi con parametri ---------- }
+
+const
+  PspMaxRoutes = 200;
+  HostChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-';
+  PlainChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~';
+  NameChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
+
+function PspPublicUrl(const Value: string): string;
+var
+  Whole, Rest, HostName, Port: string;
+  Colon: Int;
+begin
+  Whole := Trim(Value);
+  while (Whole <> '') and (Whole[Length(Whole) - 1] = 47) do
+    Whole := Copy(Whole, 0, Length(Whole) - 1);
+  if LowerCase(Copy(Whole, 0, 8)) = 'https://' then
+    Rest := Copy(Whole, 8, Length(Whole) - 8)
+  else if LowerCase(Copy(Whole, 0, 7)) = 'http://' then
+    Rest := Copy(Whole, 7, Length(Whole) - 7)
+  else
+    raise Exception.Create('indirizzo pubblico: deve cominciare con http:// o https://');
+  Port := '';
+  Colon := Pos(':', Rest);
+  if Colon >= 0 then
+  begin
+    HostName := Copy(Rest, 0, Colon);
+    Port := Copy(Rest, Colon + 1, Length(Rest) - Colon - 1);
+    if (Port = '') or (Length(Port) > 5) then
+      raise Exception.Create('indirizzo pubblico: porta non valida');
+    if not PspIsDigits(Port) then
+      raise Exception.Create('indirizzo pubblico: solo schema, host e porta (niente percorso)');
+    if (StrToInt(Port) < 1) or (StrToInt(Port) > 65535) then
+      raise Exception.Create('indirizzo pubblico: porta non valida');
+  end
+  else
+    HostName := Rest;
+  if (HostName <> '') and not PspOnlyChars(HostName, HostChars) then
+    raise Exception.Create('indirizzo pubblico: solo schema, host e porta (niente percorso)');
+  if (HostName = '') or (Length(HostName) > 253) or (HostName[0] = 46) or (HostName[0] = 45)
+    or (HostName[Length(HostName) - 1] = 46) or (HostName[Length(HostName) - 1] = 45) then
+    raise Exception.Create('indirizzo pubblico: nome dell''host non valido');
+  Result := LowerCase(Copy(Whole, 0, Length(Whole) - Length(Rest))) + LowerCase(HostName);
+  if Port <> '' then
+    Result := Result + ':' + Port;
+end;
+
+procedure TPspEngine.SetPublicUrl(const Value: string);
+begin
+  if Value = '' then
+    FPublicUrl := ''
+  else
+    FPublicUrl := PspPublicUrl(Value);
+end;
+
+function IsRouteParam(const Segment: string): Boolean;
+begin
+  Result := (Length(Segment) > 2) and (Segment[0] = 123) and (Segment[Length(Segment) - 1] = 125);
+end;
+
+{ I segmenti di un percorso che comincia con «/»: "/a/b" → a, b; "/" → un segmento vuoto. }
+function SplitPath(const Path: string): TList<String>;
+begin
+  Result := SplitChar(Copy(Path, 1, Length(Path) - 1), 47);
+  if Result.Count = 0 then
+    Result.Add('');
+end;
+
+function HexDigit(Code: Int): Int;
+begin
+  if (Code >= 48) and (Code <= 57) then
+    Result := Code - 48
+  else if (Code >= 65) and (Code <= 70) then
+    Result := Code - 55
+  else if (Code >= 97) and (Code <= 102) then
+    Result := Code - 87
+  else
+    Result := -1;
+end;
+
+{ Decodifica i %XX di un segmento dell'indirizzo. Il «+» resta un «+»: è uno spazio solo dopo
+  il «?». Falso se la codifica è sbagliata o se il risultato è vuoto o ha caratteri di controllo. }
+function DecodeSegment(const Segment: string; out Value: string): Boolean;
+var
+  Builder: TStringBuilder;
+  Position, High, Low, Code: Int;
+begin
+  Result := False;
+  Value := '';
+  Builder := TStringBuilder.Create();
+  Position := 0;
+  while Position < Length(Segment) do
+  begin
+    Code := Segment[Position];
+    if Code = 37 then
+    begin
+      if Position + 2 >= Length(Segment) then
+        Exit;
+      High := HexDigit(Segment[Position + 1]);
+      Low := HexDigit(Segment[Position + 2]);
+      if (High < 0) or (Low < 0) then
+        Exit;
+      Code := High * 16 + Low;
+      Position := Position + 2;
+    end;
+    if Code < 32 then
+      Exit;
+    Builder.AppendByte(UInt8(Code));
+    Inc(Position);
+  end;
+  Value := Builder.ToString();
+  Result := Value <> '';
+end;
+
+procedure TPspEngine.AddRoute(const Pattern, Target: string);
+var
+  Segments: TList<String>;
+  Index, Earlier: Int;
+  Segment, Full, Mime: string;
+  Route: TPspRoute;
+begin
+  if FRoutes.Count >= PspMaxRoutes then
+    raise Exception.Create('Server.Route: troppi indirizzi (al più ' + IntToStr(PspMaxRoutes) + ')');
+  if (Length(Pattern) < 2) or (Pattern[0] <> 47) or (Length(Pattern) > 200) then
+    raise Exception.Create('Server.Route: il modello comincia con / e ha almeno un segmento: ' + Pattern);
+  Segments := SplitPath(Pattern);
+  for Index := 0 to Segments.Count - 1 do
+  begin
+    Segment := Segments[Index];
+    if IsRouteParam(Segment) then
+    begin
+      if not PspOnlyChars(Copy(Segment, 1, Length(Segment) - 2), NameChars) then
+        raise Exception.Create('Server.Route: nome di parametro non valido in ' + Pattern);
+      for Earlier := 0 to Index - 1 do
+        if LowerCase(Segments[Earlier]) = LowerCase(Segment) then
+          raise Exception.Create('Server.Route: parametro ripetuto in ' + Pattern);
+    end
+    else
+    begin
+      if (Segment = '') or (Segment[0] = 46) then
+        raise Exception.Create('Server.Route: segmento vuoto o nascosto in ' + Pattern);
+      if not PspOnlyChars(Segment, PlainChars) then
+        raise Exception.Create('Server.Route: carattere non ammesso in ' + Pattern
+          + ' (lettere, cifre, - _ . ~ oppure {nome})');
+    end;
+  end;
+  for Index := 0 to FRoutes.Count - 1 do
+    if FRoutes[Index].Pattern = Pattern then
+      raise Exception.Create('Server.Route: indirizzo già definito: ' + Pattern);
+  { la pagina deve esistere ed essere una pagina del sito: si scopre all'avvio, non al primo
+    visitatore }
+  if (FRoot <> '') and (PspResolve(FRoot, Target, Full, Mime) <> pkPage) then
+    raise Exception.Create('Server.Route: ' + Pattern + ' porta a una pagina che non esiste: ' + Target);
+  if (FRoot = '') and ((Target = '') or (Target[0] <> 47)) then
+    raise Exception.Create('Server.Route: la pagina si indica dalla radice del sito: ' + Target);
+  Route := TPspRoute.Create();
+  Route.Pattern := Pattern;
+  Route.Target := Target;
+  Route.Segments := Segments;
+  FRoutes.Add(Route);
+end;
+
+function TPspEngine.MatchRoute(const RawPath: string; out Target: string; Params: TPspPairs): Boolean;
+var
+  Segments: TList<String>;
+  RouteIndex, Index: Int;
+  Route: TPspRoute;
+  Matches: Boolean;
+  Value: string;
+begin
+  Result := False;
+  Target := '';
+  if (FRoutes.Count = 0) or (RawPath = '') or (RawPath[0] <> 47) then
+    Exit;
+  Segments := SplitPath(RawPath);
+  for RouteIndex := 0 to FRoutes.Count - 1 do
+  begin
+    Route := FRoutes[RouteIndex];
+    if Route.Segments.Count <> Segments.Count then
+      Continue;
+    Matches := True;
+    for Index := 0 to Segments.Count - 1 do
+      if IsRouteParam(Route.Segments[Index]) then
+      begin
+        if not DecodeSegment(Segments[Index], Value) then
+          Matches := False;
+      end
+      else if Route.Segments[Index] <> Segments[Index] then
+        Matches := False;
+    if not Matches then
+      Continue;
+    for Index := 0 to Segments.Count - 1 do
+      if IsRouteParam(Route.Segments[Index]) and DecodeSegment(Segments[Index], Value) then
+        Params.Add(Copy(Route.Segments[Index], 1, Length(Route.Segments[Index]) - 2), Value);
+    Target := Route.Target;
+    Exit(True);
+  end;
+end;
+
+function TPspEngine.RouteCount: Int;
+begin
+  Result := FRoutes.Count;
+end;
+
+procedure TPspEngine.RenderStartup(const FileName: string);
+begin
+  FRoutes.Clear();
+  FRoutesOpen := True;
+  try
+    Render(FileName, TPspPageRequest.Create(), TPspPageResponse.Create());
+  finally
+    FRoutesOpen := False;
+  end;
 end;
 
 { Il nome di un file come compare negli errori: dalla radice del sito, senza il percorso del disco. }

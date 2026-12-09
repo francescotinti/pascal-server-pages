@@ -48,6 +48,8 @@ type
   TPspHttpRequest = class
   public
     Method, Target, Path, QueryString, Version: string;
+    { il percorso com'è arrivato, con i suoi %XX: per gli indirizzi con parametri }
+    RawPath: string;
     { nomi delle intestazioni in minuscolo }
     Headers: TPspPairs;
     Body: string;
@@ -414,6 +416,7 @@ begin
     Line := Copy(Request.Target, 0, Mark);
     Request.QueryString := Copy(Request.Target, Mark + 1, Length(Request.Target) - Mark - 1);
   end;
+  Request.RawPath := Line;
   if not PspPercentDecode(Line, False, Request.Path) or (Pos(Chr(0), Request.Path) >= 0) then
     Exit(400);
   if Lines.Count - 1 > PspMaxHeaders then

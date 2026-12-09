@@ -86,12 +86,19 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--dev]');
+    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--dev]');
     Halt(2);
   end;
   try
     GHandler := TPspHandler.Create(Root, Flag('dev'));
     AddDatabases();
+    { l'indirizzo con cui il sito è raggiunto da fuori: per Server.PublicUrl }
+    try
+      GHandler.Engine.SetPublicUrl(Option('public-url', ''));
+    except
+      on E: Exception do
+        raise Exception.Create('--public-url: ' + E.Message + ' (trovato "' + Option('public-url', '') + '")');
+    end;
   except
     on E: Exception do
     begin
@@ -122,6 +129,18 @@ begin
   end;
   GHandler.Engine.Sessions.MaxSessions := MaxSessions;
   GConnections.MaxBodyBytes := MaxBodyKb * 1024;
+  { Codice d'avvio del sito: tipicamente riempie Application, crea le tabelle, definisce gli
+    indirizzi. Se fallisce il server non parte: un sito avviato a metà è peggio di un sito fermo. }
+  if GetFileKind(GHandler.Root + '/' + PspGlobalPage, True) = fkFile then
+    try
+      GHandler.Engine.RenderStartup(GHandler.Root + '/' + PspGlobalPage);
+    except
+      on E: Exception do
+      begin
+        WriteLn(PspGlobalPage + ' è fallita, il server non parte: ' + ReplaceAll(E.Message, GHandler.Root + '/', ''));
+        Halt(1);
+      end;
+    end;
   GServer := TPspHttpListener.Create(GConnections);
   GServer.StackBytes := PspPageStackBytes;
   if not GServer.Start(Port) then
