@@ -1,0 +1,8 @@
+<%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Riga('lunghezza', IntToStr(Utf8Length('Zoë costa 3 €')) + ' ' + IntToStr(Utf8Length('')) + ' ' + IntToStr(Length('Zoë')));
+  Riga('dal terzo', '[' + Utf8Copy('Zoë costa 3 €', 3, 4) + ']');
+  Riga('oltre la fine', '[' + Utf8Copy('Zoë', 2, 50) + '][' + Utf8Copy('Zoë', 4, 1) + ']');
+  Riga('fuori', '[' + Utf8Copy('Zoë', 0, 2) + '][' + Utf8Copy('Zoë', -1, 2) + '][' + Utf8Copy('Zoë', 1, 0) + '][' + Utf8Copy('Zoë', 1, -3) + ']');
+  Riga('ultimo', '[' + Utf8Copy('prezzo €', 8, 1) + ']');
+%>

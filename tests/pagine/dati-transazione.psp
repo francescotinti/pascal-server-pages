@@ -1,0 +1,68 @@
+<%!
+var
+  Passo: string;
+
+function Quante: string;
+begin
+  DB.Prepare('prova', 'select count(*) as n, coalesce(sum(v), 0) as somma from movimenti');
+  Result := DB.Field('n') + ' righe, somma ' + DB.Field('somma');
+end;
+
+procedure Aggiungi(Valore: Integer);
+begin
+  DB.Prepare('prova', 'insert into movimenti (v) values (:v)');
+  DB.Param('v', Valore);
+  DB.Execute;
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Passo := Request.QueryString('passo');
+  if Passo = 'crea' then
+  begin
+    DB.Prepare('prova', 'drop table if exists movimenti');
+    DB.Execute;
+    DB.Prepare('prova', 'create table movimenti (v integer not null)');
+    DB.Execute;
+    Aggiungi(1);
+  end
+  else if Passo = 'conferma' then
+  begin
+    DB.BeginTransaction('prova');
+    Aggiungi(10);
+    Aggiungi(20);
+    Write('dentro: ' + Quante + #10);
+    DB.Commit('prova');
+  end
+  else if Passo = 'annulla' then
+  begin
+    DB.BeginTransaction('prova');
+    Aggiungi(100);
+    Write('dentro: ' + Quante + #10);
+    DB.Rollback('prova');
+  end
+  else if Passo = 'aperta' then
+  begin
+    { la pagina finisce senza confermare: nulla deve restare }
+    DB.BeginTransaction('prova');
+    Aggiungi(1000);
+    Write('dentro: ' + Quante + #10);
+  end
+  else if Passo = 'sbagli' then
+  begin
+    try DB.Commit('prova'); Write('Commit senza transazione: va' + #10); except Write('Commit senza transazione: ERRORE' + #10); end;
+    try DB.Rollback('prova'); Write('Rollback senza transazione: va' + #10); except Write('Rollback senza transazione: ERRORE' + #10); end;
+    DB.BeginTransaction('prova');
+    try DB.BeginTransaction('prova'); Write('due volte: va' + #10); except Write('due volte: ERRORE' + #10); end;
+    Aggiungi(5);
+    try
+      DB.Prepare('prova', 'insert into movimenti (v) values (:v)');
+      DB.ParamNull('v');
+      DB.Execute;
+      Write('nullo inserito' + #10);
+    except
+      Write('nullo rifiutato' + #10);
+    end;
+    DB.Commit('prova');
+  end;
+  Write(Passo + ': ' + Quante + #10);
+%>

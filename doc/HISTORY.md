@@ -2,6 +2,49 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: SQLite e l'oggetto `DB`; due difetti trovati nella versione per Free Pascal
+
+- Utente: **«ottimo procedi»**, poi il piano approvato: le pagine che usano `DB` e `TPspQuery` su SQLite
+  danno sul server Blaise lo stesso risultato della versione per Free Pascal.
+- **`pspsqlite.pas`**: le funzioni di `libsqlite3` dichiarate una per una, due classi sopra (connessione,
+  istruzione). **`pspdb.pas`**: registro delle basi, sessione dei dati della pagina, istruzioni; stessi
+  messaggi di `src/pspdb.pas`. Nel motore `DB` vero al posto del segnaposto e `TPspQuery` (le variabili
+  che tengono un oggetto dell'ospite c'erano già nell'interprete: il passo 2 del piano non è servito).
+  `pspd --db=NOME=FILE` con i controlli di `pspserve.pas`.
+- **Prima di scrivere, misurato che cosa fa SQLdb** (pagina di 67 casi chiesta al server per Free
+  Pascal): il tipo di una colonna è quello dichiarato, non quello del valore. `Field` di un booleano dà
+  `True`, di un `timestamp` `9-12-26 08:30:00`, di una colonna `numeric` che contiene 1.75 dà `1`;
+  `FieldInt` di un `integer` con 5000000000 dà 705032704, di un reale arrotonda al pari (2.5 → 2), di
+  un testo è un errore; `FieldFloat` di un booleano è un errore; dopo l'ultima riga `Field` tiene i
+  valori dell'ultima. Tutto copiato: la stessa pagina (`tests/pagine/dati.psp`) dà lo stesso testo.
+- **Il confronto ha trovato due difetti nella versione per Free Pascal**, non in quella nuova (corretti
+  in `src/pspdb.pas`, fuori dal piano che diceva di non toccare `src/`, perché il confronto li chiedeva):
+  - **le chiavi esterne di SQLite erano spente** benché il codice le accendesse e questa cronologia
+    lo dicesse: `ExecuteDirect` di SQLdb apre una transazione e dentro una transazione SQLite ignora
+    `PRAGMA foreign_keys` senza errore. Ora si chiude la transazione e si chiama `sqlite3_exec`. Un sito
+    con righe orfane già scritte non se ne accorge (SQLite non ricontrolla); una scrittura nuova che
+    viola una chiave ora è rifiutata. Emporio, bottega e scheletro non dichiarano chiavi esterne.
+  - **`DB.Rollback` con una select ancora aperta confermava** invece di annullare: la transazione
+    smetteva d'essere «della pagina» prima di chiudere le istruzioni, e la chiusura di una select
+    conferma le transazioni che non lo sono. Invertito l'ordine (anche in `Commit`). Valeva per tutti e
+    tre i motori; test nuovi in `DbTransactions` e `DbServers`.
+- **La libreria** (nota di un agente a lato): Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`,
+  `/usr/lib`; non trovandola (Fedora: `/usr/lib64`) scriveva nel programma `libsqlite3.so`, che esiste
+  solo col pacchetto di sviluppo. `build.sh` esporta `LIBRARY_PATH` e fallisce se il nome resta senza
+  versione; la CI installa `libsqlite3-dev` anche nel lavoro `blaise`.
+- `www/messaggi.psp` ora gira su Blaise: mancava `Utf8Length`, aggiunta con `Utf8Copy`. `prova.sh`:
+  messaggio inviato col token e riletto, rifiuto senza token, 300 inserimenti insieme nessuno perso,
+  memoria su 60 000 richieste anche con la pagina dei dati.
+- Un falso «uguali» lungo la strada: un server Free Pascal rimasto acceso sulla porta rispondeva al
+  posto di quello Blaise, che non era partito. Rifatto su una porta libera controllando il file creato.
+- Misure (20 connessioni, `ab`): letture con istruzione annidata 1 500/s, 0 byte a richiesta dopo il
+  primo giro; scritture 60/s con un decimo di «database is locked» sotto 20 scrittori, identiche sui
+  due server (SQLite senza WAL, un `fsync` a inserimento). Raffiche (`~/.cache/psp/blocco-dati.sh`: 80 fra
+  letture, scritture e pagine che falliscono a metà transazione): nessuna caduta, nessun blocco, 6 file
+  aperti alla fine, memoria da 6 a 14 MB, lo stesso livello delle raffiche senza dati.
+- Test: Blaise 118 (erano 95), Free Pascal 103 con i casi nuovi dentro quelli esistenti; confronto 49
+  richieste singole e quattro scambi.
+
 ## 2026-12-09 — Blaise: sessioni, token dei moduli, `Application`; caccia ai difetti sotto carico
 
 - Utente: **«procedi»** sul piano (sessioni, token, `Flash`, `Application` con lo stesso risultato della

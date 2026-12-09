@@ -1,0 +1,9 @@
+<%
+  { una transazione aperta e poi un errore non preso: nulla deve restare (lo dice dati-transazione.psp) }
+  DB.BeginTransaction('prova');
+  DB.Prepare('prova', 'insert into movimenti (v) values (:v)');
+  DB.Param('v', 7000);
+  DB.Execute;
+  DB.Prepare('prova', 'insert into tabella_che_manca (v) values (1)');
+  DB.Execute;
+%>

@@ -1,0 +1,96 @@
+<%!
+procedure Caso(const Titolo, Colonna: string);
+begin
+  Write(Titolo + ' ' + Colonna + ': ');
+  try Write('Field=[' + DB.Field(Colonna) + ']'); except Write('Field=ERRORE'); end;
+  try Write(' Int=[' + IntToStr(DB.FieldInt(Colonna)) + ']'); except Write(' Int=ERRORE'); end;
+  try Write(' Float=[' + FloatToStr(DB.FieldFloat(Colonna)) + ']'); except Write(' Float=ERRORE'); end;
+  try if DB.FieldIsNull(Colonna) then Write(' NULL'); except Write(' IsNull=ERRORE'); end;
+  Write(#10);
+end;
+
+procedure Prova(const Titolo, Istruzione: string);
+var
+  Colonna: Integer;
+begin
+  try
+    DB.Prepare('prova', Istruzione);
+    if DB.EOF then
+      Write(Titolo + ': nessuna riga' + #10)
+    else
+      for Colonna := 1 to DB.FieldCount do
+        Caso(Titolo, DB.FieldName(Colonna));
+  except
+    Write(Titolo + ': ERRORE' + #10);
+  end;
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  { ogni volta da capo: la pagina dà lo stesso risultato alla prima richiesta e alle successive }
+  DB.Prepare('prova', 'drop table if exists t');
+  DB.Execute;
+  DB.Prepare('prova', 'create table t (id integer primary key, testo text, intero integer, reale real, numerico numeric, booleano boolean, quando datetime, giorno date, senza, grande bigint, breve varchar(10), prezzo decimal(10,2), dato blob)');
+  Write('create: ' + IntToStr(DB.Execute) + #10);
+  DB.Prepare('prova', 'insert into t (testo, intero, reale, numerico, booleano, quando, giorno, senza, grande, breve, prezzo, dato) values (:testo, :intero, :reale, :numerico, :booleano, :quando, :giorno, :senza, :grande, :breve, :prezzo, :dato)');
+  DB.Param('testo', 'Zoë <b>');
+  DB.Param('intero', 42);
+  DB.Param('reale', 2.5);
+  DB.Param('numerico', 7);
+  DB.Param('booleano', True);
+  DB.Param('quando', '2026-12-09 08:30:00');
+  DB.Param('giorno', '2026-12-09');
+  DB.Param('senza', 'libero');
+  DB.Param('grande', 5000000000);
+  DB.Param('breve', 'abc');
+  DB.Param('prezzo', 12.5);
+  DB.Param('dato', 'xyz');
+  Write('insert: ' + IntToStr(DB.Execute) + ' id ' + IntToStr(DB.LastId('prova')) + #10);
+  DB.Prepare('prova', 'insert into t (testo, intero, reale, numerico, senza) values (:testo, :intero, :reale, :numerico, :senza)');
+  DB.Param('testo', '12abc');
+  DB.Param('intero', '17');
+  DB.Param('reale', 3);
+  DB.Param('numerico', 1.75);
+  DB.Param('senza', 9);
+  Write('insert: ' + IntToStr(DB.Execute) + ' id ' + IntToStr(DB.LastId('prova')) + #10);
+  DB.Prepare('prova', 'insert into t (testo) values (:testo)');
+  DB.ParamNull('testo');
+  Write('insert: ' + IntToStr(DB.Execute) + #10);
+  Prova('riga1', 'select * from t where id = 1');
+  Prova('riga2', 'select * from t where id = 2');
+  Prova('riga3', 'select testo, intero, reale from t where id = 3');
+  Prova('espressioni', 'select count(*) as quanti, sum(intero) as somma, avg(intero) as media, max(testo) as massimo, 1.0/3 as terzo, 10/4 as intera, 2.0 as due, 1e20 as enorme, 0.1+0.2 as somma_reali, :p as parametro, length(testo) as lunga from t');
+  Prova('maiuscole', 'select testo as Nome, intero as "Con Spazio" from t where id = 1');
+  DB.Prepare('prova', 'select testo from t where id = 1');
+  try Write('colonna assente: ' + DB.Field('manca') + #10); except Write('colonna assente: ERRORE' + #10); end;
+  try Write('altro caso: ' + DB.Field('TESTO') + #10); except Write('altro caso: ERRORE' + #10); end;
+  try Write('FieldName 0: ' + DB.FieldName(0) + #10); except Write('FieldName 0: ERRORE' + #10); end;
+  DB.Next;
+  try Write('dopo la fine: [' + DB.Field('testo') + '] EOF=' + IntToStr(Ord(DB.EOF)) + #10); except Write('dopo la fine: ERRORE' + #10); end;
+  DB.Next;
+  Write('Next oltre la fine: va' + #10);
+  Prova('vuota', 'select testo from t where id = 99');
+  DB.Prepare('prova', 'select testo from t where id = 99');
+  try Write('campo senza righe: [' + DB.Field('testo') + ']' + #10); except Write('campo senza righe: ERRORE' + #10); end;
+  DB.Prepare('prova', 'update t set intero = 1 where id > :da');
+  DB.Param('da', 0);
+  Write('update: ' + IntToStr(DB.Execute) + #10);
+  DB.Prepare('prova', 'select id from t order by id');
+  try Write('Execute su select: ' + IntToStr(DB.Execute) + #10); except Write('Execute su select: ERRORE' + #10); end;
+  DB.Prepare('prova', 'update t set intero = 2');
+  try if DB.EOF then Write('EOF su update: vero' + #10) else Write('EOF su update: falso' + #10); except Write('EOF su update: ERRORE' + #10); end;
+  DB.Prepare('prova', 'select intero from t where id = 1');
+  Write('dopo EOF su update: ' + DB.Field('intero') + #10);
+  DB.Prepare('prova', 'select id from t where id = :a');
+  try if DB.EOF then Write('parametro non dato: nessuna riga' + #10) else Write('parametro non dato: righe' + #10); except Write('parametro non dato: ERRORE' + #10); end;
+  DB.Prepare('prova', 'select id from t where id = :a or id = :a');
+  DB.Param('a', 2);
+  Write('parametro ripetuto: ' + DB.Field('id') + #10);
+  DB.Prepare('prova', 'select id from t where id = :A');
+  try DB.Param('a', 2); Write('parametro altro caso: ' + DB.Field('id') + #10); except Write('parametro altro caso: ERRORE' + #10); end;
+  try DB.Prepare('prova', 'select sbagliata da'); Write('sintassi: Prepare va' + #10); except Write('sintassi: ERRORE a Prepare' + #10); end;
+  try DB.Param('x', 1); Write('sintassi: Param va' + #10); except Write('sintassi: ERRORE a Param' + #10); end;
+  try if DB.EOF then Write('x'); Write('sintassi: EOF va' + #10); except Write('sintassi: ERRORE a EOF' + #10); end;
+  try DB.Prepare('prova', 'select 1; select 2'); Write('due istruzioni: ' + DB.Field('1') + #10); except Write('due istruzioni: ERRORE' + #10); end;
+  try DB.Prepare('altra', 'select 1'); Write('base ignota: va' + #10); except Write('base ignota: ERRORE a Prepare' + #10); end;
+  try DB.Prepare('PROVA', 'select 1 as uno'); Write('nome maiuscolo: ' + DB.Field('uno') + #10); except Write('nome maiuscolo: ERRORE' + #10); end;
+%>

@@ -14,9 +14,9 @@ LAVORO="$(mktemp -d "${TMPDIR:-/tmp}/psp-confronta.XXXXXX")"
 for programma in "$PSPD_FPC" "$PSPD_BLAISE"; do
   [ -x "$programma" ] || { echo "manca $programma"; exit 2; }
 done
-"$PSPD_FPC" --root="$PAGINE" --port="$PORTA_FPC" --dev > "$LAVORO/fpc.log" 2>&1 &
+"$PSPD_FPC" --root="$PAGINE" --port="$PORTA_FPC" --dev --db="prova=$LAVORO/fpc.sqlite" > "$LAVORO/fpc.log" 2>&1 &
 SERVER_FPC=$!
-"$PSPD_BLAISE" --root="$PAGINE" --port="$PORTA_BLAISE" --dev --quiet > "$LAVORO/blaise.log" 2>&1 &
+"$PSPD_BLAISE" --root="$PAGINE" --port="$PORTA_BLAISE" --dev --quiet --db="prova=$LAVORO/blaise.sqlite" > "$LAVORO/blaise.log" 2>&1 &
 SERVER_BLAISE=$!
 trap 'kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null; rm -rf "$LAVORO"' EXIT
 for porta in $PORTA_FPC $PORTA_BLAISE; do
@@ -64,7 +64,7 @@ confronta() {
 for pagina in costrutti.psp stringhe.psp numeri.psp array.psp booleani.psp prova-try.psp date.psp include.psp \
     'oggetti.psp?nome=Ada&testo=a%20b%26c+d%C3%A8' stato.psp rimanda.psp rimanda-per-sempre.psp finisce.psp \
     errore-compilazione.psp errore-esecuzione.psp errore-incluso.psp errore-traduzione.psp \
-    stile.css manca.psp before.psp parti/testa.inc _riservata/segreta.psp ../psptests.pas; do
+    utf8.psp stile.css manca.psp before.psp parti/testa.inc _riservata/segreta.psp ../psptests.pas; do
   confronta "$pagina"
 done
 
@@ -80,6 +80,18 @@ confronta senza-cache.psp
 confronta stile.css -d 'a=1'
 confronta costrutti.psp -X DELETE
 confronta stile.css -X DELETE
+
+# dati: ogni server ha la sua base SQLite, vuota all'avvio (--db=prova=…)
+confronta dati.psp
+confronta dati.psp
+confronta dati-query.psp
+confronta dati-query.psp
+for passo in crea conferma annulla aperta conta sbagli conta; do
+  confronta "dati-transazione.psp?passo=$passo"
+done
+confronta errore-dati.psp
+confronta errore-dati-fine.psp
+confronta 'dati-transazione.psp?passo=dopo-l-errore'
 
 # ---- scambi di più richieste: sessioni, token dei moduli, messaggi «flash», Application ----
 # Ogni server ha il suo barattolo di cookie. Identificativi e token cambiano a ogni avvio: nel

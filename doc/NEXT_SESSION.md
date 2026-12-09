@@ -4,8 +4,8 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 
 1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). Le pagine
    girano con l'interprete scritto lì (`pspscript.pas`) e lo strato HTTP nostro (`psphttp.pas`): moduli,
-   cookie, sessioni, token dei moduli e `Application` ci sono. Prossimi passi, in ordine:
-   - SQLite attraverso `libsqlite3` e l'oggetto `DB`;
+   cookie, sessioni, token dei moduli, `Application` e i dati su SQLite (`DB`, `TPspQuery`, `--db`) ci
+   sono. Prossimi passi, in ordine:
    - le funzioni di utilità che mancano (`FormatNumber`, `FormatMoney`, `UrlSlug`, …), `global.psp`;
    - file caricati (`multipart/form-data`); `REMOTE_ADDR`; arresto ordinato;
    - controller e viste.

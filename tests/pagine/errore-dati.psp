@@ -1,0 +1,6 @@
+<p>prima</p>
+<%
+  DB.Prepare('prova', 'select 1 as uno');
+  Write(DB.Field('uno'));
+  DB.Prepare('non_definita', 'select 1');
+%>

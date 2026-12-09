@@ -2,11 +2,11 @@
 
 La seconda versione del progetto, scritta nel dialetto di [Blaise](https://github.com/graemeg/blaise) e
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
-versione completa: questa esegue le pagine, con moduli, cookie e sessioni, ma non ha ancora i dati.
+versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 95 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 118 test verdi
     ./build.sh compile    # solo il programma: target/pspd
-    target/pspd --root=../www --port=8080 --dev
+    target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
     ./confronta.sh        # le stesse pagine ai due server, Free Pascal e Blaise: TUTTO OK
 
@@ -23,7 +23,8 @@ La disposizione è quella che PasBuild si aspetta: `project.xml`, `src/main/pasc
 |---|---|---|
 | `psptranslate.pas` | pagina `.psp` → testo Pascal, inclusioni, posizioni degli errori (portata: stesso testo) | 12 |
 | `pspscript.pas` | **l'interprete** del Pascal delle pagine: al posto di Pascal Script, scritto qui | 26 |
-| `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 16 |
+| `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 19 |
+| `pspsqlite.pas`, `pspdb.pas` | il collegamento a `libsqlite3`; basi definite all'avvio, `DB` e le istruzioni di `DB.Query`, con i tipi delle colonne come li dà SQLdb | 20 |
 | `pspsession.pas` | sessioni in memoria, token dei moduli, valori di `Application` | 11 |
 | `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema | con gli altri |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni | 9 |
@@ -35,8 +36,8 @@ La disposizione è quella che PasBuild si aspetta: `project.xml`, `src/main/pasc
 
 `confronta.sh` chiede le pagine di `../tests/pagine` al server per Free Pascal e a questo e pretende lo
 stesso stato, le stesse intestazioni e lo stesso corpo, byte per byte; di una pagina che fallisce, lo
-stesso file, riga, colonna e tipo d'errore. Oggi: 34 richieste singole (anche moduli inviati, cookie,
-metodi) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
+stesso file, riga, colonna e tipo d'errore. Ogni server ha la sua base SQLite, vuota all'avvio
+(`--db=prova=…`). Oggi: 49 richieste singole (anche moduli inviati, cookie, metodi, dati) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
 moduli, messaggi «flash», `Application`: 36 richieste), nessuna differenza. `MOSTRA=1 ./confronta.sh` fa
 vedere ciò che gli scambi hanno confrontato. Una pagina che dà 500 su tutti e due senza volerlo conta come fallita.
 
@@ -59,8 +60,9 @@ insieme. Una pagina modificata (o un suo file incluso, o `before.psp`) è rilett
   `QueryItem`, `Form`, `FormCount`, `FormItem`, `Cookies`, `ServerVariables`, `Request['nome']`), `Server` (`HTMLEncode`, `URLEncode`, `URLDecode`, `RateLimit`, `RateRetryAfter`,
   `RateClear`, `RandomToken`, `TokenHash`), `Session` (`Session['nome']`, `SessionID`, `Timeout`,
   `CsrfToken`, `CheckCsrf`, `Regenerate`, `Abandon`), `Application` (`Application['nome']`, `Contents`,
-  `Lock`, `Unlock`), le funzioni `Flash` e `SetFlash`. Gli altri membri che la versione per Free Pascal
-  ha, e `DB`, danno l'errore «… non c'è ancora in questa versione» (che una pagina può prendere con `try`).
+  `Lock`, `Unlock`), `DB` (tutti i suoi membri, e il tipo `TPspQuery` per le istruzioni di `DB.Query`),
+  le funzioni `Flash`, `SetFlash`, `Utf8Length`, `Utf8Copy`. Gli altri membri che la versione per Free
+  Pascal ha danno l'errore «… non c'è ancora in questa versione» (che una pagina può prendere con `try`).
 - **Isolamento**: lo script non vede file, processi o rete; solo le funzioni predefinite e gli oggetti
   registrati uno per uno (`TPspHost`).
 - **Limiti**: venti milioni di istruzioni, 8 MB di output, 200 chiamate una dentro l'altra, annidamento
@@ -117,7 +119,7 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
 - Ascolta solo su 127.0.0.1. **Non ha tempi massimi**: una connessione ferma resta aperta finché il
   cliente non la chiude (il motivo è qui sotto). Davanti va un proxy con i suoi tempi massimi, come nginx.
 
-Opzioni di `pspd`: `--root`, `--port`, `--dev`, `--quiet`, `--max-request=KB`, `--max-sessions=N` (come
+Opzioni di `pspd`: `--root`, `--port`, `--dev`, `--quiet`, `--max-request=KB`, `--max-sessions=N`, `--db=NOME=FILE` (come
 nella versione per Free Pascal), `--threads=N` (quanti thread eseguono le fibre; 0, il predefinito, è uno
 per processore).
 
@@ -127,10 +129,43 @@ persistenti e 25 000 con una connessione per richiesta; `www/index.psp` 80 000 e
 connessioni persistenti); con 10 000 sessioni aperte, il tetto, 33 MB. Le misure di memoria della
 versione precedente («4,3 MB fermi») erano sbagliate: guardavano un altro processo.
 
+## I dati (`pspsqlite.pas`, `pspdb.pas`)
+
+`--db=NOME=FILE`, ripetibile, definisce una base SQLite: nome valido, cartella esistente, file **fuori
+dalla radice** delle pagine (creato se manca), come nella versione per Free Pascal. Un indirizzo
+`postgres://` o `mysql://` è rifiutato all'avvio: quei motori qui non ci sono ancora.
+
+- Blaise non ha SQLdb: `pspsqlite.pas` dichiara le funzioni di `libsqlite3` che servono e `pspdb.pas`
+  rifà ciò che le pagine vedono. Stessi messaggi e stesse regole: un'istruzione con un apice è rifiutata,
+  i valori entrano solo come parametri, al più 32 istruzioni di `DB.Query` aperte, a fine pagina (anche
+  per un errore) le istruzioni si chiudono, la transazione rimasta aperta si annulla e la connessione si
+  chiude; attesa di 2 secondi se la base è occupata, chiavi esterne accese, istruzione interrotta dopo
+  5 secondi.
+- **I tipi delle colonne sono quelli di SQLdb**, non quelli di SQLite: decide il tipo dichiarato
+  (`integer` a 32 bit, `bigint`, `real`, `boolean`, `date`, `timestamp`, `numeric`…), e solo dove manca
+  il valore della prima riga. Per questo `Field` di un booleano dà `True`, di una data `9-12-26`, e
+  `FieldInt` di un `integer` grande lo tronca: lo fa la versione per Free Pascal, e le pagine di confronto
+  (`tests/pagine/dati.psp`: 67 righe di casi misurati là) pretendono lo stesso qui.
+- La libreria: il programma chiede `libsqlite3.so.0`, che c'è dovunque c'è SQLite. Per compilare serve
+  il pacchetto di sviluppo (`sqlite-devel`, `libsqlite3-dev`) e `build.sh` passa a Blaise le cartelle
+  dove cercarlo (`LIBRARY_PATH`): Blaise guarda solo `/usr/local/lib`, `/lib`, `/usr/lib`, e se non
+  trova la libreria scrive nel programma il nome senza versione, che sulle macchine normali non esiste.
+  `build.sh` fallisce se succede.
+- Differenze note: assegnare a una variabile `TPspQuery` un valore che non lo è dà errore eseguendo
+  (Pascal Script lo dà compilando); il tempo massimo di un'istruzione è fisso a 5 secondi (là è il
+  limite di tempo della pagina, che qui non c'è: qui il limite è sulle istruzioni eseguite).
+- Sotto carico (20 connessioni insieme, `ab`): letture con un'istruzione annidata 1 500 al secondo,
+  memoria ferma (0 byte a richiesta dopo il primo giro, anche su pagine che falliscono a metà
+  transazione); scritture circa 60 al secondo e, con 20 scrittori insieme, un decimo rifiutato con
+  «database is locked» dopo i 2 secondi d'attesa. I due numeri delle scritture sono gli stessi della
+  versione per Free Pascal: è SQLite col suo diario predefinito, un `fsync` per inserimento.
+
 ## Che cosa manca
 
 - **Sessioni salvate su file** al riavvio (`--sessions`): oggi stanno solo in memoria.
-- **Dati.** Nessuna libreria per le basi di dati: serve un collegamento a `libsqlite3`.
+- **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
+- **Funzioni di utilità**: `FormatNumber`, `FormatMoney`, `UrlSlug`, `ParseDateTime`, `FormatFloat`,
+  `RandomNumber`, `OnlyChars`, `IsDigits`, `IsEmail`, `IsDate`.
 - **File caricati** (`multipart/form-data`: oggi `Request.Form` legge solo i moduli inviati nel modo solito).
 - **Il resto**: immagini, posta (la libreria ha `Net.Smtp`), controller e viste (`pspbean`), `Server.Route`,
   `global.psp` all'avvio, registro delle richieste, arresto ordinato, `REMOTE_ADDR`.

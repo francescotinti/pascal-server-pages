@@ -39,6 +39,9 @@ type
     procedure ApplicationIsShared;
     procedure ResponseControlsTheAnswer;
     procedure MissingPartsSaySo;
+    procedure Utf8Characters;
+    procedure DataFromAPage;
+    procedure DataErrorsAndTheEndOfThePage;
     procedure LimitsStopAPage;
     procedure UrlEncoding;
     procedure DateFormatting;
@@ -524,14 +527,80 @@ end;
 
 procedure TEngineTests.MissingPartsSaySo;
 begin
-  Put(FRoot + '/dati.psp', '<% DB.Prepare(''base'', ''select 1''); %>');
-  AssertEquals('dati.psp(1,4): errore di esecuzione: DB non c''è ancora in questa versione', ErrorOf('dati.psp'));
-  Put(FRoot + '/dati.psp', '<% DB.Prepare(''x'', ''select 1''); %>');
-  AssertTrue(Pos('DB non c''è ancora', ErrorOf('dati.psp')) >= 0);
   Put(FRoot + '/modulo.psp', '<%= Request.FileCount %>');
   AssertTrue(Pos('Request.filecount non c''è ancora', ErrorOf('modulo.psp')) >= 0);
   Put(FRoot + '/inventato.psp', '<%= Request.Inventato %>');
   AssertTrue(Pos('errore di compilazione: request non ha il membro «inventato»', ErrorOf('inventato.psp')) >= 0);
+end;
+
+procedure TEngineTests.Utf8Characters;
+begin
+  Put(FRoot + '/utf8.psp', '<%= Utf8Length(''Zoë €'') %> <%= Utf8Length('''') %> [<%= Utf8Copy(''Zoë € fine'', 3, 3) %>]'
+    + '[<%= Utf8Copy(''Zoë'', 3, 10) %>][<%= Utf8Copy(''Zoë'', 0, 2) %>][<%= Utf8Copy(''Zoë'', 4, 1) %>][<%= Utf8Copy(''Zoë'', 1, 0) %>]');
+  AssertEquals('5 0 [ë €][ë][][][]', Render('utf8.psp', '', ''));
+end;
+
+{ DB e TPspQuery dalle pagine, su una base fuori dalla radice. }
+procedure TEngineTests.DataFromAPage;
+var
+  Jar: string;
+begin
+  FEngine.Databases.Add('prova', FOutside + '/prova.sqlite');
+  Put(FRoot + '/crea.psp', '<% DB.Prepare(''prova'', ''create table voci (id integer primary key, nome text, prezzo real, categoria integer)'');'
+    + ' Write(DB.Execute); %>');
+  AssertEquals('0', Render('crea.psp', '', ''));
+  Put(FRoot + '/aggiungi.psp', '<% DB.Prepare(''prova'', ''insert into voci (nome, prezzo, categoria) values (:nome, :prezzo, :categoria)'');'
+    + ' DB.Param(''nome'', Request.QueryString(''nome'')); DB.Param(''prezzo'', 1.5); DB.Param(''categoria'', Length(Request.QueryString(''nome'')));'
+    + ' Write(DB.Execute); Write('' '' + IntToStr(DB.LastId(''prova''))); %>');
+  AssertEquals('1 1', Render('aggiungi.psp', 'nome', 'Tè <verde>'));
+  AssertEquals('1 2', Render('aggiungi.psp', 'nome', 'Caffè'));
+  Put(FRoot + '/elenco.psp', '<%! var Somma: Double; %><% DB.Prepare(''prova'', ''select id, nome, prezzo from voci order by id'');'
+    + ' while not DB.EOF do begin Somma := Somma + DB.FieldFloat(''prezzo''); %>[<%= DB.FieldInt(''id'') * 10 %> <%= Server.HTMLEncode(DB.Field(''nome'')) %>]'
+    + '<% DB.Next; end; %> <%= Somma %> <%= DB.FieldCount %> <%= DB.FieldName(2) %>');
+  AssertEquals('[10 Tè &lt;verde&gt;][20 Caffè] 3 3 nome', Render('elenco.psp', '', ''));
+  Put(FRoot + '/annidata.psp', '<%! var Conta: TPspQuery; %><% DB.Prepare(''prova'', ''select id, nome from voci order by id'');'
+    + ' while not DB.EOF do begin Conta := DB.Query(''prova'', ''select count(*) as n from voci where id <= :fino'');'
+    + ' Conta.Param(''fino'', DB.FieldInt(''id'')); Write(DB.Field(''nome'') + ''='' + Conta.Field(''n'') + '';''); Conta.Close; DB.Next; end; %>');
+  AssertEquals('Tè <verde>=1;Caffè=2;', Render('annidata.psp', '', ''));
+  { un valore di sessione passa a DB.Param col suo tipo }
+  Put(FRoot + '/sessione.psp', '<% Session[''quale''] := 2; DB.Prepare(''prova'', ''select nome, typeof(:q) as tipo from voci where id = :q'');'
+    + ' DB.Param(''q'', Session[''quale'']); Write(DB.Field(''nome'') + '' '' + DB.Field(''tipo'')); %>');
+  Jar := '';
+  AssertEquals('Caffè integer', Visit('sessione.psp', Jar));
+  Put(FRoot + '/nullo.psp', '<% DB.Prepare(''prova'', ''select :v as v''); DB.ParamNull(''v'');'
+    + ' if DB.FieldIsNull(''v'') then Write(''nullo''); %>');
+  AssertEquals('nullo', Render('nullo.psp', '', ''));
+end;
+
+procedure TEngineTests.DataErrorsAndTheEndOfThePage;
+begin
+  FEngine.Databases.Add('prova', FOutside + '/prova.sqlite');
+  Put(FRoot + '/crea.psp', '<% DB.Prepare(''prova'', ''create table n (v integer)''); DB.Execute; %>fatto');
+  AssertEquals('fatto', Render('crea.psp', '', ''));
+  Put(FRoot + '/ignota.psp', '<% DB.Prepare(''altra'', ''select 1''); %>');
+  AssertEquals('ignota.psp(1,4): errore di esecuzione: DB: base di dati non definita nella configurazione del server: altra',
+    ErrorOf('ignota.psp'));
+  Put(FRoot + '/apice.psp', '<%' + #10 + ' DB.Prepare(''prova'', ''select * from n where v = '''''' + Request.QueryString(''v'') + ''''''''); %>');
+  AssertTrue(ErrorOf('apice.psp'), Pos('apice.psp(2,2): errore di esecuzione: DB: l''istruzione contiene un apice', ErrorOf('apice.psp')) >= 0);
+  { una pagina può prendere l'errore e andare avanti }
+  Put(FRoot + '/presa.psp', '<% try DB.Prepare(''prova'', ''select sbagliata da''); if DB.EOF then Write(''x''); except Write(''presa''); end; %>');
+  AssertEquals('presa', Render('presa.psp', '', ''));
+  { una transazione lasciata aperta, anche per un errore, non lascia nulla }
+  Put(FRoot + '/a-meta.psp', '<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''insert into n (v) values (1)''); DB.Execute;'
+    + ' DB.Prepare(''prova'', ''insert into manca (v) values (1)''); DB.Execute; DB.Commit(''prova''); %>');
+  AssertTrue(ErrorOf('a-meta.psp'), Pos('errore di esecuzione', ErrorOf('a-meta.psp')) >= 0);
+  Put(FRoot + '/aperta.psp', '<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''insert into n (v) values (2)''); DB.Execute; %>aperta');
+  AssertEquals('aperta', Render('aperta.psp', '', ''));
+  Put(FRoot + '/conta.psp', '<% DB.Prepare(''prova'', ''select count(*) as quante from n''); %><%= DB.Field(''quante'') %>');
+  AssertEquals('0', Render('conta.psp', '', ''));
+  Put(FRoot + '/confermata.psp', '<% DB.BeginTransaction(''prova''); DB.Prepare(''prova'', ''insert into n (v) values (3)''); DB.Execute; DB.Commit(''prova''); %>');
+  Render('confermata.psp', '', '');
+  AssertEquals('1', Render('conta.psp', '', ''));
+  Put(FRoot + '/membro.psp', '<% DB.Inventato; %>');
+  AssertTrue(ErrorOf('membro.psp'), Pos('errore di compilazione: db non ha il membro «inventato»', ErrorOf('membro.psp')) >= 0);
+  Put(FRoot + '/tipo.psp', '<%! var Conta: TPspQuery; %><% Conta := 3; %>');
+  { Pascal Script lo rifiuta compilando; qui l'errore arriva eseguendo }
+  AssertTrue(ErrorOf('tipo.psp'), Pos('tipo non compatibile: atteso oggetto', ErrorOf('tipo.psp')) >= 0);
 end;
 
 procedure TEngineTests.LimitsStopAPage;

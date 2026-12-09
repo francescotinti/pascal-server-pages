@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession;
+  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -66,6 +66,7 @@ type
     FRateLimiter: TPspRateLimiter;
     FSessions: TPspSessionStore;
     FApplication: TPspApplicationStore;
+    FDatabases: TPspDbRegistry;
     function ShownName(const FileName: string): string;
     function IsFresh(Page: TPspCachedPage; UsesPrelude: Boolean): Boolean;
     function Load(const FileName: string; Host: TPspHost): TPspCachedPage;
@@ -81,6 +82,8 @@ type
     property RateLimiter: TPspRateLimiter read FRateLimiter;
     property Sessions: TPspSessionStore read FSessions;
     property Application: TPspApplicationStore read FApplication;
+    { Le basi di dati che le pagine possono usare: si riempie all'avvio (--db). }
+    property Databases: TPspDbRegistry read FDatabases;
     property Root: string read FRoot;
   end;
 
@@ -312,6 +315,9 @@ type
     { I messaggi «flash»: quelli arrivati dalla richiesta di prima (nil finché non si leggono) e
       quelli lasciati per la prossima. }
     FlashIn, FlashOut: TPspPairs;
+    { I dati della pagina: nil finché non usa DB. }
+    Db: TPspDbSession;
+    function NeedDb: TPspDbSession;
     procedure SessionPut(const Name: string; const Value: TPspValue);
     procedure FlashLoad;
     function FlashRead(const Name: string): string;
@@ -355,6 +361,21 @@ type
 
   TApplicationObject = class(TPageObject)
   public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TDbObject = class(TPageObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  { Ciò che DB.Query restituisce: una variabile di tipo TPspQuery. L'istruzione è della sessione
+    dei dati, che la chiude a fine pagina. }
+  TQueryObject = class(TPspHostObject)
+  public
+    Statement: TPspDbStatement;
     function HasMember(const Member: string): Boolean; override;
     function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
   end;
@@ -636,6 +657,44 @@ begin
   end;
 end;
 
+{ Quanti caratteri (non byte) ha un testo UTF-8: si contano i byte che non sono di continuazione. }
+function PspUtf8Length(const Text: string): Int;
+var
+  Position: Int;
+begin
+  Result := 0;
+  for Position := 0 to Length(Text) - 1 do
+    if (Text[Position] and $C0) <> $80 then
+      Inc(Result);
+end;
+
+{ Count caratteri di Text dal carattere First (da 1, come nelle pagine). }
+function PspUtf8Copy(const Text: string; First, Count: Int64): string;
+var
+  Position, StartByte: Int;
+  Seen: Int64;
+begin
+  Result := '';
+  if (First < 1) or (Count < 1) then
+    Exit;
+  Seen := 0;
+  StartByte := -1;
+  for Position := 0 to Length(Text) - 1 do
+    if (Text[Position] and $C0) <> $80 then
+    begin
+      Inc(Seen);
+      if Seen = First then
+        StartByte := Position;
+      if (StartByte >= 0) and (Seen - First = Count) then
+      begin
+        Result := Copy(Text, StartByte, Position - StartByte);
+        Exit;
+      end;
+    end;
+  if StartByte >= 0 then
+    Result := Copy(Text, StartByte, Length(Text) - StartByte);
+end;
+
 function TFunctionsObject.HasMember(const Member: string): Boolean;
 begin
   Result := IsOneOf(Member, FreeFunctions);
@@ -674,6 +733,17 @@ begin
           Result := PspText(PspFormatDateTime(TextArg(Args, 0, 'FormatDateTime'), Args[1].FloatValue))
         else
           raise Exception.Create('FormatDateTime: il secondo argomento dev''essere una data');
+      end;
+    'utf8length':
+      begin
+        NeedCount(Args, 1, 'Utf8Length');
+        Result := PspInteger(PspUtf8Length(TextArg(Args, 0, 'Utf8Length')));
+      end;
+    'utf8copy':
+      begin
+        NeedCount(Args, 3, 'Utf8Copy');
+        Result := PspText(PspUtf8Copy(TextArg(Args, 0, 'Utf8Copy'), IntegerArg(Args, 1, 'Utf8Copy'),
+          IntegerArg(Args, 2, 'Utf8Copy')));
       end;
     'flash':
       begin
@@ -922,6 +992,154 @@ begin
   end;
 end;
 
+{ ---------- DB e TPspQuery ---------- }
+
+const
+  StatementMembers = ' param paramnull execute eof next field fieldisnull fieldint fieldfloat fieldcount fieldname ';
+  DbOnlyMembers = ' prepare query lastid begintransaction commit rollback ';
+
+function TPageRun.NeedDb: TPspDbSession;
+begin
+  if Db = nil then
+    Db := TPspDbSession.Create(Engine.Databases);
+  Result := Db;
+end;
+
+{ I membri che DB e un'istruzione di DB.Query hanno in comune. What è il nome con cui la pagina
+  ha chiamato l'oggetto, per i messaggi. }
+function InvokeStatement(Statement: TPspDbStatement; const Member, What: string; Args: TList<TPspValue>): TPspValue;
+begin
+  Result := PspNone();
+  case Member of
+    'param':
+      begin
+        NeedCount(Args, 2, What + '.Param');
+        Statement.Param(TextArg(Args, 0, What + '.Param'), Args[1]);
+      end;
+    'paramnull':
+      begin
+        NeedCount(Args, 1, What + '.ParamNull');
+        Statement.ParamNull(TextArg(Args, 0, What + '.ParamNull'));
+      end;
+    'execute':
+      begin
+        NeedCount(Args, 0, What + '.Execute');
+        Result := PspInteger(Statement.Execute());
+      end;
+    'eof':
+      begin
+        NeedCount(Args, 0, What + '.EOF');
+        Result := PspBoolean(Statement.EOF());
+      end;
+    'next':
+      begin
+        NeedCount(Args, 0, What + '.Next');
+        Statement.Next();
+      end;
+    'field':
+      begin
+        NeedCount(Args, 1, What + '.Field');
+        Result := PspText(Statement.Field(TextArg(Args, 0, What + '.Field')));
+      end;
+    'fieldisnull':
+      begin
+        NeedCount(Args, 1, What + '.FieldIsNull');
+        Result := PspBoolean(Statement.FieldIsNull(TextArg(Args, 0, What + '.FieldIsNull')));
+      end;
+    'fieldint':
+      begin
+        NeedCount(Args, 1, What + '.FieldInt');
+        Result := PspInteger(Statement.FieldInt(TextArg(Args, 0, What + '.FieldInt')));
+      end;
+    'fieldfloat':
+      begin
+        NeedCount(Args, 1, What + '.FieldFloat');
+        Result := PspFloat(Statement.FieldFloat(TextArg(Args, 0, What + '.FieldFloat')));
+      end;
+    'fieldcount':
+      begin
+        NeedCount(Args, 0, What + '.FieldCount');
+        Result := PspInteger(Statement.FieldCount());
+      end;
+    'fieldname':
+      begin
+        NeedCount(Args, 1, What + '.FieldName');
+        Result := PspText(Statement.FieldName(Int(IntegerArg(Args, 0, What + '.FieldName'))));
+      end;
+  end;
+end;
+
+function TDbObject.HasMember(const Member: string): Boolean;
+begin
+  Result := IsOneOf(Member, StatementMembers) or IsOneOf(Member, DbOnlyMembers);
+end;
+
+function TDbObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Session: TPspDbSession;
+  Query: TQueryObject;
+begin
+  Result := PspNone();
+  if IsAssignment then
+    raise Exception.Create('DB.' + Member + ' non si assegna');
+  Session := Run.NeedDb();
+  case Member of
+    'prepare':
+      begin
+        NeedCount(Args, 2, 'DB.Prepare');
+        Session.Main.Prepare(TextArg(Args, 0, 'DB.Prepare'), TextArg(Args, 1, 'DB.Prepare'));
+      end;
+    'query':
+      begin
+        NeedCount(Args, 2, 'DB.Query');
+        Query := TQueryObject.Create();
+        Query.Statement := Session.Query(TextArg(Args, 0, 'DB.Query'), TextArg(Args, 1, 'DB.Query'));
+        Result := PspObject(Query);
+      end;
+    'lastid':
+      begin
+        NeedCount(Args, 1, 'DB.LastId');
+        Result := PspInteger(Session.LastId(TextArg(Args, 0, 'DB.LastId')));
+      end;
+    'begintransaction':
+      begin
+        NeedCount(Args, 1, 'DB.BeginTransaction');
+        Session.BeginTransaction(TextArg(Args, 0, 'DB.BeginTransaction'));
+      end;
+    'commit':
+      begin
+        NeedCount(Args, 1, 'DB.Commit');
+        Session.Commit(TextArg(Args, 0, 'DB.Commit'));
+      end;
+    'rollback':
+      begin
+        NeedCount(Args, 1, 'DB.Rollback');
+        Session.Rollback(TextArg(Args, 0, 'DB.Rollback'));
+      end;
+  else
+    Result := InvokeStatement(Session.Main, Member, 'DB', Args);
+  end;
+end;
+
+function TQueryObject.HasMember(const Member: string): Boolean;
+begin
+  Result := IsOneOf(Member, StatementMembers) or (Member = 'close');
+end;
+
+function TQueryObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+begin
+  Result := PspNone();
+  if IsAssignment then
+    raise Exception.Create('TPspQuery.' + Member + ' non si assegna');
+  if Member = 'close' then
+  begin
+    NeedCount(Args, 0, 'TPspQuery.Close');
+    Statement.Close();
+  end
+  else
+    Result := InvokeStatement(Statement, Member, 'TPspQuery', Args);
+end;
+
 function TMissingObject.HasMember(const Member: string): Boolean;
 begin
   Result := True;
@@ -941,9 +1159,7 @@ var
   Functions: TFunctionsObject;
   Session: TSessionObject;
   Application: TApplicationObject;
-  Missing: TMissingObject;
-  Index: Int;
-  Names: TList<String>;
+  Data: TDbObject;
 begin
   Result := TPspHost.Create();
   Request := TRequestObject.Create();
@@ -964,14 +1180,10 @@ begin
   Application := TApplicationObject.Create();
   Application.Run := Run;
   Result.AddObject('Application', Application);
-  Names := TList<String>.Create();
-  Names.Add('DB');
-  for Index := 0 to Names.Count - 1 do
-  begin
-    Missing := TMissingObject.Create();
-    Missing.Name := Names[Index];
-    Result.AddObject(Names[Index], Missing);
-  end;
+  Data := TDbObject.Create();
+  Data.Run := Run;
+  Result.AddObject('DB', Data);
+  Result.AddTypeName('TPspQuery');
 end;
 
 { Scioglie i riferimenti circolari fra la richiesta e i suoi oggetti, che il conteggio dei
@@ -994,6 +1206,9 @@ begin
   if Found <> nil then
     TPageObject(Found).Run := nil;
   Found := Host.Find('application');
+  if Found <> nil then
+    TPageObject(Found).Run := nil;
+  Found := Host.Find('db');
   if Found <> nil then
     TPageObject(Found).Run := nil;
   if Host.Functions <> nil then
@@ -1060,6 +1275,7 @@ begin
   FRateLimiter := TPspRateLimiter.Create();
   FSessions := TPspSessionStore.Create();
   FApplication := TPspApplicationStore.Create();
+  FDatabases := TPspDbRegistry.Create();
   MaxSteps := PspDefaultMaxSteps;
   MaxOutput := PspDefaultMaxOutput;
   Compilations := 0;
@@ -1161,6 +1377,7 @@ begin
   Run.Request := Request;
   Run.Response := Response;
   Run.AppLocks := 0;
+  Run.Db := nil;
   Run.NewSessionId := '';
   Run.CsrfSeed := '';
   { il cookie porta un identificativo: vale solo se il deposito lo conosce e non è scaduto }
@@ -1210,6 +1427,12 @@ begin
     begin
       Run.AppLocks := 0;
       FApplication.UserUnlock();
+    end;
+    { le istruzioni si chiudono, una transazione rimasta aperta si annulla, le connessioni si chiudono }
+    if Run.Db <> nil then
+    begin
+      Run.Db.Finish();
+      Run.Db := nil;
     end;
     ReleaseHost(Run, Host);
   end;

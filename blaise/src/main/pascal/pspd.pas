@@ -7,7 +7,7 @@
 program pspd;
 
 uses
-  SysUtils, StrUtils, async.fibers, psphttp, pspserver;
+  SysUtils, StrUtils, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver;
 
 var
   GServer: TPspHttpListener;
@@ -42,6 +42,42 @@ begin
       Result := True;
 end;
 
+{ Le basi di dati: ogni --db=NOME=FILE, con gli stessi controlli della versione per Free Pascal.
+  Il file può non esserci ancora (SQLite lo crea), la sua cartella sì, e fuori dalla radice delle
+  pagine, come tutto ciò che non dev'essere servito. }
+procedure AddDatabases;
+var
+  Index, Equal: Int;
+  Value, Name, Target, Folder: string;
+begin
+  for Index := 1 to ParamCount() do
+  begin
+    if not StartsStr('--db=', ParamStr(Index)) then
+      Continue;
+    Value := Copy(ParamStr(Index), 5, Length(ParamStr(Index)) - 5);
+    Equal := Pos('=', Value);
+    if Equal < 1 then
+      raise Exception.Create('--db: atteso NOME=FILE');
+    Name := Copy(Value, 0, Equal);
+    Target := Copy(Value, Equal + 1, Length(Value) - Equal - 1);
+    if PspDbIsUrl(Target) then
+    begin
+      { il registro lo rifiuta dicendo che cosa manca }
+      GHandler.Engine.Databases.Add(Name, Target);
+      Continue;
+    end;
+    Folder := ExtractFileDir(Target);
+    if Folder = '' then
+      Folder := '.';
+    Folder := PspRealPath(Folder);
+    if (Folder = '') or (GetFileKind(Folder, True) <> fkDirectory) then
+      raise Exception.Create('--db: la cartella del file non esiste: ' + Target);
+    if PspIsUnder(GHandler.Root, Folder) then
+      raise Exception.Create('--db: il file deve stare fuori dalla radice delle pagine');
+    GHandler.Engine.Databases.Add(Name, Folder + '/' + ExtractFileName(Target));
+  end;
+end;
+
 var
   Root: string;
   Port, MaxBodyKb, MaxSessions, Threads: Int;
@@ -50,11 +86,12 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--dev]');
+    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--dev]');
     Halt(2);
   end;
   try
     GHandler := TPspHandler.Create(Root, Flag('dev'));
+    AddDatabases();
   except
     on E: Exception do
     begin

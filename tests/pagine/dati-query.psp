@@ -1,0 +1,96 @@
+<%!
+var
+  Conta, Altra: TPspQuery;
+  Giro: Integer;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  DB.Prepare('prova', 'drop table if exists prodotti');
+  DB.Execute;
+  DB.Prepare('prova', 'drop table if exists categorie');
+  DB.Execute;
+  DB.Prepare('prova', 'create table categorie (id integer primary key, nome text)');
+  DB.Execute;
+  DB.Prepare('prova', 'create table prodotti (id integer primary key, categoria_id integer references categorie(id), nome text)');
+  DB.Execute;
+  for Giro := 1 to 3 do
+  begin
+    DB.Prepare('prova', 'insert into categorie (nome) values (:nome)');
+    DB.Param('nome', 'categoria ' + IntToStr(Giro));
+    DB.Execute;
+  end;
+  for Giro := 1 to 5 do
+  begin
+    DB.Prepare('prova', 'insert into prodotti (categoria_id, nome) values (:categoria, :nome)');
+    DB.Param('categoria', 1 + Giro mod 2);
+    DB.Param('nome', 'prodotto ' + IntToStr(Giro));
+    DB.Execute;
+  end;
+  Write('ultimo id: ' + IntToStr(DB.LastId('prova')) + #10);
+
+  { un'altra istruzione mentre si scorrono le righe della prima }
+  DB.Prepare('prova', 'select id, nome from categorie order by nome');
+  while not DB.EOF do
+  begin
+    Conta := DB.Query('prova', 'select count(*) as n, max(nome) as ultimo from prodotti where categoria_id = :c');
+    Conta.Param('c', DB.FieldInt('id'));
+    Write(DB.Field('nome') + ': ' + Conta.Field('n') + ' [' + Conta.Field('ultimo') + ']');
+    if Conta.FieldIsNull('ultimo') then Write(' nessuno');
+    Write(#10);
+    Conta.Close;
+    DB.Next;
+  end;
+
+  { scrivere mentre si legge, con un'istruzione in più }
+  DB.Prepare('prova', 'select id from prodotti order by id');
+  while not DB.EOF do
+  begin
+    Altra := DB.Query('prova', 'update prodotti set nome = nome || :coda where id = :id');
+    Altra.Param('coda', '!');
+    Altra.Param('id', DB.FieldInt('id'));
+    Write('toccate ' + IntToStr(Altra.Execute) + ' ');
+    DB.Next;
+  end;
+  Write(#10);
+  Conta := DB.Query('prova', 'select nome from prodotti order by id desc');
+  Write('dopo: ' + Conta.Field('nome') + ', colonne ' + IntToStr(Conta.FieldCount) + ' ' + Conta.FieldName(1) + #10);
+  Conta.Close;
+
+  { al più 32 aperte insieme; una chiusa libera il posto }
+  try
+    for Giro := 1 to 40 do
+    begin
+      Conta := DB.Query('prova', 'select :n as n');
+      Conta.Param('n', Giro);
+    end;
+    Write('40 aperte' + #10);
+  except
+    Write('troppe al giro ' + IntToStr(Giro) + #10);
+  end;
+  Conta.Close;
+  Conta := DB.Query('prova', 'select 7 as sette');
+  Write('riusata: ' + Conta.Field('sette') + #10);
+
+  { le chiavi esterne sono accese }
+  try
+    DB.Prepare('prova', 'insert into prodotti (categoria_id, nome) values (99, :nome)');
+    DB.Param('nome', 'orfano');
+    DB.Execute;
+    Write('orfano inserito' + #10);
+  except
+    Write('orfano rifiutato' + #10);
+  end;
+  { un'istruzione con un apice }
+  try
+    DB.Prepare('prova', 'select * from prodotti where nome = ''x''');
+    Write('apice accettato' + #10);
+  except
+    Write('apice rifiutato' + #10);
+  end;
+  try DB.Execute; Write('Execute senza Prepare: va' + #10); except Write('Execute senza Prepare: ERRORE' + #10); end;
+  try DB.Prepare('prova', '  '); Write('vuota: va' + #10); except Write('vuota: ERRORE' + #10); end;
+  DB.Prepare('prova', 'select id from prodotti where id = :a');
+  try DB.Param('b', 1); Write('parametro assente: va' + #10); except Write('parametro assente: ERRORE' + #10); end;
+  DB.Param('a', 1);
+  if not DB.EOF then Write('una riga' + #10);
+  try DB.Param('a', 2); Write('Param dopo la lettura: va' + #10); except Write('Param dopo la lettura: ERRORE' + #10); end;
+%>
