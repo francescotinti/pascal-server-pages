@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil;
+  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -70,6 +70,7 @@ type
     FRoutes: TList<TPspRoute>;
     FRoutesOpen: Boolean;
     FPublicUrl: string;
+    FMailer: TPspMailer;
     FRoot: string;
     FLock: TPspLock;
     FPages: TOrderedDictionary<string, TPspCachedPage>;
@@ -103,6 +104,8 @@ type
     procedure SetPublicUrl(const Value: string);
     property PublicUrl: string read FPublicUrl;
     property RoutesOpen: Boolean read FRoutesOpen;
+    { La posta di Server.SendMail: si configura all'avvio (--mail, --mail-from). }
+    property Mailer: TPspMailer read FMailer;
     property RateLimiter: TPspRateLimiter read FRateLimiter;
     property Sessions: TPspSessionStore read FSessions;
     property Application: TPspApplicationStore read FApplication;
@@ -355,6 +358,7 @@ type
     CsrfSeed: string;
     { Quante volte la pagina ha preso Application.Lock senza rilasciarlo. }
     AppLocks: Int;
+    MailsSent: Int;
     { I messaggi «flash»: quelli arrivati dalla richiesta di prima (nil finché non si leggono) e
       quelli lasciati per la prossima. }
     FlashIn, FlashOut: TPspPairs;
@@ -649,6 +653,9 @@ begin
 end;
 
 function TServerObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Recipient, Subject, Body, Problem: string;
+  Position: Int;
 begin
   Result := PspNone();
   if IsAssignment then
@@ -702,6 +709,37 @@ begin
         if not Run.Engine.RoutesOpen then
           raise Exception.Create('Server.Route: gli indirizzi si definiscono solo in ' + PspGlobalPage);
         Run.Engine.AddRoute(TextArg(Args, 0, 'Server.Route'), TextArg(Args, 1, 'Server.Route'));
+      end;
+    'mailenabled':
+      begin
+        { una pagina può fare a meno della conferma via email dove la posta non c'è (in sviluppo) }
+        NeedCount(Args, 0, 'Server.MailEnabled');
+        Result := PspBoolean(Run.Engine.Mailer.Configured());
+      end;
+    'sendmail':
+      begin
+        { un messaggio di solo testo a un destinatario; gli usi sbagliati sono errori della pagina }
+        NeedCount(Args, 3, 'Server.SendMail');
+        Recipient := TextArg(Args, 0, 'Server.SendMail');
+        Subject := TextArg(Args, 1, 'Server.SendMail');
+        Body := TextArg(Args, 2, 'Server.SendMail');
+        if not Run.Engine.Mailer.Configured() then
+          raise Exception.Create('Server.SendMail: posta non configurata (opzioni --mail e --mail-from del server)');
+        if not PspIsEmail(Recipient) then
+          raise Exception.Create('Server.SendMail: indirizzo del destinatario non valido');
+        if (Subject = '') or (Length(Subject) > PspMailMaxSubject) then
+          raise Exception.Create('Server.SendMail: oggetto vuoto o più lungo di ' + IntToStr(PspMailMaxSubject) + ' byte');
+        for Position := 0 to Length(Subject) - 1 do
+          if Subject[Position] < 32 then
+            raise Exception.Create('Server.SendMail: l''oggetto non può contenere a capo o caratteri di controllo');
+        if Length(Body) > PspMailMaxBody then
+          raise Exception.Create('Server.SendMail: testo oltre ' + IntToStr(PspMailMaxBody div 1024) + ' KB');
+        if Run.MailsSent >= PspMailMaxPerPage then
+          raise Exception.Create('Server.SendMail: al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per pagina');
+        Run.MailsSent := Run.MailsSent + 1;
+        Result := PspBoolean(Run.Engine.Mailer.Send(Recipient, Subject, Body, Problem));
+        if Problem <> '' then
+          WriteLn('pspd: ' + Problem);
       end;
     'publicurl':
       begin
@@ -1387,6 +1425,7 @@ begin
   FRoutes := TList<TPspRoute>.Create();
   FRoutesOpen := False;
   FPublicUrl := '';
+  FMailer := TPspMailer.Create();
   MaxSteps := PspDefaultMaxSteps;
   MaxOutput := PspDefaultMaxOutput;
   Compilations := 0;
@@ -1703,6 +1742,7 @@ begin
   Run.Request := Request;
   Run.Response := Response;
   Run.AppLocks := 0;
+  Run.MailsSent := 0;
   Run.Db := nil;
   Run.NewSessionId := '';
   Run.CsrfSeed := '';

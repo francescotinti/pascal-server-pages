@@ -46,6 +46,7 @@ type
     procedure DatesFromText;
     procedure StartupAndRoutes;
     procedure PublicAddress;
+    procedure MailToAFolder;
     procedure DataFromAPage;
     procedure DataErrorsAndTheEndOfThePage;
     procedure LimitsStopAPage;
@@ -695,6 +696,49 @@ begin
   Problem := '';
   try PspPublicUrl('https://a"><script>.example'); except on E: Exception do Problem := E.Message; end;
   AssertTrue(Problem, Problem <> '');
+end;
+
+{ Server.SendMail consegna in una cartella un file per messaggio; gli usi sbagliati sono errori. }
+procedure TEngineTests.MailToAFolder;
+var
+  Names: TList<TDirEntry>;
+  Message, Problem: string;
+begin
+  Put(FRoot + '/posta.psp', '<% if Server.MailEnabled then Write(''si'') else Write(''no''); %>'
+    + '<% if Request.QueryString(''a'') <> '''' then if Server.SendMail(Request.QueryString(''a''), ''Conferma: è così'', ''Grazie.'' + #10 + ''Totale: 166,70 €'') then Write('' spedito''); %>');
+  AssertEquals('no', Render('posta.psp', '', ''));
+  AssertTrue(ErrorOf('posta.psp') = '');
+  Problem := '';
+  try Render('posta.psp', 'a', 'ada@example.com'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('Server.SendMail: posta non configurata', Problem) >= 0);
+  Problem := '';
+  try FEngine.Mailer.SetTarget('smtp://localhost:25'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('solo dir:', Problem) >= 0);
+  Problem := '';
+  try FEngine.Mailer.SetTarget('dir:' + FOutside + '/manca'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('la cartella non esiste', Problem) >= 0);
+  FEngine.Mailer.SetTarget('dir:' + FOutside);
+  AssertEquals('no', Render('posta.psp', '', ''));
+  FEngine.Mailer.From := 'ordini@emporio.example';
+  AssertEquals('si spedito', Render('posta.psp', 'a', 'ada@example.com'));
+  Names := ListDirectory(FOutside);
+  AssertEquals(1, Names.Count);
+  AssertTrue(Names[0].Name, EndsStr('.eml', Names[0].Name));
+  Message := PspReadFile(FOutside + '/' + Names[0].Name);
+  AssertTrue(Message, StartsStr('Date: ', Message));
+  AssertTrue(Message, Pos(#13#10 + 'From: <ordini@emporio.example>' + #13#10 + 'To: <ada@example.com>' + #13#10
+    + 'Subject: =?UTF-8?B?Q29uZmVybWE6IMOoIGNvc8Os?=' + #13#10 + 'Message-ID: <', Message) > 0);
+  AssertTrue(Message, Pos('@emporio.example>' + #13#10 + 'MIME-Version: 1.0' + #13#10 + 'Content-Type: text/plain; charset=utf-8'
+    + #13#10 + 'Content-Transfer-Encoding: base64' + #13#10 + #13#10 + 'R3JhemllLgpUb3RhbGU6IDE2Niw3MCDigqw=' + #13#10, Message) > 0);
+  Problem := '';
+  try Render('posta.psp', 'a', 'ada@example.com' + #13#10 + 'Bcc: altri@example.com'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('indirizzo del destinatario non valido', Problem) >= 0);
+  Put(FRoot + '/troppi.psp', '<%! var Giro: Integer; %><% for Giro := 1 to 6 do Server.SendMail(''ada@example.com'', ''Oggetto'', ''Testo''); %>');
+  Problem := ErrorOf('troppi.psp');
+  AssertTrue(Problem, Pos('al più 5 messaggi per pagina', Problem) >= 0);
+  Put(FRoot + '/a-capo.psp', '<% Server.SendMail(''ada@example.com'', ''Oggetto'' + #13#10 + ''Bcc: altri@example.com'', ''Testo''); %>');
+  AssertTrue(ErrorOf('a-capo.psp'), Pos('non può contenere a capo', ErrorOf('a-capo.psp')) >= 0);
+  AssertEquals(6, ListDirectory(FOutside).Count);
 end;
 
 { DB e TPspQuery dalle pagine, su una base fuori dalla radice. }

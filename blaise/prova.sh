@@ -65,5 +65,12 @@ fi
 python3 "$HERE/protocollo.py" "$PORTA"; ERRORI=$((ERRORI + $?))
 ok "dopo le richieste malformate il server risponde ancora" '[ "$(stato index.psp)" = 200 ]'
 
+# un sito intero: l'acquisto di prova dell'emporio (examples/emporio), le stesse verifiche che passa
+# sul server per Free Pascal: global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+PSPD="$PSPD" PORTA="${PORTA_EMPORIO:-8195}" "$HERE/../examples/emporio/prova.sh" > "$DATI/emporio.txt" 2>&1
+ok "l'emporio: acquisto di prova completo ($(grep -c '^ok ' "$DATI/emporio.txt") verifiche)" '[ "$(tail -1 "$DATI/emporio.txt")" = "TUTTO OK" ]' \
+  || grep -v '^ok ' "$DATI/emporio.txt" | head -20
+
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI

@@ -181,9 +181,10 @@ done
 # ---- codice d'avvio e indirizzi con parametri: un'altra radice, con la sua global.psp ----
 kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
 AVVIO="$HERE/../tests/pagine-avvio"
-"$PSPD_FPC" --root="$AVVIO" --port="$PORTA_FPC" --dev --public-url=https://Sito.Example:8443/ > "$LAVORO/fpc.log" 2>&1 &
+mkdir -p "$LAVORO/posta-fpc" "$LAVORO/posta-blaise"
+"$PSPD_FPC" --root="$AVVIO" --port="$PORTA_FPC" --dev --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-fpc" --mail-from=sito@example.com > "$LAVORO/fpc.log" 2>&1 &
 SERVER_FPC=$!
-"$PSPD_BLAISE" --root="$AVVIO" --port="$PORTA_BLAISE" --dev --quiet --public-url=https://Sito.Example:8443/ > "$LAVORO/blaise.log" 2>&1 &
+"$PSPD_BLAISE" --root="$AVVIO" --port="$PORTA_BLAISE" --dev --quiet --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-blaise" --mail-from=sito@example.com > "$LAVORO/blaise.log" 2>&1 &
 SERVER_BLAISE=$!
 for porta in $PORTA_FPC $PORTA_BLAISE; do
   for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/index.psp" && break; sleep 0.3; done
@@ -198,6 +199,21 @@ for indirizzo in index.psp prodotto/42 'prodotto/caff%C3%A8' 'prodotto/a%2Fb' 'p
   confronta "$indirizzo"
 done
 confronta prodotto/42 -d 'id=dal-modulo'
+
+# posta su cartella: gli stessi messaggi, tolte data e identificativo (un messaggio per riga, ordinati)
+confronta posta.psp
+for nome in fpc blaise; do
+  for messaggio in "$LAVORO/posta-$nome"/*.eml; do
+    [ -f "$messaggio" ] && grep -v -E '^(Date|Message-ID): ' "$messaggio" | od -c -A n | tr -d '\n' && echo
+  done | sort > "$LAVORO/posta-$nome.txt"
+  ls -A "$LAVORO/posta-$nome" | grep -c -v '\.eml$' >> "$LAVORO/posta-$nome.txt"
+done
+if [ "$(grep -c . "$LAVORO/posta-fpc.txt")" = 6 ] && cmp -s "$LAVORO/posta-fpc.txt" "$LAVORO/posta-blaise.txt"; then
+  echo "ok   posta: 5 messaggi uguali nelle due cartelle"
+else
+  echo "FAIL posta: messaggi diversi (o non cinque)"; diff "$LAVORO/posta-fpc.txt" "$LAVORO/posta-blaise.txt" | cut -c1-300 | head -8
+  ERRORI=$((ERRORI + 1))
+fi
 
 # Un sito che non si avvia bene non parte: stessa scelta per i due server.
 # non_parte DESCRIZIONE RADICE [opzioni...]
@@ -224,6 +240,8 @@ non_parte "global.psp con un errore" "$LAVORO/errore"
 non_parte "indirizzo definito due volte" "$LAVORO/doppia"
 non_parte "indirizzo pubblico con un percorso" "$AVVIO" --public-url=https://sito.example/negozio
 non_parte "indirizzo pubblico senza schema" "$AVVIO" --public-url=sito.example
+non_parte "posta in una cartella che non esiste" "$AVVIO" --mail="dir:$LAVORO/manca"
+non_parte "mittente della posta che non è un indirizzo" "$AVVIO" --mail="dir:$LAVORO/posta-fpc" --mail-from=nessuno
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI DIFFERENZE"; fi
 exit $ERRORI

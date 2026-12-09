@@ -1,0 +1,32 @@
+<%!
+var
+  Lungo: string;
+  Giro: Integer;
+procedure Prova(const Nome, Destinatario, Oggetto, Testo: string);
+begin
+  try
+    if Server.SendMail(Destinatario, Oggetto, Testo) then
+      Write(Nome + ': spedito'#10)
+    else
+      Write(Nome + ': non consegnato'#10);
+  except
+    Write(Nome + ': ERRORE'#10);
+  end;
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  if Server.MailEnabled then Write('posta configurata'#10) else Write('posta non configurata'#10);
+  Lungo := '';
+  for Giro := 1 to 40 do
+    Lungo := Lungo + 'Riga ' + IntToStr(Giro) + ': così è, più o meno — €.'#13#10;
+  Prova('semplice', 'ada@example.com', 'Conferma ordine EM2026-00001', 'Grazie.'#10'Totale: 166,70');
+  Prova('oggetto con accenti', 'ada@example.com', 'È arrivato il tè: perché no — già, così è più lungo di una riga sola, e di molto', Lungo);
+  Prova('testo vuoto', 'ada@example.com', 'Vuoto', '');
+  Prova('destinatario sbagliato', 'ada@example', 'Oggetto', 'Testo');
+  Prova('due destinatari', 'ada@example.com, bob@example.com', 'Oggetto', 'Testo');
+  Prova('oggetto vuoto', 'ada@example.com', '', 'Testo');
+  Prova('oggetto con un a capo', 'ada@example.com', 'Oggetto'#13#10'Bcc: altri@example.com', 'Testo');
+  Prova('quarto', 'ada@example.com', 'Quarto', 'Testo');
+  Prova('quinto', 'ada@example.com', 'Quinto', 'Testo');
+  Prova('sesto: troppi per una pagina', 'ada@example.com', 'Sesto', 'Testo');
+%>

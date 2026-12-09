@@ -7,7 +7,7 @@
 program pspd;
 
 uses
-  SysUtils, StrUtils, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver;
+  SysUtils, StrUtils, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil;
 
 var
   GServer: TPspHttpListener;
@@ -86,12 +86,21 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--dev]');
+    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--dev]');
     Halt(2);
   end;
   try
     GHandler := TPspHandler.Create(Root, Flag('dev'));
     AddDatabases();
+    { dove va la posta di Server.SendMail, e chi la manda }
+    if Option('mail', '') <> '' then
+      GHandler.Engine.Mailer.SetTarget(Option('mail', ''));
+    if Option('mail-from', '') <> '' then
+    begin
+      if not PspIsEmail(Option('mail-from', '')) then
+        raise Exception.Create('--mail-from: atteso un indirizzo, trovato "' + Option('mail-from', '') + '"');
+      GHandler.Engine.Mailer.From := Option('mail-from', '');
+    end;
     { l'indirizzo con cui il sito è raggiunto da fuori: per Server.PublicUrl }
     try
       GHandler.Engine.SetPublicUrl(Option('public-url', ''));
