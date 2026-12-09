@@ -16,21 +16,28 @@ if [ ! -x "$PASBUILD_DIR/pasbuild" ]; then
   (cd "$PASBUILD_DIR" && unzip -q -o pasbuild.zip && chmod +x pasbuild)
 fi
 
-if [ ! -x "$BLAISE_DIR/src/compiler/target/blaise" ]; then
+# Il compilatore si rifà quando cambia il commit fissato: accanto al programma resta scritto quale è.
+FATTO=$BLAISE_DIR/src/compiler/target/commit.txt
+if [ ! -x "$BLAISE_DIR/src/compiler/target/blaise" ] || [ "$(cat "$FATTO" 2>/dev/null)" != "$BLAISE_COMMIT" ]; then
   mkdir -p "$BLAISE_DIR/dl"
   if [ ! -d "$BLAISE_DIR/src" ]; then
     git clone --quiet "$BLAISE_REPO" "$BLAISE_DIR/src"
   fi
-  git -C "$BLAISE_DIR/src" -c advice.detachedHead=false checkout --quiet "$BLAISE_TAG"
-  curl -fsSL -o "$BLAISE_DIR/dl/blaise.tar.gz" "$BLAISE_RELEASE"
-  tar -xzf "$BLAISE_DIR/dl/blaise.tar.gz" -C "$BLAISE_DIR/dl"
+  git -C "$BLAISE_DIR/src" cat-file -e "$BLAISE_COMMIT^{commit}" 2>/dev/null || git -C "$BLAISE_DIR/src" fetch --quiet origin
+  git -C "$BLAISE_DIR/src" -c advice.detachedHead=false checkout --quiet "$BLAISE_COMMIT"
+  if ! ls -d "$BLAISE_DIR"/dl/blaise-*/ > /dev/null 2>&1; then
+    curl -fsSL -o "$BLAISE_DIR/dl/blaise.tar.gz" "$BLAISE_RELEASE"
+    tar -xzf "$BLAISE_DIR/dl/blaise.tar.gz" -C "$BLAISE_DIR/dl"
+  fi
   RELEASE=$(ls -d "$BLAISE_DIR"/dl/blaise-*/ | head -1)blaise
   mkdir -p "$BLAISE_DIR/src/compiler/target"
+  rm -f "$BLAISE_DIR/src/compiler/target/blaise"
   (cd "$BLAISE_DIR/src" && "$RELEASE" --source compiler/src/main/pascal/Blaise.pas \
     --unit-path compiler/src/main/pascal --unit-path stdlib/src/main/pascal \
     --output compiler/target/blaise)
   # il compilatore costruito dai sorgenti trova così la libreria standard
   printf 'unit-path=../../stdlib/src/main/pascal\n' > "$BLAISE_DIR/src/compiler/target/blaise.cfg"
+  printf '%s\n' "$BLAISE_COMMIT" > "$FATTO"
 fi
 echo "blaise:   $BLAISE_DIR/src/compiler/target/blaise"
 echo "pasbuild: $PASBUILD_DIR/pasbuild"

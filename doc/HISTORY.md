@@ -2,6 +2,16 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Passaggio a Blaise 0.17.0-SNAPSHOT
+
+- Utente: passare subito, «anche un piccolo vantaggio è importante». `blaise/toolchain.version` fissa
+  il commit `c8999ceb` del ramo principale (compilato col programma della release v0.16.2);
+  `toolchain.sh` rifà il compilatore quando il commit fissato cambia (prima, trovandone uno, non
+  faceva nulla).
+- Tolto il rimedio per `Format`: la bottega su Blaise usa `Format('%d,%.2d')` e `Format('%.5d')` come
+  la versione per Free Pascal; `ConZeri` non c'è più. Gli altri rimedi restano: riprovati, servono.
+- Il programma minimo della caduta con le scadenze è stato aggiunto alla issue 280 (commento).
+
 ## 2026-12-09 — Il progetto compilato con Blaise 0.17.0-SNAPSHOT
 
 - Prova, senza cambiare la versione fissata (v0.16.2): copia di lavoro a parte e

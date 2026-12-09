@@ -122,7 +122,7 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   passalo come parametro.
 - Un difetto nuovo di fcl-web, SQLdb o Pascal Script va scritto in `doc/pascalscript.md` e nel codice.
 - Blaise: dialetto, nomi che mancano e cose da non usare sono in `doc/BLAISE.md` (leggilo prima di scrivere).
-  Le tre che costano di più: stringhe contate da 0 e `Pos` che dà −1; `Format('%.2d')` senza zeri;
+  Le due che costano di più: stringhe contate da 0 e `Pos` che dà −1;
   niente funzioni che non rilasciano il testo (`ReadFile`, `DoubleToStr`, `GetEnvironmentVariable`).
   Una pagina di confronto sbagliata dà 500 su tutti e due i server: guarda il corpo.
 - Prima di confrontare due server controlla che la porta sia libera (`ss -ltn`): un server vecchio rimasto
@@ -136,6 +136,8 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   Gli oggetti di Blaise non passano per `malloc`: un tracciatore precaricato vede solo le librerie C.
 - Blaise: per aspettare altre fibre `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)` (non partono mai);
   ogni fibra creata resta in memoria fino all'arresto (154 byte).
+- Blaise è fissato a un commit (`blaise/toolchain.version`): cambiandolo, `blaise/toolchain.sh` rifà il
+  compilatore; due versioni del compilatore nella stessa cartella si confondono i file `.o`.
 - In locale FPC è 3.2.3, nella CI 3.2.2: una pagina di confronto può passare qui e fallire là
   (MySQL `int unsigned` oltre 2^31 si legge negativo con la 3.2.2).
 - Memoria di un server di prova: `$!` del programma avviato su una riga sua (dopo `comando && server &`

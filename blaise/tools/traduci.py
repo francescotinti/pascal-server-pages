@@ -14,7 +14,6 @@ che esiste già.
 Resta a mano, e il compilatore NON lo segnala sempre:
 - stringhe contate da 0: Pos(...) > 0 -> >= 0, Copy e indici, insiemi di caratteri
   (-> PspOnlyChars, PspIsDigits);
-- Format con %.2d o %.5d: Blaise ignora la precisione (-> ConZeri, EuroSemplice di modelbase);
 - Format con %d e %s -> concatenazione con IntToStr (quello di Blaise c'è, ma meglio non fidarsi);
 - TObjectList -> TList<T>, TStringList -> TList<String>; via i distruttori;
 - GetTickCount64 -> InstantNow().ToUnixMillis() (DateUtils); una variabile globale condivisa fra

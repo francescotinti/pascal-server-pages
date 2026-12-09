@@ -100,7 +100,7 @@ begin
   Db().ParamInteger('tot', FCarrello.Subtotale + FSpedizioneCent + Supplemento);
   Db().Execute();
   IdOrdine := Int(Db().LastId(BASE));
-  FCodice := 'BT' + PspFormatDateTime('yyyy', PspNow()) + '-' + ConZeri(IdOrdine, 5);
+  FCodice := 'BT' + PspFormatDateTime('yyyy', PspNow()) + '-' + Format('%.5d', [IdOrdine]);
   Db().Prepare(BASE, 'update ordini set codice = :c where id = :id');
   Db().ParamText('c', FCodice);
   Db().ParamInteger('id', IdOrdine);

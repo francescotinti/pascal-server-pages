@@ -51,9 +51,6 @@ function Html(const Testo: string): string;
   indirizzi diano le stesse pagine nelle due versioni del sito. Chi non vuole numeri enormi
   guarda prima la lunghezza del testo, come fa Intero nei controller. }
 function Numero(const Testo: string; Predefinito: Int): Int;
-{ Un numero scritto con almeno Cifre cifre, con gli zeri davanti: il Format di Blaise ignora la
-  precisione degli interi (%.5d), quindi gli zeri si mettono qui. }
-function ConZeri(Numero, Cifre: Int): string;
 { 1234 → «12,34», per un campo da modificare. }
 function EuroSemplice(Centesimi: Int): string;
 { «12», «12,5», «12,50» o «12.50» → 1200, 1250, 1250, 1250. Falso se non è un importo. }
@@ -234,24 +231,9 @@ begin
   Result := (Length(Nome) >= 3) and (Length(Nome) <= 40) and PspOnlyChars(Nome, MINUSCOLE + CIFRE + '.-');
 end;
 
-function ConZeri(Numero, Cifre: Int): string;
-var
-  Negativo: Boolean;
-begin
-  Negativo := Numero < 0;
-  if Negativo then
-    Result := IntToStr(-Numero)
-  else
-    Result := IntToStr(Numero);
-  while Length(Result) < Cifre do
-    Result := '0' + Result;
-  if Negativo then
-    Result := '-' + Result;
-end;
-
 function EuroSemplice(Centesimi: Int): string;
 begin
-  Result := IntToStr(Centesimi div 100) + ',' + ConZeri(Centesimi mod 100, 2);
+  Result := Format('%d,%.2d', [Centesimi div 100, Centesimi mod 100]);
 end;
 
 function EuroInCentesimi(const Testo: string; var Centesimi: Int): Boolean;

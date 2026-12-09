@@ -10,7 +10,7 @@ versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati 
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
     ./confronta.sh        # le stesse pagine ai due server, Free Pascal e Blaise: TUTTO OK
 
-`toolchain.version` fissa le versioni (Blaise v0.16.2, PasBuild 1.11.1); `toolchain.sh` le prepara sotto
+`toolchain.version` fissa le versioni (Blaise v0.17.0-SNAPSHOT, un commit del ramo principale; PasBuild 1.11.1); `toolchain.sh` le prepara sotto
 `~/.cache/psp`: Blaise viene compilato dai suoi sorgenti con il programma della release, come dice il suo
 README (una ventina di secondi). Solo Linux x86_64, per ora.
 
@@ -329,7 +329,10 @@ lasciate: un `%XX` sbagliato o un `%00` nel percorso dà 400 (404 dalla versione
 `FormatNumber` di un numero enorme (`1.5e300`) scrive tutte le cifre (là `1,5E+300`); un letterale reale
 con più di 15 cifre o un esponente oltre ±22 può differire nell'ultima cifra.
 
-## Difetti di Blaise (v0.16.2) e come sono aggirati
+## Difetti di Blaise e come sono aggirati
+
+Trovati con la v0.16.2 e riprovati con la v0.17.0-SNAPSHOT fissata ora (`c8999ceb`): ci sono ancora
+tutti tranne uno (`Format`).
 
 Misurati qui. La segnalazione per chi mantiene Blaise è in `segnalazione/` (`SEGNALAZIONE.md`, in
 inglese, con i programmi che li riproducono senza nulla di nostro): inviata il 2026-12-09,
@@ -339,12 +342,12 @@ ne derivano per chi scrive codice sono in `../doc/BLAISE.md`.
 - **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
   `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`, che ne usa una di 50 ms) avvia una fibra
   d'appoggio (`async.io.DeadlineHelper`); sotto carico su più processori il programma muore lì con un
-  errore di segmentazione (salto a un indirizzo non valido). Riprodotto più volte con `ab -c 20`. Per
+  errore di segmentazione (salto a un indirizzo non valido). Riprodotto più volte con `ab -c 20`, ora
+  anche con un programma minimo (`segnalazione/deadline_crash.pas`), anche sulla v0.17.0-SNAPSHOT. Per
   questo `psphttp` non usa scadenze e ha un ciclo di accettazione suo (`TPspHttpListener`).
-- **`Format` ignora la precisione degli interi.** `Format('%d,%.2d', [12, 5])` dà `12,5` e non `12,05`,
-  `Format('%.5d', [42])` dà `42`: senza errore. In un negozio sono prezzi e codici d'ordine sbagliati.
-  Riproduzione: `~/.cache/psp/perdita/formato_zeri.pas`. Il motore non lo usa; nei siti gli zeri si
-  mettono a mano (`ConZeri` in `examples/bottega/src/models/modelbase.pas`) o con `PspFormatMoney`.
+- **Corretto nella v0.17.0-SNAPSHOT**: `Format` ignorava la precisione degli interi (`%.2d` dava `5` e
+  non `05`). La bottega ora usa `Format('%d,%.2d')` e `Format('%.5d')` come nella versione per Free
+  Pascal; `ConZeri` non c'è più.
 - **Funzioni del compilatore che non rilasciano il testo restituito**: `ReadFile`, `DoubleToStr`,
   `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable` (300 000 chiamate: da 13 a 23 MB persi; le altre
   provate, da `IntToStr` a `Format`, sono a posto). Un file servito era un file perso, e ogni numero

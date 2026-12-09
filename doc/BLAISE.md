@@ -1,8 +1,8 @@
 # Scrivere per Blaise e migrare da Free Pascal
 
 Regole operative, ricavate portando questo progetto (20 000 righe) da Free Pascal a
-[Blaise](https://github.com/graemeg/blaise) v0.16.2. Valgono per quella versione: a un aggiornamento
-vanno riprovate. Lo stato della versione Blaise è in `blaise/README.md`; i difetti con i programmi
+[Blaise](https://github.com/graemeg/blaise) v0.16.2 e poi alla v0.17.0-SNAPSHOT fissata ora (`blaise/toolchain.version`).
+A ogni aggiornamento vanno riprovate (`blaise/segnalazione/` ha i programmi). Lo stato della versione Blaise è in `blaise/README.md`; i difetti con i programmi
 che li riproducono in `blaise/segnalazione/`.
 
 ## 1. Strumenti
@@ -39,7 +39,7 @@ Nomi che mancano e con che cosa si sostituiscono:
 
 | Manca | Al suo posto |
 |---|---|
-| `IntToHex` | una funzione propria |
+| `IntToHex` | c'è dalla v0.17.0-SNAPSHOT |
 | `StringOfChar` | `DupeString` |
 | `Now` | `InstantNow()` |
 | `FloatToStr`, `StrToFloat` | `PspFloatText`, `PspParseFloat` (`pspscript.pas`) |
@@ -57,8 +57,8 @@ Sono le più costose: il programma compila e fa un'altra cosa.
 
 1. **Indici e `Pos`**: ogni `Pos(…) > 0` diventa `>= 0`; ogni `Copy`, ogni indice, ogni ciclo su una
    stringa va riletto. È l'errore più frequente.
-2. **`Format('%.2d')` ignora la precisione**: `12,5` invece di `12,05`. Zeri a mano.
-3. **`StrToIntDef` ha altre regole** (Free Pascal accetta uno spazio davanti, `$1F`, `0x1f`): dove
+2. **`Format('%.2d')`**: dalla v0.17.0-SNAPSHOT mette gli zeri come Free Pascal (prima no, in silenzio).
+3. **`StrToIntDef` ha altre regole** (Free Pascal accetta uno spazio davanti; `$1F` e `0x1f` ora li accetta anche Blaise): dove
    due versioni devono rispondere uguale serve una funzione propria.
 4. **Un'enumerazione con nomi `vt…`** è nascosta dalle costanti di sistema, senza errore.
 5. **ARC e riferimenti circolari**: due oggetti che si tengono a vicenda non si liberano mai. Si
@@ -72,7 +72,7 @@ Segnalate dal compilatore, ma con un messaggio che non aiuta:
 - una proprietà ereditata da un'altra unità, usata senza `Self.`, dà «Undeclared variable»: farne una
   funzione (`Db()`).
 
-## 4. Che cosa non usare (difetti di Blaise 0.16.2)
+## 4. Che cosa non usare (difetti di Blaise, ancora nella 0.17.0-SNAPSHOT)
 
 | Non usare | Perché | Al suo posto |
 |---|---|---|
@@ -111,7 +111,7 @@ dichiarato (`SpawnFiber` con la misura).
 1. **Parte ripetitiva**: `blaise/tools/traduci.py ORIGINE.pas DESTINAZIONE.pas` (tipi, parentesi,
    `Copy(X, 1, N)`, `out`, `try/finally` con soli `Free`). Non sovrascrive una destinazione che esiste.
    L'elenco di ciò che lascia a mano è in testa al file.
-2. **A mano, in quest'ordine**: indici e `Pos` (sezione 3); `Format` con precisione; contenitori
+2. **A mano, in quest'ordine**: indici e `Pos` (sezione 3); contenitori
    (`TStringList`, `TObjectList`); distruttori da togliere; ciò che è nella tabella della sezione 4;
    stato condiviso fra richieste dietro un `TPspLock` creato all'avvio.
 3. **Compila**, correggi; il compilatore trova le parentesi mancanti e i tipi, non gli indici.

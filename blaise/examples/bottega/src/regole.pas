@@ -60,7 +60,7 @@ var
 begin
   for Indice := 0 to High(IMPORTI) do
     WriteLn('euro ' + IntToStr(IMPORTI[Indice]) + ' [' + Euro(IMPORTI[Indice]) + '] [' + EuroSemplice(IMPORTI[Indice]) + ']');
-  WriteLn('codice ' + ConZeri(1, 5) + ' ' + ConZeri(42, 5) + ' ' + ConZeri(99999, 5) + ' ' + ConZeri(100000, 5));
+  WriteLn('codice ' + Format('%.5d', [1]) + ' ' + Format('%.5d', [42]) + ' ' + Format('%.5d', [99999]) + ' ' + Format('%.5d', [100000]));
   for Indice := 0 to High(NUMERI) do
     WriteLn('numero [' + NUMERI[Indice] + '] ' + IntToStr(Numero(NUMERI[Indice], -1)));
   for Indice := 0 to High(CARRELLI) do

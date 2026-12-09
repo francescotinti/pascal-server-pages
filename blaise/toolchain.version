@@ -1,7 +1,10 @@
 # Le versioni di Blaise e PasBuild con cui questa cartella è compilata e provata.
+# Blaise: un commit del ramo principale (v0.17.0-SNAPSHOT del 2026-12-09), non una release: lì Format
+# rispetta la precisione degli interi. BLAISE_RELEASE è il programma della release che lo compila.
+# Quando esce la v0.17.0: BLAISE_TAG e BLAISE_COMMIT di quella, e la sua release.
 BLAISE_REPO=https://github.com/graemeg/blaise.git
-BLAISE_TAG=v0.16.2
-BLAISE_COMMIT=a25a5fce
+BLAISE_TAG=v0.17.0-SNAPSHOT
+BLAISE_COMMIT=c8999ceb51fdf9264e30f8c4e24b9efbf5495df4
 BLAISE_RELEASE=https://github.com/graemeg/blaise/releases/download/v0.16.2/blaise-v0.16.2-linux-x86_64.tar.gz
 PASBUILD_VERSION=1.11.1
 PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.11.1/pasbuild-1.11.1-x86_64-linux.zip
