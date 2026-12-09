@@ -29,6 +29,8 @@ function PspIsUnder(const Root, Full: string): Boolean;
 { Il contenuto di un file; '' se non si può aprire. Al posto di ReadFile del compilatore, che
   in Blaise v0.16.2 non rilascia mai il testo che restituisce: un file servito, un file perso. }
 function PspReadFile(const FileName: string): string;
+{ L'inizio di un file: al più MaxBytes byte. '' se non si apre. }
+function PspReadFilePrefix(const FileName: string; MaxBytes: Int): string;
 function PspResolve(const Root, PathInfo: string; out Full, Mime: string): TPspPathKind;
 
 { Tipo MIME per estensione (con il punto, minuscola); '' se l'estensione non è servita. }
@@ -63,6 +65,39 @@ begin
       if Got <= 0 then
         Break;
       Builder.Append(BytesToString(Buffer, Int32(Got)));
+    end;
+    Result := Builder.ToString();
+  finally
+    FreeMem(Buffer);
+    _FsClose(Descriptor);
+  end;
+end;
+
+function PspReadFilePrefix(const FileName: string; MaxBytes: Int): string;
+var
+  Descriptor: Int32;
+  Buffer: Pointer;
+  Got, Wanted, Total: Int;
+  Builder: TStringBuilder;
+begin
+  Result := '';
+  Descriptor := _FdOpenRead(Pointer(FileName));
+  if Descriptor < 0 then
+    Exit;
+  Buffer := GetMem(ReadChunkBytes);
+  Builder := TStringBuilder.Create();
+  Total := 0;
+  try
+    while Total < MaxBytes do
+    begin
+      Wanted := MaxBytes - Total;
+      if Wanted > ReadChunkBytes then
+        Wanted := ReadChunkBytes;
+      Got := _FdRead(Descriptor, Buffer, Wanted);
+      if Got <= 0 then
+        Break;
+      Builder.Append(BytesToString(Buffer, Int32(Got)));
+      Total := Total + Got;
     end;
     Result := Builder.ToString();
   finally

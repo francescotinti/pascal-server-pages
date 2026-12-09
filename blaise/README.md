@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 125 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 143 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -40,6 +40,9 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` | 2, su 3 000 numeri generati da Free Pascal |
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` | con il motore |
 | `pspmail.pas` | posta di `Server.SendMail` consegnata in una cartella (`--mail=dir:…`) | con il motore |
+| `pspmultipart.pas` | i moduli `multipart/form-data` (campi e file), letti come li legge fcl-web | 14 con le due qui sotto |
+| `pspupload.pas` | la cartella dei file caricati: nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione | |
+| `pspimageinfo.pas` | tipo di un file dalla firma, misure di un'immagine dall'intestazione (JPEG, PNG, GIF, WebP) | |
 | `psppaths.pas` | percorso chiesto → file da servire, con i divieti (portata) | 8 |
 | `psppassword.pas` | impronte delle parole d'ordine, token (portata: impronte intercambiabili) | 6 |
 | `pspratelimit.pas` | limite ai tentativi (portata) | 5 |
@@ -51,7 +54,7 @@ stesso file, riga, colonna e tipo d'errore. Ogni server ha la sua base SQLite, v
 (`--db=prova=…`). Poi i due server ripartono su `../tests/pagine-avvio`, che ha una `global.psp`: indirizzi
 con parametri, `Server.PublicUrl`, posta su cartella (i messaggi consegnati devono essere uguali, tolte data
 e identificativo) e sette avvii che devono fallire su tutti e due (indirizzo verso una pagina che manca,
-errore in `global.psp`, `--public-url` o `--mail` sbagliati). Oggi: 76 richieste singole (anche moduli inviati, cookie, metodi, dati, oltre 280 casi di formati, date e divisioni) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
+errore in `global.psp`, `--public-url` o `--mail` sbagliati). I primi due server hanno anche una cartella `--uploads` ciascuno: 44 richieste con file (immagini, nomi ostili, doppioni, file vuoto, corpi fatti a mano, rilettura, cancellazione), poi le due cartelle confrontate byte per byte, permessi compresi; e il registro delle richieste (`--log`), riga per riga. Oggi: 120 richieste singole (anche moduli inviati, cookie, metodi, dati, oltre 280 casi di formati, date e divisioni) e quattro scambi di più richieste con un barattolo di cookie per server (sessione, token dei
 moduli, messaggi «flash», `Application`: 36 richieste), nessuna differenza. `MOSTRA=1 ./confronta.sh` fa
 vedere ciò che gli scambi hanno confrontato. Una pagina che dà 500 su tutti e due senza volerlo conta come fallita.
 
@@ -131,10 +134,14 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
   continuazione (400), due `Content-Length` diversi (400), `Transfer-Encoding` (501: davanti c'è un
   proxy che manda la lunghezza).
 - Un'intestazione di risposta con un a capo è scartata: una pagina non può spezzare la risposta.
+- SIGTERM e SIGINT: smette di ascoltare, aspetta le richieste in corso (al più 10 secondi), esce con 0.
+- L'indirizzo del visitatore (`REMOTE_ADDR`) è quello della connessione; con `--trust-proxy` l'ultimo
+  di `X-Forwarded-For`, e il cookie di sessione è `Secure` se il proxy dichiara `https`.
 - Ascolta solo su 127.0.0.1. **Non ha tempi massimi**: una connessione ferma resta aperta finché il
   cliente non la chiude (il motivo è qui sotto). Davanti va un proxy con i suoi tempi massimi, come nginx.
 
-Opzioni di `pspd`: `--root`, `--port`, `--dev`, `--quiet`, `--max-request=KB`, `--max-sessions=N`, `--db=NOME=FILE` (come
+Opzioni di `pspd`: `--root`, `--port`, `--dev`, `--quiet`, `--max-request=KB`, `--max-sessions=N`, `--db=NOME=FILE`,
+`--public-url`, `--mail=dir:CARTELLA`, `--mail-from`, `--trust-proxy`, `--log=FILE`, `--uploads=CARTELLA` (come
 nella versione per Free Pascal), `--threads=N` (quanti thread eseguono le fibre; 0, il predefinito, è uno
 per processore).
 
@@ -179,11 +186,28 @@ dalla radice** delle pagine (creato se manca), come nella versione per Free Pasc
 
 - **Sessioni salvate su file** al riavvio (`--sessions`): oggi stanno solo in memoria.
 - **Dati**: PostgreSQL e MySQL; il file di configurazione (`--config`) e le parole d'ordine.
-- **File caricati** (`multipart/form-data`: oggi `Request.Form` legge solo i moduli inviati nel modo solito).
+- **Riduzione delle immagini** (`Request.SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`,
+  `ResizeUploadCropped`): errore «non c'è ancora». Blaise non ha codificatori JPEG o PNG: da scegliere fra
+  librerie di sistema e codice nostro.
 - **Posta verso un relay SMTP** (`--mail=smtp://…` è rifiutato all'avvio: c'è solo `dir:`; la libreria ha
   `Net.Smtp`, ma senza tempi massimi affidabili).
-- **Il resto**: immagini, controller e viste (`pspbean`), registro delle richieste, arresto ordinato,
-  `REMOTE_ADDR`.
+- **Il resto**: controller e viste (`pspbean`); il tetto ai campi di un modulo (1 000 nella versione per
+  Free Pascal, 413 oltre).
+
+## File caricati
+
+Un modulo `multipart/form-data` è letto dal corpo già in memoria (il tetto è `--max-request`): niente file
+temporanei, i file restano in memoria fino alla fine della richiesta. `Response.SendFile` legge il file
+intero prima di mandarlo. Il procedimento è quello di fcl-web, comprese tre sue scelte che le pagine vedono
+(misurate sulla versione per Free Pascal, e uguali qui):
+
+- le parti arrivano **dall'ultima alla prima**: `Request.FileName(1)` è l'ultimo file inviato, e di un
+  campo ripetuto `Request.Form` dà l'ultimo valore (in un modulo normale il primo);
+- un file di zero byte non è un file caricato: resta solo il suo nome fra i campi;
+- se manca la riga di chiusura del corpo non si legge nulla, senza errore.
+
+Il salvataggio crea il file con `O_CREAT|O_EXCL|O_NOFOLLOW` e permessi 640: un nome che c'è già, anche
+come collegamento, dà «falso». L'elenco è in ordine di byte (maiuscole prima), al più 10 000 nomi.
 
 Di `ParseDateTime` mancano i codici `t`, `c`, `ddddd` e `am/pm` (errore che lo dice). Differenze piccole
 lasciate: un `%XX` sbagliato o un `%00` nel percorso dà 400 (404 dalla versione per Free Pascal);
@@ -214,6 +238,12 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
   coda. La causa esatta dentro la libreria non è stata isolata; tolte le fibre figlie e quel mutex, più
   di un milione di richieste in raffiche senza cadute né blocchi. Per prudenza resta anche una fibra che
   ogni 20 ms risveglia il ciclo di accettazione (`PulseFiber`).
+- **`@Testo[i]` su un parametro `const`**: se il testo ha un altro proprietario viene rilasciato una
+  volta di troppo, e chi lo possiede resta con memoria liberata (`~/.cache/psp/perdita/indirizzo.pas`:
+  cade all'uscita). Per passare un testo a una funzione C: `Pointer(Testo)`.
+- **`case Funzione(...) of` su un testo** non rilascia il valore (39 byte a giro): prima in una variabile.
+- **`ListDirectory`** perde memoria a ogni chiamata, un centinaio di byte per file: la cartella dei file
+  caricati si legge con `opendir` e `readdir` di libc (`pspupload.pas`).
 - **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle
   connessioni persistenti; `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto; memoria
   che cresce a ogni connessione (la fibra creata, vedi sopra).

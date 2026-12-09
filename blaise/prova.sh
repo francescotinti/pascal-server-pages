@@ -8,7 +8,8 @@ PSPD="${PSPD_BLAISE:-$HERE/target/pspd}"
 PORTA="${PORTA:-8196}"
 # la base dei messaggi: fuori dal sito, nuova a ogni prova
 DATI="$(mktemp -d "${TMPDIR:-/tmp}/psp-prova.XXXXXX")"
-"$PSPD" --root="$HERE/../www" --port="$PORTA" --dev --quiet --db="messaggi=$DATI/messaggi.sqlite" &
+mkdir -p "$DATI/caricati"
+"$PSPD" --root="$HERE/../www" --port="$PORTA" --dev --quiet --db="messaggi=$DATI/messaggi.sqlite" --uploads="$DATI/caricati" &
 SERVER=$!
 U="http://127.0.0.1:$PORTA"; ERRORI=0
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.3; done
@@ -32,6 +33,23 @@ ok "sessione: il contatore sale da una visita all altra" 'curl -s -c "$B" "$U/sa
 ok "sessione: un altro visitatore riparte da uno" 'curl -s "$U/saluto.psp" | grep -q "Visita numero 1 "'
 ok "modulo col token: accettato, e il nome resta in sessione" 'T="$(token)"; curl -s -b "$B" -c "$B" -d "token=$T" --data-urlencode "nome=Ada <b>" "$U/saluto.psp" | grep -q "Ciao, Ada &lt;b&gt;!" && curl -s -b "$B" "$U/saluto.psp" | grep -q "Ciao, Ada &lt;b&gt;!"'
 ok "modulo senza token o col token sbagliato: 403" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -d "nome=Eva" "$U/saluto.psp")" = 403 ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -d "token=0123456789abcdef0123456789abcdef&nome=Eva" "$U/saluto.psp")" = 403 ] && curl -s -b "$B" "$U/saluto.psp" | grep -q "Ciao, Ada"'
+# file caricati: www/carica.psp li salva nella cartella di --uploads, www/file.psp li rimanda
+FOTO="$HERE/../tests/immagini/girata.jpg"
+carica() { curl -s -b "$B" -c "$B" -F "token=$1" -F "allegato=@$2${3:+;filename=$3}" "$U/carica.psp"; }
+ok "file caricato col token: salvato con gli stessi byte, permessi 640" 'T="$(token)"; carica "$T" "$FOTO" | grep -q "Salvato <a href=\"file.psp?nome=girata.jpg\">girata.jpg</a>, 3701 byte" && cmp -s "$FOTO" "$DATI/caricati/girata.jpg" && [ "$(stat -c %a "$DATI/caricati/girata.jpg")" = 640 ]'
+ok "file.psp lo rimanda uguale, col suo tipo, da mostrare e non da indovinare" 'curl -s -D "$DATI/testa.txt" "$U/file.psp?nome=girata.jpg" | cmp -s - "$FOTO" && grep -qi "^content-type: image/jpeg" "$DATI/testa.txt" && grep -qi "^content-disposition: inline; filename=\"girata.jpg\"" "$DATI/testa.txt" && grep -qi "^x-content-type-options: nosniff" "$DATI/testa.txt"'
+ok "lo stesso nome una seconda volta: non si sovrascrive" 'T="$(token)"; carica "$T" "$HERE/../tests/immagini/dritta.jpg" girata.jpg | grep -q "Esiste già un file chiamato <code>girata.jpg</code>" && cmp -s "$FOTO" "$DATI/caricati/girata.jpg"'
+ok "senza token: 403 e nessun file" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -F "allegato=@$FOTO;filename=senza-token.jpg" "$U/carica.psp")" = 403 ] && [ ! -e "$DATI/caricati/senza-token.jpg" ]'
+ok "nomi ostili: una pagina non si salva, le cartelle si tolgono" 'T="$(token)"; carica "$T" "$FOTO" "../../www/entra.psp" | grep -q "Nome di file non utilizzabile" && carica "$T" "$FOTO" "../../fuori bella.JPG" | grep -q "Salvato.*fuori_bella.JPG" && [ ! -e "$HERE/../www/entra.psp" ] && [ "$(ls "$DATI/caricati" | sort | tr "\n" " ")" = "fuori_bella.JPG girata.jpg " ]'
+ok "file.psp: 404 per ciò che non è un file caricato" '[ "$(stato "file.psp?nome=manca.jpg")" = 404 ] && [ "$(stato "file.psp?nome=..%2Findex.psp")" = 404 ] && [ "$(stato "file.psp")" = 404 ]'
+if [ -r "/proc/$SERVER/status" ]; then
+  head -c 200000 /dev/urandom > "$DATI/duecento.bin"
+  memoria() { grep VmRSS "/proc/$SERVER/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
+  T="$(token)"
+  caricamenti() { seq "$1" | xargs -P 4 -I{} curl -s -o /dev/null -b "$B" -F "token=$T" -F "allegato=@$DATI/duecento.bin;filename=grande.bin" -F "foto=@$FOTO" "$U/carica.psp"; }
+  caricamenti 400; PRIMA=$(memoria); caricamenti 2000; DOPO=$(memoria)
+  ok "memoria dopo 2000 caricamenti da 200 kB: non cresce (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 3000 ] && cmp -s "$DATI/duecento.bin" "$DATI/caricati/grande.bin"'
+fi
 ok "il cookie di sessione è HttpOnly e SameSite=Lax" 'curl -s -o /dev/null -D - "$U/saluto.psp" | grep -i "^set-cookie: PSPSESSIONID=[0-9a-f]\{32\}; Path=/; HttpOnly; SameSite=Lax" > /dev/null'
 ok "Application sotto blocco: 300 visite insieme, nessuna persa" 'PRIMA=$(curl -s "$U/contatore.psp" | grep -o "<strong>[0-9]*</strong>" | grep -o "[0-9]*"); seq 300 | xargs -P 30 -I{} curl -s -o /dev/null "$U/contatore.psp"; DOPO=$(curl -s "$U/contatore.psp" | grep -o "<strong>[0-9]*</strong>" | grep -o "[0-9]*"); [ "$((DOPO - PRIMA))" = 301 ]'
 ok "molte richieste insieme, file e pagine" 'seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/stile.css" | sort | uniq -c | grep -q "200 200" && seq 300 | xargs -P 30 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/index.psp" | sort | uniq -c | grep -q "300 200"'

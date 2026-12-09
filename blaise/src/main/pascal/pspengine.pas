@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail;
+  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -30,6 +30,8 @@ type
   public
     { l'indirizzo del visitatore: REMOTE_ADDR }
     RemoteAddr: string;
+    { i file caricati con un modulo multipart/form-data, in memoria fino alla fine della richiesta }
+    Uploads: TList<TPspUpload>;
   end;
 
   { Ciò che la pagina produce. }
@@ -42,6 +44,9 @@ type
     { I cookie da mandare, ognuno già scritto come va nell'intestazione Set-Cookie. }
     CookieNames, CookieLines: TList<String>;
     Body: string;
+    { Response.SendFile: il file della cartella dei caricati da mandare al posto del corpo }
+    SendFilePath, SendFileName: string;
+    SendFileInline: Boolean;
     constructor Create;
     procedure SetHeader(const Name, Value: string);
     procedure SetCookieLine(const Name, Line: string);
@@ -73,6 +78,7 @@ type
     FRoutes: TList<TPspRoute>;
     FRoutesOpen: Boolean;
     FPublicUrl: string;
+    FUploadDir: string;
     FMailer: TPspMailer;
     FRoot: string;
     FLock: TPspLock;
@@ -106,6 +112,8 @@ type
       Solleva un'eccezione se non è nella forma di PspPublicUrl. }
     procedure SetPublicUrl(const Value: string);
     property PublicUrl: string read FPublicUrl;
+    { La cartella dei file caricati (--uploads): '' se il server non ne ha una. }
+    property UploadDir: string read FUploadDir write FUploadDir;
     property RoutesOpen: Boolean read FRoutesOpen;
     { La posta di Server.SendMail: si configura all'avvio (--mail, --mail-from). }
     property Mailer: TPspMailer read FMailer;
@@ -286,6 +294,7 @@ begin
   Form := TPspPairs.Create();
   Cookies := TPspPairs.Create();
   Headers := TPspPairs.Create();
+  Uploads := TList<TPspUpload>.Create();
 end;
 
 function TPspPageRequest.Header(const Name: string): string;
@@ -366,6 +375,8 @@ type
     { Quante volte la pagina ha preso Application.Lock senza rilasciarlo. }
     AppLocks: Int;
     MailsSent: Int;
+    { I nomi dei file della cartella dei caricati, letti una volta per pagina: nil finché non servono. }
+    UploadNames: TList<String>;
     { I messaggi «flash»: quelli arrivati dalla richiesta di prima (nil finché non si leggono) e
       quelli lasciati per la prossima. }
     FlashIn, FlashOut: TPspPairs;
@@ -460,9 +471,30 @@ begin
   Result := (Member = '') or IsOneOf(Member, RequestMembers);
 end;
 
+{ Il file caricato numero Index (da 1) della richiesta. }
+function UploadAt(Run: TPageRun; Index: Int64): TPspUpload;
+begin
+  if (Index < 1) or (Index > Run.Request.Uploads.Count) then
+    raise Exception.Create('Request: nessun file caricato con indice ' + IntToStr(Index));
+  Result := Run.Request.Uploads[Int(Index) - 1];
+end;
+
+{ Il percorso di un file già nella cartella dei caricati; '' se non c'è. Who è il nome della
+  funzione, per gli errori. }
+function ExistingUpload(Run: TPageRun; const Name, Who: string): string;
+begin
+  if Run.Engine.UploadDir = '' then
+    raise Exception.Create(Who + ': il server non ha una cartella per i file caricati');
+  if not PspValidUploadName(Name) then
+    raise Exception.Create(Who + ': nome di file non ammesso');
+  Result := PspUploadPath(Run.Engine.UploadDir, Name);
+end;
+
 function TRequestObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
 var
   Name, Found: string;
+  Upload: TPspUpload;
+  Width, Height: Int;
 begin
   Result := PspNone();
   if IsAssignment then
@@ -472,6 +504,70 @@ begin
       begin
         NeedCount(Args, 1, 'Request.QueryString');
         Result := PspText(Run.Request.Query.First(TextArg(Args, 0, 'Request.QueryString')));
+      end;
+    'filecount':
+      begin
+        NeedCount(Args, 0, 'Request.FileCount');
+        Result := PspInteger(Run.Request.Uploads.Count);
+      end;
+    'filefield':
+      begin
+        NeedCount(Args, 1, 'Request.FileField');
+        Upload := UploadAt(Run, IntegerArg(Args, 0, 'Request.FileField'));
+        Result := PspText(Upload.FieldName);
+      end;
+    'filename':
+      begin
+        NeedCount(Args, 1, 'Request.FileName');
+        Upload := UploadAt(Run, IntegerArg(Args, 0, 'Request.FileName'));
+        Result := PspText(PspClientFileName(Upload.FileName));
+      end;
+    'filetype':
+      begin
+        NeedCount(Args, 1, 'Request.FileType');
+        Upload := UploadAt(Run, IntegerArg(Args, 0, 'Request.FileType'));
+        Result := PspText(Upload.ContentType);
+      end;
+    'filesize':
+      begin
+        NeedCount(Args, 1, 'Request.FileSize');
+        Upload := UploadAt(Run, IntegerArg(Args, 0, 'Request.FileSize'));
+        Result := PspInteger(Length(Upload.Data));
+      end;
+    'safefilename':
+      begin
+        NeedCount(Args, 1, 'Request.SafeFileName');
+        Upload := UploadAt(Run, IntegerArg(Args, 0, 'Request.SafeFileName'));
+        Result := PspText(PspSafeUploadName(Upload.FileName));
+      end;
+    'filekind':
+      begin
+        { il tipo vero, dai primi byte: FileType è solo ciò che dichiara chi carica }
+        NeedCount(Args, 1, 'Request.FileKind');
+        Upload := UploadAt(Run, IntegerArg(Args, 0, 'Request.FileKind'));
+        Result := PspText(PspKindOfBytes(Upload.Data));
+      end;
+    'fileimagewidth', 'fileimageheight':
+      begin
+        NeedCount(Args, 1, 'Request.FileImageWidth');
+        Upload := UploadAt(Run, IntegerArg(Args, 0, 'Request.FileImageWidth'));
+        PspImageSizeOfBytes(Upload.Data, Width, Height);
+        if Member = 'fileimagewidth' then
+          Result := PspInteger(Width)
+        else
+          Result := PspInteger(Height);
+      end;
+    'savefile':
+      begin
+        { falso se il nome c'è già: non si sovrascrive mai }
+        NeedCount(Args, 2, 'Request.SaveFile');
+        Upload := UploadAt(Run, IntegerArg(Args, 0, 'Request.SaveFile'));
+        if Run.Engine.UploadDir = '' then
+          raise Exception.Create('Request.SaveFile: il server non ha una cartella per i file caricati');
+        if not PspValidUploadName(TextArg(Args, 1, 'Request.SaveFile')) then
+          raise Exception.Create('Request.SaveFile: nome di file non ammesso');
+        Result := PspBoolean(PspSaveUpload(Run.Engine.UploadDir, Args[1].Text, Upload.Data));
+        Run.UploadNames := nil;
       end;
     'form':
       begin
@@ -626,6 +722,23 @@ begin
         NeedCount(Args, 0, 'Response.Finish');
         Run.Execution.Stop();
       end;
+    'sendfile':
+      begin
+        { manda un file della cartella dei caricati e termina la pagina: chi può averlo lo decide
+          la pagina, prima di chiamarla }
+        NeedCount(Args, 1, 'Response.SendFile');
+        Text := TextArg(Args, 0, 'Response.SendFile');
+        Run.Response.SendFilePath := ExistingUpload(Run, Text, 'Response.SendFile');
+        if Run.Response.SendFilePath = '' then
+          raise Exception.Create('Response.SendFile: file inesistente');
+        Run.Response.ContentType := PspInlineMime(LowerCase(ExtractFileExt(Text)));
+        Run.Response.SendFileInline := Run.Response.ContentType <> '';
+        if Run.Response.ContentType = '' then
+          Run.Response.ContentType := 'application/octet-stream';
+        Run.Response.SendFileName := Text;
+        Run.Execution.Output.Clear();
+        Run.Execution.Stop();
+      end;
     'status':
       if IsAssignment then
       begin
@@ -663,8 +776,9 @@ end;
 
 function TServerObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
 var
-  Recipient, Subject, Body, Problem: string;
-  Position: Int;
+  Recipient, Subject, Body, Problem, Path: string;
+  Position, Width, Height: Int;
+  Number: Int64;
 begin
   Result := PspNone();
   if IsAssignment then
@@ -749,6 +863,62 @@ begin
         Result := PspBoolean(Run.Engine.Mailer.Send(Recipient, Subject, Body, Problem));
         if Problem <> '' then
           WriteLn('pspd: ' + Problem);
+      end;
+    'uploadexists':
+      begin
+        NeedCount(Args, 1, 'Server.UploadExists');
+        Result := PspBoolean(PspUploadPath(Run.Engine.UploadDir, TextArg(Args, 0, 'Server.UploadExists')) <> '');
+      end;
+    'uploadkind':
+      begin
+        NeedCount(Args, 1, 'Server.UploadKind');
+        Path := ExistingUpload(Run, TextArg(Args, 0, 'Server.UploadKind'), 'Server.UploadKind');
+        if Path = '' then
+          Result := PspText('')
+        else
+          Result := PspText(PspFileKind(Path));
+      end;
+    'uploadimagewidth', 'uploadimageheight':
+      begin
+        NeedCount(Args, 1, 'Server.UploadImageWidth');
+        if Member = 'uploadimagewidth' then
+          Path := ExistingUpload(Run, TextArg(Args, 0, 'Server.UploadImageWidth'), 'Server.UploadImageWidth')
+        else
+          Path := ExistingUpload(Run, TextArg(Args, 0, 'Server.UploadImageHeight'), 'Server.UploadImageHeight');
+        Width := 0;
+        Height := 0;
+        if Path <> '' then
+          PspImageSize(Path, Width, Height);
+        if Member = 'uploadimagewidth' then
+          Result := PspInteger(Width)
+        else
+          Result := PspInteger(Height);
+      end;
+    'deleteupload':
+      begin
+        { falso se non c'era; come per SendFile, è la pagina a decidere chi può farlo }
+        NeedCount(Args, 1, 'Server.DeleteUpload');
+        Path := ExistingUpload(Run, TextArg(Args, 0, 'Server.DeleteUpload'), 'Server.DeleteUpload');
+        Result := PspBoolean((Path <> '') and PspDeleteUpload(Run.Engine.UploadDir, Args[0].Text));
+        Run.UploadNames := nil;
+      end;
+    'uploadcount':
+      begin
+        NeedCount(Args, 0, 'Server.UploadCount');
+        if Run.UploadNames = nil then
+          Run.UploadNames := PspListUploads(Run.Engine.UploadDir);
+        Result := PspInteger(Run.UploadNames.Count);
+      end;
+    'uploadname':
+      begin
+        { da 1, come i file della richiesta }
+        NeedCount(Args, 1, 'Server.UploadName');
+        Number := IntegerArg(Args, 0, 'Server.UploadName');
+        if Run.UploadNames = nil then
+          Run.UploadNames := PspListUploads(Run.Engine.UploadDir);
+        if (Number < 1) or (Number > Run.UploadNames.Count) then
+          raise Exception.Create('Server.UploadName: nessun file con indice ' + IntToStr(Number));
+        Result := PspText(Run.UploadNames[Int(Number) - 1]);
       end;
     'publicurl':
       begin

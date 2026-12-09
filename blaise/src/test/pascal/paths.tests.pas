@@ -37,7 +37,7 @@ begin
   ForceDirectories(ExtractFileDir(FileName));
   Content := 'x';
   Output := TFileOutputStream.Create(FileName);
-  Output.Write(@Content[0], 1);
+  Output.Write(Pointer(Content), 1);
   Output.Close();
 end;
 
@@ -197,7 +197,7 @@ begin
   Content := Builder.ToString();
   FileName := FRoot + '/grande.bin';
   Output := TFileOutputStream.Create(FileName);
-  Output.Write(@Content[0], Length(Content));
+  Output.Write(Pointer(Content), Length(Content));
   Output.Close();
   AssertEquals(150000, Length(PspReadFile(FileName)));
   AssertTrue('stesso contenuto', PspReadFile(FileName) = Content);

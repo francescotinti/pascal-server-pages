@@ -50,7 +50,8 @@ controller e viste, da copiare e compilare.
 
 In [`blaise/`](blaise) è cominciata una seconda versione, scritta per il compilatore
 [Blaise](https://github.com/graemeg/blaise) e compilata con PasBuild: esegue le pagine con un interprete
-suo e dà lo stesso risultato sulle pagine di confronto, moduli, cookie, sessioni e dati su SQLite compresi;
+suo e dà lo stesso risultato sulle pagine di confronto, moduli, cookie, sessioni, dati su SQLite e file
+caricati compresi;
 il sito d'esempio `examples/emporio` ci gira senza modifiche.
 
 ## Compilare e provare

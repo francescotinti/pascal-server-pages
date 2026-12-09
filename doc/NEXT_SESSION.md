@@ -5,13 +5,17 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). L'emporio
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità). Prossimi passi, in ordine:
-   - file caricati (`multipart/form-data`) e immagini; `REMOTE_ADDR`; arresto ordinato; registro
-     delle richieste;
+   - **da decidere con l'utente**: fcl-web consegna file e campi ripetuti di un `multipart` in ordine
+     inverso, scarta i file vuoti e ignora un corpo senza chiusura; oggi i due server fanno lo stesso
+     (`doc/HISTORY.md`, 2026-12-09). Lasciare o correggere in tutti e due;
+   - riduzione delle immagini (`SaveImage`, `SaveImageCropped`, `ResizeUpload`, `ResizeUploadCropped`):
+     piano a sé, scegliendo fra librerie di sistema e codice nostro;
    - controller e viste (la bottega);
    - PostgreSQL e MySQL, `--config`, sessioni su file, posta verso un relay SMTP.
    **Alla fine** (deciso dall'utente): segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
-   memoria per fibra creata, attese fra fibre, `THttpFiberServer`), con i programmi di riproduzione di
+   memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
+   `case` su una funzione, `ListDirectory`), con i programmi di riproduzione di
    `~/.cache/psp/perdita`; quando i tempi massimi saranno corretti, rimetterli in `psphttp`
    (`PspDefaultReadTimeoutMs`). Fino ad allora il server Blaise non chiude le connessioni ferme: davanti
    va **sempre** un proxy con i suoi tempi massimi (nginx), anche in prova su una macchina esposta.

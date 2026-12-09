@@ -176,7 +176,7 @@ begin
     { prima con un nome provvisorio: chi svuota la cartella non vede file a metà }
     Output := TFileOutputStream.Create(FFolder + '/.' + Name + '.tmp');
     try
-      Output.Write(@Message[0], Length(Message));
+      Output.Write(Pointer(Message), Length(Message));
     finally
       Output.Close();
     end;

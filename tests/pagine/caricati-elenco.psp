@@ -1,0 +1,35 @@
+<%!
+var
+  Numero: Integer;
+  Nome: string;
+function SiNo(Valore: Boolean): string;
+begin
+  if Valore then Result := 'si' else Result := 'no';
+end;
+procedure Prova(const Che, Come: string);
+begin
+  try
+    if Che = 'esiste' then Write('esiste [' + Come + ']: ' + SiNo(Server.UploadExists(Come)) + #10)
+    else if Che = 'tipo' then Write('tipo [' + Come + ']: ' + Server.UploadKind(Come) + #10)
+    else if Che = 'misure' then Write('misure [' + Come + ']: ' + IntToStr(Server.UploadImageWidth(Come)) + 'x' + IntToStr(Server.UploadImageHeight(Come)) + #10)
+    else if Che = 'cancella' then Write('cancella [' + Come + ']: ' + SiNo(Server.DeleteUpload(Come)) + #10);
+  except
+    Write(Che + ' [' + Come + ']: ERRORE'#10);
+  end;
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  if Request.QueryString('cancella') <> '' then
+    Prova('cancella', Request.QueryString('cancella'));
+  Write('salvati: ' + IntToStr(Server.UploadCount) + #10);
+  for Numero := 1 to Server.UploadCount do
+  begin
+    Nome := Server.UploadName(Numero);
+    Write(IntToStr(Numero) + ': ' + Nome + ' tipo [' + Server.UploadKind(Nome) + '] misure ' +
+      IntToStr(Server.UploadImageWidth(Nome)) + 'x' + IntToStr(Server.UploadImageHeight(Nome)) + #10);
+  end;
+  Prova('esiste', 'manca.txt'); Prova('esiste', '../psptests.pas'); Prova('esiste', ''); Prova('esiste', '.nascosto');
+  Prova('tipo', 'manca.txt'); Prova('tipo', '../x'); Prova('misure', 'manca.jpg'); Prova('misure', 'a/b.jpg');
+  Prova('cancella', 'manca.txt'); Prova('cancella', '../x'); Prova('cancella', 'pagina.psp');
+  try Write('fuori indice: ' + Server.UploadName(Server.UploadCount + 1) + #10); except Write('fuori indice: ERRORE'#10); end;
+%>

@@ -1,0 +1,6 @@
+<%
+  if Request.QueryString('prima') <> '' then Write('scritto prima');
+  if Server.UploadExists(Request.QueryString('nome')) then
+    Response.SendFile(Request.QueryString('nome'));
+  Response.Status := '404 Not Found';
+%>File non trovato.

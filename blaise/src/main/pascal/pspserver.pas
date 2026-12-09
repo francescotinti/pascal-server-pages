@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp;
+  psptranslate, pspengine, psphttp, pspmultipart;
 
 const
   { Stack della fibra di una connessione, dove gira la pagina: basta ai limiti di annidamento
@@ -145,8 +145,11 @@ begin
       Request.Query.Add(RouteParams.Names[Index], RouteParams.Values[Index]);
     end;
   PspParseCookies(ARequest.Header('cookie'), Request.Cookies);
-  { un modulo inviato nel modo solito; i file caricati (multipart) non ci sono ancora }
-  if StartsStr('application/x-www-form-urlencoded', LowerCase(ARequest.Header('content-type'))) then
+  { un modulo con file (multipart: campi e file) oppure inviato nel modo solito; la scelta e
+    l'ordine sono quelli di fcl-web }
+  if (ARequest.Body <> '') and PspIsMultipart(ARequest.Header('content-type')) then
+    PspParseMultipart(ARequest.Header('content-type'), ARequest.Body, Request.Form, Request.Uploads)
+  else if StartsStr('application/x-www-form-urlencoded', LowerCase(ARequest.Header('content-type'))) then
     PspParsePairs(ARequest.Body, Request.Form);
   Response := TPspPageResponse.Create();
   Response.StatusCode := BaseStatus;
@@ -165,10 +168,22 @@ begin
   end;
   if not Result then
     Exit;
+  { Response.SendFile: il corpo è il file. Il nome è già ristretto a lettere, cifre, punto e
+    trattini: può stare nell'intestazione com'è. }
+  if Response.SendFilePath <> '' then
+    Response.Body := PspReadFile(Response.SendFilePath);
   AResponse.SetText(Response.StatusCode, Response.ContentType, Response.Body);
   AResponse.StatusText := Response.StatusText;
   for Index := 0 to Response.HeaderNames.Count - 1 do
     AResponse.AddHeader(Response.HeaderNames[Index], Response.HeaderValues[Index]);
+  if Response.SendFilePath <> '' then
+  begin
+    { X-Content-Type-Options: nosniff c'è già in ogni risposta di questo server (psphttp) }
+    if Response.SendFileInline then
+      AResponse.AddHeader('Content-Disposition', 'inline; filename="' + Response.SendFileName + '"')
+    else
+      AResponse.AddHeader('Content-Disposition', 'attachment; filename="' + Response.SendFileName + '"');
+  end;
   for Index := 0 to Response.CookieLines.Count - 1 do
   begin
     { Secure solo se un proxy fidato dichiara che il cliente è arrivato in HTTPS }

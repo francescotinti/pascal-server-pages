@@ -39,7 +39,7 @@ cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
 file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
 non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto di Blaise, con PasBuild
-(`blaise/build.sh`: attesi 125 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
+(`blaise/build.sh`: attesi 143 test; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
 `tests/pagine-avvio` (quella con `global.psp`) ai due server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; stato in `blaise/README.md`) · `deploy/` servizio e nginx.
 
 ## Comandi
@@ -107,10 +107,11 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
   `tests/pagine` (una pagina di confronto sbagliata dà 500 su tutti e due: guarda il corpo). Niente tempi
   massimi di `Net.Tcp` né `TTcpServer` (fanno cadere il programma sotto carico: `blaise/README.md`); niente
   `ReadFile` né `DoubleToStr` (non rilasciano il testo: `PspReadFile`, `PspFloatText`), niente fibra nuova
-  per richiesta (170 byte persi l'una), niente `TFiberMutex`/`TFiberWaitGroup` (`psplock.pas`).
+  per richiesta (170 byte persi l'una), niente `TFiberMutex`/`TFiberWaitGroup` (`psplock.pas`), niente `@Testo[i]` su un parametro (rovina la memoria:
+  `Pointer(Testo)`), niente `case Funzione(...) of` su un testo né `ListDirectory` (perdono memoria).
 - Prima di confrontare due server controlla che la porta sia libera (`ss -ltn`): un server vecchio rimasto
   acceso risponde al posto di quello nuovo, che non parte, e il confronto dice «uguali».
 - Blaise e SQLite: per compilare serve il pacchetto di sviluppo; `blaise/build.sh` fallisce se il programma
   chiede `libsqlite3.so` senza versione (Blaise non cerca in `/usr/lib64`: `LIBRARY_PATH`).
-- Memoria di un server di prova: `$!` del programma avviato, non `pgrep` (prende la shell e misura
-  quella); dentro un programma Blaise `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.
+- Memoria di un server di prova: `$!` del programma avviato su una riga sua (dopo `comando && server &`
+  il `$!` è della shell), non `pgrep` (prende la shell e misura quella); dentro un programma Blaise `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.

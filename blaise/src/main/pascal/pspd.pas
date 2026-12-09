@@ -79,14 +79,14 @@ begin
 end;
 
 var
-  Root: string;
+  Root, Uploads: string;
   Port, MaxBodyKb, MaxSessions, Threads: Int;
 begin
   Root := Option('root', '');
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--dev]');
+    WriteLn('Uso: pspd --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--uploads=CARTELLA] [--dev]');
     Halt(2);
   end;
   try
@@ -95,6 +95,17 @@ begin
     if Option('log', '') <> '' then
       GHandler.OpenLog(Option('log', ''));
     AddDatabases();
+    { la cartella dei file caricati: fuori dalla radice, perché un file caricato non dev'essere
+      né eseguito né servito }
+    if Option('uploads', '') <> '' then
+    begin
+      Uploads := PspRealPath(Option('uploads', ''));
+      if (Uploads = '') or (GetFileKind(Uploads, True) <> fkDirectory) then
+        raise Exception.Create('--uploads: cartella inesistente: ' + Option('uploads', ''));
+      if (Uploads = GHandler.Root) or PspIsUnder(GHandler.Root, Uploads) or PspIsUnder(Uploads, GHandler.Root) then
+        raise Exception.Create('--uploads: la cartella deve stare fuori dalla radice delle pagine');
+      GHandler.Engine.UploadDir := Uploads;
+    end;
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then
       GHandler.Engine.Mailer.SetTarget(Option('mail', ''));

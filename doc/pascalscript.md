@@ -116,7 +116,11 @@ si perdono al riavvio). Scadenza 20 minuti dall'ultimo uso, create alla prima sc
 presentato dal client ma sconosciuto al server non viene mai adottato. Al più 10 000 sessioni e 64 KB di
 dati ciascuna; al tetto le sessioni vive restano e la richiesta in più riceve un errore.
 
-**Upload**: i file di un form `multipart/form-data` si salvano con `Request.SaveFile(i, nome)` nella
+**Upload**: fcl-web consegna le parti di un `multipart/form-data` dall'ultima alla prima (il file 1 è l'ultimo
+inviato; di un campo ripetuto `Request.Form` dà l'ultimo valore, in un modulo normale il primo), scarta i file
+di zero byte e, se manca la riga di chiusura del corpo, non legge nulla senza dare errore. L'elenco di
+`Server.UploadName` è in ordine di byte (maiuscole prima), non secondo la lingua del sistema.
+I file di un form `multipart/form-data` si salvano con `Request.SaveFile(i, nome)` nella
 cartella data con `--uploads=CARTELLA`, che deve stare fuori dalla radice. Nomi ristretti a lettere, cifre,
 `.`, `-`, `_` (mai `.psp`/`.inc`, mai punto iniziale); nessuna sovrascrittura. Il nome dato dal client
 (`FileName`) è testo dell'utente: si scrive con `HTMLEncode` e non si usa come nome di file — per quello c'è

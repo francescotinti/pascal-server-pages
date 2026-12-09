@@ -188,8 +188,12 @@ pestano i piedi. Se la pagina finisce o fallisce con il blocco preso, il server 
 
 | `Server.UploadExists('nome')` | vero se quel file è stato salvato |
 | `Server.DeleteUpload('nome')` | lo toglie; falso se non c'era |
-| `Server.UploadCount`, `Server.UploadName(i)` | quanti file ci sono e il nome dell'i-esimo (da 1, in ordine di nome; al più 10000) |
+| `Server.UploadCount`, `Server.UploadName(i)` | quanti file ci sono e il nome dell'i-esimo (da 1, in ordine di nome, le maiuscole prima delle minuscole; al più 10000) |
 | `Response.SendFile('nome')` | manda il file al browser e termina la pagina |
+
+Con più file nello stesso modulo l'ordine è **inverso** a quello d'invio: il file 1 è l'ultimo. Lo stesso vale
+per un campo ripetuto in un modulo con file (`Request.Form('nome')` dà l'ultimo valore): per non dipendere
+dall'ordine si usano `FileField(i)` e `FormItem`. Un file vuoto non viene contato.
 
 I file finiscono nella cartella scelta da chi amministra il server (`--uploads`), fuori dal sito: una pagina
 non può decidere dove scrivere né sovrascrivere. Per mostrare o far scaricare un file serve una pagina che lo

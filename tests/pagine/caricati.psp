@@ -1,0 +1,34 @@
+<%!
+var
+  Numero: Integer;
+  Nome: string;
+function SiNo(Valore: Boolean): string;
+begin
+  if Valore then Result := 'si' else Result := 'no';
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Write('file: ' + IntToStr(Request.FileCount) + #10);
+  for Numero := 1 to Request.FileCount do
+  begin
+    Write(IntToStr(Numero) + ': campo [' + Request.FileField(Numero) + '] nome [' + Request.FileName(Numero) + '] tipo [' +
+      Request.FileType(Numero) + '] byte ' + IntToStr(Request.FileSize(Numero)) + ' sicuro [' + Request.SafeFileName(Numero) +
+      '] vero [' + Request.FileKind(Numero) + '] misure ' + IntToStr(Request.FileImageWidth(Numero)) + 'x' +
+      IntToStr(Request.FileImageHeight(Numero)) + #10);
+    if Request.QueryString('salva') <> '' then
+    begin
+      Nome := Request.SafeFileName(Numero);
+      if Request.QueryString('come') <> '' then
+        Nome := Request.QueryString('come');
+      try
+        Write('   salvato come [' + Nome + ']: ' + SiNo(Request.SaveFile(Numero, Nome)) + #10);
+      except
+        Write('   salvato come [' + Nome + ']: ERRORE'#10);
+      end;
+    end;
+  end;
+  Write('campi: testo [' + Request.Form('testo') + '] quanti ' + IntToStr(Request.FormCount('testo')) + ' allegato [' +
+    Request.Form('allegato') + '] vuoto [' + Request.Form('vuoto') + '] query [' + Request.QueryString('q') + ']'#10);
+  try Write('fuori indice: ' + Request.FileName(Request.FileCount + 1) + #10); except Write('fuori indice: ERRORE'#10); end;
+  try Write('indice zero: ' + Request.FileName(0) + #10); except Write('indice zero: ERRORE'#10); end;
+%>

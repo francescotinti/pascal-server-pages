@@ -12,7 +12,8 @@ uses
   Http.Tests,
   Session.Tests,
   Db.Tests,
-  Number.Tests;
+  Number.Tests,
+  Upload.Tests;
 
 begin
   Halt(RunAll());

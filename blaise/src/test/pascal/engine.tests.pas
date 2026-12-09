@@ -6,7 +6,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, DateUtils, Streams, IO.Files, Generics.Collections, psptranslate, psppaths,
-  pspengine, pspformat, psphttp, pspsession;
+  pspengine, pspformat, psphttp, pspsession, pspmultipart;
 
 type
   TEngineTests = class(TTestCase)
@@ -23,6 +23,7 @@ type
     function Visit(const Name: string; var Jar: string): string;
     function CookieLine(const Name: string): string;
     function VisitError(const Name: string; var Jar: string): string;
+    function Upload(const Name, Field, FileName, Kind, Data: string): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -48,6 +49,9 @@ type
     procedure PublicAddress;
     procedure MailToAFolder;
     procedure VisitorAddress;
+    procedure UploadedFiles;
+    procedure SavedFiles;
+    procedure SendsASavedFile;
     procedure DataFromAPage;
     procedure DataErrorsAndTheEndOfThePage;
     procedure LimitsStopAPage;
@@ -64,7 +68,7 @@ begin
   ForceDirectories(ExtractFileDir(Name));
   Output := TFileOutputStream.Create(Name);
   if Length(Content) > 0 then
-    Output.Write(@Content[0], Length(Content));
+    Output.Write(Pointer(Content), Length(Content));
   Output.Close();
 end;
 
@@ -535,8 +539,8 @@ end;
 
 procedure TEngineTests.MissingPartsSaySo;
 begin
-  Put(FRoot + '/modulo.psp', '<%= Request.FileCount %>');
-  AssertTrue(Pos('Request.filecount non c''è ancora', ErrorOf('modulo.psp')) >= 0);
+  Put(FRoot + '/modulo.psp', '<%= Request.SaveImage(1, ''a.jpg'', 10, 10) %>');
+  AssertTrue(Pos('Request.saveimage non c''è ancora', ErrorOf('modulo.psp')) >= 0);
   Put(FRoot + '/inventato.psp', '<%= Request.Inventato %>');
   AssertTrue(Pos('errore di compilazione: request non ha il membro «inventato»', ErrorOf('inventato.psp')) >= 0);
 end;
@@ -863,6 +867,150 @@ begin
   AssertEquals('1970-1-1 5', IntToStr(Year) + '-' + IntToStr(Month) + '-' + IntToStr(Day) + ' ' + IntToStr(WeekDay));
   AssertTrue(PspNow() > 46000.0);
   AssertTrue(PspToday() <= PspNow());
+end;
+
+{ Esegue la pagina con un file caricato; il risultato è il corpo oppure, dopo «ERRORE: », il messaggio. }
+function TEngineTests.Upload(const Name, Field, FileName, Kind, Data: string): string;
+var
+  Request: TPspPageRequest;
+  Sent: TPspUpload;
+begin
+  Request := TPspPageRequest.Create();
+  Request.Method := 'POST';
+  Request.Path := '/' + Name;
+  if FileName <> '' then
+  begin
+    Sent := TPspUpload.Create();
+    Sent.FieldName := Field;
+    Sent.FileName := FileName;
+    Sent.ContentType := Kind;
+    Sent.Data := Data;
+    Request.Uploads.Add(Sent);
+  end;
+  FResponse := TPspPageResponse.Create();
+  try
+    FEngine.Render(FRoot + '/' + Name, Request, FResponse);
+    Result := FResponse.Body;
+  except
+    on E: EPspError do
+      Result := 'ERRORE: ' + E.Message;
+  end;
+end;
+
+function TestImage(const Name: string): string;
+begin
+  Result := PspReadFile('../tests/immagini/' + Name);
+  if Result = '' then
+    Result := PspReadFile('../../tests/immagini/' + Name);
+  if Result = '' then
+    Result := PspReadFile('../../../tests/immagini/' + Name);
+  if Result = '' then
+    Result := PspReadFile('tests/immagini/' + Name);
+end;
+
+procedure TEngineTests.UploadedFiles;
+var
+  Photo: string;
+begin
+  Photo := TestImage('girata.jpg');
+  AssertTrue('tests/immagini/girata.jpg non si legge', Photo <> '');
+  Put(FRoot + '/vede.psp', '<%= Request.FileCount %>|<%= Request.FileField(1) %>|<%= Request.FileName(1) %>|'
+    + '<%= Request.FileType(1) %>|<%= Request.FileSize(1) %>|<%= Request.SafeFileName(1) %>|<%= Request.FileKind(1) %>|'
+    + '<%= Request.FileImageWidth(1) %>x<%= Request.FileImageHeight(1) %>');
+  { il tipo dichiarato è una bugia di chi carica: quello vero viene dai byte }
+  AssertEquals('1|foto|foto bella.png|image/png|' + IntToStr(Length(Photo)) + '|foto_bella.png|image/jpeg|320x480',
+    Upload('vede.psp', 'foto', 'C:\Utenti\ada\foto bella.png', 'image/png', Photo));
+  AssertEquals('1|doc|passwd|text/plain|4|passwd||0x0', Upload('vede.psp', 'doc', '../../etc/passwd', 'text/plain', 'ciao'));
+  AssertTrue(Pos('Request: nessun file caricato con indice 1', Upload('vede.psp', '', '', '', '')) >= 0);
+  Put(FRoot + '/quanti.psp', '<%= Request.FileCount %>');
+  AssertEquals('0', Upload('quanti.psp', '', '', '', ''));
+  Put(FRoot + '/zero.psp', '<%= Request.FileName(0) %>');
+  AssertTrue(Pos('Request: nessun file caricato con indice 0', Upload('zero.psp', 'a', 'a.txt', '', 'x')) >= 0);
+  { senza cartella dei caricati salvare è un errore della pagina }
+  Put(FRoot + '/salva.psp', '<% if Request.SaveFile(1, Request.SafeFileName(1)) then Write(''salvato'') else Write(''c è già''); %>');
+  AssertTrue(Pos('Request.SaveFile: il server non ha una cartella per i file caricati',
+    Upload('salva.psp', 'a', 'nota.txt', 'text/plain', 'x')) >= 0);
+  FEngine.UploadDir := FOutside;
+  AssertEquals('salvato', Upload('salva.psp', 'a', 'nota.txt', 'text/plain', 'solo testo'));
+  AssertEquals('solo testo', PspReadFile(FOutside + '/nota.txt'));
+  AssertEquals('c è già', Upload('salva.psp', 'a', 'nota.txt', 'text/plain', 'altro'));
+  AssertEquals('solo testo', PspReadFile(FOutside + '/nota.txt'));
+  AssertEquals('salvato', Upload('salva.psp', 'a', 'girata.jpg', 'image/jpeg', Photo));
+  AssertTrue('la foto salvata è cambiata', PspReadFile(FOutside + '/girata.jpg') = Photo);
+  { un nome che SafeFileName svuota (una pagina) non si salva }
+  AssertTrue(Pos('Request.SaveFile: nome di file non ammesso', Upload('salva.psp', 'a', 'cattiva.psp', '', 'x')) >= 0);
+  Put(FRoot + '/fuori.psp', '<% Request.SaveFile(1, ''../root/entra.psp''); %>');
+  AssertTrue(Pos('Request.SaveFile: nome di file non ammesso', Upload('fuori.psp', 'a', 'a.txt', '', 'x')) >= 0);
+  AssertTrue(GetFileKind(FRoot + '/entra.psp', True) = fkNone);
+end;
+
+procedure TEngineTests.SavedFiles;
+begin
+  Put(FRoot + '/elenco.psp', '<%! var Numero: Integer; %><%= Server.UploadCount %>:<% for Numero := 1 to Server.UploadCount do '
+    + 'Write(Server.UploadName(Numero) + '' ''); %>');
+  AssertEquals('0:', Render('elenco.psp', '', ''));
+  Put(FRoot + '/esiste.psp', '<%= Server.UploadExists(Request.QueryString(''nome'')) %>');
+  AssertEquals('False', Render('esiste.psp', 'nome', 'nota.txt'));
+  Put(FRoot + '/tipo.psp', '[<%= Server.UploadKind(Request.QueryString(''nome'')) %>] <%= Server.UploadImageWidth(Request.QueryString(''nome'')) %>x'
+    + '<%= Server.UploadImageHeight(Request.QueryString(''nome'')) %>');
+  AssertTrue(Pos('Server.UploadKind: il server non ha una cartella per i file caricati', ErrorOf('tipo.psp')) >= 0);
+  Put(FRoot + '/toglie.psp', '<%= Server.DeleteUpload(Request.QueryString(''nome'')) %> <%= Server.UploadCount %>');
+  FEngine.UploadDir := FOutside;
+  Put(FOutside + '/zeta.txt', 'z');
+  Put(FOutside + '/foto.jpg', TestImage('girata.jpg'));
+  Put(FOutside + '/Alfa.pdf', '%PDF-1.4 finto');
+  Put(FOutside + '/.nascosto', 'x');
+  Put(FOutside + '/pagina.psp', 'x');
+  AssertEquals('3:Alfa.pdf foto.jpg zeta.txt ', Render('elenco.psp', '', ''));
+  AssertEquals('True', Render('esiste.psp', 'nome', 'zeta.txt'));
+  AssertEquals('False', Render('esiste.psp', 'nome', 'manca.txt'));
+  AssertEquals('False', Render('esiste.psp', 'nome', '../root/esiste.psp'));
+  AssertEquals('False', Render('esiste.psp', 'nome', '.nascosto'));
+  AssertEquals('False', Render('esiste.psp', 'nome', ''));
+  AssertEquals('[image/jpeg] 320x480', Render('tipo.psp', 'nome', 'foto.jpg'));
+  AssertEquals('[application/pdf] 0x0', Render('tipo.psp', 'nome', 'Alfa.pdf'));
+  AssertEquals('[] 0x0', Render('tipo.psp', 'nome', 'zeta.txt'));
+  AssertEquals('[] 0x0', Render('tipo.psp', 'nome', 'manca.txt'));
+  Put(FRoot + '/fuori.psp', '<%= Server.UploadKind(''../root/tipo.psp'') %>');
+  AssertTrue(Pos('Server.UploadKind: nome di file non ammesso', ErrorOf('fuori.psp')) >= 0);
+  Put(FRoot + '/larga.psp', '<%= Server.UploadImageHeight(''a/b.jpg'') %>');
+  AssertTrue(Pos('Server.UploadImageHeight: nome di file non ammesso', ErrorOf('larga.psp')) >= 0);
+  Put(FRoot + '/indice.psp', '<%= Server.UploadName(4) %>');
+  AssertTrue(Pos('Server.UploadName: nessun file con indice 4', ErrorOf('indice.psp')) >= 0);
+  { cancellare: l'elenco letto prima nella stessa pagina si rifà }
+  Put(FRoot + '/prima-e-dopo.psp', '<%= Server.UploadCount %> <%= Server.DeleteUpload(''zeta.txt'') %> <%= Server.UploadCount %>');
+  AssertEquals('3 True 2', Render('prima-e-dopo.psp', '', ''));
+  AssertEquals('False 2', Render('toglie.psp', 'nome', 'zeta.txt'));
+  AssertTrue(Pos('Server.DeleteUpload: nome di file non ammesso', Render('toglie.psp', 'nome', 'foto.jpg') + ErrorOf('toglie.psp')) >= 0);
+  AssertEquals('1:Alfa.pdf ', Render('elenco.psp', '', ''));
+  AssertEquals('x', PspReadFile(FOutside + '/pagina.psp'));
+end;
+
+procedure TEngineTests.SendsASavedFile;
+begin
+  Put(FRoot + '/manda.psp', 'prima<% Response.SendFile(Request.QueryString(''nome'')); %>dopo');
+  AssertTrue(Pos('Response.SendFile: il server non ha una cartella per i file caricati', ErrorOf('manda.psp')) >= 0);
+  FEngine.UploadDir := FOutside;
+  Put(FOutside + '/nota.txt', 'solo testo');
+  Put(FOutside + '/archivio.zip', 'PK');
+  Put(FOutside + '/pagina.html', '<script>');
+  { la pagina finisce lì: ciò che ha scritto non parte, il corpo sarà il file }
+  AssertEquals('', Render('manda.psp', 'nome', 'nota.txt'));
+  AssertEquals(FOutside + '/nota.txt', FResponse.SendFilePath);
+  AssertEquals('nota.txt', FResponse.SendFileName);
+  AssertEquals('text/plain; charset=utf-8', FResponse.ContentType);
+  AssertTrue(FResponse.SendFileInline);
+  { ciò che il browser non deve aprire si scarica }
+  Render('manda.psp', 'nome', 'archivio.zip');
+  AssertEquals('application/octet-stream', FResponse.ContentType);
+  AssertFalse(FResponse.SendFileInline);
+  Render('manda.psp', 'nome', 'pagina.html');
+  AssertEquals('application/octet-stream', FResponse.ContentType);
+  AssertFalse(FResponse.SendFileInline);
+  Put(FRoot + '/manca.psp', '<% Response.SendFile(''manca.txt''); %>');
+  AssertTrue(Pos('Response.SendFile: file inesistente', ErrorOf('manca.psp')) >= 0);
+  Put(FRoot + '/fuori.psp', '<% Response.SendFile(''../root/manda.psp''); %>');
+  AssertTrue(Pos('Response.SendFile: nome di file non ammesso', ErrorOf('fuori.psp')) >= 0);
 end;
 
 initialization

@@ -14,9 +14,10 @@ LAVORO="$(mktemp -d "${TMPDIR:-/tmp}/psp-confronta.XXXXXX")"
 for programma in "$PSPD_FPC" "$PSPD_BLAISE"; do
   [ -x "$programma" ] || { echo "manca $programma"; exit 2; }
 done
-"$PSPD_FPC" --root="$PAGINE" --port="$PORTA_FPC" --dev --db="prova=$LAVORO/fpc.sqlite" --log="$LAVORO/registro-fpc.txt" > "$LAVORO/fpc.log" 2>&1 &
+mkdir -p "$LAVORO/caricati-fpc" "$LAVORO/caricati-blaise"
+"$PSPD_FPC" --root="$PAGINE" --port="$PORTA_FPC" --dev --db="prova=$LAVORO/fpc.sqlite" --log="$LAVORO/registro-fpc.txt" --uploads="$LAVORO/caricati-fpc" > "$LAVORO/fpc.log" 2>&1 &
 SERVER_FPC=$!
-"$PSPD_BLAISE" --root="$PAGINE" --port="$PORTA_BLAISE" --dev --quiet --db="prova=$LAVORO/blaise.sqlite" --log="$LAVORO/registro-blaise.txt" > "$LAVORO/blaise.log" 2>&1 &
+"$PSPD_BLAISE" --root="$PAGINE" --port="$PORTA_BLAISE" --dev --quiet --db="prova=$LAVORO/blaise.sqlite" --log="$LAVORO/registro-blaise.txt" --uploads="$LAVORO/caricati-blaise" > "$LAVORO/blaise.log" 2>&1 &
 SERVER_BLAISE=$!
 trap 'kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null; rm -rf "$LAVORO"' EXIT
 for porta in $PORTA_FPC $PORTA_BLAISE; do
@@ -36,7 +37,7 @@ chiedi() {
   {
     echo "stato: $stato"
     # di una scadenza si confronta il giorno: i secondi cambiano fra una richiesta e l'altra
-    grep -i -E '^(content-type|location|x-prova|set-cookie|cache-control|allow):' "$LAVORO/$nome.head" | tr -d '\r' \
+    grep -i -E '^(content-type|location|x-prova|set-cookie|cache-control|allow|content-disposition):' "$LAVORO/$nome.head" | tr -d '\r' \
       | tr 'A-Z' 'a-z' | sed -E 's/ [0-9]{2}:[0-9]{2}:[0-9]{2} gmt/ ora gmt/; s/(pspsessionid|pspcsrf)=[0-9a-f]{32,}/\1=…/' | sort
     if [ "$stato" = 500 ]; then
       grep -o -E '<pre>[^(<]*\([0-9]+,[0-9]+\): errore di [a-z]+' "$LAVORO/$nome.body" || cat "$LAVORO/$nome.body"
@@ -96,6 +97,62 @@ done
 confronta errore-dati.psp
 confronta errore-dati-fine.psp
 confronta 'dati-transazione.psp?passo=dopo-l-errore'
+
+# ---- file caricati: ogni server ha la sua cartella (--uploads), vuota all'avvio ----
+IMMAGINI="$HERE/../tests/immagini"
+printf 'solo testo\n' > "$LAVORO/nota.txt"; : > "$LAVORO/vuoto.bin"; printf '%%PDF-1.4 finto' > "$LAVORO/finto.pdf"
+printf 'PK\003\004 finto' > "$LAVORO/finto.zip"; printf '<%% Write(1); %%>' > "$LAVORO/cattiva.psp"
+head -c 300000 /dev/urandom > "$LAVORO/grande.bin"
+confronta 'caricati.psp?salva=1&q=x' -F "allegato=@$LAVORO/nota.txt" -F testo=ciao
+for immagine in dritta.jpg girata.jpg grigia.jpg progressiva.jpg trasparente.png tavolozza.gif perdita.webp senza-perdita.webp trasparente.webp animata.webp; do
+  confronta 'caricati.psp?salva=1' -F "foto=@$IMMAGINI/$immagine"
+done
+# due file nello stesso campo e un campo ripetuto: l'ordine è quello di fcl-web (dall'ultimo)
+confronta caricati.psp -F "allegato=@$LAVORO/nota.txt;filename=a.txt" -F "allegato=@$LAVORO/finto.pdf" -F testo=uno -F testo=due
+# nomi ostili: cartelle, barre rovesciate, punto iniziale, lettere accentate, una pagina, virgolette
+confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/nota.txt;filename=../../etc/passwd" \
+  -F "b=@$LAVORO/nota.txt;filename=C:\\Users\\ada\\foto bella.JPG" -F "c=@$LAVORO/nota.txt;filename=.htaccess" \
+  -F "d=@$LAVORO/nota.txt;filename=città è.txt" -F "e=@$LAVORO/cattiva.psp" -F "f=@$LAVORO/nota.txt;filename=a\"b.txt"
+# file vuoto, campo file senza nome, campo vuoto
+confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/vuoto.bin" -F "senza=@$LAVORO/nota.txt;filename=" -F vuoto=
+# un doppione non si sovrascrive; nome scelto dalla pagina; nomi rifiutati
+confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/nota.txt"
+confronta 'caricati.psp?salva=1&come=archivio.zip' -F "allegato=@$LAVORO/finto.zip"
+confronta 'caricati.psp?salva=1&come=Zeta.TXT' -F "allegato=@$LAVORO/nota.txt"
+confronta 'caricati.psp?salva=1&come=..%2Ffuori.txt' -F "allegato=@$LAVORO/nota.txt"
+confronta 'caricati.psp?salva=1&come=pagina.psp' -F "allegato=@$LAVORO/nota.txt"
+confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/grande.bin"
+# il tipo dichiarato è una bugia, quello vero viene dai byte
+confronta caricati.psp -F "allegato=@$LAVORO/nota.txt;type=image/png;filename=finta.png"
+confronta caricati.psp -F testo=solo
+confronta caricati.psp -d testo=solo
+# corpi fatti a mano: confine sbagliato, senza chiusura, parti senza intestazioni, vuoto, senza confine
+confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary $'--ABC\r\nContent-Disposition: form-data; name="testo"\r\n\r\nciao\r\n--ABC--\r\n'
+confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary $'--XYZ\r\nContent-Disposition: form-data; name="testo"\r\n\r\nciao\r\n--XYZ\r\nContent-Disposition: form-data; name="allegato"; filename="t.txt"\r\nContent-Type: text/plain\r\n\r\ncontenuto senza fine'
+confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary $'--XYZ\r\nContent-Type: text/plain\r\n\r\norfano\r\n--XYZ\r\nContent-Disposition: form-data; name="allegato"; filename="senza-tipo.txt"\r\n\r\ncorpo\r\n--XYZ\r\nContent-Disposition: form-data; name=testo\r\n\r\nsenza virgolette\r\n--XYZ--\r\n'
+confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary="X Y"' --data-binary $'--X Y\r\nContent-Disposition: form-data; name="allegato"; filename="righe.txt"\r\n\r\nuno\r\n--X\r\n\r\ndue\r\n\r\n--X Y\r\ncontent-disposition: form-data; name="testo"\r\n\r\nvalore\r\n--X Y--\r\n'
+confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary ''
+confronta caricati.psp -H 'Content-Type: multipart/form-data' --data-binary 'abc'
+# ciò che è stato salvato: elenco, tipo e misure, rilettura, cancellazione
+confronta caricati-elenco.psp
+for nome in nota.txt dritta.jpg girata.jpg trasparente.webp archivio.zip grande.bin Zeta.TXT manca.txt; do
+  confronta "caricati-manda.psp?nome=$nome"
+done
+confronta 'caricati-manda.psp?nome=nota.txt&prima=1'
+confronta 'caricati-manda.psp?nome=..%2Fpsptests.pas'
+confronta errore-manda.psp
+confronta 'caricati-elenco.psp?cancella=archivio.zip'
+confronta 'caricati-elenco.psp?cancella=archivio.zip'
+# le due cartelle: gli stessi file, con gli stessi byte e gli stessi permessi
+for nome in fpc blaise; do
+  ( cd "$LAVORO/caricati-$nome" && for file in *; do echo "$(stat -c '%a %s' "$file") $(sha256sum < "$file" | cut -c1-16) $file"; done ) > "$LAVORO/cartella-$nome.txt"
+done
+if [ "$(wc -l < "$LAVORO/cartella-fpc.txt")" -ge 18 ] && cmp -s "$LAVORO/cartella-fpc.txt" "$LAVORO/cartella-blaise.txt" \
+    && diff -r "$LAVORO/caricati-fpc" "$LAVORO/caricati-blaise" > /dev/null; then
+  echo "ok   file salvati: $(wc -l < "$LAVORO/cartella-fpc.txt") file uguali byte per byte, stessi permessi"
+else
+  echo "FAIL file salvati"; diff "$LAVORO/cartella-fpc.txt" "$LAVORO/cartella-blaise.txt" | head -12; ERRORI=$((ERRORI + 1))
+fi
 
 # ---- scambi di più richieste: sessioni, token dei moduli, messaggi «flash», Application ----
 # Ogni server ha il suo barattolo di cookie. Identificativi e token cambiano a ogni avvio: nel

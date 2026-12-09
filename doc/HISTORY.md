@@ -2,6 +2,51 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: file caricati, indirizzo del visitatore, registro, arresto ordinato
+
+Piano approvato dall'utente («prima i file, poi le foto»; in più `REMOTE_ADDR` e `--trust-proxy`,
+registro delle richieste, arresto ordinato). Quattro passi, un commit ciascuno.
+
+- **`REMOTE_ADDR` e `--trust-proxy`**: l'indirizzo si prende con `getpeername` sulla connessione
+  accettata; `PspClientAddress` portata da `src/` (ultimo valore di `X-Forwarded-For`, solo se
+  `--trust-proxy`); con un proxy fidato che dichiara `https` il cookie di sessione è `Secure`, messo
+  prima di `SameSite` come fa fcl-web.
+- **Registro** (`--log=FILE`): stessa riga della versione per Free Pascal; l'errore di una pagina va
+  lì e non più sull'uscita. `confronta.sh` confronta i due registri (137 righe uguali).
+- **Arresto ordinato**: SIGTERM e SIGINT alzano una bandiera; il server smette di ascoltare, aspetta
+  le richieste in corso (al più 10 secondi) ed esce con 0. Il controllo sta nella fibra che risveglia
+  il ciclo di accettazione: `FiberAccept` senza connessioni non torna. Provato anche sotto `ab`.
+- **File caricati**: `pspmultipart.pas` (il corpo `multipart/form-data`, dalla memoria: nessun file
+  temporaneo), `pspupload.pas` (nomi ammessi, salvataggio con `O_CREAT|O_EXCL|O_NOFOLLOW` e permessi
+  640, elenco, cancellazione), `pspimageinfo.pas` (tipo dalla firma, misure dall'intestazione con
+  l'orientamento EXIF, per JPEG, PNG, GIF e WebP). Nel motore: tutti i membri `Request.File…`,
+  `Request.SaveFile`, `Server.Upload…`, `Server.DeleteUpload`, `Response.SendFile`; `pspd --uploads`.
+  `www/carica.psp` e `www/file.psp` funzionano. La riduzione delle immagini (`SaveImage`,
+  `SaveImageCropped`, `ResizeUpload`, `ResizeUploadCropped`) resta «non c'è ancora»: piano a sé.
+- **Che cosa fa fcl-web con un multipart**, misurato prima di scrivere (16 casi) e copiato tale e
+  quale: le parti arrivano alla pagina **dall'ultima alla prima** (il file 1 è l'ultimo inviato; di un
+  campo ripetuto `Request.Form` dà l'ultimo valore, mentre in un modulo normale dà il primo); un file
+  di zero byte non è un file caricato; senza la riga di chiusura non si legge nulla, senza errore.
+  **Da decidere con l'utente** se lasciarle o correggerle nei due server (l'ordine sta in un punto
+  solo: `PspParseMultipart`, e in `src/pspweb.pas` dove si copiano `ARequest.Files`).
+- **Difetto trovato dal confronto nella versione per Free Pascal, corretto**: l'elenco di
+  `Server.UploadName` era ordinato con `TStringList.Sort`, cioè secondo la lingua del sistema
+  (`Zeta.TXT` ultimo in italiano, primo con `LANG=C`): lo stesso sito dava elenchi diversi su due
+  macchine. Ora per byte (`CompareUploadNames`), con il suo test.
+- **Tre difetti di Blaise 0.16.2 trovati e aggirati** (programmi in `~/.cache/psp/perdita`):
+  `@Testo[i]` su un parametro `const` che ha un altro proprietario rilascia il testo una volta di
+  troppo (`indirizzo.pas`: memoria rovinata, il test cadeva in `_StringRelease`) → `Pointer(Testo)`;
+  `case Funzione(...) of` su un testo non rilascia il valore (`misura2.pas`, 39 byte a giro) → prima
+  in una variabile; `ListDirectory` perde circa 110 byte per file a ogni chiamata → `opendir` e
+  `readdir` di libc. Trovati i primi due perché il server perdeva 300 byte a caricamento.
+- Errore mio da non ripetere: una misura di memoria fatta su `comando && server &` guarda la shell
+  (il `$!` è della lista, non del server) e dice «0 kB»; il server va avviato su una riga sua.
+- Verifiche: Blaise 143 test; `confronta.sh` con 44 richieste con file in più (immagini, nomi ostili,
+  doppioni, file vuoto, corpi fatti a mano) e le due cartelle uguali byte per byte, permessi compresi
+  (18 file); `prova.sh` con caricamento dal vivo, rifiuto senza token, registro, SIGTERM durante una
+  pagina lenta, memoria ferma dopo 2 000 caricamenti da 200 kB. Free Pascal: 103 test sui due
+  interpreti, emporio, bottega, scheletro, 0 blocchi non rilasciati.
+
 ## 2026-12-09 — Date a zero rifiutate nei due server; `StrToInt` resta com'è
 
 - Utente, sulle due decisioni lasciate aperte: **«1. sono d'accordo. 2. d'accordo.»**
