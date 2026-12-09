@@ -47,6 +47,9 @@ type
     FloatValue: Float64;
     Text: string;
     Ref: TObject;
+    { Un valore «variante», come quelli di Session e Application: porta il suo tipo vero e si
+      converte da solo dove ne serve un altro (PspLoose). Solo l'ospite ne crea. }
+    Loose: Boolean;
   end;
 
   { Un oggetto che l'ospite offre alle pagine. Member arriva in minuscolo; '' è la proprietà
@@ -168,6 +171,9 @@ type
     procedure Limit(const Msg: string);
     function DefaultValue(Wanted: TPspType): TPspValue;
     function Coerce(const Value: TPspValue; Wanted: TPspType; Node: TPspNode): TPspValue;
+    function LooseNumber(const Value: TPspValue; Node: TPspNode): TPspValue;
+    function NumberOf(Node: TPspNode): TPspValue;
+    procedure Harmonise(var Left, Right: TPspValue; Node: TPspNode);
     function Truth(Node: TPspNode): Boolean;
     function IntegerOf(Node: TPspNode): Int64;
     function TextOf(Node: TPspNode): string;
@@ -214,6 +220,13 @@ function PspFloat(Number: Float64): TPspValue;
 function PspText(const Text: string): TPspValue;
 function PspBoolean(Flag: Boolean): TPspValue;
 function PspObject(Instance: TObject): TPspValue;
+{ Lo stesso valore, segnato come «variante»: vedi TPspValue.Loose. }
+function PspLoose(const Value: TPspValue): TPspValue;
+{ Un valore «variante» nel tipo che serve; Falso se non si può convertire. Un reale diventa intero
+  arrotondando al pari, un booleano vale -1 o 0, un testo dev'essere scritto come un numero. }
+function PspLooseToInteger(const Value: TPspValue; out Number: Int64): Boolean;
+function PspLooseToFloat(const Value: TPspValue; out Number: Float64): Boolean;
+function PspLooseToBoolean(const Value: TPspValue; out Flag: Boolean): Boolean;
 
 { Il testo di un valore come lo scrive Write. }
 function PspValueText(const Value: TPspValue): string;
@@ -240,6 +253,13 @@ begin
   Result.FloatValue := 0.0;
   Result.Text := '';
   Result.Ref := nil;
+  Result.Loose := False;
+end;
+
+function PspLoose(const Value: TPspValue): TPspValue;
+begin
+  Result := Value;
+  Result.Loose := True;
 end;
 
 function PspInteger(Number: Int64): TPspValue;
@@ -432,22 +452,30 @@ begin
   Result := True;
 end;
 
-{ Come FloatToStr di Free Pascal: quindici cifre significative, esponente con la E maiuscola. }
+{ Come FloatToStr di Free Pascal: quindici cifre significative, esponente con la E maiuscola,
+  senza segno più e senza zeri davanti (1.5E-7, 1E20).
+  Con Format e non con DoubleToStr: in Blaise v0.16.2 DoubleToStr non rilascia mai il testo che
+  restituisce (64 byte persi per ogni numero scritto da una pagina). }
 function PspFloatText(Number: Float64): string;
 var
   Raw: string;
   Builder: TStringBuilder;
-  Position: Int;
+  Position, Mark: Int;
 begin
-  Raw := DoubleToStr(Number);
-  if Pos('e', Raw) < 0 then
+  Raw := Format('%.15g', [Number]);
+  Mark := Pos('e', Raw);
+  if Mark < 0 then
     Exit(Raw);
   Builder := TStringBuilder.Create();
-  for Position := 0 to Length(Raw) - 1 do
-    if Raw[Position] = 101 then
-      Builder.AppendByte(69)
-    else if Raw[Position] <> 43 then
-      Builder.AppendByte(Raw[Position]);
+  Builder.Append(Copy(Raw, 0, Mark));
+  Builder.AppendByte(69);
+  Position := Mark + 1;
+  if (Position < Length(Raw)) and (Raw[Position] = 45) then
+    Builder.AppendByte(45);
+  { via il segno e gli zeri davanti all'esponente, ma almeno una cifra resta }
+  while (Position < Length(Raw) - 1) and ((Raw[Position] = 43) or (Raw[Position] = 45) or (Raw[Position] = 48)) do
+    Position := Position + 1;
+  Builder.Append(Copy(Raw, Position, Length(Raw) - Position));
   Result := Builder.ToString();
 end;
 
@@ -464,6 +492,64 @@ begin
         Result := 'False';
   else
     Result := '';
+  end;
+end;
+
+function PspLooseToFloat(const Value: TPspValue; out Number: Float64): Boolean;
+var
+  Whole: Int64;
+begin
+  Result := True;
+  Number := 0.0;
+  case Value.Kind of
+    vkInteger: Number := IntegerToFloat(Value.IntValue);
+    vkFloat: Number := Value.FloatValue;
+    vkBoolean:
+      if Value.IntValue <> 0 then
+        Number := -1.0;
+    vkString:
+      if PspParseInteger(Value.Text, Whole) then
+        Number := IntegerToFloat(Whole)
+      else
+        Result := PspParseFloat(Value.Text, Number);
+  else
+    Result := False;
+  end;
+end;
+
+function PspLooseToInteger(const Value: TPspValue; out Number: Int64): Boolean;
+var
+  Real: Float64;
+begin
+  Result := True;
+  Number := 0;
+  case Value.Kind of
+    vkInteger: Number := Value.IntValue;
+    vkFloat: Number := Round(Value.FloatValue);
+    vkBoolean:
+      if Value.IntValue <> 0 then
+        Number := -1;
+    vkString:
+      if not PspParseInteger(Value.Text, Number) then
+      begin
+        Result := PspParseFloat(Value.Text, Real);
+        if Result then
+          Number := Round(Real);
+      end;
+  else
+    Result := False;
+  end;
+end;
+
+function PspLooseToBoolean(const Value: TPspValue; out Flag: Boolean): Boolean;
+begin
+  Result := True;
+  Flag := False;
+  case Value.Kind of
+    vkBoolean, vkInteger: Flag := Value.IntValue <> 0;
+    vkFloat: Flag := Value.FloatValue <> 0.0;
+  else
+    Result := False;
   end;
 end;
 
@@ -1476,7 +1562,8 @@ begin
     if (Result.Items.Count < MinArgs) or (Result.Items.Count > MaxArgs) then
       Fail(Row, Col, Name + ': numero di argomenti sbagliato');
     if (Builtin = bfInc) or (Builtin = bfDec) or (Builtin = bfSetLength) then
-      if not IsAssignable(Result.Items[0]) then
+      { una proprietà di un oggetto (Session['n']) si assegna ma non è una variabile }
+      if not IsAssignable(Result.Items[0]) or (Result.Items[0].Kind = nkHostCall) then
         Fail(Row, Col, Name + ': il primo argomento dev''essere una variabile');
   end
   else if (FHost.Functions <> nil) and FHost.Functions.HasMember(Name) then
@@ -2063,10 +2150,47 @@ end;
 
 function TPspExecution.Coerce(const Value: TPspValue; Wanted: TPspType; Node: TPspNode): TPspValue;
 var
-  Fits: Boolean;
+  Fits, Flag: Boolean;
+  Whole: Int64;
+  Real: Float64;
 begin
   if Wanted = nil then
     Exit(Value);
+  if Value.Loose then
+  begin
+    { un valore «variante» prende il tipo della variabile, se si può }
+    Fits := True;
+    Result := PspNone();
+    case Wanted.Kind of
+      tyInteger:
+        begin
+          Fits := PspLooseToInteger(Value, Whole);
+          Result := PspInteger(Whole);
+        end;
+      tyFloat:
+        begin
+          Fits := PspLooseToFloat(Value, Real);
+          Result := PspFloat(Real);
+        end;
+      tyString: Result := PspText(PspValueText(Value));
+      tyChar:
+        begin
+          Result := PspText(PspValueText(Value));
+          Fits := Length(Result.Text) = 1;
+        end;
+      tyBoolean:
+        begin
+          Fits := PspLooseToBoolean(Value, Flag);
+          Result := PspBoolean(Flag);
+        end;
+    else
+      Fits := False;
+    end;
+    if not Fits then
+      Fail(Node, 'tipo non compatibile: atteso ' + TypeName(Wanted) + ', trovato ' + KindName(Value.Kind)
+        + ' «' + PspValueText(Value) + '»');
+    Exit;
+  end;
   Fits := False;
   case Wanted.Kind of
     tyInteger: Fits := Value.Kind = vkInteger;
@@ -2096,6 +2220,8 @@ var
   Value: TPspValue;
 begin
   Value := Evaluate(Node);
+  if Value.Loose and PspLooseToBoolean(Value, Result) then
+    Exit;
   if Value.Kind <> vkBoolean then
     Fail(Node, 'atteso un booleano, trovato ' + KindName(Value.Kind));
   Result := Value.IntValue <> 0;
@@ -2106,6 +2232,8 @@ var
   Value: TPspValue;
 begin
   Value := Evaluate(Node);
+  if Value.Loose and PspLooseToInteger(Value, Result) then
+    Exit;
   if Value.Kind <> vkInteger then
     Fail(Node, 'atteso un intero, trovato ' + KindName(Value.Kind));
   Result := Value.IntValue;
@@ -2116,6 +2244,8 @@ var
   Value: TPspValue;
 begin
   Value := Evaluate(Node);
+  if Value.Loose and (Value.Kind <> vkObject) and (Value.Kind <> vkArray) and (Value.Kind <> vkRecord) then
+    Exit(PspValueText(Value));
   if Value.Kind <> vkString then
     Fail(Node, 'attesa una stringa, trovato ' + KindName(Value.Kind));
   Result := Value.Text;
@@ -2132,6 +2262,58 @@ begin
     Result := IntegerToFloat(Value.IntValue)
   else
     Result := Value.FloatValue;
+end;
+
+{ Un valore «variante» come numero: un testo dev'essere scritto come un numero, un booleano
+  vale -1 o 0. Il risultato è intero se può. }
+function TPspExecution.LooseNumber(const Value: TPspValue; Node: TPspNode): TPspValue;
+var
+  Whole: Int64;
+  Real: Float64;
+begin
+  Result := Value;
+  if IsNumber(Value) then
+    Exit;
+  if (Value.Kind = vkString) and PspParseInteger(Value.Text, Whole) then
+    Result := PspInteger(Whole)
+  else if Value.Kind = vkBoolean then
+  begin
+    PspLooseToInteger(Value, Whole);
+    Result := PspInteger(Whole);
+  end
+  else if (Value.Kind = vkString) and PspParseFloat(Value.Text, Real) then
+    Result := PspFloat(Real)
+  else
+    Fail(Node, 'qui serve un numero, trovato ' + KindName(Value.Kind) + ' «' + PspValueText(Value) + '»');
+  Result.Loose := True;
+end;
+
+{ Il valore di un'espressione che dev'essere un numero; un «variante» viene convertito. }
+function TPspExecution.NumberOf(Node: TPspNode): TPspValue;
+begin
+  Result := Evaluate(Node);
+  if Result.Loose then
+    Result := LooseNumber(Result, Node);
+end;
+
+{ Prima di un'operazione fra due valori di cui almeno uno «variante»: li porta a tipi che
+  stanno insieme, come fa un Variant. Due testi restano testi per «+» e per i confronti; un
+  testo accanto a un numero dev'essere un numero; un booleano accanto a un numero vale -1 o 0. }
+procedure TPspExecution.Harmonise(var Left, Right: TPspValue; Node: TPspNode);
+var
+  KeepsText, KeepsBooleans: Boolean;
+begin
+  KeepsText := (Node.Operation = opAdd) or (Node.Operation = opEqual) or (Node.Operation = opNotEqual)
+    or (Node.Operation = opLess) or (Node.Operation = opLessEqual) or (Node.Operation = opGreater)
+    or (Node.Operation = opGreaterEqual);
+  KeepsBooleans := (KeepsText and (Node.Operation <> opAdd)) or (Node.Operation = opAnd)
+    or (Node.Operation = opOr) or (Node.Operation = opXor);
+  if (Left.Kind = vkString) and (Right.Kind = vkString) and KeepsText then
+    Exit;
+  if (Left.Kind = vkBoolean) and (Right.Kind = vkBoolean) and KeepsBooleans then
+    Exit;
+  Left := LooseNumber(Left, Node.First);
+  Right := LooseNumber(Right, Node.Second);
 end;
 
 { -1, 0 o 1: numeri fra loro, stringhe fra loro (byte per byte), booleani fra loro. }
@@ -2177,11 +2359,14 @@ end;
 function TPspExecution.EvaluateBinary(Node: TPspNode): TPspValue;
 var
   Left, Right: TPspValue;
-  BothIntegers, BothBooleans: Boolean;
+  BothIntegers, BothBooleans, Variant: Boolean;
   Order: Int;
 begin
   Left := Evaluate(Node.First);
   Right := Evaluate(Node.Second);
+  Variant := Left.Loose or Right.Loose;
+  if Variant then
+    Harmonise(Left, Right, Node);
   BothIntegers := (Left.Kind = vkInteger) and (Right.Kind = vkInteger);
   BothBooleans := (Left.Kind = vkBoolean) and (Right.Kind = vkBoolean);
   Result := PspNone();
@@ -2273,13 +2458,20 @@ begin
       end;
     end;
   end;
+  { il risultato di un'operazione su un «variante» lo è ancora: «Session['n'] + 1» si può
+    scrivere, assegnare a un intero o sommare ancora }
+  Result.Loose := Variant;
 end;
 
 function TPspExecution.EvaluateUnary(Node: TPspNode): TPspValue;
 var
   Operand: TPspValue;
+  Variant: Boolean;
 begin
   Operand := Evaluate(Node.First);
+  Variant := Operand.Loose;
+  if Variant and ((Node.Operation <> opNot) or (Operand.Kind <> vkBoolean)) then
+    Operand := LooseNumber(Operand, Node.First);
   Result := PspNone();
   if Node.Operation = opNot then
   begin
@@ -2296,6 +2488,7 @@ begin
     Result := PspFloat(-Operand.FloatValue)
   else
     Fail(Node, 'il segno meno vuole un numero, trovato ' + KindName(Operand.Kind));
+  Result.Loose := Variant;
 end;
 
 function TPspExecution.EvaluateIndex(Node: TPspNode): TPspValue;
@@ -2442,7 +2635,7 @@ begin
       end;
     bfFloatToStr:
       begin
-        Value := Evaluate(Node.Items[0]);
+        Value := NumberOf(Node.Items[0]);
         if not IsNumber(Value) then
           Fail(Node, 'FloatToStr vuole un numero, trovato ' + KindName(Value.Kind));
         Result := PspText(PspFloatText(AsFloat(Value)));
@@ -2457,6 +2650,8 @@ begin
     bfLength:
       begin
         Value := Evaluate(Node.Items[0]);
+        if Value.Loose and (IsNumber(Value) or (Value.Kind = vkBoolean)) then
+          Value := PspText(PspValueText(Value));
         if Value.Kind = vkString then
           Result := PspInteger(Length(Value.Text))
         else if Value.Kind = vkArray then
@@ -2522,7 +2717,7 @@ begin
       end;
     bfAbs:
       begin
-        Value := Evaluate(Node.Items[0]);
+        Value := NumberOf(Node.Items[0]);
         if Value.Kind = vkInteger then
           Result := PspInteger(Abs(Value.IntValue))
         else if Value.Kind = vkFloat then
@@ -2532,11 +2727,11 @@ begin
       end;
     bfRound, bfTrunc:
       begin
-        Value := Evaluate(Node.Items[0]);
+        Value := NumberOf(Node.Items[0]);
         if not IsNumber(Value) then
           Fail(Node, 'atteso un numero, trovato ' + KindName(Value.Kind));
         if Value.Kind = vkInteger then
-          Result := Value
+          Result := PspInteger(Value.IntValue)
         else if Builtin = bfRound then
           Result := PspInteger(Round(Value.FloatValue))
         else
@@ -2726,6 +2921,18 @@ begin
   end;
 end;
 
+{ Il selettore di un «case», se è un «variante» scritto come testo, davanti a un'etichetta
+  numerica: il testo letto come numero. Altrimenti l'etichetta così com'è. }
+function LikeSelector(var Selector: TPspValue; const Mark: TPspValue): TPspValue;
+var
+  Whole: Int64;
+begin
+  Result := Mark;
+  if Selector.Loose and (Selector.Kind = vkString) and (Mark.Kind = vkInteger)
+    and PspParseInteger(Selector.Text, Whole) then
+    Selector := PspInteger(Whole);
+end;
+
 procedure TPspExecution.ExecuteCase(Node: TPspNode);
 var
   Selector: TPspValue;
@@ -2734,6 +2941,9 @@ var
   Matches: Boolean;
 begin
   Selector := Evaluate(Node.First);
+  { un selettore «variante» si confronta come ciò che è: un testo che è un numero, con i numeri }
+  if Selector.Loose and (Selector.Kind = vkBoolean) then
+    Selector := LooseNumber(Selector, Node.First);
   for ArmIndex := 0 to Node.Items.Count - 1 do
   begin
     Arm := Node.Items[ArmIndex];
@@ -2741,10 +2951,10 @@ begin
     begin
       Mark := Arm.Items[MarkIndex];
       if Mark.Kind = nkRange then
-        Matches := (Compare(Selector, Evaluate(Mark.First), Mark) >= 0)
-          and (Compare(Selector, Evaluate(Mark.Second), Mark) <= 0)
+        Matches := (Compare(Selector, LikeSelector(Selector, Evaluate(Mark.First)), Mark) >= 0)
+          and (Compare(Selector, LikeSelector(Selector, Evaluate(Mark.Second)), Mark) <= 0)
       else
-        Matches := Compare(Selector, Evaluate(Mark), Mark) = 0;
+        Matches := Compare(Selector, LikeSelector(Selector, Evaluate(Mark)), Mark) = 0;
       if Matches then
       begin
         Execute(Arm.First);
