@@ -99,6 +99,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: SQLite per compilare (al programma poi basta la libreria di sistema)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libsqlite3-dev
       - name: Blaise e PasBuild
         run: blaise/toolchain.sh
       - name: Compila e prova con PasBuild

@@ -10,7 +10,8 @@ uses
   Script.Tests,
   Engine.Tests,
   Http.Tests,
-  Session.Tests;
+  Session.Tests,
+  Db.Tests;
 
 begin
   Halt(RunAll());
