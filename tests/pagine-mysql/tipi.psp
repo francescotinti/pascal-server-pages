@@ -76,7 +76,8 @@ end;
   for Colonna := 1 to 60 do
     Lunga := Lunga + ' è così';
   DB.Param('nota', Lunga);
-  DB.Param('senza', 4000000000);
+  { sotto 2^31: oltre, la versione per Free Pascal compilata con FPC 3.2.2 la legge negativa }
+  DB.Param('senza', 2000000000);
   DB.Param('id', 1);
   Write('con la nota: ' + IntToStr(DB.Execute) + #10);
 

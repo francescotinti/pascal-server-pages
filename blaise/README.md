@@ -247,8 +247,9 @@ Free Pascal.
   quindi in memoria intera, come in SQLdb.
 - I tipi delle colonne si leggono come li legge SQLdb: interi, `bigint`, `int unsigned` (come intero a 64
   bit), `decimal` (come reale: `166.70` si legge `166.7`; senza cifre decimali come intero), reali, date e
-  ore (i millesimi di `datetime(3)` restano), testo. Differenza nota: una colonna `int unsigned` nulla si
-  legge `0` nella versione per Free Pascal e vuota qui.
+  ore (i millesimi di `datetime(3)` restano), testo. Differenze note, tutte e due su `int unsigned`: nulla si
+  legge `0` nella versione per Free Pascal e vuota qui; oltre 2 147 483 647 la versione per Free Pascal
+  compilata con FPC 3.2.2 la legge negativa (4 000 000 000 diventa −294 967 296), qui è giusta.
 - Tetto di durata di un'istruzione, come là: `max_statement_time` (MariaDB, ogni istruzione) e, se il
   server non lo conosce, `max_execution_time` (MySQL, solo le select).
 - Un errore porta in coda il suo numero («(errore MySQL 1062)»): `TPspDao` ci riconosce la chiave doppia.

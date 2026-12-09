@@ -37,6 +37,10 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   dove c'erano l'indirizzo di una variabile locale e chiamate a funzioncine che prendevano
   l'indirizzo di un parametro: tolti tutti e due insieme, quale dei due fosse non l'ho separato.
 - Misure e ciò che non è verificato: `blaise/README.md`, «MySQL e MariaDB». `confronta.sh` 217.
+- La prima CI è fallita sul confronto, non su Blaise: con FPC 3.2.2 la versione per Free Pascal
+  legge negativa una colonna `int unsigned` oltre 2^31 (4 000 000 000 → −294 967 296); in locale,
+  con FPC 3.2.3, è giusta. La pagina di confronto ora usa 2 000 000 000; il difetto è scritto in
+  `pascalscript.md` e resta da decidere se aggirarlo in `src/pspdb.pas`.
 - Con questa la tappa 4 è chiusa.
 
 ## 2026-12-09 — Blaise: PostgreSQL (tappa 4c)

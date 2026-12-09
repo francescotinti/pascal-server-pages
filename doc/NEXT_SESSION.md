@@ -28,6 +28,9 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    `libpq` o `libmariadb` installate; la salita lenta della memoria coi thread predefiniti su PostgreSQL e
    MySQL (ferma con `--threads=1`; causa non dimostrata). Una volta sola, non riprodotto: «413
    max-request» fallito in `blaise/prova.sh`.
+   **Da decidere** (versione Free Pascal con FPC 3.2.2): una colonna MySQL `int unsigned` oltre 2^31 si
+   legge negativa (difetto di SQLdb; con FPC 3.2.3 in locale è giusta); aggirarlo in `src/pspdb.pas` o lasciare la
+   nota del manuale tecnico («usare `bigint`»).
    **Da decidere** (piccolo, tutte e due le versioni): `DB.LastId` su PostgreSQL, senza un insert
    nella pagina, su una connessione ripresa dà l'identificativo di una pagina precedente invece
    dell'errore promesso dal manuale.

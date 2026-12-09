@@ -273,7 +273,9 @@ Limiti su x86-64, tutti verificati:
   resta a 16 bit ma il tipo dichiarato dev'essere `ftString`;
 - il connettore MySQL non passa socket né opzioni TLS e i numeri di `mysql_options` cambiano fra la libreria
   di Oracle e quella di MariaDB: si usa un file di opzioni temporaneo;
-- un errore di connessione a MySQL dice solo «Server connect failed»: si aggiunge il codice.
+- un errore di connessione a MySQL dice solo «Server connect failed»: si aggiunge il codice;
+- **non aggirato**: con FPC 3.2.2 una colonna MySQL `int unsigned` oltre 2 147 483 647 si legge negativa
+  (SQLdb la tratta come intero a 32 bit col segno); con FPC 3.2.3, quello usato in locale, è giusta. Fino a una correzione: `bigint`.
 
 **Memoria**: `cmem` dev'essere la prima unità dei programmi (con il gestore di FPC ogni sessione trattiene
 128 KB) e `pspserve` fissa `M_MMAP_THRESHOLD` a 1 MB (senza, ogni pagina che sfora il tetto lascia fino a
