@@ -50,8 +50,8 @@ controller e viste, da copiare e compilare.
 
 In [`blaise/`](blaise) è cominciata una seconda versione, scritta per il compilatore
 [Blaise](https://github.com/graemeg/blaise) e compilata con PasBuild: esegue le pagine con un interprete
-suo e dà lo stesso risultato sulle pagine di confronto, moduli, cookie, sessioni, dati su SQLite e file
-caricati compresi;
+suo e dà lo stesso risultato sulle pagine di confronto, moduli, cookie, sessioni, file caricati e dati
+(SQLite, PostgreSQL, MySQL e MariaDB) compresi;
 il sito d'esempio `examples/emporio` ci gira senza modifiche, e ci sono controller e viste
 (`blaise/examples/scheletro` e la bottega intera, `blaise/examples/bottega`: stesse viste,
 codice Pascal del sito riscritto nel dialetto di Blaise).

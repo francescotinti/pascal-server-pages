@@ -213,7 +213,7 @@ begin
   c_memcpy(Pointer(UInt64(Table) + UInt64(Index * 8)), @Value, 8);
 end;
 
-{ Il valore passa per una variabile locale: con @Result il compilatore (Blaise 0.16.2) si ferma
+{ Il valore passa per una variabile locale: con @Result il compilatore (Blaise 0.17.0-SNAPSHOT) si ferma
   con «address taken of promoted register» compilando chi chiama. }
 function GetPointer(Table: Pointer; Index: Int): Pointer;
 var

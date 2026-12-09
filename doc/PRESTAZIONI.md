@@ -20,7 +20,7 @@ Le stesse pagine dell'emporio (solo pagine, «Model 1») e della bottega (contro
 
 - Macchina: AMD Ryzen 9 7900X3D (24 processori logici), Fedora 44; cliente (`ab`) e server sulla
   stessa macchina, un server alla volta.
-- Programmi: Free Pascal 3.2.3 (`~/.cache/psp/build/main`), Blaise v0.16.2. Opzioni predefinite, senza
+- Programmi: Free Pascal 3.2.3 (`~/.cache/psp/build/main`), Blaise v0.16.2 (le misure sono di prima del passaggio alla v0.17.0-SNAPSHOT: non rifatte). Opzioni predefinite, senza
   `--dev` (pagine compilate una volta), `--quiet`; base SQLite nuova per ogni prova, col contenuto
   d'esempio che il sito crea da sé.
 - Pagine, tutte di sola lettura: pagina iniziale, due schede prodotto, carrello (vuoto). 16 connessioni

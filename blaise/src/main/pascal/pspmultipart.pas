@@ -135,7 +135,7 @@ begin
     while Header <> '' do
     begin
       Value := Reader.Next();
-      { in una variabile: «case LowerCase(...) of» non rilascia il testo (Blaise 0.16.2) }
+      { in una variabile: «case LowerCase(...) of» non rilascia il testo (Blaise 0.17.0-SNAPSHOT) }
       Header := LowerCase(Header);
       case Header of
         'name': Result.Name := Value;

@@ -212,7 +212,7 @@ function c_getenv(Name: Pointer): Pointer; external name 'getenv';
 function c_strlen(Text: Pointer): Int64; external name 'strlen';
 
 { Una variabile d'ambiente, '' se manca. Non GetEnvironmentVariable: non rilascia il testo che
-  restituisce (Blaise 0.16.2, README), e qui si legge a ogni connessione nuova. }
+  restituisce (Blaise 0.17.0-SNAPSHOT, README), e qui si legge a ogni connessione nuova. }
 function PspEnvironment(const Name: string): string;
 var
   Value: Pointer;

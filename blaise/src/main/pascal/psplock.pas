@@ -1,7 +1,7 @@
 { Un blocco per i dati condivisi fra le richieste, sopra il mutex del sistema.
 
   Non si usa TFiberMutex della libreria: la sua attesa si fida di un solo risveglio, e un
-  risveglio arrivato in ritardo da un'altra attesa (Blaise v0.16.2 ne produce: vedi il README)
+  risveglio arrivato in ritardo da un'altra attesa (Blaise 0.17.0-SNAPSHOT ne produce: vedi il README)
   fa credere a due fibre di avere il blocco insieme. Qui chi aspetta ferma il suo thread, per il
   tempo breve di un'operazione su un dizionario.
 

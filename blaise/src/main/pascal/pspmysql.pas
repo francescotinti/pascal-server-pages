@@ -274,7 +274,7 @@ begin
 end;
 
 { Valori scritti e letti in memoria. Passano tutti per una variabile locale: con l'indirizzo di
-  un parametro o di Result, in una funzione piccola, il compilatore (Blaise 0.16.2) si ferma
+  un parametro o di Result, in una funzione piccola, il compilatore (Blaise 0.17.0-SNAPSHOT) si ferma
   compilando chi la chiama («address taken of promoted register»: README). }
 procedure PutPointer(Target: Pointer; Value: Pointer);
 var

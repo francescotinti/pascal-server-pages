@@ -1,7 +1,8 @@
 # Blaise v0.16.2 and master — defects found while porting a web server
 
 <!-- Bozza della segnalazione per chi mantiene Blaise (https://github.com/graemeg/blaise). È in inglese
-     perché la legge chi mantiene il compilatore. Inviata il 2026-12-09 con l'OK dell'utente (il numero della issue è in doc/NEXT_SESSION.md). -->
+     perché la legge chi mantiene il compilatore. Inviata il 2026-12-09 con l'OK dell'utente come issue 280;
+     il programma del punto 7 è stato aggiunto dopo, con un commento alla issue. -->
 
 **Context.** We ported Pascal Server Pages (an HTML-with-Pascal page server, about 20 000 lines, MIT)
 from Free Pascal to Blaise: a page interpreter, an HTTP/1.1 layer on fibers, SQLite, PostgreSQL and
@@ -10,7 +11,7 @@ byte-for-byte like the Free Pascal version on some 200 compared requests. Blaise
 items below are what we had to work around on the way.
 
 **Environment.** Everything was found on Blaise `v0.16.2` (commit `a25a5fce`, release tarball
-`blaise-v0.16.2-linux-x86_64`), which is what the project is pinned to, and then re-run on `master`
+`blaise-v0.16.2-linux-x86_64`), which is what the project was pinned to, and then re-run on `master`
 at `c8999ceb` (2026-12-09, `v0.17.0-SNAPSHOT`), built from source with the v0.16.2 release binary.
 PasBuild 1.11.1, Linux x86-64 (Fedora 44; CI on Ubuntu). Memory is measured from outside with
 `/usr/bin/time -f "%M KB"` (peak resident size).
@@ -28,9 +29,9 @@ the same figures within 1%.
 `12,5` for `Format('%d,%.2d', [12, 5])` on v0.16.2, and prints `12,05` on `c8999ceb`
 (`format_precision.pas`). It is left out of the list below.
 
-Items 1–6 have a standalone program and still reproduce on `master` at `c8999ceb`. Items 7–9 were
-seen only inside the server under load, on v0.16.2; they have no minimal program yet and were not
-re-tested on `master` (we can try to build one if it helps).
+Items 1–7 have a standalone program and still reproduce on `master` at `c8999ceb` (the program for
+item 7 was added after the report was filed). Items 8–9 were seen only inside the server under load,
+on v0.16.2; they have no minimal program yet and were not re-tested on `master`.
 
 | # | Area | Summary | Reproduction |
 |---|---|---|---|
@@ -40,7 +41,7 @@ re-tested on `master` (we can try to build one if it helps).
 | 4 | Fibers | every spawned fiber costs about 154 bytes that are not returned after it ends | `fiber_leak.pas` |
 | 5 | Compiler | `@Data[i]` on a `const` string parameter over-releases the string | `address_of_const_string.pas` |
 | 6 | Compiler | `@Result` in a small function stops the compiler | `address_of_result.pas` |
-| 7 | async.io | deadlines (`ReadTimeoutMs`, `WriteTimeoutMs`, `TTcpServer.Serve`) crash under load | none yet |
+| 7 | async.io | deadlines (`ReadTimeoutMs`, `WriteTimeoutMs`, `TTcpServer.Serve`) crash under load | `deadline_crash.pas` |
 | 8 | Fibers | `TFiberWaitGroup` + `TFiberMutex` under load: one crash, one hang | none yet |
 | 9 | Net.Http | `THttpFiberServer`: observations | none yet |
 
@@ -134,7 +135,7 @@ constructor. `GetPointerOk` in the same file, which copies through a local varia
 used instead. We hit the same message again with the address of a parameter and of a local variable
 in a bigger routine; we did not separate those two cases.
 
-## 7. Deadlines crash the program under load (no standalone program yet)
+## 7. Deadlines crash the program under load
 
 Every wait with a deadline (`ReadTimeoutMs`, `WriteTimeoutMs`, and the accept loop of
 `TTcpServer.Serve`, which uses a 50 ms one) starts a helper fiber (`async.io.DeadlineHelper`). With
@@ -142,6 +143,12 @@ Every wait with a deadline (`ReadTimeoutMs`, `WriteTimeoutMs`, and the accept lo
 with a segmentation fault inside that helper (a jump to an invalid address). Removing our own read
 timeouts was not enough: it stopped only when we also replaced `TTcpServer.Serve` with an accept loop
 without a deadline (`FiberAccept`). After that: 1 200 000 requests, no crash.
+
+Standalone program, added after filing: `deadline_crash.pas PORT READ_TIMEOUT_MS`, a `TTcpServer` whose
+handler sets `ReadTimeoutMs` and `WriteTimeoutMs`, reads the request lines and answers; load with
+`ab -q -n 100000 -c 20`, repeated. With a 2000 ms deadline: segmentation fault within 300 000
+requests on v0.16.2 (2 runs out of 2) and in 1 run out of 2 on `master` (the other served 500 000).
+With deadline 0: 300 000 requests, no crash, on both.
 
 Consequence for us: the server has no timeout on idle connections and must sit behind a proxy. This
 is the item we would most like to see fixed.

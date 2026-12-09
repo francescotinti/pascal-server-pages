@@ -155,7 +155,7 @@ begin
   Complete := False;
   try
     { Pointer(Data), non @Data[0]: prendere l'indirizzo di un byte di un testo condiviso lo
-      rilascia una volta di troppo (Blaise 0.16.2), e chi lo possiede resta con memoria liberata }
+      rilascia una volta di troppo (Blaise 0.17.0-SNAPSHOT), e chi lo possiede resta con memoria liberata }
     Written := 0;
     Rest := Data;
     while Written < Length(Data) do
@@ -234,7 +234,7 @@ begin
     end;
 end;
 
-{ La cartella si legge con opendir e readdir di libc: ListDirectory di Blaise 0.16.2 perde memoria
+{ La cartella si legge con opendir e readdir di libc: ListDirectory di Blaise 0.17.0-SNAPSHOT perde memoria
   a ogni chiamata, in proporzione ai file (un centinaio di byte l'uno). }
 function PspListUploads(const Folder: string): TList<String>;
 var

@@ -27,7 +27,7 @@ function PspIsUnder(const Root, Full: string): Boolean;
 
 { Risolve PathInfo ("/a/b.psp"). Full è il percorso reale, Mime il tipo per i file statici. }
 { Il contenuto di un file; '' se non si può aprire. Al posto di ReadFile del compilatore, che
-  in Blaise v0.16.2 non rilascia mai il testo che restituisce: un file servito, un file perso. }
+  in Blaise 0.17.0-SNAPSHOT non rilascia mai il testo che restituisce: un file servito, un file perso. }
 function PspReadFile(const FileName: string): string;
 { L'inizio di un file: al più MaxBytes byte. '' se non si apre. }
 function PspReadFilePrefix(const FileName: string; MaxBytes: Int): string;

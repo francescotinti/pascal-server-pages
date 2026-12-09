@@ -98,7 +98,7 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 - Due versioni allineate: una modifica a un'unità portata si ripete nell'altra (`src/` ↔ `blaise/src/main/pascal`,
   `examples/bottega/src` ↔ `blaise/examples/bottega/src`); una funzione nuova per le pagine va anche in `tests/pagine`.
 - In `blaise/src/main/pascal/pspmysql.pas` mai un valore dentro il testo dell'SQL: solo `mysql_stmt_*`.
-- `blaise/segnalazione/` non si invia a nessuno senza l'OK esplicito dell'utente; ogni misura citata lì
+- `blaise/segnalazione/` (inviata: issue 280 di `graemeg/blaise`): niente altro, nemmeno un commento, senza l'OK esplicito dell'utente; ogni misura citata lì
   va rifatta prima dell'invio.
 
 ## Cose che fanno perdere tempo

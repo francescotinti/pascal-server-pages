@@ -491,7 +491,7 @@ end;
 
 { Come FloatToStr di Free Pascal: quindici cifre significative, esponente con la E maiuscola,
   senza segno più e senza zeri davanti (1.5E-7, 1E20).
-  Con Format e non con DoubleToStr: in Blaise v0.16.2 DoubleToStr non rilascia mai il testo che
+  Con Format e non con DoubleToStr: in Blaise 0.17.0-SNAPSHOT DoubleToStr non rilascia mai il testo che
   restituisce (64 byte persi per ogni numero scritto da una pagina). }
 { Come FloatToStr di Free Pascal, cifra per cifra: le regole stanno in pspnumber. }
 function PspFloatText(Number: Float64): string;

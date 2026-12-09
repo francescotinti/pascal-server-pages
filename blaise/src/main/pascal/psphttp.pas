@@ -29,7 +29,7 @@ const
   PspWaitForConnection = -1;
   PspLeavePool = -2;
   { Zero: nessun tempo massimo. Quello della libreria (una fibra d'appoggio per ogni attesa) fa
-    cadere il programma sotto carico su più processori (Blaise v0.16.2, async.io.DeadlineHelper):
+    cadere il programma sotto carico su più processori (Blaise 0.17.0-SNAPSHOT, async.io.DeadlineHelper):
     finché non è corretto, le connessioni ferme le chiude il proxy che sta davanti. }
   PspDefaultReadTimeoutMs = 0;
 
@@ -698,7 +698,7 @@ begin
 end;
 
 { Una fibra serve una connessione dopo l'altra, e fra l'una e l'altra aspetta ferma. Le fibre si
-  riusano perché la libreria (Blaise v0.16.2) trattiene circa 170 byte per ogni fibra creata:
+  riusano perché la libreria (Blaise 0.17.0-SNAPSHOT) trattiene circa 170 byte per ogni fibra creata:
   con una fibra nuova per connessione la memoria crescerebbe senza fine. Se ne creano di nuove
   solo quando tutte sono occupate.
   Riceve l'ascoltatore come puntatore nudo: vive quanto il programma. }
@@ -813,7 +813,7 @@ begin
 end;
 
 { Ogni tanto riprova l'accettazione anche se nessuno l'ha svegliata. Serve perché nella
-  libreria (Blaise v0.16.2) può capitare che tutti i thread dormano e nessuno interroghi più
+  libreria (Blaise 0.17.0-SNAPSHOT) può capitare che tutti i thread dormano e nessuno interroghi più
   epoll: le connessioni restano in coda finché qualcosa non sveglia lo scheduler. Un risveglio
   in più è innocuo: il ciclo di accettazione riprova e, se non c'è nulla, torna ad aspettare. }
 procedure PulseFiber(Arg: Pointer);
