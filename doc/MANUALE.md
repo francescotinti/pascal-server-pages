@@ -503,7 +503,8 @@ sessione nascesse resta valido anche dopo.
 - **Indirizzi:** `UrlSlug(s)`, vedi «Indirizzi fatti col nome».
 - **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella), `IsDigits(s)`,
   `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`),
-  `IsDate('yyyy-mm-dd', s)` (anno, mese o giorno a zero non sono una data). Attenzione: **`StrToInt` di un testo che non è un numero vale −1 senza dare
+  `IsDate('yyyy-mm-dd', s)` (anno, mese o giorno a zero non sono una data; con un formato parziale come `'mm-yy'` controlla solo che il
+  testo abbia quella forma, non che il mese esista). Attenzione: **`StrToInt` di un testo che non è un numero vale −1 senza dare
   errore** (sul server Blaise è un errore): un campo numerico si controlla con `IsDigits` o `StrToIntDef`.
 - **Date:** `Now`, `Date` (un giorno vale 1.0, quindi `Now + 7` è fra una settimana),
   `FormatDateTime('yyyy-mm-dd hh:nn', d)`, `ParseDateTime('yyyy-mm-dd', s)`. Nel formato, `/` e `:` sono

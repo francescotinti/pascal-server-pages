@@ -6,11 +6,14 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 
 - Utente, sulle due decisioni lasciate aperte: **«1. sono d'accordo. 2. d'accordo.»**
 - **`ParseDateTime` e `IsDate` rifiutano anno, mese o giorno a zero** (`2026-00-10`, `2026-12-00`,
-  `0000-01-01`) e le date incomplete (formato `yyyy-mm`): prima `ScanDateTime` restituiva la sola ora,
-  cioè il 30 dicembre 1899, e `IsDate` diceva «sì». In `src/pspengine.pas` (`ScriptParseDateTime`: se
-  il formato chiede una data e il risultato non ne ha una è un errore; il 30 dicembre 1899 scritto per
-  intero resta leggibile) e in `blaise/…/pspformat.pas`. Un formato di sola ora (`hh:nn`, `hh:mm`)
-  funziona come prima. Diciotto casi nuovi in `tests/pagine/utilita.psp`, uguali sui due server.
+  `0000-01-01`): prima `ScanDateTime` restituiva la sola ora, cioè il 30 dicembre 1899, e `IsDate`
+  diceva «sì». In `src/pspengine.pas` (`ScriptParseDateTime`: se il formato chiede anno, mese e giorno
+  e il risultato non ha una data è un errore; il 30 dicembre 1899 scritto per intero resta leggibile)
+  e in `blaise/…/pspformat.pas`. Un formato di sola ora (`hh:nn`, `hh:mm`) funziona come prima.
+- **Corretto subito dopo**: la prima stesura rifiutava anche i formati parziali (`yyyy-mm`, `mm-yy`,
+  come la scadenza di una carta), cosa non decisa dall'utente e segnalata da una nota: tornano
+  com'erano (il testo deve corrispondere al formato, la data non si conta, e `IsDate` non controlla
+  che il mese esista). Se servirà un controllo vero dei formati parziali è una scelta a parte. Diciotto casi nuovi in `tests/pagine/utilita.psp`, uguali sui due server.
 - **`StrToInt`**: Pascal Script resta com'è (−1 senza errore), Blaise dà errore; l'avviso è nel manuale.
 - Controlli, perché è cambiato `src/`: 103 test sui due interpreti, emporio e bottega su tutti e due,
   scheletro, 0 blocchi non rilasciati; Blaise 125 test, `prova.sh`, `confronta.sh`.

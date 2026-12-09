@@ -103,8 +103,8 @@ type
     Pattern, Text: string;
     PatternPos, TextPos: Int;
     Year, Month, Day: Int;
-    { il formato chiede una data (y, d, oppure m che non sono minuti) }
-    DateAsked: Boolean;
+    { che cosa chiede il formato: anno (y), mese (m che non sono minuti), giorno (d) }
+    YearAsked, MonthAsked, DayAsked: Boolean;
     Clock: Float64;
     procedure Fail;
     function PatternRun: Int;
@@ -232,7 +232,7 @@ begin
       Clock := Clock + WholeToFloat(FixedInt(3)) / 86400000.0
     else if Upper = 68 then
     begin
-      DateAsked := True;
+      DayAsked := True;
       RunLength := PatternRun();
       if RunLength <= 2 then
         Day := FixedInt(2)
@@ -245,7 +245,7 @@ begin
     end
     else if Upper = 89 then
     begin
-      DateAsked := True;
+      YearAsked := True;
       RunLength := PatternRun();
       if RunLength <= 2 then
       begin
@@ -262,7 +262,7 @@ begin
     end
     else if Upper = 77 then
     begin
-      DateAsked := True;
+      MonthAsked := True;
       RunLength := PatternRun();
       if RunLength <= 2 then
         Month := FixedInt(2)
@@ -362,15 +362,19 @@ begin
   Scanner.Year := 0;
   Scanner.Month := 0;
   Scanner.Day := 0;
-  Scanner.DateAsked := False;
+  Scanner.YearAsked := False;
+  Scanner.MonthAsked := False;
+  Scanner.DayAsked := False;
   Scanner.Clock := 0.0;
   Scanner.Scan();
   Result := Scanner.Clock;
   { ScanDateTime di Free Pascal qui restituirebbe la sola ora (il 30 dicembre 1899) senza errore:
-    «2026-00-10» passava per una data. Nei due server è un errore. }
-  if Scanner.DateAsked and ((Scanner.Year <= 0) or (Scanner.Month <= 0) or (Scanner.Day <= 0)) then
-    raise Exception.Create('ParseDateTime: anno, mese o giorno a zero, o data incompleta: ' + Text);
-  if Scanner.DateAsked then
+    «2026-00-10» passava per una data. Nei due server, quando il formato chiede anno, mese e
+    giorno, è un errore. Un formato parziale («yyyy-mm») resta com'era: la data non si conta. }
+  if Scanner.YearAsked and Scanner.MonthAsked and Scanner.DayAsked
+    and ((Scanner.Year <= 0) or (Scanner.Month <= 0) or (Scanner.Day <= 0)) then
+    raise Exception.Create('ParseDateTime: anno, mese o giorno a zero: ' + Text);
+  if (Scanner.Year > 0) and (Scanner.Month > 0) and (Scanner.Day > 0) then
   begin
     if (Scanner.Year > 9999) or (Scanner.Month > 12) or (Scanner.Day > DaysOfMonth(Scanner.Year, Scanner.Month)) then
       raise Exception.Create('ParseDateTime: «' + Text + '» non è una data che esiste');

@@ -1525,11 +1525,11 @@ begin
   ExpectError('<%= ParseDateTime(''yyyy-mm-dd'', ''2026-00-10'') %>', pekRuntime, -1, -1);
   ExpectError('<%= ParseDateTime(''yyyy-mm-dd'', ''2026-12-00'') %>', pekRuntime, -1, -1);
   ExpectError('<%= ParseDateTime(''yyyy-mm-dd'', ''0000-01-01'') %>', pekRuntime, -1, -1);
-  ExpectError('<%= ParseDateTime(''yyyy-mm'', ''2026-12'') %>', pekRuntime, -1, -1);
-  AssertEquals('zero', 'no no si si 1899-12-30 08:30',
+  { un formato parziale resta com'era: il testo deve corrispondere, la data non si conta }
+  AssertEquals('zero', 'no no si si si si no 1899-12-30 08:30',
     Render('<%! procedure Dice(Valore: Boolean); begin if Valore then Write(''si '') else Write(''no ''); end; %>' +
       '<% Dice(IsDate(''yyyy-mm-dd'', ''2026-00-10'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-12-00'')); Dice(IsDate(''hh:nn'', ''08:30''));' +
-      ' Dice(IsDate(''yyyy-mm-dd'', ''1899-12-30'')); %><%= FormatDateTime(''yyyy-mm-dd hh:nn'', ParseDateTime(''hh:nn'', ''08:30'')) %>'));
+      ' Dice(IsDate(''yyyy-mm-dd'', ''1899-12-30'')); Dice(IsDate(''yyyy-mm'', ''2026-12'')); Dice(IsDate(''mm-yy'', ''12-28'')); Dice(IsDate(''mm-yy'', ''dicembre'')); %><%= FormatDateTime(''yyyy-mm-dd hh:nn'', ParseDateTime(''hh:nn'', ''08:30'')) %>'));
 end;
 
 procedure TEngineTest.Utf8Utilities;

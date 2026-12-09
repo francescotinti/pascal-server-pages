@@ -232,7 +232,8 @@ Limiti su x86-64, tutti verificati:
   (`uPSUtils`), non quella di Free Pascal. Per controllare un campo: `IsDigits` prima, oppure `StrToIntDef` con
   un valore che non può essere giusto. `StrToFloat` invece dà errore. (La versione Blaise dà errore.)
 - `ScanDateTime` di Free Pascal con anno, mese o giorno a zero non dà errore e restituisce la sola ora (il 30
-  dicembre 1899): `ParseDateTime` e `IsDate` lo rifiutano da sé (`ScriptParseDateTime`). Ciò che segue la fine
+  dicembre 1899): `ParseDateTime` e `IsDate` lo rifiutano da sé (`ScriptParseDateTime`) quando il formato chiede anno, mese e
+  giorno; con un formato parziale (`yyyy-mm`) la data non si conta e il mese non è controllato. Ciò che segue la fine
   del formato resta ignorato;
 - le procedure dello script non possono fare da gestori di eventi dell'ospite (chiamarle dall'ospite sì);
 - gli interi oltre i 32 bit vengono troncati; `/` fra due interi è la divisione intera;

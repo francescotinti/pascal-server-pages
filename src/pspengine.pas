@@ -2280,14 +2280,19 @@ begin
   Result := FormatFloat(Fmt, X);
 end;
 
-{ Vero se il formato chiede una data: «y», «d», oppure «m» non preceduta da un'ora (lì sono i
-  minuti), fuori dalle virgolette. Le stesse regole con cui ScanDateTime legge il formato. }
+{ Vero se il formato chiede una data intera: anno («y»), giorno («d») e mese («m» non preceduta
+  da un'ora: lì sono i minuti), fuori dalle virgolette. Le stesse regole con cui ScanDateTime
+  legge il formato. Un formato parziale («yyyy-mm», «mm-yy») non è una data intera. }
 function FormatAsksDate(const Fmt: string): Boolean;
 var
   Position: Integer;
   Code, LastToken, Quote: Char;
+  HasYear, HasMonth, HasDay: Boolean;
 begin
   Result := False;
+  HasYear := False;
+  HasMonth := False;
+  HasDay := False;
   LastToken := ' ';
   Quote := #0;
   for Position := 1 to Length(Fmt) do
@@ -2307,7 +2312,13 @@ begin
     { un codice ripetuto («mm») è un codice solo }
     if (Position > 1) and (Code = UpCase(Fmt[Position - 1])) then
       Continue;
-    if (Code in ['Y', 'D']) or ((Code = 'M') and (LastToken <> 'H')) then
+    if Code = 'Y' then
+      HasYear := True
+    else if Code = 'D' then
+      HasDay := True
+    else if (Code = 'M') and (LastToken <> 'H') then
+      HasMonth := True;
+    if HasYear and HasMonth and HasDay then
       Exit(True);
     { «:» non cambia l'ultimo codice visto: «hh:mm» sono ore e minuti }
     if Code <> ':' then
@@ -2315,15 +2326,16 @@ begin
   end;
 end;
 
-{ ScanDateTime di Free Pascal, con un difetto in meno: se anno, mese o giorno valgono zero (o
-  mancano dal formato) non dà errore e restituisce la sola ora, cioè il 30 dicembre 1899, così
-  «2026-00-10» passava per una data. Qui è un errore. (Quel giorno, scritto per intero, resta
-  leggibile.) }
+{ ScanDateTime di Free Pascal, con un difetto in meno: se anno, mese o giorno valgono zero non
+  dà errore e restituisce la sola ora, cioè il 30 dicembre 1899, così «2026-00-10» passava per
+  una data. Qui, quando il formato chiede anno, mese e giorno, è un errore. (Quel giorno,
+  scritto per intero, resta leggibile.) Un formato parziale («yyyy-mm») resta com'era: il testo
+  deve corrispondere, la data non si conta. }
 function ScriptParseDateTime(const Fmt, S: string): Double;
 begin
   Result := ScanDateTime(Fmt, S);
   if (Trunc(Result) = 0) and FormatAsksDate(Fmt) and (Pos('1899', S) = 0) then
-    raise Exception.Create('ParseDateTime: anno, mese o giorno a zero, o data incompleta: ' + S);
+    raise Exception.Create('ParseDateTime: anno, mese o giorno a zero: ' + S);
 end;
 
 function ScriptUtf8Length(const S: string): Integer;
