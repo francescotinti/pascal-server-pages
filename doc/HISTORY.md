@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Prestazioni dei due siti, guida a Blaise, segnalazione pronta
+
+- **`doc/PRESTAZIONI.md`** e `tests/prestazioni.sh`: emporio e bottega sui due server, prova breve e
+  15 minuti di carico per server (17,9 milioni di richieste, nessuna risposta sbagliata). Emporio
+  alla pari; bottega su Blaise più lenta del 18–22%, e alla metà sulla pagina iniziale (causa non
+  cercata). Una prima misura fatta con `--dev` dava Blaise avanti sulle schede dell'emporio: senza
+  `--dev` è indietro del 4%.
+- **`doc/BLAISE.md`**: regole per scrivere nel dialetto e portare un'unità da Free Pascal.
+- **`blaise/segnalazione/`**: testo in inglese per chi mantiene Blaise e sette programmi di
+  riproduzione, ricompilati e misurati tre volte ciascuno. **Non inviata**: aspetta l'OK dell'utente.
+- Errore mio corretto prima dell'invio (visto anche dall'agente che osserva): il primo programma
+  sulle fibre dava 2,2 GB per 600 000 fibre, ma le figlie non giravano mai (il genitore cedeva con
+  `FiberYield` e loro non partivano): era memoria di fibre in attesa, non persa. Riscritto (cento
+  figlie, poi il genitore dorme finché sono finite): 154 byte per fibra, come i 170 del server.
+  Nella libreria ogni fibra resta in `GAllTasks` fino all'arresto: causa probabile.
+- `ListDirectory` rimisurato: la perdita non è proporzionale ai file (124 byte con uno, 310 con
+  venti, 12 000 con duecento). `@Testo[i]`: con uno o due giri il programma cade sempre, da tre in
+  su mai.
+
 ## 2026-12-09 — Blaise: MySQL e MariaDB (tappa 4d)
 
 - `pspmysql.pas` su `libmariadb.so.3`, caricata con `dlopen` come libpq, **solo con le istruzioni

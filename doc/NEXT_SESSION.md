@@ -7,7 +7,10 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    cartella, funzioni di utilità), e ci sono i file caricati con la riduzione delle immagini (libgd).
    La bottega c'è intera (`blaise/examples/bottega`: codice del sito in due copie da tenere allineate).
    Ci sono anche `--config`, sessioni su file, relay SMTP, PostgreSQL, MySQL e MariaDB: la tappa 4 è chiusa.
-   **Prossimo passo** (deciso dall'utente, con un piano suo): segnalare a chi mantiene Blaise i difetti della libreria elencati
+   **Prossimo passo**: la segnalazione è pronta in `blaise/segnalazione/` (testo in inglese, sette
+   programmi di riproduzione riprovati il 2026-12-09, tre volte ciascuno); **da inviare quando l'utente lo dice** (una
+   issue sola o una per difetto: da decidere). Mancano programmi minimi per i tempi massimi, per
+   `TFiberWaitGroup`/`TFiberMutex` e per `THttpFiberServer`. In origine: segnalare a chi mantiene Blaise i difetti della libreria elencati
    in `blaise/README.md` (`Format` che ignora la precisione degli interi, caduta nei tempi massimi, funzioni del compilatore che non rilasciano il testo,
    memoria per fibra creata, attese fra fibre, `THttpFiberServer`, `@Testo[i]` su un parametro,
    `case` su una funzione, `ListDirectory`, `@Result` che ferma il compilatore), con i programmi di riproduzione di
@@ -44,7 +47,9 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 6. Codice all'avvio di ogni sessione.
 7. Altre piattaforme (ARM64, Windows, macOS).
 8. Scegliere quali idee prese da Fano Framework fare (elenco in `ROADMAP.md`, fase 6): restano token monouso, altri depositi per le sessioni.
-9. Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
+9. Prestazioni (`doc/PRESTAZIONI.md`): cercare perché la pagina iniziale della bottega su Blaise va alla
+   metà; misurare le scritture nella base e una prova di ore (quella fatta è di 15 minuti per server).
+   Ripetere la prova di carico, più lunga, sul programma attuale: in quella di due ore la memoria è salita
    lentamente per un'ora e mezza prima di fermarsi.
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):

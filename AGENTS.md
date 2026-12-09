@@ -14,6 +14,9 @@ Attività aperte: @doc/NEXT_SESSION.md
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 - `doc/OGGETTI.md` — classi Pascal rese disponibili alle pagine (`pspbean`): aprilo prima di toccare
   `src/pspbean.pas` o di aggiungere un oggetto.
+- `doc/BLAISE.md` — come si scrive per Blaise e come si porta un'unità da Free Pascal: aprilo prima di
+  toccare `blaise/`.
+- `doc/PRESTAZIONI.md` — misure dei due siti sui due compilatori (`tests/prestazioni.sh` le rifà).
 - `doc/ROADMAP.md` — piano e priorità.
 - `doc/FONTI.md` — collegamenti e sorgenti da consultare (interprete, fcl-web, SQLdb), con la loro utilità.
 - `doc/HISTORY.md` — cronologia, misure, motivi delle scelte: solo se serve sapere perché o quando.
@@ -38,9 +41,21 @@ corpo dei due server (`PspRunHttpServer`, `PspRunFcgiServer`) · `pspd.pas` serv
 cambia il motore) · `examples/bottega/` lo stesso sito con controller compilati e viste («Model 2»: `src/models/`,
 `src/dao/` (SQL solo lì), `src/controllers/` (con `admin/`, l'area riservata), `src/views/`, una classe per
 file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuovo (suoi `build.sh`, `prova.sh`:
-non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto di Blaise, con PasBuild
-(`blaise/build.sh`: attesi 186 test; con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche PostgreSQL, MariaDB e MySQL, come `blaise/confronta.sh` con `tests/pagine-pg` e `tests/pagine-mysql`; `blaise/prova.sh`; `blaise/confronta.sh` chiede `tests/pagine` e
-`tests/pagine-avvio` (quella con `global.psp`) ai due server e vuole lo stesso risultato; interprete in `pspscript.pas`, HTTP in `psphttp.pas`; oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans` (`blaise/examples/negozio/build.sh`; se cambia `pspbeangen.pas` rifare `src/test/pascal/testbeansgen.pas` e, anche se cambiano `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`: i comandi sono nei test; controller e viste: `blaise/examples/scheletro/build.sh` e `blaise/examples/bottega/build.sh` (la bottega intera: `BOTTEGA=~/.cache/psp/build/blaise-bottega/bottega examples/bottega/prova.sh`), codice del sito riscritto nel dialetto (`blaise/tools/traduci.py` fa la parte ripetitiva), viste di `examples/`; una modifica a `examples/bottega/src` va ripetuta in `blaise/examples/bottega/src`, e un caso nuovo delle regole in `tests/riferimento/bottega_regole.pas` e `blaise/examples/bottega/src/regole.pas`; `tests/riferimento`: uscita di modulo e tabella della versione FPC, attesa uguale dai test Blaise); stato in `blaise/README.md`) · `deploy/` servizio e nginx.
+non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
+
+`blaise/` è la seconda versione, nel dialetto di Blaise, con PasBuild (stato in `blaise/README.md`):
+- `blaise/build.sh`: attesi 186 test; con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche i tre server.
+- `blaise/prova.sh` il server dal vivo; `blaise/confronta.sh` le stesse pagine ai due server (`tests/pagine`,
+  `tests/pagine-avvio` (quella con `global.psp`), `tests/pagine-pg`, `tests/pagine-mysql`): stesso risultato.
+- Interprete `pspscript.pas`, HTTP `psphttp.pas`, dati `pspdb.pas` con `pspsqlite.pas`, `psppg.pas`, `pspmysql.pas`.
+- Oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans`. Se cambia `pspbeangen.pas` rifare
+  `src/test/pascal/testbeansgen.pas`; se cambiano anche `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`
+  (i comandi sono nei test).
+- Siti: `blaise/examples/negozio`, `scheletro`, `bottega` (ognuno col suo `build.sh`; la bottega intera:
+  `BOTTEGA=~/.cache/psp/build/blaise-bottega/bottega examples/bottega/prova.sh`); usano le viste di `examples/`, il
+  codice Pascal è riscritto nel dialetto (`blaise/tools/traduci.py` fa la parte ripetitiva).
+- `tests/riferimento`: uscita di modulo e tabella della versione FPC, attesa uguale dai test Blaise; un caso nuovo
+  delle regole va in `tests/riferimento/bottega_regole.pas` e in `blaise/examples/bottega/src/regole.pas`.
 
 ## Comandi
 
@@ -80,6 +95,11 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
 - Un file o una cartella il cui nome comincia con `_` o `.` non si serve mai; le viste dei controller stanno
   fuori dalla radice (`--views`).
 - Corpo delle risposte con `SetBody` (`pspweb.pas`), mai `Response.Content`.
+- Due versioni allineate: una modifica a un'unità portata si ripete nell'altra (`src/` ↔ `blaise/src/main/pascal`,
+  `examples/bottega/src` ↔ `blaise/examples/bottega/src`); una funzione nuova per le pagine va anche in `tests/pagine`.
+- In `blaise/src/main/pascal/pspmysql.pas` mai un valore dentro il testo dell'SQL: solo `mysql_stmt_*`.
+- `blaise/segnalazione/` non si invia a nessuno senza l'OK esplicito dell'utente; ogni misura citata lì
+  va rifatta prima dell'invio.
 
 ## Cose che fanno perdere tempo
 
@@ -89,7 +109,7 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
 - Per fermare un server di prova: `kill $(pgrep -f '[b]ottega --root=.*--port=8091')`, in un comando a sé
   (se la stessa riga poi riavvia quel server, contiene il testo cercato e muore la shell); `pkill -f` senza
   la parentesi quadra colpisce anche la shell che lo esegue.
-- I server lasciati accesi per il browser (emporio 8090, bottega 8091; la 8080 è di un altro programma)
+- I server lasciati accesi per il browser (emporio 8090, bottega 8091; su Blaise 8092 e 8093; la 8080 è di un altro programma)
   vanno riavviati dopo ogni build: `--dev` ricarica le pagine, non il programma.
 - Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
 - `DB.FieldName(N)` conta da 1. Una funzione dell'ospite legata al contesto si registra come metodo
@@ -101,17 +121,22 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
 - Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
   passalo come parametro.
 - Un difetto nuovo di fcl-web, SQLdb o Pascal Script va scritto in `doc/pascalscript.md` e nel codice.
-- Blaise: stringhe di byte da 0 (`S[0]` è un numero, `Pos` dà −1), parentesi obbligatorie nelle chiamate
-  senza argomenti, niente `IntToHex`/`StringOfChar`/`Now`/`FloatToStr`/`Double` (`Float64`), niente enumerazioni con nomi `vt…` (già costanti di sistema: nascoste senza errore), in un commento `{…}` niente graffe (`{id}` lo chiude), `Format('%.2d')` ignora la precisione senza errore (zeri a mano), `StrToIntDef` ha regole diverse da FPC, un riferimento a classe non può essere `nil`, una proprietà ereditata da un'altra unità si usa come funzione (`Db()`); una modifica al motore FPC che tocca
-  un'unità portata va ripetuta in `blaise/src/main/pascal`; una funzione nuova per le pagine va anche in
-  `tests/pagine` (una pagina di confronto sbagliata dà 500 su tutti e due: guarda il corpo). Niente tempi
-  massimi di `Net.Tcp` né `TTcpServer` (fanno cadere il programma sotto carico: `blaise/README.md`); niente
-  `ReadFile`, `DoubleToStr` né `GetEnvironmentVariable` fuori dall'avvio (non rilasciano il testo: `PspReadFile`, `PspFloatText`, `PspEnvironment`), niente fibra nuova
-  per richiesta (170 byte persi l'una), niente `TFiberMutex`/`TFiberWaitGroup` (`psplock.pas`), niente `@Testo[i]` su un parametro (rovina la memoria:
-  `Pointer(Testo)`), niente `case Funzione(...) of` su un testo né `ListDirectory` (perdono memoria), niente `@Result` né `@Parametro` (il compilatore si ferma: una variabile locale); in `pspmysql.pas` mai un valore dentro il testo dell'SQL (solo `mysql_stmt_*`).
+- Blaise: dialetto, nomi che mancano e cose da non usare sono in `doc/BLAISE.md` (leggilo prima di scrivere).
+  Le tre che costano di più: stringhe contate da 0 e `Pos` che dà −1; `Format('%.2d')` senza zeri;
+  niente funzioni che non rilasciano il testo (`ReadFile`, `DoubleToStr`, `GetEnvironmentVariable`).
+  Una pagina di confronto sbagliata dà 500 su tutti e due i server: guarda il corpo.
 - Prima di confrontare due server controlla che la porta sia libera (`ss -ltn`): un server vecchio rimasto
   acceso risponde al posto di quello nuovo, che non parte, e il confronto dice «uguali».
 - Blaise, SQLite, libgd e TurboJPEG (riduzione delle immagini: `gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve il pacchetto di sviluppo; `blaise/build.sh` fallisce se il programma
   chiede `libsqlite3.so`, `libgd.so` o `libturbojpeg.so` senza versione (Blaise non cerca in `/usr/lib64`: `LIBRARY_PATH`).
+- Velocità: mai sui server avviati con `--dev` (cambia chi è avanti); `tests/prestazioni.sh` avvia i suoi.
+- Un programma che dimostra una perdita stampa la prova che il lavoro è avvenuto (quante fibre finite,
+  quante righe lette) e si misura a due lunghezze, tre volte.
+- Blaise, perdita di memoria: prima dividere (driver da solo, strato dei dati, server), poi le ipotesi.
+  Gli oggetti di Blaise non passano per `malloc`: un tracciatore precaricato vede solo le librerie C.
+- Blaise: per aspettare altre fibre `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)` (non partono mai);
+  ogni fibra creata resta in memoria fino all'arresto (154 byte).
+- In locale FPC è 3.2.3, nella CI 3.2.2: una pagina di confronto può passare qui e fallire là
+  (MySQL `int unsigned` oltre 2^31 si legge negativo con la 3.2.2).
 - Memoria di un server di prova: `$!` del programma avviato su una riga sua (dopo `comando && server &`
   il `$!` è della shell), non `pgrep` (prende la shell e misura quella); dentro un programma Blaise `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.

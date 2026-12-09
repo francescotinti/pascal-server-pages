@@ -331,8 +331,9 @@ con più di 15 cifre o un esponente oltre ±22 può differire nell'ultima cifra.
 
 ## Difetti di Blaise (v0.16.2) e come sono aggirati
 
-Misurati qui; da segnalare a chi mantiene Blaise (deciso con l'utente: alla fine del lavoro). I
-programmi di poche righe che li riproducono senza nulla di nostro sono descritti in `doc/HISTORY.md`.
+Misurati qui. La segnalazione per chi mantiene Blaise è pronta in `segnalazione/` (`SEGNALAZIONE.md`, in
+inglese, con i programmi che li riproducono senza nulla di nostro): **non ancora inviata**. Le regole che
+ne derivano per chi scrive codice sono in `../doc/BLAISE.md`.
 
 - **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
   `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`, che ne usa una di 50 ms) avvia una fibra
@@ -350,7 +351,8 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
   dentro `PspFloatText`; per l'ambiente `getenv` di libc (`PspEnvironment` in `pspdb.pas`: la parola
   d'ordine di una base si legge a ogni connessione nuova, ed erano 47 byte persi l'una). `ParamStr` e
   `GetCurrentDir` restano, usate solo all'avvio.
-- **Memoria per ogni fibra creata**: circa 170 byte che non tornano (600 000 fibre vuote: 100 MB). Per
+- **Memoria per ogni fibra creata**: circa 170 byte che non tornano (600 000 fibre vuote: 100 MB;
+  rimisurato a 154 byte l'una; nella libreria ogni fibra resta nell'elenco `GAllTasks` fino all'arresto). Per
   questo le fibre delle connessioni si riusano.
 - **Attesa di un'altra fibra** (`TFiberWaitGroup`) e **`TFiberMutex`**: con la pagina in una fibra
   figlia attesa dalla fibra della connessione, e i depositi protetti da `TFiberMutex`, sotto carico il
@@ -368,7 +370,8 @@ programmi di poche righe che li riproducono senza nulla di nostro sono descritti
   il valore passa per una variabile locale (`GetPointer` in `psppg.pas`). È successo di nuovo in `pspmysql.pas`
   con l'indirizzo di un parametro e di una variabile locale (non separati): ora `PutInt64` e le altre
   copiano prima in una variabile loro.
-- **`ListDirectory`** perde memoria a ogni chiamata, un centinaio di byte per file: la cartella dei file
+- **`ListDirectory`** perde memoria a ogni chiamata (rimisurato: 124 byte con un file, 310 con 20,
+  12 000 con 200): la cartella dei file
   caricati si legge con `opendir` e `readdir` di libc (`pspupload.pas`).
 - **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle
   connessioni persistenti; `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto; memoria

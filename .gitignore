@@ -10,3 +10,4 @@ lib/
 *.lps
 # Impostazioni locali
 .claude/settings.local.json
+CLAUDE.local.md
