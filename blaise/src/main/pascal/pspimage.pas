@@ -7,7 +7,9 @@
   le due versioni danno immagini con le stesse misure, lo stesso verso e lo stesso taglio. I byte
   no: lì decodifica, riduce e scrive codice di Free Pascal, qui libgd.
 
-  Memoria: libgd decodifica l'immagine intera, 4 byte per punto. Da qui i due tetti. }
+  Memoria: libgd decodifica l'immagine intera, 4 byte per punto. Un JPEG grande (la foto di un
+  telefono) lo decodifica TurboJPEG già ridotto, con la stessa regola della versione per Free
+  Pascal: in memoria non entrano mai più di PspImageMaxDecodedPixels punti. }
 unit pspimage;
 
 interface
@@ -16,10 +18,13 @@ uses
   SysUtils, StrUtils, Net.Sockets, pspgd, pspimageinfo;
 
 const
-  { punti dichiarati dall'intestazione oltre i quali un JPEG non si apre (96 MB decodificato) }
-  PspImageMaxJpegPixels = 24000000;
-  { lo stesso per PNG, GIF e WebP, come nella versione per Free Pascal }
+  { come nella versione per Free Pascal: punti dichiarati dall'intestazione oltre i quali un JPEG
+    non si apre }
+  PspImageMaxSourcePixels = 50000000;
+  { punti tenuti in memoria: PNG, GIF e WebP si decodificano interi, un JPEG più grande già ridotto }
   PspImageMaxDecodedPixels = 8000000;
+  { un JPEG progressivo oltre questi punti non si apre: il decodificatore lo tiene tutto in memoria }
+  PspImageMaxProgressivePixels = 8000000;
   PspImageJpegQuality = 85;
   PspImageMaxSide = 10000;
 
@@ -34,6 +39,8 @@ function PspImageResize(const Data, TargetKind: string; MaxWidth, MaxHeight: Int
 implementation
 
 function c_memcpy(Target, Source: Pointer; Count: Int): Pointer; external name 'memcpy';
+function c_malloc(Size: UInt64): Pointer; external name 'malloc';
+procedure c_free(Memory: Pointer); external name 'free';
 
 { libgd scrive i suoi messaggi sull'uscita degli errori: un file rotto caricato da un visitatore
   non deve riempire il registro del servizio. }
@@ -56,11 +63,12 @@ end;
   troncato lo apre lo stesso, col fondo grigio: qui si rifiuta, come nella versione per Free
   Pascal. Si scorrono i segmenti fino all'inizio dei dati (FF DA) per non scambiare per fine quella
   di una miniatura dentro i metadati; nei dati compressi FF D9 non può comparire per caso. }
-function JpegIsWhole(const Data: string): Boolean;
+function JpegIsWhole(const Data: string; out Progressive: Boolean): Boolean;
 var
   Position, Marker, Size: Int;
 begin
   Result := False;
+  Progressive := False;
   Position := 2;
   while True do
   begin
@@ -71,6 +79,9 @@ begin
     if Size < 2 then
       Exit;
     Position := Position + 2 + Size;
+    { i segmenti delle dimensioni che annunciano un JPEG progressivo: FF C2, C6, CA, CE }
+    if (Marker = 194) or (Marker = 198) or (Marker = 202) or (Marker = 206) then
+      Progressive := True;
     if Marker = 218 then
       Break;
   end;
@@ -79,6 +90,60 @@ begin
     if (Data[Position] = 255) and (Data[Position + 1] = 217) then
       Exit(True);
     Position := Position + 1;
+  end;
+end;
+
+{ Un JPEG decodificato già ridotto: le misure del file divise per Denominator (2, 4 o 8),
+  arrotondate in su. TurboJPEG scrive i punti nella forma di un BMP a 24 bit, che libgd apre.
+  nil se non riesce (anche un JPEG in quadricromia: TurboJPEG non lo converte). }
+function ReducedJpeg(const Data: string; Denominator: Int; var Width, Height: Int): Pointer;
+var
+  Handle, Buffer: Pointer;
+  Header: array[0..53] of UInt8;
+  ReducedWidth, ReducedHeight, Pitch, Total, Index: Int;
+begin
+  Result := nil;
+  ReducedWidth := (Width + Denominator - 1) div Denominator;
+  ReducedHeight := (Height + Denominator - 1) div Denominator;
+  { ogni riga di un BMP occupa un multiplo di quattro byte }
+  Pitch := ((ReducedWidth * 3 + 3) div 4) * 4;
+  Total := 54 + Pitch * ReducedHeight;
+  Handle := tjInitDecompress();
+  if Handle = nil then
+    Exit;
+  Buffer := c_malloc(UInt64(Total));
+  if Buffer <> nil then
+  begin
+    { intestazione di un BMP: «BM», lunghezza, inizio dei punti (54), poi 40 byte con misure, un
+      piano, 24 bit per punto, nessuna compressione }
+    for Index := 0 to 53 do
+      Header[Index] := 0;
+    Header[0] := 66;
+    Header[1] := 77;
+    Header[2] := Total and 255;
+    Header[3] := (Total shr 8) and 255;
+    Header[4] := (Total shr 16) and 255;
+    Header[5] := (Total shr 24) and 255;
+    Header[10] := 54;
+    Header[14] := 40;
+    Header[18] := ReducedWidth and 255;
+    Header[19] := (ReducedWidth shr 8) and 255;
+    Header[22] := ReducedHeight and 255;
+    Header[23] := (ReducedHeight shr 8) and 255;
+    Header[26] := 1;
+    Header[28] := 24;
+    c_memcpy(Buffer, @Header[0], 54);
+    { Pointer(Data), non @Data[0]: vedi pspupload.pas }
+    if tjDecompress2(Handle, Pointer(Data), UInt64(Length(Data)), Pointer(UInt64(Buffer) + 54), Int32(ReducedWidth),
+        Int32(Pitch), Int32(ReducedHeight), TJPF_BGR, TJFLAG_BOTTOMUP) = 0 then
+      Result := gdImageCreateFromBmpPtr(Int32(Total), Buffer);
+    c_free(Buffer);
+  end;
+  tjDestroy(Handle);
+  if Result <> nil then
+  begin
+    Width := ReducedWidth;
+    Height := ReducedHeight;
   end;
 end;
 
@@ -181,11 +246,11 @@ function PspImageResize(const Data, TargetKind: string; MaxWidth, MaxHeight: Int
 var
   Kind: string;
   Width, Height, Orientation, ShownWidth, ShownHeight, TargetWidth, TargetHeight, Swap, DecodedWidth, DecodedHeight,
-    FinalWidth, FinalHeight: Int;
+    FinalWidth, FinalHeight, Denominator: Int;
   Pixels: Int64;
   Source, Image, Bytes: Pointer;
   Size: array[0..0] of Int32;
-  Opaque: Boolean;
+  Opaque, Progressive: Boolean;
 begin
   Result := False;
   Output := '';
@@ -197,12 +262,17 @@ begin
   if not PspImageInfoOfBytes(Data, Kind, Width, Height, Orientation) then
     Exit;
   Pixels := Int64(Width) * Int64(Height);
-  if (Kind = 'image/jpeg') and (Pixels > PspImageMaxJpegPixels) then
+  if (Kind = 'image/jpeg') and (Pixels > PspImageMaxSourcePixels) then
     Exit;
   if (Kind <> 'image/jpeg') and (Pixels > PspImageMaxDecodedPixels) then
     Exit;
-  if (Kind = 'image/jpeg') and not JpegIsWhole(Data) then
-    Exit;
+  if Kind = 'image/jpeg' then
+  begin
+    if not JpegIsWhole(Data, Progressive) then
+      Exit;
+    if Progressive and (Pixels > PspImageMaxProgressivePixels) then
+      Exit;
+  end;
   { le dimensioni finali, calcolate su come l'immagine si vede }
   if Orientation >= 5 then
   begin
@@ -257,9 +327,22 @@ begin
     TargetWidth := TargetHeight;
     TargetHeight := Swap;
   end;
-  { Pointer(Data), non @Data[0]: vedi pspupload.pas }
+  Source := nil;
   if Kind = 'image/jpeg' then
-    Source := gdImageCreateFromJpegPtr(Int32(Length(Data)), Pointer(Data))
+  begin
+    { la riduzione più forte che resta sopra le misure finali, e quella che serve perché in memoria
+      non entri mai l'immagine intera }
+    Denominator := 8;
+    while (Denominator > 1) and ((Width div Denominator < TargetWidth) or (Height div Denominator < TargetHeight)) do
+      Denominator := Denominator div 2;
+    while (Denominator < 8) and (Int64(Width div Denominator) * Int64(Height div Denominator) > PspImageMaxDecodedPixels) do
+      Denominator := Denominator * 2;
+    if Denominator > 1 then
+      Source := ReducedJpeg(Data, Denominator, Width, Height);
+    { intero, o ciò che TurboJPEG non converte (quadricromia): libgd, se l'immagine intera ci sta }
+    if (Source = nil) and (Pixels <= PspImageMaxDecodedPixels) then
+      Source := gdImageCreateFromJpegPtr(Int32(Length(Data)), Pointer(Data));
+  end
   else if Kind = 'image/png' then
     Source := gdImageCreateFromPngPtr(Int32(Length(Data)), Pointer(Data))
   else if Kind = 'image/gif' then
@@ -268,7 +351,7 @@ begin
     Source := gdImageCreateFromWebpPtr(Int32(Length(Data)), Pointer(Data));
   if Source = nil then
     Exit;
-  { ciò che libgd ha decodificato deve avere le misure lette dall'intestazione }
+  { ciò che è stato decodificato deve avere le misure lette dall'intestazione (o quelle ridotte) }
   SizeOfGdImage(Source, DecodedWidth, DecodedHeight);
   if (DecodedWidth <> Width) or (DecodedHeight <> Height) then
   begin

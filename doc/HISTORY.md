@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Blaise: i JPEG grandi si decodificano già ridotti (TurboJPEG)
+
+- Segnalato da un agente a lato: con libgd il tetto dei JPEG era 24 milioni di punti, nella versione
+  per Free Pascal 50; i telefoni recenti scattano a 48–50. Utente: **«fare come fa Free Pascal»**.
+- Stessa regola di `src/pspimage.pas`: la riduzione più forte (1/8, 1/4, 1/2) che resta sopra le
+  misure finali, e quella che serve perché in memoria non entrino più di 8 milioni di punti. Tetti
+  ora uguali: 50 milioni di punti, 8 milioni per un JPEG progressivo.
+- Libreria: **TurboJPEG** (`libturbojpeg.so.0`), non libjpeg. libjpeg su un file rotto chiama una
+  funzione che deve uscire con `longjmp`, impossibile da Blaise (il programma cadrebbe), e la sua
+  struttura cambia fra le versioni 62 e 8; TurboJPEG ha funzioni semplici che danno un codice
+  d'errore. I punti arrivano nella forma di un BMP a 24 bit, che libgd apre (`ReducedJpeg`).
+- Conseguenza: una terza libreria chiesta all'avvio (pacchetti `turbojpeg`, `libturbojpeg`); qui
+  non era installata e non c'è root: provata scompattata in `~/.cache/psp/turbojpeg`.
+- Quadricromia (CMYK): TurboJPEG non la converte; la apre libgd se l'immagine intera sta negli 8
+  milioni di punti, altrimenti «falso» (la versione per Free Pascal la accetta sempre).
+- Misure: foto da 49,9 milioni di punti ridotta in 0,7 s; picco del server con quattro insieme
+  179 MB (Free Pascal 102 MB). Immagini nuove in `tests/immagini`: `grande.jpg`,
+  `progressiva-grande.jpg`, `cmyk.jpg`. Blaise 151 test; confronto con 78 file ridotti, scarto
+  massimo fra i punti 0,3% (decodificando ridotto come là, è sceso).
+
 ## 2026-12-09 — Blaise: riduzione delle immagini con libgd
 
 - Utente: «Se possibile prendi librerie esistenti e adatta. Creare da zero è molto costoso». Scelta

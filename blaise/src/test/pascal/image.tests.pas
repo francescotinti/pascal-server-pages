@@ -23,6 +23,7 @@ type
     procedure CropsToTheProportionAsked;
     procedure TurnsThePhotoUpright;
     procedure KeepsTransparencyOnlyWhereThereIsSome;
+    procedure APhonePhotoIsDecodedAlreadyReduced;
     procedure RefusesWhatIsNotAWholeImage;
     procedure GivesTheSameFileEveryTime;
   end;
@@ -181,6 +182,28 @@ begin
   gdImageDestroy(Decoded);
   AssertTrue('parte trasparente: atteso bianco', ((Corner shr 16) and 255 > 240) and ((Corner shr 8) and 255 > 240)
     and (Corner and 255 > 240));
+end;
+
+{ Un JPEG grande si decodifica già ridotto (TurboJPEG), come nella versione per Free Pascal: una
+  foto da 50 milioni di punti passa senza occupare la memoria dell'immagine intera. }
+procedure TImageTests.APhonePhotoIsDecodedAlreadyReduced;
+var
+  Output: string;
+begin
+  { 8160x6120 }
+  AssertEquals('image/jpeg 1600x1200', Measured(Reduced('grande.jpg', 'image/jpeg', 1600, 1600, False)));
+  AssertEquals('image/png 200x300', Measured(Reduced('grande.jpg', 'image/png', 200, 300, True)));
+  AssertEquals('rosso blu', Corners(Reduced('grande.jpg', 'image/jpeg', 320, 320, False)));
+  { chiesta quasi intera: in memoria ne entra un quarto per lato, e non si ingrandisce (come là) }
+  AssertEquals('image/jpeg 2040x1530', Measured(Reduced('grande.jpg', 'image/jpeg', 8000, 8000, False)));
+  { la riduzione a metà di una foto piccola dà lo stesso verso e le stesse misure }
+  AssertEquals('rosso blu', Corners(Reduced('dritta.jpg', 'image/jpeg', 200, 200, False)));
+  AssertEquals('rosso blu', TurnedCorners(Reduced('girata.jpg', 'image/jpeg', 60, 60, False)));
+  { progressiva e oltre 8 milioni di punti: il decodificatore la terrebbe tutta in memoria }
+  AssertFalse(PspImageResize(Image('progressiva-grande.jpg'), 'image/jpeg', 300, 300, False, Output));
+  { quadricromia: TurboJPEG non la converte, la apre libgd }
+  AssertEquals('image/jpeg 200x133', Measured(Reduced('cmyk.jpg', 'image/jpeg', 200, 200, False)));
+  AssertEquals('rosso blu', Corners(Reduced('cmyk.jpg', 'image/png', 200, 200, False)));
 end;
 
 procedure TImageTests.RefusesWhatIsNotAWholeImage;

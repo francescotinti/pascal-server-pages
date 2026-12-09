@@ -168,7 +168,8 @@ fi
 # Pascal, qui libgd), perciò dei file ridotti si confrontano tipo, misure, trasparenza e punti ----
 for caso in "dritta.jpg 200 200" "girata.jpg 200 200" "girata.jpg 100 300" "trasparente.png 150 150" \
     "tavolozza.gif 90 120" "perdita.webp 1000 1000" "trasparente.webp 64 64" "senza-perdita.webp 7 300" \
-    "animata.webp 100 100" "grigia.jpg 480 320" "progressiva.jpg 1 1"; do
+    "animata.webp 100 100" "grigia.jpg 480 320" "progressiva.jpg 1 1" \
+    "grande.jpg 1600 1600" "grande.jpg 200 300" "progressiva-grande.jpg 300 300" "cmyk.jpg 200 200"; do
   set -- $caso
   confronta "immagini.psp?base=${1%.*}$2&larga=$2&alta=$3" -F "foto=@$IMMAGINI/$1"
 done

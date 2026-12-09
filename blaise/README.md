@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 150 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 151 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -43,7 +43,7 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `pspmultipart.pas` | i moduli `multipart/form-data` (campi e file, nell'ordine d'invio) | 14 con le due qui sotto |
 | `pspupload.pas` | la cartella dei file caricati: nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione | |
 | `pspimageinfo.pas` | tipo di un file dalla firma, misure di un'immagine dall'intestazione (JPEG, PNG, GIF, WebP) | |
-| `pspgd.pas`, `pspimage.pas` | il collegamento a `libgd`; riduzione e taglio delle immagini caricate | 6, più una nell'interprete |
+| `pspgd.pas`, `pspimage.pas` | il collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate | 7, più una nell'interprete |
 | `psppaths.pas` | percorso chiesto → file da servire, con i divieti (portata) | 8 |
 | `psppassword.pas` | impronte delle parole d'ordine, token (portata: impronte intercambiabili) | 6 |
 | `pspratelimit.pas` | limite ai tentativi (portata) | 5 |
@@ -188,17 +188,27 @@ dalla radice** delle pagine (creato se manca), come nella versione per Free Pasc
 `Request.SaveImage`, `SaveImageCropped`, `Server.ResizeUpload` e `ResizeUploadCropped` fanno ciò che
 fanno nella versione per Free Pascal, con gli stessi controlli e gli stessi messaggi. Blaise non ha
 codificatori JPEG o PNG: li dà **libgd** (`pspgd.pas`), che legge JPEG, PNG, GIF e WebP dalla memoria.
+Un JPEG grande lo decodifica **TurboJPEG** già ridotto (a metà, un quarto, un ottavo), con la regola
+della versione per Free Pascal: libgd lo aprirebbe intero, 4 byte per punto.
 
-- Il programma chiede `libgd.so.3` (pacchetti `gd` su Fedora, `libgd3` su Debian e Ubuntu): senza,
-  `pspd` non parte. Per compilare serve il pacchetto di sviluppo (`gd-devel`, `libgd-dev`);
-  `build.sh` fallisce se il programma chiede il nome senza versione, come per SQLite.
+- Il programma chiede `libgd.so.3` e `libturbojpeg.so.0` (pacchetti `gd` e `turbojpeg` su Fedora,
+  `libgd3` e `libturbojpeg` su Debian e Ubuntu): senza, `pspd` non parte. Per compilare servono i
+  pacchetti di sviluppo (`gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`);
+  `build.sh` fallisce se il programma chiede un nome senza versione, come per SQLite.
+- Perché TurboJPEG e non libjpeg, che libgd porta già con sé: libjpeg su un file rotto chiama una
+  funzione che deve uscire con `longjmp` (da Blaise il programma cadrebbe) e la sua struttura
+  cambia da una versione all'altra; TurboJPEG dà un codice d'errore.
 - Misure finali, taglio e orientamento (EXIF) sono calcolati qui con le stesse righe di
   `src/pspimage.pas`: i due server danno immagini con le stesse misure, lo stesso verso, lo stesso
   taglio e la stessa trasparenza. **I byte no**: decodifica, ricampionamento e scrittura sono di
   libgd. `confronta.sh` confronta i punti con ImageMagick (scarto medio massimo misurato: 0,4%;
-  tetto 2%).
-- Tetti: 24 milioni di punti per un JPEG (96 MB durante la riduzione; la versione per Free Pascal
-  arriva a 50 perché decodifica già ridotto), 8 milioni per gli altri formati. Oltre: «falso».
+  tetto 2%; decodificando i JPEG già ridotti come là, lo scarto misurato è 0,3%).
+- Tetti, gli stessi della versione per Free Pascal: 50 milioni di punti per un JPEG (in memoria ne
+  entrano al più 8 milioni), 8 milioni per un JPEG progressivo e per gli altri formati. Oltre: «falso».
+- Un JPEG in quadricromia (CMYK) passa solo se intero sta negli 8 milioni di punti: TurboJPEG non lo
+  converte e lo apre libgd. La versione per Free Pascal lo accetta fino a 50 milioni.
+- Foto da 50 milioni di punti: 0,7 secondi; con quattro insieme il server arriva a 179 MB (la
+  versione per Free Pascal a 102 MB).
 - Un JPEG troncato, che libgd aprirebbe col fondo grigio, è rifiutato; un WebP animato anche.
 - La trasparenza di libgd ha 7 bit: un PNG semitrasparente perde un bit di precisione.
 - Memoria: sale finché ogni thread del server ha fatto la sua prima riduzione, poi resta ferma

@@ -1,5 +1,5 @@
-{ Il collegamento a libgd (pacchetti gd, libgd3): le poche funzioni che servono a leggere
-  un'immagine dalla memoria, ridurla e riscriverla. Il compilatore aggiunge la libreria al
+{ Il collegamento a libgd (pacchetti gd, libgd3) e a TurboJPEG (turbojpeg, libturbojpeg0): le poche
+  funzioni che servono a leggere un'immagine dalla memoria, ridurla e riscriverla. Il compilatore aggiunge la libreria al
   programma da solo (external 'gd'). Un'immagine è un puntatore che solo libgd sa leggere: va
   sempre restituita con gdImageDestroy, e la memoria di un file scritto con gdFree. }
 unit pspgd;
@@ -10,6 +10,8 @@ interface
 function gdImageCreateFromJpegPtr(Size: Int32; Data: Pointer): Pointer; external 'gd' name 'gdImageCreateFromJpegPtr';
 function gdImageCreateFromPngPtr(Size: Int32; Data: Pointer): Pointer; external 'gd' name 'gdImageCreateFromPngPtr';
 function gdImageCreateFromGifPtr(Size: Int32; Data: Pointer): Pointer; external 'gd' name 'gdImageCreateFromGifPtr';
+{ Un BMP a 24 bit non compresso: è la forma in cui TurboJPEG ci consegna i punti. }
+function gdImageCreateFromBmpPtr(Size: Int32; Data: Pointer): Pointer; external 'gd' name 'gdImageCreateFromBmpPtr';
 function gdImageCreateFromWebpPtr(Size: Int32; Data: Pointer): Pointer; external 'gd' name 'gdImageCreateFromWebpPtr';
 { Un'immagine nuova, a colori pieni con trasparenza; nil se non c'è memoria. }
 function gdImageCreateTrueColor(Width, Height: Int32): Pointer; external 'gd' name 'gdImageCreateTrueColor';
@@ -34,6 +36,22 @@ function gdImagePngPtr(Image: Pointer; Size: Pointer): Pointer; external 'gd' na
 procedure gdFree(Memory: Pointer); external 'gd' name 'gdFree';
 { Chi riceve i messaggi d'errore di libgd (di suo li scrive sull'uscita degli errori). }
 procedure gdSetErrorMethod(Handler: Pointer); external 'gd' name 'gdSetErrorMethod';
+
+{ TurboJPEG: decodifica un JPEG già ridotto (a metà, un quarto, un ottavo), senza tenere mai in
+  memoria l'immagine intera; libgd non lo sa fare. Si usano le funzioni della versione 1.4, che ci
+  sono in tutte le successive. Ogni funzione dà 0 se riesce. }
+function tjInitDecompress(): Pointer; external 'turbojpeg' name 'tjInitDecompress';
+function tjDestroy(Handle: Pointer): Int32; external 'turbojpeg' name 'tjDestroy';
+{ I punti del JPEG in Target, che deve avere Pitch × Height byte. Width e Height sono le misure
+  ridotte: quelle del file divise per 1, 2, 4 o 8, arrotondate in su. }
+function tjDecompress2(Handle, Data: Pointer; Size: UInt64; Target: Pointer; Width, Pitch, Height, PixelFormat,
+  Flags: Int32): Int32; external 'turbojpeg' name 'tjDecompress2';
+
+const
+  { tre byte per punto: blu, verde, rosso, come in un BMP }
+  TJPF_BGR = 1;
+  { dall'ultima riga alla prima, come in un BMP }
+  TJFLAG_BOTTOMUP = 2;
 
 implementation
 

@@ -12,17 +12,14 @@ cd "$HERE"
 export LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}"
 "$TOOLS/pasbuild/bin/pasbuild" "${1:-test}" --compiler "$TOOLS/blaise/src/compiler/target/blaise"
 for programma in target/pspd target/TestRunner; do
-  if [ -f "$programma" ] && command -v readelf > /dev/null \
-     && readelf -d "$programma" | grep -q 'libsqlite3\.so\]'; then
-    echo "ERRORE: $programma chiede libsqlite3.so senza versione: manca il pacchetto di sviluppo di SQLite" \
-         "(sqlite-devel, libsqlite3-dev) o sta in una cartella che build.sh non conosce (LIBRARY_PATH)" >&2
-    exit 1
-  fi
-  # lo stesso per libgd (la riduzione delle immagini): il nome vero è libgd.so.3
-  if [ -f "$programma" ] && command -v readelf > /dev/null \
-     && readelf -d "$programma" | grep -q 'libgd\.so\]'; then
-    echo "ERRORE: $programma chiede libgd.so senza versione: manca il pacchetto di sviluppo di libgd" \
-         "(gd-devel, libgd-dev) o sta in una cartella che build.sh non conosce (LIBRARY_PATH)" >&2
-    exit 1
-  fi
+  [ -f "$programma" ] && command -v readelf > /dev/null || continue
+  # sqlite3: i dati; gd e turbojpeg: la riduzione delle immagini. I nomi veri hanno la versione
+  # (libsqlite3.so.0, libgd.so.3, libturbojpeg.so.0)
+  for libreria in sqlite3:sqlite-devel,libsqlite3-dev gd:gd-devel,libgd-dev turbojpeg:turbojpeg-devel,libturbojpeg0-dev; do
+    if readelf -d "$programma" | grep -q "lib${libreria%%:*}\\.so\\]"; then
+      echo "ERRORE: $programma chiede lib${libreria%%:*}.so senza versione: manca il pacchetto di sviluppo" \
+           "(${libreria#*:}) o sta in una cartella che build.sh non conosce (LIBRARY_PATH)" >&2
+      exit 1
+    fi
+  done
 done

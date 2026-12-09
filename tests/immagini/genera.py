@@ -28,3 +28,9 @@ salva('trasparente.webp', trasparente, quality=80)
 salva('tavolozza.gif', foto(200, 150))
 animata = [foto(64, 48), foto(64, 48).rotate(180)]
 animata[0].save(os.path.join(qui, 'animata.webp'), save_all=True, append_images=animata[1:], duration=200)
+# la foto di un telefono recente: 49,9 milioni di punti, da decodificare già ridotta
+salva('grande.jpg', foto(8160, 6120), quality=60)
+# progressiva e sopra gli 8 milioni di punti: rifiutata (il decodificatore la terrebbe tutta in memoria)
+salva('progressiva-grande.jpg', foto(3000, 2700), quality=60, progressive=True)
+# quadricromia, come la scrive un programma di grafica
+salva('cmyk.jpg', foto(480, 320).convert('CMYK'), quality=85)
