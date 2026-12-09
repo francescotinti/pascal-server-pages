@@ -9,7 +9,7 @@ uses
     l'intero pezzo di heap del thread che l'ha allocato (misurato: 128 KB per sessione). }
   {$ifdef unix}cmem, cthreads,{$endif}
   pspmemlimit, SysUtils, Classes, sockets, ssockets, base64, pspmail, {$ifdef unix}BaseUnix,{$endif} fpcunit, testregistry, consoletestrunner, psptranslate, pspengine,
-  psppaths, pspserve, pspdb, pspbean, pspform, psptable, pspjson, pspdao, psppassword, pspimage, FPImage, FPReadJPEG, FPReadPNG, fpjson, TypInfo, Contnrs;
+  psppaths, pspserve, pspdb, pspbean, pspform, psptable, pspjson, pspdao, psppassword, pspimage, pspmultipart, FPImage, FPReadJPEG, FPReadPNG, fpjson, TypInfo, Contnrs;
 
 type
   TTranslateTest = class(TTestCase)
@@ -121,6 +121,8 @@ type
     procedure ServerOptionsAreValidated;
     procedure UploadIsDescribedAndSaved;
     procedure UploadNamesAreConfined;
+    procedure MultipartPartsInTheOrderSent;
+    procedure UploadKeptInMemory;
     procedure DbInsertAndSelect;
     procedure DbValuesAreNeverSql;
     procedure DbTransactions;
@@ -1762,6 +1764,91 @@ begin
   {$endif}
   AssertEquals('0', Render('<%= Request.FileCount %>'));
   ExpectError('<%= Request.FileName(1) %>', pekRuntime, -1, -1);
+end;
+
+{ Il corpo di un modulo con file, riletto: parti nell'ordine d'invio, file vuoti compresi, e un
+  corpo non intero riconosciuto (il server risponde 400). }
+procedure TEngineTest.MultipartPartsInTheOrderSent;
+const
+  Line = #13#10;
+  Kind = 'multipart/form-data; boundary=XYZ';
+var
+  Parts: TPspParts;
+  Body: string;
+
+  function DataOf(Index: Integer): string;
+  begin
+    Result := Copy(Body, Parts[Index].DataStart, Parts[Index].DataLength);
+  end;
+
+begin
+  Body := '--XYZ' + Line + 'Content-Disposition: form-data; name="allegato"; filename="a b.txt"' + Line +
+    'Content-Type: text/plain' + Line + Line + 'primo' + Line +
+    '--XYZ' + Line + 'Content-Disposition: form-data; name="vuoto"; filename="vuoto.bin"' + Line + Line + Line +
+    '--XYZ' + Line + 'content-disposition: form-data; name=testo' + Line + Line + 'uno' + Line + '--XY' + Line + Line +
+    '--XYZ' + Line + 'Content-Type: text/plain' + Line + Line + 'orfano' + Line +
+    '--XYZ--' + Line;
+  Parts := PspMultipartParts(Kind, Body);
+  AssertEquals(4, Length(Parts));
+  AssertEquals('allegato|a b.txt|text/plain|primo',
+    Parts[0].Name + '|' + Parts[0].FileName + '|' + Parts[0].ContentType + '|' + DataOf(0));
+  AssertEquals('vuoto|vuoto.bin|0', Parts[1].Name + '|' + Parts[1].FileName + '|' + IntToStr(Parts[1].DataLength));
+  { nel contenuto conta solo il confine intero }
+  AssertEquals('testo||uno' + Line + '--XY' + Line, Parts[2].Name + '|' + Parts[2].FileName + '|' + DataOf(2));
+  AssertEquals('DummyFileItem3|orfano', Parts[3].Name + '|' + DataOf(3));
+  AssertTrue(PspIsMultipart('Multipart/Form-Data; boundary=x'));
+  AssertFalse(PspIsMultipart('application/x-www-form-urlencoded'));
+  AssertEquals('un confine', PspMultipartBoundary('multipart/form-data; BOUNDARY="un confine"; charset=utf-8'));
+  AssertEquals('a=b', PspMultipartBoundary('multipart/form-data; charset=utf-8; boundary=a=b ; altro=1'));
+  AssertEquals('', PspMultipartBoundary('multipart/form-data'));
+  AssertEquals(1, Length(PspMultipartParts('multipart/form-data; boundary=XYZ; charset=utf-8',
+    '--XYZ' + Line + 'Content-Disposition: form-data; name="t"' + Line + Line + 'x' + Line + '--XYZ--')));
+  { non intero: senza chiusura, confine diverso, testo prima del confine, confine non dichiarato }
+  AssertTrue(PspMultipartIsComplete(Kind, Body));
+  AssertTrue(PspMultipartIsComplete(Kind, '--XYZ--' + Line));
+  AssertEquals(0, Length(PspMultipartParts(Kind, '--XYZ--' + Line)));
+  AssertFalse(PspMultipartIsComplete(Kind, Copy(Body, 1, Length(Body) - 9)));
+  AssertEquals(0, Length(PspMultipartParts(Kind, Copy(Body, 1, Length(Body) - 9))));
+  AssertFalse(PspMultipartIsComplete('multipart/form-data; boundary=ABC', Body));
+  AssertFalse(PspMultipartIsComplete(Kind, 'prima' + Line + Body));
+  AssertFalse(PspMultipartIsComplete('multipart/form-data', Body));
+  AssertFalse(PspMultipartIsComplete('multipart/form-data; boundary=', '----'));
+  AssertFalse(PspMultipartIsComplete(Kind, ''));
+end;
+
+{ Un file caricato che non ha un file temporaneo (vuoto, per esempio) vive in memoria e si usa
+  come gli altri. }
+procedure TEngineTest.UploadKeptInMemory;
+var
+  Req: TPspRequest;
+  Resp: TPspResponse;
+  Photo: string;
+begin
+  ForceDirectories(FDir + '/caricati');
+  FEngine.UploadDir := FDir + '/caricati';
+  Photo := ReadWholeFile('tests/immagini/girata.jpg');
+  AssertTrue('tests/immagini/girata.jpg non si legge', Photo <> '');
+  Req := TPspRequest.Create;
+  Resp := TPspResponse.Create;
+  try
+    Req.AddUploadData('a', 'vuoto.bin', 'application/octet-stream', '');
+    Req.AddUploadData('b', 'foto.jpg', 'image/jpeg', Photo);
+    FEngine.RenderSource(
+      '<%= Request.FileCount %>|<%= Request.FileSize(1) %>|[<%= Request.FileKind(1) %>]|<%= Request.FileImageWidth(1) %>|' +
+      '<%= Request.SaveFile(1, ''vuoto.bin'') %>|<%= Request.SaveFile(1, ''vuoto.bin'') %>|<%= Request.SaveImage(1, ''vuota.jpg'', 10, 10) %>|' +
+      '<%= Request.FileSize(2) %>|<%= Request.FileKind(2) %>|<%= Request.FileImageWidth(2) %>x<%= Request.FileImageHeight(2) %>|' +
+      '<%= Request.SaveFile(2, ''foto.jpg'') %>|<%= Request.SaveImage(2, ''piccola.jpg'', 100, 100) %>|' +
+      '<%= Server.UploadImageWidth(''piccola.jpg'') %>x<%= Server.UploadImageHeight(''piccola.jpg'') %>',
+      'test.psp', Req, Resp);
+    AssertEquals('2|0|[]|0|True|False|False|' + IntToStr(Length(Photo)) + '|image/jpeg|320x480|True|True|67x100', Resp.Body);
+  finally
+    Req.Free;
+    Resp.Free;
+  end;
+  AssertTrue(FileExists(FDir + '/caricati/vuoto.bin'));
+  AssertEquals('', ReadWholeFile(FDir + '/caricati/vuoto.bin'));
+  AssertFalse('un''immagine non leggibile non lascia file', FileExists(FDir + '/caricati/vuota.jpg'));
+  AssertTrue(ReadWholeFile(FDir + '/caricati/foto.jpg') = Photo);
 end;
 
 procedure TEngineTest.UploadNamesAreConfined;

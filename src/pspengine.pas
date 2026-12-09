@@ -31,6 +31,9 @@ type
   TPspUpload = record
     FieldName, FileName, ContentType, TempPath: string;
     Size: Int64;
+    { un file senza file temporaneo (vuoto, o che fcl-web ha scartato): il contenuto sta qui }
+    InMemory: Boolean;
+    Data: string;
   end;
 
   { Ciò che la pagina può leggere della richiesta. Le liste sono nome=valore. }
@@ -41,6 +44,7 @@ type
     HeaderLookup: TPspHeaderLookup;
     Uploads: array of TPspUpload;
     procedure AddUpload(const AFieldName, AFileName, AContentType, ATempPath: string; ASize: Int64);
+    procedure AddUploadData(const AFieldName, AFileName, AContentType, AData: string);
     constructor Create;
     destructor Destroy; override;
     function Header(const Name: string): string;
@@ -310,6 +314,15 @@ begin
   Uploads[N].ContentType := AContentType;
   Uploads[N].TempPath := ATempPath;
   Uploads[N].Size := ASize;
+  Uploads[N].InMemory := False;
+  Uploads[N].Data := '';
+end;
+
+procedure TPspRequest.AddUploadData(const AFieldName, AFileName, AContentType, AData: string);
+begin
+  AddUpload(AFieldName, AFileName, AContentType, '', Length(AData));
+  Uploads[High(Uploads)].InMemory := True;
+  Uploads[High(Uploads)].Data := AData;
 end;
 
 function TPspRequest.Header(const Name: string): string;
@@ -1478,35 +1491,52 @@ end;
   'image/webp', 'application/pdf', 'application/zip'; '' per tutto il resto. FileType invece è
   ciò che ha dichiarato il browser, cioè chi carica. }
 function TScriptRequest.FileKind(Index: Integer): string;
+var
+  Upload: TPspUpload;
 begin
-  Result := PspFileKind(UploadAt(Ctx, Index).TempPath);
+  Upload := UploadAt(Ctx, Index);
+  if Upload.InMemory then
+    Result := PspDataKind(Upload.Data)
+  else
+    Result := PspFileKind(Upload.TempPath);
 end;
 
 { Le dimensioni dell'immagine come si vede, lette dall'intestazione; 0 se non è un'immagine. }
 function TScriptRequest.FileImageWidth(Index: Integer): Integer;
 var
   Height: Integer;
+  Upload: TPspUpload;
 begin
-  PspImageSize(UploadAt(Ctx, Index).TempPath, Result, Height);
+  Upload := UploadAt(Ctx, Index);
+  if Upload.InMemory then
+    PspDataImageSize(Upload.Data, Result, Height)
+  else
+    PspImageSize(Upload.TempPath, Result, Height);
 end;
 
 function TScriptRequest.FileImageHeight(Index: Integer): Integer;
 var
   Width: Integer;
+  Upload: TPspUpload;
 begin
-  PspImageSize(UploadAt(Ctx, Index).TempPath, Width, Result);
+  Upload := UploadAt(Ctx, Index);
+  if Upload.InMemory then
+    PspDataImageSize(Upload.Data, Width, Result)
+  else
+    PspImageSize(Upload.TempPath, Width, Result);
 end;
 
 { Riduce l'immagine in SourcePath e la scrive nella cartella degli upload col nome Name, come JPEG
   o PNG secondo l'estensione. Falso se il nome esiste già o se l'immagine non si legge o è troppo
   grande: in quel caso non resta nessun file. Who è il nome della funzione, per gli errori. }
 function WriteImage(Ctx: TRunContext; const SourcePath, Name: string; MaxWidth, MaxHeight: Integer;
-  Crop: Boolean; const Who: string): Boolean;
+  Crop: Boolean; const Who: string; FromData: Boolean = False; const SourceData: string = ''): Boolean;
 {$ifdef unix}
 var
   Destination, Extension, Kind: string;
   Handle: cint;
   Output: THandleStream;
+  Memory: TStringStream;
 begin
   if Ctx.UploadDir = '' then
     raise Exception.Create(Who + ': il server non ha una cartella per i file caricati');
@@ -1534,7 +1564,18 @@ begin
   Output := THandleStream.Create(Handle);
   try
     try
-      PspImageResize(SourcePath, Output, Kind, MaxWidth, MaxHeight, Crop);
+      if FromData then
+      begin
+        { un file caricato che non ha un file temporaneo: si legge dalla memoria }
+        Memory := TStringStream.Create(SourceData);
+        try
+          PspImageResizeStream(Memory, Output, Kind, MaxWidth, MaxHeight, Crop);
+        finally
+          Memory.Free;
+        end;
+      end
+      else
+        PspImageResize(SourcePath, Output, Kind, MaxWidth, MaxHeight, Crop);
       Result := True;
     except
       on EPspImage do
@@ -1560,13 +1601,21 @@ end;
   l'immagine non si legge o è troppo grande. Si può chiamare più volte sullo stesso file, per
   le diverse misure. SaveImageCropped dà proprio quella proporzione, tagliando al centro. }
 function TScriptRequest.SaveImage(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+var
+  Upload: TPspUpload;
 begin
-  Result := WriteImage(Ctx, UploadAt(Ctx, Index).TempPath, Name, MaxWidth, MaxHeight, False, 'Request.SaveImage');
+  Upload := UploadAt(Ctx, Index);
+  Result := WriteImage(Ctx, Upload.TempPath, Name, MaxWidth, MaxHeight, False, 'Request.SaveImage',
+    Upload.InMemory, Upload.Data);
 end;
 
 function TScriptRequest.SaveImageCropped(Index: Integer; const Name: string; MaxWidth, MaxHeight: Integer): Boolean;
+var
+  Upload: TPspUpload;
 begin
-  Result := WriteImage(Ctx, UploadAt(Ctx, Index).TempPath, Name, MaxWidth, MaxHeight, True, 'Request.SaveImageCropped');
+  Upload := UploadAt(Ctx, Index);
+  Result := WriteImage(Ctx, Upload.TempPath, Name, MaxWidth, MaxHeight, True, 'Request.SaveImageCropped',
+    Upload.InMemory, Upload.Data);
 end;
 
 function TScriptRequest.SaveFile(Index: Integer; const Name: string): Boolean;
@@ -1585,6 +1634,25 @@ begin
   if not ValidUploadName(Name) then
     raise Exception.Create('Request.SaveFile: nome di file non ammesso');
   Dest := Ctx.UploadDir + '/' + Name;
+  if U.InMemory then
+  begin
+    { un file senza file temporaneo (vuoto, per esempio): il contenuto è in memoria }
+    Dst := fpOpen(Dest, O_WRONLY or O_CREAT or O_EXCL, &640);
+    if Dst < 0 then
+    begin
+      if fpGetErrno = ESysEEXIST then
+        Exit(False);
+      raise Exception.Create('Request.SaveFile: impossibile creare il file');
+    end;
+    Ok := (U.Data = '') or (fpWrite(Dst, U.Data[1], Length(U.Data)) = Length(U.Data));
+    fpClose(Dst);
+    if not Ok then
+    begin
+      fpUnlink(Dest);
+      raise Exception.Create('Request.SaveFile: scrittura non riuscita');
+    end;
+    Exit(True);
+  end;
   Src := fpOpen(U.TempPath, O_RDONLY);
   if Src < 0 then
     raise Exception.Create('Request.SaveFile: file caricato non più disponibile');

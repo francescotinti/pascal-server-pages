@@ -41,6 +41,7 @@ l'indirizzo del sito dalla richiesta.
 - `src/pspfcgi.pas` — lo stesso via FastCGI (127.0.0.1, porta 9000). Una richiesta alla volta.
 - `src/pspbean.pas`, `pspdmain.pas`, `pspfcgimain.pas` — oggetti Pascal del sito nelle pagine, controller,
   intercettori e corpo dei due server come procedure: vedi `OGGETTI.md`.
+- `src/pspmultipart.pas` — le parti di un modulo con file, rilette dal corpo (ordine, file vuoti, completezza).
 - `src/pspimage.pas` — immagini caricate: tipo dalla firma (`Request.FileKind`), misure dall'intestazione
   (`FileImageWidth`, `FileImageHeight`), riduzione e riscrittura (`Request.SaveImage`, `SaveImageCropped`
   col ritaglio al centro), e lo stesso su un file già salvato (`Server.ResizeUpload`,
@@ -116,10 +117,12 @@ si perdono al riavvio). Scadenza 20 minuti dall'ultimo uso, create alla prima sc
 presentato dal client ma sconosciuto al server non viene mai adottato. Al più 10 000 sessioni e 64 KB di
 dati ciascuna; al tetto le sessioni vive restano e la richiesta in più riceve un errore.
 
-**Upload**: fcl-web consegna le parti di un `multipart/form-data` dall'ultima alla prima (il file 1 è l'ultimo
-inviato; di un campo ripetuto `Request.Form` dà l'ultimo valore, in un modulo normale il primo), scarta i file
-di zero byte e, se manca la riga di chiusura del corpo, non legge nulla senza dare errore. L'elenco di
-`Server.UploadName` è in ordine di byte (maiuscole prima), non secondo la lingua del sistema.
+**Upload**: difetti di fcl-web aggirati (`src/pspmultipart.pas`, `FillFromMultipart` in `pspweb.pas`): consegna le
+parti di un `multipart/form-data` dall'ultima alla prima, scarta i file di zero byte o di un solo a capo, prende
+come confine tutto ciò che segue il primo `=` e, se manca la riga di chiusura, non legge nulla senza dirlo. Il
+corpo si rilegge da `ARequest.Content`: campi e file nell'ordine d'invio, i file vuoti sono file (in memoria: non
+hanno un file temporaneo), un corpo non intero riceve 400. L'elenco di `Server.UploadName` è in ordine di byte
+(maiuscole prima), non secondo la lingua del sistema.
 I file di un form `multipart/form-data` si salvano con `Request.SaveFile(i, nome)` nella
 cartella data con `--uploads=CARTELLA`, che deve stare fuori dalla radice. Nomi ristretti a lettere, cifre,
 `.`, `-`, `_` (mai `.psp`/`.inc`, mai punto iniziale); nessuna sovrascrittura. Il nome dato dal client

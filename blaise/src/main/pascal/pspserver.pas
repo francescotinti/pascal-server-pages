@@ -145,8 +145,7 @@ begin
       Request.Query.Add(RouteParams.Names[Index], RouteParams.Values[Index]);
     end;
   PspParseCookies(ARequest.Header('cookie'), Request.Cookies);
-  { un modulo con file (multipart: campi e file) oppure inviato nel modo solito; la scelta e
-    l'ordine sono quelli di fcl-web }
+  { un modulo con file (multipart: campi e file, nell'ordine d'invio) oppure inviato nel modo solito }
   if (ARequest.Body <> '') and PspIsMultipart(ARequest.Header('content-type')) then
     PspParseMultipart(ARequest.Header('content-type'), ARequest.Body, Request.Form, Request.Uploads)
   else if StartsStr('application/x-www-form-urlencoded', LowerCase(ARequest.Header('content-type'))) then
@@ -243,6 +242,14 @@ var
 begin
   Problem := '';
   Response.AddHeader('X-Content-Type-Options', 'nosniff');
+  { un modulo con file dev'essere intero: senza confine o senza la riga di chiusura è una richiesta
+    sbagliata, non un modulo vuoto }
+  if (Request.Body <> '') and PspIsMultipart(Request.Header('content-type'))
+    and not PspMultipartIsComplete(Request.Header('content-type'), Request.Body) then
+  begin
+    SendError(Response, 400, '400 Richiesta non valida', '');
+    Exit;
+  end;
   Kind := PspResolve(FRoot, Request.Path, Full, Mime);
   if Kind = pkStatic then
   begin

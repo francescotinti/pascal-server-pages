@@ -8,7 +8,7 @@ unit pspweb;
 interface
 
 uses
-  SysUtils, Classes, SyncObjs, httpdefs, httpprotocol, psptranslate, pspengine, psppaths, pspbean;
+  SysUtils, Classes, SyncObjs, httpdefs, httpprotocol, psptranslate, pspengine, psppaths, pspbean, pspmultipart;
 
 type
   TPspWebHandler = class
@@ -161,6 +161,41 @@ var
 begin
   for I := 0 to Source.Count - 1 do
     Dest.Add(Source[I]);
+end;
+
+{ Campi e file di un modulo multipart/form-data, nell'ordine d'invio. fcl-web li dà dall'ultimo al
+  primo e scarta i file vuoti (difetto suo: pspmultipart.pas), perciò il corpo si rilegge qui. I
+  file restano nei file temporanei di fcl-web, cancellati a fine richiesta: i suoi Files, letti
+  dall'ultimo, sono nell'ordine d'invio. Una parte-file che non ha lì il suo file (vuota, o di due
+  soli byte, o di misura diversa) si tiene in memoria. }
+procedure FillFromMultipart(ARequest: TRequest; Req: TPspRequest);
+var
+  Parts: TPspParts;
+  Body: string;
+  PartIndex, FileIndex: Integer;
+begin
+  Body := ARequest.Content;
+  Parts := PspMultipartParts(ARequest.ContentType, Body);
+  FileIndex := ARequest.Files.Count - 1;
+  for PartIndex := 0 to High(Parts) do
+    if Parts[PartIndex].FileName = '' then
+      Req.Form.Add(Parts[PartIndex].Name + '=' + Copy(Body, Parts[PartIndex].DataStart, Parts[PartIndex].DataLength))
+    else
+    begin
+      { di un file, fra i campi resta il nome dato dal cliente }
+      Req.Form.Add(Parts[PartIndex].Name + '=' + Parts[PartIndex].FileName);
+      if (FileIndex >= 0) and (Parts[PartIndex].DataLength > 0)
+        and (ARequest.Files[FileIndex].Size = Parts[PartIndex].DataLength)
+        and (ARequest.Files[FileIndex].FileName = Parts[PartIndex].FileName) then
+      begin
+        Req.AddUpload(Parts[PartIndex].Name, Parts[PartIndex].FileName, Parts[PartIndex].ContentType,
+          ARequest.Files[FileIndex].LocalFileName, ARequest.Files[FileIndex].Size);
+        Dec(FileIndex);
+      end
+      else
+        Req.AddUploadData(Parts[PartIndex].Name, Parts[PartIndex].FileName, Parts[PartIndex].ContentType,
+          Copy(Body, Parts[PartIndex].DataStart, Parts[PartIndex].DataLength));
+    end;
 end;
 
 { Data HTTP (sempre GMT, nomi inglesi indipendenti dalla lingua del sistema). }
@@ -409,12 +444,11 @@ begin
           Req.Query.Delete(Req.Query.IndexOfName(RouteParams.Names[I]));
         Req.Query.Add(RouteParams[I]);
       end;
-    CopyFields(ARequest.ContentFields, Req.Form);
+    if (ARequest.Content <> '') and PspIsMultipart(ARequest.ContentType) then
+      FillFromMultipart(ARequest, Req)
+    else
+      CopyFields(ARequest.ContentFields, Req.Form);
     CopyFields(ARequest.CookieFields, Req.Cookies);
-    { i file caricati stanno in file temporanei di fcl-web, cancellati a fine richiesta }
-    for I := 0 to ARequest.Files.Count - 1 do
-      Req.AddUpload(ARequest.Files[I].FieldName, ARequest.Files[I].FileName,
-        ARequest.Files[I].ContentType, ARequest.Files[I].LocalFileName, ARequest.Files[I].Size);
     Resp.StatusCode := BaseCode;
     Resp.StatusText := BaseText;
     if Streaming then
@@ -545,6 +579,11 @@ begin
   if (ARequest.ContentLength > MaxRequestBytes) or
      (ARequest.QueryFields.Count > MaxFields) or (ARequest.ContentFields.Count > MaxFields) then
     SendError(AResponse, 413, '413 Richiesta troppo grande', '')
+  else if (ARequest.Content <> '') and PspIsMultipart(ARequest.ContentType)
+      and not PspMultipartIsComplete(ARequest.ContentType, ARequest.Content) then
+    { un modulo con file dev'essere intero: senza confine o senza la riga di chiusura fcl-web
+      non legge nulla e non lo dice; è una richiesta sbagliata, non un modulo vuoto }
+    SendError(AResponse, 400, '400 Richiesta non valida', '')
   else
     case PspResolve(FRoot, PathInfo, Full, Mime) of
       pkPage:

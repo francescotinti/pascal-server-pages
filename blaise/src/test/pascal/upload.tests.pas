@@ -22,9 +22,9 @@ type
     procedure SetUp; override;
     procedure TearDown; override;
   published
-    procedure FieldsAndFilesComeLastFirst;
-    procedure EmptyFilesAreNotFiles;
-    procedure WithoutTheClosingLineNothingIsRead;
+    procedure FieldsAndFilesComeInTheOrderSent;
+    procedure AnEmptyFileIsStillAFile;
+    procedure IncompleteBodiesAreNotRead;
     procedure BoundaryAndHeaderForms;
     procedure BinaryContentIsKeptByteForByte;
     procedure NamesThatCanBeSaved;
@@ -97,7 +97,7 @@ begin
   Result := PspKindOfBytes(Image(Name)) + ' ' + IntToStr(Width) + 'x' + IntToStr(Height);
 end;
 
-procedure TUploadTests.FieldsAndFilesComeLastFirst;
+procedure TUploadTests.FieldsAndFilesComeInTheOrderSent;
 begin
   Parse('multipart/form-data; boundary=XYZ',
     '--XYZ' + Line + 'Content-Disposition: form-data; name="allegato"; filename="a.txt"' + Line
@@ -107,22 +107,23 @@ begin
     + '--XYZ' + Line + 'Content-Disposition: form-data; name="testo"' + Line + Line + 'uno' + Line
     + '--XYZ' + Line + 'Content-Disposition: form-data; name="testo"' + Line + Line + 'due' + Line
     + '--XYZ--' + Line);
-  { come fcl-web: dall'ultima parte alla prima }
   AssertEquals(2, FFiles.Count);
-  AssertEquals('b.pdf', FFiles[0].FileName);
-  AssertEquals('application/pdf', FFiles[0].ContentType);
-  AssertEquals('%PDF-1.4', FFiles[0].Data);
-  AssertEquals('allegato', FFiles[1].FieldName);
-  AssertEquals('a.txt', FFiles[1].FileName);
-  AssertEquals('primo', FFiles[1].Data);
-  AssertEquals('due', FFields.First('testo'));
+  AssertEquals('allegato', FFiles[0].FieldName);
+  AssertEquals('a.txt', FFiles[0].FileName);
+  AssertEquals('text/plain', FFiles[0].ContentType);
+  AssertEquals('primo', FFiles[0].Data);
+  AssertEquals('b.pdf', FFiles[1].FileName);
+  AssertEquals('application/pdf', FFiles[1].ContentType);
+  AssertEquals('%PDF-1.4', FFiles[1].Data);
+  { di un campo ripetuto il primo valore è il primo inviato, come in un modulo normale }
+  AssertEquals('uno', FFields.First('testo'));
   AssertEquals(2, FFields.CountOf('testo'));
-  AssertEquals('uno', FFields.Item('testo', 2));
+  AssertEquals('due', FFields.Item('testo', 2));
   { di un file, fra i campi resta il nome dato dal cliente }
-  AssertEquals('b.pdf', FFields.First('allegato'));
+  AssertEquals('a.txt', FFields.First('allegato'));
 end;
 
-procedure TUploadTests.EmptyFilesAreNotFiles;
+procedure TUploadTests.AnEmptyFileIsStillAFile;
 begin
   Parse('multipart/form-data; boundary=XYZ',
     '--XYZ' + Line + 'Content-Disposition: form-data; name="allegato"; filename="vuoto.bin"' + Line
@@ -130,21 +131,30 @@ begin
     + '--XYZ' + Line + 'Content-Disposition: form-data; name="senza"; filename=""' + Line + Line + 'testo' + Line
     + '--XYZ' + Line + 'Content-Disposition: form-data; name="vuoto"' + Line + Line + Line
     + '--XYZ--' + Line);
-  AssertEquals(0, FFiles.Count);
+  { un file di zero byte con un nome è un file caricato }
+  AssertEquals(1, FFiles.Count);
+  AssertEquals('vuoto.bin', FFiles[0].FileName);
+  AssertEquals(0, Length(FFiles[0].Data));
   AssertEquals('vuoto.bin', FFields.First('allegato'));
-  { senza nome di file è un campo qualunque }
+  { senza nome di file (il campo lasciato vuoto dal browser) è un campo qualunque }
   AssertEquals('testo', FFields.First('senza'));
   AssertEquals('', FFields.First('vuoto'));
   AssertEquals(1, FFields.CountOf('vuoto'));
 end;
 
-procedure TUploadTests.WithoutTheClosingLineNothingIsRead;
+procedure TUploadTests.IncompleteBodiesAreNotRead;
 begin
   Parse('multipart/form-data; boundary=XYZ',
     '--XYZ' + Line + 'Content-Disposition: form-data; name="testo"' + Line + Line + 'ciao' + Line
     + '--XYZ' + Line + 'Content-Disposition: form-data; name="allegato"; filename="t.txt"' + Line + Line + 'tronco');
   AssertEquals(0, FFiles.Count);
   AssertEquals(0, FFields.Names.Count);
+  AssertFalse(PspMultipartIsComplete('multipart/form-data; boundary=XYZ', '--XYZ' + Line + 'senza fine'));
+  AssertTrue(PspMultipartIsComplete('multipart/form-data; boundary=XYZ', '--XYZ--' + Line));
+  { deve cominciare col confine: niente testo prima }
+  AssertFalse(PspMultipartIsComplete('multipart/form-data; boundary=XYZ', 'prima' + Line + '--XYZ--' + Line));
+  AssertFalse(PspMultipartIsComplete('multipart/form-data', '--XYZ--'));
+  AssertFalse(PspMultipartIsComplete('multipart/form-data; boundary=', '----'));
   { un confine che non è quello dichiarato }
   Parse('multipart/form-data; boundary=XYZ',
     '--ABC' + Line + 'Content-Disposition: form-data; name="testo"' + Line + Line + 'ciao' + Line + '--ABC--' + Line);
@@ -158,6 +168,14 @@ end;
 procedure TUploadTests.BoundaryAndHeaderForms;
 begin
   AssertTrue(PspIsMultipart('Multipart/Form-Data; boundary=x'));
+  AssertEquals('x', PspMultipartBoundary('Multipart/Form-Data; boundary=x'));
+  AssertEquals('un confine', PspMultipartBoundary('multipart/form-data; BOUNDARY="un confine"; charset=utf-8'));
+  AssertEquals('a=b', PspMultipartBoundary('multipart/form-data; charset=utf-8; boundary=a=b ; altro=1'));
+  AssertEquals('', PspMultipartBoundary('multipart/form-data'));
+  { il confine seguito da un altro parametro }
+  Parse('multipart/form-data; boundary=XYZ; charset=utf-8',
+    '--XYZ' + Line + 'Content-Disposition: form-data; name="testo"' + Line + Line + 'ciao' + Line + '--XYZ--' + Line);
+  AssertEquals('ciao', FFields.First('testo'));
   AssertFalse(PspIsMultipart('application/x-www-form-urlencoded'));
   { confine fra virgolette; nome senza virgolette; parte senza tipo; parte senza nome }
   Parse('multipart/form-data; boundary="un confine"',
@@ -192,9 +210,9 @@ begin
     + '--XYZ--' + Line;
   Parse('multipart/form-data; boundary=XYZ', Body);
   AssertEquals(2, FFiles.Count);
-  AssertEquals('uno' + Line + '--XY' + Line + Line + 'due' + Line, FFiles[0].Data);
-  AssertEquals(Length(Photo), Length(FFiles[1].Data));
-  AssertTrue('la foto è cambiata', FFiles[1].Data = Photo);
+  AssertEquals('uno' + Line + '--XY' + Line + Line + 'due' + Line, FFiles[1].Data);
+  AssertEquals(Length(Photo), Length(FFiles[0].Data));
+  AssertTrue('la foto è cambiata', FFiles[0].Data = Photo);
 end;
 
 procedure TUploadTests.NamesThatCanBeSaved;

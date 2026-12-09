@@ -198,13 +198,12 @@ dalla radice** delle pagine (creato se manca), come nella versione per Free Pasc
 
 Un modulo `multipart/form-data` è letto dal corpo già in memoria (il tetto è `--max-request`): niente file
 temporanei, i file restano in memoria fino alla fine della richiesta. `Response.SendFile` legge il file
-intero prima di mandarlo. Il procedimento è quello di fcl-web, comprese tre sue scelte che le pagine vedono
-(misurate sulla versione per Free Pascal, e uguali qui):
+intero prima di mandarlo. Le regole, uguali nella versione per Free Pascal (che ha la stessa unità,
+`src/pspmultipart.pas`, per correggere ciò che fcl-web fa di suo):
 
-- le parti arrivano **dall'ultima alla prima**: `Request.FileName(1)` è l'ultimo file inviato, e di un
-  campo ripetuto `Request.Form` dà l'ultimo valore (in un modulo normale il primo);
-- un file di zero byte non è un file caricato: resta solo il suo nome fra i campi;
-- se manca la riga di chiusura del corpo non si legge nulla, senza errore.
+- campi e file arrivano **nell'ordine d'invio**;
+- una parte con un nome di file è un file anche se è vuota; senza nome di file è un campo;
+- il corpo deve cominciare col confine dichiarato (`boundary=`) e avere la riga di chiusura: altrimenti 400.
 
 Il salvataggio crea il file con `O_CREAT|O_EXCL|O_NOFOLLOW` e permessi 640: un nome che c'è già, anche
 come collegamento, dà «falso». L'elenco è in ordine di byte (maiuscole prima), al più 10 000 nomi.

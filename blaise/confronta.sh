@@ -107,13 +107,13 @@ confronta 'caricati.psp?salva=1&q=x' -F "allegato=@$LAVORO/nota.txt" -F testo=ci
 for immagine in dritta.jpg girata.jpg grigia.jpg progressiva.jpg trasparente.png tavolozza.gif perdita.webp senza-perdita.webp trasparente.webp animata.webp; do
   confronta 'caricati.psp?salva=1' -F "foto=@$IMMAGINI/$immagine"
 done
-# due file nello stesso campo e un campo ripetuto: l'ordine è quello di fcl-web (dall'ultimo)
+# due file nello stesso campo e un campo ripetuto: nell'ordine d'invio
 confronta caricati.psp -F "allegato=@$LAVORO/nota.txt;filename=a.txt" -F "allegato=@$LAVORO/finto.pdf" -F testo=uno -F testo=due
 # nomi ostili: cartelle, barre rovesciate, punto iniziale, lettere accentate, una pagina, virgolette
 confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/nota.txt;filename=../../etc/passwd" \
   -F "b=@$LAVORO/nota.txt;filename=C:\\Users\\ada\\foto bella.JPG" -F "c=@$LAVORO/nota.txt;filename=.htaccess" \
   -F "d=@$LAVORO/nota.txt;filename=città è.txt" -F "e=@$LAVORO/cattiva.psp" -F "f=@$LAVORO/nota.txt;filename=a\"b.txt"
-# file vuoto, campo file senza nome, campo vuoto
+# un file vuoto è un file (e si salva, vuoto); un campo file senza nome è un campo; campo vuoto
 confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/vuoto.bin" -F "senza=@$LAVORO/nota.txt;filename=" -F vuoto=
 # un doppione non si sovrascrive; nome scelto dalla pagina; nomi rifiutati
 confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/nota.txt"
@@ -126,7 +126,17 @@ confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/grande.bin"
 confronta caricati.psp -F "allegato=@$LAVORO/nota.txt;type=image/png;filename=finta.png"
 confronta caricati.psp -F testo=solo
 confronta caricati.psp -d testo=solo
-# corpi fatti a mano: confine sbagliato, senza chiusura, parti senza intestazioni, vuoto, senza confine
+# un file di due soli byte (un a capo), che fcl-web scarterebbe
+printf '\r\n' > "$LAVORO/acapo.txt"
+confronta 'caricati.psp?salva=1' -F "allegato=@$LAVORO/acapo.txt"
+# corpi fatti a mano. Non interi (400): confine sbagliato, senza chiusura, testo prima del confine,
+# senza confine dichiarato. Interi: parti senza intestazioni, confine fra virgolette o seguito da un
+# altro parametro, nessuna parte, corpo vuoto
+confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary $'prima\r\n--XYZ\r\nContent-Disposition: form-data; name="testo"\r\n\r\nciao\r\n--XYZ--\r\n'
+confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ; charset=utf-8' --data-binary $'--XYZ\r\nContent-Disposition: form-data; name="testo"\r\n\r\nciao\r\n--XYZ\r\nContent-Disposition: form-data; name="allegato"; filename="p.txt"\r\n\r\ncorpo\r\n--XYZ--\r\n'
+confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary $'--XYZ--\r\n'
+confronta stile.css -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary 'tronco'
+confronta manca.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary 'tronco'
 confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary $'--ABC\r\nContent-Disposition: form-data; name="testo"\r\n\r\nciao\r\n--ABC--\r\n'
 confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary $'--XYZ\r\nContent-Disposition: form-data; name="testo"\r\n\r\nciao\r\n--XYZ\r\nContent-Disposition: form-data; name="allegato"; filename="t.txt"\r\nContent-Type: text/plain\r\n\r\ncontenuto senza fine'
 confronta caricati.psp -H 'Content-Type: multipart/form-data; boundary=XYZ' --data-binary $'--XYZ\r\nContent-Type: text/plain\r\n\r\norfano\r\n--XYZ\r\nContent-Disposition: form-data; name="allegato"; filename="senza-tipo.txt"\r\n\r\ncorpo\r\n--XYZ\r\nContent-Disposition: form-data; name=testo\r\n\r\nsenza virgolette\r\n--XYZ--\r\n'
@@ -147,7 +157,7 @@ confronta 'caricati-elenco.psp?cancella=archivio.zip'
 for nome in fpc blaise; do
   ( cd "$LAVORO/caricati-$nome" && for file in *; do echo "$(stat -c '%a %s' "$file") $(sha256sum < "$file" | cut -c1-16) $file"; done ) > "$LAVORO/cartella-$nome.txt"
 done
-if [ "$(wc -l < "$LAVORO/cartella-fpc.txt")" -ge 18 ] && cmp -s "$LAVORO/cartella-fpc.txt" "$LAVORO/cartella-blaise.txt" \
+if [ "$(wc -l < "$LAVORO/cartella-fpc.txt")" -ge 20 ] && cmp -s "$LAVORO/cartella-fpc.txt" "$LAVORO/cartella-blaise.txt" \
     && diff -r "$LAVORO/caricati-fpc" "$LAVORO/caricati-blaise" > /dev/null; then
   echo "ok   file salvati: $(wc -l < "$LAVORO/cartella-fpc.txt") file uguali byte per byte, stessi permessi"
 else

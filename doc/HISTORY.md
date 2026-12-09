@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-09 — Moduli con file: ordine d'invio, file vuoti, 400 per un corpo non intero
+
+- Utente, sulle tre stranezze di fcl-web copiate in Blaise: **«correggi nei due server»**.
+- **Ordine d'invio**: `Request.FileName(1)` è il primo file inviato, e di un campo ripetuto
+  `Request.Form` dà il primo valore, come in un modulo normale. **File vuoto**: una parte con un
+  nome di file e zero byte è un file caricato (anche quella di due soli byte, un a capo, che
+  fcl-web scartava); un campo file lasciato vuoto (`filename=""`) resta un campo. **Corpo non
+  intero** (senza `boundary`, senza la riga di chiusura, o con testo prima del confine): **400**,
+  non più un modulo vuoto. Il confine è il valore di `boundary=`, anche seguito da altri parametri
+  (fcl-web prende tutto ciò che segue il primo `=`).
+- Free Pascal: fcl-web ha già letto il corpo, perciò lo si rilegge da `ARequest.Content`
+  (`src/pspmultipart.pas`, la stessa unità della versione per Blaise) per avere ordine e parti;
+  i file restano nei suoi file temporanei (i suoi `Files`, letti dall'ultimo, sono nell'ordine
+  d'invio; si abbinano controllando nome e misura), e una parte che lì non c'è vive in memoria
+  (`TPspRequest.AddUploadData`; `pspimage` ha le varianti che leggono dalla memoria).
+- Verifiche: 105 test sui due interpreti (due nuovi), emporio, bottega (carica foto), scheletro,
+  0 blocchi non rilasciati; Blaise 143 test, `prova.sh`, `confronta.sh` con i casi nuovi (file
+  vuoto, file di un a capo, 400 anche su un file statico e su un indirizzo che manca) e le due
+  cartelle ancora uguali byte per byte.
+
 ## 2026-12-09 — Blaise: file caricati, indirizzo del visitatore, registro, arresto ordinato
 
 Piano approvato dall'utente («prima i file, poi le foto»; in più `REMOTE_ADDR` e `--trust-proxy`,

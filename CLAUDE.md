@@ -27,7 +27,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 `src/psptranslate.pas` pagina → script · `pspengine.pas` compilazione, cache, oggetti delle pagine, sessioni ·
 `pspdb.pas` dati (SQLite, PostgreSQL, MySQL) · `pspweb.pas` richiesta HTTP sopra fcl-web · `psppaths.pas`
-percorso → file · `pspmail.pas` posta in uscita · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di
+percorso → file · `pspmail.pas` posta in uscita · `pspmultipart.pas` parti di un modulo con file (rilette dal corpo: fcl-web le dà al contrario) · `pspserve.pas` opzioni, arresto · `pspmemlimit.pas` tetto di
 memoria · `pspbean.pas` oggetti del sito, controller e intercettori (`TPspController`) · `pspform.pas`,
 `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON per i controller ·
 `psppassword.pas` impronte delle parole d'ordine · `pspratelimit.pas` limite ai tentativi · `pspimage.pas` foto caricate (tipo, misure, riduzione; WebP da
@@ -45,7 +45,7 @@ non è nel `build.sh` del motore) · `blaise/` la seconda versione, nel dialetto
 ## Comandi
 
     ./build.sh                                              # --fetch la prima volta
-    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 103 test verdi, dalla radice (usa tests/immagini)
+    ~/.cache/psp/build/main/psptests --all --format=plain   # attesi 105 test verdi, dalla radice (usa tests/immagini)
     ~/.cache/psp/build/main/psptests --suite=TEngineTest.DbServers --format=plain   # un test solo
     ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev                    # Model 1; la bottega: examples/bottega/avvia.sh 8091 --dev

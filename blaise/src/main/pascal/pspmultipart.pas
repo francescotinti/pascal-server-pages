@@ -1,13 +1,12 @@
 { I moduli inviati come multipart/form-data (quelli che caricano file), letti dal corpo della
   richiesta già in memoria.
 
-  È lo stesso procedimento di fcl-web (httpdefs.pp: FormSplit, THTTPMimeItem.Process,
-  CreateUploadFiles), comprese tre scelte sue che le pagine vedono:
-    - le parti si consegnano dall'ultima alla prima: il file 1 è l'ultimo inviato, e di un campo
-      ripetuto Request.Form dà l'ultimo valore;
-    - un file di zero byte non è un file caricato (resta il suo nome fra i campi);
-    - se manca la riga di chiusura (--confine--) non si legge nulla.
-  L'ordine sta in PspParseMultipart, in un punto solo. }
+  Le parti si consegnano nell'ordine in cui sono state inviate. Una parte con un nome di file è un
+  file caricato anche se è vuota; senza nome di file è un campo. Il corpo deve cominciare col
+  confine dichiarato in Content-Type (boundary=...) e avere la riga di chiusura (--confine--):
+  altrimenti non è completo, e il server risponde 400.
+  Le intestazioni di una parte si leggono come le legge fcl-web (THTTPMimeItem.Process): la
+  versione per Free Pascal ha la stessa unità, e le due devono dare lo stesso risultato. }
 unit pspmultipart;
 
 interface
@@ -23,7 +22,12 @@ type
 
 { Vero se l'intestazione Content-Type dice multipart/form-data. }
 function PspIsMultipart(const ContentType: string): Boolean;
-{ Aggiunge a Fields i campi (per un file: il nome dato dal cliente) e a Files i file. }
+{ Il confine dichiarato: il valore di boundary=, senza virgolette; '' se manca. }
+function PspMultipartBoundary(const ContentType: string): string;
+{ Vero se il corpo comincia col confine e ha la riga di chiusura. }
+function PspMultipartIsComplete(const ContentType, Body: string): Boolean;
+{ Aggiunge a Fields i campi (per un file: il nome dato dal cliente) e a Files i file, nell'ordine
+  d'invio. Di un corpo non completo non legge nulla. }
 procedure PspParseMultipart(const ContentType, Body: string; Fields: TPspPairs; Files: TList<TPspUpload>);
 
 implementation
@@ -147,55 +151,76 @@ begin
     Result.Data := '';
 end;
 
+function PspMultipartBoundary(const ContentType: string): string;
+var
+  Start, Finish: Int;
+begin
+  Result := '';
+  Start := Pos('boundary=', LowerCase(ContentType));
+  if Start < 0 then
+    Exit;
+  Start := Start + 9;
+  if (Start < Length(ContentType)) and (ContentType[Start] = 34) then
+  begin
+    Inc(Start);
+    Finish := Start;
+    while (Finish < Length(ContentType)) and (ContentType[Finish] <> 34) do
+      Inc(Finish);
+    Result := Copy(ContentType, Start, Finish - Start);
+  end
+  else
+  begin
+    Finish := Start;
+    while (Finish < Length(ContentType)) and (ContentType[Finish] <> 59) do
+      Inc(Finish);
+    Result := Trim(Copy(ContentType, Start, Finish - Start));
+  end;
+end;
+
+function PspMultipartIsComplete(const ContentType, Body: string): Boolean;
+var
+  Boundary: string;
+begin
+  Boundary := PspMultipartBoundary(ContentType);
+  Result := (Boundary <> '') and StartsStr('--' + Boundary, Body) and (FindFrom(Body, '--' + Boundary + '--', 0) >= 0);
+end;
+
 procedure PspParseMultipart(const ContentType, Body: string; Fields: TPspPairs; Files: TList<TPspUpload>);
 var
   Boundary, Separator: string;
-  Parts: TList<TMimePart>;
   Part: TMimePart;
   Upload: TPspUpload;
-  Equal, Finish, Position, Next, Index: Int;
+  Finish, Position, Next, Index: Int;
 begin
-  { il confine è ciò che segue il primo «=» dell'intestazione, senza le virgolette se ci sono }
-  Equal := Pos('=', ContentType);
-  Boundary := Copy(ContentType, Equal + 1, Length(ContentType) - Equal - 1);
-  if (Boundary <> '') and (Boundary[0] = 34) then
-    Boundary := Copy(Boundary, 1, Length(Boundary) - 2);
-  Separator := '--' + Boundary + #13#10;
-  { senza la riga di chiusura non c'è nulla da leggere }
-  Finish := FindFrom(Body, '--' + Boundary + '--', 0);
-  if Finish < 0 then
+  if not PspMultipartIsComplete(ContentType, Body) then
     Exit;
-  Parts := TList<TMimePart>.Create();
-  { il primo confine si salta contandone i byte, senza guardarlo }
+  Boundary := PspMultipartBoundary(ContentType);
+  Separator := '--' + Boundary + #13#10;
+  Finish := FindFrom(Body, '--' + Boundary + '--', 0);
   Position := Length(Separator);
+  Index := 0;
   while Position < Finish do
   begin
     Next := FindFrom(Body, Separator, Position);
     if (Next < 0) or (Next > Finish - Length(Separator)) then
       Next := Finish;
-    Parts.Add(ReadPart(Copy(Body, Position, Next - Position)));
+    Part := ReadPart(Copy(Body, Position, Next - Position));
     Position := Next + Length(Separator);
-  end;
-  { dall'ultima parte alla prima: l'ordine di fcl-web }
-  for Index := Parts.Count - 1 downto 0 do
-  begin
-    Part := Parts[Index];
     if Part.Name = '' then
       Part.Name := 'DummyFileItem' + IntToStr(Index);
+    Inc(Index);
     if Part.FileName = '' then
       Fields.Add(Part.Name, Part.Data)
     else
     begin
+      { un file: fra i campi resta il nome dato dal cliente; il file c'è anche se è vuoto }
       Fields.Add(Part.Name, Part.FileName);
-      if (Part.Data <> '') and (Part.Data <> #13#10) then
-      begin
-        Upload := TPspUpload.Create();
-        Upload.FieldName := Part.Name;
-        Upload.FileName := Part.FileName;
-        Upload.ContentType := Part.ContentType;
-        Upload.Data := Part.Data;
-        Files.Add(Upload);
-      end;
+      Upload := TPspUpload.Create();
+      Upload.FieldName := Part.Name;
+      Upload.FileName := Part.FileName;
+      Upload.ContentType := Part.ContentType;
+      Upload.Data := Part.Data;
+      Files.Add(Upload);
     end;
   end;
 end;

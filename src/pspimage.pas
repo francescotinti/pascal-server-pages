@@ -45,6 +45,12 @@ function PspImageSize(const Path: string; out Width, Height: Integer): Boolean;
   EPspImage se il file non si legge come immagine o è troppo grande. }
 procedure PspImageResize(const SourcePath: string; Target: TStream; const TargetKind: string;
   MaxWidth, MaxHeight: Integer; Crop: Boolean = False);
+{ Le stesse tre, per un contenuto già in memoria o in un flusso (un file caricato che non ha un
+  file temporaneo). }
+function PspDataKind(const Data: string): string;
+function PspDataImageSize(const Data: string; out Width, Height: Integer): Boolean;
+procedure PspImageResizeStream(Stream: TStream; Target: TStream; const TargetKind: string;
+  MaxWidth, MaxHeight: Integer; Crop: Boolean = False);
 
 implementation
 
@@ -154,6 +160,18 @@ begin
   except
     on EStreamError do
       Result := '';
+  end;
+end;
+
+function PspDataKind(const Data: string): string;
+var
+  Stream: TStringStream;
+begin
+  Stream := TStringStream.Create(Data);
+  try
+    Result := KindOf(ReadBytes(Stream, 16));
+  finally
+    Stream.Free;
   end;
 end;
 
@@ -382,6 +400,38 @@ begin
   except
     on EStreamError do
       Result := False;
+  end;
+  if not Result then
+  begin
+    Width := 0;
+    Height := 0;
+  end;
+end;
+
+function PspDataImageSize(const Data: string; out Width, Height: Integer): Boolean;
+var
+  Stream: TStringStream;
+  Kind: string;
+  Orientation, Swap: Integer;
+begin
+  Width := 0;
+  Height := 0;
+  Stream := TStringStream.Create(Data);
+  try
+    try
+      Result := ReadInfo(Stream, Kind, Width, Height, Orientation);
+    except
+      on EStreamError do
+        Result := False;
+    end;
+    if Result and (Orientation >= 5) then
+    begin
+      Swap := Width;
+      Width := Height;
+      Height := Swap;
+    end;
+  finally
+    Stream.Free;
   end;
   if not Result then
   begin
@@ -654,6 +704,23 @@ procedure PspImageResize(const SourcePath: string; Target: TStream; const Target
   MaxWidth, MaxHeight: Integer; Crop: Boolean = False);
 var
   Stream: TFileStream;
+begin
+  try
+    Stream := TFileStream.Create(SourcePath, fmOpenRead or fmShareDenyNone);
+  except
+    on Error: EStreamError do
+      raise EPspImage.Create('immagine non leggibile: ' + Error.Message);
+  end;
+  try
+    PspImageResizeStream(Stream, Target, TargetKind, MaxWidth, MaxHeight, Crop);
+  finally
+    Stream.Free;
+  end;
+end;
+
+procedure PspImageResizeStream(Stream: TStream; Target: TStream; const TargetKind: string;
+  MaxWidth, MaxHeight: Integer; Crop: Boolean = False);
+var
   Kind: string;
   Width, Height, Orientation, ShownWidth, ShownHeight, TargetWidth, TargetHeight, Swap, Index, Denominator,
     FinalWidth, FinalHeight: Integer;
@@ -671,10 +738,9 @@ begin
   Image := nil;
   Reader := nil;
   Writer := nil;
-  Stream := nil;
   try
     try
-      Stream := TFileStream.Create(SourcePath, fmOpenRead or fmShareDenyNone);
+      Stream.Position := 0;
       if not ReadInfo(Stream, Kind, Width, Height, Orientation) then
         raise EPspImage.Create('non è un''immagine riconosciuta');
       if Int64(Width) * Height > PspImageMaxSourcePixels then
@@ -833,7 +899,6 @@ begin
     Writer.Free;
     Reader.Free;
     Image.Free;
-    Stream.Free;
   end;
 end;
 

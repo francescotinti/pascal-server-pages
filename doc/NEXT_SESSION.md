@@ -5,9 +5,6 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
 1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). L'emporio
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
    cartella, funzioni di utilità). Prossimi passi, in ordine:
-   - **da decidere con l'utente**: fcl-web consegna file e campi ripetuti di un `multipart` in ordine
-     inverso, scarta i file vuoti e ignora un corpo senza chiusura; oggi i due server fanno lo stesso
-     (`doc/HISTORY.md`, 2026-12-09). Lasciare o correggere in tutti e due;
    - riduzione delle immagini (`SaveImage`, `SaveImageCropped`, `ResizeUpload`, `ResizeUploadCropped`):
      piano a sé, scegliendo fra librerie di sistema e codice nostro;
    - controller e viste (la bottega);
