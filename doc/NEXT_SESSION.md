@@ -22,6 +22,11 @@ Aggiornato il 2026-12-09. Da confermare con l'utente, in ordine:
    `~/.cache/psp/perdita`; quando i tempi massimi saranno corretti, rimetterli in `psphttp`
    (`PspDefaultReadTimeoutMs`). Fino ad allora il server Blaise non chiude le connessioni ferme: davanti
    va **sempre** un proxy con i suoi tempi massimi (nginx), anche in prova su una macchina esposta.
+   **Da decidere**: nella CI del 2026-12-09 la verifica «300 messaggi insieme, nessuno perso» di
+   `blaise/prova.sh` è fallita una volta (passata rilanciando; prima volta in dodici esecuzioni).
+   Con 30 scritture SQLite insieme su una macchina lenta una può aspettare più dei 2 secondi di
+   `PspDbBusyTimeoutMs` (uguale nelle due versioni) e la pagina risponde 500: o si allunga
+   l'attesa, o la prova usa meno scritture insieme. Non dipende dalla bottega.
 2. Controllare se le pull request #313 o #324 di `remobjects/pascalscript` sono entrate: in quel caso
    aggiornare `pascalscript.version`, togliere la patch, rieseguire test ed esperimenti 01 e 04.
 3. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata
