@@ -9,7 +9,8 @@ uses
   RateLimit.Tests,
   Script.Tests,
   Engine.Tests,
-  Http.Tests;
+  Http.Tests,
+  Session.Tests;
 
 begin
   Halt(RunAll());
