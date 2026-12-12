@@ -146,7 +146,8 @@ Tre suoi controller hanno più azioni in una classe, legate agli indirizzi con `
 controller»), e i parametri di quelle azioni vengono dalla richiesta (`procedure PerIndirizzo(const Cat, Slug: string;
 Foto: Int)`): per questo il suo `build.sh` dà al generatore anche `src/controllers`. Errori della base di dati e indirizzi che
 non ci sono li prende una classe sola, `TGestoreErrori` (`SetErrorHandler`), che mostra
-la pagina del sito anche per il 405 e per una vista fallita (viste `405` e `500`). Verifiche: 188.
+la pagina del sito anche per il 405 e per una vista fallita (viste `405` e `500`). Prodotti e utenti dell'area riservata
+ricevono i moduli come oggetti (`TDatiProdotto`, `TDatiUtente`: classi `TPspRequestData`). Verifiche: 191.
 
     examples/officina/build.sh
     examples/officina/avvia.sh 8094 --dev

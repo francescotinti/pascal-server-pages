@@ -1,41 +1,61 @@
-{ GET /admin/prodotti: l'elenco, anche di ciò che è fuori vendita; POST rifà le misure di tutte le
-  foto. GET /admin/prodotti/nuovo e /admin/prodotti/(id): il modulo di un prodotto; POST lo crea
-  o lo salva, oppure (campo azione) aggiunge, toglie, sposta o rifà le sue foto. }
+{ I prodotti nell'area riservata: una classe, un'azione per indirizzo e metodo (siteconfig.pas).
+  GET /admin/prodotti: l'elenco, anche di ciò che è fuori vendita (Elenco); POST rifà le misure di
+  tutte le foto (Rigenera). GET /admin/prodotti/nuovo: il modulo vuoto (Nuovo); POST lo crea (Crea).
+  GET /admin/prodotti/(id): il modulo di un prodotto (Scheda); POST lo salva oppure (campo azione)
+  aggiunge, toglie, sposta o rifà le sue foto (Cambia). I campi del modulo arrivano alle azioni
+  come un oggetto, TDatiProdotto. }
 unit adminprodotticontroller;
 
 interface
 
 uses
-  pspform, basecontroller, admincontroller, prodottomodel;
+  pspbean, pspform, basecontroller, admincontroller, prodottomodel;
 
 type
+  { I campi del modulo di un prodotto, così come li scrive chi lo compila: il motore la riempie
+    dalla richiesta e la passa alle azioni. Deriva da TPspRequestData: ogni sua proprietà la
+    decide chi invia, quindi qui c'è solo ciò che il modulo mostra (non il numero del prodotto,
+    che viene dall'indirizzo, né l'indirizzo pubblico, che si calcola). Prezzo, giacenza e peso
+    sono testi: se sono scritti male il modulo torna con l'errore accanto al campo, e questo lo
+    fa TPspForm; un Int qui darebbe una pagina d'errore al primo refuso. }
+  TDatiProdotto = class(TPspRequestData)
+  private
+    FNome, FDescrizione, FCategoria, FPrezzo, FGiacenza, FPeso, FColore: string;
+    FInVendita: Boolean;
+  published
+    property Nome: string read FNome write FNome;
+    property Descrizione: string read FDescrizione write FDescrizione;
+    property Categoria: string read FCategoria write FCategoria;
+    property Prezzo: string read FPrezzo write FPrezzo;
+    property Giacenza: string read FGiacenza write FGiacenza;
+    property Peso: string read FPeso write FPeso;
+    property Colore: string read FColore write FColore;
+    { il campo del modulo si chiama in_vendita: la proprietà porta lo stesso nome }
+    property In_Vendita: Boolean read FInVendita write FInVendita;
+  end;
+
   TAdminProdottiController = class(TAdminController)
   private
     { Le foto caricate quando ogni prodotto ne aveva una sola: le mette nella tabella delle foto. }
     procedure ConvertiFotoVecchie;
-  protected
-    procedure Get; override;
-    procedure Post; override;
-  end;
-
-  TAdminProdottoController = class(TAdminController)
-  private
     function Modulo: TPspForm;
-    function Nuovo: Boolean;
-    { Il prodotto dell'indirizzo, messo anche nella scheda per la vista; nil (e 404) se non c'è. }
-    function Carica: TProdotto;
-    { Legge e controlla i campi del modulo; falso se qualcosa non va (gli errori sono nel modulo). }
-    function Controlla(var Centesimi, Giacenza, PesoG, CategoriaId: Int): Boolean;
+    { Quel prodotto, messo anche nella scheda per la vista; nil (e 404) se non c'è. }
+    function Carica(Id: Int): TProdotto;
+    { Mette i campi nel modulo e li controlla; falso se qualcosa non va (gli errori sono nel modulo). }
+    function Controlla(Dati: TDatiProdotto; var Centesimi, Giacenza, PesoG, CategoriaId: Int): Boolean;
     { Quante foto ha e le misure dei loro originali, per la vista. }
     procedure DescriviFoto(Prodotto: TProdotto);
     procedure MostraModulo(Prodotto: TProdotto);
-    procedure Crea;
-    procedure Salva(Prodotto: TProdotto);
+    procedure Salva(Prodotto: TProdotto; Dati: TDatiProdotto);
     procedure AggiungiFoto(Prodotto: TProdotto);
     procedure CambiaFoto(Prodotto: TProdotto; const Azione: string);
-  protected
-    procedure Get; override;
-    procedure Post; override;
+  published
+    procedure Elenco(Continua: Int);
+    procedure Rigenera(const Azione: string; Da: Int);
+    procedure Nuovo;
+    procedure Crea(Dati: TDatiProdotto);
+    procedure Scheda(Id: Int);
+    procedure Cambia(Id: Int; const Azione: string; Dati: TDatiProdotto);
   end;
 
 implementation
@@ -83,7 +103,7 @@ begin
     end;
 end;
 
-procedure TAdminProdottiController.Get;
+procedure TAdminProdottiController.Elenco(Continua: Int);
 var
   Tabella: TPspTable;
   Trovati: TElenco;
@@ -118,19 +138,21 @@ begin
     Tabella.SetCellHtml(Riga, 'azioni', '<a href="admin/prodotti/' + IntToStr(Prodotto.Id) + '">Modifica</a>');
   end;
   { da dove riprende «Rifai le misure di tutte le foto», se l'ultima volta non ha finito }
-  TPspForm(Bean('Modulo')).SetValue('da', IntToStr(Intero('continua', 1)));
+  if Continua < 1 then
+    Continua := 1;
+  Modulo().SetValue('da', IntToStr(Continua));
   Mostra('Prodotti', 'admin/prodotti');
 end;
 
 { Rifà le misure di tutte le foto dai loro originali, per quando cambiano misure o ritaglio.
   Lavora per al più due secondi alla volta (una richiesta ha un tempo massimo): se non ha finito,
   la pagina propone di continuare dalla foto a cui è arrivata. }
-procedure TAdminProdottiController.Post;
+procedure TAdminProdottiController.Rigenera(const Azione: string; Da: Int);
 var
   Inizio: Int64;
   FotoId, Ultima, Rifatte, NonLette: Int;
 begin
-  if Form('azione') <> 'rigenera' then
+  if Azione <> 'rigenera' then
   begin
     Redirect('/admin/prodotti');
     Exit;
@@ -139,7 +161,7 @@ begin
   Ultima := Fotografie().UltimoId();
   Rifatte := 0;
   NonLette := 0;
-  FotoId := Numero(Form('da'), 1);
+  FotoId := Da;
   if FotoId < 1 then
     FotoId := 1;
   while (FotoId <= Ultima) and (InstantNow().ToUnixMillis() - Inizio < TEMPO_MS) do
@@ -166,19 +188,14 @@ begin
   end;
 end;
 
-function TAdminProdottoController.Modulo: TPspForm;
+function TAdminProdottiController.Modulo: TPspForm;
 begin
   Result := TPspForm(Bean('Modulo'));
 end;
 
-function TAdminProdottoController.Nuovo: Boolean;
+function TAdminProdottiController.Carica(Id: Int): TProdotto;
 begin
-  Result := QueryString('id') = 'nuovo';
-end;
-
-function TAdminProdottoController.Carica: TProdotto;
-begin
-  Result := Prodotti().PerAmministrazione(Intero('id', 0));
+  Result := Prodotti().PerAmministrazione(Id);
   if Result = nil then
     NonTrovata()
   else
@@ -186,7 +203,7 @@ begin
     TScheda(Bean('Scheda')).Imposta(Result);
 end;
 
-procedure TAdminProdottoController.DescriviFoto(Prodotto: TProdotto);
+procedure TAdminProdottiController.DescriviFoto(Prodotto: TProdotto);
 var
   Scheda: TScheda;
   Posizione: Int;
@@ -202,7 +219,7 @@ begin
   end;
 end;
 
-procedure TAdminProdottoController.MostraModulo(Prodotto: TProdotto);
+procedure TAdminProdottiController.MostraModulo(Prodotto: TProdotto);
 begin
   if Prodotto = nil then
   begin
@@ -218,19 +235,19 @@ begin
   end;
 end;
 
-procedure TAdminProdottoController.Get;
+procedure TAdminProdottiController.Nuovo;
+begin
+  Modulo().SetValue('giacenza', '0');
+  Modulo().SetValue('peso', '0');
+  Modulo().SetValue('colore', '#888888');
+  MostraModulo(nil);
+end;
+
+procedure TAdminProdottiController.Scheda(Id: Int);
 var
   Prodotto: TProdotto;
 begin
-  if Nuovo() then
-  begin
-    Modulo().SetValue('giacenza', '0');
-    Modulo().SetValue('peso', '0');
-    Modulo().SetValue('colore', '#888888');
-    MostraModulo(nil);
-    Exit;
-  end;
-  Prodotto := Carica();
+  Prodotto := Carica(Id);
   if Prodotto = nil then
     Exit;
   Modulo().SetValue('nome', Prodotto.Nome);
@@ -244,63 +261,67 @@ begin
   MostraModulo(Prodotto);
 end;
 
-procedure TAdminProdottoController.Post;
+procedure TAdminProdottiController.Cambia(Id: Int; const Azione: string; Dati: TDatiProdotto);
 var
   Prodotto: TProdotto;
-  Azione: string;
 begin
-  if Nuovo() then
-  begin
-    Crea();
-    Exit;
-  end;
-  Prodotto := Carica();
+  Prodotto := Carica(Id);
   if Prodotto = nil then
     Exit;
-  Azione := Form('azione');
   if Azione = 'foto' then
     AggiungiFoto(Prodotto)
   else if (Azione = 'togli-foto') or (Azione = 'foto-su') or (Azione = 'foto-giu') or (Azione = 'rigenera') then
     CambiaFoto(Prodotto, Azione)
   else
-    Salva(Prodotto);
+    Salva(Prodotto, Dati);
 end;
 
-function TAdminProdottoController.Controlla(var Centesimi, Giacenza, PesoG, CategoriaId: Int): Boolean;
+function TAdminProdottiController.Controlla(Dati: TDatiProdotto; var Centesimi, Giacenza, PesoG, CategoriaId: Int): Boolean;
 var
-  Dati: TPspForm;
+  Campi: TPspForm;
   Categoria: TCategoria;
 begin
-  Dati := Modulo();
-  Dati.Bind(['nome', 'descrizione', 'categoria', 'prezzo', 'giacenza', 'peso', 'colore', 'in_vendita']);
-  Dati.Required('nome', 'Scrivi il nome.');
-  Dati.MaxLength('nome', 120, 'Al massimo 120 caratteri.');
-  Dati.MaxLength('descrizione', 1000, 'Al massimo 1000 caratteri.');
+  { dal modulo dipendono la vista (i valori da riscrivere, gli errori accanto ai campi) e i controlli }
+  Campi := Modulo();
+  Campi.SetValue('nome', Trim(Dati.Nome));
+  Campi.SetValue('descrizione', Trim(Dati.Descrizione));
+  Campi.SetValue('categoria', Trim(Dati.Categoria));
+  Campi.SetValue('prezzo', Trim(Dati.Prezzo));
+  Campi.SetValue('giacenza', Trim(Dati.Giacenza));
+  Campi.SetValue('peso', Trim(Dati.Peso));
+  Campi.SetValue('colore', Trim(Dati.Colore));
+  if Dati.In_Vendita then
+    Campi.SetValue('in_vendita', '1')
+  else
+    Campi.SetValue('in_vendita', '');
+  Campi.Required('nome', 'Scrivi il nome.');
+  Campi.MaxLength('nome', 120, 'Al massimo 120 caratteri.');
+  Campi.MaxLength('descrizione', 1000, 'Al massimo 1000 caratteri.');
   Centesimi := 0;
-  if not EuroInCentesimi(Dati.Value('prezzo'), Centesimi) or (Centesimi < 1) then
-    Dati.Reject('prezzo', 'Scrivi un prezzo, per esempio 12,50.');
-  Giacenza := Numero(Dati.Value('giacenza'), -1);
-  if (Length(Dati.Value('giacenza')) > 5) or (Giacenza < 0) then
-    Dati.Reject('giacenza', 'Un numero da 0 a 99999.');
-  PesoG := Numero(Dati.Value('peso'), -1);
-  if (Length(Dati.Value('peso')) > 6) or (PesoG < 0) then
-    Dati.Reject('peso', 'Il peso in grammi, da 0 a 999999.');
-  if not ColoreValido(Dati.Value('colore')) then
-    Dati.Reject('colore', 'Un colore come #a0522d.');
+  if not EuroInCentesimi(Campi.Value('prezzo'), Centesimi) or (Centesimi < 1) then
+    Campi.Reject('prezzo', 'Scrivi un prezzo, per esempio 12,50.');
+  Giacenza := Numero(Campi.Value('giacenza'), -1);
+  if (Length(Campi.Value('giacenza')) > 5) or (Giacenza < 0) then
+    Campi.Reject('giacenza', 'Un numero da 0 a 99999.');
+  PesoG := Numero(Campi.Value('peso'), -1);
+  if (Length(Campi.Value('peso')) > 6) or (PesoG < 0) then
+    Campi.Reject('peso', 'Il peso in grammi, da 0 a 999999.');
+  if not ColoreValido(Campi.Value('colore')) then
+    Campi.Reject('colore', 'Un colore come #a0522d.');
   CategoriaId := 0;
-  if Length(Dati.Value('categoria')) <= 9 then
-    CategoriaId := Numero(Dati.Value('categoria'), 0);
+  if Length(Campi.Value('categoria')) <= 9 then
+    CategoriaId := Numero(Campi.Value('categoria'), 0);
   Categoria := TCategoria.Create();
   if not Categorie().Trova(CategoriaId, Categoria) then
-    Dati.Reject('categoria', 'Scegli una categoria.');
-  Result := Dati.Valid();
+    Campi.Reject('categoria', 'Scegli una categoria.');
+  Result := Campi.Valid();
 end;
 
-procedure TAdminProdottoController.Crea;
+procedure TAdminProdottiController.Crea(Dati: TDatiProdotto);
 var
   Centesimi, Giacenza, PesoG, CategoriaId, Id: Int;
 begin
-  if not Controlla(Centesimi, Giacenza, PesoG, CategoriaId) then
+  if not Controlla(Dati, Centesimi, Giacenza, PesoG, CategoriaId) then
   begin
     MostraModulo(nil);
     Exit;
@@ -312,11 +333,11 @@ begin
   Redirect('/admin/prodotti/' + IntToStr(Id));
 end;
 
-procedure TAdminProdottoController.Salva(Prodotto: TProdotto);
+procedure TAdminProdottiController.Salva(Prodotto: TProdotto; Dati: TDatiProdotto);
 var
   Centesimi, Giacenza, PesoG, CategoriaId: Int;
 begin
-  if not Controlla(Centesimi, Giacenza, PesoG, CategoriaId) then
+  if not Controlla(Dati, Centesimi, Giacenza, PesoG, CategoriaId) then
   begin
     MostraModulo(Prodotto);
     Exit;
@@ -341,7 +362,7 @@ begin
   Redirect('/admin/prodotti/' + IntToStr(Prodotto.Id));
 end;
 
-procedure TAdminProdottoController.AggiungiFoto(Prodotto: TProdotto);
+procedure TAdminProdottiController.AggiungiFoto(Prodotto: TProdotto);
 var
   Tipo, Prova: string;
   FotoId: Int;
@@ -387,7 +408,7 @@ begin
   Redirect('/admin/prodotti/' + IntToStr(Prodotto.Id));
 end;
 
-procedure TAdminProdottoController.CambiaFoto(Prodotto: TProdotto; const Azione: string);
+procedure TAdminProdottiController.CambiaFoto(Prodotto: TProdotto; const Azione: string);
 var
   Posizione, FotoId, Rifatte, Quante: Int;
 begin

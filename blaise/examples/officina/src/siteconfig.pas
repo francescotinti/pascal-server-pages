@@ -77,16 +77,25 @@ begin
   PspBeans().AddAction('GET', '/admin/ordini', 'TAdminOrdiniController', 'Elenco');
   PspBeans().AddAction('GET', '/admin/ordini/{codice}', 'TAdminOrdiniController', 'Scheda');
   PspBeans().AddAction('POST', '/admin/ordini/{codice}', 'TAdminOrdiniController', 'CambiaStato');
-  PspBeans().AddController('/admin/prodotti', TAdminProdottiController);
-  PspBeans().AddController('/admin/prodotti/{id}', TAdminProdottoController);
+  PspBeans().AddAction('GET', '/admin/prodotti', 'TAdminProdottiController', 'Elenco');
+  PspBeans().AddAction('POST', '/admin/prodotti', 'TAdminProdottiController', 'Rigenera');
+  { «nuovo» prima di (id): fra i modelli vince il primo registrato che corrisponde }
+  PspBeans().AddAction('GET', '/admin/prodotti/nuovo', 'TAdminProdottiController', 'Nuovo');
+  PspBeans().AddAction('POST', '/admin/prodotti/nuovo', 'TAdminProdottiController', 'Crea');
+  PspBeans().AddAction('GET', '/admin/prodotti/{id}', 'TAdminProdottiController', 'Scheda');
+  PspBeans().AddAction('POST', '/admin/prodotti/{id}', 'TAdminProdottiController', 'Cambia');
   PspBeans().AddAction('GET', '/admin/categorie', 'TAdminCategorieController', 'Elenco');
   PspBeans().AddAction('POST', '/admin/categorie', 'TAdminCategorieController', 'CreaOSposta');
   PspBeans().AddAction('GET', '/admin/categorie/{id}', 'TAdminCategorieController', 'Scheda');
   PspBeans().AddAction('POST', '/admin/categorie/{id}', 'TAdminCategorieController', 'SalvaOTogli');
   PspBeans().AddController('/admin/registro', TAdminRegistroController);
-  PspBeans().AddController('/admin/utenti', TAdminUtentiController);
-  PspBeans().AddController('/admin/utenti/{id}', TAdminUtenteController);
-  PspBeans().AddController('/admin/profilo', TAdminProfiloController);
+  PspBeans().AddAction('GET', '/admin/utenti', 'TAdminUtentiController', 'Elenco');
+  PspBeans().AddAction('GET', '/admin/utenti/nuovo', 'TAdminUtentiController', 'Nuovo');
+  PspBeans().AddAction('POST', '/admin/utenti/nuovo', 'TAdminUtentiController', 'Crea');
+  PspBeans().AddAction('GET', '/admin/utenti/{id}', 'TAdminUtentiController', 'Scheda');
+  PspBeans().AddAction('POST', '/admin/utenti/{id}', 'TAdminUtentiController', 'Modifica');
+  PspBeans().AddAction('GET', '/admin/profilo', 'TAdminProfiloController', 'Vedi');
+  PspBeans().AddAction('POST', '/admin/profilo', 'TAdminProfiloController', 'Cambia');
   PspBeans().AddAction('GET', '/{cat}/{slug}', 'TProdottoController', 'PerIndirizzo');end;
 
 end.

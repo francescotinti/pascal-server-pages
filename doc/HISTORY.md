@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Prodotti e utenti dell'area riservata dell'officina alle azioni (tappa C di 3)
+
+- Cinque classi sono diventate tre: `TAdminProdottiController` (Elenco, Rigenera, Nuovo, Crea, Scheda, Cambia),
+  `TAdminUtentiController` (Elenco, Nuovo, Crea, Scheda, Modifica), `TAdminProfiloController` (Vedi, Cambia).
+  `/admin/prodotti/nuovo` e `/admin/utenti/nuovo` sono indirizzi propri, registrati prima di `/{id}`: sparito
+  il confronto `QueryString('id') = 'nuovo'`.
+- I moduli arrivano come oggetti: `TDatiProdotto` e `TDatiUtente` (derivano da `TPspRequestData`). I controlli
+  e la riscrittura del modulo con gli errori restano a `TPspForm`: l'oggetto dà l'elenco dichiarato dei campi.
+  Prezzo, giacenza e peso sono testi nell'oggetto, per mostrare l'errore accanto al campo.
+- Lasciati com'erano: le azioni scelte dal campo `azione` (foto) dentro `Cambia`, e `posizione` letta con
+  `Form` (scritta male oggi dà «Quella foto non c'è più», come argomento `Int` darebbe 404).
+- Cambia: `?continua=x` e `da=x` scritti male danno 404 (prima valevano 1); `attivo=forse` dà 404 (prima
+  valeva «no»). Le 188 verifiche di prima passano senza cambiare un'attesa; tre nuove (191): un campo in più
+  (`nome`, `id`) non cambia nulla, un sì o no malformato, gli indirizzi nuovi.
+- Il carrello resta con `Get`/`Post`, come deciso.
+
 ## 2026-12-12 — Oggetto come argomento: solo classi dichiarate per la richiesta (TPspRequestData)
 
 - Una nota di revisione ha ricordato il «mass assignment»; l'utente ha chiesto che il codice sia robusto, con

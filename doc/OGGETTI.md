@@ -358,7 +358,11 @@ assignment»). Le difese, dalla più forte:
    già `Handle` prima di chiamare l'azione.
 
 Nell'officina: `TProdottoController` (`PerIndirizzo`, `PerNumero`), `TAdminOrdiniController`,
-`TAdminCategorieController`; gli altri controller sono rimasti con `Get` e `Post`.
+`TAdminCategorieController`, `TAdminProdottiController` (con `TDatiProdotto`), `TAdminUtentiController` (con
+`TDatiUtente`) e `TAdminProfiloController`; gli altri controller sono rimasti con `Get` e `Post`. Due cose che
+lì si vedono: i campi che un visitatore può scrivere male (prezzo, giacenza) nell'oggetto sono **testi**, perché
+l'errore va mostrato accanto al campo e questo lo fa `TPspForm` (un `Int` darebbe una pagina d'errore al primo
+refuso); e `/admin/utenti/nuovo` è un indirizzo suo, registrato prima di `/admin/utenti/{id}`.
 
 #### Errori e 404 in un punto solo (solo su Blaise)
 

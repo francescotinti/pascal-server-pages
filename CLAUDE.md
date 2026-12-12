@@ -56,7 +56,7 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   `src/test/pascal/testbeansgen.pas` e `testactionsgen.pas` (le azioni dei controller); se cambiano anche `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`
   (i comandi sono nei test).
 - `blaise/examples/officina`: la bottega copiata per intero, **solo per Blaise** (codice, viste e radice suoi; `build.sh`,
-  `avvia.sh 8094 --dev`, `prova.sh`: attese 188 verifiche). Le sue viste usano le classi nelle pagine (`src/views/before.psp`).
+  `avvia.sh 8094 --dev`, `prova.sh`: attese 191 verifiche). Le sue viste usano le classi nelle pagine (`src/views/before.psp`).
   Non si tiene allineata alla bottega: è il posto dove provare ciò che esiste solo su Blaise.
 - Siti: `blaise/examples/negozio`, `scheletro`, `bottega` (ognuno col suo `build.sh`; la bottega intera:
   `BOTTEGA=~/.cache/psp/build/blaise-bottega/bottega examples/bottega/prova.sh`); usano le viste di `examples/`, il
