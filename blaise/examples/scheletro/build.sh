@@ -8,12 +8,14 @@ BLAISE_DIR="$HERE/../.."
 TOOLS="${PSP_TOOLS:-$HOME/.cache/psp}"
 "$BLAISE_DIR/toolchain.sh" > /dev/null
 COMPILER="$TOOLS/blaise/src/compiler/target/blaise"
+# i driver delle basi di dati sono nella libreria basedb, un progetto a sé: toolchain.sh la mette lì
+BASEDB="${BASEDB_SRC:-$TOOLS/basedb}/src/main/pascal"
 OUT="${PSP_BUILD:-$HOME/.cache/psp/build/blaise-scheletro}"
 mkdir -p "$OUT/generated"
 export LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}"
-"$COMPILER" --source "$BLAISE_DIR/tools/pspbeans.pas" --output "$OUT/pspbeans" --unit-path "$BLAISE_DIR/src/main/pascal"
+"$COMPILER" --source "$BLAISE_DIR/tools/pspbeans.pas" --output "$OUT/pspbeans" --unit-path "$BLAISE_DIR/src/main/pascal" --unit-path "$BASEDB"
 "$OUT/pspbeans" --unit=scheletrobeans --output="$OUT/generated/scheletrobeans.pas" "$HERE"/src/models/*.pas
 "$COMPILER" --source "$HERE/src/scheletro.pas" --output "$OUT/scheletro" \
-  --unit-path "$BLAISE_DIR/src/main/pascal" --unit-path "$HERE/src" --unit-path "$HERE/src/models" \
+  --unit-path "$BLAISE_DIR/src/main/pascal" --unit-path "$BASEDB" --unit-path "$HERE/src" --unit-path "$HERE/src/models" \
   --unit-path "$HERE/src/dao" --unit-path "$HERE/src/controllers" --unit-path "$OUT/generated"
 echo "build: $OUT"

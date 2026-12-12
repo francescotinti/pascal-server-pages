@@ -1,6 +1,14 @@
 # Prossime attività
 
-Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
+Aggiornato il 2026-12-13.
+
+**La libreria `basedb`** (accesso ai dati per Blaise): fatta e pubblica, https://github.com/francescotinti/basedb;
+`blaise/` la usa al commit fissato in `blaise/toolchain.version` (stato e scelte in `doc/ESTRAZIONE_DB.md`).
+Resta, con l'OK dell'utente: il registro PasBuild (`pasbuild publish`; vorrebbe una release di Blaise). Da
+decidere: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in due copie (`pspscript`,
+`pspnumber` e `basedb.values`); se `pspdao` entra nella libreria.
+
+Il resto, da confermare con l'utente, in ordine:
 
 0. **Dispatcher stile `DispatcherServlet`, solo su Blaise, nell'officina**: fatte tutte e quattro le tappe
    (dispatcher a sé e sostituibile, `AddAction`, argomenti legati, `SetErrorHandler`; `doc/OGGETTI.md`, «Il

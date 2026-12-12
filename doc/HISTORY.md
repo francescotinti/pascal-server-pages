@@ -2,6 +2,34 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-13 — I driver delle basi di dati escono in una libreria: basedb
+
+- Deciso dall'utente: i driver di `blaise/` in un progetto PasBuild a sé, accanto al repository
+  (`/home/francesco/IdeaProjects/basedb`), e ciò che riguarda la manipolazione della base disegnato come classi
+  proprie della libreria, non lasciato nel motore. Nome: scartati `blaise-db` (occuperebbe il posto di una
+  libreria ufficiale dell'autore del compilatore), `tabula` e `base`; scelto `basedb`. Commenti e documenti
+  della libreria in inglese, chiesto a lavoro avviato; poi in inglese anche i messaggi d'errore.
+- Verificato prima di partire: `psppg` usava dell'interprete solo `PspParseFloat`, `pspmysql` anche
+  `PspFloatText`. Il nodo vero era `pspdb.pas`, dove generico e «delle pagine» erano mescolati.
+- Nella libreria: i tre driver, `TDbTarget`, e tre classi nuove, `TDbConnection` (apertura da un indirizzo,
+  configurazione, transazioni), `TDbStatement` (parametri per nome, `while Next()`, colonne coi valori veri a
+  64 bit) e `TDbPool`. 26 test, anche contro PostgreSQL, MariaDB e MySQL veri. Memoria: 4,5 MB sia a 20 000 sia
+  a 200 000 giri di apri, transazione, select, chiudi, tre volte (la prima misura saliva: era `ParamStr`
+  dentro il ciclo del programma di prova, difetto noto di Blaise).
+- Nel motore: `pspdb.pas` da 1 514 a 950 righe, sopra la libreria; tolti `pspdbdriver`, `pspsqlite`,
+  `psppg`, `pspmysql`; `psplock` è `TDbLock` col nome di prima. Nessuna attesa cambiata nei 200 test, in
+  `prova.sh` e in `confronta.sh`.
+- Scelta fatta senza chiederla e poi segnalata: su SQLite la libreria fa ripartire il tempo massimo a ogni
+  istruzione; il motore lo spegne (`DeadlinePerStatement := False`) per restare com'era.
+- Cambia: un errore della base durante `Next` o una transazione esce come `EPspDbError` (prima l'eccezione del
+  driver), con lo stesso messaggio; e segna la connessione come non più da tenere.
+- Messaggi in inglese nella libreria senza cambiare ciò che vedono le pagine: errori tipizzati dove servono
+  dati (`EDbAddress`, `EDbLibrary`, `SqlState` e `NativeCode` in `EDbError`), e in `pspdb.pas` la conversione
+  ai testi italiani (`PspDbText`, `PspDbSqlState`, `PspDbMysqlCode`). `confronta.sh` uguale a prima; una volta
+  su tre `errore-lenta.psp` su MySQL 8 ha dato «interrotta: 0» contro «1», il caso di tempi già noto.
+- Con l'OK dell'utente la libreria è pubblica (https://github.com/francescotinti/basedb); `toolchain.sh` la
+  clona al commit di `toolchain.version`, come Blaise, così la CI la trova. `BASEDB_SRC` per lavorarci in locale.
+
 ## 2026-12-12 — Prodotti e utenti dell'area riservata dell'officina alle azioni (tappa C di 3)
 
 - Cinque classi sono diventate tre: `TAdminProdottiController` (Elenco, Rigenera, Nuovo, Crea, Scheda, Cambia),

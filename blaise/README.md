@@ -32,9 +32,9 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `psptranslate.pas` | pagina `.psp` → testo Pascal, inclusioni, posizioni degli errori (portata: stesso testo) | 12 |
 | `pspscript.pas` | **l'interprete** del Pascal delle pagine: al posto di Pascal Script, scritto qui | 26 |
 | `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine, errori riportati alla pagina | 19 |
-| `pspdbdriver.pas`, `pspsqlite.pas`, `psppg.pas`, `pspmysql.pas`, `pspdb.pas` | ciò che si chiede a un motore di dati; il collegamento a `libsqlite3`, quello a `libpq` (PostgreSQL) e quello a `libmariadb` (MySQL e MariaDB); basi definite all'avvio, `DB` e le istruzioni di `DB.Query`, con i tipi delle colonne come li dà SQLdb | 20 |
+| `pspdb.pas` sopra la libreria `basedb` (un progetto a sé: vedi «I dati») | nella libreria: ciò che si chiede a un motore di dati, il collegamento a `libsqlite3`, quello a `libpq` (PostgreSQL) e quello a `libmariadb` (MySQL e MariaDB), connessioni, istruzioni e connessioni tenute da parte; in `pspdb.pas`: basi definite all'avvio, `DB` e le istruzioni di `DB.Query`, con i tipi delle colonne come li dà SQLdb | 20 |
 | `pspsession.pas` | sessioni in memoria, token dei moduli, valori di `Application` | 11 |
-| `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema | con gli altri |
+| `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema (è `TDbLock` di `basedb`, col nome del motore) | con gli altri |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni | 9 |
 | `pspformat.pas` | date come numeri reali, `FormatDateTime`, `ParseDateTime` (le regole di `ScanDateTime`) | con il motore |
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` | 2, su 3 000 numeri generati da Free Pascal |
@@ -220,7 +220,17 @@ persistenti e 25 000 con una connessione per richiesta; `www/index.psp` 80 000 e
 connessioni persistenti); con 10 000 sessioni aperte, il tetto, 33 MB. Le misure di memoria della
 versione precedente («4,3 MB fermi») erano sbagliate: guardavano un altro processo.
 
-## I dati (`pspsqlite.pas`, `pspdb.pas`)
+## I dati (`pspdb.pas` e la libreria `basedb`)
+
+Dal 2026-12-13 i driver non stanno più qui: sono nella libreria **`basedb`**, un progetto PasBuild a sé
+(https://github.com/francescotinti/basedb, tutta in inglese; il commit usato è in `toolchain.version`, una copia
+locale si indica con `BASEDB_SRC`). `blaise/toolchain.sh` la clona e la installa nel deposito locale di PasBuild, `project.xml` la dichiara come
+dipendenza, i `build.sh` dei siti ne aggiungono i sorgenti con `--unit-path`. Dove sotto si legge
+`pspsqlite.pas`, `psppg.pas`, `pspmysql.pas` o `pspdbdriver.pas` si intenda `basedb.sqlite`, `basedb.postgres`,
+`basedb.mysql`, `basedb.driver`. Di là stanno anche `TDbConnection` (apertura da un indirizzo, tempo massimo,
+transazioni), `TDbStatement` (parametri per nome, righe) e `TDbPool` (connessioni tenute da parte); in
+`pspdb.pas` resta ciò che è delle pagine: il divieto dell'apice, l'errore di SQL consegnato quando si esegue,
+i tipi e i formati di SQLdb, il taglio a 32 bit, le 32 istruzioni, i nomi delle basi, i messaggi `DB.…`.
 
 `--db=NOME=FILE`, ripetibile, definisce una base SQLite: nome valido, cartella esistente, file **fuori
 dalla radice** delle pagine (creato se manca), come nella versione per Free Pascal. Un indirizzo

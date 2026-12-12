@@ -6,7 +6,7 @@ unit Db.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Generics.Collections, IO.Files, pspscript, psppg, pspmysql, pspdao, pspdb;
+  blaise.testing, SysUtils, StrUtils, Generics.Collections, IO.Files, pspscript, basedb.target, basedb.postgres, basedb.mysql, pspdao, pspdb;
 
 type
   TDbTests = class(TTestCase)
@@ -206,7 +206,7 @@ const
     'porta non valida', 'porta non valida', 'opzione non riconosciuta "boh=1"', 'tls=verify vuole anche ca=/file',
     'ca= serve solo con tls=verify', 'atteso tipo://utente:parola@host:porta/base');
 var
-  Target: TPspDbTarget;
+  Target: TDbTarget;
   Message: string;
   Index: Int;
 begin
@@ -258,19 +258,19 @@ var
 begin
   Names := TList<String>.Create();
   AssertEquals('select * from t where a = $1 and b = $2 or c = $1',
-    PspPgNumbered('select * from t where a = :Primo and b = :secondo or c = :primo', Names));
+    PgNumbered('select * from t where a = :Primo and b = :secondo or c = :primo', Names));
   AssertEquals(2, Names.Count);
   AssertEquals('primo', Names[0]);
   AssertEquals('secondo', Names[1]);
   Names := TList<String>.Create();
-  AssertEquals('select id::text, $1 from t', PspPgNumbered('select id::text, :x from t', Names));
+  AssertEquals('select id::text, $1 from t', PgNumbered('select id::text, :x from t', Names));
   AssertEquals(1, Names.Count);
   Names := TList<String>.Create();
-  AssertEquals('select 1', PspPgNumbered('select 1', Names));
+  AssertEquals('select 1', PgNumbered('select 1', Names));
   AssertEquals(0, Names.Count);
-  AssertEquals('$1', PspPgNumbered(':solo', Names));
-  AssertEquals('23505', PspPgSqlState('ERROR: duplicate key value violates unique constraint "t_nome_key" (stato SQL 23505)'));
-  AssertEquals('', PspPgSqlState('database is locked'));
+  AssertEquals('$1', PgNumbered(':solo', Names));
+  AssertEquals('23505', PspDbSqlState('ERROR: duplicate key value violates unique constraint "t_nome_key" (stato SQL 23505)'));
+  AssertEquals('', PspDbSqlState('database is locked'));
   AssertTrue(PspIsDuplicateKey('ERROR: duplicate key value violates unique constraint "t_nome_key" (stato SQL 23505)'));
 end;
 
@@ -283,7 +283,7 @@ begin
   Names := TList<String>.Create();
   Order := TList<Int>.Create();
   AssertEquals('select * from t where a = ? and b = ? or c = ?',
-    PspMysqlMarked('select * from t where a = :Primo and b = :secondo or c = :primo', Names, Order));
+    MysqlMarked('select * from t where a = :Primo and b = :secondo or c = :primo', Names, Order));
   AssertEquals(2, Names.Count);
   AssertEquals('primo', Names[0]);
   AssertEquals('secondo', Names[1]);
@@ -293,10 +293,10 @@ begin
   AssertEquals(0, Order[2]);
   Names := TList<String>.Create();
   Order := TList<Int>.Create();
-  AssertEquals('select 1', PspMysqlMarked('select 1', Names, Order));
+  AssertEquals('select 1', MysqlMarked('select 1', Names, Order));
   AssertEquals(0, Order.Count);
-  AssertEquals(1062, PspMysqlErrorCode('Duplicate entry ''a'' for key ''nome'' (errore MySQL 1062)'));
-  AssertEquals(0, PspMysqlErrorCode('database is locked'));
+  AssertEquals(1062, PspDbMysqlCode('Duplicate entry ''a'' for key ''nome'' (errore MySQL 1062)'));
+  AssertEquals(0, PspDbMysqlCode('database is locked'));
 end;
 
 { Con PSP_TEST_MYSQL e PSP_TEST_MYSQL8 (indirizzi come per --db; la base viene sporcata con la
@@ -380,7 +380,7 @@ begin
       on E: Exception do
         Message := E.Message;
     end;
-    AssertEquals(Name + ': ' + Message, 1062, PspMysqlErrorCode(Message));
+    AssertEquals(Name + ': ' + Message, 1062, PspDbMysqlCode(Message));
     { una connessione su cui un'istruzione è fallita non si tiene; una sana sì }
     Session.Finish();
     AssertEquals(Name, 0, Registry.IdleCount());
@@ -497,7 +497,7 @@ begin
     on E: Exception do
       Message := E.Message;
   end;
-  AssertEquals('23505', PspPgSqlState(Message));
+  AssertEquals('23505', PspDbSqlState(Message));
   AssertTrue(Message, PspIsDuplicateKey(Message));
   { una connessione su cui un'istruzione è fallita non si tiene; una sana sì }
   Session.Finish();

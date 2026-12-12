@@ -31,7 +31,7 @@ type
 implementation
 
 uses
-  pspscript, pspsqlite, pspdb, pspdao, sitomodel;
+  pspscript, basedb.sqlite, pspdb, pspdao, sitomodel;
 
 procedure TGestoreErrori.Mostra(const Titolo, Vista: string);
 begin

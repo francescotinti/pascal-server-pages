@@ -39,5 +39,26 @@ if [ ! -x "$BLAISE_DIR/src/compiler/target/blaise" ] || [ "$(cat "$FATTO" 2>/dev
   printf 'unit-path=../../stdlib/src/main/pascal\n' > "$BLAISE_DIR/src/compiler/target/blaise.cfg"
   printf '%s\n' "$BLAISE_COMMIT" > "$FATTO"
 fi
+# basedb, la libreria dei driver delle basi di dati (un progetto a sé): i sorgenti al commit fissato,
+# sotto $TOOLS/basedb, oppure quelli di BASEDB_SRC se è detto (per lavorarci). PasBuild la vuole
+# installata nel suo deposito locale: si reinstalla a ogni chiamata, costa un paio di secondi.
+if [ -z "${BASEDB_SRC:-}" ]; then
+  BASEDB_SRC=$TOOLS/basedb
+  if [ ! -d "$BASEDB_SRC/.git" ]; then
+    git clone --quiet "$BASEDB_REPO" "$BASEDB_SRC"
+  fi
+  if [ "$(git -C "$BASEDB_SRC" rev-parse HEAD)" != "$BASEDB_COMMIT" ]; then
+    git -C "$BASEDB_SRC" cat-file -e "$BASEDB_COMMIT^{commit}" 2>/dev/null || git -C "$BASEDB_SRC" fetch --quiet origin
+    git -C "$BASEDB_SRC" -c advice.detachedHead=false checkout --quiet "$BASEDB_COMMIT"
+  fi
+fi
+if [ ! -f "$BASEDB_SRC/project.xml" ]; then
+  echo "ERRORE: in $BASEDB_SRC non c'è la libreria basedb" >&2
+  exit 1
+fi
+(cd "$BASEDB_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
+  "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/basedb-install.log" 2>&1) || {
+  echo "ERRORE: basedb non si installa (vedi $TOOLS/basedb-install.log)" >&2; exit 1; }
 echo "blaise:   $BLAISE_DIR/src/compiler/target/blaise"
 echo "pasbuild: $PASBUILD_DIR/pasbuild"
+echo "basedb:   $BASEDB_SRC"

@@ -33,7 +33,7 @@ che li riproducono in `blaise/segnalazione/`.
 | `in ['0'..'9']` su un carattere | confronti sui numeri dei byte (`(B >= 48) and (B <= 57)`) |
 | `S := S + Chr(…)` in un ciclo | `TStringBuilder` (`Append`, `AppendByte`, `ToString()`) |
 | `GetTickCount64` | `InstantNow().ToUnixMillis()` (`DateUtils`) |
-| `InterlockedExchange`, sezioni critiche | un blocco del sistema operativo (`TPspLock` in `psplock.pas`) |
+| `InterlockedExchange`, sezioni critiche | un blocco del sistema operativo (`TPspLock` in `psplock.pas`, che è `TDbLock` di `basedb`) |
 
 Nomi che mancano e con che cosa si sostituiscono:
 
@@ -94,7 +94,7 @@ dichiarato (`SpawnFiber` con la misura).
 - Una funzione di libc: `function c_malloc(Size: UInt64): Pointer; external name 'malloc';`
 - Una libreria che può mancare si carica con `dlopen` e si chiama tramite puntatori a funzione
   (`TTipo = function(…): …; cdecl;`, `Variabile := TTipo(c_dlsym(Libreria, 'nome'))`): il programma
-  parte anche senza, e per compilare non serve il pacchetto di sviluppo (`psppg.pas`, `pspmysql.pas`).
+  parte anche senza, e per compilare non serve il pacchetto di sviluppo (`basedb.postgres`, `basedb.mysql` nella libreria `basedb`).
   Caricarla all'avvio, quando c'è un thread solo.
 - Una libreria collegata direttamente (SQLite, libgd, TurboJPEG) vuole il pacchetto di sviluppo per
   compilare e `LIBRARY_PATH` con `/usr/lib64`: altrimenti nel programma finisce il nome senza versione
@@ -102,7 +102,7 @@ dichiarato (`SpawnFiber` con la misura).
 - Testo verso il C: `Pointer(Testo)` se basta leggerlo subito, altrimenti una copia con `malloc` che
   finisce con uno zero (`ToC`), liberata dopo la chiamata. Testo dal C: `BytesToString(P, strlen(P))`.
 - Strutture del C: memoria presa con `malloc`, campi scritti e letti con `memcpy` alle loro posizioni,
-  passando per una variabile locale (`PutInt64`, `GetPointer` in `pspmysql.pas`). Le posizioni si
+  passando per una variabile locale (`PutInt64`, `GetPointer` in `basedb.mysql`). Le posizioni si
   controllano sull'intestazione della libreria, non a memoria.
 - Niente funzioni C che escono con `longjmp` (libjpeg): il programma cadrebbe.
 

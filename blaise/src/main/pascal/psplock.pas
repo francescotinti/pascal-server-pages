@@ -12,45 +12,15 @@ unit psplock;
 
 interface
 
+uses
+  basedb.lock;
+
 type
-  TPspLock = class
-  private
-    { lo spazio di un pthread_mutex_t: 40 byte su Linux x86_64, qui 64 }
-    FMutex: array[0..7] of Int64;
-  public
-    constructor Create;
-    destructor Destroy; override;
-    procedure Lock;
-    procedure Unlock;
+  { Il blocco è quello della libreria basedb, che ne ha bisogno per le connessioni tenute da parte:
+    qui resta il nome con cui lo conosce il motore. }
+  TPspLock = class(TDbLock)
   end;
 
 implementation
-
-function pthread_mutex_init(Mutex, Attributes: Pointer): Int32; external name 'pthread_mutex_init';
-function pthread_mutex_destroy(Mutex: Pointer): Int32; external name 'pthread_mutex_destroy';
-function pthread_mutex_lock(Mutex: Pointer): Int32; external name 'pthread_mutex_lock';
-function pthread_mutex_unlock(Mutex: Pointer): Int32; external name 'pthread_mutex_unlock';
-
-constructor TPspLock.Create;
-begin
-  inherited Create();
-  pthread_mutex_init(@FMutex[0], nil);
-end;
-
-destructor TPspLock.Destroy;
-begin
-  pthread_mutex_destroy(@FMutex[0]);
-  inherited Destroy();
-end;
-
-procedure TPspLock.Lock;
-begin
-  pthread_mutex_lock(@FMutex[0]);
-end;
-
-procedure TPspLock.Unlock;
-begin
-  pthread_mutex_unlock(@FMutex[0]);
-end;
 
 end.

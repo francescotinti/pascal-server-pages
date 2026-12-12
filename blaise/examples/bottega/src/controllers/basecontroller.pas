@@ -54,7 +54,7 @@ type
 implementation
 
 uses
-  pspscript, pspsqlite, pspdb, pspdao, modelbase, prodottomodel, carrellomodel, utentemodel;
+  pspscript, basedb.sqlite, pspdb, pspdao, modelbase, prodottomodel, carrellomodel, utentemodel;
 
 function TBottegaController.Categorie: TCategoriaDao;
 begin

@@ -12,6 +12,14 @@
     </compiler>
   </compilers>
 
+  <!-- i driver delle basi di dati: installata da toolchain.sh nel deposito locale di PasBuild -->
+  <dependencies>
+    <dependency>
+      <name>basedb</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+
   <build>
     <mainSource>pspd.pas</mainSource>
     <executableName>pspd</executableName>

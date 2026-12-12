@@ -55,7 +55,7 @@ type
 implementation
 
 uses
-  pspscript, pspsqlite, pspdb, pspdao, modelbase, prodottomodel, carrellomodel, utentemodel;
+  pspscript, basedb.sqlite, pspdb, pspdao, modelbase, prodottomodel, carrellomodel, utentemodel;
 
 function TOfficinaController.Categorie: TCategoriaDao;
 begin

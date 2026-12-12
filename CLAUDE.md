@@ -16,6 +16,9 @@ Attività aperte: @doc/NEXT_SESSION.md
   `src/pspbean.pas` o di aggiungere un oggetto.
 - `doc/BLAISE.md` — come si scrive per Blaise e come si porta un'unità da Free Pascal: aprilo prima di
   toccare `blaise/`.
+- `doc/ESTRAZIONE_DB.md` — i driver delle basi di dati di `blaise/` sono nella libreria `basedb`, un progetto
+  PasBuild a sé (repository `francescotinti/basedb`): che cosa sta dove, come si collega, che cosa resta da fare. Aprilo prima di
+  toccare `blaise/src/main/pascal/pspdb.pas` o la libreria.
 - `doc/PRESTAZIONI.md` — misure dei due siti sui due compilatori (`tests/prestazioni.sh` le rifà).
 - `doc/ROADMAP.md` — piano e priorità.
 - `doc/FONTI.md` — collegamenti e sorgenti da consultare (interprete, fcl-web, SQLdb), con la loro utilità.
@@ -51,7 +54,11 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   `blaise/README.md`, «Classi nelle pagine»; pagine di prova in `tests/pagine-classi` (le prova `blaise/prova.sh`, non `confronta.sh`).
 - Dispatcher dei controller `pspdispatch.pas` (`TPspDispatcher`, sostituibile con `PspSetDispatcher`) e più azioni per
   controller (`PspBeans().AddAction`, metodi `published` letti dal generatore, parametri riempiti dalla richiesta, anche un oggetto intero; errori, 404, 405 e pagine fallite in una classe, `SetErrorHandler`): solo qui, per scelta dell'utente (2026-12-12); descritto in `doc/OGGETTI.md` («Il dispatcher»), si prova nell'officina.
-- Interprete `pspscript.pas`, HTTP `psphttp.pas`, dati `pspdb.pas` con `pspsqlite.pas`, `psppg.pas`, `pspmysql.pas`.
+- Interprete `pspscript.pas`, HTTP `psphttp.pas`, dati `pspdb.pas` sopra la libreria `basedb` (driver SQLite,
+  PostgreSQL, MySQL; commit fissato in `blaise/toolchain.version`, clonato in `~/.cache/psp/basedb`; per lavorarci
+  `BASEDB_SRC=~/IdeaProjects/basedb`; tutta in inglese; suo `build.sh` con `PASBUILD`, `BLAISE` e `BASEDB_TEST_PG`,
+  `BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8`: attesi 26 test). Un messaggio nuovo della libreria che una pagina
+  può vedere va in `PspDbText` (`pspdb.pas`), altrimenti esce in inglese.
 - Oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans`. Se cambia `pspbeangen.pas` rifare
   `src/test/pascal/testbeansgen.pas` e `testactionsgen.pas` (le azioni dei controller); se cambiano anche `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`
   (i comandi sono nei test).
@@ -109,7 +116,7 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   Niente classi nelle loro pagine e viste; ciò che esiste solo su Blaise va nell'officina.
 - Due versioni allineate (eccezioni, solo su Blaise: le classi nelle pagine e il dispatcher `pspdispatch.pas`): una modifica a un'unità portata si ripete nell'altra (`src/` ↔ `blaise/src/main/pascal`,
   `examples/bottega/src` ↔ `blaise/examples/bottega/src`); una funzione nuova per le pagine va anche in `tests/pagine`.
-- In `blaise/src/main/pascal/pspmysql.pas` mai un valore dentro il testo dell'SQL: solo `mysql_stmt_*`.
+- In `basedb.mysql.pas` (libreria `basedb`) mai un valore dentro il testo dell'SQL: solo `mysql_stmt_*`.
 - `blaise/segnalazione/` (inviata: issue 280 di `graemeg/blaise`): niente altro, nemmeno un commento, senza l'OK esplicito dell'utente; ogni misura citata lì
   va rifatta prima dell'invio.
 
