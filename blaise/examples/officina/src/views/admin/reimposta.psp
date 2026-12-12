@@ -1,0 +1,15 @@
+<!--#include file="../parti/testa.inc"-->
+<% if Modulo.Value('scaduto') = '1' then begin %>
+<h1>Collegamento non valido</h1>
+<p>Questo collegamento non vale: è scaduto, è già stato usato, oppure non è completo.</p>
+<p><a href="admin/recupera">Chiedine un altro</a></p>
+<% end else begin %>
+<h1>Scegli una parola nuova</h1>
+<form method="post" action="admin/reimposta/<%= Html(Modulo.Value('token')) %>" class="stretto">
+  <% CampoToken; %>
+  <% TCampoParola.Create('nuova', 'Nuova parola (almeno 10 caratteri)', 'new-password').Scrivi; %>
+  <% TCampoParola.Create('ripeti', 'Ripeti la nuova parola', 'new-password').Scrivi; %>
+  <p><button class="primario">Cambia</button></p>
+</form>
+<% end; %>
+<!--#include file="../parti/piede.inc"-->

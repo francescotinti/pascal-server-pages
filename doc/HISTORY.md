@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — L'officina: un sito che usa le classi nelle viste (tappa 4 di 4)
+
+- Utente, correggendo un mio equivoco: emporio e bottega del repository devono continuare a girare
+  anche su Free Pascal («se uno scarica il repository gli deve funzionare»); la novità va in una
+  **copia della bottega da eseguire con Blaise**. Nome scelto: «officina».
+- `blaise/examples/officina`: copia intera di `blaise/examples/bottega` (codice Pascal) più le viste e
+  la radice di `examples/bottega`, tutto rinominato; `build.sh`, `avvia.sh`, `prova.sh` suoi. Senza
+  `regole.pas` (serviva al confronto con Free Pascal). Non si tiene allineata alla bottega.
+- Nelle viste i pezzi di pagina ripetuti sono classi (`before.psp`): `TComponente` con `Scrivi`
+  astratto, `TVetrina`, `TCampo` → `TCampoTesto`/`TCampoParola` (cambia solo l'`<input>` e il ruolo
+  dell'errore), `TPassi`. 38 chiamate nelle viste riscritte (`TCampoTesto.Create(…).Scrivi`).
+  L'HTML non cambia: la prova della bottega, 180 verifiche, passa con le stesse attese.
+- `blaise/prova.sh` compila l'officina ed esegue la sua prova (84 verifiche in tutto).
+- Regola scritta in `CLAUDE.md`: niente classi nelle pagine di emporio e bottega.
+
 ## 2026-12-12 — Classi nelle pagine: proprietà e visibilità (tappa 3 di 4)
 
 - `private`, `protected`, `public` (e `published`, uguale a `public`) come sezioni della classe;

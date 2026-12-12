@@ -1,0 +1,25 @@
+<%! var Indice: Integer; %>
+<!--#include file="parti/testa.inc"-->
+<% TPassi.Create(3).Scrivi; %>
+<h1>Grazie, ordine <%= Html(Ordine.Codice) %> ricevuto</h1>
+<p>Stato: <b><%= Html(Ordine.Stato) %></b>.</p>
+<div class="due">
+  <div class="riquadro">
+    <h2>Consegna a</h2>
+    <p><%= Html(Ordine.Destinatario) %><br><%= Html(Ordine.Recapito) %><br><%= Html(Ordine.Email) %></p>
+    <p><%= Html(Ordine.Spedizione) %> · pagamento: <%= Html(Ordine.Pagamento) %></p>
+  </div>
+  <table class="totali">
+<% for Indice := 0 to Ordine.Righe - 1 do begin %>
+    <tr><th><%= Ordine.RigaQuanti(Indice) %> × <%= Html(Ordine.RigaNome(Indice)) %></th><td class="num"><%= Euro(Ordine.RigaImporto(Indice)) %></td></tr>
+<% end; %>
+    <tr><th>Merce</th><td class="num"><%= Euro(Ordine.MerceCent) %></td></tr>
+    <tr><th>Spedizione</th><td class="num"><%= Euro(Ordine.SpedizioneCent) %></td></tr>
+<% if Ordine.SupplementoCent > 0 then begin %>
+    <tr><th>Contrassegno</th><td class="num"><%= Euro(Ordine.SupplementoCent) %></td></tr>
+<% end; %>
+    <tr class="totale"><th>Totale</th><td class="num" id="totale"><%= Euro(Ordine.TotaleCent) %></td></tr>
+  </table>
+</div>
+<p><a class="bottone" href="/">Torna al catalogo</a></p>
+<!--#include file="parti/piede.inc"-->

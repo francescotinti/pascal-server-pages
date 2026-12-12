@@ -1,0 +1,4 @@
+<!--#include file="parti/testa.inc"-->
+<h1>Riprova fra poco</h1>
+<p>In questo momento non riusciamo a leggere il catalogo. Il carrello non è andato perso: <a href="/">torna alla home</a> fra qualche minuto.</p>
+<!--#include file="parti/piede.inc"-->

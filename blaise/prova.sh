@@ -287,6 +287,15 @@ else
   ok "la bottega per Blaise si compila (blaise/examples/bottega/build.sh)" 'false'; tail -5 "$DATI/bottega-build.txt"
 fi
 
+# l'officina: la bottega copiata per Blaise, con le viste che usano classi dichiarate nelle pagine
+# (scheda del prodotto, campi dei moduli, passi dell'acquisto); la sua prova è quella della bottega
+OFFICINA="${OFFICINA_BLAISE:-$HOME/.cache/psp/build/blaise-officina/officina}"
+if "$HERE/examples/officina/build.sh" > "$DATI/officina-build.txt" 2>&1 && [ -x "$OFFICINA" ]; then
+  ok "l'officina: viste con le classi, la sua prova intera" '[ "$(OFFICINA="$OFFICINA" PORTA="${PORTA_OFFICINA:-8896}" "$HERE/examples/officina/prova.sh" | tail -1)" = "TUTTO OK" ]'
+else
+  ok "l'officina si compila (blaise/examples/officina/build.sh)" 'false'; tail -5 "$DATI/officina-build.txt"
+fi
+
 # un sito intero: l'acquisto di prova dell'emporio (examples/emporio), le stesse verifiche che passa
 # sul server per Free Pascal: global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null

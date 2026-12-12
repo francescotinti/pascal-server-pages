@@ -1,0 +1,48 @@
+<%!
+var Indice: Integer;
+
+procedure Scelte(Opzioni: TOpzioni; const Campo: string);
+var
+  Posizione: Integer;
+begin
+  for Posizione := 0 to Opzioni.Conta - 1 do
+  begin
+    Write('<label class="opzione"><input type="radio" name="' + Campo + '" value="' + Html(Opzioni.Codice(Posizione)) + '"');
+    if Opzioni.Codice(Posizione) = Opzioni.Scelta then Write(' checked');
+    Write('><span><b>' + Html(Opzioni.Nome(Posizione)) + '</b> — ');
+    if Opzioni.Importo(Posizione) = 0 then Write('gratis') else Write(Euro(Opzioni.Importo(Posizione)));
+    Write('<br><small>' + Html(Opzioni.Nota(Posizione)) + '</small></span></label>');
+  end;
+  if Modulo.Error(Campo) <> '' then
+    Write('<span class="errore">' + Html(Modulo.Error(Campo)) + '</span>');
+end;
+%>
+<!--#include file="parti/testa.inc"-->
+<% TPassi.Create(2).Scrivi; %>
+<h1>Spedizione e pagamento</h1>
+<div class="due">
+  <div class="riquadro">
+    <h2>Consegna a</h2>
+    <p><%= Html(Modulo.Value('nome')) %> <%= Html(Modulo.Value('cognome')) %><br>
+      <%= Html(Modulo.Value('indirizzo')) %><br>
+      <%= Html(Modulo.Value('cap')) %> <%= Html(Modulo.Value('citta')) %> <%= Html(Modulo.Value('provincia')) %><br>
+      <%= Html(Modulo.Value('email')) %></p>
+    <p><a href="checkout">Modifica</a></p>
+  </div>
+  <table class="totali">
+<% for Indice := 0 to Carrello.Conta - 1 do begin %>
+    <tr><th><%= Carrello.Riga(Indice).Quanti %> × <%= Html(Carrello.Riga(Indice).Nome) %></th><td class="num"><%= Euro(Carrello.Riga(Indice).Importo) %></td></tr>
+<% end; %>
+    <tr class="totale"><th>Merce</th><td class="num"><%= Euro(Carrello.Subtotale) %></td></tr>
+  </table>
+</div>
+<form method="post" action="conferma">
+  <% CampoToken; %>
+  <h2>Come lo ricevi <small>(zona: <%= Html(Tariffe.Titolo) %>)</small></h2>
+<% Scelte(Tariffe, 'sped'); %>
+  <h2>Come paghi</h2>
+<% Scelte(Pagamenti, 'modo'); %>
+  <p class="nota">Il totale con spedizione ed eventuale supplemento è calcolato alla conferma e mostrato nella pagina successiva.</p>
+  <p><button class="primario">Conferma l’ordine</button></p>
+</form>
+<!--#include file="parti/piede.inc"-->

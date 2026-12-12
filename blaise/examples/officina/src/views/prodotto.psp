@@ -1,0 +1,45 @@
+<%! var Indice: Integer; Prodotto: TProdotto; %>
+<% Prodotto := Scheda.Prodotto; %>
+<!--#include file="parti/testa.inc"-->
+<p class="briciole"><a href="/">Home</a> › <a href="categoria/<%= Server.URLEncode(Prodotto.CategoriaSlug) %>"><%= Html(Prodotto.Categoria) %></a> › <%= Html(Prodotto.Nome) %></p>
+<div class="prodotto">
+  <div class="galleria">
+    <a class="grande" id="grande" href="foto/<%= Prodotto.Id %>/<%= Scheda.Foto %>/grande"><img src="foto/<%= Prodotto.Id %>/<%= Scheda.Foto %>" alt="<%= Html(Prodotto.Nome) %>" width="600" height="600"></a>
+    <div class="miniature">
+<% for Indice := 1 to Scheda.QuanteFoto do begin %>
+      <a href="<%= Html(Prodotto.Indirizzo) %>?foto=<%= Indice %>" data-foto="foto/<%= Prodotto.Id %>/<%= Indice %>"<% if Indice = Scheda.Foto then Write(' class="qui"'); %>><img src="foto/<%= Prodotto.Id %>/<%= Indice %>/mini" alt="Foto <%= Indice %>" width="140" height="140"></a>
+<% end; %>
+    </div>
+  </div>
+  <div>
+    <h1><%= Html(Prodotto.Nome) %></h1>
+    <p class="grande-prezzo"><%= Prezzo(Prodotto) %></p>
+<% if Prodotto.InOfferta then begin %>
+    <p class="nota">Offerta valida fino al <%= Html(Prodotto.OffertaFinoAl) %>.</p>
+<% end; %>
+    <p><%= Html(Prodotto.Descrizione) %></p>
+<% if Prodotto.Giacenza = 0 then begin %>
+    <p class="esaurito">Esaurito</p>
+<% end else begin %>
+<%   if Prodotto.Giacenza <= 5 then begin %>
+    <p class="pochi">Ne restano solo <%= Prodotto.Giacenza %></p>
+<%   end else begin %>
+    <p class="disponibile">Disponibile</p>
+<%   end; %>
+    <form class="azioni" method="post" action="carrello" data-api="api/carrello">
+      <% CampoToken; %>
+      <input type="hidden" name="azione" value="aggiungi">
+      <input type="hidden" name="id" value="<%= Prodotto.Id %>">
+      <label>Quantità <input type="number" name="quanti" value="1" min="1" max="<%= Prodotto.Giacenza %>"></label>
+      <button class="primario">Aggiungi al carrello</button>
+      <span id="esito" class="nota" role="status"></span>
+    </form>
+<% end; %>
+    <table class="caratteristiche">
+<% for Indice := 0 to Scheda.Dati - 1 do begin %>
+      <tr><th><%= Html(Scheda.DatoNome(Indice)) %></th><td><%= Html(Scheda.DatoValore(Indice)) %></td></tr>
+<% end; %>
+    </table>
+  </div>
+</div>
+<!--#include file="parti/piede.inc"-->

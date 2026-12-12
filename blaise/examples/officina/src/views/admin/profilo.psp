@@ -1,0 +1,36 @@
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Il tuo profilo</h1>
+<p>Sei <b><%= Html(Utente.Nome) %></b>, con il ruolo <b><%= Html(Utente.Ruolo) %></b>.</p>
+<div class="due">
+  <div>
+    <h2>Cambia la parola d’ordine</h2>
+    <form method="post" action="admin/profilo" class="stretto">
+      <% CampoToken; %>
+<% if Modulo.Value('azione') <> 'email' then begin %>
+      <% TCampoParola.Create('attuale', 'Parola attuale', 'current-password').Scrivi; %>
+<% end else begin %>
+      <p class="campo"><label for="attuale">Parola attuale</label><input type="password" id="attuale" name="attuale" autocomplete="current-password"></p>
+<% end; %>
+      <% TCampoParola.Create('nuova', 'Nuova parola (almeno 10 caratteri)', 'new-password').Scrivi; %>
+      <% TCampoParola.Create('ripeti', 'Ripeti la nuova parola', 'new-password').Scrivi; %>
+      <p class="nota">Chi è entrato altrove con la parola di prima dovrà rientrare.</p>
+      <p><button class="primario">Cambia</button></p>
+    </form>
+  </div>
+  <div>
+    <h2>Indirizzo di posta</h2>
+    <form method="post" action="admin/profilo" class="stretto">
+      <% CampoToken; %>
+      <input type="hidden" name="azione" value="email">
+      <% TCampoTesto.Create('email', 'A questo indirizzo arriva il collegamento se dimentichi la parola (vuoto: nessuno)', 'email').Scrivi; %>
+<% if Modulo.Value('azione') = 'email' then begin %>
+      <% TCampoParola.Create('attuale', 'Parola attuale, per conferma', 'current-password').Scrivi; %>
+<% end else begin %>
+      <p class="campo"><label for="attuale-posta">Parola attuale, per conferma</label><input type="password" id="attuale-posta" name="attuale" autocomplete="current-password"></p>
+<% end; %>
+      <p><button>Salva l’indirizzo</button></p>
+    </form>
+  </div>
+</div>
+<!--#include file="../parti/piede.inc"-->

@@ -1,0 +1,182 @@
+<%!
+{ Ciò che serve a ogni vista: come si scrive un testo, un prezzo, e i pezzi di pagina che tornano
+  più volte (la scheda di un prodotto, un campo del modulo, i passi dell'acquisto). Qui non si
+  legge la richiesta e non si tocca la base: lo hanno già fatto i controller.
+
+  A differenza della bottega, i pezzi di pagina sono classi dichiarate qui: ogni vista crea
+  l'oggetto e gli dice Scrivi, come con un tag di una libreria JSP. Le classi nelle pagine ci sono
+  solo sul server per Blaise. }
+function Html(const Testo: string): string;
+begin
+  Result := Server.HTMLEncode(Testo);
+end;
+
+function Euro(Cent: Integer): string;
+begin
+  Result := FormatMoney(Cent, ',', '.') + ' €';
+end;
+
+function Prezzo(Prodotto: TProdotto): string;
+begin
+  if Prodotto.InOfferta then
+    Result := '<s>' + Euro(Prodotto.Prezzo) + '</s> <b class="offerta">' + Euro(Prodotto.PrezzoAttuale) + '</b>'
+  else
+    Result := Euro(Prodotto.PrezzoAttuale);
+end;
+
+procedure CampoToken;
+begin
+  Write('<input type="hidden" name="token" value="' + Html(Sito.Token) + '">');
+end;
+
+type
+  { Un pezzo di pagina che sa scriversi. }
+  TComponente = class
+  public
+    procedure Scrivi; virtual; abstract;
+  end;
+
+  { La scheda di un prodotto nelle file e nelle griglie. TProdotto è una classe del programma
+    (src/models): un oggetto della pagina può tenerne uno. }
+  TVetrina = class(TComponente)
+  private
+    FProdotto: TProdotto;
+  public
+    constructor Create(Mostrato: TProdotto);
+    procedure Scrivi; override;
+  end;
+
+  { Un campo del modulo, con l'etichetta e il suo errore accanto. Com'è fatto l'<input> lo dice
+    la classe che estende questa. }
+  TCampo = class(TComponente)
+  private
+    FNome, FEtichetta: string;
+  protected
+    function Errore: string;
+    function Ingresso: string; virtual; abstract;
+    function RuoloErrore: string; virtual;
+  public
+    constructor Create(const Nome, Etichetta: string);
+    procedure Scrivi; override;
+    property Nome: string read FNome;
+  end;
+
+  { Un campo di testo: riporta ciò che è stato scritto. }
+  TCampoTesto = class(TCampo)
+  private
+    FTipo: string;
+  protected
+    function Ingresso: string; override;
+  public
+    constructor Create(const Nome, Etichetta, Tipo: string);
+  end;
+
+  { Un campo per una parola d'ordine: non riporta mai ciò che è stato scritto. }
+  TCampoParola = class(TCampo)
+  private
+    FCompletamento: string;
+  protected
+    function Ingresso: string; override;
+    function RuoloErrore: string; override;
+  public
+    constructor Create(const Nome, Etichetta, Completamento: string);
+  end;
+
+  { I tre passi dell'acquisto, con quello in corso messo in evidenza. }
+  TPassi = class(TComponente)
+  private
+    FQui: Integer;
+    procedure Passo(Numero: Integer; const Testo: string);
+  public
+    constructor Create(Qui: Integer);
+    procedure Scrivi; override;
+  end;
+
+constructor TVetrina.Create(Mostrato: TProdotto);
+begin
+  FProdotto := Mostrato;
+end;
+
+procedure TVetrina.Scrivi;
+begin
+  Write('<a class="scheda" href="' + Html(FProdotto.Indirizzo) + '">');
+  Write('<img src="foto/' + IntToStr(FProdotto.Id) + '/1" alt="" width="300" height="300" loading="lazy">');
+  Write('<span class="nome">' + Html(FProdotto.Nome) + '</span>');
+  Write('<span class="prezzo">' + Prezzo(FProdotto) + '</span></a>');
+end;
+
+constructor TCampo.Create(const Nome, Etichetta: string);
+begin
+  FNome := Nome;
+  FEtichetta := Etichetta;
+end;
+
+function TCampo.Errore: string;
+begin
+  Result := Modulo.Error(FNome);
+end;
+
+function TCampo.RuoloErrore: string;
+begin
+  Result := '';
+end;
+
+procedure TCampo.Scrivi;
+begin
+  Write('<p class="campo"><label for="' + FNome + '">' + Html(FEtichetta) + '</label>');
+  Write('<input ' + Ingresso);
+  if Errore <> '' then Write(' aria-invalid="true"');
+  Write('>');
+  if Errore <> '' then Write('<span class="errore"' + RuoloErrore + '>' + Html(Errore) + '</span>');
+  Write('</p>');
+end;
+
+constructor TCampoTesto.Create(const Nome, Etichetta, Tipo: string);
+begin
+  inherited Create(Nome, Etichetta);
+  FTipo := Tipo;
+end;
+
+function TCampoTesto.Ingresso: string;
+begin
+  Result := 'type="' + FTipo + '" id="' + Nome + '" name="' + Nome + '" value="' + Html(Modulo.Value(Nome)) + '"';
+end;
+
+constructor TCampoParola.Create(const Nome, Etichetta, Completamento: string);
+begin
+  inherited Create(Nome, Etichetta);
+  FCompletamento := Completamento;
+end;
+
+function TCampoParola.Ingresso: string;
+begin
+  Result := 'type="password" id="' + Nome + '" name="' + Nome + '" autocomplete="' + FCompletamento + '"';
+end;
+
+function TCampoParola.RuoloErrore: string;
+begin
+  Result := ' role="alert"';
+end;
+
+constructor TPassi.Create(Qui: Integer);
+begin
+  FQui := Qui;
+end;
+
+procedure TPassi.Passo(Numero: Integer; const Testo: string);
+begin
+  if Numero = FQui then
+    Write('<li class="qui">' + Testo + '</li>')
+  else
+    Write('<li>' + Testo + '</li>');
+end;
+
+procedure TPassi.Scrivi;
+begin
+  Write('<ol class="passi">');
+  Passo(1, 'I tuoi dati');
+  Passo(2, 'Spedizione e pagamento');
+  Passo(3, 'Fatto');
+  Write('</ol>');
+end;
+%>

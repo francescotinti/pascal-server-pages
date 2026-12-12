@@ -1,0 +1,30 @@
+<%! var Indice: Integer; %>
+<!--#include file="parti/testa.inc"-->
+<% TPassi.Create(1).Scrivi; %>
+<h1>I tuoi dati</h1>
+<% if Modulo.ErrorCount > 0 then begin %><p class="avviso" role="alert">Controlla i campi segnati: <%= Modulo.ErrorCount %> da correggere.</p><% end; %>
+<form method="post" action="checkout" novalidate>
+  <% CampoToken; %>
+  <div class="due">
+    <div>
+<% TCampoTesto.Create('nome', 'Nome', 'text').Scrivi; TCampoTesto.Create('cognome', 'Cognome', 'text').Scrivi; TCampoTesto.Create('email', 'Email', 'email').Scrivi; TCampoTesto.Create('telefono', 'Telefono (facoltativo)', 'tel').Scrivi; %>
+    </div>
+    <div>
+<% TCampoTesto.Create('indirizzo', 'Via e numero', 'text').Scrivi; TCampoTesto.Create('cap', 'CAP', 'text').Scrivi; TCampoTesto.Create('citta', 'Città', 'text').Scrivi; TCampoTesto.Create('provincia', 'Provincia (sigla, solo Italia)', 'text').Scrivi; %>
+      <p class="campo"><label for="paese">Paese</label>
+        <select id="paese" name="paese"<% if Modulo.Error('paese') <> '' then Write(' aria-invalid="true"'); %>>
+<% for Indice := 0 to Paesi.Conta - 1 do begin %>
+          <option value="<%= Html(Paesi.Codice(Indice)) %>"<% if Paesi.Codice(Indice) = Modulo.Value('paese') then Write(' selected'); %>><%= Html(Paesi.Nome(Indice)) %></option>
+<% end; %>
+        </select>
+<% if Modulo.Error('paese') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('paese')) %></span><% end; %>
+      </p>
+    </div>
+  </div>
+  <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
+    <textarea id="note" name="note" rows="3"><%= Html(Modulo.Value('note')) %></textarea>
+<% if Modulo.Error('note') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('note')) %></span><% end; %>
+  </p>
+  <p><button class="primario">Continua</button> <a href="carrello">Torna al carrello</a></p>
+</form>
+<!--#include file="parti/piede.inc"-->

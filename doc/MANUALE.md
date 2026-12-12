@@ -159,6 +159,10 @@ base ha dichiarato `virtual`.
   non ci sono.
 - `TNuova = class(TBase);` dichiara una classe uguale alla base, con un altro nome.
 
+Un sito intero che usa le classi nelle viste è `blaise/examples/officina`: in `src/views/before.psp` i campi dei
+moduli sono una classe `TCampo` con due classi che la estendono, e ogni vista scrive
+`TCampoTesto.Create('nome', 'Nome', 'text').Scrivi`.
+
 **Visibilità e proprietà.** Dentro la classe `private`, `protected` e `public` aprono una sezione; senza
 nulla i membri sono pubblici.
 

@@ -54,7 +54,9 @@ suo e dà lo stesso risultato sulle pagine di confronto, moduli, cookie, session
 (SQLite, PostgreSQL, MySQL e MariaDB) compresi;
 il sito d'esempio `examples/emporio` ci gira senza modifiche, e ci sono controller e viste
 (`blaise/examples/scheletro` e la bottega intera, `blaise/examples/bottega`: stesse viste,
-codice Pascal del sito riscritto nel dialetto di Blaise).
+codice Pascal del sito riscritto nel dialetto di Blaise). Solo lì le pagine possono dichiarare classi
+(`type T = class`, con ereditarietà e proprietà): il sito che le usa è `blaise/examples/officina`, una
+copia della bottega che gira soltanto su Blaise. Emporio e bottega restano validi per i due compilatori.
 
 ## Compilare e provare
 

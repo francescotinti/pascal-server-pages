@@ -1,0 +1,5 @@
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Accesso negato</h1>
+<p>Il tuo ruolo (<%= Html(Utente.Ruolo) %>) non comprende questa pagina. Se ti serve, chiedi a un amministratore.</p>
+<!--#include file="../parti/piede.inc"-->

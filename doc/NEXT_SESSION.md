@@ -2,12 +2,12 @@
 
 Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 
-0. **Classi nelle pagine, solo su Blaise** (piano approvato il 2026-12-12; stato in `blaise/README.md`,
-   «Classi nelle pagine»). Fatte le tappe 1 (classi di base), 2 (ereditarietà, `virtual`,
-   `override`, `abstract`, `inherited`, `is`) e 3 (proprietà, `private`/`protected`/`public`). Resta la
-   tappa 4: il sito d'esempio nuovo, copia dell'emporio riscritta con le classi, in
-   `blaise/examples/` (nome proposto «officina»: **da confermare**). Fuori dal piano: oggetti delle
-   pagine in sessione, interfacce, metodi di classe, overload, `as` e conversioni di tipo. Da segnalare poi al plugin Active Mind.
+0. **Classi nelle pagine, solo su Blaise**: fatte tutte e quattro le tappe (classi di base, ereditarietà,
+   proprietà e visibilità, e il sito `blaise/examples/officina`; stato in `blaise/README.md`, «Classi nelle
+   pagine»). Da decidere con l'utente se servono: oggetti delle pagine in sessione, interfacce, metodi di
+   classe, overload, `as` e conversioni di tipo, nomi delle classi con le maiuscole nei messaggi d'errore.
+   Non verificato: l'officina a mano in un browser. Le classi nelle pagine sono da segnalare al plugin
+   Active Mind (elenco in fondo).
 
 1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). L'emporio
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su
@@ -66,5 +66,5 @@ Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
 (ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
-`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), e le variabili aggiunte dal programma con `pspbean`
+`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (solo sul server per Blaise: `class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

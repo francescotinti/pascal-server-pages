@@ -125,6 +125,16 @@ prova stanno in `../tests/pagine-classi`, che `confronta.sh` non manda al server
 - **Non c'è**: metodi di classe, interfacce, overload, proprietà con indice, `as` e le conversioni di tipo.
 - Parole riservate in più: `class`, `constructor`, `destructor`, `inherited`, `is` (lo sono anche in Pascal Script).
 
+Un sito che le usa: `examples/officina`, la bottega copiata per intero (codice Pascal, viste e radice suoi),
+dove i pezzi di pagina che tornano più volte sono classi dichiarate in `src/views/before.psp`
+(`TComponente` con `Scrivi` astratto; `TVetrina`; `TCampo` con `TCampoTesto` e `TCampoParola`; `TPassi`) e
+le viste scrivono `TCampoTesto.Create('nome', 'Nome', 'text').Scrivi`. L'HTML è quello della bottega: la
+sua `prova.sh` (180 verifiche) passa senza cambiare un'attesa.
+
+    examples/officina/build.sh
+    examples/officina/avvia.sh 8094 --dev
+    examples/officina/prova.sh
+
 ### Dove si comporta diversamente da Pascal Script
 
 Le pagine vedono il Pascal classico (stringhe contate da 1, `Pos` dà 0 se non trova) e, come in Pascal

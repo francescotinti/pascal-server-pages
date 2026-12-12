@@ -1,0 +1,334 @@
+#!/bin/bash
+# Prova l'officina dall'inizio alla fine di un acquisto, su una base nuova. Esce con 0 se tutto torna.
+# Uso: prova.sh        OFFICINA=/percorso/officina per provare un altro programma, PORTA=N per un'altra porta.
+# PARTI sceglie i gruppi di verifiche oltre a negozio, accesso, ordini e limite ai tentativi, che si
+# fanno sempre: prodotti (prodotti, foto e categorie dall'amministrazione), utenti (utenti, ruoli e
+# registro: vuole anche prodotti), riavvii (ripristino dell'amministratore, sitemap, recupero della
+# parola). Senza PARTI si fanno tutti; PARTI= nessuno (per un programma che ha solo la prima parte:
+# serve mentre si porta un sito altrove; oggi nessuno la usa).
+HERE="$(cd "$(dirname "$0")" && pwd)"
+OFFICINA="${OFFICINA:-$HOME/.cache/psp/build/blaise-officina/officina}"
+PORTA="${PORTA:-8896}"
+DIR="$HOME/.cache/psp/officina/prova-$$"
+U="http://127.0.0.1:$PORTA"
+mkdir -p "$DIR/posta" "$DIR/caricati"
+# l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
+OFFICINA_ADMIN=prova OFFICINA_ADMIN_PASSWORD=parola-solo-per-la-prova "$OFFICINA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=officina="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@officina.example --uploads="$DIR/caricati" --quiet --dev &
+SERVER=$!
+trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
+
+ERRORI=0
+PARTI="${PARTI-prodotti utenti riavvii}"
+parte() { case " $PARTI " in *" $1 "*) return 0;; esac; return 1; }
+J="$DIR/biscotti"; J2="$DIR/biscotti2"
+ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; ERRORI=$((ERRORI + 1)); fi; }
+pagina() { curl -s -b "$J" -c "$J" "$U/$1"; }
+stato() { curl -s -o /dev/null -w '%{http_code}' -b "$J" -c "$J" "$U/$1"; }
+conta() { grep -o "$1" | wc -l; }
+# invia un modulo: invia INDIRIZZO campo=valore ...   (il token si aggiunge da sé)
+invia() { local p="$1"; shift; local a=(); for c in "$@"; do a+=(--data-urlencode "$c"); done
+  curl -s -o "$DIR/risposta" -w '%{http_code} %{redirect_url}' -b "$J" -c "$J" --data-urlencode "token=$TOKEN" "${a[@]}" "$U/$p"; }
+
+# --- catalogo: controller che riempiono oggetti, viste che li mostrano
+H="$(pagina "")"
+ok "home: 5 arrivi e 5 offerte" '[ "$(echo "$H" | conta "class=\"scheda\"")" = 10 ]'
+ok "home: classifica di 5 prodotti per ognuna delle 4 categorie" '[ "$(echo "$H" | conta " venduti</small>")" = 20 ]'
+ok "home: le offerte hanno il prezzo barrato" 'echo "$H" | grep -q "<s>34,00 €</s> <b class=\"offerta\">28,90 €</b>"'
+C="$(pagina categoria/cucina)"
+ok "categoria: 9 prodotti in prima pagina" '[ "$(echo "$C" | conta "class=\"scheda\"")" = 9 ]'
+ok "categoria: paginazione dal componente" 'echo "$C" | grep -q "Pagina 1 di 2"'
+ok "categoria: seconda pagina con il resto" '[ "$(pagina "categoria/cucina?p=2" | conta "class=\"scheda\"")" -ge 1 ]'
+ok "categoria: pagina oltre l ultima riportata all ultima" 'pagina "categoria/cucina?p=99" | grep -q "Pagina 2 di 2"'
+ok "categoria: ordinamento sconosciuto vale novità" 'pagina "categoria/cucina?o=boh" | grep -q "<b>novità</b>"'
+ok "categoria: ordinamento per prezzo conservato nelle pagine" 'pagina "categoria/cucina?o=prezzo" | grep -q "categoria/cucina?o=prezzo&amp;p=2"'
+ok "categoria inesistente: 404 con la pagina del sito" '[ "$(stato categoria/boh)" = 404 ] && pagina categoria/boh | grep -q "Pagina non trovata"'
+P="$(pagina cucina/tagliere-in-ulivo)"
+ok "prodotto: indirizzo ufficiale" 'echo "$P" | grep -q "<h1>Tagliere in ulivo</h1>"'
+ok "prodotto: indirizzo ufficiale dichiarato" 'echo "$P" | grep -q "rel=\"canonical\" href=\"/cucina/tagliere-in-ulivo\""'
+ok "prodotto: 4 miniature e caratteristiche" '[ "$(echo "$P" | conta "data-foto=")" = 4 ] && echo "$P" | grep -q "<th>Materiale</th>"'
+ok "prodotto: dal numero si va per sempre all indirizzo ufficiale" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/prodotto/2")" = "301 $U/cucina/tagliere-in-ulivo" ]'
+ok "prodotto: anche dal solo nome" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/prodotto/tagliere-in-ulivo")" = "301 $U/cucina/tagliere-in-ulivo" ]'
+ok "prodotto inesistente: 404" '[ "$(stato prodotto/9999)" = 404 ] && [ "$(stato cucina/non-esiste)" = 404 ] && [ "$(stato boh/non-esiste)" = 404 ]'
+ok "prodotto sotto la categoria sbagliata: rimandato a quella giusta" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/giardino/tagliere-in-ulivo")" = "301 $U/cucina/tagliere-in-ulivo" ]'
+ok "foto: SVG dal controller" '[ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/2/1")" = "image/svg+xml" ] && curl -s "$U/foto/2/3" | grep -q "<polygon"'
+ok "foto inesistente: 404" '[ "$(stato foto/9999/1)" = 404 ]'
+
+# --- ciò che non si deve poter chiedere
+ok "le viste non si richiedono" '[ "$(stato home.psp)" = 404 ] && [ "$(stato views/home.psp)" = 404 ] && [ "$(stato ../src/views/home.psp)" = 404 ]'
+ok "nemmeno il codice comune e quello d avvio" '[ "$(stato before.psp)" = 404 ] && [ "$(stato global.psp)" = 404 ]'
+ok "indirizzo sconosciuto: 404 con la pagina del sito" '[ "$(stato nulla)" = 404 ] && pagina nulla | grep -q "Torna alla home"'
+ok "i file veri si servono" '[ "$(stato stile.css)" = 200 ] && [ "$(stato officina.js)" = 200 ]'
+
+# --- carrello
+TOKEN="$(echo "$P" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "il token dei moduli c è" '[ ${#TOKEN} = 40 ]'
+ok "modulo senza token rifiutato" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d azione=aggiungi -d id=2 -d quanti=1 "$U/carrello")" = 403 ]'
+ok "aggiunta: reindirizza al carrello" '[ "$(invia carrello azione=aggiungi id=2 quanti=2)" = "302 $U/carrello" ]'
+ok "seconda aggiunta via JSON" '[ "$(invia api/carrello id=1 quanti=1 | cut -d" " -f1)" = 200 ] && grep -q "\"pezzi\":3" "$DIR/risposta"'
+ok "JSON senza token: 403" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -d id=1 "$U/api/carrello")" = 403 ]'
+ok "il carrello con PUT: 405" '[ "$(curl -s -o /dev/null -w "%{http_code}" -X PUT "$U/carrello")" = 405 ]'
+ok "JSON con GET: 405" '[ "$(stato api/carrello)" = 405 ]'
+K="$(pagina carrello)"
+# 2 taglieri in offerta a 28,90 + 1 padella a 59,00 = 116,80
+ok "carrello: subtotale ricalcolato dalla base" 'echo "$K" | grep -q "id=\"subtotale\">116,80 €"'
+ok "carrello: IVA scorporata" 'echo "$K" | grep -q "95,74 €" && echo "$K" | grep -q "21,06 €"'
+ok "carrello: miniature, peso e quanto manca alla spedizione gratuita" '[ "$(echo "$K" | conta "<img src=\"foto/")" = 2 ] && echo "$K" | grep -q "Peso del pacco: 3,7 kg" && echo "$K" | grep -q "Hai diritto alla spedizione gratuita"'
+ok "carrello: contatore nella testata" 'echo "$K" | grep -q "<span id=\"pezzi\">3</span>"'
+invia carrello azione=cambia id=2 quanti=1 > /dev/null
+ok "carrello: quantità cambiata" 'pagina carrello | grep -q "id=\"subtotale\">87,90 €"'
+invia carrello azione=cambia id=1 quanti=999 > /dev/null
+K="$(pagina carrello)"
+ok "carrello: più della giacenza no, con avviso" 'echo "$K" | grep -q "ne restano solo 14"'
+ok "carrello: l avviso si mostra una volta sola" '! pagina carrello | grep -q "class=\"avviso\""'
+invia carrello azione=togli id=1 > /dev/null
+ok "carrello: sotto la soglia dice quanto manca" 'pagina carrello | grep -q "gratuito sopra 79,00 €: ti mancano <b>50,10 €</b>"'
+ok "carrello: riga tolta" 'pagina carrello | grep -q "id=\"subtotale\">28,90 €"'
+
+# --- listino: il componente tabella del motore
+L="$(pagina listino)"
+ok "listino: 15 righe, ordinate per nome, con le pagine" '[ "$(echo "$L" | conta "<tr><td>")" = 15 ] && echo "$L" | grep -q "aria-sort=\"ascending\"" && echo "$L" | grep -q "rel=\"next\" href=\"/listino?o=nome&amp;p=2\""'
+L="$(pagina "listino?o=prezzo&d=giu")"
+ok "listino: per prezzo decrescente" 'echo "$L" | grep -q "aria-sort=\"descending\"" && [ "$(echo "$L" | grep -o "[0-9]*,[0-9][0-9] €</td>" | head -1)" = "$(echo "$L" | grep -o "[0-9]*,[0-9][0-9] €</td>" | sort -t, -k1,1nr | head -1)" ]'
+ok "listino: colonna inventata vale nome, pagina oltre l ultima vuota ma servita" 'pagina "listino?o=drop%20table" | grep -q "o=nome&amp;d=giu" && [ "$(stato "listino?p=99")" = 200 ]'
+
+# --- checkout
+ok "conferma senza dati: torna al checkout" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/conferma")" = "302 $U/checkout" ]'
+invia checkout nome= cognome=Rossi email=sbagliata indirizzo="Via Roma 1" cap=123 citta=Milano provincia=M paese=IT > /dev/null
+R="$(cat "$DIR/risposta")"
+ok "checkout: dati sbagliati rifiutati con i messaggi" 'echo "$R" | grep -q "Scrivi il nome" && echo "$R" | grep -q "cinque cifre" && echo "$R" | grep -q "email valido" && echo "$R" | grep -q "due lettere"'
+ok "checkout: i valori giusti restano nel modulo" 'echo "$R" | grep -q "value=\"Via Roma 1\""'
+ok "checkout: paese fuori elenco rifiutato" 'invia checkout nome=A cognome=B email=a@b.it indirizzo=X cap=1 citta=Y paese=ZZ > /dev/null; grep -q "Scegli un paese" "$DIR/risposta"'
+tariffe() { invia checkout nome=Anna cognome=Rossi email=anna@example.com indirizzo="Via Roma 1" cap="$1" citta="$2" provincia="$3" paese="$4" > /dev/null; pagina conferma; }
+ok "tariffe: Milano" 'tariffe 20100 Milano MI IT | grep -q "zona: Italia)"'
+ok "tariffe: Palermo è isole" 'tariffe 90100 Palermo PA IT | grep -q "8,90 €"'
+ok "tariffe: Francia" 'tariffe 75001 Parigi "" FR | grep -q "14,90 €"'
+ok "tariffe: Stati Uniti senza contrassegno" 'T="$(tariffe 10001 "New York" "" US)"; echo "$T" | grep -q "29,90 €" && ! echo "$T" | grep -q contrassegno'
+ok "checkout: dati giusti, si passa alla conferma" '[ "$(invia checkout nome=Anna cognome=Rossi email=anna@example.com indirizzo="Via Roma 1" cap=20100 citta=Milano provincia=mi paese=IT)" = "302 $U/conferma" ]'
+ok "conferma: contrassegno col ritiro rifiutato" 'invia conferma sped=ritiro modo=contrassegno > /dev/null; grep -q "Scegli un modo di pagamento" "$DIR/risposta"'
+ok "conferma: spedizione inventata rifiutata" 'invia conferma sped=teletrasporto modo=carta > /dev/null; grep -q "Scegli come ricevere" "$DIR/risposta"'
+PRIMA="$(pagina cucina/tagliere-in-ulivo | grep -o 'max="[0-9]*"' | head -1)"
+ESITO="$(invia conferma sped=standard modo=contrassegno)"
+ok "ordine creato: si va al ringraziamento" 'echo "$ESITO" | grep -q "^302 $U/grazie/BT"'
+G="$(pagina "${ESITO#302 $U/}")"
+# 28,90 + 5,90 di corriere + 3,90 di contrassegno = 38,70
+ok "grazie: totale giusto" 'echo "$G" | grep -q "id=\"totale\">38,70 €"'
+ok "grazie: destinatario e stato" 'echo "$G" | grep -q "Anna Rossi" && echo "$G" | grep -q "da pagare alla consegna" && echo "$G" | grep -q "(MI), Italia"'
+ok "giacenza scesa di uno" '[ "$(pagina cucina/tagliere-in-ulivo | grep -o "max=\"[0-9]*\"" | head -1)" = "max=\"21\"" ] && [ "$PRIMA" = "max=\"22\"" ]'
+ok "conferma per posta spedita dal controller" 'grep -lq "To: <anna@example.com>" "$DIR"/posta/*.eml && grep -q "BT20" "$DIR"/posta/*.eml'
+ok "carrello vuoto dopo l ordine" 'pagina carrello | grep -q "Il carrello è vuoto"'
+ok "l ordine non si mostra a un altro visitatore" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" "$U/${ESITO#302 $U/}")" = 404 ]'
+ok "carrello vuoto: il checkout rimanda al carrello" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/checkout")" = "302 $U/carrello" ]'
+
+# --- amministrazione: guardia, accesso, ordini, prodotti, foto
+CODICE="${ESITO#302 $U/grazie/}"
+nuovotoken() { TOKEN="$(pagina "$1" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"; }
+ok "admin senza accesso: alla pagina d ingresso" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/prodotti/2")" = "302 $U/admin/entra" ]'
+ok "la guardia vale solo sotto /admin" '[ "$(stato administrator)" = 404 ] && [ "$(stato listino)" = 200 ]'
+nuovotoken admin/entra
+ok "accesso: parola sbagliata rifiutata" '[ "$(invia admin/entra nome=prova parola=sbagliata)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+ok "accesso: nome sbagliato rifiutato allo stesso modo" '[ "$(invia admin/entra nome=altro parola=parola-solo-per-la-prova)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+PRIMA_S="$(grep PSPSESSIONID "$J" | awk "{print \$7}")"
+ok "accesso: giusto, si va agli ordini" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
+ok "accesso: l identificativo di sessione è stato rinnovato" '[ -n "$PRIMA_S" ] && [ "$(grep PSPSESSIONID "$J" | awk "{print \$7}")" != "$PRIMA_S" ]'
+nuovotoken admin/ordini
+O="$(pagina admin/ordini)"
+ok "ordini: l ordine appena fatto è in tabella" 'echo "$O" | grep -q "admin/ordini/$CODICE" && echo "$O" | grep -q "Anna Rossi" && echo "$O" | grep -q "38,70 €"'
+ok "ordine: dettaglio" 'pagina "admin/ordini/$CODICE" | grep -q "<option selected>da pagare alla consegna</option>"'
+ok "ordine: stato cambiato" '[ "$(invia "admin/ordini/$CODICE" stato=spedito)" = "302 $U/admin/ordini/$CODICE" ] && pagina "admin/ordini/$CODICE" | grep -q "<option selected>spedito</option>"'
+ok "ordine: stato inventato rifiutato" 'invia "admin/ordini/$CODICE" stato=regalato > /dev/null; pagina "admin/ordini/$CODICE" | grep -q "<option selected>spedito</option>"'
+ok "ordine inesistente: 404" '[ "$(stato admin/ordini/BT0000-99999)" = 404 ]'
+if parte prodotti; then
+ok "prodotti: tabella con le azioni" '[ "$(pagina admin/prodotti | conta ">Modifica</a>")" = 20 ]'
+ok "prodotto: il modulo ha i valori attuali" 'pagina admin/prodotti/2 | grep -q "name=\"prezzo\" value=\"34,00\""'
+ok "prodotto: prezzo sbagliato rifiutato" 'invia admin/prodotti/2 nome=Tagliere prezzo=tanto giacenza=5 > /dev/null; grep -q "Scrivi un prezzo" "$DIR/risposta"'
+# salva un prodotto com'è, cambiando solo i campi dati: salva ID campo=valore ...
+salva() { local id="$1"; shift; local campi; mapfile -t campi < <(pagina "admin/prodotti/$id" | python3 -c 'import sys, re, html
+pagina = sys.stdin.read()
+campi = {}
+for nome in ("nome", "prezzo", "giacenza", "peso", "colore"):
+    campi[nome] = html.unescape(re.search(r"name=\"%s\" value=\"([^\"]*)\"" % nome, pagina).group(1))
+campi["categoria"] = re.search(r"<option value=\"(\d+)\" selected", pagina).group(1)
+campi["descrizione"] = html.unescape(re.search(r"<textarea[^>]*>(.*?)</textarea>", pagina, re.S).group(1))
+if re.search(r"name=\"in_vendita\" value=\"1\" checked", pagina): campi["in_vendita"] = "1"
+for dato in sys.argv[1:]:
+    nome, valore = dato.split("=", 1)
+    if nome == "in_vendita" and valore == "": campi.pop(nome, None)
+    else: campi[nome] = valore
+for nome in campi: print(nome + "=" + campi[nome])' "$@"); invia "admin/prodotti/$id" "${campi[@]}"; }
+ok "prodotto: salvato" '[ "$(salva 1 descrizione="Nuova descrizione" prezzo=61,5 giacenza=7)" = "302 $U/admin/prodotti/1" ]'
+ok "prodotto: il negozio mostra il prezzo nuovo" 'pagina cucina/padella-in-ferro-28-cm | grep -q "61,50 €" && pagina cucina/padella-in-ferro-28-cm | grep -q "Nuova descrizione"'
+IMMAGINI="$HERE/../../../tests/immagini"
+misure() { python3 -c "import struct,sys;d=open(sys.argv[1],'rb').read();i=2
+while i<len(d):
+    m=d[i+1];n=struct.unpack('>H',d[i+2:i+4])[0]
+    if 0xC0<=m<=0xCF and m not in(0xC4,0xC8,0xCC):h,w=struct.unpack('>HH',d[i+5:i+9]);print('%dx%d'%(w,h));break
+    i+=2+n" "$1"; }
+carica() { curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" --form-string "token=$TOKEN" --form-string azione=foto -F "foto=@$1;type=$2" "$U/admin/prodotti/$3"; }
+ok "foto: prima è quella disegnata" '[ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/1")" = "image/svg+xml" ]'
+ok "foto: caricata (un JPEG girato dalla fotocamera, dichiarato come PNG)" '[ "$(carica "$IMMAGINI/girata.jpg" image/png 1)" = "302 $U/admin/prodotti/1" ] && [ "$(ls "$DIR/caricati" | tr "\n" " ")" = "foto-1-grande.jpg foto-1-media.jpg foto-1-mini.jpg originale-foto-1.jpg " ] && cmp -s "$IMMAGINI/girata.jpg" "$DIR/caricati/originale-foto-1.jpg"'
+ok "foto: miniatura e media quadrate, grande intera; raddrizzate, mai ingrandite" '[ "$(misure "$DIR/caricati/foto-1-mini.jpg") $(misure "$DIR/caricati/foto-1-media.jpg") $(misure "$DIR/caricati/foto-1-grande.jpg")" = "160x160 320x320 320x480" ]'
+ok "foto: i dati della fotocamera non passano" 'grep -q "Fotocamera di prova" "$IMMAGINI/girata.jpg" && ! grep -q "Fotocamera di prova" "$DIR/caricati/foto-1-grande.jpg"'
+ok "foto: il negozio serve la misura chiesta" '[ "$(curl -s -o "$DIR/servita" -w "%{content_type}" "$U/foto/1/1/mini")" = "image/jpeg" ] && cmp -s "$DIR/servita" "$DIR/caricati/foto-1-mini.jpg" && curl -s "$U/foto/1/1" | cmp -s - "$DIR/caricati/foto-1-media.jpg" && curl -s "$U/foto/1/1/grande" | cmp -s - "$DIR/caricati/foto-1-grande.jpg" && curl -s "$U/foto/1/1/inventata" | cmp -s - "$DIR/caricati/foto-1-media.jpg"'
+ok "foto: le pagine usano la miniatura e la grande" 'pagina cucina/padella-in-ferro-28-cm | grep -q "href=\"foto/1/1/grande\"" && pagina cucina/padella-in-ferro-28-cm | grep -q "src=\"foto/1/1/mini\""'
+ok "foto: con una caricata il negozio non mostra più le disegnate" '[ "$(pagina cucina/padella-in-ferro-28-cm | conta "data-foto=")" = 1 ] && [ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/3/mini")" = "image/jpeg" ]'
+ok "foto: una seconda (WebP) si aggiunge in fondo" '[ "$(carica "$IMMAGINI/perdita.webp" image/webp 1)" = "302 $U/admin/prodotti/1" ] && [ "$(misure "$DIR/caricati/foto-2-media.jpg")" = "300x300" ] && [ "$(ls "$DIR/caricati" | wc -l)" = 8 ] && cmp -s "$IMMAGINI/perdita.webp" "$DIR/caricati/originale-foto-2.webp" && [ "$(pagina cucina/padella-in-ferro-28-cm | conta "data-foto=")" = 2 ] && curl -s "$U/foto/1/2/mini" | cmp -s - "$DIR/caricati/foto-2-mini.jpg"'
+ok "foto: l originale non lo serve nessun indirizzo" '[ "$(stato caricati/originale-foto-2.webp)" = 404 ] && [ "$(stato originale-foto-2.webp)" = 404 ] && [ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/2/originale")" = "image/jpeg" ]'
+ok "foto: un file che non è un immagine rifiutato, anche se dichiarato tale" 'carica "$HERE/prova.sh" image/png 2 > /dev/null; pagina admin/prodotti/2 | grep -q "Scegli una foto JPEG, PNG o WebP" && [ "$(ls "$DIR/caricati" | wc -l)" = 8 ]'
+ok "foto: troppo piccola rifiutata" 'carica "$IMMAGINI/tavolozza.gif" image/gif 2 > /dev/null; carica "$IMMAGINI/animata.webp" image/webp 2 > /dev/null; pagina admin/prodotti/2 | grep -q "troppo piccola" && [ "$(ls "$DIR/caricati" | wc -l)" = 8 ]'
+head -c 1500 "$IMMAGINI/dritta.jpg" > "$DIR/tronca.jpg"
+ok "foto: una rotta rifiutata, senza lasciare file né righe" 'carica "$DIR/tronca.jpg" image/jpeg 1 > /dev/null; pagina admin/prodotti/1 | grep -q "non si legge" && [ "$(ls "$DIR/caricati" | wc -l)" = 8 ] && [ "$(pagina cucina/padella-in-ferro-28-cm | conta "data-foto=")" = 2 ]'
+ok "foto: spostata, la seconda diventa la prima" '[ "$(invia admin/prodotti/1 azione=foto-giu posizione=1)" = "302 $U/admin/prodotti/1" ] && curl -s "$U/foto/1/1/mini" | cmp -s - "$DIR/caricati/foto-2-mini.jpg" && curl -s "$U/foto/1/2/mini" | cmp -s - "$DIR/caricati/foto-1-mini.jpg" && pagina admin/prodotti/1 | grep -q "Foto spostata"'
+ok "foto: la prima non sale oltre" 'invia admin/prodotti/1 azione=foto-su posizione=1 > /dev/null; ! pagina admin/prodotti/1 | grep -q "Foto spostata" && curl -s "$U/foto/1/1/mini" | cmp -s - "$DIR/caricati/foto-2-mini.jpg"'
+ok "foto: rimessa al suo posto" 'invia admin/prodotti/1 azione=foto-su posizione=2 > /dev/null; curl -s "$U/foto/1/1/mini" | cmp -s - "$DIR/caricati/foto-1-mini.jpg" && [ "$(ls "$DIR/caricati" | wc -l)" = 8 ]'
+ok "foto: una posizione che non c è, o di un altro prodotto, non tocca nulla" 'invia admin/prodotti/2 azione=togli-foto posizione=1 > /dev/null; invia admin/prodotti/1 azione=togli-foto posizione=9 > /dev/null; pagina admin/prodotti/1 | grep -q "Quella foto non c’è più" && [ "$(ls "$DIR/caricati" | wc -l)" = 8 ]'
+ok "foto: misure rifatte dagli originali" 'rm "$DIR/caricati/foto-1-mini.jpg"; [ "$(invia admin/prodotti/1 azione=rigenera)" = "302 $U/admin/prodotti/1" ] && [ "$(misure "$DIR/caricati/foto-1-mini.jpg")" = "160x160" ] && pagina admin/prodotti/1 | grep -q "Originale: 400 × 300 punti" && pagina admin/prodotti/1 | grep -q "Originale: 320 × 480 punti"'
+ok "foto: rifatte tutte in una volta" 'rm "$DIR/caricati/foto-2-media.jpg" "$DIR/caricati/foto-2-grande.jpg"; [ "$(invia admin/prodotti azione=rigenera da=1)" = "302 $U/admin/prodotti" ] && [ "$(misure "$DIR/caricati/foto-2-media.jpg") $(misure "$DIR/caricati/foto-2-grande.jpg")" = "300x300 400x300" ] && pagina admin/prodotti | grep -q "Foto rifatte: 2. Originali non leggibili: 0."'
+ok "foto: un originale rovinato non cancella le misure che ci sono" 'cp "$DIR/caricati/originale-foto-2.webp" "$DIR/buono.webp"; head -c 200 "$DIR/buono.webp" > "$DIR/caricati/originale-foto-2.webp"; invia admin/prodotti/1 azione=rigenera > /dev/null; pagina admin/prodotti/1 | grep -q "Rifatte 1 foto su 2" && [ "$(misure "$DIR/caricati/foto-2-media.jpg")" = "300x300" ]; cp "$DIR/buono.webp" "$DIR/caricati/originale-foto-2.webp"'
+ok "foto: senza foto caricate non c è il pulsante" '! pagina admin/prodotti/2 | grep -q "Rifai le misure dagli"'
+ok "foto: al massimo otto" 'for n in 3 4 5 6 7 8; do carica "$IMMAGINI/dritta.jpg" image/jpeg 1 > /dev/null; done; [ "$(ls "$DIR/caricati" | wc -l)" = 32 ] && carica "$IMMAGINI/dritta.jpg" image/jpeg 1 > /dev/null; pagina admin/prodotti/1 | grep -q "al massimo 8 foto" && [ "$(ls "$DIR/caricati" | wc -l)" = 32 ]'
+ok "foto: tolta una, restano le altre" 'invia admin/prodotti/1 azione=togli-foto posizione=1 > /dev/null; [ "$(ls "$DIR/caricati" | wc -l)" = 28 ] && [ ! -e "$DIR/caricati/originale-foto-1.jpg" ] && curl -s "$U/foto/1/1/mini" | cmp -s - "$DIR/caricati/foto-2-mini.jpg"'
+ok "foto: tolte tutte, tornano quelle disegnate" 'for n in 1 2 3 4 5 6 7; do invia admin/prodotti/1 azione=togli-foto posizione=1 > /dev/null; done; [ "$(curl -s -o /dev/null -w "%{content_type}" "$U/foto/1/1/mini")" = "image/svg+xml" ] && [ -z "$(ls "$DIR/caricati")" ] && [ "$(pagina cucina/padella-in-ferro-28-cm | conta "data-foto=")" = 4 ]'
+
+# --- catalogo: categorie e prodotti creati dall'amministrazione; un prodotto non si cancella, si toglie dalla vendita
+ok "categoria: creata, in fondo al menu, con l indirizzo ricavato dal nome" '[ "$(invia admin/categorie azione=crea nome="Tessili per la casa" slug= descrizione="Lino e cotone")" = "302 $U/admin/categorie" ] && [ "$(stato categoria/tessili-per-la-casa)" = 200 ] && pagina "" | grep -q "categoria/tessili-per-la-casa"'
+ok "categoria: indirizzo doppio, riservato o malformato rifiutato" 'invia admin/categorie azione=crea nome=Altra slug=cucina > /dev/null; grep -q "ha già questo indirizzo" "$DIR/risposta" && invia admin/categorie azione=crea nome=Altra slug=admin > /dev/null; grep -q "non una parola già usata" "$DIR/risposta" && invia admin/categorie azione=crea nome=Altra slug="Con Spazi" > /dev/null; grep -q "Da 2 a 40" "$DIR/risposta" && [ "$(pagina admin/categorie | conta "href=\"admin/categorie/[0-9]")" = 5 ]'
+ok "prodotto: dati sbagliati nel nuovo rifiutati" 'invia admin/prodotti/nuovo nome= categoria=99 prezzo=gratis giacenza=-1 peso=x colore=rosso > /dev/null; grep -q "Scrivi il nome" "$DIR/risposta" && grep -q "Scegli una categoria" "$DIR/risposta" && grep -q "Scrivi un prezzo" "$DIR/risposta" && grep -q "Un colore come" "$DIR/risposta" && [ "$(pagina admin/prodotti | grep -o "[0-9]* prodotti" | head -1)" = "43 prodotti" ]'
+ESITO="$(invia admin/prodotti/nuovo nome="Tovaglia di lino" categoria=5 descrizione="Lino lavato, 140 × 240" prezzo=39 giacenza=4 peso=600 colore=#aabbcc)"
+NP="${ESITO##*/}"
+ok "prodotto: creato" 'echo "$ESITO" | grep -q "^302 $U/admin/prodotti/[0-9]*$" && pagina "admin/prodotti/$NP" | grep -q "ancora fuori vendita"'
+ok "prodotto: nasce fuori vendita, il negozio non lo conosce" '[ "$(stato tessili-per-la-casa/tovaglia-di-lino)" = 404 ] && [ "$(stato "prodotto/$NP")" = 404 ] && ! pagina categoria/tessili-per-la-casa | grep -q "Tovaglia" && pagina "admin/prodotti?o=nome&d=giu" | grep -q "<td>Tovaglia di lino</td>.*<td>fuori vendita</td>" && [ "$(invia carrello azione=aggiungi id="$NP" quanti=1 | cut -d" " -f1)" != 500 ] && ! pagina carrello | grep -q "Tovaglia"'
+ok "prodotto: messo in vendita, col suo indirizzo e la foto disegnata del suo colore" '[ "$(salva "$NP" in_vendita=1)" = "302 $U/admin/prodotti/$NP" ] && pagina tessili-per-la-casa/tovaglia-di-lino | grep -q "<h1>Tovaglia di lino</h1>" && pagina categoria/tessili-per-la-casa | grep -q "Tovaglia di lino" && curl -s "$U/foto/$NP/1" | grep -q "fill=\"#aabbcc\""'
+ok "prodotto: un nome già usato dà un indirizzo diverso" 'D="$(invia admin/prodotti/nuovo nome="Tovaglia di lino" categoria=5 prezzo=1 giacenza=0 peso=0 colore=#aabbcc)"; pagina "admin/prodotti/${D##*/}" > /dev/null; [ "$(salva "${D##*/}" in_vendita=1 | cut -d" " -f1)" = 302 ] && [ "$(stato "tessili-per-la-casa/tovaglia-di-lino-${D##*/}")" = 200 ] && salva "${D##*/}" in_vendita= > /dev/null'
+ok "prodotto: nel carrello, poi tolto dalla vendita sparisce anche da lì" 'invia carrello azione=aggiungi id="$NP" quanti=1 > /dev/null; pagina carrello | grep -q "Tovaglia di lino" && [ "$(salva "$NP" in_vendita=)" = "302 $U/admin/prodotti/$NP" ] && ! pagina carrello | grep -q "Tovaglia" && [ "$(stato tessili-per-la-casa/tovaglia-di-lino)" = 404 ]; salva "$NP" in_vendita=1 > /dev/null'
+ok "categoria: rinominata, i prodotti cambiano indirizzo e quello vecchio rimanda" '[ "$(invia admin/categorie/5 nome=Tessili slug=tessili descrizione="Lino e cotone")" = "302 $U/admin/categorie/5" ] && [ "$(stato tessili/tovaglia-di-lino)" = 200 ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/tessili-per-la-casa/tovaglia-di-lino")" = "301 $U/tessili/tovaglia-di-lino" ] && [ "$(stato categoria/tessili)" = 200 ]'
+ok "prodotto: spostato in un altra categoria" '[ "$(salva "$NP" categoria=1)" = "302 $U/admin/prodotti/$NP" ] && [ "$(stato cucina/tovaglia-di-lino)" = 200 ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/tessili/tovaglia-di-lino")" = "301 $U/cucina/tovaglia-di-lino" ]; salva "$NP" categoria=5 > /dev/null'
+ok "categoria: spostata nel menu" '[ "$(invia admin/categorie azione=su id=5)" = "302 $U/admin/categorie" ] && [ "$(pagina admin/categorie | grep -o "href=\"admin/categorie/[0-9]*\"" | tr -d "\n" | grep -o "[0-9]*" | tr -d "\n")" = "12354" ] && invia admin/categorie azione=su id=1 > /dev/null; [ "$(pagina admin/categorie | grep -o "href=\"admin/categorie/[0-9]*\"" | grep -o "[0-9]*" | tr -d "\n")" = "12354" ]'
+ok "categoria: piena non si toglie, vuota sì" 'invia admin/categorie/5 azione=togli > /dev/null; pagina admin/categorie/5 | grep -q "solo quando è vuota" && invia admin/categorie azione=crea nome=Vuota slug=vuota > /dev/null; [ "$(invia admin/categorie/6 azione=togli)" = "302 $U/admin/categorie" ] && [ "$(stato admin/categorie/6)" = 404 ] && [ "$(stato categoria/vuota)" = 404 ]'
+TAGLIERE="$(pagina cucina/tagliere-in-ulivo | grep -o 'name="id" value="[0-9]*"' | head -1 | cut -d'"' -f4)"
+ok "prodotto già venduto: tolto dalla vendita, l ordine resta intero" '[ "$(salva "$TAGLIERE" in_vendita=)" = "302 $U/admin/prodotti/$TAGLIERE" ] && [ "$(stato cucina/tagliere-in-ulivo)" = 404 ] && ! pagina "listino?o=nome&d=giu" | grep -q "Tagliere in ulivo" && ! pagina "listino?o=nome&d=giu&p=2" | grep -q "Tagliere in ulivo" && pagina "admin/ordini/$CODICE" | grep -q "Tagliere in ulivo" && pagina "admin/ordini/$CODICE" | grep -q "38,70"; salva "$TAGLIERE" in_vendita=1 > /dev/null; [ "$(stato cucina/tagliere-in-ulivo)" = 200 ]'
+salva "$NP" in_vendita= > /dev/null
+fi
+ok "senza token niente modifiche" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d stato=annullato "$U/admin/ordini/$CODICE")" = 403 ]'
+ok "un altro visitatore non entra" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J2" -c "$J2" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
+ok "uscita: l area torna chiusa" '[ "$(invia admin/esci)" = "302 $U/" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ]'
+
+if parte utenti; then
+# --- utenti e ruoli: il primo amministratore viene dall'ambiente, gli altri li crea lui
+come() { local J="$1" TOKEN="$TOKEN2"; shift; "$@"; }     # la stessa cosa, dall'altro browser
+vai() { curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/$1"; }
+nuovotoken admin/entra
+ok "utenti: entra il primo amministratore" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ] && pagina admin/utenti | grep -q ">prova</a>" && pagina admin/utenti | grep -q "<td>amministratore</td>"'
+ok "utenti: parola corta, nome non valido, ruolo inventato rifiutati" 'invia admin/utenti/nuovo nome="Mario Rossi" ruolo=capo parola=corta > /dev/null; grep -q "Almeno 10 caratteri" "$DIR/risposta" && grep -q "lettere minuscole, cifre" "$DIR/risposta" && grep -q "Scegli un ruolo" "$DIR/risposta"'
+ok "utenti: creato" '[ "$(invia admin/utenti/nuovo nome=Magazzino ruolo=ordini parola=parola-del-magazzino)" = "302 $U/admin/utenti" ] && pagina admin/utenti | grep -q "admin/utenti/2\">magazzino</a>"'
+ok "utenti: nome doppio rifiutato" 'invia admin/utenti/nuovo nome=magazzino ruolo=catalogo parola=parola-del-magazzino > /dev/null; grep -q "già un utente con questo nome" "$DIR/risposta"'
+ok "utenti: non ci si toglie il comando da soli" 'invia admin/utenti/1 ruolo=ordini attivo=1 > /dev/null; grep -q "Non puoi cambiare il tuo ruolo" "$DIR/risposta" && invia admin/utenti/1 ruolo=amministratore > /dev/null; grep -q "Non puoi cambiare il tuo ruolo" "$DIR/risposta"'
+ok "utenti: l impronta della parola non finisce in pagina" '! pagina admin/utenti/2 | grep -q "pbkdf2" && ! pagina admin/utenti | grep -q "pbkdf2"'
+ok "utenti: uno che non c è: 404" '[ "$(stato admin/utenti/99)" = 404 ]'
+TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "ruoli: chi ha «ordini» entra e vede gli ordini" '[ "$(come "$J2" invia admin/entra nome=magazzino parola=parola-del-magazzino)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
+ok "ruoli: 403 su prodotti e utenti, con una pagina" '[ "$(come "$J2" stato admin/prodotti)" = 403 ] && [ "$(come "$J2" stato admin/prodotti/1)" = 403 ] && [ "$(come "$J2" stato admin/utenti)" = 403 ] && [ "$(come "$J2" stato admin/utenti/nuovo)" = 403 ] && [ "$(come "$J2" stato admin/categorie)" = 403 ] && come "$J2" pagina admin/prodotti | grep -q "Accesso negato"'
+ok "ruoli: il menù mostra solo ciò che si può" 'come "$J2" pagina admin/ordini | grep -q "href=\"admin/ordini\"" && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/prodotti\"" && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/utenti\""'
+ok "ruoli: 403 anche scrivendo" '[ "$(come "$J2" invia admin/prodotti/1 nome=Intruso prezzo=1 giacenza=1)" = "403 " ] && [ "$(come "$J2" invia admin/utenti/nuovo nome=intruso ruolo=amministratore parola=parola-da-intruso)" = "403 " ] && ! pagina admin/utenti | grep -q intruso'
+ok "profilo: parola attuale sbagliata, nuove diverse" 'come "$J2" invia admin/profilo attuale=sbagliata nuova=seconda-parola-lunga ripeti=seconda-parola-lunga > /dev/null; grep -q "non è questa" "$DIR/risposta" && come "$J2" invia admin/profilo attuale=parola-del-magazzino nuova=seconda-parola-lunga ripeti=altra-parola-lunga > /dev/null; grep -q "non sono uguali" "$DIR/risposta"'
+ok "profilo: parola cambiata, si resta dentro" '[ "$(come "$J2" invia admin/profilo attuale=parola-del-magazzino nuova=seconda-parola-lunga ripeti=seconda-parola-lunga)" = "302 $U/admin/profilo" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
+ok "utenti: il ruolo cambiato vale dalla richiesta dopo" '[ "$(invia admin/utenti/2 ruolo=catalogo attivo=1)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" stato admin/prodotti)" = 200 ] && [ "$(come "$J2" stato admin/categorie)" = 200 ] && [ "$(come "$J2" stato admin/ordini)" = 403 ]'
+ok "utenti: disattivato, è fuori dalla richiesta dopo" '[ "$(invia admin/utenti/2 ruolo=catalogo)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" vai admin/prodotti)" = "302 $U/admin/entra" ]'
+ok "utenti: un disattivato non rientra" '[ "$(come "$J2" invia admin/entra nome=magazzino parola=seconda-parola-lunga)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+ok "utenti: riattivato con una parola nuova: la vecchia non vale più" '[ "$(invia admin/utenti/2 ruolo=ordini attivo=1 parola=terza-parola-lunga)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" invia admin/entra nome=magazzino parola=seconda-parola-lunga)" = "401 " ] && [ "$(come "$J2" invia admin/entra nome=magazzino parola=terza-parola-lunga)" = "302 $U/admin/ordini" ]'
+ok "utenti: senza token niente" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d nome=furbo -d ruolo=amministratore -d parola=parola-del-furbo "$U/admin/utenti/nuovo")" = 403 ]'
+
+# --- registro: chi ha fatto che cosa; solo l'amministratore lo legge, nessuno lo cambia
+R="$(pagina "admin/registro?gruppo=prodotto")"
+ok "registro: prodotto creato, messo e tolto dalla vendita, da chi" 'echo "$R" | grep -q "<td>prova</td><td>prodotto.creato</td><td>Tovaglia di lino</td>" && echo "$R" | grep -q "<td>prodotto.in-vendita</td><td>Tovaglia di lino</td>" && echo "$R" | grep -q "<td>prodotto.fuori-vendita</td><td>Tagliere in ulivo</td>" && echo "$R" | grep -q "<td>prodotto.modificato</td><td>Padella in ferro 28 cm</td><td>prezzo 61,50 €, disponibili 7</td><td>127.0.0.1</td>"'
+ok "registro: foto, categorie, ordini" 'pagina "admin/registro?gruppo=foto" | grep -q "<td>foto.aggiunta</td><td>Padella in ferro 28 cm</td>" && pagina "admin/registro?gruppo=foto" | grep -q "<td>foto.tolta</td>" && pagina "admin/registro?gruppo=categoria" | grep -q "<td>categoria.modificata</td><td>Tessili</td><td>indirizzo da tessili-per-la-casa a tessili</td>" && pagina "admin/registro?gruppo=categoria" | grep -q "<td>categoria.tolta</td><td>Vuota</td>" && pagina "admin/registro?gruppo=ordine" | grep -q "<td>ordine.stato</td><td>$CODICE</td>"'
+ok "registro: utenti e accessi, anche quelli falliti, col nome tentato" 'pagina "admin/registro?gruppo=utente" | grep -q "<td>prova</td><td>utente.creato</td><td>magazzino</td><td>ruolo ordini</td>" && pagina "admin/registro?gruppo=utente" | grep -q "<td>magazzino</td><td>utente.parola</td><td>magazzino</td><td>cambiata dal profilo</td>" && pagina "admin/registro?gruppo=utente" | grep -q "<td>utente.parola</td><td>magazzino</td><td>cambiata da un amministratore</td>" && pagina "admin/registro?gruppo=accesso" | grep -q "<td>magazzino</td><td>accesso.fallito</td>" && pagina "admin/registro?gruppo=accesso" | grep -q "<td>prova</td><td>accesso.riuscito</td>" && pagina "admin/registro?gruppo=accesso" | grep -q "<td>prova</td><td>accesso.uscita</td>"'
+ok "registro: nessuna parola d ordine, nemmeno quelle sbagliate" '! pagina "admin/registro?gruppo=utente" | grep -q "parola-\|pbkdf2" && ! pagina "admin/registro?gruppo=accesso" | grep -q "parola-\|seconda-\|terza-"'
+ok "registro: filtro per utente; un gruppo inventato non filtra" '[ "$(pagina "admin/registro?utente=magazzino" | conta "<td>prova</td>")" = 0 ] && pagina "admin/registro?utente=magazzino" | grep -q "<td>magazzino</td><td>accesso.riuscito</td>" && pagina "admin/registro?gruppo=boh%27%20or%201=1" | grep -q "pagina 1 di [2-9]" && [ "$(pagina "admin/registro?utente=nessuno%27--" | conta "<tr><td>")" = 0 ]'
+ok "registro: a pagine, dal più recente" 'pagina admin/registro | grep -q "rel=\"next\"" && [ "$(pagina admin/registro | conta "<tr><td>")" = 30 ] && [ "$(pagina "admin/registro?gruppo=prodotto&utente=" | grep -o "gruppo=prodotto&amp;p=2" | head -1)" = "" ]'
+ok "registro: solo l amministratore lo legge, nessuno lo scrive" '[ "$(come "$J2" stato admin/registro)" = 403 ] && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/registro\"" && pagina admin/ordini | grep -q "href=\"admin/registro\"" && [ "$(invia admin/registro azione=svuota | cut -d" " -f1)" = 405 ]'
+come "$J2" invia admin/esci > /dev/null
+invia admin/esci > /dev/null
+fi
+
+# --- troppi tentativi d'accesso: dopo cinque sbagliati non si prova più, nemmeno con la parola giusta
+nuovotoken admin/entra
+for n in 1 2 3 4; do invia admin/entra nome=prova parola=sbagliata-$n > /dev/null; done
+ok "il quinto tentativo sbagliato è ancora un 401" '[ "$(invia admin/entra nome=prova parola=sbagliata-5)" = "401 " ]'
+ok "il sesto è fermato: 429 con Retry-After" '[ "$(invia admin/entra nome=prova parola=sbagliata-6)" = "429 " ] && grep -q "Troppi tentativi: riprova fra 5 minuti" "$DIR/risposta" && curl -s -o /dev/null -D - -b "$J" -c "$J" --data-urlencode "token=$TOKEN" -d nome=prova -d parola=x "$U/admin/entra" | grep -qi "^Retry-After: [0-9]"'
+ok "fermato anche con la parola giusta, e da un altro browser" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "429 " ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" --data-urlencode "token=$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o "name=\"token\" value=\"[0-9a-f]*\"" | head -1 | cut -d\" -f4)" -d nome=prova -d parola=parola-solo-per-la-prova "$U/admin/entra")" = 429 ]'
+ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
+
+if parte riavvii; then
+# --- parola dimenticata: un riavvio con OFFICINA_ADMIN_RESET=1 ripristina l'amministratore, sulla stessa base
+riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; local PUBBLICO=""; for c in "$@"; do case "$c" in PUBBLICO=*) PUBBLICO="${c#PUBBLICO=}";; esac; done
+  env "$@" "$OFFICINA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=officina="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@officina.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
+  SERVER=$!
+  for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done; rm -f "$J"; nuovotoken admin/entra; }
+# un ambiente sbagliato ferma l'avvio: una riga sola che dice perché, esito 2, e la parola non compare
+rifiuto() { env "$@" "$OFFICINA" --root="$HERE/www" --views="$HERE/src/views" --port="$((PORTA + 1))" --db=officina="$DIR/altra.sqlite" --quiet > "$DIR/rifiuto.txt" 2>&1; echo $?; }
+ok "avvio: il ripristino senza nome e parola è rifiutato con una riga sola" '[ "$(rifiuto OFFICINA_ADMIN_RESET=1)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "officina: OFFICINA_ADMIN_RESET: servono anche OFFICINA_ADMIN e OFFICINA_ADMIN_PASSWORD" ]'
+ok "avvio: una parola troppo corta è rifiutata, e non è scritta nel messaggio" '[ "$(rifiuto OFFICINA_ADMIN=prova OFFICINA_ADMIN_PASSWORD=cortina)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "officina: OFFICINA_ADMIN_PASSWORD: almeno 10 caratteri" ]'
+# intanto, due file lasciati da quando ogni prodotto aveva una foto sola: si convertono alla prima apertura dell'elenco
+cp "$IMMAGINI/girata.jpg" "$DIR/caricati/originale-prodotto-3.jpg"; cp "$IMMAGINI/dritta.jpg" "$DIR/caricati/prodotto-3-mini.jpg"
+riavvia OFFICINA_ADMIN=prova OFFICINA_ADMIN_PASSWORD=altra-parola-senza-reset
+ok "senza reset l ambiente non cambia la parola di chi c è già" '[ "$(invia admin/entra nome=prova parola=altra-parola-senza-reset)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
+riavvia OFFICINA_ADMIN=prova OFFICINA_ADMIN_PASSWORD=parola-dopo-il-reset OFFICINA_ADMIN_RESET=1
+ok "con reset vale la parola nuova, e la vecchia non più" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ] && pagina admin/utenti | grep -q ">magazzino</a>"'
+ok "foto col nome vecchio: convertite da sole, l originale resta" 'pagina admin/prodotti > /dev/null; [ "$(ls "$DIR/caricati" | tr "\n" " ")" = "foto-9-grande.jpg foto-9-media.jpg foto-9-mini.jpg originale-prodotto-3.jpg " ] && [ "$(misure "$DIR/caricati/foto-9-mini.jpg")" = "160x160" ] && curl -s "$U/foto/3/1/mini" | cmp -s - "$DIR/caricati/foto-9-mini.jpg" && pagina admin/prodotti > /dev/null; [ "$(ls "$DIR/caricati" | wc -l)" = 4 ]'
+ok "registro: anche il ripristino dall ambiente" 'pagina "admin/registro?gruppo=accesso" | grep -q "<td>prova</td><td>accesso.ripristino</td><td>prova</td>"'
+riavvia OFFICINA_ADMIN=soccorso OFFICINA_ADMIN_PASSWORD=parola-di-soccorso OFFICINA_ADMIN_RESET=1
+ok "con reset e un nome nuovo nasce un altro amministratore" '[ "$(invia admin/entra nome=soccorso parola=parola-di-soccorso)" = "302 $U/admin/ordini" ] && [ "$(pagina admin/utenti | grep -o "<td>amministratore</td>" | wc -l)" = 2 ]'
+
+# --- per i motori: senza indirizzo pubblico niente sitemap; con, indirizzi assoluti
+ok "sitemap: senza --public-url non c è" '[ "$(stato sitemap.xml)" = 404 ] && ! pagina robots.txt | grep -q Sitemap && pagina robots.txt | grep -q "Disallow: /admin"'
+ok "indirizzo ufficiale: senza --public-url resta un percorso" 'pagina cucina/tagliere-in-ulivo | grep -q "rel=\"canonical\" href=\"/cucina/tagliere-in-ulivo\""'
+ok "recupero: senza indirizzo pubblico non si offre" '! pagina admin/entra | grep -q "admin/recupera" && pagina admin/recupera | grep -q "non è configurato" && [ "$(invia admin/recupera chi=prova | cut -d" " -f1)" = 200 ] && grep -q "non è configurato" "$DIR/risposta"'
+riavvia OFFICINA_ADMIN=prova OFFICINA_ADMIN_PASSWORD=parola-dopo-il-reset PUBBLICO=https://officina.example
+S="$(pagina sitemap.xml)"
+ok "sitemap: home, listino, 5 categorie e 43 prodotti in vendita, tutti assoluti" '[ "$(echo "$S" | conta "<loc>https://officina.example/")" = 50 ] && [ "$(echo "$S" | conta "<loc>")" = 50 ] && ! echo "$S" | grep -q tovaglia && echo "$S" | grep -q "<loc>https://officina.example/categoria/tessili</loc>" && echo "$S" | grep -q "<loc>https://officina.example/cucina/tagliere-in-ulivo</loc>" && echo "$S" | grep -q "<loc>https://officina.example/categoria/cucina</loc>"'
+ok "sitemap: è XML ben formato" 'echo "$S" | python3 -c "import sys, xml.dom.minidom; xml.dom.minidom.parseString(sys.stdin.read())" && curl -s -o /dev/null -D - "$U/sitemap.xml" | grep -qi "content-type: application/xml"'
+ok "robots: dice dov è la sitemap" 'pagina robots.txt | grep -q "^Sitemap: https://officina.example/sitemap.xml"'
+ok "indirizzo ufficiale assoluto: prodotto, categoria, home" 'pagina cucina/tagliere-in-ulivo | grep -q "rel=\"canonical\" href=\"https://officina.example/cucina/tagliere-in-ulivo\"" && pagina categoria/cucina | grep -q "rel=\"canonical\" href=\"https://officina.example/categoria/cucina\"" && pagina "" | grep -q "rel=\"canonical\" href=\"https://officina.example/\""'
+
+# --- parola dimenticata: una lettera con un collegamento che vale una volta e per mezz'ora
+lettera() { python3 -c 'import sys, glob, os, email
+ultima = max(glob.glob(sys.argv[1] + "/*"), key=os.path.getmtime)
+messaggio = email.message_from_file(open(ultima))
+print(messaggio["To"]); print(messaggio.get_payload(decode=True).decode())' "$DIR/posta"; }
+lettere() { ls "$DIR/posta" | wc -l; }
+scadi() { python3 -c 'import sqlite3, sys
+base = sqlite3.connect(sys.argv[1]); base.execute("update recuperi set scade = ? where usato = 0", ("2000-01-01 00:00:00",)); base.commit()' "$DIR/base.sqlite"; }
+ok "recupero: con posta e indirizzo pubblico c è il collegamento" 'pagina admin/entra | grep -q "href=\"admin/recupera\"" && pagina admin/recupera | grep -q "Manda il collegamento"'
+ok "recupero: entra l amministratore" '[ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ]'
+ok "profilo: indirizzo non valido o parola sbagliata rifiutati" 'invia admin/profilo azione=email email=nonvalido attuale=parola-dopo-il-reset > /dev/null; grep -q "Non è un indirizzo di posta" "$DIR/risposta" && invia admin/profilo azione=email email=prova@example.com attuale=sbagliata > /dev/null; grep -q "La parola attuale non è questa" "$DIR/risposta"'
+ok "profilo: indirizzo salvato, in minuscolo" '[ "$(invia admin/profilo azione=email email=Prova@Example.com attuale=parola-dopo-il-reset)" = "302 $U/admin/profilo" ] && pagina admin/profilo | grep -q "value=\"prova@example.com\""'
+ok "utenti: l indirizzo di un altro è rifiutato, uno suo accettato" 'invia admin/utenti/2 ruolo=ordini attivo=1 email=prova@example.com > /dev/null; grep -q "già di un altro utente" "$DIR/risposta" && [ "$(invia admin/utenti/2 ruolo=ordini attivo=1 email=magazzino@example.com)" = "302 $U/admin/utenti" ] && pagina admin/utenti/2 | grep -q "value=\"magazzino@example.com\""'
+rm -f "$J2"; TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "recupero: intanto lo stesso utente è dentro da un altro browser" '[ "$(come "$J2" invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
+invia admin/esci > /dev/null; nuovotoken admin/recupera
+PRIMA="$(lettere)"
+ok "recupero: nome che non c è: stessa risposta, nessuna lettera" '[ "$(invia admin/recupera chi=nessuno)" = "302 $U/admin/entra" ] && pagina admin/entra | grep -q "è partita una lettera" && [ "$(lettere)" = "$PRIMA" ]'
+ok "recupero: utente senza indirizzo: stessa risposta, nessuna lettera" '[ "$(invia admin/recupera chi=soccorso)" = "302 $U/admin/entra" ] && pagina admin/entra | grep -q "è partita una lettera" && [ "$(lettere)" = "$PRIMA" ]'
+ok "recupero: utente con indirizzo: stessa risposta, e la lettera parte" '[ "$(invia admin/recupera chi=Prova)" = "302 $U/admin/entra" ] && pagina admin/entra | grep -q "è partita una lettera" && [ "$(lettere)" = "$((PRIMA + 1))" ] && [ "$(lettera | head -1)" = "<prova@example.com>" ]'
+GETTONE="$(lettera | grep -o "https://officina.example/admin/reimposta/[0-9a-f]*" | cut -d/ -f6)"
+ok "recupero: il token è di 64 cifre e nella base non c è" '[ ${#GETTONE} = 64 ] && ! grep -a -q "$GETTONE" "$DIR"/base.sqlite*'
+ok "reimposta: token sbagliato o monco: 404" '[ "$(stato "admin/reimposta/$(echo "$GETTONE" | rev)")" = 404 ] && [ "$(stato admin/reimposta/abc)" = 404 ] && pagina admin/reimposta/abc | grep -q "Chiedine un altro"'
+ok "reimposta: token giusto: il modulo, senza provenienza né copia" 'pagina "admin/reimposta/$GETTONE" | grep -q "Scegli una parola nuova" && curl -s -o /dev/null -D - "$U/admin/reimposta/$GETTONE" | tr -d "\r" | grep -qi "^referrer-policy: no-referrer$"'
+nuovotoken "admin/reimposta/$GETTONE"
+ok "reimposta: parola corta o non ripetuta uguale rifiutate" 'invia "admin/reimposta/$GETTONE" nuova=corta ripeti=corta > /dev/null; grep -q "Almeno 10 caratteri" "$DIR/risposta" && invia "admin/reimposta/$GETTONE" nuova=parola-recuperata-1 ripeti=parola-diversa-22 > /dev/null; grep -q "non sono uguali" "$DIR/risposta"'
+ok "reimposta: parola cambiata" '[ "$(invia "admin/reimposta/$GETTONE" nuova=parola-recuperata-1 ripeti=parola-recuperata-1)" = "302 $U/admin/entra" ]'
+ok "reimposta: il collegamento vale una volta sola" '[ "$(stato "admin/reimposta/$GETTONE")" = 404 ] && nuovotoken admin/entra && [ "$(invia "admin/reimposta/$GETTONE" nuova=parola-recuperata-2 ripeti=parola-recuperata-2)" = "404 " ]'
+ok "reimposta: chi era dentro con la parola di prima è fuori" '[ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
+nuovotoken admin/entra
+ok "reimposta: vale la parola nuova, la vecchia no" '[ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-recuperata-1)" = "302 $U/admin/ordini" ]'
+ok "registro: recupero chiesto e completato, senza il token" 'R="$(pagina "admin/registro?gruppo=recupero")"; echo "$R" | grep -q "<td>prova</td><td>recupero.chiesto</td>" && echo "$R" | grep -q "<td>prova</td><td>recupero.completato</td>" && ! pagina admin/registro | grep -q "$GETTONE"'
+rm -f "$J2"; TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "profilo: cambiando la parola si resta dentro, gli altri browser escono" '[ "$(come "$J2" invia admin/entra nome=prova parola=parola-recuperata-1)" = "302 $U/admin/ordini" ] && [ "$(invia admin/profilo attuale=parola-recuperata-1 nuova=parola-dal-profilo ripeti=parola-dal-profilo)" = "302 $U/admin/profilo" ] && [ "$(stato admin/profilo)" = 200 ] && [ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
+ok "recupero: per indirizzo di posta; un collegamento scaduto non vale" '[ "$(invia admin/recupera chi=prova@example.com)" = "302 $U/admin/entra" ] && [ "$(lettere)" = "$((PRIMA + 2))" ] && SECONDO="$(lettera | grep -o "admin/reimposta/[0-9a-f]*")" && [ "$(stato "$SECONDO")" = 200 ] && scadi && [ "$(stato "$SECONDO")" = 404 ]'
+ok "recupero: troppe richieste: 429" '[ "$(invia admin/recupera chi=prova)" = "302 $U/admin/entra" ] && [ "$(invia admin/recupera chi=prova | cut -d" " -f1)" = 429 ] && grep -q "Troppe richieste" "$DIR/risposta"'
+
+fi
+
+if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
+exit $ERRORI

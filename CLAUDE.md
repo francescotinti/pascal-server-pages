@@ -53,6 +53,9 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 - Oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans`. Se cambia `pspbeangen.pas` rifare
   `src/test/pascal/testbeansgen.pas`; se cambiano anche `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`
   (i comandi sono nei test).
+- `blaise/examples/officina`: la bottega copiata per intero, **solo per Blaise** (codice, viste e radice suoi; `build.sh`,
+  `avvia.sh 8094 --dev`, `prova.sh`: attese 180 verifiche). Le sue viste usano le classi nelle pagine (`src/views/before.psp`).
+  Non si tiene allineata alla bottega: è il posto dove provare ciò che esiste solo su Blaise.
 - Siti: `blaise/examples/negozio`, `scheletro`, `bottega` (ognuno col suo `build.sh`; la bottega intera:
   `BOTTEGA=~/.cache/psp/build/blaise-bottega/bottega examples/bottega/prova.sh`); usano le viste di `examples/`, il
   codice Pascal è riscritto nel dialetto (`blaise/tools/traduci.py` fa la parte ripetitiva).
@@ -97,6 +100,8 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 - Un file o una cartella il cui nome comincia con `_` o `.` non si serve mai; le viste dei controller stanno
   fuori dalla radice (`--views`).
 - Corpo delle risposte con `SetBody` (`pspweb.pas`), mai `Response.Content`.
+- Emporio e bottega (`examples/`) devono girare anche su Free Pascal: chi scarica il repository li deve poter usare.
+  Niente classi nelle loro pagine e viste; ciò che esiste solo su Blaise va nell'officina.
 - Due versioni allineate (eccezione: le classi nelle pagine, solo su Blaise): una modifica a un'unità portata si ripete nell'altra (`src/` ↔ `blaise/src/main/pascal`,
   `examples/bottega/src` ↔ `blaise/examples/bottega/src`); una funzione nuova per le pagine va anche in `tests/pagine`.
 - In `blaise/src/main/pascal/pspmysql.pas` mai un valore dentro il testo dell'SQL: solo `mysql_stmt_*`.
@@ -111,7 +116,7 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 - Per fermare un server di prova: `kill $(pgrep -f '[b]ottega --root=.*--port=8091')`, in un comando a sé
   (se la stessa riga poi riavvia quel server, contiene il testo cercato e muore la shell); `pkill -f` senza
   la parentesi quadra colpisce anche la shell che lo esegue.
-- I server lasciati accesi per il browser (emporio 8090, bottega 8091; su Blaise 8092 e 8093; la 8080 è di un altro programma)
+- I server lasciati accesi per il browser (emporio 8090, bottega 8091; su Blaise 8092 e 8093, officina 8094; la 8080 è di un altro programma)
   vanno riavviati dopo ogni build: `--dev` ricarica le pagine, non il programma.
 - Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
 - `DB.FieldName(N)` conta da 1. Una funzione dell'ospite legata al contesto si registra come metodo
