@@ -1300,6 +1300,8 @@ type
     function IsEnded: Boolean; override;
     procedure EndNow; override;
     procedure SetHandlerName(const Name: string); override;
+    function QueryStringAnyCase(const Name: string): string; override;
+    function FormAnyCase(const Name: string): string; override;
     function SendMail(const Recipient, Subject, Body: string): Boolean; override;
     function MailEnabled: Boolean; override;
     function PublicUrl: string; override;
@@ -1487,6 +1489,29 @@ end;
 function TEngineBeanContext.DevMode: Boolean;
 begin
   Result := NeedRun().Engine.DevMode;
+end;
+
+{ Il primo valore il cui nome è Name, senza distinguere maiuscole e minuscole; '' se non c'è. }
+function FirstAnyCase(Pairs: TPspPairs; const Name: string): string;
+var
+  Index: Int;
+  Wanted: string;
+begin
+  Result := '';
+  Wanted := LowerCase(Name);
+  for Index := 0 to Pairs.Names.Count - 1 do
+    if LowerCase(Pairs.Names[Index]) = Wanted then
+      Exit(Pairs.Values[Index]);
+end;
+
+function TEngineBeanContext.QueryStringAnyCase(const Name: string): string;
+begin
+  Result := FirstAnyCase(NeedRun().Request.Query, Name);
+end;
+
+function TEngineBeanContext.FormAnyCase(const Name: string): string;
+begin
+  Result := FirstAnyCase(NeedRun().Request.Form, Name);
 end;
 
 function TEngineBeanContext.IsEnded: Boolean;

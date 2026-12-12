@@ -2,6 +2,14 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Argomenti delle azioni: il nome del campo senza maiuscole e minuscole
+
+- Una nota di revisione ha fatto notare la trappola della tappa 3: il campo si cercava col nome in
+  minuscolo, e un `name="PrezzoCent"` nel modulo arrivava all'azione come zero, in silenzio.
+- Utente: sì al rimedio. Ora nel nome maiuscole e minuscole non contano, come nei nomi Pascal
+  (`QueryStringAnyCase`, `FormAnyCase` in `TPspBeanContext`; vale il primo campo che corrisponde).
+- Resta voluto, e scritto in `OGGETTI.md`: un argomento che manca vale zero senza errore.
+
 ## 2026-12-12 — Errori e 404 in un punto solo (solo Blaise, tappa 4 di 4)
 
 - `PspBeans().SetErrorHandler(TClasse)`, con `TPspErrorHandler` che deriva da `TPspController` (così ha

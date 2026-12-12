@@ -81,6 +81,10 @@ type
     procedure EndNow; virtual; abstract;
     { Il nome con cui gli errori di questa richiesta indicano il controller. }
     procedure SetHandlerName(const Name: string); virtual; abstract;
+    { Come QueryString e Form, ma senza distinguere maiuscole e minuscole nel nome: il primo che
+      corrisponde. Servono agli argomenti delle azioni, che portano nomi Pascal. }
+    function QueryStringAnyCase(const Name: string): string; virtual; abstract;
+    function FormAnyCase(const Name: string): string; virtual; abstract;
   end;
 
   { La classe da cui derivano gli oggetti del sito. I metodi qui sotto sono ciò che l'oggetto può
@@ -217,8 +221,8 @@ type
     { Per il dispatcher: l'azione che Handle chiamerà. }
     procedure BindAction(Actions: TPspActionSet; const Action, Pattern: string);
     { Il testo che la richiesta dà per un parametro dell'azione: dall'indirizzo se il modello ha
-      quel nome fra graffe, altrimenti dal modulo, altrimenti da dopo il «?»; '' se non c'è. Il
-      campo si cerca col nome in minuscolo (il parametro PrezzoCent legge il campo prezzocent). }
+      quel nome fra graffe, altrimenti dal modulo, altrimenti da dopo il «?»; '' se non c'è. Nel
+      nome maiuscole e minuscole non contano (PrezzoCent legge prezzocent, PrezzoCent, PREZZOCENT). }
     function Argument(const Name: string): string;
     { Il nome dell'azione di questa richiesta, com'è registrato; '' se non ce n'è. }
     function ActionName: string;
@@ -600,20 +604,14 @@ begin
 end;
 
 function TPspController.Argument(const Name: string): string;
-var
-  Field: string;
-  Position: Int;
 begin
-  { in Pascal Id e id sono lo stesso nome, nella richiesta no: il campo è il nome in minuscolo }
-  Field := LowerCase(Name);
-  { i parametri dell'indirizzo il server li mette fra quelli della query, davanti agli altri, col
-    nome com'è scritto nel modello }
-  Position := Pos('{' + Field + '}', LowerCase(FPattern));
-  if Position >= 0 then
-    Exit(NeedContext().QueryString(Copy(FPattern, Position + 1, Length(Field))));
-  Result := NeedContext().Form(Field);
+  { in Pascal Id e id sono lo stesso nome: lo sono anche qui, per il modello e per i campi.
+    I parametri dell'indirizzo il server li mette fra quelli della query, davanti agli altri. }
+  if Pos('{' + LowerCase(Name) + '}', LowerCase(FPattern)) >= 0 then
+    Exit(NeedContext().QueryStringAnyCase(Name));
+  Result := NeedContext().FormAnyCase(Name);
   if Result = '' then
-    Result := NeedContext().QueryString(Field);
+    Result := NeedContext().QueryStringAnyCase(Name);
 end;
 
 procedure TPspController.BadRequest(const Detail: string);

@@ -308,9 +308,9 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
 | | |
 |---|---|
 | Dove si cerca | nell'indirizzo, se il modello ha quel nome fra graffe; altrimenti nel modulo; altrimenti dopo il `?` |
-| Nome del campo | il nome del parametro **in minuscolo**: `PrezzoCent` legge `prezzocent` (un campo col trattino si legge con `Form`) |
+| Nome del campo | il nome del parametro, **senza distinguere maiuscole e minuscole** come in Pascal: `PrezzoCent` legge `prezzocent`, `PrezzoCent`, `PREZZOCENT` (il primo che c'è). Un campo col trattino non può essere un nome Pascal: si legge con `Form` |
 | Tipi | interi (`Int`, `Int64`…), `Boolean`, `string`, `Float64`; niente `var`, `out`, valori predefiniti |
-| Manca o è vuoto | `0`, `False`, `''`: una casella non spuntata è `False` |
+| Manca o è vuoto | `0`, `False`, `''`: una casella non spuntata è `False`. **Nessun errore** (in Spring un `@RequestParam` che manca lo è): un campo obbligatorio si controlla nell'azione o con `TPspForm.Required` |
 | Interi | cifre, con un meno davanti, al più 18 |
 | Reali | col punto o con la virgola |
 | `Boolean` | `1 true on si sì yes` · `0 false off no` |

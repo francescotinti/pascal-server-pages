@@ -333,13 +333,16 @@ begin
   AssertEquals('scheda -3 (Scheda)', Get('/azioni/-3', ''));
   { da dopo il «?», ognuno nel suo tipo; la virgola dei decimali vale il punto }
   AssertEquals('pentola|2|si|12.5', Get('/cerca/pentola', 'pagina=2&solo=si&prezzo=12,5'));
-  AssertEquals('pentola|2|no|0.25', Get('/cerca/pentola', 'pagina=2&solo=false&prezzo=0.25&Pagina=9'));
+  AssertEquals('pentola|2|no|0.25', Get('/cerca/pentola', 'pagina=2&solo=false&prezzo=0.25'));
+  { nel nome del campo maiuscole e minuscole non contano, come nei nomi Pascal; vale il primo }
+  AssertEquals('pentola|3|si|1.5', Get('/cerca/pentola', 'PAGINA=3&Solo=1&prezzo=1.5&pagina=9'));
   { ciò che manca, o è vuoto, vale zero, falso, testo vuoto }
   AssertEquals('pentola|0|no|0', Get('/cerca/pentola', 'pagina=&altro=1'));
   { dal modulo, che viene prima di ciò che sta dopo il «?» }
   Token := Get('/ctl/token', '');
   AssertEquals('salvato 7: dal modulo', Ask('POST', '/azioni/7', 'campo=dal+punto+di+domanda', 'campo=dal+modulo&token=' + Token));
   AssertEquals('salvato 7: dal punto di domanda', Ask('POST', '/azioni/7', 'campo=dal+punto+di+domanda', 'token=' + Token));
+  AssertEquals('salvato 7: scritto Campo', Ask('POST', '/azioni/7', 'campo=query', 'Campo=scritto+Campo&token=' + Token));
   { c'è ma non ha la forma del tipo: 400, e l'azione non gira }
   AssertEquals('Richiesta non valida: il parametro «Id» non è un numero intero.', Get('/azioni/abc', ''));
   AssertEquals(400, FResponse.StatusCode);
