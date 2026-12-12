@@ -238,6 +238,33 @@ Un sito intero: `blaise/examples/bottega/` è `examples/bottega` (negozio e area
 viste e la stessa `global.psp`. Una variabile condivisa fra richieste (lì: «le foto vecchie sono da
 cercare») sta dietro un `TPspLock` creato all'avvio, non in una variabile del controller.
 
+#### Il dispatcher (solo su Blaise)
+
+Chi trova il controller di un indirizzo e lo esegue è una classe a sé, `TPspDispatcher` (unità
+`pspdispatch`): il `DispatcherServlet` di Spring. Ogni passo è un metodo virtuale:
+
+| Passo | Metodo | Di suo |
+|---|---|---|
+| trova | `Find(RawPath, Params)` | il primo modello registrato con `AddController` che corrisponde |
+| crea | `NewController(Handler, Context)` | un controller nuovo per la richiesta |
+| attorno | `Applies(Interceptor, Path)` | gli intercettori di quell'indirizzo: `Before`, poi `After` al contrario |
+| invoca | `Invoke(Controller, Context)` | `Controller.Handle()` |
+| errore | `Failed(Controller, Context, E)` | `Controller.OnError(E)` |
+
+Un sito che vuole cambiarne uno deriva la classe e la consegna prima di avviare il server:
+
+    type
+      TMioDispatcher = class(TPspDispatcher)
+      protected
+        procedure Invoke(Controller: TPspController; Context: TPspBeanContext); override;
+      end;
+
+    PspSetDispatcher(TMioDispatcher);
+    PspRunHttpServer('sito');
+
+Il dispatcher è uno per tutto il server e serve più richieste insieme: nei suoi campi non va nulla di
+una richiesta. Senza `PspSetDispatcher` il comportamento è quello descritto in questo documento.
+
 Esempio completo: `blaise/examples/scheletro/` (il suo `build.sh`: generatore sui modelli, poi il programma);
 si prova con `SCHELETRO=~/.cache/psp/build/blaise-scheletro/scheletro examples/scheletro/prova.sh`.
 
@@ -470,7 +497,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 
 | Spring MVC | Qui |
 |---|---|
-| `DispatcherServlet`, `@RequestMapping("/prodotto/{id}")` | il server e `PspBeans.AddController('/prodotto/{id}', …)` |
+| `DispatcherServlet`, `@RequestMapping("/prodotto/{id}")` | il server e `PspBeans.AddController('/prodotto/{id}', …)`; su Blaise il dispatcher è una classe sostituibile (`TPspDispatcher`, sopra) |
 | `@GetMapping`, `@PostMapping` | `Get`, `Post` del controller (un controller per indirizzo, non per metodo) |
 | `@PathVariable`, `@RequestParam` | `QueryString('id')`, `Form('nome')` |
 | `Model.addAttribute("scheda", …)` | `Bean('Scheda')`: l'oggetto esiste già, il controller lo riempie |

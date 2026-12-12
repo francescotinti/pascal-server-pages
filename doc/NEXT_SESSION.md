@@ -2,7 +2,19 @@
 
 Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 
-0. **Classi nelle pagine, solo su Blaise**: fatte tutte e quattro le tappe (classi di base, ereditarietà,
+0. **Dispatcher stile `DispatcherServlet`, solo su Blaise, nell'officina** (piano approvato il 2026-12-12; una
+   tappa, il suo commit, la CI verde, poi la successiva). Fatta la tappa 1 (`pspdispatch.pas`: dispatcher a sé
+   e sostituibile; `doc/OGGETTI.md`, «Il dispatcher»). Restano:
+   - tappa 2, più azioni per controller: `PspBeans().AddAction('GET', '/admin/prodotti/{id}',
+     'TAdminProdottiController', 'Scheda')`; le azioni sono i metodi `published` del controller e la chiamata la
+     scrive il generatore (`tools/pspbeans`, che leggerà anche `src/controllers`); 405 con `Allow`; `AddController`
+     resta. Nell'officina le coppie dell'area riservata diventano una classe.
+   - tappa 3, argomenti legati: i parametri dell'azione (`Int`, `Boolean`, `string`, `Double`) riempiti per
+     nome da indirizzo, modulo, query; assente = zero o vuoto, presente ma non valido = 400.
+   - tappa 4, errori e 404 centrali: `PspBeans().SetErrorHandler(TClasse)` con `NotFound` e `Failed(E)`, chiamata
+     dal dispatcher anche quando nessun indirizzo corrisponde; nell'officina via `TNonTrovataController` e `/{altro}`.
+
+0bis. **Classi nelle pagine, solo su Blaise**: fatte tutte e quattro le tappe (classi di base, ereditarietà,
    proprietà e visibilità, e il sito `blaise/examples/officina`; stato in `blaise/README.md`, «Classi nelle
    pagine»). Gli oggetti delle pagine si conservano in `Session` e `Application` (serializzati). Da decidere con l'utente se servono: interfacce, metodi di
    classe, overload, `as` e conversioni di tipo, nomi delle classi con le maiuscole nei messaggi d'errore.

@@ -134,6 +134,10 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Classi dichiarate nelle pagine, solo sul server per Blaise (`type T = class`: Pascal Script non le ha).
   Fatte le classi di base (campi, metodi, costruttori) e l'ereditarietà (`virtual`, `override`, `inherited`,
   `is`), proprietà e visibilità, e un sito che le usa nelle viste (`blaise/examples/officina`, copia della bottega). Gli oggetti si conservano in `Session` e `Application`, serializzati.
+- 🔄 Dispatcher dei controller sul modello di `DispatcherServlet`, solo su Blaise e provato nell'officina
+  (piano del 2026-12-12 in quattro tappe). Fatta la 1: il dispatcher è un pezzo a sé e sostituibile
+  (`pspdispatch.pas`). Restano: più azioni per controller, argomenti legati alla richiesta, errori e 404
+  in un punto solo.
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).

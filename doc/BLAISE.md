@@ -135,6 +135,8 @@ generatore di codice (`blaise/tools/pspbeans`, `pspbeangen.pas`): si rigenera qu
 - Una funzione nuova per le pagine va anche in `tests/pagine`, così il confronto la copre.
 - Eccezione voluta: le classi dichiarate nelle pagine ci sono solo su Blaise (`tests/pagine-classi`,
   provate da `blaise/prova.sh`).
+- Eccezione voluta: il dispatcher dei controller come pezzo a sé (`pspdispatch.pas`) c'è solo su Blaise;
+  ciò che aggiunge si usa nell'officina, e la bottega resta uguale nelle due versioni.
 - Una pagina di confronto sbagliata dà 500 su tutti e due i server e sembra «uguale»: guardare il corpo.
 - Una differenza trovata dal confronto non è per forza di Blaise: tre volte era un difetto della
   versione Free Pascal (ora di sessione, `:n::tipo`, `int unsigned` con FPC 3.2.2).

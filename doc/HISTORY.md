@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Dispatcher come pezzo a sé (solo Blaise, tappa 1 di 4)
+
+- Utente: «potenziare il framework introducendo una sorta di DispatcherServlet stile Spring». Ha scelto
+  tutte e quattro le parti (più azioni per controller, argomenti legati, errori e 404 centrali, dispatcher
+  come pezzo a sé), solo su Blaise e nell'officina; indirizzi dichiarati nella tabella di `siteconfig.pas`
+  (scartato il commento sopra il metodo letto dal generatore: l'ordine fra classi diventerebbe implicito).
+- La sessione in cui era nato il lavoro si è fermata prima del piano (una domanda letta dal servizio come
+  richiesta del ragionamento interno); ripreso da zero in una sessione nuova, senza codice perso.
+- Tappa 1, senza cambiare comportamento: unità nuova `pspdispatch.pas`. `TPspDispatcher` ha i passi come
+  metodi virtuali (`Find`, `NewController`, `Applies`, `Invoke`, `Failed`, `Dispatch`); i modelli degli
+  indirizzi (`TPspPattern`, `PspNewPattern`, `PspSplitPath`) sono usciti da `pspengine.pas` e servono
+  anche a `Server.Route`. Il motore tiene un dispatcher (`TPspEngine.Dispatcher`).
+- Diverso dal piano: la classe si consegna con `PspSetDispatcher(TClasse)`, non con
+  `PspBeans().SetDispatcher`: `pspbean` sta sotto `pspdispatch` e non può nominarne la classe.
+- A `TPspBeanContext` tre metodi per il dispatcher: `IsEnded`, `EndNow`, `SetHandlerName`.
+- Inciampo: `EPspError` è dichiarata in `psptranslate`, non in `pspscript`.
+- 195 test (nuovo: `TheDispatcherCanBeReplaced`).
+
 ## 2026-12-12 — Oggetti delle pagine in Session e Application (solo Blaise)
 
 - Utente: rendere gli oggetti disponibili da una pagina all'altra; alla mia proposta («copia») ha chiesto

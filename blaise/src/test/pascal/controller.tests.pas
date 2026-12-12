@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspform, psptable, pspjson, pspstdbeans, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspstdbeans, testbeans,
   testbeansgen, testcontrollers, pspbeangen;
 
 type
@@ -38,6 +38,7 @@ type
     procedure MethodsAndToken;
     procedure ErrorsOfControllersAndViews;
     procedure Interceptors;
+    procedure TheDispatcherCanBeReplaced;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
@@ -272,6 +273,31 @@ begin
   AssertEquals('post senza token: due', Ask('POST', '/senzatoken', '', 'campo=due'));
   { Handle riscritta: ogni metodo }
   AssertEquals('tutto: DELETE ', Ask('DELETE', '/tutto', '', ''));
+end;
+
+{ Un sito consegna la sua classe di dispatcher: vale per i motori creati dopo. }
+procedure TControllerTests.TheDispatcherCanBeReplaced;
+begin
+  AssertEquals('scritto dal controller', Get('/ctl/scrive', ''));
+  PspSetDispatcher(TDispatcherDiProva);
+  try
+    FEngine := TPspEngine.Create(FRoot);
+    FEngine.ViewRoot := FViews;
+    { il passo «invoca» riscritto, poi quello di sempre }
+    AssertEquals('[TCtlProva]scritto dal controller', Get('/ctl/scrive', ''));
+    { ciò che il controller scrive, compreso il dispatcher, viene prima della vista }
+    AssertEquals('[TCtlProva]testa:[dal controller] in sessione', Get('/ctl/vista', ''));
+    { il passo «errore» riscritto: prima il controller, poi il dispatcher }
+    AssertEquals('[TCtlProva]gestito: previsto', Get('/ctl/gestito', ''));
+    AssertEquals('[TCtlProva]dal dispatcher: guasto del controller', Get('/ctl/errore', ''));
+    AssertEquals(500, FResponse.StatusCode);
+    { trovare l'indirizzo resta quello di sempre }
+    AssertTrue(FEngine.MatchController('/ctl/a/b', TPspPairs.Create()) = nil);
+  finally
+    PspSetDispatcher(TPspDispatcher);
+  end;
+  FEngine := TPspEngine.Create(FRoot);
+  AssertEquals('scritto dal controller', Get('/ctl/scrive', ''));
 end;
 
 procedure TControllerTests.ErrorsOfControllersAndViews;

@@ -6,7 +6,7 @@ unit testcontrollers;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspform, psptable, pspdao, pspjson, testbeans;
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, testbeans;
 
 type
   EGestita = class(Exception);
@@ -74,6 +74,14 @@ type
     procedure DueInsieme(const Primo, Secondo: string);
     procedure UnoPoiErrore(const Nome: string);
     procedure Guasto;
+  end;
+
+  { un dispatcher del sito: scrive il nome del controller prima di invocarlo, e a un'eccezione
+    che il controller non gestisce risponde lui }
+  TDispatcherDiProva = class(TPspDispatcher)
+  protected
+    procedure Invoke(Controller: TPspController; Context: TPspBeanContext); override;
+    function Failed(Controller: TPspController; Context: TPspBeanContext; E: Exception): Boolean; override;
   end;
 
 procedure RegisterTestControllers;
@@ -527,6 +535,22 @@ end;
 procedure TDaoProva.Guasto;
 begin
   Guarded(@SqlSbagliato);
+end;
+
+procedure TDispatcherDiProva.Invoke(Controller: TPspController; Context: TPspBeanContext);
+begin
+  Context.Emit('[' + Controller.ClassName + ']');
+  inherited Invoke(Controller, Context);
+end;
+
+function TDispatcherDiProva.Failed(Controller: TPspController; Context: TPspBeanContext; E: Exception): Boolean;
+begin
+  Result := inherited Failed(Controller, Context, E);
+  if Result then
+    Exit;
+  Context.SetStatus(500, 'Internal Server Error');
+  Context.Emit('dal dispatcher: ' + E.Message);
+  Result := True;
 end;
 
 procedure RegisterTestControllers;

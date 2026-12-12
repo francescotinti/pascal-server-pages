@@ -74,6 +74,13 @@ type
     function RateRetryAfter(const Key: string): Int; virtual; abstract;
     procedure RateClear(const Key: string); virtual; abstract;
     procedure SetHeader(const Name, Value: string); virtual; abstract;
+    { ---- per il dispatcher (pspdispatch) ---- }
+    { Vero se la risposta è già decisa (Redirect, SendFile): il controller non va più chiamato. }
+    function IsEnded: Boolean; virtual; abstract;
+    { Un intercettore ha detto di no: la risposta è quella che ha preparato, senza vista. }
+    procedure EndNow; virtual; abstract;
+    { Il nome con cui gli errori di questa richiesta indicano il controller. }
+    procedure SetHandlerName(const Name: string); virtual; abstract;
   end;
 
   { La classe da cui derivano gli oggetti del sito. I metodi qui sotto sono ciò che l'oggetto può

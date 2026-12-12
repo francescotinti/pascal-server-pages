@@ -1,0 +1,323 @@
+{ Il dispatcher: il pezzo che, arrivata una richiesta a cui non corrisponde un file della radice,
+  trova il controller registrato per quell'indirizzo e lo esegue con i suoi intercettori. È il
+  DispatcherServlet di Spring: i passi sono metodi virtuali, e un sito che vuole cambiarne uno
+  deriva la classe e la consegna con PspSetDispatcher prima di avviare il server.
+
+      trova       Find         l'indirizzo → il controller registrato (PspBeans().AddController)
+      crea        NewController un controller nuovo per la richiesta
+      attorno     Applies      quali intercettori valgono a quell'indirizzo; Before, poi After
+      invoca      Invoke       Controller.Handle (che smista su Get e Post)
+      errore      Failed       Controller.OnError
+
+  Del dispatcher ce n'è uno per motore, usato da tutte le richieste insieme: nei suoi campi non
+  va nulla di una richiesta. Solo su Blaise: la versione per Free Pascal non ce l'ha. }
+unit pspdispatch;
+
+interface
+
+uses
+  SysUtils, StrUtils, Generics.Collections, psptranslate, psphttp, psputil, pspbean;
+
+type
+  { Un modello d'indirizzo già controllato e diviso: /prodotto/(id fra graffe). }
+  TPspPattern = class
+  public
+    Text: string;
+    Segments: TList<String>;
+    { Vero se i segmenti di un percorso (PspSplitPath) corrispondono: allora, e solo allora, i
+      parametri già decodificati finiscono in Params. }
+    function Matches(PathSegments: TList<String>; Params: TPspPairs): Boolean;
+  end;
+
+  TPspControllerRoute = class
+  public
+    Pattern: TPspPattern;
+    Handler: TPspControllerEntry;
+  end;
+
+  TPspDispatcher = class
+  private
+    FRoutes: TList<TPspControllerRoute>;
+  protected
+    function NewController(Handler: TPspControllerEntry; Context: TPspBeanContext): TPspController; virtual;
+    { Vero se quell'intercettore gira per una richiesta a Path: quelli legati a un indirizzo solo
+      lì e sotto. }
+    function Applies(Interceptor: TPspInterceptorEntry; const Path: string): Boolean; virtual;
+    procedure Invoke(Controller: TPspController; Context: TPspBeanContext); virtual;
+    { Un'eccezione di Invoke. Vero = gestita: la risposta è quella preparata qui. }
+    function Failed(Controller: TPspController; Context: TPspBeanContext; E: Exception): Boolean; virtual;
+  public
+    { Legge i controller registrati: un modello sbagliato ferma il server all'avvio. }
+    constructor Create; virtual;
+    { Il controller registrato per quell'indirizzo (il percorso com'è arrivato), coi parametri in
+      Params; nil se non ce n'è. Fra i modelli vince il primo registrato. }
+    function Find(const RawPath: string; Params: TPspPairs): TPspControllerEntry; virtual;
+    { Vero se un controller ha già quel modello: global.psp non lo può ridefinire. }
+    function HasPattern(const Pattern: string): Boolean;
+    { Esegue il controller con i suoi intercettori: Before nell'ordine di registrazione (il primo
+      che dice di no ferma tutto, e la risposta è quella che ha preparato), poi Invoke, poi After
+      al contrario. È codice compilato: i limiti delle pagine non lo fermano. }
+    procedure Dispatch(Handler: TPspControllerEntry; Context: TPspBeanContext; const Path: string); virtual;
+  end;
+
+  TPspDispatcherClass = class of TPspDispatcher;
+
+{ Controlla un modello e lo divide. RootAllowed: può essere anche solo «/» (un controller sì, un
+  indirizzo di global.psp no). I messaggi sono quelli di Server.Route. }
+function PspNewPattern(const Text: string; RootAllowed: Boolean): TPspPattern;
+{ I segmenti di un percorso che comincia con «/»: "/a/b" → a, b; "/" → un segmento vuoto. }
+function PspSplitPath(const Path: string): TList<String>;
+{ La classe del dispatcher dei motori creati da qui in poi. Si chiama all'avvio, prima del server. }
+procedure PspSetDispatcher(DispatcherClass: TPspDispatcherClass);
+function PspNewDispatcher: TPspDispatcher;
+
+implementation
+
+const
+  PlainChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~';
+  NameChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
+
+var
+  { un riferimento a classe non può essere nil: il segno che è stato scelto sta a parte }
+  ChosenClass: TPspDispatcherClass;
+  HasChosenClass: Boolean = False;
+
+procedure PspSetDispatcher(DispatcherClass: TPspDispatcherClass);
+begin
+  ChosenClass := DispatcherClass;
+  HasChosenClass := True;
+end;
+
+function PspNewDispatcher: TPspDispatcher;
+begin
+  if HasChosenClass then
+    Result := ChosenClass.Create()
+  else
+    Result := TPspDispatcher.Create();
+end;
+
+function IsRouteParam(const Segment: string): Boolean;
+begin
+  Result := (Length(Segment) > 2) and (Segment[0] = 123) and (Segment[Length(Segment) - 1] = 125);
+end;
+
+function PspSplitPath(const Path: string): TList<String>;
+begin
+  Result := SplitChar(Copy(Path, 1, Length(Path) - 1), 47);
+  if Result.Count = 0 then
+    Result.Add('');
+end;
+
+function HexDigit(Code: Int): Int;
+begin
+  if (Code >= 48) and (Code <= 57) then
+    Result := Code - 48
+  else if (Code >= 65) and (Code <= 70) then
+    Result := Code - 55
+  else if (Code >= 97) and (Code <= 102) then
+    Result := Code - 87
+  else
+    Result := -1;
+end;
+
+{ Decodifica i %XX di un segmento dell'indirizzo. Il «+» resta un «+»: è uno spazio solo dopo
+  il «?». Falso se la codifica è sbagliata o se il risultato è vuoto o ha caratteri di controllo. }
+function DecodeSegment(const Segment: string; out Value: string): Boolean;
+var
+  Builder: TStringBuilder;
+  Position, High, Low, Code: Int;
+begin
+  Result := False;
+  Value := '';
+  Builder := TStringBuilder.Create();
+  Position := 0;
+  while Position < Length(Segment) do
+  begin
+    Code := Segment[Position];
+    if Code = 37 then
+    begin
+      if Position + 2 >= Length(Segment) then
+        Exit;
+      High := HexDigit(Segment[Position + 1]);
+      Low := HexDigit(Segment[Position + 2]);
+      if (High < 0) or (Low < 0) then
+        Exit;
+      Code := High * 16 + Low;
+      Position := Position + 2;
+    end;
+    if Code < 32 then
+      Exit;
+    Builder.AppendByte(UInt8(Code));
+    Inc(Position);
+  end;
+  Value := Builder.ToString();
+  Result := Value <> '';
+end;
+
+function PspNewPattern(const Text: string; RootAllowed: Boolean): TPspPattern;
+var
+  Segments: TList<String>;
+  Index, Earlier: Int;
+  Segment: string;
+begin
+  if (Text = '') or (Text[0] <> 47) or (Length(Text) > 200) or ((Length(Text) < 2) and not RootAllowed) then
+    raise Exception.Create('Server.Route: il modello comincia con / e ha almeno un segmento: ' + Text);
+  Segments := PspSplitPath(Text);
+  if Text <> '/' then
+    for Index := 0 to Segments.Count - 1 do
+    begin
+      Segment := Segments[Index];
+      if IsRouteParam(Segment) then
+      begin
+        if not PspOnlyChars(Copy(Segment, 1, Length(Segment) - 2), NameChars) then
+          raise Exception.Create('Server.Route: nome di parametro non valido in ' + Text);
+        for Earlier := 0 to Index - 1 do
+          if LowerCase(Segments[Earlier]) = LowerCase(Segment) then
+            raise Exception.Create('Server.Route: parametro ripetuto in ' + Text);
+      end
+      else
+      begin
+        if (Segment = '') or (Segment[0] = 46) then
+          raise Exception.Create('Server.Route: segmento vuoto o nascosto in ' + Text);
+        if not PspOnlyChars(Segment, PlainChars) then
+          raise Exception.Create('Server.Route: carattere non ammesso in ' + Text
+            + ' (lettere, cifre, - _ . ~ oppure {nome})');
+      end;
+    end;
+  Result := TPspPattern.Create();
+  Result.Text := Text;
+  Result.Segments := Segments;
+end;
+
+function TPspPattern.Matches(PathSegments: TList<String>; Params: TPspPairs): Boolean;
+var
+  Index: Int;
+  Value: string;
+begin
+  Result := False;
+  if Segments.Count <> PathSegments.Count then
+    Exit;
+  for Index := 0 to Segments.Count - 1 do
+    if IsRouteParam(Segments[Index]) then
+    begin
+      if not DecodeSegment(PathSegments[Index], Value) then
+        Exit;
+    end
+    else if Segments[Index] <> PathSegments[Index] then
+      Exit;
+  for Index := 0 to Segments.Count - 1 do
+    if IsRouteParam(Segments[Index]) and DecodeSegment(PathSegments[Index], Value) then
+      Params.Add(Copy(Segments[Index], 1, Length(Segments[Index]) - 2), Value);
+  Result := True;
+end;
+
+{ ---------- TPspDispatcher ---------- }
+
+constructor TPspDispatcher.Create;
+var
+  Index: Int;
+  Route: TPspControllerRoute;
+begin
+  FRoutes := TList<TPspControllerRoute>.Create();
+  for Index := 0 to PspBeans().ControllerCount() - 1 do
+  begin
+    Route := TPspControllerRoute.Create();
+    Route.Handler := PspBeans().ControllerAt(Index);
+    Route.Pattern := PspNewPattern(Route.Handler.Pattern, True);
+    FRoutes.Add(Route);
+  end;
+end;
+
+function TPspDispatcher.Find(const RawPath: string; Params: TPspPairs): TPspControllerEntry;
+var
+  PathSegments: TList<String>;
+  Index: Int;
+begin
+  Result := nil;
+  if (FRoutes.Count = 0) or (RawPath = '') or (RawPath[0] <> 47) then
+    Exit;
+  PathSegments := PspSplitPath(RawPath);
+  for Index := 0 to FRoutes.Count - 1 do
+    if FRoutes[Index].Pattern.Matches(PathSegments, Params) then
+      Exit(FRoutes[Index].Handler);
+end;
+
+function TPspDispatcher.HasPattern(const Pattern: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := False;
+  for Index := 0 to FRoutes.Count - 1 do
+    if FRoutes[Index].Pattern.Text = Pattern then
+      Exit(True);
+end;
+
+function TPspDispatcher.NewController(Handler: TPspControllerEntry; Context: TPspBeanContext): TPspController;
+begin
+  Result := Handler.ControllerClass.Create();
+  Result.Context := Context;
+end;
+
+function TPspDispatcher.Applies(Interceptor: TPspInterceptorEntry; const Path: string): Boolean;
+begin
+  Result := (Interceptor.Path = '') or (Path = Interceptor.Path)
+    or (Copy(Path, 0, Length(Interceptor.Path) + 1) = Interceptor.Path + '/');
+end;
+
+procedure TPspDispatcher.Invoke(Controller: TPspController; Context: TPspBeanContext);
+begin
+  Controller.Handle();
+end;
+
+function TPspDispatcher.Failed(Controller: TPspController; Context: TPspBeanContext; E: Exception): Boolean;
+begin
+  Result := Controller.OnError(E);
+end;
+
+procedure TPspDispatcher.Dispatch(Handler: TPspControllerEntry; Context: TPspBeanContext; const Path: string);
+var
+  Controller: TPspController;
+  Interceptor: TPspInterceptor;
+  Around: TList<TPspInterceptor>;
+  Entry: TPspInterceptorEntry;
+  Index: Int;
+  Proceed: Boolean;
+begin
+  Controller := NewController(Handler, Context);
+  Context.SetHandlerName(Controller.ClassName);
+  Around := TList<TPspInterceptor>.Create();
+  Proceed := True;
+  for Index := 0 to PspBeans().InterceptorCount() - 1 do
+  begin
+    Entry := PspBeans().InterceptorAt(Index);
+    if not Applies(Entry, Path) then
+      Continue;
+    Interceptor := Entry.InterceptorClass.Create();
+    Interceptor.Context := Context;
+    Around.Add(Interceptor);
+    if not Interceptor.Before(Controller) then
+    begin
+      Proceed := False;
+      Context.EndNow();
+      Break;
+    end;
+  end;
+  if not Proceed then
+    Exit;
+  { un'eccezione che Failed gestisce non salta gli After: la vista d'errore vuole la stessa
+    testata delle altre. Un errore di una pagina (EPspError) non è del controller: passa. }
+  try
+    if not Context.IsEnded() then
+      Invoke(Controller, Context);
+  except
+    on E: EPspError do
+      raise;
+    on E: Exception do
+      if not Failed(Controller, Context, E) then
+        raise;
+  end;
+  for Index := Around.Count - 1 downto 0 do
+    Around[Index].After(Controller);
+end;
+
+end.

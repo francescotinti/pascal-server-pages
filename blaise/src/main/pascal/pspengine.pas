@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean;
+  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -70,16 +70,15 @@ type
   TPspRoute = class
   public
     Pattern, Target: string;
-    Segments: TList<String>;
-    { nil per un indirizzo che porta a una pagina }
-    Controller: TPspControllerEntry;
+    Compiled: TPspPattern;
   end;
 
   TPspEngine = class
   private
     FRoutes: TList<TPspRoute>;
-    { gli indirizzi dei controller, registrati dal programma: vengono prima di quelli di global.psp }
-    FControllerRoutes: TList<TPspRoute>;
+    { trova ed esegue i controller registrati dal programma: i loro indirizzi vengono prima di
+      quelli di global.psp }
+    FDispatcher: TPspDispatcher;
     FViewRoot: string;
     FDevMode: Boolean;
     FRoutesOpen: Boolean;
@@ -96,8 +95,7 @@ type
     function ShownName(const FileName: string): string;
     function IsFresh(Page: TPspCachedPage; UsesPrelude: Boolean): Boolean;
     function Load(const FileName, Base: string; Host: TPspHost): TPspCachedPage;
-    function NewRoute(const Pattern, Target: string; Controller: TPspControllerEntry): TPspRoute;
-    function MatchIn(Routes: TList<TPspRoute>; const RawPath: string; Params: TPspPairs): TPspRoute;
+    function NewRoute(const Pattern, Target: string): TPspRoute;
     procedure RunPage(const FileName: string; Controller: TPspControllerEntry;
       Request: TPspPageRequest; Response: TPspPageResponse);
   public
@@ -114,6 +112,8 @@ type
       Response: TPspPageResponse);
     { Il controller registrato per quell'indirizzo, coi parametri in Params; nil se non ce n'è. }
     function MatchController(const RawPath: string; Params: TPspPairs): TPspControllerEntry;
+    { Il dispatcher di questo motore (pspdispatch): la classe si sceglie con PspSetDispatcher. }
+    property Dispatcher: TPspDispatcher read FDispatcher;
     { La cartella delle viste dei controller (--views), fuori dalla radice: '' se non c'è. Le
       inclusioni delle viste restano lì dentro, e il before.psp che le precede è il suo. }
     property ViewRoot: string read FViewRoot write FViewRoot;
@@ -1294,6 +1294,9 @@ type
     procedure FlashSet(const Name, Value: string); override;
     function HasView: Boolean; override;
     function DevMode: Boolean; override;
+    function IsEnded: Boolean; override;
+    procedure EndNow; override;
+    procedure SetHandlerName(const Name: string); override;
     function SendMail(const Recipient, Subject, Body: string): Boolean; override;
     function MailEnabled: Boolean; override;
     function PublicUrl: string; override;
@@ -1481,6 +1484,21 @@ end;
 function TEngineBeanContext.DevMode: Boolean;
 begin
   Result := NeedRun().Engine.DevMode;
+end;
+
+function TEngineBeanContext.IsEnded: Boolean;
+begin
+  Result := NeedRun().Ended;
+end;
+
+procedure TEngineBeanContext.EndNow;
+begin
+  NeedRun().Ended := True;
+end;
+
+procedure TEngineBeanContext.SetHandlerName(const Name: string);
+begin
+  NeedRun().ControllerName := Name;
 end;
 
 function TEngineBeanContext.SendMail(const Recipient, Subject, Body: string): Boolean;
@@ -2181,12 +2199,10 @@ begin
   FApplication := TPspApplicationStore.Create();
   FDatabases := TPspDbRegistry.Create();
   FRoutes := TList<TPspRoute>.Create();
-  FControllerRoutes := TList<TPspRoute>.Create();
   FViewRoot := '';
   FDevMode := False;
   { i controller registrati dal programma: un modello sbagliato ferma il server all'avvio }
-  for Index := 0 to PspBeans().ControllerCount() - 1 do
-    FControllerRoutes.Add(NewRoute(PspBeans().ControllerAt(Index).Pattern, '', PspBeans().ControllerAt(Index)));
+  FDispatcher := PspNewDispatcher();
   FRoutesOpen := False;
   FPublicUrl := '';
   FMailer := TPspMailer.Create();
@@ -2200,8 +2216,6 @@ end;
 const
   PspMaxRoutes = 200;
   HostChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-';
-  PlainChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~';
-  NameChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
 
 function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
 var
@@ -2267,182 +2281,64 @@ begin
     FPublicUrl := PspPublicUrl(Value);
 end;
 
-function IsRouteParam(const Segment: string): Boolean;
-begin
-  Result := (Length(Segment) > 2) and (Segment[0] = 123) and (Segment[Length(Segment) - 1] = 125);
-end;
 
-{ I segmenti di un percorso che comincia con «/»: "/a/b" → a, b; "/" → un segmento vuoto. }
-function SplitPath(const Path: string): TList<String>;
-begin
-  Result := SplitChar(Copy(Path, 1, Length(Path) - 1), 47);
-  if Result.Count = 0 then
-    Result.Add('');
-end;
-
-function HexDigit(Code: Int): Int;
-begin
-  if (Code >= 48) and (Code <= 57) then
-    Result := Code - 48
-  else if (Code >= 65) and (Code <= 70) then
-    Result := Code - 55
-  else if (Code >= 97) and (Code <= 102) then
-    Result := Code - 87
-  else
-    Result := -1;
-end;
-
-{ Decodifica i %XX di un segmento dell'indirizzo. Il «+» resta un «+»: è uno spazio solo dopo
-  il «?». Falso se la codifica è sbagliata o se il risultato è vuoto o ha caratteri di controllo. }
-function DecodeSegment(const Segment: string; out Value: string): Boolean;
+{ Controlla il modello (pspdispatch) e ne fa un indirizzo che porta a una pagina. }
+function TPspEngine.NewRoute(const Pattern, Target: string): TPspRoute;
 var
-  Builder: TStringBuilder;
-  Position, High, Low, Code: Int;
+  Compiled: TPspPattern;
+  Index: Int;
+  Full, Mime: string;
 begin
-  Result := False;
-  Value := '';
-  Builder := TStringBuilder.Create();
-  Position := 0;
-  while Position < Length(Segment) do
-  begin
-    Code := Segment[Position];
-    if Code = 37 then
-    begin
-      if Position + 2 >= Length(Segment) then
-        Exit;
-      High := HexDigit(Segment[Position + 1]);
-      Low := HexDigit(Segment[Position + 2]);
-      if (High < 0) or (Low < 0) then
-        Exit;
-      Code := High * 16 + Low;
-      Position := Position + 2;
-    end;
-    if Code < 32 then
-      Exit;
-    Builder.AppendByte(UInt8(Code));
-    Inc(Position);
-  end;
-  Value := Builder.ToString();
-  Result := Value <> '';
-end;
-
-{ Controlla il modello e ne fa un indirizzo. Un controller può stare anche alla radice («/»). }
-function TPspEngine.NewRoute(const Pattern, Target: string; Controller: TPspControllerEntry): TPspRoute;
-var
-  Segments: TList<String>;
-  Index, Earlier: Int;
-  Segment, Full, Mime: string;
-begin
-  if (Pattern = '') or (Pattern[0] <> 47) or (Length(Pattern) > 200) or ((Length(Pattern) < 2) and (Controller = nil)) then
-    raise Exception.Create('Server.Route: il modello comincia con / e ha almeno un segmento: ' + Pattern);
-  Segments := SplitPath(Pattern);
-  if Pattern <> '/' then
-    for Index := 0 to Segments.Count - 1 do
-    begin
-      Segment := Segments[Index];
-      if IsRouteParam(Segment) then
-      begin
-        if not PspOnlyChars(Copy(Segment, 1, Length(Segment) - 2), NameChars) then
-          raise Exception.Create('Server.Route: nome di parametro non valido in ' + Pattern);
-        for Earlier := 0 to Index - 1 do
-          if LowerCase(Segments[Earlier]) = LowerCase(Segment) then
-            raise Exception.Create('Server.Route: parametro ripetuto in ' + Pattern);
-      end
-      else
-      begin
-        if (Segment = '') or (Segment[0] = 46) then
-          raise Exception.Create('Server.Route: segmento vuoto o nascosto in ' + Pattern);
-        if not PspOnlyChars(Segment, PlainChars) then
-          raise Exception.Create('Server.Route: carattere non ammesso in ' + Pattern
-            + ' (lettere, cifre, - _ . ~ oppure {nome})');
-      end;
-    end;
+  Compiled := PspNewPattern(Pattern, False);
   for Index := 0 to FRoutes.Count - 1 do
     if FRoutes[Index].Pattern = Pattern then
       raise Exception.Create('Server.Route: indirizzo già definito: ' + Pattern);
-  for Index := 0 to FControllerRoutes.Count - 1 do
-    if FControllerRoutes[Index].Pattern = Pattern then
-      raise Exception.Create('Server.Route: indirizzo già definito: ' + Pattern);
-  if Controller = nil then
-  begin
-    { la pagina deve esistere ed essere una pagina del sito: si scopre all'avvio, non al primo
-      visitatore }
-    if (FRoot <> '') and (PspResolve(FRoot, Target, Full, Mime) <> pkPage) then
-      raise Exception.Create('Server.Route: ' + Pattern + ' porta a una pagina che non esiste: ' + Target);
-    if (FRoot = '') and ((Target = '') or (Target[0] <> 47)) then
-      raise Exception.Create('Server.Route: la pagina si indica dalla radice del sito: ' + Target);
-  end;
+  if FDispatcher.HasPattern(Pattern) then
+    raise Exception.Create('Server.Route: indirizzo già definito: ' + Pattern);
+  { la pagina deve esistere ed essere una pagina del sito: si scopre all'avvio, non al primo
+    visitatore }
+  if (FRoot <> '') and (PspResolve(FRoot, Target, Full, Mime) <> pkPage) then
+    raise Exception.Create('Server.Route: ' + Pattern + ' porta a una pagina che non esiste: ' + Target);
+  if (FRoot = '') and ((Target = '') or (Target[0] <> 47)) then
+    raise Exception.Create('Server.Route: la pagina si indica dalla radice del sito: ' + Target);
   Result := TPspRoute.Create();
   Result.Pattern := Pattern;
   Result.Target := Target;
-  Result.Segments := Segments;
-  Result.Controller := Controller;
+  Result.Compiled := Compiled;
 end;
 
 procedure TPspEngine.AddRoute(const Pattern, Target: string);
 begin
   if FRoutes.Count >= PspMaxRoutes then
     raise Exception.Create('Server.Route: troppi indirizzi (al più ' + IntToStr(PspMaxRoutes) + ')');
-  FRoutes.Add(NewRoute(Pattern, Target, nil));
+  FRoutes.Add(NewRoute(Pattern, Target));
 end;
 
-{ Il primo indirizzo dell'elenco che corrisponde a RawPath (il percorso com'è arrivato): i suoi
-  parametri, già decodificati, finiscono in Params. nil se nessuno corrisponde. }
-function TPspEngine.MatchIn(Routes: TList<TPspRoute>; const RawPath: string; Params: TPspPairs): TPspRoute;
-var
-  Segments: TList<String>;
-  RouteIndex, Index: Int;
-  Route: TPspRoute;
-  Matches: Boolean;
-  Value: string;
-begin
-  Result := nil;
-  if (Routes.Count = 0) or (RawPath = '') or (RawPath[0] <> 47) then
-    Exit;
-  Segments := SplitPath(RawPath);
-  for RouteIndex := 0 to Routes.Count - 1 do
-  begin
-    Route := Routes[RouteIndex];
-    if Route.Segments.Count <> Segments.Count then
-      Continue;
-    Matches := True;
-    for Index := 0 to Segments.Count - 1 do
-      if IsRouteParam(Route.Segments[Index]) then
-      begin
-        if not DecodeSegment(Segments[Index], Value) then
-          Matches := False;
-      end
-      else if Route.Segments[Index] <> Segments[Index] then
-        Matches := False;
-    if not Matches then
-      Continue;
-    for Index := 0 to Segments.Count - 1 do
-      if IsRouteParam(Route.Segments[Index]) and DecodeSegment(Segments[Index], Value) then
-        Params.Add(Copy(Route.Segments[Index], 1, Length(Route.Segments[Index]) - 2), Value);
-    Exit(Route);
-  end;
-end;
-
+{ Il primo indirizzo di global.psp che corrisponde a RawPath (il percorso com'è arrivato): i suoi
+  parametri, già decodificati, finiscono in Params. }
 function TPspEngine.MatchRoute(const RawPath: string; out Target: string; Params: TPspPairs): Boolean;
 var
-  Route: TPspRoute;
+  PathSegments: TList<String>;
+  Index: Int;
 begin
   Target := '';
-  Route := MatchIn(FRoutes, RawPath, Params);
-  Result := Route <> nil;
-  if Result then
-    Target := Route.Target;
+  Result := False;
+  if (FRoutes.Count = 0) or (RawPath = '') or (RawPath[0] <> 47) then
+    Exit;
+  PathSegments := PspSplitPath(RawPath);
+  for Index := 0 to FRoutes.Count - 1 do
+    if FRoutes[Index].Compiled.Matches(PathSegments, Params) then
+    begin
+      Target := FRoutes[Index].Target;
+      Exit(True);
+    end;
 end;
 
 function TPspEngine.MatchController(const RawPath: string; Params: TPspPairs): TPspControllerEntry;
-var
-  Route: TPspRoute;
 begin
-  Result := nil;
-  Route := MatchIn(FControllerRoutes, RawPath, Params);
-  if Route <> nil then
-    Result := Route.Controller;
+  Result := FDispatcher.Find(RawPath, Params);
 end;
+
 
 function TPspEngine.RouteCount: Int;
 begin
@@ -2555,58 +2451,12 @@ begin
   RunPage('', Controller, Request, Response);
 end;
 
-{ Il controller con i suoi intercettori: Before nell'ordine di registrazione (il primo che dice di
-  no ferma tutto, e la risposta è quella che ha preparato), poi Handle, poi After al contrario.
-  È codice compilato: i limiti delle pagine non lo fermano (le sue query sì, le ferma la base). }
+{ Il controller con i suoi intercettori: lo esegue il dispatcher (pspdispatch). Un'eccezione che
+  nessuno ha gestito diventa un errore che nomina il controller. }
 procedure RunController(Run: TPageRun; Registered: TPspControllerEntry);
-var
-  Controller: TPspController;
-  Interceptor: TPspInterceptor;
-  Around: TList<TPspInterceptor>;
-  Entry: TPspInterceptorEntry;
-  Index: Int;
-  Proceed: Boolean;
 begin
-  Controller := Registered.ControllerClass.Create();
-  Controller.Context := Run.BeanContext;
-  Run.ControllerName := Controller.ClassName;
-  Around := TList<TPspInterceptor>.Create();
   try
-    Proceed := True;
-    for Index := 0 to PspBeans().InterceptorCount() - 1 do
-    begin
-      Entry := PspBeans().InterceptorAt(Index);
-      { quelli legati a un indirizzo girano solo lì sotto }
-      if (Entry.Path <> '') and (Run.Request.Path <> Entry.Path)
-        and (Copy(Run.Request.Path, 0, Length(Entry.Path) + 1) <> Entry.Path + '/') then
-        Continue;
-      Interceptor := Entry.InterceptorClass.Create();
-      Interceptor.Context := Run.BeanContext;
-      Around.Add(Interceptor);
-      if not Interceptor.Before(Controller) then
-      begin
-        Proceed := False;
-        Run.Ended := True;
-        Break;
-      end;
-    end;
-    if Proceed then
-    begin
-      { un'eccezione di Handle che OnError gestisce non salta gli After: la vista d'errore vuole
-        la stessa testata delle altre }
-      try
-        if not Run.Ended then
-          Controller.Handle();
-      except
-        on E: EPspError do
-          raise;
-        on E: Exception do
-          if not Controller.OnError(E) then
-            raise;
-      end;
-      for Index := Around.Count - 1 downto 0 do
-        Around[Index].After(Controller);
-    end;
+    Run.Engine.Dispatcher.Dispatch(Registered, Run.BeanContext, Run.Request.Path);
   except
     on E: EPspError do
       raise;
@@ -2614,6 +2464,7 @@ begin
       raise EPspError.CreatePos(pekRuntime, Run.ControllerName, 0, 0, E.Message);
   end;
 end;
+
 
 procedure TPspEngine.RunPage(const FileName: string; Controller: TPspControllerEntry;
   Request: TPspPageRequest; Response: TPspPageResponse);
