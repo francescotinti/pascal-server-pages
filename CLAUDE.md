@@ -118,6 +118,13 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   la parentesi quadra colpisce anche la shell che lo esegue.
 - I server lasciati accesi per il browser (emporio 8090, bottega 8091; su Blaise 8092 e 8093, officina 8094; la 8080 è di un altro programma)
   vanno riavviati dopo ogni build: `--dev` ricarica le pagine, non il programma.
+- `blaise/prova.sh` ricompila negozio, scheletro, bottega e officina per Blaise: prima fermare i server del
+  browser che usano quei programmi (8093, 8094), dopo riavviarli.
+- Interprete Blaise (`pspscript.pas`): l'albero compilato (`TPspCode`, `TPspNode`) è condiviso fra le richieste;
+  in esecuzione non si scrive mai in un nodo, se serve se ne crea uno nuovo.
+- Test degli errori in `script.tests.pas` (`C riga:colonna messaggio`): errore di compilazione = posizione del nome
+  incriminato, errore d'esecuzione = inizio dell'istruzione; i nomi escono in minuscolo. Calcolare la colonna dal
+  testo prima di compilare: un test fallito mostra solo la prima attesa sbagliata.
 - Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
 - `DB.FieldName(N)` conta da 1. Una funzione dell'ospite legata al contesto si registra come metodo
   (`@TRunContext.Nome`), non come funzione libera con `Self`: altrimenti Access violation a fine pagina.
