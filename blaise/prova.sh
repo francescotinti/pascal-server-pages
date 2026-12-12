@@ -134,6 +134,26 @@ if [ -r "/proc/$RIDUTTORE/status" ]; then
 fi
 kill -TERM $RIDUTTORE 2>/dev/null; wait $RIDUTTORE 2>/dev/null
 
+# classi dichiarate nelle pagine (solo su Blaise: tests/pagine-classi non va al server per Free
+# Pascal): oggetti, errori con la loro riga, e la memoria che non cresce anche se ogni richiesta
+# lascia mille oggetti che si tengono a due a due
+PORTA_CLASSI="${PORTA_CLASSI:-8197}"
+"$PSPD" --root="$HERE/../tests/pagine-classi" --port="$PORTA_CLASSI" --dev --quiet &
+CLASSI=$!
+UC="http://127.0.0.1:$PORTA_CLASSI"
+for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UC/classi.psp" && break; sleep 0.3; done
+ok "classi nella pagina: costruttore, metodi, oggetti in un array, lo stesso oggetto da due variabili" 'curl -s "$UC/classi.psp?cliente=Ada&latte=2" > "$DATI/classi.txt"; grep -q "^cliente Ada$" "$DATI/classi.txt" && grep -q "^4 x pane = 10.00$" "$DATI/classi.txt" && grep -q "^2 x latte = 2.40$" "$DATI/classi.txt" && grep -q "^pezzi 6 totale 12.40$" "$DATI/classi.txt" && grep -q "^stesso oggetto True, anello 500, vuoto False$" "$DATI/classi.txt"'
+ok "un oggetto mai creato: 500 con la riga della pagina, e il server continua" 'curl -s "$UC/errore-nil.psp" | grep -q "errore-nil.psp(2,4): errore di esecuzione: l.*oggetto è nil: va creato con tconto.Create" && [ "$(curl -s -o /dev/null -w "%{http_code}" "$UC/classi.psp")" = 200 ]'
+ok "un membro che la classe non ha: errore di compilazione con riga e colonna" 'curl -s "$UC/errore-classe.psp" | grep -q "errore-classe.psp(2,34): errore di compilazione: tconto non ha il membro «manca»"'
+ok "un oggetto della pagina non entra in sessione" 'curl -s "$UC/sessione.psp" | grep -q "sessione.psp(4,3): errore di esecuzione: un oggetto di una classe della pagina non si può dare a un oggetto del server"'
+if [ -r "/proc/$CLASSI/status" ]; then
+  memoria_classi() { grep VmRSS "/proc/$CLASSI/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
+  giri_classi() { seq "$1" | xargs -P 8 -I{} curl -s -o /dev/null "$UC/classi.psp?cliente={}"; }
+  giri_classi 2000; PRIMA=$(memoria_classi); giri_classi 6000; DOPO=$(memoria_classi)
+  ok "classi: la memoria non cresce in 6000 richieste, 6 milioni di oggetti (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 1500 ] && kill -0 $CLASSI'
+fi
+kill -TERM $CLASSI 2>/dev/null; wait $CLASSI 2>/dev/null
+
 # oggetti del sito (pspbean): il programma «negozio» per Blaise, compilato qui col suo generatore,
 # sulle pagine di confronto; molte richieste insieme e la memoria che non cresce
 NEGOZIO="${NEGOZIO_BLAISE:-$HOME/.cache/psp/build/blaise-negozio/negozio}"

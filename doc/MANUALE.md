@@ -20,6 +20,8 @@ Chi conosce le ASP classiche ritrova gli stessi oggetti (`Request`, `Response`, 
 
 ## Tipi propri: record sì, classi no
 
+(Sul server per Blaise le classi ci sono: vedi il paragrafo successivo. Qui vale la versione per Free Pascal.)
+
 In una pagina **non si possono dichiarare classi né interfacce** (è un limite dell'interprete: `type T = class`
 dà un errore di compilazione), e non si possono creare oggetti: gli unici oggetti sono quelli che il server
 mette a disposizione (`Request`, `Response`, … e quelli che chi gestisce il server ha aggiunto: classi
@@ -38,6 +40,62 @@ e procedure che li ricevono:
 ```
 
 Tipi e funzioni usati da più pagine si mettono in un file `.inc` e si includono.
+
+## Classi nella pagina (solo sul server per Blaise)
+
+Il server per Blaise ha un interprete suo, e lì una pagina può dichiarare classi e creare oggetti. La stessa
+pagina sul server per Free Pascal dà un errore di compilazione: un sito che usa le classi gira solo su Blaise.
+
+```
+<%!
+  type
+    TCarrello = class
+      Cliente: string;
+      Pezzi: Integer;
+      constructor Create(const Chi: string);
+      procedure Aggiungi(Quanti: Integer);
+      function Vuoto: Boolean;
+    end;
+
+  constructor TCarrello.Create(const Chi: string);
+  begin
+    Cliente := Chi;
+  end;
+
+  procedure TCarrello.Aggiungi(Quanti: Integer);
+  begin
+    Pezzi := Pezzi + Quanti;
+  end;
+
+  function TCarrello.Vuoto: Boolean;
+  begin
+    Result := Pezzi = 0;
+  end;
+
+  var Carrello: TCarrello;
+%>
+<% Carrello := TCarrello.Create('Ada'); Carrello.Aggiungi(2); %>
+<%= Carrello.Cliente %>: <%= Carrello.Pezzi %> pezzi
+```
+
+- Nella classe si dichiarano i campi e le intestazioni dei metodi; il corpo di ogni metodo si scrive dopo, con
+  `procedure Classe.Metodo`, e l'intestazione dev'essere la stessa.
+- Un oggetto nasce con `Classe.Create(…)`. Senza un costruttore dichiarato vale `Create` senza argomenti. Una
+  variabile non ancora assegnata vale `nil`, e usarla dà un errore con la riga della pagina.
+- Dentro un metodo i campi e gli altri metodi si usano per nome, oppure con `Self.`; un campo nasconde una
+  variabile globale con lo stesso nome.
+- **Un oggetto non si copia**: `Secondo := Primo` dà due nomi allo stesso oggetto (un record invece si copia).
+  `=` e `<>` dicono se sono lo stesso oggetto.
+- Gli oggetti stanno dove sta ogni altro valore: variabili, parametri, risultati, `array of TCarrello`, campi
+  di un record o di un altro oggetto. Due classi che si citano a vicenda si annunciano con `TAltra = class;`.
+- **Un oggetto dura fino alla fine della pagina**, poi il server lo rilascia da sé. `Free` è accettato e non fa
+  nulla; i distruttori non ci sono. Una pagina può creare al più un milione di oggetti.
+- Un oggetto della pagina **non entra in `Session` o `Application`** e non si passa agli oggetti del server:
+  lì vanno i suoi dati (numeri e testi).
+- Le classi compilate nel programma (modelli, oggetti del sito, ciò che un controller dà alla vista) restano
+  quelle di prima; una classe della pagina non può prenderne il nome.
+- **Non ci sono ancora**: una classe che ne estende un'altra, `virtual` e `override`, proprietà,
+  `private`/`public`, metodi di classe, interfacce.
 
 ## Quattro regole che evitano quasi tutti gli errori
 

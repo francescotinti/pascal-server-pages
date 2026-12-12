@@ -1,0 +1,5 @@
+<%! type TConto = class Saldo: Integer; end; var Conto: TConto; %><%
+  { un oggetto della pagina non entra in sessione: ci vanno i suoi dati }
+  Conto := TConto.Create;
+  Session['conto'] := Conto;
+%>

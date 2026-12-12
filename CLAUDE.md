@@ -44,9 +44,11 @@ file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuo
 non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 
 `blaise/` è la seconda versione, nel dialetto di Blaise, con PasBuild (stato in `blaise/README.md`):
-- `blaise/build.sh`: attesi 186 test; con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche i tre server.
+- `blaise/build.sh`: attesi 189 test; con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche i tre server.
 - `blaise/prova.sh` il server dal vivo; `blaise/confronta.sh` le stesse pagine ai due server (`tests/pagine`,
   `tests/pagine-avvio` (quella con `global.psp`), `tests/pagine-pg`, `tests/pagine-mysql`): stesso risultato.
+- Classi dichiarate nelle pagine (`type T = class`): solo qui, per scelta dell'utente (2026-12-12). Stato in
+  `blaise/README.md`, «Classi nelle pagine»; pagine di prova in `tests/pagine-classi` (le prova `blaise/prova.sh`, non `confronta.sh`).
 - Interprete `pspscript.pas`, HTTP `psphttp.pas`, dati `pspdb.pas` con `pspsqlite.pas`, `psppg.pas`, `pspmysql.pas`.
 - Oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans`. Se cambia `pspbeangen.pas` rifare
   `src/test/pascal/testbeansgen.pas`; se cambiano anche `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`
@@ -95,7 +97,7 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 - Un file o una cartella il cui nome comincia con `_` o `.` non si serve mai; le viste dei controller stanno
   fuori dalla radice (`--views`).
 - Corpo delle risposte con `SetBody` (`pspweb.pas`), mai `Response.Content`.
-- Due versioni allineate: una modifica a un'unità portata si ripete nell'altra (`src/` ↔ `blaise/src/main/pascal`,
+- Due versioni allineate (eccezione: le classi nelle pagine, solo su Blaise): una modifica a un'unità portata si ripete nell'altra (`src/` ↔ `blaise/src/main/pascal`,
   `examples/bottega/src` ↔ `blaise/examples/bottega/src`); una funzione nuova per le pagine va anche in `tests/pagine`.
 - In `blaise/src/main/pascal/pspmysql.pas` mai un valore dentro il testo dell'SQL: solo `mysql_stmt_*`.
 - `blaise/segnalazione/` (inviata: issue 280 di `graemeg/blaise`): niente altro, nemmeno un commento, senza l'OK esplicito dell'utente; ogni misura citata lì

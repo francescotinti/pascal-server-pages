@@ -22,6 +22,7 @@ type
     function NewHost: TPspHost;
     function Run(const Source: string): string;
     function ErrorOf(const Source: string): string;
+    function AccountClass: string;
   published
     procedure WritesValues;
     procedure Arithmetic;
@@ -38,6 +39,9 @@ type
     procedure Constants;
     procedure DynamicArrays;
     procedure Records;
+    procedure Classes;
+    procedure ClassErrors;
+    procedure ClassObjectsEndWithThePage;
     procedure TryExceptAndFinally;
     procedure Comments;
     procedure HostObjects;
@@ -332,6 +336,133 @@ begin
   AssertEquals('C 1:70 il record non ha il campo «z»', ErrorOf('type TPunto = record X, Y: Integer end; var Dato: TPunto; begin Dato.Z := 1 end.'));
   AssertEquals('R', Copy(ErrorOf('type TUno = record X: Integer end; TDue = record X: Integer end; var Primo: TUno; '
     + 'Secondo: TDue; begin Primo := Secondo end.'), 0, 1));
+end;
+
+{ Una classe con costruttore, procedura e funzioni, per più prove. }
+function TScriptTests.AccountClass: string;
+begin
+  Result := 'type TConto = class Saldo: Integer; Nome: string; constructor Create(const Chi: string); '
+    + 'procedure Versa(Quanto: Integer); function Doppio: Integer; function Descrizione: string; end; '
+    + 'constructor TConto.Create(const Chi: string); begin Nome := Chi; Saldo := 10 end; '
+    + 'procedure TConto.Versa(Quanto: Integer); begin Saldo := Saldo + Quanto; Self.Saldo := Self.Saldo + 1 end; '
+    + 'function TConto.Doppio: Integer; begin Result := Saldo * 2 end; '
+    + 'function TConto.Descrizione: string; begin Descrizione := Nome + '':'' + IntToStr(Doppio) end; ';
+end;
+
+procedure TScriptTests.Classes;
+begin
+  { campi, costruttore con argomenti, metodi, Self, un membro usato per nome dentro un metodo }
+  AssertEquals('Ada 16 32 Ada:32', Run(AccountClass() + 'var Conto: TConto; begin Conto := TConto.Create(''Ada''); '
+    + 'Conto.Versa(5); Write(Conto.Nome + '' ''); Write(Conto.Saldo); Write('' ''); Write(Conto.Doppio); '
+    + 'Write('' '' + Conto.Descrizione) end.'));
+  { assegnare un oggetto non lo copia; = e <> dicono se è lo stesso; nil }
+  AssertEquals('7TrueFalseTrueFalseTrueTrue', Run(AccountClass() + 'var Primo, Secondo, Terzo: TConto; begin '
+    + 'Primo := TConto.Create(''A''); Secondo := Primo; Secondo.Saldo := 7; Write(Primo.Saldo); Write(Primo = Secondo); '
+    + 'Terzo := TConto.Create(''A''); Write(Primo = Terzo); Write(Primo <> Terzo); Write(Terzo = nil); Terzo := nil; '
+    + 'Write(Terzo = nil); Write(nil <> Primo) end.'));
+  { senza costruttore vale Create; un campo del tipo della classe stessa }
+  AssertEquals('1321', Run('type TNodo = class Valore: Integer; Prossimo: TNodo; end; var Testa, Nuovo: TNodo; '
+    + 'Giro: Integer; begin for Giro := 1 to 3 do begin Nuovo := TNodo.Create; Nuovo.Valore := Giro; '
+    + 'Nuovo.Prossimo := Testa; Testa := Nuovo end; Write(Testa.Prossimo.Prossimo.Valore); '
+    + 'while Testa <> nil do begin Write(Testa.Valore); Testa := Testa.Prossimo end end.'));
+  { oggetti in un array, in un record, per parametro, come risultato; un parametro var di un metodo; Free }
+  AssertEquals('True1126149911611', Run('type TPunto = class X, Y: Integer; procedure Sposta(Passo: Integer); '
+    + 'procedure Leggi(var Dove: Integer); end; TCoppia = record Primo, Secondo: TPunto end; '
+    + 'procedure TPunto.Sposta(Passo: Integer); begin X := X + Passo; Y := Y + Passo end; '
+    + 'procedure TPunto.Leggi(var Dove: Integer); begin Dove := X end; '
+    + 'function Nuovo(X, Y: Integer): TPunto; begin Result := TPunto.Create(); Result.X := X; Result.Y := Y end; '
+    + 'procedure Raddoppia(Punto: TPunto); begin Punto.X := Punto.X * 2 end; '
+    + 'var Punti: array of TPunto; Coppia, Copia: TCoppia; Giro, Letto: Integer; '
+    + 'begin SetLength(Punti, 2); Write(Punti[0] = nil); Punti[0] := Nuovo(1, 2); Punti[1] := Nuovo(3, 4); '
+    + 'for Giro := 0 to 1 do Punti[Giro].Sposta(10); Raddoppia(Punti[1]); Write(Punti[0].X); Write(Punti[1].X); '
+    + 'Write(Punti[1].Y); Coppia.Primo := Punti[0]; Copia := Coppia; Copia.Primo.Y := 99; Write(Punti[0].Y); '
+    + 'Punti[0].Leggi(Letto); Write(Letto); Write(Nuovo(5, 6).Y); Punti[0].Free; Write(Punti[0].X) end.'));
+  { due classi che si citano («class;»); un campo nasconde la variabile globale con lo stesso nome }
+  AssertEquals('Ugo', Run('type TFiglio = class; TPadre = class Figlio: TFiglio; Nome: string; end; '
+    + 'TFiglio = class Padre: TPadre; function NomeDelPadre: string; end; '
+    + 'function TFiglio.NomeDelPadre: string; begin Result := Padre.Nome end; '
+    + 'var Padre: TPadre; begin Padre := TPadre.Create; Padre.Nome := ''Ugo''; Padre.Figlio := TFiglio.Create; '
+    + 'Padre.Figlio.Padre := Padre; Write(Padre.Figlio.NomeDelPadre) end.'));
+  { un metodo ne chiama un altro; una variabile locale nasconde il campo, Self lo ritrova }
+  AssertEquals('12 105', Run('type TCalcolo = class Base: Integer; function Piu(Quanto: Integer): Integer; '
+    + 'function Due: Integer; function Ombra: Integer; end; '
+    + 'function TCalcolo.Piu(Quanto: Integer): Integer; begin Result := Base + Quanto end; '
+    + 'function TCalcolo.Due: Integer; begin Result := Piu(1) + Self.Piu(1) end; '
+    + 'function TCalcolo.Ombra: Integer; var Base: Integer; begin Base := 100; Result := Base + Self.Base end; '
+    + 'var Calcolo: TCalcolo; begin Calcolo := TCalcolo.Create; Calcolo.Base := 5; Write(Calcolo.Due); Write('' ''); '
+    + 'Write(Calcolo.Ombra) end.'));
+  { gli oggetti del programma restano quelli di prima, anche dentro un oggetto della pagina }
+  AssertEquals('8102', Run('type TConta = class Volte: Integer; Ospite: TFake; end; var Conta: TConta; Altro: TFake; '
+    + 'begin Conta := TConta.Create; Conta.Ospite := Fake.Self; Altro := Conta.Ospite; Write(Altro.Double(4)); '
+    + 'Write(Conta.Ospite.Double(5)); Write(Fake.Double(Conta.Volte + 1)) end.'));
+end;
+
+procedure TScriptTests.ClassErrors;
+begin
+  AssertEquals('C 1:61 tuno non ha il membro «manca»', ErrorOf('type TUno = class X: Integer; end; var Uno: TUno; '
+    + 'begin Uno.Manca := 1 end.'));
+  AssertEquals('C 1:127 fa: attesi 1 argomenti, trovati 0', ErrorOf('type TUno = class procedure Fa(Quanto: Integer); end; '
+    + 'procedure TUno.Fa(Quanto: Integer); begin end; var Uno: TUno; begin Uno.Fa end.'));
+  AssertEquals('C 1:29 metodo dichiarato nella classe ma mai scritto: tuno.fa', ErrorOf('type TUno = class procedure Fa; end; '
+    + 'begin end.'));
+  AssertEquals('C 1:65 l''intestazione di tuno.fa è diversa da quella dichiarata nella classe', ErrorOf('type TUno = class '
+    + 'procedure Fa(Quanto: Integer); end; procedure TUno.Fa(Quanto: string); begin end; begin end.'));
+  AssertEquals('C 1:125 un costruttore si chiama sul tipo: tuno.create', ErrorOf('type TUno = class constructor Create; end; '
+    + 'constructor TUno.Create; begin end; var Uno: TUno; begin Uno := TUno.Create; Uno.Create end.'));
+  AssertEquals('C 1:119 fa è una procedura: non dà un valore', ErrorOf('type TUno = class procedure Fa; end; '
+    + 'procedure TUno.Fa; begin end; var Uno: TUno; begin Uno := TUno.Create; Write(Uno.Fa) end.'));
+  AssertEquals('C 1:24 identificatore doppio: tuno', ErrorOf('type TUno = class end; TUno = class end; begin end.'));
+  AssertEquals('C 1:6 identificatore doppio: tfake', ErrorOf('type TFake = class end; begin end.'));
+  AssertEquals('C 1:1 classe annunciata con «class;» ma mai dichiarata: tuno', ErrorOf('type TUno = class; begin end.'));
+  AssertEquals('C 1:40 membro doppio: x', ErrorOf('type TUno = class X: Integer; X: string; end; begin end.'));
+  AssertEquals('C 1:11 tmanca non è una classe', ErrorOf('procedure TManca.Fa; begin end; begin end.'));
+  AssertEquals('C 1:30 tuno non ha il costruttore «crea»', ErrorOf('type TUno = class end; begin TUno.Crea end.'));
+  AssertEquals('C 1:19 i distruttori non ci sono: un oggetto dura fino alla fine della pagina', ErrorOf('type TUno = class '
+    + 'destructor Destroy; end; begin end.'));
+  { errori che si vedono solo eseguendo }
+  AssertEquals('R 1:57 l''oggetto è nil: va creato con tuno.Create', ErrorOf('type TUno = class X: Integer; end; '
+    + 'var Uno: TUno; begin Write(Uno.X) end.'));
+  AssertEquals('R 1:89 l''oggetto è nil: va creato con tuno.Create', ErrorOf('type TUno = class procedure Fa; end; '
+    + 'procedure TUno.Fa; begin end; var Uno: TUno; begin Uno.Fa end.'));
+  AssertEquals('R 1:63 tipo non compatibile: atteso tuno, trovato tdue', ErrorOf('type TUno = class end; TDue = class end; '
+    + 'var Uno: TUno; begin Uno := TDue.Create end.'));
+  AssertEquals('R 1:45 tipo non compatibile: atteso tuno, trovato intero', ErrorOf('type TUno = class end; var Uno: TUno; '
+    + 'begin Uno := 5 end.'));
+  AssertEquals('R 1:30 un oggetto di una classe della pagina non si può dare a un oggetto del server',
+    ErrorOf('type TUno = class end; begin Fake.Double(TUno.Create) end.'));
+  AssertEquals('R 1:30 un oggetto di una classe della pagina non si può dare a un oggetto del server',
+    ErrorOf('type TUno = class end; begin Fake.Stored := TUno.Create end.'));
+end;
+
+{ Gli oggetti non passano da un'esecuzione all'altra, e il loro numero ha un tetto. }
+procedure TScriptTests.ClassObjectsEndWithThePage;
+var
+  Host: TPspHost;
+  Code: TPspCode;
+  First, Second: TPspExecution;
+  Problem: string;
+begin
+  Host := NewHost();
+  Code := PspCompile('type TConto = class Giri: Integer; Altro: TConto; end; var Conto: TConto; Giro: Integer; '
+    + 'begin for Giro := 1 to 20 do begin Conto := TConto.Create; Conto.Altro := Conto end; Inc(Conto.Giri); '
+    + 'Write(Conto.Giri) end.', Host);
+  First := TPspExecution.Create(Code, Host);
+  First.Run();
+  Second := TPspExecution.Create(Code, Host);
+  Second.Run();
+  AssertEquals('1', First.Output.ToString());
+  AssertEquals('ogni esecuzione ha i suoi oggetti', '1', Second.Output.ToString());
+  Second := TPspExecution.Create(Code, Host);
+  Second.MaxObjects := 10;
+  Problem := '';
+  try
+    Second.Run();
+  except
+    on E: EPspScriptError do
+      if E.Kind = sekLimit then
+        Problem := E.Message;
+  end;
+  AssertEquals('troppi oggetti creati (limite 10)', Problem);
 end;
 
 procedure TScriptTests.TryExceptAndFinally;

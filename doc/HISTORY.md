@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Classi nelle pagine, sul server per Blaise (tappa 1 di 4)
+
+- Utente: «permettere di dichiarare oggetti e utilizzarli direttamente dentro ai file psp». Sta
+  provando Blaise anche per altri progetti ed è orientato ad adottarlo al posto di FPC: poiché
+  l'interprete della versione Blaise è nostro, le classi si fanno lì, **senza l'obbligo dello stesso
+  risultato sulle due versioni** (Pascal Script non ha classi nello script). Si resta in questo
+  repository. Chiesto anche: le classi compilate di modelli e controller devono continuare a funzionare.
+- Piano approvato in quattro tappe: 1 classi di base; 2 ereditarietà (`class(TBase)`, `virtual`,
+  `override`, `inherited`, `is`); 3 proprietà e visibilità; 4 manuale e un sito d'esempio nuovo, copia
+  dell'emporio riscritta con le classi (nome proposto: «officina», da confermare).
+- Tappa 1, in `pspscript.pas`: `type T = class … end` con campi, metodi, costruttori con argomenti,
+  `Self`, membri per nome dentro i metodi, `nil`, `=`/`<>`, `T = class;`. Un metodo è una procedura dello
+  script con `Self` nella casella 1: `CallRoutine` serve procedure, metodi e costruttori. La chiamata
+  passa già per l'elenco dei metodi della classe dell'oggetto, così l'ereditarietà non la cambierà.
+- Scelte: un oggetto dura fino alla fine della pagina (`Free` accettato, non fa nulla; niente
+  distruttori); non entra in `Session`/`Application` né negli oggetti del server (errore); tetto di un
+  milione di oggetti per pagina; una classe della pagina non può avere il nome di un tipo del programma.
+- Memoria: con l'ARC due oggetti che si tengono a vicenda non si rilasciano; l'esecuzione tiene l'elenco
+  degli oggetti e a fine pagina ne svuota i campi. Misurato in `prova.sh`: 6000 richieste, mille oggetti
+  a coppie l'una, da 19 368 a 19 432 kB.
+- Verifiche: 189 test (3 nuovi), `prova.sh` 79 (5 nuove, su `tests/pagine-classi`), `confronta.sh` 188
+  senza le tre basi (lo strato dei dati non è toccato), scheletro e bottega su Blaise compilati.
+- Un primo equivoco: avevo duplicato l'intero progetto in una cartella nuova; l'utente intendeva un sito
+  d'esempio nuovo. La copia è stata cancellata.
+
 ## 2026-12-09 — Passaggio a Blaise 0.17.0-SNAPSHOT
 
 - Utente: passare subito, «anche un piccolo vantaggio è importante». `blaise/toolchain.version` fissa

@@ -1,0 +1,88 @@
+<%!
+  { Classi dichiarate nella pagina: solo sul server per Blaise (la versione per Free Pascal le rifiuta). }
+  type
+    TRiga = class
+      Articolo: string;
+      Quanti: Integer;
+      Prezzo: Double;
+      function Importo: Double;
+    end;
+
+    TCarrello = class
+      Cliente: string;
+      Righe: array of TRiga;
+      constructor Create(const Chi: string);
+      procedure Aggiungi(const Articolo: string; Quanti: Integer; Prezzo: Double);
+      function Pezzi: Integer;
+      function Totale: Double;
+    end;
+
+    TAnello = class
+      Numero: Integer;
+      Altro: TAnello;
+    end;
+
+  function TRiga.Importo: Double;
+  begin
+    Result := Quanti * Prezzo;
+  end;
+
+  constructor TCarrello.Create(const Chi: string);
+  begin
+    Cliente := Chi;
+  end;
+
+  procedure TCarrello.Aggiungi(const Articolo: string; Quanti: Integer; Prezzo: Double);
+  var
+    Nuova: TRiga;
+  begin
+    Nuova := TRiga.Create;
+    Nuova.Articolo := Articolo;
+    Nuova.Quanti := Quanti;
+    Nuova.Prezzo := Prezzo;
+    SetLength(Righe, Length(Righe) + 1);
+    Righe[High(Righe)] := Nuova;
+  end;
+
+  function TCarrello.Pezzi: Integer;
+  var
+    Numero: Integer;
+  begin
+    Result := 0;
+    for Numero := 0 to High(Righe) do
+      Result := Result + Righe[Numero].Quanti;
+  end;
+
+  function TCarrello.Totale: Double;
+  var
+    Numero: Integer;
+  begin
+    Result := 0;
+    for Numero := 0 to High(Righe) do
+      Result := Result + Righe[Numero].Importo;
+  end;
+
+  var
+    Carrello, Stesso: TCarrello;
+    Primo, Secondo: TAnello;
+    Numero: Integer;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Carrello := TCarrello.Create(Request.QueryString('cliente'));
+  Carrello.Aggiungi('pane', 3, 2.5);
+  Carrello.Aggiungi('latte', StrToIntDef(Request.QueryString('latte'), 1), 1.2);
+  Stesso := Carrello;
+  Stesso.Righe[0].Quanti := Stesso.Righe[0].Quanti + 1;
+  { oggetti che si tengono a vicenda: a fine pagina il server li rilascia lo stesso }
+  for Numero := 1 to 500 do
+  begin
+    Primo := TAnello.Create;
+    Secondo := TAnello.Create;
+    Primo.Numero := Numero;
+    Primo.Altro := Secondo;
+    Secondo.Altro := Primo;
+  end;
+%>cliente <%= Carrello.Cliente %>
+<% for Numero := 0 to High(Carrello.Righe) do begin %><%= Carrello.Righe[Numero].Quanti %> x <%= Carrello.Righe[Numero].Articolo %> = <%= FormatFloat('0.00', Carrello.Righe[Numero].Importo) %>
+<% end; %>pezzi <%= Carrello.Pezzi %> totale <%= FormatFloat('0.00', Carrello.Totale) %>
+stesso oggetto <%= Stesso = Carrello %>, anello <%= Secondo.Altro.Numero %>, vuoto <%= Primo.Altro.Altro.Altro = nil %>

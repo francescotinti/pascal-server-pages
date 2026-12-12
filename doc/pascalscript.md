@@ -246,7 +246,8 @@ Limiti su x86-64, tutti verificati:
   del formato resta ignorato;
 - le procedure dello script non possono fare da gestori di eventi dell'ospite (chiamarle dall'ospite sì);
 - gli interi oltre i 32 bit vengono troncati; `/` fra due interi è la divisione intera;
-- in uno script non si dichiarano classi né interfacce (errore di compilazione) e non c'è nessuna classe
+- (solo versione per Free Pascal: sul server per Blaise le classi nelle pagine ci sono, vedi
+  `blaise/README.md`, «Classi nelle pagine») in uno script non si dichiarano classi né interfacce (errore di compilazione) e non c'è nessuna classe
   dell'ospite istanziabile (`TStringList` è «Unknown type»): le pagine usano record, array e funzioni,
   più gli oggetti registrati dal programma (`pspbean`, vedi `OGGETTI.md`);
 - `RegisterPropertyHelperName` in scrittura passa il valore per valore nel clone di RemObjects e per

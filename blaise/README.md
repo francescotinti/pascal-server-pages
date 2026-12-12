@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 186 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 189 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -91,6 +91,27 @@ insieme. Una pagina modificata (o un suo file incluso, o `before.psp`) è rilett
   continua. Ogni pagina gira in una fibra con 4 MB di stack.
 - **Non ci sono ancora**: array di lunghezza fissa, insiemi, `with`, `raise`, `on E: … do`, costanti
   locali, procedure annidate, `Variant`.
+
+### Classi nelle pagine
+
+Una pagina può dichiarare classi (`type T = class … end`) e creare oggetti: la versione per Free Pascal non
+può (Pascal Script le rifiuta), perciò **qui le due versioni non sono allineate**, per scelta. Le pagine di
+prova stanno in `../tests/pagine-classi`, che `confronta.sh` non manda al server per Free Pascal; le prova
+`prova.sh`. Come si scrivono è nel manuale (`../doc/MANUALE.md`, «Classi nella pagina»).
+
+- **C'è**: campi, metodi, costruttori con argomenti, `Self`, membri usati per nome dentro i metodi, `nil`,
+  `=` e `<>`, `T = class;` per due classi che si citano, oggetti in array, record, parametri e risultati.
+- **Come è fatto** (`pspscript.pas`): un oggetto è un `TPspInstance` (valore `vkInstance`, tipo `tyClass`);
+  un metodo è una procedura dello script con `Self` nella casella 1, chiamata passando per l'elenco dei
+  metodi della classe dell'oggetto (`nkCallMethod`); `Classe.Create` è `nkNew`.
+- **Memoria**: l'esecuzione tiene l'elenco degli oggetti creati e a fine pagina ne svuota i campi
+  (`ReleaseInstances`): con l'ARC due oggetti che si tengono a vicenda non verrebbero mai rilasciati.
+  Misurato con `prova.sh`: 6000 richieste da mille oggetti a coppie l'una, memoria ferma (da 19 368 a
+  19 432 kB). Il tetto è un milione di oggetti per pagina (`MaxObjects`).
+- **Confine con l'ospite**: un oggetto della pagina dato a un oggetto del server (`Session`, un oggetto del
+  sito) è un errore d'esecuzione; una classe della pagina non può avere il nome di un tipo dell'ospite.
+- **Non c'è ancora**: ereditarietà, `virtual`/`override`, proprietà, visibilità, metodi di classe.
+- Parole riservate in più: `class`, `constructor`, `destructor`, `inherited` (lo sono anche in Pascal Script).
 
 ### Dove si comporta diversamente da Pascal Script
 

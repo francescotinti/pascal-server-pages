@@ -6,7 +6,8 @@
   Che cosa capisce: sezioni var e const, procedure e funzioni (parametri per valore, const, var;
   variabili locali; Result; forward), if, while, repeat, for, case, try..except, try..finally,
   Exit, Break, Continue; interi a 64 bit, reali, stringhe, booleani, array dinamici, record
-  (sezione type).
+  e classi con campi, metodi e costruttori (sezione type). Le classi ci sono solo qui: Pascal
+  Script non le ha, e una pagina che le usa non gira sulla versione per Free Pascal.
 
   Le pagine vedono il Pascal classico, non il dialetto di Blaise: stringhe contate da 1, Pos dà 0
   se non trova. Come in Pascal Script, «and» e «or» valutano sempre tutti e due gli operandi.
@@ -25,6 +26,8 @@ const
   PspDefaultMaxOutput = 8388608;
   PspDefaultMaxCallDepth = 200;
   PspDefaultMaxNesting = 1200;
+  { quanti oggetti una pagina può creare con Classe.Create }
+  PspDefaultMaxObjects = 1000000;
 
 type
   TPspScriptErrorKind = (sekCompile, sekRuntime, sekLimit);
@@ -37,10 +40,10 @@ type
     constructor CreateAt(AKind: TPspScriptErrorKind; ARow, ACol: Int; const Msg: string);
   end;
 
-  TPspValueKind = (vkNone, vkInteger, vkFloat, vkString, vkBoolean, vkObject, vkArray, vkRecord);
+  TPspValueKind = (vkNone, vkInteger, vkFloat, vkString, vkBoolean, vkObject, vkArray, vkRecord, vkInstance);
 
   { Un valore dello script. Un booleano sta in IntValue (0 o 1); un oggetto dell'ospite, un
-    array o un record in Ref. }
+    array, un record o un oggetto di una classe della pagina (vkInstance; nil se Ref è nil) in Ref. }
   TPspValue = record
     Kind: TPspValueKind;
     IntValue: Int64;
@@ -80,15 +83,22 @@ type
     function IsTypeName(const Name: string): Boolean;
   end;
 
-  TPspTypeKind = (tyInteger, tyFloat, tyString, tyChar, tyBoolean, tyArray, tyObject, tyRecord);
+  TPspTypeKind = (tyInteger, tyFloat, tyString, tyChar, tyBoolean, tyArray, tyObject, tyRecord, tyClass);
 
   TPspType = class
   public
     Kind: TPspTypeKind;
     Element: TPspType;
-    { solo per un record }
+    { per un record e per una classe }
     FieldNames: TList<String>;
     FieldTypes: TList<TPspType>;
+    { solo per una classe dichiarata nella pagina: il nome, e per ogni metodo (costruttori
+      compresi) il nome e la sua procedura, come indice in TPspCode.Routines. Complete è falso
+      finché c'è solo «T = class;». }
+    Title: string;
+    MethodNames: TList<String>;
+    MethodRoutines: TList<Int>;
+    Complete: Boolean;
   end;
 
   TPspArray = class
@@ -103,10 +113,18 @@ type
     RecordType: TPspType;
   end;
 
+  { Un oggetto di una classe dichiarata nella pagina. A differenza di un record non si copia:
+    due variabili possono tenere lo stesso oggetto. }
+  TPspInstance = class
+  public
+    Fields: array of TPspValue;
+    InstanceType: TPspType;
+  end;
+
   TPspNodeKind = (nkConst, nkGlobal, nkLocal, nkIndex, nkField, nkUnary, nkBinary, nkCallRoutine,
     nkCallBuiltin, nkHostCall, nkHostFunction, nkHostObject, nkBlock, nkAssign, nkIf, nkWhile, nkRepeat, nkFor,
     nkCase, nkCaseArm, nkRange, nkTryExcept, nkTryFinally, nkExit, nkBreak, nkContinue,
-    nkCallStatement, nkEmpty);
+    nkCallStatement, nkEmpty, nkMember, nkCallMethod, nkNew);
 
   TPspOperation = (opAdd, opSubtract, opMultiply, opDivide, opIntDivide, opModulo, opAnd, opOr,
     opXor, opShiftLeft, opShiftRight, opEqual, opNotEqual, opLess, opLessEqual, opGreater,
@@ -138,6 +156,9 @@ type
     ByReference: TList<Boolean>;
     Body: TPspNode;
     Row, Col: Int;
+    { Un metodo di una classe della pagina: la casella 1 è Self e conta fra i parametri. }
+    IsMethod, IsConstructor: Boolean;
+    OwnerClass: TPspType;
   end;
 
   { Uno script letto e controllato, pronto da eseguire. }
@@ -169,6 +190,9 @@ type
     FSteps: Int64;
     FCallDepth, FNesting: Int;
     FRow, FCol: Int;
+    { gli oggetti creati dalla pagina: alla fine si svuotano, perché due che si tengono a
+      vicenda non verrebbero mai rilasciati }
+    FInstances: TList<TPspInstance>;
     procedure Fail(Node: TPspNode; const Msg: string);
     procedure Limit(const Msg: string);
     function DefaultValue(Wanted: TPspType): TPspValue;
@@ -187,6 +211,9 @@ type
     function EvaluateIndex(Node: TPspNode): TPspValue;
     function RecordOf(Node: TPspNode): TPspRecord;
     function CopyRecord(Source: TPspRecord): TPspValue;
+    function InstanceOf(Node: TPspNode): TPspInstance;
+    function NewInstance(Node: TPspNode): TPspValue;
+    procedure ReleaseInstances;
     function CallRoutine(Node: TPspNode): TPspValue;
     function CallBuiltin(Node: TPspNode): TPspValue;
     function CallHost(Node: TPspNode; Assigned: Boolean; const NewValue: TPspValue): TPspValue;
@@ -201,7 +228,7 @@ type
   public
     Output: TStringBuilder;
     MaxSteps: Int64;
-    MaxOutput, MaxCallDepth, MaxNesting: Int;
+    MaxOutput, MaxCallDepth, MaxNesting, MaxObjects: Int;
     constructor Create(ACode: TPspCode; AHost: TPspHost);
     procedure Run;
     { Aggiunge testo all'output (lo fa Write; può farlo anche l'ospite). }
@@ -583,6 +610,7 @@ begin
     vkObject: Result := 'oggetto';
     vkArray: Result := 'array';
     vkRecord: Result := 'record';
+    vkInstance: Result := 'oggetto della pagina';
   else
     Result := 'nessun valore';
   end;
@@ -598,8 +626,49 @@ begin
     tyBoolean: Result := 'booleano';
     tyArray: Result := 'array';
     tyRecord: Result := 'record';
+    tyClass: Result := Wanted.Title;
   else
     Result := 'oggetto';
+  end;
+end;
+
+{ La posizione di un campo o di un metodo in una classe, -1 se non c'è. Un metodo si cerca
+  dall'ultimo. }
+function ClassFieldIndex(OwnerClass: TPspType; const Name: string): Int;
+var
+  Index: Int;
+begin
+  Result := -1;
+  for Index := 0 to OwnerClass.FieldNames.Count - 1 do
+    if OwnerClass.FieldNames[Index] = Name then
+      Result := Index;
+end;
+
+function ClassMethodIndex(OwnerClass: TPspType; const Name: string): Int;
+var
+  Index: Int;
+begin
+  Result := -1;
+  for Index := 0 to OwnerClass.MethodNames.Count - 1 do
+    if OwnerClass.MethodNames[Index] = Name then
+      Result := Index;
+end;
+
+{ Due tipi scritti in due punti sono lo stesso tipo: serve a confrontare l'intestazione di un
+  metodo con quella dichiarata nella classe. }
+function SameType(Left, Right: TPspType): Boolean;
+begin
+  if (Left = nil) or (Right = nil) then
+    Exit((Left = nil) and (Right = nil));
+  if Left = Right then
+    Exit(True);
+  if Left.Kind <> Right.Kind then
+    Exit(False);
+  case Left.Kind of
+    tyArray: Result := SameType(Left.Element, Right.Element);
+    tyRecord, tyClass: Result := False;
+  else
+    Result := True;
   end;
 end;
 
@@ -769,6 +838,9 @@ type
     FTypes: TOrderedDictionary<string, TPspType>;
     FRoutine: TPspRoutine;
     FRoutineName: string;
+    { la classe del metodo che si sta leggendo, nil fuori da un metodo }
+    FClass: TPspType;
+    FClasses: TList<TPspType>;
     FNesting, FLoopDepth: Int;
     procedure Fail(Row, Col: Int; const Msg: string);
     procedure FailHere(const Msg: string);
@@ -789,9 +861,13 @@ type
     function HostIndex(const Name: string): Int;
     function ParseType: TPspType;
     procedure ParseTypeSection;
+    procedure ParseClass(const Name: string; Row, Col: Int);
+    procedure ParseMethodDeclaration(OwnerClass: TPspType);
     procedure ParseVarSection;
     procedure ParseConstSection;
+    procedure ParseSignature(Routine: TPspRoutine; IsFunction: Boolean; OwnerClass: TPspType; Row, Col: Int);
     procedure ParseRoutine;
+    function MemberAccess(Holder: TPspNode; const Member: string; Row, Col: Int): TPspNode;
     procedure ParseArguments(Node: TPspNode);
     function IsAssignable(Node: TPspNode): Boolean;
     function ParseDesignator(AsStatement: Boolean): TPspNode;
@@ -816,7 +892,8 @@ begin
     'and', 'array', 'begin', 'case', 'const', 'div', 'do', 'downto', 'else', 'end', 'except',
     'finally', 'for', 'function', 'if', 'mod', 'not', 'of', 'or', 'procedure', 'repeat', 'shl',
     'shr', 'then', 'to', 'try', 'type', 'until', 'var', 'while', 'xor', 'forward', 'exit',
-    'break', 'continue', 'true', 'false', 'on', 'raise', 'with', 'in', 'record', 'out', 'nil':
+    'break', 'continue', 'true', 'false', 'on', 'raise', 'with', 'in', 'record', 'out', 'nil',
+    'class', 'constructor', 'destructor', 'inherited':
       Result := True;
   else
     Result := False;
@@ -841,6 +918,8 @@ begin
   FLocalSymbols := nil;
   FRoutine := nil;
   FRoutineName := '';
+  FClass := nil;
+  FClasses := TList<TPspType>.Create();
   FNesting := 0;
   FLoopDepth := 0;
 end;
@@ -1294,12 +1373,125 @@ begin
     Col := FToken.Col;
     Name := TakeName('il nome di un tipo');
     ExpectSymbol('=');
-    Declared := ParseType();
-    ExpectSymbol(';');
-    if FTypes.ContainsKey(Name) or FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil) then
-      Fail(Row, Col, 'identificatore doppio: ' + Name);
-    FTypes.Add(Name, Declared);
+    if IsWord('class') then
+      ParseClass(Name, Row, Col)
+    else
+    begin
+      Declared := ParseType();
+      ExpectSymbol(';');
+      if FTypes.ContainsKey(Name) or FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil) then
+        Fail(Row, Col, 'identificatore doppio: ' + Name);
+      FTypes.Add(Name, Declared);
+    end;
   until (FToken.Kind <> tokIdentifier) or IsReserved(FToken.Text);
+end;
+
+{ «Nome = class … end;» oppure «Nome = class;», che promette la classe a chi la nomina prima
+  (un campo del suo stesso tipo, due classi che si citano). I metodi qui hanno solo
+  l'intestazione: il corpo si scrive dopo, con «procedure Nome.Metodo». }
+procedure TCompiler.ParseClass(const Name: string; Row, Col: Int);
+var
+  Declared, FieldType: TPspType;
+  Names: TList<String>;
+  Index: Int;
+begin
+  Advance();
+  Declared := nil;
+  if FTypes.TryGetValue(Name, Declared) then
+  begin
+    if (Declared.Kind <> tyClass) or Declared.Complete then
+      Fail(Row, Col, 'identificatore doppio: ' + Name);
+  end
+  else
+  begin
+    { nemmeno il nome di una classe del programma (modelli, oggetti del sito): resterebbe nascosta }
+    if FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil) or FHost.IsTypeName(Name) then
+      Fail(Row, Col, 'identificatore doppio: ' + Name);
+    Declared := TPspType.Create();
+    Declared.Kind := tyClass;
+    Declared.Element := nil;
+    Declared.Title := Name;
+    Declared.FieldNames := TList<String>.Create();
+    Declared.FieldTypes := TList<TPspType>.Create();
+    Declared.MethodNames := TList<String>.Create();
+    Declared.MethodRoutines := TList<Int>.Create();
+    Declared.Complete := False;
+    FTypes.Add(Name, Declared);
+    FClasses.Add(Declared);
+  end;
+  if IsSymbol(';') then
+  begin
+    Advance();
+    Exit;
+  end;
+  if IsSymbol('(') then
+    FailHere('una classe che ne estende un''altra non c''è ancora in questa versione');
+  while not IsWord('end') do
+  begin
+    if IsWord('procedure') or IsWord('function') or IsWord('constructor') then
+      ParseMethodDeclaration(Declared)
+    else if IsWord('destructor') then
+      FailHere('i distruttori non ci sono: un oggetto dura fino alla fine della pagina')
+    else if IsWord('private') or IsWord('public') or IsWord('protected') or IsWord('published')
+      or IsWord('property') then
+      FailHere('«' + FToken.Text + '» non c''è ancora in questa versione')
+    else
+    begin
+      Names := TList<String>.Create();
+      repeat
+        if Names.Count > 0 then
+          Advance();
+        Names.Add(TakeName('il nome di un campo'));
+      until not IsSymbol(',');
+      ExpectSymbol(':');
+      FieldType := ParseType();
+      for Index := 0 to Names.Count - 1 do
+      begin
+        if (ClassFieldIndex(Declared, Names[Index]) >= 0) or (ClassMethodIndex(Declared, Names[Index]) >= 0) then
+          FailHere('membro doppio: ' + Names[Index]);
+        Declared.FieldNames.Add(Names[Index]);
+        Declared.FieldTypes.Add(FieldType);
+      end;
+      if IsSymbol(';') then
+        Advance()
+      else if not IsWord('end') then
+        FailHere('atteso «;» oppure «end», trovato ' + TokenText(FToken));
+    end;
+  end;
+  Advance();
+  ExpectSymbol(';');
+  Declared.Complete := True;
+end;
+
+procedure TCompiler.ParseMethodDeclaration(OwnerClass: TPspType);
+var
+  IsFunction, IsConstructor: Boolean;
+  Name: string;
+  Row, Col: Int;
+  Routine: TPspRoutine;
+begin
+  IsFunction := IsWord('function');
+  IsConstructor := IsWord('constructor');
+  Advance();
+  Row := FToken.Row;
+  Col := FToken.Col;
+  Name := TakeName('il nome di un metodo');
+  if (ClassFieldIndex(OwnerClass, Name) >= 0) or (ClassMethodIndex(OwnerClass, Name) >= 0) then
+    Fail(Row, Col, 'membro doppio: ' + Name);
+  Routine := TPspRoutine.Create();
+  Routine.Name := OwnerClass.Title + '.' + Name;
+  Routine.Row := Row;
+  Routine.Col := Col;
+  Routine.Body := nil;
+  Routine.IsMethod := True;
+  Routine.IsConstructor := IsConstructor;
+  Routine.OwnerClass := OwnerClass;
+  ParseSignature(Routine, IsFunction, OwnerClass, Row, Col);
+  FLocalSymbols := nil;
+  FRoutine := nil;
+  OwnerClass.MethodNames.Add(Name);
+  OwnerClass.MethodRoutines.Add(FCode.Routines.Count);
+  FCode.Routines.Add(Routine);
 end;
 
 procedure TCompiler.ParseVarSection;
@@ -1366,49 +1558,29 @@ begin
   until (FToken.Kind <> tokIdentifier) or IsReserved(FToken.Text);
 end;
 
-procedure TCompiler.ParseRoutine;
+{ L'intestazione di una procedura dopo il nome: parametri, tipo del risultato e «;». Lascia
+  aperte le variabili locali (FRoutine, FLocalSymbols): le chiude chi chiama. Per un metodo la
+  casella 1 è Self. }
+procedure TCompiler.ParseSignature(Routine: TPspRoutine; IsFunction: Boolean; OwnerClass: TPspType; Row, Col: Int);
 var
-  IsFunction, ByReference, Constant, Completing: Boolean;
-  Name: string;
-  Row, Col, Index, FirstOfGroup: Int;
-  Symbol, Parameter, Existing: TSymbol;
-  Routine: TPspRoutine;
+  ByReference, Constant: Boolean;
+  Index, FirstOfGroup: Int;
+  Parameter: TSymbol;
   ValueType: TPspType;
   Names: TList<String>;
 begin
-  if FRoutine <> nil then
-    FailHere('una procedura dentro un''altra non è ammessa');
-  IsFunction := IsWord('function');
-  Advance();
-  Row := FToken.Row;
-  Col := FToken.Col;
-  Name := TakeName('il nome della procedura');
-  Existing := nil;
-  Completing := FGlobalSymbols.TryGetValue(Name, Existing) and (Existing.Kind = skRoutine)
-    and (FCode.Routines[Existing.Slot].Body = nil);
-  if Completing then
-    Routine := FCode.Routines[Existing.Slot]
-  else
-  begin
-    Routine := TPspRoutine.Create();
-    Symbol := TSymbol.Create();
-    Symbol.Kind := skRoutine;
-    Symbol.Slot := FCode.Routines.Count;
-    Symbol.ValueType := nil;
-    Declare(Name, Symbol, Row, Col);
-    FCode.Routines.Add(Routine);
-  end;
-  Routine.Name := Name;
-  Routine.Row := Row;
-  Routine.Col := Col;
   Routine.HasResult := IsFunction;
-  Routine.Body := nil;
   Routine.SlotTypes := TList<TPspType>.Create();
   Routine.SlotTypes.Add(nil);
   Routine.ByReference := TList<Boolean>.Create();
   FRoutine := Routine;
-  FRoutineName := Name;
   FLocalSymbols := TOrderedDictionary<string, TSymbol>.Create();
+  if OwnerClass <> nil then
+  begin
+    Parameter := DeclareVariable('self', OwnerClass, Row, Col);
+    Parameter.ReadOnly := True;
+    Routine.ByReference.Add(False);
+  end;
   if IsSymbol('(') then
   begin
     Advance();
@@ -1454,10 +1626,106 @@ begin
     Declare('result', Parameter, Row, Col);
   end;
   ExpectSymbol(';');
+end;
+
+procedure TCompiler.ParseRoutine;
+var
+  IsFunction, IsConstructor, Completing, Same: Boolean;
+  Name, MethodName: string;
+  Row, Col, Index, MethodIndex: Int;
+  Symbol, Existing: TSymbol;
+  Routine: TPspRoutine;
+  OwnerClass: TPspType;
+  DeclaredTypes: TList<TPspType>;
+  DeclaredByReference: TList<Boolean>;
+begin
+  if FRoutine <> nil then
+    FailHere('una procedura dentro un''altra non è ammessa');
+  IsFunction := IsWord('function');
+  IsConstructor := IsWord('constructor');
+  Advance();
+  Row := FToken.Row;
+  Col := FToken.Col;
+  Name := TakeName('il nome della procedura');
+  OwnerClass := nil;
+  MethodName := '';
+  DeclaredTypes := nil;
+  DeclaredByReference := nil;
+  Completing := False;
+  Routine := nil;
+  if IsSymbol('.') then
+  begin
+    { il corpo di un metodo: «procedure Classe.Metodo» }
+    if not FTypes.TryGetValue(Name, OwnerClass) then
+      OwnerClass := nil;
+    if (OwnerClass = nil) or (OwnerClass.Kind <> tyClass) then
+      Fail(Row, Col, Name + ' non è una classe');
+    Advance();
+    MethodName := TakeName('il nome di un metodo');
+    MethodIndex := ClassMethodIndex(OwnerClass, MethodName);
+    if MethodIndex < 0 then
+      Fail(Row, Col, Name + ' non dichiara il metodo «' + MethodName + '»');
+    Routine := FCode.Routines[OwnerClass.MethodRoutines[MethodIndex]];
+    if Routine.OwnerClass <> OwnerClass then
+      Fail(Row, Col, Name + ' non dichiara il metodo «' + MethodName + '»');
+    if Routine.Body <> nil then
+      Fail(Row, Col, 'metodo già scritto: ' + Routine.Name);
+    if (IsConstructor <> Routine.IsConstructor) or (IsFunction <> Routine.HasResult) then
+      Fail(Row, Col, 'l''intestazione di ' + Routine.Name + ' è diversa da quella dichiarata nella classe');
+    DeclaredTypes := Routine.SlotTypes;
+    DeclaredByReference := Routine.ByReference;
+  end
+  else
+  begin
+    if IsConstructor then
+      Fail(Row, Col, 'un costruttore appartiene a una classe: constructor Classe.' + Name);
+    Existing := nil;
+    Completing := FGlobalSymbols.TryGetValue(Name, Existing) and (Existing.Kind = skRoutine)
+      and (FCode.Routines[Existing.Slot].Body = nil);
+    if Completing then
+      Routine := FCode.Routines[Existing.Slot]
+    else
+    begin
+      Routine := TPspRoutine.Create();
+      Symbol := TSymbol.Create();
+      Symbol.Kind := skRoutine;
+      Symbol.Slot := FCode.Routines.Count;
+      Symbol.ValueType := nil;
+      Declare(Name, Symbol, Row, Col);
+      FCode.Routines.Add(Routine);
+    end;
+    Routine.Name := Name;
+    Routine.IsMethod := False;
+    Routine.IsConstructor := False;
+    Routine.OwnerClass := nil;
+  end;
+  Routine.Row := Row;
+  Routine.Col := Col;
+  Routine.Body := nil;
+  ParseSignature(Routine, IsFunction, OwnerClass, Row, Col);
+  if OwnerClass <> nil then
+  begin
+    FClass := OwnerClass;
+    FRoutineName := MethodName;
+    Same := (DeclaredTypes.Count = Routine.SlotTypes.Count)
+      and (DeclaredByReference.Count = Routine.ByReference.Count);
+    if Same then
+      for Index := 0 to DeclaredTypes.Count - 1 do
+        if not SameType(DeclaredTypes[Index], Routine.SlotTypes[Index]) then
+          Same := False;
+    if Same then
+      for Index := 0 to DeclaredByReference.Count - 1 do
+        if DeclaredByReference[Index] <> Routine.ByReference[Index] then
+          Same := False;
+    if not Same then
+      Fail(Row, Col, 'l''intestazione di ' + Routine.Name + ' è diversa da quella dichiarata nella classe');
+  end
+  else
+    FRoutineName := Name;
   if IsWord('forward') then
   begin
-    if Completing then
-      FailHere('procedura già dichiarata: ' + Name);
+    if Completing or (OwnerClass <> nil) then
+      FailHere('procedura già dichiarata: ' + Routine.Name);
     Advance();
     ExpectSymbol(';');
   end
@@ -1478,6 +1746,7 @@ begin
   FLocalSymbols := nil;
   FRoutine := nil;
   FRoutineName := '';
+  FClass := nil;
 end;
 
 procedure TCompiler.ParseArguments(Node: TPspNode);
@@ -1511,15 +1780,74 @@ begin
     nkGlobal, nkLocal: Result := not Node.ReadOnly;
     nkIndex, nkField: Result := IsAssignable(Node.First);
     nkHostCall: Result := True;
+    { un campo di un oggetto si assegna sempre: è l'oggetto che cambia, non la variabile che lo tiene }
+    nkMember: Result := True;
   else
     Result := False;
   end;
 end;
 
+{ Holder.Member, dove Holder è un oggetto di una classe della pagina e il nome del membro è già
+  stato letto: un campo, oppure la chiamata di un metodo con i suoi argomenti. In nkCallMethod
+  First è l'oggetto, Slot la posizione del metodo nella classe (-1: Free, che non fa nulla). }
+function TCompiler.MemberAccess(Holder: TPspNode; const Member: string; Row, Col: Int): TPspNode;
+var
+  OwnerClass: TPspType;
+  FieldIndex, MethodIndex, Index: Int;
+  Routine: TPspRoutine;
+begin
+  OwnerClass := Holder.ValueType;
+  FieldIndex := ClassFieldIndex(OwnerClass, Member);
+  if FieldIndex >= 0 then
+  begin
+    Result := NewNode(nkMember);
+    Result.Row := Row;
+    Result.Col := Col;
+    Result.First := Holder;
+    Result.Slot := FieldIndex;
+    Result.ValueType := OwnerClass.FieldTypes[FieldIndex];
+    Exit;
+  end;
+  MethodIndex := ClassMethodIndex(OwnerClass, Member);
+  if (MethodIndex < 0) and (Member <> 'free') then
+    Fail(Row, Col, OwnerClass.Title + ' non ha il membro «' + Member + '»');
+  Result := NewNode(nkCallMethod);
+  Result.Row := Row;
+  Result.Col := Col;
+  Result.First := Holder;
+  Result.Name := Member;
+  Result.Slot := MethodIndex;
+  Result.ValueType := nil;
+  if IsSymbol('(') then
+    ParseArguments(Result)
+  else
+    Result.Items := TList<TPspNode>.Create();
+  if MethodIndex < 0 then
+  begin
+    { Free è accettato per abitudine: l'oggetto dura comunque fino alla fine della pagina }
+    if Result.Items.Count <> 0 then
+      Fail(Row, Col, 'free: numero di argomenti sbagliato');
+    Exit;
+  end;
+  Routine := FCode.Routines[OwnerClass.MethodRoutines[MethodIndex]];
+  if Routine.IsConstructor then
+    Fail(Row, Col, 'un costruttore si chiama sul tipo: ' + OwnerClass.Title + '.' + Member);
+  Result.ValueType := Routine.SlotTypes[0];
+  if Result.Items.Count <> Routine.ParamCount - 1 then
+    Fail(Row, Col, Member + ': attesi ' + IntToStr(Routine.ParamCount - 1) + ' argomenti, trovati '
+      + IntToStr(Result.Items.Count));
+  for Index := 0 to Result.Items.Count - 1 do
+    if Routine.ByReference[Index + 1] and not IsAssignable(Result.Items[Index]) then
+      Fail(Result.Items[Index].Row, Result.Items[Index].Col, Member + ': l''argomento '
+        + IntToStr(Index + 1) + ' dev''essere una variabile');
+end;
+
 function TCompiler.ParseDesignator(AsStatement: Boolean): TPspNode;
 var
   Name, Member: string;
-  Row, Col, MinArgs, MaxArgs, Index, FieldIndex: Int;
+  Row, Col, MinArgs, MaxArgs, Index, FieldIndex, MethodIndex: Int;
+  ClassType: TPspType;
+  SelfNode: TPspNode;
   Symbol: TSymbol;
   Builtin: TPspBuiltin;
   Routine: TPspRoutine;
@@ -1536,7 +1864,68 @@ begin
   HostObject := nil;
   if Symbol = nil then
     HostObject := FHost.Find(Name);
-  if (Symbol <> nil) and (Symbol.Kind = skRoutine) and (FRoutine <> nil) and (Name = FRoutineName)
+  ClassType := nil;
+  if (Symbol = nil) and (HostObject = nil) then
+    if not (FTypes.TryGetValue(Name, ClassType) and (ClassType.Kind = tyClass)) then
+      ClassType := nil;
+  if (FClass <> nil) and not FLocalSymbols.ContainsKey(Name)
+    and ((ClassFieldIndex(FClass, Name) >= 0) or (ClassMethodIndex(FClass, Name) >= 0)) then
+  begin
+    { dentro un metodo un membro della classe si usa per nome, e nasconde una variabile globale }
+    if (Name = FRoutineName) and FRoutine.HasResult and IsSymbol(':=') then
+    begin
+      Result := NewNode(nkLocal);
+      Result.Slot := 0;
+      Result.ValueType := FRoutine.SlotTypes[0];
+    end
+    else
+    begin
+      SelfNode := NewNode(nkLocal);
+      SelfNode.Row := Row;
+      SelfNode.Col := Col;
+      SelfNode.Slot := 1;
+      SelfNode.ValueType := FClass;
+      SelfNode.ReadOnly := True;
+      Result := MemberAccess(SelfNode, Name, Row, Col);
+    end;
+  end
+  else if ClassType <> nil then
+  begin
+    { Classe.Create(…): un oggetto nuovo. Senza un costruttore dichiarato vale Create senza argomenti. }
+    ExpectSymbol('.');
+    Member := TakeName('il nome del costruttore');
+    MethodIndex := ClassMethodIndex(ClassType, Member);
+    if (MethodIndex < 0) and (Member <> 'create') then
+      Fail(Row, Col, Name + ' non ha il costruttore «' + Member + '»');
+    Result := NewNode(nkNew);
+    Result.Name := Member;
+    Result.ValueType := ClassType;
+    Result.Slot := -1;
+    if IsSymbol('(') then
+      ParseArguments(Result)
+    else
+      Result.Items := TList<TPspNode>.Create();
+    if MethodIndex < 0 then
+    begin
+      if Result.Items.Count <> 0 then
+        Fail(Row, Col, Name + '.create: attesi 0 argomenti, trovati ' + IntToStr(Result.Items.Count));
+    end
+    else
+    begin
+      Routine := FCode.Routines[ClassType.MethodRoutines[MethodIndex]];
+      if not Routine.IsConstructor then
+        Fail(Row, Col, Member + ' non è un costruttore: si chiama su un oggetto, non su ' + Name);
+      Result.Slot := ClassType.MethodRoutines[MethodIndex];
+      if Result.Items.Count <> Routine.ParamCount - 1 then
+        Fail(Row, Col, Name + '.' + Member + ': attesi ' + IntToStr(Routine.ParamCount - 1)
+          + ' argomenti, trovati ' + IntToStr(Result.Items.Count));
+      for Index := 0 to Result.Items.Count - 1 do
+        if Routine.ByReference[Index + 1] and not IsAssignable(Result.Items[Index]) then
+          Fail(Result.Items[Index].Row, Result.Items[Index].Col, Member + ': l''argomento '
+            + IntToStr(Index + 1) + ' dev''essere una variabile');
+    end;
+  end
+  else if (Symbol <> nil) and (Symbol.Kind = skRoutine) and (FRoutine <> nil) and (Name = FRoutineName)
     and FRoutine.HasResult and IsSymbol(':=') then
   begin
     { Nome := valore dentro la funzione Nome: è Result }
@@ -1642,6 +2031,17 @@ begin
       if (Result.ValueType <> nil) and (Result.ValueType.Kind = tyArray) then
         Outer.ValueType := Result.ValueType.Element;
     end
+    else if (Result.ValueType <> nil) and (Result.ValueType.Kind = tyClass) then
+    begin
+      Advance();
+      if FToken.Kind <> tokIdentifier then
+        FailHere('atteso il nome di un membro');
+      Member := FToken.Text;
+      FieldIndex := FToken.Row;
+      MethodIndex := FToken.Col;
+      Advance();
+      Outer := MemberAccess(Result, Member, FieldIndex, MethodIndex);
+    end
     else if (Result.ValueType <> nil) and (Result.ValueType.Kind = tyRecord) then
     begin
       Advance();
@@ -1672,6 +2072,8 @@ begin
     end;
     Result := Outer;
   end;
+  if not AsStatement and (Result.Kind = nkCallMethod) and (Result.ValueType = nil) then
+    Fail(Result.Row, Result.Col, Result.Name + ' è una procedura: non dà un valore');
 end;
 
 function TCompiler.ParseFactor: TPspNode;
@@ -1966,6 +2368,7 @@ end;
 function TCompiler.ParseStatement: TPspNode;
 var
   Target: TPspNode;
+  StartRow, StartCol: Int;
 begin
   Inc(FNesting);
   if FNesting > MaxSourceNesting then
@@ -2033,14 +2436,23 @@ begin
   end
   else if (FToken.Kind = tokIdentifier) and not IsReserved(FToken.Text) then
   begin
+    StartRow := FToken.Row;
+    StartCol := FToken.Col;
     Target := ParseDesignator(True);
+    { Oggetto.Campo e Oggetto.Metodo portano la posizione del membro: l'errore d'esecuzione
+      dell'istruzione va invece al suo inizio }
+    if (Target.Kind <> nkMember) and (Target.Kind <> nkCallMethod) then
+    begin
+      StartRow := Target.Row;
+      StartCol := Target.Col;
+    end;
     if IsSymbol(':=') then
     begin
       if not IsAssignable(Target) then
         Fail(Target.Row, Target.Col, 'qui non si può assegnare un valore');
       Result := NewNode(nkAssign);
-      Result.Row := Target.Row;
-      Result.Col := Target.Col;
+      Result.Row := StartRow;
+      Result.Col := StartCol;
       Advance();
       Result.First := Target;
       Result.Second := ParseExpression();
@@ -2048,11 +2460,12 @@ begin
     else
     begin
       if not ((Target.Kind = nkCallRoutine) or (Target.Kind = nkCallBuiltin)
-        or (Target.Kind = nkHostCall) or (Target.Kind = nkHostFunction)) then
+        or (Target.Kind = nkHostCall) or (Target.Kind = nkHostFunction)
+        or (Target.Kind = nkCallMethod) or (Target.Kind = nkNew)) then
         FailHere('atteso «:=», trovato ' + TokenText(FToken));
       Result := NewNode(nkCallStatement);
-      Result.Row := Target.Row;
-      Result.Col := Target.Col;
+      Result.Row := StartRow;
+      Result.Col := StartCol;
       Result.First := Target;
     end;
   end
@@ -2074,7 +2487,7 @@ begin
       ParseVarSection()
     else if IsWord('const') then
       ParseConstSection()
-    else if IsWord('procedure') or IsWord('function') then
+    else if IsWord('procedure') or IsWord('function') or IsWord('constructor') then
       ParseRoutine()
     else if IsWord('type') then
       ParseTypeSection()
@@ -2085,10 +2498,18 @@ begin
   ExpectSymbol('.');
   if FToken.Kind <> tokEnd then
     FailHere('testo dopo la fine del programma');
+  for Index := 0 to FClasses.Count - 1 do
+    if not FClasses[Index].Complete then
+      Fail(1, 1, 'classe annunciata con «class;» ma mai dichiarata: ' + FClasses[Index].Title);
   for Index := 0 to FCode.Routines.Count - 1 do
     if FCode.Routines[Index].Body = nil then
+    begin
+      if FCode.Routines[Index].IsMethod then
+        Fail(FCode.Routines[Index].Row, FCode.Routines[Index].Col,
+          'metodo dichiarato nella classe ma mai scritto: ' + FCode.Routines[Index].Name);
       Fail(FCode.Routines[Index].Row, FCode.Routines[Index].Col,
         'dichiarata «forward» ma mai scritta: ' + FCode.Routines[Index].Name);
+    end;
   Result := FCode;
 end;
 
@@ -2120,6 +2541,8 @@ begin
   MaxOutput := PspDefaultMaxOutput;
   MaxCallDepth := PspDefaultMaxCallDepth;
   MaxNesting := PspDefaultMaxNesting;
+  MaxObjects := PspDefaultMaxObjects;
+  FInstances := TList<TPspInstance>.Create();
 end;
 
 { La posizione di un errore d'esecuzione è l'inizio dell'istruzione in corso, come in Pascal
@@ -2189,6 +2612,12 @@ begin
     tyString: Result := PspText('');
     tyChar: Result := PspText(Chr(0));
     tyBoolean: Result := PspBoolean(False);
+    tyClass:
+      begin
+        { nil: l'oggetto nasce con Classe.Create }
+        Result := PspNone();
+        Result.Kind := vkInstance;
+      end;
     tyArray:
       begin
         Fresh := TPspArray.Create();
@@ -2264,6 +2693,19 @@ begin
       { un record si copia: due variabili non condividono mai i campi }
       if (Value.Kind = vkRecord) and (TPspRecord(Value.Ref).RecordType = Wanted) then
         Exit(CopyRecord(TPspRecord(Value.Ref)));
+    tyClass:
+      begin
+        { un oggetto non si copia: passa il riferimento. nil va bene per ogni classe }
+        if (Value.Kind = vkObject) and (Value.Ref = nil) then
+          Exit(DefaultValue(Wanted));
+        if Value.Kind = vkInstance then
+        begin
+          if (Value.Ref = nil) or (TPspInstance(Value.Ref).InstanceType = Wanted) then
+            Exit(Value);
+          Fail(Node, 'tipo non compatibile: atteso ' + TypeName(Wanted) + ', trovato '
+            + TypeName(TPspInstance(Value.Ref).InstanceType));
+        end;
+      end;
   end;
   if not Fits then
     Fail(Node, 'tipo non compatibile: atteso ' + TypeName(Wanted) + ', trovato ' + KindName(Value.Kind));
@@ -2409,6 +2851,13 @@ begin
         Result := 1;
     end
     else if TPspHostObject(Left.Ref).Identity() <> TPspHostObject(Right.Ref).Identity() then
+      Result := 1;
+  end
+  else if ((Left.Kind = vkInstance) or ((Left.Kind = vkObject) and (Left.Ref = nil)))
+    and ((Right.Kind = vkInstance) or ((Right.Kind = vkObject) and (Right.Ref = nil))) then
+  begin
+    { due oggetti della pagina sono uguali se sono lo stesso; con nil si confrontano tutti }
+    if Left.Ref <> Right.Ref then
       Result := 1;
   end
   else if (Left.Kind = vkBoolean) and (Right.Kind = vkBoolean) then
@@ -2617,13 +3066,81 @@ begin
   Result.Ref := Copied;
 end;
 
+function TPspExecution.InstanceOf(Node: TPspNode): TPspInstance;
+var
+  Holder: TPspValue;
+begin
+  Holder := Evaluate(Node);
+  if Holder.Kind <> vkInstance then
+    Fail(Node, 'atteso un oggetto, trovato ' + KindName(Holder.Kind));
+  if Holder.Ref = nil then
+    Fail(Node, 'l''oggetto è nil: va creato con ' + TypeName(Node.ValueType) + '.Create');
+  Result := TPspInstance(Holder.Ref);
+end;
+
+function TPspExecution.NewInstance(Node: TPspNode): TPspValue;
+var
+  Fresh: TPspInstance;
+  Index: Int;
+begin
+  if FInstances.Count >= MaxObjects then
+    Limit('troppi oggetti creati (limite ' + IntToStr(MaxObjects) + ')');
+  Fresh := TPspInstance.Create();
+  Fresh.InstanceType := Node.ValueType;
+  SetLength(Fresh.Fields, Node.ValueType.FieldTypes.Count);
+  for Index := 0 to Node.ValueType.FieldTypes.Count - 1 do
+    Fresh.Fields[Index] := DefaultValue(Node.ValueType.FieldTypes[Index]);
+  FInstances.Add(Fresh);
+  Result := PspNone();
+  Result.Kind := vkInstance;
+  Result.Ref := Fresh;
+end;
+
+{ Alla fine della pagina: senza i campi, due oggetti che si tenevano a vicenda si rilasciano. }
+procedure TPspExecution.ReleaseInstances;
+var
+  Index: Int;
+begin
+  for Index := 0 to FInstances.Count - 1 do
+    SetLength(FInstances[Index].Fields, 0);
+  FInstances.Clear();
+end;
+
+{ Una procedura dello script, un metodo (nkCallMethod: l'oggetto è in First, la procedura è
+  quella della classe dell'oggetto) o un costruttore (nkNew: l'oggetto nasce qui ed è il
+  risultato). Per metodi e costruttori la casella 1 è Self e gli argomenti scalano di uno. }
 function TPspExecution.CallRoutine(Node: TPspNode): TPspValue;
 var
   Routine: TPspRoutine;
   Fresh, Saved: TPspFrame;
-  Index, SavedRow, SavedCol: Int;
+  Index, Offset, SavedRow, SavedCol: Int;
+  Receiver: TPspValue;
+  Target: TPspInstance;
 begin
-  Routine := FCode.Routines[Node.Slot];
+  Offset := 0;
+  Receiver := PspNone();
+  if Node.Kind = nkCallMethod then
+  begin
+    if (FSignal = sgStop) or (Node.Slot < 0) then
+      Exit(DefaultValue(Node.ValueType));
+    Target := InstanceOf(Node.First);
+    Routine := FCode.Routines[Target.InstanceType.MethodRoutines[Node.Slot]];
+    Receiver.Kind := vkInstance;
+    Receiver.Ref := Target;
+    Offset := 1;
+  end
+  else if Node.Kind = nkNew then
+  begin
+    if FSignal = sgStop then
+      Exit(DefaultValue(Node.ValueType));
+    Receiver := NewInstance(Node);
+    if Node.Slot < 0 then
+      Exit(Receiver);
+    Routine := FCode.Routines[Node.Slot];
+    Offset := 1;
+  end
+  else
+    Routine := FCode.Routines[Node.Slot];
   if FSignal = sgStop then
     Exit(DefaultValue(Routine.SlotTypes[0]));
   if FCallDepth >= MaxCallDepth then
@@ -2632,9 +3149,11 @@ begin
   SetLength(Fresh.Slots, Routine.SlotTypes.Count);
   for Index := 0 to Routine.SlotTypes.Count - 1 do
     Fresh.Slots[Index] := DefaultValue(Routine.SlotTypes[Index]);
-  for Index := 0 to Routine.ParamCount - 1 do
-    Fresh.Slots[Index + 1] := Coerce(Evaluate(Node.Items[Index]), Routine.SlotTypes[Index + 1],
-      Node.Items[Index]);
+  if Offset = 1 then
+    Fresh.Slots[1] := Receiver;
+  for Index := Offset to Routine.ParamCount - 1 do
+    Fresh.Slots[Index + 1] := Coerce(Evaluate(Node.Items[Index - Offset]), Routine.SlotTypes[Index + 1],
+      Node.Items[Index - Offset]);
   Saved := FFrame;
   SavedRow := FRow;
   SavedCol := FCol;
@@ -2647,10 +3166,13 @@ begin
   FRow := SavedRow;
   FCol := SavedCol;
   Dec(FCallDepth);
-  for Index := 0 to Routine.ParamCount - 1 do
+  for Index := Offset to Routine.ParamCount - 1 do
     if Routine.ByReference[Index] then
-      Store(Node.Items[Index], Fresh.Slots[Index + 1]);
-  Result := Fresh.Slots[0];
+      Store(Node.Items[Index - Offset], Fresh.Slots[Index + 1]);
+  if Node.Kind = nkNew then
+    Result := Receiver
+  else
+    Result := Fresh.Slots[0];
 end;
 
 function TrimBlanks(const Text: string): string;
@@ -2900,6 +3422,11 @@ begin
     Args.Add(Evaluate(Node.Items[Index]));
   if Assigned then
     Args.Add(NewValue);
+  { l'ospite non conosce le classi della pagina: Session, Application e gli oggetti del sito
+    tengono numeri, testi e oggetti loro }
+  for Index := 0 to Args.Count - 1 do
+    if Args[Index].Kind = vkInstance then
+      Fail(Node, 'un oggetto di una classe della pagina non si può dare a un oggetto del server');
   Problem := '';
   Result := PspNone();
   try
@@ -2949,6 +3476,7 @@ begin
           Fail(Target, 'le parentesi quadre vogliono una stringa o un array, trovato ' + KindName(Base.Kind));
       end;
     nkField: RecordOf(Target.First).Fields[Target.Slot] := Coerce(Value, Target.ValueType, Target);
+    nkMember: InstanceOf(Target.First).Fields[Target.Slot] := Coerce(Value, Target.ValueType, Target);
     nkHostCall: CallHost(Target, True, Value);
   else
     Fail(Target, 'qui non si può assegnare un valore');
@@ -2974,7 +3502,8 @@ begin
     nkField: Result := RecordOf(Node.First).Fields[Node.Slot];
     nkUnary: Result := EvaluateUnary(Node);
     nkBinary: Result := EvaluateBinary(Node);
-    nkCallRoutine: Result := CallRoutine(Node);
+    nkMember: Result := InstanceOf(Node.First).Fields[Node.Slot];
+    nkCallRoutine, nkCallMethod, nkNew: Result := CallRoutine(Node);
     nkCallBuiltin: Result := CallBuiltin(Node);
     nkHostCall, nkHostFunction: Result := CallHost(Node, False, PspNone());
     nkHostObject: Result := PspObject(FHostObjects[Node.Slot]);
@@ -3194,8 +3723,12 @@ begin
       raise EPspScriptError.CreateAt(sekRuntime, 0, 0, 'oggetto non disponibile: ' + FCode.HostNames[Index]);
     FHostObjects.Add(Found);
   end;
-  Execute(FCode.Initialisers);
-  Execute(FCode.Main);
+  try
+    Execute(FCode.Initialisers);
+    Execute(FCode.Main);
+  finally
+    ReleaseInstances();
+  end;
   if FSignal = sgExit then
     FSignal := sgNone;
 end;

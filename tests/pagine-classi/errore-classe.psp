@@ -1,0 +1,2 @@
+<%! type TConto = class Saldo: Integer; end; var Conto: TConto; %>prima riga
+<% Conto := TConto.Create; Conto.Manca := 5; %>
