@@ -1,0 +1,65 @@
+<%!
+  { Proprietà e visibilità: il saldo si legge ma si cambia solo con i metodi; il nome passa da un metodo. }
+  type
+    TConto = class
+    private
+      FSaldo: Double;
+      FNome: string;
+      FMovimenti: Integer;
+      procedure ScriviNome(const Nuovo: string);
+    protected
+      function Tetto: Double; virtual;
+    public
+      constructor Create(const Chi: string);
+      function Versa(Quanto: Double): Boolean;
+      property Saldo: Double read FSaldo;
+      property Nome: string read FNome write ScriviNome;
+      property Movimenti: Integer read FMovimenti;
+    end;
+
+    TContoGrande = class(TConto)
+    protected
+      function Tetto: Double; override;
+    end;
+
+  constructor TConto.Create(const Chi: string);
+  begin
+    Nome := Chi;
+  end;
+
+  procedure TConto.ScriviNome(const Nuovo: string);
+  begin
+    FNome := UpperCase(Copy(Nuovo, 1, 1)) + Copy(Nuovo, 2, Length(Nuovo));
+  end;
+
+  function TConto.Tetto: Double;
+  begin
+    Result := 100;
+  end;
+
+  function TConto.Versa(Quanto: Double): Boolean;
+  begin
+    Result := (Quanto > 0) and (FSaldo + Quanto <= Tetto);
+    if Result then
+    begin
+      FSaldo := FSaldo + Quanto;
+      Inc(FMovimenti);
+    end;
+  end;
+
+  function TContoGrande.Tetto: Double;
+  begin
+    Result := inherited Tetto * 10;
+  end;
+
+  var
+    Piccolo, Grande: TConto;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Piccolo := TConto.Create(Request.QueryString('nome'));
+  Grande := TContoGrande.Create('grande');
+  Piccolo.Versa(60);
+  Grande.Versa(60);
+%><%= Piccolo.Nome %>: <%= FormatFloat('0.00', Piccolo.Saldo) %>, altri 60 <%= Piccolo.Versa(60) %>, movimenti <%= Piccolo.Movimenti %>
+<%= Grande.Nome %>: <%= FormatFloat('0.00', Grande.Saldo) %>, altri 60 <%= Grande.Versa(60) %>, movimenti <%= Grande.Movimenti %>
+<% Piccolo.Nome := 'rinominato'; %><%= Piccolo.Nome %>

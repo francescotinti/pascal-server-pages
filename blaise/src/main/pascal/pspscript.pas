@@ -6,7 +6,7 @@
   Che cosa capisce: sezioni var e const, procedure e funzioni (parametri per valore, const, var;
   variabili locali; Result; forward), if, while, repeat, for, case, try..except, try..finally,
   Exit, Break, Continue; interi a 64 bit, reali, stringhe, booleani, array dinamici, record
-  e classi con campi, metodi, costruttori ed ereditarietà (sezione type). Le classi ci sono solo qui: Pascal
+  e classi con campi, metodi, costruttori, ereditarietà, proprietà e visibilità (sezione type). Le classi ci sono solo qui: Pascal
   Script non le ha, e una pagina che le usa non gira sulla versione per Free Pascal.
 
   Le pagine vedono il Pascal classico, non il dialetto di Blaise: stringhe contate da 1, Pos dà 0
@@ -28,6 +28,10 @@ const
   PspDefaultMaxNesting = 1200;
   { quanti oggetti una pagina può creare con Classe.Create }
   PspDefaultMaxObjects = 1000000;
+  { chi può usare un membro di una classe della pagina: tutti, la classe e chi la estende, la sola classe }
+  PspPublic = 0;
+  PspProtected = 1;
+  PspPrivate = 2;
 
 type
   TPspScriptErrorKind = (sekCompile, sekRuntime, sekLimit);
@@ -85,6 +89,8 @@ type
 
   TPspTypeKind = (tyInteger, tyFloat, tyString, tyChar, tyBoolean, tyArray, tyObject, tyRecord, tyClass);
 
+  TPspProperty = class;
+
   TPspType = class
   public
     Kind: TPspTypeKind;
@@ -102,6 +108,21 @@ type
     { la classe estesa, nil se non ce n'è: campi e metodi della base stanno in testa agli
       elenchi, alle stesse posizioni, e un metodo ridefinito (override) prende il posto del suo }
     Parent: TPspType;
+    { per ogni campo chi può usarlo (PspPublic, PspProtected, PspPrivate) e la classe che lo dichiara }
+    FieldVisibility: TList<Int>;
+    FieldOwners: TList<TPspType>;
+    Properties: TList<TPspProperty>;
+  end;
+
+  { Una proprietà di una classe della pagina: si legge e si scrive passando per un campo
+    (posizione fra i campi) o per un metodo (posizione fra i metodi); -1 dove non c'è. }
+  TPspProperty = class
+  public
+    Name: string;
+    ValueType: TPspType;
+    ReadField, ReadMethod, WriteField, WriteMethod: Int;
+    Visibility: Int;
+    OwnerClass: TPspType;
   end;
 
   TPspArray = class
@@ -127,7 +148,7 @@ type
   TPspNodeKind = (nkConst, nkGlobal, nkLocal, nkIndex, nkField, nkUnary, nkBinary, nkCallRoutine,
     nkCallBuiltin, nkHostCall, nkHostFunction, nkHostObject, nkBlock, nkAssign, nkIf, nkWhile, nkRepeat, nkFor,
     nkCase, nkCaseArm, nkRange, nkTryExcept, nkTryFinally, nkExit, nkBreak, nkContinue,
-    nkCallStatement, nkEmpty, nkMember, nkCallMethod, nkNew, nkCallInherited, nkIs);
+    nkCallStatement, nkEmpty, nkMember, nkCallMethod, nkNew, nkCallInherited, nkIs, nkProperty);
 
   TPspOperation = (opAdd, opSubtract, opMultiply, opDivide, opIntDivide, opModulo, opAnd, opOr,
     opXor, opShiftLeft, opShiftRight, opEqual, opNotEqual, opLess, opLessEqual, opGreater,
@@ -162,6 +183,7 @@ type
     { Un metodo di una classe della pagina: la casella 1 è Self e conta fra i parametri. }
     IsMethod, IsConstructor, IsVirtual, IsAbstract: Boolean;
     OwnerClass: TPspType;
+    Visibility: Int;
   end;
 
   { Uno script letto e controllato, pronto da eseguire. }
@@ -701,6 +723,16 @@ begin
         Result := False;
 end;
 
+function ClassPropertyIndex(OwnerClass: TPspType; const Name: string): Int;
+var
+  Index: Int;
+begin
+  Result := -1;
+  for Index := 0 to OwnerClass.Properties.Count - 1 do
+    if OwnerClass.Properties[Index].Name = Name then
+      Result := Index;
+end;
+
 function HasName(Names: TList<String>; const Name: string): Boolean;
 var
   Index: Int;
@@ -882,6 +914,8 @@ type
     FClasses: TList<TPspType>;
     { i membri dichiarati dalla classe che si sta leggendo, senza quelli presi dalla base }
     FOwnMembers: TList<String>;
+    { la sezione della classe che si sta leggendo: private, protected o public }
+    FVisibility: Int;
     FNesting, FLoopDepth: Int;
     procedure Fail(Row, Col: Int; const Msg: string);
     procedure FailHere(const Msg: string);
@@ -904,6 +938,10 @@ type
     procedure ParseTypeSection;
     procedure ParseClass(const Name: string; Row, Col: Int);
     procedure ParseMethodDeclaration(OwnerClass: TPspType);
+    procedure ParseProperty(OwnerClass: TPspType);
+    procedure CheckVisible(Visibility: Int; OwnerClass: TPspType; const Member: string; Row, Col: Int);
+    function AccessorNode(Holder: TPspNode; FieldIndex, MethodIndex: Int; const Member: string;
+      ValueType: TPspType; Row, Col: Int): TPspNode;
     procedure ParseVarSection;
     procedure ParseConstSection;
     procedure ParseSignature(Routine: TPspRoutine; IsFunction: Boolean; OwnerClass: TPspType; Row, Col: Int);
@@ -963,6 +1001,7 @@ begin
   FClass := nil;
   FClasses := TList<TPspType>.Create();
   FOwnMembers := TList<String>.Create();
+  FVisibility := PspPublic;
   FNesting := 0;
   FLoopDepth := 0;
 end;
@@ -1461,6 +1500,9 @@ begin
     Declared.MethodRoutines := TList<Int>.Create();
     Declared.Complete := False;
     Declared.Parent := nil;
+    Declared.FieldVisibility := TList<Int>.Create();
+    Declared.FieldOwners := TList<TPspType>.Create();
+    Declared.Properties := TList<TPspProperty>.Create();
     FTypes.Add(Name, Declared);
     FClasses.Add(Declared);
   end;
@@ -1470,6 +1512,7 @@ begin
     Exit;
   end;
   FOwnMembers := TList<String>.Create();
+  FVisibility := PspPublic;
   if IsSymbol('(') then
   begin
     { class(Base): campi e metodi della base passano alla nuova classe, alle stesse posizioni }
@@ -1490,7 +1533,11 @@ begin
     begin
       Declared.FieldNames.Add(BaseClass.FieldNames[Index]);
       Declared.FieldTypes.Add(BaseClass.FieldTypes[Index]);
+      Declared.FieldVisibility.Add(BaseClass.FieldVisibility[Index]);
+      Declared.FieldOwners.Add(BaseClass.FieldOwners[Index]);
     end;
+    for Index := 0 to BaseClass.Properties.Count - 1 do
+      Declared.Properties.Add(BaseClass.Properties[Index]);
     for Index := 0 to BaseClass.MethodNames.Count - 1 do
     begin
       Declared.MethodNames.Add(BaseClass.MethodNames[Index]);
@@ -1510,9 +1557,25 @@ begin
       ParseMethodDeclaration(Declared)
     else if IsWord('destructor') then
       FailHere('i distruttori non ci sono: un oggetto dura fino alla fine della pagina')
-    else if IsWord('private') or IsWord('public') or IsWord('protected') or IsWord('published')
-      or IsWord('property') then
-      FailHere('«' + FToken.Text + '» non c''è ancora in questa versione')
+    else if IsWord('strict') then
+      Advance()
+    else if IsWord('private') then
+    begin
+      FVisibility := PspPrivate;
+      Advance();
+    end
+    else if IsWord('protected') then
+    begin
+      FVisibility := PspProtected;
+      Advance();
+    end
+    else if IsWord('public') or IsWord('published') then
+    begin
+      FVisibility := PspPublic;
+      Advance();
+    end
+    else if IsWord('property') then
+      ParseProperty(Declared)
     else
     begin
       Names := TList<String>.Create();
@@ -1525,11 +1588,14 @@ begin
       FieldType := ParseType();
       for Index := 0 to Names.Count - 1 do
       begin
-        if (ClassFieldIndex(Declared, Names[Index]) >= 0) or (ClassMethodIndex(Declared, Names[Index]) >= 0) then
+        if (ClassFieldIndex(Declared, Names[Index]) >= 0) or (ClassMethodIndex(Declared, Names[Index]) >= 0)
+          or (ClassPropertyIndex(Declared, Names[Index]) >= 0) then
           FailHere('membro doppio: ' + Names[Index]);
         FOwnMembers.Add(Names[Index]);
         Declared.FieldNames.Add(Names[Index]);
         Declared.FieldTypes.Add(FieldType);
+        Declared.FieldVisibility.Add(FVisibility);
+        Declared.FieldOwners.Add(Declared);
       end;
       if IsSymbol(';') then
         Advance()
@@ -1559,9 +1625,11 @@ begin
   Col := FToken.Col;
   Name := TakeName('il nome di un metodo');
   InheritedIndex := ClassMethodIndex(OwnerClass, Name);
-  if (ClassFieldIndex(OwnerClass, Name) >= 0) or HasName(FOwnMembers, Name) then
+  if (ClassFieldIndex(OwnerClass, Name) >= 0) or (ClassPropertyIndex(OwnerClass, Name) >= 0)
+    or HasName(FOwnMembers, Name) then
     Fail(Row, Col, 'membro doppio: ' + Name);
   Routine := TPspRoutine.Create();
+  Routine.Visibility := FVisibility;
   Routine.Name := OwnerClass.Title + '.' + Name;
   Routine.Row := Row;
   Routine.Col := Col;
@@ -1674,6 +1742,120 @@ begin
     Assignment.First := Target;
     FCode.Initialisers.Items.Add(Assignment);
   until (FToken.Kind <> tokIdentifier) or IsReserved(FToken.Text);
+end;
+
+{ «property Nome: Tipo read Chi write Chi;» dove Chi è un campo del tipo della proprietà, una
+  funzione senza parametri (read) o una procedura con un parametro (write). }
+procedure TCompiler.ParseProperty(OwnerClass: TPspType);
+var
+  Row, Col, AccessorRow, AccessorCol, Index: Int;
+  Name, Accessor: string;
+  IsRead: Boolean;
+  Declared: TPspProperty;
+  Routine: TPspRoutine;
+begin
+  Advance();
+  Row := FToken.Row;
+  Col := FToken.Col;
+  Name := TakeName('il nome di una proprietà');
+  if (ClassFieldIndex(OwnerClass, Name) >= 0) or (ClassMethodIndex(OwnerClass, Name) >= 0)
+    or HasName(FOwnMembers, Name) then
+    Fail(Row, Col, 'membro doppio: ' + Name);
+  if IsSymbol('[') then
+    FailHere('le proprietà con un indice non ci sono in questa versione');
+  ExpectSymbol(':');
+  Declared := TPspProperty.Create();
+  Declared.Name := Name;
+  Declared.ValueType := ParseType();
+  Declared.ReadField := -1;
+  Declared.ReadMethod := -1;
+  Declared.WriteField := -1;
+  Declared.WriteMethod := -1;
+  Declared.Visibility := FVisibility;
+  Declared.OwnerClass := OwnerClass;
+  while IsWord('read') or IsWord('write') do
+  begin
+    IsRead := IsWord('read');
+    Advance();
+    AccessorRow := FToken.Row;
+    AccessorCol := FToken.Col;
+    Accessor := TakeName('il nome di un campo o di un metodo');
+    Index := ClassFieldIndex(OwnerClass, Accessor);
+    if Index >= 0 then
+    begin
+      if not SameType(OwnerClass.FieldTypes[Index], Declared.ValueType) then
+        Fail(AccessorRow, AccessorCol, 'il campo ' + Accessor + ' non ha il tipo della proprietà');
+      if IsRead then
+        Declared.ReadField := Index
+      else
+        Declared.WriteField := Index;
+    end
+    else
+    begin
+      Index := ClassMethodIndex(OwnerClass, Accessor);
+      if Index < 0 then
+        Fail(AccessorRow, AccessorCol, Accessor + ' non è un campo né un metodo della classe');
+      Routine := FCode.Routines[OwnerClass.MethodRoutines[Index]];
+      if IsRead then
+      begin
+        if Routine.IsConstructor or not Routine.HasResult or (Routine.ParamCount <> 1)
+          or not SameType(Routine.SlotTypes[0], Declared.ValueType) then
+          Fail(AccessorRow, AccessorCol, Accessor + ' dev''essere una funzione senza parametri che dà il tipo della proprietà');
+        Declared.ReadMethod := Index;
+      end
+      else
+      begin
+        if Routine.IsConstructor or Routine.HasResult or (Routine.ParamCount <> 2) or Routine.ByReference[1]
+          or not SameType(Routine.SlotTypes[2], Declared.ValueType) then
+          Fail(AccessorRow, AccessorCol, Accessor + ' dev''essere una procedura con un solo parametro del tipo della proprietà');
+        Declared.WriteMethod := Index;
+      end;
+    end;
+  end;
+  if (Declared.ReadField < 0) and (Declared.ReadMethod < 0) and (Declared.WriteField < 0)
+    and (Declared.WriteMethod < 0) then
+    Fail(Row, Col, 'la proprietà ' + Name + ' vuole «read» o «write»');
+  ExpectSymbol(';');
+  FOwnMembers.Add(Name);
+  OwnerClass.Properties.Add(Declared);
+end;
+
+{ Un membro private si usa solo nei metodi della sua classe, uno protected anche in quelli delle
+  classi che la estendono. }
+procedure TCompiler.CheckVisible(Visibility: Int; OwnerClass: TPspType; const Member: string; Row, Col: Int);
+begin
+  if Visibility = PspPublic then
+    Exit;
+  if (Visibility = PspPrivate) and (FClass <> OwnerClass) then
+    Fail(Row, Col, Member + ' è «private» in ' + OwnerClass.Title);
+  if (Visibility = PspProtected) and ((FClass = nil) or not DescendsFrom(FClass, OwnerClass)) then
+    Fail(Row, Col, Member + ' è «protected» in ' + OwnerClass.Title);
+end;
+
+{ Il nodo con cui una proprietà legge o scrive: il campo, o la chiamata del metodo (senza
+  argomenti: chi scrive aggiunge il valore all'esecuzione); nil se non c'è né l'uno né l'altro. }
+function TCompiler.AccessorNode(Holder: TPspNode; FieldIndex, MethodIndex: Int; const Member: string;
+  ValueType: TPspType; Row, Col: Int): TPspNode;
+begin
+  Result := nil;
+  if FieldIndex >= 0 then
+  begin
+    Result := NewNode(nkMember);
+    Result.Slot := FieldIndex;
+  end
+  else if MethodIndex >= 0 then
+  begin
+    Result := NewNode(nkCallMethod);
+    Result.Slot := MethodIndex;
+    Result.Items := TList<TPspNode>.Create();
+  end;
+  if Result = nil then
+    Exit;
+  Result.Row := Row;
+  Result.Col := Col;
+  Result.First := Holder;
+  Result.Name := Member;
+  Result.ValueType := ValueType;
 end;
 
 { L'intestazione di una procedura dopo il nome: parametri, tipo del risultato e «;». Lascia
@@ -1820,6 +2002,7 @@ begin
     Routine.IsVirtual := False;
     Routine.IsAbstract := False;
     Routine.OwnerClass := nil;
+    Routine.Visibility := PspPublic;
   end;
   Routine.Row := Row;
   Routine.Col := Col;
@@ -1904,6 +2087,8 @@ begin
     nkHostCall: Result := True;
     { un campo di un oggetto si assegna sempre: è l'oggetto che cambia, non la variabile che lo tiene }
     nkMember: Result := True;
+    { una proprietà si assegna se ha «write» }
+    nkProperty: Result := Node.Third <> nil;
   else
     Result := False;
   end;
@@ -1917,11 +2102,30 @@ var
   OwnerClass: TPspType;
   FieldIndex, MethodIndex, Index: Int;
   Routine: TPspRoutine;
+  Found: TPspProperty;
 begin
   OwnerClass := Holder.ValueType;
   FieldIndex := ClassFieldIndex(OwnerClass, Member);
+  if (FieldIndex < 0) and (ClassPropertyIndex(OwnerClass, Member) >= 0) then
+  begin
+    { in nkProperty Second legge e Third scrive (nil dove la proprietà non lo permette) }
+    Found := OwnerClass.Properties[ClassPropertyIndex(OwnerClass, Member)];
+    CheckVisible(Found.Visibility, Found.OwnerClass, Member, Row, Col);
+    Result := NewNode(nkProperty);
+    Result.Row := Row;
+    Result.Col := Col;
+    Result.Name := Member;
+    Result.First := Holder;
+    Result.ValueType := Found.ValueType;
+    Result.Second := AccessorNode(Holder, Found.ReadField, Found.ReadMethod, Member, Found.ValueType, Row, Col);
+    Result.Third := AccessorNode(Holder, Found.WriteField, Found.WriteMethod, Member, nil, Row, Col);
+    if (Result.Third <> nil) and (Result.Third.Kind = nkMember) then
+      Result.Third.ValueType := Found.ValueType;
+    Exit;
+  end;
   if FieldIndex >= 0 then
   begin
+    CheckVisible(OwnerClass.FieldVisibility[FieldIndex], OwnerClass.FieldOwners[FieldIndex], Member, Row, Col);
     Result := NewNode(nkMember);
     Result.Row := Row;
     Result.Col := Col;
@@ -1954,6 +2158,7 @@ begin
   Routine := FCode.Routines[OwnerClass.MethodRoutines[MethodIndex]];
   if Routine.IsConstructor then
     Fail(Row, Col, 'un costruttore si chiama sul tipo: ' + OwnerClass.Title + '.' + Member);
+  CheckVisible(Routine.Visibility, Routine.OwnerClass, Member, Row, Col);
   Result.ValueType := Routine.SlotTypes[0];
   if Result.Items.Count <> Routine.ParamCount - 1 then
     Fail(Row, Col, Member + ': attesi ' + IntToStr(Routine.ParamCount - 1) + ' argomenti, trovati '
@@ -2073,7 +2278,8 @@ begin
     if not (FTypes.TryGetValue(Name, ClassType) and (ClassType.Kind = tyClass)) then
       ClassType := nil;
   if (FClass <> nil) and not FLocalSymbols.ContainsKey(Name)
-    and ((ClassFieldIndex(FClass, Name) >= 0) or (ClassMethodIndex(FClass, Name) >= 0)) then
+    and ((ClassFieldIndex(FClass, Name) >= 0) or (ClassMethodIndex(FClass, Name) >= 0)
+    or (ClassPropertyIndex(FClass, Name) >= 0)) then
   begin
     { dentro un metodo un membro della classe si usa per nome, e nasconde una variabile globale }
     if (Name = FRoutineName) and FRoutine.HasResult and IsSymbol(':=') then
@@ -2119,6 +2325,7 @@ begin
       Routine := FCode.Routines[ClassType.MethodRoutines[MethodIndex]];
       if not Routine.IsConstructor then
         Fail(Row, Col, Member + ' non è un costruttore: si chiama su un oggetto, non su ' + Name);
+      CheckVisible(Routine.Visibility, Routine.OwnerClass, Member, Row, Col);
       Result.Slot := ClassType.MethodRoutines[MethodIndex];
       if Result.Items.Count <> Routine.ParamCount - 1 then
         Fail(Row, Col, Name + '.' + Member + ': attesi ' + IntToStr(Routine.ParamCount - 1)
@@ -2667,7 +2874,7 @@ begin
     Target := ParseDesignator(True);
     { Oggetto.Campo e Oggetto.Metodo portano la posizione del membro: l'errore d'esecuzione
       dell'istruzione va invece al suo inizio }
-    if (Target.Kind <> nkMember) and (Target.Kind <> nkCallMethod) then
+    if (Target.Kind <> nkMember) and (Target.Kind <> nkCallMethod) and (Target.Kind <> nkProperty) then
     begin
       StartRow := Target.Row;
       StartCol := Target.Col;
@@ -3676,6 +3883,7 @@ end;
 
 procedure TPspExecution.Store(Target: TPspNode; const Value: TPspValue);
 var
+  Given, Setter: TPspNode;
   Base: TPspValue;
   Position: Int64;
   Elements: TPspArray;
@@ -3710,6 +3918,35 @@ begin
       end;
     nkField: RecordOf(Target.First).Fields[Target.Slot] := Coerce(Value, Target.ValueType, Target);
     nkMember: InstanceOf(Target.First).Fields[Target.Slot] := Coerce(Value, Target.ValueType, Target);
+    nkProperty:
+      if Target.Third = nil then
+        Fail(Target, 'la proprietà ' + Target.Name + ' non si scrive')
+      else if Target.Third.Kind = nkMember then
+        Store(Target.Third, Value)
+      else
+      begin
+        { il metodo che scrive riceve il valore come unico argomento. L'albero è di tutte le
+          richieste insieme e non si tocca: la chiamata si costruisce qui }
+        Given := TPspNode.Create();
+        Given.Kind := nkConst;
+        Given.Row := Target.Row;
+        Given.Col := Target.Col;
+        Given.Value := Value;
+        Given.Slot := -1;
+        Given.Items := nil;
+        Setter := TPspNode.Create();
+        Setter.Kind := nkCallMethod;
+        Setter.Row := Target.Row;
+        Setter.Col := Target.Col;
+        Setter.First := Target.Third.First;
+        Setter.Slot := Target.Third.Slot;
+        Setter.Name := Target.Name;
+        Setter.Value := PspNone();
+        Setter.ValueType := nil;
+        Setter.Items := TList<TPspNode>.Create();
+        Setter.Items.Add(Given);
+        CallRoutine(Setter);
+      end;
     nkHostCall: CallHost(Target, True, Value);
   else
     Fail(Target, 'qui non si può assegnare un valore');
@@ -3736,6 +3973,12 @@ begin
     nkUnary: Result := EvaluateUnary(Node);
     nkBinary: Result := EvaluateBinary(Node);
     nkMember: Result := InstanceOf(Node.First).Fields[Node.Slot];
+    nkProperty:
+      begin
+        if Node.Second = nil then
+          Fail(Node, 'la proprietà ' + Node.Name + ' non si legge');
+        Result := Evaluate(Node.Second);
+      end;
     nkCallRoutine, nkCallMethod, nkNew, nkCallInherited: Result := CallRoutine(Node);
     nkIs:
       begin

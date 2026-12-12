@@ -44,6 +44,7 @@ type
     procedure ClassErrors;
     procedure ClassInheritance;
     procedure ClassInheritanceErrors;
+    procedure ClassPropertiesAndVisibility;
     procedure ClassObjectsEndWithThePage;
     procedure TryExceptAndFinally;
     procedure Comments;
@@ -513,6 +514,50 @@ begin
     + 'var Uno: TUno; Due: TDue; begin Uno := TUno.Create; Due := Uno end.'));
   AssertEquals('R 1:98 metodo «abstract» mai ridefinito: tuno.fa', ErrorOf('type TUno = class procedure Fa; virtual; abstract; end; '
     + 'var Uno: TUno; begin Uno := TUno.Create; Uno.Fa end.'));
+end;
+
+procedure TScriptTests.ClassPropertiesAndVisibility;
+var
+  Termometro: string;
+begin
+  { una proprietà sopra un campo, una sopra due metodi, una di sola lettura; private e protected }
+  Termometro := 'type TTermometro = class private FGradi: Double; FLetture: Integer; '
+    + 'function LeggiFahrenheit: Double; procedure ScriviFahrenheit(Valore: Double); '
+    + 'protected function Etichetta: string; virtual; '
+    + 'public property Gradi: Double read FGradi write FGradi; '
+    + 'property Fahrenheit: Double read LeggiFahrenheit write ScriviFahrenheit; '
+    + 'property Letture: Integer read FLetture; function Testo: string; end; '
+    + 'TPreciso = class(TTermometro) protected function Etichetta: string; override; end; '
+    + 'function TTermometro.LeggiFahrenheit: Double; begin Inc(FLetture); Result := FGradi * 9 / 5 + 32 end; '
+    + 'procedure TTermometro.ScriviFahrenheit(Valore: Double); begin FGradi := (Valore - 32) * 5 / 9 end; '
+    + 'function TTermometro.Etichetta: string; begin Result := ''gradi'' end; '
+    + 'function TTermometro.Testo: string; begin Result := Etichetta + '' '' + FloatToStr(Gradi) end; '
+    + 'function TPreciso.Etichetta: string; begin Result := inherited Etichetta + '' esatti'' end; ';
+  AssertEquals('100 212 0 2|gradi esatti 0', Run(Termometro + 'var Uno: TTermometro; begin Uno := TTermometro.Create; '
+    + 'Uno.Gradi := 100; Write(Uno.Gradi); Write('' ''); Write(Uno.Fahrenheit); Uno.Fahrenheit := 32; Write('' ''); '
+    + 'Write(Uno.Gradi); Write('' ''); Write(Uno.Fahrenheit - 30 + Uno.Letture - 2); Uno := TPreciso.Create; '
+    + 'Write(''|'' + Uno.Testo) end.'));
+  { una proprietà passata a un parametro var e a Inc: letta, poi riscritta col suo metodo }
+  AssertEquals('8 9', Run('type TConta = class private FValore: Integer; procedure Metti(Nuovo: Integer); '
+    + 'public property Valore: Integer read FValore write Metti; end; '
+    + 'procedure TConta.Metti(Nuovo: Integer); begin FValore := Nuovo + 1 end; '
+    + 'procedure Cinque(var Numero: Integer); begin Numero := 5 end; '
+    + 'var Conta: TConta; begin Conta := TConta.Create; Cinque(Conta.Valore); Inc(Conta.Valore); Write(Conta.Valore); '
+    + 'Conta.Valore := Conta.Valore; Write('' ''); Write(Conta.Valore) end.'));
+  AssertEquals('C 1:988 fgradi è «private» in ttermometro', ErrorOf(Termometro + 'var Uno: TTermometro; begin '
+    + 'Uno := TTermometro.Create; Uno.FGradi := 1 end.'));
+  AssertEquals('C 1:994 etichetta è «protected» in ttermometro', ErrorOf(Termometro + 'var Uno: TTermometro; begin '
+    + 'Uno := TTermometro.Create; Write(Uno.Etichetta) end.'));
+  AssertEquals('C 1:1008 fgradi è «private» in ttermometro', ErrorOf(Termometro + 'type TAltro = class(TTermometro) '
+    + 'procedure Fa; end; procedure TAltro.Fa; begin FGradi := 1 end; begin end.'));
+  AssertEquals('C 1:988 qui non si può assegnare un valore', ErrorOf(Termometro + 'var Uno: TTermometro; begin '
+    + 'Uno := TTermometro.Create; Uno.Letture := 1 end.'));
+  AssertEquals('C 1:49 manca non è un campo né un metodo della classe', ErrorOf('type TUno = class '
+    + 'property Valore: Integer read Manca; end; begin end.'));
+  AssertEquals('C 1:65 il campo ftesto non ha il tipo della proprietà', ErrorOf('type TUno = class FTesto: string; '
+    + 'property Valore: Integer read FTesto; end; begin end.'));
+  AssertEquals('C 1:28 la proprietà valore vuole «read» o «write»', ErrorOf('type TUno = class '
+    + 'property Valore: Integer; end; begin end.'));
 end;
 
 { Gli oggetti non passano da un'esecuzione all'altra, e il loro numero ha un tetto. }

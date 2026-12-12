@@ -2,6 +2,19 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Classi nelle pagine: proprietà e visibilità (tappa 3 di 4)
+
+- `private`, `protected`, `public` (e `published`, uguale a `public`) come sezioni della classe;
+  `property Nome: Tipo read … write …` sopra un campo o un metodo.
+- Scelte: `private` vale per la sola classe (in Delphi varrebbe per tutta l'unità: qui un'unità non
+  c'è, e la regola stretta è quella che ci si aspetta venendo da Java); il controllo è alla
+  compilazione, dove il membro è nominato. Una proprietà senza `write` non si assegna (errore di
+  compilazione). I metodi dietro una proprietà passano per l'elenco dei metodi: se sono `virtual`
+  vale quello ridefinito. Niente proprietà con indice.
+- La scrittura con un metodo costruisce la chiamata all'esecuzione: l'albero dello script è in
+  cache e condiviso fra le richieste, non ci si può scrivere il valore.
+- Verifiche: 192 test (1 nuovo), `prova.sh` 83 (2 nuove: `proprieta.psp`, `errore-private.psp`).
+
 ## 2026-12-12 — Classi nelle pagine: ereditarietà (tappa 2 di 4)
 
 - `T = class(Base)`, `virtual`, `override`, `abstract`, `inherited Metodo(…)` e `inherited` da solo,

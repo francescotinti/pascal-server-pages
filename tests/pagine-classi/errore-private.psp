@@ -1,0 +1,3 @@
+<%! type TConto = class private FSaldo: Integer; public property Saldo: Integer read FSaldo; end; var Conto: TConto; %>prima riga
+<% Conto := TConto.Create; %>
+<% Conto.FSaldo := 5; %>

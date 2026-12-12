@@ -94,7 +94,7 @@ pagina sul server per Free Pascal dà un errore di compilazione: un sito che usa
   lì vanno i suoi dati (numeri e testi).
 - Le classi compilate nel programma (modelli, oggetti del sito, ciò che un controller dà alla vista) restano
   quelle di prima; una classe della pagina non può prenderne il nome.
-- **Non ci sono ancora**: proprietà, `private`/`public`, metodi di classe, interfacce.
+- **Non ci sono**: metodi di classe, interfacce, overload, proprietà con indice.
 
 Una classe può **estenderne un'altra**: ne prende campi e metodi, ne aggiunge, e ridefinisce quelli che la
 base ha dichiarato `virtual`.
@@ -158,6 +158,33 @@ base ha dichiarato `virtual`.
   errore d'esecuzione; `Figura is TRettangolo` lo chiede prima. `as` e la conversione `TRettangolo(Figura)`
   non ci sono.
 - `TNuova = class(TBase);` dichiara una classe uguale alla base, con un altro nome.
+
+**Visibilità e proprietà.** Dentro la classe `private`, `protected` e `public` aprono una sezione; senza
+nulla i membri sono pubblici.
+
+```
+<%!
+  type
+    TConto = class
+    private
+      FSaldo: Double;
+      FNome: string;
+      procedure ScriviNome(const Nuovo: string);
+    public
+      function Versa(Quanto: Double): Boolean;
+      property Saldo: Double read FSaldo;
+      property Nome: string read FNome write ScriviNome;
+    end;
+%>
+```
+
+- `private`: il membro si usa solo nei metodi di quella classe. `protected`: anche nei metodi delle classi
+  che la estendono. Usarlo altrove è un errore di compilazione, con riga e colonna.
+- `property Nome: Tipo read … write …;` dà un nome pubblico a un dato: dopo `read` va un campo dello stesso
+  tipo o una funzione senza parametri, dopo `write` un campo o una procedura con un solo parametro. Senza
+  `write` la proprietà si legge soltanto (sopra, il saldo cambia solo con `Versa`).
+- Chi usa l'oggetto scrive `Conto.Nome := 'Ada'` e `Conto.Saldo` come per un campo; se dietro c'è un metodo
+  viene chiamato, e se è `virtual` vale quello della classe dell'oggetto.
 
 ## Quattro regole che evitano quasi tutti gli errori
 

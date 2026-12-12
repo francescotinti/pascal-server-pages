@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 191 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 192 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -101,7 +101,13 @@ prova stanno in `../tests/pagine-classi`, che `confronta.sh` non manda al server
 
 - **C'è**: campi, metodi, costruttori con argomenti, `Self`, membri usati per nome dentro i metodi, `nil`,
   `=` e `<>`, `T = class;` per due classi che si citano, oggetti in array, record, parametri e risultati;
-  `class(Base)`, `virtual`, `override`, `abstract`, `inherited` (anche da solo), `is`.
+  `class(Base)`, `virtual`, `override`, `abstract`, `inherited` (anche da solo), `is`;
+  `private`, `protected`, `public`, `property … read … write`.
+- **Visibilità**: controllata alla compilazione (`CheckVisible`) dove si nomina il membro: `private` vale
+  per la sola classe (come `strict private` di Delphi, non per tutta l'unità), `protected` anche per chi
+  la estende. **Proprietà**: `nkProperty` tiene il nodo che legge e quello che scrive (un campo o la
+  chiamata di un metodo); la scrittura con un metodo costruisce la chiamata all'esecuzione, perché
+  l'albero è condiviso fra le richieste e non si tocca.
 - **Ereditarietà**: la classe che estende copia gli elenchi di campi e metodi della base e aggiunge i suoi
   in coda, così le posizioni restano quelle; `override` mette la procedura nuova al posto di quella della
   base, un metodo ridichiarato senza `override` va in coda (nasconde, non sostituisce). `inherited` è
@@ -116,7 +122,7 @@ prova stanno in `../tests/pagine-classi`, che `confronta.sh` non manda al server
   19 432 kB). Il tetto è un milione di oggetti per pagina (`MaxObjects`).
 - **Confine con l'ospite**: un oggetto della pagina dato a un oggetto del server (`Session`, un oggetto del
   sito) è un errore d'esecuzione; una classe della pagina non può avere il nome di un tipo dell'ospite.
-- **Non c'è ancora**: proprietà, visibilità, metodi di classe, `as` e le conversioni di tipo.
+- **Non c'è**: metodi di classe, interfacce, overload, proprietà con indice, `as` e le conversioni di tipo.
 - Parole riservate in più: `class`, `constructor`, `destructor`, `inherited`, `is` (lo sono anche in Pascal Script).
 
 ### Dove si comporta diversamente da Pascal Script

@@ -44,7 +44,7 @@ file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuo
 non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 
 `blaise/` è la seconda versione, nel dialetto di Blaise, con PasBuild (stato in `blaise/README.md`):
-- `blaise/build.sh`: attesi 191 test; con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche i tre server.
+- `blaise/build.sh`: attesi 192 test; con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche i tre server.
 - `blaise/prova.sh` il server dal vivo; `blaise/confronta.sh` le stesse pagine ai due server (`tests/pagine`,
   `tests/pagine-avvio` (quella con `global.psp`), `tests/pagine-pg`, `tests/pagine-mysql`): stesso risultato.
 - Classi dichiarate nelle pagine (`type T = class`): solo qui, per scelta dell'utente (2026-12-12). Stato in
