@@ -284,7 +284,7 @@ begin
   if Handler.Actions <> nil then
   begin
     Result := Handler.Actions.NewController();
-    Result.BindAction(Handler.Actions, Handler.Action);
+    Result.BindAction(Handler.Actions, Handler.Action, Handler.Pattern);
   end
   else
     Result := Handler.ControllerClass.Create();

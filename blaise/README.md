@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 198 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 199 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -43,7 +43,7 @@ vederlo nel browser: `PSPD=blaise/target/pspd examples/emporio/avvia.sh 8090 --d
 | `pspmultipart.pas` | i moduli `multipart/form-data` (campi e file, nell'ordine d'invio) | 14 con le due qui sotto |
 | `pspupload.pas` | la cartella dei file caricati: nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione | |
 | `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine; il generatore del loro collegamento (programma `tools/pspbeans.pas`) | 9 |
-| `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas`, `pspstdbeans.pas` | controller (`TPspController` è in `pspbean.pas`), modulo, tabella, base dei DAO, JSON; `pspstdbeans.pas` è **generata** da `pspform.pas` e `psptable.pas` (se cambiano si rifà: il comando è nel test `TheStandardBindingIsCurrent`) | 16; modulo e tabella contro l'uscita della versione per Free Pascal (`../tests/riferimento`) |
+| `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas`, `pspstdbeans.pas` | controller (`TPspController` è in `pspbean.pas`), modulo, tabella, base dei DAO, JSON; `pspstdbeans.pas` è **generata** da `pspform.pas` e `psptable.pas` (se cambiano si rifà: il comando è nel test `TheStandardBindingIsCurrent`) | 17; modulo e tabella contro l'uscita della versione per Free Pascal (`../tests/riferimento`) |
 | `pspdispatch.pas` | il dispatcher dei controller (`TPspDispatcher`): trova il controller dell'indirizzo e lo esegue con gli intercettori; sceglie anche fra le azioni di un controller (`AddAction`: metodo HTTP e indirizzo → un metodo `published`, 405 con `Allow` se il metodo manca); i passi sono metodi virtuali e un sito consegna la sua classe con `PspSetDispatcher`. **Solo su Blaise** (`doc/OGGETTI.md`, «Il dispatcher») | fra quelli dei controller |
 | `pspdmain.pas` | il corpo del server come procedura: `pspd` e i programmi con oggetti propri | |
 | `pspimageinfo.pas` | tipo di un file dalla firma, misure di un'immagine dall'intestazione (JPEG, PNG, GIF, WebP) | |
@@ -143,7 +143,8 @@ verifiche della sua `prova.sh` passano senza cambiare un'attesa. In più la sche
 (altre 3 verifiche: 183). Si ricorda solo a chi ha già una sessione, perché una pagina pubblica non ne apra.
 Tre suoi controller hanno più azioni in una classe, legate agli indirizzi con `AddAction` in `src/siteconfig.pas`
 (`TProdottoController`, `TAdminOrdiniController`, `TAdminCategorieController`; `doc/OGGETTI.md`, «Più azioni per
-controller»): per questo il suo `build.sh` dà al generatore anche `src/controllers` (una verifica in più: 184).
+controller»), e i parametri di quelle azioni vengono dalla richiesta (`procedure PerIndirizzo(const Cat, Slug: string;
+Foto: Int)`): per questo il suo `build.sh` dà al generatore anche `src/controllers` (due verifiche in più: 185).
 
     examples/officina/build.sh
     examples/officina/avvia.sh 8094 --dev

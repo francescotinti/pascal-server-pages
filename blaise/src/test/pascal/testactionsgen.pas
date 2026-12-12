@@ -30,7 +30,7 @@ end;
 
 function TCtlAzioni_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca ') >= 0);
 end;
 
 procedure TCtlAzioni_Actions.Call(Controller: TPspController; const Action: string);
@@ -42,11 +42,13 @@ begin
     'elenco':
       Target.Elenco();
     'scheda':
-      Target.Scheda();
+      Target.Scheda(Int(PspActionInteger(Controller, 'Id')));
     'salva':
-      Target.Salva();
+      Target.Salva(Int(PspActionInteger(Controller, 'Id')), PspActionText(Controller, 'Campo'));
     'togli':
-      Target.Togli();
+      Target.Togli(Int(PspActionInteger(Controller, 'Id')));
+    'cerca':
+      Target.Cerca(PspActionText(Controller, 'Testo'), Int(PspActionInteger(Controller, 'Pagina')), PspActionBoolean(Controller, 'Solo'), PspActionFloat(Controller, 'Prezzo'));
   else
     PspBeanNoMember('TCtlAzioni', Action);
   end;
@@ -73,7 +75,7 @@ end;
 
 function TCtlAzioniChiuse_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca ') >= 0);
 end;
 
 procedure TCtlAzioniChiuse_Actions.Call(Controller: TPspController; const Action: string);
@@ -85,11 +87,13 @@ begin
     'elenco':
       Target.Elenco();
     'scheda':
-      Target.Scheda();
+      Target.Scheda(Int(PspActionInteger(Controller, 'Id')));
     'salva':
-      Target.Salva();
+      Target.Salva(Int(PspActionInteger(Controller, 'Id')), PspActionText(Controller, 'Campo'));
     'togli':
-      Target.Togli();
+      Target.Togli(Int(PspActionInteger(Controller, 'Id')));
+    'cerca':
+      Target.Cerca(PspActionText(Controller, 'Testo'), Int(PspActionInteger(Controller, 'Pagina')), PspActionBoolean(Controller, 'Solo'), PspActionFloat(Controller, 'Prezzo'));
   else
     PspBeanNoMember('TCtlAzioniChiuse', Action);
   end;

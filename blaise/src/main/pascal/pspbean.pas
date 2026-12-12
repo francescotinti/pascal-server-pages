@@ -120,6 +120,9 @@ type
 
   TPspController = class;
 
+  { Un argomento di un'azione c'è nella richiesta ma non ha la forma del suo tipo: 400. }
+  EPspBadArgument = class(Exception);
+
   { Le azioni di una classe di controller: i suoi metodi published, chiamati per nome. Una
     sottoclasse per classe, scritta dal generatore (solo su Blaise). }
   TPspActionSet = class
@@ -142,8 +145,12 @@ type
   private
     { l'azione di questa richiesta, se l'indirizzo è registrato con AddAction }
     FActions: TPspActionSet;
-    FAction: string;
+    FAction, FPattern: string;
   protected
+    { Un argomento dell'azione non ha la forma del suo tipo (un numero che non è un numero):
+      l'azione non viene chiamata. Di suo risponde 400 con una riga di testo; chi vuole la pagina
+      del sito la riscrive. Detail nomina il parametro, non ripete il valore. }
+    procedure BadRequest(const Detail: string); virtual;
     { L'oggetto che la pagina di questa richiesta vedrà con quel nome (PspBeans.Add o AddShared). }
     function Bean(const Name: string): TPspBean;
     { View('prodotto') è prodotto.psp nella cartella delle viste (--views, fuori dalla radice);
@@ -208,7 +215,11 @@ type
       riscrive; chi vuole solo un controllo prima (un ruolo) lo fa e poi chiama inherited Handle(). }
     procedure Handle; virtual;
     { Per il dispatcher: l'azione che Handle chiamerà. }
-    procedure BindAction(Actions: TPspActionSet; const Action: string);
+    procedure BindAction(Actions: TPspActionSet; const Action, Pattern: string);
+    { Il testo che la richiesta dà per un parametro dell'azione: dall'indirizzo se il modello ha
+      quel nome fra graffe, altrimenti dal modulo, altrimenti da dopo il «?»; '' se non c'è. Il
+      campo si cerca col nome in minuscolo (il parametro PrezzoCent legge il campo prezzocent). }
+    function Argument(const Name: string): string;
     { Il nome dell'azione di questa richiesta, com'è registrato; '' se non ce n'è. }
     function ActionName: string;
   end;
@@ -350,6 +361,14 @@ function PspBeanInstance(Args: TList<TPspValue>; Index: Int; const TypeName, Wha
 function PspBeanResult(Owner, Returned: TPspBean; const TypeName: string): TPspValue;
 procedure PspBeanReadOnly(IsAssignment: Boolean; const What: string);
 procedure PspBeanNoMember(const TypeName, Member: string);
+{ Per il codice generato: l'argomento Name di un'azione, dalla richiesta (TPspController.Argument).
+  Se manca o è vuoto: '', 0, False. Se c'è ma non ha la forma del tipo: EPspBadArgument.
+  Interi: cifre, con un meno davanti se serve, al più 18. Reali: il punto o la virgola.
+  Boolean: 1, true, on, si, sì, yes; 0, false, off, no. }
+function PspActionText(Controller: TPspController; const Name: string): string;
+function PspActionInteger(Controller: TPspController; const Name: string): Int64;
+function PspActionFloat(Controller: TPspController; const Name: string): Float64;
+function PspActionBoolean(Controller: TPspController; const Name: string): Boolean;
 
 implementation
 
@@ -529,17 +548,50 @@ begin
     NeedContext().Emit('Modulo scaduto o non valido: torna indietro e ricarica la pagina.');
   end
   else if FActions <> nil then
-    FActions.Call(Self, LowerCase(FAction))
+  begin
+    { gli argomenti si leggono prima di chiamare l'azione: uno sbagliato la salta }
+    try
+      FActions.Call(Self, LowerCase(FAction));
+    except
+      on E: EPspBadArgument do
+        BadRequest(E.Message);
+    end;
+  end
   else if Reads then
     Get()
   else
     Post();
 end;
 
-procedure TPspController.BindAction(Actions: TPspActionSet; const Action: string);
+procedure TPspController.BindAction(Actions: TPspActionSet; const Action, Pattern: string);
 begin
   FActions := Actions;
   FAction := Action;
+  FPattern := Pattern;
+end;
+
+function TPspController.Argument(const Name: string): string;
+var
+  Field: string;
+  Position: Int;
+begin
+  { in Pascal Id e id sono lo stesso nome, nella richiesta no: il campo è il nome in minuscolo }
+  Field := LowerCase(Name);
+  { i parametri dell'indirizzo il server li mette fra quelli della query, davanti agli altri, col
+    nome com'è scritto nel modello }
+  Position := Pos('{' + Field + '}', LowerCase(FPattern));
+  if Position >= 0 then
+    Exit(NeedContext().QueryString(Copy(FPattern, Position + 1, Length(Field))));
+  Result := NeedContext().Form(Field);
+  if Result = '' then
+    Result := NeedContext().QueryString(Field);
+end;
+
+procedure TPspController.BadRequest(const Detail: string);
+begin
+  NeedContext().SetStatus(400, 'Bad Request');
+  NeedContext().SetContentType('text/plain; charset=utf-8');
+  NeedContext().Emit('Richiesta non valida: ' + Detail + '.');
 end;
 
 function TPspController.ActionName: string;
@@ -1168,6 +1220,69 @@ end;
 procedure PspBeanNoMember(const TypeName, Member: string);
 begin
   raise Exception.Create(TypeName + ' non ha un membro «' + Member + '»');
+end;
+
+function PspActionText(Controller: TPspController; const Name: string): string;
+begin
+  Result := Controller.Argument(Name);
+end;
+
+function PspActionInteger(Controller: TPspController; const Name: string): Int64;
+var
+  Text: string;
+  Index, Start: Int;
+begin
+  Result := 0;
+  Text := Controller.Argument(Name);
+  if Text = '' then
+    Exit;
+  Start := 0;
+  if Text[0] = 45 then
+    Start := 1;
+  if (Length(Text) = Start) or (Length(Text) - Start > 18) then
+    raise EPspBadArgument.Create('il parametro «' + Name + '» non è un numero intero');
+  for Index := Start to Length(Text) - 1 do
+  begin
+    if (Text[Index] < 48) or (Text[Index] > 57) then
+      raise EPspBadArgument.Create('il parametro «' + Name + '» non è un numero intero');
+    Result := Result * 10 + (Text[Index] - 48);
+  end;
+  if Start = 1 then
+    Result := -Result;
+end;
+
+function PspActionFloat(Controller: TPspController; const Name: string): Float64;
+var
+  Text: string;
+  Number: Float64;
+begin
+  Result := 0;
+  Text := Controller.Argument(Name);
+  if Text = '' then
+    Exit;
+  { in una variabile sua: l'indirizzo di Result ferma il compilatore }
+  Number := 0;
+  if not PspParseFloat(Text, Number) and not PspParseFloat(ReplaceAll(Text, ',', '.'), Number) then
+    raise EPspBadArgument.Create('il parametro «' + Name + '» non è un numero');
+  Result := Number;
+end;
+
+function PspActionBoolean(Controller: TPspController; const Name: string): Boolean;
+var
+  Text: string;
+begin
+  Text := LowerCase(Controller.Argument(Name));
+  if Text = '' then
+    Exit(False);
+  { uno spazio dentro farebbe corrispondere due parole dell'elenco }
+  if Pos(' ', Text) >= 0 then
+    raise EPspBadArgument.Create('il parametro «' + Name + '» non è un sì o un no');
+  Text := ' ' + Text + ' ';
+  if Pos(Text, ' 1 true on si sì yes ') >= 0 then
+    Exit(True);
+  if Pos(Text, ' 0 false off no ') >= 0 then
+    Exit(False);
+  raise EPspBadArgument.Create('il parametro «' + Name + '» non è un sì o un no');
 end;
 
 end.

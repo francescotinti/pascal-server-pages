@@ -43,6 +43,7 @@ type
     procedure Interceptors;
     procedure TheDispatcherCanBeReplaced;
     procedure ActionsOfAController;
+    procedure ArgumentsOfAnAction;
     procedure ActionsAreRegisteredByName;
     procedure TheActionBindingIsCurrent;
     procedure FlashAndSession;
@@ -119,8 +120,12 @@ begin
   Params := TPspPairs.Create();
   Controller := FEngine.FindController(Method, Path, Params, Allowed);
   AssertTrue('nessun controller per ' + Method + ' ' + Path, Controller <> nil);
+  { davanti a quelli scritti dopo il «?»: a parità di nome vale l'indirizzo, come nel server }
   for Index := 0 to Params.Names.Count - 1 do
-    Request.Query.Add(Params.Names[Index], Params.Values[Index]);
+  begin
+    Request.Query.Names.Insert(0, Params.Names[Index]);
+    Request.Query.Values.Insert(0, Params.Values[Index]);
+  end;
   FResponse := TPspPageResponse.Create();
   FEngine.RenderController(Controller, Request, FResponse);
   for Index := 0 to FResponse.CookieLines.Count - 1 do
@@ -316,6 +321,44 @@ begin
   AssertEquals('elenco', Get('/chiuse', 'chiave=si'));
 end;
 
+{ I parametri di un'azione si riempiono dalla richiesta, per nome. }
+procedure TControllerTests.ArgumentsOfAnAction;
+var
+  Token: string;
+begin
+  { dall'indirizzo: e lì vale l'indirizzo, non un parametro con lo stesso nome dopo il «?» }
+  AssertEquals('scheda 7 (Scheda)', Get('/azioni/7', 'id=99'));
+  AssertEquals('scheda -3 (Scheda)', Get('/azioni/-3', ''));
+  { da dopo il «?», ognuno nel suo tipo; la virgola dei decimali vale il punto }
+  AssertEquals('pentola|2|si|12.5', Get('/cerca/pentola', 'pagina=2&solo=si&prezzo=12,5'));
+  AssertEquals('pentola|2|no|0.25', Get('/cerca/pentola', 'pagina=2&solo=false&prezzo=0.25&Pagina=9'));
+  { ciò che manca, o è vuoto, vale zero, falso, testo vuoto }
+  AssertEquals('pentola|0|no|0', Get('/cerca/pentola', 'pagina=&altro=1'));
+  { dal modulo, che viene prima di ciò che sta dopo il «?» }
+  Token := Get('/ctl/token', '');
+  AssertEquals('salvato 7: dal modulo', Ask('POST', '/azioni/7', 'campo=dal+punto+di+domanda', 'campo=dal+modulo&token=' + Token));
+  AssertEquals('salvato 7: dal punto di domanda', Ask('POST', '/azioni/7', 'campo=dal+punto+di+domanda', 'token=' + Token));
+  { c'è ma non ha la forma del tipo: 400, e l'azione non gira }
+  AssertEquals('Richiesta non valida: il parametro «Id» non è un numero intero.', Get('/azioni/abc', ''));
+  AssertEquals(400, FResponse.StatusCode);
+  AssertEquals('Bad Request', FResponse.StatusText);
+  AssertEquals('text/plain; charset=utf-8', FResponse.ContentType);
+  Get('/azioni/1234567890123456789', '');
+  AssertEquals(400, FResponse.StatusCode);
+  Get('/azioni/-', '');
+  AssertEquals(400, FResponse.StatusCode);
+  Get('/azioni/7.5', '');
+  AssertEquals(400, FResponse.StatusCode);
+  AssertEquals('Richiesta non valida: il parametro «Solo» non è un sì o un no.', Get('/cerca/x', 'solo=forse'));
+  AssertEquals('Richiesta non valida: il parametro «Solo» non è un sì o un no.', Get('/cerca/x', 'solo=true+on'));
+  AssertEquals('Richiesta non valida: il parametro «Prezzo» non è un numero.', Get('/cerca/x', 'prezzo=caro'));
+  AssertEquals('Richiesta non valida: il parametro «Pagina» non è un numero intero.', Get('/cerca/x', 'pagina=2a'));
+  { il controller può rispondere a modo suo }
+  AssertEquals('no: il parametro «Id» non è un numero intero', Get('/chiuse/x', 'chiave=si'));
+  AssertEquals(422, FResponse.StatusCode);
+  AssertEquals('scheda 5 (Scheda)', Get('/chiuse/5', 'chiave=si'));
+end;
+
 function TControllerTests.Refused(const Method, Pattern, TypeName, Action: string): string;
 begin
   Result := '';
@@ -402,9 +445,12 @@ begin
   Sources.Add(Source);
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertEquals('sbagliato.pas: TCtlSbagliato.Quanti: nella sezione published di un controller stanno solo le azioni, che sono procedure', Problem);
-  Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Id: Int); end; implementation end.';
+  Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Id: Int; Quando: TDateTime); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
-  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: un''azione non ha parametri', Problem);
+  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «TDateTime» del parametro «Quando» non è ammesso in un''azione (interi, Boolean, string, Float64)', Problem);
+  Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(var Id: Int); end; implementation end.';
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertTrue(Problem, Pos('i parametri passano solo per valore', Problem) >= 0);
   { un controller senza metodi published non ha nulla da collegare }
   Source.Text := 'unit sbagliato; interface type TCtlSolito = class(TPspController) protected procedure Get; override; end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));

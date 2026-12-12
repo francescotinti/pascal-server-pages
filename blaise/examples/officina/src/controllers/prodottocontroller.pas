@@ -11,10 +11,11 @@ uses
 type
   TProdottoController = class(TOfficinaController)
   private
-    procedure MostraScheda(Prodotto: TProdotto);
+    procedure MostraScheda(Prodotto: TProdotto; Foto: Int);
   published
-    procedure PerIndirizzo;
-    procedure PerNumero;
+    { gli argomenti vengono dalla richiesta, per nome: Cat e Slug dall'indirizzo, Foto da ?foto= }
+    procedure PerIndirizzo(const Cat, Slug: string; Foto: Int);
+    procedure PerNumero(const Id: string; Foto: Int);
   end;
 
 implementation
@@ -23,20 +24,20 @@ uses
   SysUtils, schedamodel;
 
 { /giardino/cesoie-da-potatura. }
-procedure TProdottoController.PerIndirizzo;
+procedure TProdottoController.PerIndirizzo(const Cat, Slug: string; Foto: Int);
 var
   Prodotto: TProdotto;
   Destinazione: string;
 begin
-  Prodotto := Prodotti().Trova(0, QueryString('slug'), QueryString('cat'));
+  Prodotto := Prodotti().Trova(0, Slug, Cat);
   if Prodotto <> nil then
   begin
-    MostraScheda(Prodotto);
+    MostraScheda(Prodotto, Foto);
     Exit;
   end;
   { la categoria nell'indirizzo non è più la sua (prodotto spostato, categoria rinominata):
     si rimanda all'indirizzo di adesso }
-  Prodotto := Prodotti().Trova(0, QueryString('slug'), '');
+  Prodotto := Prodotti().Trova(0, Slug, '');
   if Prodotto = nil then
   begin
     NonTrovata();
@@ -47,16 +48,16 @@ begin
 end;
 
 { /prodotto/cesoie-da-potatura e /prodotto/24. }
-procedure TProdottoController.PerNumero;
+procedure TProdottoController.PerNumero(const Id: string; Foto: Int);
 var
   Prodotto: TProdotto;
-  IdOppureNome, Destinazione: string;
+  Destinazione: string;
 begin
-  IdOppureNome := QueryString('id');
-  if (IdOppureNome <> '') and (Length(IdOppureNome) <= 9) and (Numero(IdOppureNome, -1) > 0) then
-    Prodotto := Prodotti().Trova(Numero(IdOppureNome, 0), '', '')
+  { Id è un testo: può essere il numero del prodotto o il suo nome }
+  if (Id <> '') and (Length(Id) <= 9) and (Numero(Id, -1) > 0) then
+    Prodotto := Prodotti().Trova(Numero(Id, 0), '', '')
   else
-    Prodotto := Prodotti().Trova(0, IdOppureNome, '');
+    Prodotto := Prodotti().Trova(0, Id, '');
   if Prodotto = nil then
   begin
     NonTrovata();
@@ -66,15 +67,15 @@ begin
   if Copy(Prodotto.Indirizzo, 0, 9) <> 'prodotto/' then
   begin
     Destinazione := '/' + Prodotto.Indirizzo;
-    if QueryString('foto') <> '' then
-      Destinazione := Destinazione + '?foto=' + IntToStr(Intero('foto', 1));
+    if Foto <> 0 then
+      Destinazione := Destinazione + '?foto=' + IntToStr(Foto);
     RedirectPermanent(Destinazione);
     Exit;
   end;
-  MostraScheda(Prodotto);
+  MostraScheda(Prodotto, Foto);
 end;
 
-procedure TProdottoController.MostraScheda(Prodotto: TProdotto);
+procedure TProdottoController.MostraScheda(Prodotto: TProdotto; Foto: Int);
 var
   Scheda: TScheda;
 begin
@@ -84,7 +85,7 @@ begin
   Scheda.QuanteFoto := Fotografie().Quante(Prodotto.Id);
   if Scheda.QuanteFoto = 0 then
     Scheda.QuanteFoto := 4;
-  Scheda.Foto := Intero('foto', 1);
+  Scheda.Foto := Foto;
   if (Scheda.Foto < 1) or (Scheda.Foto > Scheda.QuanteFoto) then
     Scheda.Foto := 1;
   Sito().Canonico := '/' + Prodotto.Indirizzo;

@@ -136,8 +136,8 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   `is`), proprietà e visibilità, e un sito che le usa nelle viste (`blaise/examples/officina`, copia della bottega). Gli oggetti si conservano in `Session` e `Application`, serializzati.
 - 🔄 Dispatcher dei controller sul modello di `DispatcherServlet`, solo su Blaise e provato nell'officina
   (piano del 2026-12-12 in quattro tappe). Fatte la 1, il dispatcher è un pezzo a sé e sostituibile
-  (`pspdispatch.pas`), e la 2, più azioni per controller (`AddAction`). Restano: argomenti legati alla
-  richiesta, errori e 404 in un punto solo.
+  (`pspdispatch.pas`), la 2, più azioni per controller (`AddAction`), e la 3, i parametri delle azioni riempiti dalla
+  richiesta. Resta: errori e 404 in un punto solo.
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).

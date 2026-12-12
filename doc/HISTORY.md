@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Argomenti legati alla richiesta (solo Blaise, tappa 3 di 4)
+
+- I parametri di un'azione li riempie il motore, per nome: `procedure Scheda(Id: Int; Foto: Int)`. Il generatore
+  scrive per ognuno `PspActionInteger(Controller, 'Id')` (o `Text`, `Float`, `Boolean`).
+- Dove si cerca: indirizzo se il modello ha quel nome, poi modulo, poi query (come promesso nel piano). Il
+  server mette i parametri dell'indirizzo fra quelli della query: per distinguerli il controller guarda il
+  modello con cui è stato registrato (`BindAction` lo riceve).
+- Scoperto provando: `QueryString` e `Form` degli oggetti del sito distinguono maiuscole e minuscole, i nomi
+  Pascal no. Regola: il campo è il nome del parametro in minuscolo.
+- Assente o vuoto = zero; presente ma malformato = l'azione non gira e `BadRequest` risponde 400
+  (`EPspBadArgument`, presa da `Handle`). Nell'officina `BadRequest` è la pagina 404 del sito: così
+  `/admin/categorie/abc` resta un 404 come prima.
+- Officina: le azioni di prodotto, ordini e categorie prendono i loro argomenti; `?foto=due` ora è 404
+  (prima valeva 1).
+- Inciampi: in Blaise il reale è `Float64` (`Double` non c'è senza `ClassicPascalTypes`); `Result` passato
+  come `out` avrebbe fermato il compilatore (variabile locale).
+- 199 test (`ArgumentsOfAnAction`); `prova.sh` dell'officina a 185.
+
 ## 2026-12-12 — Più azioni per controller (solo Blaise, tappa 2 di 4)
 
 - `PspBeans().AddAction('GET', '/admin/ordini/{codice}', 'TAdminOrdiniController', 'Scheda')`: le azioni sono i

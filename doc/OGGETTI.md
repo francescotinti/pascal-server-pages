@@ -268,15 +268,15 @@ una richiesta. Senza `PspSetDispatcher` il comportamento è quello descritto in 
 #### Più azioni per controller (solo su Blaise)
 
 Con `AddController` una classe serve un indirizzo e ha `Get` e `Post`. Con `AddAction` una classe ha
-più **azioni**, cioè metodi `published` senza parametri, e ognuna si lega a un metodo HTTP e a un
+più **azioni**, cioè metodi `published`, e ognuna si lega a un metodo HTTP e a un
 indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabella invece che sopra il metodo.
 
     type
       TAdminOrdiniController = class(TAdminController)
       published
         procedure Elenco;
-        procedure Scheda;
-        procedure CambiaStato;
+        procedure Scheda(const Codice: string);
+        procedure CambiaStato(const Codice, Stato: string);
       end;
 
     PspBeans().AddAction('GET',  '/admin/ordini',          'TAdminOrdiniController', 'Elenco');
@@ -285,8 +285,8 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
 
 - La classe si indica **per nome**, come gli oggetti delle pagine: il collegamento lo scrive il generatore,
   che quindi deve ricevere anche le unità dei controller (`pspbeans … src/models/*.pas src/controllers/*.pas`).
-  Un nome di classe o di azione sbagliato ferma il programma all'avvio; una funzione o un metodo con
-  parametri nella sezione `published` di un controller ferma la build.
+  Un nome di classe o di azione sbagliato ferma il programma all'avvio; una funzione nella sezione
+  `published` di un controller, o un parametro di un tipo non ammesso, ferma la build.
 - Metodi: `GET` (vale anche per `HEAD`), `POST`, `PUT`, `PATCH`, `DELETE`. Uno stesso modello può avere
   un'azione per metodo, non un'azione e un `AddController` insieme.
 - Fra modelli diversi vince il primo registrato che corrisponde all'indirizzo, come sempre. Se quel modello
@@ -298,6 +298,26 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
   finisce con `inherited Handle()`. `ActionName` dà il nome dell'azione in corso.
 - Le azioni si ereditano: una classe derivata ha quelle della base.
 - Intercettori, `OnError`, viste e tutto il resto valgono come per `Get` e `Post`.
+
+**Argomenti legati.** I parametri di un'azione li riempie il motore dalla richiesta, **per nome**: sono
+`@PathVariable` e `@RequestParam` senza annotazioni.
+
+    procedure Scheda(Id: Int; Foto: Int);     { GET /admin/prodotti/{id}?foto=2 }
+
+| | |
+|---|---|
+| Dove si cerca | nell'indirizzo, se il modello ha quel nome fra graffe; altrimenti nel modulo; altrimenti dopo il `?` |
+| Nome del campo | il nome del parametro **in minuscolo**: `PrezzoCent` legge `prezzocent` (un campo col trattino si legge con `Form`) |
+| Tipi | interi (`Int`, `Int64`…), `Boolean`, `string`, `Float64`; niente `var`, `out`, valori predefiniti |
+| Manca o è vuoto | `0`, `False`, `''`: una casella non spuntata è `False` |
+| Interi | cifre, con un meno davanti, al più 18 |
+| Reali | col punto o con la virgola |
+| `Boolean` | `1 true on si sì yes` · `0 false off no` |
+| C'è ma non ha la forma del tipo | l'azione **non gira**: `BadRequest(Detail)`, che di suo risponde 400 con una riga di testo |
+
+`BadRequest` si riscrive (è `protected`, `virtual`) per rispondere con una pagina del sito: nell'officina
+`TOfficinaController` la tratta come un indirizzo che non c'è (404). Un controllo che va oltre la forma
+(«fra 1 e 10», «un indirizzo di posta») resta a `TPspForm` o al codice dell'azione.
 
 Nell'officina: `TProdottoController` (`PerIndirizzo`, `PerNumero`), `TAdminOrdiniController`,
 `TAdminCategorieController`; gli altri controller sono rimasti con `Get` e `Post`.
@@ -536,7 +556,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 |---|---|
 | `DispatcherServlet`, `@RequestMapping("/prodotto/{id}")` | il server e `PspBeans.AddController('/prodotto/{id}', …)`; su Blaise il dispatcher è una classe sostituibile (`TPspDispatcher`, sopra) |
 | `@GetMapping`, `@PostMapping` | `Get`, `Post` del controller (un controller per indirizzo, non per metodo); su Blaise anche `AddAction('GET', indirizzo, classe, azione)`: più metodi nella stessa classe |
-| `@PathVariable`, `@RequestParam` | `QueryString('id')`, `Form('nome')` |
+| `@PathVariable`, `@RequestParam` | `QueryString('id')`, `Form('nome')`; su Blaise i parametri di un'azione, riempiti per nome (`procedure Scheda(Id: Int)`) |
 | `Model.addAttribute("scheda", …)` | `Bean('Scheda')`: l'oggetto esiste già, il controller lo riempie |
 | nome logico della vista e `InternalResourceViewResolver` (`/WEB-INF/views/` + nome + `.jsp`) | `View('prodotto')` e `--views=CARTELLA` (+ nome + `.psp`) |
 | `/WEB-INF`: non raggiungibile dal browser | la cartella delle viste sta fuori dalla radice |

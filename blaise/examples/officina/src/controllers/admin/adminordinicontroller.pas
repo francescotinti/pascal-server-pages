@@ -12,8 +12,8 @@ type
   TAdminOrdiniController = class(TAdminController)
   published
     procedure Elenco;
-    procedure Scheda;
-    procedure CambiaStato;
+    procedure Scheda(const Codice: string);
+    procedure CambiaStato(const Codice, Stato: string);
   end;
 
 implementation
@@ -54,12 +54,12 @@ begin
   Mostra('Ordini', 'admin/ordini');
 end;
 
-procedure TAdminOrdiniController.Scheda;
+procedure TAdminOrdiniController.Scheda(const Codice: string);
 var
   Stati: TOpzioni;
   Indice: Int;
 begin
-  if not Ordini().Trova(QueryString('codice'), TOrdine(Bean('Ordine'))) then
+  if not Ordini().Trova(Codice, TOrdine(Bean('Ordine'))) then
   begin
     NonTrovata();
     Exit;
@@ -69,17 +69,14 @@ begin
   for Indice := 0 to High(STATI_ORDINE) do
     Stati.Aggiungi(STATI_ORDINE[Indice], STATI_ORDINE[Indice], '', 0);
   Stati.Scelta := TOrdine(Bean('Ordine')).Stato;
-  Mostra('Ordine ' + QueryString('codice'), 'admin/ordine');
+  Mostra('Ordine ' + Codice, 'admin/ordine');
 end;
 
-procedure TAdminOrdiniController.CambiaStato;
+procedure TAdminOrdiniController.CambiaStato(const Codice, Stato: string);
 var
-  Codice, Stato: string;
   Indice: Int;
   Ammesso: Boolean;
 begin
-  Codice := QueryString('codice');
-  Stato := Form('stato');
   Ammesso := False;
   for Indice := 0 to High(STATI_ORDINE) do
     if STATI_ORDINE[Indice] = Stato then

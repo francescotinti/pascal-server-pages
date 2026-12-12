@@ -15,9 +15,9 @@ type
     procedure MostraElenco;
   published
     procedure Elenco;
-    procedure CreaOSposta;
-    procedure Scheda;
-    procedure SalvaOTogli;
+    procedure CreaOSposta(const Azione: string; Id: Int);
+    procedure Scheda(Id: Int);
+    procedure SalvaOTogli(Id: Int; const Azione: string);
   end;
 
 implementation
@@ -61,19 +61,13 @@ begin
   MostraElenco();
 end;
 
-procedure TAdminCategorieController.CreaOSposta;
+procedure TAdminCategorieController.CreaOSposta(const Azione: string; Id: Int);
 var
   Dati: TPspForm;
-  Azione: string;
-  Id: Int;
 begin
   Dati := TPspForm(Bean('Modulo'));
-  Azione := Form('azione');
   if (Azione = 'su') or (Azione = 'giu') then
   begin
-    Id := 0;
-    if Length(Form('id')) <= 9 then
-      Id := Numero(Form('id'), 0);
     if Categorie().Sposta(Id, Azione = 'su') then
       Registra('categoria.spostata', IntToStr(Id), Azione);
     Redirect('/admin/categorie');
@@ -91,14 +85,14 @@ begin
   Redirect('/admin/categorie');
 end;
 
-procedure TAdminCategorieController.Scheda;
+procedure TAdminCategorieController.Scheda(Id: Int);
 var
   Dati: TPspForm;
   Categoria: TCategoria;
 begin
   Dati := TPspForm(Bean('Modulo'));
   Categoria := TCategoria.Create();
-  if not Categorie().Trova(Intero('id', 0), Categoria) then
+  if not Categorie().Trova(Id, Categoria) then
   begin
     NonTrovata();
     Exit;
@@ -111,7 +105,7 @@ begin
   Mostra('Categoria ' + Categoria.Nome, 'admin/categoria');
 end;
 
-procedure TAdminCategorieController.SalvaOTogli;
+procedure TAdminCategorieController.SalvaOTogli(Id: Int; const Azione: string);
 var
   Dati: TPspForm;
   Categoria: TCategoria;
@@ -119,12 +113,12 @@ var
 begin
   Dati := TPspForm(Bean('Modulo'));
   Categoria := TCategoria.Create();
-  if not Categorie().Trova(Intero('id', 0), Categoria) then
+  if not Categorie().Trova(Id, Categoria) then
   begin
     NonTrovata();
     Exit;
   end;
-  if Form('azione') = 'togli' then
+  if Azione = 'togli' then
   begin
     if Categorie().Togli(Categoria.Id) then
     begin

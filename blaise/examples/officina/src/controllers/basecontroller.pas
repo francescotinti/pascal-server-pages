@@ -47,6 +47,9 @@ type
     function RifaiFoto(FotoId: Int): Boolean;
     { Toglie una foto: le misure, l'originale e la riga. }
     procedure TogliFoto(FotoId: Int);
+    { Un argomento di un'azione che non ha la forma del suo tipo (/admin/categorie/abc, ?foto=x):
+      per il visitatore è un indirizzo che non c'è, con la pagina del sito. }
+    procedure BadRequest(const Detail: string); override;
   public
     function OnError(E: Exception): Boolean; override;
   end;
@@ -147,6 +150,11 @@ begin
   WriteLn(StdErr, Self.ClassName + ': ' + E.Message);
   Status(503, 'Service Unavailable');
   Mostra('Riprova fra poco', 'errore');
+end;
+
+procedure TOfficinaController.BadRequest(const Detail: string);
+begin
+  NonTrovata();
 end;
 
 procedure TOfficinaController.NonTrovata;

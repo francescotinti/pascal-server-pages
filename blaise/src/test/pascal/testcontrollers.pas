@@ -80,13 +80,18 @@ type
   TCtlAzioni = class(TPspController)
   published
     procedure Elenco;
-    procedure Scheda;
-    procedure Salva;
-    procedure Togli;
+    { i parametri si riempiono dalla richiesta, per nome }
+    procedure Scheda(Id: Int);
+    procedure Salva(Id: Int; const Campo: string);
+    procedure Togli(Id: Int);
+    procedure Cerca(const Testo: string; Pagina: Int; Solo: Boolean; Prezzo: Float64);
   end;
 
-  { un controllo prima di ogni azione, come il ruolo in un'area riservata }
+  { un controllo prima di ogni azione, come il ruolo in un'area riservata; e una risposta sua a
+    un argomento sbagliato }
   TCtlAzioniChiuse = class(TCtlAzioni)
+  protected
+    procedure BadRequest(const Detail: string); override;
   public
     procedure Handle; override;
   end;
@@ -557,19 +562,37 @@ begin
   Write('elenco');
 end;
 
-procedure TCtlAzioni.Scheda;
+procedure TCtlAzioni.Scheda(Id: Int);
 begin
-  Write('scheda ' + QueryString('id') + ' (' + ActionName() + ')');
+  Write('scheda ' + IntToStr(Id) + ' (' + ActionName() + ')');
 end;
 
-procedure TCtlAzioni.Salva;
+procedure TCtlAzioni.Salva(Id: Int; const Campo: string);
 begin
-  Write('salvato ' + QueryString('id') + ': ' + Form('campo'));
+  Write('salvato ' + IntToStr(Id) + ': ' + Campo);
 end;
 
-procedure TCtlAzioni.Togli;
+procedure TCtlAzioni.Togli(Id: Int);
 begin
-  Write('tolto ' + QueryString('id'));
+  Write('tolto ' + IntToStr(Id));
+end;
+
+procedure TCtlAzioni.Cerca(const Testo: string; Pagina: Int; Solo: Boolean; Prezzo: Float64);
+var
+  Risposta: string;
+begin
+  Risposta := Testo + '|' + IntToStr(Pagina) + '|';
+  if Solo then
+    Risposta := Risposta + 'si|'
+  else
+    Risposta := Risposta + 'no|';
+  Write(Risposta + PspFloatText(Prezzo));
+end;
+
+procedure TCtlAzioniChiuse.BadRequest(const Detail: string);
+begin
+  Status(422, 'Unprocessable Content');
+  Write('no: ' + Detail);
 end;
 
 procedure TCtlAzioniChiuse.Handle;
@@ -621,6 +644,8 @@ begin
   PspBeans().AddAction('POST', '/azioni/{id}', 'TCtlAzioni', 'Salva');
   PspBeans().AddAction('DELETE', '/azioni/{id}', 'TCtlAzioni', 'Togli');
   PspBeans().AddAction('GET', '/chiuse', 'TCtlAzioniChiuse', 'Elenco');
+  PspBeans().AddAction('GET', '/chiuse/{id}', 'TCtlAzioniChiuse', 'Scheda');
+  PspBeans().AddAction('GET', '/cerca/{testo}', 'TCtlAzioni', 'Cerca');
   { dopo un modello con azioni: non lo scavalca, nemmeno per un metodo che quello non ha }
   PspBeans().AddController('/azioni/{resto}', TCtlTutto);
 end;

@@ -44,19 +44,19 @@ file; sua `prova.sh`) · `examples/scheletro/` punto di partenza per un sito nuo
 non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 
 `blaise/` è la seconda versione, nel dialetto di Blaise, con PasBuild (stato in `blaise/README.md`):
-- `blaise/build.sh`: attesi 198 test; con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche i tre server.
+- `blaise/build.sh`: attesi 199 test; con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche i tre server.
 - `blaise/prova.sh` il server dal vivo; `blaise/confronta.sh` le stesse pagine ai due server (`tests/pagine`,
   `tests/pagine-avvio` (quella con `global.psp`), `tests/pagine-pg`, `tests/pagine-mysql`): stesso risultato.
 - Classi dichiarate nelle pagine (`type T = class`): solo qui, per scelta dell'utente (2026-12-12). Stato in
   `blaise/README.md`, «Classi nelle pagine»; pagine di prova in `tests/pagine-classi` (le prova `blaise/prova.sh`, non `confronta.sh`).
 - Dispatcher dei controller `pspdispatch.pas` (`TPspDispatcher`, sostituibile con `PspSetDispatcher`) e più azioni per
-  controller (`PspBeans().AddAction`, metodi `published` letti dal generatore): solo qui, per scelta dell'utente (2026-12-12); piano a tappe in `doc/NEXT_SESSION.md`, si prova nell'officina.
+  controller (`PspBeans().AddAction`, metodi `published` letti dal generatore, parametri riempiti dalla richiesta): solo qui, per scelta dell'utente (2026-12-12); piano a tappe in `doc/NEXT_SESSION.md`, si prova nell'officina.
 - Interprete `pspscript.pas`, HTTP `psphttp.pas`, dati `pspdb.pas` con `pspsqlite.pas`, `psppg.pas`, `pspmysql.pas`.
 - Oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans`. Se cambia `pspbeangen.pas` rifare
   `src/test/pascal/testbeansgen.pas` e `testactionsgen.pas` (le azioni dei controller); se cambiano anche `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`
   (i comandi sono nei test).
 - `blaise/examples/officina`: la bottega copiata per intero, **solo per Blaise** (codice, viste e radice suoi; `build.sh`,
-  `avvia.sh 8094 --dev`, `prova.sh`: attese 184 verifiche). Le sue viste usano le classi nelle pagine (`src/views/before.psp`).
+  `avvia.sh 8094 --dev`, `prova.sh`: attese 185 verifiche). Le sue viste usano le classi nelle pagine (`src/views/before.psp`).
   Non si tiene allineata alla bottega: è il posto dove provare ciò che esiste solo su Blaise.
 - Siti: `blaise/examples/negozio`, `scheletro`, `bottega` (ognuno col suo `build.sh`; la bottega intera:
   `BOTTEGA=~/.cache/psp/build/blaise-bottega/bottega examples/bottega/prova.sh`); usano le viste di `examples/`, il

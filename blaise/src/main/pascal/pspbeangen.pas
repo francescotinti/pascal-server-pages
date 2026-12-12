@@ -839,7 +839,7 @@ end;
 { Le azioni di un controller: i metodi published, suoi ed ereditati. Devono essere procedure. }
 procedure CheckActions(Classes: TList<TBeanClass>; Found: TBeanClass);
 var
-  Index: Int;
+  Index, ParamIndex: Int;
   Member: TMember;
   Where: string;
 begin
@@ -849,8 +849,29 @@ begin
     Where := Found.FileName + ': ' + Found.Name + '.' + Member.Name + ': ';
     if Member.Kind <> mkProcedure then
       raise EGenerate.Create(Where + 'nella sezione published di un controller stanno solo le azioni, che sono procedure');
-    if Member.Params.Count > 0 then
-      raise EGenerate.Create(Where + 'un''azione non ha parametri');
+    { i parametri si riempiono dalla richiesta, per nome: solo tipi che un testo può dare }
+    for ParamIndex := 0 to Member.Params.Count - 1 do
+    begin
+      Member.Params[ParamIndex].Kind := KindOfType(Classes, Member.Params[ParamIndex].TypeName);
+      if (Member.Params[ParamIndex].Kind = tipoNessuno) or (Member.Params[ParamIndex].Kind = tipoOggetto) then
+        raise EGenerate.Create(Where + 'il tipo «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
+          + Member.Params[ParamIndex].Name + '» non è ammesso in un''azione (interi, Boolean, string, Float64)');
+    end;
+  end;
+end;
+
+{ L'argomento di un'azione, letto dalla richiesta col nome del parametro. }
+function ActionArgumentText(Param: TParam): string;
+var
+  Tail: string;
+begin
+  Tail := '(Controller, ''' + Param.Name + ''')';
+  case Param.Kind of
+    tipoIntero: Result := Param.TypeName + '(PspActionInteger' + Tail + ')';
+    tipoBooleano: Result := 'PspActionBoolean' + Tail;
+    tipoReale: Result := 'PspActionFloat' + Tail;
+  else
+    Result := 'PspActionText' + Tail;
   end;
 end;
 
@@ -858,8 +879,8 @@ end;
 function ActionsText(Classes: TList<TBeanClass>; Found: TBeanClass): string;
 var
   Members: TList<TMember>;
-  Index: Int;
-  Names: string;
+  Index, ParamIndex: Int;
+  Names, Call: string;
 begin
   Members := AllMembers(Classes, Found);
   Names := ' ';
@@ -892,9 +913,18 @@ begin
     + '  Target := ' + Found.Name + '(Controller);' + LineEnd
     + '  case Action of' + LineEnd;
   for Index := 0 to Members.Count - 1 do
+  begin
+    Call := '';
+    for ParamIndex := 0 to Members[Index].Params.Count - 1 do
+    begin
+      if ParamIndex > 0 then
+        Call := Call + ', ';
+      Call := Call + ActionArgumentText(Members[Index].Params[ParamIndex]);
+    end;
     Result := Result
       + '    ''' + LowerCase(Members[Index].Name) + ''':' + LineEnd
-      + '      Target.' + Members[Index].Name + '();' + LineEnd;
+      + '      Target.' + Members[Index].Name + '(' + Call + ');' + LineEnd;
+  end;
   Result := Result
     + '  else' + LineEnd
     + '    PspBeanNoMember(''' + Found.Name + ''', Action);' + LineEnd
