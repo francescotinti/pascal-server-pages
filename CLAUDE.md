@@ -79,8 +79,11 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 - Perdite di memoria: `PSP_HEAPTRC=1 PSP_BUILD=~/.cache/psp/build/heaptrc ./build.sh`, poi avvia `pspd` con
   `HEAPTRC="log=FILE"`, fai qualche richiesta, fermalo: in FILE attesi «0 unfreed memory blocks» (su stderr
   il rapporto non esce più).
-- Se cambia `blaise/` (con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se tocchi i dati), `tests/pagine*`, `tests/riferimento`, `examples/emporio`, `examples/scheletro` o `examples/bottega`: `examples/scheletro/build.sh && blaise/examples/scheletro/build.sh && blaise/examples/bottega/build.sh`, poi `blaise/build.sh && blaise/prova.sh && blaise/confronta.sh`
-  (`prova.sh` esegue anche l'acquisto di prova dell'emporio sul server Blaise).
+- Se cambia `blaise/`, `tests/pagine*`, `tests/riferimento`, `examples/emporio`, `examples/scheletro` o
+  `examples/bottega` (con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se tocchi i dati):
+  `examples/scheletro/build.sh && blaise/examples/scheletro/build.sh && blaise/examples/bottega/build.sh`, poi
+  `blaise/build.sh && blaise/prova.sh && blaise/confronta.sh` (`prova.sh` esegue anche l'acquisto di prova
+  dell'emporio e la prova dell'officina). Se cambia solo l'officina: il suo `build.sh` e la sua `prova.sh`.
 - Se cambia il motore: `examples/emporio/prova.sh` e `examples/bottega/prova.sh`, anche sul secondo
   interprete (`PSPD=~/.cache/psp/build/main-laz/pspd`, `BOTTEGA=~/.cache/psp/build/main-laz/bottega`);
   attesa l'ultima riga «TUTTO OK». Anche `examples/scheletro/build.sh && examples/scheletro/prova.sh`.
