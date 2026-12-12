@@ -2,6 +2,15 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Oggetto come argomento: solo classi dichiarate per la richiesta (TPspRequestData)
+
+- Una nota di revisione ha ricordato il «mass assignment»; l'utente ha chiesto che il codice sia robusto, con
+  controlli anche a carico di chi programma.
+- Difesa in compilazione: come argomento di un'azione il generatore accetta solo una classe che deriva da
+  `TPspRequestData` (un `TPspBean` vuoto, in `pspbean.pas`). Un modello che deriva da `TPspBean` ferma la
+  build con un messaggio che spiega il rischio. Prima bastava derivare da `TPspBean`.
+- In `OGGETTI.md` le tre difese in ordine: generatore, forma della classe, controlli di merito nell'azione.
+
 ## 2026-12-12 — Un oggetto intero come argomento di un'azione (solo Blaise, tappa B di 3)
 
 - `procedure Salva(Id: Int; Dati: TDatiUtente)`: se il tipo del parametro è una classe `TPspBean` nota al

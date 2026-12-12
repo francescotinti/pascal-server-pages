@@ -552,7 +552,8 @@ begin
   Steps := 0;
   while (Current <> nil) and (Steps < 50) do
   begin
-    if LowerCase(Current.Parent) = 'tpspbean' then
+    { TPspRequestData è di pspbean come TPspBean: non è fra le unità lette }
+    if (LowerCase(Current.Parent) = 'tpspbean') or (LowerCase(Current.Parent) = 'tpsprequestdata') then
       Exit(True);
     Current := FindClass(Classes, Current.Parent);
     Steps := Steps + 1;
@@ -561,6 +562,25 @@ end;
 
 { Vero se la classe deriva, anche per più passi, da TPspController (che sta nel motore, non fra le
   unità date): è un controller, e non un oggetto per le pagine. Gli intercettori no. }
+{ Vero per le classi dichiarate «fatte per essere riempite dalla richiesta»: le sole che
+  un'azione può avere come argomento. }
+function DescendsFromRequestData(Classes: TList<TBeanClass>; Found: TBeanClass): Boolean;
+var
+  Current: TBeanClass;
+  Steps: Int;
+begin
+  Result := False;
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    if LowerCase(Current.Parent) = 'tpsprequestdata' then
+      Exit(True);
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+end;
+
 function DescendsFromController(Classes: TList<TBeanClass>; Found: TBeanClass): Boolean;
 var
   Current: TBeanClass;
@@ -853,12 +873,18 @@ begin
     for ParamIndex := 0 to Member.Params.Count - 1 do
     begin
       Member.Params[ParamIndex].Kind := KindOfType(Classes, Member.Params[ParamIndex].TypeName);
-      { una classe del sito arriva intera, con le proprietà riempite dai campi; un controller no }
-      if (Member.Params[ParamIndex].Kind = tipoNessuno) or ((Member.Params[ParamIndex].Kind = tipoOggetto)
-        and DescendsFromController(Classes, FindClass(Classes, Member.Params[ParamIndex].TypeName))) then
+      if Member.Params[ParamIndex].Kind = tipoNessuno then
         raise EGenerate.Create(Where + 'il tipo «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
           + Member.Params[ParamIndex].Name + '» non è ammesso in un''azione (interi, Boolean, string, Float64, '
-          + 'oppure una classe che deriva da TPspBean, descritta al generatore)');
+          + 'oppure una classe che deriva da TPspRequestData, descritta al generatore)');
+      { una classe arriva intera, con ogni proprietà scrivibile riempita dalla richiesta: dev'essere
+        nata per questo, non il modello che si salva nella base di dati }
+      if (Member.Params[ParamIndex].Kind = tipoOggetto)
+        and not DescendsFromRequestData(Classes, FindClass(Classes, Member.Params[ParamIndex].TypeName)) then
+        raise EGenerate.Create(Where + 'la classe «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
+          + Member.Params[ParamIndex].Name + '» non deriva da TPspRequestData: la richiesta ne riempirebbe ogni '
+          + 'proprietà scrivibile, anche quelle che il modulo non mostra. Come argomento va una classe fatta '
+          + 'per il modulo, con solo i campi che chi invia può decidere');
     end;
   end;
 end;

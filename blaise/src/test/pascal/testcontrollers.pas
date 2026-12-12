@@ -77,7 +77,7 @@ type
   end;
 
   { un oggetto intero come argomento di un'azione: le proprietà si riempiono dai campi }
-  TDatiDiProva = class(TPspBean)
+  TDatiDiProva = class(TPspRequestData)
   private
     FNome, FRuolo: string;
     FQuanti: Int;

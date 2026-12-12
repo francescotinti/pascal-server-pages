@@ -465,7 +465,13 @@ begin
   AssertEquals('sbagliato.pas: TCtlSbagliato.Quanti: nella sezione published di un controller stanno solo le azioni, che sono procedure', Problem);
   Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Id: Int; Quando: TDateTime); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
-  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «TDateTime» del parametro «Quando» non è ammesso in un''azione (interi, Boolean, string, Float64, oppure una classe che deriva da TPspBean, descritta al generatore)', Problem);
+  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «TDateTime» del parametro «Quando» non è ammesso in un''azione (interi, Boolean, string, Float64, oppure una classe che deriva da TPspRequestData, descritta al generatore)', Problem);
+  { il modello che si salva nella base non può fare da argomento: solo una classe nata per il modulo }
+  Source.Text := 'unit sbagliato; interface type TUtenteVero = class(TPspBean) end; TCtlSbagliato = class(TPspController) published procedure Salva(Dati: TUtenteVero); end; implementation end.';
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertTrue(Problem, Pos('la classe «TUtenteVero» del parametro «Dati» non deriva da TPspRequestData', Problem) >= 0);
+  Source.Text := 'unit giusto; interface type TDatiBase = class(TPspRequestData) end; TDatiUtente = class(TDatiBase) end; TCtlGiusto = class(TPspController) published procedure Salva(Dati: TDatiUtente); end; implementation end.';
+  AssertTrue(Problem, PspGenerateBeans(Sources, 'x', Output, Problem));
   Source.Text := 'unit sbagliato; interface type TCtlAltro = class(TPspController) end; TCtlSbagliato = class(TPspController) published procedure Scheda(Altro: TCtlAltro); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertTrue(Problem, Pos('il tipo «TCtlAltro» del parametro «Altro» non è ammesso', Problem) >= 0);

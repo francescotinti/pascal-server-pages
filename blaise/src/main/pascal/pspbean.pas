@@ -240,6 +240,14 @@ type
 
   TPspInterceptorClass = class of TPspInterceptor;
 
+  { I dati di una richiesta come oggetto: la base delle classi che un'azione può avere come
+    argomento (solo su Blaise). Derivare da qui è dichiarare che ogni proprietà published
+    scrivibile può essere decisa da chi invia la richiesta, anche se il modulo non la mostra:
+    ci vanno solo quei campi, mai il modello che si salva nella base di dati. Il generatore
+    rifiuta come argomento una classe che non deriva da questa. }
+  TPspRequestData = class(TPspBean)
+  end;
+
   { Per che cosa il dispatcher chiama la classe degli errori del sito. }
   TPspErrorCase = (pecNone, pecMissing, pecNotAllowed, pecPageFailed);
 
