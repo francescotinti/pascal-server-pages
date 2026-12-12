@@ -16,7 +16,7 @@ uses
   admincategoriecontroller, adminregistrocontroller, adminutenticontroller,
   homecontroller, categoriacontroller, prodottocontroller, carrellocontroller,
   carrelloapicontroller, checkoutcontroller, confermacontroller, graziecontroller,
-  fotocontroller, sitemapcontroller, nontrovatacontroller;
+  fotocontroller, sitemapcontroller, gestoreerrori;
 
 { Il nome è quello con cui le viste trovano l'oggetto; la classe si indica per nome (il suo
   collegamento lo scrive il generatore, in officinabeans). Le classi che altri oggetti
@@ -50,6 +50,8 @@ procedure RegisterControllers;
 begin
   { attorno a ogni controller: prepara la testata per la vista scelta }
   PspBeans().AddInterceptor(TTestataInterceptor);
+  { errori dei controller e indirizzi che non ci sono, per tutto il sito, in una classe sola }
+  PspBeans().SetErrorHandler(TGestoreErrori);
   { solo sotto /admin: chi non è entrato va alla pagina d'accesso; il ruolo lo guarda poi
     TAdminController, da cui derivano i controller di quell'area }
   PspBeans().AddInterceptorFor('/admin', TAdminGuard);
@@ -85,8 +87,6 @@ begin
   PspBeans().AddController('/admin/utenti', TAdminUtentiController);
   PspBeans().AddController('/admin/utenti/{id}', TAdminUtenteController);
   PspBeans().AddController('/admin/profilo', TAdminProfiloController);
-  PspBeans().AddAction('GET', '/{cat}/{slug}', 'TProdottoController', 'PerIndirizzo');
-  PspBeans().AddController('/{altro}', TNonTrovataController);
-end;
+  PspBeans().AddAction('GET', '/{cat}/{slug}', 'TProdottoController', 'PerIndirizzo');end;
 
 end.

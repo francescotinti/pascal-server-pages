@@ -2,6 +2,20 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Errori e 404 in un punto solo (solo Blaise, tappa 4 di 4)
+
+- `PspBeans().SetErrorHandler(TClasse)`, con `TPspErrorHandler` che deriva da `TPspController` (così ha
+  `Bean`, `View`, `Status`): `Missing` per l'indirizzo che nessuno prende, `Failed(Controller, E)` per
+  l'eccezione che `OnError` non ha gestito.
+- Il 404: il dispatcher ha una voce in più (`MissingEntry`) che il server esegue come un controller, quindi
+  con gli intercettori; lo stato 404 lo mette il dispatcher. Nomi: nel piano era `NotFound`, ma
+  `TPspController` ha già una `NotFound` (mette lo stato): `Missing`.
+- Officina: `gestoreerrori.pas`; tolti `TNonTrovataController`, l'indirizzo `/{altro}` e
+  `TOfficinaController.OnError`. `/a/b/c` prima dava il 404 nudo del server, ora la pagina del sito.
+- Non provato dal vivo: il 503 dell'officina per un errore della base (non c'era nemmeno prima una
+  verifica in `prova.sh`); il meccanismo è nei test (`ErrorsAndNotFoundInOnePlace`).
+- 200 test; `prova.sh` dell'officina a 186. Il piano del dispatcher è chiuso.
+
 ## 2026-12-12 — Argomenti legati alla richiesta (solo Blaise, tappa 3 di 4)
 
 - I parametri di un'azione li riempie il motore, per nome: `procedure Scheda(Id: Int; Foto: Int)`. Il generatore

@@ -7,7 +7,8 @@
       crea        NewController un controller nuovo per la richiesta
       attorno     Applies      quali intercettori valgono a quell'indirizzo; Before, poi After
       invoca      Invoke       Controller.Handle (che chiama l'azione, o smista su Get e Post)
-      errore      Failed       Controller.OnError
+      errore      Failed       Controller.OnError, poi la classe degli errori del sito
+      non c'è     MissingEntry nessun indirizzo corrisponde: la classe degli errori del sito
 
   Del dispatcher ce n'è uno per motore, usato da tutte le richieste insieme: nei suoi campi non
   va nulla di una richiesta. Solo su Blaise: la versione per Free Pascal non ce l'ha. }
@@ -38,13 +39,16 @@ type
   TPspDispatcher = class
   private
     FRoutes: TList<TPspControllerRoute>;
+    { la voce per «nessun indirizzo corrisponde»: nil se il sito non ha una classe degli errori }
+    FMissing: TPspControllerEntry;
   protected
     function NewController(Handler: TPspControllerEntry; Context: TPspBeanContext): TPspController; virtual;
     { Vero se quell'intercettore gira per una richiesta a Path: quelli legati a un indirizzo solo
       lì e sotto. }
     function Applies(Interceptor: TPspInterceptorEntry; const Path: string): Boolean; virtual;
     procedure Invoke(Controller: TPspController; Context: TPspBeanContext); virtual;
-    { Un'eccezione di Invoke. Vero = gestita: la risposta è quella preparata qui. }
+    { Un'eccezione di Invoke. Vero = gestita: la risposta è quella preparata qui. Di suo chiede
+      prima al controller (OnError), poi alla classe degli errori del sito (Failed), se c'è. }
     function Failed(Controller: TPspController; Context: TPspBeanContext; E: Exception): Boolean; virtual;
   public
     { Legge i controller registrati: un modello sbagliato ferma il server all'avvio. }
@@ -54,6 +58,11 @@ type
       primo registrato che corrisponde: se ha azioni ma nessuna per quel metodo il risultato è nil
       e Allowed elenca i metodi che ha («GET, HEAD, POST»), per un 405. }
     function Find(const Method, RawPath: string; Params: TPspPairs; out Allowed: string): TPspControllerEntry; virtual;
+    { Che cosa eseguire quando a un indirizzo non c'è nulla: una voce che Dispatch tratta come le
+      altre (intercettori compresi) e che porta a TPspErrorHandler.Missing, con lo stato già 404.
+      nil se il sito non ha consegnato una classe degli errori (PspBeans().SetErrorHandler): allora
+      il 404 è quello del server. }
+    function MissingEntry: TPspControllerEntry; virtual;
     { Vero se un controller ha già quel modello: global.psp non lo può ridefinire. }
     function HasPattern(const Pattern: string): Boolean;
     { Esegue il controller con i suoi intercettori: Before nell'ordine di registrazione (il primo
@@ -228,6 +237,18 @@ begin
     Route.Pattern := PspNewPattern(Route.Handler.Pattern, True);
     FRoutes.Add(Route);
   end;
+  FMissing := nil;
+  if PspBeans().HasErrorHandler() then
+  begin
+    FMissing := TPspControllerEntry.Create();
+    FMissing.Pattern := '';
+    FMissing.IsMissing := True;
+  end;
+end;
+
+function TPspDispatcher.MissingEntry: TPspControllerEntry;
+begin
+  Result := FMissing;
 end;
 
 function TPspDispatcher.Find(const Method, RawPath: string; Params: TPspPairs; out Allowed: string): TPspControllerEntry;
@@ -281,7 +302,13 @@ end;
 
 function TPspDispatcher.NewController(Handler: TPspControllerEntry; Context: TPspBeanContext): TPspController;
 begin
-  if Handler.Actions <> nil then
+  if Handler.IsMissing then
+  begin
+    Result := PspBeans().NewErrorHandler();
+    { lo stato è già quello giusto: alla classe del sito resta da scegliere la vista }
+    Context.SetStatus(404, 'Not Found');
+  end
+  else if Handler.Actions <> nil then
   begin
     Result := Handler.Actions.NewController();
     Result.BindAction(Handler.Actions, Handler.Action, Handler.Pattern);
@@ -303,8 +330,15 @@ begin
 end;
 
 function TPspDispatcher.Failed(Controller: TPspController; Context: TPspBeanContext; E: Exception): Boolean;
+var
+  Central: TPspErrorHandler;
 begin
   Result := Controller.OnError(E);
+  if Result or not PspBeans().HasErrorHandler() then
+    Exit;
+  Central := PspBeans().NewErrorHandler();
+  Central.Context := Context;
+  Result := Central.Failed(Controller, E);
 end;
 
 procedure TPspDispatcher.Dispatch(Handler: TPspControllerEntry; Context: TPspBeanContext; const Path: string);

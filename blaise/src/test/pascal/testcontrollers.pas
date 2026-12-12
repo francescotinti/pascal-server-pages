@@ -96,6 +96,14 @@ type
     procedure Handle; override;
   end;
 
+  { errori e 404 di tutto il sito; l'errore lo gestisce solo se la richiesta lo chiede, così
+    le altre prove vedono il comportamento senza }
+  TErroriDiProva = class(TPspErrorHandler)
+  public
+    procedure Missing; override;
+    function Failed(Controller: TPspController; E: Exception): Boolean; override;
+  end;
+
   { un dispatcher del sito: scrive il nome del controller prima di invocarlo, e a un'eccezione
     che il controller non gestisce risponde lui }
   TDispatcherDiProva = class(TPspDispatcher)
@@ -564,6 +572,8 @@ end;
 
 procedure TCtlAzioni.Scheda(Id: Int);
 begin
+  if Id = 13 then
+    raise Exception.Create('azione rotta');
   Write('scheda ' + IntToStr(Id) + ' (' + ActionName() + ')');
 end;
 
@@ -606,6 +616,26 @@ begin
     inherited Handle();
 end;
 
+procedure TErroriDiProva.Missing;
+begin
+  if QueryString('vista') = 'si' then
+  begin
+    TArticolo(Bean('ArticoloDiProva')).Nome := 'non trovata';
+    View('mostra');
+  end
+  else
+    Write('qui non c''è nulla: ' + ServerVariable('REQUEST_METHOD'));
+end;
+
+function TErroriDiProva.Failed(Controller: TPspController; E: Exception): Boolean;
+begin
+  Result := QueryString('centrale') = 'si';
+  if not Result then
+    Exit;
+  Status(503, 'Service Unavailable');
+  Write('centrale: ' + Controller.ClassName + ': ' + E.Message);
+end;
+
 procedure TDispatcherDiProva.Invoke(Controller: TPspController; Context: TPspBeanContext);
 begin
   Context.Emit('[' + Controller.ClassName + ']');
@@ -627,6 +657,7 @@ begin
   PspBeans().Add('ArticoloDiProva', 'TArticolo');
   PspBeans().Add('ModuloDiProva', 'TPspForm');
   PspBeans().Add('TabellaDiProva', 'TPspTable');
+  PspBeans().SetErrorHandler(TErroriDiProva);
   PspBeans().AddInterceptor(TGuardiaProva);
   PspBeans().AddInterceptorFor('/zona', TGuardiaZona);
   PspBeans().AddController('/ctl/{azione}', TCtlProva);

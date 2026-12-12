@@ -31,6 +31,7 @@ type
     function Reference: string;
     function MainFile(const Name: string): string;
     function Refused(const Method, Pattern, TypeName, Action: string): string;
+    function Missing(const Method, Path, Query: string): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -45,6 +46,7 @@ type
     procedure ActionsOfAController;
     procedure ArgumentsOfAnAction;
     procedure ActionsAreRegisteredByName;
+    procedure ErrorsAndNotFoundInOnePlace;
     procedure TheActionBindingIsCurrent;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
@@ -455,6 +457,72 @@ begin
   Source.Text := 'unit sbagliato; interface type TCtlSolito = class(TPspController) protected procedure Get; override; end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertEquals('nessuna classe che derivi da TPspBean nella parte interface delle unità date', Problem);
+end;
+
+{ Come fa il server quando a un indirizzo non c'è nulla: la voce del dispatcher per il 404. }
+function TControllerTests.Missing(const Method, Path, Query: string): string;
+var
+  Request: TPspPageRequest;
+  Entry: TPspControllerEntry;
+begin
+  Request := TPspPageRequest.Create();
+  Request.Method := Method;
+  Request.Path := Path;
+  Request.QueryString := Query;
+  PspParsePairs(Query, Request.Query);
+  Entry := FEngine.Dispatcher.MissingEntry();
+  AssertTrue('il sito di prova ha una classe degli errori', Entry <> nil);
+  FResponse := TPspPageResponse.Create();
+  FEngine.RenderController(Entry, Request, FResponse);
+  Result := FResponse.Body;
+end;
+
+{ La classe degli errori del sito (SetErrorHandler): i 404 e le eccezioni dei controller. }
+procedure TControllerTests.ErrorsAndNotFoundInOnePlace;
+var
+  Params: TPspPairs;
+  Allowed, Message: string;
+  Registry: TPspBeanRegistry;
+begin
+  { nessun controller a quell'indirizzo, a qualunque profondità: risponde lei, con lo stato già 404 }
+  Params := TPspPairs.Create();
+  AssertTrue(FEngine.FindController('GET', '/nessuno/qui/sotto', Params, Allowed) = nil);
+  AssertEquals('', Allowed);
+  AssertEquals('qui non c''è nulla: GET', Missing('GET', '/nessuno/qui/sotto', ''));
+  AssertEquals(404, FResponse.StatusCode);
+  AssertEquals('Not Found', FResponse.StatusText);
+  AssertEquals('qui non c''è nulla: POST', Missing('POST', '/nessuno', ''));
+  AssertEquals(404, FResponse.StatusCode);
+  { con una vista e con gli intercettori attorno, come un controller }
+  AssertEquals('[prima][dopo: vista si]testa:[non trovata] ', Missing('GET', '/nessuno', 'vista=si&guardia=dopo'));
+  AssertEquals(404, FResponse.StatusCode);
+  AssertEquals('fermato', Missing('GET', '/nessuno', 'guardia=ferma'));
+  AssertEquals(403, FResponse.StatusCode);
+  Missing('GET', '/zona/qui/sotto', '');
+  AssertEquals('si', HeaderOf('X-Zona'));
+  { un'eccezione di un controller: prima il suo OnError, poi lei; se nemmeno lei, 500 come sempre }
+  AssertEquals('TCtlProva: errore di esecuzione: guasto del controller', ErrorOf('/ctl/errore', ''));
+  AssertEquals('centrale: TCtlProva: guasto del controller', Get('/ctl/errore', 'centrale=si'));
+  AssertEquals(503, FResponse.StatusCode);
+  AssertEquals('gestito: previsto', Get('/ctl/gestito', 'centrale=si'));
+  AssertEquals(500, FResponse.StatusCode);
+  { gli After girano anche dopo un errore gestito da lei }
+  AssertEquals('[prima]centrale: TCtlProva: guasto del controller[dopo: vista no]', Get('/ctl/errore', 'centrale=si&guardia=dopo'));
+  { anche un'azione }
+  AssertEquals('centrale: TCtlAzioni: azione rotta', Get('/azioni/13', 'centrale=si'));
+  { una sola per sito }
+  Registry := TPspBeanRegistry.Create();
+  AssertTrue(not Registry.HasErrorHandler());
+  Registry.SetErrorHandler(TErroriDiProva);
+  AssertTrue(Registry.HasErrorHandler());
+  Message := '';
+  try
+    Registry.SetErrorHandler(TErroriDiProva);
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('PspBeans.SetErrorHandler: la classe degli errori del sito è già stata scelta', Message);
 end;
 
 { Un sito consegna la sua classe di dispatcher: vale per i motori creati dopo. }

@@ -8,7 +8,7 @@ uses
   SysUtils, pspbean, sitomodel, categoriadao, prodottodao, carrellodao, spedizionedao, ordinedao, fotodao, registrodao;
 
 type
-  { Ciò che fanno tutti: DAO, titolo e vista, errori della base. }
+  { Ciò che fanno tutti: DAO, titolo e vista. }
   TOfficinaController = class(TPspController)
   private
     FCategorie: TCategoriaDao;
@@ -50,8 +50,6 @@ type
     { Un argomento di un'azione che non ha la forma del suo tipo (/admin/categorie/abc, ?foto=x):
       per il visitatore è un indirizzo che non c'è, con la pagina del sito. }
     procedure BadRequest(const Detail: string); override;
-  public
-    function OnError(E: Exception): Boolean; override;
   end;
 
 implementation
@@ -139,18 +137,7 @@ begin
   View(Vista);
 end;
 
-{ Un errore della base di dati, in qualunque controller: una pagina garbata e 503, invece
-  dell'errore 500 del server. Il dettaglio va nel registro, non al visitatore. In sviluppo
-  (--dev) no: chi sta scrivendo un DAO deve vedere l'errore della sua query nel browser. }
-function TOfficinaController.OnError(E: Exception): Boolean;
-begin
-  Result := (not DevMode()) and ((E is EPspDataError) or (E is EPspDbError) or (E is ESqlite));
-  if not Result then
-    Exit;
-  WriteLn(StdErr, Self.ClassName + ': ' + E.Message);
-  Status(503, 'Service Unavailable');
-  Mostra('Riprova fra poco', 'errore');
-end;
+{ Gli errori della base di dati non si gestiscono qui: li prende TGestoreErrori, per tutti. }
 
 procedure TOfficinaController.BadRequest(const Detail: string);
 begin

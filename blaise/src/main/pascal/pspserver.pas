@@ -285,8 +285,15 @@ begin
     end
     else if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
       ServePage(Full, Request, Response, Params, nil, Problem)
-    else if not ErrorPage(404, '', Request, Response) then
-      SendError(Response, 404, '404 Pagina non trovata', Request.RawPath);
+    else
+    begin
+      { nulla a quell'indirizzo: la classe degli errori del sito, se c'è, con i suoi intercettori }
+      Controller := FEngine.Dispatcher.MissingEntry();
+      if Controller <> nil then
+        ServePage('', Request, Response, nil, Controller, Problem)
+      else if not ErrorPage(404, '', Request, Response) then
+        SendError(Response, 404, '404 Pagina non trovata', Request.RawPath);
+    end;
   end;
 end;
 

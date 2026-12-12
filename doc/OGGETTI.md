@@ -249,7 +249,8 @@ Chi trova il controller di un indirizzo e lo esegue è una classe a sé, `TPspDi
 | crea | `NewController(Handler, Context)` | un controller nuovo per la richiesta |
 | attorno | `Applies(Interceptor, Path)` | gli intercettori di quell'indirizzo: `Before`, poi `After` al contrario |
 | invoca | `Invoke(Controller, Context)` | `Controller.Handle()` |
-| errore | `Failed(Controller, Context, E)` | `Controller.OnError(E)` |
+| errore | `Failed(Controller, Context, E)` | `Controller.OnError(E)`, poi la classe degli errori del sito |
+| non c'è | `MissingEntry` | nessun indirizzo corrisponde: la classe degli errori del sito, se c'è |
 
 Un sito che vuole cambiarne uno deriva la classe e la consegna prima di avviare il server:
 
@@ -321,6 +322,34 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
 
 Nell'officina: `TProdottoController` (`PerIndirizzo`, `PerNumero`), `TAdminOrdiniController`,
 `TAdminCategorieController`; gli altri controller sono rimasti con `Get` e `Post`.
+
+#### Errori e 404 in un punto solo (solo su Blaise)
+
+Una classe per tutto il sito, il `@ControllerAdvice` di Spring:
+
+    type
+      TGestoreErrori = class(TPspErrorHandler)
+      public
+        procedure Missing; override;
+        function Failed(Controller: TPspController; E: Exception): Boolean; override;
+      end;
+
+    PspBeans().SetErrorHandler(TGestoreErrori);
+
+- `Missing`: a quell'indirizzo non c'è un file, né un controller, né una pagina, **a qualunque
+  profondità** (`/a/b/c`) e con qualunque metodo. Lo stato è già 404: resta da scegliere la vista. Non
+  serve più un controller «prendi tutto» in fondo all'elenco (che prendeva solo gli indirizzi di un pezzo).
+- `Failed`: un controller ha sollevato un'eccezione che il suo `OnError` non ha gestito. `True` = la
+  risposta è quella preparata qui; `False` = errore 500 come sempre. Prima il controller, poi lei.
+- Ha gli strumenti di un controller (`Bean`, `View`, `Status`, `DevMode`…) e gli **intercettori le
+  girano attorno**: la pagina d'errore ha la testata delle altre, e sotto un indirizzo protetto passa prima
+  la guardia.
+- Una per sito. Senza, tutto resta com'era: `404.psp` della radice o il 404 del server, `OnError` e 500.
+- Non la riguardano: il 405 di un indirizzo che ha azioni ma non per quel metodo, un argomento malformato
+  (`BadRequest` del controller), un errore dentro una vista (500 del server, `500.psp`).
+
+Nell'officina: `src/controllers/gestoreerrori.pas` (404 del sito; 503 per gli errori della base di dati,
+che prima stava in `TOfficinaController.OnError`).
 
 Esempio completo: `blaise/examples/scheletro/` (il suo `build.sh`: generatore sui modelli, poi il programma);
 si prova con `SCHELETRO=~/.cache/psp/build/blaise-scheletro/scheletro examples/scheletro/prova.sh`.
@@ -565,6 +594,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | token CSRF di Spring Security, obbligatorio nei POST | `PostNeedsToken` (sì, se non si dice altro) |
 | classe `@Configuration` | l'unità di configurazione del sito (`BottegaConfig.pas`) |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), `@ModelAttribute` comuni | `TPspInterceptor` (`Before`, `After`) e `PspBeans.AddInterceptor` |
+| `@ExceptionHandler` nel controller, `@ControllerAdvice` | `OnError` del controller; su Blaise anche `TPspErrorHandler` con `PspBeans().SetErrorHandler` |
 | `@Valid`, `BindingResult`, `<form:errors>` | `TPspForm`: `Bind`, i controlli, `Valid`, `CopyTo`; nella vista `Modulo.Error('campo')` |
 | `RedirectAttributes.addFlashAttribute` | `Flash('avviso', …)` prima di `Redirect`; poi `FlashValue` o, nella pagina, `Flash('avviso')` |
 | `@ResponseBody` con Jackson | `Json(PspJsonOf(Oggetto))` |

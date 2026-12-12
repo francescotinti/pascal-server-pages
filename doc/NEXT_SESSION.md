@@ -2,14 +2,17 @@
 
 Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 
-0. **Dispatcher stile `DispatcherServlet`, solo su Blaise, nell'officina** (piano approvato il 2026-12-12; una
-   tappa, il suo commit, la CI verde, poi la successiva). Fatte la tappa 1 (`pspdispatch.pas`: dispatcher a sé
-   e sostituibile), la 2 (`AddAction`: più azioni per controller, 405 con `Allow`) e la 3 (i parametri delle
-   azioni riempiti dalla richiesta; `doc/OGGETTI.md`, «Il dispatcher» e «Più azioni per controller»).
-   Nell'officina usano le azioni prodotto, ordini e categorie; restano con `Get`/`Post` gli altri (prodotti e
-   utenti dell'area riservata sono i più grossi: da decidere con l'utente se passarli). Resta:
-   - tappa 4, errori e 404 centrali: `PspBeans().SetErrorHandler(TClasse)` con `NotFound` e `Failed(E)`, chiamata
-     dal dispatcher anche quando nessun indirizzo corrisponde; nell'officina via `TNonTrovataController` e `/{altro}`.
+0. **Dispatcher stile `DispatcherServlet`, solo su Blaise, nell'officina**: fatte tutte e quattro le tappe
+   (dispatcher a sé e sostituibile, `AddAction`, argomenti legati, `SetErrorHandler`; `doc/OGGETTI.md`, «Il
+   dispatcher» e i tre capitoli dopo). Da decidere con l'utente: passare alle azioni gli altri controller
+   dell'officina (prodotti e utenti dell'area riservata sono i più grossi; il carrello sceglie l'azione da un
+   campo del modulo, non dall'indirizzo); un oggetto intero come argomento di un'azione (`@ModelAttribute`);
+   la pagina d'errore del sito anche per il 405 e per gli errori dentro le viste. Non verificato dal vivo:
+   il 503 dell'officina per un errore della base di dati; l'officina a mano in un browser dopo questi cambi.
+   Da segnalare al plugin Active Mind: nulla (non cambia ciò che una pagina `.psp` può scrivere).
+   Una volta sola nella CI (2026-12-12, commit `89e3072`, verde rilanciando): `confronta.sh`, MySQL 8,
+   `errore-lenta.psp` dava «interrotta: 0» sul server Free Pascal e «1» su Blaise, in 25 s invece di 10
+   (la query lenta non interrotta in tempo: causa non cercata).
 
 0bis. **Classi nelle pagine, solo su Blaise**: fatte tutte e quattro le tappe (classi di base, ereditarietà,
    proprietà e visibilità, e il sito `blaise/examples/officina`; stato in `blaise/README.md`, «Classi nelle

@@ -236,6 +236,24 @@ type
 
   TPspInterceptorClass = class of TPspInterceptor;
 
+  { Errori e 404 di tutto il sito in un punto solo (solo su Blaise): la classe si consegna con
+    PspBeans().SetErrorHandler. Ha gli strumenti di un controller (Bean, View, Status…) e gli
+    intercettori le girano attorno: la pagina d'errore ha la stessa testata delle altre.
+    È il @ControllerAdvice di Spring. }
+  TPspErrorHandler = class(TPspController)
+  public
+    { Nessun file, nessun controller e nessuna pagina a quell'indirizzo, a qualunque profondità.
+      Lo stato è già 404: qui si sceglie la vista. Di suo scrive una riga di testo. }
+    procedure Missing; virtual;
+    { Un controller ha sollevato un'eccezione che il suo OnError non ha gestito. Vero = gestita:
+      la risposta è quella preparata qui. Falso (così di suo) = errore 500 come sempre. }
+    function Failed(Controller: TPspController; E: Exception): Boolean; virtual;
+    { per il dispatcher: chiama Missing }
+    procedure Handle; override;
+  end;
+
+  TPspErrorHandlerClass = class of TPspErrorHandler;
+
   TPspControllerEntry = class
   public
     Pattern: string;
@@ -244,6 +262,9 @@ type
       dell'azione e chi la sa chiamare (nil con AddController). }
     Method, Action: string;
     Actions: TPspActionSet;
+    { Vero per la voce che il dispatcher usa quando nessun indirizzo corrisponde: il «controller»
+      è la classe degli errori del sito. }
+    IsMissing: Boolean;
   end;
 
   TPspInterceptorEntry = class
@@ -292,6 +313,9 @@ type
     FControllers: TList<TPspControllerEntry>;
     FInterceptors: TList<TPspInterceptorEntry>;
     FActionSets: TList<TPspActionSet>;
+    { un riferimento a classe non può essere nil: il segno che c'è sta a parte }
+    FErrorHandler: TPspErrorHandlerClass;
+    FHasErrorHandler: Boolean;
     FSealed: Boolean;
     procedure CheckOpen(const What: string);
     procedure CheckVariableName(const Name, What: string);
@@ -318,6 +342,11 @@ type
       diversi; fra modelli diversi vince il primo registrato, e se il suo metodo non è quello della
       richiesta la risposta è 405. }
     procedure AddAction(const Method, Pattern, TypeName, Action: string);
+    { La classe che risponde ai 404 e agli errori dei controller di tutto il sito: una sola. }
+    procedure SetErrorHandler(HandlerClass: TPspErrorHandlerClass);
+    function HasErrorHandler: Boolean;
+    { Uno nuovo per la richiesta; solo se HasErrorHandler. }
+    function NewErrorHandler: TPspErrorHandler;
     { Un intercettore per tutti i controller, o solo per quelli a un indirizzo e sotto ('/admin'). }
     procedure AddInterceptor(InterceptorClass: TPspInterceptorClass);
     procedure AddInterceptorFor(const Path: string; InterceptorClass: TPspInterceptorClass);
@@ -775,6 +804,22 @@ begin
   Result := NeedContext().DevMode();
 end;
 
+procedure TPspErrorHandler.Missing;
+begin
+  NeedContext().SetContentType('text/plain; charset=utf-8');
+  NeedContext().Emit('Pagina non trovata.');
+end;
+
+function TPspErrorHandler.Failed(Controller: TPspController; E: Exception): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TPspErrorHandler.Handle;
+begin
+  Missing();
+end;
+
 function TPspInterceptor.Before(Controller: TPspController): Boolean;
 begin
   Result := True;
@@ -896,6 +941,7 @@ begin
   FControllers := TList<TPspControllerEntry>.Create();
   FInterceptors := TList<TPspInterceptorEntry>.Create();
   FActionSets := TList<TPspActionSet>.Create();
+  FHasErrorHandler := False;
   FSealed := False;
 end;
 
@@ -1001,6 +1047,27 @@ begin
   Entry.Action := Action;
   Entry.Actions := Found;
   FControllers.Add(Entry);
+end;
+
+procedure TPspBeanRegistry.SetErrorHandler(HandlerClass: TPspErrorHandlerClass);
+begin
+  CheckOpen('PspBeans.SetErrorHandler');
+  if FHasErrorHandler then
+    raise Exception.Create('PspBeans.SetErrorHandler: la classe degli errori del sito è già stata scelta');
+  FErrorHandler := HandlerClass;
+  FHasErrorHandler := True;
+end;
+
+function TPspBeanRegistry.HasErrorHandler: Boolean;
+begin
+  Result := FHasErrorHandler;
+end;
+
+function TPspBeanRegistry.NewErrorHandler: TPspErrorHandler;
+begin
+  if not FHasErrorHandler then
+    raise Exception.Create('pspbean: nessuna classe degli errori (PspBeans.SetErrorHandler)');
+  Result := FErrorHandler.Create();
 end;
 
 procedure TPspBeanRegistry.AddInterceptor(InterceptorClass: TPspInterceptorClass);

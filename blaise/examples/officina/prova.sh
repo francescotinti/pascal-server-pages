@@ -45,6 +45,8 @@ ok "categoria: ordinamento per prezzo conservato nelle pagine" 'pagina "categori
 # --- azioni (AddAction): l'indirizzo di un prodotto ha solo azioni GET
 ok "azioni: metodo che l indirizzo non ha, 405 con Allow" '[ "$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/prodotto/1")" = 405 ] && curl -s -o /dev/null -D - -X POST "$U/cucina/tagliere-in-ulivo" | tr -d "\r" | grep -q "^Allow: GET, HEAD\$"'
 ok "azioni: argomenti dalla richiesta (foto=2 sceglie la seconda foto; uno che non è un numero è una pagina che non c è)" 'pagina "cucina/tagliere-in-ulivo?foto=2" | grep -q "Tagliere" && [ "$(stato "cucina/tagliere-in-ulivo?foto=due")" = 404 ] && pagina "cucina/tagliere-in-ulivo?foto=due" | grep -q "Pagina non trovata" && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/prodotto/tagliere-in-ulivo?foto=3")" = "301 $U/cucina/tagliere-in-ulivo?foto=3" ]'
+# --- errori in un punto solo (SetErrorHandler): un indirizzo che nessuno prende, a qualunque profondità
+ok "404 centrale: pagina del sito con la testata, anche tre livelli sotto e con POST" '[ "$(stato boh)" = 404 ] && [ "$(stato a/b/c)" = 404 ] && pagina a/b/c | grep -q "Pagina non trovata" && pagina a/b/c | grep -q "categoria/cucina" && [ "$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/a/b/c")" = 404 ] && [ "$(stato _viste/home.psp)" = 404 ]'
 ok "categoria inesistente: 404 con la pagina del sito" '[ "$(stato categoria/boh)" = 404 ] && pagina categoria/boh | grep -q "Pagina non trovata"'
 P="$(pagina cucina/tagliere-in-ulivo)"
 ok "prodotto: indirizzo ufficiale" 'echo "$P" | grep -q "<h1>Tagliere in ulivo</h1>"'
