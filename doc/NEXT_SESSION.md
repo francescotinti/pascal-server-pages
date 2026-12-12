@@ -5,8 +5,8 @@ Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 0. **Dispatcher stile `DispatcherServlet`, solo su Blaise, nell'officina**: fatte tutte e quattro le tappe
    (dispatcher a sé e sostituibile, `AddAction`, argomenti legati, `SetErrorHandler`; `doc/OGGETTI.md`, «Il
    dispatcher» e i tre capitoli dopo). Secondo piano approvato (2026-12-12), tre tappe: **A fatta** (pagina del
-   sito per il 405 e per le pagine fallite: `NotAllowed`, `PageFailed`); **B da fare**: un oggetto intero come
-   argomento di un'azione (`@ModelAttribute`); **C da fare**: prodotti e utenti dell'area riservata
+   sito per il 405 e per le pagine fallite: `NotAllowed`, `PageFailed`); **B fatta**: un oggetto intero come
+   argomento di un'azione (`@ModelAttribute`, `PspActionObject`); **C da fare**: prodotti e utenti dell'area riservata
    dell'officina alle azioni (il carrello resta com'è: sceglie l'azione da un campo del modulo). L'utente ci
    sta pensando: costanti delle azioni scritte dal generatore (un nome sbagliato in `AddAction` oggi ferma
    l'avvio, non la compilazione) e argomenti obbligatori. Non verificato dal vivo:

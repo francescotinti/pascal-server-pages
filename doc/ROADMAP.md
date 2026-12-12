@@ -138,7 +138,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   (piano del 2026-12-12 in quattro tappe). Fatte la 1, il dispatcher è un pezzo a sé e sostituibile
   (`pspdispatch.pas`), la 2, più azioni per controller (`AddAction`), la 3, i parametri delle azioni riempiti dalla
   richiesta, e la 4, errori e 404 in un punto solo (`SetErrorHandler`). Secondo piano, tre tappe: ✅ A, pagina
-  del sito anche per 405 e pagine fallite; ⬜ B, un oggetto intero come argomento; ⬜ C, prodotti e utenti
+  del sito anche per 405 e pagine fallite; ✅ B, un oggetto intero come argomento; ⬜ C, prodotti e utenti
   dell'area riservata dell'officina alle azioni.
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).

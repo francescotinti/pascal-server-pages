@@ -359,6 +359,18 @@ begin
   AssertEquals('Richiesta non valida: il parametro «Solo» non è un sì o un no.', Get('/cerca/x', 'solo=true+on'));
   AssertEquals('Richiesta non valida: il parametro «Prezzo» non è un numero.', Get('/cerca/x', 'prezzo=caro'));
   AssertEquals('Richiesta non valida: il parametro «Pagina» non è un numero intero.', Get('/cerca/x', 'pagina=2a'));
+  { un oggetto intero: ogni proprietà scrivibile prende il campo col suo nome, come gli altri
+    argomenti; ciò che manca resta come l'ha lasciato il costruttore; senza write non si tocca }
+  AssertEquals('7|Ada|3|si|12.5|ospite', Get('/registra/7', 'nome=Ada&quanti=3&attivo=on&prezzo=12,5&ruolo=admin'));
+  AssertEquals('7||1|no|0|ospite', Get('/registra/7', ''));
+  AssertEquals('7|Ada|1|no|0|ospite', Get('/registra/7', 'NOME=Ada&quanti='));
+  { anche dall'indirizzo, che vince sulla query }
+  AssertEquals('7|Bruno|1|no|0|ospite', Get('/registra/7/Bruno', 'nome=Ada'));
+  { un campo malformato ferma l'azione come per gli argomenti semplici }
+  AssertEquals('Richiesta non valida: il parametro «Quanti» non è un numero intero.', Get('/registra/7', 'quanti=tre'));
+  AssertEquals('Richiesta non valida: il parametro «Quanti» non è un numero intero.', Get('/registra/7', 'quanti=3000000000'));
+  AssertEquals('Richiesta non valida: il parametro «Attivo» non è un sì o un no.', Get('/registra/7', 'attivo=forse'));
+  AssertEquals(400, FResponse.StatusCode);
   { il controller può rispondere a modo suo }
   AssertEquals('no: il parametro «Id» non è un numero intero', Get('/chiuse/x', 'chiave=si'));
   AssertEquals(422, FResponse.StatusCode);
@@ -453,7 +465,10 @@ begin
   AssertEquals('sbagliato.pas: TCtlSbagliato.Quanti: nella sezione published di un controller stanno solo le azioni, che sono procedure', Problem);
   Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Id: Int; Quando: TDateTime); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
-  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «TDateTime» del parametro «Quando» non è ammesso in un''azione (interi, Boolean, string, Float64)', Problem);
+  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «TDateTime» del parametro «Quando» non è ammesso in un''azione (interi, Boolean, string, Float64, oppure una classe che deriva da TPspBean, descritta al generatore)', Problem);
+  Source.Text := 'unit sbagliato; interface type TCtlAltro = class(TPspController) end; TCtlSbagliato = class(TPspController) published procedure Scheda(Altro: TCtlAltro); end; implementation end.';
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertTrue(Problem, Pos('il tipo «TCtlAltro» del parametro «Altro» non è ammesso', Problem) >= 0);
   Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(var Id: Int); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertTrue(Problem, Pos('i parametri passano solo per valore', Problem) >= 0);

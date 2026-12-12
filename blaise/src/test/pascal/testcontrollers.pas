@@ -76,6 +76,24 @@ type
     procedure Guasto;
   end;
 
+  { un oggetto intero come argomento di un'azione: le proprietà si riempiono dai campi }
+  TDatiDiProva = class(TPspBean)
+  private
+    FNome, FRuolo: string;
+    FQuanti: Int;
+    FAttivo: Boolean;
+    FPrezzo: Float64;
+  public
+    constructor Create; override;
+  published
+    property Nome: string read FNome write FNome;
+    property Quanti: Int read FQuanti write FQuanti;
+    property Attivo: Boolean read FAttivo write FAttivo;
+    property Prezzo: Float64 read FPrezzo write FPrezzo;
+    { senza write: la richiesta non la può riempire }
+    property Ruolo: string read FRuolo;
+  end;
+
   { azioni: più metodi published in una classe, legati agli indirizzi con AddAction }
   TCtlAzioni = class(TPspController)
   published
@@ -85,6 +103,7 @@ type
     procedure Salva(Id: Int; const Campo: string);
     procedure Togli(Id: Int);
     procedure Cerca(const Testo: string; Pagina: Int; Solo: Boolean; Prezzo: Float64);
+    procedure Registra(Id: Int; Dati: TDatiDiProva);
   end;
 
   { un controllo prima di ogni azione, come il ruolo in un'area riservata; e una risposta sua a
@@ -567,6 +586,24 @@ begin
   Guarded(@SqlSbagliato);
 end;
 
+constructor TDatiDiProva.Create;
+begin
+  inherited Create();
+  FQuanti := 1;
+  FRuolo := 'ospite';
+end;
+
+procedure TCtlAzioni.Registra(Id: Int; Dati: TDatiDiProva);
+var
+  Attivo: string;
+begin
+  Attivo := 'no';
+  if Dati.Attivo then
+    Attivo := 'si';
+  Write(IntToStr(Id) + '|' + Dati.Nome + '|' + IntToStr(Dati.Quanti) + '|' + Attivo + '|'
+    + PspFloatText(Dati.Prezzo) + '|' + Dati.Ruolo);
+end;
+
 procedure TCtlAzioni.Elenco;
 begin
   Write('elenco');
@@ -693,6 +730,8 @@ begin
   PspBeans().AddAction('GET', '/chiuse', 'TCtlAzioniChiuse', 'Elenco');
   PspBeans().AddAction('GET', '/chiuse/{id}', 'TCtlAzioniChiuse', 'Scheda');
   PspBeans().AddAction('GET', '/cerca/{testo}', 'TCtlAzioni', 'Cerca');
+  PspBeans().AddAction('GET', '/registra/{id}', 'TCtlAzioni', 'Registra');
+  PspBeans().AddAction('GET', '/registra/{id}/{nome}', 'TCtlAzioni', 'Registra');
   { dopo un modello con azioni: non lo scavalca, nemmeno per un metodo che quello non ha }
   PspBeans().AddController('/azioni/{resto}', TCtlTutto);
 end;

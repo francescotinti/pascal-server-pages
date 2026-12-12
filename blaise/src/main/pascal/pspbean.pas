@@ -420,6 +420,13 @@ function PspActionText(Controller: TPspController; const Name: string): string;
 function PspActionInteger(Controller: TPspController; const Name: string): Int64;
 function PspActionFloat(Controller: TPspController; const Name: string): Float64;
 function PspActionBoolean(Controller: TPspController; const Name: string): Boolean;
+{ Un oggetto intero come argomento (il @ModelAttribute di Spring): riempie Target, appena creato,
+  e lo restituisce. Ogni proprietà published scrivibile di tipo testo, intero, Boolean o reale
+  prende il campo che ha il suo nome, cercato come gli altri argomenti (indirizzo, modulo,
+  query; maiuscole e minuscole non contano). Se il campo manca o è vuoto la proprietà resta
+  come l'ha lasciata il costruttore; se non ha la forma del tipo: EPspBadArgument. Gli interi
+  stanno in 32 bit. Una proprietà senza write la richiesta non la tocca. }
+function PspActionObject(Controller: TPspController; Target: TPspBean): TPspBean;
 
 implementation
 
@@ -1374,6 +1381,38 @@ begin
   if not PspParseFloat(Text, Number) and not PspParseFloat(ReplaceAll(Text, ',', '.'), Number) then
     raise EPspBadArgument.Create('il parametro «' + Name + '» non è un numero');
   Result := Number;
+end;
+
+function PspActionObject(Controller: TPspController; Target: TPspBean): TPspBean;
+var
+  Properties: TList<TPspBeanProperty>;
+  Found: TPspBeanProperty;
+  Index: Int;
+  Number: Int64;
+begin
+  Result := Target;
+  Target.Context := Controller.Context;
+  Properties := PspBeanProperties(Target);
+  for Index := 0 to Properties.Count - 1 do
+  begin
+    Found := Properties[Index];
+    if not Found.Writable or (Controller.Argument(Found.Name) = '') then
+      Continue;
+    if Found.Kind = propText then
+      PspBeanSet(Target, Found.Name, PspText(Controller.Argument(Found.Name)))
+    else if Found.Kind = propInteger then
+    begin
+      Number := PspActionInteger(Controller, Found.Name);
+      { la proprietà può essere un Int: oltre i 32 bit il valore si troncherebbe in silenzio }
+      if (Number < -2147483648) or (Number > 2147483647) then
+        raise EPspBadArgument.Create('il parametro «' + Found.Name + '» non è un numero intero');
+      PspBeanSet(Target, Found.Name, PspInteger(Number));
+    end
+    else if Found.Kind = propBoolean then
+      PspBeanSet(Target, Found.Name, PspBoolean(PspActionBoolean(Controller, Found.Name)))
+    else if Found.Kind = propFloat then
+      PspBeanSet(Target, Found.Name, PspFloat(PspActionFloat(Controller, Found.Name)));
+  end;
 end;
 
 function PspActionBoolean(Controller: TPspController; const Name: string): Boolean;

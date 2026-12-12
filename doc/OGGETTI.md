@@ -309,7 +309,7 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
 |---|---|
 | Dove si cerca | nell'indirizzo, se il modello ha quel nome fra graffe; altrimenti nel modulo; altrimenti dopo il `?` |
 | Nome del campo | il nome del parametro, **senza distinguere maiuscole e minuscole** come in Pascal: `PrezzoCent` legge `prezzocent`, `PrezzoCent`, `PREZZOCENT` (il primo che c'è). Un campo col trattino non può essere un nome Pascal: si legge con `Form` |
-| Tipi | interi (`Int`, `Int64`…), `Boolean`, `string`, `Float64`; niente `var`, `out`, valori predefiniti |
+| Tipi | interi (`Int`, `Int64`…), `Boolean`, `string`, `Float64`, oppure una classe del sito (più sotto); niente `var`, `out`, valori predefiniti |
 | Manca o è vuoto | `0`, `False`, `''`: una casella non spuntata è `False`. **Nessun errore** (in Spring un `@RequestParam` che manca lo è): un campo obbligatorio si controlla nell'azione o con `TPspForm.Required` |
 | Interi | cifre, con un meno davanti, al più 18 |
 | Reali | col punto o con la virgola |
@@ -319,6 +319,34 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
 `BadRequest` si riscrive (è `protected`, `virtual`) per rispondere con una pagina del sito: nell'officina
 `TOfficinaController` la tratta come un indirizzo che non c'è (404). Un controllo che va oltre la forma
 («fra 1 e 10», «un indirizzo di posta») resta a `TPspForm` o al codice dell'azione.
+
+**Un oggetto intero come argomento.** Se il tipo di un parametro è una classe del sito che deriva da
+`TPspBean` (e la sua unità è fra quelle date al generatore), il motore ne crea una e la riempie: è il
+`@ModelAttribute` di Spring.
+
+    type
+      TDatiUtente = class(TPspBean)
+      published
+        property Nome: string read FNome write FNome;
+        property Ruolo: string read FRuolo write FRuolo;
+        property Attivo: Boolean read FAttivo write FAttivo;
+      end;
+
+    procedure Salva(Id: Int; Dati: TDatiUtente);     { POST /admin/utenti/{id} }
+
+| | |
+|---|---|
+| Che cosa si riempie | ogni proprietà `published` **scrivibile** di tipo testo, intero, `Boolean` o reale; le altre non si toccano |
+| Da quale campo | quello col nome della proprietà, cercato come gli altri argomenti (indirizzo, modulo, query; maiuscole e minuscole non contano). Il nome del parametro (`Dati`) non conta |
+| Manca o è vuoto | la proprietà resta **come l'ha lasciata il costruttore** (per una casella da spuntare il valore di partenza dev'essere `False`: una casella non spuntata non manda nulla) |
+| Non ha la forma del tipo | come sopra: `BadRequest`, l'azione non gira. Gli interi stanno in 32 bit |
+| L'oggetto | è nuovo a ogni richiesta e vive quanto l'azione; non è uno degli oggetti del sito (`Bean('…')`) |
+
+**Attenzione a che cosa si espone**: la richiesta può riempire *ogni* proprietà scrivibile, anche quelle che
+il modulo non mostra (in Spring è il «mass assignment»). Per i dati di un modulo si scrive una classe con
+solo quei campi, non si passa il modello che ha anche `Id`, `Ruolo` o `Impronta`; ciò che la richiesta non
+deve decidere si dichiara senza `write` o fuori da `published`. I controlli oltre la forma restano a
+`TPspForm` o all'azione.
 
 Nell'officina: `TProdottoController` (`PerIndirizzo`, `PerNumero`), `TAdminOrdiniController`,
 `TAdminCategorieController`; gli altri controller sono rimasti con `Get` e `Post`.
@@ -597,6 +625,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `DispatcherServlet`, `@RequestMapping("/prodotto/{id}")` | il server e `PspBeans.AddController('/prodotto/{id}', …)`; su Blaise il dispatcher è una classe sostituibile (`TPspDispatcher`, sopra) |
 | `@GetMapping`, `@PostMapping` | `Get`, `Post` del controller (un controller per indirizzo, non per metodo); su Blaise anche `AddAction('GET', indirizzo, classe, azione)`: più metodi nella stessa classe |
 | `@PathVariable`, `@RequestParam` | `QueryString('id')`, `Form('nome')`; su Blaise i parametri di un'azione, riempiti per nome (`procedure Scheda(Id: Int)`) |
+| `@ModelAttribute` su un parametro | `TPspForm.CopyTo(Oggetto)`; su Blaise un parametro il cui tipo è una classe `TPspBean` (`procedure Salva(Dati: TDatiUtente)`) |
 | `Model.addAttribute("scheda", …)` | `Bean('Scheda')`: l'oggetto esiste già, il controller lo riempie |
 | nome logico della vista e `InternalResourceViewResolver` (`/WEB-INF/views/` + nome + `.jsp`) | `View('prodotto')` e `--views=CARTELLA` (+ nome + `.psp`) |
 | `/WEB-INF`: non raggiungibile dal browser | la cartella delle viste sta fuori dalla radice |

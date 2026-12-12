@@ -50,7 +50,7 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
 - Classi dichiarate nelle pagine (`type T = class`): solo qui, per scelta dell'utente (2026-12-12). Stato in
   `blaise/README.md`, «Classi nelle pagine»; pagine di prova in `tests/pagine-classi` (le prova `blaise/prova.sh`, non `confronta.sh`).
 - Dispatcher dei controller `pspdispatch.pas` (`TPspDispatcher`, sostituibile con `PspSetDispatcher`) e più azioni per
-  controller (`PspBeans().AddAction`, metodi `published` letti dal generatore, parametri riempiti dalla richiesta; errori e 404 in una classe, `SetErrorHandler`): solo qui, per scelta dell'utente (2026-12-12); descritto in `doc/OGGETTI.md` («Il dispatcher»), si prova nell'officina.
+  controller (`PspBeans().AddAction`, metodi `published` letti dal generatore, parametri riempiti dalla richiesta, anche un oggetto intero; errori, 404, 405 e pagine fallite in una classe, `SetErrorHandler`): solo qui, per scelta dell'utente (2026-12-12); descritto in `doc/OGGETTI.md` («Il dispatcher»), si prova nell'officina.
 - Interprete `pspscript.pas`, HTTP `psphttp.pas`, dati `pspdb.pas` con `pspsqlite.pas`, `psppg.pas`, `pspmysql.pas`.
 - Oggetti del sito: `pspbean.pas` più il generatore `tools/pspbeans`. Se cambia `pspbeangen.pas` rifare
   `src/test/pascal/testbeansgen.pas` e `testactionsgen.pas` (le azioni dei controller); se cambiano anche `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`

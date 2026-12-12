@@ -2,6 +2,19 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Un oggetto intero come argomento di un'azione (solo Blaise, tappa B di 3)
+
+- `procedure Salva(Id: Int; Dati: TDatiUtente)`: se il tipo del parametro è una classe `TPspBean` nota al
+  generatore, il codice generato la crea e chiama `PspActionObject`, che riempie le proprietà `published`
+  scrivibili (testo, intero, `Boolean`, reale) dai campi col loro nome, cercati come gli altri argomenti.
+- Scelte: un campo che manca o è vuoto lascia la proprietà com'è dal costruttore (come in Spring; per gli
+  argomenti semplici invece «manca = zero»); gli interi stanno in 32 bit, perché della proprietà il motore
+  sa «intero» ma non la larghezza, e un `Int` si troncherebbe in silenzio; un controller come parametro è
+  rifiutato dal generatore.
+- Scritto in `OGGETTI.md` il rischio del «mass assignment»: una classe fatta per il modulo, non il modello.
+- Rifatta `testactionsgen.pas` (ora descrive anche `TDatiDiProva`); `testbeansgen.pas` è uguale.
+- Nessun uso nell'officina in questa tappa: arriva con la C.
+
 ## 2026-12-12 — La pagina del sito anche per il 405 e per le pagine fallite (solo Blaise, tappa A di 3)
 
 - Piano nuovo approvato dall'utente, tre tappe: A, pagina del sito per 405 ed errori nelle viste; B, un oggetto

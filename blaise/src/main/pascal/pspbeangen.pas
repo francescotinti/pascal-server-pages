@@ -853,9 +853,12 @@ begin
     for ParamIndex := 0 to Member.Params.Count - 1 do
     begin
       Member.Params[ParamIndex].Kind := KindOfType(Classes, Member.Params[ParamIndex].TypeName);
-      if (Member.Params[ParamIndex].Kind = tipoNessuno) or (Member.Params[ParamIndex].Kind = tipoOggetto) then
+      { una classe del sito arriva intera, con le proprietà riempite dai campi; un controller no }
+      if (Member.Params[ParamIndex].Kind = tipoNessuno) or ((Member.Params[ParamIndex].Kind = tipoOggetto)
+        and DescendsFromController(Classes, FindClass(Classes, Member.Params[ParamIndex].TypeName))) then
         raise EGenerate.Create(Where + 'il tipo «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
-          + Member.Params[ParamIndex].Name + '» non è ammesso in un''azione (interi, Boolean, string, Float64)');
+          + Member.Params[ParamIndex].Name + '» non è ammesso in un''azione (interi, Boolean, string, Float64, '
+          + 'oppure una classe che deriva da TPspBean, descritta al generatore)');
     end;
   end;
 end;
@@ -870,6 +873,7 @@ begin
     tipoIntero: Result := Param.TypeName + '(PspActionInteger' + Tail + ')';
     tipoBooleano: Result := 'PspActionBoolean' + Tail;
     tipoReale: Result := 'PspActionFloat' + Tail;
+    tipoOggetto: Result := Param.TypeName + '(PspActionObject(Controller, ' + Param.TypeName + '.Create()))';
   else
     Result := 'PspActionText' + Tail;
   end;
