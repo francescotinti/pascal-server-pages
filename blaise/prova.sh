@@ -146,6 +146,8 @@ ok "classi nella pagina: costruttore, metodi, oggetti in un array, lo stesso ogg
 ok "un oggetto mai creato: 500 con la riga della pagina, e il server continua" 'curl -s "$UC/errore-nil.psp" | grep -q "errore-nil.psp(2,4): errore di esecuzione: l.*oggetto è nil: va creato con tconto.Create" && [ "$(curl -s -o /dev/null -w "%{http_code}" "$UC/classi.psp")" = 200 ]'
 ok "un membro che la classe non ha: errore di compilazione con riga e colonna" 'curl -s "$UC/errore-classe.psp" | grep -q "errore-classe.psp(2,34): errore di compilazione: tconto non ha il membro «manca»"'
 ok "un oggetto della pagina non entra in sessione" 'curl -s "$UC/sessione.psp" | grep -q "sessione.psp(4,3): errore di esecuzione: un oggetto di una classe della pagina non si può dare a un oggetto del server"'
+ok "ereditarietà: virtual e override, inherited nei costruttori e nelle funzioni, is" 'curl -s "$UC/eredita.psp?lato=3" > "$DATI/eredita.txt"; grep -q "^rettangolo di area 7.00$" "$DATI/eredita.txt" && grep -q "^quadrato di area 9.00 (lato 3.0)$" "$DATI/eredita.txt" && grep -q "^cerchio di area 3.14$" "$DATI/eredita.txt" && grep -q "^totale 19.14, rettangoli 2$" "$DATI/eredita.txt"'
+ok "un metodo abstract mai ridefinito: errore di esecuzione con la riga" 'curl -s "$UC/errore-astratto.psp" | grep -q "errore-astratto.psp(3,[0-9]*): errore di esecuzione: metodo «abstract» mai ridefinito: tfigura.area"'
 if [ -r "/proc/$CLASSI/status" ]; then
   memoria_classi() { grep VmRSS "/proc/$CLASSI/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
   giri_classi() { seq "$1" | xargs -P 8 -I{} curl -s -o /dev/null "$UC/classi.psp?cliente={}"; }

@@ -1,0 +1,89 @@
+<%!
+  { Una classe che ne estende un'altra: virtual, override, abstract, inherited, is. }
+  type
+    TFigura = class
+      Nome: string;
+      constructor Create(const Come: string);
+      function Area: Double; virtual; abstract;
+      function Descrizione: string; virtual;
+    end;
+
+    TRettangolo = class(TFigura)
+      Base, Altezza: Double;
+      constructor Create(Larga, Alta: Double);
+      function Area: Double; override;
+    end;
+
+    TQuadrato = class(TRettangolo)
+      constructor Create(Lato: Double);
+      function Descrizione: string; override;
+    end;
+
+    TCerchio = class(TFigura)
+      Raggio: Double;
+      constructor Create(Quanto: Double);
+      function Area: Double; override;
+    end;
+
+  constructor TFigura.Create(const Come: string);
+  begin
+    Nome := Come;
+  end;
+
+  function TFigura.Descrizione: string;
+  begin
+    Result := Nome + ' di area ' + FormatFloat('0.00', Area);
+  end;
+
+  constructor TRettangolo.Create(Larga, Alta: Double);
+  begin
+    inherited Create('rettangolo');
+    Base := Larga;
+    Altezza := Alta;
+  end;
+
+  function TRettangolo.Area: Double;
+  begin
+    Result := Base * Altezza;
+  end;
+
+  constructor TQuadrato.Create(Lato: Double);
+  begin
+    inherited Create(Lato, Lato);
+    Nome := 'quadrato';
+  end;
+
+  function TQuadrato.Descrizione: string;
+  begin
+    Result := inherited Descrizione + ' (lato ' + FormatFloat('0.0', Base) + ')';
+  end;
+
+  constructor TCerchio.Create(Quanto: Double);
+  begin
+    inherited Create('cerchio');
+    Raggio := Quanto;
+  end;
+
+  function TCerchio.Area: Double;
+  begin
+    Result := 3.14159265 * Raggio * Raggio;
+  end;
+
+  var
+    Figure: array of TFigura;
+    Numero, Rettangoli: Integer;
+    Totale: Double;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  SetLength(Figure, 3);
+  Figure[0] := TRettangolo.Create(2, 3.5);
+  Figure[1] := TQuadrato.Create(StrToIntDef(Request.QueryString('lato'), 2));
+  Figure[2] := TCerchio.Create(1);
+  for Numero := 0 to High(Figure) do
+  begin
+    Write(Figure[Numero].Descrizione + #10);
+    Totale := Totale + Figure[Numero].Area;
+    if Figure[Numero] is TRettangolo then
+      Inc(Rettangoli);
+  end;
+%>totale <%= FormatFloat('0.00', Totale) %>, rettangoli <%= Rettangoli %>

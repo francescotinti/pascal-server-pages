@@ -3,11 +3,11 @@
 Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 
 0. **Classi nelle pagine, solo su Blaise** (piano approvato il 2026-12-12; stato in `blaise/README.md`,
-   «Classi nelle pagine»). Fatta la tappa 1 (classi di base). Restano: tappa 2 ereditarietà
-   (`class(TBase)`, `virtual`, `override`, `inherited`, `is`); tappa 3 proprietà e `private`/`public`;
+   «Classi nelle pagine»). Fatte le tappe 1 (classi di base) e 2 (ereditarietà, `virtual`,
+   `override`, `abstract`, `inherited`, `is`). Restano: tappa 3 proprietà e `private`/`public`;
    tappa 4 il sito d'esempio nuovo, copia dell'emporio riscritta con le classi, in
    `blaise/examples/` (nome proposto «officina»: **da confermare**). Fuori dal piano: oggetti delle
-   pagine in sessione, interfacce, metodi di classe, overload. Da segnalare poi al plugin Active Mind.
+   pagine in sessione, interfacce, metodi di classe, overload, `as` e conversioni di tipo. Da segnalare poi al plugin Active Mind.
 
 1. **Versione per Blaise** (`blaise/`; stato, mancanze e difetti noti in `blaise/README.md`). L'emporio
    gira senza modifiche (pagine, dati su SQLite, `global.psp`, indirizzi con parametri, posta su

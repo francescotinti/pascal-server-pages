@@ -6,7 +6,7 @@
   Che cosa capisce: sezioni var e const, procedure e funzioni (parametri per valore, const, var;
   variabili locali; Result; forward), if, while, repeat, for, case, try..except, try..finally,
   Exit, Break, Continue; interi a 64 bit, reali, stringhe, booleani, array dinamici, record
-  e classi con campi, metodi e costruttori (sezione type). Le classi ci sono solo qui: Pascal
+  e classi con campi, metodi, costruttori ed ereditarietà (sezione type). Le classi ci sono solo qui: Pascal
   Script non le ha, e una pagina che le usa non gira sulla versione per Free Pascal.
 
   Le pagine vedono il Pascal classico, non il dialetto di Blaise: stringhe contate da 1, Pos dà 0
@@ -99,6 +99,9 @@ type
     MethodNames: TList<String>;
     MethodRoutines: TList<Int>;
     Complete: Boolean;
+    { la classe estesa, nil se non ce n'è: campi e metodi della base stanno in testa agli
+      elenchi, alle stesse posizioni, e un metodo ridefinito (override) prende il posto del suo }
+    Parent: TPspType;
   end;
 
   TPspArray = class
@@ -124,7 +127,7 @@ type
   TPspNodeKind = (nkConst, nkGlobal, nkLocal, nkIndex, nkField, nkUnary, nkBinary, nkCallRoutine,
     nkCallBuiltin, nkHostCall, nkHostFunction, nkHostObject, nkBlock, nkAssign, nkIf, nkWhile, nkRepeat, nkFor,
     nkCase, nkCaseArm, nkRange, nkTryExcept, nkTryFinally, nkExit, nkBreak, nkContinue,
-    nkCallStatement, nkEmpty, nkMember, nkCallMethod, nkNew);
+    nkCallStatement, nkEmpty, nkMember, nkCallMethod, nkNew, nkCallInherited, nkIs);
 
   TPspOperation = (opAdd, opSubtract, opMultiply, opDivide, opIntDivide, opModulo, opAnd, opOr,
     opXor, opShiftLeft, opShiftRight, opEqual, opNotEqual, opLess, opLessEqual, opGreater,
@@ -157,7 +160,7 @@ type
     Body: TPspNode;
     Row, Col: Int;
     { Un metodo di una classe della pagina: la casella 1 è Self e conta fra i parametri. }
-    IsMethod, IsConstructor: Boolean;
+    IsMethod, IsConstructor, IsVirtual, IsAbstract: Boolean;
     OwnerClass: TPspType;
   end;
 
@@ -672,6 +675,42 @@ begin
   end;
 end;
 
+{ Candidate è Wanted oppure una classe che la estende, anche di più gradini. }
+function DescendsFrom(Candidate, Wanted: TPspType): Boolean;
+begin
+  Result := False;
+  while Candidate <> nil do
+  begin
+    if Candidate = Wanted then
+      Exit(True);
+    Candidate := Candidate.Parent;
+  end;
+end;
+
+{ Stessi parametri e stesso risultato, Self a parte: ciò che «override» chiede. }
+function SameSignature(Left, Right: TPspRoutine): Boolean;
+var
+  Index: Int;
+begin
+  Result := (Left.HasResult = Right.HasResult) and (Left.ParamCount = Right.ParamCount)
+    and SameType(Left.SlotTypes[0], Right.SlotTypes[0]);
+  if Result then
+    for Index := 2 to Left.ParamCount do
+      if not SameType(Left.SlotTypes[Index], Right.SlotTypes[Index])
+        or (Left.ByReference[Index - 1] <> Right.ByReference[Index - 1]) then
+        Result := False;
+end;
+
+function HasName(Names: TList<String>; const Name: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := False;
+  for Index := 0 to Names.Count - 1 do
+    if Names[Index] = Name then
+      Result := True;
+end;
+
 { ------------------------------------------------------------------ ospite }
 
 function TPspHostObject.Identity: TObject;
@@ -841,6 +880,8 @@ type
     { la classe del metodo che si sta leggendo, nil fuori da un metodo }
     FClass: TPspType;
     FClasses: TList<TPspType>;
+    { i membri dichiarati dalla classe che si sta leggendo, senza quelli presi dalla base }
+    FOwnMembers: TList<String>;
     FNesting, FLoopDepth: Int;
     procedure Fail(Row, Col: Int; const Msg: string);
     procedure FailHere(const Msg: string);
@@ -868,6 +909,7 @@ type
     procedure ParseSignature(Routine: TPspRoutine; IsFunction: Boolean; OwnerClass: TPspType; Row, Col: Int);
     procedure ParseRoutine;
     function MemberAccess(Holder: TPspNode; const Member: string; Row, Col: Int): TPspNode;
+    function ParseInherited(AsStatement: Boolean): TPspNode;
     procedure ParseArguments(Node: TPspNode);
     function IsAssignable(Node: TPspNode): Boolean;
     function ParseDesignator(AsStatement: Boolean): TPspNode;
@@ -893,7 +935,7 @@ begin
     'finally', 'for', 'function', 'if', 'mod', 'not', 'of', 'or', 'procedure', 'repeat', 'shl',
     'shr', 'then', 'to', 'try', 'type', 'until', 'var', 'while', 'xor', 'forward', 'exit',
     'break', 'continue', 'true', 'false', 'on', 'raise', 'with', 'in', 'record', 'out', 'nil',
-    'class', 'constructor', 'destructor', 'inherited':
+    'class', 'constructor', 'destructor', 'inherited', 'is':
       Result := True;
   else
     Result := False;
@@ -920,6 +962,7 @@ begin
   FRoutineName := '';
   FClass := nil;
   FClasses := TList<TPspType>.Create();
+  FOwnMembers := TList<String>.Create();
   FNesting := 0;
   FLoopDepth := 0;
 end;
@@ -1391,9 +1434,10 @@ end;
   l'intestazione: il corpo si scrive dopo, con «procedure Nome.Metodo». }
 procedure TCompiler.ParseClass(const Name: string; Row, Col: Int);
 var
-  Declared, FieldType: TPspType;
+  Declared, FieldType, BaseClass: TPspType;
   Names: TList<String>;
-  Index: Int;
+  BaseName: string;
+  Index, BaseRow, BaseCol: Int;
 begin
   Advance();
   Declared := nil;
@@ -1416,6 +1460,7 @@ begin
     Declared.MethodNames := TList<String>.Create();
     Declared.MethodRoutines := TList<Int>.Create();
     Declared.Complete := False;
+    Declared.Parent := nil;
     FTypes.Add(Name, Declared);
     FClasses.Add(Declared);
   end;
@@ -1424,8 +1469,41 @@ begin
     Advance();
     Exit;
   end;
+  FOwnMembers := TList<String>.Create();
   if IsSymbol('(') then
-    FailHere('una classe che ne estende un''altra non c''è ancora in questa versione');
+  begin
+    { class(Base): campi e metodi della base passano alla nuova classe, alle stesse posizioni }
+    Advance();
+    BaseRow := FToken.Row;
+    BaseCol := FToken.Col;
+    BaseName := TakeName('il nome della classe da estendere');
+    BaseClass := nil;
+    if not FTypes.TryGetValue(BaseName, BaseClass) then
+      BaseClass := nil;
+    if (BaseClass = nil) or (BaseClass.Kind <> tyClass) then
+      Fail(BaseRow, BaseCol, BaseName + ' non è una classe');
+    if not BaseClass.Complete then
+      Fail(BaseRow, BaseCol, 'la classe ' + BaseName + ' non è ancora dichiarata per intero');
+    ExpectSymbol(')');
+    Declared.Parent := BaseClass;
+    for Index := 0 to BaseClass.FieldNames.Count - 1 do
+    begin
+      Declared.FieldNames.Add(BaseClass.FieldNames[Index]);
+      Declared.FieldTypes.Add(BaseClass.FieldTypes[Index]);
+    end;
+    for Index := 0 to BaseClass.MethodNames.Count - 1 do
+    begin
+      Declared.MethodNames.Add(BaseClass.MethodNames[Index]);
+      Declared.MethodRoutines.Add(BaseClass.MethodRoutines[Index]);
+    end;
+    if IsSymbol(';') then
+    begin
+      { «T = class(Base);»: uguale alla base, con un altro nome }
+      Advance();
+      Declared.Complete := True;
+      Exit;
+    end;
+  end;
   while not IsWord('end') do
   begin
     if IsWord('procedure') or IsWord('function') or IsWord('constructor') then
@@ -1449,6 +1527,7 @@ begin
       begin
         if (ClassFieldIndex(Declared, Names[Index]) >= 0) or (ClassMethodIndex(Declared, Names[Index]) >= 0) then
           FailHere('membro doppio: ' + Names[Index]);
+        FOwnMembers.Add(Names[Index]);
         Declared.FieldNames.Add(Names[Index]);
         Declared.FieldTypes.Add(FieldType);
       end;
@@ -1463,12 +1542,15 @@ begin
   Declared.Complete := True;
 end;
 
+{ L'intestazione di un metodo dentro la classe, con «virtual;», «override;» e «abstract;». Un
+  metodo con il nome di uno della base lo nasconde (vale il tipo della variabile); con
+  «override» ne prende il posto, e allora vale la classe dell'oggetto. }
 procedure TCompiler.ParseMethodDeclaration(OwnerClass: TPspType);
 var
-  IsFunction, IsConstructor: Boolean;
+  IsFunction, IsConstructor, IsOverride: Boolean;
   Name: string;
-  Row, Col: Int;
-  Routine: TPspRoutine;
+  Row, Col, InheritedIndex, NewIndex: Int;
+  Routine, BaseRoutine: TPspRoutine;
 begin
   IsFunction := IsWord('function');
   IsConstructor := IsWord('constructor');
@@ -1476,7 +1558,8 @@ begin
   Row := FToken.Row;
   Col := FToken.Col;
   Name := TakeName('il nome di un metodo');
-  if (ClassFieldIndex(OwnerClass, Name) >= 0) or (ClassMethodIndex(OwnerClass, Name) >= 0) then
+  InheritedIndex := ClassMethodIndex(OwnerClass, Name);
+  if (ClassFieldIndex(OwnerClass, Name) >= 0) or HasName(FOwnMembers, Name) then
     Fail(Row, Col, 'membro doppio: ' + Name);
   Routine := TPspRoutine.Create();
   Routine.Name := OwnerClass.Title + '.' + Name;
@@ -1486,12 +1569,47 @@ begin
   Routine.IsMethod := True;
   Routine.IsConstructor := IsConstructor;
   Routine.OwnerClass := OwnerClass;
+  Routine.IsVirtual := False;
+  Routine.IsAbstract := False;
   ParseSignature(Routine, IsFunction, OwnerClass, Row, Col);
   FLocalSymbols := nil;
   FRoutine := nil;
-  OwnerClass.MethodNames.Add(Name);
-  OwnerClass.MethodRoutines.Add(FCode.Routines.Count);
+  IsOverride := False;
+  while IsWord('virtual') or IsWord('override') or IsWord('abstract') do
+  begin
+    if IsConstructor then
+      FailHere('un costruttore non può essere «' + FToken.Text + '»');
+    if IsWord('virtual') then
+      Routine.IsVirtual := True
+    else if IsWord('override') then
+      IsOverride := True
+    else
+      Routine.IsAbstract := True;
+    Advance();
+    ExpectSymbol(';');
+  end;
+  if Routine.IsAbstract and not (Routine.IsVirtual or IsOverride) then
+    Fail(Row, Col, 'un metodo «abstract» dev''essere anche «virtual»');
+  FOwnMembers.Add(Name);
+  NewIndex := FCode.Routines.Count;
   FCode.Routines.Add(Routine);
+  if IsOverride then
+  begin
+    if InheritedIndex < 0 then
+      Fail(Row, Col, 'niente da ridefinire: la classe base non ha il metodo «' + Name + '»');
+    BaseRoutine := FCode.Routines[OwnerClass.MethodRoutines[InheritedIndex]];
+    if BaseRoutine.IsConstructor or not BaseRoutine.IsVirtual then
+      Fail(Row, Col, Name + ' non è «virtual» nella classe base');
+    if not SameSignature(BaseRoutine, Routine) then
+      Fail(Row, Col, 'l''intestazione di ' + Routine.Name + ' è diversa da quella del metodo che ridefinisce');
+    Routine.IsVirtual := True;
+    OwnerClass.MethodRoutines[InheritedIndex] := NewIndex;
+  end
+  else
+  begin
+    OwnerClass.MethodNames.Add(Name);
+    OwnerClass.MethodRoutines.Add(NewIndex);
+  end;
 end;
 
 procedure TCompiler.ParseVarSection;
@@ -1670,6 +1788,8 @@ begin
       Fail(Row, Col, Name + ' non dichiara il metodo «' + MethodName + '»');
     if Routine.Body <> nil then
       Fail(Row, Col, 'metodo già scritto: ' + Routine.Name);
+    if Routine.IsAbstract then
+      Fail(Row, Col, Routine.Name + ' è «abstract»: non ha un corpo');
     if (IsConstructor <> Routine.IsConstructor) or (IsFunction <> Routine.HasResult) then
       Fail(Row, Col, 'l''intestazione di ' + Routine.Name + ' è diversa da quella dichiarata nella classe');
     DeclaredTypes := Routine.SlotTypes;
@@ -1697,6 +1817,8 @@ begin
     Routine.Name := Name;
     Routine.IsMethod := False;
     Routine.IsConstructor := False;
+    Routine.IsVirtual := False;
+    Routine.IsAbstract := False;
     Routine.OwnerClass := nil;
   end;
   Routine.Row := Row;
@@ -1840,6 +1962,88 @@ begin
     if Routine.ByReference[Index + 1] and not IsAssignable(Result.Items[Index]) then
       Fail(Result.Items[Index].Row, Result.Items[Index].Col, Member + ': l''argomento '
         + IntToStr(Index + 1) + ' dev''essere una variabile');
+end;
+
+{ «inherited Metodo(…)» chiama il metodo della classe base sullo stesso oggetto; «inherited» da
+  solo chiama quello con il nome del metodo in corso e gli stessi argomenti. Come in Delphi, se
+  la base non ha quel metodo «inherited» da solo (o «inherited Create») non fa nulla. In
+  nkCallInherited Slot è la procedura (-1: nulla da chiamare). }
+function TCompiler.ParseInherited(AsStatement: Boolean): TPspNode;
+var
+  Row, Col, Index, MethodIndex: Int;
+  Name: string;
+  Bare: Boolean;
+  Routine: TPspRoutine;
+  SelfNode, Passed: TPspNode;
+begin
+  Row := FToken.Row;
+  Col := FToken.Col;
+  Advance();
+  if FClass = nil then
+    Fail(Row, Col, '«inherited» vale solo dentro un metodo');
+  Bare := not ((FToken.Kind = tokIdentifier) and not IsReserved(FToken.Text));
+  if Bare then
+    Name := FRoutineName
+  else
+  begin
+    Name := FToken.Text;
+    Advance();
+  end;
+  MethodIndex := -1;
+  if FClass.Parent <> nil then
+    MethodIndex := ClassMethodIndex(FClass.Parent, Name);
+  SelfNode := NewNode(nkLocal);
+  SelfNode.Row := Row;
+  SelfNode.Col := Col;
+  SelfNode.Slot := 1;
+  SelfNode.ValueType := FClass;
+  SelfNode.ReadOnly := True;
+  Result := NewNode(nkCallInherited);
+  Result.Row := Row;
+  Result.Col := Col;
+  Result.Name := Name;
+  Result.First := SelfNode;
+  Result.ValueType := nil;
+  Result.Slot := -1;
+  if Bare then
+  begin
+    Result.Items := TList<TPspNode>.Create();
+    for Index := 2 to FRoutine.ParamCount do
+    begin
+      Passed := NewNode(nkLocal);
+      Passed.Row := Row;
+      Passed.Col := Col;
+      Passed.Slot := Index;
+      Passed.ValueType := FRoutine.SlotTypes[Index];
+      Result.Items.Add(Passed);
+    end;
+  end
+  else if IsSymbol('(') then
+    ParseArguments(Result)
+  else
+    Result.Items := TList<TPspNode>.Create();
+  if MethodIndex < 0 then
+  begin
+    if not (Bare or ((Name = 'create') and (Result.Items.Count = 0))) then
+      Fail(Row, Col, 'la classe base non ha il metodo «' + Name + '»');
+    if not AsStatement then
+      Fail(Row, Col, 'la classe base non ha il metodo «' + Name + '»: non c''è un valore');
+    Exit;
+  end;
+  Routine := FCode.Routines[FClass.Parent.MethodRoutines[MethodIndex]];
+  if Routine.IsConstructor and not FRoutine.IsConstructor then
+    Fail(Row, Col, 'il costruttore della classe base si chiama solo da un costruttore');
+  Result.Slot := FClass.Parent.MethodRoutines[MethodIndex];
+  Result.ValueType := Routine.SlotTypes[0];
+  if Result.Items.Count <> Routine.ParamCount - 1 then
+    Fail(Row, Col, 'inherited ' + Name + ': attesi ' + IntToStr(Routine.ParamCount - 1) + ' argomenti, trovati '
+      + IntToStr(Result.Items.Count));
+  for Index := 0 to Result.Items.Count - 1 do
+    if Routine.ByReference[Index + 1] and not IsAssignable(Result.Items[Index]) then
+      Fail(Result.Items[Index].Row, Result.Items[Index].Col, Name + ': l''argomento '
+        + IntToStr(Index + 1) + ' dev''essere una variabile');
+  if not AsStatement and (Result.ValueType = nil) then
+    Fail(Row, Col, Name + ' è una procedura: non dà un valore');
 end;
 
 function TCompiler.ParseDesignator(AsStatement: Boolean): TPspNode;
@@ -2142,6 +2346,8 @@ begin
     FailHere('gli insiemi non ci sono in questa versione');
     Result := nil;
   end
+  else if IsWord('inherited') then
+    Result := ParseInherited(False)
   else if (FToken.Kind = tokIdentifier) and not IsReserved(FToken.Text) then
     Result := ParseDesignator(False)
   else
@@ -2234,6 +2440,18 @@ begin
   Result := ParseSimple();
   while True do
   begin
+    if IsWord('is') then
+    begin
+      { Oggetto is Classe: vero se l'oggetto è di quella classe o di una che la estende }
+      Outer := NewNode(nkIs);
+      Advance();
+      Outer.First := Result;
+      Outer.ValueType := ParseType();
+      if Outer.ValueType.Kind <> tyClass then
+        Fail(Outer.Row, Outer.Col, '«is» vuole il nome di una classe della pagina');
+      Result := Outer;
+      Continue;
+    end;
     Found := True;
     Operation := opEqual;
     if IsSymbol('=') then
@@ -2434,6 +2652,14 @@ begin
     FailHere('«' + FToken.Text + '» non c''è in questa versione');
     Result := nil;
   end
+  else if IsWord('inherited') then
+  begin
+    Target := ParseInherited(True);
+    Result := NewNode(nkCallStatement);
+    Result.Row := Target.Row;
+    Result.Col := Target.Col;
+    Result.First := Target;
+  end
   else if (FToken.Kind = tokIdentifier) and not IsReserved(FToken.Text) then
   begin
     StartRow := FToken.Row;
@@ -2502,7 +2728,7 @@ begin
     if not FClasses[Index].Complete then
       Fail(1, 1, 'classe annunciata con «class;» ma mai dichiarata: ' + FClasses[Index].Title);
   for Index := 0 to FCode.Routines.Count - 1 do
-    if FCode.Routines[Index].Body = nil then
+    if (FCode.Routines[Index].Body = nil) and not FCode.Routines[Index].IsAbstract then
     begin
       if FCode.Routines[Index].IsMethod then
         Fail(FCode.Routines[Index].Row, FCode.Routines[Index].Col,
@@ -2700,7 +2926,7 @@ begin
           Exit(DefaultValue(Wanted));
         if Value.Kind = vkInstance then
         begin
-          if (Value.Ref = nil) or (TPspInstance(Value.Ref).InstanceType = Wanted) then
+          if (Value.Ref = nil) or DescendsFrom(TPspInstance(Value.Ref).InstanceType, Wanted) then
             Exit(Value);
           Fail(Node, 'tipo non compatibile: atteso ' + TypeName(Wanted) + ', trovato '
             + TypeName(TPspInstance(Value.Ref).InstanceType));
@@ -3119,12 +3345,17 @@ var
 begin
   Offset := 0;
   Receiver := PspNone();
-  if Node.Kind = nkCallMethod then
+  if (Node.Kind = nkCallMethod) or (Node.Kind = nkCallInherited) then
   begin
     if (FSignal = sgStop) or (Node.Slot < 0) then
       Exit(DefaultValue(Node.ValueType));
     Target := InstanceOf(Node.First);
-    Routine := FCode.Routines[Target.InstanceType.MethodRoutines[Node.Slot]];
+    { un metodo si prende dalla classe dell'oggetto, non da quella della variabile: così vale
+      quello ridefinito; «inherited» invece dice già quale procedura vuole }
+    if Node.Kind = nkCallMethod then
+      Routine := FCode.Routines[Target.InstanceType.MethodRoutines[Node.Slot]]
+    else
+      Routine := FCode.Routines[Node.Slot];
     Receiver.Kind := vkInstance;
     Receiver.Ref := Target;
     Offset := 1;
@@ -3143,6 +3374,8 @@ begin
     Routine := FCode.Routines[Node.Slot];
   if FSignal = sgStop then
     Exit(DefaultValue(Routine.SlotTypes[0]));
+  if Routine.Body = nil then
+    Fail(Node, 'metodo «abstract» mai ridefinito: ' + Routine.Name);
   if FCallDepth >= MaxCallDepth then
     Limit('troppe chiamate una dentro l''altra (limite ' + IntToStr(MaxCallDepth) + ')');
   Fresh := TPspFrame.Create();
@@ -3503,7 +3736,15 @@ begin
     nkUnary: Result := EvaluateUnary(Node);
     nkBinary: Result := EvaluateBinary(Node);
     nkMember: Result := InstanceOf(Node.First).Fields[Node.Slot];
-    nkCallRoutine, nkCallMethod, nkNew: Result := CallRoutine(Node);
+    nkCallRoutine, nkCallMethod, nkNew, nkCallInherited: Result := CallRoutine(Node);
+    nkIs:
+      begin
+        Result := Evaluate(Node.First);
+        if (Result.Kind <> vkInstance) and not ((Result.Kind = vkObject) and (Result.Ref = nil)) then
+          Fail(Node, '«is» vuole un oggetto di una classe della pagina, trovato ' + KindName(Result.Kind));
+        Result := PspBoolean((Result.Kind = vkInstance) and (Result.Ref <> nil)
+          and DescendsFrom(TPspInstance(Result.Ref).InstanceType, Node.ValueType));
+      end;
     nkCallBuiltin: Result := CallBuiltin(Node);
     nkHostCall, nkHostFunction: Result := CallHost(Node, False, PspNone());
     nkHostObject: Result := PspObject(FHostObjects[Node.Slot]);

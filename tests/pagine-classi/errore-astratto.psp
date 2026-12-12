@@ -1,0 +1,3 @@
+<%! type TFigura = class function Area: Double; virtual; abstract; end; var Figura: TFigura; %>prima riga
+<% Figura := TFigura.Create; %>
+<%= Figura.Area %>

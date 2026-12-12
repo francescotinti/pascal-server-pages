@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 189 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 191 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -100,7 +100,13 @@ prova stanno in `../tests/pagine-classi`, che `confronta.sh` non manda al server
 `prova.sh`. Come si scrivono è nel manuale (`../doc/MANUALE.md`, «Classi nella pagina»).
 
 - **C'è**: campi, metodi, costruttori con argomenti, `Self`, membri usati per nome dentro i metodi, `nil`,
-  `=` e `<>`, `T = class;` per due classi che si citano, oggetti in array, record, parametri e risultati.
+  `=` e `<>`, `T = class;` per due classi che si citano, oggetti in array, record, parametri e risultati;
+  `class(Base)`, `virtual`, `override`, `abstract`, `inherited` (anche da solo), `is`.
+- **Ereditarietà**: la classe che estende copia gli elenchi di campi e metodi della base e aggiunge i suoi
+  in coda, così le posizioni restano quelle; `override` mette la procedura nuova al posto di quella della
+  base, un metodo ridichiarato senza `override` va in coda (nasconde, non sostituisce). `inherited` è
+  `nkCallInherited`, con la procedura già scelta alla compilazione. Un tipo va bene se la classe
+  dell'oggetto è quella attesa o una che la estende (`DescendsFrom`), controllato all'esecuzione.
 - **Come è fatto** (`pspscript.pas`): un oggetto è un `TPspInstance` (valore `vkInstance`, tipo `tyClass`);
   un metodo è una procedura dello script con `Self` nella casella 1, chiamata passando per l'elenco dei
   metodi della classe dell'oggetto (`nkCallMethod`); `Classe.Create` è `nkNew`.
@@ -110,8 +116,8 @@ prova stanno in `../tests/pagine-classi`, che `confronta.sh` non manda al server
   19 432 kB). Il tetto è un milione di oggetti per pagina (`MaxObjects`).
 - **Confine con l'ospite**: un oggetto della pagina dato a un oggetto del server (`Session`, un oggetto del
   sito) è un errore d'esecuzione; una classe della pagina non può avere il nome di un tipo dell'ospite.
-- **Non c'è ancora**: ereditarietà, `virtual`/`override`, proprietà, visibilità, metodi di classe.
-- Parole riservate in più: `class`, `constructor`, `destructor`, `inherited` (lo sono anche in Pascal Script).
+- **Non c'è ancora**: proprietà, visibilità, metodi di classe, `as` e le conversioni di tipo.
+- Parole riservate in più: `class`, `constructor`, `destructor`, `inherited`, `is` (lo sono anche in Pascal Script).
 
 ### Dove si comporta diversamente da Pascal Script
 

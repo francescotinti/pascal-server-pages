@@ -2,6 +2,19 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Classi nelle pagine: ereditarietà (tappa 2 di 4)
+
+- `T = class(Base)`, `virtual`, `override`, `abstract`, `inherited Metodo(…)` e `inherited` da solo,
+  `is`. La classe che estende copia gli elenchi di campi e metodi della base e aggiunge in coda: le
+  posizioni non cambiano, perciò la chiamata della tappa 1 (per posizione, nell'elenco della classe
+  dell'oggetto) dà già il metodo ridefinito. `override` sostituisce la voce, un metodo ridichiarato
+  senza `override` ne aggiunge una (nasconde: vale il tipo della variabile).
+- Scelte: come in Delphi, `inherited` da solo (o `inherited Create`) non fa nulla se la base non ha quel
+  metodo; `override` chiede la stessa intestazione e un metodo `virtual`; un campo non può riusare il
+  nome di un membro della base. Da base a derivata si assegna direttamente, col controllo
+  all'esecuzione: `as` e le conversioni di tipo non ci sono.
+- Verifiche: 191 test (2 nuovi), `prova.sh` 81 (2 nuove: `eredita.psp`, `errore-astratto.psp`).
+
 ## 2026-12-12 — Classi nelle pagine, sul server per Blaise (tappa 1 di 4)
 
 - Utente: «permettere di dichiarare oggetti e utilizzarli direttamente dentro ai file psp». Sta

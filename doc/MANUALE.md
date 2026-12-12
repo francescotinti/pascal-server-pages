@@ -94,8 +94,70 @@ pagina sul server per Free Pascal dà un errore di compilazione: un sito che usa
   lì vanno i suoi dati (numeri e testi).
 - Le classi compilate nel programma (modelli, oggetti del sito, ciò che un controller dà alla vista) restano
   quelle di prima; una classe della pagina non può prenderne il nome.
-- **Non ci sono ancora**: una classe che ne estende un'altra, `virtual` e `override`, proprietà,
-  `private`/`public`, metodi di classe, interfacce.
+- **Non ci sono ancora**: proprietà, `private`/`public`, metodi di classe, interfacce.
+
+Una classe può **estenderne un'altra**: ne prende campi e metodi, ne aggiunge, e ridefinisce quelli che la
+base ha dichiarato `virtual`.
+
+```
+<%!
+  type
+    TFigura = class
+      Nome: string;
+      constructor Create(const Come: string);
+      function Area: Double; virtual; abstract;
+      function Descrizione: string;
+    end;
+
+    TRettangolo = class(TFigura)
+      Base, Altezza: Double;
+      constructor Create(Larga, Alta: Double);
+      function Area: Double; override;
+    end;
+
+  constructor TFigura.Create(const Come: string);
+  begin
+    Nome := Come;
+  end;
+
+  function TFigura.Descrizione: string;
+  begin
+    Result := Nome + ' di area ' + FormatFloat('0.00', Area);
+  end;
+
+  constructor TRettangolo.Create(Larga, Alta: Double);
+  begin
+    inherited Create('rettangolo');
+    Base := Larga;
+    Altezza := Alta;
+  end;
+
+  function TRettangolo.Area: Double;
+  begin
+    Result := Base * Altezza;
+  end;
+
+  var Figura: TFigura;
+%>
+<% Figura := TRettangolo.Create(2, 3.5); %>
+<%= Figura.Descrizione %>
+```
+
+- `virtual;` nella base e `override;` nella classe che estende: vale il metodo della classe **dell'oggetto**,
+  anche se la variabile è del tipo della base e anche quando a chiamarlo è un metodo della base (sopra,
+  `Descrizione` usa l'`Area` del rettangolo). L'intestazione dev'essere la stessa. Le due parole si scrivono
+  solo dentro la classe, non dove si scrive il corpo.
+- Un metodo ridichiarato **senza** `override` nasconde quello della base: vale il tipo della variabile.
+- `virtual; abstract;` dichiara un metodo senza corpo, da ridefinire; chiamarlo su un oggetto che non l'ha
+  ridefinito è un errore d'esecuzione.
+- `inherited Metodo(…)` chiama il metodo della base sullo stesso oggetto; `inherited;` da solo chiama quello
+  con lo stesso nome e gli stessi argomenti (e non fa nulla se la base non ce l'ha). Il costruttore della base
+  si chiama così, dal costruttore.
+- Dove serve un oggetto della base va bene uno di una classe che la estende (variabili, parametri, array).
+  Al contrario, `Rettangolo := Figura` riesce solo se l'oggetto è davvero un rettangolo, altrimenti è un
+  errore d'esecuzione; `Figura is TRettangolo` lo chiede prima. `as` e la conversione `TRettangolo(Figura)`
+  non ci sono.
+- `TNuova = class(TBase);` dichiara una classe uguale alla base, con un altro nome.
 
 ## Quattro regole che evitano quasi tutti gli errori
 

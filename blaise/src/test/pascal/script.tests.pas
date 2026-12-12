@@ -23,6 +23,7 @@ type
     function Run(const Source: string): string;
     function ErrorOf(const Source: string): string;
     function AccountClass: string;
+    function AnimalClasses: string;
   published
     procedure WritesValues;
     procedure Arithmetic;
@@ -41,6 +42,8 @@ type
     procedure Records;
     procedure Classes;
     procedure ClassErrors;
+    procedure ClassInheritance;
+    procedure ClassInheritanceErrors;
     procedure ClassObjectsEndWithThePage;
     procedure TryExceptAndFinally;
     procedure Comments;
@@ -432,6 +435,84 @@ begin
     ErrorOf('type TUno = class end; begin Fake.Double(TUno.Create) end.'));
   AssertEquals('R 1:30 un oggetto di una classe della pagina non si può dare a un oggetto del server',
     ErrorOf('type TUno = class end; begin Fake.Stored := TUno.Create end.'));
+end;
+
+{ Tre classi in fila: un metodo virtual ridefinito due volte, uno non virtual nascosto, un costruttore. }
+function TScriptTests.AnimalClasses: string;
+begin
+  Result := 'type TAnimale = class Nome: string; constructor Create(const Chi: string); '
+    + 'function Verso: string; virtual; function Specie: string; function Frase: string; end; '
+    + 'TCane = class(TAnimale) Trucchi: Integer; constructor Create(const Chi: string; Quanti: Integer); '
+    + 'function Verso: string; override; function Specie: string; end; '
+    + 'TCucciolo = class(TCane) function Verso: string; override; end; '
+    + 'constructor TAnimale.Create(const Chi: string); begin Nome := Chi end; '
+    + 'function TAnimale.Verso: string; begin Result := ''...'' end; '
+    + 'function TAnimale.Specie: string; begin Result := ''animale'' end; '
+    + 'function TAnimale.Frase: string; begin Result := Nome + '' fa '' + Verso end; '
+    + 'constructor TCane.Create(const Chi: string; Quanti: Integer); begin inherited Create(Chi); Trucchi := Quanti end; '
+    + 'function TCane.Verso: string; begin Result := ''bau'' end; '
+    + 'function TCane.Specie: string; begin Result := ''cane'' end; '
+    + 'function TCucciolo.Verso: string; begin Result := inherited Verso + '' piano'' end; ';
+end;
+
+procedure TScriptTests.ClassInheritance;
+begin
+  { campi e metodi della base; il metodo virtual è quello della classe dell'oggetto, anche chiamato dalla base }
+  AssertEquals('Rex fa bau|3|Rex fa bau|Tom fa ...', Run(AnimalClasses() + 'var Cane: TCane; Animale: TAnimale; begin '
+    + 'Cane := TCane.Create(''Rex'', 3); Write(Cane.Frase + ''|''); Write(Cane.Trucchi); Animale := Cane; '
+    + 'Write(''|'' + Animale.Frase); Animale := TAnimale.Create(''Tom''); Write(''|'' + Animale.Frase) end.'));
+  { un metodo non virtual segue il tipo della variabile; inherited in una funzione; tre gradini }
+  AssertEquals('cane animale|Lea fa bau piano|2', Run(AnimalClasses() + 'var Cane: TCane; Animale: TAnimale; '
+    + 'Cucciolo: TCucciolo; begin Cane := TCane.Create(''Rex'', 3); Animale := Cane; '
+    + 'Write(Cane.Specie + '' '' + Animale.Specie); Cucciolo := TCucciolo.Create(''Lea'', 2); Animale := Cucciolo; '
+    + 'Write(''|'' + Animale.Frase + ''|''); Write(Cucciolo.Trucchi) end.'));
+  { is; da una variabile della base a una della classe derivata, se l'oggetto lo è davvero }
+  AssertEquals('TrueTrueFalseFalseFalse3', Run(AnimalClasses() + 'var Cane: TCane; Animale, Nessuno: TAnimale; begin '
+    + 'Animale := TCane.Create(''Rex'', 3); Write(Animale is TCane); Write(Animale is TAnimale); '
+    + 'Write(Animale is TCucciolo); Write(Nessuno is TAnimale); Write(nil is TCane); Cane := Animale; '
+    + 'Write(Cane.Trucchi) end.'));
+  { oggetti di classi diverse nello stesso array; un parametro del tipo della base }
+  AssertEquals('...baubau piano', Run(AnimalClasses() + 'var Tutti: array of TAnimale; Giro: Integer; '
+    + 'procedure Scrivi(Animale: TAnimale); begin Write(Animale.Verso) end; begin SetLength(Tutti, 3); '
+    + 'Tutti[0] := TAnimale.Create(''A''); Tutti[1] := TCane.Create(''B'', 0); Tutti[2] := TCucciolo.Create(''C'', 0); '
+    + 'for Giro := 0 to 2 do Scrivi(Tutti[Giro]) end.'));
+  { inherited da solo: stesso metodo, stessi argomenti; senza un metodo nella base non fa nulla;
+    abstract; class(Base); senza corpo }
+  AssertEquals('base 5 derivata 5|tondo|7', Run('type TBase = class constructor Create; procedure Dice(Numero: Integer); virtual; '
+    + 'function Forma: string; virtual; abstract; end; '
+    + 'TDerivata = class(TBase) Valore: Integer; constructor Create; procedure Dice(Numero: Integer); override; '
+    + 'function Forma: string; override; end; TUguale = class(TDerivata); '
+    + 'constructor TBase.Create; begin inherited end; '
+    + 'procedure TBase.Dice(Numero: Integer); begin Write(''base ''); Write(Numero) end; '
+    + 'constructor TDerivata.Create; begin inherited; Valore := 7 end; '
+    + 'procedure TDerivata.Dice(Numero: Integer); begin inherited; Write('' derivata ''); Write(Numero) end; '
+    + 'function TDerivata.Forma: string; begin Result := ''tondo'' end; '
+    + 'var Base: TBase; Uguale: TUguale; begin Base := TDerivata.Create; Base.Dice(5); Write(''|'' + Base.Forma + ''|''); '
+    + 'Uguale := TUguale.Create; Write(Uguale.Valore) end.'));
+end;
+
+procedure TScriptTests.ClassInheritanceErrors;
+begin
+  AssertEquals('C 1:19 tmanca non è una classe', ErrorOf('type TUno = class(TManca) end; begin end.'));
+  AssertEquals('C 1:19 la classe tuno non è ancora dichiarata per intero', ErrorOf('type TUno = class(TUno) end; begin end.'));
+  AssertEquals('C 1:53 niente da ridefinire: la classe base non ha il metodo «fa»', ErrorOf('type TUno = class end; '
+    + 'TDue = class(TUno) procedure Fa; override; end; begin end.'));
+  AssertEquals('C 1:67 fa non è «virtual» nella classe base', ErrorOf('type TUno = class procedure Fa; end; '
+    + 'TDue = class(TUno) procedure Fa; override; end; begin end.'));
+  AssertEquals('C 1:76 l''intestazione di tdue.fa è diversa da quella del metodo che ridefinisce', ErrorOf('type TUno = class '
+    + 'procedure Fa; virtual; end; TDue = class(TUno) procedure Fa(Quanto: Integer); override; end; begin end.'));
+  AssertEquals('C 1:65 membro doppio: x', ErrorOf('type TUno = class X: Integer; end; TDue = class(TUno) X: Integer; end; '
+    + 'begin end.'));
+  AssertEquals('C 1:7 «inherited» vale solo dentro un metodo', ErrorOf('begin inherited end.'));
+  AssertEquals('C 1:63 la classe base non ha il metodo «manca»', ErrorOf('type TUno = class procedure Fa; end; '
+    + 'procedure TUno.Fa; begin inherited Manca end; begin end.'));
+  AssertEquals('C 1:112 tdue non ha il membro «solo»', ErrorOf('type TUno = class end; TDue = class(TUno) end; '
+    + 'TTre = class(TUno) Solo: Integer; end; var Due: TDue; begin Due.Solo := 1 end.'));
+  AssertEquals('C 1:41 «is» vuole il nome di una classe della pagina', ErrorOf('var Numero: Integer; begin Write(Numero is Integer) end.'));
+  AssertEquals('R 1:100 tipo non compatibile: atteso tdue, trovato tuno', ErrorOf('type TUno = class end; TDue = class(TUno) end; '
+    + 'var Uno: TUno; Due: TDue; begin Uno := TUno.Create; Due := Uno end.'));
+  AssertEquals('R 1:98 metodo «abstract» mai ridefinito: tuno.fa', ErrorOf('type TUno = class procedure Fa; virtual; abstract; end; '
+    + 'var Uno: TUno; begin Uno := TUno.Create; Uno.Fa end.'));
 end;
 
 { Gli oggetti non passano da un'esecuzione all'altra, e il loro numero ha un tetto. }
