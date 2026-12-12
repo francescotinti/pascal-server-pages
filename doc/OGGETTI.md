@@ -251,6 +251,8 @@ Chi trova il controller di un indirizzo e lo esegue è una classe a sé, `TPspDi
 | invoca | `Invoke(Controller, Context)` | `Controller.Handle()` |
 | errore | `Failed(Controller, Context, E)` | `Controller.OnError(E)`, poi la classe degli errori del sito |
 | non c'è | `MissingEntry` | nessun indirizzo corrisponde: la classe degli errori del sito, se c'è |
+| non ammesso | `NotAllowedEntry` | l'indirizzo ha azioni, ma non per quel metodo: la stessa classe (`NotAllowed`), con 405 e `Allow` già messi |
+| fallita | `PageFailedEntry` | pagina, vista o controller falliti senza che nessuno gestisse l'errore: la stessa classe (`PageFailed`), prima di `500.psp` |
 
 Un sito che vuole cambiarne uno deriva la classe e la consegna prima di avviare il server:
 
