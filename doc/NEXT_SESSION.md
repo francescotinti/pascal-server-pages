@@ -4,10 +4,12 @@ Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 
 0. **Dispatcher stile `DispatcherServlet`, solo su Blaise, nell'officina**: fatte tutte e quattro le tappe
    (dispatcher a sé e sostituibile, `AddAction`, argomenti legati, `SetErrorHandler`; `doc/OGGETTI.md`, «Il
-   dispatcher» e i tre capitoli dopo). Da decidere con l'utente: passare alle azioni gli altri controller
-   dell'officina (prodotti e utenti dell'area riservata sono i più grossi; il carrello sceglie l'azione da un
-   campo del modulo, non dall'indirizzo); un oggetto intero come argomento di un'azione (`@ModelAttribute`);
-   la pagina d'errore del sito anche per il 405 e per gli errori dentro le viste. Non verificato dal vivo:
+   dispatcher» e i tre capitoli dopo). Secondo piano approvato (2026-12-12), tre tappe: **A fatta** (pagina del
+   sito per il 405 e per le pagine fallite: `NotAllowed`, `PageFailed`); **B da fare**: un oggetto intero come
+   argomento di un'azione (`@ModelAttribute`); **C da fare**: prodotti e utenti dell'area riservata
+   dell'officina alle azioni (il carrello resta com'è: sceglie l'azione da un campo del modulo). L'utente ci
+   sta pensando: costanti delle azioni scritte dal generatore (un nome sbagliato in `AddAction` oggi ferma
+   l'avvio, non la compilazione) e argomenti obbligatori. Non verificato dal vivo:
    il 503 dell'officina per un errore della base di dati; l'officina a mano in un browser dopo questi cambi.
    Da segnalare al plugin Active Mind: nulla (non cambia ciò che una pagina `.psp` può scrivere).
    Una volta sola nella CI (2026-12-12, commit `89e3072`, verde rilanciando): `confronta.sh`, MySQL 8,

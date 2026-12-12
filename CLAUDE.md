@@ -56,7 +56,7 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   `src/test/pascal/testbeansgen.pas` e `testactionsgen.pas` (le azioni dei controller); se cambiano anche `pspform.pas` o `psptable.pas`, `src/main/pascal/pspstdbeans.pas`
   (i comandi sono nei test).
 - `blaise/examples/officina`: la bottega copiata per intero, **solo per Blaise** (codice, viste e radice suoi; `build.sh`,
-  `avvia.sh 8094 --dev`, `prova.sh`: attese 186 verifiche). Le sue viste usano le classi nelle pagine (`src/views/before.psp`).
+  `avvia.sh 8094 --dev`, `prova.sh`: attese 188 verifiche). Le sue viste usano le classi nelle pagine (`src/views/before.psp`).
   Non si tiene allineata alla bottega: è il posto dove provare ciò che esiste solo su Blaise.
 - Siti: `blaise/examples/negozio`, `scheletro`, `bottega` (ognuno col suo `build.sh`; la bottega intera:
   `BOTTEGA=~/.cache/psp/build/blaise-bottega/bottega examples/bottega/prova.sh`); usano le viste di `examples/`, il
@@ -159,5 +159,11 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   compilatore; due versioni del compilatore nella stessa cartella si confondono i file `.o`.
 - In locale FPC è 3.2.3, nella CI 3.2.2: una pagina di confronto può passare qui e fallire là
   (MySQL `int unsigned` oltre 2^31 si legge negativo con la 3.2.2).
+- Test Blaise dei controller: il registro `PspBeans()` è già chiuso («gli oggetti si registrano prima di avviare il
+  server»); i rifiuti di `AddController`/`AddAction` si provano su un `TPspBeanRegistry.Create()` del test.
+- Blaise, `QueryString` e `Form` degli oggetti distinguono maiuscole e minuscole nel nome del campo; solo gli
+  argomenti delle azioni no (`QueryStringAnyCase`, `FormAnyCase`).
+- CI, `confronta.sh` con MySQL 8: `errore-lenta.psp` può fallire per i tempi («interrotta: 0» contro «1»); se la
+  modifica non tocca i dati, `gh run rerun <id> --failed` e lo si riferisce.
 - Memoria di un server di prova: `$!` del programma avviato su una riga sua (dopo `comando && server &`
   il `$!` è della shell), non `pgrep` (prende la shell e misura quella); dentro un programma Blaise `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.

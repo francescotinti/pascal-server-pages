@@ -20,6 +20,12 @@ type
       dell'errore 500 del server. Il dettaglio va nel registro, non al visitatore. In sviluppo
       (--dev) no: chi sta scrivendo un DAO deve vedere l'errore della sua query nel browser. }
     function Failed(Controller: TPspController; E: Exception): Boolean; override;
+    { L'indirizzo c'è, ma non per quel metodo (POST su una scheda che si può solo leggere):
+      stato 405 e intestazione Allow li ha già messi il dispatcher. }
+    procedure NotAllowed(const Allowed: string); override;
+    { Una vista o un controller falliti senza che nessuno gestisse l'errore: la pagina del sito
+      invece del 500 nudo. Il dettaglio l'ha già scritto il server nel registro. }
+    function PageFailed(const Detail: string): Boolean; override;
   end;
 
 implementation
@@ -36,6 +42,17 @@ end;
 procedure TGestoreErrori.Missing;
 begin
   Mostra('Pagina non trovata', '404');
+end;
+
+procedure TGestoreErrori.NotAllowed(const Allowed: string);
+begin
+  Mostra('Richiesta non ammessa', '405');
+end;
+
+function TGestoreErrori.PageFailed(const Detail: string): Boolean;
+begin
+  Mostra('Qualcosa non ha funzionato', '500');
+  Result := True;
 end;
 
 function TGestoreErrori.Failed(Controller: TPspController; E: Exception): Boolean;

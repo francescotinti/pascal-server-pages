@@ -47,6 +47,15 @@ ok "azioni: metodo che l indirizzo non ha, 405 con Allow" '[ "$(curl -s -o /dev/
 ok "azioni: argomenti dalla richiesta (foto=2 sceglie la seconda foto; uno che non è un numero è una pagina che non c è)" 'pagina "cucina/tagliere-in-ulivo?foto=2" | grep -q "Tagliere" && [ "$(stato "cucina/tagliere-in-ulivo?foto=due")" = 404 ] && pagina "cucina/tagliere-in-ulivo?foto=due" | grep -q "Pagina non trovata" && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/prodotto/tagliere-in-ulivo?foto=3")" = "301 $U/cucina/tagliere-in-ulivo?foto=3" ]'
 # --- errori in un punto solo (SetErrorHandler): un indirizzo che nessuno prende, a qualunque profondità
 ok "404 centrale: pagina del sito con la testata, anche tre livelli sotto e con POST" '[ "$(stato boh)" = 404 ] && [ "$(stato a/b/c)" = 404 ] && pagina a/b/c | grep -q "Pagina non trovata" && pagina a/b/c | grep -q "categoria/cucina" && [ "$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/a/b/c")" = 404 ] && [ "$(stato _viste/home.psp)" = 404 ]'
+ok "405 centrale: la pagina del sito con la testata, stato e Allow restano" 'R="$(curl -s -D "$DIR/testate" -X POST "$U/prodotto/1")"; echo "$R" | grep -q "Richiesta non ammessa" && echo "$R" | grep -q "stile.css" && grep -q "^HTTP/1.1 405" "$DIR/testate" && grep -qi "^Allow: GET, HEAD" "$DIR/testate"'
+# una vista rotta, su un server senza --dev (con --dev si vede il dettaglio): le viste copiate, il listino guastato
+cp -r "$HERE/src/views" "$DIR/viste"; echo '<% Response.Write(NomeCheNonEsiste); %>' > "$DIR/viste/listino.psp"
+"$OFFICINA" --root="$HERE/www" --views="$DIR/viste" --port="$((PORTA + 1))" --db=officina="$DIR/base.sqlite" --mail="dir:$DIR/posta" --uploads="$DIR/caricati" --quiet > "$DIR/guasto.txt" 2>&1 &
+GUASTO=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$((PORTA + 1))/stile.css" && break; sleep 0.5; done
+R="$(curl -s -w '%{http_code}' "http://127.0.0.1:$((PORTA + 1))/listino")"
+ok "500 centrale: una vista rotta dà la pagina del sito, senza il dettaglio; il resto risponde" 'echo "$R" | grep -q "Qualcosa non ha funzionato" && echo "$R" | grep -q "stile.css" && echo "$R" | grep -q "500$" && ! echo "$R" | grep -qi "NomeCheNonEsiste" && grep -qi "nomechenonesiste" "$DIR/guasto.txt" && [ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$((PORTA + 1))/")" = 200 ]'
+kill -TERM $GUASTO 2>/dev/null; wait $GUASTO 2>/dev/null
 ok "categoria inesistente: 404 con la pagina del sito" '[ "$(stato categoria/boh)" = 404 ] && pagina categoria/boh | grep -q "Pagina non trovata"'
 P="$(pagina cucina/tagliere-in-ulivo)"
 ok "prodotto: indirizzo ufficiale" 'echo "$P" | grep -q "<h1>Tagliere in ulivo</h1>"'

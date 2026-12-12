@@ -1,0 +1,4 @@
+<!--#include file="parti/testa.inc"-->
+<h1>Qualcosa non ha funzionato</h1>
+<p>Non è colpa tua: l’errore è nostro ed è stato registrato. <a href="/">Torna alla home</a> oppure riprova fra poco.</p>
+<!--#include file="parti/piede.inc"-->

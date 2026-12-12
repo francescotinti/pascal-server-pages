@@ -211,6 +211,9 @@ end;
 { Esegue la pagina; se fallisce, in sviluppo mostra il dettaglio, altrimenti la pagina d'errore del sito. }
 procedure TPspHandler.ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
   RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string);
+var
+  Central: TPspControllerEntry;
+  Second: string;
 begin
   if RenderPage(Full, ARequest, 200, AResponse, RouteParams, Controller, Problem) then
     Exit;
@@ -221,6 +224,12 @@ begin
     { senza registro l'errore si vede almeno sull'uscita del programma }
     if FLogFd < 0 then
       WriteLn('pspd: ' + Problem);
+    { prima la classe degli errori del sito (una volta sola: se è lei ad aver fallito, no) }
+    Central := nil;
+    if (Controller = nil) or (Controller.ErrorCase = pecNone) then
+      Central := FEngine.Dispatcher.PageFailedEntry(Problem);
+    if (Central <> nil) and RenderPage('', ARequest, 500, AResponse, nil, Central, Second) then
+      Exit;
     if not ErrorPage(500, Full, ARequest, AResponse) then
       SendError(AResponse, 500, '500 Errore nella pagina', '');
   end;
@@ -279,9 +288,15 @@ begin
       ServePage('', Request, Response, Params, Controller, Problem)
     else if Allowed <> '' then
     begin
-      { l'indirizzo ha azioni, ma non per questo metodo }
-      Response.AddHeader('Allow', Allowed);
-      SendError(Response, 405, '405 Metodo non ammesso', '');
+      { l'indirizzo ha azioni, ma non per questo metodo: la classe degli errori del sito, se c'è }
+      Controller := FEngine.Dispatcher.NotAllowedEntry(Allowed);
+      if Controller <> nil then
+        ServePage('', Request, Response, nil, Controller, Problem)
+      else
+      begin
+        Response.AddHeader('Allow', Allowed);
+        SendError(Response, 405, '405 Metodo non ammesso', '');
+      end;
     end
     else if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
       ServePage(Full, Request, Response, Params, nil, Problem)

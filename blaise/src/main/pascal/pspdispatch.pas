@@ -9,6 +9,8 @@
       invoca      Invoke       Controller.Handle (che chiama l'azione, o smista su Get e Post)
       errore      Failed       Controller.OnError, poi la classe degli errori del sito
       non c'è     MissingEntry nessun indirizzo corrisponde: la classe degli errori del sito
+      non ammesso NotAllowedEntry l'indirizzo c'è, ma non per quel metodo: la stessa classe
+      fallita     PageFailedEntry pagina, vista o controller falliti senza che nessuno gestisse l'errore
 
   Del dispatcher ce n'è uno per motore, usato da tutte le richieste insieme: nei suoi campi non
   va nulla di una richiesta. Solo su Blaise: la versione per Free Pascal non ce l'ha. }
@@ -63,6 +65,13 @@ type
       nil se il sito non ha consegnato una classe degli errori (PspBeans().SetErrorHandler): allora
       il 404 è quello del server. }
     function MissingEntry: TPspControllerEntry; virtual;
+    { Lo stesso per il metodo che l'indirizzo non ha (Allowed è quello di Find): porta a
+      TPspErrorHandler.NotAllowed, con lo stato 405 e l'intestazione Allow già messi. }
+    function NotAllowedEntry(const Allowed: string): TPspControllerEntry; virtual;
+    { Lo stesso per una richiesta finita in errore: porta a TPspErrorHandler.PageFailed, con lo
+      stato già 500. Se la classe non la gestisce, o fallisce a sua volta, l'esecuzione della voce
+      solleva un'eccezione e il server risponde come ha sempre fatto. }
+    function PageFailedEntry(const Detail: string): TPspControllerEntry; virtual;
     { Vero se un controller ha già quel modello: global.psp non lo può ridefinire. }
     function HasPattern(const Pattern: string): Boolean;
     { Esegue il controller con i suoi intercettori: Before nell'ordine di registrazione (il primo
@@ -242,8 +251,30 @@ begin
   begin
     FMissing := TPspControllerEntry.Create();
     FMissing.Pattern := '';
-    FMissing.IsMissing := True;
+    FMissing.ErrorCase := pecMissing;
   end;
+end;
+
+{ Una voce per la classe degli errori, nuova a ogni richiesta: porta il testo di quella richiesta. }
+function ErrorEntry(ErrorCase: TPspErrorCase; const Detail: string): TPspControllerEntry;
+begin
+  Result := nil;
+  if not PspBeans().HasErrorHandler() then
+    Exit;
+  Result := TPspControllerEntry.Create();
+  Result.Pattern := '';
+  Result.ErrorCase := ErrorCase;
+  Result.Detail := Detail;
+end;
+
+function TPspDispatcher.NotAllowedEntry(const Allowed: string): TPspControllerEntry;
+begin
+  Result := ErrorEntry(pecNotAllowed, Allowed);
+end;
+
+function TPspDispatcher.PageFailedEntry(const Detail: string): TPspControllerEntry;
+begin
+  Result := ErrorEntry(pecPageFailed, Detail);
 end;
 
 function TPspDispatcher.MissingEntry: TPspControllerEntry;
@@ -301,12 +332,24 @@ begin
 end;
 
 function TPspDispatcher.NewController(Handler: TPspControllerEntry; Context: TPspBeanContext): TPspController;
+var
+  Central: TPspErrorHandler;
 begin
-  if Handler.IsMissing then
+  if Handler.ErrorCase <> pecNone then
   begin
-    Result := PspBeans().NewErrorHandler();
+    Central := PspBeans().NewErrorHandler();
+    Central.Prepare(Handler.ErrorCase, Handler.Detail);
+    Result := Central;
     { lo stato è già quello giusto: alla classe del sito resta da scegliere la vista }
-    Context.SetStatus(404, 'Not Found');
+    if Handler.ErrorCase = pecNotAllowed then
+    begin
+      Context.SetStatus(405, 'Method Not Allowed');
+      Context.SetHeader('Allow', Handler.Detail);
+    end
+    else if Handler.ErrorCase = pecPageFailed then
+      Context.SetStatus(500, 'Internal Server Error')
+    else
+      Context.SetStatus(404, 'Not Found');
   end
   else if Handler.Actions <> nil then
   begin
@@ -334,7 +377,8 @@ var
   Central: TPspErrorHandler;
 begin
   Result := Controller.OnError(E);
-  if Result or not PspBeans().HasErrorHandler() then
+  { un errore della classe degli errori non torna a lei: sarebbe un giro senza fine }
+  if Result or (Controller is TPspErrorHandler) or not PspBeans().HasErrorHandler() then
     Exit;
   Central := PspBeans().NewErrorHandler();
   Central.Context := Context;

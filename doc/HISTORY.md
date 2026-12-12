@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — La pagina del sito anche per il 405 e per le pagine fallite (solo Blaise, tappa A di 3)
+
+- Piano nuovo approvato dall'utente, tre tappe: A, pagina del sito per 405 ed errori nelle viste; B, un oggetto
+  intero come argomento di un'azione; C, prodotti e utenti dell'area riservata dell'officina alle azioni.
+- `TPspErrorHandler` ha due metodi in più: `NotAllowed(Allowed)` (stato 405 e `Allow` già messi) e
+  `PageFailed(Detail): Boolean` (stato già 500). Il dispatcher crea le voci con `NotAllowedEntry` e
+  `PageFailedEntry`; `TPspControllerEntry.IsMissing` è diventato `ErrorCase` (`TPspErrorCase`) con `Detail`.
+- Diverso dal piano: il metodo si chiama `PageFailed`, non `ViewFailed`, perché il server lo chiama per ogni
+  richiesta finita in errore (pagina della radice, vista, eccezione di un controller che nessuno ha gestito),
+  non solo per le viste. Viene prima di `500.psp`; se dice di no o fallisce, tutto come prima.
+- Per mostrare quella pagina il server esegue una seconda volta intercettori e classe degli errori: è una
+  richiesta nuova per il motore (sessione riletta, base di dati riaperta).
+- Un errore della classe degli errori non torna più al suo `Failed`.
+- Officina: viste `405.psp` e `500.psp`; due verifiche in più (188). La seconda avvia un altro server senza
+  `--dev` sulle viste copiate con il listino guastato: in `--dev` si vede il dettaglio, non la pagina.
+- Non toccati: il 405 che un controller senza azioni scrive in `Handle` (il carrello con PUT), `BadRequest`.
+- claude-mem ora blocca anche `edit` su `pspbean.pas`: le sostituzioni si fanno leggendo con `cat` e riscrivendo.
+
 ## 2026-12-12 — Argomenti delle azioni: il nome del campo senza maiuscole e minuscole
 
 - Una nota di revisione ha fatto notare la trappola della tappa 3: il campo si cercava col nome in

@@ -332,6 +332,8 @@ Una classe per tutto il sito, il `@ControllerAdvice` di Spring:
       public
         procedure Missing; override;
         function Failed(Controller: TPspController; E: Exception): Boolean; override;
+        procedure NotAllowed(const Allowed: string); override;
+        function PageFailed(const Detail: string): Boolean; override;
       end;
 
     PspBeans().SetErrorHandler(TGestoreErrori);
@@ -341,15 +343,24 @@ Una classe per tutto il sito, il `@ControllerAdvice` di Spring:
   serve più un controller «prendi tutto» in fondo all'elenco (che prendeva solo gli indirizzi di un pezzo).
 - `Failed`: un controller ha sollevato un'eccezione che il suo `OnError` non ha gestito. `True` = la
   risposta è quella preparata qui; `False` = errore 500 come sempre. Prima il controller, poi lei.
+- `NotAllowed`: l'indirizzo ha azioni (`AddAction`), ma non per il metodo della richiesta. Lo stato è già 405 e
+  l'intestazione `Allow` c'è già (`Allowed` ne è il testo, «GET, HEAD»): resta la vista. Di suo scrive una riga.
+- `PageFailed`: una pagina, una vista o un controller sono falliti e nessuno ha gestito l'errore (nemmeno
+  `Failed`): il server sta per rispondere 500. Lo stato è già 500; `Detail` è l'errore, già scritto nel
+  registro: al visitatore non va mostrato. `True` = la risposta è quella preparata qui; `False` (così di suo)
+  = `500.psp` o la pagina nuda del server. Per mostrarla il server **esegue una seconda volta** intercettori e
+  classe degli errori: se falliscono anche lì (la base di dati spenta, la testata rotta) resta il 500 di sempre.
+  Con `--dev` non è chiamata: si vede il dettaglio dell'errore.
 - Ha gli strumenti di un controller (`Bean`, `View`, `Status`, `DevMode`…) e gli **intercettori le
   girano attorno**: la pagina d'errore ha la testata delle altre, e sotto un indirizzo protetto passa prima
   la guardia.
 - Una per sito. Senza, tutto resta com'era: `404.psp` della radice o il 404 del server, `OnError` e 500.
-- Non la riguardano: il 405 di un indirizzo che ha azioni ma non per quel metodo, un argomento malformato
-  (`BadRequest` del controller), un errore dentro una vista (500 del server, `500.psp`).
+- Un errore della classe stessa non torna a lei (`Failed` non è chiamata per i suoi errori).
+- Non la riguardano: un argomento malformato (`BadRequest` del controller), il 405 che un controller senza
+  azioni scrive da sé in `Handle`, il 405 di un file della radice chiesto con POST.
 
-Nell'officina: `src/controllers/gestoreerrori.pas` (404 del sito; 503 per gli errori della base di dati,
-che prima stava in `TOfficinaController.OnError`).
+Nell'officina: `src/controllers/gestoreerrori.pas` (404, 405 e 500 con la pagina del sito, viste `404`, `405`,
+`500`; 503 per gli errori della base di dati, che prima stava in `TOfficinaController.OnError`).
 
 Esempio completo: `blaise/examples/scheletro/` (il suo `build.sh`: generatore sui modelli, poi il programma);
 si prova con `SCHELETRO=~/.cache/psp/build/blaise-scheletro/scheletro examples/scheletro/prova.sh`.
@@ -594,7 +605,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | token CSRF di Spring Security, obbligatorio nei POST | `PostNeedsToken` (sì, se non si dice altro) |
 | classe `@Configuration` | l'unità di configurazione del sito (`BottegaConfig.pas`) |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), `@ModelAttribute` comuni | `TPspInterceptor` (`Before`, `After`) e `PspBeans.AddInterceptor` |
-| `@ExceptionHandler` nel controller, `@ControllerAdvice` | `OnError` del controller; su Blaise anche `TPspErrorHandler` con `PspBeans().SetErrorHandler` |
+| `@ExceptionHandler` nel controller, `@ControllerAdvice` | `OnError` del controller; su Blaise anche `TPspErrorHandler` con `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: le pagine d'errore di `web.xml`, `<error-page>`) |
 | `@Valid`, `BindingResult`, `<form:errors>` | `TPspForm`: `Bind`, i controlli, `Valid`, `CopyTo`; nella vista `Modulo.Error('campo')` |
 | `RedirectAttributes.addFlashAttribute` | `Flash('avviso', …)` prima di `Redirect`; poi `FlashValue` o, nella pagina, `Flash('avviso')` |
 | `@ResponseBody` con Jackson | `Json(PspJsonOf(Oggetto))` |

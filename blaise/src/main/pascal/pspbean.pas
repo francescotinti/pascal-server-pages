@@ -240,19 +240,35 @@ type
 
   TPspInterceptorClass = class of TPspInterceptor;
 
+  { Per che cosa il dispatcher chiama la classe degli errori del sito. }
+  TPspErrorCase = (pecNone, pecMissing, pecNotAllowed, pecPageFailed);
+
   { Errori e 404 di tutto il sito in un punto solo (solo su Blaise): la classe si consegna con
     PspBeans().SetErrorHandler. Ha gli strumenti di un controller (Bean, View, Status…) e gli
     intercettori le girano attorno: la pagina d'errore ha la stessa testata delle altre.
     È il @ControllerAdvice di Spring. }
   TPspErrorHandler = class(TPspController)
+  private
+    FErrorCase: TPspErrorCase;
+    FDetail: string;
   public
+    { per il dispatcher: quale dei casi qui sotto, e il suo testo }
+    procedure Prepare(ErrorCase: TPspErrorCase; const Detail: string);
     { Nessun file, nessun controller e nessuna pagina a quell'indirizzo, a qualunque profondità.
       Lo stato è già 404: qui si sceglie la vista. Di suo scrive una riga di testo. }
     procedure Missing; virtual;
     { Un controller ha sollevato un'eccezione che il suo OnError non ha gestito. Vero = gestita:
       la risposta è quella preparata qui. Falso (così di suo) = errore 500 come sempre. }
     function Failed(Controller: TPspController; E: Exception): Boolean; virtual;
-    { per il dispatcher: chiama Missing }
+    { L'indirizzo ha azioni (AddAction), ma non per il metodo della richiesta. Lo stato è già 405
+      e l'intestazione Allow c'è già: Allowed è il suo testo («GET, HEAD»). Di suo scrive una riga. }
+    procedure NotAllowed(const Allowed: string); virtual;
+    { Una pagina, una vista o un controller sono falliti e nessuno ha gestito l'errore: il server
+      sta per rispondere 500. Lo stato è già 500; Detail è l'errore (per il registro: al visitatore
+      non va mostrato). Vero = la risposta è quella preparata qui. Falso (così di suo) = 500.psp o
+      la pagina nuda del server, come sempre. Con --dev non è chiamata: si vede il dettaglio. }
+    function PageFailed(const Detail: string): Boolean; virtual;
+    { per il dispatcher: chiama Missing, NotAllowed o PageFailed }
     procedure Handle; override;
   end;
 
@@ -266,9 +282,11 @@ type
       dell'azione e chi la sa chiamare (nil con AddController). }
     Method, Action: string;
     Actions: TPspActionSet;
-    { Vero per la voce che il dispatcher usa quando nessun indirizzo corrisponde: il «controller»
-      è la classe degli errori del sito. }
-    IsMissing: Boolean;
+    { Diverso da pecNone per le voci che il dispatcher crea da sé (nessun indirizzo corrisponde,
+      metodo non ammesso, pagina fallita): il «controller» è la classe degli errori del sito, e
+      Detail il testo che le passa. }
+    ErrorCase: TPspErrorCase;
+    Detail: string;
   end;
 
   TPspInterceptorEntry = class
@@ -813,9 +831,35 @@ begin
   Result := False;
 end;
 
+procedure TPspErrorHandler.NotAllowed(const Allowed: string);
+begin
+  NeedContext().SetContentType('text/plain; charset=utf-8');
+  NeedContext().Emit('Metodo non ammesso.');
+end;
+
+function TPspErrorHandler.PageFailed(const Detail: string): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TPspErrorHandler.Prepare(ErrorCase: TPspErrorCase; const Detail: string);
+begin
+  FErrorCase := ErrorCase;
+  FDetail := Detail;
+end;
+
 procedure TPspErrorHandler.Handle;
 begin
-  Missing();
+  if FErrorCase = pecNotAllowed then
+    NotAllowed(FDetail)
+  else if FErrorCase = pecPageFailed then
+  begin
+    { non gestita: il server prosegue con la sua pagina d'errore }
+    if not PageFailed(FDetail) then
+      raise Exception.Create(FDetail);
+  end
+  else
+    Missing();
 end;
 
 function TPspInterceptor.Before(Controller: TPspController): Boolean;

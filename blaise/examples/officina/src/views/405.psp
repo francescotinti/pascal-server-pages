@@ -1,0 +1,4 @@
+<!--#include file="parti/testa.inc"-->
+<h1>Richiesta non ammessa</h1>
+<p>Questa pagina non si può usare in quel modo. <a href="/">Torna alla home</a>.</p>
+<!--#include file="parti/piede.inc"-->

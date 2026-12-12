@@ -102,6 +102,8 @@ type
   public
     procedure Missing; override;
     function Failed(Controller: TPspController; E: Exception): Boolean; override;
+    procedure NotAllowed(const Allowed: string); override;
+    function PageFailed(const Detail: string): Boolean; override;
   end;
 
   { un dispatcher del sito: scrive il nome del controller prima di invocarlo, e a un'eccezione
@@ -614,6 +616,20 @@ begin
   end
   else
     inherited Handle();
+end;
+
+procedure TErroriDiProva.NotAllowed(const Allowed: string);
+begin
+  Write('non ammesso, solo: ' + Allowed);
+end;
+
+function TErroriDiProva.PageFailed(const Detail: string): Boolean;
+begin
+  if QueryString('pagina') = 'rotta' then
+    raise Exception.Create('anche la pagina d''errore è rotta');
+  Result := QueryString('pagina') = 'si';
+  if Result then
+    Write('qualcosa non ha funzionato (' + Detail + ')');
 end;
 
 procedure TErroriDiProva.Missing;

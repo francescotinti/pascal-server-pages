@@ -32,6 +32,7 @@ type
     function MainFile(const Name: string): string;
     function Refused(const Method, Pattern, TypeName, Action: string): string;
     function Missing(const Method, Path, Query: string): string;
+    function Central(Entry: TPspControllerEntry; const Method, Path, Query: string): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -464,16 +465,20 @@ end;
 
 { Come fa il server quando a un indirizzo non c'è nulla: la voce del dispatcher per il 404. }
 function TControllerTests.Missing(const Method, Path, Query: string): string;
+begin
+  Result := Central(FEngine.Dispatcher.MissingEntry(), Method, Path, Query);
+end;
+
+{ Esegue una voce che il dispatcher ha creato per la classe degli errori del sito. }
+function TControllerTests.Central(Entry: TPspControllerEntry; const Method, Path, Query: string): string;
 var
   Request: TPspPageRequest;
-  Entry: TPspControllerEntry;
 begin
   Request := TPspPageRequest.Create();
   Request.Method := Method;
   Request.Path := Path;
   Request.QueryString := Query;
   PspParsePairs(Query, Request.Query);
-  Entry := FEngine.Dispatcher.MissingEntry();
   AssertTrue('il sito di prova ha una classe degli errori', Entry <> nil);
   FResponse := TPspPageResponse.Create();
   FEngine.RenderController(Entry, Request, FResponse);
@@ -513,6 +518,36 @@ begin
   AssertEquals('[prima]centrale: TCtlProva: guasto del controller[dopo: vista no]', Get('/ctl/errore', 'centrale=si&guardia=dopo'));
   { anche un'azione }
   AssertEquals('centrale: TCtlAzioni: azione rotta', Get('/azioni/13', 'centrale=si'));
+  { il metodo che l'indirizzo non ha: stato e Allow già messi, a lei la pagina }
+  AssertTrue(FEngine.FindController('DELETE', '/azioni', Params, Allowed) = nil);
+  AssertEquals('non ammesso, solo: ' + Allowed, Central(FEngine.Dispatcher.NotAllowedEntry(Allowed), 'DELETE', '/azioni', ''));
+  AssertEquals(405, FResponse.StatusCode);
+  AssertEquals('Method Not Allowed', FResponse.StatusText);
+  AssertEquals(Allowed, HeaderOf('Allow'));
+  AssertEquals('[prima]non ammesso, solo: GET, HEAD[dopo: vista no]',
+    Central(FEngine.Dispatcher.NotAllowedEntry('GET, HEAD'), 'POST', '/azioni/7', 'guardia=dopo'));
+  { una richiesta finita in errore: stato già 500, a lei la pagina }
+  AssertEquals('qualcosa non ha funzionato (vista.psp riga 3)',
+    Central(FEngine.Dispatcher.PageFailedEntry('vista.psp riga 3'), 'GET', '/ctl/errore', 'pagina=si'));
+  AssertEquals(500, FResponse.StatusCode);
+  { se non la gestisce, o fallisce a sua volta, la voce solleva: il server risponde come sempre,
+    e il suo Failed non è chiamato per un errore suo }
+  Message := '';
+  try
+    Central(FEngine.Dispatcher.PageFailedEntry('errore di prima'), 'GET', '/ctl/errore', 'centrale=si');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('TErroriDiProva: errore di esecuzione: errore di prima', Message);
+  Message := '';
+  try
+    Central(FEngine.Dispatcher.PageFailedEntry('errore di prima'), 'GET', '/ctl/errore', 'pagina=rotta&centrale=si');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('TErroriDiProva: errore di esecuzione: anche la pagina d''errore è rotta', Message);
   { una sola per sito }
   Registry := TPspBeanRegistry.Create();
   AssertTrue(not Registry.HasErrorHandler());
