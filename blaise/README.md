@@ -136,8 +136,10 @@ prova stanno in `../tests/pagine-classi`, che `confronta.sh` non manda al server
 Un sito che le usa: `examples/officina`, la bottega copiata per intero (codice Pascal, viste e radice suoi),
 dove i pezzi di pagina che tornano più volte sono classi dichiarate in `src/views/before.psp`
 (`TComponente` con `Scrivi` astratto; `TVetrina`; `TCampo` con `TCampoTesto` e `TCampoParola`; `TPassi`) e
-le viste scrivono `TCampoTesto.Create('nome', 'Nome', 'text').Scrivi`. L'HTML è quello della bottega: la
-sua `prova.sh` (180 verifiche) passa senza cambiare un'attesa.
+le viste scrivono `TCampoTesto.Create('nome', 'Nome', 'text').Scrivi`. L'HTML è quello della bottega: le 180
+verifiche della sua `prova.sh` passano senza cambiare un'attesa. In più la scheda di un prodotto mostra i
+«Visti di recente»: un oggetto `TVisti` delle viste tenuto in `Session`, senza una riga di codice compilato
+(altre 3 verifiche: 183). Si ricorda solo a chi ha già una sessione, perché una pagina pubblica non ne apra.
 
     examples/officina/build.sh
     examples/officina/avvia.sh 8094 --dev

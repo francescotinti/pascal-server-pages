@@ -60,6 +60,8 @@ ok "nemmeno il codice comune e quello d avvio" '[ "$(stato before.psp)" = 404 ] 
 ok "indirizzo sconosciuto: 404 con la pagina del sito" '[ "$(stato nulla)" = 404 ] && pagina nulla | grep -q "Torna alla home"'
 ok "i file veri si servono" '[ "$(stato stile.css)" = 200 ] && [ "$(stato officina.js)" = 200 ]'
 
+ok "visti di recente: senza sessione non si ricorda nulla e non se ne apre una" 'pagina cucina/padella-in-ferro-28-cm > /dev/null; ! pagina cucina/tagliere-in-ulivo | grep -q "Visti di recente" && ! grep -q PSPSESSIONID "$J"'
+
 # --- carrello
 TOKEN="$(echo "$P" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
 ok "il token dei moduli c è" '[ ${#TOKEN} = 40 ]'
@@ -75,6 +77,12 @@ ok "carrello: subtotale ricalcolato dalla base" 'echo "$K" | grep -q "id=\"subto
 ok "carrello: IVA scorporata" 'echo "$K" | grep -q "95,74 €" && echo "$K" | grep -q "21,06 €"'
 ok "carrello: miniature, peso e quanto manca alla spedizione gratuita" '[ "$(echo "$K" | conta "<img src=\"foto/")" = 2 ] && echo "$K" | grep -q "Peso del pacco: 3,7 kg" && echo "$K" | grep -q "Hai diritto alla spedizione gratuita"'
 ok "carrello: contatore nella testata" 'echo "$K" | grep -q "<span id=\"pezzi\">3</span>"'
+# --- visti di recente: un oggetto di una classe delle viste, tenuto in sessione (solo su Blaise)
+TERZO="$(echo "$H" | grep -o 'class="scheda" href="[^"]*"' | cut -d'"' -f4 | sed 's|^/||' | grep -v 'tagliere-in-ulivo\|padella-in-ferro-28-cm' | head -1)"
+visti() { sed -n '/class="visti"/,$p' | grep -o 'class="scheda" href="[^"]*"' | cut -d'"' -f4 | sed 's|^/||' | tr '\n' ' '; }
+pagina cucina/padella-in-ferro-28-cm > /dev/null; pagina cucina/tagliere-in-ulivo > /dev/null
+ok "visti di recente: il terzo prodotto mostra i due di prima, dal più recente" '[ -n "$TERZO" ] && [ "$(pagina "$TERZO" | visti)" = "cucina/tagliere-in-ulivo cucina/padella-in-ferro-28-cm " ]'
+ok "visti di recente: il prodotto della pagina non c è, e rivisto torna in testa senza doppioni" '[ "$(pagina cucina/padella-in-ferro-28-cm | visti)" = "$TERZO cucina/tagliere-in-ulivo " ] && [ "$(pagina cucina/tagliere-in-ulivo | visti)" = "cucina/padella-in-ferro-28-cm $TERZO " ]'
 invia carrello azione=cambia id=2 quanti=1 > /dev/null
 ok "carrello: quantità cambiata" 'pagina carrello | grep -q "id=\"subtotale\">87,90 €"'
 invia carrello azione=cambia id=1 quanti=999 > /dev/null

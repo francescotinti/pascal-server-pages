@@ -24,6 +24,10 @@ begin
     Result := Euro(Prodotto.PrezzoAttuale);
 end;
 
+{ quanti prodotti guardati da poco si ricordano }
+const
+  MassimoVisti = 4;
+
 procedure CampoToken;
 begin
   Write('<input type="hidden" name="token" value="' + Html(Sito.Token) + '">');
@@ -90,6 +94,29 @@ type
   public
     constructor Create(Qui: Integer);
     procedure Scrivi; override;
+  end;
+
+  { Un prodotto guardato da poco: solo i dati che servono a mostrarlo, perché un TProdotto del
+    programma non si conserva in sessione. }
+  TVisto = class
+  public
+    Id: Integer;
+    Nome, Indirizzo: string;
+  end;
+
+  { Gli ultimi prodotti guardati dal visitatore, dal più recente. L'oggetto sta in Session: la
+    scheda di un prodotto lo rilegge, lo mostra, lo aggiorna e lo riassegna. Nessun controller
+    ne sa nulla: è tutto nelle viste. }
+  TVisti = class(TComponente)
+  private
+    FVoci: array of TVisto;
+    FEscluso: Integer;
+  public
+    procedure Ricorda(Guardato: TProdotto);
+    function Altri: Integer;
+    procedure Scrivi; override;
+    { il prodotto della pagina, che fra i visti non si mostra }
+    property Escluso: Integer read FEscluso write FEscluso;
   end;
 
 constructor TVetrina.Create(Mostrato: TProdotto);
@@ -178,5 +205,64 @@ begin
   Passo(2, 'Spedizione e pagamento');
   Passo(3, 'Fatto');
   Write('</ol>');
+end;
+
+{ Mette il prodotto in testa, toglie la sua voce di prima e tiene le più recenti. }
+procedure TVisti.Ricorda(Guardato: TProdotto);
+var
+  Nuove: array of TVisto;
+  Indice: Integer;
+begin
+  SetLength(Nuove, 1);
+  Nuove[0] := TVisto.Create;
+  Nuove[0].Id := Guardato.Id;
+  Nuove[0].Nome := Guardato.Nome;
+  Nuove[0].Indirizzo := Guardato.Indirizzo;
+  for Indice := 0 to High(FVoci) do
+    if (FVoci[Indice].Id <> Guardato.Id) and (Length(Nuove) < MassimoVisti) then
+    begin
+      SetLength(Nuove, Length(Nuove) + 1);
+      Nuove[High(Nuove)] := FVoci[Indice];
+    end;
+  FVoci := Nuove;
+end;
+
+function TVisti.Altri: Integer;
+var
+  Indice: Integer;
+begin
+  Result := 0;
+  for Indice := 0 to High(FVoci) do
+    if FVoci[Indice].Id <> FEscluso then
+      Inc(Result);
+end;
+
+procedure TVisti.Scrivi;
+var
+  Indice: Integer;
+begin
+  if Altri = 0 then
+    Exit;
+  Write('<section class="visti"><h2>Visti di recente</h2><div class="fila">');
+  for Indice := 0 to High(FVoci) do
+    if FVoci[Indice].Id <> FEscluso then
+    begin
+      Write('<a class="scheda" href="' + Html(FVoci[Indice].Indirizzo) + '">');
+      Write('<img src="foto/' + IntToStr(FVoci[Indice].Id) + '/1" alt="" width="300" height="300" loading="lazy">');
+      Write('<span class="nome">' + Html(FVoci[Indice].Nome) + '</span></a>');
+    end;
+  Write('</div></section>');
+end;
+
+{ I prodotti visti da questo visitatore. Si ricordano solo a chi ha già una sessione (ha usato il
+  carrello): una pagina pubblica non ne apre una, o chiunque la visiti consumerebbe il tetto
+  delle sessioni. }
+function VistiInSessione: TVisti;
+begin
+  Result := nil;
+  if Session.SessionID <> '' then
+    Result := Session['visti'];
+  if Result = nil then
+    Result := TVisti.Create;
 end;
 %>

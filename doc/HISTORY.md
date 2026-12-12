@@ -14,6 +14,13 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
 - Una sola direzione: un oggetto compilato del sito che legge quella chiave riceve un errore.
 - Inciampi: `Packed` è una parola riservata di Blaise; in un test del motore il nome `TContatore` dava
   «identificatore doppio» (causa non cercata: rinominato).
+- Nell'officina: «Visti di recente» nella scheda del prodotto (`TVisti` in `src/views/before.psp`, tenuto
+  in `Session` dalla vista `prodotto.psp`; nessuna modifica al codice compilato). Diverso dal piano: si
+  ricorda solo a chi ha già una sessione, perché al tetto delle sessioni il server rifiuta le nuove
+  («troppe sessioni aperte») e una pagina pubblica che ne apre una per visita lo raggiungerebbe.
+  La sua `prova.sh` passa da 180 a 183 verifiche.
+- Errore mio: `git add blaise` ha messo nel commit `3dc989d` il file di prova dell'utente
+  `blaise/examples/officina/www/test001.psp`; tolto da git nel commit dopo (resta nella storia).
 - 194 test; `tests/pagine-classi` ha `before.psp` e le pagine `sessione-mette`, `sessione-legge`,
   `applicazione`, `errore-altra-classe`; `blaise/prova.sh` prova anche il riavvio con `--sessions`.
 

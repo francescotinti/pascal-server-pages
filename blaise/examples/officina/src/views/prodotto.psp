@@ -1,4 +1,4 @@
-<%! var Indice: Integer; Prodotto: TProdotto; %>
+<%! var Indice: Integer; Prodotto: TProdotto; Visti: TVisti; %>
 <% Prodotto := Scheda.Prodotto; %>
 <!--#include file="parti/testa.inc"-->
 <p class="briciole"><a href="/">Home</a> › <a href="categoria/<%= Server.URLEncode(Prodotto.CategoriaSlug) %>"><%= Html(Prodotto.Categoria) %></a> › <%= Html(Prodotto.Nome) %></p>
@@ -42,4 +42,13 @@
     </table>
   </div>
 </div>
+<% { visti di recente: un oggetto della pagina tenuto in sessione, mostrato senza questo prodotto e poi aggiornato }
+   Visti := VistiInSessione;
+   Visti.Escluso := Prodotto.Id;
+   Visti.Scrivi;
+   if Session.SessionID <> '' then
+   begin
+     Visti.Ricorda(Prodotto);
+     Session['visti'] := Visti;
+   end; %>
 <!--#include file="parti/piede.inc"-->
