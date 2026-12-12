@@ -76,6 +76,21 @@ type
     procedure Guasto;
   end;
 
+  { azioni: più metodi published in una classe, legati agli indirizzi con AddAction }
+  TCtlAzioni = class(TPspController)
+  published
+    procedure Elenco;
+    procedure Scheda;
+    procedure Salva;
+    procedure Togli;
+  end;
+
+  { un controllo prima di ogni azione, come il ruolo in un'area riservata }
+  TCtlAzioniChiuse = class(TCtlAzioni)
+  public
+    procedure Handle; override;
+  end;
+
   { un dispatcher del sito: scrive il nome del controller prima di invocarlo, e a un'eccezione
     che il controller non gestisce risponde lui }
   TDispatcherDiProva = class(TPspDispatcher)
@@ -537,6 +552,37 @@ begin
   Guarded(@SqlSbagliato);
 end;
 
+procedure TCtlAzioni.Elenco;
+begin
+  Write('elenco');
+end;
+
+procedure TCtlAzioni.Scheda;
+begin
+  Write('scheda ' + QueryString('id') + ' (' + ActionName() + ')');
+end;
+
+procedure TCtlAzioni.Salva;
+begin
+  Write('salvato ' + QueryString('id') + ': ' + Form('campo'));
+end;
+
+procedure TCtlAzioni.Togli;
+begin
+  Write('tolto ' + QueryString('id'));
+end;
+
+procedure TCtlAzioniChiuse.Handle;
+begin
+  if QueryString('chiave') <> 'si' then
+  begin
+    Status(403, 'Forbidden');
+    Write('chiuso');
+  end
+  else
+    inherited Handle();
+end;
+
 procedure TDispatcherDiProva.Invoke(Controller: TPspController; Context: TPspBeanContext);
 begin
   Context.Emit('[' + Controller.ClassName + ']');
@@ -569,6 +615,14 @@ begin
   PspBeans().AddController('/zonale', TCtlTutto);
   PspBeans().AddController('/aiuti/{azione}', TCtlAiuti);
   PspBeans().AddController('/', TCtlSoloGet);
+  { le azioni: la classe per nome, il collegamento è in testactionsgen.pas }
+  PspBeans().AddAction('GET', '/azioni', 'TCtlAzioni', 'Elenco');
+  PspBeans().AddAction('GET', '/azioni/{id}', 'TCtlAzioni', 'Scheda');
+  PspBeans().AddAction('POST', '/azioni/{id}', 'TCtlAzioni', 'Salva');
+  PspBeans().AddAction('DELETE', '/azioni/{id}', 'TCtlAzioni', 'Togli');
+  PspBeans().AddAction('GET', '/chiuse', 'TCtlAzioniChiuse', 'Elenco');
+  { dopo un modello con azioni: non lo scavalca, nemmeno per un metodo che quello non ha }
+  PspBeans().AddController('/azioni/{resto}', TCtlTutto);
 end;
 
 end.

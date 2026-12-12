@@ -1,5 +1,7 @@
-{ GET /admin/categorie: l'elenco, nell'ordine del menu, col modulo per crearne una; POST crea o
-  sposta. GET /admin/categorie/(id): il modulo di una categoria; POST la salva o la toglie. }
+{ Le categorie nell'area riservata: una classe, un'azione per indirizzo e metodo (siteconfig.pas).
+  GET /admin/categorie: l'elenco, nell'ordine del menu, col modulo per crearne una (Elenco); POST
+  crea o sposta (CreaOSposta). GET /admin/categorie/(id): il modulo di una categoria (Scheda);
+  POST la salva o la toglie (SalvaOTogli). }
 unit admincategoriecontroller;
 
 interface
@@ -11,15 +13,11 @@ type
   TAdminCategorieController = class(TAdminController)
   private
     procedure MostraElenco;
-  protected
-    procedure Get; override;
-    procedure Post; override;
-  end;
-
-  TAdminCategoriaController = class(TAdminController)
-  protected
-    procedure Get; override;
-    procedure Post; override;
+  published
+    procedure Elenco;
+    procedure CreaOSposta;
+    procedure Scheda;
+    procedure SalvaOTogli;
   end;
 
 implementation
@@ -58,12 +56,12 @@ begin
   Mostra('Categorie', 'admin/categorie');
 end;
 
-procedure TAdminCategorieController.Get;
+procedure TAdminCategorieController.Elenco;
 begin
   MostraElenco();
 end;
 
-procedure TAdminCategorieController.Post;
+procedure TAdminCategorieController.CreaOSposta;
 var
   Dati: TPspForm;
   Azione: string;
@@ -93,7 +91,7 @@ begin
   Redirect('/admin/categorie');
 end;
 
-procedure TAdminCategoriaController.Get;
+procedure TAdminCategorieController.Scheda;
 var
   Dati: TPspForm;
   Categoria: TCategoria;
@@ -113,7 +111,7 @@ begin
   Mostra('Categoria ' + Categoria.Nome, 'admin/categoria');
 end;
 
-procedure TAdminCategoriaController.Post;
+procedure TAdminCategorieController.SalvaOTogli;
 var
   Dati: TPspForm;
   Categoria: TCategoria;

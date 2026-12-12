@@ -118,6 +118,19 @@ type
     function Identity: TObject; override;
   end;
 
+  TPspController = class;
+
+  { Le azioni di una classe di controller: i suoi metodi published, chiamati per nome. Una
+    sottoclasse per classe, scritta dal generatore (solo su Blaise). }
+  TPspActionSet = class
+  public
+    function TypeName: string; virtual; abstract;
+    function NewController: TPspController; virtual; abstract;
+    { il nome dell'azione, qui e in Call, è in minuscolo }
+    function HasAction(const Action: string): Boolean; virtual; abstract;
+    procedure Call(Controller: TPspController; const Action: string); virtual; abstract;
+  end;
+
   { Un controller: codice compilato che riceve la richiesta PRIMA della pagina. Legge la
     richiesta e la sessione (i metodi di TPspBean), lavora, riempie gli oggetti che la pagina
     mostrerà (Bean) e dice quale pagina li mostra (View); oppure manda il visitatore altrove
@@ -126,6 +139,10 @@ type
     messo negli oggetti, non nei campi del controller. Stessi membri della versione per Free
     Pascal (doc/OGGETTI.md). }
   TPspController = class(TPspBean)
+  private
+    { l'azione di questa richiesta, se l'indirizzo è registrato con AddAction }
+    FActions: TPspActionSet;
+    FAction: string;
   protected
     { L'oggetto che la pagina di questa richiesta vedrà con quel nome (PspBeans.Add o AddShared). }
     function Bean(const Name: string): TPspBean;
@@ -186,8 +203,14 @@ type
     function OnError(E: Exception): Boolean; virtual;
     function HasView: Boolean;
     function DevMode: Boolean;
-    { Smista su Get e Post. Chi vuole fare tutto da sé la riscrive. }
+    { Smista su Get e Post; se l'indirizzo è registrato con AddAction chiama quell'azione (per un
+      metodo che non è GET o HEAD solo col token giusto, come Post). Chi vuole fare tutto da sé la
+      riscrive; chi vuole solo un controllo prima (un ruolo) lo fa e poi chiama inherited Handle(). }
     procedure Handle; virtual;
+    { Per il dispatcher: l'azione che Handle chiamerà. }
+    procedure BindAction(Actions: TPspActionSet; const Action: string);
+    { Il nome dell'azione di questa richiesta, com'è registrato; '' se non ce n'è. }
+    function ActionName: string;
   end;
 
   TPspControllerClass = class of TPspController;
@@ -206,6 +229,10 @@ type
   public
     Pattern: string;
     ControllerClass: TPspControllerClass;
+    { Solo per AddAction: il metodo HTTP ('' = qualunque, così con AddController), il nome
+      dell'azione e chi la sa chiamare (nil con AddController). }
+    Method, Action: string;
+    Actions: TPspActionSet;
   end;
 
   TPspInterceptorEntry = class
@@ -253,6 +280,7 @@ type
     FVariables: TList<TPspBeanVariable>;
     FControllers: TList<TPspControllerEntry>;
     FInterceptors: TList<TPspInterceptorEntry>;
+    FActionSets: TList<TPspActionSet>;
     FSealed: Boolean;
     procedure CheckOpen(const What: string);
     procedure CheckVariableName(const Name, What: string);
@@ -270,6 +298,15 @@ type
     { Un controller per gli indirizzi di quel modello ('/', '/nota/(id fra graffe)'): fra i modelli vince il
       primo registrato; un file vero della radice ha comunque la precedenza. }
     procedure AddController(const Pattern: string; ControllerClass: TPspControllerClass);
+    { La chiama l'unità generata, per ogni classe di controller che ha metodi published. }
+    procedure ProvideActions(Actions: TPspActionSet);
+    function FindActions(const TypeName: string): TPspActionSet;
+    { Un'azione, cioè un metodo published di un controller, per quel metodo HTTP (GET, POST, PUT,
+      PATCH, DELETE; GET vale anche per HEAD) a quel modello d'indirizzo. La classe si indica per
+      nome, come gli oggetti delle pagine. Più azioni possono avere lo stesso modello con metodi
+      diversi; fra modelli diversi vince il primo registrato, e se il suo metodo non è quello della
+      richiesta la risposta è 405. }
+    procedure AddAction(const Method, Pattern, TypeName, Action: string);
     { Un intercettore per tutti i controller, o solo per quelli a un indirizzo e sotto ('/admin'). }
     procedure AddInterceptor(InterceptorClass: TPspInterceptorClass);
     procedure AddInterceptorFor(const Path: string; InterceptorClass: TPspInterceptorClass);
@@ -479,23 +516,35 @@ end;
 procedure TPspController.Handle;
 var
   Method: string;
+  Reads: Boolean;
 begin
   Method := NeedContext().ServerVariable('REQUEST_METHOD');
-  if (Method = 'GET') or (Method = 'HEAD') then
-    Get()
-  else if Method = 'POST' then
+  Reads := (Method = 'GET') or (Method = 'HEAD');
+  if (FActions = nil) and not Reads and (Method <> 'POST') then
+    MethodNotAllowed()
+  else if (not Reads) and PostNeedsToken() and not CsrfValid() then
   begin
-    if PostNeedsToken() and not CsrfValid() then
-    begin
-      NeedContext().SetStatus(403, 'Forbidden');
-      NeedContext().SetContentType('text/plain; charset=utf-8');
-      NeedContext().Emit('Modulo scaduto o non valido: torna indietro e ricarica la pagina.');
-    end
-    else
-      Post();
+    NeedContext().SetStatus(403, 'Forbidden');
+    NeedContext().SetContentType('text/plain; charset=utf-8');
+    NeedContext().Emit('Modulo scaduto o non valido: torna indietro e ricarica la pagina.');
   end
+  else if FActions <> nil then
+    FActions.Call(Self, LowerCase(FAction))
+  else if Reads then
+    Get()
   else
-    MethodNotAllowed();
+    Post();
+end;
+
+procedure TPspController.BindAction(Actions: TPspActionSet; const Action: string);
+begin
+  FActions := Actions;
+  FAction := Action;
+end;
+
+function TPspController.ActionName: string;
+begin
+  Result := FAction;
 end;
 
 procedure TPspController.Flash(const Name, Value: string);
@@ -794,6 +843,7 @@ begin
   FVariables := TList<TPspBeanVariable>.Create();
   FControllers := TList<TPspControllerEntry>.Create();
   FInterceptors := TList<TPspInterceptorEntry>.Create();
+  FActionSets := TList<TPspActionSet>.Create();
   FSealed := False;
 end;
 
@@ -851,6 +901,53 @@ begin
   Entry := TPspControllerEntry.Create();
   Entry.Pattern := Pattern;
   Entry.ControllerClass := ControllerClass;
+  FControllers.Add(Entry);
+end;
+
+procedure TPspBeanRegistry.ProvideActions(Actions: TPspActionSet);
+begin
+  if FindActions(Actions.TypeName()) <> nil then
+    raise Exception.Create('pspbean: le azioni di ' + Actions.TypeName() + ' sono descritte due volte');
+  FActionSets.Add(Actions);
+end;
+
+function TPspBeanRegistry.FindActions(const TypeName: string): TPspActionSet;
+var
+  Index: Int;
+  Wanted: string;
+begin
+  Result := nil;
+  Wanted := LowerCase(TypeName);
+  for Index := 0 to FActionSets.Count - 1 do
+    if LowerCase(FActionSets[Index].TypeName()) = Wanted then
+      Exit(FActionSets[Index]);
+end;
+
+procedure TPspBeanRegistry.AddAction(const Method, Pattern, TypeName, Action: string);
+var
+  Index: Int;
+  Entry: TPspControllerEntry;
+  Found: TPspActionSet;
+begin
+  CheckOpen('PspBeans.AddAction');
+  if (Pos(' ', Method) >= 0) or (Pos(' ' + Method + ' ', ' GET POST PUT PATCH DELETE ') < 0) then
+    raise Exception.Create('PspBeans.AddAction: metodo non ammesso (GET, POST, PUT, PATCH, DELETE): ' + Method);
+  Found := FindActions(TypeName);
+  if Found = nil then
+    raise Exception.Create('PspBeans.AddAction: la classe ' + TypeName + ' non ha azioni descritte dal generatore '
+      + '(deriva da TPspController? ha metodi published? la sua unità è fra quelle date a pspbeans?)');
+  if not Found.HasAction(LowerCase(Action)) then
+    raise Exception.Create('PspBeans.AddAction: ' + Found.TypeName() + ' non ha un''azione «' + Action
+      + '» (un metodo published)');
+  for Index := 0 to FControllers.Count - 1 do
+    if (FControllers[Index].Pattern = Pattern)
+      and ((FControllers[Index].Actions = nil) or (FControllers[Index].Method = Method)) then
+      raise Exception.Create('PspBeans.AddAction: indirizzo già registrato: ' + Method + ' ' + Pattern);
+  Entry := TPspControllerEntry.Create();
+  Entry.Pattern := Pattern;
+  Entry.Method := Method;
+  Entry.Action := Action;
+  Entry.Actions := Found;
   FControllers.Add(Entry);
 end;
 

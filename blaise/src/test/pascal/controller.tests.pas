@@ -9,7 +9,7 @@ interface
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
   psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspstdbeans, testbeans,
-  testbeansgen, testcontrollers, pspbeangen;
+  testbeansgen, testcontrollers, testactionsgen, pspbeangen;
 
 type
   TControllerTests = class(TTestCase)
@@ -21,6 +21,8 @@ type
     FCookies: TPspPairs;
     { se non è nil, il file caricato con la prossima richiesta }
     FUpload: TPspUpload;
+    { un registro a parte, per provare ciò che si rifiuta registrando }
+    FRegistry: TPspBeanRegistry;
     procedure Save(const FileName, Text: string);
     function Ask(const Method, Path, Query, Form: string): string;
     function Get(const Path, Query: string): string;
@@ -28,6 +30,7 @@ type
     function HeaderOf(const Name: string): string;
     function Reference: string;
     function MainFile(const Name: string): string;
+    function Refused(const Method, Pattern, TypeName, Action: string): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -39,6 +42,9 @@ type
     procedure ErrorsOfControllersAndViews;
     procedure Interceptors;
     procedure TheDispatcherCanBeReplaced;
+    procedure ActionsOfAController;
+    procedure ActionsAreRegisteredByName;
+    procedure TheActionBindingIsCurrent;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
@@ -95,7 +101,7 @@ var
   Params: TPspPairs;
   Controller: TPspControllerEntry;
   Index, Semicolon, Equals: Int;
-  Line: string;
+  Line, Allowed: string;
 begin
   Request := TPspPageRequest.Create();
   Request.Method := Method;
@@ -111,8 +117,8 @@ begin
     FUpload := nil;
   end;
   Params := TPspPairs.Create();
-  Controller := FEngine.MatchController(Path, Params);
-  AssertTrue('nessun controller per ' + Path, Controller <> nil);
+  Controller := FEngine.FindController(Method, Path, Params, Allowed);
+  AssertTrue('nessun controller per ' + Method + ' ' + Path, Controller <> nil);
   for Index := 0 to Params.Names.Count - 1 do
     Request.Query.Add(Params.Names[Index], Params.Values[Index]);
   FResponse := TPspPageResponse.Create();
@@ -273,6 +279,136 @@ begin
   AssertEquals('post senza token: due', Ask('POST', '/senzatoken', '', 'campo=due'));
   { Handle riscritta: ogni metodo }
   AssertEquals('tutto: DELETE ', Ask('DELETE', '/tutto', '', ''));
+end;
+
+{ Più azioni in una classe: il dispatcher sceglie per metodo e indirizzo. }
+procedure TControllerTests.ActionsOfAController;
+var
+  Token, Allowed: string;
+  Params: TPspPairs;
+begin
+  AssertEquals('elenco', Get('/azioni', ''));
+  AssertEquals('scheda 7 (Scheda)', Get('/azioni/7', ''));
+  AssertEquals('scheda 7 (Scheda)', Ask('HEAD', '/azioni/7', '', ''));
+  { un metodo che scrive vuole il token, come Post }
+  AssertEquals('Modulo scaduto o non valido: torna indietro e ricarica la pagina.', Ask('POST', '/azioni/7', '', 'campo=uno'));
+  AssertEquals(403, FResponse.StatusCode);
+  Ask('DELETE', '/azioni/7', '', '');
+  AssertEquals(403, FResponse.StatusCode);
+  Token := Get('/ctl/token', '');
+  AssertEquals('salvato 7: uno', Ask('POST', '/azioni/7', '', 'campo=uno&token=' + Token));
+  AssertEquals(200, FResponse.StatusCode);
+  AssertEquals('tolto 7', Ask('DELETE', '/azioni/7', '', 'token=' + Token));
+  { l'indirizzo c'è, il metodo no: nessun controller, e l'elenco dei metodi per il 405. Il
+    modello che viene dopo (/azioni/(resto), ogni metodo) non lo scavalca }
+  Params := TPspPairs.Create();
+  AssertTrue(FEngine.FindController('PUT', '/azioni/7', Params, Allowed) = nil);
+  AssertEquals('GET, HEAD, POST, DELETE', Allowed);
+  AssertEquals(0, Params.Names.Count);
+  AssertTrue(FEngine.FindController('POST', '/azioni', Params, Allowed) = nil);
+  AssertEquals('GET, HEAD', Allowed);
+  { un indirizzo che non c'è: nessun elenco }
+  AssertTrue(FEngine.FindController('GET', '/azioni/7/altro', Params, Allowed) = nil);
+  AssertEquals('', Allowed);
+  { Handle riscritta fa il suo controllo e poi lascia fare: l'azione è ereditata }
+  AssertEquals('chiuso', Get('/chiuse', ''));
+  AssertEquals(403, FResponse.StatusCode);
+  AssertEquals('elenco', Get('/chiuse', 'chiave=si'));
+end;
+
+function TControllerTests.Refused(const Method, Pattern, TypeName, Action: string): string;
+begin
+  Result := '';
+  try
+    FRegistry.AddAction(Method, Pattern, TypeName, Action);
+  except
+    on E: Exception do
+      Result := E.Message;
+  end;
+end;
+
+{ Su un registro suo: quello del programma di prova è già chiuso. }
+procedure TControllerTests.ActionsAreRegisteredByName;
+var
+  Message: string;
+begin
+  FRegistry := TPspBeanRegistry.Create();
+  FRegistry.ProvideActions(PspBeans().FindActions('TCtlAzioni'));
+  FRegistry.AddAction('GET', '/azioni', 'TCtlAzioni', 'Elenco');
+  FRegistry.AddAction('POST', '/azioni', 'TCtlAzioni', 'Salva');
+  FRegistry.AddController('/tutto', TCtlTutto);
+  AssertEquals(3, FRegistry.ControllerCount());
+  AssertEquals('PspBeans.AddAction: metodo non ammesso (GET, POST, PUT, PATCH, DELETE): get',
+    Refused('get', '/nuovo', 'TCtlAzioni', 'Elenco'));
+  AssertEquals('PspBeans.AddAction: metodo non ammesso (GET, POST, PUT, PATCH, DELETE): HEAD',
+    Refused('HEAD', '/nuovo', 'TCtlAzioni', 'Elenco'));
+  Message := Refused('GET', '/nuovo', 'TCtlProva', 'Get');
+  AssertTrue(Message, StartsStr('PspBeans.AddAction: la classe TCtlProva non ha azioni descritte dal generatore', Message));
+  AssertEquals('PspBeans.AddAction: TCtlAzioni non ha un''azione «Manca» (un metodo published)',
+    Refused('GET', '/nuovo', 'tctlazioni', 'Manca'));
+  { stesso modello: una volta per metodo, e non insieme a un controller intero }
+  AssertEquals('PspBeans.AddAction: indirizzo già registrato: GET /azioni', Refused('GET', '/azioni', 'TCtlAzioni', 'Scheda'));
+  AssertEquals('PspBeans.AddAction: indirizzo già registrato: POST /tutto', Refused('POST', '/tutto', 'TCtlAzioni', 'Salva'));
+  Message := '';
+  try
+    FRegistry.AddController('/azioni', TCtlTutto);
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('PspBeans.AddController: indirizzo già registrato: /azioni', Message);
+  AssertEquals(3, FRegistry.ControllerCount());
+  { e dopo l'avvio del server non si registra più }
+  Message := '';
+  try
+    PspBeans().AddAction('GET', '/tardi', 'TCtlAzioni', 'Elenco');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('PspBeans.AddAction: gli oggetti si registrano prima di avviare il server', Message);
+end;
+
+{ testactionsgen.pas è in archivio: dev'essere ciò che il generatore scrive oggi da
+  testcontrollers.pas. Se fallisce: tools/pspbeans --unit=testactionsgen
+  --output=src/test/pascal/testactionsgen.pas src/test/pascal/testcontrollers.pas }
+procedure TControllerTests.TheActionBindingIsCurrent;
+var
+  Sources: TList<TPspBeanSource>;
+  Source: TPspBeanSource;
+  Output, Problem: string;
+begin
+  Sources := TList<TPspBeanSource>.Create();
+  Source := TPspBeanSource.Create();
+  Source.FileName := 'testcontrollers.pas';
+  Source.Text := PspReadFile('src/test/pascal/testcontrollers.pas');
+  if Source.Text = '' then
+    Source.Text := PspReadFile('../src/test/pascal/testcontrollers.pas');
+  if Source.Text = '' then
+    Source.Text := PspReadFile('blaise/src/test/pascal/testcontrollers.pas');
+  AssertTrue('testcontrollers.pas non si legge', Source.Text <> '');
+  Sources.Add(Source);
+  AssertTrue(PspGenerateBeans(Sources, 'testactionsgen', Output, Problem));
+  AssertEquals('', Problem);
+  AssertTrue('testactionsgen.pas va rifatta col generatore', (Output = PspReadFile('src/test/pascal/testactionsgen.pas'))
+    or (Output = PspReadFile('../src/test/pascal/testactionsgen.pas'))
+    or (Output = PspReadFile('blaise/src/test/pascal/testactionsgen.pas')));
+  { ciò che in un controller non può essere un'azione si scopre qui, compilando il sito }
+  Sources := TList<TPspBeanSource>.Create();
+  Source := TPspBeanSource.Create();
+  Source.FileName := 'sbagliato.pas';
+  Source.Text := 'unit sbagliato; interface type TCtlBase = class(TPspController) end; '
+    + 'TCtlSbagliato = class(TCtlBase) published function Quanti: Int; end; implementation end.';
+  Sources.Add(Source);
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertEquals('sbagliato.pas: TCtlSbagliato.Quanti: nella sezione published di un controller stanno solo le azioni, che sono procedure', Problem);
+  Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Id: Int); end; implementation end.';
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: un''azione non ha parametri', Problem);
+  { un controller senza metodi published non ha nulla da collegare }
+  Source.Text := 'unit sbagliato; interface type TCtlSolito = class(TPspController) protected procedure Get; override; end; implementation end.';
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertEquals('nessuna classe che derivi da TPspBean nella parte interface delle unità date', Problem);
 end;
 
 { Un sito consegna la sua classe di dispatcher: vale per i motori creati dopo. }

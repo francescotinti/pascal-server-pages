@@ -3,10 +3,10 @@
   DispatcherServlet di Spring: i passi sono metodi virtuali, e un sito che vuole cambiarne uno
   deriva la classe e la consegna con PspSetDispatcher prima di avviare il server.
 
-      trova       Find         l'indirizzo → il controller registrato (PspBeans().AddController)
+      trova       Find         metodo e indirizzo → il controller (PspBeans().AddController) o l'azione (AddAction)
       crea        NewController un controller nuovo per la richiesta
       attorno     Applies      quali intercettori valgono a quell'indirizzo; Before, poi After
-      invoca      Invoke       Controller.Handle (che smista su Get e Post)
+      invoca      Invoke       Controller.Handle (che chiama l'azione, o smista su Get e Post)
       errore      Failed       Controller.OnError
 
   Del dispatcher ce n'è uno per motore, usato da tutte le richieste insieme: nei suoi campi non
@@ -49,9 +49,11 @@ type
   public
     { Legge i controller registrati: un modello sbagliato ferma il server all'avvio. }
     constructor Create; virtual;
-    { Il controller registrato per quell'indirizzo (il percorso com'è arrivato), coi parametri in
-      Params; nil se non ce n'è. Fra i modelli vince il primo registrato. }
-    function Find(const RawPath: string; Params: TPspPairs): TPspControllerEntry; virtual;
+    { Il controller (AddController) o l'azione (AddAction) per quel metodo e quell'indirizzo (il
+      percorso com'è arrivato), coi parametri in Params; nil se non ce n'è. Fra i modelli vince il
+      primo registrato che corrisponde: se ha azioni ma nessuna per quel metodo il risultato è nil
+      e Allowed elenca i metodi che ha («GET, HEAD, POST»), per un 405. }
+    function Find(const Method, RawPath: string; Params: TPspPairs; out Allowed: string): TPspControllerEntry; virtual;
     { Vero se un controller ha già quel modello: global.psp non lo può ridefinire. }
     function HasPattern(const Pattern: string): Boolean;
     { Esegue il controller con i suoi intercettori: Before nell'ordine di registrazione (il primo
@@ -228,18 +230,43 @@ begin
   end;
 end;
 
-function TPspDispatcher.Find(const RawPath: string; Params: TPspPairs): TPspControllerEntry;
+function TPspDispatcher.Find(const Method, RawPath: string; Params: TPspPairs; out Allowed: string): TPspControllerEntry;
 var
   PathSegments: TList<String>;
-  Index: Int;
+  Index, ParamIndex: Int;
+  Handler: TPspControllerEntry;
+  Tried: TPspPairs;
+  Chosen: string;
 begin
   Result := nil;
+  Allowed := '';
   if (FRoutes.Count = 0) or (RawPath = '') or (RawPath[0] <> 47) then
     Exit;
   PathSegments := PspSplitPath(RawPath);
+  { il modello che ha preso l'indirizzo: da lì in poi contano solo le altre azioni dello stesso }
+  Chosen := '';
   for Index := 0 to FRoutes.Count - 1 do
-    if FRoutes[Index].Pattern.Matches(PathSegments, Params) then
-      Exit(FRoutes[Index].Handler);
+  begin
+    if (Chosen <> '') and (FRoutes[Index].Pattern.Text <> Chosen) then
+      Continue;
+    Tried := TPspPairs.Create();
+    if not FRoutes[Index].Pattern.Matches(PathSegments, Tried) then
+      Continue;
+    Handler := FRoutes[Index].Handler;
+    if (Handler.Method = '') or (Handler.Method = Method) or ((Method = 'HEAD') and (Handler.Method = 'GET')) then
+    begin
+      for ParamIndex := 0 to Tried.Names.Count - 1 do
+        Params.Add(Tried.Names[ParamIndex], Tried.Values[ParamIndex]);
+      Allowed := '';
+      Exit(Handler);
+    end;
+    Chosen := FRoutes[Index].Pattern.Text;
+    if Allowed <> '' then
+      Allowed := Allowed + ', ';
+    Allowed := Allowed + Handler.Method;
+    if Handler.Method = 'GET' then
+      Allowed := Allowed + ', HEAD';
+  end;
 end;
 
 function TPspDispatcher.HasPattern(const Pattern: string): Boolean;
@@ -254,7 +281,13 @@ end;
 
 function TPspDispatcher.NewController(Handler: TPspControllerEntry; Context: TPspBeanContext): TPspController;
 begin
-  Result := Handler.ControllerClass.Create();
+  if Handler.Actions <> nil then
+  begin
+    Result := Handler.Actions.NewController();
+    Result.BindAction(Handler.Actions, Handler.Action);
+  end
+  else
+    Result := Handler.ControllerClass.Create();
   Result.Context := Context;
 end;
 

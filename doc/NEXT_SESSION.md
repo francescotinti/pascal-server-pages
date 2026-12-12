@@ -3,12 +3,11 @@
 Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 
 0. **Dispatcher stile `DispatcherServlet`, solo su Blaise, nell'officina** (piano approvato il 2026-12-12; una
-   tappa, il suo commit, la CI verde, poi la successiva). Fatta la tappa 1 (`pspdispatch.pas`: dispatcher a sé
-   e sostituibile; `doc/OGGETTI.md`, «Il dispatcher»). Restano:
-   - tappa 2, più azioni per controller: `PspBeans().AddAction('GET', '/admin/prodotti/{id}',
-     'TAdminProdottiController', 'Scheda')`; le azioni sono i metodi `published` del controller e la chiamata la
-     scrive il generatore (`tools/pspbeans`, che leggerà anche `src/controllers`); 405 con `Allow`; `AddController`
-     resta. Nell'officina le coppie dell'area riservata diventano una classe.
+   tappa, il suo commit, la CI verde, poi la successiva). Fatte la tappa 1 (`pspdispatch.pas`: dispatcher a sé
+   e sostituibile) e la 2 (`AddAction`: più azioni per controller, 405 con `Allow`; `doc/OGGETTI.md`, «Il
+   dispatcher» e «Più azioni per controller»). Nell'officina usano le azioni prodotto, ordini e categorie; restano
+   con `Get`/`Post` gli altri (prodotti e utenti dell'area riservata sono i più grossi: da passare alle azioni
+   quando ci saranno gli argomenti legati). Restano:
    - tappa 3, argomenti legati: i parametri dell'azione (`Int`, `Boolean`, `string`, `Double`) riempiti per
      nome da indirizzo, modulo, query; assente = zero o vuoto, presente ma non valido = 400.
    - tappa 4, errori e 404 centrali: `PspBeans().SetErrorHandler(TClasse)` con `NotFound` e `Failed(E)`, chiamata

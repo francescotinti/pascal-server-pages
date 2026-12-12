@@ -240,7 +240,7 @@ end;
 
 procedure TPspHandler.Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
 var
-  Full, Mime, Target: string;
+  Full, Mime, Target, Allowed: string;
   Kind: TPspPathKind;
   Params: TPspPairs;
   Controller: TPspControllerEntry;
@@ -274,9 +274,15 @@ begin
     { nessun file a quell'indirizzo: forse è un indirizzo con parametri (Server.Route) }
     { nessun file a quell'indirizzo: un controller del programma, poi gli indirizzi di global.psp }
     Params := TPspPairs.Create();
-    Controller := FEngine.MatchController(Request.RawPath, Params);
+    Controller := FEngine.FindController(Request.Method, Request.RawPath, Params, Allowed);
     if Controller <> nil then
       ServePage('', Request, Response, Params, Controller, Problem)
+    else if Allowed <> '' then
+    begin
+      { l'indirizzo ha azioni, ma non per questo metodo }
+      Response.AddHeader('Allow', Allowed);
+      SendError(Response, 405, '405 Metodo non ammesso', '');
+    end
     else if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
       ServePage(Full, Request, Response, Params, nil, Problem)
     else if not ErrorPage(404, '', Request, Response) then

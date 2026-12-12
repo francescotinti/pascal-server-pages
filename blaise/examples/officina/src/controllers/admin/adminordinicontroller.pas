@@ -1,5 +1,6 @@
-{ GET /admin/ordini: l'elenco degli ordini in una tabella ordinabile.
-  GET /admin/ordini/(codice): un ordine; POST cambia il suo stato. }
+{ Gli ordini nell'area riservata: una classe, un'azione per indirizzo e metodo (siteconfig.pas).
+  GET /admin/ordini: l'elenco in una tabella ordinabile (Elenco).
+  GET /admin/ordini/(codice): un ordine (Scheda); POST cambia il suo stato (CambiaStato). }
 unit adminordinicontroller;
 
 interface
@@ -9,14 +10,10 @@ uses
 
 type
   TAdminOrdiniController = class(TAdminController)
-  protected
-    procedure Get; override;
-  end;
-
-  TAdminOrdineController = class(TAdminController)
-  protected
-    procedure Get; override;
-    procedure Post; override;
+  published
+    procedure Elenco;
+    procedure Scheda;
+    procedure CambiaStato;
   end;
 
 implementation
@@ -24,7 +21,7 @@ implementation
 uses
   SysUtils, Generics.Collections, psptable, modelbase, ordinemodel, opzionimodel;
 
-procedure TAdminOrdiniController.Get;
+procedure TAdminOrdiniController.Elenco;
 var
   Tabella: TPspTable;
   Trovati: TList<TOrdine>;
@@ -57,7 +54,7 @@ begin
   Mostra('Ordini', 'admin/ordini');
 end;
 
-procedure TAdminOrdineController.Get;
+procedure TAdminOrdiniController.Scheda;
 var
   Stati: TOpzioni;
   Indice: Int;
@@ -75,7 +72,7 @@ begin
   Mostra('Ordine ' + QueryString('codice'), 'admin/ordine');
 end;
 
-procedure TAdminOrdineController.Post;
+procedure TAdminOrdiniController.CambiaStato;
 var
   Codice, Stato: string;
   Indice: Int;

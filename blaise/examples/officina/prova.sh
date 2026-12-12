@@ -42,6 +42,8 @@ ok "categoria: seconda pagina con il resto" '[ "$(pagina "categoria/cucina?p=2" 
 ok "categoria: pagina oltre l ultima riportata all ultima" 'pagina "categoria/cucina?p=99" | grep -q "Pagina 2 di 2"'
 ok "categoria: ordinamento sconosciuto vale novità" 'pagina "categoria/cucina?o=boh" | grep -q "<b>novità</b>"'
 ok "categoria: ordinamento per prezzo conservato nelle pagine" 'pagina "categoria/cucina?o=prezzo" | grep -q "categoria/cucina?o=prezzo&amp;p=2"'
+# --- azioni (AddAction): l'indirizzo di un prodotto ha solo azioni GET
+ok "azioni: metodo che l indirizzo non ha, 405 con Allow" '[ "$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/prodotto/1")" = 405 ] && curl -s -o /dev/null -D - -X POST "$U/cucina/tagliere-in-ulivo" | tr -d "\r" | grep -q "^Allow: GET, HEAD\$"'
 ok "categoria inesistente: 404 con la pagina del sito" '[ "$(stato categoria/boh)" = 404 ] && pagina categoria/boh | grep -q "Pagina non trovata"'
 P="$(pagina cucina/tagliere-in-ulivo)"
 ok "prodotto: indirizzo ufficiale" 'echo "$P" | grep -q "<h1>Tagliere in ulivo</h1>"'

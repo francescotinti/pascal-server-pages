@@ -55,7 +55,9 @@ begin
   PspBeans().AddInterceptorFor('/admin', TAdminGuard);
   PspBeans().AddController('/', THomeController);
   PspBeans().AddController('/categoria/{c}', TCategoriaController);
-  PspBeans().AddController('/prodotto/{id}', TProdottoController);
+  { più azioni in una classe: metodo, indirizzo, classe (per nome: il collegamento lo scrive il
+    generatore, come per gli oggetti) e azione, cioè un suo metodo published }
+  PspBeans().AddAction('GET', '/prodotto/{id}', 'TProdottoController', 'PerNumero');
   PspBeans().AddController('/carrello', TCarrelloController);
   PspBeans().AddController('/api/carrello', TCarrelloApiController);
   PspBeans().AddController('/listino', TListinoController);
@@ -70,17 +72,20 @@ begin
   PspBeans().AddController('/admin/esci', TAdminEsciController);
   PspBeans().AddController('/admin/recupera', TAdminRecuperaController);
   PspBeans().AddController('/admin/reimposta/{token}', TAdminReimpostaController);
-  PspBeans().AddController('/admin/ordini', TAdminOrdiniController);
-  PspBeans().AddController('/admin/ordini/{codice}', TAdminOrdineController);
+  PspBeans().AddAction('GET', '/admin/ordini', 'TAdminOrdiniController', 'Elenco');
+  PspBeans().AddAction('GET', '/admin/ordini/{codice}', 'TAdminOrdiniController', 'Scheda');
+  PspBeans().AddAction('POST', '/admin/ordini/{codice}', 'TAdminOrdiniController', 'CambiaStato');
   PspBeans().AddController('/admin/prodotti', TAdminProdottiController);
   PspBeans().AddController('/admin/prodotti/{id}', TAdminProdottoController);
-  PspBeans().AddController('/admin/categorie', TAdminCategorieController);
-  PspBeans().AddController('/admin/categorie/{id}', TAdminCategoriaController);
+  PspBeans().AddAction('GET', '/admin/categorie', 'TAdminCategorieController', 'Elenco');
+  PspBeans().AddAction('POST', '/admin/categorie', 'TAdminCategorieController', 'CreaOSposta');
+  PspBeans().AddAction('GET', '/admin/categorie/{id}', 'TAdminCategorieController', 'Scheda');
+  PspBeans().AddAction('POST', '/admin/categorie/{id}', 'TAdminCategorieController', 'SalvaOTogli');
   PspBeans().AddController('/admin/registro', TAdminRegistroController);
   PspBeans().AddController('/admin/utenti', TAdminUtentiController);
   PspBeans().AddController('/admin/utenti/{id}', TAdminUtenteController);
   PspBeans().AddController('/admin/profilo', TAdminProfiloController);
-  PspBeans().AddController('/{cat}/{slug}', TProdottoController);
+  PspBeans().AddAction('GET', '/{cat}/{slug}', 'TProdottoController', 'PerIndirizzo');
   PspBeans().AddController('/{altro}', TNonTrovataController);
 end;
 

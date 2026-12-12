@@ -1,60 +1,69 @@
-{ GET /(cat)/(slug), /prodotto/(id)  — la pagina di un prodotto. }
+{ La pagina di un prodotto: una classe, due azioni (siteconfig.pas).
+  GET /(cat)/(slug): l'indirizzo ufficiale (PerIndirizzo).
+  GET /prodotto/(id o nome): rimanda per sempre a quello ufficiale (PerNumero). }
 unit prodottocontroller;
 
 interface
 
 uses
-  modelbase, basecontroller;
+  modelbase, prodottomodel, basecontroller;
 
 type
   TProdottoController = class(TOfficinaController)
-  protected
-    procedure Get; override;
+  private
+    procedure MostraScheda(Prodotto: TProdotto);
+  published
+    procedure PerIndirizzo;
+    procedure PerNumero;
   end;
 
 implementation
 
 uses
-  SysUtils, prodottomodel, schedamodel;
+  SysUtils, schedamodel;
 
-{ Tre indirizzi, un prodotto: /giardino/cesoie-da-potatura è quello ufficiale; /prodotto/nome e
-  /prodotto/24 vi rimandano per sempre. }
-procedure TProdottoController.Get;
+{ /giardino/cesoie-da-potatura. }
+procedure TProdottoController.PerIndirizzo;
 var
   Prodotto: TProdotto;
-  Scheda: TScheda;
-  IdOppureNome, Destinazione: string;
-  Ufficiale: Boolean;
+  Destinazione: string;
 begin
-  Ufficiale := QueryString('cat') <> '';
-  if Ufficiale then
-    Prodotto := Prodotti().Trova(0, QueryString('slug'), QueryString('cat'))
-  else
+  Prodotto := Prodotti().Trova(0, QueryString('slug'), QueryString('cat'));
+  if Prodotto <> nil then
   begin
-    IdOppureNome := QueryString('id');
-    if (IdOppureNome <> '') and (Length(IdOppureNome) <= 9) and (Numero(IdOppureNome, -1) > 0) then
-      Prodotto := Prodotti().Trova(Numero(IdOppureNome, 0), '', '')
-    else
-      Prodotto := Prodotti().Trova(0, IdOppureNome, '');
+    MostraScheda(Prodotto);
+    Exit;
   end;
-  if (Prodotto = nil) and Ufficiale then
-  begin
-    { la categoria nell'indirizzo non è più la sua (prodotto spostato, categoria rinominata):
-      si rimanda all'indirizzo di adesso }
-    Prodotto := Prodotti().Trova(0, QueryString('slug'), '');
-    if Prodotto <> nil then
-    begin
-      Destinazione := '/' + Prodotto.Indirizzo;
-      RedirectPermanent(Destinazione);
-      Exit;
-    end;
-  end;
+  { la categoria nell'indirizzo non è più la sua (prodotto spostato, categoria rinominata):
+    si rimanda all'indirizzo di adesso }
+  Prodotto := Prodotti().Trova(0, QueryString('slug'), '');
   if Prodotto = nil then
   begin
     NonTrovata();
     Exit;
   end;
-  if (not Ufficiale) and (Copy(Prodotto.Indirizzo, 0, 9) <> 'prodotto/') then
+  Destinazione := '/' + Prodotto.Indirizzo;
+  RedirectPermanent(Destinazione);
+end;
+
+{ /prodotto/cesoie-da-potatura e /prodotto/24. }
+procedure TProdottoController.PerNumero;
+var
+  Prodotto: TProdotto;
+  IdOppureNome, Destinazione: string;
+begin
+  IdOppureNome := QueryString('id');
+  if (IdOppureNome <> '') and (Length(IdOppureNome) <= 9) and (Numero(IdOppureNome, -1) > 0) then
+    Prodotto := Prodotti().Trova(Numero(IdOppureNome, 0), '', '')
+  else
+    Prodotto := Prodotti().Trova(0, IdOppureNome, '');
+  if Prodotto = nil then
+  begin
+    NonTrovata();
+    Exit;
+  end;
+  { un prodotto senza categoria ha per indirizzo ufficiale proprio /prodotto/nome }
+  if Copy(Prodotto.Indirizzo, 0, 9) <> 'prodotto/' then
   begin
     Destinazione := '/' + Prodotto.Indirizzo;
     if QueryString('foto') <> '' then
@@ -62,6 +71,13 @@ begin
     RedirectPermanent(Destinazione);
     Exit;
   end;
+  MostraScheda(Prodotto);
+end;
+
+procedure TProdottoController.MostraScheda(Prodotto: TProdotto);
+var
+  Scheda: TScheda;
+begin
   Scheda := TScheda(Bean('Scheda'));
   Scheda.Imposta(Prodotto);
   Prodotti().Caratteristiche(Scheda);

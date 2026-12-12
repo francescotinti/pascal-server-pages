@@ -2,6 +2,29 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Più azioni per controller (solo Blaise, tappa 2 di 4)
+
+- `PspBeans().AddAction('GET', '/admin/ordini/{codice}', 'TAdminOrdiniController', 'Scheda')`: le azioni sono i
+  metodi `published` senza parametri di un controller. Blaise non ha RTTI: il generatore ora legge anche le
+  classi che derivano da `TPspController` e per ognuna che ha azioni scrive una `TPspActionSet`
+  (`ProvideActions`); per questo la classe si registra per nome.
+- Scelta dell'indirizzo: vince il primo modello che corrisponde, poi si guarda il metodo fra le azioni di quel
+  modello; se manca, 405 con `Allow` (lo manda il server: nessun controller gira, nemmeno gli intercettori).
+  Scartato «prova il modello dopo»: nell'officina `/{altro}` e `/{cat}/{slug}` avrebbero preso tutto e il 405
+  non sarebbe mai uscito.
+- L'azione la chiama `TPspController.Handle`, non il dispatcher: così `TAdminController.Handle` (controllo del
+  ruolo, poi `inherited`) vale anche per le azioni senza cambiare. La prima idea, chiamarla dal dispatcher,
+  avrebbe saltato quel controllo.
+- `Find` del dispatcher prende anche il metodo e restituisce `Allowed`; nel motore `FindController`
+  (`MatchController` resta, per GET).
+- Officina: `TProdottoController` (due azioni al posto di un `Get` che distingueva i due indirizzi guardando un
+  parametro), ordini e categorie dell'area riservata (due classi ciascuno → una). Cambia una risposta: POST su
+  un indirizzo con sole azioni GET dà il 405 del server (con `Allow`) invece di quello scritto dal controller.
+- Inciampo: nei test il registro è già chiuso (`Seal`), e `AddAction` rifiuta prima di ogni altro controllo:
+  i rifiuti si provano su un `TPspBeanRegistry` creato dal test.
+- 198 test (`ActionsOfAController`, `ActionsAreRegisteredByName`, `TheActionBindingIsCurrent`; file generato
+  nuovo `testactionsgen.pas`); `prova.sh` dell'officina a 184.
+
 ## 2026-12-12 — Dispatcher come pezzo a sé (solo Blaise, tappa 1 di 4)
 
 - Utente: «potenziare il framework introducendo una sorta di DispatcherServlet stile Spring». Ha scelto

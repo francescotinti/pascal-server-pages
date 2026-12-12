@@ -112,6 +112,9 @@ type
       Response: TPspPageResponse);
     { Il controller registrato per quell'indirizzo, coi parametri in Params; nil se non ce n'è. }
     function MatchController(const RawPath: string; Params: TPspPairs): TPspControllerEntry;
+    { Lo stesso per un metodo HTTP: sceglie anche fra le azioni (AddAction). nil con Allowed non
+      vuoto = l'indirizzo c'è ma non per quel metodo (405, e Allowed va nell'intestazione Allow). }
+    function FindController(const Method, RawPath: string; Params: TPspPairs; out Allowed: string): TPspControllerEntry;
     { Il dispatcher di questo motore (pspdispatch): la classe si sceglie con PspSetDispatcher. }
     property Dispatcher: TPspDispatcher read FDispatcher;
     { La cartella delle viste dei controller (--views), fuori dalla radice: '' se non c'è. Le
@@ -2335,8 +2338,15 @@ begin
 end;
 
 function TPspEngine.MatchController(const RawPath: string; Params: TPspPairs): TPspControllerEntry;
+var
+  Allowed: string;
 begin
-  Result := FDispatcher.Find(RawPath, Params);
+  Result := FDispatcher.Find('GET', RawPath, Params, Allowed);
+end;
+
+function TPspEngine.FindController(const Method, RawPath: string; Params: TPspPairs; out Allowed: string): TPspControllerEntry;
+begin
+  Result := FDispatcher.Find(Method, RawPath, Params, Allowed);
 end;
 
 

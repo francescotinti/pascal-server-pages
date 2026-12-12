@@ -8,7 +8,11 @@
   classe del sito. Tipi ammessi: interi, Boolean, string, Double (Float64) e, per parametri e
   risultati dei metodi, le classi del sito. Ciò che non si può collegare (un tipo non ammesso, un
   parametro var o out, due metodi con lo stesso nome) è un errore qui, cioè compilando il sito, con
-  file, classe e membro: nella versione per Free Pascal lo stesso errore arriva all'avvio. }
+  file, classe e membro: nella versione per Free Pascal lo stesso errore arriva all'avvio.
+
+  Legge anche i controller (classi che derivano da TPspController): i loro metodi published sono
+  le azioni che PspBeans().AddAction lega a un indirizzo, e per ogni controller che ne ha scrive
+  la classe che le chiama per nome (TPspActionSet). }
 unit pspbeangen;
 
 interface
@@ -71,6 +75,8 @@ type
     Name, Parent, UnitName, FileName: string;
     Members: TList<TMember>;
     IsBean: Boolean;
+    { deriva da TPspController: i suoi metodi published sono azioni, non membri per le pagine }
+    IsController: Boolean;
   end;
 
   EGenerate = class(Exception);
@@ -497,7 +503,7 @@ begin
             Next();
           Next();
         end;
-        if (Found <> nil) and Found.IsBean and (Found.FileName = FileName) and not IsSymbol(';') then
+        if (Found <> nil) and (Found.IsBean or Found.IsController) and (Found.FileName = FileName) and not IsSymbol(';') then
           ReadClassBody(Found);
         Continue;
       end;
@@ -547,6 +553,25 @@ begin
   while (Current <> nil) and (Steps < 50) do
   begin
     if LowerCase(Current.Parent) = 'tpspbean' then
+      Exit(True);
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+end;
+
+{ Vero se la classe deriva, anche per più passi, da TPspController (che sta nel motore, non fra le
+  unità date): è un controller, e non un oggetto per le pagine. Gli intercettori no. }
+function DescendsFromController(Classes: TList<TBeanClass>; Found: TBeanClass): Boolean;
+var
+  Current: TBeanClass;
+  Steps: Int;
+begin
+  Result := False;
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    if LowerCase(Current.Parent) = 'tpspcontroller' then
       Exit(True);
     Current := FindClass(Classes, Current.Parent);
     Steps := Steps + 1;
@@ -811,6 +836,72 @@ begin
     + 'end;' + LineEnd + LineEnd;
 end;
 
+{ Le azioni di un controller: i metodi published, suoi ed ereditati. Devono essere procedure. }
+procedure CheckActions(Classes: TList<TBeanClass>; Found: TBeanClass);
+var
+  Index: Int;
+  Member: TMember;
+  Where: string;
+begin
+  for Index := 0 to Found.Members.Count - 1 do
+  begin
+    Member := Found.Members[Index];
+    Where := Found.FileName + ': ' + Found.Name + '.' + Member.Name + ': ';
+    if Member.Kind <> mkProcedure then
+      raise EGenerate.Create(Where + 'nella sezione published di un controller stanno solo le azioni, che sono procedure');
+    if Member.Params.Count > 0 then
+      raise EGenerate.Create(Where + 'un''azione non ha parametri');
+  end;
+end;
+
+{ La classe che sa chiamare per nome le azioni di un controller. }
+function ActionsText(Classes: TList<TBeanClass>; Found: TBeanClass): string;
+var
+  Members: TList<TMember>;
+  Index: Int;
+  Names: string;
+begin
+  Members := AllMembers(Classes, Found);
+  Names := ' ';
+  for Index := 0 to Members.Count - 1 do
+    Names := Names + LowerCase(Members[Index].Name) + ' ';
+  Result := 'type' + LineEnd
+    + '  ' + Found.Name + '_Actions = class(TPspActionSet)' + LineEnd
+    + '  public' + LineEnd
+    + '    function TypeName: string; override;' + LineEnd
+    + '    function NewController: TPspController; override;' + LineEnd
+    + '    function HasAction(const Action: string): Boolean; override;' + LineEnd
+    + '    procedure Call(Controller: TPspController; const Action: string); override;' + LineEnd
+    + '  end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Actions.TypeName: string;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ''' + Found.Name + ''';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Actions.NewController: TPspController;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ' + Found.Name + '.Create();' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Actions.HasAction(const Action: string): Boolean;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := (Pos('' '', Action) < 0) and (Pos('' '' + Action + '' '', ''' + Names + ''') >= 0);' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'procedure ' + Found.Name + '_Actions.Call(Controller: TPspController; const Action: string);' + LineEnd
+    + 'var' + LineEnd
+    + '  Target: ' + Found.Name + ';' + LineEnd
+    + 'begin' + LineEnd
+    + '  Target := ' + Found.Name + '(Controller);' + LineEnd
+    + '  case Action of' + LineEnd;
+  for Index := 0 to Members.Count - 1 do
+    Result := Result
+      + '    ''' + LowerCase(Members[Index].Name) + ''':' + LineEnd
+      + '      Target.' + Members[Index].Name + '();' + LineEnd;
+  Result := Result
+    + '  else' + LineEnd
+    + '    PspBeanNoMember(''' + Found.Name + ''', Action);' + LineEnd
+    + '  end;' + LineEnd
+    + 'end;' + LineEnd + LineEnd;
+end;
+
 function PspGenerateBeans(Sources: TList<TPspBeanSource>; const UnitName: string; out Output, Problem: string): Boolean;
 var
   Classes: TList<TBeanClass>;
@@ -840,7 +931,10 @@ begin
             + FindClass(Classes, Classes[Other].Name).FileName);
     end;
     for Index := 0 to Classes.Count - 1 do
+    begin
       Classes[Index].IsBean := DescendsFromBean(Classes, Classes[Index]);
+      Classes[Index].IsController := DescendsFromController(Classes, Classes[Index]);
+    end;
     for Index := 0 to Sources.Count - 1 do
     begin
       Reader := TReader.Create();
@@ -865,11 +959,25 @@ begin
         Body := Body + ClassText(Classes, Classes[Index]);
         Setup := Setup + '  PspBeans().Provide(' + Classes[Index].Name + '_Class.Create());' + LineEnd;
       end;
+    { i controller che hanno azioni (anche solo ereditate): gli altri restano come sono, con Get e Post }
+    for Index := 0 to Classes.Count - 1 do
+      if Classes[Index].IsController then
+      begin
+        CheckActions(Classes, Classes[Index]);
+        Classes[Index].IsController := AllMembers(Classes, Classes[Index]).Count > 0;
+      end;
+    for Index := 0 to Classes.Count - 1 do
+      if Classes[Index].IsController then
+      begin
+        Count := Count + 1;
+        Body := Body + ActionsText(Classes, Classes[Index]);
+        Setup := Setup + '  PspBeans().ProvideActions(' + Classes[Index].Name + '_Actions.Create());' + LineEnd;
+      end;
     if Count = 0 then
       raise EGenerate.Create('nessuna classe che derivi da TPspBean nella parte interface delle unità date');
     Uses_ := '';
     for Index := 0 to Classes.Count - 1 do
-      if Classes[Index].IsBean then
+      if Classes[Index].IsBean or Classes[Index].IsController then
       begin
         Count := 0;
         for Other := 0 to Units.Count - 1 do
