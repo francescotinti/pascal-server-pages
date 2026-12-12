@@ -4,7 +4,7 @@ Aggiornato il 2026-12-12. Da confermare con l'utente, in ordine:
 
 0. **Classi nelle pagine, solo su Blaise**: fatte tutte e quattro le tappe (classi di base, ereditarietà,
    proprietà e visibilità, e il sito `blaise/examples/officina`; stato in `blaise/README.md`, «Classi nelle
-   pagine»). Da decidere con l'utente se servono: oggetti delle pagine in sessione, interfacce, metodi di
+   pagine»). Gli oggetti delle pagine si conservano in `Session` e `Application` (serializzati). Da decidere con l'utente se servono: interfacce, metodi di
    classe, overload, `as` e conversioni di tipo, nomi delle classi con le maiuscole nei messaggi d'errore.
    Non verificato: l'officina a mano in un browser. Le classi nelle pagine sono da segnalare al plugin
    Active Mind (elenco in fondo).

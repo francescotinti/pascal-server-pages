@@ -148,8 +148,10 @@ begin
         Result := Chr(1) + 's' + Value.Text
       else
         Result := Value.Text;
+    { un oggetto di una classe della pagina, già serializzato dall'interprete }
+    vkSnapshot: Result := Chr(1) + 'o' + Value.Text;
   else
-    raise Exception.Create('si possono conservare solo testi, numeri e booleani');
+    raise Exception.Create('si possono conservare solo testi, numeri, booleani e oggetti delle classi della pagina');
   end;
 end;
 
@@ -177,6 +179,12 @@ begin
         Result := PspFloat(Real);
       end;
     115: Result := PspText(Body);
+    111:
+      begin
+        Result := PspNone();
+        Result.Kind := vkSnapshot;
+        Result.Text := Body;
+      end;
   else
     Result := PspText(Stored);
   end;

@@ -1,0 +1,4 @@
+<%! type TAltra = class Valore: Integer; end; var Altra: TAltra; %><%
+  { la spesa in sessione è di un'altra classe: l'errore dice quale si aspettava e quale ha trovato }
+  Altra := Session['spesa'];
+%>

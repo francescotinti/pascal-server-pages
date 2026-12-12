@@ -90,11 +90,41 @@ pagina sul server per Free Pascal dà un errore di compilazione: un sito che usa
   di un record o di un altro oggetto. Due classi che si citano a vicenda si annunciano con `TAltra = class;`.
 - **Un oggetto dura fino alla fine della pagina**, poi il server lo rilascia da sé. `Free` è accettato e non fa
   nulla; i distruttori non ci sono. Una pagina può creare al più un milione di oggetti.
-- Un oggetto della pagina **non entra in `Session` o `Application`** e non si passa agli oggetti del server:
-  lì vanno i suoi dati (numeri e testi).
+- Un oggetto della pagina **si può mettere in `Session` e in `Application`** e ritrovare in un'altra pagina
+  (vedi sotto, «Oggetti da una pagina all'altra»). Agli altri oggetti del server non si passa.
 - Le classi compilate nel programma (modelli, oggetti del sito, ciò che un controller dà alla vista) restano
   quelle di prima; una classe della pagina non può prenderne il nome.
 - **Non ci sono**: metodi di classe, interfacce, overload, proprietà con indice.
+
+**Oggetti da una pagina all'altra.** Un oggetto si assegna a `Session` (del visitatore) o ad `Application`
+(di tutti) come un numero o un testo, e un'altra pagina lo rilegge in una variabile della sua classe:
+
+```
+<% Carrello.Aggiungi(2); Session['carrello'] := Carrello; %>      { una pagina }
+
+<% Carrello := Session['carrello'];                               { un'altra }
+   if Carrello = nil then Carrello := TCarrello.Create('nessuno'); %>
+```
+
+Il server lo serializza quando lo assegni e lo deserializza quando lo leggi, da solo: come un attributo di
+sessione in una JSP con le sessioni serializzate. Da sapere:
+
+- **Si salva una copia**: nome della classe e valore dei campi (numeri, testi, booleani, array, record, altri
+  oggetti della pagina). Ciò che cambi dopo va riassegnato (`Session['carrello'] := Carrello`), e ogni lettura
+  dà un oggetto nuovo. Il costruttore non viene rieseguito.
+- **La classe va dichiarata dove la vedono tutte le pagine che usano l'oggetto**: `before.psp` o un file
+  incluso. Chi legge deve avere una classe con lo stesso nome, altrimenti l'errore lo dice. I metodi non si
+  salvano: valgono quelli della pagina che legge.
+- Se la classe cambia fra un salvataggio e una lettura, un campo nuovo parte dal valore iniziale e uno
+  tolto (o che ha cambiato tipo) si ignora.
+- Una chiave mai scritta dà `nil`. Per `Application`, leggere, cambiare e riscrivere fra `Lock` e `Unlock`.
+- Non si conserva un oggetto che contiene sé stesso (o più di 32 oggetti uno dentro l'altro), né uno che tiene
+  un oggetto del server (`TProdotto`, una query): l'errore nomina il campo. Due campi che tengono lo stesso
+  oggetto tornano come due oggetti distinti.
+- Vale il tetto di ogni sessione (64 kB), e con `--sessions` l'oggetto sopravvive al riavvio.
+- **Lo rilegge solo una pagina.** Il codice compilato (controller, modelli, oggetti del sito) non conosce le
+  classi delle pagine: se legge quella chiave riceve un errore. Ciò che un controller deve leggere o decidere
+  (il carrello di un negozio) conviene tenerlo in una classe compilata.
 
 Una classe può **estenderne un'altra**: ne prende campi e metodi, ne aggiunge, e ridefinisce quelli che la
 base ha dichiarato `virtual`.

@@ -138,14 +138,19 @@ kill -TERM $RIDUTTORE 2>/dev/null; wait $RIDUTTORE 2>/dev/null
 # Pascal): oggetti, errori con la loro riga, e la memoria che non cresce anche se ogni richiesta
 # lascia mille oggetti che si tengono a due a due
 PORTA_CLASSI="${PORTA_CLASSI:-8197}"
-"$PSPD" --root="$HERE/../tests/pagine-classi" --port="$PORTA_CLASSI" --dev --quiet &
+rm -f "$DATI/classi-sessioni.dat" "$DATI/classi-cookie.txt"
+"$PSPD" --root="$HERE/../tests/pagine-classi" --port="$PORTA_CLASSI" --dev --quiet --sessions="$DATI/classi-sessioni.dat" &
 CLASSI=$!
+CC="$DATI/classi-cookie.txt"
 UC="http://127.0.0.1:$PORTA_CLASSI"
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UC/classi.psp" && break; sleep 0.3; done
 ok "classi nella pagina: costruttore, metodi, oggetti in un array, lo stesso oggetto da due variabili" 'curl -s "$UC/classi.psp?cliente=Ada&latte=2" > "$DATI/classi.txt"; grep -q "^cliente Ada$" "$DATI/classi.txt" && grep -q "^4 x pane = 10.00$" "$DATI/classi.txt" && grep -q "^2 x latte = 2.40$" "$DATI/classi.txt" && grep -q "^pezzi 6 totale 12.40$" "$DATI/classi.txt" && grep -q "^stesso oggetto True, anello 500, vuoto False$" "$DATI/classi.txt"'
 ok "un oggetto mai creato: 500 con la riga della pagina, e il server continua" 'curl -s "$UC/errore-nil.psp" | grep -q "errore-nil.psp(2,4): errore di esecuzione: l.*oggetto è nil: va creato con tconto.Create" && [ "$(curl -s -o /dev/null -w "%{http_code}" "$UC/classi.psp")" = 200 ]'
 ok "un membro che la classe non ha: errore di compilazione con riga e colonna" 'curl -s "$UC/errore-classe.psp" | grep -q "errore-classe.psp(2,34): errore di compilazione: tconto non ha il membro «manca»"'
-ok "un oggetto della pagina non entra in sessione" 'curl -s "$UC/sessione.psp" | grep -q "sessione.psp(4,3): errore di esecuzione: un oggetto di una classe della pagina non si può dare a un oggetto del server"'
+ok "un oggetto della pagina in sessione: una pagina lo mette, un altra lo ritrova con array e oggetti dentro" 'curl -s -c "$CC" "$UC/sessione-mette.psp?cliente=Ada&articolo=pane&pezzi=2" | grep -q "^messo: 1 righe$" && curl -s -b "$CC" "$UC/sessione-mette.psp?cliente=Ada+%3Cb%3E&articolo=latte%3B+3%3Ax&pezzi=3" | grep -q "^messo: 2 righe$" && curl -s -b "$CC" "$UC/sessione-legge.psp" > "$DATI/classi-sessione.txt"; grep -q "^cliente Ada &lt;b&gt;$" "$DATI/classi-sessione.txt" && grep -q "^2 x pane$" "$DATI/classi-sessione.txt" && grep -q "^3 x latte; 3:x$" "$DATI/classi-sessione.txt" && grep -q "^pezzi 5$" "$DATI/classi-sessione.txt"'
+ok "un altro visitatore non ha quell oggetto: trova nil e ne crea uno suo" 'curl -s "$UC/sessione-legge.psp" | grep -q "^pezzi 0$"'
+ok "un oggetto della pagina in Application: è di tutti i visitatori" 'curl -s "$UC/applicazione.psp?chi=uno" | grep -q "^visite 1, ultimo uno$" && curl -s "$UC/applicazione.psp?chi=due" | grep -q "^visite 2, ultimo due$"'
+ok "un oggetto conservato letto in una variabile di un altra classe: errore con la riga" 'curl -s -b "$CC" "$UC/errore-altra-classe.psp" | grep -q "errore-altra-classe.psp(3,3): errore di esecuzione: tipo non compatibile: atteso taltra, trovato tspesa"'
 ok "ereditarietà: virtual e override, inherited nei costruttori e nelle funzioni, is" 'curl -s "$UC/eredita.psp?lato=3" > "$DATI/eredita.txt"; grep -q "^rettangolo di area 7.00$" "$DATI/eredita.txt" && grep -q "^quadrato di area 9.00 (lato 3.0)$" "$DATI/eredita.txt" && grep -q "^cerchio di area 3.14$" "$DATI/eredita.txt" && grep -q "^totale 19.14, rettangoli 2$" "$DATI/eredita.txt"'
 ok "proprietà e visibilità: lettura da un campo, scrittura da un metodo, protected ridefinito" 'curl -s "$UC/proprieta.psp?nome=ada" > "$DATI/proprieta.txt"; grep -q "^Ada: 60.00, altri 60 False, movimenti 1$" "$DATI/proprieta.txt" && grep -q "^Grande: 60.00, altri 60 True, movimenti 2$" "$DATI/proprieta.txt" && grep -q "^Rinominato$" "$DATI/proprieta.txt"'
 ok "un campo private usato dalla pagina: errore di compilazione con riga e colonna" 'curl -s "$UC/errore-private.psp" | grep -q "errore-private.psp(3,10): errore di compilazione: fsaldo è «private» in tconto"'
@@ -155,7 +160,16 @@ if [ -r "/proc/$CLASSI/status" ]; then
   giri_classi() { seq "$1" | xargs -P 8 -I{} curl -s -o /dev/null "$UC/classi.psp?cliente={}"; }
   giri_classi 2000; PRIMA=$(memoria_classi); giri_classi 6000; DOPO=$(memoria_classi)
   ok "classi: la memoria non cresce in 6000 richieste, 6 milioni di oggetti (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 1500 ] && kill -0 $CLASSI'
+  giri_conservati() { seq "$1" | xargs -P 8 -I{} sh -c "curl -s -o /dev/null -b '$CC' $UC/sessione-legge.psp; curl -s -o /dev/null '$UC/applicazione.psp?chi={}'"; }
+  giri_conservati 1000; PRIMA=$(memoria_classi); giri_conservati 3000; DOPO=$(memoria_classi)
+  ok "oggetti conservati: la memoria non cresce in 8000 letture e scritture, e nessuna visita si perde (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 1500 ] && kill -0 $CLASSI && curl -s "$UC/applicazione.psp?chi=fine" | grep -q "^visite 4003, ultimo fine$"'
 fi
+kill -TERM $CLASSI 2>/dev/null; wait $CLASSI 2>/dev/null
+# le sessioni su file: l'oggetto conservato sopravvive al riavvio del server
+"$PSPD" --root="$HERE/../tests/pagine-classi" --port="$PORTA_CLASSI" --dev --quiet --sessions="$DATI/classi-sessioni.dat" &
+CLASSI=$!
+for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UC/classi.psp" && break; sleep 0.3; done
+ok "sessioni su file: dopo il riavvio l oggetto in sessione c è ancora" 'curl -s -b "$CC" "$UC/sessione-legge.psp" | grep -q "^pezzi 5$" && curl -s -b "$CC" "$UC/sessione-legge.psp" | grep -q "^3 x latte; 3:x$"'
 kill -TERM $CLASSI 2>/dev/null; wait $CLASSI 2>/dev/null
 
 # oggetti del sito (pspbean): il programma «negozio» per Blaise, compilato qui col suo generatore,

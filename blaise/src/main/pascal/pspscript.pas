@@ -28,6 +28,9 @@ const
   PspDefaultMaxNesting = 1200;
   { quanti oggetti una pagina può creare con Classe.Create }
   PspDefaultMaxObjects = 1000000;
+  { quanti oggetti uno dentro l'altro si possono conservare in Session o Application }
+  PspMaxStoredDepth = 32;
+  PspBrokenStored = 'l''oggetto conservato non si legge: il testo è guasto';
   { chi può usare un membro di una classe della pagina: tutti, la classe e chi la estende, la sola classe }
   PspPublic = 0;
   PspProtected = 1;
@@ -44,10 +47,12 @@ type
     constructor CreateAt(AKind: TPspScriptErrorKind; ARow, ACol: Int; const Msg: string);
   end;
 
-  TPspValueKind = (vkNone, vkInteger, vkFloat, vkString, vkBoolean, vkObject, vkArray, vkRecord, vkInstance);
+  TPspValueKind = (vkNone, vkInteger, vkFloat, vkString, vkBoolean, vkObject, vkArray, vkRecord, vkInstance, vkSnapshot);
 
   { Un valore dello script. Un booleano sta in IntValue (0 o 1); un oggetto dell'ospite, un
-    array, un record o un oggetto di una classe della pagina (vkInstance; nil se Ref è nil) in Ref. }
+    array, un record o un oggetto di una classe della pagina (vkInstance; nil se Ref è nil) in Ref.
+    vkSnapshot è un oggetto della pagina serializzato, col testo in Text: esiste solo fra
+    l'interprete e gli oggetti dell'ospite che lo conservano (Session, Application). }
   TPspValue = record
     Kind: TPspValueKind;
     IntValue: Int64;
@@ -68,6 +73,9 @@ type
     function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; virtual; abstract;
     { Ciò che conta quando una pagina confronta due oggetti con = o <>: di solito l'oggetto stesso. }
     function Identity: TObject; virtual;
+    { Vero per chi conserva gli oggetti delle classi delle pagine: li riceve serializzati
+      (vkSnapshot) e così li restituisce. Gli altri non ne ricevono mai. }
+    function AcceptsPageObjects: Boolean; virtual;
   end;
 
   { Ciò che lo script può vedere oltre alle funzioni predefinite. }
@@ -190,6 +198,8 @@ type
   TPspCode = class
   public
     GlobalTypes: TList<TPspType>;
+    { le classi dichiarate nella pagina: servono per ricostruire un oggetto conservato }
+    Classes: TList<TPspType>;
     Routines: TList<TPspRoutine>;
     HostNames: TList<String>;
     Initialisers: TPspNode;
@@ -222,6 +232,12 @@ type
     procedure Limit(const Msg: string);
     function DefaultValue(Wanted: TPspType): TPspValue;
     function Coerce(const Value: TPspValue; Wanted: TPspType; Node: TPspNode): TPspValue;
+    function NewInstanceOf(ClassType: TPspType): TPspInstance;
+    function Pack(const Value: TPspValue; const Where: string; Depth: Int; Node: TPspNode): string;
+    function UnpackUntil(const Stored: string; var Position: Int; Terminator: Int; Node: TPspNode): string;
+    function UnpackCount(const Stored: string; var Position: Int; Node: TPspNode): Int;
+    function UnpackText(const Stored: string; var Position: Int; Node: TPspNode): string;
+    function Unpack(const Stored: string; var Position: Int; Wanted: TPspType; Node: TPspNode): TPspValue;
     function LooseNumber(const Value: TPspValue; Node: TPspNode): TPspValue;
     function NumberOf(Node: TPspNode): TPspValue;
     procedure Harmonise(var Left, Right: TPspValue; Node: TPspNode);
@@ -636,6 +652,7 @@ begin
     vkArray: Result := 'array';
     vkRecord: Result := 'record';
     vkInstance: Result := 'oggetto della pagina';
+    vkSnapshot: Result := 'oggetto conservato';
   else
     Result := 'nessun valore';
   end;
@@ -748,6 +765,11 @@ end;
 function TPspHostObject.Identity: TObject;
 begin
   Result := Self;
+end;
+
+function TPspHostObject.AcceptsPageObjects: Boolean;
+begin
+  Result := False;
 end;
 
 constructor TPspHost.Create;
@@ -1000,6 +1022,7 @@ begin
   FRoutineName := '';
   FClass := nil;
   FClasses := TList<TPspType>.Create();
+  FCode.Classes := FClasses;
   FOwnMembers := TList<String>.Create();
   FVisibility := PspPublic;
   FNesting := 0;
@@ -3100,6 +3123,12 @@ begin
           Fits := PspLooseToBoolean(Value, Flag);
           Result := PspBoolean(Flag);
         end;
+      tyClass:
+        begin
+          { una chiave di Session o Application mai scritta: nessun oggetto }
+          Fits := (Value.Kind = vkString) and (Value.Text = '');
+          Result := DefaultValue(Wanted);
+        end;
     else
       Fits := False;
     end;
@@ -3511,23 +3540,251 @@ begin
   Result := TPspInstance(Holder.Ref);
 end;
 
-function TPspExecution.NewInstance(Node: TPspNode): TPspValue;
+function TPspExecution.NewInstanceOf(ClassType: TPspType): TPspInstance;
 var
-  Fresh: TPspInstance;
   Index: Int;
 begin
   if FInstances.Count >= MaxObjects then
     Limit('troppi oggetti creati (limite ' + IntToStr(MaxObjects) + ')');
-  Fresh := TPspInstance.Create();
-  Fresh.InstanceType := Node.ValueType;
-  SetLength(Fresh.Fields, Node.ValueType.FieldTypes.Count);
-  for Index := 0 to Node.ValueType.FieldTypes.Count - 1 do
-    Fresh.Fields[Index] := DefaultValue(Node.ValueType.FieldTypes[Index]);
-  FInstances.Add(Fresh);
+  Result := TPspInstance.Create();
+  Result.InstanceType := ClassType;
+  SetLength(Result.Fields, ClassType.FieldTypes.Count);
+  for Index := 0 to ClassType.FieldTypes.Count - 1 do
+    Result.Fields[Index] := DefaultValue(ClassType.FieldTypes[Index]);
+  FInstances.Add(Result);
+end;
+
+function TPspExecution.NewInstance(Node: TPspNode): TPspValue;
+begin
   Result := PspNone();
   Result.Kind := vkInstance;
-  Result.Ref := Fresh;
+  Result.Ref := NewInstanceOf(Node.ValueType);
 end;
+{ ------------------------------------------------------------------ oggetti conservati }
+
+{ Un oggetto di una classe della pagina diventa un testo (serializzazione) quando lo si dà a
+  Session o Application, e torna oggetto (deserializzazione) quando lo si rilegge, anche da
+  un'altra pagina: basta che dichiari una classe con lo stesso nome. Si salvano il nome della
+  classe e, campo per campo, nome e valore; i metodi no. Forma:
+    n            nil, nessun valore        i123;  f1.5;  b0  b1
+    s5:testo     (lunghezza in byte)       a2:VV  array di due valori
+    r1:4:nomeV   record: nome e valore     o5:tuno1:4:nomeV  oggetto: classe, poi i campi }
+function TPspExecution.Pack(const Value: TPspValue; const Where: string; Depth: Int; Node: TPspNode): string;
+var
+  Index: Int;
+  Held: TPspInstance;
+  Elements: TPspArray;
+  Fields: TPspRecord;
+begin
+  Result := 'n';
+  if Depth > PspMaxStoredDepth then
+    Fail(Node, 'non si può conservare ' + Where + ': contiene sé stesso, o troppi oggetti uno dentro l''altro');
+  case Value.Kind of
+    vkNone: Result := 'n';
+    vkInteger: Result := 'i' + IntToStr(Value.IntValue) + ';';
+    vkFloat: Result := 'f' + PspFloatText(Value.FloatValue) + ';';
+    vkBoolean:
+      begin
+        if Value.IntValue <> 0 then
+          Result := 'b1'
+        else
+          Result := 'b0';
+      end;
+    vkString: Result := 's' + IntToStr(Length(Value.Text)) + ':' + Value.Text;
+    vkInstance:
+      begin
+        if Value.Ref <> nil then
+        begin
+          Held := TPspInstance(Value.Ref);
+          Result := 'o' + IntToStr(Length(Held.InstanceType.Title)) + ':' + Held.InstanceType.Title
+            + IntToStr(Held.InstanceType.FieldNames.Count) + ':';
+          for Index := 0 to Held.InstanceType.FieldNames.Count - 1 do
+            Result := Result + IntToStr(Length(Held.InstanceType.FieldNames[Index])) + ':' + Held.InstanceType.FieldNames[Index]
+              + Pack(Held.Fields[Index], 'il campo «' + Held.InstanceType.FieldNames[Index] + '» di ' + Held.InstanceType.Title,
+                Depth + 1, Node);
+        end;
+      end;
+    vkArray:
+      begin
+        Elements := TPspArray(Value.Ref);
+        Result := 'a' + IntToStr(Length(Elements.Items)) + ':';
+        for Index := 0 to Length(Elements.Items) - 1 do
+          Result := Result + Pack(Elements.Items[Index], Where, Depth + 1, Node);
+      end;
+    vkRecord:
+      begin
+        Fields := TPspRecord(Value.Ref);
+        Result := 'r' + IntToStr(Fields.RecordType.FieldNames.Count) + ':';
+        for Index := 0 to Fields.RecordType.FieldNames.Count - 1 do
+          Result := Result + IntToStr(Length(Fields.RecordType.FieldNames[Index])) + ':' + Fields.RecordType.FieldNames[Index]
+            + Pack(Fields.Fields[Index], Where, Depth + 1, Node);
+      end;
+  else
+    if Value.Ref <> nil then
+      Fail(Node, 'non si può conservare ' + Where + ': tiene un oggetto del server');
+  end;
+end;
+
+{ Il testo fino al carattere Terminator, che si salta. }
+function TPspExecution.UnpackUntil(const Stored: string; var Position: Int; Terminator: Int; Node: TPspNode): string;
+var
+  Start: Int;
+begin
+  Start := Position;
+  while (Position < Length(Stored)) and (Stored[Position] <> Terminator) do
+    Inc(Position);
+  if Position >= Length(Stored) then
+    Fail(Node, PspBrokenStored);
+  Result := Copy(Stored, Start, Position - Start);
+  Inc(Position);
+end;
+
+function TPspExecution.UnpackCount(const Stored: string; var Position: Int; Node: TPspNode): Int;
+var
+  Whole: Int64;
+begin
+  Whole := -1;
+  if not PspParseInteger(UnpackUntil(Stored, Position, 58, Node), Whole) then
+    Whole := -1;
+  if (Whole < 0) or (Whole > Length(Stored)) then
+    Fail(Node, PspBrokenStored);
+  Result := Int(Whole);
+end;
+
+function TPspExecution.UnpackText(const Stored: string; var Position: Int; Node: TPspNode): string;
+var
+  Count: Int;
+begin
+  Count := UnpackCount(Stored, Position, Node);
+  if Position + Count > Length(Stored) then
+    Fail(Node, PspBrokenStored);
+  Result := Copy(Stored, Position, Count);
+  Position := Position + Count;
+end;
+
+{ Il valore che comincia a Position, col tipo Wanted (nil: quello che c'è). Ciò che non entra
+  più nel tipo di oggi (un campo che ha cambiato tipo) si legge e si lascia al valore iniziale. }
+function TPspExecution.Unpack(const Stored: string; var Position: Int; Wanted: TPspType; Node: TPspNode): TPspValue;
+var
+  Tag, Count, Index, Slot, Search: Int;
+  Name: string;
+  Whole: Int64;
+  Real: Float64;
+  Found: TPspType;
+  Fresh: TPspInstance;
+  Elements: TPspArray;
+  Blank: TPspRecord;
+begin
+  Result := DefaultValue(Wanted);
+  if Position >= Length(Stored) then
+    Fail(Node, PspBrokenStored);
+  Tag := Stored[Position];
+  Inc(Position);
+  case Tag of
+    110: Tag := 110;
+    105:
+      begin
+        Whole := 0;
+        if not PspParseInteger(UnpackUntil(Stored, Position, 59, Node), Whole) then
+          Fail(Node, PspBrokenStored);
+        if (Wanted = nil) or (Wanted.Kind = tyInteger) then
+          Result := PspInteger(Whole)
+        else if Wanted.Kind = tyFloat then
+          Result := PspFloat(IntegerToFloat(Whole));
+      end;
+    102:
+      begin
+        Real := 0.0;
+        if not PspParseFloat(UnpackUntil(Stored, Position, 59, Node), Real) then
+          Fail(Node, PspBrokenStored);
+        if (Wanted = nil) or (Wanted.Kind = tyFloat) then
+          Result := PspFloat(Real);
+      end;
+    98:
+      begin
+        if Position >= Length(Stored) then
+          Fail(Node, PspBrokenStored);
+        if (Wanted = nil) or (Wanted.Kind = tyBoolean) then
+          Result := PspBoolean(Stored[Position] = 49);
+        Inc(Position);
+      end;
+    115:
+      begin
+        Name := UnpackText(Stored, Position, Node);
+        if (Wanted = nil) or (Wanted.Kind = tyString) or ((Wanted.Kind = tyChar) and (Length(Name) = 1)) then
+          Result := PspText(Name);
+      end;
+    97:
+      begin
+        Count := UnpackCount(Stored, Position, Node);
+        if (Wanted <> nil) and (Wanted.Kind = tyArray) then
+        begin
+          Elements := TPspArray.Create();
+          Elements.ElementType := Wanted.Element;
+          SetLength(Elements.Items, Count);
+          for Index := 0 to Count - 1 do
+            Elements.Items[Index] := Unpack(Stored, Position, Wanted.Element, Node);
+          Result := PspNone();
+          Result.Kind := vkArray;
+          Result.Ref := Elements;
+        end
+        else
+          for Index := 0 to Count - 1 do
+            Unpack(Stored, Position, nil, Node);
+      end;
+    114:
+      begin
+        Count := UnpackCount(Stored, Position, Node);
+        Blank := nil;
+        if (Wanted <> nil) and (Wanted.Kind = tyRecord) then
+          Blank := TPspRecord(Result.Ref);
+        for Index := 0 to Count - 1 do
+        begin
+          Name := UnpackText(Stored, Position, Node);
+          Slot := -1;
+          if Blank <> nil then
+            for Search := 0 to Wanted.FieldNames.Count - 1 do
+              if Wanted.FieldNames[Search] = Name then
+                Slot := Search;
+          if Slot >= 0 then
+            Blank.Fields[Slot] := Unpack(Stored, Position, Wanted.FieldTypes[Slot], Node)
+          else
+            Unpack(Stored, Position, nil, Node);
+        end;
+      end;
+    111:
+      begin
+        Name := UnpackText(Stored, Position, Node);
+        Count := UnpackCount(Stored, Position, Node);
+        Found := nil;
+        for Search := 0 to FCode.Classes.Count - 1 do
+          if FCode.Classes[Search].Title = Name then
+            Found := FCode.Classes[Search];
+        if Found = nil then
+          Fail(Node, 'l''oggetto conservato è di una classe che questa pagina non dichiara: ' + Name
+            + ' (va dichiarata dove la vedono tutte le pagine che lo usano: before.psp o un file incluso)');
+        Fresh := NewInstanceOf(Found);
+        for Index := 0 to Count - 1 do
+        begin
+          Name := UnpackText(Stored, Position, Node);
+          Slot := ClassFieldIndex(Found, Name);
+          if Slot >= 0 then
+            Fresh.Fields[Slot] := Unpack(Stored, Position, Found.FieldTypes[Slot], Node)
+          else
+            Unpack(Stored, Position, nil, Node);
+        end;
+        if (Wanted = nil) or ((Wanted.Kind = tyClass) and DescendsFrom(Found, Wanted)) then
+        begin
+          Result := PspNone();
+          Result.Kind := vkInstance;
+          Result.Ref := Fresh;
+        end;
+      end;
+  else
+    Fail(Node, PspBrokenStored);
+  end;
+end;
+
 
 { Alla fine della pagina: senza i campi, due oggetti che si tenevano a vicenda si rilasciano. }
 procedure TPspExecution.ReleaseInstances;
@@ -3840,8 +4097,9 @@ var
   Target: TPspHostObject;
   Holder: TPspValue;
   Args: TList<TPspValue>;
-  Index: Int;
+  Index, Position: Int;
   Problem: string;
+  Wrapped: TPspValue;
 begin
   Target := nil;
   if Node.Kind = nkHostFunction then
@@ -3866,7 +4124,15 @@ begin
     tengono numeri, testi e oggetti loro }
   for Index := 0 to Args.Count - 1 do
     if Args[Index].Kind = vkInstance then
-      Fail(Node, 'un oggetto di una classe della pagina non si può dare a un oggetto del server');
+    begin
+      if not Target.AcceptsPageObjects() then
+        Fail(Node, 'un oggetto di una classe della pagina non si può dare a un oggetto del server');
+      { chi li conserva (Session, Application) lo riceve serializzato }
+      Wrapped := PspNone();
+      Wrapped.Kind := vkSnapshot;
+      Wrapped.Text := Pack(Args[Index], 'l''oggetto', 0, Node);
+      Args[Index] := Wrapped;
+    end;
   Problem := '';
   Result := PspNone();
   try
@@ -3879,6 +4145,18 @@ begin
   end;
   if Problem <> '' then
     Fail(Node, Problem);
+  if Result.Kind = vkSnapshot then
+  begin
+    { un oggetto conservato torna oggetto, della classe che questa pagina dichiara con quel nome }
+    Wrapped := Result;
+    Position := 0;
+    Result := Unpack(Wrapped.Text, Position, nil, Node);
+    if Result.Kind <> vkInstance then
+    begin
+      Result := PspNone();
+      Result.Kind := vkInstance;
+    end;
+  end;
 end;
 
 procedure TPspExecution.Store(Target: TPspNode; const Value: TPspValue);

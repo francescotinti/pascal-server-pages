@@ -37,6 +37,7 @@ type
     procedure FormsAndCookies;
     procedure SessionLivesAcrossRequests;
     procedure SessionValuesBehaveLikeVariants;
+    procedure PageObjectsInSessionAndApplication;
     procedure FormTokens;
     procedure FlashIsReadOnce;
     procedure ApplicationIsShared;
@@ -350,6 +351,47 @@ begin
   AssertTrue('f4', Pos('errore di esecuzione', VisitError('f4.psp', Jar)) >= 0);
   AssertTrue('f5', Pos('errore di esecuzione', VisitError('f5.psp', Jar)) >= 0);
   AssertTrue(Pos('errore di compilazione', ErrorOf('f6.psp')) >= 0);
+end;
+
+{ Un oggetto di una classe della pagina messo in Session o in Application si ritrova in un'altra
+  pagina: basta che la classe sia dichiarata dove la vedono tutte e due (qui before.psp). }
+procedure TEngineTests.PageObjectsInSessionAndApplication;
+var
+  Jar, Other: string;
+begin
+  Put(FRoot + '/before.psp', '<%! type TRiga = class Nome: string; Quanti: Integer; end; '
+    + 'TCarrello = class Righe: array of TRiga; procedure Aggiungi(const Articolo: string; Pezzi: Integer); function Pezzi: Integer; end; '
+    + 'TVisite = class Quante: Integer; end; '
+    + 'procedure TCarrello.Aggiungi(const Articolo: string; Pezzi: Integer); begin SetLength(Righe, Length(Righe) + 1); '
+    + 'Righe[High(Righe)] := TRiga.Create; Righe[High(Righe)].Nome := Articolo; Righe[High(Righe)].Quanti := Pezzi; end; '
+    + 'function TCarrello.Pezzi: Integer; var Indice: Integer; begin Result := 0; '
+    + 'for Indice := 0 to High(Righe) do Result := Result + Righe[Indice].Quanti; end; '
+    + 'function CarrelloDellaSessione: TCarrello; begin Result := Session[''carrello'']; '
+    + 'if Result = nil then Result := TCarrello.Create; end; %>');
+  Put(FRoot + '/pane.psp', '<%! var Carrello: TCarrello; %><% Carrello := CarrelloDellaSessione; Carrello.Aggiungi(''pane'', 2); '
+    + 'Session[''carrello''] := Carrello; %>ok');
+  Put(FRoot + '/latte.psp', '<%! var Carrello: TCarrello; %><% Carrello := CarrelloDellaSessione; Carrello.Aggiungi(''latte <1>'', 3); '
+    + 'Session[''carrello''] := Carrello; Carrello.Aggiungi(''mai salvato'', 100); %>ok');
+  Put(FRoot + '/mostra.psp', '<%! var Carrello: TCarrello; Indice: Integer; %><% Carrello := CarrelloDellaSessione; '
+    + 'for Indice := 0 to High(Carrello.Righe) do Write(Carrello.Righe[Indice].Nome + ''='' + IntToStr(Carrello.Righe[Indice].Quanti) + '' ''); %>'
+    + 'pezzi <%= Carrello.Pezzi %>');
+  Put(FRoot + '/conta.psp', '<%! var Contatore: TVisite; %><% Application.Lock; Contatore := Application[''contatore'']; '
+    + 'if Contatore = nil then Contatore := TVisite.Create; Inc(Contatore.Quante); Application[''contatore''] := Contatore; '
+    + 'Application.Unlock; %><%= Contatore.Quante %>');
+  Jar := '';
+  { chi non ha ancora messo nulla trova nil, e non apre una sessione }
+  AssertEquals('pezzi 0', Visit('mostra.psp', Jar));
+  AssertEquals('', Jar);
+  AssertEquals('ok', Visit('pane.psp', Jar));
+  AssertEquals('ok', Visit('latte.psp', Jar));
+  { ciò che si cambia dopo l'assegnazione non è salvato }
+  AssertEquals('pane=2 latte <1>=3 pezzi 5', Visit('mostra.psp', Jar));
+  { un altro visitatore ha il suo carrello; Application è di tutti }
+  Other := '';
+  AssertEquals('ok', Visit('pane.psp', Other));
+  AssertEquals('pane=2 pezzi 2', Visit('mostra.psp', Other));
+  AssertEquals('1', Visit('conta.psp', Jar));
+  AssertEquals('2', Visit('conta.psp', Other));
 end;
 
 procedure TEngineTests.FormTokens;

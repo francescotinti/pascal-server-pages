@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-12 — Oggetti delle pagine in Session e Application (solo Blaise)
+
+- Utente: rendere gli oggetti disponibili da una pagina all'altra; alla mia proposta («copia») ha chiesto
+  se non si potesse pensare a una serializzazione: era quella, l'avevo chiamata male.
+- Scelta: serializzare all'assegnazione e deserializzare alla lettura, da soli, dentro `Session` e
+  `Application` (come le sessioni serializzate di Java). Scartato l'oggetto vivo in memoria: il tipo è
+  legato alla pagina compilata, ci sono i cicli e la concorrenza, e le sessioni su file non lo terrebbero.
+- Nell'interprete: `vkSnapshot`, `Pack`/`Unpack`, `AcceptsPageObjects`, `TPspCode.Classes`; in
+  `pspsession.pas` il marcatore `o`. Una chiave mai scritta letta in una variabile di classe dà `nil`.
+- Una sola direzione: un oggetto compilato del sito che legge quella chiave riceve un errore.
+- Inciampi: `Packed` è una parola riservata di Blaise; in un test del motore il nome `TContatore` dava
+  «identificatore doppio» (causa non cercata: rinominato).
+- 194 test; `tests/pagine-classi` ha `before.psp` e le pagine `sessione-mette`, `sessione-legge`,
+  `applicazione`, `errore-altra-classe`; `blaise/prova.sh` prova anche il riavvio con `--sessions`.
+
 ## 2026-12-12 — L'officina: un sito che usa le classi nelle viste (tappa 4 di 4)
 
 - Utente, correggendo un mio equivoco: emporio e bottega del repository devono continuare a girare

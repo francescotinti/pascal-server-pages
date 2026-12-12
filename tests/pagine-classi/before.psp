@@ -1,0 +1,60 @@
+<%!
+{ Le classi che più pagine si passano attraverso Session e Application stanno qui: chi rilegge
+  l'oggetto deve dichiarare una classe con lo stesso nome. }
+type
+  TRigaSpesa = class
+    Articolo: string;
+    Pezzi: Integer;
+  end;
+
+  TSpesa = class
+  private
+    FRighe: array of TRigaSpesa;
+  public
+    Cliente: string;
+    procedure Aggiungi(const Articolo: string; Pezzi: Integer);
+    function Righe: Integer;
+    function Riga(Indice: Integer): TRigaSpesa;
+    function PezziInTutto: Integer;
+  end;
+
+  TVisite = class
+    Quante: Integer;
+    Ultimo: string;
+  end;
+
+procedure TSpesa.Aggiungi(const Articolo: string; Pezzi: Integer);
+begin
+  SetLength(FRighe, Length(FRighe) + 1);
+  FRighe[High(FRighe)] := TRigaSpesa.Create;
+  FRighe[High(FRighe)].Articolo := Articolo;
+  FRighe[High(FRighe)].Pezzi := Pezzi;
+end;
+
+function TSpesa.Righe: Integer;
+begin
+  Result := Length(FRighe);
+end;
+
+function TSpesa.Riga(Indice: Integer): TRigaSpesa;
+begin
+  Result := FRighe[Indice];
+end;
+
+function TSpesa.PezziInTutto: Integer;
+var
+  Indice: Integer;
+begin
+  Result := 0;
+  for Indice := 0 to High(FRighe) do
+    Result := Result + FRighe[Indice].Pezzi;
+end;
+
+{ La spesa del visitatore: quella in sessione, o una nuova se non ne ha ancora. }
+function SpesaInSessione: TSpesa;
+begin
+  Result := Session['spesa'];
+  if Result = nil then
+    Result := TSpesa.Create;
+end;
+%>

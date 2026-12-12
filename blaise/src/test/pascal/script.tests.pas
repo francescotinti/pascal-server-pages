@@ -12,6 +12,10 @@ type
   public
     Stored: string;
     Calls: Int;
+    { Keep tiene il valore così com'è; con Accepts riceve anche gli oggetti delle pagine, serializzati }
+    Accepts: Boolean;
+    Kept: TPspValue;
+    function AcceptsPageObjects: Boolean; override;
     function HasMember(const Member: string): Boolean; override;
     function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
   end;
@@ -24,6 +28,8 @@ type
     function ErrorOf(const Source: string): string;
     function AccountClass: string;
     function AnimalClasses: string;
+    function RunWith(Host: TPspHost; const Source: string): string;
+    function ProblemWith(Host: TPspHost; const Source: string): string;
   published
     procedure WritesValues;
     procedure Arithmetic;
@@ -46,6 +52,7 @@ type
     procedure ClassInheritanceErrors;
     procedure ClassPropertiesAndVisibility;
     procedure ClassObjectsEndWithThePage;
+    procedure ClassObjectsAreStored;
     procedure TryExceptAndFinally;
     procedure Comments;
     procedure HostObjects;
@@ -64,7 +71,12 @@ implementation
 function TFakeObject.HasMember(const Member: string): Boolean;
 begin
   Result := (Member = 'double') or (Member = 'stored') or (Member = 'fail') or (Member = '')
-    or (Member = 'self') or (Member = 'answer');
+    or (Member = 'self') or (Member = 'answer') or (Member = 'keep');
+end;
+
+function TFakeObject.AcceptsPageObjects: Boolean;
+begin
+  Result := Accepts;
 end;
 
 function TFakeObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -88,6 +100,11 @@ begin
       else
         Result := PspText('[' + Args[0].Text + ']');
     'self': Result := PspObject(Self);
+    'keep':
+      if IsAssignment then
+        Kept := Args[0]
+      else
+        Result := Kept;
     'fail': raise Exception.Create('rifiutato dall''ospite');
   end;
 end;
@@ -589,6 +606,88 @@ begin
         Problem := E.Message;
   end;
   AssertEquals('troppi oggetti creati (limite 10)', Problem);
+end;
+
+function TScriptTests.RunWith(Host: TPspHost; const Source: string): string;
+var
+  Execution: TPspExecution;
+begin
+  Execution := TPspExecution.Create(PspCompile(Source, Host), Host);
+  Execution.Run();
+  Result := Execution.Output.ToString();
+end;
+
+function TScriptTests.ProblemWith(Host: TPspHost; const Source: string): string;
+begin
+  Result := '';
+  try
+    RunWith(Host, Source);
+  except
+    on E: EPspScriptError do
+      Result := E.Message;
+  end;
+end;
+
+{ Un oggetto dato a chi lo conserva (Session, Application: qui Fake.Keep) si serializza, e chi
+  lo rilegge, anche un'altra pagina, ne riceve uno nuovo della classe che ha lo stesso nome. }
+procedure TScriptTests.ClassObjectsAreStored;
+var
+  Host: TPspHost;
+  Cart, Animals: string;
+begin
+  Host := NewHost();
+  FFake.Accepts := True;
+  Cart := 'type TRiga = class Nome: string; Quanti: Integer; end; '
+    + 'TCarrello = class Righe: array of TRiga; Totale: Double; Aperto: Boolean; Capo: TRiga; function Conta: Integer; end; '
+    + 'function TCarrello.Conta: Integer; begin Result := Length(Righe) end; ';
+  AssertEquals('', RunWith(Host, Cart + 'var Carrello: TCarrello; begin Carrello := TCarrello.Create; '
+    + 'SetLength(Carrello.Righe, 2); Carrello.Righe[0] := TRiga.Create; Carrello.Righe[0].Nome := ''pane; 3:x''; '
+    + 'Carrello.Righe[0].Quanti := 3; Carrello.Totale := 7.5; Carrello.Aperto := True; Fake.Keep := Carrello; '
+    + 'Carrello.Totale := 99 end.'));
+  { un'altra pagina: campi, array, oggetti dentro l'oggetto, nil; la modifica fatta dopo non c'è }
+  AssertEquals('2|pane; 3:x|3|True|True|True|True', RunWith(Host, Cart + 'var Letto: TCarrello; begin Letto := Fake.Keep; '
+    + 'Write(Letto.Conta); Write(''|''); Write(Letto.Righe[0].Nome); Write(''|''); Write(Letto.Righe[0].Quanti); Write(''|''); '
+    + 'Write(Letto.Righe[1] = nil); Write(''|''); Write(Letto.Totale = 7.5); Write(''|''); Write(Letto.Aperto); Write(''|''); '
+    + 'Write(Letto.Capo = nil) end.'));
+  { ogni lettura dà un oggetto nuovo }
+  AssertEquals('False', RunWith(Host, Cart + 'var Primo, Secondo: TCarrello; begin Primo := Fake.Keep; Secondo := Fake.Keep; '
+    + 'Write(Primo = Secondo) end.'));
+  { la classe è cambiata: un campo nuovo parte dal valore iniziale, uno sparito si ignora, uno che ha cambiato tipo pure }
+  AssertEquals('pane; 3:x|0||1', RunWith(Host, 'type TRiga = class Nome: string; Prezzo: Integer; Quanti: string; end; '
+    + 'TCarrello = class Righe: array of TRiga; Aperto: Integer; end; var Letto: TCarrello; begin Letto := Fake.Keep; '
+    + 'Write(Letto.Righe[0].Nome); Write(''|''); Write(Letto.Righe[0].Prezzo); Write(''|''); Write(Letto.Righe[0].Quanti); '
+    + 'Write(''|''); Write(Letto.Aperto + 1) end.'));
+  { la pagina non dichiara la classe, o la variabile è di un'altra }
+  AssertEquals('l''oggetto conservato è di una classe che questa pagina non dichiara: tcarrello (va dichiarata dove la vedono '
+    + 'tutte le pagine che lo usano: before.psp o un file incluso)', ProblemWith(Host, 'begin Write(Fake.Keep = nil) end.'));
+  AssertEquals('tipo non compatibile: atteso triga, trovato tcarrello', ProblemWith(Host, Cart + 'var Riga: TRiga; '
+    + 'begin Riga := Fake.Keep end.'));
+  AssertEquals('tipo non compatibile: atteso stringa, trovato oggetto della pagina', ProblemWith(Host, Cart + 'var Testo: string; '
+    + 'begin Testo := Fake.Keep end.'));
+  { si conserva la classe vera dell'oggetto: i metodi ridefiniti e «is» valgono ancora }
+  Animals := AnimalClasses();
+  AssertEquals('', RunWith(Host, Animals + 'var Animale: TAnimale; begin Animale := TCane.Create(''Fido'', 2); Fake.Keep := Animale end.'));
+  AssertEquals('True Fido fa bau', RunWith(Host, Animals + 'var Animale: TAnimale; begin Animale := Fake.Keep; '
+    + 'Write(Animale is TCane); Write('' ''); Write(Animale.Frase) end.'));
+  { un oggetto conservato non è un testo }
+  AssertEquals('Write non sa scrivere: oggetto della pagina', ProblemWith(Host, Animals + 'begin Write(Fake.Keep) end.'));
+  { nil si conserva e torna nil }
+  AssertEquals('True', RunWith(Host, Cart + 'var Vuoto, Letto: TRiga; begin Fake.Keep := Vuoto; Letto := Fake.Keep; '
+    + 'Write(Letto = nil) end.'));
+  { ciò che non si può conservare }
+  AssertEquals('non si può conservare il campo «altro» di tuno: contiene sé stesso, o troppi oggetti uno dentro l''altro',
+    ProblemWith(Host, 'type TUno = class Altro: TUno; end; var Uno: TUno; begin Uno := TUno.Create; Uno.Altro := Uno; '
+    + 'Fake.Keep := Uno end.'));
+  AssertEquals('non si può conservare il campo «cosa» di tuno: tiene un oggetto del server',
+    ProblemWith(Host, 'type TUno = class Cosa: TFake; end; var Uno: TUno; begin Uno := TUno.Create; Uno.Cosa := Fake.Self; '
+    + 'Fake.Keep := Uno end.'));
+  { un testo guasto (un file di sessioni rovinato) è un errore della pagina, non una caduta }
+  FFake.Kept.Text := 'o5:triga9:4:nome';
+  AssertEquals('l''oggetto conservato non si legge: il testo è guasto', ProblemWith(Host, Cart + 'var Riga: TRiga; '
+    + 'begin Riga := Fake.Keep end.'));
+  FFake.Kept.Text := 'x';
+  AssertEquals('l''oggetto conservato non si legge: il testo è guasto', ProblemWith(Host, Cart + 'var Riga: TRiga; '
+    + 'begin Riga := Fake.Keep end.'));
 end;
 
 procedure TScriptTests.TryExceptAndFinally;

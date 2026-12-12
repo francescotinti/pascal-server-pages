@@ -1,0 +1,7 @@
+<%! var Spesa: TSpesa; %><%
+  { un oggetto della pagina in sessione: lo si assegna, e si serializza da solo }
+  Spesa := SpesaInSessione;
+  Spesa.Cliente := Request.QueryString('cliente');
+  Spesa.Aggiungi(Request.QueryString('articolo'), StrToIntDef(Request.QueryString('pezzi'), 1));
+  Session['spesa'] := Spesa;
+%>messo: <%= Spesa.Righe %> righe

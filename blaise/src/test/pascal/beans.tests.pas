@@ -233,6 +233,9 @@ begin
     + '<%= PuntoDiProva.DaSessione(''k'') %>|<%= Session[''k''] %>|<% Session[''j''] := ''da pagina''; %><%= PuntoDiProva.DaSessione(''j'') %>'));
   AssertEquals('aprire la sessione manda il cookie', 1, FResponse.CookieLines.Count);
   AssertTrue(Pos('PSPSESSIONID=', FResponse.CookieLines[0]) >= 0);
+  { un oggetto delle classi di una pagina, messo in sessione, lo rilegge solo una pagina }
+  AssertTrue(Pos('lo legge solo una pagina', ErrorOf('<%! type TUno = class end; %><% Session[''o''] := TUno.Create; %>'
+    + '<%= PuntoDiProva.DaSessione(''o'') %>')) >= 0);
   { un oggetto condiviso non vede la pagina }
   AssertTrue(Pos('non sta rispondendo a una pagina', ErrorOf('<%= ContatoreDiProva.Modulo %>')) >= 0);
 end;

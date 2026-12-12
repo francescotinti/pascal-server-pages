@@ -4,7 +4,7 @@ La seconda versione del progetto, scritta nel dialetto di [Blaise](https://githu
 compilata con [PasBuild](https://github.com/graemeg/PasBuild). Quella per Free Pascal (`../src`) resta la
 versione completa: questa esegue le pagine, con moduli, cookie, sessioni e dati su SQLite.
 
-    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 192 test verdi
+    ./build.sh            # prepara gli strumenti se mancano, poi «pasbuild test»: attesi 194 test verdi
     ./build.sh compile    # solo il programma: target/pspd
     target/pspd --root=../www --port=8080 --dev --db=messaggi=$HOME/messaggi.sqlite
     ./prova.sh            # il server dal vivo sul sito d'esempio; ultima riga attesa: TUTTO OK
@@ -120,8 +120,16 @@ prova stanno in `../tests/pagine-classi`, che `confronta.sh` non manda al server
   (`ReleaseInstances`): con l'ARC due oggetti che si tengono a vicenda non verrebbero mai rilasciati.
   Misurato con `prova.sh`: 6000 richieste da mille oggetti a coppie l'una, memoria ferma (da 19 368 a
   19 432 kB). Il tetto è un milione di oggetti per pagina (`MaxObjects`).
-- **Confine con l'ospite**: un oggetto della pagina dato a un oggetto del server (`Session`, un oggetto del
-  sito) è un errore d'esecuzione; una classe della pagina non può avere il nome di un tipo dell'ospite.
+- **Confine con l'ospite**: un oggetto della pagina dato a un oggetto del sito è un errore d'esecuzione; una
+  classe della pagina non può avere il nome di un tipo dell'ospite.
+- **Oggetti in `Session` e `Application`**: chi li conserva lo dichiara (`TPspHostObject.AcceptsPageObjects`).
+  `CallHost` serializza l'argomento (`Pack`: nome della classe, poi nome e valore di ogni campo, con le
+  lunghezze scritte; array, record e oggetti dentro l'oggetto compresi) in un valore `vkSnapshot`, che
+  `PspEncodeStored` scrive col marcatore `o`; alla lettura `Unpack` crea un oggetto nuovo della classe che la
+  pagina dichiara con quel nome (`TPspCode.Classes`), senza eseguire il costruttore, e riempie i campi per
+  nome secondo il tipo di oggi. È una copia: nessun oggetto è condiviso fra richieste. Limiti: 32 livelli
+  (un ciclo è un errore), niente oggetti dell'ospite nei campi, riferimenti condivisi duplicati; un oggetto
+  compilato del sito che legge quella chiave riceve un errore (`ForBean` in `pspengine.pas`).
 - **Non c'è**: metodi di classe, interfacce, overload, proprietà con indice, `as` e le conversioni di tipo.
 - Parole riservate in più: `class`, `constructor`, `destructor`, `inherited`, `is` (lo sono anche in Pascal Script).
 

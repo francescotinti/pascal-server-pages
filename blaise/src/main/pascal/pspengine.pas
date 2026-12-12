@@ -455,12 +455,14 @@ type
 
   TSessionObject = class(TPageObject)
   public
+    function AcceptsPageObjects: Boolean; override;
     function HasMember(const Member: string): Boolean; override;
     function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
   end;
 
   TApplicationObject = class(TPageObject)
   public
+    function AcceptsPageObjects: Boolean; override;
     function HasMember(const Member: string): Boolean; override;
     function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
   end;
@@ -1326,9 +1328,17 @@ begin
   Result := Run;
 end;
 
+{ Un oggetto compilato del sito non conosce le classi delle pagine: non può leggere un loro oggetto. }
+function ForBean(const Value: TPspValue; const Name: string): TPspValue;
+begin
+  if Value.Kind = vkSnapshot then
+    raise Exception.Create('«' + Name + '» tiene un oggetto di una classe delle pagine: lo legge solo una pagina');
+  Result := PspLoose(Value);
+end;
+
 function TEngineBeanContext.GetSession(const Name: string): TPspValue;
 begin
-  Result := PspLoose(PspDecodeStored(NeedRun().Engine.Sessions.Get(NeedRun().SessionId, Name)));
+  Result := ForBean(PspDecodeStored(NeedRun().Engine.Sessions.Get(NeedRun().SessionId, Name)), Name);
 end;
 
 procedure TEngineBeanContext.SetSession(const Name: string; const Value: TPspValue);
@@ -1338,7 +1348,7 @@ end;
 
 function TEngineBeanContext.GetApplication(const Name: string): TPspValue;
 begin
-  Result := PspLoose(PspDecodeStored(NeedRun().Engine.Application.Get(Name)));
+  Result := ForBean(PspDecodeStored(NeedRun().Engine.Application.Get(Name)), Name);
 end;
 
 procedure TEngineBeanContext.SetApplication(const Name: string; const Value: TPspValue);
@@ -1726,6 +1736,18 @@ begin
     Joined := Joined + FlashOut.Names[Index] + '=' + FlashOut.Values[Index];
   end;
   SessionPut(FlashKey, PspText(Joined));
+end;
+
+{ Session e Application conservano anche gli oggetti delle classi delle pagine: l'interprete
+  glieli dà serializzati (vkSnapshot) e PspEncodeStored li scrive come ogni altro valore. }
+function TSessionObject.AcceptsPageObjects: Boolean;
+begin
+  Result := True;
+end;
+
+function TApplicationObject.AcceptsPageObjects: Boolean;
+begin
+  Result := True;
 end;
 
 function TSessionObject.HasMember(const Member: string): Boolean;

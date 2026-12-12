@@ -1,0 +1,11 @@
+<%! var Visite: TVisite; %><%
+  { un oggetto di tutti i visitatori: leggere, cambiare e riscrivere fra Lock e Unlock }
+  Application.Lock;
+  Visite := Application['visite'];
+  if Visite = nil then
+    Visite := TVisite.Create;
+  Inc(Visite.Quante);
+  Visite.Ultimo := Request.QueryString('chi');
+  Application['visite'] := Visite;
+  Application.Unlock;
+%>visite <%= Visite.Quante %>, ultimo <%= Server.HTMLEncode(Visite.Ultimo) %>

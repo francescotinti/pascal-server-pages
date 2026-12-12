@@ -1,0 +1,6 @@
+<%! var Spesa: TSpesa; Indice: Integer; %><%
+  { un'altra pagina lo ritrova: un oggetto nuovo, con i dati salvati e i metodi di questa pagina }
+  Spesa := SpesaInSessione;
+%>cliente <%= Server.HTMLEncode(Spesa.Cliente) %>
+<% for Indice := 0 to Spesa.Righe - 1 do begin %><%= Spesa.Riga(Indice).Pezzi %> x <%= Server.HTMLEncode(Spesa.Riga(Indice).Articolo) %>
+<% end; %>pezzi <%= Spesa.PezziInTutto %>
