@@ -18,10 +18,11 @@ Da fare dopo il passaggio:
   programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.
 - `doc/PRESTAZIONI.md` è storico (due compilatori): rifare le misure della versione attuale, con uno script nuovo.
 - `doc/TECNICO.md` è nato fondendo due documenti: ha in fondo una sezione «Da verificare».
-- Emerso rileggendo il codice, da decidere: `Response.Flush` non c'è (farlo, oppure togliere
-  `www/prove/a-pezzi.psp` che lo usa; `troppa-memoria.psp` e `lenta.psp` provano limiti che non ci sono);
-  limiti di tempo e memoria per pagina (`--time-limit`, `--memory-limit` sono ignorate con un avviso che dice
-  ancora «versione per Blaise»); il 503 alle richieste nuove durante l'arresto.
+- **Memoria per pagina, da decidere presto**: una pagina con `while True do S := S + S` porta il server a
+  3,1 GB prima che il limite delle istruzioni la fermi (misurato il 2026-12-13; più richieste insieme si
+  sommano). Proposta: un tetto alla lunghezza di un testo nell'interprete (errore di limite), con il suo test.
+- Decisi il 2026-12-13, restano «se servirà»: `Response.Flush`, il limite di tempo per pagina, il 503 alle
+  richieste nuove durante l'arresto.
 
 **La libreria `basedb`** (accesso ai dati per Blaise): fatta e pubblica, https://github.com/francescotinti/basedb;
 il motore la usa al commit fissato in `toolchain.version` (stato e scelte in `doc/ESTRAZIONE_DB.md`).

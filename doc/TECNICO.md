@@ -142,9 +142,8 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--log=FILE` | registro: una riga per richiesta (ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore), aggiunta in fondo; i caratteri di controllo sono tolti |
 
 Un'opzione sconosciuta, una bandiera con un valore o un'opzione senza il suo valore fermano l'avvio («Opzione
-non riconosciuta», esito 2). `--time-limit`, `--memory-limit`, `--max-fields` e `--no-cache` (opzioni della
-versione per Free Pascal) non fermano l'avvio ma **non hanno effetto**: lo dice una riga su stderr per
-ciascuna. Una parola d'ordine nell'indirizzo di una base data sulla riga di comando è segnalata all'avvio.
+non riconosciuta», esito 2). Vale anche per `--time-limit`, `--memory-limit`, `--max-fields` e `--no-cache`, che la
+versione per Free Pascal aveva e questa no: un limite che il server non applica non si accetta in silenzio. Una parola d'ordine nell'indirizzo di una base data sulla riga di comando è segnalata all'avvio.
 
 ## Formato delle pagine
 
@@ -569,7 +568,10 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 
 - `Response.Flush` (mandare la pagina a pezzi): il nome è riconosciuto, la chiamata dà errore.
 - Tetti per pagina di tempo e di memoria, il tetto ai campi di un modulo, la cache spegnibile (`--time-limit`,
-  `--memory-limit`, `--max-fields`, `--no-cache`: accettate e ignorate).
+  `--memory-limit`, `--max-fields`, `--no-cache`: rifiutate all'avvio). **Il tetto di memoria manca davvero**:
+  una pagina che raddoppia un testo senza fine (`S := S + S`) è fermata dal limite delle istruzioni solo dopo
+  aver portato il processo a 3,1 GB (misurato il 2026-12-13, una richiesta, 5 secondi; il server poi continua).
+  Fino a un tetto sulla lunghezza dei testi, il riparo è `MemoryMax` nel servizio (`deploy/psp.service`).
 - Tempi massimi sulle connessioni HTTP (vedi «Difetti di Blaise»).
 - Dati: `libmysqlclient` di Oracle al posto di `libmariadb`; certificati client verso la base; basi in sola
   lettura.

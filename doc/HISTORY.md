@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-13 — Le opzioni senza effetto fermano l'avvio; una pagina può prendere 3 GB
+
+- Deciso dall'utente: i documenti seguono il codice, e ciò che manca si fa solo se serve.
+- `--time-limit`, `--memory-limit`, `--max-fields`, `--no-cache` ora sono opzioni sconosciute come le altre
+  («Opzione non riconosciuta», l'avvio si ferma). Erano tollerate con un avviso perché lo stesso file di
+  configurazione servisse ai due server: il motivo non c'è più, e un limite accettato e non applicato inganna.
+  Verifica nuova in `prova.sh` (89).
+- Tolte `www/prove/a-pezzi.psp` (usa `Response.Flush`, che non c'è) e `www/prove/troppa-memoria.psp`.
+  `lenta.psp` resta: tiene occupato il server due secondi, non promette nulla di falso.
+- **Misurato prima di togliere `troppa-memoria.psp`**: la pagina (`while True do S := S + S`) risponde 500
+  dopo 5 secondi con «troppe istruzioni», ma intanto il processo è salito a 3 157 792 KB (`/usr/bin/time -f %M`,
+  una richiesta sola). Il server poi risponde ancora. Il testo che raddoppia non costa istruzioni, quindi il
+  limite delle istruzioni non lo ferma in tempo; perché smetta di crescere dopo i 2 GB non è stato cercato.
+  Non corretto in questo commit: serve un tetto alla lunghezza dei testi, da decidere (`NEXT_SESSION.md`).
+- Rimandati «se servirà»: `Response.Flush`, limite di tempo per pagina, 503 durante l'arresto.
+
 ## 2026-12-13 — Documenti e deploy della versione unica (tappa 3 di 3)
 
 Chiude il passaggio a PasBuild: i documenti dicono una versione sola.

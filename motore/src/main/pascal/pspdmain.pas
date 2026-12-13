@@ -47,12 +47,9 @@ end;
 const
   KnownOptions: array[0..16] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'db', 'public-url', 'mail',
     'mail-from', 'log', 'uploads', 'views', 'sessions', 'dev', 'quiet', 'trust-proxy', 'help');
-  { opzioni della versione per Free Pascal che qui non ci sono: si dicono e si ignorano, perché
-    lo stesso file di configurazione possa servire ai due server }
-  MissingOptions: array[0..3] of string = ('time-limit', 'memory-limit', 'max-fields', 'no-cache');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
-  silenzio. Stesso messaggio della versione per Free Pascal. }
+  silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
 procedure CheckOptions;
 var
   Index, Known: Int;
@@ -70,14 +67,8 @@ begin
     WantsValue := Pos('=', GArgs[Index]) >= 0;
     if Found and (PspIsFlagName(Name) = WantsValue) then
       Found := False;
-    if Found then
-      Continue;
-    for Known := 0 to High(MissingOptions) do
-      if MissingOptions[Known] = Name then
-        Found := True;
     if not Found then
       raise Exception.Create('Opzione non riconosciuta: ' + GArgs[Index]);
-    WriteLn(StdErr, 'attenzione: --' + Name + ' non c''è nella versione per Blaise: ignorata');
   end;
 end;
 
