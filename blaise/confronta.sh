@@ -8,6 +8,8 @@
 #   TIENI=1      la cartella di lavoro resta, per guardare le risposte
 #   PSPD, NEGOZIO, SCHELETRO, REGOLE   i programmi da provare;  PORTA, PORTA_RELAY   le porte
 # Ultima riga attesa: TUTTO OK.
+# ordinamenti (sort, elenchi di file) uguali su ogni macchina, qualunque sia la lingua del sistema
+export LC_ALL=C
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PAGINE="$HERE/../tests/pagine"
 ATTESE="${ATTESE:-$HERE/../tests/attese}"
