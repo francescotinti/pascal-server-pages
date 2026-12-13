@@ -27,6 +27,10 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscri
   dati (`EDbAddress`, `EDbLibrary`, `SqlState` e `NativeCode` in `EDbError`), e in `pspdb.pas` la conversione
   ai testi italiani (`PspDbText`, `PspDbSqlState`, `PspDbMysqlCode`). `confronta.sh` uguale a prima; una volta
   su tre `errore-lenta.psp` su MySQL 8 ha dato «interrotta: 0» contro «1», il caso di tempi già noto.
+- Nella CI il primo giro è caduto due volte per cause non della libreria: lo scambio della bottega a cavallo
+  della mezzanotte UTC (23:59:59–00:00:30: date diverse nelle due basi), poi `errore-lenta.psp` su MySQL 8 con
+  «0» dal server Blaise. Misurato in locale, 25 giri per parte: una volta su 25 sia col server Blaise di prima
+  (`318fd46`) sia con quello nuovo; MySQL 8 non interrompe la `sleep(20)` e risponde dopo 20 s.
 - Con l'OK dell'utente la libreria è pubblica (https://github.com/francescotinti/basedb); `toolchain.sh` la
   clona al commit di `toolchain.version`, come Blaise, così la CI la trova. `BASEDB_SRC` per lavorarci in locale.
 

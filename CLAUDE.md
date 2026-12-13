@@ -170,7 +170,9 @@ non è nel `build.sh` del motore) · `deploy/` servizio e nginx.
   server»); i rifiuti di `AddController`/`AddAction` si provano su un `TPspBeanRegistry.Create()` del test.
 - Blaise, `QueryString` e `Form` degli oggetti distinguono maiuscole e minuscole nel nome del campo; solo gli
   argomenti delle azioni no (`QueryStringAnyCase`, `FormAnyCase`).
-- CI, `confronta.sh` con MySQL 8: `errore-lenta.psp` può fallire per i tempi («interrotta: 0» contro «1»); se la
-  modifica non tocca i dati, `gh run rerun <id> --failed` e lo si riferisce.
+- `confronta.sh` con MySQL 8: `errore-lenta.psp` ogni tanto fallisce («interrotta: 0» contro «1»), su uno qualsiasi dei
+  due server: MySQL non interrompe la `sleep` (misurato il 2026-12-13: 1 volta su 25, uguale prima e dopo `basedb`).
+  Nella CI: `gh run rerun <id> --failed` e lo si riferisce. Idem se lo scambio della bottega cade a cavallo della
+  mezzanotte UTC (date diverse nelle due basi).
 - Memoria di un server di prova: `$!` del programma avviato su una riga sua (dopo `comando && server &`
   il `$!` è della shell), non `pgrep` (prende la shell e misura quella); dentro un programma Blaise `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.

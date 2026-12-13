@@ -21,9 +21,9 @@ Il resto, da confermare con l'utente, in ordine:
    l'avvio, non la compilazione) e argomenti obbligatori. Non verificato dal vivo:
    il 503 dell'officina per un errore della base di dati; l'officina a mano in un browser dopo questi cambi.
    Da segnalare al plugin Active Mind: nulla (non cambia ciò che una pagina `.psp` può scrivere).
-   Una volta sola nella CI (2026-12-12, commit `89e3072`, verde rilanciando): `confronta.sh`, MySQL 8,
-   `errore-lenta.psp` dava «interrotta: 0» sul server Free Pascal e «1» su Blaise, in 25 s invece di 10
-   (la query lenta non interrotta in tempo: causa non cercata).
+   `errore-lenta.psp` su MySQL 8 in `confronta.sh`: una volta su 25 «interrotta: 0» su uno dei due server (misurato
+   il 2026-12-13, non dipende da `basedb`): MySQL non interrompe la `sleep`. Da decidere se cambiare la pagina di
+   prova (una query lenta vera al posto di `sleep`) o tollerare il caso.
 
 0bis. **Classi nelle pagine, solo su Blaise**: fatte tutte e quattro le tappe (classi di base, ereditarietà,
    proprietà e visibilità, e il sito `blaise/examples/officina`; stato in `blaise/README.md`, «Classi nelle
