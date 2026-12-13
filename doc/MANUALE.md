@@ -706,8 +706,8 @@ un errore della pagina.
 ## Limiti
 
 Ogni pagina può eseguire al più venti milioni di istruzioni, con al più 200 chiamate una dentro l'altra, e
-scrivere al più 8 MB. Chi supera un limite viene fermato e il visitatore riceve un errore 500; un
-`try … except` nella pagina non lo evita. Non c'è un tetto al tempo né alla memoria di una pagina; un'istruzione
+scrivere al più 8 MB; un testo composto con `+` non supera gli 8 MB. Chi supera un limite viene fermato e il visitatore riceve un errore 500; un
+`try … except` nella pagina non lo evita. Non c'è un tetto al tempo né alla memoria complessiva di una pagina; un'istruzione
 SQL è interrotta dopo 5 secondi. Una sessione contiene al più 64 KB; `Application` 1 MB in tutto.
 
 ## Quando qualcosa va storto

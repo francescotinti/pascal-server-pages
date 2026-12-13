@@ -142,6 +142,7 @@ begin
     Execution := TPspExecution.Create(PspCompile(Source, Host), Host);
     Execution.MaxSteps := 100000;
     Execution.MaxOutput := 1000;
+    Execution.MaxText := 1000;
     Execution.MaxCallDepth := 50;
     Execution.Run();
   except
@@ -804,6 +805,11 @@ begin
   AssertEquals('L', Copy(ErrorOf('begin while True do begin end end.'), 0, 1));
   AssertEquals('L', Copy(ErrorOf('var Giro: Integer; begin for Giro := 1 to 500 do Write(''0123456789'') end.'), 0, 1));
   AssertEquals('L', Copy(ErrorOf('procedure Senza; begin Senza end; begin Senza end.'), 0, 1));
+  { un testo che raddoppia è fermato alla lunghezza, molto prima delle istruzioni }
+  AssertEquals('L 1:63 testo troppo lungo (limite 1000 byte)',
+    ErrorOf('var Testo: string; begin Testo := ''0123456789''; while True do Testo := Testo + Testo end.'));
+  AssertEquals('un testo sotto il limite si compone', '',
+    ErrorOf('var Testo: string; Giro: Integer; begin Testo := ''''; for Giro := 1 to 99 do Testo := Testo + ''0123456789'' end.'));
   { «except» non prende il superamento di un limite }
   AssertEquals('L', Copy(ErrorOf('begin try while True do begin end except Write(''preso'') end end.'), 0, 1));
 end;

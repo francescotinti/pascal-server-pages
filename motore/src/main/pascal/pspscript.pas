@@ -24,6 +24,9 @@ uses
 const
   PspDefaultMaxSteps = 20000000;
   PspDefaultMaxOutput = 8388608;
+  { quanto può essere lungo un testo nato da una concatenazione: senza, un testo che raddoppia
+    in un ciclo prende gigabyte prima che il limite delle istruzioni lo fermi }
+  PspDefaultMaxText = 8388608;
   PspDefaultMaxCallDepth = 200;
   PspDefaultMaxNesting = 1200;
   { quanti oggetti una pagina può creare con Classe.Create }
@@ -269,7 +272,7 @@ type
   public
     Output: TStringBuilder;
     MaxSteps: Int64;
-    MaxOutput, MaxCallDepth, MaxNesting, MaxObjects: Int;
+    MaxOutput, MaxText, MaxCallDepth, MaxNesting, MaxObjects: Int;
     constructor Create(ACode: TPspCode; AHost: TPspHost);
     procedure Run;
     { Aggiunge testo all'output (lo fa Write; può farlo anche l'ospite). }
@@ -2995,6 +2998,7 @@ begin
   Output := TStringBuilder.Create();
   MaxSteps := PspDefaultMaxSteps;
   MaxOutput := PspDefaultMaxOutput;
+  MaxText := PspDefaultMaxText;
   MaxCallDepth := PspDefaultMaxCallDepth;
   MaxNesting := PspDefaultMaxNesting;
   MaxObjects := PspDefaultMaxObjects;
@@ -3352,7 +3356,12 @@ begin
       if BothIntegers then
         Result := PspInteger(Left.IntValue + Right.IntValue)
       else if (Left.Kind = vkString) and (Right.Kind = vkString) then
-        Result := PspText(Left.Text + Right.Text)
+      begin
+        { le lunghezze si sommano a 64 bit: due testi al limite non devono fare il giro }
+        if Int64(Length(Left.Text)) + Int64(Length(Right.Text)) > Int64(MaxText) then
+          Limit('testo troppo lungo (limite ' + IntToStr(MaxText) + ' byte)');
+        Result := PspText(Left.Text + Right.Text);
+      end
       else if IsNumber(Left) and IsNumber(Right) then
         Result := PspFloat(AsFloat(Left) + AsFloat(Right))
       else

@@ -18,9 +18,9 @@ Da fare dopo il passaggio:
   programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.
 - `doc/PRESTAZIONI.md` è storico (due compilatori): rifare le misure della versione attuale, con uno script nuovo.
 - `doc/TECNICO.md` è nato fondendo due documenti: ha in fondo una sezione «Da verificare».
-- **Memoria per pagina, da decidere presto**: una pagina con `while True do S := S + S` porta il server a
-  3,1 GB prima che il limite delle istruzioni la fermi (misurato il 2026-12-13; più richieste insieme si
-  sommano). Proposta: un tetto alla lunghezza di un testo nell'interprete (errore di limite), con il suo test.
+- Memoria per pagina: c'è il tetto di 8 MB a testo (`MaxText`). Non contata la somma di molti testi grandi
+  tenuti insieme (array, oggetti): da decidere se serve un conto complessivo; non misurato quanto può prendere
+  una pagina scritta apposta.
 - Decisi il 2026-12-13, restano «se servirà»: `Response.Flush`, il limite di tempo per pagina, il 503 alle
   richieste nuove durante l'arresto.
 

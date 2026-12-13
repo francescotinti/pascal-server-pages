@@ -2,6 +2,18 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-13 — Tetto alla lunghezza di un testo (8 MB)
+
+- Deciso con l'utente dopo la misura della voce qui sotto: 8 MB per testo, come l'output.
+- `pspscript.pas`: `MaxText` (`PspDefaultMaxText`), controllato nella concatenazione di due testi, con le
+  lunghezze sommate a 64 bit; oltre, «errore di limite: testo troppo lungo (limite 8388608 byte)», che `except`
+  non prende. `SetLength` e `Insert` avevano già un tetto loro (quello dell'output) e non sono cambiati.
+- Misura, stessa pagina di prima (`www/prove/troppo-testo.psp`, un testo che raddoppia senza fine): 500 in 7
+  millisecondi, processo a 24 456 KB. Prima: 5 secondi e 3 157 792 KB.
+- Test in `Limits` (posizione e messaggio, e un testo sotto il limite che si compone); verifica in `prova.sh`
+  (90). 200 test, `confronta.sh` uguale, prova della bottega uguale.
+- Resta fuori: la somma di molti testi grandi tenuti insieme non è contata. Non misurato.
+
 ## 2026-12-13 — Le opzioni senza effetto fermano l'avvio; una pagina può prendere 3 GB
 
 - Deciso dall'utente: i documenti seguono il codice, e ciò che manca si fa solo se serve.

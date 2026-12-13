@@ -1,0 +1,3 @@
+<%! var Testo: string; %>
+<p>Questa pagina raddoppia un testo all'infinito: il server la ferma quando il testo supera il limite.</p>
+<% Testo := '0123456789abcdef'; while True do Testo := Testo + Testo; %>

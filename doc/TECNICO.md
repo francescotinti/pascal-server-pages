@@ -214,10 +214,10 @@ la pagina dipende.
   escono in minuscolo.
 - **Isolamento**: lo script non vede file, processi o rete; solo le funzioni predefinite e gli oggetti
   registrati uno per uno (`TPspHost`).
-- **Limiti per esecuzione**: venti milioni di istruzioni, 8 MB di output, 200 chiamate una dentro l'altra,
-  annidamento di espressioni e istruzioni, un milione di oggetti. Superarli dà un «errore di limite» con
+- **Limiti per esecuzione**: venti milioni di istruzioni, 8 MB di output, 8 MB per un testo composto con `+`
+  (`MaxText`), 200 chiamate una dentro l'altra, annidamento di espressioni e istruzioni, un milione di oggetti. Superarli dà un «errore di limite» con
   riga e colonna, che `except` non prende, e un 500; il server continua. Non c'è un tetto di tempo né di
-  memoria per pagina: il tetto è sulle istruzioni eseguite. Ogni pagina gira nella fibra della connessione,
+  memoria complessiva per pagina: i tetti sono sulle istruzioni eseguite e sulla lunghezza di ogni testo. Ogni pagina gira nella fibra della connessione,
   con 4 MB di stack (riservati, non occupati).
 - **Non ci sono**: array di lunghezza fissa, insiemi, `with`, `raise`, `on E: … do`, costanti locali,
   procedure annidate, `Variant`.
@@ -568,10 +568,11 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 
 - `Response.Flush` (mandare la pagina a pezzi): il nome è riconosciuto, la chiamata dà errore.
 - Tetti per pagina di tempo e di memoria, il tetto ai campi di un modulo, la cache spegnibile (`--time-limit`,
-  `--memory-limit`, `--max-fields`, `--no-cache`: rifiutate all'avvio). **Il tetto di memoria manca davvero**:
-  una pagina che raddoppia un testo senza fine (`S := S + S`) è fermata dal limite delle istruzioni solo dopo
-  aver portato il processo a 3,1 GB (misurato il 2026-12-13, una richiesta, 5 secondi; il server poi continua).
-  Fino a un tetto sulla lunghezza dei testi, il riparo è `MemoryMax` nel servizio (`deploy/psp.service`).
+  `--memory-limit`, `--max-fields`, `--no-cache`: rifiutate all'avvio). Per la memoria c'è il tetto di 8 MB a
+  testo: una pagina che raddoppia un testo senza fine (`www/prove/troppo-testo.psp`) è fermata con il processo
+  a 24 MB (misurato il 2026-12-13; prima del tetto arrivava a 3,1 GB). Non è un tetto alla somma: molti testi
+  grandi tenuti insieme (in un array, in oggetti) non sono contati; il riparo complessivo resta `MemoryMax`
+  nel servizio (`deploy/psp.service`).
 - Tempi massimi sulle connessioni HTTP (vedi «Difetti di Blaise»).
 - Dati: `libmysqlclient` di Oracle al posto di `libmariadb`; certificati client verso la base; basi in sola
   lettura.

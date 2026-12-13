@@ -27,6 +27,7 @@ ok "indirizzo che non c è: la 404.psp del sito, con inclusioni e data" '[ "$(st
 ok "errore di compilazione: 500 con file, riga e colonna" '[ "$(stato prove/errore-compilazione.psp)" = 500 ] && curl -s "$U/prove/errore-compilazione.psp" | grep -q "prove/errore-compilazione.psp(2,12): errore di compilazione"'
 ok "errore di esecuzione: 500 con file, riga e colonna" 'curl -s "$U/prove/errore-esecuzione.psp" | grep -q "prove/errore-esecuzione.psp(5,6): errore di esecuzione"'
 ok "ciclo infinito: fermato dal limite, e il server continua" 'curl -s "$U/prove/ciclo-infinito.psp" | grep -q "errore di limite" && [ "$(stato index.psp)" = 200 ]'
+ok "testo che raddoppia senza fine: fermato alla lunghezza, e il server continua" 'curl -s "$U/prove/troppo-testo.psp" | grep -q "errore di limite: testo troppo lungo (limite 8388608 byte)" && [ "$(stato index.psp)" = 200 ]'
 ok "un limite che il server non applica ferma l avvio (--time-limit, --memory-limit, --max-fields, --no-cache)" '( for OPZIONE in --time-limit=5000 --memory-limit=64 --max-fields=1000 --no-cache; do "$PSPD" --root="$HERE/www" --port=$((PORTA + 7)) $OPZIONE 2>&1 | grep -q "Opzione non riconosciuta: $OPZIONE" || exit 1; done )'
 B="$(mktemp -p "$DATI")"; trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$B" "$DATI"' EXIT
 token() { curl -s -b "$B" -c "$B" "$U/saluto.psp" | grep -o 'name="token" value="[0-9a-f]*"' | grep -o '[0-9a-f]\{32,\}'; }

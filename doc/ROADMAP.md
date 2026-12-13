@@ -44,8 +44,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - ✅ `Response.Finish` (il `Response.End` di ASP), `Response.Expires`.
 - ⬜ `Response.Flush` (c'era nella versione per Free Pascal, ramo `fpc`; qui la pagina arriva tutta insieme): se
   servirà. ⬜ `Response.Buffer`.
-- ⬜ Tetto di memoria per pagina: oggi un testo che cresce senza fine arriva a 3,1 GB prima del limite delle
-  istruzioni.
+- ✅ Tetto alla lunghezza di un testo (8 MB): un testo che raddoppia senza fine non porta più il server a 3 GB.
+  ⬜ Tetto alla memoria complessiva di una pagina.
 - ✅ Cookie con scadenza e `HttpOnly`: `Response.SetCookie`. ⬜ Percorso e dominio.
 - ✅ `Server.URLDecode`. ⬜ `Server.MapPath` (serve solo quando ci sarà accesso ai file, fase 5).
 - ✅ `Application['n']`: valori condivisi fra tutte le richieste, con `Lock`/`Unlock` e tetto di 1 MB.
