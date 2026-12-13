@@ -1,0 +1,7 @@
+stato: 200
+content-type: text/html; charset=utf-8
+
+<pre>
+traccia = abcd!
+False True False True
+</pre>

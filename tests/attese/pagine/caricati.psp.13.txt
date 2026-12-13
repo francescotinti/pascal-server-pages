@@ -1,0 +1,20 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 6
+1: campo [allegato] nome [passwd] tipo [text/plain] byte 11 sicuro [passwd] vero [] misure 0x0
+   salvato come [passwd]: si
+2: campo [b] nome [foto bella.JPG] tipo [image/jpeg] byte 11 sicuro [foto_bella.JPG] vero [] misure 0x0
+   salvato come [foto_bella.JPG]: si
+3: campo [c] nome [.htaccess] tipo [text/plain] byte 11 sicuro [htaccess] vero [] misure 0x0
+   salvato come [htaccess]: si
+4: campo [d] nome [città è.txt] tipo [text/plain] byte 11 sicuro [citt_____.txt] vero [] misure 0x0
+   salvato come [citt_____.txt]: si
+5: campo [e] nome [cattiva.psp] tipo [application/octet-stream] byte 15 sicuro [] vero [] misure 0x0
+   salvato come []: ERRORE
+6: campo [f] nome [a%22b.txt] tipo [text/plain] byte 11 sicuro [a_22b.txt] vero [] misure 0x0
+   salvato come [a_22b.txt]: si
+campi: testo [] quanti 0 allegato [../../etc/passwd] vuoto [] query []
+fuori indice: ERRORE
+indice zero: ERRORE
+

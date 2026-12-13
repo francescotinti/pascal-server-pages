@@ -1,0 +1,414 @@
+--- /  stato: 200
+content-type: text/html; charset=utf-8
+set-cookie: pspcsrf=…; path=/; httponly; samesite=lax
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appunti — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Appunti</h1>
+
+
+<p class="nota">Ancora nessun appunto: scrivi il primo.</p>
+
+<ul class="elenco">
+
+</ul>
+<h2>Nuovo appunto</h2>
+<form method="post" action="/">
+  <input type="hidden" name="token" value="…">
+  <p><label for="titolo">Titolo</label>
+    <input type="text" id="titolo" name="titolo" value=""></p>
+  <p><label for="testo">Testo</label>
+    <textarea id="testo" name="testo" rows="5"></textarea></p>
+  <p><button>Salva</button></p>
+</form>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- / [2 opzioni] stato: 403
+content-type: text/plain; charset=utf-8
+Modulo scaduto o non valido: torna indietro e ricarica la pagina.
+--- / [6 opzioni] stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appunti — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Appunti</h1>
+
+
+<p class="nota">Ancora nessun appunto: scrivi il primo.</p>
+
+<ul class="elenco">
+
+</ul>
+<h2>Nuovo appunto</h2>
+<form method="post" action="/">
+  <input type="hidden" name="token" value="…">
+  <p><label for="titolo">Titolo</label>
+    <input type="text" id="titolo" name="titolo" value=""><span class="errore" role="alert">Scrivi un titolo.</span></p>
+  <p><label for="testo">Testo</label>
+    <textarea id="testo" name="testo" rows="5">da non perdere &lt;b&gt;</textarea></p>
+  <p><button>Salva</button></p>
+</form>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- / [6 opzioni] stato: 302
+content-type: text/html; charset=utf-8
+location: /nota/1
+set-cookie: pspsessionid=…; path=/; httponly; samesite=lax
+
+--- / [6 opzioni] stato: 302
+content-type: text/html; charset=utf-8
+location: /nota/2
+
+--- /nota/1  stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latte &amp; &lt;pane&gt; — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+<p class="avviso" role="status">Appunto salvato.</p>
+
+<h1>Latte &amp; &lt;pane&gt;</h1>
+<p class="nota">Scritto il DATA ORA</p>
+<p class="testo">Domani mattina</p>
+<form method="post" action="nota/1">
+  <input type="hidden" name="token" value="…">
+  <p><a href="/">Torna all’elenco</a> <button>Togli</button></p>
+</form>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- /nota/1  stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latte &amp; &lt;pane&gt; — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Latte &amp; &lt;pane&gt;</h1>
+<p class="nota">Scritto il DATA ORA</p>
+<p class="testo">Domani mattina</p>
+<form method="post" action="nota/1">
+  <input type="hidden" name="token" value="…">
+  <p><a href="/">Torna all’elenco</a> <button>Togli</button></p>
+</form>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- /nota/1?id=2  stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latte &amp; &lt;pane&gt; — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Latte &amp; &lt;pane&gt;</h1>
+<p class="nota">Scritto il DATA ORA</p>
+<p class="testo">Domani mattina</p>
+<form method="post" action="nota/1">
+  <input type="hidden" name="token" value="…">
+  <p><a href="/">Torna all’elenco</a> <button>Togli</button></p>
+</form>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- /  stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appunti — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Appunti</h1>
+
+
+<ul class="elenco">
+
+  <li><a href="nota/2">Secondo</a> <small>DATA ORA</small></li>
+
+  <li><a href="nota/1">Latte &amp; &lt;pane&gt;</a> <small>DATA ORA</small></li>
+
+</ul>
+<h2>Nuovo appunto</h2>
+<form method="post" action="/">
+  <input type="hidden" name="token" value="…">
+  <p><label for="titolo">Titolo</label>
+    <input type="text" id="titolo" name="titolo" value=""></p>
+  <p><label for="testo">Testo</label>
+    <textarea id="testo" name="testo" rows="5"></textarea></p>
+  <p><button>Salva</button></p>
+</form>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- /nota/99  stato: 404
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagina non trovata — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Pagina non trovata</h1>
+<p><a href="/">Torna all’elenco</a></p>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- /nota/abc  stato: 404
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagina non trovata — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Pagina non trovata</h1>
+<p><a href="/">Torna all’elenco</a></p>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- /nota/1/altro  stato: 404
+content-type: text/html; charset=utf-8
+<!DOCTYPE html><meta charset="utf-8"><title>404 Pagina non trovata</title><h1>404 Pagina non trovata</h1><pre>/nota/1/altro</pre>
+--- /nota  stato: 404
+content-type: text/html; charset=utf-8
+<!DOCTYPE html><meta charset="utf-8"><title>404 Pagina non trovata</title><h1>404 Pagina non trovata</h1><pre>/nota</pre>
+--- /home.psp  stato: 404
+content-type: text/html; charset=utf-8
+<!DOCTYPE html><meta charset="utf-8"><title>404 Pagina non trovata</title><h1>404 Pagina non trovata</h1><pre>/home.psp</pre>
+--- /before.psp  stato: 404
+content-type: text/html; charset=utf-8
+<!DOCTYPE html><meta charset="utf-8"><title>404 Pagina non trovata</title><h1>404 Pagina non trovata</h1><pre>/before.psp</pre>
+--- /parti/testa.inc  stato: 404
+content-type: text/html; charset=utf-8
+<!DOCTYPE html><meta charset="utf-8"><title>404 Pagina non trovata</title><h1>404 Pagina non trovata</h1><pre>/parti/testa.inc</pre>
+--- /stile.css [2 opzioni] stato: 200
+content-type: text/css; charset=utf-8
+
+--- / [2 opzioni] stato: 405
+content-type: text/plain; charset=utf-8
+Metodo non ammesso per questo indirizzo.
+--- /nota/1 [2 opzioni] stato: 405
+content-type: text/plain; charset=utf-8
+Metodo non ammesso per questo indirizzo.
+--- / [3 opzioni] stato: 200
+content-type: text/html; charset=utf-8
+
+--- /nota/1 [2 opzioni] stato: 403
+content-type: text/plain; charset=utf-8
+Modulo scaduto o non valido: torna indietro e ricarica la pagina.
+--- /nota/1 [2 opzioni] stato: 302
+content-type: text/html; charset=utf-8
+location: /
+
+--- /nota/1 [2 opzioni] stato: 404
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagina non trovata — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+<p class="avviso" role="status">Appunto tolto.</p>
+
+<h1>Pagina non trovata</h1>
+<p><a href="/">Torna all’elenco</a></p>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- /  stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appunti — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Appunti</h1>
+
+
+<ul class="elenco">
+
+  <li><a href="nota/2">Secondo</a> <small>DATA ORA</small></li>
+
+</ul>
+<h2>Nuovo appunto</h2>
+<form method="post" action="/">
+  <input type="hidden" name="token" value="…">
+  <p><label for="titolo">Titolo</label>
+    <input type="text" id="titolo" name="titolo" value=""></p>
+  <p><label for="testo">Testo</label>
+    <textarea id="testo" name="testo" rows="5"></textarea></p>
+  <p><button>Salva</button></p>
+</form>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+
+--- /  stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appunti — Scheletro</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header><a href="/">Appunti</a></header>
+<main>
+
+
+<h1>Appunti</h1>
+
+
+<ul class="elenco">
+
+  <li><a href="nota/2">Secondo</a> <small>DATA ORA</small></li>
+
+</ul>
+<h2>Nuovo appunto</h2>
+<form method="post" action="/">
+  <input type="hidden" name="token" value="…">
+  <p><label for="titolo">Titolo</label>
+    <input type="text" id="titolo" name="titolo" value=""></p>
+  <p><label for="testo">Testo</label>
+    <textarea id="testo" name="testo" rows="5"></textarea></p>
+  <p><button>Salva</button></p>
+</form>
+</main>
+<footer>Scritto con Pascal Server Pages.</footer>
+</body>
+</html>
+
+

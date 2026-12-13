@@ -1,0 +1,16 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+metodo = GET
+query = nome=query&colore=rosso&colore=verde
+nome dal modulo = 
+nome dalla query = query
+nome comunque = query
+solo nel modulo = 
+manca = []
+testo = 
+vuoto = []
+scelte = 0
+oltre = []
+colori nella query = 2 verde
+

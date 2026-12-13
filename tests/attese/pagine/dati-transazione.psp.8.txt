@@ -1,0 +1,5 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+dopo-l-errore: 4 righe, somma 36
+

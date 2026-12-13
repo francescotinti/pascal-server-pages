@@ -1,0 +1,21 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1 riquadro 300x300
+progressiva-grande300-r.jpg: no
+progressiva-grande300-t.jpg: no
+progressiva-grande300-r.png: no
+progressiva-grande300-t.png: no
+progressiva-grande300-r.jpg: no
+originale: si
+progressiva-grande300-d.jpeg: no
+progressiva-grande300-e.png: no
+progressiva-grande300-d.jpeg: no
+progressiva-grande300-m.jpg: no
+gif: ERRORE
+fuori: ERRORE
+zero: ERRORE
+enorme: ERRORE
+origine fuori: ERRORE
+indice: ERRORE
+

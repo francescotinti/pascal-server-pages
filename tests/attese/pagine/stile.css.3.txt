@@ -1,0 +1,4 @@
+stato: 405
+allow: get, head
+content-type: text/html; charset=utf-8
+<!DOCTYPE html><meta charset="utf-8"><title>405 Metodo non ammesso</title><h1>405 Metodo non ammesso</h1><pre></pre>

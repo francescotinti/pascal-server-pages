@@ -1,0 +1,6 @@
+esito 2: Opzione non riconosciuta: --boh=1
+esito 2: Opzione non riconosciuta: --dev=1
+esito 2: Opzione non riconosciuta: --port
+esito 2: Configurazione: dev vuole 1 o 0, trovato "forse"
+esito 2: Configurazione: "config" non è ammessa dentro il file
+esito 2: File di configurazione inesistente: LAVORO/conf/manca.ini

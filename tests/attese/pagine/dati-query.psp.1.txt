@@ -1,0 +1,19 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+ultimo id: 5
+categoria 1: 2 [prodotto 4]
+categoria 2: 3 [prodotto 5]
+categoria 3: 0 [] nessuno
+toccate 1 toccate 1 toccate 1 toccate 1 toccate 1 
+dopo: prodotto 5!, colonne 1 nome
+troppe al giro 33
+riusata: 7
+orfano rifiutato
+apice rifiutato
+Execute senza Prepare: ERRORE
+vuota: ERRORE
+parametro assente: ERRORE
+una riga
+Param dopo la lettura: ERRORE
+

@@ -1,0 +1,14 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+posta configurata
+semplice: spedito
+oggetto con accenti: spedito
+testo vuoto: spedito
+destinatario sbagliato: ERRORE
+due destinatari: ERRORE
+oggetto vuoto: ERRORE
+oggetto con un a capo: ERRORE
+quarto: spedito
+quinto: spedito
+sesto: troppi per una pagina: ERRORE
+

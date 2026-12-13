@@ -1,0 +1,19 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+metodo = POST
+query = nome=query&colore=rosso&colore=verde
+nome dal modulo = Ada Lovelace
+nome dalla query = query
+nome comunque = query
+solo nel modulo = Londra
+manca = []
+testo = a&b=c è <b>
+vuoto = []
+scelte = 3
+scelta 1 = uno
+scelta 2 = due
+scelta 3 = tre
+oltre = []
+colori nella query = 2 verde
+

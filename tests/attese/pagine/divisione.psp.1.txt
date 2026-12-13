@@ -1,0 +1,24 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+data fra virgolette = 2026-12-09
+7 / 2 letterali = 3
+variabili intere = 3
+-7 / 2 = -3
+-Intero / Altro = -3
+intero / reale = 3.5
+reale / intero = 0.285714285714286
+7 / 2.0 = 3.5
+IntToStr(7 / 2) = 3
+assegnato a reale = 3
+assegnato a intero = 3
+intero / 0 = ERRORE
+int64 / intero = 3333333333
+(1 + 2) / 2 = 1
+1 / 2 * 4.0 = 0
+Length / 2 = 2
+Round(7 / 2) = 3
+scritto: 3 3.5
+1e25 = 1E25
+StrToFloat = 1E25 0.1 10000000000000001000000000 123456789012345680 44 0.0000001000
+

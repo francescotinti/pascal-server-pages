@@ -1,0 +1,38 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+inserite: 1, id 1
+inserite: 1, id 2
+inserite: 1
+con la nota: 1
+colonne: 17, la terza: corto
+id=1 nome=[Zoë O'Brien — «caffè» 日本 😀 \ "] corto=[breve]
+  quanti=42/42 grande=3000000000 piccolo=-7
+  prezzo=166.7/166,7000/167 preciso=0,12345678
+  reale=0.3/0,300000 corta=2,500
+  attivo=1/1
+  nato=29-2-24/2024-02-29 alle=08:30:15 quando=9-12-26 18:30:15/2026-12-09 18:30:15
+  millesimi=2026-07-01 12:00:00 nota=555 byte
+  senza segno=2000000000/2.000.000.000
+  nulli:
+id=2 nome=[] corto=[]
+  quanti=/0 grande= piccolo=
+  prezzo=/0,0000/0 preciso=0,00000000
+  reale=/0,000000 corta=0,000
+  attivo=/0
+  nato=/1899-12-30 alle= quando=/1899-12-30 00:00:00
+  millesimi=1899-12-30 00:00:00 nota=0 byte
+  nulli: corto quanti grande piccolo prezzo preciso reale corta attivo nato alle quando quandoz nota senza
+id=3 nome=[x', 1); drop table psp_confronto_a; drop table psp_confronto_b; -- \' " \] corto=[]
+  quanti=-2147483647/-2147483647 grande= piccolo=
+  prezzo=0.5/0,5000/0 preciso=0,00000000
+  reale=/0,000000 corta=0,000
+  attivo=0/0
+  nato=/1899-12-30 alle= quando=31-12-99/1999-12-31 00:00:00
+  millesimi=1899-12-30 00:00:00 nota=0 byte
+  nulli: corto grande piccolo preciso reale corta nato alle quandoz nota senza
+n=2 somma=167.2 media=-1.073.741.802,500 interi=-2147483605 molti=0 minuscolo=città lunghezza=5 doppio=42
+aggiornate: 2
+cancellate: 0
+la riga ostile è rimasta un testo: 73 byte
+nessuna riga oltre
+

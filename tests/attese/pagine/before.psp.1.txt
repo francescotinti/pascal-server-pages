@@ -1,0 +1,3 @@
+stato: 404
+content-type: text/html; charset=utf-8
+<!DOCTYPE html><meta charset="utf-8"><title>404 Pagina non trovata</title><h1>404 Pagina non trovata</h1><pre>/before.psp</pre>

@@ -1,0 +1,13 @@
+X-Envelope-From: sito@example.com
+X-Envelope-To: ada@example.com
+Date: …
+From: <sito@example.com>
+To: <ada@example.com>
+Subject: =?UTF-8?B?Q2l0dMOgOiBwcm92YSBuLiAxIOKAlCDDqCBhcnJpdmF0YT8=?=
+Message-ID: …
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+QnVvbmdpb3JubywNCi5xdWVzdGEgcmlnYSBjb21pbmNpYSBjb24gdW4gcHVudG8NCi4NClRvdGFs
+ZTogMTY2LDcwIOKCrA==

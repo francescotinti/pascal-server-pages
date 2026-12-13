@@ -1,0 +1,9 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1
+1: campo [allegato] nome [p.txt] tipo [] byte 5 sicuro [p.txt] vero [] misure 0x0
+campi: testo [ciao] quanti 1 allegato [p.txt] vuoto [] query []
+fuori indice: ERRORE
+indice zero: ERRORE
+

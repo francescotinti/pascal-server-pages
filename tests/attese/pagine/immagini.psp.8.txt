@@ -1,0 +1,21 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1 riquadro 7x300
+senza-perdita7-r.jpg: si [image/jpeg] 7x5
+senza-perdita7-t.jpg: si [image/jpeg] 7x300
+senza-perdita7-r.png: si [image/png] 7x5
+senza-perdita7-t.png: si [image/png] 7x300
+senza-perdita7-r.jpg: no
+originale: si
+senza-perdita7-d.jpeg: si [image/jpeg] 4x3
+senza-perdita7-e.png: si [image/png] 300x7
+senza-perdita7-d.jpeg: no
+senza-perdita7-m.jpg: no
+gif: ERRORE
+fuori: ERRORE
+zero: ERRORE
+enorme: ERRORE
+origine fuori: ERRORE
+indice: ERRORE
+

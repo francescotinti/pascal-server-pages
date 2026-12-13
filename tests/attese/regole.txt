@@ -1,0 +1,83 @@
+euro 0 [0,00 €] [0,00]
+euro 5 [0,05 €] [0,05]
+euro 10 [0,10 €] [0,10]
+euro 99 [0,99 €] [0,99]
+euro 100 [1,00 €] [1,00]
+euro 1205 [12,05 €] [12,05]
+euro 123456 [1234,56 €] [1234,56]
+euro 1999999 [19999,99 €] [19999,99]
+euro 61 [0,61 €] [0,61]
+codice 00001 00042 99999 100000
+numero [4294967297] 1
+numero [9223372036854775807] -1
+numero [9223372036854775808] -1
+numero [-4294967295] 1
+numero [$1FFFFFFFF] -1
+numero [$FFFFFFFFFFFFFFFF] -1
+numero [$10000000000000000] -1
+numero [&777] 511
+numero [] -1
+numero [0] 0
+numero [7] 7
+numero [-7] -7
+numero [+7] 7
+numero [ 7] 7
+numero [7 ] -1
+numero [007] 7
+numero [2147483647] 2147483647
+numero [2147483648] -2147483648
+numero [-2147483648] -2147483648
+numero [-2147483649] 2147483647
+numero [$1F] 31
+numero [0x1f] 31
+numero [x10] 16
+numero [%101] 5
+numero [&17] 15
+numero [$FFFFFFFF] -1
+numero [$100000000] 0
+numero [1e3] -1
+numero [--1] -1
+numero [$] -1
+numero [9a] -1
+numero [	12] 12
+testo [] 0 0 [3=9;] [] [4=1;]
+testo [3=1;] 1 1 [3=9;] [3=1;] [3=1;4=1;]
+testo [3=1;17=2;] 1 3 [17=2;3=9;] [3=1;] [3=1;17=2;4=1;]
+testo [3=1;;17=2] 1 3 [17=2;3=9;] [3=1;] [3=1;17=2;4=1;]
+testo [abc] 0 0 [abc;3=9;] [abc;] [abc;4=1;]
+testo [5;] 0 5 [5;3=9;] [5;] [5;4=1;]
+testo [3=x;4=2;] 0 2 [4=2;3=9;] [3=x;4=2;] [3=x;4=1;]
+testo [3=1;3=5;] 1 6 [3=9;] [3=1;3=5;] [3=1;3=5;4=1;]
+testo [=4;] 0 4 [=4;3=9;] [=4;] [=4;4=1;]
+testo [3=1=2;] 0 0 [3=9;] [3=1=2;] [3=1=2;4=1;]
+testo [3 = 1; 4=2;] 0 3 [3 = 1; 4=2;3=9;] [3 = 1; 4=2;] [3 = 1; 4=2;4=1;]
+testo [;;] 0 0 [3=9;] [] [4=1;]
+carrello 1 1 1 1 0 333 0,3 no 4999 1
+carrello 2 3 123 101 22 1665 1,7 no 4877 122
+carrello 3 6 3825 3135 690 4662 4,7 no 1175 3702
+carrello 4 10 7821 6411 1410 9990 10,0 si 0 3996
+carrello 5 15 20326 16661 3665 18315 18,3 si 0 12505
+pagine 0 1 1 <nav class="pagine" aria-label="Pagine"><span class="bottone spento">← Indietro</span> <a class="qui" aria-current="page" href="categoria/cucina?p=1">1</a> <span class="bottone spento">Avanti →</span> <span class="nota">Pagina 1 di 1</span></nav>
+pagine 9 1 1 <nav class="pagine" aria-label="Pagine"><span class="bottone spento">← Indietro</span> <a class="qui" aria-current="page" href="categoria/cucina?p=1">1</a> <span class="bottone spento">Avanti →</span> <span class="nota">Pagina 1 di 1</span></nav>
+pagine 10 2 2 <nav class="pagine" aria-label="Pagine"><a class="bottone" rel="prev" href="categoria/cucina?o=prezzo&amp;p=1">← Indietro</a> <a href="categoria/cucina?o=prezzo&amp;p=1">1</a> <a class="qui" aria-current="page" href="categoria/cucina?o=prezzo&amp;p=2">2</a> <span class="bottone spento">Avanti →</span> <span class="nota">Pagina 2 di 2</span></nav>
+pagine 40 3 5 <nav class="pagine" aria-label="Pagine"><a class="bottone" rel="prev" href="x?a=&quot;1&quot;&amp;b=&lt;2&gt;&amp;p=2">← Indietro</a> <a href="x?a=&quot;1&quot;&amp;b=&lt;2&gt;&amp;p=1">1</a> <a href="x?a=&quot;1&quot;&amp;b=&lt;2&gt;&amp;p=2">2</a> <a class="qui" aria-current="page" href="x?a=&quot;1&quot;&amp;b=&lt;2&gt;&amp;p=3">3</a> <a href="x?a=&quot;1&quot;&amp;b=&lt;2&gt;&amp;p=4">4</a> <a href="x?a=&quot;1&quot;&amp;b=&lt;2&gt;&amp;p=5">5</a> <a class="bottone" rel="next" href="x?a=&quot;1&quot;&amp;b=&lt;2&gt;&amp;p=4">Avanti →</a> <span class="nota">Pagina 3 di 5</span></nav>
+pagine 40 1 5 <nav class="pagine" aria-label="Pagine"><span class="bottone spento">← Indietro</span> <a class="qui" aria-current="page" href="listino?p=1">1</a> <a href="listino?p=2">2</a> <a href="listino?p=3">3</a> <a href="listino?p=4">4</a> <a href="listino?p=5">5</a> <a class="bottone" rel="next" href="listino?p=2">Avanti →</a> <span class="nota">Pagina 1 di 5</span></nav>
+prezzo [12] si 1200
+prezzo [12,5] si 1250
+prezzo [12,50] si 1250
+prezzo [12.50] si 1250
+prezzo [0,05] si 5
+prezzo [1234567] no 0
+prezzo [dodici] no 0
+prezzo [12,345] no 0
+parola [cucina] si no si media no [cucina&lt;&amp;&quot;&gt;]
+parola [a] no no no media no [a&lt;&amp;&quot;&gt;]
+parola [admin] no no si media no [admin&lt;&amp;&quot;&gt;]
+parola [-testa] no no si media no [-testa&lt;&amp;&quot;&gt;]
+parola [coda-] no no si media no [coda-&lt;&amp;&quot;&gt;]
+parola [Maiuscola] no no no media no [Maiuscola&lt;&amp;&quot;&gt;]
+parola [due-parole] si no si media no [due-parole&lt;&amp;&quot;&gt;]
+parola [#a1B2c3] no si no media no [#a1B2c3&lt;&amp;&quot;&gt;]
+parola [#12345] no no no media no [#12345&lt;&amp;&quot;&gt;]
+parola [mini] si no si mini no [mini&lt;&amp;&quot;&gt;]
+zone Italia|Italia, isole|Unione Europea|resto del mondo 390 0 /admin/prodotti /admin/ordini si no si no

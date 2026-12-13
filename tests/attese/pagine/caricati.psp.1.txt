@@ -1,0 +1,10 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1
+1: campo [allegato] nome [nota.txt] tipo [text/plain] byte 11 sicuro [nota.txt] vero [] misure 0x0
+   salvato come [nota.txt]: si
+campi: testo [ciao] quanti 1 allegato [nota.txt] vuoto [] query [x]
+fuori indice: ERRORE
+indice zero: ERRORE
+

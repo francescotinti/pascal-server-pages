@@ -1,0 +1,12 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+id = [a+b c]
+altro = []
+quanti id = 1
+  1: [a+b c]
+metodo = GET
+percorso = /prodotto/a+b%20c
+dopo il ? = 
+avvio = fatto
+pubblico = https://sito.example:8443 (https://sito.example:8443)
+

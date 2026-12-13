@@ -1,0 +1,4 @@
+stato: 200
+content-disposition: attachment; filename="archivio.zip"
+content-type: application/octet-stream
+PK finto

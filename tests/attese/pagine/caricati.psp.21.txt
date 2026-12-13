@@ -1,0 +1,9 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1
+1: campo [allegato] nome [finta.png] tipo [image/png] byte 11 sicuro [finta.png] vero [] misure 0x0
+campi: testo [] quanti 0 allegato [finta.png] vuoto [] query []
+fuori indice: ERRORE
+indice zero: ERRORE
+

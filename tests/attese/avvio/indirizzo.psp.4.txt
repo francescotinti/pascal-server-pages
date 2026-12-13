@@ -1,0 +1,4 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+visitatore = [2001:db8::1]
+

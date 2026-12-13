@@ -1,64 +1,73 @@
 #!/bin/bash
-# Stessa pagina, stesso risultato: avvia il server per Free Pascal e quello per Blaise sulle pagine
-# di tests/pagine e pretende da tutti e due lo stesso stato, le stesse intestazioni che contano
-# e lo stesso corpo, byte per byte. Di una pagina che fallisce si confrontano stato, file,
-# riga, colonna e tipo dell'errore (il testo del messaggio è di ciascun interprete).
-# Ultima riga attesa: TUTTO OK. Con TIENI=1 la cartella di lavoro resta, per guardare le risposte.
+# Le risposte di sempre: avvia il server sulle pagine di tests/pagine (e sulle altre radici di prova) e
+# pretende da ogni richiesta ciò che è registrato in tests/attese: stato, intestazioni che contano e corpo,
+# byte per byte. Di una pagina che fallisce si confrontano stato, file, riga, colonna e tipo dell'errore.
+# Le attese sono nate dalle risposte della versione per Free Pascal (ramo fpc), quando i due server
+# rispondevano uguale.
+#   REGISTRA=1   riscrive le attese con ciò che il server risponde ora: poi si guarda «git diff tests/attese»
+#   TIENI=1      la cartella di lavoro resta, per guardare le risposte
+#   PSPD, NEGOZIO, SCHELETRO, REGOLE   i programmi da provare;  PORTA, PORTA_RELAY   le porte
+# Ultima riga attesa: TUTTO OK.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PAGINE="$HERE/../tests/pagine"
-PSPD_FPC="${PSPD:-$HOME/.cache/psp/build/main/pspd}"
-PSPD_BLAISE="${PSPD_BLAISE:-$HERE/target/pspd}"
-PORTA_FPC="${PORTA_FPC:-8197}"
-PORTA_BLAISE="${PORTA_BLAISE:-8196}"
+ATTESE="${ATTESE:-$HERE/../tests/attese}"
+PSPD="${PSPD:-$HERE/target/pspd}"
+PORTA="${PORTA:-8196}"
 LAVORO="$(mktemp -d "${TMPDIR:-/tmp}/psp-confronta.XXXXXX")"
-for programma in "$PSPD_FPC" "$PSPD_BLAISE"; do
-  [ -x "$programma" ] || { echo "manca $programma"; exit 2; }
-done
-mkdir -p "$LAVORO/caricati-fpc" "$LAVORO/caricati-blaise"
-"$PSPD_FPC" --root="$PAGINE" --port="$PORTA_FPC" --dev --db="prova=$LAVORO/fpc.sqlite" --log="$LAVORO/registro-fpc.txt" --uploads="$LAVORO/caricati-fpc" > "$LAVORO/fpc.log" 2>&1 &
-SERVER_FPC=$!
-"$PSPD_BLAISE" --root="$PAGINE" --port="$PORTA_BLAISE" --dev --quiet --db="prova=$LAVORO/blaise.sqlite" --log="$LAVORO/registro-blaise.txt" --uploads="$LAVORO/caricati-blaise" > "$LAVORO/blaise.log" 2>&1 &
-SERVER_BLAISE=$!
-trap 'kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null; [ -n "${TIENI:-}" ] && echo "lavoro: $LAVORO" || rm -rf "$LAVORO"' EXIT
-for porta in $PORTA_FPC $PORTA_BLAISE; do
-  for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/stile.css" && break; sleep 0.3; done
-done
-
-for server in $SERVER_FPC $SERVER_BLAISE; do
-  kill -0 $server 2>/dev/null || { echo "un server non parte: le porte $PORTA_FPC e $PORTA_BLAISE sono libere?"; exit 1; }
-done
+[ -x "$PSPD" ] || { echo "manca $PSPD"; exit 2; }
+if ss -ltn 2> /dev/null | grep -q ":$PORTA "; then echo "la porta $PORTA è occupata"; exit 2; fi
+mkdir -p "$LAVORO/caricati"
+"$PSPD" --root="$PAGINE" --port="$PORTA" --dev --quiet --db="prova=$LAVORO/prova.sqlite" --log="$LAVORO/registro.txt" --uploads="$LAVORO/caricati" > "$LAVORO/server.log" 2>&1 &
+SERVER=$!
+trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; [ -n "${TIENI:-}" ] && echo "lavoro: $LAVORO" || rm -rf "$LAVORO"' EXIT
+for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/stile.css" && break; sleep 0.3; done
+kill -0 $SERVER 2>/dev/null || { echo "il server non parte: la porta $PORTA è libera?"; exit 1; }
 ERRORI=0
-# Scrive in $LAVORO/$1.txt ciò che si confronta della risposta di un server.
+ferma() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; }
+# attesa NOME FILE: FILE dice ciò che è registrato in tests/attese/NOME (con REGISTRA=1 lo registra).
+# Prima toglie ciò che cambia da una macchina all'altra: la cartella di lavoro e la porta.
+attesa() {
+  LC_ALL=C sed "s|$LAVORO|LAVORO|g; s|127\.0\.0\.1:$PORTA|127.0.0.1:PORTA|g" "$2" > "$LAVORO/ora.txt"
+  if [ -n "${REGISTRA:-}" ]; then mkdir -p "$(dirname "$ATTESE/$1")" && cp "$LAVORO/ora.txt" "$ATTESE/$1"; return; fi
+  cmp -s "$ATTESE/$1" "$LAVORO/ora.txt"
+}
+# dopo un'attesa fallita: le prime righe diverse
+diverso() { diff "$ATTESE/$1" "$LAVORO/ora.txt" 2>&1 | cut -c1-300 | head -${2:-20} | sed 's/^/     /'; }
+# Scrive in $LAVORO/risposta.txt ciò che si confronta della risposta del server.
 chiedi() {
-  local nome="$1" porta="$2" indirizzo="$3" stato
-  shift 3
-  stato=$(curl -s --path-as-is -H 'X-Chiesto: intestazione chiesta' -D "$LAVORO/$nome.head" -o "$LAVORO/$nome.body" \
-    -w '%{http_code}' "$@" "http://127.0.0.1:$porta/$indirizzo")
+  local indirizzo="$1" stato
+  shift
+  stato=$(curl -s --path-as-is -H 'X-Chiesto: intestazione chiesta' -D "$LAVORO/risposta.head" -o "$LAVORO/risposta.body" \
+    -w '%{http_code}' "$@" "http://127.0.0.1:$PORTA/$indirizzo")
   {
     echo "stato: $stato"
-    # di una scadenza si confronta il giorno: i secondi cambiano fra una richiesta e l'altra
-    grep -i -E '^(content-type|location|x-prova|set-cookie|cache-control|allow|content-disposition):' "$LAVORO/$nome.head" | tr -d '\r' \
-      | tr 'A-Z' 'a-z' | sed -E 's/ [0-9]{2}:[0-9]{2}:[0-9]{2} gmt/ ora gmt/; s/(pspsessionid|pspcsrf)=[0-9a-f]{32,}/\1=…/' | sort
+    # di una scadenza resta solo che c'è: giorno e ora cambiano
+    grep -i -E '^(content-type|location|x-prova|set-cookie|cache-control|allow|content-disposition):' "$LAVORO/risposta.head" | tr -d '\r' \
+      | tr 'A-Z' 'a-z' | sed -E 's/expires=[a-z]{3}, [0-9]{2} [a-z]{3} [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} gmt/expires=quando/; s/(pspsessionid|pspcsrf)=[0-9a-f]{32,}/\1=…/' | sort
     if [ "$stato" = 500 ]; then
-      grep -o -E '<pre>[^(<]*\([0-9]+,[0-9]+\): errore di [a-z]+' "$LAVORO/$nome.body" || cat "$LAVORO/$nome.body"
+      grep -o -E '<pre>[^(<]*\([0-9]+,[0-9]+\): errore di [a-z]+' "$LAVORO/risposta.body" || cat "$LAVORO/risposta.body"
     else
-      cat "$LAVORO/$nome.body"
+      cat "$LAVORO/risposta.body"
     fi
-  } > "$LAVORO/$nome.txt"
+  } > "$LAVORO/risposta.txt"
 }
-# confronta INDIRIZZO [opzioni di curl...]
+# confronta INDIRIZZO [opzioni di curl...]: la risposta contro tests/attese/GRUPPO/PAGINA.N.txt, dove N conta
+# le richieste fatte a quella pagina (una richiesta nuova si aggiunge in fondo alle sue: le altre non cambiano nome)
+declare -A VOLTE
+GRUPPO=pagine
 confronta() {
-  chiedi fpc "$PORTA_FPC" "$@"
-  chiedi blaise "$PORTA_BLAISE" "$@"
-  # due errori uguali non sono un successo: un 500 va bene solo dove è voluto
-  if grep -q '^stato: 500' "$LAVORO/fpc.txt" && [[ "$1" != errore-* && "$1" != cookie-rifiutato.psp ]]; then
-    echo "FAIL $1: 500 non voluto"; sed -n 2,4p "$LAVORO/fpc.txt" | sed 's/^/     /'; ERRORI=$((ERRORI + 1))
-  elif cmp -s "$LAVORO/fpc.txt" "$LAVORO/blaise.txt"; then
-    echo "ok   $1${2:+ [$2 …]} ($(head -1 "$LAVORO/fpc.txt"))"
+  local sigla nome
+  chiedi "$@"
+  sigla="$GRUPPO/$(printf '%s' "${1%%\?*}" | tr -c 'A-Za-z0-9._-' '_')"
+  VOLTE[$sigla]=$(( ${VOLTE[$sigla]:-0} + 1 ))
+  nome="$sigla.${VOLTE[$sigla]}.txt"
+  # un errore registrato non è un successo: un 500 va bene solo dove è voluto
+  if grep -q '^stato: 500' "$LAVORO/risposta.txt" && [[ "$1" != errore-* && "$1" != cookie-rifiutato.psp ]]; then
+    echo "FAIL $1: 500 non voluto"; sed -n 2,4p "$LAVORO/risposta.txt" | sed 's/^/     /'; ERRORI=$((ERRORI + 1))
+  elif attesa "$nome" "$LAVORO/risposta.txt"; then
+    echo "ok   $1${2:+ [$2 …]} ($(head -1 "$LAVORO/risposta.txt"))"
   else
-    echo "FAIL $1"
-    diff "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" | head -20 | sed 's/^/     /'
-    ERRORI=$((ERRORI + 1))
+    echo "FAIL $1 (tests/attese/$nome)"; diverso "$nome"; ERRORI=$((ERRORI + 1))
   fi
 }
 
@@ -102,7 +111,8 @@ confronta 'dati-transazione.psp?passo=dopo-l-errore'
 IMMAGINI="$HERE/../tests/immagini"
 printf 'solo testo\n' > "$LAVORO/nota.txt"; : > "$LAVORO/vuoto.bin"; printf '%%PDF-1.4 finto' > "$LAVORO/finto.pdf"
 printf 'PK\003\004 finto' > "$LAVORO/finto.zip"; printf '<%% Write(1); %%>' > "$LAVORO/cattiva.psp"
-head -c 300000 /dev/urandom > "$LAVORO/grande.bin"
+# (300 000 byte sempre uguali: la sua impronta è nelle attese)
+seq 1 60000 | head -c 300000 > "$LAVORO/grande.bin"
 confronta 'caricati.psp?salva=1&q=x' -F "allegato=@$LAVORO/nota.txt" -F testo=ciao
 for immagine in dritta.jpg girata.jpg grigia.jpg progressiva.jpg trasparente.png tavolozza.gif perdita.webp senza-perdita.webp trasparente.webp animata.webp; do
   confronta 'caricati.psp?salva=1' -F "foto=@$IMMAGINI/$immagine"
@@ -153,19 +163,16 @@ confronta 'caricati-manda.psp?nome=..%2Fpsptests.pas'
 confronta errore-manda.psp
 confronta 'caricati-elenco.psp?cancella=archivio.zip'
 confronta 'caricati-elenco.psp?cancella=archivio.zip'
-# le due cartelle: gli stessi file, con gli stessi byte e gli stessi permessi
-for nome in fpc blaise; do
-  ( cd "$LAVORO/caricati-$nome" && for file in *; do echo "$(stat -c '%a %s' "$file") $(sha256sum < "$file" | cut -c1-16) $file"; done ) > "$LAVORO/cartella-$nome.txt"
-done
-if [ "$(wc -l < "$LAVORO/cartella-fpc.txt")" -ge 20 ] && cmp -s "$LAVORO/cartella-fpc.txt" "$LAVORO/cartella-blaise.txt" \
-    && diff -r "$LAVORO/caricati-fpc" "$LAVORO/caricati-blaise" > /dev/null; then
-  echo "ok   file salvati: $(wc -l < "$LAVORO/cartella-fpc.txt") file uguali byte per byte, stessi permessi"
+# la cartella: i file salvati, con i loro byte e i loro permessi
+( cd "$LAVORO/caricati" && for file in *; do echo "$(stat -c '%a %s' "$file") $(sha256sum < "$file" | cut -c1-16) $file"; done ) > "$LAVORO/cartella.txt"
+if [ "$(wc -l < "$LAVORO/cartella.txt")" -ge 20 ] && attesa caricati/cartella.txt "$LAVORO/cartella.txt"; then
+  echo "ok   file salvati: $(wc -l < "$LAVORO/cartella.txt") file, byte e permessi di sempre"
 else
-  echo "FAIL file salvati"; diff "$LAVORO/cartella-fpc.txt" "$LAVORO/cartella-blaise.txt" | head -12; ERRORI=$((ERRORI + 1))
+  echo "FAIL file salvati"; diverso caricati/cartella.txt 12; ERRORI=$((ERRORI + 1))
 fi
 
-# ---- riduzione delle immagini: stesse risposte, stesse misure; i byte no (lì codice di Free
-# Pascal, qui libgd), perciò dei file ridotti si confrontano tipo, misure, trasparenza e punti ----
+# ---- riduzione delle immagini: le risposte, e dei file ridotti nome, tipo e misure (i byte dipendono
+# dalla versione di libgd) ----
 for caso in "dritta.jpg 200 200" "girata.jpg 200 200" "girata.jpg 100 300" "trasparente.png 150 150" \
     "tavolozza.gif 90 120" "perdita.webp 1000 1000" "trasparente.webp 64 64" "senza-perdita.webp 7 300" \
     "animata.webp 100 100" "grigia.jpg 480 320" "progressiva.jpg 1 1" \
@@ -177,40 +184,17 @@ confronta 'immagini.psp?base=testo&larga=100&alta=100' -F "foto=@$LAVORO/nota.tx
 head -c 3000 "$IMMAGINI/dritta.jpg" > "$LAVORO/tronca.jpg"
 confronta 'immagini.psp?base=tronca&larga=100&alta=100' -F "foto=@$LAVORO/tronca.jpg"
 confronta 'immagini.psp?base=niente&larga=100&alta=100'
-ridotti() { ( cd "$LAVORO/caricati-$1" && ls | grep -E -- '-[rtde]\.(jpg|jpeg|png)$' ); }
-if [ "$(ridotti fpc | wc -l)" -ge 60 ] && [ "$(ridotti fpc)" = "$(ridotti blaise)" ]; then
-  echo "ok   immagini ridotte: $(ridotti fpc | wc -l) file con gli stessi nomi"
+# (file: «JPEG image data, …, precision 8, 200x150, components 3»; l'ultima misura è quella dell'immagine)
+( cd "$LAVORO/caricati" && for file in $(ls | grep -E -- '-[rtde]\.(jpg|jpeg|png)$'); do
+    echo "$file $(file -b "$file" | cut -d' ' -f1) $(file -b "$file" | grep -o '[0-9]\+ *x *[0-9]\+' | tail -1 | tr -d ' ')"; done ) > "$LAVORO/ridotte.txt"
+if [ "$(wc -l < "$LAVORO/ridotte.txt")" -ge 60 ] && attesa caricati/ridotte.txt "$LAVORO/ridotte.txt"; then
+  echo "ok   immagini ridotte: $(wc -l < "$LAVORO/ridotte.txt") file con i nomi, il tipo e le misure di sempre"
 else
-  echo "FAIL immagini ridotte: nomi diversi ($(ridotti fpc | wc -l) e $(ridotti blaise | wc -l))"; ERRORI=$((ERRORI + 1))
-fi
-# ImageMagick 7 ha il comando magick, il 6 (Ubuntu) i comandi identify e compare
-if command -v magick > /dev/null; then GUARDA="magick identify"; PARAGONA="magick compare"
-elif command -v identify > /dev/null && command -v compare > /dev/null; then GUARDA=identify; PARAGONA=compare
-else GUARDA=""; fi
-if [ -n "$GUARDA" ]; then
-  SBAGLIATE=0
-  PEGGIORE=0
-  for file in $(ridotti fpc); do
-    forma_fpc="$($GUARDA -format '%m %wx%h %[channels] %[opaque]' "$LAVORO/caricati-fpc/$file" 2>&1)"
-    forma_blaise="$($GUARDA -format '%m %wx%h %[channels] %[opaque]' "$LAVORO/caricati-blaise/$file" 2>&1)"
-    # lo scarto medio fra i punti, da 0 a 1
-    scarto="$($PARAGONA -metric RMSE "$LAVORO/caricati-fpc/$file" "$LAVORO/caricati-blaise/$file" null: 2>&1 | sed -n 's/.*(\(.*\)).*/\1/p')"
-    if [ "$forma_fpc" != "$forma_blaise" ] || [ -z "$scarto" ] || ! awk -v s="$scarto" 'BEGIN { exit !(s + 0 < 0.02) }'; then
-      echo "FAIL $file: [$forma_fpc] [$forma_blaise] scarto [$scarto]"; SBAGLIATE=$((SBAGLIATE + 1))
-    fi
-    PEGGIORE="$(awk -v s="$scarto" -v p="$PEGGIORE" 'BEGIN { if (s + 0 > p + 0) print s + 0; else print p + 0 }')"
-  done
-  if [ $SBAGLIATE = 0 ]; then
-    echo "ok   immagini ridotte: stesso tipo, misure e trasparenza; scarto massimo fra i punti $PEGGIORE (tetto 0.02)"
-  else
-    ERRORI=$((ERRORI + SBAGLIATE))
-  fi
-else
-  echo "nota: manca ImageMagick: i punti delle immagini ridotte non sono stati confrontati"
+  echo "FAIL immagini ridotte ($(wc -l < "$LAVORO/ridotte.txt") file)"; diverso caricati/ridotte.txt 12; ERRORI=$((ERRORI + 1))
 fi
 
 # ---- scambi di più richieste: sessioni, token dei moduli, messaggi «flash», Application ----
-# Ogni server ha il suo barattolo di cookie. Identificativi e token cambiano a ogni avvio: nel
+# Il visitatore ha il suo barattolo di cookie. Identificativi e token cambiano a ogni avvio: nel
 # confronto il loro valore è sostituito, restano nome e attributi del cookie.
 # passo PORTA INDIRIZZO [opzioni di curl...]: una richiesta col barattolo, e ciò che si confronta.
 passo() {
@@ -219,7 +203,7 @@ passo() {
   stato=$(curl -s -b "$LAVORO/barattolo-$porta" -c "$LAVORO/barattolo-$porta" -D "$LAVORO/passo.head" \
     -o "$LAVORO/passo.body" -w '%{http_code}' "$@" "http://127.0.0.1:$porta/$indirizzo")
   echo "--- $indirizzo ${*:+[$# opzioni]} stato: $stato"
-  grep -i '^set-cookie:' "$LAVORO/passo.head" | tr -d '\r' | sed -E 's/^[^:]*: //; s/=[0-9a-f]{32,}/=…/' | sort
+  grep -i '^set-cookie:' "$LAVORO/passo.head" | tr -d '\r' | sed -E 's/^[^:]*: //; s/=[0-9a-f]{32,}/=…/; s/[Ee]xpires=[A-Za-z]{3}, [0-9]{2} [A-Za-z]{3} [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT/expires=quando/' | sort
   if [ "$stato" = 500 ]; then
     grep -o -E '<pre>[^(<]*\([0-9]+,[0-9]+\): errore di [a-z]+' "$LAVORO/passo.body" || cat "$LAVORO/passo.body"
   else
@@ -275,51 +259,39 @@ scambio_applicazione() {
   passo "$1" 'applicazione.psp'
 }
 for scambio in sessione token flash applicazione; do
-  for porta in $PORTA_FPC $PORTA_BLAISE; do
-    rm -f "$LAVORO/barattolo-$porta"
-    "scambio_$scambio" "$porta" > "$LAVORO/scambio-$porta.txt" 2>&1
-  done
+  rm -f "$LAVORO/barattolo-$PORTA"
+  "scambio_$scambio" "$PORTA" > "$LAVORO/scambio.txt" 2>&1
   # un 500 va bene solo dove è voluto: le pagine sessione-errore con un caso
-  if grep 'stato: 500' "$LAVORO/scambio-$PORTA_FPC.txt" | grep -q -v 'sessione-errore.psp?caso=[a-z]* *stato: 500'; then
-    echo "FAIL scambio $scambio: 500 non voluto"; grep -A2 'stato: 500' "$LAVORO/scambio-$PORTA_FPC.txt" | head -6 | sed 's/^/     /'
+  if grep 'stato: 500' "$LAVORO/scambio.txt" | grep -q -v 'sessione-errore.psp?caso=[a-z]* *stato: 500'; then
+    echo "FAIL scambio $scambio: 500 non voluto"; grep -A2 'stato: 500' "$LAVORO/scambio.txt" | head -6 | sed 's/^/     /'
     ERRORI=$((ERRORI + 1))
-  elif cmp -s "$LAVORO/scambio-$PORTA_FPC.txt" "$LAVORO/scambio-$PORTA_BLAISE.txt"; then
-    echo "ok   scambio $scambio ($(grep -c '^--- ' "$LAVORO/scambio-$PORTA_FPC.txt") richieste)"
+  elif attesa "scambi/$scambio.txt" "$LAVORO/scambio.txt"; then
+    echo "ok   scambio $scambio ($(grep -c '^--- ' "$LAVORO/scambio.txt") richieste)"
   else
-    echo "FAIL scambio $scambio"
-    diff "$LAVORO/scambio-$PORTA_FPC.txt" "$LAVORO/scambio-$PORTA_BLAISE.txt" | head -30 | sed 's/^/     /'
-    ERRORI=$((ERRORI + 1))
+    echo "FAIL scambio $scambio"; diverso "scambi/$scambio.txt" 30; ERRORI=$((ERRORI + 1))
   fi
-  # MOSTRA=1 blaise/confronta.sh fa vedere ciò che si è confrontato
-  if [ -n "$MOSTRA" ]; then cat "$LAVORO/scambio-$PORTA_FPC.txt"; fi
+  # MOSTRA=1 fa vedere ciò che si è confrontato
+  if [ -n "${MOSTRA:-}" ]; then cat "$LAVORO/scambio.txt"; fi
 done
 
 # ---- codice d'avvio e indirizzi con parametri: un'altra radice, con la sua global.psp ----
-kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+ferma
 
-# il registro delle richieste (--log): le stesse righe, tolti l'ora, i millisecondi e il testo
-# dell'errore (che è di ciascun interprete; restano file, riga e colonna)
-for nome in fpc blaise; do
-  sed -E 's/^[0-9-]{10}T[0-9:]{8} //; s/ [0-9]+ms / /; s/( "[^"(]*\([0-9]+,[0-9]+\): errore di [a-z]+).*$/\1/' "$LAVORO/registro-$nome.txt" > "$LAVORO/righe-$nome.txt"
-done
-if [ "$(wc -l < "$LAVORO/righe-fpc.txt")" -gt 50 ] && cmp -s "$LAVORO/righe-fpc.txt" "$LAVORO/righe-blaise.txt"; then
-  echo "ok   registro: $(wc -l < "$LAVORO/righe-fpc.txt") righe uguali"
+# il registro delle richieste (--log): le righe di sempre, tolti l'ora, i millisecondi e il testo
+# dell'errore (restano file, riga e colonna)
+sed -E 's/^[0-9-]{10}T[0-9:]{8} //; s/ [0-9]+ms / /; s/( "[^"(]*\([0-9]+,[0-9]+\): errore di [a-z]+).*$/\1/' "$LAVORO/registro.txt" > "$LAVORO/righe.txt"
+if [ "$(wc -l < "$LAVORO/righe.txt")" -gt 50 ] && attesa registro.txt "$LAVORO/righe.txt"; then
+  echo "ok   registro: $(wc -l < "$LAVORO/righe.txt") righe, quelle di sempre"
 else
-  echo "FAIL registro delle richieste ($(wc -l < "$LAVORO/righe-fpc.txt") e $(wc -l < "$LAVORO/righe-blaise.txt") righe)"; diff "$LAVORO/righe-fpc.txt" "$LAVORO/righe-blaise.txt" | head -12; ERRORI=$((ERRORI + 1))
+  echo "FAIL registro delle richieste ($(wc -l < "$LAVORO/righe.txt") righe)"; diverso registro.txt 12; ERRORI=$((ERRORI + 1))
 fi
 AVVIO="$HERE/../tests/pagine-avvio"
-mkdir -p "$LAVORO/posta-fpc" "$LAVORO/posta-blaise"
-"$PSPD_FPC" --root="$AVVIO" --port="$PORTA_FPC" --dev --trust-proxy --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-fpc" --mail-from=sito@example.com > "$LAVORO/fpc.log" 2>&1 &
-SERVER_FPC=$!
-"$PSPD_BLAISE" --root="$AVVIO" --port="$PORTA_BLAISE" --dev --quiet --trust-proxy --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta-blaise" --mail-from=sito@example.com > "$LAVORO/blaise.log" 2>&1 &
-SERVER_BLAISE=$!
-for porta in $PORTA_FPC $PORTA_BLAISE; do
-  for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/index.psp" && break; sleep 0.3; done
-done
-for server in $SERVER_FPC $SERVER_BLAISE; do
-  kill -0 $server 2>/dev/null || { echo "FAIL un server non parte sulla radice con global.psp"; cat "$LAVORO/fpc.log" "$LAVORO/blaise.log"; ERRORI=$((ERRORI + 1)); }
-done
-# (un %XX sbagliato o un %00 nel percorso: 404 da Free Pascal, 400 dallo strato HTTP di Blaise)
+GRUPPO=avvio
+mkdir -p "$LAVORO/posta"
+"$PSPD" --root="$AVVIO" --port="$PORTA" --dev --quiet --trust-proxy --public-url=https://Sito.Example:8443/ --mail="dir:$LAVORO/posta" --mail-from=sito@example.com > "$LAVORO/server.log" 2>&1 &
+SERVER=$!
+for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/index.psp" && break; sleep 0.3; done
+kill -0 $SERVER 2>/dev/null || { echo "FAIL il server non parte sulla radice con global.psp"; cat "$LAVORO/server.log"; ERRORI=$((ERRORI + 1)); }
 for indirizzo in index.psp prodotto/42 'prodotto/caff%C3%A8' 'prodotto/a%2Fb' 'prodotto/a+b%20c' 'prodotto/42?id=7&altro=x&ID=8' \
     'prodotto.psp?id=5' prodotto/ prodotto 'prodotto/%0A' 'prodotto/%7Bid%7D' PRODOTTO/42 prodotto/42/ prodotto/42/extra \
     blog/2026/ciao-mondo blog/2026 blog//ciao fisso/indirizzo fisso/altro sitemap.xml global.psp errore-rotta.psp; do
@@ -342,34 +314,29 @@ confronta 'indirizzo.psp?cookie=1'
 
 # posta su cartella: gli stessi messaggi, tolte data e identificativo (un messaggio per riga, ordinati)
 confronta posta.psp
-for nome in fpc blaise; do
-  for messaggio in "$LAVORO/posta-$nome"/*.eml; do
-    [ -f "$messaggio" ] && grep -v -E '^(Date|Message-ID): ' "$messaggio" | od -c -A n | tr -d '\n' && echo
-  done | sort > "$LAVORO/posta-$nome.txt"
-  ls -A "$LAVORO/posta-$nome" | grep -c -v '\.eml$' >> "$LAVORO/posta-$nome.txt"
-done
-if [ "$(grep -c . "$LAVORO/posta-fpc.txt")" = 6 ] && cmp -s "$LAVORO/posta-fpc.txt" "$LAVORO/posta-blaise.txt"; then
-  echo "ok   posta: 5 messaggi uguali nelle due cartelle"
+for messaggio in "$LAVORO/posta"/*.eml; do
+  [ -f "$messaggio" ] && grep -v -E '^(Date|Message-ID): ' "$messaggio" | od -c -A n | tr -d '\n' && echo
+done | sort > "$LAVORO/posta.txt"
+ls -A "$LAVORO/posta" | grep -c -v '\.eml$' >> "$LAVORO/posta.txt"
+if [ "$(grep -c . "$LAVORO/posta.txt")" = 6 ] && attesa avvio/posta-cartella.txt "$LAVORO/posta.txt"; then
+  echo "ok   posta: i 5 messaggi di sempre nella cartella"
 else
-  echo "FAIL posta: messaggi diversi (o non cinque)"; diff "$LAVORO/posta-fpc.txt" "$LAVORO/posta-blaise.txt" | cut -c1-300 | head -8
-  ERRORI=$((ERRORI + 1))
+  echo "FAIL posta: messaggi diversi (o non cinque)"; diverso avvio/posta-cartella.txt 8; ERRORI=$((ERRORI + 1))
 fi
 
-# Un sito che non si avvia bene non parte: stessa scelta per i due server.
+# Un sito che non si avvia bene non parte.
 # non_parte DESCRIZIONE RADICE [opzioni...]
 non_parte() {
-  local descrizione="$1" radice="$2" programma esito
+  local descrizione="$1" radice="$2" esito
   shift 2
-  for programma in "$PSPD_FPC" "$PSPD_BLAISE"; do
-    timeout 5 "$programma" --root="$radice" --port="$PORTA_FPC" "$@" > "$LAVORO/non-parte.log" 2>&1
-    esito=$?
-    if [ $esito = 0 ] || [ $esito = 124 ]; then
-      echo "FAIL $descrizione: $(basename "$(dirname "$programma")")/pspd è partito (esito $esito)"; ERRORI=$((ERRORI + 1)); return
-    fi
-  done
+  timeout 5 "$PSPD" --root="$radice" --port="$PORTA" "$@" > "$LAVORO/non-parte.log" 2>&1
+  esito=$?
+  if [ $esito = 0 ] || [ $esito = 124 ]; then
+    echo "FAIL $descrizione: il server è partito (esito $esito)"; ERRORI=$((ERRORI + 1)); return
+  fi
   echo "ok   non parte: $descrizione"
 }
-kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+ferma
 mkdir -p "$LAVORO/rotta" "$LAVORO/errore" "$LAVORO/doppia"
 echo "<% Server.Route('/a/{id}', '/manca.psp'); %>" > "$LAVORO/rotta/global.psp"
 printf '<%%! var Zero: Integer; %%><%% Zero := 0; Zero := 10 div Zero; %%>' > "$LAVORO/errore/global.psp"
@@ -381,22 +348,15 @@ non_parte "indirizzo definito due volte" "$LAVORO/doppia"
 non_parte "indirizzo pubblico con un percorso" "$AVVIO" --public-url=https://sito.example/negozio
 non_parte "indirizzo pubblico senza schema" "$AVVIO" --public-url=sito.example
 non_parte "posta in una cartella che non esiste" "$AVVIO" --mail="dir:$LAVORO/manca"
-non_parte "mittente della posta che non è un indirizzo" "$AVVIO" --mail="dir:$LAVORO/posta-fpc" --mail-from=nessuno
+non_parte "mittente della posta che non è un indirizzo" "$AVVIO" --mail="dir:$LAVORO/posta" --mail-from=nessuno
 
-# ---- oggetti del sito: i due programmi «negozio» (examples/negozio e blaise/examples/negozio:
-# un oggetto per pagina, uno condiviso, uno restituito da un metodo) sulle stesse pagine ----
-NEGOZIO_FPC="${NEGOZIO:-$HOME/.cache/psp/build/main/negozio}"
-NEGOZIO_BLAISE="${NEGOZIO_BLAISE:-$HOME/.cache/psp/build/blaise-negozio/negozio}"
-if [ -x "$NEGOZIO_FPC" ] && [ -x "$NEGOZIO_BLAISE" ]; then
-  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
-  OGGETTI="$HERE/../tests/pagine-oggetti"
-  "$NEGOZIO_FPC" --root="$OGGETTI" --port="$PORTA_FPC" --dev > "$LAVORO/fpc.log" 2>&1 &
-  SERVER_FPC=$!
-  "$NEGOZIO_BLAISE" --root="$OGGETTI" --port="$PORTA_BLAISE" --dev --quiet > "$LAVORO/blaise.log" 2>&1 &
-  SERVER_BLAISE=$!
-  for porta in $PORTA_FPC $PORTA_BLAISE; do
-    for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/oggetti.psp" && break; sleep 0.3; done
-  done
+# ---- oggetti del sito: il programma «negozio» (un oggetto per pagina, uno condiviso, uno restituito
+# da un metodo) sulle pagine di tests/pagine-oggetti ----
+NEGOZIO="${NEGOZIO:-$HOME/.cache/psp/build/blaise-negozio/negozio}"
+if [ -x "$NEGOZIO" ]; then
+  "$NEGOZIO" --root="$HERE/../tests/pagine-oggetti" --port="$PORTA" --dev --quiet > "$LAVORO/server.log" 2>&1 &
+  SERVER=$!
+  for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/oggetti.psp" && break; sleep 0.3; done
   scambio_oggetti() {
     rm -f "$LAVORO/barattolo-$1"
     passo "$1" 'oggetti.psp'
@@ -415,33 +375,26 @@ if [ -x "$NEGOZIO_FPC" ] && [ -x "$NEGOZIO_BLAISE" ]; then
     rm -f "$LAVORO/barattolo-$1"
     passo "$1" 'oggetti.psp'
   }
-  scambio_oggetti "$PORTA_FPC" > "$LAVORO/oggetti-fpc.txt"
-  scambio_oggetti "$PORTA_BLAISE" > "$LAVORO/oggetti-blaise.txt"
-  if grep -q 'pezzi 10 righe 3' "$LAVORO/oggetti-fpc.txt" && grep -q 'totale .* CHF' "$LAVORO/oggetti-fpc.txt" \
-      && grep -q 'errore di esecuzione' "$LAVORO/oggetti-fpc.txt" && cmp -s "$LAVORO/oggetti-fpc.txt" "$LAVORO/oggetti-blaise.txt"; then
-    echo "ok   scambio oggetti del sito ($(grep -c '^--- ' "$LAVORO/oggetti-fpc.txt") richieste)"
+  scambio_oggetti "$PORTA" > "$LAVORO/oggetti.txt"
+  if grep -q 'pezzi 10 righe 3' "$LAVORO/oggetti.txt" && grep -q 'totale .* CHF' "$LAVORO/oggetti.txt" \
+      && grep -q 'errore di esecuzione' "$LAVORO/oggetti.txt" && attesa oggetti.txt "$LAVORO/oggetti.txt"; then
+    echo "ok   scambio oggetti del sito ($(grep -c '^--- ' "$LAVORO/oggetti.txt") richieste)"
   else
-    echo "FAIL scambio oggetti del sito"; diff "$LAVORO/oggetti-fpc.txt" "$LAVORO/oggetti-blaise.txt" | head -20; ERRORI=$((ERRORI + 1))
-    [ "${MOSTRA:-}" = 1 ] && cat "$LAVORO/oggetti-fpc.txt"
+    echo "FAIL scambio oggetti del sito"; diverso oggetti.txt; ERRORI=$((ERRORI + 1))
+    [ "${MOSTRA:-}" = 1 ] && cat "$LAVORO/oggetti.txt"
   fi
+  ferma
 else
-  echo "FAIL manca un programma negozio ($NEGOZIO_FPC: ./build.sh; $NEGOZIO_BLAISE: blaise/examples/negozio/build.sh)"; ERRORI=$((ERRORI + 1))
+  echo "FAIL manca il programma negozio ($NEGOZIO: blaise/examples/negozio/build.sh)"; ERRORI=$((ERRORI + 1))
 fi
 
-# ---- controller e viste: i due programmi «scheletro» (examples/scheletro e blaise/examples/scheletro)
-# con la stessa radice e le stesse viste, ognuno con la sua base ----
-SCHELETRO_FPC="${SCHELETRO:-$HOME/.cache/psp/build/scheletro/scheletro}"
-SCHELETRO_BLAISE="${SCHELETRO_BLAISE:-$HOME/.cache/psp/build/blaise-scheletro/scheletro}"
-if [ -x "$SCHELETRO_FPC" ] && [ -x "$SCHELETRO_BLAISE" ]; then
-  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
-  SITO="$HERE/../examples/scheletro"
-  "$SCHELETRO_FPC" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_FPC" --dev --db="scheletro=$LAVORO/scheletro-fpc.sqlite" > "$LAVORO/fpc.log" 2>&1 &
-  SERVER_FPC=$!
-  "$SCHELETRO_BLAISE" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BLAISE" --dev --quiet --db="scheletro=$LAVORO/scheletro-blaise.sqlite" > "$LAVORO/blaise.log" 2>&1 &
-  SERVER_BLAISE=$!
-  for porta in $PORTA_FPC $PORTA_BLAISE; do
-    for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$porta/stile.css" && break; sleep 0.3; done
-  done
+# ---- controller e viste: il programma «scheletro» con la sua radice, le sue viste e una base nuova ----
+SCHELETRO="${SCHELETRO:-$HOME/.cache/psp/build/blaise-scheletro/scheletro}"
+SITO="${SITO_SCHELETRO:-$HERE/../examples/scheletro}"
+if [ -x "$SCHELETRO" ]; then
+  "$SCHELETRO" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA" --dev --quiet --db="scheletro=$LAVORO/scheletro.sqlite" > "$LAVORO/server.log" 2>&1 &
+  SERVER=$!
+  for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/stile.css" && break; sleep 0.3; done
   # giro PORTA INDIRIZZO [opzioni di curl]: stato, intestazioni che contano e corpo, senza ciò che
   # cambia da una volta all'altra (token dei moduli, ora in cui l'appunto è stato scritto)
   giro() {
@@ -490,333 +443,22 @@ if [ -x "$SCHELETRO_FPC" ] && [ -x "$SCHELETRO_BLAISE" ]; then
     giro "$1" ''
     giro "$1" ''
   }
-  scambio_scheletro "$PORTA_FPC" > "$LAVORO/scheletro-fpc.txt"
-  scambio_scheletro "$PORTA_BLAISE" > "$LAVORO/scheletro-blaise.txt"
-  if grep -q 'Appunto salvato' "$LAVORO/scheletro-fpc.txt" && grep -q 'Appunto tolto' "$LAVORO/scheletro-fpc.txt" \
-      && grep -q 'stato: 403' "$LAVORO/scheletro-fpc.txt" && grep -q 'stato: 405' "$LAVORO/scheletro-fpc.txt" \
-      && grep -q 'Scrivi un titolo' "$LAVORO/scheletro-fpc.txt" && ! grep -q 'stato: 500' "$LAVORO/scheletro-fpc.txt" \
-      && cmp -s "$LAVORO/scheletro-fpc.txt" "$LAVORO/scheletro-blaise.txt"; then
-    echo "ok   scambio controller e viste ($(grep -c '^--- ' "$LAVORO/scheletro-fpc.txt") richieste)"
+  scambio_scheletro "$PORTA" > "$LAVORO/scheletro.txt"
+  if grep -q 'Appunto salvato' "$LAVORO/scheletro.txt" && grep -q 'Appunto tolto' "$LAVORO/scheletro.txt" \
+      && grep -q 'stato: 403' "$LAVORO/scheletro.txt" && grep -q 'stato: 405' "$LAVORO/scheletro.txt" \
+      && grep -q 'Scrivi un titolo' "$LAVORO/scheletro.txt" && ! grep -q 'stato: 500' "$LAVORO/scheletro.txt" \
+      && attesa scheletro.txt "$LAVORO/scheletro.txt"; then
+    echo "ok   scambio controller e viste ($(grep -c '^--- ' "$LAVORO/scheletro.txt") richieste)"
   else
-    echo "FAIL scambio controller e viste"; diff "$LAVORO/scheletro-fpc.txt" "$LAVORO/scheletro-blaise.txt" | head -30; ERRORI=$((ERRORI + 1))
-    [ "${MOSTRA:-}" = 1 ] && cat "$LAVORO/scheletro-fpc.txt"
+    echo "FAIL scambio controller e viste"; diverso scheletro.txt 30; ERRORI=$((ERRORI + 1))
+    [ "${MOSTRA:-}" = 1 ] && cat "$LAVORO/scheletro.txt"
   fi
+  ferma
 else
-  echo "FAIL manca un programma scheletro ($SCHELETRO_FPC: examples/scheletro/build.sh; $SCHELETRO_BLAISE: blaise/examples/scheletro/build.sh)"; ERRORI=$((ERRORI + 1))
+  echo "FAIL manca il programma scheletro ($SCHELETRO: blaise/examples/scheletro/build.sh)"; ERRORI=$((ERRORI + 1))
 fi
 
-# ---- un sito intero con controller e viste: i due programmi «bottega» (examples/bottega e
-# blaise/examples/bottega) sulle stesse viste e la stessa global.psp ----
-BOTTEGA_FPC="${BOTTEGA:-$(dirname "$PSPD_FPC")/bottega}"
-BOTTEGA_BLAISE="${BOTTEGA_BLAISE:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
-if [ -x "$BOTTEGA_FPC" ] && [ -x "$BOTTEGA_BLAISE" ] && declare -F giro > /dev/null; then
-  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
-  SITO="$HERE/../examples/bottega"
-  mkdir -p "$LAVORO/bottega-posta-fpc" "$LAVORO/bottega-posta-blaise" "$LAVORO/bottega-caricati-fpc" "$LAVORO/bottega-caricati-blaise"
-  # l'amministratore del confronto: nome e parola valgono solo per questi due server
-  export BOTTEGA_ADMIN=confronto BOTTEGA_ADMIN_PASSWORD=parola-solo-per-il-confronto
-  "$BOTTEGA_FPC" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_FPC" --db="bottega=$LAVORO/bottega-fpc.sqlite" \
-    --mail="dir:$LAVORO/bottega-posta-fpc" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati-fpc" --public-url=https://bottega.example --quiet > "$LAVORO/fpc.log" 2>&1 &
-  SERVER_FPC=$!
-  "$BOTTEGA_BLAISE" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BLAISE" --db="bottega=$LAVORO/bottega-blaise.sqlite" \
-    --mail="dir:$LAVORO/bottega-posta-blaise" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati-blaise" --public-url=https://bottega.example --quiet > "$LAVORO/blaise.log" 2>&1 &
-  SERVER_BLAISE=$!
-  unset BOTTEGA_ADMIN BOTTEGA_ADMIN_PASSWORD
-  for porta in $PORTA_FPC $PORTA_BLAISE; do
-    for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$porta/stile.css" && break; sleep 0.3; done
-  done
-  # il token dei moduli com'è scritto in una pagina
-  gettone_da() { curl -s -b "$LAVORO/barattolo-$1" -c "$LAVORO/barattolo-$1" "http://127.0.0.1:$1/$2" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4; }
-  # invio PORTA INDIRIZZO campo=valore…: un modulo col token in vigore
-  invio() { local porta="$1" indirizzo="$2" campi=() campo; shift 2
-    for campo in "$@"; do campi+=(--data-urlencode "$campo"); done
-    giro "$porta" "$indirizzo" --data-urlencode "token=$GETTONE" "${campi[@]}"; }
-  # carica PORTA PRODOTTO FILE TIPO: una foto dal modulo del prodotto
-  carica() { giro "$1" "admin/prodotti/$2" -F "token=$GETTONE" -F azione=foto -F "foto=@$3;type=$4"; }
-  # i file caricati con le loro misure: i byte cambiano da una libreria all'altra, larghezza e altezza no
-  misure() { local file; for file in "$LAVORO/bottega-caricati-$1"/*; do
-      [ -f "$file" ] && echo "file $(basename "$file") $(file -b "$file" | grep -o '[0-9]\+ *x *[0-9]\+' | tail -1 | tr -d ' ')"; done; }
-  # lettere NOME: le lettere scritte da quel server, col corpo decodificato, senza data e identificativo
-  lettere() { python3 - "$LAVORO/bottega-posta-$1" <<'PYTHON'
-import email, glob, sys
-for percorso in sorted(glob.glob(sys.argv[1] + '/*.eml')):
-    lettera = email.message_from_binary_file(open(percorso, 'rb'))
-    testate = ['%s: %s' % voce for voce in lettera.items() if voce[0].lower() not in ('date', 'message-id')]
-    print('|'.join(testate + lettera.get_payload(decode=True).decode('utf-8').split('\n')))
-PYTHON
-  }
-  scambio_bottega() {
-    local porta="$1" nome="$2" indirizzo codice immagini="$HERE/../tests/immagini" segreto
-    rm -f "$LAVORO/barattolo-$porta"
-    # catalogo: home, categorie a pagine e ordinate, schede coi tre indirizzi, listino, foto disegnate
-    for indirizzo in '' 'categoria/cucina' 'categoria/cucina?o=prezzo&p=2' 'categoria/cucina?o=prezzo-giu' 'categoria/giardino?o=nome' \
-        'categoria/cucina?o=boh&p=99' 'categoria/cucina?p=-3' 'categoria/nessuna' 'cucina/padella-in-ferro-28-cm' \
-        'cucina/padella-in-ferro-28-cm?foto=3' 'cucina/padella-in-ferro-28-cm?foto=77' 'prodotto/1' 'prodotto/1?foto=2' \
-        'prodotto/padella-in-ferro-28-cm' 'prodotto/99999' 'prodotto/0' 'prodotto/-4' 'prodotto/%2B5' 'prodotto/%241F' 'prodotto/%205' \
-        'prodotto/12345678901' 'giardino/padella-in-ferro-28-cm' 'cucina/nessuno' 'listino' 'listino?o=prezzo&d=giu&p=2' \
-        'listino?o=categoria' 'listino?o=giacenza&d=giu' 'listino?o=boh&p=99' 'foto/1/1' 'foto/1/2' 'foto/1/3' 'foto/1/4' 'foto/1/9' \
-        'foto/7/3' 'foto/23/3' 'foto/41/4' 'foto/1/1/mini' 'foto/99999/1' 'foto/abc/1' 'global.psp' 'home.psp' 'before.psp' \
-        'parti/testa.inc' 'boh' 'uno/due/tre' 'sitemap.xml' 'robots.txt'; do
-      giro "$porta" "$indirizzo"
-    done
-    giro "$porta" 'stile.css' -o /dev/null
-    giro "$porta" 'bottega.js' -o /dev/null
-    giro "$porta" '' -X PUT
-    giro "$porta" 'carrello' -X DELETE
-    giro "$porta" '' -I -o /dev/null
-    giro "$porta" 'boh' -X POST
-    # carrello: dal modulo e da JavaScript
-    giro "$porta" 'carrello'
-    giro "$porta" 'carrello' -d azione=aggiungi -d id=1
-    giro "$porta" 'api/carrello' -d id=1
-    GETTONE="$(gettone_da "$porta" cucina/padella-in-ferro-28-cm)"
-    invio "$porta" carrello azione=aggiungi id=1 quanti=2
-    invio "$porta" carrello azione=aggiungi id=3 quanti=999
-    giro "$porta" 'carrello'
-    giro "$porta" 'carrello'
-    invio "$porta" carrello azione=cambia id=1 quanti=1
-    invio "$porta" carrello azione=cambia id=3 quanti=-2
-    invio "$porta" carrello azione=aggiungi id=99999
-    giro "$porta" 'carrello'
-    invio "$porta" carrello azione=togli id=1
-    invio "$porta" carrello azione=boh id=1
-    invio "$porta" api/carrello id=2 quanti=3
-    invio "$porta" api/carrello id=2
-    invio "$porta" api/carrello id=abc quanti=1
-    invio "$porta" api/carrello id=5 quanti=100000
-    giro "$porta" 'carrello'
-    giro "$porta" ''
-    # i dati del cliente: sbagliati, poi giusti
-    giro "$porta" 'conferma'
-    giro "$porta" 'checkout'
-    invio "$porta" checkout
-    invio "$porta" checkout nome=Anna cognome=Bianchi email=non-valida indirizzo='Via Roma 1' citta=Torino paese=IT cap=1012 provincia=t
-    invio "$porta" checkout nome=Anna cognome=Bianchi email=anna@example.com indirizzo='Via Roma 1' citta=Torino paese=XX cap=10121
-    invio "$porta" checkout nome=Anna cognome=Bianchi email=anna@example.com indirizzo='Via Roma 1' citta=Parigi paese=FR cap=75001-ABCDEFGH
-    invio "$porta" checkout nome='Anna <b>' cognome='Bianchi & "figli"' email=anna@example.com telefono='011 555' indirizzo='Via Roma 1' \
-      citta=Palermo paese=IT cap=90100 provincia=pa note='Suonare due volte'
-    giro "$porta" 'checkout'
-    giro "$porta" 'conferma'
-    invio "$porta" conferma
-    invio "$porta" conferma sped=inventata modo=carta
-    invio "$porta" conferma sped=ritiro modo=contrassegno
-    invio "$porta" conferma sped=standard modo=contrassegno
-    codice="$(grep -i '^location:' "$LAVORO/giro.head" | tr -d '\r' | sed 's|.*/grazie/||')"
-    giro "$porta" "grazie/$codice"
-    giro "$porta" 'grazie/BT0000-00000'
-    giro "$porta" 'carrello'
-    giro "$porta" 'checkout'
-    giro "$porta" 'conferma'
-    giro "$porta" 'listino?o=giacenza'
-    # un altro visitatore non vede quell'ordine
-    curl -s -o /dev/null -w "altro visitatore: %{http_code}\n" "http://127.0.0.1:$porta/grazie/$codice"
-    # area riservata: guardia, accesso, ordini
-    for indirizzo in 'admin' 'admin/ordini' 'admin/prodotti/2' 'admin/boh' 'administrator' 'admin/entra' 'admin/recupera' \
-        'admin/reimposta/abc' "admin/reimposta/$(printf 'a%.0s' $(seq 64))" 'admin/utenti' 'admin/registro' 'admin/profilo'; do giro "$porta" "$indirizzo"; done
-    GETTONE="$(gettone_da "$porta" admin/entra)"
-    invio "$porta" admin/entra nome=confronto parola=sbagliata
-    invio "$porta" admin/entra nome=nessuno parola=parola-solo-per-il-confronto
-    invio "$porta" admin/entra nome=' Confronto ' parola=parola-solo-per-il-confronto
-    GETTONE="$(gettone_da "$porta" admin/ordini)"
-    for indirizzo in 'admin/entra' 'admin/ordini' 'admin/ordini?o=totale&d=giu' 'admin/ordini?o=codice' 'admin/ordini?o=stato&p=9' \
-        "admin/ordini/$codice" 'admin/ordini/BT0000-99999'; do giro "$porta" "$indirizzo"; done
-    giro "$porta" "admin/ordini/$codice" -d stato=annullato
-    invio "$porta" "admin/ordini/$codice" stato=spedito
-    invio "$porta" "admin/ordini/$codice" stato=regalato
-    invio "$porta" 'admin/ordini/BT0000-99999' stato=spedito
-    giro "$porta" "admin/ordini/$codice"
-    giro "$porta" 'admin/ordini' -X PUT
-    # prodotti: tabella, modulo, dati sbagliati, creazione, modifica, fuori vendita
-    for indirizzo in 'admin/prodotti' 'admin/prodotti?o=prezzo&d=giu&p=2' 'admin/prodotti?o=boh&p=99' 'admin/prodotti?continua=7' \
-        'admin/prodotti/nuovo' 'admin/prodotti/1' 'admin/prodotti/99999' 'admin/prodotti/abc' 'admin/prodotti/%201'; do giro "$porta" "$indirizzo"; done
-    giro "$porta" 'admin/prodotti/1' -d nome=Senza-token
-    invio "$porta" admin/prodotti/nuovo nome=
-    invio "$porta" admin/prodotti/nuovo nome= categoria=99 prezzo=gratis giacenza=-1 peso=x colore=rosso
-    invio "$porta" admin/prodotti/nuovo nome='Brocca <di> vetro & "sughero"' descrizione='Un litro.' categoria=1 prezzo=18,5 giacenza=7 peso=640 colore='#A0C0E0'
-    invio "$porta" admin/prodotti/nuovo nome='Padella in ferro 28 cm' categoria=2 prezzo=12.00 giacenza=0100 peso=0 colore='#123456'
-    invio "$porta" admin/prodotti/nuovo nome='Senza prezzo' categoria=1 prezzo=0 giacenza=123456 peso=1234567 colore='#12345'
-    giro "$porta" 'admin/prodotti/41'
-    giro "$porta" 'prodotto/41'
-    invio "$porta" admin/prodotti/41 nome='Brocca di vetro' descrizione='Un litro abbondante.' categoria=1 prezzo=19 giacenza=6 peso=650 colore='#a0c0e0' in_vendita=1
-    invio "$porta" admin/prodotti/41 nome='Brocca di vetro' categoria=1 prezzo=19,90 giacenza=6 peso=650 colore='#a0c0e0' in_vendita=1
-    invio "$porta" admin/prodotti/2 nome='Tagliere in ulivo' categoria=1 prezzo=34 giacenza=22 peso=900 colore='#b08552'
-    invio "$porta" admin/prodotti/99999 nome=Nessuno categoria=1 prezzo=1 giacenza=1 peso=1 colore='#000000'
-    for indirizzo in 'prodotto/41' 'cucina/brocca-di-vetro-sughero' 'prodotto/2' 'categoria/cucina?o=nome' 'admin/prodotti?o=giacenza'; do giro "$porta" "$indirizzo"; done
-    # foto: caricate (JPEG, PNG, WebP), rifiutate, spostate, rifatte, tolte; dei file contano nomi e misure
-    carica "$porta" 1 "$immagini/dritta.jpg" image/jpeg
-    carica "$porta" 1 "$immagini/girata.jpg" image/jpeg
-    carica "$porta" 1 "$immagini/trasparente.png" image/png
-    carica "$porta" 1 "$immagini/perdita.webp" image/webp
-    carica "$porta" 1 "$immagini/senza-perdita.webp" image/jpeg
-    carica "$porta" 1 "$immagini/tavolozza.gif" image/gif
-    carica "$porta" 1 "$immagini/animata.webp" image/webp
-    carica "$porta" 1 "$immagini/genera.py" image/jpeg
-    carica "$porta" 41 "$immagini/cmyk.jpg" image/jpeg
-    carica "$porta" 41 "$immagini/grigia.jpg" image/jpeg
-    carica "$porta" 41 "$immagini/progressiva.jpg" image/jpeg
-    carica "$porta" 41 "$immagini/grande.jpg" image/jpeg
-    carica "$porta" 99999 "$immagini/dritta.jpg" image/jpeg
-    giro "$porta" 'admin/prodotti/1' -F azione=foto -F "foto=@$immagini/dritta.jpg;type=image/jpeg"
-    misure "$nome"
-    for indirizzo in 'admin/prodotti/1' 'admin/prodotti/41' 'prodotto/1' 'prodotto/1?foto=2' 'cucina/padella-in-ferro-28-cm?foto=9'; do giro "$porta" "$indirizzo"; done
-    for indirizzo in 'foto/1/1' 'foto/1/2' 'foto/1/2/mini' 'foto/1/2/grande' 'foto/1/2/boh' 'foto/1/9' 'foto/41/1' 'foto/41/1/media'; do giro "$porta" "$indirizzo" -o /dev/null; done
-    invio "$porta" admin/prodotti/1 azione=foto-su posizione=2
-    invio "$porta" admin/prodotti/1 azione=foto-giu posizione=1
-    invio "$porta" admin/prodotti/1 azione=foto-su posizione=1
-    invio "$porta" admin/prodotti/1 azione=foto-giu posizione=77
-    invio "$porta" admin/prodotti/1 azione=togli-foto posizione=2
-    invio "$porta" admin/prodotti/1 azione=togli-foto posizione=9
-    invio "$porta" admin/prodotti/1 azione=togli-foto posizione=abc
-    invio "$porta" admin/prodotti/1 azione=rigenera
-    invio "$porta" admin/prodotti/2 azione=rigenera
-    invio "$porta" admin/prodotti azione=rigenera da=1
-    invio "$porta" admin/prodotti azione=rigenera da=-5
-    invio "$porta" admin/prodotti azione=boh
-    giro "$porta" 'admin/prodotti'
-    giro "$porta" 'admin/prodotti/1'
-    misure "$nome"
-    # categorie: create, slug doppio o riservato, spostate, salvate, tolte
-    for indirizzo in 'admin/categorie' 'admin/categorie/1' 'admin/categorie/99' 'admin/categorie/abc'; do giro "$porta" "$indirizzo"; done
-    invio "$porta" admin/categorie azione=crea nome=
-    invio "$porta" admin/categorie azione=crea nome='Tessili & Co.' descrizione='Lino e cotone.'
-    invio "$porta" admin/categorie azione=crea nome=Altra slug=admin
-    invio "$porta" admin/categorie azione=crea nome=Altra slug=cucina
-    invio "$porta" admin/categorie azione=crea nome=Vuota slug=vuota
-    invio "$porta" admin/categorie azione=crea nome=Storta slug='Con Spazi'
-    invio "$porta" admin/categorie azione=su id=5
-    invio "$porta" admin/categorie azione=su id=1
-    invio "$porta" admin/categorie azione=giu id=1
-    invio "$porta" admin/categorie azione=giu id=99
-    invio "$porta" admin/categorie azione=su id=12345678901
-    invio "$porta" admin/categorie/5 nome=Tessili slug=tessili descrizione=
-    invio "$porta" admin/categorie/5 nome=Tessili slug=giardino
-    invio "$porta" admin/categorie/1 nome=Cucina slug=in-cucina descrizione='Pentole e utensili.'
-    invio "$porta" admin/categorie/1 azione=togli
-    invio "$porta" admin/categorie/6 azione=togli
-    invio "$porta" admin/categorie/99 azione=togli
-    for indirizzo in 'admin/categorie' 'admin/categorie/5' '' 'categoria/tessili' 'categoria/in-cucina' 'categoria/cucina' \
-        'cucina/padella-in-ferro-28-cm' 'in-cucina/padella-in-ferro-28-cm' 'prodotto/1' 'sitemap.xml'; do giro "$porta" "$indirizzo"; done
-    # utenti e ruoli
-    for indirizzo in 'admin/utenti' 'admin/utenti/nuovo' 'admin/utenti/1' 'admin/utenti/99' 'admin/utenti/abc' 'admin/profilo'; do giro "$porta" "$indirizzo"; done
-    invio "$porta" admin/utenti/nuovo nome=
-    invio "$porta" admin/utenti/nuovo nome=ab ruolo=boh parola=corta email=nonvalido
-    invio "$porta" admin/utenti/nuovo nome=Magazzino ruolo=catalogo parola=parola-del-magazzino email=Magazzino@Example.com
-    invio "$porta" admin/utenti/nuovo nome=magazzino ruolo=ordini parola=parola-del-magazzino
-    invio "$porta" admin/utenti/nuovo nome=spedizioni ruolo=ordini parola=parola-delle-spedizioni email=magazzino@example.com
-    invio "$porta" admin/utenti/1 ruolo=ordini attivo=1
-    invio "$porta" admin/utenti/1 ruolo=amministratore
-    invio "$porta" admin/utenti/3 ruolo=catalogo attivo=1 email=magazzino@example.com
-    invio "$porta" admin/utenti/3 ruolo=catalogo email=spedizioni@example.com parola=corta
-    invio "$porta" admin/utenti/3 ruolo=catalogo attivo=1 email=spedizioni@example.com parola=parola-nuova-delle-spedizioni
-    invio "$porta" admin/utenti/99 ruolo=ordini attivo=1
-    invio "$porta" admin/profilo attuale=sbagliata nuova=parola-nuova-lunga ripeti=parola-nuova-lunga
-    invio "$porta" admin/profilo attuale=parola-solo-per-il-confronto nuova=corta ripeti=corta
-    invio "$porta" admin/profilo attuale=parola-solo-per-il-confronto nuova=parola-nuova-lunga ripeti=parola-diversa-lunga
-    invio "$porta" admin/profilo azione=email email=nonvalido attuale=parola-solo-per-il-confronto
-    invio "$porta" admin/profilo azione=email email=Magazzino@example.com attuale=parola-solo-per-il-confronto
-    invio "$porta" admin/profilo azione=email email=Confronto@Example.com attuale=parola-solo-per-il-confronto
-    invio "$porta" admin/profilo attuale=parola-solo-per-il-confronto nuova=parola-nuova-lunga ripeti=parola-nuova-lunga
-    for indirizzo in 'admin/utenti' 'admin/utenti/2' 'admin/profilo' 'admin/ordini'; do giro "$porta" "$indirizzo"; done
-    # registro: filtri e pagine
-    for indirizzo in 'admin/registro' 'admin/registro?p=2' 'admin/registro?gruppo=foto' 'admin/registro?utente=Confronto&gruppo=prodotto' \
-        'admin/registro?utente=nessuno' 'admin/registro?gruppo=boh&p=99' 'admin/registro?utente=a%20b%26c&gruppo=utente'; do giro "$porta" "$indirizzo"; done
-    invio "$porta" admin/registro azione=svuota
-    invio "$porta" admin/esci
-    # un altro ruolo: il catalogo sì, ordini utenti e registro no
-    GETTONE="$(gettone_da "$porta" admin/entra)"
-    invio "$porta" admin/entra nome=magazzino parola=parola-del-magazzino
-    GETTONE="$(gettone_da "$porta" admin/prodotti)"
-    for indirizzo in 'admin' 'admin/prodotti' 'admin/categorie' 'admin/ordini' 'admin/utenti' 'admin/utenti/1' 'admin/registro' 'admin/profilo'; do giro "$porta" "$indirizzo"; done
-    invio "$porta" admin/utenti/nuovo nome=intruso ruolo=amministratore parola=parola-da-intruso
-    invio "$porta" "admin/ordini/$codice" stato=annullato
-    invio "$porta" admin/esci
-    # parola dimenticata: la lettera, il collegamento, una volta sola
-    giro "$porta" 'admin/recupera'
-    GETTONE="$(gettone_da "$porta" admin/recupera)"
-    invio "$porta" admin/recupera chi=
-    invio "$porta" admin/recupera chi=nessuno
-    invio "$porta" admin/recupera chi=spedizioni@example.com
-    segreto="$(lettere "$nome" | grep -o 'admin/reimposta/[0-9a-f]\{64\}' | tail -1 | cut -d/ -f3)"
-    giro "$porta" "admin/reimposta/$segreto"
-    GETTONE="$(gettone_da "$porta" "admin/reimposta/$segreto")"
-    invio "$porta" "admin/reimposta/$segreto" nuova=corta ripeti=corta
-    invio "$porta" "admin/reimposta/$segreto" nuova=parola-recuperata-1 ripeti=parola-recuperata-2
-    invio "$porta" "admin/reimposta/$segreto" nuova=parola-recuperata-1 ripeti=parola-recuperata-1
-    giro "$porta" "admin/reimposta/$segreto"
-    invio "$porta" "admin/reimposta/$segreto" nuova=parola-recuperata-3 ripeti=parola-recuperata-3
-    giro "$porta" 'admin/entra'
-    GETTONE="$(gettone_da "$porta" admin/entra)"
-    invio "$porta" admin/entra nome=spedizioni parola=parola-nuova-delle-spedizioni
-    invio "$porta" admin/entra nome=spedizioni parola=parola-recuperata-1
-    giro "$porta" 'admin/prodotti'
-    GETTONE="$(gettone_da "$porta" admin/profilo)"
-    invio "$porta" admin/esci
-    giro "$porta" 'admin/ordini'
-    giro "$porta" ''
-  }
-  scambio_bottega "$PORTA_FPC" fpc > "$LAVORO/bottega-fpc.txt"
-  scambio_bottega "$PORTA_BLAISE" blaise > "$LAVORO/bottega-blaise.txt"
-  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
-  for nome in fpc blaise; do
-    # il token del collegamento per la parola nuova cambia ogni volta
-    sed -E 's/[0-9a-f]{64}/COLLEGAMENTO/g' "$LAVORO/bottega-$nome.txt" > "$LAVORO/bottega-$nome.pulito"
-    lettere "$nome" | tr -d '\r' | sed -E 's/[0-9a-f]{64}/COLLEGAMENTO/g' | sort > "$LAVORO/bottega-posta-$nome.txt"
-    # le righe di ogni tabella, tolto ciò che cambia da una volta all'altra: date, impronte
-    python3 - "$LAVORO/bottega-$nome.sqlite" > "$LAVORO/bottega-base-$nome.txt" <<'PYTHON'
-import sqlite3, sys
-base = sqlite3.connect(sys.argv[1])
-cambia = ('creato', 'quando', 'ultimo_accesso', 'scade', 'impronta')
-for (tabella,) in base.execute("select name from sqlite_master where type = 'table' order by name").fetchall():
-    colonne = [riga[1] for riga in base.execute('pragma table_info(%s)' % tabella)]
-    for riga in base.execute('select * from %s order by 1' % tabella):
-        print(tabella, [(colonna, '…' if colonna in cambia and valore else valore) for colonna, valore in zip(colonne, riga)])
-PYTHON
-  done
-  if grep -q 'stato: 301' "$LAVORO/bottega-fpc.txt" && grep -q 'stato: 403' "$LAVORO/bottega-fpc.txt" && grep -q 'stato: 401' "$LAVORO/bottega-fpc.txt" \
-      && grep -q 'stato: 405' "$LAVORO/bottega-fpc.txt" && grep -q 'location: /grazie/bt' "$LAVORO/bottega-fpc.txt" \
-      && grep -q 'ne restano solo' "$LAVORO/bottega-fpc.txt" && grep -q 'Il CAP italiano ha cinque cifre' "$LAVORO/bottega-fpc.txt" \
-      && grep -q '<option selected>spedito</option>' "$LAVORO/bottega-fpc.txt" && grep -q 'altro visitatore: 404' "$LAVORO/bottega-fpc.txt" \
-      && grep -q 'stato: 429\|Foto aggiunta' "$LAVORO/bottega-fpc.txt" && grep -q 'file foto-9-grande.jpg 1200x900' "$LAVORO/bottega-fpc.txt" \
-      && grep -q '<loc>https://bottega.example/in-cucina/padella-in-ferro-28-cm</loc>' "$LAVORO/bottega-fpc.txt" \
-      && grep -q 'Parola d’ordine cambiata: ora puoi entrare' "$LAVORO/bottega-fpc.txt" \
-      && ! grep -q 'stato: 50' "$LAVORO/bottega-fpc.pulito" && cmp -s "$LAVORO/bottega-fpc.pulito" "$LAVORO/bottega-blaise.pulito"; then
-    echo "ok   scambio bottega: catalogo, carrello, ordine, tutta l'area riservata ($(grep -c '^--- ' "$LAVORO/bottega-fpc.pulito") richieste)"
-  else
-    echo "FAIL scambio bottega"; diff "$LAVORO/bottega-fpc.pulito" "$LAVORO/bottega-blaise.pulito" | cut -c1-300 | head -40; ERRORI=$((ERRORI + 1))
-  fi
-  if [ "$(grep -c 'Subject' "$LAVORO/bottega-posta-fpc.txt")" = 2 ] && grep -q COLLEGAMENTO "$LAVORO/bottega-posta-fpc.txt" \
-      && cmp -s "$LAVORO/bottega-posta-fpc.txt" "$LAVORO/bottega-posta-blaise.txt"; then
-    echo "ok   bottega: le due lettere (conferma d'ordine, collegamento per la parola nuova) sono uguali"
-  else
-    echo "FAIL bottega: lettere diverse (o non due)"; diff "$LAVORO/bottega-posta-fpc.txt" "$LAVORO/bottega-posta-blaise.txt" | cut -c1-400 | head -6; ERRORI=$((ERRORI + 1))
-  fi
-  if [ "$(grep -c . "$LAVORO/bottega-base-fpc.txt")" -ge 150 ] && grep -q "^registro .*foto.aggiunta" "$LAVORO/bottega-base-fpc.txt" \
-      && cmp -s "$LAVORO/bottega-base-fpc.txt" "$LAVORO/bottega-base-blaise.txt"; then
-    echo "ok   bottega: alla fine le due basi hanno le stesse righe ($(grep -c . "$LAVORO/bottega-base-fpc.txt"), tolte date e impronte)"
-  else
-    echo "FAIL bottega: le due basi sono diverse"; diff "$LAVORO/bottega-base-fpc.txt" "$LAVORO/bottega-base-blaise.txt" | cut -c1-300 | head -12; ERRORI=$((ERRORI + 1))
-  fi
-else
-  echo "FAIL manca un programma bottega ($BOTTEGA_FPC: ./build.sh; $BOTTEGA_BLAISE: blaise/examples/bottega/build.sh)"; ERRORI=$((ERRORI + 1))
-fi
-
-# ---- il riferimento dei test Blaise per tabella e modulo è ancora ciò che produce la versione per Free Pascal ----
-RIFERIMENTO="$HERE/../tests/riferimento"
-SORGENTI_PS="${PASCALSCRIPT_SRC:-$HOME/.cache/psp/pascalscript/Source}"
-mkdir -p "$LAVORO/riferimento"
-if fpc -Fu"$HERE/../src" -Fu"$SORGENTI_PS" -Fi"$SORGENTI_PS" -Fu"$HERE/../src/fpc-webp" -Fi"$HERE/../src/fpc-webp" \
-    -FU"$LAVORO/riferimento" -FE"$LAVORO/riferimento" "$RIFERIMENTO/tabella_modulo.pas" > "$LAVORO/riferimento/fpc.log" 2>&1 \
-    && "$LAVORO/riferimento/tabella_modulo" > "$LAVORO/riferimento/uscita.txt" \
-    && cmp -s "$LAVORO/riferimento/uscita.txt" "$RIFERIMENTO/tabella-modulo.txt"; then
-  echo "ok   riferimento di tabella e modulo (tests/riferimento)"
-else
-  echo "FAIL tests/riferimento/tabella-modulo.txt non è ciò che produce tabella_modulo.pas"; grep -E 'Error|Fatal' "$LAVORO/riferimento/fpc.log" | head -5
-  diff "$LAVORO/riferimento/uscita.txt" "$RIFERIMENTO/tabella-modulo.txt" 2>/dev/null | head -6; ERRORI=$((ERRORI + 1))
-fi
-
-# ---- file di configurazione e sessioni su file: stesso file .ini ai due server, e le sessioni scritte dall'uno
-# rilette dall'altro, nei due versi ----
-kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+# ---- file di configurazione e sessioni su file: il server le ritrova dopo il riavvio ----
 mkdir -p "$LAVORO/conf/www"
 cat > "$LAVORO/conf/www/s.psp" <<'PAGINA'
 <% if Request.QueryString('metti') <> '' then begin Session['nome'] := Request.QueryString('metti'); Session['conta'] := 7; Session['prezzo'] := 12.5; Session['si'] := True; Session['vuoto'] := ''; Session.Timeout := 30; end; %>
@@ -830,43 +472,40 @@ printf '; il sito di prova\n[psp]\nRoot = %s\nport = 1\nquiet = si\ndev = 0\npub
 avvia_conf() { "$1" --config="$LAVORO/conf/psp.ini" --port="$2" > "$LAVORO/conf/uscita.txt" 2>&1 & SERVER_CONF=$!
   for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$2/t.psp" && break; sleep 0.2; done; }
 ferma_conf() { kill -TERM $SERVER_CONF 2>/dev/null; wait $SERVER_CONF 2>/dev/null; }
-passaggio() { # passaggio CHI_SCRIVE PORTA CHI_RILEGGE PORTA NOME
+passaggio() { # passaggio NOME: una sessione scritta, il server fermato e riavviato, la sessione riletta
   local gettone prima dopo
   rm -f "$LAVORO/conf/sessioni.dat" "$LAVORO/conf/barattolo"
-  avvia_conf "$1" "$2"
-  gettone="$(curl -s -c "$LAVORO/conf/barattolo" "http://127.0.0.1:$2/s.psp?metti=Zo%C3%AB%20%3D%201" > /dev/null; curl -s -b "$LAVORO/conf/barattolo" -c "$LAVORO/conf/barattolo" "http://127.0.0.1:$2/t.psp" | tr -d '\n')"
-  prima="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$2/s.psp?t=$gettone")"
+  avvia_conf "$PSPD" "$PORTA"
+  gettone="$(curl -s -c "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/s.psp?metti=Zo%C3%AB%20%3D%201" > /dev/null; curl -s -b "$LAVORO/conf/barattolo" -c "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/t.psp" | tr -d '\n')"
+  prima="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/s.psp?t=$gettone")"
   ferma_conf
-  avvia_conf "$3" "$4"
-  dopo="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$4/s.psp?t=$gettone")"
+  avvia_conf "$PSPD" "$PORTA"
+  dopo="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/s.psp?t=$gettone")"
   ferma_conf
   if [ "$prima" = "$dopo" ] && echo "$dopo" | grep -q 'nome=Zoë = 1 conta=8 prezzo=25 si=vero vuoto=\[\] durata=30 pubblico=https://conf.example token=vale' \
       && [ "$(stat -c %a "$LAVORO/conf/sessioni.dat")" = 600 ]; then
-    echo "ok   sessioni su file: $5"
+    echo "ok   sessioni su file: $1"
   else
-    echo "FAIL sessioni su file: $5"; echo "  prima: $prima"; echo "  dopo:  $dopo"; ERRORI=$((ERRORI + 1))
+    echo "FAIL sessioni su file: $1"; echo "  prima: $prima"; echo "  dopo:  $dopo"; ERRORI=$((ERRORI + 1))
   fi; }
-passaggio "$PSPD_FPC" "$PORTA_FPC" "$PSPD_BLAISE" "$PORTA_BLAISE" "scritte dalla versione Free Pascal, rilette da Blaise (stesso --config)"
-passaggio "$PSPD_BLAISE" "$PORTA_BLAISE" "$PSPD_FPC" "$PORTA_FPC" "scritte da Blaise, rilette dalla versione Free Pascal"
-passaggio "$PSPD_BLAISE" "$PORTA_BLAISE" "$PSPD_BLAISE" "$PORTA_BLAISE" "Blaise le ritrova dopo il riavvio"
-# opzioni e file sbagliati: stesso messaggio (prima riga, tolto il nome del programma) e stesso esito
+passaggio "il server le ritrova dopo il riavvio"
+# opzioni e file sbagliati: il messaggio (prima riga, tolto il nome del programma) e l'esito
 printf '[psp]\ndev = forse\n' > "$LAVORO/conf/rotto.ini"
 printf '[psp]\nconfig = altro.ini\n' > "$LAVORO/conf/annidato.ini"
-rifiuto() { local nome="$1" programma="$2"; shift 2; timeout 5 "$programma" "$@" > "$LAVORO/conf/rifiuto.txt" 2>&1; echo "esito $?: $(head -1 "$LAVORO/conf/rifiuto.txt" | sed 's/^pspd: //')"; }
+rifiuto() { timeout 5 "$PSPD" "$@" > "$LAVORO/conf/rifiuto.txt" 2>&1; echo "esito $?: $(head -1 "$LAVORO/conf/rifiuto.txt" | sed 's/^pspd: //')"; }
 for caso in "--root=$LAVORO/conf/www --boh=1" "--root=$LAVORO/conf/www --dev=1" "--root=$LAVORO/conf/www --port" "--config=$LAVORO/conf/rotto.ini" \
     "--config=$LAVORO/conf/annidato.ini" "--config=$LAVORO/conf/manca.ini" "--root=$LAVORO/conf/www --port=99999"; do
-  rifiuto fpc "$PSPD_FPC" $caso; done > "$LAVORO/conf/rifiuti-fpc.txt"
-for caso in "--root=$LAVORO/conf/www --boh=1" "--root=$LAVORO/conf/www --dev=1" "--root=$LAVORO/conf/www --port" "--config=$LAVORO/conf/rotto.ini" \
-    "--config=$LAVORO/conf/annidato.ini" "--config=$LAVORO/conf/manca.ini" "--root=$LAVORO/conf/www --port=99999"; do
-  rifiuto blaise "$PSPD_BLAISE" $caso; done > "$LAVORO/conf/rifiuti-blaise.txt"
-if [ "$(grep -c '^esito 2: ' "$LAVORO/conf/rifiuti-fpc.txt")" -ge 6 ] && [ "$(head -6 "$LAVORO/conf/rifiuti-fpc.txt")" = "$(head -6 "$LAVORO/conf/rifiuti-blaise.txt")" ] \
-    && [ "$(tail -1 "$LAVORO/conf/rifiuti-blaise.txt" | cut -c1-8)" = "esito 2:" ]; then
-  echo "ok   opzioni e file di configurazione sbagliati: stessi messaggi, stesso esito (6 casi)"
+  rifiuto $caso; done > "$LAVORO/conf/rifiuti-tutti.txt"
+# (il messaggio dell'ultimo caso, la porta fuori misura, non è fra quelli registrati: conta l'esito)
+head -6 "$LAVORO/conf/rifiuti-tutti.txt" > "$LAVORO/conf/rifiuti.txt"
+if [ "$(grep -c '^esito 2: ' "$LAVORO/conf/rifiuti.txt")" = 6 ] && attesa conf/rifiuti.txt "$LAVORO/conf/rifiuti.txt" \
+    && [ "$(tail -1 "$LAVORO/conf/rifiuti-tutti.txt" | cut -c1-8)" = "esito 2:" ]; then
+  echo "ok   opzioni e file di configurazione sbagliati: i messaggi e l'esito di sempre (7 casi)"
 else
-  echo "FAIL opzioni sbagliate: risposte diverse"; diff "$LAVORO/conf/rifiuti-fpc.txt" "$LAVORO/conf/rifiuti-blaise.txt" | cut -c1-200 | head -10; ERRORI=$((ERRORI + 1))
+  echo "FAIL opzioni sbagliate"; diverso conf/rifiuti.txt 10; tail -1 "$LAVORO/conf/rifiuti-tutti.txt"; ERRORI=$((ERRORI + 1))
 fi
 
-# ---- posta verso un relay SMTP: stessa lettera, stessi esiti (relay che rifiuta, che tace, che non c'è) ----
+# ---- posta verso un relay SMTP: la lettera e gli esiti (relay che rifiuta, che tace, che non c'è) ----
 PORTA_RELAY="${PORTA_RELAY:-8195}"
 mkdir -p "$LAVORO/relay/www"
 cat > "$LAVORO/relay/www/posta.psp" <<'PAGINA'
@@ -874,127 +513,79 @@ cat > "$LAVORO/relay/www/posta.psp" <<'PAGINA'
 PAGINA
 python3 "$HERE/tools/relay_finto.py" "$PORTA_RELAY" "$LAVORO/relay/lettere" & RELAY=$!
 for tentativo in $(seq 40); do (exec 3<>"/dev/tcp/127.0.0.1/$PORTA_RELAY") 2>/dev/null && break; sleep 0.1; done
-posta_relay() { # posta_relay NOME PROGRAMMA PORTA: quattro invii, esiti e tempi in relay/esiti-NOME.txt
-  local inizio fine risposta
-  "$2" --root="$LAVORO/relay/www" --port="$3" --quiet --mail="smtp://127.0.0.1:$PORTA_RELAY" --mail-from=sito@example.com > "$LAVORO/relay/uscita-$1.txt" 2>&1 & SERVER_RELAY=$!
-  for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$3/manca" && break; sleep 0.2; done
-  for destinatario in ada@example.com rifiutato@example.com pieno@example.com muto@example.com; do
-    inizio=$(date +%s); risposta="$(curl -s "http://127.0.0.1:$3/posta.psp?a=$destinatario")"; fine=$(date +%s)
-    echo "$destinatario: $risposta$([ $((fine - inizio)) -gt 9 ] && echo ' TROPPO LENTA')"
-  done > "$LAVORO/relay/esiti-$1.txt"
-  kill -TERM $SERVER_RELAY 2>/dev/null; wait $SERVER_RELAY 2>/dev/null
-  # ciò che il server dice a chi guarda il registro, senza il nome del programma
-  grep -o 'posta, .*' "$LAVORO/relay/uscita-$1.txt" >> "$LAVORO/relay/esiti-$1.txt"
-  # e a relay spento
-  "$2" --root="$LAVORO/relay/www" --port="$3" --quiet --mail="smtp://127.0.0.1:1" --mail-from=sito@example.com > /dev/null 2>&1 & SERVER_RELAY=$!
-  for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$3/manca" && break; sleep 0.2; done
-  echo "relay spento: $(curl -s "http://127.0.0.1:$3/posta.psp?a=ada@example.com")" >> "$LAVORO/relay/esiti-$1.txt"
-  kill -TERM $SERVER_RELAY 2>/dev/null; wait $SERVER_RELAY 2>/dev/null; }
-posta_relay fpc "$PSPD_FPC" "$PORTA_FPC"
-posta_relay blaise "$PSPD_BLAISE" "$PORTA_BLAISE"
+"$PSPD" --root="$LAVORO/relay/www" --port="$PORTA" --quiet --mail="smtp://127.0.0.1:$PORTA_RELAY" --mail-from=sito@example.com > "$LAVORO/relay/uscita.txt" 2>&1 & SERVER=$!
+for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/manca" && break; sleep 0.2; done
+for destinatario in ada@example.com rifiutato@example.com pieno@example.com muto@example.com; do
+  inizio=$(date +%s); risposta="$(curl -s "http://127.0.0.1:$PORTA/posta.psp?a=$destinatario")"; fine=$(date +%s)
+  echo "$destinatario: $risposta$([ $((fine - inizio)) -gt 9 ] && echo ' TROPPO LENTA')"
+done > "$LAVORO/relay/esiti.txt"
+ferma
+# ciò che il server dice a chi guarda il registro, senza il nome del programma
+grep -o 'posta, .*' "$LAVORO/relay/uscita.txt" >> "$LAVORO/relay/esiti.txt"
+# e a relay spento
+"$PSPD" --root="$LAVORO/relay/www" --port="$PORTA" --quiet --mail="smtp://127.0.0.1:1" --mail-from=sito@example.com > /dev/null 2>&1 & SERVER=$!
+for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/manca" && break; sleep 0.2; done
+echo "relay spento: $(curl -s "http://127.0.0.1:$PORTA/posta.psp?a=ada@example.com")" >> "$LAVORO/relay/esiti.txt"
+ferma
 kill $RELAY 2>/dev/null; wait $RELAY 2>/dev/null
-for lettera in "$LAVORO"/relay/lettere/*.eml; do sed -E 's/^(Date|Message-ID): .*/\1: …/' "$lettera" > "$lettera.senza-data"; done
-if [ "$(ls "$LAVORO"/relay/lettere/*.eml 2>/dev/null | wc -l)" = 2 ] && cmp -s "$LAVORO/relay/lettere/001.eml.senza-data" "$LAVORO/relay/lettere/002.eml.senza-data" \
-    && grep -q '^X-Envelope-From: sito@example.com' "$LAVORO/relay/lettere/002.eml" && grep -q '^X-Envelope-To: ada@example.com' "$LAVORO/relay/lettere/002.eml" \
-    && [ "$(python3 -c 'import email,sys; print(email.message_from_binary_file(open(sys.argv[1],"rb")).get_payload(decode=True).decode().splitlines()[1])' "$LAVORO/relay/lettere/002.eml")" = ".questa riga comincia con un punto" ]; then
-  echo "ok   posta via relay: la stessa lettera dai due server (busta, intestazioni, corpo)"
+LETTERA="$LAVORO/relay/lettere/001.eml"
+[ -f "$LETTERA" ] && sed -E 's/^(Date|Message-ID): .*/\1: …/' "$LETTERA" | sed "s/:$PORTA_RELAY/:RELAY/g" > "$LETTERA.senza-data"
+if [ "$(ls "$LAVORO"/relay/lettere/*.eml 2>/dev/null | wc -l)" = 1 ] && attesa relay/lettera.txt "$LETTERA.senza-data" \
+    && grep -q '^X-Envelope-From: sito@example.com' "$LETTERA" && grep -q '^X-Envelope-To: ada@example.com' "$LETTERA" \
+    && [ "$(python3 -c 'import email,sys; print(email.message_from_binary_file(open(sys.argv[1],"rb")).get_payload(decode=True).decode().splitlines()[1])' "$LETTERA")" = ".questa riga comincia con un punto" ]; then
+  echo "ok   posta via relay: la lettera di sempre (busta, intestazioni, corpo)"
 else
-  echo "FAIL posta via relay: lettere diverse o mancanti"; diff "$LAVORO/relay/lettere/001.eml.senza-data" "$LAVORO/relay/lettere/002.eml.senza-data" | head -6; ERRORI=$((ERRORI + 1))
+  echo "FAIL posta via relay: lettera diversa o mancante"; diverso relay/lettera.txt 6; ERRORI=$((ERRORI + 1))
 fi
-if cmp -s "$LAVORO/relay/esiti-fpc.txt" "$LAVORO/relay/esiti-blaise.txt" && [ "$(grep -c ': non inviata$' "$LAVORO/relay/esiti-blaise.txt")" = 4 ] \
-    && [ "$(grep -c '^posta, ' "$LAVORO/relay/esiti-blaise.txt")" = 3 ] && grep -q '^ada@example.com: inviata$' "$LAVORO/relay/esiti-blaise.txt"; then
-  echo "ok   posta via relay: rifiuto, casella piena, relay che tace (entro il tempo massimo) e relay spento, stessi esiti e stesso registro"
+sed "s/:$PORTA_RELAY/:RELAY/g" "$LAVORO/relay/esiti.txt" > "$LAVORO/relay/esiti-puliti.txt"
+if attesa relay/esiti.txt "$LAVORO/relay/esiti-puliti.txt" && [ "$(grep -c ': non inviata$' "$LAVORO/relay/esiti.txt")" = 4 ] \
+    && [ "$(grep -c '^posta, ' "$LAVORO/relay/esiti.txt")" = 3 ] && grep -q '^ada@example.com: inviata$' "$LAVORO/relay/esiti.txt"; then
+  echo "ok   posta via relay: rifiuto, casella piena, relay che tace (entro il tempo massimo) e relay spento, esiti e registro di sempre"
 else
-  echo "FAIL posta via relay: esiti diversi"; diff "$LAVORO/relay/esiti-fpc.txt" "$LAVORO/relay/esiti-blaise.txt" | cut -c1-200 | head -8; cat "$LAVORO/relay/esiti-blaise.txt" | cut -c1-160; ERRORI=$((ERRORI + 1))
+  echo "FAIL posta via relay: esiti diversi"; diverso relay/esiti.txt 8; cut -c1-160 "$LAVORO/relay/esiti.txt"; ERRORI=$((ERRORI + 1))
 fi
 non_parte "relay con utente e parola d'ordine nell'indirizzo" "$LAVORO/relay/www" --mail=smtp://utente:parola@host --mail-from=sito@example.com
 non_parte "relay con una porta che non è una porta" "$LAVORO/relay/www" --mail=smtp://host:70000 --mail-from=sito@example.com
 
-# ---- PostgreSQL: le stesse pagine sui due server, se PSP_TEST_PG dice dov'è un server di prova (un indirizzo
-# come per --db; la base viene sporcata con le tabelle psp_confronto_… e psp_casi_…) ----
-if [ -n "${PSP_TEST_PG:-}" ]; then
-  "$PSPD_FPC" --root="$HERE/../tests/pagine-pg" --port="$PORTA_FPC" --dev --quiet --db="pg=$PSP_TEST_PG" > "$LAVORO/fpc.log" 2>&1 & SERVER_FPC=$!
-  "$PSPD_BLAISE" --root="$HERE/../tests/pagine-pg" --port="$PORTA_BLAISE" --dev --quiet --db="pg=$PSP_TEST_PG" > "$LAVORO/blaise.log" 2>&1 & SERVER_BLAISE=$!
-  for porta in $PORTA_FPC $PORTA_BLAISE; do
-    for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$porta/manca" && break; sleep 0.2; done
-  done
-  # ogni server ha le sue tabelle (?lato=): la base è la stessa
-  confronta_pg() {
-    chiedi fpc "$PORTA_FPC" "$1?lato=a"
-    chiedi blaise "$PORTA_BLAISE" "$1?lato=b"
-    if grep -q '^stato: 500' "$LAVORO/fpc.txt" && [[ "$1" != errore-* ]]; then
-      echo "FAIL PostgreSQL $1: errore inatteso"; head -3 "$LAVORO/fpc.txt" | cut -c1-300; ERRORI=$((ERRORI + 1))
-    elif cmp -s "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" && [ "$(wc -c < "$LAVORO/fpc.txt")" -gt 20 ]; then
-      echo "ok   PostgreSQL $1"
-    else
-      echo "FAIL PostgreSQL $1"; diff "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" | cut -c1-200 | head -12; ERRORI=$((ERRORI + 1))
-    fi
-  }
-  # due volte: la seconda sulle connessioni tenute da parte
-  for giro in 1 2; do
-    confronta_pg tipi.psp
-    confronta_pg casi.psp
-    confronta_pg dopo.psp
-  done
-  confronta_pg errore-sql.psp
-  confronta_pg errore-lenta.psp
-  confronta_pg dopo.psp
-  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
-  non_parte "indirizzo di PostgreSQL senza utente" "$HERE/../tests/pagine-pg" --db=pg=postgres://host/base
-  non_parte "indirizzo di PostgreSQL con un'opzione sconosciuta" "$HERE/../tests/pagine-pg" --db="pg=postgres://ada@host/base?boh=1"
-else
-  echo "---- PostgreSQL: saltato (PSP_TEST_PG non impostata)"
-fi
-
-# ---- MySQL e MariaDB: le stesse pagine sui due server, per ogni server di prova indicato da PSP_TEST_MYSQL e
-# PSP_TEST_MYSQL8 (indirizzi come per --db; la base viene sporcata con le tabelle psp_confronto_… e psp_casi_…) ----
-for variabile in PSP_TEST_MYSQL PSP_TEST_MYSQL8; do
+# ---- PostgreSQL, MySQL e MariaDB: le pagine di tests/pagine-pg e tests/pagine-mysql, per ogni server di prova
+# indicato da PSP_TEST_PG, PSP_TEST_MYSQL (MariaDB) e PSP_TEST_MYSQL8 (indirizzi come per --db; la base viene
+# sporcata con le tabelle psp_confronto_… e psp_casi_…). Ogni server ha le sue attese. ----
+for variabile in PSP_TEST_PG PSP_TEST_MYSQL PSP_TEST_MYSQL8; do
   indirizzo="${!variabile:-}"
+  case $variabile in
+    PSP_TEST_PG) GRUPPO=pg; nome=pg; radice="$HERE/../tests/pagine-pg";;
+    PSP_TEST_MYSQL) GRUPPO=mariadb; nome=my; radice="$HERE/../tests/pagine-mysql";;
+    *) GRUPPO=mysql8; nome=my; radice="$HERE/../tests/pagine-mysql";;
+  esac
   if [ -z "$indirizzo" ]; then
-    echo "---- MySQL: saltato ($variabile non impostata)"
+    echo "---- $GRUPPO: saltato ($variabile non impostata)"
     continue
   fi
-  "$PSPD_FPC" --root="$HERE/../tests/pagine-mysql" --port="$PORTA_FPC" --dev --quiet --db="my=$indirizzo" > "$LAVORO/fpc.log" 2>&1 & SERVER_FPC=$!
-  "$PSPD_BLAISE" --root="$HERE/../tests/pagine-mysql" --port="$PORTA_BLAISE" --dev --quiet --db="my=$indirizzo" > "$LAVORO/blaise.log" 2>&1 & SERVER_BLAISE=$!
-  for porta in $PORTA_FPC $PORTA_BLAISE; do
-    for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$porta/manca" && break; sleep 0.2; done
-  done
-  confronta_mysql() {
-    chiedi fpc "$PORTA_FPC" "$1?lato=a"
-    chiedi blaise "$PORTA_BLAISE" "$1?lato=b"
-    if grep -q '^stato: 500' "$LAVORO/fpc.txt" && [[ "$1" != errore-* ]]; then
-      echo "FAIL $variabile $1: errore inatteso"; head -3 "$LAVORO/fpc.txt" | cut -c1-300; ERRORI=$((ERRORI + 1))
-    elif cmp -s "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" && [ "$(wc -c < "$LAVORO/fpc.txt")" -gt 20 ]; then
-      echo "ok   $variabile $1"
-    else
-      echo "FAIL $variabile $1"; diff "$LAVORO/fpc.txt" "$LAVORO/blaise.txt" | cut -c1-200 | head -12; ERRORI=$((ERRORI + 1))
-    fi
-  }
+  "$PSPD" --root="$radice" --port="$PORTA" --dev --quiet --db="$nome=$indirizzo" > "$LAVORO/server.log" 2>&1 & SERVER=$!
+  for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/manca" && break; sleep 0.2; done
   # due volte: la seconda sulle connessioni tenute da parte
   for giro in 1 2; do
-    confronta_mysql tipi.psp
-    confronta_mysql casi.psp
-    confronta_mysql dopo.psp
+    confronta 'tipi.psp?lato=b'
+    confronta 'casi.psp?lato=b'
+    confronta 'dopo.psp?lato=b'
   done
-  confronta_mysql errore-sql.psp
-  confronta_mysql errore-lenta.psp
-  confronta_mysql dopo.psp
-  kill -TERM $SERVER_FPC $SERVER_BLAISE 2>/dev/null; wait $SERVER_FPC $SERVER_BLAISE 2>/dev/null
+  confronta 'errore-sql.psp?lato=b'
+  confronta 'errore-lenta.psp?lato=b'
+  confronta 'dopo.psp?lato=b'
+  ferma
 done
+non_parte "indirizzo di PostgreSQL senza utente" "$HERE/../tests/pagine-pg" --db=pg=postgres://host/base
+non_parte "indirizzo di PostgreSQL con un'opzione sconosciuta" "$HERE/../tests/pagine-pg" --db="pg=postgres://ada@host/base?boh=1"
 
-# ---- le regole della bottega (prezzi, carrello nella sessione, numeri, pagine): lo stesso programma nelle due
-# versioni del sito, tests/riferimento/bottega_regole.pas e blaise/examples/bottega/src/regole.pas ----
-REGOLE_BLAISE="$(dirname "$BOTTEGA_BLAISE")/regole"
-mkdir -p "$LAVORO/regole"
-if fpc -Fu"$HERE/../src" -Fu"$SORGENTI_PS" -Fi"$SORGENTI_PS" -Fu"$HERE/../src/fpc-webp" -Fi"$HERE/../src/fpc-webp" \
-    -Fu"$HERE/../examples/bottega/src/models" -FU"$LAVORO/regole" -FE"$LAVORO/regole" "$RIFERIMENTO/bottega_regole.pas" > "$LAVORO/regole/fpc.log" 2>&1 \
-    && "$LAVORO/regole/bottega_regole" > "$LAVORO/regole/fpc.txt" && [ -x "$REGOLE_BLAISE" ] && "$REGOLE_BLAISE" > "$LAVORO/regole/blaise.txt" \
-    && [ "$(grep -c . "$LAVORO/regole/fpc.txt")" -ge 80 ] && cmp -s "$LAVORO/regole/fpc.txt" "$LAVORO/regole/blaise.txt"; then
-  echo "ok   regole della bottega uguali nelle due versioni ($(grep -c . "$LAVORO/regole/fpc.txt") righe)"
+# ---- le regole della bottega (prezzi, carrello nella sessione, numeri, pagine): l'uscita del programma
+# «regole» del sito, con ingressi fissati ----
+REGOLE="${REGOLE:-$HOME/.cache/psp/build/blaise-bottega/regole}"
+if [ -x "$REGOLE" ] && "$REGOLE" > "$LAVORO/regole.txt" && [ "$(grep -c . "$LAVORO/regole.txt")" -ge 80 ] && attesa regole.txt "$LAVORO/regole.txt"; then
+  echo "ok   regole della bottega: le $(grep -c . "$LAVORO/regole.txt") righe di sempre"
 else
-  echo "FAIL regole della bottega diverse (o un programma manca: blaise/examples/bottega/build.sh)"; grep -E 'Error|Fatal' "$LAVORO/regole/fpc.log" | head -5
-  diff "$LAVORO/regole/fpc.txt" "$LAVORO/regole/blaise.txt" 2>/dev/null | cut -c1-200 | head -10; ERRORI=$((ERRORI + 1))
+  echo "FAIL regole della bottega diverse (o manca il programma $REGOLE)"; diverso regole.txt 10; ERRORI=$((ERRORI + 1))
 fi
 
+if [ -n "${REGISTRA:-}" ]; then echo "REGISTRATE in $ATTESE"; fi
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI DIFFERENZE"; fi
 exit $ERRORI

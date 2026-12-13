@@ -1,0 +1,38 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+cancella [archivio.zip]: no
+salvati: 20
+1: Zeta.TXT tipo [] misure 0x0
+2: a_22b.txt tipo [] misure 0x0
+3: acapo.txt tipo [] misure 0x0
+4: animata.webp tipo [image/webp] misure 0x0
+5: citt_____.txt tipo [] misure 0x0
+6: dritta.jpg tipo [image/jpeg] misure 480x320
+7: foto_bella.JPG tipo [] misure 0x0
+8: girata.jpg tipo [image/jpeg] misure 320x480
+9: grande.bin tipo [] misure 0x0
+10: grigia.jpg tipo [image/jpeg] misure 480x320
+11: htaccess tipo [] misure 0x0
+12: nota.txt tipo [] misure 0x0
+13: passwd tipo [] misure 0x0
+14: perdita.webp tipo [image/webp] misure 400x300
+15: progressiva.jpg tipo [image/jpeg] misure 480x320
+16: senza-perdita.webp tipo [image/webp] misure 400x300
+17: tavolozza.gif tipo [image/gif] misure 200x150
+18: trasparente.png tipo [image/png] misure 400x300
+19: trasparente.webp tipo [image/webp] misure 400x300
+20: vuoto.bin tipo [] misure 0x0
+esiste [manca.txt]: no
+esiste [../psptests.pas]: no
+esiste []: no
+esiste [.nascosto]: no
+tipo [manca.txt]: 
+tipo [../x]: ERRORE
+misure [manca.jpg]: 0x0
+misure [a/b.jpg]: ERRORE
+cancella [manca.txt]: no
+cancella [../x]: ERRORE
+cancella [pagina.psp]: ERRORE
+fuori indice: ERRORE
+

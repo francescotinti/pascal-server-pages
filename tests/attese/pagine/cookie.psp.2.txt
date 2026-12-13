@@ -1,0 +1,12 @@
+stato: 200
+cache-control: max-age=300
+content-type: text/plain; charset=utf-8
+set-cookie: doppio=seconda; path=/
+set-cookie: durevole=valore-1; path=/; expires=quando; httponly; samesite=lax
+set-cookie: semplice=valore-3; path=/
+set-cookie: visibile=valore-2; path=/; samesite=lax
+
+ricevuto = [limone]
+secondo = [x=y]
+assente = []
+

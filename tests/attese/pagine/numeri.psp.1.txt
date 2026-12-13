@@ -1,0 +1,18 @@
+stato: 200
+content-type: text/html; charset=utf-8
+
+<pre>
+precedenze = 14 20 -5 3
+div mod = 3 2 -3 -2
+bit = 255 1024 128 8 15 6
+inc dec = 14
+abs = 9 9.5
+reale = 3.5 0.25 0.3 5
+terzo = 0.333333333333333 0.666666666666667 33.3333333333333
+arrotonda = 2 4 -2 2 2 -2
+strtofloat = 25.5 1.5
+grandi = 123456789.125 1000000 0.001 -0.5
+confronti = giusti
+
+3.5 1.2 4 14000000
+</pre>

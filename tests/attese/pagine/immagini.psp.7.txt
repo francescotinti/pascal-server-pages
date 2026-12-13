@@ -1,0 +1,21 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1 riquadro 64x64
+trasparente64-r.jpg: si [image/jpeg] 64x48
+trasparente64-t.jpg: si [image/jpeg] 64x64
+trasparente64-r.png: si [image/png] 64x48
+trasparente64-t.png: si [image/png] 64x64
+trasparente64-r.jpg: no
+originale: si
+trasparente64-d.jpeg: si [image/jpeg] 33x25
+trasparente64-e.png: si [image/png] 64x64
+trasparente64-d.jpeg: no
+trasparente64-m.jpg: no
+gif: ERRORE
+fuori: ERRORE
+zero: ERRORE
+enorme: ERRORE
+origine fuori: ERRORE
+indice: ERRORE
+

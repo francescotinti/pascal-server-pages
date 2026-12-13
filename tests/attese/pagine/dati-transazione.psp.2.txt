@@ -1,0 +1,6 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+dentro: 3 righe, somma 31
+conferma: 3 righe, somma 31
+

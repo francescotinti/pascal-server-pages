@@ -1,0 +1,3 @@
+stato: 500
+content-type: text/html; charset=utf-8
+<pre>errore-compilazione.psp(3,9): errore di compilazione

@@ -1,0 +1,14 @@
+stato: 200
+content-type: text/html; charset=utf-8
+
+<pre>
+data = 15/03/2023
+ora = 18:00:00
+insieme = 1.1.00 12.11.15
+nomi = Wednesday 15 March 2023, Wed Mar
+minuti = 06:15 03
+dodici = 6 pm 06 a
+bisestile = 29/02/2024
+oggi = 4 4
+
+</pre>

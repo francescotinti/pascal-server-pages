@@ -1,0 +1,18 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+x-prova: valore di prova
+
+nome = Ada
+manca = []
+codificato = a b&c dè
+metodo = GET
+percorso = /oggetti.psp
+intestazione = intestazione chiesta
+html = &lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;
+url = a%20b%26c%3Dd%2F%C3%A8~-_.
+urldecode = a b&c=d
+tipo = text/plain; charset=utf-8
+stato = 200 OK
+impronta = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+token = 64
+

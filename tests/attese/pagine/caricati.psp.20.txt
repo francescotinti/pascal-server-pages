@@ -1,0 +1,10 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1
+1: campo [allegato] nome [grande.bin] tipo [application/octet-stream] byte 300000 sicuro [grande.bin] vero [] misure 0x0
+   salvato come [grande.bin]: si
+campi: testo [] quanti 0 allegato [grande.bin] vuoto [] query []
+fuori indice: ERRORE
+indice zero: ERRORE
+

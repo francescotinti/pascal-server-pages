@@ -1,0 +1,10 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1
+1: campo [foto] nome [tavolozza.gif] tipo [image/gif] byte 545 sicuro [tavolozza.gif] vero [image/gif] misure 200x150
+   salvato come [tavolozza.gif]: si
+campi: testo [] quanti 0 allegato [] vuoto [] query []
+fuori indice: ERRORE
+indice zero: ERRORE
+

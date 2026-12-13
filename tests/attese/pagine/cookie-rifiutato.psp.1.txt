@@ -1,0 +1,3 @@
+stato: 500
+content-type: text/html; charset=utf-8
+<pre>cookie-rifiutato.psp(1,4): errore di esecuzione

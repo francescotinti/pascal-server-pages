@@ -1,0 +1,8 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 0
+campi: testo [solo] quanti 1 allegato [] vuoto [] query []
+fuori indice: ERRORE
+indice zero: ERRORE
+

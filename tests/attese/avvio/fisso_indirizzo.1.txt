@@ -1,0 +1,11 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+id = []
+altro = []
+quanti id = 0
+metodo = GET
+percorso = /fisso/indirizzo
+dopo il ? = 
+avvio = fatto
+pubblico = https://sito.example:8443 (https://sito.example:8443)
+

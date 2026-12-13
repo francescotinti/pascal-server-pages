@@ -1,0 +1,12 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+id = [5]
+altro = []
+quanti id = 1
+  1: [5]
+metodo = GET
+percorso = /prodotto.psp
+dopo il ? = id=5
+avvio = fatto
+pubblico = https://sito.example:8443 (https://sito.example:8443)
+

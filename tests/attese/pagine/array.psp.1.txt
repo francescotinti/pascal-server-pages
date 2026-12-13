@@ -1,0 +1,15 @@
+stato: 200
+content-type: text/html; charset=utf-8
+
+<pre>
+vuoto = 0 -1
+quadrati = 0 1 4 9 16
+accorciato = 2 1
+nomi = primo,secondo,[]
+Caffè = 1.2 x 2
+Tè &lt;verde&gt; = 2.5 x 1
+Cornetto = 1.5 x 3
+totale = 9.4
+copia = Altro Caffè
+
+</pre>

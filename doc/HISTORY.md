@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-13 — Blaise e PasBuild diventano il progetto; Free Pascal sul ramo `fpc` (tappa 0 di 3)
+
+Scelta dell'utente: PasBuild come strumento di build e di test e Blaise come compilatore di tutti i progetti;
+la versione per Free Pascal si isola e si tocca solo per correggere difetti. Deciso: ramo `fpc` (tag
+`fpc-ultima` sull'ultimo commit comune, `afc27fe`), l'officina resta come unica bottega, `confronta.sh`
+prova contro risposte registrate.
+
+- `blaise/confronta.sh` ora avvia un server solo e pretende le risposte di `tests/attese` (198 file: pagine,
+  file caricati, immagini ridotte, scambi, registro, avvio, posta, oggetti, scheletro, relay, PostgreSQL, MariaDB,
+  MySQL, regole). `REGISTRA=1` le riscrive: poi si guarda `git diff tests/attese`.
+- Le attese sono state registrate dai programmi Free Pascal (`PSPD`, `NEGOZIO`, `SCHELETRO`, `REGOLE` puntati
+  alla build di Free Pascal) e subito dopo il server Blaise le ha rispettate tutte: è il confronto di prima,
+  fermato in un file.
+- Tolto dal confronto: lo scambio della bottega fra i due programmi (resta la prova dell'officina), le sessioni
+  scritte da una versione e rilette dall'altra, la ricompilazione di `tests/riferimento` con `fpc`, lo scarto fra
+  i punti delle immagini ridotte (restano nome, tipo e misure).
+- Controllato che nessuna attesa dipenda dal giorno: le scadenze dei cookie diventano «quando», le pagine di prova
+  non stampano la data di oggi.
+
 ## 2026-12-13 — I driver delle basi di dati escono in una libreria: basedb
 
 - Deciso dall'utente: i driver di `blaise/` in un progetto PasBuild a sé, accanto al repository

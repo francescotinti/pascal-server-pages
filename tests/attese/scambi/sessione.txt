@@ -1,0 +1,93 @@
+--- sessione.psp  stato: 200
+
+visite = []
+identificativo = 0
+durata = 20
+
+--- sessione.psp?azione=conta  stato: 200
+PSPSESSIONID=…; Path=/; HttpOnly; SameSite=Lax
+
+visite = [1]
+identificativo = 32
+durata = 20
+
+--- sessione.psp?azione=conta  stato: 200
+
+visite = [2]
+identificativo = 32
+durata = 20
+
+--- sessione.psp?azione=semina  stato: 200
+
+visite = [2]
+identificativo = 32
+durata = 20
+
+--- sessione.psp?azione=tipi  stato: 200
+
+visite = [2]
+identificativo = 32
+durata = 20
+5|2.5|True|False|tè & <b>|
+assegnati = 6 5 7.5
+convertiti = 43 5 2.5
+6|7.5|43|4242|10|-5|1|2|tè & <b>!|x
+True|True|True|True|False|False|True|False|True
+vero non falso vuoto 9 42 tè &amp; &lt;b&gt; 5 12345 cinque 6
+
+--- sessione-errore.psp?caso=intero  stato: 500
+<pre>sessione-errore.psp(9,5): errore di esecuzione
+--- sessione-errore.psp?caso=somma  stato: 500
+<pre>sessione-errore.psp(11,5): errore di esecuzione
+--- sessione-errore.psp?caso=vuoto  stato: 500
+<pre>sessione-errore.psp(13,5): errore di esecuzione
+--- sessione-errore.psp?caso=booleano  stato: 500
+<pre>sessione-errore.psp(16,5): errore di esecuzione
+--- sessione-errore.psp?caso=confronto  stato: 500
+<pre>sessione-errore.psp(20,5): errore di esecuzione
+--- sessione-errore.psp?caso=nessuno  stato: 200
+
+nessun errore
+--- sessione.psp?azione=rinnova  stato: 200
+PSPSESSIONID=…; Path=/; HttpOnly; SameSite=Lax
+
+visite = [2]
+identificativo = 32
+durata = 20
+
+--- sessione.psp?azione=durata  stato: 200
+
+visite = [2]
+identificativo = 32
+durata = 5
+
+--- sessione.psp?azione=conta  stato: 200
+
+visite = [3]
+identificativo = 32
+durata = 5
+
+--- sessione.psp?azione=esci  stato: 200
+
+visite = []
+identificativo = 0
+durata = 20
+
+--- sessione.psp  stato: 200
+
+visite = []
+identificativo = 0
+durata = 20
+
+--- sessione.psp?azione=rinnova  stato: 200
+
+visite = []
+identificativo = 0
+durata = 20
+
+--- sessione.psp [2 opzioni] stato: 200
+
+visite = []
+identificativo = 0
+durata = 20
+

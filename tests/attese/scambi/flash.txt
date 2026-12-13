@@ -1,0 +1,33 @@
+--- flash.psp  stato: 200
+
+esito = []
+nota = []
+manca = []
+ancora = []
+sessione = 0
+
+--- flash.psp?lascia=fatto+due+volte  stato: 200
+PSPSESSIONID=…; Path=/; HttpOnly; SameSite=Lax
+
+esito = []
+nota = []
+manca = []
+ancora = []
+sessione = 32
+
+--- flash.psp  stato: 200
+
+esito = [fatto due volte]
+nota = [a=b & c]
+manca = []
+ancora = [fatto due volte]
+sessione = 32
+
+--- flash.psp  stato: 200
+
+esito = []
+nota = []
+manca = []
+ancora = []
+sessione = 32
+

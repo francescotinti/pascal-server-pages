@@ -1,0 +1,9 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+Commit senza transazione: ERRORE
+Rollback senza transazione: ERRORE
+due volte: ERRORE
+nullo rifiutato
+sbagli: 4 righe, somma 36
+

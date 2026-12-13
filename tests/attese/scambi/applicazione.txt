@@ -1,0 +1,18 @@
+--- applicazione.psp  stato: 200
+
+visite = 1
+2|prova|[]
+sessione = 0
+
+--- applicazione.psp  stato: 200
+
+visite = 2
+3|prova|[]
+sessione = 0
+
+--- applicazione.psp  stato: 200
+
+visite = 3
+4|prova|[]
+sessione = 0
+

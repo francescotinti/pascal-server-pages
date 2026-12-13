@@ -1,0 +1,10 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1
+1: campo [foto] nome [animata.webp] tipo [application/octet-stream] byte 536 sicuro [animata.webp] vero [image/webp] misure 0x0
+   salvato come [animata.webp]: si
+campi: testo [] quanti 0 allegato [] vuoto [] query []
+fuori indice: ERRORE
+indice zero: ERRORE
+

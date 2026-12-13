@@ -1,0 +1,21 @@
+stato: 200
+content-type: text/html; charset=utf-8
+
+<pre>
+lunghezza = 19
+copy = Server|Pages||
+pos = 8 0 1
+maiuscole = PASCAL SERVER PAGES pascal server pages
+trim = [in mezzo]
+carattere = PSs
+cambiato = pascal Server Pages
+char = Z 90 AB
+numeri = 43 7 -15
+speciali = a'b	cA
+setlength = abc
+confronti = giusti
+html = &lt;b&gt; &amp; &quot;virgolette&quot; &#39;apici&#39;
+
+Fuori dal codice: è, à, €, 日本.
+una stringa 12 True False
+</pre>

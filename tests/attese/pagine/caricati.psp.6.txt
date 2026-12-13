@@ -1,0 +1,10 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1
+1: campo [foto] nome [trasparente.png] tipo [image/png] byte 1187 sicuro [trasparente.png] vero [image/png] misure 400x300
+   salvato come [trasparente.png]: si
+campi: testo [] quanti 0 allegato [] vuoto [] query []
+fuori indice: ERRORE
+indice zero: ERRORE
+

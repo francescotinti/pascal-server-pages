@@ -1,0 +1,22 @@
+stato: 200
+content-type: text/html; charset=utf-8
+
+<pre>
+12345 54321
+somma = 25
+repeat = 321
+fattoriale = 3628800
+pari = giusto
+scambia = 2 1
+case = uno pochi molti troppi
+exit = 7 -1
+
+ramo vero
+
+  riga 1
+
+  riga 2
+
+  riga 3
+
+</pre>

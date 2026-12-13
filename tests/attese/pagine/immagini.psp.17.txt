@@ -1,0 +1,21 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1 riquadro 100x100
+tronca-r.jpg: no
+tronca-t.jpg: no
+tronca-r.png: no
+tronca-t.png: no
+tronca-r.jpg: no
+originale: si
+tronca-d.jpeg: no
+tronca-e.png: no
+tronca-d.jpeg: no
+tronca-m.jpg: no
+gif: ERRORE
+fuori: ERRORE
+zero: ERRORE
+enorme: ERRORE
+origine fuori: ERRORE
+indice: ERRORE
+

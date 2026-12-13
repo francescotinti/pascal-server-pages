@@ -1,0 +1,20 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+dentro la transazione: 1
+dopo Rollback: 0
+dopo Commit: 3, ultimo id 4
+doppione rifiutato
+dopo il doppione: 3
+errore nella transazione
+transazione guasta
+dopo l'annullamento: 3
+tabella che non esiste: errore
+testo per un intero: errore
+parametro che non c'è: errore
+nullo in una colonna obbligatoria: errore
+la base risponde ancora: 3
+2: RIGA 1 20
+3: RIGA 2 30
+4: RIGA 3 40
+somma=40 due=abab testo=73
+

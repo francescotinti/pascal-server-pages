@@ -1,0 +1,70 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+create: 0
+insert: 1 id 1
+insert: 1 id 2
+insert: 1
+riga1 id: Field=[1] Int=[1] Float=[1]
+riga1 testo: Field=[Zoë <b>] Int=ERRORE Float=ERRORE
+riga1 intero: Field=[42] Int=[42] Float=[42]
+riga1 reale: Field=[2.5] Int=[2] Float=[2.5]
+riga1 numerico: Field=[7] Int=[7] Float=[7]
+riga1 booleano: Field=[True] Int=[1] Float=ERRORE
+riga1 quando: Field=[9-12-26 08:30:00] Int=ERRORE Float=[46365.3541666667]
+riga1 giorno: Field=[9-12-26] Int=ERRORE Float=[46365]
+riga1 senza: Field=[libero] Int=ERRORE Float=ERRORE
+riga1 grande: Field=[5000000000] Int=[705032704] Float=[5000000000]
+riga1 breve: Field=[abc] Int=ERRORE Float=ERRORE
+riga1 prezzo: Field=[12.5] Int=[12] Float=[12.5]
+riga1 dato: Field=[xyz] Int=ERRORE Float=ERRORE
+riga2 id: Field=[2] Int=[2] Float=[2]
+riga2 testo: Field=[12abc] Int=ERRORE Float=ERRORE
+riga2 intero: Field=[17] Int=[17] Float=[17]
+riga2 reale: Field=[3] Int=[3] Float=[3]
+riga2 numerico: Field=[1] Int=[1] Float=[1]
+riga2 booleano: Field=[] Int=[0] Float=ERRORE NULL
+riga2 quando: Field=[] Int=ERRORE Float=[0] NULL
+riga2 giorno: Field=[] Int=ERRORE Float=[0] NULL
+riga2 senza: Field=[9] Int=[9] Float=[9]
+riga2 grande: Field=[] Int=[0] Float=[0] NULL
+riga2 breve: Field=[] Int=ERRORE Float=ERRORE NULL
+riga2 prezzo: Field=[] Int=[0] Float=[0] NULL
+riga2 dato: Field=[] Int=ERRORE Float=ERRORE NULL
+riga3 testo: Field=[] Int=ERRORE Float=ERRORE NULL
+riga3 intero: Field=[] Int=[0] Float=[0] NULL
+riga3 reale: Field=[] Int=[0] Float=[0] NULL
+espressioni quanti: Field=[3] Int=[3] Float=[3]
+espressioni somma: Field=[59] Int=[59] Float=[59]
+espressioni media: Field=[29.5] Int=[30] Float=[29.5]
+espressioni massimo: Field=[Zoë <b>] Int=ERRORE Float=ERRORE
+espressioni terzo: Field=[0.333333333333333] Int=[0] Float=[0.333333333333333]
+espressioni intera: Field=[2] Int=[2] Float=[2]
+espressioni due: Field=[2] Int=[2] Float=[2]
+espressioni enorme: Field=[1E20] Int=ERRORE Float=[1E20]
+espressioni somma_reali: Field=[0.3] Int=[0] Float=[0.3]
+espressioni parametro: Field=[] Int=ERRORE Float=ERRORE NULL
+espressioni lunga: Field=[7] Int=[7] Float=[7]
+maiuscole Nome: Field=[Zoë <b>] Int=ERRORE Float=ERRORE
+maiuscole Con Spazio: Field=[42] Int=[42] Float=[42]
+colonna assente: ERRORE
+altro caso: Zoë <b>
+FieldName 0: ERRORE
+dopo la fine: [Zoë <b>] EOF=1
+Next oltre la fine: va
+vuota: nessuna riga
+campo senza righe: []
+update: 3
+Execute su select: 3
+EOF su update: ERRORE
+dopo EOF su update: 2
+parametro non dato: nessuna riga
+parametro ripetuto: 2
+parametro altro caso: 2
+sintassi: Prepare va
+sintassi: ERRORE a Param
+sintassi: ERRORE a EOF
+due istruzioni: 1
+base ignota: ERRORE a Prepare
+nome maiuscolo: 1
+

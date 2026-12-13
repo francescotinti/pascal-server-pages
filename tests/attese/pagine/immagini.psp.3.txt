@@ -1,0 +1,21 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1 riquadro 100x300
+girata100-r.jpg: si [image/jpeg] 100x150
+girata100-t.jpg: si [image/jpeg] 100x300
+girata100-r.png: si [image/png] 100x150
+girata100-t.png: si [image/png] 100x300
+girata100-r.jpg: no
+originale: si
+girata100-d.jpeg: si [image/jpeg] 51x77
+girata100-e.png: si [image/png] 300x100
+girata100-d.jpeg: no
+girata100-m.jpg: no
+gif: ERRORE
+fuori: ERRORE
+zero: ERRORE
+enorme: ERRORE
+origine fuori: ERRORE
+indice: ERRORE
+

@@ -1,0 +1,79 @@
+--- oggetti.psp  stato: 200
+pezzi 0 righe 0
+totale 0.00 EUR
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=aggiungi&articolo=pane&quanti=3  stato: 200
+PSPSESSIONID=…; Path=/; HttpOnly; SameSite=Lax
+pezzi 3 righe 1
+1: 3 x pane a 2.50 = 7.50
+totale 7.50 EUR
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=aggiungi&articolo=caff%C3%A8&quanti=2  stato: 200
+pezzi 5 righe 2
+1: 3 x pane a 2.50 = 7.50
+2: 2 x caffè a 4.90 = 9.80
+totale 17.30 EUR
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=aggiungi&articolo=pane  stato: 200
+pezzi 6 righe 2
+1: 4 x pane a 2.50 = 10.00
+2: 2 x caffè a 4.90 = 9.80
+totale 19.80 EUR
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=modulo [4 opzioni] stato: 200
+dal modulo: si
+pezzi 10 righe 3
+1: 4 x pane a 2.50 = 10.00
+2: 2 x caffè a 4.90 = 9.80
+3: 4 x latte a 1.20 = 4.80
+totale 24.60 EUR
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=modulo [2 opzioni] stato: 200
+dal modulo: no
+pezzi 10 righe 3
+1: 4 x pane a 2.50 = 10.00
+2: 2 x caffè a 4.90 = 9.80
+3: 4 x latte a 1.20 = 4.80
+totale 24.60 EUR
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=presi  stato: 200
+quantità: ERRORE
+articolo: ERRORE
+riga: ERRORE
+pezzi 10 righe 3
+1: 4 x pane a 2.50 = 10.00
+2: 2 x caffè a 4.90 = 9.80
+3: 4 x latte a 1.20 = 4.80
+totale 24.60 EUR
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=prezzo&articolo=pane  stato: 200
+pezzi 10 righe 3
+1: 4 x pane a 3.00 = 12.00
+2: 2 x caffè a 4.90 = 9.80
+3: 4 x latte a 1.20 = 4.80
+totale 26.60 EUR
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=valuta&valore=CHF  stato: 200
+pezzi 10 righe 3
+1: 4 x pane a 3.00 = 12.00
+2: 2 x caffè a 4.90 = 9.80
+3: 4 x latte a 1.20 = 4.80
+totale 26.60 CHF
+latte 1.2 c'è True; manca 0 c'è False
+--- errore-oggetto.psp  stato: 500
+<pre>errore-oggetto.psp(2,4): errore di esecuzione
+--- oggetti.psp  stato: 200
+pezzi 10 righe 3
+1: 4 x pane a 3.00 = 12.00
+2: 2 x caffè a 4.90 = 9.80
+3: 4 x latte a 1.20 = 4.80
+totale 26.60 CHF
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp?azione=svuota  stato: 200
+pezzi 0 righe 0
+totale 0.00 CHF
+latte 1.2 c'è True; manca 0 c'è False
+--- oggetti.psp  stato: 200
+pezzi 0 righe 0
+totale 0.00 CHF
+latte 1.2 c'è True; manca 0 c'è False

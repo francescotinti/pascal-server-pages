@@ -1,0 +1,21 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+file: 1 riquadro 150x150
+trasparente150-r.jpg: si [image/jpeg] 150x113
+trasparente150-t.jpg: si [image/jpeg] 150x150
+trasparente150-r.png: si [image/png] 150x113
+trasparente150-t.png: si [image/png] 150x150
+trasparente150-r.jpg: no
+originale: si
+trasparente150-d.jpeg: si [image/jpeg] 76x57
+trasparente150-e.png: si [image/png] 150x150
+trasparente150-d.jpeg: no
+trasparente150-m.jpg: no
+gif: ERRORE
+fuori: ERRORE
+zero: ERRORE
+enorme: ERRORE
+origine fuori: ERRORE
+indice: ERRORE
+

@@ -1,0 +1,79 @@
+--- token.psp  stato: 200
+PSPCSRF=…; Path=/; HttpOnly; SameSite=Lax
+
+lunghezza = 40
+offerto = 0
+esito = rifiutato
+sessione = 0
+
+token senza sessione: 40 caratteri
+--- token.psp [2 opzioni] stato: 200
+
+lunghezza = 40
+offerto = 40
+esito = buono
+sessione = 0
+
+--- token.psp [2 opzioni] stato: 200
+
+lunghezza = 40
+offerto = 40
+esito = rifiutato
+sessione = 0
+
+--- token.psp [2 opzioni] stato: 200
+
+lunghezza = 40
+offerto = 0
+esito = rifiutato
+sessione = 0
+
+token della sessione: 32 caratteri
+--- token.psp [2 opzioni] stato: 200
+
+lunghezza = 32
+offerto = 32
+esito = buono
+sessione = 32
+
+--- token.psp [2 opzioni] stato: 200
+
+lunghezza = 32
+offerto = 40
+esito = buono
+sessione = 32
+
+--- token.psp [2 opzioni] stato: 200
+
+lunghezza = 32
+offerto = 32
+esito = rifiutato
+sessione = 32
+
+--- sessione.psp?azione=rinnova  stato: 200
+PSPSESSIONID=…; Path=/; HttpOnly; SameSite=Lax
+
+visite = []
+identificativo = 32
+durata = 20
+
+--- token.psp [2 opzioni] stato: 200
+
+lunghezza = 32
+offerto = 32
+esito = buono
+sessione = 32
+
+--- sessione.psp?azione=esci  stato: 200
+
+visite = []
+identificativo = 0
+durata = 20
+
+--- token.psp [2 opzioni] stato: 200
+
+lunghezza = 40
+offerto = 32
+esito = rifiutato
+sessione = 0
+

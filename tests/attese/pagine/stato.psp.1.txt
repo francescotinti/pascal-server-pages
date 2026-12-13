@@ -1,0 +1,4 @@
+stato: 418
+content-type: text/html; charset=utf-8
+
+teiera 418 Sono una teiera
