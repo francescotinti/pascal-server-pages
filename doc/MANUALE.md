@@ -18,15 +18,11 @@ Chi conosce le ASP classiche ritrova gli stessi oggetti (`Request`, `Response`, 
 - `<%= x %>` accetta stringhe, numeri e booleani e li scrive **così come sono**.
 - Dentro un blocco `<% %>` si scrive nella pagina con `Write(x)` o `Response.Write(x)`.
 
-## Tipi propri: record sì, classi no
+## Tipi propri: record
 
-(Sul server per Blaise le classi ci sono: vedi il paragrafo successivo. Qui vale la versione per Free Pascal.)
-
-In una pagina **non si possono dichiarare classi né interfacce** (è un limite dell'interprete: `type T = class`
-dà un errore di compilazione), e non si possono creare oggetti: gli unici oggetti sono quelli che il server
-mette a disposizione (`Request`, `Response`, … e quelli che chi gestisce il server ha aggiunto: classi
-scritte in Free Pascal, vedi `OGGETTI.md`). Per dare una forma ai dati si usano i record, con funzioni
-e procedure che li ricevono:
+Oltre agli oggetti che il server mette a disposizione (`Request`, `Response`, … e quelli che chi gestisce il
+server ha aggiunto: classi compilate nel programma, vedi `OGGETTI.md`), una pagina dà una forma ai suoi dati
+con i record, con funzioni e procedure che li ricevono, oppure con le classi (paragrafo successivo):
 
 ```
 <%!
@@ -41,10 +37,9 @@ e procedure che li ricevono:
 
 Tipi e funzioni usati da più pagine si mettono in un file `.inc` e si includono.
 
-## Classi nella pagina (solo sul server per Blaise)
+## Classi nella pagina
 
-Il server per Blaise ha un interprete suo, e lì una pagina può dichiarare classi e creare oggetti. La stessa
-pagina sul server per Free Pascal dà un errore di compilazione: un sito che usa le classi gira solo su Blaise.
+Una pagina può dichiarare classi e creare oggetti.
 
 ```
 <%!
@@ -92,8 +87,8 @@ pagina sul server per Free Pascal dà un errore di compilazione: un sito che usa
   nulla; i distruttori non ci sono. Una pagina può creare al più un milione di oggetti.
 - Un oggetto della pagina **si può mettere in `Session` e in `Application`** e ritrovare in un'altra pagina
   (vedi sotto, «Oggetti da una pagina all'altra»). Agli altri oggetti del server non si passa.
-- Le classi compilate nel programma (modelli, oggetti del sito, ciò che un controller dà alla vista) restano
-  quelle di prima; una classe della pagina non può prenderne il nome.
+- Le classi compilate nel programma (modelli, oggetti del sito, ciò che un controller dà alla vista) sono
+  un'altra cosa (`OGGETTI.md`); una classe della pagina non può prenderne il nome.
 - **Non ci sono**: metodi di classe, interfacce, overload, proprietà con indice.
 
 **Oggetti da una pagina all'altra.** Un oggetto si assegna a `Session` (del visitatore) o ad `Application`
@@ -189,7 +184,7 @@ base ha dichiarato `virtual`.
   non ci sono.
 - `TNuova = class(TBase);` dichiara una classe uguale alla base, con un altro nome.
 
-Un sito intero che usa le classi nelle viste è `blaise/examples/officina`: in `src/views/before.psp` i campi dei
+Un sito intero che usa le classi nelle viste è `examples/bottega`: in `views/before.psp` i campi dei
 moduli sono una classe `TCampo` con due classi che la estendono, e ogni vista scrive
 `TCampoTesto.Create('nome', 'Nome', 'text').Scrivi`. Lì la scheda di un prodotto mostra anche i «Visti di
 recente»: un oggetto `TVisti` tenuto in `Session`, come spiegato sopra.
@@ -279,7 +274,6 @@ Un parametro che manca vale `''`.
 | `Response.Redirect('altra.psp')` | manda il browser altrove e termina la pagina |
 | `Response.RedirectPermanent('/nuovo')` | lo stesso, ma per sempre (301): vedi «Indirizzi fatti col nome» |
 | `Response.Finish` | termina la pagina inviando ciò che è stato scritto (in ASP: `Response.End`) |
-| `Response.Flush` | manda subito al browser ciò che è stato scritto finora; la pagina continua |
 | `Response.Clear` | butta via ciò che è stato scritto finora |
 | `Response.Status := '404 Not Found'` | codice di stato |
 | `Response.ContentType := 'text/plain; charset=utf-8'` | tipo di contenuto |
@@ -462,7 +456,7 @@ Tre cose da sapere:
 
 - Con PostgreSQL e MySQL la connessione resta aperta e serve altre pagine: non lasciarci impostazioni
   (`SET …`) o tabelle temporanee contando che spariscano.
-- Una query che dura più del tempo massimo della pagina viene interrotta (su MySQL di Oracle solo le
+- Un'istruzione che dura più di 5 secondi viene interrotta (su MySQL di Oracle solo le
   `select`): la pagina riceve un errore e, se era in una transazione, nulla resta scritto.
 
 - **`DB.Prepare` chiude l'istruzione precedente.** Per interrogare o scrivere la base mentre si scorrono le
@@ -648,18 +642,17 @@ Senza questo controllo una pagina di un altro sito può far inviare il form al b
 
 `Session.CsrfToken` non apre una sessione: a chi non ne ha una dà un token legato a un cookie (`PSPCSRF`),
 che non occupa memoria sul server. Un modulo può quindi stare in una pagina pubblica visitata da chiunque.
-Tre cose da sapere: il token va chiesto prima di `Response.Flush` (serve un cookie); dopo un riavvio del
+Due cose da sapere: dopo un riavvio del
 server i moduli aperti da chi non aveva una sessione vanno ricaricati; un modulo mostrato prima che la
 sessione nascesse resta valido anche dopo.
 
 ## Funzioni disponibili
 
-- **Stringhe:** `Length`, `Copy`, `Pos`, `Delete`, `Insert`, `Trim`, `UpperCase`, `LowerCase`, `StringOfChar`,
-  `Replicate`.
+- **Stringhe:** `Length`, `Copy`, `Pos`, `Delete`, `Insert`, `Trim`, `UpperCase`, `LowerCase`, `Chr`, `Ord`.
 - **Testo UTF-8:** `Utf8Length(s)` e `Utf8Copy(s, da, quanti)` contano i caratteri; `Length` e `Copy` contano
   i byte (`Length('caffè')` dà 6).
 - **Numeri:** `IntToStr`, `StrToInt`, `StrToIntDef`, `StrToFloat`, `FloatToStr`, `FormatFloat('0.00', x)`,
-  `Round`, `Trunc`, `Int`, `Abs`, `Sqrt`, `Sin`, `Cos`, `Pi`.
+  `Round`, `Trunc`, `Abs`, `Inc`, `Dec`.
 - **Numeri da mostrare:** `FormatNumber(x, decimali, sepDecimali, sepMigliaia)`:
   `FormatNumber(1234.5, 2, ',', '.')` dà `1.234,50`. Per gli importi tenuti in centesimi
   `FormatMoney(centesimi, ',', '.')`: `FormatMoney(123450, ',', '.')` dà `1.234,50` (non usare
@@ -689,48 +682,39 @@ sessione nascesse resta valido anche dopo.
 - **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella), `IsDigits(s)`,
   `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`),
   `IsDate('yyyy-mm-dd', s)` (anno, mese o giorno a zero non sono una data; con un formato parziale come `'mm-yy'` controlla solo che il
-  testo abbia quella forma, non che il mese esista). Attenzione: **`StrToInt` di un testo che non è un numero vale −1 senza dare
-  errore** (sul server Blaise è un errore): un campo numerico si controlla con `IsDigits` o `StrToIntDef`.
+  testo abbia quella forma, non che il mese esista). Attenzione: **`StrToInt` di un testo che non è un numero è un errore
+  della pagina**: un campo numerico si controlla con `IsDigits` o `StrToIntDef`.
 - **Date:** `Now`, `Date` (un giorno vale 1.0, quindi `Now + 7` è fra una settimana),
   `FormatDateTime('yyyy-mm-dd hh:nn', d)`, `ParseDateTime('yyyy-mm-dd', s)`. Nel formato, `/` e `:` sono
   sostituiti dai separatori del sistema: per averli alla lettera vanno fra virgolette (`'dd"/"mm"/"yyyy'`).
-- **Array e insiemi:** `SetLength`, `Low`, `High`, `Include`, `Exclude`.
+- **Array:** `array of` con `SetLength`, `Low`, `High`. Gli array di lunghezza fissa e gli insiemi non ci sono.
 - `FormatFloat` e `FloatToStr` usano sempre il punto (`FormatFloat('0.00', 2.5)` dà `2.50`): per la virgola
   ci sono `FormatNumber` e `FormatMoney`.
 - Una variabile locale non può chiamarsi come una funzione della pagina («Duplicate identifier»).
-- **Eccezioni:** `try … except … end`, `try … finally … end`, `RaiseException`, `ExceptionToString`.
+- **Eccezioni:** `try … except … end`, `try … finally … end`. Non ci sono `raise` né `on E: … do`: le istruzioni si
+  scrivono subito dopo `except`.
+- **Non ci sono** nemmeno `with`, le costanti dichiarate dentro una procedura e una sezione `type` dentro una procedura.
 
 Non esistono, e non si possono chiamare: funzioni per file, processi o rete. Uno script vede solo ciò che è
 elencato in questo manuale.
 
-## Mandare la pagina a pezzi
+## La pagina arriva tutta insieme
 
-Di norma la pagina arriva al browser tutta insieme, quando è finita. Se una parte richiede tempo, si può
-mandare subito l'inizio:
-
-```
-<h1>Rapporto</h1><p>Sto calcolando…</p>
-<% Response.Flush; %>
-<% … il lavoro lungo … %>
-```
-
-Dopo il primo `Response.Flush` le intestazioni sono già dal browser: `Response.Status`, `ContentType`,
-`AddHeader`, i cookie, `Redirect`, `Clear`, `SendFile` danno errore, e così la prima scrittura in una
-`Session` non ancora aperta (le serve un cookie). Quindi: controlli, redirect e sessione **prima**, `Flush`
-dopo. Se la pagina fallisce dopo un `Flush`, il visitatore vede la pagina troncata invece di un errore.
-Esempio: `www/prove/a-pezzi.psp`.
+La pagina arriva al browser quando è finita. `Response.Flush` (mandare subito l'inizio) non c'è: chiamarla è
+un errore della pagina.
 
 ## Limiti
 
-Ogni pagina ha un tempo massimo (5 secondi), una memoria massima (64 MB) e un output massimo (16 MB). Chi li
-supera viene fermato e il visitatore riceve un errore 500; un `try … except` nella pagina non lo evita. Una
-sessione contiene al più 64 KB; `Application` 1 MB in tutto.
+Ogni pagina può eseguire al più venti milioni di istruzioni, con al più 200 chiamate una dentro l'altra, e
+scrivere al più 8 MB. Chi supera un limite viene fermato e il visitatore riceve un errore 500; un
+`try … except` nella pagina non lo evita. Non c'è un tetto al tempo né alla memoria di una pagina; un'istruzione
+SQL è interrotta dopo 5 secondi. Una sessione contiene al più 64 KB; `Application` 1 MB in tutto.
 
 ## Quando qualcosa va storto
 
 Avviando il server con `--dev`, l'errore compare nel browser con file, riga e colonna:
 
-    saluto.psp(12,7): errore di compilazione: Unknown identifier 'Nmoe'
+    saluto.psp(12,7): errore di compilazione: identificatore sconosciuto: nmoe
 
 Senza `--dev` il visitatore vede un 500 generico e il dettaglio va nel registro del server.
 
@@ -742,11 +726,11 @@ Senza `--dev` il visitatore vede un 500 generico e il dettaglio va nel registro 
 | `Session("x") = "v"` | `Session['x'] := 'v'` |
 | `Application("x")` | `Application['x']` |
 | `Response.End` | `Response.Finish` |
-| `Response.Flush` | `Response.Flush` |
+| `Response.Flush` | non disponibile: la pagina arriva tutta insieme |
 | `Response.Cookies("n") = "v"` | `Response.Cookies['n'] := 'v'` |
 | `<% If x Then %>…<% End If %>` | `<% if x then begin %>…<% end; %>` |
-| valori di ogni tipo in `Session` | stringhe, interi, reali, booleani |
+| valori di ogni tipo in `Session` | stringhe, interi, reali, booleani, oggetti delle classi della pagina |
 | `global.asa`, `Application_OnStart` | `global.psp` nella radice |
 | `ADODB.Connection`, `Recordset` | oggetto `DB`, solo con parametri |
 | `Server.CreateObject`, `Server.MapPath`, accesso ai file | non disponibili |
-| `Class … End Class` (VBScript 5) | non disponibile: record e funzioni |
+| `Class … End Class` (VBScript 5) | `type T = class … end`, vedi «Classi nella pagina» |

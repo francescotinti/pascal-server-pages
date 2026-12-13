@@ -1,6 +1,7 @@
-{ Le regole del sito con ingressi fissati: lo stesso programma di tests/riferimento/bottega_regole.pas
-  (versione per Free Pascal), nel dialetto di Blaise. blaise/confronta.sh li compila tutti e due e
-  vuole la stessa uscita, riga per riga. Un caso nuovo va aggiunto uguale in tutti e due. }
+{ Le regole del sito con ingressi fissati (prezzi, carrello, numeri, pagine). È il «test» del modulo:
+  PasBuild lo compila come TestRunner; confronta.sh ne pretende l'uscita registrata in
+  tests/attese/regole.txt, nata dallo stesso programma della versione per Free Pascal (ramo fpc).
+  Dopo un caso nuovo: REGISTRA=1 ./confronta.sh, e si guarda la differenza. }
 program regole;
 
 uses

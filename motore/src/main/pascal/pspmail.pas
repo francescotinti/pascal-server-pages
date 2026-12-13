@@ -7,7 +7,7 @@
   rete interna). Messaggio e dialogo sono quelli della versione per Free Pascal (src/pspmail.pas).
 
   Il relay si raggiunge con un socket di libc e i suoi tempi massimi (SO_RCVTIMEO, SO_SNDTIMEO):
-  quelli della libreria di Blaise fanno cadere il programma (blaise/README.md). Finché il relay
+  quelli della libreria di Blaise fanno cadere il programma (doc/TECNICO.md). Finché il relay
   non risponde resta fermo il thread che esegue la richiesta, al più PspMailTimeoutMs per passo,
   come nella versione per Free Pascal: le altre richieste proseguono sugli altri thread.
 

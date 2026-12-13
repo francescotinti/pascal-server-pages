@@ -1,9 +1,8 @@
-{ La bottega: la bottega (examples/bottega) copiata per intero, solo per Blaise. Controller
-  compilati e viste («Model 2») come là, ma le viste e la radice sono sue (src/views e www)
-  perché usano le classi dichiarate nelle pagine, che la versione per Free Pascal non ha.
+{ La bottega: un sito completo con controller compilati e viste («Model 2»): negozio e area
+  riservata. Le viste (views/) usano le classi dichiarate nelle pagine.
 
-      blaise/examples/bottega/build.sh
-      blaise/examples/bottega/avvia.sh 8094 --dev }
+      ./build.sh compile -m bottega
+      examples/bottega/avvia.sh 8091 --dev }
 program bottega;
 
 uses

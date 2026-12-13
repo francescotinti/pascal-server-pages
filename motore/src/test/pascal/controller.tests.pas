@@ -446,14 +446,14 @@ begin
   if Source.Text = '' then
     Source.Text := PspReadFile('../src/test/pascal/testcontrollers.pas');
   if Source.Text = '' then
-    Source.Text := PspReadFile('blaise/src/test/pascal/testcontrollers.pas');
+    Source.Text := PspReadFile('motore/src/test/pascal/testcontrollers.pas');
   AssertTrue('testcontrollers.pas non si legge', Source.Text <> '');
   Sources.Add(Source);
   AssertTrue(PspGenerateBeans(Sources, 'testactionsgen', Output, Problem));
   AssertEquals('', Problem);
   AssertTrue('testactionsgen.pas va rifatta col generatore', (Output = PspReadFile('src/test/pascal/testactionsgen.pas'))
     or (Output = PspReadFile('../src/test/pascal/testactionsgen.pas'))
-    or (Output = PspReadFile('blaise/src/test/pascal/testactionsgen.pas')));
+    or (Output = PspReadFile('motore/src/test/pascal/testactionsgen.pas')));
   { ciò che in un controller non può essere un'azione si scopre qui, compilando il sito }
   Sources := TList<TPspBeanSource>.Create();
   Source := TPspBeanSource.Create();
@@ -779,7 +779,7 @@ begin
   if Result = '' then
     Result := PspReadFile('../src/main/pascal/' + Name);
   if Result = '' then
-    Result := PspReadFile('blaise/src/main/pascal/' + Name);
+    Result := PspReadFile('motore/src/main/pascal/' + Name);
   AssertTrue('src/main/pascal/' + Name + ' non si legge', Result <> '');
 end;
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Primo passo per portare un'unità di examples/bottega (Free Pascal) nel dialetto di Blaise.
+"""Primo passo per portare un'unità scritta per Free Pascal (per esempio dal ramo fpc) nel dialetto di Blaise.
 
-    blaise/tools/traduci.py examples/bottega/src/dao/RecuperoDao.pas blaise/examples/bottega/src/dao/recuperodao.pas
+    tools/traduci.py /percorso/fpc/RecuperoDao.pas examples/bottega/src/main/pascal/dao/recuperodao.pas
 
 Fa solo la parte ripetitiva: nome dell'unità e delle unità del sito in minuscolo, commento
 d'apertura prima di «unit», Integer -> Int, out -> var, Db -> Db(), parentesi alle chiamate senza
@@ -24,7 +24,7 @@ Resta a mano, e il compilatore NON lo segnala sempre:
   che non vuole; un metodo proprio chiamato come istruzione (MostraElenco;) le vuole e non le riceve;
 - graffe dentro un commento (un indirizzo con parametri) lo chiudono: -> parentesi tonde;
 - i modelli: via le interfacce con M+, published resta; vanno dati al generatore.
-Poi: blaise/examples/bottega/build.sh, e blaise/confronta.sh per vedere se le risposte sono uguali."""
+Poi: ./build.sh compile -m MODULO, e ./confronta.sh per vedere se le risposte sono quelle di sempre."""
 import re, sys, os
 if len(sys.argv) != 3:
     sys.exit(__doc__)

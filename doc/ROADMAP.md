@@ -1,12 +1,16 @@
 # Roadmap
 
-Dal prototipo attuale a un server di pagine Pascal utilizzabile in produzione. Le fasi sono in ordine di
+Dal prototipo a un server di pagine Pascal utilizzabile in produzione. Le fasi sono in ordine di
 priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto · 🔜 prossimo · ⬜ da fare.
 
+Dal 2026-12-13 il progetto è la versione per Blaise, compilata con PasBuild; quella per Free Pascal, con cui
+è nato, sta sul ramo `fpc`. Le fasi da 0 a 5 raccontano il cammino fatto su Free Pascal: ciò che elencano c'è
+anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
+
 ## Fase 0 — Fattibilità ✅
-- ✅ Pascal Script compila e gira con FPC 3.2.3 su Linux x86-64 (con una patch di 3 righe).
+- ✅ Pascal Script compila e gira con FPC 3.2.3 su Linux x86-64 (con una patch di 3 righe). (ramo `fpc`)
 - ✅ Nessuna perdita di memoria su esecuzioni ripetute.
-- ✅ Server fcl-web minimo.
+- ✅ Server fcl-web minimo. (ramo `fpc`)
 
 ## Fase 1 — Nucleo ✅
 - ✅ Traduttore `.psp` → un solo script, con mappa delle posizioni.
@@ -26,7 +30,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ `Session.Regenerate`.
 - ✅ Riga e colonna anche negli errori di limite.
 - ✅ Compilazione concorrente provata: lock globale spento.
-- ✅ Allocatore della libc (`cmem`) al posto del gestore di memoria di FPC.
+- ✅ Allocatore della libc (`cmem`) al posto del gestore di memoria di FPC. (ramo `fpc`)
 - ✅ `heaptrc` sull'intero server: 0 blocchi non liberati. Carico di 30 minuti (36,6 milioni di richieste):
   superato, dopo aver corretto la memoria trattenuta dalla libc.
 - ✅ Carico di due ore (118 milioni di richieste, memoria ferma a 33 MB). ⬜ Ripeterlo più a lungo sul
@@ -38,7 +42,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Inclusione di una pagina in un'altra (`<!--#include file="…"-->` e `virtual`), con posizioni degli errori corrette
   attraverso i file e invalidazione della cache quando cambia un file incluso.
 - ✅ `Response.Finish` (il `Response.End` di ASP), `Response.Expires`.
-- ✅ `Response.Flush` (con `pspd`; con `pspfcgi` non fa nulla). ⬜ `Response.Buffer`.
+- ⬜ `Response.Flush` (c'era nella versione per Free Pascal, ramo `fpc`; qui la pagina arriva tutta insieme). ⬜ `Response.Buffer`.
 - ✅ Cookie con scadenza e `HttpOnly`: `Response.SetCookie`. ⬜ Percorso e dominio.
 - ✅ `Server.URLDecode`. ⬜ `Server.MapPath` (serve solo quando ci sarà accesso ai file, fase 5).
 - ✅ `Application['n']`: valori condivisi fra tutte le richieste, con `Lock`/`Unlock` e tetto di 1 MB.
@@ -51,8 +55,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 
 ## Fase 4 — Servire un sito vero
 - ✅ File statici con elenco esplicito di tipi MIME, `Last-Modified`/304, niente file nascosti.
-- ✅ Dietro nginx: `pspd` con proxy HTTP (consigliato) e `pspfcgi` con FastCGI (una richiesta alla volta).
-  Esempi in `deploy/`. ⬜ Apache.
+- ✅ Dietro nginx: `pspd` con proxy HTTP; esempi in `deploy/`. (`pspfcgi`, FastCGI: ramo `fpc`.) ⬜ Apache.
 - ✅ File di configurazione `.ini` (`--config`).
 - ✅ Pagine d'errore del sito: `404.psp`, `500.psp`.
 - ✅ Upload di file (`multipart/form-data`): `Request.SaveFile` in una cartella fuori dalla radice
@@ -72,19 +75,15 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ⬜ Chiamate HTTP in uscita verso un elenco di host ammessi (da valutare se serve).
 
 ## Fase 6 — Distribuzione e strumenti
-- ✅ Repository git (GitHub, pubblico dal 2026-12-08; licenza ancora da scegliere) e riga di attribuzione a Pascal Script nel `README.md`.
-- ⏸ Licenza del progetto: rinviata. Il progetto resta riservato (decisione dell'utente, 2026-12-07); se ne
-  riparla quando si vorrà rendere pubblico il repository.
+- ✅ Repository git (GitHub, pubblico dal 2026-12-08), licenza MIT.
 - ✅ Sorgente di Pascal Script: clone al commit `20c4c18` con patch (copia di Lazarus come riferimento).
-- ⬜ Seguire le pull request #313 e #324 di `remobjects/pascalscript`. La #324 è stata provata (39 test
-  verdi, `Extended` e gestori di eventi corretti): quando entra, aggiornare il commit fissato e togliere la
-  patch.
-- ✅ Build riproducibile (`./build.sh --fetch`, `pascalscript.version`) e integrazione continua (GitHub
-  Actions).
+- ⬜ (ramo `fpc`) Seguire le pull request #313 e #324 di `remobjects/pascalscript`: quando entrano,
+  aggiornare il commit fissato e togliere la patch.
+- ✅ Build riproducibile (`./build.sh`, strumenti alle versioni di `toolchain.version`) e integrazione continua
+  (GitHub Actions).
 - ✅ Manuale per chi scrive pagine: `doc/MANUALE.md`.
 - ✅ Oggetti Pascal del sito nelle pagine con una riga (`pspbean`, `doc/OGGETTI.md`, `examples/negozio`).
-- ✅ Oggetti del sito: accesso a richiesta e basi di dati, `PspRunFcgiServer`, oggetti che restituiscono
-  oggetti (`AddClass`).
+- ✅ Oggetti del sito: accesso a richiesta e basi di dati, oggetti che restituiscono oggetti (`AddClass`).
 - ✅ Primo sito vero: `examples/emporio`, negozio completo dal catalogo all'ordine, con prova automatica
   (`prova.sh`, anche in integrazione continua).
 - ✅ Token dei moduli senza sessione sul server (cookie `PSPCSRF` più firma).
@@ -98,7 +97,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   `Get`/`Post` nel controller con 405 per il resto, token dei moduli obbligatorio nei POST; bottega
   riordinata in `models/`, `dao/`, `controllers/`, `views/`, una classe per file (le query solo nei DAO).
 - ✅ Da Spring MVC, il resto (tabella di confronto in `OGGETTI.md`): intercettori (`TPspInterceptor`),
-  moduli con validazione (`TPspForm`), valori «flash», risposte JSON (`pspjson`, sopra `fpjson`), gestione
+  moduli con validazione (`TPspForm`), valori «flash», risposte JSON (`pspjson`), gestione
   comune delle eccezioni (`OnError`).
 - ✅ Da Spring DAO: `TPspDao` con mappatura riga → oggetto (`MapRow`), transazioni (`InTransaction`),
   eccezioni uniformi (`EPspDataError`, `EPspDuplicateKey`).
@@ -116,7 +115,7 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Ritaglio al centro (`SaveImageCropped`) e misure rifatte da un file già salvato (`Server.ResizeUpload`):
   la bottega tiene l'originale e rifà miniature e misure quando serve.
 - ⬜ Immagini, se servirà: punto d'interesse per il ritaglio, scrittura WebP, profili di colore,
-  HEIC/AVIF; passare a FPC 3.3 quando esce (toglie `src/fpc-webp/`, dà SHA-256 per le parole d'ordine).
+  HEIC/AVIF.
 - ✅ Bottega, catalogo dall'amministrazione: prodotti nuovi, «in vendita» al posto della cancellazione,
   categorie (creare, rinominare, riordinare, togliere se vuote), fino a otto foto per prodotto con ordine.
 - ⬜ Catalogo, il resto: offerte e caratteristiche dall'amministrazione, varianti (taglie, colori), importazione.
@@ -126,22 +125,27 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
 - ✅ Bottega: recupero della parola per posta, con `Server.RandomToken` e `Server.TokenHash` nel motore; un
   cambio di parola chiude le altre sessioni.
 - ✅ Scheletro di progetto (`examples/scheletro/`) da cui partire per un sito con controller e viste.
-- ⬜ PasBuild: provato su una copia della bottega (compila e funziona senza correzioni); da decidere se
-  offrire un `project.xml` e il motore come dipendenza.
-- 🔄 Versione per Blaise in `blaise/`, compilata e provata con PasBuild: le pagine sono eseguite da un
-  interprete scritto lì, con lo stesso risultato della versione per Free Pascal sulle pagine di
-  `tests/pagine` (`blaise/confronta.sh`), uno strato HTTP suo con moduli, cookie, sessioni, token dei moduli e `Application`, i dati su SQLite (`DB`, `TPspQuery`, `--db`), le funzioni di utilità, `global.psp`, indirizzi con parametri e posta su cartella: **l'emporio gira senza modifiche** (stesse 57 verifiche, pagine uguali byte per byte). Ci sono anche i file caricati (`--uploads`, tipo e misure delle immagini, `Response.SendFile`, riduzione delle immagini con libgd), `REMOTE_ADDR` e `--trust-proxy`, il registro delle richieste e l'arresto ordinato. Ci sono gli oggetti del sito nelle pagine (`pspbean` con un generatore al posto delle informazioni di tipo: `blaise/examples/negozio`). Ci sono controller, intercettori e viste fuori dalla radice, con `pspform`, `psptable`, `pspdao` (SQLite) e `pspjson`: **lo scheletro gira con le stesse viste** (`blaise/examples/scheletro`; il codice Pascal del sito è riscritto nel dialetto). E la **bottega intera** (`blaise/examples/bottega`: negozio e area riservata; 178 verifiche su 178 della sua `prova.sh`, 283 richieste con risposte uguali a quelle della versione Free Pascal, stesse righe nella base alla fine). Ci sono `--config`, le sessioni su file, la posta verso un relay SMTP, PostgreSQL, MySQL e MariaDB (tappa 4, chiusa). Ciò che manca rispetto alla versione per Free Pascal è in `blaise/README.md`, «Che cosa manca»; i difetti trovati sono segnalati a chi mantiene Blaise (https://github.com/graemeg/blaise/issues/280, 2026-12-09). Compilata con Blaise v0.17.0-SNAPSHOT (commit fissato in `blaise/toolchain.version`): quando esce la v0.17.0 si fissa quella e si tolgono i rimedi che non servono più.
-- 🔄 Driver delle basi di dati in una libreria a sé, `basedb` (https://github.com/francescotinti/basedb): fatta,
-  il motore la usa al commit fissato; manca il registro PasBuild (`doc/ESTRAZIONE_DB.md`).
-- ✅ Classi dichiarate nelle pagine, solo sul server per Blaise (`type T = class`: Pascal Script non le ha).
+- ✅ PasBuild per tutto il progetto (2026-12-13): aggregatore a moduli (`motore`, `pspd`, `tools/pspbeans`, i siti),
+  test e prove da lì; il motore si installa come libreria (`./build.sh install -m psp`) e un sito fuori dal
+  repository lo dichiara come dipendenza (`examples/scheletro/README.md`). ⬜ Pubblicarlo sul registro PasBuild.
+- ✅ Versione per Blaise, con un interprete suo, uno strato HTTP suo e i dati sopra `basedb`: dal 2026-12-13 è il
+  progetto (`main`). Prima di diventarlo ha dato le stesse risposte della versione per Free Pascal sulle pagine di
+  prova, sull'emporio, sullo scheletro e sulla bottega: quelle risposte sono registrate in `tests/attese` e
+  `confronta.sh` le pretende a ogni modifica. Difetti di Blaise aggirati e ciò che manca: `doc/TECNICO.md`;
+  segnalati a chi mantiene Blaise (https://github.com/graemeg/blaise/issues/280, 2026-12-09). Compilata con Blaise
+  v0.17.0-SNAPSHOT (commit fissato in `toolchain.version`): quando esce la v0.17.0 si fissa quella e si tolgono i
+  rimedi che non servono più.
+- ✅ Driver delle basi di dati in una libreria a sé, `basedb` (https://github.com/francescotinti/basedb): il
+  motore la usa al commit fissato (`doc/ESTRAZIONE_DB.md`). ⬜ Registro PasBuild.
+- ✅ Classi dichiarate nelle pagine (`type T = class`).
   Fatte le classi di base (campi, metodi, costruttori) e l'ereditarietà (`virtual`, `override`, `inherited`,
-  `is`), proprietà e visibilità, e un sito che le usa nelle viste (`blaise/examples/officina`, copia della bottega). Gli oggetti si conservano in `Session` e `Application`, serializzati.
-- ✅ Dispatcher dei controller sul modello di `DispatcherServlet`, solo su Blaise e provato nell'officina
+  `is`), proprietà e visibilità, e un sito che le usa nelle viste (`examples/bottega`). Gli oggetti si conservano in `Session` e `Application`, serializzati.
+- ✅ Dispatcher dei controller sul modello di `DispatcherServlet`, provato nella bottega
   (piano del 2026-12-12 in quattro tappe). Fatte la 1, il dispatcher è un pezzo a sé e sostituibile
   (`pspdispatch.pas`), la 2, più azioni per controller (`AddAction`), la 3, i parametri delle azioni riempiti dalla
   richiesta, e la 4, errori e 404 in un punto solo (`SetErrorHandler`). Secondo piano, tre tappe: ✅ A, pagina
   del sito anche per 405 e pagine fallite; ✅ B, un oggetto intero come argomento; ✅ C, prodotti e utenti
-  dell'area riservata dell'officina alle azioni.
+  dell'area riservata della bottega alle azioni.
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
 - ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
@@ -158,9 +162,10 @@ priorità; dentro ogni fase, le voci in ordine di esecuzione. Stato: ✅ fatto �
   (comunicato dall'utente il 2026-12-07; non verificato da questo progetto).
 
 ## Rischi noti
-- **Pascal Script su FPC a 64 bit** ha parti deboli (`Extended`, `array of const`, array dinamici come
-  risultato, gestori di eventi): ogni nuova funzione esposta allo script va provata con un test.
-- **Il ramo principale di Pascal Script** si è rotto per FPC due volte nel 2026: va fissato un commit.
+- **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira
+  difetti del compilatore e della sua libreria (`doc/TECNICO.md`). Ogni funzione nuova esposta alle pagine va
+  provata con un test; a ogni release i rimedi vanno riprovati.
+- **Il server non chiude le connessioni ferme** (i tempi massimi di Blaise cadono): davanti va sempre un proxy.
 - **`<%= %>` non codifica**: l'XSS dipende dalla disciplina di chi scrive le pagine.
 - **Tutto in un processo**: un difetto dell'interprete che corrompe la memoria abbatte l'intero server.
   Più processi ridurrebbero il danno, ma sessioni e `Application` stanno nella memoria di ciascuno: servirebbe

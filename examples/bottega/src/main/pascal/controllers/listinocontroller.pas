@@ -31,7 +31,7 @@ var
 begin
   Tabella := TPspTable(Bean('Tabella'));
   Tabella.Setup('/listino', RIGHE_PER_PAGINA);
-  Tabella.Caption := 'Tutti i prodotti dell''bottega';
+  Tabella.Caption := 'Tutti i prodotti della bottega';
   Tabella.AddColumn('nome', 'Prodotto', True);
   Tabella.AddColumn('categoria', 'Categoria', True);
   Tabella.AddColumn('prezzo', 'Prezzo', True, 'numero');

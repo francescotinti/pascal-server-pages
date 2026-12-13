@@ -91,7 +91,7 @@ ok "carrello: subtotale ricalcolato dalla base" 'echo "$K" | grep -q "id=\"subto
 ok "carrello: IVA scorporata" 'echo "$K" | grep -q "95,74 €" && echo "$K" | grep -q "21,06 €"'
 ok "carrello: miniature, peso e quanto manca alla spedizione gratuita" '[ "$(echo "$K" | conta "<img src=\"foto/")" = 2 ] && echo "$K" | grep -q "Peso del pacco: 3,7 kg" && echo "$K" | grep -q "Hai diritto alla spedizione gratuita"'
 ok "carrello: contatore nella testata" 'echo "$K" | grep -q "<span id=\"pezzi\">3</span>"'
-# --- visti di recente: un oggetto di una classe delle viste, tenuto in sessione (solo su Blaise)
+# --- visti di recente: un oggetto di una classe delle viste, tenuto in sessione
 TERZO="$(echo "$H" | grep -o 'class="scheda" href="[^"]*"' | cut -d'"' -f4 | sed 's|^/||' | grep -v 'tagliere-in-ulivo\|padella-in-ferro-28-cm' | head -1)"
 visti() { sed -n '/class="visti"/,$p' | grep -o 'class="scheda" href="[^"]*"' | cut -d'"' -f4 | sed 's|^/||' | tr '\n' ' '; }
 pagina cucina/padella-in-ferro-28-cm > /dev/null; pagina cucina/tagliere-in-ulivo > /dev/null

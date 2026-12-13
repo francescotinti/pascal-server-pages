@@ -1,8 +1,12 @@
 # Prestazioni: i due siti sui due compilatori
 
+**Misure storiche, del 2026-12-09, non rifatte.** Confrontano la versione per Free Pascal, che ora sta sul ramo
+`fpc`, con quella per Blaise, l'unica rimasta su `main`. Lo script che le rifà (`tests/prestazioni.sh`) e il server
+per Free Pascal sono su quel ramo; la «bottega» misurata è quella di allora, con le viste senza classi.
+
 Le stesse pagine dell'emporio (solo pagine, «Model 1») e della bottega (controller compilati e viste,
 «Model 2») chieste al server compilato con Free Pascal e a quello compilato con Blaise. Misure del
-2026-12-09; si rifanno con `tests/prestazioni.sh` (in testa al file le opzioni).
+2026-12-09, fatte con `tests/prestazioni.sh` (ramo `fpc`; in testa al file le opzioni).
 
 ## In breve
 
@@ -20,7 +24,7 @@ Le stesse pagine dell'emporio (solo pagine, «Model 1») e della bottega (contro
 
 - Macchina: AMD Ryzen 9 7900X3D (24 processori logici), Fedora 44; cliente (`ab`) e server sulla
   stessa macchina, un server alla volta.
-- Programmi: Free Pascal 3.2.3 (`~/.cache/psp/build/main`), Blaise v0.16.2 (le misure sono di prima del passaggio alla v0.17.0-SNAPSHOT: non rifatte). Opzioni predefinite, senza
+- Programmi: Free Pascal 3.2.3 (il `pspd` del ramo `fpc`), Blaise v0.16.2 (le misure sono di prima del passaggio alla v0.17.0-SNAPSHOT: non rifatte). Opzioni predefinite, senza
   `--dev` (pagine compilate una volta), `--quiet`; base SQLite nuova per ogni prova, col contenuto
   d'esempio che il sito crea da sé.
 - Pagine, tutte di sola lettura: pagina iniziale, due schede prodotto, carrello (vuoto). 16 connessioni
@@ -89,7 +93,7 @@ Richieste al secondo per pagina: media delle fette, e la fetta più lenta e la p
 oscilla di mezzo megabyte secondo la pagina in corso, e a parità di pagina sale piano: sulla pagina
 iniziale da 25,80 a 26,02 MB (emporio) e da 27,08 a 27,17 MB (bottega) in 15 minuti, cioè meno di un
 decimo di byte a richiesta. È la stessa salita lenta coi thread predefiniti già vista con PostgreSQL e
-MySQL (`blaise/README.md`): quindici minuti non bastano a dire se si ferma.
+MySQL (`doc/STATO.md`): quindici minuti non bastano a dire se si ferma.
 
 ## Che cosa queste misure non dicono
 
@@ -105,4 +109,4 @@ MySQL (`blaise/README.md`): quindici minuti non bastano a dire se si ferma.
   Blaise è scritto da noi, ma non è dimostrata.
 - **Una macchina sola, una prova sola per server**: differenze di pochi punti percentuali non sono
   significative.
-- PostgreSQL e MySQL: una pagina sola con una select, misurata in `blaise/README.md`.
+- PostgreSQL e MySQL: una pagina sola con una select, misurata in `doc/STATO.md`.

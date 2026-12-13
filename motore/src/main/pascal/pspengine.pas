@@ -1,10 +1,9 @@
-{ Il motore delle pagine per la versione Blaise: traduce la pagina (psptranslate), la fa leggere
+{ Il motore delle pagine: traduce la pagina (psptranslate), la fa leggere
   all'interprete (pspscript), tiene il risultato in cache finché nessuno dei file coinvolti
   cambia, e la esegue con gli oggetti Request, Response e Server della richiesta.
 
-  Di questi oggetti c'è per ora una parte (elenco in blaise/README.md): un membro che la
-  versione per Free Pascal ha e questa non ancora dà un errore che lo dice chiaramente.
-  Session, Application e DB non ci sono ancora. }
+  Un membro che la versione per Free Pascal (ramo fpc) aveva e questa non ha dà un errore che lo
+  dice chiaramente (elenco in doc/TECNICO.md). }
 unit pspengine;
 
 interface

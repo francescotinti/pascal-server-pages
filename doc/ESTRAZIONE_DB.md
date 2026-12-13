@@ -1,7 +1,7 @@
 # La libreria di accesso ai dati: basedb
 
-Aggiornato il 2026-12-13. I driver di `blaise/src/main/pascal` (SQLite, PostgreSQL, MySQL/MariaDB) sono usciti
-dal progetto delle pagine: stanno in **`basedb`**, un progetto PasBuild a sé con un repository suo,
+Aggiornato il 2026-12-13. I driver delle basi di dati (SQLite, PostgreSQL, MySQL/MariaDB) non stanno nel motore
+(`motore/src/main/pascal`): stanno in **`basedb`**, un progetto PasBuild a sé con un repository suo,
 https://github.com/francescotinti/basedb (pubblico dal 2026-12-13; in locale `/home/francesco/IdeaProjects/basedb`).
 Non è ancora sul registro PasBuild.
 
@@ -29,21 +29,19 @@ d'ordine da `PSP_DB_<NOME>_PASSWORD`, i messaggi `DB.…`. `psplock.pas` è `TDb
 
 ## Come si collega
 
-- `blaise/project.xml` dichiara la dipendenza `basedb` `0.1.0-SNAPSHOT`.
-- `blaise/toolchain.version` fissa il commit (`BASEDB_COMMIT`); `blaise/toolchain.sh` lo clona in
+- Il `project.xml` di ogni modulo (`motore`, `pspd`, `tools/pspbeans`, i siti di `examples/`) dichiara la dipendenza
+  `basedb` `0.1.0-SNAPSHOT`.
+- `toolchain.version` fissa il commit (`BASEDB_COMMIT`); `toolchain.sh` lo clona in
   `~/.cache/psp/basedb` e installa la libreria nel deposito locale di PasBuild (`~/.pasbuild/repository`).
   Per lavorare sulla libreria: `BASEDB_SRC=/home/francesco/IdeaProjects/basedb` davanti ai comandi di build;
   finito, push della libreria e `BASEDB_COMMIT` nuovo qui, nello stesso commit che ne ha bisogno.
-- I `build.sh` dei siti (`negozio`, `scheletro`, `bottega`, `officina`) chiamano il compilatore direttamente:
-  aggiungono `--unit-path "$BASEDB"`.
 
 ## Scelte da ricordare
 
 - **Tempo massimo su SQLite**: nella libreria riparte a ogni istruzione (`DeadlinePerStatement`, vero); il
-  motore lo mette a falso, così per le pagine si conta dal primo uso della base nella pagina, come prima e come
-  nella versione Free Pascal. Passare al conteggio per istruzione nelle pagine è una decisione dell'utente.
+  motore lo mette a falso, così per le pagine si conta dal primo uso della base nella pagina, come prima. Passare al conteggio per istruzione nelle pagine è una decisione dell'utente.
 - **Lingua**: nella libreria commenti, documenti e messaggi d'errore sono in inglese. Le pagine vedono i testi
-  italiani di sempre, uguali alla versione Free Pascal, perché li ricompone `pspdb.pas`: gli indirizzi sbagliati
+  italiani di sempre (quelli che `confronta.sh` pretende), perché li ricompone `pspdb.pas`: gli indirizzi sbagliati
   da `EDbAddress` (`Problem`, `Detail`), la libreria client che manca da `EDbLibrary`, «(stato SQL …)» e
   «(errore MySQL …)» con `PspDbText`. Chi legge lo stato o il numero da un messaggio visto dalle pagine usa
   `PspDbSqlState` e `PspDbMysqlCode` (così fa `pspdao`). Un messaggio nuovo della libreria che una pagina può
@@ -67,4 +65,4 @@ d'ordine da `PSP_DB_<NOME>_PASSWORD`, i messaggi `DB.…`. `psplock.pas` è `TDb
 
 - La libreria: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`,
   `BASEDB_TEST_MYSQL8` impostate: attesi 26 test (senza, i server non sono provati).
-- Il motore: `blaise/build.sh` (200 test), `blaise/prova.sh`, `blaise/confronta.sh` con `PSP_TEST_*` impostate.
+- Il motore: `./build.sh` (200 test), `./prova.sh`, `./confronta.sh` con `PSP_TEST_*` impostate.

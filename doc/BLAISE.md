@@ -1,15 +1,17 @@
 # Scrivere per Blaise e migrare da Free Pascal
 
 Regole operative, ricavate portando questo progetto (20 000 righe) da Free Pascal a
-[Blaise](https://github.com/graemeg/blaise) v0.16.2 e poi alla v0.17.0-SNAPSHOT fissata ora (`blaise/toolchain.version`).
-A ogni aggiornamento vanno riprovate (`blaise/segnalazione/` ha i programmi). Lo stato della versione Blaise è in `blaise/README.md`; i difetti con i programmi
-che li riproducono in `blaise/segnalazione/`.
+[Blaise](https://github.com/graemeg/blaise) v0.16.2 e poi alla v0.17.0-SNAPSHOT fissata ora (`toolchain.version`).
+A ogni aggiornamento vanno riprovate (`segnalazione/` ha i programmi). Lo stato del progetto è in `doc/STATO.md`; i difetti con i programmi
+che li riproducono in `segnalazione/`. La versione per Free Pascal da cui si è partiti sta sul ramo `fpc`.
 
 ## 1. Strumenti
 
-- Versioni fissate in `blaise/toolchain.version`; `blaise/toolchain.sh` le prepara sotto `~/.cache/psp`.
-- Build e test con PasBuild: `blaise/build.sh` (test), `blaise/build.sh compile` (solo il programma).
-  Disposizione obbligata: `project.xml`, `src/main/pascal/`, `src/test/pascal/`, prodotti in `target/`.
+- Versioni fissate in `toolchain.version` (Blaise, PasBuild, la libreria `basedb`); `./toolchain.sh` le prepara sotto `~/.cache/psp`.
+- Build e test con PasBuild, dalla radice: `./build.sh` (test di tutti i moduli), `./build.sh compile` (solo i programmi),
+  `./build.sh compile -m pspd` (un modulo con le sue dipendenze). Il `project.xml` della radice è l'aggregatore; i moduli
+  sono `motore/` (la libreria `psp`), `pspd/`, `tools/pspbeans/` e i siti di `examples/`.
+  Disposizione obbligata di un modulo: `project.xml`, `src/main/pascal/`, `src/test/pascal/`, prodotti in `target/`.
 - Un programma solo, fuori dal progetto:
   `~/.cache/psp/blaise/src/compiler/target/blaise --source X.pas --output X --unit-path CARTELLA`.
 - Solo Linux x86-64.
@@ -59,7 +61,7 @@ Sono le più costose: il programma compila e fa un'altra cosa.
    stringa va riletto. È l'errore più frequente.
 2. **`Format('%.2d')`**: dalla v0.17.0-SNAPSHOT mette gli zeri come Free Pascal (prima no, in silenzio).
 3. **`StrToIntDef` ha altre regole** (Free Pascal accetta uno spazio davanti; `$1F` e `0x1f` ora li accetta anche Blaise): dove
-   due versioni devono rispondere uguale serve una funzione propria.
+   la risposta dev'essere quella della versione di partenza serve una funzione propria (`PspParseInteger` in `pspscript.pas`).
 4. **Un'enumerazione con nomi `vt…`** è nascosta dalle costanti di sistema, senza errore.
 5. **ARC e riferimenti circolari**: due oggetti che si tengono a vicenda non si liberano mai. Si
    scioglie a mano (`ReleaseHost` in `pspengine.pas`).
@@ -98,7 +100,7 @@ dichiarato (`SpawnFiber` con la misura).
   Caricarla all'avvio, quando c'è un thread solo.
 - Una libreria collegata direttamente (SQLite, libgd, TurboJPEG) vuole il pacchetto di sviluppo per
   compilare e `LIBRARY_PATH` con `/usr/lib64`: altrimenti nel programma finisce il nome senza versione
-  (`libsqlite3.so`) e su una macchina normale non parte. `blaise/build.sh` lo controlla.
+  (`libsqlite3.so`) e su una macchina normale non parte. `build.sh` lo controlla.
 - Testo verso il C: `Pointer(Testo)` se basta leggerlo subito, altrimenti una copia con `malloc` che
   finisce con uno zero (`ToC`), liberata dopo la chiamata. Testo dal C: `BytesToString(P, strlen(P))`.
 - Strutture del C: memoria presa con `malloc`, campi scritti e letti con `memcpy` alle loro posizioni,
@@ -108,17 +110,19 @@ dichiarato (`SpawnFiber` con la misura).
 
 ## 6. Migrare un'unità da Free Pascal
 
-1. **Parte ripetitiva**: `blaise/tools/traduci.py ORIGINE.pas DESTINAZIONE.pas` (tipi, parentesi,
+1. **Parte ripetitiva**: `tools/traduci.py ORIGINE.pas DESTINAZIONE.pas` (tipi, parentesi,
    `Copy(X, 1, N)`, `out`, `try/finally` con soli `Free`). Non sovrascrive una destinazione che esiste.
    L'elenco di ciò che lascia a mano è in testa al file.
 2. **A mano, in quest'ordine**: indici e `Pos` (sezione 3); contenitori
    (`TStringList`, `TObjectList`); distruttori da togliere; ciò che è nella tabella della sezione 4;
    stato condiviso fra richieste dietro un `TPspLock` creato all'avvio.
 3. **Compila**, correggi; il compilatore trova le parentesi mancanti e i tipi, non gli indici.
-4. **Confronta il comportamento, non il codice**: stessa richiesta ai due programmi, stessa risposta
-   (`blaise/confronta.sh` per le pagine; `tests/riferimento` per l'uscita di moduli e tabelle). È
-   l'unico controllo che trova gli errori della sezione 3. Prima, la porta dev'essere libera
-   (`ss -ltn`): un server vecchio rimasto acceso risponde al posto del nuovo.
+4. **Confronta il comportamento, non il codice**: stessa richiesta al programma di partenza e a quello
+   nuovo, stessa risposta. Qui le risposte della versione Free Pascal sono registrate: `./confronta.sh`
+   le pretende dal server per le pagine (`tests/attese`), e i test del motore pretendono l'uscita di
+   moduli e tabelle di `tests/riferimento/tabella-modulo.txt`. È l'unico controllo che trova gli errori
+   della sezione 3. Prima, la porta dev'essere libera (`ss -ltn`): un server vecchio rimasto acceso
+   risponde al posto del nuovo.
 5. **Memoria**: un ciclo di qualche centinaio di migliaia di richieste o chiamate, a due lunghezze
    diverse, misurato **da fuori** con `/usr/bin/time -f %M` o `VmRSS` del processo giusto (`$!` su una
    riga sua). Da dentro `/proc/self/status` si legge vuoto. Se cresce: dividere (driver da solo,
@@ -126,17 +130,15 @@ dichiarato (`SpawnFiber` con la misura).
 6. **Carico**: `ab` con più connessioni insieme e i thread predefiniti; cadute e blocchi escono lì.
 
 Ciò che in Free Pascal passava per le informazioni di tipo (`published`, RTTI) qui passa per un
-generatore di codice (`blaise/tools/pspbeans`, `pspbeangen.pas`): si rigenera quando cambia la classe.
+generatore di codice (`tools/pspbeans`, `motore/src/main/pascal/pspbeangen.pas`): `build.sh` rigenera a ogni build.
 
-## 7. Tenere due versioni allineate
+## 7. Dopo la migrazione
 
-- Una modifica a un'unità portata si ripete nell'altra versione (`src/` ↔ `blaise/src/main/pascal`;
-  `examples/bottega/src` ↔ `blaise/examples/bottega/src`).
-- Una funzione nuova per le pagine va anche in `tests/pagine`, così il confronto la copre.
-- Eccezione voluta: le classi dichiarate nelle pagine ci sono solo su Blaise (`tests/pagine-classi`,
-  provate da `blaise/prova.sh`).
-- Eccezione voluta: il dispatcher dei controller come pezzo a sé (`pspdispatch.pas`) c'è solo su Blaise;
-  ciò che aggiunge si usa nell'officina, e la bottega resta uguale nelle due versioni.
-- Una pagina di confronto sbagliata dà 500 su tutti e due i server e sembra «uguale»: guardare il corpo.
+- Su `main` c'è una versione sola, quella per Blaise. La versione per Free Pascal sta sul ramo `fpc` (tag
+  `fpc-ultima`) e si tocca solo per correggere difetti: le due non si tengono allineate.
+- Una funzione nuova per le pagine va anche in `tests/pagine`, e la sua risposta in `tests/attese`
+  (`REGISTRA=1 ./confronta.sh`, poi si guarda la differenza), così il confronto la copre.
+- Una pagina di confronto sbagliata dà 500 e, registrata così, sembra giusta: guardare il corpo prima di
+  registrare.
 - Una differenza trovata dal confronto non è per forza di Blaise: tre volte era un difetto della
   versione Free Pascal (ora di sessione, `:n::tipo`, `int unsigned` con FPC 3.2.2).

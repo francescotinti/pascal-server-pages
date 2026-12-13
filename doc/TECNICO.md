@@ -1,0 +1,714 @@
+# Pascal Server Pages — riferimento tecnico
+
+Stato attuale del progetto: da aprire quando serve un dettaglio, non a ogni sessione. Che cosa è successo e
+perché è in `HISTORY.md`; le fonti in `FONTI.md`; il piano in `ROADMAP.md`; la guida per chi scrive pagine in
+`MANUALE.md`; gli oggetti del sito, i controller e il dispatcher in `OGGETTI.md`; il dialetto di Blaise in
+`BLAISE.md`; la libreria dei dati in `ESTRAZIONE_DB.md`; le misure di velocità in `PRESTAZIONI.md`.
+
+Pagine web dinamiche: HTML con blocchi di Pascal (`<% … %>`) eseguiti sul server, come le vecchie ASP. Il
+server è scritto nel dialetto di [Blaise](https://github.com/graemeg/blaise) e compilato con
+[PasBuild](https://github.com/graemeg/PasBuild); il Pascal delle pagine lo esegue un interprete scritto qui
+(`pspscript.pas`). Repository pubblico: https://github.com/francescotinti/pascal-server-pages. Solo Linux
+x86_64, per ora.
+
+La versione per Free Pascal (interprete Pascal Script, fcl-web, SQLdb, server FastCGI) non è su `main`: sta
+sul ramo `fpc` (tag `fpc-ultima`) con la sua documentazione, e si tocca solo per correggere difetti.
+
+Progetto distinto dal plugin Active Mind Object Pascal per IntelliJ, che supporta già i file `.psp`
+(sviluppato nel suo repository): quando il formato delle pagine cambia va segnalato a chi lo mantiene (elenco
+delle novità da segnalare in `NEXT_SESSION.md`).
+
+## Struttura e comandi
+
+La radice è un aggregatore PasBuild (`project.xml` con `packaging` `pom`); ogni modulo ha la disposizione che
+PasBuild si aspetta (`project.xml`, `src/main/pascal/`, `src/test/pascal/`, `target/` per i prodotti, fuori dal
+repository).
+
+| Cartella | Che cos'è | Prodotto |
+|---|---|---|
+| `motore/` | la libreria `psp`: sorgenti in `motore/src/main/pascal`, test in `motore/src/test/pascal` (con `blaise.testing`), dati dei test in `motore/src/test/resources` | `motore/target/TestRunner` |
+| `pspd/` | il server HTTP per i siti di sole pagine (`pspd/src/main/pascal/pspd.pas`: chiama `PspRunHttpServer`) | `pspd/target/pspd` |
+| `tools/pspbeans/` | il generatore del collegamento fra le classi del sito e le pagine | `tools/pspbeans/target/pspbeans` |
+| `tools/` | `protocollo.py` (HTTP a mano, usato da `prova.sh`), `relay_finto.py` (relay SMTP finto, usato da `confronta.sh`), `traduci.py` (la parte ripetitiva del passaggio di un'unità da Free Pascal al dialetto) | |
+| `examples/emporio` | sito completo di sole pagine («Model 1»): lo esegue `pspd` | |
+| `examples/negozio` | server con un oggetto proprio (un carrello) | `examples/negozio/target/negozio` |
+| `examples/scheletro` | punto di partenza per un sito nuovo con controller e viste | `examples/scheletro/target/scheletro` |
+| `examples/bottega` | sito completo con controller compilati e viste («Model 2»), area riservata, classi nelle pagine, dispatcher e azioni | `examples/bottega/target/bottega` |
+| `www/` | sito d'esempio e di prova di `pspd` (`index.psp`, `saluto.psp` con modulo e sessione, `contatore.psp` con inclusioni e `Application`, `carica.psp` e `file.psp` per i file caricati, `messaggi.psp` con i dati, `prove/` con errori e pagine-bomba volute) | |
+| `tests/` | `pagine`, `pagine-avvio`, `pagine-pg`, `pagine-mysql`, `pagine-oggetti`, `pagine-classi` (radici di prova), `attese` (le risposte registrate), `immagini`, `riferimento/tabella-modulo.txt` (uscita attesa di modulo e tabella) | |
+| `deploy/` | `psp.ini`, `psp.service` (systemd), `nginx.conf` | |
+| `segnalazione/` | la segnalazione dei difetti di Blaise (inviata: non si tocca senza l'OK dell'utente) | |
+
+I siti con codice compilato (`negozio`, `scheletro`, `bottega`) sono moduli PasBuild: `src/main/pascal/` con
+`models/`, `dao/`, `controllers/` e `generated/`; `views/` (le viste, fuori dalla radice) e `www/` (la radice)
+accanto. Il file `generated/<sito>beans.pas` lo scrive il generatore, sta nel repository e `build.sh` lo rifà a
+ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare.
+
+Comandi, dalla radice:
+
+    ./toolchain.sh                 # Blaise, PasBuild e basedb alle versioni di toolchain.version, sotto ~/.cache/psp
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (200 tests)»
+    ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
+    ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
+    ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
+    pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
+        --uploads=$HOME/.cache/psp/uploads
+    examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (191 verifiche)
+    examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
+
+- `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `c8999ceb`),
+  PasBuild 1.11.1, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
+  (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti con il programma della release,
+  `basedb` viene clonata e installata nel deposito locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
+  locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
+  compilatore nella stessa cartella si confondono i file `.o`.
+- `build.sh` chiama `toolchain.sh`, compila il generatore `pspbeans`, rifà i file generati dei tre siti, poi
+  esegue PasBuild col goal dato (predefinito `test`). Alla fine controlla con `readelf` che `pspd`, il
+  programma dei test e la bottega non chiedano `libsqlite3.so`, `libgd.so` o `libturbojpeg.so` senza versione:
+  succede quando manca il pacchetto di sviluppo, e quel programma non partirebbe su una macchina normale.
+  Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
+  `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
+  perciò `build.sh` gli dà `LIBRARY_PATH`.
+- `prova.sh` avvia `pspd` su `www/` e controlla file statici, divieti, pagine, errori con la loro posizione,
+  limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a mano (`tools/protocollo.py`); poi le
+  classi nelle pagine (`tests/pagine-classi`), il negozio su `tests/pagine-oggetti`, la prova della bottega e
+  l'acquisto di prova dell'emporio.
+- `confronta.sh` avvia il server su `tests/pagine` e sulle altre radici di prova e pretende da ogni richiesta
+  ciò che è registrato in `tests/attese`: stato, intestazioni che contano e corpo, byte per byte; di una pagina
+  che fallisce, stato, file, riga, colonna e tipo dell'errore. Un 500 è accettato solo dalle pagine
+  `errore-*` e da `cookie-rifiutato.psp`. Le attese sono nate dalle risposte della versione per Free Pascal.
+  `REGISTRA=1` le riscrive con ciò che il server risponde ora (poi si guarda `git diff tests/attese`);
+  `TIENI=1` lascia la cartella di lavoro. Con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` prova anche
+  `tests/pagine-pg` e `tests/pagine-mysql` sui tre server. Controlla da sé che la porta sia libera.
+- Integrazione continua (`.github/workflows/build.yml`): un solo job su Ubuntu con contenitori PostgreSQL 17,
+  MariaDB 11 e MySQL 8.4: `toolchain.sh`, `build.sh test`, controllo che i file generati siano quelli del
+  repository (`git diff --exit-code`), `prova.sh`, `confronta.sh`.
+
+## Le unità del motore
+
+Tutte in `motore/src/main/pascal`.
+
+| Unità | Che cosa fa |
+|---|---|
+| `psptranslate.pas` | pagina `.psp` → un solo testo Pascal; inclusioni; mappa riga/colonna dello script → pagina |
+| `pspscript.pas` | l'interprete del Pascal delle pagine |
+| `pspengine.pas` | il motore: inclusioni dentro la radice, `before.psp`, cache, oggetti delle pagine (`Request`, `Response`, `Server`, `Session`, `Application`, `DB`), indirizzi con parametri, errori riportati alla pagina |
+| `pspdb.pas` | i dati per le pagine sopra la libreria `basedb`: basi definite all'avvio, `DB` e le istruzioni di `DB.Query` |
+| `pspsession.pas` | sessioni in memoria e su file, token dei moduli, valori di `Application` |
+| `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema |
+| `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni, arresto |
+| `pspserver.pas` | il gestore delle richieste: file statici, pagine, controller, `404.psp` e `500.psp` del sito, dettaglio degli errori con `--dev`, registro |
+| `pspconfig.pas` | opzioni della riga di comando e file di configurazione |
+| `pspdmain.pas` | il corpo del server come procedura (`PspRunHttpServer`): lo chiamano `pspd` e i programmi dei siti con oggetti propri |
+| `psppaths.pas` | percorso chiesto → file da servire, con i divieti; `PspReadFile` |
+| `pspformat.pas` | date come numeri reali, `FormatDateTime`, `ParseDateTime` |
+| `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` (provati su 3 000 numeri generati da Free Pascal: `motore/src/test/resources/numeri.txt`) |
+| `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` |
+| `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
+| `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
+| `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | tipo di un file dalla firma e misure di un'immagine dall'intestazione; collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate |
+| `psppassword.pas` | impronte delle parole d'ordine, token monouso |
+| `pspratelimit.pas` | limite ai tentativi per chiave |
+| `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine, controller (`TPspController`), intercettori; il generatore del collegamento (programma `tools/pspbeans`) |
+| `pspdispatch.pas` | il dispatcher dei controller (`TPspDispatcher`, sostituibile con `PspSetDispatcher`): trova il controller dell'indirizzo e lo esegue con gli intercettori; sceglie fra le azioni di un controller (`AddAction`: metodo HTTP e indirizzo → un metodo `published`, 405 con `Allow` se il metodo manca); chiama la classe degli errori del sito (`SetErrorHandler`) per i 404, i 405, le eccezioni dei controller e le pagine fallite; un'azione può ricevere un oggetto intero riempito dalla richiesta (classi `TPspRequestData`). Descritto in `OGGETTI.md`, «Il dispatcher» |
+| `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` | per i siti con controller: modulo con validazione, tabella ordinabile a pagine, base dei DAO, JSON |
+| `pspstdbeans.pas` | **generata** da `pspform.pas` e `psptable.pas`: se cambiano si rifà (il comando è nel test `TheStandardBindingIsCurrent`) |
+
+Se cambia `pspbeangen.pas` si rifanno `motore/src/test/pascal/testbeansgen.pas` e `testactionsgen.pas` (i comandi
+sono nei test). Modulo e tabella sono provati contro `tests/riferimento/tabella-modulo.txt`.
+
+## Opzioni del server
+
+Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`).
+
+| Opzione | Significato |
+|---|---|
+| `--root=CARTELLA` | la radice del sito; obbligatoria |
+| `--port=N` | porta su 127.0.0.1 (predefinita 8080) |
+| `--dev` | mostra al client il dettaglio degli errori delle pagine; mai in produzione |
+| `--quiet` | niente righe d'avvio |
+| `--config=FILE` | file `.ini`: sezione `[psp]` con le stesse voci senza i trattini (`dev = 1` accende, `dev = 0` no), sezione `[db]` con una riga `nome = file o indirizzo` per base; una riga che comincia con `;` è un commento; la riga di comando prevale. Esempio in `deploy/psp.ini` |
+| `--sessions=FILE` | sessioni salvate ogni 30 secondi e all'arresto, rilette all'avvio (un file rovinato non impedisce l'avvio: si parte senza sessioni) |
+| `--max-sessions=N` | tetto delle sessioni (predefinito 10 000; da 1 a 10 000 000) |
+| `--max-request=KB` | tetto del corpo di una richiesta (predefinito 1024; da 1 a 1 048 576): oltre, 413 |
+| `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
+| `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
+| `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
+| `--views=CARTELLA` | le viste dei controller; deve esistere e stare fuori dalla radice |
+| `--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` |
+| `--public-url=https://HOST[:PORTA]` | ciò che restituisce `Server.PublicUrl`; un valore non valido ferma l'avvio. Il motore non ricava mai l'indirizzo del sito dalla richiesta |
+| `--trust-proxy` | si fida di `X-Forwarded-For` (indirizzo del visitatore) e di `X-Forwarded-Proto` (cookie `Secure` quando il proxy dichiara `https`): solo dietro un proxy che scrive lui quelle intestazioni |
+| `--log=FILE` | registro: una riga per richiesta (ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore), aggiunta in fondo; i caratteri di controllo sono tolti |
+
+Un'opzione sconosciuta, una bandiera con un valore o un'opzione senza il suo valore fermano l'avvio («Opzione
+non riconosciuta», esito 2). `--time-limit`, `--memory-limit`, `--max-fields` e `--no-cache` (opzioni della
+versione per Free Pascal) non fermano l'avvio ma **non hanno effetto**: lo dice una riga su stderr per
+ciascuna. Una parola d'ordine nell'indirizzo di una base data sulla riga di comando è segnalata all'avvio.
+
+## Formato delle pagine
+
+- `<% istruzioni %>` — istruzioni nude; le variabili valgono per tutta la pagina.
+- `<%= espressione %>` — scrive il valore **così com'è, senza codifica**, come in ASP (decisione
+  dell'utente). Accetta stringhe, numeri, booleani.
+- `<%! dichiarazioni %>` — `var`, `type`, `const`, funzioni e procedure: finiscono prima del `begin`.
+- `<!--#include file="x.inc"-->` (relativo al file che include) e `<!--#include virtual="/x.inc"-->`
+  (relativo alla radice): il file è tradotto al posto della direttiva. Fino a 16 livelli, cicli rifiutati,
+  solo file sotto la radice, al più 1 MB ciascuno. Gli errori nominano il file incluso; se un file incluso
+  cambia, la pagina si ricompila. Una direttiva scritta male è un errore di traduzione, non testo.
+- Regole da sapere scrivendo una pagina:
+  - **tutto ciò che viene dalla richiesta va scritto con `<%= Server.HTMLEncode(x) %>`**: non c'è codifica
+    automatica (vale anche per ciò che si rilegge dalla base di dati);
+  - ogni istruzione di un blocco finisce con `;` (il traduttore non lo aggiunge);
+  - un `if`/`for` che attraversa dell'HTML vuole `begin … end`:
+    `<% if x then begin %>…<% end else begin %>…<% end; %>`;
+  - il primo `%>` chiude il blocco, anche dentro una stringa.
+
+## Oggetti disponibili nelle pagine
+
+ASP usa `("x")`, qui `('x')` per i metodi e `['x']` per le proprietà. Guida completa in `MANUALE.md`.
+
+| Oggetto | Membri |
+|---|---|
+| `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` e `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; vuoto per le altre), `Request['n']` (query string, poi form) |
+| `Response` | `Write(x)`, `Redirect(url)` e `RedirectPermanent(url)` (terminano la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP, perché `end` è parola riservata), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (un file caricato; termina la pagina), `Expires := minuti` (0 = `no-store`). `Flush` è riconosciuto ma dà l'errore «non c'è ancora in questa versione» |
+| `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (solo in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
+| `Session` | `Session['n']` in lettura e scrittura, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
+| `Application` | `Application['n']` in lettura e scrittura (anche `Contents`; 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
+| `DB` | `Prepare('base', sql)`, `Query` (tipo `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (da 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
+
+Funzioni libere dell'ospite: `Now`, `Date`, `FormatDateTime(f, d)`, `ParseDateTime(f, s)`, `IsDate`,
+`FormatFloat(f, x)`, `FormatNumber`, `FormatMoney`, `Utf8Length(s)`, `Utf8Copy(s, da, quanti)`, `UrlSlug`,
+`OnlyChars`, `IsDigits`, `IsEmail`, `RandomNumber`, `RandomToken`, `PasswordHash`, `PasswordCheck`, `Flash`,
+`SetFlash`. Un membro che un oggetto non ha dà l'errore «… non c'è ancora in questa versione», che una pagina
+può prendere con `try`.
+
+I valori di `Session` e `Application` sono valori «variante» dell'interprete (`TPspValue.Loose`): prendono il
+tipo della variabile a cui si assegnano o del parametro a cui si passano; due testi restano testi per `+` e
+per i confronti; un testo accanto a un numero dev'essere scritto come un numero (`'42' + 1` fa 43,
+`'testo' + 1` e `'' + 1` sono errori); un reale diventa intero arrotondando al pari; un booleano accanto a un
+numero vale −1 o 0.
+
+## L'interprete (`pspscript.pas`)
+
+Legge il testo prodotto dal traduttore, costruisce un albero una volta sola e lo esegue a ogni richiesta.
+L'albero compilato (`TPspCode`, `TPspNode`) sta in cache ed è condiviso fra le richieste: **in esecuzione non
+si scrive mai in un nodo**, se serve se ne crea uno nuovo. Una pagina modificata (o un suo file incluso, o
+`before.psp`) è riletta alla richiesta dopo: la cache guarda data di modifica e dimensione di ogni file da cui
+la pagina dipende.
+
+- **Capisce**: `var`, `const`, `type` (record, nomi di tipo, classi), procedure e funzioni (parametri per
+  valore, `const`, `var`; variabili locali; `Result`; `forward`; ricorsione), `if`, `while`, `repeat`,
+  `for … to/downto`, `case` (anche con intervalli), `try … except`, `try … finally`, `Exit`, `Break`,
+  `Continue`; interi a 64 bit, reali, stringhe, caratteri, booleani, `array of`, record.
+- **Funzioni predefinite**: `Write`, `IntToStr`, `StrToInt`, `StrToIntDef`, `FloatToStr`, `StrToFloat`,
+  `Length`, `Copy`, `Pos`, `Trim`, `UpperCase`, `LowerCase`, `Inc`, `Dec`, `Chr`, `Ord`, `Abs`, `Round`,
+  `Trunc`, `SetLength`, `Delete`, `Insert`, `High`, `Low`.
+- **Il Pascal che le pagine vedono** è quello classico, non il dialetto di Blaise: stringhe contate da 1,
+  `Pos` dà 0 se non trova. `and` e `or` valutano sempre tutti e due gli operandi. `StrToInt` di un testo
+  che non è un numero è un errore. `Inc(X, N)` e `Dec(X, N)` con due argomenti sono accettati; `Abs` di un
+  intero dà un intero; `div` con un reale è un errore.
+- **I controlli sui tipi avvengono eseguendo**, non leggendo: un'assegnazione col tipo sbagliato è un errore
+  d'esecuzione su quella riga, non di compilazione.
+- **Errori**: in italiano, con file, riga e colonna della pagina (o del file incluso). Errore di
+  compilazione: la posizione del nome incriminato; errore d'esecuzione: l'inizio dell'istruzione. I nomi
+  escono in minuscolo.
+- **Isolamento**: lo script non vede file, processi o rete; solo le funzioni predefinite e gli oggetti
+  registrati uno per uno (`TPspHost`).
+- **Limiti per esecuzione**: venti milioni di istruzioni, 8 MB di output, 200 chiamate una dentro l'altra,
+  annidamento di espressioni e istruzioni, un milione di oggetti. Superarli dà un «errore di limite» con
+  riga e colonna, che `except` non prende, e un 500; il server continua. Non c'è un tetto di tempo né di
+  memoria per pagina: il tetto è sulle istruzioni eseguite. Ogni pagina gira nella fibra della connessione,
+  con 4 MB di stack (riservati, non occupati).
+- **Non ci sono**: array di lunghezza fissa, insiemi, `with`, `raise`, `on E: … do`, costanti locali,
+  procedure annidate, `Variant`.
+- Un letterale reale con più di 15 cifre o un esponente oltre ±22 può differire nell'ultima cifra da ciò che
+  scriverebbe Free Pascal; `FormatNumber` di un numero enorme (`1.5e300`) scrive tutte le cifre. Di
+  `ParseDateTime` mancano i codici `t`, `c`, `ddddd` e `am/pm` (errore che lo dice).
+
+### Classi nelle pagine
+
+Una pagina può dichiarare classi (`type T = class … end`) e creare oggetti. Le pagine di prova stanno in
+`tests/pagine-classi` e le prova `prova.sh`. Come si scrivono è nel manuale (`MANUALE.md`, «Classi nella
+pagina»).
+
+- **C'è**: campi, metodi, costruttori con argomenti, `Self`, membri usati per nome dentro i metodi, `nil`,
+  `=` e `<>`, `T = class;` per due classi che si citano, oggetti in array, record, parametri e risultati;
+  `class(Base)`, `virtual`, `override`, `abstract`, `inherited` (anche da solo), `is`;
+  `private`, `protected`, `public`, `property … read … write`.
+- **Visibilità**: controllata alla compilazione (`CheckVisible`) dove si nomina il membro: `private` vale
+  per la sola classe (come `strict private` di Delphi, non per tutta l'unità), `protected` anche per chi
+  la estende. **Proprietà**: `nkProperty` tiene il nodo che legge e quello che scrive (un campo o la
+  chiamata di un metodo); la scrittura con un metodo costruisce la chiamata all'esecuzione, perché
+  l'albero è condiviso fra le richieste e non si tocca.
+- **Ereditarietà**: la classe che estende copia gli elenchi di campi e metodi della base e aggiunge i suoi
+  in coda, così le posizioni restano quelle; `override` mette la procedura nuova al posto di quella della
+  base, un metodo ridichiarato senza `override` va in coda (nasconde, non sostituisce). `inherited` è
+  `nkCallInherited`, con la procedura già scelta alla compilazione. Un tipo va bene se la classe
+  dell'oggetto è quella attesa o una che la estende (`DescendsFrom`), controllato all'esecuzione.
+- **Come è fatto**: un oggetto è un `TPspInstance` (valore `vkInstance`, tipo `tyClass`); un metodo è una
+  procedura dello script con `Self` nella casella 1, chiamata passando per l'elenco dei metodi della classe
+  dell'oggetto (`nkCallMethod`); `Classe.Create` è `nkNew`.
+- **Memoria**: l'esecuzione tiene l'elenco degli oggetti creati e a fine pagina ne svuota i campi
+  (`ReleaseInstances`): con l'ARC due oggetti che si tengono a vicenda non verrebbero mai rilasciati.
+  Misurato con `prova.sh`: 6000 richieste da mille oggetti a coppie l'una, memoria ferma (da 19 368 a
+  19 432 kB). Il tetto è un milione di oggetti per pagina.
+- **Confine con l'ospite**: un oggetto della pagina dato a un oggetto del sito è un errore d'esecuzione; una
+  classe della pagina non può avere il nome di un tipo dell'ospite.
+- **Oggetti in `Session` e `Application`**: chi li conserva lo dichiara (`TPspHostObject.AcceptsPageObjects`).
+  L'argomento è serializzato (nome della classe, poi nome e valore di ogni campo, con le lunghezze scritte;
+  array, record e oggetti dentro l'oggetto compresi) in un valore `vkSnapshot`, che `PspEncodeStored` scrive
+  col marcatore `o`; alla lettura nasce un oggetto nuovo della classe che la pagina dichiara con quel nome,
+  senza eseguire il costruttore, e i campi si riempiono per nome secondo il tipo di oggi. È una copia:
+  nessun oggetto è condiviso fra richieste. Limiti: 32 livelli (un ciclo è un errore), niente oggetti
+  dell'ospite nei campi, riferimenti condivisi duplicati; un oggetto compilato del sito che legge quella
+  chiave riceve un errore (`ForBean` in `pspengine.pas`).
+- **Non c'è**: metodi di classe, interfacce, overload, proprietà con indice, distruttori, `as` e le
+  conversioni di tipo.
+- Parole riservate in più: `class`, `constructor`, `destructor`, `inherited`, `is`.
+
+Il sito che le usa è `examples/bottega`: i pezzi di pagina che tornano più volte sono classi dichiarate in
+`examples/bottega/views/before.psp` (`TComponente` con `Scrivi` astratto; `TVetrina`; `TCampo` con
+`TCampoTesto` e `TCampoParola`; `TPassi`) e le viste scrivono
+`TCampoTesto.Create('nome', 'Nome', 'text').Scrivi`. La scheda di un prodotto mostra i «Visti di recente»: un
+oggetto `TVisti` delle viste tenuto in `Session`, senza una riga di codice compilato; si ricorda solo a chi ha
+già una sessione, perché una pagina pubblica non ne apra.
+
+## Lo strato HTTP (`psphttp.pas`)
+
+Nostro, sopra le connessioni TCP e le fibre della libreria di Blaise: una fibra per connessione, richieste
+una dopo l'altra finché il cliente chiude. La pagina gira in quella stessa fibra. Le fibre si riusano: finita
+una connessione aspettano la prossima, e se ne creano di nuove solo quando sono tutte occupate (fino a 256
+restano pronte).
+
+L'uso delle fibre è stato confrontato con l'esempio dell'autore di Blaise
+([blaise-microservice-demo](https://github.com/graemeg/blaise-microservice-demo)): lì c'è
+`THttpFiberServer` con `SpawnFiber` e `RunSchedulerMC(0)`, e fibre figlie attese con `TTaskGroup`. Qui
+restano `SpawnFiber`, `RunSchedulerMC` e le letture e scritture della libreria; al posto del resto c'è
+codice nostro, per i difetti elencati sotto. I dati condivisi (sessioni, `Application`, cache delle
+pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistema: fra `Lock` e
+`Unlock` non si fa nulla che sospenda la fibra.
+
+- HTTP/1.0 e 1.1; connessioni persistenti (in 1.0 solo se chieste); `HEAD` senza corpo; risposta in un
+  solo invio. Ogni risposta porta `X-Content-Type-Options: nosniff`.
+- Corpo con `Content-Length`, fino a `--max-request`: oltre, 413.
+- Rifiuta e chiude: riga di richiesta malformata (400), versione sconosciuta (505), indirizzo oltre
+  8 KB (414), intestazioni oltre 64 KB o più di 100 (431), nome d'intestazione con spazi o righe di
+  continuazione (400), due `Content-Length` diversi (400), `Transfer-Encoding` (501: davanti c'è un
+  proxy che manda la lunghezza). Un `%XX` sbagliato o un `%00` nel percorso dà 400.
+- Un'intestazione di risposta o un cookie con un a capo è rifiutato: una pagina non può spezzare la risposta.
+- L'indirizzo del visitatore (`REMOTE_ADDR`) è quello della connessione; con `--trust-proxy` l'ultimo
+  di `X-Forwarded-For`.
+- Ascolta solo su 127.0.0.1. **Non ha tempi massimi**: una connessione ferma resta aperta finché il
+  cliente non la chiude (il motivo è in «Difetti di Blaise»). Davanti va **sempre** un proxy con i suoi tempi
+  massimi, come nginx, anche in prova su una macchina esposta.
+
+**Arresto**: SIGTERM o SIGINT → smette di ascoltare, aspetta le richieste in corso (al più 10 secondi), salva
+le sessioni (con `--sessions`), esce con 0. Opzioni sbagliate → esito 2. Porta occupata o `global.psp`
+fallita → esito 1.
+
+**In produzione**: il programma (`pspd` o quello del sito) come servizio systemd dietro nginx con proxy HTTP
+(`deploy/`). Il tetto vero al corpo delle richieste e i tempi massimi vanno messi nel proxy.
+
+Misure (50 clienti, stessa macchina, 24 thread): file statico 80 000 richieste al secondo su connessioni
+persistenti e 25 000 con una connessione per richiesta; `www/index.psp` 80 000 e 18 000. Memoria: ferma
+(meno di 2 byte a richiesta su 100 000 richieste, in tutti i casi: file, pagine, errori, con e senza
+connessioni persistenti); con 10 000 sessioni aperte, il tetto, 33 MB. Le altre misure sono in
+`PRESTAZIONI.md`; mai misurare su un server avviato con `--dev`.
+
+## Che cosa si serve
+
+**File statici**: serviti solo se l'estensione è nell'elenco di `psppaths.pas` (css, js, mjs, json, html, htm,
+txt, xml, csv, png, jpg, jpeg, gif, webp, avif, svg, ico, woff, woff2, ttf, pdf, mp4, webm, mp3). Tutto il
+resto è 404: estensioni sconosciute (`.inc`, `.pas`, basi di dati), cartelle senza `index.psp`, e ogni
+percorso con un pezzo che comincia con `.` o con `_`. Un `.psp` non viene mai restituito come sorgente. Un
+file statico accetta solo `GET` e `HEAD` (405 con `Allow`). Uscite dalla radice (`..`, `%2e%2e`, `%2f`,
+`//`, collegamenti simbolici verso l'esterno) non passano: il percorso reale è calcolato in `psppaths.pas`
+un pezzo alla volta.
+
+**Avvio del sito**: se nella radice c'è `global.psp`, il server la esegue una volta prima di accettare
+richieste (riempire `Application`, creare tabelle, definire indirizzi). Non è raggiungibile dall'esterno. Se
+fallisce, il server non parte.
+
+**Indirizzi con parametri**: `Server.Route('/prodotto/{id}', '/prodotto.psp')`, solo durante `global.psp`
+(`TPspEngine.RenderStartup`; poi l'elenco resta fisso). Si consultano solo quando `PspResolve` non trova un
+file; il primo modello definito vince; i parametri, decodificati da `%XX`, entrano fra quelli della query
+sostituendo gli omonimi. Al più 200 indirizzi.
+
+**Controller** (`pspbean.pas`, `pspdispatch.pas`): indirizzi fissi registrati dal programma prima di avviare
+il server (`PspBeans().AddController`, `AddAction`); vengono prima delle `Server.Route`. Il controller gira
+nel contesto della richiesta e prima della vista; gli oggetti del sito sono gli stessi per controller e
+vista. `Post` è chiamato solo se il modulo porta il token giusto (403 altrimenti), a meno che
+`PostNeedsToken` dica di no. La vista scelta con `View('nome')` è `nome.psp` nella cartella di `--views`
+(inclusioni e `before.psp` relativi a quella cartella); senza vista, o dopo `Redirect`, il corpo è ciò che
+il controller ha scritto. Dettagli, azioni, argomenti legati alla richiesta e classe degli errori in
+`OGGETTI.md`.
+
+**Codice comune**: `before.psp` della radice è tradotta in testa a ogni pagina del sito (parametro `Prelude`
+del traduttore: le posizioni della pagina negli errori non cambiano), tranne `global.psp` e se stessa. Entra
+fra i file da cui la pagina dipende. Non è raggiungibile dall'esterno.
+
+**Pagine d'errore del sito**: `404.psp` e `500.psp` nella radice, se ci sono, sostituiscono le risposte
+generiche (con `--dev` il dettaglio dell'errore ha la precedenza). Ricevono la richiesta originale:
+`Request.ServerVariables('PATH_INFO')` è il percorso chiesto. Senza `--dev`: 500 generico, e il dettaglio
+solo nel registro.
+
+## Sessioni, moduli, `Application`
+
+**Sessioni**: in memoria, e su file con `--sessions=FILE` (permessi 600; senza l'opzione si perdono al
+riavvio). Scadenza 20 minuti dall'ultimo uso (`Session.Timeout` la cambia per quella sessione), create alla
+prima scrittura. Cookie `PSPSESSIONID` di 128 bit casuali, `Path=/`, `HttpOnly`, `SameSite=Lax`, e `Secure`
+quando un proxy fidato dichiara `https`. Al più 10 000 sessioni (`--max-sessions`) e 64 KB di dati ciascuna.
+
+**Moduli e CSRF**: ogni modulo che modifica qualcosa porta un campo nascosto `token` col valore di
+`Session.CsrfToken` (`<input type="hidden" name="token" value="<%= Session.CsrfToken %>">`) e la pagina che
+lo riceve controlla `Session.CheckCsrf(Request.Form('token'))`. Esempio in `www/saluto.psp`. Con una sessione
+il token è un valore casuale tenuto nella sessione; senza sessione è l'HMAC-SHA256 (segreto casuale del
+processo), tagliato a 40 cifre, del valore casuale del cookie `PSPCSRF` (`HttpOnly`, `SameSite=Lax`). Il
+confronto è a tempo costante. Il segreto non è salvato: dopo un riavvio i token senza sessione non valgono
+più.
+
+**`Application`**: valori condivisi da tutto il server, 1 MB in tutto, persi al riavvio. Una pagina che
+finisce (o viene fermata) con `Application.Lock` preso lo rilascia.
+
+**Limite ai tentativi** (`Server.RateLimit`, `RateRetryAfter`, `RateClear`; nei controller gli stessi nomi):
+un contatore per tutto il server, a finestra fissa, al più 10 000 chiavi.
+
+**Parole d'ordine** (`psppassword.pas`): PBKDF2-HMAC-SHA1, 600 000 giri, sale di 16 byte, formato
+`pbkdf2-sha1$giri$sale$impronta` (lo stesso del ramo `fpc`: le impronte sono intercambiabili); parole oltre
+1024 byte non si calcolano. Nelle pagine `PasswordHash`, `PasswordCheck`. Nella stessa unità i token monouso:
+`Server.RandomToken` (32 byte casuali dal sistema, 64 cifre esadecimali) e `Server.TokenHash` (SHA-256 in
+esadecimale, per conservarli; non per le parole d'ordine: è veloce).
+
+## File caricati e immagini
+
+Un modulo `multipart/form-data` è letto dal corpo già in memoria (il tetto è `--max-request`): niente file
+temporanei, i file restano in memoria fino alla fine della richiesta. `Response.SendFile` legge il file
+intero prima di mandarlo.
+
+- Campi e file arrivano **nell'ordine d'invio**; una parte con un nome di file è un file anche se è vuota;
+  senza nome di file è un campo.
+- Il corpo deve cominciare col confine dichiarato (`boundary=`) e avere la riga di chiusura: altrimenti 400.
+- I file si salvano con `Request.SaveFile(i, nome)` nella cartella di `--uploads`, fuori dalla radice. Nomi
+  ristretti a lettere, cifre, `.`, `-`, `_` (mai `.psp`/`.inc`, mai punto iniziale), al più 100 caratteri.
+  Il salvataggio crea il file con `O_CREAT|O_EXCL|O_NOFOLLOW` e permessi 640: un nome che c'è già, anche
+  come collegamento, dà «falso».
+- Il nome dato dal client (`FileName`) è testo dell'utente: si scrive con `HTMLEncode` e non si usa come nome
+  di file — per quello c'è `SafeFileName`.
+- `Response.SendFile(nome)` rimanda un file caricato: immagini, PDF, testo, audio e video vengono mostrati
+  (`Content-Disposition: inline`), ogni altro tipo — HTML e SVG compresi — esce come scaricamento. Il tipo è
+  scelto dall'estensione del nome.
+- Le pagine non leggono il contenuto dei file. `Server.UploadCount` e `UploadName` elencano la cartella in
+  ordine di byte (maiuscole prima), al più 10 000 nomi; `Server.DeleteUpload` cancella.
+
+**Immagini** (`pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas`): tipo dalla firma (`Request.FileKind`), misure
+dall'intestazione (`FileImageWidth`, `FileImageHeight`), riduzione e riscrittura (`Request.SaveImage`,
+`SaveImageCropped` col ritaglio al centro), e lo stesso su un file già salvato (`Server.ResizeUpload`,
+`ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`); nei controller gli stessi nomi
+senza prefisso. Legge JPEG, PNG, GIF (primo fotogramma) e WebP fermo; scrive JPEG (qualità 85) o PNG.
+L'immagine viene sempre decodificata e riscritta: i metadati non passano, l'orientamento EXIF è applicato,
+non si ingrandisce mai.
+
+- Blaise non ha codificatori JPEG o PNG: li dà **libgd**, che legge dalla memoria. Un JPEG grande lo
+  decodifica **TurboJPEG** già ridotto (a metà, un quarto, un ottavo): libgd lo aprirebbe intero, 4 byte per
+  punto.
+- Il programma chiede `libgd.so.3` e `libturbojpeg.so.0` (pacchetti `gd` e `turbojpeg` su Fedora,
+  `libgd3` e `libturbojpeg` su Debian e Ubuntu): senza, non parte.
+- Perché TurboJPEG e non libjpeg, che libgd porta già con sé: libjpeg su un file rotto chiama una
+  funzione che deve uscire con `longjmp` (da Blaise il programma cadrebbe) e la sua struttura
+  cambia da una versione all'altra; TurboJPEG dà un codice d'errore.
+- Tetti: 50 milioni di punti per un JPEG (in memoria ne entrano al più 8 milioni), 8 milioni per un JPEG
+  progressivo e per gli altri formati. Oltre: «falso».
+- Un JPEG in quadricromia (CMYK) passa solo se intero sta negli 8 milioni di punti: TurboJPEG non lo
+  converte e lo apre libgd.
+- Un JPEG troncato, che libgd aprirebbe col fondo grigio, è rifiutato; un WebP animato anche.
+- La trasparenza di libgd ha 7 bit: un PNG semitrasparente perde un bit di precisione.
+- Misure: foto da 50 milioni di punti 0,7 secondi; con quattro insieme il server arriva a 179 MB. La memoria
+  sale finché ogni thread del server ha fatto la sua prima riduzione, poi resta ferma (29 MB da 500 a 4 000
+  richieste con una foto piccola).
+
+## Posta (`pspmail.pas`)
+
+`Server.SendMail` consegna a un relay SMTP senza autenticazione né TLS (quello della macchina: nessuna parola
+d'ordine da custodire) o scrive un file `.eml` per messaggio in una cartella. Un destinatario, solo testo,
+corpo in base64 (al più 256 KB), oggetto codificato e senza caratteri di controllo (al più 200 caratteri).
+Al più 5 messaggi per pagina; nessun limite per visitatore. Il relay si raggiunge con un socket di libc e i
+suoi tempi massimi (`SO_RCVTIMEO`, `SO_SNDTIMEO`), non con `Net.Smtp` della libreria: un relay che tace ferma
+per 5 secondi al più, a ogni passo, il thread di quella richiesta; le altre proseguono. Nessuna coda propria:
+i ritentativi sono del relay.
+
+## Dati (`pspdb.pas` e la libreria `basedb`)
+
+I driver sono nella libreria **`basedb`**, un progetto PasBuild a sé
+(https://github.com/francescotinti/basedb, tutta in inglese; il commit usato è in `toolchain.version`): le
+unità `basedb.sqlite`, `basedb.postgres`, `basedb.mysql`, `basedb.driver`, più `TDbConnection` (apertura da un
+indirizzo, tempo massimo, transazioni), `TDbStatement` (parametri per nome, righe) e `TDbPool` (connessioni
+tenute da parte). Il modulo `motore` la dichiara come dipendenza. In `pspdb.pas` resta ciò che è delle
+pagine: il divieto dell'apice, l'errore di SQL consegnato quando si esegue, i tipi e i formati delle colonne,
+le 32 istruzioni, i nomi delle basi, i messaggi `DB.…`. Un messaggio nuovo della libreria che una pagina può
+vedere va tradotto in `PspDbText` (`pspdb.pas`), altrimenti esce in inglese. Che cosa sta dove è in
+`ESTRAZIONE_DB.md`.
+
+**Basi**, definite all'avvio con `--db=NOME=…` o nella sezione `[db]` del file di configurazione:
+
+- SQLite: `--db=NOME=FILE`; cartella esistente, file **fuori dalla radice** (creato se manca).
+- PostgreSQL: `--db=NOME=postgres://utente:parola@host:porta/base`.
+- MySQL e MariaDB: `--db=NOME=mysql://…` (o `mariadb://…`).
+- In coda all'indirizzo: `?socket=/percorso` (socket Unix), `?tls=require`, `?tls=verify&ca=/file`. Senza
+  `tls=` la connessione a MySQL e MariaDB non è cifrata.
+- Parola d'ordine: mai sulla riga di comando in servizio (la vede `ps`; il server avvisa) ma nel file di
+  configurazione a 600 o, omessa dall'indirizzo, in `PSP_DB_<NOME>_PASSWORD`. Non compare mai nei messaggi
+  d'errore.
+
+**Nelle pagine**: `DB.Prepare('nome', 'select … where x = :x')`, `DB.Param('x', v)`, poi `DB.Execute` oppure
+il ciclo `while not DB.EOF do … DB.Next`. **Un'istruzione con un apice è rifiutata** anche se l'apice è un
+testo fisso: i valori passano solo come parametri. Senza `BeginTransaction` ogni `Execute` è confermata
+subito; a fine pagina (anche per un errore) le istruzioni si chiudono e una transazione rimasta aperta si
+annulla. `DB.Prepare` tiene un'istruzione alla volta (una nuova chiude la precedente); `DB.Query` ne dà altre
+(al più 32 aperte per pagina) sulla stessa connessione e transazione. `DB.LastId`: `last_insert_rowid()`,
+`lastval()`, `last_insert_id()`. Assegnare a una variabile `TPspQuery` un valore che non lo è dà errore
+eseguendo.
+
+**Tempi**: attesa di 2 secondi se la base SQLite è occupata da un'altra richiesta; un'istruzione è interrotta
+dopo 5 secondi, fissi (su SQLite contati dal primo uso della base nella pagina). Le chiavi esterne di SQLite
+sono accese.
+
+**I tipi delle colonne sono quelli che dava SQLdb** nella versione per Free Pascal, non quelli del motore:
+decide il tipo dichiarato (`integer` a 32 bit, `bigint`, `real`, `boolean`, `date`, `timestamp`,
+`numeric`…), e solo dove manca il valore della prima riga. Per questo `Field` di un booleano dà `True`, di
+una data `9-12-26`, e `FieldInt` di un `integer` grande lo tronca: le risposte registrate
+(`tests/pagine/dati.psp`) lo pretendono.
+
+### SQLite
+
+Il programma chiede `libsqlite3.so.0`, che c'è dovunque c'è SQLite. Le connessioni di SQLite si chiudono a
+fine pagina. Sotto carico (20 connessioni insieme, `ab`): letture con un'istruzione annidata 1 500 al secondo,
+memoria ferma (anche su pagine che falliscono a metà transazione); scritture circa 60 al secondo e, con 20
+scrittori insieme, un decimo rifiutato con «database is locked» dopo i 2 secondi d'attesa: è SQLite col suo
+diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 500 e non scrive a metà.
+
+### PostgreSQL
+
+- **libpq si carica quando serve** (`dlopen` di `libpq.so.5`): il programma non la chiede per partire e per
+  compilare non serve il pacchetto di sviluppo. Se una base è PostgreSQL e la libreria manca, il server non
+  parte e lo dice.
+- **I valori sono sempre parametri** (`PQexecParams`): i `:nome` diventano `$1`, `$2`…, e ogni valore parte
+  come testo, intero a 64 bit, reale, intero per un booleano, sconosciuto per un nullo. Perciò per una data
+  si scrive `cast(:d as date)`, per un booleano `:b = 1`.
+- I tipi delle colonne vengono dagli OID: interi, `bigint`, reali, `numeric` (come reale: `166.70` si legge
+  `166.7`), booleani (`True`/`False`), date e ore, `timestamptz` riportato all'ora universale. Gli altri
+  tipi (uuid, json, intervalli, bytea) arrivano come li scrive PostgreSQL.
+- Connessioni tenute da parte fra una pagina e l'altra (al più 8 per base, 30 secondi, con una prova dopo
+  3 secondi di riposo); una connessione su cui un'istruzione è fallita si chiude. `DB.LastId` è
+  `lastval()`: su una connessione ripresa, senza un insert nella pagina, può dare l'identificativo di una
+  pagina precedente.
+- Un errore porta in coda lo stato SQL («(stato SQL 23505)»): `TPspDao` ci riconosce la chiave doppia.
+- Misure (PostgreSQL 18 in locale, 16 connessioni insieme): una select con un parametro 16 000 richieste al
+  secondo. Memoria: con un thread ferma (22 044 kB per 320 000 richieste); coi 24 thread predefiniti sale
+  rallentando (da 31 a 35,6 MB in 1,2 milioni di richieste, 2 byte l'una nell'ultima metà). Il driver da
+  solo non perde; la causa della salita non è dimostrata, l'ipotesi sono le arene dell'allocatore, una per
+  thread.
+
+### MySQL e MariaDB
+
+- **libmariadb si carica quando serve** (`dlopen` di `libmariadb.so.3`: pacchetto `mariadb-connector-c` su
+  Fedora, `libmariadb3` su Debian e Ubuntu), come libpq. Parla con MariaDB e con MySQL di Oracle. La
+  libreria di Oracle (`libmysqlclient`) non si usa: le sue strutture hanno un'altra disposizione.
+- **I valori sono sempre parametri di un'istruzione preparata** (`mysql_stmt_prepare`,
+  `mysql_stmt_bind_param`): i `:nome` diventano `?`, il testo dell'istruzione va al server senza valori, e
+  i valori partono a parte, in binario. In `basedb.mysql.pas` non c'è, e non deve mai esserci, un punto in
+  cui un valore entri nel testo dell'SQL: solo `mysql_stmt_*`.
+- `MYSQL_BIND` e `MYSQL_FIELD` sono strutture del C composte e lette in memoria alle loro posizioni (Linux
+  a 64 bit), controllate su `mariadb_stmt.h` e `mysql.h` di Connector/C 3.4 insieme ai numeri di opzioni e
+  tipi. Sono le stesse dalla 3.0; con un'altra piattaforma vanno ricontrollate.
+- Le righe di una select arrivano tutte insieme (`mysql_stmt_store_result`): così più istruzioni restano
+  aperte sulla stessa connessione (una scrittura dentro il ciclo di una select). Una select enorme sta
+  quindi in memoria intera.
+- Tipi delle colonne: interi, `bigint`, `int unsigned` (come intero a 64 bit: giusto anche oltre
+  2 147 483 647; nullo si legge vuoto), `decimal` (come reale: `166.70` si legge `166.7`; senza cifre
+  decimali come intero), reali, date e ore (i millesimi di `datetime(3)` restano), testo.
+- Tetto di durata di un'istruzione: `max_statement_time` (MariaDB, ogni istruzione) e, se il server non lo
+  conosce, `max_execution_time` (MySQL, solo le select).
+- Un errore porta in coda il suo numero («(errore MySQL 1062)»): `TPspDao` ci riconosce la chiave doppia. Gli
+  errori di connessione portano il testo della libreria («Access denied for user…»).
+- Provato su MariaDB 11.8 e MySQL 8.4 con `tests/pagine-mysql`; a mano socket Unix, `tls=require` (cifra
+  `TLS_AES_256_GCM_SHA384`), `tls=verify` con l'autorità giusta e con una sbagliata, senza `tls=` (non
+  cifrata), porta chiusa, parola sbagliata, connessione chiusa dalla base mentre riposa (la prima pagina
+  entro 3 secondi fallisce, la successiva va; dopo 3 secondi la prova se ne accorge).
+- Misure (in locale, 16 connessioni insieme): una select con un parametro 16 000 richieste al secondo su
+  tutti e due i server. Memoria con un thread: ferma, su pagine buone (17 584 kB per 200 000 richieste) e su
+  pagine che falliscono (17 688 kB per 40 000, ognuna con una connessione nuova). Coi thread predefiniti
+  sale rallentando come con PostgreSQL (da 20,8 a 21,4 MB in 200 000 richieste).
+
+## Sicurezza
+
+- Uno script in una pagina è codice eseguito sul server: non vede file system, processi o rete. Una funzione
+  dell'ospite si registra solo quando serve, una per una.
+- Chi può scrivere o modificare una pagina `.psp` può eseguire codice: i permessi sulla cartella delle
+  pagine sono parte della sicurezza (le pagine leggibili ma **non scrivibili** dall'utente del servizio).
+- Ciò che arriva dalla richiesta (o dalla base di dati) e finisce nell'HTML va codificato da chi scrive la
+  pagina con `Server.HTMLEncode`: per fedeltà ad ASP `<%= %>` non codifica.
+- Ogni esecuzione ha limiti di istruzioni, output, profondità e oggetti; non di tempo né di memoria.
+- Nessun percorso preso dalla richiesta senza canonicalizzazione; un file o una cartella il cui nome comincia
+  con `_` o `.` non si serve mai; le viste dei controller, i file caricati e le basi SQLite stanno fuori
+  dalla radice (lo controlla l'avvio).
+- I valori entrano nell'SQL solo come parametri; un'istruzione con un apice è rifiutata.
+- Token dei moduli su ogni modulo che modifica qualcosa (vedi «Sessioni, moduli, `Application`»); un
+  identificativo di sessione è casuale, `HttpOnly`, `SameSite=Lax`.
+- Intestazioni e cookie con ritorni a capo sono rifiutati; il registro toglie i caratteri di controllo.
+- Il server non chiude le connessioni ferme e ascolta solo su 127.0.0.1: davanti va sempre un proxy con i
+  suoi tempi massimi e il suo tetto al corpo.
+- `--dev` mostra ai visitatori il dettaglio degli errori: mai in produzione.
+- `--trust-proxy` solo dietro un proxy che scrive lui `X-Forwarded-For` e `X-Forwarded-Proto`.
+- La parola d'ordine di una base non va sulla riga di comando.
+- Il relay della posta è senza autenticazione né TLS: quello della macchina o della rete interna.
+- L'area riservata della bottega nasce spenta: il primo amministratore viene da `BOTTEGA_ADMIN` e
+  `BOTTEGA_ADMIN_PASSWORD` (almeno 10 caratteri) al primo avvio (`examples/bottega/avvia.sh`).
+
+## Che cosa manca
+
+- `Response.Flush` (mandare la pagina a pezzi): il nome è riconosciuto, la chiamata dà errore.
+- Tetti per pagina di tempo e di memoria, il tetto ai campi di un modulo, la cache spegnibile (`--time-limit`,
+  `--memory-limit`, `--max-fields`, `--no-cache`: accettate e ignorate).
+- Tempi massimi sulle connessioni HTTP (vedi «Difetti di Blaise»).
+- Dati: `libmysqlclient` di Oracle al posto di `libmariadb`; certificati client verso la base; basi in sola
+  lettura.
+- Posta: autenticazione e TLS verso il relay.
+- Nell'interprete e nelle classi: vedi «Non ci sono» e «Non c'è» in «L'interprete».
+- Altre piattaforme (ARM64, Windows, macOS).
+
+## Cose non verificate
+
+- Parole d'ordine: SHA-1 dentro PBKDF2, senza bcrypt o Argon2. I 600 000 giri sono meno di quanto si
+  raccomanda oggi per SHA-1 (1,3 milioni): è un compromesso col tempo di un accesso. Ogni tentativo costa al
+  server circa due decimi di secondo di calcolo non interrompibile: chi offre un accesso lo limita con
+  `Server.RateLimit`.
+- `Server.RateLimit`: conti in memoria, nel processo. Un riavvio li azzera; più processi dietro lo stesso
+  proxy contano ognuno per sé; finestra fissa (al confine fra due finestre passano fino a 2 × Max); al più
+  10 000 chiavi, oltre si perdono le più vecchie. Limitare per indirizzo ferma chi prova da un indirizzo,
+  non chi ne usa molti, e chi condivide l'indirizzo con chi sbaglia resta fuori con lui.
+- Con `--trust-proxy` l'indirizzo del visitatore è l'ultimo di `X-Forwarded-For`: vale se il proxy lo
+  scrive o lo accoda (`deploy/nginx.conf` lo fa). Con più proxy in fila si vede il penultimo proxy.
+- Immagini: non si leggono WebP animati, TIFF, HEIC, AVIF; non si scrive WebP. I profili di colore non
+  vengono applicati (una foto in un profilo largo esce un po' spenta). Il ritaglio è solo al centro: non c'è
+  un punto d'interesse. Provato con immagini generate, non con un archivio di foto vere di molte fotocamere.
+- `Response.SendFile` sceglie il tipo dall'estensione del nome: per ciò che non passa da `SaveImage` (PDF,
+  archivi) il contenuto si controlla solo con `Request.FileKind`, cioè la firma iniziale.
+- Verifica nel browser: emporio e bottega a mano dopo gli ultimi cambi (finora `prova.sh` e istantanee di
+  Firefox senza finestra); foto vere di telefono.
+- Il limite sulle istruzioni non interrompe una singola chiamata lunga a una funzione dell'ospite; una
+  riduzione d'immagine o il calcolo di un'impronta durano quanto durano.
+- Una prova di carico di ore su questa versione (quella fatta è di 15 minuti per server:
+  `PRESTAZIONI.md`).
+- `deploy/psp.service` installato come servizio di sistema con nginx e HTTPS (serve root); Apache.
+- Posta: provata contro un server SMTP vero in locale e contro `tools/relay_finto.py`, non contro un relay su
+  Internet.
+- Dati: `TPspDao` e la bottega su PostgreSQL e su MySQL (le istruzioni della bottega sono scritte per
+  SQLite); il server avviato senza `libpq` o `libmariadb` installate (il messaggio c'è, la prova no);
+  `libmariadb` più vecchie della 3.4 in locale (la CI usa quella di Ubuntu); una select con moltissime righe;
+  una base PostgreSQL che cade mentre il server lavora è provata chiudendo la connessione dal lato del server
+  (`pg_terminate_backend`), non riavviando PostgreSQL; TLS verso le basi nell'integrazione continua (provato
+  solo in locale).
+- Con il riuso delle connessioni ai server, ciò che una pagina imposta sulla connessione (`SET …`, tabelle
+  temporanee) può essere visto da una pagina successiva.
+- La salita lenta della memoria coi thread predefiniti su PostgreSQL e MySQL (ferma con `--threads=1`):
+  causa non dimostrata.
+- Sotto scritture continue SQLite si satura e qualche richiesta aspetta oltre i 2 secondi: risponde 500
+  («database is locked»), non scrive a metà. Con `--threads=1` nessuna. Le strade possibili sono in
+  `NEXT_SESSION.md`.
+- `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono.
+- Casi instabili noti di `confronta.sh`: con MySQL 8 `errore-lenta.psp` ogni tanto dà «interrotta: 0» contro
+  «1» (MySQL non interrompe la `sleep`: 1 volta su 25); lo scambio della bottega a cavallo della mezzanotte
+  UTC. Nella CI: `gh run rerun <id> --failed`, e lo si riferisce.
+- Una volta sola, non riprodotto: «413 max-request» fallito in `prova.sh`.
+
+## Difetti di Blaise e come sono aggirati
+
+Trovati con la v0.16.2 e riprovati con la v0.17.0-SNAPSHOT fissata ora (`c8999ceb`): ci sono ancora tutti
+tranne `Format`, che lì rispetta la precisione degli interi (`%.2d`). La segnalazione per chi mantiene
+Blaise è in `segnalazione/` (`SEGNALAZIONE.md`, in inglese, con i programmi che li riproducono), inviata:
+https://github.com/graemeg/blaise/issues/280. Le regole che ne derivano per chi scrive codice sono in
+`BLAISE.md`.
+
+- **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
+  `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`, che ne usa una di 50 ms) avvia una fibra
+  d'appoggio (`async.io.DeadlineHelper`); sotto carico su più processori il programma muore lì con un
+  errore di segmentazione. Riprodotto con `ab -c 20` e con un programma minimo
+  (`segnalazione/deadline_crash.pas`). Per questo `psphttp` non usa scadenze (`PspDefaultReadTimeoutMs` è 0)
+  e ha un ciclo di accettazione suo (`TPspHttpListener`). Quando il difetto sarà corretto i tempi massimi
+  tornano in `psphttp`.
+- **Funzioni del compilatore che non rilasciano il testo restituito**: `ReadFile`, `DoubleToStr`,
+  `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable` (300 000 chiamate: da 13 a 23 MB persi; le altre
+  provate, da `IntToStr` a `Format`, sono a posto). Al loro posto: `PspReadFile` (`psppaths.pas`) e
+  `Format('%.15g')` dentro `PspFloatText`; l'ambiente letto senza `GetEnvironmentVariable` (`DbEnvironment`
+  in `pspdb.pas`: la parola d'ordine di una base si legge a ogni connessione nuova). `ParamStr` e
+  `GetCurrentDir` restano, usate solo all'avvio.
+- **Memoria per ogni fibra creata**: 154 byte che non tornano (nella libreria ogni fibra resta nell'elenco
+  `GAllTasks` fino all'arresto). Per questo le fibre delle connessioni si riusano.
+- **Attesa di un'altra fibra** (`TFiberWaitGroup`) e **`TFiberMutex`**: con la pagina in una fibra
+  figlia attesa dalla fibra della connessione, e i depositi protetti da `TFiberMutex`, sotto carico il
+  server è caduto e una volta ha smesso di accettare connessioni. La causa esatta dentro la libreria non è
+  stata isolata; tolte le fibre figlie e quel mutex, più di un milione di richieste in raffiche senza cadute
+  né blocchi. Per prudenza resta anche una fibra che ogni 20 ms risveglia il ciclo di accettazione
+  (`PulseFiber`). Per aspettare altre fibre: `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)`.
+- **`@Testo[i]` su un parametro `const`**: se il testo ha un altro proprietario viene rilasciato una
+  volta di troppo. Per passare un testo a una funzione C: `Pointer(Testo)`.
+- **`case Funzione(...) of` su un testo** non rilascia il valore (39 byte a giro): prima in una variabile.
+- **`@Result` in una funzione piccola** chiamata più volte da un'altra routine ferma il compilatore
+  («register promotion: address taken of promoted register»): il valore passa per una variabile locale. Lo
+  stesso con l'indirizzo di un parametro o di una variabile locale.
+- **`ListDirectory`** perde memoria a ogni chiamata (124 byte con un file, 310 con 20, 12 000 con 200): la
+  cartella dei file caricati si legge con `opendir` e `readdir` di libc (`pspupload.pas`).
+- **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle
+  connessioni persistenti; `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto; memoria
+  che cresce a ogni connessione (la fibra creata, vedi sopra).
+- Dentro un programma Blaise `/proc/self/status` si legge vuoto: la memoria si misura da fuori
+  (`/usr/bin/time -f %M`, o `/proc/PID/status` col PID del programma). Gli oggetti di Blaise non passano per
+  `malloc`: un tracciatore precaricato vede solo le librerie C.
+
+Il dialetto (stringhe contate da 0, `Pos` che dà −1, nomi che mancano, cose da non usare) è in `BLAISE.md`.
+
+## Server di prova delle basi di dati
+
+Server privati per i test sui motori di rete (vanno riavviati dopo un riavvio della macchina):
+
+    ~/.cache/psp/pg/start.sh                      # PostgreSQL 18, 127.0.0.1:54329
+    ~/.cache/psp/maria/start.sh &                 # MariaDB 11.8, 127.0.0.1:33069
+    ~/.cache/psp/mysqlsrv/start.sh &              # MySQL 8.4, 127.0.0.1:33070 (scompattato, non installato)
+    export PSP_TEST_PG=postgres://psp:x@127.0.0.1:54329/psptest \
+           PSP_TEST_MYSQL=mysql://psp:segreto@127.0.0.1:33069/psp \
+           PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp
+
+Con le tre variabili impostate `./build.sh` (i test di `motore/src/test/pascal/db.tests.pas`) e
+`./confronta.sh` provano anche i tre server; senza, quelle prove passano senza provare nulla. La base
+indicata viene sporcata con le tabelle di prova. Varianti: in coda all'indirizzo `?socket=…`
+(`~/.cache/psp/pg`, `~/.cache/psp/maria/sock`, `~/.cache/psp/mysqlsrv/sock`) oppure
+`?tls=verify&ca=$HOME/.cache/psp/tls/ca.pem`. La libreria `basedb` ha i suoi test con `BASEDB_TEST_PG`,
+`BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8` (`ESTRAZIONE_DB.md`).
+
+Server, download e dati di prova stanno sotto `~/.cache/psp`. Prima di una prova la porta dev'essere libera
+(`ss -ltn`): un server vecchio rimasto acceso risponde al posto di quello nuovo, che non parte.
+
+## Da verificare
+
+Affermazioni ereditate dai due documenti di prima, non ricontrollate sul codice attuale o non collocabili con
+certezza:
+
+- Le misure riportate (richieste al secondo, memoria, tempi delle immagini) sono quelle prese prima della
+  ristrutturazione in moduli: i programmi sono gli stessi, ma non sono state rifatte.
+- Quante richieste fa oggi `confronta.sh` e quante verifiche fa la sola parte di `prova.sh` sul sito `www/`
+  (le cifre di prima, 153 richieste singole e quattro scambi, erano del confronto fra due server).
+- Il confronto delle immagini ridotte in `confronta.sh` (misure, trasparenza, punti con ImageMagick, tetto
+  del 2% di scarto) era fatto contro le immagini della versione per Free Pascal: da controllare contro che
+  cosa si confronta ora.
+- I rifiuti di `psphttp` (400, 414, 431, 501, 505) sono descritti come in origine; li prova
+  `tools/protocollo.py`, non sono stati riletti uno per uno nel codice.
+- `Session`: che un identificativo presentato dal client ma sconosciuto al server non venga mai adottato, e
+  che al tetto delle sessioni quelle vive restino e la richiesta in più riceva un errore.
+- `Session.CheckCsrf` accetta il token della sessione oppure quello del cookie `PSPCSRF`; che il cookie
+  `PSPCSRF` riceva `Secure` come quello di sessione.
+- Indirizzi con parametri: che un valore con caratteri di controllo o codifica sbagliata non corrisponda (404).
+- `before.psp`: che valga anche per `404.psp` e `500.psp`, e che una pagina compilata senza venga
+  ricompilata quando il file compare.
+- Il file delle sessioni: scrittura atomica (c'è una rinomina nel codice) e compatibilità del formato col
+  ramo `fpc`.

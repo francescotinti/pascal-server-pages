@@ -1,7 +1,9 @@
 # Pascal Server Pages
 
-Pagine web dinamiche scritte come HTML con blocchi di Pascal incorporati (`<% … %>`), eseguite sul server da
-un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pascal, delle vecchie ASP.
+Pagine web dinamiche scritte come HTML con blocchi di Pascal incorporati (`<% … %>`), eseguite sul server.
+L'analogo, in Pascal, delle vecchie ASP. Il progetto è scritto per il compilatore
+[Blaise](https://github.com/graemeg/blaise) e si compila e si prova con
+[PasBuild](https://github.com/graemeg/PasBuild).
 
 ```
 <%! var I: Integer; %>
@@ -15,66 +17,80 @@ un programma Free Pascal tramite l'interprete Pascal Script. L'analogo, in Pasca
 ## Che cosa c'è
 
 - **Pagine `.psp`** con gli oggetti delle ASP: `Request`, `Response`, `Server`, `Session`, `Application`;
-  inclusione di file, codice all'avvio del sito (`global.psp`) e comune a ogni pagina (`before.psp`).
-- **Dati**: SQLite, PostgreSQL, MySQL/MariaDB con l'oggetto `DB`; valori solo come parametri, transazioni,
-  più istruzioni aperte insieme.
+  inclusione di file, codice all'avvio del sito (`global.psp`) e comune a ogni pagina (`before.psp`); classi
+  dichiarate nelle pagine (`type T = class`, con ereditarietà e proprietà).
+- **Dati**: SQLite, PostgreSQL, MySQL/MariaDB con l'oggetto `DB`, sopra la libreria
+  [`basedb`](https://github.com/francescotinti/basedb); valori solo come parametri, transazioni, più
+  istruzioni aperte insieme.
 - **Indirizzi puliti**: `Server.Route('/prodotto/{id}', '/prodotto.psp')`, indirizzi fatti col nome
   (`UrlSlug`), reindirizzamenti permanenti.
-- **Moduli sicuri** (token contro le richieste contraffatte), caricamento di file, posta in uscita.
+- **Moduli sicuri** (token contro le richieste contraffatte), caricamento di file con riduzione delle
+  immagini, posta in uscita.
 - **Oggetti e controller Pascal compilati** nel programma del sito: le pagine possono fare tutto da sole
-  («Model 1») oppure limitarsi a mostrare ciò che un controller ha preparato («Model 2», come servlet e JSP).
-- **Due server**: HTTP (`pspd`, da mettere dietro nginx) e FastCGI (`pspfcgi`).
-- **Limiti per pagina** di tempo e memoria; lo script non vede file, processi o rete se non attraverso le
-  funzioni che il programma gli dà.
+  («Model 1») oppure limitarsi a mostrare ciò che un controller ha preparato («Model 2», come servlet e JSP),
+  con un dispatcher e più azioni per controller.
+- **Un server HTTP**, `pspd`, da mettere dietro nginx.
+- **Limiti per pagina** (istruzioni eseguite, chiamate annidate, dimensione dell'output); lo script non vede
+  file, processi o rete se non attraverso le funzioni che il programma gli dà.
 
-Stato: funzionante, con 105 test automatici su due versioni dell'interprete e due siti d'esempio provati a
-ogni modifica. Provato su Linux x86-64 con Free Pascal 3.2. **Nessun uso in produzione finora.**
+Stato: funzionante, con 200 test automatici, le prove dal vivo dei siti d'esempio e oltre 500 risposte
+registrate confrontate a ogni modifica. Provato su Linux x86-64. **Nessun uso in produzione finora.**
 
-## Due modi di scrivere un sito
+## Com'è fatto
 
-| | [`examples/emporio`](examples/emporio) | [`examples/bottega`](examples/bottega) |
+Un progetto PasBuild a moduli (`project.xml` nella radice è l'aggregatore):
+
+| Modulo | Che cosa |
+|---|---|
+| [`motore/`](motore) | la libreria: traduzione delle pagine, interprete, HTTP, dati, oggetti del sito; coi test |
+| [`pspd/`](pspd) | il server delle pagine |
+| [`tools/pspbeans/`](tools/pspbeans) | il generatore che registra gli oggetti di un sito |
+| [`examples/negozio`](examples/negozio) | un server con oggetti propri |
+| [`examples/scheletro`](examples/scheletro) | punto di partenza per un sito con controller e viste |
+| [`examples/bottega`](examples/bottega) | un sito completo: negozio e area riservata |
+
+[`examples/emporio`](examples/emporio) è lo stesso negozio fatto di sole pagine: lo esegue `pspd` così com'è.
+
+| | `examples/emporio` | `examples/bottega` |
 |---|---|---|
 | Modello | «Model 1»: solo pagine | «Model 2»: controller, oggetti e viste |
-| Chi legge la richiesta e la base | ogni pagina | i controller (`src/controllers/`) e i DAO (`src/dao/`), che riempiono i model (`src/models/`) |
-| Che cosa fanno le pagine | tutto | mostrano gli oggetti ricevuti (`src/views/`) |
-| Programma | `pspd` così com'è | un programma proprio (`src/bottega.pas`) |
-
-È lo stesso negozio (catalogo, carrello, ordine) fatto nei due modi. In ognuno `avvia.sh` lo avvia e
-`prova.sh` esegue un acquisto completo con i controlli.
-
-    examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/
-    examples/bottega/avvia.sh 8091 --dev      # http://127.0.0.1:8091/
-
-Per cominciare un sito proprio c'è [`examples/scheletro`](examples/scheletro): il minimo con model, DAO,
-controller e viste, da copiare e compilare.
-
-In [`blaise/`](blaise) è cominciata una seconda versione, scritta per il compilatore
-[Blaise](https://github.com/graemeg/blaise) e compilata con PasBuild: esegue le pagine con un interprete
-suo e dà lo stesso risultato sulle pagine di confronto, moduli, cookie, sessioni, file caricati e dati
-(SQLite, PostgreSQL, MySQL e MariaDB) compresi;
-il sito d'esempio `examples/emporio` ci gira senza modifiche, e ci sono controller e viste
-(`blaise/examples/scheletro` e la bottega intera, `blaise/examples/bottega`: stesse viste,
-codice Pascal del sito riscritto nel dialetto di Blaise). Solo lì le pagine possono dichiarare classi
-(`type T = class`, con ereditarietà e proprietà): il sito che le usa è `blaise/examples/officina`, una
-copia della bottega che gira soltanto su Blaise. Emporio e bottega restano validi per i due compilatori.
+| Chi legge la richiesta e la base | ogni pagina | i controller e i DAO, che riempiono i model (`src/main/pascal/`) |
+| Che cosa fanno le pagine | tutto | mostrano gli oggetti ricevuti (`views/`) |
+| Programma | `pspd` | un programma proprio (`target/bottega`) |
 
 ## Compilare e provare
 
-Servono Free Pascal 3.2.x e SQLite con i file di sviluppo (`libsqlite3-dev` o `sqlite-devel`). Per PostgreSQL e
-MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libmariadb3` o `libmysqlclient21`). `--fetch` scarica [Pascal Script](https://github.com/remobjects/pascalscript) al
-commit indicato in `pascalscript.version`, in `~/.cache/psp/pascalscript`, e applica la patch.
+Servono `git`, `curl`, un compilatore C per collegare, e i file di sviluppo di SQLite, libgd e TurboJPEG
+(`sqlite-devel gd-devel turbojpeg-devel`, oppure `libsqlite3-dev libgd-dev libturbojpeg0-dev`). Per PostgreSQL
+e MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libmariadb3`).
+`toolchain.sh` scarica sotto `~/.cache/psp` Blaise, PasBuild e `basedb` alle versioni di `toolchain.version`.
 
-    ./build.sh --fetch
-    ~/.cache/psp/build/main/psptests --all --format=plain
-    ~/.cache/psp/build/main/pspd --root=www --port=8080 --dev
+    ./build.sh                 # strumenti, generatore, tutti i moduli e i test: attesi «OK (200 tests)»
+    ./build.sh compile -m pspd # un modulo solo, con le sue dipendenze
+    pspd/target/pspd --root=www --port=8080 --dev
+    examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/
+    examples/bottega/avvia.sh 8091 --dev      # http://127.0.0.1:8091/
+    ./prova.sh                 # il server dal vivo e le prove dei siti: ultima riga «TUTTO OK»
+    ./confronta.sh             # le risposte di sempre (tests/attese): ultima riga «TUTTO OK»
 
-Per metterlo dietro nginx come servizio: [`deploy/`](deploy/) (`psp.ini`, `psp.service`, `nginx.conf`).
+I programmi stanno nella `target/` di ogni modulo. Per metterlo dietro nginx come servizio:
+[`deploy/`](deploy/) (`psp.ini`, `psp.service`, `nginx.conf`). Davanti al server va sempre un proxy con i
+suoi tempi massimi: `pspd` non chiude da solo le connessioni ferme.
+
+## La versione per Free Pascal
+
+Il progetto è nato su Free Pascal, con l'interprete Pascal Script. Quella versione sta sul ramo
+[`fpc`](https://github.com/francescotinti/pascal-server-pages/tree/fpc), con la sua documentazione, e riceve
+solo correzioni. Le risposte registrate in `tests/attese` vengono da lì: la versione attuale risponde
+allo stesso modo sulle stesse pagine.
 
 ## Documentazione
 
 - [`doc/MANUALE.md`](doc/MANUALE.md) — come si scrive una pagina `.psp`
-- [`doc/OGGETTI.md`](doc/OGGETTI.md) — oggetti e controller Pascal del sito
-- [`doc/pascalscript.md`](doc/pascalscript.md) — riferimento tecnico: stato, opzioni, oggetti, limiti noti, sicurezza
+- [`doc/OGGETTI.md`](doc/OGGETTI.md) — oggetti, controller e dispatcher del sito
+- [`doc/TECNICO.md`](doc/TECNICO.md) — riferimento tecnico: stato, opzioni, limiti noti, sicurezza
+- [`doc/BLAISE.md`](doc/BLAISE.md) — come si scrive per Blaise
+- [`doc/ESTRAZIONE_DB.md`](doc/ESTRAZIONE_DB.md) — la libreria dei dati `basedb`
 - [`doc/ROADMAP.md`](doc/ROADMAP.md) — piano del progetto
 - [`doc/FONTI.md`](doc/FONTI.md) — fonti: collegamenti, a che cosa servono, quanto sono utili
 - [`doc/HISTORY.md`](doc/HISTORY.md) — cronologia, misure e motivi delle scelte
@@ -85,10 +101,5 @@ Per metterlo dietro nginx come servizio: [`deploy/`](deploy/) (`psp.ini`, `psp.s
 [MIT](LICENSE) — © 2026 Francesco Tinti e Active Mind Srl. Si può usare, modificare e ridistribuire, anche in
 programmi chiusi o commerciali, conservando la nota di copyright.
 
-La licenza copre questo repository. Ciò su cui poggia ha le sue: Pascal Script quella di RemObjects (vedi
-sotto), Free Pascal e le sue librerie la LGPL con eccezione per il collegamento statico. Fanno eccezione alla
-MIT i quattro file in `src/fpc-webp/`, copiati da Free Pascal 3.3.1 e rimasti sotto quella licenza.
-
-## Riconoscimenti
-
-Questo progetto usa Pascal Script di RemObjects Software (https://github.com/remobjects/pascalscript).
+La licenza copre questo repository. Ciò su cui poggia ha le sue: Blaise, PasBuild, SQLite, libgd, TurboJPEG e
+le librerie client delle basi di dati.

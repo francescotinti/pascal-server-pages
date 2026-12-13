@@ -2,6 +2,35 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-13 — Documenti e deploy della versione unica (tappa 3 di 3)
+
+Chiude il passaggio a PasBuild: i documenti dicono una versione sola.
+
+- `doc/TECNICO.md` (nuovo) fonde `doc/pascalscript.md` e `doc/STATO.md`, tolti: riferimento tecnico della
+  versione attuale, scritto rileggendo il codice dove i due divergevano. In fondo ha una sezione «Da verificare».
+- Scoperto rileggendo, e ora scritto nei documenti invece del contrario: `Response.Flush` non c'è (il nome è
+  riconosciuto, la pagina riceve «non c'è ancora in questa versione»); `--time-limit`, `--memory-limit`,
+  `--max-fields`, `--no-cache` sono accettate e ignorate con un avviso; i limiti veri di una pagina sono venti
+  milioni di istruzioni, 200 chiamate annidate, 8 MB di output, e 5 secondi per un'istruzione SQL; il token dei
+  moduli senza sessione è HMAC-SHA256; all'arresto il server smette di ascoltare e aspetta 10 secondi (il 503
+  alle richieste nuove non c'è). `MANUALE.md` elencava funzioni che l'interprete non ha (`Sqrt`, `Sin`,
+  `StringOfChar`, `RaiseException`…): tolte, e detto ciò che del linguaggio manca (`raise`, `with`, insiemi).
+- `MANUALE.md`, `OGGETTI.md` (le prime 240 righe descrivevano l'API Free Pascal: riscritte su quella attuale, col
+  generatore), `BLAISE.md`, `ESTRAZIONE_DB.md`, `FONTI.md` (le fonti di Free Pascal in un capitolo «Per il ramo
+  fpc»), `PRESTAZIONI.md` (nota: misure storiche), `README.md`, `CLAUDE.md`, `ROADMAP.md`, `NEXT_SESSION.md`.
+- `deploy/`: via le tre opzioni senza effetto da `psp.ini` e il blocco FastCGI da `nginx.conf`; `psp.service`
+  installa `pspd/target/pspd`.
+- Codice, solo commenti e percorsi: intestazioni dei programmi dei siti e di `regole.pas`, `traduci.py`, la
+  didascalia «dell'bottega» del listino (residuo della rinomina), i percorsi di riserva nei test
+  (`motore/src/…`). L'attesa della bottega è stata riscritta per le sei didascalie, e la differenza letta.
+- Provato e tolto: `prova.sh` con la cartella di lavoro sotto `~/.cache/psp` (btrfs) invece che in `/tmp`
+  (tmpfs). Con la base dello scheletro su disco i «200 visitatori insieme» falliscono con «database is
+  locked» (2 verifiche su 88): è la saturazione di SQLite già nota, che in `/tmp` non si vede. Gli script
+  restano su `mktemp` in `/tmp` (`TMPDIR` ne sceglie un'altra), in una cartella loro.
+- Restano nei commenti molte frasi «come nella versione per Free Pascal»: dicono da dove viene un comportamento
+  e sono vere; il messaggio di `pspdmain` per un'opzione ignorata dice ancora «non c'è nella versione per Blaise».
+- Non rifatte: le misure di velocità e memoria riportate in `TECNICO.md` (sono di prima della ristrutturazione).
+
 ## 2026-12-13 — I siti come moduli PasBuild; l'officina diventa la bottega (tappa 2 di 3)
 
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` sono moduli dell'aggregatore: `src/main/pascal`

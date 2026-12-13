@@ -1,6 +1,6 @@
 { Controller, intercettori e un DAO di prova per Controller.Tests. Gli scenari di tabella e modulo
-  sono gli stessi di tests/riferimento/tabella_modulo.pas (versione per Free Pascal): se cambiano
-  qui, cambiano là. }
+  sono quelli da cui è nato tests/riferimento/tabella-modulo.txt (scritto dalla versione per Free
+  Pascal, ramo fpc): se cambiano qui, quel file va rifatto e riletto. }
 unit testcontrollers;
 
 interface

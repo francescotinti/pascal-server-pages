@@ -130,7 +130,7 @@ begin
   if Result = '' then
     Result := PspReadFile('../../src/test/pascal/' + Name);
   if Result = '' then
-    Result := PspReadFile('blaise/src/test/pascal/' + Name);
+    Result := PspReadFile('motore/src/test/pascal/' + Name);
   AssertTrue('src/test/pascal/' + Name + ' non si legge', Result <> '');
 end;
 

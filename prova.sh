@@ -27,7 +27,7 @@ ok "indirizzo che non c è: la 404.psp del sito, con inclusioni e data" '[ "$(st
 ok "errore di compilazione: 500 con file, riga e colonna" '[ "$(stato prove/errore-compilazione.psp)" = 500 ] && curl -s "$U/prove/errore-compilazione.psp" | grep -q "prove/errore-compilazione.psp(2,12): errore di compilazione"'
 ok "errore di esecuzione: 500 con file, riga e colonna" 'curl -s "$U/prove/errore-esecuzione.psp" | grep -q "prove/errore-esecuzione.psp(5,6): errore di esecuzione"'
 ok "ciclo infinito: fermato dal limite, e il server continua" 'curl -s "$U/prove/ciclo-infinito.psp" | grep -q "errore di limite" && [ "$(stato index.psp)" = 200 ]'
-B="$(mktemp)"; trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$B" "$DATI"' EXIT
+B="$(mktemp -p "$DATI")"; trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$B" "$DATI"' EXIT
 token() { curl -s -b "$B" -c "$B" "$U/saluto.psp" | grep -o 'name="token" value="[0-9a-f]*"' | grep -o '[0-9a-f]\{32,\}'; }
 ok "sessione: il contatore sale da una visita all altra" 'curl -s -c "$B" "$U/saluto.psp" | grep -q "Visita numero 1 " && curl -s -b "$B" -c "$B" "$U/saluto.psp" | grep -q "Visita numero 2 "'
 ok "sessione: un altro visitatore riparte da uno" 'curl -s "$U/saluto.psp" | grep -q "Visita numero 1 "'
@@ -57,7 +57,7 @@ ok "modulo inviato: campo, query e cookie arrivano alla pagina" 'curl -s -d "b=a
 ok "corpo oltre --max-request: 413, e il server continua" '[ "$(head -c 1200000 /dev/zero | tr "\\0" a | curl -s -o /dev/null -w "%{http_code}" -H "Expect:" --data-binary @- "$U/prove/vars.psp")" = 413 ] && [ "$(stato index.psp)" = 200 ]'
 
 # dati: il libro degli ospiti su SQLite
-M="$(mktemp)"
+M="$(mktemp -p "$DATI")"
 gettone() { curl -s -b "$M" -c "$M" "$U/messaggi.psp" | grep -o 'name="token" value="[0-9a-f]*"' | grep -o '[0-9a-f]\{32,\}'; }
 quanti() { python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("select count(*) from messaggi").fetchone()[0])' "$DATI/messaggi.sqlite"; }
 ok "dati: la pagina dei messaggi trova la sua base" '[ "$(stato messaggi.psp)" = 200 ] && ! curl -s "$U/messaggi.psp" | grep -q "ha bisogno di una base di dati" && [ -f "$DATI/messaggi.sqlite" ]'
