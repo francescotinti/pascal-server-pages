@@ -7,7 +7,7 @@
 # PSP_PUBLIC_URL (https://negozio.example) dice al sito come si chiama da fuori: indirizzi ufficiali, sitemap.
 # La base SQLite sta fuori dal sito; PSP_BOTTEGA_DB sceglie un altro file, BOTTEGA un altro programma.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"
+BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
 DBFILE="${PSP_BOTTEGA_DB:-$HOME/.cache/psp/bottega/bottega.sqlite}"
 PORT="${1:-8080}"
 [ $# -gt 0 ] && shift

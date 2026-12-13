@@ -2,7 +2,7 @@
 # Prova l'emporio dall'inizio alla fine di un acquisto, su una base nuova. Esce con 0 se tutto torna.
 # Uso: prova.sh            PSPD=/percorso/pspd per provare un altro programma, PORTA=N per un'altra porta.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PSPD="${PSPD:-$HOME/.cache/psp/build/main/pspd}"
+PSPD="${PSPD:-$HERE/../../pspd/target/pspd}"
 PORTA="${PORTA:-8899}"
 DIR="$HOME/.cache/psp/emporio/prova-$$"
 U="http://127.0.0.1:$PORTA"

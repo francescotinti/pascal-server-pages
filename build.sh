@@ -1,49 +1,29 @@
 #!/bin/sh
-# Compila pspd, pspfcgi e i test. I prodotti vanno fuori dal progetto (default ~/.cache/psp/build/main).
-#
-#   ./build.sh            compila; Pascal Script deve già essere al suo posto
-#   ./build.sh --fetch    prima scarica Pascal Script, se manca, al commit di pascalscript.version
-#                         e applica la patch
-#
-#   PASCALSCRIPT_SRC  cartella Source di Pascal Script (default ~/.cache/psp/pascalscript/Source)
-#   PSP_BUILD         cartella di build
-#   PSP_HEAPTRC=1     heaptrc al posto di cmem, per cercare perdite (usare una PSP_BUILD a parte)
+# Compila e prova tutto il progetto con PasBuild: il motore (con i suoi test), pspd, il generatore pspbeans.
+# Uso: ./build.sh [goal di PasBuild, default: test] [altre opzioni di PasBuild, per esempio -m pspd]
+# I prodotti stanno nella target/ di ogni modulo: pspd/target/pspd, motore/target/TestRunner.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-PS=${PASCALSCRIPT_SRC:-$HOME/.cache/psp/pascalscript/Source}
-OUT=${PSP_BUILD:-$HOME/.cache/psp/build/main}
-
-if [ "${1:-}" = "--fetch" ]; then
-  . "$HERE/pascalscript.version"
-  CLONE=$(dirname "$PS")
-  if [ -d "$PS" ]; then
-    echo "Pascal Script già presente: $PS"
-  else
-    git clone --quiet "$PASCALSCRIPT_REPO" "$CLONE"
-    git -C "$CLONE" -c advice.detachedHead=false checkout --quiet "$PASCALSCRIPT_COMMIT"
-    if [ -n "$PASCALSCRIPT_PATCH" ]; then
-      git -C "$CLONE" apply "$HERE/$PASCALSCRIPT_PATCH"
+TOOLS=${PSP_TOOLS:-$HOME/.cache/psp}
+"$HERE/toolchain.sh" > /dev/null
+cd "$HERE"
+# Dove sta libsqlite3: Blaise di suo cerca solo in /lib e /usr/lib. Se non la trova scrive nel
+# programma il nome senza versione (libsqlite3.so), che esiste solo col pacchetto di sviluppo: il
+# server non partirebbe su una macchina normale. Con la cartella giusta legge il nome vero
+# (libsqlite3.so.0).
+export LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}"
+GOAL=${1:-test}
+[ $# -gt 0 ] && shift
+"$TOOLS/pasbuild/bin/pasbuild" "$GOAL" --compiler "$TOOLS/blaise/src/compiler/target/blaise" "$@"
+for programma in pspd/target/pspd motore/target/TestRunner; do
+  [ -f "$programma" ] && command -v readelf > /dev/null || continue
+  # sqlite3: i dati; gd e turbojpeg: la riduzione delle immagini. I nomi veri hanno la versione
+  # (libsqlite3.so.0, libgd.so.3, libturbojpeg.so.0)
+  for libreria in sqlite3:sqlite-devel,libsqlite3-dev gd:gd-devel,libgd-dev turbojpeg:turbojpeg-devel,libturbojpeg0-dev; do
+    if readelf -d "$programma" | grep -q "lib${libreria%%:*}\\.so\\]"; then
+      echo "ERRORE: $programma chiede lib${libreria%%:*}.so senza versione: manca il pacchetto di sviluppo" \
+           "(${libreria#*:}) o sta in una cartella che build.sh non conosce (LIBRARY_PATH)" >&2
+      exit 1
     fi
-    echo "Pascal Script: $CLONE al commit $PASCALSCRIPT_COMMIT"
-  fi
-elif [ -n "${1:-}" ]; then
-  echo "Uso: ./build.sh [--fetch]" >&2
-  exit 2
-fi
-if [ ! -f "$PS/uPSCompiler.pas" ]; then
-  echo "Pascal Script non trovato in $PS: eseguire ./build.sh --fetch" >&2
-  exit 1
-fi
-
-mkdir -p "$OUT"
-EXTRA=
-if [ "${PSP_HEAPTRC:-}" = 1 ]; then EXTRA="-gh -dPSP_HEAPTRC"; fi
-for prog in "$HERE/src/pspd.pas" "$HERE/src/pspfcgi.pas" "$HERE/tests/psptests.pas" "$HERE/examples/negozio/negozio.pas" "$HERE/examples/negozio/negoziofcgi.pas" "$HERE/examples/bottega/src/bottega.pas"; do
-  if ! fpc -Fu"$PS" -Fi"$PS" -Fu"$HERE/src" -Fu"$HERE/src/fpc-webp" -Fi"$HERE/src/fpc-webp" -Fu"$HERE/examples/bottega/src" -Fu"$HERE/examples/bottega/src/models" -Fu"$HERE/examples/bottega/src/dao" -Fu"$HERE/examples/bottega/src/controllers" -Fu"$HERE/examples/bottega/src/controllers/admin" -FU"$OUT" -FE"$OUT" -O2 -gl -vew $EXTRA "$prog" > "$OUT/fpc.log" 2>&1; then
-    grep -E 'Error|Fatal' "$OUT/fpc.log" >&2
-    exit 1
-  fi
-  grep -E '/(src|tests)/[a-z]+\.pas\(' "$OUT/fpc.log" || true
-  grep -E '^psp[a-z]*\.pas\(.*(Warning|Note)' "$OUT/fpc.log" || true
+  done
 done
-echo "build: $OUT"

@@ -1,9 +1,5 @@
-# Prodotti di Free Pascal (la build va comunque fuori dal progetto, vedi build.sh)
-*.o
-*.ppu
-*.rsj
-*.compiled
-lib/
+# Prodotti di PasBuild: una target/ per modulo
+target/
 # IDE
 .idea/
 *.iml

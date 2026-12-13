@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Il server HTTP delle pagine: il motore più il programma (pspd/target/pspd). -->
+<project>
+  <name>pspd</name>
+
+  <compilers>
+    <compiler>
+      <name>blaise</name>
+      <minimumVersion>0.16.2</minimumVersion>
+    </compiler>
+  </compilers>
+
+  <dependencies>
+    <dependency>
+      <name>basedb</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <mainSource>pspd.pas</mainSource>
+    <executableName>pspd</executableName>
+  </build>
+
+  <moduleDependencies>
+    <module>../motore</module>
+  </moduleDependencies>
+</project>

@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-13 — La versione per Blaise sale nella radice, a moduli PasBuild (tappa 1 di 3)
+
+- `project.xml` nella radice è un aggregatore (`pom`): `motore` (libreria `psp`, coi 200 test), `pspd` (il
+  server), `tools/pspbeans` (il generatore). Un programma per modulo: PasBuild non ne fa due dallo stesso
+  `project.xml`. I prodotti stanno nella `target/` di ogni modulo (`pspd/target/pspd`): in un progetto a moduli
+  PasBuild non li mette altrove.
+- `basedb` va dichiarata anche nei moduli dei programmi: una dipendenza esterna non passa da un modulo all'altro.
+- Da `main` escono i sorgenti Free Pascal (`src/`, `tests/psptests.pas`, il codice Pascal dei siti in
+  `examples/`, `experiments/`, `pascalscript.version`, la patch, `tests/prestazioni.sh`): restano sul ramo `fpc`.
+- Gli script di `blaise/` sono nella radice (`build.sh`, `toolchain.sh`, `prova.sh`, `confronta.sh`); lo stato
+  della versione, che era `blaise/README.md`, è `doc/STATO.md`; `blaise/segnalazione` è `segnalazione/` (la issue
+  280 cita un commit fisso: i suoi collegamenti restano validi).
+- La CI ha un job solo: strumenti, `./build.sh test`, `./prova.sh`, `./confronta.sh`.
+- I quattro siti restano per ora in `blaise/examples`, compilati dai loro `build.sh`: tappa 2.
+
 ## 2026-12-13 — Blaise e PasBuild diventano il progetto; Free Pascal sul ramo `fpc` (tappa 0 di 3)
 
 Scelta dell'utente: PasBuild come strumento di build e di test e Blaise come compilatore di tutti i progetti;

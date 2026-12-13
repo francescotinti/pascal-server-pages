@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Il generatore degli oggetti del sito: dalla sezione published delle classi scrive l'unità che le registra. -->
+<project>
+  <name>pspbeans</name>
+
+  <compilers>
+    <compiler>
+      <name>blaise</name>
+      <minimumVersion>0.16.2</minimumVersion>
+    </compiler>
+  </compilers>
+
+  <dependencies>
+    <dependency>
+      <name>basedb</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <mainSource>pspbeans.pas</mainSource>
+    <executableName>pspbeans</executableName>
+  </build>
+
+  <moduleDependencies>
+    <module>../../motore</module>
+  </moduleDependencies>
+</project>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Il motore: traduzione delle pagine, interprete, HTTP, dati, oggetti del sito. Una libreria: i programmi
+     (pspd, i siti con oggetti propri) la usano come modulo. Qui stanno anche i test. -->
+<project>
+  <name>psp</name>
+
+  <compilers>
+    <compiler>
+      <name>blaise</name>
+      <minimumVersion>0.16.2</minimumVersion>
+    </compiler>
+  </compilers>
+
+  <!-- i driver delle basi di dati: installata da toolchain.sh nel deposito locale di PasBuild -->
+  <dependencies>
+    <dependency>
+      <name>basedb</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <packaging>library</packaging>
+  </build>
+
+  <test>
+    <testSource>testrunner.pas</testSource>
+  </test>
+</project>

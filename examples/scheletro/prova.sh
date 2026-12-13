@@ -1,7 +1,7 @@
 #!/bin/bash
 # Avvia il sito su una base nuova e controlla che faccia ciò che deve. Ultima riga attesa: TUTTO OK.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SCHELETRO="${SCHELETRO:-$HOME/.cache/psp/build/scheletro/scheletro}"
+SCHELETRO="${SCHELETRO:-$HOME/.cache/psp/build/blaise-scheletro/scheletro}"
 PORTA="${PORTA:-8195}"
 DIR="$HOME/.cache/psp/scheletro/prova-$$"
 mkdir -p "$DIR"

@@ -7,7 +7,7 @@
 # parola). Senza PARTI si fanno tutti; PARTI= nessuno (per un programma che ha solo la prima parte:
 # serve mentre si porta un sito altrove; oggi nessuno la usa).
 HERE="$(cd "$(dirname "$0")" && pwd)"
-BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/main/bottega}"
+BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
 PORTA="${PORTA:-8898}"
 DIR="$HOME/.cache/psp/bottega/prova-$$"
 U="http://127.0.0.1:$PORTA"

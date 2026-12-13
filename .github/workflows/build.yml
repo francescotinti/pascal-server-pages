@@ -6,104 +6,10 @@ on:
   pull_request:
 
 jobs:
-  test:
+  build:
+    # Blaise, PasBuild e la libreria basedb alle versioni fissate in toolchain.version.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: psp
-          POSTGRES_PASSWORD: segreto
-          POSTGRES_DB: psptest
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U psp" --health-interval 5s --health-timeout 5s --health-retries 12
-      mariadb:
-        image: mariadb:11
-        env:
-          MARIADB_ROOT_PASSWORD: radice
-          MARIADB_DATABASE: psp
-          MARIADB_USER: psp
-          MARIADB_PASSWORD: segreto
-        ports: ['3306:3306']
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 12
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: radice
-          MYSQL_DATABASE: psp
-          MYSQL_USER: psp
-          MYSQL_PASSWORD: segreto
-        ports: ['3307:3306']
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pradice" --health-interval 5s --health-timeout 5s --health-retries 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: Free Pascal
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q fpc libsqlite3-dev libpq5 libmariadb3 libgd-dev libturbojpeg0-dev imagemagick
-          # la libreria di Oracle cambia numero da una versione di Ubuntu all'altra
-          sudo apt-get install -y -q libmysqlclient24 || sudo apt-get install -y -q libmysqlclient21
-          fpc -iV
-      - name: Compila (scaricando Pascal Script al commit fissato)
-        run: ./build.sh --fetch
-      - name: Test
-        env:
-          PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
-          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
-          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
-        run: |
-          ~/.cache/psp/build/main/psptests --all --format=plain | tee test.log
-          grep -q '^Number of errors: *0$' test.log
-          grep -q '^Number of failures: *0$' test.log
-      - name: Test con la libreria client di Oracle
-        env:
-          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
-          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
-        run: |
-          export PSP_LIBMYSQL=$(ls /usr/lib/x86_64-linux-gnu/libmysqlclient.so.2? | head -1)
-          echo "libreria: $PSP_LIBMYSQL"; test -n "$PSP_LIBMYSQL"
-          ~/.cache/psp/build/main/psptests --all --format=plain | tee test2.log
-          grep -q '^Number of errors: *0$' test2.log
-          grep -q '^Number of failures: *0$' test2.log
-      - name: Il server parte e risponde
-        run: |
-          ~/.cache/psp/build/main/pspd --root=www --port=8080 --quiet &
-          sleep 2
-          curl -sf http://127.0.0.1:8080/index.psp > /dev/null
-          curl -sf http://127.0.0.1:8080/contatore.psp | grep -q 'stata vista'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/parti/testa.inc)" = 404
-          kill -TERM %1
-          wait %1
-      - name: Il sito d'esempio regge un acquisto completo
-        run: examples/emporio/prova.sh
-      - name: Lo stesso sito con controller e viste
-        run: examples/bottega/prova.sh
-      - name: Lo scheletro di progetto compila e funziona
-        run: |
-          examples/scheletro/build.sh
-          examples/scheletro/prova.sh
-      - name: Blaise e PasBuild
-        run: blaise/toolchain.sh
-      - name: Stessa pagina, stesso risultato dai due server (Free Pascal e Blaise)
-        env:
-          PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
-          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
-          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
-        run: |
-          blaise/build.sh compile
-          blaise/examples/negozio/build.sh
-          blaise/examples/scheletro/build.sh
-          blaise/examples/bottega/build.sh
-          blaise/confronta.sh
-
-  blaise:
-    # La versione per Blaise: strumenti alle versioni fissate in blaise/toolchain.version.
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17
@@ -140,15 +46,21 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libsqlite3-dev libgd-dev libturbojpeg0-dev libpq5 libmariadb3
-      - name: Blaise e PasBuild
-        run: blaise/toolchain.sh
+      - name: Blaise, PasBuild e basedb
+        run: ./toolchain.sh
       - name: Compila e prova con PasBuild
         env:
           PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
           PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
           PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
         run: |
-          blaise/build.sh test | tee blaise-test.log
-          grep -q '^OK (' blaise-test.log
-      - name: Il server per Blaise risponde
-        run: blaise/prova.sh
+          ./build.sh test | tee test.log
+          grep -q '^OK (' test.log
+      - name: Il server dal vivo, e i siti d'esempio con le loro prove
+        run: ./prova.sh
+      - name: Le risposte di sempre (tests/attese)
+        env:
+          PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
+          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
+          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
+        run: ./confronta.sh

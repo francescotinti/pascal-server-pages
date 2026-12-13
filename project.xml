@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pascal Server Pages: l'aggregatore. «./build.sh» compila e prova tutti i moduli; uno solo:
+     pasbuild compile -m pspd (con le sue dipendenze). I prodotti stanno nella target/ di ogni modulo. -->
+<project>
+  <name>pascal-server-pages</name>
+  <version>0.1.0</version>
+  <author>Pascal Server Pages</author>
+  <license>MIT</license>
+
+  <compilers>
+    <compiler>
+      <name>blaise</name>
+      <minimumVersion>0.16.2</minimumVersion>
+    </compiler>
+  </compilers>
+
+  <build>
+    <packaging>pom</packaging>
+  </build>
+
+  <modules>
+    <module>motore</module>
+    <module>pspd</module>
+    <module>tools/pspbeans</module>
+  </modules>
+</project>
