@@ -22,5 +22,8 @@
     <module>motore</module>
     <module>pspd</module>
     <module>tools/pspbeans</module>
+    <module>examples/negozio</module>
+    <module>examples/scheletro</module>
+    <module>examples/bottega</module>
   </modules>
 </project>

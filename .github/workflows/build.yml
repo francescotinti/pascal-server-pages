@@ -56,6 +56,8 @@ jobs:
         run: |
           ./build.sh test | tee test.log
           grep -q '^OK (' test.log
+      - name: I file scritti dal generatore sono quelli del repository
+        run: git diff --exit-code -- 'examples/*/src/main/pascal/generated'
       - name: Il server dal vivo, e i siti d'esempio con le loro prove
         run: ./prova.sh
       - name: Le risposte di sempre (tests/attese)

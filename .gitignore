@@ -7,3 +7,5 @@ target/
 # Impostazioni locali
 .claude/settings.local.json
 CLAUDE.local.md
+# registro del passo che compila il generatore (build.sh)
+tools/pspbeans/generatore.log

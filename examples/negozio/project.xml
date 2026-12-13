@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Un server con oggetti propri (pspbean): un carrello per visitatore e un listino condiviso. -->
+<project>
+  <name>negozio</name>
+
+  <compilers>
+    <compiler>
+      <name>blaise</name>
+      <minimumVersion>0.16.2</minimumVersion>
+    </compiler>
+  </compilers>
+
+  <dependencies>
+    <dependency>
+      <name>basedb</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <mainSource>negozio.pas</mainSource>
+    <executableName>negozio</executableName>
+  </build>
+
+  <moduleDependencies>
+    <module>../../motore</module>
+  </moduleDependencies>
+</project>

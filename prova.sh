@@ -1,10 +1,10 @@
 #!/bin/bash
-# Avvia il server per Blaise sul sito d'esempio (../www) e controlla ciò che oggi fa: file statici,
+# Avvia il server sul sito d'esempio (www/) e controlla ciò che fa: file statici,
 # divieti, pagine eseguite dall'interprete, errori con la loro posizione, limiti, moduli, sessioni, dati, e il
 # protocollo HTTP a mano (protocollo.py: richieste malformate, in pezzi, in fila).
 # Ultima riga attesa: TUTTO OK.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PSPD="${PSPD_BLAISE:-$HERE/pspd/target/pspd}"
+PSPD="${PSPD:-$HERE/pspd/target/pspd}"
 PORTA="${PORTA:-8196}"
 # la base dei messaggi: fuori dal sito, nuova a ogni prova
 DATI="$(mktemp -d "${TMPDIR:-/tmp}/psp-prova.XXXXXX")"
@@ -134,7 +134,7 @@ if [ -r "/proc/$RIDUTTORE/status" ]; then
 fi
 kill -TERM $RIDUTTORE 2>/dev/null; wait $RIDUTTORE 2>/dev/null
 
-# classi dichiarate nelle pagine (solo su Blaise: tests/pagine-classi non va al server per Free
+# classi dichiarate nelle pagine (tests/pagine-classi; sul ramo fpc non ci sono: non va al server per Free
 # Pascal): oggetti, errori con la loro riga, e la memoria che non cresce anche se ogni richiesta
 # lascia mille oggetti che si tengono a due a due
 PORTA_CLASSI="${PORTA_CLASSI:-8197}"
@@ -172,10 +172,10 @@ for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UC/classi.psp" 
 ok "sessioni su file: dopo il riavvio l oggetto in sessione c è ancora" 'curl -s -b "$CC" "$UC/sessione-legge.psp" | grep -q "^pezzi 5$" && curl -s -b "$CC" "$UC/sessione-legge.psp" | grep -q "^3 x latte; 3:x$"'
 kill -TERM $CLASSI 2>/dev/null; wait $CLASSI 2>/dev/null
 
-# oggetti del sito (pspbean): il programma «negozio» per Blaise, compilato qui col suo generatore,
+# oggetti del sito (pspbean): il programma «negozio» (examples/negozio, compilato da build.sh)
 # sulle pagine di confronto; molte richieste insieme e la memoria che non cresce
-NEGOZIO="${NEGOZIO_BLAISE:-$HOME/.cache/psp/build/blaise-negozio/negozio}"
-if "$HERE/blaise/examples/negozio/build.sh" > "$DATI/negozio-build.txt" 2>&1 && [ -x "$NEGOZIO" ]; then
+NEGOZIO="${NEGOZIO:-$HERE/examples/negozio/target/negozio}"
+if [ -x "$NEGOZIO" ]; then
   PORTA_NEGOZIO="${PORTA_NEGOZIO:-8197}"
   "$NEGOZIO" --root="$HERE/tests/pagine-oggetti" --port="$PORTA_NEGOZIO" --dev --quiet &
   NEGOZIANTE=$!
@@ -196,17 +196,17 @@ if "$HERE/blaise/examples/negozio/build.sh" > "$DATI/negozio-build.txt" 2>&1 && 
   fi
   kill -TERM $NEGOZIANTE 2>/dev/null; wait $NEGOZIANTE 2>/dev/null
 else
-  ok "il programma negozio per Blaise si compila (blaise/examples/negozio/build.sh)" 'false'; tail -5 "$DATI/negozio-build.txt"
+  ok "c'è il programma negozio ($NEGOZIO: ./build.sh)" 'false'
 fi
 
-# controller e viste: lo scheletro per Blaise, compilato qui, con la prova dello scheletro e poi
+# controller e viste: lo scheletro (examples/scheletro), con la sua prova e poi
 # sotto carico (ognuno il suo avviso, la memoria che non cresce)
-SCHELETRO="${SCHELETRO_BLAISE:-$HOME/.cache/psp/build/blaise-scheletro/scheletro}"
-if "$HERE/blaise/examples/scheletro/build.sh" > "$DATI/scheletro-build.txt" 2>&1 && [ -x "$SCHELETRO" ]; then
+SCHELETRO="${SCHELETRO:-$HERE/examples/scheletro/target/scheletro}"
+if [ -x "$SCHELETRO" ]; then
   SITO="$HERE/examples/scheletro"
-  ok "lo scheletro (controller e viste): la sua prova contro il programma Blaise" '[ "$(SCHELETRO="$SCHELETRO" PORTA="${PORTA_SCHELETRO:-8197}" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
+  ok "lo scheletro (controller e viste): la sua prova" '[ "$(SCHELETRO="$SCHELETRO" PORTA="${PORTA_SCHELETRO:-8197}" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
   PORTA_SCHELETRO="${PORTA_SCHELETRO:-8197}"
-  "$SCHELETRO" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_SCHELETRO" --db="scheletro=$DATI/scheletro.sqlite" --quiet &
+  "$SCHELETRO" --root="$SITO/www" --views="$SITO/views" --port="$PORTA_SCHELETRO" --db="scheletro=$DATI/scheletro.sqlite" --quiet &
   CUSTODE=$!
   US="http://127.0.0.1:$PORTA_SCHELETRO"
   for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$US/stile.css" && break; sleep 0.3; done
@@ -227,20 +227,20 @@ if "$HERE/blaise/examples/scheletro/build.sh" > "$DATI/scheletro-build.txt" 2>&1
   fi
   kill -TERM $CUSTODE 2>/dev/null; wait $CUSTODE 2>/dev/null
 else
-  ok "lo scheletro per Blaise si compila (blaise/examples/scheletro/build.sh)" 'false'; tail -5 "$DATI/scheletro-build.txt"
+  ok "c'è il programma scheletro ($SCHELETRO: ./build.sh)" 'false'
 fi
 
-# un sito con controller e viste: la bottega per Blaise (negozio e area riservata), compilata qui;
-# la prova della bottega, intera, poi sotto carico
-BOTTEGA="${BOTTEGA_BLAISE:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
-if "$HERE/blaise/examples/bottega/build.sh" > "$DATI/bottega-build.txt" 2>&1 && [ -x "$BOTTEGA" ]; then
+# un sito con controller e viste: la bottega (negozio e area riservata, viste con le classi nelle
+# pagine); la sua prova, intera, poi sotto carico
+BOTTEGA="${BOTTEGA:-$HERE/examples/bottega/target/bottega}"
+if [ -x "$BOTTEGA" ]; then
   SITO="$HERE/examples/bottega"
   PORTA_BOTTEGA="${PORTA_BOTTEGA:-8197}"
-  ok "la bottega: la sua prova, intera, contro il programma Blaise" '[ "$(BOTTEGA="$BOTTEGA" PORTA="$PORTA_BOTTEGA" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
+  ok "la bottega: la sua prova, intera" '[ "$(BOTTEGA="$BOTTEGA" PORTA="$PORTA_BOTTEGA" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
   mkdir -p "$DATI/bottega-posta" "$DATI/bottega-caricati"
   # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
   export BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova
-  "$BOTTEGA" --uploads="$DATI/bottega-caricati" --root="$SITO/www" --views="$SITO/src/views" --port="$PORTA_BOTTEGA" --db="bottega=$DATI/bottega.sqlite" --mail="dir:$DATI/bottega-posta" --mail-from=bottega@example.com --quiet &
+  "$BOTTEGA" --uploads="$DATI/bottega-caricati" --root="$SITO/www" --views="$SITO/views" --port="$PORTA_BOTTEGA" --db="bottega=$DATI/bottega.sqlite" --mail="dir:$DATI/bottega-posta" --mail-from=bottega@example.com --quiet &
   BOTTEGAIO=$!
   unset BOTTEGA_ADMIN BOTTEGA_ADMIN_PASSWORD
   UB="http://127.0.0.1:$PORTA_BOTTEGA"
@@ -298,20 +298,10 @@ if "$HERE/blaise/examples/bottega/build.sh" > "$DATI/bottega-build.txt" 2>&1 && 
   fi
   kill -TERM $BOTTEGAIO 2>/dev/null; wait $BOTTEGAIO 2>/dev/null
 else
-  ok "la bottega per Blaise si compila (blaise/examples/bottega/build.sh)" 'false'; tail -5 "$DATI/bottega-build.txt"
+  ok "c'è il programma bottega ($BOTTEGA: ./build.sh)" 'false'
 fi
 
-# l'officina: la bottega copiata per Blaise, con le viste che usano classi dichiarate nelle pagine
-# (scheda del prodotto, campi dei moduli, passi dell'acquisto); la sua prova è quella della bottega
-OFFICINA="${OFFICINA_BLAISE:-$HOME/.cache/psp/build/blaise-officina/officina}"
-if "$HERE/blaise/examples/officina/build.sh" > "$DATI/officina-build.txt" 2>&1 && [ -x "$OFFICINA" ]; then
-  ok "l'officina: viste con le classi, la sua prova intera" '[ "$(OFFICINA="$OFFICINA" PORTA="${PORTA_OFFICINA:-8896}" "$HERE/blaise/examples/officina/prova.sh" | tail -1)" = "TUTTO OK" ]'
-else
-  ok "l'officina si compila (blaise/examples/officina/build.sh)" 'false'; tail -5 "$DATI/officina-build.txt"
-fi
-
-# un sito intero: l'acquisto di prova dell'emporio (examples/emporio), le stesse verifiche che passa
-# sul server per Free Pascal: global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
+# un sito intero: l'acquisto di prova dell'emporio (examples/emporio), global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
 PSPD="$PSPD" PORTA="${PORTA_EMPORIO:-8195}" "$HERE/examples/emporio/prova.sh" > "$DATI/emporio.txt" 2>&1
 ok "l'emporio: acquisto di prova completo ($(grep -c '^ok ' "$DATI/emporio.txt") verifiche)" '[ "$(tail -1 "$DATI/emporio.txt")" = "TUTTO OK" ]' \

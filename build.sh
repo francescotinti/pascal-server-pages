@@ -1,5 +1,6 @@
 #!/bin/sh
-# Compila e prova tutto il progetto con PasBuild: il motore (con i suoi test), pspd, il generatore pspbeans.
+# Compila e prova tutto il progetto con PasBuild: il motore (con i suoi test), pspd, il generatore pspbeans
+# e i siti d'esempio (negozio, scheletro, bottega).
 # Uso: ./build.sh [goal di PasBuild, default: test] [altre opzioni di PasBuild, per esempio -m pspd]
 # I prodotti stanno nella target/ di ogni modulo: pspd/target/pspd, motore/target/TestRunner.
 set -eu
@@ -14,8 +15,27 @@ cd "$HERE"
 export LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}"
 GOAL=${1:-test}
 [ $# -gt 0 ] && shift
-"$TOOLS/pasbuild/bin/pasbuild" "$GOAL" --compiler "$TOOLS/blaise/src/compiler/target/blaise" "$@"
-for programma in pspd/target/pspd motore/target/TestRunner; do
+PASBUILD="$TOOLS/pasbuild/bin/pasbuild"
+COMPILER="$TOOLS/blaise/src/compiler/target/blaise"
+# Gli oggetti dei siti: il generatore legge la sezione published delle classi e scrive l'unità che le registra
+# (src/main/pascal/generated/, nel repository: così «pasbuild compile» funziona anche da solo). PasBuild non ha
+# un passo che generi sorgenti prima di compilare: lo si fa qui, a ogni build. Se un file generato cambia,
+# va nel commit insieme alla classe che l'ha fatto cambiare.
+if [ "$GOAL" != clean ]; then
+  "$PASBUILD" compile -m pspbeans --compiler "$COMPILER" > "$HERE/tools/pspbeans/generatore.log" 2>&1 || {
+    tail -15 "$HERE/tools/pspbeans/generatore.log" >&2; echo "ERRORE: il generatore pspbeans non si compila" >&2; exit 1; }
+  genera() { # genera SITO UNITÀ FILE...
+    sito="$HERE/examples/$1"; unita="$2"; shift 2
+    mkdir -p "$sito/src/main/pascal/generated"
+    "$HERE/tools/pspbeans/target/pspbeans" --unit="$unita" --output="$sito/src/main/pascal/generated/$unita.pas" "$@"
+  }
+  genera negozio negoziobeans "$HERE/examples/negozio/src/main/pascal/carrello.pas"
+  genera scheletro scheletrobeans "$HERE"/examples/scheletro/src/main/pascal/models/*.pas
+  genera bottega bottegabeans "$HERE"/examples/bottega/src/main/pascal/models/*.pas \
+    "$HERE"/examples/bottega/src/main/pascal/controllers/*.pas "$HERE"/examples/bottega/src/main/pascal/controllers/admin/*.pas
+fi
+"$PASBUILD" "$GOAL" --compiler "$COMPILER" "$@"
+for programma in pspd/target/pspd motore/target/TestRunner examples/bottega/target/bottega; do
   [ -f "$programma" ] && command -v readelf > /dev/null || continue
   # sqlite3: i dati; gd e turbojpeg: la riduzione delle immagini. I nomi veri hanno la versione
   # (libsqlite3.so.0, libgd.so.3, libturbojpeg.so.0)

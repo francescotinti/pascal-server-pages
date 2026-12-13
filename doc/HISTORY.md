@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
 
+## 2026-12-13 — I siti come moduli PasBuild; l'officina diventa la bottega (tappa 2 di 3)
+
+- `examples/negozio`, `examples/scheletro`, `examples/bottega` sono moduli dell'aggregatore: `src/main/pascal`
+  (con `models`, `dao`, `controllers`), `views/` e `www/` accanto. Spariti i `build.sh` dei siti e `blaise/`.
+- **Bottega**: è l'officina (classi nelle viste, dispatcher, azioni), rinominata in tutto: programma, unità,
+  variabili d'ambiente (`BOTTEGA_ADMIN`…), base `bottega`. La bottega di prima, con le viste compatibili con
+  Free Pascal, resta sul ramo `fpc`.
+- **Generatore**: PasBuild non ha un passo che generi sorgenti. `build.sh` compila `pspbeans`, lo esegue per i
+  tre siti e poi lancia il goal chiesto; i file generati (`src/main/pascal/generated/*beans.pas`) stanno nel
+  repository, così `pasbuild compile` funziona anche da solo, e la CI controlla che siano aggiornati.
+- **Regole della bottega**: `regole.pas` è il «test» del modulo bottega (`examples/bottega/target/TestRunner`);
+  `confronta.sh` ne pretende l'uscita registrata dalla versione Free Pascal.
+- **Scambio della bottega in `confronta.sh`** (nota dell'agente laterale: era uscito dal confronto): rimesso,
+  oltre 400 richieste dal catalogo all'area riservata, con le due lettere e le righe della base, in
+  `tests/attese/bottega`. È un'istantanea del sito di oggi, non un confronto con Free Pascal (le viste sono
+  altre). Tolto ciò che dipende dal giorno: date in ogni forma, anno nel codice degli ordini, colonne
+  `arrivato`, `offerta_dal`, `offerta_al`. Ripetuto due volte: uguale.
+- **Scheletro fuori dal repository**: provato. `./build.sh install -m psp` installa il motore nel deposito
+  locale di PasBuild; la cartella copiata, con `psp` fra le dipendenze al posto di `moduleDependencies`,
+  compila e passa la sua prova (`examples/scheletro/README.md`).
+- `prova.sh`: 88 verifiche (la prova dell'officina è ora quella della bottega, una volta sola).
+- Non verificato: che le attese non cambino in un altro giorno (controllato per ispezione, non con
+  un'esecuzione a data diversa); i dati del browser sotto `~/.cache/psp/bottega` e `~/.cache/psp/officina` non
+  sono stati toccati: `examples/bottega/avvia.sh` usa i primi, nati dalla bottega di prima.
+
 ## 2026-12-13 — La versione per Blaise sale nella radice, a moduli PasBuild (tappa 1 di 3)
 
 - `project.xml` nella radice è un aggregatore (`pom`): `motore` (libreria `psp`, coi 200 test), `pspd` (il

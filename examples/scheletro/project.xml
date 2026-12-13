@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Punto di partenza per un sito nuovo: controller compilati e viste. Fuori da questo repository: vedi README.md. -->
+<project>
+  <name>scheletro</name>
+
+  <compilers>
+    <compiler>
+      <name>blaise</name>
+      <minimumVersion>0.16.2</minimumVersion>
+    </compiler>
+  </compilers>
+
+  <dependencies>
+    <dependency>
+      <name>basedb</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <mainSource>scheletro.pas</mainSource>
+    <executableName>scheletro</executableName>
+  </build>
+
+  <moduleDependencies>
+    <module>../../motore</module>
+  </moduleDependencies>
+</project>

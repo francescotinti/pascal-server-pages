@@ -2,28 +2,52 @@
 
 Il punto di partenza per un sito nuovo con Pascal Server Pages: controller compilati e pagine come viste,
 in un solo programma. È un quaderno di appunti: un elenco, un modulo con validazione, una pagina per appunto.
+È un modulo PasBuild, compilato con Blaise.
 
-    ../../build.sh --fetch        # una volta: scarica Pascal Script e compila il motore
-    ./build.sh                    # compila il sito
+    ../../build.sh compile        # dalla radice del repository: strumenti, generatore, motore e siti
     ./avvia.sh 8080 --dev         # http://127.0.0.1:8080/  (--dev ricarica le viste modificate)
     ./prova.sh                    # i controlli; ultima riga attesa: TUTTO OK
 
-Per cominciare un progetto proprio: copiare questa cartella dove si vuole e compilare con
-`PSP_SRC=/percorso/di/pascalscript/src ./build.sh`.
+Il programma è `target/scheletro`.
+
+## Un progetto proprio, fuori da questo repository
+
+1. Nel repository: `./build.sh install -m psp` mette il motore nel deposito locale di PasBuild
+   (`~/.pasbuild/repository`), accanto alla libreria `basedb`.
+2. Copiare questa cartella dove si vuole.
+3. In `project.xml`: aggiungere `<version>`, `<author>` e `<license>` (qui vengono dall'aggregatore), togliere
+   `<moduleDependencies>` e dichiarare il motore fra le dipendenze:
+
+       <dependency>
+         <name>psp</name>
+         <version>0.1.0</version>
+       </dependency>
+
+4. `pasbuild compile --compiler /percorso/di/blaise`, con `LIBRARY_PATH=/usr/lib64` (o la cartella dove stanno
+   `libsqlite3`, `libgd` e `libturbojpeg`: Blaise di suo cerca solo in `/lib` e `/usr/lib`).
+
+Quando cambia un oggetto in `src/main/pascal/models/`, il file `generated/scheletrobeans.pas` si rifà col
+generatore del repository (`tools/pspbeans/target/pspbeans --unit=scheletrobeans
+--output=src/main/pascal/generated/scheletrobeans.pas src/main/pascal/models/*.pas`); dentro il repository lo fa
+`build.sh` a ogni build.
+
+## Che cosa sta dove
 
 | Dove | Che cosa |
 |---|---|
-| `src/scheletro.pas` | il programma: registra oggetti e controller, avvia il server |
-| `src/SiteConfig.pas` | quale oggetto ha quale nome nelle viste, quale controller risponde a quale indirizzo |
-| `src/models/` | gli oggetti che le viste mostrano (`TNota`, `TPagina`) |
-| `src/dao/` | le istruzioni SQL, e solo lì (`TNotaDao`) |
-| `src/controllers/` | un controller per indirizzo: `/` e `/nota/{id}` |
-| `src/views/` | le pagine; `before.psp` vale per tutte, `parti/` sono i pezzi inclusi |
+| `project.xml` | il modulo PasBuild: programma, dipendenze |
+| `src/main/pascal/scheletro.pas` | il programma: registra oggetti e controller, avvia il server |
+| `src/main/pascal/siteconfig.pas` | quale oggetto ha quale nome nelle viste, quale controller risponde a quale indirizzo |
+| `src/main/pascal/models/` | gli oggetti che le viste mostrano (`TNota`, `TPagina`) |
+| `src/main/pascal/dao/` | le istruzioni SQL, e solo lì (`TNotaDao`) |
+| `src/main/pascal/controllers/` | un controller per indirizzo: `/` e `/nota/{id}` |
+| `src/main/pascal/generated/` | l'unità che registra gli oggetti, scritta dal generatore: non si modifica a mano |
+| `views/` | le pagine; `before.psp` vale per tutte, `parti/` sono i pezzi inclusi |
 | `www/` | ciò che il browser può chiedere (`stile.css`) e `global.psp`, eseguita all'avvio (crea la tabella) |
 
-Per aggiungere una pagina: un model in `src/models/` se serve un oggetto nuovo, i suoi metodi nel DAO, un
-controller in `src/controllers/`, la vista in `src/views/`, e due righe in `SiteConfig.pas`. Poi `./build.sh` e
-riavvio: `--dev` ricarica le viste, non il programma.
+Per aggiungere una pagina: un model in `models/` se serve un oggetto nuovo, i suoi metodi nel DAO, un
+controller in `controllers/`, la vista in `views/`, e due righe in `siteconfig.pas`. Poi build e riavvio:
+`--dev` ricarica le viste, non il programma.
 
 Da ricordare:
 
@@ -32,5 +56,5 @@ Da ricordare:
 - in una vista un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»;
 - ciò che si scrive in pagina passa da `Html(…)`.
 
-Riferimenti: `doc/OGGETTI.md` (oggetti e controller), `doc/MANUALE.md` (pagine), `examples/bottega/` (un sito
-completo fatto così: carrello, area riservata, foto, posta).
+Riferimenti: `doc/OGGETTI.md` (oggetti e controller), `doc/MANUALE.md` (pagine), `doc/BLAISE.md` (il dialetto),
+`examples/bottega/` (un sito completo fatto così: carrello, area riservata, foto, posta).

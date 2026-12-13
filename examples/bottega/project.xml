@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Un sito completo: negozio e area riservata, controller con più azioni, viste con le classi nelle pagine.
+     Il «test» è il programma delle regole (prezzi, carrello, numeri): confronta.sh ne pretende l'uscita di sempre. -->
+<project>
+  <name>bottega</name>
+
+  <compilers>
+    <compiler>
+      <name>blaise</name>
+      <minimumVersion>0.16.2</minimumVersion>
+    </compiler>
+  </compilers>
+
+  <dependencies>
+    <dependency>
+      <name>basedb</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <mainSource>bottega.pas</mainSource>
+    <executableName>bottega</executableName>
+  </build>
+
+  <test>
+    <testSource>regole.pas</testSource>
+  </test>
+
+  <moduleDependencies>
+    <module>../../motore</module>
+  </moduleDependencies>
+</project>

@@ -7,13 +7,13 @@
 # parola). Senza PARTI si fanno tutti; PARTI= nessuno (per un programma che ha solo la prima parte:
 # serve mentre si porta un sito altrove; oggi nessuno la usa).
 HERE="$(cd "$(dirname "$0")" && pwd)"
-BOTTEGA="${BOTTEGA:-$HOME/.cache/psp/build/blaise-bottega/bottega}"
-PORTA="${PORTA:-8898}"
+BOTTEGA="${BOTTEGA:-$HERE/target/bottega}"
+PORTA="${PORTA:-8896}"
 DIR="$HOME/.cache/psp/bottega/prova-$$"
 U="http://127.0.0.1:$PORTA"
 mkdir -p "$DIR/posta" "$DIR/caricati"
 # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
-BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev &
+BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev &
 SERVER=$!
 trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
@@ -42,6 +42,20 @@ ok "categoria: seconda pagina con il resto" '[ "$(pagina "categoria/cucina?p=2" 
 ok "categoria: pagina oltre l ultima riportata all ultima" 'pagina "categoria/cucina?p=99" | grep -q "Pagina 2 di 2"'
 ok "categoria: ordinamento sconosciuto vale novità" 'pagina "categoria/cucina?o=boh" | grep -q "<b>novità</b>"'
 ok "categoria: ordinamento per prezzo conservato nelle pagine" 'pagina "categoria/cucina?o=prezzo" | grep -q "categoria/cucina?o=prezzo&amp;p=2"'
+# --- azioni (AddAction): l'indirizzo di un prodotto ha solo azioni GET
+ok "azioni: metodo che l indirizzo non ha, 405 con Allow" '[ "$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/prodotto/1")" = 405 ] && curl -s -o /dev/null -D - -X POST "$U/cucina/tagliere-in-ulivo" | tr -d "\r" | grep -q "^Allow: GET, HEAD\$"'
+ok "azioni: argomenti dalla richiesta (foto=2 sceglie la seconda foto; uno che non è un numero è una pagina che non c è)" 'pagina "cucina/tagliere-in-ulivo?foto=2" | grep -q "Tagliere" && [ "$(stato "cucina/tagliere-in-ulivo?foto=due")" = 404 ] && pagina "cucina/tagliere-in-ulivo?foto=due" | grep -q "Pagina non trovata" && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$U/prodotto/tagliere-in-ulivo?foto=3")" = "301 $U/cucina/tagliere-in-ulivo?foto=3" ]'
+# --- errori in un punto solo (SetErrorHandler): un indirizzo che nessuno prende, a qualunque profondità
+ok "404 centrale: pagina del sito con la testata, anche tre livelli sotto e con POST" '[ "$(stato boh)" = 404 ] && [ "$(stato a/b/c)" = 404 ] && pagina a/b/c | grep -q "Pagina non trovata" && pagina a/b/c | grep -q "categoria/cucina" && [ "$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/a/b/c")" = 404 ] && [ "$(stato _viste/home.psp)" = 404 ]'
+ok "405 centrale: la pagina del sito con la testata, stato e Allow restano" 'R="$(curl -s -D "$DIR/testate" -X POST "$U/prodotto/1")"; echo "$R" | grep -q "Richiesta non ammessa" && echo "$R" | grep -q "stile.css" && grep -q "^HTTP/1.1 405" "$DIR/testate" && grep -qi "^Allow: GET, HEAD" "$DIR/testate"'
+# una vista rotta, su un server senza --dev (con --dev si vede il dettaglio): le viste copiate, il listino guastato
+cp -r "$HERE/views" "$DIR/viste"; echo '<% Response.Write(NomeCheNonEsiste); %>' > "$DIR/viste/listino.psp"
+"$BOTTEGA" --root="$HERE/www" --views="$DIR/viste" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --uploads="$DIR/caricati" --quiet > "$DIR/guasto.txt" 2>&1 &
+GUASTO=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$((PORTA + 1))/stile.css" && break; sleep 0.5; done
+R="$(curl -s -w '%{http_code}' "http://127.0.0.1:$((PORTA + 1))/listino")"
+ok "500 centrale: una vista rotta dà la pagina del sito, senza il dettaglio; il resto risponde" 'echo "$R" | grep -q "Qualcosa non ha funzionato" && echo "$R" | grep -q "stile.css" && echo "$R" | grep -q "500$" && ! echo "$R" | grep -qi "NomeCheNonEsiste" && grep -qi "nomechenonesiste" "$DIR/guasto.txt" && [ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$((PORTA + 1))/")" = 200 ]'
+kill -TERM $GUASTO 2>/dev/null; wait $GUASTO 2>/dev/null
 ok "categoria inesistente: 404 con la pagina del sito" '[ "$(stato categoria/boh)" = 404 ] && pagina categoria/boh | grep -q "Pagina non trovata"'
 P="$(pagina cucina/tagliere-in-ulivo)"
 ok "prodotto: indirizzo ufficiale" 'echo "$P" | grep -q "<h1>Tagliere in ulivo</h1>"'
@@ -60,6 +74,8 @@ ok "nemmeno il codice comune e quello d avvio" '[ "$(stato before.psp)" = 404 ] 
 ok "indirizzo sconosciuto: 404 con la pagina del sito" '[ "$(stato nulla)" = 404 ] && pagina nulla | grep -q "Torna alla home"'
 ok "i file veri si servono" '[ "$(stato stile.css)" = 200 ] && [ "$(stato bottega.js)" = 200 ]'
 
+ok "visti di recente: senza sessione non si ricorda nulla e non se ne apre una" 'pagina cucina/padella-in-ferro-28-cm > /dev/null; ! pagina cucina/tagliere-in-ulivo | grep -q "Visti di recente" && ! grep -q PSPSESSIONID "$J"'
+
 # --- carrello
 TOKEN="$(echo "$P" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
 ok "il token dei moduli c è" '[ ${#TOKEN} = 40 ]'
@@ -75,6 +91,12 @@ ok "carrello: subtotale ricalcolato dalla base" 'echo "$K" | grep -q "id=\"subto
 ok "carrello: IVA scorporata" 'echo "$K" | grep -q "95,74 €" && echo "$K" | grep -q "21,06 €"'
 ok "carrello: miniature, peso e quanto manca alla spedizione gratuita" '[ "$(echo "$K" | conta "<img src=\"foto/")" = 2 ] && echo "$K" | grep -q "Peso del pacco: 3,7 kg" && echo "$K" | grep -q "Hai diritto alla spedizione gratuita"'
 ok "carrello: contatore nella testata" 'echo "$K" | grep -q "<span id=\"pezzi\">3</span>"'
+# --- visti di recente: un oggetto di una classe delle viste, tenuto in sessione (solo su Blaise)
+TERZO="$(echo "$H" | grep -o 'class="scheda" href="[^"]*"' | cut -d'"' -f4 | sed 's|^/||' | grep -v 'tagliere-in-ulivo\|padella-in-ferro-28-cm' | head -1)"
+visti() { sed -n '/class="visti"/,$p' | grep -o 'class="scheda" href="[^"]*"' | cut -d'"' -f4 | sed 's|^/||' | tr '\n' ' '; }
+pagina cucina/padella-in-ferro-28-cm > /dev/null; pagina cucina/tagliere-in-ulivo > /dev/null
+ok "visti di recente: il terzo prodotto mostra i due di prima, dal più recente" '[ -n "$TERZO" ] && [ "$(pagina "$TERZO" | visti)" = "cucina/tagliere-in-ulivo cucina/padella-in-ferro-28-cm " ]'
+ok "visti di recente: il prodotto della pagina non c è, e rivisto torna in testa senza doppioni" '[ "$(pagina cucina/padella-in-ferro-28-cm | visti)" = "$TERZO cucina/tagliere-in-ulivo " ] && [ "$(pagina cucina/tagliere-in-ulivo | visti)" = "cucina/padella-in-ferro-28-cm $TERZO " ]'
 invia carrello azione=cambia id=2 quanti=1 > /dev/null
 ok "carrello: quantità cambiata" 'pagina carrello | grep -q "id=\"subtotale\">87,90 €"'
 invia carrello azione=cambia id=1 quanti=999 > /dev/null
@@ -225,6 +247,9 @@ ok "utenti: nome doppio rifiutato" 'invia admin/utenti/nuovo nome=magazzino ruol
 ok "utenti: non ci si toglie il comando da soli" 'invia admin/utenti/1 ruolo=ordini attivo=1 > /dev/null; grep -q "Non puoi cambiare il tuo ruolo" "$DIR/risposta" && invia admin/utenti/1 ruolo=amministratore > /dev/null; grep -q "Non puoi cambiare il tuo ruolo" "$DIR/risposta"'
 ok "utenti: l impronta della parola non finisce in pagina" '! pagina admin/utenti/2 | grep -q "pbkdf2" && ! pagina admin/utenti | grep -q "pbkdf2"'
 ok "utenti: uno che non c è: 404" '[ "$(stato admin/utenti/99)" = 404 ]'
+ok "utenti: un campo in più nella richiesta non cambia ciò che il modulo non ha (il nome)" '[ "$(invia admin/utenti/2 ruolo=ordini attivo=1 nome=rinominato id=1)" = "302 $U/admin/utenti" ] && pagina admin/utenti | grep -q ">magazzino<" && ! pagina admin/utenti | grep -q rinominato'
+ok "utenti: un sì o no scritto male è una pagina che non c è" '[ "$(invia admin/utenti/2 ruolo=catalogo attivo=forse | cut -d" " -f1)" = 404 ] && pagina admin/utenti | grep -q ">magazzino<"'
+ok "area riservata: nuovo ha il suo indirizzo, un numero scritto male è 404, un metodo che non c è 405" '[ "$(stato admin/prodotti/nuovo)" = 200 ] && pagina admin/utenti/nuovo | grep -q "Nuovo utente" && [ "$(stato admin/prodotti/abc)" = 404 ] && [ "$(stato admin/utenti/abc)" = 404 ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -X DELETE "$U/admin/utenti/nuovo")" = 405 ]'
 TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
 ok "ruoli: chi ha «ordini» entra e vede gli ordini" '[ "$(come "$J2" invia admin/entra nome=magazzino parola=parola-del-magazzino)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
 ok "ruoli: 403 su prodotti e utenti, con una pagina" '[ "$(come "$J2" stato admin/prodotti)" = 403 ] && [ "$(come "$J2" stato admin/prodotti/1)" = 403 ] && [ "$(come "$J2" stato admin/utenti)" = 403 ] && [ "$(come "$J2" stato admin/utenti/nuovo)" = 403 ] && [ "$(come "$J2" stato admin/categorie)" = 403 ] && come "$J2" pagina admin/prodotti | grep -q "Accesso negato"'
@@ -262,11 +287,11 @@ ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
 if parte riavvii; then
 # --- parola dimenticata: un riavvio con BOTTEGA_ADMIN_RESET=1 ripristina l'amministratore, sulla stessa base
 riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; local PUBBLICO=""; for c in "$@"; do case "$c" in PUBBLICO=*) PUBBLICO="${c#PUBBLICO=}";; esac; done
-  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
+  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
   SERVER=$!
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done; rm -f "$J"; nuovotoken admin/entra; }
 # un ambiente sbagliato ferma l'avvio: una riga sola che dice perché, esito 2, e la parola non compare
-rifiuto() { env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/src/views" --port="$((PORTA + 1))" --db=bottega="$DIR/altra.sqlite" --quiet > "$DIR/rifiuto.txt" 2>&1; echo $?; }
+rifiuto() { env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --port="$((PORTA + 1))" --db=bottega="$DIR/altra.sqlite" --quiet > "$DIR/rifiuto.txt" 2>&1; echo $?; }
 ok "avvio: il ripristino senza nome e parola è rifiutato con una riga sola" '[ "$(rifiuto BOTTEGA_ADMIN_RESET=1)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "bottega: BOTTEGA_ADMIN_RESET: servono anche BOTTEGA_ADMIN e BOTTEGA_ADMIN_PASSWORD" ]'
 ok "avvio: una parola troppo corta è rifiutata, e non è scritta nel messaggio" '[ "$(rifiuto BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=cortina)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "bottega: BOTTEGA_ADMIN_PASSWORD: almeno 10 caratteri" ]'
 # intanto, due file lasciati da quando ogni prodotto aveva una foto sola: si convertono alla prima apertura dell'elenco
