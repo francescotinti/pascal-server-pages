@@ -131,9 +131,7 @@ anche i tre server delle basi di dati.
 - Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
   passalo come parametro.
 - Blaise: dialetto, nomi che mancano e cose da non usare sono in `doc/BLAISE.md` (leggilo prima di scrivere).
-  Le due che costano di più: stringhe contate da 0 e `Pos` che dà −1;
-  niente funzioni che non rilasciano il testo (`ReadFile`, `DoubleToStr`, `GetEnvironmentVariable`, `ParamStr` in
-  un ciclo).
+  Le due che costano di più: stringhe contate da 0 e `Pos` che dà −1.
 - `confronta.sh`: prima controlla che la porta sia libera (lo fa anche lo script: `ss -ltn`); gli ordinamenti
   sono fissati con `LC_ALL=C`; ciò che dipende dal giorno va tolto prima di registrare (scadenze, date, anno).
 - `confronta.sh` con MySQL 8: `errore-lenta.psp` ogni tanto fallisce («interrotta: 0» contro «1»): MySQL non

@@ -10,7 +10,7 @@ uses
 
 const
   PspMaxUploadNameLength = 100;
-  { una cartella enorme non deve fermare la pagina }
+  { quanti nomi vede una pagina, al più: i primi in ordine di nome }
   PspMaxListedUploads = 10000;
 
 { Nome con cui un file può essere salvato: lettere, cifre, punto, trattino, trattino basso; non
@@ -40,18 +40,12 @@ function c_open(Path: Pointer; Flags: Int32; Mode: Int32): Int32; external name 
 function c_close(Fd: Int32): Int32; external name 'close';
 function c_unlink(Path: Pointer): Int32; external name 'unlink';
 function _FdWrite(Fd: Int32; Buf: Pointer; Count: Int): Int; external name '_FdWrite';
-function c_opendir(Path: Pointer): Pointer; external name 'opendir';
-function c_readdir(Handle: Pointer): Pointer; external name 'readdir';
-function c_closedir(Handle: Pointer): Int32; external name 'closedir';
-function c_strlen(Text: Pointer): Int; external name 'strlen';
 
 const
   { O_WRONLY or O_CREAT or O_EXCL or O_NOFOLLOW su Linux }
   CreateNewFlags = 131265;
   { rw-r----- }
   NewFileMode = 416;
-  { dove comincia il nome in una «struct dirent» di Linux a 64 bit (glibc e musl) }
-  DirentNameOffset = 19;
 
 { Lettere, cifre, punto, trattino, trattino basso. }
 function IsNameByte(Code: Int): Boolean;
@@ -188,80 +182,29 @@ begin
   Result := (Path <> '') and (c_unlink(Pointer(Path)) = 0);
 end;
 
-function ComesBefore(const Left, Right: string): Boolean;
-var
-  Position, Shorter: Int;
-begin
-  Shorter := Length(Left);
-  if Length(Right) < Shorter then
-    Shorter := Length(Right);
-  for Position := 0 to Shorter - 1 do
-    if Left[Position] <> Right[Position] then
-      Exit(Left[Position] < Right[Position]);
-  Result := Length(Left) < Length(Right);
-end;
-
-{ Ordinamento per fusione: l'elenco può avere migliaia di nomi. }
-function Sorted(Names: TList<String>): TList<String>;
-var
-  Left, Right: TList<String>;
-  Index, LeftIndex, RightIndex: Int;
-begin
-  if Names.Count < 2 then
-    Exit(Names);
-  Left := TList<String>.Create();
-  Right := TList<String>.Create();
-  for Index := 0 to Names.Count - 1 do
-    if Index < Names.Count div 2 then
-      Left.Add(Names[Index])
-    else
-      Right.Add(Names[Index]);
-  Left := Sorted(Left);
-  Right := Sorted(Right);
-  Result := TList<String>.Create();
-  LeftIndex := 0;
-  RightIndex := 0;
-  while (LeftIndex < Left.Count) or (RightIndex < Right.Count) do
-    if (RightIndex >= Right.Count) or ((LeftIndex < Left.Count) and not ComesBefore(Right[RightIndex], Left[LeftIndex])) then
-    begin
-      Result.Add(Left[LeftIndex]);
-      Inc(LeftIndex);
-    end
-    else
-    begin
-      Result.Add(Right[RightIndex]);
-      Inc(RightIndex);
-    end;
-end;
-
-{ La cartella si legge con opendir e readdir di libc: ListDirectory di Blaise 0.17.0-SNAPSHOT perde memoria
-  a ogni chiamata, in proporzione ai file (un centinaio di byte l'uno). }
+{ ListDirectory dà già i nomi in ordine di byte. Una cartella che non si legge non ha file. }
 function PspListUploads(const Folder: string): TList<String>;
 var
-  Handle, Entry, NameStart: Pointer;
-  Name: string;
+  Entries: TList<TDirEntry>;
+  Index: Int;
 begin
   Result := TList<String>.Create();
   if Folder = '' then
     Exit;
-  Handle := c_opendir(Pointer(Folder));
-  if Handle = nil then
-    Exit;
   try
-    Entry := c_readdir(Handle);
-    while (Entry <> nil) and (Result.Count < PspMaxListedUploads) do
-    begin
-      NameStart := Pointer(UInt64(Entry) + DirentNameOffset);
-      Name := BytesToString(NameStart, c_strlen(NameStart));
-      { solo file regolari con un nome ammesso: niente cartelle, collegamenti, file nascosti }
-      if PspUploadPath(Folder, Name) <> '' then
-        Result.Add(Name);
-      Entry := c_readdir(Handle);
-    end;
-  finally
-    c_closedir(Handle);
+    Entries := ListDirectory(Folder);
+  except
+    on E: Exception do
+      Exit;
   end;
-  Result := Sorted(Result);
+  for Index := 0 to Entries.Count - 1 do
+  begin
+    if Result.Count >= PspMaxListedUploads then
+      Break;
+    { solo file regolari con un nome ammesso: niente cartelle, collegamenti, file nascosti }
+    if PspUploadPath(Folder, Entries[Index].Name) <> '' then
+      Result.Add(Entries[Index].Name);
+  end;
 end;
 
 function PspInlineMime(const Extension: string): string;

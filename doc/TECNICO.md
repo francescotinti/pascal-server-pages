@@ -634,9 +634,9 @@ Trovati con la v0.16.2 e segnalati a chi mantiene Blaise (`segnalazione/`: `SEGN
 i programmi che li riproducono; https://github.com/graemeg/blaise/issues/280). Il 2026-12-18 l'autore li ha
 dati per corretti tutti e nove. Con il commit fissato ora (`e23fa5c0`) i programmi di `segnalazione/` non li
 riproducono più: memoria ferma a due lunghezze, `@Result` compila, `deadline_crash` regge 500 000 richieste
-con le scadenze. **I rimedi elencati qui sotto sono ancora nel codice**: si tolgono uno alla volta, ciascuno
-con la sua misura. L'ultimo della lista è nuovo, e non è segnalato. Le regole per chi scrive codice sono in
-`BLAISE.md`.
+con le scadenze. I rimedi per le perdite di memoria sono stati tolti, ciascuno con la sua misura
+(`HISTORY.md`); gli altri sono ancora nel codice, e la lista dice quali. L'ultimo difetto della lista è
+nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
 
 - **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
   `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`, che ne usa una di 50 ms) avvia una fibra
@@ -645,12 +645,12 @@ con la sua misura. L'ultimo della lista è nuovo, e non è segnalato. Le regole 
   (`segnalazione/deadline_crash.pas`). Per questo `psphttp` non usa scadenze (`PspDefaultReadTimeoutMs` è 0)
   e ha un ciclo di accettazione suo (`TPspHttpListener`). Quando il difetto sarà corretto i tempi massimi
   tornano in `psphttp`.
-- **Funzioni del compilatore che non rilasciano il testo restituito**: `ReadFile`, `DoubleToStr`,
-  `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable` (300 000 chiamate: da 13 a 23 MB persi; le altre
-  provate, da `IntToStr` a `Format`, sono a posto). Al loro posto: `PspReadFile` (`psppaths.pas`) e
-  `Format('%.15g')` dentro `PspFloatText`; l'ambiente letto senza `GetEnvironmentVariable` (`DbEnvironment`
-  in `pspdb.pas`: la parola d'ordine di una base si legge a ogni connessione nuova). `ParamStr` e
-  `GetCurrentDir` restano, usate solo all'avvio.
+- **Funzioni del compilatore che non rilasciavano il testo restituito** (`ReadFile`, `DoubleToStr`,
+  `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable`): corrette, rimedio tolto. `PspReadFile`
+  (`psppaths.pas`) ora chiama `ReadFile` (il nome resta: lo usa tutto il motore); i file statici vanno da 79 000 a
+  116 000 richieste al secondo e la memoria resta ferma. Non toccati: `DbEnvironment` della libreria `basedb`
+  (legge l'ambiente con `getenv`: è un altro progetto) e i numeri reali, che `pspnumber` scrive cifra per
+  cifra per avere quelle di Free Pascal, non per il difetto.
 - **Memoria per ogni fibra creata**: 154 byte che non tornano (nella libreria ogni fibra resta nell'elenco
   `GAllTasks` fino all'arresto). Per questo le fibre delle connessioni si riusano.
 - **Attesa di un'altra fibra** (`TFiberWaitGroup`) e **`TFiberMutex`**: con la pagina in una fibra
@@ -661,12 +661,13 @@ con la sua misura. L'ultimo della lista è nuovo, e non è segnalato. Le regole 
   (`PulseFiber`). Per aspettare altre fibre: `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)`.
 - **`@Testo[i]` su un parametro `const`**: se il testo ha un altro proprietario viene rilasciato una
   volta di troppo. Per passare un testo a una funzione C: `Pointer(Testo)`.
-- **`case Funzione(...) of` su un testo** non rilascia il valore (39 byte a giro): prima in una variabile.
+- **`case Funzione(...) of` su un testo** non rilasciava il valore: corretto, rimedio tolto (`pspmultipart.pas`).
 - **`@Result` in una funzione piccola** chiamata più volte da un'altra routine ferma il compilatore
   («register promotion: address taken of promoted register»): il valore passa per una variabile locale. Lo
   stesso con l'indirizzo di un parametro o di una variabile locale.
-- **`ListDirectory`** perde memoria a ogni chiamata (124 byte con un file, 310 con 20, 12 000 con 200): la
-  cartella dei file caricati si legge con `opendir` e `readdir` di libc (`pspupload.pas`).
+- **`ListDirectory`** perdeva memoria a ogni chiamata: corretta, rimedio tolto. La cartella dei file caricati
+  si legge con lei (`PspListUploads` in `pspupload.pas`): via le dichiarazioni di libc e la posizione del nome
+  nella `struct dirent`, che valeva solo per Linux a 64 bit.
 - **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle
   connessioni persistenti; `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto; memoria
   che cresce a ogni connessione (la fibra creata, vedi sopra).

@@ -26,8 +26,8 @@ function PspRealPath(const Path: string): string;
 function PspIsUnder(const Root, Full: string): Boolean;
 
 { Risolve PathInfo ("/a/b.psp"). Full è il percorso reale, Mime il tipo per i file statici. }
-{ Il contenuto di un file; '' se non si può aprire. Al posto di ReadFile del compilatore, che
-  in Blaise 0.17.0-SNAPSHOT non rilascia mai il testo che restituisce: un file servito, un file perso. }
+{ Il contenuto di un file; '' se non si può aprire. È ReadFile del compilatore: il nome resta perché
+  fino a Blaise e23fa5c0 quella non rilasciava il testo, e qui c'era una lettura nostra. }
 function PspReadFile(const FileName: string): string;
 { L'inizio di un file: al più MaxBytes byte. '' se non si apre. }
 function PspReadFilePrefix(const FileName: string; MaxBytes: Int): string;
@@ -46,31 +46,8 @@ const
   ReadChunkBytes = 65536;
 
 function PspReadFile(const FileName: string): string;
-var
-  Descriptor: Int32;
-  Buffer: Pointer;
-  Got: Int;
-  Builder: TStringBuilder;
 begin
-  Result := '';
-  Descriptor := _FdOpenRead(Pointer(FileName));
-  if Descriptor < 0 then
-    Exit;
-  Buffer := GetMem(ReadChunkBytes);
-  Builder := TStringBuilder.Create();
-  try
-    while True do
-    begin
-      Got := _FdRead(Descriptor, Buffer, ReadChunkBytes);
-      if Got <= 0 then
-        Break;
-      Builder.Append(BytesToString(Buffer, Int32(Got)));
-    end;
-    Result := Builder.ToString();
-  finally
-    FreeMem(Buffer);
-    _FsClose(Descriptor);
-  end;
+  Result := ReadFile(FileName);
 end;
 
 function PspReadFilePrefix(const FileName: string; MaxBytes: Int): string;

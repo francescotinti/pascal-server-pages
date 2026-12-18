@@ -49,9 +49,9 @@ Il resto, da confermare con l'utente, in ordine:
 1. **Blaise** (difetti e rimedi in `doc/TECNICO.md`). Segnalazione inviata il 2026-12-09
    (https://github.com/graemeg/blaise/issues/280, testo e programmi in `segnalazione/`); **l'autore ha risposto il
    2026-12-18**: tutti e nove i difetti corretti. Il progetto è fissato a `e23fa5c0` (v0.17.0-SNAPSHOT), dove i
-   programmi di `segnalazione/` non li riproducono più. Da fare, in ordine: togliere i rimedi per le perdite di
-   memoria (`PspReadFile`, `case` su una funzione, `ListDirectory`; `DoubleToStr` solo se scrive i numeri
-   uguali), uno alla volta con la misura; rimettere i tempi massimi in `psphttp` (`PspDefaultReadTimeoutMs`):
+   programmi di `segnalazione/` non li riproducono più. I rimedi per le perdite di memoria sono tolti
+   (`PspReadFile` chiama `ReadFile`, `case` su una funzione, `ListDirectory`). Da fare: rimettere i tempi
+   massimi in `psphttp` (`PspDefaultReadTimeoutMs`):
    fino ad allora il server non chiude le connessioni ferme e davanti va **sempre** un proxy con i suoi tempi
    massimi (nginx), anche in prova su una macchina esposta.
    **Da decidere con l'utente**: `TTcpServer.Serve`, `TFiberMutex` e `TFiberWaitGroup` al posto del ciclo di

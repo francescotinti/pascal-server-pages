@@ -77,14 +77,13 @@ Segnalate dal compilatore, ma con un messaggio che non aiuta:
 ## 4. Che cosa non usare (difetti di Blaise)
 
 I difetti di questa tabella sono stati corretti in Blaise il 2026-12-18 (issue 280) e con il commit fissato
-ora non si riproducono più, tranne l'ultimo, che è nuovo. I rimedi sono ancora nel codice finché non si
-tolgono uno alla volta (`doc/TECNICO.md`, «Difetti di Blaise»): fino ad allora la tabella vale com'è.
+ora non si riproducono più, tranne l'ultimo, che è nuovo. Le righe rimaste sono quelle il cui rimedio è
+ancora nel codice (`doc/TECNICO.md`, «Difetti di Blaise»). Tolte perché si possono usare di nuovo:
+`ReadFile`, `DoubleToStr`, `GetEnvironmentVariable`, `ParamStr`, `GetCurrentDir`, `ListDirectory`, e
+`case Funzione(…) of` su un testo.
 
 | Non usare | Perché | Al suo posto |
 |---|---|---|
-| `ReadFile`, `DoubleToStr`, `GetEnvironmentVariable`; `ParamStr`, `GetCurrentDir` fuori dall'avvio | non rilasciano il testo restituito | `PspReadFile`, `PspFloatText`, `PspEnvironment` |
-| `ListDirectory` | perde memoria a ogni chiamata | `opendir`/`readdir` di libc (`pspupload.pas`) |
-| `case Funzione(…) of` su un testo | non rilascia il valore | prima in una variabile |
 | `@Testo[i]` su un parametro | rilascia il testo una volta di troppo | `Pointer(Testo)` |
 | `@Result`, `@Parametro` | il compilatore si ferma («address taken of promoted register») | copiare in una variabile locale |
 | `ReadTimeoutMs`, `WriteTimeoutMs`, `TTcpServer` | sotto carico il programma cade | ciclo di accettazione proprio (`psphttp.pas`), un proxy davanti |

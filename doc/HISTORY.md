@@ -48,6 +48,21 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md
   `build.sh` controlla i nomi mancanti. Otto unità cambiate una alla volta: 200 test ogni volta.
 - 200 test, `prova.sh` 90, `confronta.sh` 213 (`errore-lenta.psp` su MySQL 8 una volta su quattro
   «interrotta: 0», come già noto).
+- **Rimedi tolti** (secondo commit): `PspReadFile` chiama `ReadFile` del compilatore (stesso esito per un file
+  che manca, una cartella, un file che non si può leggere: testo vuoto); `case LowerCase(...) of` diretto in
+  `pspmultipart.pas`; `PspListUploads` usa `ListDirectory` (via `opendir`, `readdir`, la posizione del nome
+  nella `struct dirent` e l'ordinamento nostro: lei dà già i nomi in ordine di byte). Il commento su
+  `DoubleToStr` era vecchio: i numeri li scrive `pspnumber`. Memoria prima e dopo, in kB, su giri uguali:
+
+  | | prima | dopo |
+  |---|---|---|
+  | pagina che elenca 20 file caricati, 5 giri da 50 000 | 14 404 → 14 496 | 14 652 → 14 756 |
+  | `stile.css`, una connessione a richiesta, 6 giri da 100 000 | 21 540 → 21 580 | 21 500 → 21 516 |
+  | `saluto.psp`, connessioni tenute, 4 giri da 200 000 | 21 692 → 21 828 | 21 536 → 21 800 |
+  | caricamenti da 200 kB, 5 giri da 2 000 | 26 156 → 26 548 | 27 456 → 26 448 |
+
+  Velocità: `stile.css` con la connessione tenuta da 79 405 a 116 153 richieste al secondo; le pagine uguali
+  (29 942 e 29 792; 72 497 e 72 810). 200 test, `prova.sh` 90, `confronta.sh` 213.
 
 ## 2026-12-13 — Tetto alla lunghezza di un testo (8 MB)
 
