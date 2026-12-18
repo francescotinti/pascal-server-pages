@@ -136,7 +136,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--max-sessions=N` | tetto delle sessioni (predefinito 10 000; da 1 a 10 000 000) |
 | `--max-request=KB` | tetto del corpo di una richiesta (predefinito 1024; da 1 a 1 048 576): oltre, 413 |
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
-| `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (predefinito 75; da 0, nessun tempo massimo, a 3600) |
+| `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (da 1 a 3600); 0, il predefinito, è nessun tempo massimo |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
 | `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
 | `--views=CARTELLA` | le viste dei controller; deve esistere e stare fuori dalla radice |
@@ -302,11 +302,14 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
 - Un'intestazione di risposta o un cookie con un a capo è rifiutato: una pagina non può spezzare la risposta.
 - L'indirizzo del visitatore (`REMOTE_ADDR`) è quello della connessione; con `--trust-proxy` l'ultimo
   di `X-Forwarded-For`.
-- Ascolta solo su 127.0.0.1. Una connessione che tace per 75 secondi, in lettura o in scrittura, viene
-  chiusa (`--read-timeout`; 0 toglie il tempo massimo): prima di una richiesta, fra una richiesta e l'altra,
-  a metà di una richiesta. Il conto riparte a ogni pezzo ricevuto: chi manda un byte ogni tanto non è
-  fermato. Davanti va **sempre** un proxy, come nginx: per HTTPS, per il tetto al corpo e per i tempi massimi
-  sull'intera richiesta.
+- Ascolta solo su 127.0.0.1. **Senza `--read-timeout` non ha tempi massimi**: una connessione ferma resta
+  aperta finché il cliente non la chiude. Con `--read-timeout=SECONDI` una connessione che tace per quel
+  tempo, in lettura o in scrittura, viene chiusa: prima di una richiesta, fra una richiesta e l'altra, a metà
+  di una richiesta (il conto riparte a ogni pezzo ricevuto: chi manda un byte ogni tanto non è fermato). È
+  spento se non lo si chiede perché con i tempi massimi la memoria di un server sale di 2-3 MB nelle prime
+  diecimila richieste prima di fermarsi, e le verifiche di memoria di `prova.sh` sono tarate senza
+  (`HISTORY.md`, 2026-12-18). Davanti va **sempre** un proxy con i suoi tempi massimi, come nginx, anche in
+  prova su una macchina esposta.
 
 **Arresto**: SIGTERM o SIGINT → smette di ascoltare, aspetta le richieste in corso (al più 10 secondi), salva
 le sessioni (con `--sessions`), esce con 0. Opzioni sbagliate → esito 2. Porta occupata o `global.psp`
@@ -562,8 +565,8 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 - Token dei moduli su ogni modulo che modifica qualcosa (vedi «Sessioni, moduli, `Application`»); un
   identificativo di sessione è casuale, `HttpOnly`, `SameSite=Lax`.
 - Intestazioni e cookie con ritorni a capo sono rifiutati; il registro toglie i caratteri di controllo.
-- Il server ascolta solo su 127.0.0.1 e chiude le connessioni che tacciono (75 secondi), non quelle lente:
-  davanti va sempre un proxy con i suoi tempi massimi e il suo tetto al corpo.
+- Il server ascolta solo su 127.0.0.1 e, senza `--read-timeout`, non chiude le connessioni ferme: davanti va
+  sempre un proxy con i suoi tempi massimi e il suo tetto al corpo.
 - `--dev` mostra ai visitatori il dettaglio degli errori: mai in produzione.
 - `--trust-proxy` solo dietro un proxy che scrive lui `X-Forwarded-For` e `X-Forwarded-Proto`.
 - La parola d'ordine di una base non va sulla riga di comando.
@@ -580,7 +583,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
   a 24 MB (misurato il 2026-12-13; prima del tetto arrivava a 3,1 GB). Non è un tetto alla somma: molti testi
   grandi tenuti insieme (in un array, in oggetti) non sono contati; il riparo complessivo resta `MemoryMax`
   nel servizio (`deploy/psp.service`).
-- Un tempo massimo sull'intera richiesta (c'è solo quello sul silenzio: `--read-timeout`).
+- Un tempo massimo sull'intera richiesta (c'è solo quello sul silenzio, e va chiesto: `--read-timeout`).
 - Dati: `libmysqlclient` di Oracle al posto di `libmariadb`; certificati client verso la base; basi in sola
   lettura.
 - Posta: autenticazione e TLS verso il relay.
@@ -645,8 +648,8 @@ nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
 - **Tempi massimi che facevano cadere il programma**: ogni attesa con scadenza (`ReadTimeoutMs`,
   `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`) avviava una fibra d'appoggio, e sotto carico
   su più processori il programma moriva lì (`segnalazione/deadline_crash.pas`). Corretto: i tempi massimi
-  sono tornati in `psphttp` (`PspDefaultReadTimeoutMs`, 75 secondi; `--read-timeout`), provati con 1,7
-  milioni di richieste. Il ciclo di accettazione resta il nostro (`TPspHttpListener`): con `TTcpServer.Serve`
+  sono tornati in `psphttp` come opzione (`--read-timeout`; `PspDefaultReadTimeoutMs` resta 0), provati con
+  1,7 milioni di richieste. Tenerli sempre accesi è da decidere: costano 2-3 MB e un assestamento lungo. Il ciclo di accettazione resta il nostro (`TPspHttpListener`): con `TTcpServer.Serve`
   il server regge ma le pagine vanno più piano (`HISTORY.md`, 2026-12-18); da decidere.
 - **Funzioni del compilatore che non rilasciavano il testo restituito** (`ReadFile`, `DoubleToStr`,
   `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable`): corrette, rimedio tolto. `PspReadFile`

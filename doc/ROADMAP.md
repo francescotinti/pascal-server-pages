@@ -168,8 +168,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira
   difetti del compilatore e della sua libreria (`doc/TECNICO.md`). Ogni funzione nuova esposta alle pagine va
   provata con un test; a ogni release i rimedi vanno riprovati.
-- **Il server chiude le connessioni che tacciono, non quelle lente** (`--read-timeout`, 75 secondi): davanti va
-  sempre un proxy.
+- **Il server non chiude le connessioni ferme** se non con `--read-timeout` (spento se non lo si chiede):
+  davanti va sempre un proxy.
 - **`<%= %>` non codifica**: l'XSS dipende dalla disciplina di chi scrive le pagine.
 - **Tutto in un processo**: un difetto dell'interprete che corrompe la memoria abbatte l'intero server.
   Più processi ridurrebbero il danno, ma sessioni e `Application` stanno nella memoria di ciascuno: servirebbe

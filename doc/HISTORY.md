@@ -63,19 +63,37 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md
 
   Velocità: `stile.css` con la connessione tenuta da 79 405 a 116 153 richieste al secondo; le pagine uguali
   (29 942 e 29 792; 72 497 e 72 810). 200 test, `prova.sh` 90, `confronta.sh` 213.
-- **Tempi massimi** (terzo commit): `PspDefaultReadTimeoutMs` da 0 a 75 000 (più dei 60 secondi per cui nginx
-  tiene ferma una connessione verso il server) e l'opzione `--read-timeout=SECONDI` (da 0, nessuno, a 3600;
+- **Tempi massimi** (terzo commit, poi corretto dal quarto): l'opzione `--read-timeout=SECONDI` (da 1 a 3600;
   anche nel file di configurazione). Una connessione che tace viene chiusa: prima di una richiesta, dopo una
   risposta, a metà di una richiesta (`tools/silenzio.py`, in `prova.sh` con un secondo: chiuse dopo 1,0 s; con
-  `read-timeout = 2` nel file dopo 2,0 s; con 0 ancora aperta dopo 8 s). Il conto riparte a ogni pezzo
-  ricevuto: non ferma chi è lento. Carico con il valore predefinito: 150 raffiche miste, 400 000 e 200 000
-  richieste, 150 raffiche con i dati, senza cadute. Memoria su giri uguali: 25,7 MB ferma con una connessione
-  a richiesta (prima 21,5), 24,5 con le connessioni tenute. Caricamenti da 200 kB: 24,4 MB dopo 400, poi
-  28,0 28,6 27,9 28,5 28,9 a ogni giro da 2 000 (senza tempi massimi 26,2 … 26,5): il livello si ferma più
-  tardi, perciò in `prova.sh` il riscaldamento passa da 400 a 2 400 caricamenti. Velocità: `stile.css` 105 018
-  con la connessione tenuta (prima 112 937), 20 907 con una connessione a richiesta (prima 25 829);
-  `index.psp` 68 967 e 19 886 (prima 73 049 e 16 772); `saluto.psp` 29 605 (prima 29 970). 200 test,
-  `prova.sh` 92, `confronta.sh` 213, due volte.
+  `read-timeout = 2` nel file dopo 2,0 s; senza, ancora aperta dopo 8 s). Il conto riparte a ogni pezzo
+  ricevuto: non ferma chi è lento. Carico con 75 secondi: 150 raffiche miste, 400 000 e 200 000 richieste, 150
+  raffiche con i dati, senza cadute. Velocità con 75 secondi e senza: `stile.css` 105 018 e 112 937 con la
+  connessione tenuta, 20 907 e 25 829 con una connessione a richiesta; `index.psp` 68 967 e 73 049, 19 886 e
+  16 772; `saluto.psp` 29 605 e 29 970.
+- **Perché il valore predefinito resta 0.** Il terzo commit aveva messo 75 secondi come predefinito e, per
+  far passare la verifica dei caricamenti, ne aveva allungato il riscaldamento da 400 a 2 400. Rifacendo
+  `prova.sh` è poi fallita di poco la verifica «classi» (+1 536 kB, soglia 1 500). Le misure fatte allora,
+  stesso programma con e senza `--read-timeout=0`, memoria in MB:
+
+  | | con 75 secondi | senza |
+  |---|---|---|
+  | caricamenti da 200 kB, venti giri da 2 000 | 23,4 dopo 400; 26,9 27,3 27,9 29,6; poi fra 28,7 e 29,7 | fra 24,3 e 27,3 |
+  | oggetti del sito (`negozio`), otto giri da 2 000 | 15,4 16,7 17,1 17,4 17,5 17,6 17,5 17,6 | fra 13,45 e 13,58 |
+  | riduzioni di immagini, 500 e poi dieci giri da 300 | 28,7 29,2 30,0 30,8 30,8 31,0 31,2 31,4 31,5 31,5 31,7 | fra 29,8 e 29,96 |
+  | pagine con classi, 2 000 e poi quattro giri da 6 000 | 22,1 23,0 22,9 23,1 23,2 | (in `prova.sh`: +8 e +20 kB) |
+  | `stile.css`, una connessione a richiesta, sei giri da 100 000 | 25,7 ferma | 21,5 ferma |
+
+  Non è una perdita: la memoria si ferma, 2-4 MB più in alto, ma ci arriva dopo otto-diecimila richieste (le
+  riduzioni dopo 3 500 salgono ancora di 0,1 MB a giro), e dodicimila connessioni semplici fatte prima non
+  accorciano la salita. Con i tempi massimi accesi, in quattro corse di `prova.sh`: caricamenti +20…+784 kB e
+  classi −208…+288 misurate a regime; oggetti del sito +1 068…+1 384 (soglia 1 500); riduzioni +412…+2 020
+  (soglia 3 000); senza, le stesse verifiche crescono di 8-250 kB. Tenerli accesi vorrebbe dire ritarare
+  quattro verifiche su otto e allungare la prova. **Deciso per ora**: `PspDefaultReadTimeoutMs` torna a 0, le
+  verifiche di memoria tornano identiche a prima, l'opzione e la sua verifica restano; se accenderli sempre
+  lo decide l'utente.
+- 200 test, `prova.sh` 92 (due verifiche in più: le connessioni chiuse per silenzio e l'opzione sbagliata),
+  `confronta.sh` 213.
 
 ## 2026-12-13 — Tetto alla lunghezza di un testo (8 MB)
 

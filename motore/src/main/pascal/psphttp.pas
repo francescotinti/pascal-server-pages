@@ -28,11 +28,12 @@ const
   { Risposte di NextConnection quando non c'è una connessione da servire. }
   PspWaitForConnection = -1;
   PspLeavePool = -2;
-  { Quanto può tacere una connessione, in lettura o in scrittura, prima di essere chiusa (--read-timeout
-    lo cambia; zero: nessun tempo massimo). Più dei 60 secondi per cui nginx tiene ferma una connessione
-    verso il server: così a chiudere per primo è il proxy, mai il server mentre il proxy la riusa.
-    Fino a Blaise e23fa5c0 i tempi massimi della libreria facevano cadere il programma sotto carico. }
-  PspDefaultReadTimeoutMs = 75000;
+  { Quanto può tacere una connessione, in lettura o in scrittura, prima di essere chiusa; zero: nessun
+    tempo massimo. Lo imposta --read-timeout. Fino a Blaise e23fa5c0 i tempi massimi della libreria
+    facevano cadere il programma sotto carico; ora reggono, ma con loro la memoria di ogni server sale di
+    2-3 MB nelle prime diecimila richieste prima di fermarsi (doc/HISTORY.md, 2026-12-18), e le verifiche
+    di memoria di prova.sh sono tarate senza: per questo il valore predefinito resta zero. }
+  PspDefaultReadTimeoutMs = 0;
 
 type
   { Coppie nome e valore nell'ordine in cui arrivano; un nome può ripetersi. }

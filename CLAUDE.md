@@ -99,8 +99,9 @@ anche i tre server delle basi di dati.
   fuori dalla radice (`--views`).
 - Interprete (`pspscript.pas`): l'albero compilato (`TPspCode`, `TPspNode`) è condiviso fra le richieste; in
   esecuzione non si scrive mai in un nodo, se serve se ne crea uno nuovo.
-- Il server chiude le connessioni che tacciono da 75 secondi (`--read-timeout`), non quelle lente: davanti va
-  sempre un proxy con i suoi tempi massimi (nginx).
+- Il server non chiude le connessioni ferme, a meno di `--read-timeout=SECONDI` (spento se non lo si chiede:
+  con i tempi massimi le verifiche di memoria di `prova.sh` andrebbero ritarate, `doc/HISTORY.md` 2026-12-18):
+  davanti va sempre un proxy con i suoi tempi massimi (nginx).
 - `segnalazione/` (inviata: issue 280 di `graemeg/blaise`): niente altro, nemmeno un commento, senza l'OK
   esplicito dell'utente; ogni misura citata lì va rifatta prima dell'invio.
 

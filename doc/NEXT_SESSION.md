@@ -51,8 +51,13 @@ Il resto, da confermare con l'utente, in ordine:
    2026-12-18**: tutti e nove i difetti corretti. Il progetto è fissato a `e23fa5c0` (v0.17.0-SNAPSHOT), dove i
    programmi di `segnalazione/` non li riproducono più. I rimedi per le perdite di memoria sono tolti
    (`PspReadFile` chiama `ReadFile`, `case` su una funzione, `ListDirectory`). I tempi massimi sono tornati in `psphttp`
-   (`--read-timeout`, 75 secondi di silenzio): chiudono chi tace, non chi è lento, e davanti va **sempre** un
-   proxy con i suoi tempi massimi (nginx), anche in prova su una macchina esposta.
+   come opzione: `--read-timeout=SECONDI` chiude chi tace (non chi è lento); senza, come prima, il server non
+   chiude le connessioni ferme e davanti va **sempre** un proxy con i suoi tempi massimi (nginx), anche in
+   prova su una macchina esposta.
+   **Da decidere con l'utente**: i tempi massimi sempre accesi (`PspDefaultReadTimeoutMs` a 75 000). Reggono
+   il carico, ma con loro la memoria di ogni server sale di 2-3 MB nelle prime diecimila richieste: quattro
+   verifiche di memoria di `prova.sh` su otto finiscono vicine alla soglia o oltre e andrebbero misurate a
+   regime (numeri in `HISTORY.md`, 2026-12-18).
    **Da decidere con l'utente**: `TTcpServer.Serve`, `TFiberMutex` e `TFiberWaitGroup` al posto del ciclo di
    accettazione nostro, del mutex di sistema e della pagina nella fibra della connessione. Provati come chiede
    l'autore: reggono il carico, le pagine vanno dal 15 al 25% più piano (numeri in `HISTORY.md`; la modifica e
