@@ -72,8 +72,11 @@ type
     è vero e il valore è l'ultimo degli argomenti. Un errore si segnala con una Exception. }
   TPspHostObject = class
   public
-    function HasMember(const Member: string): Boolean; virtual; abstract;
-    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; virtual; abstract;
+    { Da ridefinire tutti e due. Non sono «abstract» per un difetto di Blaise (0.17.0-SNAPSHOT, e23fa5c0): una
+      classe di un'altra unità che non li ridefinisce (TPageObject, TPspBeanObject), ricompilata da sola,
+      chiede al collegamento il nome del metodo senza corpo, e il programma non parte. }
+    function HasMember(const Member: string): Boolean; virtual;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; virtual;
     { Ciò che conta quando una pagina confronta due oggetti con = o <>: di solito l'oggetto stesso. }
     function Identity: TObject; virtual;
     { Vero per chi conserva gli oggetti delle classi delle pagine: li riceve serializzati
@@ -764,6 +767,16 @@ begin
 end;
 
 { ------------------------------------------------------------------ ospite }
+
+function TPspHostObject.HasMember(const Member: string): Boolean;
+begin
+  raise Exception.Create('TPspHostObject.HasMember va ridefinito');
+end;
+
+function TPspHostObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+begin
+  raise Exception.Create('TPspHostObject.Invoke va ridefinito');
+end;
 
 function TPspHostObject.Identity: TObject;
 begin

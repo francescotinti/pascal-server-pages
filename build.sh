@@ -35,6 +35,19 @@ if [ "$GOAL" != clean ]; then
     "$HERE"/examples/bottega/src/main/pascal/controllers/*.pas "$HERE"/examples/bottega/src/main/pascal/controllers/admin/*.pas
 fi
 "$PASBUILD" "$GOAL" --compiler "$COMPILER" "$@"
+# Un nome che nessuna libreria risolve: il programma non partirebbe. Con Blaise 0.17.0-SNAPSHOT capita dopo
+# una ricompilazione a pezzi (una classe che lascia senza corpo un metodo «abstract» ereditato da un'altra
+# unità): si rimedia rifacendo tutto.
+for programma in pspd/target/pspd tools/pspbeans/target/pspbeans examples/negozio/target/negozio \
+    examples/scheletro/target/scheletro examples/bottega/target/bottega; do
+  [ -f "$programma" ] && command -v ldd > /dev/null || continue
+  # solo i nomi che mancano al programma: una libreria precaricata sulla macchina può averne di suoi
+  if ldd -r "$programma" 2>&1 | grep 'undefined symbol' | grep -qF "($programma)"; then
+    echo "ERRORE: $programma non partirebbe: $(ldd -r "$programma" 2>&1 | grep 'undefined symbol' | grep -m1 -F "($programma)")." \
+         "Rifare tutto: ./build.sh clean && ./build.sh" >&2
+    exit 1
+  fi
+done
 for programma in pspd/target/pspd motore/target/TestRunner examples/bottega/target/bottega; do
   [ -f "$programma" ] && command -v readelf > /dev/null || continue
   # sqlite3: i dati; gd e turbojpeg: la riduzione delle immagini. I nomi veri hanno la versione

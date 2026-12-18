@@ -124,6 +124,8 @@ anche i tre server delle basi di dati.
 - `DB.FieldName(N)` conta da 1. Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni
   («BEGIN expected»).
 - Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
+- Basi di prova: `~/.cache/psp/pg/start.sh` accetta anche `stop`; MariaDB e MySQL restano in primo piano, vanno
+  avviati in sottofondo e fermati a fine prova.
 - Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
 - In `ab`, «Failed requests» su pagine di lunghezza variabile non sono errori: conta «Non-2xx responses».
 - Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
@@ -145,10 +147,13 @@ anche i tre server delle basi di dati.
   quante righe lette) e si misura a due lunghezze, tre volte.
 - Perdita di memoria: prima dividere (driver da solo, strato dei dati, server), poi le ipotesi.
   Gli oggetti di Blaise non passano per `malloc`: un tracciatore precaricato vede solo le librerie C.
-- Per aspettare altre fibre `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)` (non partono mai);
-  ogni fibra creata resta in memoria fino all'arresto (154 byte).
-- Blaise è fissato a un commit (`toolchain.version`): cambiandolo, `toolchain.sh` rifà il compilatore; due
-  versioni del compilatore nella stessa cartella si confondono i file `.o`.
+- Per aspettare altre fibre `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)` (non partivano mai: l'autore
+  lo dà per corretto, non riprovato).
+- Blaise è fissato a un commit (`toolchain.version`): cambiandolo, `toolchain.sh` rifà il compilatore a tappe
+  (un minuto) e butta ciò che il precedente aveva lasciato; fra una release e l'altra il programma della release
+  può non bastare (`BLAISE_BRIDGE`).
+- Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
+  (`doc/TECNICO.md`); `./build.sh clean && ./build.sh`.
 - Test dei controller: il registro `PspBeans()` è già chiuso («gli oggetti si registrano prima di avviare il
   server»); i rifiuti di `AddController`/`AddAction` si provano su un `TPspBeanRegistry.Create()` del test.
 - `QueryString` e `Form` degli oggetti distinguono maiuscole e minuscole nel nome del campo; solo gli

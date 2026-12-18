@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-13.
+Aggiornato il 2026-12-18.
 
 **Il progetto è ora uno solo**: Blaise e PasBuild su `main`, a moduli (`motore`, `pspd`, `tools/pspbeans`, i siti
 in `examples/`); la versione per Free Pascal è sul ramo `fpc` (tag `fpc-ultima`) e riceve solo correzioni.
@@ -46,15 +46,21 @@ Il resto, da confermare con l'utente, in ordine:
    servono: interfacce, metodi di classe, overload, `as` e conversioni di tipo, nomi delle classi con le maiuscole
    nei messaggi d'errore.
 
-1. **Blaise** (difetti noti e rimedi in `doc/TECNICO.md`). **Segnalazione inviata** il 2026-12-09:
-   https://github.com/graemeg/blaise/issues/280 (testo e programmi in `segnalazione/`). Da seguire: risposte, e a
-   ogni release di Blaise riprovare i programmi e togliere i rimedi che non servono più. Sul ramo principale
-   (`c8999ceb`, v0.17.0-SNAPSHOT) `Format` con la precisione è già corretto e c'è `FloatToStr`; gli altri sei si
-   riproducono ancora. Senza programma minimo: `TFiberWaitGroup`/`TFiberMutex`, `THttpFiberServer`. Il progetto è
-   fissato alla v0.17.0-SNAPSHOT (`c8999ceb`): quando esce la v0.17.0, fissare quella (tag e release in
-   `toolchain.version`) e riprovare i programmi. Quando i tempi massimi saranno corretti, rimetterli in `psphttp`
-   (`PspDefaultReadTimeoutMs`). Fino ad allora il server non chiude le connessioni ferme: davanti va **sempre** un
-   proxy con i suoi tempi massimi (nginx), anche in prova su una macchina esposta.
+1. **Blaise** (difetti e rimedi in `doc/TECNICO.md`). Segnalazione inviata il 2026-12-09
+   (https://github.com/graemeg/blaise/issues/280, testo e programmi in `segnalazione/`); **l'autore ha risposto il
+   2026-12-18**: tutti e nove i difetti corretti. Il progetto è fissato a `e23fa5c0` (v0.17.0-SNAPSHOT), dove i
+   programmi di `segnalazione/` non li riproducono più. Da fare, in ordine: togliere i rimedi per le perdite di
+   memoria (`PspReadFile`, `case` su una funzione, `ListDirectory`; `DoubleToStr` solo se scrive i numeri
+   uguali), uno alla volta con la misura; rimettere i tempi massimi in `psphttp` (`PspDefaultReadTimeoutMs`):
+   fino ad allora il server non chiude le connessioni ferme e davanti va **sempre** un proxy con i suoi tempi
+   massimi (nginx), anche in prova su una macchina esposta.
+   **Da decidere con l'utente**: `TTcpServer.Serve`, `TFiberMutex` e `TFiberWaitGroup` al posto del ciclo di
+   accettazione nostro, del mutex di sistema e della pagina nella fibra della connessione. Provati come chiede
+   l'autore: reggono il carico, le pagine vanno dal 15 al 25% più piano (numeri in `HISTORY.md`; la modifica e
+   le misure sono in `~/.cache/psp/prova-issue-280`).
+   **Da inviare, con l'OK dell'utente**: la risposta all'autore con l'esito della prova, e il difetto nuovo della
+   ricompilazione a pezzi coi metodi `abstract` (programma minimo pronto, nella stessa cartella).
+   Quando esce la v0.17.0: fissare quella (tag, release, `BLAISE_BRIDGE` vuoto) e riprovare i programmi.
    **Da decidere**: sotto scritture continue SQLite si satura e qualche richiesta aspetta oltre
    `PspDbBusyTimeoutMs` (2 s): risponde 500 («database is locked»), non scrive a metà. Misurato il 2026-12-09 con
    300 scritture a 30 alla volta: perse da 7 a 30 su 300; col file in WAL il tempo scende da 17 a 6,5 s ma ne

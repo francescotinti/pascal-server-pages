@@ -2,7 +2,7 @@
 
 Regole operative, ricavate portando questo progetto (20 000 righe) da Free Pascal a
 [Blaise](https://github.com/graemeg/blaise) v0.16.2 e poi alla v0.17.0-SNAPSHOT fissata ora (`toolchain.version`).
-A ogni aggiornamento vanno riprovate (`segnalazione/` ha i programmi). Lo stato del progetto è in `doc/STATO.md`; i difetti con i programmi
+A ogni aggiornamento vanno riprovate (`segnalazione/` ha i programmi). Lo stato del progetto è in `doc/TECNICO.md`; i difetti con i programmi
 che li riproducono in `segnalazione/`. La versione per Free Pascal da cui si è partiti sta sul ramo `fpc`.
 
 ## 1. Strumenti
@@ -74,7 +74,11 @@ Segnalate dal compilatore, ma con un messaggio che non aiuta:
 - una proprietà ereditata da un'altra unità, usata senza `Self.`, dà «Undeclared variable»: farne una
   funzione (`Db()`).
 
-## 4. Che cosa non usare (difetti di Blaise, ancora nella 0.17.0-SNAPSHOT)
+## 4. Che cosa non usare (difetti di Blaise)
+
+I difetti di questa tabella sono stati corretti in Blaise il 2026-12-18 (issue 280) e con il commit fissato
+ora non si riproducono più, tranne l'ultimo, che è nuovo. I rimedi sono ancora nel codice finché non si
+tolgono uno alla volta (`doc/TECNICO.md`, «Difetti di Blaise»): fino ad allora la tabella vale com'è.
 
 | Non usare | Perché | Al suo posto |
 |---|---|---|
@@ -87,6 +91,7 @@ Segnalate dal compilatore, ma con un messaggio che non aiuta:
 | una fibra nuova per richiesta | memoria che non torna | fibre riusate |
 | `TFiberMutex`, `TFiberWaitGroup` | una caduta e un blocco sotto carico | `TPspLock`, niente fibre figlie |
 | `THttpFiberServer` | 40 ms a richiesta, corpo non letto | `psphttp.pas` |
+| un metodo `abstract` lasciato senza corpo da una classe intermedia di un'altra unità | dopo una ricompilazione a pezzi il programma non parte («undefined symbol») | un corpo che solleva un'eccezione nella classe base; `./build.sh clean` |
 
 Una fibra ha 64 KB di stack: ciò che scende in profondità (l'interprete) va in una fibra con lo stack
 dichiarato (`SpawnFiber` con la misura).

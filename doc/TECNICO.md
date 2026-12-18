@@ -57,10 +57,13 @@ Comandi, dalla radice:
     examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (191 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
-- `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `c8999ceb`),
+- `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `e23fa5c0`),
   PasBuild 1.11.1, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
-  (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti con il programma della release,
-  `basedb` viene clonata e installata nel deposito locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
+  (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
+  della release (v0.16.2), che da solo non sa più compilare quel commit: prima il commit di `BLAISE_BRIDGE`
+  (`22dca1fc`), poi quello fissato, poi quello fissato compilato da sé stesso (un minuto in tutto; il risultato
+  è il compilatore al punto fisso, controllato byte per byte). `basedb` viene clonata e installata nel deposito
+  locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
   locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
   compilatore nella stessa cartella si confondono i file `.o`.
 - `build.sh` chiama `toolchain.sh`, compila il generatore `pspbeans`, rifà i file generati dei tre siti, poi
@@ -627,10 +630,12 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 
 ## Difetti di Blaise e come sono aggirati
 
-Trovati con la v0.16.2 e riprovati con la v0.17.0-SNAPSHOT fissata ora (`c8999ceb`): ci sono ancora tutti
-tranne `Format`, che lì rispetta la precisione degli interi (`%.2d`). La segnalazione per chi mantiene
-Blaise è in `segnalazione/` (`SEGNALAZIONE.md`, in inglese, con i programmi che li riproducono), inviata:
-https://github.com/graemeg/blaise/issues/280. Le regole che ne derivano per chi scrive codice sono in
+Trovati con la v0.16.2 e segnalati a chi mantiene Blaise (`segnalazione/`: `SEGNALAZIONE.md`, in inglese, con
+i programmi che li riproducono; https://github.com/graemeg/blaise/issues/280). Il 2026-12-18 l'autore li ha
+dati per corretti tutti e nove. Con il commit fissato ora (`e23fa5c0`) i programmi di `segnalazione/` non li
+riproducono più: memoria ferma a due lunghezze, `@Result` compila, `deadline_crash` regge 500 000 richieste
+con le scadenze. **I rimedi elencati qui sotto sono ancora nel codice**: si tolgono uno alla volta, ciascuno
+con la sua misura. L'ultimo della lista è nuovo, e non è segnalato. Le regole per chi scrive codice sono in
 `BLAISE.md`.
 
 - **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
@@ -665,6 +670,15 @@ https://github.com/graemeg/blaise/issues/280. Le regole che ne derivano per chi 
 - **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle
   connessioni persistenti; `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto; memoria
   che cresce a ogni connessione (la fibra creata, vedi sopra).
+- **Ricompilazione a pezzi e metodi `abstract`** (nuovo: c'è da `22dca1fc`; con `c8999ceb` il programma
+  partiva lo stesso). Una classe che non ridefinisce un metodo `abstract` ereditato da una classe di un'altra
+  unità, quando la sua unità viene ricompilata e quella della classe base no, chiede al collegamento il nome
+  del metodo senza corpo: il programma non parte («symbol lookup error: undefined symbol»). Una build da zero
+  va bene. Capitava con `TPageObject` e `TPspBeanObject`, che lasciano a chi deriva `HasMember` e `Invoke`
+  di `TPspHostObject`: per questo quei due metodi hanno un corpo che solleva un'eccezione invece di
+  `abstract`, e `build.sh` controlla che a nessun programma manchi un nome (se capita: `./build.sh clean`
+  e poi `./build.sh`). Provato cambiando l'interfaccia di otto unità, una alla volta: 200 test ogni volta.
+  Il programma minimo (quattro file) è pronto, non inviato.
 - Dentro un programma Blaise `/proc/self/status` si legge vuoto: la memoria si misura da fuori
   (`/usr/bin/time -f %M`, o `/proc/PID/status` col PID del programma). Gli oggetti di Blaise non passano per
   `malloc`: un tracciatore precaricato vede solo le librerie C.

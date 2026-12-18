@@ -1,6 +1,7 @@
 #!/bin/sh
 # Prepara gli strumenti alle versioni di toolchain.version, sotto ~/.cache/psp (o PSP_TOOLS):
-#   - Blaise compilato dai sorgenti con il programma della release, come dice il suo README;
+#   - Blaise compilato dai sorgenti a tappe, partendo dal programma della release: l'ultima tappa è il
+#     compilatore che ricompila sé stesso;
 #   - PasBuild, il programma pronto della release.
 # Stampa i due percorsi. Rieseguito non rifà nulla di ciò che c'è già. Solo Linux x86_64.
 set -eu
@@ -23,18 +24,37 @@ if [ ! -x "$BLAISE_DIR/src/compiler/target/blaise" ] || [ "$(cat "$FATTO" 2>/dev
   if [ ! -d "$BLAISE_DIR/src" ]; then
     git clone --quiet "$BLAISE_REPO" "$BLAISE_DIR/src"
   fi
-  git -C "$BLAISE_DIR/src" cat-file -e "$BLAISE_COMMIT^{commit}" 2>/dev/null || git -C "$BLAISE_DIR/src" fetch --quiet origin
-  git -C "$BLAISE_DIR/src" -c advice.detachedHead=false checkout --quiet "$BLAISE_COMMIT"
   if ! ls -d "$BLAISE_DIR"/dl/blaise-*/ > /dev/null 2>&1; then
     curl -fsSL -o "$BLAISE_DIR/dl/blaise.tar.gz" "$BLAISE_RELEASE"
     tar -xzf "$BLAISE_DIR/dl/blaise.tar.gz" -C "$BLAISE_DIR/dl"
   fi
   RELEASE=$(ls -d "$BLAISE_DIR"/dl/blaise-*/ | head -1)blaise
-  mkdir -p "$BLAISE_DIR/src/compiler/target"
-  rm -f "$BLAISE_DIR/src/compiler/target/blaise"
-  (cd "$BLAISE_DIR/src" && "$RELEASE" --source compiler/src/main/pascal/Blaise.pas \
-    --unit-path compiler/src/main/pascal --unit-path stdlib/src/main/pascal \
-    --output compiler/target/blaise)
+  TARGET=$BLAISE_DIR/src/compiler/target
+  # Via tutto ciò che ha lasciato il compilatore di prima: due versioni nella stessa cartella si confondono
+  # i file .o e la libreria di base già compilata.
+  rm -rf "$TARGET"
+  # Il compilatore nasce a tappe, ognuna compilata dal compilatore della tappa prima (la prima dal
+  # programma della release): i commit di BLAISE_BRIDGE, poi quello fissato, poi quello fissato un'altra
+  # volta. Fra una release e l'altra una tappa sola non basta: il programma della release non sa compilare
+  # i sorgenti più nuovi (per questo BLAISE_BRIDGE), e ciò che compila si porta dietro la libreria di base
+  # della release, a cui mancano le funzioni nate dopo (al commit 22dca1fc _ParseWholeInt, quella di
+  # TryStrToInt: resta un nome che nessuno risolve). L'ultima tappa è il compilatore che ricompila sé
+  # stesso, con la libreria di base rifatta dai suoi sorgenti: è quello che resta.
+  COMPILATORE=$RELEASE
+  for TAPPA in $BLAISE_BRIDGE $BLAISE_COMMIT $BLAISE_COMMIT; do
+    git -C "$BLAISE_DIR/src" cat-file -e "$TAPPA^{commit}" 2>/dev/null || git -C "$BLAISE_DIR/src" fetch --quiet origin
+    git -C "$BLAISE_DIR/src" -c advice.detachedHead=false checkout --quiet "$TAPPA"
+    mkdir -p "$TARGET/nuovo"
+    (cd "$BLAISE_DIR/src" && "$COMPILATORE" --source compiler/src/main/pascal/Blaise.pas \
+      --unit-path compiler/src/main/pascal --unit-path stdlib/src/main/pascal \
+      --output compiler/target/nuovo/blaise)
+    # il nuovo prende il posto del vecchio, senza i file .o né la libreria di base che il vecchio ha lasciato
+    mv "$TARGET/nuovo/blaise" "$BLAISE_DIR/blaise.nuovo"
+    rm -rf "$TARGET"
+    mkdir -p "$TARGET"
+    mv "$BLAISE_DIR/blaise.nuovo" "$TARGET/blaise"
+    COMPILATORE=compiler/target/blaise
+  done
   # il compilatore costruito dai sorgenti trova così la libreria standard
   printf 'unit-path=../../stdlib/src/main/pascal\n' > "$BLAISE_DIR/src/compiler/target/blaise.cfg"
   printf '%s\n' "$BLAISE_COMMIT" > "$FATTO"

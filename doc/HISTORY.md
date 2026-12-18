@@ -1,6 +1,53 @@
 # Cronologia
 
-Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `pascalscript.md`.
+Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
+
+## 2026-12-18 — Blaise con le correzioni della issue 280 (`e23fa5c0`)
+
+- **Risposta dell'autore** alla segnalazione (https://github.com/graemeg/blaise/issues/280, 2026-12-18): i nove
+  difetti erano veri e sono corretti sul ramo principale. Chiede di provare il server con i tempi massimi di
+  lettura, `TTcpServer.Serve`, `TFiberMutex` e `TFiberWaitGroup` rimessi al loro posto, perché per il punto 8
+  non c'era un programma minimo.
+- **Blaise fissato a `e23fa5c0`** (ramo principale del 2026-12-18). Il programma della release v0.16.2 non sa
+  più compilarlo («Undeclared variable 'CurrentScope'»), e al commit `22dca1fc`, che ancora compila, dà un
+  compilatore a cui manca `_ParseWholeInt` (la libreria di base resta quella della release). `toolchain.sh`
+  ora procede a tappe: release → `22dca1fc` (`BLAISE_BRIDGE`) → `e23fa5c0` → `e23fa5c0` compilato da sé
+  stesso. 56 secondi partendo dalla cartella di prima; il risultato è identico byte per byte al compilatore al
+  punto fisso costruito a mano (7 646 024 byte). Prima di ogni tappa si butta ciò che ha lasciato la precedente.
+- **Programmi di `segnalazione/` riprovati** con quel compilatore: `string_result_leak` (sei modi),
+  `case_on_function_leak`, `list_directory_leak` 392 KB a 100 000 e a 300 000 giri; `fiber_leak` 1 372 e
+  1 536 KB (prima 154 byte a fibra); `address_of_const_string` finisce anche a 100 000 giri;
+  `address_of_result` compila; `Format` scrive `12,05`; `deadline_crash` con 2 000 ms regge 500 000
+  richieste (`ab -c 20`), memoria fra 6,1 e 6,3 MB.
+- **La prova chiesta dall'autore**, in una copia del progetto, un pezzo sopra l'altro; a ogni passo build da
+  zero, 200 test, `prova.sh`, `confronta.sh` con i tre server delle basi, e il carico (150 raffiche miste, due
+  corse da 400 000 e 200 000 richieste, 150 raffiche con i dati: 1,7 milioni di richieste). Nessuna caduta e
+  nessun blocco in nessun passo; con tutti e quattro i pezzi il carico è stato ripetuto altre quattro volte
+  (8 milioni di richieste in tutto). Richieste al secondo, il meglio di tre corse da 100 000 con 50 insieme:
+
+  | | `stile.css` (tenuta) | `saluto.psp` (tenuta) | `index.psp` (tenuta) | `stile.css` | `index.psp` |
+  |---|---|---|---|---|---|
+  | com'è ora | 79 431 | 29 773 | 72 338 | 25 013 | 16 861 |
+  | + tempi massimi (5 s) | 77 549 | 29 643 | 68 703 | 20 272 | 19 624 |
+  | + `TFiberMutex` | 75 856 | 25 578 | 55 120 | 20 272 | 19 547 |
+  | + fibra figlia e `TFiberWaitGroup` | 71 056 | 25 184 | 54 745 | 20 018 | 19 312 |
+  | + `TTcpServer.Serve` | 68 584 | 24 850 | 52 915 | 18 863 | 18 431 |
+
+  Memoria del server dopo giri uguali ripetuti (sei da 100 000 richieste): ferma a 21,5 MB com'è ora, a 25,5 MB
+  con i tempi massimi e con tutti e quattro i pezzi. Bottega, dodici giri da 6 000 richieste: da 27,1 a 27,5 MB
+  com'è ora; da 30,7 a 31,2 con i tempi massimi; da 35,4 a 37,5 con tutti e quattro (sale e scende: non una
+  retta). Con i pezzi nuovi due verifiche di memoria di `prova.sh` superano la soglia (caricamenti, bottega):
+  il livello si ferma più tardi e più in alto.
+- **Deciso**: nel progetto entrano la versione di Blaise, i rimedi tolti e i tempi massimi; `TTcpServer.Serve`,
+  `TFiberMutex` e `TFiberWaitGroup` reggono ma rallentano le pagine (dal 15 al 25%) e restano fuori finché
+  non lo decide l'utente. La modifica della prova e le misure sono conservate fuori dal repository.
+- **Difetto nuovo di Blaise** (da `22dca1fc`): dopo la modifica di una costante in `psphttp.pas` la build
+  parziale dava un `TestRunner` che non partiva («undefined symbol: pspscript_TPspHostObject_HasMember»); da
+  zero andava. Causa isolata in quattro file: una classe intermedia (`TPageObject`) che non ridefinisce un
+  metodo `abstract` di un'altra unità. Rimedio: `HasMember` e `Invoke` di `TPspHostObject` con un corpo;
+  `build.sh` controlla i nomi mancanti. Otto unità cambiate una alla volta: 200 test ogni volta.
+- 200 test, `prova.sh` 90, `confronta.sh` 213 (`errore-lenta.psp` su MySQL 8 una volta su quattro
+  «interrotta: 0», come già noto).
 
 ## 2026-12-13 — Tetto alla lunghezza di un testo (8 MB)
 

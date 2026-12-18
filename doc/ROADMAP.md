@@ -136,8 +136,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   prova, sull'emporio, sullo scheletro e sulla bottega: quelle risposte sono registrate in `tests/attese` e
   `confronta.sh` le pretende a ogni modifica. Difetti di Blaise aggirati e ciò che manca: `doc/TECNICO.md`;
   segnalati a chi mantiene Blaise (https://github.com/graemeg/blaise/issues/280, 2026-12-09). Compilata con Blaise
-  v0.17.0-SNAPSHOT (commit fissato in `toolchain.version`): quando esce la v0.17.0 si fissa quella e si tolgono i
-  rimedi che non servono più.
+  v0.17.0-SNAPSHOT (commit fissato in `toolchain.version`: dal 2026-12-18 `e23fa5c0`, dove l'autore ha corretto i
+  difetti segnalati). I rimedi si tolgono uno alla volta, misurando; quando esce la v0.17.0 si fissa quella.
 - ✅ Driver delle basi di dati in una libreria a sé, `basedb` (https://github.com/francescotinti/basedb): il
   motore la usa al commit fissato (`doc/ESTRAZIONE_DB.md`). ⬜ Registro PasBuild.
 - ✅ Classi dichiarate nelle pagine (`type T = class`).
