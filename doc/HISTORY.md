@@ -63,6 +63,19 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md
 
   Velocità: `stile.css` con la connessione tenuta da 79 405 a 116 153 richieste al secondo; le pagine uguali
   (29 942 e 29 792; 72 497 e 72 810). 200 test, `prova.sh` 90, `confronta.sh` 213.
+- **Tempi massimi** (terzo commit): `PspDefaultReadTimeoutMs` da 0 a 75 000 (più dei 60 secondi per cui nginx
+  tiene ferma una connessione verso il server) e l'opzione `--read-timeout=SECONDI` (da 0, nessuno, a 3600;
+  anche nel file di configurazione). Una connessione che tace viene chiusa: prima di una richiesta, dopo una
+  risposta, a metà di una richiesta (`tools/silenzio.py`, in `prova.sh` con un secondo: chiuse dopo 1,0 s; con
+  `read-timeout = 2` nel file dopo 2,0 s; con 0 ancora aperta dopo 8 s). Il conto riparte a ogni pezzo
+  ricevuto: non ferma chi è lento. Carico con il valore predefinito: 150 raffiche miste, 400 000 e 200 000
+  richieste, 150 raffiche con i dati, senza cadute. Memoria su giri uguali: 25,7 MB ferma con una connessione
+  a richiesta (prima 21,5), 24,5 con le connessioni tenute. Caricamenti da 200 kB: 24,4 MB dopo 400, poi
+  28,0 28,6 27,9 28,5 28,9 a ogni giro da 2 000 (senza tempi massimi 26,2 … 26,5): il livello si ferma più
+  tardi, perciò in `prova.sh` il riscaldamento passa da 400 a 2 400 caricamenti. Velocità: `stile.css` 105 018
+  con la connessione tenuta (prima 112 937), 20 907 con una connessione a richiesta (prima 25 829);
+  `index.psp` 68 967 e 19 886 (prima 73 049 e 16 772); `saluto.psp` 29 605 (prima 29 970). 200 test,
+  `prova.sh` 92, `confronta.sh` 213, due volte.
 
 ## 2026-12-13 — Tetto alla lunghezza di un testo (8 MB)
 

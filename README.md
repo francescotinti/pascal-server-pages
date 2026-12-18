@@ -75,7 +75,7 @@ e MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libm
 
 I programmi stanno nella `target/` di ogni modulo. Per metterlo dietro nginx come servizio:
 [`deploy/`](deploy/) (`psp.ini`, `psp.service`, `nginx.conf`). Davanti al server va sempre un proxy con i
-suoi tempi massimi: `pspd` non chiude da solo le connessioni ferme.
+suoi tempi massimi: `pspd` chiude le connessioni che tacciono (`--read-timeout`), non quelle lente.
 
 ## La versione per Free Pascal
 

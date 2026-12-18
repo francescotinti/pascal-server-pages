@@ -79,16 +79,15 @@ Segnalate dal compilatore, ma con un messaggio che non aiuta:
 I difetti di questa tabella sono stati corretti in Blaise il 2026-12-18 (issue 280) e con il commit fissato
 ora non si riproducono più, tranne l'ultimo, che è nuovo. Le righe rimaste sono quelle il cui rimedio è
 ancora nel codice (`doc/TECNICO.md`, «Difetti di Blaise»). Tolte perché si possono usare di nuovo:
-`ReadFile`, `DoubleToStr`, `GetEnvironmentVariable`, `ParamStr`, `GetCurrentDir`, `ListDirectory`, e
-`case Funzione(…) of` su un testo.
+`ReadFile`, `DoubleToStr`, `GetEnvironmentVariable`, `ParamStr`, `GetCurrentDir`, `ListDirectory`,
+`case Funzione(…) of` su un testo, `ReadTimeoutMs` e `WriteTimeoutMs`.
 
 | Non usare | Perché | Al suo posto |
 |---|---|---|
 | `@Testo[i]` su un parametro | rilascia il testo una volta di troppo | `Pointer(Testo)` |
 | `@Result`, `@Parametro` | il compilatore si ferma («address taken of promoted register») | copiare in una variabile locale |
-| `ReadTimeoutMs`, `WriteTimeoutMs`, `TTcpServer` | sotto carico il programma cade | ciclo di accettazione proprio (`psphttp.pas`), un proxy davanti |
-| una fibra nuova per richiesta | memoria che non torna | fibre riusate |
-| `TFiberMutex`, `TFiberWaitGroup` | una caduta e un blocco sotto carico | `TPspLock`, niente fibre figlie |
+| `TTcpServer.Serve`, `TFiberMutex`, `TFiberWaitGroup` | cadevano sotto carico; ora reggono, ma le pagine vanno dal 15 al 25% più piano (da decidere) | ciclo di accettazione proprio (`psphttp.pas`), `TPspLock`, niente fibre figlie |
+| una fibra nuova per richiesta | la memoria ora torna; riusarle costa meno | fibre riusate |
 | `THttpFiberServer` | 40 ms a richiesta, corpo non letto | `psphttp.pas` |
 | un metodo `abstract` lasciato senza corpo da una classe intermedia di un'altra unità | dopo una ricompilazione a pezzi il programma non parte («undefined symbol») | un corpo che solleva un'eccezione nella classe base; `./build.sh clean` |
 

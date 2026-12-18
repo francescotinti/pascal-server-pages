@@ -45,8 +45,9 @@ begin
 end;
 
 const
-  KnownOptions: array[0..16] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'db', 'public-url', 'mail',
-    'mail-from', 'log', 'uploads', 'views', 'sessions', 'dev', 'quiet', 'trust-proxy', 'help');
+  KnownOptions: array[0..17] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+    'db', 'public-url', 'mail', 'mail-from', 'log', 'uploads', 'views', 'sessions', 'dev', 'quiet', 'trust-proxy',
+    'help');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -149,7 +150,7 @@ end;
 procedure PspRunHttpServer(const ProgramName: string);
 var
   Root, Uploads, Views: string;
-  Port, MaxBodyKb, MaxSessions, Threads, Loaded: Int;
+  Port, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
   SessionFile: string;
 begin
   try
@@ -166,7 +167,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -240,6 +241,13 @@ begin
     WriteLn(ProgramName + ': --threads fra 0 (uno per processore) e 1024');
     Halt(2);
   end;
+  { quanto può tacere una connessione prima di essere chiusa }
+  ReadTimeoutSeconds := StrToIntDef(Option('read-timeout', IntToStr(PspDefaultReadTimeoutMs div 1000)), -1);
+  if (ReadTimeoutSeconds < 0) or (ReadTimeoutSeconds > 3600) then
+  begin
+    WriteLn(ProgramName + ': --read-timeout fra 0 (nessun tempo massimo) e 3600 (secondi)');
+    Halt(2);
+  end;
   GHandler.Engine.Sessions.MaxSessions := MaxSessions;
   { le sessioni di prima del riavvio: un file rovinato non deve impedire l'avvio }
   SessionFile := Option('sessions', '');
@@ -259,6 +267,7 @@ begin
     PspStopHook := GSessionSaver;
   end;
   GConnections.MaxBodyBytes := MaxBodyKb * 1024;
+  GConnections.ReadTimeoutMs := Int64(ReadTimeoutSeconds) * 1000;
   { Codice d'avvio del sito: tipicamente riempie Application, crea le tabelle, definisce gli
     indirizzi. Se fallisce il server non parte: un sito avviato a metà è peggio di un sito fermo. }
   if GetFileKind(GHandler.Root + '/' + PspGlobalPage, True) = fkFile then

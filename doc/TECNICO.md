@@ -136,6 +136,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--max-sessions=N` | tetto delle sessioni (predefinito 10 000; da 1 a 10 000 000) |
 | `--max-request=KB` | tetto del corpo di una richiesta (predefinito 1024; da 1 a 1 048 576): oltre, 413 |
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
+| `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (predefinito 75; da 0, nessun tempo massimo, a 3600) |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
 | `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
 | `--views=CARTELLA` | le viste dei controller; deve esistere e stare fuori dalla radice |
@@ -301,16 +302,19 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
 - Un'intestazione di risposta o un cookie con un a capo è rifiutato: una pagina non può spezzare la risposta.
 - L'indirizzo del visitatore (`REMOTE_ADDR`) è quello della connessione; con `--trust-proxy` l'ultimo
   di `X-Forwarded-For`.
-- Ascolta solo su 127.0.0.1. **Non ha tempi massimi**: una connessione ferma resta aperta finché il
-  cliente non la chiude (il motivo è in «Difetti di Blaise»). Davanti va **sempre** un proxy con i suoi tempi
-  massimi, come nginx, anche in prova su una macchina esposta.
+- Ascolta solo su 127.0.0.1. Una connessione che tace per 75 secondi, in lettura o in scrittura, viene
+  chiusa (`--read-timeout`; 0 toglie il tempo massimo): prima di una richiesta, fra una richiesta e l'altra,
+  a metà di una richiesta. Il conto riparte a ogni pezzo ricevuto: chi manda un byte ogni tanto non è
+  fermato. Davanti va **sempre** un proxy, come nginx: per HTTPS, per il tetto al corpo e per i tempi massimi
+  sull'intera richiesta.
 
 **Arresto**: SIGTERM o SIGINT → smette di ascoltare, aspetta le richieste in corso (al più 10 secondi), salva
 le sessioni (con `--sessions`), esce con 0. Opzioni sbagliate → esito 2. Porta occupata o `global.psp`
 fallita → esito 1.
 
 **In produzione**: il programma (`pspd` o quello del sito) come servizio systemd dietro nginx con proxy HTTP
-(`deploy/`). Il tetto vero al corpo delle richieste e i tempi massimi vanno messi nel proxy.
+(`deploy/`). Il tetto vero al corpo delle richieste e i tempi massimi sull'intera richiesta vanno messi nel
+proxy.
 
 Misure (50 clienti, stessa macchina, 24 thread): file statico 80 000 richieste al secondo su connessioni
 persistenti e 25 000 con una connessione per richiesta; `www/index.psp` 80 000 e 18 000. Memoria: ferma
@@ -558,8 +562,8 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 - Token dei moduli su ogni modulo che modifica qualcosa (vedi «Sessioni, moduli, `Application`»); un
   identificativo di sessione è casuale, `HttpOnly`, `SameSite=Lax`.
 - Intestazioni e cookie con ritorni a capo sono rifiutati; il registro toglie i caratteri di controllo.
-- Il server non chiude le connessioni ferme e ascolta solo su 127.0.0.1: davanti va sempre un proxy con i
-  suoi tempi massimi e il suo tetto al corpo.
+- Il server ascolta solo su 127.0.0.1 e chiude le connessioni che tacciono (75 secondi), non quelle lente:
+  davanti va sempre un proxy con i suoi tempi massimi e il suo tetto al corpo.
 - `--dev` mostra ai visitatori il dettaglio degli errori: mai in produzione.
 - `--trust-proxy` solo dietro un proxy che scrive lui `X-Forwarded-For` e `X-Forwarded-Proto`.
 - La parola d'ordine di una base non va sulla riga di comando.
@@ -576,7 +580,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
   a 24 MB (misurato il 2026-12-13; prima del tetto arrivava a 3,1 GB). Non è un tetto alla somma: molti testi
   grandi tenuti insieme (in un array, in oggetti) non sono contati; il riparo complessivo resta `MemoryMax`
   nel servizio (`deploy/psp.service`).
-- Tempi massimi sulle connessioni HTTP (vedi «Difetti di Blaise»).
+- Un tempo massimo sull'intera richiesta (c'è solo quello sul silenzio: `--read-timeout`).
 - Dati: `libmysqlclient` di Oracle al posto di `libmariadb`; certificati client verso la base; basi in sola
   lettura.
 - Posta: autenticazione e TLS verso il relay.
@@ -638,27 +642,27 @@ con le scadenze. I rimedi per le perdite di memoria sono stati tolti, ciascuno c
 (`HISTORY.md`); gli altri sono ancora nel codice, e la lista dice quali. L'ultimo difetto della lista è
 nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
 
-- **Tempi massimi che fanno cadere il programma.** Ogni attesa con scadenza (`ReadTimeoutMs`,
-  `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`, che ne usa una di 50 ms) avvia una fibra
-  d'appoggio (`async.io.DeadlineHelper`); sotto carico su più processori il programma muore lì con un
-  errore di segmentazione. Riprodotto con `ab -c 20` e con un programma minimo
-  (`segnalazione/deadline_crash.pas`). Per questo `psphttp` non usa scadenze (`PspDefaultReadTimeoutMs` è 0)
-  e ha un ciclo di accettazione suo (`TPspHttpListener`). Quando il difetto sarà corretto i tempi massimi
-  tornano in `psphttp`.
+- **Tempi massimi che facevano cadere il programma**: ogni attesa con scadenza (`ReadTimeoutMs`,
+  `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`) avviava una fibra d'appoggio, e sotto carico
+  su più processori il programma moriva lì (`segnalazione/deadline_crash.pas`). Corretto: i tempi massimi
+  sono tornati in `psphttp` (`PspDefaultReadTimeoutMs`, 75 secondi; `--read-timeout`), provati con 1,7
+  milioni di richieste. Il ciclo di accettazione resta il nostro (`TPspHttpListener`): con `TTcpServer.Serve`
+  il server regge ma le pagine vanno più piano (`HISTORY.md`, 2026-12-18); da decidere.
 - **Funzioni del compilatore che non rilasciavano il testo restituito** (`ReadFile`, `DoubleToStr`,
   `ParamStr`, `GetCurrentDir`, `GetEnvironmentVariable`): corrette, rimedio tolto. `PspReadFile`
   (`psppaths.pas`) ora chiama `ReadFile` (il nome resta: lo usa tutto il motore); i file statici vanno da 79 000 a
   116 000 richieste al secondo e la memoria resta ferma. Non toccati: `DbEnvironment` della libreria `basedb`
   (legge l'ambiente con `getenv`: è un altro progetto) e i numeri reali, che `pspnumber` scrive cifra per
   cifra per avere quelle di Free Pascal, non per il difetto.
-- **Memoria per ogni fibra creata**: 154 byte che non tornano (nella libreria ogni fibra resta nell'elenco
-  `GAllTasks` fino all'arresto). Per questo le fibre delle connessioni si riusano.
+- **Memoria per ogni fibra creata**: 154 byte che non tornavano. Corretto (`segnalazione/fiber_leak`: 100 000
+  fibre, memoria ferma). Le fibre delle connessioni si riusano ancora: costa meno che crearle.
 - **Attesa di un'altra fibra** (`TFiberWaitGroup`) e **`TFiberMutex`**: con la pagina in una fibra
   figlia attesa dalla fibra della connessione, e i depositi protetti da `TFiberMutex`, sotto carico il
-  server è caduto e una volta ha smesso di accettare connessioni. La causa esatta dentro la libreria non è
-  stata isolata; tolte le fibre figlie e quel mutex, più di un milione di richieste in raffiche senza cadute
-  né blocchi. Per prudenza resta anche una fibra che ogni 20 ms risveglia il ciclo di accettazione
-  (`PulseFiber`). Per aspettare altre fibre: `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)`.
+  server era caduto e una volta aveva smesso di accettare connessioni. Corretti secondo l'autore; rimessi
+  in una copia il 2026-12-18 reggono 8 milioni di richieste, ma le pagine vanno dal 15 al 25% più piano
+  (`HISTORY.md`). **Il rimedio resta** (`TPspLock` sul mutex di sistema, la pagina nella fibra della
+  connessione, `PulseFiber` che ogni 20 ms risveglia il ciclo di accettazione) finché non si decide. Per
+  aspettare altre fibre: `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)`.
 - **`@Testo[i]` su un parametro `const`**: se il testo ha un altro proprietario viene rilasciato una
   volta di troppo. Per passare un testo a una funzione C: `Pointer(Testo)`.
 - **`case Funzione(...) of` su un testo** non rilasciava il valore: corretto, rimedio tolto (`pspmultipart.pas`).

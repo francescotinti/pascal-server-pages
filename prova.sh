@@ -49,7 +49,9 @@ if [ -r "/proc/$SERVER/status" ]; then
   memoria() { grep VmRSS "/proc/$SERVER/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
   T="$(token)"
   caricamenti() { seq "$1" | xargs -P 4 -I{} curl -s -o /dev/null -b "$B" -F "token=$T" -F "allegato=@$DATI/duecento.bin;filename=grande.bin" -F "foto=@$FOTO" "$U/carica.psp"; }
-  caricamenti 400; PRIMA=$(memoria); caricamenti 2000; DOPO=$(memoria)
+  # il riscaldamento è lungo: con i tempi massimi la memoria sale per i primi 2000 caricamenti (da 24 a
+  # 28 MB) e poi resta lì (28,1 28,6 29,4 28,9 29,1 MB a ogni giro da 2000: doc/HISTORY.md, 2026-12-18)
+  caricamenti 2400; PRIMA=$(memoria); caricamenti 2000; DOPO=$(memoria)
   ok "memoria dopo 2000 caricamenti da 200 kB: non cresce (da $PRIMA a $DOPO kB)" '[ $((DOPO - PRIMA)) -lt 3000 ] && cmp -s "$DATI/duecento.bin" "$DATI/caricati/grande.bin"'
 fi
 ok "il cookie di sessione è HttpOnly e SameSite=Lax" 'curl -s -o /dev/null -D - "$U/saluto.psp" | grep -i "^set-cookie: PSPSESSIONID=[0-9a-f]\{32\}; Path=/; HttpOnly; SameSite=Lax" > /dev/null'
@@ -115,6 +117,16 @@ wait $SERVER; ESITO=$?
 kill $GUARDIA 2>/dev/null
 wait $RICHIESTA
 ok "arresto ordinato: la richiesta in corso finisce e il programma esce con 0" '[ $ESITO = 0 ] && grep -q "^fine [0-9]" "$DATI/lenta.txt" && grep -q " GET 200 [0-9]*ms /lenta.psp$" "$DATI/registro.txt"'
+
+# tempo massimo delle connessioni: con --read-timeout=1 chi tace per un secondo viene chiuso
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --quiet --read-timeout=1 > /dev/null 2>&1 &
+SERVER=$!
+for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done
+python3 "$HERE/tools/silenzio.py" "$PORTA" 1; ERRORI=$((ERRORI + $?))
+ok "dopo le connessioni chiuse per silenzio il server risponde ancora" '[ "$(stato index.psp)" = 200 ]'
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --quiet --read-timeout=mai > /dev/null 2>&1; ESITO=$?
+ok "--read-timeout che non è un numero: il server non parte, esito 2" '[ $ESITO = 2 ]'
 
 # riduzione delle immagini (libgd): un server a parte sulle pagine di confronto, molte riduzioni
 # insieme, e la memoria che non cresce (ogni richiesta a immagini.psp riduce sei volte)

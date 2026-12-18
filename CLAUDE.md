@@ -67,7 +67,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (200 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./prova.sh                       # il server dal vivo e le prove dei siti: 90 verifiche, ultima riga «TUTTO OK»
+    ./prova.sh                       # il server dal vivo e le prove dei siti: 92 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
@@ -99,7 +99,8 @@ anche i tre server delle basi di dati.
   fuori dalla radice (`--views`).
 - Interprete (`pspscript.pas`): l'albero compilato (`TPspCode`, `TPspNode`) è condiviso fra le richieste; in
   esecuzione non si scrive mai in un nodo, se serve se ne crea uno nuovo.
-- Il server non chiude le connessioni ferme: davanti va sempre un proxy con i suoi tempi massimi (nginx).
+- Il server chiude le connessioni che tacciono da 75 secondi (`--read-timeout`), non quelle lente: davanti va
+  sempre un proxy con i suoi tempi massimi (nginx).
 - `segnalazione/` (inviata: issue 280 di `graemeg/blaise`): niente altro, nemmeno un commento, senza l'OK
   esplicito dell'utente; ogni misura citata lì va rifatta prima dell'invio.
 

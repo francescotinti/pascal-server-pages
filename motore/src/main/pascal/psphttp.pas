@@ -28,10 +28,11 @@ const
   { Risposte di NextConnection quando non c'è una connessione da servire. }
   PspWaitForConnection = -1;
   PspLeavePool = -2;
-  { Zero: nessun tempo massimo. Quello della libreria (una fibra d'appoggio per ogni attesa) fa
-    cadere il programma sotto carico su più processori (Blaise 0.17.0-SNAPSHOT, async.io.DeadlineHelper):
-    finché non è corretto, le connessioni ferme le chiude il proxy che sta davanti. }
-  PspDefaultReadTimeoutMs = 0;
+  { Quanto può tacere una connessione, in lettura o in scrittura, prima di essere chiusa (--read-timeout
+    lo cambia; zero: nessun tempo massimo). Più dei 60 secondi per cui nginx tiene ferma una connessione
+    verso il server: così a chiudere per primo è il proxy, mai il server mentre il proxy la riusa.
+    Fino a Blaise e23fa5c0 i tempi massimi della libreria facevano cadere il programma sotto carico. }
+  PspDefaultReadTimeoutMs = 75000;
 
 type
   { Coppie nome e valore nell'ordine in cui arrivano; un nome può ripetersi. }
@@ -99,7 +100,8 @@ type
   end;
 
   { Ascolta su 127.0.0.1 e dà ogni connessione a una fibra sua. Al posto di TTcpServer della
-    libreria, che accetta con un tempo massimo (lo stesso difetto di PspDefaultReadTimeoutMs). }
+    libreria, che fino a Blaise e23fa5c0 cadeva sotto carico; ora regge, ma le pagine vanno più piano
+    (doc/HISTORY.md, 2026-12-18). }
   TPspHttpListener = class
   private
     FListenFd: Int;
