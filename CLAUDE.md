@@ -48,10 +48,11 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni ·
   `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON ·
   `psppassword.pas`, `pspratelimit.pas` · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine),
-  `psputil.pas`, `psplock.pas`.
+  `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
-- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py` (prove),
-  `traduci.py` (porta un'unità da Free Pascal).
+- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`
+  (prove), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild e `basedb` ai
+  commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
   (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto. La bottega è il sito
@@ -74,6 +75,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./prova.sh                       # il server dal vivo e le prove dei siti: 92 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
+    examples/bottega/prova.sh        # la bottega da sola: 191 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
 

@@ -6,11 +6,7 @@ Aggiornato il 2026-12-19.
 in `examples/`); la versione per Free Pascal è sul ramo `fpc` (tag `fpc-ultima`) e riceve solo correzioni.
 Da fare dopo il passaggio:
 
-- Guardare la CI del giorno dopo (2026-12-14): le risposte di `tests/attese` sono state controllate per ispezione,
-  non con un'esecuzione a data diversa. Se una differenza dipende dal giorno: toglierla nel filtro di
-  `confronta.sh`, non riscrivere l'attesa.
-- `CLAUDE.local.md` (privato dell'utente) parla ancora di due versioni e delle porte 8092–8094: lo aggiorna
-  l'utente. I dati del browser sotto `~/.cache/psp/bottega` sono della bottega di prima, quelli sotto
+- I dati del browser sotto `~/.cache/psp/bottega` sono della bottega di prima, quelli sotto
   `~/.cache/psp/officina` dell'officina, che ora è la bottega: `examples/bottega/avvia.sh` usa i primi. Da
   decidere quale base tenere (`PSP_BOTTEGA_DB` sceglie il file).
 - Inglese: tradotti la pagina iniziale e tre documenti (`doc/en/`). Le traduzioni non sono state rilette riga
