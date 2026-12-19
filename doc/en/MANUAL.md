@@ -705,6 +705,8 @@ meaning. There is no date as a real number.
 - A variable of these types is a value: assigning it copies it, and changing a field of the copy does not touch
   the original. `<%= %>` does not write a date: write `Data.ToString()` or `FormatDateTime`. In `Session` and
   `Application` store the text (`Data.ToString()`) and read it back with `ParseDate`.
+- The site's objects (those compiled into the program) can have properties and methods of these types:
+  `Ordine.Creato.Date.Year`, `FormatDateTime('dd/mm/yyyy', Nota.Creata)` (`OBJECTS.md`, "Allowed types").
 - A method with no arguments can be written with or without parentheses (`Data.ToString`, `Data.ToString()`).
 
 With a database: `DB.Param('giorno', Data)` accepts a `TDate`, a `TTime` or a `TDateTime` (PostgreSQL receives

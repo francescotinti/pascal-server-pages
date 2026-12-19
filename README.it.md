@@ -20,7 +20,8 @@ L'analogo, in Pascal, delle vecchie ASP. Il progetto è scritto per il compilato
 
 - **Pagine `.psp`** con gli oggetti delle ASP: `Request`, `Response`, `Server`, `Session`, `Application`;
   inclusione di file, codice all'avvio del sito (`global.psp`) e comune a ogni pagina (`before.psp`); classi
-  dichiarate nelle pagine (`type T = class`, con ereditarietà e proprietà).
+  dichiarate nelle pagine (`type T = class`, con ereditarietà e proprietà); date e ore coi tipi di Blaise
+  (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`).
 - **Dati**: SQLite, PostgreSQL, MySQL/MariaDB con l'oggetto `DB`, sopra la libreria
   [`basedb`](https://github.com/francescotinti/basedb); valori solo come parametri, transazioni, più
   istruzioni aperte insieme.

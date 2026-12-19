@@ -20,7 +20,8 @@ The Pascal counterpart of classic ASP. The project is written for the
 
 - **`.psp` pages** with the ASP objects: `Request`, `Response`, `Server`, `Session`, `Application`;
   file inclusion, code run when the site starts (`global.psp`) and code shared by every page (`before.psp`);
-  classes declared in the pages (`type T = class`, with inheritance and properties).
+  classes declared in the pages (`type T = class`, with inheritance and properties); dates and times with
+  Blaise's types (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`).
 - **Data**: SQLite, PostgreSQL, MySQL/MariaDB through the `DB` object, on top of the
   [`basedb`](https://github.com/francescotinti/basedb) library; values only as parameters, transactions,
   several statements open at once.

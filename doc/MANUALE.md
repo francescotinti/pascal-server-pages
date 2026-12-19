@@ -706,6 +706,8 @@ significato solo. Non c'è una data come numero reale.
   l'originale. `<%= %>` non scrive una data: si scrive `Data.ToString()` o `FormatDateTime`. In `Session` e
   `Application` si conserva il testo (`Data.ToString()`) e si rilegge con `ParseDate`.
 - Un metodo senza argomenti si può scrivere con o senza parentesi (`Data.ToString`, `Data.ToString()`).
+- Gli oggetti del sito (quelli compilati nel programma) possono avere proprietà e metodi con questi tipi:
+  `Ordine.Creato.Date.Year`, `FormatDateTime('dd/mm/yyyy', Nota.Creata)` (`OGGETTI.md`, «Tipi ammessi»).
 
 Con una base di dati: `DB.Param('giorno', Data)` accetta un `TDate`, un `TTime` o un `TDateTime` (su PostgreSQL arriva
 col suo tipo, e nell'SQL non serve `cast`; alle altre basi come testo ISO: `2026-12-19`, `18:05:00`,

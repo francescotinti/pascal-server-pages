@@ -43,7 +43,8 @@ Nomi che mancano e con che cosa si sostituiscono:
 |---|---|
 | `IntToHex` | c'è dalla v0.17.0-SNAPSHOT |
 | `StringOfChar` | `DupeString` |
-| `Now` | `InstantNow()` |
+| `Now` | `InstantNow()`; l'ora del posto è `LocalNow(SystemOffset())` (`DateUtils`) |
+| `TDateTime` come numero reale, `FormatDateTime`, `EncodeDate` | i record di `DateUtils`: `TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant` (`MakeDate`, `ToString()`); per scrivere una data in un formato `PspDateFormat` (`pspdate.pas`) |
 | `FloatToStr`, `StrToFloat` | `PspFloatText`, `PspParseFloat` (`pspscript.pas`) |
 | `StringReplace` | `ReplaceAll` |
 | `TStringList.Delimiter`, `Names`, `Values` | codice proprio su `TList<String>` |
@@ -73,6 +74,12 @@ Segnalate dal compilatore, ma con un messaggio che non aiuta:
 - un riferimento a classe non può essere `nil` («argument type mismatch»): si passa un oggetto che lo contiene;
 - una proprietà ereditata da un'altra unità, usata senza `Self.`, dà «Undeclared variable»: farne una
   funzione (`Db()`).
+
+Date (`DateUtils`), segnalate nella issue 292 di `graemeg/blaise`: `ParseDate`, `ParseTime`, `ParseDateTime` e
+`MakeDate` **non controllano che la data esista** (`2026-02-30` passa) e non guardano il testo che segue; per un
+testo arrivato da fuori si usano `PspParseDateText`, `PspParseTimeText`, `PspParseDateTimeText` (`pspdate.pas`).
+`TInstant` conta nanosecondi in 64 bit: `DateAddDays`, `DateDiffDays` e `MakeInstantUtc` danno un valore sbagliato,
+senza errore, fuori dagli anni 1678–2262.
 
 ## 4. Che cosa non usare (difetti di Blaise)
 
