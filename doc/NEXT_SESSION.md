@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-18.
+Aggiornato il 2026-12-19.
 
 **Il progetto è ora uno solo**: Blaise e PasBuild su `main`, a moduli (`motore`, `pspd`, `tools/pspbeans`, i siti
 in `examples/`); la versione per Free Pascal è sul ramo `fpc` (tag `fpc-ultima`) e riceve solo correzioni.
@@ -13,6 +13,9 @@ Da fare dopo il passaggio:
   l'utente. I dati del browser sotto `~/.cache/psp/bottega` sono della bottega di prima, quelli sotto
   `~/.cache/psp/officina` dell'officina, che ora è la bottega: `examples/bottega/avvia.sh` usa i primi. Da
   decidere quale base tenere (`PSP_BOTTEGA_DB` sceglie il file).
+- Inglese: tradotta solo la pagina iniziale (`README.md`, con `README.it.md`). Da decidere: quali documenti di
+  `doc/` tradurre (candidati: `MANUALE.md`, `OGGETTI.md`, `TECNICO.md`; ogni traduzione va poi tenuta
+  allineata) e la descrizione del repository su GitHub, in italiano e ferma alla versione Free Pascal.
 - Sul ramo `fpc` la CI parte solo per `main`: se si farà una correzione lì, cambiare `branches` nel suo workflow.
 - Da decidere: se `build.sh` deve restare (scarica gli strumenti, esegue il generatore, controlla le librerie dei
   programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.
@@ -62,8 +65,10 @@ Il resto, da confermare con l'utente, in ordine:
    accettazione nostro, del mutex di sistema e della pagina nella fibra della connessione. Provati come chiede
    l'autore: reggono il carico, le pagine vanno dal 15 al 25% più piano (numeri in `HISTORY.md`; la modifica e
    le misure sono in `~/.cache/psp/prova-issue-280`).
-   **Da inviare, con l'OK dell'utente**: la risposta all'autore con l'esito della prova, e il difetto nuovo della
-   ricompilazione a pezzi coi metodi `abstract` (programma minimo pronto, nella stessa cartella).
+   **Risposta inviata il 2026-12-19** (prova rifatta a `ea91d220` e a `2a834a18`, col difetto nuovo della
+   ricompilazione a pezzi coi metodi `abstract`): aspettare che cosa dice l'autore. La catena di `toolchain.sh`
+   non arriva a `2a834a18` (`_AtomicCASInt32`): per fissare un commit più nuovo serve `--rtl-src` nelle tappe
+   (come si è fatto a mano: `doc/HISTORY.md`, 2026-12-19).
    Quando esce la v0.17.0: fissare quella (tag, release, `BLAISE_BRIDGE` vuoto) e riprovare i programmi.
    **Da decidere**: sotto scritture continue SQLite si satura e qualche richiesta aspetta oltre
    `PspDbBusyTimeoutMs` (2 s): risponde 500 («database is locked»), non scrive a metà. Misurato il 2026-12-09 con

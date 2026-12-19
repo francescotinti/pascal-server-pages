@@ -2,6 +2,52 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — Pagina iniziale in inglese
+
+- `README.md` è ora in inglese; il testo italiano è passato a `README.it.md` (stesso contenuto di prima), e
+  ognuno dei due ha in cima il collegamento all'altro. La documentazione in `doc/` resta in italiano: la
+  pagina inglese lo dice prima dell'elenco. `CLAUDE.md`: i due file si cambiano insieme.
+- Non toccata la descrizione del repository su GitHub, che è in italiano e parla ancora di Free Pascal,
+  Pascal Script e FastCGI: cambiarla è un'azione verso l'esterno, la decide l'utente.
+
+## 2026-12-19 — Prova rifatta su Blaise `ea91d220` e `2a834a18`; risposta inviata all'autore
+
+- **Sulla issue 280 nessun commento nuovo**: le righe del 19 dicembre sono commit di un fork (`lscoughlin/blaise`)
+  che citano la issue. L'utente ha chiesto di rifare la prova e di rispondere.
+- **Compilatori**: Blaise `ea91d220` (quello di `~/IdeaProjects/blaise-mir/upstream`), Blaise `2a834a18` (ramo
+  principale del giorno) e `blaise-mir --mir-own`. `toolchain.version` non è cambiato. La catena a tappe di
+  `toolchain.sh` non arriva a `2a834a18` (al compilatore che ne esce manca `_AtomicCASInt32`: si porta dietro la
+  libreria di base di prima); ci si arriva dal compilatore `ea91d220` con `--rtl-src` e `--rtl-cache` puntati ai
+  sorgenti nuovi, poi due volte con sé stesso (punto fisso). L'autore ha `scripts/rolling-bootstrap.sh`.
+- **Programmi di `segnalazione/`**: nessun difetto con nessuno dei tre (392 KB o meno a 100 000 e 300 000 giri;
+  `fiber_leak` fra 1,2 e 1,8 MB con Blaise; `deadline_crash` 500 000 richieste, fra 6,1 e 6,4 MB).
+- **Il server coi quattro pezzi** (copia del progetto, programmi compilati da zero a riga di comando; i tempi
+  massimi sono ora `--read-timeout=5`): a `ea91d220` tutti e cinque i passi, a `2a834a18` e con `blaise-mir` i due
+  estremi. 200 test, `prova.sh` 92, `confronta.sh` 213 a ogni passo; con i quattro pezzi sui due Blaise fallisce
+  solo la verifica di memoria dei 2 000 caricamenti (da 27,2 a 32,6 MB), con `blaise-mir` passa. Carico: nessuna
+  caduta e nessun blocco, circa 20 milioni di richieste coi due Blaise. Richieste al secondo a `ea91d220`:
+
+  | | `stile.css` (tenuta) | `saluto.psp` (tenuta) | `index.psp` (tenuta) | `stile.css` | `index.psp` |
+  |---|---|---|---|---|---|
+  | com'è ora | 113 195 | 28 379 | 71 859 | 24 655 | 16 377 |
+  | + tempi massimi (5 s) | 100 201 | 28 113 | 67 744 | 20 658 | 19 870 |
+  | + `TFiberMutex` | 74 787 | 23 756 | 54 306 | 20 783 | 19 942 |
+  | + fibra figlia e `TFiberWaitGroup` | 66 071 | 23 246 | 52 449 | 20 439 | 19 776 |
+  | + `TTcpServer.Serve` | 64 852 | 23 229 | 43 177 | 19 093 | 18 493 |
+
+  A `2a834a18`: com'è ora 110 493, 28 197, 70 430, 24 444, 15 970; coi quattro pezzi 68 126, 22 744, 41 955,
+  19 371, 18 547. Con `blaise-mir`: com'è ora 114 524, 28 823, 74 380, 24 839, 17 030; coi quattro pezzi 72 543,
+  24 429, 54 712, 19 254, 18 792 (`index.psp` tenuta oscilla fra 44 000 e 57 000 da una variante all'altra).
+  Memoria a `ea91d220`, giri uguali: 21,3 MB com'è ora, 25,2 coi tempi massimi, 25,8 coi quattro pezzi (27,5 dopo
+  i giri a connessione tenuta). Caricamenti da 200 kB, dieci giri da 2 000: 25,5–27,7 MB com'è ora; 27,1–29,7 coi
+  tempi massimi; 29,0–33,2 coi quattro pezzi senza tempi massimi; coi quattro pezzi e i tempi massimi da 29,5 a
+  32,3, quasi ogni giro un po' sopra il precedente (non fermo).
+- **Difetto dei metodi `abstract`** nella ricompilazione a pezzi: assente a `c8999ceb`, presente a `22dca1fc`,
+  `e23fa5c0`, `ea91d220`, `2a834a18` (programma minimo eseguito con tutti e cinque).
+- **Risposta inviata** con l'OK dell'utente: https://github.com/graemeg/blaise/issues/280#issuecomment-7871491085
+  (esito della prova, tabella, memoria, che cosa resta nel progetto, il difetto degli `abstract`). Testo, script
+  ed esiti in `~/.cache/psp/prova-issue-280` (`RISPOSTA-AUTORE.md`, `master-2a834a18/esiti`).
+
 ## 2026-12-18 — Blaise con le correzioni della issue 280 (`e23fa5c0`)
 
 - **Risposta dell'autore** alla segnalazione (https://github.com/graemeg/blaise/issues/280, 2026-12-18): i nove

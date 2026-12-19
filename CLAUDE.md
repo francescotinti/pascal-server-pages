@@ -3,7 +3,8 @@
 HTML con blocchi di Pascal (`<% … %>`) eseguiti sul server: le pagine `.psp` funzionano come le ASP. Il progetto è
 scritto per il compilatore Blaise e si compila e si prova con PasBuild (un aggregatore a moduli, come un progetto
 Maven multi-modulo). Repository pubblico, ramo `main`, licenza MIT.
-Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano.
+Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano. Fa eccezione `README.md`, la
+pagina iniziale su GitHub, in inglese: il testo italiano è `README.it.md` e i due si cambiano insieme.
 
 La versione per Free Pascal (interprete Pascal Script, fcl-web, SQLdb) sta sul ramo `fpc` (tag `fpc-ultima`), con la
 sua documentazione: lì solo correzioni di difetti, e solo se servono. Nulla di `main` va tenuto allineato con lei.

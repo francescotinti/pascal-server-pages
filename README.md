@@ -1,105 +1,109 @@
 # Pascal Server Pages
 
-Pagine web dinamiche scritte come HTML con blocchi di Pascal incorporati (`<% … %>`), eseguite sul server.
-L'analogo, in Pascal, delle vecchie ASP. Il progetto è scritto per il compilatore
-[Blaise](https://github.com/graemeg/blaise) e si compila e si prova con
+**English** · [Italiano](README.it.md)
+
+Dynamic web pages written as HTML with embedded blocks of Pascal (`<% … %>`), run on the server.
+The Pascal counterpart of classic ASP. The project is written for the
+[Blaise](https://github.com/graemeg/blaise) compiler and is built and tested with
 [PasBuild](https://github.com/graemeg/PasBuild).
 
 ```
 <%! var I: Integer; %>
 <ul>
 <% for I := 1 to 3 do begin %>
-  <li>Riga <%= I %> — <%= Server.HTMLEncode(Request.QueryString('nome')) %></li>
+  <li>Row <%= I %> — <%= Server.HTMLEncode(Request.QueryString('name')) %></li>
 <% end; %>
 </ul>
 ```
 
-## Che cosa c'è
+## What's in it
 
-- **Pagine `.psp`** con gli oggetti delle ASP: `Request`, `Response`, `Server`, `Session`, `Application`;
-  inclusione di file, codice all'avvio del sito (`global.psp`) e comune a ogni pagina (`before.psp`); classi
-  dichiarate nelle pagine (`type T = class`, con ereditarietà e proprietà).
-- **Dati**: SQLite, PostgreSQL, MySQL/MariaDB con l'oggetto `DB`, sopra la libreria
-  [`basedb`](https://github.com/francescotinti/basedb); valori solo come parametri, transazioni, più
-  istruzioni aperte insieme.
-- **Indirizzi puliti**: `Server.Route('/prodotto/{id}', '/prodotto.psp')`, indirizzi fatti col nome
-  (`UrlSlug`), reindirizzamenti permanenti.
-- **Moduli sicuri** (token contro le richieste contraffatte), caricamento di file con riduzione delle
-  immagini, posta in uscita.
-- **Oggetti e controller Pascal compilati** nel programma del sito: le pagine possono fare tutto da sole
-  («Model 1») oppure limitarsi a mostrare ciò che un controller ha preparato («Model 2», come servlet e JSP),
-  con un dispatcher e più azioni per controller.
-- **Un server HTTP**, `pspd`, da mettere dietro nginx.
-- **Limiti per pagina** (istruzioni eseguite, chiamate annidate, dimensione dell'output); lo script non vede
-  file, processi o rete se non attraverso le funzioni che il programma gli dà.
+- **`.psp` pages** with the ASP objects: `Request`, `Response`, `Server`, `Session`, `Application`;
+  file inclusion, code run when the site starts (`global.psp`) and code shared by every page (`before.psp`);
+  classes declared in the pages (`type T = class`, with inheritance and properties).
+- **Data**: SQLite, PostgreSQL, MySQL/MariaDB through the `DB` object, on top of the
+  [`basedb`](https://github.com/francescotinti/basedb) library; values only as parameters, transactions,
+  several statements open at once.
+- **Clean URLs**: `Server.Route('/prodotto/{id}', '/prodotto.psp')`, URLs built from a name (`UrlSlug`),
+  permanent redirects.
+- **Safe forms** (tokens against forged requests), file uploads with image resizing, outgoing mail.
+- **Pascal objects and controllers compiled** into the site's program: pages can do everything themselves
+  ("Model 1") or just display what a controller has prepared ("Model 2", like servlets and JSP), with a
+  dispatcher and several actions per controller.
+- **An HTTP server**, `pspd`, meant to sit behind nginx.
+- **Per-page limits** (statements executed, nested calls, output size); the script sees no files, processes
+  or network except through the functions the host program gives it.
 
-Stato: funzionante, con 200 test automatici, le prove dal vivo dei siti d'esempio e oltre 500 risposte
-registrate confrontate a ogni modifica. Provato su Linux x86-64. **Nessun uso in produzione finora.**
+Status: working, with 200 automated tests, live checks of the example sites and more than 500 recorded
+responses compared at every change. Tested on Linux x86-64. **Not used in production so far.**
 
-## Com'è fatto
+## How it is organised
 
-Un progetto PasBuild a moduli (`project.xml` nella radice è l'aggregatore):
+A multi-module PasBuild project (`project.xml` in the root is the aggregator):
 
-| Modulo | Che cosa |
+| Module | What it is |
 |---|---|
-| [`motore/`](motore) | la libreria: traduzione delle pagine, interprete, HTTP, dati, oggetti del sito; coi test |
-| [`pspd/`](pspd) | il server delle pagine |
-| [`tools/pspbeans/`](tools/pspbeans) | il generatore che registra gli oggetti di un sito |
-| [`examples/negozio`](examples/negozio) | un server con oggetti propri |
-| [`examples/scheletro`](examples/scheletro) | punto di partenza per un sito con controller e viste |
-| [`examples/bottega`](examples/bottega) | un sito completo: negozio e area riservata |
+| [`motore/`](motore) | the library: page translation, interpreter, HTTP, data, site objects; with the tests |
+| [`pspd/`](pspd) | the page server |
+| [`tools/pspbeans/`](tools/pspbeans) | the generator that registers a site's objects |
+| [`examples/negozio`](examples/negozio) | a server with its own objects |
+| [`examples/scheletro`](examples/scheletro) | starting point for a site with controllers and views |
+| [`examples/bottega`](examples/bottega) | a complete site: shop and admin area |
 
-[`examples/emporio`](examples/emporio) è lo stesso negozio fatto di sole pagine: lo esegue `pspd` così com'è.
+[`examples/emporio`](examples/emporio) is the same shop made of pages only: `pspd` runs it as it is.
 
 | | `examples/emporio` | `examples/bottega` |
 |---|---|---|
-| Modello | «Model 1»: solo pagine | «Model 2»: controller, oggetti e viste |
-| Chi legge la richiesta e la base | ogni pagina | i controller e i DAO, che riempiono i model (`src/main/pascal/`) |
-| Che cosa fanno le pagine | tutto | mostrano gli oggetti ricevuti (`views/`) |
-| Programma | `pspd` | un programma proprio (`target/bottega`) |
+| Model | "Model 1": pages only | "Model 2": controllers, objects and views |
+| Who reads the request and the database | each page | controllers and DAOs, which fill the models (`src/main/pascal/`) |
+| What the pages do | everything | display the objects they receive (`views/`) |
+| Program | `pspd` | a program of its own (`target/bottega`) |
 
-## Compilare e provare
+## Building and trying it
 
-Servono `git`, `curl`, un compilatore C per collegare, e i file di sviluppo di SQLite, libgd e TurboJPEG
-(`sqlite-devel gd-devel turbojpeg-devel`, oppure `libsqlite3-dev libgd-dev libturbojpeg0-dev`). Per PostgreSQL
-e MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libmariadb3`).
-`toolchain.sh` scarica sotto `~/.cache/psp` Blaise, PasBuild e `basedb` alle versioni di `toolchain.version`.
+You need `git`, `curl`, a C compiler for linking, and the development files of SQLite, libgd and TurboJPEG
+(`sqlite-devel gd-devel turbojpeg-devel`, or `libsqlite3-dev libgd-dev libturbojpeg0-dev`). For PostgreSQL
+and MySQL/MariaDB the client libraries (`libpq5`, `libmariadb3`) are enough, and only where they are used.
+`toolchain.sh` downloads Blaise, PasBuild and `basedb` under `~/.cache/psp`, at the versions listed in
+`toolchain.version`.
 
-    ./build.sh                 # strumenti, generatore, tutti i moduli e i test: attesi «OK (200 tests)»
-    ./build.sh compile -m pspd # un modulo solo, con le sue dipendenze
+    ./build.sh                 # tools, generator, every module and the tests: expect «OK (200 tests)»
+    ./build.sh compile -m pspd # a single module, with its dependencies
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/
     examples/bottega/avvia.sh 8091 --dev      # http://127.0.0.1:8091/
-    ./prova.sh                 # il server dal vivo e le prove dei siti: ultima riga «TUTTO OK»
-    ./confronta.sh             # le risposte di sempre (tests/attese): ultima riga «TUTTO OK»
+    ./prova.sh                 # the live server and the site checks: last line «TUTTO OK»
+    ./confronta.sh             # the recorded responses (tests/attese): last line «TUTTO OK»
 
-I programmi stanno nella `target/` di ogni modulo. Per metterlo dietro nginx come servizio:
-[`deploy/`](deploy/) (`psp.ini`, `psp.service`, `nginx.conf`). Davanti al server va sempre un proxy con i
-suoi tempi massimi: `pspd` chiude le connessioni che tacciono solo se avviato con `--read-timeout`.
+The programs are in each module's `target/`. To run it behind nginx as a service: [`deploy/`](deploy/)
+(`psp.ini`, `psp.service`, `nginx.conf`). Always put a proxy with its own timeouts in front of the
+server: `pspd` closes silent connections only when started with `--read-timeout`.
 
-## La versione per Free Pascal
+## The Free Pascal version
 
-Il progetto è nato su Free Pascal, con l'interprete Pascal Script. Quella versione sta sul ramo
-[`fpc`](https://github.com/francescotinti/pascal-server-pages/tree/fpc), con la sua documentazione, e riceve
-solo correzioni. Le risposte registrate in `tests/attese` vengono da lì: la versione attuale risponde
-allo stesso modo sulle stesse pagine.
+The project started on Free Pascal, with the Pascal Script interpreter. That version lives on the
+[`fpc`](https://github.com/francescotinti/pascal-server-pages/tree/fpc) branch, with its own documentation,
+and only receives fixes. The responses recorded in `tests/attese` come from it: the current version answers
+the same way on the same pages.
 
-## Documentazione
+## Documentation
 
-- [`doc/MANUALE.md`](doc/MANUALE.md) — come si scrive una pagina `.psp`
-- [`doc/OGGETTI.md`](doc/OGGETTI.md) — oggetti, controller e dispatcher del sito
-- [`doc/TECNICO.md`](doc/TECNICO.md) — riferimento tecnico: stato, opzioni, limiti noti, sicurezza
-- [`doc/BLAISE.md`](doc/BLAISE.md) — come si scrive per Blaise
-- [`doc/ESTRAZIONE_DB.md`](doc/ESTRAZIONE_DB.md) — la libreria dei dati `basedb`
-- [`doc/ROADMAP.md`](doc/ROADMAP.md) — piano del progetto
-- [`doc/FONTI.md`](doc/FONTI.md) — fonti: collegamenti, a che cosa servono, quanto sono utili
-- [`doc/HISTORY.md`](doc/HISTORY.md) — cronologia, misure e motivi delle scelte
-- [`doc/NEXT_SESSION.md`](doc/NEXT_SESSION.md) — prossime attività
+The documentation, the comments in the code and the messages of the scripts are in Italian.
 
-## Licenza
+- [`doc/MANUALE.md`](doc/MANUALE.md) — how to write a `.psp` page
+- [`doc/OGGETTI.md`](doc/OGGETTI.md) — site objects, controllers and dispatcher
+- [`doc/TECNICO.md`](doc/TECNICO.md) — technical reference: status, options, known limits, security
+- [`doc/BLAISE.md`](doc/BLAISE.md) — how to write for Blaise
+- [`doc/ESTRAZIONE_DB.md`](doc/ESTRAZIONE_DB.md) — the `basedb` data library
+- [`doc/ROADMAP.md`](doc/ROADMAP.md) — project plan
+- [`doc/FONTI.md`](doc/FONTI.md) — sources: links, what they are for, how useful they are
+- [`doc/HISTORY.md`](doc/HISTORY.md) — history, measurements and reasons behind the choices
+- [`doc/NEXT_SESSION.md`](doc/NEXT_SESSION.md) — next activities
 
-[MIT](LICENSE) — © 2026 Francesco Tinti e Active Mind Srl. Si può usare, modificare e ridistribuire, anche in
-programmi chiusi o commerciali, conservando la nota di copyright.
+## License
 
-La licenza copre questo repository. Ciò su cui poggia ha le sue: Blaise, PasBuild, SQLite, libgd, TurboJPEG e
-le librerie client delle basi di dati.
+[MIT](LICENSE) — © 2026 Francesco Tinti and Active Mind Srl. You may use, modify and redistribute it, also in
+closed or commercial programs, as long as the copyright notice is kept.
+
+The license covers this repository. What it builds on has its own: Blaise, PasBuild, SQLite, libgd, TurboJPEG
+and the database client libraries.
