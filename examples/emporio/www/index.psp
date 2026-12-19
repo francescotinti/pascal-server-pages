@@ -48,7 +48,7 @@
       'where p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit 5');
     DB.Param('oggi', Oggi);
     DB.Param('c', IdCategorie[Indice]);
-    DB.Param('da', FormatDateTime('yyyy-mm-dd', Now - 30));
+    DB.Param('da', DateAddDays(LocalNow(SystemOffset()).Date, -30).ToString());
     Posto := 0;
     while not DB.EOF do
     begin

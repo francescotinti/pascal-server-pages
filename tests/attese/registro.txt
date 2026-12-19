@@ -6,6 +6,7 @@
 127.0.0.1 GET 200 /booleani.psp
 127.0.0.1 GET 200 /prova-try.psp
 127.0.0.1 GET 200 /date.psp
+127.0.0.1 GET 200 /date-tipi.psp
 127.0.0.1 GET 200 /include.psp
 127.0.0.1 GET 200 /oggetti.psp
 127.0.0.1 GET 418 /stato.psp
@@ -51,6 +52,7 @@
 127.0.0.1 GET 200 /dati-transazione.psp
 127.0.0.1 GET 200 /dati-transazione.psp
 127.0.0.1 GET 200 /dati-transazione.psp
+127.0.0.1 GET 200 /date-dati.psp
 127.0.0.1 GET 500 /errore-dati.psp "errore-dati.psp(5,3): errore di esecuzione
 127.0.0.1 GET 500 /errore-dati-fine.psp "errore-dati-fine.psp(8,3): errore di esecuzione
 127.0.0.1 GET 200 /dati-transazione.psp

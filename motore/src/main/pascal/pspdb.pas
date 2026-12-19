@@ -14,7 +14,7 @@ unit pspdb;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspformat, basedb.values, basedb.driver, basedb.target,
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspformat, pspdate, basedb.values, basedb.driver, basedb.target,
   basedb.postgres, basedb.mysql, basedb.connection;
 
 const
@@ -96,6 +96,9 @@ type
     function FieldIsNull(const Name: string): Boolean;
     function FieldInt(const Name: string): Int64;
     function FieldFloat(const Name: string): Float64;
+    { Una colonna di data, ora o data e ora, oppure un testo ISO; What è il nome visto dalla pagina
+      (DB.FieldDate), per i messaggi. Un nullo è un errore: si chiede prima FieldIsNull. }
+    function FieldDateTime(const Name, What: string): TDateTime;
     function FieldCount: Int;
     { Da 1, come gli altri indici visti dalle pagine. }
     function FieldName(Index: Int): string;
@@ -124,6 +127,10 @@ type
     procedure ParamInteger(const Name: string; Value: Int64);
     procedure ParamFloat(const Name: string; Value: Float64);
     procedure ParamBoolean(const Name: string; Value: Boolean);
+    { Le date di Blaise (DateUtils): alla base va il testo ISO, «2026-12-19 18:05:00» per un momento. }
+    procedure ParamDate(const Name: string; const Value: TDate);
+    procedure ParamTime(const Name: string; const Value: TTime);
+    procedure ParamDateTime(const Name: string; const Value: TDateTime);
     procedure ParamNull(const Name: string);
     function Execute: Int;
     function EOF: Boolean;
@@ -132,6 +139,9 @@ type
     function FieldIsNull(const Name: string): Boolean;
     function FieldInt(const Name: string): Int64;
     function FieldFloat(const Name: string): Float64;
+    function FieldDate(const Name: string): TDate;
+    function FieldTime(const Name: string): TTime;
+    function FieldDateTime(const Name: string): TDateTime;
     function FieldCount: Int;
     function FieldName(Index: Int): string;
     { Un'altra istruzione, indipendente da quella principale: al più PspMaxOpenStatements
@@ -515,6 +525,11 @@ begin
   { un'istruzione sbagliata darà il suo errore quando la si esegue }
   if FStatement = nil then
     Exit;
+  if PspDateSqlText(Value, Wanted) then
+  begin
+    FStatement.BindText(Name, Wanted);
+    Exit;
+  end;
   case Value.Kind of
     vkNone: FStatement.BindNull(Name);
     vkBoolean: FStatement.BindBoolean(Name, Value.IntValue <> 0);
@@ -522,7 +537,7 @@ begin
     vkFloat: FStatement.BindFloat(Name, Value.FloatValue);
     vkString: FStatement.BindText(Name, Value.Text);
   else
-    raise Exception.Create('DB.Param: il valore di :' + Name + ' dev''essere un testo, un numero o un booleano');
+    raise Exception.Create('DB.Param: il valore di :' + Name + ' dev''essere un testo, un numero, un booleano o una data');
   end;
 end;
 
@@ -760,7 +775,9 @@ begin
   Result := 0.0;
   case FKinds[Column] of
     fkInteger, fkLargeInt: Result := IntegerToFloat(FIntegers[Column]);
-    fkFloat, fkDateTime, fkDate, fkTime: Result := FFloats[Column];
+    fkFloat: Result := FFloats[Column];
+    fkDateTime, fkDate, fkTime:
+      raise Exception.Create('DB.FieldFloat: «' + Name + '» è una data, non un numero: usa DB.FieldDate, DB.FieldTime o DB.FieldDateTime');
     fkBoolean:
       raise Exception.Create('DB.FieldFloat: «' + Name + '» è un booleano, non un numero');
   else
@@ -771,6 +788,27 @@ begin
         raise Exception.Create('DB.FieldFloat: il valore di «' + Name + '» non è un numero');
     end;
   end;
+end;
+
+function TPspDbStatement.FieldDateTime(const Name, What: string): TDateTime;
+var
+  Column: Int;
+  Moment: Float64;
+begin
+  NeedOpen();
+  Column := ColumnOf(Name);
+  if FNulls[Column] then
+    raise Exception.Create(What + ': «' + Name + '» è nullo (si chiede prima con DB.FieldIsNull)');
+  Moment := 0.0;
+  case FKinds[Column] of
+    fkDateTime, fkDate, fkTime: Moment := FFloats[Column];
+    fkText:
+      if not PspParseIsoMoment(FTexts[Column], Moment) then
+        raise Exception.Create(What + ': il valore di «' + Name + '» non è una data');
+  else
+    raise Exception.Create(What + ': «' + Name + '» non è una data');
+  end;
+  Result := PspMomentToDateTime(Moment);
 end;
 
 function TPspDbStatement.FieldCount: Int;
@@ -952,6 +990,36 @@ end;
 function TPspDbSession.FieldInt(const Name: string): Int64;
 begin
   Result := FMain.FieldInt(Name);
+end;
+
+procedure TPspDbSession.ParamDate(const Name: string; const Value: TDate);
+begin
+  FMain.Param(Name, PspFromDate(Value));
+end;
+
+procedure TPspDbSession.ParamTime(const Name: string; const Value: TTime);
+begin
+  FMain.Param(Name, PspFromTime(Value));
+end;
+
+procedure TPspDbSession.ParamDateTime(const Name: string; const Value: TDateTime);
+begin
+  FMain.Param(Name, PspFromDateTime(Value));
+end;
+
+function TPspDbSession.FieldDate(const Name: string): TDate;
+begin
+  Result := FMain.FieldDateTime(Name, 'DB.FieldDate').Date;
+end;
+
+function TPspDbSession.FieldTime(const Name: string): TTime;
+begin
+  Result := FMain.FieldDateTime(Name, 'DB.FieldTime').Time;
+end;
+
+function TPspDbSession.FieldDateTime(const Name: string): TDateTime;
+begin
+  Result := FMain.FieldDateTime(Name, 'DB.FieldDateTime');
 end;
 
 function TPspDbSession.FieldFloat(const Name: string): Float64;

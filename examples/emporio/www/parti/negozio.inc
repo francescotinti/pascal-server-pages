@@ -70,7 +70,7 @@ end;
 
 function Oggi: string;
 begin
-  Result := FormatDateTime('yyyy-mm-dd', Now);
+  Result := LocalNow(SystemOffset()).Date.ToString();
 end;
 
 { La parte di IVA contenuta in un importo che la comprende. }

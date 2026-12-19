@@ -47,7 +47,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   con file · `pspimage.pas`, `pspimageinfo.pas`, `pspgd.pas` foto caricate (libgd, TurboJPEG) · `pspbean.pas` oggetti
   del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni ·
   `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON ·
-  `psppassword.pas`, `pspratelimit.pas` · `pspnumber.pas`, `pspformat.pas`, `psputil.pas`, `psplock.pas`.
+  `psppassword.pas`, `pspratelimit.pas` · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine),
+  `psputil.pas`, `psplock.pas`.
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py` (prove),
   `traduci.py` (porta un'unità da Free Pascal).

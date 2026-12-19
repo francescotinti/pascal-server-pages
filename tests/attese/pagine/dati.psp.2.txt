@@ -11,8 +11,8 @@ riga1 intero: Field=[42] Int=[42] Float=[42]
 riga1 reale: Field=[2.5] Int=[2] Float=[2.5]
 riga1 numerico: Field=[7] Int=[7] Float=[7]
 riga1 booleano: Field=[True] Int=[1] Float=ERRORE
-riga1 quando: Field=[9-12-26 08:30:00] Int=ERRORE Float=[46365.3541666667]
-riga1 giorno: Field=[9-12-26] Int=ERRORE Float=[46365]
+riga1 quando: Field=[9-12-26 08:30:00] Int=ERRORE Float=ERRORE
+riga1 giorno: Field=[9-12-26] Int=ERRORE Float=ERRORE
 riga1 senza: Field=[libero] Int=ERRORE Float=ERRORE
 riga1 grande: Field=[5000000000] Int=[705032704] Float=[5000000000]
 riga1 breve: Field=[abc] Int=ERRORE Float=ERRORE
@@ -24,8 +24,8 @@ riga2 intero: Field=[17] Int=[17] Float=[17]
 riga2 reale: Field=[3] Int=[3] Float=[3]
 riga2 numerico: Field=[1] Int=[1] Float=[1]
 riga2 booleano: Field=[] Int=[0] Float=ERRORE NULL
-riga2 quando: Field=[] Int=ERRORE Float=[0] NULL
-riga2 giorno: Field=[] Int=ERRORE Float=[0] NULL
+riga2 quando: Field=[] Int=ERRORE Float=ERRORE NULL
+riga2 giorno: Field=[] Int=ERRORE Float=ERRORE NULL
 riga2 senza: Field=[9] Int=[9] Float=[9]
 riga2 grande: Field=[] Int=[0] Float=[0] NULL
 riga2 breve: Field=[] Int=ERRORE Float=ERRORE NULL

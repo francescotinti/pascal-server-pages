@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — Le date delle pagine sono quelle di Blaise
+
+- **Deciso dall'utente**: le pagine seguono Blaise, non più Free Pascal (che ha il suo ramo, solo per le
+  correzioni). Via le date come numeri reali: `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate`. Al
+  loro posto i cinque record di `DateUtils` (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, più
+  `TTimeZoneOffset`) con campi assegnabili, metodi e funzioni dagli stessi nomi; `ParseDateTime` ha un solo
+  argomento. Unica aggiunta: `FormatDateTime(formato, valore)` sui tipi nuovi, perché Blaise scrive solo ISO 8601.
+- **Com'è fatto**: unità nuova `pspdate.pas`. L'interprete non sa nulla di date: l'ospite dichiara dei record
+  (`TPspHost.AddRecordType`) e un membro che non è un campo diventa una funzione dell'ospite «tipo.membro» col
+  record per primo argomento. I tipi sono creati una volta all'avvio e condivisi. Tolto da `pspformat.pas` il
+  lettore col formato (`PspParseDateTime`, `PspIsDate`: 260 righe).
+- **Dati**: `DB.Param` accetta `TDate`, `TTime`, `TDateTime` (testo ISO); nuovi `DB.FieldDate`,
+  `DB.FieldTime`, `DB.FieldDateTime` (per i DAO: `ParamDate`, `ParamTime`, `ParamDateTime` e gli stessi
+  `Field…` su `TPspDbSession`); `DB.FieldFloat` di una data ora è un errore, e una data nulla si chiede prima
+  con `FieldIsNull` (prima usciva il 30 dicembre 1899). Per ora `pspdb` converte il numero reale che riceve da
+  `basedb`: portare i tipi nella libreria è la tappa dopo.
+- **Pagine aggiornate**: emporio, bottega, `www/`, le pagine di prova. Nuove `tests/pagine/date-tipi.psp` e
+  `date-dati.psp`. Risposte registrate cambiate, tutte volute e rilette: `utilita.psp` perde le 78 righe di
+  `ParseDateTime` e `IsDate` col formato; `dati.psp` e i `tipi.psp` di PostgreSQL, MariaDB e MySQL 8 per
+  `FieldFloat` e i nulli; `divisione.psp` una riga. `date.psp` dà la stessa risposta di prima coi tipi nuovi.
+- **Da sapere**: come in Blaise `ParseDate` e `MakeDate` non controllano che la data esista (il 30 febbraio
+  passa) e un testo più lungo del dovuto è accettato; i millesimi si perdono in `ToString` di un istante. Con
+  `IsDate` è sparito il controllo di un campo data in una riga sola.
+- Verifiche: 200 test, `prova.sh` 92, `confronta.sh` coi tre server delle basi di dati.
+
 ## 2026-12-19 — Manuale, oggetti e riferimento tecnico in inglese
 
 - `doc/en/MANUAL.md`, `OBJECTS.md`, `TECHNICAL.md`: traduzione intera di `MANUALE.md`, `OGGETTI.md` e

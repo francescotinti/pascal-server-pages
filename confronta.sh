@@ -73,7 +73,7 @@ confronta() {
   fi
 }
 
-for pagina in costrutti.psp stringhe.psp numeri.psp array.psp booleani.psp prova-try.psp date.psp include.psp \
+for pagina in costrutti.psp stringhe.psp numeri.psp array.psp booleani.psp prova-try.psp date.psp date-tipi.psp include.psp \
     'oggetti.psp?nome=Ada&testo=a%20b%26c+d%C3%A8' stato.psp rimanda.psp rimanda-per-sempre.psp finisce.psp \
     errore-compilazione.psp errore-esecuzione.psp errore-incluso.psp errore-traduzione.psp \
     utf8.psp utilita.psp numeri-formati.psp divisione.psp stile.css manca.psp before.psp parti/testa.inc _riservata/segreta.psp ../psptests.pas; do
@@ -105,6 +105,7 @@ confronta dati-query.psp
 for passo in crea conferma annulla aperta conta sbagli conta; do
   confronta "dati-transazione.psp?passo=$passo"
 done
+confronta date-dati.psp
 confronta errore-dati.psp
 confronta errore-dati-fine.psp
 confronta 'dati-transazione.psp?passo=dopo-l-errore'

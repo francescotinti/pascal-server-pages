@@ -1,0 +1,43 @@
+<%
+  { Le date fra le pagine e una base di dati: DB.Param con TDate, TTime e TDateTime,
+    DB.FieldDate, DB.FieldTime, DB.FieldDateTime. }
+%><%!
+var
+  Giorno: TDate;
+  Momento: TDateTime;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  DB.Prepare('prova', 'drop table if exists date_prova');
+  DB.Execute;
+  DB.Prepare('prova', 'create table date_prova (id integer primary key, giorno date, quando datetime, alle time, scritto text, numero integer)');
+  DB.Execute;
+  DB.Prepare('prova', 'insert into date_prova (giorno, quando, alle, scritto, numero) values (:giorno, :quando, :alle, :scritto, :numero)');
+  Giorno := MakeDate(2026, 12, 19);
+  DB.Param('giorno', Giorno);
+  DB.Param('quando', MakeDateTime(Giorno, MakeTime(18, 5, 9)));
+  DB.Param('alle', MakeTime(8, 30, 0));
+  DB.Param('scritto', '2024-02-29 23:59:58');
+  DB.Param('numero', 7);
+  Riga('inserite', IntToStr(DB.Execute));
+  DB.Prepare('prova', 'insert into date_prova (numero) values (:numero)');
+  DB.Param('numero', 8);
+  DB.Execute;
+
+  DB.Prepare('prova', 'select giorno, quando, alle, scritto, numero from date_prova where giorno >= :dal order by id');
+  DB.Param('dal', DateAddDays(Giorno, -1));
+  Riga('testo', DB.Field('giorno') + ' | ' + DB.Field('quando') + ' | ' + DB.Field('alle'));
+  Riga('giorno', DB.FieldDate('giorno').ToString() + ' ' + IntToStr(DB.FieldDate('giorno').DayOfWeek()));
+  Momento := DB.FieldDateTime('quando');
+  Riga('quando', Momento.ToString() + ' ' + DB.FieldDate('quando').ToString() + ' ' + DB.FieldTime('quando').ToString());
+  Riga('alle', DB.FieldTime('alle').ToString());
+  Riga('scritto', DB.FieldDateTime('scritto').ToString() + ' ' + FormatDateTime('dd"/"mm"/"yyyy', DB.FieldDate('scritto')));
+  try Riga('numero', DB.FieldDate('numero').ToString()); except Riga('numero', 'ERRORE'); end;
+  try Riga('come numero', FloatToStr(DB.FieldFloat('giorno'))); except Riga('come numero', 'ERRORE'); end;
+
+  DB.Prepare('prova', 'select giorno from date_prova where numero = :numero');
+  DB.Param('numero', 8);
+  Riga('nullo', IntToStr(Ord(DB.FieldIsNull('giorno'))));
+  try Riga('data nulla', DB.FieldDate('giorno').ToString()); except Riga('data nulla', 'ERRORE'); end;
+  DB.Prepare('prova', 'drop table date_prova');
+  DB.Execute;
+%>

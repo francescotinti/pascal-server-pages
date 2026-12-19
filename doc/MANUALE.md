@@ -438,11 +438,12 @@ L'SQL è quello del motore scelto: le pagine non vengono tradotte da un dialetto
 | | |
 |---|---|
 | `DB.Prepare('base', sql)` | prepara un'istruzione; chiude quella precedente |
-| `DB.Param('nome', valore)` | valore di `:nome`: stringa, intero, reale, booleano (salvato come 0/1) |
+| `DB.Param('nome', valore)` | valore di `:nome`: stringa, intero, reale, booleano (salvato come 0/1), `TDate`, `TTime`, `TDateTime` |
 | `DB.ParamNull('nome')` | `:nome` vale NULL |
 | `DB.Execute` | esegue insert, update, delete…; restituisce quante righe ha toccato |
 | `DB.EOF`, `DB.Next` | scorrono le righe di una select (la prima chiamata la esegue) |
 | `DB.Field('col')`, `DB.FieldInt('col')`, `DB.FieldFloat('col')` | valore della colonna nella riga corrente |
+| `DB.FieldDate('col')`, `DB.FieldTime('col')`, `DB.FieldDateTime('col')` | la colonna come `TDate`, `TTime`, `TDateTime` (vedi «Date e ore») |
 | `DB.FieldIsNull('col')` | vero se la colonna è NULL (`Field` darebbe `''`) |
 | `DB.FieldCount`, `DB.FieldName(i)` | colonne del risultato, da 1 |
 | `DB.BeginTransaction('base')`, `DB.Commit('base')`, `DB.Rollback('base')` | più istruzioni che valgono tutte o nessuna |
@@ -648,6 +649,62 @@ Due cose da sapere: dopo un riavvio del
 server i moduli aperti da chi non aveva una sessione vanno ricaricati; un modulo mostrato prima che la
 sessione nascesse resta valido anche dopo.
 
+## Date e ore
+
+Le date sono quelle di Blaise (unità `DateUtils`): cinque tipi distinti, fatti di numeri interi, ognuno con un
+significato solo. Non c'è una data come numero reale.
+
+| Tipo | Che cos'è | Campi | Metodi |
+|---|---|---|---|
+| `TDate` | un giorno del calendario, senza ora | `Year`, `Month`, `Day` | `DayOfWeek` (1 = lunedì … 7 = domenica), `IsLeapYear`, `DaysInMonth`, `ToString` (`2026-12-19`) |
+| `TTime` | un'ora del giorno | `Hour`, `Minute`, `Second`, `Nanosecond` | `ToString` (`18:05:00`), `ToStringNano` |
+| `TDateTime` | giorno e ora, senza fuso | `Date` (un `TDate`), `Time` (un `TTime`) | `ToString` (`2026-12-19T18:05:00`) |
+| `TInstant` | un punto preciso nel tempo, in ora universale | `Nanoseconds` (dal 1970) | `ToUtcDateTime`, `ToLocalDateTime(fuso)`, `ToUnixSeconds`, `ToUnixMillis`, `ToString` (`2026-12-19T17:05:00Z`), `ToStringOffset(fuso)`, `Subtract(altro)` (una durata), `AddDuration(d)`, `SubtractDuration(d)`, `IsAfter(altro)`, `IsBefore(altro)`, `Equals(altro)` |
+| `TDuration` | un intervallo, anche negativo | `Nanoseconds` | `TotalSeconds`, `TotalMilliseconds`, `TotalMinutes`, `TotalHours`, `TotalDays`, `IsNegative`, `Abs`, `ToString` (`PT3H25M10S`) |
+| `TTimeZoneOffset` | la distanza dall'ora universale | `TotalSeconds` | `Hours`, `Minutes`, `ToString` (`+01:00`, `Z`) |
+
+```
+<%! var Oggi, Scadenza: TDate; Adesso: TDateTime; %>
+<%
+  Adesso := LocalNow(SystemOffset());          { giorno e ora del server }
+  Oggi := Adesso.Date;
+  Scadenza := DateAddDays(Oggi, 30);
+  Scadenza.Day := 1;                           { i campi si assegnano; Oggi non cambia }
+%>
+<p>Oggi è il <%= FormatDateTime('dd"/"mm"/"yyyy', Oggi) %>, sono le <%= Adesso.Time.ToString() %>.</p>
+<% if DateBefore(Oggi, Scadenza) then begin %><p>Scade il <%= Scadenza.ToString() %>.</p><% end; %>
+```
+
+- **Costruire:** `MakeDate(anno, mese, giorno)`, `MakeTime(ore, minuti, secondi)`, `MakeTimeNano`,
+  `MakeDateTime(data, ora)`, `MakeInstantUtc(data, ora)`, `MakeInstantLocal(data, ora, fuso)`,
+  `MakeInstantUnix(secondi)`, `MakeInstantUnixMillis`, `MakeDurationSeconds`, `MakeDurationMillis`,
+  `MakeDurationNanos`, `MakeOffset(ore, minuti)`.
+- **Adesso:** `InstantNow` (l'istante), `LocalNow(fuso)` (giorno e ora in quel fuso), `SystemOffset` (il fuso del
+  server). Oggi: `LocalNow(SystemOffset()).Date`.
+- **Leggere un testo** (solo ISO 8601): `ParseDate('2026-12-19')`, `ParseTime('18:05:00')`,
+  `ParseDateTime('2026-12-19T18:05:00')`, `ParseInstant('2026-12-19T18:05:00+01:00')`, `ParseDuration('PT90M')`,
+  `ParseOffset('+01:00')`. Un testo che non ha quella forma è un errore della pagina (si prende con
+  `try … except`). **Non controllano che la data esista**: `ParseDate('2026-02-30')` e `MakeDate(2026, 2, 30)`
+  danno un `TDate` col giorno 30, come in Blaise; il giorno si confronta con `DaysInMonth`.
+- **Calcolare:** `DateAddDays(d, n)`, `DateAddMonths`, `DateAddYears`, `DateDiffDays(a, b)` (giorni da `a` a
+  `b`), `DurationAdd`, `DurationSubtract`, `DurationNegate`, `IsLeapYear(anno)`, `DaysInMonth(anno, mese)`,
+  `DayOfWeek(d)`.
+- **Confrontare:** `DateEquals(a, b)`, `DateBefore`, `DateAfter`; per gli istanti `IsAfter`, `IsBefore`,
+  `Equals`. Due date non si confrontano con `=` o `<`.
+- **Per chi legge:** `FormatDateTime(formato, valore)` con un `TDate`, un `TTime` o un `TDateTime` (è l'unica
+  funzione che Blaise non ha): `FormatDateTime('dd"/"mm"/"yyyy hh":"nn', Adesso)`. Nel formato `d`, `m`, `y`,
+  `h`, `n` (minuti), `s`, i nomi di giorni e mesi (`dddd`, `mmmm`, in inglese); `/` e `:` sono sostituiti
+  dai separatori del sistema: per averli alla lettera vanno fra virgolette.
+- Una variabile di questi tipi è un valore: assegnarla la copia, e cambiare un campo della copia non tocca
+  l'originale. `<%= %>` non scrive una data: si scrive `Data.ToString()` o `FormatDateTime`. In `Session` e
+  `Application` si conserva il testo (`Data.ToString()`) e si rilegge con `ParseDate`.
+- Un metodo senza argomenti si può scrivere con o senza parentesi (`Data.ToString`, `Data.ToString()`).
+
+Con una base di dati: `DB.Param('giorno', Data)` accetta un `TDate`, un `TTime` o un `TDateTime` (alla base
+arriva il testo ISO: `2026-12-19`, `18:05:00`, `2026-12-19 18:05:00`); `DB.FieldDate('col')`,
+`DB.FieldTime('col')` e `DB.FieldDateTime('col')` leggono una colonna di data o un testo ISO. Di una colonna
+nulla danno un errore: prima si chiede `DB.FieldIsNull('col')`. `DB.FieldFloat` di una data è un errore.
+
 ## Funzioni disponibili
 
 - **Stringhe:** `Length`, `Copy`, `Pos`, `Delete`, `Insert`, `Trim`, `UpperCase`, `LowerCase`, `Chr`, `Ord`.
@@ -682,13 +739,9 @@ sessione nascesse resta valido anche dopo.
   Sta nella sessione: `SetFlash` la apre, `Flash` no.
 - **Indirizzi:** `UrlSlug(s)`, vedi «Indirizzi fatti col nome».
 - **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella), `IsDigits(s)`,
-  `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`),
-  `IsDate('yyyy-mm-dd', s)` (anno, mese o giorno a zero non sono una data; con un formato parziale come `'mm-yy'` controlla solo che il
-  testo abbia quella forma, non che il mese esista). Attenzione: **`StrToInt` di un testo che non è un numero è un errore
+  `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`). Attenzione: **`StrToInt` di un testo che non è un numero è un errore
   della pagina**: un campo numerico si controlla con `IsDigits` o `StrToIntDef`.
-- **Date:** `Now`, `Date` (un giorno vale 1.0, quindi `Now + 7` è fra una settimana),
-  `FormatDateTime('yyyy-mm-dd hh:nn', d)`, `ParseDateTime('yyyy-mm-dd', s)`. Nel formato, `/` e `:` sono
-  sostituiti dai separatori del sistema: per averli alla lettera vanno fra virgolette (`'dd"/"mm"/"yyyy'`).
+- **Date:** vedi «Date e ore».
 - **Array:** `array of` con `SetLength`, `Low`, `High`. Gli array di lunghezza fissa e gli insiemi non ci sono.
 - `FormatFloat` e `FloatToStr` usano sempre il punto (`FormatFloat('0.00', 2.5)` dà `2.50`): per la virgola
   ci sono `FormatNumber` e `FormatMoney`.

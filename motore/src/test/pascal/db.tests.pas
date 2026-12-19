@@ -642,9 +642,9 @@ begin
   AssertTrue('un booleano non è un reale', FloatProblem('booleano') <> '');
   AssertEquals('9-12-26 08:30:00', Row.Field('quando'));
   AssertTrue('una data non è un intero', IntProblem('quando') <> '');
-  AssertEquals('46365.3541666667', PspFloatText(Row.FieldFloat('quando')));
+  AssertEquals('2026-12-09T08:30:00', Row.FieldDateTime('quando', 'DB.FieldDateTime').ToString());
   AssertEquals('9-12-26', Row.Field('giorno'));
-  AssertEquals('46365', PspFloatText(Row.FieldFloat('giorno')));
+  AssertEquals('2026-12-09', Row.FieldDateTime('giorno', 'DB.FieldDate').Date.ToString());
   AssertEquals('libero', Row.Field('senza'));
   AssertEquals('5000000000', Row.Field('grande'));
   AssertEquals('un intero grande si tronca a 32 bit', Int64(705032704), Row.FieldInt('grande'));
@@ -675,7 +675,7 @@ begin
   AssertTrue(FloatProblem('booleano') <> '');
   AssertEquals('', Row.Field('quando'));
   AssertTrue(IntProblem('quando') <> '');
-  AssertEquals('0', PspFloatText(Row.FieldFloat('quando')));
+  AssertTrue(Row.FieldIsNull('quando'));
   AssertTrue(IntProblem('breve') <> '');
 end;
 

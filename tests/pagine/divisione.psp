@@ -6,7 +6,7 @@ var
 %><%
   Response.ContentType := 'text/plain; charset=utf-8';
   Intero := 7; Altro := 2; Reale := 2;
-  try Riga('data fra virgolette', FormatDateTime('yyyy-mm-dd', ParseDateTime('dd"/"mm"/"yyyy', '09/12/2026'))); except Riga('data fra virgolette', 'ERRORE'); end;
+  try Riga('data fra virgolette', FormatDateTime('dd"/"mm"/"yyyy', ParseDate('2026-12-09'))); except Riga('data fra virgolette', 'ERRORE'); end;
   try Riga('7 / 2 letterali', FloatToStr(7 / 2)); except Riga('7 / 2 letterali', 'ERRORE'); end;
   try Riga('variabili intere', FloatToStr(Intero / Altro)); except Riga('variabili intere', 'ERRORE'); end;
   try Riga('-7 / 2', FloatToStr(-7 / 2)); except Riga('-7 / 2', 'ERRORE'); end;

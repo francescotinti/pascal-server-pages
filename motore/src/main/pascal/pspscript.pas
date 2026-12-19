@@ -90,6 +90,8 @@ type
     FNames: TList<String>;
     FObjects: TList<TPspHostObject>;
     FTypeNames: TList<String>;
+    FRecordNames: TList<String>;
+    FRecordTypes: TList<TPspType>;
   public
     { Funzioni libere dell'ospite (un nome senza oggetto davanti); può mancare. }
     Functions: TPspHostObject;
@@ -99,6 +101,11 @@ type
     procedure AddTypeName(const Name: string);
     function Find(const Name: string): TPspHostObject;
     function IsTypeName(const Name: string): Boolean;
+    { Un record che l'ospite dà alle pagine come tipo già dichiarato (le date). Il tipo è uno solo per
+      tutto il programma e non cambia più: lo vedono insieme tutte le richieste. Un suo membro che non
+      è un campo è una funzione dell'ospite di nome «tipo.membro», che riceve il record per primo. }
+    procedure AddRecordType(const Name: string; RecordType: TPspType);
+    function RecordType(const Name: string): TPspType;
   end;
 
   TPspTypeKind = (tyInteger, tyFloat, tyString, tyChar, tyBoolean, tyArray, tyObject, tyRecord, tyClass);
@@ -670,7 +677,11 @@ begin
     tyChar: Result := 'carattere';
     tyBoolean: Result := 'booleano';
     tyArray: Result := 'array';
-    tyRecord: Result := 'record';
+    tyRecord:
+      if Wanted.Title <> '' then
+        Result := Wanted.Title
+      else
+        Result := 'record';
     tyClass: Result := Wanted.Title;
   else
     Result := 'oggetto';
@@ -791,6 +802,8 @@ begin
   FNames := TList<String>.Create();
   FObjects := TList<TPspHostObject>.Create();
   FTypeNames := TList<String>.Create();
+  FRecordNames := TList<String>.Create();
+  FRecordTypes := TList<TPspType>.Create();
   Functions := nil;
 end;
 
@@ -803,6 +816,22 @@ end;
 procedure TPspHost.AddTypeName(const Name: string);
 begin
   FTypeNames.Add(LowerCase(Name));
+end;
+
+procedure TPspHost.AddRecordType(const Name: string; RecordType: TPspType);
+begin
+  FRecordNames.Add(LowerCase(Name));
+  FRecordTypes.Add(RecordType);
+end;
+
+function TPspHost.RecordType(const Name: string): TPspType;
+var
+  Index: Int;
+begin
+  Result := nil;
+  for Index := 0 to FRecordNames.Count - 1 do
+    if FRecordNames[Index] = Name then
+      Exit(FRecordTypes[Index]);
 end;
 
 function TPspHost.Find(const Name: string): TPspHostObject;
@@ -1469,7 +1498,9 @@ begin
     'boolean':
       Result.Kind := tyBoolean;
   else
-    if FHost.IsTypeName(Name) then
+    if FHost.RecordType(Name) <> nil then
+      Result := FHost.RecordType(Name)
+    else if FHost.IsTypeName(Name) then
       Result.Kind := tyObject
     else
       FailHere('tipo sconosciuto: ' + Name);
@@ -1497,7 +1528,8 @@ begin
     begin
       Declared := ParseType();
       ExpectSymbol(';');
-      if FTypes.ContainsKey(Name) or FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil) then
+      if FTypes.ContainsKey(Name) or FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil)
+        or (FHost.RecordType(Name) <> nil) then
         Fail(Row, Col, 'identificatore doppio: ' + Name);
       FTypes.Add(Name, Declared);
     end;
@@ -1524,7 +1556,8 @@ begin
   else
   begin
     { nemmeno il nome di una classe del programma (modelli, oggetti del sito): resterebbe nascosta }
-    if FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil) or FHost.IsTypeName(Name) then
+    if FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil) or FHost.IsTypeName(Name)
+      or (FHost.RecordType(Name) <> nil) then
       Fail(Row, Col, 'identificatore doppio: ' + Name);
     Declared := TPspType.Create();
     Declared.Kind := tyClass;
@@ -2498,13 +2531,26 @@ begin
       for Index := 0 to Result.ValueType.FieldNames.Count - 1 do
         if Result.ValueType.FieldNames[Index] = FToken.Text then
           FieldIndex := Index;
-      if FieldIndex < 0 then
-        FailHere('il record non ha il campo «' + FToken.Text + '»');
-      Outer := NewNode(nkField);
-      Outer.First := Result;
-      Outer.Slot := FieldIndex;
-      Outer.ValueType := Result.ValueType.FieldTypes[FieldIndex];
-      Advance();
+      if (FieldIndex < 0) and (Result.ValueType.Title <> '') and (FHost.Functions <> nil)
+        and FHost.Functions.HasMember(Result.ValueType.Title + '.' + FToken.Text) then
+      begin
+        { un metodo di un record dell'ospite (Data.ToString): lo esegue CallHost }
+        Outer := NewNode(nkHostCall);
+        Outer.First := Result;
+        Outer.Name := FToken.Text;
+        Advance();
+        ParseArguments(Outer);
+      end
+      else
+      begin
+        if FieldIndex < 0 then
+          FailHere('il record non ha il campo «' + FToken.Text + '»');
+        Outer := NewNode(nkField);
+        Outer.First := Result;
+        Outer.Slot := FieldIndex;
+        Outer.ValueType := Result.ValueType.FieldTypes[FieldIndex];
+        Advance();
+      end;
     end
     else
     begin
@@ -4117,24 +4163,46 @@ var
   Holder: TPspValue;
   Args: TList<TPspValue>;
   Index, Position: Int;
-  Problem: string;
+  Problem, MemberName: string;
   Wrapped: TPspValue;
+  HeldRecord: TPspRecord;
 begin
   Target := nil;
+  MemberName := Node.Name;
+  Args := TList<TPspValue>.Create();
   if Node.Kind = nkHostFunction then
     Target := FHost.Functions
   else if Node.First <> nil then
   begin
     Holder := Evaluate(Node.First);
-    if (Holder.Kind <> vkObject) or (Holder.Ref = nil) then
-      Fail(Node, 'il punto vuole un oggetto, trovato ' + KindName(Holder.Kind));
-    Target := TPspHostObject(Holder.Ref);
+    if Holder.Kind = vkRecord then
+    begin
+      { un record dell'ospite (una data): il membro è un campo, cercato per nome perché il tipo qui
+        si conosce solo eseguendo, oppure una funzione dell'ospite che riceve il record per primo }
+      HeldRecord := TPspRecord(Holder.Ref);
+      if Assigned then
+        Fail(Node, 'il membro «' + Node.Name + '» si assegna solo al campo di una variabile');
+      if Node.Items.Count = 0 then
+        for Index := 0 to HeldRecord.RecordType.FieldNames.Count - 1 do
+          if HeldRecord.RecordType.FieldNames[Index] = Node.Name then
+            Exit(HeldRecord.Fields[Index]);
+      MemberName := HeldRecord.RecordType.Title + '.' + Node.Name;
+      if (HeldRecord.RecordType.Title = '') or (FHost.Functions = nil) or not FHost.Functions.HasMember(MemberName) then
+        Fail(Node, 'il record non ha il membro «' + Node.Name + '»');
+      Target := FHost.Functions;
+      Args.Add(Holder);
+    end
+    else
+    begin
+      if (Holder.Kind <> vkObject) or (Holder.Ref = nil) then
+        Fail(Node, 'il punto vuole un oggetto, trovato ' + KindName(Holder.Kind));
+      Target := TPspHostObject(Holder.Ref);
+    end;
   end
   else
     Target := FHostObjects[Node.Slot];
   if Target = nil then
     Fail(Node, 'oggetto non disponibile');
-  Args := TList<TPspValue>.Create();
   for Index := 0 to Node.Items.Count - 1 do
     Args.Add(Evaluate(Node.Items[Index]));
   if Assigned then
@@ -4155,7 +4223,7 @@ begin
   Problem := '';
   Result := PspNone();
   try
-    Result := Target.Invoke(Node.Name, Args, Assigned);
+    Result := Target.Invoke(MemberName, Args, Assigned);
   except
     on E: EPspScriptError do
       raise;

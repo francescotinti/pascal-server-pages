@@ -1,7 +1,7 @@
-<%! var I, N: Integer; T: Double; %><%
+<%! var I, N: Integer; Inizio: TInstant; %><%
   { Tiene occupato il server per circa due secondi: serve a provare l'arresto ordinato. }
-  T := Now;
+  Inizio := InstantNow();
   N := 0;
-  while (Now - T) * 86400 < 2 do
+  while InstantNow().Subtract(Inizio).TotalSeconds() < 2 do
     for I := 1 to 1000 do N := N + 1;
 %>finita dopo due secondi

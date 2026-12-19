@@ -10,7 +10,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch;
+  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -501,9 +501,9 @@ const
   ServerMembers = ' htmlencode urlencode urldecode ratelimit rateretryafter rateclear randomtoken tokenhash '
     + 'uploadexists deleteupload uploadcount uploadname uploadkind uploadimagewidth uploadimageheight '
     + 'resizeupload resizeuploadcropped route sendmail mailenabled publicurl ';
-  FreeFunctions = ' randomtoken passwordhash passwordcheck now date formatdatetime formatfloat parsedatetime '
+  FreeFunctions = ' randomtoken passwordhash passwordcheck formatdatetime formatfloat '
     + 'utf8length utf8copy flash setflash randomnumber formatnumber formatmoney urlslug onlychars isdigits '
-    + 'isemail isdate ';
+    + 'isemail ';
 
 function TRequestObject.HasMember(const Member: string): Boolean;
 begin
@@ -1036,7 +1036,7 @@ end;
 
 function TFunctionsObject.HasMember(const Member: string): Boolean;
 begin
-  Result := IsOneOf(Member, FreeFunctions);
+  Result := IsOneOf(Member, FreeFunctions) or PspDateHas(Member);
 end;
 
 function TFunctionsObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -1053,25 +1053,10 @@ begin
         NeedCount(Args, 1, 'PasswordHash');
         Result := PspText(PspPasswordHash(TextArg(Args, 0, 'PasswordHash')));
       end;
-    'now':
-      begin
-        NeedCount(Args, 0, 'Now');
-        Result := PspFloat(PspNow());
-      end;
-    'date':
-      begin
-        NeedCount(Args, 0, 'Date');
-        Result := PspFloat(PspToday());
-      end;
     'formatdatetime':
       begin
         NeedCount(Args, 2, 'FormatDateTime');
-        if Args[1].Kind = vkInteger then
-          Result := PspText(PspFormatDateTime(TextArg(Args, 0, 'FormatDateTime'), Args[1].IntValue))
-        else if Args[1].Kind = vkFloat then
-          Result := PspText(PspFormatDateTime(TextArg(Args, 0, 'FormatDateTime'), Args[1].FloatValue))
-        else
-          raise Exception.Create('FormatDateTime: il secondo argomento dev''essere una data');
+        Result := PspText(PspDateFormat(TextArg(Args, 0, 'FormatDateTime'), Args[1]));
       end;
     'formatnumber':
       begin
@@ -1089,16 +1074,6 @@ begin
       begin
         NeedCount(Args, 2, 'FormatFloat');
         Result := PspText(PspFormatFloat(TextArg(Args, 0, 'FormatFloat'), FloatArg(Args, 1, 'FormatFloat')));
-      end;
-    'parsedatetime':
-      begin
-        NeedCount(Args, 2, 'ParseDateTime');
-        Result := PspFloat(PspParseDateTime(TextArg(Args, 0, 'ParseDateTime'), TextArg(Args, 1, 'ParseDateTime')));
-      end;
-    'isdate':
-      begin
-        NeedCount(Args, 2, 'IsDate');
-        Result := PspBoolean(PspIsDate(TextArg(Args, 0, 'IsDate'), TextArg(Args, 1, 'IsDate')));
       end;
     'urlslug':
       begin
@@ -1152,7 +1127,10 @@ begin
         Result := PspBoolean(PspPasswordCheck(TextArg(Args, 0, 'PasswordCheck'), TextArg(Args, 1, 'PasswordCheck')));
       end;
   else
-    NotYet(Member);
+    if PspDateHas(Member) then
+      Result := PspDateInvoke(Member, Args)
+    else
+      NotYet(Member);
   end;
 end;
 
@@ -1911,7 +1889,8 @@ end;
 { ---------- DB e TPspQuery ---------- }
 
 const
-  StatementMembers = ' param paramnull execute eof next field fieldisnull fieldint fieldfloat fieldcount fieldname ';
+  StatementMembers = ' param paramnull execute eof next field fieldisnull fieldint fieldfloat fielddate fieldtime fielddatetime '
+    + 'fieldcount fieldname ';
   DbOnlyMembers = ' prepare query lastid begintransaction commit rollback ';
 
 function TPageRun.NeedDb: TPspDbSession;
@@ -1971,6 +1950,21 @@ begin
       begin
         NeedCount(Args, 1, What + '.FieldFloat');
         Result := PspFloat(Statement.FieldFloat(TextArg(Args, 0, What + '.FieldFloat')));
+      end;
+    'fielddate':
+      begin
+        NeedCount(Args, 1, What + '.FieldDate');
+        Result := PspFromDate(Statement.FieldDateTime(TextArg(Args, 0, What + '.FieldDate'), What + '.FieldDate').Date);
+      end;
+    'fieldtime':
+      begin
+        NeedCount(Args, 1, What + '.FieldTime');
+        Result := PspFromTime(Statement.FieldDateTime(TextArg(Args, 0, What + '.FieldTime'), What + '.FieldTime').Time);
+      end;
+    'fielddatetime':
+      begin
+        NeedCount(Args, 1, What + '.FieldDateTime');
+        Result := PspFromDateTime(Statement.FieldDateTime(TextArg(Args, 0, What + '.FieldDateTime'), What + '.FieldDateTime'));
       end;
     'fieldcount':
       begin
@@ -2104,6 +2098,7 @@ begin
   Data.Run := Run;
   Result.AddObject('DB', Data);
   Result.AddTypeName('TPspQuery');
+  PspDateRegister(Result);
   { gli oggetti del sito: uno nuovo per pagina, oppure quello condiviso da tutto il server }
   PspBeans().Seal();
   Context := TEngineBeanContext.Create();

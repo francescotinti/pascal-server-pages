@@ -107,7 +107,8 @@ Tutte in `motore/src/main/pascal`.
 | `pspconfig.pas` | opzioni della riga di comando e file di configurazione |
 | `pspdmain.pas` | il corpo del server come procedura (`PspRunHttpServer`): lo chiamano `pspd` e i programmi dei siti con oggetti propri |
 | `psppaths.pas` | percorso chiesto → file da servire, con i divieti; `PspReadFile` |
-| `pspformat.pas` | date come numeri reali, `FormatDateTime`, `ParseDateTime` |
+| `pspformat.pas` | il formato di `FormatDateTime` e l'ora del server per il programma (qui un momento è un numero reale) |
+| `pspdate.pas` | le date delle pagine: i record di `DateUtils` di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`) come tipi già dichiarati, i loro metodi e le funzioni; `FormatDateTime` sui tipi nuovi |
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` (provati su 3 000 numeri generati da Free Pascal: `motore/src/test/resources/numeri.txt`) |
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` |
 | `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
@@ -180,9 +181,11 @@ ASP usa `("x")`, qui `('x')` per i metodi e `['x']` per le proprietà. Guida com
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (solo in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
 | `Session` | `Session['n']` in lettura e scrittura, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
 | `Application` | `Application['n']` in lettura e scrittura (anche `Contents`; 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
-| `DB` | `Prepare('base', sql)`, `Query` (tipo `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (da 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
+| `DB` | `Prepare('base', sql)`, `Query` (tipo `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldDate('c')`, `FieldTime('c')`, `FieldDateTime('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (da 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
 
-Funzioni libere dell'ospite: `Now`, `Date`, `FormatDateTime(f, d)`, `ParseDateTime(f, s)`, `IsDate`,
+Funzioni libere dell'ospite: le date di Blaise (`pspdate.pas`: i tipi `TDate`, `TTime`, `TDateTime`, `TDuration`,
+`TInstant`, `TTimeZoneOffset` coi loro metodi, e `MakeDate`, `ParseDate`, `InstantNow`, `LocalNow`, `DateAddDays`…:
+l'elenco è nel manuale, «Date e ore»), `FormatDateTime(f, d)`,
 `FormatFloat(f, x)`, `FormatNumber`, `FormatMoney`, `Utf8Length(s)`, `Utf8Copy(s, da, quanti)`, `UrlSlug`,
 `OnlyChars`, `IsDigits`, `IsEmail`, `RandomNumber`, `RandomToken`, `PasswordHash`, `PasswordCheck`, `Flash`,
 `SetFlash`. Un membro che un oggetto non ha dà l'errore «… non c'è ancora in questa versione», che una pagina
@@ -229,7 +232,15 @@ la pagina dipende.
   procedure annidate, `Variant`.
 - Un letterale reale con più di 15 cifre o un esponente oltre ±22 può differire nell'ultima cifra da ciò che
   scriverebbe Free Pascal; `FormatNumber` di un numero enorme (`1.5e300`) scrive tutte le cifre. Di
-  `ParseDateTime` mancano i codici `t`, `c`, `ddddd` e `am/pm` (errore che lo dice).
+  `FormatDateTime` mancano i codici `t`, `c` e `ddddd` (errore che lo dice).
+- **Date**: i tipi sono record che l'ospite dichiara (`TPspHost.AddRecordType`): uno solo per tutto il programma,
+  creato all'avvio, condiviso fra le richieste e mai modificato. Un membro che non è un campo è una funzione
+  dell'ospite di nome «tipo.membro» che riceve il record per primo (`CallHost`). Come ogni record si copiano
+  all'assegnazione; non si confrontano con `=`, non si scrivono con `Write`, non si conservano in `Session`.
+  `ParseDate` e `MakeDate` non controllano che la data esista (è così in Blaise). Verso una base di dati una
+  data parte come testo ISO; `DB.FieldDate`, `DB.FieldTime` e `DB.FieldDateTime` leggono una colonna di data
+  o un testo ISO, e di una data `DB.FieldFloat` è un errore. Dentro `pspdb` e `basedb` un momento è ancora un
+  numero reale (`AsMoment`), convertito al millesimo.
 
 ### Classi nelle pagine
 

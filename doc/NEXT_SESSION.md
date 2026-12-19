@@ -16,6 +16,11 @@ Da fare dopo il passaggio:
 - Inglese: tradotti la pagina iniziale e tre documenti (`doc/en/`). Le traduzioni non sono state rilette riga
   per riga: una lettura dell'utente. Da decidere se tradurre altro (`BLAISE.md`, `ESTRAZIONE_DB.md`,
   `examples/scheletro/README.md`).
+- Date di Blaise nelle pagine: fatte. Resta la libreria `basedb` (in corso): `AsDate`, `AsTime`, `AsDateTime` e
+  i `Bind…` coi record di `DateUtils`, poi `pspdb` senza numeri reali. Da decidere con l'utente: un controllo
+  che la data esista (`ParseDate('2026-02-30')` passa, come in Blaise; `IsDate` non c'è più); `DB.FieldInstant`
+  per `timestamptz`; le date negli oggetti del sito (`pspbean`: oggi una proprietà non può essere un `TDate`); i
+  DAO della bottega usano ancora `PspNow` e `PspFormatDateTime` (numeri reali, interni al programma).
 - Sul ramo `fpc` la CI parte solo per `main`: se si farà una correzione lì, cambiare `branches` nel suo workflow.
 - Da decidere: se `build.sh` deve restare (scarica gli strumenti, esegue il generatore, controlla le librerie dei
   programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.

@@ -32,7 +32,7 @@ var
     begin
       { I valori entrano solo come parametri: mai incollati nel testo dell'SQL. }
       DB.Prepare('messaggi', 'insert into messaggi (quando, autore, testo) values (:quando, :autore, :testo)');
-      DB.Param('quando', FormatDateTime('yyyy-mm-dd hh":"nn', Now));
+      DB.Param('quando', FormatDateTime('yyyy-mm-dd hh":"nn', LocalNow(SystemOffset())));
       DB.Param('autore', Autore);
       DB.Param('testo', Testo);
       DB.Execute;

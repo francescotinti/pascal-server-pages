@@ -1,0 +1,14 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+inserite = 1
+testo = 19-12-26 | 19-12-26 18:05:09 | 08:30:00
+giorno = 2026-12-19 6
+quando = 2026-12-19T18:05:09 2026-12-19 18:05:09
+alle = 08:30:00
+scritto = 2024-02-29T23:59:58 29/02/2024
+numero = ERRORE
+come numero = ERRORE
+nullo = 1
+data nulla = ERRORE
+

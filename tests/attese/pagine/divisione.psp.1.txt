@@ -1,7 +1,7 @@
 stato: 200
 content-type: text/plain; charset=utf-8
 
-data fra virgolette = 2026-12-09
+data fra virgolette = 09/12/2026
 7 / 2 letterali = 3
 variabili intere = 3
 -7 / 2 = -3

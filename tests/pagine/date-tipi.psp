@@ -1,0 +1,66 @@
+<%
+  { I tipi delle date, come in Blaise (DateUtils): TDate, TTime, TDateTime, TDuration, TInstant,
+    TTimeZoneOffset, con i loro campi, i metodi e le funzioni; in più FormatDateTime. }
+%><%!
+var
+  Giorno, Altro: TDate;
+  Ora: TTime;
+  Momento: TDateTime;
+  Istante, Dopo: TInstant;
+  Durata: TDuration;
+  Fuso: TTimeZoneOffset;
+
+function BoolText(Valore: Boolean): string;
+begin
+  if Valore then Result := 'si' else Result := 'no';
+end;
+
+function FineMese(Data: TDate): TDate;
+begin
+  Result := Data;
+  Result.Day := Data.DaysInMonth();
+end;
+%><pre>
+<%
+  Giorno := MakeDate(2026, 12, 19);
+  Riga('data', Giorno.ToString());
+  Riga('campi', IntToStr(Giorno.Year) + ' ' + IntToStr(Giorno.Month) + ' ' + IntToStr(Giorno.Day));
+  Riga('settimana', IntToStr(Giorno.DayOfWeek()) + ' ' + IntToStr(DayOfWeek(Giorno)));
+  Riga('bisestile', BoolText(Giorno.IsLeapYear()) + ' ' + BoolText(IsLeapYear(2024)));
+  Riga('giorni del mese', IntToStr(Giorno.DaysInMonth) + ' ' + IntToStr(DaysInMonth(2024, 2)));
+  Altro := Giorno;
+  Altro.Year := 2027;
+  Altro.Day := 1;
+  Riga('copia', Giorno.ToString() + ' ' + Altro.ToString());
+  Riga('fine mese', FineMese(MakeDate(2024, 2, 10)).ToString());
+  Riga('aggiunte', DateAddDays(Giorno, 20).ToString() + ' ' + DateAddMonths(Giorno, 3).ToString() + ' ' + DateAddYears(Giorno, -1).ToString());
+  Riga('differenza', IntToStr(DateDiffDays(Giorno, MakeDate(2027, 1, 1))));
+  Riga('confronti', BoolText(DateEquals(Giorno, ParseDate('2026-12-19'))) + ' ' + BoolText(DateBefore(Giorno, Altro)) + ' ' + BoolText(DateAfter(Giorno, Altro)));
+  Ora := MakeTime(8, 5, 9);
+  Riga('ora', Ora.ToString() + ' ' + MakeTimeNano(8, 5, 9, 120000000).ToStringNano());
+  Ora.Minute := 30;
+  Momento := MakeDateTime(Giorno, Ora);
+  Riga('insieme', Momento.ToString());
+  Momento.Date.Day := 20;
+  Momento.Time.Hour := 23;
+  Riga('campi annidati', Momento.ToString() + ' ' + IntToStr(Momento.Date.Day) + ' ' + Giorno.ToString());
+  Riga('letti', ParseDate('2024-02-29').ToString() + ' ' + ParseTime('18:05:00').ToString() + ' ' + ParseDateTime('2026-12-19T18:05:00').ToString());
+  Istante := MakeInstantUtc(Giorno, MakeTime(12, 0, 0));
+  Riga('istante', Istante.ToString() + ' ' + IntToStr(Istante.ToUnixSeconds()) + ' ' + IntToStr(Istante.ToUnixMillis()));
+  Fuso := MakeOffset(1, 0);
+  Riga('fuso', Fuso.ToString() + ' ' + IntToStr(Fuso.Hours()) + ' ' + IntToStr(Fuso.Minutes()) + ' ' + IntToStr(Fuso.TotalSeconds) + ' ' + ParseOffset('-08:00').ToString());
+  Riga('locale', Istante.ToLocalDateTime(Fuso).ToString() + ' ' + Istante.ToStringOffset(Fuso) + ' ' + Istante.ToUtcDateTime().Date.ToString());
+  Riga('da locale', MakeInstantLocal(Giorno, MakeTime(13, 0, 0), Fuso).ToString() + ' ' + ParseInstant('2026-12-19T13:00:00+01:00').ToString());
+  Durata := MakeDurationSeconds(3 * 3600 + 25 * 60 + 10);
+  Riga('durata', Durata.ToString() + ' ' + IntToStr(Durata.TotalSeconds()) + ' ' + IntToStr(Durata.TotalMinutes()) + ' ' + IntToStr(Durata.TotalHours()) + ' ' + IntToStr(Durata.TotalDays()) + ' ' + IntToStr(Durata.TotalMilliseconds()));
+  Dopo := Istante.AddDuration(Durata);
+  Riga('dopo', Dopo.ToString() + ' ' + Dopo.SubtractDuration(Durata).ToString() + ' ' + Dopo.Subtract(Istante).ToString());
+  Riga('prima e dopo', BoolText(Dopo.IsAfter(Istante)) + ' ' + BoolText(Dopo.IsBefore(Istante)) + ' ' + BoolText(Dopo.Equals(Istante)));
+  Riga('durate', DurationAdd(Durata, MakeDurationMillis(1500)).ToString() + ' ' + DurationSubtract(Durata, MakeDurationNanos(10000000000)).ToString() + ' ' + DurationNegate(Durata).ToString() + ' ' + BoolText(DurationNegate(Durata).IsNegative()) + ' ' + DurationNegate(Durata).Abs().ToString() + ' ' + ParseDuration('PT90M').ToString());
+  Riga('unix', MakeInstantUnix(0).ToString() + ' ' + MakeInstantUnixMillis(1500).ToString());
+  Riga('per chi legge', FormatDateTime('dd"/"mm"/"yyyy', Giorno) + ' ' + FormatDateTime('hh":"nn', Ora) + ' ' + FormatDateTime('dddd d mmmm yyyy "alle" hh":"nn":"ss', Momento));
+  Riga('adesso', IntToStr(Length(LocalNow(SystemOffset()).ToString())) + ' ' + BoolText(InstantNow().IsAfter(Istante)));
+  try Riga('testo sbagliato', ParseDate('ieri').ToString()); except Riga('testo sbagliato', 'ERRORE'); end;
+  try Riga('data che non esiste', ParseDate('2026-02-30').ToString()); except Riga('data che non esiste', 'ERRORE'); end;
+%>
+</pre>

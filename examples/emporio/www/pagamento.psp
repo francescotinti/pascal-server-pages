@@ -51,7 +51,7 @@ var
         'spedizione, spedizione_cent, pagamento, supplemento_cent, merce_cent, totale_cent) values ' +
         '(:creato, :stato, :nome, :cognome, :email, :telefono, :indirizzo, :cap, :citta, :provincia, :paese, :note, ' +
         ':sped, :spedc, :pag, :supp, :merce, :tot)');
-      DB.Param('creato', FormatDateTime('yyyy-mm-dd hh:nn', Now));
+      DB.Param('creato', FormatDateTime('yyyy-mm-dd hh:nn', LocalNow(SystemOffset())));
       DB.Param('stato', Stato);
       DB.Param('nome', Session['ck_nome']);           DB.Param('cognome', Session['ck_cognome']);
       DB.Param('email', Session['ck_email']);         DB.Param('telefono', Session['ck_telefono']);
@@ -65,7 +65,7 @@ var
       IdOrdine := DB.LastId(BASE);
       Codice := IntToStr(IdOrdine);
       while Length(Codice) < 5 do Codice := '0' + Codice;
-      Codice := 'EM' + FormatDateTime('yyyy', Now) + '-' + Codice;
+      Codice := 'EM' + IntToStr(LocalNow(SystemOffset()).Date.Year) + '-' + Codice;
       DB.Prepare(BASE, 'update ordini set codice = :c where id = :id');
       DB.Param('c', Codice); DB.Param('id', IdOrdine);
       DB.Execute;

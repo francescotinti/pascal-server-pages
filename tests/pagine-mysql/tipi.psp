@@ -5,6 +5,22 @@ var
   Tabella, Lunga: string;
   Colonna: Integer;
 
+{ Una data nulla non si legge: prima si chiede se c'è. }
+function DataDi(const Nome: string): string;
+begin
+  if DB.FieldIsNull(Nome) then Result := 'nulla' else Result := DB.FieldDate(Nome).ToString();
+end;
+
+function OraDi(const Nome: string): string;
+begin
+  if DB.FieldIsNull(Nome) then Result := 'nulla' else Result := DB.FieldTime(Nome).ToString();
+end;
+
+function MomentoDi(const Nome: string): string;
+begin
+  if DB.FieldIsNull(Nome) then Result := 'nullo' else Result := FormatDateTime('yyyy-mm-dd hh:nn:ss', DB.FieldDateTime(Nome));
+end;
+
 procedure Riga;
 begin
   Write('id=' + DB.Field('id') + ' nome=[' + DB.Field('nome') + '] corto=[' + DB.Field('corto') + ']' + #10);
@@ -14,9 +30,9 @@ begin
     + ' preciso=' + FormatNumber(DB.FieldFloat('preciso'), 8, ',', '.') + #10);
   Write('  reale=' + DB.Field('reale') + '/' + FormatNumber(DB.FieldFloat('reale'), 6, ',', '.') + ' corta=' + FormatNumber(DB.FieldFloat('corta'), 3, ',', '.') + #10);
   Write('  attivo=' + DB.Field('attivo') + '/' + IntToStr(DB.FieldInt('attivo')) + #10);
-  Write('  nato=' + DB.Field('nato') + '/' + FormatDateTime('yyyy-mm-dd', DB.FieldFloat('nato'))
-    + ' alle=' + DB.Field('alle') + ' quando=' + DB.Field('quando') + '/' + FormatDateTime('yyyy-mm-dd hh:nn:ss', DB.FieldFloat('quando')) + #10);
-  Write('  millesimi=' + FormatDateTime('yyyy-mm-dd hh:nn:ss', DB.FieldFloat('quandoz')) + ' nota=' + IntToStr(Length(DB.Field('nota'))) + ' byte' + #10);
+  Write('  nato=' + DB.Field('nato') + '/' + DataDi('nato')
+    + ' alle=' + DB.Field('alle') + '/' + OraDi('alle') + ' quando=' + DB.Field('quando') + '/' + MomentoDi('quando') + #10);
+  Write('  millesimi=' + MomentoDi('quandoz') + ' nota=' + IntToStr(Length(DB.Field('nota'))) + ' byte' + #10);
   { nulla, una colonna «int unsigned» si legge '0' con SQLdb e vuota con Blaise: qui solo se c'è }
   if not DB.FieldIsNull('senza') then
     Write('  senza segno=' + DB.Field('senza') + '/' + FormatNumber(DB.FieldFloat('senza'), 0, ',', '.') + #10);

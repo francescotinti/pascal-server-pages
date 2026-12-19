@@ -54,7 +54,9 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - ⏸ Direttive di pagina `<%@ … %>`: non servono finché linguaggio e codifica sono fissi (Pascal, UTF-8).
 - ✅ Equivalente di `global.asa` per l'avvio dell'applicazione: `global.psp`. ⬜ Codice all'avvio di ogni
   sessione.
-- ✅ Funzioni di utilità: date e ore, formattazione di numeri, stringhe UTF-8.
+- ✅ Funzioni di utilità: formattazione di numeri, stringhe UTF-8. ✅ Date e ore coi tipi di Blaise (`TDate`,
+  `TTime`, `TDateTime`, `TDuration`, `TInstant`) al posto dei numeri reali di Free Pascal; ⬜ gli stessi tipi
+  nella libreria `basedb`.
 
 ## Fase 4 — Servire un sito vero
 - ✅ File statici con elenco esplicito di tipi MIME, `Last-Modified`/304, niente file nascosti.

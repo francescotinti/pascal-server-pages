@@ -623,22 +623,31 @@ begin
   AssertTrue(ErrorOf('zero.psp'), Pos('RandomNumber: il massimo dev''essere almeno 1', ErrorOf('zero.psp')) >= 0);
 end;
 
-{ ParseDateTime e IsDate: le regole (anche quelle strane) sono di ScanDateTime di Free Pascal. }
+{ I tipi delle date sono quelli di Blaise (DateUtils); la pagina di tutti i casi è tests/pagine/date-tipi.psp. }
 procedure TEngineTests.DatesFromText;
 begin
-  Put(FRoot + '/date.psp', '<%! procedure Dice(Valore: Boolean); begin if Valore then Write(''s'') else Write(''n''); end; %>'
-    + '<%= FormatDateTime(''yyyy-mm-dd hh:nn:ss'', ParseDateTime(''yyyy-mm-dd hh:nn:ss'', ''2026-12-09 08:30:15'')) %>'
-    + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''yyyy-mm-dd'', ''2026-2-9 e altro'') + 1) %>'
-    + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''dd"/"mm"/"yyyy'', ''09/12/2026'')) %>'
-    + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''dd/mm/yyyy'', ''09-12-2026'')) %>'
-    + ' <%= FormatDateTime(''yyyy-mm-dd'', ParseDateTime(''d mmm yyyy'', ''9 dec 2026'')) %> '
-    + '<% Dice(IsDate(''yyyy-mm-dd'', ''2024-02-29'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-02-29'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-13-01''));'
-    + ' Dice(IsDate(''yyyy-mm-dd'', '''')); Dice(IsDate(''yyyy-mm-dd'', ''ieri'')); Dice(IsDate(''dd/mm/yyyy'', ''09/12/2026''));'
-    + ' Dice(IsDate(''hh:nn'', ''08:30'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-12'')); Dice(IsDate(''yyyy-mm-dd'', ''2026-00-10''));'
-    + ' Dice(IsDate(''yyyy-mm-dd'', ''2026-12-00'')); Dice(IsDate(''yyyy-mm-dd'', ''0000-01-01'')); Dice(IsDate(''yyyy-mm-dd'', ''1899-12-30'')); Dice(IsDate(''yyyy-mm'', ''2026-12'')); Dice(IsDate(''mm-yy'', ''12-28'')); %>');
-  AssertEquals('2026-12-09 08:30:15 2026-02-10 2026-12-09 2026-12-09 2026-12-09 snnnnnsnnnnsss', Render('date.psp', '', ''));
-  Put(FRoot + '/non-data.psp', '<%= ParseDateTime(''yyyy-mm-dd'', ''non una data'') %>');
-  AssertTrue(ErrorOf('non-data.psp'), Pos('errore di esecuzione: ParseDateTime', ErrorOf('non-data.psp')) >= 0);
+  Put(FRoot + '/date.psp', '<%! var Giorno, Altro: TDate; Momento: TDateTime; %>'
+    + '<% Giorno := ParseDate(''2026-12-09''); Altro := Giorno; Altro.Day := 31; Momento := ParseDateTime(''2026-12-09T08:30:15''); Momento.Time.Hour := 9; %>'
+    + '<%= Giorno.ToString() %> <%= Altro.ToString %> <%= Momento.ToString() %> <%= DateAddDays(Giorno, 1).ToString() %>'
+    + ' <%= FormatDateTime(''dd"/"mm"/"yyyy hh":"nn'', Momento) %> <%= Giorno.DayOfWeek() %> <%= MakeDate(2024, 2, 1).DaysInMonth() %>'
+    + ' <%= InstantNow().ToUtcDateTime().Date.Year > 2025 %>');
+  AssertEquals('2026-12-09 2026-12-31 2026-12-09T09:30:15 2026-12-10 09/12/2026 09:30 3 29 True', Render('date.psp', '', ''));
+  Put(FRoot + '/non-data.psp', '<%= ParseDate(''non una data'').ToString() %>');
+  AssertTrue(ErrorOf('non-data.psp'), Pos('errore di esecuzione: parsedate: attesa una cifra', ErrorOf('non-data.psp')) >= 0);
+  Put(FRoot + '/due.psp', '<%= ParseDateTime(''yyyy-mm-dd'', ''2026-12-09'').ToString() %>');
+  AssertTrue(ErrorOf('due.psp'), Pos('ParseDateTime: attesi 1 argomenti, trovati 2', ErrorOf('due.psp')) >= 0);
+  Put(FRoot + '/membro.psp', '<%! var Giorno: TDate; %><%= Giorno.Settimana %>');
+  AssertTrue(ErrorOf('membro.psp'), Pos('il record non ha il campo «settimana»', ErrorOf('membro.psp')) >= 0);
+  Put(FRoot + '/tipo.psp', '<%! var Giorno: TDate; %><% Giorno := MakeTime(1, 2, 3); %>');
+  AssertTrue(ErrorOf('tipo.psp'), Pos('tipo non compatibile: atteso tdate, trovato record', ErrorOf('tipo.psp')) >= 0);
+  Put(FRoot + '/altro.psp', '<%= DateAddDays(MakeTime(1, 2, 3), 1).ToString() %>');
+  AssertTrue(ErrorOf('altro.psp'), Pos('DateAddDays: atteso un TDate', ErrorOf('altro.psp')) >= 0);
+  Put(FRoot + '/formato.psp', '<%= FormatDateTime(''yyyy'', 45000) %>');
+  AssertTrue(ErrorOf('formato.psp'), Pos('FormatDateTime: il secondo argomento dev''essere un TDate, un TTime o un TDateTime', ErrorOf('formato.psp')) >= 0);
+  Put(FRoot + '/vecchia.psp', '<%= Now %>');
+  AssertTrue(ErrorOf('vecchia.psp'), Pos('identificatore sconosciuto: now', ErrorOf('vecchia.psp')) >= 0);
+  Put(FRoot + '/doppio.psp', '<%! type TDate = record Giorno: Integer; end; %>ok');
+  AssertTrue(ErrorOf('doppio.psp'), Pos('identificatore doppio: tdate', ErrorOf('doppio.psp')) >= 0);
 end;
 
 function TEngineTests.RouteError(const Pattern, Target: string): string;

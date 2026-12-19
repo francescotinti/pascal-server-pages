@@ -9,7 +9,7 @@ var
   IdCategoria, Ultimo, OrdineDemo, OrdineDato, Indice: Integer;
   SlugProdotto: string;
   Query: TPspQuery;
-  Primo, UltimoDelMese: Double;
+  Primo, UltimoDelMese: TDate;
 
 procedure Sql(const Istruzione: string);
 begin
@@ -47,7 +47,7 @@ begin
   DB.Param('c', IdCategoria); DB.Param('n', Nome); DB.Param('d', Descrizione); DB.Param('p', Prezzo);
   if Offerta > 0 then DB.Param('o', Offerta) else DB.ParamNull('o');
   DB.Param('g', PesoG); DB.Param('q', Giacenza);
-  DB.Param('a', FormatDateTime('yyyy-mm-dd', Now - GiorniFa));
+  DB.Param('a', DateAddDays(LocalNow(SystemOffset()).Date, -GiorniFa).ToString());
   DB.Param('col', Colore);
   DB.Execute;
   Ultimo := UltimoId;
@@ -172,7 +172,7 @@ end;
 
     { uno storico di vendite, per avere una classifica fin dal primo avvio }
     DB.Prepare(BASE, 'insert into ordini (codice, creato, stato) values (:c, :d, :s)');
-    DB.Param('c', 'DEMO'); DB.Param('d', FormatDateTime('yyyy-mm-dd', Now)); DB.Param('s', 'demo');
+    DB.Param('c', 'DEMO'); DB.Param('d', LocalNow(SystemOffset()).Date.ToString()); DB.Param('s', 'demo');
     DB.Execute;
     OrdineDemo := UltimoId;
     for Indice := 1 to Ultimo do
@@ -186,14 +186,16 @@ end;
   end;
 
   { le offerte dimostrative valgono sempre per il mese in corso }
-  Primo := ParseDateTime('yyyy-mm-dd', FormatDateTime('yyyy-mm', Now) + '-01');
-  UltimoDelMese := ParseDateTime('yyyy-mm-dd', FormatDateTime('yyyy-mm', Primo + 32) + '-01') - 1;
+  Primo := LocalNow(SystemOffset()).Date;
+  Primo.Day := 1;
+  UltimoDelMese := Primo;
+  UltimoDelMese.Day := Primo.DaysInMonth();
   DB.Prepare(BASE, 'update prodotti set offerta_dal = :dal, offerta_al = :al where prezzo_offerta is not null');
-  DB.Param('dal', FormatDateTime('yyyy-mm-dd', Primo));
-  DB.Param('al', FormatDateTime('yyyy-mm-dd', UltimoDelMese));
+  DB.Param('dal', Primo.ToString());
+  DB.Param('al', UltimoDelMese.ToString());
   DB.Execute;
   DB.Prepare(BASE, 'update ordini set creato = :d where stato = :s');
-  DB.Param('d', FormatDateTime('yyyy-mm-dd', Now)); DB.Param('s', 'demo');
+  DB.Param('d', LocalNow(SystemOffset()).Date.ToString()); DB.Param('s', 'demo');
   DB.Execute;
 
   { Indirizzi dei prodotti per i motori di ricerca. Ogni prodotto ha uno "slug" ricavato dal nome
