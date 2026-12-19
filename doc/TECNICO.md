@@ -310,7 +310,8 @@ L'uso delle fibre è stato confrontato con l'esempio dell'autore di Blaise
 ([blaise-microservice-demo](https://github.com/graemeg/blaise-microservice-demo)): lì c'è
 `THttpFiberServer` con `SpawnFiber` e `RunSchedulerMC(0)`, e fibre figlie attese con `TTaskGroup`. Qui
 restano `SpawnFiber`, `RunSchedulerMC` e le letture e scritture della libreria; al posto del resto c'è
-codice nostro, per i difetti elencati sotto. I dati condivisi (sessioni, `Application`, cache delle
+codice nostro, nato per i difetti elencati sotto. Quelli di `THttpFiberServer` oggi non ci sono più; non è
+stato confrontato col nostro né per ciò che rifiuta né per velocità. I dati condivisi (sessioni, `Application`, cache delle
 pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistema: fra `Lock` e
 `Unlock` non si fa nulla che sospenda la fibra.
 
@@ -698,9 +699,14 @@ nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
 - **`ListDirectory`** perdeva memoria a ogni chiamata: corretta, rimedio tolto. La cartella dei file caricati
   si legge con lei (`PspListUploads` in `pspupload.pas`): via le dichiarazioni di libc e la posizione del nome
   nella `struct dirent`, che valeva solo per Linux a 64 bit.
-- **`THttpFiberServer`** (non lo usiamo): intestazioni e corpo in due invii, con 40 ms di attesa sulle
-  connessioni persistenti; `keep-alive` risposto a HTTP/1.0; corpo delle richieste non letto; memoria
-  che cresce a ogni connessione (la fibra creata, vedi sopra).
+- **`THttpFiberServer`** (non lo usiamo): con la v0.16.2 mandava intestazioni e corpo in due invii, con 40 ms
+  di attesa sulle connessioni persistenti; rispondeva `keep-alive` a HTTP/1.0; non leggeva il corpo delle
+  richieste; la memoria cresceva a ogni connessione. **Corretti tutti e quattro**, misurato il 2026-12-19 col
+  commit fissato (`e23fa5c0`) e col ramo principale (`41d4d504`): 0,025 ms a richiesta su una connessione
+  tenuta; a HTTP/1.0 risponde `Connection: close` e chiude (`keep-alive` solo se chiesto); il corpo arriva
+  al gestore (provati 19 byte, 100 000 byte, due `POST` sulla stessa connessione); memoria ferma fra 6,2 e
+  6,8 MB in 600 000 connessioni. Lo stesso con l'esempio dell'autore aggiornato (`1df5a4f`). Programma e
+  misure in `~/.cache/psp/prova-http-41d4d504`.
 - **Ricompilazione a pezzi e metodi `abstract`** (nuovo: c'è da `22dca1fc`; con `c8999ceb` il programma
   partiva lo stesso). Una classe che non ridefinisce un metodo `abstract` ereditato da una classe di un'altra
   unità, quando la sua unità viene ricompilata e quella della classe base no, chiede al collegamento il nome
@@ -709,7 +715,8 @@ nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
   di `TPspHostObject`: per questo quei due metodi hanno un corpo che solleva un'eccezione invece di
   `abstract`, e `build.sh` controlla che a nessun programma manchi un nome (se capita: `./build.sh clean`
   e poi `./build.sh`). Provato cambiando l'interfaccia di otto unità, una alla volta: 200 test ogni volta.
-  Il programma minimo (quattro file) è pronto, non inviato.
+  Il programma minimo (quattro file) è stato inviato all'autore il 2026-12-19, nella risposta alla issue 280;
+  **c'è ancora** col ramo principale di quel giorno (`41d4d504`).
 - Dentro un programma Blaise `/proc/self/status` si legge vuoto: la memoria si misura da fuori
   (`/usr/bin/time -f %M`, o `/proc/PID/status` col PID del programma). Gli oggetti di Blaise non passano per
   `malloc`: un tracciatore precaricato vede solo le librerie C.

@@ -68,8 +68,11 @@ Il resto, da confermare con l'utente, in ordine:
    l'autore: reggono il carico, le pagine vanno dal 15 al 25% più piano (numeri in `HISTORY.md`; la modifica e
    le misure sono in `~/.cache/psp/prova-issue-280`).
    **Risposta inviata il 2026-12-19** (prova rifatta a `ea91d220` e a `2a834a18`, col difetto nuovo della
-   ricompilazione a pezzi coi metodi `abstract`): aspettare che cosa dice l'autore. La catena di `toolchain.sh`
-   non arriva a `2a834a18` (`_AtomicCASInt32`): per fissare un commit più nuovo serve `--rtl-src` nelle tappe
+   ricompilazione a pezzi coi metodi `abstract`): aspettare che cosa dice l'autore. Riprovato il 2026-12-19 a `41d4d504`: i difetti di
+   `THttpFiberServer` non ci sono più (nemmeno al commit fissato), quello dei metodi `abstract` c'è ancora.
+   **Da decidere**: se confrontare `THttpFiberServer` con `psphttp` (velocità, rifiuti, tempi massimi) per
+   vedere se può prenderne il posto. La catena di `toolchain.sh`
+   non arriva a `2a834a18` (`_AtomicCASInt32`): per fissare un commit più nuovo serve `--rtl-src compiler/src/main/pascal` nelle tappe
    (come si è fatto a mano: `doc/HISTORY.md`, 2026-12-19).
    Quando esce la v0.17.0: fissare quella (tag, release, `BLAISE_BRIDGE` vuoto) e riprovare i programmi.
    **Da decidere**: sotto scritture continue SQLite si satura e qualche richiesta aspetta oltre

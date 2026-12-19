@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — `THttpFiberServer` riprovato: i quattro difetti non ci sono più
+
+Chiesto dall'utente: l'autore ha cambiato Blaise (14 commit nel giorno, fino a `41d4d504`) e il suo esempio
+`blaise-microservice-demo` (`1df5a4f`: si compila con la v0.17.0, `Integer` diventa `Int32`, i contatori del
+generatore di carico sono atomici). Nulla di cambiato nel progetto: `toolchain.version` resta a `e23fa5c0`.
+
+- **Compilatore del ramo principale** (`~/.cache/psp/blaise-41d4d504`): dal compilatore `2a834a18`, tre tappe
+  con `--rtl-src compiler/src/main/pascal` (lì sta `rtl.platform.pas`, non in `runtime/`) e una `--rtl-cache`
+  vuota per tappa; seconda e terza tappa identiche byte per byte.
+- **`THttpFiberServer`** (programma `httpprova.pas` e `misura.sh` in `~/.cache/psp/prova-http-41d4d504`),
+  stessi numeri col compilatore fissato e col ramo principale: connessione tenuta 0,025 ms a richiesta (erano
+  40 ms); HTTP/1.0 senza chiederlo → `Connection: close` e chiusura in 10 ms, `keep-alive` solo se chiesto;
+  corpo di 19 e di 100 000 byte ricevuto dal gestore, due `POST` di fila sulla stessa connessione; memoria
+  fra 6,2 e 6,8 MB in sei giri da 100 000 connessioni. Le correzioni sono dell'autore, del 18 dicembre
+  (`a96e8bfc`, `9804a25a`): erano già nel commit fissato, il documento diceva ancora la v0.16.2.
+- **L'esempio dell'autore** compilato col ramo principale: `/health`, `/aggregate` (2,0 s, non 6) e `/compute`
+  rispondono 200; `loadgen quick.json` 50 su 50; stessi esiti su connessione tenuta e HTTP/1.0; memoria fra
+  6,5 e 6,8 MB in 400 000 connessioni.
+- **Programmi di `segnalazione/` col ramo principale**: `fiber_leak` 1,0 e 1,6 MB a 100 000 e 300 000 fibre,
+  tutte finite; `deadline_crash` 500 000 richieste, fra 6,3 e 6,5 MB.
+- **Ancora presente** a `41d4d504`: la ricompilazione a pezzi coi metodi `abstract` («undefined symbol:
+  ua_TBase_HasMember» dopo aver cambiato `uc.pas`), già detta all'autore. Sulle issue 280 e 292 nessuna
+  risposta nuova.
+- **Non fatto**: il confronto fra `THttpFiberServer` e `psphttp` (velocità, richieste rifiutate, tempi
+  massimi); il nostro strato resta.
+
 ## 2026-12-19 — La data zero parte come NULL
 
 Deciso dall'utente dopo una nota: un campo di data lasciato vuoto in un oggetto del sito è la data zero

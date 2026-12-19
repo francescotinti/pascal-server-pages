@@ -315,7 +315,8 @@ The use of fibres was compared with the example by the author of Blaise
 ([blaise-microservice-demo](https://github.com/graemeg/blaise-microservice-demo)): there, there is
 `THttpFiberServer` with `SpawnFiber` and `RunSchedulerMC(0)`, and child fibres awaited with `TTaskGroup`. Here
 `SpawnFiber`, `RunSchedulerMC` and the library's reads and writes remain; in place of the rest there is
-our own code, because of the defects listed below. The shared data (sessions, `Application`, page
+our own code, born because of the defects listed below. Those of `THttpFiberServer` are gone today; it has not
+been compared with ours, neither for what it refuses nor for speed. The shared data (sessions, `Application`, page
 cache, limit on attempts) are protected by `psplock.pas`, a system mutex: between `Lock` and
 `Unlock` nothing is done that suspends the fibre.
 
@@ -703,9 +704,14 @@ the list is new, and has not been reported. The rules for those who write code a
 - **`ListDirectory`** leaked memory at every call: fixed, workaround removed. The folder of uploaded files
   is read with it (`PspListUploads` in `pspupload.pas`): gone are the libc declarations and the offset of the name
   in `struct dirent`, which held only for 64-bit Linux.
-- **`THttpFiberServer`** (we do not use it): headers and body in two sends, with a 40 ms wait on
-  persistent connections; `keep-alive` answered to HTTP/1.0; request body not read; memory
-  that grows at every connection (the fibre created, see above).
+- **`THttpFiberServer`** (we do not use it): with v0.16.2 it sent headers and body in two sends, with a 40 ms
+  wait on persistent connections; it answered `keep-alive` to HTTP/1.0; it did not read the request body;
+  memory grew at every connection. **All four fixed**, measured on 2026-12-19 with the pinned commit
+  (`e23fa5c0`) and with the main branch (`41d4d504`): 0.025 ms per request on a persistent connection; to
+  HTTP/1.0 it answers `Connection: close` and closes (`keep-alive` only if asked for); the body reaches the
+  handler (tested with 19 bytes, 100,000 bytes, two `POST`s on the same connection); memory steady between
+  6.2 and 6.8 MB over 600,000 connections. The same with the author's updated example (`1df5a4f`). Program
+  and measurements in `~/.cache/psp/prova-http-41d4d504`.
 - **Partial recompilation and `abstract` methods** (new: present since `22dca1fc`; with `c8999ceb` the program
   started all the same). A class that does not override an `abstract` method inherited from a class in another
   unit, when its unit is recompiled and that of the base class is not, asks the linker for the name
@@ -714,7 +720,8 @@ the list is new, and has not been reported. The rules for those who write code a
   of `TPspHostObject` to their descendants: this is why those two methods have a body that raises an exception
   instead of `abstract`, and `build.sh` checks that no program is missing a name (if it happens: `./build.sh clean`
   and then `./build.sh`). Tested by changing the interface of eight units, one at a time: 200 tests each time.
-  The minimal program (four files) is ready, not sent.
+  The minimal program (four files) was sent to the author on 2026-12-19, in the reply to issue 280; it is
+  **still there** with the main branch of that day (`41d4d504`).
 - Inside a Blaise program `/proc/self/status` reads as empty: memory is measured from outside
   (`/usr/bin/time -f %M`, or `/proc/PID/status` with the program's PID). Blaise objects do not go through
   `malloc`: a preloaded tracer sees only the C libraries.
