@@ -315,8 +315,10 @@ The use of fibres was compared with the example by the author of Blaise
 ([blaise-microservice-demo](https://github.com/graemeg/blaise-microservice-demo)): there, there is
 `THttpFiberServer` with `SpawnFiber` and `RunSchedulerMC(0)`, and child fibres awaited with `TTaskGroup`. Here
 `SpawnFiber`, `RunSchedulerMC` and the library's reads and writes remain; in place of the rest there is
-our own code, born because of the defects listed below. Those of `THttpFiberServer` are gone today; it has not
-been compared with ours, neither for what it refuses nor for speed. The shared data (sessions, `Application`, page
+our own code, born because of the defects listed below. Those of `THttpFiberServer` are gone today, but it
+cannot take the place of ours (comparison of 2026-12-19, [`HISTORY.md`](../HISTORY.md)): its fibres have the
+library's stack (64 KB, the pages want 4 MB), it gives neither the visitor's address nor the query as it
+arrived, it has no timeouts and no orderly shutdown, and it accepts requests that ours refuses. The shared data (sessions, `Application`, page
 cache, limit on attempts) are protected by `psplock.pas`, a system mutex: between `Lock` and
 `Unlock` nothing is done that suspends the fibre.
 

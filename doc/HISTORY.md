@@ -2,6 +2,35 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — `THttpFiberServer` contro `psphttp`: il nostro resta
+
+Chiesto dall'utente: vale la pena sostituire lo strato HTTP nostro con quello di Blaise? Due programmi con lo
+stesso gestore (`loro.pas`, `nostro.pas`), compilati col compilatore fissato (`e23fa5c0`); programmi e script
+(`rifiuti.py`, `velocita.sh`) in `~/.cache/psp/confronto-http`. Nulla di cambiato nel codice.
+
+- **Velocità** (50 clienti, tre giri): connessioni tenute 130-142 000 richieste al secondo loro, 124-128 000
+  noi (loro +8%); una connessione per richiesta 20 900 loro, 25 800 noi (noi +24%: è il ciclo di accettazione
+  di `TTcpServer`, già misurato il 18 dicembre); `POST` di 20 KB su connessioni tenute 34 000 loro, 15 000
+  noi (loro il doppio: noi leggiamo il corpo con `ReadFull` della libreria, causa non cercata).
+- **Memoria**: ferma in tutti e due (loro 6,5-7,2 MB, noi 4,9-5,9 MB dopo 2,7 milioni di richieste).
+- **Richieste malformate** (30 prove, le stesse byte per byte). Uguali: riga di una parola, `Content-Length`
+  doppio, negativo, non numerico o oltre il tetto (413), `Transfer-Encoding: gzip` (501). `THttpFiberServer`
+  risponde 200 dove noi rifiutiamo: versione `HTTP/9.9` (noi 505), riga senza versione, percorso senza barra,
+  nome di intestazione con uno spazio, riga di continuazione, riga senza due punti, `%00` e `%ZZ` nel
+  percorso (noi 400), indirizzo di 9000 byte (414), 150 intestazioni (431). A `HEAD` manda anche il corpo.
+  Di `?a=1&a=2` dà solo il primo valore, e la query com'è arrivata non c'è.
+- **Ciò che ha in più**: legge i corpi `chunked` (noi 501), risponde `100 Continue` a `Expect`, accetta gli a
+  capo semplici (noi restiamo in attesa).
+- **Ciò che manca, letto nei sorgenti a `41d4d504`**: le fibre delle connessioni nascono con `SpawnFiber`
+  senza misura dello stack (le pagine ne vogliono 4 MB: servirebbe di nuovo la pagina in una fibra figlia,
+  la strada che andava dal 15 al 25% più piano); `THttpRequest` non ha l'indirizzo di chi chiama; nessun
+  tempo massimo da impostare (provato: una connessione muta resta aperta, la nostra con `--read-timeout` si
+  chiude); `Stop` non aspetta le richieste in corso e a SIGTERM il programma muore (esito 143, il nostro 0
+  dopo aver finito). Il lettore delle richieste è privato dell'unità: non si può prenderne un pezzo solo.
+- **Conclusione**: non conviene sostituirlo. Idee da prendere, da decidere: leggere il corpo come fa lui
+  (`TStringBuilder`), il `100 Continue`. Visto di passaggio: a 70 KB di intestazioni il nostro risponde 431
+  e chiude mentre il cliente sta ancora scrivendo, che vede la connessione troncata invece della risposta.
+
 ## 2026-12-19 — `THttpFiberServer` riprovato: i quattro difetti non ci sono più
 
 Chiesto dall'utente: l'autore ha cambiato Blaise (14 commit nel giorno, fino a `41d4d504`) e il suo esempio

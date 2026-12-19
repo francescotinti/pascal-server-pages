@@ -310,8 +310,10 @@ L'uso delle fibre è stato confrontato con l'esempio dell'autore di Blaise
 ([blaise-microservice-demo](https://github.com/graemeg/blaise-microservice-demo)): lì c'è
 `THttpFiberServer` con `SpawnFiber` e `RunSchedulerMC(0)`, e fibre figlie attese con `TTaskGroup`. Qui
 restano `SpawnFiber`, `RunSchedulerMC` e le letture e scritture della libreria; al posto del resto c'è
-codice nostro, nato per i difetti elencati sotto. Quelli di `THttpFiberServer` oggi non ci sono più; non è
-stato confrontato col nostro né per ciò che rifiuta né per velocità. I dati condivisi (sessioni, `Application`, cache delle
+codice nostro, nato per i difetti elencati sotto. Quelli di `THttpFiberServer` oggi non ci sono più, ma
+non può prendere il posto del nostro (confronto del 2026-12-19, [`HISTORY.md`](HISTORY.md)): le sue fibre hanno
+lo stack della libreria (64 KB, le pagine ne vogliono 4 MB), non dà l'indirizzo del visitatore né la query
+com'è arrivata, non ha tempi massimi né arresto ordinato, e accetta richieste che il nostro rifiuta. I dati condivisi (sessioni, `Application`, cache delle
 pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistema: fra `Lock` e
 `Unlock` non si fa nulla che sospenda la fibra.
 
