@@ -64,7 +64,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - Libreria `basedb` (driver SQLite, PostgreSQL, MySQL): commit fissato in `toolchain.version`, clonata in
   `~/.cache/psp/basedb`; per lavorarci `BASEDB_SRC=~/IdeaProjects/basedb` davanti ai comandi di build; tutta in
   inglese; suo `build.sh` con `PASBUILD`, `BLAISE` e `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8`:
-  attesi 27 test. Un messaggio nuovo della libreria che una pagina può vedere va in `PspDbText` (`pspdb.pas`),
+  attesi 27 test (`PASBUILD=~/.cache/psp/pasbuild/bin/pasbuild`,
+  `BLAISE=~/.cache/psp/blaise/src/compiler/target/blaise`). Un messaggio nuovo della libreria che una pagina può vedere va in `PspDbText` (`pspdb.pas`),
   altrimenti esce in inglese.
 
 ## Comandi
@@ -89,6 +90,11 @@ anche i tre server delle basi di dati.
   CI lo controlla).
 - Se cambia `pspbeangen.pas` rifare `motore/src/test/pascal/testbeansgen.pas` e `testactionsgen.pas`; se cambiano
   anche `pspform.pas` o `psptable.pas`, `motore/src/main/pascal/pspstdbeans.pas` (i comandi sono nei test).
+  Ordine: `./build.sh` (fallisce, ma rifà `tools/pspbeans`), i comandi da dentro `motore/`, di nuovo `./build.sh`.
+  Un tipo nuovo ammesso dal generatore: cambiano anche i test che ne elencano i tipi rifiutati
+  (`beans.tests.pas`, `controller.tests.pas`).
+- Se cambia `basedb`: si lavora con `BASEDB_SRC`, poi push della libreria, `BASEDB_COMMIT` nuovo in
+  `toolchain.version`, e le tre prove rifatte **senza** `BASEDB_SRC` prima del commit che la usa.
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
 - Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
@@ -129,6 +135,11 @@ anche i tre server delle basi di dati.
 - Test degli errori in `script.tests.pas` (`C riga:colonna messaggio`): errore di compilazione = posizione del nome
   incriminato, errore d'esecuzione = inizio dell'istruzione; i nomi escono in minuscolo. Calcolare la colonna dal
   testo prima di compilare: un test fallito mostra solo la prima attesa sbagliata.
+- Un `AssertTrue` fallito non mostra il suo messaggio né la riga: per sapere quale, lo si cambia per un momento
+  in `AssertEquals`, che stampa atteso e ottenuto.
+- Date di Blaise: `ParseDate` e `MakeDate` non controllano che la data esista (si usano `PspParseDateText` e
+  simili di `pspdate.pas`); `TInstant`, `DateAddDays` e `DateDiffDays` valgono solo per gli anni 1678–2262
+  (issue 292 di `graemeg/blaise`).
 - Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
 - `DB.FieldName(N)` conta da 1. Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni
   («BEGIN expected»).
