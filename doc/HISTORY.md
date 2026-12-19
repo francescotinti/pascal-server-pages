@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — Le date di Blaise anche in `basedb`; i controlli che a Blaise mancano
+
+- **`basedb`** (commit `6198d6fd`, 27 test coi tre server): `TDbStatement` ha `BindDate`, `BindTime`,
+  `BindDateTime` e `AsDate`, `AsTime`, `AsDateTime` (`DateOf`, `TimeOf`, `DateTimeOf` per nome). La lettura è
+  a numeri interi (`DbParseIsoDateTime`), quindi vale per qualsiasi anno; decimali dei secondi e fuso, che un
+  driver tiene a parte, si sommano passando per un istante. L'interfaccia dei driver ha `BindMoment`:
+  PostgreSQL dichiara il parametro `date`, `time` o `timestamp`, e nell'SQL **non serve più `cast`**.
+- **Motore**: `pspdb` usa quei metodi; via i passaggi per i numeri reali (`PspMomentToDateTime`,
+  `PspDateSqlText`). `FieldDate` di un'ora e `FieldTime` di una data senza ora ora sono errori. Il numero
+  reale di `AsMoment` resta solo per `DB.Field`, che scrive le date come SQLdb.
+- **Controlli** (chiesti dall'utente dopo aver visto che `ParseDate('2026-02-30')` passa): `IsDate`, `IsTime`,
+  `IsDateTime` su un testo (forma esatta, niente in coda, data che esiste) e `IsValidDate`, `IsValidTime`,
+  `IsValidDateTime` su un valore. Sono nostre, come `FormatDateTime`.
+- **Trovato in Blaise** (`e23fa5c0`): `DateAddDays(MakeDate(1600, 2, 28), 2)` dà `2184-09-18`, perché passa per
+  i nanosecondi di un istante (anni 1678–2262); stesso limite per `DateDiffDays`. `FormatDateTime` nostro
+  contava i giorni allo stesso modo: ora li conta a interi (`DayNumber`). Bozza di segnalazione per l'autore
+  in `~/.cache/psp/segnalazione-date` (non inviata: decide l'utente).
+- Verifiche: 200 test, `prova.sh` 92, `confronta.sh` coi tre server, con la libreria al commit fissato.
+
 ## 2026-12-19 — Le date delle pagine sono quelle di Blaise
 
 - **Deciso dall'utente**: le pagine seguono Blaise, non più Free Pascal (che ha il suo ramo, solo per le

@@ -685,10 +685,17 @@ meaning. There is no date as a real number.
   `ParseDateTime('2026-12-19T18:05:00')`, `ParseInstant('2026-12-19T18:05:00+01:00')`, `ParseDuration('PT90M')`,
   `ParseOffset('+01:00')`. A text that does not have that form is a page error (catch it with
   `try … except`). **They do not check that the date exists**: `ParseDate('2026-02-30')` and
-  `MakeDate(2026, 2, 30)` give a `TDate` whose day is 30, as in Blaise; compare the day with `DaysInMonth`.
+  `MakeDate(2026, 2, 30)` give a `TDate` whose day is 30, as in Blaise, and what follows the text is not looked at.
+- **Checking** (functions of ours, Blaise does not have them): `IsDate(text)`, `IsTime(text)`, `IsDateTime(text)`
+  are true if the text is exactly `2026-12-19`, `18:05:00`, `2026-12-19T18:05:00`, with nothing after it, and the
+  date exists; `IsValidDate(d)`, `IsValidTime(t)`, `IsValidDateTime(m)` say the same of a value built with
+  `MakeDate` or changed one field at a time. A form field is checked before it is read:
+  `if IsDate(Request.Form('nascita')) then Nascita := ParseDate(Request.Form('nascita'))`. An
+  `<input type="time">` sends `18:05`, with no seconds: add `':00'`.
 - **Computing:** `DateAddDays(d, n)`, `DateAddMonths`, `DateAddYears`, `DateDiffDays(a, b)` (days from `a` to
   `b`), `DurationAdd`, `DurationSubtract`, `DurationNegate`, `IsLeapYear(year)`, `DaysInMonth(year, month)`,
-  `DayOfWeek(d)`.
+  `DayOfWeek(d)`. `DateAddDays` and `DateDiffDays` hold for the years 1678 to 2262 (in Blaise they go through an
+  instant, which is a number of nanoseconds): outside that range they give a wrong date, with no error.
 - **Comparing:** `DateEquals(a, b)`, `DateBefore`, `DateAfter`; for instants `IsAfter`, `IsBefore`,
   `Equals`. Two dates cannot be compared with `=` or `<`.
 - **For the reader:** `FormatDateTime(format, value)` with a `TDate`, a `TTime` or a `TDateTime` (the only
@@ -700,10 +707,11 @@ meaning. There is no date as a real number.
   `Application` store the text (`Data.ToString()`) and read it back with `ParseDate`.
 - A method with no arguments can be written with or without parentheses (`Data.ToString`, `Data.ToString()`).
 
-With a database: `DB.Param('giorno', Data)` accepts a `TDate`, a `TTime` or a `TDateTime` (the database
-receives the ISO text: `2026-12-19`, `18:05:00`, `2026-12-19 18:05:00`); `DB.FieldDate('col')`,
-`DB.FieldTime('col')` and `DB.FieldDateTime('col')` read a date column or an ISO text. On a null column they
-give an error: ask `DB.FieldIsNull('col')` first. `DB.FieldFloat` of a date is an error.
+With a database: `DB.Param('giorno', Data)` accepts a `TDate`, a `TTime` or a `TDateTime` (PostgreSQL receives
+it with its type, and the SQL needs no `cast`; the other databases as ISO text: `2026-12-19`, `18:05:00`,
+`2026-12-19 18:05:00`); `DB.FieldDate('col')`,
+`DB.FieldTime('col')` and `DB.FieldDateTime('col')` read a date column or an ISO text, of any year
+(`FieldDate` of a time and `FieldTime` of a date with no time are errors). On a null column they give an error: ask `DB.FieldIsNull('col')` first. `DB.FieldFloat` of a date is an error.
 
 ## Available functions
 

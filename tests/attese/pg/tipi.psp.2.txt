@@ -28,6 +28,7 @@ id=3 nome=[x'; drop table psp_confronto_a; drop table psp_confronto_b; --] corto
   nato=/nulla alle=/nulla quando=31-12-99/1999-12-31 00:00:00
   fuso=nullo
   nulli: corto grande piccolo preciso reale corta nato alle quandoz
+con le date come parametri: 1
 n=2 somma=167.2 media=-1.073.741.802,500 interi=-2147483605 molti=False minuscolo=città lunghezza=5 doppio=42
 aggiornate: 2
 cancellate: 0

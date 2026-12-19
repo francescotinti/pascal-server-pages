@@ -27,6 +27,11 @@ durate = PT3H25M11S PT3H25M PT3H25M10S si PT3H25M10S PT1H30M
 unix = 1970-01-01T00:00:00Z 1970-01-01T00:00:01Z
 per chi legge = 19/12/2026 08:30 Sunday 20 December 2026 alle 23:30:09
 adesso = 19 si
+anni lontani = 15/06/1800 Friday 31 December 9999
+IsDate = si no no no no no no
+IsTime = si si no no no
+IsDateTime = si no no no
+IsValid = si no si no si no
 testo sbagliato = ERRORE
 data che non esiste = 2026-02-30
 

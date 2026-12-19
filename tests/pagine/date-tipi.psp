@@ -60,6 +60,13 @@ end;
   Riga('unix', MakeInstantUnix(0).ToString() + ' ' + MakeInstantUnixMillis(1500).ToString());
   Riga('per chi legge', FormatDateTime('dd"/"mm"/"yyyy', Giorno) + ' ' + FormatDateTime('hh":"nn', Ora) + ' ' + FormatDateTime('dddd d mmmm yyyy "alle" hh":"nn":"ss', Momento));
   Riga('adesso', IntToStr(Length(LocalNow(SystemOffset()).ToString())) + ' ' + BoolText(InstantNow().IsAfter(Istante)));
+  Riga('anni lontani', FormatDateTime('dd"/"mm"/"yyyy', MakeDate(1800, 6, 15)) + ' ' + FormatDateTime('dddd d mmmm yyyy', MakeDate(9999, 12, 31)));
+  Riga('IsDate', BoolText(IsDate('2024-02-29')) + ' ' + BoolText(IsDate('2026-02-30')) + ' ' + BoolText(IsDate('2026-13-01')) + ' ' + BoolText(IsDate('2026-12-19 e altro')) + ' ' + BoolText(IsDate('19/12/2026')) + ' ' + BoolText(IsDate('')) + ' ' + BoolText(IsDate('0000-01-01')));
+  Riga('IsTime', BoolText(IsTime('18:05:00')) + ' ' + BoolText(IsTime('18:05:00.250')) + ' ' + BoolText(IsTime('24:00:00')) + ' ' + BoolText(IsTime('18:05')) + ' ' + BoolText(IsTime('18:05:00x')));
+  Riga('IsDateTime', BoolText(IsDateTime('2026-12-19T18:05:00')) + ' ' + BoolText(IsDateTime('2026-02-30T18:05:00')) + ' ' + BoolText(IsDateTime('2026-12-19 18:05:00')) + ' ' + BoolText(IsDateTime('2026-12-19T18:61:00')));
+  Altro := MakeDate(2026, 2, 30);
+  Ora := MakeTime(25, 0, 0);
+  Riga('IsValid', BoolText(IsValidDate(Giorno)) + ' ' + BoolText(IsValidDate(Altro)) + ' ' + BoolText(IsValidTime(MakeTime(23, 59, 59))) + ' ' + BoolText(IsValidTime(Ora)) + ' ' + BoolText(IsValidDateTime(MakeDateTime(Giorno, MakeTime(8, 0, 0)))) + ' ' + BoolText(IsValidDateTime(MakeDateTime(Altro, MakeTime(8, 0, 0)))));
   try Riga('testo sbagliato', ParseDate('ieri').ToString()); except Riga('testo sbagliato', 'ERRORE'); end;
   try Riga('data che non esiste', ParseDate('2026-02-30').ToString()); except Riga('data che non esiste', 'ERRORE'); end;
 %>

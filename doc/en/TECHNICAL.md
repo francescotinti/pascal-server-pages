@@ -242,10 +242,15 @@ file the page depends on.
   program, created at start-up, shared between requests and never modified. A member that is not a field is a
   host function named "type.member" that receives the record first (`CallHost`). Like every record they are
   copied on assignment; they cannot be compared with `=`, written with `Write` or stored in `Session`.
-  `ParseDate` and `MakeDate` do not check that the date exists (that is how Blaise does it). Towards a database
-  a date travels as ISO text; `DB.FieldDate`, `DB.FieldTime` and `DB.FieldDateTime` read a date column or an ISO
-  text, and `DB.FieldFloat` of a date is an error. Inside `pspdb` and `basedb` a moment is still a real number
-  (`AsMoment`), converted to the millisecond.
+  `ParseDate` and `MakeDate` do not check that the date exists and do not look at what follows the text (that is
+  how Blaise does it): the checks are functions of ours, `IsDate`, `IsTime`, `IsDateTime` on a text and
+  `IsValidDate`, `IsValidTime`, `IsValidDateTime` on a value. Blaise's `DateAddDays` and `DateDiffDays` go through
+  an instant (nanoseconds in 64 bits): outside the years 1678–2262 they give a wrong date with no error. Towards a
+  database a date travels through `BindDate`, `BindTime`, `BindDateTime` of `basedb` (PostgreSQL receives it with
+  its type, the others as ISO text); `DB.FieldDate`, `DB.FieldTime` and `DB.FieldDateTime` read a date column or
+  an ISO text as integers (`AsDate`, `AsTime`, `AsDateTime`, `DbParseIsoDateTime`), of any year; `DB.FieldFloat`
+  of a date is an error. The real number of `AsMoment` is now only used by `DB.Field`, which writes a date the
+  way SQLdb wrote it (`9-12-26`).
 
 ### Classes in the pages
 
@@ -521,7 +526,8 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
   the server does not start and says so.
 - **Values are always parameters** (`PQexecParams`): the `:nome` become `$1`, `$2`…, and every value leaves
   as text, 64-bit integer, real, integer for a boolean, unknown for a null. So for a date
-  you write `cast(:d as date)`, for a boolean `:b = 1`.
+  written as text you write `cast(:d as date)` (a `TDate`, a `TTime` or a `TDateTime` travels with its own type
+  instead, and no cast is needed), for a boolean `:b = 1`.
 - The column types come from the OIDs: integers, `bigint`, reals, `numeric` (as a real: `166.70` reads
   `166.7`), booleans (`True`/`False`), dates and times, `timestamptz` brought back to universal time. The other
   types (uuid, json, intervals, bytea) arrive as PostgreSQL writes them.

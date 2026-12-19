@@ -1954,17 +1954,17 @@ begin
     'fielddate':
       begin
         NeedCount(Args, 1, What + '.FieldDate');
-        Result := PspFromDate(Statement.FieldDateTime(TextArg(Args, 0, What + '.FieldDate'), What + '.FieldDate').Date);
+        Result := PspFromDate(Statement.FieldMoment(TextArg(Args, 0, What + '.FieldDate'), What + '.FieldDate', False).Date);
       end;
     'fieldtime':
       begin
         NeedCount(Args, 1, What + '.FieldTime');
-        Result := PspFromTime(Statement.FieldDateTime(TextArg(Args, 0, What + '.FieldTime'), What + '.FieldTime').Time);
+        Result := PspFromTime(Statement.FieldMoment(TextArg(Args, 0, What + '.FieldTime'), What + '.FieldTime', True).Time);
       end;
     'fielddatetime':
       begin
         NeedCount(Args, 1, What + '.FieldDateTime');
-        Result := PspFromDateTime(Statement.FieldDateTime(TextArg(Args, 0, What + '.FieldDateTime'), What + '.FieldDateTime'));
+        Result := PspFromDateTime(Statement.FieldMoment(TextArg(Args, 0, What + '.FieldDateTime'), What + '.FieldDateTime', False));
       end;
     'fieldcount':
       begin

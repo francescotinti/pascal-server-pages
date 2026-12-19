@@ -2,7 +2,9 @@
   TDateTime, TDuration e TInstant, più TTimeZoneOffset; numeri interi, niente date come numeri
   reali; ISO 8601 per leggere e scrivere. Campi, metodi e funzioni hanno i nomi di Blaise e fanno
   ciò che fa Blaise: qui c'è solo il passaggio fra i record di Blaise e quelli dell'interprete.
-  In più, per chi legge: FormatDateTime(formato, valore) su TDate, TTime e TDateTime.
+  In più, nostre: FormatDateTime(formato, valore) su TDate, TTime e TDateTime, per chi legge; e i
+  controlli che in Blaise mancano (ParseDate e MakeDate accettano il 30 febbraio): IsValidDate,
+  IsValidTime, IsValidDateTime su un valore, IsDate, IsTime, IsDateTime su un testo.
 
   I tipi sono creati una volta all'avvio del programma e non cambiano più. }
 unit pspdate;
@@ -34,12 +36,6 @@ function PspToDate(const Value: TPspValue; const What: string): TDate;
 function PspToTime(const Value: TPspValue; const What: string): TTime;
 function PspToDateTime(const Value: TPspValue; const What: string): TDateTime;
 function PspToInstant(const Value: TPspValue; const What: string): TInstant;
-{ Da un momento a numeri reali (i giorni dal 30 dicembre 1899, com'è dentro pspdb e pspformat) a
-  un TDateTime, al millesimo. }
-function PspMomentToDateTime(Moment: Float64): TDateTime;
-{ Il testo con cui una data, un'ora o un momento vanno a una base di dati: «2026-12-19»,
-  «18:05:00», «2026-12-19 18:05:00». Falso se Value non è uno dei tre. }
-function PspDateSqlText(const Value: TPspValue; out Text: string): Boolean;
 { FormatDateTime delle pagine: Value è un TDate, un TTime o un TDateTime. }
 function PspDateFormat(const Format: string; const Value: TPspValue): string;
 
@@ -50,7 +46,9 @@ const
     + 'makedurationnanos makeinstantunix makeinstantunixmillis makeinstantutc makeinstantlocal makeoffset '
     + 'instantnow localnow systemoffset parsedate parsetime parsedatetime parseinstant parseduration '
     + 'parseoffset dateadddays dateaddmonths dateaddyears datediffdays dateequals datebefore dateafter '
-    + 'durationadd durationsubtract durationnegate isleapyear daysinmonth dayofweek ';
+    + 'durationadd durationsubtract durationnegate isleapyear daysinmonth dayofweek '
+    { nostre, non di Blaise: i controlli che ParseDate e MakeDate non fanno }
+    + 'isvaliddate isvalidtime isvaliddatetime isdate istime isdatetime ';
   MethodNames = ' ttimezoneoffset.hours ttimezoneoffset.minutes ttimezoneoffset.tostring '
     + 'tdate.dayofweek tdate.isleapyear tdate.daysinmonth tdate.tostring '
     + 'ttime.tostring ttime.tostringnano tdatetime.tostring '
@@ -338,9 +336,26 @@ begin
   Result := Number;
 end;
 
+{ I giorni dal 30 dicembre 1899 a una data del calendario gregoriano, contati a interi: un istante di
+  Blaise tiene solo gli anni dal 1678 al 2262. }
 function DayNumber(const Value: TDate): Float64;
+var
+  Shifted, Era, YearOfEra, DayOfYear, DayOfEra: Int64;
 begin
-  Result := WholeToFloat(MakeInstantUtc(Value, MakeTime(0, 0, 0)).ToUnixSeconds() div SecondsPerDay + UnixEpochDay);
+  Shifted := Value.Year;
+  if Value.Month <= 2 then
+    Shifted := Shifted - 1;
+  if Shifted >= 0 then
+    Era := Shifted div 400
+  else
+    Era := (Shifted - 399) div 400;
+  YearOfEra := Shifted - Era * 400;
+  if Value.Month > 2 then
+    DayOfYear := (153 * (Value.Month - 3) + 2) div 5 + Value.Day - 1
+  else
+    DayOfYear := (153 * (Value.Month + 9) + 2) div 5 + Value.Day - 1;
+  DayOfEra := YearOfEra * 365 + YearOfEra div 4 - YearOfEra div 100 + DayOfYear;
+  Result := WholeToFloat(Era * 146097 + DayOfEra - 719468 + UnixEpochDay);
 end;
 
 function DayPart(const Value: TTime): Float64;
@@ -366,28 +381,60 @@ begin
     raise Exception.Create('FormatDateTime: il secondo argomento dev''essere un TDate, un TTime o un TDateTime');
 end;
 
-function PspMomentToDateTime(Moment: Float64): TDateTime;
+{ ---------- i controlli ---------- }
+
+function ValidDate(const Value: TDate): Boolean;
 begin
-  Result := MakeInstantUnixMillis(Round((Moment - WholeToFloat(UnixEpochDay)) * 86400000.0)).ToUtcDateTime();
+  Result := (Value.Year >= 1) and (Value.Year <= 9999) and (Value.Month >= 1) and (Value.Month <= 12)
+    and (Value.Day >= 1);
+  if Result then
+    Result := Value.Day <= DaysInMonth(Value.Year, Value.Month);
 end;
 
-function PspDateSqlText(const Value: TPspValue; out Text: string): Boolean;
+function ValidTime(const Value: TTime): Boolean;
+begin
+  Result := (Value.Hour >= 0) and (Value.Hour <= 23) and (Value.Minute >= 0) and (Value.Minute <= 59)
+    and (Value.Second >= 0) and (Value.Second <= 59) and (Value.Nanosecond >= 0) and (Value.Nanosecond <= 999999999);
+end;
+
+{ Vero se Text è lungo Size, oppure dopo Size caratteri ha un punto e da una a nove cifre (i decimali
+  dei secondi) e nient'altro: le funzioni Parse di Blaise non guardano che cosa segue. }
+function ExactLength(const Text: string; Size: Int; FractionAllowed: Boolean): Boolean;
+var
+  Position: Int;
+begin
+  if Length(Text) = Size then
+    Exit(True);
+  Result := False;
+  if not FractionAllowed or (Length(Text) < Size + 2) or (Length(Text) > Size + 10) or (Text[Size] <> 46) then
+    Exit;
+  for Position := Size + 1 to Length(Text) - 1 do
+    if (Text[Position] < 48) or (Text[Position] > 57) then
+      Exit;
+  Result := True;
+end;
+
+{ Kind: 1 una data («2026-12-19»), 2 un'ora («18:05:00»), 3 tutte e due («2026-12-19T18:05:00»). }
+function ValidText(const Text: string; Kind: Int): Boolean;
 var
   Whole: TDateTime;
 begin
-  Result := True;
-  Text := '';
-  if PspIsDateValue(Value) then
-    Text := PspToDate(Value, 'DB.Param').ToString()
-  else if PspIsTimeValue(Value) then
-    Text := PspToTime(Value, 'DB.Param').ToString()
-  else if PspIsDateTimeValue(Value) then
-  begin
-    Whole := PspToDateTime(Value, 'DB.Param');
-    Text := Whole.Date.ToString() + ' ' + Whole.Time.ToString();
-  end
-  else
-    Result := False;
+  Result := False;
+  try
+    case Kind of
+      1: Result := ExactLength(Text, 10, False) and ValidDate(ParseDate(Text));
+      2: Result := ExactLength(Text, 8, True) and ValidTime(ParseTime(Text));
+    else
+      if ExactLength(Text, 19, True) then
+      begin
+        Whole := ParseDateTime(Text);
+        Result := ValidDate(Whole.Date) and ValidTime(Whole.Time);
+      end;
+    end;
+  except
+    on E: EDateTimeError do
+      Result := False;
+  end;
 end;
 
 { ---------- le funzioni ---------- }
@@ -591,6 +638,37 @@ begin
       begin
         Need(Args, 1, 'DayOfWeek');
         Result := PspInteger(DayOfWeek(PspToDate(Args[0], 'DayOfWeek')));
+      end;
+    'isvaliddate':
+      begin
+        Need(Args, 1, 'IsValidDate');
+        Result := PspBoolean(ValidDate(PspToDate(Args[0], 'IsValidDate')));
+      end;
+    'isvalidtime':
+      begin
+        Need(Args, 1, 'IsValidTime');
+        Result := PspBoolean(ValidTime(PspToTime(Args[0], 'IsValidTime')));
+      end;
+    'isvaliddatetime':
+      begin
+        Need(Args, 1, 'IsValidDateTime');
+        Result := PspBoolean(ValidDate(PspToDateTime(Args[0], 'IsValidDateTime').Date)
+          and ValidTime(PspToDateTime(Args[0], 'IsValidDateTime').Time));
+      end;
+    'isdate':
+      begin
+        Need(Args, 1, 'IsDate');
+        Result := PspBoolean(ValidText(TextOf(Args, 0, 'IsDate'), 1));
+      end;
+    'istime':
+      begin
+        Need(Args, 1, 'IsTime');
+        Result := PspBoolean(ValidText(TextOf(Args, 0, 'IsTime'), 2));
+      end;
+    'isdatetime':
+      begin
+        Need(Args, 1, 'IsDateTime');
+        Result := PspBoolean(ValidText(TextOf(Args, 0, 'IsDateTime'), 3));
       end;
     'ttimezoneoffset.hours':
       begin

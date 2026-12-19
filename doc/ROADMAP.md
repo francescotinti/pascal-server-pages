@@ -55,8 +55,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - ✅ Equivalente di `global.asa` per l'avvio dell'applicazione: `global.psp`. ⬜ Codice all'avvio di ogni
   sessione.
 - ✅ Funzioni di utilità: formattazione di numeri, stringhe UTF-8. ✅ Date e ore coi tipi di Blaise (`TDate`,
-  `TTime`, `TDateTime`, `TDuration`, `TInstant`) al posto dei numeri reali di Free Pascal; ⬜ gli stessi tipi
-  nella libreria `basedb`.
+  `TTime`, `TDateTime`, `TDuration`, `TInstant`) al posto dei numeri reali di Free Pascal; ✅ gli stessi tipi
+  nella libreria `basedb` (`BindDate`, `AsDate` e simili).
 
 ## Fase 4 — Servire un sito vero
 - ✅ File statici con elenco esplicito di tipi MIME, `Last-Modified`/304, niente file nascosti.

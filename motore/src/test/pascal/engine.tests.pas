@@ -632,6 +632,11 @@ begin
     + ' <%= FormatDateTime(''dd"/"mm"/"yyyy hh":"nn'', Momento) %> <%= Giorno.DayOfWeek() %> <%= MakeDate(2024, 2, 1).DaysInMonth() %>'
     + ' <%= InstantNow().ToUtcDateTime().Date.Year > 2025 %>');
   AssertEquals('2026-12-09 2026-12-31 2026-12-09T09:30:15 2026-12-10 09/12/2026 09:30 3 29 True', Render('date.psp', '', ''));
+  { i controlli che Blaise non fa: una data che non esiste, testo in coda }
+  Put(FRoot + '/controlli.psp', '<%= IsDate(''2024-02-29'') %> <%= IsDate(''2026-02-30'') %> <%= IsDate(''2026-12-09x'') %> <%= IsTime(''08:30:00'') %>'
+    + ' <%= IsTime(''08:60:00'') %> <%= IsDateTime(''2026-12-09T08:30:00'') %> <%= IsValidDate(MakeDate(2026, 4, 31)) %> <%= IsValidDate(MakeDate(2026, 4, 30)) %>'
+    + ' <%= IsValidTime(MakeTime(24, 0, 0)) %>');
+  AssertEquals('True False False True False True False True False', Render('controlli.psp', '', ''));
   Put(FRoot + '/non-data.psp', '<%= ParseDate(''non una data'').ToString() %>');
   AssertTrue(ErrorOf('non-data.psp'), Pos('errore di esecuzione: parsedate: attesa una cifra', ErrorOf('non-data.psp')) >= 0);
   Put(FRoot + '/due.psp', '<%= ParseDateTime(''yyyy-mm-dd'', ''2026-12-09'').ToString() %>');

@@ -685,10 +685,17 @@ significato solo. Non c'è una data come numero reale.
   `ParseDateTime('2026-12-19T18:05:00')`, `ParseInstant('2026-12-19T18:05:00+01:00')`, `ParseDuration('PT90M')`,
   `ParseOffset('+01:00')`. Un testo che non ha quella forma è un errore della pagina (si prende con
   `try … except`). **Non controllano che la data esista**: `ParseDate('2026-02-30')` e `MakeDate(2026, 2, 30)`
-  danno un `TDate` col giorno 30, come in Blaise; il giorno si confronta con `DaysInMonth`.
+  danno un `TDate` col giorno 30, come in Blaise, e ciò che segue il testo non è guardato.
+- **Controllare** (funzioni nostre, Blaise non le ha): `IsDate(testo)`, `IsTime(testo)`, `IsDateTime(testo)`
+  sono vere se il testo è proprio `2026-12-19`, `18:05:00`, `2026-12-19T18:05:00`, senza altro in coda, e la
+  data esiste; `IsValidDate(d)`, `IsValidTime(t)`, `IsValidDateTime(m)` lo dicono di un valore costruito con
+  `MakeDate` o cambiato un campo alla volta. Un campo di un modulo si controlla prima di leggerlo:
+  `if IsDate(Request.Form('nascita')) then Nascita := ParseDate(Request.Form('nascita'))`. Un
+  `<input type="time">` manda `18:05`, senza secondi: si aggiunge `':00'`.
 - **Calcolare:** `DateAddDays(d, n)`, `DateAddMonths`, `DateAddYears`, `DateDiffDays(a, b)` (giorni da `a` a
   `b`), `DurationAdd`, `DurationSubtract`, `DurationNegate`, `IsLeapYear(anno)`, `DaysInMonth(anno, mese)`,
-  `DayOfWeek(d)`.
+  `DayOfWeek(d)`. `DateAddDays` e `DateDiffDays` valgono per gli anni dal 1678 al 2262 (in Blaise passano per un
+  istante, che è un numero di nanosecondi): fuori da lì danno una data sbagliata, senza errore.
 - **Confrontare:** `DateEquals(a, b)`, `DateBefore`, `DateAfter`; per gli istanti `IsAfter`, `IsBefore`,
   `Equals`. Due date non si confrontano con `=` o `<`.
 - **Per chi legge:** `FormatDateTime(formato, valore)` con un `TDate`, un `TTime` o un `TDateTime` (è l'unica
@@ -700,10 +707,11 @@ significato solo. Non c'è una data come numero reale.
   `Application` si conserva il testo (`Data.ToString()`) e si rilegge con `ParseDate`.
 - Un metodo senza argomenti si può scrivere con o senza parentesi (`Data.ToString`, `Data.ToString()`).
 
-Con una base di dati: `DB.Param('giorno', Data)` accetta un `TDate`, un `TTime` o un `TDateTime` (alla base
-arriva il testo ISO: `2026-12-19`, `18:05:00`, `2026-12-19 18:05:00`); `DB.FieldDate('col')`,
-`DB.FieldTime('col')` e `DB.FieldDateTime('col')` leggono una colonna di data o un testo ISO. Di una colonna
-nulla danno un errore: prima si chiede `DB.FieldIsNull('col')`. `DB.FieldFloat` di una data è un errore.
+Con una base di dati: `DB.Param('giorno', Data)` accetta un `TDate`, un `TTime` o un `TDateTime` (su PostgreSQL arriva
+col suo tipo, e nell'SQL non serve `cast`; alle altre basi come testo ISO: `2026-12-19`, `18:05:00`,
+`2026-12-19 18:05:00`); `DB.FieldDate('col')`,
+`DB.FieldTime('col')` e `DB.FieldDateTime('col')` leggono una colonna di data o un testo ISO, di qualsiasi
+anno (`FieldDate` di un'ora e `FieldTime` di una data senza ora sono un errore). Di una colonna nulla danno un errore: prima si chiede `DB.FieldIsNull('col')`. `DB.FieldFloat` di una data è un errore.
 
 ## Funzioni disponibili
 

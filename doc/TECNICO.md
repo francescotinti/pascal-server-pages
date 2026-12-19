@@ -237,10 +237,15 @@ la pagina dipende.
   creato all'avvio, condiviso fra le richieste e mai modificato. Un membro che non è un campo è una funzione
   dell'ospite di nome «tipo.membro» che riceve il record per primo (`CallHost`). Come ogni record si copiano
   all'assegnazione; non si confrontano con `=`, non si scrivono con `Write`, non si conservano in `Session`.
-  `ParseDate` e `MakeDate` non controllano che la data esista (è così in Blaise). Verso una base di dati una
-  data parte come testo ISO; `DB.FieldDate`, `DB.FieldTime` e `DB.FieldDateTime` leggono una colonna di data
-  o un testo ISO, e di una data `DB.FieldFloat` è un errore. Dentro `pspdb` e `basedb` un momento è ancora un
-  numero reale (`AsMoment`), convertito al millesimo.
+  `ParseDate` e `MakeDate` non controllano che la data esista e non guardano che cosa segue il testo (è così in
+  Blaise): i controlli sono funzioni nostre, `IsDate`, `IsTime`, `IsDateTime` su un testo e `IsValidDate`,
+  `IsValidTime`, `IsValidDateTime` su un valore. `DateAddDays` e `DateDiffDays` di Blaise passano per un istante
+  (nanosecondi in 64 bit): fuori dagli anni 1678–2262 danno una data sbagliata senza errore. Verso una base di
+  dati una data parte coi `BindDate`, `BindTime`, `BindDateTime` di `basedb` (PostgreSQL la riceve col suo tipo,
+  le altre come testo ISO); `DB.FieldDate`, `DB.FieldTime` e `DB.FieldDateTime` leggono una colonna di data o un
+  testo ISO a numeri interi (`AsDate`, `AsTime`, `AsDateTime`, `DbParseIsoDateTime`), di qualsiasi anno; di una
+  data `DB.FieldFloat` è un errore. Il numero reale di `AsMoment` serve ancora solo a `DB.Field`, che scrive
+  una data come la scriveva SQLdb (`9-12-26`).
 
 ### Classi nelle pagine
 
@@ -516,7 +521,8 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
   parte e lo dice.
 - **I valori sono sempre parametri** (`PQexecParams`): i `:nome` diventano `$1`, `$2`…, e ogni valore parte
   come testo, intero a 64 bit, reale, intero per un booleano, sconosciuto per un nullo. Perciò per una data
-  si scrive `cast(:d as date)`, per un booleano `:b = 1`.
+  scritta come testo si scrive `cast(:d as date)` (un `TDate`, un `TTime` o un `TDateTime` parte invece col suo
+  tipo, e il cast non serve), per un booleano `:b = 1`.
 - I tipi delle colonne vengono dagli OID: interi, `bigint`, reali, `numeric` (come reale: `166.70` si legge
   `166.7`), booleani (`True`/`False`), date e ore, `timestamptz` riportato all'ora universale. Gli altri
   tipi (uuid, json, intervalli, bytea) arrivano come li scrive PostgreSQL.

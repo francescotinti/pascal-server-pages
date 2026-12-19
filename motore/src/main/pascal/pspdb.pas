@@ -75,6 +75,9 @@ type
     FTexts: TList<String>;
     FIntegers: TList<Int64>;
     FFloats: TList<Float64>;
+    { per una colonna di data o ora: il valore come lo scrive basedb coi tipi di Blaise
+      («2026-12-19», «18:05:00», «2026-12-19 18:05:00»), vuoto se non è una data }
+    FMoments: TList<String>;
     procedure NeedQuery;
     procedure NeedOpen;
     procedure CloseQuery;
@@ -96,9 +99,11 @@ type
     function FieldIsNull(const Name: string): Boolean;
     function FieldInt(const Name: string): Int64;
     function FieldFloat(const Name: string): Float64;
-    { Una colonna di data, ora o data e ora, oppure un testo ISO; What è il nome visto dalla pagina
-      (DB.FieldDate), per i messaggi. Un nullo è un errore: si chiede prima FieldIsNull. }
-    function FieldDateTime(const Name, What: string): TDateTime;
+    { Una colonna di data, ora o data e ora, oppure un testo ISO, coi tipi di Blaise. WantTime: serve
+      l'ora (DB.FieldTime) e la data può mancare; altrimenti serve la data e l'ora, se manca, è
+      mezzanotte. What è il nome visto dalla pagina (DB.FieldDate), per i messaggi. Un nullo è un
+      errore: si chiede prima FieldIsNull. }
+    function FieldMoment(const Name, What: string; WantTime: Boolean): TDateTime;
     function FieldCount: Int;
     { Da 1, come gli altri indici visti dalle pagine. }
     function FieldName(Index: Int): string;
@@ -429,6 +434,7 @@ begin
   FTexts := TList<String>.Create();
   FIntegers := TList<Int64>.Create();
   FFloats := TList<Float64>.Create();
+  FMoments := TList<String>.Create();
 end;
 
 function TPspDbStatement.IsOpen: Boolean;
@@ -525,9 +531,20 @@ begin
   { un'istruzione sbagliata darà il suo errore quando la si esegue }
   if FStatement = nil then
     Exit;
-  if PspDateSqlText(Value, Wanted) then
+  { le date di Blaise: basedb le dà a PostgreSQL col loro tipo, alle altre come testo ISO }
+  if PspIsDateValue(Value) then
   begin
-    FStatement.BindText(Name, Wanted);
+    FStatement.BindDate(Name, PspToDate(Value, 'DB.Param'));
+    Exit;
+  end;
+  if PspIsTimeValue(Value) then
+  begin
+    FStatement.BindTime(Name, PspToTime(Value, 'DB.Param'));
+    Exit;
+  end;
+  if PspIsDateTimeValue(Value) then
+  begin
+    FStatement.BindDateTime(Name, PspToDateTime(Value, 'DB.Param'));
     Exit;
   end;
   case Value.Kind of
@@ -596,6 +613,7 @@ begin
     FTexts.Add('');
     FIntegers.Add(0);
     FFloats.Add(0.0);
+    FMoments.Add('');
   end;
 end;
 
@@ -603,6 +621,9 @@ procedure TPspDbStatement.LoadRow;
 var
   Column: Int;
   Moment: Float64;
+  Day: TDate;
+  Clock: TTime;
+  Whole: TDateTime;
 begin
   for Column := 0 to FNames.Count - 1 do
   begin
@@ -610,6 +631,7 @@ begin
     FTexts.SetItem(Column, '');
     FIntegers.SetItem(Column, 0);
     FFloats.SetItem(Column, 0.0);
+    FMoments.SetItem(Column, '');
     if FNulls[Column] then
       Continue;
     case FKinds[Column] of
@@ -622,6 +644,12 @@ begin
       fkFloat: FFloats.SetItem(Column, FStatement.AsFloat(Column));
       fkDateTime, fkDate, fkTime:
         begin
+          if (FKinds[Column] = fkDate) and FStatement.AsDate(Column, Day) then
+            FMoments.SetItem(Column, DbDateText(Day))
+          else if (FKinds[Column] = fkTime) and FStatement.AsTime(Column, Clock) then
+            FMoments.SetItem(Column, DbTimeText(Clock))
+          else if (FKinds[Column] = fkDateTime) and FStatement.AsDateTime(Column, Whole) then
+            FMoments.SetItem(Column, DbDateTimeText(Whole));
           if FStatement.AsMoment(Column, Moment) then
             FFloats.SetItem(Column, Moment);
         end;
@@ -790,25 +818,29 @@ begin
   end;
 end;
 
-function TPspDbStatement.FieldDateTime(const Name, What: string): TDateTime;
+function TPspDbStatement.FieldMoment(const Name, What: string; WantTime: Boolean): TDateTime;
 var
   Column: Int;
-  Moment: Float64;
+  Written: string;
+  HasDate, HasTime: Boolean;
 begin
   NeedOpen();
   Column := ColumnOf(Name);
   if FNulls[Column] then
     raise Exception.Create(What + ': «' + Name + '» è nullo (si chiede prima con DB.FieldIsNull)');
-  Moment := 0.0;
+  Written := '';
   case FKinds[Column] of
-    fkDateTime, fkDate, fkTime: Moment := FFloats[Column];
-    fkText:
-      if not PspParseIsoMoment(FTexts[Column], Moment) then
-        raise Exception.Create(What + ': il valore di «' + Name + '» non è una data');
+    fkDateTime, fkDate, fkTime: Written := FMoments[Column];
+    fkText: Written := FTexts[Column];
   else
     raise Exception.Create(What + ': «' + Name + '» non è una data');
   end;
-  Result := PspMomentToDateTime(Moment);
+  if not DbParseIsoDateTime(Written, Result, HasDate, HasTime) then
+    raise Exception.Create(What + ': il valore di «' + Name + '» non è una data');
+  if WantTime and not HasTime then
+    raise Exception.Create(What + ': «' + Name + '» è una data senza ora');
+  if not WantTime and not HasDate then
+    raise Exception.Create(What + ': «' + Name + '» è un''ora senza data');
 end;
 
 function TPspDbStatement.FieldCount: Int;
@@ -1009,17 +1041,17 @@ end;
 
 function TPspDbSession.FieldDate(const Name: string): TDate;
 begin
-  Result := FMain.FieldDateTime(Name, 'DB.FieldDate').Date;
+  Result := FMain.FieldMoment(Name, 'DB.FieldDate', False).Date;
 end;
 
 function TPspDbSession.FieldTime(const Name: string): TTime;
 begin
-  Result := FMain.FieldDateTime(Name, 'DB.FieldTime').Time;
+  Result := FMain.FieldMoment(Name, 'DB.FieldTime', True).Time;
 end;
 
 function TPspDbSession.FieldDateTime(const Name: string): TDateTime;
 begin
-  Result := FMain.FieldDateTime(Name, 'DB.FieldDateTime');
+  Result := FMain.FieldMoment(Name, 'DB.FieldDateTime', False);
 end;
 
 function TPspDbSession.FieldFloat(const Name: string): Float64;
