@@ -86,6 +86,9 @@ anche i tre server delle basi di dati.
 - Se cambia `pspbeangen.pas` rifare `motore/src/test/pascal/testbeansgen.pas` e `testactionsgen.pas`; se cambiano
   anche `pspform.pas` o `psptable.pas`, `motore/src/main/pascal/pspstdbeans.pas` (i comandi sono nei test).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
+- Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
+  si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
+  una perdita lo decide l'utente.
 - Dopo `git push`: `gh run watch` sull'ultima esecuzione.
 
 ## Regole che non si rompono
