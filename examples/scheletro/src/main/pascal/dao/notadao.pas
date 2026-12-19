@@ -5,7 +5,7 @@ unit notadao;
 interface
 
 uses
-  SysUtils, pspdao, pspformat, notamodel, paginamodel;
+  SysUtils, DateUtils, pspdao, notamodel, paginamodel;
 
 const
   { il nome della base, come è dato al server con --db=scheletro=… }
@@ -49,11 +49,16 @@ begin
 end;
 
 function TNotaDao.Crea(const Titolo, Testo: string): Int;
+var
+  Adesso: TDateTime;
 begin
   Db().Prepare(BASE, 'insert into note (titolo, testo, creata) values (:titolo, :testo, :creata)');
   Db().ParamText('titolo', Titolo);
   Db().ParamText('testo', Testo);
-  Db().ParamText('creata', PspFormatDateTime('yyyy-mm-dd hh:nn', PspNow()));
+  { le date sono quelle di Blaise (DateUtils): MapRow le rimette nella proprietà TDateTime della nota }
+  Adesso := LocalNow(SystemOffset());
+  Adesso.Time.Nanosecond := 0;
+  Db().ParamDateTime('creata', Adesso);
   Db().Execute();
   Result := Int(Db().LastId(BASE));
 end;

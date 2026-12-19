@@ -20,7 +20,7 @@ unit pspform;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, psputil;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, psputil;
 
 type
   TPspForm = class(TPspBean)
@@ -47,10 +47,13 @@ type
     procedure OneOf(const Field: string; const Allowed: array of string; const Message: string);
     function Valid: Boolean;
     { Mette i valori nelle proprietà published di Target che hanno il nome di un campo (senza
-      badare a maiuscole): testi, interi, booleani («1», «on», «true»). Un intero scritto male
-      diventa un errore del campo, con NumberMessage. La classe di Target dev'essere fra quelle
+      badare a maiuscole): testi, interi, booleani («1», «on», «true»), date e ore (TDate
+      «2026-12-19», TTime «18:05», TDateTime «2026-12-19T18:05»; un campo vuoto è la data zero).
+      Un intero scritto male diventa un errore del campo, con NumberMessage; una data scritta
+      male o che non esiste, con DateMessage. La classe di Target dev'essere fra quelle
       date al generatore. }
-    procedure CopyTo(Target: TPspBean; const NumberMessage: string = 'Scrivi un numero.');
+    procedure CopyTo(Target: TPspBean; const NumberMessage: string = 'Scrivi un numero.';
+      const DateMessage: string = 'Scrivi una data valida.');
   published
     function Value(const Field: string): string;
     function Error(const Field: string): string;
@@ -239,10 +242,13 @@ begin
   Reject(Field, Message);
 end;
 
-procedure TPspForm.CopyTo(Target: TPspBean; const NumberMessage: string);
+procedure TPspForm.CopyTo(Target: TPspBean; const NumberMessage: string; const DateMessage: string);
 var
   Position: Int;
   Number: Int64;
+  Day: TDate;
+  Clock: TTime;
+  Whole: TDateTime;
   Found: TPspBeanProperty;
   Field, Text, Lower: string;
 begin
@@ -269,6 +275,28 @@ begin
     begin
       Lower := LowerCase(Text);
       PspBeanSet(Target, Field, PspBoolean((Text = '1') or (Lower = 'on') or (Lower = 'true')));
+    end
+    { le date di Blaise: un campo vuoto è la data zero, una data che non esiste è un errore del campo }
+    else if Found.Kind = propDate then
+    begin
+      if PspParseDateText(Text, Day) or (Text = '') then
+        PspBeanSet(Target, Field, PspFromDate(Day))
+      else
+        Reject(Field, DateMessage);
+    end
+    else if Found.Kind = propTime then
+    begin
+      if PspParseTimeText(Text, Clock) or (Text = '') then
+        PspBeanSet(Target, Field, PspFromTime(Clock))
+      else
+        Reject(Field, DateMessage);
+    end
+    else if Found.Kind = propDateTime then
+    begin
+      if PspParseDateTimeText(Text, Whole) or (Text = '') then
+        PspBeanSet(Target, Field, PspFromDateTime(Whole))
+      else
+        Reject(Field, DateMessage);
     end;
   end;
 end;

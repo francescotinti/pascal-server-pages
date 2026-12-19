@@ -5,7 +5,7 @@ unit testbeans;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspbean;
 
 type
   TContatore = class;
@@ -61,6 +61,24 @@ type
     property Attivo: Boolean read FAttivo write FAttivo;
     property Grande: Int64 read FGrande write FGrande;
     property Doppio: Int read GetDoppio;
+  end;
+
+  { le date di Blaise: proprietà, parametri e risultati }
+  TScadenza = class(TPspBean)
+  private
+    FGiorno: TDate;
+    FAlle: TTime;
+    FQuando: TDateTime;
+    FVisto: TInstant;
+  published
+    function Domani: TDate;
+    function GiorniA(Altro: TDate): Int;
+    function Insieme(Giorno: TDate; Ora: TTime): TDateTime;
+    function UnOraDopo(Momento: TInstant): TInstant;
+    property Giorno: TDate read FGiorno write FGiorno;
+    property Alle: TTime read FAlle write FAlle;
+    property Quando: TDateTime read FQuando write FQuando;
+    property Visto: TInstant read FVisto write FVisto;
   end;
 
   { condiviso da tutte le pagine }
@@ -142,6 +160,26 @@ end;
 function TPunto.DaSessione(const Chiave: string): string;
 begin
   Result := SessionText(Chiave);
+end;
+
+function TScadenza.Domani: TDate;
+begin
+  Result := DateAddDays(FGiorno, 1);
+end;
+
+function TScadenza.GiorniA(Altro: TDate): Int;
+begin
+  Result := DateDiffDays(FGiorno, Altro);
+end;
+
+function TScadenza.Insieme(Giorno: TDate; Ora: TTime): TDateTime;
+begin
+  Result := MakeDateTime(Giorno, Ora);
+end;
+
+function TScadenza.UnOraDopo(Momento: TInstant): TInstant;
+begin
+  Result := Momento.AddDuration(MakeDurationSeconds(3600));
 end;
 
 function TContatore.Avanti: Int;

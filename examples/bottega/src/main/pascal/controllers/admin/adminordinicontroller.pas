@@ -45,7 +45,7 @@ begin
       Ordine := Trovati[Indice];
       Riga := Tabella.AddRow();
       Tabella.SetCellHtml(Riga, 'codice', '<a href="admin/ordini/' + Html(Ordine.Codice) + '">' + Html(Ordine.Codice) + '</a>');
-      Tabella.SetCell(Riga, 'creato', Ordine.Creato);
+      Tabella.SetCell(Riga, 'creato', DataOra(Ordine.Creato));
       Tabella.SetCell(Riga, 'cliente', Ordine.Destinatario);
       Tabella.SetCell(Riga, 'stato', Ordine.Stato);
       Tabella.SetCell(Riga, 'totale', Euro(Ordine.TotaleCent));

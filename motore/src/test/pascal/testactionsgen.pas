@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, pspscript, pspbean, testcontrollers;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, testcontrollers;
 
 type
   TDatiDiProva_Object = class(TPspBeanObject)
@@ -120,6 +120,97 @@ begin
 end;
 
 type
+  TDateDiProva_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TDateDiProva_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TDateDiProva_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' nascita sveglia quando ') >= 0;
+end;
+
+function TDateDiProva_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TDateDiProva;
+begin
+  Result := PspNone();
+  Target := TDateDiProva(Bean);
+  case Member of
+    'nascita':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TDateDiProva.Nascita');
+        Target.Nascita := PspToDate(Args[0], 'TDateDiProva.Nascita');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TDateDiProva.Nascita');
+        Result := PspFromDate(Target.Nascita);
+      end;
+    'sveglia':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TDateDiProva.Sveglia');
+        Target.Sveglia := PspToTime(Args[0], 'TDateDiProva.Sveglia');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TDateDiProva.Sveglia');
+        Result := PspFromTime(Target.Sveglia);
+      end;
+    'quando':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TDateDiProva.Quando');
+        Target.Quando := PspToDateTime(Args[0], 'TDateDiProva.Quando');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TDateDiProva.Quando');
+        Result := PspFromDateTime(Target.Quando);
+      end;
+  else
+    PspBeanNoMember('TDateDiProva', Member);
+  end;
+end;
+
+function TDateDiProva_Class.TypeName: string;
+begin
+  Result := 'TDateDiProva';
+end;
+
+function TDateDiProva_Class.NewBean: TPspBean;
+begin
+  Result := TDateDiProva.Create();
+end;
+
+function TDateDiProva_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TDateDiProva_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TDateDiProva';
+end;
+
+function TDateDiProva_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Nascita: TDate read write;' + #10
+    + 'property Sveglia: TTime read write;' + #10
+    + 'property Quando: TDateTime read write;' + #10
+    ;
+end;
+
+type
   TCtlAzioni_Actions = class(TPspActionSet)
   public
     function TypeName: string; override;
@@ -140,7 +231,7 @@ end;
 
 function TCtlAzioni_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra prenota ') >= 0);
 end;
 
 procedure TCtlAzioni_Actions.Call(Controller: TPspController; const Action: string);
@@ -161,6 +252,8 @@ begin
       Target.Cerca(PspActionText(Controller, 'Testo'), Int(PspActionInteger(Controller, 'Pagina')), PspActionBoolean(Controller, 'Solo'), PspActionFloat(Controller, 'Prezzo'));
     'registra':
       Target.Registra(Int(PspActionInteger(Controller, 'Id')), TDatiDiProva(PspActionObject(Controller, TDatiDiProva.Create())));
+    'prenota':
+      Target.Prenota(PspActionDate(Controller, 'Giorno'), PspActionTime(Controller, 'Alle'), PspActionDateTime(Controller, 'Entro'), TDateDiProva(PspActionObject(Controller, TDateDiProva.Create())));
   else
     PspBeanNoMember('TCtlAzioni', Action);
   end;
@@ -187,7 +280,7 @@ end;
 
 function TCtlAzioniChiuse_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra prenota ') >= 0);
 end;
 
 procedure TCtlAzioniChiuse_Actions.Call(Controller: TPspController; const Action: string);
@@ -208,6 +301,8 @@ begin
       Target.Cerca(PspActionText(Controller, 'Testo'), Int(PspActionInteger(Controller, 'Pagina')), PspActionBoolean(Controller, 'Solo'), PspActionFloat(Controller, 'Prezzo'));
     'registra':
       Target.Registra(Int(PspActionInteger(Controller, 'Id')), TDatiDiProva(PspActionObject(Controller, TDatiDiProva.Create())));
+    'prenota':
+      Target.Prenota(PspActionDate(Controller, 'Giorno'), PspActionTime(Controller, 'Alle'), PspActionDateTime(Controller, 'Entro'), TDateDiProva(PspActionObject(Controller, TDateDiProva.Create())));
   else
     PspBeanNoMember('TCtlAzioniChiuse', Action);
   end;
@@ -215,6 +310,7 @@ end;
 
 initialization
   PspBeans().Provide(TDatiDiProva_Class.Create());
+  PspBeans().Provide(TDateDiProva_Class.Create());
   PspBeans().ProvideActions(TCtlAzioni_Actions.Create());
   PspBeans().ProvideActions(TCtlAzioniChiuse_Actions.Create());
 

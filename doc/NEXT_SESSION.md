@@ -19,8 +19,9 @@ Da fare dopo il passaggio:
 - Date di Blaise: fatte nelle pagine e in `basedb`, coi controlli nostri (`IsDate`, `IsValidDate`…) e
   `DB.FieldInstant`. Segnalazione all'autore di Blaise **inviata il 2026-12-19**:
   https://github.com/graemeg/blaise/issues/292 (aspettare la risposta; se corregge `ParseDate` e `DateAddDays`,
-  togliere dal manuale i due avvisi). In corso: le date negli oggetti del sito (`pspbean`) e nei DAO della
-  bottega, che usano ancora `PspNow` e `PspFormatDateTime`.
+  togliere dal manuale i due avvisi). Fatte anche negli oggetti del sito (`pspbean`: proprietà,
+  parametri, azioni, `CopyTo`, `MapRow`, JSON) e nei DAO di bottega e scheletro. Da decidere: `TDuration` negli
+  oggetti; se un campo di data vuoto debba restare «data zero» (anno 0) o diventare un valore a parte.
 - Sul ramo `fpc` la CI parte solo per `main`: se si farà una correzione lì, cambiare `branches` nel suo workflow.
 - Da decidere: se `build.sh` deve restare (scarica gli strumenti, esegue il generatore, controlla le librerie dei
   programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.

@@ -68,8 +68,14 @@ mano, e se uno cambia va nel commit insieme alla classe che l'ha fatto cambiare.
 
 | Dove | Tipi |
 |---|---|
-| parametri e risultati dei metodi | interi (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, oggetti di una classe registrata |
+| parametri e risultati dei metodi | interi (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, le date di Blaise (`TDate`, `TTime`, `TDateTime`, `TInstant`), oggetti di una classe registrata |
 | proprietà | gli stessi, meno gli oggetti |
+
+Le date sono i record di `DateUtils`, gli stessi che le pagine hanno (`MANUALE.md`, «Date e ore»): una vista scrive
+`Ordine.Creato.Date.Year`, `Ordine.Creato.ToString()`, `FormatDateTime('dd/mm/yyyy', Nota.Creata)`, e assegna
+`Scadenza.Giorno := MakeDate(2026, 12, 19)`. Un campo solo non si assegna attraverso l'oggetto
+(`Scadenza.Giorno.Day := 1` è un errore): si prende la data in una variabile, la si cambia e la si riassegna.
+`TDuration` non è fra i tipi ammessi.
 
 - Parametri per valore e `const`; `var` e `out` sono rifiutati dal generatore, e così i valori predefiniti.
 - Niente overload, array o tipi generici come parametri; niente proprietà con indice (usa un metodo:
@@ -265,7 +271,8 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
 |---|---|
 | Dove si cerca | nell'indirizzo, se il modello ha quel nome fra graffe; altrimenti nel modulo; altrimenti dopo il `?` |
 | Nome del campo | il nome del parametro, **senza distinguere maiuscole e minuscole** come in Pascal: `PrezzoCent` legge `prezzocent`, `PrezzoCent`, `PREZZOCENT` (il primo che c'è). Un campo col trattino non può essere un nome Pascal: si legge con `Form` |
-| Tipi | interi (`Int`, `Int64`…), `Boolean`, `string`, `Float64`, oppure una classe che deriva da `TPspRequestData` (più sotto); niente `var`, `out`, valori predefiniti |
+| Tipi | interi (`Int`, `Int64`…), `Boolean`, `string`, `Float64`, `TDate`, `TTime`, `TDateTime`, oppure una classe che deriva da `TPspRequestData` (più sotto); niente `var`, `out`, valori predefiniti |
+| Date e ore | `TDate` da `2026-12-19`; `TTime` da `18:05` o `18:05:00` (ciò che manda un `<input type="time">`); `TDateTime` da `2026-12-19T18:05`, anche coi secondi o con lo spazio al posto della `T` (`datetime-local`). Una data che non esiste (30 febbraio) è un 400 come un intero scritto male. Vuota o mancante è la **data zero** (anno 0): si riconosce con `Giorno.Year = 0` |
 | Manca o è vuoto | `0`, `False`, `''`: una casella non spuntata è `False`. **Nessun errore** (in Spring un `@RequestParam` che manca lo è): un campo obbligatorio si controlla nell'azione o con `TPspForm.Required` |
 | Interi | cifre, con un meno davanti, al più 18 |
 | Reali | col punto o con la virgola |
@@ -292,7 +299,7 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
 
 | | |
 |---|---|
-| Che cosa si riempie | ogni proprietà `published` **scrivibile** di tipo testo, intero, `Boolean` o reale; le altre non si toccano |
+| Che cosa si riempie | ogni proprietà `published` **scrivibile** di tipo testo, intero, `Boolean`, reale, `TDate`, `TTime` o `TDateTime`; le altre non si toccano |
 | Da quale campo | quello col nome della proprietà, cercato come gli altri argomenti (indirizzo, modulo, query; maiuscole e minuscole non contano). Il nome del parametro (`Dati`) non conta |
 | Manca o è vuoto | la proprietà resta **come l'ha lasciata il costruttore** (per una casella da spuntare il valore di partenza dev'essere `False`: una casella non spuntata non manda nulla) |
 | Non ha la forma del tipo | come sopra: `BadRequest`, l'azione non gira. Gli interi stanno in 32 bit |
@@ -474,7 +481,7 @@ Regole:
 |---|---|
 | `Bind(campi)`, `SetValue`, `LoadFromSession(campi, prefisso)`, `SaveToSession(prefisso)` | i valori |
 | `Required`, `MaxLength`, `Email`, `Digits(campo, quante)`, `Letters(campo, quante)`, `OneOf(campo, ammessi)`, `Reject` | i controlli: ognuno con il suo messaggio; un campo tiene il primo errore; quelli sul formato lasciano passare il vuoto |
-| `Valid`, `CopyTo(Oggetto)` | esito; valori nelle proprietà (testi, interi, booleani: un intero scritto male è un errore del campo) |
+| `Valid`, `CopyTo(Oggetto)` | esito; valori nelle proprietà (testi, interi, booleani, `TDate`, `TTime`, `TDateTime`: un intero scritto male è un errore del campo; lo è anche una data scritta male o che non esiste, col messaggio del terzo argomento, `CopyTo(Oggetto, 'Scrivi un numero.', 'Scrivi una data valida.')`; un campo di data vuoto dà la data zero, anno 0) |
 | nelle viste: `Modulo.Value('nome')`, `Modulo.Error('nome')`, `Modulo.ErrorCount` | per rimostrare il modulo |
 
 ### Tabelle: `TPspTable` (unità `psptable`)
@@ -505,7 +512,7 @@ e ottiene `<table>` con intestazioni che ordinano e collegamenti alle pagine.
 
 | Nel DAO | Che cosa fa |
 |---|---|
-| `MapRow(Oggetto)` | la riga corrente nelle proprietà published che hanno il nome delle colonne (`peso_g` → `PesoG`); colonne senza proprietà e valori NULL si saltano. Per i nomi diversi basta un `as` nella query. La classe dell'oggetto dev'essere fra quelle date al generatore |
+| `MapRow(Oggetto)` | la riga corrente nelle proprietà published che hanno il nome delle colonne (`peso_g` → `PesoG`); colonne senza proprietà e valori NULL si saltano. Una proprietà `TDate`, `TTime`, `TDateTime` o `TInstant` prende la colonna con `FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant` (una colonna di data o un testo ISO; un testo che non è una data è un errore). Per i nomi diversi basta un `as` nella query. La classe dell'oggetto dev'essere fra quelle date al generatore |
 | `InTransaction(Base, @Metodo)` | apre la transazione, esegue il metodo (senza parametri: ciò che gli serve sta nei campi del DAO), conferma; a un'eccezione annulla e la rilancia |
 | `Guarded(@Metodo)` | esegue senza transazione, con la stessa traduzione degli errori |
 | `EPspDataError`, `EPspDuplicateKey` | gli errori della base escono da `InTransaction` e `Guarded` con questa forma, qualunque sia il motore; il secondo per un'unicità violata |

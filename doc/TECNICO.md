@@ -244,7 +244,9 @@ la pagina dipende.
   dati una data parte coi `BindDate`, `BindTime`, `BindDateTime` di `basedb` (PostgreSQL la riceve col suo tipo,
   le altre come testo ISO); `DB.FieldDate`, `DB.FieldTime` e `DB.FieldDateTime` leggono una colonna di data o un
   testo ISO a numeri interi (`AsDate`, `AsTime`, `AsDateTime`, `DbParseIsoDateTime`), di qualsiasi anno; di una
-  data `DB.FieldFloat` è un errore. Un `TInstant` parte con `BindInstant` (ora universale; `timestamptz` su
+  data `DB.FieldFloat` è un errore. Negli oggetti del sito (`pspbean`) `TDate`, `TTime`, `TDateTime` e `TInstant`
+  sono tipi ammessi per proprietà, parametri e risultati; `CopyTo`, gli argomenti delle azioni, `MapRow` e `PspJsonOf`
+  (testo ISO) li conoscono (`doc/OGGETTI.md`). Un `TInstant` parte con `BindInstant` (ora universale; `timestamptz` su
   PostgreSQL) e si rilegge con `DB.FieldInstant` (`AsInstant`), solo per gli anni 1678–2261. Il numero reale di `AsMoment` serve ancora solo a `DB.Field`, che scrive
   una data come la scriveva SQLdb (`9-12-26`).
 

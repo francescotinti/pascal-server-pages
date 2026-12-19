@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, pspscript, pspbean, testbeans;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, testbeans;
 
 type
   TConNome_Object = class(TPspBeanObject)
@@ -398,6 +398,137 @@ begin
 end;
 
 type
+  TScadenza_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TScadenza_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TScadenza_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' domani giornia insieme unoradopo giorno alle quando visto ') >= 0;
+end;
+
+function TScadenza_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TScadenza;
+begin
+  Result := PspNone();
+  Target := TScadenza(Bean);
+  case Member of
+    'domani':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TScadenza.Domani');
+        PspBeanNeedCount(Args, 0, 'TScadenza.Domani');
+        Result := PspFromDate(Target.Domani());
+      end;
+    'giornia':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TScadenza.GiorniA');
+        PspBeanNeedCount(Args, 1, 'TScadenza.GiorniA');
+        Result := PspInteger(Int64(Target.GiorniA(PspToDate(Args[0], 'TScadenza.GiorniA'))));
+      end;
+    'insieme':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TScadenza.Insieme');
+        PspBeanNeedCount(Args, 2, 'TScadenza.Insieme');
+        Result := PspFromDateTime(Target.Insieme(PspToDate(Args[0], 'TScadenza.Insieme'), PspToTime(Args[1], 'TScadenza.Insieme')));
+      end;
+    'unoradopo':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TScadenza.UnOraDopo');
+        PspBeanNeedCount(Args, 1, 'TScadenza.UnOraDopo');
+        Result := PspFromInstant(Target.UnOraDopo(PspToInstant(Args[0], 'TScadenza.UnOraDopo')));
+      end;
+    'giorno':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TScadenza.Giorno');
+        Target.Giorno := PspToDate(Args[0], 'TScadenza.Giorno');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TScadenza.Giorno');
+        Result := PspFromDate(Target.Giorno);
+      end;
+    'alle':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TScadenza.Alle');
+        Target.Alle := PspToTime(Args[0], 'TScadenza.Alle');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TScadenza.Alle');
+        Result := PspFromTime(Target.Alle);
+      end;
+    'quando':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TScadenza.Quando');
+        Target.Quando := PspToDateTime(Args[0], 'TScadenza.Quando');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TScadenza.Quando');
+        Result := PspFromDateTime(Target.Quando);
+      end;
+    'visto':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TScadenza.Visto');
+        Target.Visto := PspToInstant(Args[0], 'TScadenza.Visto');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TScadenza.Visto');
+        Result := PspFromInstant(Target.Visto);
+      end;
+  else
+    PspBeanNoMember('TScadenza', Member);
+  end;
+end;
+
+function TScadenza_Class.TypeName: string;
+begin
+  Result := 'TScadenza';
+end;
+
+function TScadenza_Class.NewBean: TPspBean;
+begin
+  Result := TScadenza.Create();
+end;
+
+function TScadenza_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TScadenza_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TScadenza';
+end;
+
+function TScadenza_Class.Declarations: string;
+begin
+  Result := ''
+    + 'function Domani: TDate;' + #10
+    + 'function GiorniA(Altro: TDate): Int;' + #10
+    + 'function Insieme(Giorno: TDate; Ora: TTime): TDateTime;' + #10
+    + 'function UnOraDopo(Momento: TInstant): TInstant;' + #10
+    + 'property Giorno: TDate read write;' + #10
+    + 'property Alle: TTime read write;' + #10
+    + 'property Quando: TDateTime read write;' + #10
+    + 'property Visto: TInstant read write;' + #10
+    ;
+end;
+
+type
   TContatore_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -477,6 +608,7 @@ initialization
   PspBeans().Provide(TConNome_Class.Create());
   PspBeans().Provide(TPunto_Class.Create());
   PspBeans().Provide(TArticolo_Class.Create());
+  PspBeans().Provide(TScadenza_Class.Create());
   PspBeans().Provide(TContatore_Class.Create());
 
 end.

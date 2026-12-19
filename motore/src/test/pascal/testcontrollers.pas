@@ -6,7 +6,7 @@ unit testcontrollers;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, testbeans;
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, DateUtils, testbeans;
 
 type
   EGestita = class(Exception);
@@ -43,6 +43,7 @@ type
     procedure Tabella;
     procedure Modulo;
     procedure Dati;
+    procedure Date;
   public
     procedure Handle; override;
   end;
@@ -70,6 +71,7 @@ type
     procedure Prepara;
     function Inserisci(const Nome: string; PrezzoCent: Int): Int;
     function Leggi(Id: Int; Articolo: TArticolo): Int;
+    function LeggiDate(Scadenza: TScadenza): Int;
     function Conta: Int;
     procedure DueInsieme(const Primo, Secondo: string);
     procedure UnoPoiErrore(const Nome: string);
@@ -94,6 +96,18 @@ type
     property Ruolo: string read FRuolo;
   end;
 
+  { le date in un oggetto riempito dalla richiesta }
+  TDateDiProva = class(TPspRequestData)
+  private
+    FNascita: TDate;
+    FSveglia: TTime;
+    FQuando: TDateTime;
+  published
+    property Nascita: TDate read FNascita write FNascita;
+    property Sveglia: TTime read FSveglia write FSveglia;
+    property Quando: TDateTime read FQuando write FQuando;
+  end;
+
   { azioni: più metodi published in una classe, legati agli indirizzi con AddAction }
   TCtlAzioni = class(TPspController)
   published
@@ -104,6 +118,7 @@ type
     procedure Togli(Id: Int);
     procedure Cerca(const Testo: string; Pagina: Int; Solo: Boolean; Prezzo: Float64);
     procedure Registra(Id: Int; Dati: TDatiDiProva);
+    procedure Prenota(Giorno: TDate; Alle: TTime; Entro: TDateTime; Dati: TDateDiProva);
   end;
 
   { un controllo prima di ogni azione, come il ruolo in un'area riservata; e una risposta sua a
@@ -381,6 +396,23 @@ begin
     + Maiuscolo(Articolo.Attivo) + ' ' + IntToStr(Articolo.Grande) + ' ' + IntToStr(Articolo.Doppio) + #10);
 end;
 
+{ Le date di Blaise in un modello: dal modulo (CopyTo), dalla base di dati (MapRow), in JSON. }
+procedure TCtlAiuti.Date;
+var
+  Scheda: TPspForm;
+  Scadenza: TScadenza;
+  Archivio: TDaoProva;
+begin
+  Scheda := TPspForm(Bean('ModuloDiProva'));
+  Scheda.Bind(['giorno', 'alle', 'quando']);
+  Scadenza := TScadenza.Create();
+  Scheda.CopyTo(Scadenza, 'numero no', 'data no');
+  Write(IntToStr(Scheda.ErrorCount) + ' ' + Scheda.Error('giorno') + '|' + Scheda.Error('alle') + '|' + Scheda.Error('quando')
+    + ' ' + PspJsonOf(Scadenza) + #10);
+  Archivio := TDaoProva.Create(Db());
+  Write('riga: ' + IntToStr(Archivio.LeggiDate(Scadenza)) + ' ' + PspJsonOf(Scadenza));
+end;
+
 procedure TCtlAiuti.Dati;
 var
   Archivio: TDaoProva;
@@ -447,6 +479,8 @@ begin
     Modulo()
   else if Azione = 'dati' then
     Dati()
+  else if Azione = 'date' then
+    Date()
   else if Azione = 'json' then
   begin
     Risposta := TPspJsonObject.Create();
@@ -544,6 +578,16 @@ begin
   Result := MapRow(Articolo);
 end;
 
+function TDaoProva.LeggiDate(Scadenza: TScadenza): Int;
+begin
+  Db().Prepare(BASE, 'select :giorno as giorno, :alle as alle, :quando as quando, :visto as visto, null as altro');
+  Db().ParamDate('giorno', MakeDate(2024, 2, 29));
+  Db().ParamTime('alle', MakeTime(6, 45, 0));
+  Db().ParamDateTime('quando', MakeDateTime(MakeDate(1800, 6, 15), MakeTime(23, 59, 58)));
+  Db().ParamInstant('visto', MakeInstantUnix(86400));
+  Result := MapRow(Scadenza);
+end;
+
 function TDaoProva.Conta: Int;
 begin
   Db().Prepare(BASE, 'select count(*) as quante from articoli');
@@ -602,6 +646,12 @@ begin
     Attivo := 'si';
   Write(IntToStr(Id) + '|' + Dati.Nome + '|' + IntToStr(Dati.Quanti) + '|' + Attivo + '|'
     + PspFloatText(Dati.Prezzo) + '|' + Dati.Ruolo);
+end;
+
+procedure TCtlAzioni.Prenota(Giorno: TDate; Alle: TTime; Entro: TDateTime; Dati: TDateDiProva);
+begin
+  Write(Giorno.ToString() + '|' + Alle.ToString() + '|' + Entro.ToString() + '|' + Dati.Nascita.ToString() + '|'
+    + Dati.Sveglia.ToString() + '|' + Dati.Quando.ToString());
 end;
 
 procedure TCtlAzioni.Elenco;
@@ -732,6 +782,8 @@ begin
   PspBeans().AddAction('GET', '/cerca/{testo}', 'TCtlAzioni', 'Cerca');
   PspBeans().AddAction('GET', '/registra/{id}', 'TCtlAzioni', 'Registra');
   PspBeans().AddAction('GET', '/registra/{id}/{nome}', 'TCtlAzioni', 'Registra');
+  PspBeans().AddAction('GET', '/prenota', 'TCtlAzioni', 'Prenota');
+  PspBeans().AddAction('GET', '/prenota/{giorno}', 'TCtlAzioni', 'Prenota');
   { dopo un modello con azioni: non lo scavalca, nemmeno per un metodo che quello non ha }
   PspBeans().AddController('/azioni/{resto}', TCtlTutto);
 end;

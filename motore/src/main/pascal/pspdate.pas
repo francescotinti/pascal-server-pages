@@ -38,6 +38,12 @@ function PspToDateTime(const Value: TPspValue; const What: string): TDateTime;
 function PspToInstant(const Value: TPspValue; const What: string): TInstant;
 { FormatDateTime delle pagine: Value è un TDate, un TTime o un TDateTime. }
 function PspDateFormat(const Format: string; const Value: TPspValue): string;
+{ Un testo arrivato da fuori (un campo di un modulo, un indirizzo): vero se è una data che esiste, scritta
+  «2026-12-19»; un'ora «18:05:00» o «18:05» (così la manda un <input type="time">); una data e ora
+  «2026-12-19T18:05:00», anche con lo spazio al posto della T e senza i secondi (datetime-local). }
+function PspParseDateText(const Text: string; out Value: TDate): Boolean;
+function PspParseTimeText(const Text: string; out Value: TTime): Boolean;
+function PspParseDateTimeText(const Text: string; out Value: TDateTime): Boolean;
 
 implementation
 
@@ -435,6 +441,42 @@ begin
     on E: EDateTimeError do
       Result := False;
   end;
+end;
+
+function PspParseDateText(const Text: string; out Value: TDate): Boolean;
+begin
+  Value := MakeDate(0, 0, 0);
+  Result := ValidText(Text, 1);
+  if Result then
+    Value := ParseDate(Text);
+end;
+
+function PspParseTimeText(const Text: string; out Value: TTime): Boolean;
+var
+  Whole: string;
+begin
+  Value := MakeTime(0, 0, 0);
+  Whole := Text;
+  if Length(Whole) = 5 then
+    Whole := Whole + ':00';
+  Result := ValidText(Whole, 2);
+  if Result then
+    Value := ParseTime(Whole);
+end;
+
+function PspParseDateTimeText(const Text: string; out Value: TDateTime): Boolean;
+var
+  Whole: string;
+begin
+  Value := MakeDateTime(MakeDate(0, 0, 0), MakeTime(0, 0, 0));
+  Whole := Text;
+  if (Length(Whole) >= 16) and (Whole[10] = 32) then
+    Whole := Copy(Whole, 0, 10) + 'T' + Copy(Whole, 11, Length(Whole) - 11);
+  if Length(Whole) = 16 then
+    Whole := Whole + ':00';
+  Result := ValidText(Whole, 3);
+  if Result then
+    Value := ParseDateTime(Whole);
 end;
 
 { ---------- le funzioni ---------- }

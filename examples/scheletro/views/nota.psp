@@ -1,6 +1,6 @@
 <!--#include file="parti/testa.inc"-->
 <h1><%= Html(Nota.Titolo) %></h1>
-<p class="nota">Scritto il <%= Html(Nota.Creata) %></p>
+<p class="nota">Scritto il <%= FormatDateTime('yyyy-mm-dd hh:nn', Nota.Creata) %></p>
 <p class="testo"><%= Html(Nota.Testo) %></p>
 <form method="post" action="nota/<%= Nota.Id %>">
   <% CampoToken; %>

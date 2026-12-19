@@ -4,7 +4,7 @@ unit utentedao;
 interface
 
 uses
-  SysUtils, Generics.Collections, pspformat, basedao, utentemodel;
+  SysUtils, Generics.Collections, DateUtils, basedao, utentemodel;
 
 type
   TUtenteDao = class(TBaseDao)
@@ -40,11 +40,6 @@ uses
 const
   COLONNE = 'id, nome, impronta, ruolo, attivo, creato, ultimo_accesso, email, versione';
 
-function Adesso: string;
-begin
-  Result := PspFormatDateTime('yyyy-mm-dd hh:nn', PspNow());
-end;
-
 procedure TUtenteDao.LeggiRiga(Utente: TUtente);
 begin
   Utente.Id := Int(Db().FieldInt('id'));
@@ -52,8 +47,8 @@ begin
   Utente.Impronta := Db().Field('impronta');
   Utente.Ruolo := Db().Field('ruolo');
   Utente.Attivo := Int(Db().FieldInt('attivo')) = 1;
-  Utente.Creato := Db().Field('creato');
-  Utente.UltimoAccesso := Db().Field('ultimo_accesso');
+  Utente.Creato := MomentoDi('creato');
+  Utente.UltimoAccesso := MomentoDi('ultimo_accesso');
   Utente.Email := Db().Field('email');
   Utente.Versione := Int(Db().FieldInt('versione'));
 end;
@@ -149,7 +144,7 @@ begin
   Db().ParamText('n', FNuovoNome);
   Db().ParamText('i', FNuovaImpronta);
   Db().ParamText('r', FNuovoRuolo);
-  Db().ParamText('c', Adesso());
+  Db().ParamDateTime('c', Adesso());
   Db().Execute();
 end;
 
@@ -182,7 +177,7 @@ end;
 procedure TUtenteDao.SegnaAccesso(Id: Int);
 begin
   Db().Prepare(BASE, 'update utenti set ultimo_accesso = :t where id = :id');
-  Db().ParamText('t', Adesso());
+  Db().ParamDateTime('t', Adesso());
   Db().ParamInteger('id', Id);
   Db().Execute();
 end;

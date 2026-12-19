@@ -5,13 +5,15 @@ unit utentemodel;
 interface
 
 uses
-  pspbean;
+  DateUtils, pspbean;
 
 type
   TUtente = class(TPspBean)
   private
     FId, FVersione: Int;
-    FNome, FRuolo, FCreato, FUltimoAccesso, FImpronta, FEmail: string;
+    FNome, FRuolo, FImpronta, FEmail: string;
+    { la data zero (anno 0) se non c'è: chi non è mai entrato }
+    FCreato, FUltimoAccesso: TDateTime;
     FAttivo, FPermesso: Boolean;
   public
     procedure Svuota;
@@ -20,8 +22,8 @@ type
     property Attivo: Boolean read FAttivo write FAttivo;
     { vero se il suo ruolo ammette l'indirizzo di questa richiesta: lo decide la guardia }
     property Permesso: Boolean read FPermesso write FPermesso;
-    property Creato: string read FCreato write FCreato;
-    property UltimoAccesso: string read FUltimoAccesso write FUltimoAccesso;
+    property Creato: TDateTime read FCreato write FCreato;
+    property UltimoAccesso: TDateTime read FUltimoAccesso write FUltimoAccesso;
     { cresce a ogni cambio di parola: una sessione aperta con un numero diverso non vale più }
     property Versione: Int read FVersione write FVersione;
   published

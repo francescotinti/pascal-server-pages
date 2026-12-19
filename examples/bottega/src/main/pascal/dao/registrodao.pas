@@ -5,7 +5,7 @@ unit registrodao;
 interface
 
 uses
-  SysUtils, pspformat, basedao;
+  SysUtils, DateUtils, basedao;
 
 const
   RIGHE_TENUTE = 20000;
@@ -33,7 +33,7 @@ var
 begin
   Db().Prepare(BASE, 'insert into registro (quando, utente_id, utente_nome, azione, oggetto, dettaglio, indirizzo) ' +
     'values (:q, :u, :n, :a, :o, :d, :i)');
-  Db().ParamText('q', PspFormatDateTime('yyyy-mm-dd hh:nn:ss', PspNow()));
+  Db().ParamDateTime('q', Adesso());
   Db().ParamInteger('u', UtenteId);
   { ciò che arriva da fuori (un nome tentato) non deve poter riempire la base }
   Db().ParamText('n', Copy(UtenteNome, 0, 40));

@@ -5,7 +5,7 @@
   i membri che le pagine vedono, con il controllo di numero e tipo degli argomenti.
 
   Che cosa le pagine vedono: metodi e proprietà published, compresi quelli ereditati da un'altra
-  classe del sito. Tipi ammessi: interi, Boolean, string, Double (Float64) e, per parametri e
+  classe del sito. Tipi ammessi: interi, Boolean, string, Double (Float64), le date di Blaise (TDate, TTime, TDateTime, TInstant) e, per parametri e
   risultati dei metodi, le classi del sito. Ciò che non si può collegare (un tipo non ammesso, un
   parametro var o out, due metodi con lo stesso nome) è un errore qui, cioè compilando il sito, con
   file, classe e membro: nella versione per Free Pascal lo stesso errore arriva all'avvio.
@@ -49,7 +49,8 @@ type
     Written: string;
   end;
 
-  TValueKind = (tipoNessuno, tipoIntero, tipoBooleano, tipoTesto, tipoReale, tipoOggetto);
+  TValueKind = (tipoNessuno, tipoIntero, tipoBooleano, tipoTesto, tipoReale, tipoData, tipoOra, tipoDataOra,
+    tipoIstante, tipoOggetto);
 
   TParam = class
   public
@@ -612,10 +613,32 @@ begin
     Exit(tipoTesto);
   if (Lower = ' double ') or (Lower = ' float64 ') then
     Exit(tipoReale);
+  { le date di Blaise (DateUtils) }
+  if Lower = ' tdate ' then
+    Exit(tipoData);
+  if Lower = ' ttime ' then
+    Exit(tipoOra);
+  if Lower = ' tdatetime ' then
+    Exit(tipoDataOra);
+  if Lower = ' tinstant ' then
+    Exit(tipoIstante);
   Found := FindClass(Classes, TypeName);
   if (Found <> nil) and Found.IsBean then
     Exit(tipoOggetto);
   Result := tipoNessuno;
+end;
+
+{ La parola che distingue le funzioni di pspdate e di pspbean per una data: PspToDate, PspActionTime… }
+function DateWord(Kind: TValueKind): string;
+begin
+  case Kind of
+    tipoData: Result := 'Date';
+    tipoOra: Result := 'Time';
+    tipoDataOra: Result := 'DateTime';
+    tipoIstante: Result := 'Instant';
+  else
+    Result := '';
+  end;
 end;
 
 { I membri che le pagine vedono: quelli della classe e, sotto, quelli ereditati che lei non ridefinisce. }
@@ -659,14 +682,14 @@ begin
       Member.Params[ParamIndex].Kind := KindOfType(Classes, Member.Params[ParamIndex].TypeName);
       if Member.Params[ParamIndex].Kind = tipoNessuno then
         raise EGenerate.Create(Where + 'il tipo «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
-          + Member.Params[ParamIndex].Name + '» non è ammesso (interi, Boolean, string, Double, classi del sito)');
+          + Member.Params[ParamIndex].Name + '» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, classi del sito)');
     end;
     if Member.Kind <> mkProcedure then
     begin
       Member.ValueKind := KindOfType(Classes, Member.TypeName);
       if Member.ValueKind = tipoNessuno then
         raise EGenerate.Create(Where + 'il tipo «' + Member.TypeName + '» non è ammesso (interi, Boolean, string, Double'
-          + ', classi del sito)');
+          + ', TDate, TTime, TDateTime, TInstant, classi del sito)');
       if (Member.Kind = mkProperty) and (Member.ValueKind = tipoOggetto) then
         raise EGenerate.Create(Where + 'una proprietà non può essere un oggetto: usa un metodo');
     end;
@@ -684,6 +707,8 @@ begin
     tipoBooleano: Result := 'PspBeanBoolean' + Tail;
     tipoTesto: Result := 'PspBeanText' + Tail;
     tipoReale: Result := 'PspBeanFloat' + Tail;
+    tipoData, tipoOra, tipoDataOra, tipoIstante:
+      Result := 'PspTo' + DateWord(Param.Kind) + '(Args[' + IntToStr(Index) + '], ' + What + ')';
   else
     Result := Param.TypeName + '(PspBeanInstance(Args, ' + IntToStr(Index) + ', ''' + Param.TypeName + ''', ' + What + '))';
   end;
@@ -697,6 +722,7 @@ begin
     tipoBooleano: Result := 'PspBoolean(' + Expression + ')';
     tipoTesto: Result := 'PspText(' + Expression + ')';
     tipoReale: Result := 'PspFloat(' + Expression + ')';
+    tipoData, tipoOra, tipoDataOra, tipoIstante: Result := 'PspFrom' + DateWord(Kind) + '(' + Expression + ')';
   else
     Result := 'PspBeanResult(Bean, ' + Expression + ', ''' + TypeName + ''')';
   end;
@@ -875,8 +901,11 @@ begin
       Member.Params[ParamIndex].Kind := KindOfType(Classes, Member.Params[ParamIndex].TypeName);
       if Member.Params[ParamIndex].Kind = tipoNessuno then
         raise EGenerate.Create(Where + 'il tipo «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
-          + Member.Params[ParamIndex].Name + '» non è ammesso in un''azione (interi, Boolean, string, Float64, '
+          + Member.Params[ParamIndex].Name + '» non è ammesso in un''azione (interi, Boolean, string, Float64, TDate, TTime, TDateTime, '
           + 'oppure una classe che deriva da TPspRequestData, descritta al generatore)');
+      if Member.Params[ParamIndex].Kind = tipoIstante then
+        raise EGenerate.Create(Where + 'il parametro «' + Member.Params[ParamIndex].Name + '» è un TInstant: una richiesta '
+          + 'porta date e ore scritte (TDate, TTime, TDateTime), non un punto nel tempo');
       { una classe arriva intera, con ogni proprietà scrivibile riempita dalla richiesta: dev'essere
         nata per questo, non il modello che si salva nella base di dati }
       if (Member.Params[ParamIndex].Kind = tipoOggetto)
@@ -899,6 +928,7 @@ begin
     tipoIntero: Result := Param.TypeName + '(PspActionInteger' + Tail + ')';
     tipoBooleano: Result := 'PspActionBoolean' + Tail;
     tipoReale: Result := 'PspActionFloat' + Tail;
+    tipoData, tipoOra, tipoDataOra: Result := 'PspAction' + DateWord(Param.Kind) + Tail;
     tipoOggetto: Result := Param.TypeName + '(PspActionObject(Controller, ' + Param.TypeName + '.Create()))';
   else
     Result := 'PspActionText' + Tail;
@@ -1055,7 +1085,7 @@ begin
       + 'interface' + LineEnd + LineEnd
       + 'implementation' + LineEnd + LineEnd
       + 'uses' + LineEnd
-      + '  SysUtils, Generics.Collections, pspscript, pspbean' + Uses_ + ';' + LineEnd + LineEnd
+      + '  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean' + Uses_ + ';' + LineEnd + LineEnd
       + Body
       + 'initialization' + LineEnd
       + Setup + LineEnd

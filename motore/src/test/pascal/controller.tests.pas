@@ -371,6 +371,16 @@ begin
   AssertEquals('Richiesta non valida: il parametro «Quanti» non è un numero intero.', Get('/registra/7', 'quanti=3000000000'));
   AssertEquals('Richiesta non valida: il parametro «Attivo» non è un sì o un no.', Get('/registra/7', 'attivo=forse'));
   AssertEquals(400, FResponse.StatusCode);
+  { le date di Blaise: una data, un'ora (anche senza secondi), una data con l'ora; anche dentro un oggetto }
+  AssertEquals('2026-12-19|18:05:00|2027-01-01T08:30:00|1970-02-28|06:45:10|2026-12-19T18:05:00',
+    Get('/prenota', 'giorno=2026-12-19&alle=18:05&entro=2027-01-01T08:30&nascita=1970-02-28&sveglia=06:45:10&quando=2026-12-19+18:05'));
+  AssertEquals('2024-02-29|00:00:00|0000-00-00T00:00:00|0000-00-00|00:00:00|0000-00-00T00:00:00', Get('/prenota/2024-02-29', 'giorno=2020-01-01'));
+  AssertEquals('Richiesta non valida: il parametro «Giorno» non è una data (AAAA-MM-GG).', Get('/prenota/2026-02-30', ''));
+  AssertEquals(400, FResponse.StatusCode);
+  AssertEquals('Richiesta non valida: il parametro «Giorno» non è una data (AAAA-MM-GG).', Get('/prenota', 'giorno=19/12/2026'));
+  AssertEquals('Richiesta non valida: il parametro «Alle» non è un''ora (HH:MM).', Get('/prenota', 'alle=25:00'));
+  AssertEquals('Richiesta non valida: il parametro «Entro» non è una data con l''ora (AAAA-MM-GGTHH:MM).', Get('/prenota', 'entro=2026-12-19'));
+  AssertEquals('Richiesta non valida: il parametro «Nascita» non è una data (AAAA-MM-GG).', Get('/prenota', 'nascita=2026-13-01'));
   { il controller può rispondere a modo suo }
   AssertEquals('no: il parametro «Id» non è un numero intero', Get('/chiuse/x', 'chiave=si'));
   AssertEquals(422, FResponse.StatusCode);
@@ -463,9 +473,13 @@ begin
   Sources.Add(Source);
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertEquals('sbagliato.pas: TCtlSbagliato.Quanti: nella sezione published di un controller stanno solo le azioni, che sono procedure', Problem);
-  Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Id: Int; Quando: TDateTime); end; implementation end.';
+  Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Id: Int; Quanto: Currency); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
-  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «TDateTime» del parametro «Quando» non è ammesso in un''azione (interi, Boolean, string, Float64, oppure una classe che deriva da TPspRequestData, descritta al generatore)', Problem);
+  AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «Currency» del parametro «Quanto» non è ammesso in un''azione (interi, Boolean, string, Float64, TDate, TTime, TDateTime, oppure una classe che deriva da TPspRequestData, descritta al generatore)', Problem);
+  { una richiesta porta date e ore scritte, non un punto nel tempo }
+  Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Quando: TInstant); end; implementation end.';
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertTrue(Problem, Pos('il parametro «Quando» è un TInstant', Problem) >= 0);
   { il modello che si salva nella base non può fare da argomento: solo una classe nata per il modulo }
   Source.Text := 'unit sbagliato; interface type TUtenteVero = class(TPspBean) end; TCtlSbagliato = class(TPspController) published procedure Salva(Dati: TUtenteVero); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
@@ -769,6 +783,13 @@ begin
     + 'conta: 4' + #10, Get('/aiuti/dati', ''));
   AssertEquals('{"testo":"a\"b\\c/d\te\nf\u0001g è €","ok":true,"niente":null,"reale":0.1,'
     + '"valori":[1,"due",2.5,false,null,{}],"oggetto":null}', Get('/aiuti/jsontutto', ''));
+  { le date: dal modulo, dalla base di dati (anche di un anno lontano), in JSON come testo ISO }
+  AssertEquals('0 || {"Alle":"18:05:00","Giorno":"2026-12-19","Quando":"2026-12-19T18:05:00","Visto":"1970-01-01T00:00:00Z"}' + #10
+    + 'riga: 4 {"Alle":"06:45:00","Giorno":"2024-02-29","Quando":"1800-06-15T23:59:58","Visto":"1970-01-02T00:00:00Z"}',
+    Ask('POST', '/aiuti/date', '', 'giorno=2026-12-19&alle=18:05&quando=2026-12-19T18:05'));
+  AssertTrue('date scritte male: un errore per campo, e l''oggetto resta com''era',
+    StartsStr('3 data no|data no|data no {"Alle":"00:00:00","Giorno":"0000-00-00","Quando":"0000-00-00T00:00:00","Visto":"1970-01-01T00:00:00Z"}' + #10,
+      Ask('POST', '/aiuti/date', '', 'giorno=2026-02-30&alle=sera&quando=2026-12-19')));
   AssertEquals('null', PspJsonOf(nil));
   AssertEquals('"\b\f\r"', PspJsonString(Chr(8) + Chr(12) + Chr(13)));
 end;

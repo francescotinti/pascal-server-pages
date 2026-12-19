@@ -5,7 +5,7 @@ unit modelbase;
 interface
 
 uses
-  SysUtils, StrUtils, psputil;
+  SysUtils, StrUtils, DateUtils, psputil;
 
 const
   IVA = 22;
@@ -74,6 +74,9 @@ function NomeOriginale(Id: Int; const Estensione: string): string;
 function EstensioneFoto(const Tipo: string): string;
 { 1234 → «12,34 €». }
 function Euro(Centesimi: Int): string;
+{ Una data con l'ora come la si mostra, «2026-12-19 18:05»; vuoto per la data zero (anno 0), e la
+  sola data se è mezzanotte in punto (nella base c'era solo il giorno: l'ordine dimostrativo). }
+function DataOra(const Momento: TDateTime): string;
 { Quanto costa in più quel modo di pagamento. }
 function Supplemento(const Modo: string): Int;
 { Come si chiama per il cliente una zona di consegna (IT, IT-ISOLE, UE, MONDO). }
@@ -321,6 +324,17 @@ begin
     if Parola = TAGLIE_FOTO[Indice] then
       Exit(Parola);
   Result := 'media';
+end;
+
+function DataOra(const Momento: TDateTime): string;
+begin
+  Result := '';
+  if Momento.Date.Year > 0 then
+  begin
+    Result := Momento.Date.ToString();
+    if (Momento.Time.Hour <> 0) or (Momento.Time.Minute <> 0) or (Momento.Time.Second <> 0) then
+      Result := Result + ' ' + Copy(Momento.Time.ToString(), 0, 5);
+  end;
 end;
 
 function Euro(Centesimi: Int): string;

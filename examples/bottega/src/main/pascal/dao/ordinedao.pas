@@ -4,7 +4,7 @@ unit ordinedao;
 interface
 
 uses
-  SysUtils, Generics.Collections, pspformat, pspform, basedao, carrellomodel, ordinemodel;
+  SysUtils, Generics.Collections, DateUtils, pspform, basedao, carrellomodel, ordinemodel;
 
 type
   { Un prodotto del carrello non basta più: l'ordine non si può creare. }
@@ -88,7 +88,7 @@ begin
     'spedizione, spedizione_cent, pagamento, supplemento_cent, merce_cent, totale_cent) values ' +
     '(:creato, :stato, :nome, :cognome, :email, :telefono, :indirizzo, :cap, :citta, :provincia, :paese, :note, ' +
     ':sped, :spedc, :pag, :supp, :merce, :tot)');
-  Db().ParamText('creato', PspFormatDateTime('yyyy-mm-dd hh:nn', PspNow()));
+  Db().ParamDateTime('creato', Adesso());
   Db().ParamText('stato', Stato);
   for Indice := 0 to High(CAMPI) do
     Db().ParamText(CAMPI[Indice], FDati.Value(CAMPI[Indice]));
@@ -100,7 +100,7 @@ begin
   Db().ParamInteger('tot', FCarrello.Subtotale + FSpedizioneCent + Supplemento);
   Db().Execute();
   IdOrdine := Int(Db().LastId(BASE));
-  FCodice := 'BT' + PspFormatDateTime('yyyy', PspNow()) + '-' + Format('%.5d', [IdOrdine]);
+  FCodice := 'BT' + IntToStr(Oggi().Year) + '-' + Format('%.5d', [IdOrdine]);
   Db().Prepare(BASE, 'update ordini set codice = :c where id = :id');
   Db().ParamText('c', FCodice);
   Db().ParamInteger('id', IdOrdine);

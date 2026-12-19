@@ -4,7 +4,7 @@ unit ordinemodel;
 interface
 
 uses
-  SysUtils, Generics.Collections, pspbean;
+  SysUtils, Generics.Collections, DateUtils, pspbean;
 
 const
   { i dati del cliente raccolti dal checkout }
@@ -14,7 +14,8 @@ const
 type
   TOrdine = class(TPspBean)
   private
-    FCreato, FCodice, FStato, FDestinatario, FRecapito, FEmail, FSpedizione, FPagamento: string;
+    FCreato: TDateTime;
+    FCodice, FStato, FDestinatario, FRecapito, FEmail, FSpedizione, FPagamento: string;
     FSpedizioneCent, FSupplementoCent, FMerceCent, FTotaleCent: Int;
     FNomi: TList<String>;
     FQuanti, FImporti: TList<Int>;
@@ -30,7 +31,7 @@ type
     property Righe: Int read GetRighe;
     property Codice: string read FCodice write FCodice;
     property Stato: string read FStato write FStato;
-    property Creato: string read FCreato write FCreato;
+    property Creato: TDateTime read FCreato write FCreato;
     property Destinatario: string read FDestinatario write FDestinatario;
     property Recapito: string read FRecapito write FRecapito;
     property Email: string read FEmail write FEmail;

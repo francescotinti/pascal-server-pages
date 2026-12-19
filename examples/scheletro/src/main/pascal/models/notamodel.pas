@@ -5,18 +5,19 @@ unit notamodel;
 interface
 
 uses
-  pspbean;
+  DateUtils, pspbean;
 
 type
   TNota = class(TPspBean)
   private
     FId: Int;
-    FTitolo, FTesto, FCreata: string;
+    FTitolo, FTesto: string;
+    FCreata: TDateTime;
   published
     property Id: Int read FId write FId;
     property Titolo: string read FTitolo write FTitolo;
     property Testo: string read FTesto write FTesto;
-    property Creata: string read FCreata write FCreata;
+    property Creata: TDateTime read FCreata write FCreata;
   end;
 
 implementation

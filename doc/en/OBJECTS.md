@@ -68,8 +68,14 @@ not edited by hand, and if one changes it goes into the commit together with the
 
 | Where | Types |
 |---|---|
-| method parameters and results | integers (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, objects of a registered class |
+| method parameters and results | integers (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, Blaise's dates (`TDate`, `TTime`, `TDateTime`, `TInstant`), objects of a registered class |
 | properties | the same, minus objects |
+
+The dates are the records of `DateUtils`, the same ones the pages have (`MANUAL.md`, "Dates and times"): a view writes
+`Ordine.Creato.Date.Year`, `Ordine.Creato.ToString()`, `FormatDateTime('dd/mm/yyyy', Nota.Creata)`, and assigns
+`Scadenza.Giorno := MakeDate(2026, 12, 19)`. A single field cannot be assigned through the object
+(`Scadenza.Giorno.Day := 1` is an error): take the date into a variable, change it and assign it back.
+`TDuration` is not among the allowed types.
 
 - Parameters by value and `const`; `var` and `out` are rejected by the generator, and so are default values.
 - No overloads, arrays or generic types as parameters; no indexed properties (use a method:
@@ -265,7 +271,8 @@ address: it is `@GetMapping` / `@PostMapping` on a method, written in a table in
 |---|---|
 | Where it is looked for | in the address, if the pattern has that name in braces; otherwise in the form; otherwise after the `?` |
 | Field name | the name of the parameter, **case-insensitive** as in Pascal: `PrezzoCent` reads `prezzocent`, `PrezzoCent`, `PREZZOCENT` (the first one present). A field with a hyphen cannot be a Pascal name: it is read with `Form` |
-| Types | integers (`Int`, `Int64`…), `Boolean`, `string`, `Float64`, or a class that derives from `TPspRequestData` (further down); no `var`, `out`, default values |
+| Types | integers (`Int`, `Int64`…), `Boolean`, `string`, `Float64`, `TDate`, `TTime`, `TDateTime`, or a class that derives from `TPspRequestData` (further down); no `var`, `out`, default values |
+| Dates and times | `TDate` from `2026-12-19`; `TTime` from `18:05` or `18:05:00` (what an `<input type="time">` sends); `TDateTime` from `2026-12-19T18:05`, also with seconds or with a space instead of the `T` (`datetime-local`). A date that does not exist (30 February) is a 400 like a badly written integer. Empty or missing is the **zero date** (year 0): recognise it with `Giorno.Year = 0` |
 | Missing or empty | `0`, `False`, `''`: an unticked checkbox is `False`. **No error** (in Spring a missing `@RequestParam` is one): a required field is checked in the action or with `TPspForm.Required` |
 | Integers | digits, with a minus in front, at most 18 |
 | Reals | with a dot or with a comma |
@@ -292,7 +299,7 @@ Spring's `@ModelAttribute`.
 
 | | |
 |---|---|
-| What gets filled in | every **writable** `published` property of type text, integer, `Boolean` or real; the others are not touched |
+| What gets filled in | every **writable** `published` property of type text, integer, `Boolean`, real, `TDate`, `TTime` or `TDateTime`; the others are not touched |
 | From which field | the one with the name of the property, looked for like the other arguments (address, form, query; case does not matter). The name of the parameter (`Dati`) does not matter |
 | Missing or empty | the property stays **as the constructor left it** (for a checkbox the starting value must be `False`: an unticked checkbox sends nothing) |
 | Not in the shape of the type | as above: `BadRequest`, the action does not run. Integers fit in 32 bits |
@@ -474,7 +481,7 @@ Rules:
 |---|---|
 | `Bind(campi)`, `SetValue`, `LoadFromSession(campi, prefisso)`, `SaveToSession(prefisso)` | the values |
 | `Required`, `MaxLength`, `Email`, `Digits(campo, quante)`, `Letters(campo, quante)`, `OneOf(campo, ammessi)`, `Reject` | the checks: each with its own message; a field keeps the first error; the ones on format let an empty value through |
-| `Valid`, `CopyTo(Oggetto)` | outcome; values into the properties (texts, integers, booleans: a badly written integer is an error of the field) |
+| `Valid`, `CopyTo(Oggetto)` | outcome; values into the properties (texts, integers, booleans, `TDate`, `TTime`, `TDateTime`: a badly written integer is an error of the field; so is a date that is badly written or does not exist, with the message of the third argument, `CopyTo(Oggetto, 'Scrivi un numero.', 'Scrivi una data valida.')`; an empty date field gives the zero date, year 0) |
 | in views: `Modulo.Value('nome')`, `Modulo.Error('nome')`, `Modulo.ErrorCount` | to show the form again |
 
 ### Tables: `TPspTable` (unit `psptable`)
@@ -505,7 +512,7 @@ and gets a `<table>` with headings that sort and links to the pages.
 
 | In the DAO | What it does |
 |---|---|
-| `MapRow(Oggetto)` | the current row into the published properties that have the names of the columns (`peso_g` → `PesoG`); columns without a property and NULL values are skipped. For different names an `as` in the query is enough. The class of the object must be among those given to the generator |
+| `MapRow(Oggetto)` | the current row into the published properties that have the names of the columns (`peso_g` → `PesoG`); columns without a property and NULL values are skipped. A `TDate`, `TTime`, `TDateTime` or `TInstant` property takes the column with `FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant` (a date column or an ISO text; a text that is not a date is an error). For different names an `as` in the query is enough. The class of the object must be among those given to the generator |
 | `InTransaction(Base, @Metodo)` | opens the transaction, runs the method (without parameters: what it needs is in the fields of the DAO), commits; on an exception it rolls back and re-raises it |
 | `Guarded(@Metodo)` | runs without a transaction, with the same translation of errors |
 | `EPspDataError`, `EPspDuplicateKey` | database errors come out of `InTransaction` and `Guarded` in this form, whatever the engine; the second one for a violated uniqueness constraint |

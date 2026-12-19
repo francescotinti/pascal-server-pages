@@ -4,7 +4,7 @@ unit prodottodao;
 interface
 
 uses
-  SysUtils, pspformat, basedao, prodottomodel, elencomodel, schedamodel;
+  SysUtils, DateUtils, basedao, prodottomodel, elencomodel, schedamodel;
 
 const
   { prezzo in vigore oggi: quello d'offerta se oggi cade nel periodo dell'offerta (parametro :oggi) }
@@ -98,7 +98,7 @@ begin
     Db().ParamText('s', Slug);
     Db().ParamText('c', CategoriaSlug);
   end;
-  Db().ParamText('oggi', Oggi());
+  Db().ParamDate('oggi', Oggi());
   if not Db().EOF() then
     Result := Leggi(False);
 end;
@@ -106,7 +106,7 @@ end;
 procedure TProdottoDao.Arrivi(Elenco: TElenco; Quanti: Int);
 begin
   Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where ' + IN_VENDITA + 'order by p.arrivato desc, p.id desc limit :n');
-  Db().ParamText('oggi', Oggi());
+  Db().ParamDate('oggi', Oggi());
   Db().ParamInteger('n', Quanti);
   Raccogli(Elenco, False);
 end;
@@ -116,8 +116,8 @@ begin
   Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI +
     'where ' + IN_VENDITA + 'and p.prezzo_offerta is not null and :oggi2 between p.offerta_dal and p.offerta_al ' +
     'order by (p.prezzo - p.prezzo_offerta) * 100 / p.prezzo desc, p.id limit :n');
-  Db().ParamText('oggi', Oggi());
-  Db().ParamText('oggi2', Oggi());
+  Db().ParamDate('oggi', Oggi());
+  Db().ParamDate('oggi2', Oggi());
   Db().ParamInteger('n', Quanti);
   Raccogli(Elenco, False);
 end;
@@ -128,9 +128,9 @@ begin
     'from ordini_righe r join ordini o on o.id = r.ordine_id join prodotti p on p.id = r.prodotto_id ' +
     'join categorie c on c.id = p.categoria_id ' +
     'where ' + IN_VENDITA + 'and p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit :n');
-  Db().ParamText('oggi', Oggi());
+  Db().ParamDate('oggi', Oggi());
   Db().ParamInteger('c', Categoria);
-  Db().ParamText('da', PspFormatDateTime('yyyy-mm-dd', PspNow() - 30));
+  Db().ParamDate('da', DateAddDays(Oggi(), -30));
   Db().ParamInteger('n', Quanti);
   Raccogli(Elenco, True);
 end;
@@ -155,7 +155,7 @@ begin
   Db().ParamInteger('c', Categoria);
   Elenco.ImpostaPagine(Int(Db().FieldInt('n')), Pagina);
   Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.categoria_id = :c and ' + IN_VENDITA + 'order by ' + Ordinamento + ' limit :n offset :da');
-  Db().ParamText('oggi', Oggi());
+  Db().ParamDate('oggi', Oggi());
   Db().ParamInteger('c', Categoria);
   Db().ParamInteger('n', PER_PAGINA);
   Db().ParamInteger('da', (Elenco.Pagina - 1) * PER_PAGINA);
@@ -193,7 +193,7 @@ begin
   Result := nil;
   Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.id = :id');
   Db().ParamInteger('id', Id);
-  Db().ParamText('oggi', Oggi());
+  Db().ParamDate('oggi', Oggi());
   if not Db().EOF() then
     Result := Leggi(False);
 end;
@@ -210,7 +210,7 @@ begin
   Db().ParamInteger('p', Prezzo);
   Db().ParamInteger('peso', PesoG);
   Db().ParamInteger('g', Giacenza);
-  Db().ParamText('oggi', Oggi());
+  Db().ParamDate('oggi', Oggi());
   Db().ParamText('colore', Colore);
   Db().Execute();
   Result := Int(Db().LastId(BASE));
@@ -311,7 +311,7 @@ begin
   else
     Ordinamento := 'p.nome' + Verso;
   Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + Quali + 'order by ' + Ordinamento + ', p.id limit :n offset :da');
-  Db().ParamText('oggi', Oggi());
+  Db().ParamDate('oggi', Oggi());
   Db().ParamInteger('n', Righe);
   Db().ParamInteger('da', Salta);
   Raccogli(Elenco, False);

@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, pspscript, pspbean, notamodel, paginamodel;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, notamodel, paginamodel;
 
 type
   TNota_Object = class(TPspBeanObject)
@@ -73,12 +73,12 @@ begin
       if IsAssignment then
       begin
         PspBeanNeedCount(Args, 1, 'TNota.Creata');
-        Target.Creata := PspBeanText(Args, 0, 'TNota.Creata');
+        Target.Creata := PspToDateTime(Args[0], 'TNota.Creata');
       end
       else
       begin
         PspBeanNeedCount(Args, 0, 'TNota.Creata');
-        Result := PspText(Target.Creata);
+        Result := PspFromDateTime(Target.Creata);
       end;
   else
     PspBeanNoMember('TNota', Member);
@@ -108,7 +108,7 @@ begin
     + 'property Id: Int read write;' + #10
     + 'property Titolo: string read write;' + #10
     + 'property Testo: string read write;' + #10
-    + 'property Creata: string read write;' + #10
+    + 'property Creata: TDateTime read write;' + #10
     ;
 end;
 

@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — Le date negli oggetti del sito e nei DAO
+
+Chieste dall'utente, che se n'era accorto dichiarando un `TDateTime` in un record di una sua pagina.
+
+- **Generatore e `pspbean`**: `TDate`, `TTime`, `TDateTime`, `TInstant` sono tipi ammessi per proprietà,
+  parametri e risultati dei metodi (`PspToDate`/`PspFromDate` nel codice generato, che ora usa `pspdate` e
+  `DateUtils`: per questo cambiano tutti i file `generated`). Negli argomenti delle azioni e nelle classi
+  `TPspRequestData`: `TDate`, `TTime` (anche `18:05`), `TDateTime` (anche senza secondi e con lo spazio);
+  una data che non esiste è un 400; vuota è la data zero (anno 0). Un `TInstant` in un'azione è rifiutato dal
+  generatore. `TPspForm.CopyTo` ha un terzo argomento, il messaggio per le date; `MapRow` usa `FieldDate` e
+  simili; `PspJsonOf` scrive il testo ISO. `TDuration` resta fuori.
+- **DAO**: nella bottega e nello scheletro niente più `PspNow` e `PspFormatDateTime`. `TBaseDao` dà `Oggi`
+  (`TDate`), `Adesso`, `FraMinuti`, `MomentoDi`; i parametri partono con `ParamDate` e `ParamDateTime`.
+  `Ordine.Creato`, `Utente.Creato`, `Utente.UltimoAccesso` e `Nota.Creata` sono `TDateTime`; le viste dello
+  scheletro usano `FormatDateTime`, la bottega `DataOra` (`modelbase`). Nella base `creato` ora ha anche i
+  secondi (`2026-12-19 18:05:09`; prima `18:05`): le righe vecchie si leggono lo stesso, e a schermo resta
+  `2026-12-19 18:05`. L'ordine dimostrativo, che ha solo il giorno, si mostra senza ora.
+- Un test rifiutava `TDateTime` in un'azione: ora prova un tipo sconosciuto e `TInstant`.
+- Provata, senza toccarla, la pagina dell'utente `examples/bottega/www/contatto.psp` (record con `TDateTime`):
+  risponde 200 nell'elenco e nella modifica.
+- Verifiche: 200 test, `prova.sh` 92, bottega 191, `confronta.sh` coi tre server senza differenze.
+
 ## 2026-12-19 — Segnalazione delle date inviata; `DB.FieldInstant`
 
 - **Segnalazione** all'autore di Blaise, con l'OK dell'utente: https://github.com/graemeg/blaise/issues/292

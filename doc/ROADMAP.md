@@ -56,7 +56,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   sessione.
 - ✅ Funzioni di utilità: formattazione di numeri, stringhe UTF-8. ✅ Date e ore coi tipi di Blaise (`TDate`,
   `TTime`, `TDateTime`, `TDuration`, `TInstant`) al posto dei numeri reali di Free Pascal; ✅ gli stessi tipi
-  nella libreria `basedb` (`BindDate`, `AsDate` e simili).
+  nella libreria `basedb` (`BindDate`, `AsDate` e simili), `DB.FieldInstant`, le date negli oggetti del sito
+  (`pspbean`) e nei DAO di bottega e scheletro.
 
 ## Fase 4 — Servire un sito vero
 - ✅ File statici con elenco esplicito di tipi MIME, `Last-Modified`/304, niente file nascosti.

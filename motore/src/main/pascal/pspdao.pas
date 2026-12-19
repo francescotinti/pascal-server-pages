@@ -16,7 +16,7 @@ unit pspdao;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, basedb.sqlite, basedb.postgres, basedb.mysql, basedb.connection, pspdb, pspbean;
+  SysUtils, StrUtils, Generics.Collections, pspscript, basedb.sqlite, basedb.postgres, basedb.mysql, basedb.connection, DateUtils, pspdate, pspdb, pspbean;
 
 type
   EPspDataError = class(Exception);
@@ -108,6 +108,10 @@ begin
       propBoolean: PspBeanSet(Target, Found.Name, PspBoolean(FDb.FieldInt(Name) <> 0));
       propFloat: PspBeanSet(Target, Found.Name, PspFloat(FDb.FieldFloat(Name)));
       propText: PspBeanSet(Target, Found.Name, PspText(FDb.Field(Name)));
+      propDate: PspBeanSet(Target, Found.Name, PspFromDate(FDb.FieldDate(Name)));
+      propTime: PspBeanSet(Target, Found.Name, PspFromTime(FDb.FieldTime(Name)));
+      propDateTime: PspBeanSet(Target, Found.Name, PspFromDateTime(FDb.FieldDateTime(Name)));
+      propInstant: PspBeanSet(Target, Found.Name, PspFromInstant(FDb.FieldInstant(Name)));
     else
       Continue;
     end;

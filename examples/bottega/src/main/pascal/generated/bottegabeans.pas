@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, pspscript, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, prodottocontroller, admincategoriecontroller, adminordinicontroller, adminprodotticontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, prodottocontroller, admincategoriecontroller, adminordinicontroller, adminprodotticontroller, adminutenticontroller;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -668,12 +668,12 @@ begin
       if IsAssignment then
       begin
         PspBeanNeedCount(Args, 1, 'TOrdine.Creato');
-        Target.Creato := PspBeanText(Args, 0, 'TOrdine.Creato');
+        Target.Creato := PspToDateTime(Args[0], 'TOrdine.Creato');
       end
       else
       begin
         PspBeanNeedCount(Args, 0, 'TOrdine.Creato');
-        Result := PspText(Target.Creato);
+        Result := PspFromDateTime(Target.Creato);
       end;
     'destinatario':
       if IsAssignment then
@@ -805,7 +805,7 @@ begin
     + 'property Righe: Int read;' + #10
     + 'property Codice: string read write;' + #10
     + 'property Stato: string read write;' + #10
-    + 'property Creato: string read write;' + #10
+    + 'property Creato: TDateTime read write;' + #10
     + 'property Destinatario: string read write;' + #10
     + 'property Recapito: string read write;' + #10
     + 'property Email: string read write;' + #10

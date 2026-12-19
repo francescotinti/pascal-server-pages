@@ -18,7 +18,7 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspdb, psppassword, psputil;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil;
 
 type
   TPspBean = class;
@@ -304,7 +304,9 @@ type
     InterceptorClass: TPspInterceptorClass;
   end;
 
-  TPspPropertyKind = (propText, propInteger, propBoolean, propFloat, propOther);
+  { propDate, propTime, propDateTime, propInstant: le date di Blaise (TDate, TTime, TDateTime, TInstant) }
+  TPspPropertyKind = (propText, propInteger, propBoolean, propFloat, propDate, propTime, propDateTime, propInstant,
+    propOther);
 
   { Una proprietà published di una classe del sito, per chi le riempie per nome (modulo, DAO, JSON). }
   TPspBeanProperty = class
@@ -428,6 +430,11 @@ function PspActionText(Controller: TPspController; const Name: string): string;
 function PspActionInteger(Controller: TPspController; const Name: string): Int64;
 function PspActionFloat(Controller: TPspController; const Name: string): Float64;
 function PspActionBoolean(Controller: TPspController; const Name: string): Boolean;
+{ Una data «2026-12-19», un'ora «18:05» o «18:05:00», una data e ora «2026-12-19T18:05»: ciò che manca
+  o è vuoto vale la data zero (anno 0), ciò che non è una data che esiste è un EPspBadArgument. }
+function PspActionDate(Controller: TPspController; const Name: string): TDate;
+function PspActionTime(Controller: TPspController; const Name: string): TTime;
+function PspActionDateTime(Controller: TPspController; const Name: string): TDateTime;
 { Un oggetto intero come argomento (il @ModelAttribute di Spring): riempie Target, appena creato,
   e lo restituisce. Ogni proprietà published scrivibile di tipo testo, intero, Boolean o reale
   prende il campo che ha il suo nome, cercato come gli altri argomenti (indirizzo, modulo,
@@ -901,6 +908,14 @@ begin
     Result := propText
   else if (Lower = ' double ') or (Lower = ' float64 ') then
     Result := propFloat
+  else if Lower = ' tdate ' then
+    Result := propDate
+  else if Lower = ' ttime ' then
+    Result := propTime
+  else if Lower = ' tdatetime ' then
+    Result := propDateTime
+  else if Lower = ' tinstant ' then
+    Result := propInstant
   else
     Result := propOther;
 end;
@@ -1391,6 +1406,40 @@ begin
   Result := Number;
 end;
 
+function PspActionDate(Controller: TPspController; const Name: string): TDate;
+var
+  Text: string;
+  Found: TDate;
+begin
+  Text := Controller.Argument(Name);
+  { in una variabile sua: l'indirizzo di Result ferma il compilatore }
+  if not PspParseDateText(Text, Found) and (Text <> '') then
+    raise EPspBadArgument.Create('il parametro «' + Name + '» non è una data (AAAA-MM-GG)');
+  Result := Found;
+end;
+
+function PspActionTime(Controller: TPspController; const Name: string): TTime;
+var
+  Text: string;
+  Found: TTime;
+begin
+  Text := Controller.Argument(Name);
+  if not PspParseTimeText(Text, Found) and (Text <> '') then
+    raise EPspBadArgument.Create('il parametro «' + Name + '» non è un''ora (HH:MM)');
+  Result := Found;
+end;
+
+function PspActionDateTime(Controller: TPspController; const Name: string): TDateTime;
+var
+  Text: string;
+  Found: TDateTime;
+begin
+  Text := Controller.Argument(Name);
+  if not PspParseDateTimeText(Text, Found) and (Text <> '') then
+    raise EPspBadArgument.Create('il parametro «' + Name + '» non è una data con l''ora (AAAA-MM-GGTHH:MM)');
+  Result := Found;
+end;
+
 function PspActionObject(Controller: TPspController; Target: TPspBean): TPspBean;
 var
   Properties: TList<TPspBeanProperty>;
@@ -1419,7 +1468,13 @@ begin
     else if Found.Kind = propBoolean then
       PspBeanSet(Target, Found.Name, PspBoolean(PspActionBoolean(Controller, Found.Name)))
     else if Found.Kind = propFloat then
-      PspBeanSet(Target, Found.Name, PspFloat(PspActionFloat(Controller, Found.Name)));
+      PspBeanSet(Target, Found.Name, PspFloat(PspActionFloat(Controller, Found.Name)))
+    else if Found.Kind = propDate then
+      PspBeanSet(Target, Found.Name, PspFromDate(PspActionDate(Controller, Found.Name)))
+    else if Found.Kind = propTime then
+      PspBeanSet(Target, Found.Name, PspFromTime(PspActionTime(Controller, Found.Name)))
+    else if Found.Kind = propDateTime then
+      PspBeanSet(Target, Found.Name, PspFromDateTime(PspActionDateTime(Controller, Found.Name)));
   end;
 end;
 

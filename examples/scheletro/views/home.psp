@@ -6,7 +6,7 @@
 <% end; %>
 <ul class="elenco">
 <% for IndiceNota := 0 to Pagina.Conta - 1 do begin %>
-  <li><a href="nota/<%= Pagina.Nota(IndiceNota).Id %>"><%= Html(Pagina.Nota(IndiceNota).Titolo) %></a> <small><%= Html(Pagina.Nota(IndiceNota).Creata) %></small></li>
+  <li><a href="nota/<%= Pagina.Nota(IndiceNota).Id %>"><%= Html(Pagina.Nota(IndiceNota).Titolo) %></a> <small><%= FormatDateTime('yyyy-mm-dd hh:nn', Pagina.Nota(IndiceNota).Creata) %></small></li>
 <% end; %>
 </ul>
 <h2>Nuovo appunto</h2>

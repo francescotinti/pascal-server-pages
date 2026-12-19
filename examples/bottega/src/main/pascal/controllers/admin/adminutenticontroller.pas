@@ -99,8 +99,8 @@ begin
       Tabella.SetCell(Riga, 'attivo', 'sì')
     else
       Tabella.SetCell(Riga, 'attivo', 'no');
-    Tabella.SetCell(Riga, 'creato', Utente.Creato);
-    Tabella.SetCell(Riga, 'accesso', Utente.UltimoAccesso);
+    Tabella.SetCell(Riga, 'creato', DataOra(Utente.Creato));
+    Tabella.SetCell(Riga, 'accesso', DataOra(Utente.UltimoAccesso));
   end;
   Mostra('Utenti', 'admin/utenti');
 end;

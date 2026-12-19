@@ -14,7 +14,7 @@ unit pspjson;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean;
 
 type
   TPspJsonArray = class;
@@ -271,6 +271,11 @@ begin
       propInteger: Answer.AddInteger(Sorted[Index].Name, Value.IntValue);
       propBoolean: Answer.AddBoolean(Sorted[Index].Name, Value.IntValue <> 0);
       propFloat: Answer.AddFloat(Sorted[Index].Name, Value.FloatValue);
+      { le date come testo ISO 8601 }
+      propDate: Answer.AddText(Sorted[Index].Name, PspToDate(Value, 'PspJsonOf').ToString());
+      propTime: Answer.AddText(Sorted[Index].Name, PspToTime(Value, 'PspJsonOf').ToString());
+      propDateTime: Answer.AddText(Sorted[Index].Name, PspToDateTime(Value, 'PspJsonOf').ToString());
+      propInstant: Answer.AddText(Sorted[Index].Name, PspToInstant(Value, 'PspJsonOf').ToString());
     end;
   end;
   Result := Answer.Text();

@@ -164,6 +164,16 @@ begin
   AssertEquals('Ciao, !', Page('<%= puntodiprova.SALUTO %>'));
   { una proprietà con write si assegna; un intero vale dove serve un reale }
   AssertEquals('7', Page('<% PuntoDiProva.Ascissa := 7; %><%= PuntoDiProva.Ascissa %>'));
+  { le date di Blaise: proprietà che si assegnano e si leggono coi loro campi e metodi, parametri, risultati }
+  AssertEquals('2026-12-19|19|2026-12-20|13|2026-12-19T18:05:00|08:30:00|3600',
+    Page('<% ScadenzaDiProva.Giorno := MakeDate(2026, 12, 19); ScadenzaDiProva.Alle := MakeTime(8, 30, 0); '
+      + 'ScadenzaDiProva.Visto := MakeInstantUnix(0); %><%= ScadenzaDiProva.Giorno.ToString() %>|<%= ScadenzaDiProva.Giorno.Day %>|'
+      + '<%= ScadenzaDiProva.Domani.ToString() %>|<%= ScadenzaDiProva.GiorniA(MakeDate(2027, 1, 1)) %>|'
+      + '<%= ScadenzaDiProva.Insieme(ScadenzaDiProva.Giorno, MakeTime(18, 5, 0)).ToString() %>|<%= ScadenzaDiProva.Alle.ToString() %>|'
+      + '<%= ScadenzaDiProva.UnOraDopo(ScadenzaDiProva.Visto).ToUnixSeconds() %>'));
+  AssertTrue(Pos('property Giorno: TDate read write;', PspBeans().Declarations('TScadenza')) >= 0);
+  AssertTrue('un testo non è una data', ErrorOf('<% ScadenzaDiProva.Giorno := ''2026-12-19''; %>') <> '');
+  AssertTrue('un''ora non è una data', ErrorOf('<% ScadenzaDiProva.Giorno := MakeTime(1, 2, 3); %>') <> '');
   { le dichiarazioni che le pagine vedono }
   AssertTrue(Pos('procedure Sposta(DeltaAscissa: Float64; DeltaOrdinata: Float64);', PspBeans().Declarations('TPunto')) >= 0);
   AssertTrue(Pos('property Ordinata: Float64 read;', PspBeans().Declarations('TPunto')) >= 0);
@@ -326,9 +336,9 @@ const
   Finish = '  end;' + #10 + UnitEnd;
 begin
   AssertEquals('ok', Generated(Start + '    function Va: Int;' + #10 + Finish));
-  AssertEquals('sito.pas: TUno.Va: il tipo «Pointer» non è ammesso (interi, Boolean, string, Double, classi del sito)',
+  AssertEquals('sito.pas: TUno.Va: il tipo «Pointer» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, classi del sito)',
     Generated(Start + '    function Va: Pointer;' + #10 + Finish));
-  AssertEquals('sito.pas: TUno.Va: il tipo «TStrano» del parametro «Cosa» non è ammesso (interi, Boolean, string, Double, classi del sito)',
+  AssertEquals('sito.pas: TUno.Va: il tipo «TStrano» del parametro «Cosa» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, classi del sito)',
     Generated(Start + '    procedure Va(Numero: Int; Cosa: TStrano);' + #10 + Finish));
   AssertEquals('sito.pas: TUno.Va: il parametro «Testo» è var: in questa versione i parametri passano solo per valore',
     Generated(Start + '    procedure Va(var Testo: string);' + #10 + Finish));
@@ -361,6 +371,7 @@ end;
 initialization
   GShared := TContatore.Create();
   PspBeans().Add('PuntoDiProva', 'TPunto');
+  PspBeans().Add('ScadenzaDiProva', 'TScadenza');
   PspBeans().AddShared('ContatoreDiProva', 'TContatore', GShared);
   RegisterTest(TBeanTests);
 

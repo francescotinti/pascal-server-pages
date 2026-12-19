@@ -249,7 +249,9 @@ file the page depends on.
   database a date travels through `BindDate`, `BindTime`, `BindDateTime` of `basedb` (PostgreSQL receives it with
   its type, the others as ISO text); `DB.FieldDate`, `DB.FieldTime` and `DB.FieldDateTime` read a date column or
   an ISO text as integers (`AsDate`, `AsTime`, `AsDateTime`, `DbParseIsoDateTime`), of any year; `DB.FieldFloat`
-  of a date is an error. A `TInstant` travels through `BindInstant` (universal time; `timestamptz` on PostgreSQL)
+  of a date is an error. In the site's objects (`pspbean`) `TDate`, `TTime`, `TDateTime` and `TInstant`
+  are allowed types for properties, parameters and results; `CopyTo`, action arguments, `MapRow` and `PspJsonOf` (ISO
+  text) know them (`doc/en/OBJECTS.md`). A `TInstant` travels through `BindInstant` (universal time; `timestamptz` on PostgreSQL)
   and is read back with `DB.FieldInstant` (`AsInstant`), only for the years 1678–2261. The real number of `AsMoment` is now only used by `DB.Field`, which writes a date the
   way SQLdb wrote it (`9-12-26`).
 
