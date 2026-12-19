@@ -317,6 +317,9 @@ com'è arrivata, non ha tempi massimi né arresto ordinato, e accetta richieste 
 pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistema: fra `Lock` e
 `Unlock` non si fa nulla che sospenda la fibra.
 
+- Le richieste si leggono con un lettore nostro (`TPspRequestReader`): un blocco per connessione (4 KB,
+  raddoppia se le intestazioni non ci stanno) e il corpo ricevuto direttamente nel suo testo, senza `Read` e
+  `ReadFull` della libreria (vedi sotto, la memoria sopra i 2 KB).
 - HTTP/1.0 e 1.1; connessioni persistenti (in 1.0 solo se chieste); `HEAD` senza corpo; risposta in un
   solo invio. Ogni risposta porta `X-Content-Type-Options: nosniff`.
 - Corpo con `Content-Length`, fino a `--max-request`: oltre, 413.
@@ -719,6 +722,13 @@ nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
   e poi `./build.sh`). Provato cambiando l'interfaccia di otto unità, una alla volta: 200 test ogni volta.
   Il programma minimo (quattro file) è stato inviato all'autore il 2026-12-19, nella risposta alla issue 280;
   **c'è ancora** col ramo principale di quel giorno (`41d4d504`).
+- **Memoria sopra i 2 KB** (non segnalato): ogni blocco o testo più grande di 2048 byte (`LARGE_THRESHOLD` in
+  `runtime.mem.pas`) Blaise lo chiede al sistema con `mmap` e lo rende con `munmap`, ogni volta; con molti
+  thread le richieste si mettono in fila lì (visto con gdb). In più `TTcpConn.Read` prende un blocco a ogni
+  lettura e lo ricopia un byte alla volta (`BytesToString`, `TStringBuilder`). Rimedio nostro in `psphttp`:
+  il lettore delle richieste. Con lui un `POST` di 20 KB passa da 15 500 a 62 000 richieste al secondo
+  (50 clienti), 200 KB da 5 000 a 26 000, 1 MB da 1 300 a 6 700. **Non misurato** quanto pesa sulle pagine
+  che producono più di 2 KB di HTML.
 - Dentro un programma Blaise `/proc/self/status` si legge vuoto: la memoria si misura da fuori
   (`/usr/bin/time -f %M`, o `/proc/PID/status` col PID del programma). Gli oggetti di Blaise non passano per
   `malloc`: un tracciatore precaricato vede solo le librerie C.

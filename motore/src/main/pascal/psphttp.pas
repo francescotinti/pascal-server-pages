@@ -19,6 +19,8 @@ const
   PspMaxTargetBytes = 8192;
   PspMaxHeaders = 100;
   PspDefaultMaxBodyBytes = 1048576;
+  { Il blocco in cui si leggono le richieste di una connessione; raddoppia se le intestazioni non ci stanno. }
+  PspReadBufferBytes = 4096;
   { Ogni quanto si riprova l'accettazione senza che nessuno l'abbia svegliata: vedi PulseFiber. }
   PspAcceptPulseMs = 20;
   { Quante fibre ferme si tengono pronte per le prossime connessioni: vedi WorkerFiber. }
@@ -88,7 +90,6 @@ type
     FActive: Int;
     FActiveLock: TPspLock;
     procedure CountActive(Change: Int);
-    function ReadHead(AConn: TTcpConn; out Head: string): Int;
   public
     MaxBodyBytes: Int;
     ReadTimeoutMs: Int64;
@@ -539,41 +540,134 @@ begin
   ReadTimeoutMs := PspDefaultReadTimeoutMs;
 end;
 
-{ Legge fino alla riga vuota; ciò che è arrivato oltre torna alla connessione. 0 se va bene, -1
-  se il cliente ha chiuso senza mandare nulla, altrimenti il codice HTTP con cui rifiutare. }
-function TPspHttpConnections.ReadHead(AConn: TTcpConn; out Head: string): Int;
+function memmove(Target, Source: Pointer; Count: Int64): Pointer; external name 'memmove';
+
+type
+  { Legge le richieste di una connessione in un blocco suo, che resta per tutta la connessione: ciò che
+    arriva oltre la fine di una richiesta è l'inizio della successiva. Al posto di Read e ReadFull della
+    libreria, che a ogni lettura prendono un blocco di memoria e lo ricopiano un byte alla volta: sopra i
+    2 KB ogni blocco è una chiamata al sistema, e con molti thread è lì che ci si mette in fila. }
+  TPspRequestReader = class
+  private
+    FFd: Int;
+    FTimeoutMs: Int64;
+    FBuffer: string;
+    { quanti byte di FBuffer sono arrivati e non ancora usati }
+    FFilled: Int;
+    function Receive(Target: PChar; Room: Int): Int;
+    procedure Consume(Count: Int);
+  public
+    constructor Create(Fd: Int; TimeoutMs: Int64);
+    { Fino alla riga vuota. 0 se va bene, -1 se il cliente ha chiuso senza mandare nulla, altrimenti il
+      codice HTTP con cui rifiutare. }
+    function ReadHead(out Head: string): Int;
+    { Il corpo, Count byte: falso se il cliente chiude prima. Ciò che non è già arrivato si legge
+      direttamente nel testo del corpo. }
+    function ReadBody(Count: Int; out Body: string): Boolean;
+  end;
+
+constructor TPspRequestReader.Create(Fd: Int; TimeoutMs: Int64);
+begin
+  FFd := Fd;
+  FTimeoutMs := TimeoutMs;
+  FBuffer := '';
+  FFilled := 0;
+end;
+
+{ Quanti byte sono arrivati; zero o meno: il cliente ha chiuso, un errore, o il tempo massimo. }
+function TPspRequestReader.Receive(Target: PChar; Room: Int): Int;
+begin
+  Result := Int(FiberRecvT(FFd, Target, Int64(Room), FTimeoutMs));
+end;
+
+{ Toglie dall'inizio del blocco i byte usati. }
+procedure TPspRequestReader.Consume(Count: Int);
 var
-  Builder: TStringBuilder;
-  Chunk, Collected: string;
-  Ending, From: Int;
+  Start: PChar;
+begin
+  if Count < FFilled then
+  begin
+    Start := PChar(FBuffer);
+    memmove(Start, Start + Count, Int64(FFilled - Count));
+  end;
+  FFilled := FFilled - Count;
+end;
+
+function TPspRequestReader.ReadHead(out Head: string): Int;
+var
+  Start: PChar;
+  Position, Received: Int;
+  SomethingArrived: Boolean;
 begin
   Head := '';
-  Builder := TStringBuilder.Create();
+  if FBuffer = '' then
+    SetLength(FBuffer, PspReadBufferBytes);
+  Position := 0;
+  SomethingArrived := FFilled > 0;
   while True do
   begin
-    Chunk := AConn.Read(4096);
-    if Chunk = '' then
+    Start := PChar(FBuffer);
+    while Position + 3 < FFilled do
     begin
-      if Builder.Length = 0 then
-        Exit(-1);
-      Exit(400);
+      if (Byte(Start[Position]) = 13) and (Byte(Start[Position + 1]) = 10)
+        and (Byte(Start[Position + 2]) = 13) and (Byte(Start[Position + 3]) = 10) then
+      begin
+        { il tetto vale anche se la fine è arrivata nella stessa lettura che lo supera }
+        if Position > PspMaxHeadBytes then
+          Exit(431);
+        Head := Copy(FBuffer, 0, Position);
+        Consume(Position + 4);
+        Exit(0);
+      end;
+      Position := Position + 1;
     end;
-    From := Builder.Length - 3;
-    if From < 0 then
-      From := 0;
-    Builder.Append(Chunk);
-    Collected := Builder.ToString();
-    Ending := PosEx(#13#10#13#10, Collected, From);
-    if Ending >= 0 then
-    begin
-      Head := Copy(Collected, 0, Ending);
-      if Ending + 4 < Length(Collected) then
-        AConn.Unread(Copy(Collected, Ending + 4, Length(Collected) - Ending - 4));
-      Exit(0);
-    end;
-    if Length(Collected) > PspMaxHeadBytes then
+    if FFilled > PspMaxHeadBytes then
       Exit(431);
+    if FFilled = Length(FBuffer) then
+    begin
+      SetLength(FBuffer, Length(FBuffer) * 2);
+      Start := PChar(FBuffer);
+    end;
+    Received := Receive(Start + FFilled, Length(FBuffer) - FFilled);
+    if Received <= 0 then
+    begin
+      if SomethingArrived then
+        Exit(400);
+      Exit(-1);
+    end;
+    SomethingArrived := True;
+    FFilled := FFilled + Received;
   end;
+end;
+
+function TPspRequestReader.ReadBody(Count: Int; out Body: string): Boolean;
+var
+  Text: string;
+  Start: PChar;
+  Got, Received: Int;
+begin
+  Body := '';
+  if Count <= FFilled then
+  begin
+    Body := Copy(FBuffer, 0, Count);
+    Consume(Count);
+    Exit(True);
+  end;
+  SetLength(Text, Count);
+  Start := PChar(Text);
+  Got := FFilled;
+  if Got > 0 then
+    memmove(Start, PChar(FBuffer), Int64(Got));
+  FFilled := 0;
+  while Got < Count do
+  begin
+    Received := Receive(Start + Got, Count - Got);
+    if Received <= 0 then
+      Exit(False);
+    Got := Got + Received;
+  end;
+  Body := Text;
+  Result := True;
 end;
 
 procedure TPspHttpConnections.CountActive(Change: Int);
@@ -597,7 +691,8 @@ end;
 
 procedure TPspHttpConnections.HandleFrom(AConn: TTcpConn; const RemoteAddress: string);
 var
-  Head: string;
+  Head, Body: string;
+  Reader: TPspRequestReader;
   Request: TPspHttpRequest;
   Response: TPspHttpResponse;
   Refusal: Int;
@@ -606,10 +701,11 @@ var
 begin
   AConn.ReadTimeoutMs := ReadTimeoutMs;
   AConn.WriteTimeoutMs := ReadTimeoutMs;
+  Reader := TPspRequestReader.Create(AConn.Fd, ReadTimeoutMs);
   KeepAlive := True;
   while KeepAlive do
   begin
-    Refusal := ReadHead(AConn, Head);
+    Refusal := Reader.ReadHead(Head);
     if Refusal < 0 then
       Break;
     Request := TPspHttpRequest.Create();
@@ -622,9 +718,9 @@ begin
       Refusal := 413;
     if (Refusal = 0) and (ContentLength > 0) then
     begin
-      Request.Body := AConn.ReadFull(Int(ContentLength));
-      if Length(Request.Body) <> ContentLength then
+      if not Reader.ReadBody(Int(ContentLength), Body) then
         Refusal := 400;
+      Request.Body := Body;
     end;
     if Refusal <> 0 then
     begin

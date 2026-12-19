@@ -322,6 +322,9 @@ arrived, it has no timeouts and no orderly shutdown, and it accepts requests tha
 cache, limit on attempts) are protected by `psplock.pas`, a system mutex: between `Lock` and
 `Unlock` nothing is done that suspends the fibre.
 
+- Requests are read by a reader of our own (`TPspRequestReader`): one block per connection (4 KB, doubled
+  if the headers do not fit) and the body received straight into its text, without the library's `Read` and
+  `ReadFull` (see below, memory above 2 KB).
 - HTTP/1.0 and 1.1; persistent connections (in 1.0 only if asked for); `HEAD` without a body; response in a
   single send. Every response carries `X-Content-Type-Options: nosniff`.
 - Body with `Content-Length`, up to `--max-request`: beyond it, 413.
@@ -724,6 +727,13 @@ the list is new, and has not been reported. The rules for those who write code a
   and then `./build.sh`). Tested by changing the interface of eight units, one at a time: 200 tests each time.
   The minimal program (four files) was sent to the author on 2026-12-19, in the reply to issue 280; it is
   **still there** with the main branch of that day (`41d4d504`).
+- **Memory above 2 KB** (not reported): every block or text larger than 2048 bytes (`LARGE_THRESHOLD` in
+  `runtime.mem.pas`) is asked of the system with `mmap` and given back with `munmap`, every time; with many
+  threads the requests queue up there (seen with gdb). In addition `TTcpConn.Read` takes a block at every
+  read and copies it one byte at a time (`BytesToString`, `TStringBuilder`). Our workaround in `psphttp`:
+  the request reader. With it a 20 KB `POST` goes from 15,500 to 62,000 requests per second (50 clients),
+  200 KB from 5,000 to 26,000, 1 MB from 1,300 to 6,700. **Not measured**: how much it weighs on pages that
+  produce more than 2 KB of HTML.
 - Inside a Blaise program `/proc/self/status` reads as empty: memory is measured from outside
   (`/usr/bin/time -f %M`, or `/proc/PID/status` with the program's PID). Blaise objects do not go through
   `malloc`: a preloaded tracer sees only the C libraries.

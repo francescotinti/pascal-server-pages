@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Il corpo delle richieste letto quattro volte più in fretta
+
+Prima tappa del piano approvato dopo il confronto con `THttpFiberServer` (la seconda: il rifiuto che il
+cliente non riesce a leggere).
+
+- **La causa non era dove si pensava.** Cambiare la misura delle letture o usare un `TStringBuilder` spostava
+  poco, e in modo strano: con un cliente solo il codice vecchio era il più veloce, con 16 clienti andava più
+  piano che con 8. gdb sul server sotto carico ha mostrato i thread fermi in `mmap` e `munmap`: Blaise chiede
+  al sistema ogni blocco sopra i 2048 byte (`LARGE_THRESHOLD`), e `TTcpConn.Read` ne prende uno a lettura e lo
+  ricopia un byte alla volta. Contava il numero di blocchi grandi per richiesta.
+- **Il rimedio**: `TPspRequestReader` in `psphttp.pas`. Un blocco per connessione, letto con `FiberRecvT`;
+  il corpo si riceve direttamente nel testo che arriva alla pagina (`SetLength` e il suo indirizzo, come fa
+  la libreria in `TFdLineReader`). Via `Read`, `ReadFull` e `Unread` di `TTcpConn`, che resta per scrivere.
+- **Misure** (programma di confronto, 50 clienti con `ab`, connessioni tenute; prima → dopo; fra parentesi
+  `THttpFiberServer`): `POST` di 20 KB 15 500 → 62 000 (34 000); 200 KB 5 000 → 26 000 (6 600); 1 MB
+  1 300 → 6 700 (1 300). Con un cliente solo, 20 KB: 6 400 → 35 700. Richieste senza corpo: uguali con `ab`
+  (125-134 000 → 123-127 000, è il limite di `ab`), 113 000 → 128 000 con 16 processi clienti. Una
+  connessione per richiesta: 25 800, uguale. Memoria: ferma fra 3,6 e 4,3 MB in un milione di `POST` (col
+  codice vecchio 85 MB dopo i giri da 1 MB). Il blocco iniziale di 2, 4, 16 o 64 KB dà gli stessi numeri: 4 KB.
+- **Un difetto trovato dalle prove**: col lettore nuovo le intestazioni oltre 64 KB passavano se la riga vuota
+  arrivava nella stessa lettura; ora il tetto si controlla anche lì.
+- **Prove nuove** in `tools/protocollo.py`: intestazione di 6000 byte (più del blocco); corpo di 288 kB in
+  tre pezzi seguito da un'altra richiesta. `prova.sh` passa a 94 verifiche.
+- **Aperto**: la stessa soglia vale per ogni testo sopra i 2 KB, quindi anche per l'HTML delle pagine; non
+  misurato. Se pesa, è da segnalare all'autore (con l'OK dell'utente). Programmi e script in
+  `~/.cache/psp/confronto-http` (`corpi.sh`, `due.py`, `get.py`, le varianti).
+
 ## 2026-12-19 — `THttpFiberServer` contro `psphttp`: il nostro resta
 
 Chiesto dall'utente: vale la pena sostituire lo strato HTTP nostro con quello di Blaise? Due programmi con lo

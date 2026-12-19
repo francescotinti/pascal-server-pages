@@ -91,6 +91,19 @@ testo, chiuso = manda([b"GET / HTTP/1.1\r\n" + b"X-Lunga: " + b"a" * 70000 + b"\
 prova("intestazioni oltre 64 KB: connessione chiusa, con 431 se fa in tempo ad arrivare",
       chiuso and (testo == "" or testo.startswith("HTTP/1.1 431 ")), testo)
 
+lunga = b"p" * 6000
+testo, chiuso = manda([b"GET /prove/vars.psp?a=lunga HTTP/1.1\r\nHost: x\r\nX-Prova: " + lunga + b"\r\nConnection: close\r\n\r\n"])
+prova("intestazione di 6000 byte, più del blocco di lettura: arriva intera",
+      testo.startswith("HTTP/1.1 200 ") and ("|" + lunga.decode() + "|lunga|") in testo, testo)
+
+cifre = "".join(str(numero) for numero in range(60000))
+corpo = b"b=" + cifre.encode()
+testa = b"POST /prove/vars.psp?a=q HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\n" \
+    b"Cookie: c=biscotto\r\nContent-Length: " + str(len(corpo)).encode() + b"\r\n\r\n"
+testo, chiuso = manda([testa + corpo[:1000], corpo[1000:150000], corpo[150000:] + b"GET /stile.css HTTP/1.1\r\nHost: x\r\n\r\n"], attesa=0.1)
+prova("corpo di %d kB in tre pezzi: arriva intero, e la richiesta seguente è letta dal punto giusto" % (len(corpo) // 1000),
+      ("|q|" + cifre + "|biscotto") in testo and testo.count("HTTP/1.1 200 ") == 2 and "text/css" in testo, testo[:200])
+
 # Sulla stessa connessione le risposte non devono aspettarsi l'una con l'altra (col server della
 # libreria ogni richiesta dopo la prima costava 40 ms: 300 richieste, 12 secondi).
 inizio = time.time()

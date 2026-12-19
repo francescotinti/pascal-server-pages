@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-19.
+Aggiornato il 2026-12-20.
 
 **Il progetto è ora uno solo**: Blaise e PasBuild su `main`, a moduli (`motore`, `pspd`, `tools/pspbeans`, i siti
 in `examples/`); la versione per Free Pascal è sul ramo `fpc` (tag `fpc-ultima`) e riceve solo correzioni.
@@ -70,9 +70,12 @@ Il resto, da confermare con l'utente, in ordine:
    **Risposta inviata il 2026-12-19** (prova rifatta a `ea91d220` e a `2a834a18`, col difetto nuovo della
    ricompilazione a pezzi coi metodi `abstract`): aspettare che cosa dice l'autore. Riprovato il 2026-12-19 a `41d4d504`: i difetti di
    `THttpFiberServer` non ci sono più (nemmeno al commit fissato), quello dei metodi `abstract` c'è ancora.
-   Confrontato con `psphttp` il 2026-12-19: il nostro resta (`HISTORY.md`). **Da decidere**: il corpo delle
-   richieste letto più in fretta (`POST` di 20 KB: noi la metà di lui), `100 Continue`, e il 431 che il
-   cliente non riesce a leggere quando le intestazioni sono molto lunghe. La catena di `toolchain.sh`
+   Confrontato con `psphttp` il 2026-12-19: il nostro resta (`HISTORY.md`). Fatto il 2026-12-20: il corpo delle
+   richieste letto da un lettore nostro (`POST` di 20 KB quattro volte più veloce). **In corso**: il rifiuto
+   che il cliente non riesce a leggere (431, 413). **Da misurare**: Blaise chiede al sistema ogni blocco sopra
+   i 2 KB (`mmap`): quanto pesa sulle pagine che producono più di 2 KB di HTML (può c'entrare con la voce 8,
+   la pagina iniziale della bottega); se pesa, segnalazione all'autore con l'OK dell'utente. Deciso di non
+   fare: `100 Continue`. La catena di `toolchain.sh`
    non arriva a `2a834a18` (`_AtomicCASInt32`): per fissare un commit più nuovo serve `--rtl-src compiler/src/main/pascal` nelle tappe
    (come si è fatto a mano: `doc/HISTORY.md`, 2026-12-19).
    Quando esce la v0.17.0: fissare quella (tag, release, `BLAISE_BRIDGE` vuoto) e riprovare i programmi.
