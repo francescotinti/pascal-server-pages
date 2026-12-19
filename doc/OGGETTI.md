@@ -77,6 +77,12 @@ Le date sono i record di `DateUtils`, gli stessi che le pagine hanno (`MANUALE.m
 (`Scadenza.Giorno.Day := 1` è un errore): si prende la data in una variabile, la si cambia e la si riassegna.
 `TDuration` non è fra i tipi ammessi.
 
+**Una data facoltativa.** Una proprietà `TDate` non può essere «vuota»: un campo non compilato dà la data zero
+(`0000-00-00`), senza errore. Passata così a `ParamDate`, alla base parte davvero l'anno 0: SQLite lo tiene come
+testo, PostgreSQL e MySQL in modalità rigorosa con ogni probabilità lo rifiutano (non provato). Nel DAO, per una
+data che può mancare: `if Data.Year = 0 then Db().ParamNull('giorno') else Db().ParamDate('giorno', Data)`. In
+lettura non serve nulla: `MapRow` salta i valori nulli e la proprietà resta data zero.
+
 - Parametri per valore e `const`; `var` e `out` sono rifiutati dal generatore, e così i valori predefiniti.
 - Niente overload, array o tipi generici come parametri; niente proprietà con indice (usa un metodo:
   `Riga(Numero)`); niente `Variant`.
