@@ -113,6 +113,11 @@ end;
   DB.Prepare('my', 'select count(*) as n from ' + Tabella + ' where quando = :istante');
   DB.Param('istante', MakeInstantUtc(MakeDate(2026, 12, 9), MakeTime(18, 30, 15)));
   Write('con un istante come parametro: ' + DB.Field('n') + #10);
+  { la data zero parte come NULL: nessun errore, e non è uguale a nulla }
+  DB.Prepare('my', 'select count(*) as n from ' + Tabella + ' where nato = :vuota or quando = :vuoto');
+  DB.Param('vuota', MakeDate(0, 0, 0));
+  DB.Param('vuoto', MakeDateTime(MakeDate(0, 0, 0), MakeTime(0, 0, 0)));
+  Write('con la data zero: ' + DB.Field('n') + #10);
 
   DB.Prepare('my', 'select count(*) as n, sum(prezzo) as somma, avg(quanti) as media, max(nome) as ultimo, '
     + 'sum(quanti) as interi, count(*) > 2 as molti, lower(:t) as minuscolo, char_length(:t) as lunghezza, :n * 2 as doppio '

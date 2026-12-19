@@ -519,6 +519,7 @@ var
   Index: Int;
   Found: Boolean;
   Wanted: string;
+  Day: TDate;
 begin
   NeedQuery();
   if FOpened then
@@ -536,10 +537,16 @@ begin
   { un'istruzione sbagliata darà il suo errore quando la si esegue }
   if FStatement = nil then
     Exit;
-  { le date di Blaise: basedb le dà a PostgreSQL col loro tipo, alle altre come testo ISO }
+  { le date di Blaise: basedb le dà a PostgreSQL col loro tipo, alle altre come testo ISO. La data
+    zero (0000-00-00: un campo di data lasciato vuoto, una proprietà mai assegnata) parte come NULL:
+    è ciò che torna leggendo un NULL, e l'anno 0 un server lo rifiuta o lo tiene come testo }
   if PspIsDateValue(Value) then
   begin
-    FStatement.BindDate(Name, PspToDate(Value, 'DB.Param'));
+    Day := PspToDate(Value, 'DB.Param');
+    if (Day.Year = 0) and (Day.Month = 0) and (Day.Day = 0) then
+      FStatement.BindNull(Name)
+    else
+      FStatement.BindDate(Name, Day);
     Exit;
   end;
   if PspIsTimeValue(Value) then
@@ -549,7 +556,11 @@ begin
   end;
   if PspIsDateTimeValue(Value) then
   begin
-    FStatement.BindDateTime(Name, PspToDateTime(Value, 'DB.Param'));
+    Day := PspToDateTime(Value, 'DB.Param').Date;
+    if (Day.Year = 0) and (Day.Month = 0) and (Day.Day = 0) then
+      FStatement.BindNull(Name)
+    else
+      FStatement.BindDateTime(Name, PspToDateTime(Value, 'DB.Param'));
     Exit;
   end;
   { un istante parte come ora universale: a PostgreSQL come timestamptz }

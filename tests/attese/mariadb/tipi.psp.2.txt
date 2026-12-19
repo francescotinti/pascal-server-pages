@@ -32,6 +32,7 @@ id=3 nome=[x', 1); drop table psp_confronto_a; drop table psp_confronto_b; -- \'
   nulli: corto grande piccolo preciso reale corta nato alle quandoz nota senza
 con le date come parametri: 1
 con un istante come parametro: 1
+con la data zero: 0
 n=2 somma=167.2 media=-1.073.741.802,500 interi=-2147483605 molti=0 minuscolo=città lunghezza=5 doppio=42
 aggiornate: 2
 cancellate: 0

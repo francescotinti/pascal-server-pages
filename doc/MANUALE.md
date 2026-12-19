@@ -713,7 +713,7 @@ Con una base di dati: `DB.Param('giorno', Data)` accetta un `TDate`, un `TTime` 
 col suo tipo, e nell'SQL non serve `cast`; alle altre basi come testo ISO: `2026-12-19`, `18:05:00`,
 `2026-12-19 18:05:00`); `DB.FieldDate('col')`,
 `DB.FieldTime('col')` e `DB.FieldDateTime('col')` leggono una colonna di data o un testo ISO, di qualsiasi
-anno (`FieldDate` di un'ora e `FieldTime` di una data senza ora sono un errore). Di una colonna nulla danno un errore: prima si chiede `DB.FieldIsNull('col')`. `DB.FieldFloat` di una data è un errore.
+anno (`FieldDate` di un'ora e `FieldTime` di una data senza ora sono un errore). Di una colonna nulla danno un errore: prima si chiede `DB.FieldIsNull('col')`. La data zero (`MakeDate(0, 0, 0)`, ciò che resta di un campo di data lasciato vuoto in un oggetto del sito) parte come `NULL`. `DB.FieldFloat` di una data è un errore.
 
 Un **istante** (`TInstant`) è un punto nel tempo, senza fuso: `DB.Param('visto', InstantNow())` lo manda come ora
 universale (su PostgreSQL è un `timestamptz`, altrove il testo ISO), e `DB.FieldInstant('col')` lo rilegge. Di una

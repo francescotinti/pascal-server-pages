@@ -2,6 +2,17 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — La data zero parte come NULL
+
+Deciso dall'utente dopo una nota: un campo di data lasciato vuoto in un oggetto del sito è la data zero
+(`0000-00-00`), e un DAO che la passava a `ParamDate` senza controllare mandava alla base l'anno 0. Misurato
+scrivendo il testo `0000-00-00` in un `cast(... as date)`: PostgreSQL lo rifiuta; MariaDB e MySQL 8 lo accettano
+(in una `select`; un `insert` in una colonna, con `NO_ZERO_DATE`, non è stato provato); SQLite lo tiene.
+Ora `TPspDbStatement.Param` manda `NULL` per un `TDate` o un `TDateTime` con la data zero: vale per
+`ParamDate`, `ParamDateTime` e per `DB.Param` nelle pagine. In lettura `MapRow` già lasciava la data zero per
+un `NULL`. Un'ora `00:00:00` resta un'ora. Nello stesso giro: `CLAUDE.md` riordinato per argomento, e i
+documenti rimasti indietro sulle date (README, `BLAISE.md`, `FONTI.md`).
+
 ## 2026-12-19 — Le date negli oggetti del sito e nei DAO
 
 Chieste dall'utente, che se n'era accorto dichiarando un `TDateTime` in un record di una sua pagina.

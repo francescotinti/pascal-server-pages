@@ -713,7 +713,7 @@ With a database: `DB.Param('giorno', Data)` accepts a `TDate`, a `TTime` or a `T
 it with its type, and the SQL needs no `cast`; the other databases as ISO text: `2026-12-19`, `18:05:00`,
 `2026-12-19 18:05:00`); `DB.FieldDate('col')`,
 `DB.FieldTime('col')` and `DB.FieldDateTime('col')` read a date column or an ISO text, of any year
-(`FieldDate` of a time and `FieldTime` of a date with no time are errors). On a null column they give an error: ask `DB.FieldIsNull('col')` first. `DB.FieldFloat` of a date is an error.
+(`FieldDate` of a time and `FieldTime` of a date with no time are errors). On a null column they give an error: ask `DB.FieldIsNull('col')` first. The zero date (`MakeDate(0, 0, 0)`, what is left of a date field left blank in one of the site's objects) travels as `NULL`. `DB.FieldFloat` of a date is an error.
 
 An **instant** (`TInstant`) is a point in time, with no zone: `DB.Param('visto', InstantNow())` sends it as
 universal time (on PostgreSQL it is a `timestamptz`, elsewhere the ISO text), and `DB.FieldInstant('col')` reads it

@@ -39,6 +39,16 @@ var
   DB.Param('istante', MakeInstantUtc(Giorno, MakeTime(18, 5, 9)));
   Riga('istante come parametro', DB.Field('quante'));
 
+  { la data zero (un campo lasciato vuoto) parte come NULL }
+  DB.Prepare('prova', 'insert into date_prova (giorno, quando, numero) values (:giorno, :quando, :numero)');
+  DB.Param('giorno', MakeDate(0, 0, 0));
+  DB.Param('quando', MakeDateTime(MakeDate(0, 0, 0), MakeTime(0, 0, 0)));
+  DB.Param('numero', 9);
+  DB.Execute;
+  DB.Prepare('prova', 'select giorno, quando from date_prova where numero = :numero');
+  DB.Param('numero', 9);
+  Riga('data zero', IntToStr(Ord(DB.FieldIsNull('giorno'))) + ' ' + IntToStr(Ord(DB.FieldIsNull('quando'))));
+
   DB.Prepare('prova', 'select giorno from date_prova where numero = :numero');
   DB.Param('numero', 8);
   Riga('nullo', IntToStr(Ord(DB.FieldIsNull('giorno'))));

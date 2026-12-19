@@ -246,7 +246,8 @@ la pagina dipende.
   testo ISO a numeri interi (`AsDate`, `AsTime`, `AsDateTime`, `DbParseIsoDateTime`), di qualsiasi anno; di una
   data `DB.FieldFloat` è un errore. Negli oggetti del sito (`pspbean`) `TDate`, `TTime`, `TDateTime` e `TInstant`
   sono tipi ammessi per proprietà, parametri e risultati; `CopyTo`, gli argomenti delle azioni, `MapRow` e `PspJsonOf`
-  (testo ISO) li conoscono (`doc/OGGETTI.md`). Un `TInstant` parte con `BindInstant` (ora universale; `timestamptz` su
+  (testo ISO) li conoscono (`doc/OGGETTI.md`). La data zero (`0000-00-00`) parte come `NULL` (misurato il 2026-12-19: scritta come testo,
+  PostgreSQL la rifiuta, MariaDB e MySQL 8 in un `cast` la accettano, SQLite la tiene). Un `TInstant` parte con `BindInstant` (ora universale; `timestamptz` su
   PostgreSQL) e si rilegge con `DB.FieldInstant` (`AsInstant`), solo per gli anni 1678–2261. Il numero reale di `AsMoment` serve ancora solo a `DB.Field`, che scrive
   una data come la scriveva SQLdb (`9-12-26`).
 

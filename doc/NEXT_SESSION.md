@@ -16,11 +16,8 @@ Da fare dopo il passaggio:
   `DB.FieldInstant`. Segnalazione all'autore di Blaise **inviata il 2026-12-19**:
   https://github.com/graemeg/blaise/issues/292 (aspettare la risposta; se corregge `ParseDate` e `DateAddDays`,
   togliere dal manuale i due avvisi). Fatte anche negli oggetti del sito (`pspbean`: proprietà,
-  parametri, azioni, `CopyTo`, `MapRow`, JSON) e nei DAO di bottega e scheletro. Da decidere: `TDuration` negli
-  oggetti; se un campo di data vuoto debba restare «data zero» (anno 0) o diventare un valore a parte; oggi il DAO deve
-  scrivere `ParamNull` a mano per la data zero (`doc/OGGETTI.md`, «Una data facoltativa»): la proposta è che
-  `ParamDate` e `ParamDateTime` mandino da soli `NULL` per la data zero. Non provato che cosa fanno PostgreSQL e
-  MySQL con l'anno 0.
+  parametri, azioni, `CopyTo`, `MapRow`, JSON) e nei DAO di bottega e scheletro. La data zero (campo vuoto) parte come `NULL`. Da
+  decidere: `TDuration` negli oggetti.
 - Sul ramo `fpc` la CI parte solo per `main`: se si farà una correzione lì, cambiare `branches` nel suo workflow.
 - Da decidere: se `build.sh` deve restare (scarica gli strumenti, esegue il generatore, controlla le librerie dei
   programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.
