@@ -122,62 +122,79 @@ anche i tre server delle basi di dati.
 
 ## Cose che fanno perdere tempo
 
+### Build e strumenti
+
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
 - PasBuild: una dipendenza esterna (`basedb`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
   cui si dipende; nel `project.xml` non ci sono variabili; non c'è un passo che generi sorgenti (lo fa
   `build.sh`); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
+- Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
+  (`doc/TECNICO.md`); `./build.sh clean && ./build.sh`.
+- Blaise è fissato a un commit (`toolchain.version`): cambiandolo, `toolchain.sh` rifà il compilatore a tappe
+  (un minuto) e butta ciò che il precedente aveva lasciato; fra una release e l'altra il programma della release
+  può non bastare (`BLAISE_BRIDGE`).
+- SQLite, libgd e TurboJPEG (`gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve
+  il pacchetto di sviluppo; `build.sh` fallisce se un programma chiede `libsqlite3.so`, `libgd.so` o
+  `libturbojpeg.so` senza versione (Blaise non cerca in `/usr/lib64`: `LIBRARY_PATH`).
+- Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
+
+### Blaise
+
+- Blaise: dialetto, nomi che mancano e cose da non usare sono in `doc/BLAISE.md` (leggilo prima di scrivere).
+  Le due che costano di più: stringhe contate da 0 e `Pos` che dà −1.
+- Date di Blaise: `ParseDate` e `MakeDate` non controllano che la data esista (si usano `PspParseDateText` e
+  simili di `pspdate.pas`); `TInstant`, `DateAddDays` e `DateDiffDays` valgono solo per gli anni 1678–2262
+  (issue 292 di `graemeg/blaise`).
+- Per aspettare altre fibre `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)` (non partivano mai: l'autore
+  lo dà per corretto, non riprovato).
+
+### Test
+
 - I test del motore leggono file con percorsi relativi a `motore/target` (`../../tests/…`, `../src/test/pascal/…`).
-- In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe
-  `TPspBean` un parametro `Db` si scontra con il metodo ereditato.
-- Per fermare un server di prova: `kill $(pgrep -f '[b]ottega --root=.*--port=8091')`, in un comando a sé
-  (se la stessa riga poi riavvia quel server, contiene il testo cercato e muore la shell); `pkill -f` senza
-  la parentesi quadra colpisce anche la shell che lo esegue.
-- I server lasciati accesi per il browser (emporio 8090, bottega 8091; la 8080 è di un altro programma) vanno
-  fermati prima di una build e riavviati dopo: `--dev` ricarica le pagine, non il programma.
 - Test degli errori in `script.tests.pas` (`C riga:colonna messaggio`): errore di compilazione = posizione del nome
   incriminato, errore d'esecuzione = inizio dell'istruzione; i nomi escono in minuscolo. Calcolare la colonna dal
   testo prima di compilare: un test fallito mostra solo la prima attesa sbagliata.
 - Un `AssertTrue` fallito non mostra il suo messaggio né la riga: per sapere quale, lo si cambia per un momento
   in `AssertEquals`, che stampa atteso e ottenuto.
-- Date di Blaise: `ParseDate` e `MakeDate` non controllano che la data esista (si usano `PspParseDateText` e
-  simili di `pspdate.pas`); `TInstant`, `DateAddDays` e `DateDiffDays` valgono solo per gli anni 1678–2262
-  (issue 292 di `graemeg/blaise`).
-- Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
+- Test dei controller: il registro `PspBeans()` è già chiuso («gli oggetti si registrano prima di avviare il
+  server»); i rifiuti di `AddController`/`AddAction` si provano su un `TPspBeanRegistry.Create()` del test.
+
+### Pagine, viste e oggetti
+
+- In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe
+  `TPspBean` un parametro `Db` si scontra con il metodo ereditato.
 - `DB.FieldName(N)` conta da 1. Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni
   («BEGIN expected»).
-- Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
-- Basi di prova: `~/.cache/psp/pg/start.sh` accetta anche `stop`; MariaDB e MySQL restano in primo piano, vanno
-  avviati in sottofondo e fermati a fine prova.
-- Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
-- In `ab`, «Failed requests» su pagine di lunghezza variabile non sono errori: conta «Non-2xx responses».
+- `QueryString` e `Form` degli oggetti distinguono maiuscole e minuscole nel nome del campo; solo gli
+  argomenti delle azioni no (`QueryStringAnyCase`, `FormAnyCase`).
 - Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
   passalo come parametro.
-- Blaise: dialetto, nomi che mancano e cose da non usare sono in `doc/BLAISE.md` (leggilo prima di scrivere).
-  Le due che costano di più: stringhe contate da 0 e `Pos` che dà −1.
+
+### Server di prova e `confronta.sh`
+
+- Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
+- I server lasciati accesi per il browser (emporio 8090, bottega 8091; la 8080 è di un altro programma) vanno
+  fermati prima di una build e riavviati dopo: `--dev` ricarica le pagine, non il programma.
+- Per fermare un server di prova: `kill $(pgrep -f '[b]ottega --root=.*--port=8091')`, in un comando a sé
+  (se la stessa riga poi riavvia quel server, contiene il testo cercato e muore la shell); `pkill -f` senza
+  la parentesi quadra colpisce anche la shell che lo esegue.
+- Basi di prova: `~/.cache/psp/pg/start.sh` accetta anche `stop`; MariaDB e MySQL restano in primo piano, vanno
+  avviati in sottofondo e fermati a fine prova.
 - `confronta.sh`: prima controlla che la porta sia libera (lo fa anche lo script: `ss -ltn`); gli ordinamenti
   sono fissati con `LC_ALL=C`; ciò che dipende dal giorno va tolto prima di registrare (scadenze, date, anno).
 - `confronta.sh` con MySQL 8: `errore-lenta.psp` ogni tanto fallisce («interrotta: 0» contro «1»): MySQL non
   interrompe la `sleep` (misurato il 2026-12-13: 1 volta su 25). Nella CI: `gh run rerun <id> --failed` e lo si
   riferisce.
-- SQLite, libgd e TurboJPEG (`gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve
-  il pacchetto di sviluppo; `build.sh` fallisce se un programma chiede `libsqlite3.so`, `libgd.so` o
-  `libturbojpeg.so` senza versione (Blaise non cerca in `/usr/lib64`: `LIBRARY_PATH`).
+- Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
+
+### Misure di velocità e di memoria
+
 - Velocità: mai sui server avviati con `--dev`.
+- In `ab`, «Failed requests» su pagine di lunghezza variabile non sono errori: conta «Non-2xx responses».
 - Un programma che dimostra una perdita stampa la prova che il lavoro è avvenuto (quante fibre finite,
   quante righe lette) e si misura a due lunghezze, tre volte.
 - Perdita di memoria: prima dividere (driver da solo, strato dei dati, server), poi le ipotesi.
   Gli oggetti di Blaise non passano per `malloc`: un tracciatore precaricato vede solo le librerie C.
-- Per aspettare altre fibre `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)` (non partivano mai: l'autore
-  lo dà per corretto, non riprovato).
-- Blaise è fissato a un commit (`toolchain.version`): cambiandolo, `toolchain.sh` rifà il compilatore a tappe
-  (un minuto) e butta ciò che il precedente aveva lasciato; fra una release e l'altra il programma della release
-  può non bastare (`BLAISE_BRIDGE`).
-- Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
-  (`doc/TECNICO.md`); `./build.sh clean && ./build.sh`.
-- Test dei controller: il registro `PspBeans()` è già chiuso («gli oggetti si registrano prima di avviare il
-  server»); i rifiuti di `AddController`/`AddAction` si provano su un `TPspBeanRegistry.Create()` del test.
-- `QueryString` e `Form` degli oggetti distinguono maiuscole e minuscole nel nome del campo; solo gli
-  argomenti delle azioni no (`QueryStringAnyCase`, `FormAnyCase`).
 - Memoria di un server di prova: `$!` del programma avviato su una riga sua (dopo `comando && server &`
   il `$!` è della shell), non `pgrep` (prende la shell e misura quella); dentro un programma Blaise
   `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.
