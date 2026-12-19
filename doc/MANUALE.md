@@ -1,5 +1,7 @@
 # Scrivere pagine `.psp`
 
+[English](en/MANUAL.md) · **Italiano**
+
 Una pagina `.psp` è un file HTML con dentro del Pascal. Il server la traduce in un programma, lo compila la
 prima volta e lo riesegue a ogni richiesta; se il file cambia, lo ricompila da solo.
 

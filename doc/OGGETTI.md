@@ -1,5 +1,7 @@
 # Oggetti Pascal nelle pagine
 
+[English](en/OBJECTS.md) · **Italiano**
+
 Le classi del sito si scrivono in Pascal, nel dialetto di Blaise (`BLAISE.md`), dentro il programma server, e
 si rendono disponibili alle pagine come variabili già pronte: come i bean passati a una JSP con
 `setAttribute`. (Una pagina può anche dichiarare classi sue, vedi `MANUALE.md`, «Classi nella pagina»: qui si

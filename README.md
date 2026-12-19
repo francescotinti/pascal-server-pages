@@ -88,12 +88,13 @@ the same way on the same pages.
 
 ## Documentation
 
-The documentation, the comments in the code and the messages of the scripts are in Italian.
+The three main documents are also in English; the rest of the documentation, the comments in the code and the
+messages of the scripts are in Italian.
 
-- [`doc/MANUALE.md`](doc/MANUALE.md) — how to write a `.psp` page
-- [`doc/OGGETTI.md`](doc/OGGETTI.md) — site objects, controllers and dispatcher
-- [`doc/TECNICO.md`](doc/TECNICO.md) — technical reference: status, options, known limits, security
-- [`doc/BLAISE.md`](doc/BLAISE.md) — how to write for Blaise
+- [`doc/en/MANUAL.md`](doc/en/MANUAL.md) — how to write a `.psp` page
+- [`doc/en/OBJECTS.md`](doc/en/OBJECTS.md) — site objects, controllers and dispatcher
+- [`doc/en/TECHNICAL.md`](doc/en/TECHNICAL.md) — technical reference: status, options, known limits, security
+- [`doc/BLAISE.md`](doc/BLAISE.md) (this and the following in Italian) — how to write for Blaise
 - [`doc/ESTRAZIONE_DB.md`](doc/ESTRAZIONE_DB.md) — the `basedb` data library
 - [`doc/ROADMAP.md`](doc/ROADMAP.md) — project plan
 - [`doc/FONTI.md`](doc/FONTI.md) — sources: links, what they are for, how useful they are

@@ -2,6 +2,18 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — Manuale, oggetti e riferimento tecnico in inglese
+
+- `doc/en/MANUAL.md`, `OBJECTS.md`, `TECHNICAL.md`: traduzione intera di `MANUALE.md`, `OGGETTI.md` e
+  `TECNICO.md` (stessi titoli, tabelle e blocchi di codice, contati sui due testi). Il codice resta com'è, coi
+  nomi italiani: corrisponde ai file del repository; i messaggi dei programmi restano in italiano, con la
+  spiegazione fra parentesi. Ogni documento ha in cima il collegamento all'altra lingua; `README.md` punta
+  alle traduzioni. Gli altri documenti restano solo in italiano.
+- Regola nuova in `CLAUDE.md`: chi cambia uno dei tre documenti cambia anche la traduzione, nello stesso commit.
+- Descrizione del repository su GitHub riscritta in inglese (Blaise al posto di Free Pascal e Pascal Script,
+  via FastCGI), con l'OK dell'utente.
+- Traduzioni fatte da tre agenti in parallelo e controllate sui conti e a campione, non rilette riga per riga.
+
 ## 2026-12-19 — Pagina iniziale in inglese
 
 - `README.md` è ora in inglese; il testo italiano è passato a `README.it.md` (stesso contenuto di prima), e

@@ -13,9 +13,9 @@ Da fare dopo il passaggio:
   l'utente. I dati del browser sotto `~/.cache/psp/bottega` sono della bottega di prima, quelli sotto
   `~/.cache/psp/officina` dell'officina, che ora è la bottega: `examples/bottega/avvia.sh` usa i primi. Da
   decidere quale base tenere (`PSP_BOTTEGA_DB` sceglie il file).
-- Inglese: tradotta solo la pagina iniziale (`README.md`, con `README.it.md`). Da decidere: quali documenti di
-  `doc/` tradurre (candidati: `MANUALE.md`, `OGGETTI.md`, `TECNICO.md`; ogni traduzione va poi tenuta
-  allineata) e la descrizione del repository su GitHub, in italiano e ferma alla versione Free Pascal.
+- Inglese: tradotti la pagina iniziale e tre documenti (`doc/en/`). Le traduzioni non sono state rilette riga
+  per riga: una lettura dell'utente. Da decidere se tradurre altro (`BLAISE.md`, `ESTRAZIONE_DB.md`,
+  `examples/scheletro/README.md`).
 - Sul ramo `fpc` la CI parte solo per `main`: se si farà una correzione lì, cambiare `branches` nel suo workflow.
 - Da decidere: se `build.sh` deve restare (scarica gli strumenti, esegue il generatore, controlla le librerie dei
   programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.

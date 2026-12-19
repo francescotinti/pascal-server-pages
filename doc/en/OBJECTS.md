@@ -1,0 +1,662 @@
+# Pascal objects in pages
+
+**English** · [Italiano](../OGGETTI.md)
+
+The site's classes are written in Pascal, in the Blaise dialect (`../BLAISE.md`, in Italian), inside the server
+program, and are made available to pages as ready-made variables: like the beans handed to a JSP with
+`setAttribute`. (A page can also declare classes of its own, see `MANUAL.md`, "Classes in the page": this document
+is about the ones compiled into the program.) There are two ways:
+
+- **`pspbean`** (recommended): one line per object; the binding between the class and the pages is written by a
+  generator. This is the rest of this document.
+- **by hand**, inside `pspengine.pas`: needed only for what `pspbean` does not cover. It is at the end.
+
+Complete working example: `examples/negozio/` (program, a unit with two objects, two pages).
+
+## In short
+
+    PspBeans().Add('Carrello', 'TCarrello');                 // a new one for every page
+    PspBeans().AddShared('Listino', 'TListino', IlListino);  // a single one for the whole server
+    PspRunHttpServer('negozio');
+
+and in every page:
+
+    <% Carrello.Aggiungi('pane', 2); %>
+    <p><%= Carrello.Pezzi %> pezzi, <%= Listino.Prezzo('pane') %> <%= Listino.Valuta %></p>
+
+## The class
+
+    uses pspbean;
+
+    type
+      TCarrello = class(TPspBean)
+      private
+        function GetPezzi: Int;
+      public
+        constructor Create; override;
+      published
+        procedure Aggiungi(const Articolo: string; Quanti: Int);
+        function Conta: Int;
+        function Riga(Numero: Int): TRiga;
+        property Pezzi: Int read GetPezzi;
+      end;
+
+Three things to respect:
+
+1. the class derives from `TPspBean`;
+2. the methods and properties meant for pages are in the `published` section;
+3. the unit of the class is among those given to the generator (below), and the unit the generator writes is in
+   the program's `uses`.
+
+What pages see: **the `published` methods and properties of the class**, including those inherited from another
+class of the site, and nothing else (a public method does not exist for pages). A property without `write` is
+read-only in pages too.
+
+## The generator
+
+For `published` methods Blaise keeps only name and address, not parameters or properties: the binding is
+written by a **generator**, `tools/pspbeans`, which reads the `published` section of the classes and writes a
+Pascal unit.
+
+    tools/pspbeans/target/pspbeans --unit=negoziobeans --output=…/generated/negoziobeans.pas carrello.pas
+
+In the repository `build.sh` does this at every build, before compiling, for the three example sites. The
+generated files are in the repository (`examples/negozio/src/main/pascal/generated/negoziobeans.pas`): they are
+not edited by hand, and if one changes it goes into the commit together with the class that made it change.
+
+## Allowed types
+
+| Where | Types |
+|---|---|
+| method parameters and results | integers (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, objects of a registered class |
+| properties | the same, minus objects |
+
+- Parameters by value and `const`; `var` and `out` are rejected by the generator, and so are default values.
+- No overloads, arrays or generic types as parameters; no indexed properties (use a method:
+  `Riga(Numero)`); no `Variant`.
+- A type that is not allowed, or two members with the same name: **the error comes from the generator, that is,
+  when compiling**, with file, class and member. A variable name already in use (`Request`, `Session`, …) or a
+  class that is not registered: the error comes from `PspBeans().Add`, at startup. Not at the first page.
+- `PspBeans().Declarations('TCarrello')` returns the declarations that pages will see, one per line:
+  useful for checking and for documenting.
+- In a class of the site do not use type names that begin with `vt` (`vtInteger`…): Blaise already has them
+  as constants.
+
+## Lifetime of the object
+
+| Registration | Object | State |
+|---|---|---|
+| `PspBeans().Add(nome, classe)` | created with `Create` at every page execution | empty at every page: what has to last goes into the session or the database |
+| `PspBeans().AddShared(nome, classe, oggetto)` | a single one for the whole server | shared by **several requests at once**: its methods are protected with a lock (`TPspLock`) |
+
+The class is given **by name**. The object is created at every page, **even if the page does not use it**: the
+constructor must be light (no connections or file reads in there; they are done in the first method that
+needs them). The constructor is `constructor Create; override;` with no parameters, and it calls
+`inherited Create()`. Registrations must be made **before** starting the server: afterwards, `Add` raises
+an exception.
+
+## What the object sees of the page that calls it
+
+Inside a method or a property called by a page, `TPspBean` offers (protected methods):
+
+| Method | Equivalent in pages to |
+|---|---|
+| `GetSession('n')`, `SessionText('n')`, `SetSession('n', PspText(…))` | `Session['n']`: `GetSession` gives an interpreter value (`TPspValue`), `SessionText` the text; `SetSession` opens the session if there is none |
+| `GetApplication('n')`, `SetApplication('n', V)` | `Application['n']` |
+| `QueryString('n')`, `Form('n')`, `Cookie('n')`, `ServerVariable('n')` | the methods of `Request` with the same name (the field name is case-sensitive) |
+| `Db().Prepare`, `Db().ParamText` (`ParamInteger`, `ParamFloat`, `ParamBoolean`, `ParamNull`), `Db().Execute`, `Db().EOF`, `Db().Next`, `Db().Field…`, transactions | the `DB` object |
+
+- This is how a "per page" object turns out to be already filled in for the current visitor: it reads its state
+  back from the session or the database (see `TCarrello` in the example).
+- `Db()` is a data session **separate** from the page's, shared by the objects during the same
+  execution: the statement the page is iterating over is not touched; the transactions of the page and of
+  the objects are distinct; at the end of the page it closes by itself. Values always go as parameters
+  (`Db().ParamText`…), never pasted into the SQL. The database names are those of `--db`.
+- **Rule of thumb:** writes that must succeed or fail together are all done from the page or
+  all from the object. An example of what goes wrong: the page opens a transaction and saves the order, the
+  object decrements the stock; if the page rolls back, the stock stays decremented.
+- **A shared object (`AddShared`) does not see the page**: `GetSession`, `Form`, `Db` and the others raise
+  an exception. Requests are fibers that move from one thread to another: if the object's method waits
+  on the network the fiber may resume on another thread, and an object that remembered "the page of
+  this thread" would see the session of **another visitor**. Whatever a shared object needs from the
+  page is passed to it by the page as an argument. A "per page" object (`Add`), and the ones it
+  returns, do see the page.
+- Outside a page call they raise an exception.
+- `Response` is not accessible: the object returns values, the page does the writing.
+
+## Objects returned by other objects
+
+    PspBeans().AddClass('TRiga');                 // before the class that names it
+    PspBeans().Add('Carrello', 'TCarrello');      // function Riga(Numero: Int): TRiga;
+
+    <%! var R: TRiga; %>
+    <% R := Carrello.Riga(1); %> <%= R.Quanti %> × <%= R.Articolo %> = <%= R.Importo %>
+
+- `AddClass` registers a class without a variable; in pages the type has the name of the Pascal class. The
+  classes of `Add` and `AddShared` can be used this way too.
+- A method can return or receive an object of a registered class; a property cannot.
+- **Who owns the returned object: nobody.** Blaise counts references: the object lives as long as someone
+  holds it.
+- `nil` is allowed: the page recognises it with `if R = nil`; calling a method on `nil` is a page
+  error, not a crash. Two variables holding the same object are equal (`=`).
+- Pages do not create site objects (`TRiga.Create` does not exist) and do not free them.
+
+## Errors
+
+An exception raised by the object becomes a page error, with file, line and column of the call and
+the exception's message; the page can catch it with `try … except`. The message reaches the visitor
+only in development mode: do not put confidential data in it.
+
+## The program
+
+A server with its own objects is `pspd` with the registrations in front (`examples/negozio/src/main/pascal/negozio.pas`):
+
+    program negozio;
+
+    uses
+      pspdmain, carrello, negoziobeans;
+
+    begin
+      RegistraNegozio();     // the PspBeans().Add… calls, in carrello.pas
+      PspRunHttpServer('negozio');
+    end.
+
+`negoziobeans` is the unit written by the generator. Options, configuration file and shutdown are those of
+`pspd`. The site is a PasBuild module (`examples/negozio/project.xml`: it depends on the engine and on `basedb`),
+listed in the root `project.xml`: `./build.sh` compiles it, and the program is
+`examples/negozio/target/negozio`.
+
+### Controllers, interceptors and views
+
+They are described further down ("Controllers: the code before the page"): addresses with parameters,
+`Get`/`Post`/`Handle`, form token (403), 405, `OnError`, interceptors, `--views`, `TPspForm`,
+`TPspTable`, `TPspDao`, JSON. Things to know when writing them:
+
+| | |
+|---|---|
+| Registration | `PspBeans().AddController('/nota/{id}', TNotaController)`; `AddInterceptor(TClasse)`, `AddInterceptorFor('/admin', TClasse)` |
+| Objects filled in by the controller | the class derives from `TPspBean` and goes through the generator: `CopyTo`, `MapRow` and `PspJsonOf` find the properties from the list the generator writes |
+| `TPspForm`, `TPspTable` | `Add('Modulo', 'TPspForm')`: their binding is already in the engine (`pspstdbeans.pas`) |
+| Data in a DAO | `Db()` is a function; one method per type: `Db().ParamText`, `ParamInteger`, `ParamFloat`, `ParamBoolean`, `ParamNull` |
+| Databases for `TPspDao` | the duplicate key (`EPspDuplicateKey`) is recognised on SQLite, PostgreSQL and MySQL; a whole site has been tested only on SQLite |
+| `InTransaction(Base, @Lavoro)` | `TPspDaoWork = procedure of object` |
+| JSON | `TPspJsonObject`, `TPspJsonArray` of `pspjson` (`AddText`, `AddInteger`, `AddFloat`, `AddBoolean`, `AddNull`, `AddObject`, `AddArray`), then `Json(Risposta.Text())`; real numbers come out as `12.5` |
+| `Bind`, `OneOf`, `LoadFromSession` | `['nome', 'testo']` |
+| Dialect | parentheses in calls without arguments, `Int`, `Float64`, no `Free` |
+
+**Porting a unit written for Free Pascal**: `tools/traduci.py SORGENTE DESTINAZIONE` does the repetitive part
+(parentheses, `Db()`, `Int`, parameters by type, `try`/`finally` with only `Free` calls); it does not overwrite a file that already exists; at the top of the script there is the list of what is left to do by hand and that
+the compiler does not always report (strings from 0, `StrToIntDef`, lists, session). See `../BLAISE.md`, "Migrare
+un'unità da Free Pascal".
+
+A variable shared between requests (in the bottega: "the old photos still have to be looked for", in `adminconfig.pas`)
+sits behind a `TPspLock` created at startup, not in a variable of the controller.
+
+#### The dispatcher
+
+What finds the controller of an address and runs it is a class of its own, `TPspDispatcher` (unit
+`pspdispatch`): Spring's `DispatcherServlet`. Every step is a virtual method:
+
+| Step | Method | By default |
+|---|---|---|
+| find | `Find(Method, RawPath, Params, Allowed)` | the first registered pattern (`AddController`, `AddAction`) that matches; among the actions of that pattern, the one for the method |
+| create | `NewController(Handler, Context)` | a new controller for the request |
+| around | `Applies(Interceptor, Path)` | the interceptors of that address: `Before`, then `After` in reverse |
+| invoke | `Invoke(Controller, Context)` | `Controller.Handle()` |
+| error | `Failed(Controller, Context, E)` | `Controller.OnError(E)`, then the site's error class |
+| missing | `MissingEntry` | no address matches: the site's error class, if there is one |
+| not allowed | `NotAllowedEntry` | the address has actions, but not for that method: the same class (`NotAllowed`), with 405 and `Allow` already set |
+| failed | `PageFailedEntry` | a page, view or controller failed and nobody handled the error: the same class (`PageFailed`), before `500.psp` |
+
+A site that wants to change one of them derives the class and hands it over before starting the server:
+
+    type
+      TMioDispatcher = class(TPspDispatcher)
+      protected
+        procedure Invoke(Controller: TPspController; Context: TPspBeanContext); override;
+      end;
+
+    PspSetDispatcher(TMioDispatcher);
+    PspRunHttpServer('sito');
+
+There is one dispatcher for the whole server and it serves several requests at once: nothing belonging to a
+request goes into its fields. Without `PspSetDispatcher` the behaviour is the one described in this document.
+
+#### Several actions per controller
+
+With `AddController` a class serves one address and has `Get` and `Post`. With `AddAction` a class has
+several **actions**, that is, `published` methods, and each one is bound to an HTTP method and to an
+address: it is `@GetMapping` / `@PostMapping` on a method, written in a table instead of above the method.
+
+    type
+      TAdminOrdiniController = class(TAdminController)
+      published
+        procedure Elenco;
+        procedure Scheda(const Codice: string);
+        procedure CambiaStato(const Codice, Stato: string);
+      end;
+
+    PspBeans().AddAction('GET',  '/admin/ordini',          'TAdminOrdiniController', 'Elenco');
+    PspBeans().AddAction('GET',  '/admin/ordini/{codice}', 'TAdminOrdiniController', 'Scheda');
+    PspBeans().AddAction('POST', '/admin/ordini/{codice}', 'TAdminOrdiniController', 'CambiaStato');
+
+- The class is given **by name**, like the objects of the pages: the binding is written by the generator,
+  which therefore must also receive the units of the controllers (`pspbeans … src/main/pascal/models/*.pas src/main/pascal/controllers/*.pas`: this is what `build.sh` does for the bottega).
+  A wrong class or action name stops the program at startup; a function in the
+  `published` section of a controller, or a parameter of a type that is not allowed, stops the build.
+- Methods: `GET` (also valid for `HEAD`), `POST`, `PUT`, `PATCH`, `DELETE`. One pattern can have
+  one action per method, not an action and an `AddController` together.
+- Among different patterns the first registered one that matches the address wins, as always. If that pattern
+  has no action for the method of the request the response is **405** with the `Allow` header
+  (`GET, HEAD, POST`): a pattern registered later does not override it.
+- A method that is not `GET` or `HEAD` requires the form token, like `Post` (403 without it; `PostNeedsToken`
+  to say no).
+- The action is called by `Handle`: whoever overrides it for a common check (the role, in `TAdminController`)
+  ends with `inherited Handle()`. `ActionName` gives the name of the action in progress.
+- Actions are inherited: a derived class has those of its base.
+- Interceptors, `OnError`, views and everything else apply as for `Get` and `Post`.
+
+**Bound arguments.** The parameters of an action are filled in by the engine from the request, **by name**: they are
+`@PathVariable` and `@RequestParam` without annotations.
+
+    procedure Scheda(Id: Int; Foto: Int);     { GET /admin/prodotti/{id}?foto=2 }
+
+| | |
+|---|---|
+| Where it is looked for | in the address, if the pattern has that name in braces; otherwise in the form; otherwise after the `?` |
+| Field name | the name of the parameter, **case-insensitive** as in Pascal: `PrezzoCent` reads `prezzocent`, `PrezzoCent`, `PREZZOCENT` (the first one present). A field with a hyphen cannot be a Pascal name: it is read with `Form` |
+| Types | integers (`Int`, `Int64`…), `Boolean`, `string`, `Float64`, or a class that derives from `TPspRequestData` (further down); no `var`, `out`, default values |
+| Missing or empty | `0`, `False`, `''`: an unticked checkbox is `False`. **No error** (in Spring a missing `@RequestParam` is one): a required field is checked in the action or with `TPspForm.Required` |
+| Integers | digits, with a minus in front, at most 18 |
+| Reals | with a dot or with a comma |
+| `Boolean` | `1 true on si sì yes` · `0 false off no` |
+| Present but not in the shape of the type | the action **does not run**: `BadRequest(Detail)`, which by default answers 400 with a line of text |
+
+`BadRequest` can be overridden (it is `protected`, `virtual`) to answer with a page of the site: in the bottega
+`TBottegaController` treats it as an address that does not exist (404). A check that goes beyond the shape
+("between 1 and 10", "an e-mail address") is left to `TPspForm` or to the code of the action.
+
+**A whole object as an argument.** If the type of a parameter is a class of the site that derives from
+`TPspRequestData` (and its unit is among those given to the generator), the engine creates one and fills it in: it is
+Spring's `@ModelAttribute`.
+
+    type
+      TDatiUtente = class(TPspRequestData)
+      published
+        property Nome: string read FNome write FNome;
+        property Ruolo: string read FRuolo write FRuolo;
+        property Attivo: Boolean read FAttivo write FAttivo;
+      end;
+
+    procedure Salva(Id: Int; Dati: TDatiUtente);     { POST /admin/utenti/{id} }
+
+| | |
+|---|---|
+| What gets filled in | every **writable** `published` property of type text, integer, `Boolean` or real; the others are not touched |
+| From which field | the one with the name of the property, looked for like the other arguments (address, form, query; case does not matter). The name of the parameter (`Dati`) does not matter |
+| Missing or empty | the property stays **as the constructor left it** (for a checkbox the starting value must be `False`: an unticked checkbox sends nothing) |
+| Not in the shape of the type | as above: `BadRequest`, the action does not run. Integers fit in 32 bits |
+| The object | is new at every request and lives as long as the action; it is not one of the site objects (`Bean('…')`) |
+
+**What is exposed, and who checks it.** The request can fill in *every* writable property, including
+those the form does not show: someone submitting by hand can add `ruolo=admin` (in Spring this is "mass
+assignment"). The defences, strongest first:
+
+1. **When compiling the site**: the generator accepts as an argument only a class that derives from
+   `TPspRequestData`. Passing the model that is saved in the database (`TUtente`, which derives from `TPspBean` and has
+   `Id`, `Ruolo`, `Impronta`) stops the build with a message that says why. `TPspRequestData` is a
+   `TPspBean` with nothing added: deriving from it is the declaration "these fields are decided by whoever submits".
+2. **In the class**: only the fields of the form go there; what the request must not decide stays without
+   `write` or outside `published`.
+3. **In the action** (the programmer's responsibility): the checks on substance. A field that is in the class is in any
+   case chosen by whoever submits: "the role is one of the allowed ones", "only an administrator changes roles",
+   lengths and required fields are left to `TPspForm` and to the code of the action. The form token is already
+   checked by `Handle` before calling the action.
+
+In the bottega: `TProdottoController` (`PerIndirizzo`, `PerNumero`), `TAdminOrdiniController`,
+`TAdminCategorieController`, `TAdminProdottiController` (with `TDatiProdotto`), `TAdminUtentiController` (with
+`TDatiUtente`) and `TAdminProfiloController`; the other controllers have stayed with `Get` and `Post`. Two things that
+can be seen there: the fields a visitor can get wrong (price, stock) are **texts** in the object, because
+the error has to be shown next to the field and that is done by `TPspForm` (an `Int` would give an error page at the first
+typo); and `/admin/utenti/nuovo` is an address of its own, registered before `/admin/utenti/{id}`.
+
+#### Errors and 404 in a single place
+
+One class for the whole site, Spring's `@ControllerAdvice`:
+
+    type
+      TGestoreErrori = class(TPspErrorHandler)
+      public
+        procedure Missing; override;
+        function Failed(Controller: TPspController; E: Exception): Boolean; override;
+        procedure NotAllowed(const Allowed: string); override;
+        function PageFailed(const Detail: string): Boolean; override;
+      end;
+
+    PspBeans().SetErrorHandler(TGestoreErrori);
+
+- `Missing`: at that address there is no file, no controller and no page, **at any
+  depth** (`/a/b/c`) and with any method. The status is already 404: what remains is choosing the view. A
+  "catch-all" controller at the end of the list (which only caught one-segment addresses) is no longer needed.
+- `Failed`: a controller raised an exception that its `OnError` did not handle. `True` = the
+  response is the one prepared here; `False` = error 500 as always. First the controller, then this class.
+- `NotAllowed`: the address has actions (`AddAction`), but not for the method of the request. The status is already 405 and
+  the `Allow` header is already there (`Allowed` is its text, "GET, HEAD"): what remains is the view. By default it writes one line.
+- `PageFailed`: a page, a view or a controller failed and nobody handled the error (not even
+  `Failed`): the server is about to answer 500. The status is already 500; `Detail` is the error, already written to the
+  log: it must not be shown to the visitor. `True` = the response is the one prepared here; `False` (the default)
+  = `500.psp` or the server's bare page. To show it the server **runs** interceptors and error class
+  **a second time**: if they fail there too (the database down, the page header broken) the usual 500 remains.
+  With `--dev` it is not called: the detail of the error is shown.
+- It has the tools of a controller (`Bean`, `View`, `Status`, `DevMode`…) and the **interceptors run
+  around it**: the error page has the same page header as the others, and under a protected address the guard
+  goes first.
+- One per site. Without it, everything stays as it was: the root's `404.psp` or the server's 404, `OnError` and 500.
+- An error of the class itself does not come back to it (`Failed` is not called for its own errors).
+- These do not concern it: a malformed argument (the controller's `BadRequest`), the 405 that a controller without
+  actions writes by itself in `Handle`, the 405 of a file in the root requested with POST.
+
+In the bottega: `src/main/pascal/controllers/gestoreerrori.pas` (404, 405 and 500 with the site's page, views `404`,
+`405`, `500`; 503 for database errors).
+
+Complete example: `examples/scheletro/` (`./build.sh` from the root compiles it: generator on the models, then the
+program `examples/scheletro/target/scheletro`); it is tested with `examples/scheletro/prova.sh`.
+
+## Controllers: the code before the page ("Model 2", MVC)
+
+A controller is a Pascal class bound to an address. It runs **before** the page, in the same
+execution: same session, same database (`Db`), same objects. It reads the request, fills in the
+objects (the *models*) and chooses the page that shows them (the *view*).
+
+    type
+      TProdottoController = class(TPspController)
+      protected
+        procedure Get; override;                 // GET /prodotto/{id}
+      end;
+
+    procedure TProdottoController.Get;
+    var
+      Scheda: TScheda;
+    begin
+      Scheda := TScheda(Bean('Scheda'));         // the same object the view will call Scheda
+      if not Schede().Trova(QueryString('id'), Scheda) then   // a DAO: queries do not live in the controller
+      begin
+        NotFound();                              // status 404…
+        View('404');                             // …and the view that says so
+        Exit;
+      end;
+      View('prodotto');                          // views/prodotto.psp
+    end;
+
+    PspBeans().Add('Scheda', 'TScheda');
+    PspBeans().AddController('/prodotto/{id}', TProdottoController);
+
+| In the controller | What it does |
+|---|---|
+| `Get`, `Post` | to be overridden: the request that arrived with GET (or HEAD) or with POST. The one not overridden answers 405 |
+| `PostNeedsToken` | `Post` is called only if the form's `token` field is right, otherwise 403; overridden to return `False`, the check is done by `Post` (with `CsrfValid`) |
+| `Handle` | dispatches to `Get` and `Post`; overridden by whoever wants to answer every method in the same way |
+| `Bean('Nome')` | the object registered with that name, for this request (exception if the name does not exist) |
+| `View('nome')` | the view to show: `nome.psp` in the views folder (`--views`); also `View('ordine/fatto')` |
+| `View('/cartella/pagina.psp')` | with the leading slash: a page of the site, from the root |
+| `Redirect(URL)`, `RedirectPermanent(URL)` | 302 or 301; the view is not executed |
+| `Status(Codice, Testo)`, `NotFound`, `MethodNotAllowed` | the status of the response |
+| `ContentType(V)`, `Write(S)` | response written by the controller (JSON, SVG): without `View` the body is this |
+| `IsPost`, `CsrfToken`, `CsrfValid` | form submitted; form token (the same as `Session.CsrfToken`) and its check |
+| `Flash('nome', V)`, `FlashValue('nome')` | a value for the next request (after a `Redirect`): whoever reads it consumes it. In pages: `Flash('nome')`, `SetFlash('nome', V)` |
+| `Json(Testo)` | `application/json` response; the text from `PspJsonOf(Oggetto)` or from a `TPspJsonObject` (`Text()`), unit `pspjson` |
+| `OnError(E)` | called if `Get`/`Post` raise an exception: if it returns `True` the response is the one it prepared; written in the base class it applies to the whole site |
+| `SendMail(A, Oggetto, Testo)`, `MailEnabled` | like `Server.SendMail` in pages (same limits) |
+| `PublicUrl` | the public address of the site (`--public-url`), without a trailing slash; `''` if not given |
+| `RandomToken`, `TokenHash(Token)` | a random secret for a single-use link, and the hash with which to keep it in the database |
+| `SaveImageCropped(N, Nome, Larghezza, Altezza)`, `ResizeUpload(Origine, Nome, Larghezza, Altezza)`, `ResizeUploadCropped(...)`, `UploadKind(Nome)`, `UploadImageWidth(Nome)`, `UploadImageHeight(Nome)` | cropping to the requested proportion; the same reductions from a file already saved; type and dimensions of a file already saved |
+| `FileKind(N)`, `FileImageWidth(N)`, `FileImageHeight(N)`, `SaveImage(N, Nome, Larghezza, Altezza)` | the real type of the file from its first bytes, the dimensions of the image, and saving it reduced as `.jpg` or `.png` (see `MANUAL.md`, "Uploaded photos") |
+| `FileCount`, `FileField(N)`, `FileName(N)`, `FileType(N)`, `FileSize(N)`, `SaveFile(N, Nome)` | the uploaded files, as in `Request` (N from 1; `FileName` is already cleaned up) |
+| `DevMode` | the server was started with `--dev`: so as not to hide errors from the developer |
+| `UploadExists(Nome)`, `DeleteUpload(Nome)`, `SendFile(Nome)` | the files already in the uploads folder: it exists, remove it, send it as the response (no view) |
+| `RateLimit(Chiave, Max, Secondi)`, `RateRetryAfter(Chiave)`, `RateClear(Chiave)` | limit on attempts: counts and says whether one is within "Max every Secondi"; how long until it starts again; resets |
+| `Header(Nome, Valore)` | a header of the response |
+| `RenewSession` | a new session identifier with the same values: to be called at login (like `Session.Regenerate`) |
+| `HasView` | a view has been chosen and there is no redirect: useful to interceptors |
+| `QueryString`, `Form`, `Cookie`, `ServerVariable`, `GetSession`, `SetSession`, `Db` | as in every object |
+
+Rules:
+
+- **Addresses**: the same patterns as `Server.Route` (`{nome}` = one segment, read with `QueryString`), plus
+  `/` for the home page. A real file at that address takes precedence; among the patterns the first one
+  registered wins, and controllers come before the `Server.Route` calls of `global.psp`.
+- **Views folder** (`--views=CARTELLA`, outside the root): the browser cannot request them in any
+  way. The includes of a view stay inside that folder, and the `before.psp` that applies to views
+  is the one in the views folder (not the one in the root). The name given to `View` has only letters,
+  digits, `_`, `-` and `/`.
+- Alternatively the views can be in the root, in a folder that begins with `_` (not servable):
+  `View('/_viste/prodotto.psp')`.
+- A controller is born and dies with the request: state goes into the objects, the session or the database.
+- An exception in the controller is a 500 error that names the class; an error in the view indicates file and
+  line of the view.
+- Like every method of an object, the controller **is not stopped by the page limits**, which count the
+  statements of the script (its queries are: 5 seconds per statement).
+- An exception that `OnError` handles is no longer a 500 error: the response is its own.
+
+### Interceptors: code around every controller
+
+    type
+      TGuardia = class(TPspInterceptor)
+      public
+        function Before(Controller: TPspController): Boolean; override;
+        procedure After(Controller: TPspController); override;
+      end;
+
+    PspBeans().AddInterceptor(TGuardia);
+
+- `Before` runs before the controller, in registration order. If it returns `False` the controller
+  does not run and the response is the one prepared there (usually `Redirect('/entra')`).
+- `After` runs after the controller and before the view, in reverse order: it fills in what every view
+  expects (in the bottega the page header: categories, items in the cart, notice). It also runs after an exception
+  handled by `OnError`; with `Controller.HasView` the work is avoided for JSON, images and redirects.
+- An interceptor has the same tools as a controller (`Bean`, `Db`, session, `Redirect`…).
+- `PspBeans().AddInterceptorFor('/admin', TGuardia)` binds it to a part of the site: it runs for `/admin` and for
+  everything underneath (`/admin/ordini/7`), not for `/administrator`. With `AddInterceptor` it applies everywhere.
+
+### Forms: `TPspForm` (unit `pspform`)
+
+    PspBeans().Add('Modulo', 'TPspForm');
+
+    Modulo := TPspForm(Bean('Modulo'));
+    Modulo.Bind(['nome', 'email', 'cap']);              // from the submitted fields, trimmed
+    Modulo.Required('nome', 'Scrivi il nome.');
+    Modulo.Email('email', 'Indirizzo non valido.');
+    Modulo.Digits('cap', 5, 'Il CAP ha cinque cifre.');
+    if not Modulo.Valid() then begin View('modulo'); Exit; end;
+    Modulo.CopyTo(Cliente);                             // published properties with the names of the fields
+
+| Method | What it does |
+|---|---|
+| `Bind(campi)`, `SetValue`, `LoadFromSession(campi, prefisso)`, `SaveToSession(prefisso)` | the values |
+| `Required`, `MaxLength`, `Email`, `Digits(campo, quante)`, `Letters(campo, quante)`, `OneOf(campo, ammessi)`, `Reject` | the checks: each with its own message; a field keeps the first error; the ones on format let an empty value through |
+| `Valid`, `CopyTo(Oggetto)` | outcome; values into the properties (texts, integers, booleans: a badly written integer is an error of the field) |
+| in views: `Modulo.Value('nome')`, `Modulo.Error('nome')`, `Modulo.ErrorCount` | to show the form again |
+
+### Tables: `TPspTable` (unit `psptable`)
+
+Modelled on DisplayTag: the controller declares columns and rows, the view writes `<%= Tabella.Render %>`
+and gets a `<table>` with headings that sort and links to the pages.
+
+    PspBeans().Add('Tabella', 'TPspTable');
+
+    Tabella.Setup('/listino', 15);                      // address and rows per page
+    Tabella.AddColumn('nome', 'Prodotto', True);        // name, title, sortable
+    Tabella.AddColumn('prezzo', 'Prezzo', True, 'numero');   // with a CSS class
+    Tabella.ReadRequest('nome');                        // ?o=colonna&d=giu&p=3
+    Tabella.Total := Prodotti().Quanti();
+    Prodotti().Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Elenco);
+    Riga := Tabella.AddRow();
+    Tabella.SetCell(Riga, 'nome', Prodotto.Nome);       // text: comes out escaped
+    Tabella.SetCellHtml(Riga, 'prezzo', '<b>3,00 €</b>');
+
+- `SortColumn` is always one of the names declared sortable (otherwise the default one): the DAO
+  translates it into a piece of SQL written by the DAO itself, and no visitor text ever reaches the SQL.
+- In views also `Tabella.Pager`, `Tabella.Cell(riga, 'colonna')`, `RowCount`, `Total`, `Page`, `Pages`,
+  `Caption`, `CssClass`, `EmptyText`. Example: `/listino` in the bottega.
+
+### DAO: `TPspDao` (unit `pspdao`)
+
+    TProdottoDao = class(TPspDao) … end;        Dao := TProdottoDao.Create(Db());
+
+| In the DAO | What it does |
+|---|---|
+| `MapRow(Oggetto)` | the current row into the published properties that have the names of the columns (`peso_g` → `PesoG`); columns without a property and NULL values are skipped. For different names an `as` in the query is enough. The class of the object must be among those given to the generator |
+| `InTransaction(Base, @Metodo)` | opens the transaction, runs the method (without parameters: what it needs is in the fields of the DAO), commits; on an exception it rolls back and re-raises it |
+| `Guarded(@Metodo)` | runs without a transaction, with the same translation of errors |
+| `EPspDataError`, `EPspDuplicateKey` | database errors come out of `InTransaction` and `Guarded` in this form, whatever the engine; the second one for a violated uniqueness constraint |
+
+### How to organise a site: `examples/bottega`
+
+    project.xml                        the PasBuild module: program, dependencies (engine, basedb)
+    src/main/pascal/bottega.pas        the program: registers and starts
+    src/main/pascal/siteconfig.pas     RegisterModels, RegisterControllers: names of the objects and addresses
+    src/main/pascal/models/            one class per file (carrellomodel.pas → TCarrello): data and rules, no SQL
+    src/main/pascal/dao/               data access (carrellodao.pas → TCarrelloDao): the queries live only here
+    src/main/pascal/controllers/       one controller per file (carrellocontroller.pas → TCarrelloController)
+    src/main/pascal/controllers/admin/ the reserved area: guard (adminguard), base with the role check
+                                       (admincontroller), login, orders, products and photos, users and profile
+    src/main/pascal/adminconfig.pas    the first administrator, from the program's environment
+    src/main/pascal/generated/         bottegabeans.pas, written by the generator: not edited by hand
+    views/                             the views (.psp), the included parts, before.psp
+    www/                               only what the browser can request: style, scripts, global.psp
+
+The subfolders of `src/main/pascal` do not have to be declared: `project.xml` names only the program
+(`bottega.pas`). It is compiled with `./build.sh` from the root of the repository (program:
+`examples/bottega/target/bottega`), started with `examples/bottega/avvia.sh PORTA --dev`, tested with
+`examples/bottega/prova.sh`. The views also use the classes declared in pages (`views/before.psp`).
+
+Who calls whom: the controller asks a DAO to fill in a model, then chooses the view; the view reads
+the model. A DAO is an ordinary Pascal class (not a site object) created on the database session
+of the request: `TProdottoDao.Create(Db())`, with `Db()` being the controller's. In the bottega the base class
+of the controllers creates them at first use (`Prodotti().Trova(…)`, `Carrelli().Carica(…)`).
+So that a DAO can fill them in, the models have writable properties: the views, by convention, only
+read them. The name of the database (`--db=bottega=…`) is written in one place only, `basedao.pas`.
+
+### A reserved area: `/admin` in the bottega
+
+- **Who gets in**: the users are in the database (`utenti`: name, password hash, role, active), with
+  `TUtente` and `TUtenteDao`. The first administrator is created from the environment (`BOTTEGA_ADMIN`,
+  `BOTTEGA_ADMIN_PASSWORD`, at least 10 characters) when the table is empty; after that the environment no longer counts.
+  Without users and without the environment `/admin` gives 404. Forgotten password: a start with `BOTTEGA_ADMIN_RESET=1`
+  and the two variables recreates that administrator, or makes it active again, with that password (then it must be removed).
+- **Recovery by e-mail** (`AdminRecuperoController`, `RecuperoDao`): «Parola dimenticata?» ("Forgot your password?") appears in
+  `/admin/entra` only if the server has mail and `--public-url`. `/admin/recupera` answers in the same way whether
+  the user exists or not, and has a limit per address and per name requested; if the user has registered an e-mail address
+  (from the profile, with the current password, or from `/admin/utenti/{id}`) a message is sent with
+  `/admin/reimposta/<token>`, valid for 30 minutes and once. In the database there is only the hash of the token.
+- **Sessions and password**: `utenti.versione` grows at every password change (profile, administrator, recovery,
+  environment) and the session carries the one of the login: the guard compares them, so a password change closes
+  the other sessions of that user.
+- **Roles**, a fixed list in `ModelBase` (`RuoloPuo`): `amministratore` everything, `catalogo` products, categories and photos,
+  `ordini` the orders. A zone that is not named belongs to the administrator only.
+- **Guard**: `TAdminGuard`, bound to `/admin`: whoever has not logged in goes to `/admin/entra`. It reads the user
+  back from the database at every request (someone who is deactivated or changes role feels it at once) and fills in the
+  `Utente` object for the views. The role is checked by `TAdminController.Handle`, the base of the area's controllers:
+  403 with a page, without calling `Get` or `Post`. The guard does not do it because an interceptor that says
+  no cannot show a view.
+- **Login**: a single message and the same time for a non-existent name, a deactivated user and a wrong
+  password (the hash is always computed); `RenewSession` before marking the login. At most 5 attempts
+  every 5 minutes per address and 10 per name (`RateLimit`): beyond that, 429 with `Retry-After` and the password is
+  not even checked.
+- **Users** (`/admin/utenti`, administrators only): create, change role, deactivate, give a new
+  password. Nobody changes their own role or deactivates themselves. `/admin/profilo`: everyone changes their own password,
+  giving the current one.
+- **Orders and products**: `TPspTable` for the lists, `TPspForm` for editing, `Flash` for the outcome.
+- **Photos**: up to eight per product, one row each in the `foto` table (`FotoDao`: which ones, in what order,
+  from which original). The type is read from the file (`FileKind`), not from what the browser declares. The
+  original is saved (`originale-foto-12.jpg`: no address serves it, it still has the camera data) and from it
+  `RifaiFoto` writes three sizes, always JPEG (`foto-12-mini.jpg`…): thumbnail and medium square, cropped at the
+  centre (160 and 600 pixels), large uncropped (1200). The number in the name is that of the photo, not of the product:
+  moving it or removing it renames nothing. `/foto/{id}/{n}/{taglia}` sends the photo that the product has in
+  position `n`; without uploaded photos the four drawn ones apply. «Rifai le misure» ("Redo the sizes") repeats the same path
+  from the originals, for one product or for all (two seconds per request, then it offers to continue). The photos
+  from when there was only one per product (`originale-prodotto-7.*`) are converted at the first opening of
+  `/admin/prodotti` after startup.
+- **Log** (`RegistroDao`, `/admin/registro`, administrator only): who did what, from which
+  address. Every controller of the area calls `Registra(Azione, Oggetto, Dettaglio)` after a successful action
+  (`prodotto.creato`, `foto.tolta`, `ordine.stato`, `utente.parola`…: the part before the dot is the group
+  one filters by); a failed login is written with `RegistraTentativo` and the name tried. A password never
+  ends up in it. The rows cannot be modified from the site; beyond twenty thousand the oldest are removed.
+- **Catalogue** (role `catalogo`): `/admin/prodotti/nuovo` creates a product, which starts off not for sale;
+  `/admin/categorie` creates, renames, reorders and removes (only if empty) the categories. A product is not
+  deleted: `in_vendita = 0` removes it from shop, price list, sitemap and carts (every public read of
+  `ProdottoDao` filters `IN_VENDITA`; the administration uses `PerAmministrazione` and `Listino(…, True)`), while the
+  orders already placed stay whole because their rows have their own name and price. The official address
+  (`categoria/slug`) is rewritten when the product changes category or the category changes slug
+  (`RiscriviIndirizzi`); the previous address redirects with a 301. The slug of a category cannot be a
+  word that the site uses as the first segment (`SlugCategoriaValido`). `PspUrlSlug` (unit `psputil`) is
+  the `UrlSlug` of the pages, for compiled programs.
+
+### For those coming from Spring MVC
+
+| Spring MVC | Here |
+|---|---|
+| `DispatcherServlet`, `@RequestMapping("/prodotto/{id}")` | the dispatcher, a replaceable class (`TPspDispatcher`, above), and `PspBeans().AddController('/prodotto/{id}', …)` |
+| `@GetMapping`, `@PostMapping` | `Get`, `Post` of the controller (one controller per address, not per method); or `AddAction('GET', indirizzo, classe, azione)`: several methods in the same class |
+| `@PathVariable`, `@RequestParam` | `QueryString('id')`, `Form('nome')`; or the parameters of an action, filled in by name (`procedure Scheda(Id: Int)`) |
+| `@ModelAttribute` on a parameter | `TPspForm.CopyTo(Oggetto)`; or a parameter whose type is a `TPspRequestData` class (`procedure Salva(Dati: TDatiUtente)`) |
+| `Model.addAttribute("scheda", …)` | `Bean('Scheda')`: the object already exists, the controller fills it in |
+| logical view name and `InternalResourceViewResolver` (`/WEB-INF/views/` + name + `.jsp`) | `View('prodotto')` and `--views=CARTELLA` (+ name + `.psp`) |
+| `/WEB-INF`: not reachable from the browser | the views folder is outside the root |
+| `return "redirect:/carrello"` | `Redirect('/carrello')` |
+| `@ResponseBody` | `ContentType` + `Write`, without `View` |
+| Spring Security's CSRF token, mandatory in POSTs | `PostNeedsToken` (yes, unless stated otherwise) |
+| `@Configuration` class | the site's configuration unit (`siteconfig.pas`) |
+| `HandlerInterceptor` (`preHandle`, `postHandle`), common `@ModelAttribute` | `TPspInterceptor` (`Before`, `After`) and `PspBeans().AddInterceptor` |
+| `@ExceptionHandler` in the controller, `@ControllerAdvice` | `OnError` of the controller; for the whole site `TPspErrorHandler` with `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: the error pages of `web.xml`, `<error-page>`) |
+| `@Valid`, `BindingResult`, `<form:errors>` | `TPspForm`: `Bind`, the checks, `Valid`, `CopyTo`; in the view `Modulo.Error('campo')` |
+| `RedirectAttributes.addFlashAttribute` | `Flash('avviso', …)` before `Redirect`; then `FlashValue` or, in the page, `Flash('avviso')` |
+| `@ResponseBody` with Jackson | `Json(PspJsonOf(Oggetto))` |
+| `@ExceptionHandler`, `@ControllerAdvice` | `OnError` in the base class of the controllers |
+| `HandlerInterceptor` with `addPathPatterns("/admin/**")` | `PspBeans().AddInterceptorFor('/admin', …)` |
+| Spring Security's `PasswordEncoder`, `changeSessionId()` | `PspPasswordHash` / `PspPasswordCheck`, `RenewSession` |
+| `JavaMailSender`, `MultipartFile` | `SendMail`, `FileCount`… `SaveFile` of the controller |
+| DisplayTag (`<display:table>`, `sortable`, `pagesize`) | `TPspTable` and `<%= Tabella.Render %>` |
+| `@Repository`, DAO | the classes of `src/main/pascal/dao/`, from `TPspDao`: SQL with parameters |
+| `RowMapper`, `BeanPropertyRowMapper` | `MapRow(Oggetto)` |
+| `TransactionTemplate`, `@Transactional` | `InTransaction(Base, @Metodo)` |
+| `DataAccessException`, `DuplicateKeyException` | `EPspDataError`, `EPspDuplicateKey` |
+| `@Autowired` (injection) | not there: the DAOs are created by the base class of the controllers |
+| `@Service`, Hibernate (entities, session, lazy loading, HQL) | not there: the SQL is written by hand, `MapRow` only removes the assignments |
+
+## Security
+
+The method of an object is Pascal code without the limits of pages: it can open files, processes and the network, and
+**it is not stopped by the page limits** (which count the statements of the script).
+So: every method checks its arguments as if they came from a stranger, does not receive file
+paths or SQL from the page, and does not wait without a time limit of its own.
+
+## What is not there
+
+- Pages do not create site objects: they use the registered ones and the ones they receive from methods.
+- No access to `Response` from the object; of `Request` only the four methods listed (not the uploaded
+  files nor repeated values).
+- Properties of object type; `Variant`; indexed properties; arrays as parameters; `var` and `out` parameters.
+- Automatic "per session" lifetime: it is obtained with `Add` plus `GetSession`/`SetSession`.
+
+## By hand, in `pspengine.pas`
+
+Needed for what `pspbean` does not cover: indexed properties (`Session['n']`), objects that have to write
+to the response. This is how `Request`, `Response`, `Server`, `Session`, `Application`, `DB` are made.
+Three steps, all in `motore/src/main/pascal/pspengine.pas`:
+
+1. **The class**, derived from `TPageObject` (a `TPspHostObject` of the interpreter with `Run`, the execution in
+   progress: request, response, session).
+2. **The members**: `HasMember(Member)` says which names exist (in lower case; for the built-in objects it is a
+   list, like `RequestMembers`); `Invoke(Member, Args, IsAssignment)` executes them with a `case` on the name,
+   reading the arguments from the `Args` list (`TPspValue`) and returning a `TPspValue`. `IsAssignment` is
+   true when the page writes (`Oggetto.Nome := …`).
+3. **The binding to the variable**, where the page's host is built, next to the others:
+   `Result.AddObject('Cosa', Cosa)`.
+
+Rules (a mistake here shows up only at run time):
+
+- a name in the `HasMember` list without its branch in `Invoke` gives the page the error «… non c'è ancora
+  in questa versione» ("… is not there yet in this version");
+- the script does not see files, processes or the network: every member is added one by one;
+- a test for every method and property, and a page in `tests/pagine` (covered by `confronta.sh`).

@@ -1,5 +1,7 @@
 # Pascal Server Pages — riferimento tecnico
 
+[English](en/TECHNICAL.md) · **Italiano**
+
 Stato attuale del progetto: da aprire quando serve un dettaglio, non a ogni sessione. Che cosa è successo e
 perché è in `HISTORY.md`; le fonti in `FONTI.md`; il piano in `ROADMAP.md`; la guida per chi scrive pagine in
 `MANUALE.md`; gli oggetti del sito, i controller e il dispatcher in `OGGETTI.md`; il dialetto di Blaise in
