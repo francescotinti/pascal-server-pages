@@ -110,6 +110,9 @@ end;
   DB.Param('dal', MakeDate(2024, 2, 29));
   DB.Param('entro', MakeDateTime(MakeDate(2027, 1, 1), MakeTime(0, 0, 0)));
   Write('con le date come parametri: ' + DB.Field('n') + #10);
+  DB.Prepare('my', 'select count(*) as n from ' + Tabella + ' where quando = :istante');
+  DB.Param('istante', MakeInstantUtc(MakeDate(2026, 12, 9), MakeTime(18, 30, 15)));
+  Write('con un istante come parametro: ' + DB.Field('n') + #10);
 
   DB.Prepare('my', 'select count(*) as n, sum(prezzo) as somma, avg(quanti) as media, max(nome) as ultimo, '
     + 'sum(quanti) as interi, count(*) > 2 as molti, lower(:t) as minuscolo, char_length(:t) as lunghezza, :n * 2 as doppio '

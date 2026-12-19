@@ -643,6 +643,7 @@ begin
   AssertEquals('9-12-26 08:30:00', Row.Field('quando'));
   AssertTrue('una data non è un intero', IntProblem('quando') <> '');
   AssertEquals('2026-12-09T08:30:00', Row.FieldMoment('quando', 'DB.FieldDateTime', False).ToString());
+  AssertTrue('un istante: la colonna presa come ora universale', Row.FieldInstant('quando', 'DB.FieldInstant').ToUnixSeconds() = 1796805000);
   AssertEquals('9-12-26', Row.Field('giorno'));
   AssertEquals('2026-12-09', Row.FieldMoment('giorno', 'DB.FieldDate', False).Date.ToString());
   AssertEquals('libero', Row.Field('senza'));

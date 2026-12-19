@@ -21,6 +21,11 @@ begin
   if DB.FieldIsNull(Nome) then Result := 'nullo' else Result := FormatDateTime('yyyy-mm-dd hh:nn:ss', DB.FieldDateTime(Nome));
 end;
 
+function IstanteDi(const Nome: string): string;
+begin
+  if DB.FieldIsNull(Nome) then Result := 'nullo' else Result := IntToStr(DB.FieldInstant(Nome).ToUnixSeconds());
+end;
+
 procedure Riga;
 begin
   Write('id=' + DB.Field('id') + ' nome=[' + DB.Field('nome') + '] corto=[' + DB.Field('corto') + ']' + #10);
@@ -32,7 +37,7 @@ begin
   Write('  attivo=' + DB.Field('attivo') + '/' + IntToStr(DB.FieldInt('attivo')) + #10);
   Write('  nato=' + DB.Field('nato') + '/' + DataDi('nato')
     + ' alle=' + DB.Field('alle') + '/' + OraDi('alle') + ' quando=' + DB.Field('quando') + '/' + MomentoDi('quando') + #10);
-  Write('  fuso=' + MomentoDi('quandoz') + #10);
+  Write('  fuso=' + MomentoDi('quandoz') + '/' + IstanteDi('quandoz') + #10);
   Write('  nulli:');
   for Colonna := 1 to DB.FieldCount do
     if DB.FieldIsNull(DB.FieldName(Colonna)) then
@@ -97,6 +102,9 @@ end;
   DB.Param('dal', MakeDate(2024, 2, 29));
   DB.Param('entro', MakeDateTime(MakeDate(2027, 1, 1), MakeTime(0, 0, 0)));
   Write('con le date come parametri: ' + DB.Field('n') + #10);
+  DB.Prepare('pg', 'select count(*) as n from ' + Tabella + ' where quandoz = :istante');
+  DB.Param('istante', MakeInstantUtc(MakeDate(2026, 7, 1), MakeTime(10, 0, 0)));
+  Write('con un istante come parametro: ' + DB.Field('n') + #10);
 
   DB.Prepare('pg', 'select count(*) as n, sum(prezzo) as somma, avg(quanti) as media, max(nome) as ultimo, '
     + 'sum(quanti) as interi, count(*) > 2 as molti, lower(:t) as minuscolo, length(:t) as lunghezza, cast(:n as integer) * 2 as doppio '

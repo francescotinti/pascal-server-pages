@@ -18,7 +18,7 @@ contiene «blaise» per scelta dell'utente: non deve occupare il posto di una li
 | `basedb.driver` | `pspdbdriver.pas` |
 | `basedb.sqlite`, `basedb.postgres`, `basedb.mysql` | `pspsqlite.pas`, `psppg.pas`, `pspmysql.pas` |
 | `basedb.values`: `DbFloatText`, `DbParseFloat`, `DbParseInteger`, `DbParseIsoMoment` | copie di `pspnumber.pas`, `pspscript.pas`, `pspdb.pas` |
-| Date di Blaise (`DateUtils`): `BindDate`, `BindTime`, `BindDateTime`, `AsDate`, `AsTime`, `AsDateTime`, `DateOf`, `TimeOf`, `DateTimeOf` su `TDbStatement`; `DbParseIsoDateTime` in `basedb.values`; `BindMoment` nell'interfaccia dei driver | nuove (2026-12-19): PostgreSQL riceve il parametro col suo tipo, le altre il testo ISO; la lettura è a numeri interi |
+| Date di Blaise (`DateUtils`): `BindDate`, `BindTime`, `BindDateTime`, `AsDate`, `AsTime`, `AsDateTime`, `DateOf`, `TimeOf`, `DateTimeOf`, e per un `TInstant` `BindInstant`, `AsInstant`, `InstantOf`, su `TDbStatement`; `DbParseIsoDateTime` in `basedb.values`; `BindMoment` nell'interfaccia dei driver | nuove (2026-12-19): PostgreSQL riceve il parametro col suo tipo, le altre il testo ISO; la lettura è a numeri interi |
 | `basedb.target`: `TDbTarget`, `DbParseTarget`, `DbEnvironment` | `PspParseDbTarget` di `pspdb.pas` |
 | `basedb.connection`: `TDbConnection`, `TDbStatement`, `TDbPool`, `EDbError`, `EDbUsage` | disegnate nuove sul corpo di `NeedConn`, sulle transazioni e sulle connessioni tenute da parte di `pspdb.pas` |
 | `basedb.lock`: `TDbLock` | `psplock.pas` |

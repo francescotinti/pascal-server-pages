@@ -14,4 +14,4 @@ PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.11.1/p
 # basedb: i driver delle basi di dati (SQLite, PostgreSQL, MySQL e MariaDB), una libreria a sé. Si usa
 # questo commit; per lavorare su una copia locale dei sorgenti: BASEDB_SRC=/percorso/di/basedb.
 BASEDB_REPO=https://github.com/francescotinti/basedb.git
-BASEDB_COMMIT=6198d6fdcc40c9fd4e079dd70d7c3637d481a09a
+BASEDB_COMMIT=b850bd84e0b51995a244d7896aa0564a294a8761

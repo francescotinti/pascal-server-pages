@@ -1,6 +1,6 @@
 <%
   { Le date fra le pagine e una base di dati: DB.Param con TDate, TTime e TDateTime,
-    DB.FieldDate, DB.FieldTime, DB.FieldDateTime. }
+    DB.FieldDate, DB.FieldTime, DB.FieldDateTime; un TInstant e DB.FieldInstant. }
 %><%!
 var
   Giorno: TDate;
@@ -31,8 +31,13 @@ var
   Riga('quando', Momento.ToString() + ' ' + DB.FieldDate('quando').ToString() + ' ' + DB.FieldTime('quando').ToString());
   Riga('alle', DB.FieldTime('alle').ToString());
   Riga('scritto', DB.FieldDateTime('scritto').ToString() + ' ' + FormatDateTime('dd"/"mm"/"yyyy', DB.FieldDate('scritto')));
+  Riga('istante', IntToStr(DB.FieldInstant('quando').ToUnixSeconds()) + ' ' + DB.FieldInstant('quando').ToString());
   try Riga('numero', DB.FieldDate('numero').ToString()); except Riga('numero', 'ERRORE'); end;
   try Riga('come numero', FloatToStr(DB.FieldFloat('giorno'))); except Riga('come numero', 'ERRORE'); end;
+
+  DB.Prepare('prova', 'select count(*) as quante from date_prova where quando = :istante');
+  DB.Param('istante', MakeInstantUtc(Giorno, MakeTime(18, 5, 9)));
+  Riga('istante come parametro', DB.Field('quante'));
 
   DB.Prepare('prova', 'select giorno from date_prova where numero = :numero');
   DB.Param('numero', 8);

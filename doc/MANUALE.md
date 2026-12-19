@@ -443,7 +443,7 @@ L'SQL è quello del motore scelto: le pagine non vengono tradotte da un dialetto
 | `DB.Execute` | esegue insert, update, delete…; restituisce quante righe ha toccato |
 | `DB.EOF`, `DB.Next` | scorrono le righe di una select (la prima chiamata la esegue) |
 | `DB.Field('col')`, `DB.FieldInt('col')`, `DB.FieldFloat('col')` | valore della colonna nella riga corrente |
-| `DB.FieldDate('col')`, `DB.FieldTime('col')`, `DB.FieldDateTime('col')` | la colonna come `TDate`, `TTime`, `TDateTime` (vedi «Date e ore») |
+| `DB.FieldDate('col')`, `DB.FieldTime('col')`, `DB.FieldDateTime('col')`, `DB.FieldInstant('col')` | la colonna come `TDate`, `TTime`, `TDateTime`, `TInstant` (vedi «Date e ore») |
 | `DB.FieldIsNull('col')` | vero se la colonna è NULL (`Field` darebbe `''`) |
 | `DB.FieldCount`, `DB.FieldName(i)` | colonne del risultato, da 1 |
 | `DB.BeginTransaction('base')`, `DB.Commit('base')`, `DB.Rollback('base')` | più istruzioni che valgono tutte o nessuna |
@@ -712,6 +712,17 @@ col suo tipo, e nell'SQL non serve `cast`; alle altre basi come testo ISO: `2026
 `2026-12-19 18:05:00`); `DB.FieldDate('col')`,
 `DB.FieldTime('col')` e `DB.FieldDateTime('col')` leggono una colonna di data o un testo ISO, di qualsiasi
 anno (`FieldDate` di un'ora e `FieldTime` di una data senza ora sono un errore). Di una colonna nulla danno un errore: prima si chiede `DB.FieldIsNull('col')`. `DB.FieldFloat` di una data è un errore.
+
+Un **istante** (`TInstant`) è un punto nel tempo, senza fuso: `DB.Param('visto', InstantNow())` lo manda come ora
+universale (su PostgreSQL è un `timestamptz`, altrove il testo ISO), e `DB.FieldInstant('col')` lo rilegge. Di una
+colonna `timestamptz` dà l'istante esatto, qualunque sia il fuso della sessione; di una colonna senza fuso prende
+data e ora come ora universale, cioè ciò che `DB.Param` vi aveva scritto. Vale per gli anni dal 1678 al 2261: fuori
+da lì è un errore, e la colonna si legge con `DB.FieldDateTime`.
+
+**Attenzione alle colonne senza fuso** (MySQL, MariaDB, SQLite, e `timestamp` di PostgreSQL): `DB.FieldInstant` non
+può sapere in che fuso è stata scritta l'ora. Se la pagina vi ha salvato l'ora locale (`LocalNow(SystemOffset())`) e
+poi la rilegge con `DB.FieldInstant`, l'istante è sbagliato di una o due ore, senza errore. La regola: in una
+colonna che si rilegge con `DB.FieldInstant` si scrive sempre un `TInstant` (o l'ora universale), mai l'ora locale.
 
 ## Funzioni disponibili
 

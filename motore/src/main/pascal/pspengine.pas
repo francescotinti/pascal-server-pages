@@ -1889,7 +1889,7 @@ end;
 { ---------- DB e TPspQuery ---------- }
 
 const
-  StatementMembers = ' param paramnull execute eof next field fieldisnull fieldint fieldfloat fielddate fieldtime fielddatetime '
+  StatementMembers = ' param paramnull execute eof next field fieldisnull fieldint fieldfloat fielddate fieldtime fielddatetime fieldinstant '
     + 'fieldcount fieldname ';
   DbOnlyMembers = ' prepare query lastid begintransaction commit rollback ';
 
@@ -1965,6 +1965,11 @@ begin
       begin
         NeedCount(Args, 1, What + '.FieldDateTime');
         Result := PspFromDateTime(Statement.FieldMoment(TextArg(Args, 0, What + '.FieldDateTime'), What + '.FieldDateTime', False));
+      end;
+    'fieldinstant':
+      begin
+        NeedCount(Args, 1, What + '.FieldInstant');
+        Result := PspFromInstant(Statement.FieldInstant(TextArg(Args, 0, What + '.FieldInstant'), What + '.FieldInstant'));
       end;
     'fieldcount':
       begin

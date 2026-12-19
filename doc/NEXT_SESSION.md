@@ -16,12 +16,11 @@ Da fare dopo il passaggio:
 - Inglese: tradotti la pagina iniziale e tre documenti (`doc/en/`). Le traduzioni non sono state rilette riga
   per riga: una lettura dell'utente. Da decidere se tradurre altro (`BLAISE.md`, `ESTRAZIONE_DB.md`,
   `examples/scheletro/README.md`).
-- Date di Blaise: fatte nelle pagine e in `basedb`, coi controlli nostri (`IsDate`, `IsValidDate`…). Bozza di
-  segnalazione per l'autore di Blaise in `~/.cache/psp/segnalazione-date` (date inesistenti accettate, testo
-  in coda, `DateAddDays` fuori dal 1678–2262): **non inviata**, la legge e decide l'utente; le misure vanno
-  rifatte sul ramo principale del giorno prima dell'invio. Da decidere: `DB.FieldInstant` per `timestamptz`;
-  le date negli oggetti del sito (`pspbean`: oggi una proprietà non può essere un `TDate`); i DAO della
-  bottega usano ancora `PspNow` e `PspFormatDateTime` (numeri reali, interni al programma).
+- Date di Blaise: fatte nelle pagine e in `basedb`, coi controlli nostri (`IsDate`, `IsValidDate`…) e
+  `DB.FieldInstant`. Segnalazione all'autore di Blaise **inviata il 2026-12-19**:
+  https://github.com/graemeg/blaise/issues/292 (aspettare la risposta; se corregge `ParseDate` e `DateAddDays`,
+  togliere dal manuale i due avvisi). In corso: le date negli oggetti del sito (`pspbean`) e nei DAO della
+  bottega, che usano ancora `PspNow` e `PspFormatDateTime`.
 - Sul ramo `fpc` la CI parte solo per `main`: se si farà una correzione lì, cambiare `branches` nel suo workflow.
 - Da decidere: se `build.sh` deve restare (scarica gli strumenti, esegue il generatore, controlla le librerie dei
   programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.

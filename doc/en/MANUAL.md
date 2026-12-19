@@ -443,7 +443,7 @@ The SQL is that of the chosen engine: pages are not translated from one dialect 
 | `DB.Execute` | runs insert, update, delete…; returns how many rows it affected |
 | `DB.EOF`, `DB.Next` | step through the rows of a select (the first call runs it) |
 | `DB.Field('col')`, `DB.FieldInt('col')`, `DB.FieldFloat('col')` | value of the column in the current row |
-| `DB.FieldDate('col')`, `DB.FieldTime('col')`, `DB.FieldDateTime('col')` | the column as `TDate`, `TTime`, `TDateTime` (see "Dates and times") |
+| `DB.FieldDate('col')`, `DB.FieldTime('col')`, `DB.FieldDateTime('col')`, `DB.FieldInstant('col')` | the column as `TDate`, `TTime`, `TDateTime`, `TInstant` (see "Dates and times") |
 | `DB.FieldIsNull('col')` | true if the column is NULL (`Field` would give `''`) |
 | `DB.FieldCount`, `DB.FieldName(i)` | columns of the result, from 1 |
 | `DB.BeginTransaction('base')`, `DB.Commit('base')`, `DB.Rollback('base')` | several statements that take effect all together or not at all |
@@ -712,6 +712,17 @@ it with its type, and the SQL needs no `cast`; the other databases as ISO text: 
 `2026-12-19 18:05:00`); `DB.FieldDate('col')`,
 `DB.FieldTime('col')` and `DB.FieldDateTime('col')` read a date column or an ISO text, of any year
 (`FieldDate` of a time and `FieldTime` of a date with no time are errors). On a null column they give an error: ask `DB.FieldIsNull('col')` first. `DB.FieldFloat` of a date is an error.
+
+An **instant** (`TInstant`) is a point in time, with no zone: `DB.Param('visto', InstantNow())` sends it as
+universal time (on PostgreSQL it is a `timestamptz`, elsewhere the ISO text), and `DB.FieldInstant('col')` reads it
+back. Of a `timestamptz` column it gives the exact instant, whatever the zone of the session; of a column with no
+zone it takes date and time as universal time, that is what `DB.Param` had written there. It holds for the years
+1678 to 2261: outside that range it is an error, and the column is read with `DB.FieldDateTime`.
+
+**Mind the columns with no zone** (MySQL, MariaDB, SQLite, and PostgreSQL's `timestamp`): `DB.FieldInstant` cannot
+know in which zone the time was written. If the page saved local time there (`LocalNow(SystemOffset())`) and then
+reads it back with `DB.FieldInstant`, the instant is wrong by an hour or two, with no error. The rule: a column
+that is read back with `DB.FieldInstant` always receives a `TInstant` (or universal time), never local time.
 
 ## Available functions
 

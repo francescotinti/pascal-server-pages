@@ -181,7 +181,7 @@ ASP usa `("x")`, qui `('x')` per i metodi e `['x']` per le proprietà. Guida com
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (solo in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
 | `Session` | `Session['n']` in lettura e scrittura, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
 | `Application` | `Application['n']` in lettura e scrittura (anche `Contents`; 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
-| `DB` | `Prepare('base', sql)`, `Query` (tipo `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldDate('c')`, `FieldTime('c')`, `FieldDateTime('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (da 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
+| `DB` | `Prepare('base', sql)`, `Query` (tipo `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldDate('c')`, `FieldTime('c')`, `FieldDateTime('c')`, `FieldInstant('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (da 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
 
 Funzioni libere dell'ospite: le date di Blaise (`pspdate.pas`: i tipi `TDate`, `TTime`, `TDateTime`, `TDuration`,
 `TInstant`, `TTimeZoneOffset` coi loro metodi, e `MakeDate`, `ParseDate`, `InstantNow`, `LocalNow`, `DateAddDays`…:
@@ -244,7 +244,8 @@ la pagina dipende.
   dati una data parte coi `BindDate`, `BindTime`, `BindDateTime` di `basedb` (PostgreSQL la riceve col suo tipo,
   le altre come testo ISO); `DB.FieldDate`, `DB.FieldTime` e `DB.FieldDateTime` leggono una colonna di data o un
   testo ISO a numeri interi (`AsDate`, `AsTime`, `AsDateTime`, `DbParseIsoDateTime`), di qualsiasi anno; di una
-  data `DB.FieldFloat` è un errore. Il numero reale di `AsMoment` serve ancora solo a `DB.Field`, che scrive
+  data `DB.FieldFloat` è un errore. Un `TInstant` parte con `BindInstant` (ora universale; `timestamptz` su
+  PostgreSQL) e si rilegge con `DB.FieldInstant` (`AsInstant`), solo per gli anni 1678–2261. Il numero reale di `AsMoment` serve ancora solo a `DB.Field`, che scrive
   una data come la scriveva SQLdb (`9-12-26`).
 
 ### Classi nelle pagine

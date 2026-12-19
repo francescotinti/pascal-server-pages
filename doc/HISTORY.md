@@ -2,6 +2,18 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-19 — Segnalazione delle date inviata; `DB.FieldInstant`
+
+- **Segnalazione** all'autore di Blaise, con l'OK dell'utente: https://github.com/graemeg/blaise/issues/292
+  (date inesistenti accettate, testo in coda ignorato, `DateAddDays` e `DateDiffDays` sbagliate fuori dal
+  1678–2262). Rimisurata prima dell'invio su `2a834a18` (il ramo principale del giorno) e su `e23fa5c0`:
+  stessa uscita. Testo inviato e programma in `~/.cache/psp/segnalazione-date`.
+- **`DB.FieldInstant`** (deciso dall'utente): `basedb` `b850bd84` ha `BindInstant`, `AsInstant`, `InstantOf`;
+  un istante parte come ora universale, su PostgreSQL come `timestamptz` (provato: `12:00+02` torna
+  `10:00` universali, qualunque fuso abbia la sessione). `DB.Param` accetta un `TInstant`. Su una colonna
+  senza fuso l'ora scritta è presa come universale: nel manuale c'è la regola (mai l'ora locale in una colonna
+  che si rilegge con `FieldInstant`). Fuori dagli anni 1678–2261 è un errore, non un valore sbagliato.
+
 ## 2026-12-19 — Le date di Blaise anche in `basedb`; i controlli che a Blaise mancano
 
 - **`basedb`** (commit `6198d6fd`, 27 test coi tre server): `TDbStatement` ha `BindDate`, `BindTime`,

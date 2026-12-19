@@ -7,8 +7,10 @@ giorno = 2026-12-19 6
 quando = 2026-12-19T18:05:09 2026-12-19 18:05:09
 alle = 08:30:00
 scritto = 2024-02-29T23:59:58 29/02/2024
+istante = 1797703509 2026-12-19T18:05:09Z
 numero = ERRORE
 come numero = ERRORE
+istante come parametro = 1
 nullo = 1
 data nulla = ERRORE
 

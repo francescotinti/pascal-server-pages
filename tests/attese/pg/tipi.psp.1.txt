@@ -10,7 +10,7 @@ id=1 nome=[Zoë O'Brien — «caffè» 日本] corto=[breve]
   reale=0.3/0,300000 corta=2,500
   attivo=True/1
   nato=29-2-24/2024-02-29 alle=08:30:15/08:30:15 quando=9-12-26 18:30:15/2026-12-09 18:30:15
-  fuso=2026-07-01 10:00:00
+  fuso=2026-07-01 10:00:00/1782900000
   nulli:
 id=2 nome=[] corto=[]
   quanti=/0 grande= piccolo=
@@ -18,7 +18,7 @@ id=2 nome=[] corto=[]
   reale=/0,000000 corta=0,000
   attivo=/0
   nato=/nulla alle=/nulla quando=/nullo
-  fuso=nullo
+  fuso=nullo/nullo
   nulli: corto quanti grande piccolo prezzo preciso reale corta attivo nato alle quando quandoz
 id=3 nome=[x'; drop table psp_confronto_a; drop table psp_confronto_b; --] corto=[]
   quanti=-2147483647/-2147483647 grande= piccolo=
@@ -26,9 +26,10 @@ id=3 nome=[x'; drop table psp_confronto_a; drop table psp_confronto_b; --] corto
   reale=/0,000000 corta=0,000
   attivo=False/0
   nato=/nulla alle=/nulla quando=31-12-99/1999-12-31 00:00:00
-  fuso=nullo
+  fuso=nullo/nullo
   nulli: corto grande piccolo preciso reale corta nato alle quandoz
 con le date come parametri: 1
+con un istante come parametro: 1
 n=2 somma=167.2 media=-1.073.741.802,500 interi=-2147483605 molti=False minuscolo=città lunghezza=5 doppio=42
 aggiornate: 2
 cancellate: 0

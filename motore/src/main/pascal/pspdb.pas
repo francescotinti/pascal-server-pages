@@ -104,6 +104,9 @@ type
       mezzanotte. What è il nome visto dalla pagina (DB.FieldDate), per i messaggi. Un nullo è un
       errore: si chiede prima FieldIsNull. }
     function FieldMoment(const Name, What: string; WantTime: Boolean): TDateTime;
+    { Un punto nel tempo: data e ora della colonna prese come ora universale (un timestamptz di
+      PostgreSQL lo è; una colonna senza fuso è ciò che vi è stato scritto). }
+    function FieldInstant(const Name, What: string): TInstant;
     function FieldCount: Int;
     { Da 1, come gli altri indici visti dalle pagine. }
     function FieldName(Index: Int): string;
@@ -136,6 +139,7 @@ type
     procedure ParamDate(const Name: string; const Value: TDate);
     procedure ParamTime(const Name: string; const Value: TTime);
     procedure ParamDateTime(const Name: string; const Value: TDateTime);
+    procedure ParamInstant(const Name: string; const Value: TInstant);
     procedure ParamNull(const Name: string);
     function Execute: Int;
     function EOF: Boolean;
@@ -147,6 +151,7 @@ type
     function FieldDate(const Name: string): TDate;
     function FieldTime(const Name: string): TTime;
     function FieldDateTime(const Name: string): TDateTime;
+    function FieldInstant(const Name: string): TInstant;
     function FieldCount: Int;
     function FieldName(Index: Int): string;
     { Un'altra istruzione, indipendente da quella principale: al più PspMaxOpenStatements
@@ -547,6 +552,12 @@ begin
     FStatement.BindDateTime(Name, PspToDateTime(Value, 'DB.Param'));
     Exit;
   end;
+  { un istante parte come ora universale: a PostgreSQL come timestamptz }
+  if PspIsInstantValue(Value) then
+  begin
+    FStatement.BindInstant(Name, PspToInstant(Value, 'DB.Param'));
+    Exit;
+  end;
   case Value.Kind of
     vkNone: FStatement.BindNull(Name);
     vkBoolean: FStatement.BindBoolean(Name, Value.IntValue <> 0);
@@ -843,6 +854,18 @@ begin
     raise Exception.Create(What + ': «' + Name + '» è un''ora senza data');
 end;
 
+function TPspDbStatement.FieldInstant(const Name, What: string): TInstant;
+var
+  Whole: TDateTime;
+begin
+  Whole := FieldMoment(Name, What, False);
+  { un istante conta i nanosecondi in 64 bit: fuori da questi anni darebbe un valore sbagliato in silenzio }
+  if (Whole.Date.Year < 1678) or (Whole.Date.Year > 2261) then
+    raise Exception.Create(What + ': l''anno ' + IntToStr(Whole.Date.Year) + ' di «' + Name
+      + '» non sta in un istante (1678-2261): si legge con DB.FieldDateTime');
+  Result := MakeInstantUtc(Whole.Date, Whole.Time);
+end;
+
 function TPspDbStatement.FieldCount: Int;
 begin
   NeedOpen();
@@ -1037,6 +1060,16 @@ end;
 procedure TPspDbSession.ParamDateTime(const Name: string; const Value: TDateTime);
 begin
   FMain.Param(Name, PspFromDateTime(Value));
+end;
+
+procedure TPspDbSession.ParamInstant(const Name: string; const Value: TInstant);
+begin
+  FMain.Param(Name, PspFromInstant(Value));
+end;
+
+function TPspDbSession.FieldInstant(const Name: string): TInstant;
+begin
+  Result := FMain.FieldInstant(Name, 'DB.FieldInstant');
 end;
 
 function TPspDbSession.FieldDate(const Name: string): TDate;
