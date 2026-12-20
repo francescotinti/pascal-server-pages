@@ -72,9 +72,14 @@ Il resto, da confermare con l'utente, in ordine:
    `THttpFiberServer` non ci sono più (nemmeno al commit fissato), quello dei metodi `abstract` c'è ancora.
    Confrontato con `psphttp` il 2026-12-19: il nostro resta (`HISTORY.md`). Fatto il 2026-12-20: il corpo delle
    richieste letto da un lettore nostro (`POST` di 20 KB quattro volte più veloce). Fatto anche il rifiuto che il cliente non
-   riusciva a leggere (431, 413: ora si chiude dopo aver buttato ciò che arriva). **Da misurare**: Blaise chiede al sistema ogni blocco sopra
-   i 2 KB (`mmap`): quanto pesa sulle pagine che producono più di 2 KB di HTML (può c'entrare con la voce 8,
-   la pagina iniziale della bottega); se pesa, segnalazione all'autore con l'OK dell'utente. Deciso di non
+   riusciva a leggere (431, 413: ora si chiude dopo aver buttato ciò che arriva). Misurato il 2026-12-20 che cosa frena le
+   pagine sotto carico (`HISTORY.md`): la soglia dei 2 KB pesa poco (2-4%). **Da decidere**, in ordine di
+   guadagno: (a) spegnere le statistiche di memoria di SQLite all'avvio (`sqlite3_config`, in `basedb`): la
+   pagina iniziale della bottega da 1 040 a 1 795 al secondo con 24 thread, misurato da fuori; (b) il
+   conteggio dei riferimenti fra thread (albero compilato e testi condivisi): è il freno maggiore, ed è di
+   Blaise più che nostro; (c) `FindClass` che mette in minuscolo a ogni ricerca, la `fstatat64` a richiesta
+   senza `--dev`; (d) una segnalazione all'autore di Blaise (cache dei blocchi grandi, `BytesToString`,
+   `_WeakZeroSlots`, scalabilità dell'ARC), con l'OK dell'utente. Deciso di non
    fare: `100 Continue`. La catena di `toolchain.sh`
    non arriva a `2a834a18` (`_AtomicCASInt32`): per fissare un commit più nuovo serve `--rtl-src compiler/src/main/pascal` nelle tappe
    (come si è fatto a mano: `doc/HISTORY.md`, 2026-12-19).

@@ -725,13 +725,18 @@ nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
   e poi `./build.sh`). Provato cambiando l'interfaccia di otto unità, una alla volta: 200 test ogni volta.
   Il programma minimo (quattro file) è stato inviato all'autore il 2026-12-19, nella risposta alla issue 280;
   **c'è ancora** col ramo principale di quel giorno (`41d4d504`).
-- **Memoria sopra i 2 KB** (non segnalato): ogni blocco o testo più grande di 2048 byte (`LARGE_THRESHOLD` in
-  `runtime.mem.pas`) Blaise lo chiede al sistema con `mmap` e lo rende con `munmap`, ogni volta; con molti
-  thread le richieste si mettono in fila lì (visto con gdb). In più `TTcpConn.Read` prende un blocco a ogni
-  lettura e lo ricopia un byte alla volta (`BytesToString`, `TStringBuilder`). Rimedio nostro in `psphttp`:
-  il lettore delle richieste. Con lui un `POST` di 20 KB passa da 15 500 a 62 000 richieste al secondo
-  (50 clienti), 200 KB da 5 000 a 26 000, 1 MB da 1 300 a 6 700. **Non misurato** quanto pesa sulle pagine
-  che producono più di 2 KB di HTML.
+- **Blocchi di memoria sopra i 2 KB** (non segnalato): sopra i 2048 byte (`LARGE_THRESHOLD` in
+  `runtime.mem.pas`) ogni blocco o testo è una zona sua presa con `mmap`. C'è una cache per thread, ma manca
+  il colpo in due casi: guarda solo l'ultimo blocco liberato, e se è più piccolo di quello chiesto lo butta
+  (`munmap`) e ne prende uno nuovo; e un blocco liberato da un thread diverso da quello che l'ha preso (una
+  fibra che si è spostata) non entra in cache. In più `TTcpConn.Read` prende un blocco a ogni lettura e lo
+  ricopia un byte alla volta (`BytesToString`). Rimedio nostro in `psphttp`: il lettore delle richieste
+  (`POST` di 20 KB da 15 500 a 62 000 al secondo). **Sulle pagine pesa poco**: una `mmap` e una `munmap` per
+  richiesta sopra i 2 KB di HTML, il 2-4% del tempo.
+- **Conteggio dei riferimenti fra thread** (non segnalato): sotto carico le pagine passano il tempo in
+  `_AtomicAddInt32` e `_AtomicSubInt32` (testi e oggetti condivisi fra le richieste, a cominciare dall'albero
+  compilato) e, per gli oggetti, nel blocco di `_WeakZeroSlots`. Una pagina di 30 KB fa 1 345 richieste al
+  secondo con un thread e 5 990 con 24; la pagina iniziale della bottega 337 con uno e 1 040 con 24.
 - Dentro un programma Blaise `/proc/self/status` si legge vuoto: la memoria si misura da fuori
   (`/usr/bin/time -f %M`, o `/proc/PID/status` col PID del programma). Gli oggetti di Blaise non passano per
   `malloc`: un tracciatore precaricato vede solo le librerie C.

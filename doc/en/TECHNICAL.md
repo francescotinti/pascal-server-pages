@@ -730,13 +730,18 @@ the list is new, and has not been reported. The rules for those who write code a
   and then `./build.sh`). Tested by changing the interface of eight units, one at a time: 200 tests each time.
   The minimal program (four files) was sent to the author on 2026-12-19, in the reply to issue 280; it is
   **still there** with the main branch of that day (`41d4d504`).
-- **Memory above 2 KB** (not reported): every block or text larger than 2048 bytes (`LARGE_THRESHOLD` in
-  `runtime.mem.pas`) is asked of the system with `mmap` and given back with `munmap`, every time; with many
-  threads the requests queue up there (seen with gdb). In addition `TTcpConn.Read` takes a block at every
-  read and copies it one byte at a time (`BytesToString`, `TStringBuilder`). Our workaround in `psphttp`:
-  the request reader. With it a 20 KB `POST` goes from 15,500 to 62,000 requests per second (50 clients),
-  200 KB from 5,000 to 26,000, 1 MB from 1,300 to 6,700. **Not measured**: how much it weighs on pages that
-  produce more than 2 KB of HTML.
+- **Memory blocks above 2 KB** (not reported): above 2048 bytes (`LARGE_THRESHOLD` in `runtime.mem.pas`)
+  every block or text is a region of its own taken with `mmap`. There is a per-thread cache, but it misses in
+  two cases: it looks only at the last block freed, and if that is smaller than the one asked for it throws
+  it away (`munmap`) and takes a new one; and a block freed by a thread other than the one that took it (a
+  fibre that has moved) does not enter the cache. In addition `TTcpConn.Read` takes a block at every read
+  and copies it one byte at a time (`BytesToString`). Our workaround in `psphttp`: the request reader (20 KB
+  `POST` from 15,500 to 62,000 per second). **On pages it weighs little**: one `mmap` and one `munmap` per
+  request above 2 KB of HTML, 2-4% of the time.
+- **Reference counting across threads** (not reported): under load the pages spend their time in
+  `_AtomicAddInt32` and `_AtomicSubInt32` (texts and objects shared between requests, starting with the
+  compiled tree) and, for objects, in the lock of `_WeakZeroSlots`. A 30 KB page does 1,345 requests per
+  second with one thread and 5,990 with 24; the bottega home page 337 with one and 1,040 with 24.
 - Inside a Blaise program `/proc/self/status` reads as empty: memory is measured from outside
   (`/usr/bin/time -f %M`, or `/proc/PID/status` with the program's PID). Blaise objects do not go through
   `malloc`: a preloaded tracer sees only the C libraries.

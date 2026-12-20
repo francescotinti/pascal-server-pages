@@ -2,6 +2,35 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Che cosa frena le pagine sotto carico: misure
+
+Chiesto dall'utente dopo le due tappe: quanto pesa sulle pagine la soglia dei 2 KB della memoria di Blaise.
+Solo misure, nessuna modifica al codice. Programmi e script in `~/.cache/psp/misura-2kb` (`misura.sh`,
+`campiona.sh`, `conta/conta.c` che conta `mmap` e `munmap`, `conta/senzastat.c`).
+
+- **Precisazione su ieri**: non è vero che ogni blocco sopra i 2 KB passa dal sistema ogni volta. Blaise ha
+  una cache per thread dei blocchi grandi (fino a 32, fino a 4 MB); manca il colpo quando l'ultimo blocco
+  liberato è più piccolo di quello chiesto (lo butta e ne prende uno nuovo) e quando il blocco è liberato da
+  un altro thread (fibra spostata). È ciò che succedeva leggendo il corpo delle richieste con misure miste.
+- **La soglia sulle pagine pesa poco**. Pagine di prova da 0,5 a 100 KB: sotto i 2 KB nessuna `mmap`, sopra
+  una `mmap` e una `munmap` per richiesta. Con un cliente la pagina di 3 KB costa 5 µs più del previsto
+  dalle righe (4%); sotto carico `munmap` è nel 2% dei campioni di gdb.
+- **Il freno vero è il conteggio dei riferimenti fra thread**: con 32 clienti la pagina di 30 KB tiene 22
+  thread pieni, e metà dei campioni è in `_AtomicAddInt32` e `_AtomicSubInt32` (`_StringAddRef`,
+  `_ClassAddRef` e i rilasci). Richieste al secondo con 1, 2, 4, 8, 16, 24 thread (`--threads`): pagina
+  di 30 KB 1 345, 2 315, 3 974, 3 389, 5 346, 5 992; di 3 KB 8 974, 15 022, 24 215, 26 749, 38 431, 38 940;
+  di 0,5 KB 19 505, 35 641, 54 046, 69 649, 89 237, 85 635. Il costo per riga scritta dall'interprete è
+  1,3 µs (pagina di 100 KB, 2100 `Write`: 2,6 ms con un cliente).
+- **La bottega**: pagina iniziale (8,7 KB, con dati) 337 al secondo con un thread, 1 160 con quattro, 1 040
+  con ventiquattro. Il 60% dei campioni aspetta un mutex dentro `sqlite3Malloc` e `sqlite3_free`: sono le
+  statistiche di memoria di SQLite, accese di serie. Spente dall'esterno con una libreria precaricata
+  (`sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 0)`): 1 795 con ventiquattro thread (+72%), uguale con uno.
+  Dopo, in cima restano il conteggio dei riferimenti (37%) e il blocco di `_WeakZeroSlots` della libreria
+  di base di Blaise (13%, preso quando un oggetto viene liberato); poi `FindClass` del registro degli
+  oggetti, che mette in minuscolo il nome a ogni ricerca.
+- **Altro visto**: sulle pagine piccole il mutex di sistema nostro e una `fstatat64` a richiesta anche
+  senza `--dev`.
+
 ## 2026-12-20 — Il rifiuto che il cliente non riusciva a leggere
 
 Seconda tappa del piano. Un 413 o un 431 scritto e seguito subito dalla chiusura, con dati del cliente ancora
@@ -28,8 +57,9 @@ cliente non riesce a leggere).
 
 - **La causa non era dove si pensava.** Cambiare la misura delle letture o usare un `TStringBuilder` spostava
   poco, e in modo strano: con un cliente solo il codice vecchio era il più veloce, con 16 clienti andava più
-  piano che con 8. gdb sul server sotto carico ha mostrato i thread fermi in `mmap` e `munmap`: Blaise chiede
-  al sistema ogni blocco sopra i 2048 byte (`LARGE_THRESHOLD`), e `TTcpConn.Read` ne prende uno a lettura e lo
+  piano che con 8. gdb sul server sotto carico ha mostrato i thread fermi in `mmap` e `munmap`: Blaise prende
+  con `mmap` ogni blocco sopra i 2048 byte (`LARGE_THRESHOLD`; la cache c'è ma manca spesso il colpo: voce
+  sopra), e `TTcpConn.Read` ne prende uno a lettura e lo
   ricopia un byte alla volta. Contava il numero di blocchi grandi per richiesta.
 - **Il rimedio**: `TPspRequestReader` in `psphttp.pas`. Un blocco per connessione, letto con `FiberRecvT`;
   il corpo si riceve direttamente nel testo che arriva alla pagina (`SetLength` e il suo indirizzo, come fa
