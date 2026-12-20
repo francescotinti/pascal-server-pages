@@ -340,6 +340,10 @@ type
   TPspBeanRegistry = class
   private
     FClasses: TList<TPspBeanClass>;
+    { le stesse classi per nome: come è scritto e tutto in minuscolo. Ogni richiesta cerca qui la
+      classe dei suoi oggetti, da più thread insieme: dopo l'avvio si leggono soltanto. }
+    FClassByName: TDictionary<string, TPspBeanClass>;
+    FClassByLowerName: TDictionary<string, TPspBeanClass>;
     FTypeNames: TList<String>;
     FVariables: TList<TPspBeanVariable>;
     FControllers: TList<TPspControllerEntry>;
@@ -1008,6 +1012,8 @@ const
 constructor TPspBeanRegistry.Create;
 begin
   FClasses := TList<TPspBeanClass>.Create();
+  FClassByName := TDictionary<string, TPspBeanClass>.Create();
+  FClassByLowerName := TDictionary<string, TPspBeanClass>.Create();
   FTypeNames := TList<String>.Create();
   FVariables := TList<TPspBeanVariable>.Create();
   FControllers := TList<TPspControllerEntry>.Create();
@@ -1029,18 +1035,20 @@ begin
     raise Exception.Create('pspbean: la classe ' + BeanClass.TypeName() + ' è descritta due volte');
   BeanClass.Properties := PropertiesOf(BeanClass.Declarations());
   FClasses.Add(BeanClass);
+  FClassByName.Add(BeanClass.TypeName(), BeanClass);
+  FClassByLowerName.Add(LowerCase(BeanClass.TypeName()), BeanClass);
 end;
 
+{ Maiuscole e minuscole non contano. Il nome scritto com'è nella classe (il caso di ogni richiesta:
+  è il ClassName dell'oggetto) si trova senza costruire nessun testo. }
 function TPspBeanRegistry.FindClass(const TypeName: string): TPspBeanClass;
-var
-  Index: Int;
-  Wanted: string;
 begin
   Result := nil;
-  Wanted := LowerCase(TypeName);
-  for Index := 0 to FClasses.Count - 1 do
-    if LowerCase(FClasses[Index].TypeName()) = Wanted then
-      Exit(FClasses[Index]);
+  if FClassByName.TryGetValue(TypeName, Result) then
+    Exit;
+  Result := nil;
+  if not FClassByLowerName.TryGetValue(LowerCase(TypeName), Result) then
+    Result := nil;
 end;
 
 procedure TPspBeanRegistry.AddClass(const TypeName: string);

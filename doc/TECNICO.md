@@ -745,12 +745,17 @@ nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
 - **Conteggio dei riferimenti fra thread** (non segnalato): sotto carico le pagine passano il tempo in
   `_AtomicAddInt32` e `_AtomicSubInt32` (testi e oggetti condivisi fra le richieste, a cominciare dall'albero
   compilato) e, per gli oggetti, nel blocco di `_WeakZeroSlots`. Una pagina di 30 KB fa 1 345 richieste al
-  secondo con un thread e 5 990 con 24; la pagina iniziale della bottega 345 con uno e 1 680 con 24.
+  secondo con un thread e 5 990 con 24; la pagina iniziale della bottega 443 con uno e 3 320 con 24.
 - **Statistiche di memoria di SQLite: spente** dalla libreria `basedb` all'avvio del programma
   (`sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 0)`). Accese, ogni blocco che SQLite prende o lascia passa per un
   solo mutex, ed è lì che i thread facevano la coda: la pagina iniziale della bottega con 24 thread è passata
   da 1 030 a 1 680 richieste al secondo (con 4 da 1 160 a 1 220, con uno uguale). `sqlite3_memory_used`
   risponde 0 e un tetto morbido di memoria non ha effetto: il motore non li usa.
+- **La classe di un oggetto del sito si trova senza costruire testi** (`TPspBeanRegistry.FindClass`): due
+  dizionari riempiti all'avvio, per nome com'è scritto e per nome in minuscolo, poi solo letti. Prima ogni
+  ricerca metteva in minuscolo il nome di ogni classe registrata, e ogni testo nuovo è memoria presa e
+  lasciata: la pagina iniziale della bottega è passata da 350 a 443 richieste al secondo con un thread, da
+  1 218 a 1 646 con 4, da 1 783 a 3 322 con 24.
 - Dentro un programma Blaise `/proc/self/status` si legge vuoto: la memoria si misura da fuori
   (`/usr/bin/time -f %M`, o `/proc/PID/status` col PID del programma). Gli oggetti di Blaise non passano per
   `malloc`: un tracciatore precaricato vede solo le librerie C.

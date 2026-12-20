@@ -268,6 +268,12 @@ var
 begin
   Registry := TPspBeanRegistry.Create();
   Registry.Provide(PspBeans().FindClass('TPunto'));
+  { una classe si trova col nome com'è scritto e con qualunque altra grafia; una che non c'è è nil }
+  AssertTrue(Registry.FindClass('TPunto') = PspBeans().FindClass('TPunto'));
+  AssertTrue(Registry.FindClass('tpunto') = PspBeans().FindClass('TPunto'));
+  AssertTrue(Registry.FindClass('TPUNTO') = PspBeans().FindClass('TPunto'));
+  AssertTrue(Registry.FindClass('TPunt') = nil);
+  AssertTrue(Registry.FindClass('') = nil);
   AssertEquals('', Refused('Punto', 'TPunto'));
   AssertEquals(1, Registry.VariableCount());
   AssertTrue(Pos('già registrato', Refused('punto', 'TPunto')) >= 0);

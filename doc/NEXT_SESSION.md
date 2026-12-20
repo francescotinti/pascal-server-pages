@@ -77,8 +77,8 @@ Il resto, da confermare con l'utente, in ordine:
    guadagno (le statistiche di memoria di SQLite sono spente dal 2026-12-20, in `basedb`: pagina iniziale
    della bottega da 1 030 a 1 680 al secondo con 24 thread): (b) il
    conteggio dei riferimenti fra thread (albero compilato e testi condivisi): è il freno maggiore, ed è di
-   Blaise più che nostro; (c) `FindClass` che mette in minuscolo a ogni ricerca, la `fstatat64` a richiesta
-   senza `--dev`; (d) una segnalazione all'autore di Blaise (cache dei blocchi grandi, `BytesToString`,
+   Blaise più che nostro; (c) la `fstatat64` a richiesta senza `--dev` (`FindClass` è fatta il 2026-12-20:
+   con 24 thread da 1 783 a 3 322 al secondo; da rifare il campionamento per vedere che cosa frena adesso); (d) una segnalazione all'autore di Blaise (cache dei blocchi grandi, `BytesToString`,
    `_WeakZeroSlots`, scalabilità dell'ARC), con l'OK dell'utente. Deciso di non
    fare: `100 Continue`. La catena di `toolchain.sh`
    non arriva a `2a834a18` (`_AtomicCASInt32`): per fissare un commit più nuovo serve `--rtl-src compiler/src/main/pascal` nelle tappe

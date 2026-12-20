@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — La classe di un oggetto del sito trovata senza costruire testi
+
+Seconda delle due tappe sulle prestazioni approvate dall'utente. Nei campioni presi sotto carico compariva
+`TPspBeanRegistry.FindClass` con `_StringLowerCase`: a ogni ricerca metteva in minuscolo il nome cercato e
+quello di ogni classe registrata (nella bottega una ventina), cioè una ventina di testi nuovi per ricerca, e
+le ricerche sono parecchie per pagina (una per ogni oggetto che la vista usa o riceve).
+
+- **Che cosa**: due dizionari nel registro (`FClassByName`, `FClassByLowerName`), riempiti da `Provide`
+  all'avvio e poi solo letti (la ricerca di `TDictionary` non scrive). Il nome com'è scritto nella classe, che
+  è il caso di ogni richiesta, si trova senza creare nessun testo; le altre grafie passano dal secondo.
+- **Misura** (pagina iniziale della bottega, stesso script della voce sotto, due giri): con un thread 351 →
+  443 richieste al secondo, con 4 thread 1 218 → 1 646, con 24 thread 1 783 → 3 322. Sommata alle statistiche
+  di SQLite: con 24 thread da 1 032 a 3 322 in una giornata.
+- **Perché tanto**: non è la conversione in sé, sono i testi creati e buttati (memoria presa e lasciata,
+  conteggio dei riferimenti), che è proprio ciò che non scala fra thread.
+- **Verifiche**: un controllo in più in `RegistrationsAreChecked` (nome esatto, altre grafie, nome che non
+  c'è); `prova.sh`, `confronta.sh` e la `prova.sh` della bottega (191) senza differenze.
+
 ## 2026-12-20 — Statistiche di memoria di SQLite spente
 
 Tappa approvata dall'utente dopo le misure sulle pagine sotto carico: i thread facevano la coda nel mutex con
