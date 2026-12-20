@@ -298,6 +298,14 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
   Content-Type` e 600 secondi). All'origine ammessa il server aggiunge `Access-Control-Allow-Origin` e
   risponde da sé alla domanda `OPTIONS` del browser; alle altre non dice nulla. I cookie non sono mai
   concessi (`Access-Control-Allow-Credentials` non c'è).
+- **L'esempio completo** è nella bottega: `controllers/apiprodotticontroller.pas` (`/api/prodotti`: elenco a
+  pagine, scheda, crea, riscrivi, togli dalla vendita), con la sua guardia `TApiGuard` e le righe di
+  `context.xml`. Leggere è libero; per scrivere il programma vuole la chiave nell'ambiente
+  (`BOTTEGA_API_KEY`, almeno 16 caratteri: senza, le scritture rispondono 503) e chi chiama la manda così:
+
+      curl -H 'Authorization: Bearer LA-CHIAVE' -H 'Content-Type: application/json' \
+           -d '{"nome":"Lampada","prezzo":1990,"categoriaId":1}' http://127.0.0.1:8091/api/prodotti
+
 - **Oggetti dentro oggetti e liste** (come fa Jackson): una proprietà published di una classe
   `TPspRequestData` può essere un'altra classe `TPspRequestData` oppure `TList<TClasse>` di una di esse, e
   il JSON annidato le riempie, a ogni livello con le regole di sempre:

@@ -58,6 +58,10 @@
   <!-- solo sotto /admin: chi non è entrato va alla pagina d'accesso; il ruolo lo guarda poi
        TAdminController, da cui derivano i controller di quell'area -->
   <interceptor path="/admin" class="TAdminGuard"/>
+  <!-- solo attorno all'API dei prodotti: chi scrive porta la chiave (Authorization: Bearer …) -->
+  <interceptor path="/api/prodotti" class="TApiGuard"/>
+  <!-- chi può leggerla da un browser di un altro sito: chiunque, e solo leggere -->
+  <cors path="/api/prodotti" origin="*" methods="GET" headers="Content-Type"/>
 
   <!-- ===== Gli indirizzi =====
        L'ordine conta: fra i modelli vince il primo, e /{cat}/{slug} prende ogni indirizzo di due
@@ -69,6 +73,14 @@
   <action method="GET" path="/prodotto/{id}" class="TProdottoController" action="PerNumero"/>
   <controller path="/carrello" class="TCarrelloController"/>
   <controller path="/api/carrello" class="TCarrelloApiController"/>
+  <!-- il catalogo come API REST: api="true" toglie il token dei moduli (non c'è un browser con la
+       sua sessione), rifiuta i corpi da modulo e dà gli errori in JSON; chi chiama lo controlla
+       TApiGuard, qui sopra -->
+  <action method="GET" path="/api/prodotti" class="TApiProdottiController" action="Elenco" api="true"/>
+  <action method="POST" path="/api/prodotti" class="TApiProdottiController" action="Crea" api="true"/>
+  <action method="GET" path="/api/prodotti/{id}" class="TApiProdottiController" action="Scheda" api="true"/>
+  <action method="PUT" path="/api/prodotti/{id}" class="TApiProdottiController" action="Cambia" api="true"/>
+  <action method="DELETE" path="/api/prodotti/{id}" class="TApiProdottiController" action="Togli" api="true"/>
   <controller path="/listino" class="TListinoController"/>
   <controller path="/checkout" class="TCheckoutController"/>
   <controller path="/conferma" class="TConfermaController"/>

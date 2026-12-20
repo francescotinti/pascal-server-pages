@@ -299,6 +299,14 @@ address: it is `@GetMapping` / `@PostMapping` on a method, written in a table in
   600 seconds are not enough). To an allowed origin the server adds `Access-Control-Allow-Origin` and
   answers the browser's `OPTIONS` question itself; to the others it says nothing. Cookies are never
   granted (there is no `Access-Control-Allow-Credentials`).
+- **The complete example** is in the bottega: `controllers/apiprodotticontroller.pas` (`/api/prodotti`: paged
+  list, single product, create, rewrite, take off sale), with its guard `TApiGuard` and the lines of
+  `context.xml`. Reading is free; to write, the program wants the key in the environment
+  (`BOTTEGA_API_KEY`, at least 16 characters: without it, writes answer 503) and the caller sends it like this:
+
+      curl -H 'Authorization: Bearer THE-KEY' -H 'Content-Type: application/json' \
+           -d '{"nome":"Lampada","prezzo":1990,"categoriaId":1}' http://127.0.0.1:8091/api/prodotti
+
 - **Objects inside objects, and lists** (as Jackson does): a published property of a `TPspRequestData` class
   can be another `TPspRequestData` class or a `TList<TClasse>` of one of them, and the nested JSON fills
   them, at every level with the usual rules:

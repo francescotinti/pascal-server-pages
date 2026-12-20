@@ -39,19 +39,29 @@ begin
   View(Vista);
 end;
 
+{ A chi parla JSON (un programma che chiama /api) il motivo in JSON, non la pagina del sito. }
 procedure TGestoreErrori.Missing;
 begin
-  Mostra('Pagina non trovata', '404');
+  if WantsJson() then
+    Fail(404, 'Nessuna pagina a questo indirizzo.')
+  else
+    Mostra('Pagina non trovata', '404');
 end;
 
 procedure TGestoreErrori.NotAllowed(const Allowed: string);
 begin
-  Mostra('Richiesta non ammessa', '405');
+  if WantsJson() then
+    Fail(405, 'Metodo non ammesso per questo indirizzo: ' + Allowed + '.')
+  else
+    Mostra('Richiesta non ammessa', '405');
 end;
 
 function TGestoreErrori.PageFailed(const Detail: string): Boolean;
 begin
-  Mostra('Qualcosa non ha funzionato', '500');
+  if WantsJson() then
+    Fail(500, 'Qualcosa non ha funzionato.')
+  else
+    Mostra('Qualcosa non ha funzionato', '500');
   Result := True;
 end;
 
@@ -61,8 +71,13 @@ begin
   if not Result then
     Exit;
   WriteLn(StdErr, Controller.ClassName + ': ' + E.Message);
-  Status(503, 'Service Unavailable');
-  Mostra('Riprova fra poco', 'errore');
+  if WantsJson() or Controller.IsApi() then
+    Fail(503, 'Riprova fra poco.')
+  else
+  begin
+    Status(503, 'Service Unavailable');
+    Mostra('Riprova fra poco', 'errore');
+  end;
 end;
 
 end.

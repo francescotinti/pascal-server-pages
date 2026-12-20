@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, recuperodao, registrodao, spedizionedao, utentedao, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, recuperodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -1541,6 +1541,157 @@ begin
 end;
 
 type
+  TProdottoDati_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TProdottoDati_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TProdottoDati_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' nome descrizione colore categoriaid prezzo giacenza pesog invendita ') >= 0;
+end;
+
+function TProdottoDati_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TProdottoDati;
+begin
+  Result := PspNone();
+  Target := TProdottoDati(Bean);
+  case Member of
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoDati.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TProdottoDati.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoDati.Nome');
+        Result := PspText(Target.Nome);
+      end;
+    'descrizione':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoDati.Descrizione');
+        Target.Descrizione := PspBeanText(Args, 0, 'TProdottoDati.Descrizione');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoDati.Descrizione');
+        Result := PspText(Target.Descrizione);
+      end;
+    'colore':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoDati.Colore');
+        Target.Colore := PspBeanText(Args, 0, 'TProdottoDati.Colore');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoDati.Colore');
+        Result := PspText(Target.Colore);
+      end;
+    'categoriaid':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoDati.CategoriaId');
+        Target.CategoriaId := Int(PspBeanInteger(Args, 0, 'TProdottoDati.CategoriaId'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoDati.CategoriaId');
+        Result := PspInteger(Int64(Target.CategoriaId));
+      end;
+    'prezzo':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoDati.Prezzo');
+        Target.Prezzo := Int(PspBeanInteger(Args, 0, 'TProdottoDati.Prezzo'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoDati.Prezzo');
+        Result := PspInteger(Int64(Target.Prezzo));
+      end;
+    'giacenza':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoDati.Giacenza');
+        Target.Giacenza := Int(PspBeanInteger(Args, 0, 'TProdottoDati.Giacenza'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoDati.Giacenza');
+        Result := PspInteger(Int64(Target.Giacenza));
+      end;
+    'pesog':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoDati.PesoG');
+        Target.PesoG := Int(PspBeanInteger(Args, 0, 'TProdottoDati.PesoG'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoDati.PesoG');
+        Result := PspInteger(Int64(Target.PesoG));
+      end;
+    'invendita':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoDati.InVendita');
+        Target.InVendita := PspBeanBoolean(Args, 0, 'TProdottoDati.InVendita');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoDati.InVendita');
+        Result := PspBoolean(Target.InVendita);
+      end;
+  else
+    PspBeanNoMember('TProdottoDati', Member);
+  end;
+end;
+
+function TProdottoDati_Class.TypeName: string;
+begin
+  Result := 'TProdottoDati';
+end;
+
+function TProdottoDati_Class.NewBean: TPspBean;
+begin
+  Result := TProdottoDati.Create();
+end;
+
+function TProdottoDati_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TProdottoDati_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TProdottoDati';
+end;
+
+function TProdottoDati_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Nome: string read write;' + #10
+    + 'property Descrizione: string read write;' + #10
+    + 'property Colore: string read write;' + #10
+    + 'property CategoriaId: Int read write;' + #10
+    + 'property Prezzo: Int read write;' + #10
+    + 'property Giacenza: Int read write;' + #10
+    + 'property PesoG: Int read write;' + #10
+    + 'property InVendita: Boolean read write;' + #10
+    ;
+end;
+
+type
   TDatiProdotto_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -1804,6 +1955,51 @@ begin
     + 'property Attivo: Boolean read write;' + #10
     + 'property Parola: string read write;' + #10
     ;
+end;
+
+type
+  TApiProdottiController_Actions = class(TPspActionSet)
+  public
+    function TypeName: string; override;
+    function NewController: TPspController; override;
+    function HasAction(const Action: string): Boolean; override;
+    procedure Call(Controller: TPspController; const Action: string); override;
+  end;
+
+function TApiProdottiController_Actions.TypeName: string;
+begin
+  Result := 'TApiProdottiController';
+end;
+
+function TApiProdottiController_Actions.NewController: TPspController;
+begin
+  Result := TApiProdottiController.Create();
+end;
+
+function TApiProdottiController_Actions.HasAction(const Action: string): Boolean;
+begin
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda crea cambia togli ') >= 0);
+end;
+
+procedure TApiProdottiController_Actions.Call(Controller: TPspController; const Action: string);
+var
+  Target: TApiProdottiController;
+begin
+  Target := TApiProdottiController(Controller);
+  case Action of
+    'elenco':
+      Target.Elenco(Int(PspActionInteger(Controller, 'Pagina')));
+    'scheda':
+      Target.Scheda(Int(PspActionInteger(Controller, 'Id')));
+    'crea':
+      Target.Crea(TProdottoDati(PspActionObject(Controller, TProdottoDati.Create())));
+    'cambia':
+      Target.Cambia(Int(PspActionInteger(Controller, 'Id')), TProdottoDati(PspActionObject(Controller, TProdottoDati.Create())));
+    'togli':
+      Target.Togli(Int(PspActionInteger(Controller, 'Id')));
+  else
+    PspBeanNoMember('TApiProdottiController', Action);
+  end;
 end;
 
 type
@@ -2618,6 +2814,134 @@ end;
 function TUtenteDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
 begin
   Result := False;
+end;
+
+function TApiProdottiController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TApiProdottiController.Create();
+end;
+
+procedure TApiProdottiController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TApiProdottiController(Target).Prodotti := TProdottoDao(Value);
+    1: TApiProdottiController(Target).Categorie := TCategoriaDao(Value);
+  end;
+end;
+
+type
+  TApiProdottiController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TApiProdottiController_Wiring.TypeName: string;
+begin
+  Result := 'TApiProdottiController';
+end;
+
+function TApiProdottiController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TApiProdottiController_Wiring.Lineage: string;
+begin
+  Result := ' tapiprodotticontroller tpspcontroller ';
+end;
+
+function TApiProdottiController_Wiring.Properties: string;
+begin
+  Result := 'Prodotti=object:TProdottoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + '';
+end;
+
+function TApiProdottiController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TApiProdottiController_Create;
+end;
+
+function TApiProdottiController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TApiProdottiController_Assign;
+end;
+
+function TApiProdottiController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TApiProdottiController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TApiProdottiController;
+end;
+
+function TApiGuard_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TApiGuard.Create();
+end;
+
+procedure TApiGuard_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TApiGuard_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function InterceptorClass: TPspInterceptorClass; override;
+  end;
+
+function TApiGuard_Wiring.TypeName: string;
+begin
+  Result := 'TApiGuard';
+end;
+
+function TApiGuard_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkInterceptor;
+end;
+
+function TApiGuard_Wiring.Lineage: string;
+begin
+  Result := ' tapiguard tpspinterceptor ';
+end;
+
+function TApiGuard_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TApiGuard_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TApiGuard_Create;
+end;
+
+function TApiGuard_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TApiGuard_Assign;
+end;
+
+function TApiGuard_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TApiGuard_Wiring.InterceptorClass: TPspInterceptorClass;
+begin
+  Result := TApiGuard;
 end;
 
 function TBottegaController_Create(Session: TPspDbSession): TObject;
@@ -4541,8 +4865,10 @@ initialization
   PspBeans().Provide(TScheda_Class.Create());
   PspBeans().Provide(TSito_Class.Create());
   PspBeans().Provide(TUtente_Class.Create());
+  PspBeans().Provide(TProdottoDati_Class.Create());
   PspBeans().Provide(TDatiProdotto_Class.Create());
   PspBeans().Provide(TDatiUtente_Class.Create());
+  PspBeans().ProvideActions(TApiProdottiController_Actions.Create());
   PspBeans().ProvideActions(TProdottoController_Actions.Create());
   PspBeans().ProvideActions(TAdminCategorieController_Actions.Create());
   PspBeans().ProvideActions(TAdminOrdiniController_Actions.Create());
@@ -4559,6 +4885,8 @@ initialization
   PspBeans().ProvideWiring(TRegistroDao_Wiring.Create());
   PspBeans().ProvideWiring(TSpedizioneDao_Wiring.Create());
   PspBeans().ProvideWiring(TUtenteDao_Wiring.Create());
+  PspBeans().ProvideWiring(TApiProdottiController_Wiring.Create());
+  PspBeans().ProvideWiring(TApiGuard_Wiring.Create());
   PspBeans().ProvideWiring(TBottegaController_Wiring.Create());
   PspBeans().ProvideWiring(TCarrelloApiController_Wiring.Create());
   PspBeans().ProvideWiring(TCarrelloController_Wiring.Create());

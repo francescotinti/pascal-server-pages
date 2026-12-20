@@ -210,8 +210,7 @@ type
     { Un indirizzo dichiarato API nel file del sito (api="true"): non usa il token dei moduli (chi
       chiama non è un browser con la sua sessione: si presenta a ogni richiesta), rifiuta con 415 i
       corpi che un modulo di un altro sito potrebbe inviare, e risponde agli errori in JSON.
-      MarkApi la chiama il dispatcher. }
-    function IsApi: Boolean;
+      IsApi (pubblico) lo dice; MarkApi la chiama il dispatcher. }
     { Il token dell'intestazione «Authorization: Bearer …»; '' se non c'è. Chi è lo decide il sito,
       di solito in un intercettore: SecretMatches confronta due segreti senza che il tempo dica
       quanto si somigliano, Unauthorized risponde 401 con «WWW-Authenticate: Bearer». }
@@ -261,6 +260,7 @@ type
     procedure BindAction(Actions: TPspActionSet; const Action, Pattern: string);
     { la chiama il dispatcher per un indirizzo dichiarato API }
     procedure MarkApi;
+    function IsApi: Boolean;
     { Il testo che la richiesta dà per un parametro dell'azione: dall'indirizzo se il modello ha
       quel nome fra graffe, altrimenti dal modulo, altrimenti da dopo il «?»; '' se non c'è. Nel
       nome maiuscole e minuscole non contano (PrezzoCent legge prezzocent, PrezzoCent, PREZZOCENT). }

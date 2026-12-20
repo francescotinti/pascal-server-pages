@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — REST, tappa R5: l'API dei prodotti nella bottega
+
+Ultima tappa di REST: tutto ciò che le quattro prima hanno messo nel motore, usato in un sito.
+
+- **`/api/prodotti`** (`controllers/apiprodotticontroller.pas`): elenco a pagine di 20 (`PspJsonPage`),
+  scheda, `POST` (201 con `Location`; il prodotto nasce fuori vendita, come dall'area riservata), `PUT`,
+  `DELETE` (toglie dalla vendita: gli ordini fatti lo nominano). I dati entrano in `TProdottoDati`
+  (`TPspRequestData`) e i controlli di merito rispondono 422. Cinque righe `api="true"` in `context.xml`;
+  i DAO arrivano per tipo come agli altri controller.
+- **Chi scrive**: `TApiGuard`, intercettore di `/api/prodotti`, confronta il `Bearer` con
+  `BOTTEGA_API_KEY` dell'ambiente (almeno 16 caratteri). Senza la variabile le scritture rispondono 503 e
+  leggere resta libero. Chi ha la chiave vede anche i prodotti fuori vendita. CORS: chiunque, solo `GET`.
+- **La classe degli errori della bottega** guarda `WantsJson`: a chi parla JSON il motivo in JSON invece
+  della pagina del sito. Per questo `IsApi` del controller è diventato pubblico.
+- **Una svista nella prova**: le verifiche nuove stavano in fondo a `prova.sh`, dove il server è quello
+  riavviato dalle prove dell'ambiente, senza la chiave: sette fallite su otto. Ora partono con un riavvio
+  loro, e una verifica in più controlla proprio il caso senza chiave (503).
+- **Verifiche**: 208 test; `prova.sh` 105; `confronta.sh`; bottega 201 (nove nuove).
+
 ## 2026-12-20 — REST, tappa R4: indirizzi API, Bearer, CORS
 
 Fino a qui una scrittura in JSON chiedeva ancora il token dei moduli: un cliente senza cookie riceveva 403

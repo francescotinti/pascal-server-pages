@@ -36,7 +36,7 @@ decidere: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in d
 `pspnumber` e `basedb.values`); se `pspdao` entra nella libreria. Con la stessa strada si può pubblicare il
 motore (`psp`) come libreria: oggi si installa in locale con `./build.sh install -m psp`.
 
-**In corso: REST, poi le migrazioni** (piano approvato dall'utente il 2026-12-20; una tappa, il suo commit, la
+**REST è finito (R1–R5); ora le migrazioni (M1, M2)** (piano approvato dall'utente il 2026-12-20; una tappa, il suo commit, la
 CI verde, poi la successiva):
 
 - R1 **fatta**: corpo JSON → campi (`pspjsonbody.pas`), quindi argomenti delle azioni, oggetti
@@ -53,7 +53,10 @@ CI verde, poi la successiva):
   `Unauthorized`, `<cors>`. L'emissione dei token va con l'autenticazione nel motore (terzo lavoro). Da
   sapere: un indirizzo `api="true"` senza intercettore è aperto; il 404 sotto `/api` è JSON solo se chi
   chiama lo chiede (`Accept`), perché nessun indirizzo dichiarato corrisponde.
-- R5: `/api/prodotti` nella bottega (lista, scheda, crea, cambia, togli), in `context.xml`.
+- R5 **fatta**: `/api/prodotti` nella bottega (`apiprodotticontroller.pas`, `TApiGuard`, `BOTTEGA_API_KEY`;
+  senza la variabile le scritture rispondono 503: la sceglie l'utente, come quelle dell'area riservata). La
+  classe degli errori della bottega ora risponde in JSON a chi parla JSON. Non fatto: le scritture dall'API
+  nel registro dell'area riservata; OpenAPI dal generatore; `Accept` per scegliere il formato; versioni.
 - M1: migrazioni in **SQL puro**, file numerati in una cartella, tabella di ciò che è applicato, ogni file in
   una transazione; **all'avvio** se non si dice altro, con un'opzione per spegnerle; un errore ferma il server.
   Prima di disegnare leggere la pagina di openutils-dbmigrations (`FONTI.md`): l'utente vuole prenderne spunto.
