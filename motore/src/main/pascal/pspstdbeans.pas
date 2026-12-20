@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, pspform, psptable;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, pspform, psptable;
 
 type
   TPspForm_Object = class(TPspBeanObject)

@@ -40,12 +40,13 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 202 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 204 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta · `pspmultipart.pas`, `pspupload.pas` moduli
   con file · `pspimage.pas`, `pspimageinfo.pas`, `pspgd.pas` foto caricate (libgd, TurboJPEG) · `pspbean.pas` oggetti
-  del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni ·
+  del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni · `pspcontext.pas` il file del sito (`--context`, XML: oggetti, DAO e
+  servizi iniettati, indirizzi) ·
   `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON ·
   `psppassword.pas`, `pspratelimit.pas` · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
@@ -59,7 +60,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `prova.sh`:
   attese 191 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
-- `tests/pagine*` pagine di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
+- `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
 - `www/` esempi per `pspd` · `deploy/` servizio e nginx · `segnalazione/` la issue 280 di `graemeg/blaise`.
 - Libreria `basedb` (driver SQLite, PostgreSQL, MySQL): commit fissato in `toolchain.version`, clonata in
@@ -71,9 +72,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (202 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (204 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./prova.sh                       # il server dal vivo e le prove dei siti: 99 verifiche, ultima riga «TUTTO OK»
+    ./prova.sh                       # il server dal vivo e le prove dei siti: 101 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
     examples/bottega/prova.sh        # la bottega da sola: 191 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev

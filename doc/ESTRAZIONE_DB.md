@@ -66,4 +66,4 @@ d'ordine da `PSP_DB_<NOME>_PASSWORD`, i messaggi `DB.…`. `psplock.pas` è `TDb
 
 - La libreria: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`,
   `BASEDB_TEST_MYSQL8` impostate: attesi 28 test (senza, i server non sono provati).
-- Il motore: `./build.sh` (202 test), `./prova.sh`, `./confronta.sh` con `PSP_TEST_*` impostate.
+- Il motore: `./build.sh` (204 test), `./prova.sh`, `./confronta.sh` con `PSP_TEST_*` impostate.

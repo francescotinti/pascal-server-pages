@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, carrello;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrello;
 
 type
   TRiga_Object = class(TPspBeanObject)

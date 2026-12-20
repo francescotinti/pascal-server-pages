@@ -6,7 +6,7 @@ unit testcontrollers;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, DateUtils, testbeans;
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, pspcontext, DateUtils, testbeans;
 
 type
   EGestita = class(Exception);
@@ -147,6 +147,99 @@ type
     procedure Invoke(Controller: TPspController; Context: TPspBeanContext); override;
     function Failed(Controller: TPspController; Context: TPspBeanContext; E: Exception): Boolean; override;
   end;
+
+  { ---- per il file del sito (pspcontext): un servizio con dei valori, uno che lo estende, uno che
+    vive una richiesta e tiene un DAO, e chi li riceve nelle sue proprietà published ---- }
+  TContatoreProva = class(TPspService)
+  private
+    FNome: string;
+    FPasso, FTotale: Int;
+    FAttivo: Boolean;
+    FPeso: Float64;
+  public
+    function Prossimo: Int; virtual;
+  published
+    property Nome: string read FNome write FNome;
+    property Passo: Int read FPasso write FPasso;
+    property Attivo: Boolean read FAttivo write FAttivo;
+    property Peso: Float64 read FPeso write FPeso;
+  end;
+
+  TContatoreDoppio = class(TContatoreProva)
+  public
+    function Prossimo: Int; override;
+  end;
+
+  TArchivioProva = class;
+
+  { tiene un archivio, che a sua volta può tenere un contatore: serve a provare un giro }
+  TContatoreLegato = class(TContatoreProva)
+  private
+    FArchivio: TArchivioProva;
+  published
+    property Archivio: TArchivioProva read FArchivio write FArchivio;
+  end;
+
+  TArchivioProva = class(TPspService)
+  private
+    FDao: TDaoProva;
+    FContatore: TContatoreProva;
+  public
+    { chi lo chiede in questa richiesta: prova che il servizio vede la richiesta }
+    function Chi: string;
+  published
+    property Dao: TDaoProva read FDao write FDao;
+    property Contatore: TContatoreProva read FContatore write FContatore;
+  end;
+
+  { /iniettato: scrive ciò che ha ricevuto }
+  TCtlIniettato = class(TPspController)
+  private
+    FDao: TDaoProva;
+    FContatore: TContatoreProva;
+    FArchivio: TArchivioProva;
+  protected
+    procedure Get; override;
+  published
+    property Dao: TDaoProva read FDao write FDao;
+    property Contatore: TContatoreProva read FContatore write FContatore;
+    property Archivio: TArchivioProva read FArchivio write FArchivio;
+  end;
+
+  { solo a /iniettato: anche un intercettore riceve i suoi oggetti }
+  TGuardiaIniettata = class(TPspInterceptor)
+  private
+    FContatore: TContatoreProva;
+    FArchivio: TArchivioProva;
+  public
+    function Before(Controller: TPspController): Boolean; override;
+  published
+    property Contatore: TContatoreProva read FContatore write FContatore;
+    property Archivio: TArchivioProva read FArchivio write FArchivio;
+  end;
+
+const
+  { il file del sito dei test: lo legge RegisterTestControllers }
+  TestContext = '<?xml version="1.0" encoding="UTF-8"?>' + #10
+    + '<beans>' + #10
+    + '  <!-- uno per tutto il server, coi suoi valori -->' + #10
+    + '  <bean id="contatore" class="TContatoreProva" scope="singleton">' + #10
+    + '    <property name="Nome" value="conta &amp; somma"/>' + #10
+    + '    <property name="passo" value="10"/>' + #10
+    + '    <property name="Attivo" value="true"/>' + #10
+    + '    <property name="Peso" value="2.5"/>' + #10
+    + '  </bean>' + #10
+    + '  <bean id="dao" class="TDaoProva"/>' + #10
+    + '  <bean id="archivio" class="TArchivioProva" autowire="byType"/>' + #10
+    + '  <bean class="TCtlIniettato">' + #10
+    + '    <property name="Dao" ref="dao"/>' + #10
+    + '    <property name="Contatore" ref="contatore"/>' + #10
+    + '    <property name="Archivio" ref="archivio"/>' + #10
+    + '  </bean>' + #10
+    + '  <bean class="TGuardiaIniettata" autowire="byType"/>' + #10
+    + '  <interceptor path="/iniettato" class="TGuardiaIniettata"/>' + #10
+    + '  <controller path="/iniettato" class="TCtlIniettato"/>' + #10
+    + '</beans>' + #10;
 
 procedure RegisterTestControllers;
 
@@ -755,8 +848,51 @@ begin
   Result := True;
 end;
 
+function TContatoreProva.Prossimo: Int;
+begin
+  FTotale := FTotale + FPasso;
+  Result := FTotale;
+end;
+
+function TContatoreDoppio.Prossimo: Int;
+begin
+  Result := 2 * inherited Prossimo();
+end;
+
+function TArchivioProva.Chi: string;
+begin
+  Result := QueryString('chi');
+end;
+
+procedure TCtlIniettato.Get;
+var
+  Text: string;
+begin
+  Text := Contatore.Nome + '|' + IntToStr(Contatore.Prossimo());
+  if Contatore.Attivo then
+    Text := Text + '|attivo';
+  Text := Text + '|' + IntToStr(Round(Contatore.Peso * 4));
+  Dao.Prepara();
+  Text := Text + '|righe ' + IntToStr(Dao.Conta());
+  { lo stesso DAO per tutta la richiesta, lo stesso contatore per tutto il server }
+  if Archivio.Dao = Dao then
+    Text := Text + '|stesso dao';
+  if Archivio.Contatore = Contatore then
+    Text := Text + '|stesso contatore';
+  Write(Text + '|' + Archivio.Chi());
+end;
+
+function TGuardiaIniettata.Before(Controller: TPspController): Boolean;
+begin
+  Result := True;
+  if (Contatore <> nil) and (Archivio <> nil) and (TCtlIniettato(Controller).Archivio = Archivio) then
+    Write('[guardia ' + Archivio.Chi() + ']');
+end;
+
 procedure RegisterTestControllers;
 begin
+  { ciò che dichiara il file del sito; il resto qui sotto, in Pascal: le due strade stanno insieme }
+  PspLoadContextText(PspBeans(), TestContext, 'test.xml');
   PspBeans().Add('ArticoloDiProva', 'TArticolo');
   PspBeans().Add('ModuloDiProva', 'TPspForm');
   PspBeans().Add('TabellaDiProva', 'TPspTable');
@@ -786,6 +922,7 @@ begin
   PspBeans().AddAction('GET', '/prenota/{giorno}', 'TCtlAzioni', 'Prenota');
   { dopo un modello con azioni: non lo scavalca, nemmeno per un metodo che quello non ha }
   PspBeans().AddController('/azioni/{resto}', TCtlTutto);
+  PspBeans().ResolveBeans();
 end;
 
 end.

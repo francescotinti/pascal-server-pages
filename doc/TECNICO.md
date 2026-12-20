@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild e basedb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (202 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (204 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -117,6 +117,7 @@ Tutte in `motore/src/main/pascal`.
 | `psppassword.pas` | impronte delle parole d'ordine, token monouso |
 | `pspratelimit.pas` | limite ai tentativi per chiave |
 | `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine, controller (`TPspController`), intercettori; il generatore del collegamento (programma `tools/pspbeans`) |
+| `pspcontext.pas` | il file del sito (`--context`): legge l'XML con `Xml.Reader` di Blaise e registra ciò che dichiara. Il contenitore è in `pspbean.pas` (`TPspWiring`, scritto dal generatore per ogni controller, intercettore, classe degli errori, DAO e servizio; `DefineBean`, `ResolveBeans`, `Inject`): tutto risolto all'avvio, a ogni richiesta solo una ricerca per nome della classe e le assegnazioni; gli oggetti di una richiesta stanno in `TPspBeanContext.RequestBeans` |
 | `pspdispatch.pas` | il dispatcher dei controller (`TPspDispatcher`, sostituibile con `PspSetDispatcher`): trova il controller dell'indirizzo e lo esegue con gli intercettori; sceglie fra le azioni di un controller (`AddAction`: metodo HTTP e indirizzo → un metodo `published`, 405 con `Allow` se il metodo manca); chiama la classe degli errori del sito (`SetErrorHandler`) per i 404, i 405, le eccezioni dei controller e le pagine fallite; un'azione può ricevere un oggetto intero riempito dalla richiesta (classi `TPspRequestData`). Descritto in `OGGETTI.md`, «Il dispatcher» |
 | `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` | per i siti con controller: modulo con validazione, tabella ordinabile a pagine, base dei DAO, JSON |
 | `pspstdbeans.pas` | **generata** da `pspform.pas` e `psptable.pas`: se cambiano si rifà (il comando è nel test `TheStandardBindingIsCurrent`) |
@@ -143,6 +144,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
 | `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
 | `--views=CARTELLA` | le viste dei controller; deve esistere e stare fuori dalla radice |
+| `--context=FILE` | il file del sito (XML): oggetti per le viste, DAO e servizi con chi li riceve, controller e indirizzi (`OGGETTI.md`, «Il file del sito»). Fuori dalla radice; un file sbagliato ferma l'avvio dicendo l'elemento e il motivo |
 | `--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` |
 | `--public-url=https://HOST[:PORTA]` | ciò che restituisce `Server.PublicUrl`; un valore non valido ferma l'avvio. Il motore non ricava mai l'indirizzo del sito dalla richiesta |
 | `--trust-proxy` | si fida di `X-Forwarded-For` (indirizzo del visitatore) e di `X-Forwarded-Proto` (cookie `Secure` quando il proxy dichiara `https`): solo dietro un proxy che scrive lui quelle intestazioni |

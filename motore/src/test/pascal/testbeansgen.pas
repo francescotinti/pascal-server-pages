@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, testbeans;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, testbeans;
 
 type
   TConNome_Object = class(TPspBeanObject)

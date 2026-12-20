@@ -158,6 +158,9 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - ✅ SEO, il resto: `--public-url` e `Server.PublicUrl`; `sitemap.xml`, `robots.txt` e indirizzi ufficiali
   assoluti in emporio e bottega.
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.
+- ✅ Iniezione delle dipendenze alla Spring: il file del sito in XML (`--context=FILE`), con DAO e servizi
+  consegnati alle proprietà published (`ref`, `value`, autowire per tipo), durata `request` o `singleton`.
+  ⬜ Bottega e scheletro portati sul file (tappa 5b). ⬜ Se servirà: interfacce come tipo di una proprietà.
 - ⬜ Idee da Fano Framework (`FONTI.md`), da decidere: risposte JSON, token CSRF monouso, limite di richieste
   per visitatore, sessioni in cookie cifrato o nella base dati.
 - ⬜ Idee da FastPlaz (`FONTI.md`), da decidere: pagine servite da una copia già pronta per N secondi (cache

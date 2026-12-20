@@ -2,6 +2,38 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Il file del sito: oggetti e dipendenze in XML (tappa 5a)
+
+L'utente ha chiesto un'iniezione delle dipendenze «simile a Spring», configurata da un file fuori dal codice.
+Le sue tre scelte: formato **XML**, collegamento esplicito **e anche autowire**, e nel file **tutto** ciò che oggi
+sta in `siteconfig.pas`. Questa è la prima metà: il meccanismo nel motore. La seconda (5b) porta la bottega e lo
+scheletro sul file.
+
+- **Perché XML**: è ciò che chi viene da Spring si aspetta (`applicationContext.xml`), e Blaise ha un lettore
+  nella libreria standard (`Xml.Reader`), come per TOML e JSON: nessuna dipendenza nuova. YAML avrebbe chiesto un
+  lettore nostro.
+- **Come fa un programma compilato a creare classi per nome**: non c'è riflessione, quindi lo scrive il
+  generatore. Per ogni classe che deriva da `TPspController`, `TPspInterceptor`, `TPspErrorHandler`, `TPspDao` o
+  dalla nuova `TPspService` l'unità generata ha una `X_Wiring` (`TPspWiring`): come crearla, da chi deriva, le
+  sue proprietà `published` scrivibili e come assegnarle per nome. Le proprietà published di un controller,
+  prima vietate (solo azioni), ora sono i punti in cui il file inietta.
+- **Tutto all'avvio** (`ResolveBeans`, chiamata da `PspRunHttpServer`, non da `Seal` che corre a ogni pagina):
+  nomi, tipi, valori, giri, e la regola che uno singleton non tiene un oggetto di una richiesta. A ogni
+  richiesta resta una ricerca nel dizionario per nome della classe e le assegnazioni; se il file non riempie
+  nulla, un confronto solo.
+- **Durata**: se non si scrive, `request` (in Spring è `singleton`). Scelta voluta: le richieste corrono su più
+  thread e un DAO lavora sulla sessione della base di dati della richiesta; uno singleton va chiesto
+  esplicitamente, e un DAO non può esserlo.
+- **Autowire per tipo**: un candidato solo si collega, più candidati sono un errore che dice quali, nessuno
+  lascia `nil` (come `byType` di Spring).
+- **Errori**: il lettore XML di Blaise non dà la riga dei nodi, quindi un errore nomina il file e l'elemento
+  coi suoi attributi; per l'XML rotto la posizione («at offset N») diventa riga e colonna.
+- **Non fatto**: interfacce come tipo di una proprietà, iniezione nel costruttore, `@Qualifier`.
+- **Verifiche**: 204 test (due nuovi: il file dei test riempie controller e intercettore; 42 file sbagliati o
+  giusti, ciascuno col suo messaggio); `prova.sh` 101 verifiche (due nuove: `pspd --context` con una pagina che
+  usa l'oggetto dichiarato; il file sbagliato, dentro la radice o mancante ferma l'avvio); `confronta.sh`;
+  bottega 191. Le unità generate cambiano tutte (`pspdb` fra le `uses`, le `X_Wiring`).
+
 ## 2026-12-20 — La classe di un oggetto del sito trovata senza costruire testi
 
 Seconda delle due tappe sulle prestazioni approvate dall'utente. Nei campioni presi sotto carico compariva

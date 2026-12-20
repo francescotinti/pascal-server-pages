@@ -29,6 +29,13 @@ ok "errore di esecuzione: 500 con file, riga e colonna" 'curl -s "$U/prove/error
 ok "ciclo infinito: fermato dal limite, e il server continua" 'curl -s "$U/prove/ciclo-infinito.psp" | grep -q "errore di limite" && [ "$(stato index.psp)" = 200 ]'
 ok "testo che raddoppia senza fine: fermato alla lunghezza, e il server continua" 'curl -s "$U/prove/troppo-testo.psp" | grep -q "errore di limite: testo troppo lungo (limite 8388608 byte)" && [ "$(stato index.psp)" = 200 ]'
 ok "un limite che il server non applica ferma l avvio (--time-limit, --memory-limit, --max-fields, --no-cache)" '( for OPZIONE in --time-limit=5000 --memory-limit=64 --max-fields=1000 --no-cache; do "$PSPD" --root="$HERE/www" --port=$((PORTA + 7)) $OPZIONE 2>&1 | grep -q "Opzione non riconosciuta: $OPZIONE" || exit 1; done )'
+# il file del sito (--context): ciò che dichiara lo vedono le pagine; uno sbagliato ferma l'avvio dicendo dove
+"$PSPD" --root="$HERE/tests/pagine-contesto" --context="$HERE/tests/contesto/sito.xml" --port=$((PORTA + 7)) --quiet &
+CONTESTO=$!
+for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$((PORTA + 7))/modulo.psp" && break; sleep 0.3; done
+ok "il file del sito (--context): la pagina vede l oggetto che il file dichiara" 'curl -s "http://127.0.0.1:$((PORTA + 7))/modulo.psp" | grep -q "^errori nel modulo: 0$"'
+kill -TERM $CONTESTO 2>/dev/null; wait $CONTESTO 2>/dev/null
+ok "un file del sito sbagliato ferma l avvio: file, elemento e motivo; dentro la radice non si accetta" '"$PSPD" --root="$HERE/tests/pagine-contesto" --context="$HERE/tests/contesto/sbagliato.xml" --port=$((PORTA + 7)) 2>&1 | grep -q "tests/contesto/sbagliato.xml: <controller path=\"/\" class=\"TNonEsiste\">: la classe TNonEsiste non è fra quelle descritte dal generatore" && "$PSPD" --root="$HERE/tests" --context="$HERE/tests/contesto/sito.xml" --port=$((PORTA + 7)) 2>&1 | grep -q "context: il file deve stare fuori dalla radice delle pagine" && "$PSPD" --root="$HERE/www" --context="$HERE/manca.xml" --port=$((PORTA + 7)) 2>&1 | grep -q "context: file inesistente"'
 B="$(mktemp -p "$DATI")"; trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$B" "$DATI"' EXIT
 token() { curl -s -b "$B" -c "$B" "$U/saluto.psp" | grep -o 'name="token" value="[0-9a-f]*"' | grep -o '[0-9a-f]\{32,\}'; }
 ok "sessione: il contatore sale da una visita all altra" 'curl -s -c "$B" "$U/saluto.psp" | grep -q "Visita numero 1 " && curl -s -b "$B" -c "$B" "$U/saluto.psp" | grep -q "Visita numero 2 "'

@@ -16,7 +16,7 @@ procedure PspRunHttpServer(const ProgramName: string);
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext;
 
 var
   GServer: TPspHttpListener;
@@ -45,9 +45,9 @@ begin
 end;
 
 const
-  KnownOptions: array[0..17] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
-    'db', 'public-url', 'mail', 'mail-from', 'log', 'uploads', 'views', 'sessions', 'dev', 'quiet', 'trust-proxy',
-    'help');
+  KnownOptions: array[0..18] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+    'db', 'public-url', 'mail', 'mail-from', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
+    'trust-proxy', 'help');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -149,7 +149,7 @@ end;
 
 procedure PspRunHttpServer(const ProgramName: string);
 var
-  Root, Uploads, Views: string;
+  Root, Uploads, Views, ContextFile: string;
   Port, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
   SessionFile: string;
 begin
@@ -167,7 +167,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -196,6 +196,29 @@ begin
       if (Views = GHandler.Root) or PspIsUnder(GHandler.Root, Views) then
         raise Exception.Create('--views: la cartella deve stare fuori dalla radice delle pagine');
       GHandler.Engine.ViewRoot := Views;
+    end;
+    { il file del sito (oggetti, DAO e servizi, controller e indirizzi): fuori dalla radice, come
+      le viste. Poi si controlla ciò che è dichiarato, lì o nel programma: un nome sbagliato
+      ferma l'avvio. }
+    ContextFile := '';
+    if Option('context', '') <> '' then
+    begin
+      ContextFile := PspRealPath(Option('context', ''));
+      if (ContextFile = '') or (GetFileKind(ContextFile, True) <> fkFile) then
+        raise Exception.Create('--context: file inesistente: ' + Option('context', ''));
+      if PspIsUnder(GHandler.Root, ContextFile) then
+        raise Exception.Create('--context: il file deve stare fuori dalla radice delle pagine');
+      PspLoadContextFile(PspBeans(), ContextFile);
+    end;
+    try
+      PspBeans().ResolveBeans();
+    except
+      on E: Exception do
+      begin
+        if ContextFile <> '' then
+          raise Exception.Create(ContextFile + ': ' + E.Message);
+        raise;
+      end;
     end;
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then

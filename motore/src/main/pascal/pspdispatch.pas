@@ -359,6 +359,8 @@ begin
   else
     Result := Handler.ControllerClass.Create();
   Result.Context := Context;
+  { le proprietà che il file del sito riempie (DAO, servizi) }
+  PspBeans().Inject(Result, Context);
 end;
 
 function TPspDispatcher.Applies(Interceptor: TPspInterceptorEntry; const Path: string): Boolean;
@@ -382,6 +384,7 @@ begin
     Exit;
   Central := PspBeans().NewErrorHandler();
   Central.Context := Context;
+  PspBeans().Inject(Central, Context);
   Result := Central.Failed(Controller, E);
 end;
 
@@ -405,6 +408,7 @@ begin
       Continue;
     Interceptor := Entry.InterceptorClass.Create();
     Interceptor.Context := Context;
+    PspBeans().Inject(Interceptor, Context);
     Around.Add(Interceptor);
     if not Interceptor.Before(Controller) then
     begin

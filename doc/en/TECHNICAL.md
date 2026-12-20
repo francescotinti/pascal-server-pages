@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild and basedb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (202 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (204 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -122,6 +122,7 @@ All in `motore/src/main/pascal`.
 | `psppassword.pas` | password hashes, one-time tokens |
 | `pspratelimit.pas` | limit on attempts per key |
 | `pspbean.pas`, `pspbeangen.pas` | site objects in the pages, controllers (`TPspController`), interceptors; the generator of the binding (program `tools/pspbeans`) |
+| `pspcontext.pas` | the site file (`--context`): reads the XML with Blaise's `Xml.Reader` and registers what it declares. The container is in `pspbean.pas` (`TPspWiring`, written by the generator for every controller, interceptor, error class, DAO and service; `DefineBean`, `ResolveBeans`, `Inject`): everything resolved at startup, at each request only one lookup by class name and the assignments; the objects of a request live in `TPspBeanContext.RequestBeans` |
 | `pspdispatch.pas` | the dispatcher of the controllers (`TPspDispatcher`, replaceable with `PspSetDispatcher`): it finds the controller for the address and runs it with the interceptors; it chooses among the actions of a controller (`AddAction`: HTTP method and address → a `published` method, 405 with `Allow` if the method is missing); it calls the site's error class (`SetErrorHandler`) for 404s, 405s, controller exceptions and failed pages; an action can receive a whole object filled from the request (`TPspRequestData` classes). Described in [`OBJECTS.md`](OBJECTS.md), "The dispatcher" |
 | `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` | for sites with controllers: form with validation, sortable paged table, base of the DAOs, JSON |
 | `pspstdbeans.pas` | **generated** from `pspform.pas` and `psptable.pas`: if they change it is remade (the command is in the test `TheStandardBindingIsCurrent`) |
@@ -148,6 +149,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--db=NOME=FILE` or `--db=NOME=postgres://…`, `mysql://…` | a database, repeatable (see "Data") |
 | `--uploads=CARTELLA` | where the pages save uploaded files; it must exist and be outside the root |
 | `--views=CARTELLA` | the controllers' views; it must exist and be outside the root |
+| `--context=FILE` | the site file (XML): objects for the views, DAOs and services with who receives them, controllers and addresses (`OBJECTS.md`, "The site file"). Outside the root; a wrong file stops the startup naming the element and the reason |
 | `--mail=smtp://HOST[:PORTA]` or `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | the mail of `Server.SendMail` |
 | `--public-url=https://HOST[:PORTA]` | what `Server.PublicUrl` returns; an invalid value stops startup. The engine never derives the site's address from the request |
 | `--trust-proxy` | trusts `X-Forwarded-For` (the visitor's address) and `X-Forwarded-Proto` (`Secure` cookie when the proxy declares `https`): only behind a proxy that writes those headers itself |

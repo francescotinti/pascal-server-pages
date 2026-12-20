@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, prodottocontroller, admincategoriecontroller, adminordinicontroller, adminprodotticontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -2060,6 +2060,1437 @@ begin
   end;
 end;
 
+type
+  TBottegaController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TBottegaController_Wiring.TypeName: string;
+begin
+  Result := 'TBottegaController';
+end;
+
+function TBottegaController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TBottegaController_Wiring.Lineage: string;
+begin
+  Result := ' tbottegacontroller tpspcontroller ';
+end;
+
+function TBottegaController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TBottegaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TBottegaController.Create();
+end;
+
+function TBottegaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TBottegaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TBottegaController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TBottegaController;
+end;
+
+type
+  TCarrelloApiController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TCarrelloApiController_Wiring.TypeName: string;
+begin
+  Result := 'TCarrelloApiController';
+end;
+
+function TCarrelloApiController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TCarrelloApiController_Wiring.Lineage: string;
+begin
+  Result := ' tcarrelloapicontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TCarrelloApiController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TCarrelloApiController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TCarrelloApiController.Create();
+end;
+
+function TCarrelloApiController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCarrelloApiController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCarrelloApiController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TCarrelloApiController;
+end;
+
+type
+  TCarrelloController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TCarrelloController_Wiring.TypeName: string;
+begin
+  Result := 'TCarrelloController';
+end;
+
+function TCarrelloController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TCarrelloController_Wiring.Lineage: string;
+begin
+  Result := ' tcarrellocontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TCarrelloController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TCarrelloController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TCarrelloController.Create();
+end;
+
+function TCarrelloController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCarrelloController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCarrelloController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TCarrelloController;
+end;
+
+type
+  TCategoriaController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TCategoriaController_Wiring.TypeName: string;
+begin
+  Result := 'TCategoriaController';
+end;
+
+function TCategoriaController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TCategoriaController_Wiring.Lineage: string;
+begin
+  Result := ' tcategoriacontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TCategoriaController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TCategoriaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TCategoriaController.Create();
+end;
+
+function TCategoriaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCategoriaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCategoriaController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TCategoriaController;
+end;
+
+type
+  TCheckoutController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TCheckoutController_Wiring.TypeName: string;
+begin
+  Result := 'TCheckoutController';
+end;
+
+function TCheckoutController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TCheckoutController_Wiring.Lineage: string;
+begin
+  Result := ' tcheckoutcontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TCheckoutController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TCheckoutController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TCheckoutController.Create();
+end;
+
+function TCheckoutController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCheckoutController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCheckoutController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TCheckoutController;
+end;
+
+type
+  TConfermaController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TConfermaController_Wiring.TypeName: string;
+begin
+  Result := 'TConfermaController';
+end;
+
+function TConfermaController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TConfermaController_Wiring.Lineage: string;
+begin
+  Result := ' tconfermacontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TConfermaController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TConfermaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TConfermaController.Create();
+end;
+
+function TConfermaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TConfermaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TConfermaController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TConfermaController;
+end;
+
+type
+  TFotoController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TFotoController_Wiring.TypeName: string;
+begin
+  Result := 'TFotoController';
+end;
+
+function TFotoController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TFotoController_Wiring.Lineage: string;
+begin
+  Result := ' tfotocontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TFotoController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TFotoController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TFotoController.Create();
+end;
+
+function TFotoController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TFotoController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TFotoController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TFotoController;
+end;
+
+type
+  TGestoreErrori_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ErrorHandlerClass: TPspErrorHandlerClass; override;
+  end;
+
+function TGestoreErrori_Wiring.TypeName: string;
+begin
+  Result := 'TGestoreErrori';
+end;
+
+function TGestoreErrori_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkErrorHandler;
+end;
+
+function TGestoreErrori_Wiring.Lineage: string;
+begin
+  Result := ' tgestoreerrori tpsperrorhandler ';
+end;
+
+function TGestoreErrori_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TGestoreErrori_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TGestoreErrori.Create();
+end;
+
+function TGestoreErrori_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TGestoreErrori_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TGestoreErrori_Wiring.ErrorHandlerClass: TPspErrorHandlerClass;
+begin
+  Result := TGestoreErrori;
+end;
+
+type
+  TGrazieController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TGrazieController_Wiring.TypeName: string;
+begin
+  Result := 'TGrazieController';
+end;
+
+function TGrazieController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TGrazieController_Wiring.Lineage: string;
+begin
+  Result := ' tgraziecontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TGrazieController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TGrazieController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TGrazieController.Create();
+end;
+
+function TGrazieController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TGrazieController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TGrazieController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TGrazieController;
+end;
+
+type
+  THomeController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function THomeController_Wiring.TypeName: string;
+begin
+  Result := 'THomeController';
+end;
+
+function THomeController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function THomeController_Wiring.Lineage: string;
+begin
+  Result := ' thomecontroller tbottegacontroller tpspcontroller ';
+end;
+
+function THomeController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function THomeController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := THomeController.Create();
+end;
+
+function THomeController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function THomeController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function THomeController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := THomeController;
+end;
+
+type
+  TListinoController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TListinoController_Wiring.TypeName: string;
+begin
+  Result := 'TListinoController';
+end;
+
+function TListinoController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TListinoController_Wiring.Lineage: string;
+begin
+  Result := ' tlistinocontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TListinoController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TListinoController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TListinoController.Create();
+end;
+
+function TListinoController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TListinoController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TListinoController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TListinoController;
+end;
+
+type
+  TProdottoController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TProdottoController_Wiring.TypeName: string;
+begin
+  Result := 'TProdottoController';
+end;
+
+function TProdottoController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TProdottoController_Wiring.Lineage: string;
+begin
+  Result := ' tprodottocontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TProdottoController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TProdottoController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TProdottoController.Create();
+end;
+
+function TProdottoController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TProdottoController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TProdottoController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TProdottoController;
+end;
+
+type
+  TSitemapController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TSitemapController_Wiring.TypeName: string;
+begin
+  Result := 'TSitemapController';
+end;
+
+function TSitemapController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TSitemapController_Wiring.Lineage: string;
+begin
+  Result := ' tsitemapcontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TSitemapController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TSitemapController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TSitemapController.Create();
+end;
+
+function TSitemapController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TSitemapController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TSitemapController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TSitemapController;
+end;
+
+type
+  TRobotsController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TRobotsController_Wiring.TypeName: string;
+begin
+  Result := 'TRobotsController';
+end;
+
+function TRobotsController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TRobotsController_Wiring.Lineage: string;
+begin
+  Result := ' trobotscontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TRobotsController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TRobotsController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TRobotsController.Create();
+end;
+
+function TRobotsController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TRobotsController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TRobotsController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TRobotsController;
+end;
+
+type
+  TTestataInterceptor_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function InterceptorClass: TPspInterceptorClass; override;
+  end;
+
+function TTestataInterceptor_Wiring.TypeName: string;
+begin
+  Result := 'TTestataInterceptor';
+end;
+
+function TTestataInterceptor_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkInterceptor;
+end;
+
+function TTestataInterceptor_Wiring.Lineage: string;
+begin
+  Result := ' ttestatainterceptor tpspinterceptor ';
+end;
+
+function TTestataInterceptor_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TTestataInterceptor_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TTestataInterceptor.Create();
+end;
+
+function TTestataInterceptor_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TTestataInterceptor_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TTestataInterceptor_Wiring.InterceptorClass: TPspInterceptorClass;
+begin
+  Result := TTestataInterceptor;
+end;
+
+type
+  TAdminEntraController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminEntraController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminEntraController';
+end;
+
+function TAdminEntraController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminEntraController_Wiring.Lineage: string;
+begin
+  Result := ' tadminentracontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminEntraController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminEntraController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminEntraController.Create();
+end;
+
+function TAdminEntraController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminEntraController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminEntraController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminEntraController;
+end;
+
+type
+  TAdminEsciController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminEsciController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminEsciController';
+end;
+
+function TAdminEsciController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminEsciController_Wiring.Lineage: string;
+begin
+  Result := ' tadminescicontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminEsciController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminEsciController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminEsciController.Create();
+end;
+
+function TAdminEsciController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminEsciController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminEsciController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminEsciController;
+end;
+
+type
+  TAdminCategorieController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminCategorieController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminCategorieController';
+end;
+
+function TAdminCategorieController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminCategorieController_Wiring.Lineage: string;
+begin
+  Result := ' tadmincategoriecontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminCategorieController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminCategorieController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminCategorieController.Create();
+end;
+
+function TAdminCategorieController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminCategorieController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminCategorieController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminCategorieController;
+end;
+
+type
+  TAdminController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminController';
+end;
+
+function TAdminController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminController_Wiring.Lineage: string;
+begin
+  Result := ' tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminController.Create();
+end;
+
+function TAdminController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminController;
+end;
+
+type
+  TAdminGuard_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function InterceptorClass: TPspInterceptorClass; override;
+  end;
+
+function TAdminGuard_Wiring.TypeName: string;
+begin
+  Result := 'TAdminGuard';
+end;
+
+function TAdminGuard_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkInterceptor;
+end;
+
+function TAdminGuard_Wiring.Lineage: string;
+begin
+  Result := ' tadminguard tpspinterceptor ';
+end;
+
+function TAdminGuard_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminGuard_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminGuard.Create();
+end;
+
+function TAdminGuard_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminGuard_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminGuard_Wiring.InterceptorClass: TPspInterceptorClass;
+begin
+  Result := TAdminGuard;
+end;
+
+type
+  TAdminOrdiniController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminOrdiniController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminOrdiniController';
+end;
+
+function TAdminOrdiniController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminOrdiniController_Wiring.Lineage: string;
+begin
+  Result := ' tadminordinicontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminOrdiniController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminOrdiniController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminOrdiniController.Create();
+end;
+
+function TAdminOrdiniController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminOrdiniController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminOrdiniController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminOrdiniController;
+end;
+
+type
+  TAdminProdottiController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminProdottiController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminProdottiController';
+end;
+
+function TAdminProdottiController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminProdottiController_Wiring.Lineage: string;
+begin
+  Result := ' tadminprodotticontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminProdottiController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminProdottiController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminProdottiController.Create();
+end;
+
+function TAdminProdottiController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminProdottiController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminProdottiController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminProdottiController;
+end;
+
+type
+  TAdminRecuperaController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminRecuperaController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminRecuperaController';
+end;
+
+function TAdminRecuperaController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminRecuperaController_Wiring.Lineage: string;
+begin
+  Result := ' tadminrecuperacontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminRecuperaController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminRecuperaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminRecuperaController.Create();
+end;
+
+function TAdminRecuperaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminRecuperaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminRecuperaController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminRecuperaController;
+end;
+
+type
+  TAdminReimpostaController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminReimpostaController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminReimpostaController';
+end;
+
+function TAdminReimpostaController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminReimpostaController_Wiring.Lineage: string;
+begin
+  Result := ' tadminreimpostacontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminReimpostaController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminReimpostaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminReimpostaController.Create();
+end;
+
+function TAdminReimpostaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminReimpostaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminReimpostaController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminReimpostaController;
+end;
+
+type
+  TAdminRegistroController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminRegistroController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminRegistroController';
+end;
+
+function TAdminRegistroController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminRegistroController_Wiring.Lineage: string;
+begin
+  Result := ' tadminregistrocontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminRegistroController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminRegistroController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminRegistroController.Create();
+end;
+
+function TAdminRegistroController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminRegistroController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminRegistroController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminRegistroController;
+end;
+
+type
+  TAdminUtentiController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminUtentiController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminUtentiController';
+end;
+
+function TAdminUtentiController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminUtentiController_Wiring.Lineage: string;
+begin
+  Result := ' tadminutenticontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminUtentiController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminUtentiController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminUtentiController.Create();
+end;
+
+function TAdminUtentiController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminUtentiController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminUtentiController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminUtentiController;
+end;
+
+type
+  TAdminProfiloController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function NewObject(Session: TPspDbSession): TObject; override;
+    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminProfiloController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminProfiloController';
+end;
+
+function TAdminProfiloController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminProfiloController_Wiring.Lineage: string;
+begin
+  Result := ' tadminprofilocontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminProfiloController_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAdminProfiloController_Wiring.NewObject(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminProfiloController.Create();
+end;
+
+function TAdminProfiloController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminProfiloController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminProfiloController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminProfiloController;
+end;
+
 initialization
   PspBeans().Provide(TCarrello_Class.Create());
   PspBeans().Provide(TCategoria_Class.Create());
@@ -2080,5 +3511,32 @@ initialization
   PspBeans().ProvideActions(TAdminProdottiController_Actions.Create());
   PspBeans().ProvideActions(TAdminUtentiController_Actions.Create());
   PspBeans().ProvideActions(TAdminProfiloController_Actions.Create());
+  PspBeans().ProvideWiring(TBottegaController_Wiring.Create());
+  PspBeans().ProvideWiring(TCarrelloApiController_Wiring.Create());
+  PspBeans().ProvideWiring(TCarrelloController_Wiring.Create());
+  PspBeans().ProvideWiring(TCategoriaController_Wiring.Create());
+  PspBeans().ProvideWiring(TCheckoutController_Wiring.Create());
+  PspBeans().ProvideWiring(TConfermaController_Wiring.Create());
+  PspBeans().ProvideWiring(TFotoController_Wiring.Create());
+  PspBeans().ProvideWiring(TGestoreErrori_Wiring.Create());
+  PspBeans().ProvideWiring(TGrazieController_Wiring.Create());
+  PspBeans().ProvideWiring(THomeController_Wiring.Create());
+  PspBeans().ProvideWiring(TListinoController_Wiring.Create());
+  PspBeans().ProvideWiring(TProdottoController_Wiring.Create());
+  PspBeans().ProvideWiring(TSitemapController_Wiring.Create());
+  PspBeans().ProvideWiring(TRobotsController_Wiring.Create());
+  PspBeans().ProvideWiring(TTestataInterceptor_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminEntraController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminEsciController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminCategorieController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminGuard_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminOrdiniController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminProdottiController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminRecuperaController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminReimpostaController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminRegistroController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminUtentiController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminProfiloController_Wiring.Create());
 
 end.

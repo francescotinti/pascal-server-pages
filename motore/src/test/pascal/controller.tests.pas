@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspstdbeans, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspcontext, pspstdbeans, testbeans,
   testbeansgen, testcontrollers, testactionsgen, pspbeangen;
 
 type
@@ -33,6 +33,8 @@ type
     function Refused(const Method, Pattern, TypeName, Action: string): string;
     function Missing(const Method, Path, Query: string): string;
     function Central(Entry: TPspControllerEntry; const Method, Path, Query: string): string;
+    function ContextProblem(const Xml: string): string;
+    function RawContextProblem(const Text: string): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -49,6 +51,8 @@ type
     procedure ActionsAreRegisteredByName;
     procedure ErrorsAndNotFoundInOnePlace;
     procedure TheActionBindingIsCurrent;
+    procedure TheSiteFileFillsControllers;
+    procedure TheSiteFileIsChecked;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
@@ -472,7 +476,7 @@ begin
     + 'TCtlSbagliato = class(TCtlBase) published function Quanti: Int; end; implementation end.';
   Sources.Add(Source);
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
-  AssertEquals('sbagliato.pas: TCtlSbagliato.Quanti: nella sezione published di un controller stanno solo le azioni, che sono procedure', Problem);
+  AssertEquals('sbagliato.pas: TCtlSbagliato.Quanti: nella sezione published di un controller stanno le azioni, che sono procedure, e le proprietà che il file del sito riempie', Problem);
   Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Id: Int; Quanto: Currency); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «Currency» del parametro «Quanto» non è ammesso in un''azione (interi, Boolean, string, Float64, TDate, TTime, TDateTime, oppure una classe che deriva da TPspRequestData, descritta al generatore)', Problem);
@@ -492,10 +496,22 @@ begin
   Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(var Id: Int); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertTrue(Problem, Pos('i parametri passano solo per valore', Problem) >= 0);
-  { un controller senza metodi published non ha nulla da collegare }
-  Source.Text := 'unit sbagliato; interface type TCtlSolito = class(TPspController) protected procedure Get; override; end; implementation end.';
+  { un controller senza metodi published non ha azioni, ma il file del sito lo può nominare }
+  Source.Text := 'unit solito; interface type TCtlSolito = class(TPspController) protected procedure Get; override; end; implementation end.';
+  AssertTrue(Problem, PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertTrue(Pos('TCtlSolito_Actions', Output) < 0);
+  AssertTrue(Pos('PspBeans().ProvideWiring(TCtlSolito_Wiring.Create());', Output) >= 0);
+  { un'unità senza nulla che il generatore conosca }
+  Source.Text := 'unit vuota; interface type TQualunque = class end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertEquals('nessuna classe che derivi da TPspBean nella parte interface delle unità date', Problem);
+  { una proprietà published che il file del sito non saprebbe riempire }
+  Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published property Quando: TDate read FQuando write FQuando; end; implementation end.';
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertTrue(Problem, StartsStr('sbagliato.pas: TCtlSbagliato.Quando: il tipo «TDate» non è ammesso in una proprietà che il file del sito riempie', Problem));
+  Source.Text := 'unit sbagliato; interface type TAltra = class end; TCtlSbagliato = class(TPspController) published property Altra: TAltra read FAltra write FAltra; end; implementation end.';
+  AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
+  AssertTrue(Problem, StartsStr('sbagliato.pas: TCtlSbagliato.Altra: il tipo «TAltra» non è ammesso', Problem));
 end;
 
 { Come fa il server quando a un indirizzo non c'è nulla: la voce del dispatcher per il 404. }
@@ -792,6 +808,141 @@ begin
       Ask('POST', '/aiuti/date', '', 'giorno=2026-02-30&alle=sera&quando=2026-12-19')));
   AssertEquals('null', PspJsonOf(nil));
   AssertEquals('"\b\f\r"', PspJsonString(Chr(8) + Chr(12) + Chr(13)));
+end;
+
+{ Il file del sito su un registro a parte: Xml sta dentro <beans>. Restituisce il motivo del rifiuto,
+  '' se va tutto bene. }
+function TControllerTests.ContextProblem(const Xml: string): string;
+begin
+  Result := RawContextProblem('<beans>' + Xml + '</beans>');
+end;
+
+function TControllerTests.RawContextProblem(const Text: string): string;
+var
+  Registry: TPspBeanRegistry;
+  Names: TList<String>;
+  Index: Int;
+begin
+  Registry := TPspBeanRegistry.Create();
+  Names := SplitChar('TContatoreProva TContatoreDoppio TContatoreLegato TArchivioProva TDaoProva TCtlIniettato '
+    + 'TGuardiaIniettata TErroriDiProva TCtlTutto TCtlAzioni', 32);
+  for Index := 0 to Names.Count - 1 do
+    Registry.ProvideWiring(PspBeans().FindWiring(Names[Index]));
+  Registry.Provide(PspBeans().FindClass('TArticolo'));
+  Registry.ProvideActions(PspBeans().FindActions('TCtlAzioni'));
+  Result := '';
+  try
+    PspLoadContextText(Registry, Text, 'sito.xml');
+    Registry.ResolveBeans();
+  except
+    on E: Exception do
+      Result := E.Message;
+  end;
+end;
+
+procedure TControllerTests.TheSiteFileIsChecked;
+begin
+  { un file vuoto va bene }
+  AssertEquals('',
+    ContextProblem(''));
+  { ciò che si vede leggendo il file: l'errore nomina il file e l'elemento }
+  AssertEquals('sito.xml: <bean id="a" class="TManca">: la classe TManca non è fra quelle descritte dal generatore (deriva da TPspController, TPspInterceptor, TPspErrorHandler, TPspDao o TPspService? la sua unità è fra quelle date a pspbeans?)',
+    ContextProblem('<bean id="a" class="TManca"/>'));
+  AssertEquals('sito.xml: <bean class="TContatoreProva">: manca l''id: è il nome con cui gli altri chiedono un TContatoreProva',
+    ContextProblem('<bean class="TContatoreProva"/>'));
+  AssertEquals('sito.xml: <bean id="A" class="TContatoreDoppio">: c''è già un oggetto con id «A»',
+    ContextProblem('<bean id="a" class="TContatoreProva"/><bean id="A" class="TContatoreDoppio"/>'));
+  AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" scope="prototype">: scope è request (uno per richiesta) oppure singleton (uno per tutto il server), non «prototype»',
+    ContextProblem('<bean id="a" class="TContatoreProva" scope="prototype"/>'));
+  AssertEquals('sito.xml: <bean id="d" class="TDaoProva" scope="singleton">: TDaoProva è un DAO: lavora sulla base di dati di una richiesta, non può essere singleton',
+    ContextProblem('<bean id="d" class="TDaoProva" scope="singleton"/>'));
+  AssertEquals('sito.xml: <bean id="c" class="TCtlIniettato">: TCtlIniettato nasce a ogni richiesta e nessuno lo riceve: non ha né id né scope',
+    ContextProblem('<bean id="c" class="TCtlIniettato"/>'));
+  AssertEquals('sito.xml: <bean class="tctliniettato">: la classe TCtlIniettato è dichiarata due volte',
+    ContextProblem('<bean class="TCtlIniettato"/><bean class="tctliniettato"/>'));
+  { ciò che si vede solo mettendo insieme gli oggetti (ResolveBeans): il server ci mette davanti il file }
+  AssertEquals('«a» (TContatoreProva) non ha una proprietà published scrivibile «Manca»',
+    ContextProblem('<bean id="a" class="TContatoreProva"><property name="Manca" value="1"/></bean>'));
+  AssertEquals('«a» (TContatoreProva): la proprietà «Passo»: «dieci» non è un numero intero',
+    ContextProblem('<bean id="a" class="TContatoreProva"><property name="Passo" value="dieci"/></bean>'));
+  AssertEquals('«a» (TContatoreProva): la proprietà «Attivo»: «si» non è true né false',
+    ContextProblem('<bean id="a" class="TContatoreProva"><property name="Attivo" value="si"/></bean>'));
+  AssertEquals('«a» (TContatoreProva): la proprietà «Peso»: «2,5» non è un numero (col punto)',
+    ContextProblem('<bean id="a" class="TContatoreProva"><property name="Peso" value="2,5"/></bean>'));
+  AssertEquals('«a» (TContatoreProva): la proprietà «Passo» è un valore (integer): si scrive con value, non con ref',
+    ContextProblem('<bean id="a" class="TContatoreProva"><property name="Passo" ref="a"/></bean>'));
+  AssertEquals('TCtlIniettato: la proprietà «Dao» è un oggetto (TDaoProva): si scrive con ref, non con value',
+    ContextProblem('<bean class="TCtlIniettato"><property name="Dao" value="x"/></bean>'));
+  AssertEquals('TCtlIniettato: la proprietà «Dao» chiede «manca», ma nessun oggetto ha quell''id',
+    ContextProblem('<bean class="TCtlIniettato"><property name="Dao" ref="manca"/></bean>'));
+  AssertEquals('TCtlIniettato: la proprietà «Dao» è un TDaoProva, e «a» (TContatoreProva) non lo è',
+    ContextProblem('<bean id="a" class="TContatoreProva"/><bean class="TCtlIniettato"><property name="Dao" ref="a"/></bean>'));
+  AssertEquals('«r» (TArchivioProva) è singleton e non può tenere «d» (TDaoProva), che vive una richiesta sola',
+    ContextProblem('<bean id="d" class="TDaoProva"/><bean id="r" class="TArchivioProva" scope="singleton"><property name="Dao" ref="d"/></bean>'));
+  AssertEquals('«r» (TArchivioProva) è singleton e non può tenere «d» (TDaoProva), che vive una richiesta sola (proprietà «Dao»)',
+    ContextProblem('<bean id="d" class="TDaoProva"/><bean id="r" class="TArchivioProva" scope="singleton" autowire="byType"/>'));
+  AssertEquals('TCtlIniettato: per la proprietà «Contatore» ci sono più oggetti del tipo TContatoreProva (uno, due): va scelto con <property name="Contatore" ref="…"/>',
+    ContextProblem('<bean id="uno" class="TContatoreProva"/><bean id="due" class="TContatoreDoppio"/><bean class="TCtlIniettato" autowire="byType"/>'));
+  AssertEquals('«a» (TContatoreProva): la proprietà «passo» è scritta due volte',
+    ContextProblem('<bean id="a" class="TContatoreProva"><property name="Passo" value="1"/><property name="passo" value="2"/></bean>'));
+  { la forma degli elementi }
+  AssertEquals('sito.xml: <bean id="a" class="TContatoreProva">: <property name="Passo">: ci vuole ref (l''id di un altro oggetto) oppure value (un valore), uno dei due',
+    ContextProblem('<bean id="a" class="TContatoreProva"><property name="Passo"/></bean>'));
+  AssertEquals('sito.xml: <bean id="a" class="TContatoreProva">: <property name="Passo" value="1" ref="a">: ci vuole ref (l''id di un altro oggetto) oppure value (un valore), uno dei due',
+    ContextProblem('<bean id="a" class="TContatoreProva"><property name="Passo" value="1" ref="a"/></bean>'));
+  AssertEquals('sito.xml: <bean id="a" class="TContatoreProva">: dentro <bean> stanno solo <property>, non <valore>',
+    ContextProblem('<bean id="a" class="TContatoreProva"><valore/></bean>'));
+  AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" colore="x">: attributo sconosciuto «colore» (ammessi: id class scope autowire)',
+    ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
+  AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
+    ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler)',
+    ContextProblem('<fagiolo/>'));
+  AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
+    ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));
+  AssertEquals('sito.xml: <controller path="/x">: manca l''attributo «class»',
+    ContextProblem('<controller path="/x"/>'));
+  AssertEquals('sito.xml: <interceptor class="TCtlIniettato">: la classe TCtlIniettato non è un intercettore (non deriva da TPspInterceptor)',
+    ContextProblem('<interceptor class="TCtlIniettato"/>'));
+  AssertEquals('sito.xml: <error-handler class="TCtlIniettato">: la classe TCtlIniettato non è una classe degli errori (non deriva da TPspErrorHandler)',
+    ContextProblem('<error-handler class="TCtlIniettato"/>'));
+  AssertEquals('sito.xml: <controller path="/x" class="TCtlTutto">: PspBeans.AddController: indirizzo già registrato: /x',
+    ContextProblem('<controller path="/x" class="TCtlTutto"/><controller path="/x" class="TCtlTutto"/>'));
+  AssertEquals('sito.xml: <action method="GET" path="/a" class="TCtlAzioni" action="Manca">: PspBeans.AddAction: TCtlAzioni non ha un''azione «Manca» (un metodo published)',
+    ContextProblem('<action method="GET" path="/a" class="TCtlAzioni" action="Manca"/>'));
+  AssertEquals('sito.xml: <object name="Request" class="TArticolo">: PspBeans.Add: il nome «Request» è già di un oggetto delle pagine',
+    ContextProblem('<object name="Request" class="TArticolo"/>'));
+  AssertEquals('sito.xml: <class name="TManca">: pspbean: la classe TManca non è fra quelle descritte dal generatore (deriva da TPspBean? la sua unità è fra quelle date a pspbeans?)',
+    ContextProblem('<class name="TManca"/>'));
+  { un giro }
+  AssertEquals('gli oggetti si tengono in giro: «lega» (TContatoreLegato) → «arch» (TArchivioProva) → «lega» (TContatoreLegato)',
+    ContextProblem('<bean id="lega" class="TContatoreLegato"><property name="Archivio" ref="arch"/></bean><bean id="arch" class="TArchivioProva"><property name="Contatore" ref="lega"/></bean>'));
+  { una classe che estende quella della proprietà va bene; e ogni elemento insieme }
+  AssertEquals('',
+    ContextProblem('<bean id="due" class="TContatoreDoppio"/><bean class="TCtlIniettato"><property name="Contatore" ref="due"/></bean>'));
+  AssertEquals('',
+    ContextProblem('<class name="TArticolo"/><object name="Articolo" class="TArticolo"/><bean id="d" class="TDaoProva"/><interceptor class="TGuardiaIniettata"/><interceptor path="/zona" class="TGuardiaIniettata"/><error-handler class="TErroriDiProva"/><controller path="/x" class="TCtlTutto"/><action method="GET" path="/a" class="TCtlAzioni" action="Elenco"/>'));
+  { XML rotto: riga e colonna; e l'elemento più esterno }
+  AssertEquals('sito.xml: riga 2, colonna 13: XML non valido (expected a name)',
+    RawContextProblem('<beans><bean id="a"' + #10 + '  class="T" <oops></beans>'));
+  AssertEquals('sito.xml: l''elemento più esterno dev''essere <beans>',
+    RawContextProblem('<fagioli/>'));
+  AssertEquals('sito.xml: <beans default-autowire="forse">: default-autowire è byType oppure no, non «forse»',
+    RawContextProblem('<beans default-autowire="forse"/>'));
+  AssertEquals('TCtlIniettato: per la proprietà «Contatore» ci sono più oggetti del tipo TContatoreProva (uno, due): va scelto con <property name="Contatore" ref="…"/>',
+    RawContextProblem('<beans default-autowire="byType"><bean id="uno" class="TContatoreProva"/><bean id="due" class="TContatoreDoppio"/></beans>'));
+  AssertEquals('sito.xml: <beans colore="x">: attributo sconosciuto «colore» (ammessi: default-autowire)',
+    RawContextProblem('<beans colore="x"/>'));
+end;
+
+{ Il file dei test (TestContext, in testcontrollers.pas): il controller riceve il DAO della
+  richiesta, il contatore di tutto il server (coi valori scritti nel file: alla seconda richiesta
+  ha contato ancora) e un servizio riempito da solo (autowire); l'intercettore pure, e gli oggetti
+  di una richiesta sono gli stessi per tutti. }
+procedure TControllerTests.TheSiteFileFillsControllers;
+begin
+  AssertEquals('[guardia ada]conta & somma|10|attivo|10|righe 0|stesso dao|stesso contatore|ada', Get('/iniettato', 'chi=ada'));
+  AssertEquals('[guardia bea]conta & somma|20|attivo|10|righe 0|stesso dao|stesso contatore|bea', Get('/iniettato', 'chi=bea'));
 end;
 
 function TControllerTests.MainFile(const Name: string): string;

@@ -523,6 +523,72 @@ and gets a `<table>` with headings that sort and links to the pages.
 | `Guarded(@Metodo)` | runs without a transaction, with the same translation of errors |
 | `EPspDataError`, `EPspDuplicateKey` | database errors come out of `InTransaction` and `Guarded` in this form, whatever the engine; the second one for a violated uniqueness constraint |
 
+### The site file: objects and dependencies in XML (unit `pspcontext`)
+
+What the program declares in Pascal with `PspBeans().Add`, `AddController`, `AddAction` and the others can be
+written in an XML file read at startup (`--context=FILE`, outside the root like the views): it is Spring's
+`applicationContext.xml`. In addition the file **wires the objects together**: it declares DAOs and services and
+hands them to whoever asks for them (dependency injection). The classes stay compiled in the program; the file
+names them, and the generator has written how to create and fill them by name. The two ways live together: what
+is in the file is added to what the program has registered.
+
+    <beans default-autowire="byType">
+      <class name="TProdotto"/>                          <!-- AddClass: a class the views come across -->
+      <object name="Sito" class="TSito"/>                <!-- Add: a variable of the views -->
+
+      <bean id="categorie" class="TCategoriaDao"/>       <!-- a DAO, one per request -->
+      <bean id="posta" class="TPosta" scope="singleton"> <!-- a service, one for the whole server -->
+        <property name="Mittente" value="negozio@example.com"/>
+      </bean>
+      <bean class="TCheckoutController">                 <!-- how to fill a controller -->
+        <property name="Categorie" ref="categorie"/>
+      </bean>
+
+      <interceptor class="TTestataInterceptor"/>
+      <interceptor path="/admin" class="TAdminGuard"/>
+      <error-handler class="TGestoreErrori"/>
+      <controller path="/" class="THomeController"/>
+      <action method="GET" path="/prodotto/{id}" class="TProdottoController" action="PerNumero"/>
+    </beans>
+
+**Who receives**: a class declares what it needs with a writable `published` property.
+
+    TCheckoutController = class(TPspController)
+    private
+      FCategorie: TCategoriaDao;
+    published
+      property Categorie: TCategoriaDao read FCategorie write FCategorie;   // filled by the file
+      procedure Mostra;                                                      // an action, as before
+    end;
+
+Controllers, interceptors, the error class and the DAOs and services themselves receive. The type of the property
+is a DAO (it descends from `TPspDao`), a service (it descends from `TPspService`, the `@Service`: a `TPspBean`
+class with no actions and no members for the pages) or a value: `string`, an integer, `Boolean` (`true`,
+`false`), `Float64` (with the dot). The units of the DAOs and services are given to the generator with the others.
+
+| In the file | What it does |
+|---|---|
+| `<class name>`, `<object name class>` | `AddClass`, `Add` |
+| `<controller path class>`, `<action method path class action>` | `AddController`, `AddAction`; the order matters as in the program |
+| `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
+| `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
+| `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
+| `<property name ref>` | the property receives the object with that `id` |
+| `<property name value>` | the property receives the written value |
+| `autowire="byType"` on a `<bean>`, `default-autowire="byType"` on `<beans>` | the properties not named are filled by themselves with the only declared object of their type (or of a class that descends from it). Several candidates: an error, choose with `ref`. None: the property stays `nil`. The one on `<beans>` also applies to the controllers, interceptors and error class the file does not name |
+
+**Everything is checked at startup**, and an error stops the server with the file, the element and the reason: a
+class that is not there, a property the class does not have, a `ref` with no object or of the wrong type, a value
+that is not a number, an unknown attribute or element, a `singleton` object that would hold an object of one
+request, a loop (A holds B which holds A).
+
+    sito.xml: <controller path="/" class="THomController">: la classe THomController non è fra quelle descritte dal generatore …
+
+A `singleton` is shared by all the requests, which run together on several threads: its fields are only read, or
+they are protected (`psplock`). It has no request: `Db()`, `GetSession` and the other tools give an error there.
+From the program the same things are done with `PspBeans().DefineBean`, `AddControllerByName`,
+`AddInterceptorByName`, `SetErrorHandlerByName`, and the file is read with `PspLoadContextFile`.
+
 ### How to organise a site: `examples/bottega`
 
     project.xml                        the PasBuild module: program, dependencies (engine, basedb)
@@ -619,7 +685,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `return "redirect:/carrello"` | `Redirect('/carrello')` |
 | `@ResponseBody` | `ContentType` + `Write`, without `View` |
 | Spring Security's CSRF token, mandatory in POSTs | `PostNeedsToken` (yes, unless stated otherwise) |
-| `@Configuration` class | the site's configuration unit (`siteconfig.pas`) |
+| `@Configuration` class, `applicationContext.xml` | the site's configuration unit (`siteconfig.pas`), or the site file (`--context=FILE`, above) |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), common `@ModelAttribute` | `TPspInterceptor` (`Before`, `After`) and `PspBeans().AddInterceptor` |
 | `@ExceptionHandler` in the controller, `@ControllerAdvice` | `OnError` of the controller; for the whole site `TPspErrorHandler` with `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: the error pages of `web.xml`, `<error-page>`) |
 | `@Valid`, `BindingResult`, `<form:errors>` | `TPspForm`: `Bind`, the checks, `Valid`, `CopyTo`; in the view `Modulo.Error('campo')` |
@@ -634,8 +700,11 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `RowMapper`, `BeanPropertyRowMapper` | `MapRow(Oggetto)` |
 | `TransactionTemplate`, `@Transactional` | `InTransaction(Base, @Metodo)` |
 | `DataAccessException`, `DuplicateKeyException` | `EPspDataError`, `EPspDuplicateKey` |
-| `@Autowired` (injection) | not there: the DAOs are created by the base class of the controllers |
-| `@Service`, Hibernate (entities, session, lazy loading, HQL) | not there: the SQL is written by hand, `MapRow` only removes the assignments |
+| `@Autowired`, `<property ref>`, `autowire="byType"` | a writable `published` property, filled by the site file: `<property name ref>` or `autowire="byType"` |
+| `@Service`, `@Scope("singleton")`, `@Scope("request")` | a class from `TPspService`, declared with `<bean id class scope>`; here the default is `request`, not `singleton` |
+| `<property name value>`, `@Value` | `<property name value>` |
+| constructor injection, `@Qualifier`, `@Primary`, `@PostConstruct`, interfaces as the type | not there: injection goes into properties, by class; among several candidates choose with `ref` |
+| Hibernate (entities, session, lazy loading, HQL) | not there: the SQL is written by hand, `MapRow` only removes the assignments |
 
 ## Security
 
@@ -649,7 +718,7 @@ paths or SQL from the page, and does not wait without a time limit of its own.
 - Pages do not create site objects: they use the registered ones and the ones they receive from methods.
 - No access to `Response` from the object; of `Request` only the four methods listed (not the uploaded
   files nor repeated values).
-- Properties of object type; `Variant`; indexed properties; arrays as parameters; `var` and `out` parameters.
+- Properties of object type in the objects for the pages (in controllers and services the site file fills them); `Variant`; indexed properties; arrays as parameters; `var` and `out` parameters.
 - Automatic "per session" lifetime: it is obtained with `Add` plus `GetSession`/`SetSession`.
 
 ## By hand, in `pspengine.pas`

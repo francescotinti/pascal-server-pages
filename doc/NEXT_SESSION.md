@@ -38,6 +38,11 @@ motore (`psp`) come libreria: oggi si installa in locale con `./build.sh install
 
 Il resto, da confermare con l'utente, in ordine:
 
+00. **Il file del sito** (`--context=FILE`, XML; `doc/OGGETTI.md`, «Il file del sito»): il meccanismo è fatto
+   (tappa 5a). Resta la 5b: bottega e scheletro portati sul file al posto di `siteconfig.pas`, coi DAO iniettati
+   invece che creati dalla classe base dei controller (le unità dei DAO vanno date al generatore in `build.sh`).
+   Da decidere dopo: interfacce come tipo di una proprietà iniettata; un file che ne include altri.
+
 0. **Dispatcher stile `DispatcherServlet`** (`pspdispatch.pas`, `doc/OGGETTI.md`, «Il dispatcher» e i capitoli
    dopo; si prova nella bottega): i due piani sono chiusi. L'utente ci sta pensando: costanti delle azioni scritte
    dal generatore (un nome sbagliato in `AddAction` oggi ferma l'avvio, non la compilazione) e argomenti

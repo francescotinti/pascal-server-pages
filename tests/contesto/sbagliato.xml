@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Una classe che il programma non ha: il server non deve partire (prova.sh). -->
+<beans>
+  <object name="Modulo" class="TPspForm"/>
+  <controller path="/" class="TNonEsiste"/>
+</beans>

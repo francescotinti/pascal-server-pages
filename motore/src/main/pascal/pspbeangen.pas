@@ -78,6 +78,9 @@ type
     IsBean: Boolean;
     { deriva da TPspController: i suoi metodi published sono azioni, non membri per le pagine }
     IsController: Boolean;
+    { che cos'è per il file del sito, che la crea per nome e ne riempie le proprietà published:
+      controller, interceptor, errorhandler, dao, service; '' se non è nessuno di questi }
+    Role: string;
   end;
 
   EGenerate = class(Exception);
@@ -448,7 +451,7 @@ begin
         Next();
       end;
       Next();
-      if not Member.Readable then
+      if not Member.Readable and Found.IsBean then
         Fail(Where, 'una proprietà per le pagine deve avere «read»');
       Found.Members.Add(Member);
     end
@@ -504,13 +507,15 @@ begin
             Next();
           Next();
         end;
-        if (Found <> nil) and (Found.IsBean or Found.IsController) and (Found.FileName = FileName) and not IsSymbol(';') then
+        if (Found <> nil) and (Found.IsBean or Found.IsController or (Found.Role <> '')) and (Found.FileName = FileName)
+            and not IsSymbol(';') then
           ReadClassBody(Found);
         Continue;
       end;
       Found := TBeanClass.Create();
       Found.Name := Name;
       Found.Parent := '';
+      Found.Role := '';
       Found.UnitName := UnitName;
       Found.FileName := FileName;
       Found.Members := TList<TMember>.Create();
@@ -577,6 +582,35 @@ begin
   begin
     if LowerCase(Current.Parent) = 'tpsprequestdata' then
       Exit(True);
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+end;
+
+{ Che cos'è la classe per il file del sito: dipende dalla classe del motore da cui deriva, anche
+  per più passi. '' per le altre (gli oggetti per le pagine, le classi qualunque). }
+function RoleOf(Classes: TList<TBeanClass>; Found: TBeanClass): string;
+var
+  Current: TBeanClass;
+  Steps: Int;
+  Parent: string;
+begin
+  Result := '';
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    Parent := LowerCase(Current.Parent);
+    if Parent = 'tpspcontroller' then
+      Exit('controller');
+    if Parent = 'tpspinterceptor' then
+      Exit('interceptor');
+    if Parent = 'tpsperrorhandler' then
+      Exit('errorhandler');
+    if Parent = 'tpspdao' then
+      Exit('dao');
+    if Parent = 'tpspservice' then
+      Exit('service');
     Current := FindClass(Classes, Current.Parent);
     Steps := Steps + 1;
   end;
@@ -893,8 +927,12 @@ begin
   begin
     Member := Found.Members[Index];
     Where := Found.FileName + ': ' + Found.Name + '.' + Member.Name + ': ';
+    { una proprietà published non è un'azione: la riempie il file del sito (WiringText) }
+    if Member.Kind = mkProperty then
+      Continue;
     if Member.Kind <> mkProcedure then
-      raise EGenerate.Create(Where + 'nella sezione published di un controller stanno solo le azioni, che sono procedure');
+      raise EGenerate.Create(Where + 'nella sezione published di un controller stanno le azioni, che sono procedure, '
+        + 'e le proprietà che il file del sito riempie');
     { i parametri si riempiono dalla richiesta, per nome: solo tipi che un testo può dare }
     for ParamIndex := 0 to Member.Params.Count - 1 do
     begin
@@ -936,13 +974,189 @@ begin
 end;
 
 { La classe che sa chiamare per nome le azioni di un controller. }
+{ Le azioni di un controller: le sue procedure published, anche ereditate. }
+function ActionMembers(Classes: TList<TBeanClass>; Found: TBeanClass): TList<TMember>;
+var
+  Members: TList<TMember>;
+  Index: Int;
+begin
+  Result := TList<TMember>.Create();
+  Members := AllMembers(Classes, Found);
+  for Index := 0 to Members.Count - 1 do
+    if Members[Index].Kind = mkProcedure then
+      Result.Add(Members[Index]);
+end;
+
+{ Per il file del sito: come creare un oggetto della classe e riempirne per nome le proprietà
+  published scrivibili (anche ereditate). Un valore (testo, intero, Boolean, reale) si scrive nel
+  file; un oggetto è un DAO o un servizio dichiarato lì. }
+function WiringText(Classes: TList<TBeanClass>; Found: TBeanClass): string;
+var
+  Members: TList<TMember>;
+  Member: TMember;
+  Current, PropertyClass: TBeanClass;
+  Index, Steps: Int;
+  Lineage, Properties, References, Values, Where, KindName, ClassReference, NewText: string;
+begin
+  Lineage := ' ';
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    Lineage := Lineage + LowerCase(Current.Name) + ' ';
+    if FindClass(Classes, Current.Parent) = nil then
+      Lineage := Lineage + LowerCase(Current.Parent) + ' ';
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+  Properties := '';
+  References := '';
+  Values := '';
+  Members := AllMembers(Classes, Found);
+  for Index := 0 to Members.Count - 1 do
+  begin
+    Member := Members[Index];
+    if (Member.Kind <> mkProperty) or not Member.Writable then
+      Continue;
+    Where := Found.FileName + ': ' + Found.Name + '.' + Member.Name + ': ';
+    case KindOfType(Classes, Member.TypeName) of
+      tipoTesto:
+        begin
+          KindName := 'text';
+          Values := Values + '    ''' + LowerCase(Member.Name) + ''': ' + Found.Name + '(Target).' + Member.Name
+            + ' := Text;' + LineEnd;
+        end;
+      tipoIntero:
+        begin
+          KindName := 'integer';
+          Values := Values + '    ''' + LowerCase(Member.Name) + ''': ' + Found.Name + '(Target).' + Member.Name
+            + ' := ' + Member.TypeName + '(PspWiringInteger(Text));' + LineEnd;
+        end;
+      tipoBooleano:
+        begin
+          KindName := 'boolean';
+          Values := Values + '    ''' + LowerCase(Member.Name) + ''': ' + Found.Name + '(Target).' + Member.Name
+            + ' := PspWiringBoolean(Text);' + LineEnd;
+        end;
+      tipoReale:
+        begin
+          KindName := 'float';
+          Values := Values + '    ''' + LowerCase(Member.Name) + ''': ' + Found.Name + '(Target).' + Member.Name
+            + ' := PspWiringFloat(Text);' + LineEnd;
+        end;
+    else
+      begin
+        PropertyClass := FindClass(Classes, Member.TypeName);
+        if (PropertyClass = nil) or ((PropertyClass.Role <> 'dao') and (PropertyClass.Role <> 'service')) then
+          raise EGenerate.Create(Where + 'il tipo «' + Member.TypeName + '» non è ammesso in una proprietà che il file '
+            + 'del sito riempie: un testo, un intero, un Boolean, un Float64, oppure un DAO o un servizio (una classe '
+            + 'che deriva da TPspDao o da TPspService, descritta al generatore)');
+        KindName := 'object:' + PropertyClass.Name;
+        References := References + '    ''' + LowerCase(Member.Name) + ''': ' + Found.Name + '(Target).' + Member.Name
+          + ' := ' + PropertyClass.Name + '(Value);' + LineEnd;
+      end;
+    end;
+    Properties := Properties + '''' + Member.Name + '=' + KindName + ''' + #10 + ';
+  end;
+  ClassReference := '';
+  KindName := 'wkService';
+  NewText := Found.Name + '.Create()';
+  if Found.Role = 'controller' then
+  begin
+    KindName := 'wkController';
+    ClassReference := 'ControllerClass: TPspControllerClass';
+  end
+  else if Found.Role = 'interceptor' then
+  begin
+    KindName := 'wkInterceptor';
+    ClassReference := 'InterceptorClass: TPspInterceptorClass';
+  end
+  else if Found.Role = 'errorhandler' then
+  begin
+    KindName := 'wkErrorHandler';
+    ClassReference := 'ErrorHandlerClass: TPspErrorHandlerClass';
+  end
+  else if Found.Role = 'dao' then
+  begin
+    KindName := 'wkDao';
+    NewText := Found.Name + '.Create(Session)';
+  end;
+  Result := 'type' + LineEnd
+    + '  ' + Found.Name + '_Wiring = class(TPspWiring)' + LineEnd
+    + '  public' + LineEnd
+    + '    function TypeName: string; override;' + LineEnd
+    + '    function Kind: TPspWiringKind; override;' + LineEnd
+    + '    function Lineage: string; override;' + LineEnd
+    + '    function Properties: string; override;' + LineEnd
+    + '    function NewObject(Session: TPspDbSession): TObject; override;' + LineEnd
+    + '    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;' + LineEnd
+    + '    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;' + LineEnd;
+  if ClassReference <> '' then
+    Result := Result + '    function ' + ClassReference + '; override;' + LineEnd;
+  Result := Result
+    + '  end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Wiring.TypeName: string;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ''' + Found.Name + ''';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Wiring.Kind: TPspWiringKind;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ' + KindName + ';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Wiring.Lineage: string;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ''' + Lineage + ''';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Wiring.Properties: string;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ' + Properties + ''''';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Wiring.NewObject(Session: TPspDbSession): TObject;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ' + NewText + ';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;' + LineEnd
+    + 'begin' + LineEnd;
+  if References = '' then
+    Result := Result + '  Result := False;' + LineEnd
+  else
+    Result := Result
+      + '  Result := True;' + LineEnd
+      + '  case Name of' + LineEnd
+      + References
+      + '  else' + LineEnd
+      + '    Result := False;' + LineEnd
+      + '  end;' + LineEnd;
+  Result := Result
+    + 'end;' + LineEnd + LineEnd
+    + 'function ' + Found.Name + '_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;' + LineEnd
+    + 'begin' + LineEnd;
+  if Values = '' then
+    Result := Result + '  Result := False;' + LineEnd
+  else
+    Result := Result
+      + '  Result := True;' + LineEnd
+      + '  case Name of' + LineEnd
+      + Values
+      + '  else' + LineEnd
+      + '    Result := False;' + LineEnd
+      + '  end;' + LineEnd;
+  Result := Result + 'end;' + LineEnd + LineEnd;
+  if ClassReference <> '' then
+    Result := Result
+      + 'function ' + Found.Name + '_Wiring.' + ClassReference + ';' + LineEnd
+      + 'begin' + LineEnd
+      + '  Result := ' + Found.Name + ';' + LineEnd
+      + 'end;' + LineEnd + LineEnd;
+end;
+
 function ActionsText(Classes: TList<TBeanClass>; Found: TBeanClass): string;
 var
   Members: TList<TMember>;
   Index, ParamIndex: Int;
   Names, Call: string;
 begin
-  Members := AllMembers(Classes, Found);
+  Members := ActionMembers(Classes, Found);
   Names := ' ';
   for Index := 0 to Members.Count - 1 do
     Names := Names + LowerCase(Members[Index].Name) + ' ';
@@ -1024,6 +1238,7 @@ begin
     begin
       Classes[Index].IsBean := DescendsFromBean(Classes, Classes[Index]);
       Classes[Index].IsController := DescendsFromController(Classes, Classes[Index]);
+      Classes[Index].Role := RoleOf(Classes, Classes[Index]);
     end;
     for Index := 0 to Sources.Count - 1 do
     begin
@@ -1054,7 +1269,7 @@ begin
       if Classes[Index].IsController then
       begin
         CheckActions(Classes, Classes[Index]);
-        Classes[Index].IsController := AllMembers(Classes, Classes[Index]).Count > 0;
+        Classes[Index].IsController := ActionMembers(Classes, Classes[Index]).Count > 0;
       end;
     for Index := 0 to Classes.Count - 1 do
       if Classes[Index].IsController then
@@ -1063,11 +1278,19 @@ begin
         Body := Body + ActionsText(Classes, Classes[Index]);
         Setup := Setup + '  PspBeans().ProvideActions(' + Classes[Index].Name + '_Actions.Create());' + LineEnd;
       end;
+    { per il file del sito: controller, intercettori, classe degli errori, DAO e servizi }
+    for Index := 0 to Classes.Count - 1 do
+      if Classes[Index].Role <> '' then
+      begin
+        Count := Count + 1;
+        Body := Body + WiringText(Classes, Classes[Index]);
+        Setup := Setup + '  PspBeans().ProvideWiring(' + Classes[Index].Name + '_Wiring.Create());' + LineEnd;
+      end;
     if Count = 0 then
       raise EGenerate.Create('nessuna classe che derivi da TPspBean nella parte interface delle unità date');
     Uses_ := '';
     for Index := 0 to Classes.Count - 1 do
-      if Classes[Index].IsBean or Classes[Index].IsController then
+      if Classes[Index].IsBean or Classes[Index].IsController or (Classes[Index].Role <> '') then
       begin
         Count := 0;
         for Other := 0 to Units.Count - 1 do
@@ -1085,7 +1308,7 @@ begin
       + 'interface' + LineEnd + LineEnd
       + 'implementation' + LineEnd + LineEnd
       + 'uses' + LineEnd
-      + '  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean' + Uses_ + ';' + LineEnd + LineEnd
+      + '  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean' + Uses_ + ';' + LineEnd + LineEnd
       + Body
       + 'initialization' + LineEnd
       + Setup + LineEnd

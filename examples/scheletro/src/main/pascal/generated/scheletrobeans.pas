@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspbean, notamodel, paginamodel;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, notamodel, paginamodel;
 
 type
   TNota_Object = class(TPspBeanObject)
