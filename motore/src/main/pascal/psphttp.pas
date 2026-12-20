@@ -21,6 +21,9 @@ const
   PspDefaultMaxBodyBytes = 1048576;
   { Il blocco in cui si leggono le richieste di una connessione; raddoppia se le intestazioni non ci stanno. }
   PspReadBufferBytes = 4096;
+  { Dopo un rifiuto (400, 413, 414, 431…): per quanto si aspetta che il cliente smetta di mandare, prima di
+    chiudere; i byte buttati sono al più il doppio di MaxBodyBytes. }
+  PspRefusalLingerMs = 2000;
   { Ogni quanto si riprova l'accettazione senza che nessuno l'abbia svegliata: vedi PulseFiber. }
   PspAcceptPulseMs = 20;
   { Quante fibre ferme si tengono pronte per le prossime connessioni: vedi WorkerFiber. }
@@ -541,6 +544,7 @@ begin
 end;
 
 function memmove(Target, Source: Pointer; Count: Int64): Pointer; external name 'memmove';
+function shutdown(Fd, How: Int32): Int32; external name 'shutdown';
 
 type
   { Legge le richieste di una connessione in un blocco suo, che resta per tutta la connessione: ciò che
@@ -564,6 +568,9 @@ type
     { Il corpo, Count byte: falso se il cliente chiude prima. Ciò che non è già arrivato si legge
       direttamente nel testo del corpo. }
     function ReadBody(Count: Int; out Body: string): Boolean;
+    { Legge e butta ciò che il cliente sta ancora mandando, fino a MaxBytes byte e per MaxMs millisecondi
+      in tutto: vedi il rifiuto in HandleFrom. }
+    procedure Discard(MaxBytes, MaxMs: Int64);
   end;
 
 constructor TPspRequestReader.Create(Fd: Int; TimeoutMs: Int64);
@@ -637,6 +644,26 @@ begin
     end;
     SomethingArrived := True;
     FFilled := FFilled + Received;
+  end;
+end;
+
+procedure TPspRequestReader.Discard(MaxBytes, MaxMs: Int64);
+var
+  Deadline, RemainingMs, Total, Received: Int64;
+begin
+  if FBuffer = '' then
+    SetLength(FBuffer, PspReadBufferBytes);
+  Deadline := MonotonicNowNs() + MaxMs * 1000000;
+  Total := 0;
+  while Total <= MaxBytes do
+  begin
+    RemainingMs := (Deadline - MonotonicNowNs()) div 1000000;
+    if RemainingMs <= 0 then
+      Break;
+    Received := FiberRecvT(FFd, PChar(FBuffer), Int64(Length(FBuffer)), RemainingMs);
+    if Received <= 0 then
+      Break;
+    Total := Total + Received;
   end;
 end;
 
@@ -726,6 +753,11 @@ begin
     begin
       Response.SetText(Refusal, 'text/plain; charset=utf-8', IntToStr(Refusal) + ' ' + PspStatusText(Refusal));
       AConn.Write(PspBuildResponse(Response, False, True));
+      { Chiudere subito, con dati del cliente non ancora letti, fa troncare la connessione dal sistema e
+        il cliente può non vedere il rifiuto: si chiude solo la scrittura e si butta ciò che arriva
+        ancora, con un tetto di tempo e uno di byte perché non sia un modo per tenerci occupati. }
+      shutdown(Int32(AConn.Fd), 1);
+      Reader.Discard(Int64(MaxBodyBytes) * 2, PspRefusalLingerMs);
       Break;
     end;
     KeepAlive := PspKeepsAlive(Request) and not PspStopRequested();
@@ -750,7 +782,6 @@ begin
 end;
 
 function c_close(Fd: Int32): Int32; external name 'close';
-function shutdown(Fd, How: Int32): Int32; external name 'shutdown';
 function c_signal(Number: Int32; Handler: Pointer): Pointer; external name 'signal';
 
 var

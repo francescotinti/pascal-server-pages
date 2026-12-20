@@ -71,8 +71,8 @@ Il resto, da confermare con l'utente, in ordine:
    ricompilazione a pezzi coi metodi `abstract`): aspettare che cosa dice l'autore. Riprovato il 2026-12-19 a `41d4d504`: i difetti di
    `THttpFiberServer` non ci sono più (nemmeno al commit fissato), quello dei metodi `abstract` c'è ancora.
    Confrontato con `psphttp` il 2026-12-19: il nostro resta (`HISTORY.md`). Fatto il 2026-12-20: il corpo delle
-   richieste letto da un lettore nostro (`POST` di 20 KB quattro volte più veloce). **In corso**: il rifiuto
-   che il cliente non riesce a leggere (431, 413). **Da misurare**: Blaise chiede al sistema ogni blocco sopra
+   richieste letto da un lettore nostro (`POST` di 20 KB quattro volte più veloce). Fatto anche il rifiuto che il cliente non
+   riusciva a leggere (431, 413: ora si chiude dopo aver buttato ciò che arriva). **Da misurare**: Blaise chiede al sistema ogni blocco sopra
    i 2 KB (`mmap`): quanto pesa sulle pagine che producono più di 2 KB di HTML (può c'entrare con la voce 8,
    la pagina iniziale della bottega); se pesa, segnalazione all'autore con l'OK dell'utente. Deciso di non
    fare: `100 Continue`. La catena di `toolchain.sh`
@@ -89,7 +89,7 @@ Il resto, da confermare con l'utente, in ordine:
    **Non verificato**: bottega e `TPspDao` su PostgreSQL e su MySQL (le istruzioni della bottega sono per SQLite);
    la lettera d'ordine della bottega attraverso un relay; il server senza `libpq` o `libmariadb` installate; la
    salita lenta della memoria coi thread predefiniti su PostgreSQL e MySQL (ferma con `--threads=1`; causa non
-   dimostrata). Una volta sola, non riprodotto: «413 max-request» fallito in `prova.sh`.
+   dimostrata).
    **Da decidere** (piccolo): `DB.LastId` su PostgreSQL, senza un insert nella pagina, su una connessione ripresa
    dà l'identificativo di una pagina precedente invece dell'errore promesso dal manuale.
 2. Da provare a mano in un browser (finora `prova.sh` e istantanee): emporio, bottega, area riservata

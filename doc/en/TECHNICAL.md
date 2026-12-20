@@ -328,6 +328,9 @@ cache, limit on attempts) are protected by `psplock.pas`, a system mutex: betwee
 - HTTP/1.0 and 1.1; persistent connections (in 1.0 only if asked for); `HEAD` without a body; response in a
   single send. Every response carries `X-Content-Type-Options: nosniff`.
 - Body with `Content-Length`, up to `--max-request`: beyond it, 413.
+- After a refusal it closes only the writing side and discards what the client is still sending, for 2
+  seconds at most and up to twice `--max-request`, then closes: this way the refusal can be read (closing at
+  once makes the system cut the connection, and the response may be lost).
 - It refuses and closes: malformed request line (400), unknown version (505), address over
   8 KB (414), headers over 64 KB or more than 100 (431), header name with spaces or continuation
   lines (400), two different `Content-Length` (400), `Transfer-Encoding` (501: in front there is a

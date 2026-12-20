@@ -323,6 +323,9 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
 - HTTP/1.0 e 1.1; connessioni persistenti (in 1.0 solo se chieste); `HEAD` senza corpo; risposta in un
   solo invio. Ogni risposta porta `X-Content-Type-Options: nosniff`.
 - Corpo con `Content-Length`, fino a `--max-request`: oltre, 413.
+- Dopo un rifiuto chiude solo la scrittura e butta ciò che il cliente sta ancora mandando, per 2 secondi al
+  più e fino al doppio di `--max-request`, poi chiude: così il rifiuto si legge (chiudendo subito il sistema
+  tronca la connessione e la risposta può perdersi).
 - Rifiuta e chiude: riga di richiesta malformata (400), versione sconosciuta (505), indirizzo oltre
   8 KB (414), intestazioni oltre 64 KB o più di 100 (431), nome d'intestazione con spazi o righe di
   continuazione (400), due `Content-Length` diversi (400), `Transfer-Encoding` (501: davanti c'è un

@@ -87,9 +87,45 @@ for nome, richiesta, atteso in [
 testo, chiuso = manda([b"POST /prove/vars.psp HTTP/1.1\r\nContent-Length: 50\r\n\r\npoco"], tempo=5.0)
 prova("corpo più corto del dichiarato: nessuna risposta inventata", "200" not in testo.split("\r\n")[0], testo)
 
-testo, chiuso = manda([b"GET / HTTP/1.1\r\n" + b"X-Lunga: " + b"a" * 70000 + b"\r\n\r\n"])
-prova("intestazioni oltre 64 KB: connessione chiusa, con 431 se fa in tempo ad arrivare",
-      chiuso and (testo == "" or testo.startswith("HTTP/1.1 431 ")), testo)
+# Un rifiuto si deve poter leggere anche se il cliente sta ancora mandando: il server chiude la scrittura,
+# butta ciò che arriva e chiude dopo (al più 2 secondi, al più il doppio di --max-request).
+buone = 0
+for giro in range(20):
+    testo, chiuso = manda([b"GET / HTTP/1.1\r\n" + b"X-Lunga: " + b"a" * 70000 + b"\r\n\r\n"])
+    if chiuso and testo.startswith("HTTP/1.1 431 "):
+        buone += 1
+prova("intestazioni oltre 64 KB: il 431 si legge, venti volte su venti (%d)" % buone, buone == 20, testo)
+
+buone = 0
+for giro in range(20):
+    testo, chiuso = manda([b"POST /prove/vars.psp HTTP/1.1\r\nHost: x\r\nContent-Length: 1200000\r\n\r\n" + b"a" * 1200000])
+    if chiuso and testo.startswith("HTTP/1.1 413 "):
+        buone += 1
+prova("corpo oltre --max-request mandato tutto: il 413 si legge, venti volte su venti (%d)" % buone, buone == 20, testo)
+
+
+def dopo_il_rifiuto(pezzo, pausa, quanti):
+    """Dopo una richiesta rifiutata continua a mandare; dà (risposta, secondi fino alla chiusura)."""
+    inizio = time.time()
+    with socket.create_connection(("127.0.0.1", PORTA), timeout=10.0) as connessione:
+        connessione.sendall(b"GET / HTTP/9.9\r\n\r\n")
+        risposta = connessione.recv(65536)
+        try:
+            for numero in range(quanti):
+                connessione.sendall(pezzo)
+                if pausa:
+                    time.sleep(pausa)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return risposta.decode("utf-8", "replace"), time.time() - inizio
+
+
+testo, durata = dopo_il_rifiuto(b"x", 0.1, 80)
+prova("dopo un rifiuto chi continua a mandare piano è chiuso entro il tempo (%.1f s)" % durata,
+      testo.startswith("HTTP/1.1 505 ") and 1.5 < durata < 4.0, testo)
+testo, durata = dopo_il_rifiuto(b"x" * 65536, 0, 200)
+prova("dopo un rifiuto chi continua a mandare molto è chiuso al tetto dei byte (%.1f s)" % durata,
+      testo.startswith("HTTP/1.1 505 ") and durata < 1.5, testo)
 
 lunga = b"p" * 6000
 testo, chiuso = manda([b"GET /prove/vars.psp?a=lunga HTTP/1.1\r\nHost: x\r\nX-Prova: " + lunga + b"\r\nConnection: close\r\n\r\n"])

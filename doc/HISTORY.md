@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Il rifiuto che il cliente non riusciva a leggere
+
+Seconda tappa del piano. Un 413 o un 431 scritto e seguito subito dalla chiusura, con dati del cliente ancora
+da leggere, fa troncare la connessione dal sistema: la risposta può perdersi.
+
+- **Misura del difetto** (`leggibile.py`, 40 prove): 1,2 MB di corpo oltre il tetto, il 413 si leggeva 31
+  volte su 40 col codice di ieri e 1 su 40 dopo la tappa 1 (il lettore nuovo risponde prima, col cliente
+  ancora a metà dell'invio); ora 40 su 40. È con ogni probabilità il «413 max-request» fallito una volta sola
+  in `prova.sh` e mai riprodotto.
+- **Il rimedio** (`psphttp.pas`): dopo un rifiuto `shutdown` della sola scrittura, poi `Discard` legge e
+  butta ciò che arriva, per `PspRefusalLingerMs` (2 s) al più e fino al doppio di `--max-request`, poi si
+  chiude. Chi smette di mandare e chiude (il caso normale) non aspetta nulla.
+- **Memoria**: i 2 secondi usano i tempi massimi della libreria, solo sulle connessioni rifiutate. Con 16
+  clienti e solo rifiuti il server sta fra 6,3 e 6,9 MB in due milioni di rifiuti (senza la modifica 3,5-3,8
+  MB): un livello più alto di 2,5 MB, fermo. Le verifiche di memoria di `prova.sh` passano senza ritocchi.
+  Le richieste buone non cambiano (133 000 senza corpo, 65 000 `POST` di 20 KB).
+- **Prove nuove** in `tools/protocollo.py`: il 431 e il 413 si leggono venti volte su venti; chi dopo un
+  rifiuto continua a mandare piano è chiuso in 2,1 s, chi manda molto al tetto dei byte. `prova.sh`: 97.
+
 ## 2026-12-20 — Il corpo delle richieste letto quattro volte più in fretta
 
 Prima tappa del piano approvato dopo il confronto con `THttpFiberServer` (la seconda: il rifiuto che il
