@@ -42,8 +42,12 @@ CI verde, poi la successiva):
 - R1 **fatta**: corpo JSON → campi (`pspjsonbody.pas`), quindi argomenti delle azioni, oggetti
   `TPspRequestData`, `Request.Form`; `RequestBody`; token anche in `X-CSRF-Token`. Da decidere con
   l'utente: una lista di valori semplici oggi arriva come testo JSON (`["uno","due"]`), non come campo ripetuto.
-- R2: `Created(indirizzo)`, `NoContent`, `Conflict`, `Unprocessable(errori)` dal controller; errori 400, 404,
-  405, 500 in JSON quando il cliente chiede JSON (anche il 400 del corpo che non si legge, oggi HTML).
+- R2 **fatta**: `Created`, `NoContent`, `Conflict`, `Unprocessable`, `Fail`, `WantsJson`; errori come
+  «problema» JSON (`pspproblem.pas`) dal controller e dal server. Resta, se serve: gli errori campo per campo
+  di un `TPspForm` dentro il problema (oggi `Unprocessable` porta un testo solo); la classe degli errori di un
+  sito deve guardare `WantsJson` da sé (la bottega lo farà in R5).
+- R1bis **proposta, aspetta l'utente**: una proprietà il cui tipo è una classe `TPspRequestData` riempita da un
+  oggetto JSON annidato, e una lista di oggetti da una lista JSON (oggi arrivano come testo JSON).
 - R3: `PspJsonOf` per liste e oggetti dentro oggetti; una convenzione per la paginazione.
 - R4: `<controller … api="true">` nel file del sito: niente cookie né token dei moduli, chiave o token
   `Bearer` controllati da un intercettore del sito (**solo il meccanismo**: l'emissione va con

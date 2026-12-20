@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspcontext, pspstdbeans, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, testbeans,
   testbeansgen, testcontrollers, testactionsgen, pspbeangen;
 
 type
@@ -21,6 +21,8 @@ type
     FCookies: TPspPairs;
     { se non è nil, il file caricato con la prossima richiesta }
     FUpload: TPspUpload;
+    { l'intestazione Accept delle richieste che seguono, se non è vuota }
+    FAccept: string;
     { un registro a parte, per provare ciò che si rifiuta registrando }
     FRegistry: TPspBeanRegistry;
     procedure Save(const FileName, Text: string);
@@ -53,6 +55,7 @@ type
     procedure TheActionBindingIsCurrent;
     procedure TheSiteFileFillsControllers;
     procedure JsonBodiesFillActions;
+    procedure ApiAnswersAndProblems;
     procedure TheSiteFileIsChecked;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
@@ -104,6 +107,47 @@ begin
 end;
 
 { Come fa il server: il controller dell'indirizzo, i suoi parametri fra quelli della richiesta. }
+{ Le risposte di un'API (201 con Location, 204, 409, 422) e gli errori: un «problema» JSON a chi
+  parla JSON, la riga di testo di sempre agli altri. }
+procedure TControllerTests.ApiAnswersAndProblems;
+begin
+  FAccept := '';
+  AssertEquals('{"id":9}', Get('/esiti/creato', ''));
+  AssertEquals(201, FResponse.StatusCode);
+  AssertEquals('Location', FResponse.HeaderNames[FResponse.HeaderNames.Count - 1]);
+  AssertEquals('/azioni/9', FResponse.HeaderValues[FResponse.HeaderValues.Count - 1]);
+  AssertEquals('', Get('/esiti/nulla', ''));
+  AssertEquals(204, FResponse.StatusCode);
+  { senza dire nulla: testo }
+  AssertEquals('il nome «Ada» c''è già', Get('/esiti/conflitto', ''));
+  AssertEquals(409, FResponse.StatusCode);
+  AssertEquals('text/plain; charset=utf-8', FResponse.ContentType);
+  AssertEquals('altro', Get('/esiti/chi', ''));
+  { chi chiede JSON riceve il problema }
+  FAccept := 'text/html;q=0.5, application/json';
+  AssertEquals('json', Get('/esiti/chi', ''));
+  AssertEquals('{"status":409,"title":"Conflict","detail":"il nome «Ada» c''è già"}', Get('/esiti/conflitto', ''));
+  AssertEquals(409, FResponse.StatusCode);
+  AssertEquals('application/problem+json; charset=utf-8', FResponse.ContentType);
+  AssertEquals('{"status":422,"title":"Unprocessable Content","detail":"il nome manca"}', Get('/esiti/invalido', ''));
+  AssertEquals(422, FResponse.StatusCode);
+  { anche gli errori che dà il controller di suo: argomento sbagliato, token, metodo }
+  AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Id» non è un numero intero."}', Get('/azioni/sette', ''));
+  AssertEquals(400, FResponse.StatusCode);
+  AssertEquals('{"status":403,"title":"Forbidden","detail":"Modulo scaduto o non valido: torna indietro e ricarica la pagina."}', Ask('PUT', '/registra/7', '', 'nome=Ada'));
+  AssertEquals(403, FResponse.StatusCode);
+  { un browser chiede HTML: anche se manda JSON riceve testo; chi manda JSON senza dire altro, JSON }
+  FAccept := 'text/html,application/xhtml+xml,*/*;q=0.8';
+  AssertEquals('Modulo scaduto o non valido: torna indietro e ricarica la pagina.', Ask('PUT', '/registra/7', '', '{"nome": "Ada"}'));
+  FAccept := '*/*';
+  AssertEquals('{"status":403,"title":"Forbidden","detail":"Modulo scaduto o non valido: torna indietro e ricarica la pagina."}', Ask('PUT', '/registra/7', '', '{"nome": "Ada"}'));
+  FAccept := '';
+  AssertTrue(PspWantsJson('application/problem+json', '') and PspWantsJson('', 'application/json; charset=utf-8')
+    and PspWantsJson('*/*', 'application/json') and not PspWantsJson('*/*', '') and not PspWantsJson('text/html', 'application/json')
+    and not PspWantsJson('', 'text/plain'));
+  AssertEquals('{"status":500,"title":"Internal Server Error"}', PspProblemJson(500, PspProblemTitle(500), ''));
+end;
+
 { Un corpo JSON riempie gli argomenti di un'azione e i suoi oggetti come i campi di un modulo,
   con qualunque metodo; il token dei moduli sta nel corpo. }
 procedure TControllerTests.JsonBodiesFillActions;
@@ -117,9 +161,9 @@ begin
     Ask('PUT', '/registra/7', '', '{"nome": "Ada \"la prima\"", "quanti": 3, "attivo": true, "prezzo": 2.5, "id": 99, "token": "' + Token + '"}'));
   AssertEquals('8|Zoë|1|no|0|ospite', Ask('PATCH', '/registra/8', '', '{"nome": "Zo\u00eb", "attivo": false, "prezzo": null, "token": "' + Token + '"}'));
   { senza token: come un modulo }
-  AssertEquals('Modulo scaduto o non valido: torna indietro e ricarica la pagina.', Ask('PUT', '/registra/7', '', '{"nome": "Ada"}'));
-  { un valore che non ha la forma del tipo: 400, come per un modulo }
-  AssertEquals('Richiesta non valida: il parametro «Quanti» non è un numero intero.', Ask('PUT', '/registra/7', '', '{"quanti": "tre", "token": "' + Token + '"}'));
+  AssertEquals('{"status":403,"title":"Forbidden","detail":"Modulo scaduto o non valido: torna indietro e ricarica la pagina."}', Ask('PUT', '/registra/7', '', '{"nome": "Ada"}'));
+  { un valore che non ha la forma del tipo: 400, come per un modulo; a chi manda JSON l'errore torna in JSON }
+  AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Quanti» non è un numero intero."}', Ask('PUT', '/registra/7', '', '{"quanti": "tre", "token": "' + Token + '"}'));
   AssertEquals(400, FResponse.StatusCode);
   { una lista o un oggetto dentro arrivano come testo JSON compatto; il corpo intero si può leggere }
   Body := '{"righe": [1, {"a": "b c"}], "nome": "Ada", "token": "' + Token + '"}';
@@ -152,6 +196,10 @@ begin
   PspParsePairs(Query, Request.Query);
   { come fa il server: un corpo JSON diventa campi, come quelli di un modulo }
   Request.Body := Form;
+  if FAccept <> '' then
+    Request.Headers.Add('accept', FAccept);
+  if StartsStr('{', Form) then
+    Request.Headers.Add('content-type', 'application/json');
   if StartsStr('{', Form) then
     AssertTrue(Problem, PspJsonFields(Form, Request.Form, Problem))
   else

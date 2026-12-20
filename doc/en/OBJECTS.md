@@ -270,6 +270,15 @@ address: it is `@GetMapping` / `@PostMapping` on a method, written in a table in
   shape). `null` is a missing field; a list or an object inside arrive as compact JSON text; a body that is
   not a valid JSON object gets 400 before the action. `RequestBody` gives the body as it arrived. It is
   Spring's `@RequestBody`.
+- **Answers of an API**: `Created('/api/prodotti/9')` (201 with `Location`), `NoContent` (204),
+  `Conflict('…')` (409), `Unprocessable('…')` (422), and `Fail(Status, 'reason')` for any other error.
+- **Errors in JSON**: whoever speaks JSON (`Accept: application/json`; or, if `Accept` names neither JSON nor
+  HTML, a body sent as JSON) receives errors as a "problem" (RFC 9457, `application/problem+json`):
+  `{"status":409,"title":"Conflict","detail":"…"}`. This holds for `Fail` and its relatives, for the wrong
+  argument (400), the token (403), the method (405), and for what the server answers without going through
+  a controller (404, 405, 500, the 400 of a body that cannot be read; the site's `404.psp` and `500.psp`
+  pages do not go to whoever speaks JSON). A browser gets the usual text and pages. `WantsJson` tells the
+  controller, and the site's error class, whom it is talking to. It is Spring's `ProblemDetail`.
 - The action is called by `Handle`: whoever overrides it for a common check (the role, in `TAdminController`)
   ends with `inherited Handle()`. `ActionName` gives the name of the action in progress.
 - Actions are inherited: a derived class has those of its base.
@@ -698,6 +707,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `@ResponseBody` | `ContentType` + `Write`, without `View` |
 | Spring Security's CSRF token, mandatory in POSTs | `PostNeedsToken` (yes, unless stated otherwise) |
 | `@RequestBody` | a JSON body fills the arguments of the action and its `TPspRequestData` object, like a form |
+| `ResponseEntity.created(…)`, `noContent()`, `ProblemDetail` | `Created`, `NoContent`, `Fail` (`Conflict`, `Unprocessable`): the problem in JSON to whoever speaks JSON |
 | `applicationContext.xml`, `@Configuration` class | the site file (`context.xml`, `--context=FILE`, above); or the same things in Pascal, with `PspBeans()` |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), common `@ModelAttribute` | `TPspInterceptor` (`Before`, `After`) and `PspBeans().AddInterceptor` |
 | `@ExceptionHandler` in the controller, `@ControllerAdvice` | `OnError` of the controller; for the whole site `TPspErrorHandler` with `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: the error pages of `web.xml`, `<error-page>`) |

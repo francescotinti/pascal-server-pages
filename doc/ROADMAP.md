@@ -156,7 +156,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
 - 🔶 **REST** (piano approvato il 2026-12-20, una tappa alla volta). ✅ R1: il corpo JSON di una richiesta
   riempie gli argomenti delle azioni e gli oggetti `TPspRequestData`, e le pagine lo leggono con
-  `Request.Form`. ⬜ R2: risposte (201, 204, 409, 422) ed errori in JSON. ⬜ R3: liste e oggetti annidati in
+  `Request.Form`. ✅ R2: risposte (`Created`, `NoContent`, `Conflict`, `Unprocessable`, `Fail`) ed errori in JSON
+  (`application/problem+json`) a chi parla JSON. ⬜ R3: liste e oggetti annidati in
   uscita, paginazione. ⬜ R4: controller «API» dichiarati nel file del sito (senza cookie né token dei moduli,
   chiave o `Bearer` controllati da un intercettore; solo il meccanismo), CORS. ⬜ R5: `/api/prodotti` nella
   bottega. Dopo: OpenAPI dal generatore, `Accept`, versioni.

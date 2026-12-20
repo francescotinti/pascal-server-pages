@@ -15,27 +15,13 @@ interface
 uses
   SysUtils, StrUtils, Json.Types, Json.Reader, psphttp;
 
-{ Vero se il tipo dichiarato dalla richiesta è JSON (application/json, anche con charset, e i
-  tipi che finiscono per +json). }
-function PspIsJsonType(const ContentType: string): Boolean;
+{ (PspIsJsonType, che dice se una richiesta porta JSON, è in pspproblem) }
+
 { Aggiunge a Fields i campi dell'oggetto Body. Falso, con il motivo in Problem, se Body non è
   JSON valido o non è un oggetto: allora Fields resta com'era. }
 function PspJsonFields(const Body: string; Fields: TPspPairs; out Problem: string): Boolean;
 
 implementation
-
-function PspIsJsonType(const ContentType: string): Boolean;
-var
-  Kind: string;
-  Semicolon: Int;
-begin
-  Kind := LowerCase(ContentType);
-  Semicolon := Pos(';', Kind);
-  if Semicolon >= 0 then
-    Kind := Copy(Kind, 0, Semicolon);
-  Kind := Trim(Kind);
-  Result := (Kind = 'application/json') or (StartsStr('application/', Kind) and EndsStr('+json', Kind));
-end;
 
 function PspJsonFields(const Body: string; Fields: TPspPairs; out Problem: string): Boolean;
 var

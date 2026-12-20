@@ -18,7 +18,7 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil, pspproblem;
 
 type
   TPspBean = class;
@@ -188,6 +188,17 @@ type
     procedure Flash(const Name, Value: string);
     function FlashValue(const Name: string): string;
     procedure Json(const Text: string);
+    { Le risposte di un'API. Created: 201 con l'indirizzo di ciò che è nato (intestazione Location);
+      NoContent: 204, fatto e nulla da dire. Fail: uno stato d'errore col suo motivo, in JSON
+      (application/problem+json) per chi parla JSON e come riga di testo per gli altri;
+      Conflict è Fail(409), Unprocessable Fail(422): i dati si leggono ma non vanno bene. }
+    procedure Created(const Location: string);
+    procedure NoContent;
+    procedure Fail(Code: Int; const Detail: string);
+    procedure Conflict(const Detail: string);
+    procedure Unprocessable(const Detail: string);
+    { Vero se chi chiama si aspetta JSON (intestazione Accept, oppure il tipo del corpo inviato). }
+    function WantsJson: Boolean;
     function SendMail(const Recipient, Subject, Body: string): Boolean;
     function MailEnabled: Boolean;
     function PublicUrl: string;
@@ -732,9 +743,49 @@ end;
 
 procedure TPspController.MethodNotAllowed;
 begin
-  NeedContext().SetStatus(405, 'Method Not Allowed');
-  NeedContext().SetContentType('text/plain; charset=utf-8');
-  NeedContext().Emit('Metodo non ammesso per questo indirizzo.');
+  Fail(405, 'Metodo non ammesso per questo indirizzo.');
+end;
+
+function TPspController.WantsJson: Boolean;
+begin
+  Result := PspWantsJson(NeedContext().ServerVariable('HTTP_ACCEPT'), NeedContext().ServerVariable('HTTP_CONTENT_TYPE'));
+end;
+
+procedure TPspController.Fail(Code: Int; const Detail: string);
+begin
+  NeedContext().SetStatus(Code, PspProblemTitle(Code));
+  if WantsJson() then
+  begin
+    NeedContext().SetContentType(PspProblemType);
+    NeedContext().Emit(PspProblemJson(Code, PspProblemTitle(Code), Detail));
+  end
+  else
+  begin
+    NeedContext().SetContentType('text/plain; charset=utf-8');
+    NeedContext().Emit(Detail);
+  end;
+end;
+
+procedure TPspController.Created(const Location: string);
+begin
+  NeedContext().SetStatus(201, 'Created');
+  if Location <> '' then
+    NeedContext().SetHeader('Location', Location);
+end;
+
+procedure TPspController.NoContent;
+begin
+  NeedContext().SetStatus(204, 'No Content');
+end;
+
+procedure TPspController.Conflict(const Detail: string);
+begin
+  Fail(409, Detail);
+end;
+
+procedure TPspController.Unprocessable(const Detail: string);
+begin
+  Fail(422, Detail);
 end;
 
 procedure TPspController.Get;
@@ -762,11 +813,7 @@ begin
   if (FActions = nil) and not Reads and (Method <> 'POST') then
     MethodNotAllowed()
   else if (not Reads) and PostNeedsToken() and not CsrfValid() then
-  begin
-    NeedContext().SetStatus(403, 'Forbidden');
-    NeedContext().SetContentType('text/plain; charset=utf-8');
-    NeedContext().Emit('Modulo scaduto o non valido: torna indietro e ricarica la pagina.');
-  end
+    Fail(403, 'Modulo scaduto o non valido: torna indietro e ricarica la pagina.')
   else if FActions <> nil then
   begin
     { gli argomenti si leggono prima di chiamare l'azione: uno sbagliato la salta }
@@ -803,9 +850,7 @@ end;
 
 procedure TPspController.BadRequest(const Detail: string);
 begin
-  NeedContext().SetStatus(400, 'Bad Request');
-  NeedContext().SetContentType('text/plain; charset=utf-8');
-  NeedContext().Emit('Richiesta non valida: ' + Detail + '.');
+  Fail(400, 'Richiesta non valida: ' + Detail + '.');
 end;
 
 function TPspController.ActionName: string;

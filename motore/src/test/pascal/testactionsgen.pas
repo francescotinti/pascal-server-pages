@@ -231,7 +231,7 @@ end;
 
 function TCtlAzioni_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra corpo prenota ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra corpo esiti prenota ') >= 0);
 end;
 
 procedure TCtlAzioni_Actions.Call(Controller: TPspController; const Action: string);
@@ -254,6 +254,8 @@ begin
       Target.Registra(Int(PspActionInteger(Controller, 'Id')), TDatiDiProva(PspActionObject(Controller, TDatiDiProva.Create())));
     'corpo':
       Target.Corpo(PspActionText(Controller, 'Righe'));
+    'esiti':
+      Target.Esiti(PspActionText(Controller, 'Quale'));
     'prenota':
       Target.Prenota(PspActionDate(Controller, 'Giorno'), PspActionTime(Controller, 'Alle'), PspActionDateTime(Controller, 'Entro'), TDateDiProva(PspActionObject(Controller, TDateDiProva.Create())));
   else
@@ -282,7 +284,7 @@ end;
 
 function TCtlAzioniChiuse_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra corpo prenota ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra corpo esiti prenota ') >= 0);
 end;
 
 procedure TCtlAzioniChiuse_Actions.Call(Controller: TPspController; const Action: string);
@@ -305,6 +307,8 @@ begin
       Target.Registra(Int(PspActionInteger(Controller, 'Id')), TDatiDiProva(PspActionObject(Controller, TDatiDiProva.Create())));
     'corpo':
       Target.Corpo(PspActionText(Controller, 'Righe'));
+    'esiti':
+      Target.Esiti(PspActionText(Controller, 'Quale'));
     'prenota':
       Target.Prenota(PspActionDate(Controller, 'Giorno'), PspActionTime(Controller, 'Alle'), PspActionDateTime(Controller, 'Entro'), TDateDiProva(PspActionObject(Controller, TDateDiProva.Create())));
   else

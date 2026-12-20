@@ -320,7 +320,8 @@ leggere **e scrivere** (`Session("x") = 1`), qui si usano le quadre: `Session['x
 form: `{"nome": "Ada", "quanti": 3, "attivo": true}` dà `Request.Form('nome')` = `Ada`, `quanti` = `3`,
 `attivo` = `true`. Un campo `null` è come un campo che manca; una lista o un oggetto dentro arrivano come
 testo JSON compatto (`[1,2]`). Un corpo che non è JSON valido, o non è un oggetto, riceve **400** e la pagina
-non parte. Il token dei moduli vale anche qui: va nel campo `token` del corpo.
+non parte. A chi parla JSON gli errori del server (400, 404, 405, 500) tornano in JSON:
+`{"status":404,"title":"Not Found","detail":"/indirizzo"}`. Il token dei moduli vale anche qui: va nel campo `token` del corpo.
 
 Un parametro che manca vale `''`.
 

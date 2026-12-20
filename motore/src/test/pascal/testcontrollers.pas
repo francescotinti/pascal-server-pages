@@ -120,6 +120,8 @@ type
     procedure Registra(Id: Int; Dati: TDatiDiProva);
     { ciò che arriva: un campo che nel JSON è una lista, e il corpo com'è }
     procedure Corpo(const Righe: string);
+    { le risposte di un'API: 201, 204, 409, 422 }
+    procedure Esiti(const Quale: string);
     procedure Prenota(Giorno: TDate; Alle: TTime; Entro: TDateTime; Dati: TDateDiProva);
   end;
 
@@ -743,6 +745,25 @@ begin
     + PspFloatText(Dati.Prezzo) + '|' + Dati.Ruolo);
 end;
 
+procedure TCtlAzioni.Esiti(const Quale: string);
+begin
+  if Quale = 'creato' then
+  begin
+    Created('/azioni/9');
+    Json('{"id":9}');
+  end
+  else if Quale = 'nulla' then
+    NoContent()
+  else if Quale = 'conflitto' then
+    Conflict('il nome «Ada» c''è già')
+  else if Quale = 'invalido' then
+    Unprocessable('il nome manca')
+  else if WantsJson() then
+    Write('json')
+  else
+    Write('altro');
+end;
+
 procedure TCtlAzioni.Corpo(const Righe: string);
 begin
   Write(Righe + '|' + Form('nome') + '|' + IntToStr(Length(RequestBody())));
@@ -929,6 +950,7 @@ begin
   PspBeans().AddAction('PUT', '/registra/{id}', 'TCtlAzioni', 'Registra');
   PspBeans().AddAction('PATCH', '/registra/{id}', 'TCtlAzioni', 'Registra');
   PspBeans().AddAction('POST', '/corpo', 'TCtlAzioni', 'Corpo');
+  PspBeans().AddAction('GET', '/esiti/{quale}', 'TCtlAzioni', 'Esiti');
   PspBeans().AddAction('GET', '/prenota', 'TCtlAzioni', 'Prenota');
   PspBeans().AddAction('GET', '/prenota/{giorno}', 'TCtlAzioni', 'Prenota');
   { dopo un modello con azioni: non lo scavalca, nemmeno per un metodo che quello non ha }

@@ -270,6 +270,15 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
   forma giusta). `null` è un campo che manca; una lista o un oggetto dentro arrivano come testo JSON
   compatto; un corpo che non è un oggetto JSON valido riceve 400 prima dell'azione. `RequestBody` dà il
   corpo com'è arrivato. È l'`@RequestBody` di Spring.
+- **Risposte di un'API**: `Created('/api/prodotti/9')` (201 con `Location`), `NoContent` (204),
+  `Conflict('…')` (409), `Unprocessable('…')` (422), e `Fail(Stato, 'motivo')` per ogni altro errore.
+- **Errori in JSON**: chi parla JSON (`Accept: application/json`; oppure, se `Accept` non nomina né JSON né
+  HTML, un corpo inviato in JSON) riceve gli errori come «problema» (RFC 9457,
+  `application/problem+json`): `{"status":409,"title":"Conflict","detail":"…"}`. Vale per `Fail` e i suoi,
+  per l'argomento sbagliato (400), il token (403), il metodo (405), e per ciò che risponde il server senza
+  passare da un controller (404, 405, 500, il 400 di un corpo che non si legge; a chi parla JSON non vanno le
+  pagine `404.psp` e `500.psp` del sito). Un browser riceve il testo e le pagine di sempre. `WantsJson` dice
+  al controller, e alla classe degli errori del sito, con chi sta parlando. È il `ProblemDetail` di Spring.
 - L'azione la chiama `Handle`: chi la riscrive per un controllo comune (il ruolo, in `TAdminController`)
   finisce con `inherited Handle()`. `ActionName` dà il nome dell'azione in corso.
 - Le azioni si ereditano: una classe derivata ha quelle della base.
@@ -698,6 +707,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `@ResponseBody` | `ContentType` + `Write`, senza `View` |
 | token CSRF di Spring Security, obbligatorio nei POST | `PostNeedsToken` (sì, se non si dice altro) |
 | `@RequestBody` | un corpo JSON riempie gli argomenti dell'azione e il suo oggetto `TPspRequestData`, come un modulo |
+| `ResponseEntity.created(…)`, `noContent()`, `ProblemDetail` | `Created`, `NoContent`, `Fail` (`Conflict`, `Unprocessable`): il problema in JSON a chi parla JSON |
 | `applicationContext.xml`, classe `@Configuration` | il file del sito (`context.xml`, `--context=FILE`, sopra); oppure le stesse cose in Pascal, con `PspBeans()` |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), `@ModelAttribute` comuni | `TPspInterceptor` (`Before`, `After`) e `PspBeans().AddInterceptor` |
 | `@ExceptionHandler` nel controller, `@ControllerAdvice` | `OnError` del controller; per tutto il sito `TPspErrorHandler` con `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: le pagine d'errore di `web.xml`, `<error-page>`) |

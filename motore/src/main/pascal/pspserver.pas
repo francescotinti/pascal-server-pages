@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp, pspmultipart, pspjsonbody, pspbean;
+  psptranslate, pspengine, psphttp, pspmultipart, pspjsonbody, pspproblem, pspbean;
 
 const
   { Stack della fibra di una connessione, dove gira la pagina: basta ai limiti di annidamento
@@ -33,7 +33,7 @@ type
       AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string): Boolean;
     procedure ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
       RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string);
-    procedure SendError(AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
+    procedure SendError(ARequest: TPspHttpRequest; AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
     function ErrorPage(Status: Int; const Failed: string; ARequest: TPspHttpRequest;
       AResponse: TPspHttpResponse): Boolean;
   public
@@ -107,9 +107,13 @@ begin
   end;
 end;
 
-procedure TPspHandler.SendError(AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
+{ L'errore che il server dà di suo: una pagina minima, oppure un «problema» JSON a chi parla JSON. }
+procedure TPspHandler.SendError(ARequest: TPspHttpRequest; AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
 begin
-  AResponse.SetText(Status, 'text/html; charset=utf-8', '<!DOCTYPE html><meta charset="utf-8"><title>'
+  if PspWantsJson(ARequest.Header('accept'), ARequest.Header('content-type')) then
+    AResponse.SetText(Status, PspProblemType, PspProblemJson(Status, PspStatusText(Status), Detail))
+  else
+    AResponse.SetText(Status, 'text/html; charset=utf-8', '<!DOCTYPE html><meta charset="utf-8"><title>'
     + PspHtmlEncode(Title) + '</title><h1>' + PspHtmlEncode(Title) + '</h1><pre>' + PspHtmlEncode(Detail) + '</pre>');
 end;
 
@@ -157,7 +161,7 @@ begin
       pagina o il controller non partono nemmeno. }
     if not PspJsonFields(ARequest.Body, Request.Form, Problem) then
     begin
-      SendError(AResponse, 400, '400 Richiesta non valida', Problem);
+      SendError(ARequest, AResponse, 400, '400 Richiesta non valida', Problem);
       Problem := '';
       Exit(True);
     end;
@@ -231,7 +235,7 @@ begin
   if RenderPage(Full, ARequest, 200, AResponse, RouteParams, Controller, Problem) then
     Exit;
   if FDev then
-    SendError(AResponse, 500, '500 Errore nella pagina', Problem)
+    SendError(ARequest, AResponse, 500, '500 Errore nella pagina', Problem)
   else
   begin
     { senza registro l'errore si vede almeno sull'uscita del programma }
@@ -243,8 +247,9 @@ begin
       Central := FEngine.Dispatcher.PageFailedEntry(Problem);
     if (Central <> nil) and RenderPage('', ARequest, 500, AResponse, nil, Central, Second) then
       Exit;
-    if not ErrorPage(500, Full, ARequest, AResponse) then
-      SendError(AResponse, 500, '500 Errore nella pagina', '');
+    if PspWantsJson(ARequest.Header('accept'), ARequest.Header('content-type'))
+      or not ErrorPage(500, Full, ARequest, AResponse) then
+      SendError(ARequest, AResponse, 500, '500 Errore nella pagina', '');
   end;
 end;
 
@@ -274,7 +279,7 @@ begin
   if (Request.Body <> '') and PspIsMultipart(Request.Header('content-type'))
     and not PspMultipartIsComplete(Request.Header('content-type'), Request.Body) then
   begin
-    SendError(Response, 400, '400 Richiesta non valida', '');
+    SendError(Request, Response, 400, '400 Richiesta non valida', '');
     Exit;
   end;
   Kind := PspResolve(FRoot, Request.Path, Full, Mime);
@@ -284,7 +289,7 @@ begin
     if (Request.Method <> 'GET') and (Request.Method <> 'HEAD') then
     begin
       Response.AddHeader('Allow', 'GET, HEAD');
-      SendError(Response, 405, '405 Metodo non ammesso', '');
+      SendError(Request, Response, 405, '405 Metodo non ammesso', '');
     end
     else
       Response.SetText(200, Mime, PspReadFile(Full));
@@ -308,7 +313,7 @@ begin
       else
       begin
         Response.AddHeader('Allow', Allowed);
-        SendError(Response, 405, '405 Metodo non ammesso', '');
+        SendError(Request, Response, 405, '405 Metodo non ammesso', '');
       end;
     end
     else if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
@@ -319,8 +324,9 @@ begin
       Controller := FEngine.Dispatcher.MissingEntry();
       if Controller <> nil then
         ServePage('', Request, Response, nil, Controller, Problem)
-      else if not ErrorPage(404, '', Request, Response) then
-        SendError(Response, 404, '404 Pagina non trovata', Request.RawPath);
+      else if PspWantsJson(Request.Header('accept'), Request.Header('content-type'))
+        or not ErrorPage(404, '', Request, Response) then
+        SendError(Request, Response, 404, '404 Pagina non trovata', Request.RawPath);
     end;
   end;
 end;

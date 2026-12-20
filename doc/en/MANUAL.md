@@ -320,7 +320,8 @@ read **and write** (`Session("x") = 1`), here you use square brackets: `Session[
 `{"nome": "Ada", "quanti": 3, "attivo": true}` gives `Request.Form('nome')` = `Ada`, `quanti` = `3`,
 `attivo` = `true`. A `null` field is like a missing field; a list or an object inside arrive as compact JSON
 text (`[1,2]`). A body that is not valid JSON, or is not an object, gets **400** and the page does not
-start. The form token applies here too: it goes in the `token` field of the body.
+start. To whoever speaks JSON the server's errors (400, 404, 405, 500) come back in JSON:
+`{"status":404,"title":"Not Found","detail":"/address"}`. The form token applies here too: it goes in the `token` field of the body.
 
 A missing parameter is `''`.
 

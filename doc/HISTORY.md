@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — REST, tappa R2: risposte ed errori in JSON
+
+- **Dal controller**: `Created(indirizzo)` (201 con `Location`), `NoContent` (204), `Conflict` (409),
+  `Unprocessable` (422) e `Fail(Stato, motivo)` che li regge tutti; `WantsJson` dice con chi si parla.
+- **Gli errori a chi parla JSON** sono un «problema» (RFC 9457, `application/problem+json`, il
+  `ProblemDetail` di Spring): `{"status":409,"title":"Conflict","detail":"…"}`. Unità nuova
+  `pspproblem.pas`, scritta con `Json.Types` di Blaise. Lo ricevono `Fail` e i suoi, l'argomento sbagliato
+  (400), il token (403), il metodo (405), e ciò che il server risponde da sé: 404, 405, 500 e il 400 del corpo
+  illeggibile, che nella R1 era ancora HTML.
+- **Chi parla JSON**: `Accept` che nomina JSON; se `Accept` non nomina né JSON né HTML (curl manda `*/*`),
+  il tipo del corpo inviato. Un browser, che chiede `text/html`, riceve testo e pagine di sempre: nessuna
+  risposta registrata è cambiata, salvo quella del corpo illeggibile. A chi parla JSON non vanno le pagine
+  `404.psp` e `500.psp` del sito; la classe degli errori del sito, se c'è, decide lei.
+- **Nota di percorso**: una nota a margine ha fatto presente che il corpo JSON è piatto (oggetti e liste
+  annidati arrivano come testo). Proposta all'utente una tappa R1bis; non fatta senza il suo sì.
+- **Verifiche**: 206 test; `prova.sh` 104; `confronta.sh` (una risposta riscritta e letta); bottega 192.
+
 ## 2026-12-20 — REST, tappa R1: il corpo JSON delle richieste
 
 L'utente ha chiesto che cosa manca al progetto per i siti del 2026; dalla lista sono usciti due lavori, in
