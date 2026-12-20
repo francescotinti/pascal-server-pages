@@ -1,0 +1,3 @@
+<%! type IVoce = interface function Titolo: string; function Importo: Double; end;
+  TArticolo = class(IVoce) function Titolo: string; end;
+  function TArticolo.Titolo: string; begin Result := 'pane'; end; %>mai scritta

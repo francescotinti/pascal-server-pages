@@ -145,7 +145,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   motore la usa al commit fissato (`doc/ESTRAZIONE_DB.md`). ⬜ Registro PasBuild.
 - ✅ Classi dichiarate nelle pagine (`type T = class`).
   Fatte le classi di base (campi, metodi, costruttori) e l'ereditarietà (`virtual`, `override`, `inherited`,
-  `is`), proprietà e visibilità, e un sito che le usa nelle viste (`examples/bottega`). Gli oggetti si conservano in `Session` e `Application`, serializzati.
+  `is`), proprietà e visibilità, le interfacce (`interface`, `class(Base, I)`), e un sito che le usa nelle viste (`examples/bottega`). Gli oggetti si conservano in `Session` e `Application`, serializzati.
 - ✅ Dispatcher dei controller sul modello di `DispatcherServlet`, provato nella bottega
   (piano del 2026-12-12 in quattro tappe). Fatte la 1, il dispatcher è un pezzo a sé e sostituibile
   (`pspdispatch.pas`), la 2, più azioni per controller (`AddAction`), la 3, i parametri delle azioni riempiti dalla

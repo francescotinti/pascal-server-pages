@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Interfacce nelle pagine
+
+Chiesto dall'utente, che provando una pagina con classi sue (`contatto.psp`) ha chiesto se si potevano
+dichiarare anche le interfacce. Prima tappa del piano approvato (poi: iniezione delle dipendenze con un file
+di configurazione, statistiche di memoria di SQLite, ricerca delle classi).
+
+- **Che cosa c'è**: `type I = interface … end` con sole intestazioni di procedure e funzioni,
+  `interface(Base)`, `class(Base, I1, I2)`; variabili, parametri, campi e array del tipo dell'interfaccia;
+  `is` con un'interfaccia. Non ci sono `as`, i GUID e le proprietà nelle interfacce. `interface` è una parola
+  riservata in più.
+- **Come**: un'interfaccia è un tipo classe marcato (`IsInterface`) coi metodi senza corpo; la classe elenca
+  quelle che realizza e alla compilazione si controlla che abbia ogni metodo, pubblico e con la stessa
+  intestazione (l'errore sta dove la classe nomina l'interfaccia). Le chiamate attraverso un'interfaccia
+  cercano il metodo per nome nella classe dell'oggetto: le posizioni dei metodi in due classi senza una base
+  comune non coincidono. L'albero compilato resta di sola lettura.
+- **Lasciato fuori di proposito**: `TStream` dell'esempio dell'utente non c'è nelle pagine (lo script non
+  vede file né rete).
+- **Verifiche**: due test nuovi (`Interfaces`, `InterfaceErrors`: 202 in tutto), due pagine in
+  `tests/pagine-classi` (`interfacce.psp`, `errore-interfaccia.psp`) con due verifiche in `prova.sh` (99).
+
 ## 2026-12-20 — Che cosa frena le pagine sotto carico: misure
 
 Chiesto dall'utente dopo le due tappe: quanto pesa sulle pagine la soglia dei 2 KB della memoria di Blaise.

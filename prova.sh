@@ -167,6 +167,8 @@ ok "ereditarietà: virtual e override, inherited nei costruttori e nelle funzion
 ok "proprietà e visibilità: lettura da un campo, scrittura da un metodo, protected ridefinito" 'curl -s "$UC/proprieta.psp?nome=ada" > "$DATI/proprieta.txt"; grep -q "^Ada: 60.00, altri 60 False, movimenti 1$" "$DATI/proprieta.txt" && grep -q "^Grande: 60.00, altri 60 True, movimenti 2$" "$DATI/proprieta.txt" && grep -q "^Rinominato$" "$DATI/proprieta.txt"'
 ok "un campo private usato dalla pagina: errore di compilazione con riga e colonna" 'curl -s "$UC/errore-private.psp" | grep -q "errore-private.psp(3,10): errore di compilazione: fsaldo è «private» in tconto"'
 ok "un metodo abstract mai ridefinito: errore di esecuzione con la riga" 'curl -s "$UC/errore-astratto.psp" | grep -q "errore-astratto.psp(3,[0-9]*): errore di esecuzione: metodo «abstract» mai ridefinito: tfigura.area"'
+ok "interfacce: oggetti di classi diverse nello stesso array, is con un interfaccia, da una all altra" 'curl -s "$UC/interfacce.psp?sconto=10" > "$DATI/interfacce.txt"; grep -q "^4 x pane = 9.00 (scontabile)$" "$DATI/interfacce.txt" && grep -q "^espresso = 6.00$" "$DATI/interfacce.txt" && grep -q "^totale 22.00$" "$DATI/interfacce.txt"'
+ok "una classe senza un metodo dell interfaccia: errore di compilazione con riga e colonna" 'curl -s "$UC/errore-interfaccia.psp" | grep -q "errore-interfaccia.psp(2,21): errore di compilazione: tarticolo non ha il metodo «importo» dell.*interfaccia ivoce"'
 if [ -r "/proc/$CLASSI/status" ]; then
   memoria_classi() { grep VmRSS "/proc/$CLASSI/status" | tr -s ' \t' ' ' | cut -d' ' -f2; }
   giri_classi() { seq "$1" | xargs -P 8 -I{} curl -s -o /dev/null "$UC/classi.psp?cliente={}"; }

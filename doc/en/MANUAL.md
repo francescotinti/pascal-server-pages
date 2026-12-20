@@ -91,7 +91,8 @@ A page can declare classes and create objects.
   (see below, "Objects from one page to another"). It cannot be passed to the server's other objects.
 - The classes compiled into the program (models, site objects, what a controller gives to the view) are
   something else (`OBJECTS.md`); a class of the page cannot take the name of one of them.
-- **There are no**: class methods, interfaces, overloads, indexed properties.
+- A class can implement one or more **interfaces** (further down, "Interfaces").
+- **There are no**: class methods, overloads, indexed properties.
 
 **Objects from one page to another.** An object is assigned to `Session` (the visitor's) or to `Application`
 (everyone's) like a number or a text, and another page reads it back into a variable of its class:
@@ -217,6 +218,55 @@ nothing, the members are public.
   `write` the property is read-only (above, the balance changes only with `Versa`).
 - Whoever uses the object writes `Conto.Nome := 'Ada'` and `Conto.Saldo` as for a field; if there is a method behind it,
   it is called, and if it is `virtual` the one of the object's class applies.
+
+**Interfaces.** An interface says what an object can do, without saying how: it is a list of procedure and
+function headers. The classes that implement it need have nothing else in common, and a variable of the
+interface type holds an object of any of them.
+
+```
+<%!
+  type
+    IVoce = interface
+      function Titolo: string;
+      function Importo: Double;
+    end;
+
+    TArticolo = class(IVoce)
+      Nome: string;
+      Prezzo: Double;
+      function Titolo: string;
+      function Importo: Double;
+    end;
+
+    TSpedizione = class(IVoce)
+      Chili: Integer;
+      function Titolo: string;
+      function Importo: Double;
+    end;
+
+  { … the method bodies … }
+
+  var Conto: array of IVoce; Giro: Integer;
+%>
+<% for Giro := 0 to Length(Conto) - 1 do begin %>
+<%= Conto[Giro].Titolo %>: <%= FormatFloat('0.00', Conto[Giro].Importo) %>
+<% end; %>
+```
+
+- The class names the interfaces after `class(`: `class(IVoce)`, `class(TBase, IVoce, IAltra)`. The class
+  to extend, if any, is only one and comes first.
+- The class must have **every method** of the interface, `public` and with the same header; it may also
+  have inherited it, or declare it `abstract` and leave it to those that extend it. If one is missing, the
+  compile error says which, at the line where the class names the interface.
+- A class that extends another also implements its interfaces, without repeating them.
+- An interface can extend another: `IScontabile = interface(IVoce)`.
+- The interface type is used wherever a class is: variables, parameters, results, fields, arrays.
+  From there only the methods of the interface can be called; the method of the **object's** class always applies.
+- `Voce is IScontabile` tells whether the object implements that interface; if so, it can be assigned to a
+  variable of that type (`Scontabile := Voce`) or of its class. An object that does not implement it gives an
+  error with the line of the page.
+- An interface cannot be created (`IVoce.Create` is an error) and has neither fields nor properties.
+- A field of an interface type is stored in `Session` like the others: the object comes back with its class.
 
 ## Four rules that avoid almost every error
 

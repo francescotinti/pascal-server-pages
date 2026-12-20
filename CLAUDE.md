@@ -40,7 +40,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 200 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 202 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta · `pspmultipart.pas`, `pspupload.pas` moduli
@@ -71,9 +71,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (200 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (202 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./prova.sh                       # il server dal vivo e le prove dei siti: 97 verifiche, ultima riga «TUTTO OK»
+    ./prova.sh                       # il server dal vivo e le prove dei siti: 99 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
     examples/bottega/prova.sh        # la bottega da sola: 191 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev

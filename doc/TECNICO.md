@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild e basedb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (200 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (202 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -288,9 +288,18 @@ pagina»).
   nessun oggetto è condiviso fra richieste. Limiti: 32 livelli (un ciclo è un errore), niente oggetti
   dell'ospite nei campi, riferimenti condivisi duplicati; un oggetto compilato del sito che legge quella
   chiave riceve un errore (`ForBean` in `pspengine.pas`).
-- **Non c'è**: metodi di classe, interfacce, overload, proprietà con indice, distruttori, `as` e le
+- **Interfacce** (`type I = interface … end`, `interface(Base)`, `class(Base, I1, I2)`): un'interfaccia è
+  un `TPspType` di tipo `tyClass` con `IsInterface`, senza campi, coi metodi tutti senza corpo; non entra in
+  `TPspCode.Classes` e non si crea. La classe tiene in `Interfaces` quelle che realizza (anche quelle della
+  base) e `CheckImplements` controlla alla compilazione che abbia ogni metodo, `public` e con la stessa
+  intestazione. `DescendsFrom` vale anche per un'interfaccia (assegnazioni, parametri, `is`, oggetti
+  conservati). Una chiamata da una variabile del tipo dell'interfaccia è un `nkCallMethod` con `ByName`: la
+  posizione del metodo nell'interfaccia non è quella nella classe, quindi all'esecuzione il metodo si cerca
+  per nome nella classe dell'oggetto (dall'ultimo: vale anche uno ridichiarato senza `override`).
+- **Non c'è**: metodi di classe, overload, proprietà con indice, proprietà e GUID nelle interfacce,
+  distruttori, `as` e le
   conversioni di tipo.
-- Parole riservate in più: `class`, `constructor`, `destructor`, `inherited`, `is`.
+- Parole riservate in più: `class`, `constructor`, `destructor`, `inherited`, `is`, `interface`.
 
 Il sito che le usa è `examples/bottega`: i pezzi di pagina che tornano più volte sono classi dichiarate in
 `examples/bottega/views/before.psp` (`TComponente` con `Scrivi` astratto; `TVetrina`; `TCampo` con

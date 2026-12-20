@@ -133,6 +133,11 @@ type
     FieldVisibility: TList<Int>;
     FieldOwners: TList<TPspType>;
     Properties: TList<TPspProperty>;
+    { Un'interfaccia dichiarata nella pagina è una classe di soli metodi senza corpo (IsInterface),
+      che non si crea. Per una classe, Interfaces elenca quelle che dichiara di realizzare, comprese
+      quelle della classe che estende; nil se non ce ne sono. }
+    IsInterface: Boolean;
+    Interfaces: TList<TPspType>;
   end;
 
   { Una proprietà di una classe della pagina: si legge e si scrive passando per un campo
@@ -188,6 +193,9 @@ type
     Operation: TPspOperation;
     Descending: Boolean;
     ReadOnly: Boolean;
+    { in nkCallMethod: la chiamata passa per una variabile il cui tipo è un'interfaccia, e il metodo
+      si cerca per nome (Name) nella classe dell'oggetto invece che per posizione }
+    ByName: Boolean;
     ValueType: TPspType;
   end;
 
@@ -728,10 +736,26 @@ begin
   end;
 end;
 
-{ Candidate è Wanted oppure una classe che la estende, anche di più gradini. }
+{ Candidate è Wanted oppure una classe che la estende, anche di più gradini. Se Wanted è
+  un'interfaccia: Candidate è quell'interfaccia, una che la estende, o una classe che la realizza
+  (le interfacce della classe base sono già nell'elenco di chi la estende). }
 function DescendsFrom(Candidate, Wanted: TPspType): Boolean;
+var
+  Index: Int;
+  Step: TPspType;
 begin
   Result := False;
+  if (Candidate <> nil) and (Wanted <> nil) and Wanted.IsInterface and (Candidate.Interfaces <> nil) then
+    for Index := 0 to Candidate.Interfaces.Count - 1 do
+    begin
+      Step := Candidate.Interfaces[Index];
+      while Step <> nil do
+      begin
+        if Step = Wanted then
+          Exit(True);
+        Step := Step.Parent;
+      end;
+    end;
   while Candidate <> nil do
   begin
     if Candidate = Wanted then
@@ -1001,6 +1025,8 @@ type
     function ParseType: TPspType;
     procedure ParseTypeSection;
     procedure ParseClass(const Name: string; Row, Col: Int);
+    procedure ParseInterface(const Name: string; Row, Col: Int);
+    procedure CheckImplements(OwnerClass, Wanted: TPspType; Row, Col: Int);
     procedure ParseMethodDeclaration(OwnerClass: TPspType);
     procedure ParseProperty(OwnerClass: TPspType);
     procedure CheckVisible(Visibility: Int; OwnerClass: TPspType; const Member: string; Row, Col: Int);
@@ -1037,7 +1063,7 @@ begin
     'finally', 'for', 'function', 'if', 'mod', 'not', 'of', 'or', 'procedure', 'repeat', 'shl',
     'shr', 'then', 'to', 'try', 'type', 'until', 'var', 'while', 'xor', 'forward', 'exit',
     'break', 'continue', 'true', 'false', 'on', 'raise', 'with', 'in', 'record', 'out', 'nil',
-    'class', 'constructor', 'destructor', 'inherited', 'is':
+    'class', 'constructor', 'destructor', 'inherited', 'is', 'interface':
       Result := True;
   else
     Result := False;
@@ -1370,6 +1396,7 @@ begin
   Result.Slot := -1;
   Result.Name := '';
   Result.Items := nil;
+  Result.ByName := False;
 end;
 
 function TCompiler.FindSymbol(const Name: string): TSymbol;
@@ -1524,6 +1551,8 @@ begin
     ExpectSymbol('=');
     if IsWord('class') then
       ParseClass(Name, Row, Col)
+    else if IsWord('interface') then
+      ParseInterface(Name, Row, Col)
     else
     begin
       Declared := ParseType();
@@ -1544,13 +1573,18 @@ var
   Declared, FieldType, BaseClass: TPspType;
   Names: TList<String>;
   BaseName: string;
-  Index, BaseRow, BaseCol: Int;
+  Index, BaseRow, BaseCol, Position: Int;
+  OwnInterfaces: TList<TPspType>;
+  InterfaceRows, InterfaceCols: TList<Int>;
 begin
   Advance();
   Declared := nil;
+  OwnInterfaces := TList<TPspType>.Create();
+  InterfaceRows := TList<Int>.Create();
+  InterfaceCols := TList<Int>.Create();
   if FTypes.TryGetValue(Name, Declared) then
   begin
-    if (Declared.Kind <> tyClass) or Declared.Complete then
+    if (Declared.Kind <> tyClass) or Declared.Complete or Declared.IsInterface then
       Fail(Row, Col, 'identificatore doppio: ' + Name);
   end
   else
@@ -1572,6 +1606,8 @@ begin
     Declared.FieldVisibility := TList<Int>.Create();
     Declared.FieldOwners := TList<TPspType>.Create();
     Declared.Properties := TList<TPspProperty>.Create();
+    Declared.IsInterface := False;
+    Declared.Interfaces := nil;
     FTypes.Add(Name, Declared);
     FClasses.Add(Declared);
   end;
@@ -1584,19 +1620,55 @@ begin
   FVisibility := PspPublic;
   if IsSymbol('(') then
   begin
-    { class(Base): campi e metodi della base passano alla nuova classe, alle stesse posizioni }
+    { class(Base, Interfaccia, …): campi e metodi della base passano alla nuova classe, alle stesse
+      posizioni; la base può mancare, le interfacce sono quelle che la classe promette di realizzare }
     Advance();
-    BaseRow := FToken.Row;
-    BaseCol := FToken.Col;
-    BaseName := TakeName('il nome della classe da estendere');
     BaseClass := nil;
-    if not FTypes.TryGetValue(BaseName, BaseClass) then
-      BaseClass := nil;
-    if (BaseClass = nil) or (BaseClass.Kind <> tyClass) then
-      Fail(BaseRow, BaseCol, BaseName + ' non è una classe');
-    if not BaseClass.Complete then
-      Fail(BaseRow, BaseCol, 'la classe ' + BaseName + ' non è ancora dichiarata per intero');
+    Position := 0;
+    repeat
+      if Position > 0 then
+        Advance();
+      BaseRow := FToken.Row;
+      BaseCol := FToken.Col;
+      BaseName := TakeName('il nome della classe da estendere o di un''interfaccia');
+      FieldType := nil;
+      if not FTypes.TryGetValue(BaseName, FieldType) then
+        FieldType := nil;
+      if (FieldType <> nil) and FieldType.IsInterface then
+      begin
+        OwnInterfaces.Add(FieldType);
+        InterfaceRows.Add(BaseRow);
+        InterfaceCols.Add(BaseCol);
+      end
+      else if Position > 0 then
+        Fail(BaseRow, BaseCol, BaseName + ' non è un''interfaccia: la classe da estendere è una sola e va per prima')
+      else
+      begin
+        if (FieldType = nil) or (FieldType.Kind <> tyClass) then
+          Fail(BaseRow, BaseCol, BaseName + ' non è una classe');
+        if not FieldType.Complete then
+          Fail(BaseRow, BaseCol, 'la classe ' + BaseName + ' non è ancora dichiarata per intero');
+        BaseClass := FieldType;
+      end;
+      Position := Position + 1;
+    until not IsSymbol(',');
     ExpectSymbol(')');
+    if (BaseClass <> nil) and (BaseClass.Interfaces <> nil) then
+    begin
+      Declared.Interfaces := TList<TPspType>.Create();
+      for Index := 0 to BaseClass.Interfaces.Count - 1 do
+        Declared.Interfaces.Add(BaseClass.Interfaces[Index]);
+    end;
+    if OwnInterfaces.Count > 0 then
+    begin
+      if Declared.Interfaces = nil then
+        Declared.Interfaces := TList<TPspType>.Create();
+      for Index := 0 to OwnInterfaces.Count - 1 do
+        Declared.Interfaces.Add(OwnInterfaces[Index]);
+    end;
+  end;
+  if BaseClass <> nil then
+  begin
     Declared.Parent := BaseClass;
     for Index := 0 to BaseClass.FieldNames.Count - 1 do
     begin
@@ -1616,6 +1688,8 @@ begin
     begin
       { «T = class(Base);»: uguale alla base, con un altro nome }
       Advance();
+      for Index := 0 to OwnInterfaces.Count - 1 do
+        CheckImplements(Declared, OwnInterfaces[Index], InterfaceRows[Index], InterfaceCols[Index]);
       Declared.Complete := True;
       Exit;
     end;
@@ -1671,6 +1745,99 @@ begin
       else if not IsWord('end') then
         FailHere('atteso «;» oppure «end», trovato ' + TokenText(FToken));
     end;
+  end;
+  Advance();
+  ExpectSymbol(';');
+  for Index := 0 to OwnInterfaces.Count - 1 do
+    CheckImplements(Declared, OwnInterfaces[Index], InterfaceRows[Index], InterfaceCols[Index]);
+  Declared.Complete := True;
+end;
+
+{ La classe ha ogni metodo dell'interfaccia, pubblico e con la stessa intestazione: suo o ereditato,
+  anche «abstract». Row e Col sono dove la classe nomina l'interfaccia. }
+procedure TCompiler.CheckImplements(OwnerClass, Wanted: TPspType; Row, Col: Int);
+var
+  Index, Found: Int;
+  Asked, Given: TPspRoutine;
+begin
+  for Index := 0 to Wanted.MethodNames.Count - 1 do
+  begin
+    Asked := FCode.Routines[Wanted.MethodRoutines[Index]];
+    Found := ClassMethodIndex(OwnerClass, Wanted.MethodNames[Index]);
+    if Found < 0 then
+      Fail(Row, Col, OwnerClass.Title + ' non ha il metodo «' + Wanted.MethodNames[Index] + '» dell''interfaccia '
+        + Wanted.Title);
+    Given := FCode.Routines[OwnerClass.MethodRoutines[Found]];
+    if Given.IsConstructor or not SameSignature(Asked, Given) then
+      Fail(Row, Col, 'il metodo «' + Wanted.MethodNames[Index] + '» di ' + OwnerClass.Title
+        + ' ha un''intestazione diversa da quella dell''interfaccia ' + Wanted.Title);
+    if Given.Visibility <> PspPublic then
+      Fail(Row, Col, 'il metodo «' + Wanted.MethodNames[Index] + '» di ' + OwnerClass.Title
+        + ' dev''essere «public»: lo chiede l''interfaccia ' + Wanted.Title);
+  end;
+end;
+
+{ «Nome = interface … end;» oppure «Nome = interface(Base) … end;»: solo intestazioni di procedure e
+  funzioni. Una classe la realizza nominandola dopo «class(»; una variabile di quel tipo tiene un
+  oggetto di una qualunque classe che la realizza. }
+procedure TCompiler.ParseInterface(const Name: string; Row, Col: Int);
+var
+  Declared, BaseType: TPspType;
+  BaseName: string;
+  Index, BaseRow, BaseCol: Int;
+  Routine: TPspRoutine;
+begin
+  Advance();
+  if FTypes.ContainsKey(Name) or FGlobalSymbols.ContainsKey(Name) or (FHost.Find(Name) <> nil)
+    or FHost.IsTypeName(Name) or (FHost.RecordType(Name) <> nil) then
+    Fail(Row, Col, 'identificatore doppio: ' + Name);
+  Declared := TPspType.Create();
+  Declared.Kind := tyClass;
+  Declared.Element := nil;
+  Declared.Title := Name;
+  Declared.FieldNames := TList<String>.Create();
+  Declared.FieldTypes := TList<TPspType>.Create();
+  Declared.MethodNames := TList<String>.Create();
+  Declared.MethodRoutines := TList<Int>.Create();
+  Declared.Complete := False;
+  Declared.Parent := nil;
+  Declared.FieldVisibility := TList<Int>.Create();
+  Declared.FieldOwners := TList<TPspType>.Create();
+  Declared.Properties := TList<TPspProperty>.Create();
+  Declared.IsInterface := True;
+  Declared.Interfaces := nil;
+  FTypes.Add(Name, Declared);
+  FOwnMembers := TList<String>.Create();
+  FVisibility := PspPublic;
+  if IsSymbol('(') then
+  begin
+    Advance();
+    BaseRow := FToken.Row;
+    BaseCol := FToken.Col;
+    BaseName := TakeName('il nome dell''interfaccia da estendere');
+    BaseType := nil;
+    if not FTypes.TryGetValue(BaseName, BaseType) then
+      BaseType := nil;
+    if (BaseType = nil) or not BaseType.IsInterface or not BaseType.Complete then
+      Fail(BaseRow, BaseCol, BaseName + ' non è un''interfaccia');
+    ExpectSymbol(')');
+    Declared.Parent := BaseType;
+    for Index := 0 to BaseType.MethodNames.Count - 1 do
+    begin
+      Declared.MethodNames.Add(BaseType.MethodNames[Index]);
+      Declared.MethodRoutines.Add(BaseType.MethodRoutines[Index]);
+    end;
+  end;
+  while not IsWord('end') do
+  begin
+    if not (IsWord('procedure') or IsWord('function')) then
+      FailHere('un''interfaccia dichiara solo procedure e funzioni');
+    Index := FCode.Routines.Count;
+    ParseMethodDeclaration(Declared);
+    { senza corpo, e la procedura vera è quella della classe dell'oggetto }
+    Routine := FCode.Routines[Index];
+    Routine.IsVirtual := True;
+    Routine.IsAbstract := True;
   end;
   Advance();
   ExpectSymbol(';');
@@ -2029,6 +2196,8 @@ begin
       OwnerClass := nil;
     if (OwnerClass = nil) or (OwnerClass.Kind <> tyClass) then
       Fail(Row, Col, Name + ' non è una classe');
+    if OwnerClass.IsInterface then
+      Fail(Row, Col, Name + ' è un''interfaccia: i suoi metodi si scrivono nelle classi che la realizzano');
     Advance();
     MethodName := TakeName('il nome di un metodo');
     MethodIndex := ClassMethodIndex(OwnerClass, MethodName);
@@ -2212,6 +2381,7 @@ begin
   Result.First := Holder;
   Result.Name := Member;
   Result.Slot := MethodIndex;
+  Result.ByName := OwnerClass.IsInterface;
   Result.ValueType := nil;
   if IsSymbol('(') then
     ParseArguments(Result)
@@ -2371,6 +2541,8 @@ begin
   else if ClassType <> nil then
   begin
     { Classe.Create(…): un oggetto nuovo. Senza un costruttore dichiarato vale Create senza argomenti. }
+    if ClassType.IsInterface then
+      Fail(Row, Col, Name + ' è un''interfaccia: gli oggetti si creano da una classe che la realizza');
     ExpectSymbol('.');
     Member := TakeName('il nome del costruttore');
     MethodIndex := ClassMethodIndex(ClassType, Member);
@@ -3881,7 +4053,15 @@ begin
     Target := InstanceOf(Node.First);
     { un metodo si prende dalla classe dell'oggetto, non da quella della variabile: così vale
       quello ridefinito; «inherited» invece dice già quale procedura vuole }
-    if Node.Kind = nkCallMethod then
+    if (Node.Kind = nkCallMethod) and Node.ByName then
+    begin
+      { attraverso un'interfaccia: il metodo è quello con quel nome nella classe dell'oggetto }
+      Index := ClassMethodIndex(Target.InstanceType, Node.Name);
+      if Index < 0 then
+        Fail(Node, Target.InstanceType.Title + ' non ha il metodo «' + Node.Name + '»');
+      Routine := FCode.Routines[Target.InstanceType.MethodRoutines[Index]];
+    end
+    else if Node.Kind = nkCallMethod then
       Routine := FCode.Routines[Target.InstanceType.MethodRoutines[Node.Slot]]
     else
       Routine := FCode.Routines[Node.Slot];

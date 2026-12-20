@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild and basedb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (200 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (202 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -293,9 +293,18 @@ A page can declare classes (`type T = class … end`) and create objects. The te
   no object is shared among requests. Limits: 32 levels (a cycle is an error), no host
   objects in the fields, shared references duplicated; a compiled site object that reads that
   key receives an error (`ForBean` in `pspengine.pas`).
-- **There is no**: class methods, interfaces, overloads, indexed properties, destructors, `as` and
+- **Interfaces** (`type I = interface … end`, `interface(Base)`, `class(Base, I1, I2)`): an interface is
+  a `TPspType` of kind `tyClass` with `IsInterface`, with no fields and all its methods without a body; it does
+  not enter `TPspCode.Classes` and cannot be created. The class keeps in `Interfaces` those it implements (the
+  base's too) and `CheckImplements` checks at compile time that it has every method, `public` and with the same
+  header. `DescendsFrom` also holds for an interface (assignments, parameters, `is`, stored objects). A call
+  from a variable of the interface type is an `nkCallMethod` with `ByName`: the position of the method in the
+  interface is not the one in the class, so at run time the method is looked up by name in the object's class
+  (from the last: one redeclared without `override` applies too).
+- **There is no**: class methods, overloads, indexed properties, properties and GUIDs in interfaces,
+  destructors, `as` and
   type conversions.
-- Additional reserved words: `class`, `constructor`, `destructor`, `inherited`, `is`.
+- Additional reserved words: `class`, `constructor`, `destructor`, `inherited`, `is`, `interface`.
 
 The site that uses them is `examples/bottega`: the pieces of page that come up several times are classes declared
 in `examples/bottega/views/before.psp` (`TComponente` with an abstract `Scrivi`; `TVetrina`; `TCampo` with

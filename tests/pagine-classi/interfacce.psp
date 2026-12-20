@@ -1,0 +1,105 @@
+<%!
+  { Un'interfaccia dice che cosa sa fare un oggetto; le classi che la realizzano non hanno altro in comune. }
+  type
+    IVoce = interface
+      function Titolo: string;
+      function Importo: Double;
+    end;
+
+    IScontabile = interface(IVoce)
+      procedure Sconta(Percento: Integer);
+    end;
+
+    TArticolo = class(IScontabile)
+      Nome: string;
+      Prezzo: Double;
+      Pezzi: Integer;
+      constructor Create(const Come: string; Quanto: Double; Quanti: Integer);
+      function Titolo: string;
+      function Importo: Double;
+      procedure Sconta(Percento: Integer);
+    end;
+
+    TSpedizione = class(IVoce)
+      Chili: Integer;
+      constructor Create(Peso: Integer);
+      function Titolo: string;
+      function Importo: Double;
+    end;
+
+    TEspresso = class(TSpedizione)
+      function Titolo: string;
+    end;
+
+  constructor TArticolo.Create(const Come: string; Quanto: Double; Quanti: Integer);
+  begin
+    Nome := Come;
+    Prezzo := Quanto;
+    Pezzi := Quanti;
+  end;
+
+  function TArticolo.Titolo: string;
+  begin
+    Result := IntToStr(Pezzi) + ' x ' + Nome;
+  end;
+
+  function TArticolo.Importo: Double;
+  begin
+    Result := Prezzo * Pezzi;
+  end;
+
+  procedure TArticolo.Sconta(Percento: Integer);
+  begin
+    Prezzo := Prezzo * (100 - Percento) / 100;
+  end;
+
+  constructor TSpedizione.Create(Peso: Integer);
+  begin
+    Chili := Peso;
+  end;
+
+  function TSpedizione.Titolo: string;
+  begin
+    Result := 'spedizione';
+  end;
+
+  function TSpedizione.Importo: Double;
+  begin
+    Result := 5 + Chili;
+  end;
+
+  function TEspresso.Titolo: string;
+  begin
+    Result := 'espresso';
+  end;
+
+  function Totale(Voci: array of IVoce): Double;
+  var
+    Giro: Integer;
+  begin
+    Result := 0;
+    for Giro := 0 to Length(Voci) - 1 do
+      Result := Result + Voci[Giro].Importo;
+  end;
+
+  var
+    Conto: array of IVoce;
+    Voce: IVoce;
+    Scontabile: IScontabile;
+    Giro, Sconto: Integer;
+%><%
+  Sconto := StrToIntDef(Request.QueryString('sconto'), 0);
+  SetLength(Conto, 3);
+  Conto[0] := TArticolo.Create('pane', 2.50, 4);
+  Conto[1] := TSpedizione.Create(2);
+  Conto[2] := TEspresso.Create(1);
+  for Giro := 0 to Length(Conto) - 1 do
+  begin
+    Voce := Conto[Giro];
+    if Voce is IScontabile then
+    begin
+      Scontabile := Voce;
+      Scontabile.Sconta(Sconto);
+    end;
+%><%= Voce.Titolo %> = <%= FormatFloat('0.00', Voce.Importo) %><% if Voce is IScontabile then begin %> (scontabile)<% end; %>
+<% end; %>totale <%= FormatFloat('0.00', Totale(Conto)) %>

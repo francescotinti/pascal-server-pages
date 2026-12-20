@@ -91,7 +91,8 @@ Una pagina può dichiarare classi e creare oggetti.
   (vedi sotto, «Oggetti da una pagina all'altra»). Agli altri oggetti del server non si passa.
 - Le classi compilate nel programma (modelli, oggetti del sito, ciò che un controller dà alla vista) sono
   un'altra cosa (`OGGETTI.md`); una classe della pagina non può prenderne il nome.
-- **Non ci sono**: metodi di classe, interfacce, overload, proprietà con indice.
+- Una classe può realizzare una o più **interfacce** (più sotto, «Interfacce»).
+- **Non ci sono**: metodi di classe, overload, proprietà con indice.
 
 **Oggetti da una pagina all'altra.** Un oggetto si assegna a `Session` (del visitatore) o ad `Application`
 (di tutti) come un numero o un testo, e un'altra pagina lo rilegge in una variabile della sua classe:
@@ -217,6 +218,55 @@ nulla i membri sono pubblici.
   `write` la proprietà si legge soltanto (sopra, il saldo cambia solo con `Versa`).
 - Chi usa l'oggetto scrive `Conto.Nome := 'Ada'` e `Conto.Saldo` come per un campo; se dietro c'è un metodo
   viene chiamato, e se è `virtual` vale quello della classe dell'oggetto.
+
+**Interfacce.** Un'interfaccia dice che cosa un oggetto sa fare, senza dire come: è un elenco di intestazioni
+di procedure e funzioni. Le classi che la realizzano non devono avere altro in comune, e una variabile del
+tipo dell'interfaccia tiene un oggetto di una qualunque di loro.
+
+```
+<%!
+  type
+    IVoce = interface
+      function Titolo: string;
+      function Importo: Double;
+    end;
+
+    TArticolo = class(IVoce)
+      Nome: string;
+      Prezzo: Double;
+      function Titolo: string;
+      function Importo: Double;
+    end;
+
+    TSpedizione = class(IVoce)
+      Chili: Integer;
+      function Titolo: string;
+      function Importo: Double;
+    end;
+
+  { … i corpi dei metodi … }
+
+  var Conto: array of IVoce; Giro: Integer;
+%>
+<% for Giro := 0 to Length(Conto) - 1 do begin %>
+<%= Conto[Giro].Titolo %>: <%= FormatFloat('0.00', Conto[Giro].Importo) %>
+<% end; %>
+```
+
+- La classe nomina le interfacce dopo `class(`: `class(IVoce)`, `class(TBase, IVoce, IAltra)`. La classe
+  da estendere, se c'è, è una sola e va per prima.
+- La classe deve avere **ogni metodo** dell'interfaccia, `public` e con la stessa intestazione; può anche
+  averlo ereditato, o dichiararlo `abstract` e lasciarlo a chi la estende. Se ne manca uno, l'errore di
+  compilazione dice quale, alla riga dove la classe nomina l'interfaccia.
+- Chi estende una classe ne realizza anche le interfacce, senza ripeterle.
+- Un'interfaccia può estenderne un'altra: `IScontabile = interface(IVoce)`.
+- Il tipo dell'interfaccia si usa dove si usa una classe: variabili, parametri, risultati, campi, array.
+  Da lì si chiamano solo i metodi dell'interfaccia; vale sempre il metodo della classe **dell'oggetto**.
+- `Voce is IScontabile` dice se l'oggetto realizza quell'interfaccia; se sì, lo si assegna a una variabile
+  di quel tipo (`Scontabile := Voce`) o della sua classe. Un oggetto che non la realizza dà un errore con la
+  riga della pagina.
+- Un'interfaccia non si crea (`IVoce.Create` è un errore) e non ha campi né proprietà.
+- Un campo del tipo di un'interfaccia si conserva in `Session` come gli altri: torna l'oggetto con la sua classe.
 
 ## Quattro regole che evitano quasi tutti gli errori
 

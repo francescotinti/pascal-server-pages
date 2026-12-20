@@ -28,6 +28,7 @@ type
     function ErrorOf(const Source: string): string;
     function AccountClass: string;
     function AnimalClasses: string;
+    function ShapeInterfaces: string;
     function RunWith(Host: TPspHost; const Source: string): string;
     function ProblemWith(Host: TPspHost; const Source: string): string;
   published
@@ -50,6 +51,8 @@ type
     procedure ClassErrors;
     procedure ClassInheritance;
     procedure ClassInheritanceErrors;
+    procedure Interfaces;
+    procedure InterfaceErrors;
     procedure ClassPropertiesAndVisibility;
     procedure ClassObjectsEndWithThePage;
     procedure ClassObjectsAreStored;
@@ -532,6 +535,92 @@ begin
     + 'var Uno: TUno; Due: TDue; begin Uno := TUno.Create; Due := Uno end.'));
   AssertEquals('R 1:98 metodo «abstract» mai ridefinito: tuno.fa', ErrorOf('type TUno = class procedure Fa; virtual; abstract; end; '
     + 'var Uno: TUno; begin Uno := TUno.Create; Uno.Fa end.'));
+end;
+
+{ Interfacce dichiarate nella pagina: una classe le realizza, una variabile di quel tipo tiene un oggetto
+  di una qualunque di quelle classi. }
+function TScriptTests.ShapeInterfaces: string;
+begin
+  Result := 'type IForma = interface function Area: Integer; function Nome: string; end; IColorata = '
+    + 'interface(IForma) procedure Tingi(const Colore: string); end; TQuadro = class(IForma) Lato: '
+    + 'Integer; constructor Create(Quanto: Integer); function Area: Integer; function Nome: string; '
+    + 'end; TTondo = class(TQuadro, IColorata) Tinta: string; function Nome: string; procedure '
+    + 'Tingi(const Colore: string); end; TCornice = class Dentro: IForma; end; constructor '
+    + 'TQuadro.Create(Quanto: Integer); begin Lato := Quanto end; function TQuadro.Area: Integer; begin '
+    + 'Result := Lato * Lato end; function TQuadro.Nome: string; begin Result := ''quadro'' end; '
+    + 'function TTondo.Nome: string; begin Result := ''tondo '' + Tinta end; procedure '
+    + 'TTondo.Tingi(const Colore: string); begin Tinta := Colore end; ';
+end;
+
+procedure TScriptTests.Interfaces;
+var
+  Host: TPspHost;
+begin
+  { una variabile del tipo dell'interfaccia tiene un oggetto di una classe che la realizza }
+  AssertEquals('quadro9', Run(ShapeInterfaces() +
+    'var Forma: IForma; begin Forma := TQuadro.Create(3); Write(Forma.Nome); Write(Forma.Area) end.'));
+  { is con un'interfaccia: vale anche quella estesa e quella della classe base }
+  AssertEquals('TrueTrueTrueTrueFalseFalse', Run(ShapeInterfaces() +
+    'var Forma: IForma; Quadro: TQuadro; begin Quadro := TTondo.Create(1); Forma := Quadro; '
+    + 'Write(Forma is IColorata); Write(Forma is TTondo); Write(Quadro is IForma); Write(Quadro is '
+    + 'IColorata); Forma := TQuadro.Create(1); Write(Forma is IColorata); Write(nil is IForma) end.'));
+  { in un array e in un parametro; da un'interfaccia a quella che estende; vale il metodo della classe dell'oggetto }
+  AssertEquals('quadro;tondo blu;tondo blu', Run(ShapeInterfaces() +
+    'var Forme: array of IForma; Colorata: IColorata; Giro: Integer; procedure Scrivi(Forma: IForma); '
+    + 'begin Write(Forma.Nome + '';'') end; begin SetLength(Forme, 2); Forme[0] := TQuadro.Create(2); '
+    + 'Colorata := TTondo.Create(1); Colorata.Tingi(''blu''); Forme[1] := Colorata; for Giro := 0 to 1 '
+    + 'do Scrivi(Forme[Giro]); Write(Colorata.Nome) end.'));
+  { un campo del tipo dell'interfaccia parte da nil; da un'interfaccia a una classe se l'oggetto lo è }
+  AssertEquals('TrueFalsequadro2', Run(ShapeInterfaces() +
+    'var Cornice: TCornice; Quadro: TQuadro; begin Cornice := TCornice.Create; Write(Cornice.Dentro = '
+    + 'nil); Cornice.Dentro := TQuadro.Create(2); Write(Cornice.Dentro = nil); '
+    + 'Write(Cornice.Dentro.Nome); Quadro := Cornice.Dentro; Write(Quadro.Lato) end.'));
+  { un metodo «abstract» basta alla classe, lo scrive chi la estende }
+  AssertEquals('fatto', Run(
+    'type IUno = interface procedure Fa; end; TBase = class(IUno) procedure Fa; virtual; abstract; '
+    + 'end; TVera = class(TBase) procedure Fa; override; end; procedure TVera.Fa; begin '
+    + 'Write(''fatto'') end; var Uno: IUno; begin Uno := TVera.Create; Uno.Fa end.'));
+  { un oggetto conservato con dentro un campo del tipo dell'interfaccia torna con la sua classe }
+  Host := NewHost();
+  FFake.Accepts := True;
+  AssertEquals('', RunWith(Host, ShapeInterfaces() +
+    'var Cornice: TCornice; begin Cornice := TCornice.Create; Cornice.Dentro := TTondo.Create(4); '
+    + 'Fake.Keep := Cornice end.'));
+  AssertEquals('tondo |True|16', RunWith(Host, ShapeInterfaces() +
+    'var Letta: TCornice; begin Letta := Fake.Keep; Write(Letta.Dentro.Nome + ''|''); '
+    + 'Write(Letta.Dentro is IColorata); Write(''|''); Write(Letta.Dentro.Area) end.'));
+end;
+
+procedure TScriptTests.InterfaceErrors;
+begin
+  AssertEquals('C 1:55 tdue non ha il metodo «fa» dell''interfaccia iuno',
+    ErrorOf('type IUno = interface procedure Fa; end; TDue = class(IUno) end; begin end.'));
+  AssertEquals('C 1:55 il metodo «fa» di tdue ha un''intestazione diversa da quella dell''interfaccia iuno',
+    ErrorOf('type IUno = interface procedure Fa; end; TDue = class(IUno) procedure Fa(Quanto: Integer); end; '
+    + 'procedure TDue.Fa(Quanto: Integer); begin end; begin end.'));
+  AssertEquals('C 1:55 il metodo «fa» di tdue dev''essere «public»: lo chiede l''interfaccia iuno',
+    ErrorOf('type IUno = interface procedure Fa; end; TDue = class(IUno) private procedure Fa; end; procedure '
+    + 'TDue.Fa; begin end; begin end.'));
+  AssertEquals('C 1:23 un''interfaccia dichiara solo procedure e funzioni',
+    ErrorOf('type IUno = interface Campo: Integer; end; begin end.'));
+  AssertEquals('C 1:70 iuno è un''interfaccia: gli oggetti si creano da una classe che la realizza',
+    ErrorOf('type IUno = interface procedure Fa; end; var Uno: IUno; begin Uno := IUno.Create end.'));
+  AssertEquals('C 1:52 iuno è un''interfaccia: i suoi metodi si scrivono nelle classi che la realizzano',
+    ErrorOf('type IUno = interface procedure Fa; end; procedure IUno.Fa; begin end; begin end.'));
+  AssertEquals('C 1:65 tuno non è un''interfaccia: la classe da estendere è una sola e va per prima',
+    ErrorOf('type TUno = class end; IDue = interface end; TTre = class(IDue, TUno) end; begin end.'));
+  AssertEquals('C 1:41 tuno non è un''interfaccia',
+    ErrorOf('type TUno = class end; IDue = interface(TUno) end; begin end.'));
+  AssertEquals('C 1:42 identificatore doppio: iuno',
+    ErrorOf('type IUno = interface procedure Fa; end; IUno = interface end; begin end.'));
+  AssertEquals('C 1:171 iuno non ha il membro «campo»',
+    ErrorOf('type IUno = interface procedure Fa; end; TDue = class(IUno) Campo: Integer; procedure Fa; end; '
+    + 'procedure TDue.Fa; begin end; var Uno: IUno; begin Uno := TDue.Create; Uno.Campo := 1 end.'));
+  AssertEquals('R 1:81 tipo non compatibile: atteso iuno, trovato tdue',
+    ErrorOf('type IUno = interface procedure Fa; end; TDue = class end; var Uno: IUno; begin Uno := '
+    + 'TDue.Create end.'));
+  AssertEquals('R 1:63 l''oggetto è nil: va creato con iuno.Create',
+    ErrorOf('type IUno = interface procedure Fa; end; var Uno: IUno; begin Uno.Fa end.'));
 end;
 
 procedure TScriptTests.ClassPropertiesAndVisibility;
