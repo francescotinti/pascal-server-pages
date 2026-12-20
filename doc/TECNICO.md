@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild e basedb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (204 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (205 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -113,6 +113,7 @@ Tutte in `motore/src/main/pascal`.
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` |
 | `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
 | `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
+| `pspjsonbody.pas` | il corpo JSON di una richiesta (`application/json`, `…+json`) come campi, dove stanno quelli di un modulo; letto con `Json.Reader` di Blaise |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | tipo di un file dalla firma e misure di un'immagine dall'intestazione; collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate |
 | `psppassword.pas` | impronte delle parole d'ordine, token monouso |
 | `pspratelimit.pas` | limite ai tentativi per chiave |

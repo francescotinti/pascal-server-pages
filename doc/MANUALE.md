@@ -309,12 +309,18 @@ leggere **e scrivere** (`Session("x") = 1`), qui si usano le quadre: `Session['x
 | | |
 |---|---|
 | `Request.QueryString('n')` | parametro dell'URL (`?n=…`) |
-| `Request.Form('n')` | campo di un form inviato con POST |
+| `Request.Form('n')` | campo di un form inviato con POST; oppure campo di un corpo JSON (più sotto) |
 | `Request['n']` | prima l'URL, poi il form |
 | `Request.Cookies('n')` | cookie |
 | `Request.QueryCount('n')`, `Request.QueryItem('n', i)` | parametri ripetuti (`?c=1&c=2`): quanti sono e l'i-esimo, da 1 |
 | `Request.FormCount('n')`, `Request.FormItem('n', i)` | lo stesso per il form |
 | `Request.ServerVariables('n')` | `REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, e ogni intestazione come `HTTP_USER_AGENT` |
+
+**Corpo JSON.** Una richiesta con `Content-Type: application/json` il cui corpo è un oggetto si legge come un
+form: `{"nome": "Ada", "quanti": 3, "attivo": true}` dà `Request.Form('nome')` = `Ada`, `quanti` = `3`,
+`attivo` = `true`. Un campo `null` è come un campo che manca; una lista o un oggetto dentro arrivano come
+testo JSON compatto (`[1,2]`). Un corpo che non è JSON valido, o non è un oggetto, riceve **400** e la pagina
+non parte. Il token dei moduli vale anche qui: va nel campo `token` del corpo.
 
 Un parametro che manca vale `''`.
 

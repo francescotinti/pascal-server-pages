@@ -1,0 +1,3 @@
+stato: 400
+content-type: text/html; charset=utf-8
+<!DOCTYPE html><meta charset="utf-8"><title>400 Richiesta non valida</title><h1>400 Richiesta non valida</h1><pre>il corpo non è JSON valido (unexpected character at offset 9)</pre>

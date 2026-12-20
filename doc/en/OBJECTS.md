@@ -262,7 +262,14 @@ address: it is `@GetMapping` / `@PostMapping` on a method, written in a table in
   has no action for the method of the request the response is **405** with the `Allow` header
   (`GET, HEAD, POST`): a pattern registered later does not override it.
 - A method that is not `GET` or `HEAD` requires the form token, like `Post` (403 without it; `PostNeedsToken`
-  to say no).
+  to say no). The token is in the `token` field (of the form or of the JSON body) or in the `X-CSRF-Token`
+  header.
+- **JSON body** (`Content-Type: application/json`, with `POST`, `PUT`, `PATCH`, `DELETE`): the fields of the
+  object arrive where those of a form arrive, so in the arguments of the action and in the properties of a
+  `TPspRequestData` argument, with the same rules (types, dates, 400 if a value does not have the right
+  shape). `null` is a missing field; a list or an object inside arrive as compact JSON text; a body that is
+  not a valid JSON object gets 400 before the action. `RequestBody` gives the body as it arrived. It is
+  Spring's `@RequestBody`.
 - The action is called by `Handle`: whoever overrides it for a common check (the role, in `TAdminController`)
   ends with `inherited Handle()`. `ActionName` gives the name of the action in progress.
 - Actions are inherited: a derived class has those of its base.
@@ -690,6 +697,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `return "redirect:/carrello"` | `Redirect('/carrello')` |
 | `@ResponseBody` | `ContentType` + `Write`, without `View` |
 | Spring Security's CSRF token, mandatory in POSTs | `PostNeedsToken` (yes, unless stated otherwise) |
+| `@RequestBody` | a JSON body fills the arguments of the action and its `TPspRequestData` object, like a form |
 | `applicationContext.xml`, `@Configuration` class | the site file (`context.xml`, `--context=FILE`, above); or the same things in Pascal, with `PspBeans()` |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), common `@ModelAttribute` | `TPspInterceptor` (`Before`, `After`) and `PspBeans().AddInterceptor` |
 | `@ExceptionHandler` in the controller, `@ControllerAdvice` | `OnError` of the controller; for the whole site `TPspErrorHandler` with `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: the error pages of `web.xml`, `<error-page>`) |

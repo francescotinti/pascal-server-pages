@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — REST, tappa R1: il corpo JSON delle richieste
+
+L'utente ha chiesto che cosa manca al progetto per i siti del 2026; dalla lista sono usciti due lavori, in
+quest'ordine: REST e le migrazioni dello schema (piano in `NEXT_SESSION.md`). Questa è la prima tappa.
+
+- **Che cosa fa**: una richiesta con `Content-Type: application/json` (o un tipo che finisce per `+json`) il
+  cui corpo è un oggetto mette i suoi campi dove stanno quelli di un modulo. Così non cambia nulla a valle:
+  `Request.Form` nelle pagine, `Form` nei controller, gli argomenti delle azioni e gli oggetti
+  `TPspRequestData` (l'`@RequestBody` di Spring) si riempiono con le regole di sempre, e un valore sbagliato
+  dà lo stesso 400. Unità nuova `pspjsonbody.pas`, sopra `Json.Reader` della libreria di Blaise.
+- **Regole**: un testo passa com'è, numeri e Boolean come sono scritti, `null` è un campo che manca, una
+  lista o un oggetto dentro restano testo JSON compatto. Un corpo che non è JSON valido o non è un oggetto:
+  400 prima che parta la pagina o l'azione.
+- **Verificato**: `PUT` e `PATCH` arrivavano già alle azioni (il dispatcher non ha un elenco chiuso di
+  metodi); ora sono nei test. Il token dei moduli si legge anche dall'intestazione `X-CSRF-Token`.
+  `RequestBody` nei controller dà il corpo com'è arrivato.
+- **Non fatto qui**: il 400 del corpo illeggibile è ancora una pagina HTML (gli errori in JSON sono la R2);
+  una lista di valori semplici non diventa un campo ripetuto (da decidere).
+- **Verifiche**: 205 test; `prova.sh` 103 (due nuove); `confronta.sh` con due risposte nuove di `modulo.psp`.
+
 ## 2026-12-20 — Bottega e scheletro sul file del sito; e una trappola nelle misure (tappa 5b)
 
 Seconda metà della tappa 5: i due siti con controller non hanno più `siteconfig.pas`. Tutto ciò che

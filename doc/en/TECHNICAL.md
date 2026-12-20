@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild and basedb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (204 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (205 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -118,6 +118,7 @@ All in `motore/src/main/pascal`.
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` |
 | `pspmail.pas` | mail for `Server.SendMail`: into a folder or to an SMTP relay |
 | `pspmultipart.pas`, `pspupload.pas` | `multipart/form-data` forms; the folder of uploaded files (allowed names, saving without overwriting, listing, deletion) |
+| `pspjsonbody.pas` | the JSON body of a request (`application/json`, `…+json`) as fields, where those of a form are; read with Blaise's `Json.Reader` |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | kind of a file from its signature and dimensions of an image from its header; binding to `libgd` and to TurboJPEG; resizing and cropping of uploaded images |
 | `psppassword.pas` | password hashes, one-time tokens |
 | `pspratelimit.pas` | limit on attempts per key |

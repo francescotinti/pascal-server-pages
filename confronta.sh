@@ -85,6 +85,9 @@ confronta 'modulo.psp?nome=query&colore=rosso&colore=verde'
 confronta 'modulo.psp?nome=query&colore=rosso&colore=verde' -d 'nome=Ada+Lovelace&citta=Londra&scelta=uno&scelta=due&scelta=tre&testo=a%26b%3Dc+%C3%A8+%3Cb%3E'
 confronta modulo.psp -d 'scelta=sola&vuoto=&senzauguale'
 confronta modulo.psp -d ''
+# un corpo JSON: i suoi campi dove stanno quelli di un modulo; uno che non si legge è un 400
+confronta modulo.psp -H 'Content-Type: application/json' -d '{"nome": "Ada \"Lovelace\"", "citta": "Londra", "scelta": ["uno", "due"], "testo": "a&b=c è <b>", "vuoto": null, "quanti": 3, "si": true}'
+confronta modulo.psp -H 'Content-Type: application/json; charset=utf-8' -d '{"nome": '
 confronta cookie.psp
 confronta cookie.psp -H 'Cookie: gusto=limone; altro=x=y'
 confronta cookie-rifiutato.psp

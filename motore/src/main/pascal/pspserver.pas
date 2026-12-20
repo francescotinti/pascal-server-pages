@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp, pspmultipart, pspbean;
+  psptranslate, pspengine, psphttp, pspmultipart, pspjsonbody, pspbean;
 
 const
   { Stack della fibra di una connessione, dove gira la pagina: basta ai limiti di annidamento
@@ -150,7 +150,20 @@ begin
   if (ARequest.Body <> '') and PspIsMultipart(ARequest.Header('content-type')) then
     PspParseMultipart(ARequest.Header('content-type'), ARequest.Body, Request.Form, Request.Uploads)
   else if StartsStr('application/x-www-form-urlencoded', LowerCase(ARequest.Header('content-type'))) then
-    PspParsePairs(ARequest.Body, Request.Form);
+    PspParsePairs(ARequest.Body, Request.Form)
+  else if (ARequest.Body <> '') and PspIsJsonType(ARequest.Header('content-type')) then
+  begin
+    { un corpo JSON: i suoi campi stanno dove stanno quelli di un modulo. Se non si legge, la
+      pagina o il controller non partono nemmeno. }
+    if not PspJsonFields(ARequest.Body, Request.Form, Problem) then
+    begin
+      SendError(AResponse, 400, '400 Richiesta non valida', Problem);
+      Problem := '';
+      Exit(True);
+    end;
+  end;
+  { il corpo com'è arrivato, per chi lo vuole leggere da sé (un controller: RequestBody) }
+  Request.Body := ARequest.Body;
   Response := TPspPageResponse.Create();
   Response.StatusCode := BaseStatus;
   Response.StatusText := PspStatusText(BaseStatus);

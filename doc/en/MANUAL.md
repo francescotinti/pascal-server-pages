@@ -309,12 +309,18 @@ read **and write** (`Session("x") = 1`), here you use square brackets: `Session[
 | | |
 |---|---|
 | `Request.QueryString('n')` | URL parameter (`?n=…`) |
-| `Request.Form('n')` | field of a form sent with POST |
+| `Request.Form('n')` | field of a form sent with POST; or field of a JSON body (below) |
 | `Request['n']` | first the URL, then the form |
 | `Request.Cookies('n')` | cookie |
 | `Request.QueryCount('n')`, `Request.QueryItem('n', i)` | repeated parameters (`?c=1&c=2`): how many there are and the i-th, from 1 |
 | `Request.FormCount('n')`, `Request.FormItem('n', i)` | the same for the form |
 | `Request.ServerVariables('n')` | `REQUEST_METHOD`, `QUERY_STRING`, `URL`, `PATH_INFO`, `REMOTE_ADDR`, and every header as `HTTP_USER_AGENT` |
+
+**JSON body.** A request with `Content-Type: application/json` whose body is an object is read like a form:
+`{"nome": "Ada", "quanti": 3, "attivo": true}` gives `Request.Form('nome')` = `Ada`, `quanti` = `3`,
+`attivo` = `true`. A `null` field is like a missing field; a list or an object inside arrive as compact JSON
+text (`[1,2]`). A body that is not valid JSON, or is not an object, gets **400** and the page does not
+start. The form token applies here too: it goes in the `token` field of the body.
 
 A missing parameter is `''`.
 

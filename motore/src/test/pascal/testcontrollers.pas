@@ -118,6 +118,8 @@ type
     procedure Togli(Id: Int);
     procedure Cerca(const Testo: string; Pagina: Int; Solo: Boolean; Prezzo: Float64);
     procedure Registra(Id: Int; Dati: TDatiDiProva);
+    { ciò che arriva: un campo che nel JSON è una lista, e il corpo com'è }
+    procedure Corpo(const Righe: string);
     procedure Prenota(Giorno: TDate; Alle: TTime; Entro: TDateTime; Dati: TDateDiProva);
   end;
 
@@ -741,6 +743,11 @@ begin
     + PspFloatText(Dati.Prezzo) + '|' + Dati.Ruolo);
 end;
 
+procedure TCtlAzioni.Corpo(const Righe: string);
+begin
+  Write(Righe + '|' + Form('nome') + '|' + IntToStr(Length(RequestBody())));
+end;
+
 procedure TCtlAzioni.Prenota(Giorno: TDate; Alle: TTime; Entro: TDateTime; Dati: TDateDiProva);
 begin
   Write(Giorno.ToString() + '|' + Alle.ToString() + '|' + Entro.ToString() + '|' + Dati.Nascita.ToString() + '|'
@@ -918,6 +925,10 @@ begin
   PspBeans().AddAction('GET', '/cerca/{testo}', 'TCtlAzioni', 'Cerca');
   PspBeans().AddAction('GET', '/registra/{id}', 'TCtlAzioni', 'Registra');
   PspBeans().AddAction('GET', '/registra/{id}/{nome}', 'TCtlAzioni', 'Registra');
+  { le stesse azioni con gli altri metodi: il corpo è un modulo oppure JSON }
+  PspBeans().AddAction('PUT', '/registra/{id}', 'TCtlAzioni', 'Registra');
+  PspBeans().AddAction('PATCH', '/registra/{id}', 'TCtlAzioni', 'Registra');
+  PspBeans().AddAction('POST', '/corpo', 'TCtlAzioni', 'Corpo');
   PspBeans().AddAction('GET', '/prenota', 'TCtlAzioni', 'Prenota');
   PspBeans().AddAction('GET', '/prenota/{giorno}', 'TCtlAzioni', 'Prenota');
   { dopo un modello con azioni: non lo scavalca, nemmeno per un metodo che quello non ha }

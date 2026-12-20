@@ -1,0 +1,17 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+metodo = POST
+query = 
+nome dal modulo = Ada "Lovelace"
+nome dalla query = 
+nome comunque = Ada "Lovelace"
+solo nel modulo = Londra
+manca = []
+testo = a&b=c è <b>
+vuoto = []
+scelte = 1
+scelta 1 = ["uno","due"]
+oltre = []
+colori nella query = 0 
+

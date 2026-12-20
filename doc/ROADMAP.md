@@ -154,7 +154,15 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   dell'area riservata della bottega alle azioni.
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
-- ⬜ Ciò che resta di quel mondo, se servirà: lettura di JSON nelle richieste, esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
+- 🔶 **REST** (piano approvato il 2026-12-20, una tappa alla volta). ✅ R1: il corpo JSON di una richiesta
+  riempie gli argomenti delle azioni e gli oggetti `TPspRequestData`, e le pagine lo leggono con
+  `Request.Form`. ⬜ R2: risposte (201, 204, 409, 422) ed errori in JSON. ⬜ R3: liste e oggetti annidati in
+  uscita, paginazione. ⬜ R4: controller «API» dichiarati nel file del sito (senza cookie né token dei moduli,
+  chiave o `Bearer` controllati da un intercettore; solo il meccanismo), CORS. ⬜ R5: `/api/prodotti` nella
+  bottega. Dopo: OpenAPI dal generatore, `Accept`, versioni.
+- ⬜ **Migrazioni dello schema** (dopo REST): file SQL numerati, tabella di ciò che è applicato, all'avvio con
+  un'opzione per spegnerle; spunto da openutils-dbmigrations (`FONTI.md`).
+- ⬜ Ciò che resta di quel mondo, se servirà: esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
 - ✅ SEO, il resto: `--public-url` e `Server.PublicUrl`; `sitemap.xml`, `robots.txt` e indirizzi ufficiali
   assoluti in emporio e bottega.
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.

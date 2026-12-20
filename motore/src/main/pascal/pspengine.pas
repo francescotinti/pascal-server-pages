@@ -24,6 +24,8 @@ type
     { Query dall'indirizzo, Form dal corpo di un modulo inviato, Cookies dall'intestazione;
       Headers con i nomi in minuscolo. }
     Query, Form, Cookies, Headers: TPspPairs;
+    { il corpo della richiesta com'è arrivato (i campi di un modulo o di un corpo JSON sono già in Form) }
+    Body: string;
     constructor Create;
     function Header(const Name: string): string;
   public
@@ -1270,6 +1272,7 @@ type
     procedure Emit(const Text: string); override;
     function CsrfToken: string; override;
     function CheckCsrf(const Value: string): Boolean; override;
+    function RequestBody: string; override;
     function FlashGet(const Name: string): string; override;
     procedure FlashSet(const Name, Value: string); override;
     function HasView: Boolean; override;
@@ -1441,6 +1444,11 @@ end;
 function TEngineBeanContext.CsrfToken: string;
 begin
   Result := NeedRun().CsrfToken();
+end;
+
+function TEngineBeanContext.RequestBody: string;
+begin
+  Result := NeedRun().Request.Body;
 end;
 
 function TEngineBeanContext.CheckCsrf(const Value: string): Boolean;

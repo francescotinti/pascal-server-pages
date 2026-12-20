@@ -31,6 +31,8 @@
 127.0.0.1 POST 200 /modulo.psp
 127.0.0.1 POST 200 /modulo.psp
 127.0.0.1 POST 200 /modulo.psp
+127.0.0.1 POST 200 /modulo.psp
+127.0.0.1 POST 400 /modulo.psp
 127.0.0.1 GET 200 /cookie.psp
 127.0.0.1 GET 200 /cookie.psp
 127.0.0.1 GET 500 /cookie-rifiutato.psp "cookie-rifiutato.psp(1,4): errore di esecuzione

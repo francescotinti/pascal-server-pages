@@ -64,6 +64,8 @@ ok "Application sotto blocco: 300 visite insieme, nessuna persa" 'PRIMA=$(curl -
 ok "molte richieste insieme, file e pagine" 'seq 200 | xargs -P 20 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/stile.css" | sort | uniq -c | grep -q "200 200" && seq 300 | xargs -P 30 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$U/index.psp" | sort | uniq -c | grep -q "300 200"'
 ok "modulo inviato: campo, query e cookie arrivano alla pagina" 'curl -s -d "b=a%26b+%C3%A8" -b "c=biscotto" "$U/prove/vars.psp?a=q" | grep -q "^POST|/prove/vars.psp|a=q|.*|q|a&amp;b è|biscotto$"'
 ok "corpo oltre --max-request: 413, e il server continua" '[ "$(head -c 1200000 /dev/zero | tr "\\0" a | curl -s -o /dev/null -w "%{http_code}" -H "Expect:" --data-binary @- "$U/prove/vars.psp")" = 413 ] && [ "$(stato index.psp)" = 200 ]'
+ok "corpo JSON: i campi arrivano alla pagina come quelli di un modulo" 'curl -s -H "Content-Type: application/json" -d "{\"b\": \"a&b è\", \"altro\": [1, 2]}" "$U/prove/vars.psp" | grep -q "^POST|/prove/vars.psp||.*||a&amp;b è|$"'
+ok "corpo JSON che non si legge: 400 col motivo, e il server continua" '[ "$(curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -d "{\"b\": " "$U/prove/vars.psp")" = 400 ] && curl -s -H "Content-Type: application/json" -d "[1]" "$U/prove/vars.psp" | grep -q "essere un oggetto" && [ "$(stato index.psp)" = 200 ]'
 
 # dati: il libro degli ospiti su SQLite
 M="$(mktemp -p "$DATI")"

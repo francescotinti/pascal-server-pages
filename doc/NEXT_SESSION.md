@@ -36,6 +36,24 @@ decidere: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in d
 `pspnumber` e `basedb.values`); se `pspdao` entra nella libreria. Con la stessa strada si può pubblicare il
 motore (`psp`) come libreria: oggi si installa in locale con `./build.sh install -m psp`.
 
+**In corso: REST, poi le migrazioni** (piano approvato dall'utente il 2026-12-20; una tappa, il suo commit, la
+CI verde, poi la successiva):
+
+- R1 **fatta**: corpo JSON → campi (`pspjsonbody.pas`), quindi argomenti delle azioni, oggetti
+  `TPspRequestData`, `Request.Form`; `RequestBody`; token anche in `X-CSRF-Token`. Da decidere con
+  l'utente: una lista di valori semplici oggi arriva come testo JSON (`["uno","due"]`), non come campo ripetuto.
+- R2: `Created(indirizzo)`, `NoContent`, `Conflict`, `Unprocessable(errori)` dal controller; errori 400, 404,
+  405, 500 in JSON quando il cliente chiede JSON (anche il 400 del corpo che non si legge, oggi HTML).
+- R3: `PspJsonOf` per liste e oggetti dentro oggetti; una convenzione per la paginazione.
+- R4: `<controller … api="true">` nel file del sito: niente cookie né token dei moduli, chiave o token
+  `Bearer` controllati da un intercettore del sito (**solo il meccanismo**: l'emissione va con
+  l'autenticazione nel motore, terzo lavoro); CORS con risposta a `OPTIONS`.
+- R5: `/api/prodotti` nella bottega (lista, scheda, crea, cambia, togli), in `context.xml`.
+- M1: migrazioni in **SQL puro**, file numerati in una cartella, tabella di ciò che è applicato, ogni file in
+  una transazione; **all'avvio** se non si dice altro, con un'opzione per spegnerle; un errore ferma il server.
+  Prima di disegnare leggere la pagina di openutils-dbmigrations (`FONTI.md`): l'utente vuole prenderne spunto.
+- M2: bottega e scheletro dalle tabelle create in `global.psp` alle migrazioni; un comando che dice lo stato.
+
 Il resto, da confermare con l'utente, in ordine:
 
 00. **Il file del sito** (`--context=FILE`, XML; `doc/OGGETTI.md`, «Il file del sito»): fatto, e bottega e

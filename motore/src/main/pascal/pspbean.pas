@@ -45,6 +45,7 @@ type
     procedure Emit(const Text: string); virtual; abstract;
     function CsrfToken: string; virtual; abstract;
     function CheckCsrf(const Value: string): Boolean; virtual; abstract;
+    function RequestBody: string; virtual; abstract;
     function FlashGet(const Name: string): string; virtual; abstract;
     procedure FlashSet(const Name, Value: string); virtual; abstract;
     function HasView: Boolean; virtual; abstract;
@@ -173,6 +174,10 @@ type
     function IsPost: Boolean;
     function CsrfToken: string;
     function CsrfValid: Boolean;
+    { Il corpo della richiesta com'è arrivato. Di solito non serve: i campi di un modulo e quelli
+      di un corpo JSON (Content-Type: application/json) si leggono con Form e arrivano negli
+      argomenti delle azioni; un oggetto o una lista dentro il JSON arrivano come testo JSON. }
+    function RequestBody: string;
     { GET (o HEAD) oppure POST: si riscrive quella che serve; l'altra risponde 405. Post viene
       chiamata solo se il modulo porta il token giusto (altrimenti 403), a meno che
       PostNeedsToken non dica di no. }
@@ -708,9 +713,21 @@ begin
   Result := NeedContext().CsrfToken();
 end;
 
+{ Il token sta nel campo «token» (di un modulo o del corpo JSON) oppure, per chi chiama da uno
+  script senza toccare il corpo, nell'intestazione X-CSRF-Token. }
 function TPspController.CsrfValid: Boolean;
+var
+  Offered: string;
 begin
-  Result := NeedContext().CheckCsrf(NeedContext().Form('token'));
+  Offered := NeedContext().Form('token');
+  if Offered = '' then
+    Offered := NeedContext().ServerVariable('HTTP_X_CSRF_TOKEN');
+  Result := NeedContext().CheckCsrf(Offered);
+end;
+
+function TPspController.RequestBody: string;
+begin
+  Result := NeedContext().RequestBody();
 end;
 
 procedure TPspController.MethodNotAllowed;

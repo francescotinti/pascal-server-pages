@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspcontext, pspstdbeans, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspcontext, pspstdbeans, testbeans,
   testbeansgen, testcontrollers, testactionsgen, pspbeangen;
 
 type
@@ -52,6 +52,7 @@ type
     procedure ErrorsAndNotFoundInOnePlace;
     procedure TheActionBindingIsCurrent;
     procedure TheSiteFileFillsControllers;
+    procedure JsonBodiesFillActions;
     procedure TheSiteFileIsChecked;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
@@ -103,20 +104,58 @@ begin
 end;
 
 { Come fa il server: il controller dell'indirizzo, i suoi parametri fra quelli della richiesta. }
+{ Un corpo JSON riempie gli argomenti di un'azione e i suoi oggetti come i campi di un modulo,
+  con qualunque metodo; il token dei moduli sta nel corpo. }
+procedure TControllerTests.JsonBodiesFillActions;
+var
+  Token, Problem, Body, Prefix: string;
+  Fields: TPspPairs;
+begin
+  Token := Get('/ctl/token', '');
+  { testo, intero, Boolean, reale; ciò che manca resta com'era; l'indirizzo vince sul corpo }
+  AssertEquals('7|Ada "la prima"|3|si|2.5|ospite',
+    Ask('PUT', '/registra/7', '', '{"nome": "Ada \"la prima\"", "quanti": 3, "attivo": true, "prezzo": 2.5, "id": 99, "token": "' + Token + '"}'));
+  AssertEquals('8|Zoë|1|no|0|ospite', Ask('PATCH', '/registra/8', '', '{"nome": "Zo\u00eb", "attivo": false, "prezzo": null, "token": "' + Token + '"}'));
+  { senza token: come un modulo }
+  AssertEquals('Modulo scaduto o non valido: torna indietro e ricarica la pagina.', Ask('PUT', '/registra/7', '', '{"nome": "Ada"}'));
+  { un valore che non ha la forma del tipo: 400, come per un modulo }
+  AssertEquals('Richiesta non valida: il parametro «Quanti» non è un numero intero.', Ask('PUT', '/registra/7', '', '{"quanti": "tre", "token": "' + Token + '"}'));
+  AssertEquals(400, FResponse.StatusCode);
+  { una lista o un oggetto dentro arrivano come testo JSON compatto; il corpo intero si può leggere }
+  Body := '{"righe": [1, {"a": "b c"}], "nome": "Ada", "token": "' + Token + '"}';
+  AssertEquals('[1,{"a":"b c"}]|Ada|' + IntToStr(Length(Body)), Ask('POST', '/corpo', '', Body));
+  { il corpo dev'essere un oggetto, e JSON valido }
+  Fields := TPspPairs.Create();
+  AssertTrue(not PspJsonFields('[1, 2]', Fields, Problem));
+  AssertEquals('il corpo JSON dev''essere un oggetto: { "nome": valore, … }', Problem);
+  AssertTrue(not PspJsonFields('{"a": }', Fields, Problem));
+  Prefix := 'il corpo non è JSON valido (';
+  AssertEquals(Prefix, Copy(Problem, 0, Length(Prefix)));
+  AssertEquals(0, Fields.Names.Count);
+  AssertTrue(PspIsJsonType('application/json; charset=utf-8') and PspIsJsonType('Application/Problem+JSON')
+    and not PspIsJsonType('text/plain') and not PspIsJsonType('application/jsonx'));
+end;
+
 function TControllerTests.Ask(const Method, Path, Query, Form: string): string;
 var
   Request: TPspPageRequest;
   Params: TPspPairs;
   Controller: TPspControllerEntry;
   Index, Semicolon, Equals: Int;
-  Line, Allowed: string;
+  Line, Allowed, Problem: string;
 begin
+  Problem := '';
   Request := TPspPageRequest.Create();
   Request.Method := Method;
   Request.Path := Path;
   Request.QueryString := Query;
   PspParsePairs(Query, Request.Query);
-  PspParsePairs(Form, Request.Form);
+  { come fa il server: un corpo JSON diventa campi, come quelli di un modulo }
+  Request.Body := Form;
+  if StartsStr('{', Form) then
+    AssertTrue(Problem, PspJsonFields(Form, Request.Form, Problem))
+  else
+    PspParsePairs(Form, Request.Form);
   for Index := 0 to FCookies.Names.Count - 1 do
     Request.Cookies.Add(FCookies.Names[Index], FCookies.Values[Index]);
   if FUpload <> nil then
