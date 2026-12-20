@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Statistiche di memoria di SQLite spente
+
+Tappa approvata dall'utente dopo le misure sulle pagine sotto carico: i thread facevano la coda nel mutex con
+cui SQLite conta la memoria che usa (`sqlite3Malloc`, `sqlite3_free`).
+
+- **Che cosa**: nella libreria `basedb` (`basedb.sqlite.pas`, commit `a8d66e0`)
+  `sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 0)`, nella sezione `initialization` dell'unità (un thread solo) e,
+  per sicurezza, prima della prima connessione. `sqlite3_config` è una funzione C con argomenti variabili:
+  in Blaise si dichiara con `cdecl; varargs;`. Se il programma ha già avviato SQLite la chiamata è rifiutata
+  e non cambia nulla.
+- **Misura** (pagina iniziale della bottega, 8 685 byte, 50 clienti con connessioni tenute, due giri, lo
+  stesso programma prima e dopo; script `~/.cache/psp/misura-2kb/bottega/misura.sh`): con un thread 344 →
+  348 richieste al secondo, con 4 thread 1 162 → 1 222, con 24 thread 1 032 → 1 679. La prova di ieri con una
+  libreria precaricata dava 1 795: stesso ordine.
+- **Prova che è spento**: `SqliteMemoryUsed` (nuova, nella libreria) dà 0 con una connessione aperta e una
+  tabella riempita; tolta la chiamata, lo stesso test trova 155 040 byte e fallisce. I test della libreria sono 28.
+- **Che cosa si perde**: `sqlite3_memory_used` e il tetto morbido di memoria di SQLite; il motore non li usava.
+
 ## 2026-12-20 — Interfacce nelle pagine
 
 Chiesto dall'utente, che provando una pagina con classi sue (`contatto.psp`) ha chiesto se si potevano

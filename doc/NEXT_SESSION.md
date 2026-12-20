@@ -74,8 +74,8 @@ Il resto, da confermare con l'utente, in ordine:
    richieste letto da un lettore nostro (`POST` di 20 KB quattro volte più veloce). Fatto anche il rifiuto che il cliente non
    riusciva a leggere (431, 413: ora si chiude dopo aver buttato ciò che arriva). Misurato il 2026-12-20 che cosa frena le
    pagine sotto carico (`HISTORY.md`): la soglia dei 2 KB pesa poco (2-4%). **Da decidere**, in ordine di
-   guadagno: (a) spegnere le statistiche di memoria di SQLite all'avvio (`sqlite3_config`, in `basedb`): la
-   pagina iniziale della bottega da 1 040 a 1 795 al secondo con 24 thread, misurato da fuori; (b) il
+   guadagno (le statistiche di memoria di SQLite sono spente dal 2026-12-20, in `basedb`: pagina iniziale
+   della bottega da 1 030 a 1 680 al secondo con 24 thread): (b) il
    conteggio dei riferimenti fra thread (albero compilato e testi condivisi): è il freno maggiore, ed è di
    Blaise più che nostro; (c) `FindClass` che mette in minuscolo a ogni ricerca, la `fstatat64` a richiesta
    senza `--dev`; (d) una segnalazione all'autore di Blaise (cache dei blocchi grandi, `BytesToString`,

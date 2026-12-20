@@ -750,7 +750,12 @@ the list is new, and has not been reported. The rules for those who write code a
 - **Reference counting across threads** (not reported): under load the pages spend their time in
   `_AtomicAddInt32` and `_AtomicSubInt32` (texts and objects shared between requests, starting with the
   compiled tree) and, for objects, in the lock of `_WeakZeroSlots`. A 30 KB page does 1,345 requests per
-  second with one thread and 5,990 with 24; the bottega home page 337 with one and 1,040 with 24.
+  second with one thread and 5,990 with 24; the bottega home page 345 with one and 1,680 with 24.
+- **SQLite memory statistics: off**, switched off by the `basedb` library when the program starts
+  (`sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 0)`). With them on, every block SQLite takes or releases goes through
+  one mutex, and that is where the threads were queuing: the bottega home page with 24 threads went
+  from 1,030 to 1,680 requests per second (with 4 from 1,160 to 1,220, with one the same). `sqlite3_memory_used`
+  answers 0 and a soft memory limit has no effect: the engine does not use them.
 - Inside a Blaise program `/proc/self/status` reads as empty: memory is measured from outside
   (`/usr/bin/time -f %M`, or `/proc/PID/status` with the program's PID). Blaise objects do not go through
   `malloc`: a preloaded tracer sees only the C libraries.

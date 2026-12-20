@@ -65,7 +65,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - Libreria `basedb` (driver SQLite, PostgreSQL, MySQL): commit fissato in `toolchain.version`, clonata in
   `~/.cache/psp/basedb`; per lavorarci `BASEDB_SRC=~/IdeaProjects/basedb` davanti ai comandi di build; tutta in
   inglese; suo `build.sh` con `PASBUILD`, `BLAISE` e `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8`:
-  attesi 27 test (`PASBUILD=~/.cache/psp/pasbuild/bin/pasbuild`,
+  attesi 28 test (`PASBUILD=~/.cache/psp/pasbuild/bin/pasbuild`,
   `BLAISE=~/.cache/psp/blaise/src/compiler/target/blaise`). Un messaggio nuovo della libreria che una pagina può vedere va in `PspDbText` (`pspdb.pas`),
   altrimenti esce in inglese.
 
