@@ -13,7 +13,7 @@ DIR="$HOME/.cache/psp/bottega/prova-$$"
 U="http://127.0.0.1:$PORTA"
 mkdir -p "$DIR/posta" "$DIR/caricati"
 # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
-BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev &
+BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev &
 SERVER=$!
 trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
@@ -50,7 +50,7 @@ ok "404 centrale: pagina del sito con la testata, anche tre livelli sotto e con 
 ok "405 centrale: la pagina del sito con la testata, stato e Allow restano" 'R="$(curl -s -D "$DIR/testate" -X POST "$U/prodotto/1")"; echo "$R" | grep -q "Richiesta non ammessa" && echo "$R" | grep -q "stile.css" && grep -q "^HTTP/1.1 405" "$DIR/testate" && grep -qi "^Allow: GET, HEAD" "$DIR/testate"'
 # una vista rotta, su un server senza --dev (con --dev si vede il dettaglio): le viste copiate, il listino guastato
 cp -r "$HERE/views" "$DIR/viste"; echo '<% Response.Write(NomeCheNonEsiste); %>' > "$DIR/viste/listino.psp"
-"$BOTTEGA" --root="$HERE/www" --views="$DIR/viste" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --uploads="$DIR/caricati" --quiet > "$DIR/guasto.txt" 2>&1 &
+"$BOTTEGA" --root="$HERE/www" --views="$DIR/viste" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --uploads="$DIR/caricati" --quiet > "$DIR/guasto.txt" 2>&1 &
 GUASTO=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$((PORTA + 1))/stile.css" && break; sleep 0.5; done
 R="$(curl -s -w '%{http_code}' "http://127.0.0.1:$((PORTA + 1))/listino")"
@@ -287,12 +287,13 @@ ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
 if parte riavvii; then
 # --- parola dimenticata: un riavvio con BOTTEGA_ADMIN_RESET=1 ripristina l'amministratore, sulla stessa base
 riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; local PUBBLICO=""; for c in "$@"; do case "$c" in PUBBLICO=*) PUBBLICO="${c#PUBBLICO=}";; esac; done
-  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
+  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
   SERVER=$!
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done; rm -f "$J"; nuovotoken admin/entra; }
 # un ambiente sbagliato ferma l'avvio: una riga sola che dice perché, esito 2, e la parola non compare
-rifiuto() { env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --port="$((PORTA + 1))" --db=bottega="$DIR/altra.sqlite" --quiet > "$DIR/rifiuto.txt" 2>&1; echo $?; }
+rifiuto() { env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/altra.sqlite" --quiet > "$DIR/rifiuto.txt" 2>&1; echo $?; }
 ok "avvio: il ripristino senza nome e parola è rifiutato con una riga sola" '[ "$(rifiuto BOTTEGA_ADMIN_RESET=1)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "bottega: BOTTEGA_ADMIN_RESET: servono anche BOTTEGA_ADMIN e BOTTEGA_ADMIN_PASSWORD" ]'
+ok "avvio: senza il file del sito il programma non parte, e dice che cosa manca" '"$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --port="$((PORTA + 1))" --db=bottega="$DIR/altra.sqlite" --quiet 2>&1 | grep -q "^bottega: manca --context=FILE"'
 ok "avvio: una parola troppo corta è rifiutata, e non è scritta nel messaggio" '[ "$(rifiuto BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=cortina)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "bottega: BOTTEGA_ADMIN_PASSWORD: almeno 10 caratteri" ]'
 # intanto, due file lasciati da quando ogni prodotto aveva una foto sola: si convertono alla prima apertura dell'elenco
 cp "$IMMAGINI/girata.jpg" "$DIR/caricati/originale-prodotto-3.jpg"; cp "$IMMAGINI/dritta.jpg" "$DIR/caricati/prodotto-3-mini.jpg"

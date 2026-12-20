@@ -1,4 +1,4 @@
-{ Le categorie nell'area riservata: una classe, un'azione per indirizzo e metodo (siteconfig.pas).
+{ Le categorie nell'area riservata: una classe, un'azione per indirizzo e metodo (context.xml).
   GET /admin/categorie: l'elenco, nell'ordine del menu, col modulo per crearne una (Elenco); POST
   crea o sposta (CreaOSposta). GET /admin/categorie/(id): il modulo di una categoria (Scheda);
   POST la salva o la toglie (SalvaOTogli). }
@@ -49,10 +49,10 @@ var
   Indice: Int;
 begin
   Dati := TPspForm(Bean('Modulo'));
-  Categorie().Carica(Sito());
+  Categorie.Carica(Sito());
   { quanti prodotti ha ognuna: una categoria piena non si toglie }
   for Indice := 0 to Sito().Categorie - 1 do
-    Dati.SetValue('prodotti-' + IntToStr(Sito().Categoria(Indice).Id), IntToStr(Prodotti().DellaCategoria(Sito().Categoria(Indice).Id)));
+    Dati.SetValue('prodotti-' + IntToStr(Sito().Categoria(Indice).Id), IntToStr(Prodotti.DellaCategoria(Sito().Categoria(Indice).Id)));
   Mostra('Categorie', 'admin/categorie');
 end;
 
@@ -68,12 +68,12 @@ begin
   Dati := TPspForm(Bean('Modulo'));
   if (Azione = 'su') or (Azione = 'giu') then
   begin
-    if Categorie().Sposta(Id, Azione = 'su') then
+    if Categorie.Sposta(Id, Azione = 'su') then
       Registra('categoria.spostata', IntToStr(Id), Azione);
     Redirect('/admin/categorie');
     Exit;
   end;
-  if Controlla(Dati) and (Categorie().Crea(Dati.Value('nome'), Dati.Value('slug'), Dati.Value('descrizione')) = 0) then
+  if Controlla(Dati) and (Categorie.Crea(Dati.Value('nome'), Dati.Value('slug'), Dati.Value('descrizione')) = 0) then
     Dati.Reject('slug', SLUG_DOPPIO);
   if not Dati.Valid() then
   begin
@@ -92,7 +92,7 @@ var
 begin
   Dati := TPspForm(Bean('Modulo'));
   Categoria := TCategoria.Create();
-  if not Categorie().Trova(Id, Categoria) then
+  if not Categorie.Trova(Id, Categoria) then
   begin
     NonTrovata();
     Exit;
@@ -101,7 +101,7 @@ begin
   Dati.SetValue('nome', Categoria.Nome);
   Dati.SetValue('slug', Categoria.Slug);
   Dati.SetValue('descrizione', Categoria.Descrizione);
-  Dati.SetValue('prodotti', IntToStr(Prodotti().DellaCategoria(Categoria.Id)));
+  Dati.SetValue('prodotti', IntToStr(Prodotti.DellaCategoria(Categoria.Id)));
   Mostra('Categoria ' + Categoria.Nome, 'admin/categoria');
 end;
 
@@ -113,14 +113,14 @@ var
 begin
   Dati := TPspForm(Bean('Modulo'));
   Categoria := TCategoria.Create();
-  if not Categorie().Trova(Id, Categoria) then
+  if not Categorie.Trova(Id, Categoria) then
   begin
     NonTrovata();
     Exit;
   end;
   if Azione = 'togli' then
   begin
-    if Categorie().Togli(Categoria.Id) then
+    if Categorie.Togli(Categoria.Id) then
     begin
       Registra('categoria.tolta', Categoria.Nome, '');
       Flash('avviso', 'Categoria «' + Categoria.Nome + '» tolta.');
@@ -134,18 +134,18 @@ begin
     Exit;
   end;
   SlugDiPrima := Categoria.Slug;
-  if Controlla(Dati) and not Categorie().Aggiorna(Categoria.Id, Dati.Value('nome'), Dati.Value('slug'), Dati.Value('descrizione')) then
+  if Controlla(Dati) and not Categorie.Aggiorna(Categoria.Id, Dati.Value('nome'), Dati.Value('slug'), Dati.Value('descrizione')) then
     Dati.Reject('slug', SLUG_DOPPIO);
   if not Dati.Valid() then
   begin
     Dati.SetValue('id', IntToStr(Categoria.Id));
-    Dati.SetValue('prodotti', IntToStr(Prodotti().DellaCategoria(Categoria.Id)));
+    Dati.SetValue('prodotti', IntToStr(Prodotti.DellaCategoria(Categoria.Id)));
     Mostra('Categoria ' + Categoria.Nome, 'admin/categoria');
     Exit;
   end;
   if Dati.Value('slug') <> SlugDiPrima then
     { gli indirizzi ufficiali dei suoi prodotti cominciano con lo slug: quelli vecchi rimandano ai nuovi }
-    Prodotti().RiscriviIndirizzi(Categoria.Id);
+    Prodotti.RiscriviIndirizzi(Categoria.Id);
   if Dati.Value('slug') <> SlugDiPrima then
     Registra('categoria.modificata', Dati.Value('nome'), 'indirizzo da ' + SlugDiPrima + ' a ' + Dati.Value('slug'))
   else

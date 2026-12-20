@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Il file del sito: quali oggetti vedono le viste, quali DAO esistono e chi li riceve, quale
+     controller risponde a quale indirizzo. È l'unico posto dove i pezzi si conoscono fra loro
+     (l'applicationContext.xml di Spring); il programma lo legge all'avvio (opzione context) e un
+     nome sbagliato ferma l'avvio dicendo quale. Le classi sono quelle compilate nel programma.
+
+     default-autowire="byType": ogni proprietà published di un controller, di un intercettore o
+     della classe degli errori riceve l'unico oggetto dichiarato qui sotto che ha il suo tipo. -->
+<beans default-autowire="byType">
+
+  <!-- ===== Ciò che vedono le viste ===== -->
+  <!-- Le classi che altri oggetti restituiscono, prima di chi le nomina. -->
+  <class name="TProdotto"/>
+  <class name="TCategoria"/>
+  <class name="TRiga"/>
+  <class name="TElenco"/>
+  <!-- Il nome è quello con cui le viste trovano l'oggetto. -->
+  <object name="Sito" class="TSito"/>
+  <object name="Home" class="THome"/>
+  <object name="Elenco" class="TElenco"/>
+  <object name="Scheda" class="TScheda"/>
+  <object name="Carrello" class="TCarrello"/>
+  <!-- il modulo e la tabella sono quelli del motore: pspform, psptable -->
+  <object name="Modulo" class="TPspForm"/>
+  <object name="Tabella" class="TPspTable"/>
+  <object name="Paesi" class="TOpzioni"/>
+  <object name="Tariffe" class="TOpzioni"/>
+  <object name="Pagamenti" class="TOpzioni"/>
+  <object name="Ordine" class="TOrdine"/>
+  <!-- chi è entrato nell'area riservata (lo riempie la guardia) e i ruoli fra cui scegliere -->
+  <object name="Utente" class="TUtente"/>
+  <object name="Ruoli" class="TOpzioni"/>
+
+  <!-- ===== I DAO: uno per richiesta, sulla base di dati di quella richiesta ===== -->
+  <bean id="categorie" class="TCategoriaDao"/>
+  <bean id="prodotti" class="TProdottoDao"/>
+  <bean id="carrelli" class="TCarrelloDao"/>
+  <bean id="spedizioni" class="TSpedizioneDao"/>
+  <bean id="ordini" class="TOrdineDao"/>
+  <bean id="fotografie" class="TFotoDao"/>
+  <bean id="registro" class="TRegistroDao"/>
+  <bean id="utenti" class="TUtenteDao"/>
+  <bean id="recuperi" class="TRecuperoDao"/>
+
+  <!-- ===== Chi li riceve ===== -->
+  <!-- I controller li ricevono da soli, per tipo (default-autowire). Qui lo stesso scritto a mano,
+       per la guardia dell'area riservata: proprietà per proprietà, con l'id dell'oggetto. -->
+  <bean class="TAdminGuard" autowire="no">
+    <property name="Utenti" ref="utenti"/>
+    <property name="Registro" ref="registro"/>
+  </bean>
+
+  <!-- ===== Attorno ai controller ===== -->
+  <!-- attorno a ogni controller: prepara la testata per la vista scelta -->
+  <interceptor class="TTestataInterceptor"/>
+  <!-- errori dei controller e indirizzi che non ci sono, per tutto il sito, in una classe sola -->
+  <error-handler class="TGestoreErrori"/>
+  <!-- solo sotto /admin: chi non è entrato va alla pagina d'accesso; il ruolo lo guarda poi
+       TAdminController, da cui derivano i controller di quell'area -->
+  <interceptor path="/admin" class="TAdminGuard"/>
+
+  <!-- ===== Gli indirizzi =====
+       L'ordine conta: fra i modelli vince il primo, e /{cat}/{slug} prende ogni indirizzo di due
+       pezzi rimasto. I file veri di www/ (stile.css, bottega.js) hanno comunque la precedenza.
+       <controller>: una classe per indirizzo (Get, Post). <action>: più azioni in una classe,
+       cioè metodo, indirizzo, classe e un suo metodo published. -->
+  <controller path="/" class="THomeController"/>
+  <controller path="/categoria/{c}" class="TCategoriaController"/>
+  <action method="GET" path="/prodotto/{id}" class="TProdottoController" action="PerNumero"/>
+  <controller path="/carrello" class="TCarrelloController"/>
+  <controller path="/api/carrello" class="TCarrelloApiController"/>
+  <controller path="/listino" class="TListinoController"/>
+  <controller path="/checkout" class="TCheckoutController"/>
+  <controller path="/conferma" class="TConfermaController"/>
+  <controller path="/grazie/{codice}" class="TGrazieController"/>
+  <controller path="/foto/{id}/{n}" class="TFotoController"/>
+  <controller path="/foto/{id}/{n}/{taglia}" class="TFotoController"/>
+  <controller path="/sitemap.xml" class="TSitemapController"/>
+  <controller path="/robots.txt" class="TRobotsController"/>
+
+  <controller path="/admin/entra" class="TAdminEntraController"/>
+  <controller path="/admin/esci" class="TAdminEsciController"/>
+  <controller path="/admin/recupera" class="TAdminRecuperaController"/>
+  <controller path="/admin/reimposta/{token}" class="TAdminReimpostaController"/>
+  <action method="GET" path="/admin/ordini" class="TAdminOrdiniController" action="Elenco"/>
+  <action method="GET" path="/admin/ordini/{codice}" class="TAdminOrdiniController" action="Scheda"/>
+  <action method="POST" path="/admin/ordini/{codice}" class="TAdminOrdiniController" action="CambiaStato"/>
+  <action method="GET" path="/admin/prodotti" class="TAdminProdottiController" action="Elenco"/>
+  <action method="POST" path="/admin/prodotti" class="TAdminProdottiController" action="Rigenera"/>
+  <!-- «nuovo» prima di {id}: fra i modelli vince il primo registrato che corrisponde -->
+  <action method="GET" path="/admin/prodotti/nuovo" class="TAdminProdottiController" action="Nuovo"/>
+  <action method="POST" path="/admin/prodotti/nuovo" class="TAdminProdottiController" action="Crea"/>
+  <action method="GET" path="/admin/prodotti/{id}" class="TAdminProdottiController" action="Scheda"/>
+  <action method="POST" path="/admin/prodotti/{id}" class="TAdminProdottiController" action="Cambia"/>
+  <action method="GET" path="/admin/categorie" class="TAdminCategorieController" action="Elenco"/>
+  <action method="POST" path="/admin/categorie" class="TAdminCategorieController" action="CreaOSposta"/>
+  <action method="GET" path="/admin/categorie/{id}" class="TAdminCategorieController" action="Scheda"/>
+  <action method="POST" path="/admin/categorie/{id}" class="TAdminCategorieController" action="SalvaOTogli"/>
+  <controller path="/admin/registro" class="TAdminRegistroController"/>
+  <action method="GET" path="/admin/utenti" class="TAdminUtentiController" action="Elenco"/>
+  <action method="GET" path="/admin/utenti/nuovo" class="TAdminUtentiController" action="Nuovo"/>
+  <action method="POST" path="/admin/utenti/nuovo" class="TAdminUtentiController" action="Crea"/>
+  <action method="GET" path="/admin/utenti/{id}" class="TAdminUtentiController" action="Scheda"/>
+  <action method="POST" path="/admin/utenti/{id}" class="TAdminUtentiController" action="Modifica"/>
+  <action method="GET" path="/admin/profilo" class="TAdminProfiloController" action="Vedi"/>
+  <action method="POST" path="/admin/profilo" class="TAdminProfiloController" action="Cambia"/>
+
+  <action method="GET" path="/{cat}/{slug}" class="TProdottoController" action="PerIndirizzo"/>
+</beans>

@@ -21,7 +21,7 @@ uses
 
 procedure TCarrelloController.Get;
 begin
-  Carrelli().Carica(TCarrello(Bean('Carrello')), TestoCarrello());
+  Carrelli.Carica(TCarrello(Bean('Carrello')), TestoCarrello());
   Mostra('Carrello', 'carrello');
 end;
 

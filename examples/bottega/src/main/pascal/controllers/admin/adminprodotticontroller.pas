@@ -1,4 +1,4 @@
-{ I prodotti nell'area riservata: una classe, un'azione per indirizzo e metodo (siteconfig.pas).
+{ I prodotti nell'area riservata: una classe, un'azione per indirizzo e metodo (context.xml).
   GET /admin/prodotti: l'elenco, anche di ciò che è fuori vendita (Elenco); POST rifà le misure di
   tutte le foto (Rigenera). GET /admin/prodotti/nuovo: il modulo vuoto (Nuovo); POST lo crea (Crea).
   GET /admin/prodotti/(id): il modulo di un prodotto (Scheda); POST lo salva oppure (campo azione)
@@ -79,12 +79,12 @@ begin
   if not PrendiRicercaFotoVecchie() then
     Exit;
   Inizio := InstantNow().ToUnixMillis();
-  Ultimo := Prodotti().UltimoId();
+  Ultimo := Prodotti.UltimoId();
   for ProdottoId := 1 to Ultimo do
     for Indice := 0 to High(ESTENSIONI_FOTO) do
     begin
       Vecchio := NomeOriginaleVecchio(ProdottoId, ESTENSIONI_FOTO[Indice]);
-      if not UploadExists(Vecchio) or Fotografie().UsaOriginale(Vecchio) then
+      if not UploadExists(Vecchio) or Fotografie.UsaOriginale(Vecchio) then
         Continue;
       if InstantNow().ToUnixMillis() - Inizio > TEMPO_MS then
       begin
@@ -93,13 +93,13 @@ begin
         Exit;
       end;
       { l'originale resta col suo nome; le misure si rifanno con i nomi nuovi }
-      FotoId := Fotografie().Aggiungi(ProdottoId);
-      Fotografie().ImpostaOriginale(FotoId, Vecchio);
+      FotoId := Fotografie.Aggiungi(ProdottoId);
+      Fotografie.ImpostaOriginale(FotoId, Vecchio);
       if RifaiFoto(FotoId) then
         for Taglia := 0 to High(TAGLIE_FOTO) do
           DeleteUpload(NomeFotoVecchia(ProdottoId, TAGLIE_FOTO[Taglia]))
       else
-        Fotografie().Togli(FotoId);
+        Fotografie.Togli(FotoId);
     end;
 end;
 
@@ -120,9 +120,9 @@ begin
   Tabella.AddColumn('stato', 'Nel negozio', False);
   Tabella.AddColumn('azioni', '', False);
   Tabella.ReadRequest('nome');
-  Tabella.Total := Prodotti().Quanti(True);
+  Tabella.Total := Prodotti.Quanti(True);
   Trovati := TElenco(Bean('Elenco'));
-  Prodotti().Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Trovati, True);
+  Prodotti.Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Trovati, True);
   for Indice := 0 to Trovati.Conta - 1 do
   begin
     Prodotto := Trovati.Voce(Indice);
@@ -158,7 +158,7 @@ begin
     Exit;
   end;
   Inizio := InstantNow().ToUnixMillis();
-  Ultima := Fotografie().UltimoId();
+  Ultima := Fotografie.UltimoId();
   Rifatte := 0;
   NonLette := 0;
   FotoId := Da;
@@ -166,7 +166,7 @@ begin
     FotoId := 1;
   while (FotoId <= Ultima) and (InstantNow().ToUnixMillis() - Inizio < TEMPO_MS) do
   begin
-    if Fotografie().Originale(FotoId) <> '' then
+    if Fotografie.Originale(FotoId) <> '' then
     begin
       if RifaiFoto(FotoId) then
         Rifatte := Rifatte + 1
@@ -195,7 +195,7 @@ end;
 
 function TAdminProdottiController.Carica(Id: Int): TProdotto;
 begin
-  Result := Prodotti().PerAmministrazione(Id);
+  Result := Prodotti.PerAmministrazione(Id);
   if Result = nil then
     NonTrovata()
   else
@@ -210,10 +210,10 @@ var
   Originale: string;
 begin
   Scheda := TScheda(Bean('Scheda'));
-  Scheda.QuanteFoto := Fotografie().Quante(Prodotto.Id);
+  Scheda.QuanteFoto := Fotografie.Quante(Prodotto.Id);
   for Posizione := 1 to Scheda.QuanteFoto do
   begin
-    Originale := Fotografie().Originale(Fotografie().AllaPosizione(Prodotto.Id, Posizione));
+    Originale := Fotografie.Originale(Fotografie.AllaPosizione(Prodotto.Id, Posizione));
     if (Originale <> '') and UploadExists(Originale) then
       Modulo().SetValue('originale-' + IntToStr(Posizione), IntToStr(UploadImageWidth(Originale)) + ' × ' + IntToStr(UploadImageHeight(Originale)) + ' punti');
   end;
@@ -312,7 +312,7 @@ begin
   if Length(Campi.Value('categoria')) <= 9 then
     CategoriaId := Numero(Campi.Value('categoria'), 0);
   Categoria := TCategoria.Create();
-  if not Categorie().Trova(CategoriaId, Categoria) then
+  if not Categorie.Trova(CategoriaId, Categoria) then
     Campi.Reject('categoria', 'Scegli una categoria.');
   Result := Campi.Valid();
 end;
@@ -326,7 +326,7 @@ begin
     MostraModulo(nil);
     Exit;
   end;
-  Id := Prodotti().Crea(Modulo().Value('nome'), Modulo().Value('descrizione'), PspUrlSlug(Modulo().Value('nome')),
+  Id := Prodotti.Crea(Modulo().Value('nome'), Modulo().Value('descrizione'), PspUrlSlug(Modulo().Value('nome')),
     LowerCase(Modulo().Value('colore')), CategoriaId, Centesimi, Giacenza, PesoG);
   Registra('prodotto.creato', Modulo().Value('nome'), 'numero ' + IntToStr(Id));
   Flash('avviso', 'Prodotto creato, ancora fuori vendita: aggiungi le foto, poi mettilo in vendita.');
@@ -342,7 +342,7 @@ begin
     MostraModulo(Prodotto);
     Exit;
   end;
-  Prodotti().Aggiorna(Prodotto.Id, Modulo().Value('nome'), Modulo().Value('descrizione'), LowerCase(Modulo().Value('colore')),
+  Prodotti.Aggiorna(Prodotto.Id, Modulo().Value('nome'), Modulo().Value('descrizione'), LowerCase(Modulo().Value('colore')),
     CategoriaId, Centesimi, Giacenza, PesoG, Modulo().Value('in_vendita') = '1');
   if Prodotto.InVendita and (Modulo().Value('in_vendita') <> '1') then
   begin
@@ -372,7 +372,7 @@ begin
   if FileCount() = 1 then
     { il tipo vero, dai primi byte del file: quello dichiarato dal browser non conta }
     Tipo := FileKind(1);
-  if Fotografie().Quante(Prodotto.Id) >= FOTO_MASSIME then
+  if Fotografie.Quante(Prodotto.Id) >= FOTO_MASSIME then
     Flash('avviso', 'Un prodotto ha al massimo ' + IntToStr(FOTO_MASSIME) + ' foto: togline una.')
   else if EstensioneFoto(Tipo) = '' then
     Flash('avviso', 'Scegli una foto JPEG, PNG o WebP.')
@@ -391,8 +391,8 @@ begin
       { l'originale si tiene, ma nessun indirizzo lo serve (ha ancora i dati della fotocamera);
         al negozio vanno le tre misure rifatte da lì, riscritte come JPEG: lo stesso percorso
         di «Rifai le misure» }
-      FotoId := Fotografie().Aggiungi(Prodotto.Id);
-      Fotografie().ImpostaOriginale(FotoId, NomeOriginale(FotoId, EstensioneFoto(Tipo)));
+      FotoId := Fotografie.Aggiungi(Prodotto.Id);
+      Fotografie.ImpostaOriginale(FotoId, NomeOriginale(FotoId, EstensioneFoto(Tipo)));
       Salvata := SaveFile(1, NomeOriginale(FotoId, EstensioneFoto(Tipo))) and RifaiFoto(FotoId);
       if not Salvata then
         TogliFoto(FotoId);
@@ -416,13 +416,13 @@ begin
   if Length(Form('posizione')) <= 2 then
     Posizione := Numero(Form('posizione'), 0);
   { la foto è quella che il prodotto dell'indirizzo ha in quella posizione: non si tocca altro }
-  FotoId := Fotografie().AllaPosizione(Prodotto.Id, Posizione);
+  FotoId := Fotografie.AllaPosizione(Prodotto.Id, Posizione);
   if Azione = 'rigenera' then
   begin
     Rifatte := 0;
-    Quante := Fotografie().Quante(Prodotto.Id);
+    Quante := Fotografie.Quante(Prodotto.Id);
     for Posizione := 1 to Quante do
-      if RifaiFoto(Fotografie().AllaPosizione(Prodotto.Id, Posizione)) then
+      if RifaiFoto(Fotografie.AllaPosizione(Prodotto.Id, Posizione)) then
         Rifatte := Rifatte + 1;
     Registra('foto.rifatte', Prodotto.Nome, IntToStr(Rifatte) + ' su ' + IntToStr(Quante));
     if (Quante > 0) and (Rifatte = Quante) then
@@ -436,12 +436,12 @@ begin
   begin
     TogliFoto(FotoId);
     Registra('foto.tolta', Prodotto.Nome, 'posizione ' + IntToStr(Posizione));
-    if Fotografie().Quante(Prodotto.Id) = 0 then
+    if Fotografie.Quante(Prodotto.Id) = 0 then
       Flash('avviso', 'Foto tolta: tornano quelle disegnate.')
     else
       Flash('avviso', 'Foto tolta.');
   end
-  else if Fotografie().Sposta(Prodotto.Id, Posizione, Azione = 'foto-su') then
+  else if Fotografie.Sposta(Prodotto.Id, Posizione, Azione = 'foto-su') then
   begin
     Registra('foto.spostata', Prodotto.Nome, 'dalla posizione ' + IntToStr(Posizione));
     Flash('avviso', 'Foto spostata.');

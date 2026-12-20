@@ -1,4 +1,4 @@
-{ La pagina di un prodotto: una classe, due azioni (siteconfig.pas).
+{ La pagina di un prodotto: una classe, due azioni (context.xml).
   GET /(cat)/(slug): l'indirizzo ufficiale (PerIndirizzo).
   GET /prodotto/(id o nome): rimanda per sempre a quello ufficiale (PerNumero). }
 unit prodottocontroller;
@@ -29,7 +29,7 @@ var
   Prodotto: TProdotto;
   Destinazione: string;
 begin
-  Prodotto := Prodotti().Trova(0, Slug, Cat);
+  Prodotto := Prodotti.Trova(0, Slug, Cat);
   if Prodotto <> nil then
   begin
     MostraScheda(Prodotto, Foto);
@@ -37,7 +37,7 @@ begin
   end;
   { la categoria nell'indirizzo non è più la sua (prodotto spostato, categoria rinominata):
     si rimanda all'indirizzo di adesso }
-  Prodotto := Prodotti().Trova(0, Slug, '');
+  Prodotto := Prodotti.Trova(0, Slug, '');
   if Prodotto = nil then
   begin
     NonTrovata();
@@ -55,9 +55,9 @@ var
 begin
   { Id è un testo: può essere il numero del prodotto o il suo nome }
   if (Id <> '') and (Length(Id) <= 9) and (Numero(Id, -1) > 0) then
-    Prodotto := Prodotti().Trova(Numero(Id, 0), '', '')
+    Prodotto := Prodotti.Trova(Numero(Id, 0), '', '')
   else
-    Prodotto := Prodotti().Trova(0, Id, '');
+    Prodotto := Prodotti.Trova(0, Id, '');
   if Prodotto = nil then
   begin
     NonTrovata();
@@ -81,8 +81,8 @@ var
 begin
   Scheda := TScheda(Bean('Scheda'));
   Scheda.Imposta(Prodotto);
-  Prodotti().Caratteristiche(Scheda);
-  Scheda.QuanteFoto := Fotografie().Quante(Prodotto.Id);
+  Prodotti.Caratteristiche(Scheda);
+  Scheda.QuanteFoto := Fotografie.Quante(Prodotto.Id);
   if Scheda.QuanteFoto = 0 then
     Scheda.QuanteFoto := 4;
   Scheda.Foto := Foto;

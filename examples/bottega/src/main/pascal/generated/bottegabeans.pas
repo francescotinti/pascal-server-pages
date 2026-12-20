@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, recuperodao, registrodao, spedizionedao, utentedao, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -2060,6 +2060,584 @@ begin
   end;
 end;
 
+function TBaseDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TBaseDao.Create(Session);
+end;
+
+procedure TBaseDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TBaseDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TBaseDao_Wiring.TypeName: string;
+begin
+  Result := 'TBaseDao';
+end;
+
+function TBaseDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TBaseDao_Wiring.Lineage: string;
+begin
+  Result := ' tbasedao tpspdao ';
+end;
+
+function TBaseDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TBaseDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TBaseDao_Create;
+end;
+
+function TBaseDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TBaseDao_Assign;
+end;
+
+function TBaseDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCarrelloDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCarrelloDao.Create(Session);
+end;
+
+procedure TCarrelloDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TCarrelloDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TCarrelloDao_Wiring.TypeName: string;
+begin
+  Result := 'TCarrelloDao';
+end;
+
+function TCarrelloDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TCarrelloDao_Wiring.Lineage: string;
+begin
+  Result := ' tcarrellodao tbasedao tpspdao ';
+end;
+
+function TCarrelloDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TCarrelloDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TCarrelloDao_Create;
+end;
+
+function TCarrelloDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TCarrelloDao_Assign;
+end;
+
+function TCarrelloDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCategoriaDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCategoriaDao.Create(Session);
+end;
+
+procedure TCategoriaDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TCategoriaDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TCategoriaDao_Wiring.TypeName: string;
+begin
+  Result := 'TCategoriaDao';
+end;
+
+function TCategoriaDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TCategoriaDao_Wiring.Lineage: string;
+begin
+  Result := ' tcategoriadao tbasedao tpspdao ';
+end;
+
+function TCategoriaDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TCategoriaDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TCategoriaDao_Create;
+end;
+
+function TCategoriaDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TCategoriaDao_Assign;
+end;
+
+function TCategoriaDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TFotoDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TFotoDao.Create(Session);
+end;
+
+procedure TFotoDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TFotoDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TFotoDao_Wiring.TypeName: string;
+begin
+  Result := 'TFotoDao';
+end;
+
+function TFotoDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TFotoDao_Wiring.Lineage: string;
+begin
+  Result := ' tfotodao tbasedao tpspdao ';
+end;
+
+function TFotoDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TFotoDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TFotoDao_Create;
+end;
+
+function TFotoDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TFotoDao_Assign;
+end;
+
+function TFotoDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TOrdineDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TOrdineDao.Create(Session);
+end;
+
+procedure TOrdineDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TOrdineDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TOrdineDao_Wiring.TypeName: string;
+begin
+  Result := 'TOrdineDao';
+end;
+
+function TOrdineDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TOrdineDao_Wiring.Lineage: string;
+begin
+  Result := ' tordinedao tbasedao tpspdao ';
+end;
+
+function TOrdineDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TOrdineDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TOrdineDao_Create;
+end;
+
+function TOrdineDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TOrdineDao_Assign;
+end;
+
+function TOrdineDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TProdottoDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TProdottoDao.Create(Session);
+end;
+
+procedure TProdottoDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TProdottoDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TProdottoDao_Wiring.TypeName: string;
+begin
+  Result := 'TProdottoDao';
+end;
+
+function TProdottoDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TProdottoDao_Wiring.Lineage: string;
+begin
+  Result := ' tprodottodao tbasedao tpspdao ';
+end;
+
+function TProdottoDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TProdottoDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TProdottoDao_Create;
+end;
+
+function TProdottoDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TProdottoDao_Assign;
+end;
+
+function TProdottoDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TRecuperoDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TRecuperoDao.Create(Session);
+end;
+
+procedure TRecuperoDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TRecuperoDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TRecuperoDao_Wiring.TypeName: string;
+begin
+  Result := 'TRecuperoDao';
+end;
+
+function TRecuperoDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TRecuperoDao_Wiring.Lineage: string;
+begin
+  Result := ' trecuperodao tbasedao tpspdao ';
+end;
+
+function TRecuperoDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TRecuperoDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TRecuperoDao_Create;
+end;
+
+function TRecuperoDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TRecuperoDao_Assign;
+end;
+
+function TRecuperoDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TRegistroDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TRegistroDao.Create(Session);
+end;
+
+procedure TRegistroDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TRegistroDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TRegistroDao_Wiring.TypeName: string;
+begin
+  Result := 'TRegistroDao';
+end;
+
+function TRegistroDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TRegistroDao_Wiring.Lineage: string;
+begin
+  Result := ' tregistrodao tbasedao tpspdao ';
+end;
+
+function TRegistroDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TRegistroDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TRegistroDao_Create;
+end;
+
+function TRegistroDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TRegistroDao_Assign;
+end;
+
+function TRegistroDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TSpedizioneDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TSpedizioneDao.Create(Session);
+end;
+
+procedure TSpedizioneDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TSpedizioneDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TSpedizioneDao_Wiring.TypeName: string;
+begin
+  Result := 'TSpedizioneDao';
+end;
+
+function TSpedizioneDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TSpedizioneDao_Wiring.Lineage: string;
+begin
+  Result := ' tspedizionedao tbasedao tpspdao ';
+end;
+
+function TSpedizioneDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TSpedizioneDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TSpedizioneDao_Create;
+end;
+
+function TSpedizioneDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TSpedizioneDao_Assign;
+end;
+
+function TSpedizioneDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TUtenteDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TUtenteDao.Create(Session);
+end;
+
+procedure TUtenteDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TUtenteDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TUtenteDao_Wiring.TypeName: string;
+begin
+  Result := 'TUtenteDao';
+end;
+
+function TUtenteDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TUtenteDao_Wiring.Lineage: string;
+begin
+  Result := ' tutentedao tbasedao tpspdao ';
+end;
+
+function TUtenteDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TUtenteDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TUtenteDao_Create;
+end;
+
+function TUtenteDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TUtenteDao_Assign;
+end;
+
+function TUtenteDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TBottegaController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TBottegaController.Create();
+end;
+
+procedure TBottegaController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TBottegaController(Target).Categorie := TCategoriaDao(Value);
+    1: TBottegaController(Target).Prodotti := TProdottoDao(Value);
+    2: TBottegaController(Target).Carrelli := TCarrelloDao(Value);
+    3: TBottegaController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TBottegaController(Target).Ordini := TOrdineDao(Value);
+    5: TBottegaController(Target).Fotografie := TFotoDao(Value);
+    6: TBottegaController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TBottegaController_Wiring = class(TPspWiring)
   public
@@ -2067,8 +2645,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2090,17 +2668,17 @@ end;
 
 function TBottegaController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TBottegaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TBottegaController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TBottegaController.Create();
+  Result := @TBottegaController_Create;
 end;
 
-function TBottegaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TBottegaController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TBottegaController_Assign;
 end;
 
 function TBottegaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2113,6 +2691,24 @@ begin
   Result := TBottegaController;
 end;
 
+function TCarrelloApiController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCarrelloApiController.Create();
+end;
+
+procedure TCarrelloApiController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TCarrelloApiController(Target).Categorie := TCategoriaDao(Value);
+    1: TCarrelloApiController(Target).Prodotti := TProdottoDao(Value);
+    2: TCarrelloApiController(Target).Carrelli := TCarrelloDao(Value);
+    3: TCarrelloApiController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TCarrelloApiController(Target).Ordini := TOrdineDao(Value);
+    5: TCarrelloApiController(Target).Fotografie := TFotoDao(Value);
+    6: TCarrelloApiController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TCarrelloApiController_Wiring = class(TPspWiring)
   public
@@ -2120,8 +2716,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2143,17 +2739,17 @@ end;
 
 function TCarrelloApiController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TCarrelloApiController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCarrelloApiController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCarrelloApiController.Create();
+  Result := @TCarrelloApiController_Create;
 end;
 
-function TCarrelloApiController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCarrelloApiController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCarrelloApiController_Assign;
 end;
 
 function TCarrelloApiController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2166,6 +2762,24 @@ begin
   Result := TCarrelloApiController;
 end;
 
+function TCarrelloController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCarrelloController.Create();
+end;
+
+procedure TCarrelloController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TCarrelloController(Target).Categorie := TCategoriaDao(Value);
+    1: TCarrelloController(Target).Prodotti := TProdottoDao(Value);
+    2: TCarrelloController(Target).Carrelli := TCarrelloDao(Value);
+    3: TCarrelloController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TCarrelloController(Target).Ordini := TOrdineDao(Value);
+    5: TCarrelloController(Target).Fotografie := TFotoDao(Value);
+    6: TCarrelloController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TCarrelloController_Wiring = class(TPspWiring)
   public
@@ -2173,8 +2787,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2196,17 +2810,17 @@ end;
 
 function TCarrelloController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TCarrelloController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCarrelloController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCarrelloController.Create();
+  Result := @TCarrelloController_Create;
 end;
 
-function TCarrelloController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCarrelloController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCarrelloController_Assign;
 end;
 
 function TCarrelloController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2219,6 +2833,24 @@ begin
   Result := TCarrelloController;
 end;
 
+function TCategoriaController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCategoriaController.Create();
+end;
+
+procedure TCategoriaController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TCategoriaController(Target).Categorie := TCategoriaDao(Value);
+    1: TCategoriaController(Target).Prodotti := TProdottoDao(Value);
+    2: TCategoriaController(Target).Carrelli := TCarrelloDao(Value);
+    3: TCategoriaController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TCategoriaController(Target).Ordini := TOrdineDao(Value);
+    5: TCategoriaController(Target).Fotografie := TFotoDao(Value);
+    6: TCategoriaController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TCategoriaController_Wiring = class(TPspWiring)
   public
@@ -2226,8 +2858,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2249,17 +2881,17 @@ end;
 
 function TCategoriaController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TCategoriaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCategoriaController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCategoriaController.Create();
+  Result := @TCategoriaController_Create;
 end;
 
-function TCategoriaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCategoriaController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCategoriaController_Assign;
 end;
 
 function TCategoriaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2272,6 +2904,24 @@ begin
   Result := TCategoriaController;
 end;
 
+function TCheckoutController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCheckoutController.Create();
+end;
+
+procedure TCheckoutController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TCheckoutController(Target).Categorie := TCategoriaDao(Value);
+    1: TCheckoutController(Target).Prodotti := TProdottoDao(Value);
+    2: TCheckoutController(Target).Carrelli := TCarrelloDao(Value);
+    3: TCheckoutController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TCheckoutController(Target).Ordini := TOrdineDao(Value);
+    5: TCheckoutController(Target).Fotografie := TFotoDao(Value);
+    6: TCheckoutController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TCheckoutController_Wiring = class(TPspWiring)
   public
@@ -2279,8 +2929,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2302,17 +2952,17 @@ end;
 
 function TCheckoutController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TCheckoutController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCheckoutController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCheckoutController.Create();
+  Result := @TCheckoutController_Create;
 end;
 
-function TCheckoutController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCheckoutController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCheckoutController_Assign;
 end;
 
 function TCheckoutController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2325,6 +2975,24 @@ begin
   Result := TCheckoutController;
 end;
 
+function TConfermaController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TConfermaController.Create();
+end;
+
+procedure TConfermaController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TConfermaController(Target).Categorie := TCategoriaDao(Value);
+    1: TConfermaController(Target).Prodotti := TProdottoDao(Value);
+    2: TConfermaController(Target).Carrelli := TCarrelloDao(Value);
+    3: TConfermaController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TConfermaController(Target).Ordini := TOrdineDao(Value);
+    5: TConfermaController(Target).Fotografie := TFotoDao(Value);
+    6: TConfermaController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TConfermaController_Wiring = class(TPspWiring)
   public
@@ -2332,8 +3000,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2355,17 +3023,17 @@ end;
 
 function TConfermaController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TConfermaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TConfermaController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TConfermaController.Create();
+  Result := @TConfermaController_Create;
 end;
 
-function TConfermaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TConfermaController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TConfermaController_Assign;
 end;
 
 function TConfermaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2378,6 +3046,24 @@ begin
   Result := TConfermaController;
 end;
 
+function TFotoController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TFotoController.Create();
+end;
+
+procedure TFotoController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TFotoController(Target).Categorie := TCategoriaDao(Value);
+    1: TFotoController(Target).Prodotti := TProdottoDao(Value);
+    2: TFotoController(Target).Carrelli := TCarrelloDao(Value);
+    3: TFotoController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TFotoController(Target).Ordini := TOrdineDao(Value);
+    5: TFotoController(Target).Fotografie := TFotoDao(Value);
+    6: TFotoController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TFotoController_Wiring = class(TPspWiring)
   public
@@ -2385,8 +3071,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2408,17 +3094,17 @@ end;
 
 function TFotoController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TFotoController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TFotoController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TFotoController.Create();
+  Result := @TFotoController_Create;
 end;
 
-function TFotoController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TFotoController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TFotoController_Assign;
 end;
 
 function TFotoController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2431,6 +3117,15 @@ begin
   Result := TFotoController;
 end;
 
+function TGestoreErrori_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TGestoreErrori.Create();
+end;
+
+procedure TGestoreErrori_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TGestoreErrori_Wiring = class(TPspWiring)
   public
@@ -2438,8 +3133,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ErrorHandlerClass: TPspErrorHandlerClass; override;
   end;
@@ -2464,14 +3159,14 @@ begin
   Result := '';
 end;
 
-function TGestoreErrori_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TGestoreErrori_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TGestoreErrori.Create();
+  Result := @TGestoreErrori_Create;
 end;
 
-function TGestoreErrori_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TGestoreErrori_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TGestoreErrori_Assign;
 end;
 
 function TGestoreErrori_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2484,6 +3179,24 @@ begin
   Result := TGestoreErrori;
 end;
 
+function TGrazieController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TGrazieController.Create();
+end;
+
+procedure TGrazieController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TGrazieController(Target).Categorie := TCategoriaDao(Value);
+    1: TGrazieController(Target).Prodotti := TProdottoDao(Value);
+    2: TGrazieController(Target).Carrelli := TCarrelloDao(Value);
+    3: TGrazieController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TGrazieController(Target).Ordini := TOrdineDao(Value);
+    5: TGrazieController(Target).Fotografie := TFotoDao(Value);
+    6: TGrazieController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TGrazieController_Wiring = class(TPspWiring)
   public
@@ -2491,8 +3204,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2514,17 +3227,17 @@ end;
 
 function TGrazieController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TGrazieController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TGrazieController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TGrazieController.Create();
+  Result := @TGrazieController_Create;
 end;
 
-function TGrazieController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TGrazieController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TGrazieController_Assign;
 end;
 
 function TGrazieController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2537,6 +3250,24 @@ begin
   Result := TGrazieController;
 end;
 
+function THomeController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := THomeController.Create();
+end;
+
+procedure THomeController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: THomeController(Target).Categorie := TCategoriaDao(Value);
+    1: THomeController(Target).Prodotti := TProdottoDao(Value);
+    2: THomeController(Target).Carrelli := TCarrelloDao(Value);
+    3: THomeController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: THomeController(Target).Ordini := TOrdineDao(Value);
+    5: THomeController(Target).Fotografie := TFotoDao(Value);
+    6: THomeController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   THomeController_Wiring = class(TPspWiring)
   public
@@ -2544,8 +3275,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2567,17 +3298,17 @@ end;
 
 function THomeController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function THomeController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function THomeController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := THomeController.Create();
+  Result := @THomeController_Create;
 end;
 
-function THomeController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function THomeController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @THomeController_Assign;
 end;
 
 function THomeController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2590,6 +3321,24 @@ begin
   Result := THomeController;
 end;
 
+function TListinoController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TListinoController.Create();
+end;
+
+procedure TListinoController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TListinoController(Target).Categorie := TCategoriaDao(Value);
+    1: TListinoController(Target).Prodotti := TProdottoDao(Value);
+    2: TListinoController(Target).Carrelli := TCarrelloDao(Value);
+    3: TListinoController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TListinoController(Target).Ordini := TOrdineDao(Value);
+    5: TListinoController(Target).Fotografie := TFotoDao(Value);
+    6: TListinoController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TListinoController_Wiring = class(TPspWiring)
   public
@@ -2597,8 +3346,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2620,17 +3369,17 @@ end;
 
 function TListinoController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TListinoController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TListinoController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TListinoController.Create();
+  Result := @TListinoController_Create;
 end;
 
-function TListinoController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TListinoController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TListinoController_Assign;
 end;
 
 function TListinoController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2643,6 +3392,24 @@ begin
   Result := TListinoController;
 end;
 
+function TProdottoController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TProdottoController.Create();
+end;
+
+procedure TProdottoController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TProdottoController(Target).Categorie := TCategoriaDao(Value);
+    1: TProdottoController(Target).Prodotti := TProdottoDao(Value);
+    2: TProdottoController(Target).Carrelli := TCarrelloDao(Value);
+    3: TProdottoController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TProdottoController(Target).Ordini := TOrdineDao(Value);
+    5: TProdottoController(Target).Fotografie := TFotoDao(Value);
+    6: TProdottoController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TProdottoController_Wiring = class(TPspWiring)
   public
@@ -2650,8 +3417,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2673,17 +3440,17 @@ end;
 
 function TProdottoController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TProdottoController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TProdottoController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TProdottoController.Create();
+  Result := @TProdottoController_Create;
 end;
 
-function TProdottoController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TProdottoController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TProdottoController_Assign;
 end;
 
 function TProdottoController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2696,6 +3463,24 @@ begin
   Result := TProdottoController;
 end;
 
+function TSitemapController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TSitemapController.Create();
+end;
+
+procedure TSitemapController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TSitemapController(Target).Categorie := TCategoriaDao(Value);
+    1: TSitemapController(Target).Prodotti := TProdottoDao(Value);
+    2: TSitemapController(Target).Carrelli := TCarrelloDao(Value);
+    3: TSitemapController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TSitemapController(Target).Ordini := TOrdineDao(Value);
+    5: TSitemapController(Target).Fotografie := TFotoDao(Value);
+    6: TSitemapController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TSitemapController_Wiring = class(TPspWiring)
   public
@@ -2703,8 +3488,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2726,17 +3511,17 @@ end;
 
 function TSitemapController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TSitemapController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TSitemapController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TSitemapController.Create();
+  Result := @TSitemapController_Create;
 end;
 
-function TSitemapController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TSitemapController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TSitemapController_Assign;
 end;
 
 function TSitemapController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2749,6 +3534,24 @@ begin
   Result := TSitemapController;
 end;
 
+function TRobotsController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TRobotsController.Create();
+end;
+
+procedure TRobotsController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TRobotsController(Target).Categorie := TCategoriaDao(Value);
+    1: TRobotsController(Target).Prodotti := TProdottoDao(Value);
+    2: TRobotsController(Target).Carrelli := TCarrelloDao(Value);
+    3: TRobotsController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TRobotsController(Target).Ordini := TOrdineDao(Value);
+    5: TRobotsController(Target).Fotografie := TFotoDao(Value);
+    6: TRobotsController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TRobotsController_Wiring = class(TPspWiring)
   public
@@ -2756,8 +3559,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2779,17 +3582,17 @@ end;
 
 function TRobotsController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TRobotsController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TRobotsController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TRobotsController.Create();
+  Result := @TRobotsController_Create;
 end;
 
-function TRobotsController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TRobotsController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TRobotsController_Assign;
 end;
 
 function TRobotsController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2802,6 +3605,18 @@ begin
   Result := TRobotsController;
 end;
 
+function TTestataInterceptor_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TTestataInterceptor.Create();
+end;
+
+procedure TTestataInterceptor_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TTestataInterceptor(Target).Categorie := TCategoriaDao(Value);
+  end;
+end;
+
 type
   TTestataInterceptor_Wiring = class(TPspWiring)
   public
@@ -2809,8 +3624,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function InterceptorClass: TPspInterceptorClass; override;
   end;
@@ -2832,17 +3647,17 @@ end;
 
 function TTestataInterceptor_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + '';
 end;
 
-function TTestataInterceptor_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TTestataInterceptor_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TTestataInterceptor.Create();
+  Result := @TTestataInterceptor_Create;
 end;
 
-function TTestataInterceptor_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TTestataInterceptor_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TTestataInterceptor_Assign;
 end;
 
 function TTestataInterceptor_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2855,6 +3670,25 @@ begin
   Result := TTestataInterceptor;
 end;
 
+function TAdminEntraController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminEntraController.Create();
+end;
+
+procedure TAdminEntraController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminEntraController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminEntraController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminEntraController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminEntraController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminEntraController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminEntraController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminEntraController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminEntraController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminEntraController_Wiring = class(TPspWiring)
   public
@@ -2862,8 +3696,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2885,17 +3719,17 @@ end;
 
 function TAdminEntraController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminEntraController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminEntraController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminEntraController.Create();
+  Result := @TAdminEntraController_Create;
 end;
 
-function TAdminEntraController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminEntraController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminEntraController_Assign;
 end;
 
 function TAdminEntraController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2908,6 +3742,24 @@ begin
   Result := TAdminEntraController;
 end;
 
+function TAdminEsciController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminEsciController.Create();
+end;
+
+procedure TAdminEsciController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminEsciController(Target).Categorie := TCategoriaDao(Value);
+    1: TAdminEsciController(Target).Prodotti := TProdottoDao(Value);
+    2: TAdminEsciController(Target).Carrelli := TCarrelloDao(Value);
+    3: TAdminEsciController(Target).Spedizioni := TSpedizioneDao(Value);
+    4: TAdminEsciController(Target).Ordini := TOrdineDao(Value);
+    5: TAdminEsciController(Target).Fotografie := TFotoDao(Value);
+    6: TAdminEsciController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminEsciController_Wiring = class(TPspWiring)
   public
@@ -2915,8 +3767,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2938,17 +3790,17 @@ end;
 
 function TAdminEsciController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminEsciController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminEsciController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminEsciController.Create();
+  Result := @TAdminEsciController_Create;
 end;
 
-function TAdminEsciController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminEsciController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminEsciController_Assign;
 end;
 
 function TAdminEsciController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -2961,6 +3813,25 @@ begin
   Result := TAdminEsciController;
 end;
 
+function TAdminCategorieController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminCategorieController.Create();
+end;
+
+procedure TAdminCategorieController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminCategorieController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminCategorieController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminCategorieController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminCategorieController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminCategorieController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminCategorieController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminCategorieController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminCategorieController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminCategorieController_Wiring = class(TPspWiring)
   public
@@ -2968,8 +3839,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -2991,17 +3862,17 @@ end;
 
 function TAdminCategorieController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminCategorieController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminCategorieController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminCategorieController.Create();
+  Result := @TAdminCategorieController_Create;
 end;
 
-function TAdminCategorieController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminCategorieController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminCategorieController_Assign;
 end;
 
 function TAdminCategorieController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3014,6 +3885,25 @@ begin
   Result := TAdminCategorieController;
 end;
 
+function TAdminController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminController.Create();
+end;
+
+procedure TAdminController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminController_Wiring = class(TPspWiring)
   public
@@ -3021,8 +3911,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -3044,17 +3934,17 @@ end;
 
 function TAdminController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminController.Create();
+  Result := @TAdminController_Create;
 end;
 
-function TAdminController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminController_Assign;
 end;
 
 function TAdminController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3067,6 +3957,19 @@ begin
   Result := TAdminController;
 end;
 
+function TAdminGuard_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminGuard.Create();
+end;
+
+procedure TAdminGuard_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminGuard(Target).Utenti := TUtenteDao(Value);
+    1: TAdminGuard(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminGuard_Wiring = class(TPspWiring)
   public
@@ -3074,8 +3977,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function InterceptorClass: TPspInterceptorClass; override;
   end;
@@ -3097,17 +4000,17 @@ end;
 
 function TAdminGuard_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminGuard_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminGuard_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminGuard.Create();
+  Result := @TAdminGuard_Create;
 end;
 
-function TAdminGuard_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminGuard_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminGuard_Assign;
 end;
 
 function TAdminGuard_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3120,6 +4023,25 @@ begin
   Result := TAdminGuard;
 end;
 
+function TAdminOrdiniController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminOrdiniController.Create();
+end;
+
+procedure TAdminOrdiniController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminOrdiniController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminOrdiniController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminOrdiniController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminOrdiniController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminOrdiniController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminOrdiniController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminOrdiniController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminOrdiniController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminOrdiniController_Wiring = class(TPspWiring)
   public
@@ -3127,8 +4049,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -3150,17 +4072,17 @@ end;
 
 function TAdminOrdiniController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminOrdiniController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminOrdiniController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminOrdiniController.Create();
+  Result := @TAdminOrdiniController_Create;
 end;
 
-function TAdminOrdiniController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminOrdiniController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminOrdiniController_Assign;
 end;
 
 function TAdminOrdiniController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3173,6 +4095,25 @@ begin
   Result := TAdminOrdiniController;
 end;
 
+function TAdminProdottiController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminProdottiController.Create();
+end;
+
+procedure TAdminProdottiController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminProdottiController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminProdottiController_Wiring = class(TPspWiring)
   public
@@ -3180,8 +4121,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -3203,17 +4144,17 @@ end;
 
 function TAdminProdottiController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminProdottiController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminProdottiController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminProdottiController.Create();
+  Result := @TAdminProdottiController_Create;
 end;
 
-function TAdminProdottiController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminProdottiController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminProdottiController_Assign;
 end;
 
 function TAdminProdottiController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3226,6 +4167,26 @@ begin
   Result := TAdminProdottiController;
 end;
 
+function TAdminRecuperaController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminRecuperaController.Create();
+end;
+
+procedure TAdminRecuperaController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminRecuperaController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminRecuperaController(Target).Recuperi := TRecuperoDao(Value);
+    2: TAdminRecuperaController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminRecuperaController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminRecuperaController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminRecuperaController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminRecuperaController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminRecuperaController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminRecuperaController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminRecuperaController_Wiring = class(TPspWiring)
   public
@@ -3233,8 +4194,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -3256,17 +4217,17 @@ end;
 
 function TAdminRecuperaController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Recuperi=object:TRecuperoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminRecuperaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminRecuperaController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminRecuperaController.Create();
+  Result := @TAdminRecuperaController_Create;
 end;
 
-function TAdminRecuperaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminRecuperaController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminRecuperaController_Assign;
 end;
 
 function TAdminRecuperaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3279,6 +4240,26 @@ begin
   Result := TAdminRecuperaController;
 end;
 
+function TAdminReimpostaController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminReimpostaController.Create();
+end;
+
+procedure TAdminReimpostaController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminReimpostaController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminReimpostaController(Target).Recuperi := TRecuperoDao(Value);
+    2: TAdminReimpostaController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminReimpostaController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminReimpostaController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminReimpostaController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminReimpostaController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminReimpostaController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminReimpostaController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminReimpostaController_Wiring = class(TPspWiring)
   public
@@ -3286,8 +4267,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -3309,17 +4290,17 @@ end;
 
 function TAdminReimpostaController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Recuperi=object:TRecuperoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminReimpostaController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminReimpostaController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminReimpostaController.Create();
+  Result := @TAdminReimpostaController_Create;
 end;
 
-function TAdminReimpostaController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminReimpostaController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminReimpostaController_Assign;
 end;
 
 function TAdminReimpostaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3332,6 +4313,25 @@ begin
   Result := TAdminReimpostaController;
 end;
 
+function TAdminRegistroController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminRegistroController.Create();
+end;
+
+procedure TAdminRegistroController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminRegistroController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminRegistroController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminRegistroController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminRegistroController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminRegistroController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminRegistroController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminRegistroController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminRegistroController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminRegistroController_Wiring = class(TPspWiring)
   public
@@ -3339,8 +4339,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -3362,17 +4362,17 @@ end;
 
 function TAdminRegistroController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminRegistroController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminRegistroController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminRegistroController.Create();
+  Result := @TAdminRegistroController_Create;
 end;
 
-function TAdminRegistroController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminRegistroController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminRegistroController_Assign;
 end;
 
 function TAdminRegistroController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3385,6 +4385,25 @@ begin
   Result := TAdminRegistroController;
 end;
 
+function TAdminUtentiController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminUtentiController.Create();
+end;
+
+procedure TAdminUtentiController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminUtentiController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminUtentiController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminUtentiController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminUtentiController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminUtentiController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminUtentiController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminUtentiController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminUtentiController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminUtentiController_Wiring = class(TPspWiring)
   public
@@ -3392,8 +4411,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -3415,17 +4434,17 @@ end;
 
 function TAdminUtentiController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminUtentiController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminUtentiController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminUtentiController.Create();
+  Result := @TAdminUtentiController_Create;
 end;
 
-function TAdminUtentiController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminUtentiController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminUtentiController_Assign;
 end;
 
 function TAdminUtentiController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3438,6 +4457,25 @@ begin
   Result := TAdminUtentiController;
 end;
 
+function TAdminProfiloController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminProfiloController.Create();
+end;
+
+procedure TAdminProfiloController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminProfiloController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminProfiloController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminProfiloController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminProfiloController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminProfiloController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminProfiloController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminProfiloController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminProfiloController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
 type
   TAdminProfiloController_Wiring = class(TPspWiring)
   public
@@ -3445,8 +4483,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -3468,17 +4506,17 @@ end;
 
 function TAdminProfiloController_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
-function TAdminProfiloController_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TAdminProfiloController_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TAdminProfiloController.Create();
+  Result := @TAdminProfiloController_Create;
 end;
 
-function TAdminProfiloController_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TAdminProfiloController_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TAdminProfiloController_Assign;
 end;
 
 function TAdminProfiloController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -3511,6 +4549,16 @@ initialization
   PspBeans().ProvideActions(TAdminProdottiController_Actions.Create());
   PspBeans().ProvideActions(TAdminUtentiController_Actions.Create());
   PspBeans().ProvideActions(TAdminProfiloController_Actions.Create());
+  PspBeans().ProvideWiring(TBaseDao_Wiring.Create());
+  PspBeans().ProvideWiring(TCarrelloDao_Wiring.Create());
+  PspBeans().ProvideWiring(TCategoriaDao_Wiring.Create());
+  PspBeans().ProvideWiring(TFotoDao_Wiring.Create());
+  PspBeans().ProvideWiring(TOrdineDao_Wiring.Create());
+  PspBeans().ProvideWiring(TProdottoDao_Wiring.Create());
+  PspBeans().ProvideWiring(TRecuperoDao_Wiring.Create());
+  PspBeans().ProvideWiring(TRegistroDao_Wiring.Create());
+  PspBeans().ProvideWiring(TSpedizioneDao_Wiring.Create());
+  PspBeans().ProvideWiring(TUtenteDao_Wiring.Create());
   PspBeans().ProvideWiring(TBottegaController_Wiring.Create());
   PspBeans().ProvideWiring(TCarrelloApiController_Wiring.Create());
   PspBeans().ProvideWiring(TCarrelloController_Wiring.Create());

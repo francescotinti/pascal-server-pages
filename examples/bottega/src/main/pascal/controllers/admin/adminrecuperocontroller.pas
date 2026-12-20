@@ -11,19 +11,29 @@ uses
 type
   TAdminRecuperaController = class(TBottegaController)
   private
+    FUtenti: TUtenteDao;
+    FRecuperi: TRecuperoDao;
     function Disponibile: Boolean;
   protected
     procedure Get; override;
     procedure Post; override;
+  published
+    property Utenti: TUtenteDao read FUtenti write FUtenti;
+    property Recuperi: TRecuperoDao read FRecuperi write FRecuperi;
   end;
 
   TAdminReimpostaController = class(TBottegaController)
   private
+    FUtenti: TUtenteDao;
+    FRecuperi: TRecuperoDao;
     { L'utente del collegamento nell'indirizzo, se vale ancora; 0 (e la pagina che lo dice) se no. }
-    function UtenteDelCollegamento(Recuperi: TRecuperoDao): Int;
+    function UtenteDelCollegamento: Int;
   protected
     procedure Get; override;
     procedure Post; override;
+  published
+    property Utenti: TUtenteDao read FUtenti write FUtenti;
+    property Recuperi: TRecuperoDao read FRecuperi write FRecuperi;
   end;
 
 implementation
@@ -55,8 +65,6 @@ end;
 procedure TAdminRecuperaController.Post;
 var
   Modulo: TPspForm;
-  Utenti: TUtenteDao;
-  Recuperi: TRecuperoDao;
   Chi: TUtente;
   Cercato, Token: string;
   Trovato: Boolean;
@@ -81,8 +89,6 @@ begin
     Exit;
   end;
   Chi := TUtente.Create();
-  Utenti := TUtenteDao.Create(Db());
-  Recuperi := TRecuperoDao.Create(Db());
   if Pos('@', Cercato) >= 0 then
     Trovato := Utenti.PerEmail(Cercato, Chi)
   else
@@ -105,7 +111,7 @@ begin
   Redirect('/admin/entra');
 end;
 
-function TAdminReimpostaController.UtenteDelCollegamento(Recuperi: TRecuperoDao): Int;
+function TAdminReimpostaController.UtenteDelCollegamento: Int;
 var
   Token: string;
 begin
@@ -126,11 +132,8 @@ begin
 end;
 
 procedure TAdminReimpostaController.Get;
-var
-  Recuperi: TRecuperoDao;
 begin
-  Recuperi := TRecuperoDao.Create(Db());
-  if UtenteDelCollegamento(Recuperi) > 0 then
+  if UtenteDelCollegamento() > 0 then
   begin
     TPspForm(Bean('Modulo')).SetValue('token', QueryString('token'));
     Mostra('Scegli una parola nuova', 'admin/reimposta');
@@ -140,16 +143,12 @@ end;
 procedure TAdminReimpostaController.Post;
 var
   Modulo: TPspForm;
-  Utenti: TUtenteDao;
-  Recuperi: TRecuperoDao;
   Chi: TUtente;
   UtenteId: Int;
 begin
   Modulo := TPspForm(Bean('Modulo'));
   Chi := TUtente.Create();
-  Utenti := TUtenteDao.Create(Db());
-  Recuperi := TRecuperoDao.Create(Db());
-  UtenteId := UtenteDelCollegamento(Recuperi);
+  UtenteId := UtenteDelCollegamento();
   if UtenteId = 0 then
     Exit;
   if not Utenti.PerId(UtenteId, Chi) or not Chi.Attivo then

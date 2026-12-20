@@ -1,4 +1,4 @@
-{ Gli ordini nell'area riservata: una classe, un'azione per indirizzo e metodo (siteconfig.pas).
+{ Gli ordini nell'area riservata: una classe, un'azione per indirizzo e metodo (context.xml).
   GET /admin/ordini: l'elenco in una tabella ordinabile (Elenco).
   GET /admin/ordini/(codice): un ordine (Scheda); POST cambia il suo stato (CambiaStato). }
 unit adminordinicontroller;
@@ -37,8 +37,8 @@ begin
   Tabella.AddColumn('stato', 'Stato', True);
   Tabella.AddColumn('totale', 'Totale', True, 'numero');
   Tabella.ReadRequest('creato');
-  Tabella.Total := Ordini().Quanti();
-  Trovati := Ordini().Elenco(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize);
+  Tabella.Total := Ordini.Quanti();
+  Trovati := Ordini.Elenco(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize);
   begin
     for Indice := 0 to Trovati.Count - 1 do
     begin
@@ -59,7 +59,7 @@ var
   Stati: TOpzioni;
   Indice: Int;
 begin
-  if not Ordini().Trova(Codice, TOrdine(Bean('Ordine'))) then
+  if not Ordini.Trova(Codice, TOrdine(Bean('Ordine'))) then
   begin
     NonTrovata();
     Exit;
@@ -83,7 +83,7 @@ begin
       Ammesso := True;
   if not Ammesso then
     Flash('avviso', 'Stato non valido.')
-  else if Ordini().CambiaStato(Codice, Stato) then
+  else if Ordini.CambiaStato(Codice, Stato) then
   begin
     Registra('ordine.stato', Codice, Stato);
     Flash('avviso', 'Ordine ' + Codice + ': ' + Stato + '.');

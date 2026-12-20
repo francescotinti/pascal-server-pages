@@ -14,21 +14,15 @@ type
   private
     FUtenti: TUtenteDao;
   protected
-    function Utenti: TUtenteDao;
     { chi è entrato }
     function Chi: TUtente;
   public
     procedure Handle; override;
+  published
+    property Utenti: TUtenteDao read FUtenti write FUtenti;
   end;
 
 implementation
-
-function TAdminController.Utenti: TUtenteDao;
-begin
-  if FUtenti = nil then
-    FUtenti := TUtenteDao.Create(Db());
-  Result := FUtenti;
-end;
 
 function TAdminController.Chi: TUtente;
 begin

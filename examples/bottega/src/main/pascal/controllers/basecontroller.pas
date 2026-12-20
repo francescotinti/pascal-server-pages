@@ -1,4 +1,4 @@
-{ Ciò che fanno tutti i controller della bottega: avere i DAO a portata di mano, preparare la
+{ Ciò che fanno tutti i controller della bottega: ricevere i DAO dal file del sito (context.xml), preparare la
   testata di ogni vista, leggere un numero dalla richiesta, mettere un prodotto nel carrello. }
 unit basecontroller;
 
@@ -19,14 +19,6 @@ type
     FFotografie: TFotoDao;
     FRegistro: TRegistroDao;
   protected
-    { I DAO, creati al primo uso sulla base di dati di questa richiesta. }
-    function Categorie: TCategoriaDao;
-    function Prodotti: TProdottoDao;
-    function Carrelli: TCarrelloDao;
-    function Spedizioni: TSpedizioneDao;
-    function Ordini: TOrdineDao;
-    function Fotografie: TFotoDao;
-    function Registro: TRegistroDao;
     { Una riga nel registro dell'area riservata, a nome di chi è entrato: Azione è gruppo.fatto
       (prodotto.creato), Oggetto ciò su cui (il nome del prodotto), Dettaglio il resto. Mai una
       parola d'ordine. RegistraTentativo è per quando nessuno è entrato: il nome è quello provato. }
@@ -50,6 +42,16 @@ type
     { Un argomento di un'azione che non ha la forma del suo tipo (/admin/categorie/abc, ?foto=x):
       per il visitatore è un indirizzo che non c'è, con la pagina del sito. }
     procedure BadRequest(const Detail: string); override;
+  published
+    { I DAO: li dichiara context.xml, uno per richiesta, e li mette qui il motore prima di chiamare
+      il controller (l'@Autowired di Spring). Chi deriva da qui li ha tutti. }
+    property Categorie: TCategoriaDao read FCategorie write FCategorie;
+    property Prodotti: TProdottoDao read FProdotti write FProdotti;
+    property Carrelli: TCarrelloDao read FCarrelli write FCarrelli;
+    property Spedizioni: TSpedizioneDao read FSpedizioni write FSpedizioni;
+    property Ordini: TOrdineDao read FOrdini write FOrdini;
+    property Fotografie: TFotoDao read FFotografie write FFotografie;
+    property Registro: TRegistroDao read FRegistro write FRegistro;
   end;
 
 implementation
@@ -57,66 +59,17 @@ implementation
 uses
   pspscript, basedb.sqlite, pspdb, pspdao, modelbase, prodottomodel, carrellomodel, utentemodel;
 
-function TBottegaController.Categorie: TCategoriaDao;
-begin
-  if FCategorie = nil then
-    FCategorie := TCategoriaDao.Create(Db());
-  Result := FCategorie;
-end;
-
-function TBottegaController.Prodotti: TProdottoDao;
-begin
-  if FProdotti = nil then
-    FProdotti := TProdottoDao.Create(Db());
-  Result := FProdotti;
-end;
-
-function TBottegaController.Carrelli: TCarrelloDao;
-begin
-  if FCarrelli = nil then
-    FCarrelli := TCarrelloDao.Create(Db());
-  Result := FCarrelli;
-end;
-
-function TBottegaController.Spedizioni: TSpedizioneDao;
-begin
-  if FSpedizioni = nil then
-    FSpedizioni := TSpedizioneDao.Create(Db());
-  Result := FSpedizioni;
-end;
-
-function TBottegaController.Ordini: TOrdineDao;
-begin
-  if FOrdini = nil then
-    FOrdini := TOrdineDao.Create(Db());
-  Result := FOrdini;
-end;
-
-function TBottegaController.Fotografie: TFotoDao;
-begin
-  if FFotografie = nil then
-    FFotografie := TFotoDao.Create(Db());
-  Result := FFotografie;
-end;
-
-function TBottegaController.Registro: TRegistroDao;
-begin
-  if FRegistro = nil then
-    FRegistro := TRegistroDao.Create(Db());
-  Result := FRegistro;
-end;
-
 procedure TBottegaController.Registra(const Azione, Oggetto, Dettaglio: string);
 var
   Chi: TUtente;
 begin
   Chi := TUtente(Bean('Utente'));
-  Registro().Scrivi(Chi.Id, Chi.Nome, Azione, Oggetto, Dettaglio, ServerVariable('REMOTE_ADDR'));
+  Registro.Scrivi(Chi.Id, Chi.Nome, Azione, Oggetto, Dettaglio, ServerVariable('REMOTE_ADDR'));
 end;
 
 procedure TBottegaController.RegistraTentativo(const NomeTentato, Azione, Dettaglio: string);
 begin
-  Registro().Scrivi(0, NomeTentato, Azione, '', Dettaglio, ServerVariable('REMOTE_ADDR'));
+  Registro.Scrivi(0, NomeTentato, Azione, '', Dettaglio, ServerVariable('REMOTE_ADDR'));
 end;
 
 function TBottegaController.Sito: TSito;
@@ -168,7 +121,7 @@ var
   FotoId: Int;
 begin
   Result := '';
-  FotoId := Fotografie().AllaPosizione(ProdottoId, Posizione);
+  FotoId := Fotografie.AllaPosizione(ProdottoId, Posizione);
   if FotoId = 0 then
     Exit;
   Result := NomeFoto(FotoId, TagliaFoto(Taglia));
@@ -183,7 +136,7 @@ var
   Originale, Nome: string;
   Indice: Int;
 begin
-  Originale := Fotografie().Originale(FotoId);
+  Originale := Fotografie.Originale(FotoId);
   if (Originale = '') or not UploadExists(Originale) then
     Exit(False);
   { prima una prova: se l'originale non si legge, le misure di prima restano dove sono }
@@ -208,12 +161,12 @@ var
   Originale: string;
   Indice: Int;
 begin
-  Originale := Fotografie().Originale(FotoId);
+  Originale := Fotografie.Originale(FotoId);
   for Indice := 0 to High(TAGLIE_FOTO) do
     DeleteUpload(NomeFoto(FotoId, TAGLIE_FOTO[Indice]));
   if Originale <> '' then
     DeleteUpload(Originale);
-  Fotografie().Togli(FotoId);
+  Fotografie.Togli(FotoId);
 end;
 
 function TBottegaController.Metti(Id, Quanti: Int; Somma: Boolean): string;
@@ -222,7 +175,7 @@ var
   Testo: string;
 begin
   Result := '';
-  Prodotto := Prodotti().Trova(Id, '', '');
+  Prodotto := Prodotti.Trova(Id, '', '');
   if Prodotto = nil then
     Exit('Quel prodotto non è più in catalogo.');
   Testo := TestoCarrello();

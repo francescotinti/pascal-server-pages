@@ -19,10 +19,7 @@ type
 implementation
 
 procedure THomeController.MostraElenco;
-var
-  Note: TNotaDao;
 begin
-  Note := TNotaDao.Create(Db());
   Note.Elenco(Pagina());
   Mostra('Appunti', 'home');
 end;
@@ -35,7 +32,6 @@ end;
 procedure THomeController.Post;
 var
   Modulo: TPspForm;
-  Note: TNotaDao;
   Id: Int;
 begin
   Modulo := TPspForm(Bean('Modulo'));
@@ -51,7 +47,6 @@ begin
     MostraElenco();
     Exit;
   end;
-  Note := TNotaDao.Create(Db());
   Id := Note.Crea(Trim(Modulo.Value('titolo')), Modulo.Value('testo'));
   { dopo un POST riuscito si reindirizza: ricaricare la pagina non ripete l'invio }
   Flash('avviso', 'Appunto salvato.');

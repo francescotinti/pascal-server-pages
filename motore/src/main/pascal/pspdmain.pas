@@ -13,6 +13,11 @@ interface
   mostrato nei messaggi. }
 procedure PspRunHttpServer(const ProgramName: string);
 
+var
+  { Un sito che dichiara tutto nel file del sito lo mette a True prima di PspRunHttpServer: senza
+    --context il server non parte, invece di rispondere 404 a ogni indirizzo. }
+  PspContextRequired: Boolean;
+
 implementation
 
 uses
@@ -171,6 +176,30 @@ begin
     Halt(2);
   end;
   try
+    { il file del sito (oggetti, DAO e servizi, controller e indirizzi), prima di tutto il resto:
+      il dispatcher legge gli indirizzi quando nasce. Poi si controlla ciò che è dichiarato, lì o
+      nel programma: un nome sbagliato ferma l'avvio. Il file sta fuori dalla radice, come le
+      viste (lo si guarda più sotto, quando la radice è nota). }
+    ContextFile := '';
+    if PspContextRequired and (Option('context', '') = '') then
+      raise Exception.Create('manca --context=FILE: il file del sito, con gli oggetti, i controller e gli indirizzi');
+    if Option('context', '') <> '' then
+    begin
+      ContextFile := PspRealPath(Option('context', ''));
+      if (ContextFile = '') or (GetFileKind(ContextFile, True) <> fkFile) then
+        raise Exception.Create('--context: file inesistente: ' + Option('context', ''));
+      PspLoadContextFile(PspBeans(), ContextFile);
+    end;
+    try
+      PspBeans().ResolveBeans();
+    except
+      on E: Exception do
+      begin
+        if ContextFile <> '' then
+          raise Exception.Create(ContextFile + ': ' + E.Message);
+        raise;
+      end;
+    end;
     GHandler := TPspHandler.Create(Root, Flag('dev'));
     GHandler.TrustProxy := Flag('trust-proxy');
     if Option('log', '') <> '' then
@@ -197,29 +226,8 @@ begin
         raise Exception.Create('--views: la cartella deve stare fuori dalla radice delle pagine');
       GHandler.Engine.ViewRoot := Views;
     end;
-    { il file del sito (oggetti, DAO e servizi, controller e indirizzi): fuori dalla radice, come
-      le viste. Poi si controlla ciò che è dichiarato, lì o nel programma: un nome sbagliato
-      ferma l'avvio. }
-    ContextFile := '';
-    if Option('context', '') <> '' then
-    begin
-      ContextFile := PspRealPath(Option('context', ''));
-      if (ContextFile = '') or (GetFileKind(ContextFile, True) <> fkFile) then
-        raise Exception.Create('--context: file inesistente: ' + Option('context', ''));
-      if PspIsUnder(GHandler.Root, ContextFile) then
-        raise Exception.Create('--context: il file deve stare fuori dalla radice delle pagine');
-      PspLoadContextFile(PspBeans(), ContextFile);
-    end;
-    try
-      PspBeans().ResolveBeans();
-    except
-      on E: Exception do
-      begin
-        if ContextFile <> '' then
-          raise Exception.Create(ContextFile + ': ' + E.Message);
-        raise;
-      end;
-    end;
+    if (ContextFile <> '') and PspIsUnder(GHandler.Root, ContextFile) then
+      raise Exception.Create('--context: il file deve stare fuori dalla radice delle pagine');
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then
       GHandler.Engine.Mailer.SetTarget(Option('mail', ''));

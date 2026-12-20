@@ -882,7 +882,7 @@ begin
   AssertEquals('«r» (TArchivioProva) è singleton e non può tenere «d» (TDaoProva), che vive una richiesta sola (proprietà «Dao»)',
     ContextProblem('<bean id="d" class="TDaoProva"/><bean id="r" class="TArchivioProva" scope="singleton" autowire="byType"/>'));
   AssertEquals('TCtlIniettato: per la proprietà «Contatore» ci sono più oggetti del tipo TContatoreProva (uno, due): va scelto con <property name="Contatore" ref="…"/>',
-    ContextProblem('<bean id="uno" class="TContatoreProva"/><bean id="due" class="TContatoreDoppio"/><bean class="TCtlIniettato" autowire="byType"/>'));
+    ContextProblem('<bean id="d" class="TDaoProva"/><bean id="uno" class="TContatoreProva"/><bean id="due" class="TContatoreDoppio"/><bean class="TCtlIniettato" autowire="byType"/>'));
   AssertEquals('«a» (TContatoreProva): la proprietà «passo» è scritta due volte',
     ContextProblem('<bean id="a" class="TContatoreProva"><property name="Passo" value="1"/><property name="passo" value="2"/></bean>'));
   { la forma degli elementi }
@@ -914,15 +914,24 @@ begin
     ContextProblem('<object name="Request" class="TArticolo"/>'));
   AssertEquals('sito.xml: <class name="TManca">: pspbean: la classe TManca non è fra quelle descritte dal generatore (deriva da TPspBean? la sua unità è fra quelle date a pspbeans?)',
     ContextProblem('<class name="TManca"/>'));
+  { una proprietà di tipo oggetto che resta vuota ferma l'avvio: scritta a mano, con autowire, in un controller che il file non nomina, in un servizio }
+  AssertEquals('TCtlIniettato: la proprietà «Contatore» (TContatoreProva) resta vuota: serve <property name="Contatore" ref="…"/> oppure autowire="byType"',
+    ContextProblem('<bean id="d" class="TDaoProva"/><bean class="TCtlIniettato"><property name="Dao" ref="d"/></bean>'));
+  AssertEquals('TCtlIniettato: la proprietà «Contatore» resta vuota: nessun oggetto dichiarato è un TContatoreProva (manca un <bean id="…" class="TContatoreProva"/>)',
+    ContextProblem('<bean id="d" class="TDaoProva"/><bean class="TCtlIniettato" autowire="byType"/>'));
+  AssertEquals('TCtlIniettato: la proprietà «Dao» (TDaoProva) resta vuota: serve <property name="Dao" ref="…"/> oppure autowire="byType"',
+    ContextProblem('<bean id="d" class="TDaoProva"/><controller path="/x" class="TCtlIniettato"/>'));
+  AssertEquals('«arch» (TArchivioProva): la proprietà «Dao» (TDaoProva) resta vuota: serve <property name="Dao" ref="…"/> oppure autowire="byType"',
+    ContextProblem('<bean id="arch" class="TArchivioProva"/>'));
   { un giro }
   AssertEquals('gli oggetti si tengono in giro: «lega» (TContatoreLegato) → «arch» (TArchivioProva) → «lega» (TContatoreLegato)',
-    ContextProblem('<bean id="lega" class="TContatoreLegato"><property name="Archivio" ref="arch"/></bean><bean id="arch" class="TArchivioProva"><property name="Contatore" ref="lega"/></bean>'));
+    ContextProblem('<bean id="d" class="TDaoProva"/><bean id="lega" class="TContatoreLegato"><property name="Archivio" ref="arch"/></bean><bean id="arch" class="TArchivioProva"><property name="Contatore" ref="lega"/><property name="Dao" ref="d"/></bean>'));
   { una classe che estende quella della proprietà va bene; e ogni elemento insieme }
   AssertEquals('',
-    ContextProblem('<bean id="due" class="TContatoreDoppio"/><bean class="TCtlIniettato"><property name="Contatore" ref="due"/></bean>'));
+    ContextProblem('<bean id="d" class="TDaoProva"/><bean id="due" class="TContatoreDoppio"/><bean id="arch" class="TArchivioProva" autowire="byType"/><bean class="TCtlIniettato" autowire="byType"><property name="Contatore" ref="due"/></bean>'));
   AssertEquals('',
-    ContextProblem('<class name="TArticolo"/><object name="Articolo" class="TArticolo"/><bean id="d" class="TDaoProva"/><interceptor class="TGuardiaIniettata"/><interceptor path="/zona" class="TGuardiaIniettata"/><error-handler class="TErroriDiProva"/><controller path="/x" class="TCtlTutto"/><action method="GET" path="/a" class="TCtlAzioni" action="Elenco"/>'));
-  { XML rotto: riga e colonna; e l'elemento più esterno }
+    ContextProblem('<class name="TArticolo"/><object name="Articolo" class="TArticolo"/><bean id="d" class="TDaoProva"/><bean id="conta" class="TContatoreProva" scope="singleton"/><bean id="arch" class="TArchivioProva" autowire="byType"/><bean class="TGuardiaIniettata" autowire="byType"/><interceptor class="TGuardiaIniettata"/><interceptor path="/zona" class="TGuardiaIniettata"/><error-handler class="TErroriDiProva"/><controller path="/x" class="TCtlTutto"/><action method="GET" path="/a" class="TCtlAzioni" action="Elenco"/>'));
+  { XML rotto: riga e colonna; l'elemento più esterno; default-autowire vale anche per chi il file non nomina }
   AssertEquals('sito.xml: riga 2, colonna 13: XML non valido (expected a name)',
     RawContextProblem('<beans><bean id="a"' + #10 + '  class="T" <oops></beans>'));
   AssertEquals('sito.xml: l''elemento più esterno dev''essere <beans>',
@@ -930,9 +939,11 @@ begin
   AssertEquals('sito.xml: <beans default-autowire="forse">: default-autowire è byType oppure no, non «forse»',
     RawContextProblem('<beans default-autowire="forse"/>'));
   AssertEquals('TCtlIniettato: per la proprietà «Contatore» ci sono più oggetti del tipo TContatoreProva (uno, due): va scelto con <property name="Contatore" ref="…"/>',
-    RawContextProblem('<beans default-autowire="byType"><bean id="uno" class="TContatoreProva"/><bean id="due" class="TContatoreDoppio"/></beans>'));
+    RawContextProblem('<beans default-autowire="byType"><bean id="d" class="TDaoProva"/><bean id="uno" class="TContatoreProva"/><bean id="due" class="TContatoreDoppio"/><bean class="TCtlIniettato"/></beans>'));
   AssertEquals('sito.xml: <beans colore="x">: attributo sconosciuto «colore» (ammessi: default-autowire)',
     RawContextProblem('<beans colore="x"/>'));
+  AssertEquals('',
+    RawContextProblem('<beans default-autowire="byType"><bean id="d" class="TDaoProva"/><bean id="conta" class="TContatoreProva"/><bean id="arch" class="TArchivioProva"/><controller path="/x" class="TCtlIniettato"/><interceptor class="TGuardiaIniettata"/></beans>'));
 end;
 
 { Il file dei test (TestContext, in testcontrollers.pas): il controller riceve il DAO della

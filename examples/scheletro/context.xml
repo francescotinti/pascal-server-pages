@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Il file del sito: quali oggetti vedono le viste, quali DAO esistono e chi li riceve, quale
+     controller risponde a quale indirizzo. Un oggetto o un indirizzo nuovo si aggiunge qui; il
+     programma lo legge all'avvio (opzione context) e un nome sbagliato ferma l'avvio dicendo quale. -->
+<beans>
+  <!-- Ciò che vedono le viste. Una classe che un altro oggetto restituisce (class) va prima di chi
+       la nomina; il nome di un oggetto (object) è quello con cui le viste lo trovano. -->
+  <class name="TNota"/>
+  <object name="Pagina" class="TPagina"/>
+  <object name="Nota" class="TNota"/>
+  <!-- il modulo è quello del motore: valori scritti ed errori, campo per campo -->
+  <object name="Modulo" class="TPspForm"/>
+
+  <!-- Un DAO: uno per richiesta, sulla base di dati di quella richiesta. -->
+  <bean id="note" class="TNotaDao"/>
+
+  <!-- Chi lo riceve: la proprietà published «Note» dei controller (in TSiteController). Con
+       default-autowire="byType" su <beans> queste righe non servirebbero: la proprietà riceverebbe
+       da sola l'unico oggetto del suo tipo. -->
+  <bean class="THomeController">
+    <property name="Note" ref="note"/>
+  </bean>
+  <bean class="TNotaController">
+    <property name="Note" ref="note"/>
+  </bean>
+
+  <!-- Gli indirizzi: fra i modelli vince il primo; un file vero di www/ ha comunque la precedenza. -->
+  <controller path="/" class="THomeController"/>
+  <controller path="/nota/{id}" class="TNotaController"/>
+</beans>

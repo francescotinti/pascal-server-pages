@@ -1,4 +1,4 @@
-{ Gli utenti dell'area riservata: una classe, un'azione per indirizzo e metodo (siteconfig.pas).
+{ Gli utenti dell'area riservata: una classe, un'azione per indirizzo e metodo (context.xml).
   GET /admin/utenti: l'elenco (Elenco). GET /admin/utenti/nuovo: il modulo vuoto (Nuovo); POST crea
   l'utente (Crea). GET /admin/utenti/(id): il modulo di un utente (Scheda); POST ne cambia ruolo,
   stato e parola d'ordine (Modifica). /admin/profilo, in una classe sua: la propria parola e il
@@ -87,7 +87,7 @@ begin
   Tabella.AddColumn('attivo', 'Attivo', False);
   Tabella.AddColumn('creato', 'Creato', False);
   Tabella.AddColumn('accesso', 'Ultimo accesso', False);
-  Trovati := Utenti().Elenco();
+  Trovati := Utenti.Elenco();
   Tabella.Total := Trovati.Count;
   for Indice := 0 to Trovati.Count - 1 do
   begin
@@ -136,7 +136,7 @@ var
   Altro: TUtente;
 begin
   Altro := TUtente.Create();
-  if not Utenti().PerId(Id, Altro) then
+  if not Utenti.PerId(Id, Altro) then
   begin
     NonTrovata();
     Exit;
@@ -171,7 +171,7 @@ begin
     Modulo().Reject('parola', PAROLA_CORTA);
   if Modulo().Valid() then
     try
-      Utenti().Crea(Nome, PspPasswordHash(Dati.Parola), Modulo().Value('ruolo'));
+      Utenti.Crea(Nome, PspPasswordHash(Dati.Parola), Modulo().Value('ruolo'));
     except
       on EPspDuplicateKey do
         Modulo().Reject('nome', 'C’è già un utente con questo nome.');
@@ -185,7 +185,7 @@ begin
   if Email <> '' then
   begin
     Creato := TUtente.Create();
-    if Utenti().PerNome(Nome, Creato) and not Utenti().ImpostaEmail(Creato.Id, Email) then
+    if Utenti.PerNome(Nome, Creato) and not Utenti.ImpostaEmail(Creato.Id, Email) then
       Esito := 'Utente ' + Nome + ' creato, ma senza indirizzo di posta: quello scritto è già di un altro utente.';
   end;
   Registra('utente.creato', Nome, 'ruolo ' + Modulo().Value('ruolo'));
@@ -200,7 +200,7 @@ var
   Altro: TUtente;
 begin
   Altro := TUtente.Create();
-  if not Utenti().PerId(Id, Altro) then
+  if not Utenti.PerId(Id, Altro) then
   begin
     NonTrovata();
     Exit;
@@ -220,13 +220,13 @@ begin
   PerdeIlComando := (Altro.Ruolo = 'amministratore') and Altro.Attivo and ((Ruolo <> 'amministratore') or not Attivo);
   if (Altro.Id = Chi().Id) and ((Ruolo <> Altro.Ruolo) or not Attivo) then
     Modulo().Reject('ruolo', 'Non puoi cambiare il tuo ruolo né disattivarti: lo fa un altro amministratore.')
-  else if PerdeIlComando and (Utenti().AmministratoriAttivi() <= 1) then
+  else if PerdeIlComando and (Utenti.AmministratoriAttivi() <= 1) then
     Modulo().Reject('ruolo', 'Deve restare almeno un amministratore attivo.');
   if (Parola <> '') and not ParolaAccettabile(Parola) then
     Modulo().Reject('parola', PAROLA_CORTA);
   if Modulo().Valid() and (Email <> Altro.Email) then
   begin
-    if Utenti().ImpostaEmail(Altro.Id, Email) then
+    if Utenti.ImpostaEmail(Altro.Id, Email) then
       Registra('utente.modificato', Altro.Nome, 'indirizzo di posta cambiato')
     else
       Modulo().Reject('email', 'Questo indirizzo è già di un altro utente.');
@@ -236,7 +236,7 @@ begin
     MostraModulo('Utente ' + Altro.Nome);
     Exit;
   end;
-  Utenti().Aggiorna(Altro.Id, Ruolo, Attivo);
+  Utenti.Aggiorna(Altro.Id, Ruolo, Attivo);
   if (Ruolo <> Altro.Ruolo) or (Attivo <> Altro.Attivo) then
   begin
     if Attivo then
@@ -246,7 +246,7 @@ begin
   end;
   if Parola <> '' then
   begin
-    Utenti().CambiaParola(Altro.Id, PspPasswordHash(Parola));
+    Utenti.CambiaParola(Altro.Id, PspPasswordHash(Parola));
     Registra('utente.parola', Altro.Nome, 'cambiata da un amministratore');
   end;
   Flash('avviso', 'Utente ' + Altro.Nome + ' aggiornato.');
@@ -281,7 +281,7 @@ begin
     Modulo.Reject('attuale', 'La parola attuale non è questa.')
   else if CambiaEmail then
   begin
-    if LeggiEmail(Modulo, Scritto) and not Utenti().ImpostaEmail(Chi().Id, Scritto) then
+    if LeggiEmail(Modulo, Scritto) and not Utenti.ImpostaEmail(Chi().Id, Scritto) then
       Modulo.Reject('email', 'Questo indirizzo è già di un altro utente.');
   end
   else
@@ -305,10 +305,10 @@ begin
     Redirect('/admin/profilo');
     Exit;
   end;
-  Utenti().CambiaParola(Chi().Id, PspPasswordHash(Nuova));
+  Utenti.CambiaParola(Chi().Id, PspPasswordHash(Nuova));
   Registra('utente.parola', Chi().Nome, 'cambiata dal profilo');
   { la versione è cresciuta: le altre sessioni di questo utente sono fuori, questa resta }
-  Utenti().PerId(Chi().Id, Chi());
+  Utenti.PerId(Chi().Id, Chi());
   RenewSession();
   SetSession(SESSIONE_VERSIONE, PspText(IntToStr(Chi().Versione)));
   Flash('avviso', 'Parola d’ordine cambiata.');

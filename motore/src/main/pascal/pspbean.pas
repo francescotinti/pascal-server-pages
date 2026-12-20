@@ -295,6 +295,12 @@ type
 
   TPspWiringKind = (wkController, wkInterceptor, wkErrorHandler, wkDao, wkService);
 
+  { Le due funzioni che il generatore scrive per ogni classe e che il registro chiama a ogni
+    richiesta per indirizzo, senza passare da un oggetto condiviso fra i thread: un oggetto nuovo
+    (Session serve solo ai DAO), e l'oggetto Value nella proprietà che ha il posto Index. }
+  TPspCreateFunction = function(Session: TPspDbSession): TObject;
+  TPspAssignProcedure = procedure(Target, Value: TObject; Index: Int);
+
   { Ciò che serve per creare per nome un oggetto di una classe del sito e riempirne le proprietà
     published: controller, intercettori, la classe degli errori, DAO e servizi. Una sottoclasse
     per classe, scritta dal generatore. }
@@ -305,12 +311,11 @@ type
     { la classe e quelle da cui deriva, in minuscolo fra spazi: ' tcategoriadao tbasedao tpspdao ' }
     function Lineage: string; virtual; abstract;
     { le proprietà published scrivibili, una per riga: Nome=text, =integer, =boolean, =float
-      oppure Nome=object:TClasse }
+      oppure Nome=object:TClasse. Il posto nella lista è l'Index di Setter. }
     function Properties: string; virtual; abstract;
-    { un oggetto nuovo; Session serve solo ai DAO }
-    function NewObject(Session: TPspDbSession): TObject; virtual; abstract;
-    { il nome della proprietà è in minuscolo; falso se la classe non ce l'ha }
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; virtual; abstract;
+    function Creator: TPspCreateFunction; virtual; abstract;
+    function Setter: TPspAssignProcedure; virtual; abstract;
+    { un valore scritto nel file; il nome della proprietà è in minuscolo; falso se la classe non ce l'ha }
     function SetValue(Target: TObject; const Name, Text: string): Boolean; virtual; abstract;
     { solo per la specie giusta: le altre danno la classe di base }
     function ControllerClass: TPspControllerClass; virtual;
@@ -333,9 +338,11 @@ type
       (nil se è un valore) e il valore }
     PlanNames, PlanValues: TList<String>;
     PlanBeans: TList<TPspBeanDefinition>;
-    { per uno singleton: l'oggetto; per gli altri DAO e servizi: la posizione in RequestBeans }
-    Instance: TObject;
-    Slot: Int;
+    { il posto di ogni proprietà fra quelle della classe }
+    PlanIndexes: TList<Int>;
+    { il numero fra i DAO e i servizi (-1 per gli altri), quello fra chi ha proprietà da riempire
+      (-1 se non ne ha), e per un DAO o un servizio di una richiesta la posizione in RequestBeans }
+    Number, Plan, Slot: Int;
     { 0 da fare, 1 in corso (chi ci torna ha trovato un giro), 2 fatto }
     State: Int;
     { Una proprietà: Reference è l'id di un altro oggetto, altrimenti Text è il valore. }
@@ -410,14 +417,30 @@ type
     FWirings: TDictionary<string, TPspWiring>;
     FWiringList: TList<TPspWiring>;
     FDefinitions: TList<TPspBeanDefinition>;
-    FPlans: TDictionary<string, TPspBeanDefinition>;
     FHasPlans, FDefaultAutowire, FResolved: Boolean;
     FRequestSlots: Int;
+    { Ciò che serve a ogni richiesta, preparato da ResolveBeans in tabelle di numeri e di indirizzi
+      di funzioni, così a ogni richiesta non si passa dagli oggetti condivisi fra i thread (né dai
+      loro conteggi dei riferimenti).
+      Un piano è l'elenco delle proprietà da riempire di una classe: i passi da FPlanStart a
+      FPlanEnd (escluso), ciascuno con il posto della proprietà e il numero dell'oggetto da metterci. }
+    FPlanByClass: TDictionary<string, Int>;
+    FPlanDefinitions: TList<TPspBeanDefinition>;
+    FPlanStart, FPlanEnd: array of Int;
+    FPlanHasValues: array of Boolean;
+    FPlanSetter: array of TPspAssignProcedure;
+    FStepProperty, FStepBean: array of Int;
+    { per ogni DAO o servizio: la posizione in RequestBeans (-1: singleton), il suo piano (-1:
+      nulla da riempire), se è un DAO, come crearlo; e gli singleton già creati }
+    FBeanSlot, FBeanPlan: array of Int;
+    FBeanIsDao: array of Boolean;
+    FBeanCreator: array of TPspCreateFunction;
+    FSingletons: TList<TObject>;
     function FindDefinition(const Id: string): TPspBeanDefinition;
     procedure PlanDefinition(Definition: TPspBeanDefinition);
     procedure VisitDefinition(Definition: TPspBeanDefinition; const Path: string);
-    function Obtain(Definition: TPspBeanDefinition; Context: TPspBeanContext): TObject;
-    procedure Fill(Definition: TPspBeanDefinition; Target: TObject; Context: TPspBeanContext);
+    function ObtainBean(Number: Int; Context: TPspBeanContext): TObject;
+    procedure FillPlan(Plan: Int; Target: TObject; Context: TPspBeanContext);
     FTypeNames: TList<String>;
     FVariables: TList<TPspBeanVariable>;
     FControllers: TList<TPspControllerEntry>;
@@ -477,7 +500,8 @@ type
       Scope dice quanto vive: 'request' (così se è ''), uno per richiesta, oppure 'singleton', uno
       per tutto il server (solo un servizio: un DAO lavora sulla base di dati della richiesta).
       Per un controller, un intercettore o la classe degli errori Id e Scope restano vuoti.
-      Autowire: le proprietà non nominate si riempiono da sole con l'unico oggetto del loro tipo. }
+      Autowire: le proprietà non nominate si riempiono da sole con l'unico oggetto del loro tipo.
+      Una proprietà di tipo oggetto che resta vuota è un errore di ResolveBeans. }
     function DefineBean(const Id, TypeName, Scope: string; Autowire: Boolean): TPspBeanDefinition;
     { Autowire anche per i controller, gli intercettori e la classe degli errori non dichiarati. }
     procedure SetDefaultAutowire(Value: Boolean);
@@ -1119,7 +1143,9 @@ begin
   FWirings := TDictionary<string, TPspWiring>.Create();
   FWiringList := TList<TPspWiring>.Create();
   FDefinitions := TList<TPspBeanDefinition>.Create();
-  FPlans := TDictionary<string, TPspBeanDefinition>.Create();
+  FPlanByClass := TDictionary<string, Int>.Create();
+  FPlanDefinitions := TList<TPspBeanDefinition>.Create();
+  FSingletons := TList<TObject>.Create();
   FHasPlans := False;
   FDefaultAutowire := False;
   FResolved := False;
@@ -1539,7 +1565,9 @@ begin
   Result.PlanNames := TList<String>.Create();
   Result.PlanValues := TList<String>.Create();
   Result.PlanBeans := TList<TPspBeanDefinition>.Create();
-  Result.Instance := nil;
+  Result.PlanIndexes := TList<Int>.Create();
+  Result.Number := -1;
+  Result.Plan := -1;
   Result.Slot := -1;
   Result.State := 0;
   FDefinitions.Add(Result);
@@ -1617,6 +1645,7 @@ begin
       Definition.PlanNames.Add(Lower);
       Definition.PlanBeans.Add(Target);
       Definition.PlanValues.Add('');
+      Definition.PlanIndexes.Add(Found);
     end
     else
     begin
@@ -1637,10 +1666,11 @@ begin
       Definition.PlanNames.Add(Lower);
       Definition.PlanBeans.Add(nil);
       Definition.PlanValues.Add(Definition.Texts[Index]);
+      Definition.PlanIndexes.Add(Found);
     end;
   end;
-  if not Definition.Autowire then
-    Exit;
+  { le proprietà oggetto che il file non nomina: con Autowire l'unico oggetto del loro tipo; una
+    che resta vuota ferma l'avvio (alla prima richiesta sarebbe un nil usato: cade il programma) }
   for Index := 0 to PropertyNames.Count - 1 do
   begin
     Kind := PropertyKinds[Index];
@@ -1653,6 +1683,9 @@ begin
         Planned := True;
     if Planned then
       Continue;
+    if not Definition.Autowire then
+      raise Exception.Create(Title + ': la proprietà «' + PropertyNames[Index] + '» (' + Copy(Kind, 7, Length(Kind) - 7)
+        + ') resta vuota: serve <property name="' + PropertyNames[Index] + '" ref="…"/> oppure autowire="byType"');
     Wanted := ' ' + LowerCase(Copy(Kind, 7, Length(Kind) - 7)) + ' ';
     Target := nil;
     Candidates := '';
@@ -1668,9 +1701,9 @@ begin
         Candidates := Candidates + ', ';
       Candidates := Candidates + Candidate.Id;
     end;
-    { nessun candidato: la proprietà resta com'è, come in Spring con byType }
     if Found = 0 then
-      Continue;
+      raise Exception.Create(Title + ': la proprietà «' + PropertyNames[Index] + '» resta vuota: nessun oggetto dichiarato è un '
+        + Copy(Kind, 7, Length(Kind) - 7) + ' (manca un <bean id="…" class="' + Copy(Kind, 7, Length(Kind) - 7) + '"/>)');
     if Found > 1 then
       raise Exception.Create(Title + ': per la proprietà «' + PropertyNames[Index] + '» ci sono più oggetti del tipo '
         + Copy(Kind, 7, Length(Kind) - 7) + ' (' + Candidates + '): va scelto con <property name="'
@@ -1681,6 +1714,7 @@ begin
     Definition.PlanNames.Add(Lower);
     Definition.PlanBeans.Add(Target);
     Definition.PlanValues.Add('');
+    Definition.PlanIndexes.Add(Index);
   end;
 end;
 
@@ -1690,6 +1724,8 @@ procedure TPspBeanRegistry.VisitDefinition(Definition: TPspBeanDefinition; const
 var
   Index: Int;
   Here: string;
+  Creator: TPspCreateFunction;
+  Instance: TObject;
 begin
   if Definition.State = 2 then
     Exit;
@@ -1702,110 +1738,198 @@ begin
       VisitDefinition(Definition.PlanBeans[Index], Here + ' → ');
   if Definition.Singleton then
   begin
-    Definition.Instance := Definition.Wiring.NewObject(nil);
-    Fill(Definition, Definition.Instance, nil);
+    Creator := FBeanCreator[Definition.Number];
+    Instance := Creator(nil);
+    FSingletons[Definition.Number] := Instance;
+    if Definition.Plan >= 0 then
+      FillPlan(Definition.Plan, Instance, nil);
   end;
   Definition.State := 2;
 end;
 
 procedure TPspBeanRegistry.ResolveBeans;
 var
-  Index, Other: Int;
+  Index, Other, Beans, Plans, Steps: Int;
   Wiring: TPspWiring;
   Declared: Boolean;
   Definition: TPspBeanDefinition;
+  Used: string;
 begin
   if FResolved then
     Exit;
-  { i controller, gli intercettori e la classe degli errori che il file non nomina }
-  if FDefaultAutowire then
+  { i controller, gli intercettori e la classe degli errori in uso che il file non nomina:
+    anche loro vanno guardati, perché nascono a ogni richiesta e una proprietà vuota farebbe
+    cadere il programma. Una classe che nessun indirizzo usa (la base comune dei controller) no. }
+  Used := ' ';
+  for Index := 0 to FControllers.Count - 1 do
+    if FControllers[Index].Actions <> nil then
+      Used := Used + LowerCase(FControllers[Index].Actions.TypeName()) + ' '
+    else
+      Used := Used + LowerCase(FControllers[Index].ControllerClass.Create().ClassName) + ' ';
+  for Index := 0 to FInterceptors.Count - 1 do
+    Used := Used + LowerCase(FInterceptors[Index].InterceptorClass.Create().ClassName) + ' ';
+  if HasErrorHandler() then
+    Used := Used + LowerCase(FErrorHandler.Create().ClassName) + ' ';
     for Index := 0 to FWiringList.Count - 1 do
     begin
       Wiring := FWiringList[Index];
-      if (Wiring.Kind() = wkDao) or (Wiring.Kind() = wkService) then
+      if (Wiring.Kind() = wkDao) or (Wiring.Kind() = wkService)
+          or (Pos(' ' + LowerCase(Wiring.TypeName()) + ' ', Used) < 0) then
         Continue;
       Declared := False;
       for Other := 0 to FDefinitions.Count - 1 do
         if FDefinitions[Other].Wiring = Wiring then
           Declared := True;
       if not Declared then
-        DefineBean('', Wiring.TypeName(), '', True);
+        DefineBean('', Wiring.TypeName(), '', FDefaultAutowire);
     end;
   for Index := 0 to FDefinitions.Count - 1 do
     PlanDefinition(FDefinitions[Index]);
+  { i numeri: dei DAO e dei servizi, dei piani, dei passi }
+  Beans := 0;
+  Plans := 0;
+  Steps := 0;
   for Index := 0 to FDefinitions.Count - 1 do
   begin
     Definition := FDefinitions[Index];
-    if (Definition.Id <> '') and not Definition.Singleton then
+    if Definition.Id <> '' then
     begin
-      Definition.Slot := FRequestSlots;
-      FRequestSlots := FRequestSlots + 1;
+      Definition.Number := Beans;
+      Beans := Beans + 1;
+      if not Definition.Singleton then
+      begin
+        Definition.Slot := FRequestSlots;
+        FRequestSlots := FRequestSlots + 1;
+      end;
+    end;
+    if Definition.PlanNames.Count > 0 then
+    begin
+      Definition.Plan := Plans;
+      Plans := Plans + 1;
+      for Other := 0 to Definition.PlanBeans.Count - 1 do
+        if Definition.PlanBeans[Other] <> nil then
+          Steps := Steps + 1;
     end;
   end;
-  for Index := 0 to FDefinitions.Count - 1 do
-    VisitDefinition(FDefinitions[Index], '');
+  { le tabelle }
+  SetLength(FBeanSlot, Beans);
+  SetLength(FBeanPlan, Beans);
+  SetLength(FBeanIsDao, Beans);
+  SetLength(FBeanCreator, Beans);
+  SetLength(FPlanStart, Plans);
+  SetLength(FPlanEnd, Plans);
+  SetLength(FPlanHasValues, Plans);
+  SetLength(FPlanSetter, Plans);
+  SetLength(FStepProperty, Steps);
+  SetLength(FStepBean, Steps);
+  Steps := 0;
   for Index := 0 to FDefinitions.Count - 1 do
   begin
     Definition := FDefinitions[Index];
-    if (Definition.Id = '') and (Definition.PlanNames.Count > 0) then
+    if Definition.Number >= 0 then
     begin
-      FPlans.Add(Definition.Wiring.TypeName(), Definition);
+      FBeanSlot[Definition.Number] := Definition.Slot;
+      FBeanPlan[Definition.Number] := Definition.Plan;
+      FBeanIsDao[Definition.Number] := Definition.Wiring.Kind() = wkDao;
+      FBeanCreator[Definition.Number] := Definition.Wiring.Creator();
+      FSingletons.Add(nil);
+    end;
+    if Definition.Plan >= 0 then
+    begin
+      FPlanDefinitions.Add(Definition);
+      FPlanSetter[Definition.Plan] := Definition.Wiring.Setter();
+      FPlanHasValues[Definition.Plan] := False;
+      FPlanStart[Definition.Plan] := Steps;
+      for Other := 0 to Definition.PlanBeans.Count - 1 do
+        if Definition.PlanBeans[Other] <> nil then
+        begin
+          FStepProperty[Steps] := Definition.PlanIndexes[Other];
+          FStepBean[Steps] := Definition.PlanBeans[Other].Number;
+          Steps := Steps + 1;
+        end
+        else
+          FPlanHasValues[Definition.Plan] := True;
+      FPlanEnd[Definition.Plan] := Steps;
+    end;
+  end;
+  { gli singleton, e i giri }
+  for Index := 0 to FDefinitions.Count - 1 do
+    VisitDefinition(FDefinitions[Index], '');
+  { chi nasce a ogni richiesta (controller, intercettori, classe degli errori) trova il suo
+    piano dal nome della classe }
+  for Index := 0 to FDefinitions.Count - 1 do
+  begin
+    Definition := FDefinitions[Index];
+    if (Definition.Id = '') and (Definition.Plan >= 0) then
+    begin
+      FPlanByClass.Add(Definition.Wiring.TypeName(), Definition.Plan);
       FHasPlans := True;
     end;
   end;
   FResolved := True;
 end;
 
-{ L'oggetto dichiarato, per la richiesta di Context: lo singleton di sempre, oppure quello di
-  questa richiesta, creato la prima volta che qualcuno lo chiede. }
-function TPspBeanRegistry.Obtain(Definition: TPspBeanDefinition; Context: TPspBeanContext): TObject;
+{ L'oggetto dichiarato col numero Number, per la richiesta di Context: lo singleton di sempre,
+  oppure quello di questa richiesta, creato la prima volta che qualcuno lo chiede. }
+function TPspBeanRegistry.ObtainBean(Number: Int; Context: TPspBeanContext): TObject;
 var
-  Index: Int;
+  Index, Slot: Int;
+  Creator: TPspCreateFunction;
 begin
-  if Definition.Singleton then
-    Exit(Definition.Instance);
+  Slot := FBeanSlot[Number];
+  if Slot < 0 then
+    Exit(FSingletons[Number]);
   if Context = nil then
-    raise Exception.Create('pspbean: ' + DefinitionTitle(Definition) + ' vive una richiesta: fuori da una richiesta non c''è');
+    raise Exception.Create('pspbean: un oggetto che vive una richiesta non c''è fuori da una richiesta');
   if Context.RequestBeans = nil then
   begin
     Context.RequestBeans := TList<TObject>.Create();
     for Index := 1 to FRequestSlots do
       Context.RequestBeans.Add(nil);
   end;
-  Result := Context.RequestBeans[Definition.Slot];
+  Result := Context.RequestBeans[Slot];
   if Result <> nil then
     Exit;
-  if Definition.Wiring.Kind() = wkDao then
-    Result := Definition.Wiring.NewObject(Context.Db())
+  Creator := FBeanCreator[Number];
+  if FBeanIsDao[Number] then
+    Result := Creator(Context.Db())
   else
   begin
-    Result := Definition.Wiring.NewObject(nil);
+    Result := Creator(nil);
     TPspBean(Result).Context := Context;
   end;
-  Context.RequestBeans[Definition.Slot] := Result;
-  Fill(Definition, Result, Context);
+  Context.RequestBeans[Slot] := Result;
+  if FBeanPlan[Number] >= 0 then
+    FillPlan(FBeanPlan[Number], Result, Context);
 end;
 
-procedure TPspBeanRegistry.Fill(Definition: TPspBeanDefinition; Target: TObject; Context: TPspBeanContext);
+procedure TPspBeanRegistry.FillPlan(Plan: Int; Target: TObject; Context: TPspBeanContext);
 var
-  Index: Int;
+  Step, Index: Int;
+  Setter: TPspAssignProcedure;
+  Definition: TPspBeanDefinition;
 begin
+  Setter := FPlanSetter[Plan];
+  for Step := FPlanStart[Plan] to FPlanEnd[Plan] - 1 do
+    Setter(Target, ObtainBean(FStepBean[Step], Context), FStepProperty[Step]);
+  { i valori scritti nel file: di rado su ciò che nasce a ogni richiesta }
+  if not FPlanHasValues[Plan] then
+    Exit;
+  Definition := FPlanDefinitions[Plan];
   for Index := 0 to Definition.PlanNames.Count - 1 do
-    if Definition.PlanBeans[Index] <> nil then
-      Definition.Wiring.SetReference(Target, Obtain(Definition.PlanBeans[Index], Context), Definition.PlanNames[Index])
-    else
+    if Definition.PlanBeans[Index] = nil then
       Definition.Wiring.SetValue(Target, Definition.PlanNames[Index], Definition.PlanValues[Index]);
 end;
 
 procedure TPspBeanRegistry.Inject(Target: TObject; Context: TPspBeanContext);
 var
-  Definition: TPspBeanDefinition;
+  Plan: Int;
 begin
   if not FHasPlans or (Target = nil) then
     Exit;
-  Definition := nil;
-  if FPlans.TryGetValue(Target.ClassName, Definition) then
-    Fill(Definition, Target, Context);
+  Plan := -1;
+  if FPlanByClass.TryGetValue(Target.ClassName, Plan) then
+    FillPlan(Plan, Target, Context);
 end;
 
 function TPspBeanRegistry.TypeNameCount: Int;

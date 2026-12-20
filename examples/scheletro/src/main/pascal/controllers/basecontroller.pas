@@ -4,15 +4,21 @@ unit basecontroller;
 interface
 
 uses
-  pspbean, paginamodel;
+  pspbean, paginamodel, notadao;
 
 type
   TSiteController = class(TPspController)
+  private
+    FNote: TNotaDao;
   protected
     function Pagina: TPagina;
     { Sceglie la vista e prepara ciò che la testata mostra. }
     procedure Mostra(const Titolo, Vista: string);
     procedure NonTrovata;
+  published
+    { Il DAO degli appunti: lo dichiara context.xml e lo mette qui il motore prima di chiamare il
+      controller (l'@Autowired di Spring). }
+    property Note: TNotaDao read FNote write FNote;
   end;
 
 implementation

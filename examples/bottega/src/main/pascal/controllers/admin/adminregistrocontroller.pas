@@ -56,9 +56,9 @@ begin
   Tabella.AddColumn('dettaglio', 'Dettaglio', False);
   Tabella.AddColumn('da', 'Da', False);
   Tabella.ReadRequest('quando');
-  Tabella.Total := Registro().Quante(Utente, Gruppo);
-  Registro().Elenco(Utente, Gruppo, Tabella.Offset, Tabella.PageSize);
-  while Registro().Prossima(Quando, UtenteNome, Azione, Oggetto, Dettaglio, Da) do
+  Tabella.Total := Registro.Quante(Utente, Gruppo);
+  Registro.Elenco(Utente, Gruppo, Tabella.Offset, Tabella.PageSize);
+  while Registro.Prossima(Quando, UtenteNome, Azione, Oggetto, Dettaglio, Da) do
   begin
     Riga := Tabella.AddRow();
     Tabella.SetCell(Riga, 'quando', Quando);

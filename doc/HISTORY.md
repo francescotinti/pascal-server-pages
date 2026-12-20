@@ -2,6 +2,46 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Bottega e scheletro sul file del sito; e una trappola nelle misure (tappa 5b)
+
+Seconda metà della tappa 5: i due siti con controller non hanno più `siteconfig.pas`. Tutto ciò che
+registrava è in `context.xml` accanto a `views/` e `www/`, e i DAO arrivano nelle proprietà published invece
+di essere creati dalla classe base dei controller.
+
+- **Bottega**: `default-autowire="byType"`; nove DAO dichiarati; `TBottegaController` ha sette proprietà
+  published (`Prodotti.Trova(…)` al posto di `Prodotti().Trova(…)`: 88 chiamate cambiate), l'area riservata le
+  sue (`Utenti`, `Recuperi`); la guardia `TAdminGuard` è collegata a mano con `ref`, per mostrare l'altra strada.
+  **Scheletro**: collegamento esplicito, un DAO. `build.sh` dà al generatore anche `dao/` (e i controller dello
+  scheletro).
+- **Tre difetti trovati portando i siti**, tutti nel motore:
+  1. il file va letto **prima** che nasca il gestore delle richieste: il dispatcher legge gli indirizzi quando
+     nasce, e con il file letto dopo ogni indirizzo dava 404 (i test del motore registrano prima, non lo vedevano);
+  2. una proprietà di tipo oggetto rimasta vuota faceva **cadere il programma** alla prima richiesta (in Blaise
+     un `nil` usato è un segnale, non un'eccezione). Ora ferma l'avvio: vale per gli oggetti dichiarati e per i
+     controller, gli intercettori e la classe degli errori in uso (non per una classe base mai collegata a un
+     indirizzo). Con autowire «nessun candidato» non lascia più `nil`: è un errore;
+  3. un sito che dichiara tutto nel file, avviato senza `--context`, rispondeva 404 a tutto:
+     `PspContextRequired` lo fa fermare con un messaggio.
+- **La misura, e la trappola.** Pagina iniziale della bottega, 50 clienti, connessioni tenute: con 1 e 4 thread
+  nessuna differenza (446 e 1 660 al secondo prima e dopo); con 24 thread da 3 330 a 2 390. Ho creduto fosse
+  il conteggio dei riferimenti sugli oggetti condivisi e ho riscritto il percorso di ogni richiesta con tabelle
+  di numeri e indirizzi di funzioni (il generatore scrive `X_Create` e `X_Assign`): **nessun effetto** (2 356).
+  Nemmeno consegnare solo i due DAO che la pagina usa (2 370). Dividendo: il motore nuovo con la bottega di
+  prima, dove l'iniezione non gira mai, era lento uguale (2 430). I campioni presi con gdb erano uguali nei due
+  casi, salvo le attese sul mutex che Blaise prende a ogni oggetto liberato (`_WeakZeroSlots`: 206 contro 308
+  campioni su 720). Su nove programmi, i veloci avevano tutti `WeakMutex` a 48 byte dall'inizio della sua linea
+  di cache, i lenti a 0, 16 o 32. Prova decisiva: lo stesso sorgente con una variabile di 16 byte che lo sposta
+  a 48 fa **3 336**, con tutta l'iniezione attiva. Quindi l'iniezione non costa nulla di misurabile, e il 28%
+  è la posizione in memoria di una variabile di Blaise, che cambia a ogni modifica del programma.
+  Il riempimento non è rimasto nel codice: non si controlla dove va il mutex, e la cura è di Blaise (non
+  prendere il mutex se non esistono riferimenti deboli: da noi non ce ne sono). Aggiunto alla bozza per
+  l'autore, non inviata.
+- **Che cosa cambia per le misure già fatte**: il guadagno della tappa «FindClass» (da 1 783 a 3 322 con 24
+  thread) era fra un programma con il mutex a 0 e uno a 48. Con 1 e 4 thread il guadagno c'era (351 → 443,
+  1 218 → 1 646) e resta; quello con 24 thread va rimisurato a parità di posizione.
+- **Verifiche**: 204 test (i casi del file del sito sono 47); `prova.sh` 101; `confronta.sh`; bottega 192
+  verifiche (una nuova: senza `--context` non parte).
+
 ## 2026-12-20 — Il file del sito: oggetti e dipendenze in XML (tappa 5a)
 
 L'utente ha chiesto un'iniezione delle dipendenze «simile a Spring», configurata da un file fuori dal codice.

@@ -395,7 +395,7 @@ fi
 SCHELETRO="${SCHELETRO:-$HERE/examples/scheletro/target/scheletro}"
 SITO="${SITO_SCHELETRO:-$HERE/examples/scheletro}"
 if [ -x "$SCHELETRO" ]; then
-  "$SCHELETRO" --root="$SITO/www" --views="$SITO/views" --port="$PORTA" --dev --quiet --db="scheletro=$LAVORO/scheletro.sqlite" > "$LAVORO/server.log" 2>&1 &
+  "$SCHELETRO" --root="$SITO/www" --views="$SITO/views" --context="$SITO/context.xml" --port="$PORTA" --dev --quiet --db="scheletro=$LAVORO/scheletro.sqlite" > "$LAVORO/server.log" 2>&1 &
   SERVER=$!
   for tentativo in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/stile.css" && break; sleep 0.3; done
   # giro PORTA INDIRIZZO [opzioni di curl]: stato, intestazioni che contano e corpo, senza ciò che
@@ -470,7 +470,7 @@ if [ -x "$BOTTEGA" ] && declare -F giro > /dev/null; then
   mkdir -p "$LAVORO/bottega-posta" "$LAVORO/bottega-caricati"
   # l'amministratore del confronto: nome e parola valgono solo per questo server
   export BOTTEGA_ADMIN=confronto BOTTEGA_ADMIN_PASSWORD=parola-solo-per-il-confronto
-  "$BOTTEGA" --root="$SITO/www" --views="$SITO/views" --port="$PORTA" --db="bottega=$LAVORO/bottega.sqlite" \
+  "$BOTTEGA" --root="$SITO/www" --views="$SITO/views" --context="$SITO/context.xml" --port="$PORTA" --db="bottega=$LAVORO/bottega.sqlite" \
     --mail="dir:$LAVORO/bottega-posta" --mail-from=bottega@example.com --uploads="$LAVORO/bottega-caricati" --public-url=https://bottega.example --quiet > "$LAVORO/server.log" 2>&1 &
   SERVER=$!
   unset BOTTEGA_ADMIN BOTTEGA_ADMIN_PASSWORD

@@ -1,5 +1,5 @@
 { Errori e pagine che non ci sono, per tutta la bottega, in un punto solo: la classe che
-  siteconfig.pas consegna con PspBeans().SetErrorHandler (il @ControllerAdvice di Spring).
+  context.xml consegna con <error-handler> (il @ControllerAdvice di Spring).
   Gli intercettori le girano attorno come a un controller: la testata delle sue pagine la
   prepara TTestataInterceptor, e sotto /admin passa prima la guardia. }
 unit gestoreerrori;

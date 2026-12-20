@@ -308,6 +308,15 @@ begin
   end;
 end;
 
+function TCtlProva_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlProva.Create();
+end;
+
+procedure TCtlProva_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TCtlProva_Wiring = class(TPspWiring)
   public
@@ -315,8 +324,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -341,14 +350,14 @@ begin
   Result := '';
 end;
 
-function TCtlProva_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCtlProva_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCtlProva.Create();
+  Result := @TCtlProva_Create;
 end;
 
-function TCtlProva_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCtlProva_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCtlProva_Assign;
 end;
 
 function TCtlProva_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -361,6 +370,15 @@ begin
   Result := TCtlProva;
 end;
 
+function TCtlSoloGet_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlSoloGet.Create();
+end;
+
+procedure TCtlSoloGet_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TCtlSoloGet_Wiring = class(TPspWiring)
   public
@@ -368,8 +386,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -394,14 +412,14 @@ begin
   Result := '';
 end;
 
-function TCtlSoloGet_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCtlSoloGet_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCtlSoloGet.Create();
+  Result := @TCtlSoloGet_Create;
 end;
 
-function TCtlSoloGet_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCtlSoloGet_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCtlSoloGet_Assign;
 end;
 
 function TCtlSoloGet_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -414,6 +432,15 @@ begin
   Result := TCtlSoloGet;
 end;
 
+function TCtlSenzaToken_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlSenzaToken.Create();
+end;
+
+procedure TCtlSenzaToken_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TCtlSenzaToken_Wiring = class(TPspWiring)
   public
@@ -421,8 +448,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -447,14 +474,14 @@ begin
   Result := '';
 end;
 
-function TCtlSenzaToken_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCtlSenzaToken_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCtlSenzaToken.Create();
+  Result := @TCtlSenzaToken_Create;
 end;
 
-function TCtlSenzaToken_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCtlSenzaToken_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCtlSenzaToken_Assign;
 end;
 
 function TCtlSenzaToken_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -467,6 +494,15 @@ begin
   Result := TCtlSenzaToken;
 end;
 
+function TCtlTutto_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlTutto.Create();
+end;
+
+procedure TCtlTutto_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TCtlTutto_Wiring = class(TPspWiring)
   public
@@ -474,8 +510,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -500,14 +536,14 @@ begin
   Result := '';
 end;
 
-function TCtlTutto_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCtlTutto_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCtlTutto.Create();
+  Result := @TCtlTutto_Create;
 end;
 
-function TCtlTutto_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCtlTutto_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCtlTutto_Assign;
 end;
 
 function TCtlTutto_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -520,6 +556,15 @@ begin
   Result := TCtlTutto;
 end;
 
+function TCtlAiuti_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlAiuti.Create();
+end;
+
+procedure TCtlAiuti_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TCtlAiuti_Wiring = class(TPspWiring)
   public
@@ -527,8 +572,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -553,14 +598,14 @@ begin
   Result := '';
 end;
 
-function TCtlAiuti_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCtlAiuti_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCtlAiuti.Create();
+  Result := @TCtlAiuti_Create;
 end;
 
-function TCtlAiuti_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCtlAiuti_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCtlAiuti_Assign;
 end;
 
 function TCtlAiuti_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -573,6 +618,15 @@ begin
   Result := TCtlAiuti;
 end;
 
+function TGuardiaProva_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TGuardiaProva.Create();
+end;
+
+procedure TGuardiaProva_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TGuardiaProva_Wiring = class(TPspWiring)
   public
@@ -580,8 +634,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function InterceptorClass: TPspInterceptorClass; override;
   end;
@@ -606,14 +660,14 @@ begin
   Result := '';
 end;
 
-function TGuardiaProva_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TGuardiaProva_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TGuardiaProva.Create();
+  Result := @TGuardiaProva_Create;
 end;
 
-function TGuardiaProva_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TGuardiaProva_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TGuardiaProva_Assign;
 end;
 
 function TGuardiaProva_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -626,6 +680,15 @@ begin
   Result := TGuardiaProva;
 end;
 
+function TGuardiaZona_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TGuardiaZona.Create();
+end;
+
+procedure TGuardiaZona_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TGuardiaZona_Wiring = class(TPspWiring)
   public
@@ -633,8 +696,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function InterceptorClass: TPspInterceptorClass; override;
   end;
@@ -659,14 +722,14 @@ begin
   Result := '';
 end;
 
-function TGuardiaZona_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TGuardiaZona_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TGuardiaZona.Create();
+  Result := @TGuardiaZona_Create;
 end;
 
-function TGuardiaZona_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TGuardiaZona_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TGuardiaZona_Assign;
 end;
 
 function TGuardiaZona_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -679,6 +742,15 @@ begin
   Result := TGuardiaZona;
 end;
 
+function TDaoProva_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TDaoProva.Create(Session);
+end;
+
+procedure TDaoProva_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TDaoProva_Wiring = class(TPspWiring)
   public
@@ -686,8 +758,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
   end;
 
@@ -711,19 +783,28 @@ begin
   Result := '';
 end;
 
-function TDaoProva_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TDaoProva_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TDaoProva.Create(Session);
+  Result := @TDaoProva_Create;
 end;
 
-function TDaoProva_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TDaoProva_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TDaoProva_Assign;
 end;
 
 function TDaoProva_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
 begin
   Result := False;
+end;
+
+function TCtlAzioni_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlAzioni.Create();
+end;
+
+procedure TCtlAzioni_Assign(Target, Value: TObject; Index: Int);
+begin
 end;
 
 type
@@ -733,8 +814,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -759,14 +840,14 @@ begin
   Result := '';
 end;
 
-function TCtlAzioni_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCtlAzioni_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCtlAzioni.Create();
+  Result := @TCtlAzioni_Create;
 end;
 
-function TCtlAzioni_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCtlAzioni_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCtlAzioni_Assign;
 end;
 
 function TCtlAzioni_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -779,6 +860,15 @@ begin
   Result := TCtlAzioni;
 end;
 
+function TCtlAzioniChiuse_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlAzioniChiuse.Create();
+end;
+
+procedure TCtlAzioniChiuse_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TCtlAzioniChiuse_Wiring = class(TPspWiring)
   public
@@ -786,8 +876,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -812,14 +902,14 @@ begin
   Result := '';
 end;
 
-function TCtlAzioniChiuse_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCtlAzioniChiuse_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCtlAzioniChiuse.Create();
+  Result := @TCtlAzioniChiuse_Create;
 end;
 
-function TCtlAzioniChiuse_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCtlAzioniChiuse_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TCtlAzioniChiuse_Assign;
 end;
 
 function TCtlAzioniChiuse_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -832,6 +922,15 @@ begin
   Result := TCtlAzioniChiuse;
 end;
 
+function TErroriDiProva_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TErroriDiProva.Create();
+end;
+
+procedure TErroriDiProva_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TErroriDiProva_Wiring = class(TPspWiring)
   public
@@ -839,8 +938,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ErrorHandlerClass: TPspErrorHandlerClass; override;
   end;
@@ -865,14 +964,14 @@ begin
   Result := '';
 end;
 
-function TErroriDiProva_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TErroriDiProva_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TErroriDiProva.Create();
+  Result := @TErroriDiProva_Create;
 end;
 
-function TErroriDiProva_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TErroriDiProva_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TErroriDiProva_Assign;
 end;
 
 function TErroriDiProva_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -885,6 +984,15 @@ begin
   Result := TErroriDiProva;
 end;
 
+function TContatoreProva_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TContatoreProva.Create();
+end;
+
+procedure TContatoreProva_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TContatoreProva_Wiring = class(TPspWiring)
   public
@@ -892,8 +1000,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
   end;
 
@@ -917,14 +1025,14 @@ begin
   Result := 'Nome=text' + #10 + 'Passo=integer' + #10 + 'Attivo=boolean' + #10 + 'Peso=float' + #10 + '';
 end;
 
-function TContatoreProva_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TContatoreProva_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TContatoreProva.Create();
+  Result := @TContatoreProva_Create;
 end;
 
-function TContatoreProva_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TContatoreProva_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TContatoreProva_Assign;
 end;
 
 function TContatoreProva_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -940,6 +1048,15 @@ begin
   end;
 end;
 
+function TContatoreDoppio_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TContatoreDoppio.Create();
+end;
+
+procedure TContatoreDoppio_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
 type
   TContatoreDoppio_Wiring = class(TPspWiring)
   public
@@ -947,8 +1064,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
   end;
 
@@ -972,14 +1089,14 @@ begin
   Result := 'Nome=text' + #10 + 'Passo=integer' + #10 + 'Attivo=boolean' + #10 + 'Peso=float' + #10 + '';
 end;
 
-function TContatoreDoppio_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TContatoreDoppio_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TContatoreDoppio.Create();
+  Result := @TContatoreDoppio_Create;
 end;
 
-function TContatoreDoppio_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TContatoreDoppio_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := False;
+  Result := @TContatoreDoppio_Assign;
 end;
 
 function TContatoreDoppio_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -995,6 +1112,18 @@ begin
   end;
 end;
 
+function TContatoreLegato_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TContatoreLegato.Create();
+end;
+
+procedure TContatoreLegato_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TContatoreLegato(Target).Archivio := TArchivioProva(Value);
+  end;
+end;
+
 type
   TContatoreLegato_Wiring = class(TPspWiring)
   public
@@ -1002,8 +1131,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
   end;
 
@@ -1027,19 +1156,14 @@ begin
   Result := 'Archivio=object:TArchivioProva' + #10 + 'Nome=text' + #10 + 'Passo=integer' + #10 + 'Attivo=boolean' + #10 + 'Peso=float' + #10 + '';
 end;
 
-function TContatoreLegato_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TContatoreLegato_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TContatoreLegato.Create();
+  Result := @TContatoreLegato_Create;
 end;
 
-function TContatoreLegato_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TContatoreLegato_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := True;
-  case Name of
-    'archivio': TContatoreLegato(Target).Archivio := TArchivioProva(Value);
-  else
-    Result := False;
-  end;
+  Result := @TContatoreLegato_Assign;
 end;
 
 function TContatoreLegato_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -1055,6 +1179,19 @@ begin
   end;
 end;
 
+function TArchivioProva_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TArchivioProva.Create();
+end;
+
+procedure TArchivioProva_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TArchivioProva(Target).Dao := TDaoProva(Value);
+    1: TArchivioProva(Target).Contatore := TContatoreProva(Value);
+  end;
+end;
+
 type
   TArchivioProva_Wiring = class(TPspWiring)
   public
@@ -1062,8 +1199,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
   end;
 
@@ -1087,25 +1224,33 @@ begin
   Result := 'Dao=object:TDaoProva' + #10 + 'Contatore=object:TContatoreProva' + #10 + '';
 end;
 
-function TArchivioProva_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TArchivioProva_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TArchivioProva.Create();
+  Result := @TArchivioProva_Create;
 end;
 
-function TArchivioProva_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TArchivioProva_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := True;
-  case Name of
-    'dao': TArchivioProva(Target).Dao := TDaoProva(Value);
-    'contatore': TArchivioProva(Target).Contatore := TContatoreProva(Value);
-  else
-    Result := False;
-  end;
+  Result := @TArchivioProva_Assign;
 end;
 
 function TArchivioProva_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
 begin
   Result := False;
+end;
+
+function TCtlIniettato_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlIniettato.Create();
+end;
+
+procedure TCtlIniettato_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TCtlIniettato(Target).Dao := TDaoProva(Value);
+    1: TCtlIniettato(Target).Contatore := TContatoreProva(Value);
+    2: TCtlIniettato(Target).Archivio := TArchivioProva(Value);
+  end;
 end;
 
 type
@@ -1115,8 +1260,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function ControllerClass: TPspControllerClass; override;
   end;
@@ -1141,21 +1286,14 @@ begin
   Result := 'Dao=object:TDaoProva' + #10 + 'Contatore=object:TContatoreProva' + #10 + 'Archivio=object:TArchivioProva' + #10 + '';
 end;
 
-function TCtlIniettato_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TCtlIniettato_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TCtlIniettato.Create();
+  Result := @TCtlIniettato_Create;
 end;
 
-function TCtlIniettato_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TCtlIniettato_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := True;
-  case Name of
-    'dao': TCtlIniettato(Target).Dao := TDaoProva(Value);
-    'contatore': TCtlIniettato(Target).Contatore := TContatoreProva(Value);
-    'archivio': TCtlIniettato(Target).Archivio := TArchivioProva(Value);
-  else
-    Result := False;
-  end;
+  Result := @TCtlIniettato_Assign;
 end;
 
 function TCtlIniettato_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
@@ -1168,6 +1306,19 @@ begin
   Result := TCtlIniettato;
 end;
 
+function TGuardiaIniettata_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TGuardiaIniettata.Create();
+end;
+
+procedure TGuardiaIniettata_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TGuardiaIniettata(Target).Contatore := TContatoreProva(Value);
+    1: TGuardiaIniettata(Target).Archivio := TArchivioProva(Value);
+  end;
+end;
+
 type
   TGuardiaIniettata_Wiring = class(TPspWiring)
   public
@@ -1175,8 +1326,8 @@ type
     function Kind: TPspWiringKind; override;
     function Lineage: string; override;
     function Properties: string; override;
-    function NewObject(Session: TPspDbSession): TObject; override;
-    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
     function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
     function InterceptorClass: TPspInterceptorClass; override;
   end;
@@ -1201,20 +1352,14 @@ begin
   Result := 'Contatore=object:TContatoreProva' + #10 + 'Archivio=object:TArchivioProva' + #10 + '';
 end;
 
-function TGuardiaIniettata_Wiring.NewObject(Session: TPspDbSession): TObject;
+function TGuardiaIniettata_Wiring.Creator: TPspCreateFunction;
 begin
-  Result := TGuardiaIniettata.Create();
+  Result := @TGuardiaIniettata_Create;
 end;
 
-function TGuardiaIniettata_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;
+function TGuardiaIniettata_Wiring.Setter: TPspAssignProcedure;
 begin
-  Result := True;
-  case Name of
-    'contatore': TGuardiaIniettata(Target).Contatore := TContatoreProva(Value);
-    'archivio': TGuardiaIniettata(Target).Archivio := TArchivioProva(Value);
-  else
-    Result := False;
-  end;
+  Result := @TGuardiaIniettata_Assign;
 end;
 
 function TGuardiaIniettata_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;

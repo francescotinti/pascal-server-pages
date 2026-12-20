@@ -4,13 +4,17 @@ unit adminaccesscontroller;
 interface
 
 uses
-  basecontroller;
+  basecontroller, utentedao;
 
 type
   TAdminEntraController = class(TBottegaController)
+  private
+    FUtenti: TUtenteDao;
   protected
     procedure Get; override;
     procedure Post; override;
+  published
+    property Utenti: TUtenteDao read FUtenti write FUtenti;
   end;
 
   TAdminEsciController = class(TBottegaController)
@@ -21,7 +25,7 @@ type
 implementation
 
 uses
-  SysUtils, pspscript, pspform, psppassword, adminconfig, adminguard, modelbase, utentemodel, utentedao;
+  SysUtils, pspscript, pspform, psppassword, adminconfig, adminguard, modelbase, utentemodel;
 
 const
   { per indirizzo: chi prova a indovinare da un posto solo }
@@ -44,7 +48,6 @@ end;
 procedure TAdminEntraController.Post;
 var
   Modulo: TPspForm;
-  Utenti: TUtenteDao;
   Chi: TUtente;
   Nome, ChiaveIndirizzo, ChiaveNome, Fermata: string;
   Giusta: Boolean;
@@ -70,7 +73,6 @@ begin
     Exit;
   end;
   Chi := TUtente(Bean('Utente'));
-  Utenti := TUtenteDao.Create(Db());
   begin
     { l'impronta si calcola sempre, anche per un nome che non c'è o un utente disattivato:
       stesso tempo e stesso messaggio nei tre casi }

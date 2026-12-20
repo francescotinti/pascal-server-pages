@@ -38,9 +38,9 @@ begin
   Tabella.AddColumn('giacenza', 'Disponibili', True, 'numero');
   { colonna e pagina chieste dal visitatore, ricontrollate contro le colonne dichiarate }
   Tabella.ReadRequest('nome');
-  Tabella.Total := Prodotti().Quanti();
+  Tabella.Total := Prodotti.Quanti();
   Trovati := TElenco(Bean('Elenco'));
-  Prodotti().Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Trovati);
+  Prodotti.Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Trovati);
   for Indice := 0 to Trovati.Conta - 1 do
   begin
     Prodotto := Trovati.Voce(Indice);

@@ -6,33 +6,34 @@ unit testatainterceptor;
 interface
 
 uses
-  pspbean;
+  pspbean, categoriadao;
 
 type
   TTestataInterceptor = class(TPspInterceptor)
+  private
+    FCategorie: TCategoriaDao;
   public
     procedure After(Controller: TPspController); override;
+  published
+    { lo riceve dal file del sito, come i controller }
+    property Categorie: TCategoriaDao read FCategorie write FCategorie;
   end;
 
 implementation
 
 uses
-  sitomodel, categoriadao, carrellomodel;
+  sitomodel, carrellomodel;
 
 procedure TTestataInterceptor.After(Controller: TPspController);
 var
   Testata: TSito;
-  Categorie: TCategoriaDao;
 begin
   { foto, JSON e reindirizzamenti non hanno testata: niente query per loro }
   if not Controller.HasView() then
     Exit;
   Testata := TSito(Bean('Sito'));
   if Testata.Categorie = 0 then
-  begin
-    Categorie := TCategoriaDao.Create(Db());
     Categorie.Carica(Testata);
-  end;
   Testata.CarrelloPezzi := CarrelloPezzi(SessionText('carrello'));
   Testata.Token := CsrfToken();
   { si mostra una volta sola: leggerlo lo consuma }

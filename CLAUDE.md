@@ -56,9 +56,10 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
-  (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto. La bottega è il sito
+  (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto; in bottega e
+  scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati e indirizzi. La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `prova.sh`:
-  attese 191 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
+  attese 192 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
@@ -76,7 +77,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./prova.sh                       # il server dal vivo e le prove dei siti: 101 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
-    examples/bottega/prova.sh        # la bottega da sola: 191 verifiche, ultima riga «TUTTO OK»
+    examples/bottega/prova.sh        # la bottega da sola: 192 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
 
@@ -191,6 +192,9 @@ anche i tre server delle basi di dati.
 ### Misure di velocità e di memoria
 
 - Velocità: mai sui server avviati con `--dev`.
+- Con molti thread due build dello stesso sorgente possono differire del 30%: dipende da dove il linker mette
+  `WeakMutex` di Blaise (veloce se `nm PROGRAMMA | grep " V WeakMutex"` dà un indirizzo che modulo 64 fa 48).
+  Prima di attribuire una differenza a una modifica: confrontare programmi con lo stesso resto, oppure con 1 e 4 thread.
 - In `ab`, «Failed requests» su pagine di lunghezza variabile non sono errori: conta «Non-2xx responses».
 - Un programma che dimostra una perdita stampa la prova che il lavoro è avvenuto (quante fibre finite,
   quante righe lette) e si misura a due lunghezze, tre volte.

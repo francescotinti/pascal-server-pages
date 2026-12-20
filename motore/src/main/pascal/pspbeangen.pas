@@ -995,7 +995,7 @@ var
   Members: TList<TMember>;
   Member: TMember;
   Current, PropertyClass: TBeanClass;
-  Index, Steps: Int;
+  Index, Steps, PropertyNumber: Int;
   Lineage, Properties, References, Values, Where, KindName, ClassReference, NewText: string;
 begin
   Lineage := ' ';
@@ -1010,6 +1010,7 @@ begin
     Steps := Steps + 1;
   end;
   Properties := '';
+  PropertyNumber := 0;
   References := '';
   Values := '';
   Members := AllMembers(Classes, Found);
@@ -1052,11 +1053,12 @@ begin
             + 'del sito riempie: un testo, un intero, un Boolean, un Float64, oppure un DAO o un servizio (una classe '
             + 'che deriva da TPspDao o da TPspService, descritta al generatore)');
         KindName := 'object:' + PropertyClass.Name;
-        References := References + '    ''' + LowerCase(Member.Name) + ''': ' + Found.Name + '(Target).' + Member.Name
+        References := References + '    ' + IntToStr(PropertyNumber) + ': ' + Found.Name + '(Target).' + Member.Name
           + ' := ' + PropertyClass.Name + '(Value);' + LineEnd;
       end;
     end;
     Properties := Properties + '''' + Member.Name + '=' + KindName + ''' + #10 + ';
+    PropertyNumber := PropertyNumber + 1;
   end;
   ClassReference := '';
   KindName := 'wkService';
@@ -1081,15 +1083,30 @@ begin
     KindName := 'wkDao';
     NewText := Found.Name + '.Create(Session)';
   end;
-  Result := 'type' + LineEnd
+  { due funzioni semplici, che il registro chiama a ogni richiesta tramite il loro indirizzo: un
+    oggetto nuovo, e l'oggetto Value nella proprietà che in Properties ha il posto Index }
+  Result := 'function ' + Found.Name + '_Create(Session: TPspDbSession): TObject;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := ' + NewText + ';' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'procedure ' + Found.Name + '_Assign(Target, Value: TObject; Index: Int);' + LineEnd
+    + 'begin' + LineEnd;
+  if References <> '' then
+    Result := Result
+      + '  case Index of' + LineEnd
+      + References
+      + '  end;' + LineEnd;
+  Result := Result
+    + 'end;' + LineEnd + LineEnd
+    + 'type' + LineEnd
     + '  ' + Found.Name + '_Wiring = class(TPspWiring)' + LineEnd
     + '  public' + LineEnd
     + '    function TypeName: string; override;' + LineEnd
     + '    function Kind: TPspWiringKind; override;' + LineEnd
     + '    function Lineage: string; override;' + LineEnd
     + '    function Properties: string; override;' + LineEnd
-    + '    function NewObject(Session: TPspDbSession): TObject; override;' + LineEnd
-    + '    function SetReference(Target, Value: TObject; const Name: string): Boolean; override;' + LineEnd
+    + '    function Creator: TPspCreateFunction; override;' + LineEnd
+    + '    function Setter: TPspAssignProcedure; override;' + LineEnd
     + '    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;' + LineEnd;
   if ClassReference <> '' then
     Result := Result + '    function ' + ClassReference + '; override;' + LineEnd;
@@ -1111,23 +1128,13 @@ begin
     + 'begin' + LineEnd
     + '  Result := ' + Properties + ''''';' + LineEnd
     + 'end;' + LineEnd + LineEnd
-    + 'function ' + Found.Name + '_Wiring.NewObject(Session: TPspDbSession): TObject;' + LineEnd
+    + 'function ' + Found.Name + '_Wiring.Creator: TPspCreateFunction;' + LineEnd
     + 'begin' + LineEnd
-    + '  Result := ' + NewText + ';' + LineEnd
+    + '  Result := @' + Found.Name + '_Create;' + LineEnd
     + 'end;' + LineEnd + LineEnd
-    + 'function ' + Found.Name + '_Wiring.SetReference(Target, Value: TObject; const Name: string): Boolean;' + LineEnd
-    + 'begin' + LineEnd;
-  if References = '' then
-    Result := Result + '  Result := False;' + LineEnd
-  else
-    Result := Result
-      + '  Result := True;' + LineEnd
-      + '  case Name of' + LineEnd
-      + References
-      + '  else' + LineEnd
-      + '    Result := False;' + LineEnd
-      + '  end;' + LineEnd;
-  Result := Result
+    + 'function ' + Found.Name + '_Wiring.Setter: TPspAssignProcedure;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := @' + Found.Name + '_Assign;' + LineEnd
     + 'end;' + LineEnd + LineEnd
     + 'function ' + Found.Name + '_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;' + LineEnd
     + 'begin' + LineEnd;

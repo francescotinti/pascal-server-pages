@@ -1,12 +1,13 @@
 { La bottega: un sito completo con controller compilati e viste («Model 2»): negozio e area
-  riservata. Le viste (views/) usano le classi dichiarate nelle pagine.
+  riservata. Le viste (views/) usano le classi dichiarate nelle pagine. Oggetti, DAO, controller
+  e indirizzi non sono scritti qui: li dichiara il file del sito, context.xml (--context).
 
       ./build.sh compile -m bottega
       examples/bottega/avvia.sh 8091 --dev }
 program bottega;
 
 uses
-  SysUtils, pspdmain, siteconfig, adminconfig, bottegabeans;
+  SysUtils, pspdmain, adminconfig, bottegabeans;
 
 begin
   { un ambiente sbagliato (parola corta, ripristino senza nome) ferma l'avvio con una riga sola,
@@ -20,7 +21,7 @@ begin
       Halt(2);
     end;
   end;
-  RegisterModels();
-  RegisterControllers();
+  { senza il file del sito non c'è nessun indirizzo: meglio non partire }
+  PspContextRequired := True;
   PspRunHttpServer('bottega');
 end.

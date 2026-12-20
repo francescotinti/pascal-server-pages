@@ -29,10 +29,8 @@ end;
 
 procedure TNotaController.Get;
 var
-  Note: TNotaDao;
   UnaNota: TNota;
 begin
-  Note := TNotaDao.Create(Db());
   { la vista troverà l'oggetto col nome «Nota» }
   UnaNota := TNota(Bean('Nota'));
   if Note.Trova(IdChiesto(), UnaNota) then
@@ -42,10 +40,7 @@ begin
 end;
 
 procedure TNotaController.Post;
-var
-  Note: TNotaDao;
 begin
-  Note := TNotaDao.Create(Db());
   if not Note.Togli(IdChiesto()) then
   begin
     NonTrovata();

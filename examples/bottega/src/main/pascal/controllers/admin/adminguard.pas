@@ -7,7 +7,7 @@ unit adminguard;
 interface
 
 uses
-  pspbean;
+  pspbean, utentedao, registrodao;
 
 const
   { il valore di sessione che dice chi è entrato: l'id dell'utente }
@@ -17,14 +17,20 @@ const
 
 type
   TAdminGuard = class(TPspInterceptor)
+  private
+    FUtenti: TUtenteDao;
+    FRegistro: TRegistroDao;
   public
     function Before(Controller: TPspController): Boolean; override;
+  published
+    property Utenti: TUtenteDao read FUtenti write FUtenti;
+    property Registro: TRegistroDao read FRegistro write FRegistro;
   end;
 
 implementation
 
 uses
-  SysUtils, pspscript, pspdao, adminconfig, modelbase, utentemodel, utentedao, registrodao;
+  SysUtils, pspscript, pspdao, adminconfig, modelbase, utentemodel;
 
 { '/admin/ordini/BT0001' → 'ordini' }
 function ZonaDi(const Percorso: string): string;
@@ -36,15 +42,12 @@ end;
 
 function TAdminGuard.Before(Controller: TPspController): Boolean;
 var
-  Utenti: TUtenteDao;
-  Registro: TRegistroDao;
   Chi: TUtente;
   Percorso: string;
   Id: Int;
 begin
   Chi := TUtente(Bean('Utente'));
   Chi.Svuota();
-  Utenti := TUtenteDao.Create(Db());
   begin
     if Utenti.Quanti() = 0 then
     begin
@@ -74,7 +77,6 @@ begin
       else
         Utenti.Crea(AdminName(), AdminHash(), 'amministratore');
       Chi.Svuota();
-      Registro := TRegistroDao.Create(Db());
       Registro.Scrivi(0, AdminName(), 'accesso.ripristino', AdminName(), 'dall''ambiente del programma', '');
       WriteLn(StdErr, 'bottega: amministratore «' + AdminName() + '» ripristinato dall''ambiente; togliere BOTTEGA_ADMIN_RESET');
     end;

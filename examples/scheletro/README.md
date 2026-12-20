@@ -28,7 +28,8 @@ Il programma è `target/scheletro`.
 
 Quando cambia un oggetto in `src/main/pascal/models/`, il file `generated/scheletrobeans.pas` si rifà col
 generatore del repository (`tools/pspbeans/target/pspbeans --unit=scheletrobeans
---output=src/main/pascal/generated/scheletrobeans.pas src/main/pascal/models/*.pas`); dentro il repository lo fa
+--output=src/main/pascal/generated/scheletrobeans.pas src/main/pascal/models/*.pas src/main/pascal/dao/*.pas
+src/main/pascal/controllers/*.pas`); dentro il repository lo fa
 `build.sh` a ogni build.
 
 ## Che cosa sta dove
@@ -36,8 +37,8 @@ generatore del repository (`tools/pspbeans/target/pspbeans --unit=scheletrobeans
 | Dove | Che cosa |
 |---|---|
 | `project.xml` | il modulo PasBuild: programma, dipendenze |
-| `src/main/pascal/scheletro.pas` | il programma: registra oggetti e controller, avvia il server |
-| `src/main/pascal/siteconfig.pas` | quale oggetto ha quale nome nelle viste, quale controller risponde a quale indirizzo |
+| `context.xml` | il file del sito: quale oggetto ha quale nome nelle viste, quali DAO esistono e chi li riceve, quale controller risponde a quale indirizzo (`--context`; `doc/OGGETTI.md`, «Il file del sito») |
+| `src/main/pascal/scheletro.pas` | il programma: avvia il server |
 | `src/main/pascal/models/` | gli oggetti che le viste mostrano (`TNota`, `TPagina`) |
 | `src/main/pascal/dao/` | le istruzioni SQL, e solo lì (`TNotaDao`) |
 | `src/main/pascal/controllers/` | un controller per indirizzo: `/` e `/nota/{id}` |
@@ -46,7 +47,7 @@ generatore del repository (`tools/pspbeans/target/pspbeans --unit=scheletrobeans
 | `www/` | ciò che il browser può chiedere (`stile.css`) e `global.psp`, eseguita all'avvio (crea la tabella) |
 
 Per aggiungere una pagina: un model in `models/` se serve un oggetto nuovo, i suoi metodi nel DAO, un
-controller in `controllers/`, la vista in `views/`, e due righe in `siteconfig.pas`. Poi build e riavvio:
+controller in `controllers/`, la vista in `views/`, e le sue righe in `context.xml` (l'indirizzo, e i DAO che riceve). Poi build e riavvio:
 `--dev` ricarica le viste, non il programma.
 
 Da ricordare:

@@ -13,4 +13,4 @@ PORT="${1:-8080}"
 [ $# -gt 0 ] && shift
 UPLOADS="${PSP_BOTTEGA_UPLOADS:-$HOME/.cache/psp/bottega/caricati}"
 mkdir -p "$(dirname "$DBFILE")" "$UPLOADS"
-exec "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --port="$PORT" --db=bottega="$DBFILE" --uploads="$UPLOADS" ${PSP_PUBLIC_URL:+--public-url="$PSP_PUBLIC_URL"} "$@"
+exec "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORT" --db=bottega="$DBFILE" --uploads="$UPLOADS" ${PSP_PUBLIC_URL:+--public-url="$PSP_PUBLIC_URL"} "$@"

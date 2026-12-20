@@ -51,11 +51,11 @@ begin
   Write('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + #10);
   Voce('');
   Voce('listino');
-  Categorie().Carica(Sito());
+  Categorie.Carica(Sito());
   for Indice := 0 to Sito().Categorie - 1 do
     Voce('categoria/' + Sito().Categoria(Indice).Slug);
   Trovati := TElenco(Bean('Elenco'));
-  Prodotti().Listino('nome', False, 0, PRODOTTI_MASSIMI, Trovati);
+  Prodotti.Listino('nome', False, 0, PRODOTTI_MASSIMI, Trovati);
   for Indice := 0 to Trovati.Conta - 1 do
     Voce(Trovati.Voce(Indice).Indirizzo);
   Write('</urlset>' + #10);

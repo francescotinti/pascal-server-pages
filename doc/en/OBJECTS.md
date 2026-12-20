@@ -575,12 +575,15 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |
 | `<property name value>` | the property receives the written value |
-| `autowire="byType"` on a `<bean>`, `default-autowire="byType"` on `<beans>` | the properties not named are filled by themselves with the only declared object of their type (or of a class that descends from it). Several candidates: an error, choose with `ref`. None: the property stays `nil`. The one on `<beans>` also applies to the controllers, interceptors and error class the file does not name |
+| `autowire="byType"` on a `<bean>`, `default-autowire="byType"` on `<beans>` | the properties not named are filled by themselves with the only declared object of their type (or of a class that descends from it). Several candidates: an error, choose with `ref`. The one on `<beans>` also applies to the controllers, interceptors and error class the file does not name |
 
 **Everything is checked at startup**, and an error stops the server with the file, the element and the reason: a
 class that is not there, a property the class does not have, a `ref` with no object or of the wrong type, a value
 that is not a number, an unknown attribute or element, a `singleton` object that would hold an object of one
-request, a loop (A holds B which holds A).
+request, a loop (A holds B which holds A), and **an object-typed property left empty** in a declared object or in
+a controller, an interceptor or an error class in use (in Blaise using a `nil` is not an exception: the program
+crashes; that is why it stops earlier). A site that declares everything in the file sets
+`PspContextRequired := True` before `PspRunHttpServer`: without `--context` it does not start.
 
     sito.xml: <controller path="/" class="THomController">: la classe THomController non è fra quelle descritte dal generatore …
 
@@ -592,8 +595,8 @@ From the program the same things are done with `PspBeans().DefineBean`, `AddCont
 ### How to organise a site: `examples/bottega`
 
     project.xml                        the PasBuild module: program, dependencies (engine, basedb)
-    src/main/pascal/bottega.pas        the program: registers and starts
-    src/main/pascal/siteconfig.pas     RegisterModels, RegisterControllers: names of the objects and addresses
+    context.xml                        the site file: objects of the views, DAOs and who receives them, addresses
+    src/main/pascal/bottega.pas        the program: starts (what there is to register is in context.xml)
     src/main/pascal/models/            one class per file (carrellomodel.pas → TCarrello): data and rules, no SQL
     src/main/pascal/dao/               data access (carrellodao.pas → TCarrelloDao): the queries live only here
     src/main/pascal/controllers/       one controller per file (carrellocontroller.pas → TCarrelloController)
@@ -611,8 +614,10 @@ The subfolders of `src/main/pascal` do not have to be declared: `project.xml` na
 
 Who calls whom: the controller asks a DAO to fill in a model, then chooses the view; the view reads
 the model. A DAO is an ordinary Pascal class (not a site object) created on the database session
-of the request: `TProdottoDao.Create(Db())`, with `Db()` being the controller's. In the bottega the base class
-of the controllers creates them at first use (`Prodotti().Trova(…)`, `Carrelli().Carica(…)`).
+of the request. In the bottega `context.xml` declares them (`<bean id="prodotti" class="TProdottoDao"/>`) and the
+published properties of the base class of the controllers receive them (`Prodotti.Trova(…)`,
+`Carrelli.Carica(…)`), by type (`default-autowire="byType"`); the guard of the reserved area receives them written
+one by one, as an example of the other way. Without the file they are created by hand: `TProdottoDao.Create(Db())`.
 So that a DAO can fill them in, the models have writable properties: the views, by convention, only
 read them. The name of the database (`--db=bottega=…`) is written in one place only, `basedao.pas`.
 
@@ -685,7 +690,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `return "redirect:/carrello"` | `Redirect('/carrello')` |
 | `@ResponseBody` | `ContentType` + `Write`, without `View` |
 | Spring Security's CSRF token, mandatory in POSTs | `PostNeedsToken` (yes, unless stated otherwise) |
-| `@Configuration` class, `applicationContext.xml` | the site's configuration unit (`siteconfig.pas`), or the site file (`--context=FILE`, above) |
+| `applicationContext.xml`, `@Configuration` class | the site file (`context.xml`, `--context=FILE`, above); or the same things in Pascal, with `PspBeans()` |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), common `@ModelAttribute` | `TPspInterceptor` (`Before`, `After`) and `PspBeans().AddInterceptor` |
 | `@ExceptionHandler` in the controller, `@ControllerAdvice` | `OnError` of the controller; for the whole site `TPspErrorHandler` with `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: the error pages of `web.xml`, `<error-page>`) |
 | `@Valid`, `BindingResult`, `<form:errors>` | `TPspForm`: `Bind`, the checks, `Valid`, `CopyTo`; in the view `Modulo.Error('campo')` |

@@ -227,7 +227,7 @@ if [ -x "$SCHELETRO" ]; then
   SITO="$HERE/examples/scheletro"
   ok "lo scheletro (controller e viste): la sua prova" '[ "$(SCHELETRO="$SCHELETRO" PORTA="${PORTA_SCHELETRO:-8197}" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
   PORTA_SCHELETRO="${PORTA_SCHELETRO:-8197}"
-  "$SCHELETRO" --root="$SITO/www" --views="$SITO/views" --port="$PORTA_SCHELETRO" --db="scheletro=$DATI/scheletro.sqlite" --quiet &
+  "$SCHELETRO" --root="$SITO/www" --views="$SITO/views" --context="$SITO/context.xml" --port="$PORTA_SCHELETRO" --db="scheletro=$DATI/scheletro.sqlite" --quiet &
   CUSTODE=$!
   US="http://127.0.0.1:$PORTA_SCHELETRO"
   for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$US/stile.css" && break; sleep 0.3; done
@@ -261,7 +261,7 @@ if [ -x "$BOTTEGA" ]; then
   mkdir -p "$DATI/bottega-posta" "$DATI/bottega-caricati"
   # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
   export BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova
-  "$BOTTEGA" --uploads="$DATI/bottega-caricati" --root="$SITO/www" --views="$SITO/views" --port="$PORTA_BOTTEGA" --db="bottega=$DATI/bottega.sqlite" --mail="dir:$DATI/bottega-posta" --mail-from=bottega@example.com --quiet &
+  "$BOTTEGA" --uploads="$DATI/bottega-caricati" --root="$SITO/www" --views="$SITO/views" --context="$SITO/context.xml" --port="$PORTA_BOTTEGA" --db="bottega=$DATI/bottega.sqlite" --mail="dir:$DATI/bottega-posta" --mail-from=bottega@example.com --quiet &
   BOTTEGAIO=$!
   unset BOTTEGA_ADMIN BOTTEGA_ADMIN_PASSWORD
   UB="http://127.0.0.1:$PORTA_BOTTEGA"

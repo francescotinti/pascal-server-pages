@@ -7,4 +7,4 @@ DBFILE="${SCHELETRO_DB:-$HOME/.cache/psp/scheletro/scheletro.sqlite}"
 PORT="${1:-8080}"
 [ $# -gt 0 ] && shift
 mkdir -p "$(dirname "$DBFILE")"
-exec "$SCHELETRO" --root="$HERE/www" --views="$HERE/views" --port="$PORT" --db=scheletro="$DBFILE" "$@"
+exec "$SCHELETRO" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORT" --db=scheletro="$DBFILE" "$@"

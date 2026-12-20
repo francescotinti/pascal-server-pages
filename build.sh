@@ -30,8 +30,11 @@ if [ "$GOAL" != clean ]; then
     "$HERE/tools/pspbeans/target/pspbeans" --unit="$unita" --output="$sito/src/main/pascal/generated/$unita.pas" "$@"
   }
   genera negozio negoziobeans "$HERE/examples/negozio/src/main/pascal/carrello.pas"
-  genera scheletro scheletrobeans "$HERE"/examples/scheletro/src/main/pascal/models/*.pas
+  # models: gli oggetti per le viste; dao e controllers: ciò che il file del sito (context.xml) crea e riempie per nome
+  genera scheletro scheletrobeans "$HERE"/examples/scheletro/src/main/pascal/models/*.pas \
+    "$HERE"/examples/scheletro/src/main/pascal/dao/*.pas "$HERE"/examples/scheletro/src/main/pascal/controllers/*.pas
   genera bottega bottegabeans "$HERE"/examples/bottega/src/main/pascal/models/*.pas \
+    "$HERE"/examples/bottega/src/main/pascal/dao/*.pas \
     "$HERE"/examples/bottega/src/main/pascal/controllers/*.pas "$HERE"/examples/bottega/src/main/pascal/controllers/admin/*.pas
 fi
 "$PASBUILD" "$GOAL" --compiler "$COMPILER" "$@"

@@ -5,7 +5,7 @@ SCHELETRO="${SCHELETRO:-$HERE/target/scheletro}"
 PORTA="${PORTA:-8195}"
 DIR="$HOME/.cache/psp/scheletro/prova-$$"
 mkdir -p "$DIR"
-"$SCHELETRO" --root="$HERE/www" --views="$HERE/views" --port="$PORTA" --db=scheletro="$DIR/base.sqlite" --quiet 2>/dev/null &
+"$SCHELETRO" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=scheletro="$DIR/base.sqlite" --quiet 2>/dev/null &
 SERVER=$!
 trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 U="http://127.0.0.1:$PORTA"; BISCOTTI="$DIR/biscotti"; ERRORI=0

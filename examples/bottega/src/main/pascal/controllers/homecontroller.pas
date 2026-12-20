@@ -25,16 +25,16 @@ var
   Classifica: TElenco;
 begin
   Home := THome(Bean('Home'));
-  Categorie().Carica(Sito());
-  Prodotti().Arrivi(Home.Arrivi(), 5);
-  Prodotti().Offerte(Home.Offerte(), 5);
+  Categorie.Carica(Sito());
+  Prodotti.Arrivi(Home.Arrivi(), 5);
+  Prodotti.Offerte(Home.Offerte(), 5);
   for Indice := 0 to Sito().Categorie - 1 do
   begin
     Categoria := Sito().Categoria(Indice);
     Classifica := Home.NuovaClassifica();
     Classifica.Titolo := Categoria.Nome;
     Classifica.Indirizzo := 'categoria/' + Categoria.Slug;
-    Prodotti().PiuVenduti(Categoria.Id, Classifica, 5);
+    Prodotti.PiuVenduti(Categoria.Id, Classifica, 5);
   end;
   Sito().Canonico := '/';
   Mostra('Benvenuti', 'home');

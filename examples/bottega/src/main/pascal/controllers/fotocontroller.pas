@@ -27,7 +27,7 @@ begin
   Id := Numero(QueryString('id'), 0);
   NumeroFoto := Numero(QueryString('n'), 1);
   { le foto caricate dall'amministrazione, se ce ne sono, prendono il posto di quelle disegnate }
-  Caricate := Fotografie().Quante(Id);
+  Caricate := Fotografie.Quante(Id);
   if Caricate > 0 then
   begin
     if (NumeroFoto < 1) or (NumeroFoto > Caricate) then
@@ -40,7 +40,7 @@ begin
   end;
   if (NumeroFoto < 1) or (NumeroFoto > 4) then
     NumeroFoto := 1;
-  if not Prodotti().PerFoto(Id, Nome, Colore) then
+  if not Prodotti.PerFoto(Id, Nome, Colore) then
   begin
     NotFound();
     ContentType('text/plain; charset=utf-8');

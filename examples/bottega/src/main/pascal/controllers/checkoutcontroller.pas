@@ -38,7 +38,7 @@ end;
 
 procedure TCheckoutController.MostraModulo;
 begin
-  Spedizioni().Paesi(TOpzioni(Bean('Paesi')));
+  Spedizioni.Paesi(TOpzioni(Bean('Paesi')));
   Mostra('I tuoi dati', 'checkout');
 end;
 
@@ -77,7 +77,7 @@ begin
   Controlla('note', 'le note', 500, False);
   Dati.Required('email', 'Scrivi un indirizzo email valido: serve per la conferma.');
   Dati.Email('email', 'Scrivi un indirizzo email valido: serve per la conferma.');
-  if Spedizioni().ZonaDi(Dati.Value('paese'), '') = '' then
+  if Spedizioni.ZonaDi(Dati.Value('paese'), '') = '' then
     Dati.Reject('paese', 'Scegli un paese dall’elenco.')
   else if Dati.Value('paese') = 'IT' then
   begin

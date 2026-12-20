@@ -56,7 +56,7 @@ Comandi, dalla radice:
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (191 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (192 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `e23fa5c0`),
@@ -117,7 +117,7 @@ Tutte in `motore/src/main/pascal`.
 | `psppassword.pas` | impronte delle parole d'ordine, token monouso |
 | `pspratelimit.pas` | limite ai tentativi per chiave |
 | `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine, controller (`TPspController`), intercettori; il generatore del collegamento (programma `tools/pspbeans`) |
-| `pspcontext.pas` | il file del sito (`--context`): legge l'XML con `Xml.Reader` di Blaise e registra ciò che dichiara. Il contenitore è in `pspbean.pas` (`TPspWiring`, scritto dal generatore per ogni controller, intercettore, classe degli errori, DAO e servizio; `DefineBean`, `ResolveBeans`, `Inject`): tutto risolto all'avvio, a ogni richiesta solo una ricerca per nome della classe e le assegnazioni; gli oggetti di una richiesta stanno in `TPspBeanContext.RequestBeans` |
+| `pspcontext.pas` | il file del sito (`--context`): legge l'XML con `Xml.Reader` di Blaise e registra ciò che dichiara. Il contenitore è in `pspbean.pas` (`TPspWiring`, scritto dal generatore per ogni controller, intercettore, classe degli errori, DAO e servizio; `DefineBean`, `ResolveBeans`, `Inject`): tutto risolto all'avvio in tabelle di numeri e indirizzi di funzioni, a ogni richiesta solo una ricerca per nome della classe e le assegnazioni (misurato sulla bottega: nessun costo, `HISTORY.md` 2026-12-20); gli oggetti di una richiesta stanno in `TPspBeanContext.RequestBeans` |
 | `pspdispatch.pas` | il dispatcher dei controller (`TPspDispatcher`, sostituibile con `PspSetDispatcher`): trova il controller dell'indirizzo e lo esegue con gli intercettori; sceglie fra le azioni di un controller (`AddAction`: metodo HTTP e indirizzo → un metodo `published`, 405 con `Allow` se il metodo manca); chiama la classe degli errori del sito (`SetErrorHandler`) per i 404, i 405, le eccezioni dei controller e le pagine fallite; un'azione può ricevere un oggetto intero riempito dalla richiesta (classi `TPspRequestData`). Descritto in `OGGETTI.md`, «Il dispatcher» |
 | `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` | per i siti con controller: modulo con validazione, tabella ordinabile a pagine, base dei DAO, JSON |
 | `pspstdbeans.pas` | **generata** da `pspform.pas` e `psptable.pas`: se cambiano si rifà (il comando è nel test `TheStandardBindingIsCurrent`) |
@@ -748,6 +748,10 @@ nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
   `_AtomicAddInt32` e `_AtomicSubInt32` (testi e oggetti condivisi fra le richieste, a cominciare dall'albero
   compilato) e, per gli oggetti, nel blocco di `_WeakZeroSlots`. Una pagina di 30 KB fa 1 345 richieste al
   secondo con un thread e 5 990 con 24; la pagina iniziale della bottega 443 con uno e 3 320 con 24.
+  **Con molti thread la velocità dipende da dove il linker mette `WeakMutex`**: lo stesso sorgente fa 3 340 o
+  2 370 al secondo secondo che l'indirizzo (`nm PROGRAMMA | grep " V WeakMutex"`) modulo 64 dia 48 oppure no, e
+  la posizione cambia a ogni modifica del programma. Con 1 e 4 thread non conta. Due misure si confrontano
+  solo a parità di posizione.
 - **Statistiche di memoria di SQLite: spente** dalla libreria `basedb` all'avvio del programma
   (`sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 0)`). Accese, ogni blocco che SQLite prende o lascia passa per un
   solo mutex, ed è lì che i thread facevano la coda: la pagina iniziale della bottega con 24 thread è passata

@@ -33,7 +33,7 @@ var
 begin
   Result := False;
   FCarrello := TCarrello(Bean('Carrello'));
-  Carrelli().Carica(FCarrello, TestoCarrello());
+  Carrelli.Carica(FCarrello, TestoCarrello());
   if FCarrello.Conta = 0 then
   begin
     Redirect('/carrello');
@@ -41,14 +41,14 @@ begin
   end;
   FModulo := TPspForm(Bean('Modulo'));
   FModulo.LoadFromSession(CAMPI_CLIENTE, 'ck_');
-  Zona := Spedizioni().ZonaDi(FModulo.Value('paese'), FModulo.Value('provincia'));
+  Zona := Spedizioni.ZonaDi(FModulo.Value('paese'), FModulo.Value('provincia'));
   if (SessionText('ck_ok') <> '1') or (Zona = '') then
   begin
     Redirect('/checkout');
     Exit;
   end;
   FTariffe := TOpzioni(Bean('Tariffe'));
-  Spedizioni().Tariffe(Zona, FCarrello, FTariffe);
+  Spedizioni.Tariffe(Zona, FCarrello, FTariffe);
   FTariffe.Titolo := NomeZona(Zona);
   FPagamenti := TOpzioni(Bean('Pagamenti'));
   FPagamenti.CaricaPagamenti((Zona = 'IT') or (Zona = 'IT-ISOLE'));
@@ -85,7 +85,7 @@ begin
     Mostra('Spedizione e pagamento', 'conferma');
     Exit;
   end;
-  Codice := Ordini().Crea(FCarrello, FModulo, FTariffe.Nome(TariffaScelta), FTariffe.Importo(TariffaScelta), Modo);
+  Codice := Ordini.Crea(FCarrello, FModulo, FTariffe.Nome(TariffaScelta), FTariffe.Importo(TariffaScelta), Modo);
   if Codice = '' then
   begin
     Flash('avviso', 'Nel frattempo un prodotto del carrello è finito o ne resta meno: controlla le quantità.');

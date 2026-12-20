@@ -38,10 +38,14 @@ motore (`psp`) come libreria: oggi si installa in locale con `./build.sh install
 
 Il resto, da confermare con l'utente, in ordine:
 
-00. **Il file del sito** (`--context=FILE`, XML; `doc/OGGETTI.md`, «Il file del sito»): il meccanismo è fatto
-   (tappa 5a). Resta la 5b: bottega e scheletro portati sul file al posto di `siteconfig.pas`, coi DAO iniettati
-   invece che creati dalla classe base dei controller (le unità dei DAO vanno date al generatore in `build.sh`).
-   Da decidere dopo: interfacce come tipo di una proprietà iniettata; un file che ne include altri.
+00. **Il file del sito** (`--context=FILE`, XML; `doc/OGGETTI.md`, «Il file del sito»): fatto, e bottega e
+   scheletro lo usano (`context.xml`, DAO iniettati). Da decidere: interfacce come tipo di una proprietà
+   iniettata; un file che ne include altri; il negozio (ancora in Pascal, senza controller).
+   **Da sapere per le misure**: con 24 thread la velocità dipende da dove il linker mette `WeakMutex` di Blaise
+   (±30% fra due build dello stesso sorgente, `HISTORY.md` 2026-12-20). Il guadagno della tappa «FindClass»
+   (da 1 783 a 3 322) è stato misurato fra due programmi con posizioni diverse: va rifatto a parità di
+   posizione. Nella bozza per l'autore di Blaise (`~/.cache/psp/segnalazione-scala/BOZZA.md`, non inviata) c'è
+   ora anche questo, con la proposta di non prendere il mutex quando non esistono riferimenti deboli.
 
 0. **Dispatcher stile `DispatcherServlet`** (`pspdispatch.pas`, `doc/OGGETTI.md`, «Il dispatcher» e i capitoli
    dopo; si prova nella bottega): i due piani sono chiusi. L'utente ci sta pensando: costanti delle azioni scritte
