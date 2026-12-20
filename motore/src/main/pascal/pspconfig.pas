@@ -37,7 +37,7 @@ uses
   IO.Files, psppaths, pspdb;
 
 const
-  FlagNames: array[0..3] of string = ('dev', 'quiet', 'trust-proxy', 'help');
+  FlagNames: array[0..5] of string = ('dev', 'quiet', 'trust-proxy', 'help', 'no-migrate', 'migrate-status');
 
 function PspIsFlagName(const Name: string): Boolean;
 var
@@ -195,6 +195,9 @@ begin
         WriteLn(StdErr, 'attenzione: ' + FileName + ' contiene la parola d''ordine di una base di dati ed è leggibile da altri utenti (chmod 600)');
       end;
     end
+    else if Section = 'migrations' then
+      { [migrations]: nome della base = cartella dei suoi file SQL numerati }
+      PspArgs.Add('--migrations=' + Key + '=' + Value)
     else if Section = 'psp' then
     begin
       Key := LowerCase(Key);

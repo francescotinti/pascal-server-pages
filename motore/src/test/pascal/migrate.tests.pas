@@ -1,0 +1,353 @@
+{ Le migrazioni: il taglio di un file SQL nelle sue istruzioni, i nomi dei file, e una base
+  SQLite vera in una cartella temporanea che cresce un file alla volta. Con PSP_TEST_PG,
+  PSP_TEST_MYSQL e PSP_TEST_MYSQL8 le stesse due migrazioni contro i server veri. }
+unit Migrate.Tests;
+
+interface
+
+uses
+  blaise.testing, SysUtils, StrUtils, Streams, Generics.Collections, IO.Files, basedb.target, basedb.connection, pspdb,
+  pspmigrate;
+
+type
+  TMigrateTests = class(TTestCase)
+  private
+    FFolder, FBase: string;
+    procedure WriteSql(const Name, Text: string);
+    function Joined(Script: TPspSqlScript): string;
+    function Count(const Sql: string): Int;
+    function ApplyAll(Log: TList<String>): Int;
+    function Failure: string;
+    function States: string;
+    procedure OnServer(const Address: string);
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure StatementsAreSplit;
+    procedure TriggersAndDollarBlocksStayWhole;
+    procedure FileNames;
+    procedure Conditions;
+    procedure AppliedOnceInOrder;
+    procedure AFailedFileLeavesNothing;
+    procedure ChangedAndOutOfOrderAreRefused;
+    procedure ConditionSkipsButRecords;
+    procedure StatusDoesNotTouchTheBase;
+    procedure BadFolders;
+    procedure Servers;
+  end;
+
+implementation
+
+procedure TMigrateTests.SetUp;
+begin
+  FFolder := ExcludeTrailingPathDelimiter(GetTempDir()) + '/pspmigrate-' + IntToStr(GetProcessID());
+  ForceDirectories(FFolder + '/sql');
+  FBase := FFolder + '/prova.sqlite';
+end;
+
+procedure TMigrateTests.TearDown;
+begin
+  DeleteTree(FFolder);
+end;
+
+procedure TMigrateTests.WriteSql(const Name, Text: string);
+var
+  Output: TFileOutputStream;
+begin
+  Output := TFileOutputStream.Create(FFolder + '/sql/' + Name);
+  try
+    Output.Write(Pointer(Text), Length(Text));
+  finally
+    Output.Close();
+  end;
+end;
+
+function TMigrateTests.Joined(Script: TPspSqlScript): string;
+var
+  Index: Int;
+begin
+  Result := '';
+  for Index := 0 to Script.Statements.Count - 1 do
+    Result := Result + IntToStr(Script.Lines[Index]) + '[' + Script.Statements[Index] + ']';
+end;
+
+function TMigrateTests.Count(const Sql: string): Int;
+var
+  Connection: TDbConnection;
+  Statement: TDbStatement;
+begin
+  Connection := TDbConnection.Create('prova', PspParseDbTarget('prova', FBase), 0, 2000);
+  Statement := Connection.Prepare(Sql);
+  Result := -1;
+  if Statement.Next() then
+    Result := Int(Statement.AsInteger(0));
+  Statement.Close();
+  Connection.Close();
+end;
+
+function TMigrateTests.ApplyAll(Log: TList<String>): Int;
+var
+  Migrator: TPspMigrator;
+begin
+  Migrator := TPspMigrator.Create('prova', FBase, FFolder + '/sql');
+  try
+    Result := Migrator.Apply(Log);
+  finally
+    Migrator.Close();
+  end;
+end;
+
+function TMigrateTests.Failure: string;
+begin
+  Result := '';
+  try
+    ApplyAll(TList<String>.Create());
+  except
+    on E: Exception do
+      Result := E.Message;
+  end;
+end;
+
+function TMigrateTests.States: string;
+var
+  Migrator: TPspMigrator;
+  Plan: TList<TPspMigration>;
+  Index: Int;
+begin
+  Result := '';
+  Migrator := TPspMigrator.Create('prova', FBase, FFolder + '/sql');
+  Plan := Migrator.Plan(False);
+  Migrator.Close();
+  for Index := 0 to Plan.Count - 1 do
+    Result := Result + Plan[Index].FileName + '=' + PspMigrationStateText(Plan[Index].State) + ';';
+end;
+
+procedure TMigrateTests.StatementsAreSplit;
+begin
+  AssertEquals('1[create table a (x integer)]2[insert into a values (1)]',
+    Joined(PspSplitSql('create table a (x integer);' + #10 + 'insert into a values (1);' + #10)));
+  { l'ultima può non avere il punto e virgola; righe vuote e commenti soli non sono istruzioni }
+  AssertEquals('3[select 1]', Joined(PspSplitSql(#10 + '-- solo un commento;' + #10 + 'select 1' + #10 + '  ' + #10 + '/* fine; */')));
+  AssertEquals('', Joined(PspSplitSql('  ' + #10 + '-- nulla' + #10 + ';;' + #10)));
+  { il punto e virgola dentro un testo, un nome, un commento }
+  AssertEquals('1[insert into a values (''uno; due'', ''l''''apice;'')]1[select "col;onna" from a]',
+    Joined(PspSplitSql('insert into a values (''uno; due'', ''l''''apice;''); select "col;onna" from a;')));
+  AssertEquals('1[select 1 -- qui; no' + #10 + ', 2]3[select /* a; b */ 3]',
+    Joined(PspSplitSql('select 1 -- qui; no' + #10 + ', 2;' + #10 + 'select /* a; b */ 3;')));
+  { la riga è quella dove l'istruzione comincia, anche dopo un testo su più righe }
+  AssertEquals('1[insert into a values (''su' + #10 + 'due'')]4[select 2]',
+    Joined(PspSplitSql('insert into a values (''su' + #10 + 'due'');' + #10 + #10 + 'select 2;')));
+end;
+
+procedure TMigrateTests.TriggersAndDollarBlocksStayWhole;
+var
+  Trigger, Body: string;
+begin
+  Trigger := 'create trigger conta after insert on a begin' + #10 + '  update b set n = n + 1;' + #10
+    + '  update c set n = case when n > 9 then 0 else n + 1 end;' + #10 + 'end';
+  AssertEquals('1[' + Trigger + ']5[select 1]', Joined(PspSplitSql(Trigger + ';' + #10 + 'select 1;')));
+  { senza BEGIN (PostgreSQL) finisce al primo punto e virgola }
+  AssertEquals('1[create trigger t before insert on a for each row execute function f()]1[select 1]',
+    Joined(PspSplitSql('create trigger t before insert on a for each row execute function f(); select 1;')));
+  Body := 'create function f() returns trigger as $$' + #10 + 'begin new.x := 1; return new; end;' + #10 + '$$ language plpgsql';
+  AssertEquals('1[' + Body + ']4[select $1]', Joined(PspSplitSql(Body + ';' + #10 + 'select $1;')));
+  AssertEquals('1[select $corpo$ a; $$ b; $corpo$]', Joined(PspSplitSql('select $corpo$ a; $$ b; $corpo$;')));
+  { una tabella che si chiama come una parola del blocco non confonde }
+  AssertEquals('1[create table begin_log (x integer)]1[select 1]', Joined(PspSplitSql('create table begin_log (x integer); select 1')));
+end;
+
+procedure TMigrateTests.FileNames;
+begin
+  AssertEquals(1, PspMigrationVersion('001_tabelle.sql'));
+  AssertEquals(12, PspMigrationVersion('12-indici.SQL'));
+  AssertEquals(20261220, PspMigrationVersion('20261220_colonna.sql'));
+  AssertEquals(-1, PspMigrationVersion('tabelle.sql'));
+  AssertEquals(-1, PspMigrationVersion('001.sql'));
+  AssertEquals(-1, PspMigrationVersion('001_.sql'));
+  AssertEquals(-1, PspMigrationVersion('001tabelle.sql'));
+  AssertEquals(-1, PspMigrationVersion('000_zero.sql'));
+  AssertEquals(-1, PspMigrationVersion('001_tabelle.txt'));
+  AssertEquals(-1, PspMigrationVersion('1234567890_troppo.sql'));
+end;
+
+procedure TMigrateTests.Conditions;
+begin
+  AssertEquals('select count(*) from a', PspMigrationConditionOf('-- che cosa fa' + #10 + #10 + '-- run-if-zero: select count(*) from a;'
+    + #10 + 'create table a (x integer);'));
+  AssertEquals('select 1', PspMigrationConditionOf('--   Run-If-Zero:   select 1  ' + #13 + #10 + 'select 2;'));
+  AssertEquals('', PspMigrationConditionOf('create table a (x integer);' + #10 + '-- run-if-zero: select 1'));
+  AssertEquals('', PspMigrationConditionOf('-- nessuna condizione' + #10 + 'select 1;'));
+end;
+
+procedure TMigrateTests.AppliedOnceInOrder;
+var
+  Log: TList<String>;
+begin
+  { 10 viene dopo 2: conta il numero, non il nome }
+  WriteSql('10_riga.sql', 'insert into cose (nome) values (''dieci; con un punto e virgola'');' + #10);
+  WriteSql('2_tabella.sql', '-- la prima tabella' + #10 + 'create table cose (id integer primary key, nome text not null);' + #10
+    + 'insert into cose (nome) values (''due'');' + #10);
+  WriteSql('LEGGIMI.txt', 'non è una migrazione');
+  Log := TList<String>.Create();
+  AssertEquals(2, ApplyAll(Log));
+  AssertEquals('prova: 2_tabella.sql applicata', Log[0]);
+  AssertEquals('prova: 10_riga.sql applicata', Log[1]);
+  AssertEquals(2, Count('select count(*) from cose'));
+  AssertEquals(2, Count('select count(*) from psp_migrations'));
+  AssertEquals(1, Count('select count(*) from psp_migrations where version = 10 and name = ''10_riga.sql'' and length(checksum) = 64 and applied_at like ''20%'''));
+  { la seconda volta non c'è nulla da fare }
+  Log := TList<String>.Create();
+  AssertEquals(0, ApplyAll(Log));
+  AssertEquals(0, Log.Count);
+  AssertEquals(2, Count('select count(*) from cose'));
+  { un file nuovo in coda: solo quello }
+  WriteSql('11_colonna.sql', 'alter table cose add column peso integer not null default 0;');
+  AssertEquals(1, ApplyAll(Log));
+  AssertEquals(0, Count('select sum(peso) from cose'));
+  AssertEquals('2_tabella.sql=applicata;10_riga.sql=applicata;11_colonna.sql=applicata;', States());
+end;
+
+procedure TMigrateTests.AFailedFileLeavesNothing;
+begin
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key, nome text not null);');
+  WriteSql('2_rotta.sql', 'create table altre (id integer primary key);' + #10 + 'insert into cose (nome) values (''resta?'');' + #10
+    + #10 + 'insert into non_esiste (x) values (1);' + #10 + 'create table mai (id integer);');
+  AssertEquals('migrazione 2_rotta.sql (base prova), riga 4: no such table: non_esiste (di questo file non è rimasto nulla)', Failure());
+  { la prima è rimasta, della seconda nulla: né la tabella, né la riga, né il segno }
+  AssertEquals(0, Count('select count(*) from cose'));
+  AssertEquals(0, Count('select count(*) from sqlite_master where name in (''altre'', ''mai'')'));
+  AssertEquals(1, Count('select count(*) from psp_migrations'));
+  AssertEquals('1_tabella.sql=applicata;2_rotta.sql=da applicare;', States());
+  { corretto il file, riparte da lì }
+  WriteSql('2_rotta.sql', 'create table altre (id integer primary key);');
+  AssertEquals('', Failure());
+  AssertEquals(1, Count('select count(*) from sqlite_master where name = ''altre'''));
+end;
+
+procedure TMigrateTests.ChangedAndOutOfOrderAreRefused;
+begin
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key);');
+  WriteSql('5_altra.sql', 'create table altre (id integer primary key);');
+  AssertEquals('', Failure());
+  { fine riga diversi non cambiano l'impronta }
+  WriteSql('5_altra.sql', 'create table altre (id integer primary key);');
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key, nome text);');
+  AssertEquals('la migrazione 1_tabella.sql è già applicata alla base prova ma il file è cambiato: una migrazione applicata non si tocca, '
+    + 'se ne aggiunge una nuova', Failure());
+  AssertEquals('1_tabella.sql=applicata, ma il file è cambiato;5_altra.sql=applicata;', States());
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key);');
+  WriteSql('3_in_mezzo.sql', 'create table mezzo (id integer primary key);');
+  AssertEquals('la migrazione 3_in_mezzo.sql ha un numero più basso di una già applicata alla base prova: le migrazioni nuove vanno in coda',
+    Failure());
+  AssertEquals(0, Count('select count(*) from sqlite_master where name = ''mezzo'''));
+  { un file applicato e poi tolto si vede nello stato, e non ferma }
+  DeleteFile(FFolder + '/sql/3_in_mezzo.sql');
+  DeleteFile(FFolder + '/sql/5_altra.sql');
+  AssertEquals('', Failure());
+  AssertEquals('1_tabella.sql=applicata;5_altra.sql=applicata, il file non c''è più;', States());
+end;
+
+procedure TMigrateTests.ConditionSkipsButRecords;
+var
+  Log: TList<String>;
+begin
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key, peso integer);');
+  { la colonna c'è già: il file non si esegue (fallirebbe), ma risulta applicato }
+  WriteSql('2_peso.sql', '-- run-if-zero: select count(*) from pragma_table_info(''cose'') where name = ''peso''' + #10
+    + 'alter table cose add column peso integer;');
+  { questa manca: si esegue }
+  WriteSql('3_nome.sql', '-- run-if-zero: select count(*) from pragma_table_info(''cose'') where name = ''nome''' + #10
+    + 'alter table cose add column nome text;');
+  Log := TList<String>.Create();
+  AssertEquals(3, ApplyAll(Log));
+  AssertEquals('prova: 2_peso.sql registrata senza eseguirla (run-if-zero: non serve)', Log[1]);
+  AssertEquals('prova: 3_nome.sql applicata', Log[2]);
+  AssertEquals(3, Count('select count(*) from pragma_table_info(''cose'')'));
+  AssertEquals(3, Count('select count(*) from psp_migrations'));
+  { una domanda sbagliata è un errore del file }
+  WriteSql('4_rotta.sql', '-- run-if-zero: select count(*) from non_esiste' + #10 + 'select 1;');
+  AssertEquals('migrazione 4_rotta.sql (base prova), run-if-zero:: no such table: non_esiste (di questo file non è rimasto nulla)', Failure());
+end;
+
+procedure TMigrateTests.StatusDoesNotTouchTheBase;
+begin
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key);');
+  AssertEquals('1_tabella.sql=da applicare;', States());
+  AssertEquals(0, Count('select count(*) from sqlite_master'));
+end;
+
+procedure TMigrateTests.BadFolders;
+begin
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key);');
+  WriteSql('01_doppia.sql', 'create table altre (id integer primary key);');
+  AssertEquals('migrazioni di prova: due file col numero 1: 01_doppia.sql e 1_tabella.sql', Failure());
+  DeleteFile(FFolder + '/sql/01_doppia.sql');
+  WriteSql('tabelle.sql', 'select 1;');
+  AssertEquals('migrazioni di prova: tabelle.sql: il nome di una migrazione comincia col suo numero (001_descrizione.sql)', Failure());
+  AssertEquals(0, Count('select count(*) from sqlite_master'));
+end;
+
+{ Le stesse cose contro un server: la tabella dei segni e quelle di prova si tolgono prima e dopo. }
+procedure TMigrateTests.OnServer(const Address: string);
+var
+  Migrator: TPspMigrator;
+  Connection: TDbConnection;
+  Statement: TDbStatement;
+  Log: TList<String>;
+  Message: string;
+  Rows: Int;
+begin
+  if Address = '' then
+    Exit;
+  Connection := TDbConnection.Create('server', PspParseDbTarget('server', Address), 0, 2000);
+  Connection.Exec('drop table if exists psp_migrations');
+  Connection.Exec('drop table if exists psp_prova_migra');
+  WriteSql('1_tabella.sql', 'create table psp_prova_migra (id integer not null primary key, nome varchar(40) not null);' + #10
+    + 'insert into psp_prova_migra (id, nome) values (1, ''uno; due'');');
+  WriteSql('2_riga.sql', 'insert into psp_prova_migra (id, nome) values (2, ''due'');');
+  Log := TList<String>.Create();
+  Migrator := TPspMigrator.Create('server', Address, FFolder + '/sql');
+  AssertEquals(2, Migrator.Apply(Log));
+  AssertEquals(0, Migrator.Apply(Log));
+  { una riga che fallisce: la riga buona prima di lei non resta (è un insert, anche su MySQL) }
+  WriteSql('3_rotta.sql', 'insert into psp_prova_migra (id, nome) values (3, ''tre'');' + #10
+    + 'insert into psp_prova_migra (id, nome) values (1, ''doppia'');');
+  Message := '';
+  try
+    Migrator.Apply(Log);
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  Migrator.Close();
+  AssertTrue(StartsStr('migrazione 3_rotta.sql (base server), riga 2: ', Message));
+  Statement := Connection.Prepare('select count(*) from psp_prova_migra');
+  Rows := -1;
+  if Statement.Next() then
+    Rows := Int(Statement.AsInteger(0));
+  Statement.Close();
+  AssertEquals(2, Rows);
+  Statement := Connection.Prepare('select count(*) from psp_migrations');
+  if Statement.Next() then
+    Rows := Int(Statement.AsInteger(0));
+  Statement.Close();
+  AssertEquals(2, Rows);
+  Connection.Exec('drop table psp_migrations');
+  Connection.Exec('drop table psp_prova_migra');
+  Connection.Close();
+  { il prossimo server riparte dai due file buoni }
+  DeleteFile(FFolder + '/sql/3_rotta.sql');
+end;
+
+procedure TMigrateTests.Servers;
+begin
+  OnServer(GetEnvironmentVariable('PSP_TEST_PG'));
+  OnServer(GetEnvironmentVariable('PSP_TEST_MYSQL'));
+  OnServer(GetEnvironmentVariable('PSP_TEST_MYSQL8'));
+end;
+
+initialization
+  RegisterTest(TMigrateTests);
+
+end.

@@ -562,6 +562,21 @@ Serve a preparare ciò che le pagine si aspettano di trovare:
 Nessun visitatore può richiederla, e ciò che scrive non va da nessuna parte. Se contiene un errore il
 server non parte e lo dice.
 
+### Le tabelle: meglio le migrazioni
+
+Per le tabelle c'è un modo più adatto di `create table if not exists` in `global.psp`, che sa creare ma non
+cambiare: una cartella di file SQL numerati, fuori dalla radice, che il server applica all'avvio una volta
+sola e nell'ordine dei numeri (`--migrations=messaggi=CARTELLA`, dove `messaggi` è il nome della base).
+
+    migrazioni/001_messaggi.sql      create table messaggi (id integer primary key, testo text);
+    migrazioni/002_autore.sql        alter table messaggi add column autore text not null default '';
+
+Ogni cambio dello schema è un file nuovo in coda: un file già applicato non si modifica (il server se ne
+accorge e non parte). Un file è SQL puro, più istruzioni separate dal punto e virgola, eseguite insieme o per
+niente; qui i testi fra apici si scrivono normalmente. Se un file fallisce il server non parte e dice file e
+riga. `--migrate-status` dice a che punto è la base senza toccarla. Quando `global.psp` parte le
+migrazioni sono già applicate. I particolari sono in `TECNICO.md`, «Migrazioni».
+
 ## Indirizzi con parametri
 
 In `global.psp` si possono dare alle pagine indirizzi senza `.psp` e senza `?`:

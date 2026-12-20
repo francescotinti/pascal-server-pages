@@ -161,8 +161,9 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   (`TList<TClasse>`), riempite dal JSON annidato e scritte da `PspJsonOf`; `PspJsonPage` per le pagine di un elenco. ✅ R4: indirizzi `api="true"` nel file del sito (senza token dei moduli, 415 ai corpi da
   modulo, errori sempre JSON), `BearerToken`, `SecretMatches`, `Unauthorized` per l'intercettore del sito
   (solo il meccanismo), `<cors>`. ✅ R5: `/api/prodotti` nella bottega, con la guardia della chiave. Dopo: OpenAPI dal generatore, `Accept`, versioni.
-- ⬜ **Migrazioni dello schema** (dopo REST): file SQL numerati, tabella di ciò che è applicato, all'avvio con
-  un'opzione per spegnerle; spunto da openutils-dbmigrations (`FONTI.md`).
+- 🔶 **Migrazioni dello schema**: ✅ M1, il motore (`pspmigrate.pas`): file SQL numerati, tabella
+  `psp_migrations`, un file per transazione, all'avvio (`--migrations`, `--no-migrate`, `--migrate-status`),
+  `run-if-zero`; spunto da openutils-dbmigration (`FONTI.md`). ⬜ M2: bottega e scheletro sulle migrazioni.
 - ⬜ Ciò che resta di quel mondo, se servirà: esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive).
 - ✅ SEO, il resto: `--public-url` e `Server.PublicUrl`; `sitemap.xml`, `robots.txt` e indirizzi ufficiali
   assoluti in emporio e bottega.

@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild e basedb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (208 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (219 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -114,6 +114,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
 | `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
 | `pspjsonbody.pas` | il corpo JSON di una richiesta (`application/json`, `…+json`) come campi, dove stanno quelli di un modulo; letto con `Json.Reader` di Blaise |
+| `pspmigrate.pas` | le migrazioni dello schema: taglio di un file SQL nelle sue istruzioni, piano (file della cartella contro tabella `psp_migrations`), applicazione un file per transazione |
 | `pspproblem.pas` | gli errori in JSON (RFC 9457, `application/problem+json`) e la regola che dice chi parla JSON (`Accept`, poi il tipo del corpo) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | tipo di un file dalla firma e misure di un'immagine dall'intestazione; collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate |
 | `psppassword.pas` | impronte delle parole d'ordine, token monouso |
@@ -147,6 +148,9 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
 | `--views=CARTELLA` | le viste dei controller; deve esistere e stare fuori dalla radice |
 | `--context=FILE` | il file del sito (XML): oggetti per le viste, DAO e servizi con chi li riceve, controller e indirizzi (`OGGETTI.md`, «Il file del sito»). Fuori dalla radice; un file sbagliato ferma l'avvio dicendo l'elemento e il motivo |
+| `--migrations=NOME=CARTELLA` | le migrazioni della base `NOME` (una di `--db`): i file SQL numerati della cartella che la base non ha ancora si applicano all'avvio. Ripetibile, una per base; la cartella sta fuori dalla radice. Vedi «Migrazioni» |
+| `--no-migrate` | non applica le migrazioni all'avvio |
+| `--migrate-status` | scrive a che punto è ogni base e esce senza avviare il server né toccare le basi: esito 0 se è tutto applicato, 1 se manca qualcosa |
 | `--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` |
 | `--public-url=https://HOST[:PORTA]` | ciò che restituisce `Server.PublicUrl`; un valore non valido ferma l'avvio. Il motore non ricava mai l'indirizzo del sito dalla richiesta |
 | `--trust-proxy` | si fida di `X-Forwarded-For` (indirizzo del visitatore) e di `X-Forwarded-Proto` (cookie `Secure` quando il proxy dichiara `https`): solo dietro un proxy che scrive lui quelle intestazioni |
@@ -531,6 +535,43 @@ decide il tipo dichiarato (`integer` a 32 bit, `bigint`, `real`, `boolean`, `dat
 `numeric`…), e solo dove manca il valore della prima riga. Per questo `Field` di un booleano dà `True`, di
 una data `9-12-26`, e `FieldInt` di un `integer` grande lo tronca: le risposte registrate
 (`tests/pagine/dati.psp`) lo pretendono.
+
+### Migrazioni
+
+Lo schema di una base cresce con file SQL numerati in una cartella (`--migrations=NOME=CARTELLA`):
+`001_tabelle.sql`, `002_indici.sql`… Il nome è un numero (da 1 a nove cifre), un trattino basso o alto, una
+descrizione, `.sql`; conta il numero, non l'ordine alfabetico; gli altri file della cartella sono ignorati, un
+`.sql` senza numero o due file con lo stesso numero fermano l'avvio.
+
+- **Quando**: all'avvio, dopo aver letto le opzioni e prima di `global.psp` e della prima richiesta. Per ogni
+  base il programma apre una connessione sua (senza tempo massimo per istruzione), crea se manca la tabella
+  `psp_migrations` (`version`, `name`, `checksum`, `applied_at`) e applica in ordine i file che non vi
+  compaiono. Scrive una riga per file applicato (non con `--quiet`).
+- **Un file, una transazione**: le istruzioni del file e la riga in `psp_migrations` si confermano insieme. Un
+  errore annulla il file, ferma l'avvio (esito 2) e dice file, riga dell'istruzione e messaggio della base; i
+  file prima di lui restano applicati. Su MySQL e MariaDB `CREATE` e `ALTER` si confermano da sé: lì conviene
+  un cambio di schema per file. Nel file non si scrivono `BEGIN` e `COMMIT`.
+- **Un file applicato non si tocca**: di ogni file si conserva l'impronta (SHA-256, senza badare ai fine riga);
+  se cambia dopo l'applicazione l'avvio si ferma. Si ferma anche per un file nuovo con un numero più basso
+  di uno già applicato: le migrazioni nuove vanno in coda. Un file applicato e poi tolto dalla cartella non
+  ferma nulla (lo stato lo dice).
+- **Il taglio delle istruzioni**: al punto e virgola, ma non dentro un testo fra apici, un nome fra virgolette
+  o accenti, un commento (`--`, `/* */`), un blocco `$$…$$` di PostgreSQL, il corpo `BEGIN … END` di un
+  `CREATE TRIGGER`, `PROCEDURE` o `FUNCTION`. Non c'è `DELIMITER` (è un comando del client di MySQL).
+- **`-- run-if-zero: DOMANDA`** nei commenti in testa al file: le istruzioni si eseguono solo se la domanda
+  (una riga, un numero) dà 0; in tutti e due i casi il file risulta applicato. Serve per una base nata prima
+  delle migrazioni: «aggiungi la colonna solo se non c'è».
+- **`--migrate-status`** elenca per ogni base i file con il loro stato (`applicata` con l'ora, `da applicare`,
+  `applicata, ma il file è cambiato`, `applicata, il file non c'è più`, `fuori ordine`) e non tocca nulla.
+- **Due programmi che partono insieme sulla stessa base**: il secondo che prova a registrare lo stesso file
+  trova la riga del primo, il suo file si annulla e l'avvio fallisce; riparte e trova tutto applicato. Non c'è
+  un blocco esplicito.
+- Nel file di configurazione: sezione `[migrations]`, una riga `nome = cartella` per base; `no-migrate = 1`
+  in `[psp]`.
+
+Le idee vengono da openutils-dbmigration (`FONTI.md`): script numerati applicati all'avvio, l'interruttore
+per spegnerli, l'istruzione eseguita solo se una domanda dà zero. Diverso da lì: un errore ferma l'avvio
+invece di segnare la versione come fatta, e si tiene una riga per file invece di un numero solo.
 
 ### SQLite
 

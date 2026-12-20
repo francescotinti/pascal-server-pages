@@ -17,7 +17,8 @@ uses
   Image.Tests,
   Beans.Tests,
   Controller.Tests,
-  Config.Tests;
+  Config.Tests,
+  Migrate.Tests;
 
 begin
   Halt(RunAll());

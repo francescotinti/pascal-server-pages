@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild and basedb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (208 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (219 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -119,6 +119,7 @@ All in `motore/src/main/pascal`.
 | `pspmail.pas` | mail for `Server.SendMail`: into a folder or to an SMTP relay |
 | `pspmultipart.pas`, `pspupload.pas` | `multipart/form-data` forms; the folder of uploaded files (allowed names, saving without overwriting, listing, deletion) |
 | `pspjsonbody.pas` | the JSON body of a request (`application/json`, `…+json`) as fields, where those of a form are; read with Blaise's `Json.Reader` |
+| `pspmigrate.pas` | schema migrations: splitting an SQL file into its statements, the plan (files of the folder against the `psp_migrations` table), applying one file per transaction |
 | `pspproblem.pas` | errors in JSON (RFC 9457, `application/problem+json`) and the rule that says who speaks JSON (`Accept`, then the type of the body) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | kind of a file from its signature and dimensions of an image from its header; binding to `libgd` and to TurboJPEG; resizing and cropping of uploaded images |
 | `psppassword.pas` | password hashes, one-time tokens |
@@ -152,6 +153,9 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--uploads=CARTELLA` | where the pages save uploaded files; it must exist and be outside the root |
 | `--views=CARTELLA` | the controllers' views; it must exist and be outside the root |
 | `--context=FILE` | the site file (XML): objects for the views, DAOs and services with who receives them, controllers and addresses (`OBJECTS.md`, "The site file"). Outside the root; a wrong file stops the startup naming the element and the reason |
+| `--migrations=NAME=FOLDER` | the migrations of database `NAME` (one of `--db`): the numbered SQL files of the folder that the database does not have yet are applied at start-up. Repeatable, one per database; the folder is outside the root. See "Migrations" |
+| `--no-migrate` | does not apply the migrations at start-up |
+| `--migrate-status` | writes where each database stands and exits without starting the server or touching the databases: exit code 0 if everything is applied, 1 if something is missing |
 | `--mail=smtp://HOST[:PORTA]` or `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | the mail of `Server.SendMail` |
 | `--public-url=https://HOST[:PORTA]` | what `Server.PublicUrl` returns; an invalid value stops startup. The engine never derives the site's address from the request |
 | `--trust-proxy` | trusts `X-Forwarded-For` (the visitor's address) and `X-Forwarded-Proto` (`Secure` cookie when the proxy declares `https`): only behind a proxy that writes those headers itself |
@@ -536,6 +540,45 @@ the declared type decides (32-bit `integer`, `bigint`, `real`, `boolean`, `date`
 `numeric`…), and only where it is missing the value of the first row. This is why `Field` of a boolean gives
 `True`, of a date `9-12-26`, and `FieldInt` of a large `integer` truncates it: the recorded responses
 (`tests/pagine/dati.psp`) demand it.
+
+### Migrations
+
+The schema of a database grows with numbered SQL files in a folder (`--migrations=NAME=FOLDER`):
+`001_tables.sql`, `002_indexes.sql`… The name is a number (one to nine digits), an underscore or a hyphen, a
+description, `.sql`; the number counts, not the alphabetical order; other files in the folder are ignored, an
+`.sql` file without a number or two files with the same number stop the start-up.
+
+- **When**: at start-up, after reading the options and before `global.psp` and the first request. For each
+  database the program opens a connection of its own (no statement timeout), creates the table
+  `psp_migrations` if missing (`version`, `name`, `checksum`, `applied_at`) and applies in order the files
+  that are not in it. It writes one line per applied file (not with `--quiet`).
+- **One file, one transaction**: the statements of the file and its row in `psp_migrations` are committed
+  together. An error undoes the file, stops the start-up (exit code 2) and tells the file, the line of the
+  statement and the message of the database; the files before it stay applied. On MySQL and MariaDB `CREATE`
+  and `ALTER` commit by themselves: there, one schema change per file is best. Do not write `BEGIN` and
+  `COMMIT` in the file.
+- **An applied file is not touched**: a fingerprint of each file is kept (SHA-256, line endings ignored); if
+  it changes after being applied the start-up stops. It also stops for a new file with a number lower than
+  one already applied: new migrations go at the end. A file applied and then removed from the folder stops
+  nothing (the status says so).
+- **Splitting the statements**: at the semicolon, but not inside a quoted text, a name in double quotes or
+  backticks, a comment (`--`, `/* */`), a PostgreSQL `$$…$$` block, the `BEGIN … END` body of a
+  `CREATE TRIGGER`, `PROCEDURE` or `FUNCTION`. There is no `DELIMITER` (it is a command of the MySQL client).
+- **`-- run-if-zero: QUERY`** in the comments at the top of the file: the statements run only if the query
+  (one row, one number) gives 0; in both cases the file counts as applied. It is for a database born before
+  the migrations: "add the column only if it is not there".
+- **`--migrate-status`** lists for each database the files with their state (`applicata` with the time,
+  `da applicare`, `applicata, ma il file è cambiato`, `applicata, il file non c'è più`, `fuori ordine`:
+  applied, to apply, applied but the file changed, applied and the file is gone, out of order) and touches nothing.
+- **Two programs starting together on the same database**: the second one that tries to record the same file
+  finds the row of the first, its file is undone and its start-up fails; it restarts and finds everything
+  applied. There is no explicit lock.
+- In the configuration file: section `[migrations]`, one line `name = folder` per database; `no-migrate = 1`
+  in `[psp]`.
+
+The ideas come from openutils-dbmigration (`FONTI.md`): numbered scripts applied at start-up, the switch to
+turn them off, the statement run only if a query gives zero. Different from it: an error stops the start-up
+instead of marking the version as done, and one row per file is kept instead of a single number.
 
 ### SQLite
 

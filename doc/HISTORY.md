@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Migrazioni, tappa M1: il motore
+
+Lo schema di una base di dati cresce con file SQL numerati, applicati all'avvio (`pspmigrate.pas`).
+
+- **Lo spunto**: l'utente ha indicato openutils-dbmigration. La pagina dell'archivio web non si lascia leggere
+  dagli strumenti automatici; il progetto è però su Maven Central coi sorgenti (Apache 2.0), e lì si è letto
+  come funziona: una lista di script con un numero di versione, eseguiti all'avvio se il numero supera quello
+  scritto nella base; un interruttore `enabled`; «task» condizionali che eseguono un'istruzione solo se una
+  domanda dà un certo numero (zero se non si dice altro). Prese queste tre idee. Due cose fatte diversamente,
+  perché lì sono punti deboli: uno script che fallisce veniva scritto nel registro e la versione segnata lo
+  stesso; il taglio delle istruzioni era un semplice «dividi al punto e virgola».
+- **Com'è fatto**: `--migrations=NOME=CARTELLA` (una per base); tabella `psp_migrations` con una riga per
+  file (numero, nome, impronta SHA-256, ora); ogni file nella sua transazione insieme alla sua riga; un
+  errore ferma l'avvio con file e riga. Un file applicato e poi cambiato, o un numero nuovo più basso di uno
+  applicato, fermano l'avvio. `--no-migrate` le salta, `--migrate-status` dice lo stato senza toccare nulla
+  (esito 1 se manca qualcosa). `-- run-if-zero: DOMANDA` in testa a un file è il task condizionale.
+- **Il taglio dell'SQL** rispetta testi, nomi fra virgolette, commenti, `$$…$$` di PostgreSQL e il corpo
+  `BEGIN … END` di trigger e procedure (con i `CASE … END` dentro).
+- **Le migrazioni non passano dal controllo delle pagine sugli apici**: usano `basedb` direttamente, con una
+  connessione loro e senza tempo massimo.
+- **Sviste nelle prove**: una funzione di shell avviata in sottofondo dà in `$!` la shell, non il server (lo
+  dice già `CLAUDE.md`): un `pspd` è rimasto orfano sulla porta e ha fatto fallire il giro dopo. Quel
+  processo poi non si è fermato con `SIGTERM`: non riprodotto in sei tentativi, annotato in
+  `NEXT_SESSION.md`. Senza `--dev` la pagina d'errore non dice il motivo: la verifica guarda il 500.
+- **Verifiche**: 219 test (11 nuovi, anche su PostgreSQL, MariaDB e MySQL con le variabili `PSP_TEST_*`);
+  `prova.sh` 108 (tre nuove); `confronta.sh` coi tre server; bottega 201.
+
 ## 2026-12-20 — REST, tappa R5: l'API dei prodotti nella bottega
 
 Ultima tappa di REST: tutto ciò che le quattro prima hanno messo nel motore, usato in un sito.

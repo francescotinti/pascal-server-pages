@@ -298,6 +298,12 @@ begin
   Args := TList<String>.Create();
   PspReadConfig(FFolder + '/doppia.ini', Args);
   AssertEquals('--port=8001|', Joined(Args));
+  { le migrazioni: una riga per base, come [db]; le due bandiere }
+  WriteText('migra.ini', '[db]' + #10 + 'negozio = /var/lib/psp/negozio.sqlite' + #10 + '[migrations]' + #10
+    + 'negozio = /srv/sito/migrazioni' + #10 + '[psp]' + #10 + 'no-migrate = 1' + #10 + 'migrate-status = 0' + #10);
+  Args := TList<String>.Create();
+  PspReadConfig(FFolder + '/migra.ini', Args);
+  AssertEquals('--db=negozio=/var/lib/psp/negozio.sqlite|--migrations=negozio=/srv/sito/migrazioni|--no-migrate|', Joined(Args));
 end;
 
 procedure TConfigTests.ConfigFileProblems;

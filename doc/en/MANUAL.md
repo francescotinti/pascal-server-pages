@@ -562,6 +562,21 @@ It is used to prepare what the pages expect to find:
 No visitor can request it, and what it writes goes nowhere. If it contains an error the
 server does not start, and says so.
 
+### Tables: migrations are better
+
+For tables there is a better way than `create table if not exists` in `global.psp`, which can create but not
+change: a folder of numbered SQL files, outside the root, which the server applies at start-up, once and in
+the order of the numbers (`--migrations=messaggi=FOLDER`, where `messaggi` is the name of the database).
+
+    migrazioni/001_messaggi.sql      create table messaggi (id integer primary key, testo text);
+    migrazioni/002_autore.sql        alter table messaggi add column autore text not null default '';
+
+Every schema change is a new file at the end: a file already applied is not modified (the server notices and
+does not start). A file is plain SQL, several statements separated by semicolons, run all together or not at
+all; quoted texts are written normally here. If a file fails the server does not start and tells the file and
+the line. `--migrate-status` tells where the database stands without touching it. When `global.psp` runs
+the migrations are already applied. Details are in `TECHNICAL.md`, "Migrations".
+
 ## URLs with parameters
 
 In `global.psp` you can give pages addresses without `.psp` and without `?`:

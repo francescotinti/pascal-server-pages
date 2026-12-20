@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate;
 
 var
   GServer: TPspHttpListener;
@@ -50,9 +50,9 @@ begin
 end;
 
 const
-  KnownOptions: array[0..18] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..21] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
-    'trust-proxy', 'help');
+    'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -152,8 +152,91 @@ begin
   end;
 end;
 
+{ Le migrazioni (--migrations=NOME=CARTELLA, una per base di dati): i file SQL numerati della
+  cartella che la base non ha ancora si applicano qui, prima del codice d'avvio del sito e della
+  prima richiesta. Un errore solleva un'eccezione: il server non parte con uno schema a metà.
+  --no-migrate le salta (le applica un altro, o le si vuole guardare prima); con StatusOnly
+  (--migrate-status) non si tocca nulla e si scrive a che punto è ogni base: dà quante migrazioni
+  non sono a posto. }
+function RunMigrations(StatusOnly: Boolean): Int;
+var
+  Index, Equal, Line: Int;
+  Value, Name, Folder, Target, Row: string;
+  Migrator: TPspMigrator;
+  Log: TList<String>;
+  Plan: TList<TPspMigration>;
+  Asked: Boolean;
+begin
+  Result := 0;
+  Asked := False;
+  for Index := 0 to GArgs.Count - 1 do
+  begin
+    if not StartsStr('--migrations=', GArgs[Index]) then
+      Continue;
+    Asked := True;
+    Value := Copy(GArgs[Index], 13, Length(GArgs[Index]) - 13);
+    Equal := Pos('=', Value);
+    if Equal < 1 then
+      raise Exception.Create('--migrations: atteso NOME=CARTELLA');
+    Name := Copy(Value, 0, Equal);
+    Folder := PspRealPath(Copy(Value, Equal + 1, Length(Value) - Equal - 1));
+    if (Folder = '') or (GetFileKind(Folder, True) <> fkDirectory) then
+      raise Exception.Create('--migrations: cartella inesistente: ' + Copy(Value, Equal + 1, Length(Value) - Equal - 1));
+    if (Folder = GHandler.Root) or PspIsUnder(GHandler.Root, Folder) then
+      raise Exception.Create('--migrations: la cartella deve stare fuori dalla radice delle pagine');
+    if not GHandler.Engine.Databases.Find(Name, Target) then
+      raise Exception.Create('--migrations: la base «' + Name + '» non è fra quelle di --db');
+    Migrator := TPspMigrator.Create(Name, Target, Folder);
+    if StatusOnly then
+    begin
+      try
+        Plan := Migrator.Plan(False);
+      except
+        on E: Exception do
+        begin
+          Migrator.Close();
+          raise;
+        end;
+      end;
+      Migrator.Close();
+      if Plan.Count = 0 then
+        WriteLn(Name + ': nessuna migrazione nella cartella');
+      for Line := 0 to Plan.Count - 1 do
+      begin
+        Row := Name + ': ' + Plan[Line].FileName + ': ' + PspMigrationStateText(Plan[Line].State);
+        if Plan[Line].AppliedAt <> '' then
+          Row := Row + ' (' + Plan[Line].AppliedAt + ')';
+        WriteLn(Row);
+        if (Plan[Line].State <> pmsApplied) and (Plan[Line].State <> pmsNoFile) then
+          Inc(Result);
+      end;
+      Continue;
+    end;
+    Log := TList<String>.Create();
+    try
+      Migrator.Apply(Log);
+    except
+      on E: Exception do
+      begin
+        { ciò che è andato a buon fine prima dell'errore resta applicato: lo si dice }
+        for Line := 0 to Log.Count - 1 do
+          WriteLn('migrazioni di ' + Log[Line]);
+        Migrator.Close();
+        raise;
+      end;
+    end;
+    Migrator.Close();
+    if not Flag('quiet') then
+      for Line := 0 to Log.Count - 1 do
+        WriteLn('migrazioni di ' + Log[Line]);
+  end;
+  if StatusOnly and not Asked then
+    raise Exception.Create('--migrate-status: nessuna cartella di migrazioni (--migrations=NOME=CARTELLA)');
+end;
+
 procedure PspRunHttpServer(const ProgramName: string);
 var
+  Unsettled: Int;
   Root, Uploads, Views, ContextFile: string;
   Port, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
   SessionFile: string;
@@ -172,7 +255,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -228,6 +311,11 @@ begin
     end;
     if (ContextFile <> '') and PspIsUnder(GHandler.Root, ContextFile) then
       raise Exception.Create('--context: il file deve stare fuori dalla radice delle pagine');
+    Unsettled := 0;
+    if Flag('migrate-status') then
+      Unsettled := RunMigrations(True)
+    else if not Flag('no-migrate') then
+      RunMigrations(False);
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then
       GHandler.Engine.Mailer.SetTarget(Option('mail', ''));
@@ -250,6 +338,13 @@ begin
       WriteLn(ProgramName + ': ' + E.Message);
       Halt(2);
     end;
+  end;
+  { --migrate-status: detto lo stato, si esce; 1 se qualcosa non è a posto }
+  if Flag('migrate-status') then
+  begin
+    if Unsettled > 0 then
+      Halt(1);
+    Halt(0);
   end;
   GConnections := TPspHttpConnections.Create(GHandler);
   { gli stessi nomi e limiti della versione per Free Pascal }

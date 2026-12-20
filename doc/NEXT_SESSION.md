@@ -57,9 +57,14 @@ CI verde, poi la successiva):
   senza la variabile le scritture rispondono 503: la sceglie l'utente, come quelle dell'area riservata). La
   classe degli errori della bottega ora risponde in JSON a chi parla JSON. Non fatto: le scritture dall'API
   nel registro dell'area riservata; OpenAPI dal generatore; `Accept` per scegliere il formato; versioni.
-- M1: migrazioni in **SQL puro**, file numerati in una cartella, tabella di ciò che è applicato, ogni file in
-  una transazione; **all'avvio** se non si dice altro, con un'opzione per spegnerle; un errore ferma il server.
-  Prima di disegnare leggere la pagina di openutils-dbmigrations (`FONTI.md`): l'utente vuole prenderne spunto.
+- M1 **fatta**: `pspmigrate.pas`, `--migrations=NOME=CARTELLA`, `--no-migrate`, `--migrate-status`
+  (`doc/TECNICO.md`, «Migrazioni»). Le idee di openutils-dbmigration sono prese dai suoi sorgenti su Maven
+  Central (la pagina dell'archivio web non si lascia leggere da qui): se l'utente ricorda dalla pagina altro
+  che voleva, lo dica. Da decidere: il blocco fra due programmi che partono insieme (oggi il secondo fallisce
+  e riparte); migrazioni scritte in Pascal (oggi solo SQL); tornare indietro (non c'è, come deciso).
+  **Non spiegato**: durante le prove un `pspd` rimasto orfano (root e base cancellate sotto di lui) non si è
+  fermato con `SIGTERM` e rispondeva ancora; sei tentativi di rifarlo, tutti fermati bene. Se ricapita:
+  `eu-stack -p PID` prima di chiuderlo (allora: tutti i thread fermi in `McWorkerLoop`).
 - M2: bottega e scheletro dalle tabelle create in `global.psp` alle migrazioni; un comando che dice lo stato.
 
 Il resto, da confermare con l'utente, in ordine:
