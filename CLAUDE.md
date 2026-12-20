@@ -40,7 +40,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 219 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 220 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta · `pspmultipart.pas`, `pspupload.pas` moduli
@@ -57,9 +57,10 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
   (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto; in bottega e
-  scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati e indirizzi. La bottega è il sito
+  scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
+  cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `prova.sh`:
-  attese 201 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
+  attese 202 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
@@ -73,11 +74,11 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (219 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (220 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./prova.sh                       # il server dal vivo e le prove dei siti: 108 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
-    examples/bottega/prova.sh        # la bottega da sola: 201 verifiche, ultima riga «TUTTO OK»
+    examples/bottega/prova.sh        # la bottega da sola: 202 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
 

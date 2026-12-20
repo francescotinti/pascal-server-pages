@@ -647,6 +647,8 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<class name>`, `<object name class>` | `AddClass`, `Add` |
 | `<controller path class>`, `<action method path class action>` | `AddController`, `AddAction`; the order matters as in the program |
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
+| `<cors path origin [methods headers max-age]>` | `AddCors` |
+| `<migrations db path>` | `AddMigrations`: the folder of the numbered SQL files of a database, applied at start-up (`TECHNICAL.md`, "Migrations"); `path` starts from the folder of this file |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |
@@ -682,6 +684,7 @@ From the program the same things are done with `PspBeans().DefineBean`, `AddCont
     src/main/pascal/generated/         bottegabeans.pas, written by the generator: not edited by hand
     views/                             the views (.psp), the included parts, before.psp
     www/                               only what the browser can request: style, scripts, global.psp
+    migrazioni/                        the schema of the database: numbered SQL files, applied at start-up (context.xml)
 
 The subfolders of `src/main/pascal` do not have to be declared: `project.xml` names only the program
 (`bottega.pas`). It is compiled with `./build.sh` from the root of the repository (program:

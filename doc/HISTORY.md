@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Migrazioni, tappa M2: bottega e scheletro
+
+I due siti con oggetti propri non creano più le tabelle in `global.psp`: lo schema è nei file SQL.
+
+- **Dove si dichiarano**: `<migrations db="bottega" path="migrazioni"/>` nel file del sito, accanto a
+  controller e DAO (è anche il modo di openutils-dbmigration: un bean nel file di Spring). Così i comandi
+  d'avvio non cambiano: né `avvia.sh` (quello della bottega ha una modifica dell'utente), né le prove, né
+  il servizio. `--migrations` resta per chi non ha un file del sito.
+- **Bottega**: otto file, nell'ordine in cui lo schema è cresciuto. I primi tre e gli indici hanno
+  `if not exists`, e le tre aggiunte di colonne `run-if-zero` su `pragma_table_info`: le basi nate
+  prima passano senza cambiare. `global.psp` tiene i dati dimostrativi e le date riportate a oggi.
+  **Un difetto evitato**: prima le colonne aggiunte venivano dopo i dati dimostrativi, e
+  `update prodotti set in_vendita = 1` li metteva in vendita; ora che lo schema viene prima, l'insert dei
+  dati dimostrativi dice `in_vendita = 1` da sé (senza, il negozio nuovo sarebbe stato vuoto: visto
+  leggendo `global.psp` prima di provare). `confronta.sh`, che confronta la base riga per riga, conferma
+  che il resto è uguale a prima: di diverso ha trovato solo le otto righe nuove di `psp_migrations`.
+- **Scheletro**: `migrazioni/001_note.sql`; `www/global.psp` non c'è più.
+- **Provato sulle basi vecchie**: una copia della base di oggi dell'utente (43 prodotti prima e dopo, otto
+  file registrati, tre senza eseguirli) e una con le sole tabelle iniziali (riceve colonne, indici, tabelle).
+- **Verifiche**: 220 test; `prova.sh` 108; `confronta.sh` (una risposta registrata di nuovo: le otto
+  righe); bottega 202 (lo stato delle migrazioni).
+
 ## 2026-12-20 — Migrazioni, tappa M1: il motore
 
 Lo schema di una base di dati cresce con file SQL numerati, applicati all'avvio (`pspmigrate.pas`).

@@ -566,7 +566,8 @@ server non parte e lo dice.
 
 Per le tabelle c'è un modo più adatto di `create table if not exists` in `global.psp`, che sa creare ma non
 cambiare: una cartella di file SQL numerati, fuori dalla radice, che il server applica all'avvio una volta
-sola e nell'ordine dei numeri (`--migrations=messaggi=CARTELLA`, dove `messaggi` è il nome della base).
+sola e nell'ordine dei numeri (`--migrations=messaggi=CARTELLA`, dove `messaggi` è il nome della base; un
+sito col file del sito la dichiara lì: `<migrations db="messaggi" path="migrazioni"/>`).
 
     migrazioni/001_messaggi.sql      create table messaggi (id integer primary key, testo text);
     migrazioni/002_autore.sql        alter table messaggi add column autore text not null default '';

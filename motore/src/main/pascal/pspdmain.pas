@@ -152,86 +152,105 @@ begin
   end;
 end;
 
-{ Le migrazioni (--migrations=NOME=CARTELLA, una per base di dati): i file SQL numerati della
-  cartella che la base non ha ancora si applicano qui, prima del codice d'avvio del sito e della
-  prima richiesta. Un errore solleva un'eccezione: il server non parte con uno schema a metà.
-  --no-migrate le salta (le applica un altro, o le si vuole guardare prima); con StatusOnly
-  (--migrate-status) non si tocca nulla e si scrive a che punto è ogni base: dà quante migrazioni
-  non sono a posto. }
-function RunMigrations(StatusOnly: Boolean): Int;
+{ Le migrazioni di una base: i file SQL numerati della cartella che la base non ha ancora si
+  applicano qui. Con StatusOnly non si tocca nulla e si scrive a che punto è: dà quante
+  migrazioni non sono a posto. Origin dice dove è scritta la cartella, per i messaggi. }
+function MigrateOne(const Name, GivenFolder, Origin: string; StatusOnly: Boolean): Int;
 var
-  Index, Equal, Line: Int;
-  Value, Name, Folder, Target, Row: string;
+  Line: Int;
+  Folder, Target, Row: string;
   Migrator: TPspMigrator;
   Log: TList<String>;
   Plan: TList<TPspMigration>;
-  Asked: Boolean;
 begin
   Result := 0;
-  Asked := False;
-  for Index := 0 to GArgs.Count - 1 do
+  Folder := PspRealPath(GivenFolder);
+  if (Folder = '') or (GetFileKind(Folder, True) <> fkDirectory) then
+    raise Exception.Create(Origin + ': cartella inesistente: ' + GivenFolder);
+  if (Folder = GHandler.Root) or PspIsUnder(GHandler.Root, Folder) then
+    raise Exception.Create(Origin + ': la cartella deve stare fuori dalla radice delle pagine');
+  if not GHandler.Engine.Databases.Find(Name, Target) then
+    raise Exception.Create(Origin + ': la base «' + Name + '» non è fra quelle di --db');
+  Migrator := TPspMigrator.Create(Name, Target, Folder);
+  if StatusOnly then
   begin
-    if not StartsStr('--migrations=', GArgs[Index]) then
-      Continue;
-    Asked := True;
-    Value := Copy(GArgs[Index], 13, Length(GArgs[Index]) - 13);
-    Equal := Pos('=', Value);
-    if Equal < 1 then
-      raise Exception.Create('--migrations: atteso NOME=CARTELLA');
-    Name := Copy(Value, 0, Equal);
-    Folder := PspRealPath(Copy(Value, Equal + 1, Length(Value) - Equal - 1));
-    if (Folder = '') or (GetFileKind(Folder, True) <> fkDirectory) then
-      raise Exception.Create('--migrations: cartella inesistente: ' + Copy(Value, Equal + 1, Length(Value) - Equal - 1));
-    if (Folder = GHandler.Root) or PspIsUnder(GHandler.Root, Folder) then
-      raise Exception.Create('--migrations: la cartella deve stare fuori dalla radice delle pagine');
-    if not GHandler.Engine.Databases.Find(Name, Target) then
-      raise Exception.Create('--migrations: la base «' + Name + '» non è fra quelle di --db');
-    Migrator := TPspMigrator.Create(Name, Target, Folder);
-    if StatusOnly then
-    begin
-      try
-        Plan := Migrator.Plan(False);
-      except
-        on E: Exception do
-        begin
-          Migrator.Close();
-          raise;
-        end;
-      end;
-      Migrator.Close();
-      if Plan.Count = 0 then
-        WriteLn(Name + ': nessuna migrazione nella cartella');
-      for Line := 0 to Plan.Count - 1 do
-      begin
-        Row := Name + ': ' + Plan[Line].FileName + ': ' + PspMigrationStateText(Plan[Line].State);
-        if Plan[Line].AppliedAt <> '' then
-          Row := Row + ' (' + Plan[Line].AppliedAt + ')';
-        WriteLn(Row);
-        if (Plan[Line].State <> pmsApplied) and (Plan[Line].State <> pmsNoFile) then
-          Inc(Result);
-      end;
-      Continue;
-    end;
-    Log := TList<String>.Create();
     try
-      Migrator.Apply(Log);
+      Plan := Migrator.Plan(False);
     except
       on E: Exception do
       begin
-        { ciò che è andato a buon fine prima dell'errore resta applicato: lo si dice }
-        for Line := 0 to Log.Count - 1 do
-          WriteLn('migrazioni di ' + Log[Line]);
         Migrator.Close();
         raise;
       end;
     end;
     Migrator.Close();
-    if not Flag('quiet') then
+    if Plan.Count = 0 then
+      WriteLn(Name + ': nessuna migrazione nella cartella');
+    for Line := 0 to Plan.Count - 1 do
+    begin
+      Row := Name + ': ' + Plan[Line].FileName + ': ' + PspMigrationStateText(Plan[Line].State);
+      if Plan[Line].AppliedAt <> '' then
+        Row := Row + ' (' + Plan[Line].AppliedAt + ')';
+      WriteLn(Row);
+      if (Plan[Line].State <> pmsApplied) and (Plan[Line].State <> pmsNoFile) then
+        Inc(Result);
+    end;
+    Exit;
+  end;
+  Log := TList<String>.Create();
+  try
+    Migrator.Apply(Log);
+  except
+    on E: Exception do
+    begin
+      { ciò che è andato a buon fine prima dell'errore resta applicato: lo si dice }
       for Line := 0 to Log.Count - 1 do
         WriteLn('migrazioni di ' + Log[Line]);
+      Migrator.Close();
+      raise;
+    end;
   end;
-  if StatusOnly and not Asked then
-    raise Exception.Create('--migrate-status: nessuna cartella di migrazioni (--migrations=NOME=CARTELLA)');
+  Migrator.Close();
+  if not Flag('quiet') then
+    for Line := 0 to Log.Count - 1 do
+      WriteLn('migrazioni di ' + Log[Line]);
+end;
+
+{ Le migrazioni dichiarate nel file del sito (<migrations db="…" path="…"/>) e quelle di
+  --migrations=NOME=CARTELLA, una per base di dati: all'avvio, prima del codice d'avvio del sito
+  e della prima richiesta. Un errore solleva un'eccezione: il server non parte con uno schema a
+  metà. --no-migrate le salta (le applica un altro, o le si vuole guardare prima); con StatusOnly
+  (--migrate-status) si scrive solo a che punto è ogni base. }
+function RunMigrations(StatusOnly: Boolean): Int;
+var
+  Index, Equal, Other: Int;
+  Value, Name: string;
+  Seen: TList<String>;
+begin
+  Result := 0;
+  Seen := TList<String>.Create();
+  for Index := 0 to PspBeans().MigrationCount() - 1 do
+  begin
+    Seen.Add(LowerCase(PspBeans().MigrationDb(Index)));
+    Result := Result + MigrateOne(PspBeans().MigrationDb(Index), PspBeans().MigrationFolder(Index), '<migrations>', StatusOnly);
+  end;
+  for Index := 0 to GArgs.Count - 1 do
+  begin
+    if not StartsStr('--migrations=', GArgs[Index]) then
+      Continue;
+    Value := Copy(GArgs[Index], 13, Length(GArgs[Index]) - 13);
+    Equal := Pos('=', Value);
+    if Equal < 1 then
+      raise Exception.Create('--migrations: atteso NOME=CARTELLA');
+    Name := Copy(Value, 0, Equal);
+    for Other := 0 to Seen.Count - 1 do
+      if Seen[Other] = LowerCase(Name) then
+        raise Exception.Create('--migrations: le migrazioni della base «' + Name + '» sono dichiarate due volte');
+    Seen.Add(LowerCase(Name));
+    Result := Result + MigrateOne(Name, Copy(Value, Equal + 1, Length(Value) - Equal - 1), '--migrations', StatusOnly);
+  end;
+  if StatusOnly and (Seen.Count = 0) then
+    raise Exception.Create('--migrate-status: nessuna cartella di migrazioni (--migrations=NOME=CARTELLA, o <migrations> nel file del sito)');
 end;
 
 procedure PspRunHttpServer(const ProgramName: string);

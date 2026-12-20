@@ -61,6 +61,7 @@ type
     procedure NestedJsonInAndOut;
     procedure ApiAddressesAndCors;
     procedure TheSiteFileIsChecked;
+    procedure MigrationsInTheSiteFile;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
@@ -976,6 +977,23 @@ end;
 
 { Il file del sito su un registro a parte: Xml sta dentro <beans>. Restituisce il motivo del rifiuto,
   '' se va tutto bene. }
+{ <migrations>: la cartella parte da quella del file del sito, se non è un percorso intero. }
+procedure TControllerTests.MigrationsInTheSiteFile;
+var
+  Registry: TPspBeanRegistry;
+begin
+  Registry := TPspBeanRegistry.Create();
+  PspLoadContextText(Registry, '<beans><migrations db="negozio" path="migrazioni"/><migrations db="altra" path="/srv/sql"/></beans>',
+    '/srv/sito/context.xml');
+  AssertEquals(2, Registry.MigrationCount());
+  AssertEquals('negozio=/srv/sito/migrazioni', Registry.MigrationDb(0) + '=' + Registry.MigrationFolder(0));
+  AssertEquals('altra=/srv/sql', Registry.MigrationDb(1) + '=' + Registry.MigrationFolder(1));
+  AssertEquals('sito.xml: <migrations db="A" path="due">: PspBeans.AddMigrations: le migrazioni della base «A» sono già dichiarate',
+    ContextProblem('<migrations db="a" path="uno"/><migrations db="A" path="due"/>'));
+  AssertEquals('sito.xml: <migrations db="a" path="uno" quando="mai">: attributo sconosciuto «quando» (ammessi: db path)',
+    ContextProblem('<migrations db="a" path="uno" quando="mai"/>'));
+end;
+
 function TControllerTests.ContextProblem(const Xml: string): string;
 begin
   Result := RawContextProblem('<beans>' + Xml + '</beans>');
@@ -1060,7 +1078,7 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors, migrations)',
     ContextProblem('<fagiolo/>'));
   AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
     ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));

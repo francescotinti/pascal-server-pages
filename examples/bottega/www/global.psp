@@ -1,6 +1,7 @@
 <%!
-{ Eseguita una volta all'avvio del server: crea le tabelle se mancano e, se la base è vuota,
-  la riempie con un catalogo dimostrativo. A ogni avvio riporta a oggi le offerte e lo storico
+{ Eseguita una volta all'avvio del server, dopo le migrazioni (cartella migrazioni/, dichiarata in
+  context.xml), che hanno già creato le tabelle: se la base è vuota la riempie con un catalogo
+  dimostrativo. A ogni avvio riporta a oggi le offerte e lo storico
   di vendite dimostrativi, così la home ha sempre qualcosa da mostrare.
   Nell'SQL non ci sono apici (il server li rifiuta): ogni valore è un parametro. }
 const
@@ -10,12 +11,6 @@ var
   SlugProdotto: string;
   Query: TPspQuery;
   Primo, UltimoDelMese: TDate;
-
-procedure Sql(const Istruzione: string);
-begin
-  DB.Prepare(BASE, Istruzione);
-  DB.Execute;
-end;
 
 function UltimoId: Integer;
 begin
@@ -42,8 +37,8 @@ end;
 procedure Prodotto(const Nome, Descrizione: string; Prezzo, Offerta, PesoG, Giacenza, GiorniFa: Integer;
   const Colore, Materiale, Misure, Origine: string);
 begin
-  DB.Prepare(BASE, 'insert into prodotti (categoria_id, nome, descrizione, prezzo, prezzo_offerta, peso_g, giacenza, arrivato, colore) ' +
-    'values (:c, :n, :d, :p, :o, :g, :q, :a, :col)');
+  DB.Prepare(BASE, 'insert into prodotti (categoria_id, nome, descrizione, prezzo, prezzo_offerta, peso_g, giacenza, arrivato, colore, in_vendita) ' +
+    'values (:c, :n, :d, :p, :o, :g, :q, :a, :col, 1)');
   DB.Param('c', IdCategoria); DB.Param('n', Nome); DB.Param('d', Descrizione); DB.Param('p', Prezzo);
   if Offerta > 0 then DB.Param('o', Offerta) else DB.ParamNull('o');
   DB.Param('g', PesoG); DB.Param('q', Giacenza);
@@ -74,27 +69,6 @@ begin
   DB.Execute;
 end;
 %><%
-  Sql('create table if not exists categorie (id integer primary key, ordine integer, slug text unique, nome text, descrizione text)');
-  Sql('create table if not exists prodotti (id integer primary key, categoria_id integer, nome text, descrizione text, ' +
-    'prezzo integer, prezzo_offerta integer, offerta_dal text, offerta_al text, peso_g integer, giacenza integer, arrivato text, colore text)');
-  Sql('create index if not exists prodotti_categoria on prodotti (categoria_id)');
-  Sql('create table if not exists caratteristiche (id integer primary key, prodotto_id integer, ordine integer, nome text, valore text)');
-  Sql('create index if not exists caratteristiche_prodotto on caratteristiche (prodotto_id)');
-  Sql('create table if not exists paesi (codice text primary key, nome text, zona text)');
-  Sql('create table if not exists tariffe (id integer primary key, zona text, codice text, nome text, descrizione text, ' +
-    'base_cent integer, kg_cent integer, gratis_da_cent integer, giorni integer)');
-  Sql('create table if not exists ordini (id integer primary key, codice text unique, creato text, stato text, ' +
-    'nome text, cognome text, email text, telefono text, indirizzo text, cap text, citta text, provincia text, paese text, note text, ' +
-    'spedizione text, spedizione_cent integer, pagamento text, supplemento_cent integer, merce_cent integer, totale_cent integer)');
-  Sql('create table if not exists ordini_righe (id integer primary key, ordine_id integer, prodotto_id integer, nome text, quanti integer, prezzo_cent integer)');
-  Sql('create index if not exists righe_ordine on ordini_righe (ordine_id)');
-  { chi entra nell'area riservata: della parola d'ordine solo l'impronta }
-  { chi ha fatto che cosa nell'area riservata }
-  Sql('create table if not exists registro (id integer primary key, quando text, utente_id integer, utente_nome text, ' +
-    'azione text, oggetto text, dettaglio text, indirizzo text)');
-  Sql('create table if not exists utenti (id integer primary key, nome text unique, impronta text, ruolo text, attivo integer, creato text, ultimo_accesso text)');
-
-
   DB.Prepare(BASE, 'select count(*) as n from categorie');
   if DB.FieldInt('n') = 0 then
   begin
@@ -197,39 +171,7 @@ end;
   { Indirizzi dei prodotti per i motori di ricerca. Ogni prodotto ha uno "slug" ricavato dal nome
     (unico: se due nomi danno lo stesso, il secondo prende in coda il suo numero) e un indirizzo
     completo, categoria/slug, che le pagine usano nei collegamenti senza doverlo ricomporre.
-    Una base creata prima di questa colonna viene aggiornata qui. }
-  DB.Prepare(BASE, 'select count(*) as n from pragma_table_info(:t) where name = :c');
-  DB.Param('t', 'prodotti'); DB.Param('c', 'slug');
-  if DB.FieldInt('n') = 0 then
-  begin
-    Sql('alter table prodotti add column slug text');
-    Sql('alter table prodotti add column indirizzo text');
-  end;
-  { Recupero della parola per posta: l'indirizzo di ogni utente (facoltativo, unico), un numero che
-    cresce a ogni cambio di parola (le sessioni aperte con quella di prima non valgono più), e i
-    collegamenti monouso mandati, di cui si tiene solo l'impronta. }
-  DB.Prepare(BASE, 'select count(*) as n from pragma_table_info(:t) where name = :c');
-  DB.Param('t', 'utenti'); DB.Param('c', 'email');
-  if DB.FieldInt('n') = 0 then
-  begin
-    Sql('alter table utenti add column email text');
-    Sql('alter table utenti add column versione integer');
-  end;
-  Sql('create unique index if not exists utenti_email on utenti (email)');
-  Sql('create table if not exists recuperi (id integer primary key, utente_id integer, impronta text unique, scade text, usato integer)');
-  { Un prodotto non si cancella: si toglie dalla vendita. Quelli di prima sono tutti in vendita. }
-  DB.Prepare(BASE, 'select count(*) as n from pragma_table_info(:t) where name = :c');
-  DB.Param('t', 'prodotti'); DB.Param('c', 'in_vendita');
-  if DB.FieldInt('n') = 0 then
-  begin
-    Sql('alter table prodotti add column in_vendita integer');
-    Sql('update prodotti set in_vendita = 1');
-  end;
-  { Le foto caricate: una riga per foto, nell'ordine in cui il negozio le mostra. I file hanno il
-    numero della riga nel nome; originale è il file tenuto per rifare le misure. }
-  Sql('create table if not exists foto (id integer primary key, prodotto_id integer, ordine integer, originale text)');
-  Sql('create index if not exists foto_prodotto on foto (prodotto_id, ordine)');
-  Sql('create unique index if not exists prodotti_slug on prodotti (slug)');
+    Qui si riempiono per i prodotti che non li hanno ancora. }
   DB.BeginTransaction(BASE);
   DB.Prepare(BASE, 'select p.id, p.nome, c.slug as cat from prodotti p join categorie c on c.id = p.categoria_id where p.slug is null order by p.id');
   while not DB.EOF do

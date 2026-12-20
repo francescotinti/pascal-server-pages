@@ -53,14 +53,14 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild and basedb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (219 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (220 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
-    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (201 checks)
+    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (202 checks)
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
 - `toolchain.version` pins the versions: Blaise v0.17.0-SNAPSHOT (a commit of the main branch, `e23fa5c0`),
@@ -573,6 +573,10 @@ description, `.sql`; the number counts, not the alphabetical order; other files 
 - **Two programs starting together on the same database**: the second one that tries to record the same file
   finds the row of the first, its file is undone and its start-up fails; it restarts and finds everything
   applied. There is no explicit lock.
+- **Where they are declared**: in the site file, `<migrations db="NAME" path="FOLDER"/>` (the folder starts
+  from that of the file, unless it begins with a slash): this is how bottega and scheletro do it, and the
+  start-up commands do not change. Or `--migrations` on the command line. The same database in two places
+  stops the start-up.
 - In the configuration file: section `[migrations]`, one line `name = folder` per database; `no-migrate = 1`
   in `[psp]`.
 

@@ -166,7 +166,10 @@ begin
   end;
 end;
 
-procedure LoadElement(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean);
+{ BaseFolder: la cartella del file del sito, da cui partono i percorsi relativi. }
+procedure LoadElement(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean; const BaseFolder: string);
+var
+  Folder: string;
 begin
   case Element.Name of
     'class':
@@ -218,9 +221,20 @@ begin
         NoChildren(Element);
         LoadCors(Registry, Element);
       end;
+    'migrations':
+      begin
+        { i file SQL numerati di una base di dati: la cartella è accanto a questo file, se non
+          comincia con una barra }
+        CheckAttributes(Element, ' db path ');
+        NoChildren(Element);
+        Folder := Required(Element, 'path');
+        if Folder[0] <> 47 then
+          Folder := BaseFolder + '/' + Folder;
+        Registry.AddMigrations(Required(Element, 'db'), Folder);
+      end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, '
-      + 'error-handler, cors)');
+      + 'error-handler, cors, migrations)');
   end;
 end;
 
@@ -256,7 +270,11 @@ var
   Children: TList<TXMLElement>;
   Index: Int;
   DefaultAutowire: Boolean;
+  BaseFolder: string;
 begin
+  BaseFolder := ExtractFileDir(FileName);
+  if BaseFolder = '' then
+    BaseFolder := '.';
   Document := nil;
   try
     Document := GetXML(Text);
@@ -279,7 +297,7 @@ begin
   Children := Root.Elements();
   for Index := 0 to Children.Count - 1 do
     try
-      LoadElement(Registry, Children[Index], DefaultAutowire);
+      LoadElement(Registry, Children[Index], DefaultAutowire, BaseFolder);
     except
       on E: Exception do
         raise Exception.Create(FileName + ': ' + Describe(Children[Index]) + ': ' + E.Message);

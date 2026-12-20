@@ -718,7 +718,7 @@ PYTHON
   python3 - "$LAVORO/bottega.sqlite" <<'PYTHON' | senza_giorno > "$LAVORO/bottega-base.txt"
 import sqlite3, sys
 base = sqlite3.connect(sys.argv[1])
-cambia = ('creato', 'quando', 'ultimo_accesso', 'scade', 'impronta', 'arrivato', 'offerta_dal', 'offerta_al')
+cambia = ('creato', 'quando', 'ultimo_accesso', 'scade', 'impronta', 'arrivato', 'offerta_dal', 'offerta_al', 'applied_at')
 for (tabella,) in base.execute("select name from sqlite_master where type = 'table' order by name").fetchall():
     colonne = [riga[1] for riga in base.execute('pragma table_info(%s)' % tabella)]
     for riga in base.execute('select * from %s order by 1' % tabella):

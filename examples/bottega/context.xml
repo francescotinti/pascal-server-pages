@@ -118,4 +118,9 @@
   <action method="POST" path="/admin/profilo" class="TAdminProfiloController" action="Cambia"/>
 
   <action method="GET" path="/{cat}/{slug}" class="TProdottoController" action="PerIndirizzo"/>
+
+  <!-- Lo schema della base: i file SQL numerati della cartella migrazioni/, accanto a questo file.
+       All'avvio il programma applica quelli che la base non ha ancora, in ordine, prima di global.psp
+       (doc/TECNICO.md, «Migrazioni»). Un cambio dello schema è un file nuovo in coda. -->
+  <migrations db="bottega" path="migrazioni"/>
 </beans>

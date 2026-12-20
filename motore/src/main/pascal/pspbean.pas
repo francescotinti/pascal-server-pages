@@ -513,6 +513,7 @@ type
     FControllers: TList<TPspControllerEntry>;
     FInterceptors: TList<TPspInterceptorEntry>;
     FCors: TList<TPspCorsRule>;
+    FMigrationDbs, FMigrationFolders: TList<String>;
     FActionSets: TList<TPspActionSet>;
     { un riferimento a classe non può essere nil: il segno che c'è sta a parte }
     FErrorHandler: TPspErrorHandlerClass;
@@ -562,6 +563,12 @@ type
       cui il browser ricorda il permesso. FindCors: la prima regola che copre quell'indirizzo. }
     procedure AddCors(const Path, Origins, Methods, Headers: string; MaxAge: Int);
     function FindCors(const Path: string): TPspCorsRule;
+    { Le migrazioni di una base di dati (<migrations db="…" path="…"/> nel file del sito): la
+      cartella dei file SQL numerati che il server applica all'avvio (pspmigrate). Una per base. }
+    procedure AddMigrations(const Db, Folder: string);
+    function MigrationCount: Int;
+    function MigrationDb(Index: Int): string;
+    function MigrationFolder(Index: Int): string;
     { ---- il file del sito: classi per nome, oggetti dichiarati, proprietà riempite ---- }
     { La chiama l'unità generata, per ogni controller, intercettore, classe degli errori, DAO e servizio. }
     procedure ProvideWiring(Wiring: TPspWiring);
@@ -1399,6 +1406,8 @@ constructor TPspBeanRegistry.Create;
 begin
   FClasses := TList<TPspBeanClass>.Create();
   FCors := TList<TPspCorsRule>.Create();
+  FMigrationDbs := TList<String>.Create();
+  FMigrationFolders := TList<String>.Create();
   FClassByName := TDictionary<string, TPspBeanClass>.Create();
   FClassByLowerName := TDictionary<string, TPspBeanClass>.Create();
   FWirings := TDictionary<string, TPspWiring>.Create();
@@ -1646,6 +1655,35 @@ begin
   if MaxAge < 0 then
     raise Exception.Create('PspBeans.AddCors: i secondi non sono negativi');
   FCors.Add(Rule);
+end;
+
+procedure TPspBeanRegistry.AddMigrations(const Db, Folder: string);
+var
+  Index: Int;
+begin
+  CheckOpen('PspBeans.AddMigrations');
+  if (Db = '') or (Folder = '') then
+    raise Exception.Create('PspBeans.AddMigrations: servono il nome della base di dati e la cartella');
+  for Index := 0 to FMigrationDbs.Count - 1 do
+    if LowerCase(FMigrationDbs[Index]) = LowerCase(Db) then
+      raise Exception.Create('PspBeans.AddMigrations: le migrazioni della base «' + Db + '» sono già dichiarate');
+  FMigrationDbs.Add(Db);
+  FMigrationFolders.Add(Folder);
+end;
+
+function TPspBeanRegistry.MigrationCount: Int;
+begin
+  Result := FMigrationDbs.Count;
+end;
+
+function TPspBeanRegistry.MigrationDb(Index: Int): string;
+begin
+  Result := FMigrationDbs[Index];
+end;
+
+function TPspBeanRegistry.MigrationFolder(Index: Int): string;
+begin
+  Result := FMigrationFolders[Index];
 end;
 
 function TPspBeanRegistry.FindCors(const Path: string): TPspCorsRule;

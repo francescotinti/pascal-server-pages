@@ -44,7 +44,8 @@ src/main/pascal/controllers/*.pas`); dentro il repository lo fa
 | `src/main/pascal/controllers/` | un controller per indirizzo: `/` e `/nota/{id}` |
 | `src/main/pascal/generated/` | l'unità che registra gli oggetti, scritta dal generatore: non si modifica a mano |
 | `views/` | le pagine; `before.psp` vale per tutte, `parti/` sono i pezzi inclusi |
-| `www/` | ciò che il browser può chiedere (`stile.css`) e `global.psp`, eseguita all'avvio (crea la tabella) |
+| `www/` | ciò che il browser può chiedere (`stile.css`) |
+| `migrazioni/` | lo schema della base: file SQL numerati (`001_note.sql`), applicati all'avvio una volta sola e in ordine; un cambio è un file nuovo in coda (`doc/TECNICO.md`, «Migrazioni»). `context.xml` dice dove sono |
 
 Per aggiungere una pagina: un model in `models/` se serve un oggetto nuovo, i suoi metodi nel DAO, un
 controller in `controllers/`, la vista in `views/`, e le sue righe in `context.xml` (l'indirizzo, e i DAO che riceve). Poi build e riavvio:

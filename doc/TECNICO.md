@@ -49,14 +49,14 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild e basedb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (219 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (220 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (201 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (202 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `e23fa5c0`),
@@ -566,6 +566,9 @@ descrizione, `.sql`; conta il numero, non l'ordine alfabetico; gli altri file de
 - **Due programmi che partono insieme sulla stessa base**: il secondo che prova a registrare lo stesso file
   trova la riga del primo, il suo file si annulla e l'avvio fallisce; riparte e trova tutto applicato. Non c'è
   un blocco esplicito.
+- **Dove si dichiarano**: nel file del sito, `<migrations db="NOME" path="CARTELLA"/>` (la cartella parte
+  da quella del file, se non comincia con una barra): è il modo di bottega e scheletro, e i comandi d'avvio
+  non cambiano. Oppure `--migrations` sulla riga di comando. La stessa base in due posti ferma l'avvio.
 - Nel file di configurazione: sezione `[migrations]`, una riga `nome = cartella` per base; `no-migrate = 1`
   in `[psp]`.
 

@@ -36,7 +36,7 @@ decidere: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in d
 `pspnumber` e `basedb.values`); se `pspdao` entra nella libreria. Con la stessa strada si può pubblicare il
 motore (`psp`) come libreria: oggi si installa in locale con `./build.sh install -m psp`.
 
-**REST è finito (R1–R5); ora le migrazioni (M1, M2)** (piano approvato dall'utente il 2026-12-20; una tappa, il suo commit, la
+**REST (R1–R5) e migrazioni (M1, M2) sono finiti**: il prossimo lavoro del piano è l'autenticazione nel motore (con l'emissione dei token), da disegnare con l'utente (piano approvato dall'utente il 2026-12-20; una tappa, il suo commit, la
 CI verde, poi la successiva):
 
 - R1 **fatta**: corpo JSON → campi (`pspjsonbody.pas`), quindi argomenti delle azioni, oggetti
@@ -65,7 +65,12 @@ CI verde, poi la successiva):
   **Non spiegato**: durante le prove un `pspd` rimasto orfano (root e base cancellate sotto di lui) non si è
   fermato con `SIGTERM` e rispondeva ancora; sei tentativi di rifarlo, tutti fermati bene. Se ricapita:
   `eu-stack -p PID` prima di chiuderlo (allora: tutti i thread fermi in `McWorkerLoop`).
-- M2: bottega e scheletro dalle tabelle create in `global.psp` alle migrazioni; un comando che dice lo stato.
+- M2 **fatta**: `<migrations db path>` nel file del sito; bottega (`migrazioni/001…008`) e scheletro
+  (`001_note.sql`, senza più `global.psp`) sulle migrazioni; `global.psp` della bottega tiene solo i dati
+  dimostrativi. Le basi nate prima passano senza cambiare (provato su una copia di
+  `~/.cache/psp/bottega/bottega.sqlite` e su una base «della prima ora»): al primo avvio col programma nuovo
+  la base dell'utente riceve la tabella `psp_migrations`. Restano: emporio e negozio (schema ancora in
+  `global.psp`, niente file del sito); bottega su PostgreSQL e MySQL (i file sono per SQLite).
 
 Il resto, da confermare con l'utente, in ordine:
 

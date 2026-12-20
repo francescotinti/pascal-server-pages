@@ -566,7 +566,8 @@ server does not start, and says so.
 
 For tables there is a better way than `create table if not exists` in `global.psp`, which can create but not
 change: a folder of numbered SQL files, outside the root, which the server applies at start-up, once and in
-the order of the numbers (`--migrations=messaggi=FOLDER`, where `messaggi` is the name of the database).
+the order of the numbers (`--migrations=messaggi=FOLDER`, where `messaggi` is the name of the database; a
+site with a site file declares it there: `<migrations db="messaggi" path="migrazioni"/>`).
 
     migrazioni/001_messaggi.sql      create table messaggi (id integer primary key, testo text);
     migrazioni/002_autore.sql        alter table messaggi add column autore text not null default '';

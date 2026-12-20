@@ -27,4 +27,8 @@
   <!-- Gli indirizzi: fra i modelli vince il primo; un file vero di www/ ha comunque la precedenza. -->
   <controller path="/" class="THomeController"/>
   <controller path="/nota/{id}" class="TNotaController"/>
+
+  <!-- Lo schema della base: i file SQL numerati della cartella migrazioni/, accanto a questo file.
+       All'avvio il programma applica quelli che la base non ha ancora, in ordine. -->
+  <migrations db="scheletro" path="migrazioni"/>
 </beans>

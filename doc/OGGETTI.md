@@ -646,6 +646,8 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<class name>`, `<object name class>` | `AddClass`, `Add` |
 | `<controller path class>`, `<action method path class action>` | `AddController`, `AddAction`; l'ordine conta come nel programma |
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
+| `<cors path origin [methods headers max-age]>` | `AddCors` |
+| `<migrations db path>` | `AddMigrations`: la cartella dei file SQL numerati di una base di dati, applicati all'avvio (`TECNICO.md`, «Migrazioni»); `path` parte dalla cartella di questo file |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |
@@ -681,6 +683,7 @@ danno errore. Dal programma le stesse cose si fanno con `PspBeans().DefineBean`,
     src/main/pascal/generated/         bottegabeans.pas, scritta dal generatore: non si modifica a mano
     views/                             le viste (.psp), le parti incluse, before.psp
     www/                               solo ciò che il browser può chiedere: stile, script, global.psp
+    migrazioni/                        lo schema della base: file SQL numerati, applicati all'avvio (context.xml)
 
 Le sottocartelle di `src/main/pascal` non vanno dichiarate: `project.xml` nomina solo il programma
 (`bottega.pas`). Si compila con `./build.sh` dalla radice del repository (programma:
