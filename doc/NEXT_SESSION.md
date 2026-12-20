@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-20.
+Aggiornato il 2026-12-21.
 
 **Il progetto è ora uno solo**: Blaise e PasBuild su `main`, a moduli (`motore`, `pspd`, `tools/pspbeans`, i siti
 in `examples/`); la versione per Free Pascal è sul ramo `fpc` (tag `fpc-ultima`) e riceve solo correzioni.
@@ -36,19 +36,21 @@ decidere: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in d
 `pspnumber` e `basedb.values`); se `pspdao` entra nella libreria. Con la stessa strada si può pubblicare il
 motore (`psp`) come libreria: oggi si installa in locale con `./build.sh install -m psp`.
 
-**In corso: migrazioni in Pascal e libreria `migrationsdb`** (piano approvato dall'utente il 2026-12-20, con
-l'OK a creare il repository pubblico `francescotinti/migrationsdb`, MIT, come `basedb`; una tappa, il suo
-commit, la CI verde, poi la successiva):
+**La libreria `migrationsdb`** (migrazioni dello schema per Blaise, sopra `basedb`): fatta e pubblica dal
+2026-12-21, https://github.com/francescotinti/migrationsdb; il motore la usa al commit di `toolchain.version`
+(`doc/ESTRAZIONE_DB.md`, in fondo). Il piano P1, P2, L1, L2 è finito: passi compilati
+(`TPspMigrationStep`), file `.psp` nella cartella delle migrazioni, la libreria, il motore sopra di lei.
+Restano:
 
-- P1 **fatta**: passi compilati (`TPspMigrationStep`, `PspAddMigrationStep`), nella numerazione dei file.
-- P2 **fatta**: file `.psp` nella cartella delle migrazioni (`RenderMigration`, connessione prestata alla
-  sessione dei dati della pagina); nella bottega `009_dati_dimostrativi.psp` e `010_indirizzi_riempiti.psp`,
-  a `global.psp` resta il riporto delle date. Da sapere: `before.psp` della radice vale anche per una
-  migrazione `.psp`, come per `global.psp` (non provato che cosa succede se scrive o legge la sessione).
-- L1: la libreria `migrationsdb` (progetto PasBuild a sé, in inglese, sopra `basedb`): taglio dell'SQL,
-  piano, applicazione, stato, passi SQL e in codice; nome della tabella come parametro; test sui tre server.
-- L2: il motore la usa (commit in `toolchain.version`, `toolchain.sh`), `pspmigrate.pas` si riduce a
-  opzioni, file del sito e passi `.psp`; i messaggi inglesi tradotti in `PspDbText`.
+- Con l'OK dell'utente: il registro PasBuild, come per `basedb`. Il README della libreria non è stato
+  riletto dall'utente.
+- Da sapere: `before.psp` della radice vale anche per una migrazione `.psp`, come per `global.psp` (non
+  provato che cosa succede se scrive o legge la sessione).
+- Da decidere: il blocco fra due programmi che partono insieme sulla stessa base (oggi il secondo fallisce
+  sulla riga del primo e riparte); emporio e negozio sulle migrazioni (schema ancora in `global.psp`);
+  i file della bottega per PostgreSQL e MySQL.
+- La riga di `doc/FONTI.md` su openutils-dbmigration dice ancora che la pagina dell'archivio non si legge
+  da qui: l'utente ne ha incollato il testo (nulla di ciò che promette mancava); da aggiornare se lo vuole.
 
 **REST (R1–R5) e migrazioni (M1, M2) sono finiti**: il prossimo lavoro del piano è l'autenticazione nel motore (con l'emissione dei token), da disegnare con l'utente (piano approvato dall'utente il 2026-12-20; una tappa, il suo commit, la
 CI verde, poi la successiva):

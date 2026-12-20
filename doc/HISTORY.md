@@ -2,6 +2,29 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Tappe L1 e L2: la libreria migrationsdb, e il motore sopra di lei
+
+Le migrazioni sono uscite dal motore in una libreria a sé, come i driver in `basedb`:
+https://github.com/francescotinti/migrationsdb (pubblica, MIT, in inglese; l'utente aveva dato l'OK a crearla).
+
+- **Che cosa c'è**: `migrationsdb.script` (il taglio dell'SQL, `run-if-zero`) e `migrationsdb.migrator`
+  (`TMigrator`: piano, applicazione, stato; passi in codice; esecutori per altre estensioni). 15 test,
+  passati anche contro PostgreSQL, MariaDB e MySQL; con un indirizzo sbagliato il test dei server fallisce
+  (quindi li prova davvero).
+- **Le scelte**, diverse da com'era nel motore: la connessione è di chi chiama; il nome della tabella è un
+  parametro (accettato solo se è un identificatore, perché entra nell'SQL); niente registro globale dei
+  passi; i file `.psp` sono diventati il caso generale «un esecutore per estensione».
+- **I messaggi**: tradurre frasi inglesi con parti variabili sarebbe stato fragile. La libreria solleva
+  `EMigration` con le parti dell'errore (che cosa, dove, quale file, che riga, che cosa è rimasto) e il
+  motore compone da quelle il testo italiano di prima (`PspMigrationText`): i test del motore sui messaggi
+  sono rimasti gli stessi, salvo uno (un `.psp` senza interprete ora fallisce quando tocca a lui, non prima
+  di cominciare).
+- **Nel motore**: `pspmigrate.pas` da 777 righe a 270; quattro test (taglio, nomi, condizioni) sono
+  passati alla libreria: 218 nel motore, 15 nella libreria. `toolchain.sh` clona e installa anche lei;
+  ogni modulo ne dichiara la dipendenza.
+- **Verifiche**: con la copia locale e poi **senza** (`MIGRATIONSDB_COMMIT` fissato): 218 test coi tre
+  server, `prova.sh` 108, `confronta.sh` (tre server), bottega 202.
+
 ## 2026-12-20 — Migrazioni in Pascal, tappa P2: i file .psp
 
 Una migrazione può essere una pagina: `NNN_nome.psp` nella cartella, nella numerazione dei file SQL.

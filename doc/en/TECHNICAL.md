@@ -52,8 +52,8 @@ it change.
 
 Commands, from the root:
 
-    ./toolchain.sh                 # Blaise, PasBuild and basedb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (222 tests)"
+    ./toolchain.sh                 # Blaise, PasBuild, basedb and migrationsdb at the versions in toolchain.version, under ~/.cache/psp
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (218 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -68,7 +68,7 @@ Commands, from the root:
   (`PSP_TOOLS` for another folder): Blaise is compiled from its sources in stages, starting from the release
   binary (v0.16.2), which on its own can no longer compile that commit: first the `BLAISE_BRIDGE` commit
   (`22dca1fc`), then the pinned one, then the pinned one compiled by itself (one minute in all; the result
-  is the compiler at its fixed point, checked byte for byte). `basedb` is cloned and installed into PasBuild's
+  is the compiler at its fixed point, checked byte for byte). `basedb` and `migrationsdb` are cloned and installed into PasBuild's
   local repository. `BASEDB_SRC=/percorso` uses a local
   copy of the library's sources. Changing the Blaise commit rebuilds the compiler; two versions of the
   compiler in the same folder mix up each other's `.o` files.
@@ -119,7 +119,7 @@ All in `motore/src/main/pascal`.
 | `pspmail.pas` | mail for `Server.SendMail`: into a folder or to an SMTP relay |
 | `pspmultipart.pas`, `pspupload.pas` | `multipart/form-data` forms; the folder of uploaded files (allowed names, saving without overwriting, listing, deletion) |
 | `pspjsonbody.pas` | the JSON body of a request (`application/json`, `…+json`) as fields, where those of a form are; read with Blaise's `Json.Reader` |
-| `pspmigrate.pas` | schema migrations: splitting an SQL file into its statements, the plan (files of the folder against the `psp_migrations` table), applying one file per transaction |
+| `pspmigrate.pas` | schema migrations on top of the `migrationsdb` library: the `psp_migrations` table, compiled steps (`TPspMigrationStep`, `PspAddMigrationStep`), the runner of `.psp` files, the Italian messages (`PspMigrationText`) |
 | `pspproblem.pas` | errors in JSON (RFC 9457, `application/problem+json`) and the rule that says who speaks JSON (`Accept`, then the type of the body) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | kind of a file from its signature and dimensions of an image from its header; binding to `libgd` and to TurboJPEG; resizing and cropping of uploaded images |
 | `psppassword.pas` | password hashes, one-time tokens |
@@ -543,6 +543,12 @@ the declared type decides (32-bit `integer`, `bigint`, `real`, `boolean`, `date`
 
 ### Migrations
 
+The work is done by the **`migrationsdb`** library (https://github.com/francescotinti/migrationsdb, a
+PasBuild project of its own on top of `basedb`, in English; commit in `toolchain.version`): SQL splitting,
+plan, apply, status, steps in code. `pspmigrate.pas` gives it the connection, the `psp_migrations` table,
+the steps registered by database name and the runner of `.psp` files, and builds the Italian messages
+from the parts of the library's error (`EMigration`).
+
 The schema of a database grows with numbered SQL files in a folder (`--migrations=NAME=FOLDER`):
 `001_tables.sql`, `002_indexes.sql`… The name is a number (one to nine digits), an underscore or a hyphen, a
 description, `.sql`; the number counts, not the alphabetical order; other files in the folder are ignored, an
@@ -572,7 +578,7 @@ description, `.sql`; the number counts, not the alphabetical order; other files 
   `TMyStep` derives from `TPspMigrationStep` and overrides `Run(Connection: TDbConnection)`
   (`basedb.connection`). It shares the numbering of the files (a number belongs to a file or to a step, not
   both) and runs inside the transaction of the migration: it neither commits nor rolls back, and fails by
-  raising an exception. It has no fingerprint: the table says `codice`, and changing it after it was applied
+  raising an exception. It has no fingerprint: the table says `code`, and changing it after it was applied
   does not run it again.
 - **Migrations in Pascal, as pages**: in the folder, next to the `.sql` files, a file `NNN_name.psp` is a
   migration run by the interpreter (`TPspEngine.RenderMigration`), like `global.psp`: no request and no

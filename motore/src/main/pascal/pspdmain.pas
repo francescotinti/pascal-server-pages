@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, basedb.connection;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
@@ -173,7 +173,7 @@ var
   Folder, Target, Row: string;
   Migrator: TPspMigrator;
   Log: TList<String>;
-  Plan: TList<TPspMigration>;
+  Plan: TList<TMigration>;
 begin
   Result := 0;
   Folder := PspRealPath(GivenFolder);
@@ -201,11 +201,11 @@ begin
       WriteLn(Name + ': nessuna migrazione nella cartella');
     for Line := 0 to Plan.Count - 1 do
     begin
-      Row := Name + ': ' + Plan[Line].FileName + ': ' + PspMigrationStateText(Plan[Line].State);
+      Row := Name + ': ' + Plan[Line].Name + ': ' + PspMigrationStateText(Plan[Line].State);
       if Plan[Line].AppliedAt <> '' then
         Row := Row + ' (' + Plan[Line].AppliedAt + ')';
       WriteLn(Row);
-      if (Plan[Line].State <> pmsApplied) and (Plan[Line].State <> pmsNoFile) then
+      if (Plan[Line].State <> msApplied) and (Plan[Line].State <> msNoFile) then
         Inc(Result);
     end;
     Exit;

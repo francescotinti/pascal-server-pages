@@ -79,6 +79,26 @@ fi
 (cd "$BASEDB_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
   "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/basedb-install.log" 2>&1) || {
   echo "ERRORE: basedb non si installa (vedi $TOOLS/basedb-install.log)" >&2; exit 1; }
+# migrationsdb, la libreria delle migrazioni dello schema (un progetto a sé, sopra basedb): come basedb,
+# al commit fissato sotto $TOOLS/migrationsdb, oppure i sorgenti di MIGRATIONSDB_SRC. Va dopo basedb.
+if [ -z "${MIGRATIONSDB_SRC:-}" ]; then
+  MIGRATIONSDB_SRC=$TOOLS/migrationsdb
+  if [ ! -d "$MIGRATIONSDB_SRC/.git" ]; then
+    git clone --quiet "$MIGRATIONSDB_REPO" "$MIGRATIONSDB_SRC"
+  fi
+  if [ "$(git -C "$MIGRATIONSDB_SRC" rev-parse HEAD)" != "$MIGRATIONSDB_COMMIT" ]; then
+    git -C "$MIGRATIONSDB_SRC" cat-file -e "$MIGRATIONSDB_COMMIT^{commit}" 2>/dev/null || git -C "$MIGRATIONSDB_SRC" fetch --quiet origin
+    git -C "$MIGRATIONSDB_SRC" -c advice.detachedHead=false checkout --quiet "$MIGRATIONSDB_COMMIT"
+  fi
+fi
+if [ ! -f "$MIGRATIONSDB_SRC/project.xml" ]; then
+  echo "ERRORE: in $MIGRATIONSDB_SRC non c'è la libreria migrationsdb" >&2
+  exit 1
+fi
+(cd "$MIGRATIONSDB_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
+  "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/migrationsdb-install.log" 2>&1) || {
+  echo "ERRORE: migrationsdb non si installa (vedi $TOOLS/migrationsdb-install.log)" >&2; exit 1; }
 echo "blaise:   $BLAISE_DIR/src/compiler/target/blaise"
 echo "pasbuild: $PASBUILD_DIR/pasbuild"
 echo "basedb:   $BASEDB_SRC"
+echo "migrationsdb: $MIGRATIONSDB_SRC"

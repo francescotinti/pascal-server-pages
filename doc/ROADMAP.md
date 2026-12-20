@@ -161,8 +161,10 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   (`TList<TClasse>`), riempite dal JSON annidato e scritte da `PspJsonOf`; `PspJsonPage` per le pagine di un elenco. ✅ R4: indirizzi `api="true"` nel file del sito (senza token dei moduli, 415 ai corpi da
   modulo, errori sempre JSON), `BearerToken`, `SecretMatches`, `Unauthorized` per l'intercettore del sito
   (solo il meccanismo), `<cors>`. ✅ R5: `/api/prodotti` nella bottega, con la guardia della chiave. Dopo: OpenAPI dal generatore, `Accept`, versioni.
-- 🔶 **Migrazioni in Pascal e libreria `migrationsdb`** (piano del 2026-12-20). ✅ P1: passi compilati
-  (`TPspMigrationStep`). ✅ P2: file `.psp` eseguiti dall'interprete nella transazione della migrazione. ⬜ L1: la libreria. ⬜ L2: il motore la usa.
+- ✅ **Migrazioni in Pascal e libreria `migrationsdb`** (piano del 2026-12-20). ✅ P1: passi compilati
+  (`TPspMigrationStep`). ✅ P2: file `.psp` eseguiti dall'interprete nella transazione della migrazione. ✅ L1: la libreria `migrationsdb`
+  (https://github.com/francescotinti/migrationsdb, 15 test, tre server). ✅ L2: il motore la usa
+  (`toolchain.version`), `pspmigrate.pas` ridotto a ciò che è delle pagine.
 - ✅ **Migrazioni dello schema**: ✅ M1, il motore (`pspmigrate.pas`): file SQL numerati, tabella
   `psp_migrations`, un file per transazione, all'avvio (`--migrations`, `--no-migrate`, `--migrate-status`),
   `run-if-zero`; spunto da openutils-dbmigration (`FONTI.md`). ✅ M2: `<migrations>` nel file del sito; bottega (otto file) e scheletro sulle migrazioni, le basi

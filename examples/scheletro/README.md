@@ -13,7 +13,7 @@ Il programma è `target/scheletro`.
 ## Un progetto proprio, fuori da questo repository
 
 1. Nel repository: `./build.sh install -m psp` mette il motore nel deposito locale di PasBuild
-   (`~/.pasbuild/repository`), accanto alla libreria `basedb`.
+   (`~/.pasbuild/repository`), accanto alle librerie `basedb` e `migrationsdb`.
 2. Copiare questa cartella dove si vuole.
 3. In `project.xml`: aggiungere `<version>`, `<author>` e `<license>` (qui vengono dall'aggregatore), togliere
    `<moduleDependencies>` e dichiarare il motore fra le dipendenze:

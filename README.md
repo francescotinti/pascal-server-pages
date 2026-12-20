@@ -35,7 +35,7 @@ The Pascal counterpart of classic ASP. The project is written for the
 - **Per-page limits** (statements executed, nested calls, output size); the script sees no files, processes
   or network except through the functions the host program gives it.
 
-Status: working, with 222 automated tests, live checks of the example sites and more than 500 recorded
+Status: working, with 218 automated tests, live checks of the example sites and more than 500 recorded
 responses compared at every change. Tested on Linux x86-64. **Not used in production so far.**
 
 ## How it is organised
@@ -65,10 +65,10 @@ A multi-module PasBuild project (`project.xml` in the root is the aggregator):
 You need `git`, `curl`, a C compiler for linking, and the development files of SQLite, libgd and TurboJPEG
 (`sqlite-devel gd-devel turbojpeg-devel`, or `libsqlite3-dev libgd-dev libturbojpeg0-dev`). For PostgreSQL
 and MySQL/MariaDB the client libraries (`libpq5`, `libmariadb3`) are enough, and only where they are used.
-`toolchain.sh` downloads Blaise, PasBuild and `basedb` under `~/.cache/psp`, at the versions listed in
+`toolchain.sh` downloads Blaise, PasBuild, `basedb` and `migrationsdb` under `~/.cache/psp`, at the versions listed in
 `toolchain.version`.
 
-    ./build.sh                 # tools, generator, every module and the tests: expect «OK (222 tests)»
+    ./build.sh                 # tools, generator, every module and the tests: expect «OK (218 tests)»
     ./build.sh compile -m pspd # a single module, with its dependencies
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/

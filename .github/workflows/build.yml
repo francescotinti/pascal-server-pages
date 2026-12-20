@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    # Blaise, PasBuild e la libreria basedb alle versioni fissate in toolchain.version.
+    # Blaise, PasBuild e le librerie basedb e migrationsdb alle versioni fissate in toolchain.version.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -46,7 +46,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libsqlite3-dev libgd-dev libturbojpeg0-dev libpq5 libmariadb3
-      - name: Blaise, PasBuild e basedb
+      - name: Blaise, PasBuild, basedb e migrationsdb
         run: ./toolchain.sh
       - name: Compila e prova con PasBuild
         env:

@@ -1,5 +1,6 @@
-{ Le migrazioni: il taglio di un file SQL nelle sue istruzioni, i nomi dei file, e una base
-  SQLite vera in una cartella temporanea che cresce un file alla volta. Con PSP_TEST_PG,
+{ Le migrazioni come le vede il motore, sopra la libreria migrationsdb (che ha i suoi test: il
+  taglio dell'SQL, i nomi dei file): una base SQLite vera in una cartella temporanea che cresce
+  un file alla volta, i messaggi in italiano, i passi compilati, i file .psp. Con PSP_TEST_PG,
   PSP_TEST_MYSQL e PSP_TEST_MYSQL8 le stesse due migrazioni contro i server veri. }
 unit Migrate.Tests;
 
@@ -7,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, Generics.Collections, IO.Files, basedb.target, basedb.connection, pspdb,
-  pspengine, pspmigrate;
+  pspengine, migrationsdb.migrator, pspmigrate;
 
 type
   { Un passo compilato di prova: aggiunge una riga, oppure fallisce dopo averla aggiunta, oppure
@@ -30,7 +31,6 @@ type
   private
     FFolder, FBase: string;
     procedure WriteSql(const Name, Text: string);
-    function Joined(Script: TPspSqlScript): string;
     function Count(const Sql: string): Int;
     function ApplyAll(Log: TList<String>): Int;
     function Failure: string;
@@ -42,10 +42,6 @@ type
     procedure SetUp; override;
     procedure TearDown; override;
   published
-    procedure StatementsAreSplit;
-    procedure TriggersAndDollarBlocksStayWhole;
-    procedure FileNames;
-    procedure Conditions;
     procedure AppliedOnceInOrder;
     procedure AFailedFileLeavesNothing;
     procedure ChangedAndOutOfOrderAreRefused;
@@ -127,15 +123,6 @@ begin
   end;
 end;
 
-function TMigrateTests.Joined(Script: TPspSqlScript): string;
-var
-  Index: Int;
-begin
-  Result := '';
-  for Index := 0 to Script.Statements.Count - 1 do
-    Result := Result + IntToStr(Script.Lines[Index]) + '[' + Script.Statements[Index] + ']';
-end;
-
 function TMigrateTests.Count(const Sql: string): Int;
 var
   Connection: TDbConnection;
@@ -176,7 +163,7 @@ end;
 function TMigrateTests.States: string;
 var
   Migrator: TPspMigrator;
-  Plan: TList<TPspMigration>;
+  Plan: TList<TMigration>;
   Index: Int;
 begin
   Result := '';
@@ -184,64 +171,7 @@ begin
   Plan := Migrator.Plan(False);
   Migrator.Close();
   for Index := 0 to Plan.Count - 1 do
-    Result := Result + Plan[Index].FileName + '=' + PspMigrationStateText(Plan[Index].State) + ';';
-end;
-
-procedure TMigrateTests.StatementsAreSplit;
-begin
-  AssertEquals('1[create table a (x integer)]2[insert into a values (1)]',
-    Joined(PspSplitSql('create table a (x integer);' + #10 + 'insert into a values (1);' + #10)));
-  { l'ultima può non avere il punto e virgola; righe vuote e commenti soli non sono istruzioni }
-  AssertEquals('3[select 1]', Joined(PspSplitSql(#10 + '-- solo un commento;' + #10 + 'select 1' + #10 + '  ' + #10 + '/* fine; */')));
-  AssertEquals('', Joined(PspSplitSql('  ' + #10 + '-- nulla' + #10 + ';;' + #10)));
-  { il punto e virgola dentro un testo, un nome, un commento }
-  AssertEquals('1[insert into a values (''uno; due'', ''l''''apice;'')]1[select "col;onna" from a]',
-    Joined(PspSplitSql('insert into a values (''uno; due'', ''l''''apice;''); select "col;onna" from a;')));
-  AssertEquals('1[select 1 -- qui; no' + #10 + ', 2]3[select /* a; b */ 3]',
-    Joined(PspSplitSql('select 1 -- qui; no' + #10 + ', 2;' + #10 + 'select /* a; b */ 3;')));
-  { la riga è quella dove l'istruzione comincia, anche dopo un testo su più righe }
-  AssertEquals('1[insert into a values (''su' + #10 + 'due'')]4[select 2]',
-    Joined(PspSplitSql('insert into a values (''su' + #10 + 'due'');' + #10 + #10 + 'select 2;')));
-end;
-
-procedure TMigrateTests.TriggersAndDollarBlocksStayWhole;
-var
-  Trigger, Body: string;
-begin
-  Trigger := 'create trigger conta after insert on a begin' + #10 + '  update b set n = n + 1;' + #10
-    + '  update c set n = case when n > 9 then 0 else n + 1 end;' + #10 + 'end';
-  AssertEquals('1[' + Trigger + ']5[select 1]', Joined(PspSplitSql(Trigger + ';' + #10 + 'select 1;')));
-  { senza BEGIN (PostgreSQL) finisce al primo punto e virgola }
-  AssertEquals('1[create trigger t before insert on a for each row execute function f()]1[select 1]',
-    Joined(PspSplitSql('create trigger t before insert on a for each row execute function f(); select 1;')));
-  Body := 'create function f() returns trigger as $$' + #10 + 'begin new.x := 1; return new; end;' + #10 + '$$ language plpgsql';
-  AssertEquals('1[' + Body + ']4[select $1]', Joined(PspSplitSql(Body + ';' + #10 + 'select $1;')));
-  AssertEquals('1[select $corpo$ a; $$ b; $corpo$]', Joined(PspSplitSql('select $corpo$ a; $$ b; $corpo$;')));
-  { una tabella che si chiama come una parola del blocco non confonde }
-  AssertEquals('1[create table begin_log (x integer)]1[select 1]', Joined(PspSplitSql('create table begin_log (x integer); select 1')));
-end;
-
-procedure TMigrateTests.FileNames;
-begin
-  AssertEquals(1, PspMigrationVersion('001_tabelle.sql'));
-  AssertEquals(12, PspMigrationVersion('12-indici.SQL'));
-  AssertEquals(20261220, PspMigrationVersion('20261220_colonna.sql'));
-  AssertEquals(-1, PspMigrationVersion('tabelle.sql'));
-  AssertEquals(-1, PspMigrationVersion('001.sql'));
-  AssertEquals(-1, PspMigrationVersion('001_.sql'));
-  AssertEquals(-1, PspMigrationVersion('001tabelle.sql'));
-  AssertEquals(-1, PspMigrationVersion('000_zero.sql'));
-  AssertEquals(-1, PspMigrationVersion('001_tabelle.txt'));
-  AssertEquals(-1, PspMigrationVersion('1234567890_troppo.sql'));
-end;
-
-procedure TMigrateTests.Conditions;
-begin
-  AssertEquals('select count(*) from a', PspMigrationConditionOf('-- che cosa fa' + #10 + #10 + '-- run-if-zero: select count(*) from a;'
-    + #10 + 'create table a (x integer);'));
-  AssertEquals('select 1', PspMigrationConditionOf('--   Run-If-Zero:   select 1  ' + #13 + #10 + 'select 2;'));
-  AssertEquals('', PspMigrationConditionOf('create table a (x integer);' + #10 + '-- run-if-zero: select 1'));
-  AssertEquals('', PspMigrationConditionOf('-- nessuna condizione' + #10 + 'select 1;'));
+    Result := Result + Plan[Index].Name + '=' + PspMigrationStateText(Plan[Index].State) + ';';
 end;
 
 procedure TMigrateTests.AppliedOnceInOrder;
@@ -370,7 +300,7 @@ begin
   AssertEquals(3, ApplyAll(Log));
   AssertEquals('prova: 002 maiuscole applicata', Log[1]);
   AssertEquals(1, Count('select count(*) from cose where id = 1 and nome = ''DAL CODICE'''));
-  AssertEquals(1, Count('select count(*) from psp_migrations where version = 2 and name = ''002 maiuscole'' and checksum = ''codice'''));
+  AssertEquals(1, Count('select count(*) from psp_migrations where version = 2 and name = ''002 maiuscole'' and checksum = ''code'''));
   AssertEquals('1_tabella.sql=applicata;002 maiuscole=applicata;3_riga.sql=applicata;', States());
   AssertEquals(0, ApplyAll(Log));
   { un passo che fallisce dopo aver scritto: della sua riga non resta nulla, e il segno non c'è }
@@ -418,8 +348,9 @@ begin
     + '  DB.Prepare(''prova'', ''insert into cose (nome) values (:nome)'');' + #10
     + '  DB.Param(''nome'', UpperCase(''dalla pagina''));' + #10 + '  DB.Execute;' + #10 + '%>');
   WriteSql('3_dopo.sql', 'insert into cose (nome) values (''tre'');');
-  { senza chi le esegue, una pagina nella cartella ferma tutto }
-  AssertEquals('migrazioni di prova: 2_maiuscole.psp: qui non c''è chi esegue le migrazioni scritte come pagine', Failure());
+  { senza chi le esegue, una pagina nella cartella ferma tutto quando tocca a lei }
+  AssertEquals('migrazione 2_maiuscole.psp (base prova): qui non c''è chi esegue le migrazioni scritte come pagine '
+    + '(di questa migrazione non è rimasto nulla)', Failure());
   AssertEquals('', PageFailure());
   AssertEquals(1, Count('select count(*) from cose where id = 2 and nome = ''DALLA PAGINA'''));
   AssertEquals(3, Count('select count(*) from cose'));

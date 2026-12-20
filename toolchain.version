@@ -15,3 +15,7 @@ PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.11.1/p
 # questo commit; per lavorare su una copia locale dei sorgenti: BASEDB_SRC=/percorso/di/basedb.
 BASEDB_REPO=https://github.com/francescotinti/basedb.git
 BASEDB_COMMIT=a8d66e0ff0c949f09b5bd841717f0c002045a875
+# migrationsdb: le migrazioni dello schema (file SQL numerati e passi in codice), una libreria a sé sopra
+# basedb. Per lavorare su una copia locale dei sorgenti: MIGRATIONSDB_SRC=/percorso/di/migrationsdb.
+MIGRATIONSDB_REPO=https://github.com/francescotinti/migrationsdb.git
+MIGRATIONSDB_COMMIT=3a48a9f837a5c21570982eb2850d6943e9d63f8b

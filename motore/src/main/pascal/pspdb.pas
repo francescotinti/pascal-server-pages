@@ -187,7 +187,7 @@ function PspSqlParamNames(const Sql: string): TList<String>;
 { Un testo 'AAAA-MM-GG', 'AAAA-MM-GG hh:mm[:ss]' o 'hh:mm[:ss]' come data delle pagine (giorni dal
   30 dicembre 1899); falso se non è scritto così. }
 function PspParseIsoMoment(const Text: string; out Moment: Float64): Boolean;
-{ Il messaggio di un errore di basedb (in inglese) come lo vedono le pagine e come lo scrive la versione
+{ Il messaggio di un errore di basedb o di migrationsdb (in inglese) come lo vedono le pagine e come lo scrive la versione
   per Free Pascal: «… (stato SQL 23505)», «… (errore MySQL 1062)», e i pochi testi fissi dei driver. }
 function PspDbText(const Message: string): string;
 { Lo stato SQL (cinque caratteri) e il numero dell'errore di MySQL dentro un messaggio visto dalle pagine;
@@ -214,6 +214,15 @@ begin
     Exit('memoria esaurita aprendo la connessione');
   if Message = 'a text for PostgreSQL cannot contain a zero byte' then
     Exit('un testo per PostgreSQL non può contenere un byte zero');
+  { i testi fissi della libreria migrationsdb }
+  if Message = 'the query returns no rows' then
+    Exit('la domanda non dà righe');
+  if Message = 'the step closed the transaction: Commit and Rollback are not its own' then
+    Exit('il passo ha chiuso la transazione: Commit e Rollback non sono suoi');
+  if Message = 'the runner closed the transaction: Commit and Rollback are not its own' then
+    Exit('la pagina ha chiuso la transazione: Commit e Rollback non sono suoi');
+  if Message = 'the step does not override Run' then
+    Exit('il passo non ridefinisce Run');
   Result := ReplaceAll(ReplaceAll(Message, PgStateMarker, PageStateMarker), MysqlCodeMarker, PageCodeMarker);
 end;
 

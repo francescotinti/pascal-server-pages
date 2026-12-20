@@ -1,6 +1,6 @@
 # La libreria di accesso ai dati: basedb
 
-Aggiornato il 2026-12-13. I driver delle basi di dati (SQLite, PostgreSQL, MySQL/MariaDB) non stanno nel motore
+Aggiornato il 2026-12-21 (in fondo: la seconda libreria, `migrationsdb`). I driver delle basi di dati (SQLite, PostgreSQL, MySQL/MariaDB) non stanno nel motore
 (`motore/src/main/pascal`): stanno in **`basedb`**, un progetto PasBuild a sé con un repository suo,
 https://github.com/francescotinti/basedb (pubblico dal 2026-12-13; in locale `/home/francesco/IdeaProjects/basedb`).
 Non è ancora sul registro PasBuild.
@@ -59,10 +59,50 @@ d'ordine da `PSP_DB_<NOME>_PASSWORD`, i messaggi `DB.…`. `psplock.pas` è `TDb
    della libreria.
 3. Da decidere: se `pspdao` entra nella libreria; un pool che tenga anche SQLite;
    `BindBlob`.
-4. Dopo: migrazioni dello schema; componenti legati ai dati per BlaiseUI; più avanti, e solo se serve, il
+4. Dopo: componenti legati ai dati per BlaiseUI; più avanti, e solo se serve, il
    protocollo di PostgreSQL in Pascal puro per togliere `libpq`.
 
+## La seconda libreria: migrationsdb
+
+Dal 2026-12-21 anche le migrazioni dello schema sono una libreria a sé, **`migrationsdb`**
+(https://github.com/francescotinti/migrationsdb, pubblica, MIT, in inglese; in locale
+`/home/francesco/IdeaProjects/migrationsdb`), sopra `basedb`. Si collega come `basedb`: dipendenza
+`migrationsdb` `0.1.0-SNAPSHOT` nel `project.xml` di ogni modulo, `MIGRATIONSDB_COMMIT` in
+`toolchain.version`, `MIGRATIONSDB_SRC` per lavorarci.
+
+| Nella libreria | Viene da |
+|---|---|
+| `migrationsdb.script`: `MigrationSplitSql`, `MigrationConditionOf` | `PspSplitSql`, `PspMigrationConditionOf` di `pspmigrate.pas` |
+| `migrationsdb.migrator`: `TMigrator` (`Plan`, `Apply`, `AddStep`, `AddRunner`), `TMigration`, `TMigrationStep`, `TMigrationRunner`, `EMigration` | `TPspMigrator` e i suoi tipi |
+
+Che cosa è cambiato passando nella libreria:
+
+- **La connessione è di chi chiama** (`TMigrator.Create(Connection, Folder, TableName)`): la libreria non
+  conosce `--db` né le parole d'ordine. Il **nome della tabella** è un parametro (predefinita
+  `schema_migrations`; il motore passa `psp_migrations`): entra nel testo dell'SQL, quindi è accettato solo
+  se è un identificatore.
+- **I passi in codice** si danno al migratore (`AddStep`), non a un registro globale: quello, per nome della
+  base, resta nel motore (`PspAddMigrationStep`).
+- **I file `.psp`** sono un caso di una cosa più generale: `AddRunner('.estensione', Esecutore)`. Senza
+  esecutore un file con un'altra estensione non è una migrazione (viene ignorato); il motore registra
+  sempre `.psp`, e se non ha l'interprete a disposizione il file fallisce quando tocca a lui.
+- **Gli errori** sono `EMigration` con le parti (`Fault`, `Database`, `Name`, `Version`, `Place`, `Line`,
+  `Aftermath`, `Detail`) e un messaggio inglese: il motore compone l'italiano dalle parti
+  (`PspMigrationText`), senza tradurre frasi. I pochi testi fissi che arrivano in `Detail` sono in
+  `PspDbText`.
+- **Il registro**: `Apply` dà le migrazioni applicate (`Skipped` per quelle solo registrate), non righe di
+  testo.
+- Un passo compilato risulta `code` nella colonna dell'impronta (era `codice` per un giorno: nessuna base
+  vera lo aveva).
+
+Resta da fare, con l'OK dell'utente: il registro PasBuild, come per `basedb`. Da decidere: il blocco fra due
+programmi che partono insieme (oggi il secondo fallisce sulla riga del primo e riparte).
+
 ## Come si controlla
+
+- `migrationsdb`: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `MIGRATIONSDB_TEST_PG`,
+  `MIGRATIONSDB_TEST_MYSQL`, `MIGRATIONSDB_TEST_MYSQL8`: attesi 15 test (`basedb` già installata nel
+  deposito locale di PasBuild: lo fa `toolchain.sh`).
 
 - La libreria: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`,
   `BASEDB_TEST_MYSQL8` impostate: attesi 28 test (senza, i server non sono provati).
