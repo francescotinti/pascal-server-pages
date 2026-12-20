@@ -10,6 +10,287 @@ uses
   SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, testcontrollers;
 
 type
+  TRigaDiProva_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TRigaDiProva_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TRigaDiProva_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' prodotto quanti ') >= 0;
+end;
+
+function TRigaDiProva_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TRigaDiProva;
+begin
+  Result := PspNone();
+  Target := TRigaDiProva(Bean);
+  case Member of
+    'prodotto':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TRigaDiProva.Prodotto');
+        Target.Prodotto := Int(PspBeanInteger(Args, 0, 'TRigaDiProva.Prodotto'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TRigaDiProva.Prodotto');
+        Result := PspInteger(Int64(Target.Prodotto));
+      end;
+    'quanti':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TRigaDiProva.Quanti');
+        Target.Quanti := Int(PspBeanInteger(Args, 0, 'TRigaDiProva.Quanti'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TRigaDiProva.Quanti');
+        Result := PspInteger(Int64(Target.Quanti));
+      end;
+  else
+    PspBeanNoMember('TRigaDiProva', Member);
+  end;
+end;
+
+function TRigaDiProva_Class.TypeName: string;
+begin
+  Result := 'TRigaDiProva';
+end;
+
+function TRigaDiProva_Class.NewBean: TPspBean;
+begin
+  Result := TRigaDiProva.Create();
+end;
+
+function TRigaDiProva_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TRigaDiProva_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TRigaDiProva';
+end;
+
+function TRigaDiProva_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Prodotto: Int read write;' + #10
+    + 'property Quanti: Int read write;' + #10
+    ;
+end;
+
+type
+  TIndirizzoDiProva_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TIndirizzoDiProva_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TIndirizzoDiProva_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' via citta ') >= 0;
+end;
+
+function TIndirizzoDiProva_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TIndirizzoDiProva;
+begin
+  Result := PspNone();
+  Target := TIndirizzoDiProva(Bean);
+  case Member of
+    'via':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TIndirizzoDiProva.Via');
+        Target.Via := PspBeanText(Args, 0, 'TIndirizzoDiProva.Via');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TIndirizzoDiProva.Via');
+        Result := PspText(Target.Via);
+      end;
+    'citta':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TIndirizzoDiProva.Citta');
+        Target.Citta := PspBeanText(Args, 0, 'TIndirizzoDiProva.Citta');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TIndirizzoDiProva.Citta');
+        Result := PspText(Target.Citta);
+      end;
+  else
+    PspBeanNoMember('TIndirizzoDiProva', Member);
+  end;
+end;
+
+function TIndirizzoDiProva_Class.TypeName: string;
+begin
+  Result := 'TIndirizzoDiProva';
+end;
+
+function TIndirizzoDiProva_Class.NewBean: TPspBean;
+begin
+  Result := TIndirizzoDiProva.Create();
+end;
+
+function TIndirizzoDiProva_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TIndirizzoDiProva_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TIndirizzoDiProva';
+end;
+
+function TIndirizzoDiProva_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Via: string read write;' + #10
+    + 'property Citta: string read write;' + #10
+    ;
+end;
+
+type
+  TOrdineDiProva_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TOrdineDiProva_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+  end;
+
+function TOrdineDiProva_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' cliente ') >= 0;
+end;
+
+function TOrdineDiProva_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TOrdineDiProva;
+begin
+  Result := PspNone();
+  Target := TOrdineDiProva(Bean);
+  case Member of
+    'cliente':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TOrdineDiProva.Cliente');
+        Target.Cliente := PspBeanText(Args, 0, 'TOrdineDiProva.Cliente');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TOrdineDiProva.Cliente');
+        Result := PspText(Target.Cliente);
+      end;
+  else
+    PspBeanNoMember('TOrdineDiProva', Member);
+  end;
+end;
+
+function TOrdineDiProva_Class.TypeName: string;
+begin
+  Result := 'TOrdineDiProva';
+end;
+
+function TOrdineDiProva_Class.NewBean: TPspBean;
+begin
+  Result := TOrdineDiProva.Create();
+end;
+
+function TOrdineDiProva_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TOrdineDiProva_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TOrdineDiProva';
+end;
+
+function TOrdineDiProva_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Cliente: string read write;' + #10
+    ;
+end;
+
+function TOrdineDiProva_Class.Nested: string;
+begin
+  Result := ''
+    + 'Indirizzo=object:TIndirizzoDiProva write' + #10
+    + 'Righe=list:TRigaDiProva write' + #10
+    + 'Archiviate=list:TRigaDiProva' + #10
+    ;
+end;
+
+function TOrdineDiProva_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+  if Name = 'indirizzo' then
+    Result := TOrdineDiProva(Bean).Indirizzo;
+end;
+
+procedure TOrdineDiProva_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'indirizzo' then
+    TOrdineDiProva(Bean).Indirizzo := TIndirizzoDiProva(Value);
+end;
+
+function TOrdineDiProva_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+  if (Name = 'righe') and (TOrdineDiProva(Bean).Righe <> nil) then
+    Result := TOrdineDiProva(Bean).Righe.Count;
+  if (Name = 'archiviate') and (TOrdineDiProva(Bean).Archiviate <> nil) then
+    Result := TOrdineDiProva(Bean).Archiviate.Count;
+end;
+
+function TOrdineDiProva_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+  if Name = 'righe' then
+    Result := TOrdineDiProva(Bean).Righe[Index];
+  if Name = 'archiviate' then
+    Result := TOrdineDiProva(Bean).Archiviate[Index];
+end;
+
+procedure TOrdineDiProva_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'righe' then
+  begin
+    if TOrdineDiProva(Bean).Righe = nil then
+      TOrdineDiProva(Bean).Righe := TList<TRigaDiProva>.Create();
+    TOrdineDiProva(Bean).Righe.Add(TRigaDiProva(Value));
+  end;
+end;
+
+type
   TDatiDiProva_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -231,7 +512,7 @@ end;
 
 function TCtlAzioni_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra corpo esiti prenota ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra corpo esiti ordina pagina prenota ') >= 0);
 end;
 
 procedure TCtlAzioni_Actions.Call(Controller: TPspController; const Action: string);
@@ -256,6 +537,10 @@ begin
       Target.Corpo(PspActionText(Controller, 'Righe'));
     'esiti':
       Target.Esiti(PspActionText(Controller, 'Quale'));
+    'ordina':
+      Target.Ordina(TOrdineDiProva(PspActionObject(Controller, TOrdineDiProva.Create())));
+    'pagina':
+      Target.Pagina(Int(PspActionInteger(Controller, 'Numero')));
     'prenota':
       Target.Prenota(PspActionDate(Controller, 'Giorno'), PspActionTime(Controller, 'Alle'), PspActionDateTime(Controller, 'Entro'), TDateDiProva(PspActionObject(Controller, TDateDiProva.Create())));
   else
@@ -284,7 +569,7 @@ end;
 
 function TCtlAzioniChiuse_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra corpo esiti prenota ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco scheda salva togli cerca registra corpo esiti ordina pagina prenota ') >= 0);
 end;
 
 procedure TCtlAzioniChiuse_Actions.Call(Controller: TPspController; const Action: string);
@@ -309,6 +594,10 @@ begin
       Target.Corpo(PspActionText(Controller, 'Righe'));
     'esiti':
       Target.Esiti(PspActionText(Controller, 'Quale'));
+    'ordina':
+      Target.Ordina(TOrdineDiProva(PspActionObject(Controller, TOrdineDiProva.Create())));
+    'pagina':
+      Target.Pagina(Int(PspActionInteger(Controller, 'Numero')));
     'prenota':
       Target.Prenota(PspActionDate(Controller, 'Giorno'), PspActionTime(Controller, 'Alle'), PspActionDateTime(Controller, 'Entro'), TDateDiProva(PspActionObject(Controller, TDateDiProva.Create())));
   else
@@ -1381,6 +1670,9 @@ begin
 end;
 
 initialization
+  PspBeans().Provide(TRigaDiProva_Class.Create());
+  PspBeans().Provide(TIndirizzoDiProva_Class.Create());
+  PspBeans().Provide(TOrdineDiProva_Class.Create());
   PspBeans().Provide(TDatiDiProva_Class.Create());
   PspBeans().Provide(TDateDiProva_Class.Create());
   PspBeans().ProvideActions(TCtlAzioni_Actions.Create());

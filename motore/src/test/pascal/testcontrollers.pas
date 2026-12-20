@@ -78,6 +78,37 @@ type
     procedure Guasto;
   end;
 
+  { oggetti dentro oggetti e liste di oggetti: li riempie il corpo JSON, li scrive PspJsonOf }
+  TRigaDiProva = class(TPspRequestData)
+  private
+    FProdotto, FQuanti: Int;
+  published
+    property Prodotto: Int read FProdotto write FProdotto;
+    property Quanti: Int read FQuanti write FQuanti;
+  end;
+
+  TIndirizzoDiProva = class(TPspRequestData)
+  private
+    FVia, FCitta: string;
+  published
+    property Via: string read FVia write FVia;
+    property Citta: string read FCitta write FCitta;
+  end;
+
+  TOrdineDiProva = class(TPspRequestData)
+  private
+    FCliente: string;
+    FIndirizzo: TIndirizzoDiProva;
+    FRighe: TList<TRigaDiProva>;
+    FArchiviate: TList<TRigaDiProva>;
+  published
+    property Cliente: string read FCliente write FCliente;
+    property Indirizzo: TIndirizzoDiProva read FIndirizzo write FIndirizzo;
+    property Righe: TList<TRigaDiProva> read FRighe write FRighe;
+    { senza write: la richiesta non la tocca }
+    property Archiviate: TList<TRigaDiProva> read FArchiviate;
+  end;
+
   { un oggetto intero come argomento di un'azione: le proprietà si riempiono dai campi }
   TDatiDiProva = class(TPspRequestData)
   private
@@ -122,6 +153,9 @@ type
     procedure Corpo(const Righe: string);
     { le risposte di un'API: 201, 204, 409, 422 }
     procedure Esiti(const Quale: string);
+    { un ordine con indirizzo e righe, ricevuto e restituito in JSON; e una pagina di un elenco }
+    procedure Ordina(Dati: TOrdineDiProva);
+    procedure Pagina(Numero: Int);
     procedure Prenota(Giorno: TDate; Alle: TTime; Entro: TDateTime; Dati: TDateDiProva);
   end;
 
@@ -745,6 +779,28 @@ begin
     + PspFloatText(Dati.Prezzo) + '|' + Dati.Ruolo);
 end;
 
+procedure TCtlAzioni.Ordina(Dati: TOrdineDiProva);
+begin
+  Json(PspJsonOf(Dati));
+end;
+
+procedure TCtlAzioni.Pagina(Numero: Int);
+var
+  Elenco: TPspJsonArray;
+  Riga: TRigaDiProva;
+  Indice: Int;
+begin
+  Elenco := TPspJsonArray.Create();
+  for Indice := 1 to 2 do
+  begin
+    Riga := TRigaDiProva.Create();
+    Riga.Prodotto := Numero * 10 + Indice;
+    Riga.Quanti := Indice;
+    Elenco.AddBean(Riga);
+  end;
+  Json(PspJsonPage(Elenco, Numero, 2, 5));
+end;
+
 procedure TCtlAzioni.Esiti(const Quale: string);
 begin
   if Quale = 'creato' then
@@ -951,6 +1007,8 @@ begin
   PspBeans().AddAction('PATCH', '/registra/{id}', 'TCtlAzioni', 'Registra');
   PspBeans().AddAction('POST', '/corpo', 'TCtlAzioni', 'Corpo');
   PspBeans().AddAction('GET', '/esiti/{quale}', 'TCtlAzioni', 'Esiti');
+  PspBeans().AddAction('POST', '/ordina', 'TCtlAzioni', 'Ordina');
+  PspBeans().AddAction('GET', '/pagina/{numero}', 'TCtlAzioni', 'Pagina');
   PspBeans().AddAction('GET', '/prenota', 'TCtlAzioni', 'Prenota');
   PspBeans().AddAction('GET', '/prenota/{giorno}', 'TCtlAzioni', 'Prenota');
   { dopo un modello con azioni: non lo scavalca, nemmeno per un metodo che quello non ha }

@@ -50,7 +50,7 @@ type
   end;
 
   TValueKind = (tipoNessuno, tipoIntero, tipoBooleano, tipoTesto, tipoReale, tipoData, tipoOra, tipoDataOra,
-    tipoIstante, tipoOggetto);
+    tipoIstante, tipoOggetto, tipoLista);
 
   TParam = class
   public
@@ -281,8 +281,16 @@ begin
   if Peek().Kind <> tkWord then
     Fail(Where, 'atteso il nome di un tipo, trovato «' + Peek().Written + '»');
   Result := Next().Written;
+  { l'unico tipo generico ammesso: TList<TClasse>, e solo per una proprietà (lo decide CheckTypes) }
+  if (LowerCase(Result) = 'tlist') and IsSymbol('<') and (PeekAt(1).Kind = tkWord) and (PeekAt(2).Written = '>') then
+  begin
+    Next();
+    Result := 'TList<' + Next().Written + '>';
+    Next();
+    Exit;
+  end;
   if IsSymbol('<') or IsSymbol('[') or Is_('of') then
-    Fail(Where, 'il tipo «' + Result + '…» non è ammesso (niente array né tipi generici)');
+    Fail(Where, 'il tipo «' + Result + '…» non è ammesso (niente array né tipi generici, tranne TList<TClasse> per una proprietà)');
 end;
 
 { ( [const] A, B: Tipo; C: Tipo ) }
@@ -662,6 +670,29 @@ begin
   Result := tipoNessuno;
 end;
 
+{ La classe degli elementi di «TList<TClasse>»; '' se il tipo non è scritto così. }
+function ListItemType(const TypeName: string): string;
+begin
+  Result := '';
+  if (LowerCase(Copy(TypeName, 0, 6)) = 'tlist<') and EndsStr('>', TypeName) then
+    Result := Copy(TypeName, 6, Length(TypeName) - 7);
+end;
+
+{ Una proprietà che è un altro oggetto o una lista di oggetti: le pagine non la vedono (per loro
+  resta il metodo), la leggono e la riempiono JSON e le richieste. }
+function IsNested(Member: TMember): Boolean;
+begin
+  Result := (Member.Kind = mkProperty) and ((Member.ValueKind = tipoOggetto) or (Member.ValueKind = tipoLista));
+end;
+
+{ La classe dell'oggetto, o degli elementi della lista. }
+function NestedClassName(Member: TMember): string;
+begin
+  Result := ListItemType(Member.TypeName);
+  if Result = '' then
+    Result := Member.TypeName;
+end;
+
 { La parola che distingue le funzioni di pspdate e di pspbean per una data: PspToDate, PspActionTime… }
 function DateWord(Kind: TValueKind): string;
 begin
@@ -705,6 +736,7 @@ procedure CheckTypes(Classes: TList<TBeanClass>; Found: TBeanClass);
 var
   Index, ParamIndex: Int;
   Member: TMember;
+  Item: TBeanClass;
   Where: string;
 begin
   for Index := 0 to Found.Members.Count - 1 do
@@ -721,11 +753,21 @@ begin
     if Member.Kind <> mkProcedure then
     begin
       Member.ValueKind := KindOfType(Classes, Member.TypeName);
+      if (Member.Kind = mkProperty) and (ListItemType(Member.TypeName) <> '') then
+      begin
+        Item := FindClass(Classes, ListItemType(Member.TypeName));
+        if (Item = nil) or not Item.IsBean then
+          raise EGenerate.Create(Where + 'una lista può contenere solo oggetti di una classe del sito (TList<TClasse>)');
+        Member.ValueKind := tipoLista;
+      end;
       if Member.ValueKind = tipoNessuno then
         raise EGenerate.Create(Where + 'il tipo «' + Member.TypeName + '» non è ammesso (interi, Boolean, string, Double'
           + ', TDate, TTime, TDateTime, TInstant, classi del sito)');
-      if (Member.Kind = mkProperty) and (Member.ValueKind = tipoOggetto) then
-        raise EGenerate.Create(Where + 'una proprietà non può essere un oggetto: usa un metodo');
+      { ciò che una richiesta riempie è fatto solo di classi dichiarate per questo, a ogni livello }
+      if IsNested(Member) and DescendsFromRequestData(Classes, Found)
+        and not DescendsFromRequestData(Classes, FindClass(Classes, NestedClassName(Member))) then
+        raise EGenerate.Create(Where + 'la classe «' + NestedClassName(Member) + '» non deriva da TPspRequestData: '
+          + 'la richiesta ne riempirebbe ogni proprietà');
     end;
   end;
 end;
@@ -800,8 +842,57 @@ var
   Member: TMember;
   Index, ParamIndex: Int;
   Names, What, Call, Declarations: string;
+  Everything, Nested: TList<TMember>;
+  NestedLines, Children, Setters, Counts, Items, Adders, Cast, ItemClass, Lower: string;
 begin
-  Members := AllMembers(Classes, Found);
+  Everything := AllMembers(Classes, Found);
+  Members := TList<TMember>.Create();
+  Nested := TList<TMember>.Create();
+  for Index := 0 to Everything.Count - 1 do
+    if IsNested(Everything[Index]) then
+      Nested.Add(Everything[Index])
+    else
+      Members.Add(Everything[Index]);
+  NestedLines := '';
+  Children := '';
+  Setters := '';
+  Counts := '';
+  Items := '';
+  Adders := '';
+  Cast := Found.Name + '(Bean).';
+  for Index := 0 to Nested.Count - 1 do
+  begin
+    Member := Nested[Index];
+    ItemClass := NestedClassName(Member);
+    Lower := LowerCase(Member.Name);
+    if Member.ValueKind = tipoLista then
+    begin
+      NestedLines := NestedLines + '    + ''' + Member.Name + '=list:' + ItemClass;
+      Counts := Counts + '  if (Name = ''' + Lower + ''') and (' + Cast + Member.Name + ' <> nil) then' + LineEnd
+        + '    Result := ' + Cast + Member.Name + '.Count;' + LineEnd;
+      Items := Items + '  if Name = ''' + Lower + ''' then' + LineEnd
+        + '    Result := ' + Cast + Member.Name + '[Index];' + LineEnd;
+      if Member.Writable then
+        Adders := Adders + '  if Name = ''' + Lower + ''' then' + LineEnd
+          + '  begin' + LineEnd
+          + '    if ' + Cast + Member.Name + ' = nil then' + LineEnd
+          + '      ' + Cast + Member.Name + ' := TList<' + ItemClass + '>.Create();' + LineEnd
+          + '    ' + Cast + Member.Name + '.Add(' + ItemClass + '(Value));' + LineEnd
+          + '  end;' + LineEnd;
+    end
+    else
+    begin
+      NestedLines := NestedLines + '    + ''' + Member.Name + '=object:' + ItemClass;
+      Children := Children + '  if Name = ''' + Lower + ''' then' + LineEnd
+        + '    Result := ' + Cast + Member.Name + ';' + LineEnd;
+      if Member.Writable then
+        Setters := Setters + '  if Name = ''' + Lower + ''' then' + LineEnd
+          + '    ' + Cast + Member.Name + ' := ' + ItemClass + '(Value);' + LineEnd;
+    end;
+    if Member.Writable then
+      NestedLines := NestedLines + ' write';
+    NestedLines := NestedLines + ''' + #10' + LineEnd;
+  end;
   Names := ' ';
   Declarations := '';
   for Index := 0 to Members.Count - 1 do
@@ -820,7 +911,16 @@ begin
     + '    function TypeName: string; override;' + LineEnd
     + '    function NewBean: TPspBean; override;' + LineEnd
     + '    function Wrap(Bean: TPspBean): TPspBeanObject; override;' + LineEnd
-    + '    function Declarations: string; override;' + LineEnd
+    + '    function Declarations: string; override;' + LineEnd;
+  if Nested.Count > 0 then
+    Result := Result
+      + '    function Nested: string; override;' + LineEnd
+      + '    function Child(Bean: TPspBean; const Name: string): TPspBean; override;' + LineEnd
+      + '    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;' + LineEnd
+      + '    function ItemCount(Bean: TPspBean; const Name: string): Int; override;' + LineEnd
+      + '    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;' + LineEnd
+      + '    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;' + LineEnd;
+  Result := Result
     + '  end;' + LineEnd + LineEnd
     + 'function ' + Found.Name + '_Object.HasMember(const Member: string): Boolean;' + LineEnd
     + 'begin' + LineEnd
@@ -914,6 +1014,37 @@ begin
     + Declarations
     + '    ;' + LineEnd
     + 'end;' + LineEnd + LineEnd;
+  if Nested.Count > 0 then
+    Result := Result
+      + 'function ' + Found.Name + '_Class.Nested: string;' + LineEnd
+      + 'begin' + LineEnd
+      + '  Result := ''''' + LineEnd
+      + NestedLines
+      + '    ;' + LineEnd
+      + 'end;' + LineEnd + LineEnd
+      + 'function ' + Found.Name + '_Class.Child(Bean: TPspBean; const Name: string): TPspBean;' + LineEnd
+      + 'begin' + LineEnd
+      + '  Result := nil;' + LineEnd
+      + Children
+      + 'end;' + LineEnd + LineEnd
+      + 'procedure ' + Found.Name + '_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);' + LineEnd
+      + 'begin' + LineEnd
+      + Setters
+      + 'end;' + LineEnd + LineEnd
+      + 'function ' + Found.Name + '_Class.ItemCount(Bean: TPspBean; const Name: string): Int;' + LineEnd
+      + 'begin' + LineEnd
+      + '  Result := 0;' + LineEnd
+      + Counts
+      + 'end;' + LineEnd + LineEnd
+      + 'function ' + Found.Name + '_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;' + LineEnd
+      + 'begin' + LineEnd
+      + '  Result := nil;' + LineEnd
+      + Items
+      + 'end;' + LineEnd + LineEnd
+      + 'procedure ' + Found.Name + '_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);' + LineEnd
+      + 'begin' + LineEnd
+      + Adders
+      + 'end;' + LineEnd + LineEnd;
 end;
 
 { Le azioni di un controller: i metodi published, suoi ed ereditati. Devono essere procedure. }

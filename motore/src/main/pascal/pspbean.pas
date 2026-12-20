@@ -18,7 +18,12 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil, pspproblem;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil, pspproblem, Json.Types, Json.Reader;
+
+const
+  { quanti livelli di oggetti dentro oggetti, e quanti elementi in una lista, accetta una richiesta }
+  PspMaxNestedDepth = 8;
+  PspMaxListItems = 1000;
 
 type
   TPspBean = class;
@@ -399,11 +404,28 @@ type
     Writable: Boolean;
   end;
 
+  { Una proprietà published che è un altro oggetto del sito, o una lista di oggetti (TList<TClasse>).
+    Le pagine non la vedono; la scrive PspJsonOf e la riempie il corpo JSON di una richiesta. }
+  TPspNestedProperty = class
+  public
+    Name, LowerName, TypeName: string;
+    IsList, Writable: Boolean;
+  end;
+
   { Una classe di oggetti del sito, come la descrive il generatore. }
   TPspBeanClass = class
   public
     { ricavate dalle dichiarazioni quando la classe viene consegnata al registro }
     Properties: TList<TPspBeanProperty>;
+    NestedProperties: TList<TPspNestedProperty>;
+    { le proprietà oggetto e lista, una per riga: «Nome=object:TClasse write», «Nome=list:TClasse»;
+      il generatore riscrive queste sei solo per le classi che ne hanno. Name è in minuscolo. }
+    function Nested: string; virtual;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; virtual;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); virtual;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; virtual;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; virtual;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); virtual;
     function TypeName: string; virtual; abstract;
     { un oggetto nuovo, col costruttore senza parametri }
     function NewBean: TPspBean; virtual; abstract;
@@ -548,6 +570,11 @@ function PspBeanProperties(Bean: TPspBean): TList<TPspBeanProperty>;
 function PspBeanProperty(Bean: TPspBean; const Name: string): TPspBeanProperty;
 function PspBeanGet(Bean: TPspBean; const Name: string): TPspValue;
 procedure PspBeanSet(Bean: TPspBean; const Name: string; const Value: TPspValue);
+{ Le proprietà oggetto e lista di un oggetto, e ciò che contengono. }
+function PspBeanNested(Bean: TPspBean): TList<TPspNestedProperty>;
+function PspBeanChild(Bean: TPspBean; Found: TPspNestedProperty): TPspBean;
+function PspBeanItemCount(Bean: TPspBean; Found: TPspNestedProperty): Int;
+function PspBeanItem(Bean: TPspBean; Found: TPspNestedProperty; Index: Int): TPspBean;
 
 { ---- per il codice generato: argomenti e risultati dei membri ---- }
 
@@ -586,7 +613,10 @@ function PspActionDateTime(Controller: TPspController; const Name: string): TDat
   prende il campo che ha il suo nome, cercato come gli altri argomenti (indirizzo, modulo,
   query; maiuscole e minuscole non contano). Se il campo manca o è vuoto la proprietà resta
   come l'ha lasciata il costruttore; se non ha la forma del tipo: EPspBadArgument. Gli interi
-  stanno in 32 bit. Una proprietà senza write la richiesta non la tocca. }
+  stanno in 32 bit. Una proprietà senza write la richiesta non la tocca.
+  Una proprietà che è un altro oggetto TPspRequestData, o una lista di essi, si riempie da un campo
+  che contiene JSON (l'oggetto o la lista dentro il corpo JSON della richiesta), con le stesse
+  regole a ogni livello; nei messaggi il campo è nominato col suo percorso: «righe[2].quanti». }
 function PspActionObject(Controller: TPspController; Target: TPspBean): TPspBean;
 
 implementation
@@ -1158,6 +1188,84 @@ begin
   Result := ClassOfBean(Bean, 'pspbean').Properties;
 end;
 
+function PspBeanNested(Bean: TPspBean): TList<TPspNestedProperty>;
+begin
+  Result := ClassOfBean(Bean, 'pspbean').NestedProperties;
+end;
+
+function PspBeanChild(Bean: TPspBean; Found: TPspNestedProperty): TPspBean;
+begin
+  Result := ClassOfBean(Bean, 'pspbean').Child(Bean, Found.LowerName);
+end;
+
+function PspBeanItemCount(Bean: TPspBean; Found: TPspNestedProperty): Int;
+begin
+  Result := ClassOfBean(Bean, 'pspbean').ItemCount(Bean, Found.LowerName);
+end;
+
+function PspBeanItem(Bean: TPspBean; Found: TPspNestedProperty; Index: Int): TPspBean;
+begin
+  Result := ClassOfBean(Bean, 'pspbean').Item(Bean, Found.LowerName, Index);
+end;
+
+function TPspBeanClass.Nested: string;
+begin
+  Result := '';
+end;
+
+function TPspBeanClass.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TPspBeanClass.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+function TPspBeanClass.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+end;
+
+function TPspBeanClass.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TPspBeanClass.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+{ Dalle righe «Nome=object:TClasse write» e «Nome=list:TClasse» scritte dal generatore. }
+function NestedOf(const Lines: string): TList<TPspNestedProperty>;
+var
+  Parts: TList<String>;
+  Index, Equals, Colon: Int;
+  Line, Rest: string;
+  Found: TPspNestedProperty;
+begin
+  Result := TList<TPspNestedProperty>.Create();
+  Parts := SplitChar(Lines, 10);
+  for Index := 0 to Parts.Count - 1 do
+  begin
+    Line := Parts[Index];
+    Equals := Pos('=', Line);
+    Colon := Pos(':', Line);
+    if (Equals < 0) or (Colon < Equals) then
+      Continue;
+    Found := TPspNestedProperty.Create();
+    Found.Name := Copy(Line, 0, Equals);
+    Found.LowerName := LowerCase(Found.Name);
+    Found.IsList := Copy(Line, Equals + 1, Colon - Equals - 1) = 'list';
+    Rest := Copy(Line, Colon + 1, Length(Line) - Colon - 1);
+    Found.Writable := EndsStr(' write', Rest);
+    if Found.Writable then
+      Rest := Copy(Rest, 0, Length(Rest) - 6);
+    Found.TypeName := Rest;
+    Result.Add(Found);
+  end;
+end;
+
 function PspBeanProperty(Bean: TPspBean; const Name: string): TPspBeanProperty;
 var
   Properties: TList<TPspBeanProperty>;
@@ -1232,6 +1340,7 @@ begin
   if FindClass(BeanClass.TypeName()) <> nil then
     raise Exception.Create('pspbean: la classe ' + BeanClass.TypeName() + ' è descritta due volte');
   BeanClass.Properties := PropertiesOf(BeanClass.Declarations());
+  BeanClass.NestedProperties := NestedOf(BeanClass.Nested());
   FClasses.Add(BeanClass);
   FClassByName.Add(BeanClass.TypeName(), BeanClass);
   FClassByLowerName.Add(LowerCase(BeanClass.TypeName()), BeanClass);
@@ -2114,18 +2223,51 @@ begin
   raise Exception.Create(TypeName + ' non ha un membro «' + Member + '»');
 end;
 
+{ gli stessi controlli degli argomenti di un'azione, su un testo qualunque: Name è per i messaggi }
+function PspArgumentInteger(const Name, Given: string): Int64; forward;
+function PspArgumentFloat(const Name, Given: string): Float64; forward;
+function PspArgumentDate(const Name, Given: string): TDate; forward;
+function PspArgumentTime(const Name, Given: string): TTime; forward;
+function PspArgumentDateTime(const Name, Given: string): TDateTime; forward;
+function PspArgumentBoolean(const Name, Given: string): Boolean; forward;
+
 function PspActionText(Controller: TPspController; const Name: string): string;
 begin
   Result := Controller.Argument(Name);
 end;
 
 function PspActionInteger(Controller: TPspController; const Name: string): Int64;
+begin
+  Result := PspArgumentInteger(Name, Controller.Argument(Name));
+end;
+
+function PspActionFloat(Controller: TPspController; const Name: string): Float64;
+begin
+  Result := PspArgumentFloat(Name, Controller.Argument(Name));
+end;
+
+function PspActionDate(Controller: TPspController; const Name: string): TDate;
+begin
+  Result := PspArgumentDate(Name, Controller.Argument(Name));
+end;
+
+function PspActionTime(Controller: TPspController; const Name: string): TTime;
+begin
+  Result := PspArgumentTime(Name, Controller.Argument(Name));
+end;
+
+function PspActionDateTime(Controller: TPspController; const Name: string): TDateTime;
+begin
+  Result := PspArgumentDateTime(Name, Controller.Argument(Name));
+end;
+
+function PspArgumentInteger(const Name, Given: string): Int64;
 var
   Text: string;
   Index, Start: Int;
 begin
   Result := 0;
-  Text := Controller.Argument(Name);
+  Text := Given;
   if Text = '' then
     Exit;
   Start := 0;
@@ -2143,13 +2285,13 @@ begin
     Result := -Result;
 end;
 
-function PspActionFloat(Controller: TPspController; const Name: string): Float64;
+function PspArgumentFloat(const Name, Given: string): Float64;
 var
   Text: string;
   Number: Float64;
 begin
   Result := 0;
-  Text := Controller.Argument(Name);
+  Text := Given;
   if Text = '' then
     Exit;
   { in una variabile sua: l'indirizzo di Result ferma il compilatore }
@@ -2159,83 +2301,45 @@ begin
   Result := Number;
 end;
 
-function PspActionDate(Controller: TPspController; const Name: string): TDate;
+function PspArgumentDate(const Name, Given: string): TDate;
 var
   Text: string;
   Found: TDate;
 begin
-  Text := Controller.Argument(Name);
+  Text := Given;
   { in una variabile sua: l'indirizzo di Result ferma il compilatore }
   if not PspParseDateText(Text, Found) and (Text <> '') then
     raise EPspBadArgument.Create('il parametro «' + Name + '» non è una data (AAAA-MM-GG)');
   Result := Found;
 end;
 
-function PspActionTime(Controller: TPspController; const Name: string): TTime;
+function PspArgumentTime(const Name, Given: string): TTime;
 var
   Text: string;
   Found: TTime;
 begin
-  Text := Controller.Argument(Name);
+  Text := Given;
   if not PspParseTimeText(Text, Found) and (Text <> '') then
     raise EPspBadArgument.Create('il parametro «' + Name + '» non è un''ora (HH:MM)');
   Result := Found;
 end;
 
-function PspActionDateTime(Controller: TPspController; const Name: string): TDateTime;
+function PspArgumentDateTime(const Name, Given: string): TDateTime;
 var
   Text: string;
   Found: TDateTime;
 begin
-  Text := Controller.Argument(Name);
+  Text := Given;
   if not PspParseDateTimeText(Text, Found) and (Text <> '') then
     raise EPspBadArgument.Create('il parametro «' + Name + '» non è una data con l''ora (AAAA-MM-GGTHH:MM)');
   Result := Found;
 end;
 
-function PspActionObject(Controller: TPspController; Target: TPspBean): TPspBean;
-var
-  Properties: TList<TPspBeanProperty>;
-  Found: TPspBeanProperty;
-  Index: Int;
-  Number: Int64;
-begin
-  Result := Target;
-  Target.Context := Controller.Context;
-  Properties := PspBeanProperties(Target);
-  for Index := 0 to Properties.Count - 1 do
-  begin
-    Found := Properties[Index];
-    if not Found.Writable or (Controller.Argument(Found.Name) = '') then
-      Continue;
-    if Found.Kind = propText then
-      PspBeanSet(Target, Found.Name, PspText(Controller.Argument(Found.Name)))
-    else if Found.Kind = propInteger then
-    begin
-      Number := PspActionInteger(Controller, Found.Name);
-      { la proprietà può essere un Int: oltre i 32 bit il valore si troncherebbe in silenzio }
-      if (Number < -2147483648) or (Number > 2147483647) then
-        raise EPspBadArgument.Create('il parametro «' + Found.Name + '» non è un numero intero');
-      PspBeanSet(Target, Found.Name, PspInteger(Number));
-    end
-    else if Found.Kind = propBoolean then
-      PspBeanSet(Target, Found.Name, PspBoolean(PspActionBoolean(Controller, Found.Name)))
-    else if Found.Kind = propFloat then
-      PspBeanSet(Target, Found.Name, PspFloat(PspActionFloat(Controller, Found.Name)))
-    else if Found.Kind = propDate then
-      PspBeanSet(Target, Found.Name, PspFromDate(PspActionDate(Controller, Found.Name)))
-    else if Found.Kind = propTime then
-      PspBeanSet(Target, Found.Name, PspFromTime(PspActionTime(Controller, Found.Name)))
-    else if Found.Kind = propDateTime then
-      PspBeanSet(Target, Found.Name, PspFromDateTime(PspActionDateTime(Controller, Found.Name)));
-  end;
-end;
-
-function PspActionBoolean(Controller: TPspController; const Name: string): Boolean;
+function PspArgumentBoolean(const Name, Given: string): Boolean;
 var
   Text: string;
 begin
-  Text := LowerCase(Controller.Argument(Name));
+  Text := LowerCase(Given);
   if Text = '' then
     Exit(False);
   { uno spazio dentro farebbe corrispondere due parole dell'elenco }
@@ -2247,6 +2351,166 @@ begin
   if Pos(Text, ' 0 false off no ') >= 0 then
     Exit(False);
   raise EPspBadArgument.Create('il parametro «' + Name + '» non è un sì o un no');
+end;
+
+{ Una proprietà semplice dal testo arrivato; Shown è il nome nei messaggi. }
+procedure FillProperty(Target: TPspBean; Found: TPspBeanProperty; const Shown, Given: string);
+var
+  Number: Int64;
+begin
+  if Found.Kind = propText then
+    PspBeanSet(Target, Found.Name, PspText(Given))
+  else if Found.Kind = propInteger then
+  begin
+    Number := PspArgumentInteger(Shown, Given);
+    { la proprietà può essere un Int: oltre i 32 bit il valore si troncherebbe in silenzio }
+    if (Number < -2147483648) or (Number > 2147483647) then
+      raise EPspBadArgument.Create('il parametro «' + Shown + '» non è un numero intero');
+    PspBeanSet(Target, Found.Name, PspInteger(Number));
+  end
+  else if Found.Kind = propBoolean then
+    PspBeanSet(Target, Found.Name, PspBoolean(PspArgumentBoolean(Shown, Given)))
+  else if Found.Kind = propFloat then
+    PspBeanSet(Target, Found.Name, PspFloat(PspArgumentFloat(Shown, Given)))
+  else if Found.Kind = propDate then
+    PspBeanSet(Target, Found.Name, PspFromDate(PspArgumentDate(Shown, Given)))
+  else if Found.Kind = propTime then
+    PspBeanSet(Target, Found.Name, PspFromTime(PspArgumentTime(Shown, Given)))
+  else if Found.Kind = propDateTime then
+    PspBeanSet(Target, Found.Name, PspFromDateTime(PspArgumentDateTime(Shown, Given)));
+end;
+
+procedure FillNested(Target: TPspBean; Found: TPspNestedProperty; Node: TJSONData; const Path: string; Depth: Int); forward;
+
+{ Le proprietà di Target dai membri di un oggetto JSON: come i campi di un modulo, a ogni livello. }
+procedure FillFromJson(Target: TPspBean; Source: TJSONObject; const Path: string; Depth: Int);
+var
+  Properties: TList<TPspBeanProperty>;
+  Nested: TList<TPspNestedProperty>;
+  Index, Other: Int;
+  Member: TJSONData;
+  Wanted, Given: string;
+begin
+  Properties := PspBeanProperties(Target);
+  Nested := PspBeanNested(Target);
+  for Index := 0 to Source.Count - 1 do
+  begin
+    Member := Source.ItemsByIndex[Index];
+    if Member.JSONType = jtNull then
+      Continue;
+    Wanted := LowerCase(Source.Names[Index]);
+    for Other := 0 to Properties.Count - 1 do
+      if (Properties[Other].LowerName = Wanted) and Properties[Other].Writable then
+      begin
+        if Member.JSONType = jtString then
+          Given := Member.AsString
+        else
+          Given := Member.AsJSON();
+        if Given <> '' then
+          FillProperty(Target, Properties[Other], Path + '.' + Properties[Other].Name, Given);
+      end;
+    for Other := 0 to Nested.Count - 1 do
+      if (Nested[Other].LowerName = Wanted) and Nested[Other].Writable then
+        FillNested(Target, Nested[Other], Member, Path + '.' + Nested[Other].Name, Depth + 1);
+  end;
+end;
+
+{ Un oggetto nuovo della classe di una proprietà annidata: solo classi dichiarate per le richieste. }
+function NewNested(Target: TPspBean; Found: TPspNestedProperty): TPspBean;
+var
+  ItemClass: TPspBeanClass;
+begin
+  ItemClass := PspBeans().FindClass(Found.TypeName);
+  if ItemClass = nil then
+    raise Exception.Create('pspbean: la classe ' + Found.TypeName + ' non è fra quelle descritte dal generatore');
+  Result := ItemClass.NewBean();
+  if not (Result is TPspRequestData) then
+    raise Exception.Create('pspbean: la classe ' + Found.TypeName + ' non deriva da TPspRequestData: una richiesta non la riempie');
+  Result.Context := Target.Context;
+end;
+
+procedure FillNested(Target: TPspBean; Found: TPspNestedProperty; Node: TJSONData; const Path: string; Depth: Int);
+var
+  Owner: TPspBeanClass;
+  Child: TPspBean;
+  Items: TJSONArray;
+  Index: Int;
+begin
+  if Depth > PspMaxNestedDepth then
+    raise EPspBadArgument.Create('il parametro «' + Path + '» è annidato oltre ' + IntToStr(PspMaxNestedDepth) + ' livelli');
+  Owner := ClassOfBean(Target, 'pspbean');
+  if Found.IsList then
+  begin
+    if Node.JSONType <> jtArray then
+      raise EPspBadArgument.Create('il parametro «' + Path + '» non è una lista');
+    Items := TJSONArray(Node);
+    if Items.Count > PspMaxListItems then
+      raise EPspBadArgument.Create('il parametro «' + Path + '» ha più di ' + IntToStr(PspMaxListItems) + ' elementi');
+    for Index := 0 to Items.Count - 1 do
+    begin
+      if Items[Index].JSONType <> jtObject then
+        raise EPspBadArgument.Create('il parametro «' + Path + '[' + IntToStr(Index + 1) + ']» non è un oggetto');
+      Child := NewNested(Target, Found);
+      FillFromJson(Child, TJSONObject(Items[Index]), Path + '[' + IntToStr(Index + 1) + ']', Depth);
+      Owner.AddItem(Target, Found.LowerName, Child);
+    end;
+  end
+  else
+  begin
+    if Node.JSONType <> jtObject then
+      raise EPspBadArgument.Create('il parametro «' + Path + '» non è un oggetto');
+    Child := NewNested(Target, Found);
+    FillFromJson(Child, TJSONObject(Node), Path, Depth);
+    Owner.SetChild(Target, Found.LowerName, Child);
+  end;
+end;
+
+function PspActionObject(Controller: TPspController; Target: TPspBean): TPspBean;
+var
+  Properties: TList<TPspBeanProperty>;
+  Nested: TList<TPspNestedProperty>;
+  Found: TPspBeanProperty;
+  Index: Int;
+  Given: string;
+  Document: TJSONData;
+begin
+  Result := Target;
+  Target.Context := Controller.Context;
+  Properties := PspBeanProperties(Target);
+  for Index := 0 to Properties.Count - 1 do
+  begin
+    Found := Properties[Index];
+    if not Found.Writable or (Controller.Argument(Found.Name) = '') then
+      Continue;
+    FillProperty(Target, Found, Found.Name, Controller.Argument(Found.Name));
+  end;
+  { un oggetto o una lista: il campo porta JSON (dal corpo JSON della richiesta) }
+  Nested := PspBeanNested(Target);
+  for Index := 0 to Nested.Count - 1 do
+  begin
+    if not Nested[Index].Writable then
+      Continue;
+    Given := Controller.Argument(Nested[Index].Name);
+    if Given = '' then
+      Continue;
+    Document := nil;
+    try
+      Document := GetJSON(Given);
+    except
+      on E: Exception do
+        Document := nil;
+    end;
+    if (Document = nil) and Nested[Index].IsList then
+      raise EPspBadArgument.Create('il parametro «' + Nested[Index].Name + '» non è una lista');
+    if Document = nil then
+      raise EPspBadArgument.Create('il parametro «' + Nested[Index].Name + '» non è un oggetto');
+    FillNested(Target, Nested[Index], Document, Nested[Index].Name, 1);
+  end;
+end;
+
+function PspActionBoolean(Controller: TPspController; const Name: string): Boolean;
+begin
+  Result := PspArgumentBoolean(Name, Controller.Argument(Name));
 end;
 
 end.

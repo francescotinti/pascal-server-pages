@@ -33,6 +33,8 @@ type
     procedure AddArray(const Name: string; Value: TPspJsonArray);
     { un valore già scritto in JSON (per esempio da PspJsonOf) }
     procedure AddJson(const Name, Json: string);
+    { un oggetto del sito, con PspJsonOf (nil: null) }
+    procedure AddBean(const Name: string; Value: TPspBean);
     function Text: string;
   end;
 
@@ -49,6 +51,7 @@ type
     procedure AddObject(Value: TPspJsonObject);
     procedure AddArray(Value: TPspJsonArray);
     procedure AddJson(const Json: string);
+    procedure AddBean(Value: TPspBean);
     function Text: string;
   end;
 
@@ -58,7 +61,16 @@ function PspJsonNumber(Value: Float64): string;
 { Un oggetto JSON con le proprietà published dell'oggetto, in ordine alfabetico come
   nella versione per Free Pascal; 'null' se l'oggetto è nil. La sua classe dev'essere fra quelle
   date al generatore. }
+{ Le proprietà published di un oggetto: prima i valori, in ordine alfabetico, poi le proprietà che
+  sono oggetti (un oggetto JSON, o null) e liste (TList<TClasse>: una lista JSON), anch'esse
+  scritte così, fino a PspJsonMaxDepth livelli. }
 function PspJsonOf(Source: TPspBean): string;
+{ Una pagina di un elenco, sempre con la stessa forma:
+  "items": [...], "page": 2, "pageSize": 20, "total": 95, "pages": 5 }
+function PspJsonPage(Items: TPspJsonArray; Page, PageSize, Total: Int64): string;
+
+const
+  PspJsonMaxDepth = 16;
 
 implementation
 
@@ -243,15 +255,19 @@ begin
   Result := Joined(FParts, '[', ']');
 end;
 
-function PspJsonOf(Source: TPspBean): string;
+function JsonOfDepth(Source: TPspBean; Depth: Int): string;
 var
   Properties, Sorted: TList<TPspBeanProperty>;
-  Index, Place: Int;
+  Nested: TList<TPspNestedProperty>;
+  Items: TPspJsonArray;
+  Index, Place, Position: Int;
   Value: TPspValue;
   Answer: TPspJsonObject;
 begin
   if Source = nil then
     Exit('null');
+  if Depth > PspJsonMaxDepth then
+    raise Exception.Create('PspJsonOf: oggetti annidati oltre ' + IntToStr(PspJsonMaxDepth) + ' livelli (un oggetto che contiene se stesso?)');
   Properties := PspBeanProperties(Source);
   { in ordine alfabetico, senza badare a maiuscole }
   Sorted := TList<TPspBeanProperty>.Create();
@@ -278,6 +294,49 @@ begin
       propInstant: Answer.AddText(Sorted[Index].Name, PspToInstant(Value, 'PspJsonOf').ToString());
     end;
   end;
+  Nested := PspBeanNested(Source);
+  for Index := 0 to Nested.Count - 1 do
+    if Nested[Index].IsList then
+    begin
+      Items := TPspJsonArray.Create();
+      for Position := 0 to PspBeanItemCount(Source, Nested[Index]) - 1 do
+        Items.AddJson(JsonOfDepth(PspBeanItem(Source, Nested[Index], Position), Depth + 1));
+      Answer.AddArray(Nested[Index].Name, Items);
+    end
+    else
+      Answer.AddJson(Nested[Index].Name, JsonOfDepth(PspBeanChild(Source, Nested[Index]), Depth + 1));
+  Result := Answer.Text();
+end;
+
+function PspJsonOf(Source: TPspBean): string;
+begin
+  Result := JsonOfDepth(Source, 1);
+end;
+
+procedure TPspJsonObject.AddBean(const Name: string; Value: TPspBean);
+begin
+  AddJson(Name, PspJsonOf(Value));
+end;
+
+procedure TPspJsonArray.AddBean(Value: TPspBean);
+begin
+  AddJson(PspJsonOf(Value));
+end;
+
+function PspJsonPage(Items: TPspJsonArray; Page, PageSize, Total: Int64): string;
+var
+  Answer: TPspJsonObject;
+  Pages: Int64;
+begin
+  Pages := 0;
+  if PageSize > 0 then
+    Pages := (Total + PageSize - 1) div PageSize;
+  Answer := TPspJsonObject.Create();
+  Answer.AddArray('items', Items);
+  Answer.AddInteger('page', Page);
+  Answer.AddInteger('pageSize', PageSize);
+  Answer.AddInteger('total', Total);
+  Answer.AddInteger('pages', Pages);
   Result := Answer.Text();
 end;
 

@@ -46,9 +46,9 @@ CI verde, poi la successiva):
   «problema» JSON (`pspproblem.pas`) dal controller e dal server. Resta, se serve: gli errori campo per campo
   di un `TPspForm` dentro il problema (oggi `Unprocessable` porta un testo solo); la classe degli errori di un
   sito deve guardare `WantsJson` da sé (la bottega lo farà in R5).
-- R1bis **proposta, aspetta l'utente**: una proprietà il cui tipo è una classe `TPspRequestData` riempita da un
-  oggetto JSON annidato, e una lista di oggetti da una lista JSON (oggi arrivano come testo JSON).
-- R3: `PspJsonOf` per liste e oggetti dentro oggetti; una convenzione per la paginazione.
+- R3 e R1bis **fatte** insieme: proprietà oggetto e `TList<TClasse>` nel generatore, riempite dal JSON
+  annidato (solo classi `TPspRequestData`) e scritte da `PspJsonOf`; `AddBean`, `PspJsonPage`. Restano, se
+  servono: liste di testi o numeri (`TList<String>`); queste proprietà visibili alle pagine (oggi no).
 - R4: `<controller … api="true">` nel file del sito: niente cookie né token dei moduli, chiave o token
   `Bearer` controllati da un intercettore del sito (**solo il meccanismo**: l'emissione va con
   l'autenticazione nel motore, terzo lavoro); CORS con risposta a `OPTIONS`.

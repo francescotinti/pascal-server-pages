@@ -267,9 +267,32 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
 - **Corpo JSON** (`Content-Type: application/json`, con `POST`, `PUT`, `PATCH`, `DELETE`): i campi
   dell'oggetto arrivano dove arrivano quelli di un modulo, quindi negli argomenti dell'azione e nelle
   proprietà di un argomento `TPspRequestData`, con le stesse regole (tipi, date, 400 se un valore non ha la
-  forma giusta). `null` è un campo che manca; una lista o un oggetto dentro arrivano come testo JSON
-  compatto; un corpo che non è un oggetto JSON valido riceve 400 prima dell'azione. `RequestBody` dà il
+  forma giusta). `null` è un campo che manca; una lista o un oggetto dentro riempiono una proprietà dello
+  stesso nome (qui sotto), e a un argomento di testo arrivano come testo JSON compatto; un corpo che non è un oggetto JSON valido riceve 400 prima dell'azione. `RequestBody` dà il
   corpo com'è arrivato. È l'`@RequestBody` di Spring.
+- **Oggetti dentro oggetti e liste** (come fa Jackson): una proprietà published di una classe
+  `TPspRequestData` può essere un'altra classe `TPspRequestData` oppure `TList<TClasse>` di una di esse, e
+  il JSON annidato le riempie, a ogni livello con le regole di sempre:
+
+      TRigaDati = class(TPspRequestData) … property Prodotto: Int …; property Quanti: Int …; end;
+      TOrdineDati = class(TPspRequestData)
+      published
+        property Cliente: string read FCliente write FCliente;
+        property Indirizzo: TIndirizzoDati read FIndirizzo write FIndirizzo;
+        property Righe: TList<TRigaDati> read FRighe write FRighe;
+      end;
+
+      procedure Ordina(Dati: TOrdineDati);     { "cliente": "Ada", "indirizzo": (…), "righe": [(…), (…)] }
+
+  Un valore sbagliato dà 400 col percorso del campo («`Righe[2].Quanti` non è un numero intero»). Ciò che
+  manca o è `null` resta com'era (`nil`: l'azione lo controlla); la lista nasce al primo elemento. Limiti:
+  8 livelli, 1000 elementi per lista, solo liste di oggetti (non di testi o numeri). Il generatore rifiuta
+  una classe annidata che non deriva da `TPspRequestData`. Le pagine non vedono queste proprietà: per loro
+  resta il metodo.
+- **In uscita**: `PspJsonOf` scrive anche le proprietà oggetto (`null` se vuote) e le liste, per ogni classe
+  `TPspBean`; `Lista.AddBean(Oggetto)` su un `TPspJsonArray` compone un elenco, e
+  `Json(PspJsonPage(Lista, Pagina, PerPagina, Totale))` dà la pagina di un elenco sempre con la stessa forma:
+  `{"items":[…],"page":2,"pageSize":20,"total":95,"pages":5}`.
 - **Risposte di un'API**: `Created('/api/prodotti/9')` (201 con `Location`), `NoContent` (204),
   `Conflict('…')` (409), `Unprocessable('…')` (422), e `Fail(Stato, 'motivo')` per ogni altro errore.
 - **Errori in JSON**: chi parla JSON (`Accept: application/json`; oppure, se `Accept` non nomina né JSON né
@@ -713,7 +736,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `@ExceptionHandler` nel controller, `@ControllerAdvice` | `OnError` del controller; per tutto il sito `TPspErrorHandler` con `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: le pagine d'errore di `web.xml`, `<error-page>`) |
 | `@Valid`, `BindingResult`, `<form:errors>` | `TPspForm`: `Bind`, i controlli, `Valid`, `CopyTo`; nella vista `Modulo.Error('campo')` |
 | `RedirectAttributes.addFlashAttribute` | `Flash('avviso', …)` prima di `Redirect`; poi `FlashValue` o, nella pagina, `Flash('avviso')` |
-| `@ResponseBody` con Jackson | `Json(PspJsonOf(Oggetto))` |
+| `@ResponseBody` con Jackson | `Json(PspJsonOf(Oggetto))`, con oggetti e liste dentro; `PspJsonPage` per la pagina di un elenco (il `Page` di Spring Data) |
 | `@ExceptionHandler`, `@ControllerAdvice` | `OnError` nella classe base dei controller |
 | `HandlerInterceptor` con `addPathPatterns("/admin/**")` | `PspBeans().AddInterceptorFor('/admin', …)` |
 | `PasswordEncoder`, `changeSessionId()` di Spring Security | `PspPasswordHash` / `PspPasswordCheck`, `RenewSession` |

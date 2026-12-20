@@ -267,9 +267,33 @@ address: it is `@GetMapping` / `@PostMapping` on a method, written in a table in
 - **JSON body** (`Content-Type: application/json`, with `POST`, `PUT`, `PATCH`, `DELETE`): the fields of the
   object arrive where those of a form arrive, so in the arguments of the action and in the properties of a
   `TPspRequestData` argument, with the same rules (types, dates, 400 if a value does not have the right
-  shape). `null` is a missing field; a list or an object inside arrive as compact JSON text; a body that is
+  shape). `null` is a missing field; a list or an object inside fill a property of the same name (below),
+  and reach a text argument as compact JSON text; a body that is
   not a valid JSON object gets 400 before the action. `RequestBody` gives the body as it arrived. It is
   Spring's `@RequestBody`.
+- **Objects inside objects, and lists** (as Jackson does): a published property of a `TPspRequestData` class
+  can be another `TPspRequestData` class or a `TList<TClasse>` of one of them, and the nested JSON fills
+  them, at every level with the usual rules:
+
+      TRigaDati = class(TPspRequestData) … property Prodotto: Int …; property Quanti: Int …; end;
+      TOrdineDati = class(TPspRequestData)
+      published
+        property Cliente: string read FCliente write FCliente;
+        property Indirizzo: TIndirizzoDati read FIndirizzo write FIndirizzo;
+        property Righe: TList<TRigaDati> read FRighe write FRighe;
+      end;
+
+      procedure Ordina(Dati: TOrdineDati);     { "cliente": "Ada", "indirizzo": (…), "righe": [(…), (…)] }
+
+  A wrong value gives 400 with the path of the field ("`Righe[2].Quanti` is not an integer"). What is
+  missing or `null` stays as it was (`nil`: the action checks); the list is created at the first element.
+  Limits: 8 levels, 1000 elements per list, only lists of objects (not of texts or numbers). The generator
+  refuses a nested class that does not derive from `TPspRequestData`. Pages do not see these properties:
+  for them the method remains.
+- **On the way out**: `PspJsonOf` also writes object properties (`null` if empty) and lists, for every
+  `TPspBean` class; `Lista.AddBean(Oggetto)` on a `TPspJsonArray` builds a list, and
+  `Json(PspJsonPage(Lista, Pagina, PerPagina, Totale))` gives one page of a list always in the same shape:
+  `{"items":[…],"page":2,"pageSize":20,"total":95,"pages":5}`.
 - **Answers of an API**: `Created('/api/prodotti/9')` (201 with `Location`), `NoContent` (204),
   `Conflict('…')` (409), `Unprocessable('…')` (422), and `Fail(Status, 'reason')` for any other error.
 - **Errors in JSON**: whoever speaks JSON (`Accept: application/json`; or, if `Accept` names neither JSON nor
@@ -713,7 +737,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `@ExceptionHandler` in the controller, `@ControllerAdvice` | `OnError` of the controller; for the whole site `TPspErrorHandler` with `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: the error pages of `web.xml`, `<error-page>`) |
 | `@Valid`, `BindingResult`, `<form:errors>` | `TPspForm`: `Bind`, the checks, `Valid`, `CopyTo`; in the view `Modulo.Error('campo')` |
 | `RedirectAttributes.addFlashAttribute` | `Flash('avviso', …)` before `Redirect`; then `FlashValue` or, in the page, `Flash('avviso')` |
-| `@ResponseBody` with Jackson | `Json(PspJsonOf(Oggetto))` |
+| `@ResponseBody` with Jackson | `Json(PspJsonOf(Oggetto))`, with objects and lists inside; `PspJsonPage` for one page of a list (Spring Data's `Page`) |
 | `@ExceptionHandler`, `@ControllerAdvice` | `OnError` in the base class of the controllers |
 | `HandlerInterceptor` with `addPathPatterns("/admin/**")` | `PspBeans().AddInterceptorFor('/admin', …)` |
 | Spring Security's `PasswordEncoder`, `changeSessionId()` | `PspPasswordHash` / `PspPasswordCheck`, `RenewSession` |

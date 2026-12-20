@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — REST, tappe R3 e R1bis: oggetti e liste, in entrata e in uscita
+
+L'utente ha scelto di fare insieme l'uscita (R3) e il riempimento annidato in entrata (R1bis): usano la stessa
+descrizione delle classi.
+
+- **Generatore**: una proprietà published può essere un'altra classe del sito o `TList<TClasse>` (prima:
+  «una proprietà non può essere un oggetto», e nessun tipo generico). Per le classi che ne hanno scrive sei
+  funzioni in più (`Nested`, `Child`, `SetChild`, `ItemCount`, `Item`, `AddItem`); le altre classi generate
+  non cambiano di una riga. Le pagine non vedono queste proprietà.
+- **In entrata**: `PspActionObject` riempie anche oggetti e liste dal JSON annidato, a ogni livello con i
+  controlli degli argomenti (ora anche su un testo qualunque: `PspArgumentInteger` e gli altri). Gli errori
+  nominano il percorso: «`Righe[2].Quanti` non è un numero intero». Solo classi `TPspRequestData`, a ogni
+  livello: lo controlla il generatore e di nuovo il motore. Tetti: 8 livelli, 1000 elementi.
+- **In uscita**: `PspJsonOf` scende negli oggetti e nelle liste (16 livelli, poi errore: un ciclo);
+  `TPspJsonArray.AddBean`, `TPspJsonObject.AddBean`; `PspJsonPage` per la pagina di un elenco.
+- **Non fatto**: liste di testi o numeri.
+- **Verifiche**: 207 test; `prova.sh` 104; `confronta.sh`; bottega 192.
+
 ## 2026-12-20 — REST, tappa R2: risposte ed errori in JSON
 
 - **Dal controller**: `Created(indirizzo)` (201 con `Location`), `NoContent` (204), `Conflict` (409),

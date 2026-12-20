@@ -56,6 +56,7 @@ type
     procedure TheSiteFileFillsControllers;
     procedure JsonBodiesFillActions;
     procedure ApiAnswersAndProblems;
+    procedure NestedJsonInAndOut;
     procedure TheSiteFileIsChecked;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
@@ -107,6 +108,28 @@ begin
 end;
 
 { Come fa il server: il controller dell'indirizzo, i suoi parametri fra quelli della richiesta. }
+{ Un ordine col suo indirizzo e le sue righe: il corpo JSON riempie gli oggetti annidati e le
+  liste, PspJsonOf li riscrive; gli errori nominano il campo col suo percorso. }
+procedure TControllerTests.NestedJsonInAndOut;
+var
+  Token: string;
+begin
+  FAccept := '';
+  Token := Get('/ctl/token', '');
+  AssertEquals('{"Cliente":"Ada","Indirizzo":{"Citta":"Pisa","Via":"Via Roma 1"},"Righe":[{"Prodotto":3,"Quanti":2},{"Prodotto":7,"Quanti":0}],"Archiviate":[]}', Ask('POST', '/ordina', '', '{"cliente": "Ada", "indirizzo": {"via": "Via Roma 1", "CITTA": "Pisa", "altro": 5}, '
+    + '"righe": [{"prodotto": 3, "quanti": 2}, {"prodotto": "7"}], "archiviate": [{"prodotto": 1}], "token": "' + Token + '"}'));
+  { ciò che manca resta com'era: nessun indirizzo, nessuna riga }
+  AssertEquals('{"Cliente":"Eva","Indirizzo":null,"Righe":[],"Archiviate":[]}', Ask('POST', '/ordina', '', '{"cliente": "Eva", "indirizzo": null, "righe": [], "token": "' + Token + '"}'));
+  { gli errori: il percorso del campo, e la forma sbagliata }
+  AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Righe[2].Quanti» non è un numero intero."}', Ask('POST', '/ordina', '', '{"righe": [{"prodotto": 3}, {"quanti": "due"}], "token": "' + Token + '"}'));
+  AssertEquals(400, FResponse.StatusCode);
+  AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Righe» non è una lista."}', Ask('POST', '/ordina', '', '{"righe": {"prodotto": 3}, "token": "' + Token + '"}'));
+  AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Righe[1]» non è un oggetto."}', Ask('POST', '/ordina', '', '{"righe": [3], "token": "' + Token + '"}'));
+  AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Indirizzo» non è un oggetto."}', Ask('POST', '/ordina', '', '{"indirizzo": "Via Roma", "token": "' + Token + '"}'));
+  { una pagina di un elenco }
+  AssertEquals('{"items":[{"Prodotto":21,"Quanti":1},{"Prodotto":22,"Quanti":2}],"page":2,"pageSize":2,"total":5,"pages":3}', Get('/pagina/2', ''));
+end;
+
 { Le risposte di un'API (201 con Location, 204, 409, 422) e gli errori: un «problema» JSON a chi
   parla JSON, la riga di testo di sempre agli altri. }
 procedure TControllerTests.ApiAnswersAndProblems;

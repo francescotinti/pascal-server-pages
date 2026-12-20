@@ -157,8 +157,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - 🔶 **REST** (piano approvato il 2026-12-20, una tappa alla volta). ✅ R1: il corpo JSON di una richiesta
   riempie gli argomenti delle azioni e gli oggetti `TPspRequestData`, e le pagine lo leggono con
   `Request.Form`. ✅ R2: risposte (`Created`, `NoContent`, `Conflict`, `Unprocessable`, `Fail`) ed errori in JSON
-  (`application/problem+json`) a chi parla JSON. ⬜ R3: liste e oggetti annidati in
-  uscita, paginazione. ⬜ R4: controller «API» dichiarati nel file del sito (senza cookie né token dei moduli,
+  (`application/problem+json`) a chi parla JSON. ✅ R3 con R1bis: proprietà che sono oggetti e liste di oggetti
+  (`TList<TClasse>`), riempite dal JSON annidato e scritte da `PspJsonOf`; `PspJsonPage` per le pagine di un elenco. ⬜ R4: controller «API» dichiarati nel file del sito (senza cookie né token dei moduli,
   chiave o `Bearer` controllati da un intercettore; solo il meccanismo), CORS. ⬜ R5: `/api/prodotti` nella
   bottega. Dopo: OpenAPI dal generatore, `Accept`, versioni.
 - ⬜ **Migrazioni dello schema** (dopo REST): file SQL numerati, tabella di ciò che è applicato, all'avvio con

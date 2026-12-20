@@ -354,14 +354,17 @@ begin
     Generated(Start + '    procedure Va(Numero: Int); overload;' + #10 + '    procedure Va(Testo: string); overload;' + #10 + Finish));
   AssertEquals('sito.pas: TUno.Va: il parametro «Numero» ha un valore predefinito: non è ammesso',
     Generated(Start + '    procedure Va(Numero: Int = 3);' + #10 + Finish));
-  AssertEquals('sito.pas: TUno.Va: il tipo «TList…» non è ammesso (niente array né tipi generici)',
+  AssertEquals('sito.pas: TUno.Va: il tipo «TList<String>» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, classi del sito)',
     Generated(Start + '    function Va: TList<String>;' + #10 + Finish));
   AssertEquals('sito.pas: TUno.Voce: le proprietà con indice non sono ammesse: usa un metodo',
     Generated(Start + '    property Voce[Numero: Int]: string read GetVoce;' + #10 + Finish));
   AssertEquals('sito.pas: TUno.Solo: una proprietà per le pagine deve avere «read»',
     Generated(Start + '    property Solo: string write FSolo;' + #10 + Finish));
-  AssertEquals('sito.pas: TUno.Altro: una proprietà non può essere un oggetto: usa un metodo',
-    Generated(Start + '    property Altro: TUno read FAltro;' + #10 + Finish));
+  { una proprietà può essere un altro oggetto del sito o una lista di oggetti; non una lista d'altro }
+  AssertEquals('sito.pas: TUno.Altri: una lista può contenere solo oggetti di una classe del sito (TList<TClasse>)',
+    Generated(Start + '    property Altri: TList<String> read FAltri;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Mappa: il tipo «TDictionary…» non è ammesso (niente array né tipi generici, tranne TList<TClasse> per una proprietà)',
+    Generated(Start + '    property Mappa: TDictionary<String, String> read FMappa;' + #10 + Finish));
   AssertEquals('sito.pas: TUno: il campo «FNome» è nella sezione published: per le pagine serve una proprietà',
     Generated(Start + '    FNome: string;' + #10 + Finish));
   AssertEquals('sito.pas: TUno: la classe non è chiusa da «end»',
