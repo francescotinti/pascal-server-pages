@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild and basedb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (220 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (221 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -567,6 +567,13 @@ description, `.sql`; the number counts, not the alphabetical order; other files 
 - **`-- run-if-zero: QUERY`** in the comments at the top of the file: the statements run only if the query
   (one row, one number) gives 0; in both cases the file counts as applied. It is for a database born before
   the migrations: "add the column only if it is not there".
+- **Migrations in Pascal, compiled**: for what SQL alone cannot do, the site's program registers a step
+  before `PspRunHttpServer`: `PspAddMigrationStep('bottega', 9, '009 name', TMyStep.Create())`, where
+  `TMyStep` derives from `TPspMigrationStep` and overrides `Run(Connection: TDbConnection)`
+  (`basedb.connection`). It shares the numbering of the files (a number belongs to a file or to a step, not
+  both) and runs inside the transaction of the migration: it neither commits nor rolls back, and fails by
+  raising an exception. It has no fingerprint: the table says `codice`, and changing it after it was applied
+  does not run it again.
 - **`--migrate-status`** lists for each database the files with their state (`applicata` with the time,
   `da applicare`, `applicata, ma il file è cambiato`, `applicata, il file non c'è più`, `fuori ordine`:
   applied, to apply, applied but the file changed, applied and the file is gone, out of order) and touches nothing.

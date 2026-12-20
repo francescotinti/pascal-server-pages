@@ -36,6 +36,19 @@ decidere: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in d
 `pspnumber` e `basedb.values`); se `pspdao` entra nella libreria. Con la stessa strada si può pubblicare il
 motore (`psp`) come libreria: oggi si installa in locale con `./build.sh install -m psp`.
 
+**In corso: migrazioni in Pascal e libreria `migrationsdb`** (piano approvato dall'utente il 2026-12-20, con
+l'OK a creare il repository pubblico `francescotinti/migrationsdb`, MIT, come `basedb`; una tappa, il suo
+commit, la CI verde, poi la successiva):
+
+- P1 **fatta**: passi compilati (`TPspMigrationStep`, `PspAddMigrationStep`), nella numerazione dei file.
+- P2: file `.psp` nella cartella delle migrazioni, eseguiti dall'interprete sulla connessione e nella
+  transazione della migrazione (niente `BeginTransaction`/`Commit`/`Rollback` lì dentro); nella bottega i
+  dati dimostrativi e gli slug diventano migrazioni, a `global.psp` resta il riporto delle date.
+- L1: la libreria `migrationsdb` (progetto PasBuild a sé, in inglese, sopra `basedb`): taglio dell'SQL,
+  piano, applicazione, stato, passi SQL e in codice; nome della tabella come parametro; test sui tre server.
+- L2: il motore la usa (commit in `toolchain.version`, `toolchain.sh`), `pspmigrate.pas` si riduce a
+  opzioni, file del sito e passi `.psp`; i messaggi inglesi tradotti in `PspDbText`.
+
 **REST (R1–R5) e migrazioni (M1, M2) sono finiti**: il prossimo lavoro del piano è l'autenticazione nel motore (con l'emissione dei token), da disegnare con l'utente (piano approvato dall'utente il 2026-12-20; una tappa, il suo commit, la
 CI verde, poi la successiva):
 

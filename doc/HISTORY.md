@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Migrazioni in Pascal, tappa P1: i passi compilati
+
+L'utente ha incollato il testo della pagina di openutils-dbmigration (nulla di ciò che promette mancava) e
+ha approvato un piano in quattro tappe: migrazioni in Pascal in due forme (P1 compilate, P2 file `.psp`),
+poi la libreria a parte `migrationsdb` (L1) e il motore che la usa (L2).
+
+- **P1**: `TPspMigrationStep` con `Run(Connection)`, registrato dal programma con
+  `PspAddMigrationStep(base, numero, nome, passo)`. È l'equivalente dei task Java di quella libreria, ed è
+  il meccanismo che la libreria avrà di suo (non può contenere l'interprete).
+- I passi stanno nella numerazione dei file e nella stessa transazione col loro segno; senza impronta
+  (`codice` nella tabella).
+- **Un messaggio che avrebbe mentito**, trovato dal test: un passo che conferma da sé la transazione e poi
+  viene rifiutato lasciava scritto «non è rimasto nulla», mentre la sua riga c'era. Ora in quel caso il
+  messaggio dice che ciò che aveva scritto può essere rimasto. Il testo è diventato «di questa migrazione»
+  (non più «di questo file»).
+- **Verifiche**: 221 test; `prova.sh` 108; `confronta.sh`; bottega 202.
+
 ## 2026-12-20 — Migrazioni, tappa M2: bottega e scheletro
 
 I due siti con oggetti propri non creano più le tabelle in `global.psp`: lo schema è nei file SQL.

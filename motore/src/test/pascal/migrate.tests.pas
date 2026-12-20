@@ -10,6 +10,15 @@ uses
   pspmigrate;
 
 type
+  { Un passo compilato di prova: aggiunge una riga, oppure fallisce dopo averla aggiunta, oppure
+    chiude la transazione che non è sua. }
+  TPassoDiProva = class(TPspMigrationStep)
+  public
+    Nome: string;
+    Fallisce, Conferma: Boolean;
+    procedure Run(Connection: TDbConnection); override;
+  end;
+
   TMigrateTests = class(TTestCase)
   private
     FFolder, FBase: string;
@@ -34,13 +43,28 @@ type
     procedure ConditionSkipsButRecords;
     procedure StatusDoesNotTouchTheBase;
     procedure BadFolders;
+    procedure CompiledSteps;
     procedure Servers;
   end;
 
 implementation
 
+procedure TPassoDiProva.Run(Connection: TDbConnection);
+var
+  Statement: TDbStatement;
+begin
+  Statement := Connection.Prepare('insert into cose (nome) values (:nome)');
+  Statement.BindText('nome', UpperCase(Nome));
+  Statement.Execute();
+  if Conferma then
+    Connection.Commit();
+  if Fallisce then
+    raise Exception.Create('il passo non ce la fa');
+end;
+
 procedure TMigrateTests.SetUp;
 begin
+  PspClearMigrationSteps();
   FFolder := ExcludeTrailingPathDelimiter(GetTempDir()) + '/pspmigrate-' + IntToStr(GetProcessID());
   ForceDirectories(FFolder + '/sql');
   FBase := FFolder + '/prova.sqlite';
@@ -48,6 +72,7 @@ end;
 
 procedure TMigrateTests.TearDown;
 begin
+  PspClearMigrationSteps();
   DeleteTree(FFolder);
 end;
 
@@ -213,7 +238,7 @@ begin
   WriteSql('1_tabella.sql', 'create table cose (id integer primary key, nome text not null);');
   WriteSql('2_rotta.sql', 'create table altre (id integer primary key);' + #10 + 'insert into cose (nome) values (''resta?'');' + #10
     + #10 + 'insert into non_esiste (x) values (1);' + #10 + 'create table mai (id integer);');
-  AssertEquals('migrazione 2_rotta.sql (base prova), riga 4: no such table: non_esiste (di questo file non è rimasto nulla)', Failure());
+  AssertEquals('migrazione 2_rotta.sql (base prova), riga 4: no such table: non_esiste (di questa migrazione non è rimasto nulla)', Failure());
   { la prima è rimasta, della seconda nulla: né la tabella, né la riga, né il segno }
   AssertEquals(0, Count('select count(*) from cose'));
   AssertEquals(0, Count('select count(*) from sqlite_master where name in (''altre'', ''mai'')'));
@@ -267,7 +292,7 @@ begin
   AssertEquals(3, Count('select count(*) from psp_migrations'));
   { una domanda sbagliata è un errore del file }
   WriteSql('4_rotta.sql', '-- run-if-zero: select count(*) from non_esiste' + #10 + 'select 1;');
-  AssertEquals('migrazione 4_rotta.sql (base prova), run-if-zero:: no such table: non_esiste (di questo file non è rimasto nulla)', Failure());
+  AssertEquals('migrazione 4_rotta.sql (base prova), run-if-zero:: no such table: non_esiste (di questa migrazione non è rimasto nulla)', Failure());
 end;
 
 procedure TMigrateTests.StatusDoesNotTouchTheBase;
@@ -286,6 +311,62 @@ begin
   WriteSql('tabelle.sql', 'select 1;');
   AssertEquals('migrazioni di prova: tabelle.sql: il nome di una migrazione comincia col suo numero (001_descrizione.sql)', Failure());
   AssertEquals(0, Count('select count(*) from sqlite_master'));
+end;
+
+{ I passi compilati stanno nella numerazione dei file: uno in mezzo a due file, uno che fallisce. }
+procedure TMigrateTests.CompiledSteps;
+var
+  Buono, Rotto, Chiude: TPassoDiProva;
+  Log: TList<String>;
+  Message: string;
+begin
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key, nome text not null);');
+  WriteSql('3_riga.sql', 'insert into cose (nome) values (''dopo il passo'');');
+  Buono := TPassoDiProva.Create();
+  Buono.Nome := 'dal codice';
+  PspAddMigrationStep('Prova', 2, '002 maiuscole', Buono);
+  { un passo di un'altra base non c'entra }
+  PspAddMigrationStep('altra', 2, 'di un altra base', TPassoDiProva.Create());
+  Log := TList<String>.Create();
+  AssertEquals(3, ApplyAll(Log));
+  AssertEquals('prova: 002 maiuscole applicata', Log[1]);
+  AssertEquals(1, Count('select count(*) from cose where id = 1 and nome = ''DAL CODICE'''));
+  AssertEquals(1, Count('select count(*) from psp_migrations where version = 2 and name = ''002 maiuscole'' and checksum = ''codice'''));
+  AssertEquals('1_tabella.sql=applicata;002 maiuscole=applicata;3_riga.sql=applicata;', States());
+  AssertEquals(0, ApplyAll(Log));
+  { un passo che fallisce dopo aver scritto: della sua riga non resta nulla, e il segno non c'è }
+  Rotto := TPassoDiProva.Create();
+  Rotto.Nome := 'resta?';
+  Rotto.Fallisce := True;
+  PspAddMigrationStep('prova', 4, '004 rotto', Rotto);
+  AssertEquals('migrazione 004 rotto (base prova), nel codice: il passo non ce la fa (di questa migrazione non è rimasto nulla)', Failure());
+  AssertEquals(2, Count('select count(*) from cose'));
+  AssertEquals('1_tabella.sql=applicata;002 maiuscole=applicata;3_riga.sql=applicata;004 rotto=da applicare;', States());
+  { corretto, riparte da lì }
+  Rotto.Fallisce := False;
+  AssertEquals('', Failure());
+  AssertEquals(1, Count('select count(*) from cose where nome = ''RESTA?'''));
+  { la transazione non è del passo }
+  Chiude := TPassoDiProva.Create();
+  Chiude.Nome := 'chiude';
+  Chiude.Conferma := True;
+  PspAddMigrationStep('prova', 5, '005 chiude', Chiude);
+  AssertEquals('migrazione 005 chiude (base prova), nel codice: il passo ha chiuso la transazione: Commit e Rollback non sono suoi '
+    + '(ciò che aveva già scritto può essere rimasto)', Failure());
+  AssertEquals(1, Count('select count(*) from cose where nome = ''CHIUDE'''));
+  AssertEquals(0, Count('select count(*) from psp_migrations where version = 5'));
+  { numeri: uno per passo, e non quello di un file }
+  Message := '';
+  try
+    PspAddMigrationStep('PROVA', 2, 'doppio', TPassoDiProva.Create());
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('PspAddMigrationStep: la base PROVA ha già un passo col numero 2: 002 maiuscole', Message);
+  PspClearMigrationSteps();
+  PspAddMigrationStep('prova', 3, 'come il file', TPassoDiProva.Create());
+  AssertEquals('migrazioni di prova: il numero 3 è sia del file 3_riga.sql sia del passo compilato come il file', Failure());
 end;
 
 { Le stesse cose contro un server: la tabella dei segni e quelle di prova si tolgono prima e dopo. }

@@ -3,6 +3,9 @@
   quelli che la base non ha ancora, in ordine, ognuno nella sua transazione, e lo scrive nella
   tabella psp_migrations: la base sa da sé a che punto è.
 
+  Accanto ai file SQL ci sono le migrazioni in Pascal: i passi compilati nel programma del sito
+  (TPspMigrationStep, qui) e i file .psp eseguiti dall'interprete (pspengine).
+
   Le idee vengono da openutils-dbmigration (script numerati applicati all'avvio, un interruttore
   per spegnerli, l'istruzione eseguita solo se una domanda dà zero); in più qui un errore ferma
   l'avvio invece di segnare la versione come fatta, e un file già applicato non si può cambiare.
@@ -30,11 +33,25 @@ const
 type
   TPspMigrationState = (pmsPending, pmsApplied, pmsChanged, pmsNoFile, pmsOutOfOrder);
 
+  { Una migrazione scritta in Pascal e compilata nel programma del sito, per ciò che l'SQL da solo
+    non sa fare (ricavare un valore con una funzione, leggere un file). Il programma la registra
+    con PspAddMigrationStep prima di avviare il server; sta nella stessa numerazione dei file.
+    Run lavora sulla connessione che riceve, dentro la transazione della migrazione: non la
+    conferma e non la annulla; per fallire solleva un'eccezione, e di ciò che ha fatto non resta
+    nulla. }
+  TPspMigrationStep = class
+  public
+    procedure Run(Connection: TDbConnection); virtual;
+  end;
+
   TPspMigration = class
   public
     Version: Int;
+    { il nome del file, o quello dato al passo compilato }
     FileName, Checksum, AppliedAt: string;
     State: TPspMigrationState;
+    { nil per un file }
+    Step: TPspMigrationStep;
   end;
 
   { Le istruzioni di un file, ognuna con la riga dove comincia (per i messaggi d'errore). }
@@ -66,6 +83,13 @@ type
     procedure Close;
   end;
 
+{ Registra un passo compilato fra le migrazioni della base Db, col suo numero e un nome che lo
+  descrive (finisce nella tabella e nei messaggi). Un passo non ha impronta: se il suo codice
+  cambia dopo l'applicazione nessuno se ne accorge, e non viene rieseguito. }
+procedure PspAddMigrationStep(const Db: string; Version: Int; const Name: string; Step: TPspMigrationStep);
+{ Toglie tutti i passi registrati (per i test). }
+procedure PspClearMigrationSteps;
+
 { Divide un file SQL nelle sue istruzioni: il punto e virgola dentro un testo fra apici, un
   commento, un blocco $$…$$ di PostgreSQL o il corpo BEGIN…END di un trigger non divide. }
 function PspSplitSql(const Sql: string): TPspSqlScript;
@@ -81,6 +105,56 @@ function PspMigrationProblem(Plan: TList<TPspMigration>; const BaseName: string)
 function PspMigrationsPending(Plan: TList<TPspMigration>): Int;
 
 implementation
+
+const
+  { al posto dell'impronta, per un passo compilato }
+  CodeChecksum = 'codice';
+
+var
+  GStepDbs, GStepNames: TList<String>;
+  GStepVersions: TList<Int>;
+  GSteps: TList<TPspMigrationStep>;
+
+procedure TPspMigrationStep.Run(Connection: TDbConnection);
+begin
+  raise Exception.Create('il passo non ridefinisce Run');
+end;
+
+procedure NeedStepLists;
+begin
+  if GSteps <> nil then
+    Exit;
+  GStepDbs := TList<String>.Create();
+  GStepNames := TList<String>.Create();
+  GStepVersions := TList<Int>.Create();
+  GSteps := TList<TPspMigrationStep>.Create();
+end;
+
+procedure PspAddMigrationStep(const Db: string; Version: Int; const Name: string; Step: TPspMigrationStep);
+var
+  Index: Int;
+begin
+  NeedStepLists();
+  if (Db = '') or (Name = '') or (Length(Name) > PspMaxMigrationName) or (Step = nil) then
+    raise Exception.Create('PspAddMigrationStep: servono la base di dati, un nome (al più ' + IntToStr(PspMaxMigrationName)
+      + ' caratteri) e il passo');
+  if (Version < 1) or (Version > 999999999) then
+    raise Exception.Create('PspAddMigrationStep: il numero va da 1 a 999999999, non ' + IntToStr(Version));
+  for Index := 0 to GSteps.Count - 1 do
+    if (GStepVersions[Index] = Version) and (LowerCase(GStepDbs[Index]) = LowerCase(Db)) then
+      raise Exception.Create('PspAddMigrationStep: la base ' + Db + ' ha già un passo col numero ' + IntToStr(Version) + ': '
+        + GStepNames[Index]);
+  GStepDbs.Add(Db);
+  GStepNames.Add(Name);
+  GStepVersions.Add(Version);
+  GSteps.Add(Step);
+end;
+
+procedure PspClearMigrationSteps;
+begin
+  GSteps := nil;
+  NeedStepLists();
+end;
 
 constructor TPspSqlScript.Create;
 begin
@@ -439,6 +513,24 @@ begin
           + Found[Other].FileName + ' e ' + Name);
     Found.Add(Migration);
   end;
+  { i passi compilati di questa base, nella stessa numerazione }
+  NeedStepLists();
+  for Index := 0 to GSteps.Count - 1 do
+  begin
+    if LowerCase(GStepDbs[Index]) <> LowerCase(FBase) then
+      Continue;
+    for Other := 0 to Found.Count - 1 do
+      if Found[Other].Version = GStepVersions[Index] then
+        raise Exception.Create('migrazioni di ' + FBase + ': il numero ' + IntToStr(GStepVersions[Index]) + ' è sia del file '
+          + Found[Other].FileName + ' sia del passo compilato ' + GStepNames[Index]);
+    Migration := TPspMigration.Create();
+    Migration.Version := GStepVersions[Index];
+    Migration.FileName := GStepNames[Index];
+    Migration.Checksum := CodeChecksum;
+    Migration.Step := GSteps[Index];
+    Migration.State := pmsPending;
+    Found.Add(Migration);
+  end;
   { in ordine di numero, non di nome: 2_x.sql viene prima di 10_y.sql }
   Result := TList<TPspMigration>.Create();
   while Result.Count < Found.Count do
@@ -488,7 +580,8 @@ begin
         begin
           Found := True;
           Result[Index].AppliedAt := Statement.AsText(3);
-          if Result[Index].Checksum = Statement.AsText(2) then
+          { un passo compilato non ha impronta da confrontare }
+          if (Result[Index].Step <> nil) or (Result[Index].Checksum = Statement.AsText(2)) then
             Result[Index].State := pmsApplied
           else
             Result[Index].State := pmsChanged;
@@ -546,15 +639,21 @@ var
   Script: TPspSqlScript;
   Statement: TDbStatement;
   Index: Int;
-  Skipped, Undone: Boolean;
+  Skipped, Undone, ClosedByStep: Boolean;
 begin
-  Sql := PspReadFile(FFolder + '/' + Migration.FileName);
-  { il file è lo stesso di cui Plan ha preso l'impronta? }
-  if ChecksumOf(Sql) <> Migration.Checksum then
-    raise Exception.Create('migrazione ' + Migration.FileName + ' (base ' + FBase + '): il file è cambiato mentre lo si applicava');
-  Condition := PspMigrationConditionOf(Sql);
-  Script := PspSplitSql(Sql);
+  Condition := '';
+  Script := nil;
+  if Migration.Step = nil then
+  begin
+    Sql := PspReadFile(FFolder + '/' + Migration.FileName);
+    { il file è lo stesso di cui Plan ha preso l'impronta? }
+    if ChecksumOf(Sql) <> Migration.Checksum then
+      raise Exception.Create('migrazione ' + Migration.FileName + ' (base ' + FBase + '): il file è cambiato mentre lo si applicava');
+    Condition := PspMigrationConditionOf(Sql);
+    Script := PspSplitSql(Sql);
+  end;
   Skipped := False;
+  ClosedByStep := False;
   Where := '';
   try
     FConn.BeginTransaction();
@@ -563,7 +662,18 @@ begin
       Where := ', ' + PspMigrationCondition;
       Skipped := not ConditionHolds(Condition);
     end;
-    if not Skipped then
+    if Migration.Step <> nil then
+    begin
+      Where := ', nel codice';
+      Migration.Step.Run(FConn);
+      { la transazione è della migrazione: il passo non la chiude }
+      if not FConn.InTransaction then
+      begin
+        ClosedByStep := True;
+        raise Exception.Create('il passo ha chiuso la transazione: Commit e Rollback non sono suoi');
+      end;
+    end
+    else if not Skipped then
       for Index := 0 to Script.Statements.Count - 1 do
       begin
         Where := ', riga ' + IntToStr(Script.Lines[Index]);
@@ -591,8 +701,11 @@ begin
           Undone := False;
       end;
       { MySQL conferma da sé ogni CREATE e ALTER: lì ciò che è già stato eseguito resta }
-      if Undone and (FConn.Kind <> dkMysql) then
-        Problem := Problem + ' (di questo file non è rimasto nulla)'
+      { se la transazione l'ha chiusa il passo, non si sa che cosa è rimasto: non lo si promette }
+      if ClosedByStep then
+        Problem := Problem + ' (ciò che aveva già scritto può essere rimasto)'
+      else if Undone and (FConn.Kind <> dkMysql) then
+        Problem := Problem + ' (di questa migrazione non è rimasto nulla)'
       else if FConn.Kind = dkMysql then
         Problem := Problem + ' (su MySQL le istruzioni che cambiano lo schema, se già eseguite, restano)';
       raise Exception.Create('migrazione ' + Migration.FileName + ' (base ' + FBase + ')' + Where + ': ' + Problem);

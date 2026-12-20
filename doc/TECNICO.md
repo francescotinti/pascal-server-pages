@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild e basedb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (220 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (221 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -561,6 +561,13 @@ descrizione, `.sql`; conta il numero, non l'ordine alfabetico; gli altri file de
 - **`-- run-if-zero: DOMANDA`** nei commenti in testa al file: le istruzioni si eseguono solo se la domanda
   (una riga, un numero) dà 0; in tutti e due i casi il file risulta applicato. Serve per una base nata prima
   delle migrazioni: «aggiungi la colonna solo se non c'è».
+- **Migrazioni in Pascal, compilate**: per ciò che l'SQL da solo non sa fare, il programma del sito registra
+  un passo prima di `PspRunHttpServer`: `PspAddMigrationStep('bottega', 9, '009 nome', TMioPasso.Create())`,
+  dove `TMioPasso` deriva da `TPspMigrationStep` e ridefinisce `Run(Connection: TDbConnection)`
+  (`basedb.connection`). Sta nella stessa numerazione dei file (un numero è di un file o di un passo, non di
+  tutti e due) e gira nella transazione della migrazione: non la conferma e non la annulla, per fallire
+  solleva un'eccezione. Non ha impronta: nella tabella risulta `codice`, e cambiarlo dopo l'applicazione
+  non lo fa rieseguire.
 - **`--migrate-status`** elenca per ogni base i file con il loro stato (`applicata` con l'ora, `da applicare`,
   `applicata, ma il file è cambiato`, `applicata, il file non c'è più`, `fuori ordine`) e non tocca nulla.
 - **Due programmi che partono insieme sulla stessa base**: il secondo che prova a registrare lo stesso file
