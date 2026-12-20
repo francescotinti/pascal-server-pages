@@ -23,6 +23,8 @@ type
     FUpload: TPspUpload;
     { l'intestazione Accept delle richieste che seguono, se non è vuota }
     FAccept: string;
+    { il token dell'intestazione Authorization delle richieste che seguono, se non è vuoto }
+    FBearer: string;
     { un registro a parte, per provare ciò che si rifiuta registrando }
     FRegistry: TPspBeanRegistry;
     procedure Save(const FileName, Text: string);
@@ -57,6 +59,7 @@ type
     procedure JsonBodiesFillActions;
     procedure ApiAnswersAndProblems;
     procedure NestedJsonInAndOut;
+    procedure ApiAddressesAndCors;
     procedure TheSiteFileIsChecked;
     procedure FlashAndSession;
     procedure ToolsOfTheController;
@@ -108,6 +111,53 @@ begin
 end;
 
 { Come fa il server: il controller dell'indirizzo, i suoi parametri fra quelli della richiesta. }
+{ Un indirizzo dichiarato API nel file del sito: niente token dei moduli, il token Bearer lo
+  controlla l'intercettore del sito, gli errori sono sempre JSON, un corpo da modulo è rifiutato.
+  E le regole CORS dello stesso file. }
+procedure TControllerTests.ApiAddressesAndCors;
+var
+  Rule: TPspCorsRule;
+begin
+  FAccept := '';
+  FBearer := '';
+  AssertEquals('{"status":401,"title":"Unauthorized","detail":"serve un token"}', Ask('POST', '/api/cose', '', '{"prodotto": 3, "quanti": 2}'));
+  AssertEquals(401, FResponse.StatusCode);
+  AssertEquals('WWW-Authenticate: Bearer', FResponse.HeaderNames[0] + ': ' + FResponse.HeaderValues[0]);
+  FBearer := 'chiave-sbagliata';
+  Ask('GET', '/api/stato', '', '');
+  AssertEquals(401, FResponse.StatusCode);
+  FBearer := 'chiave-di-prova';
+  AssertEquals('{"ok":true}', Get('/api/stato', ''));
+  { senza token dei moduli: basta il Bearer }
+  AssertEquals('{"Prodotto":3,"Quanti":2}', Ask('POST', '/api/cose', '', '{"prodotto": 3, "quanti": 2}'));
+  AssertEquals(201, FResponse.StatusCode);
+  { ciò che un modulo di un altro sito potrebbe inviare: no }
+  AssertEquals('{"status":415,"title":"Unsupported Media Type","detail":"Questo indirizzo accetta JSON (Content-Type: application/json), non i campi di un modulo."}', Ask('POST', '/api/cose', '', 'prodotto=3&quanti=2'));
+  AssertEquals(415, FResponse.StatusCode);
+  { gli errori sono JSON anche per chi chiede altro }
+  FAccept := 'text/html';
+  AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Prodotto» non è un numero intero."}', Ask('POST', '/api/cose', '', '{"prodotto": "tre"}'));
+  FAccept := '';
+  FBearer := '';
+  { CORS: la regola copre /api e ciò che sta sotto, per le origini scritte }
+  Rule := PspBeans().FindCors('/api/cose');
+  AssertTrue(Rule <> nil);
+  AssertTrue(Rule.Allows('https://app.example.it') and Rule.Allows('https://altra.example.it')
+    and not Rule.Allows('https://cattivo.example.it') and not Rule.Allows('https://app.example.it.cattivo.it'));
+  AssertEquals(60, Rule.MaxAge);
+  AssertEquals('GET, POST, PUT, PATCH, DELETE|Authorization, Content-Type', Rule.Methods + '|' + Rule.Headers);
+  AssertTrue((PspBeans().FindCors('/api') = Rule) and (PspBeans().FindCors('/apina') = nil) and (PspBeans().FindCors('/') = nil));
+  { ciò che il file rifiuta }
+  AssertEquals('sito.xml: <controller path="/x" class="TCtlTutto" api="forse">: api è true oppure false, non «forse»', ContextProblem('<controller path="/x" class="TCtlTutto" api="forse"/>'));
+  AssertEquals('sito.xml: <cors path="/api">: manca l''attributo «origin»', ContextProblem('<cors path="/api"/>'));
+  AssertEquals('sito.xml: <cors path="/api" origin="app.example.it">: PspBeans.AddCors: un''origine è «*» oppure schema e nome, senza barra in fondo (https://app.example.it): app.example.it', ContextProblem('<cors path="/api" origin="app.example.it"/>'));
+  AssertEquals('sito.xml: <cors path="/api" origin="https://app.example.it/">: PspBeans.AddCors: un''origine è «*» oppure schema e nome, senza barra in fondo (https://app.example.it): https://app.example.it/', ContextProblem('<cors path="/api" origin="https://app.example.it/"/>'));
+  AssertEquals('sito.xml: <cors path="api" origin="*">: PspBeans.AddCors: l''indirizzo comincia con «/»: api', ContextProblem('<cors path="api" origin="*"/>'));
+  AssertEquals('sito.xml: <cors path="/api" origin="*" max-age="presto">: max-age è un numero di secondi, non «presto»', ContextProblem('<cors path="/api" origin="*" max-age="presto"/>'));
+  AssertEquals('', ContextProblem('<cors path="/" origin="*" methods="GET" headers="X-Chiave" max-age="0"/>'
+    + '<action method="GET" path="/azioni" class="TCtlAzioni" action="Elenco" api="true"/>'));
+end;
+
 { Un ordine col suo indirizzo e le sue righe: il corpo JSON riempie gli oggetti annidati e le
   liste, PspJsonOf li riscrive; gli errori nominano il campo col suo percorso. }
 procedure TControllerTests.NestedJsonInAndOut;
@@ -221,8 +271,12 @@ begin
   Request.Body := Form;
   if FAccept <> '' then
     Request.Headers.Add('accept', FAccept);
+  if FBearer <> '' then
+    Request.Headers.Add('authorization', 'Bearer ' + FBearer);
   if StartsStr('{', Form) then
-    Request.Headers.Add('content-type', 'application/json');
+    Request.Headers.Add('content-type', 'application/json')
+  else if Form <> '' then
+    Request.Headers.Add('content-type', 'application/x-www-form-urlencoded');
   if StartsStr('{', Form) then
     AssertTrue(Problem, PspJsonFields(Form, Request.Form, Problem))
   else
@@ -1006,7 +1060,7 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors)',
     ContextProblem('<fagiolo/>'));
   AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
     ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));

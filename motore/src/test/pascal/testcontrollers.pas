@@ -256,6 +256,18 @@ type
     property Archivio: TArchivioProva read FArchivio write FArchivio;
   end;
 
+  { un'API dichiarata nel file del sito, con la sua guardia: chi chiama porta un token }
+  TCtlApi = class(TPspController)
+  published
+    procedure Crea(Dati: TRigaDiProva);
+    procedure Stato;
+  end;
+
+  TGuardiaApi = class(TPspInterceptor)
+  public
+    function Before(Controller: TPspController): Boolean; override;
+  end;
+
 const
   { il file del sito dei test: lo legge RegisterTestControllers }
   TestContext = '<?xml version="1.0" encoding="UTF-8"?>' + #10
@@ -277,6 +289,10 @@ const
     + '  <bean class="TGuardiaIniettata" autowire="byType"/>' + #10
     + '  <interceptor path="/iniettato" class="TGuardiaIniettata"/>' + #10
     + '  <controller path="/iniettato" class="TCtlIniettato"/>' + #10
+    + '  <interceptor path="/api" class="TGuardiaApi"/>' + #10
+    + '  <action method="POST" path="/api/cose" class="TCtlApi" action="Crea" api="true"/>' + #10
+    + '  <action method="GET" path="/api/stato" class="TCtlApi" action="Stato" api="true"/>' + #10
+    + '  <cors path="/api" origin="https://app.example.it, https://altra.example.it" max-age="60"/>' + #10
     + '</beans>' + #10;
 
 procedure RegisterTestControllers;
@@ -777,6 +793,25 @@ begin
     Attivo := 'si';
   Write(IntToStr(Id) + '|' + Dati.Nome + '|' + IntToStr(Dati.Quanti) + '|' + Attivo + '|'
     + PspFloatText(Dati.Prezzo) + '|' + Dati.Ruolo);
+end;
+
+procedure TCtlApi.Crea(Dati: TRigaDiProva);
+begin
+  Created('/api/cose/' + IntToStr(Dati.Prodotto));
+  Json(PspJsonOf(Dati));
+end;
+
+procedure TCtlApi.Stato;
+begin
+  if IsApi() then
+    Json('{"ok":true}');
+end;
+
+function TGuardiaApi.Before(Controller: TPspController): Boolean;
+begin
+  Result := SecretMatches(BearerToken(), 'chiave-di-prova');
+  if not Result then
+    Unauthorized('serve un token');
 end;
 
 procedure TCtlAzioni.Ordina(Dati: TOrdineDiProva);

@@ -2,4 +2,6 @@
 <!-- Il file del sito più piccolo: una variabile in più per le pagine (prova.sh, opzione --context). -->
 <beans>
   <object name="ModuloDalFile" class="TPspForm"/>
+  <!-- chi può chiamare /api da un browser di un altro sito -->
+  <cors path="/api" origin="https://app.example.it" max-age="60"/>
 </beans>

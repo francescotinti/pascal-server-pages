@@ -158,8 +158,9 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   riempie gli argomenti delle azioni e gli oggetti `TPspRequestData`, e le pagine lo leggono con
   `Request.Form`. ✅ R2: risposte (`Created`, `NoContent`, `Conflict`, `Unprocessable`, `Fail`) ed errori in JSON
   (`application/problem+json`) a chi parla JSON. ✅ R3 con R1bis: proprietà che sono oggetti e liste di oggetti
-  (`TList<TClasse>`), riempite dal JSON annidato e scritte da `PspJsonOf`; `PspJsonPage` per le pagine di un elenco. ⬜ R4: controller «API» dichiarati nel file del sito (senza cookie né token dei moduli,
-  chiave o `Bearer` controllati da un intercettore; solo il meccanismo), CORS. ⬜ R5: `/api/prodotti` nella
+  (`TList<TClasse>`), riempite dal JSON annidato e scritte da `PspJsonOf`; `PspJsonPage` per le pagine di un elenco. ✅ R4: indirizzi `api="true"` nel file del sito (senza token dei moduli, 415 ai corpi da
+  modulo, errori sempre JSON), `BearerToken`, `SecretMatches`, `Unauthorized` per l'intercettore del sito
+  (solo il meccanismo), `<cors>`. ⬜ R5: `/api/prodotti` nella
   bottega. Dopo: OpenAPI dal generatore, `Accept`, versioni.
 - ⬜ **Migrazioni dello schema** (dopo REST): file SQL numerati, tabella di ciò che è applicato, all'avvio con
   un'opzione per spegnerle; spunto da openutils-dbmigrations (`FONTI.md`).

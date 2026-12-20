@@ -88,6 +88,52 @@ begin
   raise Exception.Create(Name + ' è byType oppure no, non «' + Value + '»');
 end;
 
+function IsApi(Element: TXMLElement): Boolean;
+var
+  Value: string;
+begin
+  if not Element.HasAttribute('api') then
+    Exit(False);
+  Value := Element.GetAttribute('api');
+  if Value = 'true' then
+    Exit(True);
+  if Value = 'false' then
+    Exit(False);
+  raise Exception.Create('api è true oppure false, non «' + Value + '»');
+end;
+
+{ <cors path="/api" origin="https://app.example.it" [methods headers max-age]/> }
+procedure LoadCors(Registry: TPspBeanRegistry; Element: TXMLElement);
+var
+  Methods, Headers, Seconds: string;
+  MaxAge, Position: Int;
+begin
+  Methods := 'GET, POST, PUT, PATCH, DELETE';
+  if Element.HasAttribute('methods') then
+    Methods := Element.GetAttribute('methods');
+  Headers := 'Authorization, Content-Type';
+  if Element.HasAttribute('headers') then
+    Headers := Element.GetAttribute('headers');
+  MaxAge := 600;
+  if Element.HasAttribute('max-age') then
+  begin
+    Seconds := Element.GetAttribute('max-age');
+    if (Seconds = '') or (Length(Seconds) > 8) then
+      raise Exception.Create('max-age è un numero di secondi, non «' + Seconds + '»');
+    MaxAge := 0;
+    for Position := 0 to Length(Seconds) - 1 do
+    begin
+      if (Seconds[Position] < 48) or (Seconds[Position] > 57) then
+        raise Exception.Create('max-age è un numero di secondi, non «' + Seconds + '»');
+      MaxAge := MaxAge * 10 + (Seconds[Position] - 48);
+    end;
+  end;
+  { nelle intestazioni della risposta: niente ritorni a capo }
+  if (Pos(#13, Methods + Headers) >= 0) or (Pos(#10, Methods + Headers) >= 0) then
+    raise Exception.Create('methods e headers stanno su una riga');
+  Registry.AddCors(Required(Element, 'path'), Required(Element, 'origin'), Methods, Headers, MaxAge);
+end;
+
 procedure LoadBean(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean);
 var
   Definition: TPspBeanDefinition;
@@ -139,16 +185,20 @@ begin
       LoadBean(Registry, Element, DefaultAutowire);
     'controller':
       begin
-        CheckAttributes(Element, ' path class ');
+        CheckAttributes(Element, ' path class api ');
         NoChildren(Element);
         Registry.AddControllerByName(Required(Element, 'path'), Required(Element, 'class'));
+        if IsApi(Element) then
+          Registry.MarkApi();
       end;
     'action':
       begin
-        CheckAttributes(Element, ' method path class action ');
+        CheckAttributes(Element, ' method path class action api ');
         NoChildren(Element);
         Registry.AddAction(Required(Element, 'method'), Required(Element, 'path'), Required(Element, 'class'),
           Required(Element, 'action'));
+        if IsApi(Element) then
+          Registry.MarkApi();
       end;
     'interceptor':
       begin
@@ -162,9 +212,15 @@ begin
         NoChildren(Element);
         Registry.SetErrorHandlerByName(Required(Element, 'class'));
       end;
+    'cors':
+      begin
+        CheckAttributes(Element, ' path origin methods headers max-age ');
+        NoChildren(Element);
+        LoadCors(Registry, Element);
+      end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, '
-      + 'error-handler)');
+      + 'error-handler, cors)');
   end;
 end;
 

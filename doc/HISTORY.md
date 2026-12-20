@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — REST, tappa R4: indirizzi API, Bearer, CORS
+
+Fino a qui una scrittura in JSON chiedeva ancora il token dei moduli: un cliente senza cookie riceveva 403
+(lo ha fatto notare anche una nota a margine). Questa tappa dà la via giusta.
+
+- **`api="true"`** su `<controller>` e `<action>` del file del sito. L'indirizzo non chiede il token dei
+  moduli; in cambio rifiuta con 415 i tre tipi di corpo che un modulo di un altro sito può inviare senza
+  permesso (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`), che è la difesa
+  solita delle API JSON contro le richieste falsificate. Gli errori sono sempre JSON, anche quelli degli
+  intercettori attorno.
+- **Chi chiama**: `BearerToken`, `SecretMatches` (confronto a tempo costante) e `Unauthorized` (401 con
+  `WWW-Authenticate: Bearer`), da usare in un intercettore del sito. Solo il meccanismo, come deciso: il
+  motore non emette token.
+- **CORS**: `<cors path origin [methods headers max-age]>`. Il server aggiunge il permesso alle origini
+  scritte e risponde da sé alla domanda `OPTIONS`; mai i cookie.
+- **Verifiche**: 208 test; `prova.sh` 105 (una nuova, CORS dal vivo); `confronta.sh`; bottega 192.
+
 ## 2026-12-20 — REST, tappe R3 e R1bis: oggetti e liste, in entrata e in uscita
 
 L'utente ha scelto di fare insieme l'uscita (R3) e il riempimento annidato in entrata (R1bis): usano la stessa

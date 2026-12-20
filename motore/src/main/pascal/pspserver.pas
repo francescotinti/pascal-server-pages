@@ -267,6 +267,7 @@ end;
 
 procedure TPspHandler.Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
 var
+  Cors: TPspCorsRule;
   Full, Mime, Target, Allowed: string;
   Kind: TPspPathKind;
   Params: TPspPairs;
@@ -274,6 +275,30 @@ var
 begin
   Problem := '';
   Response.AddHeader('X-Content-Type-Options', 'nosniff');
+  { CORS (<cors> nel file del sito): a un'origine ammessa si dice che può leggere la risposta, e alla
+    domanda che il browser fa prima (OPTIONS) si risponde qui, senza arrivare a pagine e controller }
+  if Request.Header('origin') <> '' then
+  begin
+    Cors := PspBeans().FindCors(Request.Path);
+    if (Cors <> nil) and Cors.Allows(Request.Header('origin')) then
+    begin
+      if Cors.Any then
+        Response.AddHeader('Access-Control-Allow-Origin', '*')
+      else
+      begin
+        Response.AddHeader('Access-Control-Allow-Origin', Request.Header('origin'));
+        Response.AddHeader('Vary', 'Origin');
+      end;
+      if (Request.Method = 'OPTIONS') and (Request.Header('access-control-request-method') <> '') then
+      begin
+        Response.AddHeader('Access-Control-Allow-Methods', Cors.Methods);
+        Response.AddHeader('Access-Control-Allow-Headers', Cors.Headers);
+        Response.AddHeader('Access-Control-Max-Age', IntToStr(Cors.MaxAge));
+        Response.SetText(204, 'text/plain; charset=utf-8', '');
+        Exit;
+      end;
+    end;
+  end;
   { un modulo con file dev'essere intero: senza confine o senza la riga di chiusura è una richiesta
     sbagliata, non un modulo vuoto }
   if (Request.Body <> '') and PspIsMultipart(Request.Header('content-type'))

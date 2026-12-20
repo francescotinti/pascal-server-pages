@@ -160,6 +160,8 @@ type
     { l'azione di questa richiesta, se l'indirizzo è registrato con AddAction }
     FActions: TPspActionSet;
     FAction, FPattern: string;
+    FApi: Boolean;
+    function SendsFormBody: Boolean;
   protected
     { Un argomento dell'azione non ha la forma del suo tipo (un numero che non è un numero):
       l'azione non viene chiamata. Di suo risponde 400 con una riga di testo; chi vuole la pagina
@@ -202,8 +204,20 @@ type
     procedure Fail(Code: Int; const Detail: string);
     procedure Conflict(const Detail: string);
     procedure Unprocessable(const Detail: string);
-    { Vero se chi chiama si aspetta JSON (intestazione Accept, oppure il tipo del corpo inviato). }
+    { Vero se chi chiama si aspetta JSON (intestazione Accept, oppure il tipo del corpo inviato);
+      sempre vero per un indirizzo dichiarato API. }
     function WantsJson: Boolean;
+    { Un indirizzo dichiarato API nel file del sito (api="true"): non usa il token dei moduli (chi
+      chiama non è un browser con la sua sessione: si presenta a ogni richiesta), rifiuta con 415 i
+      corpi che un modulo di un altro sito potrebbe inviare, e risponde agli errori in JSON.
+      MarkApi la chiama il dispatcher. }
+    function IsApi: Boolean;
+    { Il token dell'intestazione «Authorization: Bearer …»; '' se non c'è. Chi è lo decide il sito,
+      di solito in un intercettore: SecretMatches confronta due segreti senza che il tempo dica
+      quanto si somigliano, Unauthorized risponde 401 con «WWW-Authenticate: Bearer». }
+    function BearerToken: string;
+    function SecretMatches(const Given, Expected: string): Boolean;
+    procedure Unauthorized(const Detail: string);
     function SendMail(const Recipient, Subject, Body: string): Boolean;
     function MailEnabled: Boolean;
     function PublicUrl: string;
@@ -245,6 +259,8 @@ type
     procedure Handle; virtual;
     { Per il dispatcher: l'azione che Handle chiamerà. }
     procedure BindAction(Actions: TPspActionSet; const Action, Pattern: string);
+    { la chiama il dispatcher per un indirizzo dichiarato API }
+    procedure MarkApi;
     { Il testo che la richiesta dà per un parametro dell'azione: dall'indirizzo se il modello ha
       quel nome fra graffe, altrimenti dal modulo, altrimenti da dopo il «?»; '' se non c'è. Nel
       nome maiuscole e minuscole non contano (PrezzoCent legge prezzocent, PrezzoCent, PREZZOCENT). }
@@ -383,6 +399,19 @@ type
       Detail il testo che le passa. }
     ErrorCase: TPspErrorCase;
     Detail: string;
+    { dichiarato API nel file del sito (TPspController.IsApi) }
+    Api: Boolean;
+  end;
+
+  { Chi, da un altro sito, può chiamare gli indirizzi sotto Path da un browser (CORS). }
+  TPspCorsRule = class
+  public
+    Path, Methods, Headers: string;
+    MaxAge: Int;
+    { «*»: chiunque }
+    Any: Boolean;
+    Origins: TList<String>;
+    function Allows(const Origin: string): Boolean;
   end;
 
   TPspInterceptorEntry = class
@@ -483,6 +512,7 @@ type
     FVariables: TList<TPspBeanVariable>;
     FControllers: TList<TPspControllerEntry>;
     FInterceptors: TList<TPspInterceptorEntry>;
+    FCors: TList<TPspCorsRule>;
     FActionSets: TList<TPspActionSet>;
     { un riferimento a classe non può essere nil: il segno che c'è sta a parte }
     FErrorHandler: TPspErrorHandlerClass;
@@ -525,6 +555,13 @@ type
     function ControllerAt(Index: Int): TPspControllerEntry;
     function InterceptorCount: Int;
     function InterceptorAt(Index: Int): TPspInterceptorEntry;
+    { L'ultimo indirizzo registrato è un'API (api="true" nel file del sito). }
+    procedure MarkApi;
+    { CORS per gli indirizzi a Path e sotto: Origins è «*» oppure le origini ammesse separate da
+      spazi (https://app.example.it); Methods e Headers ciò che si concede; MaxAge i secondi per
+      cui il browser ricorda il permesso. FindCors: la prima regola che copre quell'indirizzo. }
+    procedure AddCors(const Path, Origins, Methods, Headers: string; MaxAge: Int);
+    function FindCors(const Path: string): TPspCorsRule;
     { ---- il file del sito: classi per nome, oggetti dichiarati, proprietà riempite ---- }
     { La chiama l'unità generata, per ogni controller, intercettore, classe degli errori, DAO e servizio. }
     procedure ProvideWiring(Wiring: TPspWiring);
@@ -776,8 +813,49 @@ begin
   Fail(405, 'Metodo non ammesso per questo indirizzo.');
 end;
 
+function TPspController.IsApi: Boolean;
+begin
+  Result := FApi;
+end;
+
+procedure TPspController.MarkApi;
+begin
+  FApi := True;
+end;
+
+function TPspController.BearerToken: string;
+var
+  Given: string;
+begin
+  Result := '';
+  Given := Trim(NeedContext().ServerVariable('HTTP_AUTHORIZATION'));
+  if LowerCase(Copy(Given, 0, 7)) = 'bearer ' then
+    Result := Trim(Copy(Given, 7, Length(Given) - 7));
+end;
+
+function TPspController.SecretMatches(const Given, Expected: string): Boolean;
+var
+  Position, Difference: Int;
+begin
+  Result := False;
+  if (Expected = '') or (Length(Given) <> Length(Expected)) then
+    Exit;
+  Difference := 0;
+  for Position := 0 to Length(Expected) - 1 do
+    Difference := Difference or (Given[Position] xor Expected[Position]);
+  Result := Difference = 0;
+end;
+
+procedure TPspController.Unauthorized(const Detail: string);
+begin
+  NeedContext().SetHeader('WWW-Authenticate', 'Bearer');
+  Fail(401, Detail);
+end;
+
 function TPspController.WantsJson: Boolean;
 begin
+  if FApi then
+    Exit(True);
   Result := PspWantsJson(NeedContext().ServerVariable('HTTP_ACCEPT'), NeedContext().ServerVariable('HTTP_CONTENT_TYPE'));
 end;
 
@@ -833,6 +911,16 @@ begin
   Result := True;
 end;
 
+{ I tre tipi di corpo che un modulo di un altro sito può inviare senza chiedere permesso (CORS). }
+function TPspController.SendsFormBody: Boolean;
+var
+  Kind: string;
+begin
+  Kind := LowerCase(NeedContext().ServerVariable('HTTP_CONTENT_TYPE'));
+  Result := StartsStr('application/x-www-form-urlencoded', Kind) or StartsStr('multipart/form-data', Kind)
+    or StartsStr('text/plain', Kind);
+end;
+
 procedure TPspController.Handle;
 var
   Method: string;
@@ -842,7 +930,9 @@ begin
   Reads := (Method = 'GET') or (Method = 'HEAD');
   if (FActions = nil) and not Reads and (Method <> 'POST') then
     MethodNotAllowed()
-  else if (not Reads) and PostNeedsToken() and not CsrfValid() then
+  else if FApi and (not Reads) and SendsFormBody() then
+    Fail(415, 'Questo indirizzo accetta JSON (Content-Type: application/json), non i campi di un modulo.')
+  else if (not Reads) and (not FApi) and PostNeedsToken() and not CsrfValid() then
     Fail(403, 'Modulo scaduto o non valido: torna indietro e ricarica la pagina.')
   else if FActions <> nil then
   begin
@@ -1308,6 +1398,7 @@ const
 constructor TPspBeanRegistry.Create;
 begin
   FClasses := TList<TPspBeanClass>.Create();
+  FCors := TList<TPspCorsRule>.Create();
   FClassByName := TDictionary<string, TPspBeanClass>.Create();
   FClassByLowerName := TDictionary<string, TPspBeanClass>.Create();
   FWirings := TDictionary<string, TPspWiring>.Create();
@@ -1497,6 +1588,75 @@ end;
 function TPspBeanRegistry.InterceptorAt(Index: Int): TPspInterceptorEntry;
 begin
   Result := FInterceptors[Index];
+end;
+
+procedure TPspBeanRegistry.MarkApi;
+begin
+  CheckOpen('PspBeans.MarkApi');
+  if FControllers.Count = 0 then
+    raise Exception.Create('PspBeans.MarkApi: nessun indirizzo registrato');
+  FControllers[FControllers.Count - 1].Api := True;
+end;
+
+function TPspCorsRule.Allows(const Origin: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := Any;
+  for Index := 0 to Origins.Count - 1 do
+    if Origins[Index] = Origin then
+      Result := True;
+end;
+
+procedure TPspBeanRegistry.AddCors(const Path, Origins, Methods, Headers: string; MaxAge: Int);
+var
+  Rule: TPspCorsRule;
+  Parts: TList<String>;
+  Index: Int;
+  Origin: string;
+begin
+  CheckOpen('PspBeans.AddCors');
+  if (Path = '') or (Path[0] <> 47) then
+    raise Exception.Create('PspBeans.AddCors: l''indirizzo comincia con «/»: ' + Path);
+  Rule := TPspCorsRule.Create();
+  Rule.Path := Path;
+  if (Length(Path) > 1) and EndsStr('/', Path) then
+    Rule.Path := Copy(Path, 0, Length(Path) - 1);
+  Rule.Methods := Methods;
+  Rule.Headers := Headers;
+  Rule.MaxAge := MaxAge;
+  Rule.Origins := TList<String>.Create();
+  Parts := SplitChar(ReplaceAll(Origins, ',', ' '), 32);
+  for Index := 0 to Parts.Count - 1 do
+  begin
+    Origin := Trim(Parts[Index]);
+    if Origin = '' then
+      Continue;
+    if Origin = '*' then
+      Rule.Any := True
+    else if (not StartsStr('https://', Origin) and not StartsStr('http://', Origin)) or EndsStr('/', Origin)
+      or (Pos('/', Copy(Origin, 8, Length(Origin) - 8)) >= 0) then
+      raise Exception.Create('PspBeans.AddCors: un''origine è «*» oppure schema e nome, senza barra in fondo '
+        + '(https://app.example.it): ' + Origin)
+    else
+      Rule.Origins.Add(Origin);
+  end;
+  if not Rule.Any and (Rule.Origins.Count = 0) then
+    raise Exception.Create('PspBeans.AddCors: manca l''origine ammessa');
+  if MaxAge < 0 then
+    raise Exception.Create('PspBeans.AddCors: i secondi non sono negativi');
+  FCors.Add(Rule);
+end;
+
+function TPspBeanRegistry.FindCors(const Path: string): TPspCorsRule;
+var
+  Index: Int;
+begin
+  Result := nil;
+  for Index := 0 to FCors.Count - 1 do
+    if (FCors[Index].Path = '/') or (Path = FCors[Index].Path)
+      or (Copy(Path, 0, Length(FCors[Index].Path) + 1) = FCors[Index].Path + '/') then
+      Exit(FCors[Index]);
 end;
 
 procedure TPspBeanRegistry.CheckVariableName(const Name, What: string);

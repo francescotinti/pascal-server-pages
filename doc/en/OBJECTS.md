@@ -271,6 +271,34 @@ address: it is `@GetMapping` / `@PostMapping` on a method, written in a table in
   and reach a text argument as compact JSON text; a body that is
   not a valid JSON object gets 400 before the action. `RequestBody` gives the body as it arrived. It is
   Spring's `@RequestBody`.
+- **An API address** is declared in the site file: `<action method="POST" path="/api/prodotti"
+  class="TApiProdotti" action="Crea" api="true"/>` (also on `<controller>`). It changes three things: the
+  form token is not needed (the caller is not a browser with its session, it identifies itself at every
+  request); a body that a form on another site could send (`application/x-www-form-urlencoded`,
+  `multipart/form-data`, `text/plain`) is refused with **415**; errors are always JSON, including those of
+  the interceptors around it. `IsApi` tells the controller.
+- **Who calls an API** is decided by the site, in an interceptor: `BearerToken` gives the token of the
+  `Authorization: Bearer …` header, `SecretMatches(Given, Expected)` compares it in constant time,
+  `Unauthorized('…')` answers 401 with `WWW-Authenticate: Bearer`. The engine gives the mechanism, it does
+  not issue tokens: where they come from (a key in the environment, a table) is the site's business.
+
+      function TGuardiaApi.Before(Controller: TPspController): Boolean;
+      begin
+        Result := SecretMatches(BearerToken(), Chiave);
+        if not Result then
+          Unauthorized('serve un token');
+      end;
+
+      <interceptor path="/api" class="TGuardiaApi"/>
+
+  **Without such an interceptor, an `api="true"` address is open to anyone**: the form token no longer
+  protects it.
+- **CORS**, for callers in a browser on another site: `<cors path="/api"
+  origin="https://app.example.it"/>` in the site file (several origins separated by spaces, or `*`;
+  `methods`, `headers`, `max-age` if `GET, POST, PUT, PATCH, DELETE`, `Authorization, Content-Type` and
+  600 seconds are not enough). To an allowed origin the server adds `Access-Control-Allow-Origin` and
+  answers the browser's `OPTIONS` question itself; to the others it says nothing. Cookies are never
+  granted (there is no `Access-Control-Allow-Credentials`).
 - **Objects inside objects, and lists** (as Jackson does): a published property of a `TPspRequestData` class
   can be another `TPspRequestData` class or a `TList<TClasse>` of one of them, and the nested JSON fills
   them, at every level with the usual rules:
@@ -730,6 +758,8 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `return "redirect:/carrello"` | `Redirect('/carrello')` |
 | `@ResponseBody` | `ContentType` + `Write`, without `View` |
 | Spring Security's CSRF token, mandatory in POSTs | `PostNeedsToken` (yes, unless stated otherwise) |
+| `@RestController` with sessionless Spring Security (`csrf().disable()`, `Bearer` filter) | `api="true"` on the address, an interceptor with `BearerToken` |
+| `@CrossOrigin`, `CorsRegistry` | `<cors path origin>` in the site file |
 | `@RequestBody` | a JSON body fills the arguments of the action and its `TPspRequestData` object, like a form |
 | `ResponseEntity.created(…)`, `noContent()`, `ProblemDetail` | `Created`, `NoContent`, `Fail` (`Conflict`, `Unprocessable`): the problem in JSON to whoever speaks JSON |
 | `applicationContext.xml`, `@Configuration` class | the site file (`context.xml`, `--context=FILE`, above); or the same things in Pascal, with `PspBeans()` |

@@ -359,6 +359,8 @@ begin
   else
     Result := Handler.ControllerClass.Create();
   Result.Context := Context;
+  if Handler.Api then
+    Result.MarkApi();
   { le proprietà che il file del sito riempie (DAO, servizi) }
   PspBeans().Inject(Result, Context);
 end;
@@ -408,6 +410,9 @@ begin
       Continue;
     Interceptor := Entry.InterceptorClass.Create();
     Interceptor.Context := Context;
+    { attorno a un'API anche l'intercettore risponde in JSON }
+    if Handler.Api then
+      Interceptor.MarkApi();
     PspBeans().Inject(Interceptor, Context);
     Around.Add(Interceptor);
     if not Interceptor.Before(Controller) then

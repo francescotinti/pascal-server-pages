@@ -605,6 +605,45 @@ begin
   end;
 end;
 
+type
+  TCtlApi_Actions = class(TPspActionSet)
+  public
+    function TypeName: string; override;
+    function NewController: TPspController; override;
+    function HasAction(const Action: string): Boolean; override;
+    procedure Call(Controller: TPspController; const Action: string); override;
+  end;
+
+function TCtlApi_Actions.TypeName: string;
+begin
+  Result := 'TCtlApi';
+end;
+
+function TCtlApi_Actions.NewController: TPspController;
+begin
+  Result := TCtlApi.Create();
+end;
+
+function TCtlApi_Actions.HasAction(const Action: string): Boolean;
+begin
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' crea stato ') >= 0);
+end;
+
+procedure TCtlApi_Actions.Call(Controller: TPspController; const Action: string);
+var
+  Target: TCtlApi;
+begin
+  Target := TCtlApi(Controller);
+  case Action of
+    'crea':
+      Target.Crea(TRigaDiProva(PspActionObject(Controller, TRigaDiProva.Create())));
+    'stato':
+      Target.Stato();
+  else
+    PspBeanNoMember('TCtlApi', Action);
+  end;
+end;
+
 function TCtlProva_Create(Session: TPspDbSession): TObject;
 begin
   Result := TCtlProva.Create();
@@ -1669,6 +1708,130 @@ begin
   Result := TGuardiaIniettata;
 end;
 
+function TCtlApi_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlApi.Create();
+end;
+
+procedure TCtlApi_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TCtlApi_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TCtlApi_Wiring.TypeName: string;
+begin
+  Result := 'TCtlApi';
+end;
+
+function TCtlApi_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TCtlApi_Wiring.Lineage: string;
+begin
+  Result := ' tctlapi tpspcontroller ';
+end;
+
+function TCtlApi_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TCtlApi_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TCtlApi_Create;
+end;
+
+function TCtlApi_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TCtlApi_Assign;
+end;
+
+function TCtlApi_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCtlApi_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TCtlApi;
+end;
+
+function TGuardiaApi_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TGuardiaApi.Create();
+end;
+
+procedure TGuardiaApi_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TGuardiaApi_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function InterceptorClass: TPspInterceptorClass; override;
+  end;
+
+function TGuardiaApi_Wiring.TypeName: string;
+begin
+  Result := 'TGuardiaApi';
+end;
+
+function TGuardiaApi_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkInterceptor;
+end;
+
+function TGuardiaApi_Wiring.Lineage: string;
+begin
+  Result := ' tguardiaapi tpspinterceptor ';
+end;
+
+function TGuardiaApi_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TGuardiaApi_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TGuardiaApi_Create;
+end;
+
+function TGuardiaApi_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TGuardiaApi_Assign;
+end;
+
+function TGuardiaApi_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TGuardiaApi_Wiring.InterceptorClass: TPspInterceptorClass;
+begin
+  Result := TGuardiaApi;
+end;
+
 initialization
   PspBeans().Provide(TRigaDiProva_Class.Create());
   PspBeans().Provide(TIndirizzoDiProva_Class.Create());
@@ -1677,6 +1840,7 @@ initialization
   PspBeans().Provide(TDateDiProva_Class.Create());
   PspBeans().ProvideActions(TCtlAzioni_Actions.Create());
   PspBeans().ProvideActions(TCtlAzioniChiuse_Actions.Create());
+  PspBeans().ProvideActions(TCtlApi_Actions.Create());
   PspBeans().ProvideWiring(TCtlProva_Wiring.Create());
   PspBeans().ProvideWiring(TCtlSoloGet_Wiring.Create());
   PspBeans().ProvideWiring(TCtlSenzaToken_Wiring.Create());
@@ -1694,5 +1858,7 @@ initialization
   PspBeans().ProvideWiring(TArchivioProva_Wiring.Create());
   PspBeans().ProvideWiring(TCtlIniettato_Wiring.Create());
   PspBeans().ProvideWiring(TGuardiaIniettata_Wiring.Create());
+  PspBeans().ProvideWiring(TCtlApi_Wiring.Create());
+  PspBeans().ProvideWiring(TGuardiaApi_Wiring.Create());
 
 end.

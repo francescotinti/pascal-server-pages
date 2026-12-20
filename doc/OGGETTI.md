@@ -270,6 +270,34 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
   forma giusta). `null` è un campo che manca; una lista o un oggetto dentro riempiono una proprietà dello
   stesso nome (qui sotto), e a un argomento di testo arrivano come testo JSON compatto; un corpo che non è un oggetto JSON valido riceve 400 prima dell'azione. `RequestBody` dà il
   corpo com'è arrivato. È l'`@RequestBody` di Spring.
+- **Un indirizzo API** si dichiara nel file del sito: `<action method="POST" path="/api/prodotti"
+  class="TApiProdotti" action="Crea" api="true"/>` (anche su `<controller>`). Cambia tre cose: il token dei
+  moduli non serve (chi chiama non è un browser con la sua sessione, si presenta a ogni richiesta); un
+  corpo che un modulo di un altro sito potrebbe inviare (`application/x-www-form-urlencoded`,
+  `multipart/form-data`, `text/plain`) è rifiutato con **415**; gli errori sono sempre JSON, anche quelli
+  degli intercettori attorno. `IsApi` lo dice al controller.
+- **Chi chiama un'API** lo decide il sito, in un intercettore: `BearerToken` dà il token
+  dell'intestazione `Authorization: Bearer …`, `SecretMatches(Dato, Atteso)` lo confronta a tempo costante,
+  `Unauthorized('…')` risponde 401 con `WWW-Authenticate: Bearer`. Il motore dà il meccanismo, non emette
+  token: da dove vengono (una chiave nell'ambiente, una tabella) è del sito.
+
+      function TGuardiaApi.Before(Controller: TPspController): Boolean;
+      begin
+        Result := SecretMatches(BearerToken(), Chiave);
+        if not Result then
+          Unauthorized('serve un token');
+      end;
+
+      <interceptor path="/api" class="TGuardiaApi"/>
+
+  **Senza un intercettore così, un indirizzo `api="true"` è aperto a chiunque**: il token dei moduli non lo
+  protegge più.
+- **CORS**, per chi chiama da un browser di un altro sito: `<cors path="/api"
+  origin="https://app.example.it"/>` nel file del sito (più origini separate da spazi, oppure `*`;
+  `methods`, `headers`, `max-age` se non bastano `GET, POST, PUT, PATCH, DELETE`, `Authorization,
+  Content-Type` e 600 secondi). All'origine ammessa il server aggiunge `Access-Control-Allow-Origin` e
+  risponde da sé alla domanda `OPTIONS` del browser; alle altre non dice nulla. I cookie non sono mai
+  concessi (`Access-Control-Allow-Credentials` non c'è).
 - **Oggetti dentro oggetti e liste** (come fa Jackson): una proprietà published di una classe
   `TPspRequestData` può essere un'altra classe `TPspRequestData` oppure `TList<TClasse>` di una di esse, e
   il JSON annidato le riempie, a ogni livello con le regole di sempre:
@@ -729,6 +757,8 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `return "redirect:/carrello"` | `Redirect('/carrello')` |
 | `@ResponseBody` | `ContentType` + `Write`, senza `View` |
 | token CSRF di Spring Security, obbligatorio nei POST | `PostNeedsToken` (sì, se non si dice altro) |
+| `@RestController` con Spring Security senza sessione (`csrf().disable()`, filtro del `Bearer`) | `api="true"` sull'indirizzo, un intercettore con `BearerToken` |
+| `@CrossOrigin`, `CorsRegistry` | `<cors path origin>` nel file del sito |
 | `@RequestBody` | un corpo JSON riempie gli argomenti dell'azione e il suo oggetto `TPspRequestData`, come un modulo |
 | `ResponseEntity.created(…)`, `noContent()`, `ProblemDetail` | `Created`, `NoContent`, `Fail` (`Conflict`, `Unprocessable`): il problema in JSON a chi parla JSON |
 | `applicationContext.xml`, classe `@Configuration` | il file del sito (`context.xml`, `--context=FILE`, sopra); oppure le stesse cose in Pascal, con `PspBeans()` |

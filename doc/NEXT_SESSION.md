@@ -49,9 +49,10 @@ CI verde, poi la successiva):
 - R3 e R1bis **fatte** insieme: proprietà oggetto e `TList<TClasse>` nel generatore, riempite dal JSON
   annidato (solo classi `TPspRequestData`) e scritte da `PspJsonOf`; `AddBean`, `PspJsonPage`. Restano, se
   servono: liste di testi o numeri (`TList<String>`); queste proprietà visibili alle pagine (oggi no).
-- R4: `<controller … api="true">` nel file del sito: niente cookie né token dei moduli, chiave o token
-  `Bearer` controllati da un intercettore del sito (**solo il meccanismo**: l'emissione va con
-  l'autenticazione nel motore, terzo lavoro); CORS con risposta a `OPTIONS`.
+- R4 **fatta**: `api="true"` su `<controller>` e `<action>`, `BearerToken`, `SecretMatches`,
+  `Unauthorized`, `<cors>`. L'emissione dei token va con l'autenticazione nel motore (terzo lavoro). Da
+  sapere: un indirizzo `api="true"` senza intercettore è aperto; il 404 sotto `/api` è JSON solo se chi
+  chiama lo chiede (`Accept`), perché nessun indirizzo dichiarato corrisponde.
 - R5: `/api/prodotti` nella bottega (lista, scheda, crea, cambia, togli), in `context.xml`.
 - M1: migrazioni in **SQL puro**, file numerati in una cartella, tabella di ciò che è applicato, ogni file in
   una transazione; **all'avvio** se non si dice altro, con un'opzione per spegnerle; un errore ferma il server.
