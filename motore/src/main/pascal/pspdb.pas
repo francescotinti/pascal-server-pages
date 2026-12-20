@@ -121,10 +121,17 @@ type
     FConns: TList<TDbConnection>;
     FMain: TPspDbStatement;
     FExtra: TList<TPspDbStatement>;
+    { la connessione di una migrazione, prestata dal server: non è di questa sessione }
+    FLent: TDbConnection;
     function NeedConn(const Name: string): TDbConnection;
+    procedure RefuseLent(Target: TDbConnection; const What: string);
     procedure CloseAllOn(Conn: TDbConnection);
   public
     constructor Create(Registry: TPspDbRegistry);
+    { Per le migrazioni scritte in Pascal: la base di quel nome si usa attraverso questa
+      connessione, che ha già la sua transazione aperta. La sessione non la chiude, e la pagina
+      non può aprire, confermare o annullare transazioni su di lei. }
+    procedure Lend(Connection: TDbConnection);
     { A fine pagina: chiude le istruzioni, annulla le transazioni rimaste aperte, chiude le
       connessioni. Dopo, la sessione non si usa più. }
     procedure Finish;
@@ -903,6 +910,18 @@ begin
   FMain.FSession := Self;
 end;
 
+procedure TPspDbSession.Lend(Connection: TDbConnection);
+begin
+  FLent := Connection;
+end;
+
+procedure TPspDbSession.RefuseLent(Target: TDbConnection; const What: string);
+begin
+  if (FLent <> nil) and (Target = FLent) then
+    raise Exception.Create(What + ': in una migrazione la transazione è del server, che la conferma se il file finisce '
+      + 'bene e la annulla se fallisce');
+end;
+
 procedure TPspDbSession.Finish;
 var
   Index: Int;
@@ -930,6 +949,8 @@ var
   Path, Wanted: string;
 begin
   Wanted := LowerCase(Name);
+  if (FLent <> nil) and (LowerCase(FLent.Name) = Wanted) then
+    Exit(FLent);
   for Index := 0 to FConns.Count - 1 do
     if FConns[Index].Name = Wanted then
       Exit(FConns[Index]);
@@ -1118,6 +1139,7 @@ var
   Target: TDbConnection;
 begin
   Target := NeedConn(Conn);
+  RefuseLent(Target, 'DB.BeginTransaction');
   if Target.InTransaction then
     raise Exception.Create('DB.BeginTransaction: transazione già aperta su ' + Conn);
   CloseAllOn(Target);
@@ -1134,6 +1156,7 @@ var
   Target: TDbConnection;
 begin
   Target := NeedConn(Conn);
+  RefuseLent(Target, 'DB.Commit');
   if not Target.InTransaction then
     raise Exception.Create('DB.Commit: nessuna transazione aperta su ' + Conn);
   CloseAllOn(Target);
@@ -1150,6 +1173,7 @@ var
   Target: TDbConnection;
 begin
   Target := NeedConn(Conn);
+  RefuseLent(Target, 'DB.Rollback');
   if not Target.InTransaction then
     raise Exception.Create('DB.Rollback: nessuna transazione aperta su ' + Conn);
   CloseAllOn(Target);

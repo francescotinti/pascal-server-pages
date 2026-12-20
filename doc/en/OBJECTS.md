@@ -684,7 +684,7 @@ From the program the same things are done with `PspBeans().DefineBean`, `AddCont
     src/main/pascal/generated/         bottegabeans.pas, written by the generator: not edited by hand
     views/                             the views (.psp), the included parts, before.psp
     www/                               only what the browser can request: style, scripts, global.psp
-    migrazioni/                        the schema of the database: numbered SQL files, applied at start-up (context.xml)
+    migrazioni/                        the schema of the database: numbered SQL files (and two .psp, in Pascal), applied at start-up (context.xml)
 
 The subfolders of `src/main/pascal` do not have to be declared: `project.xml` names only the program
 (`bottega.pas`). It is compiled with `./build.sh` from the root of the repository (program:

@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild e basedb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (221 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (222 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -568,6 +568,13 @@ descrizione, `.sql`; conta il numero, non l'ordine alfabetico; gli altri file de
   tutti e due) e gira nella transazione della migrazione: non la conferma e non la annulla, per fallire
   solleva un'eccezione. Non ha impronta: nella tabella risulta `codice`, e cambiarlo dopo l'applicazione
   non lo fa rieseguire.
+- **Migrazioni in Pascal, come pagine**: nella cartella, accanto ai `.sql`, un file `NNN_nome.psp` è una
+  migrazione eseguita dall'interprete (`TPspEngine.RenderMigration`), come `global.psp`: senza richiesta
+  né risposta, con `DB` e le funzioni delle pagine. Per la base della migrazione `DB` usa la connessione
+  del migratore e la sua transazione: vede ciò che i file prima hanno fatto, e se fallisce non resta nulla.
+  Lì `DB.BeginTransaction`, `Commit` e `Rollback` sono rifiutati (le altre basi si usano come sempre).
+  Ha l'impronta come un file SQL; `run-if-zero` non vale (la condizione la scrive la pagina). L'errore dice
+  file, riga e colonna. Esempi: `examples/bottega/migrazioni/009_dati_dimostrativi.psp` e `010_…`.
 - **`--migrate-status`** elenca per ogni base i file con il loro stato (`applicata` con l'ora, `da applicare`,
   `applicata, ma il file è cambiato`, `applicata, il file non c'è più`, `fuori ordine`) e non tocca nulla.
 - **Due programmi che partono insieme sulla stessa base**: il secondo che prova a registrare lo stesso file

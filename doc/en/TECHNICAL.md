@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild and basedb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (221 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (222 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -574,6 +574,14 @@ description, `.sql`; the number counts, not the alphabetical order; other files 
   both) and runs inside the transaction of the migration: it neither commits nor rolls back, and fails by
   raising an exception. It has no fingerprint: the table says `codice`, and changing it after it was applied
   does not run it again.
+- **Migrations in Pascal, as pages**: in the folder, next to the `.sql` files, a file `NNN_name.psp` is a
+  migration run by the interpreter (`TPspEngine.RenderMigration`), like `global.psp`: no request and no
+  response, with `DB` and the functions of the pages. For the database of the migration `DB` uses the
+  connection of the migrator and its transaction: it sees what the files before it did, and if it fails
+  nothing is left. There `DB.BeginTransaction`, `Commit` and `Rollback` are refused (other databases are
+  used as always). It has a fingerprint like an SQL file; `run-if-zero` does not apply (the page writes its
+  own condition). The error tells file, line and column. Examples:
+  `examples/bottega/migrazioni/009_dati_dimostrativi.psp` and `010_…`.
 - **`--migrate-status`** lists for each database the files with their state (`applicata` with the time,
   `da applicare`, `applicata, ma il file è cambiato`, `applicata, il file non c'è più`, `fuori ordine`:
   applied, to apply, applied but the file changed, applied and the file is gone, out of order) and touches nothing.

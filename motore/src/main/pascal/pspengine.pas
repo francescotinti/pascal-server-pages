@@ -10,7 +10,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch;
+  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, basedb.connection;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -83,6 +83,8 @@ type
     FViewRoot: string;
     FDevMode: Boolean;
     FRoutesOpen: Boolean;
+    { la connessione della migrazione in corso (RenderMigration); nil altrimenti }
+    FLentDb: TDbConnection;
     FPublicUrl: string;
     FUploadDir: string;
     FMailer: TPspMailer;
@@ -126,6 +128,11 @@ type
     { Esegue il codice d'avvio del sito (global.psp): solo durante questa esecuzione le pagine
       possono definire indirizzi con Server.Route. Quelli definiti prima sono dimenticati. }
     procedure RenderStartup(const FileName: string);
+    { Una migrazione scritta come pagina (un file .psp nella cartella delle migrazioni): eseguita
+      come il codice d'avvio, senza richiesta e senza risposta; DB, per la base di Connection, usa
+      quella connessione e la sua transazione. Un errore esce come eccezione. Solo all'avvio,
+      prima di servire richieste. }
+    procedure RenderMigration(const FileName: string; Connection: TDbConnection);
     { Indirizzi con parametri. AddRoute solleva un'eccezione se il modello o la pagina non sono
       validi. MatchRoute: se RawPath (il percorso com'è arrivato, con i suoi %XX) corrisponde a
       un modello restituisce la pagina (indirizzo dalla radice) e i parametri, già decodificati. }
@@ -1368,6 +1375,8 @@ function TEngineBeanContext.Db: TPspDbSession;
 begin
   if NeedRun().BeanDb = nil then
     Run.BeanDb := TPspDbSession.Create(Run.Engine.Databases);
+    if Run.Engine.FLentDb <> nil then
+      Run.BeanDb.Lend(Run.Engine.FLentDb);
   Result := Run.BeanDb;
 end;
 
@@ -1904,7 +1913,11 @@ const
 function TPageRun.NeedDb: TPspDbSession;
 begin
   if Db = nil then
+  begin
     Db := TPspDbSession.Create(Engine.Databases);
+    if Engine.FLentDb <> nil then
+      Db.Lend(Engine.FLentDb);
+  end;
   Result := Db;
 end;
 
@@ -2395,6 +2408,16 @@ begin
     Render(FileName, TPspPageRequest.Create(), TPspPageResponse.Create());
   finally
     FRoutesOpen := False;
+  end;
+end;
+
+procedure TPspEngine.RenderMigration(const FileName: string; Connection: TDbConnection);
+begin
+  FLentDb := Connection;
+  try
+    Render(FileName, TPspPageRequest.Create(), TPspPageResponse.Create());
+  finally
+    FLentDb := nil;
   end;
 end;
 

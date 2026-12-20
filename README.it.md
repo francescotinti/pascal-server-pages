@@ -36,7 +36,7 @@ L'analogo, in Pascal, delle vecchie ASP. Il progetto è scritto per il compilato
 - **Limiti per pagina** (istruzioni eseguite, chiamate annidate, dimensione dell'output); lo script non vede
   file, processi o rete se non attraverso le funzioni che il programma gli dà.
 
-Stato: funzionante, con 221 test automatici, le prove dal vivo dei siti d'esempio e oltre 500 risposte
+Stato: funzionante, con 222 test automatici, le prove dal vivo dei siti d'esempio e oltre 500 risposte
 registrate confrontate a ogni modifica. Provato su Linux x86-64. **Nessun uso in produzione finora.**
 
 ## Com'è fatto
@@ -68,7 +68,7 @@ Servono `git`, `curl`, un compilatore C per collegare, e i file di sviluppo di S
 e MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libmariadb3`).
 `toolchain.sh` scarica sotto `~/.cache/psp` Blaise, PasBuild e `basedb` alle versioni di `toolchain.version`.
 
-    ./build.sh                 # strumenti, generatore, tutti i moduli e i test: attesi «OK (221 tests)»
+    ./build.sh                 # strumenti, generatore, tutti i moduli e i test: attesi «OK (222 tests)»
     ./build.sh compile -m pspd # un modulo solo, con le sue dipendenze
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/

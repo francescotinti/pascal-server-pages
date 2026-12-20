@@ -357,7 +357,7 @@ ok "recupero: troppe richieste: 429" '[ "$(invia admin/recupera chi=prova)" = "3
 fi
 
 # ---- le migrazioni (cartella migrazioni/, dichiarata in context.xml): lo stato della base, senza toccarla
-ok "migrazioni: la base ha tutti gli otto file della cartella, e il comando che lo dice esce con 0" 'S="$("$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --migrate-status)" && [ "$(echo "$S" | grep -c "^bottega: 00[1-8]_.*\.sql: applicata (20")" = 8 ] && [ "$(echo "$S" | wc -l)" = 8 ]'
+ok "migrazioni: la base ha tutti i dieci file della cartella (otto SQL, due .psp), e il comando che lo dice esce con 0" 'S="$("$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --migrate-status)" && [ "$(echo "$S" | grep -c "^bottega: 0[01][0-9]_.*\.\(sql\|psp\): applicata (20")" = 10 ] && [ "$(echo "$S" | wc -l)" = 10 ] && echo "$S" | grep -q "^bottega: 009_dati_dimostrativi.psp: applicata"'
 
 # ---- l'API REST dei prodotti (/api/prodotti): JSON, senza sessione; per scrivere la chiave.
 # Il server riparte con la chiave nell'ambiente (vale solo per questa prova), sulla stessa base.

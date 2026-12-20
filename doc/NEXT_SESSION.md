@@ -41,9 +41,10 @@ l'OK a creare il repository pubblico `francescotinti/migrationsdb`, MIT, come `b
 commit, la CI verde, poi la successiva):
 
 - P1 **fatta**: passi compilati (`TPspMigrationStep`, `PspAddMigrationStep`), nella numerazione dei file.
-- P2: file `.psp` nella cartella delle migrazioni, eseguiti dall'interprete sulla connessione e nella
-  transazione della migrazione (niente `BeginTransaction`/`Commit`/`Rollback` lì dentro); nella bottega i
-  dati dimostrativi e gli slug diventano migrazioni, a `global.psp` resta il riporto delle date.
+- P2 **fatta**: file `.psp` nella cartella delle migrazioni (`RenderMigration`, connessione prestata alla
+  sessione dei dati della pagina); nella bottega `009_dati_dimostrativi.psp` e `010_indirizzi_riempiti.psp`,
+  a `global.psp` resta il riporto delle date. Da sapere: `before.psp` della radice vale anche per una
+  migrazione `.psp`, come per `global.psp` (non provato che cosa succede se scrive o legge la sessione).
 - L1: la libreria `migrationsdb` (progetto PasBuild a sé, in inglese, sopra `basedb`): taglio dell'SQL,
   piano, applicazione, stato, passi SQL e in codice; nome della tabella come parametro; test sui tre server.
 - L2: il motore la usa (commit in `toolchain.version`, `toolchain.sh`), `pspmigrate.pas` si riduce a

@@ -1,0 +1,27 @@
+<%!
+{ Indirizzi dei prodotti per i motori di ricerca. Ogni prodotto ha uno "slug" ricavato dal nome
+  (unico: se due nomi danno lo stesso, il secondo prende in coda il suo numero) e un indirizzo
+  completo, categoria/slug, che le pagine usano nei collegamenti senza doverlo ricomporre.
+  Qui si riempiono per i prodotti che non li hanno: UrlSlug è una funzione delle pagine, per
+  questo la migrazione è un file .psp e non SQL. I prodotti creati dopo li ricevono dal DAO. }
+const
+  BASE = 'bottega';
+var
+  SlugProdotto: string;
+  Query: TPspQuery;
+%><%
+  DB.Prepare(BASE, 'select p.id, p.nome, c.slug as cat from prodotti p join categorie c on c.id = p.categoria_id where p.slug is null order by p.id');
+  while not DB.EOF do
+  begin
+    SlugProdotto := UrlSlug(DB.Field('nome'));
+    if SlugProdotto = '' then SlugProdotto := 'prodotto-' + DB.Field('id');
+    Query := DB.Query(BASE, 'select count(*) as n from prodotti where slug = :s');
+    Query.Param('s', SlugProdotto);
+    if Query.FieldInt('n') > 0 then SlugProdotto := SlugProdotto + '-' + DB.Field('id');
+    Query.Close;
+    Query := DB.Query(BASE, 'update prodotti set slug = :s, indirizzo = :i where id = :id');
+    Query.Param('s', SlugProdotto); Query.Param('i', DB.Field('cat') + '/' + SlugProdotto); Query.Param('id', DB.FieldInt('id'));
+    Query.Execute;
+    DB.Next;
+  end;
+%>

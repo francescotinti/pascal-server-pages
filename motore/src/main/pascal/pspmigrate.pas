@@ -44,6 +44,14 @@ type
     procedure Run(Connection: TDbConnection); virtual;
   end;
 
+  { Chi sa eseguire una migrazione scritta come pagina (un file .psp nella cartella): il server
+    ne dà uno al migratore, che da solo non ha l'interprete. RunFile lavora sulla connessione e
+    nella transazione che riceve, come un passo compilato. }
+  TPspMigrationRunner = class
+  public
+    procedure RunFile(const FileName: string; Connection: TDbConnection); virtual;
+  end;
+
   TPspMigration = class
   public
     Version: Int;
@@ -52,6 +60,8 @@ type
     State: TPspMigrationState;
     { nil per un file }
     Step: TPspMigrationStep;
+    { un file .psp, eseguito da ScriptRunner }
+    IsScript: Boolean;
   end;
 
   { Le istruzioni di un file, ognuna con la riga dove comincia (per i messaggi d'errore). }
@@ -70,6 +80,8 @@ type
     function ConditionHolds(const Query: string): Boolean;
     procedure ApplyOne(Migration: TPspMigration; Log: TList<String>);
   public
+    { Chi esegue i file .psp; senza, un file .psp nella cartella ferma tutto. }
+    ScriptRunner: TPspMigrationRunner;
     { Target è ciò che segue il nome in --db (file o indirizzo). Si collega subito. }
     constructor Create(const BaseName, Target, Folder: string);
     { I file della cartella e le righe della tabella, messi insieme, in ordine di numero.
@@ -114,6 +126,11 @@ var
   GStepDbs, GStepNames: TList<String>;
   GStepVersions: TList<Int>;
   GSteps: TList<TPspMigrationStep>;
+
+procedure TPspMigrationRunner.RunFile(const FileName: string; Connection: TDbConnection);
+begin
+  raise Exception.Create('chi esegue le pagine non ridefinisce RunFile');
+end;
 
 procedure TPspMigrationStep.Run(Connection: TDbConnection);
 begin
@@ -379,7 +396,7 @@ begin
     Exit;
   if (FileName[Digits] <> 95) and (FileName[Digits] <> 45) then
     Exit;
-  if LowerCase(Copy(FileName, Length(FileName) - 4, 4)) <> '.sql' then
+  if (LowerCase(Copy(FileName, Length(FileName) - 4, 4)) <> '.sql') and (LowerCase(Copy(FileName, Length(FileName) - 4, 4)) <> '.psp') then
     Exit;
   Result := StrToInt(Copy(FileName, 0, Digits));
   if Result < 1 then
@@ -485,7 +502,7 @@ var
   Found: TList<TPspMigration>;
   Migration: TPspMigration;
   Index, Other, Lowest: Int;
-  Name: string;
+  Name, Extension: string;
 begin
   Found := TList<TPspMigration>.Create();
   try
@@ -497,13 +514,19 @@ begin
   for Index := 0 to Entries.Count - 1 do
   begin
     Name := Entries[Index].Name;
-    if (Entries[Index].Kind <> fkFile) or (Length(Name) < 4) or (LowerCase(Copy(Name, Length(Name) - 4, 4)) <> '.sql') then
+    if (Entries[Index].Kind <> fkFile) or (Length(Name) < 4) then
+      Continue;
+    Extension := LowerCase(Copy(Name, Length(Name) - 4, 4));
+    if (Extension <> '.sql') and (Extension <> '.psp') then
       Continue;
     Migration := TPspMigration.Create();
     Migration.Version := PspMigrationVersion(Name);
     if Migration.Version < 0 then
       raise Exception.Create('migrazioni di ' + FBase + ': ' + Name
         + ': il nome di una migrazione comincia col suo numero (001_descrizione.sql)');
+    Migration.IsScript := Extension = '.psp';
+    if Migration.IsScript and (ScriptRunner = nil) then
+      raise Exception.Create('migrazioni di ' + FBase + ': ' + Name + ': qui non c''è chi esegue le migrazioni scritte come pagine');
     Migration.FileName := Name;
     Migration.Checksum := ChecksumOf(PspReadFile(FFolder + '/' + Name));
     Migration.State := pmsPending;
@@ -649,8 +672,11 @@ begin
     { il file è lo stesso di cui Plan ha preso l'impronta? }
     if ChecksumOf(Sql) <> Migration.Checksum then
       raise Exception.Create('migrazione ' + Migration.FileName + ' (base ' + FBase + '): il file è cambiato mentre lo si applicava');
-    Condition := PspMigrationConditionOf(Sql);
-    Script := PspSplitSql(Sql);
+    if not Migration.IsScript then
+    begin
+      Condition := PspMigrationConditionOf(Sql);
+      Script := PspSplitSql(Sql);
+    end;
   end;
   Skipped := False;
   ClosedByStep := False;
@@ -673,6 +699,16 @@ begin
         raise Exception.Create('il passo ha chiuso la transazione: Commit e Rollback non sono suoi');
       end;
     end
+    else if Migration.IsScript then
+    begin
+      Where := '';
+      ScriptRunner.RunFile(FFolder + '/' + Migration.FileName, FConn);
+      if not FConn.InTransaction then
+      begin
+        ClosedByStep := True;
+        raise Exception.Create('la pagina ha chiuso la transazione');
+      end;
+    end
     else if not Skipped then
       for Index := 0 to Script.Statements.Count - 1 do
       begin
@@ -691,7 +727,8 @@ begin
   except
     on E: Exception do
     begin
-      Problem := PspDbText(E.Message);
+      { l'errore di una pagina porta il percorso intero del file: basta il nome, che è già detto }
+      Problem := ReplaceAll(PspDbText(E.Message), FFolder + '/', '');
       Undone := True;
       try
         if FConn.InTransaction then

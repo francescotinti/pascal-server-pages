@@ -1,0 +1,8 @@
+<%
+  { Una migrazione scritta in Pascal: gira nella transazione della migrazione, e usa ciò che le
+    pagine hanno (qui una funzione sul testo) e ciò che i file prima di lei hanno creato. }
+  DB.Prepare('prova', 'select count(*) as quante from note');
+  DB.Prepare('prova', 'insert into note (testo) values (:testo)');
+  DB.Param('testo', UpperCase('la quarta, scritta dal pascal dopo ' + IntToStr(3) + ' note'));
+  DB.Execute;
+%>

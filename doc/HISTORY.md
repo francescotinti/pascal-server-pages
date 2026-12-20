@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-20 — Migrazioni in Pascal, tappa P2: i file .psp
+
+Una migrazione può essere una pagina: `NNN_nome.psp` nella cartella, nella numerazione dei file SQL.
+
+- **Come gira**: `TPspEngine.RenderMigration` la esegue come `global.psp`. Il punto delicato era la
+  transazione: l'oggetto `DB` di una pagina apre connessioni sue, e su SQLite una seconda connessione che
+  scrive mentre la migrazione ha la sua transazione aperta resterebbe bloccata. Quindi la sessione dei dati
+  della pagina riceve **in prestito** la connessione del migratore (`TPspDbSession.Lend`): per quella base
+  `DB` lavora nella transazione della migrazione, non la può aprire né chiudere, e a fine pagina non la
+  chiude.
+- Il migratore non conosce l'interprete: riceve un esecutore (`TPspMigrationRunner`), che nel server è il
+  motore delle pagine. È la forma che servirà alla libreria.
+- **Bottega**: i dati dimostrativi (`009`) e il riempimento degli slug (`010`) erano in `global.psp`
+  perché l'SQL non basta (date contate da oggi, `UrlSlug`); ora sono migrazioni, e `global.psp` ha solo
+  il riporto delle date, che si ripete a ogni avvio. `confronta.sh`: la base è la stessa di prima, più le
+  due righe nuove di `psp_migrations` (attesa registrata di nuovo).
+- L'errore di una pagina di migrazione dice il nome del file senza il percorso del disco.
+- **Verifiche**: 222 test; `prova.sh` 108 (una migrazione `.psp` fra quelle di prova); bottega 202.
+
 ## 2026-12-20 — Migrazioni in Pascal, tappa P1: i passi compilati
 
 L'utente ha incollato il testo della pagina di openutils-dbmigration (nulla di ciò che promette mancava) e

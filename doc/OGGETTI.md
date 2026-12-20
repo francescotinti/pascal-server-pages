@@ -683,7 +683,7 @@ danno errore. Dal programma le stesse cose si fanno con `PspBeans().DefineBean`,
     src/main/pascal/generated/         bottegabeans.pas, scritta dal generatore: non si modifica a mano
     views/                             le viste (.psp), le parti incluse, before.psp
     www/                               solo ciò che il browser può chiedere: stile, script, global.psp
-    migrazioni/                        lo schema della base: file SQL numerati, applicati all'avvio (context.xml)
+    migrazioni/                        lo schema della base: file SQL numerati (e due .psp, in Pascal), applicati all'avvio (context.xml)
 
 Le sottocartelle di `src/main/pascal` non vanno dichiarate: `project.xml` nomina solo il programma
 (`bottega.pas`). Si compila con `./build.sh` dalla radice del repository (programma:

@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, basedb.connection;
 
 var
   GServer: TPspHttpListener;
@@ -152,6 +152,18 @@ begin
   end;
 end;
 
+{ I file .psp della cartella delle migrazioni li esegue il motore delle pagine. }
+type
+  TEngineMigrationRunner = class(TPspMigrationRunner)
+  public
+    procedure RunFile(const FileName: string; Connection: TDbConnection); override;
+  end;
+
+procedure TEngineMigrationRunner.RunFile(const FileName: string; Connection: TDbConnection);
+begin
+  GHandler.Engine.RenderMigration(FileName, Connection);
+end;
+
 { Le migrazioni di una base: i file SQL numerati della cartella che la base non ha ancora si
   applicano qui. Con StatusOnly non si tocca nulla e si scrive a che punto è: dà quante
   migrazioni non sono a posto. Origin dice dove è scritta la cartella, per i messaggi. }
@@ -172,6 +184,7 @@ begin
   if not GHandler.Engine.Databases.Find(Name, Target) then
     raise Exception.Create(Origin + ': la base «' + Name + '» non è fra quelle di --db');
   Migrator := TPspMigrator.Create(Name, Target, Folder);
+  Migrator.ScriptRunner := TEngineMigrationRunner.Create();
   if StatusOnly then
   begin
     try

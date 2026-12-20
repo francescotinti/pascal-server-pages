@@ -578,6 +578,27 @@ all; quoted texts are written normally here. If a file fails the server does not
 the line. `--migrate-status` tells where the database stands without touching it. When `global.psp` runs
 the migrations are already applied. Details are in `TECHNICAL.md`, "Migrations".
 
+Where SQL is not enough (a value computed with a function, a date counted from today) the migration is
+written in Pascal: a `.psp` file in the same folder and in the same numbering.
+
+    migrazioni/003_sigle.psp
+    <%
+      DB.Prepare('messaggi', 'select id, autore from messaggi');
+      while not DB.EOF do
+      begin
+        Sigla := DB.Query('messaggi', 'update messaggi set sigla = :s where id = :id');
+        Sigla.Param('s', UpperCase(DB.Field('autore')));
+        Sigla.Param('id', DB.FieldInt('id'));
+        Sigla.Execute;
+        DB.Next;
+      end;
+    %>
+
+(`Sigla: TPspQuery` is declared in a `<%! %>` block.) What holds for `global.psp` holds here: no visitor,
+no response. In addition, the transaction belongs to the server: `DB.BeginTransaction`, `DB.Commit` and
+`DB.Rollback` are not used here; if the page ends well everything is committed together, if it fails
+nothing is left.
+
 ## URLs with parameters
 
 In `global.psp` you can give pages addresses without `.psp` and without `?`:

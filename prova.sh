@@ -197,23 +197,23 @@ for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UC/classi.psp" 
 ok "sessioni su file: dopo il riavvio l oggetto in sessione c è ancora" 'curl -s -b "$CC" "$UC/sessione-legge.psp" | grep -q "^pezzi 5$" && curl -s -b "$CC" "$UC/sessione-legge.psp" | grep -q "^3 x latte; 3:x$"'
 kill -TERM $CLASSI 2>/dev/null; wait $CLASSI 2>/dev/null
 
-# le migrazioni (tests/migrazioni: tre file SQL numerati): applicate all'avvio, una volta sola; lo
+# le migrazioni (tests/migrazioni: tre file SQL numerati e uno .psp, scritto in Pascal): applicate all'avvio, una volta sola; lo
 # stato senza toccare la base; un file sbagliato ferma l'avvio e di lui non resta nulla
 PORTA_MIGRA="${PORTA_MIGRA:-8194}"
 UM="http://127.0.0.1:$PORTA_MIGRA"
 mkdir -p "$DATI/migra/sito" "$DATI/migra/sql"
-cp "$HERE"/tests/migrazioni/*.sql "$DATI/migra/sql/"
+cp "$HERE"/tests/migrazioni/*.sql "$HERE"/tests/migrazioni/*.psp "$DATI/migra/sql/"
 printf '%s\n' "<% DB.Prepare('prova', 'select (select count(*) from note) as note, quante from conti'); Write('note ' + IntToStr(DB.FieldInt('note')) + ', contate ' + IntToStr(DB.FieldInt('quante'))); %>" > "$DATI/migra/sito/index.psp"
 # un vettore e non una funzione: avviata in sottofondo, una funzione darebbe in $! una shell e non il server
 MIGRA_CMD=("$PSPD" --root="$DATI/migra/sito" --port="$PORTA_MIGRA" --db="prova=$DATI/migra/base.sqlite" --migrations="prova=$DATI/migra/sql")
-ok "migrazioni: lo stato di una base nuova dice che cosa manca (esce con 1) e non la tocca; --no-migrate parte senza applicarle" '"${MIGRA_CMD[@]}" --migrate-status > "$DATI/migra/stato.txt"; [ $? = 1 ] && [ "$(grep -c ": da applicare$" "$DATI/migra/stato.txt")" = 3 ] && [ ! -s "$DATI/migra/base.sqlite" ] && { "${MIGRA_CMD[@]}" --no-migrate --quiet & SENZA=$!; for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UM/" && break; sleep 0.3; done; ESITO="$(curl -s -o /dev/null -w "%{http_code}" "$UM/")"; kill -TERM $SENZA 2>/dev/null; wait $SENZA 2>/dev/null; [ "$ESITO" = 500 ]; } 2>/dev/null'
+ok "migrazioni: lo stato di una base nuova dice che cosa manca (esce con 1) e non la tocca; --no-migrate parte senza applicarle" '"${MIGRA_CMD[@]}" --migrate-status > "$DATI/migra/stato.txt"; [ $? = 1 ] && [ "$(grep -c ": da applicare$" "$DATI/migra/stato.txt")" = 4 ] && [ ! -s "$DATI/migra/base.sqlite" ] && { "${MIGRA_CMD[@]}" --no-migrate --quiet & SENZA=$!; for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UM/" && break; sleep 0.3; done; ESITO="$(curl -s -o /dev/null -w "%{http_code}" "$UM/")"; kill -TERM $SENZA 2>/dev/null; wait $SENZA 2>/dev/null; [ "$ESITO" = 500 ]; } 2>/dev/null'
 "${MIGRA_CMD[@]}" > "$DATI/migra/avvio.txt" 2>&1 &
 MIGRA=$!
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UM/" && break; sleep 0.3; done
-ok "migrazioni: applicate all avvio nell ordine dei numeri, col trigger intero e i punti e virgola nei testi" 'grep -q "^migrazioni di prova: 001_note.sql applicata$" "$DATI/migra/avvio.txt" && grep -q "^migrazioni di prova: 003_colonna.sql applicata$" "$DATI/migra/avvio.txt" && [ "$(curl -s "$UM/")" = "note 3, contate 3" ]'
+ok "migrazioni: applicate all avvio nell ordine dei numeri, col trigger intero, i punti e virgola nei testi e una scritta in Pascal (.psp)" 'grep -q "^migrazioni di prova: 001_note.sql applicata$" "$DATI/migra/avvio.txt" && grep -q "^migrazioni di prova: 003_colonna.sql applicata$" "$DATI/migra/avvio.txt" && grep -q "^migrazioni di prova: 004_da_pascal.psp applicata$" "$DATI/migra/avvio.txt" && [ "$(curl -s "$UM/")" = "note 4, contate 4" ]'
 kill -TERM $MIGRA 2>/dev/null; wait $MIGRA 2>/dev/null
-printf '%s\n' "insert into note (testo) values ('la quarta');" "insert into non_esiste (x) values (1);" > "$DATI/migra/sql/004_rotta.sql"
-ok "migrazioni: un file sbagliato ferma l avvio col file e la riga, e di lui non resta nulla; corretto, riparte da lì" '"${MIGRA_CMD[@]}" > "$DATI/migra/rotta.txt" 2>&1; [ $? = 2 ] && grep -q "migrazione 004_rotta.sql (base prova), riga 2: no such table: non_esiste (di questa migrazione non è rimasto nulla)" "$DATI/migra/rotta.txt" && ! grep -q "applicata" "$DATI/migra/rotta.txt" && printf "%s\n" "insert into note (testo) values (\"la quarta\");" > "$DATI/migra/sql/004_rotta.sql" && { "${MIGRA_CMD[@]}" --quiet & MIGRA=$!; for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UM/" && break; sleep 0.3; done; RISPOSTA="$(curl -s "$UM/")"; kill -TERM $MIGRA 2>/dev/null; wait $MIGRA 2>/dev/null; [ "$RISPOSTA" = "note 4, contate 4" ]; } && "${MIGRA_CMD[@]}" --migrate-status > "$DATI/migra/stato.txt" && [ "$(grep -c ": applicata (20" "$DATI/migra/stato.txt")" = 4 ]'
+printf '%s\n' "insert into note (testo) values ('la quarta');" "insert into non_esiste (x) values (1);" > "$DATI/migra/sql/005_rotta.sql"
+ok "migrazioni: un file sbagliato ferma l avvio col file e la riga, e di lui non resta nulla; corretto, riparte da lì" '"${MIGRA_CMD[@]}" > "$DATI/migra/rotta.txt" 2>&1; [ $? = 2 ] && grep -q "migrazione 005_rotta.sql (base prova), riga 2: no such table: non_esiste (di questa migrazione non è rimasto nulla)" "$DATI/migra/rotta.txt" && ! grep -q "applicata" "$DATI/migra/rotta.txt" && printf "%s\n" "insert into note (testo) values (\"la quarta\");" > "$DATI/migra/sql/005_rotta.sql" && { "${MIGRA_CMD[@]}" --quiet & MIGRA=$!; for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$UM/" && break; sleep 0.3; done; RISPOSTA="$(curl -s "$UM/")"; kill -TERM $MIGRA 2>/dev/null; wait $MIGRA 2>/dev/null; [ "$RISPOSTA" = "note 5, contate 5" ]; } && "${MIGRA_CMD[@]}" --migrate-status > "$DATI/migra/stato.txt" && [ "$(grep -c ": applicata (20" "$DATI/migra/stato.txt")" = 5 ]'
 
 # oggetti del sito (pspbean): il programma «negozio» (examples/negozio, compilato da build.sh)
 # sulle pagine di confronto; molte richieste insieme e la memoria che non cresce

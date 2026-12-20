@@ -578,6 +578,26 @@ niente; qui i testi fra apici si scrivono normalmente. Se un file fallisce il se
 riga. `--migrate-status` dice a che punto è la base senza toccarla. Quando `global.psp` parte le
 migrazioni sono già applicate. I particolari sono in `TECNICO.md`, «Migrazioni».
 
+Dove l'SQL non basta (un valore ricavato con una funzione, una data contata da oggi) la migrazione si scrive
+in Pascal: un file `.psp` nella stessa cartella e nella stessa numerazione.
+
+    migrazioni/003_sigle.psp
+    <%
+      DB.Prepare('messaggi', 'select id, autore from messaggi');
+      while not DB.EOF do
+      begin
+        Sigla := DB.Query('messaggi', 'update messaggi set sigla = :s where id = :id');
+        Sigla.Param('s', UpperCase(DB.Field('autore')));
+        Sigla.Param('id', DB.FieldInt('id'));
+        Sigla.Execute;
+        DB.Next;
+      end;
+    %>
+
+(`Sigla: TPspQuery` va dichiarata in un blocco `<%! %>`.) Vale ciò che vale per `global.psp`: nessun
+visitatore, nessuna risposta. In più, la transazione è del server: qui `DB.BeginTransaction`, `DB.Commit`
+e `DB.Rollback` non si usano; se la pagina finisce bene tutto è confermato insieme, se fallisce non resta nulla.
+
 ## Indirizzi con parametri
 
 In `global.psp` si possono dare alle pagine indirizzi senza `.psp` e senza `?`:

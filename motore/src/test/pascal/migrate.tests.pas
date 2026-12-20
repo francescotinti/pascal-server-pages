@@ -7,7 +7,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, Generics.Collections, IO.Files, basedb.target, basedb.connection, pspdb,
-  pspmigrate;
+  pspengine, pspmigrate;
 
 type
   { Un passo compilato di prova: aggiunge una riga, oppure fallisce dopo averla aggiunta, oppure
@@ -19,6 +19,13 @@ type
     procedure Run(Connection: TDbConnection); override;
   end;
 
+  { Chi esegue i file .psp nei test: il motore delle pagine, come nel server. }
+  TMotoreDiProva = class(TPspMigrationRunner)
+  public
+    Engine: TPspEngine;
+    procedure RunFile(const FileName: string; Connection: TDbConnection); override;
+  end;
+
   TMigrateTests = class(TTestCase)
   private
     FFolder, FBase: string;
@@ -27,6 +34,8 @@ type
     function Count(const Sql: string): Int;
     function ApplyAll(Log: TList<String>): Int;
     function Failure: string;
+    function PageFailure: string;
+    function Runner: TMotoreDiProva;
     function States: string;
     procedure OnServer(const Address: string);
   protected
@@ -44,6 +53,7 @@ type
     procedure StatusDoesNotTouchTheBase;
     procedure BadFolders;
     procedure CompiledSteps;
+    procedure PagesAsMigrations;
     procedure Servers;
   end;
 
@@ -60,6 +70,35 @@ begin
     Connection.Commit();
   if Fallisce then
     raise Exception.Create('il passo non ce la fa');
+end;
+
+procedure TMotoreDiProva.RunFile(const FileName: string; Connection: TDbConnection);
+begin
+  Engine.RenderMigration(FileName, Connection);
+end;
+
+function TMigrateTests.Runner: TMotoreDiProva;
+begin
+  ForceDirectories(FFolder + '/radice');
+  Result := TMotoreDiProva.Create();
+  Result.Engine := TPspEngine.Create(FFolder + '/radice');
+  Result.Engine.Databases.Add('prova', FBase);
+end;
+
+function TMigrateTests.PageFailure: string;
+var
+  Migrator: TPspMigrator;
+begin
+  Result := '';
+  Migrator := TPspMigrator.Create('prova', FBase, FFolder + '/sql');
+  Migrator.ScriptRunner := Runner();
+  try
+    Migrator.Apply(TList<String>.Create());
+  except
+    on E: Exception do
+      Result := E.Message;
+  end;
+  Migrator.Close();
 end;
 
 procedure TMigrateTests.SetUp;
@@ -367,6 +406,46 @@ begin
   PspClearMigrationSteps();
   PspAddMigrationStep('prova', 3, 'come il file', TPassoDiProva.Create());
   AssertEquals('migrazioni di prova: il numero 3 è sia del file 3_riga.sql sia del passo compilato come il file', Failure());
+end;
+
+{ Un file .psp nella cartella: eseguito dall'interprete sulla connessione della migrazione. }
+procedure TMigrateTests.PagesAsMigrations;
+begin
+  WriteSql('1_tabella.sql', 'create table cose (id integer primary key, nome text not null);' + #10
+    + 'insert into cose (nome) values (''uno'');');
+  { legge ciò che il file prima ha scritto, e scrive con una funzione delle pagine }
+  WriteSql('2_maiuscole.psp', '<%' + #10 + '  DB.Prepare(''prova'', ''select nome from cose where id = 1'');' + #10
+    + '  DB.Prepare(''prova'', ''insert into cose (nome) values (:nome)'');' + #10
+    + '  DB.Param(''nome'', UpperCase(''dalla pagina''));' + #10 + '  DB.Execute;' + #10 + '%>');
+  WriteSql('3_dopo.sql', 'insert into cose (nome) values (''tre'');');
+  { senza chi le esegue, una pagina nella cartella ferma tutto }
+  AssertEquals('migrazioni di prova: 2_maiuscole.psp: qui non c''è chi esegue le migrazioni scritte come pagine', Failure());
+  AssertEquals('', PageFailure());
+  AssertEquals(1, Count('select count(*) from cose where id = 2 and nome = ''DALLA PAGINA'''));
+  AssertEquals(3, Count('select count(*) from cose'));
+  AssertEquals(1, Count('select count(*) from psp_migrations where version = 2 and name = ''2_maiuscole.psp'' and length(checksum) = 64'));
+  { un errore dopo aver scritto: della pagina non resta nulla, e il messaggio dice riga e colonna }
+  WriteSql('4_rotta.psp', '<%' + #10 + '  DB.Prepare(''prova'', ''insert into cose (nome) values (:nome)'');' + #10
+    + '  DB.Param(''nome'', ''resta?'');' + #10 + '  DB.Execute;' + #10 + '  DB.Prepare(''prova'', ''insert into non_esiste (x) values (1)'');' + #10
+    + '  DB.Execute;' + #10 + '%>');
+  AssertEquals('migrazione 4_rotta.psp (base prova): 4_rotta.psp(6,3): errore di esecuzione: DB: no such table: non_esiste '
+    + '(di questa migrazione non è rimasto nulla)', PageFailure());
+  AssertEquals(3, Count('select count(*) from cose'));
+  AssertEquals(0, Count('select count(*) from psp_migrations where version = 4'));
+  { la transazione è del server: la pagina non la conferma }
+  WriteSql('4_rotta.psp', '<%' + #10 + '  DB.Prepare(''prova'', ''insert into cose (nome) values (:nome)'');' + #10
+    + '  DB.Param(''nome'', ''resta?'');' + #10 + '  DB.Execute;' + #10 + '  DB.Commit(''prova'');' + #10 + '%>');
+  AssertEquals('migrazione 4_rotta.psp (base prova): 4_rotta.psp(5,3): errore di esecuzione: DB.Commit: in una migrazione '
+    + 'la transazione è del server, che la conferma se il file finisce bene e la annulla se fallisce (di questa migrazione non è rimasto nulla)',
+    PageFailure());
+  AssertEquals(3, Count('select count(*) from cose'));
+  { corretta, si applica; e una pagina applicata e poi cambiata è rifiutata come un file SQL }
+  WriteSql('4_rotta.psp', '<% DB.Prepare(''prova'', ''delete from cose where id = 1''); DB.Execute; %>');
+  AssertEquals('', PageFailure());
+  AssertEquals(2, Count('select count(*) from cose'));
+  WriteSql('4_rotta.psp', '<% DB.Prepare(''prova'', ''delete from cose''); DB.Execute; %>');
+  AssertEquals('la migrazione 4_rotta.psp è già applicata alla base prova ma il file è cambiato: una migrazione applicata non si tocca, '
+    + 'se ne aggiunge una nuova', PageFailure());
 end;
 
 { Le stesse cose contro un server: la tabella dei segni e quelle di prova si tolgono prima e dopo. }
