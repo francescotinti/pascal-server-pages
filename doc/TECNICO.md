@@ -573,7 +573,9 @@ descrizione, `.sql`; conta il numero, non l'ordine alfabetico; gli altri file de
   (`basedb.connection`). Sta nella stessa numerazione dei file (un numero è di un file o di un passo, non di
   tutti e due) e gira nella transazione della migrazione: non la conferma e non la annulla, per fallire
   solleva un'eccezione. Non ha impronta: nella tabella risulta `code`, e cambiarlo dopo l'applicazione
-  non lo fa rieseguire.
+  non lo fa rieseguire, senza alcun avviso: le basi che l'hanno già eseguito restano com'erano, solo le
+  nuove vedono il codice corretto. Quindi, come per un file, **una correzione è un passo nuovo con un
+  numero nuovo**, mai una modifica a quello vecchio.
 - **Migrazioni in Pascal, come pagine**: nella cartella, accanto ai `.sql`, un file `NNN_nome.psp` è una
   migrazione eseguita dall'interprete (`TPspEngine.RenderMigration`), come `global.psp`: senza richiesta
   né risposta, con `DB` e le funzioni delle pagine. Per la base della migrazione `DB` usa la connessione

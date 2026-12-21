@@ -579,7 +579,9 @@ description, `.sql`; the number counts, not the alphabetical order; other files 
   (`basedb.connection`). It shares the numbering of the files (a number belongs to a file or to a step, not
   both) and runs inside the transaction of the migration: it neither commits nor rolls back, and fails by
   raising an exception. It has no fingerprint: the table says `code`, and changing it after it was applied
-  does not run it again.
+  does not run it again, with no warning: the databases that already ran it stay as they were, only new
+  ones see the corrected code. So, as for a file, **a fix is a new step with a new number**, never a
+  change to the old one.
 - **Migrations in Pascal, as pages**: in the folder, next to the `.sql` files, a file `NNN_name.psp` is a
   migration run by the interpreter (`TPspEngine.RenderMigration`), like `global.psp`: no request and no
   response, with `DB` and the functions of the pages. For the database of the migration `DB` uses the

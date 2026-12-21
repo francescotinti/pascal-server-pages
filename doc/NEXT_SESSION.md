@@ -44,6 +44,10 @@ Restano:
 
 - Con l'OK dell'utente: il registro PasBuild, come per `basedb`. Il README della libreria non è stato
   riletto dall'utente.
+- Da decidere: un passo compilato non ha impronta (cambiato dopo l'applicazione non riparte e nessuno
+  avvisa: la regola «una correzione è un passo nuovo» è nei documenti). Si potrebbe dare al passo
+  un'impronta dichiarata da chi lo scrive (un testo di versione), così un cambio verrebbe rifiutato come
+  per un file.
 - Da sapere: `before.psp` della radice vale anche per una migrazione `.psp`, come per `global.psp` (non
   provato che cosa succede se scrive o legge la sessione).
 - Da decidere: il blocco fra due programmi che partono insieme sulla stessa base (oggi il secondo fallisce
