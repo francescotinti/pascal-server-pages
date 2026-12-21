@@ -2,6 +2,29 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa B1: le regole anche per pagine e file della radice
+
+Una regola `<protect>` copriva solo i controller: un file vero della radice ha la precedenza e usciva a
+chiunque (lo ricordava anche una nota arrivata durante A4). Ora la regola vale per tutto ciò che sta sotto `path`.
+
+- **Un cancello, non un secondo controllo**: prima di servire un file o una pagina, `pspserver` chiede al
+  dispatcher una voce (`GateEntry`) e la esegue come un controller. Così le regole restano scritte una volta
+  sola (`Guard`): stesso rimando, stesso 401, stessa pagina del 403. Se passano, la risposta dice
+  `GatePassed` e il server serve il file come sempre. Senza regole che lo coprono non c'è cancello: un sito
+  senza `<protect>` non paga nulla.
+- **Il percorso sul disco**: le regole si guardano sull'indirizzo chiesto *e* sul percorso del file dentro la
+  radice. Lo stesso file si può chiedere in più modi (`%2F`, barre doppie, `..`, la cartella al posto del
+  suo `index.psp`): guardare solo l'indirizzo avrebbe lasciato una strada. La prova dal vivo ne tenta nove.
+- **Tolto il rifiuto all'avvio** per una cartella col nome di una regola: non serve più, e `path="/"` ora
+  protegge davvero tutto (anche il foglio di stile, se non sta in `except`).
+- **Costi accettati**: una pagina protetta fa due passate (regole, poi pagina); un file sotto una regola
+  apre la sessione.
+- **Una verifica sbagliata di A4, trovata qui**: la prova «token storpiato» cambiava l'ultima cifra in `0`;
+  se era già `0` (una volta su sedici) il token restava valido, cancellava un prodotto e tre verifiche
+  fallivano. Non era un difetto del programma. Ora la cifra diventa di sicuro diversa.
+- Verifiche: 221 test (il cancello nei test delle regole), `prova.sh` della bottega a 213 (tre giri di
+  fila), `prova.sh` e `confronta.sh` senza differenze.
+
 ## 2026-12-21 — Autenticazione, tappa A4: la bottega sopra il motore
 
 L'area riservata della bottega e la sua API non hanno più un accesso scritto a mano: usano `TPspAuth`.

@@ -48,6 +48,9 @@ type
     { Response.SendFile: il file della cartella dei caricati da mandare al posto del corpo }
     SendFilePath, SendFileName: string;
     SendFileInline: Boolean;
+    { Vero se la richiesta era per un file o una pagina della radice sotto una regola <protect>,
+      e le regole la lasciano passare: il server li serve, e di questa risposta non usa altro. }
+    GatePassed: Boolean;
     constructor Create;
     procedure SetHeader(const Name, Value: string);
     procedure SetCookieLine(const Name, Line: string);
@@ -1286,6 +1289,7 @@ type
     function DevMode: Boolean; override;
     function IsEnded: Boolean; override;
     procedure EndNow; override;
+    procedure PassGate; override;
     procedure SetHandlerName(const Name: string); override;
     function QueryStringAnyCase(const Name: string): string; override;
     function FormAnyCase(const Name: string): string; override;
@@ -1515,6 +1519,12 @@ end;
 
 procedure TEngineBeanContext.EndNow;
 begin
+  NeedRun().Ended := True;
+end;
+
+procedure TEngineBeanContext.PassGate;
+begin
+  NeedRun().Response.GatePassed := True;
   NeedRun().Ended := True;
 end;
 

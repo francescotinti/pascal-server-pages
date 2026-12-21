@@ -31,6 +31,13 @@ type
     FEngine: TPspEngine;
     function RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
       AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string): Boolean;
+    function RenderInto(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
+      AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string;
+      out GatePassed: Boolean): Boolean;
+    { Le regole <protect> per un file o una pagina della radice (Full, sul disco). Vero = si
+      serve. Falso = la risposta è già pronta (rimando alla pagina d'accesso, 401, 403, 500). }
+    function GateAllows(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
+      out Problem: string): Boolean;
     procedure ServePage(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
       RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string);
     procedure SendError(ARequest: TPspHttpRequest; AResponse: TPspHttpResponse; Status: Int; const Title, Detail: string);
@@ -121,6 +128,42 @@ end;
 function TPspHandler.RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
   AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string): Boolean;
 var
+  GatePassed: Boolean;
+begin
+  Result := RenderInto(Full, ARequest, BaseStatus, AResponse, RouteParams, Controller, Problem, GatePassed);
+end;
+
+function TPspHandler.GateAllows(const Full: string; ARequest: TPspHttpRequest; AResponse: TPspHttpResponse;
+  out Problem: string): Boolean;
+var
+  Gate: TPspControllerEntry;
+  Passed: Boolean;
+begin
+  Problem := '';
+  { il percorso dentro la radice com'è sul disco: lo stesso file chiesto con un indirizzo scritto
+    in un altro modo (%2F, barre doppie, la cartella al posto del suo index) resta sotto la regola }
+  Gate := FEngine.Dispatcher.GateEntry(ARequest.Path, Copy(Full, Length(FRoot), Length(Full)), ARequest.Method);
+  if Gate = nil then
+    Exit(True);
+  Passed := False;
+  if RenderInto('', ARequest, 200, AResponse, nil, Gate, Problem, Passed) then
+    Exit(Passed);
+  { le regole non si sono potute guardare (la base di dati non risponde): non si serve nulla }
+  if FDev then
+    SendError(ARequest, AResponse, 500, '500 Errore nella pagina', Problem)
+  else
+  begin
+    if FLogFd < 0 then
+      WriteLn('pspd: ' + Problem);
+    SendError(ARequest, AResponse, 500, '500 Errore nella pagina', '');
+  end;
+  Result := False;
+end;
+
+function TPspHandler.RenderInto(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
+  AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string;
+  out GatePassed: Boolean): Boolean;
+var
   Request: TPspPageRequest;
   Response: TPspPageResponse;
   Index, Position: Int;
@@ -149,6 +192,7 @@ begin
       end;
       Request.Query.Add(RouteParams.Names[Index], RouteParams.Values[Index]);
     end;
+  GatePassed := False;
   PspParseCookies(ARequest.Header('cookie'), Request.Cookies);
   { un modulo con file (multipart: campi e file, nell'ordine d'invio) oppure inviato nel modo solito }
   if (ARequest.Body <> '') and PspIsMultipart(ARequest.Header('content-type')) then
@@ -188,6 +232,12 @@ begin
   end;
   if not Result then
     Exit;
+  { le regole lasciano passare un file della radice: lo serve chi ha chiamato, questa risposta non serve }
+  if Response.GatePassed then
+  begin
+    GatePassed := True;
+    Exit;
+  end;
   { Response.SendFile: il corpo è il file. Il nome è già ristretto a lettere, cifre, punto e
     trattini: può stare nell'intestazione com'è. }
   if Response.SendFilePath <> '' then
@@ -308,6 +358,9 @@ begin
     Exit;
   end;
   Kind := PspResolve(FRoot, Request.Path, Full, Mime);
+  { un file o una pagina della radice sotto una regola <protect>: prima le regole }
+  if ((Kind = pkStatic) or (Kind = pkPage)) and not GateAllows(Full, Request, Response, Problem) then
+    Exit;
   if Kind = pkStatic then
   begin
     { un file si legge soltanto; una pagina riceve ogni metodo e decide lei (REQUEST_METHOD) }
@@ -342,7 +395,11 @@ begin
       end;
     end
     else if FEngine.MatchRoute(Request.RawPath, Target, Params) and (PspResolve(FRoot, Target, Full, Mime) = pkPage) then
-      ServePage(Full, Request, Response, Params, nil, Problem)
+    begin
+      { un indirizzo di global.psp porta a una pagina della radice: le regole valgono anche per lei }
+      if GateAllows(Full, Request, Response, Problem) then
+        ServePage(Full, Request, Response, Params, nil, Problem);
+    end
     else
     begin
       { nulla a quell'indirizzo: la classe degli errori del sito, se c'è, con i suoi intercettori }

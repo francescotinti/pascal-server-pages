@@ -56,7 +56,7 @@ Comandi, dalla radice:
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (210 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (213 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `e23fa5c0`),
@@ -437,8 +437,9 @@ un contatore per tutto il server, a finestra fissa, al più 10 000 chiavi.
 sito a ogni richiesta e, se non c'è più, non è attivo o la versione è cambiata, i due valori si svuotano. I
 tentativi si contano col limite qui sopra, con le chiavi `psp-auth-address:INDIRIZZO` e `psp-auth-name:NOME`. Un
 oggetto `TPspAuth` dichiarato `singleton` ferma l'avvio. Le regole `<protect>` del file del sito le applica il
-dispatcher (`Guard`), prima degli intercettori, e solo agli indirizzi dei controller: una cartella della radice con
-il nome di una regola ferma l'avvio. Su un indirizzo `api="true"` la sessione non dice chi è entrato: lì vale
+dispatcher (`Guard`), prima degli intercettori. Valgono anche per i file e le pagine della radice: prima di
+servirli `pspserver` chiede al dispatcher un «cancello» (`GateEntry`, con l'indirizzo chiesto e il percorso del
+file sul disco) e lo esegue come un controller; se le regole passano (`GatePassed`) serve il file. Su un indirizzo `api="true"` la sessione non dice chi è entrato: lì vale
 un token personale (`Authorization: Bearer psp_…`, 69 caratteri). La tabella `psp_tokens` (`id` di sedici cifre,
 `user_id`, `user_version`, `name`, `token_hash` SHA-256, `scope`, `created_at`, `expires_at`, `last_used_at` in
 secondi dal 1970, `revoked`) è la stessa sui tre motori e nasce dalla migrazione compilata `TPspTokenTableStep`;

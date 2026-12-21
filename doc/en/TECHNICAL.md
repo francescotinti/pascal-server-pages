@@ -60,7 +60,7 @@ Commands, from the root:
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
-    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (210 checks)
+    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (213 checks)
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
 - `toolchain.version` pins the versions: Blaise v0.17.0-SNAPSHOT (a commit of the main branch, `e23fa5c0`),
@@ -442,8 +442,10 @@ one counter for the whole server, with a fixed window, at most 10,000 keys.
 site at every request and, if it is no longer there, is not active or the version has changed, the two values
 are emptied. Attempts are counted with the limit above, with the keys `psp-auth-address:ADDRESS` and
 `psp-auth-name:NAME`. A `TPspAuth` object declared `singleton` stops the startup. The `<protect>` rules of the
-site file are applied by the dispatcher (`Guard`), before the interceptors, and only to the addresses of controllers:
-a folder of the root with the name of a rule stops the startup. On an `api="true"` address the session does not say
+site file are applied by the dispatcher (`Guard`), before the interceptors. They hold for the files and pages of
+the root too: before serving them `pspserver` asks the dispatcher for a "gate" (`GateEntry`, with the address asked
+for and the path of the file on disk) and runs it like a controller; if the rules pass (`GatePassed`) it serves the
+file. On an `api="true"` address the session does not say
 who is logged in: there a personal token counts (`Authorization: Bearer psp_…`, 69 characters). The `psp_tokens`
 table (`id` of sixteen digits, `user_id`, `user_version`, `name`, `token_hash` SHA-256, `scope`, `created_at`,
 `expires_at`, `last_used_at` in seconds since 1970, `revoked`) is the same on the three engines and is created by

@@ -266,22 +266,6 @@ begin
     raise Exception.Create('--migrate-status: nessuna cartella di migrazioni (--migrations=NOME=CARTELLA, o <migrations> nel file del sito)');
 end;
 
-{ Una regola <protect> copre gli indirizzi dei controller, non i file della radice: una cartella
-  vera con quel nome sarebbe servita a chiunque. Meglio non partire. }
-procedure CheckProtectedFolders(const Root: string);
-var
-  Index: Int;
-  Address: string;
-begin
-  for Index := 0 to PspBeans().ProtectionCount() - 1 do
-  begin
-    Address := PspBeans().ProtectionAt(Index).Path;
-    if (Address <> '/') and (GetFileKind(Root + Address, True) = fkDirectory) then
-      raise Exception.Create('<protect path="' + Address + '">: nella radice c''è una cartella con quel nome ('
-        + Root + Address + '), e i suoi file sarebbero serviti senza passare dalla regola: va spostata fuori dalla radice');
-  end;
-end;
-
 procedure PspRunHttpServer(const ProgramName: string);
 var
   Unsettled: Int;
@@ -331,7 +315,6 @@ begin
         raise;
       end;
     end;
-    CheckProtectedFolders(Root);
     GHandler := TPspHandler.Create(Root, Flag('dev'));
     GHandler.TrustProxy := Flag('trust-proxy');
     if Option('log', '') <> '' then

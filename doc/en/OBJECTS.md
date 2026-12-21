@@ -764,11 +764,14 @@ without writing an interceptor. It is Spring Security's `<intercept-url pattern 
   JSON a 403 "problem".
 - The rules run **before** the interceptors and the controller, and also hold for an address that does not
   exist below `path` (whoever is not logged in does not find out which addresses exist).
-- **Controllers only**: a rule does not cover the real files of the root nor the `.psp` pages served
-  directly. If the root has a folder with the name of `path` the server does not start. That is the only
-  check: it does not see a single file with that name, and with `path="/"` there is none (the whole root is
-  under the rule and is still served to anyone). What must be protected stays behind a controller, with the
-  views outside the root (`--views`).
+- **Files and pages of the root too**: a rule covers the controllers, the `.psp` pages served directly
+  and the real files (a PDF, a picture) under `path`, with `path="/"` as well. For a file the server
+  looks at both the address asked for and the path of the file on disk: writing it another way (`%2F`,
+  double slashes, the folder instead of its `index.psp`) does not let it out. Whoever has not logged in
+  gets the same redirect or the same 401 as for a controller. To know: with `path="/"` the style sheet
+  wants the login too, unless it is in `except`; a request under a rule opens the session even for a
+  picture (outside the rules a file costs nothing more); a protected page runs after the rules, in a
+  second pass.
 - **On an `api="true"` address the browser session does not say who it is** (the form token is not there:
   another site could start the request with the visitor's cookie): `CurrentUser` is empty and `Login` is
   refused. There the caller identifies itself with a token (below).

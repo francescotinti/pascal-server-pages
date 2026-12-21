@@ -959,11 +959,27 @@ begin
   { un indirizzo che non c'è, sotto la regola: non dice che non c'è }
   Missing('GET', '/riservata/non/esiste', '');
   AssertEquals(302, FResponse.StatusCode);
+  { un file o una pagina della radice (il server li serve prima dei controller): fuori dalle regole
+    non c'è cancello, sotto una regola sì, anche se l'indirizzo è scritto in un altro modo }
+  AssertTrue('fuori dalle regole', FEngine.Dispatcher.GateEntry('/libera/nota.txt', '/libera/nota.txt', 'GET') = nil);
+  Central(FEngine.Dispatcher.GateEntry('/riservata/nota.txt', '/riservata/nota.txt', 'GET'), 'GET', '/riservata/nota.txt', '');
+  AssertEquals(302, FResponse.StatusCode);
+  AssertEquals('/accesso/chi', HeaderOf('Location'));
+  AssertTrue('chi non è entrato non passa', not FResponse.GatePassed);
+  Central(FEngine.Dispatcher.GateEntry('/riservata%2Fnota.txt', '/riservata/nota.txt', 'GET'), 'GET', '/riservata%2Fnota.txt', '');
+  AssertEquals(302, FResponse.StatusCode);
+  AssertTrue('nemmeno scrivendolo in un altro modo', not FResponse.GatePassed);
   { entrata: ada è amministratore e catalogo }
   AssertEquals('entrato ada', Get('/accesso/entra', 'nome=ada&parola=segreta'));
   AssertEquals('tutto: GET casa', Get('/riservata/casa', ''));
   AssertEquals('tutto: GET capi', Get('/riservata/capi', ''));
   AssertEquals('qui non c''è nulla: GET', Missing('GET', '/riservata/non/esiste', ''));
+  { il file della radice: chi è entrato passa, e la risposta resta al server; senza il ruolo no }
+  AssertEquals('', Central(FEngine.Dispatcher.GateEntry('/riservata/nota.txt', '/riservata/nota.txt', 'GET'), 'GET', '/riservata/nota.txt', ''));
+  AssertTrue('chi è entrato passa', FResponse.GatePassed);
+  AssertEquals('vietato: /riservata/ordini', Central(FEngine.Dispatcher.GateEntry('/riservata/ordini/elenco.pdf', '/riservata/ordini/elenco.pdf', 'GET'), 'GET', '/riservata/ordini/elenco.pdf', ''));
+  AssertEquals(403, FResponse.StatusCode);
+  AssertTrue('senza il ruolo non passa', not FResponse.GatePassed);
   { senza il ruolo: 403 dalla classe degli errori del sito, o in JSON }
   AssertEquals('vietato: /riservata/ordini', Get('/riservata/ordini', ''));
   AssertEquals(403, FResponse.StatusCode);

@@ -56,6 +56,29 @@ Restano:
 - La riga di `doc/FONTI.md` su openutils-dbmigration dice ancora che la pagina dell'archivio non si legge
   da qui: l'utente ne ha incollato il testo (nulla di ciò che promette mancava); da aggiornare se lo vuole.
 
+**Autenticazione, secondo piano** (approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
+verde, poi la successiva):
+
+- B1 **fatta**: le regole `<protect>` valgono anche per le pagine `.psp` e i file della radice (`GateEntry`
+  nel dispatcher, `GateAllows` in `pspserver`); il rifiuto all'avvio per una cartella col nome di una regola
+  non c'è più. Non provato: una regola con ruolo su un file dal vivo (solo nei test); il costo sotto carico
+  di un file protetto (apre la sessione a ogni richiesta).
+- B2: tornare all'indirizzo chiesto dopo l'accesso (solo `GET`, solo indirizzi interni).
+- B3: limite ai tentativi con token sbagliati (per indirizzo, 429); pulizia dei token scaduti o revocati
+  (`PurgeTokens`, chiamata all'emissione).
+- B5 (prima di B4): valori monouso con scadenza (`IssueOnce`, `ConsumeOnce`): token dei moduli che non si
+  rimandano, collegamento di recupero.
+- B4: il token mostrato dopo un rimando, non nella risposta del `POST` (usa B5).
+- B6: altri depositi per le sessioni: la base di dati (`psp_sessions`) e Redis. L'utente vuole Redis
+  dentro `basedb`: proposta da confermare con lui all'inizio della tappa, un'unità a sé della libreria
+  (cliente chiave-valore), non un quarto driver di `TDbConnection`.
+- Poi: secondo fattore (TOTP), obbligatorio per gli amministratori e facoltativo per gli altri; OpenID
+  Connect come cliente («entra con un fornitore esterno»; C1 nel motore, C2 nella bottega). **Da chiedere
+  all'utente prima di C1**: chi entra così deve esistere già nella tabella degli utenti o nasce al primo
+  ingresso. JWT: non si emettono (i token restano opachi); si leggono solo per OpenID.
+- In fondo: una libreria (`authdb`, in inglese, come `basedb`) con parole d'ordine, token, monouso, TOTP,
+  JWT in lettura, cliente OpenID; `TPspAuth`, le regole e il dispatcher restano nel motore, sopra di lei.
+
 **Autenticazione nel motore** (piano approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
 verde, poi la successiva). Scelte dell'utente: token opachi, tabella degli utenti del sito, regole in XML per
 i casi semplici.
@@ -65,10 +88,7 @@ i casi semplici.
   una classe del motore).
 - A2 **fatta**: `<protect path role login except>` (`doc/OGGETTI.md`, «Chi è entrato»), applicate dal
   dispatcher (`Guard`); `TPspErrorHandler.Forbidden`; la sessione non vale sugli indirizzi `api="true"`.
-  Il rifiuto all'avvio per una cartella della radice col nome di una regola è provato dal vivo (`prova.sh`
-  della bottega). Da decidere, se servirà: tornare all'indirizzo chiesto dopo l'accesso; regole anche per le
-  pagine `.psp` e i file della radice (oggi solo i controller: con `path="/"` il controllo all'avvio non
-  c'è, e un file singolo col nome di una regola non è visto; detto in `doc/OGGETTI.md`).
+  Le regole valgono anche per pagine e file della radice dalla tappa B1 (qui sotto).
 - A3 **fatta**: token personali (`IssueToken`, `Tokens`, `RevokeToken`, `HasScope`; tabella `psp_tokens` da
   `TPspTokenTableStep`; `<protect … methods scope>`). Non provato: le istruzioni dei token contro PostgreSQL
   e MySQL dal vivo (provata lì solo la tabella). Da decidere, se servirà: un limite ai tentativi con token

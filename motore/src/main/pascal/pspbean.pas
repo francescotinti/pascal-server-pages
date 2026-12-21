@@ -85,6 +85,9 @@ type
     function IsEnded: Boolean; virtual; abstract;
     { Un intercettore ha detto di no: la risposta è quella che ha preparato, senza vista. }
     procedure EndNow; virtual; abstract;
+    { Le regole <protect> lasciano passare la richiesta di un file o di una pagina della radice:
+      il server può servirli (pspserver). }
+    procedure PassGate; virtual; abstract;
     { Il nome con cui gli errori di questa richiesta indicano il controller. }
     procedure SetHandlerName(const Name: string); virtual; abstract;
     { Come QueryString e Form, ma senza distinguere maiuscole e minuscole nel nome: il primo che
@@ -290,7 +293,7 @@ type
   end;
 
   { Per che cosa il dispatcher chiama la classe degli errori del sito. }
-  TPspErrorCase = (pecNone, pecMissing, pecNotAllowed, pecPageFailed, pecForbidden);
+  TPspErrorCase = (pecNone, pecMissing, pecNotAllowed, pecPageFailed, pecForbidden, pecGate);
 
   { Errori e 404 di tutto il sito in un punto solo (solo su Blaise): la classe si consegna con
     PspBeans().SetErrorHandler. Ha gli strumenti di un controller (Bean, View, Status…) e gli
@@ -403,6 +406,10 @@ type
       Detail il testo che le passa. }
     ErrorCase: TPspErrorCase;
     Detail: string;
+    { Solo per pecGate (un file o una pagina della radice sotto una regola <protect>): il percorso
+      del file dentro la radice, com'è sul disco. Le regole si guardano anche su questo, perché
+      lo stesso file si può chiedere scrivendo l'indirizzo in più modi. }
+    GatePath: string;
     { dichiarato API nel file del sito (TPspController.IsApi) }
     Api: Boolean;
   end;

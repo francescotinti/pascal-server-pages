@@ -763,11 +763,14 @@ ruolo, senza scrivere un intercettore. È l'`<intercept-url pattern access>` di 
   «problema» 403.
 - Le regole girano **prima** degli intercettori e del controller, e valgono anche per un indirizzo che sotto
   `path` non esiste (chi non è entrato non scopre quali indirizzi ci sono).
-- **Solo i controller**: una regola non copre i file veri della radice né le pagine `.psp` servite
-  direttamente. Se nella radice c'è una cartella col nome di `path` il server non parte. Il controllo è
-  solo quello: non vede un file singolo con quel nome, e con `path="/"` non c'è (la radice è tutta sotto
-  la regola e resta servita a chiunque). Ciò che va protetto sta dietro un controller, con le viste fuori
-  dalla radice (`--views`).
+- **Anche i file e le pagine della radice**: una regola copre i controller, le pagine `.psp` servite
+  direttamente e i file veri (un PDF, un'immagine) sotto `path`, anche con `path="/"`. Per un file il
+  server guarda sia l'indirizzo chiesto sia il percorso del file sul disco: scriverlo in un altro modo
+  (`%2F`, barre doppie, la cartella al posto del suo `index.psp`) non lo fa uscire. Chi non è entrato
+  riceve lo stesso rimando o lo stesso 401 di un controller. Da sapere: con `path="/"` anche il foglio di
+  stile vuole l'accesso, se non sta in `except`; una richiesta sotto una regola apre la sessione anche per
+  un'immagine (fuori dalle regole un file non costa nulla di più); una pagina protetta si esegue dopo le
+  regole, in una seconda passata.
 - **Su un indirizzo `api="true"` la sessione del browser non dice chi è** (lì il token dei moduli non c'è:
   un altro sito potrebbe far partire la richiesta col cookie del visitatore): `CurrentUser` è vuoto e
   `Login` è rifiutato. Lì chi chiama si presenta con un token (qui sotto).

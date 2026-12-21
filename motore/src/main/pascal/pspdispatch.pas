@@ -6,6 +6,7 @@
       trova       Find         metodo e indirizzo → il controller (PspBeans().AddController) o l'azione (AddAction)
       crea        NewController un controller nuovo per la richiesta
       protegge    Guard        le regole <protect> del file del sito: chi non è entrato, chi non ha il ruolo
+                               (anche per i file e le pagine della radice: GateEntry)
       attorno     Applies      quali intercettori valgono a quell'indirizzo; Before, poi After
       invoca      Invoke       Controller.Handle (che chiama l'azione, o smista su Get e Post)
       errore      Failed       Controller.OnError, poi la classe degli errori del sito
@@ -74,6 +75,12 @@ type
     { Lo stesso per il metodo che l'indirizzo non ha (Allowed è quello di Find): porta a
       TPspErrorHandler.NotAllowed, con lo stato 405 e l'intestazione Allow già messi. }
     function NotAllowedEntry(const Allowed: string): TPspControllerEntry; virtual;
+    { Un file o una pagina della radice: se una regola <protect> copre l'indirizzo chiesto
+      (RequestPath) o il percorso del file dentro la radice (FilePath), una voce che Dispatch
+      tratta come un cancello: applica le regole e, se passano, lo segna nella risposta
+      (GatePassed) senza chiamare nessun controller. nil se nessuna regola li copre: il caso di
+      tutti i file di un sito senza regole, che non costa nulla. }
+    function GateEntry(const RequestPath, FilePath, Method: string): TPspControllerEntry; virtual;
     { Lo stesso per una richiesta finita in errore: porta a TPspErrorHandler.PageFailed, con lo
       stato già 500. Se la classe non la gestisce, o fallisce a sua volta, l'esecuzione della voce
       solleva un'eccezione e il server risponde come ha sempre fatto. }
@@ -283,6 +290,27 @@ begin
   Result := ErrorEntry(pecPageFailed, Detail);
 end;
 
+function TPspDispatcher.GateEntry(const RequestPath, FilePath, Method: string): TPspControllerEntry;
+var
+  Index: Int;
+  Rule: TPspProtectRule;
+begin
+  Result := nil;
+  for Index := 0 to PspBeans().ProtectionCount() - 1 do
+  begin
+    Rule := PspBeans().ProtectionAt(Index);
+    if Rule.Covers(RequestPath, Method) or Rule.Covers(FilePath, Method) then
+    begin
+      Result := TPspControllerEntry.Create();
+      Result.Pattern := '';
+      Result.ErrorCase := pecGate;
+      Result.Detail := '';
+      Result.GatePath := FilePath;
+      Exit;
+    end;
+  end;
+end;
+
 function TPspDispatcher.MissingEntry: TPspControllerEntry;
 begin
   Result := FMissing;
@@ -427,7 +455,8 @@ begin
   for Index := 0 to PspBeans().ProtectionCount() - 1 do
   begin
     Rule := PspBeans().ProtectionAt(Index);
-    if not Rule.Covers(Path, Method) then
+    { un file della radice: vale la regola che copre l'indirizzo chiesto o il file sul disco }
+    if not (Rule.Covers(Path, Method) or ((Handler.ErrorCase = pecGate) and Rule.Covers(Handler.GatePath, Method))) then
       Continue;
     if Account = nil then
     begin
@@ -510,6 +539,12 @@ var
 begin
   if not Guard(Handler, Context, Path) then
     Exit;
+  { un file o una pagina della radice: non c'è un controller, li serve il server }
+  if Handler.ErrorCase = pecGate then
+  begin
+    Context.PassGate();
+    Exit;
+  end;
   Controller := NewController(Handler, Context);
   Context.SetHandlerName(Controller.ClassName);
   Around := TList<TPspInterceptor>.Create();
