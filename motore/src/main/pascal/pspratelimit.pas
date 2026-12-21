@@ -35,6 +35,10 @@ type
     function Hit(const Key: string; Max, Seconds: Int): Boolean;
     { Quanti secondi mancano perché quella chiave riparta da zero (0 se non è contata). }
     function RetryAfter(const Key: string): Int;
+    { Vero se quella chiave ha già contato almeno Max tentativi e il suo tempo non è passato: non
+      conta nulla. Per chi conta solo i tentativi falliti e vuole sapere, prima di provare, se è
+      già oltre. }
+    function Over(const Key: string; Max: Int): Boolean;
     procedure Clear(const Key: string);
     function Count: Int;
     property MaxKeys: Int read FMaxKeys write FMaxKeys;
@@ -135,6 +139,23 @@ begin
     Window := nil;
     if FItems.TryGetValue(Copy(Key, 0, MaxKeyLength), Window) and (Now - Window.Started < Window.Span) then
       Result := Int((Window.Span - (Now - Window.Started) + 999) div 1000);
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspRateLimiter.Over(const Key: string; Max: Int): Boolean;
+var
+  Window: TPspRateWindow;
+  Now: Int64;
+begin
+  Result := False;
+  Now := NowMs();
+  FLock.Lock();
+  try
+    Window := nil;
+    if FItems.TryGetValue(Copy(Key, 0, MaxKeyLength), Window) and (Now - Window.Started < Window.Span) then
+      Result := Window.Hits >= Max;
   finally
     FLock.Unlock();
   end;

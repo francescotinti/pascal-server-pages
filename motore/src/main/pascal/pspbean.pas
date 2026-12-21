@@ -78,6 +78,8 @@ type
     procedure RenewSession; virtual; abstract;
     function RateLimit(const Key: string; Max, Seconds: Int): Boolean; virtual; abstract;
     function RateRetryAfter(const Key: string): Int; virtual; abstract;
+    { vero se la chiave ha già almeno Max tentativi contati: non ne conta uno }
+    function RateOver(const Key: string; Max: Int): Boolean; virtual; abstract;
     procedure RateClear(const Key: string); virtual; abstract;
     procedure SetHeader(const Name, Value: string); virtual; abstract;
     { ---- per il dispatcher (pspdispatch) ---- }

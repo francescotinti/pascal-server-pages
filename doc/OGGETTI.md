@@ -802,6 +802,8 @@ c'è solo la loro impronta.
 | `RevokeToken(Id)` | revoca un token di chi è entrato; `RevokeTokensOf(Chiave)` tutti quelli di un utente, per chi amministra |
 | `ViaToken`, `HasScope('scrittura')` | la richiesta si è presentata con un token; ha quell'ambito (con la sessione `HasScope` è sempre vero: lì decidono i ruoli) |
 | `TokenId` | l'identificativo (non segreto) del token della richiesta, `''` senza token: per il registro del sito |
+| `PurgeTokens(Giorni)` | toglie dalla tabella i token revocati e quelli scaduti da più di `Giorni`: quanti. `IssueToken` lo fa da sé (30 giorni) |
+| `TokenRetryAfter` | troppi token sbagliati da questo indirizzo (`MaxTokenFailures`, 20 ogni `WaitSeconds`): fra quanti secondi si riparte, 0 se non è così. Intanto i token non si guardano, nemmeno quelli giusti; su un indirizzo protetto il motore risponde 429 con `Retry-After`. Un token giusto non azzera il conto |
 
 - **Com'è fatto**: `psp_`, sedici cifre che lo nominano (l'`Id` degli elenchi e della revoca), un trattino basso,
   quarantotto cifre di segreto. Il prefisso serve a riconoscerlo se finisce dove non deve (un deposito, un registro).

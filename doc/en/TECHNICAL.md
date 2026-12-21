@@ -60,7 +60,7 @@ Commands, from the root:
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
-    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (213 checks)
+    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (214 checks)
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
 - `toolchain.version` pins the versions: Blaise v0.17.0-SNAPSHOT (a commit of the main branch, `e23fa5c0`),

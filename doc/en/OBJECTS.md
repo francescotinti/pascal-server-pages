@@ -803,6 +803,8 @@ holds only their hash.
 | `RevokeToken(Id)` | revokes a token of whoever is logged in; `RevokeTokensOf(Key)` all those of a user, for administrators |
 | `ViaToken`, `HasScope('scrittura')` | the request identified itself with a token; it has that scope (with the session `HasScope` is always true: there the roles decide) |
 | `TokenId` | the (non-secret) identifier of the request's token, `''` without a token: for the site's log |
+| `PurgeTokens(Days)` | removes from the table the revoked tokens and those expired for more than `Days`: how many. `IssueToken` does it by itself (30 days) |
+| `TokenRetryAfter` | too many wrong tokens from this address (`MaxTokenFailures`, 20 every `WaitSeconds`): in how many seconds it starts again, 0 if that is not the case. Meanwhile tokens are not looked at, not even the right ones; on a protected address the engine answers 429 with `Retry-After`. A right token does not reset the count |
 
 - **How it is made**: `psp_`, sixteen digits that name it (the `Id` of lists and revocation), an underscore,
   forty-eight digits of secret. The prefix helps to recognise it if it ends up where it should not (a repository, a log).

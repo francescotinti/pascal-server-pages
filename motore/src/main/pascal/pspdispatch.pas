@@ -468,6 +468,13 @@ begin
     AsJson := Handler.Api or PspWantsJson(Context.ServerVariable('HTTP_ACCEPT'), Context.ServerVariable('HTTP_CONTENT_TYPE'));
     if Account.Id = '' then
     begin
+      { troppi token sbagliati da quell'indirizzo: non si guardano più, per un po' }
+      if Handler.Api and (Auth.TokenRetryAfter() > 0) then
+      begin
+        Context.SetHeader('Retry-After', IntToStr(Auth.TokenRetryAfter()));
+        Refuse(Context, 429, 'Troppi token sbagliati da questo indirizzo: riprova più tardi.', True);
+        Exit(False);
+      end;
       if Handler.Api then
         Context.SetHeader('WWW-Authenticate', 'Bearer');
       if AsJson or (Rule.Login = '') then

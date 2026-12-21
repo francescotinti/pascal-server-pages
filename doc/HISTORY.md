@@ -2,6 +2,19 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa B3: token sbagliati e token vecchi
+
+- **Limite ai token sbagliati**: un `Bearer` che non vale (forma, segreto, scaduto, revocato, utente che non
+  vale più) conta per l'indirizzo di chi chiama; dopo 20 in 5 minuti (`MaxTokenFailures`, `WaitSeconds`) i
+  token da quell'indirizzo non si guardano più, senza leggere la base, e un indirizzo protetto risponde 429
+  con `Retry-After`. Si contano solo i falliti, quindi al limitatore serve sapere se una chiave è già oltre
+  senza contare: `TPspRateLimiter.Over`, nuovo. Un token giusto non azzera il conto: chi ne ha uno suo non
+  deve poterlo usare per ricominciare a provare.
+- **Pulizia**: `PurgeTokens(Giorni)` toglie i revocati e gli scaduti da più di N giorni; `IssueToken` la
+  chiama da sé (30 giorni), senza un processo a parte. La storia resta nel registro del sito, non nella tabella.
+- Verifiche: 221 test (pulizia e limite nel test dei token); bottega 214 (25 token inventati, poi 429 anche
+  per uno giusto, mentre leggere senza token resta libero); `prova.sh` e `confronta.sh` senza differenze.
+
 ## 2026-12-21 — Autenticazione, tappa B2: tornare dove si voleva andare
 
 Chi chiede un indirizzo protetto senza essere entrato viene rimandato alla pagina d'accesso; dopo l'ingresso

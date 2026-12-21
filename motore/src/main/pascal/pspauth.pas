@@ -44,6 +44,10 @@ const
   PspMaxTokensPerUser = 50;
   { ogni quanti secondi si riscrive «ultimo uso»: non una scrittura a richiesta }
   PspTokenTouchSeconds = 300;
+  { per quanti giorni un token scaduto resta nella tabella prima che IssueToken lo tolga }
+  PspTokenKeepDays = 30;
+  { la chiave del limite ai token sbagliati: segue l'indirizzo di chi chiama }
+  PspAuthTokenRateKey = 'psp-auth-token:';
   { La tabella dei token, uguale su SQLite, PostgreSQL e MySQL: i momenti sono secondi dal 1970
     (0 = mai). La crea TPspTokenTableStep, una migrazione compilata, oppure un file SQL del sito
     con questo testo. }
@@ -99,6 +103,9 @@ type
     FRetryKey: string;
     FStateless, FViaToken: Boolean;
     FTokenScope, FTokenId: string;
+    FTokenBlocked: Boolean;
+    FMaxTokenFailures: Int;
+    function ReadToken(const Given: string): Boolean;
     FMaxPerAddress, FMaxPerName, FWaitSeconds: Int;
     function Page: TPspBeanContext;
     procedure Forget;
@@ -179,8 +186,17 @@ type
     { L'identificativo (non segreto) del token di questa richiesta, '' se non è entrata con un token:
       per scrivere nel registro del sito con quale token è stata fatta una cosa. }
     function TokenId: string;
+    { Troppi token sbagliati da questo indirizzo (MaxTokenFailures ogni WaitSeconds): i token non
+      si guardano nemmeno, nemmeno quelli giusti, e questo dice fra quanti secondi si riparte
+      (0 se non è così). Il dispatcher risponde 429 con Retry-After sugli indirizzi protetti. }
+    function TokenRetryAfter: Int;
+    { Toglie dalla tabella i token revocati e quelli scaduti da più di Days giorni: quanti. Lo fa
+      da sé IssueToken (con PspTokenKeepDays), così la tabella non cresce senza che nessuno la
+      guardi. }
+    function PurgeTokens(Days: Int): Int;
     { Quanti tentativi ogni WaitSeconds: per indirizzo (chi prova da un posto solo) e per nome (chi
       prova lo stesso nome da molti indirizzi). Si cambiano nel costruttore della classe del sito. }
+    property MaxTokenFailures: Int read FMaxTokenFailures write FMaxTokenFailures;
     property MaxPerAddress: Int read FMaxPerAddress write FMaxPerAddress;
     property MaxPerName: Int read FMaxPerName write FMaxPerName;
     property WaitSeconds: Int read FWaitSeconds write FWaitSeconds;
@@ -252,6 +268,8 @@ begin
   FViaToken := False;
   FTokenScope := '';
   FTokenId := '';
+  FTokenBlocked := False;
+  FMaxTokenFailures := 20;
   FMaxPerAddress := 5;
   FMaxPerName := 10;
   FWaitSeconds := 300;
@@ -485,21 +503,17 @@ begin
   Result := Given;
 end;
 
-procedure TPspAuth.ResolveToken;
+function TPspAuth.ReadToken(const Given: string): Boolean;
 var
-  Given, Base, Id, UserId, Hash, Scope: string;
+  Base, Id, UserId, Hash, Scope: string;
   Version: string;
   Expires, LastUsed, Revoked, Now: Int64;
   Statement: TPspDbStatement;
   Found: TPspUser;
   Known: Boolean;
 begin
+  Result := False;
   Base := TokenBase();
-  if Base = '' then
-    Exit;
-  Given := BearerOf(ServerVariable('HTTP_AUTHORIZATION'));
-  if Given = '' then
-    Exit;
   Id := Copy(Given, Length(PspTokenPrefix), 16);
   { un'istruzione a parte: quella principale può essere a metà nelle mani di un DAO }
   Statement := Db().Query(Base, 'select user_id, user_version, token_hash, scope, expires_at, last_used_at, revoked '
@@ -538,6 +552,7 @@ begin
   FViaToken := True;
   FTokenScope := Scope;
   FTokenId := Id;
+  Result := True;
   if Now - LastUsed >= PspTokenTouchSeconds then
   begin
     Statement := Db().Query(Base, 'update psp_tokens set last_used_at = :adesso where id = :id');
@@ -546,6 +561,55 @@ begin
     Statement.Execute();
     Statement.Close();
   end;
+end;
+
+{ Il token della richiesta. Uno sbagliato (forma, segreto, scaduto, revocato, di un utente che non
+  vale più) conta per l'indirizzo di chi chiama; oltre il limite non si guarda più nulla, per non
+  lasciar provare segreti a volontà. Uno giusto non azzera il conto: chi ha un token suo non deve
+  poterlo usare per ricominciare a provare. }
+procedure TPspAuth.ResolveToken;
+var
+  Header, Key: string;
+begin
+  if TokenBase() = '' then
+    Exit;
+  Header := Trim(ServerVariable('HTTP_AUTHORIZATION'));
+  if LowerCase(Copy(Header, 0, 7)) <> 'bearer ' then
+    Exit;
+  Key := PspAuthTokenRateKey + ServerVariable('REMOTE_ADDR');
+  if Page().RateOver(Key, FMaxTokenFailures) then
+  begin
+    FTokenBlocked := True;
+    Exit;
+  end;
+  if (BearerOf(Header) = '') or not ReadToken(BearerOf(Header)) then
+    Page().RateLimit(Key, FMaxTokenFailures, FWaitSeconds);
+end;
+
+function TPspAuth.TokenRetryAfter: Int;
+begin
+  CurrentUser();
+  Result := 0;
+  if FTokenBlocked then
+  begin
+    Result := Page().RateRetryAfter(PspAuthTokenRateKey + ServerVariable('REMOTE_ADDR'));
+    if Result < 1 then
+      Result := 1;
+  end;
+end;
+
+function TPspAuth.PurgeTokens(Days: Int): Int;
+var
+  Statement: TPspDbStatement;
+  Limit: Int64;
+begin
+  if Days < 0 then
+    raise Exception.Create('PurgeTokens: i giorni non sono negativi');
+  Limit := NowSeconds() - Int64(Days) * 86400;
+  Statement := Db().Query(NeedTokenBase(), 'delete from psp_tokens where revoked <> 0 or (expires_at <> 0 and expires_at <= :limite)');
+  Statement.Param('limite', PspInteger(Limit));
+  Result := Statement.Execute();
+  Statement.Close();
 end;
 
 function TPspAuth.CurrentUser: TPspUser;
@@ -667,6 +731,7 @@ begin
   Statement.Close();
   if Count >= PspMaxTokensPerUser then
     raise Exception.Create('ci sono già ' + IntToStr(PspMaxTokensPerUser) + ' token: prima se ne revoca uno');
+  PurgeTokens(PspTokenKeepDays);
   Raw := PspRandomToken();
   Token := TPspToken.Create();
   Token.Id := Copy(Raw, 0, 16);

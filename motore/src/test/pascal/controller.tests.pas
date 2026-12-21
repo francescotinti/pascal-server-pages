@@ -9,7 +9,7 @@ interface
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
   psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, testbeans,
-  testbeansgen, testcontrollers, testactionsgen, pspbeangen;
+  testbeansgen, testcontrollers, testactionsgen, pspbeangen, pspauth;
 
 type
   TControllerTests = class(TTestCase)
@@ -1030,6 +1030,7 @@ end;
 procedure TControllerTests.TokensForApis;
 var
   Token, Solo, Terzo, Guasto: string;
+  Giro: Int;
 begin
   VersioneDiAda := 1;
   AvvisiDiAccesso := '';
@@ -1084,14 +1085,33 @@ begin
   AssertEquals('1', Get('/accesso/scade', 'quale=' + Copy(Token, 4, 16)));
   FBearer := Token;
   AssertEquals('nessuno', Get('/servizio/chi', ''));
-  { la parola cambia: i token di prima non valgono più }
+  { la pulizia toglie il revocato e lo scaduto, e solo quelli }
   FBearer := '';
+  AssertEquals('2', Get('/accesso/pulisci', ''));
+  AssertEquals('0', Get('/accesso/pulisci', ''));
+  AssertEquals('', Get('/accesso/gettoni', ''));
+  { la parola cambia: i token di prima non valgono più }
   Terzo := Get('/accesso/gettone', 'nome=terzo&ambito=&giorni=1');
   FBearer := Terzo;
   AssertEquals('ada|1|amministratore|catalogo|token', Get('/servizio/chi', ''));
   VersioneDiAda := 2;
   AssertEquals('nessuno', Get('/servizio/chi', ''));
   VersioneDiAda := 1;
+  { troppi token sbagliati dallo stesso indirizzo: poi non si guardano più, nemmeno quello giusto }
+  FBearer := Guasto;
+  for Giro := 1 to 8 do
+    AssertEquals('nessuno', Get('/servizio/chi', ''));
+  AssertEquals(PspProblemJson(429, 'Too Many Requests', 'Troppi token sbagliati da questo indirizzo: riprova più tardi.'),
+    Ask('POST', '/servizio/scrivi', '', '{"a":1}'));
+  AssertEquals(429, FResponse.StatusCode);
+  AssertTrue('dice fra quanto', StrToIntDef(HeaderOf('Retry-After'), 0) > 0);
+  FBearer := Terzo;
+  AssertEquals('nessuno', Get('/servizio/chi', ''));
+  Ask('POST', '/servizio/scrivi', '', '{"a":1}');
+  AssertEquals(429, FResponse.StatusCode);
+  { passato il tempo (qui: azzerato il conto) quello giusto vale di nuovo }
+  FEngine.RateLimiter.Clear(PspAuthTokenRateKey);
+  AssertEquals('ada|1|amministratore|catalogo|token', Get('/servizio/chi', ''));
   FBearer := '';
   AssertEquals('+ada*CI*solo lettura/ada*terzo', AvvisiDiAccesso);
   { nel file del sito }

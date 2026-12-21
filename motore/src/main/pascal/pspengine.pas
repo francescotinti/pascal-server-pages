@@ -1316,6 +1316,7 @@ type
     procedure RenewSession; override;
     function RateLimit(const Key: string; Max, Seconds: Int): Boolean; override;
     function RateRetryAfter(const Key: string): Int; override;
+    function RateOver(const Key: string; Max: Int): Boolean; override;
     procedure RateClear(const Key: string); override;
     procedure SetHeader(const Name, Value: string); override;
   end;
@@ -1701,6 +1702,11 @@ end;
 function TEngineBeanContext.RateRetryAfter(const Key: string): Int;
 begin
   Result := Int(NeedRun().Engine.RateLimiter.RetryAfter(Key));
+end;
+
+function TEngineBeanContext.RateOver(const Key: string; Max: Int): Boolean;
+begin
+  Result := NeedRun().Engine.RateLimiter.Over(Key, Max);
 end;
 
 procedure TEngineBeanContext.RateClear(const Key: string);

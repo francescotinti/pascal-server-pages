@@ -295,6 +295,8 @@ type
     { la parola cambia da dentro: la versione cresce e la sessione resta }
     procedure Tieni;
     { dove voleva andare chi non era entrato }
+    { toglie i token revocati e scaduti: quanti }
+    procedure Pulisci;
     procedure Ricorda(const Dove: string);
     procedure Torna;
     { i token: la tabella, uno nuovo, l'elenco, la revoca, e uno fatto scadere a mano }
@@ -337,6 +339,7 @@ const
     + '  <action method="GET" path="/accesso/esci" class="TCtlAccesso" action="Esci"/>' + #10
     + '  <action method="GET" path="/accesso/tieni" class="TCtlAccesso" action="Tieni"/>' + #10
     + '  <action method="GET" path="/accesso/ricorda" class="TCtlAccesso" action="Ricorda"/>' + #10
+    + '  <action method="GET" path="/accesso/pulisci" class="TCtlAccesso" action="Pulisci"/>' + #10
     + '  <action method="GET" path="/accesso/torna" class="TCtlAccesso" action="Torna"/>' + #10
     + '  <!-- sotto /riservata serve essere entrati; due zone vogliono un ruolo; una resta aperta -->' + #10
     + '  <protect path="/riservata" login="/accesso/chi" except="/riservata/aperta"/>' + #10
@@ -1115,6 +1118,7 @@ constructor TAccessoProva.Create;
 begin
   inherited Create();
   MaxPerAddress := 3;
+  MaxTokenFailures := 8;
 end;
 
 function TAccessoProva.FindByName(const Name: string; Account: TPspUser): Boolean;
@@ -1250,6 +1254,11 @@ begin
       Text := Text + '|scrittura';
   end;
   Write(Text);
+end;
+
+procedure TCtlAccesso.Pulisci;
+begin
+  Write(IntToStr(Accesso.PurgeTokens(0)));
 end;
 
 procedure TCtlAccesso.Ricorda(const Dove: string);

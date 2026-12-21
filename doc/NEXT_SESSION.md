@@ -66,8 +66,10 @@ verde, poi la successiva):
 - B2 **fatta**: tornare all'indirizzo chiesto dopo l'accesso (`RememberReturn`, `ReturnAddress`; solo
   `GET`, solo indirizzi interni). Nella bottega: solo se è nell'area e il ruolo lo ammette. Da sapere:
   ricordare l'indirizzo apre una sessione anche a chi non è entrato.
-- B3: limite ai tentativi con token sbagliati (per indirizzo, 429); pulizia dei token scaduti o revocati
-  (`PurgeTokens`, chiamata all'emissione).
+- B3 **fatta**: limite ai token sbagliati (`MaxTokenFailures`, 20 ogni 5 minuti per indirizzo: poi 429 con
+  `Retry-After`, anche per un token giusto); `PurgeTokens`, che `IssueToken` chiama da sé. Da sapere: più
+  programmi dietro lo stesso indirizzo (un NAT) condividono il conto. Non provato: `delete` dei token su
+  PostgreSQL e MySQL dal vivo.
 - B5 (prima di B4): valori monouso con scadenza (`IssueOnce`, `ConsumeOnce`): token dei moduli che non si
   rimandano, collegamento di recupero.
 - B4: il token mostrato dopo un rimando, non nella risposta del `POST` (usa B5).
