@@ -502,6 +502,9 @@ begin
   AssertTrue('c''è ancora', Backend.Load(DupeString('d', 32), 2500, Message));
   AssertEquals('due', Message);
   AssertFalse('scaduta', Backend.Load(DupeString('d', 32), 3000, Message));
+  AssertTrue('prenotata', Backend.Claim(DupeString('f', 32), 2000));
+  AssertFalse('già prenotata', Backend.Claim(DupeString('f', 32), 2000));
+  AssertEquals(1, Backend.Purge(2000));
   Backend.Save(DupeString('e', 32), 'tre', 5000);
   AssertEquals(1, Backend.Purge(3000));
   Backend.Remove(DupeString('e', 32));

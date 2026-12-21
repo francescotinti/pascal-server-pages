@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb and migrationsdb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (227 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (229 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -147,6 +147,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--config=FILE` | `.ini` file: a `[psp]` section with the same entries without the dashes (`dev = 1` turns it on, `dev = 0` does not), a `[db]` section with one line `nome = file o indirizzo` per database; a line that starts with `;` is a comment; the command line prevails. Example in `deploy/psp.ini` |
 | `--sessions=FILE` | sessions saved every 30 seconds and at shutdown, read back at startup (a damaged file does not prevent startup: the server starts without sessions) |
 | `--session-store=db:NAME` | sessions in the `NAME` database of `--db` (table `psp_sessions`, created at startup if missing): several programs share them and a restart does not lose them. Cannot be combined with `--sessions` |
+| `--session-store=redis://[:PASSWORD@]HOST[:PORT][/NUMBER]` | the same, in Redis or Valkey (password also from `PSP_REDIS_PASSWORD`; no TLS) |
 | `--max-sessions=N` | cap on sessions (default 10,000; from 1 to 10,000,000) |
 | `--max-request=KB` | cap on the body of a request (default 1024; from 1 to 1,048,576): beyond it, 413 |
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
@@ -424,16 +425,17 @@ restart). They expire 20 minutes after the last use (`Session.Timeout` changes t
 created at the first write. Cookie `PSPSESSIONID` of 128 random bits, `Path=/`, `HttpOnly`, `SameSite=Lax`, and
 `Secure` when a trusted proxy declares `https`. At most 10,000 sessions (`--max-sessions`) and 64 KB of data each.
 
-**Sessions in an external store** (`--session-store=db:NAME`; `TPspSessionBackend` in `pspsession.pas`,
-`pspsessiondb.pas`): for several programs behind the same address, or to keep sessions across a restart
+**Sessions in an external store** (`--session-store=db:NAME` or `redis://…`; `TPspSessionBackend` in
+`pspsession.pas`, `pspsessiondb.pas`, `pspsessionredis.pas`): for several programs behind the same address, or to keep sessions across a restart
 without a file. The in-memory store stays in front: at the start of a request the cookie's session is read
 again from the store (one `select` for every request carrying the cookie), at the end it is written back only
 if it changed, or if the written expiry is getting old (a quarter of the duration, at most one minute). To know:
 
 - a session is a single row, written whole: between two programs changing it at the same moment the last
   writer wins (not inside one program: there the usual lock applies);
-- for the same reason `Session.CheckOnce` is "once only" among requests of the same program; two different
-  programs receiving the same submission at the same instant may both accept it;
+- the exception is the single-submission form token: `Session.CheckOnce` "claims" it in the store with a
+  single operation (an insert that succeeds once; `SET … NX` in Redis), so of two programs receiving the same
+  submission at the same instant only one passes. The claim lasts one day;
 - if the store does not answer, the request fails (500): the server does not answer "done" for what is not
   written;
 - the form token of those without a session (`PSPCSRF` cookie) is signed with a secret of the process: with
@@ -441,6 +443,14 @@ if it changed, or if the written expiry is getting old (a quarter of the duratio
 - the table is created by the server (`id`, `data`, `expires_at`), not by the site's migrations: sessions
   belong to the server, like `psp_migrations`. Expired ones are removed at most once a minute;
 - `--max-sessions` counts the in-memory copies of that program, not the rows of the table.
+
+**Redis** (`--session-store=redis://[:PASSWORD@]HOST[:PORT][/NUMBER]`, Valkey too): one key per session
+(`psp:session:` plus the identifier) with the expiry kept by the server. The password can be in the address
+(special characters as `%XX`) or in `PSP_REDIS_PASSWORD`. The client is `pspredis.pas`: RESP2 over a socket,
+`GET`, `SET` with `EX` and `NX`, `DEL`, `PING`, `AUTH`, `SELECT`; a two-second limit per operation; up to
+eight connections kept aside, and a reused one that no longer answers is reopened once. **No TLS**
+(`rediss://` is refused): Redis must be kept on a trusted network. At startup the server tries a `PING`: if
+Redis does not answer or the password is wrong, it does not start.
 
 **Forms and CSRF**: every form that modifies something carries a hidden field `token` with the value of
 `Session.CsrfToken` (`<input type="hidden" name="token" value="<%= Session.CsrfToken %>">`) and the page that
@@ -890,7 +900,8 @@ Private servers for the tests on the network engines (they must be restarted aft
     ~/.cache/psp/mysqlsrv/start.sh &              # MySQL 8.4, 127.0.0.1:33070 (unpacked, not installed)
     export PSP_TEST_PG=postgres://psp:x@127.0.0.1:54329/psptest \
            PSP_TEST_MYSQL=mysql://psp:segreto@127.0.0.1:33069/psp \
-           PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp
+           PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp \
+           PSP_TEST_REDIS=redis://:segreto@127.0.0.1:63799
 
 With the three variables set, `./build.sh` (the tests in `motore/src/test/pascal/db.tests.pas`) and
 `./confronta.sh` also test the three servers; without them, those tests pass without testing anything. The

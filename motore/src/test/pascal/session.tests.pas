@@ -5,7 +5,7 @@ unit Session.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Generics.Collections, pspscript, pspsession;
+  blaise.testing, SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspsession, pspredis, pspsessionredis;
 
 type
   TSessionTests = class(TTestCase)
@@ -23,6 +23,8 @@ type
     procedure FormTokenWithoutASession;
     procedure FormTokenForOneSubmit;
     procedure SessionsInAnotherStore;
+    procedure RedisAddressesAndCommands;
+    procedure SessionsInRedis;
     procedure StoredValuesKeepTheirType;
     procedure ApplicationValues;
   end;
@@ -42,6 +44,7 @@ type
     procedure Save(const Id, Text: string; ExpiresAt: Int64); override;
     procedure Remove(const Id: string); override;
     function Purge(NowSeconds: Int64): Int; override;
+    function Claim(const Key: string; ExpiresAt: Int64): Boolean; override;
   end;
 
 constructor TMemoryBackend.Create;
@@ -92,6 +95,22 @@ begin
       Texts.Delete(Index);
       Expiries.Delete(Index);
     end;
+end;
+
+function TMemoryBackend.Claim(const Key: string; ExpiresAt: Int64): Boolean;
+var
+  Index: Int;
+begin
+  Result := True;
+  for Index := 0 to Ids.Count - 1 do
+    if Ids[Index] = 'once:' + Key then
+      Result := False;
+  if Result then
+  begin
+    Ids.Add('once:' + Key);
+    Texts.Add('');
+    Expiries.Add(ExpiresAt);
+  end;
 end;
 
 function TMemoryBackend.Purge(NowSeconds: Int64): Int;
@@ -367,11 +386,26 @@ begin
   AssertFalse('il vecchio', Second.Touch(Old));
   AssertTrue('il nuovo', Second.Touch(Id));
   AssertEquals('Dora', Second.Get(Id, 'nome'));
+  { il token monouso di un modulo: i due programmi hanno la stessa sessione, col token dentro,
+    e ricevono lo stesso invio insieme. Passa uno solo. }
+  Token := First.OnceToken(Id);
+  First.Flush(Id);
+  AssertTrue('riletta', Second.Touch(Id));
+  AssertTrue('riletta', First.Touch(Id));
+  AssertTrue('il primo passa', First.CheckOnce(Id, Token));
+  AssertFalse('il secondo no', Second.CheckOnce(Id, Token));
+  First.Flush(Id);
+  Second.Flush(Id);
+  AssertFalse('nemmeno dopo', First.CheckOnce(Id, Token));
   { chiusa da uno, chiusa per tutti }
   Second.Abandon(Id);
   AssertFalse('chiusa', First.Touch(Id));
   AssertEquals('', First.Get(Id, 'nome'));
-  AssertEquals(0, Backend.Ids.Count);
+  AssertEquals(1, Backend.Ids.Count);
+  AssertEquals('once:' + Token, Backend.Ids[0]);
+  Backend.Ids.Clear();
+  Backend.Texts.Clear();
+  Backend.Expiries.Clear();
   { scaduta: il deposito non la dà più, e la pulizia la toglie }
   Id := '';
   First.Put(Id, 'nome', 'Eva');
@@ -386,6 +420,171 @@ begin
   Loads := Backend.Loads;
   AssertFalse('identificativo malfatto', Second.Touch('../../etc/passwd'));
   AssertEquals(Loads, Backend.Loads);
+end;
+
+function RedisAddressProblem(const Address: string): string;
+begin
+  Result := '';
+  try
+    PspRedisParseTarget(Address);
+  except
+    on E: Exception do
+      Result := E.Message;
+  end;
+end;
+
+{ L'indirizzo di Redis e i comandi come vanno sul filo: senza un server. }
+procedure TSessionTests.RedisAddressesAndCommands;
+const
+  Wrong = 'indirizzo di Redis non valido: atteso redis://[:PAROLA@]HOST[:PORTA][/NUMERO]';
+var
+  Target: TPspRedisTarget;
+  Args: TList<String>;
+begin
+  Target := PspRedisParseTarget('redis://deposito');
+  AssertEquals('deposito||' + '|6379|0', Target.Host + '|' + Target.User + '|' + Target.Password + '|' + IntToStr(Target.Port) + '|'
+    + IntToStr(Target.Database));
+  Target := PspRedisParseTarget('redis://:se%40gr%3Ato@127.0.0.1:63799/3');
+  AssertEquals('127.0.0.1||se@gr:to|63799|3', Target.Host + '|' + Target.User + '|' + Target.Password + '|' + IntToStr(Target.Port)
+    + '|' + IntToStr(Target.Database));
+  Target := PspRedisParseTarget('redis://sito:parola@cache.example:7000/');
+  AssertEquals('cache.example|sito|parola|7000|0', Target.Host + '|' + Target.User + '|' + Target.Password + '|'
+    + IntToStr(Target.Port) + '|' + IntToStr(Target.Database));
+  AssertEquals(Wrong, RedisAddressProblem('deposito:6379'));
+  AssertEquals(Wrong, RedisAddressProblem('redis://'));
+  AssertEquals(Wrong, RedisAddressProblem('redis://:segretissima@'));
+  AssertEquals(Wrong, RedisAddressProblem('redis://:segretissima@host:99999'));
+  AssertEquals(Wrong, RedisAddressProblem('redis://:segretissima@host:porta'));
+  AssertEquals(Wrong, RedisAddressProblem('redis://:segretissima@host/due'));
+  AssertEquals(Wrong, RedisAddressProblem('redis://:segre%2@host'));
+  AssertEquals(Wrong, RedisAddressProblem('redis://:segre%zz@host'));
+  AssertEquals(Wrong, RedisAddressProblem('redis://ho st'));
+  AssertEquals('Redis con TLS (rediss://) non c''è: la connessione va tenuta su una rete fidata', RedisAddressProblem('rediss://host'));
+  Args := TList<String>.Create();
+  Args.Add('SET');
+  Args.Add('chiave');
+  Args.Add('è' + #13#10);
+  Args.Add('');
+  AssertEquals('*4' + #13#10 + '$3' + #13#10 + 'SET' + #13#10 + '$6' + #13#10 + 'chiave' + #13#10 + '$4' + #13#10 + 'è' + #13#10 + #13#10
+    + '$0' + #13#10 + #13#10, PspRedisEncode(Args));
+end;
+
+{ Contro un server vero, se PSP_TEST_REDIS lo indica (redis://:PAROLA@HOST:PORTA): il cliente,
+  poi due depositi in memoria davanti a quello di Redis. }
+procedure TSessionTests.SessionsInRedis;
+var
+  Address, Text, Large, Problem, Id: string;
+  Target, Other: TPspRedisTarget;
+  Link: TPspRedis;
+  Backend: TPspRedisSessionBackend;
+  First, Second: TPspSessionStore;
+  Args: TList<String>;
+  Number, NowSeconds: Int64;
+begin
+  Address := GetEnvironmentVariable('PSP_TEST_REDIS');
+  if Address = '' then
+    Exit;
+  Target := PspRedisParseTarget(Address);
+  Link := TPspRedis.Create(Target, 2000);
+  Link.Ping();
+  { un valore con a capo e lettere accentate; uno vuoto; uno grande }
+  Link.Store('psp:prova:chiave', 'valore è' + #13#10 + 'due righe', 0);
+  AssertTrue('c''è', Link.Get('psp:prova:chiave', Text));
+  AssertEquals('valore è' + #13#10 + 'due righe', Text);
+  Link.Store('psp:prova:chiave', '', 0);
+  AssertTrue('vuoto ma c''è', Link.Get('psp:prova:chiave', Text));
+  AssertEquals('', Text);
+  Large := DupeString('0123456789', 20000);
+  Link.Store('psp:prova:chiave', Large, 0);
+  AssertTrue('grande', Link.Get('psp:prova:chiave', Text));
+  AssertTrue('torna intero', Text = Large);
+  AssertTrue('tolta', Link.Delete('psp:prova:chiave'));
+  AssertFalse('già tolta', Link.Delete('psp:prova:chiave'));
+  AssertFalse('non c''è', Link.Get('psp:prova:chiave', Text));
+  { la scadenza la tiene il server }
+  Link.Store('psp:prova:chiave', 'a tempo', 100);
+  Args := TList<String>.Create();
+  Args.Add('TTL');
+  Args.Add('psp:prova:chiave');
+  AssertTrue('un numero', Link.Command(Args, Text, Number) = rrkInteger);
+  AssertTrue('fra 1 e 100: ' + IntToStr(Number), (Number >= 1) and (Number <= 100));
+  Link.Delete('psp:prova:chiave');
+  { un rifiuto del server è un errore, e la connessione resta buona }
+  Args := TList<String>.Create();
+  Args.Add('NONESISTE');
+  Problem := '';
+  try
+    Link.Command(Args, Text, Number);
+  except
+    on E: Exception do
+      Problem := E.Message;
+  end;
+  AssertTrue(Problem, StartsStr('Redis: ERR', Problem));
+  AssertFalse('ancora buona', Link.Failed);
+  Link.Ping();
+  Link.Close();
+  { parola sbagliata: l'errore non la riporta }
+  if Target.Password <> '' then
+  begin
+    Other := PspRedisParseTarget(Address);
+    Other.Password := 'sbagliatissima';
+    Problem := '';
+    try
+      TPspRedis.Create(Other, 2000);
+    except
+      on E: Exception do
+        Problem := E.Message;
+    end;
+    AssertTrue(Problem, StartsStr('Redis: ', Problem) and (Pos('sbagliatissima', Problem) < 0));
+  end;
+  { nessuno in ascolto }
+  Other := PspRedisParseTarget('redis://127.0.0.1:1');
+  Problem := '';
+  try
+    TPspRedis.Create(Other, 2000);
+  except
+    on E: Exception do
+      Problem := E.Message;
+  end;
+  AssertEquals('Redis: connessione non riuscita a 127.0.0.1:1', Problem);
+  { il deposito delle sessioni }
+  Backend := TPspRedisSessionBackend.Create(Target);
+  Backend.Prefix := 'psp:prova:sessione:';
+  Backend.Prepare();
+  First := TPspSessionStore.Create();
+  First.Backend := Backend;
+  Second := TPspSessionStore.Create();
+  Second.Backend := Backend;
+  Id := '';
+  First.Put(Id, 'nome', 'Zoë = 1');
+  AssertFalse('non ancora scritta', Second.Touch(Id));
+  First.Flush(Id);
+  AssertTrue('l''altro programma la trova', Second.Touch(Id));
+  AssertEquals('Zoë = 1', Second.Get(Id, 'nome'));
+  Second.Put(Id, 'nome', 'Bea');
+  Second.Flush(Id);
+  AssertTrue('riletta', First.Touch(Id));
+  AssertEquals('Bea', First.Get(Id, 'nome'));
+  AssertTrue('le connessioni si riusano', Backend.IdleCount() = 1);
+  { il token monouso fra due programmi: passa uno solo }
+  Text := First.OnceToken(Id);
+  First.Flush(Id);
+  AssertTrue('riletta', Second.Touch(Id));
+  AssertTrue('il primo passa', First.CheckOnce(Id, Text));
+  AssertFalse('il secondo no', Second.CheckOnce(Id, Text));
+  First.Flush(Id);
+  Second.Flush(Id);
+  Link := TPspRedis.Create(Target, 2000);
+  AssertTrue('la prenotazione c''è', Link.Delete('psp:prova:sessione:once:' + Text));
+  Link.Close();
+  Second.Abandon(Id);
+  AssertFalse('chiusa', First.Touch(Id));
+  { una scadenza già passata toglie la chiave }
+  NowSeconds := InstantNow().ToUnixMillis() div 1000;
+  Backend.Save(GoodSeed, 'testo', NowSeconds + 100);
+  AssertTrue('c''è', Backend.Load(GoodSeed, NowSeconds, Text));
+  Backend.Save(GoodSeed, 'testo', NowSeconds - 1);
+  AssertFalse('scaduta', Backend.Load(GoodSeed, NowSeconds, Text));
 end;
 
 procedure TSessionTests.RegenerateKeepsTheData;

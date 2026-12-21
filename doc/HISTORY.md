@@ -2,6 +2,30 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Autenticazione, tappa B6 (seconda parte): Redis, e il token monouso fra più programmi
+
+- **Dove sta Redis**: l'utente l'aveva pensato dentro `basedb`, poi ha lasciato libera la scelta. Sta nel
+  motore: `basedb` resta una libreria di sole basi SQL. `pspredis.pas` non dipende dal resto (solo
+  `SysUtils`, `StrUtils` e libc), così può diventare una libreria a sé.
+- `pspredis.pas`: RESP2 su un socket di libc come `pspmail` (tempo massimo per lettura e scrittura,
+  `TCP_NODELAY`); `GET`, `SET` con `EX` e `NX`, `DEL`, `PING`, `AUTH`, `SELECT`. Una risposta
+  «-ERR» è un'eccezione e la connessione resta buona; un errore del socket la segna da buttare.
+- `pspsessionredis.pas`: una chiave per sessione, scadenza del server; connessioni tenute da parte, e una
+  ripresa che non risponde più si rifà una volta.
+- **Una nota arrivata all'utente** diceva, a ragione, che il disegno della prima parte (sessione scritta
+  intera, vince l'ultimo) l'avevo scelto senza chiederglielo, e che `Session.CheckOnce` valeva solo dentro
+  un programma. Il secondo punto è corretto qui: `TPspSessionBackend.Claim`, un'operazione sola del
+  deposito (inserimento con chiave primaria nella base, `SET … NX` in Redis) che riesce al primo che la
+  chiede. Il primo punto resta, scritto fra le cose da decidere.
+- Inciampi: sostituire «end.» in un file il cui commento contiene «TPspSessionBackend.» colpisce il
+  commento; nei comandi di prova `grep 'a\\|b'` con due barre non trova nulla (mi ha nascosto righe «ok»
+  che c'erano).
+- Server di prova: Valkey 9 scompattato dal pacchetto di Fedora in `~/.cache/psp/redis` (`start.sh`, porta
+  63799, parola `segreto`). Nella CI un servizio `valkey/valkey:8` e `PSP_TEST_REDIS`.
+- Verifiche: 229 test, con PostgreSQL, MariaDB, MySQL 8 e Valkey accesi; `confronta.sh` con tutti e
+  quattro (due `pspd` sulla stessa sessione in Redis, riavvio, cinque rifiuti dell'opzione); una volta
+  `errore-lenta.psp` su MySQL 8 ha dato il suo fallimento noto, alla seconda no. `prova.sh`, bottega 214.
+
 ## 2026-12-22 — Autenticazione, tappa B6 (prima parte): le sessioni in una base di dati
 
 Le sessioni stavano solo nella memoria del processo (e su file, per il riavvio): due programmi dietro lo

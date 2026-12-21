@@ -150,6 +150,10 @@ begin
   AssertTrue('c''è', Backend.Load(Id, Start div 1000, Text));
   First.Abandon(Id);
   AssertFalse('chiusa', Backend.Load(Id, Start div 1000, Text));
+  { il token monouso fra due programmi: passa uno solo; la prenotazione scade e si toglie }
+  AssertTrue('il primo', Backend.Claim(GoodId, Start div 1000 + 60));
+  AssertFalse('il secondo', Second.Backend.Claim(GoodId, Start div 1000 + 60));
+  AssertEquals(1, Backend.Purge(Start div 1000 + 60));
   { una base che non c'è }
   Problem := '';
   try

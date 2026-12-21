@@ -40,6 +40,11 @@ jobs:
         ports: ['3307:3306']
         options: >-
           --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pradice" --health-interval 5s --health-timeout 5s --health-retries 20
+      valkey:
+        image: valkey/valkey:8
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - name: SQLite, libgd e TurboJPEG per compilare (al programma poi bastano le librerie di sistema)
@@ -53,6 +58,7 @@ jobs:
           PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
           PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
           PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
+          PSP_TEST_REDIS: redis://127.0.0.1:6379
         run: |
           ./build.sh test | tee test.log
           grep -q '^OK (' test.log
@@ -65,4 +71,5 @@ jobs:
           PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
           PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
           PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
+          PSP_TEST_REDIS: redis://127.0.0.1:6379
         run: ./confronta.sh

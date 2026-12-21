@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb e migrationsdb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (227 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (229 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -142,6 +142,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--config=FILE` | file `.ini`: sezione `[psp]` con le stesse voci senza i trattini (`dev = 1` accende, `dev = 0` no), sezione `[db]` con una riga `nome = file o indirizzo` per base; una riga che comincia con `;` è un commento; la riga di comando prevale. Esempio in `deploy/psp.ini` |
 | `--sessions=FILE` | sessioni salvate ogni 30 secondi e all'arresto, rilette all'avvio (un file rovinato non impedisce l'avvio: si parte senza sessioni) |
 | `--session-store=db:NOME` | sessioni nella base `NOME` di `--db` (tabella `psp_sessions`, creata all'avvio se manca): più programmi le condividono e un riavvio non le perde. Non sta insieme a `--sessions` |
+| `--session-store=redis://[:PAROLA@]HOST[:PORTA][/NUMERO]` | lo stesso, in Redis o Valkey (parola d'ordine anche da `PSP_REDIS_PASSWORD`; senza TLS) |
 | `--max-sessions=N` | tetto delle sessioni (predefinito 10 000; da 1 a 10 000 000) |
 | `--max-request=KB` | tetto del corpo di una richiesta (predefinito 1024; da 1 a 1 048 576): oltre, 413 |
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
@@ -419,16 +420,17 @@ riavvio). Scadenza 20 minuti dall'ultimo uso (`Session.Timeout` la cambia per qu
 prima scrittura. Cookie `PSPSESSIONID` di 128 bit casuali, `Path=/`, `HttpOnly`, `SameSite=Lax`, e `Secure`
 quando un proxy fidato dichiara `https`. Al più 10 000 sessioni (`--max-sessions`) e 64 KB di dati ciascuna.
 
-**Sessioni in un deposito esterno** (`--session-store=db:NOME`; `TPspSessionBackend` in `pspsession.pas`,
-`pspsessiondb.pas`): per più programmi dietro lo stesso indirizzo, o per non perdere le sessioni al riavvio
+**Sessioni in un deposito esterno** (`--session-store=db:NOME` oppure `redis://…`; `TPspSessionBackend` in
+`pspsession.pas`, `pspsessiondb.pas`, `pspsessionredis.pas`): per più programmi dietro lo stesso indirizzo, o per non perdere le sessioni al riavvio
 senza un file. Il deposito in memoria resta davanti: a inizio richiesta la sessione del cookie si rilegge dal
 deposito (una `select` per ogni richiesta che porta il cookie), a fine richiesta si riscrive solo se è
 cambiata, o se la scadenza scritta sta invecchiando (un quarto della durata, al più un minuto). Da sapere:
 
 - una sessione è una riga sola, scritta intera: fra due programmi che la cambiano nello stesso momento vince
   l'ultimo che scrive (dentro un programma no: lì vale il blocco di sempre);
-- per lo stesso motivo `Session.CheckOnce` è «una volta sola» fra richieste dello stesso programma; due
-  programmi diversi che ricevono lo stesso invio nello stesso istante possono accettarlo entrambi;
+- fa eccezione il token monouso dei moduli: `Session.CheckOnce` lo «prenota» nel deposito con un'operazione
+  sola (un inserimento che riesce una volta; `SET … NX` in Redis), quindi di due programmi che ricevono lo
+  stesso invio nello stesso istante ne passa uno. La prenotazione resta un giorno;
 - se il deposito non risponde la richiesta fallisce (500): non si risponde «fatto» a ciò che non è scritto;
 - il token dei moduli di chi non ha una sessione (cookie `PSPCSRF`) è firmato con un segreto del processo:
   con più programmi un modulo mostrato da uno e inviato a un altro è rifiutato, finché chi lo invia non ha
@@ -436,6 +438,14 @@ cambiata, o se la scadenza scritta sta invecchiando (un quarto della durata, al 
 - la tabella la crea il server (`id`, `data`, `expires_at`), non le migrazioni del sito: le sessioni sono
   del server, come `psp_migrations`. Le scadute si tolgono al più una volta al minuto;
 - `--max-sessions` conta le copie in memoria di quel programma, non le righe della tabella.
+
+**Redis** (`--session-store=redis://[:PAROLA@]HOST[:PORTA][/NUMERO]`, anche Valkey): una chiave per sessione
+(`psp:session:` più l'identificativo) con la scadenza tenuta dal server. La parola d'ordine può stare
+nell'indirizzo (caratteri speciali come `%XX`) o in `PSP_REDIS_PASSWORD`. Il cliente è `pspredis.pas`:
+RESP2 su un socket, `GET`, `SET` con `EX` e `NX`, `DEL`, `PING`, `AUTH`, `SELECT`; due secondi di tempo
+massimo per operazione; fino a otto connessioni tenute da parte, e una ripresa che non risponde più si
+rifà una volta. **Niente TLS** (`rediss://` è rifiutato): Redis va tenuto su una rete fidata. All'avvio il
+server prova un `PING`: se Redis non risponde o la parola è sbagliata non parte.
 
 **Moduli e CSRF**: ogni modulo che modifica qualcosa porta un campo nascosto `token` col valore di
 `Session.CsrfToken` (`<input type="hidden" name="token" value="<%= Session.CsrfToken %>">`) e la pagina che
@@ -880,7 +890,8 @@ Server privati per i test sui motori di rete (vanno riavviati dopo un riavvio de
     ~/.cache/psp/mysqlsrv/start.sh &              # MySQL 8.4, 127.0.0.1:33070 (scompattato, non installato)
     export PSP_TEST_PG=postgres://psp:x@127.0.0.1:54329/psptest \
            PSP_TEST_MYSQL=mysql://psp:segreto@127.0.0.1:33069/psp \
-           PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp
+           PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp \
+           PSP_TEST_REDIS=redis://:segreto@127.0.0.1:63799
 
 Con le tre variabili impostate `./build.sh` (i test di `motore/src/test/pascal/db.tests.pas`) e
 `./confronta.sh` provano anche i tre server; senza, quelle prove passano senza provare nulla. La base

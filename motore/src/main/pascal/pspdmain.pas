@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
@@ -274,6 +274,8 @@ var
   Port, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
   SessionFile, SessionStore: string;
   SessionBackend: TPspDbSessionBackend;
+  RedisBackend: TPspRedisSessionBackend;
+  RedisTarget: TPspRedisTarget;
 begin
   try
     GArgs := PspCollectArgs();
@@ -289,7 +291,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--session-store=db:NOME] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -413,6 +415,7 @@ begin
   SessionFile := Option('sessions', '');
   { le sessioni in un deposito esterno: più programmi le vedono, un riavvio non le perde }
   SessionStore := Option('session-store', '');
+  RedisTarget := nil;
   if SessionStore <> '' then
   begin
     if SessionFile <> '' then
@@ -420,15 +423,39 @@ begin
       WriteLn(ProgramName + ': --session-store e --sessions non stanno insieme (le sessioni sono già nel deposito)');
       Halt(2);
     end;
-    if (Copy(SessionStore, 0, 3) <> 'db:') or not PspValidDbName(Copy(SessionStore, 3, Length(SessionStore) - 3)) then
+    if Copy(SessionStore, 0, 5) = 'redis' then
     begin
-      WriteLn(ProgramName + ': --session-store=db:NOME (una base di --db)');
+      { la parola d'ordine può stare fuori dalla riga di comando: PSP_REDIS_PASSWORD }
+      try
+        RedisTarget := PspRedisParseTarget(SessionStore);
+      except
+        on E: Exception do
+        begin
+          WriteLn(ProgramName + ': --session-store: ' + E.Message);
+          Halt(2);
+        end;
+      end;
+      if RedisTarget.Password = '' then
+        RedisTarget.Password := GetEnvironmentVariable('PSP_REDIS_PASSWORD');
+    end
+    else if (Copy(SessionStore, 0, 3) <> 'db:') or not PspValidDbName(Copy(SessionStore, 3, Length(SessionStore) - 3)) then
+    begin
+      WriteLn(ProgramName + ': --session-store=db:NOME (una base di --db) oppure redis://[:PAROLA@]HOST[:PORTA][/NUMERO]');
       Halt(2);
     end;
     try
-      SessionBackend := TPspDbSessionBackend.Create(GHandler.Engine.Databases, Copy(SessionStore, 3, Length(SessionStore) - 3));
-      SessionBackend.Prepare();
-      GHandler.Engine.Sessions.Backend := SessionBackend;
+      if RedisTarget <> nil then
+      begin
+        RedisBackend := TPspRedisSessionBackend.Create(RedisTarget);
+        RedisBackend.Prepare();
+        GHandler.Engine.Sessions.Backend := RedisBackend;
+      end
+      else
+      begin
+        SessionBackend := TPspDbSessionBackend.Create(GHandler.Engine.Databases, Copy(SessionStore, 3, Length(SessionStore) - 3));
+        SessionBackend.Prepare();
+        GHandler.Engine.Sessions.Backend := SessionBackend;
+      end;
     except
       on E: Exception do
       begin

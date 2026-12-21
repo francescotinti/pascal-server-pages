@@ -80,16 +80,18 @@ verde, poi la successiva):
 - B4 **fatta**: nella bottega il token appena creato si mostra dopo un rimando (`Flash`, letto una volta
   dal profilo, con `no-store`): ricaricare la pagina non ne crea un altro. Da sapere: fino alla richiesta
   dopo il testo del token sta nella sessione di chi l'ha chiesto (con le sessioni su file, anche lì).
-- B6 **fatta la prima parte**: il deposito delle sessioni è sostituibile (`TPspSessionBackend`) e c'è
-  quello nella base di dati (`--session-store=db:NOME`, tabella `psp_sessions`; `doc/TECNICO.md`,
-  «Sessioni in un deposito esterno», coi limiti: vince l'ultimo che scrive, `CheckOnce` vale dentro un
-  programma, il token `PSPCSRF` è del processo). Non misurato: il costo sotto carico (una lettura a
-  richiesta; su SQLite ogni operazione apre la base). Da decidere: un segreto condiviso per `PSPCSRF` fra
-  più programmi. **Resta Redis**: deciso con l'utente il 2026-12-22 che **non** sta in `basedb`
-  (che resta solo SQL): un'unità a sé nel motore (`pspredis.pas`, cliente chiave-valore senza
-  dipendenze, estraibile più avanti in una libreria sua; nessun repository nuovo senza l'OK
-  dell'utente), e `--session-store=redis://HOST:PORTA` sopra `TPspSessionBackend`. Serve un server
-  Redis di prova sotto `~/.cache/psp` (da scaricare o scompattare: non c'è).
+- B6 **fatta**: il deposito delle sessioni è sostituibile (`TPspSessionBackend`), con la base di dati
+  (`--session-store=db:NOME`, tabella `psp_sessions`) e Redis o Valkey (`redis://…`; cliente
+  `pspredis.pas`, nel motore e senza dipendenze: deciso con l'utente il 2026-12-22 che Redis **non** sta
+  in `basedb`; estraibile in una libreria sua, nessun repository nuovo senza il suo OK). Stato e limiti in
+  `doc/TECNICO.md`, «Sessioni in un deposito esterno». **Da decidere con l'utente** (nota sua del
+  2026-12-22): fra due programmi che cambiano insieme la stessa sessione vince l'ultimo che scrive (il
+  token monouso dei moduli no: passa da `Claim`). Il rimedio sarebbe scrivere solo i valori cambiati
+  (una riga o un campo per valore, come Spring Session): un disegno diverso della tabella e delle chiavi.
+  Da decidere anche: un segreto condiviso per `PSPCSRF` fra più programmi; TLS verso Redis. Non
+  misurato: il costo sotto carico (una lettura a richiesta; su SQLite ogni operazione apre la base). Non
+  provato: Redis vero (provato Valkey 9 in locale; nella CI Valkey 8), Redis con utente (ACL), un
+  Redis riavviato sotto un server acceso (la ripresa è scritta, non provata dal vivo).
 - Poi: secondo fattore (TOTP), obbligatorio per gli amministratori e facoltativo per gli altri; OpenID
   Connect come cliente («entra con un fornitore esterno»; C1 nel motore, C2 nella bottega). **Da chiedere
   all'utente prima di C1**: chi entra così deve esistere già nella tabella degli utenti o nasce al primo

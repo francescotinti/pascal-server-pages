@@ -801,8 +801,9 @@ passaggio "il server le ritrova dopo il riavvio"
 # sessioni in una base di dati (session-store = db:NOME): due programmi sulla stessa base vedono la stessa
 # sessione, e dopo il riavvio c'è ancora
 PORTA_DUE="${PORTA_DUE:-8194}"
-printf '[psp]\nRoot = %s\nquiet = si\npublic-url = https://conf.example\nsession-store = db:prova\n\n[db]\nprova = %s\n' \
-  "$LAVORO/conf/www" "$LAVORO/conf/deposito.sqlite" > "$LAVORO/conf/deposito.ini"
+prova_deposito() { # prova_deposito DOVE VALORE: il valore di session-store
+printf '[psp]\nRoot = %s\nquiet = si\npublic-url = https://conf.example\nsession-store = %s\n\n[db]\nprova = %s\n' \
+  "$LAVORO/conf/www" "$2" "$LAVORO/conf/deposito.sqlite" > "$LAVORO/conf/deposito.ini"
 avvia_deposito() { "$PSPD" --config="$LAVORO/conf/deposito.ini" --port="$1" > "$LAVORO/conf/uscita-$1.txt" 2>&1 &
   for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$1/t.psp" && break; sleep 0.2; done; }
 rm -f "$LAVORO/conf/deposito.sqlite" "$LAVORO/conf/barattolo"
@@ -816,15 +817,21 @@ avvia_deposito "$PORTA"; UNO=$!
 dopo="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/s.psp?t=$gettone")"
 kill -TERM $UNO 2>/dev/null; wait $UNO 2>/dev/null
 if [ "$prima" = "$altro" ] && [ "$prima" = "$dopo" ] && echo "$dopo" | grep -q 'nome=Zoë = 1 conta=8 prezzo=25 si=vero vuoto=\[\] durata=30 pubblico=https://conf.example token=vale'; then
-  echo "ok   sessioni in una base di dati: due programmi vedono la stessa, e dopo il riavvio c'è ancora"
+  echo "ok   sessioni in $1: due programmi vedono la stessa, e dopo il riavvio c'è ancora"
 else
-  echo "FAIL sessioni in una base di dati"; echo "  prima: $prima"; echo "  altro: $altro"; echo "  dopo:  $dopo"; cat "$LAVORO/conf/uscita-$PORTA.txt"; ERRORI=$((ERRORI + 1))
+  echo "FAIL sessioni in $1"; echo "  prima: $prima"; echo "  altro: $altro"; echo "  dopo:  $dopo"; cat "$LAVORO/conf/uscita-$PORTA.txt"; ERRORI=$((ERRORI + 1))
 fi
-rifiuto_deposito="$(timeout 5 "$PSPD" --root="$LAVORO/conf/www" --session-store=db:prova --sessions="$LAVORO/conf/x.dat" 2>&1 | head -1; timeout 5 "$PSPD" --root="$LAVORO/conf/www" --session-store=redis 2>&1 | head -1; timeout 5 "$PSPD" --root="$LAVORO/conf/www" --port="$PORTA" --quiet --session-store=db:manca 2>&1 | head -1)"
+}
+prova_deposito "una base di dati" "db:prova"
+# (la parola d'ordine di Redis sta nell'indirizzo di prova)
+if [ -n "${PSP_TEST_REDIS:-}" ]; then prova_deposito "Redis" "$PSP_TEST_REDIS"; fi
+rifiuto_deposito="$(timeout 5 "$PSPD" --root="$LAVORO/conf/www" --session-store=db:prova --sessions="$LAVORO/conf/x.dat" 2>&1 | head -1; timeout 5 "$PSPD" --root="$LAVORO/conf/www" --session-store=memcached 2>&1 | head -1; timeout 5 "$PSPD" --root="$LAVORO/conf/www" --port="$PORTA" --quiet --session-store=db:manca 2>&1 | head -1; timeout 5 "$PSPD" --root="$LAVORO/conf/www" --session-store=rediss://host 2>&1 | head -1; timeout 5 "$PSPD" --root="$LAVORO/conf/www" --port="$PORTA" --quiet --session-store=redis://127.0.0.1:1 2>&1 | head -1)"
 if [ "$rifiuto_deposito" = "pspd: --session-store e --sessions non stanno insieme (le sessioni sono già nel deposito)
-pspd: --session-store=db:NOME (una base di --db)
-pspd: --session-store: sessioni: la base «manca» non è fra quelle di --db" ]; then
-  echo "ok   --session-store sbagliata: i tre rifiuti"
+pspd: --session-store=db:NOME (una base di --db) oppure redis://[:PAROLA@]HOST[:PORTA][/NUMERO]
+pspd: --session-store: sessioni: la base «manca» non è fra quelle di --db
+pspd: --session-store: Redis con TLS (rediss://) non c'è: la connessione va tenuta su una rete fidata
+pspd: --session-store: Redis: connessione non riuscita a 127.0.0.1:1" ]; then
+  echo "ok   --session-store sbagliata: i cinque rifiuti"
 else
   echo "FAIL --session-store sbagliata"; echo "$rifiuto_deposito"; ERRORI=$((ERRORI + 1))
 fi

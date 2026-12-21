@@ -19,6 +19,9 @@ const
     e quanti se ne tengono: mostrato un modulo in più, il più vecchio non vale più. }
   PspOnceKey = 'psp.once';
   PspOnceKept = 16;
+  { Con un deposito esterno, per quanto resta «già usato» un token monouso: quanto può vivere
+    al più una copia vecchia della sessione che lo contiene ancora. }
+  PspOnceClaimSeconds = 86400;
 
 type
   TPspSessionData = class
@@ -41,7 +44,8 @@ type
     deposito in memoria resta davanti: all'inizio di una richiesta la sessione si rilegge da
     qui (Touch), alla fine si riscrive se è cambiata (Flush). Una sessione è un testo solo
     (cifre, lettere, spazi e a capo), scritto e letto intero: fra due programmi che la
-    cambiano insieme vince l'ultimo che scrive. }
+    cambiano insieme vince l'ultimo che scrive; fa eccezione il token monouso dei moduli, che
+    passa da Claim. }
   TPspSessionBackend = class
   public
     { Il testo della sessione, se c'è e non è scaduta. }
@@ -50,6 +54,9 @@ type
     procedure Remove(const Id: string); virtual; abstract;
     { Toglie le scadute: quante. }
     function Purge(NowSeconds: Int64): Int; virtual; abstract;
+    { Vero per il primo che chiede quella chiave, falso per tutti gli altri fino alla scadenza:
+      un'operazione sola del deposito, così vale anche fra programmi diversi (Session.CheckOnce). }
+    function Claim(const Key: string; ExpiresAt: Int64): Boolean; virtual; abstract;
   end;
 
   TPspSessionStore = class
@@ -509,6 +516,10 @@ begin
   finally
     FLock.Unlock();
   end;
+  { un altro programma può avere ancora la sua copia della sessione, col token dentro: fra
+    tutti passa solo chi lo prenota per primo nel deposito comune }
+  if Result and (Backend <> nil) then
+    Result := Backend.Claim(Value, NowMs() div 1000 + PspOnceClaimSeconds);
 end;
 
 procedure TPspSessionStore.Put(var Id: string; const Name, Value: string);

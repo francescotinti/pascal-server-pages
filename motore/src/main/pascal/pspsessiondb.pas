@@ -24,6 +24,8 @@ type
     procedure Save(const Id, Text: string; ExpiresAt: Int64); override;
     procedure Remove(const Id: string); override;
     function Purge(NowSeconds: Int64): Int; override;
+    { Una riga con quella chiave: l'inserimento riesce una volta sola (chiave primaria). }
+    function Claim(const Key: string; ExpiresAt: Int64): Boolean; override;
   end;
 
 { L'istruzione che crea la tabella: il testo di una sessione può passare i 64 KB, che su MySQL
@@ -96,10 +98,11 @@ begin
     Session.ParamText('dati', Text);
     Session.ParamInteger('scade', ExpiresAt);
     Session.ParamText('id', Id);
-    if Session.Execute() > 0 then
-      Exit;
     { nessuna riga cambiata: la sessione è nuova, oppure (MySQL) c'è già tale e quale; se un
       altro programma l'ha appena inserita, l'inserimento fallisce e si riscrive sopra }
+    Inserted := Session.Execute() > 0;
+    if not Inserted then
+    begin
     Inserted := True;
     try
       Session.Prepare(FBase, 'insert into psp_sessions (id, data, expires_at) values (:id, :dati, :scade)');
@@ -110,6 +113,7 @@ begin
     except
       on E: Exception do
         Inserted := False;
+    end;
     end;
     if not Inserted then
     begin
@@ -147,6 +151,38 @@ begin
     Session.Prepare(FBase, 'delete from psp_sessions where expires_at <= :adesso');
     Session.ParamInteger('adesso', NowSeconds);
     Result := Session.Execute();
+  finally
+    Session.Finish();
+  end;
+end;
+
+function TPspDbSessionBackend.Claim(const Key: string; ExpiresAt: Int64): Boolean;
+var
+  Session: TPspDbSession;
+  Problem: string;
+begin
+  Session := TPspDbSession.Create(FRegistry);
+  try
+    Problem := '';
+    try
+      Session.Prepare(FBase, 'insert into psp_sessions (id, data, expires_at) values (:id, :dati, :scade)');
+      Session.ParamText('id', Key);
+      Session.ParamText('dati', 'once');
+      Session.ParamInteger('scade', ExpiresAt);
+      Session.Execute();
+    except
+      on E: Exception do
+        Problem := E.Message;
+    end;
+    Result := Problem = '';
+    if not Result then
+    begin
+      { rifiutato perché c'è già, oppure la base non risponde: nel secondo caso l'errore esce }
+      Session.Prepare(FBase, 'select id from psp_sessions where id = :id');
+      Session.ParamText('id', Key);
+      if Session.EOF() then
+        raise Exception.Create(Problem);
+    end;
   finally
     Session.Finish();
   end;
