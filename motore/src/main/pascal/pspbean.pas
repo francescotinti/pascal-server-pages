@@ -290,7 +290,7 @@ type
   end;
 
   { Per che cosa il dispatcher chiama la classe degli errori del sito. }
-  TPspErrorCase = (pecNone, pecMissing, pecNotAllowed, pecPageFailed);
+  TPspErrorCase = (pecNone, pecMissing, pecNotAllowed, pecPageFailed, pecForbidden);
 
   { Errori e 404 di tutto il sito in un punto solo (solo su Blaise): la classe si consegna con
     PspBeans().SetErrorHandler. Ha gli strumenti di un controller (Bean, View, Status…) e gli
@@ -317,7 +317,11 @@ type
       non va mostrato). Vero = la risposta è quella preparata qui. Falso (così di suo) = 500.psp o
       la pagina nuda del server, come sempre. Con --dev non è chiamata: si vede il dettaglio. }
     function PageFailed(const Detail: string): Boolean; virtual;
-    { per il dispatcher: chiama Missing, NotAllowed o PageFailed }
+    { Una regola <protect> del file del sito chiede un ruolo che chi è entrato non ha. Lo stato è
+      già 403; Detail nomina i ruoli chiesti (per il registro: al visitatore di solito non serve).
+      Di suo scrive una riga di testo. }
+    procedure Forbidden(const Detail: string); virtual;
+    { per il dispatcher: chiama Missing, NotAllowed, PageFailed o Forbidden }
     procedure Handle; override;
   end;
 
@@ -412,6 +416,17 @@ type
     Any: Boolean;
     Origins: TList<String>;
     function Allows(const Origin: string): Boolean;
+  end;
+
+  { Una regola <protect> del file del sito: gli indirizzi dei controller a Path e sotto vogliono
+    qualcuno che è entrato (TPspAuth), e se Roles non è vuota uno di quei ruoli. }
+  TPspProtectRule = class
+  public
+    { Login: dove mandare un browser che non è entrato ('' = risposta 401) }
+    Path, Login: string;
+    { i ruoli in minuscolo: ne basta uno; gli indirizzi (e ciò che sta sotto) che restano aperti }
+    Roles, Open: TList<String>;
+    function Covers(const RequestPath: string): Boolean;
   end;
 
   TPspInterceptorEntry = class
@@ -513,6 +528,9 @@ type
     FControllers: TList<TPspControllerEntry>;
     FInterceptors: TList<TPspInterceptorEntry>;
     FCors: TList<TPspCorsRule>;
+    FProtections: TList<TPspProtectRule>;
+    { il numero, fra i DAO e i servizi, dell'oggetto che dice chi è entrato; -1 se non c'è }
+    FAuthNumber: Int;
     FMigrationDbs, FMigrationFolders: TList<String>;
     FActionSets: TList<TPspActionSet>;
     { un riferimento a classe non può essere nil: il segno che c'è sta a parte }
@@ -563,6 +581,17 @@ type
       cui il browser ricorda il permesso. FindCors: la prima regola che copre quell'indirizzo. }
     procedure AddCors(const Path, Origins, Methods, Headers: string; MaxAge: Int);
     function FindCors(const Path: string): TPspCorsRule;
+    { Gli indirizzi dei controller a Path e sotto vogliono qualcuno che è entrato (<protect> nel
+      file del sito). Roles: i ruoli fra cui averne uno, separati da virgole o spazi ('' = basta
+      essere entrati). Login: dove mandare un browser che non è entrato ('' = 401); quell'indirizzo
+      resta aperto. Open: altri indirizzi che restano aperti, con ciò che sta sotto. Serve un
+      oggetto di una classe che deriva da TPspAuth, dichiarato: lo controlla ResolveBeans. }
+    procedure AddProtection(const Path, Roles, Login, Open: string);
+    function ProtectionCount: Int;
+    function ProtectionAt(Index: Int): TPspProtectRule;
+    { L'oggetto che dice chi è entrato (una classe che deriva da TPspAuth), quello della richiesta
+      di Context; nil se il sito non ne dichiara uno. }
+    function AuthBean(Context: TPspBeanContext): TObject;
     { Le migrazioni di una base di dati (<migrations db="…" path="…"/> nel file del sito): la
       cartella dei file SQL numerati che il server applica all'avvio (pspmigrate). Una per base. }
     procedure AddMigrations(const Db, Folder: string);
@@ -1189,10 +1218,18 @@ begin
   FDetail := Detail;
 end;
 
+procedure TPspErrorHandler.Forbidden(const Detail: string);
+begin
+  NeedContext().SetContentType('text/plain; charset=utf-8');
+  NeedContext().Emit('Accesso non consentito.');
+end;
+
 procedure TPspErrorHandler.Handle;
 begin
   if FErrorCase = pecNotAllowed then
     NotAllowed(FDetail)
+  else if FErrorCase = pecForbidden then
+    Forbidden(FDetail)
   else if FErrorCase = pecPageFailed then
   begin
     { non gestita: il server prosegue con la sua pagina d'errore }
@@ -1406,6 +1443,8 @@ constructor TPspBeanRegistry.Create;
 begin
   FClasses := TList<TPspBeanClass>.Create();
   FCors := TList<TPspCorsRule>.Create();
+  FProtections := TList<TPspProtectRule>.Create();
+  FAuthNumber := -1;
   FMigrationDbs := TList<String>.Create();
   FMigrationFolders := TList<String>.Create();
   FClassByName := TDictionary<string, TPspBeanClass>.Create();
@@ -1655,6 +1694,76 @@ begin
   if MaxAge < 0 then
     raise Exception.Create('PspBeans.AddCors: i secondi non sono negativi');
   FCors.Add(Rule);
+end;
+
+{ Vero se Path è Base o sta sotto Base ('/admin' copre '/admin' e '/admin/ordini', non '/administrator'). }
+function PathUnder(const Path, Base: string): Boolean;
+begin
+  Result := (Base = '/') or (Path = Base) or (Copy(Path, 0, Length(Base) + 1) = Base + '/');
+end;
+
+function TPspProtectRule.Covers(const RequestPath: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := PathUnder(RequestPath, Path) and ((Login = '') or (RequestPath <> Login));
+  if Result then
+    for Index := 0 to Open.Count - 1 do
+      if PathUnder(RequestPath, Open[Index]) then
+        Exit(False);
+end;
+
+{ Un indirizzo del file del sito: comincia con «/», sta su una riga, senza la barra in fondo. }
+function CleanAddress(const What, Address: string): string;
+begin
+  if (Address = '') or (Address[0] <> 47) or (Pos(#13, Address) >= 0) or (Pos(#10, Address) >= 0)
+    or (Pos(' ', Address) >= 0) or (Copy(Address, 0, 2) = '//') then
+    raise Exception.Create('PspBeans.AddProtection: ' + What + ' comincia con una sola «/» e non ha spazi: ' + Address);
+  Result := Address;
+  if (Length(Result) > 1) and EndsStr('/', Result) then
+    Result := Copy(Result, 0, Length(Result) - 1);
+end;
+
+procedure TPspBeanRegistry.AddProtection(const Path, Roles, Login, Open: string);
+var
+  Rule: TPspProtectRule;
+  Parts: TList<String>;
+  Index: Int;
+begin
+  CheckOpen('PspBeans.AddProtection');
+  Rule := TPspProtectRule.Create();
+  Rule.Path := CleanAddress('l''indirizzo', Path);
+  Rule.Login := '';
+  if Login <> '' then
+    Rule.Login := CleanAddress('l''indirizzo d''accesso', Login);
+  Rule.Roles := TList<String>.Create();
+  Parts := SplitChar(ReplaceAll(Roles, ',', ' '), 32);
+  for Index := 0 to Parts.Count - 1 do
+    if Trim(Parts[Index]) <> '' then
+      Rule.Roles.Add(LowerCase(Trim(Parts[Index])));
+  Rule.Open := TList<String>.Create();
+  Parts := SplitChar(ReplaceAll(Open, ',', ' '), 32);
+  for Index := 0 to Parts.Count - 1 do
+    if Trim(Parts[Index]) <> '' then
+      Rule.Open.Add(CleanAddress('un indirizzo che resta aperto', Trim(Parts[Index])));
+  FProtections.Add(Rule);
+end;
+
+function TPspBeanRegistry.ProtectionCount: Int;
+begin
+  Result := FProtections.Count;
+end;
+
+function TPspBeanRegistry.ProtectionAt(Index: Int): TPspProtectRule;
+begin
+  Result := FProtections[Index];
+end;
+
+function TPspBeanRegistry.AuthBean(Context: TPspBeanContext): TObject;
+begin
+  Result := nil;
+  if FAuthNumber >= 0 then
+    Result := ObtainBean(FAuthNumber, Context);
 end;
 
 procedure TPspBeanRegistry.AddMigrations(const Db, Folder: string);
@@ -2223,6 +2332,19 @@ begin
       FPlanEnd[Definition.Plan] := Steps;
     end;
   end;
+  { chi dice chi è entrato: uno solo. Senza regole <protect> può anche mancare. }
+  Other := 0;
+  for Index := 0 to FDefinitions.Count - 1 do
+    if (FDefinitions[Index].Number >= 0) and (Pos(' tpspauth ', FDefinitions[Index].Wiring.Lineage()) >= 0) then
+    begin
+      FAuthNumber := FDefinitions[Index].Number;
+      Other := Other + 1;
+    end;
+  if Other > 1 then
+    raise Exception.Create('più di un oggetto dice chi è entrato (classi che derivano da TPspAuth): ne serve uno solo');
+  if (FProtections.Count > 0) and (Other = 0) then
+    raise Exception.Create('<protect> vuole un oggetto che dica chi è entrato: una classe che deriva da TPspAuth, '
+      + 'dichiarata con <bean id="…" class="…"/>');
   { gli singleton, e i giri }
   for Index := 0 to FDefinitions.Count - 1 do
     VisitDefinition(FDefinitions[Index], '');

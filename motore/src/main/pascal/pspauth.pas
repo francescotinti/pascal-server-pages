@@ -57,6 +57,7 @@ type
     FCurrent: TPspUser;
     FResolved: Boolean;
     FRetryKey: string;
+    FStateless: Boolean;
     FMaxPerAddress, FMaxPerName, FWaitSeconds: Int;
     function Page: TPspBeanContext;
     procedure Forget;
@@ -86,6 +87,11 @@ type
     function CurrentUser: TPspUser;
     function Authenticated: Boolean;
     function HasRole(const Role: string): Boolean;
+    { Per il dispatcher, su un indirizzo dichiarato API (api="true"): lì il token dei moduli non
+      c'è, quindi la sessione del browser non deve dire chi è (un altro sito potrebbe far partire
+      la richiesta col cookie del visitatore). Dopo, CurrentUser non guarda la sessione e non si
+      entra con Login. }
+    procedure IgnoreSession;
     { Quanti tentativi ogni WaitSeconds: per indirizzo (chi prova da un posto solo) e per nome (chi
       prova lo stesso nome da molti indirizzi). Si cambiano nel costruttore della classe del sito. }
     property MaxPerAddress: Int read FMaxPerAddress write FMaxPerAddress;
@@ -134,6 +140,7 @@ begin
   FCurrent := nil;
   FResolved := False;
   FRetryKey := '';
+  FStateless := False;
   FMaxPerAddress := 5;
   FMaxPerName := 10;
   FWaitSeconds := 300;
@@ -168,6 +175,12 @@ procedure TPspAuth.Left(Account: TPspUser);
 begin
 end;
 
+procedure TPspAuth.IgnoreSession;
+begin
+  FStateless := True;
+  Forget();
+end;
+
 procedure TPspAuth.Forget;
 begin
   FCurrent := TPspUser.Create();
@@ -181,6 +194,8 @@ var
   Found: TPspUser;
   Right: Boolean;
 begin
+  if FStateless then
+    raise Exception.Create(Self.ClassName + ': su un indirizzo API non si entra con la sessione');
   Given := Trim(Name);
   AddressKey := AddressKeyPrefix + ServerVariable('REMOTE_ADDR');
   NameKey := NameKeyPrefix + LowerCase(Given);
@@ -225,6 +240,8 @@ procedure TPspAuth.SignIn(Account: TPspUser);
 begin
   if (Account = nil) or (Account.Id = '') then
     raise Exception.Create(Self.ClassName + '.SignIn: l''utente non ha una chiave');
+  if FStateless then
+    raise Exception.Create(Self.ClassName + ': su un indirizzo API non si entra con la sessione');
   { identificativo di sessione nuovo: quello di prima dell'ingresso non vale più }
   Page().RenewSession();
   SetSession(PspAuthSessionId, PspText(Account.Id));
@@ -239,7 +256,7 @@ var
   Leaving: TPspUser;
 begin
   Leaving := CurrentUser();
-  if Leaving.Id = '' then
+  if (Leaving.Id = '') or FStateless then
     Exit;
   SetSession(PspAuthSessionId, PspText(''));
   SetSession(PspAuthSessionVersion, PspText(''));

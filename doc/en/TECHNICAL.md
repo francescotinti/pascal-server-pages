@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb and migrationsdb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (219 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (220 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -441,7 +441,10 @@ one counter for the whole server, with a fixed window, at most 10,000 keys.
 `psp.auth.id` (the user's key) and `psp.auth.version` (its version at login); the user is read again from the
 site at every request and, if it is no longer there, is not active or the version has changed, the two values
 are emptied. Attempts are counted with the limit above, with the keys `psp-auth-address:ADDRESS` and
-`psp-auth-name:NAME`. A `TPspAuth` object declared `singleton` stops the startup.
+`psp-auth-name:NAME`. A `TPspAuth` object declared `singleton` stops the startup. The `<protect>` rules of the
+site file are applied by the dispatcher (`Guard`), before the interceptors, and only to the addresses of controllers:
+a folder of the root with the name of a rule stops the startup. On an `api="true"` address the session does not say
+who is logged in.
 
 **Passwords** (`psppassword.pas`): PBKDF2-HMAC-SHA1, 600,000 rounds, 16-byte salt, format
 `pbkdf2-sha1$giri$sale$impronta` (the same as the `fpc` branch: the hashes are interchangeable); passwords over
@@ -691,6 +694,8 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 - Values enter the SQL only as parameters; a statement with an apostrophe is refused.
 - Form tokens on every form that modifies something (see "Sessions, forms, `Application`"); a
   session identifier is random, `HttpOnly`, `SameSite=Lax`.
+- An address declared `api="true"` has no form token: there the browser session does not count as a
+  user (`pspauth`), the caller identifies itself at every request.
 - Headers and cookies with line breaks are refused; the log removes control characters.
 - The server listens only on 127.0.0.1 and, without `--read-timeout`, does not close idle connections: in front
   there must always be a proxy with its own timeouts and its own cap on the body.

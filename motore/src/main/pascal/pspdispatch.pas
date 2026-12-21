@@ -5,6 +5,7 @@
 
       trova       Find         metodo e indirizzo → il controller (PspBeans().AddController) o l'azione (AddAction)
       crea        NewController un controller nuovo per la richiesta
+      protegge    Guard        le regole <protect> del file del sito: chi non è entrato, chi non ha il ruolo
       attorno     Applies      quali intercettori valgono a quell'indirizzo; Before, poi After
       invoca      Invoke       Controller.Handle (che chiama l'azione, o smista su Get e Post)
       errore      Failed       Controller.OnError, poi la classe degli errori del sito
@@ -19,7 +20,7 @@ unit pspdispatch;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, psptranslate, psphttp, psputil, pspbean;
+  SysUtils, StrUtils, Generics.Collections, psptranslate, psphttp, psputil, pspproblem, pspbean, pspauth;
 
 type
   { Un modello d'indirizzo già controllato e diviso: /prodotto/(id fra graffe). }
@@ -49,6 +50,11 @@ type
       lì e sotto. }
     function Applies(Interceptor: TPspInterceptorEntry; const Path: string): Boolean; virtual;
     procedure Invoke(Controller: TPspController; Context: TPspBeanContext); virtual;
+    { Le regole <protect> che coprono Path. Vero = si prosegue. Falso = la risposta è già pronta:
+      a chi non è entrato un rimando alla pagina d'accesso della regola (401 se non ne ha una, o
+      se chi chiama parla JSON); a chi non ha il ruolo 403, con la classe degli errori del sito
+      (Forbidden) se c'è. Vale anche per gli indirizzi che non esistono sotto una regola. }
+    function Guard(Handler: TPspControllerEntry; Context: TPspBeanContext; const Path: string): Boolean; virtual;
     { Un'eccezione di Invoke. Vero = gestita: la risposta è quella preparata qui. Di suo chiede
       prima al controller (OnError), poi alla classe degli errori del sito (Failed), se c'è. }
     function Failed(Controller: TPspController; Context: TPspBeanContext; E: Exception): Boolean; virtual;
@@ -348,6 +354,8 @@ begin
     end
     else if Handler.ErrorCase = pecPageFailed then
       Context.SetStatus(500, 'Internal Server Error')
+    else if Handler.ErrorCase = pecForbidden then
+      Context.SetStatus(403, 'Forbidden')
     else
       Context.SetStatus(404, 'Not Found');
   end
@@ -369,6 +377,92 @@ function TPspDispatcher.Applies(Interceptor: TPspInterceptorEntry; const Path: s
 begin
   Result := (Interceptor.Path = '') or (Path = Interceptor.Path)
     or (Copy(Path, 0, Length(Interceptor.Path) + 1) = Interceptor.Path + '/');
+end;
+
+{ Una risposta d'errore senza controller: JSON a chi parla JSON, una riga di testo agli altri. }
+procedure Refuse(Context: TPspBeanContext; Code: Int; const Detail: string; AsJson: Boolean);
+begin
+  Context.SetStatus(Code, PspProblemTitle(Code));
+  if AsJson then
+  begin
+    Context.SetContentType(PspProblemType);
+    Context.Emit(PspProblemJson(Code, PspProblemTitle(Code), Detail));
+  end
+  else
+  begin
+    Context.SetContentType('text/plain; charset=utf-8');
+    Context.Emit(Detail);
+  end;
+  Context.EndNow();
+end;
+
+function TPspDispatcher.Guard(Handler: TPspControllerEntry; Context: TPspBeanContext; const Path: string): Boolean;
+var
+  Rule: TPspProtectRule;
+  Auth: TPspAuth;
+  Account: TPspUser;
+  Index, RoleIndex: Int;
+  AsJson, HasOne: Boolean;
+  Central: TPspControllerEntry;
+begin
+  Result := True;
+  { la pagina del 403 e quella del 500 non si proteggono da sé }
+  if (Handler.ErrorCase = pecForbidden) or (Handler.ErrorCase = pecPageFailed) then
+    Exit;
+  if (PspBeans().ProtectionCount() = 0) and not Handler.Api then
+    Exit;
+  Auth := nil;
+  if Handler.Api then
+  begin
+    { su un'API la sessione del browser non dice chi è: lo si dice a chi tiene l'utente, anche
+      per il controller che glielo chiederà }
+    Auth := TPspAuth(PspBeans().AuthBean(Context));
+    if Auth = nil then
+      Exit;
+    Auth.IgnoreSession();
+  end;
+  Account := nil;
+  for Index := 0 to PspBeans().ProtectionCount() - 1 do
+  begin
+    Rule := PspBeans().ProtectionAt(Index);
+    if not Rule.Covers(Path) then
+      Continue;
+    if Account = nil then
+    begin
+      { c'è di sicuro: senza, le regole fermano l'avvio (ResolveBeans) }
+      if Auth = nil then
+        Auth := TPspAuth(PspBeans().AuthBean(Context));
+      Account := Auth.CurrentUser();
+    end;
+    AsJson := Handler.Api or PspWantsJson(Context.ServerVariable('HTTP_ACCEPT'), Context.ServerVariable('HTTP_CONTENT_TYPE'));
+    if Account.Id = '' then
+    begin
+      if Handler.Api then
+        Context.SetHeader('WWW-Authenticate', 'Bearer');
+      if AsJson or (Rule.Login = '') then
+        Refuse(Context, 401, 'Serve l''accesso.', AsJson)
+      else
+      begin
+        Context.Redirect(Rule.Login, False);
+        Context.EndNow();
+      end;
+      Exit(False);
+    end;
+    HasOne := Rule.Roles.Count = 0;
+    for RoleIndex := 0 to Rule.Roles.Count - 1 do
+      if Account.HasRole(Rule.Roles[RoleIndex]) then
+        HasOne := True;
+    if HasOne then
+      Continue;
+    Central := nil;
+    if not AsJson then
+      Central := ErrorEntry(pecForbidden, Rule.Path);
+    if Central = nil then
+      Refuse(Context, 403, 'Accesso non consentito.', AsJson)
+    else
+      Dispatch(Central, Context, Path);
+    Exit(False);
+  end;
 end;
 
 procedure TPspDispatcher.Invoke(Controller: TPspController; Context: TPspBeanContext);
@@ -399,6 +493,8 @@ var
   Index: Int;
   Proceed: Boolean;
 begin
+  if not Guard(Handler, Context, Path) then
+    Exit;
   Controller := NewController(Handler, Context);
   Context.SetHandlerName(Controller.ClassName);
   Around := TList<TPspInterceptor>.Create();

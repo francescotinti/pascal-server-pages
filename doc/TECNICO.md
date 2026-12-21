@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb e migrationsdb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (219 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (220 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -436,7 +436,9 @@ un contatore per tutto il server, a finestra fissa, al più 10 000 chiavi.
 `psp.auth.id` (la chiave dell'utente) e `psp.auth.version` (la sua versione all'ingresso); l'utente si rilegge dal
 sito a ogni richiesta e, se non c'è più, non è attivo o la versione è cambiata, i due valori si svuotano. I
 tentativi si contano col limite qui sopra, con le chiavi `psp-auth-address:INDIRIZZO` e `psp-auth-name:NOME`. Un
-oggetto `TPspAuth` dichiarato `singleton` ferma l'avvio.
+oggetto `TPspAuth` dichiarato `singleton` ferma l'avvio. Le regole `<protect>` del file del sito le applica il
+dispatcher (`Guard`), prima degli intercettori, e solo agli indirizzi dei controller: una cartella della radice con
+il nome di una regola ferma l'avvio. Su un indirizzo `api="true"` la sessione non dice chi è entrato.
 
 **Parole d'ordine** (`psppassword.pas`): PBKDF2-HMAC-SHA1, 600 000 giri, sale di 16 byte, formato
 `pbkdf2-sha1$giri$sale$impronta` (lo stesso del ramo `fpc`: le impronte sono intercambiabili); parole oltre
@@ -682,6 +684,8 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 - I valori entrano nell'SQL solo come parametri; un'istruzione con un apice è rifiutata.
 - Token dei moduli su ogni modulo che modifica qualcosa (vedi «Sessioni, moduli, `Application`»); un
   identificativo di sessione è casuale, `HttpOnly`, `SameSite=Lax`.
+- Un indirizzo dichiarato `api="true"` non ha il token dei moduli: lì la sessione del browser non vale come
+  utente (`pspauth`), chi chiama si presenta a ogni richiesta.
 - Intestazioni e cookie con ritorni a capo sono rifiutati; il registro toglie i caratteri di controllo.
 - Il server ascolta solo su 127.0.0.1 e, senza `--read-timeout`, non chiude le connessioni ferme: davanti va
   sempre un proxy con i suoi tempi massimi e il suo tetto al corpo.

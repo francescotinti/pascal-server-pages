@@ -64,6 +64,7 @@ type
     procedure MigrationsInTheSiteFile;
     procedure FlashAndSession;
     procedure WhoIsLoggedIn;
+    procedure ProtectedAddresses;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
     procedure FormInAView;
@@ -690,12 +691,15 @@ end;
 function TControllerTests.Central(Entry: TPspControllerEntry; const Method, Path, Query: string): string;
 var
   Request: TPspPageRequest;
+  Index: Int;
 begin
   Request := TPspPageRequest.Create();
   Request.Method := Method;
   Request.Path := Path;
   Request.QueryString := Query;
   PspParsePairs(Query, Request.Query);
+  for Index := 0 to FCookies.Names.Count - 1 do
+    Request.Cookies.Add(FCookies.Names[Index], FCookies.Values[Index]);
   AssertTrue('il sito di prova ha una classe degli errori', Entry <> nil);
   FResponse := TPspPageResponse.Create();
   FEngine.RenderController(Entry, Request, FResponse);
@@ -931,6 +935,58 @@ begin
     ContextProblem('<bean id="a" class="TAccessoProva" scope="singleton"/>'));
 end;
 
+{ <protect> nel file del sito: chi non è entrato, chi non ha il ruolo, le API. }
+procedure TControllerTests.ProtectedAddresses;
+begin
+  VersioneDiAda := 1;
+  { chi non è entrato: un browser va alla pagina d'accesso, chi parla JSON riceve 401 }
+  AssertEquals('', Get('/riservata/casa', ''));
+  AssertEquals(302, FResponse.StatusCode);
+  AssertEquals('/accesso/chi', HeaderOf('Location'));
+  FAccept := 'application/json';
+  AssertEquals(PspProblemJson(401, 'Unauthorized', 'Serve l''accesso.'), Get('/riservata/casa', ''));
+  AssertEquals(401, FResponse.StatusCode);
+  FAccept := '';
+  { l'indirizzo lasciato aperto, e quelli fuori dalla regola }
+  AssertEquals('tutto: GET aperta', Get('/riservata/aperta', ''));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { un indirizzo che non c'è, sotto la regola: non dice che non c'è }
+  Missing('GET', '/riservata/non/esiste', '');
+  AssertEquals(302, FResponse.StatusCode);
+  { entrata: ada è amministratore e catalogo }
+  AssertEquals('entrato ada', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('tutto: GET casa', Get('/riservata/casa', ''));
+  AssertEquals('tutto: GET capi', Get('/riservata/capi', ''));
+  AssertEquals('qui non c''è nulla: GET', Missing('GET', '/riservata/non/esiste', ''));
+  { senza il ruolo: 403 dalla classe degli errori del sito, o in JSON }
+  AssertEquals('vietato: /riservata/ordini', Get('/riservata/ordini', ''));
+  AssertEquals(403, FResponse.StatusCode);
+  FAccept := 'application/json';
+  AssertEquals(PspProblemJson(403, 'Forbidden', 'Accesso non consentito.'), Get('/riservata/ordini', ''));
+  AssertEquals(403, FResponse.StatusCode);
+  FAccept := '';
+  { un'API: la sessione del browser lì non dice chi è (il token dei moduli non c'è) }
+  AssertEquals(PspProblemJson(401, 'Unauthorized', 'Serve l''accesso.'), Get('/api/chiusa', ''));
+  AssertEquals(401, FResponse.StatusCode);
+  AssertEquals('Bearer', HeaderOf('WWW-Authenticate'));
+  { uscita: di nuovo fuori }
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  Get('/riservata/capi', '');
+  AssertEquals(302, FResponse.StatusCode);
+  { all'avvio: serve chi dice chi è entrato, e uno solo }
+  AssertEquals('<protect> vuole un oggetto che dica chi è entrato: una classe che deriva da TPspAuth, dichiarata con <bean id="…" class="…"/>',
+    ContextProblem('<protect path="/x"/>'));
+  AssertEquals('', ContextProblem('<bean id="a" class="TAccessoProva"/><protect path="/x" role="uno due" login="/x/entra" except="/x/a, /x/b"/>'));
+  AssertEquals('più di un oggetto dice chi è entrato (classi che derivano da TPspAuth): ne serve uno solo',
+    ContextProblem('<bean id="a" class="TAccessoProva"/><bean id="b" class="TAccessoProva"/>'));
+  AssertEquals('sito.xml: <protect path="x">: PspBeans.AddProtection: l''indirizzo comincia con una sola «/» e non ha spazi: x',
+    ContextProblem('<protect path="x"/>'));
+  AssertEquals('sito.xml: <protect path="/x" login="//altrove.example">: PspBeans.AddProtection: l''indirizzo d''accesso comincia con una sola «/» e non ha spazi: //altrove.example',
+    ContextProblem('<protect path="/x" login="//altrove.example"/>'));
+  AssertEquals('sito.xml: <protect path="/x" ruolo="a">: attributo sconosciuto «ruolo» (ammessi: path role login except)',
+    ContextProblem('<protect path="/x" ruolo="a"/>'));
+end;
+
 procedure TControllerTests.ToolsOfTheController;
 var
   Answer: string;
@@ -1123,7 +1179,7 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors, migrations)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors, protect, migrations)',
     ContextProblem('<fagiolo/>'));
   AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
     ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));

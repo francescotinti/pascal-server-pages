@@ -213,6 +213,7 @@ Chi trova il controller di un indirizzo e lo esegue è una classe a sé, `TPspDi
 |---|---|---|
 | trova | `Find(Method, RawPath, Params, Allowed)` | il primo modello registrato (`AddController`, `AddAction`) che corrisponde; fra le azioni di quel modello, quella del metodo |
 | crea | `NewController(Handler, Context)` | un controller nuovo per la richiesta |
+| protegge | `Guard(Handler, Context, Path)` | le regole `<protect>` del file del sito: rimanda chi non è entrato, 403 a chi non ha il ruolo |
 | attorno | `Applies(Interceptor, Path)` | gli intercettori di quell'indirizzo: `Before`, poi `After` al contrario |
 | invoca | `Invoke(Controller, Context)` | `Controller.Handle()` |
 | errore | `Failed(Controller, Context, E)` | `Controller.OnError(E)`, poi la classe degli errori del sito |
@@ -430,6 +431,8 @@ Una classe per tutto il sito, il `@ControllerAdvice` di Spring:
   risposta è quella preparata qui; `False` = errore 500 come sempre. Prima il controller, poi lei.
 - `NotAllowed`: l'indirizzo ha azioni (`AddAction`), ma non per il metodo della richiesta. Lo stato è già 405 e
   l'intestazione `Allow` c'è già (`Allowed` ne è il testo, «GET, HEAD»): resta la vista. Di suo scrive una riga.
+- `Forbidden`: una regola `<protect>` del file del sito chiede un ruolo che chi è entrato non ha. Lo stato è già
+  403; `Detail` è l'indirizzo della regola: resta la vista. Di suo scrive una riga.
 - `PageFailed`: una pagina, una vista o un controller sono falliti e nessuno ha gestito l'errore (nemmeno
   `Failed`): il server sta per rispondere 500. Lo stato è già 500; `Detail` è l'errore, già scritto nel
   registro: al visitatore non va mostrato. `True` = la risposta è quella preparata qui; `False` (così di suo)
@@ -647,6 +650,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<controller path class>`, `<action method path class action>` | `AddController`, `AddAction`; l'ordine conta come nel programma |
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
+| `<protect path [role login except]>` | `AddProtection`: quegli indirizzi vogliono qualcuno che è entrato («Chi è entrato», più sotto) |
 | `<migrations db path>` | `AddMigrations`: la cartella dei file SQL numerati di una base di dati, applicati all'avvio (`TECNICO.md`, «Migrazioni»); `path` parte dalla cartella di questo file |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
@@ -728,9 +732,40 @@ Che cosa fa il motore, senza che il sito lo scriva:
 - **Tre avvisi per il registro del sito**, da riscrivere se servono: `Entered(Utente)`, `Refused(Nome, Troppi)`,
   `Left(Utente)`.
 
-Da sapere: la proprietà di chi lo riceve ha il tipo della classe del sito (`TAccesso`), non `TPspAuth`; le
-regole «questo indirizzo vuole questo ruolo» si scrivono ancora in un intercettore (`Before`: se
-`not Accesso.Authenticated()` allora `Redirect('/entra')`), e i token per le API non ci sono ancora.
+Da sapere: la proprietà di chi lo riceve ha il tipo della classe del sito (`TAccesso`), non `TPspAuth`.
+
+**Le regole nel file del sito** (`<protect>`): quali indirizzi vogliono qualcuno che è entrato, e con quale
+ruolo, senza scrivere un intercettore. È l'`<intercept-url pattern access>` di Spring Security.
+
+    <bean id="accesso" class="TAccesso"/>
+    <protect path="/admin" login="/admin/entra" except="/admin/recupera, /admin/reimposta"/>
+    <protect path="/admin/ordini" role="amministratore, ordini"/>
+
+| Attributo | |
+|---|---|
+| `path` | l'indirizzo e tutto ciò che sta sotto (`/admin` copre `/admin/ordini/7`, non `/administrator`); `/` è tutto il sito |
+| `role` | i ruoli fra cui averne uno, separati da virgole o spazi; senza, basta essere entrati |
+| `login` | dove mandare un browser che non è entrato (302); quell'indirizzo resta aperto. Senza: 401 |
+| `except` | altri indirizzi che restano aperti, con ciò che sta sotto |
+
+- Devono essere soddisfatte **tutte** le regole che coprono l'indirizzo (la prima che dice di no risponde).
+- **Chi non è entrato**: un browser va a `login`; chi parla JSON (`Accept`, o un indirizzo `api="true"`) riceve
+  401 come «problema» JSON.
+- **Chi non ha il ruolo**: 403. Con una classe degli errori del sito la risposta è la sua
+  (`TPspErrorHandler.Forbidden(Detail)`, con la vista e la testata delle altre pagine); a chi parla JSON un
+  «problema» 403.
+- Le regole girano **prima** degli intercettori e del controller, e valgono anche per un indirizzo che sotto
+  `path` non esiste (chi non è entrato non scopre quali indirizzi ci sono).
+- **Solo i controller**: una regola non copre i file veri della radice né le pagine `.psp` servite
+  direttamente. Se nella radice c'è una cartella col nome di `path` il server non parte.
+- **Su un indirizzo `api="true"` la sessione del browser non dice chi è** (lì il token dei moduli non c'è:
+  un altro sito potrebbe far partire la richiesta col cookie del visitatore): `CurrentUser` è vuoto e
+  `Login` è rifiutato. Finché non ci sono i token, un indirizzo API coperto da una regola risponde sempre 401.
+- Serve un oggetto di una classe che deriva da `TPspAuth`, uno solo: senza, le regole fermano l'avvio.
+  Dal programma: `PspBeans().AddProtection(Path, Roles, Login, Open)`.
+
+Ciò che una regola non sa dire (un permesso che dipende dai dati) resta in un intercettore, che riceve lo
+stesso oggetto: `if not Accesso.Authenticated() then Redirect('/entra')`. I token per le API non ci sono ancora.
 
 ### Come organizzare un sito: `examples/bottega`
 
@@ -833,6 +868,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | token CSRF di Spring Security, obbligatorio nei POST | `PostNeedsToken` (sì, se non si dice altro) |
 | `@RestController` con Spring Security senza sessione (`csrf().disable()`, filtro del `Bearer`) | `api="true"` sull'indirizzo, un intercettore con `BearerToken` |
 | `@CrossOrigin`, `CorsRegistry` | `<cors path origin>` nel file del sito |
+| `<intercept-url pattern access>`, `authorizeHttpRequests`, `AccessDeniedHandler` | `<protect path role login except>` nel file del sito; `TPspErrorHandler.Forbidden` |
 | `@RequestBody` | un corpo JSON riempie gli argomenti dell'azione e il suo oggetto `TPspRequestData`, come un modulo |
 | `ResponseEntity.created(…)`, `noContent()`, `ProblemDetail` | `Created`, `NoContent`, `Fail` (`Conflict`, `Unprocessable`): il problema in JSON a chi parla JSON |
 | `applicationContext.xml`, classe `@Configuration` | il file del sito (`context.xml`, `--context=FILE`, sopra); oppure le stesse cose in Pascal, con `PspBeans()` |

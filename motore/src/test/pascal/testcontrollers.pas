@@ -176,6 +176,7 @@ type
     function Failed(Controller: TPspController; E: Exception): Boolean; override;
     procedure NotAllowed(const Allowed: string); override;
     function PageFailed(const Detail: string): Boolean; override;
+    procedure Forbidden(const Detail: string); override;
   end;
 
   { un dispatcher del sito: scrive il nome del controller prima di invocarlo, e a un'eccezione
@@ -320,6 +321,13 @@ const
     + '  <action method="GET" path="/accesso/entra" class="TCtlAccesso" action="Entra"/>' + #10
     + '  <action method="GET" path="/accesso/chi" class="TCtlAccesso" action="Chi"/>' + #10
     + '  <action method="GET" path="/accesso/esci" class="TCtlAccesso" action="Esci"/>' + #10
+    + '  <!-- sotto /riservata serve essere entrati; due zone vogliono un ruolo; una resta aperta -->' + #10
+    + '  <protect path="/riservata" login="/accesso/chi" except="/riservata/aperta"/>' + #10
+    + '  <protect path="/riservata/capi/" role="capo, Amministratore"/>' + #10
+    + '  <protect path="/riservata/ordini" role="ordini"/>' + #10
+    + '  <controller path="/riservata/{dove}" class="TCtlTutto"/>' + #10
+    + '  <protect path="/api/chiusa"/>' + #10
+    + '  <action method="GET" path="/api/chiusa" class="TCtlApi" action="Stato" api="true"/>' + #10
     + '  <interceptor path="/iniettato" class="TGuardiaIniettata"/>' + #10
     + '  <controller path="/iniettato" class="TCtlIniettato"/>' + #10
     + '  <interceptor path="/api" class="TGuardiaApi"/>' + #10
@@ -962,6 +970,11 @@ begin
   Result := QueryString('pagina') = 'si';
   if Result then
     Write('qualcosa non ha funzionato (' + Detail + ')');
+end;
+
+procedure TErroriDiProva.Forbidden(const Detail: string);
+begin
+  Write('vietato: ' + Detail);
 end;
 
 procedure TErroriDiProva.Missing;

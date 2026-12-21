@@ -18,6 +18,7 @@
         <interceptor class="TTestata"/>
         <interceptor path="/admin" class="TGuardia"/>
         <error-handler class="TErrori"/>
+        <protect path="/admin" role="capo" login="/admin/entra"/>   chi può chiamare quegli indirizzi
         <controller path="/" class="THomeController"/>
         <action method="GET" path="/prodotto/(id)" class="TProdottoController" action="PerNumero"/>
       </beans>
@@ -221,6 +222,14 @@ begin
         NoChildren(Element);
         LoadCors(Registry, Element);
       end;
+    'protect':
+      begin
+        { gli indirizzi dei controller a path e sotto vogliono qualcuno che è entrato (pspauth) }
+        CheckAttributes(Element, ' path role login except ');
+        NoChildren(Element);
+        Registry.AddProtection(Required(Element, 'path'), Element.GetAttribute('role'), Element.GetAttribute('login'),
+          Element.GetAttribute('except'));
+      end;
     'migrations':
       begin
         { i file SQL numerati di una base di dati: la cartella è accanto a questo file, se non
@@ -234,7 +243,7 @@ begin
       end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, '
-      + 'error-handler, cors, migrations)');
+      + 'error-handler, cors, protect, migrations)');
   end;
 end;
 

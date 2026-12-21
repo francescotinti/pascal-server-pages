@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa A2: le regole nel file del sito
+
+`<protect path role login except>`: quali indirizzi vogliono qualcuno che è entrato, e con quale ruolo.
+
+- **Dove gira**: nel dispatcher, un passo nuovo (`Guard`) prima degli intercettori. Non è un intercettore
+  perché un intercettore che dice di no non può mostrare una vista: qui il 403 passa dalla classe degli errori
+  del sito (`Forbidden`, caso nuovo accanto a `Missing` e `NotAllowed`), con la testata delle altre pagine.
+- **Anche per gli indirizzi che non esistono** sotto una regola: chi non è entrato viene rimandato all'accesso
+  e non scopre che cosa c'è.
+- **API**: su un indirizzo `api="true"` il dispatcher dice a `TPspAuth` di non guardare la sessione
+  (`IgnoreSession`): lì il token dei moduli non c'è, e il cookie del visitatore potrebbe arrivare da un altro
+  sito. Vale anche senza regole, per il controller che chiede `CurrentUser`. Fino alla tappa A3 un indirizzo
+  API coperto da una regola risponde sempre 401.
+- **Il limite**: le regole coprono i controller, non i file della radice. Per non lasciare un buco in silenzio,
+  una cartella della radice col nome di una regola ferma l'avvio (controllo scritto, **non provato dal vivo**:
+  `pspd` non ha una classe `TPspAuth`; si proverà con la bottega nella tappa A4).
+- **Verifiche**: 220 test (`ProtectedAddresses`), `prova.sh` 108, `confronta.sh`.
+
 ## 2026-12-21 — Autenticazione, tappa A1: chi è entrato
 
 Piano approvato dall'utente il 2026-12-21, quattro tappe: A1 chi è entrato, A2 le regole nel file del sito, A3

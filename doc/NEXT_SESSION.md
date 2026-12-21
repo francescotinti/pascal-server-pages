@@ -63,9 +63,11 @@ i casi semplici.
 - A1 **fatta**: `pspauth.pas`, `TPspAuth` (`doc/OGGETTI.md`, «Chi è entrato»). Da sapere: `MaxPerAddress` e
   gli altri limiti si cambiano nel costruttore, non dal file del sito (il generatore non vede le proprietà di
   una classe del motore).
-- A2: `<protect path="/admin" role="…" login="/admin/entra"/>` nel file del sito: redirect ai browser, 401/403
-  JSON a chi parla JSON. Su un indirizzo `api="true"` il cookie di sessione **non** deve valere come utente
-  (lì il token dei moduli è tolto: sarebbe un buco CSRF).
+- A2 **fatta**: `<protect path role login except>` (`doc/OGGETTI.md`, «Chi è entrato»), applicate dal
+  dispatcher (`Guard`); `TPspErrorHandler.Forbidden`; la sessione non vale sugli indirizzi `api="true"`.
+  Non provato dal vivo: il rifiuto all'avvio per una cartella della radice col nome di una regola (lo si prova
+  nella tappa A4). Da decidere, se servirà: tornare all'indirizzo chiesto dopo l'accesso; regole anche per le
+  pagine `.psp` e i file della radice (oggi solo i controller).
 - A3: token personali per le API: opachi, con prefisso `psp_`, in base solo `TokenHash`, scadenza, ultimo
   uso, ambito (`lettura`/`scrittura`), revoca; cadono al cambio della parola (la versione dell'utente);
   la tabella nasce da una migrazione; `Authorization: Bearer` riempie lo stesso `CurrentUser`.
