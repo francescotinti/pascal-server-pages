@@ -1,0 +1,43 @@
+--- monouso.psp [2 opzioni] stato: 200
+
+offerto = 32
+esito = rifiutato
+sessione = 0
+
+token monouso: 32 caratteri
+--- monouso.psp [2 opzioni] stato: 200
+
+offerto = 32
+esito = buono
+sessione = 32
+
+--- monouso.psp [2 opzioni] stato: 200
+
+offerto = 32
+esito = rifiutato
+sessione = 32
+
+--- monouso.psp [2 opzioni] stato: 200
+
+offerto = 32
+esito = rifiutato
+sessione = 32
+
+--- monouso.psp [2 opzioni] stato: 200
+
+offerto = 32
+esito = buono
+sessione = 32
+
+--- monouso.psp [2 opzioni] stato: 200
+
+offerto = 32
+esito = rifiutato
+sessione = 32
+
+--- monouso.psp [2 opzioni] stato: 200
+
+offerto = 0
+esito = rifiutato
+sessione = 32
+

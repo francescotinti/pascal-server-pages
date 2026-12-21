@@ -21,6 +21,7 @@ type
     procedure AbandonForgets;
     procedure FormTokenOfASession;
     procedure FormTokenWithoutASession;
+    procedure FormTokenForOneSubmit;
     procedure StoredValuesKeepTheirType;
     procedure ApplicationValues;
   end;
@@ -165,6 +166,45 @@ begin
   AssertEquals('il valore di prima resta', DupeString('z', 90), Store.Get(Id, 'a'));
   AssertEquals('', Failure(Store, Id, 'a', ''));
   AssertEquals('', Failure(Store, Id, 'b', DupeString('y', 60)));
+end;
+
+{ Il token che vale per un invio solo (OnceToken, CheckOnce). }
+procedure TSessionTests.FormTokenForOneSubmit;
+var
+  Store: TPspSessionStore;
+  Id, First, Second, Last: string;
+  Index: Int;
+begin
+  Store := TPspSessionStore.Create();
+  Store.ClockOverride := Start;
+  Id := '';
+  AssertFalse('senza sessione', Store.CheckOnce('', DupeString('a', 32)));
+  First := Store.OnceToken(Id);
+  AssertTrue('apre la sessione', PspValidSeed(Id));
+  AssertTrue('32 cifre', PspValidSeed(First));
+  Second := Store.OnceToken(Id);
+  AssertTrue('ognuno è diverso', First <> Second);
+  AssertFalse('vuoto', Store.CheckOnce(Id, ''));
+  AssertFalse('mai dato', Store.CheckOnce(Id, DupeString('a', 32)));
+  AssertFalse('di un''altra sessione', Store.CheckOnce(DupeString('b', 32), First));
+  { ognuno vale una volta, in qualunque ordine }
+  AssertTrue('il secondo', Store.CheckOnce(Id, Second));
+  AssertFalse('il secondo, di nuovo', Store.CheckOnce(Id, Second));
+  AssertTrue('il primo', Store.CheckOnce(Id, First));
+  AssertFalse('il primo, di nuovo', Store.CheckOnce(Id, First));
+  AssertEquals('', Store.Get(Id, PspOnceKey));
+  { se ne tengono PspOnceKept: mostrato un modulo in più, il più vecchio non vale più }
+  First := Store.OnceToken(Id);
+  Last := '';
+  for Index := 1 to PspOnceKept do
+    Last := Store.OnceToken(Id);
+  AssertEquals(PspOnceKept * 32, Length(Store.Get(Id, PspOnceKey)));
+  AssertFalse('il più vecchio', Store.CheckOnce(Id, First));
+  AssertTrue('l''ultimo', Store.CheckOnce(Id, Last));
+  { segue i dati sotto l'identificativo nuovo }
+  Last := Store.OnceToken(Id);
+  Store.Regenerate(Id);
+  AssertTrue('dopo il rinnovo', Store.CheckOnce(Id, Last));
 end;
 
 procedure TSessionTests.RegenerateKeepsTheData;

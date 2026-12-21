@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb and migrationsdb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (222 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (225 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -193,7 +193,7 @@ ASP uses `("x")`, here it is `('x')` for methods and `['x']` for properties. Com
 | `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (repeated values, from 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (uploaded files, from 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` and `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; empty for the others), `Request['n']` (query string, then form) |
 | `Response` | `Write(x)`, `Redirect(url)` and `RedirectPermanent(url)` (they end the page), `Finish` (ends it sending the output: ASP's `Response.End`, because `end` is a reserved word), `AddHeader(n, v)`, `Clear`, `Status` (e.g. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (an uploaded file; ends the page), `Expires := minuti` (0 = `no-store`). `Flush` is recognised but gives the error "non c'è ancora in questa versione" ("not in this version yet") |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (only in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
-| `Session` | `Session['n']` for reading and writing, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `Regenerate`, `Timeout` (minutes, from 1 to 1440) |
+| `Session` | `Session['n']` for reading and writing, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `OnceToken`, `CheckOnce(v)` (single-submission tokens: sixteen per session, among its values under the name `psp.once`), `Regenerate`, `Timeout` (minutes, from 1 to 1440) |
 | `Application` | `Application['n']` for reading and writing (also `Contents`; 1 MB in all, lost on restart), `Lock`, `Unlock` |
 | `DB` | `Prepare('base', sql)`, `Query` (type `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldDate('c')`, `FieldTime('c')`, `FieldDateTime('c')`, `FieldInstant('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (from 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
 

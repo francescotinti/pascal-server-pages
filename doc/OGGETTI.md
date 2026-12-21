@@ -497,6 +497,7 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 | `Status(Codice, Testo)`, `NotFound`, `MethodNotAllowed` | lo stato della risposta |
 | `ContentType(V)`, `Write(S)` | risposta scritta dal controller (JSON, SVG): senza `View` il corpo è questo |
 | `IsPost`, `CsrfToken`, `CsrfValid` | modulo inviato; token dei moduli (lo stesso di `Session.CsrfToken`) e suo controllo |
+| `OnceToken`, `OnceValid` | contro il doppio invio: un token nuovo per il campo `once` del modulo (apre la sessione), e il controllo, vero la prima volta che quel campo torna e mai più (`Session.OnceToken`, `Session.CheckOnce` nelle pagine) |
 | `Flash('nome', V)`, `FlashValue('nome')` | un valore per la richiesta successiva (dopo un `Redirect`): chi lo legge lo consuma. Nelle pagine: `Flash('nome')`, `SetFlash('nome', V)` |
 | `Json(Testo)` | risposta `application/json`; il testo da `PspJsonOf(Oggetto)` o da un `TPspJsonObject` (`Text()`), unità `pspjson` |
 | `OnError(E)` | chiamata se `Get`/`Post` sollevano un'eccezione: se restituisce `True` la risposta è quella che ha preparato; scritta nella classe base vale per tutto il sito |

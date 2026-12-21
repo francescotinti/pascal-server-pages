@@ -366,6 +366,7 @@ The value of a cookie cannot contain spaces, commas or semicolons: for free text
 | `Session.Timeout := 30` | minutes of inactivity before expiry (default 20) |
 | `Session.SessionID` | identifier |
 | `Session.CsrfToken`, `Session.CheckCsrf(v)` | protection of forms, see below (they do not open a session) |
+| `Session.OnceToken`, `Session.CheckOnce(v)` | a form that cannot be sent twice, see below (`OnceToken` opens the session) |
 | `Session.Regenerate` | new identifier, same data: to be called after a successful login |
 
 The session is created at the first write. Values can be strings, integers, reals or booleans, and
@@ -742,6 +743,35 @@ which takes up no memory on the server. A form can therefore be in a public page
 Two things to know: after a restart of the
 server, the forms opened by those who did not have a session must be reloaded; a form shown before the
 session was created remains valid afterwards too.
+
+### A form that is not sent twice
+
+A double click on "Confirm", or the "back" button followed by another submission, repeat the same request: two
+orders instead of one. `Session.OnceToken` gives a new token each time you ask for it; `Session.CheckOnce(v)` is
+true the first time it receives it and never again, even if the two submissions arrive together.
+
+```
+<form method="post" action="ordina.psp">
+  <input type="hidden" name="token" value="<%= Session.CsrfToken %>">
+  <input type="hidden" name="once" value="<%= Session.OnceToken %>">
+  …
+</form>
+```
+
+```
+<%
+  if not Session.CheckOnce(Request.Form('once')) then
+  begin
+    Response.Redirect('ordini.psp');   { already received: show the outcome, do not redo it }
+    Response.Finish;
+  end;
+%>
+```
+
+It does not replace `CheckCsrf`: use both. `OnceToken` opens a session (the token lives there), so it belongs
+in forms that do something that must not be repeated, not in every page. A session keeps sixteen of them:
+whoever opens a seventeenth form without sending the others finds the oldest expired. If the form comes back
+with an error (a wrong field), the token is already used: when showing it again, ask for another one.
 
 ## Dates and times
 

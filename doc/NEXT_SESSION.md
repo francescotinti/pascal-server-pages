@@ -70,12 +70,13 @@ verde, poi la successiva):
   `Retry-After`, anche per un token giusto); `PurgeTokens`, che `IssueToken` chiama da sé. Da sapere: più
   programmi dietro lo stesso indirizzo (un NAT) condividono il conto. Non provato: `delete` dei token su
   PostgreSQL e MySQL dal vivo.
-- B5 **fatta la prima parte**: valori monouso con scadenza nella base (`IssueOnce`, `PeekOnce`,
+- B5 **fatta**: valori monouso con scadenza nella base (`IssueOnce`, `PeekOnce`,
   `ConsumeOnce`, `DropOnce`; tabella `psp_once`); il recupero della parola della bottega li usa
   (`TRecuperoDao` non c'è più; la tabella `recuperi` resta nelle basi nate prima, vuota di senso: da
-  decidere se toglierla con un file di migrazione). **Resta la seconda parte**: il token dei moduli che non
-  si può rimandare (`Session.OnceToken` nelle pagine, e nei controller), per non ripetere un ordine con un
-  doppio invio. Non provato: le istruzioni di `psp_once` su PostgreSQL e MySQL dal vivo (provata la tabella).
+  decidere se toglierla con un file di migrazione). Seconda parte: il token dei moduli che vale un invio solo (`Session.OnceToken`,
+  `Session.CheckOnce`; `OnceToken`, `OnceValid` nei controller). **Non ancora usato nella bottega**
+  (la conferma dell'ordine è il posto giusto: tocca la vista, il controller e i tre script di prova che
+  inviano `/conferma`): da fare se l'utente lo vuole. Non provato: le istruzioni di `psp_once` su PostgreSQL e MySQL dal vivo (provata la tabella).
 - B4 **fatta**: nella bottega il token appena creato si mostra dopo un rimando (`Flash`, letto una volta
   dal profilo, con `no-store`): ricaricare la pagina non ne crea un altro. Da sapere: fino alla richiesta
   dopo il testo del token sta nella sessione di chi l'ha chiesto (con le sessioni su file, anche lì).
@@ -229,6 +230,6 @@ Il resto, da confermare con l'utente, in ordine:
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session`, `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (`class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`, `interface` con `class(Base, IUno)`), le date coi tipi di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`, con campi e metodi: `Data.Year`, `Data.ToString()`; le funzioni `MakeDate`, `ParseDate`, `LocalNow`, `InstantNow`, `DateAddDays` e le altre di `DateUtils`; le nostre `IsDate`, `IsTime`, `IsDateTime`, `IsValidDate`, `IsValidTime`, `IsValidDateTime`; `FormatDateTime(formato, valore)`; `DB.FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant`; tolte `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate(formato, testo)`), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

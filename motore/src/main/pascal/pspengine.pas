@@ -428,6 +428,8 @@ type
     procedure ClearOutput;
     function CsrfToken: string;
     function CheckCsrf(const Offered: string): Boolean;
+    function OnceToken: string;
+    function CheckOnce(const Offered: string): Boolean;
     function SendMail(const Who, Recipient, Subject, Body: string): Boolean;
     procedure RenewSession;
     function ServerVariable(const Name: string): string;
@@ -1152,7 +1154,7 @@ const
   { il valore di sessione che porta i «flash» da una richiesta alla successiva: coppie
     nome=valore separate da #1 }
   FlashKey = 'psp.flash';
-  SessionMembers = ' value sessionid csrftoken timeout abandon regenerate checkcsrf ';
+  SessionMembers = ' value sessionid csrftoken timeout abandon regenerate checkcsrf oncetoken checkonce ';
   ApplicationMembers = ' contents lock unlock ';
 
 { Request.ServerVariables: le poche che ci sono; '' per le altre. }
@@ -1221,6 +1223,22 @@ begin
   Result := Engine.Sessions.CheckCookieToken(Seed, Offered);
 end;
 
+{ Il token di un modulo che vale per un invio solo: apre la sessione, se manca. }
+function TPageRun.OnceToken: string;
+var
+  Before: string;
+begin
+  Before := SessionId;
+  Result := Engine.Sessions.OnceToken(SessionId);
+  if SessionId <> Before then
+    NewSessionId := SessionId;
+end;
+
+function TPageRun.CheckOnce(const Offered: string): Boolean;
+begin
+  Result := Engine.Sessions.CheckOnce(SessionId, Offered);
+end;
+
 procedure TPageRun.RenewSession;
 var
   Before: string;
@@ -1282,6 +1300,8 @@ type
     procedure Emit(const Text: string); override;
     function CsrfToken: string; override;
     function CheckCsrf(const Value: string): Boolean; override;
+    function OnceToken: string; override;
+    function CheckOnce(const Value: string): Boolean; override;
     function RequestBody: string; override;
     function FlashGet(const Name: string): string; override;
     procedure FlashSet(const Name, Value: string); override;
@@ -1468,6 +1488,16 @@ end;
 function TEngineBeanContext.CheckCsrf(const Value: string): Boolean;
 begin
   Result := NeedRun().CheckCsrf(Value);
+end;
+
+function TEngineBeanContext.OnceToken: string;
+begin
+  Result := NeedRun().OnceToken();
+end;
+
+function TEngineBeanContext.CheckOnce(const Value: string): Boolean;
+begin
+  Result := NeedRun().CheckOnce(Value);
 end;
 
 function TEngineBeanContext.FlashGet(const Name: string): string;
@@ -1858,6 +1888,16 @@ begin
           stato mostrato prima che la sessione nascesse e inviato dopo. }
         NeedCount(Args, 1, 'Session.CheckCsrf');
         Result := PspBoolean(Run.CheckCsrf(TextArg(Args, 0, 'Session.CheckCsrf')));
+      end;
+    'oncetoken':
+      begin
+        NeedCount(Args, 0, 'Session.OnceToken');
+        Result := PspText(Run.OnceToken());
+      end;
+    'checkonce':
+      begin
+        NeedCount(Args, 1, 'Session.CheckOnce');
+        Result := PspBoolean(Run.CheckOnce(TextArg(Args, 0, 'Session.CheckOnce')));
       end;
     'regenerate':
       begin

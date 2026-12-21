@@ -252,6 +252,21 @@ scambio_token() {
   passo "$1" 'sessione.psp?azione=esci'
   passo "$1" 'token.psp' -d "token=$con"
 }
+# Un token monouso dei moduli (apre la sessione; non si confronta: si usa).
+monouso_di() { curl -s -b "$LAVORO/barattolo-$1" -c "$LAVORO/barattolo-$1" "http://127.0.0.1:$1/monouso.psp?mostra=1" | tr -d '\n'; }
+scambio_monouso() {
+  local primo secondo
+  passo "$1" 'monouso.psp' -d 'once=0123456789abcdef0123456789abcdef'
+  primo=$(monouso_di "$1")
+  secondo=$(monouso_di "$1")
+  echo "token monouso: ${#primo} caratteri"
+  passo "$1" 'monouso.psp' -d "once=$primo"
+  passo "$1" 'monouso.psp' -d "once=$primo"
+  passo "$1" 'monouso.psp' -d "once=${secondo%?}x"
+  passo "$1" 'monouso.psp' -d "once=$secondo"
+  passo "$1" 'monouso.psp' -d "once=$secondo"
+  passo "$1" 'monouso.psp' -d 'once='
+}
 scambio_flash() {
   passo "$1" 'flash.psp'
   passo "$1" 'flash.psp?lascia=fatto+due+volte'
@@ -264,7 +279,7 @@ scambio_applicazione() {
   rm -f "$LAVORO/barattolo-$1"
   passo "$1" 'applicazione.psp'
 }
-for scambio in sessione token flash applicazione; do
+for scambio in sessione token monouso flash applicazione; do
   rm -f "$LAVORO/barattolo-$PORTA"
   "scambio_$scambio" "$PORTA" > "$LAVORO/scambio.txt" 2>&1
   # un 500 va bene solo dove è voluto: le pagine sessione-errore con un caso

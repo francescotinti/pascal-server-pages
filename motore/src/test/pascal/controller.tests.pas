@@ -67,6 +67,7 @@ type
     procedure ProtectedAddresses;
     procedure TokensForApis;
     procedure ValuesThatWorkOnce;
+    procedure FormsSentOnce;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
     procedure FormInAView;
@@ -1158,6 +1159,22 @@ begin
   { dati sbagliati }
   AssertEquals('errore: IssueOnce: lo scopo ha da 1 a 64 caratteri', Get('/accesso/monouso', 'scopo=+&carico=7&minuti=30'));
   AssertEquals('errore: IssueOnce: i minuti vanno da 1 a 525600 (un anno)', Get('/accesso/monouso', 'scopo=recupero&carico=7&minuti=0'));
+end;
+
+{ OnceToken e OnceValid del controller: il campo «once» vale per un invio solo. }
+procedure TControllerTests.FormsSentOnce;
+var
+  Token, Once, Other: string;
+begin
+  Once := Get('/accesso/modulo', '');
+  AssertEquals(32, Length(Once));
+  Other := Get('/accesso/modulo', '');
+  Token := Get('/ctl/token', '');
+  AssertEquals('già inviato', Ask('POST', '/accesso/invio', '', 'token=' + Token));
+  AssertEquals('accettato', Ask('POST', '/accesso/invio', '', 'once=' + Once + '&token=' + Token));
+  AssertEquals('già inviato', Ask('POST', '/accesso/invio', '', 'once=' + Once + '&token=' + Token));
+  AssertEquals('accettato', Ask('POST', '/accesso/invio', '', 'once=' + Other + '&token=' + Token));
+  AssertEquals('già inviato', Ask('POST', '/accesso/invio', '', 'once=' + Other + '&token=' + Token));
 end;
 
 procedure TControllerTests.ToolsOfTheController;

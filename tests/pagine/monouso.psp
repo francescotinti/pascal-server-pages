@@ -1,0 +1,11 @@
+<%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  if Request.QueryString('mostra') <> '' then
+    Write(Session.OnceToken)
+  else
+  begin
+    Riga('offerto', IntToStr(Length(Request.Form('once'))));
+    if Session.CheckOnce(Request.Form('once')) then Riga('esito', 'buono') else Riga('esito', 'rifiutato');
+    Riga('sessione', IntToStr(Length(Session.SessionID)));
+  end;
+%>

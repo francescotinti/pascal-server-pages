@@ -498,6 +498,7 @@ objects (the *models*) and chooses the page that shows them (the *view*).
 | `Status(Codice, Testo)`, `NotFound`, `MethodNotAllowed` | the status of the response |
 | `ContentType(V)`, `Write(S)` | response written by the controller (JSON, SVG): without `View` the body is this |
 | `IsPost`, `CsrfToken`, `CsrfValid` | form submitted; form token (the same as `Session.CsrfToken`) and its check |
+| `OnceToken`, `OnceValid` | against double submission: a new token for the form's `once` field (opens the session), and the check, true the first time that field comes back and never again (`Session.OnceToken`, `Session.CheckOnce` in pages) |
 | `Flash('nome', V)`, `FlashValue('nome')` | a value for the next request (after a `Redirect`): whoever reads it consumes it. In pages: `Flash('nome')`, `SetFlash('nome', V)` |
 | `Json(Testo)` | `application/json` response; the text from `PspJsonOf(Oggetto)` or from a `TPspJsonObject` (`Text()`), unit `pspjson` |
 | `OnError(E)` | called if `Get`/`Post` raise an exception: if it returns `True` the response is the one it prepared; written in the base class it applies to the whole site |

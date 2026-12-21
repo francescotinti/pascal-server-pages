@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa B5 (seconda parte): il modulo che non si invia due volte
+
+`Session.OnceToken` e `Session.CheckOnce(v)` nelle pagine, `OnceToken` e `OnceValid` (campo `once`) nei
+controller: un token nuovo a ogni richiesta, buono per un invio solo.
+
+- Sta **nella sessione**, non nella base: fra i suoi valori, sotto `psp.once`, i token uno dopo l'altro (32
+  cifre ciascuno, al più sedici: il più vecchio esce). Così si salva con le sessioni su file e segue i dati
+  quando l'identificativo cambia, senza un campo nuovo nel formato. Si toglie sotto il blocco del deposito:
+  di due invii insieme passa uno solo.
+- `OnceToken` apre la sessione (a differenza di `CsrfToken`): è scritto nel manuale, con la regola di
+  usarlo solo nei moduli che non si devono ripetere.
+- `Put` del deposito e i due metodi nuovi passano da una sola procedura (`Replace`) che tiene il conto
+  dei byte della sessione.
+- Inciampo: il nome di un membro di `Session` va anche in `SessionMembers` (controllo a compilazione),
+  non solo nel `case` che lo esegue.
+- Verifiche: 225 test (deposito, pagine, controller); `tests/pagine/monouso.psp` con lo scambio
+  `monouso` in `confronta.sh` (file nuovo in `tests/attese/scambi`, nove righe in più nel registro).
+  Non fatto: l'uso nella conferma dell'ordine della bottega.
+
 ## 2026-12-21 — Autenticazione, tappa B4: il token mostrato dopo un rimando
 
 Nella bottega il token appena creato era nella risposta del `POST`: ricaricare la pagina ne creava un

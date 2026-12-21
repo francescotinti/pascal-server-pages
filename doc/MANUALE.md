@@ -366,6 +366,7 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 | `Session.Timeout := 30` | minuti di inattività prima della scadenza (default 20) |
 | `Session.SessionID` | identificativo |
 | `Session.CsrfToken`, `Session.CheckCsrf(v)` | protezione dei form, vedi sotto (non aprono una sessione) |
+| `Session.OnceToken`, `Session.CheckOnce(v)` | un modulo che non si può inviare due volte, vedi sotto (`OnceToken` apre la sessione) |
 | `Session.Regenerate` | nuovo identificativo, stessi dati: da chiamare dopo un login riuscito |
 
 La sessione nasce alla prima scrittura. I valori possono essere stringhe, interi, reali o booleani, e
@@ -741,6 +742,35 @@ che non occupa memoria sul server. Un modulo può quindi stare in una pagina pub
 Due cose da sapere: dopo un riavvio del
 server i moduli aperti da chi non aveva una sessione vanno ricaricati; un modulo mostrato prima che la
 sessione nascesse resta valido anche dopo.
+
+### Un modulo che non si invia due volte
+
+Un doppio clic su «Conferma», o il tasto «indietro» seguito da un altro invio, ripetono la stessa richiesta: due
+ordini invece di uno. `Session.OnceToken` dà un token nuovo ogni volta che lo chiedi; `Session.CheckOnce(v)` è
+vero la prima volta che lo riceve e mai più, anche se i due invii arrivano insieme.
+
+```
+<form method="post" action="ordina.psp">
+  <input type="hidden" name="token" value="<%= Session.CsrfToken %>">
+  <input type="hidden" name="once" value="<%= Session.OnceToken %>">
+  …
+</form>
+```
+
+```
+<%
+  if not Session.CheckOnce(Request.Form('once')) then
+  begin
+    Response.Redirect('ordini.psp');   { già ricevuto: si mostra l'esito, non si rifà }
+    Response.Finish;
+  end;
+%>
+```
+
+Non sostituisce `CheckCsrf`: si usano tutti e due. `OnceToken` apre una sessione (il token sta lì), quindi va
+nei moduli che fanno qualcosa che non si deve ripetere, non in ogni pagina. Una sessione ne tiene sedici:
+chi apre un diciassettesimo modulo senza inviare gli altri trova scaduto il più vecchio. Se il modulo torna con
+un errore (un campo sbagliato), il token è già usato: nel mostrarlo di nuovo se ne chiede un altro.
 
 ## Date e ore
 

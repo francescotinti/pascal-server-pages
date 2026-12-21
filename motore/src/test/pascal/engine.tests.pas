@@ -21,6 +21,7 @@ type
     function Matched(const RawPath: string): string;
     function HeaderValue(const Name: string): string;
     function Visit(const Name: string; var Jar: string): string;
+    function Offer(const Jar, Token: string): string;
     function CookieLine(const Name: string): string;
     function VisitError(const Name: string; var Jar: string): string;
     function Upload(const Name, Field, FileName, Kind, Data: string): string;
@@ -39,6 +40,7 @@ type
     procedure SessionValuesBehaveLikeVariants;
     procedure PageObjectsInSessionAndApplication;
     procedure FormTokens;
+    procedure OneSubmitTokens;
     procedure FlashIsReadOnce;
     procedure ApplicationIsShared;
     procedure ResponseControlsTheAnswer;
@@ -392,6 +394,46 @@ begin
   AssertEquals('pane=2 pezzi 2', Visit('mostra.psp', Other));
   AssertEquals('1', Visit('conta.psp', Jar));
   AssertEquals('2', Visit('conta.psp', Other));
+end;
+
+{ La pagina usa.psp con quei cookie e quel token nell'indirizzo: ciò che risponde. }
+function TEngineTests.Offer(const Jar, Token: string): string;
+var
+  Request: TPspPageRequest;
+begin
+  Request := TPspPageRequest.Create();
+  PspParseCookies(Jar, Request.Cookies);
+  Request.Query.Add('o', Token);
+  FResponse := TPspPageResponse.Create();
+  FEngine.Render(FRoot + '/usa.psp', Request, FResponse);
+  Result := FResponse.Body;
+end;
+
+{ Session.OnceToken e Session.CheckOnce: un modulo che non si può inviare due volte. }
+procedure TEngineTests.OneSubmitTokens;
+var
+  Jar, First, Second: string;
+  Before: Int;
+begin
+  Put(FRoot + '/unavolta.psp', '<%= Session.OnceToken %>');
+  Put(FRoot + '/usa.psp', '<%= Session.CheckOnce(Request.QueryString(''o'')) %>');
+  Before := FEngine.Sessions.Count();
+  AssertEquals('False', Offer('', DupeString('a', 32)));
+  AssertEquals('controllare non apre una sessione', Before, FEngine.Sessions.Count());
+  Jar := '';
+  First := Visit('unavolta.psp', Jar);
+  AssertEquals(32, Length(First));
+  AssertEquals('chiederlo apre la sessione', Before + 1, FEngine.Sessions.Count());
+  AssertTrue(Jar, StartsStr(PspSessionCookie + '=', Jar));
+  Second := Visit('unavolta.psp', Jar);
+  AssertTrue('ognuno è diverso', First <> Second);
+  AssertEquals('stessa sessione', Before + 1, FEngine.Sessions.Count());
+  AssertEquals('False', Offer('', First));
+  AssertEquals('True', Offer(Jar, First));
+  AssertEquals('False', Offer(Jar, First));
+  AssertEquals('False', Offer(Jar, ''));
+  AssertEquals('True', Offer(Jar, Second));
+  AssertEquals('False', Offer(Jar, Second));
 end;
 
 procedure TEngineTests.FormTokens;

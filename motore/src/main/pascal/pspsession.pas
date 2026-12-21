@@ -15,6 +15,10 @@ const
   PspSessionCookie = 'PSPSESSIONID';
   { Cookie del token dei moduli per chi non ha una sessione. }
   PspCsrfCookie = 'PSPCSRF';
+  { Il valore della sessione coi token monouso dei moduli, uno dopo l'altro (32 cifre ciascuno),
+    e quanti se ne tengono: mostrato un modulo in più, il più vecchio non vale più. }
+  PspOnceKey = 'psp.once';
+  PspOnceKept = 16;
 
 type
   TPspSessionData = class
@@ -40,6 +44,8 @@ type
     { Sotto blocco. Dà la sessione, creandola (con un identificativo nuovo) se manca. }
     function Need(var Id: string): TPspSessionData;
     function Find(const Id: string): TPspSessionData;
+    { Sotto blocco. Scrive un valore tenendo il conto dei byte della sessione. }
+    procedure Replace(Data: TPspSessionData; const Name, Value: string);
   public
     TimeoutSecs: Int;
     MaxSessions: Int;
@@ -61,6 +67,12 @@ type
     { Il token dei moduli della sessione; crea sessione e token se mancano. }
     function CsrfToken(var Id: string): string;
     function CheckCsrf(const Id, Value: string): Boolean;
+    { Un token che vale per un invio solo (contro il doppio invio di un modulo): OnceToken ne
+      dà uno nuovo, creando la sessione se manca; CheckOnce è vero la prima volta che lo
+      riceve, anche fra due richieste insieme, e poi mai più. Sta fra i valori della sessione
+      (PspOnceKey): si salva con lei. }
+    function OnceToken(var Id: string): string;
+    function CheckOnce(const Id, Value: string): Boolean;
     { Il token per chi non ha una sessione: la firma, con un segreto del processo, del valore
       casuale che il visitatore porta nel cookie PSPCSRF. Non occupa memoria sul server. }
     function CookieToken(const Seed: string): string;
@@ -347,29 +359,88 @@ begin
   end;
 end;
 
-procedure TPspSessionStore.Put(var Id: string; const Name, Value: string);
+procedure TPspSessionStore.Replace(Data: TPspSessionData; const Name, Value: string);
 var
-  Data: TPspSessionData;
   Old: string;
   NewBytes: Int;
   Had: Boolean;
+begin
+  Old := '';
+  Had := Data.Values.TryGetValue(Name, Old);
+  NewBytes := Data.Bytes + Length(Name) + Length(Value) + 1;
+  if Had then
+    NewBytes := NewBytes - (Length(Name) + Length(Old) + 1);
+  if (MaxSessionBytes > 0) and (NewBytes > MaxSessionBytes) then
+    raise Exception.Create('Session: troppi dati in sessione');
+  if Had then
+    Data.Values.Remove(Name);
+  Data.Bytes := NewBytes;
+  Data.Values.Add(Name, Value);
+end;
+
+function TPspSessionStore.OnceToken(var Id: string): string;
+var
+  Data: TPspSessionData;
+  Kept: string;
+begin
+  Result := PspNewSessionId();
+  FLock.Lock();
+  try
+    Data := Need(Id);
+    Kept := '';
+    if not Data.Values.TryGetValue(PspOnceKey, Kept) then
+      Kept := '';
+    Kept := Kept + Result;
+    if Length(Kept) > PspOnceKept * 32 then
+      Kept := Copy(Kept, Length(Kept) - PspOnceKept * 32, PspOnceKept * 32);
+    Replace(Data, PspOnceKey, Kept);
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspSessionStore.CheckOnce(const Id, Value: string): Boolean;
+var
+  Data: TPspSessionData;
+  Kept: string;
+  Start: Int;
+begin
+  Result := False;
+  if (Id = '') or not PspValidSeed(Value) then
+    Exit;
+  FLock.Lock();
+  try
+    Data := Find(Id);
+    Kept := '';
+    if (Data <> nil) and Data.Values.TryGetValue(PspOnceKey, Kept) then
+    begin
+      Start := 0;
+      while (not Result) and (Start + 32 <= Length(Kept)) do
+      begin
+        if Copy(Kept, Start, 32) = Value then
+        begin
+          { tolto sotto blocco: di due richieste insieme lo trova una sola }
+          Replace(Data, PspOnceKey, Copy(Kept, 0, Start) + Copy(Kept, Start + 32, Length(Kept) - Start - 32));
+          Result := True;
+        end;
+        Start := Start + 32;
+      end;
+    end;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+procedure TPspSessionStore.Put(var Id: string; const Name, Value: string);
+var
+  Data: TPspSessionData;
 begin
   if Pos('=', Name) >= 0 then
     raise Exception.Create('Session: nome non valido');
   FLock.Lock();
   try
     Data := Need(Id);
-    Old := '';
-    Had := Data.Values.TryGetValue(Name, Old);
-    NewBytes := Data.Bytes + Length(Name) + Length(Value) + 1;
-    if Had then
-      NewBytes := NewBytes - (Length(Name) + Length(Old) + 1);
-    if (MaxSessionBytes > 0) and (NewBytes > MaxSessionBytes) then
-      raise Exception.Create('Session: troppi dati in sessione');
-    if Had then
-      Data.Values.Remove(Name);
-    Data.Bytes := NewBytes;
-    Data.Values.Add(Name, Value);
+    Replace(Data, Name, Value);
   finally
     FLock.Unlock();
   end;

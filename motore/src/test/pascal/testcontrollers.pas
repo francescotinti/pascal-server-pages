@@ -295,6 +295,9 @@ type
     { la parola cambia da dentro: la versione cresce e la sessione resta }
     procedure Tieni;
     { dove voleva andare chi non era entrato }
+    { il modulo che non si invia due volte }
+    procedure Modulo;
+    procedure Invio;
     { i valori monouso }
     procedure Monouso(const Scopo, Carico: string; Minuti: Int);
     procedure Guarda(const Scopo, Valore: string);
@@ -346,6 +349,8 @@ const
     + '  <action method="GET" path="/accesso/tieni" class="TCtlAccesso" action="Tieni"/>' + #10
     + '  <action method="GET" path="/accesso/ricorda" class="TCtlAccesso" action="Ricorda"/>' + #10
     + '  <action method="GET" path="/accesso/pulisci" class="TCtlAccesso" action="Pulisci"/>' + #10
+    + '  <action method="GET" path="/accesso/modulo" class="TCtlAccesso" action="Modulo"/>' + #10
+    + '  <action method="POST" path="/accesso/invio" class="TCtlAccesso" action="Invio"/>' + #10
     + '  <action method="GET" path="/accesso/monouso" class="TCtlAccesso" action="Monouso"/>' + #10
     + '  <action method="GET" path="/accesso/guarda" class="TCtlAccesso" action="Guarda"/>' + #10
     + '  <action method="GET" path="/accesso/usa" class="TCtlAccesso" action="Usa"/>' + #10
@@ -1267,6 +1272,19 @@ begin
       Text := Text + '|scrittura';
   end;
   Write(Text);
+end;
+
+procedure TCtlAccesso.Modulo;
+begin
+  Write(OnceToken());
+end;
+
+procedure TCtlAccesso.Invio;
+begin
+  if OnceValid() then
+    Write('accettato')
+  else
+    Write('già inviato');
 end;
 
 procedure TCtlAccesso.Monouso(const Scopo, Carico: string; Minuti: Int);

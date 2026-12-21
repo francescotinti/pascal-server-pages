@@ -50,6 +50,8 @@ type
     procedure Emit(const Text: string); virtual; abstract;
     function CsrfToken: string; virtual; abstract;
     function CheckCsrf(const Value: string): Boolean; virtual; abstract;
+    function OnceToken: string; virtual; abstract;
+    function CheckOnce(const Value: string): Boolean; virtual; abstract;
     function RequestBody: string; virtual; abstract;
     function FlashGet(const Name: string): string; virtual; abstract;
     procedure FlashSet(const Name, Value: string); virtual; abstract;
@@ -186,6 +188,11 @@ type
     function IsPost: Boolean;
     function CsrfToken: string;
     function CsrfValid: Boolean;
+    { Contro il doppio invio di un modulo: OnceToken dà un token nuovo da mettere nel campo
+      «once» (apre la sessione); OnceValid è vero la prima volta che quel campo torna, e mai
+      più. Non sostituisce il token dei moduli (CsrfValid): si usano tutti e due. }
+    function OnceToken: string;
+    function OnceValid: Boolean;
     { Il corpo della richiesta com'è arrivato. Di solito non serve: i campi di un modulo e quelli
       di un corpo JSON (Content-Type: application/json) si leggono con Form e arrivano negli
       argomenti delle azioni; un oggetto o una lista dentro il JSON arrivano come testo JSON. }
@@ -834,6 +841,16 @@ end;
 function TPspController.IsPost: Boolean;
 begin
   Result := NeedContext().ServerVariable('REQUEST_METHOD') = 'POST';
+end;
+
+function TPspController.OnceToken: string;
+begin
+  Result := NeedContext().OnceToken();
+end;
+
+function TPspController.OnceValid: Boolean;
+begin
+  Result := NeedContext().CheckOnce(NeedContext().Form('once'));
 end;
 
 function TPspController.CsrfToken: string;
