@@ -68,9 +68,10 @@ i casi semplici.
   Non provato dal vivo: il rifiuto all'avvio per una cartella della radice col nome di una regola (lo si prova
   nella tappa A4). Da decidere, se servirà: tornare all'indirizzo chiesto dopo l'accesso; regole anche per le
   pagine `.psp` e i file della radice (oggi solo i controller).
-- A3: token personali per le API: opachi, con prefisso `psp_`, in base solo `TokenHash`, scadenza, ultimo
-  uso, ambito (`lettura`/`scrittura`), revoca; cadono al cambio della parola (la versione dell'utente);
-  la tabella nasce da una migrazione; `Authorization: Bearer` riempie lo stesso `CurrentUser`.
+- A3 **fatta**: token personali (`IssueToken`, `Tokens`, `RevokeToken`, `HasScope`; tabella `psp_tokens` da
+  `TPspTokenTableStep`; `<protect … methods scope>`). Non provato: le istruzioni dei token contro PostgreSQL
+  e MySQL dal vivo (provata lì solo la tabella). Da decidere, se servirà: un limite ai tentativi con token
+  sbagliati; la pulizia dei token scaduti o revocati (oggi restano nella tabella).
 - A4: la bottega sopra il motore (area riservata e `/api/prodotti`); ingressi, uscite, rifiuti, token emessi
   e revocati e scritture dall'API nel registro; `prova.sh` della bottega.
 

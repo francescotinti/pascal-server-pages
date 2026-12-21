@@ -2,6 +2,27 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa A3: i token personali per le API
+
+Un utente entrato fa nascere un token (`IssueToken`), un programma lo manda in `Authorization: Bearer psp_…`,
+e sugli indirizzi `api="true"` quel token riempie lo stesso `CurrentUser` della sessione.
+
+- **Opachi, non JWT** (scelta dell'utente): `psp_` + sedici cifre che lo nominano + `_` + quarantotto di
+  segreto. Si cerca per le sedici cifre (chiave primaria), si confronta l'impronta SHA-256 a tempo costante.
+  Nella base non c'è mai il segreto.
+- **Dove sta la tabella**: il sito dice solo il nome della base (`TokenBase`); l'SQL è nel motore, uguale sui
+  tre motori (niente contatori automatici: la chiave è il nome del token; i momenti sono secondi dal 1970).
+  La crea una migrazione compilata, `TPspTokenTableStep`, che il sito registra col suo numero.
+- **Quando cade**: revoca, scadenza, utente non attivo, parola cambiata (porta la versione dell'utente).
+- **Ambito e metodo nelle regole**: `<protect path methods scope>`. Serve alla bottega: leggere
+  `/api/prodotti` è libero, scrivere vuole un token con l'ambito. Con la sessione l'ambito non si guarda.
+- **Un token non ne fa nascere altri**: emissione, elenco e revoca vogliono la sessione.
+- **Le istruzioni girano su un'istruzione a parte** (`Db().Query`), non su quella principale della
+  richiesta, che può essere a metà nelle mani di un DAO.
+- **Verifiche**: 221 test (`TokensForApis`; la tabella provata anche su PostgreSQL, MariaDB e MySQL 8 dentro
+  `Servers`), `prova.sh` 108, `confronta.sh` coi tre server. Non provato: le istruzioni di `TPspAuth`
+  (insert, select, update) contro PostgreSQL e MySQL dal vivo: lì è provata solo la tabella.
+
 ## 2026-12-21 — Autenticazione, tappa A2: le regole nel file del sito
 
 `<protect path role login except>`: quali indirizzi vogliono qualcuno che è entrato, e con quale ruolo.

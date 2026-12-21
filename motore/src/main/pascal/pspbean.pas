@@ -426,7 +426,10 @@ type
     Path, Login: string;
     { i ruoli in minuscolo: ne basta uno; gli indirizzi (e ciò che sta sotto) che restano aperti }
     Roles, Open: TList<String>;
-    function Covers(const RequestPath: string): Boolean;
+    { i metodi HTTP per cui vale (vuota = tutti; GET vale anche per HEAD), e gli ambiti fra cui un
+      token deve averne uno (vuota = non importa; chi è entrato con la sessione passa comunque) }
+    Methods, Scopes: TList<String>;
+    function Covers(const RequestPath, Method: string): Boolean;
   end;
 
   TPspInterceptorEntry = class
@@ -584,9 +587,11 @@ type
     { Gli indirizzi dei controller a Path e sotto vogliono qualcuno che è entrato (<protect> nel
       file del sito). Roles: i ruoli fra cui averne uno, separati da virgole o spazi ('' = basta
       essere entrati). Login: dove mandare un browser che non è entrato ('' = 401); quell'indirizzo
-      resta aperto. Open: altri indirizzi che restano aperti, con ciò che sta sotto. Serve un
-      oggetto di una classe che deriva da TPspAuth, dichiarato: lo controlla ResolveBeans. }
-    procedure AddProtection(const Path, Roles, Login, Open: string);
+      resta aperto. Open: altri indirizzi che restano aperti, con ciò che sta sotto. Methods: i
+      metodi HTTP per cui la regola vale ('' = tutti). Scopes: gli ambiti fra cui un token deve
+      averne uno ('' = non importa). Serve un oggetto di una classe che deriva da TPspAuth,
+      dichiarato: lo controlla ResolveBeans. }
+    procedure AddProtection(const Path, Roles, Login, Open, Methods, Scopes: string);
     function ProtectionCount: Int;
     function ProtectionAt(Index: Int): TPspProtectRule;
     { L'oggetto che dice chi è entrato (una classe che deriva da TPspAuth), quello della richiesta
@@ -1702,11 +1707,22 @@ begin
   Result := (Base = '/') or (Path = Base) or (Copy(Path, 0, Length(Base) + 1) = Base + '/');
 end;
 
-function TPspProtectRule.Covers(const RequestPath: string): Boolean;
+function TPspProtectRule.Covers(const RequestPath, Method: string): Boolean;
 var
   Index: Int;
+  Wanted: string;
 begin
   Result := PathUnder(RequestPath, Path) and ((Login = '') or (RequestPath <> Login));
+  if Result and (Methods.Count > 0) then
+  begin
+    Wanted := Method;
+    if Wanted = 'HEAD' then
+      Wanted := 'GET';
+    Result := False;
+    for Index := 0 to Methods.Count - 1 do
+      if Methods[Index] = Wanted then
+        Result := True;
+  end;
   if Result then
     for Index := 0 to Open.Count - 1 do
       if PathUnder(RequestPath, Open[Index]) then
@@ -1724,11 +1740,12 @@ begin
     Result := Copy(Result, 0, Length(Result) - 1);
 end;
 
-procedure TPspBeanRegistry.AddProtection(const Path, Roles, Login, Open: string);
+procedure TPspBeanRegistry.AddProtection(const Path, Roles, Login, Open, Methods, Scopes: string);
 var
   Rule: TPspProtectRule;
   Parts: TList<String>;
   Index: Int;
+  Word: string;
 begin
   CheckOpen('PspBeans.AddProtection');
   Rule := TPspProtectRule.Create();
@@ -1746,6 +1763,22 @@ begin
   for Index := 0 to Parts.Count - 1 do
     if Trim(Parts[Index]) <> '' then
       Rule.Open.Add(CleanAddress('un indirizzo che resta aperto', Trim(Parts[Index])));
+  Rule.Methods := TList<String>.Create();
+  Parts := SplitChar(ReplaceAll(Methods, ',', ' '), 32);
+  for Index := 0 to Parts.Count - 1 do
+  begin
+    Word := UpperCase(Trim(Parts[Index]));
+    if Word = '' then
+      Continue;
+    if Pos(' ' + Word + ' ', ' GET POST PUT PATCH DELETE ') < 0 then
+      raise Exception.Create('PspBeans.AddProtection: un metodo è GET, POST, PUT, PATCH o DELETE, non «' + Trim(Parts[Index]) + '»');
+    Rule.Methods.Add(Word);
+  end;
+  Rule.Scopes := TList<String>.Create();
+  Parts := SplitChar(ReplaceAll(Scopes, ',', ' '), 32);
+  for Index := 0 to Parts.Count - 1 do
+    if Trim(Parts[Index]) <> '' then
+      Rule.Scopes.Add(LowerCase(Trim(Parts[Index])));
   FProtections.Add(Rule);
 end;
 

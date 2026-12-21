@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb and migrationsdb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (220 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (221 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -444,7 +444,10 @@ are emptied. Attempts are counted with the limit above, with the keys `psp-auth-
 `psp-auth-name:NAME`. A `TPspAuth` object declared `singleton` stops the startup. The `<protect>` rules of the
 site file are applied by the dispatcher (`Guard`), before the interceptors, and only to the addresses of controllers:
 a folder of the root with the name of a rule stops the startup. On an `api="true"` address the session does not say
-who is logged in.
+who is logged in: there a personal token counts (`Authorization: Bearer psp_…`, 69 characters). The `psp_tokens`
+table (`id` of sixteen digits, `user_id`, `user_version`, `name`, `token_hash` SHA-256, `scope`, `created_at`,
+`expires_at`, `last_used_at` in seconds since 1970, `revoked`) is the same on the three engines and is created by
+the compiled migration `TPspTokenTableStep`; the hash comparison is constant-time, even for a token that does not exist.
 
 **Passwords** (`psppassword.pas`): PBKDF2-HMAC-SHA1, 600,000 rounds, 16-byte salt, format
 `pbkdf2-sha1$giri$sale$impronta` (the same as the `fpc` branch: the hashes are interchangeable); passwords over

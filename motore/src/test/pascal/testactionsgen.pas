@@ -665,7 +665,7 @@ end;
 
 function TCtlAccesso_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra chi esci ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra chi esci prepara gettone gettoni revoca scade ') >= 0);
 end;
 
 procedure TCtlAccesso_Actions.Call(Controller: TPspController; const Action: string);
@@ -680,6 +680,16 @@ begin
       Target.Chi();
     'esci':
       Target.Esci();
+    'prepara':
+      Target.Prepara();
+    'gettone':
+      Target.Gettone(PspActionText(Controller, 'Nome'), PspActionText(Controller, 'Ambito'), Int(PspActionInteger(Controller, 'Giorni')));
+    'gettoni':
+      Target.Gettoni();
+    'revoca':
+      Target.Revoca(PspActionText(Controller, 'Quale'));
+    'scade':
+      Target.Scade(PspActionText(Controller, 'Quale'));
   else
     PspBeanNoMember('TCtlAccesso', Action);
   end;

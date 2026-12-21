@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, Generics.Collections, IO.Files, basedb.target, basedb.connection, pspdb,
-  pspengine, migrationsdb.migrator, pspmigrate;
+  pspengine, migrationsdb.migrator, pspmigrate, pspauth;
 
 type
   { Un passo compilato di prova: aggiunge una riga, oppure fallisce dopo averla aggiunta, oppure
@@ -426,6 +426,28 @@ begin
   AssertEquals(2, Rows);
   Connection.Exec('drop table psp_migrations');
   Connection.Exec('drop table psp_prova_migra');
+  { la tabella dei token (pspauth): lo stesso testo sui tre server, e i secondi oltre i 32 bit }
+  Connection.Exec('drop table if exists psp_tokens');
+  TPspTokenTableStep.Create().Run(Connection);
+  Statement := Connection.Prepare('insert into psp_tokens (id, user_id, user_version, name, token_hash, scope, created_at, '
+    + 'expires_at, last_used_at, revoked) values (:id, :utente, 3, :nome, :impronta, :ambito, :nato, 0, 0, 0)');
+  Statement.BindText('id', '0123456789abcdef');
+  Statement.BindText('utente', '42');
+  Statement.BindText('nome', 'prova è');
+  Statement.BindText('impronta', DupeString('a', 64));
+  Statement.BindText('ambito', 'lettura scrittura');
+  Statement.BindInteger('nato', 4102444800);
+  Statement.Execute();
+  Statement.Close();
+  Statement := Connection.Prepare('select user_id, user_version, name, created_at, revoked from psp_tokens where id = :id');
+  Statement.BindText('id', '0123456789abcdef');
+  Message := '';
+  if Statement.Next() then
+    Message := Statement.AsText(0) + '|' + IntToStr(Statement.AsInteger(1)) + '|' + Statement.AsText(2) + '|'
+      + IntToStr(Statement.AsInteger(3)) + '|' + IntToStr(Statement.AsInteger(4));
+  Statement.Close();
+  AssertEquals('42|3|prova è|4102444800|0', Message);
+  Connection.Exec('drop table psp_tokens');
   Connection.Close();
   { il prossimo server riparte dai due file buoni }
   DeleteFile(FFolder + '/sql/3_rotta.sql');

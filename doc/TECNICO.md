@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb e migrationsdb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (220 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (221 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -438,7 +438,11 @@ sito a ogni richiesta e, se non c'è più, non è attivo o la versione è cambia
 tentativi si contano col limite qui sopra, con le chiavi `psp-auth-address:INDIRIZZO` e `psp-auth-name:NOME`. Un
 oggetto `TPspAuth` dichiarato `singleton` ferma l'avvio. Le regole `<protect>` del file del sito le applica il
 dispatcher (`Guard`), prima degli intercettori, e solo agli indirizzi dei controller: una cartella della radice con
-il nome di una regola ferma l'avvio. Su un indirizzo `api="true"` la sessione non dice chi è entrato.
+il nome di una regola ferma l'avvio. Su un indirizzo `api="true"` la sessione non dice chi è entrato: lì vale
+un token personale (`Authorization: Bearer psp_…`, 69 caratteri). La tabella `psp_tokens` (`id` di sedici cifre,
+`user_id`, `user_version`, `name`, `token_hash` SHA-256, `scope`, `created_at`, `expires_at`, `last_used_at` in
+secondi dal 1970, `revoked`) è la stessa sui tre motori e nasce dalla migrazione compilata `TPspTokenTableStep`;
+il confronto dell'impronta è a tempo costante, anche per un token che non c'è.
 
 **Parole d'ordine** (`psppassword.pas`): PBKDF2-HMAC-SHA1, 600 000 giri, sale di 16 byte, formato
 `pbkdf2-sha1$giri$sale$impronta` (lo stesso del ramo `fpc`: le impronte sono intercambiabili); parole oltre

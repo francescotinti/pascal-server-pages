@@ -277,6 +277,9 @@ type
     procedure Entered(Account: TPspUser); override;
     procedure Refused(const Name: string; TooMany: Boolean); override;
     procedure Left(Account: TPspUser); override;
+    function TokenBase: string; override;
+    procedure TokenIssued(Account: TPspUser; Token: TPspToken); override;
+    procedure TokenRevoked(Account: TPspUser; const Id: string); override;
   public
     constructor Create; override;
   end;
@@ -289,6 +292,12 @@ type
     procedure Entra(const Nome, Parola: string);
     procedure Chi;
     procedure Esci;
+    { i token: la tabella, uno nuovo, l'elenco, la revoca, e uno fatto scadere a mano }
+    procedure Prepara;
+    procedure Gettone(const Nome, Ambito: string; Giorni: Int);
+    procedure Gettoni;
+    procedure Revoca(const Quale: string);
+    procedure Scade(const Quale: string);
   end;
 
 var
@@ -327,6 +336,17 @@ const
     + '  <protect path="/riservata/ordini" role="ordini"/>' + #10
     + '  <controller path="/riservata/{dove}" class="TCtlTutto"/>' + #10
     + '  <protect path="/api/chiusa"/>' + #10
+    + '  <action method="GET" path="/accesso/prepara" class="TCtlAccesso" action="Prepara"/>' + #10
+    + '  <action method="GET" path="/accesso/gettone" class="TCtlAccesso" action="Gettone"/>' + #10
+    + '  <action method="GET" path="/accesso/gettoni" class="TCtlAccesso" action="Gettoni"/>' + #10
+    + '  <action method="GET" path="/accesso/revoca" class="TCtlAccesso" action="Revoca"/>' + #10
+    + '  <action method="GET" path="/accesso/scade" class="TCtlAccesso" action="Scade"/>' + #10
+    + '  <!-- un servizio per i programmi: leggere è libero, togliere vuole un token, scrivere un token con l''ambito -->' + #10
+    + '  <protect path="/servizio/chi" methods="delete"/>' + #10
+    + '  <protect path="/servizio/scrivi" scope="scrittura, tutto"/>' + #10
+    + '  <action method="GET" path="/servizio/chi" class="TCtlAccesso" action="Chi" api="true"/>' + #10
+    + '  <action method="DELETE" path="/servizio/chi" class="TCtlAccesso" action="Chi" api="true"/>' + #10
+    + '  <action method="POST" path="/servizio/scrivi" class="TCtlAccesso" action="Chi" api="true"/>' + #10
     + '  <action method="GET" path="/api/chiusa" class="TCtlApi" action="Stato" api="true"/>' + #10
     + '  <interceptor path="/iniettato" class="TGuardiaIniettata"/>' + #10
     + '  <controller path="/iniettato" class="TCtlIniettato"/>' + #10
@@ -1121,6 +1141,71 @@ begin
   AvvisiDiAccesso := AvvisiDiAccesso + '-' + Account.Name;
 end;
 
+function TAccessoProva.TokenBase: string;
+begin
+  Result := BASE;
+end;
+
+procedure TAccessoProva.TokenIssued(Account: TPspUser; Token: TPspToken);
+begin
+  AvvisiDiAccesso := AvvisiDiAccesso + '*' + Token.Name;
+end;
+
+procedure TAccessoProva.TokenRevoked(Account: TPspUser; const Id: string);
+begin
+  AvvisiDiAccesso := AvvisiDiAccesso + '/' + Account.Name;
+end;
+
+procedure TCtlAccesso.Prepara;
+begin
+  Db().Prepare(BASE, PspTokenTableSql);
+  Db().Execute();
+  Write('pronta');
+end;
+
+procedure TCtlAccesso.Gettone(const Nome, Ambito: string; Giorni: Int);
+begin
+  try
+    Write(Accesso.IssueToken(Nome, Ambito, Giorni));
+  except
+    on E: Exception do
+      Write('errore: ' + E.Message);
+  end;
+end;
+
+procedure TCtlAccesso.Gettoni;
+var
+  Elenco: TList<TPspToken>;
+  Index: Int;
+  Text: string;
+begin
+  Elenco := Accesso.Tokens();
+  Text := '';
+  for Index := 0 to Elenco.Count - 1 do
+  begin
+    Text := Text + Elenco[Index].Name + '|' + Elenco[Index].Scope;
+    if Elenco[Index].ExpiresAt = 0 then
+      Text := Text + '|mai;'
+    else if Elenco[Index].ExpiresAt - Elenco[Index].CreatedAt = 30 * 86400 then
+      Text := Text + '|trenta giorni;'
+    else
+      Text := Text + '|altro;';
+  end;
+  Write(Text);
+end;
+
+procedure TCtlAccesso.Revoca(const Quale: string);
+begin
+  Write(SiNo(Accesso.RevokeToken(Quale)));
+end;
+
+procedure TCtlAccesso.Scade(const Quale: string);
+begin
+  Db().Prepare(BASE, 'update psp_tokens set expires_at = 1 where id = :id');
+  Db().ParamText('id', Quale);
+  Write(IntToStr(Db().Execute()));
+end;
+
 procedure TCtlAccesso.Entra(const Nome, Parola: string);
 begin
   case Accesso.Login(Nome, Parola) of
@@ -1150,6 +1235,12 @@ begin
     Text := Text + '|catalogo';
   if Accesso.HasRole('ordini') or Accesso.HasRole('') or Accesso.HasRole('cata') then
     Text := Text + '|di troppo';
+  if Accesso.ViaToken() then
+  begin
+    Text := Text + '|token';
+    if Accesso.HasScope('scrittura') then
+      Text := Text + '|scrittura';
+  end;
   Write(Text);
 end;
 

@@ -650,7 +650,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<controller path class>`, `<action method path class action>` | `AddController`, `AddAction`; l'ordine conta come nel programma |
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
-| `<protect path [role login except]>` | `AddProtection`: quegli indirizzi vogliono qualcuno che è entrato («Chi è entrato», più sotto) |
+| `<protect path [role login except methods scope]>` | `AddProtection`: quegli indirizzi vogliono qualcuno che è entrato («Chi è entrato», più sotto) |
 | `<migrations db path>` | `AddMigrations`: la cartella dei file SQL numerati di una base di dati, applicati all'avvio (`TECNICO.md`, «Migrazioni»); `path` parte dalla cartella di questo file |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
@@ -747,6 +747,8 @@ ruolo, senza scrivere un intercettore. È l'`<intercept-url pattern access>` di 
 | `role` | i ruoli fra cui averne uno, separati da virgole o spazi; senza, basta essere entrati |
 | `login` | dove mandare un browser che non è entrato (302); quell'indirizzo resta aperto. Senza: 401 |
 | `except` | altri indirizzi che restano aperti, con ciò che sta sotto |
+| `methods` | i metodi HTTP per cui la regola vale (`POST, PUT, DELETE`); senza, tutti. `GET` vale anche per `HEAD` |
+| `scope` | gli ambiti fra cui un token deve averne uno (`scrittura`); chi è entrato con la sessione passa comunque |
 
 - Devono essere soddisfatte **tutte** le regole che coprono l'indirizzo (la prima che dice di no risponde).
 - **Chi non è entrato**: un browser va a `login`; chi parla JSON (`Accept`, o un indirizzo `api="true"`) riceve
@@ -760,12 +762,44 @@ ruolo, senza scrivere un intercettore. È l'`<intercept-url pattern access>` di 
   direttamente. Se nella radice c'è una cartella col nome di `path` il server non parte.
 - **Su un indirizzo `api="true"` la sessione del browser non dice chi è** (lì il token dei moduli non c'è:
   un altro sito potrebbe far partire la richiesta col cookie del visitatore): `CurrentUser` è vuoto e
-  `Login` è rifiutato. Finché non ci sono i token, un indirizzo API coperto da una regola risponde sempre 401.
+  `Login` è rifiutato. Lì chi chiama si presenta con un token (qui sotto).
 - Serve un oggetto di una classe che deriva da `TPspAuth`, uno solo: senza, le regole fermano l'avvio.
   Dal programma: `PspBeans().AddProtection(Path, Roles, Login, Open)`.
 
 Ciò che una regola non sa dire (un permesso che dipende dai dati) resta in un intercettore, che riceve lo
-stesso oggetto: `if not Accesso.Authenticated() then Redirect('/entra')`. I token per le API non ci sono ancora.
+stesso oggetto: `if not Accesso.Authenticated() then Redirect('/entra')`.
+
+**I token personali per le API**: un utente entrato fa nascere un token, lo dà a un programma, e quel
+programma lo manda a ogni richiesta in `Authorization: Bearer psp_…`. Valgono **solo sugli indirizzi
+`api="true"`**, dove riempiono lo stesso `CurrentUser`. Sono testi opachi (non JWT): si revocano, e nella base
+c'è solo la loro impronta.
+
+    function TAccesso.TokenBase: string;          // dove sta la tabella psp_tokens: il nome dato a --db
+    begin
+      Result := 'bottega';
+    end;
+
+    PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create());   // nel programma, prima di PspRunHttpServer
+
+    <protect path="/api/prodotti" methods="POST, PUT, DELETE" scope="scrittura"/>   <!-- leggere è libero -->
+
+| | |
+|---|---|
+| `IssueToken(Nome, Ambiti, Giorni)` | un token nuovo per chi è entrato **con la sessione**: restituisce il testo, che si vede solo qui. `Ambiti`: parole separate da virgole o spazi (`'lettura scrittura'`); `Giorni` 0 = senza scadenza. Un dato sbagliato è un'eccezione col motivo |
+| `Tokens` | i token non revocati di chi è entrato (`TPspToken`: `Id`, `Name`, `Scope`, `CreatedAt`, `ExpiresAt`, `LastUsedAt` in secondi dal 1970, 0 = mai) |
+| `RevokeToken(Id)` | revoca un token di chi è entrato; `RevokeTokensOf(Chiave)` tutti quelli di un utente, per chi amministra |
+| `ViaToken`, `HasScope('scrittura')` | la richiesta si è presentata con un token; ha quell'ambito (con la sessione `HasScope` è sempre vero: lì decidono i ruoli) |
+
+- **Com'è fatto**: `psp_`, sedici cifre che lo nominano (l'`Id` degli elenchi e della revoca), un trattino basso,
+  quarantotto cifre di segreto. Il prefisso serve a riconoscerlo se finisce dove non deve (un deposito, un registro).
+- **Quando smette di valere**: revocato, scaduto, utente non attivo o tolto, **parola cambiata** (porta la
+  `Version` dell'utente, come la sessione).
+- Un token non ne fa nascere altri e non revoca: `IssueToken`, `Tokens` e `RevokeToken` vogliono la sessione.
+  Al più 50 token per utente.
+- «Ultimo uso» si riscrive al più ogni cinque minuti, non a ogni richiesta.
+- **La tabella** `psp_tokens` la crea `TPspTokenTableStep`, una migrazione compilata da registrare col proprio
+  numero (`TECNICO.md`, «Migrazioni»); il suo testo è `PspTokenTableSql`, uguale su SQLite, PostgreSQL e MySQL.
+- Due avvisi in più per il registro: `TokenIssued(Utente, Token)`, `TokenRevoked(Utente, Id)`.
 
 ### Come organizzare un sito: `examples/bottega`
 
@@ -866,7 +900,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `return "redirect:/carrello"` | `Redirect('/carrello')` |
 | `@ResponseBody` | `ContentType` + `Write`, senza `View` |
 | token CSRF di Spring Security, obbligatorio nei POST | `PostNeedsToken` (sì, se non si dice altro) |
-| `@RestController` con Spring Security senza sessione (`csrf().disable()`, filtro del `Bearer`) | `api="true"` sull'indirizzo, un intercettore con `BearerToken` |
+| `@RestController` con Spring Security senza sessione (`csrf().disable()`, filtro del `Bearer`) | `api="true"` sull'indirizzo e i token di `TPspAuth` (`IssueToken`, `<protect … scope>`); oppure un intercettore con `BearerToken` |
 | `@CrossOrigin`, `CorsRegistry` | `<cors path origin>` nel file del sito |
 | `<intercept-url pattern access>`, `authorizeHttpRequests`, `AccessDeniedHandler` | `<protect path role login except>` nel file del sito; `TPspErrorHandler.Forbidden` |
 | `@RequestBody` | un corpo JSON riempie gli argomenti dell'azione e il suo oggetto `TPspRequestData`, come un modulo |

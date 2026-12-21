@@ -65,6 +65,7 @@ type
     procedure FlashAndSession;
     procedure WhoIsLoggedIn;
     procedure ProtectedAddresses;
+    procedure TokensForApis;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
     procedure FormInAView;
@@ -983,8 +984,82 @@ begin
     ContextProblem('<protect path="x"/>'));
   AssertEquals('sito.xml: <protect path="/x" login="//altrove.example">: PspBeans.AddProtection: l''indirizzo d''accesso comincia con una sola «/» e non ha spazi: //altrove.example',
     ContextProblem('<protect path="/x" login="//altrove.example"/>'));
-  AssertEquals('sito.xml: <protect path="/x" ruolo="a">: attributo sconosciuto «ruolo» (ammessi: path role login except)',
+  AssertEquals('sito.xml: <protect path="/x" ruolo="a">: attributo sconosciuto «ruolo» (ammessi: path role login except methods scope)',
     ContextProblem('<protect path="/x" ruolo="a"/>'));
+end;
+
+{ I token personali: nascono da dentro, valgono solo sugli indirizzi API, hanno ambito e scadenza,
+  si revocano, e cadono quando l'utente cambia parola. }
+procedure TControllerTests.TokensForApis;
+var
+  Token, Solo, Terzo, Guasto: string;
+begin
+  VersioneDiAda := 1;
+  AvvisiDiAccesso := '';
+  AssertEquals('pronta', Get('/accesso/prepara', ''));
+  { da fuori non si chiede un token }
+  AssertEquals('errore: IssueToken: serve essere entrati', Get('/accesso/gettone', 'nome=ci&ambito=lettura&giorni=0'));
+  AssertEquals('entrato ada', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('errore: il nome del token ha da 1 a 100 caratteri', Get('/accesso/gettone', 'nome=+&ambito=lettura&giorni=0'));
+  AssertEquals('errore: un ambito è fatto di lettere, cifre e - _ . : (tutto!)', Get('/accesso/gettone', 'nome=ci&ambito=tutto!&giorni=0'));
+  AssertEquals('errore: i giorni di vita vanno da 0 (senza scadenza) a 3660', Get('/accesso/gettone', 'nome=ci&ambito=&giorni=-1'));
+  Token := Get('/accesso/gettone', 'nome=CI&ambito=Lettura,+scrittura+lettura&giorni=30');
+  AssertEquals(69, Length(Token));
+  AssertEquals('psp_', Copy(Token, 0, 4));
+  Solo := Get('/accesso/gettone', 'nome=solo+lettura&ambito=lettura&giorni=0');
+  AssertEquals(69, Length(Solo));
+  AssertEquals('CI|lettura scrittura|trenta giorni;solo lettura|lettura|mai;', Get('/accesso/gettoni', ''));
+  { su un indirizzo API la sessione non conta, il token sì }
+  AssertEquals('nessuno', Get('/servizio/chi', ''));
+  FBearer := Token;
+  AssertEquals('ada|1|amministratore|catalogo|token|scrittura', Get('/servizio/chi', ''));
+  AssertEquals('ada|1|amministratore|catalogo|token|scrittura', Ask('POST', '/servizio/scrivi', '', '{"a":1}'));
+  AssertEquals('ada|1|amministratore|catalogo|token|scrittura', Ask('DELETE', '/servizio/chi', '', ''));
+  { fuori dalle API un token non dice nulla: lì vale la sessione, e un token non ne fa nascere altri }
+  AssertEquals('ada|1|amministratore|catalogo', Get('/accesso/chi', ''));
+  { senza l'ambito: 403; senza token: 401 }
+  FBearer := Solo;
+  AssertEquals('ada|1|amministratore|catalogo|token', Get('/servizio/chi', ''));
+  AssertEquals(PspProblemJson(403, 'Forbidden', 'Il token non ha l''ambito richiesto.'), Ask('POST', '/servizio/scrivi', '', '{"a":1}'));
+  AssertEquals(403, FResponse.StatusCode);
+  FBearer := '';
+  AssertEquals(PspProblemJson(401, 'Unauthorized', 'Serve l''accesso.'), Ask('POST', '/servizio/scrivi', '', '{"a":1}'));
+  AssertEquals(PspProblemJson(401, 'Unauthorized', 'Serve l''accesso.'), Ask('DELETE', '/servizio/chi', '', ''));
+  AssertEquals('Bearer', HeaderOf('WWW-Authenticate'));
+  { un segreto sbagliato, una forma sbagliata }
+  if Token[68] = 48 then
+    Guasto := Copy(Token, 0, 68) + '1'
+  else
+    Guasto := Copy(Token, 0, 68) + '0';
+  FBearer := Guasto;
+  AssertEquals('nessuno', Get('/servizio/chi', ''));
+  FBearer := 'chiave-di-prova';
+  AssertEquals('nessuno', Get('/servizio/chi', ''));
+  { revocato: non vale più, e dall'elenco sparisce; uno di un altro non si revoca }
+  FBearer := '';
+  AssertEquals('si', Get('/accesso/revoca', 'quale=' + Copy(Solo, 4, 16)));
+  AssertEquals('no', Get('/accesso/revoca', 'quale=' + Copy(Solo, 4, 16)));
+  AssertEquals('CI|lettura scrittura|trenta giorni;', Get('/accesso/gettoni', ''));
+  FBearer := Solo;
+  AssertEquals('nessuno', Get('/servizio/chi', ''));
+  { scaduto }
+  FBearer := '';
+  AssertEquals('1', Get('/accesso/scade', 'quale=' + Copy(Token, 4, 16)));
+  FBearer := Token;
+  AssertEquals('nessuno', Get('/servizio/chi', ''));
+  { la parola cambia: i token di prima non valgono più }
+  FBearer := '';
+  Terzo := Get('/accesso/gettone', 'nome=terzo&ambito=&giorni=1');
+  FBearer := Terzo;
+  AssertEquals('ada|1|amministratore|catalogo|token', Get('/servizio/chi', ''));
+  VersioneDiAda := 2;
+  AssertEquals('nessuno', Get('/servizio/chi', ''));
+  VersioneDiAda := 1;
+  FBearer := '';
+  AssertEquals('+ada*CI*solo lettura/ada*terzo', AvvisiDiAccesso);
+  { nel file del sito }
+  AssertEquals('sito.xml: <protect path="/x" methods="GET, COPY">: PspBeans.AddProtection: un metodo è GET, POST, PUT, PATCH o DELETE, non «COPY»',
+    ContextProblem('<protect path="/x" methods="GET, COPY"/>'));
 end;
 
 procedure TControllerTests.ToolsOfTheController;

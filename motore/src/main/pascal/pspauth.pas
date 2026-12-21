@@ -17,18 +17,39 @@
 
       <bean id="accesso" class="TAccesso"/>          uno per richiesta, mai singleton
 
-  Chi lo riceve (un controller, un intercettore) chiama Login, Logout, CurrentUser, HasRole. }
+  Chi lo riceve (un controller, un intercettore) chiama Login, Logout, CurrentUser, HasRole.
+
+  Sugli indirizzi dichiarati API (api="true") la sessione non conta: lì chi chiama si presenta con
+  un token personale («Authorization: Bearer psp_…»), che un utente entrato fa nascere con
+  IssueToken. Per averli il sito riscrive TokenBase (il nome della base dove sta la tabella
+  psp_tokens) e registra la migrazione TPspTokenTableStep. }
 unit pspauth;
 
 interface
 
 uses
-  SysUtils, StrUtils, pspscript, pspbean, psppassword;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, Security.Crypto, basedb.connection, pspscript, pspdb, pspbean,
+  psppassword, pspmigrate;
 
 const
   { i valori di sessione che dicono chi è entrato, e con quale versione dell'utente }
   PspAuthSessionId = 'psp.auth.id';
   PspAuthSessionVersion = 'psp.auth.version';
+
+  { I token personali per le API: «psp_», sedici cifre che lo nominano (si vedono negli elenchi e
+    servono a revocarlo), un trattino basso e il segreto. Nella base c'è solo l'impronta. }
+  PspTokenPrefix = 'psp_';
+  PspTokenLength = 69;
+  PspMaxTokensPerUser = 50;
+  { ogni quanti secondi si riscrive «ultimo uso»: non una scrittura a richiesta }
+  PspTokenTouchSeconds = 300;
+  { La tabella dei token, uguale su SQLite, PostgreSQL e MySQL: i momenti sono secondi dal 1970
+    (0 = mai). La crea TPspTokenTableStep, una migrazione compilata, oppure un file SQL del sito
+    con questo testo. }
+  PspTokenTableSql = 'create table if not exists psp_tokens (id varchar(32) not null primary key, '
+    + 'user_id varchar(190) not null, user_version integer not null, name varchar(190) not null, '
+    + 'token_hash varchar(64) not null, scope varchar(190) not null, created_at bigint not null, '
+    + 'expires_at bigint not null, last_used_at bigint not null, revoked integer not null)';
 
 type
   { Un utente come lo vede il motore: lo riempie il sito (FindByName, FindById). }
@@ -52,15 +73,38 @@ type
 
   TPspLoginResult = (plEntered, plRefused, plTooMany);
 
+  { Un token com'è nell'elenco: il segreto non c'è (si vede una volta sola, quando nasce). }
+  TPspToken = class
+  public
+    Id, Name: string;
+    { gli ambiti, in minuscolo, separati da uno spazio }
+    Scope: string;
+    { secondi dal 1970; 0 = mai }
+    CreatedAt, ExpiresAt, LastUsedAt: Int64;
+    function HasScope(const Wanted: string): Boolean;
+  end;
+
+  { La migrazione che crea la tabella dei token, da registrare nel programma del sito col suo
+    numero: PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create()). }
+  TPspTokenTableStep = class(TPspMigrationStep)
+  public
+    procedure Run(Connection: TDbConnection); override;
+  end;
+
   TPspAuth = class(TPspService)
   private
     FCurrent: TPspUser;
     FResolved: Boolean;
     FRetryKey: string;
-    FStateless: Boolean;
+    FStateless, FViaToken: Boolean;
+    FTokenScope: string;
     FMaxPerAddress, FMaxPerName, FWaitSeconds: Int;
     function Page: TPspBeanContext;
     procedure Forget;
+    procedure ResolveSession;
+    procedure ResolveToken;
+    function NeedTokenBase: string;
+    function NeedInside(const What: string): TPspUser;
   protected
     { Da riscrivere: l'utente con quel nome (com'è stato scritto, senza spazi attorno) e quello con
       quella chiave, dentro Account. Falso se non c'è. }
@@ -70,6 +114,12 @@ type
     procedure Entered(Account: TPspUser); virtual;
     procedure Refused(const Name: string; TooMany: Boolean); virtual;
     procedure Left(Account: TPspUser); virtual;
+    { Da riscrivere per avere i token: il nome della base di dati (quello di --db) dove sta la
+      tabella psp_tokens. Di suo '': i token non ci sono. }
+    function TokenBase: string; virtual;
+    { Altri due avvisi per il registro: un token nato, uno revocato (Id lo nomina). }
+    procedure TokenIssued(Account: TPspUser; Token: TPspToken); virtual;
+    procedure TokenRevoked(Account: TPspUser; const Id: string); virtual;
   public
     constructor Create; override;
     { Controlla nome e parola. plEntered: l'utente è dentro (sessione con identificativo nuovo).
@@ -92,6 +142,24 @@ type
       la richiesta col cookie del visitatore). Dopo, CurrentUser non guarda la sessione e non si
       entra con Login. }
     procedure IgnoreSession;
+    { ---- i token personali per le API (serve TokenBase) ---- }
+    { Un token nuovo per chi è entrato con la sessione: il testo da mandare in «Authorization:
+      Bearer …», che si vede solo qui. Name lo descrive; Scope sono gli ambiti (parole separate da
+      virgole o spazi: «lettura scrittura»; '' = nessuno); DaysValid i giorni di vita, 0 = senza
+      scadenza. Vale finché non è revocato o scaduto e finché l'utente è attivo e non cambia
+      parola. Un dato sbagliato è un'eccezione col motivo. }
+    function IssueToken(const Name, Scope: string; DaysValid: Int): string;
+    { I token non revocati di chi è entrato, per nome. }
+    function Tokens: TList<TPspToken>;
+    { Revoca un token di chi è entrato; falso se non è suo o non c'è. }
+    function RevokeToken(const Id: string): Boolean;
+    { Revoca tutti i token di un utente (per chi amministra): quanti erano. }
+    function RevokeTokensOf(const UserId: string): Int;
+    { Vero se la richiesta si è presentata con un token (su un indirizzo API). }
+    function ViaToken: Boolean;
+    { Vero se chi è entrato può fare ciò che quell'ambito dice: con un token, se il token ce l'ha;
+      con la sessione sempre (lì decidono i ruoli). }
+    function HasScope(const Scope: string): Boolean;
     { Quanti tentativi ogni WaitSeconds: per indirizzo (chi prova da un posto solo) e per nome (chi
       prova lo stesso nome da molti indirizzi). Si cambiano nel costruttore della classe del sito. }
     property MaxPerAddress: Int read FMaxPerAddress write FMaxPerAddress;
@@ -112,6 +180,27 @@ const
 function DummyHash: string;
 begin
   Result := 'pbkdf2-sha1$' + IntToStr(PspPasswordRounds) + '$' + DummySalt + '$' + DummyDigest;
+end;
+
+{ Vero se Wanted è una delle parole di List (separate da uno spazio, in minuscolo). }
+function HasWord(const List, Wanted: string): Boolean;
+var
+  Word: string;
+begin
+  Word := LowerCase(Trim(Wanted));
+  if (Word = '') or (Pos(' ', Word) >= 0) then
+    Exit(False);
+  Result := Pos(' ' + Word + ' ', ' ' + List + ' ') >= 0;
+end;
+
+function TPspToken.HasScope(const Wanted: string): Boolean;
+begin
+  Result := HasWord(Scope, Wanted);
+end;
+
+procedure TPspTokenTableStep.Run(Connection: TDbConnection);
+begin
+  Connection.Exec(PspTokenTableSql);
 end;
 
 procedure TPspUser.Clear;
@@ -141,6 +230,8 @@ begin
   FResolved := False;
   FRetryKey := '';
   FStateless := False;
+  FViaToken := False;
+  FTokenScope := '';
   FMaxPerAddress := 5;
   FMaxPerName := 10;
   FWaitSeconds := 300;
@@ -175,10 +266,27 @@ procedure TPspAuth.Left(Account: TPspUser);
 begin
 end;
 
+function TPspAuth.TokenBase: string;
+begin
+  Result := '';
+end;
+
+procedure TPspAuth.TokenIssued(Account: TPspUser; Token: TPspToken);
+begin
+end;
+
+procedure TPspAuth.TokenRevoked(Account: TPspUser; const Id: string);
+begin
+end;
+
 procedure TPspAuth.IgnoreSession;
 begin
+  if FStateless then
+    Exit;
   FStateless := True;
-  Forget();
+  { chi è lo dirà il token, alla prima domanda }
+  FCurrent := nil;
+  FResolved := False;
 end;
 
 procedure TPspAuth.Forget;
@@ -265,29 +373,125 @@ begin
   Left(Leaving);
 end;
 
-function TPspAuth.CurrentUser: TPspUser;
+procedure TPspAuth.ResolveSession;
 var
   Id: string;
   Found: TPspUser;
 begin
+  Id := SessionText(PspAuthSessionId);
+  if Id = '' then
+    Exit;
+  Found := TPspUser.Create();
+  Found.Clear();
+  if FindById(Id, Found) and Found.Active and (Found.Id <> '')
+    and (SessionText(PspAuthSessionVersion) = IntToStr(Found.Version)) then
+    FCurrent := Found
+  else
+  begin
+    { disattivato, tolto, o la parola è cambiata: la sessione non dice più nessuno }
+    SetSession(PspAuthSessionId, PspText(''));
+    SetSession(PspAuthSessionVersion, PspText(''));
+  end;
+end;
+
+function NowSeconds: Int64;
+begin
+  Result := InstantNow().ToUnixMillis() div 1000;
+end;
+
+{ Il token di «Authorization: Bearer …», se ha la forma giusta; altrimenti ''. }
+function BearerOf(const Header: string): string;
+var
+  Given: string;
+  Position, Code: Int;
+begin
+  Result := '';
+  Given := Trim(Header);
+  if LowerCase(Copy(Given, 0, 7)) <> 'bearer ' then
+    Exit;
+  Given := Trim(Copy(Given, 7, Length(Given) - 7));
+  if (Length(Given) <> PspTokenLength) or (Copy(Given, 0, Length(PspTokenPrefix)) <> PspTokenPrefix) or (Given[20] <> 95) then
+    Exit;
+  for Position := Length(PspTokenPrefix) to Length(Given) - 1 do
+  begin
+    Code := Given[Position];
+    if (Position <> 20) and not (((Code >= 48) and (Code <= 57)) or ((Code >= 97) and (Code <= 102))) then
+      Exit;
+  end;
+  Result := Given;
+end;
+
+procedure TPspAuth.ResolveToken;
+var
+  Given, Base, Id, UserId, Hash, Scope: string;
+  Version: string;
+  Expires, LastUsed, Revoked, Now: Int64;
+  Statement: TPspDbStatement;
+  Found: TPspUser;
+  Known: Boolean;
+begin
+  Base := TokenBase();
+  if Base = '' then
+    Exit;
+  Given := BearerOf(ServerVariable('HTTP_AUTHORIZATION'));
+  if Given = '' then
+    Exit;
+  Id := Copy(Given, Length(PspTokenPrefix), 16);
+  { un'istruzione a parte: quella principale può essere a metà nelle mani di un DAO }
+  Statement := Db().Query(Base, 'select user_id, user_version, token_hash, scope, expires_at, last_used_at, revoked '
+    + 'from psp_tokens where id = :id');
+  Statement.Param('id', PspText(Id));
+  Known := not Statement.EOF();
+  UserId := '';
+  Version := '';
+  Hash := '';
+  Scope := '';
+  Expires := 0;
+  LastUsed := 0;
+  Revoked := 1;
+  if Known then
+  begin
+    UserId := Statement.Field('user_id');
+    Version := IntToStr(Statement.FieldInt('user_version'));
+    Hash := Statement.Field('token_hash');
+    Scope := Statement.Field('scope');
+    Expires := Statement.FieldInt('expires_at');
+    LastUsed := Statement.FieldInt('last_used_at');
+    Revoked := Statement.FieldInt('revoked');
+  end;
+  Statement.Close();
+  { l'impronta si confronta sempre, anche per un token che non c'è: a tempo costante }
+  if not ConstantTimeEqual(PspTokenHash(Given), Hash) or not Known then
+    Exit;
+  Now := NowSeconds();
+  if (Revoked <> 0) or ((Expires <> 0) and (Expires <= Now)) then
+    Exit;
+  Found := TPspUser.Create();
+  Found.Clear();
+  if not (FindById(UserId, Found) and Found.Active and (Found.Id <> '') and (IntToStr(Found.Version) = Version)) then
+    Exit;
+  FCurrent := Found;
+  FViaToken := True;
+  FTokenScope := Scope;
+  if Now - LastUsed >= PspTokenTouchSeconds then
+  begin
+    Statement := Db().Query(Base, 'update psp_tokens set last_used_at = :adesso where id = :id');
+    Statement.Param('adesso', PspInteger(Now));
+    Statement.Param('id', PspText(Id));
+    Statement.Execute();
+    Statement.Close();
+  end;
+end;
+
+function TPspAuth.CurrentUser: TPspUser;
+begin
   if not FResolved then
   begin
     Forget();
-    Id := SessionText(PspAuthSessionId);
-    if Id <> '' then
-    begin
-      Found := TPspUser.Create();
-      Found.Clear();
-      if FindById(Id, Found) and Found.Active and (Found.Id <> '')
-        and (SessionText(PspAuthSessionVersion) = IntToStr(Found.Version)) then
-        FCurrent := Found
-      else
-      begin
-        { disattivato, tolto, o la parola è cambiata: la sessione non dice più nessuno }
-        SetSession(PspAuthSessionId, PspText(''));
-        SetSession(PspAuthSessionVersion, PspText(''));
-      end;
-    end;
+    if FStateless then
+      ResolveToken()
+    else
+      ResolveSession();
   end;
   Result := FCurrent;
 end;
@@ -300,6 +504,173 @@ end;
 function TPspAuth.HasRole(const Role: string): Boolean;
 begin
   Result := CurrentUser().HasRole(Role);
+end;
+
+function TPspAuth.ViaToken: Boolean;
+begin
+  Result := (CurrentUser().Id <> '') and FViaToken;
+end;
+
+function TPspAuth.HasScope(const Scope: string): Boolean;
+begin
+  if CurrentUser().Id = '' then
+    Exit(False);
+  if not FViaToken then
+    Exit(True);
+  Result := HasWord(FTokenScope, Scope);
+end;
+
+function TPspAuth.NeedTokenBase: string;
+begin
+  Result := TokenBase();
+  if Result = '' then
+    raise Exception.Create(Self.ClassName + ': i token non sono accesi (manca TokenBase)');
+end;
+
+{ Chi è entrato con la sessione: i token si chiedono e si revocano da dentro, non con un altro token. }
+function TPspAuth.NeedInside(const What: string): TPspUser;
+begin
+  if FStateless then
+    raise Exception.Create(What + ': non da un indirizzo API (un token non ne fa nascere altri)');
+  Result := CurrentUser();
+  if Result.Id = '' then
+    raise Exception.Create(What + ': serve essere entrati');
+end;
+
+{ Gli ambiti come si conservano: parole in minuscolo separate da uno spazio. }
+function CleanScope(const Scope: string): string;
+var
+  Parts: TList<String>;
+  Index, Position, Code: Int;
+  Word: string;
+begin
+  Result := '';
+  Parts := SplitChar(ReplaceAll(LowerCase(Scope), ',', ' '), 32);
+  for Index := 0 to Parts.Count - 1 do
+  begin
+    Word := Trim(Parts[Index]);
+    if Word = '' then
+      Continue;
+    for Position := 0 to Length(Word) - 1 do
+    begin
+      Code := Word[Position];
+      if not (((Code >= 97) and (Code <= 122)) or ((Code >= 48) and (Code <= 57)) or (Code = 45) or (Code = 95)
+        or (Code = 46) or (Code = 58)) then
+        raise Exception.Create('un ambito è fatto di lettere, cifre e - _ . : (' + Word + ')');
+    end;
+    if HasWord(Result, Word) then
+      Continue;
+    if Result <> '' then
+      Result := Result + ' ';
+    Result := Result + Word;
+  end;
+  if Length(Result) > 190 then
+    raise Exception.Create('troppi ambiti');
+end;
+
+function TPspAuth.IssueToken(const Name, Scope: string; DaysValid: Int): string;
+var
+  Base, Title, Clean, Raw: string;
+  Account: TPspUser;
+  Statement: TPspDbStatement;
+  Token: TPspToken;
+  Count: Int64;
+begin
+  Base := NeedTokenBase();
+  Account := NeedInside('IssueToken');
+  Title := Trim(Name);
+  if (Title = '') or (Length(Title) > 100) then
+    raise Exception.Create('il nome del token ha da 1 a 100 caratteri');
+  Clean := CleanScope(Scope);
+  if (DaysValid < 0) or (DaysValid > 3660) then
+    raise Exception.Create('i giorni di vita vanno da 0 (senza scadenza) a 3660');
+  Statement := Db().Query(Base, 'select count(*) as quanti from psp_tokens where user_id = :utente and revoked = 0');
+  Statement.Param('utente', PspText(Account.Id));
+  Count := 0;
+  if not Statement.EOF() then
+    Count := Statement.FieldInt('quanti');
+  Statement.Close();
+  if Count >= PspMaxTokensPerUser then
+    raise Exception.Create('ci sono già ' + IntToStr(PspMaxTokensPerUser) + ' token: prima se ne revoca uno');
+  Raw := PspRandomToken();
+  Token := TPspToken.Create();
+  Token.Id := Copy(Raw, 0, 16);
+  Token.Name := Title;
+  Token.Scope := Clean;
+  Token.CreatedAt := NowSeconds();
+  Token.ExpiresAt := 0;
+  if DaysValid > 0 then
+    Token.ExpiresAt := Token.CreatedAt + Int64(DaysValid) * 86400;
+  Token.LastUsedAt := 0;
+  Result := PspTokenPrefix + Token.Id + '_' + Copy(Raw, 16, 48);
+  Statement := Db().Query(Base, 'insert into psp_tokens (id, user_id, user_version, name, token_hash, scope, created_at, '
+    + 'expires_at, last_used_at, revoked) values (:id, :utente, :versione, :nome, :impronta, :ambito, :nato, :scade, 0, 0)');
+  Statement.Param('id', PspText(Token.Id));
+  Statement.Param('utente', PspText(Account.Id));
+  Statement.Param('versione', PspInteger(Account.Version));
+  Statement.Param('nome', PspText(Title));
+  Statement.Param('impronta', PspText(PspTokenHash(Result)));
+  Statement.Param('ambito', PspText(Clean));
+  Statement.Param('nato', PspInteger(Token.CreatedAt));
+  Statement.Param('scade', PspInteger(Token.ExpiresAt));
+  Statement.Execute();
+  Statement.Close();
+  TokenIssued(Account, Token);
+end;
+
+function TPspAuth.Tokens: TList<TPspToken>;
+var
+  Base: string;
+  Account: TPspUser;
+  Statement: TPspDbStatement;
+  Token: TPspToken;
+begin
+  Result := TList<TPspToken>.Create();
+  Base := NeedTokenBase();
+  Account := NeedInside('Tokens');
+  Statement := Db().Query(Base, 'select id, name, scope, created_at, expires_at, last_used_at from psp_tokens '
+    + 'where user_id = :utente and revoked = 0 order by name, id');
+  Statement.Param('utente', PspText(Account.Id));
+  while not Statement.EOF() do
+  begin
+    Token := TPspToken.Create();
+    Token.Id := Statement.Field('id');
+    Token.Name := Statement.Field('name');
+    Token.Scope := Statement.Field('scope');
+    Token.CreatedAt := Statement.FieldInt('created_at');
+    Token.ExpiresAt := Statement.FieldInt('expires_at');
+    Token.LastUsedAt := Statement.FieldInt('last_used_at');
+    Result.Add(Token);
+    Statement.Next();
+  end;
+  Statement.Close();
+end;
+
+function TPspAuth.RevokeToken(const Id: string): Boolean;
+var
+  Base: string;
+  Account: TPspUser;
+  Statement: TPspDbStatement;
+begin
+  Base := NeedTokenBase();
+  Account := NeedInside('RevokeToken');
+  Statement := Db().Query(Base, 'update psp_tokens set revoked = 1 where id = :id and user_id = :utente and revoked = 0');
+  Statement.Param('id', PspText(Id));
+  Statement.Param('utente', PspText(Account.Id));
+  Result := Statement.Execute() > 0;
+  Statement.Close();
+  if Result then
+    TokenRevoked(Account, Id);
+end;
+
+function TPspAuth.RevokeTokensOf(const UserId: string): Int;
+var
+  Statement: TPspDbStatement;
+begin
+  Statement := Db().Query(NeedTokenBase(), 'update psp_tokens set revoked = 1 where user_id = :utente and revoked = 0');
+  Statement.Param('utente', PspText(UserId));
+  Result := Statement.Execute();
+  Statement.Close();
 end;
 
 end.

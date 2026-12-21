@@ -157,8 +157,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - **Autenticazione nel motore** (piano approvato il 2026-12-21, quattro tappe). ✅ A1: chi è entrato
   (`pspauth.pas`, `TPspAuth`: accesso con nome e parola nella sessione, limite ai tentativi, versione
   dell'utente). ✅ A2: le regole nel file del sito (`<protect path role login except>`, applicate dal
-  dispatcher; 403 dalla classe degli errori; la sessione non vale sugli indirizzi API). ⬜ A3: i token personali per
-  le API (opachi, revocabili, con ambito). ⬜ A4: la bottega sopra il motore. Se servirà: «ricordami», secondo
+  dispatcher; 403 dalla classe degli errori; la sessione non vale sugli indirizzi API). ✅ A3: i token personali per
+  le API (opachi, revocabili, con ambito e scadenza; `<protect … methods scope>`). ⬜ A4: la bottega sopra il motore. Se servirà: «ricordami», secondo
   fattore, OAuth/OpenID, JWT.
 - ✅ **REST** (piano approvato il 2026-12-20, cinque tappe). ✅ R1: il corpo JSON di una richiesta
   riempie gli argomenti delle azioni e gli oggetti `TPspRequestData`, e le pagine lo leggono con

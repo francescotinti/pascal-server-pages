@@ -651,7 +651,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<controller path class>`, `<action method path class action>` | `AddController`, `AddAction`; the order matters as in the program |
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
-| `<protect path [role login except]>` | `AddProtection`: those addresses want somebody logged in ("Who is logged in", below) |
+| `<protect path [role login except methods scope]>` | `AddProtection`: those addresses want somebody logged in ("Who is logged in", below) |
 | `<migrations db path>` | `AddMigrations`: the folder of the numbered SQL files of a database, applied at start-up (`TECHNICAL.md`, "Migrations"); `path` starts from the folder of this file |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
@@ -748,6 +748,8 @@ without writing an interceptor. It is Spring Security's `<intercept-url pattern 
 | `role` | the roles of which one is needed, separated by commas or spaces; without it, being logged in is enough |
 | `login` | where to send a browser that is not logged in (302); that address stays open. Without it: 401 |
 | `except` | other addresses that stay open, with what is below them |
+| `methods` | the HTTP methods the rule holds for (`POST, PUT, DELETE`); without it, all. `GET` also covers `HEAD` |
+| `scope` | the scopes of which a token must have one (`scrittura`); whoever logged in with the session passes anyway |
 
 - **All** the rules that cover the address must be satisfied (the first one that says no answers).
 - **Not logged in**: a browser goes to `login`; whoever speaks JSON (`Accept`, or an `api="true"` address)
@@ -761,12 +763,44 @@ without writing an interceptor. It is Spring Security's `<intercept-url pattern 
   directly. If the root has a folder with the name of `path` the server does not start.
 - **On an `api="true"` address the browser session does not say who it is** (the form token is not there:
   another site could start the request with the visitor's cookie): `CurrentUser` is empty and `Login` is
-  refused. Until tokens exist, an API address covered by a rule always answers 401.
+  refused. There the caller identifies itself with a token (below).
 - An object of a class deriving from `TPspAuth` is needed, exactly one: without it, the rules stop the startup.
   From the program: `PspBeans().AddProtection(Path, Roles, Login, Open)`.
 
 What a rule cannot say (a permission that depends on the data) stays in an interceptor, which receives the
-same object: `if not Accesso.Authenticated() then Redirect('/entra')`. Tokens for the APIs are not there yet.
+same object: `if not Accesso.Authenticated() then Redirect('/entra')`.
+
+**Personal tokens for the APIs**: a logged-in user creates a token, gives it to a program, and that program
+sends it at every request in `Authorization: Bearer psp_…`. They count **only on `api="true"` addresses**,
+where they fill the same `CurrentUser`. They are opaque texts (not JWT): they can be revoked, and the database
+holds only their hash.
+
+    function TAccesso.TokenBase: string;          // where the psp_tokens table is: the name given to --db
+    begin
+      Result := 'bottega';
+    end;
+
+    PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create());   // in the program, before PspRunHttpServer
+
+    <protect path="/api/prodotti" methods="POST, PUT, DELETE" scope="scrittura"/>   <!-- reading is free -->
+
+| | |
+|---|---|
+| `IssueToken(Name, Scopes, Days)` | a new token for whoever logged in **with the session**: it returns the text, which is shown only here. `Scopes`: words separated by commas or spaces (`'lettura scrittura'`); `Days` 0 = no expiry. Wrong data is an exception with the reason |
+| `Tokens` | the non-revoked tokens of whoever is logged in (`TPspToken`: `Id`, `Name`, `Scope`, `CreatedAt`, `ExpiresAt`, `LastUsedAt` in seconds since 1970, 0 = never) |
+| `RevokeToken(Id)` | revokes a token of whoever is logged in; `RevokeTokensOf(Key)` all those of a user, for administrators |
+| `ViaToken`, `HasScope('scrittura')` | the request identified itself with a token; it has that scope (with the session `HasScope` is always true: there the roles decide) |
+
+- **How it is made**: `psp_`, sixteen digits that name it (the `Id` of lists and revocation), an underscore,
+  forty-eight digits of secret. The prefix helps to recognise it if it ends up where it should not (a repository, a log).
+- **When it stops counting**: revoked, expired, user not active or removed, **password changed** (it carries the
+  user's `Version`, like the session).
+- A token does not create others and does not revoke: `IssueToken`, `Tokens` and `RevokeToken` want the session.
+  At most 50 tokens per user.
+- "Last use" is rewritten at most every five minutes, not at every request.
+- **The table** `psp_tokens` is created by `TPspTokenTableStep`, a compiled migration to register with its own
+  number (`TECHNICAL.md`, "Migrations"); its text is `PspTokenTableSql`, the same on SQLite, PostgreSQL and MySQL.
+- Two more notices for the log: `TokenIssued(User, Token)`, `TokenRevoked(User, Id)`.
 
 ### How to organise a site: `examples/bottega`
 
@@ -867,7 +901,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `return "redirect:/carrello"` | `Redirect('/carrello')` |
 | `@ResponseBody` | `ContentType` + `Write`, without `View` |
 | Spring Security's CSRF token, mandatory in POSTs | `PostNeedsToken` (yes, unless stated otherwise) |
-| `@RestController` with sessionless Spring Security (`csrf().disable()`, `Bearer` filter) | `api="true"` on the address, an interceptor with `BearerToken` |
+| `@RestController` with sessionless Spring Security (`csrf().disable()`, `Bearer` filter) | `api="true"` on the address and the tokens of `TPspAuth` (`IssueToken`, `<protect … scope>`); or an interceptor with `BearerToken` |
 | `@CrossOrigin`, `CorsRegistry` | `<cors path origin>` in the site file |
 | `<intercept-url pattern access>`, `authorizeHttpRequests`, `AccessDeniedHandler` | `<protect path role login except>` in the site file; `TPspErrorHandler.Forbidden` |
 | `@RequestBody` | a JSON body fills the arguments of the action and its `TPspRequestData` object, like a form |

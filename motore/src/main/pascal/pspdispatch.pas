@@ -404,6 +404,7 @@ var
   Index, RoleIndex: Int;
   AsJson, HasOne: Boolean;
   Central: TPspControllerEntry;
+  Method: string;
 begin
   Result := True;
   { la pagina del 403 e quella del 500 non si proteggono da sé }
@@ -422,10 +423,11 @@ begin
     Auth.IgnoreSession();
   end;
   Account := nil;
+  Method := Context.ServerVariable('REQUEST_METHOD');
   for Index := 0 to PspBeans().ProtectionCount() - 1 do
   begin
     Rule := PspBeans().ProtectionAt(Index);
-    if not Rule.Covers(Path) then
+    if not Rule.Covers(Path, Method) then
       Continue;
     if Account = nil then
     begin
@@ -452,6 +454,19 @@ begin
     for RoleIndex := 0 to Rule.Roles.Count - 1 do
       if Account.HasRole(Rule.Roles[RoleIndex]) then
         HasOne := True;
+    if HasOne and (Rule.Scopes.Count > 0) then
+    begin
+      { l'ambito riguarda i token: chi è entrato con la sessione ha quelli che i suoi ruoli dicono }
+      HasOne := False;
+      for RoleIndex := 0 to Rule.Scopes.Count - 1 do
+        if Auth.HasScope(Rule.Scopes[RoleIndex]) then
+          HasOne := True;
+      if not HasOne then
+      begin
+        Refuse(Context, 403, 'Il token non ha l''ambito richiesto.', AsJson);
+        Exit(False);
+      end;
+    end;
     if HasOne then
       Continue;
     Central := nil;

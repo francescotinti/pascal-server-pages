@@ -225,10 +225,10 @@ begin
     'protect':
       begin
         { gli indirizzi dei controller a path e sotto vogliono qualcuno che è entrato (pspauth) }
-        CheckAttributes(Element, ' path role login except ');
+        CheckAttributes(Element, ' path role login except methods scope ');
         NoChildren(Element);
         Registry.AddProtection(Required(Element, 'path'), Element.GetAttribute('role'), Element.GetAttribute('login'),
-          Element.GetAttribute('except'));
+          Element.GetAttribute('except'), Element.GetAttribute('methods'), Element.GetAttribute('scope'));
       end;
     'migrations':
       begin
