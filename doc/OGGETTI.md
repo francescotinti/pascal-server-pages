@@ -805,6 +805,17 @@ c'è solo la loro impronta.
 | `PurgeTokens(Giorni)` | toglie dalla tabella i token revocati e quelli scaduti da più di `Giorni`: quanti. `IssueToken` lo fa da sé (30 giorni) |
 | `TokenRetryAfter` | troppi token sbagliati da questo indirizzo (`MaxTokenFailures`, 20 ogni `WaitSeconds`): fra quanti secondi si riparte, 0 se non è così. Intanto i token non si guardano, nemmeno quelli giusti; su un indirizzo protetto il motore risponde 429 con `Retry-After`. Un token giusto non azzera il conto |
 
+- **Valori monouso** (il collegamento per una parola nuova, la conferma di un indirizzo di posta, un
+  invito): valgono una volta e scadono, e non serve essere entrati. Stanno nella tabella `psp_once`, nella
+  stessa base dei token, da un passo compilato suo (`TPspOnceTableStep`); nella base c'è solo l'impronta.
+
+  | | |
+  |---|---|
+  | `IssueOnce(Scopo, Carico, Minuti)` | un valore nuovo (64 cifre), da mandare a chi lo deve usare. `Scopo` dice a che cosa serve (un valore nato per una cosa non vale per un'altra), `Carico` ciò che porta con sé (la chiave dell'utente) |
+  | `PeekOnce(Scopo, Valore, Carico)` | vero se vale ancora, senza usarlo: per mostrare il modulo |
+  | `ConsumeOnce(Scopo, Valore, Carico)` | lo usa: vero una volta sola, anche fra due richieste insieme |
+  | `DropOnce(Scopo, Carico)` | toglie tutti quelli di uno scopo con quel carico (gli altri collegamenti dello stesso utente): quanti |
+
 - **Com'è fatto**: `psp_`, sedici cifre che lo nominano (l'`Id` degli elenchi e della revoca), un trattino basso,
   quarantotto cifre di segreto. Il prefisso serve a riconoscerlo se finisce dove non deve (un deposito, un registro).
 - **Quando smette di valere**: revocato, scaduto, utente non attivo o tolto, **parola cambiata** (porta la

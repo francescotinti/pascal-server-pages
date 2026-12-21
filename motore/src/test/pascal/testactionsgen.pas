@@ -665,7 +665,7 @@ end;
 
 function TCtlAccesso_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra chi esci tieni pulisci ricorda torna prepara gettone gettoni revoca scade ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra chi esci tieni monouso guarda usa lascia invecchia pulisci ricorda torna prepara gettone gettoni revoca scade ') >= 0);
 end;
 
 procedure TCtlAccesso_Actions.Call(Controller: TPspController; const Action: string);
@@ -682,6 +682,16 @@ begin
       Target.Esci();
     'tieni':
       Target.Tieni();
+    'monouso':
+      Target.Monouso(PspActionText(Controller, 'Scopo'), PspActionText(Controller, 'Carico'), Int(PspActionInteger(Controller, 'Minuti')));
+    'guarda':
+      Target.Guarda(PspActionText(Controller, 'Scopo'), PspActionText(Controller, 'Valore'));
+    'usa':
+      Target.Usa(PspActionText(Controller, 'Scopo'), PspActionText(Controller, 'Valore'));
+    'lascia':
+      Target.Lascia(PspActionText(Controller, 'Scopo'), PspActionText(Controller, 'Carico'));
+    'invecchia':
+      Target.Invecchia();
     'pulisci':
       Target.Pulisci();
     'ricorda':

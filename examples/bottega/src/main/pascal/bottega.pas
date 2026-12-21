@@ -24,6 +24,9 @@ begin
   { la tabella dei token personali (psp_tokens) è del motore: un passo compilato, nella stessa
     numerazione dei file di migrazioni/ }
   PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create());
+  { e quella dei valori monouso (psp_once): i collegamenti per una parola nuova. La tabella
+    «recuperi» del file 006 resta nelle basi nate prima, e non si usa più }
+  PspAddMigrationStep('bottega', 12, '012 monouso', TPspOnceTableStep.Create());
   { senza il file del sito non c'è nessun indirizzo: meglio non partire }
   PspContextRequired := True;
   PspRunHttpServer('bottega');

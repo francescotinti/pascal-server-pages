@@ -70,8 +70,12 @@ verde, poi la successiva):
   `Retry-After`, anche per un token giusto); `PurgeTokens`, che `IssueToken` chiama da sé. Da sapere: più
   programmi dietro lo stesso indirizzo (un NAT) condividono il conto. Non provato: `delete` dei token su
   PostgreSQL e MySQL dal vivo.
-- B5 (prima di B4): valori monouso con scadenza (`IssueOnce`, `ConsumeOnce`): token dei moduli che non si
-  rimandano, collegamento di recupero.
+- B5 **fatta la prima parte**: valori monouso con scadenza nella base (`IssueOnce`, `PeekOnce`,
+  `ConsumeOnce`, `DropOnce`; tabella `psp_once`); il recupero della parola della bottega li usa
+  (`TRecuperoDao` non c'è più; la tabella `recuperi` resta nelle basi nate prima, vuota di senso: da
+  decidere se toglierla con un file di migrazione). **Resta la seconda parte**: il token dei moduli che non
+  si può rimandare (`Session.OnceToken` nelle pagine, e nei controller), per non ripetere un ordine con un
+  doppio invio. Non provato: le istruzioni di `psp_once` su PostgreSQL e MySQL dal vivo (provata la tabella).
 - B4: il token mostrato dopo un rimando, non nella risposta del `POST` (usa B5).
 - B6: altri depositi per le sessioni: la base di dati (`psp_sessions`) e Redis. L'utente vuole Redis
   dentro `basedb`: proposta da confermare con lui all'inizio della tappa, un'unità a sé della libreria

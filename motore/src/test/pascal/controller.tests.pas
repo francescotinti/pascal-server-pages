@@ -66,6 +66,7 @@ type
     procedure WhoIsLoggedIn;
     procedure ProtectedAddresses;
     procedure TokensForApis;
+    procedure ValuesThatWorkOnce;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
     procedure FormInAView;
@@ -1117,6 +1118,46 @@ begin
   { nel file del sito }
   AssertEquals('sito.xml: <protect path="/x" methods="GET, COPY">: PspBeans.AddProtection: un metodo è GET, POST, PUT, PATCH o DELETE, non «COPY»',
     ContextProblem('<protect path="/x" methods="GET, COPY"/>'));
+end;
+
+{ I valori monouso di TPspAuth (IssueOnce): il collegamento per una parola nuova e simili. }
+procedure TControllerTests.ValuesThatWorkOnce;
+var
+  Primo, Secondo, Terzo: string;
+begin
+  AssertEquals('pronta', Get('/accesso/prepara', ''));
+  { non serve essere entrati }
+  Primo := Get('/accesso/monouso', 'scopo=recupero&carico=7&minuti=30');
+  AssertEquals(64, Length(Primo));
+  { guardarlo non lo usa; vale per il suo scopo e basta }
+  AssertEquals('vale: 7', Get('/accesso/guarda', 'scopo=recupero&valore=' + Primo));
+  AssertEquals('vale: 7', Get('/accesso/guarda', 'scopo=recupero&valore=' + Primo));
+  AssertEquals('non vale', Get('/accesso/guarda', 'scopo=invito&valore=' + Primo));
+  AssertEquals('non vale', Get('/accesso/usa', 'scopo=invito&valore=' + Primo));
+  AssertEquals('non vale', Get('/accesso/guarda', 'scopo=recupero&valore=' + Copy(Primo, 0, 63)));
+  AssertEquals('non vale', Get('/accesso/guarda', 'scopo=recupero&valore='));
+  { usato una volta, non vale più }
+  AssertEquals('usato: 7', Get('/accesso/usa', 'scopo=recupero&valore=' + Primo));
+  AssertEquals('non vale', Get('/accesso/usa', 'scopo=recupero&valore=' + Primo));
+  AssertEquals('non vale', Get('/accesso/guarda', 'scopo=recupero&valore=' + Primo));
+  { tutti quelli di un utente si tolgono insieme; quelli di un altro restano }
+  Primo := Get('/accesso/monouso', 'scopo=recupero&carico=7&minuti=30');
+  Secondo := Get('/accesso/monouso', 'scopo=recupero&carico=7&minuti=30');
+  Terzo := Get('/accesso/monouso', 'scopo=recupero&carico=8&minuti=30');
+  AssertTrue('ogni valore è diverso', Primo <> Secondo);
+  AssertEquals('2', Get('/accesso/lascia', 'scopo=recupero&carico=7'));
+  AssertEquals('non vale', Get('/accesso/guarda', 'scopo=recupero&valore=' + Secondo));
+  AssertEquals('vale: 8', Get('/accesso/guarda', 'scopo=recupero&valore=' + Terzo));
+  { scaduto non vale, e alla prossima emissione sparisce dalla tabella }
+  AssertEquals('1', Get('/accesso/invecchia', ''));
+  AssertEquals('non vale', Get('/accesso/guarda', 'scopo=recupero&valore=' + Terzo));
+  AssertEquals('non vale', Get('/accesso/usa', 'scopo=recupero&valore=' + Terzo));
+  Primo := Get('/accesso/monouso', 'scopo=recupero&carico=9&minuti=1');
+  AssertEquals('0', Get('/accesso/lascia', 'scopo=recupero&carico=8'));
+  AssertEquals('vale: 9', Get('/accesso/guarda', 'scopo=recupero&valore=' + Primo));
+  { dati sbagliati }
+  AssertEquals('errore: IssueOnce: lo scopo ha da 1 a 64 caratteri', Get('/accesso/monouso', 'scopo=+&carico=7&minuti=30'));
+  AssertEquals('errore: IssueOnce: i minuti vanno da 1 a 525600 (un anno)', Get('/accesso/monouso', 'scopo=recupero&carico=7&minuti=0'));
 end;
 
 procedure TControllerTests.ToolsOfTheController;

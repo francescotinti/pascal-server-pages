@@ -324,7 +324,7 @@ messaggio = email.message_from_file(open(ultima))
 print(messaggio["To"]); print(messaggio.get_payload(decode=True).decode())' "$DIR/posta"; }
 lettere() { ls "$DIR/posta" | wc -l; }
 scadi() { python3 -c 'import sqlite3, sys
-base = sqlite3.connect(sys.argv[1]); base.execute("update recuperi set scade = ? where usato = 0", ("2000-01-01 00:00:00",)); base.commit()' "$DIR/base.sqlite"; }
+base = sqlite3.connect(sys.argv[1]); base.execute("update psp_once set expires_at = 1"); base.commit()' "$DIR/base.sqlite"; }
 ok "recupero: con posta e indirizzo pubblico c è il collegamento" 'pagina admin/entra | grep -q "href=\"admin/recupera\"" && pagina admin/recupera | grep -q "Manda il collegamento"'
 ok "recupero: entra l amministratore" '[ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ]'
 ok "profilo: indirizzo non valido o parola sbagliata rifiutati" 'invia admin/profilo azione=email email=nonvalido attuale=parola-dopo-il-reset > /dev/null; grep -q "Non è un indirizzo di posta" "$DIR/risposta" && invia admin/profilo azione=email email=prova@example.com attuale=sbagliata > /dev/null; grep -q "La parola attuale non è questa" "$DIR/risposta"'
@@ -357,7 +357,7 @@ ok "recupero: troppe richieste: 429" '[ "$(invia admin/recupera chi=prova)" = "3
 fi
 
 # ---- le migrazioni (cartella migrazioni/, dichiarata in context.xml): lo stato della base, senza toccarla
-ok "migrazioni: la base ha i dieci file della cartella (otto SQL, due .psp) e il passo compilato del motore (la tabella dei token), e il comando che lo dice esce con 0" 'S="$("$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --migrate-status)" && [ "$(echo "$S" | grep -c "^bottega: 0[01][0-9]_.*\.\(sql\|psp\): applicata (20")" = 10 ] && [ "$(echo "$S" | wc -l)" = 11 ] && echo "$S" | grep -q "^bottega: 011 token: applicata (20" && echo "$S" | grep -q "^bottega: 009_dati_dimostrativi.psp: applicata"'
+ok "migrazioni: la base ha i dieci file della cartella (otto SQL, due .psp) e i due passi compilati del motore (le tabelle dei token e dei valori monouso), e il comando che lo dice esce con 0" 'S="$("$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --migrate-status)" && [ "$(echo "$S" | grep -c "^bottega: 0[01][0-9]_.*\.\(sql\|psp\): applicata (20")" = 10 ] && [ "$(echo "$S" | wc -l)" = 12 ] && echo "$S" | grep -q "^bottega: 011 token: applicata (20" && echo "$S" | grep -q "^bottega: 012 monouso: applicata (20" && echo "$S" | grep -q "^bottega: 009_dati_dimostrativi.psp: applicata"'
 # ---- le regole <protect> valgono anche per i file e le pagine della radice: una copia del sito con una
 # cartella riservati/ e una regola in più nel file del sito, su una base nuova
 cp -r "$HERE/www" "$DIR/radice"; mkdir -p "$DIR/radice/riservati/sotto"

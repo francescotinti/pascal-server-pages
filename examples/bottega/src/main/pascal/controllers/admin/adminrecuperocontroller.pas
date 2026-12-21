@@ -6,27 +6,32 @@ unit adminrecuperocontroller;
 interface
 
 uses
-  basecontroller, utentedao, recuperodao, accessoadmin;
+  basecontroller, utentedao, accessoadmin;
+
+const
+  { quanto vale un collegamento }
+  MINUTI_VALIDI = 30;
+  { lo scopo dei valori monouso del motore (TPspAuth.IssueOnce) usati qui }
+  SCOPO_RECUPERO = 'recupero';
 
 type
   TAdminRecuperaController = class(TBottegaController)
   private
+    FAccesso: TAccesso;
     FUtenti: TUtenteDao;
-    FRecuperi: TRecuperoDao;
     function Disponibile: Boolean;
   protected
     procedure Get; override;
     procedure Post; override;
   published
+    property Accesso: TAccesso read FAccesso write FAccesso;
     property Utenti: TUtenteDao read FUtenti write FUtenti;
-    property Recuperi: TRecuperoDao read FRecuperi write FRecuperi;
   end;
 
   TAdminReimpostaController = class(TBottegaController)
   private
     FAccesso: TAccesso;
     FUtenti: TUtenteDao;
-    FRecuperi: TRecuperoDao;
     { L'utente del collegamento nell'indirizzo, se vale ancora; 0 (e la pagina che lo dice) se no. }
     function UtenteDelCollegamento: Int;
   protected
@@ -35,7 +40,6 @@ type
   published
     property Accesso: TAccesso read FAccesso write FAccesso;
     property Utenti: TUtenteDao read FUtenti write FUtenti;
-    property Recuperi: TRecuperoDao read FRecuperi write FRecuperi;
   end;
 
 implementation
@@ -97,9 +101,8 @@ begin
     Trovato := Utenti.PerNome(Cercato, Chi);
   if Trovato and Chi.Attivo and (Chi.Email <> '') then
   begin
-    { il token va solo nella lettera: nella base resta la sua impronta }
-    Token := RandomToken();
-    Recuperi.Crea(Chi.Id, TokenHash(Token));
+    { un valore monouso del motore: va solo nella lettera, nella base resta la sua impronta }
+    Token := Accesso.IssueOnce(SCOPO_RECUPERO, IntToStr(Chi.Id), MINUTI_VALIDI);
     if SendMail(Chi.Email, 'Bottega: scegli una parola nuova',
       'Qualcuno, speriamo tu, ha chiesto di cambiare la parola d''ordine di «' + Chi.Nome + '» nell''area riservata dell''Bottega.' + #10 + #10 +
       'Per sceglierne una nuova apri questo collegamento entro ' + IntToStr(MINUTI_VALIDI) + ' minuti:' + #10 +
@@ -115,13 +118,13 @@ end;
 
 function TAdminReimpostaController.UtenteDelCollegamento: Int;
 var
-  Token: string;
+  Token, Carico: string;
 begin
   Result := 0;
   Token := QueryString('token');
   { un token è fatto di 64 cifre esadecimali: ogni altra cosa non si cerca nemmeno }
-  if (Length(Token) = 64) and PspOnlyChars(Token, '0123456789abcdef') then
-    Result := Recuperi.UtenteDi(TokenHash(Token));
+  if (Length(Token) = 64) and PspOnlyChars(Token, '0123456789abcdef') and Accesso.PeekOnce(SCOPO_RECUPERO, Token, Carico) then
+    Result := Numero(Carico, 0);
   { la pagina porta un segreto nell'indirizzo: non deve finire altrove come provenienza, né restare in memoria }
   Header('Referrer-Policy', 'no-referrer');
   Header('Cache-Control', 'no-store');
@@ -147,6 +150,7 @@ var
   Modulo: TPspForm;
   Chi: TUtente;
   UtenteId: Int;
+  Carico: string;
 begin
   Modulo := TPspForm(Bean('Modulo'));
   Chi := TUtente.Create();
@@ -156,7 +160,7 @@ begin
   if not Utenti.PerId(UtenteId, Chi) or not Chi.Attivo then
   begin
     { disattivato dopo aver chiesto il collegamento: non rientra da qui }
-    Recuperi.Consuma(UtenteId);
+    Accesso.DropOnce(SCOPO_RECUPERO, IntToStr(UtenteId));
     Status(404, 'Not Found');
     Modulo.SetValue('scaduto', '1');
     Mostra('Collegamento non valido', 'admin/reimposta');
@@ -172,9 +176,18 @@ begin
     Mostra('Scegli una parola nuova', 'admin/reimposta');
     Exit;
   end;
+  { il collegamento si usa qui, una volta sola anche fra due invii insieme }
+  if not Accesso.ConsumeOnce(SCOPO_RECUPERO, QueryString('token'), Carico) then
+  begin
+    Status(404, 'Not Found');
+    Modulo.SetValue('scaduto', '1');
+    Mostra('Collegamento non valido', 'admin/reimposta');
+    Exit;
+  end;
   { la versione dell'utente cresce: chi era dentro con la parola di prima è fuori }
   Utenti.CambiaParola(Chi.Id, PspPasswordHash(Form('nuova')));
-  Recuperi.Consuma(Chi.Id);
+  { gli altri collegamenti chiesti da quell'utente non valgono più }
+  Accesso.DropOnce(SCOPO_RECUPERO, IntToStr(Chi.Id));
   RegistraTentativo(Chi.Nome, 'recupero.completato', 'parola cambiata dal collegamento');
   Accesso.ClearAttempts(Chi.Nome);
   RenewSession();

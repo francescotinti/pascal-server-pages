@@ -40,7 +40,6 @@
   <bean id="fotografie" class="TFotoDao"/>
   <bean id="registro" class="TRegistroDao"/>
   <bean id="utenti" class="TUtenteDao"/>
-  <bean id="recuperi" class="TRecuperoDao"/>
 
   <!-- ===== Chi è entrato =====
        TAccesso deriva da TPspAuth, del motore: dice dove stanno gli utenti e scrive il registro; il

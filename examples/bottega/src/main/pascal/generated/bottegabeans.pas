@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, recuperodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -2596,62 +2596,6 @@ begin
   Result := False;
 end;
 
-function TRecuperoDao_Create(Session: TPspDbSession): TObject;
-begin
-  Result := TRecuperoDao.Create(Session);
-end;
-
-procedure TRecuperoDao_Assign(Target, Value: TObject; Index: Int);
-begin
-end;
-
-type
-  TRecuperoDao_Wiring = class(TPspWiring)
-  public
-    function TypeName: string; override;
-    function Kind: TPspWiringKind; override;
-    function Lineage: string; override;
-    function Properties: string; override;
-    function Creator: TPspCreateFunction; override;
-    function Setter: TPspAssignProcedure; override;
-    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
-  end;
-
-function TRecuperoDao_Wiring.TypeName: string;
-begin
-  Result := 'TRecuperoDao';
-end;
-
-function TRecuperoDao_Wiring.Kind: TPspWiringKind;
-begin
-  Result := wkDao;
-end;
-
-function TRecuperoDao_Wiring.Lineage: string;
-begin
-  Result := ' trecuperodao tbasedao tpspdao ';
-end;
-
-function TRecuperoDao_Wiring.Properties: string;
-begin
-  Result := '';
-end;
-
-function TRecuperoDao_Wiring.Creator: TPspCreateFunction;
-begin
-  Result := @TRecuperoDao_Create;
-end;
-
-function TRecuperoDao_Wiring.Setter: TPspAssignProcedure;
-begin
-  Result := @TRecuperoDao_Assign;
-end;
-
-function TRecuperoDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
-begin
-  Result := False;
-end;
-
 function TRegistroDao_Create(Session: TPspDbSession): TObject;
 begin
   Result := TRegistroDao.Create(Session);
@@ -4509,8 +4453,8 @@ end;
 procedure TAdminRecuperaController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
-    0: TAdminRecuperaController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminRecuperaController(Target).Recuperi := TRecuperoDao(Value);
+    0: TAdminRecuperaController(Target).Accesso := TAccesso(Value);
+    1: TAdminRecuperaController(Target).Utenti := TUtenteDao(Value);
     2: TAdminRecuperaController(Target).Categorie := TCategoriaDao(Value);
     3: TAdminRecuperaController(Target).Prodotti := TProdottoDao(Value);
     4: TAdminRecuperaController(Target).Carrelli := TCarrelloDao(Value);
@@ -4551,7 +4495,7 @@ end;
 
 function TAdminRecuperaController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Recuperi=object:TRecuperoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Accesso=object:TAccesso' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminRecuperaController_Wiring.Creator: TPspCreateFunction;
@@ -4584,14 +4528,13 @@ begin
   case Index of
     0: TAdminReimpostaController(Target).Accesso := TAccesso(Value);
     1: TAdminReimpostaController(Target).Utenti := TUtenteDao(Value);
-    2: TAdminReimpostaController(Target).Recuperi := TRecuperoDao(Value);
-    3: TAdminReimpostaController(Target).Categorie := TCategoriaDao(Value);
-    4: TAdminReimpostaController(Target).Prodotti := TProdottoDao(Value);
-    5: TAdminReimpostaController(Target).Carrelli := TCarrelloDao(Value);
-    6: TAdminReimpostaController(Target).Spedizioni := TSpedizioneDao(Value);
-    7: TAdminReimpostaController(Target).Ordini := TOrdineDao(Value);
-    8: TAdminReimpostaController(Target).Fotografie := TFotoDao(Value);
-    9: TAdminReimpostaController(Target).Registro := TRegistroDao(Value);
+    2: TAdminReimpostaController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminReimpostaController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminReimpostaController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminReimpostaController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminReimpostaController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminReimpostaController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminReimpostaController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4625,7 +4568,7 @@ end;
 
 function TAdminReimpostaController_Wiring.Properties: string;
 begin
-  Result := 'Accesso=object:TAccesso' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Recuperi=object:TRecuperoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Accesso=object:TAccesso' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminReimpostaController_Wiring.Creator: TPspCreateFunction;
@@ -4895,7 +4838,6 @@ initialization
   PspBeans().ProvideWiring(TFotoDao_Wiring.Create());
   PspBeans().ProvideWiring(TOrdineDao_Wiring.Create());
   PspBeans().ProvideWiring(TProdottoDao_Wiring.Create());
-  PspBeans().ProvideWiring(TRecuperoDao_Wiring.Create());
   PspBeans().ProvideWiring(TRegistroDao_Wiring.Create());
   PspBeans().ProvideWiring(TSpedizioneDao_Wiring.Create());
   PspBeans().ProvideWiring(TUtenteDao_Wiring.Create());

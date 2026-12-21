@@ -448,6 +448,25 @@ begin
   Statement.Close();
   AssertEquals('42|3|prova è|4102444800|0', Message);
   Connection.Exec('drop table psp_tokens');
+  { e quella dei valori monouso }
+  Connection.Exec('drop table if exists psp_once');
+  TPspOnceTableStep.Create().Run(Connection);
+  Statement := Connection.Prepare('insert into psp_once (token_hash, purpose, payload, expires_at) values (:impronta, :scopo, :carico, :scade)');
+  Statement.BindText('impronta', DupeString('b', 64));
+  Statement.BindText('scopo', 'recupero');
+  Statement.BindText('carico', '42');
+  Statement.BindInteger('scade', 4102444800);
+  Statement.Execute();
+  Statement.Close();
+  Statement := Connection.Prepare('select payload, expires_at from psp_once where token_hash = :impronta and purpose = :scopo');
+  Statement.BindText('impronta', DupeString('b', 64));
+  Statement.BindText('scopo', 'recupero');
+  Message := '';
+  if Statement.Next() then
+    Message := Statement.AsText(0) + '|' + IntToStr(Statement.AsInteger(1));
+  Statement.Close();
+  AssertEquals('42|4102444800', Message);
+  Connection.Exec('drop table psp_once');
   Connection.Close();
   { il prossimo server riparte dai due file buoni }
   DeleteFile(FFolder + '/sql/3_rotta.sql');

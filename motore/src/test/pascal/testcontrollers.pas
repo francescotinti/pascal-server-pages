@@ -295,6 +295,12 @@ type
     { la parola cambia da dentro: la versione cresce e la sessione resta }
     procedure Tieni;
     { dove voleva andare chi non era entrato }
+    { i valori monouso }
+    procedure Monouso(const Scopo, Carico: string; Minuti: Int);
+    procedure Guarda(const Scopo, Valore: string);
+    procedure Usa(const Scopo, Valore: string);
+    procedure Lascia(const Scopo, Carico: string);
+    procedure Invecchia;
     { toglie i token revocati e scaduti: quanti }
     procedure Pulisci;
     procedure Ricorda(const Dove: string);
@@ -340,6 +346,11 @@ const
     + '  <action method="GET" path="/accesso/tieni" class="TCtlAccesso" action="Tieni"/>' + #10
     + '  <action method="GET" path="/accesso/ricorda" class="TCtlAccesso" action="Ricorda"/>' + #10
     + '  <action method="GET" path="/accesso/pulisci" class="TCtlAccesso" action="Pulisci"/>' + #10
+    + '  <action method="GET" path="/accesso/monouso" class="TCtlAccesso" action="Monouso"/>' + #10
+    + '  <action method="GET" path="/accesso/guarda" class="TCtlAccesso" action="Guarda"/>' + #10
+    + '  <action method="GET" path="/accesso/usa" class="TCtlAccesso" action="Usa"/>' + #10
+    + '  <action method="GET" path="/accesso/lascia" class="TCtlAccesso" action="Lascia"/>' + #10
+    + '  <action method="GET" path="/accesso/invecchia" class="TCtlAccesso" action="Invecchia"/>' + #10
     + '  <action method="GET" path="/accesso/torna" class="TCtlAccesso" action="Torna"/>' + #10
     + '  <!-- sotto /riservata serve essere entrati; due zone vogliono un ruolo; una resta aperta -->' + #10
     + '  <protect path="/riservata" login="/accesso/chi" except="/riservata/aperta"/>' + #10
@@ -1172,6 +1183,8 @@ procedure TCtlAccesso.Prepara;
 begin
   Db().Prepare(BASE, PspTokenTableSql);
   Db().Execute();
+  Db().Prepare(BASE, PspOnceTableSql);
+  Db().Execute();
   Write('pronta');
 end;
 
@@ -1254,6 +1267,48 @@ begin
       Text := Text + '|scrittura';
   end;
   Write(Text);
+end;
+
+procedure TCtlAccesso.Monouso(const Scopo, Carico: string; Minuti: Int);
+begin
+  try
+    Write(Accesso.IssueOnce(Scopo, Carico, Minuti));
+  except
+    on E: Exception do
+      Write('errore: ' + E.Message);
+  end;
+end;
+
+procedure TCtlAccesso.Guarda(const Scopo, Valore: string);
+var
+  Carico: string;
+begin
+  if Accesso.PeekOnce(Scopo, Valore, Carico) then
+    Write('vale: ' + Carico)
+  else
+    Write('non vale' + Carico);
+end;
+
+procedure TCtlAccesso.Usa(const Scopo, Valore: string);
+var
+  Carico: string;
+begin
+  if Accesso.ConsumeOnce(Scopo, Valore, Carico) then
+    Write('usato: ' + Carico)
+  else
+    Write('non vale' + Carico);
+end;
+
+procedure TCtlAccesso.Lascia(const Scopo, Carico: string);
+begin
+  Write(IntToStr(Accesso.DropOnce(Scopo, Carico)));
+end;
+
+{ tutti i valori monouso scadono adesso }
+procedure TCtlAccesso.Invecchia;
+begin
+  Db().Prepare(BASE, 'update psp_once set expires_at = 1');
+  Write(IntToStr(Db().Execute()));
 end;
 
 procedure TCtlAccesso.Pulisci;

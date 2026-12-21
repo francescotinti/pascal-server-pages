@@ -342,7 +342,7 @@ psp_migrations [('version', 8), ('name', '008_foto.sql'), ('checksum', 'COLLEGAM
 psp_migrations [('version', 9), ('name', '009_dati_dimostrativi.psp'), ('checksum', 'COLLEGAMENTO'), ('applied_at', '…')]
 psp_migrations [('version', 10), ('name', '010_indirizzi_riempiti.psp'), ('checksum', 'COLLEGAMENTO'), ('applied_at', '…')]
 psp_migrations [('version', 11), ('name', '011 token'), ('checksum', 'code'), ('applied_at', '…')]
-recuperi [('id', 1), ('utente_id', 3), ('impronta', '…'), ('scade', '…'), ('usato', 1)]
+psp_migrations [('version', 12), ('name', '012 monouso'), ('checksum', 'code'), ('applied_at', '…')]
 registro [('id', 1), ('quando', '…'), ('utente_id', 0), ('utente_nome', 'confronto'), ('azione', 'accesso.fallito'), ('oggetto', ''), ('dettaglio', ''), ('indirizzo', '127.0.0.1')]
 registro [('id', 2), ('quando', '…'), ('utente_id', 0), ('utente_nome', 'nessuno'), ('azione', 'accesso.fallito'), ('oggetto', ''), ('dettaglio', ''), ('indirizzo', '127.0.0.1')]
 registro [('id', 3), ('quando', '…'), ('utente_id', 1), ('utente_nome', 'confronto'), ('azione', 'accesso.riuscito'), ('oggetto', ''), ('dettaglio', ''), ('indirizzo', '127.0.0.1')]

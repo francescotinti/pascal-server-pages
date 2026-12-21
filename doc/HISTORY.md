@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa B5 (prima parte): i valori monouso
+
+Un valore che vale una volta sola e scade: ciò che la bottega faceva a mano per il collegamento di recupero.
+
+- `TPspAuth.IssueOnce(Scopo, Carico, Minuti)` dà 64 cifre da mandare; nella tabella `psp_once` (stessa base
+  dei token, passo compilato `TPspOnceTableStep`) resta l'impronta. `PeekOnce` guarda senza usare,
+  `ConsumeOnce` usa (vince chi toglie la riga: una volta sola anche fra due richieste insieme), `DropOnce`
+  toglie gli altri dello stesso utente. Gli scaduti si tolgono a ogni emissione.
+- **Lo scopo fa parte della chiave**: un valore nato per il recupero non vale come invito.
+- **Bottega**: il recupero della parola passa di qui. `TRecuperoDao` è tolto; la tabella `recuperi` resta
+  nelle basi nate prima (un file di migrazione applicato non si tocca) e non si usa più. Il modulo ora usa
+  il collegamento con `ConsumeOnce` subito prima di cambiare la parola: prima due invii insieme potevano
+  passare entrambi.
+- Il test dei server (PostgreSQL, MySQL) crea anche `psp_once`; `confronta.sh` nasconde le colonne nuove
+  che cambiano a ogni giro. Verifiche: 222 test; bottega 214 (le dodici del recupero passano senza cambiare
+  altro che il modo di far scadere un collegamento); in `tests/attese` la riga di `recuperi` sparisce e
+  compare la migrazione 12.
+- Rimandata a un commit suo la seconda parte: il token dei moduli che non si può rimandare.
+
 ## 2026-12-21 — Autenticazione, tappa B3: token sbagliati e token vecchi
 
 - **Limite ai token sbagliati**: un `Bearer` che non vale (forma, segreto, scaduto, revocato, utente che non

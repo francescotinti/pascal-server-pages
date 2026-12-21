@@ -806,6 +806,18 @@ holds only their hash.
 | `PurgeTokens(Days)` | removes from the table the revoked tokens and those expired for more than `Days`: how many. `IssueToken` does it by itself (30 days) |
 | `TokenRetryAfter` | too many wrong tokens from this address (`MaxTokenFailures`, 20 every `WaitSeconds`): in how many seconds it starts again, 0 if that is not the case. Meanwhile tokens are not looked at, not even the right ones; on a protected address the engine answers 429 with `Retry-After`. A right token does not reset the count |
 
+- **One-time values** (the link for a new password, the confirmation of an e-mail address, an invitation):
+  they work once and expire, and one does not need to be logged in. They live in the `psp_once` table, in
+  the same database as the tokens, from a compiled step of its own (`TPspOnceTableStep`); the database holds
+  only the hash.
+
+  | | |
+  |---|---|
+  | `IssueOnce(Purpose, Payload, Minutes)` | a new value (64 digits), to send to whoever must use it. `Purpose` says what it is for (a value born for one thing does not work for another), `Payload` what it carries (the user's key) |
+  | `PeekOnce(Purpose, Value, Payload)` | true if it still works, without using it: to show the form |
+  | `ConsumeOnce(Purpose, Value, Payload)` | uses it: true once only, even between two requests at the same time |
+  | `DropOnce(Purpose, Payload)` | removes all those of a purpose with that payload (the other links of the same user): how many |
+
 - **How it is made**: `psp_`, sixteen digits that name it (the `Id` of lists and revocation), an underscore,
   forty-eight digits of secret. The prefix helps to recognise it if it ends up where it should not (a repository, a log).
 - **When it stops counting**: revoked, expired, user not active or removed, **password changed** (it carries the

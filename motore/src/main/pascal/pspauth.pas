@@ -55,6 +55,9 @@ const
     + 'user_id varchar(190) not null, user_version integer not null, name varchar(190) not null, '
     + 'token_hash varchar(64) not null, scope varchar(190) not null, created_at bigint not null, '
     + 'expires_at bigint not null, last_used_at bigint not null, revoked integer not null)';
+  { I valori monouso (IssueOnce): del valore si tiene solo l'impronta. }
+  PspOnceTableSql = 'create table if not exists psp_once (token_hash varchar(64) not null primary key, '
+    + 'purpose varchar(64) not null, payload varchar(190) not null, expires_at bigint not null)';
 
 type
   { Un utente come lo vede il motore: lo riempie il sito (FindByName, FindById). }
@@ -92,6 +95,13 @@ type
   { La migrazione che crea la tabella dei token, da registrare nel programma del sito col suo
     numero: PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create()). }
   TPspTokenTableStep = class(TPspMigrationStep)
+  public
+    procedure Run(Connection: TDbConnection); override;
+  end;
+
+  { La migrazione che crea la tabella dei valori monouso, da registrare come quella dei token:
+    PspAddMigrationStep('bottega', 12, '012 monouso', TPspOnceTableStep.Create()). }
+  TPspOnceTableStep = class(TPspMigrationStep)
   public
     procedure Run(Connection: TDbConnection); override;
   end;
@@ -194,6 +204,19 @@ type
       da sé IssueToken (con PspTokenKeepDays), così la tabella non cresce senza che nessuno la
       guardi. }
     function PurgeTokens(Days: Int): Int;
+    { Valori che valgono una volta sola e scadono: il collegamento per una parola nuova, la
+      conferma di un indirizzo di posta, un invito. Stanno nella base dei token (TokenBase,
+      tabella psp_once), e non serve essere entrati.
+      IssueOnce dà il valore da mandare (64 cifre: nella base resta la sua impronta); Purpose
+      dice a che cosa serve (un valore nato per una cosa non vale per un'altra), Payload ciò che
+      porta con sé (la chiave dell'utente), Minutes per quanto vale. PeekOnce dice se vale
+      ancora, senza usarlo (per mostrare il modulo); ConsumeOnce lo usa: vero una volta sola,
+      anche fra due richieste insieme. DropOnce toglie tutti quelli di uno scopo con quel
+      Payload (gli altri collegamenti dello stesso utente): quanti. }
+    function IssueOnce(const Purpose, Payload: string; Minutes: Int): string;
+    function PeekOnce(const Purpose, Value: string; out Payload: string): Boolean;
+    function ConsumeOnce(const Purpose, Value: string; out Payload: string): Boolean;
+    function DropOnce(const Purpose, Payload: string): Int;
     { Quanti tentativi ogni WaitSeconds: per indirizzo (chi prova da un posto solo) e per nome (chi
       prova lo stesso nome da molti indirizzi). Si cambiano nel costruttore della classe del sito. }
     property MaxTokenFailures: Int read FMaxTokenFailures write FMaxTokenFailures;
@@ -236,6 +259,11 @@ end;
 procedure TPspTokenTableStep.Run(Connection: TDbConnection);
 begin
   Connection.Exec(PspTokenTableSql);
+end;
+
+procedure TPspOnceTableStep.Run(Connection: TDbConnection);
+begin
+  Connection.Exec(PspOnceTableSql);
 end;
 
 procedure TPspUser.Clear;
@@ -596,6 +624,78 @@ begin
     if Result < 1 then
       Result := 1;
   end;
+end;
+
+function TPspAuth.IssueOnce(const Purpose, Payload: string; Minutes: Int): string;
+var
+  Base: string;
+  Statement: TPspDbStatement;
+  Now: Int64;
+begin
+  Base := NeedTokenBase();
+  if (Trim(Purpose) = '') or (Length(Purpose) > 64) then
+    raise Exception.Create('IssueOnce: lo scopo ha da 1 a 64 caratteri');
+  if Length(Payload) > 190 then
+    raise Exception.Create('IssueOnce: ciò che il valore porta con sé ha al più 190 caratteri');
+  if (Minutes < 1) or (Minutes > 525600) then
+    raise Exception.Create('IssueOnce: i minuti vanno da 1 a 525600 (un anno)');
+  Now := NowSeconds();
+  { quelli scaduti, di chiunque, si tolgono qui: la tabella non cresce da sola }
+  Statement := Db().Query(Base, 'delete from psp_once where expires_at <= :adesso');
+  Statement.Param('adesso', PspInteger(Now));
+  Statement.Execute();
+  Statement.Close();
+  Result := PspRandomToken();
+  Statement := Db().Query(Base, 'insert into psp_once (token_hash, purpose, payload, expires_at) values (:impronta, :scopo, :carico, :scade)');
+  Statement.Param('impronta', PspText(PspTokenHash(Result)));
+  Statement.Param('scopo', PspText(Purpose));
+  Statement.Param('carico', PspText(Payload));
+  Statement.Param('scade', PspInteger(Now + Int64(Minutes) * 60));
+  Statement.Execute();
+  Statement.Close();
+end;
+
+function TPspAuth.PeekOnce(const Purpose, Value: string; out Payload: string): Boolean;
+var
+  Statement: TPspDbStatement;
+begin
+  Payload := '';
+  Statement := Db().Query(NeedTokenBase(), 'select payload from psp_once where token_hash = :impronta and purpose = :scopo and expires_at > :adesso');
+  Statement.Param('impronta', PspText(PspTokenHash(Value)));
+  Statement.Param('scopo', PspText(Purpose));
+  Statement.Param('adesso', PspInteger(NowSeconds()));
+  Result := not Statement.EOF();
+  if Result then
+    Payload := Statement.Field('payload');
+  Statement.Close();
+end;
+
+function TPspAuth.ConsumeOnce(const Purpose, Value: string; out Payload: string): Boolean;
+var
+  Statement: TPspDbStatement;
+begin
+  Result := PeekOnce(Purpose, Value, Payload);
+  if not Result then
+    Exit;
+  { fra due richieste insieme lo usa quella che toglie la riga }
+  Statement := Db().Query(NeedTokenBase(), 'delete from psp_once where token_hash = :impronta and purpose = :scopo');
+  Statement.Param('impronta', PspText(PspTokenHash(Value)));
+  Statement.Param('scopo', PspText(Purpose));
+  Result := Statement.Execute() = 1;
+  Statement.Close();
+  if not Result then
+    Payload := '';
+end;
+
+function TPspAuth.DropOnce(const Purpose, Payload: string): Int;
+var
+  Statement: TPspDbStatement;
+begin
+  Statement := Db().Query(NeedTokenBase(), 'delete from psp_once where purpose = :scopo and payload = :carico');
+  Statement.Param('scopo', PspText(Purpose));
+  Statement.Param('carico', PspText(Payload));
+  Result := Statement.Execute();
+  Statement.Close();
 end;
 
 function TPspAuth.PurgeTokens(Days: Int): Int;
