@@ -40,8 +40,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 225 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
-  `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni ·
+- `motore/` — la libreria `psp`, coi 227 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+  `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`: nella base di dati) ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta · `pspmultipart.pas`, `pspupload.pas` moduli
   con file · `pspjsonbody.pas` corpo JSON delle richieste · `pspproblem.pas` errori in JSON · `pspmigrate.pas` migrazioni dello schema (`--migrations`), sopra `migrationsdb` · `pspimage.pas`, `pspimageinfo.pas`, `pspgd.pas` foto caricate (libgd, TurboJPEG) · `pspbean.pas` oggetti
@@ -79,7 +79,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (225 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (227 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./prova.sh                       # il server dal vivo e le prove dei siti: 108 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive

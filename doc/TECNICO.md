@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb e migrationsdb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (225 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (227 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -141,6 +141,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--quiet` | niente righe d'avvio |
 | `--config=FILE` | file `.ini`: sezione `[psp]` con le stesse voci senza i trattini (`dev = 1` accende, `dev = 0` no), sezione `[db]` con una riga `nome = file o indirizzo` per base; una riga che comincia con `;` è un commento; la riga di comando prevale. Esempio in `deploy/psp.ini` |
 | `--sessions=FILE` | sessioni salvate ogni 30 secondi e all'arresto, rilette all'avvio (un file rovinato non impedisce l'avvio: si parte senza sessioni) |
+| `--session-store=db:NOME` | sessioni nella base `NOME` di `--db` (tabella `psp_sessions`, creata all'avvio se manca): più programmi le condividono e un riavvio non le perde. Non sta insieme a `--sessions` |
 | `--max-sessions=N` | tetto delle sessioni (predefinito 10 000; da 1 a 10 000 000) |
 | `--max-request=KB` | tetto del corpo di una richiesta (predefinito 1024; da 1 a 1 048 576): oltre, 413 |
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
@@ -417,6 +418,24 @@ solo nel registro.
 riavvio). Scadenza 20 minuti dall'ultimo uso (`Session.Timeout` la cambia per quella sessione), create alla
 prima scrittura. Cookie `PSPSESSIONID` di 128 bit casuali, `Path=/`, `HttpOnly`, `SameSite=Lax`, e `Secure`
 quando un proxy fidato dichiara `https`. Al più 10 000 sessioni (`--max-sessions`) e 64 KB di dati ciascuna.
+
+**Sessioni in un deposito esterno** (`--session-store=db:NOME`; `TPspSessionBackend` in `pspsession.pas`,
+`pspsessiondb.pas`): per più programmi dietro lo stesso indirizzo, o per non perdere le sessioni al riavvio
+senza un file. Il deposito in memoria resta davanti: a inizio richiesta la sessione del cookie si rilegge dal
+deposito (una `select` per ogni richiesta che porta il cookie), a fine richiesta si riscrive solo se è
+cambiata, o se la scadenza scritta sta invecchiando (un quarto della durata, al più un minuto). Da sapere:
+
+- una sessione è una riga sola, scritta intera: fra due programmi che la cambiano nello stesso momento vince
+  l'ultimo che scrive (dentro un programma no: lì vale il blocco di sempre);
+- per lo stesso motivo `Session.CheckOnce` è «una volta sola» fra richieste dello stesso programma; due
+  programmi diversi che ricevono lo stesso invio nello stesso istante possono accettarlo entrambi;
+- se il deposito non risponde la richiesta fallisce (500): non si risponde «fatto» a ciò che non è scritto;
+- il token dei moduli di chi non ha una sessione (cookie `PSPCSRF`) è firmato con un segreto del processo:
+  con più programmi un modulo mostrato da uno e inviato a un altro è rifiutato, finché chi lo invia non ha
+  una sessione;
+- la tabella la crea il server (`id`, `data`, `expires_at`), non le migrazioni del sito: le sessioni sono
+  del server, come `psp_migrations`. Le scadute si tolgono al più una volta al minuto;
+- `--max-sessions` conta le copie in memoria di quel programma, non le righe della tabella.
 
 **Moduli e CSRF**: ogni modulo che modifica qualcosa porta un campo nascosto `token` col valore di
 `Session.CsrfToken` (`<input type="hidden" name="token" value="<%= Session.CsrfToken %>">`) e la pagina che

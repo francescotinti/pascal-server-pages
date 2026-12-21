@@ -29,7 +29,27 @@ type
     Csrf: string;
     { 0 = quella del deposito }
     TimeoutSecs: Int;
+    { Solo con un deposito esterno (Backend): ha modifiche non ancora scritte lì; quando è
+      stata scritta l'ultima volta. }
+    Dirty: Boolean;
+    SavedMs: Int64;
     constructor Create;
+  end;
+
+  { Un deposito delle sessioni fuori dal processo (una base di dati, Redis): più programmi
+    dietro lo stesso indirizzo vedono le stesse sessioni, e un riavvio non le perde. Il
+    deposito in memoria resta davanti: all'inizio di una richiesta la sessione si rilegge da
+    qui (Touch), alla fine si riscrive se è cambiata (Flush). Una sessione è un testo solo
+    (cifre, lettere, spazi e a capo), scritto e letto intero: fra due programmi che la
+    cambiano insieme vince l'ultimo che scrive. }
+  TPspSessionBackend = class
+  public
+    { Il testo della sessione, se c'è e non è scaduta. }
+    function Load(const Id: string; NowSeconds: Int64; out Text: string): Boolean; virtual; abstract;
+    procedure Save(const Id, Text: string; ExpiresAt: Int64); virtual; abstract;
+    procedure Remove(const Id: string); virtual; abstract;
+    { Toglie le scadute: quante. }
+    function Purge(NowSeconds: Int64): Int; virtual; abstract;
   end;
 
   TPspSessionStore = class
@@ -38,6 +58,11 @@ type
     FLock: TPspLock;
     FLastPurgeMs: Int64;
     FCsrfSecret: string;
+    FLastBackendPurgeMs: Int64;
+    { Una sessione come testo per un deposito esterno, e ritorno (falso se il testo non è
+      valido: la sessione vale come assente). }
+    function EncodeData(Data: TPspSessionData): string;
+    function DecodeData(const Text: string; Data: TPspSessionData): Boolean;
     function NowMs: Int64;
     function IsExpired(Data: TPspSessionData): Boolean;
     procedure Purge(Force: Boolean);
@@ -52,10 +77,15 @@ type
     MaxSessionBytes: Int;
     { Per i test: se diverso da zero è l'ora, in millisecondi. }
     ClockOverride: Int64;
+    { nil = le sessioni stanno solo in memoria (e su file con SaveTo) }
+    Backend: TPspSessionBackend;
     constructor Create;
     function Count: Int;
     { Vero se l'identificativo esiste e non è scaduto; ne rinnova la scadenza. }
     function Touch(const Id: string): Boolean;
+    { A fine richiesta: con un deposito esterno scrive lì la sessione se è cambiata, o se la
+      scadenza scritta sta invecchiando. Senza, non fa nulla. }
+    procedure Flush(const Id: string);
     function Get(const Id, Name: string): string;
     { Con Id vuoto crea la sessione e ne dà l'identificativo. }
     procedure Put(var Id: string; const Name, Value: string);
@@ -226,6 +256,8 @@ begin
   Bytes := 0;
   Csrf := '';
   TimeoutSecs := 0;
+  Dirty := False;
+  SavedMs := 0;
 end;
 
 constructor TPspSessionStore.Create;
@@ -241,6 +273,8 @@ begin
   MaxSessionBytes := 64 * 1024;
   ClockOverride := 0;
   FLastPurgeMs := 0;
+  FLastBackendPurgeMs := 0;
+  Backend := nil;
 end;
 
 function TPspSessionStore.NowMs: Int64;
@@ -304,6 +338,7 @@ begin
   Id := PspNewSessionId();
   Result := TPspSessionData.Create();
   Result.LastUsedMs := NowMs();
+  Result.Dirty := True;
   FItems.Add(Id, Result);
 end;
 
@@ -319,11 +354,55 @@ end;
 
 function TPspSessionStore.Touch(const Id: string): Boolean;
 var
-  Data: TPspSessionData;
+  Data, Fresh: TPspSessionData;
+  Text: string;
+  KeepLocal: Boolean;
 begin
   Result := False;
   if Id = '' then
     Exit;
+  if Backend <> nil then
+  begin
+    if not PspValidSeed(Id) then
+      Exit;
+    { una copia con modifiche non ancora scritte vale più di ciò che sta nel deposito }
+    FLock.Lock();
+    try
+      Data := Find(Id);
+      KeepLocal := (Data <> nil) and Data.Dirty;
+    finally
+      FLock.Unlock();
+    end;
+    if not KeepLocal then
+    begin
+      { la lettura sta fuori dal blocco: non deve fermare le altre richieste }
+      Text := '';
+      Fresh := nil;
+      if Backend.Load(Id, NowMs() div 1000, Text) then
+      begin
+        Fresh := TPspSessionData.Create();
+        if not DecodeData(Text, Fresh) then
+          Fresh := nil;
+      end;
+      FLock.Lock();
+      try
+        Data := Find(Id);
+        if (Data = nil) or not Data.Dirty then
+        begin
+          if Data <> nil then
+            FItems.Remove(Id);
+          if Fresh <> nil then
+          begin
+            Purge(False);
+            Fresh.LastUsedMs := NowMs();
+            FItems.Add(Id, Fresh);
+          end;
+        end;
+      finally
+        FLock.Unlock();
+      end;
+    end;
+  end;
   FLock.Lock();
   try
     Data := Find(Id);
@@ -376,6 +455,7 @@ begin
     Data.Values.Remove(Name);
   Data.Bytes := NewBytes;
   Data.Values.Add(Name, Value);
+  Data.Dirty := True;
 end;
 
 function TPspSessionStore.OnceToken(var Id: string): string;
@@ -457,27 +537,101 @@ begin
   finally
     FLock.Unlock();
   end;
+  if (Backend <> nil) and PspValidSeed(Id) then
+    Backend.Remove(Id);
 end;
 
 procedure TPspSessionStore.Regenerate(var Id: string);
 var
   Data: TPspSessionData;
+  Old: string;
 begin
   if Id = '' then
     Exit;
+  Old := '';
   FLock.Lock();
   try
     Data := Find(Id);
     if Data <> nil then
     begin
       { gli stessi dati cambiano chiave: nessuno li tiene con il vecchio identificativo }
+      Old := Id;
       FItems.Remove(Id);
       Id := PspNewSessionId();
+      Data.Dirty := True;
       FItems.Add(Id, Data);
     end;
   finally
     FLock.Unlock();
   end;
+  { nel deposito esterno il vecchio sparisce subito; il nuovo ci arriva a fine richiesta }
+  if (Backend <> nil) and PspValidSeed(Old) then
+    Backend.Remove(Old);
+end;
+
+procedure TPspSessionStore.Flush(const Id: string);
+var
+  Data: TPspSessionData;
+  Text: string;
+  ExpiresAt, Limit, Renew: Int64;
+  Wanted, PurgeNow: Boolean;
+begin
+  if (Backend = nil) or (Id = '') then
+    Exit;
+  Wanted := False;
+  PurgeNow := False;
+  Text := '';
+  ExpiresAt := 0;
+  FLock.Lock();
+  try
+    Data := Find(Id);
+    if Data <> nil then
+    begin
+      Limit := Data.TimeoutSecs;
+      if Limit <= 0 then
+        Limit := TimeoutSecs;
+      { la scadenza scritta si rinfresca a un quarto della durata, al più ogni minuto: una
+        sessione che legge soltanto non costa una scrittura a richiesta }
+      Renew := Limit * 250;
+      if Renew > 60000 then
+        Renew := 60000;
+      if Data.Dirty or (NowMs() - Data.SavedMs >= Renew) then
+      begin
+        Data.SavedMs := NowMs();
+        Text := EncodeData(Data);
+        ExpiresAt := NowMs() div 1000 + Limit;
+        Data.Dirty := False;
+        Wanted := True;
+      end;
+    end;
+    if NowMs() - FLastBackendPurgeMs >= 60000 then
+    begin
+      FLastBackendPurgeMs := NowMs();
+      PurgeNow := True;
+    end;
+  finally
+    FLock.Unlock();
+  end;
+  if Wanted then
+    try
+      Backend.Save(Id, Text, ExpiresAt);
+    except
+      on E: Exception do
+      begin
+        { non scritta: resta da scrivere, e la prossima richiesta non la sostituisce }
+        FLock.Lock();
+        try
+          Data := Find(Id);
+          if Data <> nil then
+            Data.Dirty := True;
+        finally
+          FLock.Unlock();
+        end;
+        raise;
+      end;
+    end;
+  if PurgeNow then
+    Backend.Purge(NowMs() div 1000);
 end;
 
 function TPspSessionStore.GetTimeoutMinutes(const Id: string): Int;
@@ -496,13 +650,17 @@ begin
 end;
 
 procedure TPspSessionStore.SetTimeoutMinutes(var Id: string; Minutes: Int);
+var
+  Data: TPspSessionData;
 begin
   { al più un giorno: una sessione non deve poter restare in memoria a tempo indeterminato }
   if (Minutes < 1) or (Minutes > 24 * 60) then
     raise Exception.Create('Session.Timeout: ammessi da 1 a 1440 minuti');
   FLock.Lock();
   try
-    Need(Id).TimeoutSecs := Minutes * 60;
+    Data := Need(Id);
+    Data.TimeoutSecs := Minutes * 60;
+    Data.Dirty := True;
   finally
     FLock.Unlock();
   end;
@@ -516,7 +674,10 @@ begin
   try
     Data := Need(Id);
     if Data.Csrf = '' then
+    begin
       Data.Csrf := PspNewSessionId();
+      Data.Dirty := True;
+    end;
     Result := Data.Csrf;
   finally
     FLock.Unlock();
@@ -650,6 +811,67 @@ begin
       Start := Position + 1;
     end;
   Result.Add(Copy(Line, Start, Length(Line) - Start));
+end;
+
+{ Per un deposito esterno:
+    PSPSESSION 1 <scritta, secondi Unix> <scadenza propria in secondi, 0 = del server> <csrf o -> <n>
+    <nome in esadecimale> <valore in esadecimale, o ->        (n righe) }
+function TPspSessionStore.EncodeData(Data: TPspSessionData): string;
+var
+  Builder: TStringBuilder;
+  Csrf: string;
+  Entry: Int;
+begin
+  Csrf := Data.Csrf;
+  if Csrf = '' then
+    Csrf := '-';
+  Builder := TStringBuilder.Create();
+  Builder.Append('PSPSESSION 1 ' + IntToStr(Data.SavedMs div 1000) + ' ' + IntToStr(Data.TimeoutSecs) + ' ' + Csrf + ' '
+    + IntToStr(Data.Values.Count) + #10);
+  for Entry := 0 to Data.Values.Count - 1 do
+    Builder.Append(ToHex(Data.Values.Keys[Entry]) + ' ' + ToHex(Data.Values.Values[Entry]) + #10);
+  Result := Builder.ToString();
+end;
+
+function TPspSessionStore.DecodeData(const Text: string; Data: TPspSessionData): Boolean;
+var
+  Lines, Parts: TList<String>;
+  Saved, Timeout, Declared: Int64;
+  Entry: Int;
+  Name, Value: string;
+begin
+  Result := False;
+  try
+    Lines := LinesOf(Text);
+    if Lines.Count = 0 then
+      Exit;
+    Parts := PartsOf(Lines[0]);
+    if (Parts.Count <> 6) or (Parts[0] <> 'PSPSESSION') or (Parts[1] <> '1')
+        or not PspParseInteger(Parts[2], Saved) or not PspParseInteger(Parts[3], Timeout)
+        or not PspParseInteger(Parts[5], Declared) or (Saved < 0) or (Timeout < 0) or (Timeout > 86400)
+        or ((Parts[4] <> '-') and not PspValidSeed(Parts[4])) or (Declared <> Lines.Count - 1) then
+      Exit;
+    Data.SavedMs := Saved * 1000;
+    Data.TimeoutSecs := Int(Timeout);
+    if Parts[4] <> '-' then
+      Data.Csrf := Parts[4];
+    for Entry := 1 to Lines.Count - 1 do
+    begin
+      Parts := PartsOf(Lines[Entry]);
+      if Parts.Count <> 2 then
+        Exit;
+      Name := FromHex(Parts[0]);
+      Value := FromHex(Parts[1]);
+      if (Name = '') or Data.Values.ContainsKey(Name) then
+        Exit;
+      Data.Values.Add(Name, Value);
+      Data.Bytes := Data.Bytes + Length(Name) + Length(Value) + 1;
+    end;
+    Result := True;
+  except
+    on E: Exception do
+      Result := False;
+  end;
 end;
 
 procedure TPspSessionStore.SaveTo(const FileName: string);

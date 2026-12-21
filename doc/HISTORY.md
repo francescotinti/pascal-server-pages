@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Autenticazione, tappa B6 (prima parte): le sessioni in una base di dati
+
+Le sessioni stavano solo nella memoria del processo (e su file, per il riavvio): due programmi dietro lo
+stesso indirizzo non le condividevano.
+
+- `TPspSessionBackend` (`pspsession.pas`): quattro operazioni (`Load`, `Save`, `Remove`, `Purge`) su una
+  sessione come testo solo. **Il deposito in memoria resta davanti** e nessuno dei suoi metodi cambia:
+  `Touch` (inizio richiesta) rilegge dal deposito esterno, `Flush` (fine richiesta, nuovo) riscrive se la
+  sessione è cambiata. Scartata l'alternativa di leggere e scrivere a ogni `Session['x']`: una pagina
+  farebbe decine di istruzioni SQL.
+- Le letture e le scritture esterne stanno fuori dal blocco del deposito (non fermano le altre richieste);
+  una copia con modifiche non ancora scritte non viene sostituita da ciò che si rilegge.
+- `pspsessiondb.pas`: tabella `psp_sessions`, creata dal server all'avvio (su MySQL `mediumtext`: il
+  testo passa i 64 KB). Scrivere è `update`, poi `insert` se nessuna riga è cambiata, poi di nuovo
+  `update` se l'inserimento fallisce: MySQL dice «nessuna riga cambiata» anche quando la riga c'è già
+  uguale.
+- Opzione `--session-store=db:NOME` (anche nel file di configurazione); rifiutata insieme a `--sessions`.
+- Verifiche: 227 test (due depositi in memoria davanti a uno esterno finto; SQLite; il deposito intero su
+  PostgreSQL, MariaDB e MySQL 8 dal vivo); `confronta.sh`: due `pspd` sulla stessa base vedono la stessa
+  sessione, che dopo il riavvio c'è ancora, e i tre rifiuti dell'opzione. `prova.sh`, bottega 214.
+- Deciso con l'utente: Redis non entra in `basedb`; sarà un'unità a sé nel motore.
+
 ## 2026-12-21 — Autenticazione, tappa B5 (seconda parte): il modulo che non si invia due volte
 
 `Session.OnceToken` e `Session.CheckOnce(v)` nelle pagine, `OnceToken` e `OnceValid` (campo `once`) nei

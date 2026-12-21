@@ -2599,7 +2599,9 @@ var
   Problem: string;
   ProblemKind: TPspErrorKind;
   ProblemRow, ProblemCol, FileIndex, PageLine, PageCol: Int;
+  SessionFlushed: Boolean;
 begin
+  SessionFlushed := False;
   Run := TPageRun.Create();
   Run.Engine := Self;
   Run.Request := Request;
@@ -2687,7 +2689,20 @@ begin
     if Run.NewSessionId <> '' then
       Response.SetCookieLine(PspSessionCookie, PspSessionCookie + '=' + Run.NewSessionId
         + '; Path=/; HttpOnly; SameSite=Lax');
+    { con un deposito esterno delle sessioni: ciò che la richiesta ha cambiato si scrive lì
+      prima di rispondere (se non riesce, la richiesta fallisce: non si risponde «fatto») }
+    SessionFlushed := True;
+    FSessions.Flush(Run.SessionId);
   finally
+    { una pagina finita con un errore: ciò che aveva già scritto in sessione resta, come in
+      memoria; se nemmeno questo riesce, resta da scrivere alla prossima richiesta }
+    if not SessionFlushed then
+      try
+        FSessions.Flush(Run.SessionId);
+      except
+        on E: Exception do
+          SessionFlushed := False;
+      end;
     { una pagina che finisce (o viene fermata) con Application.Lock preso non blocca le altre }
     if Run.AppLocks > 0 then
     begin

@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb and migrationsdb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (225 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (227 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -146,6 +146,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--quiet` | no startup lines |
 | `--config=FILE` | `.ini` file: a `[psp]` section with the same entries without the dashes (`dev = 1` turns it on, `dev = 0` does not), a `[db]` section with one line `nome = file o indirizzo` per database; a line that starts with `;` is a comment; the command line prevails. Example in `deploy/psp.ini` |
 | `--sessions=FILE` | sessions saved every 30 seconds and at shutdown, read back at startup (a damaged file does not prevent startup: the server starts without sessions) |
+| `--session-store=db:NAME` | sessions in the `NAME` database of `--db` (table `psp_sessions`, created at startup if missing): several programs share them and a restart does not lose them. Cannot be combined with `--sessions` |
 | `--max-sessions=N` | cap on sessions (default 10,000; from 1 to 10,000,000) |
 | `--max-request=KB` | cap on the body of a request (default 1024; from 1 to 1,048,576): beyond it, 413 |
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
@@ -422,6 +423,24 @@ only in the log.
 restart). They expire 20 minutes after the last use (`Session.Timeout` changes this for that session), and are
 created at the first write. Cookie `PSPSESSIONID` of 128 random bits, `Path=/`, `HttpOnly`, `SameSite=Lax`, and
 `Secure` when a trusted proxy declares `https`. At most 10,000 sessions (`--max-sessions`) and 64 KB of data each.
+
+**Sessions in an external store** (`--session-store=db:NAME`; `TPspSessionBackend` in `pspsession.pas`,
+`pspsessiondb.pas`): for several programs behind the same address, or to keep sessions across a restart
+without a file. The in-memory store stays in front: at the start of a request the cookie's session is read
+again from the store (one `select` for every request carrying the cookie), at the end it is written back only
+if it changed, or if the written expiry is getting old (a quarter of the duration, at most one minute). To know:
+
+- a session is a single row, written whole: between two programs changing it at the same moment the last
+  writer wins (not inside one program: there the usual lock applies);
+- for the same reason `Session.CheckOnce` is "once only" among requests of the same program; two different
+  programs receiving the same submission at the same instant may both accept it;
+- if the store does not answer, the request fails (500): the server does not answer "done" for what is not
+  written;
+- the form token of those without a session (`PSPCSRF` cookie) is signed with a secret of the process: with
+  several programs a form shown by one and sent to another is refused, until the sender has a session;
+- the table is created by the server (`id`, `data`, `expires_at`), not by the site's migrations: sessions
+  belong to the server, like `psp_migrations`. Expired ones are removed at most once a minute;
+- `--max-sessions` counts the in-memory copies of that program, not the rows of the table.
 
 **Forms and CSRF**: every form that modifies something carries a hidden field `token` with the value of
 `Session.CsrfToken` (`<input type="hidden" name="token" value="<%= Session.CsrfToken %>">`) and the page that

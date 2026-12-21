@@ -6,7 +6,7 @@ unit Config.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspsession, pspconfig;
+  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspsession, pspconfig, pspdb, pspsessiondb;
 
 type
   TConfigTests = class(TTestCase)
@@ -23,6 +23,7 @@ type
     procedure SessionsSurviveSaveAndLoad;
     procedure TheFileOfTheOtherVersionIsRead;
     procedure ExpiredSessionsAreNeitherSavedNorLoaded;
+    procedure SessionsInADatabase;
     procedure CeilingsHoldWhenLoading;
     procedure AMalformedFileLoadsNothing;
     procedure ConfigFileBecomesOptions;
@@ -99,6 +100,65 @@ begin
       Result := ReplaceAll(E.Message, FFolder + '/', '');
   end;
   AssertEquals('un file non valido non lascia nulla', 0, Store.Count());
+end;
+
+{ Le sessioni nella tabella psp_sessions (--session-store=db:NOME), su SQLite. }
+procedure TConfigTests.SessionsInADatabase;
+var
+  Registry: TPspDbRegistry;
+  Backend: TPspDbSessionBackend;
+  First, Second: TPspSessionStore;
+  Id, Text, Large, Problem: string;
+begin
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('prova', FFolder + '/deposito.sqlite');
+  Backend := TPspDbSessionBackend.Create(Registry, 'prova');
+  Backend.Prepare();
+  Backend.Prepare();
+  First := TPspSessionStore.Create();
+  First.ClockOverride := Start;
+  First.Backend := Backend;
+  Second := TPspSessionStore.Create();
+  Second.ClockOverride := Start;
+  Second.Backend := TPspDbSessionBackend.Create(Registry, 'prova');
+  Large := DupeString('è', 20000);
+  Id := '';
+  First.Put(Id, 'nome', 'Zoë = 1');
+  First.Put(Id, 'grande', Large);
+  First.Flush(Id);
+  AssertTrue('l''altro programma la trova', Second.Touch(Id));
+  AssertEquals('Zoë = 1', Second.Get(Id, 'nome'));
+  AssertEquals(Length(Large), Length(Second.Get(Id, 'grande')));
+  { riscritta sopra }
+  Second.Put(Id, 'nome', 'Bea');
+  Second.Flush(Id);
+  AssertTrue('riletta', First.Touch(Id));
+  AssertEquals('Bea', First.Get(Id, 'nome'));
+  { lo stesso testo scritto due volte non è un errore }
+  AssertTrue('c''è', Backend.Load(Id, Start div 1000, Text));
+  Backend.Save(Id, Text, Start div 1000 + 1200);
+  Backend.Save(Id, Text, Start div 1000 + 1200);
+  { scadenza e pulizia }
+  AssertFalse('scaduta', Backend.Load(Id, Start div 1000 + 1200, Text));
+  AssertEquals(0, Backend.Purge(Start div 1000));
+  AssertEquals(1, Backend.Purge(Start div 1000 + 1200));
+  AssertFalse('tolta', Backend.Load(Id, Start div 1000, Text));
+  { chiusa }
+  Id := '';
+  First.Put(Id, 'nome', 'Cleo');
+  First.Flush(Id);
+  AssertTrue('c''è', Backend.Load(Id, Start div 1000, Text));
+  First.Abandon(Id);
+  AssertFalse('chiusa', Backend.Load(Id, Start div 1000, Text));
+  { una base che non c'è }
+  Problem := '';
+  try
+    TPspDbSessionBackend.Create(Registry, 'manca').Prepare();
+  except
+    on E: Exception do
+      Problem := E.Message;
+  end;
+  AssertEquals('sessioni: la base «manca» non è fra quelle di --db', Problem);
 end;
 
 procedure TConfigTests.SessionsSurviveSaveAndLoad;

@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
@@ -50,9 +50,10 @@ begin
 end;
 
 const
-  KnownOptions: array[0..21] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..22] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
-    'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status');
+    'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
+    'session-store');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -271,7 +272,8 @@ var
   Unsettled: Int;
   Root, Uploads, Views, ContextFile: string;
   Port, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
-  SessionFile: string;
+  SessionFile, SessionStore: string;
+  SessionBackend: TPspDbSessionBackend;
 begin
   try
     GArgs := PspCollectArgs();
@@ -287,7 +289,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--session-store=db:NOME] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -409,6 +411,32 @@ begin
   GHandler.Engine.Sessions.MaxSessions := MaxSessions;
   { le sessioni di prima del riavvio: un file rovinato non deve impedire l'avvio }
   SessionFile := Option('sessions', '');
+  { le sessioni in un deposito esterno: più programmi le vedono, un riavvio non le perde }
+  SessionStore := Option('session-store', '');
+  if SessionStore <> '' then
+  begin
+    if SessionFile <> '' then
+    begin
+      WriteLn(ProgramName + ': --session-store e --sessions non stanno insieme (le sessioni sono già nel deposito)');
+      Halt(2);
+    end;
+    if (Copy(SessionStore, 0, 3) <> 'db:') or not PspValidDbName(Copy(SessionStore, 3, Length(SessionStore) - 3)) then
+    begin
+      WriteLn(ProgramName + ': --session-store=db:NOME (una base di --db)');
+      Halt(2);
+    end;
+    try
+      SessionBackend := TPspDbSessionBackend.Create(GHandler.Engine.Databases, Copy(SessionStore, 3, Length(SessionStore) - 3));
+      SessionBackend.Prepare();
+      GHandler.Engine.Sessions.Backend := SessionBackend;
+    except
+      on E: Exception do
+      begin
+        WriteLn(ProgramName + ': --session-store: ' + PspDbText(E.Message));
+        Halt(1);
+      end;
+    end;
+  end;
   if SessionFile <> '' then
   begin
     if GetFileKind(SessionFile, True) = fkFile then

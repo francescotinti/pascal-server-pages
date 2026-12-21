@@ -80,9 +80,16 @@ verde, poi la successiva):
 - B4 **fatta**: nella bottega il token appena creato si mostra dopo un rimando (`Flash`, letto una volta
   dal profilo, con `no-store`): ricaricare la pagina non ne crea un altro. Da sapere: fino alla richiesta
   dopo il testo del token sta nella sessione di chi l'ha chiesto (con le sessioni su file, anche lì).
-- B6: altri depositi per le sessioni: la base di dati (`psp_sessions`) e Redis. L'utente vuole Redis
-  dentro `basedb`: proposta da confermare con lui all'inizio della tappa, un'unità a sé della libreria
-  (cliente chiave-valore), non un quarto driver di `TDbConnection`.
+- B6 **fatta la prima parte**: il deposito delle sessioni è sostituibile (`TPspSessionBackend`) e c'è
+  quello nella base di dati (`--session-store=db:NOME`, tabella `psp_sessions`; `doc/TECNICO.md`,
+  «Sessioni in un deposito esterno», coi limiti: vince l'ultimo che scrive, `CheckOnce` vale dentro un
+  programma, il token `PSPCSRF` è del processo). Non misurato: il costo sotto carico (una lettura a
+  richiesta; su SQLite ogni operazione apre la base). Da decidere: un segreto condiviso per `PSPCSRF` fra
+  più programmi. **Resta Redis**: deciso con l'utente il 2026-12-22 che **non** sta in `basedb`
+  (che resta solo SQL): un'unità a sé nel motore (`pspredis.pas`, cliente chiave-valore senza
+  dipendenze, estraibile più avanti in una libreria sua; nessun repository nuovo senza l'OK
+  dell'utente), e `--session-store=redis://HOST:PORTA` sopra `TPspSessionBackend`. Serve un server
+  Redis di prova sotto `~/.cache/psp` (da scaricare o scompattare: non c'è).
 - Poi: secondo fattore (TOTP), obbligatorio per gli amministratori e facoltativo per gli altri; OpenID
   Connect come cliente («entra con un fornitore esterno»; C1 nel motore, C2 nella bottega). **Da chiedere
   all'utente prima di C1**: chi entra così deve esistere già nella tabella degli utenti o nasce al primo

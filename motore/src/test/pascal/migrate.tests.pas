@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, Generics.Collections, IO.Files, basedb.target, basedb.connection, pspdb,
-  pspengine, migrationsdb.migrator, pspmigrate, pspauth;
+  pspengine, migrationsdb.migrator, pspmigrate, pspauth, pspsessiondb;
 
 type
   { Un passo compilato di prova: aggiunge una riga, oppure fallisce dopo averla aggiunta, oppure
@@ -382,6 +382,8 @@ end;
 { Le stesse cose contro un server: la tabella dei segni e quelle di prova si tolgono prima e dopo. }
 procedure TMigrateTests.OnServer(const Address: string);
 var
+  Registry: TPspDbRegistry;
+  Backend: TPspDbSessionBackend;
   Migrator: TPspMigrator;
   Connection: TDbConnection;
   Statement: TDbStatement;
@@ -467,6 +469,45 @@ begin
   Statement.Close();
   AssertEquals('42|4102444800', Message);
   Connection.Exec('drop table psp_once');
+  { e quella delle sessioni: un testo oltre i 64 KB torna intero }
+  Connection.Exec('drop table if exists psp_sessions');
+  Connection.Exec(PspSessionTableSql(Connection.Kind));
+  Statement := Connection.Prepare('insert into psp_sessions (id, data, expires_at) values (:id, :dati, :scade)');
+  Statement.BindText('id', DupeString('c', 32));
+  Statement.BindText('dati', DupeString('0123456789', 15000));
+  Statement.BindInteger('scade', 4102444800);
+  Statement.Execute();
+  Statement.Close();
+  Statement := Connection.Prepare('select data, expires_at from psp_sessions where id = :id');
+  Statement.BindText('id', DupeString('c', 32));
+  Message := '';
+  if Statement.Next() then
+    Message := IntToStr(Length(Statement.AsText(0))) + '|' + IntToStr(Statement.AsInteger(1));
+  Statement.Close();
+  AssertEquals('150000|4102444800', Message);
+  Connection.Exec('drop table psp_sessions');
+  Connection.Close();
+  { il deposito intero su quel server: nuova, riletta, riscritta uguale (MySQL: «nessuna riga
+    cambiata»), riscritta diversa, scaduta, tolta }
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('server', Address);
+  Backend := TPspDbSessionBackend.Create(Registry, 'server');
+  Backend.Prepare();
+  Backend.Remove(DupeString('d', 32));
+  Backend.Save(DupeString('d', 32), 'uno è', 2000);
+  AssertTrue('c''è', Backend.Load(DupeString('d', 32), 1000, Message));
+  AssertEquals('uno è', Message);
+  Backend.Save(DupeString('d', 32), 'uno è', 2000);
+  Backend.Save(DupeString('d', 32), 'due', 3000);
+  AssertTrue('c''è ancora', Backend.Load(DupeString('d', 32), 2500, Message));
+  AssertEquals('due', Message);
+  AssertFalse('scaduta', Backend.Load(DupeString('d', 32), 3000, Message));
+  Backend.Save(DupeString('e', 32), 'tre', 5000);
+  AssertEquals(1, Backend.Purge(3000));
+  Backend.Remove(DupeString('e', 32));
+  AssertFalse('tolta', Backend.Load(DupeString('e', 32), 1000, Message));
+  Connection := TDbConnection.Create('server', PspParseDbTarget('server', Address), 0, 2000);
+  Connection.Exec('drop table psp_sessions');
   Connection.Close();
   { il prossimo server riparte dai due file buoni }
   DeleteFile(FFolder + '/sql/3_rotta.sql');

@@ -798,6 +798,36 @@ passaggio() { # passaggio NOME: una sessione scritta, il server fermato e riavvi
     echo "FAIL sessioni su file: $1"; echo "  prima: $prima"; echo "  dopo:  $dopo"; ERRORI=$((ERRORI + 1))
   fi; }
 passaggio "il server le ritrova dopo il riavvio"
+# sessioni in una base di dati (session-store = db:NOME): due programmi sulla stessa base vedono la stessa
+# sessione, e dopo il riavvio c'è ancora
+PORTA_DUE="${PORTA_DUE:-8194}"
+printf '[psp]\nRoot = %s\nquiet = si\npublic-url = https://conf.example\nsession-store = db:prova\n\n[db]\nprova = %s\n' \
+  "$LAVORO/conf/www" "$LAVORO/conf/deposito.sqlite" > "$LAVORO/conf/deposito.ini"
+avvia_deposito() { "$PSPD" --config="$LAVORO/conf/deposito.ini" --port="$1" > "$LAVORO/conf/uscita-$1.txt" 2>&1 &
+  for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$1/t.psp" && break; sleep 0.2; done; }
+rm -f "$LAVORO/conf/deposito.sqlite" "$LAVORO/conf/barattolo"
+avvia_deposito "$PORTA"; UNO=$!
+avvia_deposito "$PORTA_DUE"; DUE=$!
+gettone="$(curl -s -c "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/s.psp?metti=Zo%C3%AB%20%3D%201" > /dev/null; curl -s -b "$LAVORO/conf/barattolo" -c "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/t.psp" | tr -d '\n')"
+prima="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/s.psp?t=$gettone")"
+altro="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA_DUE/s.psp?t=$gettone")"
+kill -TERM $UNO $DUE 2>/dev/null; wait $UNO $DUE 2>/dev/null
+avvia_deposito "$PORTA"; UNO=$!
+dopo="$(curl -s -b "$LAVORO/conf/barattolo" "http://127.0.0.1:$PORTA/s.psp?t=$gettone")"
+kill -TERM $UNO 2>/dev/null; wait $UNO 2>/dev/null
+if [ "$prima" = "$altro" ] && [ "$prima" = "$dopo" ] && echo "$dopo" | grep -q 'nome=Zoë = 1 conta=8 prezzo=25 si=vero vuoto=\[\] durata=30 pubblico=https://conf.example token=vale'; then
+  echo "ok   sessioni in una base di dati: due programmi vedono la stessa, e dopo il riavvio c'è ancora"
+else
+  echo "FAIL sessioni in una base di dati"; echo "  prima: $prima"; echo "  altro: $altro"; echo "  dopo:  $dopo"; cat "$LAVORO/conf/uscita-$PORTA.txt"; ERRORI=$((ERRORI + 1))
+fi
+rifiuto_deposito="$(timeout 5 "$PSPD" --root="$LAVORO/conf/www" --session-store=db:prova --sessions="$LAVORO/conf/x.dat" 2>&1 | head -1; timeout 5 "$PSPD" --root="$LAVORO/conf/www" --session-store=redis 2>&1 | head -1; timeout 5 "$PSPD" --root="$LAVORO/conf/www" --port="$PORTA" --quiet --session-store=db:manca 2>&1 | head -1)"
+if [ "$rifiuto_deposito" = "pspd: --session-store e --sessions non stanno insieme (le sessioni sono già nel deposito)
+pspd: --session-store=db:NOME (una base di --db)
+pspd: --session-store: sessioni: la base «manca» non è fra quelle di --db" ]; then
+  echo "ok   --session-store sbagliata: i tre rifiuti"
+else
+  echo "FAIL --session-store sbagliata"; echo "$rifiuto_deposito"; ERRORI=$((ERRORI + 1))
+fi
 # opzioni e file sbagliati: il messaggio (prima riga, tolto il nome del programma) e l'esito
 printf '[psp]\ndev = forse\n' > "$LAVORO/conf/rotto.ini"
 printf '[psp]\nconfig = altro.ini\n' > "$LAVORO/conf/annidato.ini"
