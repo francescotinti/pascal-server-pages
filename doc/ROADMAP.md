@@ -160,7 +160,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   dispatcher; 403 dalla classe degli errori; la sessione non vale sugli indirizzi API). ✅ A3: i token personali per
   le API (opachi, revocabili, con ambito e scadenza; `<protect … methods scope>`). ✅ A4: la bottega sopra il motore
   (`TAccesso`; token dal profilo; `/api/prodotti` con una regola al posto della chiave fissa; registro). Secondo piano (approvato il 2026-12-21): ✅ B1 le regole anche per pagine e file della radice; ✅ B2
-  ritorno all'indirizzo chiesto; ✅ B3 limite e pulizia dei token; ✅ B5 valori monouso nella base (⬜ il token dei moduli monouso); ⬜ B4 token mostrato dopo
+  ritorno all'indirizzo chiesto; ✅ B3 limite e pulizia dei token; ✅ B5 valori monouso nella base (⬜ il token dei moduli monouso); ✅ B4 token mostrato dopo
   un rimando; ⬜ B6 sessioni nella base di dati e in Redis; ⬜ secondo fattore (TOTP); ⬜ OpenID Connect come
   cliente; ⬜ la libreria `authdb`. Se servirà: «ricordami». Non si farà: emettere JWT.
 - ✅ **REST** (piano approvato il 2026-12-20, cinque tappe). ✅ R1: il corpo JSON di una richiesta

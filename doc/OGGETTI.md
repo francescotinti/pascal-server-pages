@@ -879,8 +879,8 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   le altre sessioni di quell'utente e fa cadere i suoi token. Chi la cambia dal profilo resta dentro
   (`KeepSession`).
 - **Token per l'API**, dal profilo (`/admin/profilo`): nome, che cosa può (`lettura`, oppure `lettura
-  scrittura` per chi può cambiare il catalogo), giorni di vita. Il testo si vede una volta, nella risposta
-  che lo crea; in tabella restano nome, ambiti, date e il pulsante per revocarlo. La tabella `psp_tokens`
+  scrittura` per chi può cambiare il catalogo), giorni di vita. Il testo si vede una volta, nella pagina
+  dopo la creazione (un rimando: ricaricarla non ne crea un altro); in tabella restano nome, ambiti, date e il pulsante per revocarlo. La tabella `psp_tokens`
   nasce da un passo compilato (`PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create())`
   in `bottega.pas`).
 - **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti, categorie e foto,

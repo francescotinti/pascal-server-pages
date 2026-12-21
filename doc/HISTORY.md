@@ -2,6 +2,14 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa B4: il token mostrato dopo un rimando
+
+Nella bottega il token appena creato era nella risposta del `POST`: ricaricare la pagina ne creava un
+altro. Ora il `POST` rimanda al profilo, che lo mostra una volta (`Flash`, con `Cache-Control: no-store`).
+Non sono serviti i valori monouso di B5: un messaggio che si legge una volta c'era già. Il prezzo, scritto
+nei documenti: fino alla richiesta dopo il testo sta nella sessione di chi l'ha chiesto. Verifiche: bottega
+214 (il token si legge dalla pagina dopo il rimando, e ricaricando non c'è più), `confronta.sh` uguale.
+
 ## 2026-12-21 — Autenticazione, tappa B5 (prima parte): i valori monouso
 
 Un valore che vale una volta sola e scade: ciò che la bottega faceva a mano per il collegamento di recupero.

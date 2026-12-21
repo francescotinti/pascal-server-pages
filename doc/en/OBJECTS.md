@@ -882,8 +882,8 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
   the other sessions of that user and makes their tokens fall. Whoever changes it from the profile stays in
   (`KeepSession`).
 - **Tokens for the API**, from the profile (`/admin/profilo`): name, what it may do (`lettura`, or `lettura
-  scrittura` for those who may change the catalogue), days of life. The text is shown once, in the response
-  that creates it; the table keeps name, scopes, dates and the button to revoke it. The `psp_tokens` table
+  scrittura` for those who may change the catalogue), days of life. The text is shown once, in the page
+  after the creation (a redirect: reloading it does not create another); the table keeps name, scopes, dates and the button to revoke it. The `psp_tokens` table
   comes from a compiled step (`PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create())`
   in `bottega.pas`).
 - **Roles**, a fixed list in `ModelBase` (`RuoloPuo`): `amministratore` everything, `catalogo` products, categories and photos,

@@ -76,7 +76,9 @@ verde, poi la successiva):
   decidere se toglierla con un file di migrazione). **Resta la seconda parte**: il token dei moduli che non
   si può rimandare (`Session.OnceToken` nelle pagine, e nei controller), per non ripetere un ordine con un
   doppio invio. Non provato: le istruzioni di `psp_once` su PostgreSQL e MySQL dal vivo (provata la tabella).
-- B4: il token mostrato dopo un rimando, non nella risposta del `POST` (usa B5).
+- B4 **fatta**: nella bottega il token appena creato si mostra dopo un rimando (`Flash`, letto una volta
+  dal profilo, con `no-store`): ricaricare la pagina non ne crea un altro. Da sapere: fino alla richiesta
+  dopo il testo del token sta nella sessione di chi l'ha chiesto (con le sessioni su file, anche lì).
 - B6: altri depositi per le sessioni: la base di dati (`psp_sessions`) e Redis. L'utente vuole Redis
   dentro `basedb`: proposta da confermare con lui all'inizio della tappa, un'unità a sé della libreria
   (cliente chiave-valore), non un quarto driver di `TDbConnection`.
@@ -107,8 +109,7 @@ i casi semplici.
   l'utente: l'area `/admin` resta sotto `TAdminGuard` (che ora chiede al motore chi è entrato) e non sotto
   una regola `<protect>`, perché senza utenti l'area risponde 404 e una regola rimanderebbe alla pagina
   d'ingresso; i ruoli per zona restano in `RuoloPuo`. Non provato: la bottega a mano in un browser dopo il
-  cambio; un token creato e poi la pagina ricaricata ne crea un altro (la risposta che lo mostra è quella
-  del `POST`). Se servirà: «ricordami», secondo fattore, OAuth/OpenID, JWT (`ROADMAP.md`).
+  cambio. Se servirà: «ricordami», secondo fattore, OAuth/OpenID, JWT (`ROADMAP.md`).
 
 **REST (R1–R5) e migrazioni (M1, M2) sono finiti**:
 

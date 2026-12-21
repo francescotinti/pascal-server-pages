@@ -298,12 +298,21 @@ begin
 end;
 
 procedure TAdminProfiloController.Vedi;
+var
+  Nuovo: string;
 begin
   TPspForm(Bean('Modulo')).SetValue('email', Chi().Email);
+  { il token appena creato: si legge una volta (dopo, il messaggio non c'è più) e non si conserva }
+  Nuovo := FlashValue('token-nuovo');
+  if Nuovo <> '' then
+  begin
+    TPspForm(Bean('Modulo')).SetValue('token-nuovo', Nuovo);
+    Header('Cache-Control', 'no-store');
+  end;
   MostraProfilo();
 end;
 
-{ Un token nuovo: il testo intero si vede una volta sola, in questa risposta; nella base resta la
+{ Un token nuovo: il testo intero si vede una volta sola, nella pagina dopo; nella base resta la
   sua impronta. «scrittura» solo a chi nell'area riservata può cambiare il catalogo (e la regola
   di context.xml lo riguarda a ogni richiesta: un ruolo tolto dopo vale subito). }
 procedure TAdminProfiloController.Emetti(const Nome, Ambito: string; Giorni: Int);
@@ -327,14 +336,16 @@ begin
     Modulo.Reject('nome', 'Il tuo ruolo non cambia il catalogo: il token può solo leggere.')
   else if Accesso.Tokens().Count >= PspMaxTokensPerUser then
     Modulo.Reject('nome', 'Hai già ' + IntToStr(PspMaxTokensPerUser) + ' token: prima revocane uno.');
-  if Modulo.Valid() then
+  if not Modulo.Valid() then
   begin
-    { il registro lo scrive TAccesso (TokenIssued): nome e ambiti, mai il testo del token }
-    Modulo.SetValue('token-nuovo', Accesso.IssueToken(Trim(Nome), Ambiti, Giorni));
-    Modulo.SetValue('nome', '');
-    Header('Cache-Control', 'no-store');
+    MostraProfilo();
+    Exit;
   end;
-  MostraProfilo();
+  { il registro lo scrive TAccesso (TokenIssued): nome e ambiti, mai il testo del token. Il testo
+    si mostra dopo un rimando (ricaricare la pagina non ne crea un altro): fino alla richiesta
+    dopo sta nella sessione di chi l'ha chiesto, poi non c'è più }
+  Flash('token-nuovo', Accesso.IssueToken(Trim(Nome), Ambiti, Giorni));
+  Redirect('/admin/profilo');
 end;
 
 procedure TAdminProfiloController.Revoca(const Id: string);
