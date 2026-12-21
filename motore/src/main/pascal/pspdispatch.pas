@@ -474,6 +474,11 @@ begin
         Refuse(Context, 401, 'Serve l''accesso.', AsJson)
       else
       begin
+        { dopo l'ingresso il sito può riportarlo dove voleva andare (TPspAuth.ReturnAddress) }
+        Method := Context.ServerVariable('QUERY_STRING');
+        if Method <> '' then
+          Method := '?' + Method;
+        Auth.RememberReturn(Path + Method);
         Context.Redirect(Rule.Login, False);
         Context.EndNow();
       end;

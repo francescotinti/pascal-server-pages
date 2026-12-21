@@ -665,7 +665,7 @@ end;
 
 function TCtlAccesso_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra chi esci tieni prepara gettone gettoni revoca scade ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra chi esci tieni ricorda torna prepara gettone gettoni revoca scade ') >= 0);
 end;
 
 procedure TCtlAccesso_Actions.Call(Controller: TPspController; const Action: string);
@@ -682,6 +682,10 @@ begin
       Target.Esci();
     'tieni':
       Target.Tieni();
+    'ricorda':
+      Target.Ricorda(PspActionText(Controller, 'Dove'));
+    'torna':
+      Target.Torna();
     'prepara':
       Target.Prepara();
     'gettone':

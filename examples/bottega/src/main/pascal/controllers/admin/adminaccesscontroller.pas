@@ -29,7 +29,7 @@ type
 implementation
 
 uses
-  SysUtils, pspform, pspauth, modelbase, utentemodel;
+  SysUtils, pspform, pspauth, adminguard, modelbase, utentemodel;
 
 procedure TAdminEntraController.Get;
 var
@@ -48,6 +48,7 @@ end;
 procedure TAdminEntraController.Post;
 var
   Modulo: TPspForm;
+  Casa, Dove: string;
 begin
   Modulo := TPspForm(Bean('Modulo'));
   Modulo.Bind(['nome']);
@@ -66,7 +67,15 @@ begin
         Mostra('Accesso', 'admin/entra');
       end;
     plEntered:
-      Redirect(CasaDelRuolo(Accesso.CurrentUser().Roles));
+      begin
+        { dove voleva andare prima di entrare, se è nell'area e il suo ruolo lo ammette;
+          altrimenti la pagina del suo ruolo }
+        Casa := CasaDelRuolo(Accesso.CurrentUser().Roles);
+        Dove := Accesso.ReturnAddress(Casa);
+        if (Copy(Dove, 0, 7) <> '/admin/') or not RuoloPuo(Accesso.CurrentUser().Roles, ZonaDi(Dove)) then
+          Dove := Casa;
+        Redirect(Dove);
+      end;
   end;
 end;
 

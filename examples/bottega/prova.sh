@@ -151,7 +151,7 @@ nuovotoken admin/entra
 ok "accesso: parola sbagliata rifiutata" '[ "$(invia admin/entra nome=prova parola=sbagliata)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
 ok "accesso: nome sbagliato rifiutato allo stesso modo" '[ "$(invia admin/entra nome=altro parola=parola-solo-per-la-prova)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
 PRIMA_S="$(grep PSPSESSIONID "$J" | awk "{print \$7}")"
-ok "accesso: giusto, si va agli ordini" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
+ok "accesso: giusto, e si torna all ultimo indirizzo chiesto prima di entrare (una volta sola: poi alla pagina del ruolo)" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/prodotti/2" ] && [ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
 ok "accesso: l identificativo di sessione è stato rinnovato" '[ -n "$PRIMA_S" ] && [ "$(grep PSPSESSIONID "$J" | awk "{print \$7}")" != "$PRIMA_S" ]'
 nuovotoken admin/ordini
 O="$(pagina admin/ordini)"

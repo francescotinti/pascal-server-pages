@@ -720,6 +720,7 @@ Chi lo riceve in una proprietà `published` (un controller, un intercettore) ha:
 | `CurrentUser` | chi è entrato (`TPspUser`: `Id`, `Name`, `Roles`, `Version`); mai `nil`: se non è entrato nessuno `Id` è `''` |
 | `Authenticated`, `HasRole('catalogo')` | c'è qualcuno; ha quel ruolo (maiuscole e minuscole non contano) |
 | `Logout` | esce: la sessione resta, con un identificativo nuovo |
+| `ReturnAddress(Altrimenti)` | dopo l'ingresso: l'indirizzo che voleva chi è stato rimandato alla pagina d'accesso, una volta sola; `Altrimenti` se non c'è. Lo ricorda da sé la regola `<protect>` che rimanda; una guardia del sito lo fa con `RememberReturn(Indirizzo)`. Solo richieste `GET` e solo indirizzi del sito: mai uno esterno |
 | `KeepSession(Versione)` | chi è dentro ha appena cambiato la sua parola (la versione è cresciuta): questa sessione resta, con un identificativo nuovo; le altre e i token cadono. Va chiamata dopo aver riconosciuto chi è dentro |
 | `ClearAttempts(Nome)` | azzera il conto dei tentativi per un nome (dopo un recupero della parola riuscito) |
 | `SignIn(Utente)` | fa entrare senza chiedere la parola: dopo che l'ha appena scelta (registrazione, collegamento di recupero) |

@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa B2: tornare dove si voleva andare
+
+Chi chiede un indirizzo protetto senza essere entrato viene rimandato alla pagina d'accesso; dopo l'ingresso
+ora può tornare lì.
+
+- `TPspAuth.RememberReturn(Indirizzo)` lo mette in sessione, `ReturnAddress(Altrimenti)` lo restituisce una
+  volta sola. La regola `<protect>` che rimanda lo ricorda da sé (percorso e ciò che segue il «?»).
+- **Mai fuori dal sito** (un «open redirect» servirebbe a chi manda collegamenti ingannevoli): si accetta
+  solo un indirizzo che comincia con una «/» sola, senza «\», senza spazi né caratteri di controllo, al più
+  2000 caratteri; e solo per richieste `GET` (un modulo inviato non si ripete).
+- **Bottega**: la guardia lo ricorda, il controller d'ingresso ci torna solo se l'indirizzo è nell'area e il
+  ruolo lo ammette (altrimenti chi ha «ordini» finirebbe sul 403 dei prodotti). `ZonaDi` ora toglie ciò che
+  segue il «?».
+- Verifiche: 221 test; bottega 213; in `tests/attese` una riga sola cambiata (dopo l'ingresso si va al
+  profilo, chiesto prima, invece che agli ordini).
+
 ## 2026-12-21 — Autenticazione, tappa B1: le regole anche per pagine e file della radice
 
 Una regola `<protect>` copriva solo i controller: un file vero della radice ha la precedenza e usciva a

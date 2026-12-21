@@ -34,6 +34,7 @@ uses
 const
   { i valori di sessione che dicono chi è entrato, e con quale versione dell'utente }
   PspAuthSessionId = 'psp.auth.id';
+  PspAuthSessionReturn = 'psp.auth.return';
   PspAuthSessionVersion = 'psp.auth.version';
 
   { I token personali per le API: «psp_», sedici cifre che lo nominano (si vedono negli elenchi e
@@ -135,6 +136,13 @@ type
       collegamento di recupero). }
     procedure SignIn(Account: TPspUser);
     procedure Logout;
+    { Tornare dove si voleva andare. RememberReturn ricorda in sessione l'indirizzo chiesto da chi
+      non è entrato (lo fa da sé una regola <protect> che rimanda alla pagina d'accesso; una
+      guardia del sito può farlo allo stesso modo). ReturnAddress, dopo l'ingresso, lo restituisce
+      una volta sola; Fallback se non c'è. Si ricordano solo richieste GET e solo indirizzi del
+      sito (una «/» sola in testa, niente «\», al più 2000 caratteri): mai un indirizzo esterno. }
+    procedure RememberReturn(const Address: string);
+    function ReturnAddress(const Fallback: string): string;
     { Chi è dentro ha appena cambiato la sua parola, e la versione dell'utente è cresciuta: questa
       sessione resta sua (con un identificativo nuovo), le altre e i suoi token cadono. Chi è
       dentro va riconosciuto prima del cambio (Authenticated, CurrentUser): dopo, la sessione porta
@@ -380,6 +388,39 @@ begin
   FCurrent := Account;
   FResolved := True;
   Entered(Account);
+end;
+
+{ Un indirizzo di questo sito, che si può dare a un rimando senza portare altrove. }
+function SafeReturn(const Address: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := (Address <> '') and (Length(Address) <= 2000) and (Address[0] = 47) and (Copy(Address, 0, 2) <> '//')
+    and (Pos('\', Address) < 0);
+  if Result then
+    for Index := 0 to Length(Address) - 1 do
+      if (Address[Index] <= 32) or (Address[Index] = 127) then
+        Exit(False);
+end;
+
+procedure TPspAuth.RememberReturn(const Address: string);
+begin
+  if FStateless or (ServerVariable('REQUEST_METHOD') <> 'GET') or not SafeReturn(Address) then
+    Exit;
+  SetSession(PspAuthSessionReturn, PspText(Address));
+end;
+
+function TPspAuth.ReturnAddress(const Fallback: string): string;
+begin
+  Result := '';
+  if not FStateless then
+  begin
+    Result := SessionText(PspAuthSessionReturn);
+    if Result <> '' then
+      SetSession(PspAuthSessionReturn, PspText(''));
+  end;
+  if not SafeReturn(Result) then
+    Result := Fallback;
 end;
 
 procedure TPspAuth.Logout;

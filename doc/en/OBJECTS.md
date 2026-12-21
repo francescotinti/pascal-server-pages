@@ -721,6 +721,7 @@ Whoever receives it in a `published` property (a controller, an interceptor) has
 | `CurrentUser` | who is logged in (`TPspUser`: `Id`, `Name`, `Roles`, `Version`); never `nil`: if nobody is logged in `Id` is `''` |
 | `Authenticated`, `HasRole('catalogo')` | somebody is there; has that role (case does not matter) |
 | `Logout` | logs out: the session stays, with a new identifier |
+| `ReturnAddress(Otherwise)` | after the login: the address wanted by whoever was sent to the login page, once only; `Otherwise` if there is none. The `<protect>` rule that redirects remembers it by itself; a guard of the site does it with `RememberReturn(Address)`. Only `GET` requests and only addresses of the site: never an external one |
 | `KeepSession(Version)` | whoever is logged in has just changed their password (the version has grown): this session stays, with a new identifier; the others and the tokens fall. Call it after recognising who is logged in |
 | `ClearAttempts(Name)` | resets the count of attempts for a name (after a successful password recovery) |
 | `SignIn(User)` | logs in without asking for the password: right after it has been chosen (registration, recovery link) |

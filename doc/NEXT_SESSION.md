@@ -63,7 +63,9 @@ verde, poi la successiva):
   nel dispatcher, `GateAllows` in `pspserver`); il rifiuto all'avvio per una cartella col nome di una regola
   non c'è più. Non provato: una regola con ruolo su un file dal vivo (solo nei test); il costo sotto carico
   di un file protetto (apre la sessione a ogni richiesta).
-- B2: tornare all'indirizzo chiesto dopo l'accesso (solo `GET`, solo indirizzi interni).
+- B2 **fatta**: tornare all'indirizzo chiesto dopo l'accesso (`RememberReturn`, `ReturnAddress`; solo
+  `GET`, solo indirizzi interni). Nella bottega: solo se è nell'area e il ruolo lo ammette. Da sapere:
+  ricordare l'indirizzo apre una sessione anche a chi non è entrato.
 - B3: limite ai tentativi con token sbagliati (per indirizzo, 429); pulizia dei token scaduti o revocati
   (`PurgeTokens`, chiamata all'emissione).
 - B5 (prima di B4): valori monouso con scadenza (`IssueOnce`, `ConsumeOnce`): token dei moduli che non si

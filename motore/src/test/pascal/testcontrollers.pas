@@ -294,6 +294,9 @@ type
     procedure Esci;
     { la parola cambia da dentro: la versione cresce e la sessione resta }
     procedure Tieni;
+    { dove voleva andare chi non era entrato }
+    procedure Ricorda(const Dove: string);
+    procedure Torna;
     { i token: la tabella, uno nuovo, l'elenco, la revoca, e uno fatto scadere a mano }
     procedure Prepara;
     procedure Gettone(const Nome, Ambito: string; Giorni: Int);
@@ -333,6 +336,8 @@ const
     + '  <action method="GET" path="/accesso/chi" class="TCtlAccesso" action="Chi"/>' + #10
     + '  <action method="GET" path="/accesso/esci" class="TCtlAccesso" action="Esci"/>' + #10
     + '  <action method="GET" path="/accesso/tieni" class="TCtlAccesso" action="Tieni"/>' + #10
+    + '  <action method="GET" path="/accesso/ricorda" class="TCtlAccesso" action="Ricorda"/>' + #10
+    + '  <action method="GET" path="/accesso/torna" class="TCtlAccesso" action="Torna"/>' + #10
     + '  <!-- sotto /riservata serve essere entrati; due zone vogliono un ruolo; una resta aperta -->' + #10
     + '  <protect path="/riservata" login="/accesso/chi" except="/riservata/aperta"/>' + #10
     + '  <protect path="/riservata/capi/" role="capo, Amministratore"/>' + #10
@@ -1245,6 +1250,17 @@ begin
       Text := Text + '|scrittura';
   end;
   Write(Text);
+end;
+
+procedure TCtlAccesso.Ricorda(const Dove: string);
+begin
+  Accesso.RememberReturn(Dove);
+  Write('ricordato');
+end;
+
+procedure TCtlAccesso.Torna;
+begin
+  Write(Accesso.ReturnAddress('/casa'));
 end;
 
 procedure TCtlAccesso.Tieni;

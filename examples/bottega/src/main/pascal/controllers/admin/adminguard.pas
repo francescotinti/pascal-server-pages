@@ -25,15 +25,19 @@ type
     property Accesso: TAccesso read FAccesso write FAccesso;
   end;
 
+{ La zona dell'area riservata di un indirizzo: '/admin/ordini/BT0001?p=2' → 'ordini'. }
+function ZonaDi(const Percorso: string): string;
+
 implementation
 
 uses
   SysUtils, pspscript, pspdao, adminconfig, modelbase, utentemodel;
 
-{ '/admin/ordini/BT0001' → 'ordini' }
 function ZonaDi(const Percorso: string): string;
 begin
   Result := Copy(Percorso, Length('/admin/'), Length(Percorso));
+  if Pos('?', Result) >= 0 then
+    Result := Copy(Result, 0, Pos('?', Result));
   if Pos('/', Result) >= 0 then
     Result := Copy(Result, 0, Pos('/', Result));
 end;
@@ -93,7 +97,14 @@ begin
     { accesso e recupero della parola sono per chi non è entrato }
     Result := (Percorso = '/admin/entra') or (Percorso = '/admin/recupera') or (Copy(Percorso, 0, 17) = '/admin/reimposta/');
     if not Result then
+    begin
+      { dopo l'ingresso torna dove voleva andare (TAdminEntraController) }
+      if ServerVariable('QUERY_STRING') <> '' then
+        Accesso.RememberReturn(Percorso + '?' + ServerVariable('QUERY_STRING'))
+      else
+        Accesso.RememberReturn(Percorso);
       Redirect('/admin/entra');
+    end;
   end;
 end;
 

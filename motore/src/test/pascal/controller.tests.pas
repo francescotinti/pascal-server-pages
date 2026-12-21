@@ -969,8 +969,24 @@ begin
   Central(FEngine.Dispatcher.GateEntry('/riservata%2Fnota.txt', '/riservata/nota.txt', 'GET'), 'GET', '/riservata%2Fnota.txt', '');
   AssertEquals(302, FResponse.StatusCode);
   AssertTrue('nemmeno scrivendolo in un altro modo', not FResponse.GatePassed);
-  { entrata: ada è amministratore e catalogo }
+  { dove voleva andare: la regola lo ricorda, e lo si riprende una volta sola }
+  AssertEquals('', Get('/riservata/casa', 'pagina=2'));
+  AssertEquals(302, FResponse.StatusCode);
+  AssertEquals('/riservata/casa?pagina=2', Get('/accesso/torna', ''));
+  AssertEquals('/casa', Get('/accesso/torna', ''));
+  { mai un indirizzo che porta fuori dal sito }
+  Get('/accesso/ricorda', 'dove=/dentro/al/sito');
+  AssertEquals('/dentro/al/sito', Get('/accesso/torna', ''));
+  Get('/accesso/ricorda', 'dove=//altrove.example/x');
+  AssertEquals('/casa', Get('/accesso/torna', ''));
+  Get('/accesso/ricorda', 'dove=https://altrove.example/x');
+  AssertEquals('/casa', Get('/accesso/torna', ''));
+  Get('/accesso/ricorda', 'dove=/%5Caltrove.example');
+  AssertEquals('/casa', Get('/accesso/torna', ''));
+  { entrata: ada è amministratore e catalogo; ciò che voleva resta dopo l'ingresso }
+  Get('/riservata/capi', '');
   AssertEquals('entrato ada', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('/riservata/capi', Get('/accesso/torna', ''));
   AssertEquals('tutto: GET casa', Get('/riservata/casa', ''));
   AssertEquals('tutto: GET capi', Get('/riservata/capi', ''));
   AssertEquals('qui non c''è nulla: GET', Missing('GET', '/riservata/non/esiste', ''));

@@ -3957,7 +3957,7 @@ content-type: text/html; charset=utf-8
 
 --- /admin/entra [6 opzioni] stato: 302
 content-type: text/html; charset=utf-8
-location: /admin/ordini
+location: /admin/profilo
 set-cookie: pspsessionid=…; path=/; httponly; samesite=lax
 
 --- /admin/entra  stato: 302
