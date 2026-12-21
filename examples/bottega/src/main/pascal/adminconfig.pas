@@ -18,9 +18,6 @@ function AdminName: string;
 function AdminHash: string;
 { Vero una volta sola per processo, se l'ambiente chiede il ripristino: chi lo riceve lo esegue. }
 function AdminResetDue: Boolean;
-{ Un'impronta che non corrisponde a nessuna parola nota: l'accesso la controlla quando il nome
-  non esiste, così la risposta impiega lo stesso tempo e non dice se il nome c'è. }
-function ImprontaFinta: string;
 { Le foto col nome vecchio si cercano una volta per avvio: vero per una sola fra più richieste
   insieme, finché la ricerca è da fare. Chi non riesce a finirla la rimette. }
 function PrendiRicercaFotoVecchie: Boolean;
@@ -32,7 +29,7 @@ uses
   SysUtils, psppassword, psplock;
 
 var
-  StoredName, StoredHash, DummyHash: string;
+  StoredName, StoredHash: string;
   { vero finché il ripristino chiesto dall'ambiente è da fare; lo protegge ResetLock }
   ResetPending: Boolean = False;
   ResetLock: TPspLock;
@@ -43,7 +40,6 @@ procedure LoadAdminFromEnvironment;
 var
   Password: string;
 begin
-  DummyHash := PspPasswordHash('nessuno-' + PspRandomToken());
   ResetLock := TPspLock.Create();
   StoredName := LowerCase(Trim(GetEnvironmentVariable('BOTTEGA_ADMIN')));
   Password := GetEnvironmentVariable('BOTTEGA_ADMIN_PASSWORD');
@@ -99,11 +95,6 @@ end;
 function AdminHash: string;
 begin
   Result := StoredHash;
-end;
-
-function ImprontaFinta: string;
-begin
-  Result := DummyHash;
 end;
 
 end.

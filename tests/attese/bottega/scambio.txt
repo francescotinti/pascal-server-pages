@@ -8976,6 +8976,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -9710,6 +9721,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -9798,6 +9820,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -9886,6 +9919,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -9974,6 +10018,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -10062,6 +10117,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -10150,6 +10216,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -10238,6 +10315,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -10471,6 +10559,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -10615,6 +10714,8 @@ content-type: text/html; charset=utf-8
 
       <option value="recupero">recupero</option>
 
+      <option value="token">token</option>
+
     </select></label>
   <button>Mostra</button>
 </form>
@@ -10700,6 +10801,8 @@ content-type: text/html; charset=utf-8
       <option value="utente">utente</option>
 
       <option value="recupero">recupero</option>
+
+      <option value="token">token</option>
 
     </select></label>
   <button>Mostra</button>
@@ -10787,6 +10890,8 @@ content-type: text/html; charset=utf-8
 
       <option value="recupero">recupero</option>
 
+      <option value="token">token</option>
+
     </select></label>
   <button>Mostra</button>
 </form>
@@ -10872,6 +10977,8 @@ content-type: text/html; charset=utf-8
       <option value="utente">utente</option>
 
       <option value="recupero">recupero</option>
+
+      <option value="token">token</option>
 
     </select></label>
   <button>Mostra</button>
@@ -10959,6 +11066,8 @@ content-type: text/html; charset=utf-8
 
       <option value="recupero">recupero</option>
 
+      <option value="token">token</option>
+
     </select></label>
   <button>Mostra</button>
 </form>
@@ -11045,6 +11154,8 @@ content-type: text/html; charset=utf-8
 
       <option value="recupero">recupero</option>
 
+      <option value="token">token</option>
+
     </select></label>
   <button>Mostra</button>
 </form>
@@ -11130,6 +11241,8 @@ content-type: text/html; charset=utf-8
       <option value="utente" selected>utente</option>
 
       <option value="recupero">recupero</option>
+
+      <option value="token">token</option>
 
     </select></label>
   <button>Mostra</button>
@@ -11747,6 +11860,17 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>

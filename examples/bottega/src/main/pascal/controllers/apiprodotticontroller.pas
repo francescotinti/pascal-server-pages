@@ -8,16 +8,17 @@
       PUT    /api/prodotti/7            lo riscrive
       DELETE /api/prodotti/7            lo toglie dalla vendita (204): gli ordini fatti lo nominano
 
-  Leggere è libero; scrivere vuole la chiave, che il programma prende dall'ambiente
-  (BOTTEGA_API_KEY, almeno 16 caratteri) e chi chiama manda in «Authorization: Bearer …»:
-  lo controlla TApiGuard, l'intercettore di questi indirizzi. Senza la chiave nell'ambiente le
-  scritture sono spente. }
+  Leggere è libero; scrivere vuole un token personale, che un utente dell'area riservata crea dal
+  suo profilo (/admin/profilo) e chi chiama manda in «Authorization: Bearer psp_…». Chi è, lo dice
+  il motore (TAccesso, cioè TPspAuth); che per scrivere servano l'ambito «scrittura» e un ruolo
+  che cambia il catalogo lo dice una riga di context.xml (<protect>), non questo file. Ogni
+  scrittura va nel registro dell'area riservata, col nome dell'utente e l'identificativo del token. }
 unit apiprodotticontroller;
 
 interface
 
 uses
-  SysUtils, pspbean, prodottodao, categoriadao;
+  SysUtils, pspbean, prodottodao, categoriadao, registrodao, accessoadmin;
 
 type
   { Ciò che chi chiama decide di un prodotto, e nient'altro: non il numero, non i venduti. }
@@ -43,15 +44,21 @@ type
   private
     FProdotti: TProdottoDao;
     FCategorie: TCategoriaDao;
+    FRegistro: TRegistroDao;
+    FAccesso: TAccesso;
     { Vero se i dati vanno bene; altrimenti ha già risposto 422 col motivo. }
     function Validi(Dati: TProdottoDati): Boolean;
-    { Vero se la richiesta porta la chiave: vede anche i prodotti fuori vendita. }
-    function HaLaChiave: Boolean;
+    { Vero se la richiesta porta un token valido: vede anche i prodotti fuori vendita. }
+    function Riconosciuto: Boolean;
+    { Una riga nel registro, a nome di chi ha il token. }
+    procedure Registra(const Azione, Oggetto, Dettaglio: string);
     procedure Manca(Id: Int);
   published
     { li riceve dal file del sito, per tipo }
     property Prodotti: TProdottoDao read FProdotti write FProdotti;
     property Categorie: TCategoriaDao read FCategorie write FCategorie;
+    property Registro: TRegistroDao read FRegistro write FRegistro;
+    property Accesso: TAccesso read FAccesso write FAccesso;
     procedure Elenco(Pagina: Int);
     procedure Scheda(Id: Int);
     procedure Crea(Dati: TProdottoDati);
@@ -59,52 +66,29 @@ type
     procedure Togli(Id: Int);
   end;
 
-  { Attorno a /api/prodotti: chi scrive porta la chiave. }
-  TApiGuard = class(TPspInterceptor)
-  public
-    function Before(Controller: TPspController): Boolean; override;
-  end;
-
-{ La chiave delle scritture, dall'ambiente; '' se manca o è troppo corta (allora sono spente). }
-function ChiaveApi: string;
-
 implementation
 
 uses
-  psputil, pspjson, prodottomodel, categoriamodel, elencomodel;
+  psputil, pspjson, pspauth, prodottomodel, categoriamodel, elencomodel;
 
 const
   PER_PAGINA = 20;
-  CHIAVE_MINIMA = 16;
 
-function ChiaveApi: string;
+function TApiProdottiController.Riconosciuto: Boolean;
 begin
-  Result := GetEnvironmentVariable('BOTTEGA_API_KEY');
-  if Length(Result) < CHIAVE_MINIMA then
-    Result := '';
+  Result := Accesso.Authenticated();
 end;
 
-function TApiGuard.Before(Controller: TPspController): Boolean;
+procedure TApiProdottiController.Registra(const Azione, Oggetto, Dettaglio: string);
 var
-  Metodo: string;
+  Chi: TPspUser;
+  Testo: string;
 begin
-  Metodo := ServerVariable('REQUEST_METHOD');
-  if (Metodo = 'GET') or (Metodo = 'HEAD') then
-    Exit(True);
-  if ChiaveApi() = '' then
-  begin
-    Fail(503, 'Le scritture sono spente: il programma è partito senza BOTTEGA_API_KEY (almeno '
-      + IntToStr(CHIAVE_MINIMA) + ' caratteri).');
-    Exit(False);
-  end;
-  Result := SecretMatches(BearerToken(), ChiaveApi());
-  if not Result then
-    Unauthorized('Per scrivere serve la chiave: Authorization: Bearer …');
-end;
-
-function TApiProdottiController.HaLaChiave: Boolean;
-begin
-  Result := SecretMatches(BearerToken(), ChiaveApi());
+  Chi := Accesso.CurrentUser();
+  Testo := 'dall’API, token ' + Accesso.TokenId();
+  if Dettaglio <> '' then
+    Testo := Dettaglio + ', ' + Testo;
+  Registro.Scrivi(StrToIntDef(Chi.Id, 0), Chi.Name, Azione, Oggetto, Testo, ServerVariable('REMOTE_ADDR'));
 end;
 
 procedure TApiProdottiController.Manca(Id: Int);
@@ -169,7 +153,7 @@ begin
   Numero := Pagina;
   if Numero < 1 then
     Numero := 1;
-  Tutti := HaLaChiave();
+  Tutti := Riconosciuto();
   Trovati := TElenco.Create();
   Prodotti.Listino('nome', False, (Numero - 1) * PER_PAGINA, PER_PAGINA, Trovati, Tutti);
   Lista := TPspJsonArray.Create();
@@ -183,8 +167,8 @@ var
   Trovato: TProdotto;
 begin
   Trovato := Prodotti.PerAmministrazione(Id);
-  { un prodotto fuori vendita lo vede solo chi ha la chiave }
-  if (Trovato = nil) or (not Trovato.InVendita and not HaLaChiave()) then
+  { un prodotto fuori vendita lo vede solo chi porta un token }
+  if (Trovato = nil) or (not Trovato.InVendita and not Riconosciuto()) then
     Manca(Id)
   else
     Json(PspJsonOf(Trovato));
@@ -202,6 +186,7 @@ begin
   if Dati.InVendita then
     Prodotti.Aggiorna(Id, Dati.Nome, Dati.Descrizione, Dati.Colore, Dati.CategoriaId, Dati.Prezzo, Dati.Giacenza,
       Dati.PesoG, True);
+  Registra('prodotto.creato', Dati.Nome, 'numero ' + IntToStr(Id));
   Created('/api/prodotti/' + IntToStr(Id));
   Json(PspJsonOf(Prodotti.PerAmministrazione(Id)));
 end;
@@ -217,6 +202,7 @@ begin
     Exit;
   Prodotti.Aggiorna(Id, Dati.Nome, Dati.Descrizione, Dati.Colore, Dati.CategoriaId, Dati.Prezzo, Dati.Giacenza,
     Dati.PesoG, Dati.InVendita);
+  Registra('prodotto.modificato', Dati.Nome, 'numero ' + IntToStr(Id));
   Json(PspJsonOf(Prodotti.PerAmministrazione(Id)));
 end;
 
@@ -232,6 +218,7 @@ begin
   end;
   Prodotti.Aggiorna(Trovato.Id, Trovato.Nome, Trovato.Descrizione, Trovato.Colore, Trovato.CategoriaId, Trovato.Prezzo,
     Trovato.Giacenza, Trovato.PesoG, False);
+  Registra('prodotto.fuori-vendita', Trovato.Nome, 'numero ' + IntToStr(Id));
   NoContent();
 end;
 

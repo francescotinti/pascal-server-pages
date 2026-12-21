@@ -42,12 +42,22 @@
   <bean id="utenti" class="TUtenteDao"/>
   <bean id="recuperi" class="TRecuperoDao"/>
 
+  <!-- ===== Chi è entrato =====
+       TAccesso deriva da TPspAuth, del motore: dice dove stanno gli utenti e scrive il registro; il
+       resto (limite ai tentativi, sessione, token personali per l'API) è del motore. Uno per
+       richiesta, consegnato a chi ha una proprietà Accesso. -->
+  <bean id="accesso" class="TAccesso">
+    <property name="Utenti" ref="utenti"/>
+    <property name="Registro" ref="registro"/>
+  </bean>
+
   <!-- ===== Chi li riceve ===== -->
   <!-- I controller li ricevono da soli, per tipo (default-autowire). Qui lo stesso scritto a mano,
        per la guardia dell'area riservata: proprietà per proprietà, con l'id dell'oggetto. -->
   <bean class="TAdminGuard" autowire="no">
     <property name="Utenti" ref="utenti"/>
     <property name="Registro" ref="registro"/>
+    <property name="Accesso" ref="accesso"/>
   </bean>
 
   <!-- ===== Attorno ai controller ===== -->
@@ -58,8 +68,11 @@
   <!-- solo sotto /admin: chi non è entrato va alla pagina d'accesso; il ruolo lo guarda poi
        TAdminController, da cui derivano i controller di quell'area -->
   <interceptor path="/admin" class="TAdminGuard"/>
-  <!-- solo attorno all'API dei prodotti: chi scrive porta la chiave (Authorization: Bearer …) -->
-  <interceptor path="/api/prodotti" class="TApiGuard"/>
+  <!-- l'API dei prodotti: leggere è libero; per scrivere serve un token personale (Authorization:
+       Bearer psp_…, creato da /admin/profilo) con l'ambito «scrittura», di un utente il cui ruolo
+       cambia il catalogo. Lo applica il motore prima del controller: 401 senza token, 403 se
+       mancano l'ambito o il ruolo. La sessione del browser qui non vale (api="true"). -->
+  <protect path="/api/prodotti" methods="POST, PUT, DELETE" role="amministratore, catalogo" scope="scrittura"/>
   <!-- chi può leggerla da un browser di un altro sito: chiunque, e solo leggere -->
   <cors path="/api/prodotti" origin="*" methods="GET" headers="Content-Type"/>
 
@@ -74,8 +87,8 @@
   <controller path="/carrello" class="TCarrelloController"/>
   <controller path="/api/carrello" class="TCarrelloApiController"/>
   <!-- il catalogo come API REST: api="true" toglie il token dei moduli (non c'è un browser con la
-       sua sessione), rifiuta i corpi da modulo e dà gli errori in JSON; chi chiama lo controlla
-       TApiGuard, qui sopra -->
+       sua sessione), rifiuta i corpi da modulo e dà gli errori in JSON; chi può scrivere lo dice
+       la regola <protect> qui sopra -->
   <action method="GET" path="/api/prodotti" class="TApiProdottiController" action="Elenco" api="true"/>
   <action method="POST" path="/api/prodotti" class="TApiProdottiController" action="Crea" api="true"/>
   <action method="GET" path="/api/prodotti/{id}" class="TApiProdottiController" action="Scheda" api="true"/>
@@ -116,6 +129,8 @@
   <action method="POST" path="/admin/utenti/{id}" class="TAdminUtentiController" action="Modifica"/>
   <action method="GET" path="/admin/profilo" class="TAdminProfiloController" action="Vedi"/>
   <action method="POST" path="/admin/profilo" class="TAdminProfiloController" action="Cambia"/>
+  <action method="POST" path="/admin/profilo/token" class="TAdminProfiloController" action="Emetti"/>
+  <action method="POST" path="/admin/profilo/token/revoca" class="TAdminProfiloController" action="Revoca"/>
 
   <action method="GET" path="/{cat}/{slug}" class="TProdottoController" action="PerIndirizzo"/>
 

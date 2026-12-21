@@ -7,12 +7,13 @@ unit admincontroller;
 interface
 
 uses
-  basecontroller, utentemodel, utentedao;
+  basecontroller, utentemodel, utentedao, accessoadmin;
 
 type
   TAdminController = class(TBottegaController)
   private
     FUtenti: TUtenteDao;
+    FAccesso: TAccesso;
   protected
     { chi è entrato }
     function Chi: TUtente;
@@ -20,6 +21,8 @@ type
     procedure Handle; override;
   published
     property Utenti: TUtenteDao read FUtenti write FUtenti;
+    { chi è entrato, per il motore: la sessione, i token per l'API }
+    property Accesso: TAccesso read FAccesso write FAccesso;
   end;
 
 implementation

@@ -1,30 +1,28 @@
 { La guardia dell'area /admin: gira prima di ogni controller che sta lì sotto. Senza utenti (e
   senza il primo amministratore nell'ambiente) l'area non esiste; senza accesso si va alla
-  pagina d'ingresso. L'utente si rilegge dalla base a ogni richiesta: chi viene disattivato o
-  cambia ruolo lo sente subito, non alla scadenza della sessione. }
+  pagina d'ingresso. Chi è entrato lo dice TAccesso (il motore rilegge l'utente a ogni richiesta:
+  chi viene disattivato o cambia parola è fuori subito). Resta qui ciò che una regola <protect>
+  non sa dire: il primo amministratore dall'ambiente, e l'area che senza utenti non esiste. }
 unit adminguard;
 
 interface
 
 uses
-  pspbean, utentedao, registrodao;
-
-const
-  { il valore di sessione che dice chi è entrato: l'id dell'utente }
-  SESSIONE_ADMIN = 'admin';
-  { la versione dell'utente al momento dell'accesso: se la parola cambia, la sessione non vale più }
-  SESSIONE_VERSIONE = 'admin-versione';
+  pspbean, utentedao, registrodao, accessoadmin;
 
 type
   TAdminGuard = class(TPspInterceptor)
   private
     FUtenti: TUtenteDao;
     FRegistro: TRegistroDao;
+    FAccesso: TAccesso;
   public
     function Before(Controller: TPspController): Boolean; override;
   published
     property Utenti: TUtenteDao read FUtenti write FUtenti;
     property Registro: TRegistroDao read FRegistro write FRegistro;
+    { chi è entrato lo dice il motore (TPspAuth), con gli utenti di questo sito }
+    property Accesso: TAccesso read FAccesso write FAccesso;
   end;
 
 implementation
@@ -81,16 +79,17 @@ begin
       WriteLn(StdErr, 'bottega: amministratore «' + AdminName() + '» ripristinato dall''ambiente; togliere BOTTEGA_ADMIN_RESET');
     end;
     Percorso := ServerVariable('PATH_INFO');
-    Id := Numero(SessionText(SESSIONE_ADMIN), 0);
-    if (Id > 0) and Utenti.PerId(Id, Chi) and Chi.Attivo and
-      (SessionText(SESSIONE_VERSIONE) = IntToStr(Chi.Versione)) then
+    { chi è entrato, se è ancora attivo e non ha cambiato parola, lo sa il motore; qui si riempie
+      l'oggetto che le viste chiamano Utente, e si guarda che cosa il suo ruolo ammette }
+    Id := 0;
+    if Accesso.Authenticated() then
+      Id := Numero(Accesso.CurrentUser().Id, 0);
+    if (Id > 0) and Utenti.PerId(Id, Chi) then
     begin
       Chi.Permesso := RuoloPuo(Chi.Ruolo, ZonaDi(Percorso));
       Exit(True);
     end;
     Chi.Svuota();
-    if Id > 0 then
-      SetSession(SESSIONE_ADMIN, PspText(''));
     { accesso e recupero della parola sono per chi non è entrato }
     Result := (Percorso = '/admin/entra') or (Percorso = '/admin/recupera') or (Copy(Percorso, 0, 17) = '/admin/reimposta/');
     if not Result then

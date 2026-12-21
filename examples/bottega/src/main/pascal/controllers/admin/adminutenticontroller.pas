@@ -44,15 +44,21 @@ type
   end;
 
   TAdminProfiloController = class(TAdminController)
+  private
+    { la vista del profilo, con la tabella dei token di chi è entrato }
+    procedure MostraProfilo;
   published
     procedure Vedi;
     procedure Cambia(const Azione, Attuale, Nuova, Ripeti, Email: string);
+    { i token personali per l'API (/api/prodotti): li tiene il motore, TAccesso }
+    procedure Emetti(const Nome, Ambito: string; Giorni: Int);
+    procedure Revoca(const Id: string);
   end;
 
 implementation
 
 uses
-  SysUtils, Generics.Collections, psptable, pspdao, psputil, pspscript, psppassword, modelbase, opzionimodel, adminguard;
+  SysUtils, Generics.Collections, psptable, pspdao, psputil, pspscript, psppassword, pspauth, modelbase, opzionimodel;
 
 const
   PAROLA_CORTA = 'Almeno 10 caratteri.';
@@ -253,10 +259,91 @@ begin
   Redirect('/admin/utenti');
 end;
 
+procedure TAdminProfiloController.MostraProfilo;
+var
+  Tabella: TPspTable;
+  Emessi: TList<TPspToken>;
+  Indice, Riga: Int;
+  Token: TPspToken;
+begin
+  Tabella := TPspTable(Bean('Tabella'));
+  Tabella.Setup('/admin/profilo', PspMaxTokensPerUser);
+  Tabella.AddColumn('nome', 'Nome', False);
+  Tabella.AddColumn('ambiti', 'Può', False);
+  Tabella.AddColumn('creato', 'Creato', False);
+  Tabella.AddColumn('scade', 'Scade', False);
+  Tabella.AddColumn('usato', 'Ultimo uso', False);
+  Tabella.AddColumn('revoca', '', False);
+  Emessi := Accesso.Tokens();
+  Tabella.Total := Emessi.Count;
+  for Indice := 0 to Emessi.Count - 1 do
+  begin
+    Token := Emessi[Indice];
+    Riga := Tabella.AddRow();
+    Tabella.SetCell(Riga, 'nome', Token.Name);
+    Tabella.SetCell(Riga, 'ambiti', Token.Scope);
+    Tabella.SetCell(Riga, 'creato', DataOraDaSecondi(Token.CreatedAt));
+    if Token.ExpiresAt = 0 then
+      Tabella.SetCell(Riga, 'scade', 'mai')
+    else
+      Tabella.SetCell(Riga, 'scade', DataOraDaSecondi(Token.ExpiresAt));
+    if Token.LastUsedAt = 0 then
+      Tabella.SetCell(Riga, 'usato', 'mai')
+    else
+      Tabella.SetCell(Riga, 'usato', DataOraDaSecondi(Token.LastUsedAt));
+    { l'identificativo non è il segreto: sta anche nel registro }
+    Tabella.SetCellHtml(Riga, 'revoca', '<button name="id" value="' + Html(Token.Id) + '">Revoca</button>');
+  end;
+  Mostra('Il tuo profilo', 'admin/profilo');
+end;
+
 procedure TAdminProfiloController.Vedi;
 begin
   TPspForm(Bean('Modulo')).SetValue('email', Chi().Email);
-  Mostra('Il tuo profilo', 'admin/profilo');
+  MostraProfilo();
+end;
+
+{ Un token nuovo: il testo intero si vede una volta sola, in questa risposta; nella base resta la
+  sua impronta. «scrittura» solo a chi nell'area riservata può cambiare il catalogo (e la regola
+  di context.xml lo riguarda a ogni richiesta: un ruolo tolto dopo vale subito). }
+procedure TAdminProfiloController.Emetti(const Nome, Ambito: string; Giorni: Int);
+var
+  Modulo: TPspForm;
+  Ambiti: string;
+begin
+  Modulo := TPspForm(Bean('Modulo'));
+  Modulo.SetValue('email', Chi().Email);
+  Modulo.SetValue('nome', Trim(Nome));
+  Ambiti := 'lettura';
+  if Ambito = 'scrittura' then
+    Ambiti := 'lettura scrittura'
+  else if Ambito <> 'lettura' then
+    Modulo.Reject('nome', 'Scegli che cosa può fare il token.');
+  if (Trim(Nome) = '') or (Length(Trim(Nome)) > 100) then
+    Modulo.Reject('nome', 'Dai un nome al token: a che cosa serve (al più 100 caratteri).')
+  else if (Giorni < 0) or (Giorni > 3660) then
+    Modulo.Reject('nome', 'I giorni di vita vanno da 0 (senza scadenza) a 3660.')
+  else if (Ambito = 'scrittura') and not RuoloPuo(Chi().Ruolo, 'prodotti') then
+    Modulo.Reject('nome', 'Il tuo ruolo non cambia il catalogo: il token può solo leggere.')
+  else if Accesso.Tokens().Count >= PspMaxTokensPerUser then
+    Modulo.Reject('nome', 'Hai già ' + IntToStr(PspMaxTokensPerUser) + ' token: prima revocane uno.');
+  if Modulo.Valid() then
+  begin
+    { il registro lo scrive TAccesso (TokenIssued): nome e ambiti, mai il testo del token }
+    Modulo.SetValue('token-nuovo', Accesso.IssueToken(Trim(Nome), Ambiti, Giorni));
+    Modulo.SetValue('nome', '');
+    Header('Cache-Control', 'no-store');
+  end;
+  MostraProfilo();
+end;
+
+procedure TAdminProfiloController.Revoca(const Id: string);
+begin
+  if Accesso.RevokeToken(Id) then
+    Flash('avviso', 'Token revocato: da adesso non vale più.')
+  else
+    Flash('avviso', 'Quel token non c’è più.');
+  Redirect('/admin/profilo');
 end;
 
 { Due moduli, tutti e due con la parola attuale: cambiare la parola, oppure (azione=email)
@@ -294,7 +381,7 @@ begin
   if not Modulo.Valid() then
   begin
     Modulo.SetValue('azione', Azione);
-    Mostra('Il tuo profilo', 'admin/profilo');
+    MostraProfilo();
     Exit;
   end;
   RateClear(Chiave);
@@ -307,10 +394,9 @@ begin
   end;
   Utenti.CambiaParola(Chi().Id, PspPasswordHash(Nuova));
   Registra('utente.parola', Chi().Nome, 'cambiata dal profilo');
-  { la versione è cresciuta: le altre sessioni di questo utente sono fuori, questa resta }
+  { la versione è cresciuta: le altre sessioni di questo utente e i suoi token sono fuori, questa resta }
   Utenti.PerId(Chi().Id, Chi());
-  RenewSession();
-  SetSession(SESSIONE_VERSIONE, PspText(IntToStr(Chi().Versione)));
+  Accesso.KeepSession(Chi().Versione);
   Flash('avviso', 'Parola d’ordine cambiata.');
   Redirect('/admin/profilo');
 end;

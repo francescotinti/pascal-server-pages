@@ -301,11 +301,14 @@ address: it is `@GetMapping` / `@PostMapping` on a method, written in a table in
   answers the browser's `OPTIONS` question itself; to the others it says nothing. Cookies are never
   granted (there is no `Access-Control-Allow-Credentials`).
 - **The complete example** is in the bottega: `controllers/apiprodotticontroller.pas` (`/api/prodotti`: paged
-  list, single product, create, rewrite, take off sale), with its guard `TApiGuard` and the lines of
-  `context.xml`. Reading is free; to write, the program wants the key in the environment
-  (`BOTTEGA_API_KEY`, at least 16 characters: without it, writes answer 503) and the caller sends it like this:
+  list, single product, create, rewrite, take off sale) and the lines of `context.xml`. Reading is free; to
+  write one needs a personal token ("Who is logged in", further down) that a user of the reserved area creates
+  from their profile, with the `scrittura` scope and a role that changes the catalogue: a rule says so
+  (`<protect path="/api/prodotti" methods="POST, PUT, DELETE" role="amministratore, catalogo"
+  scope="scrittura"/>`), not the controller. Every write goes into the reserved area's log, in the user's
+  name and with the token's identifier. The caller sends it like this:
 
-      curl -H 'Authorization: Bearer THE-KEY' -H 'Content-Type: application/json' \
+      curl -H 'Authorization: Bearer psp_…' -H 'Content-Type: application/json' \
            -d '{"nome":"Lampada","prezzo":1990,"categoriaId":1}' http://127.0.0.1:8091/api/prodotti
 
 - **Objects inside objects, and lists** (as Jackson does): a published property of a `TPspRequestData` class
@@ -718,6 +721,8 @@ Whoever receives it in a `published` property (a controller, an interceptor) has
 | `CurrentUser` | who is logged in (`TPspUser`: `Id`, `Name`, `Roles`, `Version`); never `nil`: if nobody is logged in `Id` is `''` |
 | `Authenticated`, `HasRole('catalogo')` | somebody is there; has that role (case does not matter) |
 | `Logout` | logs out: the session stays, with a new identifier |
+| `KeepSession(Version)` | whoever is logged in has just changed their password (the version has grown): this session stays, with a new identifier; the others and the tokens fall. Call it after recognising who is logged in |
+| `ClearAttempts(Name)` | resets the count of attempts for a name (after a successful password recovery) |
 | `SignIn(User)` | logs in without asking for the password: right after it has been chosen (registration, recovery link) |
 
 What the engine does, without the site writing it:
@@ -790,6 +795,7 @@ holds only their hash.
 | `Tokens` | the non-revoked tokens of whoever is logged in (`TPspToken`: `Id`, `Name`, `Scope`, `CreatedAt`, `ExpiresAt`, `LastUsedAt` in seconds since 1970, 0 = never) |
 | `RevokeToken(Id)` | revokes a token of whoever is logged in; `RevokeTokensOf(Key)` all those of a user, for administrators |
 | `ViaToken`, `HasScope('scrittura')` | the request identified itself with a token; it has that scope (with the session `HasScope` is always true: there the roles decide) |
+| `TokenId` | the (non-secret) identifier of the request's token, `''` without a token: for the site's log |
 
 - **How it is made**: `psp_`, sixteen digits that name it (the `Id` of lists and revocation), an underscore,
   forty-eight digits of secret. The prefix helps to recognise it if it ends up where it should not (a repository, a log).
@@ -844,9 +850,21 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
   the user exists or not, and has a limit per address and per name requested; if the user has registered an e-mail address
   (from the profile, with the current password, or from `/admin/utenti/{id}`) a message is sent with
   `/admin/reimposta/<token>`, valid for 30 minutes and once. In the database there is only the hash of the token.
+- **On top of the engine**: who is logged in is said by `TAccesso` (`accessoadmin.pas`), which derives from
+  `TPspAuth` ("Who is logged in", above): it finds the users with `TUtenteDao`, writes logins, logouts,
+  refusals and tokens created or revoked into the log, and names the database of the tokens. Limit on attempts,
+  equal time, new session and tokens belong to the engine. What stays with the bottega is its own: the first
+  administrator from the environment, the area that does not exist without users (404), the roles per zone,
+  the password recovery.
 - **Sessions and password**: `utenti.versione` grows at every password change (profile, administrator, recovery,
-  environment) and the session carries the one of the login: the guard compares them, so a password change closes
-  the other sessions of that user.
+  environment) and the session carries the one of the login: the engine compares them, so a password change closes
+  the other sessions of that user and makes their tokens fall. Whoever changes it from the profile stays in
+  (`KeepSession`).
+- **Tokens for the API**, from the profile (`/admin/profilo`): name, what it may do (`lettura`, or `lettura
+  scrittura` for those who may change the catalogue), days of life. The text is shown once, in the response
+  that creates it; the table keeps name, scopes, dates and the button to revoke it. The `psp_tokens` table
+  comes from a compiled step (`PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create())`
+  in `bottega.pas`).
 - **Roles**, a fixed list in `ModelBase` (`RuoloPuo`): `amministratore` everything, `catalogo` products, categories and photos,
   `ordini` the orders. A zone that is not named belongs to the administrator only.
 - **Guard**: `TAdminGuard`, bound to `/admin`: whoever has not logged in goes to `/admin/entra`. It reads the user

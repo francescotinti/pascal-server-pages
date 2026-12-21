@@ -33,4 +33,22 @@
     </form>
   </div>
 </div>
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<% if Modulo.Value('token-nuovo') <> '' then begin %>
+<p class="avviso" role="status">Ecco il token: copialo adesso, non verrà più mostrato.<br><code id="token-nuovo"><%= Html(Modulo.Value('token-nuovo')) %></code></p>
+<% end; %>
+<form method="post" action="admin/profilo/token" class="stretto">
+  <% CampoToken; %>
+  <% TCampoTesto.Create('nome', 'Nome (a che cosa serve)', 'text').Scrivi; %>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><% if Utente.Puo('prodotti') then begin %><option value="scrittura">leggere e scrivere</option><% end; %></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+<% if Tabella.Total > 0 then begin %>
+<form method="post" action="admin/profilo/token/revoca">
+  <% CampoToken; %>
+  <%= Tabella.Render %>
+</form>
+<% end; %>
 <!--#include file="../parti/piede.inc"-->

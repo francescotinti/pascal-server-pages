@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, recuperodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, recuperodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -2238,7 +2238,7 @@ end;
 
 function TAdminProfiloController_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' vedi cambia ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' vedi cambia emetti revoca ') >= 0);
 end;
 
 procedure TAdminProfiloController_Actions.Call(Controller: TPspController; const Action: string);
@@ -2251,6 +2251,10 @@ begin
       Target.Vedi();
     'cambia':
       Target.Cambia(PspActionText(Controller, 'Azione'), PspActionText(Controller, 'Attuale'), PspActionText(Controller, 'Nuova'), PspActionText(Controller, 'Ripeti'), PspActionText(Controller, 'Email'));
+    'emetti':
+      Target.Emetti(PspActionText(Controller, 'Nome'), PspActionText(Controller, 'Ambito'), Int(PspActionInteger(Controller, 'Giorni')));
+    'revoca':
+      Target.Revoca(PspActionText(Controller, 'Id'));
   else
     PspBeanNoMember('TAdminProfiloController', Action);
   end;
@@ -2826,6 +2830,8 @@ begin
   case Index of
     0: TApiProdottiController(Target).Prodotti := TProdottoDao(Value);
     1: TApiProdottiController(Target).Categorie := TCategoriaDao(Value);
+    2: TApiProdottiController(Target).Registro := TRegistroDao(Value);
+    3: TApiProdottiController(Target).Accesso := TAccesso(Value);
   end;
 end;
 
@@ -2859,7 +2865,7 @@ end;
 
 function TApiProdottiController_Wiring.Properties: string;
 begin
-  Result := 'Prodotti=object:TProdottoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + '';
+  Result := 'Prodotti=object:TProdottoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Registro=object:TRegistroDao' + #10 + 'Accesso=object:TAccesso' + #10 + '';
 end;
 
 function TApiProdottiController_Wiring.Creator: TPspCreateFunction;
@@ -2880,68 +2886,6 @@ end;
 function TApiProdottiController_Wiring.ControllerClass: TPspControllerClass;
 begin
   Result := TApiProdottiController;
-end;
-
-function TApiGuard_Create(Session: TPspDbSession): TObject;
-begin
-  Result := TApiGuard.Create();
-end;
-
-procedure TApiGuard_Assign(Target, Value: TObject; Index: Int);
-begin
-end;
-
-type
-  TApiGuard_Wiring = class(TPspWiring)
-  public
-    function TypeName: string; override;
-    function Kind: TPspWiringKind; override;
-    function Lineage: string; override;
-    function Properties: string; override;
-    function Creator: TPspCreateFunction; override;
-    function Setter: TPspAssignProcedure; override;
-    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
-    function InterceptorClass: TPspInterceptorClass; override;
-  end;
-
-function TApiGuard_Wiring.TypeName: string;
-begin
-  Result := 'TApiGuard';
-end;
-
-function TApiGuard_Wiring.Kind: TPspWiringKind;
-begin
-  Result := wkInterceptor;
-end;
-
-function TApiGuard_Wiring.Lineage: string;
-begin
-  Result := ' tapiguard tpspinterceptor ';
-end;
-
-function TApiGuard_Wiring.Properties: string;
-begin
-  Result := '';
-end;
-
-function TApiGuard_Wiring.Creator: TPspCreateFunction;
-begin
-  Result := @TApiGuard_Create;
-end;
-
-function TApiGuard_Wiring.Setter: TPspAssignProcedure;
-begin
-  Result := @TApiGuard_Assign;
-end;
-
-function TApiGuard_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
-begin
-  Result := False;
-end;
-
-function TApiGuard_Wiring.InterceptorClass: TPspInterceptorClass;
-begin
-  Result := TApiGuard;
 end;
 
 function TBottegaController_Create(Session: TPspDbSession): TObject;
@@ -3994,6 +3938,66 @@ begin
   Result := TTestataInterceptor;
 end;
 
+function TAccesso_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAccesso.Create();
+end;
+
+procedure TAccesso_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAccesso(Target).Utenti := TUtenteDao(Value);
+    1: TAccesso(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAccesso_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TAccesso_Wiring.TypeName: string;
+begin
+  Result := 'TAccesso';
+end;
+
+function TAccesso_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TAccesso_Wiring.Lineage: string;
+begin
+  Result := ' taccesso tpspauth ';
+end;
+
+function TAccesso_Wiring.Properties: string;
+begin
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAccesso_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAccesso_Create;
+end;
+
+function TAccesso_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAccesso_Assign;
+end;
+
+function TAccesso_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
 function TAdminEntraController_Create(Session: TPspDbSession): TObject;
 begin
   Result := TAdminEntraController.Create();
@@ -4002,7 +4006,7 @@ end;
 procedure TAdminEntraController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
-    0: TAdminEntraController(Target).Utenti := TUtenteDao(Value);
+    0: TAdminEntraController(Target).Accesso := TAccesso(Value);
     1: TAdminEntraController(Target).Categorie := TCategoriaDao(Value);
     2: TAdminEntraController(Target).Prodotti := TProdottoDao(Value);
     3: TAdminEntraController(Target).Carrelli := TCarrelloDao(Value);
@@ -4043,7 +4047,7 @@ end;
 
 function TAdminEntraController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminEntraController_Wiring.Creator: TPspCreateFunction;
@@ -4074,13 +4078,14 @@ end;
 procedure TAdminEsciController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
-    0: TAdminEsciController(Target).Categorie := TCategoriaDao(Value);
-    1: TAdminEsciController(Target).Prodotti := TProdottoDao(Value);
-    2: TAdminEsciController(Target).Carrelli := TCarrelloDao(Value);
-    3: TAdminEsciController(Target).Spedizioni := TSpedizioneDao(Value);
-    4: TAdminEsciController(Target).Ordini := TOrdineDao(Value);
-    5: TAdminEsciController(Target).Fotografie := TFotoDao(Value);
-    6: TAdminEsciController(Target).Registro := TRegistroDao(Value);
+    0: TAdminEsciController(Target).Accesso := TAccesso(Value);
+    1: TAdminEsciController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminEsciController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminEsciController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminEsciController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminEsciController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminEsciController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminEsciController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4114,7 +4119,7 @@ end;
 
 function TAdminEsciController_Wiring.Properties: string;
 begin
-  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminEsciController_Wiring.Creator: TPspCreateFunction;
@@ -4146,13 +4151,14 @@ procedure TAdminCategorieController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminCategorieController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminCategorieController(Target).Categorie := TCategoriaDao(Value);
-    2: TAdminCategorieController(Target).Prodotti := TProdottoDao(Value);
-    3: TAdminCategorieController(Target).Carrelli := TCarrelloDao(Value);
-    4: TAdminCategorieController(Target).Spedizioni := TSpedizioneDao(Value);
-    5: TAdminCategorieController(Target).Ordini := TOrdineDao(Value);
-    6: TAdminCategorieController(Target).Fotografie := TFotoDao(Value);
-    7: TAdminCategorieController(Target).Registro := TRegistroDao(Value);
+    1: TAdminCategorieController(Target).Accesso := TAccesso(Value);
+    2: TAdminCategorieController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminCategorieController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminCategorieController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminCategorieController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminCategorieController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminCategorieController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminCategorieController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4186,7 +4192,7 @@ end;
 
 function TAdminCategorieController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminCategorieController_Wiring.Creator: TPspCreateFunction;
@@ -4218,13 +4224,14 @@ procedure TAdminController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminController(Target).Categorie := TCategoriaDao(Value);
-    2: TAdminController(Target).Prodotti := TProdottoDao(Value);
-    3: TAdminController(Target).Carrelli := TCarrelloDao(Value);
-    4: TAdminController(Target).Spedizioni := TSpedizioneDao(Value);
-    5: TAdminController(Target).Ordini := TOrdineDao(Value);
-    6: TAdminController(Target).Fotografie := TFotoDao(Value);
-    7: TAdminController(Target).Registro := TRegistroDao(Value);
+    1: TAdminController(Target).Accesso := TAccesso(Value);
+    2: TAdminController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4258,7 +4265,7 @@ end;
 
 function TAdminController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminController_Wiring.Creator: TPspCreateFunction;
@@ -4291,6 +4298,7 @@ begin
   case Index of
     0: TAdminGuard(Target).Utenti := TUtenteDao(Value);
     1: TAdminGuard(Target).Registro := TRegistroDao(Value);
+    2: TAdminGuard(Target).Accesso := TAccesso(Value);
   end;
 end;
 
@@ -4324,7 +4332,7 @@ end;
 
 function TAdminGuard_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Registro=object:TRegistroDao' + #10 + 'Accesso=object:TAccesso' + #10 + '';
 end;
 
 function TAdminGuard_Wiring.Creator: TPspCreateFunction;
@@ -4356,13 +4364,14 @@ procedure TAdminOrdiniController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminOrdiniController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminOrdiniController(Target).Categorie := TCategoriaDao(Value);
-    2: TAdminOrdiniController(Target).Prodotti := TProdottoDao(Value);
-    3: TAdminOrdiniController(Target).Carrelli := TCarrelloDao(Value);
-    4: TAdminOrdiniController(Target).Spedizioni := TSpedizioneDao(Value);
-    5: TAdminOrdiniController(Target).Ordini := TOrdineDao(Value);
-    6: TAdminOrdiniController(Target).Fotografie := TFotoDao(Value);
-    7: TAdminOrdiniController(Target).Registro := TRegistroDao(Value);
+    1: TAdminOrdiniController(Target).Accesso := TAccesso(Value);
+    2: TAdminOrdiniController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminOrdiniController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminOrdiniController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminOrdiniController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminOrdiniController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminOrdiniController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminOrdiniController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4396,7 +4405,7 @@ end;
 
 function TAdminOrdiniController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminOrdiniController_Wiring.Creator: TPspCreateFunction;
@@ -4428,13 +4437,14 @@ procedure TAdminProdottiController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminProdottiController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
-    2: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
-    3: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
-    4: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
-    5: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
-    6: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
-    7: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
+    1: TAdminProdottiController(Target).Accesso := TAccesso(Value);
+    2: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4468,7 +4478,7 @@ end;
 
 function TAdminProdottiController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminProdottiController_Wiring.Creator: TPspCreateFunction;
@@ -4572,15 +4582,16 @@ end;
 procedure TAdminReimpostaController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
-    0: TAdminReimpostaController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminReimpostaController(Target).Recuperi := TRecuperoDao(Value);
-    2: TAdminReimpostaController(Target).Categorie := TCategoriaDao(Value);
-    3: TAdminReimpostaController(Target).Prodotti := TProdottoDao(Value);
-    4: TAdminReimpostaController(Target).Carrelli := TCarrelloDao(Value);
-    5: TAdminReimpostaController(Target).Spedizioni := TSpedizioneDao(Value);
-    6: TAdminReimpostaController(Target).Ordini := TOrdineDao(Value);
-    7: TAdminReimpostaController(Target).Fotografie := TFotoDao(Value);
-    8: TAdminReimpostaController(Target).Registro := TRegistroDao(Value);
+    0: TAdminReimpostaController(Target).Accesso := TAccesso(Value);
+    1: TAdminReimpostaController(Target).Utenti := TUtenteDao(Value);
+    2: TAdminReimpostaController(Target).Recuperi := TRecuperoDao(Value);
+    3: TAdminReimpostaController(Target).Categorie := TCategoriaDao(Value);
+    4: TAdminReimpostaController(Target).Prodotti := TProdottoDao(Value);
+    5: TAdminReimpostaController(Target).Carrelli := TCarrelloDao(Value);
+    6: TAdminReimpostaController(Target).Spedizioni := TSpedizioneDao(Value);
+    7: TAdminReimpostaController(Target).Ordini := TOrdineDao(Value);
+    8: TAdminReimpostaController(Target).Fotografie := TFotoDao(Value);
+    9: TAdminReimpostaController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4614,7 +4625,7 @@ end;
 
 function TAdminReimpostaController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Recuperi=object:TRecuperoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Accesso=object:TAccesso' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Recuperi=object:TRecuperoDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminReimpostaController_Wiring.Creator: TPspCreateFunction;
@@ -4646,13 +4657,14 @@ procedure TAdminRegistroController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminRegistroController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminRegistroController(Target).Categorie := TCategoriaDao(Value);
-    2: TAdminRegistroController(Target).Prodotti := TProdottoDao(Value);
-    3: TAdminRegistroController(Target).Carrelli := TCarrelloDao(Value);
-    4: TAdminRegistroController(Target).Spedizioni := TSpedizioneDao(Value);
-    5: TAdminRegistroController(Target).Ordini := TOrdineDao(Value);
-    6: TAdminRegistroController(Target).Fotografie := TFotoDao(Value);
-    7: TAdminRegistroController(Target).Registro := TRegistroDao(Value);
+    1: TAdminRegistroController(Target).Accesso := TAccesso(Value);
+    2: TAdminRegistroController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminRegistroController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminRegistroController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminRegistroController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminRegistroController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminRegistroController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminRegistroController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4686,7 +4698,7 @@ end;
 
 function TAdminRegistroController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminRegistroController_Wiring.Creator: TPspCreateFunction;
@@ -4718,13 +4730,14 @@ procedure TAdminUtentiController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminUtentiController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminUtentiController(Target).Categorie := TCategoriaDao(Value);
-    2: TAdminUtentiController(Target).Prodotti := TProdottoDao(Value);
-    3: TAdminUtentiController(Target).Carrelli := TCarrelloDao(Value);
-    4: TAdminUtentiController(Target).Spedizioni := TSpedizioneDao(Value);
-    5: TAdminUtentiController(Target).Ordini := TOrdineDao(Value);
-    6: TAdminUtentiController(Target).Fotografie := TFotoDao(Value);
-    7: TAdminUtentiController(Target).Registro := TRegistroDao(Value);
+    1: TAdminUtentiController(Target).Accesso := TAccesso(Value);
+    2: TAdminUtentiController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminUtentiController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminUtentiController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminUtentiController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminUtentiController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminUtentiController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminUtentiController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4758,7 +4771,7 @@ end;
 
 function TAdminUtentiController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminUtentiController_Wiring.Creator: TPspCreateFunction;
@@ -4790,13 +4803,14 @@ procedure TAdminProfiloController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminProfiloController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminProfiloController(Target).Categorie := TCategoriaDao(Value);
-    2: TAdminProfiloController(Target).Prodotti := TProdottoDao(Value);
-    3: TAdminProfiloController(Target).Carrelli := TCarrelloDao(Value);
-    4: TAdminProfiloController(Target).Spedizioni := TSpedizioneDao(Value);
-    5: TAdminProfiloController(Target).Ordini := TOrdineDao(Value);
-    6: TAdminProfiloController(Target).Fotografie := TFotoDao(Value);
-    7: TAdminProfiloController(Target).Registro := TRegistroDao(Value);
+    1: TAdminProfiloController(Target).Accesso := TAccesso(Value);
+    2: TAdminProfiloController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminProfiloController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminProfiloController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminProfiloController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminProfiloController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminProfiloController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminProfiloController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4830,7 +4844,7 @@ end;
 
 function TAdminProfiloController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminProfiloController_Wiring.Creator: TPspCreateFunction;
@@ -4886,7 +4900,6 @@ initialization
   PspBeans().ProvideWiring(TSpedizioneDao_Wiring.Create());
   PspBeans().ProvideWiring(TUtenteDao_Wiring.Create());
   PspBeans().ProvideWiring(TApiProdottiController_Wiring.Create());
-  PspBeans().ProvideWiring(TApiGuard_Wiring.Create());
   PspBeans().ProvideWiring(TBottegaController_Wiring.Create());
   PspBeans().ProvideWiring(TCarrelloApiController_Wiring.Create());
   PspBeans().ProvideWiring(TCarrelloController_Wiring.Create());
@@ -4902,6 +4915,7 @@ initialization
   PspBeans().ProvideWiring(TSitemapController_Wiring.Create());
   PspBeans().ProvideWiring(TRobotsController_Wiring.Create());
   PspBeans().ProvideWiring(TTestataInterceptor_Wiring.Create());
+  PspBeans().ProvideWiring(TAccesso_Wiring.Create());
   PspBeans().ProvideWiring(TAdminEntraController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminEsciController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminCategorieController_Wiring.Create());

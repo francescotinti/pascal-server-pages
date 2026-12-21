@@ -65,15 +65,21 @@ i casi semplici.
   una classe del motore).
 - A2 **fatta**: `<protect path role login except>` (`doc/OGGETTI.md`, «Chi è entrato»), applicate dal
   dispatcher (`Guard`); `TPspErrorHandler.Forbidden`; la sessione non vale sugli indirizzi `api="true"`.
-  Non provato dal vivo: il rifiuto all'avvio per una cartella della radice col nome di una regola (lo si prova
-  nella tappa A4). Da decidere, se servirà: tornare all'indirizzo chiesto dopo l'accesso; regole anche per le
+  Il rifiuto all'avvio per una cartella della radice col nome di una regola è provato dal vivo (`prova.sh`
+  della bottega). Da decidere, se servirà: tornare all'indirizzo chiesto dopo l'accesso; regole anche per le
   pagine `.psp` e i file della radice (oggi solo i controller).
 - A3 **fatta**: token personali (`IssueToken`, `Tokens`, `RevokeToken`, `HasScope`; tabella `psp_tokens` da
   `TPspTokenTableStep`; `<protect … methods scope>`). Non provato: le istruzioni dei token contro PostgreSQL
   e MySQL dal vivo (provata lì solo la tabella). Da decidere, se servirà: un limite ai tentativi con token
   sbagliati; la pulizia dei token scaduti o revocati (oggi restano nella tabella).
-- A4: la bottega sopra il motore (area riservata e `/api/prodotti`); ingressi, uscite, rifiuti, token emessi
-  e revocati e scritture dall'API nel registro; `prova.sh` della bottega.
+- A4 **fatta**: la bottega sopra il motore (`TAccesso` in `accessoadmin.pas`; token dal profilo;
+  `/api/prodotti` con `<protect … role scope>` al posto di `TApiGuard` e di `BOTTEGA_API_KEY`, che non
+  esistono più; ingressi, uscite, rifiuti, token e scritture dall'API nel registro). Scelta da rivedere con
+  l'utente: l'area `/admin` resta sotto `TAdminGuard` (che ora chiede al motore chi è entrato) e non sotto
+  una regola `<protect>`, perché senza utenti l'area risponde 404 e una regola rimanderebbe alla pagina
+  d'ingresso; i ruoli per zona restano in `RuoloPuo`. Non provato: la bottega a mano in un browser dopo il
+  cambio; un token creato e poi la pagina ricaricata ne crea un altro (la risposta che lo mostra è quella
+  del `POST`). Se servirà: «ricordami», secondo fattore, OAuth/OpenID, JWT (`ROADMAP.md`).
 
 **REST (R1–R5) e migrazioni (M1, M2) sono finiti**:
 
@@ -91,10 +97,9 @@ i casi semplici.
   `Unauthorized`, `<cors>`. L'emissione dei token va con l'autenticazione nel motore (terzo lavoro). Da
   sapere: un indirizzo `api="true"` senza intercettore è aperto; il 404 sotto `/api` è JSON solo se chi
   chiama lo chiede (`Accept`), perché nessun indirizzo dichiarato corrisponde.
-- R5 **fatta**: `/api/prodotti` nella bottega (`apiprodotticontroller.pas`, `TApiGuard`, `BOTTEGA_API_KEY`;
-  senza la variabile le scritture rispondono 503: la sceglie l'utente, come quelle dell'area riservata). La
-  classe degli errori della bottega ora risponde in JSON a chi parla JSON. Non fatto: le scritture dall'API
-  nel registro dell'area riservata; OpenAPI dal generatore; `Accept` per scegliere il formato; versioni.
+- R5 **fatta**: `/api/prodotti` nella bottega (`apiprodotticontroller.pas`; dal 2026-12-21 si scrive con un token
+  personale, tappa A4: `TApiGuard` e `BOTTEGA_API_KEY` non ci sono più). La
+  classe degli errori della bottega ora risponde in JSON a chi parla JSON. Non fatto: OpenAPI dal generatore; `Accept` per scegliere il formato; versioni.
 - M1 **fatta**: `pspmigrate.pas`, `--migrations=NOME=CARTELLA`, `--no-migrate`, `--migrate-status`
   (`doc/TECNICO.md`, «Migrazioni»). Le idee di openutils-dbmigration sono prese dai suoi sorgenti su Maven
   Central (la pagina dell'archivio web non si lascia leggere da qui): se l'utente ricorda dalla pagina altro

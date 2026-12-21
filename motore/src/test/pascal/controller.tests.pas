@@ -912,8 +912,13 @@ begin
   AssertEquals('entrato ada', Get('/accesso/entra', 'nome=+Ada+&parola=segreta'));
   AssertTrue('identificativo cambiato', FCookies.First('PSPSESSIONID') <> Before);
   AssertEquals('ada|1|amministratore|catalogo', Get('/accesso/chi', ''));
-  { la parola cambia (la versione cresce): la sessione non vale più, nemmeno se torna com'era }
-  VersioneDiAda := 2;
+  { la parola cambiata da dentro: questa sessione resta, con un identificativo nuovo }
+  Before := FCookies.First('PSPSESSIONID');
+  AssertEquals('tenuta', Get('/accesso/tieni', ''));
+  AssertTrue('identificativo cambiato', FCookies.First('PSPSESSIONID') <> Before);
+  AssertEquals('ada|1|amministratore|catalogo', Get('/accesso/chi', ''));
+  { la parola cambia altrove (la versione cresce): la sessione non vale più, nemmeno se torna com'era }
+  VersioneDiAda := 3;
   AssertEquals('nessuno', Get('/accesso/chi', ''));
   VersioneDiAda := 1;
   AssertEquals('nessuno', Get('/accesso/chi', ''));

@@ -7,7 +7,7 @@
 program bottega;
 
 uses
-  SysUtils, pspdmain, adminconfig, bottegabeans;
+  SysUtils, pspdmain, pspmigrate, pspauth, adminconfig, bottegabeans;
 
 begin
   { un ambiente sbagliato (parola corta, ripristino senza nome) ferma l'avvio con una riga sola,
@@ -21,6 +21,9 @@ begin
       Halt(2);
     end;
   end;
+  { la tabella dei token personali (psp_tokens) è del motore: un passo compilato, nella stessa
+    numerazione dei file di migrazioni/ }
+  PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create());
   { senza il file del sito non c'è nessun indirizzo: meglio non partire }
   PspContextRequired := True;
   PspRunHttpServer('bottega');

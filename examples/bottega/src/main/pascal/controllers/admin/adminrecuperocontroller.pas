@@ -6,7 +6,7 @@ unit adminrecuperocontroller;
 interface
 
 uses
-  basecontroller, utentedao, recuperodao;
+  basecontroller, utentedao, recuperodao, accessoadmin;
 
 type
   TAdminRecuperaController = class(TBottegaController)
@@ -24,6 +24,7 @@ type
 
   TAdminReimpostaController = class(TBottegaController)
   private
+    FAccesso: TAccesso;
     FUtenti: TUtenteDao;
     FRecuperi: TRecuperoDao;
     { L'utente del collegamento nell'indirizzo, se vale ancora; 0 (e la pagina che lo dice) se no. }
@@ -32,6 +33,7 @@ type
     procedure Get; override;
     procedure Post; override;
   published
+    property Accesso: TAccesso read FAccesso write FAccesso;
     property Utenti: TUtenteDao read FUtenti write FUtenti;
     property Recuperi: TRecuperoDao read FRecuperi write FRecuperi;
   end;
@@ -174,7 +176,7 @@ begin
   Utenti.CambiaParola(Chi.Id, PspPasswordHash(Form('nuova')));
   Recuperi.Consuma(Chi.Id);
   RegistraTentativo(Chi.Nome, 'recupero.completato', 'parola cambiata dal collegamento');
-  RateClear('admin-nome:' + Chi.Nome);
+  Accesso.ClearAttempts(Chi.Nome);
   RenewSession();
   Flash('avviso', 'Parola d’ordine cambiata: ora puoi entrare.');
   Redirect('/admin/entra');

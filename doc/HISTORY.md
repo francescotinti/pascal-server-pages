@@ -2,6 +2,37 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa A4: la bottega sopra il motore
+
+L'area riservata della bottega e la sua API non hanno più un accesso scritto a mano: usano `TPspAuth`.
+
+- **`TAccesso`** (`controllers/admin/accessoadmin.pas`) deriva da `TPspAuth`: `FindByName` e `FindById`
+  con `TUtenteDao`, il registro negli agganci (`Entered`, `Refused`, `Left`, `TokenIssued`,
+  `TokenRevoked`), `TokenBase` la base del sito. Dal controller d'ingresso sono spariti limite ai tentativi,
+  impronta finta, chiavi di sessione: resta un `case` sui tre esiti di `Login`. L'unità non si chiama
+  `accesso` perché il nome coprirebbe la proprietà `Accesso` di chi la riceve.
+- **La guardia resta** (`TAdminGuard`), ma chiede al motore chi è entrato. Non è diventata una regola
+  `<protect path="/admin">`: senza utenti l'area risponde 404 (non deve far sapere che esiste) e la regola,
+  che passa prima degli intercettori, rimanderebbe alla pagina d'ingresso; e il 403 dell'area mostra una
+  vista col menù di chi è entrato, che riempie la guardia. Le regole servono dove il caso è semplice: l'API.
+- **`/api/prodotti`**: via `TApiGuard` e la chiave fissa `BOTTEGA_API_KEY`. Per scrivere serve un token
+  personale con l'ambito `scrittura`, di un utente il cui ruolo cambia il catalogo: una riga di
+  `context.xml` (`<protect … methods role scope>`). Il ruolo si guarda a ogni richiesta: tolto il ruolo, il
+  token smette di scrivere. Ogni scrittura va nel registro col nome dell'utente e l'identificativo del token
+  (`TokenId`, nuovo in `TPspAuth`).
+- **I token dal profilo** (`/admin/profilo`): si creano (nome, ambito, giorni), si vedono una volta, si
+  revocano. «scrittura» non si offre a chi non cambia il catalogo. La tabella nasce da un passo compilato,
+  numero 11, accanto ai dieci file di `migrazioni/`.
+- **Nel motore**, emerso dall'uso: `KeepSession(Versione)` (chi cambia la parola dal profilo resta dentro; va
+  chiamata dopo aver riconosciuto chi è dentro, altrimenti la sessione porta già la versione vecchia: il
+  primo test l'ha mostrato), `ClearAttempts(Nome)` (dopo un recupero riuscito), `TokenId`.
+- **Verifiche**: le 196 verifiche d'accesso, ruoli, limite e recupero della bottega sono passate senza
+  cambiarle, col motore sotto. Nuove: token (creazione, una sola vista, solo l'impronta nella base), 401
+  senza token o con la sessione del browser, 403 per ambito e per ruolo, revoca, caduta al cambio di parola,
+  registro, e il rifiuto all'avvio per una cartella della radice col nome di una regola (non era mai stato
+  provato dal vivo). `prova.sh` della bottega: 210. `tests/attese`: solo aggiunte (la sezione dei token nel
+  profilo, il gruppo «token» nel filtro del registro, la riga della migrazione 11).
+
 ## 2026-12-21 — Autenticazione, tappa A3: i token personali per le API
 
 Un utente entrato fa nascere un token (`IssueToken`), un programma lo manda in `Authorization: Bearer psp_…`,

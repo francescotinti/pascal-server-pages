@@ -1,0 +1,113 @@
+{ Chi è entrato nell'area riservata: la classe che dice al motore dove stanno gli utenti (TPspAuth,
+  unità pspauth: lo UserDetailsService di Spring Security). Il motore fa il resto: limite ai
+  tentativi, stesso tempo per un nome che non c'è e per una parola sbagliata, sessione nuova
+  all'ingresso, sessioni e token che cadono quando la parola cambia. Qui: gli utenti dalla base,
+  le righe del registro, e la base in cui stanno i token per l'API.
+
+  context.xml lo dichiara (<bean id="accesso" class="TAccesso"/>) e lo consegna a chi ha una
+  proprietà Accesso: la guardia, i controller dell'area, l'API dei prodotti. }
+unit accessoadmin;
+
+interface
+
+uses
+  SysUtils, pspauth, utentedao, registrodao, utentemodel;
+
+type
+  TAccesso = class(TPspAuth)
+  private
+    FUtenti: TUtenteDao;
+    FRegistro: TRegistroDao;
+    procedure Copia(Riga: TUtente; Account: TPspUser);
+    procedure Scrivi(Account: TPspUser; const Azione, Oggetto, Dettaglio: string);
+  protected
+    function FindByName(const Name: string; Account: TPspUser): Boolean; override;
+    function FindById(const Id: string; Account: TPspUser): Boolean; override;
+    procedure Entered(Account: TPspUser); override;
+    procedure Refused(const Name: string; TooMany: Boolean); override;
+    procedure Left(Account: TPspUser); override;
+    function TokenBase: string; override;
+    procedure TokenIssued(Account: TPspUser; Token: TPspToken); override;
+    procedure TokenRevoked(Account: TPspUser; const Id: string); override;
+  published
+    property Utenti: TUtenteDao read FUtenti write FUtenti;
+    property Registro: TRegistroDao read FRegistro write FRegistro;
+  end;
+
+implementation
+
+uses
+  basedao, modelbase;
+
+procedure TAccesso.Copia(Riga: TUtente; Account: TPspUser);
+begin
+  Account.Id := IntToStr(Riga.Id);
+  Account.Name := Riga.Nome;
+  Account.PasswordHash := Riga.Impronta;
+  Account.Roles := Riga.Ruolo;
+  Account.Active := Riga.Attivo;
+  Account.Version := Riga.Versione;
+end;
+
+function TAccesso.FindByName(const Name: string; Account: TPspUser): Boolean;
+var
+  Riga: TUtente;
+begin
+  Riga := TUtente.Create();
+  Result := Utenti.PerNome(LowerCase(Name), Riga);
+  if Result then
+    Copia(Riga, Account);
+end;
+
+function TAccesso.FindById(const Id: string; Account: TPspUser): Boolean;
+var
+  Riga: TUtente;
+  Numero: Int;
+begin
+  Riga := TUtente.Create();
+  Numero := StrToIntDef(Id, 0);
+  Result := (Numero > 0) and Utenti.PerId(Numero, Riga);
+  if Result then
+    Copia(Riga, Account);
+end;
+
+procedure TAccesso.Scrivi(Account: TPspUser; const Azione, Oggetto, Dettaglio: string);
+begin
+  Registro.Scrivi(StrToIntDef(Account.Id, 0), Account.Name, Azione, Oggetto, Dettaglio, ServerVariable('REMOTE_ADDR'));
+end;
+
+procedure TAccesso.Entered(Account: TPspUser);
+begin
+  Utenti.SegnaAccesso(StrToIntDef(Account.Id, 0));
+  Scrivi(Account, 'accesso.riuscito', '', '');
+end;
+
+{ Un tentativo fallito si scrive col nome provato; mai la parola. Quelli fermati dal limite no:
+  riempirebbero il registro proprio quando qualcuno prova a indovinare. }
+procedure TAccesso.Refused(const Name: string; TooMany: Boolean);
+begin
+  if not TooMany then
+    Registro.Scrivi(0, LowerCase(Name), 'accesso.fallito', '', '', ServerVariable('REMOTE_ADDR'));
+end;
+
+procedure TAccesso.Left(Account: TPspUser);
+begin
+  Scrivi(Account, 'accesso.uscita', '', '');
+end;
+
+function TAccesso.TokenBase: string;
+begin
+  Result := BASE;
+end;
+
+procedure TAccesso.TokenIssued(Account: TPspUser; Token: TPspToken);
+begin
+  Scrivi(Account, 'token.creato', Token.Name, 'ambiti: ' + Token.Scope);
+end;
+
+procedure TAccesso.TokenRevoked(Account: TPspUser; const Id: string);
+begin
+  Scrivi(Account, 'token.revocato', Id, '');
+end;
+
+end.

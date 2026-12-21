@@ -300,11 +300,14 @@ indirizzo: è `@GetMapping` / `@PostMapping` su un metodo, scritto in una tabell
   risponde da sé alla domanda `OPTIONS` del browser; alle altre non dice nulla. I cookie non sono mai
   concessi (`Access-Control-Allow-Credentials` non c'è).
 - **L'esempio completo** è nella bottega: `controllers/apiprodotticontroller.pas` (`/api/prodotti`: elenco a
-  pagine, scheda, crea, riscrivi, togli dalla vendita), con la sua guardia `TApiGuard` e le righe di
-  `context.xml`. Leggere è libero; per scrivere il programma vuole la chiave nell'ambiente
-  (`BOTTEGA_API_KEY`, almeno 16 caratteri: senza, le scritture rispondono 503) e chi chiama la manda così:
+  pagine, scheda, crea, riscrivi, togli dalla vendita) e le righe di `context.xml`. Leggere è libero; per
+  scrivere serve un token personale («Chi è entrato», più sotto) che un utente dell'area riservata crea dal
+  suo profilo, con l'ambito `scrittura` e un ruolo che cambia il catalogo: lo dice una regola
+  (`<protect path="/api/prodotti" methods="POST, PUT, DELETE" role="amministratore, catalogo"
+  scope="scrittura"/>`), non il controller. Ogni scrittura va nel registro dell'area riservata, a nome
+  dell'utente e con l'identificativo del token. Chi chiama lo manda così:
 
-      curl -H 'Authorization: Bearer LA-CHIAVE' -H 'Content-Type: application/json' \
+      curl -H 'Authorization: Bearer psp_…' -H 'Content-Type: application/json' \
            -d '{"nome":"Lampada","prezzo":1990,"categoriaId":1}' http://127.0.0.1:8091/api/prodotti
 
 - **Oggetti dentro oggetti e liste** (come fa Jackson): una proprietà published di una classe
@@ -717,6 +720,8 @@ Chi lo riceve in una proprietà `published` (un controller, un intercettore) ha:
 | `CurrentUser` | chi è entrato (`TPspUser`: `Id`, `Name`, `Roles`, `Version`); mai `nil`: se non è entrato nessuno `Id` è `''` |
 | `Authenticated`, `HasRole('catalogo')` | c'è qualcuno; ha quel ruolo (maiuscole e minuscole non contano) |
 | `Logout` | esce: la sessione resta, con un identificativo nuovo |
+| `KeepSession(Versione)` | chi è dentro ha appena cambiato la sua parola (la versione è cresciuta): questa sessione resta, con un identificativo nuovo; le altre e i token cadono. Va chiamata dopo aver riconosciuto chi è dentro |
+| `ClearAttempts(Nome)` | azzera il conto dei tentativi per un nome (dopo un recupero della parola riuscito) |
 | `SignIn(Utente)` | fa entrare senza chiedere la parola: dopo che l'ha appena scelta (registrazione, collegamento di recupero) |
 
 Che cosa fa il motore, senza che il sito lo scriva:
@@ -789,6 +794,7 @@ c'è solo la loro impronta.
 | `Tokens` | i token non revocati di chi è entrato (`TPspToken`: `Id`, `Name`, `Scope`, `CreatedAt`, `ExpiresAt`, `LastUsedAt` in secondi dal 1970, 0 = mai) |
 | `RevokeToken(Id)` | revoca un token di chi è entrato; `RevokeTokensOf(Chiave)` tutti quelli di un utente, per chi amministra |
 | `ViaToken`, `HasScope('scrittura')` | la richiesta si è presentata con un token; ha quell'ambito (con la sessione `HasScope` è sempre vero: lì decidono i ruoli) |
+| `TokenId` | l'identificativo (non segreto) del token della richiesta, `''` senza token: per il registro del sito |
 
 - **Com'è fatto**: `psp_`, sedici cifre che lo nominano (l'`Id` degli elenchi e della revoca), un trattino basso,
   quarantotto cifre di segreto. Il prefisso serve a riconoscerlo se finisce dove non deve (un deposito, un registro).
@@ -843,9 +849,20 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   l'utente esista o no, e ha un limite per indirizzo e per nome chiesto; se l'utente ha registrato un indirizzo
   (dal profilo, con la parola attuale, o da `/admin/utenti/{id}`) parte una lettera con
   `/admin/reimposta/<token>`, valido 30 minuti e una volta. Nella base c'è solo l'impronta del token.
+- **Sopra il motore**: chi è entrato lo dice `TAccesso` (`accessoadmin.pas`), che deriva da `TPspAuth`
+  («Chi è entrato», qui sopra): trova gli utenti con `TUtenteDao`, scrive nel registro ingressi, uscite,
+  rifiuti e token creati o revocati, e nomina la base dei token. Limite ai tentativi, tempo uguale, sessione
+  nuova e token sono del motore. Alla bottega resta ciò che è suo: il primo amministratore dall'ambiente,
+  l'area che senza utenti non esiste (404), i ruoli per zona, il recupero della parola.
 - **Sessioni e parola**: `utenti.versione` cresce a ogni cambio di parola (profilo, amministratore, recupero,
-  ambiente) e la sessione porta quella dell'accesso: la guardia le confronta, così un cambio di parola chiude
-  le altre sessioni di quell'utente.
+  ambiente) e la sessione porta quella dell'accesso: il motore le confronta, così un cambio di parola chiude
+  le altre sessioni di quell'utente e fa cadere i suoi token. Chi la cambia dal profilo resta dentro
+  (`KeepSession`).
+- **Token per l'API**, dal profilo (`/admin/profilo`): nome, che cosa può (`lettura`, oppure `lettura
+  scrittura` per chi può cambiare il catalogo), giorni di vita. Il testo si vede una volta, nella risposta
+  che lo crea; in tabella restano nome, ambiti, date e il pulsante per revocarlo. La tabella `psp_tokens`
+  nasce da un passo compilato (`PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create())`
+  in `bottega.pas`).
 - **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti, categorie e foto,
   `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente

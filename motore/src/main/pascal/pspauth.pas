@@ -97,7 +97,7 @@ type
     FResolved: Boolean;
     FRetryKey: string;
     FStateless, FViaToken: Boolean;
-    FTokenScope: string;
+    FTokenScope, FTokenId: string;
     FMaxPerAddress, FMaxPerName, FWaitSeconds: Int;
     function Page: TPspBeanContext;
     procedure Forget;
@@ -128,10 +128,18 @@ type
       controllata, e RetryAfter dice fra quanti secondi si può riprovare. }
     function Login(const Name, Password: string): TPspLoginResult;
     function RetryAfter: Int;
+    { Azzera il conto dei tentativi per un nome: chi ha appena scelto una parola nuova da un
+      collegamento di recupero non deve aspettare per i tentativi di prima. }
+    procedure ClearAttempts(const Name: string);
     { Fa entrare un utente senza chiedere la parola: dopo che l'ha appena scelta (registrazione,
       collegamento di recupero). }
     procedure SignIn(Account: TPspUser);
     procedure Logout;
+    { Chi è dentro ha appena cambiato la sua parola, e la versione dell'utente è cresciuta: questa
+      sessione resta sua (con un identificativo nuovo), le altre e i suoi token cadono. Chi è
+      dentro va riconosciuto prima del cambio (Authenticated, CurrentUser): dopo, la sessione porta
+      la versione vecchia e non varrebbe più. }
+    procedure KeepSession(NewVersion: Int);
     { Chi è entrato, riletto dal sito una volta per richiesta: chi è stato disattivato o ha cambiato
       parola non è più dentro. Mai nil: se non è entrato nessuno, Id è ''. }
     function CurrentUser: TPspUser;
@@ -160,6 +168,9 @@ type
     { Vero se chi è entrato può fare ciò che quell'ambito dice: con un token, se il token ce l'ha;
       con la sessione sempre (lì decidono i ruoli). }
     function HasScope(const Scope: string): Boolean;
+    { L'identificativo (non segreto) del token di questa richiesta, '' se non è entrata con un token:
+      per scrivere nel registro del sito con quale token è stata fatta una cosa. }
+    function TokenId: string;
     { Quanti tentativi ogni WaitSeconds: per indirizzo (chi prova da un posto solo) e per nome (chi
       prova lo stesso nome da molti indirizzi). Si cambiano nel costruttore della classe del sito. }
     property MaxPerAddress: Int read FMaxPerAddress write FMaxPerAddress;
@@ -232,6 +243,7 @@ begin
   FStateless := False;
   FViaToken := False;
   FTokenScope := '';
+  FTokenId := '';
   FMaxPerAddress := 5;
   FMaxPerName := 10;
   FWaitSeconds := 300;
@@ -335,6 +347,17 @@ begin
   Page().RateClear(NameKey);
   SignIn(Found);
   Result := plEntered;
+end;
+
+procedure TPspAuth.ClearAttempts(const Name: string);
+begin
+  Page().RateClear(NameKeyPrefix + LowerCase(Trim(Name)));
+end;
+
+function TPspAuth.TokenId: string;
+begin
+  CurrentUser();
+  Result := FTokenId;
 end;
 
 function TPspAuth.RetryAfter: Int;
@@ -473,6 +496,7 @@ begin
   FCurrent := Found;
   FViaToken := True;
   FTokenScope := Scope;
+  FTokenId := Id;
   if Now - LastUsed >= PspTokenTouchSeconds then
   begin
     Statement := Db().Query(Base, 'update psp_tokens set last_used_at = :adesso where id = :id');
@@ -494,6 +518,16 @@ begin
       ResolveSession();
   end;
   Result := FCurrent;
+end;
+
+procedure TPspAuth.KeepSession(NewVersion: Int);
+var
+  Account: TPspUser;
+begin
+  Account := NeedInside('KeepSession');
+  Account.Version := NewVersion;
+  Page().RenewSession();
+  SetSession(PspAuthSessionVersion, PspText(IntToStr(NewVersion)));
 end;
 
 function TPspAuth.Authenticated: Boolean;

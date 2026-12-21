@@ -292,6 +292,8 @@ type
     procedure Entra(const Nome, Parola: string);
     procedure Chi;
     procedure Esci;
+    { la parola cambia da dentro: la versione cresce e la sessione resta }
+    procedure Tieni;
     { i token: la tabella, uno nuovo, l'elenco, la revoca, e uno fatto scadere a mano }
     procedure Prepara;
     procedure Gettone(const Nome, Ambito: string; Giorni: Int);
@@ -330,6 +332,7 @@ const
     + '  <action method="GET" path="/accesso/entra" class="TCtlAccesso" action="Entra"/>' + #10
     + '  <action method="GET" path="/accesso/chi" class="TCtlAccesso" action="Chi"/>' + #10
     + '  <action method="GET" path="/accesso/esci" class="TCtlAccesso" action="Esci"/>' + #10
+    + '  <action method="GET" path="/accesso/tieni" class="TCtlAccesso" action="Tieni"/>' + #10
     + '  <!-- sotto /riservata serve essere entrati; due zone vogliono un ruolo; una resta aperta -->' + #10
     + '  <protect path="/riservata" login="/accesso/chi" except="/riservata/aperta"/>' + #10
     + '  <protect path="/riservata/capi/" role="capo, Amministratore"/>' + #10
@@ -1242,6 +1245,19 @@ begin
       Text := Text + '|scrittura';
   end;
   Write(Text);
+end;
+
+procedure TCtlAccesso.Tieni;
+begin
+  { prima si riconosce chi è dentro, poi la parola cambia }
+  if not Accesso.Authenticated() then
+  begin
+    Write('fuori');
+    Exit;
+  end;
+  VersioneDiAda := VersioneDiAda + 1;
+  Accesso.KeepSession(VersioneDiAda);
+  Write('tenuta');
 end;
 
 procedure TCtlAccesso.Esci;

@@ -17,7 +17,7 @@ const
   TAGLIE_FOTO: array[0..2] of string = ('mini', 'media', 'grande');
   LATI_FOTO: array[0..2] of Int = (160, 600, 1200);
   { i gruppi di azioni del registro: la parte prima del punto (prodotto.creato → prodotto) }
-  GRUPPI_REGISTRO: array[0..6] of string = ('accesso', 'prodotto', 'foto', 'categoria', 'ordine', 'utente', 'recupero');
+  GRUPPI_REGISTRO: array[0..7] of string = ('accesso', 'prodotto', 'foto', 'categoria', 'ordine', 'utente', 'recupero', 'token');
   { quante foto può avere un prodotto }
   FOTO_MASSIME = 8;
   { miniatura e media sono quadrate, ritagliate al centro; la grande mostra la foto intera }
@@ -77,6 +77,8 @@ function Euro(Centesimi: Int): string;
 { Una data con l'ora come la si mostra, «2026-12-19 18:05»; vuoto per la data zero (anno 0), e la
   sola data se è mezzanotte in punto (nella base c'era solo il giorno: l'ordine dimostrativo). }
 function DataOra(const Momento: TDateTime): string;
+{ lo stesso da un numero di secondi dal 1970 (così il motore tiene le date dei token); '' per zero }
+function DataOraDaSecondi(Secondi: Int64): string;
 { Quanto costa in più quel modo di pagamento. }
 function Supplemento(const Modo: string): Int;
 { Come si chiama per il cliente una zona di consegna (IT, IT-ISOLE, UE, MONDO). }
@@ -335,6 +337,13 @@ begin
     if (Momento.Time.Hour <> 0) or (Momento.Time.Minute <> 0) or (Momento.Time.Second <> 0) then
       Result := Result + ' ' + Copy(Momento.Time.ToString(), 0, 5);
   end;
+end;
+
+function DataOraDaSecondi(Secondi: Int64): string;
+begin
+  Result := '';
+  if Secondi > 0 then
+    Result := DataOra(MakeInstantUnix(Secondi).ToLocalDateTime(SystemOffset()));
 end;
 
 function Euro(Centesimi: Int): string;
