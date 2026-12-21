@@ -619,6 +619,9 @@ begin
       Exit('dao');
     if Parent = 'tpspservice' then
       Exit('service');
+    { TPspAuth (pspauth) è un servizio del motore: non è fra le unità lette }
+    if Parent = 'tpspauth' then
+      Exit('service');
     Current := FindClass(Classes, Current.Parent);
     Steps := Steps + 1;
   end;

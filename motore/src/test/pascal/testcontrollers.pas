@@ -6,7 +6,7 @@ unit testcontrollers;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, pspcontext, DateUtils, testbeans;
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, pspcontext, pspauth, psppassword, DateUtils, testbeans;
 
 type
   EGestita = class(Exception);
@@ -268,6 +268,34 @@ type
     function Before(Controller: TPspController): Boolean; override;
   end;
 
+  { chi è entrato (pspauth): gli utenti sono due, fissi; la versione di ada si cambia da fuori }
+  TAccessoProva = class(TPspAuth)
+  protected
+    function FindByName(const Name: string; Account: TPspUser): Boolean; override;
+    function FindById(const Id: string; Account: TPspUser): Boolean; override;
+    procedure Entered(Account: TPspUser); override;
+    procedure Refused(const Name: string; TooMany: Boolean); override;
+    procedure Left(Account: TPspUser); override;
+  public
+    constructor Create; override;
+  end;
+
+  TCtlAccesso = class(TPspController)
+  private
+    FAccesso: TAccessoProva;
+  published
+    property Accesso: TAccessoProva read FAccesso write FAccesso;
+    procedure Entra(const Nome, Parola: string);
+    procedure Chi;
+    procedure Esci;
+  end;
+
+var
+  { la versione dell'utente ada: cambiarla è cambiarle la parola d'ordine }
+  VersioneDiAda: Int = 1;
+  { ciò che TAccessoProva ha saputo dai suoi tre avvisi }
+  AvvisiDiAccesso: string = '';
+
 const
   { il file del sito dei test: lo legge RegisterTestControllers }
   TestContext = '<?xml version="1.0" encoding="UTF-8"?>' + #10
@@ -287,6 +315,11 @@ const
     + '    <property name="Archivio" ref="archivio"/>' + #10
     + '  </bean>' + #10
     + '  <bean class="TGuardiaIniettata" autowire="byType"/>' + #10
+    + '  <bean id="accesso" class="TAccessoProva"/>' + #10
+    + '  <bean class="TCtlAccesso" autowire="byType"/>' + #10
+    + '  <action method="GET" path="/accesso/entra" class="TCtlAccesso" action="Entra"/>' + #10
+    + '  <action method="GET" path="/accesso/chi" class="TCtlAccesso" action="Chi"/>' + #10
+    + '  <action method="GET" path="/accesso/esci" class="TCtlAccesso" action="Esci"/>' + #10
     + '  <interceptor path="/iniettato" class="TGuardiaIniettata"/>' + #10
     + '  <controller path="/iniettato" class="TCtlIniettato"/>' + #10
     + '  <interceptor path="/api" class="TGuardiaApi"/>' + #10
@@ -1006,6 +1039,111 @@ begin
   Result := True;
   if (Contatore <> nil) and (Archivio <> nil) and (TCtlIniettato(Controller).Archivio = Archivio) then
     Write('[guardia ' + Archivio.Chi() + ']');
+end;
+
+var
+  { l'impronta di «segreta»: calcolata una volta, costa due decimi di secondo }
+  ImprontaDiProva: string = '';
+
+function UtenteDiProva(const Id: string; Account: TPspUser): Boolean;
+begin
+  if ImprontaDiProva = '' then
+    ImprontaDiProva := PspPasswordHash('segreta');
+  Result := (Id = '1') or (Id = '2');
+  if not Result then
+    Exit;
+  Account.Id := Id;
+  Account.PasswordHash := ImprontaDiProva;
+  if Id = '1' then
+  begin
+    Account.Name := 'ada';
+    Account.Roles := 'Amministratore, catalogo';
+    Account.Active := True;
+    Account.Version := VersioneDiAda;
+  end
+  else
+  begin
+    Account.Name := 'bea';
+    Account.Roles := 'ordini';
+    Account.Active := False;
+    Account.Version := 1;
+  end;
+end;
+
+constructor TAccessoProva.Create;
+begin
+  inherited Create();
+  MaxPerAddress := 3;
+end;
+
+function TAccessoProva.FindByName(const Name: string; Account: TPspUser): Boolean;
+begin
+  Result := False;
+  if LowerCase(Name) = 'ada' then
+    Result := UtenteDiProva('1', Account)
+  else if LowerCase(Name) = 'bea' then
+    Result := UtenteDiProva('2', Account);
+end;
+
+function TAccessoProva.FindById(const Id: string; Account: TPspUser): Boolean;
+begin
+  Result := UtenteDiProva(Id, Account);
+end;
+
+procedure TAccessoProva.Entered(Account: TPspUser);
+begin
+  AvvisiDiAccesso := AvvisiDiAccesso + '+' + Account.Name;
+end;
+
+procedure TAccessoProva.Refused(const Name: string; TooMany: Boolean);
+begin
+  if TooMany then
+    AvvisiDiAccesso := AvvisiDiAccesso + '!' + Name
+  else
+    AvvisiDiAccesso := AvvisiDiAccesso + '?' + Name;
+end;
+
+procedure TAccessoProva.Left(Account: TPspUser);
+begin
+  AvvisiDiAccesso := AvvisiDiAccesso + '-' + Account.Name;
+end;
+
+procedure TCtlAccesso.Entra(const Nome, Parola: string);
+begin
+  case Accesso.Login(Nome, Parola) of
+    plEntered: Write('entrato ' + Accesso.CurrentUser().Name);
+    plRefused: Write('rifiutato');
+    plTooMany:
+      if Accesso.RetryAfter() > 0 then
+        Write('troppi')
+      else
+        Write('troppi senza attesa');
+  end;
+end;
+
+procedure TCtlAccesso.Chi;
+var
+  Text: string;
+begin
+  if not Accesso.Authenticated() then
+  begin
+    Write('nessuno');
+    Exit;
+  end;
+  Text := Accesso.CurrentUser().Name + '|' + Accesso.CurrentUser().Id;
+  if Accesso.HasRole('amministratore') then
+    Text := Text + '|amministratore';
+  if Accesso.HasRole('CATALOGO') then
+    Text := Text + '|catalogo';
+  if Accesso.HasRole('ordini') or Accesso.HasRole('') or Accesso.HasRole('cata') then
+    Text := Text + '|di troppo';
+  Write(Text);
+end;
+
+procedure TCtlAccesso.Esci;
+begin
+  Accesso.Logout();
+  Write('uscito');
 end;
 
 procedure RegisterTestControllers;

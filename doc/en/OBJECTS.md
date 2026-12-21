@@ -670,6 +670,69 @@ they are protected (`psplock`). It has no request: `Db()`, `GetSession` and the 
 From the program the same things are done with `PspBeans().DefineBean`, `AddControllerByName`,
 `AddInterceptorByName`, `SetErrorHandlerByName`, and the file is read with `PspLoadContextFile`.
 
+### Who is logged in: `TPspAuth` (unit `pspauth`)
+
+Login with name and password, kept in the session. The engine does the part that is the same for every site;
+the site only says **where the users are**, by deriving `TPspAuth` and overriding two methods: it is Spring
+Security's `UserDetailsService`, with its `AuthenticationManager`.
+
+    TAccesso = class(TPspAuth)
+    private
+      FUtenti: TUtenteDao;
+    protected
+      function FindByName(const Name: string; Account: TPspUser): Boolean; override;
+      function FindById(const Id: string; Account: TPspUser): Boolean; override;
+    published
+      property Utenti: TUtenteDao read FUtenti write FUtenti;     // filled by the site file
+    end;
+
+    function TAccesso.FindByName(const Name: string; Account: TPspUser): Boolean;
+    var
+      Riga: TUtente;
+    begin
+      Riga := TUtente.Create();
+      Result := Utenti.PerNome(LowerCase(Name), Riga);
+      if Result then
+      begin
+        Account.Id := IntToStr(Riga.Id);          // the key, as text
+        Account.Name := Riga.Nome;
+        Account.PasswordHash := Riga.Impronta;    // written with PspPasswordHash
+        Account.Roles := Riga.Ruolo;              // several roles: separated by commas or spaces
+        Account.Active := Riga.Attivo;
+        Account.Version := Riga.Versione;         // grows at every password change
+      end;
+    end;
+
+    <bean id="accesso" class="TAccesso"/>          <!-- one per request; singleton is refused at startup -->
+
+Whoever receives it in a `published` property (a controller, an interceptor) has:
+
+| | |
+|---|---|
+| `Login(Name, Password)` | `plEntered`: logged in; `plRefused`: unknown name, inactive user or wrong password, without saying which; `plTooMany`: too many attempts, the password was not even checked |
+| `RetryAfter` | after `plTooMany`: in how many seconds one can try again (for `Retry-After`) |
+| `CurrentUser` | who is logged in (`TPspUser`: `Id`, `Name`, `Roles`, `Version`); never `nil`: if nobody is logged in `Id` is `''` |
+| `Authenticated`, `HasRole('catalogo')` | somebody is there; has that role (case does not matter) |
+| `Logout` | logs out: the session stays, with a new identifier |
+| `SignIn(User)` | logs in without asking for the password: right after it has been chosen (registration, recovery link) |
+
+What the engine does, without the site writing it:
+
+- **Limit on attempts**: 5 every 5 minutes per address and 10 per name (`MaxPerAddress`, `MaxPerName`,
+  `WaitSeconds`: changed in the constructor of the site's class); a successful login resets them.
+- **Same time and same answer** for an unknown name, an inactive user and a wrong password: the hash is always
+  computed.
+- **New session identifier** at login and at logout (`RenewSession`).
+- **The user is read again at every request** (once, at the first question): whoever has been deactivated or
+  removed is no longer logged in; and the session carries the `Version` of the login, so a password change
+  closes that user's other sessions. Asking who is logged in does not open a session.
+- **Three notices for the site's log**, to override if needed: `Entered(User)`, `Refused(Name, TooMany)`,
+  `Left(User)`.
+
+To know: the property of whoever receives it has the type of the site's class (`TAccesso`), not `TPspAuth`;
+the rules "this address wants this role" are still written in an interceptor (`Before`: if
+`not Accesso.Authenticated()` then `Redirect('/entra')`), and tokens for the APIs are not there yet.
+
 ### How to organise a site: `examples/bottega`
 
     project.xml                        the PasBuild module: program, dependencies (engine, basedb)
@@ -782,6 +845,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `@ExceptionHandler`, `@ControllerAdvice` | `OnError` in the base class of the controllers |
 | `HandlerInterceptor` with `addPathPatterns("/admin/**")` | `PspBeans().AddInterceptorFor('/admin', …)` |
 | Spring Security's `PasswordEncoder`, `changeSessionId()` | `PspPasswordHash` / `PspPasswordCheck`, `RenewSession` |
+| `UserDetailsService`, `UserDetails`, `AuthenticationManager`, `SecurityContextHolder` | a class from `TPspAuth` (`FindByName`, `FindById`), `TPspUser`, `Login`, `CurrentUser` |
 | `JavaMailSender`, `MultipartFile` | `SendMail`, `FileCount`… `SaveFile` of the controller |
 | DisplayTag (`<display:table>`, `sortable`, `pagesize`) | `TPspTable` and `<%= Tabella.Render %>` |
 | `@Repository`, DAO | the classes of `src/main/pascal/dao/`, from `TPspDao`: SQL with parameters |

@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb and migrationsdb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (218 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (219 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -124,6 +124,7 @@ All in `motore/src/main/pascal`.
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | kind of a file from its signature and dimensions of an image from its header; binding to `libgd` and to TurboJPEG; resizing and cropping of uploaded images |
 | `psppassword.pas` | password hashes, one-time tokens |
 | `pspratelimit.pas` | limit on attempts per key |
+| `pspauth.pas` | who is logged in: `TPspAuth`, the class the site derives to say where the users are; login with name and password, kept in the session (`OBJECTS.md`, "Who is logged in") |
 | `pspbean.pas`, `pspbeangen.pas` | site objects in the pages, controllers (`TPspController`), interceptors; the generator of the binding (program `tools/pspbeans`) |
 | `pspcontext.pas` | the site file (`--context`): reads the XML with Blaise's `Xml.Reader` and registers what it declares. The container is in `pspbean.pas` (`TPspWiring`, written by the generator for every controller, interceptor, error class, DAO and service; `DefineBean`, `ResolveBeans`, `Inject`): everything resolved at startup into tables of numbers and function addresses, at each request only one lookup by class name and the assignments (measured on the bottega: no cost, `HISTORY.md` 2026-12-20); the objects of a request live in `TPspBeanContext.RequestBeans` |
 | `pspdispatch.pas` | the dispatcher of the controllers (`TPspDispatcher`, replaceable with `PspSetDispatcher`): it finds the controller for the address and runs it with the interceptors; it chooses among the actions of a controller (`AddAction`: HTTP method and address → a `published` method, 405 with `Allow` if the method is missing); it calls the site's error class (`SetErrorHandler`) for 404s, 405s, controller exceptions and failed pages; an action can receive a whole object filled from the request (`TPspRequestData` classes). Described in [`OBJECTS.md`](OBJECTS.md), "The dispatcher" |
@@ -435,6 +436,12 @@ ends (or is stopped) while holding `Application.Lock` releases it.
 
 **Limit on attempts** (`Server.RateLimit`, `RateRetryAfter`, `RateClear`; in controllers the same names):
 one counter for the whole server, with a fixed window, at most 10,000 keys.
+
+**Login** (`pspauth.pas`, for sites with their own objects): who is logged in is in the session in two values,
+`psp.auth.id` (the user's key) and `psp.auth.version` (its version at login); the user is read again from the
+site at every request and, if it is no longer there, is not active or the version has changed, the two values
+are emptied. Attempts are counted with the limit above, with the keys `psp-auth-address:ADDRESS` and
+`psp-auth-name:NAME`. A `TPspAuth` object declared `singleton` stops the startup.
 
 **Passwords** (`psppassword.pas`): PBKDF2-HMAC-SHA1, 600,000 rounds, 16-byte salt, format
 `pbkdf2-sha1$giri$sale$impronta` (the same as the `fpc` branch: the hashes are interchangeable); passwords over

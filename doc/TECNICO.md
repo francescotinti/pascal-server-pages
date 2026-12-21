@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb e migrationsdb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (218 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (219 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -119,6 +119,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | tipo di un file dalla firma e misure di un'immagine dall'intestazione; collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate |
 | `psppassword.pas` | impronte delle parole d'ordine, token monouso |
 | `pspratelimit.pas` | limite ai tentativi per chiave |
+| `pspauth.pas` | chi è entrato: `TPspAuth`, la classe che il sito deriva per dire dove stanno gli utenti; accesso con nome e parola, tenuto nella sessione (`OGGETTI.md`, «Chi è entrato») |
 | `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine, controller (`TPspController`), intercettori; il generatore del collegamento (programma `tools/pspbeans`) |
 | `pspcontext.pas` | il file del sito (`--context`): legge l'XML con `Xml.Reader` di Blaise e registra ciò che dichiara. Il contenitore è in `pspbean.pas` (`TPspWiring`, scritto dal generatore per ogni controller, intercettore, classe degli errori, DAO e servizio; `DefineBean`, `ResolveBeans`, `Inject`): tutto risolto all'avvio in tabelle di numeri e indirizzi di funzioni, a ogni richiesta solo una ricerca per nome della classe e le assegnazioni (misurato sulla bottega: nessun costo, `HISTORY.md` 2026-12-20); gli oggetti di una richiesta stanno in `TPspBeanContext.RequestBeans` |
 | `pspdispatch.pas` | il dispatcher dei controller (`TPspDispatcher`, sostituibile con `PspSetDispatcher`): trova il controller dell'indirizzo e lo esegue con gli intercettori; sceglie fra le azioni di un controller (`AddAction`: metodo HTTP e indirizzo → un metodo `published`, 405 con `Allow` se il metodo manca); chiama la classe degli errori del sito (`SetErrorHandler`) per i 404, i 405, le eccezioni dei controller e le pagine fallite; un'azione può ricevere un oggetto intero riempito dalla richiesta (classi `TPspRequestData`). Descritto in `OGGETTI.md`, «Il dispatcher» |
@@ -430,6 +431,12 @@ finisce (o viene fermata) con `Application.Lock` preso lo rilascia.
 
 **Limite ai tentativi** (`Server.RateLimit`, `RateRetryAfter`, `RateClear`; nei controller gli stessi nomi):
 un contatore per tutto il server, a finestra fissa, al più 10 000 chiavi.
+
+**Accesso** (`pspauth.pas`, per i siti con oggetti propri): chi è entrato sta nella sessione in due valori,
+`psp.auth.id` (la chiave dell'utente) e `psp.auth.version` (la sua versione all'ingresso); l'utente si rilegge dal
+sito a ogni richiesta e, se non c'è più, non è attivo o la versione è cambiata, i due valori si svuotano. I
+tentativi si contano col limite qui sopra, con le chiavi `psp-auth-address:INDIRIZZO` e `psp-auth-name:NOME`. Un
+oggetto `TPspAuth` dichiarato `singleton` ferma l'avvio.
 
 **Parole d'ordine** (`psppassword.pas`): PBKDF2-HMAC-SHA1, 600 000 giri, sale di 16 byte, formato
 `pbkdf2-sha1$giri$sale$impronta` (lo stesso del ramo `fpc`: le impronte sono intercambiabili); parole oltre

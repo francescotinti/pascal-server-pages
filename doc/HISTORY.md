@@ -2,6 +2,27 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-21 — Autenticazione, tappa A1: chi è entrato
+
+Piano approvato dall'utente il 2026-12-21, quattro tappe: A1 chi è entrato, A2 le regole nel file del sito, A3
+i token per le API, A4 la bottega sopra il motore. Le scelte dell'utente: token opachi (non JWT), la tabella
+degli utenti resta del sito, regole in XML per i casi semplici e intercettori per il resto. In più, approvate
+insieme: il cookie di sessione non vale sugli indirizzi `api="true"`, il limite ai tentativi dentro `Login`,
+lo stesso tempo per utente inesistente e parola sbagliata, sessioni e token che cadono al cambio della parola,
+token con prefisso, ultimo uso e ambito, ingressi e token nel registro della bottega.
+
+- **A1**: `pspauth.pas`. `TPspAuth` è un servizio che il sito deriva (`FindByName`, `FindById`: dove stanno
+  gli utenti) e dichiara nel file del sito; chi lo riceve ha `Login`, `Logout`, `CurrentUser`, `HasRole`,
+  `SignIn`. È ciò che la bottega fa a mano in `TAdminGuard` e `TAdminEntraController`, portato nel motore.
+- **Perché una classe da derivare e non un «cercatore» a parte**: il generatore conosce solo le classi delle
+  unità che legge, e una proprietà di tipo `TPspAuth` (classe del motore) non l'avrebbe accettata. Con la
+  classe derivata basta una riga nel generatore (`TPspAuth` conta come servizio) e il sito inietta il suo DAO
+  nella sua classe, come sempre.
+- **Per richiesta, mai singleton**: tiene chi è entrato; uno per tutto il server direbbe a tutti lo stesso
+  utente. Il file del sito lo rifiuta all'avvio.
+- **Verifiche**: 219 test (uno nuovo, `WhoIsLoggedIn`), `prova.sh` 108, `confronta.sh`. Nulla cambia per i
+  siti che ci sono: la bottega passa al motore nella tappa A4.
+
 ## 2026-12-21 — Tappe L1 e L2: la libreria migrationsdb, e il motore sopra di lei
 
 Le migrazioni sono uscite dal motore in una libreria a sé, come i driver in `basedb`:

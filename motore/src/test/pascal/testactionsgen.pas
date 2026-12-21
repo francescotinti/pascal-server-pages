@@ -644,6 +644,47 @@ begin
   end;
 end;
 
+type
+  TCtlAccesso_Actions = class(TPspActionSet)
+  public
+    function TypeName: string; override;
+    function NewController: TPspController; override;
+    function HasAction(const Action: string): Boolean; override;
+    procedure Call(Controller: TPspController; const Action: string); override;
+  end;
+
+function TCtlAccesso_Actions.TypeName: string;
+begin
+  Result := 'TCtlAccesso';
+end;
+
+function TCtlAccesso_Actions.NewController: TPspController;
+begin
+  Result := TCtlAccesso.Create();
+end;
+
+function TCtlAccesso_Actions.HasAction(const Action: string): Boolean;
+begin
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra chi esci ') >= 0);
+end;
+
+procedure TCtlAccesso_Actions.Call(Controller: TPspController; const Action: string);
+var
+  Target: TCtlAccesso;
+begin
+  Target := TCtlAccesso(Controller);
+  case Action of
+    'entra':
+      Target.Entra(PspActionText(Controller, 'Nome'), PspActionText(Controller, 'Parola'));
+    'chi':
+      Target.Chi();
+    'esci':
+      Target.Esci();
+  else
+    PspBeanNoMember('TCtlAccesso', Action);
+  end;
+end;
+
 function TCtlProva_Create(Session: TPspDbSession): TObject;
 begin
   Result := TCtlProva.Create();
@@ -1832,6 +1873,127 @@ begin
   Result := TGuardiaApi;
 end;
 
+function TAccessoProva_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAccessoProva.Create();
+end;
+
+procedure TAccessoProva_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TAccessoProva_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TAccessoProva_Wiring.TypeName: string;
+begin
+  Result := 'TAccessoProva';
+end;
+
+function TAccessoProva_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TAccessoProva_Wiring.Lineage: string;
+begin
+  Result := ' taccessoprova tpspauth ';
+end;
+
+function TAccessoProva_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAccessoProva_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAccessoProva_Create;
+end;
+
+function TAccessoProva_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAccessoProva_Assign;
+end;
+
+function TAccessoProva_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCtlAccesso_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlAccesso.Create();
+end;
+
+procedure TCtlAccesso_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TCtlAccesso(Target).Accesso := TAccessoProva(Value);
+  end;
+end;
+
+type
+  TCtlAccesso_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TCtlAccesso_Wiring.TypeName: string;
+begin
+  Result := 'TCtlAccesso';
+end;
+
+function TCtlAccesso_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TCtlAccesso_Wiring.Lineage: string;
+begin
+  Result := ' tctlaccesso tpspcontroller ';
+end;
+
+function TCtlAccesso_Wiring.Properties: string;
+begin
+  Result := 'Accesso=object:TAccessoProva' + #10 + '';
+end;
+
+function TCtlAccesso_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TCtlAccesso_Create;
+end;
+
+function TCtlAccesso_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TCtlAccesso_Assign;
+end;
+
+function TCtlAccesso_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCtlAccesso_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TCtlAccesso;
+end;
+
 initialization
   PspBeans().Provide(TRigaDiProva_Class.Create());
   PspBeans().Provide(TIndirizzoDiProva_Class.Create());
@@ -1841,6 +2003,7 @@ initialization
   PspBeans().ProvideActions(TCtlAzioni_Actions.Create());
   PspBeans().ProvideActions(TCtlAzioniChiuse_Actions.Create());
   PspBeans().ProvideActions(TCtlApi_Actions.Create());
+  PspBeans().ProvideActions(TCtlAccesso_Actions.Create());
   PspBeans().ProvideWiring(TCtlProva_Wiring.Create());
   PspBeans().ProvideWiring(TCtlSoloGet_Wiring.Create());
   PspBeans().ProvideWiring(TCtlSenzaToken_Wiring.Create());
@@ -1860,5 +2023,7 @@ initialization
   PspBeans().ProvideWiring(TGuardiaIniettata_Wiring.Create());
   PspBeans().ProvideWiring(TCtlApi_Wiring.Create());
   PspBeans().ProvideWiring(TGuardiaApi_Wiring.Create());
+  PspBeans().ProvideWiring(TAccessoProva_Wiring.Create());
+  PspBeans().ProvideWiring(TCtlAccesso_Wiring.Create());
 
 end.

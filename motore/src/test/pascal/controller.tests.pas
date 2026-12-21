@@ -63,6 +63,7 @@ type
     procedure TheSiteFileIsChecked;
     procedure MigrationsInTheSiteFile;
     procedure FlashAndSession;
+    procedure WhoIsLoggedIn;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
     procedure FormInAView;
@@ -886,6 +887,50 @@ begin
   AssertEquals('[ada]', Get('/ctl/chi', ''));
 end;
 
+{ pspauth: l'accesso con nome e parola, tenuto nella sessione. }
+procedure TControllerTests.WhoIsLoggedIn;
+var
+  Before: string;
+begin
+  VersioneDiAda := 1;
+  AvvisiDiAccesso := '';
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  AssertEquals('leggere chi è entrato non apre una sessione', '', FCookies.First('PSPSESSIONID'));
+  { parola sbagliata, nome che non c'è, utente non attivo: la stessa risposta }
+  AssertEquals('rifiutato', Get('/accesso/entra', 'nome=ada&parola=sbagliata'));
+  AssertEquals('rifiutato', Get('/accesso/entra', 'nome=bea&parola=segreta'));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { una sessione di prima dell'ingresso: all'ingresso l'identificativo cambia }
+  Get('/ctl/rinnova', '');
+  Before := FCookies.First('PSPSESSIONID');
+  AssertTrue(Before <> '');
+  AssertEquals('entrato ada', Get('/accesso/entra', 'nome=+Ada+&parola=segreta'));
+  AssertTrue('identificativo cambiato', FCookies.First('PSPSESSIONID') <> Before);
+  AssertEquals('ada|1|amministratore|catalogo', Get('/accesso/chi', ''));
+  { la parola cambia (la versione cresce): la sessione non vale più, nemmeno se torna com'era }
+  VersioneDiAda := 2;
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  VersioneDiAda := 1;
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { dentro e fuori; un ingresso riuscito azzera il conto dei tentativi }
+  AssertEquals('entrato ada', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  Before := FCookies.First('PSPSESSIONID');
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  AssertTrue('identificativo cambiato', FCookies.First('PSPSESSIONID') <> Before);
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  { tre tentativi per indirizzo: al quarto la parola non si guarda più, nemmeno quella giusta }
+  AssertEquals('rifiutato', Get('/accesso/entra', 'nome=ada&parola=uno'));
+  AssertEquals('rifiutato', Get('/accesso/entra', 'nome=nessuno&parola=due'));
+  AssertEquals('rifiutato', Get('/accesso/entra', 'nome=&parola=tre'));
+  AssertEquals('troppi', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  AssertEquals('?ada?bea+ada+ada-ada?ada?nessuno?!ada', AvvisiDiAccesso);
+  { uno per richiesta: per tutto il server direbbe a tutti lo stesso utente }
+  AssertEquals('sito.xml: <bean id="a" class="TAccessoProva" scope="singleton">: TAccessoProva dice chi è entrato in una richiesta: non può essere singleton',
+    ContextProblem('<bean id="a" class="TAccessoProva" scope="singleton"/>'));
+end;
+
 procedure TControllerTests.ToolsOfTheController;
 var
   Answer: string;
@@ -1007,7 +1052,7 @@ var
 begin
   Registry := TPspBeanRegistry.Create();
   Names := SplitChar('TContatoreProva TContatoreDoppio TContatoreLegato TArchivioProva TDaoProva TCtlIniettato '
-    + 'TGuardiaIniettata TErroriDiProva TCtlTutto TCtlAzioni', 32);
+    + 'TGuardiaIniettata TErroriDiProva TCtlTutto TCtlAzioni TAccessoProva', 32);
   for Index := 0 to Names.Count - 1 do
     Registry.ProvideWiring(PspBeans().FindWiring(Names[Index]));
   Registry.Provide(PspBeans().FindClass('TArticolo'));

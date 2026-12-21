@@ -154,6 +154,11 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   dell'area riservata della bottega alle azioni.
 - ⬜ Emerso dall'area riservata: secondo
   fattore; antivirus sui file che non sono immagini (un servizio esterno, dal programma ospite).
+- **Autenticazione nel motore** (piano approvato il 2026-12-21, quattro tappe). ✅ A1: chi è entrato
+  (`pspauth.pas`, `TPspAuth`: accesso con nome e parola nella sessione, limite ai tentativi, versione
+  dell'utente). ⬜ A2: le regole nel file del sito (`<protect path role login>`). ⬜ A3: i token personali per
+  le API (opachi, revocabili, con ambito). ⬜ A4: la bottega sopra il motore. Se servirà: «ricordami», secondo
+  fattore, OAuth/OpenID, JWT.
 - ✅ **REST** (piano approvato il 2026-12-20, cinque tappe). ✅ R1: il corpo JSON di una richiesta
   riempie gli argomenti delle azioni e gli oggetti `TPspRequestData`, e le pagine lo leggono con
   `Request.Form`. ✅ R2: risposte (`Created`, `NoContent`, `Conflict`, `Unprocessable`, `Fail`) ed errori in JSON

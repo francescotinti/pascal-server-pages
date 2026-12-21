@@ -669,6 +669,69 @@ soltanto, oppure si proteggono (`psplock`). Non ha una richiesta: `Db()`, `GetSe
 danno errore. Dal programma le stesse cose si fanno con `PspBeans().DefineBean`, `AddControllerByName`,
 `AddInterceptorByName`, `SetErrorHandlerByName`, e il file si legge con `PspLoadContextFile`.
 
+### Chi è entrato: `TPspAuth` (unità `pspauth`)
+
+L'accesso con nome e parola d'ordine, tenuto nella sessione. Il motore fa la parte uguale per tutti i siti; il
+sito dice solo **dove stanno gli utenti**, derivando `TPspAuth` e riscrivendo due metodi: è lo
+`UserDetailsService` di Spring Security, col suo `AuthenticationManager`.
+
+    TAccesso = class(TPspAuth)
+    private
+      FUtenti: TUtenteDao;
+    protected
+      function FindByName(const Name: string; Account: TPspUser): Boolean; override;
+      function FindById(const Id: string; Account: TPspUser): Boolean; override;
+    published
+      property Utenti: TUtenteDao read FUtenti write FUtenti;     // la riempie il file del sito
+    end;
+
+    function TAccesso.FindByName(const Name: string; Account: TPspUser): Boolean;
+    var
+      Riga: TUtente;
+    begin
+      Riga := TUtente.Create();
+      Result := Utenti.PerNome(LowerCase(Name), Riga);
+      if Result then
+      begin
+        Account.Id := IntToStr(Riga.Id);          // la chiave, come testo
+        Account.Name := Riga.Nome;
+        Account.PasswordHash := Riga.Impronta;    // scritta con PspPasswordHash
+        Account.Roles := Riga.Ruolo;              // più ruoli: separati da virgole o spazi
+        Account.Active := Riga.Attivo;
+        Account.Version := Riga.Versione;         // cresce a ogni cambio di parola
+      end;
+    end;
+
+    <bean id="accesso" class="TAccesso"/>          <!-- uno per richiesta; singleton è rifiutato all'avvio -->
+
+Chi lo riceve in una proprietà `published` (un controller, un intercettore) ha:
+
+| | |
+|---|---|
+| `Login(Nome, Parola)` | `plEntered`: è dentro; `plRefused`: nome che non c'è, utente non attivo o parola sbagliata, senza dire quale; `plTooMany`: troppi tentativi, la parola non è stata nemmeno controllata |
+| `RetryAfter` | dopo `plTooMany`: fra quanti secondi si può riprovare (per `Retry-After`) |
+| `CurrentUser` | chi è entrato (`TPspUser`: `Id`, `Name`, `Roles`, `Version`); mai `nil`: se non è entrato nessuno `Id` è `''` |
+| `Authenticated`, `HasRole('catalogo')` | c'è qualcuno; ha quel ruolo (maiuscole e minuscole non contano) |
+| `Logout` | esce: la sessione resta, con un identificativo nuovo |
+| `SignIn(Utente)` | fa entrare senza chiedere la parola: dopo che l'ha appena scelta (registrazione, collegamento di recupero) |
+
+Che cosa fa il motore, senza che il sito lo scriva:
+
+- **Limite ai tentativi**: 5 ogni 5 minuti per indirizzo e 10 per nome (`MaxPerAddress`, `MaxPerName`,
+  `WaitSeconds`: si cambiano nel costruttore della classe del sito); un ingresso riuscito li azzera.
+- **Stesso tempo e stessa risposta** per un nome che non c'è, un utente non attivo e una parola sbagliata:
+  l'impronta si calcola sempre.
+- **Identificativo di sessione nuovo** all'ingresso e all'uscita (`RenewSession`).
+- **L'utente si rilegge a ogni richiesta** (una volta sola, alla prima domanda): chi è stato disattivato o tolto
+  non è più dentro; e la sessione porta la `Version` dell'ingresso, così un cambio di parola chiude le altre
+  sessioni di quell'utente. Chiedere chi è entrato non apre una sessione.
+- **Tre avvisi per il registro del sito**, da riscrivere se servono: `Entered(Utente)`, `Refused(Nome, Troppi)`,
+  `Left(Utente)`.
+
+Da sapere: la proprietà di chi lo riceve ha il tipo della classe del sito (`TAccesso`), non `TPspAuth`; le
+regole «questo indirizzo vuole questo ruolo» si scrivono ancora in un intercettore (`Before`: se
+`not Accesso.Authenticated()` allora `Redirect('/entra')`), e i token per le API non ci sono ancora.
+
 ### Come organizzare un sito: `examples/bottega`
 
     project.xml                        il modulo PasBuild: programma, dipendenze (motore, basedb)
@@ -781,6 +844,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `@ExceptionHandler`, `@ControllerAdvice` | `OnError` nella classe base dei controller |
 | `HandlerInterceptor` con `addPathPatterns("/admin/**")` | `PspBeans().AddInterceptorFor('/admin', …)` |
 | `PasswordEncoder`, `changeSessionId()` di Spring Security | `PspPasswordHash` / `PspPasswordCheck`, `RenewSession` |
+| `UserDetailsService`, `UserDetails`, `AuthenticationManager`, `SecurityContextHolder` | una classe da `TPspAuth` (`FindByName`, `FindById`), `TPspUser`, `Login`, `CurrentUser` |
 | `JavaMailSender`, `MultipartFile` | `SendMail`, `FileCount`… `SaveFile` del controller |
 | DisplayTag (`<display:table>`, `sortable`, `pagesize`) | `TPspTable` e `<%= Tabella.Render %>` |
 | `@Repository`, DAO | le classi di `src/main/pascal/dao/`, da `TPspDao`: SQL con parametri |

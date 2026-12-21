@@ -1911,6 +1911,8 @@ begin
     if (Scope <> '') and (Scope <> 'request') and (Scope <> 'singleton') then
       raise Exception.Create('scope è request (uno per richiesta) oppure singleton (uno per tutto il server), non «'
         + Scope + '»');
+    if (Scope = 'singleton') and (Pos(' tpspauth ', Wiring.Lineage()) >= 0) then
+      raise Exception.Create(Wiring.TypeName() + ' dice chi è entrato in una richiesta: non può essere singleton');
     if (Scope = 'singleton') and (Wiring.Kind() = wkDao) then
       raise Exception.Create(Wiring.TypeName() + ' è un DAO: lavora sulla base di dati di una richiesta, non può '
         + 'essere singleton');

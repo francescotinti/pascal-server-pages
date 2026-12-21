@@ -56,8 +56,23 @@ Restano:
 - La riga di `doc/FONTI.md` su openutils-dbmigration dice ancora che la pagina dell'archivio non si legge
   da qui: l'utente ne ha incollato il testo (nulla di ciò che promette mancava); da aggiornare se lo vuole.
 
-**REST (R1–R5) e migrazioni (M1, M2) sono finiti**: il prossimo lavoro del piano è l'autenticazione nel motore (con l'emissione dei token), da disegnare con l'utente (piano approvato dall'utente il 2026-12-20; una tappa, il suo commit, la
-CI verde, poi la successiva):
+**Autenticazione nel motore** (piano approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
+verde, poi la successiva). Scelte dell'utente: token opachi, tabella degli utenti del sito, regole in XML per
+i casi semplici.
+
+- A1 **fatta**: `pspauth.pas`, `TPspAuth` (`doc/OGGETTI.md`, «Chi è entrato»). Da sapere: `MaxPerAddress` e
+  gli altri limiti si cambiano nel costruttore, non dal file del sito (il generatore non vede le proprietà di
+  una classe del motore).
+- A2: `<protect path="/admin" role="…" login="/admin/entra"/>` nel file del sito: redirect ai browser, 401/403
+  JSON a chi parla JSON. Su un indirizzo `api="true"` il cookie di sessione **non** deve valere come utente
+  (lì il token dei moduli è tolto: sarebbe un buco CSRF).
+- A3: token personali per le API: opachi, con prefisso `psp_`, in base solo `TokenHash`, scadenza, ultimo
+  uso, ambito (`lettura`/`scrittura`), revoca; cadono al cambio della parola (la versione dell'utente);
+  la tabella nasce da una migrazione; `Authorization: Bearer` riempie lo stesso `CurrentUser`.
+- A4: la bottega sopra il motore (area riservata e `/api/prodotti`); ingressi, uscite, rifiuti, token emessi
+  e revocati e scritture dall'API nel registro; `prova.sh` della bottega.
+
+**REST (R1–R5) e migrazioni (M1, M2) sono finiti**:
 
 - R1 **fatta**: corpo JSON → campi (`pspjsonbody.pas`), quindi argomenti delle azioni, oggetti
   `TPspRequestData`, `Request.Form`; `RequestBody`; token anche in `X-CSRF-Token`. Da decidere con
