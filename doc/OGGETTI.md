@@ -764,7 +764,10 @@ ruolo, senza scrivere un intercettore. È l'`<intercept-url pattern access>` di 
 - Le regole girano **prima** degli intercettori e del controller, e valgono anche per un indirizzo che sotto
   `path` non esiste (chi non è entrato non scopre quali indirizzi ci sono).
 - **Solo i controller**: una regola non copre i file veri della radice né le pagine `.psp` servite
-  direttamente. Se nella radice c'è una cartella col nome di `path` il server non parte.
+  direttamente. Se nella radice c'è una cartella col nome di `path` il server non parte. Il controllo è
+  solo quello: non vede un file singolo con quel nome, e con `path="/"` non c'è (la radice è tutta sotto
+  la regola e resta servita a chiunque). Ciò che va protetto sta dietro un controller, con le viste fuori
+  dalla radice (`--views`).
 - **Su un indirizzo `api="true"` la sessione del browser non dice chi è** (lì il token dei moduli non c'è:
   un altro sito potrebbe far partire la richiesta col cookie del visitatore): `CurrentUser` è vuoto e
   `Login` è rifiutato. Lì chi chiama si presenta con un token (qui sotto).

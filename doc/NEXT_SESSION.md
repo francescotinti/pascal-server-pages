@@ -67,7 +67,8 @@ i casi semplici.
   dispatcher (`Guard`); `TPspErrorHandler.Forbidden`; la sessione non vale sugli indirizzi `api="true"`.
   Il rifiuto all'avvio per una cartella della radice col nome di una regola è provato dal vivo (`prova.sh`
   della bottega). Da decidere, se servirà: tornare all'indirizzo chiesto dopo l'accesso; regole anche per le
-  pagine `.psp` e i file della radice (oggi solo i controller).
+  pagine `.psp` e i file della radice (oggi solo i controller: con `path="/"` il controllo all'avvio non
+  c'è, e un file singolo col nome di una regola non è visto; detto in `doc/OGGETTI.md`).
 - A3 **fatta**: token personali (`IssueToken`, `Tokens`, `RevokeToken`, `HasScope`; tabella `psp_tokens` da
   `TPspTokenTableStep`; `<protect … methods scope>`). Non provato: le istruzioni dei token contro PostgreSQL
   e MySQL dal vivo (provata lì solo la tabella). Da decidere, se servirà: un limite ai tentativi con token

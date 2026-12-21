@@ -765,7 +765,10 @@ without writing an interceptor. It is Spring Security's `<intercept-url pattern 
 - The rules run **before** the interceptors and the controller, and also hold for an address that does not
   exist below `path` (whoever is not logged in does not find out which addresses exist).
 - **Controllers only**: a rule does not cover the real files of the root nor the `.psp` pages served
-  directly. If the root has a folder with the name of `path` the server does not start.
+  directly. If the root has a folder with the name of `path` the server does not start. That is the only
+  check: it does not see a single file with that name, and with `path="/"` there is none (the whole root is
+  under the rule and is still served to anyone). What must be protected stays behind a controller, with the
+  views outside the root (`--views`).
 - **On an `api="true"` address the browser session does not say who it is** (the form token is not there:
   another site could start the request with the visitor's cookie): `CurrentUser` is empty and `Login` is
   refused. There the caller identifies itself with a token (below).
