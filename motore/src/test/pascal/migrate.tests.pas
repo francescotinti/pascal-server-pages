@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, Generics.Collections, IO.Files, basedb.target, basedb.connection, pspdb,
-  pspengine, migrationsdb.migrator, pspmigrate, pspauth, pspsessiondb;
+  pspengine, migrationsdb.migrator, pspmigrate, pspauth, pspsession, pspsessiondb;
 
 type
   { Un passo compilato di prova: aggiunge una riga, oppure fallisce dopo averla aggiunta, oppure
@@ -384,6 +384,8 @@ procedure TMigrateTests.OnServer(const Address: string);
 var
   Registry: TPspDbRegistry;
   Backend: TPspDbSessionBackend;
+  First, Second: TPspSessionStore;
+  SessionId, Token: string;
   Migrator: TPspMigrator;
   Connection: TDbConnection;
   Statement: TDbStatement;
@@ -469,48 +471,62 @@ begin
   Statement.Close();
   AssertEquals('42|4102444800', Message);
   Connection.Exec('drop table psp_once');
-  { e quella delle sessioni: un testo oltre i 64 KB torna intero }
-  Connection.Exec('drop table if exists psp_sessions');
-  Connection.Exec(PspSessionTableSql(Connection.Kind));
-  Statement := Connection.Prepare('insert into psp_sessions (id, data, expires_at) values (:id, :dati, :scade)');
-  Statement.BindText('id', DupeString('c', 32));
-  Statement.BindText('dati', DupeString('0123456789', 15000));
-  Statement.BindInteger('scade', 4102444800);
-  Statement.Execute();
-  Statement.Close();
-  Statement := Connection.Prepare('select data, expires_at from psp_sessions where id = :id');
-  Statement.BindText('id', DupeString('c', 32));
-  Message := '';
-  if Statement.Next() then
-    Message := IntToStr(Length(Statement.AsText(0))) + '|' + IntToStr(Statement.AsInteger(1));
-  Statement.Close();
-  AssertEquals('150000|4102444800', Message);
-  Connection.Exec('drop table psp_sessions');
+  Connection.Exec('drop table if exists psp_session_values');
   Connection.Close();
-  { il deposito intero su quel server: nuova, riletta, riscritta uguale (MySQL: «nessuna riga
-    cambiata»), riscritta diversa, scaduta, tolta }
+  { le sessioni su quel server (pspsessiondb): due depositi in memoria davanti alla stessa tabella }
   Registry := TPspDbRegistry.Create();
   Registry.Add('server', Address);
   Backend := TPspDbSessionBackend.Create(Registry, 'server');
   Backend.Prepare();
-  Backend.Remove(DupeString('d', 32));
-  Backend.Save(DupeString('d', 32), 'uno è', 2000);
-  AssertTrue('c''è', Backend.Load(DupeString('d', 32), 1000, Message));
-  AssertEquals('uno è', Message);
-  Backend.Save(DupeString('d', 32), 'uno è', 2000);
-  Backend.Save(DupeString('d', 32), 'due', 3000);
-  AssertTrue('c''è ancora', Backend.Load(DupeString('d', 32), 2500, Message));
-  AssertEquals('due', Message);
-  AssertFalse('scaduta', Backend.Load(DupeString('d', 32), 3000, Message));
-  AssertTrue('prenotata', Backend.Claim(DupeString('f', 32), 2000));
-  AssertFalse('già prenotata', Backend.Claim(DupeString('f', 32), 2000));
-  AssertEquals(1, Backend.Purge(2000));
-  Backend.Save(DupeString('e', 32), 'tre', 5000);
-  AssertEquals(1, Backend.Purge(3000));
-  Backend.Remove(DupeString('e', 32));
-  AssertFalse('tolta', Backend.Load(DupeString('e', 32), 1000, Message));
+  Backend.Prepare();
+  First := TPspSessionStore.Create();
+  First.ClockOverride := 1000000000;
+  First.Backend := Backend;
+  Second := TPspSessionStore.Create();
+  Second.ClockOverride := 1000000000;
+  Second.Backend := TPspDbSessionBackend.Create(Registry, 'server');
+  SessionId := '';
+  First.Put(SessionId, 'nome', 'Zoë = 1');
+  { 50 KB, che in esadecimale passano i 64 KB di «text» su MySQL }
+  First.Put(SessionId, 'grande', DupeString('0123456789', 5000));
+  First.Flush(SessionId);
+  AssertTrue('l''altro programma la trova', Second.Touch(SessionId));
+  AssertEquals('Zoë = 1', Second.Get(SessionId, 'nome'));
+  AssertEquals(50000, Length(Second.Get(SessionId, 'grande')));
+  { due programmi cambiano insieme valori diversi: restano tutti e due }
+  First.Put(SessionId, 'nome', 'Bea');
+  Second.Put(SessionId, 'città', 'Lucca');
+  First.Flush(SessionId);
+  Second.Flush(SessionId);
+  AssertTrue('riletta', First.Touch(SessionId));
+  AssertTrue('riletta', Second.Touch(SessionId));
+  AssertEquals('Bea|Lucca', First.Get(SessionId, 'nome') + '|' + First.Get(SessionId, 'città'));
+  AssertEquals('Bea|Lucca', Second.Get(SessionId, 'nome') + '|' + Second.Get(SessionId, 'città'));
+  { lo stesso valore riscritto uguale non è un errore; il token dei moduli e la durata viaggiano }
+  First.Put(SessionId, 'nome', 'Bea');
+  Token := First.CsrfToken(SessionId);
+  First.SetTimeoutMinutes(SessionId, 30);
+  First.Flush(SessionId);
+  AssertTrue('riletta', Second.Touch(SessionId));
+  AssertTrue('il token dei moduli', Second.CheckCsrf(SessionId, Token));
+  AssertEquals(30, Second.GetTimeoutMinutes(SessionId));
+  { il token monouso fra due programmi: passa uno solo, e dal deposito sparisce }
+  Token := First.OnceToken(SessionId);
+  First.Flush(SessionId);
+  AssertTrue('riletta', Second.Touch(SessionId));
+  AssertTrue('il primo passa', First.CheckOnce(SessionId, Token));
+  AssertFalse('il secondo no', Second.CheckOnce(SessionId, Token));
+  First.Flush(SessionId);
+  Second.Flush(SessionId);
+  AssertTrue('riletta', Second.Touch(SessionId));
+  AssertFalse('nemmeno dopo', Second.CheckOnce(SessionId, Token));
+  { nulla è scaduto; chiusa da uno, chiusa per tutti; resta la prenotazione, finché scade }
+  AssertEquals(0, Backend.Purge(1000000));
+  Second.Abandon(SessionId);
+  AssertFalse('chiusa', First.Touch(SessionId));
+  AssertEquals(1, Backend.Purge(1000000 + 86400));
   Connection := TDbConnection.Create('server', PspParseDbTarget('server', Address), 0, 2000);
-  Connection.Exec('drop table psp_sessions');
+  Connection.Exec('drop table psp_session_values');
   Connection.Close();
   { il prossimo server riparte dai due file buoni }
   DeleteFile(FFolder + '/sql/3_rotta.sql');

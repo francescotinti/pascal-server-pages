@@ -56,6 +56,12 @@ Restano:
 - La riga di `doc/FONTI.md` su openutils-dbmigration dice ancora che la pagina dell'archivio non si legge
   da qui: l'utente ne ha incollato il testo (nulla di ciò che promette mancava); da aggiornare se lo vuole.
 
+**Prossima tappa: secondo fattore (TOTP)**, coi quattro punti confermati dall'utente il 2026-12-22:
+il segreto in una tabella del motore (`psp_totp`), non nella tabella utenti del sito; dieci codici di
+riserva monouso mostrati una volta all'attivazione; un amministratore che non l'ha attivato, dopo la parola
+d'ordine, viene portato alla pagina di attivazione e non entra altrove finché non lo fa; i token personali
+delle API restano senza secondo fattore.
+
 **Autenticazione, secondo piano** (approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
 verde, poi la successiva):
 
@@ -81,13 +87,13 @@ verde, poi la successiva):
   dal profilo, con `no-store`): ricaricare la pagina non ne crea un altro. Da sapere: fino alla richiesta
   dopo il testo del token sta nella sessione di chi l'ha chiesto (con le sessioni su file, anche lì).
 - B6 **fatta**: il deposito delle sessioni è sostituibile (`TPspSessionBackend`), con la base di dati
-  (`--session-store=db:NOME`, tabella `psp_sessions`) e Redis o Valkey (`redis://…`; cliente
+  (`--session-store=db:NOME`, tabella `psp_session_values`) e Redis o Valkey (`redis://…`; cliente
   `pspredis.pas`, nel motore e senza dipendenze: deciso con l'utente il 2026-12-22 che Redis **non** sta
   in `basedb`; estraibile in una libreria sua, nessun repository nuovo senza il suo OK). Stato e limiti in
-  `doc/TECNICO.md`, «Sessioni in un deposito esterno». **Da decidere con l'utente** (nota sua del
-  2026-12-22): fra due programmi che cambiano insieme la stessa sessione vince l'ultimo che scrive (il
-  token monouso dei moduli no: passa da `Claim`). Il rimedio sarebbe scrivere solo i valori cambiati
-  (una riga o un campo per valore, come Spring Session): un disegno diverso della tabella e delle chiavi.
+  `doc/TECNICO.md`, «Sessioni in un deposito esterno». Dal 2026-12-22, per scelta dell'utente, si scrivono
+  solo i valori cambiati (una riga o un campo per valore): fra due programmi resta «vince l'ultimo» solo
+  sullo stesso valore. Da sapere: chi avesse provato il deposito nella base nell'ora prima di questo
+  cambio ha una tabella `psp_sessions` che non serve più (si può cancellare).
   Da decidere anche: un segreto condiviso per `PSPCSRF` fra più programmi; TLS verso Redis. Non
   misurato: il costo sotto carico (una lettura a richiesta; su SQLite ogni operazione apre la base). Non
   provato: Redis vero (provato Valkey 9 in locale; nella CI Valkey 8), Redis con utente (ACL), un

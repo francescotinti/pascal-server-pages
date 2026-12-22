@@ -27,7 +27,7 @@ type
     Port, Database: Int;
   end;
 
-  TPspRedisReplyKind = (rrkStatus, rrkInteger, rrkText, rrkNil);
+  TPspRedisReplyKind = (rrkStatus, rrkInteger, rrkText, rrkNil, rrkList);
 
   TPspRedis = class
   private
@@ -40,15 +40,23 @@ type
     function ReadLine: string;
     function ReadBytes(Count: Int): string;
     procedure Put(const Data: string);
+    function ReadReply(Items: TList<String>; Nested: Boolean; out Text: string; out Number: Int64): TPspRedisReplyKind;
   public
     { Apre la connessione, e si presenta (AUTH) e sceglie la base (SELECT) se l'indirizzo lo
       chiede. TimeoutMs vale per la connessione e per ogni lettura e scrittura. }
     constructor Create(Target: TPspRedisTarget; TimeoutMs: Int);
     procedure Close;
     { Un comando qualunque, coi suoi argomenti: il tipo della risposta, e il testo o il numero.
-      Una risposta d'errore del server è un'eccezione (la connessione resta buona); una
-      risposta a elenco non è prevista. }
+      Una risposta d'errore del server è un'eccezione (la connessione resta buona). Di una
+      risposta a elenco gli elementi vanno in Items, in fila (i numeri come testo, un nullo
+      come testo vuoto); con Items nil un elenco non è atteso. }
     function Command(Args: TList<String>; out Text: string; out Number: Int64): TPspRedisReplyKind;
+    function Query(Args: TList<String>; Items: TList<String>): TPspRedisReplyKind;
+    { Tutti i campi di un hash (HGETALL), nelle due liste di pari passo: falso se la chiave non c'è. }
+    function HashAll(const Key: string; Fields, Values: TList<String>): Boolean;
+    { In una transazione del server (MULTI … EXEC): scrive quei campi, toglie quelli di
+      Removed, e dà alla chiave Seconds secondi di vita. }
+    procedure HashStore(const Key: string; Fields, Values, Removed: TList<String>; Seconds: Int64);
     function Get(const Key: string; out Value: string): Boolean;
     { Seconds 0 = senza scadenza. }
     procedure Store(const Key, Value: string; Seconds: Int64);
@@ -411,17 +419,16 @@ begin
   end;
 end;
 
-function TPspRedis.Command(Args: TList<String>; out Text: string; out Number: Int64): TPspRedisReplyKind;
+function TPspRedis.ReadReply(Items: TList<String>; Nested: Boolean; out Text: string; out Number: Int64): TPspRedisReplyKind;
 var
-  Line, Rest: string;
-  Mark: Int;
+  Line, Rest, ItemText: string;
+  Mark, Index: Int;
+  Count, ItemNumber: Int64;
+  ItemKind: TPspRedisReplyKind;
 begin
   Text := '';
   Number := 0;
   Result := rrkNil;
-  if FFailed then
-    raise EPspRedis.Create('Redis: connessione non più valida');
-  Put(PspRedisEncode(Args));
   Line := ReadLine();
   if Line = '' then
     Fail('risposta vuota');
@@ -433,8 +440,12 @@ begin
     Text := Rest;
   end
   else if Mark = 45 then
-    { un rifiuto del server: la connessione resta buona }
-    raise EPspRedis.Create('Redis: ' + Rest)
+  begin
+    { dentro un elenco restano risposte da leggere: la connessione non si riusa }
+    if Nested then
+      FFailed := True;
+    raise EPspRedis.Create('Redis: ' + Rest);
+  end
   else if Mark = 58 then
   begin
     Result := rrkInteger;
@@ -443,17 +454,133 @@ begin
   end
   else if Mark = 36 then
   begin
-    if not ParseNumber(Rest, Number) or (Number < -1) or (Number > PspRedisMaxReply) then
+    if not ParseNumber(Rest, Count) or (Count < -1) or (Count > PspRedisMaxReply) then
       Fail('lunghezza non valida nella risposta');
-    if Number >= 0 then
+    if Count >= 0 then
     begin
       Result := rrkText;
-      Text := ReadBytes(Int(Number));
+      Text := ReadBytes(Int(Count));
     end;
-    Number := 0;
+  end
+  else if Mark = 42 then
+  begin
+    if (Items = nil) or not ParseNumber(Rest, Count) or (Count < -1) or (Count > 1000000) then
+      Fail('elenco non atteso nella risposta');
+    Result := rrkList;
+    for Index := 1 to Int(Count) do
+    begin
+      ItemKind := ReadReply(Items, True, ItemText, ItemNumber);
+      if ItemKind = rrkInteger then
+        Items.Add(IntToStr(ItemNumber))
+      else if ItemKind <> rrkList then
+        Items.Add(ItemText);
+    end;
   end
   else
     Fail('risposta di un tipo non previsto');
+end;
+
+function TPspRedis.Command(Args: TList<String>; out Text: string; out Number: Int64): TPspRedisReplyKind;
+begin
+  if FFailed then
+    raise EPspRedis.Create('Redis: connessione non più valida');
+  Put(PspRedisEncode(Args));
+  Result := ReadReply(nil, False, Text, Number);
+end;
+
+function TPspRedis.Query(Args: TList<String>; Items: TList<String>): TPspRedisReplyKind;
+var
+  Text: string;
+  Number: Int64;
+begin
+  if FFailed then
+    raise EPspRedis.Create('Redis: connessione non più valida');
+  Put(PspRedisEncode(Args));
+  Result := ReadReply(Items, False, Text, Number);
+end;
+
+function TPspRedis.HashAll(const Key: string; Fields, Values: TList<String>): Boolean;
+var
+  Args, Items: TList<String>;
+  Index: Int;
+begin
+  Args := TList<String>.Create();
+  Args.Add('HGETALL');
+  Args.Add(Key);
+  Items := TList<String>.Create();
+  if (Query(Args, Items) <> rrkList) or (Items.Count mod 2 <> 0) then
+    Fail('HGETALL: risposta non prevista');
+  Index := 0;
+  while Index + 1 < Items.Count do
+  begin
+    Fields.Add(Items[Index]);
+    Values.Add(Items[Index + 1]);
+    Index := Index + 2;
+  end;
+  Result := Fields.Count > 0;
+end;
+
+procedure TPspRedis.HashStore(const Key: string; Fields, Values, Removed: TList<String>; Seconds: Int64);
+var
+  Args, Items: TList<String>;
+  Builder: TStringBuilder;
+  Index, Sent: Int;
+  Text: string;
+  Number: Int64;
+begin
+  if FFailed then
+    raise EPspRedis.Create('Redis: connessione non più valida');
+  if Fields.Count = 0 then
+    Fail('HashStore: nessun campo da scrivere');
+  { i comandi partono insieme, le risposte si leggono in fila }
+  Builder := TStringBuilder.Create();
+  Args := TList<String>.Create();
+  Args.Add('MULTI');
+  Builder.Append(PspRedisEncode(Args));
+  Args := TList<String>.Create();
+  Args.Add('HSET');
+  Args.Add(Key);
+  for Index := 0 to Fields.Count - 1 do
+  begin
+    Args.Add(Fields[Index]);
+    Args.Add(Values[Index]);
+  end;
+  Builder.Append(PspRedisEncode(Args));
+  Sent := 2;
+  if Removed.Count > 0 then
+  begin
+    Args := TList<String>.Create();
+    Args.Add('HDEL');
+    Args.Add(Key);
+    for Index := 0 to Removed.Count - 1 do
+      Args.Add(Removed[Index]);
+    Builder.Append(PspRedisEncode(Args));
+    Sent := Sent + 1;
+  end;
+  Args := TList<String>.Create();
+  Args.Add('EXPIRE');
+  Args.Add(Key);
+  Args.Add(IntToStr(Seconds));
+  Builder.Append(PspRedisEncode(Args));
+  Args := TList<String>.Create();
+  Args.Add('EXEC');
+  Builder.Append(PspRedisEncode(Args));
+  Sent := Sent + 2;
+  try
+    Put(Builder.ToString());
+    Items := TList<String>.Create();
+    for Index := 1 to Sent - 1 do
+      ReadReply(nil, False, Text, Number);
+    if ReadReply(Items, False, Text, Number) <> rrkList then
+      Fail('EXEC: transazione non eseguita');
+  except
+    on E: Exception do
+    begin
+      { a metà di una fila di risposte la connessione non si riusa }
+      FFailed := True;
+      raise;
+    end;
+  end;
 end;
 
 function TPspRedis.Get(const Key: string; out Value: string): Boolean;

@@ -141,7 +141,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--quiet` | niente righe d'avvio |
 | `--config=FILE` | file `.ini`: sezione `[psp]` con le stesse voci senza i trattini (`dev = 1` accende, `dev = 0` no), sezione `[db]` con una riga `nome = file o indirizzo` per base; una riga che comincia con `;` è un commento; la riga di comando prevale. Esempio in `deploy/psp.ini` |
 | `--sessions=FILE` | sessioni salvate ogni 30 secondi e all'arresto, rilette all'avvio (un file rovinato non impedisce l'avvio: si parte senza sessioni) |
-| `--session-store=db:NOME` | sessioni nella base `NOME` di `--db` (tabella `psp_sessions`, creata all'avvio se manca): più programmi le condividono e un riavvio non le perde. Non sta insieme a `--sessions` |
+| `--session-store=db:NOME` | sessioni nella base `NOME` di `--db` (tabella `psp_session_values`, creata all'avvio se manca): più programmi le condividono e un riavvio non le perde. Non sta insieme a `--sessions` |
 | `--session-store=redis://[:PAROLA@]HOST[:PORTA][/NUMERO]` | lo stesso, in Redis o Valkey (parola d'ordine anche da `PSP_REDIS_PASSWORD`; senza TLS) |
 | `--max-sessions=N` | tetto delle sessioni (predefinito 10 000; da 1 a 10 000 000) |
 | `--max-request=KB` | tetto del corpo di una richiesta (predefinito 1024; da 1 a 1 048 576): oltre, 413 |
@@ -190,7 +190,7 @@ ASP usa `("x")`, qui `('x')` per i metodi e `['x']` per le proprietà. Guida com
 | `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` e `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; vuoto per le altre), `Request['n']` (query string, poi form) |
 | `Response` | `Write(x)`, `Redirect(url)` e `RedirectPermanent(url)` (terminano la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP, perché `end` è parola riservata), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (un file caricato; termina la pagina), `Expires := minuti` (0 = `no-store`). `Flush` è riconosciuto ma dà l'errore «non c'è ancora in questa versione» |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (solo in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
-| `Session` | `Session['n']` in lettura e scrittura, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `OnceToken`, `CheckOnce(v)` (token di un invio solo: sedici per sessione, fra i suoi valori sotto il nome `psp.once`), `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
+| `Session` | `Session['n']` in lettura e scrittura, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `OnceToken`, `CheckOnce(v)` (token di un invio solo: sedici per sessione, fra i suoi valori coi nomi `psp.once.TOKEN`), `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
 | `Application` | `Application['n']` in lettura e scrittura (anche `Contents`; 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
 | `DB` | `Prepare('base', sql)`, `Query` (tipo `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldDate('c')`, `FieldTime('c')`, `FieldDateTime('c')`, `FieldInstant('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (da 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
 
@@ -426,23 +426,29 @@ senza un file. Il deposito in memoria resta davanti: a inizio richiesta la sessi
 deposito (una `select` per ogni richiesta che porta il cookie), a fine richiesta si riscrive solo se è
 cambiata, o se la scadenza scritta sta invecchiando (un quarto della durata, al più un minuto). Da sapere:
 
-- una sessione è una riga sola, scritta intera: fra due programmi che la cambiano nello stesso momento vince
-  l'ultimo che scrive (dentro un programma no: lì vale il blocco di sempre);
-- fa eccezione il token monouso dei moduli: `Session.CheckOnce` lo «prenota» nel deposito con un'operazione
+- si scrivono solo i valori cambiati e si tolgono solo quelli tolti (una riga per valore nella base, un
+  campo di hash in Redis): due programmi che cambiano nello stesso momento valori diversi della stessa
+  sessione non si disturbano. Sullo **stesso** valore vince l'ultimo che scrive (dentro un programma no:
+  lì vale il blocco di sempre). Ciò che un programma ha cambiato e non ancora scritto resta sopra ciò che
+  rilegge;
+- il token monouso dei moduli vale una volta anche fra programmi: `Session.CheckOnce` lo «prenota» nel deposito con un'operazione
   sola (un inserimento che riesce una volta; `SET … NX` in Redis), quindi di due programmi che ricevono lo
   stesso invio nello stesso istante ne passa uno. La prenotazione resta un giorno;
 - se il deposito non risponde la richiesta fallisce (500): non si risponde «fatto» a ciò che non è scritto;
 - il token dei moduli di chi non ha una sessione (cookie `PSPCSRF`) è firmato con un segreto del processo:
   con più programmi un modulo mostrato da uno e inviato a un altro è rifiutato, finché chi lo invia non ha
   una sessione;
-- la tabella la crea il server (`id`, `data`, `expires_at`), non le migrazioni del sito: le sessioni sono
-  del server, come `psp_migrations`. Le scadute si tolgono al più una volta al minuto;
+- la tabella la crea il server, non le migrazioni del sito: le sessioni sono del server, come
+  `psp_migrations`. Colonne: `id` della sessione, `name` (l'impronta del nome del campo), `data` (nome e
+  testo in esadecimale), `expires_at` (uguale su tutte le righe della sessione); chiave `(id, name)`. La
+  scrittura è una transazione. Le scadute si tolgono al più una volta al minuto;
 - `--max-sessions` conta le copie in memoria di quel programma, non le righe della tabella.
 
-**Redis** (`--session-store=redis://[:PAROLA@]HOST[:PORTA][/NUMERO]`, anche Valkey): una chiave per sessione
-(`psp:session:` più l'identificativo) con la scadenza tenuta dal server. La parola d'ordine può stare
+**Redis** (`--session-store=redis://[:PAROLA@]HOST[:PORTA][/NUMERO]`, anche Valkey): un hash per sessione
+(`psp:session:` più l'identificativo; un campo per valore) con la scadenza tenuta dal server; la scrittura è
+una transazione (`MULTI` … `EXEC`). La parola d'ordine può stare
 nell'indirizzo (caratteri speciali come `%XX`) o in `PSP_REDIS_PASSWORD`. Il cliente è `pspredis.pas`:
-RESP2 su un socket, `GET`, `SET` con `EX` e `NX`, `DEL`, `PING`, `AUTH`, `SELECT`; due secondi di tempo
+RESP2 su un socket, `GET`, `SET` con `EX` e `NX`, `DEL`, `HGETALL`, `HSET`, `HDEL`, `EXPIRE`, `PING`, `AUTH`, `SELECT`; due secondi di tempo
 massimo per operazione; fino a otto connessioni tenute da parte, e una ripresa che non risponde più si
 rifà una volta. **Niente TLS** (`rediss://` è rifiutato): Redis va tenuto su una rete fidata. All'avvio il
 server prova un `PING`: se Redis non risponde o la parola è sbagliata non parte.

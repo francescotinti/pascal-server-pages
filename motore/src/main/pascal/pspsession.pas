@@ -15,9 +15,16 @@ const
   PspSessionCookie = 'PSPSESSIONID';
   { Cookie del token dei moduli per chi non ha una sessione. }
   PspCsrfCookie = 'PSPCSRF';
-  { Il valore della sessione coi token monouso dei moduli, uno dopo l'altro (32 cifre ciascuno),
-    e quanti se ne tengono: mostrato un modulo in più, il più vecchio non vale più. }
+  { I token monouso dei moduli sono valori della sessione: questo nome, un punto e il token
+    (il valore dice quando è nato). Se ne tengono tanti: mostrato un modulo in più, il più
+    vecchio non vale più. }
   PspOnceKey = 'psp.once';
+  { Con un deposito esterno una sessione è fatta di campi: «v:» più il nome per i valori, e
+    questi tre. }
+  PspSessionValueField = 'v:';
+  PspSessionCsrfField = 'm:csrf';
+  PspSessionTimeoutField = 'm:timeout';
+  PspSessionSavedField = 'm:saved';
   PspOnceKept = 16;
   { Con un deposito esterno, per quanto resta «già usato» un token monouso: quanto può vivere
     al più una copia vecchia della sessione che lo contiene ancora. }
@@ -32,9 +39,12 @@ type
     Csrf: string;
     { 0 = quella del deposito }
     TimeoutSecs: Int;
-    { Solo con un deposito esterno (Backend): ha modifiche non ancora scritte lì; quando è
-      stata scritta l'ultima volta. }
-    Dirty: Boolean;
+    { Solo con un deposito esterno (Backend): ciò che non è ancora scritto lì. AllDirty: tutta
+      (è nuova, o ha un identificativo nuovo: nel deposito non c'è); Changed e Removed: i nomi
+      dei valori scritti e tolti; CsrfDirty e TimeoutDirty: il token dei moduli e la durata.
+      SavedMs: quando è stata scritta l'ultima volta. }
+    AllDirty, CsrfDirty, TimeoutDirty: Boolean;
+    Changed, Removed: TList<String>;
     SavedMs: Int64;
     constructor Create;
   end;
@@ -42,17 +52,20 @@ type
   { Un deposito delle sessioni fuori dal processo (una base di dati, Redis): più programmi
     dietro lo stesso indirizzo vedono le stesse sessioni, e un riavvio non le perde. Il
     deposito in memoria resta davanti: all'inizio di una richiesta la sessione si rilegge da
-    qui (Touch), alla fine si riscrive se è cambiata (Flush). Una sessione è un testo solo
-    (cifre, lettere, spazi e a capo), scritto e letto intero: fra due programmi che la
-    cambiano insieme vince l'ultimo che scrive; fa eccezione il token monouso dei moduli, che
-    passa da Claim. }
+    qui (Touch), alla fine si scrive ciò che è cambiato (Flush).
+    Una sessione è un insieme di campi (chiave e testo, byte qualunque): uno per valore, più
+    quelli del motore. Si scrivono solo i campi cambiati e si tolgono solo quelli tolti: due
+    programmi che cambiano insieme valori diversi della stessa sessione non si disturbano;
+    sullo stesso valore vince l'ultimo che scrive. }
   TPspSessionBackend = class
   public
-    { Il testo della sessione, se c'è e non è scaduta. }
-    function Load(const Id: string; NowSeconds: Int64; out Text: string): Boolean; virtual; abstract;
-    procedure Save(const Id, Text: string; ExpiresAt: Int64); virtual; abstract;
+    { I campi della sessione, se c'è e non è scaduta (le due liste vanno di pari passo). }
+    function Load(const Id: string; NowSeconds: Int64; Keys, Texts: TList<String>): Boolean; virtual; abstract;
+    { Scrive i campi dati (nuovi o cambiati), toglie quelli di Removed, e sposta la scadenza
+      di tutta la sessione: tutto insieme o niente. }
+    procedure Save(const Id: string; Keys, Texts, Removed: TList<String>; ExpiresAt: Int64); virtual; abstract;
     procedure Remove(const Id: string); virtual; abstract;
-    { Toglie le scadute: quante. }
+    { Toglie le scadute: quante righe o chiavi (0 se il deposito le toglie da sé). }
     function Purge(NowSeconds: Int64): Int; virtual; abstract;
     { Vero per il primo che chiede quella chiave, falso per tutti gli altri fino alla scadenza:
       un'operazione sola del deposito, così vale anche fra programmi diversi (Session.CheckOnce). }
@@ -66,10 +79,10 @@ type
     FLastPurgeMs: Int64;
     FCsrfSecret: string;
     FLastBackendPurgeMs: Int64;
-    { Una sessione come testo per un deposito esterno, e ritorno (falso se il testo non è
-      valido: la sessione vale come assente). }
-    function EncodeData(Data: TPspSessionData): string;
-    function DecodeData(const Text: string; Data: TPspSessionData): Boolean;
+    { Una sessione dai campi di un deposito esterno; nil se non sono i campi di una sessione. }
+    function FromFields(Keys, Texts: TList<String>): TPspSessionData;
+    { Sotto blocco. Toglie un valore, tenendo il conto dei byte. }
+    procedure Erase(Data: TPspSessionData; const Name: string);
     function NowMs: Int64;
     function IsExpired(Data: TPspSessionData): Boolean;
     procedure Purge(Force: Boolean);
@@ -255,6 +268,39 @@ const
   SessionFileMode = 384;
   HexDigits = '0123456789abcdef';
 
+function ListHas(List: TList<String>; const Name: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := False;
+  for Index := 0 to List.Count - 1 do
+    if List[Index] = Name then
+      Result := True;
+end;
+
+procedure ListDrop(List: TList<String>; const Name: string);
+var
+  Index: Int;
+begin
+  for Index := List.Count - 1 downto 0 do
+    if List[Index] = Name then
+      List.Delete(Index);
+end;
+
+procedure Recount(Data: TPspSessionData);
+var
+  Index: Int;
+begin
+  Data.Bytes := 0;
+  for Index := 0 to Data.Values.Count - 1 do
+    Data.Bytes := Data.Bytes + Length(Data.Values.Keys[Index]) + Length(Data.Values.Values[Index]) + 1;
+end;
+
+function Unsaved(Data: TPspSessionData): Boolean;
+begin
+  Result := Data.AllDirty or Data.CsrfDirty or Data.TimeoutDirty or (Data.Changed.Count > 0) or (Data.Removed.Count > 0);
+end;
+
 constructor TPspSessionData.Create;
 begin
   inherited Create();
@@ -263,7 +309,11 @@ begin
   Bytes := 0;
   Csrf := '';
   TimeoutSecs := 0;
-  Dirty := False;
+  AllDirty := False;
+  CsrfDirty := False;
+  TimeoutDirty := False;
+  Changed := TList<String>.Create();
+  Removed := TList<String>.Create();
   SavedMs := 0;
 end;
 
@@ -345,7 +395,7 @@ begin
   Id := PspNewSessionId();
   Result := TPspSessionData.Create();
   Result.LastUsedMs := NowMs();
-  Result.Dirty := True;
+  Result.AllDirty := Backend <> nil;
   FItems.Add(Id, Result);
 end;
 
@@ -362,8 +412,10 @@ end;
 function TPspSessionStore.Touch(const Id: string): Boolean;
 var
   Data, Fresh: TPspSessionData;
-  Text: string;
+  Keys, Texts: TList<String>;
   KeepLocal: Boolean;
+  Index: Int;
+  Name, Value: string;
 begin
   Result := False;
   if Id = '' then
@@ -372,30 +424,55 @@ begin
   begin
     if not PspValidSeed(Id) then
       Exit;
-    { una copia con modifiche non ancora scritte vale più di ciò che sta nel deposito }
+    { una sessione che nel deposito non c'è ancora (nuova, o appena rinominata) è quella in memoria }
     FLock.Lock();
     try
       Data := Find(Id);
-      KeepLocal := (Data <> nil) and Data.Dirty;
+      KeepLocal := (Data <> nil) and Data.AllDirty;
     finally
       FLock.Unlock();
     end;
     if not KeepLocal then
     begin
       { la lettura sta fuori dal blocco: non deve fermare le altre richieste }
-      Text := '';
+      Keys := TList<String>.Create();
+      Texts := TList<String>.Create();
       Fresh := nil;
-      if Backend.Load(Id, NowMs() div 1000, Text) then
-      begin
-        Fresh := TPspSessionData.Create();
-        if not DecodeData(Text, Fresh) then
-          Fresh := nil;
-      end;
+      if Backend.Load(Id, NowMs() div 1000, Keys, Texts) then
+        Fresh := FromFields(Keys, Texts);
       FLock.Lock();
       try
         Data := Find(Id);
-        if (Data = nil) or not Data.Dirty then
+        if (Data = nil) or not Data.AllDirty then
         begin
+          if (Data <> nil) and (Fresh <> nil) then
+          begin
+            { ciò che questo programma ha cambiato e non ha ancora scritto resta sopra ciò che
+              si rilegge, e resta da scrivere }
+            for Index := 0 to Data.Changed.Count - 1 do
+            begin
+              Name := Data.Changed[Index];
+              Value := '';
+              if Data.Values.TryGetValue(Name, Value) then
+              begin
+                if Fresh.Values.ContainsKey(Name) then
+                  Fresh.Values.Remove(Name);
+                Fresh.Values.Add(Name, Value);
+              end;
+            end;
+            for Index := 0 to Data.Removed.Count - 1 do
+              if Fresh.Values.ContainsKey(Data.Removed[Index]) then
+                Fresh.Values.Remove(Data.Removed[Index]);
+            if Data.CsrfDirty then
+              Fresh.Csrf := Data.Csrf;
+            if Data.TimeoutDirty then
+              Fresh.TimeoutSecs := Data.TimeoutSecs;
+            Fresh.Changed := Data.Changed;
+            Fresh.Removed := Data.Removed;
+            Fresh.CsrfDirty := Data.CsrfDirty;
+            Fresh.TimeoutDirty := Data.TimeoutDirty;
+            Recount(Fresh);
+          end;
           if Data <> nil then
             FItems.Remove(Id);
           if Fresh <> nil then
@@ -462,25 +539,67 @@ begin
     Data.Values.Remove(Name);
   Data.Bytes := NewBytes;
   Data.Values.Add(Name, Value);
-  Data.Dirty := True;
+  if Backend <> nil then
+  begin
+    ListDrop(Data.Removed, Name);
+    if not ListHas(Data.Changed, Name) then
+      Data.Changed.Add(Name);
+  end;
+end;
+
+procedure TPspSessionStore.Erase(Data: TPspSessionData; const Name: string);
+var
+  Old: string;
+begin
+  Old := '';
+  if not Data.Values.TryGetValue(Name, Old) then
+    Exit;
+  Data.Values.Remove(Name);
+  Data.Bytes := Data.Bytes - (Length(Name) + Length(Old) + 1);
+  if Backend <> nil then
+  begin
+    ListDrop(Data.Changed, Name);
+    if not ListHas(Data.Removed, Name) then
+      Data.Removed.Add(Name);
+  end;
 end;
 
 function TPspSessionStore.OnceToken(var Id: string): string;
 var
   Data: TPspSessionData;
-  Kept: string;
+  Index, Count, Oldest: Int;
+  Age, OldestAge: Int64;
+  Prefix, Name: string;
 begin
   Result := PspNewSessionId();
+  Prefix := PspOnceKey + '.';
   FLock.Lock();
   try
     Data := Need(Id);
-    Kept := '';
-    if not Data.Values.TryGetValue(PspOnceKey, Kept) then
-      Kept := '';
-    Kept := Kept + Result;
-    if Length(Kept) > PspOnceKept * 32 then
-      Kept := Copy(Kept, Length(Kept) - PspOnceKept * 32, PspOnceKept * 32);
-    Replace(Data, PspOnceKey, Kept);
+    { al tetto esce il più vecchio (a pari età, il primo) }
+    repeat
+      Count := 0;
+      Oldest := -1;
+      OldestAge := 0;
+      for Index := 0 to Data.Values.Count - 1 do
+        if StartsStr(Prefix, Data.Values.Keys[Index]) then
+        begin
+          Count := Count + 1;
+          if not PspParseInteger(Data.Values.Values[Index], Age) then
+            Age := 0;
+          if (Oldest < 0) or (Age < OldestAge) then
+          begin
+            Oldest := Index;
+            OldestAge := Age;
+          end;
+        end;
+      if Count >= PspOnceKept then
+      begin
+        Name := Data.Values.Keys[Oldest];
+        Erase(Data, Name);
+      end;
+    until Count <= PspOnceKept;
+    Replace(Data, Prefix + Result, IntToStr(NowMs()));
   finally
     FLock.Unlock();
   end;
@@ -489,8 +608,6 @@ end;
 function TPspSessionStore.CheckOnce(const Id, Value: string): Boolean;
 var
   Data: TPspSessionData;
-  Kept: string;
-  Start: Int;
 begin
   Result := False;
   if (Id = '') or not PspValidSeed(Value) then
@@ -498,20 +615,11 @@ begin
   FLock.Lock();
   try
     Data := Find(Id);
-    Kept := '';
-    if (Data <> nil) and Data.Values.TryGetValue(PspOnceKey, Kept) then
+    if (Data <> nil) and Data.Values.ContainsKey(PspOnceKey + '.' + Value) then
     begin
-      Start := 0;
-      while (not Result) and (Start + 32 <= Length(Kept)) do
-      begin
-        if Copy(Kept, Start, 32) = Value then
-        begin
-          { tolto sotto blocco: di due richieste insieme lo trova una sola }
-          Replace(Data, PspOnceKey, Copy(Kept, 0, Start) + Copy(Kept, Start + 32, Length(Kept) - Start - 32));
-          Result := True;
-        end;
-        Start := Start + 32;
-      end;
+      { tolto sotto blocco: di due richieste insieme lo trova una sola }
+      Erase(Data, PspOnceKey + '.' + Value);
+      Result := True;
     end;
   finally
     FLock.Unlock();
@@ -569,7 +677,7 @@ begin
       Old := Id;
       FItems.Remove(Id);
       Id := PspNewSessionId();
-      Data.Dirty := True;
+      Data.AllDirty := Backend <> nil;
       FItems.Add(Id, Data);
     end;
   finally
@@ -583,16 +691,25 @@ end;
 procedure TPspSessionStore.Flush(const Id: string);
 var
   Data: TPspSessionData;
-  Text: string;
+  Keys, Texts, Removed, WasChanged, WasRemoved: TList<String>;
   ExpiresAt, Limit, Renew: Int64;
-  Wanted, PurgeNow: Boolean;
+  Wanted, PurgeNow, WasAll, WasCsrf, WasTimeout: Boolean;
+  Index: Int;
+  Value: string;
 begin
   if (Backend = nil) or (Id = '') then
     Exit;
   Wanted := False;
   PurgeNow := False;
-  Text := '';
+  WasAll := False;
+  WasCsrf := False;
+  WasTimeout := False;
   ExpiresAt := 0;
+  Keys := TList<String>.Create();
+  Texts := TList<String>.Create();
+  Removed := TList<String>.Create();
+  WasChanged := Removed;
+  WasRemoved := Removed;
   FLock.Lock();
   try
     Data := Find(Id);
@@ -606,12 +723,54 @@ begin
       Renew := Limit * 250;
       if Renew > 60000 then
         Renew := 60000;
-      if Data.Dirty or (NowMs() - Data.SavedMs >= Renew) then
+      if Unsaved(Data) or (NowMs() - Data.SavedMs >= Renew) then
       begin
+        WasAll := Data.AllDirty;
+        WasCsrf := Data.CsrfDirty;
+        WasTimeout := Data.TimeoutDirty;
+        WasChanged := Data.Changed;
+        WasRemoved := Data.Removed;
+        if WasAll then
+        begin
+          for Index := 0 to Data.Values.Count - 1 do
+          begin
+            Keys.Add(PspSessionValueField + Data.Values.Keys[Index]);
+            Texts.Add(Data.Values.Values[Index]);
+          end;
+        end
+        else
+        begin
+          for Index := 0 to WasChanged.Count - 1 do
+          begin
+            Value := '';
+            if Data.Values.TryGetValue(WasChanged[Index], Value) then
+            begin
+              Keys.Add(PspSessionValueField + WasChanged[Index]);
+              Texts.Add(Value);
+            end;
+          end;
+          for Index := 0 to WasRemoved.Count - 1 do
+            Removed.Add(PspSessionValueField + WasRemoved[Index]);
+        end;
+        if (WasAll or WasCsrf) and (Data.Csrf <> '') then
+        begin
+          Keys.Add(PspSessionCsrfField);
+          Texts.Add(Data.Csrf);
+        end;
+        if WasAll or WasTimeout then
+        begin
+          Keys.Add(PspSessionTimeoutField);
+          Texts.Add(IntToStr(Data.TimeoutSecs));
+        end;
         Data.SavedMs := NowMs();
-        Text := EncodeData(Data);
+        Keys.Add(PspSessionSavedField);
+        Texts.Add(IntToStr(Data.SavedMs div 1000));
         ExpiresAt := NowMs() div 1000 + Limit;
-        Data.Dirty := False;
+        Data.AllDirty := False;
+        Data.CsrfDirty := False;
+        Data.TimeoutDirty := False;
+        Data.Changed := TList<String>.Create();
+        Data.Removed := TList<String>.Create();
         Wanted := True;
       end;
     end;
@@ -625,16 +784,26 @@ begin
   end;
   if Wanted then
     try
-      Backend.Save(Id, Text, ExpiresAt);
+      Backend.Save(Id, Keys, Texts, Removed, ExpiresAt);
     except
       on E: Exception do
       begin
-        { non scritta: resta da scrivere, e la prossima richiesta non la sostituisce }
+        { non scritta: tutto ciò che era da scrivere lo è ancora }
         FLock.Lock();
         try
           Data := Find(Id);
           if Data <> nil then
-            Data.Dirty := True;
+          begin
+            Data.AllDirty := Data.AllDirty or WasAll;
+            Data.CsrfDirty := Data.CsrfDirty or WasCsrf;
+            Data.TimeoutDirty := Data.TimeoutDirty or WasTimeout;
+            for Index := 0 to WasChanged.Count - 1 do
+              if not ListHas(Data.Changed, WasChanged[Index]) and not ListHas(Data.Removed, WasChanged[Index]) then
+                Data.Changed.Add(WasChanged[Index]);
+            for Index := 0 to WasRemoved.Count - 1 do
+              if not ListHas(Data.Removed, WasRemoved[Index]) and not ListHas(Data.Changed, WasRemoved[Index]) then
+                Data.Removed.Add(WasRemoved[Index]);
+          end;
         finally
           FLock.Unlock();
         end;
@@ -671,7 +840,7 @@ begin
   try
     Data := Need(Id);
     Data.TimeoutSecs := Minutes * 60;
-    Data.Dirty := True;
+    Data.TimeoutDirty := Backend <> nil;
   finally
     FLock.Unlock();
   end;
@@ -687,7 +856,7 @@ begin
     if Data.Csrf = '' then
     begin
       Data.Csrf := PspNewSessionId();
-      Data.Dirty := True;
+      Data.CsrfDirty := Backend <> nil;
     end;
     Result := Data.Csrf;
   finally
@@ -824,65 +993,48 @@ begin
   Result.Add(Copy(Line, Start, Length(Line) - Start));
 end;
 
-{ Per un deposito esterno:
-    PSPSESSION 1 <scritta, secondi Unix> <scadenza propria in secondi, 0 = del server> <csrf o -> <n>
-    <nome in esadecimale> <valore in esadecimale, o ->        (n righe) }
-function TPspSessionStore.EncodeData(Data: TPspSessionData): string;
+function TPspSessionStore.FromFields(Keys, Texts: TList<String>): TPspSessionData;
 var
-  Builder: TStringBuilder;
-  Csrf: string;
-  Entry: Int;
+  Index: Int;
+  Key, Name: string;
+  Number: Int64;
+  HasSaved: Boolean;
 begin
-  Csrf := Data.Csrf;
-  if Csrf = '' then
-    Csrf := '-';
-  Builder := TStringBuilder.Create();
-  Builder.Append('PSPSESSION 1 ' + IntToStr(Data.SavedMs div 1000) + ' ' + IntToStr(Data.TimeoutSecs) + ' ' + Csrf + ' '
-    + IntToStr(Data.Values.Count) + #10);
-  for Entry := 0 to Data.Values.Count - 1 do
-    Builder.Append(ToHex(Data.Values.Keys[Entry]) + ' ' + ToHex(Data.Values.Values[Entry]) + #10);
-  Result := Builder.ToString();
-end;
-
-function TPspSessionStore.DecodeData(const Text: string; Data: TPspSessionData): Boolean;
-var
-  Lines, Parts: TList<String>;
-  Saved, Timeout, Declared: Int64;
-  Entry: Int;
-  Name, Value: string;
-begin
-  Result := False;
-  try
-    Lines := LinesOf(Text);
-    if Lines.Count = 0 then
-      Exit;
-    Parts := PartsOf(Lines[0]);
-    if (Parts.Count <> 6) or (Parts[0] <> 'PSPSESSION') or (Parts[1] <> '1')
-        or not PspParseInteger(Parts[2], Saved) or not PspParseInteger(Parts[3], Timeout)
-        or not PspParseInteger(Parts[5], Declared) or (Saved < 0) or (Timeout < 0) or (Timeout > 86400)
-        or ((Parts[4] <> '-') and not PspValidSeed(Parts[4])) or (Declared <> Lines.Count - 1) then
-      Exit;
-    Data.SavedMs := Saved * 1000;
-    Data.TimeoutSecs := Int(Timeout);
-    if Parts[4] <> '-' then
-      Data.Csrf := Parts[4];
-    for Entry := 1 to Lines.Count - 1 do
+  Result := TPspSessionData.Create();
+  HasSaved := False;
+  for Index := 0 to Keys.Count - 1 do
+  begin
+    Key := Keys[Index];
+    if Copy(Key, 0, Length(PspSessionValueField)) = PspSessionValueField then
     begin
-      Parts := PartsOf(Lines[Entry]);
-      if Parts.Count <> 2 then
-        Exit;
-      Name := FromHex(Parts[0]);
-      Value := FromHex(Parts[1]);
-      if (Name = '') or Data.Values.ContainsKey(Name) then
-        Exit;
-      Data.Values.Add(Name, Value);
-      Data.Bytes := Data.Bytes + Length(Name) + Length(Value) + 1;
+      Name := Copy(Key, Length(PspSessionValueField), Length(Key) - Length(PspSessionValueField));
+      if (Name <> '') and not Result.Values.ContainsKey(Name) then
+        Result.Values.Add(Name, Texts[Index]);
+    end
+    else if Key = PspSessionCsrfField then
+    begin
+      if PspValidSeed(Texts[Index]) then
+        Result.Csrf := Texts[Index];
+    end
+    else if Key = PspSessionTimeoutField then
+    begin
+      if PspParseInteger(Texts[Index], Number) and (Number >= 0) and (Number <= 86400) then
+        Result.TimeoutSecs := Int(Number);
+    end
+    else if Key = PspSessionSavedField then
+    begin
+      if PspParseInteger(Texts[Index], Number) and (Number >= 0) then
+      begin
+        Result.SavedMs := Number * 1000;
+        HasSaved := True;
+      end;
     end;
-    Result := True;
-  except
-    on E: Exception do
-      Result := False;
   end;
+  { senza il campo che ogni scrittura mette non è una sessione (è, per dire, una prenotazione) }
+  if HasSaved then
+    Recount(Result)
+  else
+    Result := nil;
 end;
 
 procedure TPspSessionStore.SaveTo(const FileName: string);

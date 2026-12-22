@@ -2,6 +2,34 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Sessioni nei depositi esterni: si scrivono solo i valori cambiati
+
+Scelta dell'utente, dopo la nota sul «vince l'ultimo che scrive»: come Spring Session, una riga (o un
+campo) per valore.
+
+- `TPspSessionBackend` ora parla di **campi**: `Load` li dà tutti, `Save` riceve quelli cambiati e quelli
+  tolti, più la scadenza per tutta la sessione. Il deposito in memoria tiene per ogni sessione i nomi
+  cambiati e tolti dall'ultima scrittura (`Changed`, `Removed`; solo se c'è un deposito esterno), e a
+  inizio richiesta mette ciò che non ha ancora scritto **sopra** ciò che rilegge, invece di tenersi la sua
+  copia intera.
+- Token dei moduli e durata sono campi a sé (`m:csrf`, `m:timeout`): due programmi che ne cambiano uno
+  ciascuno non si pestano.
+- **I token monouso dei moduli** erano un valore solo (la lista): due programmi, uno che ne consuma uno e
+  uno che ne emette un altro, si sarebbero pestati proprio lì. Ora ognuno è un valore suo
+  (`psp.once.TOKEN`), che si toglie quando è usato: per questo i depositi sanno anche togliere.
+- Base di dati: tabella `psp_session_values`, chiave `(id, name)` con `name` = impronta del nome (lunghezza
+  fissa per qualunque nome), `data` = nome e testo in esadecimale. Scrittura in una transazione, ogni
+  campo «via la riga, poi di nuovo»: scartati `update` poi `insert` (su MySQL un valore riscritto uguale
+  dice «nessuna riga cambiata») e l'inserimento che fallisce (su PostgreSQL annulla la transazione). La
+  tabella `psp_sessions` di un'ora prima non c'è più.
+- Redis: un hash per sessione, scrittura in `MULTI` … `EXEC` (`HSET`, `HDEL`, `EXPIRE`) mandata in un
+  colpo solo; il cliente ora legge anche le risposte a elenco.
+- Inciampo: `PspFromHex` allunga il testo un byte alla volta (lento su decine di KB): nel deposito c'è
+  una conversione sua, in un passaggio.
+- Verifiche: 229 test con PostgreSQL, MariaDB, MySQL 8 e Valkey accesi (due programmi che cambiano
+  insieme valori diversi li ritrovano entrambi, su tutti e quattro); `confronta.sh` con tutti;
+  `prova.sh`; bottega 214. Non misurato: il costo sotto carico.
+
 ## 2026-12-22 — Autenticazione, tappa B6 (seconda parte): Redis, e il token monouso fra più programmi
 
 - **Dove sta Redis**: l'utente l'aveva pensato dentro `basedb`, poi ha lasciato libera la scelta. Sta nel

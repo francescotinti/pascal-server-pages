@@ -102,13 +102,13 @@ begin
   AssertEquals('un file non valido non lascia nulla', 0, Store.Count());
 end;
 
-{ Le sessioni nella tabella psp_sessions (--session-store=db:NOME), su SQLite. }
+{ Le sessioni nella tabella psp_session_values (--session-store=db:NOME), su SQLite. }
 procedure TConfigTests.SessionsInADatabase;
 var
   Registry: TPspDbRegistry;
   Backend: TPspDbSessionBackend;
   First, Second: TPspSessionStore;
-  Id, Text, Large, Problem: string;
+  SessionId, Token, Problem: string;
 begin
   Registry := TPspDbRegistry.Create();
   Registry.Add('prova', FFolder + '/deposito.sqlite');
@@ -116,44 +116,51 @@ begin
   Backend.Prepare();
   Backend.Prepare();
   First := TPspSessionStore.Create();
-  First.ClockOverride := Start;
+  First.ClockOverride := 1000000000;
   First.Backend := Backend;
   Second := TPspSessionStore.Create();
-  Second.ClockOverride := Start;
+  Second.ClockOverride := 1000000000;
   Second.Backend := TPspDbSessionBackend.Create(Registry, 'prova');
-  Large := DupeString('è', 20000);
-  Id := '';
-  First.Put(Id, 'nome', 'Zoë = 1');
-  First.Put(Id, 'grande', Large);
-  First.Flush(Id);
-  AssertTrue('l''altro programma la trova', Second.Touch(Id));
-  AssertEquals('Zoë = 1', Second.Get(Id, 'nome'));
-  AssertEquals(Length(Large), Length(Second.Get(Id, 'grande')));
-  { riscritta sopra }
-  Second.Put(Id, 'nome', 'Bea');
-  Second.Flush(Id);
-  AssertTrue('riletta', First.Touch(Id));
-  AssertEquals('Bea', First.Get(Id, 'nome'));
-  { lo stesso testo scritto due volte non è un errore }
-  AssertTrue('c''è', Backend.Load(Id, Start div 1000, Text));
-  Backend.Save(Id, Text, Start div 1000 + 1200);
-  Backend.Save(Id, Text, Start div 1000 + 1200);
-  { scadenza e pulizia }
-  AssertFalse('scaduta', Backend.Load(Id, Start div 1000 + 1200, Text));
-  AssertEquals(0, Backend.Purge(Start div 1000));
-  AssertEquals(1, Backend.Purge(Start div 1000 + 1200));
-  AssertFalse('tolta', Backend.Load(Id, Start div 1000, Text));
-  { chiusa }
-  Id := '';
-  First.Put(Id, 'nome', 'Cleo');
-  First.Flush(Id);
-  AssertTrue('c''è', Backend.Load(Id, Start div 1000, Text));
-  First.Abandon(Id);
-  AssertFalse('chiusa', Backend.Load(Id, Start div 1000, Text));
-  { il token monouso fra due programmi: passa uno solo; la prenotazione scade e si toglie }
-  AssertTrue('il primo', Backend.Claim(GoodId, Start div 1000 + 60));
-  AssertFalse('il secondo', Second.Backend.Claim(GoodId, Start div 1000 + 60));
-  AssertEquals(1, Backend.Purge(Start div 1000 + 60));
+  SessionId := '';
+  First.Put(SessionId, 'nome', 'Zoë = 1');
+  { 50 KB, che in esadecimale passano i 64 KB di «text» su MySQL }
+  First.Put(SessionId, 'grande', DupeString('0123456789', 5000));
+  First.Flush(SessionId);
+  AssertTrue('l''altro programma la trova', Second.Touch(SessionId));
+  AssertEquals('Zoë = 1', Second.Get(SessionId, 'nome'));
+  AssertEquals(50000, Length(Second.Get(SessionId, 'grande')));
+  { due programmi cambiano insieme valori diversi: restano tutti e due }
+  First.Put(SessionId, 'nome', 'Bea');
+  Second.Put(SessionId, 'città', 'Lucca');
+  First.Flush(SessionId);
+  Second.Flush(SessionId);
+  AssertTrue('riletta', First.Touch(SessionId));
+  AssertTrue('riletta', Second.Touch(SessionId));
+  AssertEquals('Bea|Lucca', First.Get(SessionId, 'nome') + '|' + First.Get(SessionId, 'città'));
+  AssertEquals('Bea|Lucca', Second.Get(SessionId, 'nome') + '|' + Second.Get(SessionId, 'città'));
+  { lo stesso valore riscritto uguale non è un errore; il token dei moduli e la durata viaggiano }
+  First.Put(SessionId, 'nome', 'Bea');
+  Token := First.CsrfToken(SessionId);
+  First.SetTimeoutMinutes(SessionId, 30);
+  First.Flush(SessionId);
+  AssertTrue('riletta', Second.Touch(SessionId));
+  AssertTrue('il token dei moduli', Second.CheckCsrf(SessionId, Token));
+  AssertEquals(30, Second.GetTimeoutMinutes(SessionId));
+  { il token monouso fra due programmi: passa uno solo, e dal deposito sparisce }
+  Token := First.OnceToken(SessionId);
+  First.Flush(SessionId);
+  AssertTrue('riletta', Second.Touch(SessionId));
+  AssertTrue('il primo passa', First.CheckOnce(SessionId, Token));
+  AssertFalse('il secondo no', Second.CheckOnce(SessionId, Token));
+  First.Flush(SessionId);
+  Second.Flush(SessionId);
+  AssertTrue('riletta', Second.Touch(SessionId));
+  AssertFalse('nemmeno dopo', Second.CheckOnce(SessionId, Token));
+  { nulla è scaduto; chiusa da uno, chiusa per tutti; resta la prenotazione, finché scade }
+  AssertEquals(0, Backend.Purge(1000000));
+  Second.Abandon(SessionId);
+  AssertFalse('chiusa', First.Touch(SessionId));
+  AssertEquals(1, Backend.Purge(1000000 + 86400));
   { una base che non c'è }
   Problem := '';
   try

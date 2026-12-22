@@ -32,16 +32,18 @@ type
 implementation
 
 type
-  { Un deposito esterno finto: tiene i testi in memoria e conta le chiamate. }
+  { Un deposito esterno finto: tiene i campi in memoria (una riga per campo) e conta le chiamate. }
   TMemoryBackend = class(TPspSessionBackend)
   public
-    Ids, Texts: TList<String>;
+    Ids, Keys, Texts: TList<String>;
     Expiries: TList<Int64>;
-    Loads, Saves: Int;
+    Loads, Saves, FieldsWritten: Int;
     FailSave: Boolean;
     constructor Create;
-    function Load(const Id: string; NowSeconds: Int64; out Text: string): Boolean; override;
-    procedure Save(const Id, Text: string; ExpiresAt: Int64); override;
+    function Find(const Id, Key: string): Int;
+    function TextOf(const Id, Key: string): string;
+    function Load(const Id: string; NowSeconds: Int64; Keys, Texts: TList<String>): Boolean; override;
+    procedure Save(const Id: string; Keys, Texts, Removed: TList<String>; ExpiresAt: Int64); override;
     procedure Remove(const Id: string); override;
     function Purge(NowSeconds: Int64): Int; override;
     function Claim(const Key: string; ExpiresAt: Int64): Boolean; override;
@@ -51,37 +53,83 @@ constructor TMemoryBackend.Create;
 begin
   inherited Create();
   Ids := TList<String>.Create();
+  Keys := TList<String>.Create();
   Texts := TList<String>.Create();
   Expiries := TList<Int64>.Create();
   Loads := 0;
   Saves := 0;
+  FieldsWritten := 0;
   FailSave := False;
 end;
 
-function TMemoryBackend.Load(const Id: string; NowSeconds: Int64; out Text: string): Boolean;
+function TMemoryBackend.Find(const Id, Key: string): Int;
+var
+  Index: Int;
+begin
+  Result := -1;
+  for Index := 0 to Ids.Count - 1 do
+    if (Ids[Index] = Id) and (Self.Keys[Index] = Key) then
+      Result := Index;
+end;
+
+function TMemoryBackend.TextOf(const Id, Key: string): string;
+begin
+  if Find(Id, Key) >= 0 then
+    Result := Self.Texts[Find(Id, Key)]
+  else
+    Result := '(manca)';
+end;
+
+function TMemoryBackend.Load(const Id: string; NowSeconds: Int64; Keys, Texts: TList<String>): Boolean;
 var
   Index: Int;
 begin
   Loads := Loads + 1;
-  Text := '';
   Result := False;
   for Index := 0 to Ids.Count - 1 do
     if (Ids[Index] = Id) and (Expiries[Index] > NowSeconds) then
     begin
-      Text := Texts[Index];
+      Keys.Add(Self.Keys[Index]);
+      Texts.Add(Self.Texts[Index]);
       Result := True;
     end;
 end;
 
-procedure TMemoryBackend.Save(const Id, Text: string; ExpiresAt: Int64);
+procedure TMemoryBackend.Save(const Id: string; Keys, Texts, Removed: TList<String>; ExpiresAt: Int64);
+var
+  Index, Place: Int;
 begin
   if FailSave then
     raise Exception.Create('deposito spento');
   Saves := Saves + 1;
-  Remove(Id);
-  Ids.Add(Id);
-  Texts.Add(Text);
-  Expiries.Add(ExpiresAt);
+  for Index := 0 to Keys.Count - 1 do
+  begin
+    FieldsWritten := FieldsWritten + 1;
+    Place := Find(Id, Keys[Index]);
+    if Place >= 0 then
+      Self.Texts[Place] := Texts[Index]
+    else
+    begin
+      Ids.Add(Id);
+      Self.Keys.Add(Keys[Index]);
+      Self.Texts.Add(Texts[Index]);
+      Expiries.Add(ExpiresAt);
+    end;
+  end;
+  for Index := 0 to Removed.Count - 1 do
+  begin
+    Place := Find(Id, Removed[Index]);
+    if Place >= 0 then
+    begin
+      Ids.Delete(Place);
+      Self.Keys.Delete(Place);
+      Self.Texts.Delete(Place);
+      Expiries.Delete(Place);
+    end;
+  end;
+  for Index := 0 to Ids.Count - 1 do
+    if Ids[Index] = Id then
+      Expiries[Index] := ExpiresAt;
 end;
 
 procedure TMemoryBackend.Remove(const Id: string);
@@ -92,22 +140,19 @@ begin
     if Ids[Index] = Id then
     begin
       Ids.Delete(Index);
+      Keys.Delete(Index);
       Texts.Delete(Index);
       Expiries.Delete(Index);
     end;
 end;
 
 function TMemoryBackend.Claim(const Key: string; ExpiresAt: Int64): Boolean;
-var
-  Index: Int;
 begin
-  Result := True;
-  for Index := 0 to Ids.Count - 1 do
-    if Ids[Index] = 'once:' + Key then
-      Result := False;
+  Result := Find('once:' + Key, '') < 0;
   if Result then
   begin
     Ids.Add('once:' + Key);
+    Keys.Add('');
     Texts.Add('');
     Expiries.Add(ExpiresAt);
   end;
@@ -122,6 +167,7 @@ begin
     if Expiries[Index] <= NowSeconds then
     begin
       Ids.Delete(Index);
+      Keys.Delete(Index);
       Texts.Delete(Index);
       Expiries.Delete(Index);
       Result := Result + 1;
@@ -293,13 +339,11 @@ begin
   AssertFalse('il secondo, di nuovo', Store.CheckOnce(Id, Second));
   AssertTrue('il primo', Store.CheckOnce(Id, First));
   AssertFalse('il primo, di nuovo', Store.CheckOnce(Id, First));
-  AssertEquals('', Store.Get(Id, PspOnceKey));
   { se ne tengono PspOnceKept: mostrato un modulo in più, il più vecchio non vale più }
   First := Store.OnceToken(Id);
   Last := '';
   for Index := 1 to PspOnceKept do
     Last := Store.OnceToken(Id);
-  AssertEquals(PspOnceKept * 32, Length(Store.Get(Id, PspOnceKey)));
   AssertFalse('il più vecchio', Store.CheckOnce(Id, First));
   AssertTrue('l''ultimo', Store.CheckOnce(Id, Last));
   { segue i dati sotto l'identificativo nuovo }
@@ -313,9 +357,10 @@ procedure TSessionTests.SessionsInAnotherStore;
 var
   Backend: TMemoryBackend;
   First, Second: TPspSessionStore;
-  Id, Old, Token: string;
-  Saves, Loads: Int;
+  Id, Old, Token, Later: string;
+  Saves, Loads, Written: Int;
   Failed: Boolean;
+  Keys, Texts, Removed: TList<String>;
 begin
   Backend := TMemoryBackend.Create();
   First := TPspSessionStore.Create();
@@ -327,36 +372,65 @@ begin
   { scritta nel deposito a fine richiesta, non prima }
   Id := '';
   First.Put(Id, 'nome', 'Ada');
+  First.Put(Id, 'città', 'Pisa');
   AssertEquals(0, Backend.Saves);
   AssertFalse('non ancora scritta', Second.Touch(Id));
   First.Flush(Id);
   AssertEquals(1, Backend.Saves);
+  AssertEquals('Ada', Backend.TextOf(Id, 'v:nome'));
   AssertTrue('l''altro programma la trova', Second.Touch(Id));
   AssertEquals('Ada', Second.Get(Id, 'nome'));
   { una richiesta che legge soltanto non scrive }
   Second.Flush(Id);
   AssertEquals(1, Backend.Saves);
-  { ciò che cambia l'uno, l'altro lo vede alla richiesta dopo }
+  { si scrive solo ciò che è cambiato: il valore, e il campo di quando }
+  Written := Backend.FieldsWritten;
   Second.Put(Id, 'nome', 'Bea');
   Second.Flush(Id);
+  AssertEquals(Written + 2, Backend.FieldsWritten);
   AssertEquals('Ada', First.Get(Id, 'nome'));
   AssertTrue('riletta', First.Touch(Id));
   AssertEquals('Bea', First.Get(Id, 'nome'));
-  { viaggiano anche il token dei moduli e la durata }
-  Token := First.CsrfToken(Id);
-  First.SetTimeoutMinutes(Id, 30);
+  { i due programmi cambiano insieme valori diversi: restano tutti e due }
+  AssertTrue('riletta', Second.Touch(Id));
+  First.Put(Id, 'nome', 'Cleo');
+  Second.Put(Id, 'città', 'Lucca');
   First.Flush(Id);
+  Second.Flush(Id);
+  AssertTrue('riletta', First.Touch(Id));
+  AssertTrue('riletta', Second.Touch(Id));
+  AssertEquals('Cleo|Lucca', First.Get(Id, 'nome') + '|' + First.Get(Id, 'città'));
+  AssertEquals('Cleo|Lucca', Second.Get(Id, 'nome') + '|' + Second.Get(Id, 'città'));
+  { sullo stesso valore vince l'ultimo che scrive }
+  First.Put(Id, 'nome', 'Dora');
+  Second.Put(Id, 'nome', 'Eva');
+  First.Flush(Id);
+  Second.Flush(Id);
+  AssertTrue('riletta', First.Touch(Id));
+  AssertEquals('Eva', First.Get(Id, 'nome'));
+  { viaggiano anche il token dei moduli e la durata, ognuno per conto suo }
+  AssertTrue('riletta', Second.Touch(Id));
+  Token := First.CsrfToken(Id);
+  Second.SetTimeoutMinutes(Id, 30);
+  First.Flush(Id);
+  Second.Flush(Id);
+  AssertTrue('riletta', First.Touch(Id));
   AssertTrue('riletta', Second.Touch(Id));
   AssertTrue('il token dei moduli', Second.CheckCsrf(Id, Token));
-  AssertEquals(30, Second.GetTimeoutMinutes(Id));
-  { una modifica non ancora scritta non viene sostituita da ciò che sta nel deposito }
-  First.Put(Id, 'nome', 'Cleo');
+  AssertEquals(Token, First.CsrfToken(Id));
+  AssertEquals(30, First.GetTimeoutMinutes(Id));
+  { una modifica non ancora scritta resta sopra ciò che si rilegge, insieme a ciò che ha
+    cambiato l'altro }
+  First.Put(Id, 'nome', 'Fede');
+  Second.Put(Id, 'città', 'Siena');
+  Second.Flush(Id);
   AssertTrue('ancora lei', First.Touch(Id));
-  AssertEquals('Cleo', First.Get(Id, 'nome'));
+  AssertEquals('Fede|Siena', First.Get(Id, 'nome') + '|' + First.Get(Id, 'città'));
   First.Flush(Id);
+  AssertEquals('Fede', Backend.TextOf(Id, 'v:nome'));
   { il deposito non risponde: l'errore esce, e la modifica resta da scrivere }
   Backend.FailSave := True;
-  First.Put(Id, 'nome', 'Dora');
+  First.Put(Id, 'nome', 'Gina');
   Failed := False;
   try
     First.Flush(Id);
@@ -367,56 +441,71 @@ begin
   AssertTrue('l''errore esce', Failed);
   Backend.FailSave := False;
   AssertTrue('ancora lei', First.Touch(Id));
+  AssertEquals('Gina', First.Get(Id, 'nome'));
   First.Flush(Id);
   AssertTrue('riletta', Second.Touch(Id));
-  AssertEquals('Dora', Second.Get(Id, 'nome'));
-  { dopo un minuto anche chi legge soltanto rinfresca la scadenza scritta }
+  AssertEquals('Gina', Second.Get(Id, 'nome'));
+  { dopo un minuto anche chi legge soltanto rinfresca la scadenza scritta: un campo solo }
   Saves := Backend.Saves;
+  Written := Backend.FieldsWritten;
   First.ClockOverride := Start + 61000;
   Second.ClockOverride := Start + 61000;
   AssertTrue('viva', First.Touch(Id));
   First.Flush(Id);
   AssertEquals(Saves + 1, Backend.Saves);
+  AssertEquals(Written + 1, Backend.FieldsWritten);
   First.Flush(Id);
   AssertEquals(Saves + 1, Backend.Saves);
-  { identificativo nuovo: il vecchio sparisce subito anche per l'altro programma }
-  Old := Id;
-  First.Regenerate(Id);
-  First.Flush(Id);
-  AssertFalse('il vecchio', Second.Touch(Old));
-  AssertTrue('il nuovo', Second.Touch(Id));
-  AssertEquals('Dora', Second.Get(Id, 'nome'));
   { il token monouso di un modulo: i due programmi hanno la stessa sessione, col token dentro,
     e ricevono lo stesso invio insieme. Passa uno solo. }
   Token := First.OnceToken(Id);
   First.Flush(Id);
   AssertTrue('riletta', Second.Touch(Id));
   AssertTrue('riletta', First.Touch(Id));
+  { intanto l'altro programma mostra un altro modulo: il suo token non si perde }
+  Later := Second.OnceToken(Id);
   AssertTrue('il primo passa', First.CheckOnce(Id, Token));
   AssertFalse('il secondo no', Second.CheckOnce(Id, Token));
   First.Flush(Id);
   Second.Flush(Id);
+  AssertEquals('(manca)', Backend.TextOf(Id, 'v:' + PspOnceKey + '.' + Token));
   AssertFalse('nemmeno dopo', First.CheckOnce(Id, Token));
-  { chiusa da uno, chiusa per tutti }
+  AssertTrue('riletta', First.Touch(Id));
+  AssertTrue('il token dell''altro modulo vale', First.CheckOnce(Id, Later));
+  First.Flush(Id);
+  { identificativo nuovo: il vecchio sparisce subito anche per l'altro programma, e sotto il
+    nuovo ci sono tutti i valori }
+  Old := Id;
+  First.Regenerate(Id);
+  First.Flush(Id);
+  AssertFalse('il vecchio', Second.Touch(Old));
+  AssertTrue('il nuovo', Second.Touch(Id));
+  AssertEquals('Gina|Siena|30', Second.Get(Id, 'nome') + '|' + Second.Get(Id, 'città') + '|' + IntToStr(Second.GetTimeoutMinutes(Id)));
+  { chiusa da uno, chiusa per tutti, anche per chi aveva una modifica da scrivere }
+  First.Put(Id, 'nome', 'Ines');
   Second.Abandon(Id);
   AssertFalse('chiusa', First.Touch(Id));
   AssertEquals('', First.Get(Id, 'nome'));
-  AssertEquals(1, Backend.Ids.Count);
-  AssertEquals('once:' + Token, Backend.Ids[0]);
-  Backend.Ids.Clear();
-  Backend.Texts.Clear();
-  Backend.Expiries.Clear();
+  Backend.Purge(Start * 10);
+  AssertEquals(0, Backend.Ids.Count);
   { scaduta: il deposito non la dà più, e la pulizia la toglie }
   Id := '';
-  First.Put(Id, 'nome', 'Eva');
+  First.Put(Id, 'nome', 'Lia');
   First.Flush(Id);
   Second.ClockOverride := Start + 61000 + 21 * 60 * 1000;
   AssertFalse('scaduta', Second.Touch(Id));
-  AssertEquals(1, Backend.Purge((Start + 61000) div 1000 + 21 * 60));
-  { un testo che non si legge vale come nessuna sessione; un identificativo malfatto non si cerca }
+  { il valore, la durata e il campo di quando }
+  AssertEquals(3, Backend.Purge((Start + 61000) div 1000 + 21 * 60));
+  { campi che non sono una sessione valgono come nessuna sessione; un identificativo malfatto
+    non si cerca }
   Second.ClockOverride := Start + 61000;
-  Backend.Save(GoodSeed, 'rotto', Start);
-  AssertFalse('testo rotto', Second.Touch(GoodSeed));
+  Keys := TList<String>.Create();
+  Texts := TList<String>.Create();
+  Removed := TList<String>.Create();
+  Keys.Add('v:nome');
+  Texts.Add('senza il campo di quando');
+  Backend.Save(GoodSeed, Keys, Texts, Removed, Start);
+  AssertFalse('campi rotti', Second.Touch(GoodSeed));
   Loads := Backend.Loads;
   AssertFalse('identificativo malfatto', Second.Touch('../../etc/passwd'));
   AssertEquals(Loads, Backend.Loads);
@@ -478,7 +567,7 @@ var
   Link: TPspRedis;
   Backend: TPspRedisSessionBackend;
   First, Second: TPspSessionStore;
-  Args: TList<String>;
+  Args, Keys, Texts, Removed: TList<String>;
   Number, NowSeconds: Int64;
 begin
   Address := GetEnvironmentVariable('PSP_TEST_REDIS');
@@ -576,15 +665,40 @@ begin
   Second.Flush(Id);
   Link := TPspRedis.Create(Target, 2000);
   AssertTrue('la prenotazione c''è', Link.Delete('psp:prova:sessione:once:' + Text));
+  { due programmi, due valori diversi insieme: restano tutti e due }
+  AssertTrue('riletta', First.Touch(Id));
+  AssertTrue('riletta', Second.Touch(Id));
+  First.Put(Id, 'nome', 'Cleo');
+  Second.Put(Id, 'città', 'Lucca' + #13#10 + 'è');
+  First.Flush(Id);
+  Second.Flush(Id);
+  AssertTrue('riletta', First.Touch(Id));
+  AssertEquals('Cleo|Lucca' + #13#10 + 'è', First.Get(Id, 'nome') + '|' + First.Get(Id, 'città'));
+  { la sessione è un hash con la sua scadenza }
+  Args := TList<String>.Create();
+  Args.Add('TTL');
+  Args.Add('psp:prova:sessione:' + Id);
+  AssertTrue('un numero', Link.Command(Args, Text, Number) = rrkInteger);
+  AssertTrue('venti minuti: ' + IntToStr(Number), (Number > 1100) and (Number <= 1200));
   Link.Close();
   Second.Abandon(Id);
   AssertFalse('chiusa', First.Touch(Id));
   { una scadenza già passata toglie la chiave }
   NowSeconds := InstantNow().ToUnixMillis() div 1000;
-  Backend.Save(GoodSeed, 'testo', NowSeconds + 100);
-  AssertTrue('c''è', Backend.Load(GoodSeed, NowSeconds, Text));
-  Backend.Save(GoodSeed, 'testo', NowSeconds - 1);
-  AssertFalse('scaduta', Backend.Load(GoodSeed, NowSeconds, Text));
+  Keys := TList<String>.Create();
+  Texts := TList<String>.Create();
+  Removed := TList<String>.Create();
+  Keys.Add('m:saved');
+  Texts.Add(IntToStr(NowSeconds));
+  Backend.Save(GoodSeed, Keys, Texts, Removed, NowSeconds + 100);
+  Keys := TList<String>.Create();
+  Texts := TList<String>.Create();
+  AssertTrue('c''è', Backend.Load(GoodSeed, NowSeconds, Keys, Texts));
+  AssertEquals('m:saved', Keys[0]);
+  Backend.Save(GoodSeed, Keys, Texts, Removed, NowSeconds - 1);
+  Keys := TList<String>.Create();
+  Texts := TList<String>.Create();
+  AssertFalse('scaduta', Backend.Load(GoodSeed, NowSeconds, Keys, Texts));
 end;
 
 procedure TSessionTests.RegenerateKeepsTheData;
