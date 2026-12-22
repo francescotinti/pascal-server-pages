@@ -34,7 +34,7 @@ repository).
 | `motore/` | the `psp` library: sources in `motore/src/main/pascal`, tests in `motore/src/test/pascal` (with `blaise.testing`), test data in `motore/src/test/resources` | `motore/target/TestRunner` |
 | `pspd/` | the HTTP server for pages-only sites (`pspd/src/main/pascal/pspd.pas`: it calls `PspRunHttpServer`) | `pspd/target/pspd` |
 | `tools/pspbeans/` | the generator of the binding between the site's classes and the pages | `tools/pspbeans/target/pspbeans` |
-| `tools/` | `protocollo.py` (HTTP by hand, used by `prova.sh`), `relay_finto.py` (fake SMTP relay, used by `confronta.sh`), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
+| `tools/` | `protocollo.py` (HTTP by hand, used by `prova.sh`), `relay_finto.py` (fake SMTP relay, used by `confronta.sh`), `ascolta.py` (fake log collector, TCP and UDP, used by `prova.sh`), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
 | `examples/emporio` | complete pages-only site ("Model 1"): run by `pspd` | |
 | `examples/negozio` | server with an object of its own (a shopping cart) | `examples/negozio/target/negozio` |
 | `examples/scheletro` | starting point for a new site with controllers and views | `examples/scheletro/target/scheletro` |
@@ -410,7 +410,7 @@ the output. Option errors, those that stop startup and the output of `--migrate-
 output: they are for whoever starts it.
 
 **With `--log-config=FILE`** the file decides, in log4j2's `.properties` format: appenders `Console`, `File`,
-`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`, `Async` (a queue in front of other appenders), `SMTP` (a mail for errors); a pattern layout (`%d %-5p %c
+`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`, `Async` (a queue in front of other appenders), `SMTP` (a mail for errors), `Socket` (the lines to another machine, over TCP or UDP); a pattern layout (`%d %-5p %c
 [%X{request}] %m%n`) or `JsonLayout` (one JSON line per event, with the context); a level per logger. An example:
 
     property.dove = /var/log/psp
@@ -547,7 +547,42 @@ without a log 82–83,000 requests a second; with `--log` 68–81,000 in four ru
 log: 77–84,000); with JSON and the file rolling 77–80,000 in two runs. `ab` has a single thread and at these
 speeds it is the limit: small differences do not show.
 
-Not there: syslog.
+**To another machine**: a `Socket` appender sends each line, as its layout composes it, to a collector
+on the network (log4j's `SocketAppender`). With `JsonLayout` that is one JSON line per event, what the
+TCP and UDP inputs of Logstash, Vector and Fluent Bit read.
+
+    appender.far.type = Socket
+    appender.far.host = logs.example.com
+    appender.far.port = 5170
+    appender.far.layout.type = JsonLayout
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = far
+    rootLogger = info, queue
+
+- `protocol` = `TCP` (when not said) or `UDP`; `connectTimeoutMillis` and `writeTimeoutMillis` (2000
+  each), `reconnectionDelayMillis` (5000; 0 tries again at every line). `SSL` is refused: no TLS yet.
+- Nothing connects at startup: a collector that is down does not stop the server. The first line opens
+  the connection; the name is resolved at every connection.
+- **A line that cannot be sent is counted and lost**, not kept aside; the server says so on standard
+  error, as for any appender that does not write. After a connection that failed nothing is tried for
+  `reconnectionDelayMillis`: meanwhile lines fail at once, without waiting.
+- **TCP gives no receipt**: what left just before the collector went away can be lost without anyone
+  knowing. Before each line the appender looks whether the other end has closed: a collector that was
+  restarted is noticed at the first line after it (which is the one lost), a pulled cable only when the
+  system says so.
+- UDP: one datagram per line, at most 65,507 bytes; nobody says whether it arrived. When the name has
+  several addresses (`localhost` is often `::1` before `127.0.0.1`) and the system reports a refusal, the
+  next one is used.
+- **It belongs behind an `Async`**: connecting, and sending to someone who does not read, make whoever
+  serves the page wait up to the two timeouts. A `Socket` with no queue in front is accepted, and the
+  server warns about it every time the file is read ("scrive in rete senza una coda davanti").
+- SIGHUP closes the connection: the next line opens a new one.
+
+Tested live in `prova.sh` against `tools/ascolta.py` (a fake collector, TCP and UDP): the lines arrive,
+the collector stops and starts again. Not tested: a real collector (Logstash, Vector), a real network with
+its losses, a name that changes address.
+
+Not there: syslog, TLS towards the collector, HTTP (stages K2–K4 of the plan).
 
 ## What is served
 

@@ -51,7 +51,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore, `pspqr.pas` i codici QR, `pspoidc.pas` il cliente OpenID Connect («entra con un fornitore esterno»), `pspjwt.pas` i JWT in lettura · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
-- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`,
+- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`,
   `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb` e `logkit` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
@@ -88,14 +88,14 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - Libreria `logkit` (registri: logger a gerarchia, livelli, appender, file che ruotano, JSON, configurazione
   `.properties` in stile log4j2; senza dipendenze; repository `francescotinti/logkit`): come le altre, commit in
   `toolchain.version`, clonata in `~/.cache/psp/logkit`, in inglese; per lavorarci
-  `LOGKIT_SRC=~/IdeaProjects/logkit`; suo `build.sh`: attesi 49 test. Nel motore `psplog.pas` è lo strato
+  `LOGKIT_SRC=~/IdeaProjects/logkit`; suo `build.sh`: attesi 55 test. Nel motore `psplog.pas` è lo strato
   sopra di lei; il motivo di un file dei registri sbagliato esce nell'inglese della libreria.
 
 ## Comandi
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (255 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./prova.sh                       # il server dal vivo e le prove dei siti: 125 verifiche, ultima riga «TUTTO OK»
+    ./prova.sh                       # il server dal vivo e le prove dei siti: 128 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
     examples/bottega/prova.sh        # la bottega da sola: 245 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev

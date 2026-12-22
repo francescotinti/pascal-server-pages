@@ -2,6 +2,38 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: le righe a un'altra macchina (K1), e un difetto della compressione
+
+- L'utente ha chiesto gli appender di rete e di base di dati di log4j (pagine «network» e «database»
+  del suo manuale, in `FONTI.md`). Piano K1–K6 approvato, davanti alla posta con TLS; sue scelte: prima
+  la rete, tabella dei registri da una migrazione, niente `literal`. Di log4j non si prendono JPA,
+  Cassandra, CouchDB (li sta togliendo lui) e MongoDB.
+- K1, in `logkit` (`5bfbfde`, 55 test): unità `logkit.socket`, `TSocketAppender`, tipo `Socket` nel
+  file. Scelte: nessuna connessione alla creazione (un raccoglitore spento non ferma il programma); una
+  riga che non parte è contata e persa; dopo una connessione fallita si aspetta
+  `reconnectionDelayMillis` senza far aspettare le righe; la presa non blocca mai dentro il sistema e
+  le attese sono nostre (`poll` con un limite: 2 s per collegarsi, 2 s per chi non legge); prima di ogni
+  riga uno sguardo (`recv` con `MSG_PEEK`) per sapere se l'altro capo ha chiuso, così un raccoglitore
+  riavviato costa una riga e non due. Non si usano `TTcpClient` e le funzioni per le fibre di Blaise:
+  parcheggerebbero la fibra col lucchetto dell'appender in mano.
+- La prova dal vivo ha trovato un caso che i test non avevano: `localhost` qui è `::1` prima di
+  `127.0.0.1`, UDP «si collega» a chiunque, e col raccoglitore su IPv4 tutte le righe andavano perse in
+  silenzio. Ora dopo un rifiuto riferito dal sistema si passa all'indirizzo successivo (test nella
+  libreria; in `prova.sh` l'appender UDP usa apposta `localhost`).
+- Nel motore: avviso per un `Socket` senza coda davanti (a ogni lettura del file, anche sull'uscita
+  degli errori); il testo delle scritture fallite nomina anche la rete. `tools/ascolta.py`, un
+  raccoglitore finto. `prova.sh`: 128 verifiche (tre nuove: arrivo in TCP e UDP, l'avviso, raccoglitore
+  fermo e ripartito).
+- **Difetto di H5 trovato ripetendo i test della libreria** (1 giro su 12, poi 15 su 300): con la
+  compressione, `TestFilesPutAsideAreCompressed` dava due giri invece di tre. Strumentato: «Cannot
+  move to …/app.1.log: file exists». Mentre il thread che comprime rinomina e cancella, l'elenco della
+  cartella fatto per scegliere il numero saltava un file che c'era, e il numero scelto era già preso;
+  il file restava dov'era (nessuna riga persa) e il giro si rifaceva più tardi. Ieri venticinque giri
+  di fila erano passati. Corretto: il numero non è mai più basso dell'ultimo dato per quei nomi, né
+  quello di un file che esiste; 400 giri su 400. Il perché dell'elenco incompleto non è dimostrato.
+- Non misurata la velocità: il percorso di una richiesta non è cambiato (il numero si calcola solo
+  quando un file viene messo da parte).
+
 ## 2026-12-22 — Registri: i file messi da parte, compressi (H5)
 
 - Scelta dell'utente: «Deflate in Pascal» invece di zlib. Prima di scriverne uno si è guardata la

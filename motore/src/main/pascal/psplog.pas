@@ -22,7 +22,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, logkit.event, logkit.layout, logkit.appender, logkit.logger,
-  logkit.async, logkit.mail, logkit.config, psplock, psputil, pspmail;
+  logkit.async, logkit.mail, logkit.socket, logkit.config, psplock, psputil, pspmail;
 
 const
   PspLogAccess = 'psp.access';
@@ -132,6 +132,25 @@ begin
   Result := GConfig <> nil;
 end;
 
+{ Un appender che scrive in rete senza una coda davanti fa aspettare chi serve la pagina, fino ai
+  suoi tempi massimi, quando la rete o il destinatario rallentano: lo si dice, a ogni lettura del file. }
+procedure WarnDirectNetwork;
+var
+  All: TList<TLogAppender>;
+  Index: Int;
+  Text: string;
+begin
+  All := LogRepository().Appenders();
+  for Index := 0 to All.Count - 1 do
+    if All[Index] is TSocketAppender then
+    begin
+      Text := 'registri: l''appender ' + All[Index].Name + ' scrive in rete senza una coda davanti: se la rete rallenta, '
+        + 'le pagine aspettano con lui (mettilo dietro un appender Async)';
+      GetLogger(PspLogServer).Warn(Text);
+      WriteLn(StdErr, Text);
+    end;
+end;
+
 procedure PspLogSetup(const AccessFile, ConfigFile, LevelText: string; Quiet: Boolean);
 var
   Repository: TLogRepository;
@@ -154,6 +173,7 @@ begin
         raise Exception.Create(PspLogConfigText(ConfigFile, Problem));
     end;
     GConfig := Loaded;
+    WarnDirectNetwork();
     Exit;
   end;
   Level := llInfo;
@@ -393,7 +413,7 @@ begin
     Before := 0;
   if Appender.Failures > Before then
     WriteLn(StdErr, 'registri: l''appender ' + Appender.Name + ' non è riuscito a scrivere ' + IntToStr(Appender.Failures - Before)
-      + ' eventi (disco pieno, file non scrivibile, posta che non parte)');
+      + ' eventi (disco pieno, file non scrivibile, posta che non parte, destinatario in rete che non risponde)');
 end;
 
 procedure ReportFailures;
@@ -447,7 +467,10 @@ begin
     Exit;
   try
     if GConfig.ReloadIfChanged() then
+    begin
       GetLogger(PspLogServer).Info('registri: configurazione riletta da ' + GConfig.FileName);
+      WarnDirectNetwork();
+    end;
   except
     on Problem: Exception do
     begin

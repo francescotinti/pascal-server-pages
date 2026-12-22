@@ -233,6 +233,53 @@ PIENO="$(curl -s -o /dev/null -w '%{http_code}' "$U/index.psp")"
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do grep -q "non è riuscito" "$DATI/registri/uscita-pieno.txt" && break; sleep 0.5; done
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
 ok "un appender che non riesce a scrivere (disco pieno) non ferma le pagine, e il server lo dice sull uscita degli errori" '[ "$PIENO" = 200 ] && grep -q "^registri: l.appender pieno non è riuscito a scrivere [0-9]* eventi" "$DATI/registri/uscita-pieno.txt"'
+# un appender Socket: le righe a un raccoglitore in rete, in TCP e in UDP; il raccoglitore si ferma e riparte
+PORTA_RACCOLTA="${PORTA_RACCOLTA:-8193}"
+python3 "$HERE/tools/ascolta.py" "$PORTA_RACCOLTA" "$DATI/registri/raccolta" &
+RACCOLTA=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "$DATI/registri/raccolta.pronto" ] && break; sleep 0.3; done
+cat > "$DATI/registri/rete.properties" <<FINE
+appender.tcp.type = Socket
+appender.tcp.host = 127.0.0.1
+appender.tcp.port = $PORTA_RACCOLTA
+appender.tcp.reconnectionDelayMillis = 300
+appender.tcp.layout.type = JsonLayout
+appender.udp.type = Socket
+appender.udp.host = localhost
+appender.udp.port = $PORTA_RACCOLTA
+appender.udp.protocol = UDP
+appender.udp.layout.pattern = %c %m%n
+appender.coda.type = Async
+appender.coda.appenderRef.a.ref = tcp
+appender.coda.appenderRef.b.ref = udp
+appender.diretto.type = Socket
+appender.diretto.host = 127.0.0.1
+appender.diretto.port = $PORTA_RACCOLTA
+appender.diretto.filter.threshold.level = fatal
+rootLogger = info, coda, diretto
+FINE
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/rete.properties" > "$DATI/registri/uscita-rete.txt" 2>&1 &
+SERVER=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.5; done
+curl -s -o /dev/null "$U/index.psp?[1-50]"
+for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(wc -l < "$DATI/registri/raccolta.tcp" 2>/dev/null || echo 0)" -ge 51 ] && break; sleep 0.3; done
+ok "appender Socket: le righe arrivano a un raccoglitore in rete, in TCP (JSON, una per riga) e in UDP" '[ "$(grep -c "^{.*\"logger\":\"psp.access\".*\"path\":\"/index.psp\"}}$" "$DATI/registri/raccolta.tcp")" -ge 51 ] && grep -q "^psp.access " "$DATI/registri/raccolta.udp"'
+ok "appender Socket senza una coda davanti: il server avvisa che le pagine aspetterebbero con lui" 'grep -q "^registri: l.appender diretto scrive in rete senza una coda davanti" "$DATI/registri/uscita-rete.txt" && ! grep -q "appender tcp scrive in rete" "$DATI/registri/uscita-rete.txt"'
+kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
+PRIMA="$(wc -l < "$DATI/registri/raccolta.tcp")"
+curl -s -o /dev/null "$U/index.psp?[1-5]"
+SENZA="$(curl -s -o /dev/null -w '%{http_code}' "$U/index.psp")"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do grep -q "appender tcp non è riuscito" "$DATI/registri/uscita-rete.txt" && break; sleep 0.5; done
+rm -f "$DATI/registri/raccolta.pronto"
+python3 "$HERE/tools/ascolta.py" "$PORTA_RACCOLTA" "$DATI/registri/raccolta" &
+RACCOLTA=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "$DATI/registri/raccolta.pronto" ] && break; sleep 0.3; done
+sleep 0.5
+curl -s -o /dev/null -H "X-Request-Id: dopo-il-fermo" "$U/index.psp?[1-5]"
+for i in 1 2 3 4 5 6 7 8 9 10; do grep -q "dopo-il-fermo" "$DATI/registri/raccolta.tcp" && break; sleep 0.3; done
+ok "appender Socket: col raccoglitore fermo le pagine vanno e il server dice che le righe non partono; quando riparte, le righe arrivano di nuovo" '[ "$SENZA" = 200 ] && grep -q "^registri: l.appender tcp non è riuscito a scrivere [0-9]* eventi" "$DATI/registri/uscita-rete.txt" && [ "$(grep -c "dopo-il-fermo" "$DATI/registri/raccolta.tcp")" = 5 ] && [ "$(wc -l < "$DATI/registri/raccolta.tcp")" -ge "$((PRIMA + 5))" ]'
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=error > "$DATI/registri/uscita.txt" 2>&1 &
 SERVER=$!
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done

@@ -7,7 +7,7 @@ libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo com
 successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
-  49 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  55 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
   e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README è stato letto dall'utente il 2026-12-22; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non ci sono filtri oltre la soglia). Provati il 2026-12-22: due programmi sullo stesso
   file che ruota (6 001 righe su 6 001, tutte intere: una prova sola, non una garanzia), un disco pieno
   (`/dev/full`: le pagine vanno e il server lo dice), un cambio di minuto e uno d'ora veri. Non provato:
@@ -90,6 +90,32 @@ successiva.
   - Non si fa: lo stack filtrato (`FilteredPatternLayout`): Blaise non dà lo stack di un'eccezione
     (verificato il 2026-12-22: `Exception` ha solo `Message`, un'eccezione non presa stampa «Runtime
     error 217»). 
+- **Terzo piano dei registri**, approvato dall'utente il 2026-12-22: gli appender di rete e di base di
+  dati di log4j, **prima** della posta con TLS. Scelte dell'utente: prima la rete, poi la base; la tabella
+  dei registri la dichiara il sito con una migrazione (l'appender non crea tabelle); niente `literal`
+  (solo valori passati come parametri).
+  - K1 **fatta**: appender `Socket`, TCP e UDP (`logkit.socket`; `doc/TECNICO.md`, «Registri»; il
+    server avvisa se non ha una coda davanti; `tools/ascolta.py` per le prove). Da sapere: una riga che
+    non parte è persa (non c'è una scorta in memoria, come `immediateFail` di log4j); le due costanti
+    `MSG_PEEK` e `SOCK_DGRAM` sono scritte nella libreria (uguali su Linux, BSD e macOS). Non provato:
+    un raccoglitore vero (Logstash, Vector), una rete vera, IPv6 dal vivo (provato solo il passaggio da
+    `::1` a `127.0.0.1`), il costo sotto carico (il percorso di una richiesta non è cambiato: non misurato).
+  - K2 `Syslog` (layout RFC 5424 e BSD, `facility`, `appName`, sopra K1; prova contro `rsyslog` o
+    `journald` se si può senza root, altrimenti contro `ascolta.py`).
+  - K3 TLS per `Socket` e `Syslog` (`Net.Tls` di Blaise, da verificare che regga; verifica del nome
+    sempre accesa; prova contro `openssl s_server`).
+  - K4 `Http` (`url`, `method`, intestazioni, tempi massimi, non 2xx = non scritta; in più di log4j
+    l'invio a blocchi, per Loki ed Elasticsearch).
+  - K5 `Database` nella libreria (`tableName`, `columnMapping`, `bufferSize`,
+    `reconnectIntervalMillis`; chi scrive è un oggetto del programma, come `TLogMailSender`).
+  - K6 `Database` nel motore sopra `basedb` (connessione sua, non quella della pagina; SQLite,
+    PostgreSQL, MariaDB, MySQL; nella bottega una pagina con le ultime righe di errore).
+  - **Difetto di H5 trovato e corretto durante K1**: un file messo da parte poteva chiedere un numero
+    già preso mentre il thread che comprime rinominava nella stessa cartella (un elenco della cartella
+    fatto in quel momento saltava un file che c'era: una volta ogni 20–80 giri dei test, su tmpfs). Il
+    file restava dov'era fino al giro dopo: nessuna riga persa. Ora il numero non è mai più basso
+    dell'ultimo dato né quello di un file che esiste (400 giri su 400). Non capito fino in fondo: perché
+    l'elenco salti un file presente (tmpfs sotto rinomine, oppure `ListDirectory` di Blaise).
 - Dopo i registri, nell'ordine approvato (ognuno da pianificare a tappe): posta con TLS e autenticazione;
   intestazioni di sicurezza; salute e misure; lavori in sottofondo; cache HTTP e compressione; Argon2id;
   OpenAPI; cliente di prova; passkey; lingue (`ROADMAP.md`).

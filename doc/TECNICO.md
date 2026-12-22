@@ -31,7 +31,7 @@ repository).
 | `motore/` | la libreria `psp`: sorgenti in `motore/src/main/pascal`, test in `motore/src/test/pascal` (con `blaise.testing`), dati dei test in `motore/src/test/resources` | `motore/target/TestRunner` |
 | `pspd/` | il server HTTP per i siti di sole pagine (`pspd/src/main/pascal/pspd.pas`: chiama `PspRunHttpServer`) | `pspd/target/pspd` |
 | `tools/pspbeans/` | il generatore del collegamento fra le classi del sito e le pagine | `tools/pspbeans/target/pspbeans` |
-| `tools/` | `protocollo.py` (HTTP a mano, usato da `prova.sh`), `relay_finto.py` (relay SMTP finto, usato da `confronta.sh`), `traduci.py` (la parte ripetitiva del passaggio di un'unità da Free Pascal al dialetto) | |
+| `tools/` | `protocollo.py` (HTTP a mano, usato da `prova.sh`), `relay_finto.py` (relay SMTP finto, usato da `confronta.sh`), `ascolta.py` (raccoglitore di registri finto, TCP e UDP, usato da `prova.sh`), `traduci.py` (la parte ripetitiva del passaggio di un'unità da Free Pascal al dialetto) | |
 | `examples/emporio` | sito completo di sole pagine («Model 1»): lo esegue `pspd` | |
 | `examples/negozio` | server con un oggetto proprio (un carrello) | `examples/negozio/target/negozio` |
 | `examples/scheletro` | punto di partenza per un sito nuovo con controller e viste | `examples/scheletro/target/scheletro` |
@@ -405,7 +405,7 @@ non sull'uscita. Gli errori delle opzioni, quelli che fermano l'avvio e l'uscita
 sull'uscita del programma: sono per chi lo avvia.
 
 **Con `--log-config=FILE`** decide il file, nel formato `.properties` di log4j2: appender `Console`, `File`,
-`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`, `Async` (una coda davanti ad altri appender), `SMTP` (una posta per gli errori); layout a modello (`%d %-5p %c
+`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`, `Async` (una coda davanti ad altri appender), `SMTP` (una posta per gli errori), `Socket` (le righe a un'altra macchina, in TCP o UDP); layout a modello (`%d %-5p %c
 [%X{request}] %m%n`) o `JsonLayout` (una riga JSON per evento, col contesto); un livello per logger. Un esempio:
 
     property.dove = /var/log/psp
@@ -538,7 +538,41 @@ che ruota; senza registro 82–83 000 richieste al secondo; con `--log` 68–81 
 mano di prima: 77–84 000); col JSON e il file che ruota 77–80 000 in due prove. `ab` ha un thread solo e a
 queste velocità è lui il limite: le differenze piccole non si vedono.
 
-Non c'è: syslog.
+**A un'altra macchina**: un appender `Socket` manda ogni riga, com'è composta dal suo layout, a un
+raccoglitore in rete (il `SocketAppender` di log4j). Con `JsonLayout` è una riga JSON per evento, ciò che
+leggono gli ingressi TCP e UDP di Logstash, Vector e Fluent Bit.
+
+    appender.lontano.type = Socket
+    appender.lontano.host = registri.example.com
+    appender.lontano.port = 5170
+    appender.lontano.layout.type = JsonLayout
+    appender.coda.type = Async
+    appender.coda.appenderRef.a.ref = lontano
+    rootLogger = info, coda
+
+- `protocol` = `TCP` (se non si dice) oppure `UDP`; `connectTimeoutMillis` e `writeTimeoutMillis` (2000
+  ciascuno), `reconnectionDelayMillis` (5000; 0 riprova a ogni riga). `SSL` è rifiutato: il TLS non c'è ancora.
+- All'avvio non ci si collega: un raccoglitore spento non ferma il server. La prima riga apre la
+  connessione; il nome si risolve a ogni connessione.
+- **Una riga che non parte è contata e persa**, non tenuta da parte; il server lo dice sull'uscita degli
+  errori come per ogni appender che non scrive. Dopo una connessione non riuscita non si riprova per
+  `reconnectionDelayMillis`: nel frattempo le righe falliscono subito, senza aspettare.
+- **TCP non dà ricevuta**: ciò che è partito appena prima che il raccoglitore sparisse può andare perso
+  senza che nessuno lo sappia. Prima di ogni riga l'appender guarda se l'altro capo ha chiuso: un
+  raccoglitore riavviato si nota alla prima riga dopo (che è quella persa), un cavo staccato solo quando
+  lo dice il sistema.
+- UDP: un datagramma per riga, al più 65 507 byte; nessuno dice se è arrivato. Se il nome ha più indirizzi
+  (`localhost` è spesso `::1` prima di `127.0.0.1`) e il sistema riferisce un rifiuto, si passa al successivo.
+- **Va dietro un `Async`**: collegarsi e spedire a chi non legge fanno aspettare fino ai due tempi massimi
+  chi serve la pagina. Un `Socket` senza coda davanti è accettato, e il server lo avvisa a ogni lettura
+  del file («scrive in rete senza una coda davanti»).
+- SIGHUP chiude la connessione: la riga dopo ne apre una nuova.
+
+Provato dal vivo in `prova.sh` contro `tools/ascolta.py` (un raccoglitore finto, TCP e UDP): le righe
+arrivano, il raccoglitore si ferma e riparte. Non provato: un raccoglitore vero (Logstash, Vector), una rete
+vera con le sue perdite, un nome che cambia indirizzo.
+
+Non c'è: syslog, TLS verso il raccoglitore, HTTP (tappe K2–K4 del piano).
 
 ## Che cosa si serve
 
