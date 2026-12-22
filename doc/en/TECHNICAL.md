@@ -560,7 +560,7 @@ TCP and UDP inputs of Logstash, Vector and Fluent Bit read.
     rootLogger = info, queue
 
 - `protocol` = `TCP` (when not said) or `UDP`; `connectTimeoutMillis` and `writeTimeoutMillis` (2000
-  each), `reconnectionDelayMillis` (5000; 0 tries again at every line). `SSL` is refused: no TLS yet.
+  each), `reconnectionDelayMillis` (5000; 0 tries again at every line). `SSL` is TLS, below.
 - Nothing connects at startup: a collector that is down does not stop the server. The first line opens
   the connection; the name is resolved at every connection.
 - **A line that cannot be sent is counted and lost**, not kept aside; the server says so on standard
@@ -613,7 +613,36 @@ Tested on 2026-12-22 against a real `rsyslogd` 8 started as a user (UDP and TCP,
 accented letters, structured data with quotes and brackets: every field read correctly) and, in
 `prova.sh`, against `tools/ascolta.py`. Not tested: syslog-ng, `journald`, a service on the network.
 
-Not there: TLS towards the collector, HTTP (stages K3 and K4 of the plan).
+**Encrypted (TLS)**: `protocol = SSL` (or `TLS`) on a `Socket` or `Syslog` appender.
+
+    appender.far.type = Syslog
+    appender.far.host = logs.example.com
+    appender.far.port = 6514
+    appender.far.protocol = SSL
+    appender.far.ssl.trustStore.location = /etc/site/collector-ca.pem
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = far
+
+- **The collector's certificate and its name are always verified**: `ssl.verifyHostName = false` is
+  refused. For a certificate signed in house, `ssl.trustStore.location` is the PEM file of who signed it
+  (not a Java key store, as in log4j); without it, the system's certificates apply. `ssl.hostName` says
+  the name expected in the certificate when `host` is a numeric address or another name.
+- **Which TLS**: OpenSSL 3 if the machine has it (`libssl.so.3`, loaded at the first connection: TLS 1.2
+  and 1.3); if it is missing, the TLS of Blaise's library, written in Pascal, which speaks **TLS 1.3
+  only**: a collector that stops at TLS 1.2 refuses it ("protocol_version").
+- **It must be behind an `Async`**: inside a fiber of the server, TLS would park it with the appender's
+  lock held. A TLS appender with no queue stops startup (exit 2); in a file read again it is accepted,
+  its lines are not sent and the server says so.
+- A connection refused for its certificate is a line not sent like any other; the server's warning
+  carries the reason, in the English of whoever does the TLS.
+- Not there: a client certificate; encrypted UDP.
+
+Tested on 2026-12-22: in the library's tests against a TLS server of its own (right certificate, one of
+another name, one signed by nobody, with both TLS implementations); by hand and in `prova.sh` against
+`openssl s_server`, also stopped at TLS 1.2 (`-tls1_2`). Not tested: a machine without `libssl.so.3`
+live (the fallback is in the tests), a real collector on the Internet, an expired or revoked certificate.
+
+Not there: HTTP (stage K4 of the plan).
 
 ## What is served
 

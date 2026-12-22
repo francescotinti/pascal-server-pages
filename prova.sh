@@ -289,6 +289,43 @@ for i in 1 2 3 4 5 6 7 8 9 10; do grep -q "dopo-il-fermo" "$DATI/registri/raccol
 ok "appender Socket: col raccoglitore fermo le pagine vanno e il server dice che le righe non partono; quando riparte, le righe arrivano di nuovo" '[ "$SENZA" = 200 ] && grep -q "^registri: l.appender tcp non è riuscito a scrivere [0-9]* eventi" "$DATI/registri/uscita-rete.txt" && [ "$(grep -c "dopo-il-fermo" "$DATI/registri/raccolta.tcp")" = 5 ] && [ "$(wc -l < "$DATI/registri/raccolta.tcp")" -ge "$((PRIMA + 5))" ]'
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
 kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
+# TLS verso il raccoglitore: openssl s_server fermo a TLS 1.2, col certificato di prova di logkit
+PORTA_TLS="${PORTA_TLS:-8192}"
+CERTIFICATI="${LOGKIT_SRC:-${PSP_TOOLS:-$HOME/.cache/psp}/logkit}/src/test/tls"
+mkfifo "$DATI/registri/tls.fifo"
+openssl s_server -accept "$PORTA_TLS" -cert "$CERTIFICATI/server.pem" -key "$CERTIFICATI/server.key" -quiet -tls1_2 < "$DATI/registri/tls.fifo" > "$DATI/registri/tls.txt" 2> /dev/null &
+RACCOLTA=$!
+exec 9> "$DATI/registri/tls.fifo"
+cat > "$DATI/registri/tls.properties" <<FINE
+appender.sicuro.type = Socket
+appender.sicuro.host = localhost
+appender.sicuro.port = $PORTA_TLS
+appender.sicuro.protocol = SSL
+appender.sicuro.ssl.trustStore.location = $CERTIFICATI/ca.pem
+appender.sicuro.layout.pattern = %c %m%n
+appender.diffida.type = Socket
+appender.diffida.host = localhost
+appender.diffida.port = $PORTA_TLS
+appender.diffida.protocol = SSL
+appender.diffida.layout.pattern = non deve arrivare %m%n
+appender.coda.type = Async
+appender.coda.appenderRef.a.ref = sicuro
+appender.coda.appenderRef.b.ref = diffida
+rootLogger = info, coda
+FINE
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/tls.properties" > "$DATI/registri/uscita-tls.txt" 2>&1 &
+SERVER=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.5; done
+curl -s -o /dev/null "$U/index.psp?[1-5]"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do grep -q "appender diffida non è riuscito" "$DATI/registri/uscita-tls.txt" && break; sleep 0.5; done
+ok "appender Socket con TLS: le righe arrivano cifrate a un raccoglitore fermo a TLS 1.2, col certificato di chi lo ha firmato" '[ "$(grep -c "^psp.access " "$DATI/registri/tls.txt")" -ge 6 ]'
+ok "appender Socket con TLS: senza il certificato di chi ha firmato quello del raccoglitore nulla parte, e il server dice perché" 'grep -q "^registri: l.appender diffida non è riuscito a scrivere [0-9]* eventi (.*): ..*" "$DATI/registri/uscita-tls.txt" && ! grep -q "non deve arrivare" "$DATI/registri/tls.txt" && ! grep -q "appender sicuro non è riuscito" "$DATI/registri/uscita-tls.txt"'
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+exec 9>&-
+kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
+printf 'appender.sicuro.type = Socket\nappender.sicuro.host = localhost\nappender.sicuro.port = %s\nappender.sicuro.protocol = SSL\nrootLogger = info, sicuro\n' "$PORTA_TLS" > "$DATI/registri/tls-diretto.properties"
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/tls-diretto.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
+ok "un appender TLS senza una coda davanti ferma l avvio (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender sicuro usa TLS e va messo dietro un appender Async" "$DATI/registri/rifiuto.txt"'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=error > "$DATI/registri/uscita.txt" 2>&1 &
 SERVER=$!
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done

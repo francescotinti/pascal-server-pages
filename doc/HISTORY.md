@@ -2,6 +2,27 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: TLS verso il raccoglitore (K3)
+
+- In `logkit` (`e7da4d7`, 65 test): la connessione è una classe sua (`TLogConnection`), con il TLS
+  sopra; `protocol = SSL` per `Socket` e `Syslog`. Il certificato e il nome si verificano sempre.
+- La libreria di Blaise ha un TLS 1.3 scritto in Pascal, cliente e server, che si appoggia a una presa
+  già aperta: si è partiti da quello, e i test hanno un server TLS loro (in un thread). Il side agent
+  ha fatto notare che un raccoglitore fermo a TLS 1.2 lo avrebbe rifiutato (verificato:
+  `openssl s_server -tls1_2` risponde «protocol_version»). Ora si usa OpenSSL 3 quando la macchina lo
+  ha (caricato a tempo d'esecuzione, come già fa il cliente OpenID Connect) e il TLS di Blaise solo
+  quando manca. Provato a mano contro `openssl s_server` con `-tls1_2` e `-tls1_3`.
+- Sotto lo scheduler delle fibre il TLS parcheggia la fibra: con il lucchetto dell'appender in mano
+  sarebbe un blocco. La libreria rifiuta la connessione dentro una fibra, e il server ferma l'avvio
+  per un appender TLS senza `Async` davanti.
+- Con il TLS l'altro capo manda dati che nessuno legge, e lo sguardo con `recv` non vedeva più la
+  chiusura: ora la si chiede a `poll` (`POLLRDHUP`), anche senza TLS.
+- Per i test serviva un certificato: creato con `openssl` dopo l'OK dell'utente al comando
+  (`src/test/tls` in `logkit`: una CA di prova, un certificato per `localhost`, la sua chiave, che
+  non protegge nulla). Vale dieci anni.
+- L'avviso delle scritture fallite ora porta il motivo dato dal TLS. `prova.sh`: 132 verifiche (righe
+  cifrate a un raccoglitore fermo a TLS 1.2; certificato non riconosciuto; avvio rifiutato senza coda).
+
 ## 2026-12-22 — Registri: syslog (K2)
 
 - In `logkit` (`e3f3a50`, 60 test): unità `logkit.syslog`, `TSyslogLayout` (RFC 5424 e il

@@ -7,7 +7,7 @@ libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo com
 successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
-  60 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  65 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
   e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README è stato letto dall'utente il 2026-12-22; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non ci sono filtri oltre la soglia). Provati il 2026-12-22: due programmi sullo stesso
   file che ruota (6 001 righe su 6 001, tutte intere: una prova sola, non una garanzia), un disco pieno
   (`/dev/full`: le pagine vanno e il server lo dice), un cambio di minuto e uno d'ora veri. Non provato:
@@ -107,8 +107,15 @@ successiva.
     d'impresa predefinito è 32473 (quello degli esempi), non quello di log4j; in TCP solo la fine riga,
     non la lunghezza davanti; il nome del logger è nei dati strutturati, o davanti al testo in BSD
     (`includeLogger`). Non provato: syslog-ng, `journald`, un servizio in rete.
-  - K3 TLS per `Socket` e `Syslog` (`Net.Tls` di Blaise, da verificare che regga; verifica del nome
-    sempre accesa; prova contro `openssl s_server`).
+  - K3 **fatta**: TLS per `Socket` e `Syslog` (`protocol = SSL`; `doc/TECNICO.md`, «Registri»):
+    certificato e nome sempre verificati, `ssl.trustStore.location` in PEM. OpenSSL 3 se la macchina lo
+    ha (TLS 1.2 e 1.3), altrimenti il TLS 1.3 di Blaise (nota del side agent accolta: col solo TLS di
+    Blaise un raccoglitore fermo a 1.2 rifiutava). Da sapere: va per forza dietro un `Async` (senza,
+    l'avvio si ferma); nel repository di `logkit` c'è una chiave privata **di prova**
+    (`src/test/tls`, fatta apposta, scade nel dicembre 2036: allora i test del TLS falliranno e va
+    rifatta); `prova.sh` la prende dalla copia di `logkit` sotto `~/.cache/psp`. Non provato: una
+    macchina senza `libssl.so.3` dal vivo, un raccoglitore vero su Internet, un certificato scaduto.
+    Da decidere: un certificato del cliente.
   - K4 `Http` (`url`, `method`, intestazioni, tempi massimi, non 2xx = non scritta; in più di log4j
     l'invio a blocchi, per Loki ed Elasticsearch).
   - K5 `Database` nella libreria (`tableName`, `columnMapping`, `bufferSize`,

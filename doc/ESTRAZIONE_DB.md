@@ -149,7 +149,7 @@ per lavorarci.
 | `logkit.appender` | `TConsoleAppender`, `TFileAppender`, `TRollingFileAppender` (dimensione, giorno o periodo, quanti tenerne, `UsePattern` per cartella e nome dei file messi da parte), `TMemoryAppender`; soglia per appender |
 | `logkit.async` | `TAsyncAppender`: una coda limitata e un thread suo davanti ad altri appender (attesa o scarto contato, coda scritta alla chiusura); `LogAsyncDiscarded` |
 | `logkit.gzip` | `LogGzipFile`, `TLogCompressor`: i file messi da parte compressi in un thread suo (un modello che finisce in `.gz`), col Deflate della libreria di Blaise |
-| `logkit.socket` | `TSocketAppender`: ogni riga a un'altra macchina, in TCP o UDP (nessuna connessione alla creazione, attesa fra i tentativi, tempi massimi, righe non partite contate) |
+| `logkit.socket` | `TSocketAppender`: ogni riga a un'altra macchina, in TCP, UDP o TLS (`TLogConnection`; OpenSSL se c'è, altrimenti il TLS 1.3 di Blaise) (nessuna connessione alla creazione, attesa fra i tentativi, tempi massimi, righe non partite contate) |
 | `logkit.syslog` | `TSyslogLayout`: i messaggi di syslog, RFC 5424 e BSD (priorità, macchina, programma, processo, contesto come dati strutturati); con `TSocketAppender` è il tipo `Syslog` |
 | `logkit.mail` | `TMailAppender`: una posta per un errore (oggetto da modello, righe precedenti, errori ripetuti riassunti, tetto all'ora); chi spedisce è un `TLogMailSender` del programma (`LogMailUse`), nel motore `pspmail` |
 | `logkit.layout`, `logkit.json` | `TPatternLayout` (`%d %-5p %c - %m%n`, `%X{chiave}`), `TJsonLayout` |

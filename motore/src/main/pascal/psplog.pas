@@ -134,6 +134,20 @@ end;
 
 { Un appender che scrive in rete senza una coda davanti fa aspettare chi serve la pagina, fino ai
   suoi tempi massimi, quando la rete o il destinatario rallentano: lo si dice, a ogni lettura del file. }
+{ Il TLS dentro una fibra la fermerebbe col lucchetto dell'appender in mano: un appender TLS scritto
+  direttamente da chi serve le pagine non si accetta. Il nome del primo, '' se non ce ne sono. }
+function DirectTlsAppender: string;
+var
+  All: TList<TLogAppender>;
+  Index: Int;
+begin
+  Result := '';
+  All := LogRepository().Appenders();
+  for Index := 0 to All.Count - 1 do
+    if (All[Index] is TSocketAppender) and TSocketAppender(All[Index]).Tls() and (Result = '') then
+      Result := All[Index].Name;
+end;
+
 procedure WarnDirectNetwork;
 var
   All: TList<TLogAppender>;
@@ -146,6 +160,9 @@ begin
     begin
       Text := 'registri: l''appender ' + All[Index].Name + ' scrive in rete senza una coda davanti: se la rete rallenta, '
         + 'le pagine aspettano con lui (mettilo dietro un appender Async)';
+      if TSocketAppender(All[Index]).Tls() then
+        Text := 'registri: l''appender ' + All[Index].Name + ' usa TLS senza una coda davanti: le sue righe non partono '
+          + '(mettilo dietro un appender Async)';
       GetLogger(PspLogServer).Warn(Text);
       WriteLn(StdErr, Text);
     end;
@@ -172,6 +189,9 @@ begin
       on Problem: ELogConfig do
         raise Exception.Create(PspLogConfigText(ConfigFile, Problem));
     end;
+    if DirectTlsAppender() <> '' then
+      raise Exception.Create('--log-config: l''appender ' + DirectTlsAppender() + ' usa TLS e va messo dietro un appender Async '
+        + '(appender.coda.type = Async, appender.coda.appenderRef.a.ref = ' + DirectTlsAppender() + ')');
     GConfig := Loaded;
     WarnDirectNetwork();
     Exit;
@@ -401,6 +421,7 @@ procedure NoteFailures(Appender: TLogAppender; Names: TList<String>; Counts: TLi
 var
   Index: Int;
   Before: Int64;
+  Why: string;
 begin
   Names.Add(Appender.Name);
   Counts.Add(Appender.Failures);
@@ -412,8 +433,13 @@ begin
   if Appender.Failures < Before then
     Before := 0;
   if Appender.Failures > Before then
+  begin
+    Why := '';
+    if (Appender is TSocketAppender) and (TSocketAppender(Appender).LastError <> '') then
+      Why := ': ' + TSocketAppender(Appender).LastError;
     WriteLn(StdErr, 'registri: l''appender ' + Appender.Name + ' non è riuscito a scrivere ' + IntToStr(Appender.Failures - Before)
-      + ' eventi (disco pieno, file non scrivibile, posta che non parte, destinatario in rete che non risponde)');
+      + ' eventi (disco pieno, file non scrivibile, posta che non parte, destinatario in rete che non risponde)' + Why);
+  end;
 end;
 
 procedure ReportFailures;

@@ -551,7 +551,7 @@ leggono gli ingressi TCP e UDP di Logstash, Vector e Fluent Bit.
     rootLogger = info, coda
 
 - `protocol` = `TCP` (se non si dice) oppure `UDP`; `connectTimeoutMillis` e `writeTimeoutMillis` (2000
-  ciascuno), `reconnectionDelayMillis` (5000; 0 riprova a ogni riga). `SSL` è rifiutato: il TLS non c'è ancora.
+  ciascuno), `reconnectionDelayMillis` (5000; 0 riprova a ogni riga). `SSL` è il TLS, qui sotto.
 - All'avvio non ci si collega: un raccoglitore spento non ferma il server. La prima riga apre la
   connessione; il nome si risolve a ogni connessione.
 - **Una riga che non parte è contata e persa**, non tenuta da parte; il server lo dice sull'uscita degli
@@ -603,7 +603,36 @@ Provato il 2026-12-22 contro un `rsyslogd` 8 vero avviato da utente (UDP e TCP, 
 lettere accentate, dati strutturati con virgolette e parentesi: tutti i campi letti giusti) e, in
 `prova.sh`, contro `tools/ascolta.py`. Non provato: syslog-ng, `journald`, un servizio in rete.
 
-Non c'è: TLS verso il raccoglitore, HTTP (tappe K3 e K4 del piano).
+**Cifrato (TLS)**: `protocol = SSL` (o `TLS`) su un appender `Socket` o `Syslog`.
+
+    appender.lontano.type = Syslog
+    appender.lontano.host = registri.example.com
+    appender.lontano.port = 6514
+    appender.lontano.protocol = SSL
+    appender.lontano.ssl.trustStore.location = /etc/sito/ca-del-raccoglitore.pem
+    appender.coda.type = Async
+    appender.coda.appenderRef.a.ref = lontano
+
+- **Il certificato del raccoglitore e il suo nome si verificano sempre**: `ssl.verifyHostName = false` è
+  rifiutato. Per un certificato firmato in casa, `ssl.trustStore.location` è il file PEM di chi lo ha
+  firmato (non un deposito di chiavi di Java, come in log4j); senza, valgono i certificati del sistema.
+  `ssl.hostName` dice il nome atteso nel certificato quando `host` è un indirizzo in cifre o un altro nome.
+- **Quale TLS**: OpenSSL 3 se la macchina lo ha (`libssl.so.3`, caricata alla prima connessione: TLS 1.2
+  e 1.3); se manca, il TLS della libreria di Blaise, scritto in Pascal, che parla **solo TLS 1.3**: un
+  raccoglitore fermo a TLS 1.2 lo rifiuta («protocol_version»).
+- **Va per forza dietro un `Async`**: dentro una fibra del server il TLS la fermerebbe col lucchetto
+  dell'appender in mano. Un appender TLS senza coda ferma l'avvio (esito 2); in un file riletto viene
+  accettato, le sue righe non partono e il server lo dice.
+- Una connessione rifiutata per il certificato è una riga non partita come le altre; l'avviso del server
+  ne porta il motivo, nell'inglese di chi fa il TLS.
+- Non c'è: un certificato del cliente; UDP cifrato.
+
+Provato il 2026-12-22: nei test della libreria contro un server TLS suo (certificato giusto, di un altro
+nome, firmato da nessuno, coi due TLS); a mano e in `prova.sh` contro `openssl s_server`, anche fermo
+a TLS 1.2 (`-tls1_2`). Non provato: una macchina senza `libssl.so.3` dal vivo (il ripiego è nei test),
+un raccoglitore vero su Internet, un certificato scaduto o revocato.
+
+Non c'è: HTTP (tappa K4 del piano).
 
 ## Che cosa si serve
 
