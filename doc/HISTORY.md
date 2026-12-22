@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: i file messi da parte, compressi (H5)
+
+- Scelta dell'utente: «Deflate in Pascal» invece di zlib. Prima di scriverne uno si è guardata la
+  libreria di Blaise: al commit fissato ha già `Compression.Deflate` e `Compression.Gzip`. Misurato:
+  22 MB di registro diventano 2,40 MB in 0,59 s (gzip di sistema: 2,31 MB in 0,16 s), e `gzip -t` e
+  `zcat` lo rileggono identico, anche a pezzi da 1 MB concatenati (membri gzip: 0,3% in più). Si usa
+  quello: nessuna libreria di sistema, nessun deflate nostro da mantenere.
+- In `logkit` (`ebd7f10`, 49 test): unità `logkit.gzip` (`LogGzipFile`, che legge e comprime un
+  megabyte alla volta e conserva la data del file; `TLogCompressor`, un thread che vive finché c'è da
+  fare). Un `filePattern` che finisce in `.gz` sposta il file col nome senza `.gz` e lo passa al
+  compressore; numeri e `strategy.max` contano insieme i compressi e i non ancora compressi; un file
+  cancellato perché di troppo mentre lo si comprimeva non lascia la sua copia; ciò che un programma
+  fermato ha lasciato non compresso si comprime al giro dopo. La chiusura non aspetta.
+- Nel motore nulla da cambiare (il modello passa dal file dei registri). Verifica nuova in
+  `prova.sh` (125): i file compressi letti da `gzip -t` e `zcat`, righe tante quante quelle dirette.
+- Sotto carico (JSON, giri da 1 MB, quattro serie da 40 000): 76–78 000 richieste al secondo con la
+  compressione, 76–79 000 senza, 80–82 000 senza registri; 38,8 MB in 0,67 MB; 160 004 righe intere
+  su 160 004; memoria uguale (17–20 MB).
+
 ## 2026-12-22 — Registri: le prove che mancavano, e un difetto trovato
 
 L'utente ha chiesto di provare tutto ciò che si poteva della lista «non provato» dei registri.

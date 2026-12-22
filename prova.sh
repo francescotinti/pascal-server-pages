@@ -145,6 +145,11 @@ appender.giri.filePattern = \${dove}/archivio/giri.%d{yyyy-MM-dd}.%i.log
 appender.giri.layout.pattern = %m%n
 appender.giri.policies.size.size = 60
 appender.giri.strategy.max = 2
+appender.compressi.type = RollingFile
+appender.compressi.fileName = \${dove}/compresso.log
+appender.compressi.filePattern = \${dove}/compressi/giri.%i.log.gz
+appender.compressi.layout.pattern = %m%n
+appender.compressi.policies.size.size = 60
 appender.dietro.type = File
 appender.dietro.fileName = \${dove}/dietro.log
 appender.dietro.layout.pattern = %m%n
@@ -164,6 +169,7 @@ logger.richieste.additivity = false
 logger.richieste.appenderRef.a.ref = richieste
 logger.richieste.appenderRef.b.ref = giri
 logger.richieste.appenderRef.c.ref = coda
+logger.richieste.appenderRef.d.ref = compressi
 logger.pagine.name = psp.page
 logger.pagine.appenderRef.a.ref = codaposta
 FINE
@@ -195,6 +201,7 @@ ok "SIGHUP riapre i file dei registri (logrotate): le righe nuove nel file nuovo
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
 ESITO=$?; ok "coi registri da file il server si ferma in ordine (esito 0)" '[ $ESITO = 0 ]'
 ok "appender Async: le richieste passate dalla coda sono tante quante quelle scritte dirette, tutte sul disco all arresto" '[ "$(cat "$DATI/registri/richieste.json" "$DATI/registri/richieste.json.vecchio" | wc -l)" -gt 10 ] && [ "$(wc -l < "$DATI/registri/dietro.log")" = "$(cat "$DATI/registri/richieste.json" "$DATI/registri/richieste.json.vecchio" | wc -l)" ]'
+ok "filePattern che finisce in .gz: i file messi da parte sono compressi, gzip li legge, e con quello in corso danno tutte le righe" '[ "$(ls "$DATI/registri/compressi" | grep -c -E "^giri\.[0-9]+\.log\.gz$")" -ge 2 ] && gzip -t "$DATI/registri/compressi"/*.gz && [ "$( { zcat "$DATI/registri/compressi"/*.gz; cat "$DATI/registri/compressi"/*.log "$DATI/registri/compresso.log" 2>/dev/null; } | wc -l)" = "$(wc -l < "$DATI/registri/dietro.log")" ]'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
 ok "un file dei registri sbagliato ferma l avvio: file, riga e motivo (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: .*log.properties, riga 1: not a level: tanto$" "$DATI/registri/rifiuto.txt"'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" --log="$DATI/registri/altro.txt" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?

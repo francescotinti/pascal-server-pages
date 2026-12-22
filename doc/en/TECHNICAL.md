@@ -441,7 +441,16 @@ puts a file aside (with `HH` every hour, with only `yyyy-MM` every month); `%i` 
 the highest being the newest; folders that are missing are created and can carry a date
 (`archivio/%d{yyyy-MM}/…`). `strategy.max` deletes only files whose whole name can come from the
 pattern: the other files of the folder are not touched. If a file cannot be put aside the lines stay
-where they were. A pattern ending in `.gz` or `.zip` is refused: there is no compression.
+where they were. **A pattern ending in `.gz` compresses the files put aside**
+(`archivio/sito.%d{yyyy-MM-dd}.%i.log.gz`): the file is moved under the name without `.gz` and compressed in a
+thread of its own, without making whoever writes wait; when the compressed copy is whole it takes the place
+of the file, with the same date. It is gzip written with the Deflate of the Blaise library
+(`Compression.Gzip`: no system library), a megabyte at a time, so memory does not depend on the size of the
+file; `gzip`, `zcat` and `zgrep` read it. `strategy.max` counts compressed and not yet compressed together.
+At shutdown the compression is not waited for: a file left uncompressed is compressed at the next file put
+aside (in the same folder). `.zip`, `.bz2` and `.xz` are refused. Measured on 2026-12-22 (JSON, 1 MB
+files, 160,004 requests): 38.8 MB become 0.67 MB, every line whole; 76–78,000 requests per second with
+compression and 76–79,000 without, same memory.
 
 **A mail for errors**: an `SMTP` appender sends a mail when a line at level `error` or above arrives,
 with the server's mail (`--mail`, `--mail-from`: without them the server does not start, and says so).
@@ -538,7 +547,7 @@ without a log 82–83,000 requests a second; with `--log` 68–81,000 in four ru
 log: 77–84,000); with JSON and the file rolling 77–80,000 in two runs. `ab` has a single thread and at these
 speeds it is the limit: small differences do not show.
 
-Not there: compression of the files put aside; syslog.
+Not there: syslog.
 
 ## What is served
 

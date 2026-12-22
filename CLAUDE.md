@@ -88,14 +88,14 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - Libreria `logkit` (registri: logger a gerarchia, livelli, appender, file che ruotano, JSON, configurazione
   `.properties` in stile log4j2; senza dipendenze; repository `francescotinti/logkit`): come le altre, commit in
   `toolchain.version`, clonata in `~/.cache/psp/logkit`, in inglese; per lavorarci
-  `LOGKIT_SRC=~/IdeaProjects/logkit`; suo `build.sh`: attesi 44 test. Nel motore `psplog.pas` è lo strato
+  `LOGKIT_SRC=~/IdeaProjects/logkit`; suo `build.sh`: attesi 49 test. Nel motore `psplog.pas` è lo strato
   sopra di lei; il motivo di un file dei registri sbagliato esce nell'inglese della libreria.
 
 ## Comandi
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (255 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./prova.sh                       # il server dal vivo e le prove dei siti: 124 verifiche, ultima riga «TUTTO OK»
+    ./prova.sh                       # il server dal vivo e le prove dei siti: 125 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
     examples/bottega/prova.sh        # la bottega da sola: 245 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev

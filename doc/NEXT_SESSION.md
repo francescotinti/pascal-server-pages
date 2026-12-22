@@ -7,9 +7,8 @@ libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo com
 successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
-  44 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
-  e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README è stato letto dall'utente il 2026-12-22; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non
-  c'è la compressione, né filtri oltre la soglia). Provati il 2026-12-22: due programmi sullo stesso
+  49 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README è stato letto dall'utente il 2026-12-22; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non ci sono filtri oltre la soglia). Provati il 2026-12-22: due programmi sullo stesso
   file che ruota (6 001 righe su 6 001, tutte intere: una prova sola, non una garanzia), un disco pieno
   (`/dev/full`: le pagine vanno e il server lo dice), un cambio di minuto e uno d'ora veri. Non provato:
   un cambio di giorno o di mese vero.
@@ -79,9 +78,18 @@ successiva.
     scritture del registro dell'area, già noto). Non provato: la pagina a mano in un browser. Da decidere: la
     stessa funzione nelle pagine senza controller (oggi solo dai siti compilati); lo scheletro non ha
     la pagina.
+  - H5 **fatta** (2026-12-22): compressione dei file messi da parte, quando `filePattern` finisce in
+    `.gz` (`doc/TECNICO.md`, «Registri»). L'utente ha scelto «Deflate in Pascal»: si usa quello della
+    libreria di Blaise (`Compression.Gzip`, già nel compilatore fissato), non uno scritto da noi.
+    Da sapere: all'arresto la compressione in corso non si aspetta (il file resta non compresso fino
+    al prossimo giro nella stessa cartella: con una cartella per mese, uno rimasto nel mese prima
+    resta così); un file che non si riesce a comprimere resta com'è e nessuno lo riferisce (c'è il
+    conto, `CompressFailures`, non l'avviso del server); `.zip`, `.bz2`, `.xz` rifiutati; il livello
+    di compressione è fisso (6). Non provato: file da centinaia di MB (provati 22 MB in un colpo e
+    giri da 1 MB sotto carico); un disco pieno durante la compressione.
   - Non si fa: lo stack filtrato (`FilteredPatternLayout`): Blaise non dà lo stack di un'eccezione
     (verificato il 2026-12-22: `Exception` ha solo `Message`, un'eccezione non presa stampa «Runtime
-    error 217»). Prossima: la compressione dei file messi da parte.
+    error 217»). 
 - Dopo i registri, nell'ordine approvato (ognuno da pianificare a tappe): posta con TLS e autenticazione;
   intestazioni di sicurezza; salute e misure; lavori in sottofondo; cache HTTP e compressione; Argon2id;
   OpenAPI; cliente di prova; passkey; lingue (`ROADMAP.md`).

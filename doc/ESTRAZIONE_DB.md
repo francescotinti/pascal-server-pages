@@ -148,6 +148,7 @@ per lavorarci.
 | `logkit.logger` | `TLogger` (gerarchia per nome, livello ereditato, additività), `TLogRepository`, `GetLogger` |
 | `logkit.appender` | `TConsoleAppender`, `TFileAppender`, `TRollingFileAppender` (dimensione, giorno o periodo, quanti tenerne, `UsePattern` per cartella e nome dei file messi da parte), `TMemoryAppender`; soglia per appender |
 | `logkit.async` | `TAsyncAppender`: una coda limitata e un thread suo davanti ad altri appender (attesa o scarto contato, coda scritta alla chiusura); `LogAsyncDiscarded` |
+| `logkit.gzip` | `LogGzipFile`, `TLogCompressor`: i file messi da parte compressi in un thread suo (un modello che finisce in `.gz`), col Deflate della libreria di Blaise |
 | `logkit.mail` | `TMailAppender`: una posta per un errore (oggetto da modello, righe precedenti, errori ripetuti riassunti, tetto all'ora); chi spedisce è un `TLogMailSender` del programma (`LogMailUse`), nel motore `pspmail` |
 | `logkit.layout`, `logkit.json` | `TPatternLayout` (`%d %-5p %c - %m%n`, `%X{chiave}`), `TJsonLayout` |
 | `logkit.context` | `TLogContext` e `TBoundLogger`: i valori che ogni riga di una richiesta porta (non legati al thread: una fibra può riprendere su un altro) |

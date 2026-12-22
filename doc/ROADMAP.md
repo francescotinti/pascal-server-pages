@@ -207,7 +207,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   gli errori (appender `SMTP`: oggetto da modello, righe precedenti, errori ripetuti riassunti), sopra la posta com'è; ✅ H4 pagina dei logger
   (elenco e cambio di livello dal vivo, solo amministratori; il cambio vale fino alla rilettura del file:
   `PspLogLoggers`, `PspLogSetLevel`, `/admin/logger` nella bottega).
-  Dopo: la compressione dei file messi da parte.
+  ✅ H5 compressione dei file messi da parte (`filePattern` che finisce in `.gz`, col Deflate della libreria di Blaise, in un thread suo).
   Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;

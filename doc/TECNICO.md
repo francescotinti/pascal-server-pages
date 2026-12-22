@@ -436,7 +436,16 @@ Senza `filePattern` i file messi da parte restano accanto al file (`server.log.2
 il più alto è il più recente; le cartelle che mancano vengono create e possono portare una data
 (`archivio/%d{yyyy-MM}/…`). `strategy.max` cancella solo i file il cui nome intero può venire dal
 modello: gli altri file della cartella non si toccano. Se un file non si riesce a mettere da parte le
-righe restano dov'erano. Un modello che finisce in `.gz` o `.zip` è rifiutato: la compressione non c'è.
+righe restano dov'erano. **Un modello che finisce in `.gz` comprime i file messi da parte**
+(`archivio/sito.%d{yyyy-MM-dd}.%i.log.gz`): il file viene spostato col nome senza `.gz` e compresso in un
+thread suo, senza far aspettare chi scrive; quando la copia compressa è intera prende il posto del file,
+con la stessa data. È gzip scritto col Deflate della libreria di Blaise (`Compression.Gzip`: nessuna
+libreria di sistema), un megabyte alla volta, quindi la memoria non dipende dalla grandezza del file;
+`gzip`, `zcat` e `zgrep` lo leggono. `strategy.max` conta insieme compressi e non ancora compressi.
+All'arresto non si aspetta la compressione: un file rimasto non compresso lo si comprime al prossimo
+file messo da parte (nella stessa cartella). `.zip`, `.bz2` e `.xz` sono rifiutati. Misurato il
+2026-12-22 (JSON, giri da 1 MB, 160 004 richieste): 38,8 MB diventano 0,67 MB, tutte le righe intere;
+76–78 000 richieste al secondo con la compressione e 76–79 000 senza, stessa memoria.
 
 **Una posta per gli errori**: un appender `SMTP` manda una posta quando arriva una riga dal livello
 `error` in su, con la posta del server (`--mail`, `--mail-from`: senza, il server non parte e lo dice).
@@ -529,7 +538,7 @@ che ruota; senza registro 82–83 000 richieste al secondo; con `--log` 68–81 
 mano di prima: 77–84 000); col JSON e il file che ruota 77–80 000 in due prove. `ab` ha un thread solo e a
 queste velocità è lui il limite: le differenze piccole non si vedono.
 
-Non c'è: compressione dei file messi da parte; syslog.
+Non c'è: syslog.
 
 ## Che cosa si serve
 
