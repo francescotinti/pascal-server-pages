@@ -51,8 +51,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
-- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`, `codice.py` (il codice a tempo di un utente, per gli script)
-  (prove), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb` e `migrationsdb` ai
+- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`
+  (prove), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb` e `migrationsdb` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
