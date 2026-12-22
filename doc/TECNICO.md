@@ -502,6 +502,13 @@ uno nuovo (otto cifre esadecimali che cambiano a ogni avvio, un trattino, un con
 eventi di `psp.access` e `psp.page` (`%X{request}`, o il campo `request` in JSON): la riga della richiesta
 e quella del suo errore si ritrovano con lo stesso valore.
 
+**Un appender che non riesce a scrivere** (disco pieno, file tolto di mezzo, posta che non parte) conta
+gli eventi persi e non ferma le pagine. Il server lo dice ogni cinque secondi e all'arresto, sull'uscita
+degli errori soltanto (`registri: l'appender NOME non è riuscito a scrivere N eventi…`): passando dai
+registri la riga finirebbe magari nello stesso appender. **All'arresto ordinato** (SIGTERM) ciò che una
+coda `Async` tiene viene scritto prima di uscire: l'arresto aspetta l'appender che sta dietro, quindi con
+un disco fermo dura quanto lui, e con un relay che tace cinque secondi per ogni posta in coda.
+
 **Livelli cambiati mentre il server gira** (`psplog.pas`, per i siti compilati): `PspLogLoggers()` dà i logger
 creati finora (la radice per prima, poi per nome), ognuno col livello suo, quello in vigore e i nomi dei
 suoi appender; `PspLogSetLevel(Nome, Livello, Chi, Problema)` cambia il livello di uno (`trace`…`off`; vuoto:

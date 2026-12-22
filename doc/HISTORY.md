@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: le prove che mancavano, e un difetto trovato
+
+L'utente ha chiesto di provare tutto ciò che si poteva della lista «non provato» dei registri.
+
+- **Difetto trovato (H2)**: all'arresto con SIGTERM la coda di un appender `Async` non veniva scritta.
+  `psphttp` esce con `Halt(0)` da dentro lo scheduler, e `PspLogShutdown` stava dopo
+  `RunSchedulerMC`, dove non si arriva. La verifica di `prova.sh` passava perché la coda a quel punto
+  era già vuota. Trovato con una FIFO letta piano: 5 235 richieste servite, 4 262 righe arrivate.
+  Corretto con un gancio d'arresto (`TLastThings` in `pspdmain.pas`: sessioni, poi registri); verifica
+  nuova in `prova.sh` (FIFO che nessuno legge per tre secondi: col programma di prima 351 righe su
+  801, ora tutte).
+- **Mancanza trovata**: un disco pieno (`/dev/full`) non fermava le pagine ma nessuno lo diceva (lo ha
+  notato anche il side agent). Ora `psplog.pas` riferisce sull'uscita degli errori quanti eventi ogni
+  appender non è riuscito a scrivere; verifica in `prova.sh` (124 verifiche).
+- Provati e andati bene: un server SMTP vero (aiosmtpd) con l'oggetto accentato riletto dal modulo
+  `email` di Python; relay che tace e relay spento; coda davanti a un disco lento (FIFO a 40 KB al
+  secondo: 8 237 richieste dirette, 9 334 con la coda che aspetta, 773 464 con quella che scarta, e
+  l'avviso); `filePattern` da btrfs a tmpfs; cambio di minuto e cambio d'ora veri (alle 19:00);
+  `logrotate` vero con SIGHUP; due programmi sullo stesso file che ruota (nessuna riga persa o rotta
+  in una prova); la pagina dei logger in un'istantanea di Firefox e 1 515 cambi di livello sotto
+  40 000 pagine; i 255 test e `confronta.sh` (223 verifiche) con PostgreSQL, MariaDB, MySQL 8 e
+  Valkey accesi.
+- Errore mio durante le prove: il server lasciato ad aspettare le 19:00 stava sulla porta 8195, che
+  è quella della prova dell'emporio dentro `prova.sh`: un «FAIL» che non era un difetto.
+- Resta non provato: un relay su Internet, un programma di posta vero, un cambio di giorno o di mese
+  vero, `systemctl reload` (serve root), la pagina dei logger a mano in un browser.
+
 ## 2026-12-22 — Registri: la pagina dei logger (H4)
 
 - Nel motore (`psplog.pas`): `PspLogLoggers` (i logger creati finora, la radice per prima, col livello

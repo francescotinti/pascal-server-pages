@@ -107,6 +107,22 @@ begin
   Save();
 end;
 
+{ Le ultime cose di un arresto ordinato. psphttp esce con Halt(0) da dentro lo scheduler, e a ciò
+  che sta dopo RunSchedulerMC non si arriva: le sessioni, se hanno un file, e ciò che i registri
+  tengono in coda vanno scritti da qui. }
+type
+  TLastThings = class(TPspStopHook)
+  public
+    procedure BeforeExit; override;
+  end;
+
+procedure TLastThings.BeforeExit;
+begin
+  if GSessionSaver <> nil then
+    GSessionSaver.Save();
+  PspLogShutdown();
+end;
+
 { Una volta al secondo: i file dei registri riaperti dopo un SIGHUP, il file di --log-config
   riletto se è cambiato. }
 procedure LogFiber(Arg: Pointer);
@@ -508,7 +524,6 @@ begin
       end;
     GSessionSaver := TSessionSaver.Create();
     GSessionSaver.FileName := SessionFile;
-    PspStopHook := GSessionSaver;
   end;
   GConnections.MaxBodyBytes := MaxBodyKb * 1024;
   GConnections.ReadTimeoutMs := Int64(ReadTimeoutSeconds) * 1000;
@@ -538,8 +553,9 @@ begin
   SpawnFiber(@LogFiber, nil);
   if GSessionSaver <> nil then
     SpawnFiber(@SessionSaverFiber, nil);
+  PspStopHook := TLastThings.Create();
   RunSchedulerMC(Threads);
-  { l'arresto ordinato: ciò che i registri tengono in coda va scritto prima di uscire }
+  { qui si arriva solo se lo scheduler finisce da sé }
   PspLogShutdown();
 end;
 

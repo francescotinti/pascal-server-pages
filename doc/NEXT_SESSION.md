@@ -8,10 +8,11 @@ successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
   44 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
-  e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README non è
-  stato riletto dall'utente; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non
-  c'è la compressione, né filtri oltre la soglia). Non provato: due programmi sullo stesso
-  file che ruota (ognuno il suo), un disco pieno, un cambio di giorno vero (nei test l'ora la dà il test).
+  e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README è stato letto dall'utente il 2026-12-22; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non
+  c'è la compressione, né filtri oltre la soglia). Provati il 2026-12-22: due programmi sullo stesso
+  file che ruota (6 001 righe su 6 001, tutte intere: una prova sola, non una garanzia), un disco pieno
+  (`/dev/full`: le pagine vanno e il server lo dice), un cambio di minuto e uno d'ora veri. Non provato:
+  un cambio di giorno o di mese vero.
 - G3 **fatta**: il motore sopra la libreria (`psplog.pas`; `doc/TECNICO.md`, «Registri»): `--log=FILE`
   scrive le righe di prima (ora da `psp.access`), `--log-config=FILE`, `--log-level`, `X-Request-Id` in
   ogni risposta e nei registri, SIGHUP che riapre i file. **Da sapere**: senza file dei registri i messaggi
@@ -19,7 +20,7 @@ successiva.
   caricate») ora vanno su quella normale; SIGHUP non ferma più il programma; il motivo di un file sbagliato
   è in inglese (la libreria dà un testo, non le parti: da decidere se darle un elenco di casi, come le
   altre). Gli avvisi di `pspconfig.pas` sulla parola d'ordine leggibile restano `WriteLn` (arrivano prima
-  che i registri siano disposti). Non provato: `logrotate` vero con `systemctl reload`; i registri dei siti
+  che i registri siano disposti). Provato il 2026-12-22: `logrotate` vero, con `kill -HUP` nel suo `postrotate` (non `systemctl reload`: serve root); i registri dei siti
   compilati (bottega, scheletro) con `--log-config` dal vivo (stesso codice di `pspd`, provato lì).
   Non misurato: i registri sotto carico con uno strumento più veloce di `ab` (a 80 000 richieste al secondo
   il limite è lui), né su una pagina vera per ore.
@@ -38,15 +39,21 @@ successiva.
     `%d{…}` che decide il periodo, `%i`; `strategy.max` tocca solo i file il cui nome intero viene dal
     modello (nota del side agent accolta: test con file estranei nella cartella). Da sapere: senza
     modello, col giro per giorno, ora si cancellano solo `file.AAAA-MM-GG` e `file.AAAA-MM-GG.N` (prima
-    ogni `file.qualcosa`); il numero riparte dal più alto rimasto, non dal primo libero. Non provato: un
-    modello su un disco diverso da quello del file (lo spostamento diventa una copia); un cambio d'ora
-    o di mese vero.
+    ogni `file.qualcosa`); il numero riparte dal più alto rimasto, non dal primo libero. Provati il 2026-12-22: un
+    modello su un altro disco (da btrfs a tmpfs: 3 002 righe su 3 002 in 37 file), un cambio di minuto
+    e uno d'ora veri. Non provato: un cambio di mese vero. Da sapere: la cartella di `fileName` deve
+    esistere (quelle del modello si creano da sé).
   - H2 **fatta**: appender `Async` (`doc/TECNICO.md`, «Registri»): coda limitata e un thread suo davanti
     ad altri appender, `blocking` oppure scarto contato e riferito dal server, coda scritta all'arresto
     ordinato, alla rilettura e a ogni uscita con errore (`PspLogShutdown`). Da sapere: un programma
     ucciso perde ciò che era in coda; su questa macchina non dà guadagno, costa fra lo 0 e il 5% (disco veloce; due serie di
-    misure). Non provato: un disco lento davvero (è il caso per cui esiste); l'avviso delle righe
-    scartate dal vivo (il conto è provato nei test della libreria, il testo del server no); un sito
+    misure). Provato il 2026-12-22 con un disco lento
+    davvero (una FIFO letta a 40 KB al secondo, dieci secondi di carico): diretto 8 237 richieste
+    servite, dietro la coda che aspetta 9 334, dietro la coda che scarta 773 464, con l'avviso delle
+    righe scartate sull'uscita. **Quella prova ha trovato un difetto**: con SIGTERM la coda non veniva
+    scritta (corretto, con una verifica in `prova.sh`). Da sapere: l'arresto aspetta che la coda sia
+    scritta, quindi con un disco o un relay fermi dura quanto loro (cinque secondi per posta in coda).
+    Non provato: un sito
     compilato che esce senza passare da `PspRunHttpServer`. Da decidere: `--log` dietro una coda
     (oggi diretto).
   - H3 **fatta**: appender `SMTP` (`doc/TECNICO.md`, «Registri»): una posta per ogni riga da `error` in
@@ -55,17 +62,21 @@ successiva.
     con la posta, deciso dall'utente). Da sapere: i testi fissi del riassunto («[3 more]», «The same was
     logged…») sono in inglese, li compone la libreria (da decidere se darle i testi dal programma); un
     file riletto con un appender SMTP e senza posta configurata è accettato, e le poste si contano come
-    non partite (il controllo è solo all'avvio). Non provato: un relay vero (provata la cartella,
-    `--mail=dir:`); un relay lento o fermo con la coda piena; un oggetto con lettere accentate letto
-    in un programma di posta.
+    non partite (il controllo è solo all'avvio). Provati il 2026-12-22: un server SMTP vero in locale
+    (aiosmtpd), con l'oggetto con lettere accentate riletto intero da un lettore di posta (il modulo
+    `email` di Python); un relay che tace (senza coda la pagina che sbaglia aspetta 5 secondi, le
+    altre no; dietro una coda che scarta nessuna aspetta, e il server dice quante righe ha scartato);
+    un relay spento (il rifiuto è immediato). Non provato: un relay su Internet; un programma di posta
+    vero.
   - H4 **fatta**: elenco dei logger e cambio di livello dal vivo (`PspLogLoggers`, `PspLogSetLevel` in
     `psplog.pas`; nella bottega `/admin/logger`, solo amministratori; `doc/TECNICO.md`, «Registri»). Il
     cambio vale fino alla rilettura del file (cioè quando il file cambia), come deciso. Da sapere: la
     pagina si chiama `/admin/logger` e non `/admin/registri`, perché nella bottega «Registro» è già
     l'elenco di chi ha fatto che cosa; senza file dei registri il cambio dura fino al riavvio; con più
     programmi dietro un proxy vale per quello che riceve la richiesta; l'elenco mostra i logger creati
-    finora (una pagina mai aperta non c'è: le si dà un livello scrivendone il nome). Non provato: la
-    pagina a mano in un browser (solo `prova.sh`); il cambio di livello sotto carico. Da decidere: la
+    finora (una pagina mai aperta non c'è: le si dà un livello scrivendone il nome). Provato il 2026-12-22: la pagina in un'istantanea di Firefox; 1 515 cambi di livello durante
+    40 000 pagine, nessun errore (in un'altra serie due 500 «database is locked»: è SQLite sotto le
+    scritture del registro dell'area, già noto). Non provato: la pagina a mano in un browser. Da decidere: la
     stessa funzione nelle pagine senza controller (oggi solo dai siti compilati); lo scheletro non ha
     la pagina.
   - Non si fa: lo stack filtrato (`FilteredPatternLayout`): Blaise non dà lo stack di un'eccezione

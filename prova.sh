@@ -202,6 +202,30 @@ ok "--log-config non sta insieme a --log; --log-level vuole un livello" '[ $ESIT
 printf 'appender.posta.type = SMTP\nappender.posta.to = guardia@example.com\nrootLogger = warn, posta\n' > "$DATI/registri/posta.properties"
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/posta.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
 ok "un appender SMTP senza la posta del server ferma l avvio (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender SMTP posta vuole la posta del server: mancano --mail e --mail-from$" "$DATI/registri/rifiuto.txt"'
+# la coda all'arresto: dietro c'è una FIFO che nessuno legge per tre secondi, e SIGTERM arriva prima
+mkfifo "$DATI/registri/lento.fifo"
+python3 -c 'import sys, time
+with open(sys.argv[1], "rb") as tubo, open(sys.argv[2], "wb") as copia:
+    time.sleep(3)
+    copia.write(tubo.read())' "$DATI/registri/lento.fifo" "$DATI/registri/letto.txt" &
+LETTORE=$!
+{ printf 'appender.lento.type = File\nappender.lento.fileName = %s\nappender.lento.layout.pattern = %%m ' "$DATI/registri/lento.fifo"; head -c 150 /dev/zero | tr '\0' 'x'
+  printf '%%n\nappender.q.type = Async\nappender.q.appenderRef.a.ref = lento\nrootLogger = info, q\n'; } > "$DATI/registri/lento.properties"
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/lento.properties" > "$DATI/registri/uscita-lento.txt" 2>&1 &
+SERVER=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.5; done
+curl -s -o /dev/null "$U/index.psp?[1-800]"
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; ESITO=$?; wait $LETTORE 2>/dev/null
+ok "appender Async: SIGTERM con la coda piena e il disco fermo: l arresto aspetta e scrive tutte le righe (esito 0)" '[ $ESITO = 0 ] && [ "$(wc -l < "$DATI/registri/letto.txt")" -ge 801 ]'
+# un disco pieno: le pagine vanno, e il server dice che le righe non si scrivono
+printf 'appender.pieno.type = File\nappender.pieno.fileName = /dev/full\nrootLogger = info, pieno\n' > "$DATI/registri/pieno.properties"
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/pieno.properties" > "$DATI/registri/uscita-pieno.txt" 2>&1 &
+SERVER=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.5; done
+PIENO="$(curl -s -o /dev/null -w '%{http_code}' "$U/index.psp")"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do grep -q "non è riuscito" "$DATI/registri/uscita-pieno.txt" && break; sleep 0.5; done
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+ok "un appender che non riesce a scrivere (disco pieno) non ferma le pagine, e il server lo dice sull uscita degli errori" '[ "$PIENO" = 200 ] && grep -q "^registri: l.appender pieno non è riuscito a scrivere [0-9]* eventi" "$DATI/registri/uscita-pieno.txt"'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=error > "$DATI/registri/uscita.txt" 2>&1 &
 SERVER=$!
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done

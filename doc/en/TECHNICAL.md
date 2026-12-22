@@ -509,6 +509,13 @@ one (eight hexadecimal digits that change at every start, a hyphen, a count). It
 events of `psp.access` and `psp.page` (`%X{request}`, or the `request` field in JSON): the line of the
 request and that of its error are found by the same value.
 
+**An appender that cannot write** (disk full, file moved away, mail that does not leave) counts the
+events lost and does not stop the pages. The server says so every five seconds and at shutdown, on standard
+error only (`registri: l'appender NAME non è riuscito a scrivere N eventi…`): through the logs the line
+might end up in the same appender. **At an orderly stop** (SIGTERM) what an `Async` queue holds is written
+before leaving: the stop waits for the appender behind, so with a stuck disk it lasts as long as the disk,
+and with a silent relay five seconds for each mail in the queue.
+
 **Levels changed while the server runs** (`psplog.pas`, for compiled sites): `PspLogLoggers()` gives the
 loggers created so far (the root first, then by name), each with its own level, the level in force and the
 names of its appenders; `PspLogSetLevel(Name, Level, Who, Problem)` changes the level of one

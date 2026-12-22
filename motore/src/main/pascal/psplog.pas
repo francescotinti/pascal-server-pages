@@ -99,6 +99,9 @@ var
   GReopen: Int32;
   GTicks: Int;
   GDiscarded: Int64;
+  { quanti eventi ogni appender non era riuscito a scrivere all'ultimo controllo, per nome }
+  GFailedNames: TList<String>;
+  GFailedCounts: TList<Int64>;
   GMailSender: TLogMailSender;
   GMailer: TPspMailer;
   GIdLock: TPspLock;
@@ -371,10 +374,57 @@ begin
   GetLogger(PspLogServer).Warn(Text);
 end;
 
+{ Un appender che non riesce a scrivere (disco pieno, file tolto di mezzo, posta che non parte)
+  conta gli eventi persi e tace. Qui lo si dice, sull'uscita degli errori soltanto: passando dai
+  registri la riga finirebbe magari nello stesso appender, e sarebbe un altro evento perso. }
+procedure NoteFailures(Appender: TLogAppender; Names: TList<String>; Counts: TList<Int64>);
+var
+  Index: Int;
+  Before: Int64;
+begin
+  Names.Add(Appender.Name);
+  Counts.Add(Appender.Failures);
+  Before := 0;
+  for Index := 0 to GFailedNames.Count - 1 do
+    if GFailedNames[Index] = Appender.Name then
+      Before := GFailedCounts[Index];
+  { un conto più basso di prima: l'appender è nuovo (file dei registri riletto) }
+  if Appender.Failures < Before then
+    Before := 0;
+  if Appender.Failures > Before then
+    WriteLn(StdErr, 'registri: l''appender ' + Appender.Name + ' non è riuscito a scrivere ' + IntToStr(Appender.Failures - Before)
+      + ' eventi (disco pieno, file non scrivibile, posta che non parte)');
+end;
+
+procedure ReportFailures;
+var
+  All, Behind: TList<TLogAppender>;
+  Names: TList<String>;
+  Counts: TList<Int64>;
+  Index, Target: Int;
+begin
+  Names := TList<String>.Create();
+  Counts := TList<Int64>.Create();
+  All := LogRepository().Appenders();
+  for Index := 0 to All.Count - 1 do
+  begin
+    NoteFailures(All[Index], Names, Counts);
+    if All[Index] is TAsyncAppender then
+    begin
+      Behind := TAsyncAppender(All[Index]).Targets();
+      for Target := 0 to Behind.Count - 1 do
+        NoteFailures(Behind[Target], Names, Counts);
+    end;
+  end;
+  GFailedNames := Names;
+  GFailedCounts := Counts;
+end;
+
 procedure PspLogShutdown;
 begin
   LogRepository().CloseAll();
   ReportDiscarded();
+  ReportFailures();
 end;
 
 procedure PspLogTick;
@@ -386,11 +436,13 @@ begin
     GReopen := 0;
     LogRepository().ReopenAll();
   end;
+  GTicks := GTicks + 1;
+  if GTicks mod PspLogReloadSeconds = 0 then
+    ReportFailures();
   if GConfig = nil then
     Exit;
   { i riassunti degli errori ripetuti partono quando il loro tempo è passato }
   LogMailTick(LogRepository(), InstantNow());
-  GTicks := GTicks + 1;
   if GTicks mod PspLogReloadSeconds <> 0 then
     Exit;
   try
@@ -475,6 +527,8 @@ initialization
   GReopen := 0;
   GTicks := 0;
   GDiscarded := 0;
+  GFailedNames := TList<String>.Create();
+  GFailedCounts := TList<Int64>.Create();
   GMailSender := TPspLogMailSender.Create();
   GMailer := nil;
   GIdLock := TPspLock.Create();
