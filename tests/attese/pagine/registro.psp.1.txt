@@ -1,0 +1,11 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+trace: no
+debug: no
+info: no
+warn: sì
+error: sì
+identificativo della richiesta: 17 caratteri, col trattino al posto 9
+un livello che non esiste: rifiutato
+un livello non per le pagine: rifiutato

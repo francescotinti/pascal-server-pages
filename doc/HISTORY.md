@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — I registri nelle pagine e negli oggetti del sito (G4)
+
+- **`Log` nelle pagine**: `Log.Trace`, `Debug`, `Info`, `Warn`, `Error` e `Log.Enabled('debug')`. Ogni
+  pagina ha il suo logger, col nome preso dal percorso (`/admin/ordini.psp` → `page.admin.ordini`, la
+  vista di un controller → `view.…`): come in log4j un logger per classe, qui uno per pagina, e il livello
+  si regola per pagina o per cartella. `Request.Id` dà l'identificativo della richiesta.
+- **Lo script non riempie il disco**: al più 1000 righe per richiesta (poi un avviso e basta), testi
+  tagliati a 8192 byte, a capo e caratteri di controllo resi `?` dal layout.
+- **Negli oggetti del sito** (`TPspBean`): `LogInfo`, `LogWarn`, `LogError`, `LogDebug`, `LogTrace`,
+  `LogIsDebug`, col logger `site.NomeDellaClasse` e la richiesta nel contesto. Nella bottega il gestore
+  degli errori scrive lì (era un `WriteLn`) e la conferma scrive «ordine … ricevuto».
+- 4 test nuovi (252), `tests/pagine/registro.psp` con la sua risposta registrata, una verifica nuova nella
+  prova della bottega (240), che ora parte con un file dei registri: è la prima prova dal vivo di
+  `--log-config` su un sito compilato.
+
 ## 2026-12-22 — I registri: la libreria logkit e il motore sopra di lei (G1, G2, G3)
 
 - **Che cosa manca.** L'utente ha chiesto che cosa manca al framework rispetto a ciò che si usa nel 2026;

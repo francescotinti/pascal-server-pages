@@ -49,14 +49,14 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb e logkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (248 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (252 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (239 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (240 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `e23fa5c0`),
@@ -192,7 +192,8 @@ ASP usa `("x")`, qui `('x')` per i metodi e `['x']` per le proprietà. Guida com
 
 | Oggetto | Membri |
 |---|---|
-| `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` e `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; vuoto per le altre), `Request['n']` (query string, poi form) |
+| `Log` | `Trace(s)`, `Debug(s)`, `Info(s)`, `Warn(s)`, `Error(s)`, `Enabled('livello')`: i registri del server («Registri») |
+| `Request` | `Id`, `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` e `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; vuoto per le altre), `Request['n']` (query string, poi form) |
 | `Response` | `Write(x)`, `Redirect(url)` e `RedirectPermanent(url)` (terminano la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP, perché `end` è parola riservata), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (un file caricato; termina la pagina), `Expires := minuti` (0 = `no-store`). `Flush` è riconosciuto ma dà l'errore «non c'è ancora in questa versione» |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (solo in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
 | `Session` | `Session['n']` in lettura e scrittura, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `OnceToken`, `CheckOnce(v)` (token di un invio solo: sedici per sessione, fra i suoi valori coi nomi `psp.once.TOKEN`), `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
@@ -393,6 +394,8 @@ https://github.com/francescotinti/logkit: livelli, appender, layout; il suo READ
 | `psp.server` | avvio, sessioni caricate o non salvate, il file dei registri riletto o sbagliato | `info`, `warn`, `error`, `fatal` |
 | `psp.migrations` | le migrazioni applicate all'avvio | `info` |
 | `psp.mail` | la posta che non parte | `warn` |
+| `page.…`, `view.…` | ciò che una pagina scrive con `Log.Info` e gli altri: il nome viene dal percorso (`/admin/ordini.psp` → `page.admin.ordini`; la vista di un controller → `view.…`; un punto dentro un nome diventa `_`), con `request` e `path` nel contesto. Al più `PspLogMaxPerPage` (1000) righe per richiesta, testi tagliati a `PspLogMaxText` (8192 byte) | quello chiesto dalla pagina |
+| `site.…` | ciò che un oggetto del sito scrive con `LogInfo` e gli altri (`TPspBean`): `site.NomeDellaClasse`, con `request` nel contesto | quello chiesto dall'oggetto |
 
 **Senza `--log-config`** la disposizione è quella di sempre: tutto sull'uscita del programma, il messaggio
 così com'è (`--quiet` lascia passare da `warn` in su, `--log-level` lo dice per esteso); le richieste non si
@@ -448,7 +451,7 @@ che ruota; senza registro 82–83 000 richieste al secondo; con `--log` 68–81 
 mano di prima: 77–84 000); col JSON e il file che ruota 77–80 000 in due prove. `ab` ha un thread solo e a
 queste velocità è lui il limite: le differenze piccole non si vedono.
 
-Non c'è: un logger per le pagine e per gli oggetti del sito (prossima tappa); scritture in sottofondo
+Non c'è: scritture in sottofondo
 (asincrone); compressione dei file messi da parte; syslog.
 
 ## Che cosa si serve

@@ -1,0 +1,22 @@
+<%!
+  { Log: ciò che la pagina scrive nei registri del server (Log.Info, Log.Warn…), e Request.Id,
+    l'identificativo della richiesta. Dove vanno le righe e da quale livello lo decide chi avvia
+    il server: qui (--quiet) passano gli avvisi e gli errori. }
+  function SiNo(Valore: Boolean): String;
+  begin
+    if Valore then Result := 'sì' else Result := 'no';
+  end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Log.Debug('registro.psp: un dettaglio');
+  Log.Info('registro.psp: una notizia');
+  Log.Warn('registro.psp: un avviso');
+  Log.Error('registro.psp: un errore, con un a capo' + #10 + 'che non diventa una riga');
+%>trace: <%= SiNo(Log.Enabled('trace')) %>
+debug: <%= SiNo(Log.Enabled('debug')) %>
+info: <%= SiNo(Log.Enabled('info')) %>
+warn: <%= SiNo(Log.Enabled('warn')) %>
+error: <%= SiNo(Log.Enabled('ERROR')) %>
+identificativo della richiesta: <%= Length(Request.Id) %> caratteri, col trattino al posto <%= Pos('-', Request.Id) %>
+un livello che non esiste: <% try Response.Write(SiNo(Log.Enabled('tanto'))); except Response.Write('rifiutato'); end; %>
+un livello non per le pagine: <% try Response.Write(SiNo(Log.Enabled('fatal'))); except Response.Write('rifiutato'); end; %>

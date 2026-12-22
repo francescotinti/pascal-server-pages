@@ -308,6 +308,7 @@ leggere **e scrivere** (`Session("x") = 1`), qui si usano le quadre: `Session['x
 
 | | |
 |---|---|
+| `Request.Id` | l'identificativo di questa richiesta: lo stesso che sta nei registri del server e nell'intestazione `X-Request-Id` della risposta (da mostrare in una pagina d'errore: «comunicaci questo codice») |
 | `Request.QueryString('n')` | parametro dell'URL (`?n=…`) |
 | `Request.Form('n')` | campo di un form inviato con POST; oppure campo di un corpo JSON (più sotto) |
 | `Request['n']` | prima l'URL, poi il form |
@@ -372,6 +373,37 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 La sessione nasce alla prima scrittura. I valori possono essere stringhe, interi, reali o booleani, e
 tornano con il loro tipo: `Session['visite'] := Session['visite'] + 1`. Un valore mai scritto è la stringa
 vuota: prima di farci dei conti va inizializzato (o letto con `StrToIntDef(Session['x'], 0)`).
+
+### Log — righe nei registri del server
+
+```
+<%
+  Log.Info('ordine ' + Codice + ' ricevuto');
+  Log.Warn('pagamento rifiutato: ' + Motivo);
+  if Log.Enabled('debug') then
+    Log.Debug('carrello: ' + Riepilogo());     { il testo si compone solo se qualcuno lo legge }
+%>
+```
+
+| | |
+|---|---|
+| `Log.Trace(s)`, `Log.Debug(s)`, `Log.Info(s)`, `Log.Warn(s)`, `Log.Error(s)` | una riga nei registri, al livello detto |
+| `Log.Enabled('debug')` | vero se una riga a quel livello verrebbe scritta (`trace`, `debug`, `info`, `warn`, `error`) |
+
+Dove vanno le righe e da quale livello lo decide chi avvia il server, non la pagina: senza altro vanno
+sull'uscita del programma da `info` in su (`--quiet`: da `warn`); con `--log-config` un file dice tutto
+(`TECNICO.md`, «Registri»). Ogni pagina ha il suo logger, col nome preso dal percorso: `/admin/ordini.psp`
+scrive come `page.admin.ordini` (la vista di un controller come `view.…`), così nel file dei registri si
+alza o si abbassa il livello di una pagina o di una cartella (`logger.x.name = page.admin`,
+`logger.x.level = debug`). Ogni riga porta l'identificativo della richiesta (`Request.Id`).
+
+- Non scrivere nei registri parole d'ordine, token, numeri di carta, né più dati personali del necessario:
+  i registri si conservano e li legge chi amministra il server.
+- Gli a capo e i caratteri di controllo del testo diventano `?`: una riga resta una riga, anche se il
+  testo viene da un visitatore.
+- Una pagina scrive al più 1000 righe per richiesta (poi un avviso, e le altre sono scartate) e un testo
+  oltre 8192 byte è tagliato.
+- `Log` è un nome già preso: una variabile `Log` in una pagina dà «Duplicate identifier».
 
 ### Application — dati condivisi da tutti
 

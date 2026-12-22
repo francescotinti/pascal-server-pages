@@ -88,10 +88,13 @@ begin
   Codice := Ordini.Crea(FCarrello, FModulo, FTariffe.Nome(TariffaScelta), FTariffe.Importo(TariffaScelta), Modo);
   if Codice = '' then
   begin
+    LogWarn('ordine non creato: un prodotto del carrello è finito o ne resta meno');
     Flash('avviso', 'Nel frattempo un prodotto del carrello è finito o ne resta meno: controlla le quantità.');
     Redirect('/carrello');
     Exit;
   end;
+  { nei registri del server: che cosa è successo, senza i dati di chi compra }
+  LogInfo('ordine ' + Codice + ' ricevuto: ' + Modo + ', ' + FTariffe.Scelta);
   { la conferma per posta, dove il server ha la posta configurata: se non parte, l'ordine resta }
   if MailEnabled() then
     SendMail(FModulo.Value('email'), 'Bottega: ordine ' + Codice,

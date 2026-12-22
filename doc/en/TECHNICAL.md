@@ -53,14 +53,14 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb and logkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (248 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (252 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
-    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (239 checks)
+    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (240 checks)
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
 - `toolchain.version` pins the versions: Blaise v0.17.0-SNAPSHOT (a commit of the main branch, `e23fa5c0`),
@@ -197,7 +197,8 @@ ASP uses `("x")`, here it is `('x')` for methods and `['x']` for properties. Com
 
 | Object | Members |
 |---|---|
-| `Request` | `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (repeated values, from 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (uploaded files, from 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` and `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; empty for the others), `Request['n']` (query string, then form) |
+| `Log` | `Trace(s)`, `Debug(s)`, `Info(s)`, `Warn(s)`, `Error(s)`, `Enabled('level')`: the server's logs ("Logs") |
+| `Request` | `Id`, `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (repeated values, from 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (uploaded files, from 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` and `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; empty for the others), `Request['n']` (query string, then form) |
 | `Response` | `Write(x)`, `Redirect(url)` and `RedirectPermanent(url)` (they end the page), `Finish` (ends it sending the output: ASP's `Response.End`, because `end` is a reserved word), `AddHeader(n, v)`, `Clear`, `Status` (e.g. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (an uploaded file; ends the page), `Expires := minuti` (0 = `no-store`). `Flush` is recognised but gives the error "non c'è ancora in questa versione" ("not in this version yet") |
 | `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (only in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
 | `Session` | `Session['n']` for reading and writing, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `OnceToken`, `CheckOnce(v)` (single-submission tokens: sixteen per session, among its values with the names `psp.once.TOKEN`), `Regenerate`, `Timeout` (minutes, from 1 to 1440) |
@@ -398,6 +399,8 @@ https://github.com/francescotinti/logkit: levels, appenders, layouts; its README
 | `psp.server` | startup, sessions loaded or not saved, the log configuration file read again or wrong | `info`, `warn`, `error`, `fatal` |
 | `psp.migrations` | the migrations applied at startup | `info` |
 | `psp.mail` | mail that does not leave | `warn` |
+| `page.…`, `view.…` | what a page writes with `Log.Info` and the others: the name comes from the path (`/admin/ordini.psp` → `page.admin.ordini`; the view of a controller → `view.…`; a dot inside a name becomes `_`), with `request` and `path` in the context. At most `PspLogMaxPerPage` (1000) lines per request, texts cut at `PspLogMaxText` (8192 bytes) | the one the page asks for |
+| `site.…` | what a site object writes with `LogInfo` and the others (`TPspBean`): `site.ClassName`, with `request` in the context | the one the object asks for |
 
 **Without `--log-config`** the arrangement is the one it always was: everything on the program's output, the
 message as it is (`--quiet` lets through `warn` and above, `--log-level` says it in full); requests are not
@@ -454,7 +457,7 @@ without a log 82–83,000 requests a second; with `--log` 68–81,000 in four ru
 log: 77–84,000); with JSON and the file rolling 77–80,000 in two runs. `ab` has a single thread and at these
 speeds it is the limit: small differences do not show.
 
-Not there: a logger for pages and for the site's objects (next stage); background (asynchronous) writes;
+Not there: background (asynchronous) writes;
 compression of the files put aside; syslog.
 
 ## What is served

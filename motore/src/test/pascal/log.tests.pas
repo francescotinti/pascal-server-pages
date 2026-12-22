@@ -5,8 +5,8 @@ unit Log.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psphttp, pspserver, psplog,
-  logkit.event, logkit.appender, logkit.logger, logkit.config;
+  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psphttp, pspserver, psplog, pspbean,
+  logkit.event, logkit.layout, logkit.appender, logkit.logger, logkit.config;
 
 type
   TLogTests = class(TTestCase)
@@ -27,6 +27,16 @@ type
     procedure AConfigurationFile;
     procedure SetupProblems;
     procedure TheFileIsReadAgain;
+    procedure PageLoggerNames;
+    procedure ThePageWritesInTheLogs;
+    procedure ThePageCannotFillTheDisk;
+    procedure SiteObjectsWriteToo;
+  end;
+
+  { Un oggetto del sito che scrive nei registri. }
+  TChiacchierone = class(TPspBean)
+  public
+    function Parla: Boolean;
   end;
 
 implementation
@@ -307,6 +317,133 @@ begin
   AssertEquals('INFO registri: configurazione riletta da ' + FFolder + '/log.properties|ERROR --log-config: ' + FFolder
     + '/log.properties, riga 1: not a level: tanto (resta in vigore la configurazione di prima)|', Content('server.log'));
   LogRepository().CloseAll();
+end;
+
+function TChiacchierone.Parla: Boolean;
+begin
+  LogTrace('un passo');
+  LogDebug('un dettaglio');
+  LogInfo('eccomi');
+  LogWarn('attenzione');
+  LogError('non va');
+  Result := LogIsDebug();
+end;
+
+procedure TLogTests.PageLoggerNames;
+begin
+  AssertEquals('page.index', PspPageLogName('page', '/index.psp'));
+  AssertEquals('page.admin.ordini', PspPageLogName('page', '/admin/ordini.psp'));
+  AssertEquals('view.listino', PspPageLogName('view', '/listino.psp'));
+  AssertEquals('view._parti.testa', PspPageLogName('view', '/_parti/testa.psp'));
+  { un punto dentro un nome separerebbe due livelli: diventa un trattino basso }
+  AssertEquals('page.a.b_c', PspPageLogName('page', '/a//b.c.psp'));
+  AssertEquals('page.senza_barra', PspPageLogName('page', 'senza barra'));
+  AssertEquals('page', PspPageLogName('page', ''));
+end;
+
+procedure TLogTests.ThePageWritesInTheLogs;
+var
+  Memory: TMemoryAppender;
+  Handler: TPspHandler;
+  Response: TPspHttpResponse;
+begin
+  PspLogSetup('', '', 'trace', False);
+  LogRepository().Root().RemoveAppenders();
+  Memory := TMemoryAppender.Create('memoria', TPatternLayout.Create('%p %c [%X{request}] %m%n'));
+  LogRepository().Root().AddAppender(Memory);
+  ForceDirectories(FFolder + '/www/admin');
+  WriteText('www/scrive.psp', '<% Log.Info(''uno''); Log.Debug(''due '' + Request.Id); Log.Error(''riga'' + #10 + ''falsa''); Log.Trace(''tre''); %>'
+    + '[<%= Request.Id %>][<% if Log.Enabled(''debug'') then Response.Write(''si'') else Response.Write(''no''); %>]');
+  WriteText('www/admin/sotto.voce.psp', '<% Log.Warn(''dentro''); %>[<% if Log.Enabled(''warn'') then Response.Write(''si'') else Response.Write(''no''); %>]');
+  WriteText('www/sbaglia.psp', '<% if Log.Enabled(''tanto'') then Response.Write(''si''); %>');
+  WriteText('www/fatale.psp', '<% if Log.Enabled(''fatal'') then Response.Write(''si''); %>');
+  Handler := TPspHandler.Create(FFolder + '/www', False);
+  Response := Ask(Handler, 'GET', '/scrive.psp', 'giro-9');
+  AssertEquals('[giro-9][si]', Response.Body);
+  AssertEquals('INFO page.scrive [giro-9] uno' + #10 + 'DEBUG page.scrive [giro-9] due giro-9' + #10
+    + 'ERROR page.scrive [giro-9] riga?falsa' + #10 + 'TRACE page.scrive [giro-9] tre' + #10, Memory.Text());
+  { il nome viene dal percorso: un livello per cartella, e lo si regola per cartella }
+  Memory.Clear();
+  Response := Ask(Handler, 'GET', '/admin/sotto.voce.psp', 'giro-10');
+  AssertEquals('[si]', Response.Body);
+  AssertEquals('WARN page.admin.sotto_voce [giro-10] dentro' + #10, Memory.Text());
+  Memory.Clear();
+  GetLogger('page.admin').SetLevel(llError);
+  Response := Ask(Handler, 'GET', '/admin/sotto.voce.psp', 'giro-11');
+  AssertEquals('[no]', Response.Body);
+  AssertEquals('', Memory.Text());
+  GetLogger('page').SetLevel(llInfo);
+  Response := Ask(Handler, 'GET', '/scrive.psp', 'giro-12');
+  AssertEquals('[giro-12][no]', Response.Body);
+  AssertEquals('INFO page.scrive [giro-12] uno' + #10 + 'ERROR page.scrive [giro-12] riga?falsa' + #10, Memory.Text());
+  { un livello che non esiste, o che una pagina non può usare, è un errore della pagina }
+  Memory.Clear();
+  Response := Ask(Handler, 'GET', '/sbaglia.psp', 'giro-13');
+  AssertEquals(500, Response.Status);
+  AssertTrue(Pos('ERROR psp.page [giro-13] sbaglia.psp(1,', Memory.Text()) = 0);
+  AssertTrue(Pos('Log.Enabled: atteso trace, debug, info, warn oppure error; trovato "tanto"', Memory.Text()) > 0);
+  Response := Ask(Handler, 'GET', '/fatale.psp', '');
+  AssertEquals(500, Response.Status);
+end;
+
+procedure TLogTests.ThePageCannotFillTheDisk;
+var
+  Memory: TMemoryAppender;
+  Handler: TPspHandler;
+  Lines: TList<String>;
+begin
+  PspLogSetup('', '', 'info', False);
+  LogRepository().Root().RemoveAppenders();
+  Memory := TMemoryAppender.Create('memoria', TPatternLayout.Create('%p %m%n'));
+  Memory.MaxLines := 5000;
+  LogRepository().Root().AddAppender(Memory);
+  WriteText('www/tante.psp', '<%! var Giro: Integer; %><% for Giro := 1 to 1500 do begin Log.Debug(''non conta''); Log.Info(''riga '' + IntToStr(Giro)); end; %>fine');
+  WriteText('www/lunga.psp', '<%! var Giro: Integer; Testo: String; %><% Testo := ''''; for Giro := 1 to 900 do Testo := Testo + ''0123456789''; Log.Info(Testo); %>fine');
+  Handler := TPspHandler.Create(FFolder + '/www', False);
+  AssertEquals('fine', Ask(Handler, 'GET', '/tante.psp', '').Body);
+  Lines := Memory.Lines();
+  AssertEquals(PspLogMaxPerPage + 1, Lines.Count);
+  AssertEquals('INFO riga 1' + #10, Lines[0]);
+  AssertEquals('INFO riga 1000' + #10, Lines[PspLogMaxPerPage - 1]);
+  AssertEquals('WARN la pagina ha già scritto 1000 righe nei registri: le altre di questa richiesta sono scartate' + #10, Lines[PspLogMaxPerPage]);
+  { il conto è della richiesta: la prossima riparte }
+  Memory.Clear();
+  AssertEquals('fine', Ask(Handler, 'GET', '/tante.psp', '').Body);
+  AssertEquals(PspLogMaxPerPage + 1, Memory.Count());
+  { un testo lungo è tagliato, e si dice quanto era }
+  Memory.Clear();
+  AssertEquals('fine', Ask(Handler, 'GET', '/lunga.psp', '').Body);
+  Lines := Memory.Lines();
+  AssertEquals(1, Lines.Count);
+  { 8192 byte: il taglio cade dopo «01» della decina }
+  AssertEquals('5678901… (9000 byte)' + #10, Copy(Lines[0], Length(Lines[0]) - Length('5678901… (9000 byte)') - 1, Length('5678901… (9000 byte)') + 1));
+  AssertEquals(5 + PspLogMaxText + Length('… (9000 byte)') + 1, Length(Lines[0]));
+end;
+
+procedure TLogTests.SiteObjectsWriteToo;
+var
+  Memory: TMemoryAppender;
+  Thing: TChiacchierone;
+begin
+  PspLogSetup('', '', 'info', False);
+  LogRepository().Root().RemoveAppenders();
+  Memory := TMemoryAppender.Create('memoria', TPatternLayout.Create('%p %c [%X{request}] %m%n'));
+  LogRepository().Root().AddAppender(Memory);
+  { fuori da una pagina: scrive lo stesso, senza richiesta }
+  Thing := TChiacchierone.Create();
+  AssertFalse(Thing.Parla());
+  AssertEquals('INFO site.TChiacchierone [] eccomi' + #10 + 'WARN site.TChiacchierone [] attenzione' + #10
+    + 'ERROR site.TChiacchierone [] non va' + #10, Memory.Text());
+  { il livello si regola per classe, o per tutti gli oggetti del sito }
+  Memory.Clear();
+  GetLogger('site.TChiacchierone').SetLevel(llDebug);
+  AssertTrue(Thing.Parla());
+  AssertEquals(4, Memory.Count());
+  Memory.Clear();
+  GetLogger('site.TChiacchierone').InheritLevel();
+  GetLogger('site').SetLevel(llError);
+  AssertFalse(Thing.Parla());
+  AssertEquals('ERROR site.TChiacchierone [] non va' + #10, Memory.Text());
 end;
 
 initialization

@@ -184,6 +184,7 @@ begin
   { PATH_INFO è il percorso com'è arrivato, con i suoi %XX, come nella versione per Free Pascal }
   Request.Path := ARequest.RawPath;
   Request.QueryString := ARequest.QueryString;
+  Request.RequestId := ARequest.RequestId;
   Request.RemoteAddr := PspClientAddress(ARequest.RemoteAddress, ARequest.Header('x-forwarded-for'), FTrustProxy);
   Request.Headers := ARequest.Headers;
   PspParsePairs(ARequest.QueryString, Request.Query);

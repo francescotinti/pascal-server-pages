@@ -115,6 +115,7 @@ Inside a method or a property called by a page, `TPspBean` offers (protected met
 |---|---|
 | `GetSession('n')`, `SessionText('n')`, `SetSession('n', PspText(…))` | `Session['n']`: `GetSession` gives an interpreter value (`TPspValue`), `SessionText` the text; `SetSession` opens the session if there is none |
 | `GetApplication('n')`, `SetApplication('n', V)` | `Application['n']` |
+| `LogInfo('…')`, `LogWarn`, `LogError`, `LogDebug`, `LogTrace`; `LogIsDebug()` | `Log.Info` and the others: a line in the server's logs. The object's logger is called `site.ClassName` (`site.TConfermaController`): in the `--log-config` file it is set per class, or for all with `site`. The line carries the identifier of the request; it also works outside a page (without an identifier) |
 | `QueryString('n')`, `Form('n')`, `Cookie('n')`, `ServerVariable('n')` | the methods of `Request` with the same name (the field name is case-sensitive) |
 | `Db().Prepare`, `Db().ParamText` (`ParamInteger`, `ParamFloat`, `ParamBoolean`, `ParamNull`), `Db().Execute`, `Db().EOF`, `Db().Next`, `Db().Field…`, transactions | the `DB` object |
 

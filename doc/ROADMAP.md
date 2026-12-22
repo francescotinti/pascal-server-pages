@@ -200,7 +200,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   log4j (`logkit`, https://github.com/francescotinti/logkit): ✅ G1 logger, livelli, appender, layout a
   modello; ✅ G2 file che ruotano, JSON, contesto, configurazione `.properties`; ✅ G3 il motore sopra la
   libreria (`psplog.pas`: logger `psp.…`, `--log-config`, `--log-level`, `X-Request-Id`, SIGHUP);
-  ⬜ G4 un oggetto `Log` nelle pagine e un logger per gli oggetti del sito, la bottega che lo usa.
+  ✅ G4 l'oggetto `Log` nelle pagine (`Log.Info`, un logger per pagina), `Request.Id`, `LogInfo` negli oggetti
+  del sito (un logger per classe), la bottega che li usa.
   Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;

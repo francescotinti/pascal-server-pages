@@ -23,9 +23,15 @@ successiva.
   compilati (bottega, scheletro) con `--log-config` dal vivo (stesso codice di `pspd`, provato lì).
   Non misurato: i registri sotto carico con uno strumento più veloce di `ab` (a 80 000 richieste al secondo
   il limite è lui), né su una pagina vera per ore.
-- G4 **da fare**: un oggetto `Log` nelle pagine (`Log.Info('…')`, col suo test e la sua pagina in
-  `tests/pagine`, manuale e traduzione), un logger per ogni oggetto del sito, l'identificativo della
-  richiesta leggibile dalle pagine, la bottega che lo usa al posto dei `WriteLn`.
+- G4 **fatta**: `Log` nelle pagine (`Log.Info`…, `Log.Enabled`; un logger per pagina, `page.…` o `view.…`),
+  `Request.Id`, `LogInfo`… negli oggetti del sito (`site.NomeDellaClasse`); `tests/pagine/registro.psp`;
+  nella bottega il gestore degli errori e la conferma dell'ordine scrivono nei registri, e la sua `prova.sh`
+  parte con un file dei registri. Da sapere: `Log` è ora un nome preso nelle pagine (un sito che aveva una
+  variabile `Log` non compila più quella pagina); la bottega scrive «ordine … ricevuto» senza dati di chi
+  compra (da decidere che cos'altro merita una riga: ingressi, rifiuti, posta non partita). Non provato:
+  l'identificativo nelle righe di un oggetto del sito chiamato da una pagina senza controller (provato dal
+  controller, dal vivo, e fuori da una pagina, nei test). Da decidere: `Log` nei passi di migrazione e nel
+  codice d'avvio (oggi funziona, col logger `page` senza nome di pagina: non provato).
 - Dopo i registri, nell'ordine approvato (ognuno da pianificare a tappe): posta con TLS e autenticazione;
   intestazioni di sicurezza; salute e misure; lavori in sottofondo; cache HTTP e compressione; Argon2id;
   OpenAPI; cliente di prova; passkey; lingue (`ROADMAP.md`).
@@ -321,6 +327,6 @@ Il resto, da confermare con l'utente, in ordine:
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `QrCode`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (`class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`, `interface` con `class(Base, IUno)`), le date coi tipi di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`, con campi e metodi: `Data.Year`, `Data.ToString()`; le funzioni `MakeDate`, `ParseDate`, `LocalNow`, `InstantNow`, `DateAddDays` e le altre di `DateUtils`; le nostre `IsDate`, `IsTime`, `IsDateTime`, `IsValidDate`, `IsValidTime`, `IsValidDateTime`; `FormatDateTime(formato, valore)`; `DB.FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant`; tolte `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate(formato, testo)`), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

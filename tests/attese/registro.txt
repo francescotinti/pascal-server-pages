@@ -20,6 +20,7 @@
 127.0.0.1 GET 200 /utf8.psp
 127.0.0.1 GET 200 /utilita.psp
 127.0.0.1 GET 200 /qr.psp
+127.0.0.1 GET 200 /registro.psp
 127.0.0.1 GET 200 /numeri-formati.psp
 127.0.0.1 GET 200 /divisione.psp
 127.0.0.1 GET 200 /stile.css

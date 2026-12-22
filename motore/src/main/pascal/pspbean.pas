@@ -18,7 +18,7 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil, pspproblem, Json.Types, Json.Reader;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil, pspproblem, Json.Types, Json.Reader, logkit.event, logkit.logger;
 
 const
   { quanti livelli di oggetti dentro oggetti, e quanti elementi in una lista, accetta una richiesta }
@@ -60,6 +60,9 @@ type
     function SendMail(const Recipient, Subject, Body: string): Boolean; virtual; abstract;
     function MailEnabled: Boolean; virtual; abstract;
     function PublicUrl: string; virtual; abstract;
+    { L'identificativo della richiesta in corso (X-Request-Id); '' se non c'è. Ha un corpo, non
+      è «abstract»: chi deriva questa classe altrove non è tenuto a ridefinirla. }
+    function RequestId: string; virtual;
     function FileCount: Int; virtual; abstract;
     function FileField(Index: Int): string; virtual; abstract;
     function FileName(Index: Int): string; virtual; abstract;
@@ -109,8 +112,20 @@ type
   TPspBean = class
   private
     [Unretained] FContext: TPspBeanContext;
+    FLogger: TLogger;
     function NeedContext: TPspBeanContext;
+    procedure LogAt(Level: TLogLevel; const Text: string);
   protected
+    { I registri del server: il logger dell'oggetto si chiama site.NomeDellaClasse
+      (site.TOrdiniController), e ogni riga porta la richiesta a cui sta rispondendo. Dove vanno
+      e da quale livello lo dice la configurazione (--log-config, --log-level). }
+    procedure LogTrace(const Text: string);
+    procedure LogDebug(const Text: string);
+    procedure LogInfo(const Text: string);
+    procedure LogWarn(const Text: string);
+    procedure LogError(const Text: string);
+    { Vero se LogDebug scriverebbe: per non comporre un testo costoso che nessuno legge. }
+    function LogIsDebug: Boolean;
     function GetSession(const Name: string): TPspValue;
     { il valore di sessione come testo ('' se non c'è) }
     function SessionText(const Name: string): string;
@@ -736,6 +751,63 @@ begin
   if FContext = nil then
     raise Exception.Create('questo oggetto non sta rispondendo a una pagina: sessione, modulo e dati non sono disponibili');
   Result := FContext;
+end;
+
+function TPspBeanContext.RequestId: string;
+begin
+  Result := '';
+end;
+
+procedure TPspBean.LogAt(Level: TLogLevel; const Text: string);
+var
+  Keys, Values: TList<String>;
+begin
+  if FLogger = nil then
+    FLogger := GetLogger('site.' + Self.ClassName);
+  if not FLogger.IsEnabled(Level) then
+    Exit;
+  Keys := nil;
+  Values := nil;
+  if (FContext <> nil) and (FContext.RequestId() <> '') then
+  begin
+    Keys := TList<String>.Create();
+    Values := TList<String>.Create();
+    Keys.Add('request');
+    Values.Add(FContext.RequestId());
+  end;
+  FLogger.LogWith(Level, Text, nil, Keys, Values);
+end;
+
+procedure TPspBean.LogTrace(const Text: string);
+begin
+  LogAt(llTrace, Text);
+end;
+
+procedure TPspBean.LogDebug(const Text: string);
+begin
+  LogAt(llDebug, Text);
+end;
+
+procedure TPspBean.LogInfo(const Text: string);
+begin
+  LogAt(llInfo, Text);
+end;
+
+procedure TPspBean.LogWarn(const Text: string);
+begin
+  LogAt(llWarn, Text);
+end;
+
+procedure TPspBean.LogError(const Text: string);
+begin
+  LogAt(llError, Text);
+end;
+
+function TPspBean.LogIsDebug: Boolean;
+begin
+  if FLogger = nil then
+    FLogger := GetLogger('site.' + Self.ClassName);
+  Result := FLogger.IsEnabled(llDebug);
 end;
 
 function TPspBean.GetSession(const Name: string): TPspValue;

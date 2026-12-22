@@ -10,7 +10,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, pspqr, psplog, logkit.logger, basedb.connection;
+  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, pspqr, psplog, logkit.event, logkit.logger, basedb.connection;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -31,6 +31,8 @@ type
   public
     { l'indirizzo del visitatore: REMOTE_ADDR }
     RemoteAddr: string;
+    { l'identificativo della richiesta (X-Request-Id): '' fuori dal server }
+    RequestId: string;
     { i file caricati con un modulo multipart/form-data, in memoria fino alla fine della richiesta }
     Uploads: TList<TPspUpload>;
   end;
@@ -443,6 +445,13 @@ type
     Early, ViewName, ControllerName: string;
     Ended: Boolean;
     Host: TPspHost;
+    { Il logger della pagina (Log.Info): il suo nome, lui (nil finché non serve), quante righe ha
+      già scritto questa esecuzione. }
+    LogName: string;
+    PageLogger: TLogger;
+    LogCount: Int;
+    function NeedLogger: TLogger;
+    procedure LogText(Level: TLogLevel; const Text: string);
     procedure ClearOutput;
     function CsrfToken: string;
     function CheckCsrf(const Offered: string): Boolean;
@@ -470,6 +479,13 @@ type
   end;
 
   TResponseObject = class(TPageObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  { Log: ciò che la pagina scrive nei registri del server. }
+  TLogObject = class(TPageObject)
   public
     function HasMember(const Member: string): Boolean; override;
     function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
@@ -525,7 +541,8 @@ type
   end;
 
 const
-  RequestMembers = ' querystring servervariables querycount queryitem form cookies formcount formitem filecount '
+  LogMembers = ' trace debug info warn error enabled ';
+  RequestMembers = ' id querystring servervariables querycount queryitem form cookies formcount formitem filecount '
     + 'filefield filename filetype filesize safefilename savefile filekind fileimagewidth fileimageheight '
     + 'saveimage saveimagecropped ';
   ResponseMembers = ' write redirect redirectpermanent addheader clear finish status contenttype cookies '
@@ -601,6 +618,11 @@ begin
   if IsAssignment then
     raise Exception.Create('Request.' + Member + ': non si può assegnare');
   case Member of
+    'id':
+      begin
+        NeedCount(Args, 0, 'Request.Id');
+        Result := PspText(Run.Request.RequestId);
+      end;
     'querystring':
       begin
         NeedCount(Args, 1, 'Request.QueryString');
@@ -868,6 +890,99 @@ begin
         Result := PspText(Run.Response.ContentType);
   else
     NotYet('Response.' + Member);
+  end;
+end;
+
+{ ------------------------------------------------------------------ registri }
+
+function TPageRun.NeedLogger: TLogger;
+begin
+  if PageLogger = nil then
+  begin
+    if LogName = '' then
+      PageLogger := GetLogger('page')
+    else
+      PageLogger := GetLogger(LogName);
+  end;
+  Result := PageLogger;
+end;
+
+{ Una riga della pagina nei registri, con la richiesta a cui appartiene. Oltre PspLogMaxPerPage
+  righe la pagina non scrive più (lo si dice una volta); un testo lungo è tagliato. }
+procedure TPageRun.LogText(Level: TLogLevel; const Text: string);
+var
+  Logger: TLogger;
+  Keys, Values: TList<String>;
+  Line: string;
+begin
+  Logger := NeedLogger();
+  if not Logger.IsEnabled(Level) then
+    Exit;
+  LogCount := LogCount + 1;
+  if LogCount > PspLogMaxPerPage + 1 then
+    Exit;
+  Line := Text;
+  if Length(Line) > PspLogMaxText then
+    Line := Copy(Line, 0, PspLogMaxText) + '… (' + IntToStr(Length(Text)) + ' byte)';
+  if LogCount = PspLogMaxPerPage + 1 then
+  begin
+    Level := llWarn;
+    Line := 'la pagina ha già scritto ' + IntToStr(PspLogMaxPerPage) + ' righe nei registri: le altre di questa richiesta sono scartate';
+  end;
+  Keys := TList<String>.Create();
+  Values := TList<String>.Create();
+  Keys.Add('request');
+  Values.Add(Request.RequestId);
+  Keys.Add('path');
+  Values.Add(Request.Path);
+  Logger.LogWith(Level, Line, nil, Keys, Values);
+end;
+
+function TLogObject.HasMember(const Member: string): Boolean;
+begin
+  Result := IsOneOf(Member, LogMembers);
+end;
+
+function TLogObject.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Level: TLogLevel;
+begin
+  Result := PspNone();
+  if IsAssignment then
+    raise Exception.Create('Log.' + Member + ': non si può assegnare');
+  case Member of
+    'trace':
+      begin
+        NeedCount(Args, 1, 'Log.Trace');
+        Run.LogText(llTrace, TextArg(Args, 0, 'Log.Trace'));
+      end;
+    'debug':
+      begin
+        NeedCount(Args, 1, 'Log.Debug');
+        Run.LogText(llDebug, TextArg(Args, 0, 'Log.Debug'));
+      end;
+    'info':
+      begin
+        NeedCount(Args, 1, 'Log.Info');
+        Run.LogText(llInfo, TextArg(Args, 0, 'Log.Info'));
+      end;
+    'warn':
+      begin
+        NeedCount(Args, 1, 'Log.Warn');
+        Run.LogText(llWarn, TextArg(Args, 0, 'Log.Warn'));
+      end;
+    'error':
+      begin
+        NeedCount(Args, 1, 'Log.Error');
+        Run.LogText(llError, TextArg(Args, 0, 'Log.Error'));
+      end;
+    'enabled':
+      begin
+        NeedCount(Args, 1, 'Log.Enabled');
+        if not LogParseLevel(TextArg(Args, 0, 'Log.Enabled'), Level) or (Level = llOff) or (Level = llFatal) then
+          raise Exception.Create('Log.Enabled: atteso trace, debug, info, warn oppure error; trovato "' + TextArg(Args, 0, 'Log.Enabled') + '"');
+        Result := PspBoolean(Run.NeedLogger().IsEnabled(Level));
+      end;
   end;
 end;
 
@@ -1341,6 +1456,7 @@ type
     function SendMail(const Recipient, Subject, Body: string): Boolean; override;
     function MailEnabled: Boolean; override;
     function PublicUrl: string; override;
+    function RequestId: string; override;
     function FileCount: Int; override;
     function FileField(Index: Int): string; override;
     function FileName(Index: Int): string; override;
@@ -1602,6 +1718,11 @@ end;
 function TEngineBeanContext.PublicUrl: string;
 begin
   Result := NeedRun().Engine.PublicUrl;
+end;
+
+function TEngineBeanContext.RequestId: string;
+begin
+  Result := NeedRun().Request.RequestId;
 end;
 
 function TEngineBeanContext.FileCount: Int;
@@ -2173,6 +2294,7 @@ var
   Request: TRequestObject;
   Response: TResponseObject;
   Server: TServerObject;
+  Logs: TLogObject;
   Functions: TFunctionsObject;
   Session: TSessionObject;
   Application: TApplicationObject;
@@ -2192,6 +2314,9 @@ begin
   Server := TServerObject.Create();
   Server.Run := Run;
   Result.AddObject('Server', Server);
+  Logs := TLogObject.Create();
+  Logs.Run := Run;
+  Result.AddObject('Log', Logs);
   Functions := TFunctionsObject.Create();
   Functions.Run := Run;
   Result.Functions := Functions;
@@ -2633,6 +2758,9 @@ begin
   Run.Response := Response;
   Run.AppLocks := 0;
   Run.MailsSent := 0;
+  Run.LogName := '';
+  Run.PageLogger := nil;
+  Run.LogCount := 0;
   Run.Db := nil;
   Run.BeanDb := nil;
   Run.BeanContext := nil;
@@ -2684,6 +2812,12 @@ begin
     finally
       FLock.Unlock();
     end;
+    { il logger della pagina prende il nome dal suo percorso: page.… nella radice, view.… fra le viste }
+    if Base = FRoot then
+      Run.LogName := PspPageLogName('page', Copy(PageFile, Length(Base), Length(PageFile) - Length(Base)))
+    else
+      Run.LogName := PspPageLogName('view', Copy(PageFile, Length(Base), Length(PageFile) - Length(Base)));
+    Run.PageLogger := nil;
     Execution := TPspExecution.Create(Page.Code, Host);
     Execution.MaxSteps := MaxSteps;
     Execution.MaxOutput := MaxOutput;

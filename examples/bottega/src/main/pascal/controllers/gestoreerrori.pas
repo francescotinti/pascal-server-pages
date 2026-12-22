@@ -70,7 +70,7 @@ begin
   Result := (not DevMode()) and ((E is EPspDataError) or (E is EPspDbError) or (E is ESqlite));
   if not Result then
     Exit;
-  WriteLn(StdErr, Controller.ClassName + ': ' + E.Message);
+  LogError(Controller.ClassName + ': ' + E.Message);
   if WantsJson() or Controller.IsApi() then
     Fail(503, 'Riprova fra poco.')
   else

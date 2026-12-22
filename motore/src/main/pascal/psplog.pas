@@ -6,6 +6,9 @@
      psp.server      avvio, arresto, sessioni
      psp.migrations  le migrazioni applicate all'avvio
      psp.mail        la posta che non parte
+     page.…          ciò che scrive una pagina con Log.Info (page.admin.ordini per /admin/ordini.psp;
+                     view.… per la vista di un controller)
+     site.…          ciò che scrive un oggetto del sito con LogInfo (site.TOrdiniController)
 
    Senza --log-config la disposizione è quella di sempre: i messaggi sull'uscita del programma,
    così come sono; con --log=FILE le richieste in quel file, una riga ciascuna, e l'errore di una
@@ -31,6 +34,10 @@ const
   PspAccessPattern = '%d{yyyy-MM-ddTHH:mm:ss} %m%n';
   { ogni quanti secondi si guarda se il file di --log-config è cambiato }
   PspLogReloadSeconds = 5;
+  { una pagina scrive al più tante righe nei registri, ognuna al più di tanti byte: un ciclo che
+    scrive senza fine non riempie il disco }
+  PspLogMaxPerPage = 1000;
+  PspLogMaxText = 8192;
   { un identificativo di richiesta che arriva da fuori (X-Request-Id): al più tanti caratteri }
   PspMaxRequestId = 64;
 
@@ -48,6 +55,10 @@ procedure PspInstallReopenSignal;
 { L'identificativo di una richiesta: quello arrivato in X-Request-Id se è fatto di lettere,
   cifre, punto, trattino e trattino basso (al più PspMaxRequestId), altrimenti uno nuovo. }
 function PspRequestId(const Given: string): string;
+{ Il nome del logger di una pagina: Prefix (page, view), poi il percorso dentro la sua cartella
+  senza .psp, coi punti al posto delle barre («/admin/ordini.psp» → «page.admin.ordini»); un punto
+  dentro un nome diventa un trattino basso, perché nei logger il punto separa i livelli. }
+function PspPageLogName(const Prefix, Relative: string): string;
 { Il testo di un errore del file di configurazione. }
 function PspLogConfigText(const FileName: string; Problem: ELogConfig): string;
 
@@ -165,6 +176,38 @@ begin
       WriteLn(StdErr, Text);
     end;
   end;
+end;
+
+function PspPageLogName(const Prefix, Relative: string): string;
+var
+  Builder: TStringBuilder;
+  Clean: string;
+  Position, Code: Int;
+begin
+  Clean := Relative;
+  if EndsStr('.psp', Clean) then
+    Clean := Copy(Clean, 0, Length(Clean) - 4);
+  Builder := TStringBuilder.Create();
+  Builder.Append(Prefix);
+  for Position := 0 to Length(Clean) - 1 do
+  begin
+    Code := Clean[Position];
+    if Code = 47 then
+    begin
+      { una barra, o più di fila, è un punto solo }
+      if (Position = 0) or (Clean[Position - 1] <> 47) then
+        Builder.AppendByte(46);
+    end
+    else if (Code = 46) or (Code < 33) or (Code = 127) then
+      Builder.AppendByte(95)
+    else
+    begin
+      if Position = 0 then
+        Builder.AppendByte(46);
+      Builder.AppendByte(Code);
+    end;
+  end;
+  Result := Builder.ToString();
 end;
 
 function PspRequestId(const Given: string): string;

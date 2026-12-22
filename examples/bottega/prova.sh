@@ -12,8 +12,23 @@ PORTA="${PORTA:-8896}"
 DIR="$HOME/.cache/psp/bottega/prova-$$"
 U="http://127.0.0.1:$PORTA"
 mkdir -p "$DIR/posta" "$DIR/caricati"
+# i registri: sull'uscita solo avvisi ed errori (come con --quiet), e in un file ciò che scrivono gli oggetti
+# del sito (LogInfo), con la richiesta a cui stavano rispondendo
+cat > "$DIR/registri.properties" <<FINE
+appender.uscita.type = Console
+appender.uscita.target = SYSTEM_OUT
+appender.uscita.layout.pattern = %m%n
+appender.sito.type = File
+appender.sito.fileName = $DIR/sito.log
+appender.sito.layout.pattern = %p %c [%X{request}] %m%n
+rootLogger = warn, uscita
+logger.sito.name = site
+logger.sito.level = info
+logger.sito.additivity = false
+logger.sito.appenderRef.a.ref = sito
+FINE
 # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
-BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev &
+BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --log-config="$DIR/registri.properties" --dev &
 SERVER=$!
 FORNITORE=""   # il fornitore OpenID finto, quando c'è: va fermato anche lui
 trap 'kill -TERM $SERVER $FORNITORE 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
@@ -133,6 +148,7 @@ ok "conferma: spedizione inventata rifiutata" 'invia conferma sped=teletrasporto
 PRIMA="$(pagina cucina/tagliere-in-ulivo | grep -o 'max="[0-9]*"' | head -1)"
 ESITO="$(invia conferma sped=standard modo=contrassegno)"
 ok "ordine creato: si va al ringraziamento" 'echo "$ESITO" | grep -q "^302 $U/grazie/BT"'
+ok "registri: l ordine ricevuto è una riga del controller, con l identificativo della richiesta" 'grep -q -E "^INFO site\.TConfermaController \[[0-9a-f]{8}-[0-9a-f]{8}\] ordine BT[A-Z0-9-]+ ricevuto: contrassegno, [a-z]+$" "$DIR/sito.log"'
 G="$(pagina "${ESITO#302 $U/}")"
 # 28,90 + 5,90 di corriere + 3,90 di contrassegno = 38,70
 ok "grazie: totale giusto" 'echo "$G" | grep -q "id=\"totale\">38,70 €"'

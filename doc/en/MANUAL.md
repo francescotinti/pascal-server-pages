@@ -308,6 +308,7 @@ read **and write** (`Session("x") = 1`), here you use square brackets: `Session[
 
 | | |
 |---|---|
+| `Request.Id` | the identifier of this request: the same one that is in the server's logs and in the `X-Request-Id` header of the response (to show on an error page: "tell us this code") |
 | `Request.QueryString('n')` | URL parameter (`?n=…`) |
 | `Request.Form('n')` | field of a form sent with POST; or field of a JSON body (below) |
 | `Request['n']` | first the URL, then the form |
@@ -372,6 +373,38 @@ The value of a cookie cannot contain spaces, commas or semicolons: for free text
 The session is created at the first write. Values can be strings, integers, reals or booleans, and
 come back with their type: `Session['visite'] := Session['visite'] + 1`. A value never written is the empty
 string: before calculating with it, initialise it (or read it with `StrToIntDef(Session['x'], 0)`).
+
+### Log — lines in the server's logs
+
+```
+<%
+  Log.Info('ordine ' + Codice + ' ricevuto');
+  Log.Warn('pagamento rifiutato: ' + Motivo);
+  if Log.Enabled('debug') then
+    Log.Debug('carrello: ' + Riepilogo());     { the text is composed only if someone reads it }
+%>
+```
+
+| | |
+|---|---|
+| `Log.Trace(s)`, `Log.Debug(s)`, `Log.Info(s)`, `Log.Warn(s)`, `Log.Error(s)` | a line in the logs, at that level |
+| `Log.Enabled('debug')` | true if a line at that level would be written (`trace`, `debug`, `info`, `warn`, `error`) |
+
+Where the lines go and from which level is decided by whoever starts the server, not by the page: with
+nothing else they go to the program's output from `info` up (`--quiet`: from `warn`); with `--log-config` a
+file says everything (`TECHNICAL.md`, "Logs"). Each page has its own logger, named after its path:
+`/admin/ordini.psp` writes as `page.admin.ordini` (the view of a controller as `view.…`), so in the log
+configuration file the level of one page or of one folder can be raised or lowered
+(`logger.x.name = page.admin`, `logger.x.level = debug`). Every line carries the identifier of the request
+(`Request.Id`).
+
+- Do not write passwords, tokens, card numbers, or more personal data than necessary to the logs: logs are
+  kept, and whoever administers the server reads them.
+- Line breaks and control characters in the text become `?`: a line stays a line, even if the text comes
+  from a visitor.
+- A page writes at most 1000 lines per request (then a warning, and the others are discarded) and a text
+  over 8192 bytes is cut.
+- `Log` is a name already taken: a variable `Log` in a page gives "Duplicate identifier".
 
 ### Application — data shared by everyone
 
