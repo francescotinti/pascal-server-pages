@@ -7,7 +7,8 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md
 - **L'utente è entrato nella bottega con Google**, a mano in un browser: è la prima prova con un
   fornitore vero (client registrato da lui, ritorno a `http://localhost:8091/admin/ritorno`,
   identificativo e segreto nell'ambiente). L'utente `info`, amministratore, è stato prima mandato ad
-  attivare il secondo fattore con un'applicazione vera sul telefono, poi è entrato col codice.
+  attivare il secondo fattore con un'applicazione vera sul telefono, inquadrando il codice QR
+  (prima prova del codice di `pspqr.pas` con un telefono vero), poi è entrato col codice.
 - Guardando il registro dopo quell'ingresso: la riga «accesso riuscito» non diceva «da Google». La
   bottega scriveva la provenienza solo quando si entra nella stessa richiesta del ritorno dal
   fornitore; a un amministratore dopo il fornitore si chiede il codice, l'ingresso si chiude una

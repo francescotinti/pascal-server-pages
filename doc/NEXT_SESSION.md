@@ -71,8 +71,8 @@ attivarlo; i token delle API senza secondo fattore):
   **Da sapere**: al primo ingresso dopo questo cambio ogni amministratore (anche quello della base
   dell'utente sotto `~/.cache/psp/bottega`) viene mandato ad attivarlo, e serve un'applicazione sul
   telefono; se non si vuole, `SecondFactorRequired` in `accessoadmin.pas` è il punto. **Provato dall'utente il 2026-12-22** a
-  mano in un browser, con un telefono vero (attivazione, poi ingresso col codice). Il codice QR è nella pagina di
-  attivazione (letto da zxing; da chiedere all'utente se l'ha inquadrato o se ha scritto il segreto a mano). Da decidere: una colonna «secondo fattore» nell'elenco degli utenti.
+  mano in un browser, con un telefono vero (attivazione, poi ingresso col codice). Il codice QR della pagina di
+  attivazione è stato inquadrato dal telefono dell'utente quel giorno (prima era letto solo da zxing). Da decidere: una colonna «secondo fattore» nell'elenco degli utenti.
 - OpenID Connect come cliente. Risposte dell'utente (2026-12-22): chi entra con un fornitore esterno deve
   esistere già nella tabella degli utenti («per il momento sì»: non nasce al primo ingresso); agli
   amministratori il secondo fattore nostro si chiede comunque.
