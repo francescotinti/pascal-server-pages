@@ -202,6 +202,11 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   libreria (`psplog.pas`: logger `psp.…`, `--log-config`, `--log-level`, `X-Request-Id`, SIGHUP);
   ✅ G4 l'oggetto `Log` nelle pagine (`Log.Info`, un logger per pagina), `Request.Id`, `LogInfo` negli oggetti
   del sito (un logger per classe), la bottega che li usa.
+  Secondo piano dei registri (approvato il 2026-12-22, con le idee di openutils-log4j): ✅ H1 `filePattern`
+  (cartella e nome dei file messi da parte, periodo dal modello); ⬜ H2 appender asincrono; ⬜ H3 posta per
+  gli errori (oggetto da modello, errori ripetuti riassunti), sopra la posta com'è; ⬜ H4 pagina dei logger
+  (elenco e cambio di livello dal vivo, solo amministratori; il cambio vale fino alla rilettura del file).
+  Dopo: la compressione dei file messi da parte.
   Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;

@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: dove vanno i file messi da parte (H1, `filePattern`)
+
+- L'utente, prima della posta: «serve potenziare filePattern e aggiungere gli appender asincroni», e
+  prendere ciò che c'era in openutils-log4j (Apache-2.0). Letto il suo sorgente: archivio in un'altra
+  cartella, posta per gli errori, pagina dei livelli, stack filtrato. Piano H1–H4; lo stack filtrato no,
+  perché Blaise non dà lo stack di un'eccezione (provato con un programma di tre procedure: solo
+  «Runtime error 217»).
+- **H1** in `logkit` (`5de3ba9`, 32 test): `filePattern` come in log4j2. `%d{…}` è il momento della prima
+  riga del file e decide il periodo (ora, giorno, mese); `%i` un numero che riparte dal più alto rimasto;
+  cartelle create, anche con la data dentro.
+- **Una nota del side agent, giusta**: la prima stesura riconosceva i file «suoi» da come comincia e
+  finisce il nome; con un modello come `archivio/%d{yyyy-MM-dd}.log` e `strategy.max` avrebbe cancellato
+  qualunque file della cartella. Ora il nome intero si confronta col modello (testo fisso dov'è, cifre
+  dove vanno data e numero), il nome deve avere un testo fisso all'inizio o alla fine, e c'è un test con
+  file estranei nella cartella. Lo stesso confronto vale per i nomi senza modello.
+- Un file che non si riesce a mettere da parte non perde righe: si conta (`RollFailures`) e si riprova
+  quando si è scritto altrettanto, non a ogni riga.
+- Nel motore: nessun codice, la chiave passa dal file di `--log-config`; una verifica dal vivo in
+  `prova.sh` (119).
+
 ## 2026-12-22 — I registri nelle pagine e negli oggetti del sito (G4)
 
 - **`Log` nelle pagine**: `Log.Trace`, `Debug`, `Info`, `Warn`, `Error` e `Log.Enabled('debug')`. Ogni

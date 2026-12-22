@@ -410,7 +410,7 @@ the output. Option errors, those that stop startup and the output of `--migrate-
 output: they are for whoever starts it.
 
 **With `--log-config=FILE`** the file decides, in log4j2's `.properties` format: appenders `Console`, `File`,
-`RollingFile` (by size, by day, how many to keep), `Memory`; a pattern layout (`%d %-5p %c
+`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`; a pattern layout (`%d %-5p %c
 [%X{request}] %m%n`) or `JsonLayout` (one JSON line per event, with the context); a level per logger. An example:
 
     property.dove = /var/log/psp
@@ -424,6 +424,7 @@ output: they are for whoever starts it.
     appender.richieste.type = RollingFile
     appender.richieste.fileName = ${dove}/richieste.json
     appender.richieste.layout.type = JsonLayout
+    appender.richieste.filePattern = ${dove}/archivio/richieste.%d{yyyy-MM-dd}.%i.json
     appender.richieste.policies.size.size = 50MB
     appender.richieste.strategy.max = 10
 
@@ -432,6 +433,15 @@ output: they are for whoever starts it.
     logger.richieste.name = psp.access
     logger.richieste.additivity = false
     logger.richieste.appenderRef.a.ref = richieste
+
+Without `filePattern` the files put aside stay next to the file (`server.log.2026-12-21`, or `.1`,
+`.2` when rolling by size only). With `filePattern`, as in log4j2, they go where it says: `%d{…}` is
+the moment of what the file holds (`yyyy MM dd HH mm ss`) and also says how often `policies.time`
+puts a file aside (with `HH` every hour, with only `yyyy-MM` every month); `%i` is a number from 1,
+the highest being the newest; folders that are missing are created and can carry a date
+(`archivio/%d{yyyy-MM}/…`). `strategy.max` deletes only files whose whole name can come from the
+pattern: the other files of the folder are not touched. If a file cannot be put aside the lines stay
+where they were. A pattern ending in `.gz` or `.zip` is refused: there is no compression.
 
 `psp.access` without an entry of its own inherits from the root: requests end up with everything else. The
 file is read again when it changes (it is looked at every `PspLogReloadSeconds`, 5 seconds), without a

@@ -405,7 +405,7 @@ non sull'uscita. Gli errori delle opzioni, quelli che fermano l'avvio e l'uscita
 sull'uscita del programma: sono per chi lo avvia.
 
 **Con `--log-config=FILE`** decide il file, nel formato `.properties` di log4j2: appender `Console`, `File`,
-`RollingFile` (per dimensione, per giorno, quanti tenerne), `Memory`; layout a modello (`%d %-5p %c
+`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`; layout a modello (`%d %-5p %c
 [%X{request}] %m%n`) o `JsonLayout` (una riga JSON per evento, col contesto); un livello per logger. Un esempio:
 
     property.dove = /var/log/psp
@@ -419,6 +419,7 @@ sull'uscita del programma: sono per chi lo avvia.
     appender.richieste.type = RollingFile
     appender.richieste.fileName = ${dove}/richieste.json
     appender.richieste.layout.type = JsonLayout
+    appender.richieste.filePattern = ${dove}/archivio/richieste.%d{yyyy-MM-dd}.%i.json
     appender.richieste.policies.size.size = 50MB
     appender.richieste.strategy.max = 10
 
@@ -427,6 +428,15 @@ sull'uscita del programma: sono per chi lo avvia.
     logger.richieste.name = psp.access
     logger.richieste.additivity = false
     logger.richieste.appenderRef.a.ref = richieste
+
+Senza `filePattern` i file messi da parte restano accanto al file (`server.log.2026-12-21`, oppure
+`.1`, `.2` se si ruota solo per dimensione). Con `filePattern`, come in log4j2, vanno dove dice lui:
+`%d{…}` è il momento di ciò che il file contiene (`yyyy MM dd HH mm ss`) e dice anche ogni quanto
+`policies.time` mette da parte (con `HH` ogni ora, con solo `yyyy-MM` ogni mese); `%i` è un numero da 1,
+il più alto è il più recente; le cartelle che mancano vengono create e possono portare una data
+(`archivio/%d{yyyy-MM}/…`). `strategy.max` cancella solo i file il cui nome intero può venire dal
+modello: gli altri file della cartella non si toccano. Se un file non si riesce a mettere da parte le
+righe restano dov'erano. Un modello che finisce in `.gz` o `.zip` è rifiutato: la compressione non c'è.
 
 `psp.access` senza una voce sua eredita dalla radice: le richieste finiscono con tutto il resto. Il file è
 riletto quando cambia (lo si guarda ogni `PspLogReloadSeconds`, 5 secondi), senza riavviare; se quello nuovo è

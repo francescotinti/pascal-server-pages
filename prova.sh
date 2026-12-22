@@ -139,12 +139,20 @@ appender.richieste.type = RollingFile
 appender.richieste.fileName = \${dove}/richieste.json
 appender.richieste.layout.type = JsonLayout
 appender.richieste.policies.size.size = 10MB
+appender.giri.type = RollingFile
+appender.giri.fileName = \${dove}/giri.log
+appender.giri.filePattern = \${dove}/archivio/giri.%d{yyyy-MM-dd}.%i.log
+appender.giri.layout.pattern = %m%n
+appender.giri.policies.size.size = 60
+appender.giri.strategy.max = 2
 rootLogger = warn, server
 logger.richieste.name = psp.access
 logger.richieste.level = info
 logger.richieste.additivity = false
 logger.richieste.appenderRef.a.ref = richieste
+logger.richieste.appenderRef.b.ref = giri
 FINE
+mkdir -p "$DATI/registri/archivio"; echo "non è un registro" > "$DATI/registri/archivio/giri.appunti.log"
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" > "$DATI/registri/uscita.txt" 2>&1 &
 SERVER=$!
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done
@@ -152,6 +160,8 @@ ok "ogni risposta porta X-Request-Id: quello di chi chiede se è innocuo, altrim
 curl -s -o /dev/null -H "X-Request-Id: giro-8" "$U/rotta.psp"
 ok "--log-config: le richieste in JSON, una riga ciascuna, coi dati e l identificativo" 'grep -q "\"logger\":\"psp.access\".*\"context\":{\"request\":\"giro-7\",\"address\":\"127.0.0.1\",\"method\":\"GET\",\"status\":\"200\",\"millis\":\"[0-9]*\",\"path\":\"/index.psp\"}}$" "$DATI/registri/richieste.json" && grep -q "\"request\":\"giro-8\".*\"status\":\"500\"" "$DATI/registri/richieste.json"'
 ok "--log-config: l errore di una pagina su psp.page, con la richiesta a cui è toccato; sotto il livello nulla" 'grep -q "^ERROR psp.page \[giro-8\] rotta.psp(1,[0-9]*): errore di esecuzione" "$DATI/registri/server.log" && ! grep -q "INFO" "$DATI/registri/server.log" && ! grep -q rotta "$DATI/registri/uscita.txt"'
+for giro in 1 2 3 4 5 6 7 8; do curl -s -o /dev/null "$U/index.psp"; done
+ok "filePattern: i file messi da parte vanno nella cartella detta, col giorno e il numero; se ne tengono due, e un file estraneo resta" '[ "$(ls "$DATI/registri/archivio" | grep -c -E "^giri\.[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\.log$")" = 2 ] && grep -q "non è un registro" "$DATI/registri/archivio/giri.appunti.log" && [ -s "$DATI/registri/giri.log" ] && ! ls "$DATI/registri" | grep -q "^giri\.log\."'
 sed -i 's/^rootLogger = warn, server$/rootLogger = info, server/' "$DATI/registri/log.properties"
 for tentativo in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do grep -q "configurazione riletta" "$DATI/registri/server.log" && break; sleep 0.5; done
 ok "il file dei registri cambiato viene riletto senza riavviare" 'grep -q "^INFO psp.server \[\] registri: configurazione riletta da " "$DATI/registri/server.log"'

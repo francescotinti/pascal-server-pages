@@ -7,10 +7,10 @@ libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo com
 successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
-  27 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  32 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
   e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README non è
   stato riletto dall'utente; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non
-  c'è `filePattern`, né la compressione, né filtri oltre la soglia). Non provato: due programmi sullo stesso
+  c'è la compressione, né filtri oltre la soglia). Non provato: due programmi sullo stesso
   file che ruota (ognuno il suo), un disco pieno, un cambio di giorno vero (nei test l'ora la dà il test).
 - G3 **fatta**: il motore sopra la libreria (`psplog.pas`; `doc/TECNICO.md`, «Registri»): `--log=FILE`
   scrive le righe di prima (ora da `psp.access`), `--log-config=FILE`, `--log-level`, `X-Request-Id` in
@@ -32,6 +32,25 @@ successiva.
   l'identificativo nelle righe di un oggetto del sito chiamato da una pagina senza controller (provato dal
   controller, dal vivo, e fuori da una pagina, nei test). Da decidere: `Log` nei passi di migrazione e nel
   codice d'avvio (oggi funziona, col logger `page` senza nome di pagina: non provato).
+- **Secondo piano dei registri**, approvato dall'utente il 2026-12-22 («prima serve potenziare filePattern
+  e aggiungere gli appender asincroni. La compressione può venire dopo», con le idee di openutils-log4j):
+  - H1 **fatta**: `filePattern` (`doc/TECNICO.md`, «Registri»): cartella e nome dei file messi da parte,
+    `%d{…}` che decide il periodo, `%i`; `strategy.max` tocca solo i file il cui nome intero viene dal
+    modello (nota del side agent accolta: test con file estranei nella cartella). Da sapere: senza
+    modello, col giro per giorno, ora si cancellano solo `file.AAAA-MM-GG` e `file.AAAA-MM-GG.N` (prima
+    ogni `file.qualcosa`); il numero riparte dal più alto rimasto, non dal primo libero. Non provato: un
+    modello su un disco diverso da quello del file (lo spostamento diventa una copia); un cambio d'ora
+    o di mese vero.
+  - H2 **da fare**: appender asincrono (tipo `Async` davanti ad altri appender, coda limitata, un thread
+    suo, `blocking` oppure scarto contato, coda svuotata alla chiusura); misura con e senza.
+  - H3 **da fare**: posta per gli errori (oggetto da modello, righe precedenti, errori ripetuti
+    riassunti); chi spedisce lo dà il programma (nel motore `pspmail`, com'è oggi: TLS e autenticazione
+    dopo, deciso dall'utente).
+  - H4 **da fare**: elenco dei logger e cambio di livello dal vivo (motore, `/admin/registri` nella
+    bottega, solo amministratori); il cambio vale fino alla rilettura del file (deciso dall'utente).
+  - Non si fa: lo stack filtrato (`FilteredPatternLayout`): Blaise non dà lo stack di un'eccezione
+    (verificato il 2026-12-22: `Exception` ha solo `Message`, un'eccezione non presa stampa «Runtime
+    error 217»). Dopo H4: la compressione.
 - Dopo i registri, nell'ordine approvato (ognuno da pianificare a tappe): posta con TLS e autenticazione;
   intestazioni di sicurezza; salute e misure; lavori in sottofondo; cache HTTP e compressione; Argon2id;
   OpenAPI; cliente di prova; passkey; lingue (`ROADMAP.md`).

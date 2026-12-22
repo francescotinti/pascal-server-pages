@@ -146,7 +146,7 @@ per lavorarci.
 |---|---|
 | `logkit.event` | livelli (`TRACE`…`FATAL`, `OFF`), l'evento (`TLogEvent`) |
 | `logkit.logger` | `TLogger` (gerarchia per nome, livello ereditato, additività), `TLogRepository`, `GetLogger` |
-| `logkit.appender` | `TConsoleAppender`, `TFileAppender`, `TRollingFileAppender` (dimensione, giorno, quanti tenerne), `TMemoryAppender`; soglia per appender |
+| `logkit.appender` | `TConsoleAppender`, `TFileAppender`, `TRollingFileAppender` (dimensione, giorno o periodo, quanti tenerne, `UsePattern` per cartella e nome dei file messi da parte), `TMemoryAppender`; soglia per appender |
 | `logkit.layout`, `logkit.json` | `TPatternLayout` (`%d %-5p %c - %m%n`, `%X{chiave}`), `TJsonLayout` |
 | `logkit.context` | `TLogContext` e `TBoundLogger`: i valori che ogni riga di una richiesta porta (non legati al thread: una fibra può riprendere su un altro) |
 | `logkit.config` | `LogConfigure`, `TLogConfigFile`: il formato `.properties` di log4j2, con la rilettura |
