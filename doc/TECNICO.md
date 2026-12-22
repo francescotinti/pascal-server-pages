@@ -49,14 +49,14 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb e migrationsdb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (231 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (234 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (225 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (226 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `e23fa5c0`),
@@ -111,6 +111,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspdate.pas` | le date delle pagine: i record di `DateUtils` di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`) come tipi già dichiarati, i loro metodi e le funzioni; `FormatDateTime` sui tipi nuovi |
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` (provati su 3 000 numeri generati da Free Pascal: `motore/src/test/resources/numeri.txt`) |
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` |
+| `pspqr.pas` | codici QR come disegno SVG (`QrCode` delle pagine, `PspQrSvg` per i programmi): modo a byte, versioni da 1 a 40, quattro livelli di correzione; senza dipendenze dal motore |
 | `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
 | `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
 | `pspjsonbody.pas` | il corpo JSON di una richiesta (`application/json`, `…+json`) come campi, dove stanno quelli di un modulo; letto con `Json.Reader` di Blaise |
@@ -198,7 +199,7 @@ Funzioni libere dell'ospite: le date di Blaise (`pspdate.pas`: i tipi `TDate`, `
 `TInstant`, `TTimeZoneOffset` coi loro metodi, e `MakeDate`, `ParseDate`, `InstantNow`, `LocalNow`, `DateAddDays`…:
 l'elenco è nel manuale, «Date e ore»), `FormatDateTime(f, d)`,
 `FormatFloat(f, x)`, `FormatNumber`, `FormatMoney`, `Utf8Length(s)`, `Utf8Copy(s, da, quanti)`, `UrlSlug`,
-`OnlyChars`, `IsDigits`, `IsEmail`, `RandomNumber`, `RandomToken`, `PasswordHash`, `PasswordCheck`, `Flash`,
+`OnlyChars`, `IsDigits`, `IsEmail`, `RandomNumber`, `QrCode`, `RandomToken`, `PasswordHash`, `PasswordCheck`, `Flash`,
 `SetFlash`. Un membro che un oggetto non ha dà l'errore «… non c'è ancora in questa versione», che una pagina
 può prendere con `try`.
 

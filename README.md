@@ -35,7 +35,7 @@ The Pascal counterpart of classic ASP. The project is written for the
 - **Per-page limits** (statements executed, nested calls, output size); the script sees no files, processes
   or network except through the functions the host program gives it.
 
-Status: working, with 231 automated tests, live checks of the example sites and more than 500 recorded
+Status: working, with 234 automated tests, live checks of the example sites and more than 500 recorded
 responses compared at every change. Tested on Linux x86-64. **Not used in production so far.**
 
 ## How it is organised
@@ -68,7 +68,7 @@ and MySQL/MariaDB the client libraries (`libpq5`, `libmariadb3`) are enough, and
 `toolchain.sh` downloads Blaise, PasBuild, `basedb` and `migrationsdb` under `~/.cache/psp`, at the versions listed in
 `toolchain.version`.
 
-    ./build.sh                 # tools, generator, every module and the tests: expect «OK (231 tests)»
+    ./build.sh                 # tools, generator, every module and the tests: expect «OK (234 tests)»
     ./build.sh compile -m pspd # a single module, with its dependencies
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/

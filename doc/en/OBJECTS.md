@@ -846,8 +846,8 @@ holds only their hash.
   and after is accepted, for a clock that is not exact; a backup code, once used, disappears. Personal API
   tokens do **not** ask for it: whoever creates one has already logged in with the second factor. Notice for
   the log: `TotpChanged(Id, Active)`. Limits: the secret is in the database **in clear** (it is needed to
-  compute the codes: whoever reads the database can generate them); there is no QR code (the secret is copied
-  by hand, or the link is opened on the phone); the server's clock must be right.
+  compute the codes: whoever reads the database can generate them); the server's clock must be right. The QR
+  code of the address is drawn by `QrCode(address)` in a view, or by `PspQrSvg` (`pspqr.pas`) in a program.
 
 - **How it is made**: `psp_`, sixteen digits that name it (the `Id` of lists and revocation), an underscore,
   forty-eight digits of secret. The prefix helps to recognise it if it ends up where it should not (a repository, a log).
@@ -921,7 +921,8 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
   (`TAccesso.SecondFactorRequired`), optional for the others. After the right password whoever has it active
   goes to `/admin/codice` (the phone's code, or a backup one) and until then the guard does not see them; an
   administrator who does not have it goes to `/admin/attiva` and can do nothing else: there they find the key
-  to type into the app (and the `otpauth://` link), give the first code, and are in. The ten backup codes
+  to scan as a QR code (`QrCode` in the view) or to type by hand into the app (and the `otpauth://` link),
+  give the first code, and are in. The ten backup codes
   are shown once, in the profile, after the redirect. From the profile, giving a code again: new backup
   codes, or removing the second factor (an administrator activates it again at the next login: this is how
   one changes phone). Lost phone: another administrator removes it from the user's page; for the only

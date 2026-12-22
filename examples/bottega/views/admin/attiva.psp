@@ -6,7 +6,9 @@
 <p>Con il secondo fattore, dopo la parola d’ordine serve un codice a sei cifre che cambia ogni trenta secondi e che solo il tuo telefono sa calcolare: chi scopre la parola non entra lo stesso.</p>
 <ol>
   <li>Installa sul telefono un’applicazione per i codici a tempo (Aegis, FreeOTP, Google Authenticator, 1Password…).</li>
-  <li>Aggiungi un conto scrivendo a mano questa chiave (tipo «a tempo», SHA-1, 6 cifre, 30 secondi):<br>
+  <li>Nell’applicazione aggiungi un conto inquadrando questo codice:
+    <div id="codice-qr" class="codice-qr"><%= QrCode(Modulo.Value('indirizzo')) %></div>
+    Se non puoi inquadrarlo, scrivi a mano la chiave (tipo «a tempo», SHA-1, 6 cifre, 30 secondi):<br>
     <code id="segreto"><%= Html(Modulo.Value('segreto')) %></code><br>
     Se stai leggendo questa pagina dal telefono, <a id="indirizzo" href="<%= Html(Modulo.Value('indirizzo')) %>">apri la chiave nell’applicazione</a>.</li>
   <li>Scrivi qui il codice che l’applicazione mostra.</li>

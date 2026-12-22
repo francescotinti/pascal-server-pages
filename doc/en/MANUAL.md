@@ -883,6 +883,16 @@ that is read back with `DB.FieldInstant` always receives a `TInstant` (or univer
   destination page reads it with `Flash('avviso')`, once only (it disappears on reading; empty if there is none).
   It lives in the session: `SetFlash` opens it, `Flash` does not.
 - **URLs:** `UrlSlug(s)`, see "URLs made from the name".
+- **QR codes:** `QrCode(text)` gives the QR code of a text (usually a URL) as an SVG drawing, to be written
+  into the page as it is: `<div class="qr"><%= QrCode('https://example.com/') %></div>`. The drawing is black
+  on white, with the light border readers want, four points per module: the size on screen is set with CSS
+  (`.qr svg { width: 12rem; height: 12rem; }`), and it must not be stretched nor drawn light on dark. The
+  second argument, if present, is how much of the code may be damaged and still be read: `'L'` (7%), `'M'`
+  (15%, used when not given), `'Q'` (25%), `'H'` (30%); more correction, more modules. The text goes as it
+  is, in UTF-8, up to 2,331 bytes at level `M` (2,953 with `L`, 1,273 with `H`): the longer it is, the denser
+  the code and the harder to scan (a URL of a hundred characters reads well). An empty text, one too long or
+  an unknown level is a page error. The text ends up in the drawing: do not put there what whoever looks at
+  the screen must not see.
 - **Field checks:** `IsEmail(s)` (the form, not the existence of the mailbox), `IsDigits(s)`,
   `OnlyChars(s, ammessi)` (true if `s` is not empty and has only characters from `ammessi`). Beware: **`StrToInt` of a text that is not a number is a page
   error**: a numeric field is checked with `IsDigits` or `StrToIntDef`.

@@ -1,0 +1,31 @@
+<%!
+  { QrCode(testo) e QrCode(testo, livello): un codice QR come disegno SVG, da scrivere nella pagina com'è.
+    Le griglie sono quelle di motore/src/test/pascal/qr.tests.pas. }
+  procedure Prova(Titolo, Testo, Livello: String);
+  begin
+    Response.Write('<h2>' + Server.HtmlEncode(Titolo) + '</h2>'#10);
+    try
+      if Livello = '' then Response.Write(QrCode(Testo)) else Response.Write(QrCode(Testo, Livello));
+    except
+      Response.Write('ERRORE');
+    end;
+    Response.Write(#10);
+  end;
+  function Lungo(Quanti: Integer): String;
+  var Giro: Integer;
+  begin
+    Result := '';
+    for Giro := 1 to Quanti do Result := Result + 'a';
+  end;
+%><!DOCTYPE html>
+<meta charset="utf-8">
+<title>Codici QR</title>
+<%
+  Prova('un indirizzo, livello M', 'https://example.com/', '');
+  Prova('tre lettere, livello H', 'PSP', 'h');
+  Prova('lettere accentate (byte UTF-8)', 'città: è già qui', 'Q');
+  Prova('testo vuoto', '', '');
+  Prova('livello che non esiste', 'PSP', 'X');
+%>
+<p>lunghezza del disegno più grande (2331 byte, livello M): <%= Length(QrCode(Lungo(2331))) > 100000 %></p>
+<p>un byte di troppo: <% try Response.Write(QrCode(Lungo(2332))); except Response.Write('ERRORE'); end; %></p>

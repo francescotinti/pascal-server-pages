@@ -76,7 +76,7 @@ confronta() {
 for pagina in costrutti.psp stringhe.psp numeri.psp array.psp booleani.psp prova-try.psp date.psp date-tipi.psp include.psp \
     'oggetti.psp?nome=Ada&testo=a%20b%26c+d%C3%A8' stato.psp rimanda.psp rimanda-per-sempre.psp finisce.psp \
     errore-compilazione.psp errore-esecuzione.psp errore-incluso.psp errore-traduzione.psp \
-    utf8.psp utilita.psp numeri-formati.psp divisione.psp stile.css manca.psp before.psp parti/testa.inc _riservata/segreta.psp ../psptests.pas; do
+    utf8.psp utilita.psp qr.psp numeri-formati.psp divisione.psp stile.css manca.psp before.psp parti/testa.inc _riservata/segreta.psp ../psptests.pas; do
   confronta "$pagina"
 done
 
@@ -733,7 +733,7 @@ PYTHON
   ferma
   # ciò che cambia da una volta all'altra: il token del collegamento per la parola nuova, e il giorno
   # (date scritte per esteso o in cifre, l'anno nel codice degli ordini)
-  senza_giorno() { sed -E 's/(<code id="segreto">)[A-Z2-7]{32}/\1CHIAVE/; s/secret=[A-Z2-7]{32}/secret=CHIAVE/; s/(<code id="codici-riserva">)[^<]*/\1CODICI/; s/[0-9a-f]{64}/COLLEGAMENTO/g; s/BT[0-9]{4}-/BTANNO-/g; s/bt[0-9]{4}-/btanno-/g; s/[0-9]{4}-[0-9]{2}-[0-9]{2}/DATA/g; s/[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}/DATA/g; s/[0-9]{1,2} (gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre) [0-9]{4}/DATA/g'; }
+  senza_giorno() { sed -E 's/(aria-label="Codice QR">.*<path fill="#000" d=")[^"]*/\1DISEGNO/; s/(<code id="segreto">)[A-Z2-7]{32}/\1CHIAVE/; s/secret=[A-Z2-7]{32}/secret=CHIAVE/; s/(<code id="codici-riserva">)[^<]*/\1CODICI/; s/[0-9a-f]{64}/COLLEGAMENTO/g; s/BT[0-9]{4}-/BTANNO-/g; s/bt[0-9]{4}-/btanno-/g; s/[0-9]{4}-[0-9]{2}-[0-9]{2}/DATA/g; s/[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}/DATA/g; s/[0-9]{1,2} (gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre) [0-9]{4}/DATA/g'; }
   senza_giorno < "$LAVORO/bottega.txt" > "$LAVORO/bottega.pulito"
   lettere | tr -d '\r' | senza_giorno | sort > "$LAVORO/bottega-posta.txt"
   # le righe di ogni tabella, tolto ciò che cambia da una volta all'altra: date, impronte

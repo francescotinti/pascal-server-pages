@@ -882,6 +882,16 @@ colonna che si rilegge con `DB.FieldInstant` si scrive sempre un `TInstant` (o l
   pagina d'arrivo lo legge con `Flash('avviso')`, una volta sola (alla lettura sparisce; vuoto se non c'è).
   Sta nella sessione: `SetFlash` la apre, `Flash` no.
 - **Indirizzi:** `UrlSlug(s)`, vedi «Indirizzi fatti col nome».
+- **Codici QR:** `QrCode(testo)` dà il codice QR di un testo (un indirizzo, di solito) come disegno SVG, da
+  scrivere nella pagina com'è: `<div class="qr"><%= QrCode('https://example.com/') %></div>`. Il disegno è nero
+  su bianco, col bordo chiaro che i lettori vogliono, quattro punti per quadretto: la misura a video si dà col
+  CSS (`.qr svg { width: 12rem; height: 12rem; }`), e non va deformato né colorato chiaro su scuro. Il secondo
+  argomento, se c'è, è quanto del codice può rovinarsi restando leggibile: `'L'` (7%), `'M'` (15%, quello
+  usato se non lo si dice), `'Q'` (25%), `'H'` (30%); più correzione, più quadretti. Il testo va com'è, in
+  UTF-8, fino a 2 331 byte col livello `M` (2 953 con `L`, 1 273 con `H`): più è lungo, più il codice è fitto
+  e difficile da inquadrare (un indirizzo di cento caratteri si legge bene). Testo vuoto, troppo lungo o
+  livello sconosciuto sono un errore della pagina. Il testo finisce nel disegno: non metterci ciò che non
+  deve vedere chi guarda lo schermo.
 - **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella), `IsDigits(s)`,
   `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`). Attenzione: **`StrToInt` di un testo che non è un numero è un errore
   della pagina**: un campo numerico si controlla con `IsDigits` o `StrToIntDef`.

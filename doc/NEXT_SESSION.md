@@ -62,9 +62,8 @@ attivarlo; i token delle API senza secondo fattore):
 
 - T1 **fatta**: nel motore (`psptotp.pas`; `TPspAuth`: `SecondFactor`, `LoginCode`, `TotpBegin`,
   `TotpConfirm`…; `doc/OGGETTI.md`, «Chi è entrato»). Da decidere: il segreto è nella base in chiaro
-  (cifrarlo con una chiave del server?); il codice QR non c'è (il segreto si copia a mano o si apre il
-  collegamento `otpauth://` sul telefono: serve un generatore di QR, da scrivere); «ricorda questo
-  dispositivo» non c'è. Non provato: un'applicazione vera su un telefono (i codici sono quelli delle RFC
+  (cifrarlo con una chiave del server?); «ricorda questo dispositivo» non c'è. Il codice QR c'è dal
+  2026-12-22 (`pspqr.pas`, `QrCode` nelle pagine). Non provato: un'applicazione vera su un telefono (i codici sono quelli delle RFC
   4226 e 6238); le istruzioni contro PostgreSQL e MySQL attraverso il motore (provate lì le tabelle e le
   istruzioni, a mano).
 - T2 **fatta**: la bottega (`/admin/codice`, `/admin/attiva`, il profilo, la scheda dell'utente, il
@@ -72,11 +71,14 @@ attivarlo; i token delle API senza secondo fattore):
   **Da sapere**: al primo ingresso dopo questo cambio ogni amministratore (anche quello della base
   dell'utente sotto `~/.cache/psp/bottega`) viene mandato ad attivarlo, e serve un'applicazione sul
   telefono; se non si vuole, `SecondFactorRequired` in `accessoadmin.pas` è il punto. Non provato: a
-  mano in un browser, con un telefono vero. Da decidere: il codice QR nella pagina di attivazione (oggi
-  la chiave si scrive a mano); una colonna «secondo fattore» nell'elenco degli utenti.
-- **Prossimo**: OpenID Connect come cliente (C1 nel motore, C2 nella bottega). **Da chiedere all'utente
-  prima di C1**: chi entra con un fornitore esterno deve esistere già nella tabella degli utenti, o nasce
-  al primo ingresso? E: chi entra così salta il secondo fattore nostro (lo fa il fornitore) o no?
+  mano in un browser, con un telefono vero. Il codice QR è nella pagina di attivazione (non provato: inquadrato
+  da un telefono vero; letto da zxing). Da decidere: una colonna «secondo fattore» nell'elenco degli utenti.
+- **Prossimo**: OpenID Connect come cliente (C1 nel motore, C2 nella bottega). **Risposte dell'utente
+  (2026-12-22)**: chi entra con un fornitore esterno deve esistere già nella tabella degli utenti («per il
+  momento sì»: non nasce al primo ingresso); agli amministratori il secondo fattore nostro si chiede
+  comunque, anche se entrano dal fornitore.
+- Codici QR (`pspqr.pas`): solo il modo a byte. Se servirà: i modi numerico e alfanumerico (codici più
+  piccoli per sole cifre o maiuscole), un'immagine PNG oltre all'SVG, i colori.
 
 **Autenticazione, secondo piano** (approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
 verde, poi la successiva):
@@ -115,9 +117,8 @@ verde, poi la successiva):
   provato: Redis vero (provato Valkey 9 in locale; nella CI Valkey 8), Redis con utente (ACL), un
   Redis riavviato sotto un server acceso (la ripresa è scritta, non provata dal vivo).
 - Poi: secondo fattore (TOTP), obbligatorio per gli amministratori e facoltativo per gli altri; OpenID
-  Connect come cliente («entra con un fornitore esterno»; C1 nel motore, C2 nella bottega). **Da chiedere
-  all'utente prima di C1**: chi entra così deve esistere già nella tabella degli utenti o nasce al primo
-  ingresso. JWT: non si emettono (i token restano opachi); si leggono solo per OpenID.
+  Connect come cliente («entra con un fornitore esterno»; C1 nel motore, C2 nella bottega). Risposte dell'utente del 2026-12-22 qui sopra
+  (deve esistere già; secondo fattore comunque agli amministratori). JWT: non si emettono (i token restano opachi); si leggono solo per OpenID.
 - In fondo: una libreria (`authdb`, in inglese, come `basedb`) con parole d'ordine, token, monouso, TOTP,
   JWT in lettura, cliente OpenID; `TPspAuth`, le regole e il dispatcher restano nel motore, sopra di lei.
 
@@ -262,5 +263,5 @@ Il resto, da confermare con l'utente, in ordine:
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
 (ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), `DB.Query` con il tipo
-`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (`class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`, `interface` con `class(Base, IUno)`), le date coi tipi di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`, con campi e metodi: `Data.Year`, `Data.ToString()`; le funzioni `MakeDate`, `ParseDate`, `LocalNow`, `InstantNow`, `DateAddDays` e le altre di `DateUtils`; le nostre `IsDate`, `IsTime`, `IsDateTime`, `IsValidDate`, `IsValidTime`, `IsValidDateTime`; `FormatDateTime(formato, valore)`; `DB.FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant`; tolte `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate(formato, testo)`), e le variabili aggiunte dal programma con `pspbean`
+`TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `QrCode`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (`class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`, `interface` con `class(Base, IUno)`), le date coi tipi di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`, con campi e metodi: `Data.Year`, `Data.ToString()`; le funzioni `MakeDate`, `ParseDate`, `LocalNow`, `InstantNow`, `DateAddDays` e le altre di `DateUtils`; le nostre `IsDate`, `IsTime`, `IsDateTime`, `IsValidDate`, `IsValidTime`, `IsValidDateTime`; `FormatDateTime(formato, valore)`; `DB.FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant`; tolte `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate(formato, testo)`), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

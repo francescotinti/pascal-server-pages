@@ -91,3 +91,4 @@ a.bottone { display: inline-block; padding: .35rem .8rem; border: 1px solid var(
 .filtro { display: flex; gap: 1rem; align-items: end; margin: .75rem 0; font-family: system-ui, sans-serif; }
 .filtro input, .filtro select { display: block; }
 .visti { margin-top: 2rem; }
+.codice-qr svg { display: block; width: 13rem; height: 13rem; margin: .5rem 0; }

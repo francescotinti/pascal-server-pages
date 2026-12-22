@@ -4,6 +4,7 @@ uses
   blaise.testing,
   blaise.testing.runner.text,
   Password.Tests,
+  Qr.Tests,
   Translate.Tests,
   Paths.Tests,
   RateLimit.Tests,

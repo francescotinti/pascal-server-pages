@@ -844,8 +844,8 @@ c'è solo la loro impronta.
   e dopo, per un orologio non preciso; un codice di riserva, usato, sparisce. I token personali delle API
   **non** lo chiedono: chi ne crea uno è già entrato col secondo fattore. Avviso per il registro:
   `TotpChanged(Id, Attivo)`. Limiti: il segreto è nella base **in chiaro** (serve per calcolare i codici:
-  chi legge la base li può generare); non c'è il codice QR (il segreto si copia a mano o si apre il
-  collegamento sul telefono); l'ora del server deve essere giusta.
+  chi legge la base li può generare); l'ora del server deve essere giusta. Il codice QR dell'indirizzo lo
+  disegna `QrCode(indirizzo)` in una vista, o `PspQrSvg` (`pspqr.pas`) in un programma.
 
 - **Com'è fatto**: `psp_`, sedici cifre che lo nominano (l'`Id` degli elenchi e della revoca), un trattino basso,
   quarantotto cifre di segreto. Il prefisso serve a riconoscerlo se finisce dove non deve (un deposito, un registro).
@@ -918,7 +918,8 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   `amministratore` (`TAccesso.SecondFactorRequired`), facoltativo per gli altri. Dopo la parola giusta chi
   l'ha attivo va a `/admin/codice` (il codice del telefono, o uno di riserva) e fino ad allora la guardia non
   lo vede; un amministratore che non l'ha va a `/admin/attiva` e non può fare altro: lì trova la chiave da
-  scrivere nell'applicazione (e il collegamento `otpauth://`), dà il primo codice, ed entra. I dieci codici
+  inquadrare come codice QR (`QrCode` nella vista) o da scrivere a mano nell'applicazione (e il collegamento
+  `otpauth://`), dà il primo codice, ed entra. I dieci codici
   di riserva si vedono una volta, nel profilo, dopo il rimando. Dal profilo, ridando un codice: codici di
   riserva nuovi, o via il secondo fattore (un amministratore lo riattiva al prossimo ingresso: serve a
   cambiare telefono). Telefono perso: un altro amministratore lo toglie dalla scheda dell'utente; per

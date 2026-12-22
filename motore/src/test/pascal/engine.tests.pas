@@ -654,6 +654,16 @@ begin
     + '[<%= UrlSlug(''日本語 ok'') %>][<%= UrlSlug(''---'') %>][<%= Length(UrlSlug(Request.QueryString(''lungo''))) %>]');
   AssertEquals('[te-verde-bio][strasse-aero-thor][lodz-capek][ok][][80]',
     Render('slug.psp', 'lungo', DupeString('parola lunga ', 20)));
+  { QrCode: il disegno SVG di pspqr (qr.tests.pas), col livello M se non lo si dice }
+  Put(FRoot + '/qr.psp', '<%= Copy(QrCode(''PSP'', ''h''), 1, 62) %>|<%= Pos(''viewBox="0 0 29 29"'', QrCode(''PSP'')) > 0 %>|<%= QrCode(''PSP'') = QrCode(''PSP'', ''M'') %>'
+    + '|<%= QrCode(''PSP'') = QrCode(''PSP'', ''H'') %>');
+  AssertEquals('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" wi|True|True|False', Render('qr.psp', '', ''));
+  Put(FRoot + '/qr-vuoto.psp', '<%= QrCode('''') %>');
+  AssertTrue(ErrorOf('qr-vuoto.psp'), Pos('QrCode: codice QR: testo vuoto', ErrorOf('qr-vuoto.psp')) >= 0);
+  Put(FRoot + '/qr-livello.psp', '<%= QrCode(''a'', ''X'') %>');
+  AssertTrue(ErrorOf('qr-livello.psp'), Pos('QrCode: livello di correzione L, M, Q o H', ErrorOf('qr-livello.psp')) >= 0);
+  Put(FRoot + '/qr-argomenti.psp', '<%= QrCode() %>');
+  AssertTrue(ErrorOf('qr-argomenti.psp'), Pos('QrCode: attesi 1 o 2 argomenti, trovati 0', ErrorOf('qr-argomenti.psp')) >= 0);
   Put(FRoot + '/campi.psp', '<%! procedure Dice(Valore: Boolean); begin if Valore then Write(''s'') else Write(''n''); end; %>'
     + '<% Dice(IsEmail(''ada@example.com'')); Dice(IsEmail(''a@b.c'')); Dice(IsEmail(''a..b@example.com'')); Dice(IsEmail(''a@-b.com''));'
     + ' Dice(IsDigits(''0123'')); Dice(IsDigits('''')); Dice(IsDigits(''12a'')); Dice(OnlyChars(''abba'', ''ab'')); Dice(OnlyChars(''abc'', ''ab'')); %>');

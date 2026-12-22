@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Codici QR (`pspqr.pas`) e il codice nella pagina di attivazione
+
+- Chiesto dall'utente dopo la tappa T2 («crea il generatore di QR code»). Unità nuova nel motore, senza
+  dipendenze: modo a byte, versione scelta da sé (1–40), quattro livelli, le otto maschere con la scelta
+  per punteggio, uscita in SVG (una fila di quadretti scuri è un rettangolo solo). Alle pagine:
+  `QrCode(testo)` e `QrCode(testo, livello)`.
+- Scartato: i modi numerico e alfanumerico (un indirizzo `otpauth://` ha minuscole: va comunque a byte);
+  un'immagine PNG (serve un compressore; l'SVG si ridimensiona da sé).
+- **Verifica** con due programmi che non sono nostri, in un ambiente Python sotto `~/.cache/psp/qr-venv`:
+  zxing-cpp legge i codici (513 testi casuali di lunghezze da 1 al massimo, quattro livelli: tutti letti,
+  col testo giusto; in tre casi zxing ha visto anche un secondo codice a barre inesistente nell'immagine
+  grande); segno, a codice pieno, dà la stessa griglia quadretto per quadretto in tutte le 160 coppie di
+  versione e livello (e un byte sotto il pieno zxing legge tutte le 160). La maschera scelta è la stessa
+  di segno in 103 casi su 160: la regola del disegno «a mirino» è contata in modo un po' diverso (qui:
+  1-1-3-1-1 con quattro chiari da una parte, dentro la griglia); ogni maschera dà un codice valido.
+- Dove le griglie differiscono da segno (testo che non riempie il codice) la differenza è sua: mette un
+  byte a zero in più prima dei byte di riempimento `EC 11`. Visto leggendo i byte dalle due griglie.
+- Tempi: 2,4 ms per l'indirizzo del secondo fattore (versione 8, 49 quadretti), 29 ms per la versione 40.
+- La bottega mostra il codice in `/admin/attiva`, sopra la chiave da scrivere a mano. In `confronta.sh`
+  il disegno è mascherato (cambia col segreto).
+- Verifiche: 234 test (tre nuovi, più i casi di `QrCode` nel test delle funzioni di utilità), pagina
+  `tests/pagine/qr.psp` registrata (i suoi tre codici riletti con zxing dal file registrato, lettere
+  accentate comprese), bottega 226, `prova.sh`, `confronta.sh`. Non provato: un telefono vero.
+- Risposte dell'utente per OpenID Connect: l'utente deve esistere già nella tabella («per il momento
+  sì»); il secondo fattore nostro si chiede comunque agli amministratori.
+
 ## 2026-12-22 — Secondo fattore, tappa T2: la bottega
 
 - `TAccesso`: `SecondFactor := True`, obbligatorio per il ruolo `amministratore`; attivazioni e rimozioni

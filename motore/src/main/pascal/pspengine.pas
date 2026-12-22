@@ -10,7 +10,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, basedb.connection;
+  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, pspqr, basedb.connection;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -268,6 +268,24 @@ begin
     raise Exception.Create(What + ': attesi ' + IntToStr(Count) + ' argomenti, trovati ' + IntToStr(Args.Count));
 end;
 
+function TextArg(Args: TList<TPspValue>; Index: Int; const What: string): string; forward;
+
+{ QrCode delle pagine: il livello di correzione è «M» se non lo si dice; quattro punti per quadretto. }
+function QrPage(Args: TList<TPspValue>): string;
+var
+  Level: TPspQrLevel;
+begin
+  Level := qlMedium;
+  if (Args.Count = 2) and not PspQrLevelOf(TextArg(Args, 1, 'QrCode'), Level) then
+    raise Exception.Create('QrCode: livello di correzione L, M, Q o H');
+  try
+    Result := PspQrSvg(TextArg(Args, 0, 'QrCode'), Level, 4);
+  except
+    on Problem: Exception do
+      raise Exception.Create('QrCode: ' + Problem.Message);
+  end;
+end;
+
 { Un valore «variante» (di Session o Application) passato a un oggetto prende il tipo che serve
   e lo tiene: chi legge poi Args[Index] trova il valore già convertito. }
 function TextArg(Args: TList<TPspValue>; Index: Int; const What: string): string;
@@ -517,7 +535,7 @@ const
     + 'resizeupload resizeuploadcropped route sendmail mailenabled publicurl ';
   FreeFunctions = ' randomtoken passwordhash passwordcheck formatdatetime formatfloat '
     + 'utf8length utf8copy flash setflash randomnumber formatnumber formatmoney urlslug onlychars isdigits '
-    + 'isemail ';
+    + 'isemail qrcode ';
 
 function TRequestObject.HasMember(const Member: string): Boolean;
 begin
@@ -1108,6 +1126,13 @@ begin
       begin
         NeedCount(Args, 1, 'IsEmail');
         Result := PspBoolean(PspIsEmail(TextArg(Args, 0, 'IsEmail')));
+      end;
+    'qrcode':
+      begin
+        { QrCode(testo) o QrCode(testo, livello): il disegno SVG, da scrivere nella pagina com'è }
+        if (Args.Count < 1) or (Args.Count > 2) then
+          raise Exception.Create('QrCode: attesi 1 o 2 argomenti, trovati ' + IntToStr(Args.Count));
+        Result := PspText(QrPage(Args));
       end;
     'randomnumber':
       begin
