@@ -7,7 +7,7 @@ libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo com
 successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
-  38 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  44 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
   e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README non è
   stato riletto dall'utente; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non
   c'è la compressione, né filtri oltre la soglia). Non provato: due programmi sullo stesso
@@ -44,14 +44,20 @@ successiva.
   - H2 **fatta**: appender `Async` (`doc/TECNICO.md`, «Registri»): coda limitata e un thread suo davanti
     ad altri appender, `blocking` oppure scarto contato e riferito dal server, coda scritta all'arresto
     ordinato, alla rilettura e a ogni uscita con errore (`PspLogShutdown`). Da sapere: un programma
-    ucciso perde ciò che era in coda; su questa macchina non dà guadagno misurabile (disco veloce, il
-    limite è `ab`). Non provato: un disco lento davvero (è il caso per cui esiste); l'avviso delle righe
+    ucciso perde ciò che era in coda; su questa macchina non dà guadagno, costa fra lo 0 e il 5% (disco veloce; due serie di
+    misure). Non provato: un disco lento davvero (è il caso per cui esiste); l'avviso delle righe
     scartate dal vivo (il conto è provato nei test della libreria, il testo del server no); un sito
     compilato che esce senza passare da `PspRunHttpServer`. Da decidere: `--log` dietro una coda
     (oggi diretto).
-  - H3 **da fare**: posta per gli errori (oggetto da modello, righe precedenti, errori ripetuti
-    riassunti); chi spedisce lo dà il programma (nel motore `pspmail`, com'è oggi: TLS e autenticazione
-    dopo, deciso dall'utente).
+  - H3 **fatta**: appender `SMTP` (`doc/TECNICO.md`, «Registri»): una posta per ogni riga da `error` in
+    su, oggetto da modello, le righe di prima nel testo, errori uguali contati in un riassunto, tetto
+    all'ora; spedisce con la posta del server (`--mail`, `--mail-from`; TLS e autenticazione verranno
+    con la posta, deciso dall'utente). Da sapere: i testi fissi del riassunto («[3 more]», «The same was
+    logged…») sono in inglese, li compone la libreria (da decidere se darle i testi dal programma); un
+    file riletto con un appender SMTP e senza posta configurata è accettato, e le poste si contano come
+    non partite (il controllo è solo all'avvio). Non provato: un relay vero (provata la cartella,
+    `--mail=dir:`); un relay lento o fermo con la coda piena; un oggetto con lettere accentate letto
+    in un programma di posta.
   - H4 **da fare**: elenco dei logger e cambio di livello dal vivo (motore, `/admin/registri` nella
     bottega, solo amministratori); il cambio vale fino alla rilettura del file (deciso dall'utente).
   - Non si fa: lo stack filtrato (`FilteredPatternLayout`): Blaise non dà lo stack di un'eccezione

@@ -389,6 +389,10 @@ begin
         raise Exception.Create('--mail-from: atteso un indirizzo, trovato "' + Option('mail-from', '') + '"');
       GHandler.Engine.Mailer.From := Option('mail-from', '');
     end;
+    { gli appender SMTP dei registri spediscono con la stessa posta }
+    PspLogUseMailer(GHandler.Engine.Mailer);
+    if PspLogMailProblem() <> '' then
+      raise Exception.Create(PspLogMailProblem());
     { l'indirizzo con cui il sito è raggiunto da fuori: per Server.PublicUrl }
     try
       GHandler.Engine.SetPublicUrl(Option('public-url', ''));

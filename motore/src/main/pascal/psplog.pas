@@ -22,7 +22,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, logkit.event, logkit.layout, logkit.appender, logkit.logger,
-  logkit.async, logkit.config, psplock;
+  logkit.async, logkit.mail, logkit.config, psplock, psputil, pspmail;
 
 const
   PspLogAccess = 'psp.access';
@@ -53,6 +53,12 @@ procedure PspLogTick;
 { Prima che il programma finisca: scrive ciò che aspetta in una coda (appender Async) e chiude
   i file. Ciò che si scrive dopo va dritto ai file, senza coda. }
 procedure PspLogShutdown;
+{ La posta degli appender SMTP dei registri parte con la posta del server (--mail, --mail-from):
+  il programma lo dice una volta, quando la conosce. }
+procedure PspLogUseMailer(Mailer: TPspMailer);
+{ '' se la posta dei registri è a posto, oppure che cosa manca: un appender SMTP vuole --mail
+  e --mail-from, e destinatari che siano indirizzi. }
+function PspLogMailProblem: string;
 { SIGHUP: da qui in poi riapre i file dei registri invece di fermare il programma. }
 procedure PspInstallReopenSignal;
 { L'identificativo di una richiesta: quello arrivato in X-Request-Id se è fatto di lettere,
@@ -74,6 +80,8 @@ var
   GReopen: Int32;
   GTicks: Int;
   GDiscarded: Int64;
+  GMailSender: TLogMailSender;
+  GMailer: TPspMailer;
   GIdLock: TPspLock;
   GIdPrefix: string;
   GIdCount: Int64;
@@ -109,6 +117,8 @@ var
   Access: TLogger;
   Loaded: TLogConfigFile;
 begin
+  { prima di leggere un file: è da qui che un appender SMTP prende chi spedisce }
+  LogMailUse(GMailSender);
   Repository := LogRepository();
   if ConfigFile <> '' then
   begin
@@ -151,6 +161,77 @@ begin
   end;
 end;
 
+type
+  { Un messaggio dei registri, a ogni destinatario, con la posta del server. Non scrive nei
+    registri: un errore della posta che diventa una riga che diventa una posta non finisce. }
+  TPspLogMailSender = class(TLogMailSender)
+  public
+    function Send(const Recipients, Subject, Body: string): Boolean; override;
+  end;
+
+{ I destinatari, separati da virgole, punti e virgola o spazi. }
+function MailRecipients(const Text: string): TList<String>;
+var
+  Clean: string;
+  Pieces: TList<String>;
+  Index: Int;
+begin
+  Result := TList<String>.Create();
+  Clean := ReplaceAll(ReplaceAll(Text, ';', ','), ' ', ',');
+  Pieces := SplitChar(Clean, 44);
+  for Index := 0 to Pieces.Count - 1 do
+    if Trim(Pieces[Index]) <> '' then
+      Result.Add(Trim(Pieces[Index]));
+end;
+
+function TPspLogMailSender.Send(const Recipients, Subject, Body: string): Boolean;
+var
+  Everyone: TList<String>;
+  Index: Int;
+  Problem, Text: string;
+begin
+  Result := False;
+  if (GMailer = nil) or not GMailer.Configured() then
+    Exit;
+  Text := Body;
+  if Length(Text) > PspMailMaxBody then
+    Text := Copy(Text, 0, PspMailMaxBody);
+  Everyone := MailRecipients(Recipients);
+  Result := Everyone.Count > 0;
+  for Index := 0 to Everyone.Count - 1 do
+  begin
+    Problem := '';
+    if not PspIsEmail(Everyone[Index]) or not GMailer.Send(Everyone[Index], Subject, Text, Problem) then
+      Result := False;
+  end;
+end;
+
+procedure PspLogUseMailer(Mailer: TPspMailer);
+begin
+  GMailer := Mailer;
+end;
+
+function PspLogMailProblem: string;
+var
+  Wanted: TList<TMailAppender>;
+  Everyone: TList<String>;
+  Index, Position: Int;
+begin
+  Result := '';
+  Wanted := LogMailAppenders(LogRepository());
+  if Wanted.Count = 0 then
+    Exit;
+  if (GMailer = nil) or not GMailer.Configured() then
+    Exit('--log-config: l''appender SMTP ' + Wanted[0].Name + ' vuole la posta del server: mancano --mail e --mail-from');
+  for Index := 0 to Wanted.Count - 1 do
+  begin
+    Everyone := MailRecipients(Wanted[Index].Recipients);
+    for Position := 0 to Everyone.Count - 1 do
+      if not PspIsEmail(Everyone[Position]) then
+        Exit('--log-config: l''appender SMTP ' + Wanted[Index].Name + ' ha un destinatario che non è un indirizzo: ' + Everyone[Position]);
+  end;
+end;
+
 { Una coda piena con blocking = false butta via le righe: lo si dice, sull'uscita degli errori
   (che non passa dalla coda) e su psp.server, ogni volta che il conto è salito. }
 procedure ReportDiscarded;
@@ -186,6 +267,8 @@ begin
   end;
   if GConfig = nil then
     Exit;
+  { i riassunti degli errori ripetuti partono quando il loro tempo è passato }
+  LogMailTick(LogRepository(), InstantNow());
   GTicks := GTicks + 1;
   if GTicks mod PspLogReloadSeconds <> 0 then
     Exit;
@@ -271,6 +354,8 @@ initialization
   GReopen := 0;
   GTicks := 0;
   GDiscarded := 0;
+  GMailSender := TPspLogMailSender.Create();
+  GMailer := nil;
   GIdLock := TPspLock.Create();
   GIdCount := 0;
   { diverso a ogni avvio: due programmi, o lo stesso riavviato, non danno lo stesso identificativo }

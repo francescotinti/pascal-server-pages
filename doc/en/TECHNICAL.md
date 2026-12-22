@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb and logkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (253 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (254 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -162,7 +162,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--migrations=NAME=FOLDER` | the migrations of database `NAME` (one of `--db`): the numbered SQL files of the folder that the database does not have yet are applied at start-up. Repeatable, one per database; the folder is outside the root. See "Migrations" |
 | `--no-migrate` | does not apply the migrations at start-up |
 | `--migrate-status` | writes where each database stands and exits without starting the server or touching the databases: exit code 0 if everything is applied, 1 if something is missing |
-| `--mail=smtp://HOST[:PORTA]` or `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | the mail of `Server.SendMail` |
+| `--mail=smtp://HOST[:PORTA]` or `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | the mail of `Server.SendMail` and of the `SMTP` appenders of the logs |
 | `--public-url=https://HOST[:PORTA]` | what `Server.PublicUrl` returns; an invalid value stops startup. The engine never derives the site's address from the request |
 | `--trust-proxy` | trusts `X-Forwarded-For` (the visitor's address) and `X-Forwarded-Proto` (`Secure` cookie when the proxy declares `https`): only behind a proxy that writes those headers itself |
 | `--log=FILE` | log: one line per request (time, address, method, status, milliseconds, path, error if any), appended at the end; control characters are removed; SIGHUP reopens the file |
@@ -410,7 +410,7 @@ the output. Option errors, those that stop startup and the output of `--migrate-
 output: they are for whoever starts it.
 
 **With `--log-config=FILE`** the file decides, in log4j2's `.properties` format: appenders `Console`, `File`,
-`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`, `Async` (a queue in front of other appenders); a pattern layout (`%d %-5p %c
+`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`, `Async` (a queue in front of other appenders), `SMTP` (a mail for errors); a pattern layout (`%d %-5p %c
 [%X{request}] %m%n`) or `JsonLayout` (one JSON line per event, with the context); a level per logger. An example:
 
     property.dove = /var/log/psp
@@ -443,6 +443,36 @@ the highest being the newest; folders that are missing are created and can carry
 pattern: the other files of the folder are not touched. If a file cannot be put aside the lines stay
 where they were. A pattern ending in `.gz` or `.zip` is refused: there is no compression.
 
+**A mail for errors**: an `SMTP` appender sends a mail when a line at level `error` or above arrives,
+with the server's mail (`--mail`, `--mail-from`: without them the server does not start, and says so).
+
+    appender.posta.type = SMTP
+    appender.posta.to = guardia@example.com, capo@example.com
+    appender.posta.subject = [negozio] %p %c: %m
+    appender.posta.layout.pattern = %d %-5p %c [%X{request}] %m%n
+    appender.posta.burstSummarizingSeconds = 300
+    appender.codaposta.type = Async
+    appender.codaposta.appenderRef.a.ref = posta
+
+    rootLogger = info, server, codaposta
+
+- `subject` is a pattern like the one of the lines: in the mailbox two different errors are two
+  different lines, and the same error is one conversation (one line, at most 150 bytes).
+- In the text, before the line of the error, the last `bufferSize` lines (20) that arrived under that
+  level: what happened just before. `triggerLevel` changes the level that sends the mail.
+- `burstSummarizingSeconds`: an error equal to one already sent within those seconds is not sent again,
+  it is counted; when the time is over (the server looks every second) a single mail says how many
+  more there were (`[41 more] …`) with the last one. "Equal": same logger, level and exception class,
+  and same message with its numbers masked ("order 41 failed" and "order 42 failed" are the same
+  error).
+- `maxPerHour` (30; 0 for none) is a ceiling in any case; the next mail says how many did not leave.
+- Sending takes time: the appender goes **behind an `Async`**, as above, otherwise the request that
+  causes the error waits for the relay. A mail that does not leave is only counted (it does not write
+  to the logs: it would end up calling itself).
+- The recipients must be addresses (checked at start-up). The fixed texts of the summary are in
+  English (the library composes them). Host, port and sender are the server's: keys such as
+  `smtpHost` in the file are refused.
+
 **Without waiting for the disk**: an `Async` appender stands in front of others, with a queue and a
 thread of its own (log4j's `AsyncAppender`); whoever serves the request puts the line in the queue and
 goes on.
@@ -461,9 +491,10 @@ goes on.
 - On an orderly stop (`SIGTERM`), when the file is read again and at every exit with an error after
   the logs are set up, the whole queue is written (`PspLogShutdown`). **A program that is killed
   (`kill -9`, a crash) loses what was in the queue**: at most `bufferSize` lines per appender.
-- Measured on this machine (fast disk, 80 000 requests a second, JSON into a rolling file): no gain
-  and no loss worth mentioning (79 000 against 79-82 000 without the queue). It is for where a write
-  can stop for milliseconds (network disk, busy disk): a case that was not measured.
+- Measured on this machine (fast disk, 80 000 requests a second, JSON into a rolling file): no gain,
+  the queue rather costs between 0 and 5% (two series: 79 000 against 79-82 000 without the queue,
+  then 74-75 000 against 77-78 000). It is for where a write can stop for milliseconds (network disk,
+  busy disk): a case that was not measured.
 
 `psp.access` without an entry of its own inherits from the root: requests end up with everything else. The
 file is read again when it changes (it is looked at every `PspLogReloadSeconds`, 5 seconds), without a

@@ -151,6 +151,12 @@ appender.dietro.layout.pattern = %m%n
 appender.coda.type = Async
 appender.coda.appenderRef.a.ref = dietro
 appender.coda.bufferSize = 8
+appender.posta.type = SMTP
+appender.posta.to = guardia@example.com
+appender.posta.subject = [prova] %p %c
+appender.posta.burstSummarizingSeconds = 3
+appender.codaposta.type = Async
+appender.codaposta.appenderRef.a.ref = posta
 rootLogger = warn, server
 logger.richieste.name = psp.access
 logger.richieste.level = info
@@ -158,15 +164,21 @@ logger.richieste.additivity = false
 logger.richieste.appenderRef.a.ref = richieste
 logger.richieste.appenderRef.b.ref = giri
 logger.richieste.appenderRef.c.ref = coda
+logger.pagine.name = psp.page
+logger.pagine.appenderRef.a.ref = codaposta
 FINE
+mkdir -p "$DATI/registri/posta"
 mkdir -p "$DATI/registri/archivio"; echo "non è un registro" > "$DATI/registri/archivio/giri.appunti.log"
-"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" > "$DATI/registri/uscita.txt" 2>&1 &
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" --mail="dir:$DATI/registri/posta" --mail-from=sito@example.com > "$DATI/registri/uscita.txt" 2>&1 &
 SERVER=$!
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done
 ok "ogni risposta porta X-Request-Id: quello di chi chiede se è innocuo, altrimenti uno nuovo" 'curl -s -o /dev/null -D - "$U/index.psp" | grep -q -i -E "^x-request-id: [0-9a-f]{8}-[0-9a-f]{8}" && curl -s -o /dev/null -D - -H "X-Request-Id: giro-7" "$U/index.psp" | grep -q -i "^x-request-id: giro-7" && ! curl -s -o /dev/null -D - -H "X-Request-Id: due parole" "$U/index.psp" | grep -q -i "^x-request-id: due parole"'
 curl -s -o /dev/null -H "X-Request-Id: giro-8" "$U/rotta.psp"
 ok "--log-config: le richieste in JSON, una riga ciascuna, coi dati e l identificativo" 'grep -q "\"logger\":\"psp.access\".*\"context\":{\"request\":\"giro-7\",\"address\":\"127.0.0.1\",\"method\":\"GET\",\"status\":\"200\",\"millis\":\"[0-9]*\",\"path\":\"/index.psp\"}}$" "$DATI/registri/richieste.json" && grep -q "\"request\":\"giro-8\".*\"status\":\"500\"" "$DATI/registri/richieste.json"'
 ok "--log-config: l errore di una pagina su psp.page, con la richiesta a cui è toccato; sotto il livello nulla" 'grep -q "^ERROR psp.page \[giro-8\] rotta.psp(1,[0-9]*): errore di esecuzione" "$DATI/registri/server.log" && ! grep -q "INFO" "$DATI/registri/server.log" && ! grep -q rotta "$DATI/registri/uscita.txt"'
+for giro in 1 2 3; do curl -s -o /dev/null "$U/rotta.psp"; done
+for tentativo in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do grep -l -q "^Subject: \[[0-9] more\] \[prova\] ERROR psp.page" "$DATI/registri/posta"/*.eml 2>/dev/null && break; sleep 0.5; done
+ok "appender SMTP: l errore di una pagina arriva per posta con l oggetto dal modello; quelli uguali subito dopo sono contati in un riassunto" 'grep -l -q "^Subject: \[prova\] ERROR psp.page" "$DATI/registri/posta"/*.eml && grep -h "^To: " "$DATI/registri/posta"/*.eml | sort -u | grep -q "^To: <guardia@example.com>" && grep -h -q "^Subject: \[[0-9] more\] \[prova\] ERROR psp.page" "$DATI/registri/posta"/*.eml && [ "$(ls "$DATI/registri/posta" | wc -l)" -le 3 ]'
 for giro in 1 2 3 4 5 6 7 8; do curl -s -o /dev/null "$U/index.psp"; done
 ok "filePattern: i file messi da parte vanno nella cartella detta, col giorno e il numero; se ne tengono due, e un file estraneo resta" '[ "$(ls "$DATI/registri/archivio" | grep -c -E "^giri\.[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\.log$")" = 2 ] && grep -q "non è un registro" "$DATI/registri/archivio/giri.appunti.log" && [ -s "$DATI/registri/giri.log" ] && ! ls "$DATI/registri" | grep -q "^giri\.log\."'
 sed -i 's/^rootLogger = warn, server$/rootLogger = info, server/' "$DATI/registri/log.properties"
@@ -187,6 +199,9 @@ ok "appender Async: le richieste passate dalla coda sono tante quante quelle scr
 ok "un file dei registri sbagliato ferma l avvio: file, riga e motivo (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: .*log.properties, riga 1: not a level: tanto$" "$DATI/registri/rifiuto.txt"'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" --log="$DATI/registri/altro.txt" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
 ok "--log-config non sta insieme a --log; --log-level vuole un livello" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config non sta insieme a --log" "$DATI/registri/rifiuto.txt" && ! "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=tanto > "$DATI/registri/rifiuto.txt" 2>&1 && grep -q "^pspd: --log-level: atteso trace, debug" "$DATI/registri/rifiuto.txt"'
+printf 'appender.posta.type = SMTP\nappender.posta.to = guardia@example.com\nrootLogger = warn, posta\n' > "$DATI/registri/posta.properties"
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/posta.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
+ok "un appender SMTP senza la posta del server ferma l avvio (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender SMTP posta vuole la posta del server: mancano --mail e --mail-from$" "$DATI/registri/rifiuto.txt"'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=error > "$DATI/registri/uscita.txt" 2>&1 &
 SERVER=$!
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done

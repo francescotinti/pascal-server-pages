@@ -5,8 +5,8 @@ unit Log.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psphttp, pspserver, psplog, pspbean,
-  logkit.event, logkit.layout, logkit.appender, logkit.logger, logkit.config;
+  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psphttp, pspserver, psplog, pspbean, pspmail,
+  logkit.event, logkit.layout, logkit.appender, logkit.logger, logkit.mail, logkit.config;
 
 type
   TLogTests = class(TTestCase)
@@ -28,6 +28,7 @@ type
     procedure SetupProblems;
     procedure TheFileIsReadAgain;
     procedure AQueueInFrontOfAFile;
+    procedure AMailForAnError;
     procedure PageLoggerNames;
     procedure ThePageWritesInTheLogs;
     procedure ThePageCannotFillTheDisk;
@@ -358,6 +359,62 @@ begin
   GetLogger(PspLogServer).Warn('dopo');
   Rows := SplitChar(ReadFile(FFolder + '/coda.log'), 10);
   AssertEquals('WARN psp.server dopo', Rows[500]);
+end;
+
+{ Un appender SMTP: un errore diventa una posta per ogni destinatario, spedita con la posta
+  del server; senza posta configurata lo si dice all'avvio. }
+procedure TLogTests.AMailForAnError;
+var
+  Mailer: TPspMailer;
+  Entries: TList<TDirEntry>;
+  Message: string;
+  Index, ToFirst, ToSecond: Int;
+begin
+  ForceDirectories(FFolder + '/posta');
+  WriteText('log.properties',
+    'appender.posta.type = SMTP' + #10
+    + 'appender.posta.to = guardia@example.com, capo@example.com' + #10
+    + 'appender.posta.subject = [prova] %p %c: %m' + #10
+    + 'appender.posta.layout.pattern = %p %c %m%n' + #10
+    + 'appender.coda.type = Async' + #10
+    + 'appender.coda.appenderRef.a.ref = posta' + #10
+    + 'rootLogger = info, coda' + #10);
+  PspLogUseMailer(nil);
+  PspLogSetup('', FFolder + '/log.properties', '', False);
+  AssertEquals('--log-config: l''appender SMTP posta vuole la posta del server: mancano --mail e --mail-from', PspLogMailProblem());
+  Mailer := TPspMailer.Create();
+  Mailer.SetTarget('dir:' + FFolder + '/posta');
+  PspLogUseMailer(Mailer);
+  { manca ancora chi la manda }
+  AssertTrue(PspLogMailProblem() <> '');
+  Mailer.From := 'sito@example.com';
+  AssertEquals('', PspLogMailProblem());
+  GetLogger(PspLogServer).Info('tutto bene');
+  GetLogger(PspLogServer).Error('il forno non parte');
+  PspLogShutdown();
+  Entries := ListDirectory(FFolder + '/posta');
+  AssertEquals(2, Entries.Count);
+  ToFirst := 0;
+  ToSecond := 0;
+  for Index := 0 to Entries.Count - 1 do
+  begin
+    Message := ReadFile(FFolder + '/posta/' + Entries[Index].Name);
+    AssertTrue(Pos('Subject: [prova] ERROR psp.server: il forno non parte', Message) > 0);
+    AssertTrue(Pos('From: <sito@example.com>', Message) >= 0);
+    if Pos('To: <guardia@example.com>', Message) > 0 then
+      ToFirst := ToFirst + 1;
+    if Pos('To: <capo@example.com>', Message) > 0 then
+      ToSecond := ToSecond + 1;
+  end;
+  AssertEquals(1, ToFirst);
+  AssertEquals(1, ToSecond);
+  AssertEquals(1, Int(LogMailAppenders(LogRepository())[0].Written));
+  { un destinatario che non è un indirizzo }
+  WriteText('log.properties',
+    'appender.posta.type = SMTP' + #10 + 'appender.posta.to = guardia' + #10 + 'rootLogger = info, posta' + #10);
+  PspLogSetup('', FFolder + '/log.properties', '', False);
+  AssertEquals('--log-config: l''appender SMTP posta ha un destinatario che non è un indirizzo: guardia', PspLogMailProblem());
+  PspLogUseMailer(nil);
 end;
 
 procedure TLogTests.PageLoggerNames;

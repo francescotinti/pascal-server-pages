@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb e logkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (253 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (254 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -157,7 +157,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--migrations=NOME=CARTELLA` | le migrazioni della base `NOME` (una di `--db`): i file SQL numerati della cartella che la base non ha ancora si applicano all'avvio. Ripetibile, una per base; la cartella sta fuori dalla radice. Vedi «Migrazioni» |
 | `--no-migrate` | non applica le migrazioni all'avvio |
 | `--migrate-status` | scrive a che punto è ogni base e esce senza avviare il server né toccare le basi: esito 0 se è tutto applicato, 1 se manca qualcosa |
-| `--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` |
+| `--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` e degli appender `SMTP` dei registri |
 | `--public-url=https://HOST[:PORTA]` | ciò che restituisce `Server.PublicUrl`; un valore non valido ferma l'avvio. Il motore non ricava mai l'indirizzo del sito dalla richiesta |
 | `--trust-proxy` | si fida di `X-Forwarded-For` (indirizzo del visitatore) e di `X-Forwarded-Proto` (cookie `Secure` quando il proxy dichiara `https`): solo dietro un proxy che scrive lui quelle intestazioni |
 | `--log=FILE` | registro: una riga per richiesta (ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore), aggiunta in fondo; i caratteri di controllo sono tolti; SIGHUP riapre il file |
@@ -405,7 +405,7 @@ non sull'uscita. Gli errori delle opzioni, quelli che fermano l'avvio e l'uscita
 sull'uscita del programma: sono per chi lo avvia.
 
 **Con `--log-config=FILE`** decide il file, nel formato `.properties` di log4j2: appender `Console`, `File`,
-`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`, `Async` (una coda davanti ad altri appender); layout a modello (`%d %-5p %c
+`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`, `Async` (una coda davanti ad altri appender), `SMTP` (una posta per gli errori); layout a modello (`%d %-5p %c
 [%X{request}] %m%n`) o `JsonLayout` (una riga JSON per evento, col contesto); un livello per logger. Un esempio:
 
     property.dove = /var/log/psp
@@ -438,6 +438,35 @@ il più alto è il più recente; le cartelle che mancano vengono create e posson
 modello: gli altri file della cartella non si toccano. Se un file non si riesce a mettere da parte le
 righe restano dov'erano. Un modello che finisce in `.gz` o `.zip` è rifiutato: la compressione non c'è.
 
+**Una posta per gli errori**: un appender `SMTP` manda una posta quando arriva una riga dal livello
+`error` in su, con la posta del server (`--mail`, `--mail-from`: senza, il server non parte e lo dice).
+
+    appender.posta.type = SMTP
+    appender.posta.to = guardia@example.com, capo@example.com
+    appender.posta.subject = [negozio] %p %c: %m
+    appender.posta.layout.pattern = %d %-5p %c [%X{request}] %m%n
+    appender.posta.burstSummarizingSeconds = 300
+    appender.codaposta.type = Async
+    appender.codaposta.appenderRef.a.ref = posta
+
+    rootLogger = info, server, codaposta
+
+- `subject` è un modello come quello delle righe: nella casella due errori diversi sono due righe
+  diverse, e lo stesso errore una conversazione sola (una riga, al più 150 byte).
+- Nel testo, prima della riga dell'errore, le ultime `bufferSize` righe (20) arrivate sotto quel livello:
+  che cosa è successo subito prima. `triggerLevel` cambia il livello che fa partire la posta.
+- `burstSummarizingSeconds`: un errore uguale a uno già spedito in quei secondi non riparte, si conta; a
+  tempo scaduto (il server guarda ogni secondo) una posta sola dice quanti altri ce ne sono stati
+  (`[41 more] …`) con l'ultimo. «Uguale»: stesso logger, livello e classe dell'eccezione, e stesso
+  messaggio coi numeri mascherati («ordine 41 fallito» e «ordine 42 fallito» sono lo stesso errore).
+- `maxPerHour` (30; 0 per nessuno) è un tetto comunque; la posta dopo dice quante non sono partite.
+- Spedire richiede tempo: l'appender va **dietro un `Async`**, come qui sopra, altrimenti la richiesta
+  che causa l'errore aspetta il relay. Una posta che non parte si conta e basta (non scrive nei
+  registri: finirebbe per chiamare sé stessa).
+- I destinatari devono essere indirizzi (controllati all'avvio). I testi fissi del riassunto sono in
+  inglese (li compone la libreria). Host, porta e mittente sono quelli del server: chiavi come
+  `smtpHost` nel file sono rifiutate.
+
 **Senza aspettare il disco**: un appender `Async` sta davanti ad altri, con una coda e un thread suo
 (l'`AsyncAppender` di log4j); chi serve la richiesta mette la riga in coda e prosegue.
 
@@ -456,8 +485,9 @@ righe restano dov'erano. Un modello che finisce in `.gz` o `.zip` è rifiutato: 
   dei registri la coda viene scritta tutta (`PspLogShutdown`). **Un programma ucciso (`kill -9`, un
   crollo) perde ciò che era in coda**: al più `bufferSize` righe per appender.
 - Misurato su questa macchina (disco veloce, 80 000 richieste al secondo, JSON in un file che ruota):
-  nessun guadagno e nessuna perdita apprezzabile (79 000 contro 79-82 000 senza coda). Serve dove una
-  scrittura può fermarsi per millisecondi (disco di rete, disco carico): caso non misurato.
+  nessun guadagno, anzi la coda costa fra lo 0 e il 5% (due serie: 79 000 contro 79-82 000 senza coda,
+  poi 74-75 000 contro 77-78 000). Serve dove una scrittura può fermarsi per millisecondi (disco di
+  rete, disco carico): caso non misurato.
 
 `psp.access` senza una voce sua eredita dalla radice: le richieste finiscono con tutto il resto. Il file è
 riletto quando cambia (lo si guarda ogni `PspLogReloadSeconds`, 5 secondi), senza riavviare; se quello nuovo è

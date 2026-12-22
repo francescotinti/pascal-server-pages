@@ -2,6 +2,29 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: una posta per gli errori (H3)
+
+- In `logkit` (`c02bf6d`, 44 test): `TMailAppender`, tipo `SMTP` nel file. Le tre idee di openutils-log4j
+  in una classe: l'oggetto composto da un modello (`DynamicSubjectSMTPAppender`), le righe di prima nel
+  testo (`AlternateSMTPAppender`), gli errori uguali contati e riassunti a tempo scaduto
+  (`ExtendedSmtpAppender`, da cui anche l'idea di mascherare i numeri per decidere che cosa è «uguale»).
+  In più un tetto all'ora.
+- La libreria non parla SMTP: resta senza dipendenze, e chi spedisce è un oggetto del programma
+  (`TLogMailSender`, `LogMailUse`). Nel motore è la posta del server. Non ha un thread suo: il tempo dei
+  riassunti lo guarda quando arriva un altro evento, al secondo (`LogMailTick`, dalla fibra dei
+  registri) e alla chiusura; per non far aspettare la richiesta va dietro un `Async`.
+- Un errore mio trovato dal test: l'azzeramento di chi spedisce era finito, per una sostituzione nel
+  punto sbagliato, dentro la funzione che riferisce le righe scartate (ogni cinque secondi la posta dei
+  registri sarebbe sparita). Il test dell'avvio senza posta l'ha mostrato subito.
+- Rifatta la misura della coda a fine tappa (stesso script, tre giri): senza registri 79-82 000 al
+  secondo, JSON diretto 77-78 000, dietro la coda 74-75 000, con lo scarto 73-76 000 (nessuna riga
+  scartata questa volta). Tutta la macchina era un po' più lenta che un'ora prima, ma la coda resta
+  sotto: costa fra lo 0 e il 5%, e la frase «non cambia» scritta in H2 è corretta nei documenti e nel
+  README della libreria (`5faa3de`, solo testo).
+- 1 test nel motore (254), 2 verifiche dal vivo (122): l'errore di una pagina arriva nella cartella
+  della posta con l'oggetto dal modello e quelli uguali diventano un riassunto; un appender SMTP senza
+  `--mail` ferma l'avvio.
+
 ## 2026-12-22 — Registri: l'appender asincrono (H2)
 
 - In `logkit` (`08abd83`, 38 test): `TAsyncAppender`, tipo `Async` nel file. Chi scrive mette l'evento in
