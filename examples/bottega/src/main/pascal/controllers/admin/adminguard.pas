@@ -97,10 +97,10 @@ begin
       Exit(True);
     end;
     Chi.Svuota();
-    { accesso, codice, attivazione obbligata e recupero della parola sono per chi non è entrato
+    { accesso, codice, attivazione obbligata, ingresso da un fornitore esterno e recupero della parola sono per chi non è entrato
       (codice e attivazione servono solo a chi ha appena dato la parola giusta: lo guardano loro) }
     Result := (Percorso = '/admin/entra') or (Percorso = '/admin/codice') or (Percorso = '/admin/attiva')
-      or (Percorso = '/admin/recupera') or (Copy(Percorso, 0, 17) = '/admin/reimposta/');
+      or (Percorso = '/admin/fornitore') or (Percorso = '/admin/ritorno') or (Percorso = '/admin/recupera') or (Copy(Percorso, 0, 17) = '/admin/reimposta/');
     if not Result then
     begin
       { dopo l'ingresso torna dove voleva andare (TAdminEntraController) }

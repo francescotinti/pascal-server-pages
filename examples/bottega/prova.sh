@@ -15,7 +15,8 @@ mkdir -p "$DIR/posta" "$DIR/caricati"
 # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
 BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --quiet --dev &
 SERVER=$!
-trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
+FORNITORE=""   # il fornitore OpenID finto, quando c'è: va fermato anche lui
+trap 'kill -TERM $SERVER $FORNITORE 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
 
 ERRORI=0
@@ -384,6 +385,43 @@ rm -f "$J2"; TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'nam
 ok "profilo: cambiando la parola si resta dentro, gli altri browser escono" '[ "$(come "$J2" entra prova parola-recuperata-1)" = "302 $U/admin/ordini" ] && [ "$(invia admin/profilo attuale=parola-recuperata-1 nuova=parola-dal-profilo ripeti=parola-dal-profilo)" = "302 $U/admin/profilo" ] && [ "$(stato admin/profilo)" = 200 ] && [ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
 ok "recupero: per indirizzo di posta; un collegamento scaduto non vale" '[ "$(invia admin/recupera chi=prova@example.com)" = "302 $U/admin/entra" ] && [ "$(lettere)" = "$((PRIMA + 2))" ] && SECONDO="$(lettera | grep -o "admin/reimposta/[0-9a-f]*")" && [ "$(stato "$SECONDO")" = 200 ] && scadi && [ "$(stato "$SECONDO")" = 404 ]'
 ok "recupero: troppe richieste: 429" '[ "$(invia admin/recupera chi=prova)" = "302 $U/admin/entra" ] && [ "$(invia admin/recupera chi=prova | cut -d" " -f1)" = 429 ] && grep -q "Troppe richieste" "$DIR/risposta"'
+
+# --- entrare con un fornitore esterno (OpenID Connect): il fornitore è finto (tools/fornitore_finto.py), il
+# giro è quello vero: dal sito al fornitore, dal fornitore al sito col codice, il sito lo cambia col token
+# d'identità e lo controlla. Chi arriva deve essere già un utente: lo si trova dall'indirizzo di posta.
+ok "fornitore esterno: senza configurazione il pulsante non c è e i due indirizzi nemmeno" '! pagina admin/entra | grep -q "admin/fornitore" && [ "$(stato admin/fornitore)" = 404 ] && [ "$(stato "admin/ritorno?code=x&state=y")" = 404 ]'
+ok "avvio: un fornitore senza identificativo e segreto, o non in HTTPS, è rifiutato con una riga sola" '[ "$(rifiuto BOTTEGA_OIDC_ISSUER=https://fornitore.example)" = 2 ] && [ "$(cat "$DIR/rifiuto.txt")" = "bottega: BOTTEGA_OIDC_ISSUER: servono anche BOTTEGA_OIDC_CLIENT e BOTTEGA_OIDC_SECRET" ] && [ "$(rifiuto BOTTEGA_OIDC_ISSUER=http://127.0.0.1.altrove.example BOTTEGA_OIDC_CLIENT=uno BOTTEGA_OIDC_SECRET=due)" = 2 ] && grep -q "un indirizzo https://" "$DIR/rifiuto.txt"'
+F="http://127.0.0.1:$((PORTA + 2))"
+python3 "$HERE/../../tools/fornitore_finto.py" "$((PORTA + 2))" --client bottega-di-prova --segreto segreto-della-prova > "$DIR/fornitore.txt" 2>&1 &
+FORNITORE=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$F/.well-known/openid-configuration" && break; sleep 0.5; done
+riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-dopo-il-reset PUBBLICO="$U" BOTTEGA_OIDC_ISSUER="$F" BOTTEGA_OIDC_CLIENT=bottega-di-prova BOTTEGA_OIDC_SECRET=segreto-della-prova BOTTEGA_OIDC_NAME="Fornitore di prova"
+# parti: dal sito al fornitore (stampa l'indirizzo a cui il sito manda il browser)
+parti() { curl -s -o /dev/null -w '%{redirect_url}' -b "$J" -c "$J" "$U/admin/fornitore"; }
+# torna INDIRIZZO: dove il fornitore rimanda il browser che gli arriva con quell'indirizzo
+torna() { curl -s -o /dev/null -w '%{redirect_url}' "$1"; }
+# dal_fornitore POSTA [ALTRO]: il giro intero come quell'utente del fornitore; stampa l'esito del ritorno al sito
+dal_fornitore() { torna "$(parti)&come=$1${2:+&$2}" > "$DIR/ritorno"; curl -s -o "$DIR/risposta" -w '%{http_code} %{redirect_url}' -b "$J" -c "$J" "$(cat "$DIR/ritorno")"; }
+quanti_utenti() { python3 -c 'import sqlite3, sys
+print(sqlite3.connect(sys.argv[1]).execute("select count(*) from utenti").fetchone()[0])' "$DIR/base.sqlite"; }
+ok "fornitore esterno: configurato, il pulsante c è, col suo nome" 'pagina admin/entra | grep -q "id=\"entra-fornitore\" href=\"admin/fornitore\">Entra con Fornitore di prova</a>"'
+P="$(parti)"
+ok "fornitore esterno: la partenza manda dal fornitore, col ritorno a questo sito e la prova PKCE" 'case "$P" in "$F/authorize?"*) true;; *) false;; esac && echo "$P" | grep -q "client_id=bottega-di-prova" && echo "$P" | grep -q "redirect_uri=http%3A%2F%2F127.0.0.1%3A$PORTA%2Fadmin%2Fritorno" && echo "$P" | grep -q "code_challenge_method=S256" && echo "$P" | grep -q "response_type=code"'
+ok "fornitore esterno: un utente della bottega entra, e arriva alla pagina del suo ruolo" '[ "$(dal_fornitore magazzino@example.com)" = "302 $U/admin/ordini" ] && [ "$(stato admin/ordini)" = 200 ] && pagina admin/profilo | grep -q "magazzino"'
+nuovotoken admin/profilo; invia admin/esci > /dev/null
+ok "fornitore esterno: lo stesso ritorno una seconda volta non vale" '[ "$(curl -s -o "$DIR/risposta" -w "%{http_code}" -b "$J" -c "$J" "$(cat "$DIR/ritorno")")" = 401 ] && grep -q "ingresso con Fornitore di prova non è riuscito" "$DIR/risposta" && [ "$(vai admin/ordini)" = "302 $U/admin/entra" ]'
+PRIMA="$(quanti_utenti)"
+ok "fornitore esterno: chi non è un utente della bottega non entra, e non nasce" '[ "$(dal_fornitore sconosciuta@example.com)" = "401 " ] && [ "$(vai admin/ordini)" = "302 $U/admin/entra" ] && [ "$(quanti_utenti)" = "$PRIMA" ]'
+ok "fornitore esterno: un indirizzo che il fornitore non ha verificato non basta" '[ "$(dal_fornitore magazzino@example.com verificato=no)" = "401 " ] && [ "$(vai admin/ordini)" = "302 $U/admin/entra" ]'
+ok "fornitore esterno: chi dice di no al fornitore torna alla pagina d accesso, fuori" '[ "$(dal_fornitore magazzino@example.com rifiuta=1)" = "401 " ] && grep -q "error=access_denied" "$DIR/ritorno" && grep -q "non è riuscito" "$DIR/risposta"'
+ok "fornitore esterno: il ritorno vale solo nel browser da cui si è partiti" 'torna "$(parti)&come=magazzino@example.com" > "$DIR/ritorno"; rm -f "$J2"; [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" "$(cat "$DIR/ritorno")")" = 401 ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" "$(cat "$DIR/ritorno")")" = 302 ]'
+nuovotoken admin/profilo; invia admin/esci > /dev/null
+ok "fornitore esterno: a un amministratore si chiede comunque il secondo fattore, e fino al codice non è dentro" '[ "$(dal_fornitore prova@example.com)" = "302 $U/admin/codice" ] && [ "$(vai admin/ordini)" = "302 $U/admin/entra" ] && [ "$(dal_fornitore prova@example.com)" = "302 $U/admin/codice" ] && nuovotoken admin/codice && [ "$(invia admin/codice codice="$(codice prova)")" = "302 $U/admin/ordini" ] && [ "$(stato admin/utenti)" = 200 ]'
+ok "registro: ingressi e rifiuti da fuori, col motivo (che a chi entrava non si è detto)" 'R="$(pagina "admin/registro?gruppo=accesso")"; echo "$R" | grep -q "da $F" && echo "$R" | grep -q "sconosciuta@example.com" && echo "$R" | grep -q "dal fornitore: nessun utente del sito" && echo "$R" | grep -q "dal fornitore: il fornitore non ha dato un codice" && ! grep -q "nessun utente del sito" "$DIR/risposta"'
+kill $FORNITORE 2>/dev/null; wait $FORNITORE 2>/dev/null; FORNITORE=""
+# il fornitore è spento: un programma appena partito (che non ne ha ancora letto il documento) non può mandare da lui
+riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-dopo-il-reset PUBBLICO="$U" BOTTEGA_OIDC_ISSUER="$F" BOTTEGA_OIDC_CLIENT=bottega-di-prova BOTTEGA_OIDC_SECRET=segreto-della-prova BOTTEGA_OIDC_NAME="Fornitore di prova"
+ok "fornitore esterno: se non risponde la pagina d accesso lo dice (502), e con nome e parola si entra lo stesso" '[ "$(curl -s -o "$DIR/risposta" -w "%{http_code}" -b "$J" -c "$J" "$U/admin/fornitore")" = 502 ] && grep -q "Fornitore di prova non risponde" "$DIR/risposta" && grep -q "name=\"parola\"" "$DIR/risposta" && nuovotoken admin/entra && [ "$(entra prova parola-dal-profilo)" = "302 $U/admin/ordini" ]'
 
 fi
 

@@ -7,13 +7,15 @@
 program bottega;
 
 uses
-  SysUtils, pspdmain, pspmigrate, pspauth, adminconfig, bottegabeans;
+  SysUtils, pspdmain, pspmigrate, pspauth, adminconfig, fornitoreconfig, bottegabeans;
 
 begin
   { un ambiente sbagliato (parola corta, ripristino senza nome) ferma l'avvio con una riga sola,
     come un'opzione sbagliata }
   try
     LoadAdminFromEnvironment();
+    { «entra con un fornitore esterno», se l'ambiente lo configura }
+    LoadProviderFromEnvironment();
   except
     on E: Exception do
     begin

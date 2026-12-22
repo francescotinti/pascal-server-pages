@@ -964,6 +964,18 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   per posta non lo salta (dopo, si entra dalla pagina d'accesso). Nel registro: `accesso.fattore-attivato`,
   `accesso.fattore-tolto`, `accesso.codici-riserva`. Le tabelle nascono dal passo compilato 13
   (`TPspTotpTableStep`). Negli script di prova il codice lo calcola `tools/codice.py`, dal segreto nella base.
+- **Entrare con un fornitore esterno** (OpenID Connect; «Chi è entrato», qui sopra): c'è solo se l'ambiente lo
+  configura (`fornitoreconfig.pas`): `BOTTEGA_OIDC_ISSUER` (l'indirizzo del fornitore, in HTTPS),
+  `BOTTEGA_OIDC_CLIENT`, `BOTTEGA_OIDC_SECRET`, `BOTTEGA_OIDC_NAME` (il nome sul pulsante), e se il sito ha
+  `--public-url`: l'indirizzo di ritorno da registrare presso il fornitore è quello più `/admin/ritorno`.
+  Allora la pagina d'accesso ha «Entra con…»: `/admin/fornitore` manda dal fornitore, `/admin/ritorno`
+  riceve la risposta. **Chi arriva deve essere già un utente**: `TAccesso.FindExternal` lo cerca
+  dall'indirizzo di posta (quello del profilo, unico), e solo se il fornitore dice di averlo verificato;
+  nessuno nasce al primo ingresso. Il secondo fattore vale lo stesso: a un amministratore il codice si
+  chiede comunque. A chi non entra la pagina dice una cosa sola; il motivo è nel registro
+  (`accesso.fallito`, «dal fornitore: …»). Senza configurazione il pulsante non c'è e i due indirizzi danno
+  404; un fornitore che non risponde dà 502 sulla pagina d'accesso, e con nome e parola si entra comunque.
+  In `prova.sh` il fornitore è `tools/fornitore_finto.py`.
 - **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti, categorie e foto,
   `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente

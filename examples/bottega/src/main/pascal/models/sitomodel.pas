@@ -11,7 +11,7 @@ type
   TSito = class(TPspBean)
   private
     FCategorie: TList<TCategoria>;
-    FTitolo, FCanonico, FToken, FAvviso: string;
+    FTitolo, FCanonico, FToken, FAvviso, FFornitore: string;
     FCarrelloPezzi: Int;
     function GetCategorie: Int;
   public
@@ -26,6 +26,8 @@ type
     property Canonico: string read FCanonico write FCanonico;
     property Token: string read FToken write FToken;
     property Avviso: string read FAvviso write FAvviso;
+    { il nome del fornitore esterno con cui si può entrare (pagina d'accesso); '' se non c'è }
+    property Fornitore: string read FFornitore write FFornitore;
     property CarrelloPezzi: Int read FCarrelloPezzi write FCarrelloPezzi;
   end;
 

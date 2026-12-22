@@ -84,9 +84,14 @@ attivarlo; i token delle API senza secondo fattore):
     lui: identificativo e segreto li sceglie l'utente); il server senza `libssl.so.3`; il costo di una
     verifica RSA sotto carico. Da decidere: ES256; l'uscita presso il fornitore; un posto nel file del
     sito per dichiarare i fornitori (oggi si creano nel programma).
-  - C2 **da fare**: la bottega («Entra con…» nella pagina d'accesso, l'indirizzo di ritorno, l'utente
-    trovato per indirizzo di posta verificato, `prova.sh` col fornitore finto). Fornitore, identificativo
-    e segreto dall'ambiente (`BOTTEGA_OIDC_ISSUER`…): senza, il pulsante non c'è.
+  - C2 **fatta**: la bottega (`fornitoreconfig.pas`, `/admin/fornitore`, `/admin/ritorno`, «Entra con…»
+    nella pagina d'accesso; `doc/OGGETTI.md`, «Un'area riservata»). Si accende dall'ambiente
+    (`BOTTEGA_OIDC_ISSUER`, `BOTTEGA_OIDC_CLIENT`, `BOTTEGA_OIDC_SECRET`, `BOTTEGA_OIDC_NAME`) e vuole
+    `--public-url`: **`examples/bottega/avvia.sh` non è stato toccato** (è dell'utente), quindi sul
+    server del browser il pulsante non c'è finché non le imposta lui. Non provato: a mano in un browser;
+    un fornitore vero. Da decidere: legare l'utente alla coppia emittente e `sub` invece che al solo
+    indirizzo di posta (oggi chi cambia indirizzo nel profilo cambia anche con chi entra da fuori); un
+    utente senza parola d'ordine, che entra solo da fuori; più fornitori insieme.
 - Codici QR (`pspqr.pas`): solo il modo a byte. Se servirà: i modi numerico e alfanumerico (codici più
   piccoli per sole cifre o maiuscole), un'immagine PNG oltre all'SVG, i colori.
 

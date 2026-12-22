@@ -8,5 +8,7 @@
 <% if Modulo.Error('parola') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('parola')) %></span><% end; %></p>
   <p><button class="primario">Entra</button>
 <% if Server.MailEnabled and (Server.PublicUrl <> '') then begin %> <a href="admin/recupera">Parola dimenticata?</a><% end; %></p>
-</form>
+</form><% if Sito.Fornitore <> '' then begin %>
+<p class="stretto"><a class="bottone" id="entra-fornitore" href="admin/fornitore">Entra con <%= Html(Sito.Fornitore) %></a>
+<% if Modulo.Error('fornitore') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('fornitore')) %></span><% end; %></p><% end; %>
 <!--#include file="../parti/piede.inc"-->

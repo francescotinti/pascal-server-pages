@@ -968,6 +968,18 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
   `accesso.fattore-tolto`, `accesso.codici-riserva`. The tables come from compiled step 13
   (`TPspTotpTableStep`). In the test scripts the code is computed by `tools/codice.py`, from the secret in the
   database.
+- **Logging in with an external provider** (OpenID Connect; "Who is logged in", above): it is there only if the
+  environment configures it (`fornitoreconfig.pas`): `BOTTEGA_OIDC_ISSUER` (the provider's address, over
+  HTTPS), `BOTTEGA_OIDC_CLIENT`, `BOTTEGA_OIDC_SECRET`, `BOTTEGA_OIDC_NAME` (the name on the button), and if
+  the site has `--public-url`: the return address to register with the provider is that plus
+  `/admin/ritorno`. Then the login page has "Entra con…": `/admin/fornitore` sends to the provider,
+  `/admin/ritorno` receives the answer. **Whoever arrives must already be a user**: `TAccesso.FindExternal`
+  looks them up by e-mail address (the one in the profile, unique), and only if the provider says it has
+  verified it; nobody is created at first login. The second factor holds all the same: an administrator is
+  asked for the code anyway. Whoever does not get in is told one thing only; the reason is in the log
+  (`accesso.fallito`, "dal fornitore: …"). Without configuration the button is not there and the two
+  addresses give 404; a provider that does not answer gives 502 on the login page, and name and password
+  still work. In `prova.sh` the provider is `tools/fornitore_finto.py`.
 - **Roles**, a fixed list in `ModelBase` (`RuoloPuo`): `amministratore` everything, `catalogo` products, categories and photos,
   `ordini` the orders. A zone that is not named belongs to the administrator only.
 - **Guard**: `TAdminGuard`, bound to `/admin`: whoever has not logged in goes to `/admin/entra`. It reads the user

@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — OpenID Connect, tappa C2: la bottega
+
+- «Entra con…» nella pagina d'accesso, se l'ambiente configura il fornitore (`fornitoreconfig.pas`, come
+  il primo amministratore: mai nei sorgenti) e il sito ha un indirizzo pubblico. Due indirizzi:
+  `/admin/fornitore` (la partenza) e `/admin/ritorno`. Il cliente è uno per processo, creato alla prima
+  richiesta (l'indirizzo pubblico si conosce solo allora).
+- L'utente si trova dall'indirizzo di posta del profilo, che nella tabella è unico, e solo se verificato
+  dal fornitore. Nessuno nasce. Il secondo fattore non ha chiesto nulla: `LoginExternal` risponde come
+  `Login`, e il controller manda a `/admin/codice` o `/admin/attiva` come dopo la parola.
+- Il motivo di un rifiuto va nel registro (`TAccesso.Refused` legge `ExternalReason`), non in pagina.
+- `http://` verso il fornitore solo se è questa macchina: il confronto guarda dove finisce il nome
+  (`http://127.0.0.1.altrove.example` è rifiutato all'avvio, ed è fra le verifiche).
+- Verifiche: `prova.sh` della bottega da 226 a 239, col fornitore finto acceso dallo script sulla porta
+  dopo le due dei server (e fermato dallo script, anche se esce prima: la lezione della CI di C1): il
+  giro intero, il ritorno ripetuto, un altro browser, uno sconosciuto, un indirizzo non verificato, il
+  «no» detto al fornitore, l'amministratore col codice, il fornitore spento (502).
+  Non provato: a mano in un browser; un fornitore vero.
+
 ## 2026-12-22 — OpenID Connect, tappa C1: il cliente nel motore
 
 - Le due risposte dell'utente: chi entra da un fornitore deve esistere già fra gli utenti; il secondo

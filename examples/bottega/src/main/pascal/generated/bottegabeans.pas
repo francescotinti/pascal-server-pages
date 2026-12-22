@@ -1318,7 +1318,7 @@ type
 
 function TSito_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' categoria categorie titolo canonico token avviso carrellopezzi ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' categoria categorie titolo canonico token avviso fornitore carrellopezzi ') >= 0;
 end;
 
 function TSito_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -1384,6 +1384,17 @@ begin
         PspBeanNeedCount(Args, 0, 'TSito.Avviso');
         Result := PspText(Target.Avviso);
       end;
+    'fornitore':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TSito.Fornitore');
+        Target.Fornitore := PspBeanText(Args, 0, 'TSito.Fornitore');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TSito.Fornitore');
+        Result := PspText(Target.Fornitore);
+      end;
     'carrellopezzi':
       if IsAssignment then
       begin
@@ -1426,6 +1437,7 @@ begin
     + 'property Canonico: string read write;' + #10
     + 'property Token: string read write;' + #10
     + 'property Avviso: string read write;' + #10
+    + 'property Fornitore: string read write;' + #10
     + 'property CarrelloPezzi: Int read write;' + #10
     ;
 end;
@@ -4172,6 +4184,150 @@ begin
   Result := TAdminAttivaController;
 end;
 
+function TAdminFornitoreController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminFornitoreController.Create();
+end;
+
+procedure TAdminFornitoreController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminFornitoreController(Target).Accesso := TAccesso(Value);
+    1: TAdminFornitoreController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminFornitoreController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminFornitoreController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminFornitoreController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminFornitoreController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminFornitoreController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminFornitoreController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAdminFornitoreController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminFornitoreController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminFornitoreController';
+end;
+
+function TAdminFornitoreController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminFornitoreController_Wiring.Lineage: string;
+begin
+  Result := ' tadminfornitorecontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminFornitoreController_Wiring.Properties: string;
+begin
+  Result := 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAdminFornitoreController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAdminFornitoreController_Create;
+end;
+
+function TAdminFornitoreController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAdminFornitoreController_Assign;
+end;
+
+function TAdminFornitoreController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminFornitoreController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminFornitoreController;
+end;
+
+function TAdminRitornoController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminRitornoController.Create();
+end;
+
+procedure TAdminRitornoController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminRitornoController(Target).Accesso := TAccesso(Value);
+    1: TAdminRitornoController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminRitornoController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminRitornoController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminRitornoController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminRitornoController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminRitornoController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminRitornoController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAdminRitornoController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminRitornoController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminRitornoController';
+end;
+
+function TAdminRitornoController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminRitornoController_Wiring.Lineage: string;
+begin
+  Result := ' tadminritornocontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminRitornoController_Wiring.Properties: string;
+begin
+  Result := 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAdminRitornoController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAdminRitornoController_Create;
+end;
+
+function TAdminRitornoController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAdminRitornoController_Assign;
+end;
+
+function TAdminRitornoController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminRitornoController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminRitornoController;
+end;
+
 function TAdminEsciController_Create(Session: TPspDbSession): TObject;
 begin
   Result := TAdminEsciController.Create();
@@ -5019,6 +5175,8 @@ initialization
   PspBeans().ProvideWiring(TAdminEntraController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminCodiceController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminAttivaController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminFornitoreController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminRitornoController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminEsciController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminCategorieController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminController_Wiring.Create());

@@ -106,6 +106,9 @@
   <controller path="/admin/codice" class="TAdminCodiceController"/>
   <controller path="/admin/attiva" class="TAdminAttivaController"/>
   <controller path="/admin/esci" class="TAdminEsciController"/>
+  <!-- «entra con un fornitore esterno» (OpenID Connect): ci sono solo se l'ambiente lo configura (fornitoreconfig.pas) -->
+  <controller path="/admin/fornitore" class="TAdminFornitoreController"/>
+  <controller path="/admin/ritorno" class="TAdminRitornoController"/>
   <controller path="/admin/recupera" class="TAdminRecuperaController"/>
   <controller path="/admin/reimposta/{token}" class="TAdminReimpostaController"/>
   <action method="GET" path="/admin/ordini" class="TAdminOrdiniController" action="Elenco"/>

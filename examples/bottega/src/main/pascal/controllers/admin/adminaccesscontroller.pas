@@ -2,7 +2,9 @@
   Il secondo fattore: dopo la parola giusta chi l'ha attivo va a /admin/codice (il codice a
   tempo del telefono, o uno di riserva) e fino ad allora non è entrato; un amministratore che
   non l'ha va a /admin/attiva, e non può fare altro. /admin/attiva serve anche a chi è già
-  dentro e lo vuole (dal profilo). }
+  dentro e lo vuole (dal profilo).
+  Con un fornitore esterno configurato (fornitoreconfig): GET /admin/fornitore manda il browser
+  da lui, GET /admin/ritorno è dove lui lo rimanda; poi tutto prosegue come dopo la parola. }
 unit adminaccesscontroller;
 
 interface
@@ -44,6 +46,26 @@ type
     property Accesso: TAccesso read FAccesso write FAccesso;
   end;
 
+  { «Entra con…»: la partenza verso il fornitore esterno }
+  TAdminFornitoreController = class(TBottegaController)
+  private
+    FAccesso: TAccesso;
+  protected
+    procedure Get; override;
+  published
+    property Accesso: TAccesso read FAccesso write FAccesso;
+  end;
+
+  { e il ritorno: il fornitore rimanda qui il browser, con «code» e «state» (o con «error») }
+  TAdminRitornoController = class(TBottegaController)
+  private
+    FAccesso: TAccesso;
+  protected
+    procedure Get; override;
+  published
+    property Accesso: TAccesso read FAccesso write FAccesso;
+  end;
+
   TAdminEsciController = class(TBottegaController)
   private
     FAccesso: TAccesso;
@@ -56,7 +78,7 @@ type
 implementation
 
 uses
-  SysUtils, Generics.Collections, pspform, pspauth, adminguard, modelbase, utentemodel;
+  SysUtils, Generics.Collections, pspform, pspauth, pspoidc, adminguard, fornitoreconfig, modelbase, utentemodel;
 
 const
   NOME_DEL_SITO = 'La bottega';
@@ -81,7 +103,93 @@ begin
   if Chi.Id > 0 then
     Redirect(CasaDelRuolo(Chi.Ruolo))
   else
+  begin
+    Sito().Fornitore := ProviderOffered(PublicUrl());
     Mostra('Accesso', 'admin/entra');
+  end;
+end;
+
+{ Il motore prepara il giro (ExternalBegin: tre valori casuali, ricordati nella sessione per dieci
+  minuti) e dà l'indirizzo del fornitore. Se il fornitore non risponde, la pagina d'accesso lo dice. }
+procedure TAdminFornitoreController.Get;
+var
+  Fornitore: TPspOidcClient;
+  Chi: TUtente;
+  Dove: string;
+begin
+  Fornitore := ProviderClient(PublicUrl());
+  Chi := TUtente(Bean('Utente'));
+  if Fornitore = nil then
+    NonTrovata()
+  else if Chi.Id > 0 then
+    Redirect(CasaDelRuolo(Chi.Ruolo))
+  else
+  begin
+    Dove := '';
+    try
+      Dove := Accesso.ExternalBegin(Fornitore);
+    except
+      on Problem: Exception do
+        RegistraTentativo('', 'accesso.fornitore', Copy(Problem.Message, 0, 200));
+    end;
+    if Dove <> '' then
+      Redirect(Dove)
+    else
+    begin
+      TPspForm(Bean('Modulo')).Reject('fornitore', ProviderLabel() + ' non risponde: riprova fra poco, o entra con nome e parola d’ordine.');
+      Status(502, 'Bad Gateway');
+      Sito().Fornitore := ProviderLabel();
+      Mostra('Accesso', 'admin/entra');
+    end;
+  end;
+end;
+
+{ Il controllo è del motore (LoginExternal): il ritorno vale una volta e solo nella sessione da cui
+  si è partiti; il codice si cambia col token d'identità, che viene controllato; l'utente lo trova
+  TAccesso.FindExternal. Da lì è come dopo la parola: chi ha il secondo fattore dà il codice, un
+  amministratore che non l'ha lo attiva. A chi non entra si dice una cosa sola; il motivo è nel
+  registro (TAccesso.Refused). }
+procedure TAdminRitornoController.Get;
+var
+  Fornitore: TPspOidcClient;
+  Modulo: TPspForm;
+  Chi: TUtente;
+begin
+  Fornitore := ProviderClient(PublicUrl());
+  Chi := TUtente(Bean('Utente'));
+  if Fornitore = nil then
+  begin
+    NonTrovata();
+    Exit;
+  end;
+  if Chi.Id > 0 then
+  begin
+    Redirect(CasaDelRuolo(Chi.Ruolo));
+    Exit;
+  end;
+  Modulo := TPspForm(Bean('Modulo'));
+  Sito().Fornitore := ProviderLabel();
+  case Accesso.LoginExternal(Fornitore, QueryString('code'), QueryString('state')) of
+    plTooMany:
+      begin
+        Modulo.Reject('fornitore', 'Troppi tentativi: riprova fra ' + IntToStr((Accesso.RetryAfter() + 59) div 60) + ' minuti.');
+        Status(429, 'Too Many Requests');
+        Header('Retry-After', IntToStr(Accesso.RetryAfter()));
+        Mostra('Accesso', 'admin/entra');
+      end;
+    plRefused:
+      begin
+        Modulo.Reject('fornitore', 'L’ingresso con ' + ProviderLabel() + ' non è riuscito.');
+        Status(401, 'Unauthorized');
+        Mostra('Accesso', 'admin/entra');
+      end;
+    plEntered:
+      Redirect(DoveAndare(Accesso));
+    plSecondFactor:
+      Redirect('/admin/codice');
+    plEnroll:
+      Redirect('/admin/attiva');
+  end;
 end;
 
 { Il controllo è del motore (TAccesso.Login): al più 5 tentativi ogni 5 minuti per indirizzo e 10
@@ -94,6 +202,7 @@ var
 begin
   Modulo := TPspForm(Bean('Modulo'));
   Modulo.Bind(['nome']);
+  Sito().Fornitore := ProviderOffered(PublicUrl());
   case Accesso.Login(Modulo.Value('nome'), Form('parola')) of
     plTooMany:
       begin
