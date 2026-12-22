@@ -16,6 +16,10 @@
       <version>0.1.0-SNAPSHOT</version>
     </dependency>
     <dependency>
+      <name>authdb</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>
       <name>migrationsdb</name>
       <version>0.1.0-SNAPSHOT</version>
     </dependency>

@@ -98,7 +98,28 @@ fi
 (cd "$MIGRATIONSDB_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
   "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/migrationsdb-install.log" 2>&1) || {
   echo "ERRORE: migrationsdb non si installa (vedi $TOOLS/migrationsdb-install.log)" >&2; exit 1; }
+# authdb, la libreria dell'autenticazione (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID
+# Connect; un progetto a sé, sopra basedb): come le altre due, al commit fissato sotto $TOOLS/authdb, oppure
+# i sorgenti di AUTHDB_SRC. Va dopo basedb.
+if [ -z "${AUTHDB_SRC:-}" ]; then
+  AUTHDB_SRC=$TOOLS/authdb
+  if [ ! -d "$AUTHDB_SRC/.git" ]; then
+    git clone --quiet "$AUTHDB_REPO" "$AUTHDB_SRC"
+  fi
+  if [ "$(git -C "$AUTHDB_SRC" rev-parse HEAD)" != "$AUTHDB_COMMIT" ]; then
+    git -C "$AUTHDB_SRC" cat-file -e "$AUTHDB_COMMIT^{commit}" 2>/dev/null || git -C "$AUTHDB_SRC" fetch --quiet origin
+    git -C "$AUTHDB_SRC" -c advice.detachedHead=false checkout --quiet "$AUTHDB_COMMIT"
+  fi
+fi
+if [ ! -f "$AUTHDB_SRC/project.xml" ]; then
+  echo "ERRORE: in $AUTHDB_SRC non c'è la libreria authdb" >&2
+  exit 1
+fi
+(cd "$AUTHDB_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
+  "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/authdb-install.log" 2>&1) || {
+  echo "ERRORE: authdb non si installa (vedi $TOOLS/authdb-install.log)" >&2; exit 1; }
 echo "blaise:   $BLAISE_DIR/src/compiler/target/blaise"
 echo "pasbuild: $PASBUILD_DIR/pasbuild"
 echo "basedb:   $BASEDB_SRC"
 echo "migrationsdb: $MIGRATIONSDB_SRC"
+echo "authdb:   $AUTHDB_SRC"

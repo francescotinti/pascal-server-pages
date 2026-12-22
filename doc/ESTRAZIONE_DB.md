@@ -1,6 +1,6 @@
 # La libreria di accesso ai dati: basedb
 
-Aggiornato il 2026-12-21 (in fondo: la seconda libreria, `migrationsdb`). I driver delle basi di dati (SQLite, PostgreSQL, MySQL/MariaDB) non stanno nel motore
+Aggiornato il 2026-12-22 (in fondo: la seconda libreria, `migrationsdb`, e la terza, `authdb`). I driver delle basi di dati (SQLite, PostgreSQL, MySQL/MariaDB) non stanno nel motore
 (`motore/src/main/pascal`): stanno in **`basedb`**, un progetto PasBuild a sé con un repository suo,
 https://github.com/francescotinti/basedb (pubblico dal 2026-12-13; in locale `/home/francesco/IdeaProjects/basedb`).
 Non è ancora sul registro PasBuild.
@@ -98,7 +98,33 @@ Che cosa è cambiato passando nella libreria:
 Resta da fare, con l'OK dell'utente: il registro PasBuild, come per `basedb`. Da decidere: il blocco fra due
 programmi che partono insieme (oggi il secondo fallisce sulla riga del primo e riparte).
 
+## La terza libreria: authdb
+
+Dal 2026-12-22 l'autenticazione ha la sua libreria, **`authdb`**
+(https://github.com/francescotinti/authdb, pubblica, MIT, in inglese; in locale
+`/home/francesco/IdeaProjects/authdb`). Si collega come le altre due: dipendenza `authdb`
+`0.1.0-SNAPSHOT` nel `project.xml` di ogni modulo, `AUTHDB_COMMIT` in `toolchain.version`,
+`AUTHDB_SRC` per lavorarci. Di `basedb` oggi usa solo il mutex (`basedb.lock`).
+
+| Nella libreria | Nel motore, sopra di lei |
+|---|---|
+| `authdb.password`: `PasswordHash`, `PasswordCheck`, `AuthRandomToken`, `AuthTokenHash`, `AuthHmacSha1`, `AuthPbkdf2Sha1`, `EPassword` | `psppassword.pas`: gli stessi coi nomi `Psp…`, `PspPasswordText` |
+| `authdb.totp`: `TotpCode`, `TotpMatch`, `TotpNewSecret`, `TotpUri`, `TotpBackupCode`, Base32 | `psptotp.pas`: gli stessi coi nomi `Psp…` |
+| `authdb.jwt`: `JwtRead`, `TJwt`, `JwtSignedRs256`, `TJwtProblem` | `pspjwt.pas`: `PspJwtRead` col motivo in italiano, `TPspJwt` |
+| `authdb.oidc`: `TOidcClient`, `TOidcClaims`, `EOidc` (con `Fault`, `Request`, `Detail`…) | `pspoidc.pas`: `TPspOidcClient` (deriva da quello della libreria e ne riscrive `ErrorText` in italiano), `PspOidcText` |
+
+Gli errori della libreria sono in inglese e portano le parti (`Fault`…): il testo italiano lo compone
+il motore, come per `migrationsdb`. Un messaggio nuovo della libreria va quindi aggiunto anche in
+`PspPasswordText`, `PspJwtProblemText` o `PspOidcText`.
+
+Restano nel motore (`pspauth.pas`), ed è la tappa che segue: i depositi nella base (token personali,
+valori monouso, segreti e codici del secondo fattore). `TPspAuth`, le regole `<protect>` e il
+dispatcher restano nel motore comunque. Il fornitore OpenID finto (`tools/fornitore_finto.py`) e la
+prova in rete (`PSP_TEST_OIDC`) sono qui, non nella libreria.
+
 ## Come si controlla
+
+- `authdb`: `PASBUILD=… BLAISE=… build.sh` nella sua cartella: attesi 14 test.
 
 - `migrationsdb`: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `MIGRATIONSDB_TEST_PG`,
   `MIGRATIONSDB_TEST_MYSQL`, `MIGRATIONSDB_TEST_MYSQL8`: attesi 15 test (`basedb` già installata nel

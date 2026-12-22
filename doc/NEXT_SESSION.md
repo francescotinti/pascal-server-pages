@@ -134,8 +134,17 @@ verde, poi la successiva):
 - Poi: secondo fattore (TOTP), obbligatorio per gli amministratori e facoltativo per gli altri; OpenID
   Connect come cliente («entra con un fornitore esterno»; C1 nel motore, C2 nella bottega). Risposte dell'utente del 2026-12-22 qui sopra
   (deve esistere già; secondo fattore comunque agli amministratori). JWT: non si emettono (i token restano opachi); si leggono solo per OpenID.
-- In fondo: una libreria (`authdb`, in inglese, come `basedb`) con parole d'ordine, token, monouso, TOTP,
-  JWT in lettura, cliente OpenID; `TPspAuth`, le regole e il dispatcher restano nel motore, sopra di lei.
+- La libreria `authdb` (in inglese, come `basedb`; OK dell'utente il 2026-12-22):
+  https://github.com/francescotinti/authdb, pubblica; il motore la usa al commit di `toolchain.version`
+  (`doc/ESTRAZIONE_DB.md`, «La terza libreria»).
+  - L1 **fatta**: `authdb.password`, `authdb.totp`, `authdb.jwt`, `authdb.oidc` (14 test suoi); nel motore
+    `psppassword`, `psptotp`, `pspjwt`, `pspoidc` sono lo strato sopra (nomi `Psp…`, messaggi in italiano):
+    pagine, siti e test del motore non sono cambiati. Da sapere: il README della libreria non è stato riletto
+    dall'utente; la prova in rete col fornitore finto resta qui (`PSP_TEST_OIDC`), non nella libreria; il
+    codice QR resta nel motore (`pspqr.pas`). Con l'OK dell'utente, come per le altre: il registro PasBuild.
+  - L2 **da fare**: i depositi nella base (token personali, valori monouso, segreti e codici del secondo
+    fattore), oggi in `pspauth.pas` attraverso le interrogazioni delle pagine, riscritti nella libreria
+    sopra `basedb`. `TPspAuth`, le regole e il dispatcher restano nel motore.
 
 **Autenticazione nel motore** (piano approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
 verde, poi la successiva). Scelte dell'utente: token opachi, tabella degli utenti del sito, regole in XML per

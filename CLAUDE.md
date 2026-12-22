@@ -52,7 +52,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`,
-  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb` e `migrationsdb` ai
+  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb` e `authdb` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
@@ -76,6 +76,13 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `MIGRATIONSDB_SRC=~/IdeaProjects/migrationsdb`; suo `build.sh` con `MIGRATIONSDB_TEST_PG`, `…_MYSQL`,
   `…_MYSQL8`: attesi 15 test. I suoi errori sono `EMigration` con le parti (`Fault`, `Place`, `Detail`…):
   il testo italiano lo compone `PspMigrationText` (`pspmigrate.pas`).
+
+- Libreria `authdb` (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect; repository
+  `francescotinti/authdb`): come le altre due, commit in `toolchain.version`, clonata in `~/.cache/psp/authdb`, in
+  inglese; per lavorarci `AUTHDB_SRC=~/IdeaProjects/authdb`; suo `build.sh`: attesi 14 test. Nel motore
+  `psppassword.pas`, `psptotp.pas`, `pspjwt.pas` e `pspoidc.pas` sono lo strato sopra di lei (nomi `Psp…`): i suoi
+  errori portano le parti (`Fault`…), il testo italiano lo compongono `PspPasswordText`, `PspJwtProblemText`,
+  `PspOidcText`.
 
 ## Comandi
 
@@ -107,7 +114,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   (`beans.tests.pas`, `controller.tests.pas`).
 - Se cambia `basedb`: si lavora con `BASEDB_SRC`, poi push della libreria, `BASEDB_COMMIT` nuovo in
   `toolchain.version`, e le tre prove rifatte **senza** `BASEDB_SRC` prima del commit che la usa. Lo stesso per
-  `migrationsdb` (`MIGRATIONSDB_SRC`, `MIGRATIONSDB_COMMIT`).
+  `migrationsdb` (`MIGRATIONSDB_SRC`, `MIGRATIONSDB_COMMIT`) e per `authdb` (`AUTHDB_SRC`, `AUTHDB_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
 - Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
@@ -136,7 +143,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 ### Build e strumenti
 
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
-- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
+- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
   cui si dipende; nel `project.xml` non ci sono variabili; non c'è un passo che generi sorgenti (lo fa
   `build.sh`); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
 - Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`

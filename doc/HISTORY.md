@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — La libreria authdb, tappa L1
+
+- Con l'OK dell'utente: repository nuovo e pubblico, https://github.com/francescotinti/authdb, in inglese
+  come `basedb` e `migrationsdb`. Dentro le quattro unità che non toccano la base: parole d'ordine e
+  token, codici a tempo, JWT in lettura, cliente OpenID Connect.
+- **Gli errori portano le parti, non il testo**: `EPassword.Fault`, `TJwtProblem`, `EOidc` con `Fault`,
+  `Request`, `Name`, `Detail`, `Status`. Il cliente OpenID ha un metodo `ErrorText` da riscrivere:
+  `TPspOidcClient` del motore deriva da quello della libreria e lo riscrive in italiano, così i messaggi
+  di prima sono rimasti uguali lettera per lettera.
+- Nel motore le quattro unità sono rimaste come strato sottile coi nomi `Psp…`: nessun'altra unità,
+  nessun sito e nessun test del motore è cambiato. È la verifica migliore: gli stessi 242 test, coi
+  messaggi in italiano attesi, passano sopra la libreria.
+- Nella libreria i test sono quelli del motore portati in inglese (14: i vettori delle RFC e i token
+  firmati da openssl). Non portati: la prova in rete e il fornitore finto, che restano qui.
+- Scelte piccole: il codice QR resta nel motore (non è autenticazione); la libreria dipende da `basedb`
+  per il mutex, e ne avrà bisogno davvero con i depositi (tappa L2).
+
 ## 2026-12-22 — OpenID Connect, tappa C2: la bottega
 
 - «Entra con…» nella pagina d'accesso, se l'ambiente configura il fornitore (`fornitoreconfig.pas`, come

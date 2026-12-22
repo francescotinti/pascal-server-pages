@@ -48,7 +48,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 
 Comandi, dalla radice:
 
-    ./toolchain.sh                 # Blaise, PasBuild, basedb e migrationsdb alle versioni di toolchain.version, sotto ~/.cache/psp
+    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb e authdb alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (242 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
@@ -64,7 +64,7 @@ Comandi, dalla radice:
   (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
   della release (v0.16.2), che da solo non sa più compilare quel commit: prima il commit di `BLAISE_BRIDGE`
   (`22dca1fc`), poi quello fissato, poi quello fissato compilato da sé stesso (un minuto in tutto; il risultato
-  è il compilatore al punto fisso, controllato byte per byte). `basedb` e `migrationsdb` vengono clonate e installate nel deposito
+  è il compilatore al punto fisso, controllato byte per byte). `basedb`, `migrationsdb` e `authdb` vengono clonate e installate nel deposito
   locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
   locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
   compilatore nella stessa cartella si confondono i file `.o`.
@@ -111,7 +111,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspdate.pas` | le date delle pagine: i record di `DateUtils` di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`) come tipi già dichiarati, i loro metodi e le funzioni; `FormatDateTime` sui tipi nuovi |
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` (provati su 3 000 numeri generati da Free Pascal: `motore/src/test/resources/numeri.txt`) |
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` |
-| `pspoidc.pas`, `pspjwt.pas` | il cliente OpenID Connect (giro «authorization code» con PKCE, token d'identità RS256 controllato con le chiavi del fornitore) e i JWT in lettura; le richieste al fornitore con `Net.Http.Client` di Blaise, HTTPS da OpenSSL 3 del sistema (`libssl.so.3`, caricata alla prima richiesta: chi non usa OpenID non ne ha bisogno) |
+| `pspoidc.pas`, `pspjwt.pas` | sopra la libreria `authdb` (nomi del motore, messaggi in italiano): il cliente OpenID Connect (giro «authorization code» con PKCE, token d'identità RS256 controllato con le chiavi del fornitore) e i JWT in lettura; le richieste al fornitore con `Net.Http.Client` di Blaise, HTTPS da OpenSSL 3 del sistema (`libssl.so.3`, caricata alla prima richiesta: chi non usa OpenID non ne ha bisogno) |
 | `pspqr.pas` | codici QR come disegno SVG (`QrCode` delle pagine, `PspQrSvg` per i programmi): modo a byte, versioni da 1 a 40, quattro livelli di correzione; senza dipendenze dal motore |
 | `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
 | `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
@@ -119,7 +119,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspmigrate.pas` | le migrazioni dello schema sopra la libreria `migrationsdb`: la tabella `psp_migrations`, i passi compilati (`TPspMigrationStep`, `PspAddMigrationStep`), chi esegue i file `.psp`, i messaggi in italiano (`PspMigrationText`) |
 | `pspproblem.pas` | gli errori in JSON (RFC 9457, `application/problem+json`) e la regola che dice chi parla JSON (`Accept`, poi il tipo del corpo) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | tipo di un file dalla firma e misure di un'immagine dall'intestazione; collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate |
-| `psppassword.pas` | impronte delle parole d'ordine, token monouso |
+| `psppassword.pas`, `psptotp.pas` | sopra la libreria `authdb` (https://github.com/francescotinti/authdb: nomi del motore, messaggi in italiano): impronte delle parole d'ordine, token monouso; i codici a tempo del secondo fattore |
 | `pspratelimit.pas` | limite ai tentativi per chiave |
 | `pspauth.pas` | chi è entrato: `TPspAuth`, la classe che il sito deriva per dire dove stanno gli utenti; accesso con nome e parola, tenuto nella sessione (`OGGETTI.md`, «Chi è entrato») |
 | `pspbean.pas`, `pspbeangen.pas` | oggetti del sito nelle pagine, controller (`TPspController`), intercettori; il generatore del collegamento (programma `tools/pspbeans`) |
