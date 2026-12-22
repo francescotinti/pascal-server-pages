@@ -817,6 +817,36 @@ c'è solo la loro impronta.
   | `ConsumeOnce(Scopo, Valore, Carico)` | lo usa: vero una volta sola, anche fra due richieste insieme |
   | `DropOnce(Scopo, Carico)` | toglie tutti quelli di uno scopo con quel carico (gli altri collegamenti dello stesso utente): quanti |
 
+- **Secondo fattore** (codici a tempo, TOTP: sei cifre che l'applicazione sul telefono cambia ogni trenta
+  secondi; unità `psptotp`). Si accende nel costruttore della classe del sito (`SecondFactor := True`) e
+  vuole la base dei token e il passo compilato `TPspTotpTableStep` (tabelle `psp_totp`, col segreto di ogni
+  utente, e `psp_totp_codes`, con le impronte dei codici di riserva). Chi l'ha attivato, dopo la parola
+  d'ordine **non è ancora entrato**: `Login` risponde `plSecondFactor` e il sito mostra il modulo del
+  codice. Chi è obbligato ad averlo (`SecondFactorRequired`, da riscrivere: di suo nessuno) e non l'ha
+  riceve `plEnroll`: non è entrato, e l'unica cosa che può fare è attivarlo. È il `MfaAuthenticationHandler`
+  che in Spring Security si scrive a mano.
+
+  | | |
+  |---|---|
+  | `Login(Nome, Parola)` | due esiti in più: `plSecondFactor` (manca il codice), `plEnroll` (deve attivarlo) |
+  | `LoginCode(Codice)` | il codice del telefono o un codice di riserva: `plEntered`, `plRefused`, `plTooMany` (`MaxCodes`, 5 sbagliati per utente ogni `WaitSeconds`) |
+  | `PendingStep`, `PendingUser` | che cosa manca a chi ha dato la parola in questa sessione (`plSecondFactor`, `plEnroll`, `plRefused` = nessuno), e chi è. Vale dieci minuti |
+  | `TotpBegin` | il segreto (32 caratteri) da mostrare a chi attiva: chi è entrato, o chi ha ricevuto `plEnroll`. Lo stesso finché non è confermato |
+  | `TotpUri(NomeDelSito)` | lo stesso segreto come indirizzo `otpauth://`, per un collegamento o un codice QR |
+  | `TotpConfirm(Codice, Codici)` | il primo codice dell'applicazione: se è giusto il secondo fattore è attivo, `Codici` riceve i dieci codici di riserva (si vedono solo qui) e chi era a metà strada è dentro |
+  | `TotpActive`, `TotpActiveFor(Id)` | vero se chi è entrato, o quell'utente, l'ha attivo |
+  | `TotpCheck(Codice)` | chi è entrato ridà un codice: prima di toglierlo o di rifare i codici di riserva |
+  | `TotpDisable`, `TotpDisableFor(Id)` | lo toglie a chi è entrato, o a un utente (chi amministra, per un telefono perso) |
+  | `TotpNewCodes(Codici)`, `TotpCodesLeft` | dieci codici di riserva nuovi (quelli di prima cadono); quanti ne restano |
+  | `SignInStep(Utente)` | come `SignIn`, ma col secondo fattore: per chi rientra da un collegamento di recupero, così la posta non lo salta |
+
+  Un codice vale **una volta** (anche fra due richieste insieme) e si accetta quello del mezzo minuto prima
+  e dopo, per un orologio non preciso; un codice di riserva, usato, sparisce. I token personali delle API
+  **non** lo chiedono: chi ne crea uno è già entrato col secondo fattore. Avviso per il registro:
+  `TotpChanged(Id, Attivo)`. Limiti: il segreto è nella base **in chiaro** (serve per calcolare i codici:
+  chi legge la base li può generare); non c'è il codice QR (il segreto si copia a mano o si apre il
+  collegamento sul telefono); l'ora del server deve essere giusta.
+
 - **Com'è fatto**: `psp_`, sedici cifre che lo nominano (l'`Id` degli elenchi e della revoca), un trattino basso,
   quarantotto cifre di segreto. Il prefisso serve a riconoscerlo se finisce dove non deve (un deposito, un registro).
 - **Quando smette di valere**: revocato, scaduto, utente non attivo o tolto, **parola cambiata** (porta la

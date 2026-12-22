@@ -280,6 +280,8 @@ type
     function TokenBase: string; override;
     procedure TokenIssued(Account: TPspUser; Token: TPspToken); override;
     procedure TokenRevoked(Account: TPspUser; const Id: string); override;
+    function SecondFactorRequired(Account: TPspUser): Boolean; override;
+    procedure TotpChanged(const UserId: string; Active: Boolean); override;
   public
     constructor Create; override;
   end;
@@ -290,6 +292,18 @@ type
   published
     property Accesso: TAccessoProva read FAccesso write FAccesso;
     procedure Entra(const Nome, Parola: string);
+    { il secondo fattore: il codice dopo la parola, l'attivazione, lo stato, e ciò che serve ai test }
+    procedure DaiCodice(const Codice: string);
+    procedure Avvia;
+    procedure Indirizzo;
+    procedure Conferma(const Codice: string);
+    procedure Fattore;
+    procedure Spegni(const Chi: string);
+    procedure Riserva;
+    procedure Ricontrolla(const Codice: string);
+    procedure Riparti;
+    procedure Rientra;
+    procedure Attesa;
     procedure Chi;
     procedure Esci;
     { la parola cambia da dentro: la versione cresce e la sessione resta }
@@ -321,6 +335,9 @@ var
   VersioneDiAda: Int = 1;
   { ciò che TAccessoProva ha saputo dai suoi tre avvisi }
   AvvisiDiAccesso: string = '';
+  { il secondo fattore di TAccessoProva: acceso, e obbligatorio per chi ha il ruolo Amministratore }
+  SecondoFattoreAcceso: Boolean = False;
+  SecondoFattoreObbligatorio: Boolean = False;
 
 const
   { il file del sito dei test: lo legge RegisterTestControllers }
@@ -345,6 +362,17 @@ const
     + '  <bean class="TCtlAccesso" autowire="byType"/>' + #10
     + '  <action method="GET" path="/accesso/entra" class="TCtlAccesso" action="Entra"/>' + #10
     + '  <action method="GET" path="/accesso/chi" class="TCtlAccesso" action="Chi"/>' + #10
+    + '  <action method="GET" path="/accesso/codice" class="TCtlAccesso" action="DaiCodice"/>' + #10
+    + '  <action method="GET" path="/accesso/avvia" class="TCtlAccesso" action="Avvia"/>' + #10
+    + '  <action method="GET" path="/accesso/indirizzo" class="TCtlAccesso" action="Indirizzo"/>' + #10
+    + '  <action method="GET" path="/accesso/conferma" class="TCtlAccesso" action="Conferma"/>' + #10
+    + '  <action method="GET" path="/accesso/fattore" class="TCtlAccesso" action="Fattore"/>' + #10
+    + '  <action method="GET" path="/accesso/spegni" class="TCtlAccesso" action="Spegni"/>' + #10
+    + '  <action method="GET" path="/accesso/riserva" class="TCtlAccesso" action="Riserva"/>' + #10
+    + '  <action method="GET" path="/accesso/ricontrolla" class="TCtlAccesso" action="Ricontrolla"/>' + #10
+    + '  <action method="GET" path="/accesso/riparti" class="TCtlAccesso" action="Riparti"/>' + #10
+    + '  <action method="GET" path="/accesso/rientra" class="TCtlAccesso" action="Rientra"/>' + #10
+    + '  <action method="GET" path="/accesso/attesa" class="TCtlAccesso" action="Attesa"/>' + #10
     + '  <action method="GET" path="/accesso/esci" class="TCtlAccesso" action="Esci"/>' + #10
     + '  <action method="GET" path="/accesso/tieni" class="TCtlAccesso" action="Tieni"/>' + #10
     + '  <action method="GET" path="/accesso/ricorda" class="TCtlAccesso" action="Ricorda"/>' + #10
@@ -1135,6 +1163,20 @@ begin
   inherited Create();
   MaxPerAddress := 3;
   MaxTokenFailures := 8;
+  SecondFactor := SecondoFattoreAcceso;
+end;
+
+function TAccessoProva.SecondFactorRequired(Account: TPspUser): Boolean;
+begin
+  Result := SecondoFattoreObbligatorio and Account.HasRole('Amministratore');
+end;
+
+procedure TAccessoProva.TotpChanged(const UserId: string; Active: Boolean);
+begin
+  if Active then
+    AvvisiDiAccesso := AvvisiDiAccesso + '#' + UserId
+  else
+    AvvisiDiAccesso := AvvisiDiAccesso + '~' + UserId;
 end;
 
 function TAccessoProva.FindByName(const Name: string; Account: TPspUser): Boolean;
@@ -1190,6 +1232,10 @@ begin
   Db().Execute();
   Db().Prepare(BASE, PspOnceTableSql);
   Db().Execute();
+  Db().Prepare(BASE, PspTotpTableSql);
+  Db().Execute();
+  Db().Prepare(BASE, PspTotpCodesTableSql);
+  Db().Execute();
   Write('pronta');
 end;
 
@@ -1236,17 +1282,157 @@ begin
   Write(IntToStr(Db().Execute()));
 end;
 
-procedure TCtlAccesso.Entra(const Nome, Parola: string);
+function EsitoDiAccesso(Accesso: TAccessoProva; Esito: TPspLoginResult): string;
 begin
-  case Accesso.Login(Nome, Parola) of
-    plEntered: Write('entrato ' + Accesso.CurrentUser().Name);
-    plRefused: Write('rifiutato');
+  Result := '';
+  case Esito of
+    plEntered: Result := 'entrato ' + Accesso.CurrentUser().Name;
+    plRefused: Result := 'rifiutato';
     plTooMany:
       if Accesso.RetryAfter() > 0 then
-        Write('troppi')
+        Result := 'troppi'
       else
-        Write('troppi senza attesa');
+        Result := 'troppi senza attesa';
+    plSecondFactor: Result := 'codice';
+    plEnroll: Result := 'attiva';
   end;
+end;
+
+function InFila(Codici: TList<String>): string;
+var
+  Indice: Int;
+begin
+  Result := '';
+  for Indice := 0 to Codici.Count - 1 do
+  begin
+    if Indice > 0 then
+      Result := Result + ' ';
+    Result := Result + Codici[Indice];
+  end;
+end;
+
+procedure TCtlAccesso.Entra(const Nome, Parola: string);
+begin
+  Write(EsitoDiAccesso(Accesso, Accesso.Login(Nome, Parola)));
+end;
+
+procedure TCtlAccesso.DaiCodice(const Codice: string);
+begin
+  Write(EsitoDiAccesso(Accesso, Accesso.LoginCode(Codice)));
+end;
+
+procedure TCtlAccesso.Avvia;
+begin
+  try
+    Write(Accesso.TotpBegin());
+  except
+    on E: Exception do
+      Write('errore: ' + E.Message);
+  end;
+end;
+
+procedure TCtlAccesso.Indirizzo;
+begin
+  Write(Accesso.TotpUri('Sito di prova'));
+end;
+
+procedure TCtlAccesso.Conferma(const Codice: string);
+var
+  Codici: TList<String>;
+begin
+  Codici := TList<String>.Create();
+  try
+    if Accesso.TotpConfirm(Codice, Codici) then
+      Write('attivo: ' + InFila(Codici))
+    else
+      Write('no');
+  except
+    on E: Exception do
+      Write('errore: ' + E.Message);
+  end;
+end;
+
+procedure TCtlAccesso.Fattore;
+var
+  Testo: string;
+  Passo: TPspLoginResult;
+begin
+  Passo := Accesso.PendingStep();
+  if Passo = plSecondFactor then
+    Testo := 'manca il codice a ' + Accesso.PendingUser().Name
+  else if Passo = plEnroll then
+    Testo := 'deve attivare ' + Accesso.PendingUser().Name
+  else
+    Testo := 'nessuno a metà';
+  if Accesso.Authenticated() then
+  begin
+    if Accesso.TotpActive() then
+      Testo := Testo + '|attivo|'
+    else
+      Testo := Testo + '|spento|';
+    Testo := Testo + IntToStr(Accesso.TotpCodesLeft());
+  end;
+  Write(Testo);
+end;
+
+procedure TCtlAccesso.Spegni(const Chi: string);
+var
+  Tolto: Boolean;
+begin
+  if Chi = '' then
+    Tolto := Accesso.TotpDisable()
+  else
+    Tolto := Accesso.TotpDisableFor(Chi);
+  if Tolto then
+    Write('tolto')
+  else
+    Write('non c''era');
+end;
+
+procedure TCtlAccesso.Riserva;
+var
+  Codici: TList<String>;
+begin
+  Codici := TList<String>.Create();
+  try
+    Accesso.TotpNewCodes(Codici);
+    Write(InFila(Codici));
+  except
+    on E: Exception do
+      Write('errore: ' + E.Message);
+  end;
+end;
+
+procedure TCtlAccesso.Ricontrolla(const Codice: string);
+begin
+  if Accesso.TotpCheck(Codice) then
+    Write('giusto')
+  else
+    Write('sbagliato');
+end;
+
+{ come se l'ultimo codice fosse di molto tempo fa: i test non aspettano mezzo minuto }
+procedure TCtlAccesso.Riparti;
+begin
+  Db().Prepare(BASE, 'update psp_totp set last_step = 0');
+  Write(IntToStr(Db().Execute()));
+end;
+
+{ ada torna da un collegamento di recupero: senza parola, ma non senza secondo fattore }
+procedure TCtlAccesso.Rientra;
+var
+  Ada: TPspUser;
+begin
+  Ada := TPspUser.Create();
+  UtenteDiProva('1', Ada);
+  Write(EsitoDiAccesso(Accesso, Accesso.SignInStep(Ada)));
+end;
+
+{ una parola data molto tempo fa }
+procedure TCtlAccesso.Attesa;
+begin
+  SetSession(PspAuthSessionPending, PspText('1000:1'));
+  Write('fatto');
 end;
 
 procedure TCtlAccesso.Chi;

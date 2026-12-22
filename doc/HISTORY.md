@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Secondo fattore, tappa T1: i codici a tempo nel motore
+
+I quattro punti confermati dall'utente: segreto in una tabella del motore, dieci codici di riserva,
+l'amministratore obbligato, i token delle API senza.
+
+- `psptotp.pas`: HMAC-SHA1 (`PspHmacSha1`, in `psppassword`), Base32, HOTP e TOTP, coi vettori delle RFC
+  2202, 4648, 4226 e 6238 nei test. SHA-1, sei cifre, trenta secondi: ciò che ogni applicazione capisce.
+- **Chi ha dato la parola e non il codice non è entrato**: sta nella sessione come «a metà strada»
+  (`psp.auth.pending`, dieci minuti), e nessuna regola, guardia o pagina lo vede come utente. Lo stesso
+  stato serve all'obbligo: l'amministratore senza secondo fattore riceve `plEnroll` e da lì può solo
+  attivarlo (`TotpBegin`, `TotpConfirm`, che alla conferma lo fa entrare). Così «non entra altrove finché
+  non lo fa» non chiede nulla alle guardie del sito: scartata la strada «entrato, ma con un segno che ogni
+  guardia deve guardare», dove una guardia dimenticata è un buco.
+- Chi è a metà strada con il secondo fattore già attivo non può rifarsi il segreto (`TotpBegin` rifiuta):
+  altrimenti la parola rubata basterebbe.
+- Un codice vale una volta: l'ultimo passo usato sta nella riga, e passa la richiesta la cui `update …
+  where last_step < :passo` cambia la riga. Finestra di un passo prima e uno dopo.
+- Limite: 5 codici sbagliati per utente ogni cinque minuti (`MaxCodes`), per utente e non per indirizzo,
+  perché chi prova i codici ha già la parola.
+- `SignInStep`: far entrare qualcuno dopo un collegamento di recupero senza saltare il secondo fattore
+  (`SignIn` resta, e lo salta: è per chi sa che cosa fa).
+- Acceso solo se il sito lo dice (`SecondFactor := True`): un sito che ha i token ma non la tabella nuova
+  continua a funzionare.
+- Non fatto, scritto in `NEXT_SESSION.md`: il codice QR, il segreto cifrato, «ricorda questo dispositivo».
+- Verifiche: 231 test (due nuovi), anche con PostgreSQL, MariaDB, MySQL 8 e Valkey; `confronta.sh`,
+  `prova.sh`, bottega 214 (non cambia: non l'ha ancora acceso).
+
 ## 2026-12-22 — Sessioni nei depositi esterni: si scrivono solo i valori cambiati
 
 Scelta dell'utente, dopo la nota sul «vince l'ultimo che scrive»: come Spring Session, una riga (o un

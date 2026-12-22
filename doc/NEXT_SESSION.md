@@ -56,11 +56,20 @@ Restano:
 - La riga di `doc/FONTI.md` su openutils-dbmigration dice ancora che la pagina dell'archivio non si legge
   da qui: l'utente ne ha incollato il testo (nulla di ciò che promette mancava); da aggiornare se lo vuole.
 
-**Prossima tappa: secondo fattore (TOTP)**, coi quattro punti confermati dall'utente il 2026-12-22:
-il segreto in una tabella del motore (`psp_totp`), non nella tabella utenti del sito; dieci codici di
-riserva monouso mostrati una volta all'attivazione; un amministratore che non l'ha attivato, dopo la parola
-d'ordine, viene portato alla pagina di attivazione e non entra altrove finché non lo fa; i token personali
-delle API restano senza secondo fattore.
+**Secondo fattore (TOTP)**, coi quattro punti confermati dall'utente il 2026-12-22 (segreto in una tabella
+del motore; dieci codici di riserva mostrati una volta; l'amministratore che non l'ha attivato può solo
+attivarlo; i token delle API senza secondo fattore):
+
+- T1 **fatta**: nel motore (`psptotp.pas`; `TPspAuth`: `SecondFactor`, `LoginCode`, `TotpBegin`,
+  `TotpConfirm`…; `doc/OGGETTI.md`, «Chi è entrato»). Da decidere: il segreto è nella base in chiaro
+  (cifrarlo con una chiave del server?); il codice QR non c'è (il segreto si copia a mano o si apre il
+  collegamento `otpauth://` sul telefono: serve un generatore di QR, da scrivere); «ricorda questo
+  dispositivo» non c'è. Non provato: un'applicazione vera su un telefono (i codici sono quelli delle RFC
+  4226 e 6238); le istruzioni contro PostgreSQL e MySQL attraverso il motore (provate lì le tabelle e le
+  istruzioni, a mano).
+- T2 da fare: la bottega (obbligatorio per il ruolo amministratore, facoltativo per gli altri; pagine del
+  codice e dell'attivazione; il profilo; chi amministra lo toglie a un utente; il recupero della parola
+  con `SignInStep`; `prova.sh`).
 
 **Autenticazione, secondo piano** (approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
 verde, poi la successiva):

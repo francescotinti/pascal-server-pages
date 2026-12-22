@@ -471,6 +471,42 @@ begin
   Statement.Close();
   AssertEquals('42|4102444800', Message);
   Connection.Exec('drop table psp_once');
+  { e le due del secondo fattore }
+  Connection.Exec('drop table if exists psp_totp');
+  Connection.Exec('drop table if exists psp_totp_codes');
+  TPspTotpTableStep.Create().Run(Connection);
+  TPspTotpTableStep.Create().Run(Connection);
+  Statement := Connection.Prepare('insert into psp_totp (user_id, secret, active, last_step, created_at) values (:utente, :segreto, 0, 0, :nato)');
+  Statement.BindText('utente', '42');
+  Statement.BindText('segreto', DupeString('A', 32));
+  Statement.BindInteger('nato', 4102444800);
+  Statement.Execute();
+  Statement.Close();
+  Statement := Connection.Prepare('update psp_totp set active = 1, last_step = :passo where user_id = :utente and active = 0');
+  Statement.BindInteger('passo', 56789012);
+  Statement.BindText('utente', '42');
+  AssertEquals(1, Statement.Execute());
+  Statement.Close();
+  Statement := Connection.Prepare('update psp_totp set last_step = :passo where user_id = :utente and last_step < :prima');
+  Statement.BindInteger('passo', 56789012);
+  Statement.BindText('utente', '42');
+  Statement.BindInteger('prima', 56789012);
+  AssertEquals(0, Statement.Execute());
+  Statement.Close();
+  Statement := Connection.Prepare('insert into psp_totp_codes (code_hash, user_id) values (:impronta, :utente)');
+  Statement.BindText('impronta', DupeString('c', 64));
+  Statement.BindText('utente', '42');
+  Statement.Execute();
+  Statement.Close();
+  Statement := Connection.Prepare('select count(*) as quanti from psp_totp_codes where user_id = :utente');
+  Statement.BindText('utente', '42');
+  Message := '';
+  if Statement.Next() then
+    Message := IntToStr(Statement.AsInteger(0));
+  Statement.Close();
+  AssertEquals('1', Message);
+  Connection.Exec('drop table psp_totp');
+  Connection.Exec('drop table psp_totp_codes');
   Connection.Exec('drop table if exists psp_session_values');
   Connection.Close();
   { le sessioni su quel server (pspsessiondb): due depositi in memoria davanti alla stessa tabella }

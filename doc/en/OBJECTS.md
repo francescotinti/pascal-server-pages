@@ -819,6 +819,36 @@ holds only their hash.
   | `ConsumeOnce(Purpose, Value, Payload)` | uses it: true once only, even between two requests at the same time |
   | `DropOnce(Purpose, Payload)` | removes all those of a purpose with that payload (the other links of the same user): how many |
 
+- **Second factor** (time-based codes, TOTP: six digits that the app on the phone changes every thirty
+  seconds; unit `psptotp`). It is switched on in the constructor of the site's class (`SecondFactor := True`)
+  and wants the tokens' database and the compiled step `TPspTotpTableStep` (tables `psp_totp`, with each
+  user's secret, and `psp_totp_codes`, with the hashes of the backup codes). Whoever has activated it, after
+  the password **is not logged in yet**: `Login` answers `plSecondFactor` and the site shows the code form.
+  Whoever is required to have it (`SecondFactorRequired`, to override: by default nobody) and does not,
+  gets `plEnroll`: not logged in, and the only thing they can do is activate it. It is the
+  `MfaAuthenticationHandler` one writes by hand in Spring Security.
+
+  | | |
+  |---|---|
+  | `Login(Name, Password)` | two more outcomes: `plSecondFactor` (the code is missing), `plEnroll` (must activate it) |
+  | `LoginCode(Code)` | the phone's code or a backup code: `plEntered`, `plRefused`, `plTooMany` (`MaxCodes`, 5 wrong ones per user every `WaitSeconds`) |
+  | `PendingStep`, `PendingUser` | what is missing for whoever gave the password in this session (`plSecondFactor`, `plEnroll`, `plRefused` = nobody), and who it is. Lasts ten minutes |
+  | `TotpBegin` | the secret (32 characters) to show to whoever activates: someone logged in, or someone who got `plEnroll`. The same until it is confirmed |
+  | `TotpUri(SiteName)` | the same secret as an `otpauth://` address, for a link or a QR code |
+  | `TotpConfirm(Code, Codes)` | the app's first code: if right the second factor is active, `Codes` receives the ten backup codes (seen only here) and whoever was halfway is in |
+  | `TotpActive`, `TotpActiveFor(Id)` | true if whoever is logged in, or that user, has it active |
+  | `TotpCheck(Code)` | whoever is logged in gives a code again: before removing it or renewing the backup codes |
+  | `TotpDisable`, `TotpDisableFor(Id)` | removes it from whoever is logged in, or from a user (an administrator, for a lost phone) |
+  | `TotpNewCodes(Codes)`, `TotpCodesLeft` | ten new backup codes (the previous ones stop working); how many are left |
+  | `SignInStep(User)` | like `SignIn`, but with the second factor: for whoever comes back from a recovery link, so e-mail does not skip it |
+
+  A code works **once** (even between two requests at the same time), and the one of the half minute before
+  and after is accepted, for a clock that is not exact; a backup code, once used, disappears. Personal API
+  tokens do **not** ask for it: whoever creates one has already logged in with the second factor. Notice for
+  the log: `TotpChanged(Id, Active)`. Limits: the secret is in the database **in clear** (it is needed to
+  compute the codes: whoever reads the database can generate them); there is no QR code (the secret is copied
+  by hand, or the link is opened on the phone); the server's clock must be right.
+
 - **How it is made**: `psp_`, sixteen digits that name it (the `Id` of lists and revocation), an underscore,
   forty-eight digits of secret. The prefix helps to recognise it if it ends up where it should not (a repository, a log).
 - **When it stops counting**: revoked, expired, user not active or removed, **password changed** (it carries the

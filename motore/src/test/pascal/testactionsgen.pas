@@ -665,7 +665,7 @@ end;
 
 function TCtlAccesso_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra chi esci tieni modulo invio monouso guarda usa lascia invecchia pulisci ricorda torna prepara gettone gettoni revoca scade ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra daicodice avvia indirizzo conferma fattore spegni riserva ricontrolla riparti rientra attesa chi esci tieni modulo invio monouso guarda usa lascia invecchia pulisci ricorda torna prepara gettone gettoni revoca scade ') >= 0);
 end;
 
 procedure TCtlAccesso_Actions.Call(Controller: TPspController; const Action: string);
@@ -676,6 +676,28 @@ begin
   case Action of
     'entra':
       Target.Entra(PspActionText(Controller, 'Nome'), PspActionText(Controller, 'Parola'));
+    'daicodice':
+      Target.DaiCodice(PspActionText(Controller, 'Codice'));
+    'avvia':
+      Target.Avvia();
+    'indirizzo':
+      Target.Indirizzo();
+    'conferma':
+      Target.Conferma(PspActionText(Controller, 'Codice'));
+    'fattore':
+      Target.Fattore();
+    'spegni':
+      Target.Spegni(PspActionText(Controller, 'Chi'));
+    'riserva':
+      Target.Riserva();
+    'ricontrolla':
+      Target.Ricontrolla(PspActionText(Controller, 'Codice'));
+    'riparti':
+      Target.Riparti();
+    'rientra':
+      Target.Rientra();
+    'attesa':
+      Target.Attesa();
     'chi':
       Target.Chi();
     'esci':

@@ -21,6 +21,8 @@ function PspPasswordHash(const Password: string): string;
 function PspPasswordCheck(const Password, Stored: string): Boolean;
 { PBKDF2-HMAC-SHA1: i primi 20 byte, come stringa di byte. Pubblica per i test (RFC 6070). }
 function PspPbkdf2Sha1(const Password, Salt: string; Rounds: Int): string;
+{ HMAC-SHA1 (RFC 2104): 20 byte, come stringa di byte. Serve ai codici a tempo (psptotp). }
+function PspHmacSha1(const Key, Data: string): string;
 { Un segreto casuale per un collegamento che vale una volta: 32 byte dal sistema, 64 cifre
   esadecimali. }
 function PspRandomToken: string;
@@ -186,6 +188,29 @@ begin
   for Position := 0 to 4 do
     Result := Result + Chr(Total.Words[Position] shr 24) + Chr((Total.Words[Position] shr 16) and $FF) +
       Chr((Total.Words[Position] shr 8) and $FF) + Chr(Total.Words[Position] and $FF);
+end;
+
+function PspHmacSha1(const Key, Data: string): string;
+var
+  Short: string;
+  Inner, Outer: TStringBuilder;
+  Position, Code: Int;
+begin
+  if Length(Key) > BlockSize then
+    Short := Sha1(Key)
+  else
+    Short := Key;
+  Inner := TStringBuilder.Create();
+  Outer := TStringBuilder.Create();
+  for Position := 0 to BlockSize - 1 do
+  begin
+    Code := 0;
+    if Position < Length(Short) then
+      Code := Short[Position];
+    Inner.Append(Chr(Code xor $36));
+    Outer.Append(Chr(Code xor $5C));
+  end;
+  Result := Sha1(Outer.ToString() + Sha1(Inner.ToString() + Data));
 end;
 
 function PspToHex(const Bytes: string): string;

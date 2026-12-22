@@ -9,7 +9,7 @@ interface
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
   psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, testbeans,
-  testbeansgen, testcontrollers, testactionsgen, pspbeangen, pspauth;
+  testbeansgen, testcontrollers, testactionsgen, pspbeangen, pspauth, psptotp, DateUtils;
 
 type
   TControllerTests = class(TTestCase)
@@ -67,6 +67,7 @@ type
     procedure ProtectedAddresses;
     procedure TokensForApis;
     procedure ValuesThatWorkOnce;
+    procedure SecondFactorAfterThePassword;
     procedure FormsSentOnce;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
@@ -1159,6 +1160,140 @@ begin
   { dati sbagliati }
   AssertEquals('errore: IssueOnce: lo scopo ha da 1 a 64 caratteri', Get('/accesso/monouso', 'scopo=+&carico=7&minuti=30'));
   AssertEquals('errore: IssueOnce: i minuti vanno da 1 a 525600 (un anno)', Get('/accesso/monouso', 'scopo=recupero&carico=7&minuti=0'));
+end;
+
+{ Un codice certamente sbagliato: quello giusto con la prima cifra cambiata. }
+function WrongCode(const Right: string): string;
+begin
+  if Copy(Right, 0, 1) = '7' then
+    Result := '3' + Copy(Right, 1, 5)
+  else
+    Result := '7' + Copy(Right, 1, 5);
+end;
+
+{ pspauth e psptotp: dopo la parola d'ordine, il codice a tempo. }
+procedure TControllerTests.SecondFactorAfterThePassword;
+var
+  Secret, Bytes, Text, Code, Later: string;
+  Moment: Int64;
+  Index: Int;
+  Backup: TList<String>;
+begin
+  SecondoFattoreAcceso := True;
+  SecondoFattoreObbligatorio := False;
+  AvvisiDiAccesso := '';
+  AssertEquals('pronta', Get('/accesso/prepara', ''));
+  { facoltativo: chi non l'ha attivato entra con la sola parola }
+  AssertEquals('entrato ada', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('nessuno a metà|spento|0', Get('/accesso/fattore', ''));
+  { lo attiva da dentro: il segreto è lo stesso finché non lo conferma }
+  Secret := Get('/accesso/avvia', '');
+  AssertEquals(32, Length(Secret));
+  AssertEquals(Secret, Get('/accesso/avvia', ''));
+  AssertEquals('otpauth://totp/Sito%20di%20prova:ada?secret=' + Secret + '&issuer=Sito%20di%20prova&algorithm=SHA1&digits=6&period=30',
+    Get('/accesso/indirizzo', ''));
+  AssertTrue('è Base32', PspBase32Decode(Secret, Bytes));
+  Moment := InstantNow().ToUnixMillis() div 1000;
+  Code := PspTotpCode(Bytes, Moment);
+  AssertEquals('no', Get('/accesso/conferma', 'codice=' + WrongCode(Code)));
+  AssertEquals('nessuno a metà|spento|0', Get('/accesso/fattore', ''));
+  Text := Get('/accesso/conferma', 'codice=' + Code);
+  AssertEquals('attivo: ', Copy(Text, 0, 8));
+  AssertEquals(8 + 10 * 11 + 9, Length(Text));
+  Backup := TList<String>.Create();
+  for Index := 0 to 9 do
+    Backup.Add(Copy(Text, 8 + 12 * Index, 11));
+  AssertEquals('nessuno a metà|attivo|10', Get('/accesso/fattore', ''));
+  AssertEquals('no', Get('/accesso/conferma', 'codice=' + Code));
+  AssertEquals('errore: TotpBegin: il secondo fattore è già attivo (prima va tolto)', Get('/accesso/avvia', ''));
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  { ora la parola non basta: finché non dà il codice non è entrato }
+  AssertEquals('codice', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  AssertEquals('manca il codice a ada', Get('/accesso/fattore', ''));
+  { chi è a metà strada non può rifarsi il segreto }
+  AssertEquals('errore: TotpBegin: il secondo fattore è già attivo (prima va tolto)', Get('/accesso/avvia', ''));
+  AssertEquals('rifiutato', Get('/accesso/codice', 'codice=' + WrongCode(Code)));
+  AssertEquals('rifiutato', Get('/accesso/codice', 'codice='));
+  { il codice dell'attivazione è già stato usato: non vale due volte }
+  AssertEquals('rifiutato', Get('/accesso/codice', 'codice=' + Code));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { quello del mezzo minuto dopo sì (scritto con uno spazio in mezzo, come lo mostrano le applicazioni) }
+  Later := PspTotpCode(Bytes, Moment + 30);
+  AssertEquals('entrato ada', Get('/accesso/codice', 'codice=' + Copy(Later, 0, 3) + '+' + Copy(Later, 3, 3)));
+  AssertEquals('ada|1|amministratore|catalogo', Get('/accesso/chi', ''));
+  AssertEquals('nessuno a metà|attivo|10', Get('/accesso/fattore', ''));
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  { un codice di riserva vale una volta }
+  AssertEquals('codice', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('entrato ada', Get('/accesso/codice', 'codice=' + Backup[0]));
+  AssertEquals('nessuno a metà|attivo|9', Get('/accesso/fattore', ''));
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  AssertEquals('codice', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('rifiutato', Get('/accesso/codice', 'codice=' + Backup[0]));
+  { maiuscole, spazi e trattino non contano }
+  AssertEquals('entrato ada', Get('/accesso/codice', 'codice=+' + UpperCase(Copy(Backup[1], 0, 5)) + '+' + Copy(Backup[1], 6, 5)));
+  AssertEquals('nessuno a metà|attivo|8', Get('/accesso/fattore', ''));
+  { da dentro: ridare un codice, rifare i codici di riserva }
+  AssertEquals('1', Get('/accesso/riparti', ''));
+  AssertEquals('sbagliato', Get('/accesso/ricontrolla', 'codice=' + WrongCode(Code)));
+  AssertEquals('giusto', Get('/accesso/ricontrolla', 'codice=' + PspTotpCode(Bytes, InstantNow().ToUnixMillis() div 1000)));
+  Text := Get('/accesso/riserva', '');
+  AssertEquals(10 * 11 + 9, Length(Text));
+  AssertEquals('nessuno a metà|attivo|10', Get('/accesso/fattore', ''));
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  { quelli di prima non valgono più; uno nuovo sì }
+  AssertEquals('codice', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('rifiutato', Get('/accesso/codice', 'codice=' + Backup[2]));
+  AssertEquals('entrato ada', Get('/accesso/codice', 'codice=' + Copy(Text, 0, 11)));
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  { chi rientra da un collegamento di recupero deve comunque dare il codice }
+  AssertEquals('codice', Get('/accesso/rientra', ''));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { uscire toglie anche chi è a metà strada; una parola data troppo tempo fa non conta più }
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  AssertEquals('nessuno a metà', Get('/accesso/fattore', ''));
+  AssertEquals('rifiutato', Get('/accesso/codice', 'codice=' + Copy(Text, 12, 11)));
+  AssertEquals('fatto', Get('/accesso/attesa', ''));
+  AssertEquals('nessuno a metà', Get('/accesso/fattore', ''));
+  AssertEquals('rifiutato', Get('/accesso/codice', 'codice=' + Copy(Text, 12, 11)));
+  { lo toglie (qui: chi amministra, per un telefono perso): di nuovo la sola parola }
+  AssertEquals('tolto', Get('/accesso/spegni', 'chi=1'));
+  AssertEquals('non c''era', Get('/accesso/spegni', 'chi=1'));
+  AssertEquals('entrato ada', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('nessuno a metà|spento|0', Get('/accesso/fattore', ''));
+  AssertEquals('errore: TotpNewCodes: il secondo fattore non è attivo', Get('/accesso/riserva', ''));
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  { obbligatorio per gli amministratori: dopo la parola ada può solo attivarlo }
+  SecondoFattoreObbligatorio := True;
+  AssertEquals('attiva', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  AssertEquals('deve attivare ada', Get('/accesso/fattore', ''));
+  AssertEquals('rifiutato', Get('/accesso/codice', 'codice=' + Code));
+  Later := Get('/accesso/avvia', '');
+  AssertEquals(32, Length(Later));
+  AssertTrue('un segreto nuovo', Later <> Secret);
+  AssertTrue('è Base32', PspBase32Decode(Later, Bytes));
+  AssertEquals('no', Get('/accesso/conferma', 'codice=' + WrongCode(PspTotpCode(Bytes, InstantNow().ToUnixMillis() div 1000))));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  Text := Get('/accesso/conferma', 'codice=' + PspTotpCode(Bytes, InstantNow().ToUnixMillis() div 1000));
+  AssertEquals('attivo: ', Copy(Text, 0, 8));
+  { confermato: è dentro }
+  AssertEquals('ada|1|amministratore|catalogo', Get('/accesso/chi', ''));
+  AssertEquals('nessuno a metà|attivo|10', Get('/accesso/fattore', ''));
+  AssertEquals('uscito', Get('/accesso/esci', ''));
+  { troppi codici sbagliati: poi non passa nemmeno quello giusto }
+  AssertEquals('1', Get('/accesso/riparti', ''));
+  AssertEquals('codice', Get('/accesso/entra', 'nome=ada&parola=segreta'));
+  for Index := 1 to 5 do
+    AssertEquals('rifiutato', Get('/accesso/codice', 'codice=' + WrongCode(PspTotpCode(Bytes, InstantNow().ToUnixMillis() div 1000))));
+  AssertEquals('troppi', Get('/accesso/codice', 'codice=' + PspTotpCode(Bytes, InstantNow().ToUnixMillis() div 1000)));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { ciò che il sito ha saputo: attivato, tolto, attivato }
+  AssertTrue('attivato', Pos('#1', AvvisiDiAccesso) >= 0);
+  AssertTrue('tolto, poi attivato di nuovo', Pos('~1', AvvisiDiAccesso) > Pos('#1', AvvisiDiAccesso));
+  SecondoFattoreAcceso := False;
+  SecondoFattoreObbligatorio := False;
 end;
 
 { OnceToken e OnceValid del controller: il campo «once» vale per un invio solo. }

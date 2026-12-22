@@ -22,20 +22,37 @@
   Sugli indirizzi dichiarati API (api="true") la sessione non conta: lì chi chiama si presenta con
   un token personale («Authorization: Bearer psp_…»), che un utente entrato fa nascere con
   IssueToken. Per averli il sito riscrive TokenBase (il nome della base dove sta la tabella
-  psp_tokens) e registra la migrazione TPspTokenTableStep. }
+  psp_tokens) e registra la migrazione TPspTokenTableStep.
+
+  Il secondo fattore (SecondFactor := True nel costruttore, e la migrazione TPspTotpTableStep):
+  dopo la parola d'ordine chi l'ha attivato deve dare il codice a tempo del suo telefono
+  (psptotp), e fino ad allora non è entrato. Login risponde plSecondFactor e il sito mostra il
+  modulo del codice (LoginCode); risponde plEnroll per chi è obbligato ad averlo
+  (SecondFactorRequired) e non l'ha ancora: il sito mostra la pagina di attivazione (TotpBegin,
+  TotpConfirm), l'unica cosa che quell'utente può fare. I token personali non lo chiedono. }
 unit pspauth;
 
 interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, DateUtils, Security.Crypto, basedb.connection, pspscript, pspdb, pspbean,
-  psppassword, pspmigrate;
+  psppassword, psptotp, pspmigrate;
 
 const
   { i valori di sessione che dicono chi è entrato, e con quale versione dell'utente }
   PspAuthSessionId = 'psp.auth.id';
   PspAuthSessionReturn = 'psp.auth.return';
   PspAuthSessionVersion = 'psp.auth.version';
+  { chi ha dato la parola giusta e deve ancora dare il codice, o attivare il secondo fattore:
+    il momento (secondi dal 1970), due punti, la chiave dell'utente. Vale dieci minuti. }
+  PspAuthSessionPending = 'psp.auth.pending';
+  PspPendingSeconds = 600;
+  { quanti codici di riserva nascono all'attivazione }
+  PspBackupCodes = 10;
+  { la chiave del limite ai codici sbagliati: segue l'utente }
+  PspAuthCodeRateKey = 'psp-auth-code:';
+  { un segreto mostrato e mai confermato si rifà dopo un giorno }
+  PspTotpUnconfirmedSeconds = 86400;
 
   { I token personali per le API: «psp_», sedici cifre che lo nominano (si vedono negli elenchi e
     servono a revocarlo), un trattino basso e il segreto. Nella base c'è solo l'impronta. }
@@ -59,6 +76,14 @@ const
   PspOnceTableSql = 'create table if not exists psp_once (token_hash varchar(64) not null primary key, '
     + 'purpose varchar(64) not null, payload varchar(190) not null, expires_at bigint not null)';
 
+  { Il secondo fattore: il segreto di ogni utente (in Base32: deve restare leggibile, è ciò con
+    cui si calcolano i codici), se è attivo, e l'ultimo passo di tempo usato (un codice non
+    vale due volte). Dei codici di riserva si tiene l'impronta. }
+  PspTotpTableSql = 'create table if not exists psp_totp (user_id varchar(190) not null primary key, '
+    + 'secret varchar(64) not null, active integer not null, last_step bigint not null, created_at bigint not null)';
+  PspTotpCodesTableSql = 'create table if not exists psp_totp_codes (code_hash varchar(64) not null primary key, '
+    + 'user_id varchar(190) not null)';
+
 type
   { Un utente come lo vede il motore: lo riempie il sito (FindByName, FindById). }
   TPspUser = class
@@ -79,7 +104,10 @@ type
     function HasRole(const Role: string): Boolean;
   end;
 
-  TPspLoginResult = (plEntered, plRefused, plTooMany);
+  { plSecondFactor: la parola è giusta, manca il codice (LoginCode). plEnroll: la parola è giusta,
+    ma chi è obbligato al secondo fattore deve prima attivarlo (TotpBegin, TotpConfirm). In tutti
+    e due i casi l'utente non è entrato. }
+  TPspLoginResult = (plEntered, plRefused, plTooMany, plSecondFactor, plEnroll);
 
   { Un token com'è nell'elenco: il segreto non c'è (si vede una volta sola, quando nasce). }
   TPspToken = class
@@ -106,6 +134,13 @@ type
     procedure Run(Connection: TDbConnection); override;
   end;
 
+  { La migrazione che crea le due tabelle del secondo fattore, da registrare come le altre:
+    PspAddMigrationStep('bottega', 13, '013 secondo fattore', TPspTotpTableStep.Create()). }
+  TPspTotpTableStep = class(TPspMigrationStep)
+  public
+    procedure Run(Connection: TDbConnection); override;
+  end;
+
   TPspAuth = class(TPspService)
   private
     FCurrent: TPspUser;
@@ -123,7 +158,19 @@ type
     procedure ResolveToken;
     function NeedTokenBase: string;
     function NeedInside(const What: string): TPspUser;
+    FSecondFactor: Boolean;
+    FMaxCodes: Int;
+    procedure SetPending(Account: TPspUser);
+    function TotpRow(const UserId: string; out Secret: string; out Active: Boolean; out LastStep, CreatedAt: Int64): Boolean;
+    function VerifyCode(Account: TPspUser; const Code: string): Boolean;
+    function TotpSubject(const What: string): TPspUser;
+    procedure WriteBackupCodes(const UserId: string; Codes: TList<String>);
   protected
+    { Da riscrivere: vero per chi non può entrare senza secondo fattore (gli amministratori).
+      Di suo falso: il secondo fattore è di chi lo vuole. Conta solo con SecondFactor acceso. }
+    function SecondFactorRequired(Account: TPspUser): Boolean; virtual;
+    { Per il registro: il secondo fattore di quell'utente è stato attivato (Active) o tolto. }
+    procedure TotpChanged(const UserId: string; Active: Boolean); virtual;
     { Da riscrivere: l'utente con quel nome (com'è stato scritto, senza spazi attorno) e quello con
       quella chiave, dentro Account. Falso se non c'è. }
     function FindByName(const Name: string; Account: TPspUser): Boolean; virtual;
@@ -145,6 +192,43 @@ type
       plTooMany: troppi tentativi da quell'indirizzo o su quel nome; la parola non è stata nemmeno
       controllata, e RetryAfter dice fra quanti secondi si può riprovare. }
     function Login(const Name, Password: string): TPspLoginResult;
+    { ---- il secondo fattore (serve SecondFactor := True, TokenBase e TPspTotpTableStep) ---- }
+    { Dopo plSecondFactor: il codice a sei cifre del telefono, oppure un codice di riserva (che
+      da quel momento non vale più). plEntered: l'utente è dentro. plRefused: codice sbagliato,
+      già usato, o nessuno aveva dato la parola negli ultimi dieci minuti. plTooMany: troppi
+      codici sbagliati per quell'utente (MaxCodes ogni WaitSeconds; RetryAfter dice l'attesa). }
+    function LoginCode(const Code: string): TPspLoginResult;
+    { Che cosa manca a chi ha dato la parola giusta in questa sessione: plSecondFactor (il
+      codice), plEnroll (attivare il secondo fattore), plRefused (nessuno è a metà strada). Per
+      decidere se mostrare il modulo del codice o rimandare alla pagina d'accesso. }
+    function PendingStep: TPspLoginResult;
+    { Chi è a metà strada (Id '' se nessuno): per scrivere il suo nome nella pagina. }
+    function PendingUser: TPspUser;
+    { Come SignIn, ma col secondo fattore: chi l'ha attivo deve ancora dare il codice, chi è
+      obbligato deve attivarlo. Per far entrare qualcuno dopo un collegamento di recupero senza
+      che la posta diventi un modo per saltare il secondo fattore. }
+    function SignInStep(Account: TPspUser): TPspLoginResult;
+    { Attivazione, per chi è entrato o per chi ha ricevuto plEnroll. TotpBegin dà il segreto
+      (Base32) da mostrare, lo stesso finché non è confermato; TotpUri lo veste da indirizzo
+      «otpauth://» per le applicazioni. TotpConfirm riceve il primo codice che l'applicazione
+      mostra: se è giusto il secondo fattore è attivo, Codes riceve i codici di riserva (si
+      vedono solo qui: nella base c'è l'impronta) e chi era a metà strada è dentro. }
+    function TotpBegin: string;
+    function TotpUri(const Issuer: string): string;
+    function TotpConfirm(const Code: string; Codes: TList<String>): Boolean;
+    { Vero se chi è entrato (o quell'utente) ha il secondo fattore attivo. }
+    function TotpActive: Boolean;
+    function TotpActiveFor(const UserId: string): Boolean;
+    { Chi è entrato ridà un codice (prima di togliere il secondo fattore o di rifare i codici
+      di riserva): stesse regole e stesso limite di LoginCode. }
+    function TotpCheck(const Code: string): Boolean;
+    { Toglie il secondo fattore a chi è entrato, o a un utente (per chi amministra: telefono
+      perso). Falso se non l'aveva. Chi è obbligato dovrà riattivarlo al prossimo ingresso. }
+    function TotpDisable: Boolean;
+    function TotpDisableFor(const UserId: string): Boolean;
+    { Dieci codici di riserva nuovi per chi è entrato; quelli di prima non valgono più. }
+    procedure TotpNewCodes(Codes: TList<String>);
+    function TotpCodesLeft: Int;
     function RetryAfter: Int;
     { Azzera il conto dei tentativi per un nome: chi ha appena scelto una parola nuova da un
       collegamento di recupero non deve aspettare per i tentativi di prima. }
@@ -220,6 +304,10 @@ type
     { Quanti tentativi ogni WaitSeconds: per indirizzo (chi prova da un posto solo) e per nome (chi
       prova lo stesso nome da molti indirizzi). Si cambiano nel costruttore della classe del sito. }
     property MaxTokenFailures: Int read FMaxTokenFailures write FMaxTokenFailures;
+    { Il secondo fattore è acceso per questo sito (di suo no). MaxCodes: quanti codici sbagliati
+      per utente ogni WaitSeconds. }
+    property SecondFactor: Boolean read FSecondFactor write FSecondFactor;
+    property MaxCodes: Int read FMaxCodes write FMaxCodes;
     property MaxPerAddress: Int read FMaxPerAddress write FMaxPerAddress;
     property MaxPerName: Int read FMaxPerName write FMaxPerName;
     property WaitSeconds: Int read FWaitSeconds write FWaitSeconds;
@@ -266,6 +354,12 @@ begin
   Connection.Exec(PspOnceTableSql);
 end;
 
+procedure TPspTotpTableStep.Run(Connection: TDbConnection);
+begin
+  Connection.Exec(PspTotpTableSql);
+  Connection.Exec(PspTotpCodesTableSql);
+end;
+
 procedure TPspUser.Clear;
 begin
   Id := '';
@@ -298,6 +392,8 @@ begin
   FTokenId := '';
   FTokenBlocked := False;
   FMaxTokenFailures := 20;
+  FSecondFactor := False;
+  FMaxCodes := 5;
   FMaxPerAddress := 5;
   FMaxPerName := 10;
   FWaitSeconds := 300;
@@ -399,8 +495,373 @@ begin
   end;
   Page().RateClear(AddressKey);
   Page().RateClear(NameKey);
-  SignIn(Found);
+  Result := SignInStep(Found);
+end;
+
+function TPspAuth.SecondFactorRequired(Account: TPspUser): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TPspAuth.TotpChanged(const UserId: string; Active: Boolean);
+begin
+end;
+
+function NowSeconds: Int64;
+begin
+  Result := InstantNow().ToUnixMillis() div 1000;
+end;
+
+procedure TPspAuth.SetPending(Account: TPspUser);
+begin
+  SetSession(PspAuthSessionPending, PspText(IntToStr(NowSeconds()) + ':' + Account.Id));
+end;
+
+function TPspAuth.SignInStep(Account: TPspUser): TPspLoginResult;
+begin
+  if (Account = nil) or (Account.Id = '') then
+    raise Exception.Create(Self.ClassName + '.SignInStep: l''utente non ha una chiave');
+  if FStateless then
+    raise Exception.Create(Self.ClassName + ': su un indirizzo API non si entra con la sessione');
+  if FSecondFactor and TotpActiveFor(Account.Id) then
+  begin
+    SetPending(Account);
+    Result := plSecondFactor;
+  end
+  else if FSecondFactor and SecondFactorRequired(Account) then
+  begin
+    NeedTokenBase();
+    SetPending(Account);
+    Result := plEnroll;
+  end
+  else
+  begin
+    SignIn(Account);
+    Result := plEntered;
+  end;
+end;
+
+function TPspAuth.PendingUser: TPspUser;
+var
+  Text, Id: string;
+  Colon: Int;
+  Since: Int64;
+  Found: TPspUser;
+begin
+  Result := TPspUser.Create();
+  Result.Clear();
+  if FStateless then
+    Exit;
+  Text := SessionText(PspAuthSessionPending);
+  if Text = '' then
+    Exit;
+  Colon := Pos(':', Text);
+  Since := 0;
+  Id := '';
+  if (Colon > 0) and PspParseInteger(Copy(Text, 0, Colon), Since) then
+    Id := Copy(Text, Colon + 1, Length(Text) - Colon - 1);
+  Found := TPspUser.Create();
+  Found.Clear();
+  if (Id <> '') and (NowSeconds() - Since <= PspPendingSeconds) and (NowSeconds() >= Since)
+    and FindById(Id, Found) and Found.Active and (Found.Id <> '') then
+    Result := Found
+  else
+    { troppo tardi, o l'utente non c'è più: si riparte dalla parola }
+    SetSession(PspAuthSessionPending, PspText(''));
+end;
+
+function TPspAuth.PendingStep: TPspLoginResult;
+var
+  Waiting: TPspUser;
+begin
+  Result := plRefused;
+  if not FSecondFactor then
+    Exit;
+  Waiting := PendingUser();
+  if Waiting.Id = '' then
+    Exit;
+  if TotpActiveFor(Waiting.Id) then
+    Result := plSecondFactor
+  else
+    Result := plEnroll;
+end;
+
+function TPspAuth.TotpRow(const UserId: string; out Secret: string; out Active: Boolean; out LastStep, CreatedAt: Int64): Boolean;
+var
+  Statement: TPspDbStatement;
+begin
+  Secret := '';
+  Active := False;
+  LastStep := 0;
+  CreatedAt := 0;
+  Statement := Db().Query(NeedTokenBase(), 'select secret, active, last_step, created_at from psp_totp where user_id = :utente');
+  Statement.Param('utente', PspText(UserId));
+  Result := not Statement.EOF();
+  if Result then
+  begin
+    Secret := Statement.Field('secret');
+    Active := Statement.Field('active') = '1';
+    if not PspParseInteger(Statement.Field('last_step'), LastStep) then
+      LastStep := 0;
+    if not PspParseInteger(Statement.Field('created_at'), CreatedAt) then
+      CreatedAt := 0;
+  end;
+  Statement.Close();
+end;
+
+function TPspAuth.TotpActiveFor(const UserId: string): Boolean;
+var
+  Secret: string;
+  Active: Boolean;
+  LastStep, CreatedAt: Int64;
+begin
+  Result := FSecondFactor and (UserId <> '') and TotpRow(UserId, Secret, Active, LastStep, CreatedAt) and Active;
+end;
+
+function TPspAuth.TotpActive: Boolean;
+begin
+  Result := (CurrentUser().Id <> '') and TotpActiveFor(CurrentUser().Id);
+end;
+
+function TPspAuth.VerifyCode(Account: TPspUser; const Code: string): Boolean;
+var
+  Clean, Secret, Bytes: string;
+  Active: Boolean;
+  LastStep, CreatedAt, Step: Int64;
+  Statement: TPspDbStatement;
+begin
+  Result := False;
+  Clean := PspCleanCode(Code);
+  if (Clean = '') or not TotpRow(Account.Id, Secret, Active, LastStep, CreatedAt) or not Active then
+    Exit;
+  if Length(Clean) = PspTotpDigits then
+  begin
+    if PspBase32Decode(Secret, Bytes) and PspTotpMatch(Bytes, Clean, NowSeconds(), Step) and (Step > LastStep) then
+    begin
+      { un codice vale una volta: fra due richieste insieme passa quella che sposta il passo }
+      Statement := Db().Query(NeedTokenBase(), 'update psp_totp set last_step = :passo where user_id = :utente and last_step < :prima');
+      Statement.Param('passo', PspInteger(Step));
+      Statement.Param('utente', PspText(Account.Id));
+      Statement.Param('prima', PspInteger(Step));
+      Result := Statement.Execute() = 1;
+      Statement.Close();
+    end;
+  end
+  else
+  begin
+    { un codice di riserva: vale se la sua riga c'è, e la riga si toglie }
+    Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp_codes where code_hash = :impronta and user_id = :utente');
+    Statement.Param('impronta', PspText(PspTokenHash(Account.Id + ':' + Clean)));
+    Statement.Param('utente', PspText(Account.Id));
+    Result := Statement.Execute() = 1;
+    Statement.Close();
+  end;
+end;
+
+function TPspAuth.LoginCode(const Code: string): TPspLoginResult;
+var
+  Waiting: TPspUser;
+  Key: string;
+begin
+  FRetryKey := '';
+  Waiting := PendingUser();
+  if (Waiting.Id = '') or not TotpActiveFor(Waiting.Id) then
+    Exit(plRefused);
+  Key := PspAuthCodeRateKey + Waiting.Id;
+  if not Page().RateLimit(Key, FMaxCodes, FWaitSeconds) then
+  begin
+    FRetryKey := Key;
+    Refused(Waiting.Name, True);
+    Exit(plTooMany);
+  end;
+  if not VerifyCode(Waiting, Code) then
+  begin
+    Refused(Waiting.Name, False);
+    Exit(plRefused);
+  end;
+  Page().RateClear(Key);
+  SetSession(PspAuthSessionPending, PspText(''));
+  SignIn(Waiting);
   Result := plEntered;
+end;
+
+function TPspAuth.TotpCheck(const Code: string): Boolean;
+var
+  Inside: TPspUser;
+  Key: string;
+begin
+  Result := False;
+  FRetryKey := '';
+  Inside := NeedInside('TotpCheck');
+  Key := PspAuthCodeRateKey + Inside.Id;
+  if not Page().RateLimit(Key, FMaxCodes, FWaitSeconds) then
+    FRetryKey := Key
+  else if VerifyCode(Inside, Code) then
+  begin
+    Page().RateClear(Key);
+    Result := True;
+  end;
+end;
+
+{ Chi attiva: chi è entrato con la sessione, oppure chi è a metà strada. }
+function TPspAuth.TotpSubject(const What: string): TPspUser;
+begin
+  if not FSecondFactor then
+    raise Exception.Create(Self.ClassName + '.' + What + ': il secondo fattore non è acceso (SecondFactor)');
+  if FStateless then
+    raise Exception.Create(What + ': non da un indirizzo API');
+  Result := CurrentUser();
+  if Result.Id = '' then
+    Result := PendingUser();
+  if Result.Id = '' then
+    raise Exception.Create(What + ': serve essere entrati, o aver appena dato la parola d''ordine');
+end;
+
+function TPspAuth.TotpBegin: string;
+var
+  Subject: TPspUser;
+  Secret: string;
+  Active, Fresh: Boolean;
+  LastStep, CreatedAt: Int64;
+  Statement: TPspDbStatement;
+begin
+  Subject := TotpSubject('TotpBegin');
+  Fresh := True;
+  if TotpRow(Subject.Id, Secret, Active, LastStep, CreatedAt) then
+  begin
+    if Active then
+      raise Exception.Create('TotpBegin: il secondo fattore è già attivo (prima va tolto)');
+    if NowSeconds() - CreatedAt <= PspTotpUnconfirmedSeconds then
+      Fresh := False
+    else
+    begin
+      Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp where user_id = :utente and active = 0');
+      Statement.Param('utente', PspText(Subject.Id));
+      Statement.Execute();
+      Statement.Close();
+    end;
+  end;
+  if Fresh then
+  begin
+    Secret := PspTotpNewSecret();
+    Statement := Db().Query(NeedTokenBase(), 'insert into psp_totp (user_id, secret, active, last_step, created_at) values (:utente, :segreto, 0, 0, :nato)');
+    Statement.Param('utente', PspText(Subject.Id));
+    Statement.Param('segreto', PspText(Secret));
+    Statement.Param('nato', PspInteger(NowSeconds()));
+    Statement.Execute();
+    Statement.Close();
+  end;
+  Result := Secret;
+end;
+
+function TPspAuth.TotpUri(const Issuer: string): string;
+begin
+  Result := PspTotpUri(Issuer, TotpSubject('TotpUri').Name, TotpBegin());
+end;
+
+procedure TPspAuth.WriteBackupCodes(const UserId: string; Codes: TList<String>);
+var
+  Statement: TPspDbStatement;
+  Index: Int;
+  Code: string;
+begin
+  Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp_codes where user_id = :utente');
+  Statement.Param('utente', PspText(UserId));
+  Statement.Execute();
+  Statement.Close();
+  for Index := 1 to PspBackupCodes do
+  begin
+    Code := PspBackupCode();
+    Statement := Db().Query(NeedTokenBase(), 'insert into psp_totp_codes (code_hash, user_id) values (:impronta, :utente)');
+    Statement.Param('impronta', PspText(PspTokenHash(UserId + ':' + PspCleanCode(Code))));
+    Statement.Param('utente', PspText(UserId));
+    Statement.Execute();
+    Statement.Close();
+    if Codes <> nil then
+      Codes.Add(Code);
+  end;
+end;
+
+function TPspAuth.TotpConfirm(const Code: string; Codes: TList<String>): Boolean;
+var
+  Subject: TPspUser;
+  Secret, Bytes: string;
+  Active, Halfway: Boolean;
+  LastStep, CreatedAt, Step: Int64;
+  Statement: TPspDbStatement;
+begin
+  Result := False;
+  Subject := TotpSubject('TotpConfirm');
+  Halfway := CurrentUser().Id = '';
+  if not TotpRow(Subject.Id, Secret, Active, LastStep, CreatedAt) or Active then
+    Exit;
+  if not PspBase32Decode(Secret, Bytes) or not PspTotpMatch(Bytes, PspCleanCode(Code), NowSeconds(), Step) then
+    Exit;
+  Statement := Db().Query(NeedTokenBase(), 'update psp_totp set active = 1, last_step = :passo where user_id = :utente and active = 0');
+  Statement.Param('passo', PspInteger(Step));
+  Statement.Param('utente', PspText(Subject.Id));
+  Result := Statement.Execute() = 1;
+  Statement.Close();
+  if not Result then
+    Exit;
+  WriteBackupCodes(Subject.Id, Codes);
+  TotpChanged(Subject.Id, True);
+  if Halfway then
+  begin
+    SetSession(PspAuthSessionPending, PspText(''));
+    SignIn(Subject);
+  end;
+end;
+
+procedure TPspAuth.TotpNewCodes(Codes: TList<String>);
+var
+  Inside: TPspUser;
+begin
+  Inside := NeedInside('TotpNewCodes');
+  if not TotpActiveFor(Inside.Id) then
+    raise Exception.Create('TotpNewCodes: il secondo fattore non è attivo');
+  WriteBackupCodes(Inside.Id, Codes);
+end;
+
+function TPspAuth.TotpCodesLeft: Int;
+var
+  Inside: TPspUser;
+  Statement: TPspDbStatement;
+  Count: Int64;
+begin
+  Result := 0;
+  Inside := NeedInside('TotpCodesLeft');
+  if not FSecondFactor then
+    Exit;
+  Statement := Db().Query(NeedTokenBase(), 'select count(*) as quanti from psp_totp_codes where user_id = :utente');
+  Statement.Param('utente', PspText(Inside.Id));
+  if not Statement.EOF() and PspParseInteger(Statement.Field('quanti'), Count) then
+    Result := Int(Count);
+  Statement.Close();
+end;
+
+function TPspAuth.TotpDisableFor(const UserId: string): Boolean;
+var
+  Statement: TPspDbStatement;
+begin
+  Result := False;
+  if not FSecondFactor or (UserId = '') then
+    Exit;
+  Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp_codes where user_id = :utente');
+  Statement.Param('utente', PspText(UserId));
+  Statement.Execute();
+  Statement.Close();
+  Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp where user_id = :utente');
+  Statement.Param('utente', PspText(UserId));
+  Result := Statement.Execute() = 1;
+  Statement.Close();
+  if Result then
+    TotpChanged(UserId, False);
+end;
+
+function TPspAuth.TotpDisable: Boolean;
+begin
+  Result := TotpDisableFor(NeedInside('TotpDisable').Id);
 end;
 
 procedure TPspAuth.ClearAttempts(const Name: string);
@@ -474,7 +935,12 @@ var
   Leaving: TPspUser;
 begin
   Leaving := CurrentUser();
-  if (Leaving.Id = '') or FStateless then
+  if FStateless then
+    Exit;
+  { anche chi era a metà strada (parola data, codice no) smette di esserlo }
+  if SessionText(PspAuthSessionPending) <> '' then
+    SetSession(PspAuthSessionPending, PspText(''));
+  if Leaving.Id = '' then
     Exit;
   SetSession(PspAuthSessionId, PspText(''));
   SetSession(PspAuthSessionVersion, PspText(''));
@@ -502,11 +968,6 @@ begin
     SetSession(PspAuthSessionId, PspText(''));
     SetSession(PspAuthSessionVersion, PspText(''));
   end;
-end;
-
-function NowSeconds: Int64;
-begin
-  Result := InstantNow().ToUnixMillis() div 1000;
 end;
 
 { Il token di «Authorization: Bearer …», se ha la forma giusta; altrimenti ''. }
