@@ -137,14 +137,19 @@ verde, poi la successiva):
 - La libreria `authdb` (in inglese, come `basedb`; OK dell'utente il 2026-12-22):
   https://github.com/francescotinti/authdb, pubblica; il motore la usa al commit di `toolchain.version`
   (`doc/ESTRAZIONE_DB.md`, «La terza libreria»).
-  - L1 **fatta**: `authdb.password`, `authdb.totp`, `authdb.jwt`, `authdb.oidc` (14 test suoi); nel motore
+  - L1 **fatta**: `authdb.password`, `authdb.totp`, `authdb.jwt`, `authdb.oidc` (14 test suoi, 20 coi depositi); nel motore
     `psppassword`, `psptotp`, `pspjwt`, `pspoidc` sono lo strato sopra (nomi `Psp…`, messaggi in italiano):
     pagine, siti e test del motore non sono cambiati. Da sapere: il README della libreria non è stato riletto
     dall'utente; la prova in rete col fornitore finto resta qui (`PSP_TEST_OIDC`), non nella libreria; il
     codice QR resta nel motore (`pspqr.pas`). Con l'OK dell'utente, come per le altre: il registro PasBuild.
-  - L2 **da fare**: i depositi nella base (token personali, valori monouso, segreti e codici del secondo
-    fattore), oggi in `pspauth.pas` attraverso le interrogazioni delle pagine, riscritti nella libreria
-    sopra `basedb`. `TPspAuth`, le regole e il dispatcher restano nel motore.
+  - L2 **fatta**: i depositi nella base (`authdb.tokens`, `authdb.once`, `authdb.secondfactor`; 20 test
+    della libreria); `pspauth.pas` li usa sulla connessione della pagina (`TPspDbSession.Connection`).
+    Pagine, siti e test del motore non sono cambiati. Le istruzioni di token, valori monouso e secondo
+    fattore sono ora **provate su PostgreSQL, MariaDB e MySQL** nei test della libreria (con
+    `AUTHDB_TEST_PG`, `…_MYSQL`, `…_MYSQL8`); non attraverso il motore (i test dell'accesso del motore
+    girano su SQLite), e la CI della libreria non c'è (non ha un workflow suo: da decidere). Da decidere
+    anche: il segreto del secondo fattore cifrato con una chiave del programma; due programmi insieme
+    sullo stesso codice (le istruzioni sono scritte perché ne passi uno: non misurato).
 
 **Autenticazione nel motore** (piano approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
 verde, poi la successiva). Scelte dell'utente: token opachi, tabella degli utenti del sito, regole in XML per

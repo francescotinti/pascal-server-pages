@@ -132,6 +132,10 @@ type
       connessione, che ha già la sua transazione aperta. La sessione non la chiude, e la pagina
       non può aprire, confermare o annullare transazioni su di lei. }
     procedure Lend(Connection: TDbConnection);
+    { La connessione di questa pagina alla base di quel nome, per una libreria che lavora sulle
+      connessioni di basedb (i depositi di authdb): resta della sessione, che la chiude a fine
+      pagina; chi la riceve non la chiude e non ne tocca la transazione. }
+    function Connection(const Name: string): TDbConnection;
     { A fine pagina: chiude le istruzioni, annulla le transazioni rimaste aperte, chiude le
       connessioni. Dopo, la sessione non si usa più. }
     procedure Finish;
@@ -922,6 +926,11 @@ end;
 procedure TPspDbSession.Lend(Connection: TDbConnection);
 begin
   FLent := Connection;
+end;
+
+function TPspDbSession.Connection(const Name: string): TDbConnection;
+begin
+  Result := NeedConn(Name);
 end;
 
 procedure TPspDbSession.RefuseLent(Target: TDbConnection; const What: string);

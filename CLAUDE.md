@@ -77,12 +77,13 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `…_MYSQL8`: attesi 15 test. I suoi errori sono `EMigration` con le parti (`Fault`, `Place`, `Detail`…):
   il testo italiano lo compone `PspMigrationText` (`pspmigrate.pas`).
 
-- Libreria `authdb` (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect; repository
+- Libreria `authdb` (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect, depositi nella base
+  di token, valori monouso e secondo fattore; repository
   `francescotinti/authdb`): come le altre due, commit in `toolchain.version`, clonata in `~/.cache/psp/authdb`, in
-  inglese; per lavorarci `AUTHDB_SRC=~/IdeaProjects/authdb`; suo `build.sh`: attesi 14 test. Nel motore
-  `psppassword.pas`, `psptotp.pas`, `pspjwt.pas` e `pspoidc.pas` sono lo strato sopra di lei (nomi `Psp…`): i suoi
+  inglese; per lavorarci `AUTHDB_SRC=~/IdeaProjects/authdb`; suo `build.sh` con `AUTHDB_TEST_PG`, `…_MYSQL`, `…_MYSQL8`: attesi 20 test. Nel motore
+  `psppassword.pas`, `psptotp.pas`, `pspjwt.pas`, `pspoidc.pas` e i depositi di `pspauth.pas` sono lo strato sopra di lei (nomi `Psp…`): i suoi
   errori portano le parti (`Fault`…), il testo italiano lo compongono `PspPasswordText`, `PspJwtProblemText`,
-  `PspOidcText`.
+  `PspOidcText`, `PspStoreText`.
 
 ## Comandi
 

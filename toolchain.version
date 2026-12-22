@@ -19,7 +19,7 @@ BASEDB_COMMIT=a8d66e0ff0c949f09b5bd841717f0c002045a875
 # basedb. Per lavorare su una copia locale dei sorgenti: MIGRATIONSDB_SRC=/percorso/di/migrationsdb.
 MIGRATIONSDB_REPO=https://github.com/francescotinti/migrationsdb.git
 MIGRATIONSDB_COMMIT=3a48a9f837a5c21570982eb2850d6943e9d63f8b
-# authdb: l'autenticazione (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect), una
-# libreria a sé sopra basedb. Per lavorare su una copia locale dei sorgenti: AUTHDB_SRC=/percorso/di/authdb.
+# authdb: l'autenticazione (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect, e i
+# depositi nella base: token personali, valori monouso, secondo fattore), una libreria a sé sopra basedb. Per lavorare su una copia locale dei sorgenti: AUTHDB_SRC=/percorso/di/authdb.
 AUTHDB_REPO=https://github.com/francescotinti/authdb.git
-AUTHDB_COMMIT=f51febf3f625c41c7e2b6ab447f7ae7143c2e82e
+AUTHDB_COMMIT=083f8e117c2bf8b211e6ebffef68aa4ec4554f77

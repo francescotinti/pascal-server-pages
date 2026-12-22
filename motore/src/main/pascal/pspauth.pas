@@ -36,7 +36,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, DateUtils, Security.Crypto, basedb.connection, pspscript, pspdb, pspbean,
-  psppassword, psptotp, pspmigrate, pspoidc;
+  psppassword, psptotp, pspmigrate, pspoidc, authdb.store, authdb.tokens, authdb.once, authdb.secondfactor;
 
 const
   { i valori di sessione che dicono chi è entrato, e con quale versione dell'utente }
@@ -114,16 +114,10 @@ type
     e due i casi l'utente non è entrato. }
   TPspLoginResult = (plEntered, plRefused, plTooMany, plSecondFactor, plEnroll);
 
-  { Un token com'è nell'elenco: il segreto non c'è (si vede una volta sola, quando nasce). }
-  TPspToken = class
-  public
-    Id, Name: string;
-    { gli ambiti, in minuscolo, separati da uno spazio }
-    Scope: string;
-    { secondi dal 1970; 0 = mai }
-    CreatedAt, ExpiresAt, LastUsedAt: Int64;
-    function HasScope(const Wanted: string): Boolean;
-  end;
+  { Un token com'è nell'elenco: il segreto non c'è (si vede una volta sola, quando nasce). È quello
+    della libreria authdb: Id, Name, Scope (gli ambiti, in minuscolo, separati da uno spazio),
+    CreatedAt, ExpiresAt, LastUsedAt (secondi dal 1970; 0 = mai), HasScope. }
+  TPspToken = TToken;
 
   { La migrazione che crea la tabella dei token, da registrare nel programma del sito col suo
     numero: PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create()). }
@@ -168,10 +162,9 @@ type
     FExternalReason: string;
     FExternalClaims: TPspOidcClaims;
     procedure SetPending(Account: TPspUser);
-    function TotpRow(const UserId: string; out Secret: string; out Active: Boolean; out LastStep, CreatedAt: Int64): Boolean;
+    function StoreConnection: TDbConnection;
     function VerifyCode(Account: TPspUser; const Code: string): Boolean;
     function TotpSubject(const What: string): TPspUser;
-    procedure WriteBackupCodes(const UserId: string; Codes: TList<String>);
   protected
     { Da riscrivere: vero per chi non può entrare senza secondo fattore (gli amministratori).
       Di suo falso: il secondo fattore è di chi lo vuole. Conta solo con SecondFactor acceso. }
@@ -340,6 +333,15 @@ type
     property WaitSeconds: Int read FWaitSeconds write FWaitSeconds;
   end;
 
+{ I depositi nella base, della libreria authdb, coi nomi delle tabelle del motore (psp_tokens,
+  psp_once, psp_totp, psp_totp_codes): per un programma che li vuole usare fuori da una richiesta,
+  su una connessione sua. }
+function PspTokenStore: TTokenStore;
+function PspOnceStore: TOnceStore;
+function PspSecondFactorStore: TSecondFactorStore;
+{ Il testo italiano di un errore dei depositi (EAuthStore). }
+function PspStoreText(Fault: TStoreFault; const Detail: string): string;
+
 implementation
 
 const
@@ -355,20 +357,43 @@ begin
   Result := 'pbkdf2-sha1$' + IntToStr(PspPasswordRounds) + '$' + DummySalt + '$' + DummyDigest;
 end;
 
-{ Vero se Wanted è una delle parole di List (separate da uno spazio, in minuscolo). }
-function HasWord(const List, Wanted: string): Boolean;
 var
-  Word: string;
+  { I depositi della libreria: non tengono né connessione né stato, li usano tutte le richieste. }
+  SharedTokenStore: TTokenStore;
+  SharedOnceStore: TOnceStore;
+  SharedSecondFactorStore: TSecondFactorStore;
+
+function PspTokenStore: TTokenStore;
 begin
-  Word := LowerCase(Trim(Wanted));
-  if (Word = '') or (Pos(' ', Word) >= 0) then
-    Exit(False);
-  Result := Pos(' ' + Word + ' ', ' ' + List + ' ') >= 0;
+  Result := SharedTokenStore;
 end;
 
-function TPspToken.HasScope(const Wanted: string): Boolean;
+function PspOnceStore: TOnceStore;
 begin
-  Result := HasWord(Scope, Wanted);
+  Result := SharedOnceStore;
+end;
+
+function PspSecondFactorStore: TSecondFactorStore;
+begin
+  Result := SharedSecondFactorStore;
+end;
+
+function PspStoreText(Fault: TStoreFault; const Detail: string): string;
+begin
+  case Fault of
+    sfTableName: Result := 'il nome di una tabella è fatto di lettere, cifre e trattini bassi: ' + Detail;
+    sfTokenName: Result := 'il nome del token ha da 1 a 100 caratteri';
+    sfScopeWord: Result := 'un ambito è fatto di lettere, cifre e - _ . : (' + Detail + ')';
+    sfScopeTooLong: Result := 'troppi ambiti';
+    sfTokenDays: Result := 'i giorni di vita vanno da 0 (senza scadenza) a 3660';
+    sfTooManyTokens: Result := 'ci sono già ' + Detail + ' token: prima se ne revoca uno';
+    sfPurgeDays: Result := 'PurgeTokens: i giorni non sono negativi';
+    sfOncePurpose: Result := 'IssueOnce: lo scopo ha da 1 a 64 caratteri';
+    sfOncePayload: Result := 'IssueOnce: ciò che il valore porta con sé ha al più 190 caratteri';
+    sfOnceMinutes: Result := 'IssueOnce: i minuti vanno da 1 a 525600 (un anno)';
+  else
+    Result := 'TotpBegin: il secondo fattore è già attivo (prima va tolto)';
+  end;
 end;
 
 procedure TPspTokenTableStep.Run(Connection: TDbConnection);
@@ -746,36 +771,29 @@ begin
     Result := plEnroll;
 end;
 
-function TPspAuth.TotpRow(const UserId: string; out Secret: string; out Active: Boolean; out LastStep, CreatedAt: Int64): Boolean;
-var
-  Statement: TPspDbStatement;
+{ La connessione della base dei token, per i depositi della libreria authdb: è quella della
+  pagina, quindi sta dentro la sua transazione se ne ha una aperta, e si chiude con lei. }
+function TPspAuth.StoreConnection: TDbConnection;
 begin
-  Secret := '';
-  Active := False;
-  LastStep := 0;
-  CreatedAt := 0;
-  Statement := Db().Query(NeedTokenBase(), 'select secret, active, last_step, created_at from psp_totp where user_id = :utente');
-  Statement.Param('utente', PspText(UserId));
-  Result := not Statement.EOF();
-  if Result then
-  begin
-    Secret := Statement.Field('secret');
-    Active := Statement.Field('active') = '1';
-    if not PspParseInteger(Statement.Field('last_step'), LastStep) then
-      LastStep := 0;
-    if not PspParseInteger(Statement.Field('created_at'), CreatedAt) then
-      CreatedAt := 0;
-  end;
-  Statement.Close();
+  Result := Db().Connection(NeedTokenBase());
 end;
 
 function TPspAuth.TotpActiveFor(const UserId: string): Boolean;
 var
-  Secret: string;
-  Active: Boolean;
-  LastStep, CreatedAt: Int64;
+  Connection: TDbConnection;
 begin
-  Result := FSecondFactor and (UserId <> '') and TotpRow(UserId, Secret, Active, LastStep, CreatedAt) and Active;
+  Result := False;
+  if not FSecondFactor or (UserId = '') then
+    Exit;
+  Connection := StoreConnection();
+  try
+    Result := PspSecondFactorStore().IsActive(Connection, UserId);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
 
 function TPspAuth.TotpActive: Boolean;
@@ -785,36 +803,16 @@ end;
 
 function TPspAuth.VerifyCode(Account: TPspUser; const Code: string): Boolean;
 var
-  Clean, Secret, Bytes: string;
-  Active: Boolean;
-  LastStep, CreatedAt, Step: Int64;
-  Statement: TPspDbStatement;
+  Connection: TDbConnection;
 begin
-  Result := False;
-  Clean := PspCleanCode(Code);
-  if (Clean = '') or not TotpRow(Account.Id, Secret, Active, LastStep, CreatedAt) or not Active then
-    Exit;
-  if Length(Clean) = PspTotpDigits then
-  begin
-    if PspBase32Decode(Secret, Bytes) and PspTotpMatch(Bytes, Clean, NowSeconds(), Step) and (Step > LastStep) then
-    begin
-      { un codice vale una volta: fra due richieste insieme passa quella che sposta il passo }
-      Statement := Db().Query(NeedTokenBase(), 'update psp_totp set last_step = :passo where user_id = :utente and last_step < :prima');
-      Statement.Param('passo', PspInteger(Step));
-      Statement.Param('utente', PspText(Account.Id));
-      Statement.Param('prima', PspInteger(Step));
-      Result := Statement.Execute() = 1;
-      Statement.Close();
-    end;
-  end
-  else
-  begin
-    { un codice di riserva: vale se la sua riga c'è, e la riga si toglie }
-    Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp_codes where code_hash = :impronta and user_id = :utente');
-    Statement.Param('impronta', PspText(PspTokenHash(Account.Id + ':' + Clean)));
-    Statement.Param('utente', PspText(Account.Id));
-    Result := Statement.Execute() = 1;
-    Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspSecondFactorStore().Verify(Connection, Account.Id, Code, NowSeconds());
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
   end;
 end;
 
@@ -880,38 +878,18 @@ end;
 function TPspAuth.TotpBegin: string;
 var
   Subject: TPspUser;
-  Secret: string;
-  Active, Fresh: Boolean;
-  LastStep, CreatedAt: Int64;
-  Statement: TPspDbStatement;
+  Connection: TDbConnection;
 begin
   Subject := TotpSubject('TotpBegin');
-  Fresh := True;
-  if TotpRow(Subject.Id, Secret, Active, LastStep, CreatedAt) then
-  begin
-    if Active then
-      raise Exception.Create('TotpBegin: il secondo fattore è già attivo (prima va tolto)');
-    if NowSeconds() - CreatedAt <= PspTotpUnconfirmedSeconds then
-      Fresh := False
-    else
-    begin
-      Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp where user_id = :utente and active = 0');
-      Statement.Param('utente', PspText(Subject.Id));
-      Statement.Execute();
-      Statement.Close();
-    end;
+  Connection := StoreConnection();
+  try
+    Result := PspSecondFactorStore().Start(Connection, Subject.Id, NowSeconds());
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
   end;
-  if Fresh then
-  begin
-    Secret := PspTotpNewSecret();
-    Statement := Db().Query(NeedTokenBase(), 'insert into psp_totp (user_id, secret, active, last_step, created_at) values (:utente, :segreto, 0, 0, :nato)');
-    Statement.Param('utente', PspText(Subject.Id));
-    Statement.Param('segreto', PspText(Secret));
-    Statement.Param('nato', PspInteger(NowSeconds()));
-    Statement.Execute();
-    Statement.Close();
-  end;
-  Result := Secret;
 end;
 
 function TPspAuth.TotpUri(const Issuer: string): string;
@@ -919,52 +897,25 @@ begin
   Result := PspTotpUri(Issuer, TotpSubject('TotpUri').Name, TotpBegin());
 end;
 
-procedure TPspAuth.WriteBackupCodes(const UserId: string; Codes: TList<String>);
-var
-  Statement: TPspDbStatement;
-  Index: Int;
-  Code: string;
-begin
-  Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp_codes where user_id = :utente');
-  Statement.Param('utente', PspText(UserId));
-  Statement.Execute();
-  Statement.Close();
-  for Index := 1 to PspBackupCodes do
-  begin
-    Code := PspBackupCode();
-    Statement := Db().Query(NeedTokenBase(), 'insert into psp_totp_codes (code_hash, user_id) values (:impronta, :utente)');
-    Statement.Param('impronta', PspText(PspTokenHash(UserId + ':' + PspCleanCode(Code))));
-    Statement.Param('utente', PspText(UserId));
-    Statement.Execute();
-    Statement.Close();
-    if Codes <> nil then
-      Codes.Add(Code);
-  end;
-end;
-
 function TPspAuth.TotpConfirm(const Code: string; Codes: TList<String>): Boolean;
 var
   Subject: TPspUser;
-  Secret, Bytes: string;
-  Active, Halfway: Boolean;
-  LastStep, CreatedAt, Step: Int64;
-  Statement: TPspDbStatement;
+  Halfway: Boolean;
+  Connection: TDbConnection;
 begin
-  Result := False;
   Subject := TotpSubject('TotpConfirm');
   Halfway := CurrentUser().Id = '';
-  if not TotpRow(Subject.Id, Secret, Active, LastStep, CreatedAt) or Active then
-    Exit;
-  if not PspBase32Decode(Secret, Bytes) or not PspTotpMatch(Bytes, PspCleanCode(Code), NowSeconds(), Step) then
-    Exit;
-  Statement := Db().Query(NeedTokenBase(), 'update psp_totp set active = 1, last_step = :passo where user_id = :utente and active = 0');
-  Statement.Param('passo', PspInteger(Step));
-  Statement.Param('utente', PspText(Subject.Id));
-  Result := Statement.Execute() = 1;
-  Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspSecondFactorStore().Confirm(Connection, Subject.Id, Code, NowSeconds(), Codes);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
   if not Result then
     Exit;
-  WriteBackupCodes(Subject.Id, Codes);
   TotpChanged(Subject.Id, True);
   if Halfway then
   begin
@@ -976,45 +927,58 @@ end;
 procedure TPspAuth.TotpNewCodes(Codes: TList<String>);
 var
   Inside: TPspUser;
+  Connection: TDbConnection;
 begin
   Inside := NeedInside('TotpNewCodes');
   if not TotpActiveFor(Inside.Id) then
     raise Exception.Create('TotpNewCodes: il secondo fattore non è attivo');
-  WriteBackupCodes(Inside.Id, Codes);
+  Connection := StoreConnection();
+  try
+    PspSecondFactorStore().NewBackupCodes(Connection, Inside.Id, Codes);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
 
 function TPspAuth.TotpCodesLeft: Int;
 var
   Inside: TPspUser;
-  Statement: TPspDbStatement;
-  Count: Int64;
+  Connection: TDbConnection;
 begin
   Result := 0;
   Inside := NeedInside('TotpCodesLeft');
   if not FSecondFactor then
     Exit;
-  Statement := Db().Query(NeedTokenBase(), 'select count(*) as quanti from psp_totp_codes where user_id = :utente');
-  Statement.Param('utente', PspText(Inside.Id));
-  if not Statement.EOF() and PspParseInteger(Statement.Field('quanti'), Count) then
-    Result := Int(Count);
-  Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspSecondFactorStore().BackupCodesLeft(Connection, Inside.Id);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
 
 function TPspAuth.TotpDisableFor(const UserId: string): Boolean;
 var
-  Statement: TPspDbStatement;
+  Connection: TDbConnection;
 begin
   Result := False;
   if not FSecondFactor or (UserId = '') then
     Exit;
-  Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp_codes where user_id = :utente');
-  Statement.Param('utente', PspText(UserId));
-  Statement.Execute();
-  Statement.Close();
-  Statement := Db().Query(NeedTokenBase(), 'delete from psp_totp where user_id = :utente');
-  Statement.Param('utente', PspText(UserId));
-  Result := Statement.Execute() = 1;
-  Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspSecondFactorStore().Disable(Connection, UserId);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
   if Result then
     TotpChanged(UserId, False);
 end;
@@ -1136,81 +1100,54 @@ end;
 function BearerOf(const Header: string): string;
 var
   Given: string;
-  Position, Code: Int;
 begin
   Result := '';
   Given := Trim(Header);
   if LowerCase(Copy(Given, 0, 7)) <> 'bearer ' then
     Exit;
   Given := Trim(Copy(Given, 7, Length(Given) - 7));
-  if (Length(Given) <> PspTokenLength) or (Copy(Given, 0, Length(PspTokenPrefix)) <> PspTokenPrefix) or (Given[20] <> 95) then
-    Exit;
-  for Position := Length(PspTokenPrefix) to Length(Given) - 1 do
-  begin
-    Code := Given[Position];
-    if (Position <> 20) and not (((Code >= 48) and (Code <= 57)) or ((Code >= 97) and (Code <= 102))) then
-      Exit;
-  end;
-  Result := Given;
+  if PspTokenStore().WellFormed(Given) then
+    Result := Given;
 end;
 
 function TPspAuth.ReadToken(const Given: string): Boolean;
 var
-  Base, Id, UserId, Hash, Scope: string;
-  Version: string;
-  Expires, LastUsed, Revoked, Now: Int64;
-  Statement: TPspDbStatement;
+  UserId: string;
+  Version, Now: Int64;
+  Token: TPspToken;
   Found: TPspUser;
-  Known: Boolean;
+  Connection: TDbConnection;
 begin
   Result := False;
-  Base := TokenBase();
-  Id := Copy(Given, Length(PspTokenPrefix), 16);
-  { un'istruzione a parte: quella principale può essere a metà nelle mani di un DAO }
-  Statement := Db().Query(Base, 'select user_id, user_version, token_hash, scope, expires_at, last_used_at, revoked '
-    + 'from psp_tokens where id = :id');
-  Statement.Param('id', PspText(Id));
-  Known := not Statement.EOF();
-  UserId := '';
-  Version := '';
-  Hash := '';
-  Scope := '';
-  Expires := 0;
-  LastUsed := 0;
-  Revoked := 1;
-  if Known then
-  begin
-    UserId := Statement.Field('user_id');
-    Version := IntToStr(Statement.FieldInt('user_version'));
-    Hash := Statement.Field('token_hash');
-    Scope := Statement.Field('scope');
-    Expires := Statement.FieldInt('expires_at');
-    LastUsed := Statement.FieldInt('last_used_at');
-    Revoked := Statement.FieldInt('revoked');
-  end;
-  Statement.Close();
-  { l'impronta si confronta sempre, anche per un token che non c'è: a tempo costante }
-  if not ConstantTimeEqual(PspTokenHash(Given), Hash) or not Known then
-    Exit;
   Now := NowSeconds();
-  if (Revoked <> 0) or ((Expires <> 0) and (Expires <= Now)) then
-    Exit;
+  { la connessione della pagina, con un'istruzione sua: quella principale può essere a metà nelle
+    mani di un DAO }
+  Connection := Db().Connection(TokenBase());
+  try
+    if not PspTokenStore().Find(Connection, Given, Now, UserId, Version, Token) then
+      Exit;
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
   Found := TPspUser.Create();
   Found.Clear();
-  if not (FindById(UserId, Found) and Found.Active and (Found.Id <> '') and (IntToStr(Found.Version) = Version)) then
+  if not (FindById(UserId, Found) and Found.Active and (Found.Id <> '') and (Int64(Found.Version) = Version)) then
     Exit;
   FCurrent := Found;
   FViaToken := True;
-  FTokenScope := Scope;
-  FTokenId := Id;
+  FTokenScope := Token.Scope;
+  FTokenId := Token.Id;
   Result := True;
-  if Now - LastUsed >= PspTokenTouchSeconds then
-  begin
-    Statement := Db().Query(Base, 'update psp_tokens set last_used_at = :adesso where id = :id');
-    Statement.Param('adesso', PspInteger(Now));
-    Statement.Param('id', PspText(Id));
-    Statement.Execute();
-    Statement.Close();
+  try
+    PspTokenStore().Touch(Connection, Token, Now);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
   end;
 end;
 
@@ -1251,88 +1188,81 @@ end;
 
 function TPspAuth.IssueOnce(const Purpose, Payload: string; Minutes: Int): string;
 var
-  Base: string;
-  Statement: TPspDbStatement;
-  Now: Int64;
+  Connection: TDbConnection;
 begin
-  Base := NeedTokenBase();
-  if (Trim(Purpose) = '') or (Length(Purpose) > 64) then
-    raise Exception.Create('IssueOnce: lo scopo ha da 1 a 64 caratteri');
-  if Length(Payload) > 190 then
-    raise Exception.Create('IssueOnce: ciò che il valore porta con sé ha al più 190 caratteri');
-  if (Minutes < 1) or (Minutes > 525600) then
-    raise Exception.Create('IssueOnce: i minuti vanno da 1 a 525600 (un anno)');
-  Now := NowSeconds();
-  { quelli scaduti, di chiunque, si tolgono qui: la tabella non cresce da sola }
-  Statement := Db().Query(Base, 'delete from psp_once where expires_at <= :adesso');
-  Statement.Param('adesso', PspInteger(Now));
-  Statement.Execute();
-  Statement.Close();
-  Result := PspRandomToken();
-  Statement := Db().Query(Base, 'insert into psp_once (token_hash, purpose, payload, expires_at) values (:impronta, :scopo, :carico, :scade)');
-  Statement.Param('impronta', PspText(PspTokenHash(Result)));
-  Statement.Param('scopo', PspText(Purpose));
-  Statement.Param('carico', PspText(Payload));
-  Statement.Param('scade', PspInteger(Now + Int64(Minutes) * 60));
-  Statement.Execute();
-  Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspOnceStore().Issue(Connection, Purpose, Payload, Minutes, NowSeconds());
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
 
 function TPspAuth.PeekOnce(const Purpose, Value: string; out Payload: string): Boolean;
 var
-  Statement: TPspDbStatement;
+  Connection: TDbConnection;
 begin
   Payload := '';
-  Statement := Db().Query(NeedTokenBase(), 'select payload from psp_once where token_hash = :impronta and purpose = :scopo and expires_at > :adesso');
-  Statement.Param('impronta', PspText(PspTokenHash(Value)));
-  Statement.Param('scopo', PspText(Purpose));
-  Statement.Param('adesso', PspInteger(NowSeconds()));
-  Result := not Statement.EOF();
-  if Result then
-    Payload := Statement.Field('payload');
-  Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspOnceStore().Peek(Connection, Purpose, Value, NowSeconds(), Payload);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
 
 function TPspAuth.ConsumeOnce(const Purpose, Value: string; out Payload: string): Boolean;
 var
-  Statement: TPspDbStatement;
+  Connection: TDbConnection;
 begin
-  Result := PeekOnce(Purpose, Value, Payload);
-  if not Result then
-    Exit;
-  { fra due richieste insieme lo usa quella che toglie la riga }
-  Statement := Db().Query(NeedTokenBase(), 'delete from psp_once where token_hash = :impronta and purpose = :scopo');
-  Statement.Param('impronta', PspText(PspTokenHash(Value)));
-  Statement.Param('scopo', PspText(Purpose));
-  Result := Statement.Execute() = 1;
-  Statement.Close();
-  if not Result then
-    Payload := '';
+  Payload := '';
+  Connection := StoreConnection();
+  try
+    Result := PspOnceStore().Consume(Connection, Purpose, Value, NowSeconds(), Payload);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
 
 function TPspAuth.DropOnce(const Purpose, Payload: string): Int;
 var
-  Statement: TPspDbStatement;
+  Connection: TDbConnection;
 begin
-  Statement := Db().Query(NeedTokenBase(), 'delete from psp_once where purpose = :scopo and payload = :carico');
-  Statement.Param('scopo', PspText(Purpose));
-  Statement.Param('carico', PspText(Payload));
-  Result := Statement.Execute();
-  Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspOnceStore().Drop(Connection, Purpose, Payload);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
 
 function TPspAuth.PurgeTokens(Days: Int): Int;
 var
-  Statement: TPspDbStatement;
-  Limit: Int64;
+  Connection: TDbConnection;
 begin
   if Days < 0 then
     raise Exception.Create('PurgeTokens: i giorni non sono negativi');
-  Limit := NowSeconds() - Int64(Days) * 86400;
-  Statement := Db().Query(NeedTokenBase(), 'delete from psp_tokens where revoked <> 0 or (expires_at <> 0 and expires_at <= :limite)');
-  Statement.Param('limite', PspInteger(Limit));
-  Result := Statement.Execute();
-  Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspTokenStore().Purge(Connection, Days, NowSeconds());
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
 
 function TPspAuth.CurrentUser: TPspUser;
@@ -1379,7 +1309,7 @@ begin
     Exit(False);
   if not FViaToken then
     Exit(True);
-  Result := HasWord(FTokenScope, Scope);
+  Result := TokenScopeHas(FTokenScope, Scope);
 end;
 
 function TPspAuth.NeedTokenBase: string;
@@ -1399,141 +1329,85 @@ begin
     raise Exception.Create(What + ': serve essere entrati');
 end;
 
-{ Gli ambiti come si conservano: parole in minuscolo separate da uno spazio. }
-function CleanScope(const Scope: string): string;
-var
-  Parts: TList<String>;
-  Index, Position, Code: Int;
-  Word: string;
-begin
-  Result := '';
-  Parts := SplitChar(ReplaceAll(LowerCase(Scope), ',', ' '), 32);
-  for Index := 0 to Parts.Count - 1 do
-  begin
-    Word := Trim(Parts[Index]);
-    if Word = '' then
-      Continue;
-    for Position := 0 to Length(Word) - 1 do
-    begin
-      Code := Word[Position];
-      if not (((Code >= 97) and (Code <= 122)) or ((Code >= 48) and (Code <= 57)) or (Code = 45) or (Code = 95)
-        or (Code = 46) or (Code = 58)) then
-        raise Exception.Create('un ambito è fatto di lettere, cifre e - _ . : (' + Word + ')');
-    end;
-    if HasWord(Result, Word) then
-      Continue;
-    if Result <> '' then
-      Result := Result + ' ';
-    Result := Result + Word;
-  end;
-  if Length(Result) > 190 then
-    raise Exception.Create('troppi ambiti');
-end;
-
 function TPspAuth.IssueToken(const Name, Scope: string; DaysValid: Int): string;
 var
-  Base, Title, Clean, Raw: string;
   Account: TPspUser;
-  Statement: TPspDbStatement;
   Token: TPspToken;
-  Count: Int64;
+  Connection: TDbConnection;
 begin
-  Base := NeedTokenBase();
+  Connection := StoreConnection();
   Account := NeedInside('IssueToken');
-  Title := Trim(Name);
-  if (Title = '') or (Length(Title) > 100) then
-    raise Exception.Create('il nome del token ha da 1 a 100 caratteri');
-  Clean := CleanScope(Scope);
-  if (DaysValid < 0) or (DaysValid > 3660) then
-    raise Exception.Create('i giorni di vita vanno da 0 (senza scadenza) a 3660');
-  Statement := Db().Query(Base, 'select count(*) as quanti from psp_tokens where user_id = :utente and revoked = 0');
-  Statement.Param('utente', PspText(Account.Id));
-  Count := 0;
-  if not Statement.EOF() then
-    Count := Statement.FieldInt('quanti');
-  Statement.Close();
-  if Count >= PspMaxTokensPerUser then
-    raise Exception.Create('ci sono già ' + IntToStr(PspMaxTokensPerUser) + ' token: prima se ne revoca uno');
-  PurgeTokens(PspTokenKeepDays);
-  Raw := PspRandomToken();
-  Token := TPspToken.Create();
-  Token.Id := Copy(Raw, 0, 16);
-  Token.Name := Title;
-  Token.Scope := Clean;
-  Token.CreatedAt := NowSeconds();
-  Token.ExpiresAt := 0;
-  if DaysValid > 0 then
-    Token.ExpiresAt := Token.CreatedAt + Int64(DaysValid) * 86400;
-  Token.LastUsedAt := 0;
-  Result := PspTokenPrefix + Token.Id + '_' + Copy(Raw, 16, 48);
-  Statement := Db().Query(Base, 'insert into psp_tokens (id, user_id, user_version, name, token_hash, scope, created_at, '
-    + 'expires_at, last_used_at, revoked) values (:id, :utente, :versione, :nome, :impronta, :ambito, :nato, :scade, 0, 0)');
-  Statement.Param('id', PspText(Token.Id));
-  Statement.Param('utente', PspText(Account.Id));
-  Statement.Param('versione', PspInteger(Account.Version));
-  Statement.Param('nome', PspText(Title));
-  Statement.Param('impronta', PspText(PspTokenHash(Result)));
-  Statement.Param('ambito', PspText(Clean));
-  Statement.Param('nato', PspInteger(Token.CreatedAt));
-  Statement.Param('scade', PspInteger(Token.ExpiresAt));
-  Statement.Execute();
-  Statement.Close();
+  try
+    Result := PspTokenStore().Issue(Connection, Account.Id, Account.Version, Name, Scope, DaysValid, NowSeconds(), Token);
+    { quelli revocati, e quelli scaduti da un pezzo, si tolgono qui: la tabella non cresce da sola }
+    PspTokenStore().Purge(Connection, PspTokenKeepDays, NowSeconds());
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
   TokenIssued(Account, Token);
 end;
 
 function TPspAuth.Tokens: TList<TPspToken>;
 var
-  Base: string;
   Account: TPspUser;
-  Statement: TPspDbStatement;
-  Token: TPspToken;
+  Connection: TDbConnection;
 begin
-  Result := TList<TPspToken>.Create();
-  Base := NeedTokenBase();
+  Connection := StoreConnection();
   Account := NeedInside('Tokens');
-  Statement := Db().Query(Base, 'select id, name, scope, created_at, expires_at, last_used_at from psp_tokens '
-    + 'where user_id = :utente and revoked = 0 order by name, id');
-  Statement.Param('utente', PspText(Account.Id));
-  while not Statement.EOF() do
-  begin
-    Token := TPspToken.Create();
-    Token.Id := Statement.Field('id');
-    Token.Name := Statement.Field('name');
-    Token.Scope := Statement.Field('scope');
-    Token.CreatedAt := Statement.FieldInt('created_at');
-    Token.ExpiresAt := Statement.FieldInt('expires_at');
-    Token.LastUsedAt := Statement.FieldInt('last_used_at');
-    Result.Add(Token);
-    Statement.Next();
+  try
+    Result := PspTokenStore().List(Connection, Account.Id);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
   end;
-  Statement.Close();
 end;
 
 function TPspAuth.RevokeToken(const Id: string): Boolean;
 var
-  Base: string;
   Account: TPspUser;
-  Statement: TPspDbStatement;
+  Connection: TDbConnection;
 begin
-  Base := NeedTokenBase();
+  Connection := StoreConnection();
   Account := NeedInside('RevokeToken');
-  Statement := Db().Query(Base, 'update psp_tokens set revoked = 1 where id = :id and user_id = :utente and revoked = 0');
-  Statement.Param('id', PspText(Id));
-  Statement.Param('utente', PspText(Account.Id));
-  Result := Statement.Execute() > 0;
-  Statement.Close();
+  try
+    Result := PspTokenStore().Revoke(Connection, Id, Account.Id);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
   if Result then
     TokenRevoked(Account, Id);
 end;
 
 function TPspAuth.RevokeTokensOf(const UserId: string): Int;
 var
-  Statement: TPspDbStatement;
+  Connection: TDbConnection;
 begin
-  Statement := Db().Query(NeedTokenBase(), 'update psp_tokens set revoked = 1 where user_id = :utente and revoked = 0');
-  Statement.Param('utente', PspText(UserId));
-  Result := Statement.Execute();
-  Statement.Close();
+  Connection := StoreConnection();
+  try
+    Result := PspTokenStore().RevokeAll(Connection, UserId);
+  except
+    on E: EAuthStore do
+      raise Exception.Create(PspStoreText(E.Fault, E.Detail));
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
 end;
+
+initialization
+  SharedTokenStore := TTokenStore.Create('psp_tokens', PspTokenPrefix);
+  SharedTokenStore.MaxPerUser := PspMaxTokensPerUser;
+  SharedTokenStore.TouchSeconds := PspTokenTouchSeconds;
+  SharedOnceStore := TOnceStore.Create('psp_once');
+  SharedSecondFactorStore := TSecondFactorStore.Create('psp_totp', 'psp_totp_codes');
+  SharedSecondFactorStore.BackupCodes := PspBackupCodes;
+  SharedSecondFactorStore.UnconfirmedSeconds := PspTotpUnconfirmedSeconds;
 
 end.

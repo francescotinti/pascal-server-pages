@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — La libreria authdb, tappa L2: i depositi
+
+- Token personali, valori monouso e secondo fattore erano in `pspauth.pas`, scritti con le
+  istruzioni delle pagine (`Db().Query`). Ora sono tre classi della libreria (`TTokenStore`,
+  `TOnceStore`, `TSecondFactorStore`) sopra le connessioni di `basedb`.
+- **Un deposito non tiene né connessione né orologio**: ogni chiamata riceve la connessione e l'ora.
+  Così lavora dentro la transazione di chi chiama, uno solo serve tutte le richieste, e un test
+  sposta il tempo senza aspettare (il codice di trenta secondi dopo, il token scaduto fra due giorni).
+  Il nome delle tabelle si dà alla creazione (il motore dà `psp_…`), controllato perché finisce
+  nel testo dell'SQL; i valori restano parametri.
+- Il motore dà ai depositi la connessione della pagina con un metodo nuovo,
+  `TPspDbSession.Connection`: stessa connessione delle istruzioni del sito, chiusa o rimessa da
+  parte a fine richiesta come prima.
+- Errori: quelli d'uso (`EAuthStore`, con `Fault` e `Detail`) tornano i messaggi italiani di prima
+  attraverso `PspStoreText`; quelli della base diventano `EPspDbError` col testo di `PspDbText`.
+  I 242 test del motore sono passati senza toccarne uno.
+- **Provato per la prima volta sui tre server**: lo stesso scenario dei test gira su SQLite,
+  PostgreSQL 18, MariaDB 11.8 e MySQL 8.4. È ciò che restava «non provato» dalle tappe A3, B3, B5 e
+  T1. Unica differenza trovata: l'elenco dei token «per nome» mette maiuscole e minuscole
+  nell'ordine della base (PostgreSQL non come SQLite); il test usa nomi in minuscolo.
+- `pspauth.pas` è sceso da 1 539 a circa 1 420 righe; `TPspToken` è la classe della libreria.
+
 ## 2026-12-22 — La libreria authdb, tappa L1
 
 - Con l'OK dell'utente: repository nuovo e pubblico, https://github.com/francescotinti/authdb, in inglese

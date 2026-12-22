@@ -104,7 +104,7 @@ Dal 2026-12-22 l'autenticazione ha la sua libreria, **`authdb`**
 (https://github.com/francescotinti/authdb, pubblica, MIT, in inglese; in locale
 `/home/francesco/IdeaProjects/authdb`). Si collega come le altre due: dipendenza `authdb`
 `0.1.0-SNAPSHOT` nel `project.xml` di ogni modulo, `AUTHDB_COMMIT` in `toolchain.version`,
-`AUTHDB_SRC` per lavorarci. Di `basedb` oggi usa solo il mutex (`basedb.lock`).
+`AUTHDB_SRC` per lavorarci. Di `basedb` usa le connessioni (`TDbConnection`) e il mutex.
 
 | Nella libreria | Nel motore, sopra di lei |
 |---|---|
@@ -112,19 +112,32 @@ Dal 2026-12-22 l'autenticazione ha la sua libreria, **`authdb`**
 | `authdb.totp`: `TotpCode`, `TotpMatch`, `TotpNewSecret`, `TotpUri`, `TotpBackupCode`, Base32 | `psptotp.pas`: gli stessi coi nomi `Psp…` |
 | `authdb.jwt`: `JwtRead`, `TJwt`, `JwtSignedRs256`, `TJwtProblem` | `pspjwt.pas`: `PspJwtRead` col motivo in italiano, `TPspJwt` |
 | `authdb.oidc`: `TOidcClient`, `TOidcClaims`, `EOidc` (con `Fault`, `Request`, `Detail`…) | `pspoidc.pas`: `TPspOidcClient` (deriva da quello della libreria e ne riscrive `ErrorText` in italiano), `PspOidcText` |
+| `authdb.tokens`: `TTokenStore`, `TToken` (token personali: `Issue`, `Find`, `Touch`, `List`, `Revoke`, `Purge`) | `pspauth.pas`: `IssueToken`, `Tokens`, `RevokeToken`… di `TPspAuth`; `TPspToken`; `PspTokenStore` (tabella `psp_tokens`) |
+| `authdb.once`: `TOnceStore` (valori monouso: `Issue`, `Peek`, `Consume`, `Drop`) | `pspauth.pas`: `IssueOnce`, `PeekOnce`, `ConsumeOnce`, `DropOnce`; `PspOnceStore` (tabella `psp_once`) |
+| `authdb.secondfactor`: `TSecondFactorStore` (segreto e codici di riserva: `Start`, `Confirm`, `Verify`, `Disable`) | `pspauth.pas`: `TotpBegin`, `TotpConfirm`, `LoginCode`…; `PspSecondFactorStore` (tabelle `psp_totp`, `psp_totp_codes`) |
+| `authdb.store`: `EAuthStore` (con `Fault`, `Detail`) | `pspauth.pas`: `PspStoreText` |
 
 Gli errori della libreria sono in inglese e portano le parti (`Fault`…): il testo italiano lo compone
 il motore, come per `migrationsdb`. Un messaggio nuovo della libreria va quindi aggiunto anche in
-`PspPasswordText`, `PspJwtProblemText` o `PspOidcText`.
+`PspPasswordText`, `PspJwtProblemText`, `PspOidcText` o `PspStoreText`.
 
-Restano nel motore (`pspauth.pas`), ed è la tappa che segue: i depositi nella base (token personali,
-valori monouso, segreti e codici del secondo fattore). `TPspAuth`, le regole `<protect>` e il
-dispatcher restano nel motore comunque. Il fornitore OpenID finto (`tools/fornitore_finto.py`) e la
-prova in rete (`PSP_TEST_OIDC`) sono qui, non nella libreria.
+**I depositi** (dal 2026-12-22, tappa L2) non tengono una connessione né un orologio: ogni chiamata
+riceve la connessione di `basedb` su cui lavorare e l'ora in secondi dal 1970. Il motore dà loro la
+connessione della pagina (`TPspDbSession.Connection`, che resta della pagina: stessa transazione,
+chiusa a fine richiesta) e l'ora sua; i nomi delle tabelle (`psp_…`) li sceglie il motore quando
+crea i tre depositi, condivisi fra le richieste. Un errore della base esce dalla libreria com'è
+(`EDbError`) e `pspauth.pas` lo rende `EPspDbError` col testo di `PspDbText`, come faceva
+un'istruzione di pagina.
+
+Restano nel motore: `TPspAuth` (chi è entrato, la sessione, i limiti ai tentativi, i ganci del sito),
+le regole `<protect>`, il dispatcher, le migrazioni compilate che creano le tabelle, il codice QR.
+Il fornitore OpenID finto (`tools/fornitore_finto.py`) e la prova in rete (`PSP_TEST_OIDC`) sono
+qui, non nella libreria.
 
 ## Come si controlla
 
-- `authdb`: `PASBUILD=… BLAISE=… build.sh` nella sua cartella: attesi 14 test.
+- `authdb`: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `AUTHDB_TEST_PG`, `AUTHDB_TEST_MYSQL`,
+  `AUTHDB_TEST_MYSQL8`: attesi 20 test (senza le variabili i depositi sono provati solo su SQLite).
 
 - `migrationsdb`: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `MIGRATIONSDB_TEST_PG`,
   `MIGRATIONSDB_TEST_MYSQL`, `MIGRATIONSDB_TEST_MYSQL8`: attesi 15 test (`basedb` già installata nel
