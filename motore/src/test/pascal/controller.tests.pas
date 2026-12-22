@@ -1239,8 +1239,9 @@ begin
   { una partenza di più di dieci minuti fa }
   AssertEquals('fatto', Get('/accesso/partenza-vecchia', ''));
   AssertEquals('rifiutato|ritorno dal fornitore dopo più di dieci minuti', Get('/accesso/dal-fornitore', 'codice=ada&stato=stato-vecchio'));
-  { il registro del sito ha saputo tutto, col nome che il fornitore ha detto quando l'ha detto }
-  AssertEquals('???+ada?-ada?ignoto@example.com?ada@example.com?bea@example.com???', AvvisiDiAccesso);
+  { il registro del sito ha saputo tutto, col nome che il fornitore ha detto quando l'ha detto, e da
+    quale fornitore è arrivata chi è entrata (EnteredFrom) }
+  AssertEquals('???+ada da https://fornitore.example?-ada?ignoto@example.com?ada@example.com?bea@example.com???', AvvisiDiAccesso);
   { il secondo fattore del sito vale anche per chi arriva da fuori: ada, che comanda, non è ancora dentro }
   SecondoFattoreAcceso := True;
   SecondoFattoreObbligatorio := True;

@@ -1261,6 +1261,8 @@ end;
 procedure TAccessoProva.Entered(Account: TPspUser);
 begin
   AvvisiDiAccesso := AvvisiDiAccesso + '+' + Account.Name;
+  if EnteredFrom() <> '' then
+    AvvisiDiAccesso := AvvisiDiAccesso + ' da ' + EnteredFrom();
 end;
 
 procedure TAccessoProva.Refused(const Name: string; TooMany: Boolean);

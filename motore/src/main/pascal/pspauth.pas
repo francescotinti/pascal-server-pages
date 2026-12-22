@@ -47,6 +47,9 @@ const
     il momento (secondi dal 1970), due punti, la chiave dell'utente. Vale dieci minuti. }
   PspAuthSessionPending = 'psp.auth.pending';
   PspPendingSeconds = 600;
+  { da quale fornitore esterno è arrivato chi è a metà strada ('' = ha dato la parola): accompagna
+    PspAuthSessionPending, e a ingresso finito lo dice EnteredFrom }
+  PspAuthSessionPendingFrom = 'psp.auth.pending.from';
   { chi è stato mandato da un fornitore esterno e deve ancora tornare: il momento, e i tre valori
     casuali del giro (State, Nonce, Verifier) con l'impronta del fornitore. Vale dieci minuti. }
   PspAuthSessionExternal = 'psp.auth.external';
@@ -161,7 +164,9 @@ type
     FMaxCodes: Int;
     FExternalReason: string;
     FExternalClaims: TPspOidcClaims;
+    FEnteredFrom: string;
     procedure SetPending(Account: TPspUser);
+    procedure PendingEnds;
     function StoreConnection: TDbConnection;
     function VerifyCode(Account: TPspUser; const Code: string): Boolean;
     function TotpSubject(const What: string): TPspUser;
@@ -228,6 +233,11 @@ type
     function LoginExternal(Client: TPspOidcClient; const Code, State: string): TPspLoginResult;
     function ExternalReason: string;
     function ExternalClaims: TPspOidcClaims;
+    { Dentro Entered: l'emittente del fornitore esterno da cui arriva chi sta entrando, '' se ha
+      dato la parola d'ordine. Vale anche quando fra il ritorno dal fornitore e l'ingresso c'è
+      stato il codice del secondo fattore, o la sua attivazione (ExternalClaims lì è nil: è
+      un'altra richiesta). }
+    function EnteredFrom: string;
     { Attivazione, per chi è entrato o per chi ha ricevuto plEnroll. TotpBegin dà il segreto
       (Base32) da mostrare, lo stesso finché non è confermato; TotpUri lo veste da indirizzo
       «otpauth://» per le applicazioni. TotpConfirm riceve il primo codice che l'applicazione
@@ -445,6 +455,7 @@ begin
   FTokenBlocked := False;
   FMaxTokenFailures := 20;
   FSecondFactor := False;
+  FEnteredFrom := '';
   FMaxCodes := 5;
   FMaxPerAddress := 5;
   FMaxPerName := 10;
@@ -567,6 +578,15 @@ end;
 procedure TPspAuth.SetPending(Account: TPspUser);
 begin
   SetSession(PspAuthSessionPending, PspText(IntToStr(NowSeconds()) + ':' + Account.Id));
+  SetSession(PspAuthSessionPendingFrom, PspText(FEnteredFrom));
+end;
+
+{ Chi era a metà strada sta per entrare: da dove era arrivato, e la sessione non lo ricorda più. }
+procedure TPspAuth.PendingEnds;
+begin
+  FEnteredFrom := SessionText(PspAuthSessionPendingFrom);
+  SetSession(PspAuthSessionPending, PspText(''));
+  SetSession(PspAuthSessionPendingFrom, PspText(''));
 end;
 
 function TPspAuth.SignInStep(Account: TPspUser): TPspLoginResult;
@@ -606,6 +626,11 @@ end;
 function TPspAuth.ExternalClaims: TPspOidcClaims;
 begin
   Result := FExternalClaims;
+end;
+
+function TPspAuth.EnteredFrom: string;
+begin
+  Result := FEnteredFrom;
 end;
 
 { Il fornitore e il sito come li conosce questo oggetto: un ritorno vale solo per chi è partito
@@ -723,6 +748,7 @@ begin
     Exit(plRefused);
   end;
   Page().RateClear(AddressKey);
+  FEnteredFrom := FExternalClaims.Issuer;
   Result := SignInStep(Found);
 end;
 
@@ -838,7 +864,7 @@ begin
     Exit(plRefused);
   end;
   Page().RateClear(Key);
-  SetSession(PspAuthSessionPending, PspText(''));
+  PendingEnds();
   SignIn(Waiting);
   Result := plEntered;
 end;
@@ -919,7 +945,7 @@ begin
   TotpChanged(Subject.Id, True);
   if Halfway then
   begin
-    SetSession(PspAuthSessionPending, PspText(''));
+    PendingEnds();
     SignIn(Subject);
   end;
 end;

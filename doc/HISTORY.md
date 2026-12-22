@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Il primo ingresso con Google, e la provenienza nel registro
+
+- **L'utente è entrato nella bottega con Google**, a mano in un browser: è la prima prova con un
+  fornitore vero (client registrato da lui, ritorno a `http://localhost:8091/admin/ritorno`,
+  identificativo e segreto nell'ambiente). L'utente `info`, amministratore, è stato prima mandato ad
+  attivare il secondo fattore con un'applicazione vera sul telefono, poi è entrato col codice.
+- Guardando il registro dopo quell'ingresso: la riga «accesso riuscito» non diceva «da Google». La
+  bottega scriveva la provenienza solo quando si entra nella stessa richiesta del ritorno dal
+  fornitore; a un amministratore dopo il fornitore si chiede il codice, l'ingresso si chiude una
+  richiesta dopo, e ciò che il fornitore aveva affermato non c'era più.
+- Rimedio nel motore: `TPspAuth.EnteredFrom`. Chi resta a metà strada porta nella sessione, accanto
+  a «chi aspetta il codice», l'emittente da cui è arrivato; `LoginCode` e `TotpConfirm` lo rileggono
+  prima di `Entered`. La bottega scrive il registro con quello. Verifica in `prova.sh` della bottega:
+  la riga dell'amministratore entrato col codice ha «da» e l'indirizzo del fornitore.
+
 ## 2026-12-22 — La libreria authdb, tappa L2: i depositi
 
 - Token personali, valori monouso e secondo fattore erano in `pspauth.pas`, scritti con le

@@ -134,9 +134,9 @@ end;
 procedure TAccesso.Entered(Account: TPspUser);
 begin
   Utenti.SegnaAccesso(StrToIntDef(Account.Id, 0));
-  { da dove: solo se è entrato in questa richiesta, senza passare dal codice del secondo fattore }
-  if ExternalClaims() <> nil then
-    Scrivi(Account, 'accesso.riuscito', '', 'da ' + ExternalClaims().Issuer)
+  { da dove: anche quando fra il ritorno dal fornitore e l'ingresso c'è stato il codice del secondo fattore }
+  if EnteredFrom() <> '' then
+    Scrivi(Account, 'accesso.riuscito', '', 'da ' + EnteredFrom())
   else
     Scrivi(Account, 'accesso.riuscito', '', '');
 end;

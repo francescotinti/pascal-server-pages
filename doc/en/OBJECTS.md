@@ -862,6 +862,7 @@ holds only their hash.
   | `LoginExternal(Provider, Code, State)` | at the return address, with the two fields the provider sends: exchanges the code for the ID token, checks it, asks the site who it is, and logs them in. Answers like `Login`: `plEntered`, `plSecondFactor`, `plEnroll`, `plRefused`, `plTooMany` |
   | `ExternalReason` | why `plRefused`: for the log, not for whoever is logging in (one message only for them) |
   | `ExternalClaims` | what the provider stated: `Issuer`, `Subject`, `Email`, `EmailVerified`, `Name` |
+  | `EnteredFrom` | inside `Entered`: the issuer of the provider the person logging in comes from, `''` if they gave the password; it also holds when the second-factor code or its activation came in between (there `ExternalClaims` is `nil`: it is another request) |
   | `FindExternal(Claims, Account)` | **to override**: the site's user that corresponds. False by default: nobody gets in this way |
 
   **Who the user is, the site decides**, in `FindExternal`: the engine does not create users. Usually it is

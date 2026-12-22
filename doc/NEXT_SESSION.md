@@ -63,16 +63,16 @@ attivarlo; i token delle API senza secondo fattore):
 - T1 **fatta**: nel motore (`psptotp.pas`; `TPspAuth`: `SecondFactor`, `LoginCode`, `TotpBegin`,
   `TotpConfirm`…; `doc/OGGETTI.md`, «Chi è entrato»). Da decidere: il segreto è nella base in chiaro
   (cifrarlo con una chiave del server?); «ricorda questo dispositivo» non c'è. Il codice QR c'è dal
-  2026-12-22 (`pspqr.pas`, `QrCode` nelle pagine). Non provato: un'applicazione vera su un telefono (i codici sono quelli delle RFC
-  4226 e 6238); le istruzioni contro PostgreSQL e MySQL attraverso il motore (provate lì le tabelle e le
-  istruzioni, a mano).
+  2026-12-22 (`pspqr.pas`, `QrCode` nelle pagine). **Provato dall'utente il 2026-12-22**: un'applicazione vera su un telefono
+  (attivazione e codice d'ingresso, nella bottega). Le istruzioni sono provate su PostgreSQL e MySQL nei test della libreria
+  `authdb`, non attraverso il motore.
 - T2 **fatta**: la bottega (`/admin/codice`, `/admin/attiva`, il profilo, la scheda dell'utente, il
   ripristino dall'ambiente; `doc/OGGETTI.md`, «Un'area riservata»; `tools/codice.py` per gli script).
   **Da sapere**: al primo ingresso dopo questo cambio ogni amministratore (anche quello della base
   dell'utente sotto `~/.cache/psp/bottega`) viene mandato ad attivarlo, e serve un'applicazione sul
-  telefono; se non si vuole, `SecondFactorRequired` in `accessoadmin.pas` è il punto. Non provato: a
-  mano in un browser, con un telefono vero. Il codice QR è nella pagina di attivazione (non provato: inquadrato
-  da un telefono vero; letto da zxing). Da decidere: una colonna «secondo fattore» nell'elenco degli utenti.
+  telefono; se non si vuole, `SecondFactorRequired` in `accessoadmin.pas` è il punto. **Provato dall'utente il 2026-12-22** a
+  mano in un browser, con un telefono vero (attivazione, poi ingresso col codice). Il codice QR è nella pagina di
+  attivazione (letto da zxing; da chiedere all'utente se l'ha inquadrato o se ha scritto il segreto a mano). Da decidere: una colonna «secondo fattore» nell'elenco degli utenti.
 - OpenID Connect come cliente. Risposte dell'utente (2026-12-22): chi entra con un fornitore esterno deve
   esistere già nella tabella degli utenti («per il momento sì»: non nasce al primo ingresso); agli
   amministratori il secondo fattore nostro si chiede comunque.
@@ -80,16 +80,18 @@ attivarlo; i token delle API senza secondo fattore):
     `FindExternal`; `doc/OGGETTI.md`, «Chi è entrato»; `tools/fornitore_finto.py`, `PSP_TEST_OIDC`).
     Provato: i controlli del token con token firmati da openssl; il giro intero contro il fornitore finto
     in rete; documento e chiavi di Google in HTTPS; quattro certificati non validi di badssl.com, tutti
-    rifiutati. **Non provato**: un ingresso vero con un fornitore vero (serve registrare il sito presso di
-    lui: identificativo e segreto li sceglie l'utente); il server senza `libssl.so.3`; il costo di una
-    verifica RSA sotto carico. Da decidere: ES256; l'uscita presso il fornitore; un posto nel file del
+    rifiutati. **Provato dall'utente il 2026-12-22**: un ingresso vero con Google
+    (client registrato da lui, ritorno a `http://localhost:8091/admin/ritorno`). **Non provato**: altri
+    fornitori veri (Microsoft, Keycloak); il server senza `libssl.so.3`; il costo di una verifica RSA sotto carico. Da decidere: ES256; l'uscita presso il fornitore; un posto nel file del
     sito per dichiarare i fornitori (oggi si creano nel programma).
   - C2 **fatta**: la bottega (`fornitoreconfig.pas`, `/admin/fornitore`, `/admin/ritorno`, «Entra con…»
     nella pagina d'accesso; `doc/OGGETTI.md`, «Un'area riservata»). Si accende dall'ambiente
     (`BOTTEGA_OIDC_ISSUER`, `BOTTEGA_OIDC_CLIENT`, `BOTTEGA_OIDC_SECRET`, `BOTTEGA_OIDC_NAME`) e vuole
     `--public-url`: **`examples/bottega/avvia.sh` non è stato toccato** (è dell'utente), quindi sul
-    server del browser il pulsante non c'è finché non le imposta lui. Non provato: a mano in un browser;
-    un fornitore vero. Da decidere: legare l'utente alla coppia emittente e `sub` invece che al solo
+    server del browser il pulsante non c'è finché non le imposta lui. **Provato dall'utente il 2026-12-22** a mano in un browser, con Google: l'utente
+    `info` (amministratore, creato quel giorno nella base sotto `~/.cache/psp/bottega`) entra, e gli viene
+    chiesto il codice del telefono. Da allora il registro dice da quale fornitore è arrivato anche chi è
+    passato dal codice (`EnteredFrom`). Da decidere: legare l'utente alla coppia emittente e `sub` invece che al solo
     indirizzo di posta (oggi chi cambia indirizzo nel profilo cambia anche con chi entra da fuori); un
     utente senza parola d'ordine, che entra solo da fuori; più fornitori insieme.
 - Codici QR (`pspqr.pas`): solo il modo a byte. Se servirà: i modi numerico e alfanumerico (codici più

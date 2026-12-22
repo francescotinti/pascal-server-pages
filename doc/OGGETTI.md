@@ -860,6 +860,7 @@ c'è solo la loro impronta.
   | `LoginExternal(Fornitore, Code, State)` | all'indirizzo di ritorno, coi due campi che il fornitore manda: cambia il codice col token d'identità, lo controlla, chiede al sito chi è, e lo fa entrare. Risponde come `Login`: `plEntered`, `plSecondFactor`, `plEnroll`, `plRefused`, `plTooMany` |
   | `ExternalReason` | perché `plRefused`: per il registro, non per chi sta entrando (a lui un messaggio solo) |
   | `ExternalClaims` | ciò che il fornitore ha affermato: `Issuer`, `Subject`, `Email`, `EmailVerified`, `Name` |
+  | `EnteredFrom` | dentro `Entered`: l'emittente del fornitore da cui arriva chi sta entrando, `''` se ha dato la parola; vale anche quando in mezzo c'è stato il codice del secondo fattore o la sua attivazione (lì `ExternalClaims` è `nil`: è un'altra richiesta) |
   | `FindExternal(Claims, Account)` | **da riscrivere**: l'utente del sito che corrisponde. Di suo falso: nessuno entra così |
 
   **Chi è l'utente lo decide il sito**, in `FindExternal`: il motore non crea utenti. Di solito è quello con
