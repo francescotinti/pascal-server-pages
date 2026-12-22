@@ -40,7 +40,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 234 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 242 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`, `pspsessionredis.pas`: nella base di dati, in Redis; `pspredis.pas` il cliente Redis, senza dipendenze dal motore) ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta · `pspmultipart.pas`, `pspupload.pas` moduli
@@ -48,11 +48,11 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni · `pspcontext.pas` il file del sito (`--context`, XML: oggetti, DAO e
   servizi iniettati, indirizzi) ·
   `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON ·
-  `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore, `pspqr.pas` i codici QR · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine),
+  `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore, `pspqr.pas` i codici QR, `pspoidc.pas` il cliente OpenID Connect («entra con un fornitore esterno»), `pspjwt.pas` i JWT in lettura · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
-- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`
-  (prove), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb` e `migrationsdb` ai
+- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`,
+  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb` e `migrationsdb` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
@@ -79,7 +79,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (234 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (242 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./prova.sh                       # il server dal vivo e le prove dei siti: 108 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
@@ -88,7 +88,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
 
 Con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` (indirizzi in `doc/TECNICO.md`) test e `confronta.sh` provano
-anche i tre server delle basi di dati; con `PSP_TEST_REDIS` le sessioni in Redis (Valkey di prova:
+anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Connect contro un fornitore in rete (`python3 tools/fornitore_finto.py 8198 &` e
+`PSP_TEST_OIDC=http://127.0.0.1:8198`); con `PSP_TEST_REDIS` le sessioni in Redis (Valkey di prova:
 `~/.cache/psp/redis/start.sh`, porta 63799, accetta `stop`).
 
 ## Prima di ogni commit

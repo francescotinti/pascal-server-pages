@@ -5,6 +5,7 @@ uses
   blaise.testing.runner.text,
   Password.Tests,
   Qr.Tests,
+  Oidc.Tests,
   Translate.Tests,
   Paths.Tests,
   RateLimit.Tests,

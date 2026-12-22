@@ -846,6 +846,43 @@ c'è solo la loro impronta.
   `TotpChanged(Id, Attivo)`. Limiti: il segreto è nella base **in chiaro** (serve per calcolare i codici:
   chi legge la base li può generare); l'ora del server deve essere giusta. Il codice QR dell'indirizzo lo
   disegna `QrCode(indirizzo)` in una vista, o `PspQrSvg` (`pspqr.pas`) in un programma.
+- **Entrare con un fornitore esterno** (OpenID Connect: Google, Microsoft, Keycloak…; in Spring è
+  `oauth2Login`). Il sito si registra presso il fornitore, che gli dà un identificativo e un segreto e vuole
+  sapere l'indirizzo di ritorno. Nel programma un oggetto per fornitore, creato una volta e usato da tutte
+  le richieste (tiene da parte il documento e le chiavi del fornitore):
+
+      Google := TPspOidcClient.Create('https://accounts.google.com', Identificativo, Segreto,
+        'https://negozio.example/admin/ritorno');
+
+  | In `TPspAuth` | |
+  |---|---|
+  | `ExternalBegin(Fornitore)` | l'indirizzo del fornitore a cui rimandare il browser; ricorda nella sessione i tre valori casuali del giro (dieci minuti) |
+  | `LoginExternal(Fornitore, Code, State)` | all'indirizzo di ritorno, coi due campi che il fornitore manda: cambia il codice col token d'identità, lo controlla, chiede al sito chi è, e lo fa entrare. Risponde come `Login`: `plEntered`, `plSecondFactor`, `plEnroll`, `plRefused`, `plTooMany` |
+  | `ExternalReason` | perché `plRefused`: per il registro, non per chi sta entrando (a lui un messaggio solo) |
+  | `ExternalClaims` | ciò che il fornitore ha affermato: `Issuer`, `Subject`, `Email`, `EmailVerified`, `Name` |
+  | `FindExternal(Claims, Account)` | **da riscrivere**: l'utente del sito che corrisponde. Di suo falso: nessuno entra così |
+
+  **Chi è l'utente lo decide il sito**, in `FindExternal`: il motore non crea utenti. Di solito è quello con
+  quell'indirizzo di posta, **solo se `Claims.EmailVerified`** (un indirizzo non verificato l'ha scritto
+  chiunque); meglio ancora quello a cui il sito ha legato la coppia `Issuer` e `Subject`, che non cambia
+  se la persona cambia indirizzo. Il **secondo fattore** del sito vale anche per chi arriva da fuori:
+  `LoginExternal` finisce come `Login`, quindi chi l'ha attivo deve dare il codice e chi è obbligato
+  deve attivarlo. Il ritorno vale **una volta** e solo nella sessione da cui si è partiti; un utente non
+  attivo non entra; al più venti ritorni ogni cinque minuti per indirizzo (quattro volte `MaxPerAddress`).
+  Se il fornitore rimanda con `error=…` (la persona ha detto di no) il sito lo vede dal campo e non chiama
+  `LoginExternal`, o lo chiama con un codice vuoto e riceve `plRefused`.
+
+  Del token d'identità si controlla ciò che la norma chiede: firma **RS256** con le chiavi che il fornitore
+  pubblica (mai `none`, mai una firma col segreto condiviso), emittente, destinatario (`aud`, `azp`),
+  scadenza e data (un minuto di scarto fra gli orologi: `Leeway`), `nonce`. Le richieste al fornitore
+  vanno in HTTPS col certificato controllato; `AllowHttp` ammette `http://` solo per le prove
+  (`tools/fornitore_finto.py`), `TrustCaFile` aggiunge un'autorità per un fornitore interno. `Scope` è
+  ciò che si chiede (`openid email profile`). Il motore non conserva il token né chiede altro al fornitore:
+  finito l'ingresso, la sessione è quella di sempre. Limiti: solo RS256 (è quella che ogni fornitore deve
+  avere; niente ES256); niente uscita presso il fornitore (chi esce dal sito resta entrato da lui);
+  l'emittente dev'essere scritto esattamente come nei token (per Microsoft quello col proprio «tenant»:
+  `https://login.microsoftonline.com/<tenant>/v2.0`, non `common`); serve OpenSSL 3 sul server
+  (`libssl.so.3`).
 
 - **Com'è fatto**: `psp_`, sedici cifre che lo nominano (l'`Id` degli elenchi e della revoca), un trattino basso,
   quarantotto cifre di segreto. Il prefisso serve a riconoscerlo se finisce dove non deve (un deposito, un registro).

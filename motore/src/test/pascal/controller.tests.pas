@@ -68,6 +68,7 @@ type
     procedure TokensForApis;
     procedure ValuesThatWorkOnce;
     procedure SecondFactorAfterThePassword;
+    procedure EnteringFromAnotherProvider;
     procedure FormsSentOnce;
     procedure ToolsOfTheController;
     procedure TableAndFormLikeFreePascal;
@@ -1172,6 +1173,86 @@ begin
 end;
 
 { pspauth e psptotp: dopo la parola d'ordine, il codice a tempo. }
+function StateOf(const Address: string): string;
+var
+  Mark: Int;
+begin
+  Result := '';
+  Mark := Pos('&state=', Address);
+  if Mark >= 0 then
+    Result := Copy(Address, Mark + 7, 64);
+end;
+
+{ Entrare con un fornitore esterno (OpenID Connect): TPspAuth.ExternalBegin e LoginExternal, con un
+  fornitore che non esce dal programma (testcontrollers.pas); il token d'identità lo prova oidc.tests.pas. }
+procedure TControllerTests.EnteringFromAnotherProvider;
+var
+  Address, State, Wrong, Text: string;
+begin
+  SecondoFattoreAcceso := False;
+  SecondoFattoreObbligatorio := False;
+  AssertEquals('pronta', Get('/accesso/prepara', ''));
+  Get('/accesso/esci', '');
+  AvvisiDiAccesso := '';
+  { un ritorno che nessuno ha chiesto }
+  AssertEquals('rifiutato|ritorno dal fornitore senza una partenza da questa sessione', Get('/accesso/dal-fornitore', 'codice=ada&stato=abc'));
+  Address := Get('/accesso/parti', '');
+  AssertEquals('https://fornitore.example/entra?response_type=code&client_id=sito-di-prova'
+    + '&redirect_uri=https%3A%2F%2Fsito.example%2Faccesso%2Ftorna&scope=openid%20email%20profile&state=', Copy(Address, 0, 170));
+  State := StateOf(Address);
+  AssertEquals(64, Length(State));
+  AssertTrue(Address, Pos('&code_challenge_method=S256', Address) >= 0);
+  { due partenze non hanno gli stessi valori }
+  AssertTrue('state nuovo', StateOf(Get('/accesso/parti', '')) <> State);
+  State := StateOf(Get('/accesso/parti', ''));
+  { uno «state» che non è il nostro: rifiutato, e la partenza non vale più nemmeno con quello giusto }
+  if Copy(State, 0, 1) = 'a' then
+    Wrong := 'b' + Copy(State, 1, 63)
+  else
+    Wrong := 'a' + Copy(State, 1, 63);
+  AssertEquals('rifiutato|ritorno dal fornitore con uno «state» che non è il nostro', Get('/accesso/dal-fornitore', 'codice=ada&stato=' + Wrong));
+  AssertEquals('rifiutato|ritorno dal fornitore senza una partenza da questa sessione', Get('/accesso/dal-fornitore', 'codice=ada&stato=' + State));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { il giro buono: il fornitore dice ada@example.com, verificato, e ada è un'utente del sito }
+  UltimoGiro := '';
+  State := StateOf(Get('/accesso/parti', ''));
+  AssertEquals('entrato ada|', Get('/accesso/dal-fornitore', 'codice=ada&stato=' + State));
+  AssertEquals('64/64', UltimoGiro);
+  AssertTrue('è dentro', Get('/accesso/chi', '') <> 'nessuno');
+  { lo stesso ritorno non vale due volte }
+  AssertEquals('rifiutato|ritorno dal fornitore senza una partenza da questa sessione', Get('/accesso/dal-fornitore', 'codice=ada&stato=' + State));
+  Get('/accesso/esci', '');
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { chi il sito non conosce non nasce da sé; un indirizzo non verificato non vale; un utente non attivo non entra }
+  State := StateOf(Get('/accesso/parti', ''));
+  AssertEquals('rifiutato|nessun utente del sito per chi arriva dal fornitore', Get('/accesso/dal-fornitore', 'codice=ignoto&stato=' + State));
+  State := StateOf(Get('/accesso/parti', ''));
+  AssertEquals('rifiutato|nessun utente del sito per chi arriva dal fornitore', Get('/accesso/dal-fornitore', 'codice=non-verificato&stato=' + State));
+  State := StateOf(Get('/accesso/parti', ''));
+  AssertEquals('rifiutato|utente non attivo', Get('/accesso/dal-fornitore', 'codice=bea&stato=' + State));
+  { il fornitore rifiuta il codice, o non lo dà (chi ha detto di no alla sua pagina) }
+  State := StateOf(Get('/accesso/parti', ''));
+  AssertEquals('rifiutato|OpenID: scambio del codice: il fornitore ha risposto 400 (invalid_grant)', Get('/accesso/dal-fornitore', 'codice=guasto&stato=' + State));
+  State := StateOf(Get('/accesso/parti', ''));
+  AssertEquals('rifiutato|il fornitore non ha dato un codice', Get('/accesso/dal-fornitore', 'codice=&stato=' + State));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  { una partenza di più di dieci minuti fa }
+  AssertEquals('fatto', Get('/accesso/partenza-vecchia', ''));
+  AssertEquals('rifiutato|ritorno dal fornitore dopo più di dieci minuti', Get('/accesso/dal-fornitore', 'codice=ada&stato=stato-vecchio'));
+  { il registro del sito ha saputo tutto, col nome che il fornitore ha detto quando l'ha detto }
+  AssertEquals('???+ada?-ada?ignoto@example.com?ada@example.com?bea@example.com???', AvvisiDiAccesso);
+  { il secondo fattore del sito vale anche per chi arriva da fuori: ada, che comanda, non è ancora dentro }
+  SecondoFattoreAcceso := True;
+  SecondoFattoreObbligatorio := True;
+  State := StateOf(Get('/accesso/parti', ''));
+  Text := Get('/accesso/dal-fornitore', 'codice=ada&stato=' + State);
+  AssertTrue(Text, (Text = 'codice|') or (Text = 'attiva|'));
+  AssertEquals('nessuno', Get('/accesso/chi', ''));
+  Get('/accesso/esci', '');
+  SecondoFattoreAcceso := False;
+  SecondoFattoreObbligatorio := False;
+end;
+
 procedure TControllerTests.SecondFactorAfterThePassword;
 var
   Secret, Bytes, Text, Code, Later: string;

@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb e migrationsdb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (234 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (242 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -111,6 +111,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspdate.pas` | le date delle pagine: i record di `DateUtils` di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`) come tipi già dichiarati, i loro metodi e le funzioni; `FormatDateTime` sui tipi nuovi |
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` (provati su 3 000 numeri generati da Free Pascal: `motore/src/test/resources/numeri.txt`) |
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` |
+| `pspoidc.pas`, `pspjwt.pas` | il cliente OpenID Connect (giro «authorization code» con PKCE, token d'identità RS256 controllato con le chiavi del fornitore) e i JWT in lettura; le richieste al fornitore con `Net.Http.Client` di Blaise, HTTPS da OpenSSL 3 del sistema (`libssl.so.3`, caricata alla prima richiesta: chi non usa OpenID non ne ha bisogno) |
 | `pspqr.pas` | codici QR come disegno SVG (`QrCode` delle pagine, `PspQrSvg` per i programmi): modo a byte, versioni da 1 a 40, quattro livelli di correzione; senza dipendenze dal motore |
 | `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
 | `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
@@ -899,6 +900,10 @@ Server privati per i test sui motori di rete (vanno riavviati dopo un riavvio de
            PSP_TEST_MYSQL=mysql://psp:segreto@127.0.0.1:33069/psp \
            PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp \
            PSP_TEST_REDIS=redis://:segreto@127.0.0.1:63799
+
+Il cliente OpenID Connect si prova contro un fornitore in rete con `PSP_TEST_OIDC`: `python3 tools/fornitore_finto.py 8198 &`
+e `PSP_TEST_OIDC=http://127.0.0.1:8198` per il giro intero (lo fa la CI); `PSP_TEST_OIDC=https://accounts.google.com` per
+leggere documento e chiavi di un fornitore vero in HTTPS (richieste a un servizio esterno: solo a mano).
 
 Con le tre variabili impostate `./build.sh` (i test di `motore/src/test/pascal/db.tests.pas`) e
 `./confronta.sh` provano anche i tre server; senza, quelle prove passano senza provare nulla. La base

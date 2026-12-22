@@ -73,10 +73,20 @@ attivarlo; i token delle API senza secondo fattore):
   telefono; se non si vuole, `SecondFactorRequired` in `accessoadmin.pas` è il punto. Non provato: a
   mano in un browser, con un telefono vero. Il codice QR è nella pagina di attivazione (non provato: inquadrato
   da un telefono vero; letto da zxing). Da decidere: una colonna «secondo fattore» nell'elenco degli utenti.
-- **Prossimo**: OpenID Connect come cliente (C1 nel motore, C2 nella bottega). **Risposte dell'utente
-  (2026-12-22)**: chi entra con un fornitore esterno deve esistere già nella tabella degli utenti («per il
-  momento sì»: non nasce al primo ingresso); agli amministratori il secondo fattore nostro si chiede
-  comunque, anche se entrano dal fornitore.
+- OpenID Connect come cliente. Risposte dell'utente (2026-12-22): chi entra con un fornitore esterno deve
+  esistere già nella tabella degli utenti («per il momento sì»: non nasce al primo ingresso); agli
+  amministratori il secondo fattore nostro si chiede comunque.
+  - C1 **fatta**: nel motore (`pspoidc.pas`, `pspjwt.pas`; `TPspAuth`: `ExternalBegin`, `LoginExternal`,
+    `FindExternal`; `doc/OGGETTI.md`, «Chi è entrato»; `tools/fornitore_finto.py`, `PSP_TEST_OIDC`).
+    Provato: i controlli del token con token firmati da openssl; il giro intero contro il fornitore finto
+    in rete; documento e chiavi di Google in HTTPS; quattro certificati non validi di badssl.com, tutti
+    rifiutati. **Non provato**: un ingresso vero con un fornitore vero (serve registrare il sito presso di
+    lui: identificativo e segreto li sceglie l'utente); il server senza `libssl.so.3`; il costo di una
+    verifica RSA sotto carico. Da decidere: ES256; l'uscita presso il fornitore; un posto nel file del
+    sito per dichiarare i fornitori (oggi si creano nel programma).
+  - C2 **da fare**: la bottega («Entra con…» nella pagina d'accesso, l'indirizzo di ritorno, l'utente
+    trovato per indirizzo di posta verificato, `prova.sh` col fornitore finto). Fornitore, identificativo
+    e segreto dall'ambiente (`BOTTEGA_OIDC_ISSUER`…): senza, il pulsante non c'è.
 - Codici QR (`pspqr.pas`): solo il modo a byte. Se servirà: i modi numerico e alfanumerico (codici più
   piccoli per sole cifre o maiuscole), un'immagine PNG oltre all'SVG, i colori.
 

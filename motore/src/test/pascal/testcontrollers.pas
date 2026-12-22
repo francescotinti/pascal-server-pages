@@ -6,7 +6,7 @@ unit testcontrollers;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, pspcontext, pspauth, psppassword, DateUtils, testbeans;
+  SysUtils, StrUtils, Generics.Collections, pspscript, pspbean, pspdispatch, pspform, psptable, pspdao, pspjson, pspcontext, pspauth, pspoidc, psppassword, DateUtils, testbeans;
 
 type
   EGestita = class(Exception);
@@ -269,9 +269,18 @@ type
     function Before(Controller: TPspController): Boolean; override;
   end;
 
+  { un fornitore OpenID che non esce dal programma: il documento è fisso, e il codice dice chi torna }
+  TFornitoreFinto = class(TPspOidcClient)
+  protected
+    function Fetch(const Method, Address, Body, Authorization: string; out Status: Int; out Answer: string): Boolean; override;
+  public
+    function Redeem(const Code, Verifier, Nonce: string): TPspOidcClaims; override;
+  end;
+
   { chi è entrato (pspauth): gli utenti sono due, fissi; la versione di ada si cambia da fuori }
   TAccessoProva = class(TPspAuth)
   protected
+    function FindExternal(Claims: TPspOidcClaims; Account: TPspUser): Boolean; override;
     function FindByName(const Name: string; Account: TPspUser): Boolean; override;
     function FindById(const Id: string; Account: TPspUser): Boolean; override;
     procedure Entered(Account: TPspUser); override;
@@ -304,6 +313,10 @@ type
     procedure Riparti;
     procedure Rientra;
     procedure Attesa;
+    { da un fornitore esterno: la partenza, il ritorno, una partenza di molto tempo fa }
+    procedure Parti;
+    procedure DalFornitore(const Codice, Stato: string);
+    procedure PartenzaVecchia;
     procedure Chi;
     procedure Esci;
     { la parola cambia da dentro: la versione cresce e la sessione resta }
@@ -338,6 +351,8 @@ var
   { il secondo fattore di TAccessoProva: acceso, e obbligatorio per chi ha il ruolo Amministratore }
   SecondoFattoreAcceso: Boolean = False;
   SecondoFattoreObbligatorio: Boolean = False;
+  { che cosa ha ricevuto l'ultimo scambio col fornitore finto: quanto sono lunghi Verifier e Nonce }
+  UltimoGiro: string = '';
 
 const
   { il file del sito dei test: lo legge RegisterTestControllers }
@@ -392,6 +407,9 @@ const
     + '  <controller path="/riservata/{dove}" class="TCtlTutto"/>' + #10
     + '  <protect path="/api/chiusa"/>' + #10
     + '  <action method="GET" path="/accesso/prepara" class="TCtlAccesso" action="Prepara"/>' + #10
+    + '  <action method="GET" path="/accesso/parti" class="TCtlAccesso" action="Parti"/>' + #10
+    + '  <action method="GET" path="/accesso/dal-fornitore" class="TCtlAccesso" action="DalFornitore"/>' + #10
+    + '  <action method="GET" path="/accesso/partenza-vecchia" class="TCtlAccesso" action="PartenzaVecchia"/>' + #10
     + '  <action method="GET" path="/accesso/gettone" class="TCtlAccesso" action="Gettone"/>' + #10
     + '  <action method="GET" path="/accesso/gettoni" class="TCtlAccesso" action="Gettoni"/>' + #10
     + '  <action method="GET" path="/accesso/revoca" class="TCtlAccesso" action="Revoca"/>' + #10
@@ -1158,6 +1176,53 @@ begin
   end;
 end;
 
+function TFornitoreFinto.Fetch(const Method, Address, Body, Authorization: string; out Status: Int; out Answer: string): Boolean;
+begin
+  Status := 200;
+  Answer := '{"issuer":"https://fornitore.example","authorization_endpoint":"https://fornitore.example/entra",'
+    + '"token_endpoint":"https://fornitore.example/token","jwks_uri":"https://fornitore.example/chiavi"}';
+  Result := True;
+end;
+
+function TFornitoreFinto.Redeem(const Code, Verifier, Nonce: string): TPspOidcClaims;
+begin
+  UltimoGiro := IntToStr(Length(Verifier)) + '/' + IntToStr(Length(Nonce));
+  if Code = 'guasto' then
+    raise EPspOidc.Create('OpenID: scambio del codice: il fornitore ha risposto 400 (invalid_grant)');
+  Result := TPspOidcClaims.Create();
+  Result.Issuer := Issuer;
+  Result.Subject := 'soggetto-' + Code;
+  Result.EmailVerified := Code <> 'non-verificato';
+  if Code = 'non-verificato' then
+    Result.Email := 'ada@example.com'
+  else if Code = 'senza-posta' then
+    Result.Email := ''
+  else
+    Result.Email := Code + '@example.com';
+end;
+
+var
+  FornitoreFinto: TFornitoreFinto;
+
+function FornitoreDiProva: TFornitoreFinto;
+begin
+  if FornitoreFinto = nil then
+    FornitoreFinto := TFornitoreFinto.Create('https://fornitore.example', 'sito-di-prova', 'segreto', 'https://sito.example/accesso/torna');
+  Result := FornitoreFinto;
+end;
+
+{ chi arriva da fuori è l'utente del sito con quell'indirizzo, se il fornitore l'ha verificato }
+function TAccessoProva.FindExternal(Claims: TPspOidcClaims; Account: TPspUser): Boolean;
+begin
+  Result := False;
+  if not Claims.EmailVerified then
+    Exit;
+  if Claims.Email = 'ada@example.com' then
+    Result := UtenteDiProva('1', Account)
+  else if Claims.Email = 'bea@example.com' then
+    Result := UtenteDiProva('2', Account);
+end;
+
 constructor TAccessoProva.Create;
 begin
   inherited Create();
@@ -1426,6 +1491,23 @@ begin
   Ada := TPspUser.Create();
   UtenteDiProva('1', Ada);
   Write(EsitoDiAccesso(Accesso, Accesso.SignInStep(Ada)));
+end;
+
+procedure TCtlAccesso.Parti;
+begin
+  Write(Accesso.ExternalBegin(FornitoreDiProva()));
+end;
+
+procedure TCtlAccesso.DalFornitore(const Codice, Stato: string);
+begin
+  Write(EsitoDiAccesso(Accesso, Accesso.LoginExternal(FornitoreDiProva(), Codice, Stato)) + '|' + Accesso.ExternalReason());
+end;
+
+{ una partenza di molto tempo fa, con lo «state» che il test conosce }
+procedure TCtlAccesso.PartenzaVecchia;
+begin
+  SetSession(PspAuthSessionExternal, PspText('1000:stato-vecchio:nonce:verifier:impronta'));
+  Write('fatto');
 end;
 
 { una parola data molto tempo fa }

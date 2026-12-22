@@ -665,7 +665,7 @@ end;
 
 function TCtlAccesso_Actions.HasAction(const Action: string): Boolean;
 begin
-  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra daicodice avvia indirizzo conferma fattore spegni riserva ricontrolla riparti rientra attesa chi esci tieni modulo invio monouso guarda usa lascia invecchia pulisci ricorda torna prepara gettone gettoni revoca scade ') >= 0);
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' entra daicodice avvia indirizzo conferma fattore spegni riserva ricontrolla riparti rientra attesa parti dalfornitore partenzavecchia chi esci tieni modulo invio monouso guarda usa lascia invecchia pulisci ricorda torna prepara gettone gettoni revoca scade ') >= 0);
 end;
 
 procedure TCtlAccesso_Actions.Call(Controller: TPspController; const Action: string);
@@ -698,6 +698,12 @@ begin
       Target.Rientra();
     'attesa':
       Target.Attesa();
+    'parti':
+      Target.Parti();
+    'dalfornitore':
+      Target.DalFornitore(PspActionText(Controller, 'Codice'), PspActionText(Controller, 'Stato'));
+    'partenzavecchia':
+      Target.PartenzaVecchia();
     'chi':
       Target.Chi();
     'esci':

@@ -36,7 +36,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, DateUtils, Security.Crypto, basedb.connection, pspscript, pspdb, pspbean,
-  psppassword, psptotp, pspmigrate;
+  psppassword, psptotp, pspmigrate, pspoidc;
 
 const
   { i valori di sessione che dicono chi è entrato, e con quale versione dell'utente }
@@ -47,6 +47,11 @@ const
     il momento (secondi dal 1970), due punti, la chiave dell'utente. Vale dieci minuti. }
   PspAuthSessionPending = 'psp.auth.pending';
   PspPendingSeconds = 600;
+  { chi è stato mandato da un fornitore esterno e deve ancora tornare: il momento, e i tre valori
+    casuali del giro (State, Nonce, Verifier) con l'impronta del fornitore. Vale dieci minuti. }
+  PspAuthSessionExternal = 'psp.auth.external';
+  { la chiave del limite ai ritorni da un fornitore: segue l'indirizzo }
+  PspAuthExternalRateKey = 'psp-auth-external:';
   { quanti codici di riserva nascono all'attivazione }
   PspBackupCodes = 10;
   { la chiave del limite ai codici sbagliati: segue l'utente }
@@ -160,6 +165,8 @@ type
     function NeedInside(const What: string): TPspUser;
     FSecondFactor: Boolean;
     FMaxCodes: Int;
+    FExternalReason: string;
+    FExternalClaims: TPspOidcClaims;
     procedure SetPending(Account: TPspUser);
     function TotpRow(const UserId: string; out Secret: string; out Active: Boolean; out LastStep, CreatedAt: Int64): Boolean;
     function VerifyCode(Account: TPspUser; const Code: string): Boolean;
@@ -171,6 +178,11 @@ type
     function SecondFactorRequired(Account: TPspUser): Boolean; virtual;
     { Per il registro: il secondo fattore di quell'utente è stato attivato (Active) o tolto. }
     procedure TotpChanged(const UserId: string; Active: Boolean); virtual;
+    { Da riscrivere per far entrare con un fornitore esterno: l'utente del sito che corrisponde a
+      ciò che il fornitore afferma (di solito: quello con quell'indirizzo di posta, se
+      Claims.EmailVerified; meglio ancora quello a cui è stata legata la coppia Issuer e Subject).
+      Di suo falso: nessuno entra così. Il motore non crea utenti. }
+    function FindExternal(Claims: TPspOidcClaims; Account: TPspUser): Boolean; virtual;
     { Da riscrivere: l'utente con quel nome (com'è stato scritto, senza spazi attorno) e quello con
       quella chiave, dentro Account. Falso se non c'è. }
     function FindByName(const Name: string; Account: TPspUser): Boolean; virtual;
@@ -208,6 +220,21 @@ type
       obbligato deve attivarlo. Per far entrare qualcuno dopo un collegamento di recupero senza
       che la posta diventi un modo per saltare il secondo fattore. }
     function SignInStep(Account: TPspUser): TPspLoginResult;
+    { ---- entrare con un fornitore esterno (OpenID Connect: pspoidc) ---- }
+    { ExternalBegin dà l'indirizzo del fornitore a cui rimandare il browser, e ricorda nella
+      sessione i valori casuali del giro (dieci minuti). Il fornitore rimanda poi all'indirizzo
+      di ritorno con «code» e «state»: LoginExternal li riceve, cambia il codice col token
+      d'identità, lo controlla, chiede al sito chi è (FindExternal) e lo fa entrare come dopo
+      una parola giusta: plEntered, oppure plSecondFactor o plEnroll, perché il secondo fattore
+      del sito vale anche per chi arriva da fuori. plRefused: qualcosa non va (ritorno non
+      chiesto o chiesto due volte, token non valido, nessun utente del sito, utente non attivo);
+      il motivo, per il registro e non per chi sta entrando, è in ExternalReason. plTooMany:
+      troppi ritorni da quell'indirizzo. ExternalClaims: ciò che il fornitore ha affermato
+      nell'ultimo LoginExternal (nil se non si è arrivati a saperlo). }
+    function ExternalBegin(Client: TPspOidcClient): string;
+    function LoginExternal(Client: TPspOidcClient; const Code, State: string): TPspLoginResult;
+    function ExternalReason: string;
+    function ExternalClaims: TPspOidcClaims;
     { Attivazione, per chi è entrato o per chi ha ricevuto plEnroll. TotpBegin dà il segreto
       (Base32) da mostrare, lo stesso finché non è confermato; TotpUri lo veste da indirizzo
       «otpauth://» per le applicazioni. TotpConfirm riceve il primo codice che l'applicazione
@@ -539,6 +566,139 @@ begin
     SignIn(Account);
     Result := plEntered;
   end;
+end;
+
+function TPspAuth.FindExternal(Claims: TPspOidcClaims; Account: TPspUser): Boolean;
+begin
+  Result := False;
+end;
+
+function TPspAuth.ExternalReason: string;
+begin
+  Result := FExternalReason;
+end;
+
+function TPspAuth.ExternalClaims: TPspOidcClaims;
+begin
+  Result := FExternalClaims;
+end;
+
+{ Il fornitore e il sito come li conosce questo oggetto: un ritorno vale solo per chi è partito
+  verso lo stesso fornitore. }
+function ExternalMark(Client: TPspOidcClient): string;
+begin
+  Result := PspTokenHash(Client.Issuer + ' ' + Client.ClientId);
+end;
+
+function TPspAuth.ExternalBegin(Client: TPspOidcClient): string;
+var
+  State, Nonce, Verifier: string;
+begin
+  if FStateless then
+    raise Exception.Create(Self.ClassName + ': su un indirizzo API non si entra con la sessione');
+  State := PspRandomToken();
+  Nonce := PspRandomToken();
+  Verifier := PspRandomToken();
+  { prima l'indirizzo: se il fornitore non risponde non resta nulla in sessione }
+  Result := Client.AuthorizationUrl(State, Nonce, Verifier);
+  SetSession(PspAuthSessionExternal, PspText(IntToStr(NowSeconds()) + ':' + State + ':' + Nonce + ':' + Verifier
+    + ':' + ExternalMark(Client)));
+end;
+
+{ Il pezzo numero Index (da 0) di un testo diviso da due punti; '' se non c'è. }
+function ColonPiece(const Text: string; Index: Int): string;
+var
+  Position, Start, Seen: Int;
+begin
+  Result := '';
+  Start := 0;
+  Seen := 0;
+  for Position := 0 to Length(Text) do
+    if (Position = Length(Text)) or (Text[Position] = 58) then
+    begin
+      if Seen = Index then
+        Result := Copy(Text, Start, Position - Start);
+      Seen := Seen + 1;
+      Start := Position + 1;
+    end;
+end;
+
+{ Uguali, senza fermarsi alla prima differenza. }
+function SameSecret(const Left, Right: string): Boolean;
+var
+  Position, Difference: Int;
+begin
+  Difference := Length(Left) xor Length(Right);
+  for Position := 0 to Length(Left) - 1 do
+    if Position < Length(Right) then
+      Difference := Difference or (Left[Position] xor Right[Position]);
+  Result := Difference = 0;
+end;
+
+function TPspAuth.LoginExternal(Client: TPspOidcClient; const Code, State: string): TPspLoginResult;
+var
+  Kept, AddressKey, Shown: string;
+  Since: Int64;
+  Found: TPspUser;
+begin
+  if FStateless then
+    raise Exception.Create(Self.ClassName + ': su un indirizzo API non si entra con la sessione');
+  FExternalReason := '';
+  FExternalClaims := nil;
+  AddressKey := PspAuthExternalRateKey + ServerVariable('REMOTE_ADDR');
+  FRetryKey := '';
+  if not Page().RateLimit(AddressKey, FMaxPerAddress * 4, FWaitSeconds) then
+  begin
+    FRetryKey := AddressKey;
+    FExternalReason := 'troppi ritorni dal fornitore da questo indirizzo';
+    Refused('', True);
+    Exit(plTooMany);
+  end;
+  { ciò che la sessione ricorda vale una volta: lo si toglie prima di guardarlo }
+  Kept := SessionText(PspAuthSessionExternal);
+  if Kept <> '' then
+    SetSession(PspAuthSessionExternal, PspText(''));
+  Since := 0;
+  if (Kept = '') or not PspParseInteger(ColonPiece(Kept, 0), Since) then
+    FExternalReason := 'ritorno dal fornitore senza una partenza da questa sessione'
+  else if (NowSeconds() - Since > PspPendingSeconds) or (NowSeconds() < Since) then
+    FExternalReason := 'ritorno dal fornitore dopo più di dieci minuti'
+  else if not SameSecret(ColonPiece(Kept, 4), ExternalMark(Client)) then
+    FExternalReason := 'ritorno da un fornitore diverso da quello di partenza'
+  else if (State = '') or not SameSecret(ColonPiece(Kept, 1), State) then
+    FExternalReason := 'ritorno dal fornitore con uno «state» che non è il nostro'
+  else if Code = '' then
+    FExternalReason := 'il fornitore non ha dato un codice';
+  if FExternalReason = '' then
+    try
+      FExternalClaims := Client.Redeem(Code, ColonPiece(Kept, 3), ColonPiece(Kept, 2));
+    except
+      on Problem: Exception do
+      begin
+        FExternalClaims := nil;
+        FExternalReason := Problem.Message;
+      end;
+    end;
+  Found := TPspUser.Create();
+  Found.Clear();
+  Shown := '';
+  if FExternalReason = '' then
+  begin
+    Shown := FExternalClaims.Email;
+    if Shown = '' then
+      Shown := FExternalClaims.Subject;
+    if not FindExternal(FExternalClaims, Found) or (Found.Id = '') then
+      FExternalReason := 'nessun utente del sito per chi arriva dal fornitore'
+    else if not Found.Active then
+      FExternalReason := 'utente non attivo';
+  end;
+  if FExternalReason <> '' then
+  begin
+    Refused(Shown, False);
+    Exit(plRefused);
+  end;
+  Page().RateClear(AddressKey);
+  Result := SignInStep(Found);
 end;
 
 function TPspAuth.PendingUser: TPspUser;
@@ -940,6 +1100,8 @@ begin
   { anche chi era a metà strada (parola data, codice no) smette di esserlo }
   if SessionText(PspAuthSessionPending) <> '' then
     SetSession(PspAuthSessionPending, PspText(''));
+  if SessionText(PspAuthSessionExternal) <> '' then
+    SetSession(PspAuthSessionExternal, PspText(''));
   if Leaving.Id = '' then
     Exit;
   SetSession(PspAuthSessionId, PspText(''));

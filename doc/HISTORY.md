@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — OpenID Connect, tappa C1: il cliente nel motore
+
+- Le due risposte dell'utente: chi entra da un fornitore deve esistere già fra gli utenti; il secondo
+  fattore nostro si chiede comunque agli amministratori. La seconda non ha chiesto codice: `LoginExternal`
+  finisce in `SignInStep`, come `Login`.
+- Blaise aveva già tutto: `Net.Http.Client` (con le fibre), HTTPS da OpenSSL caricato a richiesta, la
+  verifica RSA PKCS#1 (`Security.Rsa`, moduli da 2048 bit in su), SHA-256, JSON. Scritto da noi: Base64
+  per indirizzi, la lettura del JWT, il cliente (`pspoidc.pas`), i due metodi di `TPspAuth`.
+- Scelte: solo il giro «authorization code» con PKCE e `nonce`; solo RS256 (`none` e HS256 rifiutati
+  prima di cercare una chiave); il documento del fornitore tenuto un'ora, le chiavi rilette per un «kid»
+  sconosciuto ma non più di una volta al minuto; i rimandi non si seguono; il segreto del sito
+  nell'intestazione, nel corpo solo se il fornitore dichiara solo quello. Il motore non crea utenti e non
+  conserva il token.
+- Il ritorno vale una volta: ciò che la sessione ricorda si toglie prima di guardarlo, così uno «state»
+  sbagliato brucia la partenza.
+- **Trovato provando**: senza `InstallOpenSSLProvider` il cliente HTTPS di Blaise non parte («no
+  GTlsProvider»), e il nostro `Fetch` nascondeva il motivo. Ora l'unità lo installa (la libreria si
+  carica comunque solo alla prima richiesta) e il motivo arriva nel messaggio.
+- Microsoft `common` dichiara l'emittente `…/{tenantid}/v2.0`: rifiutato, a ragione; va usato l'indirizzo
+  col proprio «tenant».
+- Verifiche: 242 test (otto nuovi). I token dei test sono firmati da openssl
+  (`tools/fornitore_finto.py --vettori`), venti casi; il giro intero contro il fornitore finto in rete
+  (`PSP_TEST_OIDC=http://127.0.0.1:8198`, anche nella CI); documento e chiavi di Google in HTTPS;
+  `self-signed`, `wrong.host`, `expired` e `untrusted-root` di badssl.com tutti rifiutati (e raggiungibili
+  con `curl -k`). Non provato: un ingresso vero con un fornitore vero.
+
 ## 2026-12-22 — Codici QR (`pspqr.pas`) e il codice nella pagina di attivazione
 
 - Chiesto dall'utente dopo la tappa T2 («crea il generatore di QR code»). Unità nuova nel motore, senza

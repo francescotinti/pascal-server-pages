@@ -848,6 +848,43 @@ holds only their hash.
   the log: `TotpChanged(Id, Active)`. Limits: the secret is in the database **in clear** (it is needed to
   compute the codes: whoever reads the database can generate them); the server's clock must be right. The QR
   code of the address is drawn by `QrCode(address)` in a view, or by `PspQrSvg` (`pspqr.pas`) in a program.
+- **Logging in with an external provider** (OpenID Connect: Google, Microsoft, Keycloak…; in Spring it is
+  `oauth2Login`). The site registers with the provider, which gives it an identifier and a secret and wants
+  to know the return address. In the program, one object per provider, created once and used by every
+  request (it keeps the provider's document and keys):
+
+      Google := TPspOidcClient.Create('https://accounts.google.com', Identifier, Secret,
+        'https://shop.example/admin/ritorno');
+
+  | In `TPspAuth` | |
+  |---|---|
+  | `ExternalBegin(Provider)` | the provider's address to send the browser to; remembers in the session the three random values of the round (ten minutes) |
+  | `LoginExternal(Provider, Code, State)` | at the return address, with the two fields the provider sends: exchanges the code for the ID token, checks it, asks the site who it is, and logs them in. Answers like `Login`: `plEntered`, `plSecondFactor`, `plEnroll`, `plRefused`, `plTooMany` |
+  | `ExternalReason` | why `plRefused`: for the log, not for whoever is logging in (one message only for them) |
+  | `ExternalClaims` | what the provider stated: `Issuer`, `Subject`, `Email`, `EmailVerified`, `Name` |
+  | `FindExternal(Claims, Account)` | **to override**: the site's user that corresponds. False by default: nobody gets in this way |
+
+  **Who the user is, the site decides**, in `FindExternal`: the engine does not create users. Usually it is
+  the one with that e-mail address, **only if `Claims.EmailVerified`** (an unverified address was written
+  by anybody); better still the one to whom the site has bound the pair `Issuer` and `Subject`, which does
+  not change if the person changes address. The site's **second factor** also holds for whoever comes from
+  outside: `LoginExternal` ends like `Login`, so whoever has it active must give the code and whoever is
+  required must activate it. The return works **once** and only in the session one started from; a user
+  who is not active does not get in; at most twenty returns every five minutes per address (four times
+  `MaxPerAddress`). If the provider sends back `error=…` (the person said no) the site sees it from the
+  field and does not call `LoginExternal`, or calls it with an empty code and gets `plRefused`.
+
+  Of the ID token, what the standard asks is checked: **RS256** signature with the keys the provider
+  publishes (never `none`, never a signature with the shared secret), issuer, audience (`aud`, `azp`),
+  expiry and date (one minute of difference between clocks: `Leeway`), `nonce`. Requests to the provider
+  go over HTTPS with the certificate checked; `AllowHttp` admits `http://` for tests only
+  (`tools/fornitore_finto.py`), `TrustCaFile` adds an authority for an internal provider. `Scope` is what
+  is asked (`openid email profile`). The engine does not keep the token nor ask the provider anything
+  else: once logged in, the session is the usual one. Limits: RS256 only (it is the one every provider must
+  have; no ES256); no logout at the provider (whoever leaves the site stays logged in there); the issuer
+  must be written exactly as in the tokens (for Microsoft the one with one's own tenant:
+  `https://login.microsoftonline.com/<tenant>/v2.0`, not `common`); OpenSSL 3 is needed on the server
+  (`libssl.so.3`).
 
 - **How it is made**: `psp_`, sixteen digits that name it (the `Id` of lists and revocation), an underscore,
   forty-eight digits of secret. The prefix helps to recognise it if it ends up where it should not (a repository, a log).

@@ -161,8 +161,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   le API (opachi, revocabili, con ambito e scadenza; `<protect … methods scope>`). ✅ A4: la bottega sopra il motore
   (`TAccesso`; token dal profilo; `/api/prodotti` con una regola al posto della chiave fissa; registro). Secondo piano (approvato il 2026-12-21): ✅ B1 le regole anche per pagine e file della radice; ✅ B2
   ritorno all'indirizzo chiesto; ✅ B3 limite e pulizia dei token; ✅ B5 valori monouso nella base e token dei moduli di un invio solo; ✅ B4 token mostrato dopo
-  un rimando; ✅ B6 sessioni nella base di dati e in Redis; ✅ secondo fattore (TOTP: codici a tempo, codici di riserva; nella bottega obbligatorio per gli amministratori, facoltativo per gli altri; codice QR da `pspqr.pas`); ⬜ OpenID Connect come
-  cliente; ⬜ la libreria `authdb`. Se servirà: «ricordami». Non si farà: emettere JWT.
+  un rimando; ✅ B6 sessioni nella base di dati e in Redis; ✅ secondo fattore (TOTP: codici a tempo, codici di riserva; nella bottega obbligatorio per gli amministratori, facoltativo per gli altri; codice QR da `pspqr.pas`); OpenID Connect come
+  cliente: ✅ C1 nel motore (`pspoidc.pas`, `pspjwt.pas`, `TPspAuth.LoginExternal`), ⬜ C2 nella bottega; ⬜ la libreria `authdb`. Se servirà: «ricordami». Non si farà: emettere JWT.
 - ✅ **REST** (piano approvato il 2026-12-20, cinque tappe). ✅ R1: il corpo JSON di una richiesta
   riempie gli argomenti delle azioni e gli oggetti `TPspRequestData`, e le pagine lo leggono con
   `Request.Form`. ✅ R2: risposte (`Created`, `NoContent`, `Conflict`, `Unprocessable`, `Fail`) ed errori in JSON
