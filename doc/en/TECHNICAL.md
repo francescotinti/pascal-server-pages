@@ -910,8 +910,8 @@ Private servers for the tests on the network engines (they must be restarted aft
            PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp \
            PSP_TEST_REDIS=redis://:segreto@127.0.0.1:63799
 
-The OpenID Connect client is tested against a provider on the network with `PSP_TEST_OIDC`: `python3 tools/fornitore_finto.py 8198 &`
-and `PSP_TEST_OIDC=http://127.0.0.1:8198` for the whole flow (CI does it); `PSP_TEST_OIDC=https://accounts.google.com` to
+The OpenID Connect client is tested against a provider on the network with `PSP_TEST_OIDC`: `python3 tools/fornitore_finto.py 8298 &`
+and `PSP_TEST_OIDC=http://127.0.0.1:8298` for the whole flow (CI does it); `PSP_TEST_OIDC=https://accounts.google.com` to
 read the document and keys of a real provider over HTTPS (requests to an outside service: by hand only).
 
 With the three variables set, `./build.sh` (the tests in `motore/src/test/pascal/db.tests.pas`) and

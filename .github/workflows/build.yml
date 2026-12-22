@@ -59,12 +59,15 @@ jobs:
           PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
           PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
           PSP_TEST_REDIS: redis://127.0.0.1:6379
-          PSP_TEST_OIDC: http://127.0.0.1:8198
+          PSP_TEST_OIDC: http://127.0.0.1:8298
         run: |
-          # il fornitore OpenID finto per il giro intero (motore/src/test/pascal/oidc.tests.pas)
-          python3 tools/fornitore_finto.py 8198 > fornitore.log 2>&1 &
+          # il fornitore OpenID finto per il giro intero (motore/src/test/pascal/oidc.tests.pas); va fermato
+          # a fine passo: un programma lasciato acceso resta fino alla fine del lavoro
+          python3 tools/fornitore_finto.py 8298 > fornitore.log 2>&1 &
+          FORNITORE=$!
           sleep 2
           ./build.sh test | tee test.log
+          kill $FORNITORE
           grep -q '^OK (' test.log
       - name: I file scritti dal generatore sono quelli del repository
         run: git diff --exit-code -- 'examples/*/src/main/pascal/generated'

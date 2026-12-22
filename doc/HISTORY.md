@@ -24,9 +24,12 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md
   col proprio «tenant».
 - Verifiche: 242 test (otto nuovi). I token dei test sono firmati da openssl
   (`tools/fornitore_finto.py --vettori`), venti casi; il giro intero contro il fornitore finto in rete
-  (`PSP_TEST_OIDC=http://127.0.0.1:8198`, anche nella CI); documento e chiavi di Google in HTTPS;
+  (`PSP_TEST_OIDC=http://127.0.0.1:8298`, anche nella CI); documento e chiavi di Google in HTTPS;
   `self-signed`, `wrong.host`, `expired` e `untrusted-root` di badssl.com tutti rifiutati (e raggiungibili
   con `curl -k`). Non provato: un ingresso vero con un fornitore vero.
+- La prima CI è fallita per colpa della prova, non del codice: il fornitore finto restava acceso sulla
+  porta 8198, che `prova.sh` dà poi a un server della bottega (8197 + 1); quel server non partiva e
+  `tools/codice.py` leggeva una base vuota. Ora la porta è la 8298 e il passo lo ferma.
 
 ## 2026-12-22 — Codici QR (`pspqr.pas`) e il codice nella pagina di attivazione
 

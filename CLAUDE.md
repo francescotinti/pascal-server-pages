@@ -88,8 +88,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
 
 Con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` (indirizzi in `doc/TECNICO.md`) test e `confronta.sh` provano
-anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Connect contro un fornitore in rete (`python3 tools/fornitore_finto.py 8198 &` e
-`PSP_TEST_OIDC=http://127.0.0.1:8198`); con `PSP_TEST_REDIS` le sessioni in Redis (Valkey di prova:
+anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Connect contro un fornitore in rete (`python3 tools/fornitore_finto.py 8298 &` e
+`PSP_TEST_OIDC=http://127.0.0.1:8298`); con `PSP_TEST_REDIS` le sessioni in Redis (Valkey di prova:
 `~/.cache/psp/redis/start.sh`, porta 63799, accetta `stop`).
 
 ## Prima di ogni commit

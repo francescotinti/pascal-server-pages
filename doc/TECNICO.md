@@ -901,8 +901,8 @@ Server privati per i test sui motori di rete (vanno riavviati dopo un riavvio de
            PSP_TEST_MYSQL8=mysql://psp:segreto@127.0.0.1:33070/psp \
            PSP_TEST_REDIS=redis://:segreto@127.0.0.1:63799
 
-Il cliente OpenID Connect si prova contro un fornitore in rete con `PSP_TEST_OIDC`: `python3 tools/fornitore_finto.py 8198 &`
-e `PSP_TEST_OIDC=http://127.0.0.1:8198` per il giro intero (lo fa la CI); `PSP_TEST_OIDC=https://accounts.google.com` per
+Il cliente OpenID Connect si prova contro un fornitore in rete con `PSP_TEST_OIDC`: `python3 tools/fornitore_finto.py 8298 &`
+e `PSP_TEST_OIDC=http://127.0.0.1:8298` per il giro intero (lo fa la CI); `PSP_TEST_OIDC=https://accounts.google.com` per
 leggere documento e chiavi di un fornitore vero in HTTPS (richieste a un servizio esterno: solo a mano).
 
 Con le tre variabili impostate `./build.sh` (i test di `motore/src/test/pascal/db.tests.pas`) e
