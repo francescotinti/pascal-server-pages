@@ -7,7 +7,7 @@ libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo com
 successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
-  32 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  38 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
   e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README non è
   stato riletto dall'utente; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non
   c'è la compressione, né filtri oltre la soglia). Non provato: due programmi sullo stesso
@@ -41,8 +41,14 @@ successiva.
     ogni `file.qualcosa`); il numero riparte dal più alto rimasto, non dal primo libero. Non provato: un
     modello su un disco diverso da quello del file (lo spostamento diventa una copia); un cambio d'ora
     o di mese vero.
-  - H2 **da fare**: appender asincrono (tipo `Async` davanti ad altri appender, coda limitata, un thread
-    suo, `blocking` oppure scarto contato, coda svuotata alla chiusura); misura con e senza.
+  - H2 **fatta**: appender `Async` (`doc/TECNICO.md`, «Registri»): coda limitata e un thread suo davanti
+    ad altri appender, `blocking` oppure scarto contato e riferito dal server, coda scritta all'arresto
+    ordinato, alla rilettura e a ogni uscita con errore (`PspLogShutdown`). Da sapere: un programma
+    ucciso perde ciò che era in coda; su questa macchina non dà guadagno misurabile (disco veloce, il
+    limite è `ab`). Non provato: un disco lento davvero (è il caso per cui esiste); l'avviso delle righe
+    scartate dal vivo (il conto è provato nei test della libreria, il testo del server no); un sito
+    compilato che esce senza passare da `PspRunHttpServer`. Da decidere: `--log` dietro una coda
+    (oggi diretto).
   - H3 **da fare**: posta per gli errori (oggetto da modello, righe precedenti, errori ripetuti
     riassunti); chi spedisce lo dà il programma (nel motore `pspmail`, com'è oggi: TLS e autenticazione
     dopo, deciso dall'utente).

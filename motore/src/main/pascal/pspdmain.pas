@@ -287,6 +287,13 @@ begin
     GetLogger(PspLogServer).Fatal(Text);
 end;
 
+{ Esce, dopo aver scritto ciò che i registri tengono in coda. }
+procedure LeaveWith(Code: Int);
+begin
+  PspLogShutdown();
+  Halt(Code);
+end;
+
 procedure PspRunHttpServer(const ProgramName: string);
 var
   Unsettled: Int;
@@ -393,15 +400,15 @@ begin
     on E: Exception do
     begin
       WriteLn(ProgramName + ': ' + E.Message);
-      Halt(2);
+      LeaveWith(2);
     end;
   end;
   { --migrate-status: detto lo stato, si esce; 1 se qualcosa non è a posto }
   if Flag('migrate-status') then
   begin
     if Unsettled > 0 then
-      Halt(1);
-    Halt(0);
+      LeaveWith(1);
+    LeaveWith(0);
   end;
   GConnections := TPspHttpConnections.Create(GHandler);
   { gli stessi nomi e limiti della versione per Free Pascal }
@@ -409,27 +416,27 @@ begin
   if (MaxBodyKb < 1) or (MaxBodyKb > 1048576) then
   begin
     WriteLn(ProgramName + ': --max-request fra 1 e 1048576 (KB)');
-    Halt(2);
+    LeaveWith(2);
   end;
   MaxSessions := StrToIntDef(Option('max-sessions', '10000'), 0);
   if (MaxSessions < 1) or (MaxSessions > 10000000) then
   begin
     WriteLn(ProgramName + ': --max-sessions fra 1 e 10000000');
-    Halt(2);
+    LeaveWith(2);
   end;
   { quanti thread eseguono le fibre: 0 = uno per processore }
   Threads := StrToIntDef(Option('threads', '0'), -1);
   if (Threads < 0) or (Threads > 1024) then
   begin
     WriteLn(ProgramName + ': --threads fra 0 (uno per processore) e 1024');
-    Halt(2);
+    LeaveWith(2);
   end;
   { quanto può tacere una connessione prima di essere chiusa }
   ReadTimeoutSeconds := StrToIntDef(Option('read-timeout', IntToStr(PspDefaultReadTimeoutMs div 1000)), -1);
   if (ReadTimeoutSeconds < 0) or (ReadTimeoutSeconds > 3600) then
   begin
     WriteLn(ProgramName + ': --read-timeout fra 0 (nessun tempo massimo) e 3600 (secondi)');
-    Halt(2);
+    LeaveWith(2);
   end;
   GHandler.Engine.Sessions.MaxSessions := MaxSessions;
   { le sessioni di prima del riavvio: un file rovinato non deve impedire l'avvio }
@@ -442,7 +449,7 @@ begin
     if SessionFile <> '' then
     begin
       WriteLn(ProgramName + ': --session-store e --sessions non stanno insieme (le sessioni sono già nel deposito)');
-      Halt(2);
+      LeaveWith(2);
     end;
     if Copy(SessionStore, 0, 5) = 'redis' then
     begin
@@ -453,7 +460,7 @@ begin
         on E: Exception do
         begin
           WriteLn(ProgramName + ': --session-store: ' + E.Message);
-          Halt(2);
+          LeaveWith(2);
         end;
       end;
       if RedisTarget.Password = '' then
@@ -462,7 +469,7 @@ begin
     else if (Copy(SessionStore, 0, 3) <> 'db:') or not PspValidDbName(Copy(SessionStore, 3, Length(SessionStore) - 3)) then
     begin
       WriteLn(ProgramName + ': --session-store=db:NOME (una base di --db) oppure redis://[:PAROLA@]HOST[:PORTA][/NUMERO]');
-      Halt(2);
+      LeaveWith(2);
     end;
     try
       if RedisTarget <> nil then
@@ -481,7 +488,7 @@ begin
       on E: Exception do
       begin
         WriteLn(ProgramName + ': --session-store: ' + PspDbText(E.Message));
-        Halt(1);
+        LeaveWith(1);
       end;
     end;
   end;
@@ -510,7 +517,7 @@ begin
       on E: Exception do
       begin
         StartFailure(PspGlobalPage + ' è fallita, il server non parte: ' + ReplaceAll(E.Message, GHandler.Root + '/', ''));
-        Halt(1);
+        LeaveWith(1);
       end;
     end;
   GServer := TPspHttpListener.Create(GConnections);
@@ -518,7 +525,7 @@ begin
   if not GServer.Start(Port) then
   begin
     StartFailure(ProgramName + ': la porta ' + IntToStr(Port) + ' non è disponibile');
-    Halt(1);
+    LeaveWith(1);
   end;
   GetLogger(PspLogServer).Info(ProgramName + ' (Blaise): http://127.0.0.1:' + IntToStr(Port) + '/  radice ' + GHandler.Root);
   PspInstallStopSignals();
@@ -528,6 +535,8 @@ begin
   if GSessionSaver <> nil then
     SpawnFiber(@SessionSaverFiber, nil);
   RunSchedulerMC(Threads);
+  { l'arresto ordinato: ciò che i registri tengono in coda va scritto prima di uscire }
+  PspLogShutdown();
 end;
 
 end.

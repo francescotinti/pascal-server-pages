@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb e logkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (252 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (253 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -405,7 +405,7 @@ non sull'uscita. Gli errori delle opzioni, quelli che fermano l'avvio e l'uscita
 sull'uscita del programma: sono per chi lo avvia.
 
 **Con `--log-config=FILE`** decide il file, nel formato `.properties` di log4j2: appender `Console`, `File`,
-`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`; layout a modello (`%d %-5p %c
+`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`, `Async` (una coda davanti ad altri appender); layout a modello (`%d %-5p %c
 [%X{request}] %m%n`) o `JsonLayout` (una riga JSON per evento, col contesto); un livello per logger. Un esempio:
 
     property.dove = /var/log/psp
@@ -438,6 +438,27 @@ il più alto è il più recente; le cartelle che mancano vengono create e posson
 modello: gli altri file della cartella non si toccano. Se un file non si riesce a mettere da parte le
 righe restano dov'erano. Un modello che finisce in `.gz` o `.zip` è rifiutato: la compressione non c'è.
 
+**Senza aspettare il disco**: un appender `Async` sta davanti ad altri, con una coda e un thread suo
+(l'`AsyncAppender` di log4j); chi serve la richiesta mette la riga in coda e prosegue.
+
+    appender.coda.type = Async
+    appender.coda.appenderRef.a.ref = richieste
+    appender.coda.bufferSize = 1024
+    appender.coda.blocking = true
+
+    logger.richieste.appenderRef.a.ref = coda
+
+- `bufferSize` (1024 se non detto) è il limite della coda. Piena, con `blocking = true` (predefinito)
+  chi scrive aspetta: nessuna riga si perde, e un disco che resta lento rallenta il server come senza
+  coda. Con `blocking = false` la riga è scartata: il server lo dice sull'uscita degli errori e su
+  `psp.server` («registri: N righe scartate…»), al più ogni `PspLogReloadSeconds`.
+- All'arresto ordinato (`SIGTERM`), a una rilettura del file e a ogni uscita con errore dopo l'avvio
+  dei registri la coda viene scritta tutta (`PspLogShutdown`). **Un programma ucciso (`kill -9`, un
+  crollo) perde ciò che era in coda**: al più `bufferSize` righe per appender.
+- Misurato su questa macchina (disco veloce, 80 000 richieste al secondo, JSON in un file che ruota):
+  nessun guadagno e nessuna perdita apprezzabile (79 000 contro 79-82 000 senza coda). Serve dove una
+  scrittura può fermarsi per millisecondi (disco di rete, disco carico): caso non misurato.
+
 `psp.access` senza una voce sua eredita dalla radice: le richieste finiscono con tutto il resto. Il file è
 riletto quando cambia (lo si guarda ogni `PspLogReloadSeconds`, 5 secondi), senza riavviare; se quello nuovo è
 sbagliato lo si dice una volta su `psp.server` e sull'uscita degli errori, e resta in vigore quello di prima.
@@ -461,8 +482,7 @@ che ruota; senza registro 82–83 000 richieste al secondo; con `--log` 68–81 
 mano di prima: 77–84 000); col JSON e il file che ruota 77–80 000 in due prove. `ab` ha un thread solo e a
 queste velocità è lui il limite: le differenze piccole non si vedono.
 
-Non c'è: scritture in sottofondo
-(asincrone); compressione dei file messi da parte; syslog.
+Non c'è: compressione dei file messi da parte; syslog.
 
 ## Che cosa si serve
 

@@ -40,7 +40,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 252 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 253 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`, `pspsessionredis.pas`: nella base di dati, in Redis; `pspredis.pas` il cliente Redis, senza dipendenze dal motore) ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta · `pspmultipart.pas`, `pspupload.pas` moduli
@@ -88,14 +88,14 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - Libreria `logkit` (registri: logger a gerarchia, livelli, appender, file che ruotano, JSON, configurazione
   `.properties` in stile log4j2; senza dipendenze; repository `francescotinti/logkit`): come le altre, commit in
   `toolchain.version`, clonata in `~/.cache/psp/logkit`, in inglese; per lavorarci
-  `LOGKIT_SRC=~/IdeaProjects/logkit`; suo `build.sh`: attesi 32 test. Nel motore `psplog.pas` è lo strato
+  `LOGKIT_SRC=~/IdeaProjects/logkit`; suo `build.sh`: attesi 38 test. Nel motore `psplog.pas` è lo strato
   sopra di lei; il motivo di un file dei registri sbagliato esce nell'inglese della libreria.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (252 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (253 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./prova.sh                       # il server dal vivo e le prove dei siti: 119 verifiche, ultima riga «TUTTO OK»
+    ./prova.sh                       # il server dal vivo e le prove dei siti: 120 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
     examples/bottega/prova.sh        # la bottega da sola: 240 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev

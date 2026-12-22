@@ -145,12 +145,19 @@ appender.giri.filePattern = \${dove}/archivio/giri.%d{yyyy-MM-dd}.%i.log
 appender.giri.layout.pattern = %m%n
 appender.giri.policies.size.size = 60
 appender.giri.strategy.max = 2
+appender.dietro.type = File
+appender.dietro.fileName = \${dove}/dietro.log
+appender.dietro.layout.pattern = %m%n
+appender.coda.type = Async
+appender.coda.appenderRef.a.ref = dietro
+appender.coda.bufferSize = 8
 rootLogger = warn, server
 logger.richieste.name = psp.access
 logger.richieste.level = info
 logger.richieste.additivity = false
 logger.richieste.appenderRef.a.ref = richieste
 logger.richieste.appenderRef.b.ref = giri
+logger.richieste.appenderRef.c.ref = coda
 FINE
 mkdir -p "$DATI/registri/archivio"; echo "non è un registro" > "$DATI/registri/archivio/giri.appunti.log"
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" > "$DATI/registri/uscita.txt" 2>&1 &
@@ -175,6 +182,7 @@ curl -s -o /dev/null -H "X-Request-Id: dopo-hup" "$U/index.psp"
 ok "SIGHUP riapre i file dei registri (logrotate): le righe nuove nel file nuovo, il server resta su" 'kill -0 $SERVER 2>/dev/null && grep -q "\"request\":\"dopo-hup\"" "$DATI/registri/richieste.json" && ! grep -q "dopo-hup" "$DATI/registri/richieste.json.vecchio"'
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
 ESITO=$?; ok "coi registri da file il server si ferma in ordine (esito 0)" '[ $ESITO = 0 ]'
+ok "appender Async: le richieste passate dalla coda sono tante quante quelle scritte dirette, tutte sul disco all arresto" '[ "$(cat "$DATI/registri/richieste.json" "$DATI/registri/richieste.json.vecchio" | wc -l)" -gt 10 ] && [ "$(wc -l < "$DATI/registri/dietro.log")" = "$(cat "$DATI/registri/richieste.json" "$DATI/registri/richieste.json.vecchio" | wc -l)" ]'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
 ok "un file dei registri sbagliato ferma l avvio: file, riga e motivo (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: .*log.properties, riga 1: not a level: tanto$" "$DATI/registri/rifiuto.txt"'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" --log="$DATI/registri/altro.txt" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?

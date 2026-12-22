@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb and logkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (252 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (253 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -410,7 +410,7 @@ the output. Option errors, those that stop startup and the output of `--migrate-
 output: they are for whoever starts it.
 
 **With `--log-config=FILE`** the file decides, in log4j2's `.properties` format: appenders `Console`, `File`,
-`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`; a pattern layout (`%d %-5p %c
+`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`, `Async` (a queue in front of other appenders); a pattern layout (`%d %-5p %c
 [%X{request}] %m%n`) or `JsonLayout` (one JSON line per event, with the context); a level per logger. An example:
 
     property.dove = /var/log/psp
@@ -443,6 +443,28 @@ the highest being the newest; folders that are missing are created and can carry
 pattern: the other files of the folder are not touched. If a file cannot be put aside the lines stay
 where they were. A pattern ending in `.gz` or `.zip` is refused: there is no compression.
 
+**Without waiting for the disk**: an `Async` appender stands in front of others, with a queue and a
+thread of its own (log4j's `AsyncAppender`); whoever serves the request puts the line in the queue and
+goes on.
+
+    appender.coda.type = Async
+    appender.coda.appenderRef.a.ref = richieste
+    appender.coda.bufferSize = 1024
+    appender.coda.blocking = true
+
+    logger.richieste.appenderRef.a.ref = coda
+
+- `bufferSize` (1024 if not said) is the limit of the queue. When it is full, with `blocking = true`
+  (the default) whoever writes waits: no line is lost, and a disk that stays slow slows the server as
+  without the queue. With `blocking = false` the line is discarded: the server says so on standard
+  error and on `psp.server` ("registri: N righe scartate…"), at most every `PspLogReloadSeconds`.
+- On an orderly stop (`SIGTERM`), when the file is read again and at every exit with an error after
+  the logs are set up, the whole queue is written (`PspLogShutdown`). **A program that is killed
+  (`kill -9`, a crash) loses what was in the queue**: at most `bufferSize` lines per appender.
+- Measured on this machine (fast disk, 80 000 requests a second, JSON into a rolling file): no gain
+  and no loss worth mentioning (79 000 against 79-82 000 without the queue). It is for where a write
+  can stop for milliseconds (network disk, busy disk): a case that was not measured.
+
 `psp.access` without an entry of its own inherits from the root: requests end up with everything else. The
 file is read again when it changes (it is looked at every `PspLogReloadSeconds`, 5 seconds), without a
 restart; if the new one is wrong this is said once on `psp.server` and on standard error, and the previous one
@@ -467,8 +489,7 @@ without a log 82–83,000 requests a second; with `--log` 68–81,000 in four ru
 log: 77–84,000); with JSON and the file rolling 77–80,000 in two runs. `ab` has a single thread and at these
 speeds it is the limit: small differences do not show.
 
-Not there: background (asynchronous) writes;
-compression of the files put aside; syslog.
+Not there: compression of the files put aside; syslog.
 
 ## What is served
 

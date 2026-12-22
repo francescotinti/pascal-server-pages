@@ -2,6 +2,27 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: l'appender asincrono (H2)
+
+- In `logkit` (`08abd83`, 38 test): `TAsyncAppender`, tipo `Async` nel file. Chi scrive mette l'evento in
+  una coda limitata e prosegue; un thread di sistema dell'appender (non una fibra: una scrittura ferma
+  il thread) prende tutto ciò che aspetta in una volta e lo dà agli appender dietro, che compongono il
+  testo e scrivono. Coda piena: si aspetta (predefinito, come in log4j) oppure si scarta contando. Il
+  contesto dell'evento è copiato all'ingresso. `TLogCondition` (pthread) accanto a `TLogLock`.
+- Test senza attese a tempo: un appender col cancello tiene fermo il thread dentro una scrittura, così
+  «la coda è piena» è uno stato certo e non una gara. Venticinque giri di fila, tutti uguali.
+- Nel motore: `PspLogShutdown` all'arresto ordinato e a ogni uscita dopo l'avvio dei registri (tredici
+  `Halt` passano ora da `LeaveWith`); le righe scartate si dicono sull'uscita degli errori e su
+  `psp.server`.
+- **Misure** (`ab -k -n 40000 -c 64`, tre giri): senza registri 84-88 000 al secondo; JSON in un file che
+  ruota 79-82 000; lo stesso dietro la coda 79 000; con `blocking = false` 79-80 000 e 1 683 righe
+  scartate su 120 003 (contate). Nei tre casi con la coda che aspetta le righe sono tutte: 120 003 su
+  120 003, intere, identificativi distinti. Quindi qui la coda non dà nulla: il disco è veloce e la
+  scrittura è già una parte piccola della richiesta. Contro il programma di prima (`e7e925e`, quattro
+  giri): con `--log` 82,7-84,4 contro 82,5-83,8 mila, senza 85,9-88,1 contro 83,2-90,8 mila.
+- 1 test nuovo nel motore (253), una verifica dal vivo (120): le richieste passate dalla coda sono tante
+  quante quelle scritte dirette, attraverso due riletture del file, un SIGHUP e l'arresto.
+
 ## 2026-12-22 — Registri: dove vanno i file messi da parte (H1, `filePattern`)
 
 - L'utente, prima della posta: «serve potenziare filePattern e aggiungere gli appender asincroni», e

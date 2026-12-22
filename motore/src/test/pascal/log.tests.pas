@@ -27,6 +27,7 @@ type
     procedure AConfigurationFile;
     procedure SetupProblems;
     procedure TheFileIsReadAgain;
+    procedure AQueueInFrontOfAFile;
     procedure PageLoggerNames;
     procedure ThePageWritesInTheLogs;
     procedure ThePageCannotFillTheDisk;
@@ -327,6 +328,36 @@ begin
   LogWarn('attenzione');
   LogError('non va');
   Result := LogIsDebug();
+end;
+
+{ Un appender Async davanti a un file: le righe passano da una coda e da un thread suo, e
+  all'arresto ciò che aspetta viene scritto. }
+procedure TLogTests.AQueueInFrontOfAFile;
+var
+  Rows: TList<String>;
+  Number: Int;
+begin
+  WriteText('log.properties',
+    'property.dove = ' + FFolder + #10
+    + 'appender.file.type = File' + #10
+    + 'appender.file.fileName = ${dove}/coda.log' + #10
+    + 'appender.file.layout.pattern = %p %c %m%n' + #10
+    + 'appender.coda.type = Async' + #10
+    + 'appender.coda.appenderRef.a.ref = file' + #10
+    + 'appender.coda.bufferSize = 64' + #10
+    + 'rootLogger = info, coda' + #10);
+  PspLogSetup('', FFolder + '/log.properties', '', False);
+  for Number := 1 to 500 do
+    GetLogger(PspLogServer).Info('riga ' + IntToStr(Number));
+  PspLogShutdown();
+  Rows := SplitChar(ReadFile(FFolder + '/coda.log'), 10);
+  AssertEquals(501, Rows.Count);
+  AssertEquals('INFO psp.server riga 1', Rows[0]);
+  AssertEquals('INFO psp.server riga 500', Rows[499]);
+  { dopo l'arresto non c'è più la coda: la riga va dritta al file }
+  GetLogger(PspLogServer).Warn('dopo');
+  Rows := SplitChar(ReadFile(FFolder + '/coda.log'), 10);
+  AssertEquals('WARN psp.server dopo', Rows[500]);
 end;
 
 procedure TLogTests.PageLoggerNames;

@@ -22,7 +22,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, logkit.event, logkit.layout, logkit.appender, logkit.logger,
-  logkit.config, psplock;
+  logkit.async, logkit.config, psplock;
 
 const
   PspLogAccess = 'psp.access';
@@ -50,6 +50,9 @@ function PspLogFromFile: Boolean;
   configurazione se è cambiato. Se il file nuovo è sbagliato resta in vigore quello di prima,
   e lo si dice una volta sola (su psp.server e sull'uscita degli errori). }
 procedure PspLogTick;
+{ Prima che il programma finisca: scrive ciò che aspetta in una coda (appender Async) e chiude
+  i file. Ciò che si scrive dopo va dritto ai file, senza coda. }
+procedure PspLogShutdown;
 { SIGHUP: da qui in poi riapre i file dei registri invece di fermare il programma. }
 procedure PspInstallReopenSignal;
 { L'identificativo di una richiesta: quello arrivato in X-Request-Id se è fatto di lettere,
@@ -70,6 +73,7 @@ var
   GConfig: TLogConfigFile;
   GReopen: Int32;
   GTicks: Int;
+  GDiscarded: Int64;
   GIdLock: TPspLock;
   GIdPrefix: string;
   GIdCount: Int64;
@@ -147,6 +151,30 @@ begin
   end;
 end;
 
+{ Una coda piena con blocking = false butta via le righe: lo si dice, sull'uscita degli errori
+  (che non passa dalla coda) e su psp.server, ogni volta che il conto è salito. }
+procedure ReportDiscarded;
+var
+  Discarded: Int64;
+  Text: string;
+begin
+  Discarded := LogAsyncDiscarded(LogRepository());
+  if Discarded < GDiscarded then
+    GDiscarded := 0;
+  if Discarded = GDiscarded then
+    Exit;
+  Text := 'registri: ' + IntToStr(Discarded - GDiscarded) + ' righe scartate, la coda di un appender Async era piena (blocking = false)';
+  GDiscarded := Discarded;
+  WriteLn(StdErr, Text);
+  GetLogger(PspLogServer).Warn(Text);
+end;
+
+procedure PspLogShutdown;
+begin
+  LogRepository().CloseAll();
+  ReportDiscarded();
+end;
+
 procedure PspLogTick;
 var
   Text: string;
@@ -176,6 +204,7 @@ begin
       WriteLn(StdErr, Text);
     end;
   end;
+  ReportDiscarded();
 end;
 
 function PspPageLogName(const Prefix, Relative: string): string;
@@ -241,6 +270,7 @@ initialization
   GConfig := nil;
   GReopen := 0;
   GTicks := 0;
+  GDiscarded := 0;
   GIdLock := TPspLock.Create();
   GIdCount := 0;
   { diverso a ogni avvio: due programmi, o lo stesso riavviato, non danno lo stesso identificativo }
