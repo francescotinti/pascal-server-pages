@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Secondo fattore, tappa T2: la bottega
+
+- `TAccesso`: `SecondFactor := True`, obbligatorio per il ruolo `amministratore`; attivazioni e rimozioni
+  nel registro. Due controller nuovi accanto a quello d'accesso (`/admin/codice`, `/admin/attiva`), fuori
+  dalla guardia come `/admin/entra`: decidono loro, da `PendingStep`, se chi arriva ha titolo.
+- I codici di riserva si mostrano come il token dell'API: dopo un rimando, una volta (`Flash`,
+  `no-store`). Scartato «nella risposta del POST»: ricaricare la pagina avrebbe chiesto di reinviare.
+- Dal profilo si rifanno i codici e si toglie il secondo fattore, ridando un codice. Lasciato anche
+  all'amministratore (al prossimo ingresso lo riattiva): è il modo di cambiare telefono.
+- Telefono perso: la casella nella scheda dell'utente (un altro amministratore), e `BOTTEGA_ADMIN_RESET=1`
+  per l'unico amministratore, che ora toglie anche il secondo fattore.
+- Il recupero per posta non andava toccato: dopo la parola nuova rimanda alla pagina d'accesso, non fa
+  entrare.
+- Script: `tools/codice.py` calcola il codice dal segreto nella base (e azzera l'ultimo passo usato:
+  le prove non aspettano mezzo minuto). È scritto con `hmac` di Python: che i suoi codici entrino è
+  anche la controprova del calcolo fatto in Pascal. `entra NOME PAROLA` in `examples/bottega/prova.sh`
+  fa nome, parola e secondo fattore; `prova.sh` e `confronta.sh` della radice attivano l'amministratore.
+- `confronta.sh`: due differenze volute, registrate e lette (le pagine nuove con chiave e codici
+  mascherati, la sezione nel profilo, una riga di registro in più, le due tabelle, il passo 13).
+- Verifiche: bottega 225 (undici nuove), `./build.sh` 231 test, `prova.sh`, `confronta.sh` due volte di
+  fila. Non provato: un telefono vero.
+
 ## 2026-12-22 — Secondo fattore, tappa T1: i codici a tempo nel motore
 
 I quattro punti confermati dall'utente: segreto in una tabella del motore, dieci codici di riserva,

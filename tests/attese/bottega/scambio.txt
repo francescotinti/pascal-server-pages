@@ -3957,8 +3957,268 @@ content-type: text/html; charset=utf-8
 
 --- /admin/entra [6 opzioni] stato: 302
 content-type: text/html; charset=utf-8
+location: /admin/attiva
+
+--- /admin/ordini  stato: 302
+content-type: text/html; charset=utf-8
+location: /admin/entra
+
+--- /admin/codice  stato: 302
+content-type: text/html; charset=utf-8
+location: /admin/entra
+
+--- /admin/attiva  stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attiva il secondo fattore — Bottega</title>
+<link rel="stylesheet" href="stile.css">
+
+</head>
+<body>
+<header class="testata">
+  <a class="marchio" href="/">Bottega</a>
+  <nav>
+
+
+    <a href="categoria/cucina">Cucina</a>
+
+    <a href="categoria/casa">Casa</a>
+
+    <a href="categoria/giardino">Giardino</a>
+
+    <a href="categoria/cancelleria">Cancelleria</a>
+
+  </nav>
+  <div class="conti">
+    <a href="carrello">Carrello (<span id="pezzi">0</span>)</a>
+  </div>
+</header>
+<main>
+
+
+<h1>Attiva il secondo fattore</h1>
+
+<p class="avviso" role="status">Per gli amministratori il secondo fattore è obbligatorio: finché non lo attivi non puoi entrare.</p>
+
+<p>Con il secondo fattore, dopo la parola d’ordine serve un codice a sei cifre che cambia ogni trenta secondi e che solo il tuo telefono sa calcolare: chi scopre la parola non entra lo stesso.</p>
+<ol>
+  <li>Installa sul telefono un’applicazione per i codici a tempo (Aegis, FreeOTP, Google Authenticator, 1Password…).</li>
+  <li>Aggiungi un conto scrivendo a mano questa chiave (tipo «a tempo», SHA-1, 6 cifre, 30 secondi):<br>
+    <code id="segreto">CHIAVE</code><br>
+    Se stai leggendo questa pagina dal telefono, <a id="indirizzo" href="otpauth://totp/La%20bottega:confronto?secret=CHIAVE&amp;issuer=La%20bottega&amp;algorithm=SHA1&amp;digits=6&amp;period=30">apri la chiave nell’applicazione</a>.</li>
+  <li>Scrivi qui il codice che l’applicazione mostra.</li>
+</ol>
+<form method="post" action="admin/attiva" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button class="primario">Attiva</button></p>
+</form>
+</main>
+<footer class="piede">
+  <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
+  <p><a href="listino">Listino completo</a></p>
+  <p>Prezzi IVA inclusa · Spedizione gratuita in Italia sopra una certa spesa · Reso entro 14 giorni</p>
+</footer>
+<script src="bottega.js" defer></script>
+</body>
+</html>
+
+
+--- /admin/attiva [4 opzioni] stato: 422
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attiva il secondo fattore — Bottega</title>
+<link rel="stylesheet" href="stile.css">
+
+</head>
+<body>
+<header class="testata">
+  <a class="marchio" href="/">Bottega</a>
+  <nav>
+
+
+    <a href="categoria/cucina">Cucina</a>
+
+    <a href="categoria/casa">Casa</a>
+
+    <a href="categoria/giardino">Giardino</a>
+
+    <a href="categoria/cancelleria">Cancelleria</a>
+
+  </nav>
+  <div class="conti">
+    <a href="carrello">Carrello (<span id="pezzi">0</span>)</a>
+  </div>
+</header>
+<main>
+
+
+<h1>Attiva il secondo fattore</h1>
+
+<p class="avviso" role="status">Per gli amministratori il secondo fattore è obbligatorio: finché non lo attivi non puoi entrare.</p>
+
+<p>Con il secondo fattore, dopo la parola d’ordine serve un codice a sei cifre che cambia ogni trenta secondi e che solo il tuo telefono sa calcolare: chi scopre la parola non entra lo stesso.</p>
+<ol>
+  <li>Installa sul telefono un’applicazione per i codici a tempo (Aegis, FreeOTP, Google Authenticator, 1Password…).</li>
+  <li>Aggiungi un conto scrivendo a mano questa chiave (tipo «a tempo», SHA-1, 6 cifre, 30 secondi):<br>
+    <code id="segreto">CHIAVE</code><br>
+    Se stai leggendo questa pagina dal telefono, <a id="indirizzo" href="otpauth://totp/La%20bottega:confronto?secret=CHIAVE&amp;issuer=La%20bottega&amp;algorithm=SHA1&amp;digits=6&amp;period=30">apri la chiave nell’applicazione</a>.</li>
+  <li>Scrivi qui il codice che l’applicazione mostra.</li>
+</ol>
+<form method="post" action="admin/attiva" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code" aria-invalid="true">
+<span class="errore" role="alert">Codice non valido: guarda che l’ora del telefono sia giusta e riprova.</span></p>
+  <p><button class="primario">Attiva</button></p>
+</form>
+</main>
+<footer class="piede">
+  <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
+  <p><a href="listino">Listino completo</a></p>
+  <p>Prezzi IVA inclusa · Spedizione gratuita in Italia sopra una certa spesa · Reso entro 14 giorni</p>
+</footer>
+<script src="bottega.js" defer></script>
+</body>
+</html>
+
+
+--- /admin/attiva [4 opzioni] stato: 302
+content-type: text/html; charset=utf-8
 location: /admin/profilo
 set-cookie: pspsessionid=…; path=/; httponly; samesite=lax
+
+--- /admin/profilo  stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Il tuo profilo — Bottega</title>
+<link rel="stylesheet" href="stile.css">
+
+</head>
+<body>
+<header class="testata">
+  <a class="marchio" href="/">Bottega</a>
+  <nav>
+
+
+    <a href="categoria/cucina">Cucina</a>
+
+    <a href="categoria/casa">Casa</a>
+
+    <a href="categoria/giardino">Giardino</a>
+
+    <a href="categoria/cancelleria">Cancelleria</a>
+
+  </nav>
+  <div class="conti">
+    <a href="carrello">Carrello (<span id="pezzi">0</span>)</a>
+  </div>
+</header>
+<main>
+<p class="avviso" role="status">Secondo fattore attivo: da adesso dopo la parola d’ordine serve il codice del telefono.</p>
+
+<nav class="admin" aria-label="Amministrazione">
+  <b>Amministrazione</b>
+  <a href="admin/ordini">Ordini</a>
+  <a href="admin/prodotti">Prodotti</a>
+  <a href="admin/categorie">Categorie</a>
+  <a href="admin/utenti">Utenti</a>
+  <a href="admin/registro">Registro</a>
+  <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
+  <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
+</nav>
+
+<h1>Il tuo profilo</h1>
+<p>Sei <b>confronto</b>, con il ruolo <b>amministratore</b>.</p>
+<div class="due">
+  <div>
+    <h2>Cambia la parola d’ordine</h2>
+    <form method="post" action="admin/profilo" class="stretto">
+      <input type="hidden" name="token" value="…">
+
+      <p class="campo"><label for="attuale">Parola attuale</label><input type="password" id="attuale" name="attuale" autocomplete="current-password"></p>
+
+      <p class="campo"><label for="nuova">Nuova parola (almeno 10 caratteri)</label><input type="password" id="nuova" name="nuova" autocomplete="new-password"></p>
+      <p class="campo"><label for="ripeti">Ripeti la nuova parola</label><input type="password" id="ripeti" name="ripeti" autocomplete="new-password"></p>
+      <p class="nota">Chi è entrato altrove con la parola di prima dovrà rientrare.</p>
+      <p><button class="primario">Cambia</button></p>
+    </form>
+  </div>
+  <div>
+    <h2>Indirizzo di posta</h2>
+    <form method="post" action="admin/profilo" class="stretto">
+      <input type="hidden" name="token" value="…">
+      <input type="hidden" name="azione" value="email">
+      <p class="campo"><label for="email">A questo indirizzo arriva il collegamento se dimentichi la parola (vuoto: nessuno)</label><input type="email" id="email" name="email" value=""></p>
+
+      <p class="campo"><label for="attuale-posta">Parola attuale, per conferma</label><input type="password" id="attuale-posta" name="attuale" autocomplete="current-password"></p>
+
+      <p><button>Salva l’indirizzo</button></p>
+    </form>
+  </div>
+</div>
+<h2 id="fattore">Secondo fattore</h2>
+
+<p class="avviso" role="status">Ecco i tuoi codici di riserva: copiali adesso e tienili da parte, non verranno più mostrati. Ognuno vale una volta, al posto del codice del telefono.<br><code id="codici-riserva">CODICI</code></p>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
+<h2>Token per l’API</h2>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
+
+<form method="post" action="admin/profilo/token" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="nome">Nome (a che cosa serve)</label><input type="text" id="nome" name="nome" value=""></p>
+  <p class="campo"><label for="ambito">Che cosa può fare</label><select id="ambito" name="ambito"><option value="lettura">leggere</option><option value="scrittura">leggere e scrivere</option></select></p>
+  <p class="campo"><label for="giorni">Giorni di vita (0: senza scadenza)</label><input type="number" id="giorni" name="giorni" value="90" min="0" max="3660"></p>
+  <p><button>Crea il token</button></p>
+</form>
+
+</main>
+<footer class="piede">
+  <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
+  <p><a href="listino">Listino completo</a></p>
+  <p>Prezzi IVA inclusa · Spedizione gratuita in Italia sopra una certa spesa · Reso entro 14 giorni</p>
+</footer>
+<script src="bottega.js" defer></script>
+</body>
+</html>
+
+
+--- /admin/attiva  stato: 302
+content-type: text/html; charset=utf-8
+location: /admin/profilo
 
 --- /admin/entra  stato: 302
 content-type: text/html; charset=utf-8
@@ -8785,6 +9045,9 @@ content-type: text/html; charset=utf-8
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1" checked> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
+
+  <p class="campo"><label><input type="checkbox" name="togliFattore" value="1"> Togli il secondo fattore (telefono perso): è <b>attivo</b></label></p>
+
   <p><button class="primario">Salva</button></p>
 
 </form>
@@ -8976,8 +9239,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -9327,6 +9605,9 @@ content-type: text/html; charset=utf-8
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1" checked> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
+
+  <p class="campo"><label><input type="checkbox" name="togliFattore" value="1"> Togli il secondo fattore (telefono perso): è <b>attivo</b></label></p>
+
   <p><button class="primario">Salva</button></p>
 
 </form>
@@ -9410,6 +9691,9 @@ content-type: text/html; charset=utf-8
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1"> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
+
+  <p class="campo"><label><input type="checkbox" name="togliFattore" value="1"> Togli il secondo fattore (telefono perso): è <b>attivo</b></label></p>
+
   <p><button class="primario">Salva</button></p>
 
 </form>
@@ -9493,6 +9777,9 @@ content-type: text/html; charset=utf-8
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1" checked> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
+
+  <p class="nota">Secondo fattore: non attivo.</p>
+
   <p><button class="primario">Salva</button></p>
 
 </form>
@@ -9576,6 +9863,9 @@ content-type: text/html; charset=utf-8
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1"> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password" aria-invalid="true"><span class="errore" role="alert">Almeno 10 caratteri.</span></p>
+
+  <p class="nota">Secondo fattore: non attivo.</p>
+
   <p><button class="primario">Salva</button></p>
 
 </form>
@@ -9721,8 +10011,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -9820,8 +10125,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -9919,8 +10239,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -10018,8 +10353,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -10117,8 +10467,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -10216,8 +10581,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -10315,8 +10695,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -10468,6 +10863,9 @@ content-type: text/html; charset=utf-8
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1" checked> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
+
+  <p class="nota">Secondo fattore: non attivo.</p>
+
   <p><button class="primario">Salva</button></p>
 
 </form>
@@ -10559,8 +10957,23 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti">10</b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code">
+</p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+
+</form>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">
@@ -10693,7 +11106,7 @@ content-type: text/html; charset=utf-8
 </nav>
 
 <h1>Registro</h1>
-<p class="nota">Chi ha fatto che cosa nell’area riservata, dal più recente: 37 righe, pagina 1 di 2. Le righe non si modificano; si tengono le ultime ventimila.</p>
+<p class="nota">Chi ha fatto che cosa nell’area riservata, dal più recente: 38 righe, pagina 1 di 2. Le righe non si modificano; si tengono le ultime ventimila.</p>
 <form method="get" action="admin/registro" class="filtro">
   <label>Utente <input type="text" name="utente" value=""></label>
   <label>Azioni
@@ -10781,7 +11194,7 @@ content-type: text/html; charset=utf-8
 </nav>
 
 <h1>Registro</h1>
-<p class="nota">Chi ha fatto che cosa nell’area riservata, dal più recente: 37 righe, pagina 2 di 2. Le righe non si modificano; si tengono le ultime ventimila.</p>
+<p class="nota">Chi ha fatto che cosa nell’area riservata, dal più recente: 38 righe, pagina 2 di 2. Le righe non si modificano; si tengono le ultime ventimila.</p>
 <form method="get" action="admin/registro" class="filtro">
   <label>Utente <input type="text" name="utente" value=""></label>
   <label>Azioni
@@ -10807,7 +11220,7 @@ content-type: text/html; charset=utf-8
     </select></label>
   <button>Mostra</button>
 </form>
-<table class="tabella"><thead><tr><th scope="col">Quando</th><th scope="col">Chi</th><th scope="col">Azione</th><th scope="col">Su che cosa</th><th scope="col">Dettaglio</th><th scope="col">Da</th></tr></thead><tbody><tr><td>DATA ORA</td><td>confronto</td><td>prodotto.modificato</td><td>Brocca di vetro</td><td>prezzo 19,00 €, disponibili 6</td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>prodotto.creato</td><td>Padella in ferro 28 cm</td><td>numero 45</td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>prodotto.creato</td><td>Brocca &lt;di&gt; vetro &amp; &quot;sughero&quot;</td><td>numero 44</td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>ordine.stato</td><td>BTANNO-00002</td><td>spedito</td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>accesso.riuscito</td><td></td><td></td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>nessuno</td><td>accesso.fallito</td><td></td><td></td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>accesso.fallito</td><td></td><td></td><td>127.0.0.1</td></tr></tbody></table><nav class="pagine" aria-label="Pagine"><a rel="prev" href="/admin/registro?o=quando">‹ Indietro</a> <a href="/admin/registro?o=quando">1</a> <a class="qui" aria-current="page" href="/admin/registro?o=quando&amp;p=2">2</a> </nav>
+<table class="tabella"><thead><tr><th scope="col">Quando</th><th scope="col">Chi</th><th scope="col">Azione</th><th scope="col">Su che cosa</th><th scope="col">Dettaglio</th><th scope="col">Da</th></tr></thead><tbody><tr><td>DATA ORA</td><td>confronto</td><td>prodotto.modificato</td><td>Brocca di vetro</td><td>prezzo 19,00 €, disponibili 6</td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>prodotto.creato</td><td>Padella in ferro 28 cm</td><td>numero 45</td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>prodotto.creato</td><td>Brocca &lt;di&gt; vetro &amp; &quot;sughero&quot;</td><td>numero 44</td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>ordine.stato</td><td>BTANNO-00002</td><td>spedito</td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>accesso.riuscito</td><td></td><td></td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>accesso.fattore-attivato</td><td>confronto</td><td></td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>nessuno</td><td>accesso.fallito</td><td></td><td></td><td>127.0.0.1</td></tr><tr><td>DATA ORA</td><td>confronto</td><td>accesso.fallito</td><td></td><td></td><td>127.0.0.1</td></tr></tbody></table><nav class="pagine" aria-label="Pagine"><a rel="prev" href="/admin/registro?o=quando">‹ Indietro</a> <a href="/admin/registro?o=quando">1</a> <a class="qui" aria-current="page" href="/admin/registro?o=quando&amp;p=2">2</a> </nav>
 </main>
 <footer class="piede">
   <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
@@ -11133,7 +11546,7 @@ content-type: text/html; charset=utf-8
 </nav>
 
 <h1>Registro</h1>
-<p class="nota">Chi ha fatto che cosa nell’area riservata, dal più recente: 37 righe, pagina 99 di 2. Le righe non si modificano; si tengono le ultime ventimila.</p>
+<p class="nota">Chi ha fatto che cosa nell’area riservata, dal più recente: 38 righe, pagina 99 di 2. Le righe non si modificano; si tengono le ultime ventimila.</p>
 <form method="get" action="admin/registro" class="filtro">
   <label>Utente <input type="text" name="utente" value=""></label>
   <label>Azioni
@@ -11860,8 +12273,13 @@ content-type: text/html; charset=utf-8
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+
+
+<p>Non è attivo: per entrare basta la parola d’ordine. <a href="admin/attiva">Attivalo</a>: dopo la parola servirà anche un codice che solo il tuo telefono sa calcolare.</p>
+
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 
 <form method="post" action="admin/profilo/token" class="stretto">
   <input type="hidden" name="token" value="…">

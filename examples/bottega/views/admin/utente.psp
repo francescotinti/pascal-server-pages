@@ -22,6 +22,11 @@
 <% end else begin %>
   <p class="campo"><label><input type="checkbox" name="attivo" value="1"<% if Modulo.Value('attivo') = '1' then Write(' checked'); %>> Può entrare</label></p>
   <% TCampoParola.Create('parola', 'Nuova parola d’ordine (vuota: resta quella di prima)', 'new-password').Scrivi; %>
+<% if Modulo.Value('fattore') = '1' then begin %>
+  <p class="campo"><label><input type="checkbox" name="togliFattore" value="1"> Togli il secondo fattore (telefono perso): è <b>attivo</b></label></p>
+<% end else begin %>
+  <p class="nota">Secondo fattore: non attivo.</p>
+<% end; %>
   <p><button class="primario">Salva</button></p>
 <% end; %>
 </form>

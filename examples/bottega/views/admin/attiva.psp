@@ -1,0 +1,21 @@
+<!--#include file="../parti/testa.inc"-->
+<h1>Attiva il secondo fattore</h1>
+<% if Modulo.Value('obbligo') = '1' then begin %>
+<p class="avviso" role="status">Per gli amministratori il secondo fattore è obbligatorio: finché non lo attivi non puoi entrare.</p>
+<% end; %>
+<p>Con il secondo fattore, dopo la parola d’ordine serve un codice a sei cifre che cambia ogni trenta secondi e che solo il tuo telefono sa calcolare: chi scopre la parola non entra lo stesso.</p>
+<ol>
+  <li>Installa sul telefono un’applicazione per i codici a tempo (Aegis, FreeOTP, Google Authenticator, 1Password…).</li>
+  <li>Aggiungi un conto scrivendo a mano questa chiave (tipo «a tempo», SHA-1, 6 cifre, 30 secondi):<br>
+    <code id="segreto"><%= Html(Modulo.Value('segreto')) %></code><br>
+    Se stai leggendo questa pagina dal telefono, <a id="indirizzo" href="<%= Html(Modulo.Value('indirizzo')) %>">apri la chiave nell’applicazione</a>.</li>
+  <li>Scrivi qui il codice che l’applicazione mostra.</li>
+</ol>
+<form method="post" action="admin/attiva" class="stretto">
+  <% CampoToken; %>
+  <p class="campo"><label for="codice">Codice</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code"<% if Modulo.Error('codice') <> '' then Write(' aria-invalid="true"'); %>>
+<% if Modulo.Error('codice') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('codice')) %></span><% end; %></p>
+  <p><button class="primario">Attiva</button></p>
+</form>
+<!--#include file="../parti/piede.inc"-->

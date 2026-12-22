@@ -914,6 +914,18 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   dopo la creazione (un rimando: ricaricarla non ne crea un altro); in tabella restano nome, ambiti, date e il pulsante per revocarlo. La tabella `psp_tokens`
   nasce da un passo compilato (`PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create())`
   in `bottega.pas`).
+- **Secondo fattore** (codici a tempo; «Chi è entrato», qui sopra): obbligatorio per il ruolo
+  `amministratore` (`TAccesso.SecondFactorRequired`), facoltativo per gli altri. Dopo la parola giusta chi
+  l'ha attivo va a `/admin/codice` (il codice del telefono, o uno di riserva) e fino ad allora la guardia non
+  lo vede; un amministratore che non l'ha va a `/admin/attiva` e non può fare altro: lì trova la chiave da
+  scrivere nell'applicazione (e il collegamento `otpauth://`), dà il primo codice, ed entra. I dieci codici
+  di riserva si vedono una volta, nel profilo, dopo il rimando. Dal profilo, ridando un codice: codici di
+  riserva nuovi, o via il secondo fattore (un amministratore lo riattiva al prossimo ingresso: serve a
+  cambiare telefono). Telefono perso: un altro amministratore lo toglie dalla scheda dell'utente; per
+  l'unico amministratore, l'avvio con `BOTTEGA_ADMIN_RESET=1` toglie anche quello. Il recupero della parola
+  per posta non lo salta (dopo, si entra dalla pagina d'accesso). Nel registro: `accesso.fattore-attivato`,
+  `accesso.fattore-tolto`, `accesso.codici-riserva`. Le tabelle nascono dal passo compilato 13
+  (`TPspTotpTableStep`). Negli script di prova il codice lo calcola `tools/codice.py`, dal segreto nella base.
 - **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti, categorie e foto,
   `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente

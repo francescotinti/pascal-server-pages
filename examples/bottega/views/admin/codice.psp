@@ -1,0 +1,12 @@
+<!--#include file="../parti/testa.inc"-->
+<h1>Codice di verifica</h1>
+<p>La parola d’ordine è giusta. Ora scrivi il codice a sei cifre che mostra l’applicazione sul tuo telefono, oppure uno dei tuoi codici di riserva.</p>
+<form method="post" action="admin/codice" class="stretto">
+  <% CampoToken; %>
+  <p class="campo"><label for="codice">Codice</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code" autofocus<% if Modulo.Error('codice') <> '' then Write(' aria-invalid="true"'); %>>
+<% if Modulo.Error('codice') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('codice')) %></span><% end; %></p>
+  <p><button class="primario">Entra</button> <a href="admin/entra">Ricomincia</a></p>
+</form>
+<p class="nota">Telefono perso e codici di riserva finiti? Un amministratore può togliere il secondo fattore dalla tua scheda.</p>
+<!--#include file="../parti/piede.inc"-->

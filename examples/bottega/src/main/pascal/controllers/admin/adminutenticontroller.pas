@@ -20,7 +20,7 @@ type
   TDatiUtente = class(TPspRequestData)
   private
     FNome, FRuolo, FEmail, FParola: string;
-    FAttivo: Boolean;
+    FAttivo, FTogliFattore: Boolean;
   published
     property Nome: string read FNome write FNome;
     property Ruolo: string read FRuolo write FRuolo;
@@ -28,6 +28,8 @@ type
     property Attivo: Boolean read FAttivo write FAttivo;
     { la parola com'è scritta, spazi compresi: vive quanto la richiesta, si salva solo l'impronta }
     property Parola: string read FParola write FParola;
+    { telefono perso: l'amministratore toglie il secondo fattore a un altro utente }
+    property TogliFattore: Boolean read FTogliFattore write FTogliFattore;
   end;
 
   TAdminUtentiController = class(TAdminController)
@@ -53,6 +55,8 @@ type
     { i token personali per l'API (/api/prodotti): li tiene il motore, TAccesso }
     procedure Emetti(const Nome, Ambito: string; Giorni: Int);
     procedure Revoca(const Id: string);
+    { il secondo fattore di chi è entrato: rifare i codici di riserva o toglierlo, ridando un codice }
+    procedure Fattore(const Azione, Codice: string);
   end;
 
 implementation
@@ -152,6 +156,8 @@ begin
   Modulo().SetValue('ruolo', Altro.Ruolo);
   Modulo().SetValue('attivo', IntToStr(Ord(Altro.Attivo)));
   Modulo().SetValue('email', Altro.Email);
+  if Accesso.TotpActiveFor(IntToStr(Altro.Id)) then
+    Modulo().SetValue('fattore', '1');
   MostraModulo('Utente ' + Altro.Nome);
 end;
 
@@ -219,6 +225,8 @@ begin
   Modulo().SetValue('id', IntToStr(Altro.Id));
   Modulo().SetValue('nome', Altro.Nome);
   Modulo().SetValue('attivo', IntToStr(Ord(Attivo)));
+  if Accesso.TotpActiveFor(IntToStr(Altro.Id)) then
+    Modulo().SetValue('fattore', '1');
   { il ruolo l'ha scritto chi invia: vale solo se è uno di quelli che esistono }
   Modulo().OneOf('ruolo', RUOLI, 'Scegli un ruolo.');
   Ruolo := Modulo().Value('ruolo');
@@ -255,6 +263,9 @@ begin
     Utenti.CambiaParola(Altro.Id, PspPasswordHash(Parola));
     Registra('utente.parola', Altro.Nome, 'cambiata da un amministratore');
   end;
+  { il proprio si toglie dal profilo, con un codice; il registro lo scrive TAccesso }
+  if Dati.TogliFattore and (Altro.Id <> Chi().Id) then
+    Accesso.TotpDisableFor(IntToStr(Altro.Id));
   Flash('avviso', 'Utente ' + Altro.Nome + ' aggiornato.');
   Redirect('/admin/utenti');
 end;
@@ -274,6 +285,12 @@ begin
   Tabella.AddColumn('scade', 'Scade', False);
   Tabella.AddColumn('usato', 'Ultimo uso', False);
   Tabella.AddColumn('revoca', '', False);
+  { il secondo fattore: se è attivo, e quanti codici di riserva restano }
+  if Accesso.TotpActive() then
+  begin
+    TPspForm(Bean('Modulo')).SetValue('fattore', '1');
+    TPspForm(Bean('Modulo')).SetValue('codici-rimasti', IntToStr(Accesso.TotpCodesLeft()));
+  end;
   Emessi := Accesso.Tokens();
   Tabella.Total := Emessi.Count;
   for Indice := 0 to Emessi.Count - 1 do
@@ -307,6 +324,13 @@ begin
   if Nuovo <> '' then
   begin
     TPspForm(Bean('Modulo')).SetValue('token-nuovo', Nuovo);
+    Header('Cache-Control', 'no-store');
+  end;
+  { lo stesso per i codici di riserva appena nati }
+  Nuovo := FlashValue('codici-riserva');
+  if Nuovo <> '' then
+  begin
+    TPspForm(Bean('Modulo')).SetValue('codici-riserva', Nuovo);
     Header('Cache-Control', 'no-store');
   end;
   MostraProfilo();
@@ -354,6 +378,52 @@ begin
     Flash('avviso', 'Token revocato: da adesso non vale più.')
   else
     Flash('avviso', 'Quel token non c’è più.');
+  Redirect('/admin/profilo');
+end;
+
+{ Chi è dentro ridà un codice (una sessione rubata non basta), poi: codici di riserva nuovi, o
+  via il secondo fattore. Un amministratore che lo toglie dovrà riattivarlo al prossimo ingresso. }
+procedure TAdminProfiloController.Fattore(const Azione, Codice: string);
+var
+  Modulo: TPspForm;
+  Codici: TList<String>;
+  Testo: string;
+  Indice: Int;
+begin
+  Modulo := TPspForm(Bean('Modulo'));
+  Modulo.SetValue('email', Chi().Email);
+  if not Accesso.TotpActive() then
+  begin
+    Redirect('/admin/profilo');
+    Exit;
+  end;
+  if not Accesso.TotpCheck(Codice) then
+  begin
+    if Accesso.RetryAfter() > 0 then
+      Modulo.Reject('codice', 'Troppi tentativi: riprova fra qualche minuto.')
+    else
+      Modulo.Reject('codice', 'Codice non valido.');
+    MostraProfilo();
+    Exit;
+  end;
+  if Azione = 'togli' then
+  begin
+    Accesso.TotpDisable();
+    if Chi().Ruolo = 'amministratore' then
+      Flash('avviso', 'Secondo fattore tolto: al prossimo ingresso dovrai attivarlo di nuovo.')
+    else
+      Flash('avviso', 'Secondo fattore tolto: da adesso basta la parola d’ordine.');
+  end
+  else
+  begin
+    Codici := TList<String>.Create();
+    Accesso.TotpNewCodes(Codici);
+    Testo := '';
+    for Indice := 0 to Codici.Count - 1 do
+      Testo := Testo + Codici[Indice] + ' ';
+    Flash('codici-riserva', Trim(Testo));
+    Registra('accesso.codici-riserva', Chi().Nome, 'rifatti dal profilo');
+  end;
   Redirect('/admin/profilo');
 end;
 

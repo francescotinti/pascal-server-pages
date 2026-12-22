@@ -27,6 +27,8 @@ begin
   { e quella dei valori monouso (psp_once): i collegamenti per una parola nuova. La tabella
     «recuperi» del file 006 resta nelle basi nate prima, e non si usa più }
   PspAddMigrationStep('bottega', 12, '012 monouso', TPspOnceTableStep.Create());
+  { e le due del secondo fattore (psp_totp, psp_totp_codes) }
+  PspAddMigrationStep('bottega', 13, '013 secondo fattore', TPspTotpTableStep.Create());
   { senza il file del sito non c'è nessun indirizzo: meglio non partire }
   PspContextRequired := True;
   PspRunHttpServer('bottega');

@@ -145,13 +145,38 @@ ok "carrello vuoto: il checkout rimanda al carrello" '[ "$(curl -s -o /dev/null 
 # --- amministrazione: guardia, accesso, ordini, prodotti, foto
 CODICE="${ESITO#302 $U/grazie/}"
 nuovotoken() { TOKEN="$(pagina "$1" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"; }
+vai() { curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/$1"; }
+# il codice a tempo di un utente, come lo calcolerebbe il suo telefono (tools/codice.py legge il segreto dalla base)
+BASE_PROVA="$DIR/base.sqlite"
+codice() { python3 "$HERE/../../tools/codice.py" "$BASE_PROVA" "$1"; }
+# entra NOME PAROLA: nome e parola, poi il secondo fattore se il sito lo chiede (il codice; per un amministratore
+# che non l'ha ancora, l'attivazione, che porta al profilo); stampa l'esito dell'ultimo invio
+entra() { local esito; esito="$(invia admin/entra nome="$1" parola="$2")"
+  case "$esito" in
+    "302 $U/admin/attiva") pagina admin/attiva > /dev/null; esito="$(invia admin/attiva codice="$(codice "$1")")";;
+    "302 $U/admin/codice") esito="$(invia admin/codice codice="$(codice "$1")")";;
+  esac; echo "$esito"; }
+riserva() { sed -n 's/.*<code id="codici-riserva">\([a-z2-7 -]*\)<\/code>.*/\1/p'; }
 ok "admin senza accesso: alla pagina d ingresso" '[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/ordini")" = "302 $U/admin/entra" ] && [ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/admin/prodotti/2")" = "302 $U/admin/entra" ]'
 ok "la guardia vale solo sotto /admin" '[ "$(stato administrator)" = 404 ] && [ "$(stato listino)" = 200 ]'
 nuovotoken admin/entra
-ok "accesso: parola sbagliata rifiutata" '[ "$(invia admin/entra nome=prova parola=sbagliata)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
-ok "accesso: nome sbagliato rifiutato allo stesso modo" '[ "$(invia admin/entra nome=altro parola=parola-solo-per-la-prova)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+ok "accesso: parola sbagliata rifiutata" '[ "$(entra prova sbagliata)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+ok "accesso: nome sbagliato rifiutato allo stesso modo" '[ "$(entra altro parola-solo-per-la-prova)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
 PRIMA_S="$(grep PSPSESSIONID "$J" | awk "{print \$7}")"
-ok "accesso: giusto, e si torna all ultimo indirizzo chiesto prima di entrare (una volta sola: poi alla pagina del ruolo)" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/prodotti/2" ] && [ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
+# --- secondo fattore: obbligatorio per gli amministratori. Data la parola giusta non è dentro: può solo attivarlo
+ok "secondo fattore: l amministratore, data la parola, è mandato ad attivarlo e intanto non entra da nessuna parte" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/attiva" ] && [ "$(vai admin/ordini)" = "302 $U/admin/entra" ] && [ "$(vai admin/profilo)" = "302 $U/admin/entra" ] && [ "$(vai admin/codice)" = "302 $U/admin/entra" ] && [ "$(invia admin/codice codice=000000)" = "302 $U/admin/entra" ] && [ "$(vai admin/prodotti/2)" = "302 $U/admin/entra" ]'
+A="$(pagina admin/attiva)"; SEGRETO="$(echo "$A" | sed -n 's/.*<code id="segreto">\([A-Z2-7]*\)<\/code>.*/\1/p')"
+ok "attivazione: la pagina dice che è obbligatorio, mostra la chiave (32 caratteri) e il collegamento per l applicazione, e non si conserva; ricaricata, la chiave è la stessa" '[ "${#SEGRETO}" = 32 ] && echo "$A" | grep -q "href=\"otpauth://totp/La%20bottega:prova?secret=$SEGRETO&amp;issuer=La%20bottega&amp;algorithm=SHA1&amp;digits=6&amp;period=30\"" && pagina admin/attiva | grep -q "<code id=\"segreto\">$SEGRETO</code>" && echo "$A" | grep -q "è obbligatorio" && curl -s -o /dev/null -D - -b "$J" "$U/admin/attiva" | tr -d "\r" | grep -qi "^cache-control: no-store"'
+ok "attivazione: un codice sbagliato è rifiutato (422) e non fa entrare" '[ "$(invia admin/attiva codice=000000)" = "422 " ] && grep -q "Codice non valido" "$DIR/risposta" && [ "$(vai admin/prodotti/2)" = "302 $U/admin/entra" ]'
+ESITO="$(invia admin/attiva codice="$(codice prova)")"; RISERVA="$(pagina admin/profilo | riserva)"
+ok "attivazione: col codice giusto è attivo e l amministratore è dentro; i dieci codici di riserva si vedono una volta sola, e nella base ci sono solo le impronte" '[ "$ESITO" = "302 $U/admin/profilo" ] && [ "$(echo "$RISERVA" | wc -w)" = 10 ] && [ -z "$(pagina admin/profilo | riserva)" ] && pagina admin/profilo | grep -q "<b id=\"codici-rimasti\">10</b>" && [ "$(stato admin/ordini)" = 200 ] && ! grep -a -q "$(echo "$RISERVA" | cut -d" " -f1)" "$DIR"/base.sqlite*'
+ok "accesso: nome e parola, poi il codice; e si torna all ultimo indirizzo chiesto prima di entrare (una volta sola: poi alla pagina del ruolo)" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/codice" ] && pagina admin/codice | grep -q "Codice di verifica" && [ "$(invia admin/codice codice="$(codice prova)")" = "302 $U/admin/prodotti/2" ] && [ "$(entra prova parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
+invia admin/esci > /dev/null; nuovotoken admin/entra
+ok "codice: uno sbagliato è rifiutato (401) e non fa entrare; quello giusto sì, ma una volta sola" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/codice" ] && [ "$(invia admin/codice codice=000000)" = "401 " ] && grep -q "Codice non valido" "$DIR/risposta" && [ "$(vai admin/ordini)" = "302 $U/admin/entra" ] && C="$(codice prova)" && [ "$(invia admin/codice codice="$C")" = "302 $U/admin/ordini" ] && invia admin/esci > /dev/null && nuovotoken admin/entra && [ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/codice" ] && [ "$(invia admin/codice codice="$C")" = "401 " ]'
+ok "codice di riserva: vale al posto di quello del telefono (anche scritto in maiuscolo), una volta sola" 'UNO="$(echo "$RISERVA" | cut -d" " -f1)"; [ "$(invia admin/codice codice="$(echo "$UNO" | tr a-z A-Z)")" = "302 $U/admin/ordini" ] && pagina admin/profilo | grep -q "<b id=\"codici-rimasti\">9</b>" && invia admin/esci > /dev/null && nuovotoken admin/entra && [ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/codice" ] && [ "$(invia admin/codice codice="$UNO")" = "401 " ] && [ "$(invia admin/codice codice="$(codice prova)")" = "302 $U/admin/ordini" ]'
+nuovotoken admin/profilo
+ok "profilo: i codici di riserva si rifanno ridando un codice del telefono" 'invia admin/profilo/fattore azione=codici codice=000000 > /dev/null; grep -q "Codice non valido" "$DIR/risposta" && [ "$(invia admin/profilo/fattore azione=codici codice="$(codice prova)")" = "302 $U/admin/profilo" ] && NUOVI="$(pagina admin/profilo | riserva)" && [ "$(echo "$NUOVI" | wc -w)" = 10 ] && [ "$(echo "$NUOVI" | cut -d" " -f2)" != "$(echo "$RISERVA" | cut -d" " -f2)" ] && pagina admin/profilo | grep -q "<b id=\"codici-rimasti\">10</b>"'
+ok "registro: l attivazione del secondo fattore" 'pagina "admin/registro?gruppo=accesso" | grep -q "<td>prova</td><td>accesso.fattore-attivato</td><td>prova</td>"'
 ok "accesso: l identificativo di sessione è stato rinnovato" '[ -n "$PRIMA_S" ] && [ "$(grep PSPSESSIONID "$J" | awk "{print \$7}")" != "$PRIMA_S" ]'
 nuovotoken admin/ordini
 O="$(pagina admin/ordini)"
@@ -240,7 +265,7 @@ if parte utenti; then
 come() { local J="$1" TOKEN="$TOKEN2"; shift; "$@"; }     # la stessa cosa, dall'altro browser
 vai() { curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -b "$J" -c "$J" "$U/$1"; }
 nuovotoken admin/entra
-ok "utenti: entra il primo amministratore" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ] && pagina admin/utenti | grep -q ">prova</a>" && pagina admin/utenti | grep -q "<td>amministratore</td>"'
+ok "utenti: entra il primo amministratore" '[ "$(entra prova parola-solo-per-la-prova)" = "302 $U/admin/ordini" ] && pagina admin/utenti | grep -q ">prova</a>" && pagina admin/utenti | grep -q "<td>amministratore</td>"'
 ok "utenti: parola corta, nome non valido, ruolo inventato rifiutati" 'invia admin/utenti/nuovo nome="Mario Rossi" ruolo=capo parola=corta > /dev/null; grep -q "Almeno 10 caratteri" "$DIR/risposta" && grep -q "lettere minuscole, cifre" "$DIR/risposta" && grep -q "Scegli un ruolo" "$DIR/risposta"'
 ok "utenti: creato" '[ "$(invia admin/utenti/nuovo nome=Magazzino ruolo=ordini parola=parola-del-magazzino)" = "302 $U/admin/utenti" ] && pagina admin/utenti | grep -q "admin/utenti/2\">magazzino</a>"'
 ok "utenti: nome doppio rifiutato" 'invia admin/utenti/nuovo nome=magazzino ruolo=catalogo parola=parola-del-magazzino > /dev/null; grep -q "già un utente con questo nome" "$DIR/risposta"'
@@ -251,7 +276,7 @@ ok "utenti: un campo in più nella richiesta non cambia ciò che il modulo non h
 ok "utenti: un sì o no scritto male è una pagina che non c è" '[ "$(invia admin/utenti/2 ruolo=catalogo attivo=forse | cut -d" " -f1)" = 404 ] && pagina admin/utenti | grep -q ">magazzino<"'
 ok "area riservata: nuovo ha il suo indirizzo, un numero scritto male è 404, un metodo che non c è 405" '[ "$(stato admin/prodotti/nuovo)" = 200 ] && pagina admin/utenti/nuovo | grep -q "Nuovo utente" && [ "$(stato admin/prodotti/abc)" = 404 ] && [ "$(stato admin/utenti/abc)" = 404 ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -X DELETE "$U/admin/utenti/nuovo")" = 405 ]'
 TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
-ok "ruoli: chi ha «ordini» entra e vede gli ordini" '[ "$(come "$J2" invia admin/entra nome=magazzino parola=parola-del-magazzino)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
+ok "ruoli: chi ha «ordini» entra e vede gli ordini" '[ "$(come "$J2" entra magazzino parola-del-magazzino)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
 ok "ruoli: 403 su prodotti e utenti, con una pagina" '[ "$(come "$J2" stato admin/prodotti)" = 403 ] && [ "$(come "$J2" stato admin/prodotti/1)" = 403 ] && [ "$(come "$J2" stato admin/utenti)" = 403 ] && [ "$(come "$J2" stato admin/utenti/nuovo)" = 403 ] && [ "$(come "$J2" stato admin/categorie)" = 403 ] && come "$J2" pagina admin/prodotti | grep -q "Accesso negato"'
 ok "ruoli: il menù mostra solo ciò che si può" 'come "$J2" pagina admin/ordini | grep -q "href=\"admin/ordini\"" && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/prodotti\"" && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/utenti\""'
 ok "ruoli: 403 anche scrivendo" '[ "$(come "$J2" invia admin/prodotti/1 nome=Intruso prezzo=1 giacenza=1)" = "403 " ] && [ "$(come "$J2" invia admin/utenti/nuovo nome=intruso ruolo=amministratore parola=parola-da-intruso)" = "403 " ] && ! pagina admin/utenti | grep -q intruso'
@@ -259,8 +284,13 @@ ok "profilo: parola attuale sbagliata, nuove diverse" 'come "$J2" invia admin/pr
 ok "profilo: parola cambiata, si resta dentro" '[ "$(come "$J2" invia admin/profilo attuale=parola-del-magazzino nuova=seconda-parola-lunga ripeti=seconda-parola-lunga)" = "302 $U/admin/profilo" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
 ok "utenti: il ruolo cambiato vale dalla richiesta dopo" '[ "$(invia admin/utenti/2 ruolo=catalogo attivo=1)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" stato admin/prodotti)" = 200 ] && [ "$(come "$J2" stato admin/categorie)" = 200 ] && [ "$(come "$J2" stato admin/ordini)" = 403 ]'
 ok "utenti: disattivato, è fuori dalla richiesta dopo" '[ "$(invia admin/utenti/2 ruolo=catalogo)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" vai admin/prodotti)" = "302 $U/admin/entra" ]'
-ok "utenti: un disattivato non rientra" '[ "$(come "$J2" invia admin/entra nome=magazzino parola=seconda-parola-lunga)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
-ok "utenti: riattivato con una parola nuova: la vecchia non vale più" '[ "$(invia admin/utenti/2 ruolo=ordini attivo=1 parola=terza-parola-lunga)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" invia admin/entra nome=magazzino parola=seconda-parola-lunga)" = "401 " ] && [ "$(come "$J2" invia admin/entra nome=magazzino parola=terza-parola-lunga)" = "302 $U/admin/ordini" ]'
+ok "utenti: un disattivato non rientra" '[ "$(come "$J2" entra magazzino seconda-parola-lunga)" = "401 " ] && grep -q "Nome o parola d’ordine non validi" "$DIR/risposta"'
+ok "utenti: riattivato con una parola nuova: la vecchia non vale più" '[ "$(invia admin/utenti/2 ruolo=ordini attivo=1 parola=terza-parola-lunga)" = "302 $U/admin/utenti" ] && [ "$(come "$J2" entra magazzino seconda-parola-lunga)" = "401 " ] && [ "$(come "$J2" entra magazzino terza-parola-lunga)" = "302 $U/admin/ordini" ]'
+TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/profilo" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "secondo fattore facoltativo: chi non comanda è entrato con la sola parola, e lo attiva dal profilo se vuole" 'come "$J2" pagina admin/profilo | grep -q "Non è attivo" && come "$J2" pagina admin/attiva | grep -q "<code id=\"segreto\">" && ! come "$J2" pagina admin/attiva | grep -q "è obbligatorio" && [ "$(come "$J2" invia admin/attiva codice="$(codice magazzino)")" = "302 $U/admin/profilo" ] && come "$J2" pagina admin/profilo | grep -q "È <b>attivo</b>"'
+come "$J2" invia admin/esci > /dev/null
+TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+ok "secondo fattore facoltativo: da allora serve il codice anche a lui; l amministratore glielo toglie dalla scheda (telefono perso) e torna a bastare la parola" '[ "$(come "$J2" invia admin/entra nome=magazzino parola=terza-parola-lunga)" = "302 $U/admin/codice" ] && [ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ] && pagina admin/utenti/2 | grep -q "name=\"togliFattore\"" && [ "$(invia admin/utenti/2 ruolo=ordini attivo=1 togliFattore=1)" = "302 $U/admin/utenti" ] && pagina admin/utenti/2 | grep -q "Secondo fattore: non attivo" && [ "$(come "$J2" invia admin/entra nome=magazzino parola=terza-parola-lunga)" = "302 $U/admin/ordini" ] && pagina "admin/registro?gruppo=accesso" | grep -q "<td>prova</td><td>accesso.fattore-tolto</td><td>magazzino</td>"'
 ok "utenti: senza token niente" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d nome=furbo -d ruolo=amministratore -d parola=parola-del-furbo "$U/admin/utenti/nuovo")" = 403 ]'
 
 # --- registro: chi ha fatto che cosa; solo l'amministratore lo legge, nessuno lo cambia
@@ -278,10 +308,10 @@ fi
 
 # --- troppi tentativi d'accesso: dopo cinque sbagliati non si prova più, nemmeno con la parola giusta
 nuovotoken admin/entra
-for n in 1 2 3 4; do invia admin/entra nome=prova parola=sbagliata-$n > /dev/null; done
-ok "il quinto tentativo sbagliato è ancora un 401" '[ "$(invia admin/entra nome=prova parola=sbagliata-5)" = "401 " ]'
-ok "il sesto è fermato: 429 con Retry-After" '[ "$(invia admin/entra nome=prova parola=sbagliata-6)" = "429 " ] && grep -q "Troppi tentativi: riprova fra 5 minuti" "$DIR/risposta" && curl -s -o /dev/null -D - -b "$J" -c "$J" --data-urlencode "token=$TOKEN" -d nome=prova -d parola=x "$U/admin/entra" | grep -qi "^Retry-After: [0-9]"'
-ok "fermato anche con la parola giusta, e da un altro browser" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "429 " ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" --data-urlencode "token=$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o "name=\"token\" value=\"[0-9a-f]*\"" | head -1 | cut -d\" -f4)" -d nome=prova -d parola=parola-solo-per-la-prova "$U/admin/entra")" = 429 ]'
+for n in 1 2 3 4; do entra prova sbagliata-$n > /dev/null; done
+ok "il quinto tentativo sbagliato è ancora un 401" '[ "$(entra prova sbagliata-5)" = "401 " ]'
+ok "il sesto è fermato: 429 con Retry-After" '[ "$(entra prova sbagliata-6)" = "429 " ] && grep -q "Troppi tentativi: riprova fra 5 minuti" "$DIR/risposta" && curl -s -o /dev/null -D - -b "$J" -c "$J" --data-urlencode "token=$TOKEN" -d nome=prova -d parola=x "$U/admin/entra" | grep -qi "^Retry-After: [0-9]"'
+ok "fermato anche con la parola giusta, e da un altro browser" '[ "$(entra prova parola-solo-per-la-prova)" = "429 " ] && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J2" -c "$J2" --data-urlencode "token=$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o "name=\"token\" value=\"[0-9a-f]*\"" | head -1 | cut -d\" -f4)" -d nome=prova -d parola=parola-solo-per-la-prova "$U/admin/entra")" = 429 ]'
 ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
 
 if parte riavvii; then
@@ -298,13 +328,13 @@ ok "avvio: una parola troppo corta è rifiutata, e non è scritta nel messaggio"
 # intanto, due file lasciati da quando ogni prodotto aveva una foto sola: si convertono alla prima apertura dell'elenco
 cp "$IMMAGINI/girata.jpg" "$DIR/caricati/originale-prodotto-3.jpg"; cp "$IMMAGINI/dritta.jpg" "$DIR/caricati/prodotto-3-mini.jpg"
 riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=altra-parola-senza-reset
-ok "senza reset l ambiente non cambia la parola di chi c è già" '[ "$(invia admin/entra nome=prova parola=altra-parola-senza-reset)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
+ok "senza reset l ambiente non cambia la parola di chi c è già" '[ "$(entra prova altra-parola-senza-reset)" = "401 " ] && [ "$(entra prova parola-solo-per-la-prova)" = "302 $U/admin/ordini" ]'
 riavvia BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-dopo-il-reset BOTTEGA_ADMIN_RESET=1
-ok "con reset vale la parola nuova, e la vecchia non più" '[ "$(invia admin/entra nome=prova parola=parola-solo-per-la-prova)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ] && pagina admin/utenti | grep -q ">magazzino</a>"'
+ok "con reset vale la parola nuova, la vecchia non più, e il secondo fattore va attivato di nuovo (anche il telefono può essere perso)" '[ "$(entra prova parola-solo-per-la-prova)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/attiva" ] && [ "$(entra prova parola-dopo-il-reset)" = "302 $U/admin/profilo" ] && pagina admin/utenti | grep -q ">magazzino</a>"'
 ok "foto col nome vecchio: convertite da sole, l originale resta" 'pagina admin/prodotti > /dev/null; [ "$(ls "$DIR/caricati" | tr "\n" " ")" = "foto-9-grande.jpg foto-9-media.jpg foto-9-mini.jpg originale-prodotto-3.jpg " ] && [ "$(misure "$DIR/caricati/foto-9-mini.jpg")" = "160x160" ] && curl -s "$U/foto/3/1/mini" | cmp -s - "$DIR/caricati/foto-9-mini.jpg" && pagina admin/prodotti > /dev/null; [ "$(ls "$DIR/caricati" | wc -l)" = 4 ]'
 ok "registro: anche il ripristino dall ambiente" 'pagina "admin/registro?gruppo=accesso" | grep -q "<td>prova</td><td>accesso.ripristino</td><td>prova</td>"'
 riavvia BOTTEGA_ADMIN=soccorso BOTTEGA_ADMIN_PASSWORD=parola-di-soccorso BOTTEGA_ADMIN_RESET=1
-ok "con reset e un nome nuovo nasce un altro amministratore" '[ "$(invia admin/entra nome=soccorso parola=parola-di-soccorso)" = "302 $U/admin/ordini" ] && [ "$(pagina admin/utenti | grep -o "<td>amministratore</td>" | wc -l)" = 2 ]'
+ok "con reset e un nome nuovo nasce un altro amministratore" '[ "$(entra soccorso parola-di-soccorso)" = "302 $U/admin/profilo" ] && [ "$(pagina admin/utenti | grep -o "<td>amministratore</td>" | wc -l)" = 2 ]'
 
 # --- per i motori: senza indirizzo pubblico niente sitemap; con, indirizzi assoluti
 ok "sitemap: senza --public-url non c è" '[ "$(stato sitemap.xml)" = 404 ] && ! pagina robots.txt | grep -q Sitemap && pagina robots.txt | grep -q "Disallow: /admin"'
@@ -326,12 +356,12 @@ lettere() { ls "$DIR/posta" | wc -l; }
 scadi() { python3 -c 'import sqlite3, sys
 base = sqlite3.connect(sys.argv[1]); base.execute("update psp_once set expires_at = 1"); base.commit()' "$DIR/base.sqlite"; }
 ok "recupero: con posta e indirizzo pubblico c è il collegamento" 'pagina admin/entra | grep -q "href=\"admin/recupera\"" && pagina admin/recupera | grep -q "Manda il collegamento"'
-ok "recupero: entra l amministratore" '[ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ]'
+ok "recupero: entra l amministratore" '[ "$(entra prova parola-dopo-il-reset)" = "302 $U/admin/ordini" ]'
 ok "profilo: indirizzo non valido o parola sbagliata rifiutati" 'invia admin/profilo azione=email email=nonvalido attuale=parola-dopo-il-reset > /dev/null; grep -q "Non è un indirizzo di posta" "$DIR/risposta" && invia admin/profilo azione=email email=prova@example.com attuale=sbagliata > /dev/null; grep -q "La parola attuale non è questa" "$DIR/risposta"'
 ok "profilo: indirizzo salvato, in minuscolo" '[ "$(invia admin/profilo azione=email email=Prova@Example.com attuale=parola-dopo-il-reset)" = "302 $U/admin/profilo" ] && pagina admin/profilo | grep -q "value=\"prova@example.com\""'
 ok "utenti: l indirizzo di un altro è rifiutato, uno suo accettato" 'invia admin/utenti/2 ruolo=ordini attivo=1 email=prova@example.com > /dev/null; grep -q "già di un altro utente" "$DIR/risposta" && [ "$(invia admin/utenti/2 ruolo=ordini attivo=1 email=magazzino@example.com)" = "302 $U/admin/utenti" ] && pagina admin/utenti/2 | grep -q "value=\"magazzino@example.com\""'
 rm -f "$J2"; TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
-ok "recupero: intanto lo stesso utente è dentro da un altro browser" '[ "$(come "$J2" invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
+ok "recupero: intanto lo stesso utente è dentro da un altro browser" '[ "$(come "$J2" entra prova parola-dopo-il-reset)" = "302 $U/admin/ordini" ] && [ "$(come "$J2" stato admin/ordini)" = 200 ]'
 invia admin/esci > /dev/null; nuovotoken admin/recupera
 PRIMA="$(lettere)"
 ok "recupero: nome che non c è: stessa risposta, nessuna lettera" '[ "$(invia admin/recupera chi=nessuno)" = "302 $U/admin/entra" ] && pagina admin/entra | grep -q "è partita una lettera" && [ "$(lettere)" = "$PRIMA" ]'
@@ -347,17 +377,17 @@ ok "reimposta: parola cambiata" '[ "$(invia "admin/reimposta/$GETTONE" nuova=par
 ok "reimposta: il collegamento vale una volta sola" '[ "$(stato "admin/reimposta/$GETTONE")" = 404 ] && nuovotoken admin/entra && [ "$(invia "admin/reimposta/$GETTONE" nuova=parola-recuperata-2 ripeti=parola-recuperata-2)" = "404 " ]'
 ok "reimposta: chi era dentro con la parola di prima è fuori" '[ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
 nuovotoken admin/entra
-ok "reimposta: vale la parola nuova, la vecchia no" '[ "$(invia admin/entra nome=prova parola=parola-dopo-il-reset)" = "401 " ] && [ "$(invia admin/entra nome=prova parola=parola-recuperata-1)" = "302 $U/admin/ordini" ]'
+ok "reimposta: vale la parola nuova, la vecchia no" '[ "$(entra prova parola-dopo-il-reset)" = "401 " ] && [ "$(entra prova parola-recuperata-1)" = "302 $U/admin/ordini" ]'
 ok "registro: recupero chiesto e completato, senza il token" 'R="$(pagina "admin/registro?gruppo=recupero")"; echo "$R" | grep -q "<td>prova</td><td>recupero.chiesto</td>" && echo "$R" | grep -q "<td>prova</td><td>recupero.completato</td>" && ! pagina admin/registro | grep -q "$GETTONE"'
 rm -f "$J2"; TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
-ok "profilo: cambiando la parola si resta dentro, gli altri browser escono" '[ "$(come "$J2" invia admin/entra nome=prova parola=parola-recuperata-1)" = "302 $U/admin/ordini" ] && [ "$(invia admin/profilo attuale=parola-recuperata-1 nuova=parola-dal-profilo ripeti=parola-dal-profilo)" = "302 $U/admin/profilo" ] && [ "$(stato admin/profilo)" = 200 ] && [ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
+ok "profilo: cambiando la parola si resta dentro, gli altri browser escono" '[ "$(come "$J2" entra prova parola-recuperata-1)" = "302 $U/admin/ordini" ] && [ "$(invia admin/profilo attuale=parola-recuperata-1 nuova=parola-dal-profilo ripeti=parola-dal-profilo)" = "302 $U/admin/profilo" ] && [ "$(stato admin/profilo)" = 200 ] && [ "$(come "$J2" vai admin/ordini)" = "302 $U/admin/entra" ]'
 ok "recupero: per indirizzo di posta; un collegamento scaduto non vale" '[ "$(invia admin/recupera chi=prova@example.com)" = "302 $U/admin/entra" ] && [ "$(lettere)" = "$((PRIMA + 2))" ] && SECONDO="$(lettera | grep -o "admin/reimposta/[0-9a-f]*")" && [ "$(stato "$SECONDO")" = 200 ] && scadi && [ "$(stato "$SECONDO")" = 404 ]'
 ok "recupero: troppe richieste: 429" '[ "$(invia admin/recupera chi=prova)" = "302 $U/admin/entra" ] && [ "$(invia admin/recupera chi=prova | cut -d" " -f1)" = 429 ] && grep -q "Troppe richieste" "$DIR/risposta"'
 
 fi
 
 # ---- le migrazioni (cartella migrazioni/, dichiarata in context.xml): lo stato della base, senza toccarla
-ok "migrazioni: la base ha i dieci file della cartella (otto SQL, due .psp) e i due passi compilati del motore (le tabelle dei token e dei valori monouso), e il comando che lo dice esce con 0" 'S="$("$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --migrate-status)" && [ "$(echo "$S" | grep -c "^bottega: 0[01][0-9]_.*\.\(sql\|psp\): applicata (20")" = 10 ] && [ "$(echo "$S" | wc -l)" = 12 ] && echo "$S" | grep -q "^bottega: 011 token: applicata (20" && echo "$S" | grep -q "^bottega: 012 monouso: applicata (20" && echo "$S" | grep -q "^bottega: 009_dati_dimostrativi.psp: applicata"'
+ok "migrazioni: la base ha i dieci file della cartella (otto SQL, due .psp) e i tre passi compilati del motore (le tabelle dei token, dei valori monouso e del secondo fattore), e il comando che lo dice esce con 0" 'S="$("$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --migrate-status)" && [ "$(echo "$S" | grep -c "^bottega: 0[01][0-9]_.*\.\(sql\|psp\): applicata (20")" = 10 ] && [ "$(echo "$S" | wc -l)" = 13 ] && echo "$S" | grep -q "^bottega: 013 secondo fattore: applicata (20" && echo "$S" | grep -q "^bottega: 011 token: applicata (20" && echo "$S" | grep -q "^bottega: 012 monouso: applicata (20" && echo "$S" | grep -q "^bottega: 009_dati_dimostrativi.psp: applicata"'
 # ---- le regole <protect> valgono anche per i file e le pagine della radice: una copia del sito con una
 # cartella riservati/ e una regola in più nel file del sito, su una base nuova
 cp -r "$HERE/www" "$DIR/radice"; mkdir -p "$DIR/radice/riservati/sotto"
@@ -373,6 +403,9 @@ ok "regole: lo stesso file chiesto scrivendo l indirizzo in altri modi non esce"
 ok "regole: ciò che è fuori dalla regola esce come sempre" '[ "$(fuori /stile.css)" = "200 " ] && [ "$(fuori /)" = "200 " ]'
 TC="$(curl -s -b "$JC" -c "$JC" "$V/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
 curl -s -o /dev/null -b "$JC" -c "$JC" --data-urlencode "token=$TC" --data-urlencode nome=prova --data-urlencode parola=parola-solo-per-la-prova "$V/admin/entra"
+ok "regole: l amministratore che ha dato la parola ma non ha ancora attivato il secondo fattore non riceve nulla" '[ "$(fuori /riservati/nota.txt)" = "302 $V/admin/entra" ] && [ "$(fuori /riservati/pagina.psp)" = "302 $V/admin/entra" ] && ! grep -q "riservat" "$DIR/cancello.txt"'
+curl -s -o /dev/null -b "$JC" -c "$JC" "$V/admin/attiva"
+curl -s -o /dev/null -b "$JC" -c "$JC" --data-urlencode "token=$TC" --data-urlencode codice="$(python3 "$HERE/../../tools/codice.py" "$DIR/cancello.sqlite" prova)" "$V/admin/attiva"
 ok "regole: chi è entrato riceve il file, la pagina e l indice" '[ "$(fuori /riservati/nota.txt)" = "200 " ] && grep -qx "nota riservata" "$DIR/cancello.txt" && [ "$(fuori /riservati/pagina.psp)" = "200 " ] && grep -q "^pagina riservata" "$DIR/cancello.txt" && [ "$(fuori /riservati/sotto/)" = "200 " ] && grep -q "^indice riservato" "$DIR/cancello.txt"'
 kill -TERM $CANCELLO 2>/dev/null; wait $CANCELLO 2>/dev/null
 
@@ -383,7 +416,8 @@ kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
 BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/api.sqlite" --uploads="$DIR/caricati" --quiet &
 SERVER=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
-rm -f "$J" "$J2"; nuovotoken admin/entra; invia admin/entra nome=prova parola=parola-solo-per-la-prova > /dev/null; nuovotoken admin/profilo
+BASE_PROVA="$DIR/api.sqlite"
+rm -f "$J" "$J2"; nuovotoken admin/entra; entra prova parola-solo-per-la-prova > /dev/null; nuovotoken admin/profilo
 # il token appena creato, dalla pagina che lo mostra (una volta sola)
 # (dopo il rimando: la pagina del profilo lo mostra una volta, e ricaricata non più)
 gettone() { curl -s -b "$J" -c "$J" "$U/admin/profilo" | sed -n 's/.*<code id="token-nuovo">\(psp_[0-9a-f_]*\)<\/code>.*/\1/p'; }
@@ -409,7 +443,7 @@ ok "registro: le scritture dall API, a nome di chi ha il token e con l identific
 # un secondo utente, col ruolo che cambia il catalogo: il suo token scrive finché il ruolo resta
 invia admin/utenti/nuovo nome=Magazzino ruolo=catalogo parola=parola-del-magazzino > /dev/null
 TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
-come "$J2" invia admin/entra nome=magazzino parola=parola-del-magazzino > /dev/null
+come "$J2" entra magazzino parola-del-magazzino > /dev/null
 TOKEN2="$(curl -s -b "$J2" -c "$J2" "$U/admin/profilo" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
 come "$J2" invia admin/profilo/token nome=Palmare ambito=scrittura giorni=7 > /dev/null; PALMARE="$(come "$J2" gettone)"
 ok "ruoli: il token di chi cambia il catalogo scrive; tolto il ruolo, dalla richiesta dopo è 403, e un token che scrive non lo ottiene più" 'api -H "Authorization: Bearer $PALMARE" -X DELETE "$U/api/prodotti/99999" | grep -q " 404$" && [ "$(invia admin/utenti/2 ruolo=ordini attivo=1)" = "302 $U/admin/utenti" ] && api -H "Authorization: Bearer $PALMARE" -X DELETE "$U/api/prodotti/99999" | grep -q "\"status\":403,.* 403$" && come "$J2" invia admin/profilo/token nome=Altro ambito=scrittura giorni=7 > /dev/null; grep -q "può solo leggere" "$DIR/risposta" && [ -z "$(come "$J2" gettone)" ]'

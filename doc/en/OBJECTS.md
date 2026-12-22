@@ -917,6 +917,19 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
   after the creation (a redirect: reloading it does not create another); the table keeps name, scopes, dates and the button to revoke it. The `psp_tokens` table
   comes from a compiled step (`PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create())`
   in `bottega.pas`).
+- **Second factor** (time-based codes; "Who is logged in", above): required for the `amministratore` role
+  (`TAccesso.SecondFactorRequired`), optional for the others. After the right password whoever has it active
+  goes to `/admin/codice` (the phone's code, or a backup one) and until then the guard does not see them; an
+  administrator who does not have it goes to `/admin/attiva` and can do nothing else: there they find the key
+  to type into the app (and the `otpauth://` link), give the first code, and are in. The ten backup codes
+  are shown once, in the profile, after the redirect. From the profile, giving a code again: new backup
+  codes, or removing the second factor (an administrator activates it again at the next login: this is how
+  one changes phone). Lost phone: another administrator removes it from the user's page; for the only
+  administrator, starting with `BOTTEGA_ADMIN_RESET=1` removes that too. Password recovery by e-mail does not
+  skip it (afterwards one logs in from the login page). In the log: `accesso.fattore-attivato`,
+  `accesso.fattore-tolto`, `accesso.codici-riserva`. The tables come from compiled step 13
+  (`TPspTotpTableStep`). In the test scripts the code is computed by `tools/codice.py`, from the secret in the
+  database.
 - **Roles**, a fixed list in `ModelBase` (`RuoloPuo`): `amministratore` everything, `catalogo` products, categories and photos,
   `ordini` the orders. A zone that is not named belongs to the administrator only.
 - **Guard**: `TAdminGuard`, bound to `/admin`: whoever has not logged in goes to `/admin/entra`. It reads the user

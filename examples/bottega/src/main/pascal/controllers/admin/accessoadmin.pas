@@ -2,7 +2,8 @@
   unità pspauth: lo UserDetailsService di Spring Security). Il motore fa il resto: limite ai
   tentativi, stesso tempo per un nome che non c'è e per una parola sbagliata, sessione nuova
   all'ingresso, sessioni e token che cadono quando la parola cambia. Qui: gli utenti dalla base,
-  le righe del registro, e la base in cui stanno i token per l'API.
+  le righe del registro, e la base in cui stanno i token per l'API. Il secondo fattore (codici a
+  tempo) è acceso: di chi lo vuole, e obbligatorio per gli amministratori.
 
   context.xml lo dichiara (<bean id="accesso" class="TAccesso"/>) e lo consegna a chi ha una
   proprietà Accesso: la guardia, i controller dell'area, l'API dei prodotti. }
@@ -29,6 +30,10 @@ type
     function TokenBase: string; override;
     procedure TokenIssued(Account: TPspUser; Token: TPspToken); override;
     procedure TokenRevoked(Account: TPspUser; const Id: string); override;
+    function SecondFactorRequired(Account: TPspUser): Boolean; override;
+    procedure TotpChanged(const UserId: string; Active: Boolean); override;
+  public
+    constructor Create; override;
   published
     property Utenti: TUtenteDao read FUtenti write FUtenti;
     property Registro: TRegistroDao read FRegistro write FRegistro;
@@ -38,6 +43,40 @@ implementation
 
 uses
   basedao, modelbase;
+
+constructor TAccesso.Create;
+begin
+  inherited Create();
+  SecondFactor := True;
+end;
+
+{ Chi comanda non entra con la sola parola: dopo averla data può soltanto attivare il secondo
+  fattore (/admin/attiva). Gli altri ruoli lo attivano dal profilo, se vogliono. }
+function TAccesso.SecondFactorRequired(Account: TPspUser): Boolean;
+begin
+  Result := Account.HasRole('amministratore');
+end;
+
+{ Nel registro: chi l'ha fatto (chi è entrato; all'attivazione obbligata, l'utente stesso) e a chi. }
+procedure TAccesso.TotpChanged(const UserId: string; Active: Boolean);
+var
+  Riga: TUtente;
+  Autore: TPspUser;
+  Azione: string;
+begin
+  Riga := TUtente.Create();
+  if not Utenti.PerId(StrToIntDef(UserId, 0), Riga) then
+    Exit;
+  if Active then
+    Azione := 'accesso.fattore-attivato'
+  else
+    Azione := 'accesso.fattore-tolto';
+  Autore := CurrentUser();
+  if Autore.Id = '' then
+    Registro.Scrivi(Riga.Id, Riga.Nome, Azione, Riga.Nome, '', ServerVariable('REMOTE_ADDR'))
+  else
+    Registro.Scrivi(StrToIntDef(Autore.Id, 0), Autore.Name, Azione, Riga.Nome, '', ServerVariable('REMOTE_ADDR'));
+end;
 
 procedure TAccesso.Copia(Riga: TUtente; Account: TPspUser);
 begin

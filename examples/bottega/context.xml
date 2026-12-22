@@ -103,6 +103,8 @@
   <controller path="/robots.txt" class="TRobotsController"/>
 
   <controller path="/admin/entra" class="TAdminEntraController"/>
+  <controller path="/admin/codice" class="TAdminCodiceController"/>
+  <controller path="/admin/attiva" class="TAdminAttivaController"/>
   <controller path="/admin/esci" class="TAdminEsciController"/>
   <controller path="/admin/recupera" class="TAdminRecuperaController"/>
   <controller path="/admin/reimposta/{token}" class="TAdminReimpostaController"/>
@@ -130,6 +132,7 @@
   <action method="POST" path="/admin/profilo" class="TAdminProfiloController" action="Cambia"/>
   <action method="POST" path="/admin/profilo/token" class="TAdminProfiloController" action="Emetti"/>
   <action method="POST" path="/admin/profilo/token/revoca" class="TAdminProfiloController" action="Revoca"/>
+  <action method="POST" path="/admin/profilo/fattore" class="TAdminProfiloController" action="Fattore"/>
 
   <action method="GET" path="/{cat}/{slug}" class="TProdottoController" action="PerIndirizzo"/>
 

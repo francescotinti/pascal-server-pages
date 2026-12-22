@@ -67,9 +67,16 @@ attivarlo; i token delle API senza secondo fattore):
   dispositivo» non c'è. Non provato: un'applicazione vera su un telefono (i codici sono quelli delle RFC
   4226 e 6238); le istruzioni contro PostgreSQL e MySQL attraverso il motore (provate lì le tabelle e le
   istruzioni, a mano).
-- T2 da fare: la bottega (obbligatorio per il ruolo amministratore, facoltativo per gli altri; pagine del
-  codice e dell'attivazione; il profilo; chi amministra lo toglie a un utente; il recupero della parola
-  con `SignInStep`; `prova.sh`).
+- T2 **fatta**: la bottega (`/admin/codice`, `/admin/attiva`, il profilo, la scheda dell'utente, il
+  ripristino dall'ambiente; `doc/OGGETTI.md`, «Un'area riservata»; `tools/codice.py` per gli script).
+  **Da sapere**: al primo ingresso dopo questo cambio ogni amministratore (anche quello della base
+  dell'utente sotto `~/.cache/psp/bottega`) viene mandato ad attivarlo, e serve un'applicazione sul
+  telefono; se non si vuole, `SecondFactorRequired` in `accessoadmin.pas` è il punto. Non provato: a
+  mano in un browser, con un telefono vero. Da decidere: il codice QR nella pagina di attivazione (oggi
+  la chiave si scrive a mano); una colonna «secondo fattore» nell'elenco degli utenti.
+- **Prossimo**: OpenID Connect come cliente (C1 nel motore, C2 nella bottega). **Da chiedere all'utente
+  prima di C1**: chi entra con un fornitore esterno deve esistere già nella tabella degli utenti, o nasce
+  al primo ingresso? E: chi entra così salta il secondo fattore nostro (lo fa il fornitore) o no?
 
 **Autenticazione, secondo piano** (approvato dall'utente il 2026-12-21; una tappa, il suo commit, la CI
 verde, poi la successiva):

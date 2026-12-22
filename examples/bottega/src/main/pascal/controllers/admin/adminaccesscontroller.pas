@@ -1,4 +1,8 @@
-{ GET /admin/entra mostra il modulo d'accesso; POST lo controlla. POST /admin/esci chiude. }
+{ GET /admin/entra mostra il modulo d'accesso; POST lo controlla. POST /admin/esci chiude.
+  Il secondo fattore: dopo la parola giusta chi l'ha attivo va a /admin/codice (il codice a
+  tempo del telefono, o uno di riserva) e fino ad allora non è entrato; un amministratore che
+  non l'ha va a /admin/attiva, e non può fare altro. /admin/attiva serve anche a chi è già
+  dentro e lo vuole (dal profilo). }
 unit adminaccesscontroller;
 
 interface
@@ -10,6 +14,29 @@ type
   TAdminEntraController = class(TBottegaController)
   private
     FAccesso: TAccesso;
+  protected
+    procedure Get; override;
+    procedure Post; override;
+  published
+    property Accesso: TAccesso read FAccesso write FAccesso;
+  end;
+
+  TAdminCodiceController = class(TBottegaController)
+  private
+    FAccesso: TAccesso;
+  protected
+    procedure Get; override;
+    procedure Post; override;
+  published
+    property Accesso: TAccesso read FAccesso write FAccesso;
+  end;
+
+  TAdminAttivaController = class(TBottegaController)
+  private
+    FAccesso: TAccesso;
+    { vero se questa richiesta può attivare: chi è dentro e non l'ha, o chi ha appena dato la parola e lo deve }
+    function PuoAttivare: Boolean;
+    procedure MostraAttivazione;
   protected
     procedure Get; override;
     procedure Post; override;
@@ -29,7 +56,22 @@ type
 implementation
 
 uses
-  SysUtils, pspform, pspauth, adminguard, modelbase, utentemodel;
+  SysUtils, Generics.Collections, pspform, pspauth, adminguard, modelbase, utentemodel;
+
+const
+  NOME_DEL_SITO = 'La bottega';
+
+{ Dove va chi è appena entrato: dove voleva andare prima, se è nell'area e il suo ruolo lo
+  ammette; altrimenti la pagina del suo ruolo. }
+function DoveAndare(Accesso: TAccesso): string;
+var
+  Casa: string;
+begin
+  Casa := CasaDelRuolo(Accesso.CurrentUser().Roles);
+  Result := Accesso.ReturnAddress(Casa);
+  if (Copy(Result, 0, 7) <> '/admin/') or not RuoloPuo(Accesso.CurrentUser().Roles, ZonaDi(Result)) then
+    Result := Casa;
+end;
 
 procedure TAdminEntraController.Get;
 var
@@ -67,16 +109,118 @@ begin
         Mostra('Accesso', 'admin/entra');
       end;
     plEntered:
-      begin
-        { dove voleva andare prima di entrare, se è nell'area e il suo ruolo lo ammette;
-          altrimenti la pagina del suo ruolo }
-        Casa := CasaDelRuolo(Accesso.CurrentUser().Roles);
-        Dove := Accesso.ReturnAddress(Casa);
-        if (Copy(Dove, 0, 7) <> '/admin/') or not RuoloPuo(Accesso.CurrentUser().Roles, ZonaDi(Dove)) then
-          Dove := Casa;
-        Redirect(Dove);
-      end;
+      Redirect(DoveAndare(Accesso));
+    { la parola è giusta, ma non è ancora dentro }
+    plSecondFactor:
+      Redirect('/admin/codice');
+    plEnroll:
+      Redirect('/admin/attiva');
   end;
+end;
+
+procedure TAdminCodiceController.Get;
+begin
+  if Accesso.PendingStep() = plSecondFactor then
+    Mostra('Codice di verifica', 'admin/codice')
+  else
+    Redirect('/admin/entra');
+end;
+
+{ Il controllo è del motore (LoginCode): un codice vale una volta, al più 5 sbagliati ogni 5
+  minuti per utente, e dieci minuti di tempo dopo la parola. }
+procedure TAdminCodiceController.Post;
+var
+  Modulo: TPspForm;
+  Esito: TPspLoginResult;
+begin
+  Modulo := TPspForm(Bean('Modulo'));
+  Esito := Accesso.LoginCode(Form('codice'));
+  if Esito = plEntered then
+    Redirect(DoveAndare(Accesso))
+  else if Esito = plTooMany then
+  begin
+    Modulo.Reject('codice', 'Troppi tentativi: riprova fra ' + IntToStr((Accesso.RetryAfter() + 59) div 60) + ' minuti.');
+    Status(429, 'Too Many Requests');
+    Header('Retry-After', IntToStr(Accesso.RetryAfter()));
+    Mostra('Codice di verifica', 'admin/codice');
+  end
+  else if Accesso.PendingStep() = plSecondFactor then
+  begin
+    Modulo.Reject('codice', 'Codice non valido.');
+    Status(401, 'Unauthorized');
+    Mostra('Codice di verifica', 'admin/codice');
+  end
+  else
+  begin
+    Flash('avviso', 'Il tempo per il codice è finito: rientra con nome e parola d’ordine.');
+    Redirect('/admin/entra');
+  end;
+end;
+
+function TAdminAttivaController.PuoAttivare: Boolean;
+begin
+  if Accesso.Authenticated() then
+    Result := not Accesso.TotpActive()
+  else
+    Result := Accesso.PendingStep() = plEnroll;
+end;
+
+{ Il segreto è lo stesso finché non viene confermato: ricaricare la pagina non lo cambia. }
+procedure TAdminAttivaController.MostraAttivazione;
+var
+  Modulo: TPspForm;
+begin
+  Modulo := TPspForm(Bean('Modulo'));
+  Modulo.SetValue('segreto', Accesso.TotpBegin());
+  Modulo.SetValue('indirizzo', Accesso.TotpUri(NOME_DEL_SITO));
+  if not Accesso.Authenticated() then
+    Modulo.SetValue('obbligo', '1');
+  { la pagina porta un segreto: non deve restare in memoria }
+  Header('Cache-Control', 'no-store');
+  Mostra('Attiva il secondo fattore', 'admin/attiva');
+end;
+
+procedure TAdminAttivaController.Get;
+begin
+  if PuoAttivare() then
+    MostraAttivazione()
+  else if Accesso.Authenticated() then
+    Redirect('/admin/profilo')
+  else
+    Redirect('/admin/entra');
+end;
+
+{ Il primo codice che l'applicazione mostra conferma che il segreto è arrivato sul telefono: da
+  qui il secondo fattore è attivo, e chi era a metà strada è dentro. I codici di riserva si
+  vedono una volta, nella pagina dopo (il profilo). }
+procedure TAdminAttivaController.Post;
+var
+  Codici: TList<String>;
+  Testo: string;
+  Indice: Int;
+begin
+  if not PuoAttivare() then
+  begin
+    if Accesso.Authenticated() then
+      Redirect('/admin/profilo')
+    else
+      Redirect('/admin/entra');
+    Exit;
+  end;
+  Codici := TList<String>.Create();
+  if not Accesso.TotpConfirm(Form('codice'), Codici) then
+  begin
+    TPspForm(Bean('Modulo')).Reject('codice', 'Codice non valido: guarda che l’ora del telefono sia giusta e riprova.');
+    Status(422, 'Unprocessable Content');
+    MostraAttivazione();
+    Exit;
+  end;
+  Testo := '';
+  for Indice := 0 to Codici.Count - 1 do
+    Testo := Testo + Codici[Indice] + ' ';
+  Flash('codici-riserva', Trim(Testo));
+  Flash('avviso', 'Secondo fattore attivo: da adesso dopo la parola d’ordine serve il codice del telefono.');
+  Redirect('/admin/profilo');
 end;
 
 procedure TAdminEsciController.Post;

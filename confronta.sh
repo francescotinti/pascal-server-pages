@@ -585,6 +585,13 @@ PYTHON
     invio "$porta" admin/entra nome=confronto parola=sbagliata
     invio "$porta" admin/entra nome=nessuno parola=parola-solo-per-il-confronto
     invio "$porta" admin/entra nome=' Confronto ' parola=parola-solo-per-il-confronto
+    # il secondo fattore, obbligatorio per chi comanda: data la parola non è dentro, può solo attivarlo
+    # (la chiave e i codici di riserva cambiano ogni volta: li toglie senza_giorno)
+    for indirizzo in 'admin/ordini' 'admin/codice' 'admin/attiva'; do giro "$porta" "$indirizzo"; done
+    invio "$porta" admin/attiva codice=000000
+    invio "$porta" admin/attiva codice="$(python3 "$HERE/tools/codice.py" "$LAVORO/bottega.sqlite" confronto)"
+    giro "$porta" 'admin/profilo'
+    giro "$porta" 'admin/attiva'
     GETTONE="$(gettone_da "$porta" admin/ordini)"
     for indirizzo in 'admin/entra' 'admin/ordini' 'admin/ordini?o=totale&d=giu' 'admin/ordini?o=codice' 'admin/ordini?o=stato&p=9' \
         "admin/ordini/$codice" 'admin/ordini/BT0000-99999'; do giro "$porta" "$indirizzo"; done
@@ -726,14 +733,14 @@ PYTHON
   ferma
   # ciò che cambia da una volta all'altra: il token del collegamento per la parola nuova, e il giorno
   # (date scritte per esteso o in cifre, l'anno nel codice degli ordini)
-  senza_giorno() { sed -E 's/[0-9a-f]{64}/COLLEGAMENTO/g; s/BT[0-9]{4}-/BTANNO-/g; s/bt[0-9]{4}-/btanno-/g; s/[0-9]{4}-[0-9]{2}-[0-9]{2}/DATA/g; s/[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}/DATA/g; s/[0-9]{1,2} (gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre) [0-9]{4}/DATA/g'; }
+  senza_giorno() { sed -E 's/(<code id="segreto">)[A-Z2-7]{32}/\1CHIAVE/; s/secret=[A-Z2-7]{32}/secret=CHIAVE/; s/(<code id="codici-riserva">)[^<]*/\1CODICI/; s/[0-9a-f]{64}/COLLEGAMENTO/g; s/BT[0-9]{4}-/BTANNO-/g; s/bt[0-9]{4}-/btanno-/g; s/[0-9]{4}-[0-9]{2}-[0-9]{2}/DATA/g; s/[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}/DATA/g; s/[0-9]{1,2} (gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre) [0-9]{4}/DATA/g'; }
   senza_giorno < "$LAVORO/bottega.txt" > "$LAVORO/bottega.pulito"
   lettere | tr -d '\r' | senza_giorno | sort > "$LAVORO/bottega-posta.txt"
   # le righe di ogni tabella, tolto ciò che cambia da una volta all'altra: date, impronte
   python3 - "$LAVORO/bottega.sqlite" <<'PYTHON' | senza_giorno > "$LAVORO/bottega-base.txt"
 import sqlite3, sys
 base = sqlite3.connect(sys.argv[1])
-cambia = ('creato', 'quando', 'ultimo_accesso', 'scade', 'impronta', 'arrivato', 'offerta_dal', 'offerta_al', 'applied_at', 'token_hash', 'expires_at', 'created_at', 'last_used_at')
+cambia = ('creato', 'quando', 'ultimo_accesso', 'scade', 'impronta', 'arrivato', 'offerta_dal', 'offerta_al', 'applied_at', 'token_hash', 'expires_at', 'created_at', 'last_used_at', 'secret', 'last_step', 'code_hash')
 for (tabella,) in base.execute("select name from sqlite_master where type = 'table' order by name").fetchall():
     colonne = [riga[1] for riga in base.execute('pragma table_info(%s)' % tabella)]
     for riga in base.execute('select * from %s order by 1' % tabella):

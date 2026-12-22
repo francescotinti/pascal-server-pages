@@ -75,6 +75,9 @@ begin
       begin
         Utenti.Aggiorna(Chi.Id, 'amministratore', True);
         Utenti.CambiaParola(Chi.Id, AdminHash());
+        { anche il telefono può essere perso: il secondo fattore si toglie, e al primo ingresso
+          lo deve attivare di nuovo }
+        Accesso.TotpDisableFor(IntToStr(Chi.Id));
       end
       else
         Utenti.Crea(AdminName(), AdminHash(), 'amministratore');
@@ -94,8 +97,10 @@ begin
       Exit(True);
     end;
     Chi.Svuota();
-    { accesso e recupero della parola sono per chi non è entrato }
-    Result := (Percorso = '/admin/entra') or (Percorso = '/admin/recupera') or (Copy(Percorso, 0, 17) = '/admin/reimposta/');
+    { accesso, codice, attivazione obbligata e recupero della parola sono per chi non è entrato
+      (codice e attivazione servono solo a chi ha appena dato la parola giusta: lo guardano loro) }
+    Result := (Percorso = '/admin/entra') or (Percorso = '/admin/codice') or (Percorso = '/admin/attiva')
+      or (Percorso = '/admin/recupera') or (Copy(Percorso, 0, 17) = '/admin/reimposta/');
     if not Result then
     begin
       { dopo l'ingresso torna dove voleva andare (TAdminEntraController) }

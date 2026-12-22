@@ -309,6 +309,9 @@ if [ -x "$BOTTEGA" ]; then
   BA="$DATI/b-admin"; IMMAGINI="$HERE/tests/immagini"
   GA="$(curl -s -c "$BA" "$UB/admin/entra" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
   curl -s -o /dev/null -b "$BA" -c "$BA" --data-urlencode "token=$GA" -d nome=prova -d parola=parola-solo-per-la-prova "$UB/admin/entra"
+  # chi comanda deve attivare il secondo fattore prima di entrare: la chiave la mostra la pagina, il codice lo calcola tools/codice.py
+  curl -s -o /dev/null -b "$BA" -c "$BA" "$UB/admin/attiva"
+  curl -s -o /dev/null -b "$BA" -c "$BA" --data-urlencode "token=$GA" -d codice="$(python3 "$HERE/tools/codice.py" "$DATI/bottega.sqlite" prova)" "$UB/admin/attiva"
   GA="$(curl -s -b "$BA" "$UB/admin/prodotti/1" | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
   foto_di() { case $(($1 % 3)) in 0) echo "dritta.jpg image/jpeg 480x320";; 1) echo "trasparente.png image/png 400x300";; *) echo "girata.jpg image/jpeg 320x480";; esac; }
   carica_foto() { set -- "$1" $(foto_di "$1"); curl -s -o /dev/null -w '%{http_code}\n' -b "$BA" -F "token=$GA" -F azione=foto -F "foto=@$IMMAGINI/$2;type=$3" "$UB/admin/prodotti/$1"; }

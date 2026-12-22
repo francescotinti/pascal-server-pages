@@ -33,8 +33,27 @@
     </form>
   </div>
 </div>
+<h2 id="fattore">Secondo fattore</h2>
+<% if Modulo.Value('codici-riserva') <> '' then begin %>
+<p class="avviso" role="status">Ecco i tuoi codici di riserva: copiali adesso e tienili da parte, non verranno più mostrati. Ognuno vale una volta, al posto del codice del telefono.<br><code id="codici-riserva"><%= Html(Modulo.Value('codici-riserva')) %></code></p>
+<% end; %>
+<% if Modulo.Value('fattore') = '1' then begin %>
+<p>È <b>attivo</b>: dopo la parola d’ordine serve il codice del telefono. Codici di riserva rimasti: <b id="codici-rimasti"><%= Html(Modulo.Value('codici-rimasti')) %></b>.</p>
+<form method="post" action="admin/profilo/fattore" class="stretto">
+  <% CampoToken; %>
+  <p class="campo"><label for="codice">Codice del telefono, per conferma</label>
+    <input type="text" id="codice" name="codice" inputmode="numeric" autocomplete="one-time-code"<% if Modulo.Error('codice') <> '' then Write(' aria-invalid="true"'); %>>
+<% if Modulo.Error('codice') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('codice')) %></span><% end; %></p>
+  <p><button name="azione" value="codici">Rifai i codici di riserva</button> <button name="azione" value="togli">Togli il secondo fattore</button></p>
+<% if Utente.Ruolo = 'amministratore' then begin %>
+  <p class="nota">Per gli amministratori è obbligatorio: se lo togli (per cambiare telefono), al prossimo ingresso dovrai attivarlo di nuovo.</p>
+<% end; %>
+</form>
+<% end else begin %>
+<p>Non è attivo: per entrare basta la parola d’ordine. <a href="admin/attiva">Attivalo</a>: dopo la parola servirà anche un codice che solo il tuo telefono sa calcolare.</p>
+<% end; %>
 <h2>Token per l’API</h2>
-<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere.</p>
+<p class="nota">Un token fa entrare un programma in <code>/api/prodotti</code> a tuo nome, senza la tua parola d’ordine: lo manda in <code>Authorization: Bearer …</code>. Cambiando la parola, tutti i tuoi token smettono di valere. Un token non chiede il secondo fattore: chi lo crea è già entrato con il suo.</p>
 <% if Modulo.Value('token-nuovo') <> '' then begin %>
 <p class="avviso" role="status">Ecco il token: copialo adesso, non verrà più mostrato.<br><code id="token-nuovo"><%= Html(Modulo.Value('token-nuovo')) %></code></p>
 <% end; %>
