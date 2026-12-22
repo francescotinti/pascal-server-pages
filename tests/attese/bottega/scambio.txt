@@ -4148,6 +4148,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4270,6 +4271,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4330,6 +4332,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4390,6 +4393,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4450,6 +4454,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4511,6 +4516,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4716,6 +4722,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4862,6 +4869,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4930,6 +4938,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -4998,6 +5007,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -5066,6 +5076,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -5136,6 +5147,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -5228,6 +5240,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -5489,6 +5502,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -5581,6 +5595,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -5681,6 +5696,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -5773,6 +5789,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -6106,6 +6123,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -6311,6 +6329,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -6488,6 +6507,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -6831,6 +6851,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -6901,6 +6922,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -7097,6 +7119,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -7227,6 +7250,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -7398,6 +7422,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -7535,6 +7560,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -7682,6 +7708,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -7835,6 +7862,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -8021,6 +8049,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -8160,6 +8189,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -8306,6 +8336,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -8878,6 +8909,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -8941,6 +8973,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9025,6 +9058,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9210,6 +9244,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9325,6 +9360,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9409,6 +9445,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9497,6 +9534,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9585,6 +9623,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9671,6 +9710,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9757,6 +9797,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9843,6 +9884,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -9982,6 +10024,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10096,6 +10139,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10210,6 +10254,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10324,6 +10369,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10438,6 +10484,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10552,6 +10599,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10666,6 +10714,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10780,6 +10829,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10843,6 +10893,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -10928,6 +10979,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11042,6 +11094,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11105,6 +11158,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11132,6 +11186,8 @@ content-type: text/html; charset=utf-8
       <option value="recupero">recupero</option>
 
       <option value="token">token</option>
+
+      <option value="logger">logger</option>
 
     </select></label>
   <button>Mostra</button>
@@ -11193,6 +11249,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11220,6 +11277,8 @@ content-type: text/html; charset=utf-8
       <option value="recupero">recupero</option>
 
       <option value="token">token</option>
+
+      <option value="logger">logger</option>
 
     </select></label>
   <button>Mostra</button>
@@ -11281,6 +11340,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11308,6 +11368,8 @@ content-type: text/html; charset=utf-8
       <option value="recupero">recupero</option>
 
       <option value="token">token</option>
+
+      <option value="logger">logger</option>
 
     </select></label>
   <button>Mostra</button>
@@ -11369,6 +11431,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11396,6 +11459,8 @@ content-type: text/html; charset=utf-8
       <option value="recupero">recupero</option>
 
       <option value="token">token</option>
+
+      <option value="logger">logger</option>
 
     </select></label>
   <button>Mostra</button>
@@ -11457,6 +11522,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11484,6 +11550,8 @@ content-type: text/html; charset=utf-8
       <option value="recupero">recupero</option>
 
       <option value="token">token</option>
+
+      <option value="logger">logger</option>
 
     </select></label>
   <button>Mostra</button>
@@ -11545,6 +11613,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11572,6 +11641,8 @@ content-type: text/html; charset=utf-8
       <option value="recupero">recupero</option>
 
       <option value="token">token</option>
+
+      <option value="logger">logger</option>
 
     </select></label>
   <button>Mostra</button>
@@ -11633,6 +11704,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
   <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
   <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11660,6 +11732,8 @@ content-type: text/html; charset=utf-8
       <option value="recupero">recupero</option>
 
       <option value="token">token</option>
+
+      <option value="logger">logger</option>
 
     </select></label>
   <button>Mostra</button>
@@ -11783,6 +11857,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
 
 
+
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -11852,6 +11927,7 @@ content-type: text/html; charset=utf-8
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
+
 
 
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
@@ -12000,6 +12076,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
 
 
+
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -12059,6 +12136,7 @@ content-type: text/html; charset=utf-8
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
+
 
 
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
@@ -12122,6 +12200,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
 
 
+
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -12183,6 +12262,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
 
 
+
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -12242,6 +12322,7 @@ content-type: text/html; charset=utf-8
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
+
 
 
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
@@ -12348,6 +12429,7 @@ content-type: text/html; charset=utf-8
   <a href="admin/categorie">Categorie</a>
 
 
+
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
   <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
 </nav>
@@ -12407,6 +12489,7 @@ content-type: text/html; charset=utf-8
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
+
 
 
   <span class="chi"><a href="admin/profilo">magazzino</a> · catalogo</span>
@@ -12998,6 +13081,7 @@ content-type: text/html; charset=utf-8
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
+
 
 
   <span class="chi"><a href="admin/profilo">spedizioni</a> · catalogo</span>

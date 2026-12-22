@@ -58,11 +58,19 @@ successiva.
     non partite (il controllo è solo all'avvio). Non provato: un relay vero (provata la cartella,
     `--mail=dir:`); un relay lento o fermo con la coda piena; un oggetto con lettere accentate letto
     in un programma di posta.
-  - H4 **da fare**: elenco dei logger e cambio di livello dal vivo (motore, `/admin/registri` nella
-    bottega, solo amministratori); il cambio vale fino alla rilettura del file (deciso dall'utente).
+  - H4 **fatta**: elenco dei logger e cambio di livello dal vivo (`PspLogLoggers`, `PspLogSetLevel` in
+    `psplog.pas`; nella bottega `/admin/logger`, solo amministratori; `doc/TECNICO.md`, «Registri»). Il
+    cambio vale fino alla rilettura del file (cioè quando il file cambia), come deciso. Da sapere: la
+    pagina si chiama `/admin/logger` e non `/admin/registri`, perché nella bottega «Registro» è già
+    l'elenco di chi ha fatto che cosa; senza file dei registri il cambio dura fino al riavvio; con più
+    programmi dietro un proxy vale per quello che riceve la richiesta; l'elenco mostra i logger creati
+    finora (una pagina mai aperta non c'è: le si dà un livello scrivendone il nome). Non provato: la
+    pagina a mano in un browser (solo `prova.sh`); il cambio di livello sotto carico. Da decidere: la
+    stessa funzione nelle pagine senza controller (oggi solo dai siti compilati); lo scheletro non ha
+    la pagina.
   - Non si fa: lo stack filtrato (`FilteredPatternLayout`): Blaise non dà lo stack di un'eccezione
     (verificato il 2026-12-22: `Exception` ha solo `Message`, un'eccezione non presa stampa «Runtime
-    error 217»). Dopo H4: la compressione.
+    error 217»). Prossima: la compressione dei file messi da parte.
 - Dopo i registri, nell'ordine approvato (ognuno da pianificare a tappe): posta con TLS e autenticazione;
   intestazioni di sicurezza; salute e misure; lavori in sottofondo; cache HTTP e compressione; Argon2id;
   OpenAPI; cliente di prova; passkey; lingue (`ROADMAP.md`).

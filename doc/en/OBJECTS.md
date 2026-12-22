@@ -1012,6 +1012,12 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
   (`prodotto.creato`, `foto.tolta`, `ordine.stato`, `utente.parola`…: the part before the dot is the group
   one filters by); a failed login is written with `RegistraTentativo` and the name tried. A password never
   ends up in it. The rows cannot be modified from the site; beyond twenty thousand the oldest are removed.
+- **Loggers** (`TAdminLoggerController`, `/admin/logger`, administrator only): the program's logs (those
+  of `--log-config`, not the log above, which lives in the database): the list of loggers with the level in
+  force and where they write, and next to each a choice to change its level while the server runs
+  (`PspLogLoggers`, `PspLogSetLevel` in `psplog.pas`; `doc/en/TECHNICAL.md`, "Logs"). A level can also be
+  given to a name that is not in the list (`page.admin`). The change holds until the log file is re-read
+  and ends up in the area's log (`logger.livello`).
 - **Catalogue** (role `catalogo`): `/admin/prodotti/nuovo` creates a product, which starts off not for sale;
   `/admin/categorie` creates, renames, reorders and removes (only if empty) the categories. A product is not
   deleted: `in_vendita = 0` removes it from shop, price list, sitemap and carts (every public read of

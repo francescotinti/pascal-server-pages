@@ -29,6 +29,7 @@ type
     procedure TheFileIsReadAgain;
     procedure AQueueInFrontOfAFile;
     procedure AMailForAnError;
+    procedure LevelsWhileTheServerRuns;
     procedure PageLoggerNames;
     procedure ThePageWritesInTheLogs;
     procedure ThePageCannotFillTheDisk;
@@ -415,6 +416,74 @@ begin
   PspLogSetup('', FFolder + '/log.properties', '', False);
   AssertEquals('--log-config: l''appender SMTP posta ha un destinatario che non è un indirizzo: guardia', PspLogMailProblem());
   PspLogUseMailer(nil);
+end;
+
+{ L'elenco dei logger e il cambio di livello mentre il programma gira (la pagina dei logger
+  di un sito). }
+procedure TLogTests.LevelsWhileTheServerRuns;
+var
+  Repository: TLogRepository;
+  Memory: TMemoryAppender;
+  All: TList<TPspLoggerInfo>;
+  Index, Access: Int;
+  Problem: string;
+begin
+  Repository := LogRepository();
+  PspLogSetup('', '', '', False);
+  Repository.Root().RemoveAppenders();
+  Memory := TMemoryAppender.Create('memoria', nil);
+  Repository.Root().AddAppender(Memory);
+  GetLogger('site.TCarrello');
+  All := PspLogLoggers();
+  AssertEquals('root', All[0].Name);
+  AssertEquals('info', All[0].Level);
+  AssertEquals('info', All[0].OwnLevel);
+  AssertEquals('memoria', All[0].Appenders);
+  Access := -1;
+  for Index := 1 to All.Count - 1 do
+  begin
+    if Index > 1 then
+      AssertTrue(All[Index - 1].Name < All[Index].Name);
+    if All[Index].Name = PspLogAccess then
+      Access := Index;
+  end;
+  AssertTrue(Access > 0);
+  { senza --log le richieste sono spente, e non salgono alla radice }
+  AssertEquals('off', All[Access].OwnLevel);
+  AssertFalse(All[Access].Additive);
+  { un logger sale di livello, e lo si scrive }
+  AssertFalse(GetLogger('site.TCarrello').IsEnabled(llDebug));
+  AssertTrue(PspLogSetLevel('site.TCarrello', 'Debug', 'anna', Problem));
+  AssertEquals('', Problem);
+  AssertTrue(GetLogger('site.TCarrello').IsEnabled(llDebug));
+  AssertFalse(GetLogger('site.TOrdine').IsEnabled(llDebug));
+  AssertTrue(Pos('psp.server - registri: livello di site.TCarrello portato a debug, da anna', Memory.Text()) > 0);
+  { una cartella intera, anche se nessuno ha ancora scritto da lì }
+  AssertTrue(PspLogSetLevel('page.admin', 'trace', '', Problem));
+  AssertTrue(GetLogger('page.admin.ordini').IsEnabled(llTrace));
+  { e torna a prenderlo da sopra }
+  AssertTrue(PspLogSetLevel('site.TCarrello', '', 'anna', Problem));
+  AssertFalse(GetLogger('site.TCarrello').IsEnabled(llDebug));
+  AssertTrue(Pos('registri: site.TCarrello torna a prendere il livello da sopra (info), da anna', Memory.Text()) > 0);
+  All := PspLogLoggers();
+  for Index := 1 to All.Count - 1 do
+    if All[Index].Name = 'site.TCarrello' then
+    begin
+      AssertEquals('', All[Index].OwnLevel);
+      AssertEquals('info', All[Index].Level);
+    end;
+  { ciò che non va }
+  AssertFalse(PspLogSetLevel('site', 'forte', '', Problem));
+  AssertEquals('livello non valido: atteso trace, debug, info, warn, error, fatal oppure off', Problem);
+  AssertFalse(PspLogSetLevel('si te', 'debug', '', Problem));
+  AssertEquals('nome del logger non valido', Problem);
+  AssertFalse(PspLogSetLevel('', 'debug', '', Problem));
+  AssertFalse(PspLogSetLevel('.site', 'debug', '', Problem));
+  AssertFalse(PspLogSetLevel('site.', 'debug', '', Problem));
+  AssertFalse(PspLogSetLevel('root', '', '', Problem));
+  AssertEquals('la radice non ha nessuno sopra da cui prendere il livello', Problem);
+  AssertTrue(PspLogSetLevel('root', 'error', '', Problem));
+  AssertFalse(GetLogger('site.TOrdine').IsEnabled(llWarn));
 end;
 
 procedure TLogTests.PageLoggerNames;

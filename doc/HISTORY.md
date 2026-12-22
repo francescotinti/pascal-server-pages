@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: la pagina dei logger (H4)
+
+- Nel motore (`psplog.pas`): `PspLogLoggers` (i logger creati finora, la radice per prima, col livello
+  suo, quello in vigore e i nomi degli appender) e `PspLogSetLevel` (cambia il livello di uno, o lo
+  rimette a quello di sopra; rifiuta nomi e livelli che non vanno; scrive una riga `warn` di
+  `psp.server` con chi l'ha fatto). La libreria non è cambiata: aveva già tutto (`LoggerNames`,
+  `SetLevel`, `InheritLevel`). Test `LevelsWhileTheServerRuns` (255 test).
+- Nella bottega `/admin/logger` (`TAdminLoggerController`, vista `admin/logger.psp`, voce «Logger»
+  nel menu), solo per l'amministratore: una tabella coi logger e una scelta accanto a ognuno, più un
+  modulo per un nome non in elenco. L'idea è `Log4jConfigurationServlet` di openutils-log4j. Il nome:
+  non `/admin/registri` come nel piano, perché «Registro» nella bottega è già l'elenco delle azioni.
+  Ogni cambio va nel registro dell'area (gruppo `logger`).
+- Il cambio non si scrive nel file: vale fino alla rilettura (deciso dall'utente). Provato dal vivo in
+  `prova.sh` della bottega: livello cambiato, file toccato, dopo sette secondi il livello è quello del
+  file. Cinque verifiche nuove (245).
+- Un'attesa del test era sbagliata alla prima stesura (`AssertEquals(0, Pos(…))` su una riga che c'è):
+  il test falliva, non passava per errore.
+
 ## 2026-12-22 — Registri: una posta per gli errori (H3)
 
 - In `logkit` (`c02bf6d`, 44 test): `TMailAppender`, tipo `SMTP` nel file. Le tre idee di openutils-log4j

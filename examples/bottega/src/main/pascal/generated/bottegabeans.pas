@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -2105,6 +2105,45 @@ begin
       Target.SalvaOTogli(Int(PspActionInteger(Controller, 'Id')), PspActionText(Controller, 'Azione'));
   else
     PspBeanNoMember('TAdminCategorieController', Action);
+  end;
+end;
+
+type
+  TAdminLoggerController_Actions = class(TPspActionSet)
+  public
+    function TypeName: string; override;
+    function NewController: TPspController; override;
+    function HasAction(const Action: string): Boolean; override;
+    procedure Call(Controller: TPspController; const Action: string); override;
+  end;
+
+function TAdminLoggerController_Actions.TypeName: string;
+begin
+  Result := 'TAdminLoggerController';
+end;
+
+function TAdminLoggerController_Actions.NewController: TPspController;
+begin
+  Result := TAdminLoggerController.Create();
+end;
+
+function TAdminLoggerController_Actions.HasAction(const Action: string): Boolean;
+begin
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco cambia ') >= 0);
+end;
+
+procedure TAdminLoggerController_Actions.Call(Controller: TPspController; const Action: string);
+var
+  Target: TAdminLoggerController;
+begin
+  Target := TAdminLoggerController(Controller);
+  case Action of
+    'elenco':
+      Target.Elenco();
+    'cambia':
+      Target.Cambia(PspActionText(Controller, 'Logger'), PspActionText(Controller, 'Livello'));
+  else
+    PspBeanNoMember('TAdminLoggerController', Action);
   end;
 end;
 
@@ -4613,6 +4652,79 @@ begin
   Result := TAdminGuard;
 end;
 
+function TAdminLoggerController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminLoggerController.Create();
+end;
+
+procedure TAdminLoggerController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminLoggerController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminLoggerController(Target).Accesso := TAccesso(Value);
+    2: TAdminLoggerController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminLoggerController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminLoggerController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminLoggerController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminLoggerController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminLoggerController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminLoggerController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAdminLoggerController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminLoggerController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminLoggerController';
+end;
+
+function TAdminLoggerController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminLoggerController_Wiring.Lineage: string;
+begin
+  Result := ' tadminloggercontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminLoggerController_Wiring.Properties: string;
+begin
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAdminLoggerController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAdminLoggerController_Create;
+end;
+
+function TAdminLoggerController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAdminLoggerController_Assign;
+end;
+
+function TAdminLoggerController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminLoggerController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminLoggerController;
+end;
+
 function TAdminOrdiniController_Create(Session: TPspDbSession): TObject;
 begin
   Result := TAdminOrdiniController.Create();
@@ -5142,6 +5254,7 @@ initialization
   PspBeans().ProvideActions(TApiProdottiController_Actions.Create());
   PspBeans().ProvideActions(TProdottoController_Actions.Create());
   PspBeans().ProvideActions(TAdminCategorieController_Actions.Create());
+  PspBeans().ProvideActions(TAdminLoggerController_Actions.Create());
   PspBeans().ProvideActions(TAdminOrdiniController_Actions.Create());
   PspBeans().ProvideActions(TAdminProdottiController_Actions.Create());
   PspBeans().ProvideActions(TAdminUtentiController_Actions.Create());
@@ -5181,6 +5294,7 @@ initialization
   PspBeans().ProvideWiring(TAdminCategorieController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminGuard_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminLoggerController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminOrdiniController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminProdottiController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminRecuperaController_Wiring.Create());

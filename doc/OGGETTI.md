@@ -1008,6 +1008,12 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   (`prodotto.creato`, `foto.tolta`, `ordine.stato`, `utente.parola`…: la parte prima del punto è il gruppo per
   cui si filtra); un accesso fallito si scrive con `RegistraTentativo` e il nome provato. Non ci finisce mai
   una parola d'ordine. Le righe non si modificano dal sito; oltre ventimila si tolgono le più vecchie.
+- **Logger** (`TAdminLoggerController`, `/admin/logger`, solo amministratore): i registri del programma
+  (quelli di `--log-config`, non il registro qui sopra, che sta nella base): l'elenco dei logger col livello
+  in vigore e dove scrivono, e accanto a ognuno una scelta per cambiarne il livello mentre il server gira
+  (`PspLogLoggers`, `PspLogSetLevel` di `psplog.pas`; `doc/TECNICO.md`, «Registri»). Si può dare un livello
+  anche a un nome che non è in elenco (`page.admin`). Il cambio vale fino alla rilettura del file dei
+  registri e finisce nel registro dell'area (`logger.livello`).
 - **Catalogo** (ruolo `catalogo`): `/admin/prodotti/nuovo` crea un prodotto, che nasce fuori vendita;
   `/admin/categorie` crea, rinomina, riordina e toglie (solo se vuote) le categorie. Un prodotto non si
   cancella: `in_vendita = 0` lo toglie da negozio, listino, sitemap e carrelli (ogni lettura pubblica di

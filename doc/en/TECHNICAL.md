@@ -53,14 +53,14 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb and logkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (254 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (255 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
-    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (240 checks)
+    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (245 checks)
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
 - `toolchain.version` pins the versions: Blaise v0.17.0-SNAPSHOT (a commit of the main branch, `e23fa5c0`),
@@ -508,6 +508,17 @@ it is made of letters, digits, dot, hyphen and underscore and is no longer than 
 one (eight hexadecimal digits that change at every start, a hyphen, a count). It is in the context of the
 events of `psp.access` and `psp.page` (`%X{request}`, or the `request` field in JSON): the line of the
 request and that of its error are found by the same value.
+
+**Levels changed while the server runs** (`psplog.pas`, for compiled sites): `PspLogLoggers()` gives the
+loggers created so far (the root first, then by name), each with its own level, the level in force and the
+names of its appenders; `PspLogSetLevel(Name, Level, Who, Problem)` changes the level of one
+(`trace`…`off`; empty: back to taking it from above), also of a name that has not written yet
+(`page.admin`: every page under `/admin`). The change does not touch the file: it holds while the program
+runs and until the next re-read of the log file (that is, when the file changes), which puts back what the
+file says; `psp.server` writes a `warn` line with who did it. It is not exposed to pages: a controller
+calls it, behind the site's own checks (in the bottega `/admin/logger`, administrators only). With several
+programs behind a proxy the change holds for the one that received the request. The idea is the levels page
+of openutils-log4j.
 
 **SIGHUP** reopens the log files (for whoever rotates them from outside, `logrotate`: within a second) instead
 of stopping the program; this also holds for `--log=FILE`. `deploy/psp.service` sends it with

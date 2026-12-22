@@ -59,6 +59,25 @@ procedure PspLogUseMailer(Mailer: TPspMailer);
 { '' se la posta dei registri è a posto, oppure che cosa manca: un appender SMTP vuole --mail
   e --mail-from, e destinatari che siano indirizzi. }
 function PspLogMailProblem: string;
+type
+  { Un logger come lo vede chi amministra: il livello suo (vuoto se lo prende da sopra), quello
+    in vigore, e dove scrive (i nomi dei suoi appender, separati da virgole; vuoto se scrive
+    solo dove scrivono quelli sopra di lui). }
+  TPspLoggerInfo = class
+  public
+    Name, OwnLevel, Level, Appenders: string;
+    Additive: Boolean;
+  end;
+
+{ I logger che il programma ha creato finora, la radice («root») per prima, poi per nome. }
+function PspLogLoggers: TList<TPspLoggerInfo>;
+{ Cambia il livello di un logger mentre il server gira: trace, debug, info, warn, error, fatal,
+  off; vuoto per tornare a prenderlo da sopra. Un nome che non c'è ancora viene creato (una
+  pagina che non ha ancora scritto, una cartella: page.admin). Vale finché il programma gira e
+  fino alla prossima rilettura del file dei registri, che rimette ciò che dice il file. Who
+  finisce nella riga che psp.server scrive del cambio. Falso, con Problem, se nome o livello
+  non vanno. }
+function PspLogSetLevel(const Name, LevelText, Who: string; out Problem: string): Boolean;
 { SIGHUP: da qui in poi riapre i file dei registri invece di fermare il programma. }
 procedure PspInstallReopenSignal;
 { L'identificativo di una richiesta: quello arrivato in X-Request-Id se è fatto di lettere,
@@ -204,6 +223,108 @@ begin
     if not PspIsEmail(Everyone[Index]) or not GMailer.Send(Everyone[Index], Subject, Text, Problem) then
       Result := False;
   end;
+end;
+
+function LoggerInfo(Logger: TLogger): TPspLoggerInfo;
+var
+  All: TList<TLogAppender>;
+  Index: Int;
+begin
+  Result := TPspLoggerInfo.Create();
+  Result.Name := Logger.Name;
+  Result.OwnLevel := '';
+  if Logger.HasOwnLevel() then
+    Result.OwnLevel := LowerCase(LogLevelName(Logger.Level()));
+  Result.Level := LowerCase(LogLevelName(Logger.Level()));
+  Result.Additive := Logger.Additive();
+  Result.Appenders := '';
+  All := Logger.Appenders();
+  for Index := 0 to All.Count - 1 do
+  begin
+    if Index > 0 then
+      Result.Appenders := Result.Appenders + ', ';
+    Result.Appenders := Result.Appenders + All[Index].Name;
+  end;
+end;
+
+function PspLogLoggers: TList<TPspLoggerInfo>;
+var
+  Names: TList<String>;
+  Index, Position: Int;
+  Name: string;
+begin
+  Result := TList<TPspLoggerInfo>.Create();
+  Result.Add(LoggerInfo(LogRepository().Root()));
+  Result[0].Name := LogRootName;
+  Names := LogRepository().LoggerNames();
+  { per nome: sono poche decine }
+  for Index := 1 to Names.Count - 1 do
+  begin
+    Name := Names[Index];
+    Position := Index - 1;
+    while (Position >= 0) and (Names[Position] > Name) do
+    begin
+      Names[Position + 1] := Names[Position];
+      Position := Position - 1;
+    end;
+    Names[Position + 1] := Name;
+  end;
+  for Index := 0 to Names.Count - 1 do
+    Result.Add(LoggerInfo(LogRepository().GetLogger(Names[Index])));
+end;
+
+function PspLogSetLevel(const Name, LevelText, Who: string; out Problem: string): Boolean;
+var
+  Level: TLogLevel;
+  Wanted, Text: string;
+  Index, Code: Int;
+  Logger: TLogger;
+begin
+  Result := False;
+  Problem := '';
+  if (Name = '') or (Length(Name) > 100) or (Name[0] = 46) or (Name[Length(Name) - 1] = 46) then
+  begin
+    Problem := 'nome del logger non valido';
+    Exit;
+  end;
+  for Index := 0 to Length(Name) - 1 do
+  begin
+    Code := Name[Index];
+    if not (((Code >= 48) and (Code <= 57)) or ((Code >= 65) and (Code <= 90)) or ((Code >= 97) and (Code <= 122))
+      or (Code = 46) or (Code = 95) or (Code = 45)) then
+    begin
+      Problem := 'nome del logger non valido';
+      Exit;
+    end;
+  end;
+  Wanted := LowerCase(Trim(LevelText));
+  Logger := LogRepository().GetLogger(Name);
+  if Wanted = '' then
+  begin
+    if Logger = LogRepository().Root() then
+    begin
+      Problem := 'la radice non ha nessuno sopra da cui prendere il livello';
+      Exit;
+    end;
+    Logger.InheritLevel();
+    Text := 'registri: ' + Logger.Name + ' torna a prendere il livello da sopra (' + LowerCase(LogLevelName(Logger.Level())) + ')';
+  end
+  else
+  begin
+    if not LogParseLevel(Wanted, Level) then
+    begin
+      Problem := 'livello non valido: atteso trace, debug, info, warn, error, fatal oppure off';
+      Exit;
+    end;
+    Logger.SetLevel(Level);
+    Text := 'registri: livello di ' + Logger.Name + ' portato a ' + Wanted;
+  end;
+  if Who <> '' then
+    Text := Text + ', da ' + Who;
+  if GConfig <> nil then
+    Text := Text + ' (fino alla prossima rilettura del file)';
+  GetLogger(PspLogServer).Warn(Text);
+  Result := True;
 end;
 
 procedure PspLogUseMailer(Mailer: TPspMailer);

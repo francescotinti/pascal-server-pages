@@ -1,0 +1,60 @@
+<%! var Indice: Integer;
+
+{ Una voce della scelta del livello, segnata se è quella in vigore. }
+procedure Voce(const Livello, Scelto: String);
+begin
+  Write('            <option value="' + Livello + '"');
+  if Livello = Scelto then
+    Write(' selected');
+  Write('>' + Livello + '</option>' + #10);
+end;
+
+procedure Livelli(const Scelto: String);
+begin
+  Voce('trace', Scelto);
+  Voce('debug', Scelto);
+  Voce('info', Scelto);
+  Voce('warn', Scelto);
+  Voce('error', Scelto);
+  Voce('fatal', Scelto);
+  Voce('off', Scelto);
+end;
+%>
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Logger</h1>
+<p class="nota">I registri del programma: chi scrive (un logger per pagina, per classe del sito, per parte del server), da quale livello e dove. Un livello cambiato qui vale finché il server gira e fino alla prossima rilettura del file dei registri; per un cambio che resti si scrive nel file.</p>
+<table class="tabella">
+  <thead><tr><th>Logger</th><th>In vigore</th><th>Scrive</th><th>Livello suo</th></tr></thead>
+  <tbody>
+<% for Indice := 0 to Ruoli.Conta - 1 do begin %>
+    <tr>
+      <td><%= Html(Ruoli.Codice(Indice)) %></td>
+      <td><%= Html(Ruoli.Nome(Indice)) %></td>
+      <td><%= Html(Modulo.Value('scrive-' + IntToStr(Indice))) %></td>
+      <td>
+        <form method="post" action="admin/logger">
+          <% CampoToken; %>
+          <input type="hidden" name="logger" value="<%= Html(Ruoli.Codice(Indice)) %>">
+          <select name="livello" aria-label="Livello di <%= Html(Ruoli.Codice(Indice)) %>">
+<%   if Indice > 0 then begin %>            <option value=""<% if Ruoli.Nota(Indice) = '' then Write(' selected'); %>>da sopra</option>
+<%   end;
+     Livelli(Ruoli.Nota(Indice)); %>          </select>
+          <button>Cambia</button>
+        </form>
+      </td>
+    </tr>
+<% end; %>
+  </tbody>
+</table>
+<h2>Un logger che non è in elenco</h2>
+<p class="nota">Una pagina che non ha ancora scritto, o una cartella intera: <code>page.admin</code> vale per tutte le pagine sotto <code>/admin</code>, <code>site</code> per tutti gli oggetti del sito.</p>
+<form method="post" action="admin/logger" class="stretto">
+  <% CampoToken; %>
+  <p><label>Nome <input type="text" name="logger" maxlength="100" required></label></p>
+  <p><label>Livello
+    <select name="livello">
+<% Livelli('debug'); %>    </select></label></p>
+  <p><button class="primario">Imposta</button></p>
+</form>
+<!--#include file="../parti/piede.inc"-->

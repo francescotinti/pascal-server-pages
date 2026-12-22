@@ -204,8 +204,9 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   del sito (un logger per classe), la bottega che li usa.
   Secondo piano dei registri (approvato il 2026-12-22, con le idee di openutils-log4j): ✅ H1 `filePattern`
   (cartella e nome dei file messi da parte, periodo dal modello); ✅ H2 appender asincrono (`Async`: coda limitata, un thread suo, attesa o scarto contato, coda scritta all'arresto); ✅ H3 posta per
-  gli errori (appender `SMTP`: oggetto da modello, righe precedenti, errori ripetuti riassunti), sopra la posta com'è; ⬜ H4 pagina dei logger
-  (elenco e cambio di livello dal vivo, solo amministratori; il cambio vale fino alla rilettura del file).
+  gli errori (appender `SMTP`: oggetto da modello, righe precedenti, errori ripetuti riassunti), sopra la posta com'è; ✅ H4 pagina dei logger
+  (elenco e cambio di livello dal vivo, solo amministratori; il cambio vale fino alla rilettura del file:
+  `PspLogLoggers`, `PspLogSetLevel`, `/admin/logger` nella bottega).
   Dopo: la compressione dei file messi da parte.
   Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);

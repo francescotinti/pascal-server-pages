@@ -126,6 +126,8 @@
   <action method="GET" path="/admin/categorie/{id}" class="TAdminCategorieController" action="Scheda"/>
   <action method="POST" path="/admin/categorie/{id}" class="TAdminCategorieController" action="SalvaOTogli"/>
   <controller path="/admin/registro" class="TAdminRegistroController"/>
+  <action method="GET" path="/admin/logger" class="TAdminLoggerController" action="Elenco"/>
+  <action method="POST" path="/admin/logger" class="TAdminLoggerController" action="Cambia"/>
   <action method="GET" path="/admin/utenti" class="TAdminUtentiController" action="Elenco"/>
   <action method="GET" path="/admin/utenti/nuovo" class="TAdminUtentiController" action="Nuovo"/>
   <action method="POST" path="/admin/utenti/nuovo" class="TAdminUtentiController" action="Crea"/>

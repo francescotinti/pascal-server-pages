@@ -49,14 +49,14 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb e logkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (254 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (255 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (240 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (245 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `e23fa5c0`),
@@ -501,6 +501,16 @@ proxy), se è fatto di lettere, cifre, punto, trattino e trattino basso e non su
 uno nuovo (otto cifre esadecimali che cambiano a ogni avvio, un trattino, un conto). Sta nel contesto degli
 eventi di `psp.access` e `psp.page` (`%X{request}`, o il campo `request` in JSON): la riga della richiesta
 e quella del suo errore si ritrovano con lo stesso valore.
+
+**Livelli cambiati mentre il server gira** (`psplog.pas`, per i siti compilati): `PspLogLoggers()` dà i logger
+creati finora (la radice per prima, poi per nome), ognuno col livello suo, quello in vigore e i nomi dei
+suoi appender; `PspLogSetLevel(Nome, Livello, Chi, Problema)` cambia il livello di uno (`trace`…`off`; vuoto:
+torna a prenderlo da sopra), anche di un nome che non ha ancora scritto (`page.admin`: tutte le pagine sotto
+`/admin`). Il cambio non tocca il file: vale finché il programma gira e fino alla prossima rilettura del
+file dei registri (cioè quando il file cambia), che rimette ciò che dice il file; `psp.server` scrive una
+riga `warn` con chi l'ha fatto. Non è esposto alle pagine: lo chiama un controller, dietro i controlli del
+sito (nella bottega `/admin/logger`, solo amministratori). Con più programmi dietro un proxy il cambio vale
+per quello che ha ricevuto la richiesta. L'idea è la pagina dei livelli di openutils-log4j.
 
 **SIGHUP** riapre i file dei registri (per chi li ruota da fuori, `logrotate`: entro un secondo) invece di
 fermare il programma; vale anche per `--log=FILE`. `deploy/psp.service` lo manda con `systemctl reload`.
