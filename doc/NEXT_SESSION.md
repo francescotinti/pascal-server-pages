@@ -1,6 +1,34 @@
 # Prossime attività
 
-Aggiornato il 2026-12-21.
+Aggiornato il 2026-12-22.
+
+**Registri (logging)**, piano approvato dall'utente il 2026-12-22 («nome logkit, formato properties»): una
+libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo commit, la CI verde, poi la
+successiva.
+
+- G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
+  27 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README non è
+  stato riletto dall'utente; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non
+  c'è `filePattern`, né la compressione, né filtri oltre la soglia). Non provato: due programmi sullo stesso
+  file che ruota (ognuno il suo), un disco pieno, un cambio di giorno vero (nei test l'ora la dà il test).
+- G3 **fatta**: il motore sopra la libreria (`psplog.pas`; `doc/TECNICO.md`, «Registri»): `--log=FILE`
+  scrive le righe di prima (ora da `psp.access`), `--log-config=FILE`, `--log-level`, `X-Request-Id` in
+  ogni risposta e nei registri, SIGHUP che riapre i file. **Da sapere**: senza file dei registri i messaggi
+  escono senza il prefisso `pspd: ` di prima, e quelli che andavano sull'uscita degli errori («sessioni
+  caricate») ora vanno su quella normale; SIGHUP non ferma più il programma; il motivo di un file sbagliato
+  è in inglese (la libreria dà un testo, non le parti: da decidere se darle un elenco di casi, come le
+  altre). Gli avvisi di `pspconfig.pas` sulla parola d'ordine leggibile restano `WriteLn` (arrivano prima
+  che i registri siano disposti). Non provato: `logrotate` vero con `systemctl reload`; i registri dei siti
+  compilati (bottega, scheletro) con `--log-config` dal vivo (stesso codice di `pspd`, provato lì).
+  Non misurato: i registri sotto carico con uno strumento più veloce di `ab` (a 80 000 richieste al secondo
+  il limite è lui), né su una pagina vera per ore.
+- G4 **da fare**: un oggetto `Log` nelle pagine (`Log.Info('…')`, col suo test e la sua pagina in
+  `tests/pagine`, manuale e traduzione), un logger per ogni oggetto del sito, l'identificativo della
+  richiesta leggibile dalle pagine, la bottega che lo usa al posto dei `WriteLn`.
+- Dopo i registri, nell'ordine approvato (ognuno da pianificare a tappe): posta con TLS e autenticazione;
+  intestazioni di sicurezza; salute e misure; lavori in sottofondo; cache HTTP e compressione; Argon2id;
+  OpenAPI; cliente di prova; passkey; lingue (`ROADMAP.md`).
 
 **Il progetto è ora uno solo**: Blaise e PasBuild su `main`, a moduli (`motore`, `pspd`, `tools/pspbeans`, i siti
 in `examples/`); la versione per Free Pascal è sul ramo `fpc` (tag `fpc-ultima`) e riceve solo correzioni.

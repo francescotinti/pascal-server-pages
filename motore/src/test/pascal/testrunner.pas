@@ -20,7 +20,8 @@ uses
   Beans.Tests,
   Controller.Tests,
   Config.Tests,
-  Migrate.Tests;
+  Migrate.Tests,
+  Log.Tests;
 
 begin
   Halt(RunAll());

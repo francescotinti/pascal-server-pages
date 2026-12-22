@@ -2,6 +2,42 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — I registri: la libreria logkit e il motore sopra di lei (G1, G2, G3)
+
+- **Che cosa manca.** L'utente ha chiesto che cosa manca al framework rispetto a ciò che si usa nel 2026;
+  dall'elenco (registri, posta con TLS, intestazioni di sicurezza, salute e misure, lavori in sottofondo,
+  cache HTTP, Argon2id, OpenAPI, cliente di prova, passkey, lingue) ha scelto di partire dai registri, in
+  una libreria a sé ispirata a log4j: nome `logkit`, configurazione nel formato `.properties`.
+- **G1 e G2, la libreria** (https://github.com/francescotinti/logkit, in inglese, senza dipendenze, 27
+  test): logger a gerarchia con livello ereditato e additività, appender (uscita, file, file che ruotano
+  per dimensione e per giorno, memoria) con soglia, layout a modello (`%d %-5p %c - %m%n`, `%X{chiave}`)
+  e JSON, configurazione da un testo `.properties` (`rootLogger`, `logger.X.name`, `appender.X.type`,
+  `${env:NOME:-valore}`) che non applica nulla se qualcosa è sbagliato, e che si rilegge.
+- **Il contesto non è legato al thread.** In log4j i valori di una richiesta stanno nel `ThreadContext`;
+  in Blaise una fibra può riprendere su un altro thread e una memoria «per fibra» non c'è (`async.fibers`
+  ha solo `CurrentFiberTask`). Scelta: il pezzo di lavoro possiede un `TLogContext` e scrive con logger
+  legati a lui (`TBoundLogger`); il motore passa i valori all'evento (`LogWith`).
+- **G3, il motore** (`psplog.pas`): le richieste sono eventi di `psp.access`, l'errore di una pagina di
+  `psp.page`, avvio e sessioni di `psp.server`, poi `psp.migrations` e `psp.mail`. `--log=FILE` scrive
+  le stesse righe di prima (`confronta.sh` le confronta con quelle registrate: uguali); `--log-config` e
+  `--log-level` sono nuove; ogni risposta porta `X-Request-Id` (quello del proxy se innocuo, o uno nuovo) e
+  lo stesso valore è nei registri; SIGHUP riapre i file. 6 test nuovi nel motore (248), 10 verifiche nuove
+  in `prova.sh` (118).
+- **Un peggioramento trovato misurando.** Con `--log` la prima versione andava a 58 000 richieste al
+  secondo contro le 83 000 del programma di prima (stessa macchina, `ab -k -n 40000 -c 64`, pagina minima;
+  senza registro nessuna differenza). Misurato a pezzi dentro la libreria: comporre la data costava 3,8 µs
+  (un `Copy` per ogni posizione del formato), e tutto avveniva sotto l'unico lucchetto del deposito. Ora
+  la data costa 0,9 µs, il testo lo compone chi scrive fuori da ogni lucchetto, e ogni appender ha il suo
+  solo per la scrittura: 68–81 000 in quattro prove contro 77–84 000, e 77–80 000 col JSON e il file che
+  ruota (`ab`, con un thread solo, a queste velocità è il limite). In ogni prova 40 001 righe su 40 001
+  richieste, tutte intere, anche in JSON col file che ruota (dieci file, identificativi tutti distinti).
+- **Inciampi.** Un commento `{ … }` con dentro `%X{request}` o `${nome}` si chiude alla prima graffa
+  (tre volte: ora `(* … *)`). Il test del file riletto falliva ogni tanto: due versioni del file con la
+  stessa lunghezza scritte nello stesso millisecondo; ora si confronta il testo, non l'ora di modifica.
+- **Non verificato**: `logrotate` vero con `systemctl reload`; un cambio di giorno vero; un disco pieno;
+  i siti compilati con `--log-config` dal vivo. All'inizio di una build è stato dato un `kill` all'emporio
+  sulla porta 8090 senza guardare prima se era acceso e di chi era: se lo era, ora è fermo.
+
 ## 2026-12-22 — Il primo ingresso con Google, e la provenienza nel registro
 
 - **L'utente è entrato nella bottega con Google**, a mano in un browser: è la prima prova con un

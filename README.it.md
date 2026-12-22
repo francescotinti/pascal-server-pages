@@ -36,7 +36,7 @@ L'analogo, in Pascal, delle vecchie ASP. Il progetto è scritto per il compilato
 - **Limiti per pagina** (istruzioni eseguite, chiamate annidate, dimensione dell'output); lo script non vede
   file, processi o rete se non attraverso le funzioni che il programma gli dà.
 
-Stato: funzionante, con 242 test automatici, le prove dal vivo dei siti d'esempio e oltre 500 risposte
+Stato: funzionante, con 248 test automatici, le prove dal vivo dei siti d'esempio e oltre 500 risposte
 registrate confrontate a ogni modifica. Provato su Linux x86-64. **Nessun uso in produzione finora.**
 
 ## Com'è fatto
@@ -66,9 +66,9 @@ Un progetto PasBuild a moduli (`project.xml` nella radice è l'aggregatore):
 Servono `git`, `curl`, un compilatore C per collegare, e i file di sviluppo di SQLite, libgd e TurboJPEG
 (`sqlite-devel gd-devel turbojpeg-devel`, oppure `libsqlite3-dev libgd-dev libturbojpeg0-dev`). Per PostgreSQL
 e MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libmariadb3`).
-`toolchain.sh` scarica sotto `~/.cache/psp` Blaise, PasBuild, `basedb`, `migrationsdb` e `authdb` alle versioni di `toolchain.version`.
+`toolchain.sh` scarica sotto `~/.cache/psp` Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb` e `logkit` alle versioni di `toolchain.version`.
 
-    ./build.sh                 # strumenti, generatore, tutti i moduli e i test: attesi «OK (242 tests)»
+    ./build.sh                 # strumenti, generatore, tutti i moduli e i test: attesi «OK (248 tests)»
     ./build.sh compile -m pspd # un modulo solo, con le sue dipendenze
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/

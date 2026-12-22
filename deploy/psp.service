@@ -18,6 +18,8 @@ Type=simple
 User=psp
 Group=psp
 ExecStart=/usr/local/bin/pspd --config=/etc/psp/psp.ini --quiet
+# SIGHUP («systemctl reload psp»): i file dei registri vengono riaperti, per chi li ruota da fuori (logrotate).
+ExecReload=/bin/kill -HUP $MAINPID
 # SIGTERM: le richieste in corso finiscono (al più 10 secondi), le sessioni vengono salvate.
 KillSignal=SIGTERM
 TimeoutStopSec=20

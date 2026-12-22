@@ -61,6 +61,8 @@ type
     RawPath: string;
     { l'indirizzo da cui arriva la connessione (dietro un proxy è quello del proxy) }
     RemoteAddress: string;
+    { l'identificativo della richiesta (da X-Request-Id o nuovo): nei registri e nella risposta }
+    RequestId: string;
     { nomi delle intestazioni in minuscolo }
     Headers: TPspPairs;
     Body: string;

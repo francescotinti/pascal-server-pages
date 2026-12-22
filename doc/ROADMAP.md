@@ -195,6 +195,19 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - ✅ Supporto dei file `.psp` nel plugin Active Mind Object Pascal per IntelliJ: già implementato nel plugin
   (comunicato dall'utente il 2026-12-07; non verificato da questo progetto).
 
+- **Ciò che manca rispetto a un framework del 2026** (elenco fatto il 2026-12-22, ordine approvato dall'utente;
+  ogni voce va pianificata a tappe quando ci si arriva). Prima i **registri**, in una libreria a sé ispirata a
+  log4j (`logkit`, https://github.com/francescotinti/logkit): ✅ G1 logger, livelli, appender, layout a
+  modello; ✅ G2 file che ruotano, JSON, contesto, configurazione `.properties`; ✅ G3 il motore sopra la
+  libreria (`psplog.pas`: logger `psp.…`, `--log-config`, `--log-level`, `X-Request-Id`, SIGHUP);
+  ⬜ G4 un oggetto `Log` nelle pagine e un logger per gli oggetti del sito, la bottega che lo usa.
+  Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
+  `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
+  ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;
+  ⬜ 6 Argon2id in `authdb` (le impronte vecchie restano valide); ⬜ 7 OpenAPI dal generatore; ⬜ 8 un cliente
+  di prova per i siti; ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
+  MySQL, le scritture su SQLite.
+
 ## Rischi noti
 - **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira
   difetti del compilatore e della sua libreria (`doc/TECNICO.md`). Ogni funzione nuova esposta alle pagine va

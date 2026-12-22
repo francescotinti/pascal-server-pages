@@ -10,7 +10,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, pspqr, basedb.connection;
+  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, pspqr, psplog, logkit.logger, basedb.connection;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -1297,7 +1297,7 @@ begin
   Problem := '';
   Result := Engine.Mailer.Send(Recipient, Subject, Body, Problem);
   if Problem <> '' then
-    WriteLn('pspd: ' + Problem);
+    GetLogger(PspLogMail).Warn(Problem);
 end;
 
 { ---------- oggetti del sito (pspbean) ---------- }

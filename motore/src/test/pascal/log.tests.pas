@@ -1,0 +1,315 @@
+(* I registri del server (psplog, sopra la libreria logkit): la disposizione di sempre, --log,
+   --log-config, l'identificativo delle richieste. *)
+unit Log.Tests;
+
+interface
+
+uses
+  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psphttp, pspserver, psplog,
+  logkit.event, logkit.appender, logkit.logger, logkit.config;
+
+type
+  TLogTests = class(TTestCase)
+  private
+    FFolder: string;
+    procedure WriteText(const Name, Text: string);
+    function Content(const Name: string): string;
+    function SetupFailure(const AccessFile, ConfigFile, LevelText: string): string;
+    function Ask(Handler: TPspHandler; const Method, Path, GivenId: string): TPspHttpResponse;
+    function WithoutMoments(const Text: string): string;
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure RequestIdentifiers;
+    procedure TheUsualLayout;
+    procedure RequestsInAFile;
+    procedure AConfigurationFile;
+    procedure SetupProblems;
+    procedure TheFileIsReadAgain;
+  end;
+
+implementation
+
+procedure TLogTests.SetUp;
+begin
+  FFolder := ExcludeTrailingPathDelimiter(GetTempDir()) + '/psplog-' + IntToStr(GetProcessID());
+  ForceDirectories(FFolder + '/www');
+  WriteText('www/index.psp', 'ciao');
+  WriteText('www/rotta.psp', '<%! var Zero: Integer; %><% Zero := 0; Zero := 10 div Zero; %>');
+end;
+
+procedure TLogTests.TearDown;
+begin
+  { gli altri test trovano i registri come all'avvio di un programma silenzioso }
+  PspLogSetup('', '', '', True);
+  LogRepository().Reset();
+  DeleteTree(FFolder);
+end;
+
+procedure TLogTests.WriteText(const Name, Text: string);
+var
+  Output: TFileOutputStream;
+begin
+  Output := TFileOutputStream.Create(FFolder + '/' + Name);
+  try
+    Output.Write(Pointer(Text), Length(Text));
+  finally
+    Output.Close();
+  end;
+end;
+
+function TLogTests.Content(const Name: string): string;
+begin
+  if GetFileKind(FFolder + '/' + Name) = fkFile then
+    Result := ReplaceAll(ReadFile(FFolder + '/' + Name), #10, '|')
+  else
+    Result := '(manca)';
+end;
+
+{ L'ora e i millisecondi cambiano a ogni giro: al loro posto un segno. }
+function TLogTests.WithoutMoments(const Text: string): string;
+var
+  Rows: TList<String>;
+  Index, Space, Millis, Start: Int;
+  Row: string;
+begin
+  Result := '';
+  Rows := SplitChar(Text, 124);
+  for Index := 0 to Rows.Count - 1 do
+  begin
+    Row := Rows[Index];
+    if Row = '' then
+      Continue;
+    Space := Pos(' ', Row);
+    if (Space = 19) and (Row[10] = 84) then
+      Row := 'ORA' + Copy(Row, Space, Length(Row) - Space);
+    Millis := Pos('ms ', Row);
+    if Millis > 0 then
+    begin
+      Start := Millis;
+      while (Start > 0) and (Row[Start - 1] >= 48) and (Row[Start - 1] <= 57) do
+        Start := Start - 1;
+      Row := Copy(Row, 0, Start) + 'N' + Copy(Row, Millis, Length(Row) - Millis);
+    end;
+    Result := Result + Row + '|';
+  end;
+end;
+
+function TLogTests.Ask(Handler: TPspHandler; const Method, Path, GivenId: string): TPspHttpResponse;
+var
+  Request: TPspHttpRequest;
+begin
+  Request := TPspHttpRequest.Create();
+  Request.Method := Method;
+  Request.Target := Path;
+  Request.Path := Path;
+  Request.RawPath := Path;
+  Request.Version := 'HTTP/1.1';
+  Request.RemoteAddress := '192.0.2.7';
+  if GivenId <> '' then
+    Request.Headers.Add('x-request-id', GivenId);
+  Result := TPspHttpResponse.Create();
+  Handler.Handle(Request, Result);
+end;
+
+procedure TLogTests.RequestIdentifiers;
+var
+  First, Second: string;
+begin
+  { quello di chi sta davanti, se è fatto di caratteri innocui }
+  AssertEquals('abc-123_X.9', PspRequestId('abc-123_X.9'));
+  AssertEquals('0123456789012345678901234567890123456789012345678901234567890123',
+    PspRequestId('0123456789012345678901234567890123456789012345678901234567890123'));
+  { altrimenti uno nuovo: otto cifre che cambiano a ogni avvio, un trattino, un conto }
+  First := PspRequestId('');
+  Second := PspRequestId('');
+  AssertEquals(17, Length(First));
+  AssertEquals(8, Pos('-', First));
+  AssertEquals(Copy(First, 0, 9), Copy(Second, 0, 9));
+  AssertTrue(First <> Second);
+  AssertTrue(PspRequestId('con spazio') <> 'con spazio');
+  AssertTrue(PspRequestId('a"b') <> 'a"b');
+  AssertTrue(PspRequestId('riga' + #10 + 'falsa') <> 'riga' + #10 + 'falsa');
+  AssertEquals(17, Length(PspRequestId('01234567890123456789012345678901234567890123456789012345678901234')));
+  AssertEquals(17, Length(PspRequestId('à')));
+end;
+
+procedure TLogTests.TheUsualLayout;
+var
+  Repository: TLogRepository;
+  Memory: TMemoryAppender;
+  Handler: TPspHandler;
+  Response: TPspHttpResponse;
+begin
+  Repository := LogRepository();
+  PspLogSetup('', '', '', False);
+  AssertFalse(PspLogFromFile());
+  AssertEquals('INFO', LogLevelName(Repository.Root().Level()));
+  AssertEquals(1, Repository.Root().Appenders().Count);
+  AssertTrue(Repository.Root().Appenders()[0] is TConsoleAppender);
+  { le richieste non si scrivono; l'errore di una pagina va dove va tutto il resto }
+  AssertFalse(GetLogger(PspLogAccess).IsEnabled(llFatal));
+  AssertTrue(GetLogger(PspLogPage).IsEnabled(llError));
+  AssertTrue(GetLogger(PspLogServer).IsEnabled(llInfo));
+  { al posto dell'uscita del programma, la memoria: per guardare che cosa ci arriva }
+  Repository.Root().RemoveAppenders();
+  Memory := TMemoryAppender.Create('memoria', nil);
+  Repository.Root().AddAppender(Memory);
+  Handler := TPspHandler.Create(FFolder + '/www', False);
+  Response := Ask(Handler, 'GET', '/index.psp', 'da-fuori-1');
+  AssertEquals(200, Response.Status);
+  AssertEquals('ciao', Response.Body);
+  AssertEquals('da-fuori-1', Response.Headers.First('X-Request-Id'));
+  AssertEquals(0, Memory.Count());
+  Response := Ask(Handler, 'GET', '/rotta.psp', '');
+  AssertEquals(500, Response.Status);
+  AssertEquals(17, Length(Response.Headers.First('X-Request-Id')));
+  AssertEquals(1, Memory.Count());
+  AssertTrue(Pos('ERROR psp.page - rotta.psp(1,', Memory.Text()) > 0);
+  AssertTrue(Pos('errore di esecuzione', Memory.Text()) > 0);
+  { --quiet: solo avvisi ed errori; --log-level lo dice per esteso }
+  PspLogSetup('', '', '', True);
+  AssertEquals('WARN', LogLevelName(Repository.Root().Level()));
+  AssertFalse(GetLogger(PspLogServer).IsEnabled(llInfo));
+  AssertTrue(GetLogger(PspLogPage).IsEnabled(llError));
+  PspLogSetup('', '', 'debug', True);
+  AssertEquals('DEBUG', LogLevelName(Repository.Root().Level()));
+  AssertFalse(GetLogger(PspLogAccess).IsEnabled(llFatal));
+end;
+
+procedure TLogTests.RequestsInAFile;
+var
+  Handler: TPspHandler;
+  Memory: TMemoryAppender;
+begin
+  PspLogSetup(FFolder + '/richieste.log', '', '', True);
+  Memory := TMemoryAppender.Create('memoria', nil);
+  LogRepository().Root().AddAppender(Memory);
+  Handler := TPspHandler.Create(FFolder + '/www', False);
+  Ask(Handler, 'GET', '/index.psp', '');
+  Ask(Handler, 'POST', '/manca.psp', '');
+  Ask(Handler, 'GET', '/rotta.psp', '');
+  Ask(Handler, 'GET', '/con' + #1 + 'controllo', '');
+  AssertEquals('ORA 192.0.2.7 GET 200 Nms /index.psp|ORA 192.0.2.7 POST 404 Nms /manca.psp|', Copy(WithoutMoments(Content('richieste.log')), 0, 75));
+  AssertTrue(Pos('|ORA 192.0.2.7 GET 500 Nms /rotta.psp "rotta.psp(1,', WithoutMoments(Content('richieste.log'))) > 0);
+  AssertTrue(Pos(' /con?controllo|', WithoutMoments(Content('richieste.log'))) > 0);
+  AssertEquals(4, SplitChar(Content('richieste.log'), 124).Count - 1);
+  { l'errore della pagina sta nella riga della richiesta, non altrove }
+  AssertEquals(0, Memory.Count());
+  LogRepository().CloseAll();
+end;
+
+procedure TLogTests.AConfigurationFile;
+var
+  Handler: TPspHandler;
+  Rows: TList<String>;
+  Response: TPspHttpResponse;
+begin
+  WriteText('log.properties',
+    'property.dove = ' + FFolder + #10
+    + 'appender.tutto.type = File' + #10
+    + 'appender.tutto.fileName = ${dove}/tutto.log' + #10
+    + 'appender.tutto.layout.pattern = %p %c [%X{request}] %m%n' + #10
+    + 'appender.json.type = RollingFile' + #10
+    + 'appender.json.fileName = ${dove}/richieste.json' + #10
+    + 'appender.json.layout.type = JsonLayout' + #10
+    + 'appender.json.policies.size.size = 1MB' + #10
+    + 'rootLogger = warn, tutto' + #10
+    + 'logger.richieste.name = psp.access' + #10
+    + 'logger.richieste.level = info' + #10
+    + 'logger.richieste.additivity = false' + #10
+    + 'logger.richieste.appenderRef.a.ref = json' + #10);
+  PspLogSetup('', FFolder + '/log.properties', '', False);
+  AssertTrue(PspLogFromFile());
+  Handler := TPspHandler.Create(FFolder + '/www', False);
+  Ask(Handler, 'GET', '/index.psp', 'giro-1');
+  Response := Ask(Handler, 'GET', '/rotta.psp', 'giro-2');
+  AssertEquals('giro-2', Response.Headers.First('X-Request-Id'));
+  GetLogger(PspLogServer).Info('non voluto');
+  GetLogger(PspLogServer).Warn('voluto');
+  { l'errore della pagina, con la richiesta a cui è toccato; e ciò che il file lascia passare }
+  AssertTrue(Pos('ERROR psp.page [giro-2] rotta.psp(1,', Content('tutto.log')) = 0);
+  AssertTrue(Pos('|WARN psp.server [] voluto|', Content('tutto.log')) > 0);
+  AssertEquals(-1, Pos('non voluto', Content('tutto.log')));
+  AssertEquals(-1, Pos('index.psp', Content('tutto.log')));
+  { le richieste in JSON, coi dati uno per uno }
+  Rows := SplitChar(ReadFile(FFolder + '/richieste.json'), 10);
+  AssertEquals(3, Rows.Count);
+  AssertTrue(Pos('"level":"INFO","logger":"psp.access","message":"192.0.2.7 GET 200 ', Rows[0]) > 0);
+  AssertTrue(Pos('"context":{"request":"giro-1","address":"192.0.2.7","method":"GET","status":"200","millis":"', Rows[0]) > 0);
+  AssertTrue(Pos('"path":"/index.psp"}}', Rows[0]) > 0);
+  AssertTrue(Pos('"request":"giro-2"', Rows[1]) > 0);
+  AssertTrue(Pos('"status":"500"', Rows[1]) > 0);
+  AssertTrue(Pos('"path":"/rotta.psp","problem":"rotta.psp(1,', Rows[1]) > 0);
+  LogRepository().CloseAll();
+end;
+
+function TLogTests.SetupFailure(const AccessFile, ConfigFile, LevelText: string): string;
+begin
+  Result := 'accettato';
+  try
+    PspLogSetup(AccessFile, ConfigFile, LevelText, False);
+  except
+    on E: Exception do
+      Result := ReplaceAll(E.Message, FFolder, 'CARTELLA');
+  end;
+end;
+
+procedure TLogTests.SetupProblems;
+begin
+  AssertEquals('--log: il file non si apre: CARTELLA/manca/richieste.log', SetupFailure(FFolder + '/manca/richieste.log', '', ''));
+  AssertEquals('--log-level: atteso trace, debug, info, warn, error, fatal oppure off; trovato "tanto"', SetupFailure('', '', 'tanto'));
+  AssertEquals('--log-config: CARTELLA/manca.properties: the file is not there: CARTELLA/manca.properties',
+    SetupFailure('', FFolder + '/manca.properties', ''));
+  WriteText('log.properties', 'rootLogger.level = info' + #10 + 'rootLogger.colore = rosso' + #10);
+  AssertEquals('--log-config: CARTELLA/log.properties, riga 2: unknown key: rootLogger.colore', SetupFailure('', FFolder + '/log.properties', ''));
+  AssertFalse(PspLogFromFile());
+  WriteText('log.properties', 'rootLogger.level = info' + #10);
+  AssertEquals('--log-config non sta insieme a --log e a --log-level: dove vanno le richieste e da quale livello lo dice il file',
+    SetupFailure(FFolder + '/richieste.log', FFolder + '/log.properties', ''));
+  AssertEquals('--log-config non sta insieme a --log e a --log-level: dove vanno le richieste e da quale livello lo dice il file',
+    SetupFailure('', FFolder + '/log.properties', 'debug'));
+  AssertEquals('accettato', SetupFailure('', FFolder + '/log.properties', ''));
+  AssertTrue(PspLogFromFile());
+  AssertEquals('accettato', SetupFailure('', '', 'OFF'));
+  AssertFalse(PspLogFromFile());
+end;
+
+procedure TLogTests.TheFileIsReadAgain;
+var
+  Round: Int;
+begin
+  WriteText('log.properties',
+    'appender.a.type = File' + #10
+    + 'appender.a.fileName = ' + FFolder + '/server.log' + #10
+    + 'appender.a.layout.pattern = %p %m%n' + #10
+    + 'rootLogger = warn, a' + #10);
+  PspLogSetup('', FFolder + '/log.properties', '', False);
+  AssertFalse(GetLogger(PspLogServer).IsEnabled(llInfo));
+  WriteText('log.properties',
+    'appender.a.type = File' + #10
+    + 'appender.a.fileName = ' + FFolder + '/server.log' + #10
+    + 'appender.a.layout.pattern = %p %m%n' + #10
+    + 'rootLogger = debug, a' + #10);
+  { non a ogni giro: ogni PspLogReloadSeconds }
+  PspLogTick();
+  AssertFalse(GetLogger(PspLogServer).IsEnabled(llInfo));
+  for Round := 1 to PspLogReloadSeconds do
+    PspLogTick();
+  AssertTrue(GetLogger(PspLogServer).IsEnabled(llDebug));
+  AssertEquals('INFO registri: configurazione riletta da ' + FFolder + '/log.properties|', Content('server.log'));
+  { un file sbagliato: resta quello di prima, e lo si dice una volta }
+  WriteText('log.properties', 'rootLogger = tanto' + #10);
+  for Round := 1 to 3 * PspLogReloadSeconds do
+    PspLogTick();
+  AssertTrue(GetLogger(PspLogServer).IsEnabled(llDebug));
+  AssertEquals('INFO registri: configurazione riletta da ' + FFolder + '/log.properties|ERROR --log-config: ' + FFolder
+    + '/log.properties, riga 1: not a level: tanto (resta in vigore la configurazione di prima)|', Content('server.log'));
+  LogRepository().CloseAll();
+end;
+
+initialization
+  RegisterTest(TLogTests);
+
+end.

@@ -40,11 +40,11 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 242 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 248 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`, `pspsessionredis.pas`: nella base di dati, in Redis; `pspredis.pas` il cliente Redis, senza dipendenze dal motore) ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta · `pspmultipart.pas`, `pspupload.pas` moduli
-  con file · `pspjsonbody.pas` corpo JSON delle richieste · `pspproblem.pas` errori in JSON · `pspmigrate.pas` migrazioni dello schema (`--migrations`), sopra `migrationsdb` · `pspimage.pas`, `pspimageinfo.pas`, `pspgd.pas` foto caricate (libgd, TurboJPEG) · `pspbean.pas` oggetti
+  con file · `pspjsonbody.pas` corpo JSON delle richieste · `pspproblem.pas` errori in JSON · `psplog.pas` registri del server (logger `psp.…`, `--log`, `--log-config`), sopra `logkit` · `pspmigrate.pas` migrazioni dello schema (`--migrations`), sopra `migrationsdb` · `pspimage.pas`, `pspimageinfo.pas`, `pspgd.pas` foto caricate (libgd, TurboJPEG) · `pspbean.pas` oggetti
   del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni · `pspcontext.pas` il file del sito (`--context`, XML: oggetti, DAO e
   servizi iniettati, indirizzi) ·
   `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON ·
@@ -52,7 +52,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`,
-  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb` e `authdb` ai
+  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb` e `logkit` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
@@ -85,11 +85,17 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   errori portano le parti (`Fault`…), il testo italiano lo compongono `PspPasswordText`, `PspJwtProblemText`,
   `PspOidcText`, `PspStoreText`.
 
+- Libreria `logkit` (registri: logger a gerarchia, livelli, appender, file che ruotano, JSON, configurazione
+  `.properties` in stile log4j2; senza dipendenze; repository `francescotinti/logkit`): come le altre, commit in
+  `toolchain.version`, clonata in `~/.cache/psp/logkit`, in inglese; per lavorarci
+  `LOGKIT_SRC=~/IdeaProjects/logkit`; suo `build.sh`: attesi 27 test. Nel motore `psplog.pas` è lo strato
+  sopra di lei; il motivo di un file dei registri sbagliato esce nell'inglese della libreria.
+
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (242 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (248 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./prova.sh                       # il server dal vivo e le prove dei siti: 108 verifiche, ultima riga «TUTTO OK»
+    ./prova.sh                       # il server dal vivo e le prove dei siti: 118 verifiche, ultima riga «TUTTO OK»
     ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
     examples/bottega/prova.sh        # la bottega da sola: 239 verifiche, ultima riga «TUTTO OK»
     pspd/target/pspd --root=www --port=8080 --dev
@@ -115,7 +121,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   (`beans.tests.pas`, `controller.tests.pas`).
 - Se cambia `basedb`: si lavora con `BASEDB_SRC`, poi push della libreria, `BASEDB_COMMIT` nuovo in
   `toolchain.version`, e le tre prove rifatte **senza** `BASEDB_SRC` prima del commit che la usa. Lo stesso per
-  `migrationsdb` (`MIGRATIONSDB_SRC`, `MIGRATIONSDB_COMMIT`) e per `authdb` (`AUTHDB_SRC`, `AUTHDB_COMMIT`).
+  `migrationsdb` (`MIGRATIONSDB_SRC`, `MIGRATIONSDB_COMMIT`), per `authdb` (`AUTHDB_SRC`, `AUTHDB_COMMIT`) e per
+  `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
 - Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
@@ -144,7 +151,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 ### Build e strumenti
 
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
-- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
+- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`, `logkit`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
   cui si dipende; nel `project.xml` non ci sono variabili; non c'è un passo che generi sorgenti (lo fa
   `build.sh`); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
 - Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
@@ -188,6 +195,12 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   argomenti delle azioni no (`QueryStringAnyCase`, `FormAnyCase`).
 - Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
   passalo come parametro.
+
+### Registri
+
+- Un commento `{ … }` che contiene una graffa (`%X{chiave}`, `${nome}`) si chiude lì: per quei commenti `(* … *)`.
+- Dopo una modifica ai registri: misurare con `--log` e senza contro il programma di prima (`git worktree`
+  sotto `~/.cache/psp`, `ab -k -n 40000 -c 64`): comporre il testo sotto un lucchetto comune costa il 30%.
 
 ### Server di prova e `confronta.sh`
 

@@ -118,8 +118,29 @@ fi
 (cd "$AUTHDB_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
   "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/authdb-install.log" 2>&1) || {
   echo "ERRORE: authdb non si installa (vedi $TOOLS/authdb-install.log)" >&2; exit 1; }
+# logkit, la libreria dei registri (logger a gerarchia, livelli, file che ruotano, JSON, configurazione
+# in stile log4j; un progetto a sé, senza dipendenze): come le altre, al commit fissato sotto $TOOLS/logkit,
+# oppure i sorgenti di LOGKIT_SRC.
+if [ -z "${LOGKIT_SRC:-}" ]; then
+  LOGKIT_SRC=$TOOLS/logkit
+  if [ ! -d "$LOGKIT_SRC/.git" ]; then
+    git clone --quiet "$LOGKIT_REPO" "$LOGKIT_SRC"
+  fi
+  if [ "$(git -C "$LOGKIT_SRC" rev-parse HEAD)" != "$LOGKIT_COMMIT" ]; then
+    git -C "$LOGKIT_SRC" cat-file -e "$LOGKIT_COMMIT^{commit}" 2>/dev/null || git -C "$LOGKIT_SRC" fetch --quiet origin
+    git -C "$LOGKIT_SRC" -c advice.detachedHead=false checkout --quiet "$LOGKIT_COMMIT"
+  fi
+fi
+if [ ! -f "$LOGKIT_SRC/project.xml" ]; then
+  echo "ERRORE: in $LOGKIT_SRC non c'è la libreria logkit" >&2
+  exit 1
+fi
+(cd "$LOGKIT_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
+  "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/logkit-install.log" 2>&1) || {
+  echo "ERRORE: logkit non si installa (vedi $TOOLS/logkit-install.log)" >&2; exit 1; }
 echo "blaise:   $BLAISE_DIR/src/compiler/target/blaise"
 echo "pasbuild: $PASBUILD_DIR/pasbuild"
 echo "basedb:   $BASEDB_SRC"
 echo "migrationsdb: $MIGRATIONSDB_SRC"
 echo "authdb:   $AUTHDB_SRC"
+echo "logkit:   $LOGKIT_SRC"

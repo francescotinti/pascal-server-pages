@@ -48,8 +48,8 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 
 Comandi, dalla radice:
 
-    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb e authdb alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (242 tests)»
+    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb e logkit alle versioni di toolchain.version, sotto ~/.cache/psp
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (248 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -64,7 +64,7 @@ Comandi, dalla radice:
   (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
   della release (v0.16.2), che da solo non sa più compilare quel commit: prima il commit di `BLAISE_BRIDGE`
   (`22dca1fc`), poi quello fissato, poi quello fissato compilato da sé stesso (un minuto in tutto; il risultato
-  è il compilatore al punto fisso, controllato byte per byte). `basedb`, `migrationsdb` e `authdb` vengono clonate e installate nel deposito
+  è il compilatore al punto fisso, controllato byte per byte). `basedb`, `migrationsdb`, `authdb` e `logkit` vengono clonate e installate nel deposito
   locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
   locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
   compilatore nella stessa cartella si confondono i file `.o`.
@@ -117,6 +117,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
 | `pspjsonbody.pas` | il corpo JSON di una richiesta (`application/json`, `…+json`) come campi, dove stanno quelli di un modulo; letto con `Json.Reader` di Blaise |
 | `pspmigrate.pas` | le migrazioni dello schema sopra la libreria `migrationsdb`: la tabella `psp_migrations`, i passi compilati (`TPspMigrationStep`, `PspAddMigrationStep`), chi esegue i file `.psp`, i messaggi in italiano (`PspMigrationText`) |
+| `psplog.pas` | i registri del server sopra la libreria `logkit`: la disposizione predefinita, `--log`, `--log-config`, la rilettura del file, SIGHUP, l'identificativo delle richieste («Registri») |
 | `pspproblem.pas` | gli errori in JSON (RFC 9457, `application/problem+json`) e la regola che dice chi parla JSON (`Accept`, poi il tipo del corpo) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | tipo di un file dalla firma e misure di un'immagine dall'intestazione; collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate |
 | `psppassword.pas`, `psptotp.pas` | sopra la libreria `authdb` (https://github.com/francescotinti/authdb: nomi del motore, messaggi in italiano): impronte delle parole d'ordine, token monouso; i codici a tempo del secondo fattore |
@@ -159,7 +160,9 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` |
 | `--public-url=https://HOST[:PORTA]` | ciò che restituisce `Server.PublicUrl`; un valore non valido ferma l'avvio. Il motore non ricava mai l'indirizzo del sito dalla richiesta |
 | `--trust-proxy` | si fida di `X-Forwarded-For` (indirizzo del visitatore) e di `X-Forwarded-Proto` (cookie `Secure` quando il proxy dichiara `https`): solo dietro un proxy che scrive lui quelle intestazioni |
-| `--log=FILE` | registro: una riga per richiesta (ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore), aggiunta in fondo; i caratteri di controllo sono tolti |
+| `--log=FILE` | registro: una riga per richiesta (ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore), aggiunta in fondo; i caratteri di controllo sono tolti; SIGHUP riapre il file |
+| `--log-config=FILE` | i registri li decide un file `.properties` in stile log4j2 («Registri», più sotto): dove va che cosa, da quale livello, file che ruotano, JSON; riletto quando cambia. Non sta insieme a `--log` e `--log-level` |
+| `--log-level=LIVELLO` | senza file dei registri: da quale livello si scrive sull'uscita (`trace`, `debug`, `info`, `warn`, `error`, `fatal`, `off`); `--quiet` vale `warn` |
 
 Un'opzione sconosciuta, una bandiera con un valore o un'opzione senza il suo valore fermano l'avvio («Opzione
 non riconosciuta», esito 2). Vale anche per `--time-limit`, `--memory-limit`, `--max-fields` e `--no-cache`, che la
@@ -377,6 +380,76 @@ persistenti e 25 000 con una connessione per richiesta; `www/index.psp` 80 000 e
 (meno di 2 byte a richiesta su 100 000 richieste, in tutti i casi: file, pagine, errori, con e senza
 connessioni persistenti); con 10 000 sessioni aperte, il tetto, 33 MB. Le altre misure sono in
 `PRESTAZIONI.md`; mai misurare su un server avviato con `--dev`.
+
+## Registri (`psplog.pas` e la libreria `logkit`)
+
+Ciò che il server scrive di sé passa per dei logger a gerarchia, come in log4j (la libreria è `logkit`,
+https://github.com/francescotinti/logkit: livelli, appender, layout; il suo README dice tutto il formato).
+
+| Logger | Che cosa | Livello |
+|---|---|---|
+| `psp.access` | una riga per richiesta: indirizzo, metodo, stato, millisecondi, percorso, eventuale errore; gli stessi dati uno per uno nel contesto dell'evento (`request`, `address`, `method`, `status`, `millis`, `path`, `problem`) | `info` |
+| `psp.page` | l'errore di una pagina (file, riga, colonna, messaggio), con `request`, `method`, `path` nel contesto | `error` |
+| `psp.server` | avvio, sessioni caricate o non salvate, il file dei registri riletto o sbagliato | `info`, `warn`, `error`, `fatal` |
+| `psp.migrations` | le migrazioni applicate all'avvio | `info` |
+| `psp.mail` | la posta che non parte | `warn` |
+
+**Senza `--log-config`** la disposizione è quella di sempre: tutto sull'uscita del programma, il messaggio
+così com'è (`--quiet` lascia passare da `warn` in su, `--log-level` lo dice per esteso); le richieste non si
+scrivono. Con `--log=FILE` le richieste vanno in quel file, una riga ciascuna (`2026-12-22T12:05:09 127.0.0.1
+GET 200 3ms /index.psp`, in fondo l'errore fra virgolette), e l'errore di una pagina sta solo nella sua riga,
+non sull'uscita. Gli errori delle opzioni, quelli che fermano l'avvio e l'uscita di `--migrate-status` restano
+sull'uscita del programma: sono per chi lo avvia.
+
+**Con `--log-config=FILE`** decide il file, nel formato `.properties` di log4j2: appender `Console`, `File`,
+`RollingFile` (per dimensione, per giorno, quanti tenerne), `Memory`; layout a modello (`%d %-5p %c
+[%X{request}] %m%n`) o `JsonLayout` (una riga JSON per evento, col contesto); un livello per logger. Un esempio:
+
+    property.dove = /var/log/psp
+
+    appender.server.type = RollingFile
+    appender.server.fileName = ${dove}/server.log
+    appender.server.layout.pattern = %d %-5p %c [%X{request}] %m%n
+    appender.server.policies.time.interval = 1
+    appender.server.strategy.max = 30
+
+    appender.richieste.type = RollingFile
+    appender.richieste.fileName = ${dove}/richieste.json
+    appender.richieste.layout.type = JsonLayout
+    appender.richieste.policies.size.size = 50MB
+    appender.richieste.strategy.max = 10
+
+    rootLogger = info, server
+
+    logger.richieste.name = psp.access
+    logger.richieste.additivity = false
+    logger.richieste.appenderRef.a.ref = richieste
+
+`psp.access` senza una voce sua eredita dalla radice: le richieste finiscono con tutto il resto. Il file è
+riletto quando cambia (lo si guarda ogni `PspLogReloadSeconds`, 5 secondi), senza riavviare; se quello nuovo è
+sbagliato lo si dice una volta su `psp.server` e sull'uscita degli errori, e resta in vigore quello di prima.
+All'avvio un file sbagliato ferma il programma con file, riga e motivo (il motivo è nell'inglese della
+libreria). `--log-config` non sta insieme a `--log` e `--log-level`. Un avvio che non riesce (porta occupata,
+`global.psp` fallita) è anche un evento `fatal` di `psp.server`.
+
+**L'identificativo della richiesta.** Ogni risposta porta `X-Request-Id`: quello mandato da chi chiede (un
+proxy), se è fatto di lettere, cifre, punto, trattino e trattino basso e non supera 64 caratteri; altrimenti
+uno nuovo (otto cifre esadecimali che cambiano a ogni avvio, un trattino, un conto). Sta nel contesto degli
+eventi di `psp.access` e `psp.page` (`%X{request}`, o il campo `request` in JSON): la riga della richiesta
+e quella del suo errore si ritrovano con lo stesso valore.
+
+**SIGHUP** riapre i file dei registri (per chi li ruota da fuori, `logrotate`: entro un secondo) invece di
+fermare il programma; vale anche per `--log=FILE`. `deploy/psp.service` lo manda con `systemctl reload`.
+
+Scritture: ogni evento è una `write` sola, niente resta in memoria; chi scrive compone il testo fuori da
+ogni lucchetto, e ogni appender ha il suo per la scrittura. Misurato il 2026-12-22 su questa macchina (24
+thread, `ab` con 64 connessioni, pagina minima): 40 001 righe su 40 001 richieste, tutte intere, anche col file
+che ruota; senza registro 82–83 000 richieste al secondo; con `--log` 68–81 000 in quattro prove (il registro scritto a
+mano di prima: 77–84 000); col JSON e il file che ruota 77–80 000 in due prove. `ab` ha un thread solo e a
+queste velocità è lui il limite: le differenze piccole non si vedono.
+
+Non c'è: un logger per le pagine e per gli oggetti del sito (prossima tappa); scritture in sottofondo
+(asincrone); compressione dei file messi da parte; syslog.
 
 ## Che cosa si serve
 

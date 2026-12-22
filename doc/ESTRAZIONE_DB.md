@@ -134,6 +134,29 @@ le regole `<protect>`, il dispatcher, le migrazioni compilate che creano le tabe
 Il fornitore OpenID finto (`tools/fornitore_finto.py`) e la prova in rete (`PSP_TEST_OIDC`) sono
 qui, non nella libreria.
 
+## La quarta libreria: logkit
+
+Dal 2026-12-22 i registri hanno la loro libreria, **`logkit`** (https://github.com/francescotinti/logkit,
+pubblica, MIT, in inglese; in locale `/home/francesco/IdeaProjects/logkit`), ispirata a log4j. Non ha
+dipendenze (nemmeno `basedb`: non tocca i dati) e si collega come le altre: dipendenza `logkit`
+`0.1.0-SNAPSHOT` nel `project.xml` di ogni modulo, `LOGKIT_COMMIT` in `toolchain.version`, `LOGKIT_SRC`
+per lavorarci.
+
+| Nella libreria | Che cosa |
+|---|---|
+| `logkit.event` | livelli (`TRACE`…`FATAL`, `OFF`), l'evento (`TLogEvent`) |
+| `logkit.logger` | `TLogger` (gerarchia per nome, livello ereditato, additività), `TLogRepository`, `GetLogger` |
+| `logkit.appender` | `TConsoleAppender`, `TFileAppender`, `TRollingFileAppender` (dimensione, giorno, quanti tenerne), `TMemoryAppender`; soglia per appender |
+| `logkit.layout`, `logkit.json` | `TPatternLayout` (`%d %-5p %c - %m%n`, `%X{chiave}`), `TJsonLayout` |
+| `logkit.context` | `TLogContext` e `TBoundLogger`: i valori che ogni riga di una richiesta porta (non legati al thread: una fibra può riprendere su un altro) |
+| `logkit.config` | `LogConfigure`, `TLogConfigFile`: il formato `.properties` di log4j2, con la rilettura |
+
+Nel motore lo strato sopra è `psplog.pas` (nomi dei logger `psp.…`, la disposizione predefinita, `--log`,
+`--log-config`, SIGHUP, l'identificativo delle richieste): `doc/TECNICO.md`, «Registri». A differenza
+delle altre tre, gli errori del file di configurazione (`ELogConfig`: `Line`, `Problem`) portano un
+testo inglese e non delle parti: il motore mette in italiano solo la cornice («--log-config: FILE, riga N:»).
+La libreria non ha una CI sua.
+
 ## Come si controlla
 
 - `authdb`: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `AUTHDB_TEST_PG`, `AUTHDB_TEST_MYSQL`,

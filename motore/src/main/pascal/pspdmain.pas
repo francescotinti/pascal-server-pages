@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, logkit.logger, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
@@ -50,10 +50,10 @@ begin
 end;
 
 const
-  KnownOptions: array[0..22] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..24] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
     'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
-    'session-store');
+    'session-store', 'log-config', 'log-level');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -98,13 +98,25 @@ begin
     GHandler.Engine.Sessions.SaveTo(FileName);
   except
     on E: Exception do
-      WriteLn(StdErr, E.Message);
+      GetLogger(PspLogServer).Error(E.Message);
   end;
 end;
 
 procedure TSessionSaver.BeforeExit;
 begin
   Save();
+end;
+
+{ Una volta al secondo: i file dei registri riaperti dopo un SIGHUP, il file di --log-config
+  riletto se è cambiato. }
+procedure LogFiber(Arg: Pointer);
+begin
+  while not PspStopRequested() do
+  begin
+    FiberSleep(1000);
+    if not PspStopRequested() then
+      PspLogTick();
+  end;
 end;
 
 procedure SessionSaverFiber(Arg: Pointer);
@@ -219,15 +231,14 @@ begin
     begin
       { ciò che è andato a buon fine prima dell'errore resta applicato: lo si dice }
       for Line := 0 to Log.Count - 1 do
-        WriteLn('migrazioni di ' + Log[Line]);
+        GetLogger(PspLogMigrations).Info('migrazioni di ' + Log[Line]);
       Migrator.Close();
       raise;
     end;
   end;
   Migrator.Close();
-  if not Flag('quiet') then
-    for Line := 0 to Log.Count - 1 do
-      WriteLn('migrazioni di ' + Log[Line]);
+  for Line := 0 to Log.Count - 1 do
+    GetLogger(PspLogMigrations).Info('migrazioni di ' + Log[Line]);
 end;
 
 { Le migrazioni dichiarate nel file del sito (<migrations db="…" path="…"/>) e quelle di
@@ -267,6 +278,15 @@ begin
     raise Exception.Create('--migrate-status: nessuna cartella di migrazioni (--migrations=NOME=CARTELLA, o <migrations> nel file del sito)');
 end;
 
+{ Un avvio che non riesce: sull'uscita del programma, come sempre; e nei registri, se li decide
+  un file (chi li raccoglie lo vede anche lì). }
+procedure StartFailure(const Text: string);
+begin
+  WriteLn(Text);
+  if PspLogFromFile() then
+    GetLogger(PspLogServer).Fatal(Text);
+end;
+
 procedure PspRunHttpServer(const ProgramName: string);
 var
   Unsettled: Int;
@@ -291,7 +311,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -319,10 +339,11 @@ begin
         raise;
       end;
     end;
+    { i registri prima di tutto ciò che può scriverci: --log (le richieste in un file), oppure
+      --log-config (un file che dice tutto), oppure la disposizione di sempre }
+    PspLogSetup(Option('log', ''), Option('log-config', ''), Option('log-level', ''), Flag('quiet'));
     GHandler := TPspHandler.Create(Root, Flag('dev'));
     GHandler.TrustProxy := Flag('trust-proxy');
-    if Option('log', '') <> '' then
-      GHandler.OpenLog(Option('log', ''));
     AddDatabases();
     { la cartella dei file caricati: fuori dalla radice, perché un file caricato non dev'essere
       né eseguito né servito }
@@ -469,11 +490,10 @@ begin
     if GetFileKind(SessionFile, True) = fkFile then
       try
         Loaded := GHandler.Engine.Sessions.LoadFrom(SessionFile);
-        if not Flag('quiet') then
-          WriteLn(StdErr, 'sessioni caricate: ' + IntToStr(Loaded));
+        GetLogger(PspLogServer).Info('sessioni caricate: ' + IntToStr(Loaded));
       except
         on E: Exception do
-          WriteLn(StdErr, E.Message + ' (si parte senza sessioni)');
+          GetLogger(PspLogServer).Warn(E.Message + ' (si parte senza sessioni)');
       end;
     GSessionSaver := TSessionSaver.Create();
     GSessionSaver.FileName := SessionFile;
@@ -489,7 +509,7 @@ begin
     except
       on E: Exception do
       begin
-        WriteLn(PspGlobalPage + ' è fallita, il server non parte: ' + ReplaceAll(E.Message, GHandler.Root + '/', ''));
+        StartFailure(PspGlobalPage + ' è fallita, il server non parte: ' + ReplaceAll(E.Message, GHandler.Root + '/', ''));
         Halt(1);
       end;
     end;
@@ -497,13 +517,14 @@ begin
   GServer.StackBytes := PspPageStackBytes;
   if not GServer.Start(Port) then
   begin
-    WriteLn(ProgramName + ': la porta ' + IntToStr(Port) + ' non è disponibile');
+    StartFailure(ProgramName + ': la porta ' + IntToStr(Port) + ' non è disponibile');
     Halt(1);
   end;
-  if not Flag('quiet') then
-    WriteLn(ProgramName + ' (Blaise): http://127.0.0.1:' + IntToStr(Port) + '/  radice ' + GHandler.Root);
+  GetLogger(PspLogServer).Info(ProgramName + ' (Blaise): http://127.0.0.1:' + IntToStr(Port) + '/  radice ' + GHandler.Root);
   PspInstallStopSignals();
+  PspInstallReopenSignal();
   SpawnFiber(@ServerFiber, nil);
+  SpawnFiber(@LogFiber, nil);
   if GSessionSaver <> nil then
     SpawnFiber(@SessionSaverFiber, nil);
   RunSchedulerMC(Threads);

@@ -127,6 +127,55 @@ kill $GUARDIA 2>/dev/null
 wait $RICHIESTA
 ok "arresto ordinato: la richiesta in corso finisce e il programma esce con 0" '[ $ESITO = 0 ] && grep -q "^fine [0-9]" "$DATI/lenta.txt" && grep -q " GET 200 [0-9]*ms /lenta.psp$" "$DATI/registro.txt"'
 
+# i registri (logkit): l'identificativo di ogni richiesta, --log-config (file .properties in stile log4j2),
+# la rilettura del file senza riavviare, SIGHUP che riapre i file (logrotate)
+mkdir -p "$DATI/registri"
+cat > "$DATI/registri/log.properties" <<FINE
+property.dove = $DATI/registri
+appender.server.type = File
+appender.server.fileName = \${dove}/server.log
+appender.server.layout.pattern = %p %c [%X{request}] %m%n
+appender.richieste.type = RollingFile
+appender.richieste.fileName = \${dove}/richieste.json
+appender.richieste.layout.type = JsonLayout
+appender.richieste.policies.size.size = 10MB
+rootLogger = warn, server
+logger.richieste.name = psp.access
+logger.richieste.level = info
+logger.richieste.additivity = false
+logger.richieste.appenderRef.a.ref = richieste
+FINE
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" > "$DATI/registri/uscita.txt" 2>&1 &
+SERVER=$!
+for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done
+ok "ogni risposta porta X-Request-Id: quello di chi chiede se è innocuo, altrimenti uno nuovo" 'curl -s -o /dev/null -D - "$U/index.psp" | grep -q -i -E "^x-request-id: [0-9a-f]{8}-[0-9a-f]{8}" && curl -s -o /dev/null -D - -H "X-Request-Id: giro-7" "$U/index.psp" | grep -q -i "^x-request-id: giro-7" && ! curl -s -o /dev/null -D - -H "X-Request-Id: due parole" "$U/index.psp" | grep -q -i "^x-request-id: due parole"'
+curl -s -o /dev/null -H "X-Request-Id: giro-8" "$U/rotta.psp"
+ok "--log-config: le richieste in JSON, una riga ciascuna, coi dati e l identificativo" 'grep -q "\"logger\":\"psp.access\".*\"context\":{\"request\":\"giro-7\",\"address\":\"127.0.0.1\",\"method\":\"GET\",\"status\":\"200\",\"millis\":\"[0-9]*\",\"path\":\"/index.psp\"}}$" "$DATI/registri/richieste.json" && grep -q "\"request\":\"giro-8\".*\"status\":\"500\"" "$DATI/registri/richieste.json"'
+ok "--log-config: l errore di una pagina su psp.page, con la richiesta a cui è toccato; sotto il livello nulla" 'grep -q "^ERROR psp.page \[giro-8\] rotta.psp(1,[0-9]*): errore di esecuzione" "$DATI/registri/server.log" && ! grep -q "INFO" "$DATI/registri/server.log" && ! grep -q rotta "$DATI/registri/uscita.txt"'
+sed -i 's/^rootLogger = warn, server$/rootLogger = info, server/' "$DATI/registri/log.properties"
+for tentativo in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do grep -q "configurazione riletta" "$DATI/registri/server.log" && break; sleep 0.5; done
+ok "il file dei registri cambiato viene riletto senza riavviare" 'grep -q "^INFO psp.server \[\] registri: configurazione riletta da " "$DATI/registri/server.log"'
+echo 'rootLogger = tanto' > "$DATI/registri/log.properties"
+for tentativo in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do grep -q "resta in vigore" "$DATI/registri/server.log" && break; sleep 0.5; done
+ok "un file dei registri sbagliato: lo si dice, resta la configurazione di prima e il server risponde" 'grep -q "^ERROR psp.server \[\] --log-config: .*log.properties, riga 1: not a level: tanto (resta in vigore la configurazione di prima)$" "$DATI/registri/server.log" && [ "$(stato index.psp)" = 200 ] && [ "$(grep -c "resta in vigore" "$DATI/registri/server.log")" = 1 ]'
+mv "$DATI/registri/richieste.json" "$DATI/registri/richieste.json.vecchio"
+kill -HUP $SERVER
+sleep 2.5
+curl -s -o /dev/null -H "X-Request-Id: dopo-hup" "$U/index.psp"
+ok "SIGHUP riapre i file dei registri (logrotate): le righe nuove nel file nuovo, il server resta su" 'kill -0 $SERVER 2>/dev/null && grep -q "\"request\":\"dopo-hup\"" "$DATI/registri/richieste.json" && ! grep -q "dopo-hup" "$DATI/registri/richieste.json.vecchio"'
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+ESITO=$?; ok "coi registri da file il server si ferma in ordine (esito 0)" '[ $ESITO = 0 ]'
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
+ok "un file dei registri sbagliato ferma l avvio: file, riga e motivo (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: .*log.properties, riga 1: not a level: tanto$" "$DATI/registri/rifiuto.txt"'
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" --log="$DATI/registri/altro.txt" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
+ok "--log-config non sta insieme a --log; --log-level vuole un livello" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config non sta insieme a --log" "$DATI/registri/rifiuto.txt" && ! "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=tanto > "$DATI/registri/rifiuto.txt" 2>&1 && grep -q "^pspd: --log-level: atteso trace, debug" "$DATI/registri/rifiuto.txt"'
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=error > "$DATI/registri/uscita.txt" 2>&1 &
+SERVER=$!
+for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done
+curl -s -o /dev/null "$U/rotta.psp"
+ok "senza file dei registri tutto va sull uscita, com era: con --log-level=error solo l errore della pagina" '[ "$(cat "$DATI/registri/uscita.txt" | wc -l)" = 1 ] && grep -q "^rotta.psp(1,[0-9]*): errore di esecuzione" "$DATI/registri/uscita.txt"'
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+
 # tempo massimo delle connessioni: con --read-timeout=1 chi tace per un secondo viene chiuso
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --quiet --read-timeout=1 > /dev/null 2>&1 &
 SERVER=$!

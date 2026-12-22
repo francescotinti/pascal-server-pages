@@ -11,7 +11,8 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp, pspmultipart, pspjsonbody, pspproblem, pspbean;
+  psptranslate, pspengine, psphttp, pspmultipart, pspjsonbody, pspproblem, pspbean, psplog,
+  logkit.event, logkit.logger;
 
 const
   { Stack della fibra di una connessione, dove gira la pagina: basta ai limiti di annidamento
@@ -24,9 +25,9 @@ type
     FRoot: string;
     FDev: Boolean;
     FTrustProxy: Boolean;
-    FLogFd: Int32;
-    FLogLock: TPspLock;
-    procedure LogLine(const Address, Method, Path: string; Status: Int; Millis: Int64; const Problem: string);
+    FAccessLog, FPageLog: TLogger;
+    procedure LogLine(Request: TPspHttpRequest; Status: Int; Millis: Int64; const Problem: string);
+    procedure LogPageProblem(Request: TPspHttpRequest; const Problem: string);
     procedure Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
     FEngine: TPspEngine;
     function RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
@@ -47,9 +48,6 @@ type
     { Root è la radice del sito: dev'esistere. Dev mostra il dettaglio degli errori delle pagine. }
     constructor Create(const Root: string; Dev: Boolean);
     procedure Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
-    { Il registro delle richieste: una riga ciascuna, aggiunta in fondo al file (creato se manca).
-      Solleva un'eccezione se il file non si apre. }
-    procedure OpenLog(const FileName: string);
     { Si fida di X-Forwarded-For per l'indirizzo del visitatore e di X-Forwarded-Proto per mettere
       Secure sui cookie: solo dietro un proxy che scrive lui quelle intestazioni. }
     property TrustProxy: Boolean read FTrustProxy write FTrustProxy;
@@ -59,9 +57,6 @@ type
 
 implementation
 
-function _FdOpenAppend(Path: Pointer): Int32; external name '_FdOpenAppend';
-function _FdWrite(Fd: Int32; Buf: Pointer; Count: Int): Int; external name '_FdWrite';
-
 constructor TPspHandler.Create(const Root: string; Dev: Boolean);
 begin
   inherited Create();
@@ -70,48 +65,65 @@ begin
     raise Exception.Create('la radice non esiste: ' + Root);
   FDev := Dev;
   FTrustProxy := False;
-  FLogFd := -1;
-  FLogLock := TPspLock.Create();
+  FAccessLog := GetLogger(PspLogAccess);
+  FPageLog := GetLogger(PspLogPage);
   FEngine := TPspEngine.Create(FRoot);
   FEngine.DevMode := Dev;
 end;
 
-procedure TPspHandler.OpenLog(const FileName: string);
+{ Una riga per richiesta sul logger psp.access: indirizzo, metodo, stato, millisecondi, percorso,
+  eventuale errore (l'ora la mette chi scrive la riga). Gli stessi dati, uno per uno, sono nel
+  contesto dell'evento: chi scrive in JSON li ha come campi. I caratteri di controllo li toglie
+  il layout: niente righe false nel registro. }
+procedure TPspHandler.LogLine(Request: TPspHttpRequest; Status: Int; Millis: Int64; const Problem: string);
+var
+  Keys, Values: TList<String>;
+  Line: string;
 begin
-  FLogFd := _FdOpenAppend(Pointer(FileName));
-  if FLogFd < 0 then
-    raise Exception.Create('--log: il file non si apre: ' + FileName);
+  if not FAccessLog.IsEnabled(llInfo) then
+    Exit;
+  Line := Request.RemoteAddress + ' ' + Request.Method + ' ' + IntToStr(Status) + ' ' + IntToStr(Millis) + 'ms '
+    + Request.RawPath;
+  if Problem <> '' then
+    Line := Line + ' "' + Problem + '"';
+  Keys := TList<String>.Create();
+  Values := TList<String>.Create();
+  Keys.Add('request');
+  Values.Add(Request.RequestId);
+  Keys.Add('address');
+  Values.Add(Request.RemoteAddress);
+  Keys.Add('method');
+  Values.Add(Request.Method);
+  Keys.Add('status');
+  Values.Add(IntToStr(Status));
+  Keys.Add('millis');
+  Values.Add(IntToStr(Millis));
+  Keys.Add('path');
+  Values.Add(Request.RawPath);
+  if Problem <> '' then
+  begin
+    Keys.Add('problem');
+    Values.Add(Problem);
+  end;
+  FAccessLog.LogWith(llInfo, Line, nil, Keys, Values);
 end;
 
-{ Una riga per richiesta: ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore.
-  Dal percorso e dal messaggio si tolgono i caratteri di controllo: niente righe false nel registro. }
-procedure TPspHandler.LogLine(const Address, Method, Path: string; Status: Int; Millis: Int64; const Problem: string);
+{ L'errore di una pagina sul logger psp.page, con la richiesta a cui è toccato. }
+procedure TPspHandler.LogPageProblem(Request: TPspHttpRequest; const Problem: string);
 var
-  Builder: TStringBuilder;
-  Tail, Line: string;
-  Position: Int;
+  Keys, Values: TList<String>;
 begin
-  if FLogFd < 0 then
+  if not FPageLog.IsEnabled(llError) then
     Exit;
-  Tail := Path;
-  if Problem <> '' then
-    Tail := Tail + ' "' + Problem + '"';
-  Builder := TStringBuilder.Create();
-  Builder.Append(PspFormatDateTime('yyyy-mm-dd"T"hh:nn:ss', PspNow()) + ' ' + Address + ' ' + Method + ' '
-    + IntToStr(Status) + ' ' + IntToStr(Millis) + 'ms ');
-  for Position := 0 to Length(Tail) - 1 do
-    if Tail[Position] < 32 then
-      Builder.AppendByte(63)
-    else
-      Builder.AppendByte(Tail[Position]);
-  Builder.AppendByte(10);
-  Line := Builder.ToString();
-  FLogLock.Lock();
-  try
-    _FdWrite(FLogFd, Pointer(Line), Length(Line));
-  finally
-    FLogLock.Unlock();
-  end;
+  Keys := TList<String>.Create();
+  Values := TList<String>.Create();
+  Keys.Add('request');
+  Values.Add(Request.RequestId);
+  Keys.Add('method');
+  Values.Add(Request.Method);
+  Keys.Add('path');
+  Values.Add(Request.RawPath);
+  FPageLog.LogWith(llError, Problem, nil, Keys, Values);
 end;
 
 { L'errore che il server dà di suo: una pagina minima, oppure un «problema» JSON a chi parla JSON. }
@@ -153,8 +165,7 @@ begin
     SendError(ARequest, AResponse, 500, '500 Errore nella pagina', Problem)
   else
   begin
-    if FLogFd < 0 then
-      WriteLn('pspd: ' + Problem);
+    LogPageProblem(ARequest, Problem);
     SendError(ARequest, AResponse, 500, '500 Errore nella pagina', '');
   end;
   Result := False;
@@ -288,9 +299,9 @@ begin
     SendError(ARequest, AResponse, 500, '500 Errore nella pagina', Problem)
   else
   begin
-    { senza registro l'errore si vede almeno sull'uscita del programma }
-    if FLogFd < 0 then
-      WriteLn('pspd: ' + Problem);
+    { sul logger psp.page: senza --log va sull'uscita del programma, con --log è già nella riga
+      della richiesta }
+    LogPageProblem(ARequest, Problem);
     { prima la classe degli errori del sito (una volta sola: se è lei ad aver fallito, no) }
     Central := nil;
     if (Controller = nil) or (Controller.ErrorCase = pecNone) then
@@ -310,9 +321,12 @@ var
 begin
   Started := InstantNow().ToUnixMillis();
   Problem := '';
+  { l'identificativo della richiesta: quello di chi sta davanti (un proxy), se ne manda uno, o
+    uno nuovo; torna nella risposta e sta in ogni riga dei registri che la riguarda }
+  Request.RequestId := PspRequestId(Request.Header('x-request-id'));
   Serve(Request, Response, Problem);
-  LogLine(Request.RemoteAddress, Request.Method, Request.RawPath, Response.Status,
-    InstantNow().ToUnixMillis() - Started, Problem);
+  Response.AddHeader('X-Request-Id', Request.RequestId);
+  LogLine(Request, Response.Status, InstantNow().ToUnixMillis() - Started, Problem);
 end;
 
 procedure TPspHandler.Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);

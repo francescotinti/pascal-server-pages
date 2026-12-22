@@ -52,8 +52,8 @@ it change.
 
 Commands, from the root:
 
-    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb and authdb at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (242 tests)"
+    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb and logkit at the versions in toolchain.version, under ~/.cache/psp
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (248 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -68,7 +68,7 @@ Commands, from the root:
   (`PSP_TOOLS` for another folder): Blaise is compiled from its sources in stages, starting from the release
   binary (v0.16.2), which on its own can no longer compile that commit: first the `BLAISE_BRIDGE` commit
   (`22dca1fc`), then the pinned one, then the pinned one compiled by itself (one minute in all; the result
-  is the compiler at its fixed point, checked byte for byte). `basedb`, `migrationsdb` and `authdb` are cloned and installed into PasBuild's
+  is the compiler at its fixed point, checked byte for byte). `basedb`, `migrationsdb`, `authdb` and `logkit` are cloned and installed into PasBuild's
   local repository. `BASEDB_SRC=/percorso` uses a local
   copy of the library's sources. Changing the Blaise commit rebuilds the compiler; two versions of the
   compiler in the same folder mix up each other's `.o` files.
@@ -122,6 +122,7 @@ All in `motore/src/main/pascal`.
 | `pspmultipart.pas`, `pspupload.pas` | `multipart/form-data` forms; the folder of uploaded files (allowed names, saving without overwriting, listing, deletion) |
 | `pspjsonbody.pas` | the JSON body of a request (`application/json`, `…+json`) as fields, where those of a form are; read with Blaise's `Json.Reader` |
 | `pspmigrate.pas` | schema migrations on top of the `migrationsdb` library: the `psp_migrations` table, compiled steps (`TPspMigrationStep`, `PspAddMigrationStep`), the runner of `.psp` files, the Italian messages (`PspMigrationText`) |
+| `psplog.pas` | the server's logs on top of the `logkit` library: the default arrangement, `--log`, `--log-config`, re-reading the file, SIGHUP, the request identifier ("Logs") |
 | `pspproblem.pas` | errors in JSON (RFC 9457, `application/problem+json`) and the rule that says who speaks JSON (`Accept`, then the type of the body) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | kind of a file from its signature and dimensions of an image from its header; binding to `libgd` and to TurboJPEG; resizing and cropping of uploaded images |
 | `psppassword.pas`, `psptotp.pas` | on top of the `authdb` library (https://github.com/francescotinti/authdb: the engine's names, Italian messages): password hashes, one-time tokens; the time-based codes of the second factor |
@@ -164,7 +165,9 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--mail=smtp://HOST[:PORTA]` or `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | the mail of `Server.SendMail` |
 | `--public-url=https://HOST[:PORTA]` | what `Server.PublicUrl` returns; an invalid value stops startup. The engine never derives the site's address from the request |
 | `--trust-proxy` | trusts `X-Forwarded-For` (the visitor's address) and `X-Forwarded-Proto` (`Secure` cookie when the proxy declares `https`): only behind a proxy that writes those headers itself |
-| `--log=FILE` | log: one line per request (time, address, method, status, milliseconds, path, error if any), appended at the end; control characters are removed |
+| `--log=FILE` | log: one line per request (time, address, method, status, milliseconds, path, error if any), appended at the end; control characters are removed; SIGHUP reopens the file |
+| `--log-config=FILE` | the logs are decided by a `.properties` file in the style of log4j2 ("Logs", further down): what goes where, from which level, rolling files, JSON; read again when it changes. Does not go together with `--log` and `--log-level` |
+| `--log-level=LIVELLO` | without a log configuration file: from which level things are written to the output (`trace`, `debug`, `info`, `warn`, `error`, `fatal`, `off`); `--quiet` means `warn` |
 
 An unknown option, a flag with a value or an option without its value stops startup ("Opzione
 non riconosciuta", "option not recognised", exit code 2). This also holds for `--time-limit`, `--memory-limit`, `--max-fields` and `--no-cache`, which the
@@ -382,6 +385,77 @@ connections and 25,000 with one connection per request; `www/index.psp` 80,000 a
 (less than 2 bytes per request over 100,000 requests, in all cases: files, pages, errors, with and without
 persistent connections); with 10,000 sessions open, the cap, 33 MB. The other measurements are in
 [`PRESTAZIONI.md`](../PRESTAZIONI.md); never measure on a server started with `--dev`.
+
+## Logs (`psplog.pas` and the `logkit` library)
+
+What the server writes about itself goes through hierarchical loggers, as in log4j (the library is `logkit`,
+https://github.com/francescotinti/logkit: levels, appenders, layouts; its README has the whole format).
+
+| Logger | What | Level |
+|---|---|---|
+| `psp.access` | one line per request: address, method, status, milliseconds, path, error if any; the same data one by one in the event's context (`request`, `address`, `method`, `status`, `millis`, `path`, `problem`) | `info` |
+| `psp.page` | the error of a page (file, line, column, message), with `request`, `method`, `path` in the context | `error` |
+| `psp.server` | startup, sessions loaded or not saved, the log configuration file read again or wrong | `info`, `warn`, `error`, `fatal` |
+| `psp.migrations` | the migrations applied at startup | `info` |
+| `psp.mail` | mail that does not leave | `warn` |
+
+**Without `--log-config`** the arrangement is the one it always was: everything on the program's output, the
+message as it is (`--quiet` lets through `warn` and above, `--log-level` says it in full); requests are not
+written. With `--log=FILE` requests go to that file, one line each (`2026-12-22T12:05:09 127.0.0.1
+GET 200 3ms /index.psp`, the error in quotes at the end), and the error of a page is only in its line, not on
+the output. Option errors, those that stop startup and the output of `--migrate-status` stay on the program's
+output: they are for whoever starts it.
+
+**With `--log-config=FILE`** the file decides, in log4j2's `.properties` format: appenders `Console`, `File`,
+`RollingFile` (by size, by day, how many to keep), `Memory`; a pattern layout (`%d %-5p %c
+[%X{request}] %m%n`) or `JsonLayout` (one JSON line per event, with the context); a level per logger. An example:
+
+    property.dove = /var/log/psp
+
+    appender.server.type = RollingFile
+    appender.server.fileName = ${dove}/server.log
+    appender.server.layout.pattern = %d %-5p %c [%X{request}] %m%n
+    appender.server.policies.time.interval = 1
+    appender.server.strategy.max = 30
+
+    appender.richieste.type = RollingFile
+    appender.richieste.fileName = ${dove}/richieste.json
+    appender.richieste.layout.type = JsonLayout
+    appender.richieste.policies.size.size = 50MB
+    appender.richieste.strategy.max = 10
+
+    rootLogger = info, server
+
+    logger.richieste.name = psp.access
+    logger.richieste.additivity = false
+    logger.richieste.appenderRef.a.ref = richieste
+
+`psp.access` without an entry of its own inherits from the root: requests end up with everything else. The
+file is read again when it changes (it is looked at every `PspLogReloadSeconds`, 5 seconds), without a
+restart; if the new one is wrong this is said once on `psp.server` and on standard error, and the previous one
+stays in force. At startup a wrong file stops the program with file, line and reason (the reason is in the
+library's English). `--log-config` does not go together with `--log` and `--log-level`. A startup that fails
+(port taken, `global.psp` failed) is also a `fatal` event of `psp.server`.
+
+**The request identifier.** Every response carries `X-Request-Id`: the one sent by whoever asks (a proxy), if
+it is made of letters, digits, dot, hyphen and underscore and is no longer than 64 characters; otherwise a new
+one (eight hexadecimal digits that change at every start, a hyphen, a count). It is in the context of the
+events of `psp.access` and `psp.page` (`%X{request}`, or the `request` field in JSON): the line of the
+request and that of its error are found by the same value.
+
+**SIGHUP** reopens the log files (for whoever rotates them from outside, `logrotate`: within a second) instead
+of stopping the program; this also holds for `--log=FILE`. `deploy/psp.service` sends it with
+`systemctl reload`.
+
+Writes: each event is a single `write`, nothing waits in memory; the writer composes the text outside any
+lock, and each appender has its own for the write. Measured on 2026-12-22 on this machine (24 threads, `ab`
+with 64 connections, a minimal page): 40,001 lines for 40,001 requests, all whole, also with the file rolling;
+without a log 82–83,000 requests a second; with `--log` 68–81,000 in four runs (the previous hand-written
+log: 77–84,000); with JSON and the file rolling 77–80,000 in two runs. `ab` has a single thread and at these
+speeds it is the limit: small differences do not show.
+
+Not there: a logger for pages and for the site's objects (next stage); background (asynchronous) writes;
+compression of the files put aside; syslog.
 
 ## What is served
 
