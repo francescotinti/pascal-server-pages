@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-22 — Registri: syslog (K2)
+
+- In `logkit` (`e3f3a50`, 60 test): unità `logkit.syslog`, `TSyslogLayout` (RFC 5424 e il
+  formato BSD della RFC 3164), e il tipo `Syslog` nel file: un `Socket` con quel layout. Il nome della
+  macchina viene da `gethostname` (Blaise non lo dà), il processo da `GetProcessID`.
+- Scelte: il contesto dell'evento nei dati strutturati (`[mdc@32473 request="…"]`), col numero
+  d'impresa degli esempi finché chi configura non dice il suo; un messaggio è sempre una riga; in TCP
+  la separazione è la fine riga (`newLine`), la più diffusa, non la lunghezza davanti.
+- Provato contro un `rsyslogd` 8.2604 vero, avviato da utente con un file suo (`~/.cache/psp/syslog`,
+  porta 5514, UDP e TCP): dodici messaggi, nei due formati e nei due protocolli, con lettere accentate,
+  un'eccezione e un contesto con virgolette e parentesi quadre. Priorità, versione, momento, macchina,
+  programma, processo, dati strutturati e testo letti tutti giusti.
+- Nota del side agent accolta prima del commit: col formato BSD come predefinito (quello di log4j)
+  l'identificativo della richiesta spariva, e il nome del logger non c'era in nessuno dei due formati.
+  Ora il predefinito è RFC 5424 e il logger è il primo dei dati strutturati (davanti al testo in BSD),
+  con `includeLogger = false` per toglierlo. Riprovato contro lo stesso `rsyslogd`.
+- `prova.sh`: 129 verifiche (un messaggio RFC 5424 per richiesta, col contesto, al raccoglitore finto).
+
 ## 2026-12-22 — Registri: le righe a un'altra macchina (K1), e un difetto della compressione
 
 - L'utente ha chiesto gli appender di rete e di base di dati di log4j (pagine «network» e «database»

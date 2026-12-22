@@ -405,7 +405,7 @@ non sull'uscita. Gli errori delle opzioni, quelli che fermano l'avvio e l'uscita
 sull'uscita del programma: sono per chi lo avvia.
 
 **Con `--log-config=FILE`** decide il file, nel formato `.properties` di log4j2: appender `Console`, `File`,
-`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`, `Async` (una coda davanti ad altri appender), `SMTP` (una posta per gli errori), `Socket` (le righe a un'altra macchina, in TCP o UDP); layout a modello (`%d %-5p %c
+`RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`, `Async` (una coda davanti ad altri appender), `SMTP` (una posta per gli errori), `Socket` (le righe a un'altra macchina, in TCP o UDP), `Syslog` (lo stesso, nel formato di syslog); layout a modello (`%d %-5p %c
 [%X{request}] %m%n`) o `JsonLayout` (una riga JSON per evento, col contesto); un livello per logger. Un esempio:
 
     property.dove = /var/log/psp
@@ -572,7 +572,38 @@ Provato dal vivo in `prova.sh` contro `tools/ascolta.py` (un raccoglitore finto,
 arrivano, il raccoglitore si ferma e riparte. Non provato: un raccoglitore vero (Logstash, Vector), una rete
 vera con le sue perdite, un nome che cambia indirizzo.
 
-Non c'è: syslog, TLS verso il raccoglitore, HTTP (tappe K2–K4 del piano).
+**A un server syslog**: un appender `Syslog` è un `Socket` col layout di syslog (il `SyslogAppender` di
+log4j), per rsyslog, syslog-ng o il raccoglitore di un servizio.
+
+    appender.sys.type = Syslog
+    appender.sys.host = registri.example.com
+    appender.sys.port = 514
+    appender.sys.protocol = UDP
+    appender.sys.appName = bottega
+
+    <134>1 2026-12-22T11:05:09.102+01:00 web1 bottega 4242 - [mdc@32473 logger="psp.access" request="7f3a" status="200"] testo
+    <134>Dec 22 11:05:09 web1 bottega[4242]: psp.access - testo
+
+- `format` = `RFC5424` (se non si dice) oppure `BSD`, il formato vecchio, senza anno, millisecondi e
+  contesto: l'identificativo della richiesta lì non c'è. In log4j il predefinito è `BSD`: qui no, proprio
+  perché perde il contesto; `facility` (`LOCAL0` se non si dice; `LOCAL0`…`LOCAL7`, `USER`, `DAEMON`, `AUTH`…);
+  `appName`; `hostName` (quello della macchina). `host`, `port`, `protocol` e i tempi massimi sono quelli
+  di `Socket`, con gli stessi limiti; chiavi `layout.…` sono rifiutate.
+- La gravità viene dal livello: `FATAL` 2, `ERROR` 3, `WARN` 4, `INFO` 6, `DEBUG` e `TRACE` 7.
+- Con `RFC5424` il contesto della riga (richiesta, indirizzo, esito…) va nei dati strutturati:
+  `includeMDC` (`true`), `mdcId` (`mdc`), `enterpriseNumber` (32473, il numero riservato agli esempi:
+  chi ne ha uno suo lo dica).
+- Il nome del logger è il primo dei dati strutturati (`RFC5424`) o sta davanti al testo (`BSD`);
+  `includeLogger = false` lo toglie.
+- Un messaggio è sempre una riga (i caratteri di controllo diventano spazi); l'eccezione segue il testo.
+- In TCP i messaggi si separano con la fine riga (`newLine`, `true` in TCP e `false` in UDP se non si
+  dice); la lunghezza davanti (l'altro modo della RFC 6587) non c'è.
+
+Provato il 2026-12-22 contro un `rsyslogd` 8 vero avviato da utente (UDP e TCP, i due formati, testo con
+lettere accentate, dati strutturati con virgolette e parentesi: tutti i campi letti giusti) e, in
+`prova.sh`, contro `tools/ascolta.py`. Non provato: syslog-ng, `journald`, un servizio in rete.
+
+Non c'è: TLS verso il raccoglitore, HTTP (tappe K3 e K4 del piano).
 
 ## Che cosa si serve
 

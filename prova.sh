@@ -249,9 +249,17 @@ appender.udp.host = localhost
 appender.udp.port = $PORTA_RACCOLTA
 appender.udp.protocol = UDP
 appender.udp.layout.pattern = %c %m%n
+appender.sys.type = Syslog
+appender.sys.host = 127.0.0.1
+appender.sys.port = $PORTA_RACCOLTA
+appender.sys.protocol = UDP
+appender.sys.facility = LOCAL3
+appender.sys.appName = pspd
+appender.sys.newLine = true
 appender.coda.type = Async
 appender.coda.appenderRef.a.ref = tcp
 appender.coda.appenderRef.b.ref = udp
+appender.coda.appenderRef.c.ref = sys
 appender.diretto.type = Socket
 appender.diretto.host = 127.0.0.1
 appender.diretto.port = $PORTA_RACCOLTA
@@ -264,6 +272,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; 
 curl -s -o /dev/null "$U/index.psp?[1-50]"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(wc -l < "$DATI/registri/raccolta.tcp" 2>/dev/null || echo 0)" -ge 51 ] && break; sleep 0.3; done
 ok "appender Socket: le righe arrivano a un raccoglitore in rete, in TCP (JSON, una per riga) e in UDP" '[ "$(grep -c "^{.*\"logger\":\"psp.access\".*\"path\":\"/index.psp\"}}$" "$DATI/registri/raccolta.tcp")" -ge 51 ] && grep -q "^psp.access " "$DATI/registri/raccolta.udp"'
+ok "appender Syslog: un messaggio RFC 5424 per richiesta, con priorità, macchina, programma, processo e il contesto come dati strutturati" 'grep -q -E "^<158>1 [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+[+-][0-9]{2}:[0-9]{2} [^ ]+ pspd [0-9]+ - \[mdc@32473 logger=\"psp.access\" request=\"[^\"]+\" address=\"127.0.0.1\" method=\"GET\" status=\"200\" millis=\"[0-9]+\" path=\"/index.psp\"\] " "$DATI/registri/raccolta.udp"'
 ok "appender Socket senza una coda davanti: il server avvisa che le pagine aspetterebbero con lui" 'grep -q "^registri: l.appender diretto scrive in rete senza una coda davanti" "$DATI/registri/uscita-rete.txt" && ! grep -q "appender tcp scrive in rete" "$DATI/registri/uscita-rete.txt"'
 kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
 PRIMA="$(wc -l < "$DATI/registri/raccolta.tcp")"

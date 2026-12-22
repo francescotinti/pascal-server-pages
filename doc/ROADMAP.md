@@ -209,7 +209,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   `PspLogLoggers`, `PspLogSetLevel`, `/admin/logger` nella bottega).
   ✅ H5 compressione dei file messi da parte (`filePattern` che finisce in `.gz`, col Deflate della libreria di Blaise, in un thread suo).
   Terzo piano dei registri (approvato il 2026-12-22: gli appender di rete e di base di dati di log4j, prima
-  della posta): ✅ K1 `Socket` (TCP e UDP); ⬜ K2 `Syslog` (RFC 5424 e BSD); ⬜ K3 TLS per i due; ⬜ K4 `Http`
+  della posta): ✅ K1 `Socket` (TCP e UDP); ✅ K2 `Syslog` (RFC 5424 e BSD); ⬜ K3 TLS per i due; ⬜ K4 `Http`
   (anche a blocchi); ⬜ K5 `Database` nella libreria (colonne mappate, blocchi, riprova; chi scrive lo dà il
   programma); ⬜ K6 `Database` nel motore, sopra `basedb` (tabella da una migrazione, nessun `literal`).
   Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,

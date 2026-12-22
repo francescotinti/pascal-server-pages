@@ -410,7 +410,7 @@ the output. Option errors, those that stop startup and the output of `--migrate-
 output: they are for whoever starts it.
 
 **With `--log-config=FILE`** the file decides, in log4j2's `.properties` format: appenders `Console`, `File`,
-`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`, `Async` (a queue in front of other appenders), `SMTP` (a mail for errors), `Socket` (the lines to another machine, over TCP or UDP); a pattern layout (`%d %-5p %c
+`RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`, `Async` (a queue in front of other appenders), `SMTP` (a mail for errors), `Socket` (the lines to another machine, over TCP or UDP), `Syslog` (the same, in the syslog format); a pattern layout (`%d %-5p %c
 [%X{request}] %m%n`) or `JsonLayout` (one JSON line per event, with the context); a level per logger. An example:
 
     property.dove = /var/log/psp
@@ -582,7 +582,38 @@ Tested live in `prova.sh` against `tools/ascolta.py` (a fake collector, TCP and 
 the collector stops and starts again. Not tested: a real collector (Logstash, Vector), a real network with
 its losses, a name that changes address.
 
-Not there: syslog, TLS towards the collector, HTTP (stages K2–K4 of the plan).
+**To a syslog server**: a `Syslog` appender is a `Socket` with the syslog layout (log4j's
+`SyslogAppender`), for rsyslog, syslog-ng or the collector of a service.
+
+    appender.sys.type = Syslog
+    appender.sys.host = logs.example.com
+    appender.sys.port = 514
+    appender.sys.protocol = UDP
+    appender.sys.appName = bottega
+
+    <134>1 2026-12-22T11:05:09.102+01:00 web1 bottega 4242 - [mdc@32473 logger="psp.access" request="7f3a" status="200"] text
+    <134>Dec 22 11:05:09 web1 bottega[4242]: psp.access - text
+
+- `format` = `RFC5424` (when not said) or `BSD`, the old format, with no year, milliseconds or context:
+  the request identifier is not there. In log4j the default is `BSD`: not here, precisely because it
+  loses the context; `facility` (`LOCAL0` when not said; `LOCAL0`…`LOCAL7`, `USER`, `DAEMON`, `AUTH`…);
+  `appName`; `hostName` (the machine's). `host`, `port`, `protocol` and the timeouts are those of
+  `Socket`, with the same limits; `layout.…` keys are refused.
+- The severity comes from the level: `FATAL` 2, `ERROR` 3, `WARN` 4, `INFO` 6, `DEBUG` and `TRACE` 7.
+- With `RFC5424` the context of the line (request, address, status…) goes into the structured data:
+  `includeMDC` (`true`), `mdcId` (`mdc`), `enterpriseNumber` (32473, the number reserved for examples:
+  say yours if you have one).
+- The logger's name is the first of the structured data (`RFC5424`) or stands in front of the text
+  (`BSD`); `includeLogger = false` leaves it out.
+- A message is always one line (control characters become spaces); the exception follows the text.
+- Over TCP messages are separated by the end of line (`newLine`, `true` over TCP and `false` over UDP
+  when not said); the length in front (the other way of RFC 6587) is not there.
+
+Tested on 2026-12-22 against a real `rsyslogd` 8 started as a user (UDP and TCP, both formats, text with
+accented letters, structured data with quotes and brackets: every field read correctly) and, in
+`prova.sh`, against `tools/ascolta.py`. Not tested: syslog-ng, `journald`, a service on the network.
+
+Not there: TLS towards the collector, HTTP (stages K3 and K4 of the plan).
 
 ## What is served
 

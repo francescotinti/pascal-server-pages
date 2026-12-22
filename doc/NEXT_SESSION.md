@@ -7,7 +7,7 @@ libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo com
 successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
-  55 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  60 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
   e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README è stato letto dall'utente il 2026-12-22; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non ci sono filtri oltre la soglia). Provati il 2026-12-22: due programmi sullo stesso
   file che ruota (6 001 righe su 6 001, tutte intere: una prova sola, non una garanzia), un disco pieno
   (`/dev/full`: le pagine vanno e il server lo dice), un cambio di minuto e uno d'ora veri. Non provato:
@@ -100,8 +100,13 @@ successiva.
     `MSG_PEEK` e `SOCK_DGRAM` sono scritte nella libreria (uguali su Linux, BSD e macOS). Non provato:
     un raccoglitore vero (Logstash, Vector), una rete vera, IPv6 dal vivo (provato solo il passaggio da
     `::1` a `127.0.0.1`), il costo sotto carico (il percorso di una richiesta non è cambiato: non misurato).
-  - K2 `Syslog` (layout RFC 5424 e BSD, `facility`, `appName`, sopra K1; prova contro `rsyslog` o
-    `journald` se si può senza root, altrimenti contro `ascolta.py`).
+  - K2 **fatta**: appender `Syslog` (`logkit.syslog`, `TSyslogLayout`; `doc/TECNICO.md`, «Registri»):
+    RFC 5424 e BSD, il contesto nei dati strutturati. Provato contro un `rsyslogd` 8 vero avviato da
+    utente (`~/.cache/psp/syslog`, porta 5514). Da sapere: se non si dice, il formato è RFC 5424 (in log4j è BSD, che perde
+    il contesto: nota del side agent accolta) e il protocollo TCP, come in log4j; il numero
+    d'impresa predefinito è 32473 (quello degli esempi), non quello di log4j; in TCP solo la fine riga,
+    non la lunghezza davanti; il nome del logger è nei dati strutturati, o davanti al testo in BSD
+    (`includeLogger`). Non provato: syslog-ng, `journald`, un servizio in rete.
   - K3 TLS per `Socket` e `Syslog` (`Net.Tls` di Blaise, da verificare che regga; verifica del nome
     sempre accesa; prova contro `openssl s_server`).
   - K4 `Http` (`url`, `method`, intestazioni, tempi massimi, non 2xx = non scritta; in più di log4j
