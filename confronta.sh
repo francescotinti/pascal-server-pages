@@ -900,20 +900,25 @@ fi
 # ---- posta con TLS: dall'inizio (smtps) e dopo STARTTLS, col certificato di prova della libreria mailkit ----
 CERTIFICATI_POSTA="${MAILKIT_SRC:-${PSP_TOOLS:-$HOME/.cache/psp}/mailkit}/src/test/tls"
 # posta_tls NOME "OPZIONI DEL RELAY" SCHEMA [opzioni di pspd…]: una pagina spedisce una lettera; in
-# $LAVORO/relay/tls.txt vanno l'esito, quante lettere ha il relay, sotto quale TLS, e ciò che dice il registro
+# $LAVORO/relay/$ESITI_POSTA vanno l'esito, quante lettere ha il relay, sotto quale TLS e con quale utente, e
+# ciò che dice il registro. UTENTE_POSTA va davanti all'host (utente@), AMBIENTE_POSTA nell'ambiente del server.
+ESITI_POSTA=tls.txt; UTENTE_POSTA=""; AMBIENTE_POSTA=""
 posta_tls() {
   local nome="$1" relay="$2" schema="$3"
   shift 3
   rm -rf "$LAVORO/relay/tls-lettere"
   python3 "$HERE/tools/relay_finto.py" "$PORTA_RELAY" "$LAVORO/relay/tls-lettere" $relay & RELAY=$!
   for tentativo in $(seq 40); do (exec 3<>"/dev/tcp/127.0.0.1/$PORTA_RELAY") 2>/dev/null && break; sleep 0.1; done
-  "$PSPD" --root="$LAVORO/relay/www" --port="$PORTA" --quiet --mail="$schema://localhost:$PORTA_RELAY" --mail-from=sito@example.com "$@" > "$LAVORO/relay/tls-uscita.txt" 2>&1 & SERVER=$!
+  env $AMBIENTE_POSTA "$PSPD" --root="$LAVORO/relay/www" --port="$PORTA" --quiet --mail="$schema://${UTENTE_POSTA}localhost:$PORTA_RELAY" --mail-from=sito@example.com "$@" > "$LAVORO/relay/tls-uscita.txt" 2>&1 & SERVER=$!
   for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/manca" && break; sleep 0.2; done
   {
-    echo "$nome: $(curl -s "http://127.0.0.1:$PORTA/posta.psp?a=ada@example.com"), lettere $(ls "$LAVORO/relay/tls-lettere" | wc -l) $(grep -h '^X-Envelope-Tls' "$LAVORO"/relay/tls-lettere/*.eml 2>/dev/null | tr -d '\r')"
+    echo "$nome: $(curl -s "http://127.0.0.1:$PORTA/posta.psp?a=ada@example.com"), lettere $(ls "$LAVORO/relay/tls-lettere" | wc -l) $(grep -h '^X-Envelope-\(Tls\|User\)' "$LAVORO"/relay/tls-lettere/*.eml 2>/dev/null | tr -d '\r' | tr '\n' ' ')" | sed 's/ *$//'
     # il motivo di un TLS non riuscito lo scrive la libreria del TLS, e cambia da una macchina all'altra
     grep -o 'posta, .*' "$LAVORO/relay/tls-uscita.txt" | sed 's/TLS non riuscito: .*/TLS non riuscito: …/'
-  } >> "$LAVORO/relay/tls.txt"
+    grep -o 'attenzione: .*posta.*' "$LAVORO/relay/tls-uscita.txt"
+    # la parola d'ordine di prova non deve comparire in nulla di ciò che il server scrive
+    grep -q 'segret' "$LAVORO/relay/tls-uscita.txt" && echo "LA PAROLA D'ORDINE È NELL'USCITA DEL SERVER"
+  } >> "$LAVORO/relay/$ESITI_POSTA"
   ferma
   kill $RELAY 2>/dev/null; wait $RELAY 2>/dev/null
 }
@@ -929,17 +934,45 @@ if [ -f "$CERTIFICATI_POSTA/server.pem" ]; then
   posta_tls "in chiaro verso un relay col TLS dall'inizio" "--tls=$COPPIA" smtp
   sed "s/:$PORTA_RELAY/:RELAY/g" "$LAVORO/relay/tls.txt" > "$LAVORO/relay/tls-pulito.txt"
   if attesa relay/tls.txt "$LAVORO/relay/tls-pulito.txt" && [ "$(grep -c ': inviata, lettere 1 X-Envelope-Tls: TLSv1' "$LAVORO/relay/tls.txt")" = 3 ] \
-      && [ "$(grep -c ': non inviata, lettere 0 $' "$LAVORO/relay/tls.txt")" = 4 ]; then
+      && [ "$(grep -c ': non inviata, lettere 0$' "$LAVORO/relay/tls.txt")" = 4 ]; then
     echo "ok   posta con TLS: smtps e STARTTLS consegnano sotto TLS; certificato non fidato, STARTTLS non offerto e relay sbagliato no"
   else
     echo "FAIL posta con TLS: esiti diversi"; diverso relay/tls.txt 12; cut -c1-200 "$LAVORO/relay/tls.txt"; ERRORI=$((ERRORI + 1))
   fi
+  # ---- posta con utente e parola d'ordine: da un file, dall'ambiente, nell'indirizzo ----
+  ESITI_POSTA=auth.txt
+  : > "$LAVORO/relay/auth.txt"
+  CONTO="--auth=sito@example.com:segreta:1"
+  printf 'segreta:1\n' > "$LAVORO/relay/parola.txt"; chmod 600 "$LAVORO/relay/parola.txt"
+  printf 'segretasbagliata\n' > "$LAVORO/relay/sbagliata.txt"; chmod 644 "$LAVORO/relay/sbagliata.txt"
+  UTENTE_POSTA="sito%40example.com@"
+  posta_tls "smtps, parola da un file" "--tls=$COPPIA $CONTO" smtps --mail-ca="$CERTIFICATI_POSTA/ca.pem" --mail-password-file="$LAVORO/relay/parola.txt"
+  AMBIENTE_POSTA="PSP_MAIL_PASSWORD=segreta:1"
+  posta_tls "starttls, parola dall'ambiente" "--starttls=$COPPIA $CONTO" smtp+starttls --mail-ca="$CERTIFICATI_POSTA/ca.pem"
+  AMBIENTE_POSTA=""
+  posta_tls "parola sbagliata, in un file che altri leggono" "--tls=$COPPIA $CONTO" smtps --mail-ca="$CERTIFICATI_POSTA/ca.pem" --mail-password-file="$LAVORO/relay/sbagliata.txt"
+  posta_tls "relay che non offre l'ingresso" "--tls=$COPPIA" smtps --mail-ca="$CERTIFICATI_POSTA/ca.pem" --mail-password-file="$LAVORO/relay/parola.txt"
+  UTENTE_POSTA="sito%40example.com:segreta%3A1@"
+  posta_tls "smtps, parola nell'indirizzo" "--tls=$COPPIA $CONTO" smtps --mail-ca="$CERTIFICATI_POSTA/ca.pem"
+  UTENTE_POSTA=""
+  posta_tls "relay che vuole l'ingresso, server senza utente" "--tls=$COPPIA $CONTO" smtps --mail-ca="$CERTIFICATI_POSTA/ca.pem"
+  ESITI_POSTA=tls.txt
+  sed -e "s/:$PORTA_RELAY/:RELAY/g" -e "s#$LAVORO#LAVORO#g" "$LAVORO/relay/auth.txt" > "$LAVORO/relay/auth-pulito.txt"
+  if attesa relay/auth.txt "$LAVORO/relay/auth-pulito.txt" && [ "$(grep -c ': inviata, lettere 1 X-Envelope-Tls: TLSv1.3 X-Envelope-User: sito@example.com' "$LAVORO/relay/auth.txt")" = 3 ] \
+      && [ "$(grep -c ': non inviata, lettere 0$' "$LAVORO/relay/auth.txt")" = 3 ] && ! grep -q "NELL'USCITA" "$LAVORO/relay/auth.txt"; then
+    echo "ok   posta con utente e parola d'ordine: da file, ambiente e indirizzo entra; parola sbagliata, ingresso non offerto o mancante no"
+  else
+    echo "FAIL posta con utente e parola d'ordine: esiti diversi"; diverso relay/auth.txt 12; cut -c1-200 "$LAVORO/relay/auth.txt"; ERRORI=$((ERRORI + 1))
+  fi
 else
   echo "FAIL posta con TLS: mancano i certificati di prova in $CERTIFICATI_POSTA"; ERRORI=$((ERRORI + 1))
 fi
+non_parte "utente del relay senza parola d'ordine" "$LAVORO/relay/www" --mail=smtps://utente@host --mail-from=sito@example.com
+non_parte "parola d'ordine del relay senza utente" "$LAVORO/relay/www" --mail=smtps://host --mail-password-file="$LAVORO/relay/parola.txt" --mail-from=sito@example.com
+non_parte "parola d'ordine del relay in un file che non c'è" "$LAVORO/relay/www" --mail=smtps://utente@host --mail-password-file="$LAVORO/manca.txt" --mail-from=sito@example.com
 non_parte "--mail-ca con un relay in chiaro" "$LAVORO/relay/www" --mail=smtp://host --mail-ca="$CERTIFICATI_POSTA/ca.pem" --mail-from=sito@example.com
 non_parte "--mail-ca con un file che non c'è" "$LAVORO/relay/www" --mail=smtps://host --mail-ca="$LAVORO/manca.pem" --mail-from=sito@example.com
-non_parte "relay con utente e parola d'ordine nell'indirizzo" "$LAVORO/relay/www" --mail=smtp://utente:parola@host --mail-from=sito@example.com
+non_parte "relay in chiaro con utente e parola d'ordine" "$LAVORO/relay/www" --mail=smtp://utente:parola@host --mail-from=sito@example.com
 non_parte "relay con una porta che non è una porta" "$LAVORO/relay/www" --mail=smtp://host:70000 --mail-from=sito@example.com
 
 # ---- PostgreSQL, MySQL e MariaDB: le pagine di tests/pagine-pg e tests/pagine-mysql, per ogni server di prova

@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Posta, tappa E2: utente e parola d'ordine del relay
+
+- `--mail=smtps://UTENTE@HOST` (anche `smtp+starttls://`), con la parola d'ordine da
+  `--mail-password-file`, dall'indirizzo o da `PSP_MAIL_PASSWORD`. La libreria sapeva già entrare
+  (PLAIN, LOGIN): il lavoro è stato nel motore, cioè da dove arriva la parola e che cosa ferma l'avvio.
+- **Che cosa ferma l'avvio**: un utente con `smtp://` (in chiaro mai), un utente senza parola, una parola
+  senza utente, un file della parola che manca o è vuoto.
+- **Che cosa avvisa soltanto**, come per le basi di dati: la parola sulla riga di comando (la legge
+  chiunque con `ps`), il file della parola o quello di configurazione leggibili da altri.
+- I rifiuti di `--mail` non ripetono più l'indirizzo com'è stato scritto ma senza utente e parola: prima
+  «porta non valida in smtp://…» avrebbe stampato la parola d'ordine sull'uscita e nei registri. C'è un
+  test per ognuno dei tre rifiuti, e `confronta.sh` cerca la parola di prova in tutto ciò che il server
+  scrive.
+- `confronta.sh`: sei casi nuovi (`tests/attese/relay/auth.txt`) contro il relay finto con
+  `--auth=UTENTE:PAROLA` (la parola di prova ha i due punti dentro, per provare `%3A`).
+- Non fatto: provare il relay all'avvio (una parola sbagliata si scopre alla prima lettera). Sarebbe un
+  avvio che dipende dalla rete: da decidere.
+
 ## 2026-12-23 — Posta, tappa E1: la libreria `mailkit` e il TLS
 
 Piano approvato dall'utente («Approvo E1-E4, direi libreria a sé»).

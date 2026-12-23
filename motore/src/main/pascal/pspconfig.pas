@@ -146,7 +146,7 @@ var
   Lines, DbArgs, PspArgs, Seen: TList<String>;
   Index, Equal: Int;
   Line, Section, Key, Value, Lower, Marker: string;
-  Warned: Boolean;
+  Warned, MailWarned: Boolean;
 begin
   if GetFileKind(FileName, True) <> fkFile then
     raise Exception.Create('File di configurazione inesistente: ' + FileName);
@@ -157,6 +157,7 @@ begin
   Seen := TList<String>.Create();
   Section := '';
   Warned := False;
+  MailWarned := False;
   for Index := 0 to Lines.Count - 1 do
   begin
     Line := Lines[Index];
@@ -212,7 +213,15 @@ begin
           raise Exception.Create('Configurazione: ' + Key + ' vuole 1 o 0, trovato "' + Value + '"');
       end
       else
+      begin
         PspArgs.Add('--' + Key + '=' + Value);
+        { la parola d'ordine del relay della posta in un file che altri possono leggere }
+        if (Key = 'mail') and PasswordIsNotEmpty(Value) and not MailWarned and ((GetPermissions(FileName) and 63) <> 0) then
+        begin
+          MailWarned := True;
+          WriteLn(StdErr, 'attenzione: ' + FileName + ' contiene la parola d''ordine della posta ed è leggibile da altri utenti (chmod 600)');
+        end;
+      end;
     end;
   end;
   { prima le basi di dati, poi il resto: l'ordine della versione per Free Pascal }
@@ -244,6 +253,9 @@ begin
     if StartsStr('--db=', Argument) and (Pos('://', Argument) >= 0) and PspUrlHasPassword(Argument) then
       WriteLn(StdErr, 'attenzione: la parola d''ordine di una base di dati è sulla riga di comando, visibile agli altri '
         + 'utenti della macchina: va nel file di configurazione (permessi 600) o in PSP_DB_<NOME>_PASSWORD');
+    if StartsStr('--mail=', Argument) and PspUrlHasPassword(Argument) then
+      WriteLn(StdErr, 'attenzione: la parola d''ordine della posta è sulla riga di comando, visibile agli altri '
+        + 'utenti della macchina: va in un file (--mail-password-file, permessi 600) o in PSP_MAIL_PASSWORD');
   end;
 end;
 

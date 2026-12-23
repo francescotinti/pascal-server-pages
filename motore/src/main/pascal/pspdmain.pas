@@ -50,8 +50,8 @@ begin
 end;
 
 const
-  KnownOptions: array[0..25] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
-    'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
+  KnownOptions: array[0..26] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+    'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'mail-password-file', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
     'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
     'session-store', 'log-config', 'log-level');
 
@@ -303,6 +303,25 @@ begin
     GetLogger(PspLogServer).Fatal(Text);
 end;
 
+{ La parola d'ordine del relay della posta, da un file che contiene solo lei (la fine riga in
+  fondo non conta). Un file che altri utenti possono leggere lo si dice, come per le basi di dati. }
+function MailPasswordFrom(const FileName: string): string;
+var
+  Last: Int;
+begin
+  if GetFileKind(FileName) <> fkFile then
+    raise Exception.Create('--mail-password-file: ' + FileName + ' non è un file');
+  Result := PspReadFile(FileName);
+  Last := Length(Result);
+  while (Last > 0) and ((Result[Last - 1] = 10) or (Result[Last - 1] = 13)) do
+    Last := Last - 1;
+  Result := Copy(Result, 0, Last);
+  if Result = '' then
+    raise Exception.Create('--mail-password-file: ' + FileName + ' è vuoto');
+  if (GetPermissions(FileName) and 63) <> 0 then
+    WriteLn(StdErr, 'attenzione: ' + FileName + ' contiene la parola d''ordine della posta ed è leggibile da altri utenti (chmod 600)');
+end;
+
 { Esce, dopo aver scritto ciò che i registri tengono in coda. }
 procedure LeaveWith(Code: Int);
 begin
@@ -334,7 +353,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -410,6 +429,13 @@ begin
         raise Exception.Create('--mail-ca: serve solo con --mail=smtps://… o smtp+starttls://…');
       GHandler.Engine.Mailer.SetCaFile(Option('mail-ca', ''));
     end;
+    { la parola d'ordine dell'utente del relay: da un file, dall'ambiente, o già nell'indirizzo }
+    if Option('mail-password-file', '') <> '' then
+      GHandler.Engine.Mailer.SetPassword(MailPasswordFrom(Option('mail-password-file', '')))
+    else if (GHandler.Engine.Mailer.User <> '') and not GHandler.Engine.Mailer.HasPassword() then
+      GHandler.Engine.Mailer.SetPassword(GetEnvironmentVariable('PSP_MAIL_PASSWORD'));
+    if GHandler.Engine.Mailer.AccountProblem() <> '' then
+      raise Exception.Create(GHandler.Engine.Mailer.AccountProblem());
     if Option('mail-from', '') <> '' then
     begin
       if not PspIsEmail(Option('mail-from', '')) then

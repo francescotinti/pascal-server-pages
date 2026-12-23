@@ -9,6 +9,12 @@
     smtp+starttls://host[:587]    in chiaro, poi TLS (STARTTLS): se il relay non lo offre non parte
     smtps://host[:465]            TLS dall'inizio
 
+  Per entrare nel relay con utente e parola d'ordine (AUTH PLAIN o LOGIN, ciò che il relay offre)
+  l'utente si scrive prima dell'host: smtps://utente@host (l'host comincia dopo l'ultima @: un
+  indirizzo di posta come utente si scrive com'è; %XX per %, /, ?, # e lo spazio). La parola d'ordine arriva da un file
+  (--mail-password-file), dall'ambiente (PSP_MAIL_PASSWORD) o dall'indirizzo (utente:parola@host).
+  Solo sotto TLS: con smtp:// un utente ferma l'avvio.
+
   Col TLS il certificato del relay è sempre verificato, coi certificati del sistema e con quelli
   di --mail-ca (un file PEM, per un'autorità propria); non c'è un'opzione per saltare il controllo.
 
@@ -46,17 +52,24 @@ type
     FPort: Int;
     FSecurity: TMailSecurity;
     FCaFile: string;
+    FUser, FPassword: string;
     FTimeoutMs: Int;
     function NewMessage(const ToAddress, Subject, Body: string): TMailMessage;
     function SendToFolder(const Message: string; out Problem: string): Boolean;
     function SendToRelay(Message: TMailMessage; out Problem: string): Boolean;
   public
     constructor Create;
-    { 'smtp://host[:porta]', 'smtp+starttls://…', 'smtps://…' oppure 'dir:/percorso'. Solleva
-      un'eccezione se non è valida. }
+    { 'smtp://host[:porta]', 'smtp+starttls://[utente[:parola]@]host…', 'smtps://…' oppure
+      'dir:/percorso'. Solleva un'eccezione se non è valida; il testo non ripete mai l'utente né
+      la parola d'ordine. }
     procedure SetTarget(const Target: string);
     { Un file PEM con altri certificati di cui fidarsi. Solleva un'eccezione se non si legge. }
     procedure SetCaFile(const FileName: string);
+    { La parola d'ordine dell'utente scritto in --mail, quando arriva da un file o dall'ambiente. }
+    procedure SetPassword(const Value: string);
+    function HasPassword: Boolean;
+    { '' se utente e parola d'ordine stanno insieme, altrimenti che cosa manca. }
+    function AccountProblem: string;
     function Configured: Boolean;
     { Il messaggio completo (intestazioni e corpo), righe chiuse da CR LF. }
     function Compose(const ToAddress, Subject, Body: string): string;
@@ -69,6 +82,7 @@ type
     { 'smtp', 'smtp+starttls', 'smtps'; '' con una cartella o senza posta }
     function Scheme: string;
     property CaFile: string read FCaFile;
+    property User: string read FUser;
     property TimeoutMs: Int read FTimeoutMs write FTimeoutMs;
   end;
 
@@ -135,6 +149,8 @@ begin
   FPort := 25;
   FSecurity := msNone;
   FCaFile := '';
+  FUser := '';
+  FPassword := '';
   FTimeoutMs := PspMailTimeoutMs;
 end;
 
@@ -156,6 +172,25 @@ begin
   end;
 end;
 
+procedure TPspMailer.SetPassword(const Value: string);
+begin
+  FPassword := Value;
+end;
+
+function TPspMailer.HasPassword: Boolean;
+begin
+  Result := FPassword <> '';
+end;
+
+function TPspMailer.AccountProblem: string;
+begin
+  Result := '';
+  if (FUser <> '') and (FPassword = '') then
+    Result := '--mail: c''è l''utente ma manca la parola d''ordine (--mail-password-file, PSP_MAIL_PASSWORD, oppure utente:parola@host)'
+  else if (FUser = '') and (FPassword <> '') then
+    Result := '--mail: c''è una parola d''ordine ma manca l''utente (smtps://utente@host)';
+end;
+
 procedure TPspMailer.SetCaFile(const FileName: string);
 var
   Path: string;
@@ -169,11 +204,12 @@ end;
 procedure TPspMailer.SetTarget(const Target: string);
 const
   HostCharacters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-';
-  Expected = '--mail: atteso smtp://host[:porta] (anche smtp+starttls:// e smtps://), senza utente né parola d''ordine';
+  Expected = '--mail: atteso smtp://host[:porta], smtp+starttls://[utente@]host[:porta] o smtps://[utente@]host[:porta]';
 var
-  Path, Rest, PortText: string;
-  Index, Colon, Number, Start: Int;
+  Path, Rest, PortText, Shown, NewUser, NewPassword: string;
+  Index, Colon, Number, Start, At: Int;
   Wanted: TMailSecurity;
+  Probe: TSmtpClient;
 begin
   Start := -1;
   if Copy(Target, 0, 7) = 'smtp://' then
@@ -197,8 +233,23 @@ begin
   if Start >= 0 then
   begin
     Rest := Copy(Target, Start, Length(Target) - Start);
-    if (Rest = '') or (Pos('@', Rest) >= 0) or (Pos('/', Rest) >= 0) then
+    if (Rest = '') or (Pos('/', Rest) >= 0) then
       raise Exception.Create(Expected);
+    { utente e parola d'ordine stanno prima dell'ultima @ }
+    At := -1;
+    for Index := 0 to Length(Rest) - 1 do
+      if Rest[Index] = 64 then
+        At := Index;
+    NewUser := '';
+    NewPassword := '';
+    if At >= 0 then
+    begin
+      if Wanted = msNone then
+        raise Exception.Create('--mail: utente e parola d''ordine solo sotto TLS (smtps:// o smtp+starttls://): in chiaro non si mandano');
+      Rest := Copy(Rest, At + 1, Length(Rest) - At - 1);
+    end;
+    { da qui in poi i testi mostrano l'indirizzo senza l'utente e la parola d'ordine }
+    Shown := Copy(Target, 0, Start) + Rest;
     Colon := -1;
     for Index := 0 to Length(Rest) - 1 do
       if Rest[Index] = 58 then
@@ -216,17 +267,33 @@ begin
           else
             Number := -1;
       if (Number < 1) or (Number > 65535) then
-        raise Exception.Create('--mail: porta non valida in ' + Target);
+        raise Exception.Create('--mail: porta non valida in ' + Shown);
       Rest := Copy(Rest, 0, Colon);
     end;
     if Rest = '' then
-      raise Exception.Create('--mail: nome dell''host non valido in ' + Target);
+      raise Exception.Create('--mail: nome dell''host non valido in ' + Shown);
     for Index := 0 to Length(Rest) - 1 do
       if Pos(Copy(Rest, Index, 1), HostCharacters) < 0 then
-        raise Exception.Create('--mail: nome dell''host non valido in ' + Target);
+        raise Exception.Create('--mail: nome dell''host non valido in ' + Shown);
+    if At >= 0 then
+    begin
+      { i segni scritti %XX li scioglie la libreria }
+      Probe := TSmtpClient.Create();
+      try
+        Probe.Configure(Target);
+      except
+        on Refused: EMail do
+          raise Exception.Create('--mail: utente o parola d''ordine scritti male in ' + Shown
+            + ' (l''utente non può essere vuoto; il segno % si scrive %25)');
+      end;
+      NewUser := Probe.User;
+      NewPassword := Probe.Password;
+    end;
     FHost := Rest;
     FPort := Number;
     FSecurity := Wanted;
+    FUser := NewUser;
+    FPassword := NewPassword;
     FFolder := '';
     Exit;
   end;
@@ -238,6 +305,8 @@ begin
   FFolder := Path;
   FHost := '';
   FSecurity := msNone;
+  FUser := '';
+  FPassword := '';
 end;
 
 function TPspMailer.NewMessage(const ToAddress, Subject, Body: string): TMailMessage;
@@ -291,6 +360,8 @@ begin
   Client.Port := FPort;
   Client.Security := FSecurity;
   Client.CaFile := FCaFile;
+  Client.User := FUser;
+  Client.Password := FPassword;
   Client.ConnectTimeoutMs := FTimeoutMs;
   Client.IoTimeoutMs := FTimeoutMs;
   Result := Client.TrySend(Message, Fault, Code, Detail);

@@ -874,8 +874,8 @@ procedure TEngineTests.MailToARelay;
 const
   Wrong: array[0..7] of string = ('smtp://', 'smtp://utente:parola@host', 'smtp://host/percorso', 'smtp://host:0',
     'smtp://host:65536', 'smtp://host:25x', 'smtp://host:', 'smtp://:25');
-  Reason: array[0..7] of string = ('senza utente né parola d''ordine', 'senza utente né parola d''ordine',
-    'senza utente né parola d''ordine', 'porta non valida', 'porta non valida', 'porta non valida',
+  Reason: array[0..7] of string = ('--mail: atteso smtp://host', 'solo sotto TLS',
+    '--mail: atteso smtp://host', 'porta non valida', 'porta non valida', 'porta non valida',
     'porta non valida', 'nome dell''host non valido');
 var
   Problem: string;
@@ -904,8 +904,45 @@ begin
   FEngine.Mailer.SetTarget('smtps://posta.example.org:2465');
   AssertEquals(2465, FEngine.Mailer.Port);
   Problem := '';
-  try FEngine.Mailer.SetTarget('smtps://utente@posta.example.org'); except on E: Exception do Problem := E.Message; end;
-  AssertTrue(Problem, Pos('senza utente né parola d''ordine', Problem) >= 0);
+  { l'utente del relay: solo sotto TLS; la parola d'ordine nell'indirizzo o data dopo }
+  FEngine.Mailer.SetTarget('smtps://utente@posta.example.org');
+  AssertEquals('utente', FEngine.Mailer.User);
+  AssertEquals('posta.example.org', FEngine.Mailer.Host);
+  AssertFalse(FEngine.Mailer.HasPassword());
+  AssertTrue(Pos('manca la parola d''ordine', FEngine.Mailer.AccountProblem()) >= 0);
+  FEngine.Mailer.SetPassword('segreta');
+  AssertEquals('', FEngine.Mailer.AccountProblem());
+  FEngine.Mailer.SetTarget('smtp+starttls://info%40example.org:due%3Apunti%40@posta.example.org:2587');
+  AssertEquals('info@example.org', FEngine.Mailer.User);
+  AssertTrue(FEngine.Mailer.HasPassword());
+  AssertEquals(2587, FEngine.Mailer.Port);
+  { un indirizzo di posta come utente, scritto com'è: l'host comincia dopo l'ultima @ }
+  FEngine.Mailer.SetTarget('smtps://info@example.org:con@dentro:e:due:punti@posta.example.org');
+  AssertEquals('info@example.org', FEngine.Mailer.User);
+  AssertEquals('posta.example.org', FEngine.Mailer.Host);
+  AssertTrue(FEngine.Mailer.HasPassword());
+  AssertEquals('', FEngine.Mailer.AccountProblem());
+  { un indirizzo senza utente toglie quello di prima; una parola senza utente si dice }
+  FEngine.Mailer.SetTarget('smtps://posta.example.org');
+  AssertEquals('', FEngine.Mailer.User);
+  AssertFalse(FEngine.Mailer.HasPassword());
+  FEngine.Mailer.SetPassword('segreta');
+  AssertTrue(Pos('manca l''utente', FEngine.Mailer.AccountProblem()) >= 0);
+  FEngine.Mailer.SetPassword('');
+  { in chiaro mai, e il rifiuto non ripete né l'utente né la parola }
+  Problem := '';
+  try FEngine.Mailer.SetTarget('smtp://utente:segreta@posta.example.org'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('solo sotto TLS', Problem) >= 0);
+  AssertEquals(-1, Pos('segreta', Problem));
+  Problem := '';
+  try FEngine.Mailer.SetTarget('smtps://utente:segreta%ZZ@posta.example.org'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('scritti male in smtps://posta.example.org', Problem) >= 0);
+  AssertEquals(-1, Pos('segreta', Problem));
+  Problem := '';
+  try FEngine.Mailer.SetTarget('smtps://utente:segreta@posta.example.org:99999'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('porta non valida in smtps://posta.example.org:99999', Problem) >= 0);
+  AssertEquals(-1, Pos('segreta', Problem));
+  AssertEquals('', FEngine.Mailer.User);
   Problem := '';
   try FEngine.Mailer.SetCaFile(FOutside + '/manca.pem'); except on E: Exception do Problem := E.Message; end;
   AssertTrue(Problem, Pos('--mail-ca: il file non esiste', Problem) >= 0);

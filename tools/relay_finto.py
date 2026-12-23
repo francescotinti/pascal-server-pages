@@ -82,7 +82,7 @@ def dialogo(connessione):
                     nome = base64.b64decode(filo.readline().strip())
                     filo.write(b'334 UGFzc3dvcmQ6\r\n')
                     parola = base64.b64decode(filo.readline().strip())
-                if (nome + b':' + parola).decode() == credenziali:
+                if (nome + b':' + parola).decode(errors='replace') == credenziali:
                     utente = nome
                     filo.write(b'235 2.7.0 Entrato\r\n')
                 else:

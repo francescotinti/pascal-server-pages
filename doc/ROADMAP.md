@@ -220,7 +220,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   espressioni regolari); ✅ V5 Italia ed Europa (codice fiscale, partita IVA, IVA europea, CAP, telefono); ✅ V6 regole e messaggi a codice nel motore (`pspvalid.pas`, `TPspForm.Check`); ✅ V7 regole
   dichiarate nella classe o nel file del sito (`psprules.pas`, `Modulo.Validate(Oggetto)`, `<rules>`, `<formats>`); ✅ V8 il blocco del campo nelle viste (`Modulo.Input`, `Select`, `ErrorBox`…); ✅ V9 bottega. Poi i
   plugin di PasBuild (`pasbuild generate` ✅, `livetest` ✅, `snapshot` ✅, `build.sh` e CI sopra di loro ✅: `NEXT_SESSION.md`).
-  Poi, in ordine: 1 posta con TLS e autenticazione (libreria `mailkit`): ✅ E1 TLS (`smtps://`, `smtp+starttls://`, `--mail-ca`), ⬜ E2 autenticazione, ⬜ E3 prove e siti, ⬜ E4 HTML e allegati; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
+  Poi, in ordine: 1 posta con TLS e autenticazione (libreria `mailkit`): ✅ E1 TLS (`smtps://`, `smtp+starttls://`, `--mail-ca`), ✅ E2 autenticazione (utente in `--mail`, `--mail-password-file`, `PSP_MAIL_PASSWORD`), ⬜ E3 prove e siti, ⬜ E4 HTML e allegati; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;
   ⬜ 6 Argon2id in `authdb` (le impronte vecchie restano valide); ⬜ 7 OpenAPI dal generatore; ⬜ 8 un cliente

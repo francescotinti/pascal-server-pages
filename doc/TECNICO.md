@@ -168,6 +168,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--migrate-status` | scrive a che punto è ogni base e esce senza avviare il server né toccare le basi: esito 0 se è tutto applicato, 1 se manca qualcosa |
 | `--mail=smtp://HOST[:PORTA]`, `smtp+starttls://HOST[:PORTA]`, `smtps://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` e degli appender `SMTP` dei registri: un relay in chiaro (porta 25), con STARTTLS (587), col TLS dall'inizio (465), o una cartella |
 | `--mail-ca=FILE.pem` | altri certificati di cui fidarsi per il TLS della posta (un relay con un'autorità propria) |
+| `--mail-password-file=FILE` | la parola d'ordine dell'utente scritto in `--mail` (`smtps://UTENTE@HOST`); in alternativa `PSP_MAIL_PASSWORD` nell'ambiente |
 | `--public-url=https://HOST[:PORTA]` | ciò che restituisce `Server.PublicUrl`; un valore non valido ferma l'avvio. Il motore non ricava mai l'indirizzo del sito dalla richiesta |
 | `--trust-proxy` | si fida di `X-Forwarded-For` (indirizzo del visitatore) e di `X-Forwarded-Proto` (cookie `Secure` quando il proxy dichiara `https`): solo dietro un proxy che scrive lui quelle intestazioni |
 | `--log=FILE` | registro: una riga per richiesta (ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore), aggiunta in fondo; i caratteri di controllo sono tolti; SIGHUP riapre il file |
@@ -972,10 +973,32 @@ dialogo li fa la libreria `mailkit` (https://github.com/francescotinti/mailkit: 
   motivo di un TLS non riuscito lo scrive la libreria del TLS, in inglese, e con OpenSSL dice poco («the
   handshake failed»): certificato non fidato, nome diverso e versione rifiutata non si distinguono.
 
-Autenticazione: non ancora (un indirizzo con utente è rifiutato all'avvio). Provato: `confronta.sh` contro
-`tools/relay_finto.py` in chiaro, col TLS dall'inizio (1.3 e 1.2) e con STARTTLS, e i rifiuti (certificato di
-cui nessuno risponde o firmato da un altro, STARTTLS non offerto, relay col TLS chiamato in chiaro);
-quaranta pagine che spediscono insieme sotto TLS. Non provato: un relay su Internet; una macchina senza
+**Entrare nel relay** (utente e parola d'ordine): l'utente si scrive prima dell'host,
+`--mail=smtps://UTENTE@HOST`. L'host comincia dopo l'ultima `@`, quindi l'utente può essere un indirizzo di
+posta scritto com'è (`smtps://info@example.org@smtp.example.org`); `%`, `/`, `?`, `#` e lo spazio si scrivono
+`%XX` (`%25`, `%2F`…), e così si può scrivere ogni altro segno (`%40` per `@`). La parola d'ordine arriva, in quest'ordine, da:
+
+1. `--mail-password-file=FILE`: un file che contiene solo lei (la fine riga in fondo non conta); se altri
+   utenti lo possono leggere il server avvisa (`chmod 600`);
+2. l'indirizzo stesso (`UTENTE:PAROLA@HOST`): sulla riga di comando il server avvisa, perché lì la legge
+   chiunque sulla macchina; nel file di configurazione avvisa se il file è leggibile da altri;
+3. `PSP_MAIL_PASSWORD` nell'ambiente (in un servizio di systemd: `EnvironmentFile` con permessi 600).
+
+- **Mai senza TLS**: con `smtp://` un utente ferma l'avvio. Nemmeno la libreria sotto manda una parola
+  d'ordine su una connessione in chiaro.
+- Un utente senza parola d'ordine, o una parola senza utente, fermano l'avvio. Che la coppia sia giusta
+  lo si scopre alla prima lettera (il server non prova il relay all'avvio): nel registro «utente o parola
+  d'ordine rifiutati: risposta 535 (…)».
+- I modi sono `AUTH PLAIN` e, se il relay offre solo quello, `LOGIN`. Niente OAuth (`XOAUTH2`): un
+  fornitore che vuole solo quello (alcuni conti di Google e Microsoft) non si usa; servono una «parola
+  d'ordine per le applicazioni» o un relay di consegna.
+- Né l'utente né la parola d'ordine compaiono nei messaggi d'errore, nei registri o in `Scheme()`.
+
+Provato: `confronta.sh` contro `tools/relay_finto.py` in chiaro, col TLS dall'inizio (1.3 e 1.2) e con
+STARTTLS, e i rifiuti (certificato di cui nessuno risponde o firmato da un altro, STARTTLS non offerto,
+relay col TLS chiamato in chiaro); l'ingresso con la parola da file, ambiente e indirizzo, e i rifiuti
+(parola sbagliata, relay che non offre l'ingresso, relay che lo vuole e server senza utente); quaranta
+pagine che spediscono insieme sotto TLS. Non provato: un relay su Internet; una macchina senza
 `libssl.so.3`; se sotto TLS la richiesta che aspetta il relay tiene fermo un thread o solo la sua fibra
 (non misurato).
 
@@ -1168,7 +1191,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 - `--dev` mostra ai visitatori il dettaglio degli errori: mai in produzione.
 - `--trust-proxy` solo dietro un proxy che scrive lui `X-Forwarded-For` e `X-Forwarded-Proto`.
 - La parola d'ordine di una base non va sulla riga di comando.
-- Il relay della posta è senza autenticazione né TLS: quello della macchina o della rete interna.
+- La posta non ha una coda propria né ritentativi: una lettera che il relay non prende è persa (la pagina riceve falso).
 - L'area riservata della bottega nasce spenta: il primo amministratore viene da `BOTTEGA_ADMIN` e
   `BOTTEGA_ADMIN_PASSWORD` (almeno 10 caratteri) al primo avvio (`examples/bottega/avvia.sh`).
 

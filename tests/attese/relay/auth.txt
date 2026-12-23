@@ -1,0 +1,11 @@
+smtps, parola da un file: inviata, lettere 1 X-Envelope-Tls: TLSv1.3 X-Envelope-User: sito@example.com
+starttls, parola dall'ambiente: inviata, lettere 1 X-Envelope-Tls: TLSv1.3 X-Envelope-User: sito@example.com
+parola sbagliata, in un file che altri leggono: non inviata, lettere 0
+posta, localhost:RELAY: utente o parola d'ordine rifiutati: risposta 535 (5.7.8 Credenziali non valide)
+attenzione: LAVORO/relay/sbagliata.txt contiene la parola d'ordine della posta ed è leggibile da altri utenti (chmod 600)
+relay che non offre l'ingresso: non inviata, lettere 0
+posta, localhost:RELAY: il server non offre un modo di entrare che conosciamo (PLAIN, LOGIN)
+smtps, parola nell'indirizzo: inviata, lettere 1 X-Envelope-Tls: TLSv1.3 X-Envelope-User: sito@example.com
+attenzione: la parola d'ordine della posta è sulla riga di comando, visibile agli altri utenti della macchina: va in un file (--mail-password-file, permessi 600) o in PSP_MAIL_PASSWORD
+relay che vuole l'ingresso, server senza utente: non inviata, lettere 0
+posta, localhost:RELAY: mittente rifiutato: risposta 530 (5.7.0 Prima bisogna entrare)

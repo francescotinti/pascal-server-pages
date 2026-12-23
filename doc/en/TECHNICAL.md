@@ -173,6 +173,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--migrate-status` | writes where each database stands and exits without starting the server or touching the databases: exit code 0 if everything is applied, 1 if something is missing |
 | `--mail=smtp://HOST[:PORTA]`, `smtp+starttls://HOST[:PORTA]`, `smtps://HOST[:PORTA]` or `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | the mail of `Server.SendMail` and of the `SMTP` appenders of the logs: a relay in clear (port 25), with STARTTLS (587), with TLS from the start (465), or a folder |
 | `--mail-ca=FILE.pem` | more certificates to trust for the TLS of the mail (a relay with an authority of its own) |
+| `--mail-password-file=FILE` | the password of the user written in `--mail` (`smtps://UTENTE@HOST`); or else `PSP_MAIL_PASSWORD` in the environment |
 | `--public-url=https://HOST[:PORTA]` | what `Server.PublicUrl` returns; an invalid value stops startup. The engine never derives the site's address from the request |
 | `--trust-proxy` | trusts `X-Forwarded-For` (the visitor's address) and `X-Forwarded-Proto` (`Secure` cookie when the proxy declares `https`): only behind a proxy that writes those headers itself |
 | `--log=FILE` | log: one line per request (time, address, method, status, milliseconds, path, error if any), appended at the end; control characters are removed; SIGHUP reopens the file |
@@ -986,10 +987,32 @@ message (pages send from several threads at once), the Italian text of the refus
   little ("the handshake failed"): a certificate that is not trusted, another name and a refused version
   cannot be told apart.
 
-Authentication: not yet (an address with a user is refused at startup). Tested: `confronta.sh` against
-`tools/relay_finto.py` in clear, with TLS from the start (1.3 and 1.2) and with STARTTLS, and the refusals
-(a certificate nobody vouches for or signed by someone else, STARTTLS not offered, a TLS relay called in
-clear); forty pages sending at once over TLS. Not tested: a relay on the Internet; a machine without
+**Signing in to the relay** (user and password): the user is written before the host,
+`--mail=smtps://UTENTE@HOST`. The host starts after the last `@`, so the user can be a mail address written
+as it is (`smtps://info@example.org@smtp.example.org`); `%`, `/`, `?`, `#` and the space are written `%XX`
+(`%25`, `%2F`…), and any other sign can be written that way too (`%40` for `@`). The password comes, in this order, from:
+
+1. `--mail-password-file=FILE`: a file holding only the password (the line end at the bottom does not
+   count); if other users can read it the server warns (`chmod 600`);
+2. the address itself (`UTENTE:PAROLA@HOST`): on the command line the server warns, because there anyone
+   on the machine reads it; in the configuration file it warns if the file is readable by others;
+3. `PSP_MAIL_PASSWORD` in the environment (in a systemd service: `EnvironmentFile` with mode 600).
+
+- **Never without TLS**: with `smtp://` a user stops the startup. The library underneath does not send a
+  password over a clear connection either.
+- A user without a password, or a password without a user, stop the startup. Whether the pair is right
+  is found out at the first letter (the server does not try the relay at startup): in the log "utente o
+  parola d'ordine rifiutati: risposta 535 (…)".
+- The ways are `AUTH PLAIN` and, if the relay offers only that, `LOGIN`. No OAuth (`XOAUTH2`): a
+  provider that wants only that (some Google and Microsoft accounts) cannot be used; an "app password"
+  or a delivery relay is needed.
+- Neither the user nor the password appear in error messages, in the logs or in `Scheme()`.
+
+Tested: `confronta.sh` against `tools/relay_finto.py` in clear, with TLS from the start (1.3 and 1.2) and
+with STARTTLS, and the refusals (a certificate nobody vouches for or signed by someone else, STARTTLS not
+offered, a TLS relay called in clear); signing in with the password from a file, the environment and the
+address, and the refusals (wrong password, a relay that does not offer sign-in, a relay that wants it and
+a server without a user); forty pages sending at once over TLS. Not tested: a relay on the Internet; a machine without
 `libssl.so.3`; whether over TLS the request waiting for the relay holds up a thread or only its fiber (not
 measured).
 
@@ -1186,7 +1209,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 - `--dev` shows visitors the detail of the errors: never in production.
 - `--trust-proxy` only behind a proxy that writes `X-Forwarded-For` and `X-Forwarded-Proto` itself.
 - The password of a database does not go on the command line.
-- The mail relay is without authentication or TLS: the machine's own or the internal network's.
+- Mail has no queue of its own and no retries: a letter the relay does not take is lost (the page receives false).
 - The bottega's restricted area is born switched off: the first administrator comes from `BOTTEGA_ADMIN` and
   `BOTTEGA_ADMIN_PASSWORD` (at least 10 characters) at the first start (`examples/bottega/avvia.sh`).
 

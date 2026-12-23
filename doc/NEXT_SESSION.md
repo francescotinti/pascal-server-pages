@@ -180,7 +180,20 @@ tappa, il suo commit, la CI verde, poi la successiva.
       espone ancora.
     Non provato: un relay su Internet (servono credenziali dell'utente); una macchina senza
     `libssl.so.3`; se sotto TLS la richiesta che aspetta tiene fermo un thread o la sua fibra.
-  - E2: autenticazione (`smtps://utente@host`, parola d'ordine da file o dall'ambiente; mai senza TLS).
+  - E2 **fatta** (2026-12-23): `--mail=smtps://UTENTE@HOST`, parola d'ordine da
+    `--mail-password-file`, dall'indirizzo o da `PSP_MAIL_PASSWORD` (`doc/TECNICO.md`, «Posta»). Da
+    sapere:
+    - una coppia sbagliata **non ferma l'avvio**: si scopre alla prima lettera, nel registro («utente o
+      parola d'ordine rifiutati: risposta 535»). Da decidere: provare il relay all'avvio (l'avvio
+      dipenderebbe dalla rete), oppure un comando a parte che spedisce una lettera di prova;
+    - niente OAuth (`XOAUTH2`), come da piano: coi conti di Google e Microsoft serve una «parola
+      d'ordine per le applicazioni» o un relay di consegna;
+    - l'utente può essere un indirizzo di posta scritto com'è (`smtps://info@example.org@smtp.example.org`:
+      l'host comincia dopo l'ultima `@`); `%XX` serve solo per `%`, `/`, `?`, `#` e lo spazio;
+    - la parola d'ordine sta in memoria in chiaro per tutta la vita del programma.
+    Non provato: un relay vero (servono le credenziali dell'utente); `AUTH LOGIN` dal vivo attraverso
+    il server (provato nei test della libreria; il relay finto offre tutti e due e il cliente sceglie
+    PLAIN).
   - E3: prove e siti (bottega con un relay col TLS; aiosmtpd in locale; documenti).
   - E4: HTML, allegati, `Reply-To`, copie (nella libreria ci sono già: vanno esposti alle pagine).
 - Dopo la posta, nell'ordine deciso il 2026-12-23: il cliente di prova, anticipato,
