@@ -5,7 +5,7 @@ unit testbeans;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspbean;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspbean, psprules;
 
 type
   TContatore = class;
@@ -53,6 +53,9 @@ type
     FPeso: Float64;
     FGrande: Int64;
     function GetDoppio: Int;
+  public
+    { le regole dei campi di un modulo che riempie un articolo, dichiarate una volta }
+    procedure Rules(Into: TPspRuleSet); override;
   published
     property Id: Int read FId write FId;
     property Nome: string read FNome write FNome;
@@ -92,6 +95,17 @@ type
   end;
 
 implementation
+
+procedure TArticolo.Rules(Into: TPspRuleSet);
+begin
+  Into.SetLabel('nome', 'Nome');
+  Into.Required('nome');
+  Into.MaxLength('nome', 20);
+  Into.SetLabel('prezzocent', 'Prezzo');
+  Into.Required('prezzocent', 'Quanto costa?');
+  Into.Range('prezzocent', 'integer', '1', '100000');
+  Into.Accept('attivo');
+end;
 
 function TArticolo.GetDoppio: Int;
 begin

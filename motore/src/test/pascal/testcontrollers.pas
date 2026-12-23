@@ -631,6 +631,18 @@ var
   Articolo: TArticolo;
 begin
   Scheda := TPspForm(Bean('ModuloDiProva'));
+  { le regole dichiarate nella classe: dalla richiesta entrano solo i campi che nominano }
+  if QueryString('regole') <> '' then
+  begin
+    Articolo := TArticolo.Create();
+    if Scheda.Validate(Articolo) then
+      Write('True ' + IntToStr(Articolo.Id) + ' [' + Articolo.Nome + '] ' + IntToStr(Articolo.PrezzoCent) + ' '
+        + Maiuscolo(Articolo.Attivo) + ' ' + IntToStr(Articolo.Grande) + ' [' + Scheda.Value('id') + ']')
+    else
+      Write('False ' + IntToStr(Scheda.ErrorCount) + ' ' + Scheda.ErrorLine(1) + '|' + Scheda.ErrorLine(2) + ' ['
+        + Articolo.Nome + ']');
+    Exit;
+  end;
   Scheda.Bind(['nome', 'id', 'prezzocent', 'attivo', 'grande', 'vuoto']);
   if QueryString('vista') <> '' then
   begin

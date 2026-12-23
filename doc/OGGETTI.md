@@ -599,7 +599,7 @@ valore convertito (una data scritta all'italiana arriva in una proprietà `TDate
 | Nome | Che cosa controlla |
 |---|---|
 | `email`, `url`, `domain`, `ip`, `ipv4`, `ipv6` | posta, indirizzi `http` e `https`, nomi di dominio, indirizzi IP |
-| `iban`, `creditcard`, `isbn`, `issn`, `isin`, `ean13`, `ean8`, `upca` | codici con la loro cifra di controllo |
+| `iban`, `creditcard`, `isbn`, `issn`, `isin`, `ean13`, `ean8`, `upca` | codici con la loro cifra di controllo; `creditcard` accetta **qualsiasi circuito** (da 12 a 19 cifre e la cifra di controllo: trova l'errore di battitura, non dice che la carta è di un circuito che il sito accetta) |
 | `integer`, `decimal`, `percent`, `currency` | numeri, scritti come vuole il sito |
 | `date`, `time`, `datetime` | date e ore, scritte come vuole il sito |
 | `ittaxcode`, `itvat`, `itpostcode` | codice fiscale, partita IVA, CAP |
@@ -609,7 +609,11 @@ valore convertito (una data scritta all'italiana arriva in una proprietà `TDate
 Dicono che un valore è **scritto bene**, non che esiste: nessuno apre una connessione. I limiti di ognuno
 sono nel README della libreria (per esempio: di dodici paesi la partita IVA è controllata solo nella forma).
 
-**I formati del sito** si decidono una volta, prima di avviare il server (unità `pspvalid`):
+**I formati del sito** si decidono una volta, nel file del sito:
+
+    <formats numbers="italian" date="d/M/yyyy" time="H:mm" currency="€ EUR" currency-decimals="2"/>
+
+oppure dal programma, prima di avviare il server (unità `pspvalid`):
 
     PspSetFormats('italian', 'd/M/yyyy', 'H:mm', 'd/M/yyyy H:mm', '€ EUR', 2);
 
@@ -624,7 +628,76 @@ sbagliata.')` o per il solo motivo (`PspSetFaultText('required', 'Manca: {field}
 del campo, `{min}` e `{max}` i limiti del validatore, `{pattern}` come va scritta una data (`g/m/aaaa`). I
 nostri testi non nominano il campo (stanno accanto alla casella); l'elenco in cima al modulo lo fa
 `ErrorLine`. Un controllo del sito si aggiunge con `PspAddValidator('plate', TRegexValidator.Create('plate',
-'[A-Z]{2}\d{3}[A-Z]{2}', True, RegexStepLimit))` e poi si usa per nome.
+'[A-Z]{2}\d{3}[A-Z]{2}', True, RegexStepLimit))` e poi si usa per nome. Nel file del sito un testo si
+sostituisce con `<message key="required" text="Manca: {field}."/>`.
+
+#### Le regole dichiarate una volta
+
+Scrivere i controlli nel controller va bene per un modulo; quando lo stesso oggetto si riempie in più
+punti, le regole si dichiarano **una volta**, in uno di due posti (è l'`AnnotationValidator` di
+openutils-spring, senza le annotazioni che Pascal non ha).
+
+**Nella classe**, accanto alle proprietà (unità `psprules`):
+
+    TCliente = class(TPspBean)
+    public
+      procedure Rules(Into: TPspRuleSet); override;
+    published
+      property Nome: string read FNome write FNome;
+      property Posta: string read FPosta write FPosta;
+      property Nascita: TDate read FNascita write FNascita;
+    end;
+
+    procedure TCliente.Rules(Into: TPspRuleSet);
+    begin
+      Into.SetLabel('nome', 'Nome');
+      Into.Required('nome');
+      Into.MaxLength('nome', 80);
+      Into.SetLabel('posta', 'Indirizzo di posta');
+      Into.Required('posta');
+      Into.CheckAs('posta', 'email');
+      Into.Range('nascita', 'date', '1900-01-01', '');     // limiti nella forma del valore
+    end;
+
+**Nel file del sito**, che si cambia senza ricompilare:
+
+    <rules class="TCliente">
+      <field name="Nome" label="Nome" required="true" max-length="80"/>
+      <field name="Posta" label="Indirizzo di posta" required="true" type="email"/>
+      <field name="Nascita" type="date" min="1900-01-01" message="Controlla la data di nascita."/>
+    </rules>
+
+Nel controller resta una riga:
+
+    Modulo := TPspForm(Bean('Modulo'));
+    if not Modulo.Validate(Cliente) then begin View('cliente'); Exit; end;
+    Clienti.Save(Cliente);
+
+`Validate` prende dalla richiesta **i campi che le regole nominano** (senza spazi attorno), fa i controlli
+nell'ordine in cui sono scritti e, se passano, mette i valori nell'oggetto come `CopyTo`. Un campo che le
+regole non nominano non viene letto: chi invia la richiesta non decide una proprietà che il modulo non
+prevede (`Into.Accept('note')`, o `<field name="Note"/>`, per un campo senza controlli). Se i due posti
+dicono cose diverse **vince il file del sito, campo per campo**: i campi che nomina seguono lui (etichetta
+e controlli, tutti), gli altri restano come li dichiara la classe.
+
+| In Pascal | Nel file del sito (`<field name="…"`) | |
+|---|---|---|
+| `SetLabel(campo, testo)` | `label="…"` | l'etichetta |
+| `Required(campo)` | `required="true"`, `required-message="…"` | obbligatorio |
+| `MaxLength(campo, 80)` | `max-length="80"` | lunghezza massima |
+| `Digits(campo, 5)`, `Letters(campo, 2)` | `digits="5"`, `letters="2"` | solo cifre, solo lettere, quante |
+| `OneOf(campo, 'S\|M\|L')` | `one-of="S\|M\|L"` | uno dei valori |
+| `CheckAs(campo, 'iban')`, `Check(campo, Validatore)` | `type="iban"` | un validatore, per nome |
+| `Range(campo, 'integer', '18', '130')` | `type="integer" min="18" max="130"` | fra due limiti: `integer`, `decimal`, `percent`, `currency`, `date`, `time`, `datetime` |
+| `Pattern(campo, '[A-Z]{2}\d{3}')` | `pattern="[A-Z]{2}\d{3}"` | un'espressione regolare (tutto il valore) |
+| `Accept(campo)` | `<field name="…"/>` | un campo senza controlli |
+| ultimo argomento | `message="…"` | il testo al posto di quello del motore |
+
+Un modulo che non riempie un oggetto ha regole con un nome suo, solo nel file del sito:
+`<rules name="contact">…</rules>` e `Modulo.ValidateAs('contact')`. All'avvio il file è controllato: una
+classe che non c'è, un campo che non è una proprietà scrivibile, un tipo sconosciuto, un limite scritto male
+fermano il programma dicendo quale. `<formats>` vale per tutto il file ovunque sia scritto; chi cambia
+`date` o `time` senza dire `datetime` ottiene «data, spazio, ora».
 
 ### Tabelle: `TPspTable` (unità `psptable`)
 
@@ -710,6 +783,9 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
 | `<protect path [role login except methods scope]>` | `AddProtection`: quegli indirizzi vogliono qualcuno che è entrato («Chi è entrato», più sotto) |
 | `<migrations db path>` | `AddMigrations`: la cartella dei file SQL numerati di una base di dati, applicati all'avvio (`TECNICO.md`, «Migrazioni»); `path` parte dalla cartella di questo file |
+| `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
+| `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
+| `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

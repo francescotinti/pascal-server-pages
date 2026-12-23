@@ -18,7 +18,7 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil, pspproblem, Json.Types, Json.Reader, logkit.event, logkit.logger;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil, pspproblem, psprules, Json.Types, Json.Reader, logkit.event, logkit.logger;
 
 const
   { quanti livelli di oggetti dentro oggetti, e quanti elementi in una lista, accetta una richiesta }
@@ -140,6 +140,10 @@ type
   public
     constructor Create; virtual;
     { Per il motore e per il codice generato: la pagina di chi chiama; nil fuori da una pagina. }
+    { Le regole dei campi di un modulo che riempie questo oggetto (psprules.pas): chi deriva la
+      classe le dichiara qui, una volta; TPspForm.Validate le applica. Di suo: nessuna. Il file del
+      sito può sostituirle campo per campo (<rules class="…">). }
+    procedure Rules(Into: TPspRuleSet); virtual;
     property Context: TPspBeanContext read FContext write FContext;
   end;
 
@@ -859,6 +863,10 @@ end;
 function TPspBean.ServerVariable(const Name: string): string;
 begin
   Result := NeedContext().ServerVariable(Name);
+end;
+
+procedure TPspBean.Rules(Into: TPspRuleSet);
+begin
 end;
 
 function TPspBean.Db: TPspDbSession;

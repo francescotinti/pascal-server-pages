@@ -29,7 +29,7 @@ unit pspcontext;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, Xml.Types, Xml.Reader, psppaths, pspbean;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, Xml.Types, Xml.Reader, psppaths, pspbean, pspvalid, psprules;
 
 { Registra in Registry ciò che il testo dichiara. FileName serve ai messaggi. }
 procedure PspLoadContextText(Registry: TPspBeanRegistry; const Text, FileName: string);
@@ -167,6 +167,163 @@ begin
   end;
 end;
 
+function WholeOf(Element: TXMLElement; const Name: string): Int;
+var
+  Text: string;
+  Position: Int;
+begin
+  Text := Element.GetAttribute(Name);
+  if (Text = '') or (Length(Text) > 6) then
+    raise Exception.Create(Name + ' è un numero, non «' + Text + '»');
+  Result := 0;
+  for Position := 0 to Length(Text) - 1 do
+  begin
+    if (Text[Position] < 48) or (Text[Position] > 57) then
+      raise Exception.Create(Name + ' è un numero, non «' + Text + '»');
+    Result := Result * 10 + (Text[Position] - 48);
+  end;
+end;
+
+function TrueOf(Element: TXMLElement; const Name: string): Boolean;
+var
+  Value: string;
+begin
+  Value := Element.GetAttribute(Name);
+  if Value = 'true' then
+    Exit(True);
+  if Value = 'false' then
+    Exit(False);
+  raise Exception.Create(Name + ' è true oppure false, non «' + Value + '»');
+end;
+
+(* <formats numbers="italian" date="d/M/yyyy" time="H:mm" datetime="d/M/yyyy H:mm" currency="€ EUR"
+   currency-decimals="2"/>: come il sito scrive numeri e date. Ciò che manca resta com'è. *)
+procedure LoadFormats(Element: TXMLElement);
+var
+  Numbers, Day, Clock, Whole, Symbols: string;
+  Decimals: Int;
+begin
+  CheckAttributes(Element, ' numbers date time datetime currency currency-decimals ');
+  NoChildren(Element);
+  Numbers := PspNumberStyleName();
+  Day := PspDatePattern();
+  Clock := PspTimePattern();
+  Whole := PspDateTimePattern();
+  Symbols := PspCurrencySymbols();
+  Decimals := PspCurrencyDecimals();
+  if Element.HasAttribute('numbers') then
+    Numbers := Element.GetAttribute('numbers');
+  if Element.HasAttribute('date') then
+    Day := Element.GetAttribute('date');
+  if Element.HasAttribute('time') then
+    Clock := Element.GetAttribute('time');
+  if Element.HasAttribute('datetime') then
+    Whole := Element.GetAttribute('datetime')
+  else if Element.HasAttribute('date') or Element.HasAttribute('time') then
+    (* chi cambia la data o l'ora e non dice altro: data, uno spazio, ora *)
+    Whole := Day + ' ' + Clock;
+  if Element.HasAttribute('currency') then
+    Symbols := Element.GetAttribute('currency');
+  if Element.HasAttribute('currency-decimals') then
+    Decimals := WholeOf(Element, 'currency-decimals');
+  PspSetFormats(Numbers, Day, Clock, Whole, Symbols, Decimals);
+end;
+
+(* <field name="posta" label="Indirizzo di posta" required="true" max-length="120" type="email"/>:
+   i controlli di un campo, nell'ordine in cui si fanno: obbligo, lunghezza, cifre, lettere, valori
+   ammessi, tipo (coi limiti), espressione. *)
+procedure LoadField(Rules: TPspRuleSet; Element: TXMLElement);
+var
+  Field, Message: string;
+begin
+  CheckAttributes(Element, ' name label required required-message max-length digits letters one-of type min max pattern message ');
+  NoChildren(Element);
+  Field := Required(Element, 'name');
+  if Rules.HasField(Field) then
+    raise Exception.Create('il campo «' + Field + '» è già dichiarato in queste regole');
+  Rules.Accept(Field);
+  Message := Element.GetAttribute('message');
+  if Element.HasAttribute('label') then
+    Rules.SetLabel(Field, Element.GetAttribute('label'));
+  if Element.HasAttribute('required') then
+  begin
+    if TrueOf(Element, 'required') then
+      Rules.Required(Field, Element.GetAttribute('required-message'));
+  end
+  else if Element.HasAttribute('required-message') then
+    raise Exception.Create('required-message senza required');
+  if Element.HasAttribute('max-length') then
+    Rules.MaxLength(Field, WholeOf(Element, 'max-length'), Message);
+  if Element.HasAttribute('digits') then
+    Rules.Digits(Field, WholeOf(Element, 'digits'), Message);
+  if Element.HasAttribute('letters') then
+    Rules.Letters(Field, WholeOf(Element, 'letters'), Message);
+  if Element.HasAttribute('one-of') then
+    Rules.OneOf(Field, Element.GetAttribute('one-of'), Message);
+  if Element.HasAttribute('min') or Element.HasAttribute('max') then
+  begin
+    if not Element.HasAttribute('type') then
+      raise Exception.Create('min e max vogliono type (integer, decimal, percent, currency, date, time, datetime)');
+    Rules.Range(Field, Element.GetAttribute('type'), Element.GetAttribute('min'), Element.GetAttribute('max'), Message);
+  end
+  else if Element.HasAttribute('type') then
+    Rules.CheckAs(Field, Element.GetAttribute('type'), Message);
+  if Element.HasAttribute('pattern') then
+    Rules.Pattern(Field, Element.GetAttribute('pattern'), Message);
+end;
+
+(* <rules class="TCliente"> oppure <rules name="checkout">, con dentro i <field>. Per una classe i
+   campi devono essere sue proprietà published: un nome sbagliato ferma l'avvio. *)
+procedure LoadRules(Registry: TPspBeanRegistry; Element: TXMLElement);
+var
+  Rules: TPspRuleSet;
+  Children: TList<TXMLElement>;
+  Child: TXMLElement;
+  Described: TPspBeanClass;
+  Index, Position: Int;
+  Name: string;
+  Known: Boolean;
+begin
+  CheckAttributes(Element, ' class name ');
+  if Element.HasAttribute('class') = Element.HasAttribute('name') then
+    raise Exception.Create('ci vuole class (le regole di una classe) oppure name (un nome libero), uno dei due');
+  Described := nil;
+  if Element.HasAttribute('class') then
+  begin
+    Name := Required(Element, 'class');
+    Described := Registry.FindClass(Name);
+    if Described = nil then
+      raise Exception.Create('la classe ' + Name + ' non è fra quelle descritte dal generatore');
+  end
+  else
+    Name := Required(Element, 'name');
+  if PspDeclaredRules(Name) <> nil then
+    raise Exception.Create('le regole di «' + Name + '» sono già dichiarate');
+  Rules := PspDeclareRules(Name);
+  Children := Element.Elements();
+  for Index := 0 to Children.Count - 1 do
+  begin
+    Child := Children[Index];
+    if Child.Name <> 'field' then
+      raise Exception.Create('dentro <rules> stanno solo <field>, non <' + Child.Name + '>');
+    try
+      LoadField(Rules, Child);
+      if Described <> nil then
+      begin
+        Known := False;
+        for Position := 0 to Described.Properties.Count - 1 do
+          if Described.Properties[Position].LowerName = LowerCase(Child.GetAttribute('name')) then
+            Known := Described.Properties[Position].Writable;
+        if not Known then
+          raise Exception.Create('la classe ' + Name + ' non ha una proprietà published scrivibile con questo nome');
+      end;
+    except
+      on E: Exception do
+        raise Exception.Create(Describe(Child) + ': ' + E.Message);
+    end;
+  end;
+end;
+
 { BaseFolder: la cartella del file del sito, da cui partono i percorsi relativi. }
 procedure LoadElement(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean; const BaseFolder: string);
 var
@@ -230,6 +387,19 @@ begin
         Registry.AddProtection(Required(Element, 'path'), Element.GetAttribute('role'), Element.GetAttribute('login'),
           Element.GetAttribute('except'), Element.GetAttribute('methods'), Element.GetAttribute('scope'));
       end;
+    'formats':
+      { già letto: i formati valgono per tutto il file, ovunque siano scritti }
+      begin
+      end;
+    'message':
+      begin
+        (* il testo di un rifiuto: key è 'validatore.motivo' o il solo motivo *)
+        CheckAttributes(Element, ' key text ');
+        NoChildren(Element);
+        PspSetFaultText(Required(Element, 'key'), Required(Element, 'text'));
+      end;
+    'rules':
+      LoadRules(Registry, Element);
     'migrations':
       begin
         { i file SQL numerati di una base di dati: la cartella è accanto a questo file, se non
@@ -243,7 +413,7 @@ begin
       end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, '
-      + 'error-handler, cors, protect, migrations)');
+      + 'error-handler, cors, protect, migrations, formats, message, rules)');
   end;
 end;
 
@@ -304,6 +474,15 @@ begin
   end;
   Registry.SetDefaultAutowire(DefaultAutowire);
   Children := Root.Elements();
+  { prima i formati: le regole coi limiti nascono con quelli, ovunque siano scritti nel file }
+  for Index := 0 to Children.Count - 1 do
+    if Children[Index].Name = 'formats' then
+      try
+        LoadFormats(Children[Index]);
+      except
+        on E: Exception do
+          raise Exception.Create(FileName + ': ' + Describe(Children[Index]) + ': ' + E.Message);
+      end;
   for Index := 0 to Children.Count - 1 do
     try
       LoadElement(Registry, Children[Index], DefaultAutowire, BaseFolder);

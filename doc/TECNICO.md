@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit e validator alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (268 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (274 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -407,6 +407,14 @@ Formati, validatori aggiunti e testi si decidono **prima di avviare il server** 
 non c'è un lucchetto. Li usano `TPspForm` (`Check`, `CheckAs`, i messaggi predefiniti delle regole di
 sempre, `ErrorCode`, `Clean`: `doc/OGGETTI.md`, «I validatori nei moduli») e le pagine (`IsValid`,
 `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`: `tests/pagine/controlli.psp`).
+
+Le regole dei campi si dichiarano una volta (`psprules.pas`, `TPspRuleSet`): nel metodo `Rules` di una classe
+`TPspBean` oppure nel file del sito (`<rules class>`, `<rules name>`, coi `<field>`; `<formats>` e `<message>`
+per formati e testi). `TPspForm.Validate(Oggetto)` costruisce l'elenco a ogni chiamata (le regole della
+classe, poi quelle del file che ne prendono il posto campo per campo, allo stesso punto dell'ordine), prende
+dalla richiesta solo i campi nominati, controlla e copia. Le regole del file stanno in un registro scritto
+all'avvio e poi solo letto; `<formats>` si legge prima di tutto il resto del file, perché le regole coi limiti
+nascono coi formati di quel momento.
 
 `PspIsEmail` (`psputil.pas`) è `IsEmail` nelle pagine, la regola
 `Email` di `TPspForm`, il destinatario di `Server.SendMail`, `--mail-from` e i destinatari dell'appender

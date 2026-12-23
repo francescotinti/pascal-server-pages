@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit and validator at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (268 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (274 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -412,6 +412,14 @@ contains a mark is not read again). Formats, added validators and texts are deci
 starts** and then only read: there is no lock. They are used by `TPspForm` (`Check`, `CheckAs`, the default
 messages of the old rules, `ErrorCode`, `Clean`: `doc/en/OBJECTS.md`, "Validators in forms") and by the pages
 (`IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`: `tests/pagine/controlli.psp`).
+
+The rules of the fields are declared once (`psprules.pas`, `TPspRuleSet`): in the `Rules` method of a
+`TPspBean` class or in the site file (`<rules class>`, `<rules name>`, with `<field>`; `<formats>` and
+`<message>` for formats and texts). `TPspForm.Validate(Oggetto)` builds the list at every call (the rules of
+the class, then those of the file that take their place field by field, at the same point of the order),
+takes from the request only the named fields, checks and copies. The rules of the file live in a registry
+written at startup and then only read; `<formats>` is read before the rest of the file, because the rules
+with limits are born with the formats of that moment.
 
 `PspIsEmail` (`psputil.pas`) is `IsEmail` in pages, the
 `Email` rule of `TPspForm`, the recipient of `Server.SendMail`, `--mail-from` and the recipients of the

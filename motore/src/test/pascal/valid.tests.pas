@@ -6,7 +6,7 @@ interface
 
 uses
   blaise.testing, SysUtils, Generics.Collections, DateUtils, validator.core, validator.number, validator.date,
-  validator.regex, pspscript, pspbean, pspform, pspvalid, testbeans, testbeansgen;
+  validator.regex, pspscript, pspbean, pspform, pspvalid, psprules, pspcontext, testbeans, testbeansgen;
 
 type
   TValidTests = class(TTestCase)
@@ -25,6 +25,12 @@ type
     procedure TheOldRulesWithoutAMessage;
     procedure TheListOfTheErrors;
     procedure ConvertedValuesReachTheObject;
+    procedure ASetOfRules;
+    procedure TheRulesOfAClass;
+    procedure TheSiteFileReplacesFieldByField;
+    procedure RulesWithANameOfTheirOwn;
+    procedure TheFormatsInTheSiteFile;
+    procedure TheSiteFileIsCheckedForRules;
   end;
 
 implementation
@@ -33,6 +39,7 @@ procedure TValidTests.TearDown;
 begin
   PspResetFormats();
   PspResetFaultTexts();
+  PspResetRules();
 end;
 
 procedure TValidTests.TheNamesOfTheValidators;
@@ -63,6 +70,9 @@ begin
   AssertEquals('tld', PspValueFault('email', 'ada@gmail.cmo'));
   AssertEquals('+390612345678', PspCleanValue('itphone', '06 1234 5678'));
   AssertEquals('RSSMRA85T10A562S', PspCleanValue('ittaxcode', 'rssmra85t10a562s'));
+  { una carta di un circuito che la libreria non elenca (Maestro) passa: si guarda solo la cifra di controllo }
+  AssertEquals('6759649826438453', PspCleanValue('creditcard', '6759 6498 2643 8453'));
+  AssertEquals('checkdigit', PspValueFault('creditcard', '6759649826438454'));
   AssertEquals('empty', PspValueFault('url', ''));
   AssertEquals('Il campo è obbligatorio.', PspValueMessage('url', ''));
   Problem := '';
@@ -369,6 +379,317 @@ begin
   Form.SetValue('giorno', '5/3/2026');
   Form.CopyTo(Deadline, 'numero no', 'data no');
   AssertEquals('data no', Form.Error('giorno'));
+end;
+
+procedure TValidTests.ASetOfRules;
+var
+  Rules, Other: TPspRuleSet;
+  Problem: string;
+begin
+  Rules := TPspRuleSet.Create();
+  Rules.SetLabel('posta', 'Indirizzo di posta');
+  Rules.Required('posta');
+  Rules.MaxLength('posta', 120);
+  Rules.CheckAs('posta', 'email');
+  Rules.Digits('cap', 5);
+  Rules.MaxLength('cap', 10);
+  Rules.Accept('note');
+  AssertEquals(3, Rules.Fields().Count);
+  AssertEquals(5, Rules.Rules().Count);
+  AssertTrue(Rules.HasField('POSTA'));
+  AssertTrue(Rules.HasField('note'));
+  AssertFalse(Rules.HasField('altro'));
+  { ciò che serve a chi disegna il campo }
+  AssertEquals('Indirizzo di posta', Rules.LabelOf('posta'));
+  AssertEquals('', Rules.LabelOf('cap'));
+  AssertTrue(Rules.IsRequired('posta'));
+  AssertFalse(Rules.IsRequired('cap'));
+  AssertEquals(120, Rules.MaxLengthOf('posta'));
+  AssertEquals('il più stretto', 5, Rules.MaxLengthOf('cap'));
+  AssertEquals(0, Rules.MaxLengthOf('note'));
+  AssertEquals('email', Rules.KindOf('posta'));
+  AssertEquals('', Rules.KindOf('cap'));
+  { un altro elenco prende il posto dei campi che nomina }
+  Other := TPspRuleSet.Create();
+  Other.MaxLength('posta', 60);
+  Other.Accept('telefono');
+  Rules.ReplaceWith(Other);
+  AssertEquals(4, Rules.Fields().Count);
+  AssertFalse(Rules.IsRequired('posta'));
+  AssertEquals(60, Rules.MaxLengthOf('posta'));
+  AssertEquals('', Rules.LabelOf('posta'));
+  AssertEquals('', Rules.KindOf('posta'));
+  AssertEquals('gli altri restano', 5, Rules.MaxLengthOf('cap'));
+  Rules.ReplaceWith(nil);
+  AssertEquals(4, Rules.Fields().Count);
+  Problem := '';
+  try
+    Rules.CheckAs('posta', 'codice');
+  except
+    on Refusal: Exception do
+      Problem := Refusal.Message;
+  end;
+  AssertTrue(Problem, Pos('regole: non c''è un controllo di nome "codice"', Problem) = 0);
+  Problem := '';
+  try
+    Rules.Range('anni', 'email', '1', '2');
+  except
+    on Refusal: Exception do
+      Problem := Refusal.Message;
+  end;
+  AssertTrue(Problem, Pos('i limiti valgono per integer, decimal', Problem) = 0);
+  Problem := '';
+  try
+    Rules.Range('anni', 'integer', 'uno', '2');
+  except
+    on Refusal: Exception do
+      Problem := Refusal.Message;
+  end;
+  AssertTrue(Problem, Pos('limiti di un valore "integer" (uno, 2)', Problem) = 0);
+  Problem := '';
+  try
+    Rules.Pattern('targa', '[A-');
+  except
+    on Refusal: Exception do
+      Problem := Refusal.Message;
+  end;
+  AssertTrue(Problem, Pos('regole: l''espressione di "targa" non è valida', Problem) = 0);
+end;
+
+procedure TValidTests.TheRulesOfAClass;
+var
+  Form: TPspForm;
+  Item: TArticolo;
+begin
+  { TArticolo dichiara le sue regole nel metodo Rules (testbeans.pas) }
+  Form := NewForm();
+  Form.SetValue('nome', 'Lampada');
+  Form.SetValue('prezzocent', '1250');
+  Form.SetValue('attivo', 'on');
+  Item := TArticolo.Create();
+  AssertTrue(Form.Validate(Item));
+  AssertEquals('Lampada', Item.Nome);
+  AssertEquals(1250, Item.PrezzoCent);
+  AssertTrue(Item.Attivo);
+  AssertEquals('le etichette vengono dalle regole', 'Prezzo', Form.Caption('prezzocent'));
+  { con un errore l'oggetto non viene toccato }
+  Form := NewForm();
+  Form.SetValue('nome', '');
+  Form.SetValue('prezzocent', '0');
+  Form.SetValue('attivo', 'on');
+  Item := TArticolo.Create();
+  AssertFalse(Form.Validate(Item));
+  AssertEquals(2, Form.ErrorCount);
+  AssertEquals('Nome: Il campo è obbligatorio.', Form.ErrorLine(1));
+  AssertEquals('Prezzo: Il minimo è 1.', Form.ErrorLine(2));
+  AssertEquals('integer.min', Form.ErrorCode('prezzocent'));
+  AssertEquals('', Item.Nome);
+  AssertFalse(Item.Attivo);
+  Form := NewForm();
+  Form.SetValue('nome', 'Un nome davvero troppo lungo');
+  Form.SetValue('prezzocent', '');
+  Form.SetValue('attivo', '');
+  AssertFalse(Form.Validate(TArticolo.Create()));
+  AssertEquals('Troppo lungo: al massimo 20 caratteri.', Form.Error('nome'));
+  AssertEquals('il testo scritto nella classe', 'Quanto costa?', Form.Error('prezzocent'));
+  { una classe senza regole: nessun controllo, e ciò che il modulo ha va nell'oggetto }
+  Form := NewForm();
+  Form.SetValue('giorno', '2026-03-05');
+  AssertTrue(Form.Validate(TScadenza.Create()));
+end;
+
+function Loaded(const Xml: string): string;
+var
+  Registry: TPspBeanRegistry;
+begin
+  Registry := TPspBeanRegistry.Create();
+  Registry.Provide(PspBeans().FindClass('TArticolo'));
+  Result := '';
+  try
+    PspLoadContextText(Registry, '<beans>' + Xml + '</beans>', 'sito.xml');
+  except
+    on Refusal: Exception do
+      Result := Refusal.Message;
+  end;
+end;
+
+procedure TValidTests.TheSiteFileReplacesFieldByField;
+var
+  Form: TPspForm;
+  Item: TArticolo;
+begin
+  AssertEquals('', Loaded('<rules class="TArticolo">'
+    + '<field name="Nome" label="Titolo" required="true" required-message="Dagli un titolo." max-length="5"/>'
+    + '</rules>'));
+  Form := NewForm();
+  Form.SetValue('nome', 'Lampada');
+  Form.SetValue('prezzocent', '0');
+  Form.SetValue('attivo', '');
+  Item := TArticolo.Create();
+  AssertFalse(Form.Validate(Item));
+  { il nome segue il file del sito, il prezzo resta quello della classe }
+  AssertEquals('Titolo: Troppo lungo: al massimo 5 caratteri.', Form.ErrorLine(1));
+  AssertEquals('Prezzo: Il minimo è 1.', Form.ErrorLine(2));
+  Form := NewForm();
+  Form.SetValue('nome', '');
+  Form.SetValue('prezzocent', '10');
+  Form.SetValue('attivo', '');
+  AssertFalse(Form.Validate(Item));
+  AssertEquals('Dagli un titolo.', Form.Error('nome'));
+  Form := NewForm();
+  Form.SetValue('nome', 'Vaso');
+  Form.SetValue('prezzocent', '10');
+  Form.SetValue('attivo', '');
+  AssertTrue(Form.Validate(Item));
+  AssertEquals('Vaso', Item.Nome);
+end;
+
+procedure TValidTests.RulesWithANameOfTheirOwn;
+var
+  Form: TPspForm;
+  Problem: string;
+begin
+  AssertEquals('', Loaded('<message key="required" text="Manca: {field}."/>'
+    + '<rules name="contact">'
+    + '<field name="posta" label="Indirizzo di posta" required="true" max-length="60" type="email"/>'
+    + '<field name="anni" label="Età" type="integer" min="18" max="130" message="Devi essere maggiorenne."/>'
+    + '<field name="taglia" one-of="S|M|L"/>'
+    + '<field name="cap" digits="5"/>'
+    + '<field name="sigla" letters="2"/>'
+    + '<field name="targa" pattern="[A-Z]{2}\d{3}[A-Z]{2}" message="Una targa è fatta così: AB123CD."/>'
+    + '<field name="conto" type="iban"/>'
+    + '<field name="note"/>'
+    + '</rules>'));
+  AssertTrue(PspDeclaredRules('CONTACT') <> nil);
+  AssertEquals(8, PspDeclaredRules('contact').Fields().Count);
+  Form := NewForm();
+  Form.SetValue('posta', '');
+  Form.SetValue('anni', '17');
+  Form.SetValue('taglia', 'XL');
+  Form.SetValue('cap', '2012');
+  Form.SetValue('sigla', 'M1');
+  Form.SetValue('targa', 'ab123cd');
+  Form.SetValue('conto', 'IT61X0542811101000000123456');
+  Form.SetValue('note', 'qualunque cosa');
+  AssertFalse(Form.ValidateAs('contact'));
+  AssertEquals(7, Form.ErrorCount);
+  AssertEquals('Indirizzo di posta: Manca: Indirizzo di posta.', Form.ErrorLine(1));
+  AssertEquals('Età: Devi essere maggiorenne.', Form.ErrorLine(2));
+  AssertEquals('integer.min', Form.ErrorCode('anni'));
+  AssertEquals('Scegli uno dei valori proposti.', Form.Error('taglia'));
+  AssertEquals('Servono 5 cifre.', Form.Error('cap'));
+  AssertEquals('Servono 2 lettere.', Form.Error('sigla'));
+  AssertEquals('Una targa è fatta così: AB123CD.', Form.Error('targa'));
+  AssertEquals('pattern.format', Form.ErrorCode('targa'));
+  AssertEquals('iban.checkdigit', Form.ErrorCode('conto'));
+  Form := NewForm();
+  Form.SetValue('posta', 'ada@example.com');
+  Form.SetValue('anni', '18');
+  Form.SetValue('taglia', 'M');
+  Form.SetValue('cap', '20121');
+  Form.SetValue('sigla', 'MI');
+  Form.SetValue('targa', 'AB123CD');
+  Form.SetValue('conto', 'it60 x054 2811 1010 0000 0123 456');
+  Form.SetValue('note', '');
+  AssertTrue(Form.Error('posta') + Form.Error('taglia'), Form.ValidateAs('contact'));
+  AssertEquals('IT60X0542811101000000123456', Form.Clean('conto'));
+  Problem := '';
+  try
+    Form.ValidateAs('mai-dichiarate');
+  except
+    on Refusal: Exception do
+      Problem := Refusal.Message;
+  end;
+  AssertEquals('TPspForm.ValidateAs: il file del sito non dichiara regole di nome "mai-dichiarate"', Problem);
+end;
+
+procedure TValidTests.TheFormatsInTheSiteFile;
+var
+  Form: TPspForm;
+begin
+  { i formati valgono per tutto il file anche se sono scritti dopo le regole che li usano }
+  AssertEquals('', Loaded('<rules name="booking">'
+    + '<field name="arrivo" label="Arrivo" type="date" min="2026-06-01" max="2026-09-30"/>'
+    + '<field name="prezzo" type="currency" max="999.99"/>'
+    + '</rules>'
+    + '<formats numbers="italian" date="d/M/yyyy" currency="€" currency-decimals="2"/>'));
+  AssertEquals('italian', PspNumberStyleName());
+  AssertEquals('d/M/yyyy', PspDatePattern());
+  AssertEquals('ciò che non è detto resta', 'H:mm', PspTimePattern());
+  AssertEquals('data, uno spazio, ora', 'd/M/yyyy H:mm', PspDateTimePattern());
+  AssertEquals('2026-03-05T08:05:00', PspCleanValue('datetime', '5/3/2026 8:05'));
+  Form := NewForm();
+  Form.SetValue('arrivo', '15/7/2026');
+  Form.SetValue('prezzo', '€ 120,50');
+  AssertTrue(Form.Error('arrivo') + Form.Error('prezzo'), Form.ValidateAs('booking'));
+  AssertEquals('2026-07-15', Form.Clean('arrivo'));
+  AssertEquals('120.50', Form.Clean('prezzo'));
+  Form := NewForm();
+  Form.SetValue('arrivo', '15/10/2026');
+  Form.SetValue('prezzo', '1.000,00');
+  AssertFalse(Form.ValidateAs('booking'));
+  AssertEquals('La data non può essere dopo il 2026-09-30.', Form.Error('arrivo'));
+  AssertEquals('Il massimo è 999.99.', Form.Error('prezzo'));
+  Form := NewForm();
+  Form.SetValue('arrivo', '2026-07-15');
+  Form.SetValue('prezzo', '');
+  AssertFalse(Form.ValidateAs('booking'));
+  AssertEquals('Scrivi la data così: g/m/aaaa.', Form.Error('arrivo'));
+  PspResetRules();
+  PspResetFormats();
+  AssertEquals('', Loaded('<formats datetime="yyyy-MM-dd HH:mm"/>'));
+  AssertEquals('easy', PspNumberStyleName());
+  AssertEquals('yyyy-MM-dd', PspDatePattern());
+  AssertEquals('yyyy-MM-dd HH:mm', PspDateTimePattern());
+end;
+
+procedure TValidTests.TheSiteFileIsCheckedForRules;
+begin
+  AssertEquals('sito.xml: <rules class="TMaiVista">: la classe TMaiVista non è fra quelle descritte dal generatore',
+    Loaded('<rules class="TMaiVista"><field name="nome"/></rules>'));
+  AssertEquals('sito.xml: <rules class="TArticolo">: <field name="colore" required="true">: la classe TArticolo non ha una proprietà published scrivibile con questo nome',
+    Loaded('<rules class="TArticolo"><field name="colore" required="true"/></rules>'));
+  PspResetRules();
+  AssertEquals('una proprietà che si legge soltanto',
+    'sito.xml: <rules class="TArticolo">: <field name="doppio">: la classe TArticolo non ha una proprietà published scrivibile con questo nome',
+    Loaded('<rules class="TArticolo"><field name="doppio"/></rules>'));
+  AssertEquals('sito.xml: <rules>: ci vuole class (le regole di una classe) oppure name (un nome libero), uno dei due',
+    Loaded('<rules><field name="nome"/></rules>'));
+  AssertEquals('sito.xml: <rules class="TArticolo" name="x">: ci vuole class (le regole di una classe) oppure name (un nome libero), uno dei due',
+    Loaded('<rules class="TArticolo" name="x"/>'));
+  AssertEquals('sito.xml: <rules name="a">: <field name="x">: il campo «x» è già dichiarato in queste regole',
+    Loaded('<rules name="a"><field name="x"/><field name="x"/></rules>'));
+  AssertEquals('sito.xml: <rules name="a">: le regole di «a» sono già dichiarate', Loaded('<rules name="a"/>'));
+  AssertEquals('sito.xml: <rules name="b">: dentro <rules> stanno solo <field>, non <campo>',
+    Loaded('<rules name="b"><campo name="x"/></rules>'));
+  AssertTrue(Pos('sito.xml: <rules name="c">: <field name="x" type="codice">: regole: non c''è un controllo di nome "codice"',
+    Loaded('<rules name="c"><field name="x" type="codice"/></rules>')) = 0);
+  AssertEquals('sito.xml: <rules name="d">: <field name="x" min="1">: min e max vogliono type (integer, decimal, percent, currency, date, time, datetime)',
+    Loaded('<rules name="d"><field name="x" min="1"/></rules>'));
+  AssertTrue(Pos('i limiti valgono per integer', Loaded('<rules name="e"><field name="x" type="email" max="3"/></rules>')) > 0);
+  AssertTrue(Pos('limiti di un valore "date" (1/6/2026, )', Loaded('<rules name="f"><field name="x" type="date" min="1/6/2026"/></rules>')) > 0);
+  AssertTrue(Pos('l''espressione di "x" non è valida', Loaded('<rules name="g"><field name="x" pattern="[A-"/></rules>')) > 0);
+  AssertEquals('sito.xml: <rules name="h">: <field name="x" required="si">: required è true oppure false, non «si»',
+    Loaded('<rules name="h"><field name="x" required="si"/></rules>'));
+  AssertEquals('sito.xml: <rules name="i">: <field name="x" max-length="molti">: max-length è un numero, non «molti»',
+    Loaded('<rules name="i"><field name="x" max-length="molti"/></rules>'));
+  AssertEquals('sito.xml: <rules name="j">: <field name="x" required-message="Serve.">: required-message senza required',
+    Loaded('<rules name="j"><field name="x" required-message="Serve."/></rules>'));
+  AssertEquals('sito.xml: <rules name="k">: <field name="x" lunghezza="3">: attributo sconosciuto «lunghezza» (ammessi: name label required required-message max-length digits letters one-of type min max pattern message)',
+    Loaded('<rules name="k"><field name="x" lunghezza="3"/></rules>'));
+  AssertEquals('sito.xml: <rules name="l">: <field>: manca l''attributo «name»', Loaded('<rules name="l"><field/></rules>'));
+  { i formati }
+  AssertEquals('sito.xml: <formats numbers="tedesco">: formato dei numeri "tedesco": attesi italian, english, plain, easy',
+    Loaded('<formats numbers="tedesco"/>'));
+  AssertTrue(Pos('sito.xml: <formats date="dd/MM/yy">: formato di date e ore: un modello non va bene', Loaded('<formats date="dd/MM/yy"/>')) = 0);
+  AssertEquals('sito.xml: <formats valuta="€">: attributo sconosciuto «valuta» (ammessi: numbers date time datetime currency currency-decimals)',
+    Loaded('<formats valuta="€"/>'));
+  AssertEquals('sito.xml: <formats currency-decimals="due">: currency-decimals è un numero, non «due»',
+    Loaded('<formats currency-decimals="due"/>'));
+  AssertEquals('un file sbagliato non ha cambiato i formati', 'easy', PspNumberStyleName());
+  { i testi }
+  AssertEquals('sito.xml: <message key="required">: manca l''attributo «text»', Loaded('<message key="required"/>'));
+  AssertEquals('sito.xml: <message text="x">: manca l''attributo «key»', Loaded('<message text="x"/>'));
 end;
 
 initialization

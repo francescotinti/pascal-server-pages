@@ -42,6 +42,8 @@ function PspNumberStyleName: string;
 function PspDatePattern: string;
 function PspTimePattern: string;
 function PspDateTimePattern: string;
+function PspCurrencySymbols: string;
+function PspCurrencyDecimals: Int;
 (* Lo stile dei numeri con quel nome; nil se non è uno dei quattro. *)
 function PspNumberStyleNamed(const Name: string): TNumberStyle;
 
@@ -49,6 +51,10 @@ function PspNumberStyleNamed(const Name: string): TNumberStyle;
    'integer', 'decimal', 'percent', 'currency', 'date', 'time', 'datetime' seguono i formati del sito. *)
 function PspValidatorNamed(const Name: string): TValidator;
 function PspValidatorNames: string;
+(* Un validatore nuovo di quel tipo coi formati del sito e due limiti, scritti nella forma del valore
+   ('18', '99.99', '2026-01-01'; '' se da quel lato non c'è limite). Kind: integer, decimal, percent,
+   currency, date, time, datetime; un altro tipo, o un limite scritto male, solleva un'eccezione. *)
+function PspLimitedValidator(const Kind, Minimum, Maximum: string): TValidator;
 (* Aggiunge un validatore del sito, o ne sostituisce uno; prima di avviare il server. *)
 procedure PspAddValidator(const Name: string; Validator: TValidator);
 
@@ -78,7 +84,8 @@ var
   GNames: TList<String>;
   GDefaultTexts, GSiteTexts: TDictionary<String, String>;
   GStyle: TNumberStyle;
-  GStyleName, GDatePattern, GTimePattern, GDateTimePattern: string;
+  GStyleName, GDatePattern, GTimePattern, GDateTimePattern, GCurrencySymbols: string;
+  GCurrencyDecimals: Int;
 
 function PspNumberStyleNamed(const Name: string): TNumberStyle;
 begin
@@ -138,6 +145,8 @@ begin
   GDatePattern := DatePattern;
   GTimePattern := TimePattern;
   GDateTimePattern := DateTimePattern;
+  GCurrencySymbols := CurrencySymbols;
+  GCurrencyDecimals := CurrencyDecimals;
   PspAddValidator('integer', NewIntegerValidator(Style));
   PspAddValidator('decimal', NewDecimalValidator(Style));
   PspAddValidator('percent', NewPercentValidator(Style));
@@ -177,6 +186,16 @@ begin
   Result := GDateTimePattern;
 end;
 
+function PspCurrencySymbols: string;
+begin
+  Result := GCurrencySymbols;
+end;
+
+function PspCurrencyDecimals: Int;
+begin
+  Result := GCurrencyDecimals;
+end;
+
 function PspValidatorNamed(const Name: string): TValidator;
 var
   Key: string;
@@ -186,6 +205,46 @@ begin
     Result := GValidators[Key]
   else
     Result := nil;
+end;
+
+function WholeLimit(const Text: string; Otherwise: Int64): Int64;
+begin
+  Result := Otherwise;
+  if (Text <> '') and (NewIntegerValidator(PlainNumbers()).Parse(Text, Result) <> FaultNone) then
+    raise Exception.Create('il limite "' + Text + '" non è un numero intero');
+end;
+
+function PspLimitedValidator(const Kind, Minimum, Maximum: string): TValidator;
+var
+  Lower: string;
+begin
+  Lower := LowerCase(Kind);
+  Result := nil;
+  try
+    case Lower of
+      'integer':
+        Result := TIntegerValidator.Create('integer', GStyle, WholeLimit(Minimum, NumberNoMin), WholeLimit(Maximum, NumberNoMax));
+      'decimal':
+        Result := TDecimalValidator.Create('decimal', GStyle, NumberAnyFraction, Minimum, Maximum, '');
+      'percent':
+        Result := TDecimalValidator.Create('percent', GStyle, NumberAnyFraction, Minimum, Maximum, '%');
+      'currency':
+        Result := TDecimalValidator.Create('currency', GStyle, GCurrencyDecimals, Minimum, Maximum, GCurrencySymbols);
+      'date':
+        Result := TDateValidator.Create('date', GDatePattern, Minimum, Maximum);
+      'time':
+        Result := TDateValidator.Create('time', GTimePattern, Minimum, Maximum);
+      'datetime':
+        Result := TDateValidator.Create('datetime', GDateTimePattern, Minimum, Maximum);
+    end;
+  except
+    on Problem: Exception do
+      raise Exception.Create('limiti di un valore "' + Kind + '" (' + Minimum + ', ' + Maximum
+        + '): si scrivono come 18, 99.99, 2026-01-01, 18:00:00, 2026-01-01T18:00:00');
+  end;
+  if Result = nil then
+    raise Exception.Create('i limiti valgono per integer, decimal, percent, currency, date, time, datetime, non per "'
+      + Kind + '"');
 end;
 
 function PspValidatorNames: string;
@@ -491,7 +550,10 @@ initialization
   PspAddValidator('ipv4', Inet4Validator());
   PspAddValidator('ipv6', Inet6Validator());
   PspAddValidator('iban', IbanValidator());
-  PspAddValidator('creditcard', TCreditCardValidator.Create(''));
+  (* qualsiasi circuito: lunghezza e cifra di controllo. L'elenco dei circuiti della libreria è
+     corto (niente Maestro, UnionPay, Mir) e i suoi intervalli non sono verificati con una fonte:
+     qui servirebbe solo a rifiutare carte buone. Chi vuole certi circuiti crea il suo validatore *)
+  PspAddValidator('creditcard', TCreditCardValidator.Create(CardAnyBrand));
   PspAddValidator('isbn', IsbnValidator());
   PspAddValidator('issn', IssnValidator());
   PspAddValidator('isin', IsinValidator());

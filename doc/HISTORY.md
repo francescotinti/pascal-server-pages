@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Validazione: le regole dichiarate una volta, nei due modi (V7)
+
+- `psprules.pas`: `TPspRuleSet`, l'elenco delle regole dei campi (etichetta e controlli, in ordine). Si
+  dichiara **nella classe**, nel metodo `Rules` che ogni `TPspBean` ora ha (vuoto, da ridefinire), **oppure
+  nel file del sito**: `<rules class="TCliente">` coi `<field name … required max-length type min max
+  pattern one-of digits letters message>`. È la scelta dell'utente: i due modi, il secondo «per modificare
+  senza ricompilare». Se dicono cose diverse vince il file, **campo per campo**: i campi che nomina seguono
+  lui, gli altri la classe.
+- `Modulo.Validate(Oggetto)`: una riga nel controller. Prende dalla richiesta i campi che le regole
+  nominano, controlla, e se passa copia nell'oggetto. **Solo quei campi**: una proprietà scrivibile che le
+  regole non nominano non la decide chi invia la richiesta (un test manda `id=99` e l'oggetto resta a 0).
+  `Modulo.ValidateAs('contact')` per le regole con un nome libero (`<rules name>`), senza oggetto.
+- I formati del sito nel file: `<formats numbers date time datetime currency currency-decimals>`; i testi:
+  `<message key text>`. `<formats>` si legge prima del resto, ovunque sia scritto: una regola con un
+  limite di data nasce col formato giusto anche se sta più su nel file (un test lo prova).
+- All'avvio il file è controllato come il resto: classe che non c'è, campo che non è una proprietà
+  scrivibile, tipo sconosciuto, limite scritto male, espressione sbagliata fermano il programma dicendo
+  l'elemento (ventidue casi nei test).
+- Un difetto trovato da un test: le regole che il file sostituiva finivano in fondo all'elenco, e gli
+  errori cambiavano ordine. Ora stanno dove stavano quelle della classe.
+- Una nota del side agent, accolta: il controllo `creditcard` del motore usava i sei circuiti che la
+  libreria elenca (scritti a memoria, senza Maestro, UnionPay, Mir) e avrebbe rifiutato una Maestro
+  buona. Ora nel motore accetta qualsiasi circuito (lunghezza e cifra di controllo); un test passa una
+  Maestro. L'elenco della libreria resta com'è, per chi lo chiede apposta, col suo avviso.
+- Verifiche: 274 test (sei nuovi, più tre richieste vere nel test dei moduli), `prova.sh`,
+  `confronta.sh`, bottega.
+
 ## 2026-12-23 — Validazione: regole e messaggi nel motore (V6)
 
 - `pspvalid.pas`, lo strato del motore sopra `validator`: i validatori **per nome** (ventisette: `email`,

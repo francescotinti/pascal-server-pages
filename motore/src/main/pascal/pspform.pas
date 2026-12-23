@@ -20,7 +20,7 @@ unit pspform;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, validator.core, pspscript, pspdate, pspbean, psputil, pspvalid;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, validator.core, pspscript, pspdate, pspbean, psputil, pspvalid, psprules;
 
 type
   TPspForm = class(TPspBean)
@@ -35,6 +35,10 @@ type
     { I valori: dalla richiesta, uno per uno, dalla sessione (salvati da SaveToSession). }
     procedure Bind(const Fields: array of string);
     procedure SetValue(const Field, Text: string);
+    { Vero se il modulo ha già quel campo, anche vuoto. }
+    function HasValue(const Field: string): Boolean;
+    { Il campo come arriva dalla richiesta. }
+    function RequestField(const Field: string): string;
     procedure LoadFromSession(const Fields: array of string; const Prefix: string);
     procedure SaveToSession(const Prefix: string);
     { L'etichetta di un campo, per i testi che la nominano e per l'elenco degli errori. }
@@ -58,6 +62,16 @@ type
     { Lo stesso, col nome del validatore ('email', 'iban', 'date'...: PspValidatorNames). Un nome
       che non c'è solleva un'eccezione. }
     procedure CheckAs(const Field, Kind: string; const Message: string = '');
+    { Le regole dichiarate una volta (psprules.pas): mette le etichette e fa i controlli, nell'ordine. }
+    procedure Apply(Rules: TPspRuleSet);
+    { Le regole della classe di Target (il suo metodo Rules, e ciò che il file del sito sostituisce
+      con <rules class="…">). Prende dalla richiesta i campi che le regole nominano e che il modulo
+      non ha ancora (solo quelli: ciò che non ha una regola non entra nell'oggetto), fa i controlli
+      e, se passano, mette i valori in Target come CopyTo. Vero se il modulo non ha errori. }
+    function Validate(Target: TPspBean): Boolean;
+    { Lo stesso con le regole che il file del sito dichiara con un nome suo (<rules name="…">),
+      senza un oggetto da riempire. Un nome che non c'è solleva un'eccezione. }
+    function ValidateAs(const Name: string): Boolean;
     function Valid: Boolean;
     { Mette i valori nelle proprietà published di Target che hanno il nome di un campo (senza
       badare a maiuscole): testi, interi, booleani («1», «on», «true»), date e ore (TDate
@@ -357,6 +371,92 @@ begin
     if Code >= 240 then
       Result := Result + 1;
   end;
+end;
+
+procedure TPspForm.Apply(Rules: TPspRuleSet);
+var
+  Index, Position: Int;
+  Rule: TPspRule;
+  Fields: TList<String>;
+  Found: Boolean;
+begin
+  if Rules = nil then
+    Exit;
+  Fields := Rules.Fields();
+  for Index := 0 to Fields.Count - 1 do
+    if Rules.LabelOf(Fields[Index]) <> '' then
+      SetLabel(Fields[Index], Rules.LabelOf(Fields[Index]));
+  for Index := 0 to Rules.Rules().Count - 1 do
+  begin
+    Rule := Rules.Rules()[Index];
+    case Rule.Kind of
+      prkRequired: Required(Rule.Field, Rule.Message);
+      prkMaxLength: MaxLength(Rule.Field, Rule.Limit, Rule.Message);
+      prkDigits: Digits(Rule.Field, Rule.Limit, Rule.Message);
+      prkLetters: Letters(Rule.Field, Rule.Limit, Rule.Message);
+      prkValidator: Check(Rule.Field, Rule.Validator, Rule.Message);
+      prkOneOf:
+        begin
+          { come OneOf: un campo vuoto non è fra i valori ammessi, se non c'è scritto }
+          Found := False;
+          for Position := 0 to Rule.Allowed.Count - 1 do
+            if Value(Rule.Field) = Rule.Allowed[Position] then
+              Found := True;
+          if not Found then
+            RejectWith(Rule.Field, PspFaultOneOf, RuleMessage(Self, Rule.Field, PspFaultOneOf, '', Rule.Message));
+        end;
+    end;
+  end;
+end;
+
+{ I campi delle regole che il modulo non ha ancora: dalla richiesta, senza spazi attorno. }
+procedure BindMissing(Form: TPspForm; Rules: TPspRuleSet);
+var
+  Index: Int;
+  Fields: TList<String>;
+begin
+  Fields := Rules.Fields();
+  for Index := 0 to Fields.Count - 1 do
+    if not Form.HasValue(Fields[Index]) then
+      Form.SetValue(Fields[Index], Trim(Form.RequestField(Fields[Index])));
+end;
+
+function TPspForm.HasValue(const Field: string): Boolean;
+begin
+  Result := IndexOfField(Field) >= 0;
+end;
+
+function TPspForm.RequestField(const Field: string): string;
+begin
+  Result := Form(Field);
+end;
+
+function TPspForm.Validate(Target: TPspBean): Boolean;
+var
+  Rules: TPspRuleSet;
+begin
+  if Target = nil then
+    raise Exception.Create('TPspForm.Validate: manca l''oggetto');
+  Rules := TPspRuleSet.Create();
+  Target.Rules(Rules);
+  Rules.ReplaceWith(PspDeclaredRules(Target.ClassName));
+  BindMissing(Self, Rules);
+  Apply(Rules);
+  if Valid() then
+    CopyTo(Target);
+  Result := Valid();
+end;
+
+function TPspForm.ValidateAs(const Name: string): Boolean;
+var
+  Rules: TPspRuleSet;
+begin
+  Rules := PspDeclaredRules(Name);
+  if Rules = nil then
+    raise Exception.Create('TPspForm.ValidateAs: il file del sito non dichiara regole di nome "' + Name + '"');
+  BindMissing(Self, Rules);
+  Apply(Rules);
+  Result := Valid();
 end;
 
 procedure TPspForm.MaxLength(const Field: string; Maximum: Int; const Message: string);

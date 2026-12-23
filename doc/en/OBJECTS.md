@@ -601,7 +601,7 @@ property).
 | Name | What it checks |
 |---|---|
 | `email`, `url`, `domain`, `ip`, `ipv4`, `ipv6` | e-mail, `http` and `https` addresses, domain names, IP addresses |
-| `iban`, `creditcard`, `isbn`, `issn`, `isin`, `ean13`, `ean8`, `upca` | codes with their check digit |
+| `iban`, `creditcard`, `isbn`, `issn`, `isin`, `ean13`, `ean8`, `upca` | codes with their check digit; `creditcard` accepts **any brand** (12 to 19 digits and the check digit: it finds the typing mistake, it does not say the card is of a brand the site accepts) |
 | `integer`, `decimal`, `percent`, `currency` | numbers, written the way the site wants |
 | `date`, `time`, `datetime` | dates and times, written the way the site wants |
 | `ittaxcode`, `itvat`, `itpostcode` | Italian tax code, VAT number, postcode |
@@ -612,7 +612,11 @@ They say that a value is **written right**, not that it exists: none opens a con
 are in the README of the library (for example: for twelve countries the VAT number is checked in its shape
 only).
 
-**The formats of the site** are decided once, before the server starts (unit `pspvalid`):
+**The formats of the site** are decided once, in the site file:
+
+    <formats numbers="italian" date="d/M/yyyy" time="H:mm" currency="€ EUR" currency-decimals="2"/>
+
+or from the program, before the server starts (unit `pspvalid`):
 
     PspSetFormats('italian', 'd/M/yyyy', 'H:mm', 'd/M/yyyy H:mm', '€ EUR', 2);
 
@@ -627,7 +631,76 @@ cifra è sbagliata.')` or for the fault alone (`PspSetFaultText('required', 'Man
 the label of the field, `{min}` and `{max}` the limits of the validator, `{pattern}` how a date is to be
 written (`g/m/aaaa`). Our texts do not name the field (they stand next to the input); the list at the top
 of the form is made by `ErrorLine`. A check of the site is added with `PspAddValidator('plate',
-TRegexValidator.Create('plate', '[A-Z]{2}\d{3}[A-Z]{2}', True, RegexStepLimit))` and then used by name.
+TRegexValidator.Create('plate', '[A-Z]{2}\d{3}[A-Z]{2}', True, RegexStepLimit))` and then used by name. In the
+site file a text is replaced with `<message key="required" text="Manca: {field}."/>`.
+
+#### Rules declared once
+
+Writing the checks in the controller is fine for one form; when the same object is filled in several
+places, the rules are declared **once**, in one of two places (it is the `AnnotationValidator` of
+openutils-spring, without the annotations Pascal does not have).
+
+**In the class**, next to the properties (unit `psprules`):
+
+    TCliente = class(TPspBean)
+    public
+      procedure Rules(Into: TPspRuleSet); override;
+    published
+      property Nome: string read FNome write FNome;
+      property Posta: string read FPosta write FPosta;
+      property Nascita: TDate read FNascita write FNascita;
+    end;
+
+    procedure TCliente.Rules(Into: TPspRuleSet);
+    begin
+      Into.SetLabel('nome', 'Nome');
+      Into.Required('nome');
+      Into.MaxLength('nome', 80);
+      Into.SetLabel('posta', 'Indirizzo di posta');
+      Into.Required('posta');
+      Into.CheckAs('posta', 'email');
+      Into.Range('nascita', 'date', '1900-01-01', '');     // limits in the form of the value
+    end;
+
+**In the site file**, which is changed without recompiling:
+
+    <rules class="TCliente">
+      <field name="Nome" label="Nome" required="true" max-length="80"/>
+      <field name="Posta" label="Indirizzo di posta" required="true" type="email"/>
+      <field name="Nascita" type="date" min="1900-01-01" message="Controlla la data di nascita."/>
+    </rules>
+
+One line is left in the controller:
+
+    Modulo := TPspForm(Bean('Modulo'));
+    if not Modulo.Validate(Cliente) then begin View('cliente'); Exit; end;
+    Clienti.Save(Cliente);
+
+`Validate` takes from the request **the fields the rules name** (trimmed), runs the checks in the order
+they are written and, if they pass, puts the values into the object like `CopyTo`. A field the rules do
+not name is not read: whoever sends the request does not decide a property the form does not foresee
+(`Into.Accept('note')`, or `<field name="Note"/>`, for a field without checks). When the two places
+disagree **the site file wins, field by field**: the fields it names follow it (label and checks, all of
+them), the others stay as the class declares them.
+
+| In Pascal | In the site file (`<field name="…"`) | |
+|---|---|---|
+| `SetLabel(campo, testo)` | `label="…"` | the label |
+| `Required(campo)` | `required="true"`, `required-message="…"` | required |
+| `MaxLength(campo, 80)` | `max-length="80"` | maximum length |
+| `Digits(campo, 5)`, `Letters(campo, 2)` | `digits="5"`, `letters="2"` | digits only, letters only, how many |
+| `OneOf(campo, 'S\|M\|L')` | `one-of="S\|M\|L"` | one of the values |
+| `CheckAs(campo, 'iban')`, `Check(campo, Validatore)` | `type="iban"` | a validator, by name |
+| `Range(campo, 'integer', '18', '130')` | `type="integer" min="18" max="130"` | between two limits: `integer`, `decimal`, `percent`, `currency`, `date`, `time`, `datetime` |
+| `Pattern(campo, '[A-Z]{2}\d{3}')` | `pattern="[A-Z]{2}\d{3}"` | a regular expression (the whole value) |
+| `Accept(campo)` | `<field name="…"/>` | a field without checks |
+| last argument | `message="…"` | the text instead of the engine's |
+
+A form that does not fill an object has rules with a name of their own, in the site file only:
+`<rules name="contact">…</rules>` and `Modulo.ValidateAs('contact')`. At startup the file is checked: a
+class that does not exist, a field that is not a writable property, an unknown type, a badly written limit
+stop the program saying which. `<formats>` holds for the whole file wherever it is written; changing
+`date` or `time` without saying `datetime` gives "date, space, time".
 
 ### Tables: `TPspTable` (unit `psptable`)
 
@@ -713,6 +786,9 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
 | `<protect path [role login except methods scope]>` | `AddProtection`: those addresses want somebody logged in ("Who is logged in", below) |
 | `<migrations db path>` | `AddMigrations`: the folder of the numbered SQL files of a database, applied at start-up (`TECHNICAL.md`, "Migrations"); `path` starts from the folder of this file |
+| `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
+| `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
+| `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

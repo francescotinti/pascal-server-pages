@@ -74,13 +74,34 @@ tappa, il suo commit, la CI verde, poi la successiva.
     (una pagina che li dichiarava non compila più);
   - formati, validatori del sito e testi si impostano prima di avviare il server: cambiarli dopo non è
     protetto da un lucchetto;
+  - `creditcard` nel motore accetta **qualsiasi circuito** (nota del side agent accolta il 2026-12-23):
+    i sei circuiti della libreria, scritti a memoria e senza Maestro, UnionPay e Mir, restano solo per
+    chi crea `TCreditCardValidator` coi nomi. Da fare prima di usarli in una cassa: verificarne gli
+    intervalli con una fonte e decidere quali aggiungere;
   - `Email` del modulo ora passa dal validatore: il codice del rifiuto è `email.tld`, `email.format`…
   Non provato: i testi letti da una persona in un modulo vero (arriva con la bottega, V9); il costo di
   un controllo sotto carico. Non fatto: gli errori campo per campo dentro il «problema» JSON (ora c'è
   `ErrorCode`: da decidere se `Unprocessable` deve portarli).
-- V7: regole dichiarate **nei due modi** (scelta dell'utente): nella classe in Pascal (un metodo `Rules`
-  accanto alle proprietà) **oppure** nel file del sito (`context.xml`, «assai comodo per modificare senza
-  ricompilare»); `Modulo.Validate(Oggetto)`; i formati di date e numeri del sito decisi in un posto.
+- V7 **fatta** (2026-12-23): le regole dichiarate una volta, nei due modi (`psprules.pas`;
+  `doc/OGGETTI.md`, «Le regole dichiarate una volta»): il metodo `Rules` della classe oppure
+  `<rules class>` nel file del sito; `Modulo.Validate(Oggetto)`, `Modulo.ValidateAs('nome')`;
+  `<formats>` e `<message>` nel file del sito. Da sapere:
+  - se classe e file dicono cose diverse **vince il file, campo per campo** (scelta mia: l'utente ha
+    chiesto i due modi, non come si compongono; l'alternativa era «il file sostituisce tutta la classe»);
+  - `Validate` legge dalla richiesta **solo i campi che le regole nominano**: un campo senza controlli
+    va dichiarato (`Accept`, `<field name="…"/>`), altrimenti non arriva nell'oggetto. È voluto (chi
+    invia la richiesta non decide proprietà che il modulo non prevede), ma chi si aspetta che ogni
+    proprietà scrivibile si riempia da sé lo trova strano;
+  - `TPspBean` ha un metodo nuovo, `Rules`: una classe di un sito che aveva già un membro con quel nome
+    non compila più;
+  - `<formats>`, `<message>` e `<rules>` valgono per tutto il programma (non per registro): due file del
+    sito nello stesso programma li condividono;
+  - le regole della classe si ricostruiscono a ogni `Validate` (qualche oggetto a richiesta: non
+    misurato).
+  Non provato: un sito vero che cambia una regola nel file e riparte (arriva con la bottega, V9); il
+  file del sito non si rilegge da solo (`--dev` ricarica le pagine, non il file: va riavviato).
+  Non fatto: regole che guardano due campi insieme (conferma della parola d'ordine, data di fine dopo
+  quella d'inizio): restano nel controller con `Reject`.
 - V8: il blocco del campo nelle viste (etichetta, casella, valore rimostrato, errore; elenco a scelta), con
   `maxlength` e `required` presi dalle regole: l'equivalente di `ou:input` e `ou:select`.
 - V9: bottega (cassa, utenti, catalogo) e documenti.

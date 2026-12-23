@@ -1455,6 +1455,13 @@ begin
   { da una richiesta all'altra, nella sessione }
   AssertEquals('salvato', Ask('POST', '/aiuti/modulo', 'salva=1', 'nome=Ada&id=7'));
   AssertEquals('[Ada|7|]', Get('/aiuti/modulo', 'carica=1'));
+  { Validate: le regole della classe (TArticolo.Rules), i campi presi dalla richiesta senza spazi
+    attorno. Id e Grande non hanno una regola: chi li manda non li decide }
+  AssertEquals('True 0 [Lampada] 1250 TRUE 0 []',
+    Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=++Lampada++&prezzocent=1250&attivo=on&id=99&grande=5'));
+  AssertEquals('False 2 Nome: Il campo è obbligatorio.|Prezzo: Il minimo è 1. []',
+    Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=&prezzocent=0&id=99'));
+  AssertEquals('False 1 Prezzo: Quanto costa?| []', Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=Vaso'));
   { la tabella in una vista: proprietà e metodi }
   AssertEquals('2 di 25, pagina 2 di 3: Tè &lt;1&gt;True', Get('/aiuti/tabella', 'vista=1&p=2&totale=25&righe=2'));
 end;
@@ -1586,7 +1593,7 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors, protect, migrations)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors, protect, migrations, formats, message, rules)',
     ContextProblem('<fagiolo/>'));
   AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
     ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));
