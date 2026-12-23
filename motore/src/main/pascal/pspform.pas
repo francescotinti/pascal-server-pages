@@ -27,6 +27,13 @@ type
   private
     FNames, FValues, FErrorNames, FErrorTexts, FErrorCodes: TList<String>;
     FLabelNames, FLabelTexts, FCleanNames, FCleanValues: TList<String>;
+    FOptionFields, FOptionValues, FOptionTexts: TList<String>;
+    { le regole viste finora, per chi disegna i campi; e se si sta solo descrivendo, senza controllare }
+    FKnown: TPspRuleSet;
+    FDescribing: Boolean;
+    function RulesFor(Target: TPspBean): TPspRuleSet;
+    function Block(const Field, Classes, Control: string; LabelFirst: Boolean): string;
+    function Attributes(const Field: string): string;
     function IndexOfField(const Field: string): Int;
     function IndexOfError(const Field: string): Int;
     function GetErrorCount: Int;
@@ -72,6 +79,14 @@ type
     { Lo stesso con le regole che il file del sito dichiara con un nome suo (<rules name="…">),
       senza un oggetto da riempire. Un nome che non c'è solleva un'eccezione. }
     function ValidateAs(const Name: string): Boolean;
+    { Per mostrare un modulo non ancora inviato: fa conoscere le regole (etichette, obbligo,
+      lunghezze, tipi) senza controllare nulla. Prepare con le regole della classe di Target,
+      PrepareAs con quelle di nome Name, Describe con un elenco. }
+    procedure Describe(Rules: TPspRuleSet);
+    procedure Prepare(Target: TPspBean);
+    procedure PrepareAs(const Name: string);
+    { Una voce dell'elenco a scelta di un campo (Select): il valore inviato e il testo mostrato. }
+    procedure AddOption(const Field, OptionValue, Text: string);
     function Valid: Boolean;
     { Mette i valori nelle proprietà published di Target che hanno il nome di un campo (senza
       badare a maiuscole): testi, interi, booleani («1», «on», «true»), date e ore (TDate
@@ -94,6 +109,19 @@ type
     { Gli errori in ordine, da 1: il campo, e la riga «Etichetta: testo» per un elenco in cima al modulo. }
     function ErrorField(Number: Int): string;
     function ErrorLine(Number: Int): string;
+    { Il blocco di un campo, già in HTML e da scrivere com'è: etichetta, casella col valore da
+      rimostrare, errore. Obbligo, lunghezza massima e tipo della casella vengono dalle regole.
+      Input sceglie il tipo dal controllo del campo (email, url, tel, date...); InputAs lo dice
+      ('password', 'search'...). Select elenca le voci date con AddOption o, se non ce ne sono, i
+      valori ammessi dalla regola. ErrorBox è l'elenco degli errori in cima al modulo ('' se non
+      ce ne sono). Hidden è un campo nascosto col suo valore. }
+    function Input(const Field: string): string;
+    function InputAs(const Field, InputType: string): string;
+    function TextArea(const Field: string; RowCount: Int): string;
+    function Select(const Field: string): string;
+    function Checkbox(const Field: string): string;
+    function Hidden(const Field: string): string;
+    function ErrorBox: string;
     property ErrorCount: Int read GetErrorCount;
   end;
 
@@ -111,6 +139,11 @@ begin
   FLabelTexts := TList<String>.Create();
   FCleanNames := TList<String>.Create();
   FCleanValues := TList<String>.Create();
+  FOptionFields := TList<String>.Create();
+  FOptionValues := TList<String>.Create();
+  FOptionTexts := TList<String>.Create();
+  FKnown := TPspRuleSet.Create();
+  FDescribing := False;
 end;
 
 function IndexIn(Names: TList<String>; const Field: string): Int;
@@ -321,6 +354,9 @@ end;
 
 procedure TPspForm.Required(const Field: string; const Message: string);
 begin
+  FKnown.Required(Field, Message);
+  if FDescribing then
+    Exit;
   if Value(Field) = '' then
     RejectWith(Field, PspFaultRequired, RuleMessage(Self, Field, PspFaultRequired, '', Message));
 end;
@@ -331,6 +367,9 @@ var
 begin
   if Validator = nil then
     raise Exception.Create('TPspForm.Check: manca il validatore del campo "' + Field + '"');
+  FKnown.Check(Field, Validator, Message);
+  if FDescribing then
+    Exit;
   if (Value(Field) = '') or (IndexOfError(Field) >= 0) then
     Exit;
   Fault := Validator.Validate(Value(Field), Converted);
@@ -379,6 +418,7 @@ var
   Rule: TPspRule;
   Fields: TList<String>;
   Found: Boolean;
+  Joined: string;
 begin
   if Rules = nil then
     Exit;
@@ -397,6 +437,16 @@ begin
       prkValidator: Check(Rule.Field, Rule.Validator, Rule.Message);
       prkOneOf:
         begin
+          Joined := '';
+          for Position := 0 to Rule.Allowed.Count - 1 do
+          begin
+            if Position > 0 then
+              Joined := Joined + '|';
+            Joined := Joined + Rule.Allowed[Position];
+          end;
+          FKnown.OneOf(Rule.Field, Joined, Rule.Message);
+          if FDescribing then
+            Continue;
           { come OneOf: un campo vuoto non è fra i valori ammessi, se non c'è scritto }
           Found := False;
           for Position := 0 to Rule.Allowed.Count - 1 do
@@ -437,14 +487,253 @@ var
 begin
   if Target = nil then
     raise Exception.Create('TPspForm.Validate: manca l''oggetto');
-  Rules := TPspRuleSet.Create();
-  Target.Rules(Rules);
-  Rules.ReplaceWith(PspDeclaredRules(Target.ClassName));
+  Rules := RulesFor(Target);
   BindMissing(Self, Rules);
   Apply(Rules);
   if Valid() then
     CopyTo(Target);
   Result := Valid();
+end;
+
+function TPspForm.RulesFor(Target: TPspBean): TPspRuleSet;
+begin
+  if Target = nil then
+    raise Exception.Create('TPspForm: manca l''oggetto di cui prendere le regole');
+  Result := TPspRuleSet.Create();
+  Target.Rules(Result);
+  Result.ReplaceWith(PspDeclaredRules(Target.ClassName));
+end;
+
+procedure TPspForm.Describe(Rules: TPspRuleSet);
+begin
+  FDescribing := True;
+  try
+    Apply(Rules);
+  except
+    on Problem: Exception do
+    begin
+      FDescribing := False;
+      raise Exception.Create(Problem.Message);
+    end;
+  end;
+  FDescribing := False;
+end;
+
+procedure TPspForm.Prepare(Target: TPspBean);
+begin
+  Describe(RulesFor(Target));
+end;
+
+procedure TPspForm.PrepareAs(const Name: string);
+var
+  Rules: TPspRuleSet;
+begin
+  Rules := PspDeclaredRules(Name);
+  if Rules = nil then
+    raise Exception.Create('TPspForm.PrepareAs: il file del sito non dichiara regole di nome "' + Name + '"');
+  Describe(Rules);
+end;
+
+procedure TPspForm.AddOption(const Field, OptionValue, Text: string);
+begin
+  FOptionFields.Add(LowerCase(Field));
+  FOptionValues.Add(OptionValue);
+  FOptionTexts.Add(Text);
+end;
+
+function Escape(const Text: string): string;
+var
+  Position, Code: Int;
+begin
+  Result := '';
+  for Position := 0 to Length(Text) - 1 do
+  begin
+    Code := Text[Position];
+    if Code = 38 then
+      Result := Result + '&amp;'
+    else if Code = 60 then
+      Result := Result + '&lt;'
+    else if Code = 62 then
+      Result := Result + '&gt;'
+    else if Code = 34 then
+      Result := Result + '&quot;'
+    else if Code = 39 then
+      Result := Result + '&#39;'
+    else
+      Result := Result + Copy(Text, Position, 1);
+  end;
+end;
+
+{ Il tipo della casella per il controllo del campo; ExtraAttributes ciò che aiuta la tastiera di un
+  telefono. Date e ore hanno la casella del browser solo se il sito le scrive come lei le manda. }
+function InputTypeOf(const Kind: string; out ExtraAttributes: string): string;
+begin
+  ExtraAttributes := '';
+  Result := 'text';
+  case Kind of
+    'email': Result := 'email';
+    'url': Result := 'url';
+    'phone': Result := 'tel';
+    'integer', 'itpostcode': ExtraAttributes := ' inputmode="numeric"';
+    'decimal', 'percent', 'currency': ExtraAttributes := ' inputmode="decimal"';
+    'date':
+      if PspDatePattern() = 'yyyy-MM-dd' then
+        Result := 'date';
+    'time':
+      if (PspTimePattern() = 'H:mm') or (PspTimePattern() = 'HH:mm') then
+        Result := 'time';
+    'datetime':
+      if (PspDateTimePattern() = 'yyyy-MM-ddTH:mm') or (PspDateTimePattern() = 'yyyy-MM-ddTHH:mm') then
+        Result := 'datetime-local';
+  end;
+end;
+
+{ id, name e ciò che le regole e l'errore aggiungono: required, aria-invalid, aria-describedby. }
+function TPspForm.Attributes(const Field: string): string;
+begin
+  Result := ' id="' + Escape(Field) + '" name="' + Escape(Field) + '"';
+  if FKnown.IsRequired(Field) then
+    Result := Result + ' required';
+  if Error(Field) <> '' then
+    Result := Result + ' aria-invalid="true" aria-describedby="' + Escape(Field) + '-error"';
+end;
+
+function TPspForm.Block(const Field, Classes, Control: string; LabelFirst: Boolean): string;
+var
+  Caption_, Start: string;
+begin
+  Start := 'field';
+  if Classes <> '' then
+    Start := Start + ' ' + Classes;
+  if FKnown.IsRequired(Field) then
+    Start := Start + ' field-required';
+  if Error(Field) <> '' then
+    Start := Start + ' field-error';
+  Caption_ := '<label for="' + Escape(Field) + '">' + Escape(Caption(Field)) + '</label>';
+  Result := '<div class="' + Start + '">';
+  if LabelFirst then
+    Result := Result + Caption_ + Control
+  else
+    Result := Result + Control + Caption_;
+  if Error(Field) <> '' then
+    Result := Result + '<p class="field-message" id="' + Escape(Field) + '-error">' + Escape(Error(Field)) + '</p>';
+  Result := Result + '</div>';
+end;
+
+function TPspForm.InputAs(const Field, InputType: string): string;
+var
+  Control: string;
+begin
+  Control := '<input type="' + Escape(InputType) + '"' + Attributes(Field);
+  { una parola d'ordine non si rimanda indietro }
+  if LowerCase(InputType) <> 'password' then
+    Control := Control + ' value="' + Escape(Value(Field)) + '"';
+  if FKnown.MaxLengthOf(Field) > 0 then
+    Control := Control + ' maxlength="' + IntToStr(FKnown.MaxLengthOf(Field)) + '"';
+  Result := Block(Field, '', Control + '>', True);
+end;
+
+function TPspForm.Input(const Field: string): string;
+var
+  Control, Extra, Kind: string;
+begin
+  Kind := InputTypeOf(FKnown.KindOf(Field), Extra);
+  Control := '<input type="' + Kind + '"' + Attributes(Field) + ' value="' + Escape(Value(Field)) + '"';
+  if FKnown.MaxLengthOf(Field) > 0 then
+    Control := Control + ' maxlength="' + IntToStr(FKnown.MaxLengthOf(Field)) + '"';
+  Result := Block(Field, '', Control + Extra + '>', True);
+end;
+
+function TPspForm.TextArea(const Field: string; RowCount: Int): string;
+var
+  Control: string;
+begin
+  Control := '<textarea' + Attributes(Field);
+  if RowCount > 0 then
+    Control := Control + ' rows="' + IntToStr(RowCount) + '"';
+  if FKnown.MaxLengthOf(Field) > 0 then
+    Control := Control + ' maxlength="' + IntToStr(FKnown.MaxLengthOf(Field)) + '"';
+  Result := Block(Field, '', Control + '>' + Escape(Value(Field)) + '</textarea>', True);
+end;
+
+function TPspForm.Select(const Field: string): string;
+var
+  Control, Lower, Current: string;
+  Index: Int;
+  HasEmpty, Any: Boolean;
+  Values, Texts: TList<String>;
+  Rule: TPspRule;
+begin
+  Lower := LowerCase(Field);
+  Values := TList<String>.Create();
+  Texts := TList<String>.Create();
+  for Index := 0 to FOptionFields.Count - 1 do
+    if FOptionFields[Index] = Lower then
+    begin
+      Values.Add(FOptionValues[Index]);
+      Texts.Add(FOptionTexts[Index]);
+    end;
+  { senza voci date dal controller: i valori ammessi dalla regola, che fanno anche da testo }
+  if Values.Count = 0 then
+    for Index := 0 to FKnown.Rules().Count - 1 do
+    begin
+      Rule := FKnown.Rules()[Index];
+      if (Rule.Kind = prkOneOf) and (LowerCase(Rule.Field) = Lower) and (Values.Count = 0) then
+      begin
+        Values.AddRange(Rule.Allowed);
+        Texts.AddRange(Rule.Allowed);
+      end;
+    end;
+  HasEmpty := False;
+  for Index := 0 to Values.Count - 1 do
+    if Values[Index] = '' then
+      HasEmpty := True;
+  Current := Value(Field);
+  Control := '<select' + Attributes(Field) + '>';
+  { la voce vuota in cima, se nessuno ne ha data una: così «non ho scelto» si può dire }
+  if not HasEmpty then
+    Control := Control + '<option value=""></option>';
+  Any := False;
+  for Index := 0 to Values.Count - 1 do
+  begin
+    Control := Control + '<option value="' + Escape(Values[Index]) + '"';
+    if (Values[Index] = Current) and not Any and ((Current <> '') or HasEmpty) then
+    begin
+      Control := Control + ' selected';
+      Any := True;
+    end;
+    Control := Control + '>' + Escape(Texts[Index]) + '</option>';
+  end;
+  Result := Block(Field, '', Control + '</select>', True);
+end;
+
+function TPspForm.Checkbox(const Field: string): string;
+var
+  Control, Lower: string;
+begin
+  Lower := LowerCase(Value(Field));
+  Control := '<input type="checkbox"' + Attributes(Field) + ' value="on"';
+  if (Lower = '1') or (Lower = 'on') or (Lower = 'true') then
+    Control := Control + ' checked';
+  Result := Block(Field, 'field-check', Control + '>', False);
+end;
+
+function TPspForm.Hidden(const Field: string): string;
+begin
+  Result := '<input type="hidden" name="' + Escape(Field) + '" value="' + Escape(Value(Field)) + '">';
+end;
+
+function TPspForm.ErrorBox: string;
+var
+  Index: Int;
+begin
+  Result := '';
+  if FErrorNames.Count = 0 then
+    Exit;
+  Result := '<div class="form-errors" role="alert"><ul>';
+  for Index := 0 to FErrorNames.Count - 1 do
+    Result := Result + '<li><a href="#' + Escape(FErrorNames[Index]) + '">' + Escape(ErrorLine(Index + 1)) + '</a></li>';
+  Result := Result + '</ul></div>';
 end;
 
 function TPspForm.ValidateAs(const Name: string): Boolean;
@@ -461,12 +750,21 @@ end;
 
 procedure TPspForm.MaxLength(const Field: string; Maximum: Int; const Message: string);
 begin
+  if Maximum >= 1 then
+    FKnown.MaxLength(Field, Maximum, Message);
+  if FDescribing then
+    Exit;
   if CharacterCount(Value(Field)) > Maximum then
     RejectWith(Field, PspFaultMaxLength, RuleMessage(Self, Field, PspFaultMaxLength, IntToStr(Maximum), Message));
 end;
 
 procedure TPspForm.Email(const Field: string; const Message: string);
 begin
+  if FDescribing then
+  begin
+    CheckAs(Field, 'email', Message);
+    Exit;
+  end;
   { come prima: gli spazi attorno non si perdonano (Bind li ha già tolti) }
   if (Value(Field) <> '') and (Value(Field) <> ValidatorTrim(Value(Field))) then
     RejectWith(Field, 'email.format', RuleMessage(Self, Field, 'email.format', '', Message))
@@ -478,6 +776,10 @@ procedure TPspForm.Digits(const Field: string; Count: Int; const Message: string
 var
   Text: string;
 begin
+  if Count >= 1 then
+    FKnown.Digits(Field, Count, Message);
+  if FDescribing then
+    Exit;
   Text := Value(Field);
   if Text = '' then
     Exit;
@@ -489,6 +791,10 @@ procedure TPspForm.Letters(const Field: string; Count: Int; const Message: strin
 var
   Text: string;
 begin
+  if Count >= 1 then
+    FKnown.Letters(Field, Count, Message);
+  if FDescribing then
+    Exit;
   Text := Value(Field);
   if Text = '' then
     Exit;
@@ -499,7 +805,19 @@ end;
 procedure TPspForm.OneOf(const Field: string; const Allowed: array of string; const Message: string);
 var
   Position: Int;
+  Joined: string;
 begin
+  Joined := '';
+  for Position := 0 to High(Allowed) do
+  begin
+    if Position > 0 then
+      Joined := Joined + '|';
+    Joined := Joined + Allowed[Position];
+  end;
+  if Joined <> '' then
+    FKnown.OneOf(Field, Joined, Message);
+  if FDescribing then
+    Exit;
   for Position := 0 to High(Allowed) do
     if Value(Field) = Allowed[Position] then
       Exit;

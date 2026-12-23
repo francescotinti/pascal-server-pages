@@ -218,7 +218,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   i moduli del motore, con le idee di openutils-spring: ✅ V1 cifre di controllo; ✅ V2 codici (ISBN, IBAN,
   carte); ✅ V3 rete (indirizzi, domini, posta, URL) e primo uso nel motore (`IsEmail`); ✅ V4 valori (numeri, date,
   espressioni regolari); ✅ V5 Italia ed Europa (codice fiscale, partita IVA, IVA europea, CAP, telefono); ✅ V6 regole e messaggi a codice nel motore (`pspvalid.pas`, `TPspForm.Check`); ✅ V7 regole
-  dichiarate nella classe o nel file del sito (`psprules.pas`, `Modulo.Validate(Oggetto)`, `<rules>`, `<formats>`); ⬜ V8 il blocco del campo nelle viste; ⬜ V9 bottega. Poi i
+  dichiarate nella classe o nel file del sito (`psprules.pas`, `Modulo.Validate(Oggetto)`, `<rules>`, `<formats>`); ✅ V8 il blocco del campo nelle viste (`Modulo.Input`, `Select`, `ErrorBox`…); ⬜ V9 bottega. Poi i
   plugin di PasBuild per avviare le prove (`pasbuild prova`…).
   Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);

@@ -631,6 +631,17 @@ var
   Articolo: TArticolo;
 begin
   Scheda := TPspForm(Bean('ModuloDiProva'));
+  { il blocco del campo in una vista: prima il modulo vuoto, poi quello con gli errori }
+  if QueryString('blocco') <> '' then
+  begin
+    Articolo := TArticolo.Create();
+    if IsPost() then
+      Scheda.Validate(Articolo)
+    else
+      Scheda.Prepare(Articolo);
+    View('blocco');
+    Exit;
+  end;
   { le regole dichiarate nella classe: dalla richiesta entrano solo i campi che nominano }
   if QueryString('regole') <> '' then
   begin

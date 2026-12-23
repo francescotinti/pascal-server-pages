@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit e validator alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (274 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (278 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -415,6 +415,12 @@ classe, poi quelle del file che ne prendono il posto campo per campo, allo stess
 dalla richiesta solo i campi nominati, controlla e copia. Le regole del file stanno in un registro scritto
 all'avvio e poi solo letto; `<formats>` si legge prima di tutto il resto del file, perché le regole coi limiti
 nascono coi formati di quel momento.
+
+Il modulo ricorda le regole che ha visto (anche quelle chiamate una per una dal controller) e con quelle
+scrive il blocco di un campo nelle viste (`Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`,
+`ErrorBox`: `doc/OGGETTI.md`, «Il blocco del campo nelle viste»): HTML già reso innocuo, classi CSS in inglese
+(`field`, `field-error`…), `required` e `maxlength` presi dalle regole. `Prepare(Oggetto)` e `PrepareAs(nome)`
+fanno conoscere le regole senza controllare, per il modulo non ancora inviato.
 
 `PspIsEmail` (`psputil.pas`) è `IsEmail` nelle pagine, la regola
 `Email` di `TPspForm`, il destinatario di `Server.SendMail`, `--mail-from` e i destinatari dell'appender

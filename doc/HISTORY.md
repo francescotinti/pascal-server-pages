@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Validazione: il blocco del campo nelle viste (V8)
+
+- `TPspForm` scrive il blocco di un campo: `Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`
+  e `ErrorBox` (l'elenco degli errori in cima, ognuno un collegamento al suo campo). Sono `ou:input`,
+  `ou:select` e `ou:errorbox` di openutils, come metodi del modulo: etichetta, casella, valore da
+  rimostrare, errore legato alla casella (`aria-invalid`, `aria-describedby`).
+- `required`, `maxlength` e il tipo della casella vengono dalle regole, comunque dichiarate: il modulo
+  ricorda quelle che vede (classe, file del sito, o chiamate una per una nel controller). `Prepare(Oggetto)`
+  e `PrepareAs(nome)` le fanno conoscere senza controllare, per il modulo non ancora inviato.
+- Scelte: per date e ore la casella del browser (`type="date"`) si usa solo se il sito scrive le date come
+  il browser le manda, altrimenti una casella di testo; per i numeri mai `type="number"` (con la virgola
+  si comporta male), ma una casella di testo con `inputmode`; una parola d'ordine non torna indietro; le
+  classi CSS sono in inglese (`field`, `field-error`, `form-errors`…).
+- `pspstdbeans.pas` rifatta. Verifiche: 278 test (quattro nuovi, più due richieste a una vista vera),
+  `prova.sh`, `confronta.sh`, bottega.
+
 ## 2026-12-23 — Validazione: le regole dichiarate una volta, nei due modi (V7)
 
 - `psprules.pas`: `TPspRuleSet`, l'elenco delle regole dei campi (etichetta e controlli, in ordine). Si

@@ -102,8 +102,19 @@ tappa, il suo commit, la CI verde, poi la successiva.
   file del sito non si rilegge da solo (`--dev` ricarica le pagine, non il file: va riavviato).
   Non fatto: regole che guardano due campi insieme (conferma della parola d'ordine, data di fine dopo
   quella d'inizio): restano nel controller con `Reject`.
-- V8: il blocco del campo nelle viste (etichetta, casella, valore rimostrato, errore; elenco a scelta), con
-  `maxlength` e `required` presi dalle regole: l'equivalente di `ou:input` e `ou:select`.
+- V8 **fatta** (2026-12-23): il blocco del campo nelle viste (`Modulo.Input`, `InputAs`, `TextArea`,
+  `Select`, `Checkbox`, `Hidden`, `ErrorBox`; `Prepare`, `PrepareAs`, `AddOption`; `doc/OGGETTI.md`, «Il
+  blocco del campo nelle viste»). Da sapere:
+  - con `required` nella casella **il browser ferma un campo vuoto prima del server**: il testo che la
+    persona vede in quel caso è del browser, non il nostro. Se l'utente preferisce i testi del sito,
+    si toglie l'attributo (una riga in `Attributes`, `pspform.pas`) o si mette `novalidate` sul modulo;
+  - l'HTML è uno solo, deciso dal motore (`div.field`, `label`, casella, `p.field-message`): un sito
+    che vuole un'altra struttura continua a scrivere il suo blocco con `Value`, `Error`, `Caption`;
+  - non c'è l'inverso di `CopyTo` (riempire il modulo da un oggetto, per la modifica di una scheda:
+    le date andrebbero riscritte nel formato del sito): oggi il controller fa `SetValue` campo per
+    campo. Da fare se serve nella bottega (V9);
+  - gruppi di scelte (`radio`), più valori nello stesso campo, file: non ci sono.
+  Non provato: il blocco in un browser e con un lettore di schermo (arriva con la bottega, V9).
 - V9: bottega (cassa, utenti, catalogo) e documenti.
 - Fuori dal piano: il motore a regole XML di Apache (`validator-rules.xml`); controlli che chiedono la rete
   (esistenza del dominio di posta, VIES); l'editor di openutils che carica un oggetto dal suo identificativo.
@@ -574,6 +585,6 @@ Il resto, da confermare con l'utente, in ordine:
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), le funzioni `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`, l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), le funzioni `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`, i metodi del modulo nelle viste (`Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`, `ErrorBox`, `Caption`, `Clean`, `ErrorCode`, `ErrorField`, `ErrorLine`), l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `QrCode`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (`class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`, `interface` con `class(Base, IUno)`), le date coi tipi di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`, con campi e metodi: `Data.Year`, `Data.ToString()`; le funzioni `MakeDate`, `ParseDate`, `LocalNow`, `InstantNow`, `DateAddDays` e le altre di `DateUtils`; le nostre `IsDate`, `IsTime`, `IsDateTime`, `IsValidDate`, `IsValidTime`, `IsValidDateTime`; `FormatDateTime(formato, valore)`; `DB.FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant`; tolte `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate(formato, testo)`), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

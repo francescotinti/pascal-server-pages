@@ -699,6 +699,59 @@ classe che non c'è, un campo che non è una proprietà scrivibile, un tipo scon
 fermano il programma dicendo quale. `<formats>` vale per tutto il file ovunque sia scritto; chi cambia
 `date` o `time` senza dire `datetime` ottiene «data, spazio, ora».
 
+#### Il blocco del campo nelle viste
+
+Etichetta, casella, valore da rimostrare ed errore sono sempre gli stessi quattro pezzi: li scrive il modulo
+(sono `ou:input`, `ou:select` ed `ou:errorbox` di openutils, come metodi invece che come tag).
+
+    <form method="post">
+      <%= Modulo.ErrorBox %>
+      <%= Modulo.Input('nome') %>
+      <%= Modulo.Input('posta') %>
+      <%= Modulo.Select('paese') %>
+      <%= Modulo.TextArea('note', 4) %>
+      <%= Modulo.Checkbox('privacy') %>
+      <input type="hidden" name="token" value="<%= Token %>">
+      <button>Invia</button>
+    </form>
+
+`Modulo.Input('posta')` dopo un invio sbagliato scrive:
+
+    <div class="field field-required field-error">
+      <label for="posta">Indirizzo di posta</label>
+      <input type="email" id="posta" name="posta" required aria-invalid="true" aria-describedby="posta-error"
+             value="ada@gmail.cmo" maxlength="120">
+      <p class="field-message" id="posta-error">Il dominio non esiste: controlla la parte dopo l'ultimo punto.</p>
+    </div>
+
+(su una riga sola). Tutto ciò che viene da fuori è già reso innocuo: il risultato si scrive com'è, con
+`<%= … %>`, **senza** `Html()` attorno.
+
+| Nella vista | Che cosa scrive |
+|---|---|
+| `Input(campo)` | la casella; il tipo viene dal controllo del campo: `email`, `url`, `tel`; `date`, `time`, `datetime-local` solo se il sito scrive date e ore come le manda il browser, altrimenti testo; per i numeri una casella di testo con la tastiera giusta (`inputmode`) |
+| `InputAs(campo, 'password')` | la casella del tipo detto; una parola d'ordine non viene rimandata indietro |
+| `TextArea(campo, righe)` | il testo su più righe |
+| `Select(campo)` | l'elenco a scelta: le voci date dal controller con `Modulo.AddOption(campo, valore, testo)`, o i valori ammessi dalla regola (`OneOf`, `one-of`); in cima una voce vuota, se nessuno ne ha data una |
+| `Checkbox(campo)` | la spunta, con l'etichetta dopo |
+| `Hidden(campo)` | il campo nascosto col suo valore |
+| `ErrorBox` | l'elenco degli errori («Etichetta: testo», ognuno un collegamento al suo campo); niente se non ce ne sono |
+
+`required` e `maxlength` vengono **dalle regole**, comunque siano state dichiarate (classe, file del sito,
+controller): una regola cambiata nel file del sito cambia anche la casella. Per un modulo non ancora inviato
+il controller le fa conoscere senza controllare nulla:
+
+    procedure TClienteController.Get;
+    begin
+      TPspForm(Bean('Modulo')).Prepare(Cliente);          // o PrepareAs('contact')
+      View('cliente');
+    end;
+
+Le classi CSS sono `field`, `field-required`, `field-error`, `field-check`, `field-message`,
+`form-errors`: l'aspetto è del foglio di stile del sito. Con `required` il browser ferma l'invio di un campo
+vuoto prima che arrivi al server: i controlli del server restano, perché una richiesta si può mandare anche
+senza browser.
+
 ### Tabelle: `TPspTable` (unità `psptable`)
 
 Sul modello di DisplayTag: il controller dichiara colonne e righe, la vista scrive `<%= Tabella.Render %>`

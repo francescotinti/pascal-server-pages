@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit and validator at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (274 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (278 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
@@ -420,6 +420,12 @@ the class, then those of the file that take their place field by field, at the s
 takes from the request only the named fields, checks and copies. The rules of the file live in a registry
 written at startup and then only read; `<formats>` is read before the rest of the file, because the rules
 with limits are born with the formats of that moment.
+
+The form remembers the rules it has seen (also those called one by one by the controller) and with them it
+writes the block of a field in views (`Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`,
+`ErrorBox`: `doc/en/OBJECTS.md`, "The field block in views"): HTML already made harmless, CSS classes in
+English (`field`, `field-error`…), `required` and `maxlength` taken from the rules. `Prepare(Oggetto)` and
+`PrepareAs(name)` make the rules known without checking, for the form not yet submitted.
 
 `PspIsEmail` (`psputil.pas`) is `IsEmail` in pages, the
 `Email` rule of `TPspForm`, the recipient of `Server.SendMail`, `--mail-from` and the recipients of the

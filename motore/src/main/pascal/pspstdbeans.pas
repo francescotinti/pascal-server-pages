@@ -26,7 +26,7 @@ type
 
 function TPspForm_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' value error errorcode caption clean errorfield errorline errorcount ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' value error errorcode caption clean errorfield errorline input inputas textarea select checkbox hidden errorbox errorcount ') >= 0;
 end;
 
 function TPspForm_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -78,6 +78,48 @@ begin
         PspBeanNeedCount(Args, 1, 'TPspForm.ErrorLine');
         Result := PspText(Target.ErrorLine(Int(PspBeanInteger(Args, 0, 'TPspForm.ErrorLine'))));
       end;
+    'input':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.Input');
+        PspBeanNeedCount(Args, 1, 'TPspForm.Input');
+        Result := PspText(Target.Input(PspBeanText(Args, 0, 'TPspForm.Input')));
+      end;
+    'inputas':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.InputAs');
+        PspBeanNeedCount(Args, 2, 'TPspForm.InputAs');
+        Result := PspText(Target.InputAs(PspBeanText(Args, 0, 'TPspForm.InputAs'), PspBeanText(Args, 1, 'TPspForm.InputAs')));
+      end;
+    'textarea':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.TextArea');
+        PspBeanNeedCount(Args, 2, 'TPspForm.TextArea');
+        Result := PspText(Target.TextArea(PspBeanText(Args, 0, 'TPspForm.TextArea'), Int(PspBeanInteger(Args, 1, 'TPspForm.TextArea'))));
+      end;
+    'select':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.Select');
+        PspBeanNeedCount(Args, 1, 'TPspForm.Select');
+        Result := PspText(Target.Select(PspBeanText(Args, 0, 'TPspForm.Select')));
+      end;
+    'checkbox':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.Checkbox');
+        PspBeanNeedCount(Args, 1, 'TPspForm.Checkbox');
+        Result := PspText(Target.Checkbox(PspBeanText(Args, 0, 'TPspForm.Checkbox')));
+      end;
+    'hidden':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.Hidden');
+        PspBeanNeedCount(Args, 1, 'TPspForm.Hidden');
+        Result := PspText(Target.Hidden(PspBeanText(Args, 0, 'TPspForm.Hidden')));
+      end;
+    'errorbox':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.ErrorBox');
+        PspBeanNeedCount(Args, 0, 'TPspForm.ErrorBox');
+        Result := PspText(Target.ErrorBox());
+      end;
     'errorcount':
       begin
         PspBeanReadOnly(IsAssignment, 'TPspForm.ErrorCount');
@@ -116,6 +158,13 @@ begin
     + 'function Clean(Field: string): string;' + #10
     + 'function ErrorField(Number: Int): string;' + #10
     + 'function ErrorLine(Number: Int): string;' + #10
+    + 'function Input(Field: string): string;' + #10
+    + 'function InputAs(Field: string; InputType: string): string;' + #10
+    + 'function TextArea(Field: string; RowCount: Int): string;' + #10
+    + 'function Select(Field: string): string;' + #10
+    + 'function Checkbox(Field: string): string;' + #10
+    + 'function Hidden(Field: string): string;' + #10
+    + 'function ErrorBox: string;' + #10
     + 'property ErrorCount: Int read;' + #10
     ;
 end;

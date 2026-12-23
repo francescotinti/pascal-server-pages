@@ -31,6 +31,10 @@ type
     procedure RulesWithANameOfTheirOwn;
     procedure TheFormatsInTheSiteFile;
     procedure TheSiteFileIsCheckedForRules;
+    procedure TheBlockOfAField;
+    procedure TheKindOfInput;
+    procedure ChoicesAndTicks;
+    procedure TheBoxOfTheErrors;
   end;
 
 implementation
@@ -690,6 +694,139 @@ begin
   { i testi }
   AssertEquals('sito.xml: <message key="required">: manca l''attributo «text»', Loaded('<message key="required"/>'));
   AssertEquals('sito.xml: <message text="x">: manca l''attributo «key»', Loaded('<message text="x"/>'));
+end;
+
+procedure TValidTests.TheBlockOfAField;
+var
+  Form: TPspForm;
+  Item: TArticolo;
+begin
+  { un modulo non ancora inviato: le regole si conoscono, nulla è controllato }
+  Form := NewForm();
+  Item := TArticolo.Create();
+  Form.Prepare(Item);
+  AssertTrue(Form.Valid());
+  AssertEquals('<div class="field field-required"><label for="nome">Nome</label>'
+    + '<input type="text" id="nome" name="nome" required value="" maxlength="20"></div>', Form.Input('nome'));
+  { dopo un invio sbagliato: il valore da rimostrare e l'errore, legato alla casella }
+  Form := NewForm();
+  Form.SetValue('nome', 'Un "nome" <troppo> lungo & strano');
+  Form.SetValue('prezzocent', '0');
+  Form.SetValue('attivo', '');
+  AssertFalse(Form.Validate(Item));
+  AssertEquals('<div class="field field-required field-error"><label for="nome">Nome</label>'
+    + '<input type="text" id="nome" name="nome" required aria-invalid="true" aria-describedby="nome-error"'
+    + ' value="Un &quot;nome&quot; &lt;troppo&gt; lungo &amp; strano" maxlength="20">'
+    + '<p class="field-message" id="nome-error">Troppo lungo: al massimo 20 caratteri.</p></div>', Form.Input('nome'));
+  AssertEquals('<div class="field field-required field-error"><label for="prezzocent">Prezzo</label>'
+    + '<input type="text" id="prezzocent" name="prezzocent" required aria-invalid="true" aria-describedby="prezzocent-error"'
+    + ' value="0" inputmode="numeric">'
+    + '<p class="field-message" id="prezzocent-error">Il minimo è 1.</p></div>', Form.Input('prezzocent'));
+  { un campo di cui il modulo non sa nulla: una casella di testo col suo nome }
+  AssertEquals('<div class="field"><label for="colore">colore</label><input type="text" id="colore" name="colore" value=""></div>',
+    Form.Input('colore'));
+  { le regole scritte nel controller valgono lo stesso }
+  Form := NewForm();
+  Form.SetLabel('note', 'Note <per noi>');
+  Form.SetValue('note', 'riga 1' + #10 + '</textarea>');
+  Form.MaxLength('note', 500);
+  AssertEquals('<div class="field"><label for="note">Note &lt;per noi&gt;</label>'
+    + '<textarea id="note" name="note" rows="4" maxlength="500">riga 1' + #10 + '&lt;/textarea&gt;</textarea></div>',
+    Form.TextArea('note', 4));
+  Form.SetValue('id', '7');
+  AssertEquals('<input type="hidden" name="id" value="7">', Form.Hidden('id'));
+  { una parola d'ordine non torna indietro }
+  Form.SetValue('parola', 'segreta');
+  Form.Required('parola');
+  AssertEquals('<div class="field field-required"><label for="parola">parola</label>'
+    + '<input type="password" id="parola" name="parola" required></div>', Form.InputAs('parola', 'password'));
+end;
+
+procedure TValidTests.TheKindOfInput;
+var
+  Form: TPspForm;
+begin
+  Form := NewForm();
+  Form.Email('posta');
+  Form.CheckAs('sito', 'url');
+  Form.CheckAs('telefono', 'itphone');
+  Form.CheckAs('giorno', 'date');
+  Form.CheckAs('ora', 'time');
+  Form.CheckAs('quando', 'datetime');
+  Form.CheckAs('prezzo', 'currency');
+  Form.CheckAs('conto', 'iban');
+  Form.Digits('cap', 5);
+  AssertTrue(Pos('<input type="email" id="posta"', Form.Input('posta')) > 0);
+  AssertTrue(Pos('<input type="url" id="sito"', Form.Input('sito')) > 0);
+  AssertTrue(Pos('<input type="tel" id="telefono"', Form.Input('telefono')) > 0);
+  { le caselle di data del browser mandano 2026-12-25: vanno bene finché il sito scrive le date così }
+  AssertTrue(Pos('<input type="date" id="giorno"', Form.Input('giorno')) > 0);
+  AssertTrue(Pos('<input type="time" id="ora"', Form.Input('ora')) > 0);
+  AssertTrue(Pos('<input type="datetime-local" id="quando"', Form.Input('quando')) > 0);
+  AssertTrue(Pos('value="" inputmode="decimal">', Form.Input('prezzo')) > 0);
+  AssertTrue(Pos('<input type="text" id="conto"', Form.Input('conto')) > 0);
+  AssertTrue(Pos('maxlength="5"', Form.Input('cap')) > 0);
+  PspSetFormats('italian', 'd/M/yyyy', 'H.mm', 'd/M/yyyy H.mm', '€', 2);
+  Form := NewForm();
+  Form.CheckAs('giorno', 'date');
+  Form.CheckAs('ora', 'time');
+  Form.CheckAs('quando', 'datetime');
+  AssertTrue(Pos('<input type="text" id="giorno"', Form.Input('giorno')) > 0);
+  AssertTrue(Pos('<input type="text" id="ora"', Form.Input('ora')) > 0);
+  AssertTrue(Pos('<input type="text" id="quando"', Form.Input('quando')) > 0);
+end;
+
+procedure TValidTests.ChoicesAndTicks;
+var
+  Form: TPspForm;
+begin
+  { le voci vengono dai valori ammessi dalla regola... }
+  Form := NewForm();
+  Form.SetLabel('taglia', 'Taglia');
+  Form.SetValue('taglia', 'M');
+  Form.OneOf('taglia', ['S', 'M', 'L']);
+  AssertEquals('<div class="field"><label for="taglia">Taglia</label><select id="taglia" name="taglia">'
+    + '<option value=""></option><option value="S">S</option><option value="M" selected>M</option>'
+    + '<option value="L">L</option></select></div>', Form.Select('taglia'));
+  { ...o dal controller, col testo da mostrare }
+  Form := NewForm();
+  Form.AddOption('paese', '', 'Scegli…');
+  Form.AddOption('paese', 'IT', 'Italia');
+  Form.AddOption('paese', 'FR', 'Francia & Monaco');
+  Form.AddOption('altro', 'x', 'di un altro campo');
+  Form.Required('paese');
+  AssertEquals('<div class="field field-required field-error"><label for="paese">paese</label>'
+    + '<select id="paese" name="paese" required aria-invalid="true" aria-describedby="paese-error">'
+    + '<option value="" selected>Scegli…</option><option value="IT">Italia</option>'
+    + '<option value="FR">Francia &amp; Monaco</option></select>'
+    + '<p class="field-message" id="paese-error">Il campo è obbligatorio.</p></div>', Form.Select('paese'));
+  Form := NewForm();
+  Form.AddOption('paese', 'IT', 'Italia');
+  Form.AddOption('paese', 'FR', 'Francia');
+  Form.SetValue('paese', 'FR');
+  AssertTrue(Pos('<option value=""></option><option value="IT">Italia</option><option value="FR" selected>Francia</option>',
+    Form.Select('paese')) > 0);
+  { la spunta: l'etichetta dopo la casella }
+  Form := NewForm();
+  Form.SetLabel('attivo', 'In vendita');
+  AssertEquals('<div class="field field-check"><input type="checkbox" id="attivo" name="attivo" value="on">'
+    + '<label for="attivo">In vendita</label></div>', Form.Checkbox('attivo'));
+  Form.SetValue('attivo', 'ON');
+  AssertTrue(Pos('value="on" checked>', Form.Checkbox('attivo')) > 0);
+end;
+
+procedure TValidTests.TheBoxOfTheErrors;
+var
+  Form: TPspForm;
+begin
+  Form := NewForm();
+  AssertEquals('', Form.ErrorBox());
+  Form.SetLabel('nome', 'Nome');
+  Form.Required('nome');
+  Form.Reject('conto', 'Conto <già> usato.');
+  AssertEquals('<div class="form-errors" role="alert"><ul>'
+    + '<li><a href="#nome">Nome: Il campo è obbligatorio.</a></li>'
+    + '<li><a href="#conto">conto: Conto &lt;già&gt; usato.</a></li></ul></div>', Form.ErrorBox());
 end;
 
 initialization

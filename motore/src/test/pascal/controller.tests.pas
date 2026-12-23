@@ -102,6 +102,7 @@ begin
   Save(FViews + '/mostra.psp', '<!--#include file="parti/testa.inc"--><%= Riquadro(ArticoloDiProva.Nome) %> <%= Session[''visto''] %>');
   Save(FViews + '/sotto/dentro.psp', 'dentro');
   Save(FViews + '/rotta.psp', 'riga uno' + #10 + '<% Write(StrToInt(''abc'')); %>');
+  Save(FViews + '/blocco.psp', '<%= ModuloDiProva.ErrorBox %><%= ModuloDiProva.Input(''nome'') %><%= ModuloDiProva.Checkbox(''attivo'') %>');
   Save(FViews + '/modulo.psp', '<%= ModuloDiProva.ErrorCount %>|<%= Server.HTMLEncode(ModuloDiProva.Value(''nome'')) %>|<%= Server.HTMLEncode(ModuloDiProva.Error(''vuoto'')) %>|<%= ModuloDiProva.Error(''nome'') %>');
   Save(FViews + '/tabella.psp', '<%= TabellaDiProva.RowCount %> di <%= TabellaDiProva.Total %>, pagina <%= TabellaDiProva.Page %> di <%= TabellaDiProva.Pages %>: <%= TabellaDiProva.Cell(0, ''nome'') %><% TabellaDiProva.EmptyText := ''vuota''; %><%= Length(TabellaDiProva.Pager) > 0 %>');
   Save(FRoot + '/vista-radice.psp', 'radice: <%= ArticoloDiProva.Nome %>');
@@ -1462,6 +1463,16 @@ begin
   AssertEquals('False 2 Nome: Il campo è obbligatorio.|Prezzo: Il minimo è 1. []',
     Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=&prezzocent=0&id=99'));
   AssertEquals('False 1 Prezzo: Quanto costa?| []', Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=Vaso'));
+  { il blocco del campo scritto dalla vista: vuoto alla prima richiesta, con valore ed errore dopo }
+  AssertEquals('<div class="field field-required"><label for="nome">Nome</label>'
+    + '<input type="text" id="nome" name="nome" required value="" maxlength="20"></div>'
+    + '<div class="field field-check"><input type="checkbox" id="attivo" name="attivo" value="on"><label for="attivo">attivo</label></div>',
+    Get('/aiuti/modulo', 'blocco=1'));
+  AssertEquals('<div class="form-errors" role="alert"><ul><li><a href="#prezzocent">Prezzo: Il minimo è 1.</a></li></ul></div>'
+    + '<div class="field field-required"><label for="nome">Nome</label>'
+    + '<input type="text" id="nome" name="nome" required value="&lt;Vaso&gt;" maxlength="20"></div>'
+    + '<div class="field field-check"><input type="checkbox" id="attivo" name="attivo" value="on" checked><label for="attivo">attivo</label></div>',
+    Ask('POST', '/aiuti/modulo', 'blocco=1', 'nome=<Vaso>&prezzocent=0&attivo=on'));
   { la tabella in una vista: proprietà e metodi }
   AssertEquals('2 di 25, pagina 2 di 3: Tè &lt;1&gt;True', Get('/aiuti/tabella', 'vista=1&p=2&totale=25&righe=2'));
 end;

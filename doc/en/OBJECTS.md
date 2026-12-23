@@ -702,6 +702,59 @@ class that does not exist, a field that is not a writable property, an unknown t
 stop the program saying which. `<formats>` holds for the whole file wherever it is written; changing
 `date` or `time` without saying `datetime` gives "date, space, time".
 
+#### The field block in views
+
+Label, input, value to show again and error are always the same four pieces: the form writes them (they
+are `ou:input`, `ou:select` and `ou:errorbox` of openutils, as methods instead of tags).
+
+    <form method="post">
+      <%= Modulo.ErrorBox %>
+      <%= Modulo.Input('nome') %>
+      <%= Modulo.Input('posta') %>
+      <%= Modulo.Select('paese') %>
+      <%= Modulo.TextArea('note', 4) %>
+      <%= Modulo.Checkbox('privacy') %>
+      <input type="hidden" name="token" value="<%= Token %>">
+      <button>Invia</button>
+    </form>
+
+After a wrong submission `Modulo.Input('posta')` writes:
+
+    <div class="field field-required field-error">
+      <label for="posta">Indirizzo di posta</label>
+      <input type="email" id="posta" name="posta" required aria-invalid="true" aria-describedby="posta-error"
+             value="ada@gmail.cmo" maxlength="120">
+      <p class="field-message" id="posta-error">Il dominio non esiste: controlla la parte dopo l'ultimo punto.</p>
+    </div>
+
+(on one line). Everything that comes from outside is already made harmless: the result is written as it
+is, with `<%= … %>`, **without** `Html()` around it.
+
+| In the view | What it writes |
+|---|---|
+| `Input(campo)` | the input; its type comes from the check of the field: `email`, `url`, `tel`; `date`, `time`, `datetime-local` only if the site writes dates and times the way the browser sends them, otherwise text; for numbers a text input with the right keyboard (`inputmode`) |
+| `InputAs(campo, 'password')` | the input of the given type; a password is not sent back |
+| `TextArea(campo, righe)` | the text on several lines |
+| `Select(campo)` | the choice list: the entries given by the controller with `Modulo.AddOption(campo, valore, testo)`, or the values allowed by the rule (`OneOf`, `one-of`); an empty entry on top, if nobody gave one |
+| `Checkbox(campo)` | the tick box, with the label after it |
+| `Hidden(campo)` | the hidden field with its value |
+| `ErrorBox` | the list of the errors ("Label: text", each a link to its field); nothing when there are none |
+
+`required` and `maxlength` come **from the rules**, however they were declared (class, site file,
+controller): a rule changed in the site file changes the input too. For a form not yet submitted the
+controller makes them known without checking anything:
+
+    procedure TClienteController.Get;
+    begin
+      TPspForm(Bean('Modulo')).Prepare(Cliente);          // or PrepareAs('contact')
+      View('cliente');
+    end;
+
+The CSS classes are `field`, `field-required`, `field-error`, `field-check`, `field-message`,
+`form-errors`: the look belongs to the style sheet of the site. With `required` the browser stops the
+submission of an empty field before it reaches the server: the checks of the server stay, because a request
+can be sent without a browser too.
+
 ### Tables: `TPspTable` (unit `psptable`)
 
 Modelled on DisplayTag: the controller declares columns and rows, the view writes `<%= Tabella.Render %>`
