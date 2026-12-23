@@ -1,0 +1,11 @@
+smtps: inviata, lettere 1 X-Envelope-Tls: TLSv1.3
+smtps, relay fermo al TLS 1.2: inviata, lettere 1 X-Envelope-Tls: TLSv1.2
+starttls: inviata, lettere 1 X-Envelope-Tls: TLSv1.3
+smtps, certificato di cui nessuno risponde: non inviata, lettere 0 
+posta, localhost:RELAY: TLS non riuscito: …
+smtps, certificato firmato da un altro: non inviata, lettere 0 
+posta, localhost:RELAY: TLS non riuscito: …
+starttls, relay che non lo offre: non inviata, lettere 0 
+posta, localhost:RELAY: il server non offre STARTTLS
+in chiaro verso un relay col TLS dall'inizio: non inviata, lettere 0 
+posta, localhost:RELAY: il server non risponde (tempo massimo superato)

@@ -164,8 +164,26 @@ tappa, il suo commit, la CI verde, poi la successiva.
     alla fine. Da decidere: quel controllo finale (`ldd`, `readelf`) come quarto plugin (`pasbuild
     linkcheck`?), che lascerebbe a `build.sh` solo strumenti e ambiente; le build in parallelo di
     PasBuild 1.12 (`-T`), non provate.
-- Dopo i plugin, nell'ordine deciso il 2026-12-23:
-  la posta con TLS e autenticazione (piano proposto, **non ancora approvato**); il cliente di prova, anticipato,
+- **Posta con TLS e autenticazione**, piano approvato dall'utente il 2026-12-23 («Approvo E1-E4, direi
+  libreria a sé»): la libreria `mailkit` (https://github.com/francescotinti/mailkit, pubblica, in
+  inglese, MIT, senza dipendenze; il nome l'ho scelto io, sul modello di `logkit`: l'utente non ha
+  obiettato) e `pspmail.pas` sopra di lei.
+  - E1 **fatta** (2026-12-23): la libreria (28 test) e il TLS nel motore: `--mail=smtps://HOST` (465),
+    `smtp+starttls://HOST` (587), `--mail-ca=FILE.pem` (`doc/TECNICO.md`, «Posta»). Da sapere:
+    - **i testi dei rifiuti nel registro sono cambiati** («posta, HOST:PORTA: destinatario rifiutato:
+      risposta 550 (…)»): chi li cercava nei registri con un filtro lo deve aggiornare;
+    - certificato sempre verificato e STARTTLS mai facoltativo, senza opzioni per allentare: un relay
+      col certificato scaduto o di un altro nome non riceve posta finché non lo si sistema o non si dà
+      la sua autorità con `--mail-ca`;
+    - con OpenSSL il motivo di un TLS non riuscito è solo «the handshake failed»;
+    - la libreria ha già autenticazione, HTML e allegati (provati nei suoi test): il motore non li
+      espone ancora.
+    Non provato: un relay su Internet (servono credenziali dell'utente); una macchina senza
+    `libssl.so.3`; se sotto TLS la richiesta che aspetta tiene fermo un thread o la sua fibra.
+  - E2: autenticazione (`smtps://utente@host`, parola d'ordine da file o dall'ambiente; mai senza TLS).
+  - E3: prove e siti (bottega con un relay col TLS; aiosmtpd in locale; documenti).
+  - E4: HTML, allegati, `Reply-To`, copie (nella libreria ci sono già: vanno esposti alle pagine).
+- Dopo la posta, nell'ordine deciso il 2026-12-23: il cliente di prova, anticipato,
   per riscrivere in Pascal le prove dal vivo; poi il resto dell'elenco.
 
 **Registri (logging)**, piano approvato dall'utente il 2026-12-22 («nome logkit, formato properties»): una

@@ -28,6 +28,10 @@
       <version>0.1.0-SNAPSHOT</version>
     </dependency>
     <dependency>
+      <name>mailkit</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>
       <name>migrationsdb</name>
       <version>0.1.0-SNAPSHOT</version>
     </dependency>

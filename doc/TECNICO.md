@@ -48,7 +48,7 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 
 Comandi, dalla radice:
 
-    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit e validator alle versioni di toolchain.version, sotto ~/.cache/psp
+    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (278 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./build.sh livetest            # le prove dal vivo (prova.sh, poi la bottega): 388 verifiche, due righe TUTTO OK; -m bottega solo lei
@@ -64,7 +64,7 @@ Comandi, dalla radice:
   (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
   della stessa release: il commit fissato, poi quello fissato compilato da sé stesso (un minuto in tutto), ogni
   tappa con la libreria di base dei sorgenti che compila (`--rtl-src`). `BLAISE_BRIDGE` è vuoto: serve per
-  fissare un commit più nuovo della release, che il suo programma non sappia più compilare. `basedb`, `migrationsdb`, `authdb`, `logkit` e `validator` vengono clonate e installate nel deposito
+  fissare un commit più nuovo della release, che il suo programma non sappia più compilare. `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` vengono clonate e installate nel deposito
   locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
   locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
   compilatore nella stessa cartella si confondono i file `.o`.
@@ -121,7 +121,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspvalid.pas` | sopra la libreria `validator`: i validatori per nome (`PspValidatorNamed`), i formati del sito (`PspSetFormats`), il testo italiano di ogni rifiuto (`PspFaultText`, `PspSetFaultText`), e `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban` per le pagine |
 | `pspoidc.pas`, `pspjwt.pas` | sopra la libreria `authdb` (nomi del motore, messaggi in italiano): il cliente OpenID Connect (giro «authorization code» con PKCE, token d'identità RS256 controllato con le chiavi del fornitore) e i JWT in lettura; le richieste al fornitore con `Net.Http.Client` di Blaise, HTTPS da OpenSSL 3 del sistema (`libssl.so.3`, caricata alla prima richiesta: chi non usa OpenID non ne ha bisogno) |
 | `pspqr.pas` | codici QR come disegno SVG (`QrCode` delle pagine, `PspQrSvg` per i programmi): modo a byte, versioni da 1 a 40, quattro livelli di correzione; senza dipendenze dal motore |
-| `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
+| `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP, anche col TLS; sopra la libreria `mailkit` (`PspMailText`: il testo italiano dei suoi rifiuti) |
 | `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
 | `pspjsonbody.pas` | il corpo JSON di una richiesta (`application/json`, `…+json`) come campi, dove stanno quelli di un modulo; letto con `Json.Reader` di Blaise |
 | `pspmigrate.pas` | le migrazioni dello schema sopra la libreria `migrationsdb`: la tabella `psp_migrations`, i passi compilati (`TPspMigrationStep`, `PspAddMigrationStep`), chi esegue i file `.psp`, i messaggi in italiano (`PspMigrationText`) |
@@ -166,7 +166,8 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--migrations=NOME=CARTELLA` | le migrazioni della base `NOME` (una di `--db`): i file SQL numerati della cartella che la base non ha ancora si applicano all'avvio. Ripetibile, una per base; la cartella sta fuori dalla radice. Vedi «Migrazioni» |
 | `--no-migrate` | non applica le migrazioni all'avvio |
 | `--migrate-status` | scrive a che punto è ogni base e esce senza avviare il server né toccare le basi: esito 0 se è tutto applicato, 1 se manca qualcosa |
-| `--mail=smtp://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` e degli appender `SMTP` dei registri |
+| `--mail=smtp://HOST[:PORTA]`, `smtp+starttls://HOST[:PORTA]`, `smtps://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` e degli appender `SMTP` dei registri: un relay in chiaro (porta 25), con STARTTLS (587), col TLS dall'inizio (465), o una cartella |
+| `--mail-ca=FILE.pem` | altri certificati di cui fidarsi per il TLS della posta (un relay con un'autorità propria) |
 | `--public-url=https://HOST[:PORTA]` | ciò che restituisce `Server.PublicUrl`; un valore non valido ferma l'avvio. Il motore non ricava mai l'indirizzo del sito dalla richiesta |
 | `--trust-proxy` | si fida di `X-Forwarded-For` (indirizzo del visitatore) e di `X-Forwarded-Proto` (cookie `Secure` quando il proxy dichiara `https`): solo dietro un proxy che scrive lui quelle intestazioni |
 | `--log=FILE` | registro: una riga per richiesta (ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore), aggiunta in fondo; i caratteri di controllo sono tolti; SIGHUP riapre il file |
@@ -940,15 +941,43 @@ non si ingrandisce mai.
   sale finché ogni thread del server ha fatto la sua prima riduzione, poi resta ferma (29 MB da 500 a 4 000
   richieste con una foto piccola).
 
-## Posta (`pspmail.pas`)
+## Posta (`pspmail.pas`, sopra la libreria `mailkit`)
 
-`Server.SendMail` consegna a un relay SMTP senza autenticazione né TLS (quello della macchina: nessuna parola
-d'ordine da custodire) o scrive un file `.eml` per messaggio in una cartella. Un destinatario, solo testo,
-corpo in base64 (al più 256 KB), oggetto codificato e senza caratteri di controllo (al più 200 caratteri).
-Al più 5 messaggi per pagina; nessun limite per visitatore. Il relay si raggiunge con un socket di libc e i
-suoi tempi massimi (`SO_RCVTIMEO`, `SO_SNDTIMEO`), non con `Net.Smtp` della libreria: un relay che tace ferma
-per 5 secondi al più, a ogni passo, il thread di quella richiesta; le altre proseguono. Nessuna coda propria:
-i ritentativi sono del relay.
+`Server.SendMail` consegna a un relay SMTP o scrive un file `.eml` per messaggio in una cartella. Messaggio e
+dialogo li fa la libreria `mailkit` (https://github.com/francescotinti/mailkit: `mailkit.message`,
+`mailkit.smtp`); `pspmail.pas` è lo strato sopra: le opzioni del server, un cliente nuovo per ogni messaggio
+(le pagine spediscono da più thread insieme), il testo italiano dei rifiuti (`PspMailText`).
+
+| `--mail=` | Porta se non detta | Che cosa succede |
+|---|---|---|
+| `smtp://HOST` | 25 | in chiaro: il relay della macchina o della rete interna |
+| `smtp+starttls://HOST` | 587 | parte in chiaro, poi passa al TLS (STARTTLS) |
+| `smtps://HOST` | 465 | TLS dall'inizio |
+| `dir:CARTELLA` | | un file `.eml` per messaggio |
+
+- **Il certificato del relay è sempre verificato**, per il nome scritto in `--mail`, coi certificati del
+  sistema e con quelli di `--mail-ca=FILE.pem` (un relay con un'autorità propria). Non c'è un'opzione per
+  saltare il controllo.
+- **STARTTLS non è mai facoltativo**: con `smtp+starttls://` un relay che non lo offre è un errore, e la
+  lettera non parte in chiaro (chi sta in mezzo potrebbe togliere l'offerta).
+- Il TLS è OpenSSL 3 se la macchina lo ha (`libssl.so.3`: TLS 1.2 e 1.3), altrimenti il TLS 1.3 di Blaise,
+  che un relay fermo al TLS 1.2 rifiuta. Come per gli appender `Socket` dei registri.
+- Un destinatario, solo testo, corpo in base64 (al più 256 KB), oggetto codificato e senza caratteri di
+  controllo (al più 200 caratteri). Al più 5 messaggi per pagina; nessun limite per visitatore.
+- Ogni attesa ha il suo tempo massimo (5 secondi per la connessione e per ogni risposta): un relay che tace
+  ferma per quel tempo, a ogni passo, la richiesta che spedisce; le altre proseguono. La ricerca del nome
+  dell'host è quella del sistema, senza un tempo nostro. Nessuna coda propria: i ritentativi sono del relay.
+- Ciò che non va lo dice il registro, non la pagina (che riceve falso): «posta, HOST:PORTA: destinatario
+  rifiutato: risposta 550 (testo del relay)», «TLS non riuscito: …», «il server non offre STARTTLS». Il
+  motivo di un TLS non riuscito lo scrive la libreria del TLS, in inglese, e con OpenSSL dice poco («the
+  handshake failed»): certificato non fidato, nome diverso e versione rifiutata non si distinguono.
+
+Autenticazione: non ancora (un indirizzo con utente è rifiutato all'avvio). Provato: `confronta.sh` contro
+`tools/relay_finto.py` in chiaro, col TLS dall'inizio (1.3 e 1.2) e con STARTTLS, e i rifiuti (certificato di
+cui nessuno risponde o firmato da un altro, STARTTLS non offerto, relay col TLS chiamato in chiaro);
+quaranta pagine che spediscono insieme sotto TLS. Non provato: un relay su Internet; una macchina senza
+`libssl.so.3`; se sotto TLS la richiesta che aspetta il relay tiene fermo un thread o solo la sua fibra
+(non misurato).
 
 ## Dati (`pspdb.pas` e la libreria `basedb`)
 

@@ -50,8 +50,8 @@ begin
 end;
 
 const
-  KnownOptions: array[0..24] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
-    'db', 'public-url', 'mail', 'mail-from', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
+  KnownOptions: array[0..25] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+    'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
     'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
     'session-store', 'log-config', 'log-level');
 
@@ -334,7 +334,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -404,6 +404,12 @@ begin
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then
       GHandler.Engine.Mailer.SetTarget(Option('mail', ''));
+    if Option('mail-ca', '') <> '' then
+    begin
+      if (GHandler.Engine.Mailer.Scheme() <> 'smtps') and (GHandler.Engine.Mailer.Scheme() <> 'smtp+starttls') then
+        raise Exception.Create('--mail-ca: serve solo con --mail=smtps://… o smtp+starttls://…');
+      GHandler.Engine.Mailer.SetCaFile(Option('mail-ca', ''));
+    end;
     if Option('mail-from', '') <> '' then
     begin
       if not PspIsEmail(Option('mail-from', '')) then

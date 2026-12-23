@@ -6,7 +6,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, DateUtils, Streams, IO.Files, Generics.Collections, psptranslate, psppaths,
-  pspengine, pspformat, psphttp, pspsession, pspmultipart;
+  pspengine, pspformat, psphttp, pspsession, pspmultipart, pspmail, mailkit.core;
 
 type
   TEngineTests = class(TTestCase)
@@ -874,8 +874,8 @@ procedure TEngineTests.MailToARelay;
 const
   Wrong: array[0..7] of string = ('smtp://', 'smtp://utente:parola@host', 'smtp://host/percorso', 'smtp://host:0',
     'smtp://host:65536', 'smtp://host:25x', 'smtp://host:', 'smtp://:25');
-  Reason: array[0..7] of string = ('atteso smtp://host[:porta], senza utente', 'atteso smtp://host[:porta], senza utente',
-    'atteso smtp://host[:porta], senza utente', 'porta non valida', 'porta non valida', 'porta non valida',
+  Reason: array[0..7] of string = ('senza utente né parola d''ordine', 'senza utente né parola d''ordine',
+    'senza utente né parola d''ordine', 'porta non valida', 'porta non valida', 'porta non valida',
     'porta non valida', 'nome dell''host non valido');
 var
   Problem: string;
@@ -893,6 +893,25 @@ begin
   FEngine.Mailer.SetTarget('smtp://posta.example.org');
   AssertEquals('posta.example.org', FEngine.Mailer.Host);
   AssertEquals(25, FEngine.Mailer.Port);
+  AssertEquals('smtp', FEngine.Mailer.Scheme());
+  { col TLS: dall'inizio (465) oppure dopo STARTTLS (587) }
+  FEngine.Mailer.SetTarget('smtps://posta.example.org');
+  AssertEquals(465, FEngine.Mailer.Port);
+  AssertEquals('smtps', FEngine.Mailer.Scheme());
+  FEngine.Mailer.SetTarget('smtp+starttls://posta.example.org');
+  AssertEquals(587, FEngine.Mailer.Port);
+  AssertEquals('smtp+starttls', FEngine.Mailer.Scheme());
+  FEngine.Mailer.SetTarget('smtps://posta.example.org:2465');
+  AssertEquals(2465, FEngine.Mailer.Port);
+  Problem := '';
+  try FEngine.Mailer.SetTarget('smtps://utente@posta.example.org'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('senza utente né parola d''ordine', Problem) >= 0);
+  Problem := '';
+  try FEngine.Mailer.SetCaFile(FOutside + '/manca.pem'); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('--mail-ca: il file non esiste', Problem) >= 0);
+  { una cartella dopo un relay: niente schema }
+  FEngine.Mailer.SetTarget('dir:' + FOutside);
+  AssertEquals('', FEngine.Mailer.Scheme());
   FEngine.Mailer.SetTarget('smtp://127.0.0.1:1');
   AssertEquals('127.0.0.1', FEngine.Mailer.Host);
   AssertEquals(1, FEngine.Mailer.Port);
@@ -908,6 +927,16 @@ begin
   Put(FRoot + '/relay.psp', '<% if Server.SendMail(''ada@example.com'', ''Oggetto'', ''Testo'') then Write(''spedito'') else Write(''non spedito''); %>');
   FEngine.Mailer.SetTarget('smtp://127.0.0.1:1');
   AssertEquals('non spedito', Render('relay.psp', '', ''));
+  { i motivi che dà la libreria, in italiano }
+  AssertEquals('destinatario rifiutato: risposta 550 (5.1.1 sconosciuto)', PspMailText(mfRecipient, 550, 'ada@example.com 5.1.1 sconosciuto', 'h:25'));
+  AssertEquals('destinatario rifiutato: risposta 550', PspMailText(mfRecipient, 550, 'ada@example.com', 'h:25'));
+  AssertEquals('messaggio rifiutato: risposta 452 (4.2.2 casella piena)', PspMailText(mfData, 452, '4.2.2 casella piena', 'h:25'));
+  AssertEquals('connessione non riuscita', PspMailText(mfConnect, 0, 'h:25', 'h:25'));
+  AssertEquals('il server ha chiuso la connessione', PspMailText(mfConnect, 0, 'the server closed the connection', 'h:25'));
+  AssertEquals('il server non risponde (tempo massimo superato)', PspMailText(mfTimeout, 0, '', 'h:25'));
+  AssertEquals('il server non offre STARTTLS', PspMailText(mfNoStartTls, 0, '', 'h:25'));
+  AssertEquals('TLS non riuscito: certificate verify failed', PspMailText(mfTls, 0, 'certificate verify failed', 'h:25'));
+  AssertEquals('saluto rifiutato: risposta 554 (no)', PspMailText(mfGreeting, 554, 'no', 'h:25'));
 end;
 
 { REMOTE_ADDR: l'indirizzo della connessione, o l'ultimo di X-Forwarded-For se ci si fida del proxy. }

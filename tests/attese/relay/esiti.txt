@@ -2,7 +2,7 @@ ada@example.com: inviata
 rifiutato@example.com: non inviata
 pieno@example.com: non inviata
 muto@example.com: non inviata
-posta, 127.0.0.1:RELAY: RCPT TO: risposta 550 invece di 250
-posta, 127.0.0.1:RELAY: fine del messaggio: risposta 452 invece di 250
-posta, 127.0.0.1:RELAY: il server ha chiuso o non risponde
+posta, 127.0.0.1:RELAY: destinatario rifiutato: risposta 550 (5.1.1 destinatario sconosciuto)
+posta, 127.0.0.1:RELAY: messaggio rifiutato: risposta 452 (4.2.2 casella piena)
+posta, 127.0.0.1:RELAY: il server non risponde (tempo massimo superato)
 relay spento: non inviata

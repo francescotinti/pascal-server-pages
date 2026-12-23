@@ -43,7 +43,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - `motore/` — la libreria `psp`, coi 278 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`, `pspsessionredis.pas`: nella base di dati, in Redis; `pspredis.pas` il cliente Redis, senza dipendenze dal motore) ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni) · `pspdb.pas` dati,
-  sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta · `pspmultipart.pas`, `pspupload.pas` moduli
+  sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta (sopra `mailkit`) · `pspmultipart.pas`, `pspupload.pas` moduli
   con file · `pspjsonbody.pas` corpo JSON delle richieste · `pspproblem.pas` errori in JSON · `psplog.pas` registri del server (logger `psp.…`, `--log`, `--log-config`), sopra `logkit` (`psplogdb.pas`: gli appender `Database`, sopra `basedb`) · `pspmigrate.pas` migrazioni dello schema (`--migrations`), sopra `migrationsdb` · `pspimage.pas`, `pspimageinfo.pas`, `pspgd.pas` foto caricate (libgd, TurboJPEG) · `pspbean.pas` oggetti
   del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni · `pspcontext.pas` il file del sito (`--context`, XML: oggetti, DAO e
   servizi iniettati, indirizzi, formati e regole dei moduli) ·
@@ -52,7 +52,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
-  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit` e `validator` ai
+  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
@@ -100,6 +100,14 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   L'elenco dei domini di primo livello è dentro la libreria (`tools/tlds.py` lo rifà): un indirizzo di posta
   con un dominio che non esiste, o riservato alle prove (`.test`, `.example`), è rifiutato: negli script
   `example.com`.
+
+- Libreria `mailkit` (posta in uscita: messaggi con testo, HTML e allegati, cliente SMTP con TLS e
+  autenticazione; senza dipendenze; repository `francescotinti/mailkit`): come le altre, commit in
+  `toolchain.version`, clonata in `~/.cache/psp/mailkit`, in inglese; per lavorarci
+  `MAILKIT_SRC=~/IdeaProjects/mailkit`; suo `build.sh`: attesi 28 test (un server SMTP finto dentro il
+  programma dei test). Nel motore `pspmail.pas` è lo strato sopra di lei: i suoi errori portano le parti
+  (`Fault`, `Code`, `Detail`), il testo italiano lo compone `PspMailText`. `confronta.sh` prende da lei i
+  certificati di prova del TLS (`src/test/tls`).
 
 ## Comandi
 
@@ -168,7 +176,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 ### Build e strumenti
 
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
-- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`, `logkit`, `validator`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
+- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`, `logkit`, `validator`, `mailkit`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
   cui si dipende; nel `project.xml` non ci sono variabili; non c'è un passo che generi sorgenti (lo fa
   il plugin `generate`, che `build.sh` chiama prima di compilare); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
 - Plugin di PasBuild (`plugins/pasbuild-NOME`, in inglese e senza nulla di questo progetto dentro: che cosa
@@ -181,7 +189,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   compilatore a tappe (un minuto) e butta ciò che il precedente aveva lasciato; per un commit più nuovo della
   release il suo programma può non bastare (`BLAISE_BRIDGE`). Una versione nuova si prova prima in una cartella
   a parte (`PSP_TOOLS=~/.cache/psp-prova ./build.sh`), senza toccare gli strumenti che funzionano.
-- Versione nuova di Blaise, oltre alle prove del progetto: il `build.sh` di ognuna delle cinque librerie (coi
+- Versione nuova di Blaise, oltre alle prove del progetto: il `build.sh` di ognuna delle sei librerie (coi
   tre server delle basi dove le usano), i programmi di `segnalazione/`, `doc/BLAISE.md`. `toolchain.sh` passa `--rtl-src` a
   ogni tappa: senza, il compilatore nasce con `_AtomicCASInt32` non risolto.
 - SQLite, libgd e TurboJPEG (`gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve

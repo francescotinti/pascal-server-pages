@@ -169,6 +169,26 @@ fi
 (cd "$VALIDATOR_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
   "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/validator-install.log" 2>&1) || {
   echo "ERRORE: validator non si installa (vedi $TOOLS/validator-install.log)" >&2; exit 1; }
+# mailkit, la libreria della posta in uscita (messaggi, cliente SMTP con TLS e autenticazione;
+# un progetto a sé, senza dipendenze): come le altre, al commit fissato sotto $TOOLS/mailkit, oppure i
+# sorgenti di MAILKIT_SRC.
+if [ -z "${MAILKIT_SRC:-}" ]; then
+  MAILKIT_SRC=$TOOLS/mailkit
+  if [ ! -d "$MAILKIT_SRC/.git" ]; then
+    git clone --quiet "$MAILKIT_REPO" "$MAILKIT_SRC"
+  fi
+  if [ "$(git -C "$MAILKIT_SRC" rev-parse HEAD)" != "$MAILKIT_COMMIT" ]; then
+    git -C "$MAILKIT_SRC" cat-file -e "$MAILKIT_COMMIT^{commit}" 2>/dev/null || git -C "$MAILKIT_SRC" fetch --quiet origin
+    git -C "$MAILKIT_SRC" -c advice.detachedHead=false checkout --quiet "$MAILKIT_COMMIT"
+  fi
+fi
+if [ ! -f "$MAILKIT_SRC/project.xml" ]; then
+  echo "ERRORE: in $MAILKIT_SRC non c'è la libreria mailkit" >&2
+  exit 1
+fi
+(cd "$MAILKIT_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
+  "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/mailkit-install.log" 2>&1) || {
+  echo "ERRORE: mailkit non si installa (vedi $TOOLS/mailkit-install.log)" >&2; exit 1; }
 echo "blaise:   $BLAISE_DIR/src/compiler/target/blaise"
 echo "pasbuild: $PASBUILD_DIR/pasbuild"
 echo "basedb:   $BASEDB_SRC"
@@ -176,3 +196,4 @@ echo "migrationsdb: $MIGRATIONSDB_SRC"
 echo "authdb:   $AUTHDB_SRC"
 echo "logkit:   $LOGKIT_SRC"
 echo "validator: $VALIDATOR_SRC"
+echo "mailkit:  $MAILKIT_SRC"

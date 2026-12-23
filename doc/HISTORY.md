@@ -2,6 +2,39 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Posta, tappa E1: la libreria `mailkit` e il TLS
+
+Piano approvato dall'utente («Approvo E1-E4, direi libreria a sé»).
+
+- **La sesta libreria, `mailkit`** (https://github.com/francescotinti/mailkit, in inglese, MIT, senza
+  dipendenze): `mailkit.message` (il messaggio: mittente col nome, To, Cc, Bcc, Reply-To, testo, HTML,
+  allegati), `mailkit.smtp` (il dialogo: in chiaro, STARTTLS, TLS dall'inizio, AUTH PLAIN e LOGIN),
+  `mailkit.connection` (la connessione coi tempi massimi e il TLS), `mailkit.core` (`EMail` con le
+  parti). 28 test, contro un server SMTP finto scritto in Pascal dentro il programma dei test. La forma
+  era nota (il dialogo di `pspmail.pas`, la connessione col TLS di `logkit`), quindi prima la libreria:
+  ha compilato al primo colpo e i 28 test sono passati alla prima esecuzione, dieci giri su dieci.
+  Contiene già autenticazione, HTML e allegati (tappe E2 ed E4): il motore per ora ne usa solo il TLS.
+- **Scelte fissate nella libreria, senza opzione per toglierle**: il certificato è sempre verificato;
+  STARTTLS chiesto e non offerto è un errore; un testo arrivato in chiaro subito dietro la risposta a
+  STARTTLS è un errore (verrebbe letto come se fosse arrivato sotto TLS); la parola d'ordine non parte
+  mai senza TLS; i destinatari sono tutti o nessuno.
+- **Nel motore** `pspmail.pas` è lo strato sopra: `--mail=smtps://…`, `smtp+starttls://…`, `--mail-ca`.
+  Il socket di libc scritto a mano non c'è più (150 righe). I testi dei rifiuti nel registro sono
+  cambiati: «destinatario rifiutato: risposta 550 (testo del relay)» al posto di «RCPT TO: risposta 550
+  invece di 250»; ora dicono anche che cosa ha risposto il relay.
+- **Un difetto trovato da `confronta.sh`**: la libreria rifiutava un messaggio senza testo, che il
+  motore ha sempre spedito (`tests/pagine/posta.psp`, «testo vuoto»). Corretto nella libreria: nessun
+  testo è un testo vuoto.
+- `tools/relay_finto.py` ora sa fare TLS dall'inizio, STARTTLS, TLS non oltre l'1.2 e autenticazione;
+  `confronta.sh` ha sette casi nuovi (`tests/attese/relay/tls.txt`), coi certificati di prova della
+  libreria.
+- Dal vivo, prima di scrivere le prove: quaranta pagine che spediscono a otto alla volta sotto TLS,
+  tutte consegnate, server fermato bene. Non misurato se la richiesta che aspetta tiene fermo un thread
+  o solo la sua fibra (il TLS di Blaise dentro una fibra la parcheggia; in chiaro aspetta il thread,
+  come prima).
+- Il motivo di un TLS non riuscito con OpenSSL è solo «the handshake failed»: non distingue un
+  certificato non fidato da un nome diverso.
+
 ## 2026-12-23 — Plugin di PasBuild, tappa P3: `build.sh` e la CI sopra i plugin
 
 - `./build.sh livetest` e `./build.sh snapshot` (con `-m bottega`, `-p record`): `build.sh` passa a

@@ -897,6 +897,48 @@ if attesa relay/esiti.txt "$LAVORO/relay/esiti-puliti.txt" && [ "$(grep -c ': no
 else
   echo "FAIL posta via relay: esiti diversi"; diverso relay/esiti.txt 8; cut -c1-160 "$LAVORO/relay/esiti.txt"; ERRORI=$((ERRORI + 1))
 fi
+# ---- posta con TLS: dall'inizio (smtps) e dopo STARTTLS, col certificato di prova della libreria mailkit ----
+CERTIFICATI_POSTA="${MAILKIT_SRC:-${PSP_TOOLS:-$HOME/.cache/psp}/mailkit}/src/test/tls"
+# posta_tls NOME "OPZIONI DEL RELAY" SCHEMA [opzioni di pspd…]: una pagina spedisce una lettera; in
+# $LAVORO/relay/tls.txt vanno l'esito, quante lettere ha il relay, sotto quale TLS, e ciò che dice il registro
+posta_tls() {
+  local nome="$1" relay="$2" schema="$3"
+  shift 3
+  rm -rf "$LAVORO/relay/tls-lettere"
+  python3 "$HERE/tools/relay_finto.py" "$PORTA_RELAY" "$LAVORO/relay/tls-lettere" $relay & RELAY=$!
+  for tentativo in $(seq 40); do (exec 3<>"/dev/tcp/127.0.0.1/$PORTA_RELAY") 2>/dev/null && break; sleep 0.1; done
+  "$PSPD" --root="$LAVORO/relay/www" --port="$PORTA" --quiet --mail="$schema://localhost:$PORTA_RELAY" --mail-from=sito@example.com "$@" > "$LAVORO/relay/tls-uscita.txt" 2>&1 & SERVER=$!
+  for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/manca" && break; sleep 0.2; done
+  {
+    echo "$nome: $(curl -s "http://127.0.0.1:$PORTA/posta.psp?a=ada@example.com"), lettere $(ls "$LAVORO/relay/tls-lettere" | wc -l) $(grep -h '^X-Envelope-Tls' "$LAVORO"/relay/tls-lettere/*.eml 2>/dev/null | tr -d '\r')"
+    # il motivo di un TLS non riuscito lo scrive la libreria del TLS, e cambia da una macchina all'altra
+    grep -o 'posta, .*' "$LAVORO/relay/tls-uscita.txt" | sed 's/TLS non riuscito: .*/TLS non riuscito: …/'
+  } >> "$LAVORO/relay/tls.txt"
+  ferma
+  kill $RELAY 2>/dev/null; wait $RELAY 2>/dev/null
+}
+: > "$LAVORO/relay/tls.txt"
+if [ -f "$CERTIFICATI_POSTA/server.pem" ]; then
+  COPPIA="$CERTIFICATI_POSTA/server.pem,$CERTIFICATI_POSTA/server.key"
+  posta_tls "smtps" "--tls=$COPPIA" smtps --mail-ca="$CERTIFICATI_POSTA/ca.pem"
+  posta_tls "smtps, relay fermo al TLS 1.2" "--tls=$COPPIA --tls12" smtps --mail-ca="$CERTIFICATI_POSTA/ca.pem"
+  posta_tls "starttls" "--starttls=$COPPIA" smtp+starttls --mail-ca="$CERTIFICATI_POSTA/ca.pem"
+  posta_tls "smtps, certificato di cui nessuno risponde" "--tls=$COPPIA" smtps
+  posta_tls "smtps, certificato firmato da un altro" "--tls=$COPPIA" smtps --mail-ca="$CERTIFICATI_POSTA/other-ca.pem"
+  posta_tls "starttls, relay che non lo offre" "" smtp+starttls --mail-ca="$CERTIFICATI_POSTA/ca.pem"
+  posta_tls "in chiaro verso un relay col TLS dall'inizio" "--tls=$COPPIA" smtp
+  sed "s/:$PORTA_RELAY/:RELAY/g" "$LAVORO/relay/tls.txt" > "$LAVORO/relay/tls-pulito.txt"
+  if attesa relay/tls.txt "$LAVORO/relay/tls-pulito.txt" && [ "$(grep -c ': inviata, lettere 1 X-Envelope-Tls: TLSv1' "$LAVORO/relay/tls.txt")" = 3 ] \
+      && [ "$(grep -c ': non inviata, lettere 0 $' "$LAVORO/relay/tls.txt")" = 4 ]; then
+    echo "ok   posta con TLS: smtps e STARTTLS consegnano sotto TLS; certificato non fidato, STARTTLS non offerto e relay sbagliato no"
+  else
+    echo "FAIL posta con TLS: esiti diversi"; diverso relay/tls.txt 12; cut -c1-200 "$LAVORO/relay/tls.txt"; ERRORI=$((ERRORI + 1))
+  fi
+else
+  echo "FAIL posta con TLS: mancano i certificati di prova in $CERTIFICATI_POSTA"; ERRORI=$((ERRORI + 1))
+fi
+non_parte "--mail-ca con un relay in chiaro" "$LAVORO/relay/www" --mail=smtp://host --mail-ca="$CERTIFICATI_POSTA/ca.pem" --mail-from=sito@example.com
+non_parte "--mail-ca con un file che non c'è" "$LAVORO/relay/www" --mail=smtps://host --mail-ca="$LAVORO/manca.pem" --mail-from=sito@example.com
 non_parte "relay con utente e parola d'ordine nell'indirizzo" "$LAVORO/relay/www" --mail=smtp://utente:parola@host --mail-from=sito@example.com
 non_parte "relay con una porta che non è una porta" "$LAVORO/relay/www" --mail=smtp://host:70000 --mail-from=sito@example.com
 
