@@ -2,6 +2,44 @@
 
 Aggiornato il 2026-12-23.
 
+**Validazione e moduli**, piano approvato dall'utente il 2026-12-23: una libreria a sé, `validator`
+(https://github.com/francescotinti/validator, pubblica, in inglese, MIT, senza dipendenze), sul modello delle
+`routines` di Apache Commons Validator, **a classi** (`TCheckDigit`, poi `TValidator`: lo ha chiesto l'utente;
+le funzioni restano come involucri per le pagine); con le idee di openutils-spring per i moduli. Questa volta
+**prima la libreria** (modulo, test, poi motore e bottega), non l'estrazione dal motore: la forma è nota. Una
+tappa, il suo commit, la CI verde, poi la successiva.
+
+- V1 **fatta** (2026-12-23): cifre di controllo (`validator.checkdigit`, 13 test): Luhn, EAN-13, ISBN-10 e
+  13, ISSN, ISIN, IBAN, ABA, CUSIP, SEDOL, Verhoeff; verifica e calcolo; un'istanza condivisa per ognuna.
+  Da sapere: i valori di prova sono stati controllati con una seconda implementazione (in Python) prima di
+  entrare nei test; la libreria **non è ancora in `toolchain.version`** (il motore la userà da V3).
+- V2: codici (`validator.code`: forma, lunghezza, cifra; ISBN con conversione, ISSN, EAN, ISIN, IBAN con le
+  lunghezze per paese, carte di credito per circuito).
+- V3: rete (IPv4, IPv6, domini con Punycode, che Blaise non ha, ed elenco dei domini di primo livello con la
+  sua data; posta; URL). **Primo uso vero**: `PspIsEmail` del motore passa alla libreria; prima del commit,
+  confronto fra vecchio e nuovo su un elenco di indirizzi, da riferire all'utente. Qui la libreria entra in
+  `toolchain.version`, `toolchain.sh`, nei `project.xml` e nella CI (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`).
+- V4: valori (interi, decimali con `Numerics.Decimal`, percentuali, valuta, date e ore; minimo, massimo,
+  intervallo; separatori dichiarati). I validatori di valori **convertono** oltre a controllare. Espressioni
+  regolari sopra `Text.Regex` di Blaise, col suo tetto di passi abbassato per i dati che arrivano da fuori.
+- V5: Italia ed Europa (codice fiscale, partita IVA, IVA europea, CAP, telefono E.164).
+- V6: motore, regole e messaggi: `pspvalid.pas`; `TPspForm.Check(campo, validatore)`; ogni rifiuto ha un
+  **codice stabile** e il motore ne compone il testo italiano predefinito con l'etichetta del campo
+  (sostituibile dal sito); funzioni nelle pagine (`IsUrl`, `IsIban`…: nomi che diventano presi).
+- V7: regole dichiarate **nei due modi** (scelta dell'utente): nella classe in Pascal (un metodo `Rules`
+  accanto alle proprietà) **oppure** nel file del sito (`context.xml`, «assai comodo per modificare senza
+  ricompilare»); `Modulo.Validate(Oggetto)`; i formati di date e numeri del sito decisi in un posto.
+- V8: il blocco del campo nelle viste (etichetta, casella, valore rimostrato, errore; elenco a scelta), con
+  `maxlength` e `required` presi dalle regole: l'equivalente di `ou:input` e `ou:select`.
+- V9: bottega (cassa, utenti, catalogo) e documenti.
+- Fuori dal piano: il motore a regole XML di Apache (`validator-rules.xml`); controlli che chiedono la rete
+  (esistenza del dominio di posta, VIES); l'editor di openutils che carica un oggetto dal suo identificativo.
+- Dopo `validator`, nell'ordine deciso il 2026-12-23: i plugin di PasBuild (`pasbuild prova`,
+  `pasbuild confronta`, `pasbuild genera`: l'utente ha chiesto di avviare le prove da PasBuild invece che
+  dagli script, dove si può; PasBuild 1.11 ha i plugin, `plugins/pasbuild-NOME`, non ancora provati qui);
+  la posta con TLS e autenticazione (piano proposto, **non ancora approvato**); il cliente di prova, anticipato,
+  per riscrivere in Pascal le prove dal vivo; poi il resto dell'elenco.
+
 **Registri (logging)**, piano approvato dall'utente il 2026-12-22 («nome logkit, formato properties»): una
 libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo commit, la CI verde, poi la
 successiva.

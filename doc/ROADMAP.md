@@ -213,6 +213,13 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   (anche a blocchi); ✅ K5 `Database` nella libreria (colonne mappate, blocchi, pausa dopo un errore; chi scrive lo dà il
   programma); ✅ K6 `Database` nel motore, sopra `basedb` (`psplogdb.pas`; tabella da una migrazione, nessun `literal`;
   nella bottega `/admin/errori`).
+  Prima del resto, deciso il 2026-12-23: **validazione e moduli**, la libreria `validator`
+  (https://github.com/francescotinti/validator, sul modello di Apache Commons Validator, a classi) e sopra di lei
+  i moduli del motore, con le idee di openutils-spring: ✅ V1 cifre di controllo; ⬜ V2 codici (ISBN, IBAN,
+  carte); ⬜ V3 rete (indirizzi, domini, posta, URL) e primo uso nel motore; ⬜ V4 valori (numeri, date,
+  espressioni regolari); ⬜ V5 Italia ed Europa; ⬜ V6 regole e messaggi a codice nel motore; ⬜ V7 regole
+  dichiarate nella classe o nel file del sito; ⬜ V8 il blocco del campo nelle viste; ⬜ V9 bottega. Poi i
+  plugin di PasBuild per avviare le prove (`pasbuild prova`…).
   Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;

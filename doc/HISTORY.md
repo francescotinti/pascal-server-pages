@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Validazione: il piano e le cifre di controllo (V1)
+
+- L'utente ha chiesto una libreria nuova, `validator`, «blocco fondamentale» come `basedb`, `authdb` e
+  `logkit`, sul modello di Apache Commons Validator (`routines`), e di valutare se farla nascere come
+  modulo a sé invece che dentro la bottega. Scelto il modulo a sé: sono routine pure con un elenco e casi di
+  prova già noti, e `logkit` era nata così; il rischio (un'interfaccia comoda nei test e scomoda nel sito)
+  si copre usando la prima routine nel motore già alla terza tappa.
+- Due correzioni dell'utente al piano. «Perché funzioni e non classi?»: aveva ragione, le classi danno una
+  base comune (una sola regola `Check` nei moduli, validatori del sito alla pari), la configurazione
+  nell'oggetto e il disegno di Apache (`CodeValidator` che contiene una cifra di controllo). Poi
+  openutils-spring, che ricordava gestire bene i moduli: letti i sorgenti (Maven Central, 2.0 e i tag 0.4).
+  La parte dei moduli è piccola, ma mette insieme quattro cose che a noi mancano: conversioni decise una
+  volta, regole dichiarate sulla classe, errori come codici con l'etichetta del campo, un tag per campo.
+  Il piano è passato da sette a nove tappe (`NEXT_SESSION.md`); le regole si dichiareranno nei due modi,
+  classe Pascal o file del sito, per scelta dell'utente.
+- Visto in Blaise 0.17: `Text.Regex` ha un tetto di passi per ricerca (un'espressione scritta male non
+  blocca una pagina), `Numerics.Decimal` c'è, Punycode no (va scritto per i domini con lettere accentate).
+- V1: `validator.checkdigit`, 13 test. `TCheckDigit` (verifica e calcolo, nessuna eccezione: un codice che
+  non si può controllare è sbagliato), `TModulusCheckDigit` per le routine a pesi e modulo, undici routine.
+  I valori giusti dei test sono stati prima controllati con una seconda implementazione in Python: due che
+  erano stati scritti a memoria erano sbagliati e sono stati tolti. Una differenza voluta da Apache: SEDOL
+  rifiuta il calcolo su un codice che ha già sette caratteri. Un test usa le istanze condivise da otto
+  thread.
+- Nello stesso giro: sei aggiunte a `CLAUDE.md` dalla revisione della sessione (nomi in inglese negli
+  esempi, attese che cambiano con una migrazione della bottega, come si aspetta la CI, che cosa provare a
+  una versione nuova di Blaise, le API di `logkit`, come fermare MariaDB e MySQL di prova).
+
 ## 2026-12-23 — Registri: le righe in una tabella (K5 e K6)
 
 - Ultime due tappe del terzo piano dei registri. Nella libreria (`logkit.database`, 79 test):

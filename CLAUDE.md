@@ -127,7 +127,11 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
   una perdita lo decide l'utente.
-- Dopo `git push`: `gh run watch` sull'ultima esecuzione.
+- Una migrazione nuova nella bottega cambia il conto dei file in `examples/bottega/prova.sh` e le attese
+  `tests/attese/bottega/base.txt` e `scambio.txt`; una voce nuova nel menu dell'area cambia le stesse attese
+  per ogni ruolo. Si registrano coi tre server delle basi accesi.
+- Dopo `git push`: aspettare una quindicina di secondi, poi `gh run list --limit 1` e
+  `gh run view ID --json conclusion,status` finché è `completed`.
 
 ## Regole che non si rompono
 
@@ -143,6 +147,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Il server non chiude le connessioni ferme, a meno di `--read-timeout=SECONDI` (spento se non lo si chiede:
   con i tempi massimi le verifiche di memoria di `prova.sh` andrebbero ritarate, `doc/HISTORY.md` 2026-12-18):
   davanti va sempre un proxy con i suoi tempi massimi (nginx).
+- I nomi scelti da noi in esempi, file di configurazione e script di prova (appender, logger, tabelle, colonne,
+  classi nuove) sono in inglese: `appender.queue`, non `appender.coda`. La prosa dei documenti resta in italiano.
 - `segnalazione/` (inviata: issue 280 di `graemeg/blaise`): niente altro, nemmeno un commento, senza l'OK
   esplicito dell'utente; ogni misura citata lì va rifatta prima dell'invio.
 
@@ -160,6 +166,9 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   compilatore a tappe (un minuto) e butta ciò che il precedente aveva lasciato; per un commit più nuovo della
   release il suo programma può non bastare (`BLAISE_BRIDGE`). Una versione nuova si prova prima in una cartella
   a parte (`PSP_TOOLS=~/.cache/psp-prova ./build.sh`), senza toccare gli strumenti che funzionano.
+- Versione nuova di Blaise, oltre alle prove del progetto: il `build.sh` di ognuna delle quattro librerie (coi
+  tre server delle basi), i programmi di `segnalazione/`, `doc/BLAISE.md`. `toolchain.sh` passa `--rtl-src` a
+  ogni tappa: senza, il compilatore nasce con `_AtomicCASInt32` non risolto.
 - SQLite, libgd e TurboJPEG (`gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve
   il pacchetto di sviluppo; `build.sh` fallisce se un programma chiede `libsqlite3.so`, `libgd.so` o
   `libturbojpeg.so` senza versione (Blaise non cerca in `/usr/lib64`: `LIBRARY_PATH`).
@@ -201,6 +210,10 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 
 - In una pagina `Log` è l'oggetto dei registri: una variabile con quel nome dà «Duplicate identifier».
 - Un commento `{ … }` che contiene una graffa (`%X{chiave}`, `${nome}`) si chiude lì: per quei commenti `(* … *)`.
+- `logkit` dal Pascal: `Repository.Root().AddAppender(…)`, `Logger.SetLevel(…)` e `Level()` sono metodi, non
+  proprietà; `TAsyncAppender.Create(nome, capienza)`. Una stringa di Blaise non ha `.Split`.
+- Un avviso del server sui registri (appender senza coda davanti) è a sua volta una riga dei registri: un test
+  che conta le righe la trova.
 - Dopo una modifica ai registri: misurare con `--log` e senza contro il programma di prima (`git worktree`
   sotto `~/.cache/psp`, `ab -k -n 40000 -c 64`): comporre il testo sotto un lucchetto comune costa il 30%.
 
@@ -214,6 +227,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   la parentesi quadra colpisce anche la shell che lo esegue.
 - Basi di prova: `~/.cache/psp/pg/start.sh` accetta anche `stop`; MariaDB e MySQL restano in primo piano, vanno
   avviati in sottofondo e fermati a fine prova.
+- MariaDB e MySQL di prova si fermano col pid di chi ascolta sulla porta (`ss -ltnp | grep 33069`, poi `kill PID`;
+  33070 per MySQL): `kill $(pgrep …)` con un risultato vuoto dà errore.
 - `confronta.sh`: prima controlla che la porta sia libera (lo fa anche lo script: `ss -ltn`); gli ordinamenti
   sono fissati con `LC_ALL=C`; ciò che dipende dal giorno va tolto prima di registrare (scadenze, date, anno).
 - `confronta.sh` con MySQL 8: `errore-lenta.psp` ogni tanto fallisce («interrotta: 0» contro «1»): MySQL non
