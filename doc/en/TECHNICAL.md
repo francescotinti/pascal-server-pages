@@ -393,7 +393,11 @@ persistent connections); with 10,000 sessions open, the cap, 33 MB. The other me
 The checks on what a person writes live in a library of their own, `validator`
 (https://github.com/francescotinti/validator, on the model of the `routines` of Apache Commons Validator; its
 README says everything): check digits, codes (EAN, ISBN, ISSN, ISIN, IBAN, payment cards), IP addresses,
-domains, e-mail, URLs. Every validator is an object (`TValidator`) that gives a stable **fault** (`format`,
+domains, e-mail, URLs, numbers (integers, decimals, percentages, amounts, with the separators declared by the
+caller), dates and times (with a pattern: `d/M/yyyy`), texts with a shape (a regular expression with a limit
+of steps), the Italian tax code, VAT number and postcode, the VAT numbers of the countries of the Union,
+telephone numbers in the international form. The validators of numbers and dates **convert**: the value is
+always in the form a program reads (`1234.50`, `2026-12-25`, `+390612345678`). Every validator is an object (`TValidator`) that gives a stable **fault** (`format`,
 `checkdigit`, `tld`…) and, when the text is right, the value in its canonical form. It says that a value is
 written right, not that it exists: no check opens a connection.
 

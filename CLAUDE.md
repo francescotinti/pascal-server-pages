@@ -92,10 +92,10 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   sopra di lei; il motivo di un file dei registri sbagliato esce nell'inglese della libreria.
 
 - Libreria `validator` (controlli sui valori scritti da una persona: cifre di controllo, codici, IBAN, carte,
-  indirizzi IP, domini, posta, URL; a classi, sul modello di Apache Commons Validator; senza dipendenze;
+  indirizzi IP, domini, posta, URL, numeri, date, codice fiscale, partita IVA, IVA europea, telefono; a classi, sul modello di Apache Commons Validator; senza dipendenze;
   repository `francescotinti/validator`): come le altre, commit in `toolchain.version`, clonata in
   `~/.cache/psp/validator`, in inglese; per lavorarci `VALIDATOR_SRC=~/IdeaProjects/validator`; suo `build.sh`:
-  attesi 42 test. Nel motore oggi la usa `PspIsEmail` (`psputil.pas`); il piano è in `doc/NEXT_SESSION.md`.
+  attesi 71 test. Nel motore oggi la usa `PspIsEmail` (`psputil.pas`); il piano è in `doc/NEXT_SESSION.md`.
   L'elenco dei domini di primo livello è dentro la libreria (`tools/tlds.py` lo rifà): un indirizzo di posta
   con un dominio che non esiste, o riservato alle prove (`.test`, `.example`), è rifiutato: negli script
   `example.com`.

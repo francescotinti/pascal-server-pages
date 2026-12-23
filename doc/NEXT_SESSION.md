@@ -39,10 +39,25 @@ tappa, il suo commit, la CI verde, poi la successiva.
     quadre; URL: `http` e `https`, rifiutati nome e parola d'ordine prima dell'host;
   - non provato: i validatori di rete contro un elenco grande di indirizzi veri; la velocità (ogni
     controllo di un dominio cerca in un testo di 11 KB: non misurato).
-- V4: valori (interi, decimali con `Numerics.Decimal`, percentuali, valuta, date e ore; minimo, massimo,
-  intervallo; separatori dichiarati). I validatori di valori **convertono** oltre a controllare. Espressioni
-  regolari sopra `Text.Regex` di Blaise, col suo tetto di passi abbassato per i dati che arrivano da fuori.
-- V5: Italia ed Europa (codice fiscale, partita IVA, IVA europea, CAP, telefono E.164).
+- V4 **fatta** (2026-12-23): valori (`validator.number`, `.date`, `.regex`): interi, decimali,
+  percentuali, importi, date e ore con un modello, testi con una forma; minimo e massimo; i validatori
+  **convertono** (`1.234,50` → `1234.50`, `5/3/2026` → `2026-03-05`). Da sapere: come si scrivono i
+  numeri lo dice chi chiama (`ItalianNumbers()`, `EasyNumbers()`…), niente viene dalla macchina; i
+  separatori delle migliaia scritti male sono rifiutati (`12.34`); le date non hanno nomi dei mesi, anni
+  di due cifre né fusi; i limiti di un decimale e di una data si danno come testo nella forma del valore.
+  Non c'è un validatore che dia direttamente un `TDecimal` o un `TDate` di Blaise (la libreria dà il
+  testo canonico, che `DecFromStr` legge: provato; per le date `Parse` dà le parti come numeri): il
+  motore farà il passo in V6.
+- V5 **fatta** (2026-12-23): Italia ed Europa (`validator.it`, `.eu`, `.phone`; 71 test in tutto):
+  codice fiscale (anche omocodia e società), partita IVA, CAP, IVA dei paesi dell'Unione, telefono
+  E.164. Verificati contro python-stdnum su 122 000 numeri generati: nessuna differenza dopo due
+  correzioni (`HISTORY.md`). Da sapere: **per dodici paesi e l'Irlanda del Nord dell'IVA si controlla
+  solo la forma** (Bulgaria, Cipro, Cechia, Spagna, Francia, Irlanda, Lituania, Lettonia, Paesi Bassi,
+  Romania, Svezia, Slovacchia): da decidere se scriverne le cifre di controllo; il codice fiscale non sa
+  se il comune esiste (servirebbe l'elenco dei codici catastali) né confronta nome e data con altri
+  campi del modulo; il CAP è solo un intervallo (00010–98168); il telefono non sa quali prefissi
+  esistono, e il prefisso predefinito va bene per l'Italia (lo zero resta) ma non per i paesi dove lo
+  zero iniziale cade.
 - V6: motore, regole e messaggi: `pspvalid.pas`; `TPspForm.Check(campo, validatore)`; ogni rifiuto ha un
   **codice stabile** e il motore ne compone il testo italiano predefinito con l'etichetta del campo
   (sostituibile dal sito); funzioni nelle pagine (`IsUrl`, `IsIban`…: nomi che diventano presi).

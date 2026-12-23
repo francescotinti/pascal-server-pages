@@ -2,6 +2,39 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Validazione: valori, Italia ed Europa (V4 e V5)
+
+- V4, i valori (`validator.number`, `validator.date`, `validator.regex`). Questi validatori **convertono**:
+  comunque sia scritto, il valore esce nella forma che legge un programma (`1.234,50` → `1234.50`,
+  `5/3/2026` → `2026-03-05`, `8:05` → `08:05:00`). Come si scrivono i numeri lo dice chi chiama
+  (`TNumberStyle`: italiano, inglese, semplice, e «facile», virgola o punto senza migliaia, l'idea di
+  `EasyDoubleCustomEditor` di openutils): niente è preso dalla macchina. Un decimale si controlla e si
+  confronta come testo, senza passare da una frazione binaria: `0,10` resta `0.10`, di qualunque
+  lunghezza, e `Numerics.Decimal` di Blaise lo legge (un test somma tre volte `0.10` e trova `0.30`).
+  I separatori delle migliaia, se scritti, devono stare al posto giusto: `12.34` è rifiutato, non letto
+  come 1234. Le date hanno un modello (`d dd M MM yyyy H HH m mm s ss`); una data scritta bene che non
+  esiste (`31/02/2026`) ha un motivo suo, `invalid`, diverso da `format`. Niente nomi dei mesi, anni
+  di due cifre, fusi orari: nulla guarda l'orologio. Motivi nuovi: `min`, `max`, `fraction`, `invalid`.
+- Un errore mio trovato dal primo giro dei test: il costruttore delle date controllava il modello
+  leggendo un testo vuoto, e si fermava al primo campo. Ora il modello ha una scansione sua.
+- V5, Italia ed Europa (`validator.it`, `validator.eu`, `validator.phone`): codice fiscale (forma,
+  giorno di nascita che esiste, lettera di controllo, omocodia; anche le undici cifre di una società),
+  partita IVA (ufficio e cifra di controllo), CAP, partita IVA dei 27 paesi e dell'Irlanda del Nord coi
+  prefissi di VIES, telefono in forma E.164 (con un prefisso predefinito se lo si chiede: `06 1234 5678`
+  → `+390612345678`).
+- **Come sono stati verificati**: prima di scrivere i test, 122 000 numeri generati sono stati dati sia
+  alla libreria sia a python-stdnum (una seconda implementazione, in `~/.cache/psp/stdnum-venv`). Al primo
+  giro i quindici paesi di cui avevo scritto le cifre di controllo coincidevano tutti tranne Malta (pesi
+  scritti male a memoria: 70 numeri giusti rifiutati su 100): corretta leggendo la loro, e lo dicono il
+  README e `FONTI.md`. Il codice fiscale differiva solo sulle date che non esistono (accettavo il 31
+  aprile): ora il giorno deve esistere. Dopo le correzioni, nessuna differenza.
+- Da sapere: per dodici paesi (Bulgaria, Cipro, Cechia, Spagna, Francia, Irlanda, Lituania, Lettonia,
+  Paesi Bassi, Romania, Svezia, Slovacchia) e l'Irlanda del Nord dell'IVA si controlla **solo la forma**:
+  le loro cifre di controllo non le ho scritte (alcune hanno molte varianti), e un numero della forma
+  giusta passa. Il telefono non sa quali prefissi esistono né quanto è lungo un numero di un paese.
+- Verifiche: libreria 71 test (cinque giri); progetto 256 test, `prova.sh`, `confronta.sh`, bottega, col
+  commit fissato e senza `VALIDATOR_SRC`. Il motore non usa ancora nulla di V4 e V5: è la tappa V6.
+
 ## 2026-12-23 — Validazione: codici e rete, e la posta del motore sulla libreria (V2 e V3)
 
 - V2, i codici. `TValidator` è la base: dato il testo com'è stato scritto risponde con un motivo stabile

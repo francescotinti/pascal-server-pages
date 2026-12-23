@@ -388,7 +388,11 @@ connessioni persistenti); con 10 000 sessioni aperte, il tetto, 33 MB. Le altre 
 I controlli su ciò che una persona scrive stanno in una libreria a sé, `validator`
 (https://github.com/francescotinti/validator, sul modello delle `routines` di Apache Commons Validator; il suo
 README dice tutto): cifre di controllo, codici (EAN, ISBN, ISSN, ISIN, IBAN, carte di pagamento), indirizzi IP,
-domini, posta, URL. Ogni validatore è un oggetto (`TValidator`) che dà un **motivo** stabile (`format`,
+domini, posta, URL, numeri (interi, decimali, percentuali, importi, coi separatori dichiarati da chi chiama),
+date e ore (con un modello: `d/M/yyyy`), testi con una forma (espressione regolare con un tetto di passi),
+codice fiscale, partita IVA, CAP, partita IVA dei paesi dell'Unione, telefono in forma internazionale. I
+validatori di numeri e date **convertono**: il valore è sempre nella forma che legge un programma (`1234.50`,
+`2026-12-25`, `+390612345678`). Ogni validatore è un oggetto (`TValidator`) che dà un **motivo** stabile (`format`,
 `checkdigit`, `tld`…) e, quando il testo è giusto, il valore in forma canonica. Dice che un valore è scritto
 bene, non che esiste: nessun controllo apre una connessione.
 
