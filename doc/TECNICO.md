@@ -206,7 +206,7 @@ ASP usa `("x")`, qui `('x')` per i metodi e `['x']` per le proprietà. Guida com
 | `Log` | `Trace(s)`, `Debug(s)`, `Info(s)`, `Warn(s)`, `Error(s)`, `Enabled('livello')`: i registri del server («Registri») |
 | `Request` | `Id`, `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (valori ripetuti, da 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (file caricati, da 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` e `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; vuoto per le altre), `Request['n']` (query string, poi form) |
 | `Response` | `Write(x)`, `Redirect(url)` e `RedirectPermanent(url)` (terminano la pagina), `Finish` (termina inviando l'output: il `Response.End` di ASP, perché `end` è parola riservata), `AddHeader(n, v)`, `Clear`, `Status` (es. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (un file caricato; termina la pagina), `Expires := minuti` (0 = `no-store`). `Flush` è riconosciuto ma dà l'errore «non c'è ancora in questa versione» |
-| `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (solo in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
+| `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (solo in `global.psp`), `SendMail`, `MailEnabled`, `MailHtml`, `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`, `MailAttachUpload`, `PublicUrl` |
 | `Session` | `Session['n']` in lettura e scrittura, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `OnceToken`, `CheckOnce(v)` (token di un invio solo: sedici per sessione, fra i suoi valori coi nomi `psp.once.TOKEN`), `Regenerate`, `Timeout` (minuti, da 1 a 1440) |
 | `Application` | `Application['n']` in lettura e scrittura (anche `Contents`; 1 MB in tutto, persi al riavvio), `Lock`, `Unlock` |
 | `DB` | `Prepare('base', sql)`, `Query` (tipo `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldDate('c')`, `FieldTime('c')`, `FieldDateTime('c')`, `FieldInstant('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (da 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
@@ -963,8 +963,16 @@ dialogo li fa la libreria `mailkit` (https://github.com/francescotinti/mailkit: 
   lettera non parte in chiaro (chi sta in mezzo potrebbe togliere l'offerta).
 - Il TLS è OpenSSL 3 se la macchina lo ha (`libssl.so.3`: TLS 1.2 e 1.3), altrimenti il TLS 1.3 di Blaise,
   che un relay fermo al TLS 1.2 rifiuta. Come per gli appender `Socket` dei registri.
-- Un destinatario, solo testo, corpo in base64 (al più 256 KB), oggetto codificato e senza caratteri di
-  controllo (al più 200 caratteri). Al più 5 messaggi per pagina; nessun limite per visitatore.
+- Un destinatario, testo in base64 (al più 256 KB), oggetto codificato e senza caratteri di controllo (al
+  più 200 caratteri). Al più 5 messaggi per pagina; nessun limite per visitatore.
+- Ciò che una pagina o un controller preparano prima di `SendMail` (`TPspMailDraft`, tenuto nella
+  richiesta e buttato dopo un messaggio): versione HTML (`multipart/alternative`, al più 256 KB), a chi
+  rispondere, copie e copie nascoste (al più 10 in tutto), allegati (`multipart/mixed`; al più 5, 10 MB
+  in tutto prima della codifica; nome al più 100 byte senza barre, virgolette né caratteri di controllo;
+  tipo `tipo/sottotipo` o dall'estensione). Ogni indirizzo passa dallo stesso controllo del destinatario.
+  La copia nascosta è solo nella busta; in una cartella (`dir:`), dove una busta non c'è, è una riga
+  `Bcc:` in testa al file. Il nome non ASCII di un allegato è scritto nella sola forma RFC 2231
+  (`filename*=UTF-8''…`). Un allegato sta tutto in memoria, e codificato occupa un terzo in più.
 - Ogni attesa ha il suo tempo massimo (5 secondi per la connessione e per ogni risposta): un relay che tace
   ferma per quel tempo, a ogni passo, la richiesta che spedisce; le altre proseguono. La ricerca del nome
   dell'host è quella del sistema, senza un tempo nostro. Nessuna coda propria: i ritentativi sono del relay.
@@ -990,8 +998,12 @@ posta scritto com'è (`smtps://info@example.org@smtp.example.org`); `%`, `/`, `?
   lo si scopre alla prima lettera (il server non prova il relay all'avvio): nel registro «utente o parola
   d'ordine rifiutati: risposta 535 (…)».
 - I modi sono `AUTH PLAIN` e, se il relay offre solo quello, `LOGIN`. Niente OAuth (`XOAUTH2`): un
-  fornitore che vuole solo quello (alcuni conti di Google e Microsoft) non si usa; servono una «parola
-  d'ordine per le applicazioni» o un relay di consegna.
+  fornitore che vuole solo quello non si usa. Gmail accetta una «parola d'ordine per le applicazioni».
+  **Microsoft 365 (Exchange Online) sta togliendo utente e parola d'ordine per spedire**: secondo il
+  calendario di Microsoft del gennaio 2026 (spostato più volte: va riletto, `FONTI.md`) dalla fine di
+  dicembre 2026 è spento per impostazione predefinita (l'amministratore può riaccenderlo), la rimozione
+  sarà datata nel 2027, e allora il relay risponderà `550 5.7.30`. Con Microsoft 365 conviene un
+  servizio di consegna (o il suo «High Volume Email»), non la casella.
 - Né l'utente né la parola d'ordine compaiono nei messaggi d'errore, nei registri o in `Scheme()`.
 
 Provato: `confronta.sh` contro `tools/relay_finto.py` in chiaro, col TLS dall'inizio (1.3 e 1.2) e con

@@ -211,7 +211,7 @@ ASP uses `("x")`, here it is `('x')` for methods and `['x']` for properties. Com
 | `Log` | `Trace(s)`, `Debug(s)`, `Info(s)`, `Warn(s)`, `Error(s)`, `Enabled('level')`: the server's logs ("Logs") |
 | `Request` | `Id`, `QueryString('n')`, `Form('n')`, `QueryCount('n')`, `QueryItem('n', i)`, `FormCount('n')`, `FormItem('n', i)` (repeated values, from 1), `FileCount`, `FileField(i)`, `FileName(i)`, `FileType(i)`, `FileSize(i)`, `SafeFileName(i)`, `SaveFile(i, nome)` (uploaded files, from 1), `FileKind(i)`, `FileImageWidth(i)`, `FileImageHeight(i)`, `SaveImage`, `SaveImageCropped`, `Cookies('n')`, `ServerVariables('n')` (`REQUEST_METHOD`, `QUERY_STRING`, `URL` and `PATH_INFO`, `REMOTE_ADDR`, `HTTP_*`; empty for the others), `Request['n']` (query string, then form) |
 | `Response` | `Write(x)`, `Redirect(url)` and `RedirectPermanent(url)` (they end the page), `Finish` (ends it sending the output: ASP's `Response.End`, because `end` is a reserved word), `AddHeader(n, v)`, `Clear`, `Status` (e.g. `'404 Not Found'`), `ContentType`, `Cookies['n'] := v`, `SetCookie(n, v, giorni, httpOnly)`, `SendFile(nome)` (an uploaded file; ends the page), `Expires := minuti` (0 = `no-store`). `Flush` is recognised but gives the error "non c'è ancora in questa versione" ("not in this version yet") |
-| `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (only in `global.psp`), `SendMail`, `MailEnabled`, `PublicUrl` |
+| `Server` | `HTMLEncode(s)`, `URLEncode(s)`, `URLDecode(s)`, `RateLimit`, `RateRetryAfter`, `RateClear`, `RandomToken`, `TokenHash`, `UploadExists(nome)`, `DeleteUpload`, `UploadCount`, `UploadName`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, `ResizeUpload`, `ResizeUploadCropped`, `Route` (only in `global.psp`), `SendMail`, `MailEnabled`, `MailHtml`, `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`, `MailAttachUpload`, `PublicUrl` |
 | `Session` | `Session['n']` for reading and writing, `Abandon`, `SessionID`, `CsrfToken`, `CheckCsrf(v)`, `OnceToken`, `CheckOnce(v)` (single-submission tokens: sixteen per session, among its values with the names `psp.once.TOKEN`), `Regenerate`, `Timeout` (minutes, from 1 to 1440) |
 | `Application` | `Application['n']` for reading and writing (also `Contents`; 1 MB in all, lost on restart), `Lock`, `Unlock` |
 | `DB` | `Prepare('base', sql)`, `Query` (type `TPspQuery`), `Param('n', v)`, `ParamNull('n')`, `Execute`, `EOF`, `Next`, `Field('c')`, `FieldInt('c')`, `FieldFloat('c')`, `FieldDate('c')`, `FieldTime('c')`, `FieldDateTime('c')`, `FieldInstant('c')`, `FieldIsNull('c')`, `FieldCount`, `FieldName(i)` (from 1), `LastId`, `BeginTransaction('base')`, `Commit('base')`, `Rollback('base')` |
@@ -975,8 +975,16 @@ message (pages send from several threads at once), the Italian text of the refus
   the letter does not leave in clear (whoever sits in the middle could take the offer away).
 - The TLS is OpenSSL 3 if the machine has it (`libssl.so.3`: TLS 1.2 and 1.3), otherwise the TLS 1.3 of
   Blaise, which a relay stuck at TLS 1.2 refuses. As for the `Socket` appenders of the logs.
-- One recipient, text only, body in base64 (at most 256 KB), subject encoded and without control characters
-  (at most 200 characters). At most 5 messages per page; no limit per visitor.
+- One recipient, text in base64 (at most 256 KB), subject encoded and without control characters (at most
+  200 characters). At most 5 messages per page; no limit per visitor.
+- What a page or a controller prepare before `SendMail` (`TPspMailDraft`, kept in the request and
+  thrown away after one message): HTML version (`multipart/alternative`, at most 256 KB), whom to reply
+  to, copies and hidden copies (at most 10 in all), attachments (`multipart/mixed`; at most 5, 10 MB in
+  all before encoding; name at most 100 bytes without slashes, quotes or control characters; type
+  `type/subtype` or from the extension). Every address goes through the same check as the recipient.
+  The hidden copy is only in the envelope; in a folder (`dir:`), where there is no envelope, it is a
+  `Bcc:` line at the top of the file. The non-ASCII name of an attachment is written in the RFC 2231
+  form only (`filename*=UTF-8''…`). An attachment is all in memory, and encoded it takes a third more.
 - Every wait has its limit (5 seconds for the connection and for each reply): a relay that stays silent
   holds up for that long, at each step, the request that is sending; the others carry on. Looking up the
   name of the host is the system's, without a limit of ours. No queue of its own: retries are the relay's
@@ -1004,8 +1012,12 @@ as it is (`smtps://info@example.org@smtp.example.org`); `%`, `/`, `?`, `#` and t
   is found out at the first letter (the server does not try the relay at startup): in the log "utente o
   parola d'ordine rifiutati: risposta 535 (…)".
 - The ways are `AUTH PLAIN` and, if the relay offers only that, `LOGIN`. No OAuth (`XOAUTH2`): a
-  provider that wants only that (some Google and Microsoft accounts) cannot be used; an "app password"
-  or a delivery relay is needed.
+  provider that wants only that cannot be used. Gmail accepts an "app password". **Microsoft 365
+  (Exchange Online) is retiring user and password for sending**: by Microsoft's schedule of January 2026
+  (moved several times: to be read again, `FONTI.md`) from the end of December 2026 it is off by default
+  (the administrator can turn it back on), the removal will be dated in 2027, and then the relay will
+  answer `550 5.7.30`. With Microsoft 365 a delivery service (or its "High Volume Email") is the way,
+  not the mailbox.
 - Neither the user nor the password appear in error messages, in the logs or in `Scheme()`.
 
 Tested: `confronta.sh` against `tools/relay_finto.py` in clear, with TLS from the start (1.3 and 1.2) and

@@ -33,7 +33,7 @@ unit pspmail;
 interface
 
 uses
-  SysUtils, StrUtils, Streams, IO.Files, mailkit.core, mailkit.message, mailkit.smtp, psppaths, psppassword, pspformat;
+  SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, mailkit.core, mailkit.message, mailkit.smtp, psppaths, psppassword, pspformat, psputil;
 
 const
   PspMailMaxBody = 262144;
@@ -42,8 +42,38 @@ const
   PspMailMaxPerPage = 5;
   { quanto si aspetta il relay: la connessione, e poi ogni sua risposta }
   PspMailTimeoutMs = 5000;
+  { oltre al destinatario: copie e copie nascoste, insieme }
+  PspMailMaxCopies = 10;
+  PspMailMaxAttachments = 5;
+  { tutti gli allegati di un messaggio, prima della codifica (che li allunga di un terzo) }
+  PspMailMaxAttachedBytes = 10485760;
+  PspMailMaxFileName = 100;
 
 type
+  { Ciò che una pagina o un controller preparano per il prossimo messaggio: una versione HTML, a
+    chi rispondere, copie, allegati. Ogni metodo solleva un'eccezione, col motivo, se ciò che
+    riceve non va: sono errori di chi scrive la pagina, non del visitatore. }
+  TPspMailDraft = class
+  private
+    FReplyTo, FHtml: string;
+    FCc, FBcc, FNames, FTypes, FContents: TList<String>;
+    FAttachedBytes: Int;
+    procedure AddCopy(List: TList<String>; const Address: string);
+  public
+    constructor Create;
+    procedure SetHtml(const Html: string);
+    procedure SetReplyTo(const Address: string);
+    procedure AddCc(const Address: string);
+    procedure AddBcc(const Address: string);
+    { Name è il nome mostrato a chi riceve; ContentType 'tipo/sottotipo' ('' = dall'estensione
+      del nome, e se non la si conosce application/octet-stream). }
+    procedure Attach(const Name, ContentType, Content: string);
+    { Riporta tutto nel messaggio della libreria. }
+    procedure ApplyTo(Message: TMailMessage);
+    { La riga Bcc per chi legge i file di una cartella; '' senza copie nascoste. }
+    function BccLine: string;
+  end;
+
   TPspMailer = class
   private
     FFolder: string;
@@ -54,7 +84,7 @@ type
     FCaFile: string;
     FUser, FPassword: string;
     FTimeoutMs: Int;
-    function NewMessage(const ToAddress, Subject, Body: string): TMailMessage;
+    function NewMessage(const ToAddress, Subject, Body: string; Draft: TPspMailDraft): TMailMessage;
     function SendToFolder(const Message: string; out Problem: string): Boolean;
     function SendToRelay(Message: TMailMessage; out Problem: string): Boolean;
   public
@@ -75,6 +105,10 @@ type
     function Compose(const ToAddress, Subject, Body: string): string;
     { Falso se la consegna non riesce: Problem dice perché (per il registro, non per il visitatore). }
     function Send(const ToAddress, Subject, Body: string; out Problem: string): Boolean;
+    { Lo stesso, con ciò che è stato preparato (Draft può essere nil). In una cartella le copie
+      nascoste sono una riga Bcc in testa al file: lì non c'è una busta che le porti. }
+    function SendWith(const ToAddress, Subject, Body: string; Draft: TPspMailDraft; out Problem: string): Boolean;
+    function ComposeWith(const ToAddress, Subject, Body: string; Draft: TPspMailDraft): string;
     property From: string read FFrom write FFrom;
     property Folder: string read FFolder;
     property Host: string read FHost;
@@ -138,6 +172,148 @@ begin
   else
     Result := 'errore non previsto';
   end;
+end;
+
+{ Il tipo di un allegato dal nome del file: quello dei file statici senza il charset. }
+function TypeFromName(const Name: string): string;
+var
+  Dot, Index, Semicolon: Int;
+begin
+  Result := '';
+  Dot := -1;
+  for Index := 0 to Length(Name) - 1 do
+    if Name[Index] = 46 then
+      Dot := Index;
+  if Dot >= 0 then
+    Result := PspMimeType(LowerCase(Copy(Name, Dot, Length(Name) - Dot)));
+  Semicolon := Pos(';', Result);
+  if Semicolon >= 0 then
+    Result := Copy(Result, 0, Semicolon);
+  if Result = '' then
+    Result := 'application/octet-stream';
+end;
+
+{ 'tipo/sottotipo', con lettere, cifre e pochi segni: finisce in un'intestazione. }
+function ContentTypeOk(const ContentType: string): Boolean;
+var
+  Index, Slashes: Int;
+  Code: Byte;
+begin
+  Slashes := 0;
+  Result := (ContentType <> '') and (Length(ContentType) <= 100);
+  for Index := 0 to Length(ContentType) - 1 do
+  begin
+    Code := ContentType[Index];
+    if Code = 47 then
+      Slashes := Slashes + 1
+    else if not (((Code >= 48) and (Code <= 57)) or ((Code >= 65) and (Code <= 90)) or ((Code >= 97) and (Code <= 122))
+        or (Code = 45) or (Code = 46) or (Code = 43) or (Code = 95)) then
+      Result := False;
+  end;
+  if Slashes <> 1 then
+    Result := False;
+  if Result and ((ContentType[0] = 47) or (ContentType[Length(ContentType) - 1] = 47)) then
+    Result := False;
+end;
+
+constructor TPspMailDraft.Create;
+begin
+  inherited Create();
+  FReplyTo := '';
+  FHtml := '';
+  FCc := TList<String>.Create();
+  FBcc := TList<String>.Create();
+  FNames := TList<String>.Create();
+  FTypes := TList<String>.Create();
+  FContents := TList<String>.Create();
+  FAttachedBytes := 0;
+end;
+
+procedure TPspMailDraft.SetHtml(const Html: string);
+begin
+  if Length(Html) > PspMailMaxBody then
+    raise Exception.Create('HTML oltre ' + IntToStr(PspMailMaxBody div 1024) + ' KB');
+  FHtml := Html;
+end;
+
+procedure TPspMailDraft.SetReplyTo(const Address: string);
+begin
+  if not PspIsEmail(Address) then
+    raise Exception.Create('indirizzo non valido');
+  FReplyTo := Address;
+end;
+
+procedure TPspMailDraft.AddCopy(List: TList<String>; const Address: string);
+begin
+  if not PspIsEmail(Address) then
+    raise Exception.Create('indirizzo non valido');
+  if FCc.Count + FBcc.Count >= PspMailMaxCopies then
+    raise Exception.Create('al più ' + IntToStr(PspMailMaxCopies) + ' copie per messaggio');
+  List.Add(Address);
+end;
+
+procedure TPspMailDraft.AddCc(const Address: string);
+begin
+  AddCopy(FCc, Address);
+end;
+
+procedure TPspMailDraft.AddBcc(const Address: string);
+begin
+  AddCopy(FBcc, Address);
+end;
+
+procedure TPspMailDraft.Attach(const Name, ContentType, Content: string);
+var
+  Index: Int;
+  Wanted: string;
+begin
+  if (Name = '') or (Length(Name) > PspMailMaxFileName) then
+    raise Exception.Create('nome dell''allegato vuoto o più lungo di ' + IntToStr(PspMailMaxFileName) + ' byte');
+  for Index := 0 to Length(Name) - 1 do
+    if (Name[Index] < 32) or (Name[Index] = 127) or (Name[Index] = 47) or (Name[Index] = 92) or (Name[Index] = 34) then
+      raise Exception.Create('il nome dell''allegato non può contenere barre, virgolette o caratteri di controllo');
+  Wanted := ContentType;
+  if Wanted = '' then
+    Wanted := TypeFromName(Name);
+  if not ContentTypeOk(Wanted) then
+    raise Exception.Create('tipo dell''allegato non valido (atteso tipo/sottotipo, come application/pdf)');
+  if FNames.Count >= PspMailMaxAttachments then
+    raise Exception.Create('al più ' + IntToStr(PspMailMaxAttachments) + ' allegati per messaggio');
+  if FAttachedBytes + Length(Content) > PspMailMaxAttachedBytes then
+    raise Exception.Create('allegati oltre ' + IntToStr(PspMailMaxAttachedBytes div 1048576) + ' MB in tutto');
+  FAttachedBytes := FAttachedBytes + Length(Content);
+  FNames.Add(Name);
+  FTypes.Add(Wanted);
+  FContents.Add(Content);
+end;
+
+procedure TPspMailDraft.ApplyTo(Message: TMailMessage);
+var
+  Index: Int;
+begin
+  Message.ReplyTo := FReplyTo;
+  Message.Html := FHtml;
+  for Index := 0 to FCc.Count - 1 do
+    Message.AddCc(FCc[Index]);
+  for Index := 0 to FBcc.Count - 1 do
+    Message.AddBcc(FBcc[Index]);
+  for Index := 0 to FNames.Count - 1 do
+    Message.Attach(FNames[Index], FTypes[Index], FContents[Index]);
+end;
+
+function TPspMailDraft.BccLine: string;
+var
+  Index: Int;
+begin
+  Result := '';
+  for Index := 0 to FBcc.Count - 1 do
+  begin
+    if Index > 0 then
+      Result := Result + ', ';
+    Result := Result + '<' + FBcc[Index] + '>';
+  end;
+  if Result <> '' then
+    Result := 'Bcc: ' + Result + #13#10;
 end;
 
 constructor TPspMailer.Create;
@@ -309,21 +485,33 @@ begin
   FPassword := '';
 end;
 
-function TPspMailer.NewMessage(const ToAddress, Subject, Body: string): TMailMessage;
+function TPspMailer.NewMessage(const ToAddress, Subject, Body: string; Draft: TPspMailDraft): TMailMessage;
 begin
   Result := TMailMessage.Create();
   Result.From := FFrom;
   Result.AddTo(ToAddress);
   Result.Subject := Subject;
   Result.Text := Body;
+  if Draft <> nil then
+    Draft.ApplyTo(Result);
 end;
 
 function TPspMailer.Compose(const ToAddress, Subject, Body: string): string;
 begin
-  Result := NewMessage(ToAddress, Subject, Body).Compose();
+  Result := NewMessage(ToAddress, Subject, Body, nil).Compose();
+end;
+
+function TPspMailer.ComposeWith(const ToAddress, Subject, Body: string; Draft: TPspMailDraft): string;
+begin
+  Result := NewMessage(ToAddress, Subject, Body, Draft).Compose();
 end;
 
 function TPspMailer.Send(const ToAddress, Subject, Body: string; out Problem: string): Boolean;
+begin
+  Result := SendWith(ToAddress, Subject, Body, nil, Problem);
+end;
+
+function TPspMailer.SendWith(const ToAddress, Subject, Body: string; Draft: TPspMailDraft; out Problem: string): Boolean;
 var
   Message: TMailMessage;
 begin
@@ -335,9 +523,11 @@ begin
     Exit;
   end;
   try
-    Message := NewMessage(ToAddress, Subject, Body);
+    Message := NewMessage(ToAddress, Subject, Body, Draft);
     if FHost <> '' then
       Result := SendToRelay(Message, Problem)
+    else if Draft <> nil then
+      Result := SendToFolder(Draft.BccLine() + Message.Compose(), Problem)
     else
       Result := SendToFolder(Message.Compose(), Problem);
   except

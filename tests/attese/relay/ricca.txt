@@ -1,0 +1,13 @@
+pagina: inviata
+X-Envelope-From: sito@example.com
+X-Envelope-To: ada@example.com,copia@example.com,archivio@example.com
+From: sito@example.com
+To: ada@example.com
+Cc: copia@example.com
+Reply-To: assistenza@example.com
+Subject: Il listino
+multipart/mixed
+multipart/alternative
+  text/plain 16 byte: Ecco il listino.
+  text/html 30 byte: <p>Ecco il <b>listino</b>.</p>
+  application/pdf «listino.pdf» 18 byte: 255044462d312e342066696e746f0a00

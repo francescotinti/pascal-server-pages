@@ -825,11 +825,34 @@ begin
   AssertTrue(Problem, Problem <> '');
 end;
 
-{ Server.SendMail consegna in una cartella un file per messaggio; gli usi sbagliati sono errori. }
-procedure TEngineTests.MailToAFolder;
+{ Il messaggio della cartella che contiene Marker; '' se non c'è. }
+function MailWith(const Folder, Marker: string): string;
 var
   Names: TList<TDirEntry>;
-  Message, Problem: string;
+  Index: Int;
+  Content: string;
+begin
+  Result := '';
+  Names := ListDirectory(Folder);
+  for Index := 0 to Names.Count - 1 do
+    if EndsStr('.eml', Names[Index].Name) then
+    begin
+      Content := PspReadFile(Folder + '/' + Names[Index].Name);
+      if Pos(Marker, Content) >= 0 then
+        Result := Content;
+    end;
+end;
+
+{ Server.SendMail consegna in una cartella un file per messaggio; gli usi sbagliati sono errori. }
+procedure TEngineTests.MailToAFolder;
+const
+  RichRefusals: array[0..5] of string = ('Server.MailCc: indirizzo non valido', 'Server.MailReplyTo: indirizzo non valido',
+    'Server.MailAttach: il nome dell''allegato non può contenere barre', 'Server.MailAttach: tipo dell''allegato non valido',
+    'Server.MailAttachUpload: ', 'Server.MailAttach: nome dell''allegato vuoto');
+var
+  Names: TList<TDirEntry>;
+  Message, Problem, Rich: string;
+  Index: Int;
 begin
   Put(FRoot + '/posta.psp', '<% if Server.MailEnabled then Write(''si'') else Write(''no''); %>'
     + '<% if Request.QueryString(''a'') <> '''' then if Server.SendMail(Request.QueryString(''a''), ''Conferma: è così'', ''Grazie.'' + #10 + ''Totale: 166,70 €'') then Write('' spedito''); %>');
@@ -860,12 +883,59 @@ begin
   Problem := '';
   try Render('posta.psp', 'a', 'ada@example.com' + #13#10 + 'Bcc: altri@example.com'); except on E: Exception do Problem := E.Message; end;
   AssertTrue(Problem, Pos('indirizzo del destinatario non valido', Problem) >= 0);
+  { ciò che si prepara prima di SendMail: HTML, a chi rispondere, copie, allegati; vale per un messaggio solo }
+  Put(FRoot + '/ricca.psp', '<% Server.MailHtml(''<p>Grazie, <b>Ada</b>.</p>''); Server.MailReplyTo(''assistenza@example.com''); '
+    + 'Server.MailCc(''copia@example.com''); Server.MailBcc(''archivio@example.com''); '
+    + 'Server.MailAttach(''ordine è.csv'', '''', ''codice;pezzi'' + #13#10 + ''BT1;2''); '
+    + 'Server.MailAttach(''dati.bin'', ''application/x-prova'', ''abc''); '
+    + 'if Server.SendMail(''ada@example.com'', ''Ricca'', ''Grazie, Ada.'') then Write(''uno ''); '
+    + 'if Server.SendMail(''ada@example.com'', ''Semplice'', ''Solo testo'') then Write(''due''); %>');
+  AssertEquals('uno due', Render('ricca.psp', '', ''));
+  Rich := MailWith(FOutside, 'Subject: Ricca');
+  AssertTrue(Rich, Pos('Bcc: <archivio@example.com>' + #13#10 + 'Date: ', Rich) = 0);
+  AssertTrue(Rich, Pos(#13#10 + 'Cc: <copia@example.com>' + #13#10, Rich) > 0);
+  AssertTrue(Rich, Pos(#13#10 + 'Reply-To: <assistenza@example.com>' + #13#10, Rich) > 0);
+  AssertTrue(Rich, Pos('Content-Type: multipart/mixed; boundary="', Rich) > 0);
+  AssertTrue(Rich, Pos('Content-Type: multipart/alternative; boundary="', Rich) > 0);
+  AssertTrue(Rich, Pos('Content-Type: text/html; charset=utf-8', Rich) > 0);
+  AssertTrue(Rich, Pos('Content-Type: text/csv', Rich) > 0);
+  AssertTrue(Rich, Pos('Content-Type: application/x-prova', Rich) > 0);
+  AssertTrue(Rich, Pos('filename="dati.bin"', Rich) > 0);
+  AssertTrue(Rich, Pos('YWJj', Rich) > 0);
+  { il secondo messaggio della stessa pagina è di nuovo di solo testo, senza copie }
+  Rich := MailWith(FOutside, 'Subject: Semplice');
+  AssertEquals(-1, Pos('multipart', Rich));
+  AssertEquals(-1, Pos('Cc:', Rich));
+  AssertEquals(-1, Pos('Reply-To:', Rich));
+  { gli usi sbagliati sono errori della pagina, col nome del metodo }
+  Put(FRoot + '/sbagli.psp', '<%! var Quale: string; %><% Quale := Request.QueryString(''n''); '
+    + 'if Quale = ''1'' then Server.MailCc(''non un indirizzo''); '
+    + 'if Quale = ''2'' then Server.MailReplyTo(''ada@example.com'' + #13#10 + ''Bcc: altri@example.com''); '
+    + 'if Quale = ''3'' then Server.MailAttach(''../../etc/passwd'', '''', ''x''); '
+    + 'if Quale = ''4'' then Server.MailAttach(''nota.txt'', ''text/plain'' + #13#10 + ''X-Altro: 1'', ''x''); '
+    + 'if Quale = ''5'' then Server.MailAttachUpload(''manca.pdf''); '
+    + 'if Quale = ''6'' then Server.MailAttach('''', '''', ''x''); %>');
+  for Index := 1 to 6 do
+  begin
+    Problem := '';
+    try Render('sbagli.psp', 'n', IntToStr(Index)); except on E: Exception do Problem := E.Message; end;
+    AssertTrue(IntToStr(Index) + ': ' + Problem, Pos(RichRefusals[Index - 1], Problem) >= 0);
+  end;
+  Put(FRoot + '/troppe-copie.psp', '<%! var Giro: Integer; %><% for Giro := 1 to 11 do Server.MailBcc(''copia'' + IntToStr(Giro) + ''@example.com''); %>');
+  Problem := '';
+  try Render('troppe-copie.psp', '', ''); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('Server.MailBcc: al più 10 copie per messaggio', Problem) >= 0);
+  Put(FRoot + '/troppi-allegati.psp', '<%! var Giro: Integer; %><% for Giro := 1 to 6 do Server.MailAttach(''nota'' + IntToStr(Giro) + ''.txt'', '''', ''x''); %>');
+  Problem := '';
+  try Render('troppi-allegati.psp', '', ''); except on E: Exception do Problem := E.Message; end;
+  AssertTrue(Problem, Pos('Server.MailAttach: al più 5 allegati per messaggio', Problem) >= 0);
   Put(FRoot + '/troppi.psp', '<%! var Giro: Integer; %><% for Giro := 1 to 6 do Server.SendMail(''ada@example.com'', ''Oggetto'', ''Testo''); %>');
   Problem := ErrorOf('troppi.psp');
   AssertTrue(Problem, Pos('al più 5 messaggi per pagina', Problem) >= 0);
   Put(FRoot + '/a-capo.psp', '<% Server.SendMail(''ada@example.com'', ''Oggetto'' + #13#10 + ''Bcc: altri@example.com'', ''Testo''); %>');
   AssertTrue(ErrorOf('a-capo.psp'), Pos('non può contenere a capo', ErrorOf('a-capo.psp')) >= 0);
-  AssertEquals(6, ListDirectory(FOutside).Count);
+  { uno di prima, i due di ricca.psp, i cinque di troppi.psp }
+  AssertEquals(8, ListDirectory(FOutside).Count);
 end;
 
 { --mail=smtp://host[:porta]: gli indirizzi accettati e rifiutati, e un relay che non c'è: la

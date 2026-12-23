@@ -539,6 +539,21 @@ begin
         Write('spedita')
       else
         Write('non spedita');
+    'postaricca':
+      begin
+        { ciò che si prepara vale per il SendMail dopo }
+        MailHtml('<p>Testo <b>della</b> prova</p>');
+        MailReplyTo('assistenza@example.org');
+        MailCc('copia@example.org');
+        MailBcc('archivio@example.org');
+        MailAttach('righe.csv', '', 'a;b');
+        MailAttachUpload('salvato.txt');
+        if SendMail('cliente@example.org', 'Ricca dal controller', 'Testo della prova') then
+          Write('spedita')
+        else
+          Write('non spedita');
+      end;
+    'postasbagliata': MailCc('non un indirizzo');
     'gettone': Write(RandomToken() + '|' + TokenHash('abc'));
     'pubblico': Write('[' + PublicUrl() + ']');
     'file':

@@ -352,6 +352,7 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 | `Server.HTMLEncode(s)` | rende innocui `<`, `>`, `&`, `"`, `'` |
 | `Server.URLEncode(s)`, `Server.URLDecode(s)` | per comporre e leggere URL |
 | `Server.SendMail(a, oggetto, testo)` | manda un messaggio di posta, vedi «Mandare posta» |
+| `Server.MailHtml(html)`, `MailReplyTo(a)`, `MailCc(a)`, `MailBcc(a)`, `MailAttach(nome, tipo, contenuto)`, `MailAttachUpload(nome)` | preparano il prossimo `SendMail`: versione HTML, a chi rispondere, copie, allegati |
 | `Server.MailEnabled` | vero se il server ha la posta configurata |
 | `Server.PublicUrl` | come si chiama il sito da fuori (`https://negozio.example`, senza barra finale), o `''` se chi avvia il server non l'ha detto (`--public-url`): per i collegamenti assoluti nella posta, la sitemap, `rel="canonical"`. Non usare `Host` della richiesta: lo scrive il visitatore |
 | `Server.RandomToken` | un segreto casuale di 64 cifre esadecimali, ogni volta diverso: per un collegamento che vale una volta (recupero della parola, conferma di un indirizzo) |
@@ -735,7 +736,7 @@ Attenzione:
 %>
 ```
 
-`Server.SendMail(destinatario, oggetto, testo)` manda un messaggio di solo testo (UTF-8) a un indirizzo,
+`Server.SendMail(destinatario, oggetto, testo)` manda un messaggio di testo (UTF-8) a un indirizzo,
 dal mittente scelto da chi avvia il server (`--mail-from`). Restituisce falso se la consegna non riesce: la
 pagina prosegue e decide che fare. Sono invece errori della pagina: posta non configurata (per questo c'è
 `Server.MailEnabled`), destinatario che non è un indirizzo solo e ben formato, oggetto vuoto, con un a capo
@@ -744,6 +745,43 @@ visitatore si può passare così com'è: se contiene altro oltre a un indirizzo 
 
 Un modulo pubblico che manda posta a un indirizzo scelto dal visitatore può essere usato per infastidire
 altri: va protetto con il token dei moduli e, se serve, con un limite per visitatore tenuto in sessione.
+
+### HTML, copie e allegati
+
+Ciò che un messaggio ha in più del testo si **prepara prima** di `SendMail`, e vale per quel messaggio
+soltanto (riuscito o no): il `SendMail` dopo riparte da un messaggio di solo testo.
+
+```
+<%
+  Server.MailHtml('<p>Grazie, il tuo ordine è il n. <b>' + Server.HTMLEncode(Codice) + '</b>.</p>');
+  Server.MailReplyTo('assistenza@example.org');
+  Server.MailBcc('archivio@example.org');
+  Server.MailAttach('ordine-' + Codice + '.csv', 'text/csv', Righe);
+  Server.MailAttachUpload('condizioni.pdf');
+  Server.SendMail(Email, 'Ordine ricevuto', 'Grazie, il tuo ordine è il n. ' + Codice);
+%>
+```
+
+| Metodo | Che cosa prepara |
+|---|---|
+| `Server.MailHtml(html)` | la versione HTML, accanto al testo di `SendMail`: chi legge vede l'una o l'altra, secondo il suo programma. Il testo va scritto lo stesso, e bene: c'è chi legge solo quello |
+| `Server.MailReplyTo(indirizzo)` | a chi va la risposta di chi riceve, se non al mittente del sito |
+| `Server.MailCc(indirizzo)`, `Server.MailBcc(indirizzo)` | una copia, e una copia nascosta (gli altri non la vedono); una chiamata per indirizzo, al più 10 in tutto |
+| `Server.MailAttach(nome, tipo, contenuto)` | un allegato fatto dalla pagina: il nome che vedrà chi riceve, il tipo (`'text/csv'`, `'application/pdf'`; `''` = dall'estensione del nome), il contenuto |
+| `Server.MailAttachUpload(nome)` | un file della cartella dei caricati (`--uploads`), col suo nome |
+
+Al più 5 allegati e 10 MB in tutto per messaggio; l'HTML al più 256 KB, come il testo. Un indirizzo che
+non è un indirizzo, un nome d'allegato con una barra o un a capo, un file che non c'è sono errori della
+pagina, come per `SendMail`. Da ricordare:
+
+- **nell'HTML i valori vanno passati da `Server.HTMLEncode`**, come in una pagina: ciò che ha scritto il
+  visitatore (un nome, una nota) finirebbe altrimenti come HTML nella posta di chi riceve;
+- le immagini dentro l'HTML non si allegano «in linea»: si mettono con un indirizzo assoluto
+  (`Server.PublicUrl`), e molti programmi di posta le mostrano solo se chi legge lo chiede;
+- un indirizzo scelto dal visitatore **non va messo in copia** senza i limiti di cui sopra: ogni copia
+  è una lettera in più che parte a nome del sito;
+- un relay può rifiutare un messaggio troppo grande per lui: la pagina riceve falso e il motivo è nei
+  registri.
 
 Dove va la posta lo decide chi avvia il server, non la pagina: una cartella, il relay della macchina, o
 un fornitore di posta raggiunto col TLS e con utente e parola d'ordine (`--mail`, `--mail-ca`,

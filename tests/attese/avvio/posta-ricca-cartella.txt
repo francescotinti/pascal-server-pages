@@ -1,0 +1,25 @@
+Bcc: archivio@example.com
+From: sito@example.com
+To: ada@example.com
+Cc: copia@example.com
+Reply-To: assistenza@example.com
+Subject: Ricca: è così
+multipart/mixed
+multipart/alternative
+  text/plain 22 byte: Grazie, Ada: è così.
+  text/html 36 byte: <p>Grazie, <b>Ada</b>: è così.</p>
+  text/csv «ordine n° 1.csv» 21 byte: codice;pezzi⏎EM1;2⏎
+  application/x-prova «dati.bin» 6 byte: 616263010203
+
+From: sito@example.com
+To: ada@example.com
+Subject: Dopo la ricca
+  text/plain 10 byte: Solo testo
+
+From: sito@example.com
+To: ada@example.com
+Subject: Due versioni
+multipart/alternative
+  text/plain 26 byte: Solo la versione di testo.
+  text/html 46 byte: <p>Solo la versione HTML accanto al testo.</p>
+

@@ -429,6 +429,8 @@ type
     { Quante volte la pagina ha preso Application.Lock senza rilasciarlo. }
     AppLocks: Int;
     MailsSent: Int;
+    { Ciò che la pagina ha preparato per il prossimo SendMail (HTML, copie, allegati): nil finché non serve. }
+    MailDraft: TPspMailDraft;
     { I nomi dei file della cartella dei caricati, letti una volta per pagina: nil finché non servono. }
     UploadNames: TList<String>;
     { I messaggi «flash»: quelli arrivati dalla richiesta di prima (nil finché non si leggono) e
@@ -458,6 +460,7 @@ type
     function OnceToken: string;
     function CheckOnce(const Offered: string): Boolean;
     function SendMail(const Who, Recipient, Subject, Body: string): Boolean;
+    procedure MailPrepare(const Who, What, First, Second, Third: string);
     procedure RenewSession;
     function ServerVariable(const Name: string): string;
     function NeedDb: TPspDbSession;
@@ -549,7 +552,8 @@ const
     + 'setcookie sendfile flush expires ';
   ServerMembers = ' htmlencode urlencode urldecode ratelimit rateretryafter rateclear randomtoken tokenhash '
     + 'uploadexists deleteupload uploadcount uploadname uploadkind uploadimagewidth uploadimageheight '
-    + 'resizeupload resizeuploadcropped route sendmail mailenabled publicurl ';
+    + 'resizeupload resizeuploadcropped route sendmail mailenabled publicurl '
+    + 'mailhtml mailreplyto mailcc mailbcc mailattach mailattachupload ';
   FreeFunctions = ' randomtoken passwordhash passwordcheck formatdatetime formatfloat '
     + 'utf8length utf8copy flash setflash randomnumber formatnumber formatmoney urlslug onlychars isdigits isvalid valuefault valuemessage cleanvalue isurl isiban '
     + 'isemail qrcode ';
@@ -986,6 +990,20 @@ begin
   end;
 end;
 
+{ Il nome di un metodo della posta come lo scrive chi fa la pagina, per i messaggi d'errore. }
+function MailMethodName(const Member: string): string;
+begin
+  case Member of
+    'mailhtml': Result := 'Server.MailHtml';
+    'mailreplyto': Result := 'Server.MailReplyTo';
+    'mailcc': Result := 'Server.MailCc';
+    'mailbcc': Result := 'Server.MailBcc';
+    'mailattachupload': Result := 'Server.MailAttachUpload';
+  else
+    Result := 'Server.MailAttach';
+  end;
+end;
+
 function TServerObject.HasMember(const Member: string): Boolean;
 begin
   Result := IsOneOf(Member, ServerMembers);
@@ -1064,6 +1082,22 @@ begin
         Subject := TextArg(Args, 1, 'Server.SendMail');
         Body := TextArg(Args, 2, 'Server.SendMail');
         Result := PspBoolean(Run.SendMail('Server.SendMail', Recipient, Subject, Body));
+      end;
+    'mailhtml', 'mailreplyto', 'mailcc', 'mailbcc', 'mailattachupload':
+      begin
+        { preparano il prossimo Server.SendMail della pagina: una versione HTML, a chi rispondere,
+          una copia, una copia nascosta, un file della cartella dei caricati come allegato }
+        NeedCount(Args, 1, MailMethodName(Member));
+        Run.MailPrepare(MailMethodName(Member), Member, TextArg(Args, 0, MailMethodName(Member)), '', '');
+        Result := PspBoolean(True);
+      end;
+    'mailattach':
+      begin
+        { un allegato fatto dalla pagina: nome, tipo ('' = dall'estensione), contenuto }
+        NeedCount(Args, 3, 'Server.MailAttach');
+        Run.MailPrepare('Server.MailAttach', Member, TextArg(Args, 0, 'Server.MailAttach'), TextArg(Args, 1, 'Server.MailAttach'),
+          TextArg(Args, 2, 'Server.MailAttach'));
+        Result := PspBoolean(True);
       end;
     'resizeupload', 'resizeuploadcropped':
       begin
@@ -1425,6 +1459,7 @@ function TPageRun.SendMail(const Who, Recipient, Subject, Body: string): Boolean
 var
   Problem: string;
   Position: Int;
+  Draft: TPspMailDraft;
 begin
   if not Engine.Mailer.Configured() then
     raise Exception.Create(Who + ': posta non configurata (opzioni --mail e --mail-from del server)');
@@ -1441,9 +1476,52 @@ begin
     raise Exception.Create(Who + ': al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per pagina');
   MailsSent := MailsSent + 1;
   Problem := '';
-  Result := Engine.Mailer.Send(Recipient, Subject, Body, Problem);
+  Draft := MailDraft;
+  { ciò che è stato preparato vale per un messaggio solo, riuscito o no }
+  MailDraft := nil;
+  Result := Engine.Mailer.SendWith(Recipient, Subject, Body, Draft, Problem);
   if Problem <> '' then
     GetLogger(PspLogMail).Warn(Problem);
+end;
+
+{ Prepara il prossimo messaggio. What: mailhtml, mailreplyto, mailcc, mailbcc, mailattach (nome,
+  tipo, contenuto), mailattachupload (un file della cartella dei caricati). }
+procedure TPageRun.MailPrepare(const Who, What, First, Second, Third: string);
+var
+  Refusal, Path: string;
+begin
+  if not Engine.Mailer.Configured() then
+    raise Exception.Create(Who + ': posta non configurata (opzioni --mail e --mail-from del server)');
+  if MailDraft = nil then
+    MailDraft := TPspMailDraft.Create();
+  Refusal := '';
+  try
+    case What of
+      'mailhtml': MailDraft.SetHtml(First);
+      'mailreplyto': MailDraft.SetReplyTo(First);
+      'mailcc': MailDraft.AddCc(First);
+      'mailbcc': MailDraft.AddBcc(First);
+      'mailattach': MailDraft.Attach(First, Second, Third);
+      'mailattachupload':
+        begin
+          Path := ExistingUpload(Self, First, Who);
+          if Path = '' then
+            Refusal := 'il file ' + First + ' non c''è fra i caricati'
+          else
+            MailDraft.Attach(First, '', PspReadFile(Path));
+        end;
+    end;
+  except
+    on E: Exception do
+      Refusal := E.Message;
+  end;
+  if Refusal <> '' then
+  begin
+    { ExistingUpload mette già il nome di chi chiama }
+    if Pos(Who + ': ', Refusal) = 0 then
+      raise Exception.Create(Refusal);
+    raise Exception.Create(Who + ': ' + Refusal);
+  end;
 end;
 
 { ---------- oggetti del sito (pspbean) ---------- }
@@ -1485,6 +1563,7 @@ type
     function QueryStringAnyCase(const Name: string): string; override;
     function FormAnyCase(const Name: string): string; override;
     function SendMail(const Recipient, Subject, Body: string): Boolean; override;
+    procedure MailPrepare(const Who, What, First, Second, Third: string); override;
     function MailEnabled: Boolean; override;
     function PublicUrl: string; override;
     function RequestId: string; override;
@@ -1739,6 +1818,11 @@ end;
 function TEngineBeanContext.SendMail(const Recipient, Subject, Body: string): Boolean;
 begin
   Result := NeedRun().SendMail('Controller.SendMail', Recipient, Subject, Body);
+end;
+
+procedure TEngineBeanContext.MailPrepare(const Who, What, First, Second, Third: string);
+begin
+  NeedRun().MailPrepare(Who, What, First, Second, Third);
 end;
 
 function TEngineBeanContext.MailEnabled: Boolean;
@@ -2789,6 +2873,7 @@ begin
   Run.Response := Response;
   Run.AppLocks := 0;
   Run.MailsSent := 0;
+  Run.MailDraft := nil;
   Run.LogName := '';
   Run.PageLogger := nil;
   Run.LogCount := 0;

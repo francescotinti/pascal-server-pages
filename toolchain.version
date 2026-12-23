@@ -35,4 +35,4 @@ VALIDATOR_COMMIT=e19e9b05535a5dac7a0a78d15f5f1529bef4c421
 # una libreria a sé senza dipendenze. Per lavorare su una copia locale dei sorgenti:
 # MAILKIT_SRC=/percorso/di/mailkit.
 MAILKIT_REPO=https://github.com/francescotinti/mailkit.git
-MAILKIT_COMMIT=6e1f5a0b3fc89c159c4f907b3bb50f5becf2edbf
+MAILKIT_COMMIT=c680fa1aa1784236ede7293cdf49664cc523c2a4

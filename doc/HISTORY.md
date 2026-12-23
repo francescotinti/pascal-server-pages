@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Posta, tappa E4: HTML, copie e allegati nelle pagine
+
+- **Sei metodi che preparano il prossimo `SendMail`**: `Server.MailHtml`, `MailReplyTo`, `MailCc`,
+  `MailBcc`, `MailAttach(nome, tipo, contenuto)`, `MailAttachUpload(nome)`; gli stessi nei controller
+  (`MailHtml`…). Scelta: «preparare e poi spedire» invece di un oggetto `Mail` nuovo nelle pagine,
+  perché `SendMail` resta com'è (nessuna pagina cambia) e non si prende un altro nome (`Log` ha già
+  insegnato che un nome preso rompe le pagine che lo usavano). Il prezzo: uno stato nascosto nella
+  richiesta. Per questo ciò che è preparato vale per **un messaggio solo**, riuscito o no.
+- I limiti sono nel motore, non nella libreria: 10 copie, 5 allegati, 10 MB in tutto, HTML 256 KB.
+  Ogni indirizzo passa da `PspIsEmail`, come il destinatario: un a capo in un indirizzo, in un nome
+  d'allegato o in un tipo è un errore della pagina prima di arrivare a un'intestazione.
+- **La copia nascosta in una cartella** (`dir:`): lì non c'è una busta, quindi è una riga `Bcc:` in testa
+  al file. Verso un relay è solo nella busta (`confronta.sh` controlla che nella lettera non ci sia).
+- **Un difetto della libreria trovato leggendo le lettere con Python**: per un nome d'allegato non
+  ASCII scrivevo le due forme (`filename="ordine n_ 1.csv"` di ripiego e `filename*=UTF-8''…`), e
+  il modulo `email` mostrava quella di ripiego. Ora solo la forma RFC 2231, come scrivono i programmi
+  di posta (`mailkit` `dc4365b`).
+- Nota del side agent accolta: i documenti dicevano che con Microsoft 365 basta una «parola d'ordine
+  per le applicazioni». Non è più così: Exchange Online sta togliendo utente e parola d'ordine per
+  spedire (da fine dicembre 2026 spento per impostazione predefinita). Corretti `TECNICO.md`, la
+  traduzione e il README della libreria; la fonte è in `FONTI.md`.
+- `tools/leggi_lettera.py`: il riassunto di una lettera (busta, intestazioni, parti) senza ciò che
+  cambia a ogni invio; le attese nuove sono fatte con lui (`avvio/posta-ricca-cartella.txt`,
+  `relay/ricca.txt`). Pagina di prova: `tests/pagine-avvio/posta-ricca.psp`.
+
 ## 2026-12-23 — Posta, tappa E3: un server vero e la bottega
 
 - **Contro aiosmtpd 1.4.6** (`~/.cache/psp/smtp/server_tls.py`: TLS dall'inizio oppure STARTTLS

@@ -1397,7 +1397,9 @@ end;
 
 procedure TControllerTests.ToolsOfTheController;
 var
-  Answer: string;
+  Answer, Letter: string;
+  Letters: TList<TDirEntry>;
+  LetterIndex: Int;
 begin
   AssertEquals('no|no', Get('/ctl/dev', ''));
   FEngine.DevMode := True;
@@ -1431,6 +1433,21 @@ begin
   FUpload.Data := '%PDF-1.4 abc';
   AssertEquals('1|allegato|relazione__1_.PDF|application/pdf|12|application/pdf|si|no|si', Get('/ctl/file', ''));
   AssertEquals('%PDF-1.4 abc', PspReadFile(FBase + '/caricati/salvato.txt'));
+  { posta con HTML, copie e allegati dal controller (uno è il file appena salvato fra i caricati) }
+  AssertEquals('spedita', Get('/ctl/postaricca', ''));
+  Letter := '';
+  Letters := ListDirectory(FBase + '/posta');
+  for LetterIndex := 0 to Letters.Count - 1 do
+    if Pos('Subject: Ricca dal controller', PspReadFile(FBase + '/posta/' + Letters[LetterIndex].Name)) >= 0 then
+      Letter := PspReadFile(FBase + '/posta/' + Letters[LetterIndex].Name);
+  AssertTrue(Letter, StartsStr('Bcc: <archivio@example.org>' + #13#10, Letter));
+  AssertTrue(Letter, Pos(#13#10 + 'Cc: <copia@example.org>' + #13#10, Letter) > 0);
+  AssertTrue(Letter, Pos(#13#10 + 'Reply-To: <assistenza@example.org>' + #13#10, Letter) > 0);
+  AssertTrue(Letter, Pos('Content-Type: text/html; charset=utf-8', Letter) > 0);
+  AssertTrue(Letter, Pos('filename="righe.csv"', Letter) > 0);
+  AssertTrue(Letter, Pos('filename="salvato.txt"', Letter) > 0);
+  AssertTrue(Letter, Pos('JVBERi0xLjQgYWJj', Letter) > 0);
+  AssertTrue(ErrorOf('/ctl/postasbagliata', ''), Pos('Controller.MailCc: indirizzo non valido', ErrorOf('/ctl/postasbagliata', '')) >= 0);
   AssertEquals('', Get('/ctl/manda', ''));
   AssertEquals(FEngine.UploadDir + '/salvato.txt', FResponse.SendFilePath);
   AssertEquals('text/plain; charset=utf-8', FResponse.ContentType);

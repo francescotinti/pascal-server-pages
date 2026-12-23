@@ -1,0 +1,48 @@
+<%!
+procedure Sbaglio(const Nome: string; Quale: Integer);
+var
+  Giro: Integer;
+begin
+  try
+    if Quale = 1 then Server.MailCc('non un indirizzo');
+    if Quale = 2 then Server.MailReplyTo('ada@example.com'#13#10'Bcc: altri@example.com');
+    if Quale = 3 then Server.MailAttach('../../etc/passwd', '', 'x');
+    if Quale = 4 then Server.MailAttach('nota.txt', 'text/plain'#13#10'X-Altro: 1', 'x');
+    if Quale = 5 then Server.MailAttach('', '', 'x');
+    if Quale = 6 then for Giro := 1 to 11 do Server.MailBcc('copia' + IntToStr(Giro) + '@example.com');
+    if Quale = 7 then for Giro := 1 to 6 do Server.MailAttach('nota' + IntToStr(Giro) + '.txt', '', 'x');
+    if Quale = 8 then Server.MailAttachUpload('manca.pdf');
+    Write(Nome + ': accettato'#10);
+  except
+    Write(Nome + ': ERRORE'#10);
+  end;
+end;
+procedure Spedisci(const Nome, Oggetto, Testo: string);
+begin
+  if Server.SendMail('ada@example.com', Oggetto, Testo) then
+    Write(Nome + ': spedito'#10)
+  else
+    Write(Nome + ': non consegnato'#10);
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  { ciò che si prepara vale per il prossimo messaggio, e solo per quello }
+  Server.MailHtml('<p>Grazie, <b>Ada</b>: è così.</p>');
+  Server.MailReplyTo('assistenza@example.com');
+  Server.MailCc('copia@example.com');
+  Server.MailBcc('archivio@example.com');
+  Server.MailAttach('ordine n° 1.csv', '', 'codice;pezzi'#13#10'EM1;2'#13#10);
+  Server.MailAttach('dati.bin', 'application/x-prova', 'abc'#1#2#3);
+  Spedisci('con HTML, copie e allegati', 'Ricca: è così', 'Grazie, Ada: è così.');
+  Spedisci('il messaggio dopo, di solo testo', 'Dopo la ricca', 'Solo testo');
+  Server.MailHtml('<p>Solo la versione HTML accanto al testo.</p>');
+  Spedisci('testo e HTML', 'Due versioni', 'Solo la versione di testo.');
+  Sbaglio('copia a un indirizzo che non lo è', 1);
+  Sbaglio('a chi rispondere con un a capo', 2);
+  Sbaglio('allegato con un percorso nel nome', 3);
+  Sbaglio('tipo dell''allegato con un a capo', 4);
+  Sbaglio('allegato senza nome', 5);
+  Sbaglio('undici copie', 6);
+  Sbaglio('sei allegati', 7);
+  Sbaglio('allegato da una cartella dei caricati che non c''è', 8);
+%>

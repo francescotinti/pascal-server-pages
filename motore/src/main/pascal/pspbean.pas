@@ -58,6 +58,7 @@ type
     function HasView: Boolean; virtual; abstract;
     function DevMode: Boolean; virtual; abstract;
     function SendMail(const Recipient, Subject, Body: string): Boolean; virtual; abstract;
+    procedure MailPrepare(const Who, What, First, Second, Third: string); virtual; abstract;
     function MailEnabled: Boolean; virtual; abstract;
     function PublicUrl: string; virtual; abstract;
     { L'identificativo della richiesta in corso (X-Request-Id); '' se non c'è. Ha un corpo, non
@@ -249,6 +250,16 @@ type
     function SecretMatches(const Given, Expected: string): Boolean;
     procedure Unauthorized(const Detail: string);
     function SendMail(const Recipient, Subject, Body: string): Boolean;
+    { Preparano il prossimo SendMail (valgono per un messaggio solo): una versione HTML accanto al
+      testo, a chi rispondere, una copia, una copia nascosta, un allegato fatto qui (ContentType ''
+      = dall'estensione del nome) o preso dalla cartella dei file caricati. Un indirizzo, un nome o
+      una misura che non vanno sono errori di chi scrive il controller. }
+    procedure MailHtml(const Html: string);
+    procedure MailReplyTo(const Address: string);
+    procedure MailCc(const Address: string);
+    procedure MailBcc(const Address: string);
+    procedure MailAttach(const Name, ContentType, Content: string);
+    procedure MailAttachUpload(const Name: string);
     function MailEnabled: Boolean;
     function PublicUrl: string;
     function RandomToken: string;
@@ -1144,6 +1155,36 @@ end;
 function TPspController.SendMail(const Recipient, Subject, Body: string): Boolean;
 begin
   Result := NeedContext().SendMail(Recipient, Subject, Body);
+end;
+
+procedure TPspController.MailHtml(const Html: string);
+begin
+  NeedContext().MailPrepare('Controller.MailHtml', 'mailhtml', Html, '', '');
+end;
+
+procedure TPspController.MailReplyTo(const Address: string);
+begin
+  NeedContext().MailPrepare('Controller.MailReplyTo', 'mailreplyto', Address, '', '');
+end;
+
+procedure TPspController.MailCc(const Address: string);
+begin
+  NeedContext().MailPrepare('Controller.MailCc', 'mailcc', Address, '', '');
+end;
+
+procedure TPspController.MailBcc(const Address: string);
+begin
+  NeedContext().MailPrepare('Controller.MailBcc', 'mailbcc', Address, '', '');
+end;
+
+procedure TPspController.MailAttach(const Name, ContentType, Content: string);
+begin
+  NeedContext().MailPrepare('Controller.MailAttach', 'mailattach', Name, ContentType, Content);
+end;
+
+procedure TPspController.MailAttachUpload(const Name: string);
+begin
+  NeedContext().MailPrepare('Controller.MailAttachUpload', 'mailattachupload', Name, '', '');
 end;
 
 function TPspController.MailEnabled: Boolean;

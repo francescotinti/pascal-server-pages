@@ -352,6 +352,7 @@ The value of a cookie cannot contain spaces, commas or semicolons: for free text
 | `Server.HTMLEncode(s)` | makes `<`, `>`, `&`, `"`, `'` harmless |
 | `Server.URLEncode(s)`, `Server.URLDecode(s)` | for composing and reading URLs |
 | `Server.SendMail(a, oggetto, testo)` | sends a mail message, see "Sending mail" |
+| `Server.MailHtml(html)`, `MailReplyTo(a)`, `MailCc(a)`, `MailBcc(a)`, `MailAttach(nome, tipo, contenuto)`, `MailAttachUpload(nome)` | prepare the next `SendMail`: HTML version, whom to reply to, copies, attachments |
 | `Server.MailEnabled` | true if the server has mail configured |
 | `Server.PublicUrl` | what the site is called from outside (`https://negozio.example`, without a trailing slash), or `''` if whoever starts the server has not said so (`--public-url`): for absolute links in mail, the sitemap, `rel="canonical"`. Do not use the `Host` of the request: the visitor writes it |
 | `Server.RandomToken` | a random secret of 64 hexadecimal digits, different every time: for a link that is valid once (password recovery, confirmation of an address) |
@@ -737,7 +738,7 @@ Beware:
 %>
 ```
 
-`Server.SendMail(destinatario, oggetto, testo)` sends a plain-text message (UTF-8) to one address,
+`Server.SendMail(destinatario, oggetto, testo)` sends a text message (UTF-8) to one address,
 from the sender chosen by whoever starts the server (`--mail-from`). It returns false if delivery fails: the
 page carries on and decides what to do. These, instead, are page errors: mail not configured (that is what
 `Server.MailEnabled` is for), a recipient that is not a single, well-formed address, a subject that is empty, has a line break
@@ -746,6 +747,42 @@ visitor can be passed as it is: if it contains anything besides an address it is
 
 A public form that sends mail to an address chosen by the visitor can be used to pester
 others: it must be protected with the form token and, if needed, with a per-visitor limit kept in the session.
+
+### HTML, copies and attachments
+
+What a message has beyond its text is **prepared before** `SendMail`, and holds for that message only
+(delivered or not): the next `SendMail` starts again from a plain-text message.
+
+```
+<%
+  Server.MailHtml('<p>Grazie, il tuo ordine è il n. <b>' + Server.HTMLEncode(Codice) + '</b>.</p>');
+  Server.MailReplyTo('assistenza@example.org');
+  Server.MailBcc('archivio@example.org');
+  Server.MailAttach('ordine-' + Codice + '.csv', 'text/csv', Righe);
+  Server.MailAttachUpload('condizioni.pdf');
+  Server.SendMail(Email, 'Ordine ricevuto', 'Grazie, il tuo ordine è il n. ' + Codice);
+%>
+```
+
+| Method | What it prepares |
+|---|---|
+| `Server.MailHtml(html)` | the HTML version, beside the text of `SendMail`: the reader sees one or the other, depending on their program. The text must be written all the same, and well: some read only that |
+| `Server.MailReplyTo(indirizzo)` | where the reader's reply goes, if not to the sender of the site |
+| `Server.MailCc(indirizzo)`, `Server.MailBcc(indirizzo)` | a copy, and a hidden copy (the others do not see it); one call per address, at most 10 in all |
+| `Server.MailAttach(nome, tipo, contenuto)` | an attachment made by the page: the name the reader will see, the type (`'text/csv'`, `'application/pdf'`; `''` = from the extension of the name), the content |
+| `Server.MailAttachUpload(nome)` | a file of the uploads folder (`--uploads`), under its name |
+
+At most 5 attachments and 10 MB in all per message; the HTML at most 256 KB, like the text. An address
+that is not an address, an attachment name with a slash or a line break, a file that is not there are
+errors of the page, as for `SendMail`. To remember:
+
+- **in the HTML, values go through `Server.HTMLEncode`**, as in a page: what the visitor wrote (a name,
+  a note) would otherwise end up as HTML in the reader's mail;
+- images inside the HTML are not attached "inline": they are put with an absolute address
+  (`Server.PublicUrl`), and many mail programs show them only if the reader asks;
+- an address chosen by the visitor **must not be put in copy** without the limits above: every copy is
+  one more letter leaving in the name of the site;
+- a relay can refuse a message too large for it: the page receives false and the reason is in the logs.
 
 Where the mail goes is decided by whoever starts the server, not by the page: a folder, the relay of the
 machine, or a mail provider reached over TLS with user and password (`--mail`, `--mail-ca`,

@@ -344,6 +344,20 @@ if [ "$(grep -c . "$LAVORO/posta.txt")" = 6 ] && attesa avvio/posta-cartella.txt
 else
   echo "FAIL posta: messaggi diversi (o non cinque)"; diverso avvio/posta-cartella.txt 8; ERRORI=$((ERRORI + 1))
 fi
+# posta con HTML, copie e allegati: ciò che la pagina prepara prima di SendMail (nella cartella le copie
+# nascoste sono una riga Bcc in testa al file)
+confronta posta-ricca.psp
+for oggetto in 'Ricca: ' 'Dopo la ricca' 'Due versioni'; do
+  for messaggio in "$LAVORO/posta"/*.eml; do
+    python3 "$HERE/tools/leggi_lettera.py" "$messaggio" > "$LAVORO/lettera-letta.txt"
+    grep -q "^Subject: $oggetto" "$LAVORO/lettera-letta.txt" && cat "$LAVORO/lettera-letta.txt" && echo
+  done
+done > "$LAVORO/posta-ricca.txt"
+if [ "$(grep -c '^Subject: ' "$LAVORO/posta-ricca.txt")" = 3 ] && attesa avvio/posta-ricca-cartella.txt "$LAVORO/posta-ricca.txt"; then
+  echo "ok   posta: HTML, a chi rispondere, copie e allegati nel messaggio; il messaggio dopo ne è senza"
+else
+  echo "FAIL posta: il messaggio con HTML, copie e allegati è diverso"; diverso avvio/posta-ricca-cartella.txt 12; ERRORI=$((ERRORI + 1))
+fi
 
 # Un sito che non si avvia bene non parte.
 # non_parte DESCRIZIONE RADICE [opzioni...]
@@ -864,14 +878,23 @@ mkdir -p "$LAVORO/relay/www"
 cat > "$LAVORO/relay/www/posta.psp" <<'PAGINA'
 <% if Server.SendMail(Request.QueryString('a'), 'Città: prova n. 1 — è arrivata?', 'Buongiorno,' + #13#10 + '.questa riga comincia con un punto' + #13#10 + '.' + #13#10 + 'Totale: 166,70 €') then Write('inviata') else Write('non inviata'); %>
 PAGINA
+# una lettera con copie e un allegato preso dalla cartella dei caricati: la busta porta anche la copia nascosta
+mkdir -p "$LAVORO/relay/caricati"
+printf '%%PDF-1.4 finto\n\000\001\002' > "$LAVORO/relay/caricati/listino.pdf"
+cat > "$LAVORO/relay/www/ricca.psp" <<'PAGINA'
+<% Server.MailCc('copia@example.com'); Server.MailBcc('archivio@example.com'); Server.MailReplyTo('assistenza@example.com');
+   Server.MailHtml('<p>Ecco il <b>listino</b>.</p>'); Server.MailAttachUpload('listino.pdf');
+   if Server.SendMail('ada@example.com', 'Il listino', 'Ecco il listino.') then Write('inviata') else Write('non inviata'); %>
+PAGINA
 python3 "$HERE/tools/relay_finto.py" "$PORTA_RELAY" "$LAVORO/relay/lettere" & RELAY=$!
 for tentativo in $(seq 40); do (exec 3<>"/dev/tcp/127.0.0.1/$PORTA_RELAY") 2>/dev/null && break; sleep 0.1; done
-"$PSPD" --root="$LAVORO/relay/www" --port="$PORTA" --quiet --mail="smtp://127.0.0.1:$PORTA_RELAY" --mail-from=sito@example.com > "$LAVORO/relay/uscita.txt" 2>&1 & SERVER=$!
+"$PSPD" --root="$LAVORO/relay/www" --port="$PORTA" --quiet --mail="smtp://127.0.0.1:$PORTA_RELAY" --mail-from=sito@example.com --uploads="$LAVORO/relay/caricati" > "$LAVORO/relay/uscita.txt" 2>&1 & SERVER=$!
 for tentativo in $(seq 40); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/manca" && break; sleep 0.2; done
 for destinatario in ada@example.com rifiutato@example.com pieno@example.com muto@example.com; do
   inizio=$(date +%s); risposta="$(curl -s "http://127.0.0.1:$PORTA/posta.psp?a=$destinatario")"; fine=$(date +%s)
   echo "$destinatario: $risposta$([ $((fine - inizio)) -gt 9 ] && echo ' TROPPO LENTA')"
 done > "$LAVORO/relay/esiti.txt"
+RICCA="$(curl -s "http://127.0.0.1:$PORTA/ricca.psp")"
 ferma
 # ciò che il server dice a chi guarda il registro, senza il nome del programma
 grep -o 'posta, .*' "$LAVORO/relay/uscita.txt" >> "$LAVORO/relay/esiti.txt"
@@ -883,12 +906,19 @@ ferma
 kill $RELAY 2>/dev/null; wait $RELAY 2>/dev/null
 LETTERA="$LAVORO/relay/lettere/001.eml"
 [ -f "$LETTERA" ] && sed -E 's/^(Date|Message-ID): .*/\1: …/' "$LETTERA" | sed "s/:$PORTA_RELAY/:RELAY/g" > "$LETTERA.senza-data"
-if [ "$(ls "$LAVORO"/relay/lettere/*.eml 2>/dev/null | wc -l)" = 1 ] && attesa relay/lettera.txt "$LETTERA.senza-data" \
+if [ "$(ls "$LAVORO"/relay/lettere/*.eml 2>/dev/null | wc -l)" = 2 ] && attesa relay/lettera.txt "$LETTERA.senza-data" \
     && grep -q '^X-Envelope-From: sito@example.com' "$LETTERA" && grep -q '^X-Envelope-To: ada@example.com' "$LETTERA" \
     && [ "$(python3 -c 'import email,sys; print(email.message_from_binary_file(open(sys.argv[1],"rb")).get_payload(decode=True).decode().splitlines()[1])' "$LETTERA")" = ".questa riga comincia con un punto" ]; then
   echo "ok   posta via relay: la lettera di sempre (busta, intestazioni, corpo)"
 else
   echo "FAIL posta via relay: lettera diversa o mancante"; diverso relay/lettera.txt 6; ERRORI=$((ERRORI + 1))
+fi
+{ echo "pagina: $RICCA"; python3 "$HERE/tools/leggi_lettera.py" "$LAVORO/relay/lettere/002.eml" 2>&1; } > "$LAVORO/relay/ricca.txt"
+if attesa relay/ricca.txt "$LAVORO/relay/ricca.txt" && grep -q '^X-Envelope-To: ada@example.com,copia@example.com,archivio@example.com$' "$LAVORO/relay/ricca.txt" \
+    && ! grep -q -i '^Bcc:' "$LAVORO/relay/lettere/002.eml" && grep -q 'application/pdf «listino.pdf» 18 byte' "$LAVORO/relay/ricca.txt"; then
+  echo "ok   posta via relay: copie nella busta (la nascosta solo lì), a chi rispondere, HTML e un allegato dai file caricati"
+else
+  echo "FAIL posta via relay: la lettera con copie e allegato è diversa"; diverso relay/ricca.txt 12; cat "$LAVORO/relay/ricca.txt" | cut -c1-200; ERRORI=$((ERRORI + 1))
 fi
 sed "s/:$PORTA_RELAY/:RELAY/g" "$LAVORO/relay/esiti.txt" > "$LAVORO/relay/esiti-puliti.txt"
 if attesa relay/esiti.txt "$LAVORO/relay/esiti-puliti.txt" && [ "$(grep -c ': non inviata$' "$LAVORO/relay/esiti.txt")" = 4 ] \

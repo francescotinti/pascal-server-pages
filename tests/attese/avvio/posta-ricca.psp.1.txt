@@ -1,0 +1,14 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+con HTML, copie e allegati: spedito
+il messaggio dopo, di solo testo: spedito
+testo e HTML: spedito
+copia a un indirizzo che non lo è: ERRORE
+a chi rispondere con un a capo: ERRORE
+allegato con un percorso nel nome: ERRORE
+tipo dell'allegato con un a capo: ERRORE
+allegato senza nome: ERRORE
+undici copie: ERRORE
+sei allegati: ERRORE
+allegato da una cartella dei caricati che non c'è: ERRORE
+

@@ -503,6 +503,7 @@ oggetti (i *model*) e sceglie la pagina che li mostra (la *view*).
 | `Json(Testo)` | risposta `application/json`; il testo da `PspJsonOf(Oggetto)` o da un `TPspJsonObject` (`Text()`), unità `pspjson` |
 | `OnError(E)` | chiamata se `Get`/`Post` sollevano un'eccezione: se restituisce `True` la risposta è quella che ha preparato; scritta nella classe base vale per tutto il sito |
 | `SendMail(A, Oggetto, Testo)`, `MailEnabled` | come `Server.SendMail` nelle pagine (stessi limiti) |
+| `MailHtml(Html)`, `MailReplyTo(A)`, `MailCc(A)`, `MailBcc(A)`, `MailAttach(Nome, Tipo, Contenuto)`, `MailAttachUpload(Nome)` | preparano il prossimo `SendMail` del controller, come i metodi `Server.Mail…` nelle pagine (`MANUALE.md`, «HTML, copie e allegati») |
 | `PublicUrl` | l'indirizzo pubblico del sito (`--public-url`), senza barra finale; `''` se non dato |
 | `RandomToken`, `TokenHash(Token)` | un segreto casuale per un collegamento monouso, e l'impronta con cui conservarlo nella base |
 | `SaveImageCropped(N, Nome, Larghezza, Altezza)`, `ResizeUpload(Origine, Nome, Larghezza, Altezza)`, `ResizeUploadCropped(...)`, `UploadKind(Nome)`, `UploadImageWidth(Nome)`, `UploadImageHeight(Nome)` | ritaglio alla proporzione chiesta; le stesse riduzioni da un file già salvato; tipo e misure di un file già salvato |

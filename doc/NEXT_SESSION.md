@@ -186,8 +186,12 @@ tappa, il suo commit, la CI verde, poi la successiva.
     - una coppia sbagliata **non ferma l'avvio**: si scopre alla prima lettera, nel registro («utente o
       parola d'ordine rifiutati: risposta 535»). Da decidere: provare il relay all'avvio (l'avvio
       dipenderebbe dalla rete), oppure un comando a parte che spedisce una lettera di prova;
-    - niente OAuth (`XOAUTH2`), come da piano: coi conti di Google e Microsoft serve una «parola
-      d'ordine per le applicazioni» o un relay di consegna;
+    - niente OAuth (`XOAUTH2`), come da piano: con Gmail serve una «parola d'ordine per le
+      applicazioni». **Microsoft 365 sta togliendo utente e parola d'ordine per spedire** (nota del
+      side agent accolta il 2026-12-23, verificata con una ricerca: spento per impostazione
+      predefinita da fine dicembre 2026, rimozione da datare nel 2027; date spostate più volte, la
+      pagina di Microsoft non è stata letta direttamente). **Se il relay dell'utente è Microsoft 365
+      va deciso ora**: OAuth nella libreria (una tappa nuova) oppure un servizio di consegna;
     - l'utente può essere un indirizzo di posta scritto com'è (`smtps://info@example.org@smtp.example.org`:
       l'host comincia dopo l'ultima `@`); `%XX` serve solo per `%`, `/`, `?`, `#` e lo spazio;
     - la parola d'ordine sta in memoria in chiaro per tutta la vita del programma.
@@ -200,7 +204,24 @@ tappa, il suo commit, la CI verde, poi la successiva.
     (è dell'utente): per spedire davvero dalla bottega del browser vanno aggiunti lì `--mail=smtps://…`
     e `--mail-password-file` (o `PSP_MAIL_PASSWORD`) col conto di un fornitore. Non provato: un relay
     su Internet (Gmail, un fornitore italiano, un servizio di consegna): serve un conto dell'utente.
-  - E4: HTML, allegati, `Reply-To`, copie (nella libreria ci sono già: vanno esposti alle pagine).
+  - E4 **fatta** (2026-12-23): `Server.MailHtml`, `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`,
+    `MailAttachUpload` nelle pagine e gli stessi nei controller (`doc/MANUALE.md`, «HTML, copie e
+    allegati»). **Il piano della posta è finito.** Da sapere:
+    - si **prepara prima** e poi si chiama `SendMail`; ciò che è preparato vale per un messaggio solo
+      (scelta mia, per non toccare `SendMail` e non prendere un nome nuovo nelle pagine: l'alternativa
+      era un oggetto `Mail`). Se l'utente preferisce l'oggetto, è un cambio di superficie;
+    - limiti scelti da me: 10 copie, 5 allegati, 10 MB in tutto, HTML 256 KB; il destinatario resta uno;
+    - **nomi presi fra i metodi di `Server`** (non fra i nomi liberi delle pagine): nessuna pagina
+      esistente cambia;
+    - in una cartella (`dir:`) la copia nascosta è una riga `Bcc:` in testa al file;
+    - non c'è il nome del mittente («Bottega <ordini@…>»): `--mail-from` è solo un indirizzo. La
+      libreria lo sa fare (`FromName`): da decidere se serve (`--mail-from-name`?);
+    - le immagini «in linea» nell'HTML (`cid:`) non ci sono; la bottega **non usa ancora** l'HTML
+      nella conferma dell'ordine (resta di solo testo): da fare se l'utente lo vuole.
+    Non provato: un messaggio con allegati letto in un programma di posta vero (letto col modulo
+    `email` di Python); allegati vicini ai 10 MB sotto carico (stanno in memoria, codificati un terzo
+    in più); i metodi dei controller dal vivo in un sito (provati nei test del motore e, dalle pagine,
+    dal vivo).
 - Dopo la posta, nell'ordine deciso il 2026-12-23: il cliente di prova, anticipato,
   per riscrivere in Pascal le prove dal vivo; poi il resto dell'elenco.
 
@@ -663,6 +684,6 @@ Il resto, da confermare con l'utente, in ordine:
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), le funzioni `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`, i metodi del modulo nelle viste (`Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`, `ErrorBox`, `Caption`, `Clean`, `ErrorCode`, `ErrorField`, `ErrorLine`), l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `MailHtml`, `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`, `MailAttachUpload`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), le funzioni `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`, i metodi del modulo nelle viste (`Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`, `ErrorBox`, `Caption`, `Clean`, `ErrorCode`, `ErrorField`, `ErrorLine`), l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `QrCode`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (`class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`, `interface` con `class(Base, IUno)`), le date coi tipi di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`, con campi e metodi: `Data.Year`, `Data.ToString()`; le funzioni `MakeDate`, `ParseDate`, `LocalNow`, `InstantNow`, `DateAddDays` e le altre di `DateUtils`; le nostre `IsDate`, `IsTime`, `IsDateTime`, `IsValidDate`, `IsValidTime`, `IsValidDateTime`; `FormatDateTime(formato, valore)`; `DB.FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant`; tolte `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate(formato, testo)`), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.
