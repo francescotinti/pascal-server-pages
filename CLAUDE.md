@@ -64,7 +64,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
-- `plugins/` i plugin di PasBuild (`pasbuild-generate`: gli oggetti dei siti), `pasbuild-plugins.properties` che cosa fanno qui ·
+- `plugins/` i plugin di PasBuild (`pasbuild-generate`: gli oggetti dei siti; `pasbuild-livetest`: le prove dal vivo; `pasbuild-snapshot`: le risposte registrate), `pasbuild-plugins.properties` che cosa fanno qui ·
   `www/` esempi per `pspd` · `deploy/` servizio e nginx · `segnalazione/` la issue 280 di `graemeg/blaise`.
 - Libreria `basedb` (driver SQLite, PostgreSQL, MySQL): commit fissato in `toolchain.version`, clonata in
   `~/.cache/psp/basedb`; per lavorarci `BASEDB_SRC=~/IdeaProjects/basedb` davanti ai comandi di build; tutta in

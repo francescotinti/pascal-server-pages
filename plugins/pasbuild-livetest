@@ -1,0 +1,45 @@
+#!/bin/sh
+# pasbuild-livetest: a PasBuild plugin that runs the live tests, the ones that start the compiled
+# programs and talk to them (the unit tests are "pasbuild test").
+#
+#   pasbuild livetest              the tests of the project, then those of every module that has some
+#   pasbuild livetest -m MODULE    the tests of that module only
+#
+# It does not compile: it tests what "pasbuild compile" left in target/. What to run is in
+# pasbuild-plugins.properties, next to project.xml:
+#
+#   livetest = COMMAND             the tests of the whole project, optional
+#   livetest.MODULE = COMMAND      the tests of one module
+#
+# A command runs with sh from the project folder, with the environment of the caller (ports,
+# addresses of test servers); it fails by ending with a status other than 0.
+# Needs PasBuild 1.12 (PASBUILD_MODULE). No dependency on this project.
+set -eu
+NAME=livetest
+case "${1:-}" in --pasbuild-phase) echo none; exit 0;; esac
+# The settings: "key = value" lines of pasbuild-plugins.properties, next to project.xml.
+DIR=${PASBUILD_PROJECT_DIR:-${1:-$PWD}}
+CONF="$DIR/pasbuild-plugins.properties"
+PASBUILD=${PASBUILD_EXECUTABLE:-pasbuild}
+[ -f "$CONF" ] || { echo "[$NAME] no pasbuild-plugins.properties in $DIR" >&2; exit 1; }
+# value KEY: what the file says for that key ('' when it does not)
+value() { key=$(printf '%s' "$1" | sed 's/\./\\./g'); sed -n "s/^[[:space:]]*$key[[:space:]]*=[[:space:]]*//p" "$CONF" | head -n 1; }
+# names PREFIX: the NAME of every "PREFIX.NAME = ..." line, in the order of the file
+names() { sed -n "s/^[[:space:]]*$1\.\([A-Za-z0-9_-]*\)[[:space:]]*=.*/\1/p" "$CONF"; }
+cd "$DIR"
+
+failed=""
+run_step() { # run_step TITLE COMMAND
+  echo "[livetest] $1"
+  sh -c "$2" || failed="$failed $1"
+}
+if [ -n "${PASBUILD_MODULE:-}" ]; then
+  command=$(value "livetest.$PASBUILD_MODULE")
+  [ -n "$command" ] || { echo "[livetest] no live tests for $PASBUILD_MODULE (livetest.$PASBUILD_MODULE)" >&2; exit 1; }
+  run_step "$PASBUILD_MODULE" "$command"
+else
+  command=$(value livetest)
+  [ -z "$command" ] || run_step project "$command"
+  for module in $(names livetest); do run_step "$module" "$(value "livetest.$module")"; done
+fi
+[ -z "$failed" ] || { echo "[livetest] failed:$failed" >&2; exit 1; }

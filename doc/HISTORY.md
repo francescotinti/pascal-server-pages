@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Plugin di PasBuild, tappa P2: `pasbuild livetest`, `pasbuild snapshot`
+
+- `plugins/pasbuild-livetest`: le prove dal vivo. Senza `-m` esegue quelle del progetto (`prova.sh`)
+  e poi quelle di ogni modulo che ne ha (la bottega): 388 verifiche in tutto, cioè le due prove che
+  prima di un commit si lanciavano a mano. Con `-m bottega` solo la sua. Se una fallisce le altre
+  si fanno lo stesso, e alla fine dice quali.
+- `plugins/pasbuild-snapshot`: le risposte registrate (`confronta.sh`). Con `-p record` le riscrive.
+  Un plugin non riceve argomenti suoi, ma riceve i profili: «record» è un profilo che `project.xml`
+  non dichiara. Provato registrando in una cartella a parte: uguale a `tests/attese`.
+- Nessuno dei due compila: provano ciò che la build ha lasciato in `target/`. Un plugin può chiedere
+  a PasBuild di compilare prima (`after:compile`), ma così si salta il generatore e ogni giro costa
+  mezzo minuto in più anche quando non è cambiato nulla.
+- Come per `generate`, i plugin non sanno nulla di questo progetto: i comandi sono in
+  `pasbuild-plugins.properties` (`livetest = …`, `livetest.bottega = …`, `snapshot = …`,
+  `snapshot.record = …`). Gli script di prova restano quelli.
+
 ## 2026-12-23 — Plugin di PasBuild, tappa P1: `pasbuild generate`, PasBuild 1.12.0
 
 - Il passo che genera gli oggetti dei siti esce da `build.sh` e diventa un plugin di PasBuild:

@@ -149,9 +149,13 @@ tappa, il suo commit, la CI verde, poi la successiva.
     plugin non riceve `--compiler`: serve `PASBUILD_COMPILER` nell'ambiente (`build.sh` lo imposta);
     PasBuild 1.12 rifiuta un'opzione che non conosce (prima la ignorava, con tutte quelle dopo); ha
     anche le build in parallelo (`-T`), **non provate** qui.
-  - P2: `pasbuild livetest` (le prove dal vivo: `prova.sh`, con `-m bottega` quella del sito) e
-    `pasbuild snapshot` (`confronta.sh`; per registrare resta `REGISTRA=1` nell'ambiente, perché un
-    plugin non riceve argomenti).
+  - P2 **fatta** (2026-12-23): `pasbuild livetest` (`prova.sh` e poi la prova della bottega; `-m
+    bottega` solo lei) e `pasbuild snapshot` (`confronta.sh`; `-p record` registra le attese, come
+    `REGISTRA=1`). Da sapere: **non compilano** (provano ciò che c'è in `target/`: prima `./build.sh`),
+    perché far compilare a PasBuild prima del plugin salterebbe il generatore e costa mezzo minuto a
+    giro; «record» è un profilo perché un plugin non riceve argomenti suoi (PasBuild non si lamenta di
+    un profilo che `project.xml` non dichiara, se non compila); gli script `prova.sh` e `confronta.sh`
+    restano, e sono ciò che i plugin chiamano: riscriverli in Pascal è il lavoro del cliente di prova.
   - P3: `build.sh` ridotto, CI e documenti sui comandi nuovi.
 - Dopo i plugin, nell'ordine deciso il 2026-12-23:
   la posta con TLS e autenticazione (piano proposto, **non ancora approvato**); il cliente di prova, anticipato,

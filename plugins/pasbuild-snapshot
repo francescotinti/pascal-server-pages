@@ -1,0 +1,36 @@
+#!/bin/sh
+# pasbuild-snapshot: a PasBuild plugin that compares what the compiled programs answer with the
+# answers recorded in the repository, or records them again.
+#
+#   pasbuild snapshot              compare
+#   pasbuild snapshot -p record    record: then read the differences (git diff) before committing
+#
+# "record" is given as a profile because a plugin receives no arguments of its own; it need not be
+# declared in project.xml. It does not compile: it tests what "pasbuild compile" left in target/.
+# What to run is in pasbuild-plugins.properties, next to project.xml:
+#
+#   snapshot = COMMAND             compares; fails by ending with a status other than 0
+#   snapshot.record = COMMAND      records
+#
+# A command runs with sh from the project folder, with the environment of the caller.
+# No dependency on this project.
+set -eu
+NAME=snapshot
+case "${1:-}" in --pasbuild-phase) echo none; exit 0;; esac
+# The settings: "key = value" lines of pasbuild-plugins.properties, next to project.xml.
+DIR=${PASBUILD_PROJECT_DIR:-${1:-$PWD}}
+CONF="$DIR/pasbuild-plugins.properties"
+PASBUILD=${PASBUILD_EXECUTABLE:-pasbuild}
+[ -f "$CONF" ] || { echo "[$NAME] no pasbuild-plugins.properties in $DIR" >&2; exit 1; }
+# value KEY: what the file says for that key ('' when it does not)
+value() { key=$(printf '%s' "$1" | sed 's/\./\\./g'); sed -n "s/^[[:space:]]*$key[[:space:]]*=[[:space:]]*//p" "$CONF" | head -n 1; }
+# names PREFIX: the NAME of every "PREFIX.NAME = ..." line, in the order of the file
+names() { sed -n "s/^[[:space:]]*$1\.\([A-Za-z0-9_-]*\)[[:space:]]*=.*/\1/p" "$CONF"; }
+cd "$DIR"
+
+key=snapshot
+case ",${PASBUILD_PROFILES:-}," in *,record,*) key=snapshot.record;; esac
+command=$(value "$key")
+[ -n "$command" ] || { echo "[snapshot] pasbuild-plugins.properties has no \"$key\" line" >&2; exit 1; }
+[ $key = snapshot ] || echo "[snapshot] recording"
+exec sh -c "$command"
