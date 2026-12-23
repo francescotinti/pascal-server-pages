@@ -140,9 +140,20 @@ tappa, il suo commit, la CI verde, poi la successiva.
   virgola, le date nei moduli non ci sono).
 - Fuori dal piano: il motore a regole XML di Apache (`validator-rules.xml`); controlli che chiedono la rete
   (esistenza del dominio di posta, VIES); l'editor di openutils che carica un oggetto dal suo identificativo.
-- Dopo `validator`, nell'ordine deciso il 2026-12-23: i plugin di PasBuild (`pasbuild prova`,
-  `pasbuild confronta`, `pasbuild genera`: l'utente ha chiesto di avviare le prove da PasBuild invece che
-  dagli script, dove si può; PasBuild 1.11 ha i plugin, `plugins/pasbuild-NOME`, non ancora provati qui);
+- **Plugin di PasBuild**, piano approvato dall'utente il 2026-12-23 (nomi in inglese e plugin
+  riusabili in un altro progetto: lo ha chiesto lui): eseguibili `plugins/pasbuild-NOME`, ciò che
+  fanno qui è in `pasbuild-plugins.properties`.
+  - P1 **fatta** (2026-12-23): `pasbuild generate` (gli oggetti dei siti; `-m SITO` per uno solo), che
+    `build.sh` chiama al posto del suo blocco di prima; **PasBuild 1.12.0** fissata («usa la versione
+    più recente»: la 1.11.1 non dava ai plugin né il modulo né il proprio percorso). Da sapere: un
+    plugin non riceve `--compiler`: serve `PASBUILD_COMPILER` nell'ambiente (`build.sh` lo imposta);
+    PasBuild 1.12 rifiuta un'opzione che non conosce (prima la ignorava, con tutte quelle dopo); ha
+    anche le build in parallelo (`-T`), **non provate** qui.
+  - P2: `pasbuild livetest` (le prove dal vivo: `prova.sh`, con `-m bottega` quella del sito) e
+    `pasbuild snapshot` (`confronta.sh`; per registrare resta `REGISTRA=1` nell'ambiente, perché un
+    plugin non riceve argomenti).
+  - P3: `build.sh` ridotto, CI e documenti sui comandi nuovi.
+- Dopo i plugin, nell'ordine deciso il 2026-12-23:
   la posta con TLS e autenticazione (piano proposto, **non ancora approvato**); il cliente di prova, anticipato,
   per riscrivere in Pascal le prove dal vivo; poi il resto dell'elenco.
 

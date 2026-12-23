@@ -1,0 +1,44 @@
+#!/bin/sh
+# pasbuild-generate: a PasBuild plugin that runs the programs writing sources, before compiling.
+#
+#   pasbuild generate              every step
+#   pasbuild generate -m MODULE    the step of that module only
+#
+# PasBuild has no phase that writes sources: this goal is run before "compile" (a build script, the CI).
+# What to run is in pasbuild-plugins.properties, next to project.xml:
+#
+#   generate.requires = MODULE ...     modules compiled first (the generator itself), optional
+#   generate.NAME = COMMAND            one step; NAME is the module it writes for. The command runs
+#                                      with sh from the project folder, so * and && work.
+#
+# The compiler for "generate.requires" is the one of PASBUILD_COMPILER, when set.
+# Needs PasBuild 1.12 (PASBUILD_EXECUTABLE, PASBUILD_MODULE). No dependency on this project.
+set -eu
+NAME=generate
+case "${1:-}" in --pasbuild-phase) echo none; exit 0;; esac
+# The settings: "key = value" lines of pasbuild-plugins.properties, next to project.xml.
+DIR=${PASBUILD_PROJECT_DIR:-${1:-$PWD}}
+CONF="$DIR/pasbuild-plugins.properties"
+PASBUILD=${PASBUILD_EXECUTABLE:-pasbuild}
+[ -f "$CONF" ] || { echo "[$NAME] no pasbuild-plugins.properties in $DIR" >&2; exit 1; }
+# value KEY: what the file says for that key ('' when it does not)
+value() { key=$(printf '%s' "$1" | sed 's/\./\\./g'); sed -n "s/^[[:space:]]*$key[[:space:]]*=[[:space:]]*//p" "$CONF" | head -n 1; }
+# names PREFIX: the NAME of every "PREFIX.NAME = ..." line, in the order of the file
+names() { sed -n "s/^[[:space:]]*$1\.\([A-Za-z0-9_-]*\)[[:space:]]*=.*/\1/p" "$CONF"; }
+cd "$DIR"
+
+for module in $(value generate.requires); do
+  if ! output=$("$PASBUILD" compile -m "$module" ${PASBUILD_COMPILER:+--compiler "$PASBUILD_COMPILER"} 2>&1); then
+    printf '%s\n' "$output" | tail -n 15 >&2
+    echo "[generate] the module $module does not compile" >&2
+    exit 1
+  fi
+done
+done_steps=0
+for step in $(names generate); do
+  [ "$step" = requires ] && continue
+  if [ -n "${PASBUILD_MODULE:-}" ] && [ "$step" != "$PASBUILD_MODULE" ]; then continue; fi
+  sh -c "$(value "generate.$step")" || { echo "[generate] the step $step failed" >&2; exit 1; }
+  done_steps=$((done_steps + 1))
+done
+[ "$done_steps" -gt 0 ] || echo "[generate] nothing to generate${PASBUILD_MODULE:+ for $PASBUILD_MODULE}"

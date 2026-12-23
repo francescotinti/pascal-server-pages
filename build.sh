@@ -17,25 +17,12 @@ GOAL=${1:-test}
 [ $# -gt 0 ] && shift
 PASBUILD="$TOOLS/pasbuild/bin/pasbuild"
 COMPILER="$TOOLS/blaise/src/compiler/target/blaise"
-# Gli oggetti dei siti: il generatore legge la sezione published delle classi e scrive l'unità che le registra
-# (src/main/pascal/generated/, nel repository: così «pasbuild compile» funziona anche da solo). PasBuild non ha
-# un passo che generi sorgenti prima di compilare: lo si fa qui, a ogni build. Se un file generato cambia,
-# va nel commit insieme alla classe che l'ha fatto cambiare.
-if [ "$GOAL" != clean ]; then
-  "$PASBUILD" compile -m pspbeans --compiler "$COMPILER" > "$HERE/tools/pspbeans/generatore.log" 2>&1 || {
-    tail -15 "$HERE/tools/pspbeans/generatore.log" >&2; echo "ERRORE: il generatore pspbeans non si compila" >&2; exit 1; }
-  genera() { # genera SITO UNITÀ FILE...
-    sito="$HERE/examples/$1"; unita="$2"; shift 2
-    mkdir -p "$sito/src/main/pascal/generated"
-    "$HERE/tools/pspbeans/target/pspbeans" --unit="$unita" --output="$sito/src/main/pascal/generated/$unita.pas" "$@"
-  }
-  genera negozio negoziobeans "$HERE/examples/negozio/src/main/pascal/carrello.pas"
-  # models: gli oggetti per le viste; dao e controllers: ciò che il file del sito (context.xml) crea e riempie per nome
-  genera scheletro scheletrobeans "$HERE"/examples/scheletro/src/main/pascal/models/*.pas \
-    "$HERE"/examples/scheletro/src/main/pascal/dao/*.pas "$HERE"/examples/scheletro/src/main/pascal/controllers/*.pas
-  genera bottega bottegabeans "$HERE"/examples/bottega/src/main/pascal/models/*.pas \
-    "$HERE"/examples/bottega/src/main/pascal/dao/*.pas \
-    "$HERE"/examples/bottega/src/main/pascal/controllers/*.pas "$HERE"/examples/bottega/src/main/pascal/controllers/admin/*.pas
+# Gli oggetti dei siti: PasBuild non ha un passo che generi sorgenti prima di compilare, lo fa il plugin
+# «generate» (plugins/pasbuild-generate; che cosa genera è in pasbuild-plugins.properties), a ogni build.
+export PASBUILD_COMPILER="$COMPILER"
+if [ "$GOAL" != clean ] && [ "$GOAL" != generate ]; then
+  "$PASBUILD" generate --compiler "$COMPILER" > "$HERE/tools/pspbeans/generatore.log" 2>&1 || {
+    tail -20 "$HERE/tools/pspbeans/generatore.log" >&2; echo "ERRORE: gli oggetti dei siti non si generano (pasbuild generate)" >&2; exit 1; }
 fi
 "$PASBUILD" "$GOAL" --compiler "$COMPILER" "$@"
 # Un nome che nessuna libreria risolve: il programma non partirebbe. Con Blaise 0.17.0 può capitare dopo

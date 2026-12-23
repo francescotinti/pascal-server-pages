@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Plugin di PasBuild, tappa P1: `pasbuild generate`, PasBuild 1.12.0
+
+- Il passo che genera gli oggetti dei siti esce da `build.sh` e diventa un plugin di PasBuild:
+  `plugins/pasbuild-generate`, uno script di shell che non sa nulla di questo progetto. Che cosa
+  generare lo legge da `pasbuild-plugins.properties`, accanto a `project.xml`: i moduli da compilare
+  prima (`generate.requires = pspbeans`) e un comando per sito (`generate.bottega = …`).
+  `pasbuild generate -m bottega` rifà solo quello. L'utente ha chiesto nomi in inglese e plugin
+  riusabili: per questo i commenti del plugin sono in inglese, come nelle librerie.
+- **PasBuild 1.12.0** (del 2026-12-21) al posto della 1.11.1, che ai plugin non dava né il modulo
+  scelto con `-m` né il percorso del PasBuild in esecuzione. Provata prima in una cartella di
+  strumenti a parte (`PSP_TOOLS=~/.cache/psp-prova`): 278 test. `toolchain.sh` ora riscarica PasBuild
+  quando la versione fissata cambia (prima solo se mancava).
+- Una cosa che ha fatto perdere mezz'ora: un plugin non riceve `--compiler`. Il PasBuild che il
+  plugin chiama per compilare il generatore prendeva il `blaise` del `PATH` (un'altra versione) e
+  rifiutava le librerie installate. Il compilatore va in `PASBUILD_COMPILER`, che PasBuild legge da sé.
+- Verifiche: 278 test, `prova.sh`, `confronta.sh`, bottega; i file generati non sono cambiati.
+
 ## 2026-12-23 — Validazione: l'etichetta nei testi, l'IVA di tutti i paesi
 
 Due decisioni dell'utente dopo la fine del piano.

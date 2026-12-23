@@ -8,8 +8,8 @@ BLAISE_TAG=v0.17.0
 BLAISE_COMMIT=a95836ec8e4093f17d2701e402f33f17bdda09c2
 BLAISE_BRIDGE=
 BLAISE_RELEASE=https://github.com/graemeg/blaise/releases/download/v0.17.0/blaise-v0.17.0-linux-x86_64.tar.gz
-PASBUILD_VERSION=1.11.1
-PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.11.1/pasbuild-1.11.1-x86_64-linux.zip
+PASBUILD_VERSION=1.12.0
+PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.12.0/pasbuild-1.12.0-x86_64-linux.zip
 # basedb: i driver delle basi di dati (SQLite, PostgreSQL, MySQL e MariaDB), una libreria a sé. Si usa
 # questo commit; per lavorare su una copia locale dei sorgenti: BASEDB_SRC=/percorso/di/basedb.
 BASEDB_REPO=https://github.com/francescotinti/basedb.git

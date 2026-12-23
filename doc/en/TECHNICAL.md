@@ -64,7 +64,7 @@ Commands, from the root:
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
-  PasBuild 1.11.1, the commit of the `basedb` library. `toolchain.sh` prepares them under `~/.cache/psp`
+  PasBuild 1.12.0, the commit of the `basedb` library. `toolchain.sh` prepares them under `~/.cache/psp`
   (`PSP_TOOLS` for another folder): Blaise is compiled from its sources in stages, starting from the binary
   of the same release: the pinned commit, then the pinned one compiled by itself (one minute in all), each
   stage with the base library of the sources it compiles (`--rtl-src`). `BLAISE_BRIDGE` is empty: it is for

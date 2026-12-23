@@ -11,10 +11,12 @@ TOOLS=${PSP_TOOLS:-$HOME/.cache/psp}
 BLAISE_DIR=$TOOLS/blaise
 PASBUILD_DIR=$TOOLS/pasbuild/bin
 
-if [ ! -x "$PASBUILD_DIR/pasbuild" ]; then
+# PasBuild si riscarica quando cambia la versione fissata: accanto al programma resta scritto quale è.
+if [ ! -x "$PASBUILD_DIR/pasbuild" ] || [ "$(cat "$PASBUILD_DIR/version" 2> /dev/null)" != "$PASBUILD_VERSION" ]; then
   mkdir -p "$PASBUILD_DIR"
   curl -fsSL -o "$PASBUILD_DIR/pasbuild.zip" "$PASBUILD_RELEASE"
   (cd "$PASBUILD_DIR" && unzip -q -o pasbuild.zip && chmod +x pasbuild)
+  echo "$PASBUILD_VERSION" > "$PASBUILD_DIR/version"
 fi
 
 # Il compilatore si rifà quando cambia il commit fissato: accanto al programma resta scritto quale è.

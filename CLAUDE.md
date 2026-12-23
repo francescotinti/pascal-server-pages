@@ -64,7 +64,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
-- `www/` esempi per `pspd` · `deploy/` servizio e nginx · `segnalazione/` la issue 280 di `graemeg/blaise`.
+- `plugins/` i plugin di PasBuild (`pasbuild-generate`: gli oggetti dei siti), `pasbuild-plugins.properties` che cosa fanno qui ·
+  `www/` esempi per `pspd` · `deploy/` servizio e nginx · `segnalazione/` la issue 280 di `graemeg/blaise`.
 - Libreria `basedb` (driver SQLite, PostgreSQL, MySQL): commit fissato in `toolchain.version`, clonata in
   `~/.cache/psp/basedb`; per lavorarci `BASEDB_SRC=~/IdeaProjects/basedb` davanti ai comandi di build; tutta in
   inglese; suo `build.sh` con `PASBUILD`, `BLAISE` e `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8`:
@@ -168,7 +169,11 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
 - PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`, `logkit`, `validator`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
   cui si dipende; nel `project.xml` non ci sono variabili; non c'è un passo che generi sorgenti (lo fa
-  `build.sh`); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
+  il plugin `generate`, che `build.sh` chiama prima di compilare); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
+- Plugin di PasBuild (`plugins/pasbuild-NOME`, in inglese e senza nulla di questo progetto dentro: che cosa
+  fanno qui lo dice `pasbuild-plugins.properties`): ricevono il modulo di `-m` ma non altri argomenti (un'opzione
+  sconosciuta è un errore), e nemmeno `--compiler`: il compilatore va in `PASBUILD_COMPILER`, altrimenti il
+  PasBuild che il plugin chiama prende il `blaise` del `PATH` («Dependency … not found for target …»).
 - Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
   (`doc/TECNICO.md`); `./build.sh clean && ./build.sh`.
 - Blaise è fissato alla release v0.17.0 (`toolchain.version`): cambiando commit o release, `toolchain.sh` rifà il

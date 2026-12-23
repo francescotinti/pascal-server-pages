@@ -60,7 +60,7 @@ Comandi, dalla radice:
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
-  PasBuild 1.11.1, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
+  PasBuild 1.12.0, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
   (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
   della stessa release: il commit fissato, poi quello fissato compilato da sé stesso (un minuto in tutto), ogni
   tappa con la libreria di base dei sorgenti che compila (`--rtl-src`). `BLAISE_BRIDGE` è vuoto: serve per
