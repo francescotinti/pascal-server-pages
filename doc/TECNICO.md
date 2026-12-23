@@ -48,7 +48,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 
 Comandi, dalla radice:
 
-    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb e logkit alle versioni di toolchain.version, sotto ~/.cache/psp
+    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit e validator alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (256 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
@@ -64,7 +64,7 @@ Comandi, dalla radice:
   (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
   della stessa release: il commit fissato, poi quello fissato compilato da sé stesso (un minuto in tutto), ogni
   tappa con la libreria di base dei sorgenti che compila (`--rtl-src`). `BLAISE_BRIDGE` è vuoto: serve per
-  fissare un commit più nuovo della release, che il suo programma non sappia più compilare. `basedb`, `migrationsdb`, `authdb` e `logkit` vengono clonate e installate nel deposito
+  fissare un commit più nuovo della release, che il suo programma non sappia più compilare. `basedb`, `migrationsdb`, `authdb`, `logkit` e `validator` vengono clonate e installate nel deposito
   locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
   locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
   compilatore nella stessa cartella si confondono i file `.o`.
@@ -382,6 +382,25 @@ persistenti e 25 000 con una connessione per richiesta; `www/index.psp` 80 000 e
 (meno di 2 byte a richiesta su 100 000 richieste, in tutti i casi: file, pagine, errori, con e senza
 connessioni persistenti); con 10 000 sessioni aperte, il tetto, 33 MB. Le altre misure sono in
 `PRESTAZIONI.md`; mai misurare su un server avviato con `--dev`.
+
+## Controlli sui valori (la libreria `validator`)
+
+I controlli su ciò che una persona scrive stanno in una libreria a sé, `validator`
+(https://github.com/francescotinti/validator, sul modello delle `routines` di Apache Commons Validator; il suo
+README dice tutto): cifre di controllo, codici (EAN, ISBN, ISSN, ISIN, IBAN, carte di pagamento), indirizzi IP,
+domini, posta, URL. Ogni validatore è un oggetto (`TValidator`) che dà un **motivo** stabile (`format`,
+`checkdigit`, `tld`…) e, quando il testo è giusto, il valore in forma canonica. Dice che un valore è scritto
+bene, non che esiste: nessun controllo apre una connessione.
+
+Oggi il motore ne usa una cosa sola: `PspIsEmail` (`psputil.pas`), cioè `IsEmail` nelle pagine, la regola
+`Email` di `TPspForm`, il destinatario di `Server.SendMail`, `--mail-from` e i destinatari dell'appender
+`SMTP`. Il dominio dopo la `@` deve finire con un dominio di primo livello dell'elenco IANA che la libreria
+porta con sé (con la sua data: `TldListVersion`): un errore di battitura (`gmail.cmo`) è rifiutato, e lo sono
+anche i nomi riservati alle prove (`.test`, `.example`, `.invalid`). Negli script e negli esempi si usa
+`example.com`. L'elenco invecchia: lo si rifà con `tools/tlds.py` della libreria.
+
+Il resto (regole dei moduli sopra i validatori, messaggi per motivo, regole dichiarate nella classe o nel file
+del sito) è nel piano di `NEXT_SESSION.md`.
 
 ## Registri (`psplog.pas` e la libreria `logkit`)
 

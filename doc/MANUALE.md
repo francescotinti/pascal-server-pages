@@ -924,7 +924,7 @@ colonna che si rilegge con `DB.FieldInstant` si scrive sempre un `TInstant` (o l
   e difficile da inquadrare (un indirizzo di cento caratteri si legge bene). Testo vuoto, troppo lungo o
   livello sconosciuto sono un errore della pagina. Il testo finisce nel disegno: non metterci ciò che non
   deve vedere chi guarda lo schermo.
-- **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella), `IsDigits(s)`,
+- **Controlli dei campi:** `IsEmail(s)` (la forma, non l'esistenza della casella: prima della `@` lettere, cifre e i segni dello standard, in pezzi divisi da un punto solo; dopo, un nome di dominio che finisce con un dominio di primo livello esistente, anche con lettere accentate, come `ada@münchen.de`; `ada@gmail.cmo` e `ada@prova.example` sono rifiutati), `IsDigits(s)`,
   `OnlyChars(s, ammessi)` (vero se `s` non è vuota e ha solo caratteri di `ammessi`). Attenzione: **`StrToInt` di un testo che non è un numero è un errore
   della pagina**: un campo numerico si controlla con `IsDigits` o `StrToIntDef`.
 - **Date:** vedi «Date e ore».

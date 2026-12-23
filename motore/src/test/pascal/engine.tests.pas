@@ -835,16 +835,16 @@ begin
   AssertTrue(Problem, Pos('la cartella non esiste', Problem) >= 0);
   FEngine.Mailer.SetTarget('dir:' + FOutside);
   AssertEquals('no', Render('posta.psp', '', ''));
-  FEngine.Mailer.From := 'ordini@emporio.example';
+  FEngine.Mailer.From := 'ordini@example.com';
   AssertEquals('si spedito', Render('posta.psp', 'a', 'ada@example.com'));
   Names := ListDirectory(FOutside);
   AssertEquals(1, Names.Count);
   AssertTrue(Names[0].Name, EndsStr('.eml', Names[0].Name));
   Message := PspReadFile(FOutside + '/' + Names[0].Name);
   AssertTrue(Message, StartsStr('Date: ', Message));
-  AssertTrue(Message, Pos(#13#10 + 'From: <ordini@emporio.example>' + #13#10 + 'To: <ada@example.com>' + #13#10
+  AssertTrue(Message, Pos(#13#10 + 'From: <ordini@example.com>' + #13#10 + 'To: <ada@example.com>' + #13#10
     + 'Subject: =?UTF-8?B?Q29uZmVybWE6IMOoIGNvc8Os?=' + #13#10 + 'Message-ID: <', Message) > 0);
-  AssertTrue(Message, Pos('@emporio.example>' + #13#10 + 'MIME-Version: 1.0' + #13#10 + 'Content-Type: text/plain; charset=utf-8'
+  AssertTrue(Message, Pos('@example.com>' + #13#10 + 'MIME-Version: 1.0' + #13#10 + 'Content-Type: text/plain; charset=utf-8'
     + #13#10 + 'Content-Transfer-Encoding: base64' + #13#10 + #13#10 + 'R3JhemllLgpUb3RhbGU6IDE2Niw3MCDigqw=' + #13#10, Message) > 0);
   Problem := '';
   try Render('posta.psp', 'a', 'ada@example.com' + #13#10 + 'Bcc: altri@example.com'); except on E: Exception do Problem := E.Message; end;
@@ -886,7 +886,7 @@ begin
   AssertEquals('127.0.0.1', FEngine.Mailer.Host);
   AssertEquals(1, FEngine.Mailer.Port);
   AssertTrue(not FEngine.Mailer.Configured());
-  FEngine.Mailer.From := 'ordini@emporio.example';
+  FEngine.Mailer.From := 'ordini@example.com';
   AssertTrue(FEngine.Mailer.Configured());
   { sulla porta 1 non ascolta nessuno }
   AssertTrue(not FEngine.Mailer.Send('ada@example.com', 'Oggetto', 'Testo', Problem));

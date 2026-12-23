@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Validazione: codici e rete, e la posta del motore sulla libreria (V2 e V3)
+
+- V2, i codici. `TValidator` è la base: dato il testo com'è stato scritto risponde con un motivo stabile
+  (`''`, `format`, `length`, `checkdigit`, `country`, `brand`…) e col valore in forma canonica; `Name` più
+  motivo farà la chiave dei messaggi nel motore. Sopra: `TCodeValidator` (espressione regolare, lunghezza,
+  cifra di controllo; l'espressione ha un tetto di 100 000 passi: un test con `(x+x+)+y` su sessanta `x`
+  è rifiutato subito), EAN e UPC, ISBN e ISSN con le conversioni, ISIN, IBAN, carte.
+- Una nota del side agent, giusta: la tabella degli IBAN per paese era stata ricavata con uno script dal
+  sorgente di Apache, mentre README e `FONTI.md` dicevano «nessun codice copiato», e V2 era già pubblica.
+  Corretta la dicitura dappertutto (sezione «Sources» del README, commento dell'unità, `FONTI.md`);
+  l'utente: «basta l'attribuzione».
+- V3, la rete: indirizzi IPv4 e IPv6 (il primo modo di contare i gruppi accettava `:1::2`: riscritto
+  dividendo ai due lati di `::`), Punycode scritto dalla RFC 3492 e provato contro il codec `idna` di
+  Python, domini con l'elenco IANA dentro la libreria (un'unità scritta da `tools/tlds.py`), posta, URL.
+- Il primo uso vero: `PspIsEmail` chiama la libreria. Prima del commit, il confronto promesso fra vecchio e
+  nuovo su 61 indirizzi: 24 differenze. Passano in più i segni dello standard e i domini con lettere
+  accentate; non passano più i domini inesistenti e quelli riservati alle prove, che però erano negli
+  script (`ordini@bottega.example`). Proposte tre strade; l'utente ha scelto la severa, col motivo che
+  conta: il codice è pubblico, e un'eccezione per i nomi di prova direbbe a un malintenzionato quali
+  indirizzi finti passano. Script e test ora usano `example.com`.
+- Due cose di Blaise costate tempo, ora in `CLAUDE.md`: un commento a graffe che contiene `\d{4}` o i segni
+  `{|}~` si chiude lì; la stessa variabile passata come `const` e come `out` si azzera.
+- Verifiche: libreria 42 test (sei giri); progetto 256 test, `prova.sh`, `confronta.sh`, bottega, col
+  commit fissato e senza `VALIDATOR_SRC`.
+
 ## 2026-12-23 — Validazione: il piano e le cifre di controllo (V1)
 
 - L'utente ha chiesto una libreria nuova, `validator`, «blocco fondamentale» come `basedb`, `authdb` e

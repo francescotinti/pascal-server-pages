@@ -52,7 +52,7 @@ it change.
 
 Commands, from the root:
 
-    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb and logkit at the versions in toolchain.version, under ~/.cache/psp
+    ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit and validator at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (256 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
@@ -68,7 +68,7 @@ Commands, from the root:
   (`PSP_TOOLS` for another folder): Blaise is compiled from its sources in stages, starting from the binary
   of the same release: the pinned commit, then the pinned one compiled by itself (one minute in all), each
   stage with the base library of the sources it compiles (`--rtl-src`). `BLAISE_BRIDGE` is empty: it is for
-  pinning a commit newer than the release, which its binary can no longer compile. `basedb`, `migrationsdb`, `authdb` and `logkit` are cloned and installed into PasBuild's
+  pinning a commit newer than the release, which its binary can no longer compile. `basedb`, `migrationsdb`, `authdb`, `logkit` and `validator` are cloned and installed into PasBuild's
   local repository. `BASEDB_SRC=/percorso` uses a local
   copy of the library's sources. Changing the Blaise commit rebuilds the compiler; two versions of the
   compiler in the same folder mix up each other's `.o` files.
@@ -387,6 +387,25 @@ connections and 25,000 with one connection per request; `www/index.psp` 80,000 a
 (less than 2 bytes per request over 100,000 requests, in all cases: files, pages, errors, with and without
 persistent connections); with 10,000 sessions open, the cap, 33 MB. The other measurements are in
 [`PRESTAZIONI.md`](../PRESTAZIONI.md); never measure on a server started with `--dev`.
+
+## Checks on values (the `validator` library)
+
+The checks on what a person writes live in a library of their own, `validator`
+(https://github.com/francescotinti/validator, on the model of the `routines` of Apache Commons Validator; its
+README says everything): check digits, codes (EAN, ISBN, ISSN, ISIN, IBAN, payment cards), IP addresses,
+domains, e-mail, URLs. Every validator is an object (`TValidator`) that gives a stable **fault** (`format`,
+`checkdigit`, `tld`…) and, when the text is right, the value in its canonical form. It says that a value is
+written right, not that it exists: no check opens a connection.
+
+Today the engine uses one thing from it: `PspIsEmail` (`psputil.pas`), that is `IsEmail` in pages, the
+`Email` rule of `TPspForm`, the recipient of `Server.SendMail`, `--mail-from` and the recipients of the
+`SMTP` appender. The domain after the `@` must end in a top-level domain of the IANA list that the library
+carries (with its date: `TldListVersion`): a typing mistake (`gmail.cmo`) is refused, and so are the names
+reserved for tests (`.test`, `.example`, `.invalid`). Scripts and examples use `example.com`. The list
+ages: it is rewritten with the library's `tools/tlds.py`.
+
+The rest (form rules on top of the validators, messages by fault, rules declared in the class or in the site
+file) is in the plan of `NEXT_SESSION.md`.
 
 ## Logs (`psplog.pas` and the `logkit` library)
 

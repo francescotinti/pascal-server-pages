@@ -66,7 +66,7 @@ Un progetto PasBuild a moduli (`project.xml` nella radice è l'aggregatore):
 Servono `git`, `curl`, un compilatore C per collegare, e i file di sviluppo di SQLite, libgd e TurboJPEG
 (`sqlite-devel gd-devel turbojpeg-devel`, oppure `libsqlite3-dev libgd-dev libturbojpeg0-dev`). Per PostgreSQL
 e MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libmariadb3`).
-`toolchain.sh` scarica sotto `~/.cache/psp` Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb` e `logkit` alle versioni di `toolchain.version`.
+`toolchain.sh` scarica sotto `~/.cache/psp` Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit` e `validator` alle versioni di `toolchain.version`.
 
     ./build.sh                 # strumenti, generatore, tutti i moduli e i test: attesi «OK (256 tests)»
     ./build.sh compile -m pspd # un modulo solo, con le sue dipendenze

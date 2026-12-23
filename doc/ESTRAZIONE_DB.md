@@ -134,6 +134,15 @@ le regole `<protect>`, il dispatcher, le migrazioni compilate che creano le tabe
 Il fornitore OpenID finto (`tools/fornitore_finto.py`) e la prova in rete (`PSP_TEST_OIDC`) sono
 qui, non nella libreria.
 
+## La quinta libreria: validator
+
+Dal 2026-12-23 i controlli sui valori hanno la loro libreria, **`validator`**
+(https://github.com/francescotinti/validator, pubblica, MIT, in inglese; in locale
+`/home/francesco/IdeaProjects/validator`), sul modello delle `routines` di Apache Commons Validator. Non ha
+dipendenze (non tocca i dati) e si collega come le altre: dipendenza `validator` nei `project.xml`,
+`VALIDATOR_COMMIT` in `toolchain.version`, `VALIDATOR_SRC` per lavorarci. È nata come modulo a sé, non
+estratta dal motore. Stato e uso nel motore: `doc/TECNICO.md`, «Controlli sui valori».
+
 ## La quarta libreria: logkit
 
 Dal 2026-12-22 i registri hanno la loro libreria, **`logkit`** (https://github.com/francescotinti/logkit,

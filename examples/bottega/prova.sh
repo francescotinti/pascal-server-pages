@@ -48,7 +48,7 @@ logger.site.appenderRef.a.ref = site
 logger.site.appenderRef.b.ref = queue
 FINE
 # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
-BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --log-config="$DIR/registri.properties" --dev &
+BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@example.com --uploads="$DIR/caricati" --log-config="$DIR/registri.properties" --dev &
 SERVER=$!
 FORNITORE=""   # il fornitore OpenID finto, quando c'è: va fermato anche lui
 trap 'kill -TERM $SERVER $FORNITORE 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
@@ -371,7 +371,7 @@ ok "il negozio intanto risponde" '[ "$(stato listino)" = 200 ]'
 if parte riavvii; then
 # --- parola dimenticata: un riavvio con BOTTEGA_ADMIN_RESET=1 ripristina l'amministratore, sulla stessa base
 riavvia() { kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; local PUBBLICO=""; for c in "$@"; do case "$c" in PUBBLICO=*) PUBBLICO="${c#PUBBLICO=}";; esac; done
-  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
+  env "$@" "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@example.com --uploads="$DIR/caricati" ${PUBBLICO:+--public-url="$PUBBLICO"} --quiet --dev 2>/dev/null &
   SERVER=$!
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done; rm -f "$J"; nuovotoken admin/entra; }
 # un ambiente sbagliato ferma l'avvio: una riga sola che dice perché, esito 2, e la parola non compare

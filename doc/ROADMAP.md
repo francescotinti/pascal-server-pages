@@ -215,8 +215,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   nella bottega `/admin/errori`).
   Prima del resto, deciso il 2026-12-23: **validazione e moduli**, la libreria `validator`
   (https://github.com/francescotinti/validator, sul modello di Apache Commons Validator, a classi) e sopra di lei
-  i moduli del motore, con le idee di openutils-spring: ✅ V1 cifre di controllo; ⬜ V2 codici (ISBN, IBAN,
-  carte); ⬜ V3 rete (indirizzi, domini, posta, URL) e primo uso nel motore; ⬜ V4 valori (numeri, date,
+  i moduli del motore, con le idee di openutils-spring: ✅ V1 cifre di controllo; ✅ V2 codici (ISBN, IBAN,
+  carte); ✅ V3 rete (indirizzi, domini, posta, URL) e primo uso nel motore (`IsEmail`); ⬜ V4 valori (numeri, date,
   espressioni regolari); ⬜ V5 Italia ed Europa; ⬜ V6 regole e messaggi a codice nel motore; ⬜ V7 regole
   dichiarate nella classe o nel file del sito; ⬜ V8 il blocco del campo nelle viste; ⬜ V9 bottega. Poi i
   plugin di PasBuild per avviare le prove (`pasbuild prova`…).

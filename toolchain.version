@@ -26,3 +26,8 @@ AUTHDB_COMMIT=083f8e117c2bf8b211e6ebffef68aa4ec4554f77
 # stile log4j), una libreria a sé senza dipendenze. Per lavorare su una copia locale dei sorgenti: LOGKIT_SRC=/percorso/di/logkit.
 LOGKIT_REPO=https://github.com/francescotinti/logkit.git
 LOGKIT_COMMIT=33e202694692dc4eb3f8fc1322d66fb23154babb
+# validator: i controlli sui valori scritti da una persona (cifre di controllo, codici, IBAN, carte, indirizzi di
+# rete, domini, posta, URL), sul modello di Apache Commons Validator, una libreria a sé senza dipendenze. Per
+# lavorare su una copia locale dei sorgenti: VALIDATOR_SRC=/percorso/di/validator.
+VALIDATOR_REPO=https://github.com/francescotinti/validator.git
+VALIDATOR_COMMIT=eeb9150d602e18f46bee68fd059f6438ea71350f

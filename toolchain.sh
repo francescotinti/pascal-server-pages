@@ -147,9 +147,30 @@ fi
 (cd "$LOGKIT_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
   "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/logkit-install.log" 2>&1) || {
   echo "ERRORE: logkit non si installa (vedi $TOOLS/logkit-install.log)" >&2; exit 1; }
+# validator, la libreria dei controlli sui valori (cifre di controllo, codici, indirizzi di rete, posta, URL;
+# un progetto a sé, senza dipendenze): come le altre, al commit fissato sotto $TOOLS/validator, oppure i
+# sorgenti di VALIDATOR_SRC.
+if [ -z "${VALIDATOR_SRC:-}" ]; then
+  VALIDATOR_SRC=$TOOLS/validator
+  if [ ! -d "$VALIDATOR_SRC/.git" ]; then
+    git clone --quiet "$VALIDATOR_REPO" "$VALIDATOR_SRC"
+  fi
+  if [ "$(git -C "$VALIDATOR_SRC" rev-parse HEAD)" != "$VALIDATOR_COMMIT" ]; then
+    git -C "$VALIDATOR_SRC" cat-file -e "$VALIDATOR_COMMIT^{commit}" 2>/dev/null || git -C "$VALIDATOR_SRC" fetch --quiet origin
+    git -C "$VALIDATOR_SRC" -c advice.detachedHead=false checkout --quiet "$VALIDATOR_COMMIT"
+  fi
+fi
+if [ ! -f "$VALIDATOR_SRC/project.xml" ]; then
+  echo "ERRORE: in $VALIDATOR_SRC non c'è la libreria validator" >&2
+  exit 1
+fi
+(cd "$VALIDATOR_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
+  "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/validator-install.log" 2>&1) || {
+  echo "ERRORE: validator non si installa (vedi $TOOLS/validator-install.log)" >&2; exit 1; }
 echo "blaise:   $BLAISE_DIR/src/compiler/target/blaise"
 echo "pasbuild: $PASBUILD_DIR/pasbuild"
 echo "basedb:   $BASEDB_SRC"
 echo "migrationsdb: $MIGRATIONSDB_SRC"
 echo "authdb:   $AUTHDB_SRC"
 echo "logkit:   $LOGKIT_SRC"
+echo "validator: $VALIDATOR_SRC"

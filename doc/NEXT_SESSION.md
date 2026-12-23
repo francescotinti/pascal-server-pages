@@ -12,13 +12,33 @@ tappa, il suo commit, la CI verde, poi la successiva.
 - V1 **fatta** (2026-12-23): cifre di controllo (`validator.checkdigit`, 13 test): Luhn, EAN-13, ISBN-10 e
   13, ISSN, ISIN, IBAN, ABA, CUSIP, SEDOL, Verhoeff; verifica e calcolo; un'istanza condivisa per ognuna.
   Da sapere: i valori di prova sono stati controllati con una seconda implementazione (in Python) prima di
-  entrare nei test; la libreria **non è ancora in `toolchain.version`** (il motore la userà da V3).
-- V2: codici (`validator.code`: forma, lunghezza, cifra; ISBN con conversione, ISSN, EAN, ISIN, IBAN con le
-  lunghezze per paese, carte di credito per circuito).
-- V3: rete (IPv4, IPv6, domini con Punycode, che Blaise non ha, ed elenco dei domini di primo livello con la
-  sua data; posta; URL). **Primo uso vero**: `PspIsEmail` del motore passa alla libreria; prima del commit,
-  confronto fra vecchio e nuovo su un elenco di indirizzi, da riferire all'utente. Qui la libreria entra in
-  `toolchain.version`, `toolchain.sh`, nei `project.xml` e nella CI (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`).
+  entrare nei test.
+- V2 **fatta** (2026-12-23): `TValidator` (`validator.core`: un motivo stabile e il valore in forma
+  canonica) e i codici: `TCodeValidator` (espressione regolare di `Text.Regex`, lunghezza, cifra), EAN-13,
+  EAN-8, UPC-A, ISBN (con conversione a 13), ISSN, ISIN, IBAN (89 paesi), carte di pagamento per circuito.
+  Da sapere: **la tabella degli IBAN per paese è ricavata con uno script da `IBANValidator.java` di Apache**
+  (unica parte presa dal loro sorgente; detto nel README, nell'unità e in `FONTI.md`; all'utente «basta
+  l'attribuzione»); i circuiti delle carte e i loro intervalli sono scritti a memoria (amex, visa,
+  mastercard, discover, diners, jcb: niente Maestro, UnionPay, Mir), da rivedere prima di usarli per
+  rifiutare un pagamento; una carta «giusta» è solo un numero scritto bene.
+- V3 **fatta** (2026-12-23): rete (`validator.inet`, `.punycode`, `.tlds`, `.domain`, `.email`, `.url`; 42
+  test in tutto) e **primo uso nel motore**: `PspIsEmail` chiama la libreria, che ora è in
+  `toolchain.version`, `toolchain.sh` e nei sei `project.xml`. Da sapere:
+  - confronto fra vecchio e nuovo controllo su 61 indirizzi, riferito all'utente: ora passano i segni dello
+    standard prima della `@` (`o'brien@…`, `a!b@…`) e i domini con lettere accentate; non passano più i
+    domini di primo livello che non esistono (`gmail.cmo`) né quelli riservati alle prove (`.test`,
+    `.example`, `.invalid`, `.local`). **Scelta dell'utente: severi** (nessuna eccezione per i nomi di prova:
+    il sorgente è pubblico, e un'eccezione direbbe a chiunque quali indirizzi finti passano di sicuro); gli
+    script e i test ora usano `example.com`. Un sito che spediva a un dominio di prova va cambiato;
+  - l'elenco dei domini di primo livello è una copia di quello IANA del 2026-12-23 (1 435 nomi): invecchia,
+    e un dominio nato dopo è rifiutato finché non si rifà l'unità (`tools/tlds.py`) e si fissa il commit
+    nuovo. Da decidere: ogni quanto, e se farlo fare alla CI;
+  - Punycode è la sola codifica, non tutto IDNA: niente normalizzazione dei caratteri composti (una `ü`
+    scritta come `u` più dieresi dà un altro nome), minuscole solo per latino, greco e cirillico;
+  - posta: rifiutati la parte fra virgolette, le lettere accentate prima della `@`, l'indirizzo fra
+    quadre; URL: `http` e `https`, rifiutati nome e parola d'ordine prima dell'host;
+  - non provato: i validatori di rete contro un elenco grande di indirizzi veri; la velocità (ogni
+    controllo di un dominio cerca in un testo di 11 KB: non misurato).
 - V4: valori (interi, decimali con `Numerics.Decimal`, percentuali, valuta, date e ore; minimo, massimo,
   intervallo; separatori dichiarati). I validatori di valori **convertono** oltre a controllare. Espressioni
   regolari sopra `Text.Regex` di Blaise, col suo tetto di passi abbassato per i dati che arrivano da fuori.

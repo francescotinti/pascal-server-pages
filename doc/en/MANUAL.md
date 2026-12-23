@@ -926,7 +926,7 @@ that is read back with `DB.FieldInstant` always receives a `TInstant` (or univer
   the code and the harder to scan (a URL of a hundred characters reads well). An empty text, one too long or
   an unknown level is a page error. The text ends up in the drawing: do not put there what whoever looks at
   the screen must not see.
-- **Field checks:** `IsEmail(s)` (the form, not the existence of the mailbox), `IsDigits(s)`,
+- **Field checks:** `IsEmail(s)` (the form, not the existence of the mailbox: before the `@`, letters, digits and the signs of the standard, in pieces divided by a single dot; after it, a domain name ending in a top-level domain that exists, also with accented letters, like `ada@münchen.de`; `ada@gmail.cmo` and `ada@prova.example` are refused), `IsDigits(s)`,
   `OnlyChars(s, ammessi)` (true if `s` is not empty and has only characters from `ammessi`). Beware: **`StrToInt` of a text that is not a number is a page
   error**: a numeric field is checked with `IsDigits` or `StrToIntDef`.
 - **Dates:** see "Dates and times".

@@ -6,7 +6,7 @@ unit psputil;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, pspnumber, psppassword;
+  SysUtils, StrUtils, Generics.Collections, validator.core, validator.email, pspnumber, psppassword;
 
 { FormatNumber(1234.5, 2, ',', '.') = '1.234,50'. I separatori li sceglie la pagina. }
 function PspFormatNumber(Number: Float64; Decimals: Int64; const DecimalSep, ThousandSep: string): string;
@@ -187,37 +187,12 @@ begin
   Result := PspOnlyChars(Text, Digits);
 end;
 
+{ Un indirizzo di posta scritto bene: lo dice la libreria validator (segni ammessi prima della @, dominio
+  con un dominio di primo livello che esiste, lettere accentate nel dominio). Come prima, uno spazio attorno
+  è un errore: i moduli li tolgono da sé. }
 function PspIsEmail(const Text: string): Boolean;
-var
-  At, Position, Start: Int;
-  Local, Domain, Part: string;
 begin
-  Result := False;
-  At := Pos('@', Text);
-  if (At < 1) or (Length(Text) > 254) then
-    Exit;
-  Local := Copy(Text, 0, At);
-  Domain := Copy(Text, At + 1, Length(Text) - At - 1);
-  if (Length(Local) > 64) or not PspOnlyChars(Local, Letters + Digits + '._%+-') then
-    Exit;
-  if (Local[0] = 46) or (Local[Length(Local) - 1] = 46) or (Pos('..', Local) >= 0) then
-    Exit;
-  if (Domain = '') or (Pos('.', Domain) < 0) then
-    Exit;
-  Domain := Domain + '.';
-  Start := 0;
-  Part := '';
-  for Position := 0 to Length(Domain) - 1 do
-    if Domain[Position] = 46 then
-    begin
-      Part := Copy(Domain, Start, Position - Start);
-      if (Part = '') or (Length(Part) > 63) or not PspOnlyChars(Part, Letters + Digits + '-')
-        or (Part[0] = 45) or (Part[Length(Part) - 1] = 45) then
-        Exit;
-      Start := Position + 1;
-    end;
-  { l'ultima etichetta: almeno due lettere }
-  Result := (Length(Part) >= 2) and PspOnlyChars(Part, Letters);
+  Result := (Text = ValidatorTrim(Text)) and EmailValidator().IsValid(Text);
 end;
 
 function PspRandomNumber(Max: Int64): Int64;

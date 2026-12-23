@@ -8,7 +8,7 @@ DIR="$HOME/.cache/psp/emporio/prova-$$"
 U="http://127.0.0.1:$PORTA"
 mkdir -p "$DIR"
 mkdir -p "$DIR/posta"
-"$PSPD" --root="$HERE/www" --port="$PORTA" --db=emporio="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@emporio.example --quiet --dev &
+"$PSPD" --root="$HERE/www" --port="$PORTA" --db=emporio="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@example.com --quiet --dev &
 SERVER=$!
 trap 'kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done

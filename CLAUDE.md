@@ -52,7 +52,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/relay_finto.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
-  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb` e `logkit` ai
+  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit` e `validator` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
@@ -91,6 +91,15 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `LOGKIT_SRC=~/IdeaProjects/logkit`; suo `build.sh`: attesi 79 test. Nel motore `psplog.pas` è lo strato
   sopra di lei; il motivo di un file dei registri sbagliato esce nell'inglese della libreria.
 
+- Libreria `validator` (controlli sui valori scritti da una persona: cifre di controllo, codici, IBAN, carte,
+  indirizzi IP, domini, posta, URL; a classi, sul modello di Apache Commons Validator; senza dipendenze;
+  repository `francescotinti/validator`): come le altre, commit in `toolchain.version`, clonata in
+  `~/.cache/psp/validator`, in inglese; per lavorarci `VALIDATOR_SRC=~/IdeaProjects/validator`; suo `build.sh`:
+  attesi 42 test. Nel motore oggi la usa `PspIsEmail` (`psputil.pas`); il piano è in `doc/NEXT_SESSION.md`.
+  L'elenco dei domini di primo livello è dentro la libreria (`tools/tlds.py` lo rifà): un indirizzo di posta
+  con un dominio che non esiste, o riservato alle prove (`.test`, `.example`), è rifiutato: negli script
+  `example.com`.
+
 ## Comandi
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (256 tests)»
@@ -122,7 +131,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Se cambia `basedb`: si lavora con `BASEDB_SRC`, poi push della libreria, `BASEDB_COMMIT` nuovo in
   `toolchain.version`, e le tre prove rifatte **senza** `BASEDB_SRC` prima del commit che la usa. Lo stesso per
   `migrationsdb` (`MIGRATIONSDB_SRC`, `MIGRATIONSDB_COMMIT`), per `authdb` (`AUTHDB_SRC`, `AUTHDB_COMMIT`) e per
-  `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`).
+  `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`) e per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
 - Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
@@ -157,7 +166,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 ### Build e strumenti
 
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
-- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`, `logkit`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
+- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`, `logkit`, `validator`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
   cui si dipende; nel `project.xml` non ci sono variabili; non c'è un passo che generi sorgenti (lo fa
   `build.sh`); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
 - Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
@@ -166,8 +175,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   compilatore a tappe (un minuto) e butta ciò che il precedente aveva lasciato; per un commit più nuovo della
   release il suo programma può non bastare (`BLAISE_BRIDGE`). Una versione nuova si prova prima in una cartella
   a parte (`PSP_TOOLS=~/.cache/psp-prova ./build.sh`), senza toccare gli strumenti che funzionano.
-- Versione nuova di Blaise, oltre alle prove del progetto: il `build.sh` di ognuna delle quattro librerie (coi
-  tre server delle basi), i programmi di `segnalazione/`, `doc/BLAISE.md`. `toolchain.sh` passa `--rtl-src` a
+- Versione nuova di Blaise, oltre alle prove del progetto: il `build.sh` di ognuna delle cinque librerie (coi
+  tre server delle basi dove le usano), i programmi di `segnalazione/`, `doc/BLAISE.md`. `toolchain.sh` passa `--rtl-src` a
   ogni tappa: senza, il compilatore nasce con `_AtomicCASInt32` non risolto.
 - SQLite, libgd e TurboJPEG (`gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve
   il pacchetto di sviluppo; `build.sh` fallisce se un programma chiede `libsqlite3.so`, `libgd.so` o
@@ -209,7 +218,9 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 ### Registri
 
 - In una pagina `Log` è l'oggetto dei registri: una variabile con quel nome dà «Duplicate identifier».
-- Un commento `{ … }` che contiene una graffa (`%X{chiave}`, `${nome}`) si chiude lì: per quei commenti `(* … *)`.
+- Un commento `{ … }` che contiene una graffa (`%X{chiave}`, `${nome}`, `\d{4}`, l'elenco dei segni `{|}~`) si chiude lì: per quei commenti `(* … *)`.
+- Una funzione con un parametro `const` e uno `out`: mai la stessa variabile in tutti e due i posti
+  (`Validate(Testo, Testo)`): l'uscita azzerata cancella l'ingresso.
 - `logkit` dal Pascal: `Repository.Root().AddAppender(…)`, `Logger.SetLevel(…)` e `Level()` sono metodi, non
   proprietà; `TAsyncAppender.Create(nome, capienza)`. Una stringa di Blaise non ha `.Split`.
 - Un avviso del server sui registri (appender senza coda davanti) è a sua volta una riga dei registri: un test
