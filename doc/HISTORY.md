@@ -2,6 +2,19 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Plugin di PasBuild, tappa P3: `build.sh` e la CI sopra i plugin
+
+- `./build.sh livetest` e `./build.sh snapshot` (con `-m bottega`, `-p record`): `build.sh` passa a
+  PasBuild anche i goal dei plugin, coi suoi strumenti e il suo compilatore, senza che `pasbuild` sia
+  nel `PATH`. Per quei due non genera e non compila.
+- La CI chiama quelli al posto di `prova.sh` e `confronta.sh`. Effetto voluto: ora fa anche la prova
+  intera della bottega (251 verifiche), che prima si lanciava solo a mano.
+- `build.sh` non è sparito e non è molto più corto: ciò che PasBuild non fa (strumenti alle versioni
+  fissate, `LIBRARY_PATH`, il generatore prima di compilare, il controllo dei programmi alla fine)
+  resta lì. Il blocco del generatore, venti righe, è diventato una chiamata.
+- Documenti: i comandi in `CLAUDE.md`, nei due README, in `TECNICO.md` e nella sua traduzione
+  (che dicevano ancora «88 verifiche» per `prova.sh`: erano 137).
+
 ## 2026-12-23 — Plugin di PasBuild, tappa P2: `pasbuild livetest`, `pasbuild snapshot`
 
 - `plugins/pasbuild-livetest`: le prove dal vivo. Senza `-m` esegue quelle del progetto (`prova.sh`)

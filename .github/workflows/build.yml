@@ -72,11 +72,11 @@ jobs:
       - name: I file scritti dal generatore sono quelli del repository
         run: git diff --exit-code -- 'examples/*/src/main/pascal/generated'
       - name: Il server dal vivo, e i siti d'esempio con le loro prove
-        run: ./prova.sh
+        run: ./build.sh livetest
       - name: Le risposte di sempre (tests/attese)
         env:
           PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
           PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
           PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
           PSP_TEST_REDIS: redis://127.0.0.1:6379
-        run: ./confronta.sh
+        run: ./build.sh snapshot

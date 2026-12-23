@@ -73,8 +73,8 @@ e MySQL/MariaDB bastano, solo dove si usano, le librerie client (`libpq5`, `libm
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/
     examples/bottega/avvia.sh 8091 --dev      # http://127.0.0.1:8091/
-    ./prova.sh                 # il server dal vivo e le prove dei siti: ultima riga «TUTTO OK»
-    ./confronta.sh             # le risposte di sempre (tests/attese): ultima riga «TUTTO OK»
+    ./build.sh livetest        # il server dal vivo e le prove dei siti: ogni parte finisce con «TUTTO OK»
+    ./build.sh snapshot        # le risposte di sempre (tests/attese): ultima riga «TUTTO OK»
 
 I programmi stanno nella `target/` di ogni modulo. Per metterlo dietro nginx come servizio:
 [`deploy/`](deploy/) (`psp.ini`, `psp.service`, `nginx.conf`). Davanti al server va sempre un proxy con i

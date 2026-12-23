@@ -105,9 +105,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (278 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./prova.sh                       # il server dal vivo e le prove dei siti: 137 verifiche, ultima riga «TUTTO OK»
-    ./confronta.sh                   # le risposte di tests/attese; REGISTRA=1 le riscrive
-    examples/bottega/prova.sh        # la bottega da sola: 251 verifiche, ultima riga «TUTTO OK»
+    ./build.sh livetest              # le prove dal vivo: prova.sh (137 verifiche) e la bottega (251), due righe «TUTTO OK»
+    ./build.sh livetest -m bottega   # la bottega da sola (è examples/bottega/prova.sh)
+    ./build.sh snapshot              # le risposte di tests/attese (confronta.sh); -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
 
@@ -118,9 +118,10 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 
 ## Prima di ogni commit
 
-- `./build.sh && ./prova.sh && ./confronta.sh`, con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se
-  tocchi i dati. Se cambia solo un sito: `./build.sh compile -m SITO` e la sua `prova.sh`.
-- Se `confronta.sh` dice una differenza voluta: `REGISTRA=1 ./confronta.sh`, poi leggere `git diff tests/attese`
+- `./build.sh && ./build.sh livetest && ./build.sh snapshot` (i due ultimi non compilano; sono `prova.sh` più la
+  prova della bottega, e `confronta.sh`: gli script si possono ancora lanciare da soli), con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se
+  tocchi i dati. Se cambia solo un sito: `./build.sh compile -m SITO` e la sua `prova.sh` (`./build.sh livetest -m bottega`).
+- Se `confronta.sh` dice una differenza voluta: `./build.sh snapshot -p record` (o `REGISTRA=1 ./confronta.sh`), poi leggere `git diff tests/attese`
   riga per riga prima del commit. Una differenza non voluta è un difetto, non un'attesa da riscrivere.
 - I file generati (`examples/*/src/main/pascal/generated`) li rifà `build.sh`: se cambiano vanno nel commit (la
   CI lo controlla).

@@ -156,7 +156,14 @@ tappa, il suo commit, la CI verde, poi la successiva.
     giro; «record» è un profilo perché un plugin non riceve argomenti suoi (PasBuild non si lamenta di
     un profilo che `project.xml` non dichiara, se non compila); gli script `prova.sh` e `confronta.sh`
     restano, e sono ciò che i plugin chiamano: riscriverli in Pascal è il lavoro del cliente di prova.
-  - P3: `build.sh` ridotto, CI e documenti sui comandi nuovi.
+  - P3 **fatta** (2026-12-23): `./build.sh livetest`, `./build.sh snapshot` (anche `-p record`,
+    `-m bottega`); la CI li usa; documenti sui comandi nuovi. **Il piano dei plugin è finito.** Da
+    sapere: **la CI ora fa anche la prova intera della bottega** (251 verifiche: prima non la faceva),
+    e dura di più; `build.sh` è rimasto, più corto di poco: prepara gli strumenti, dice a PasBuild
+    dove sono compilatore e librerie, chiama `generate` prima di compilare e controlla i programmi
+    alla fine. Da decidere: quel controllo finale (`ldd`, `readelf`) come quarto plugin (`pasbuild
+    linkcheck`?), che lascerebbe a `build.sh` solo strumenti e ambiente; le build in parallelo di
+    PasBuild 1.12 (`-T`), non provate.
 - Dopo i plugin, nell'ordine deciso il 2026-12-23:
   la posta con TLS e autenticazione (piano proposto, **non ancora approvato**); il cliente di prova, anticipato,
   per riscrivere in Pascal le prove dal vivo; poi il resto dell'elenco.
@@ -349,8 +356,6 @@ Da fare dopo il passaggio:
   parametri, azioni, `CopyTo`, `MapRow`, JSON) e nei DAO di bottega e scheletro. La data zero (campo vuoto) parte come `NULL`. Da
   decidere: `TDuration` negli oggetti.
 - Sul ramo `fpc` la CI parte solo per `main`: se si farà una correzione lì, cambiare `branches` nel suo workflow.
-- Da decidere: se `build.sh` deve restare (scarica gli strumenti, esegue il generatore, controlla le librerie dei
-  programmi) o se bastano `pasbuild` e la CI; un plugin di PasBuild potrebbe fare il passo del generatore.
 - `doc/PRESTAZIONI.md` è storico (due compilatori): rifare le misure della versione attuale, con uno script nuovo.
 - `doc/TECNICO.md` è nato fondendo due documenti: ha in fondo una sezione «Da verificare».
 - Memoria per pagina: c'è il tetto di 8 MB a testo (`MaxText`). Non contata la somma di molti testi grandi

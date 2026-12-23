@@ -55,8 +55,8 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit and validator at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (278 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
-    ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
+    ./build.sh livetest            # the live tests (prova.sh, then the bottega): 388 checks, two lines TUTTO OK ("all OK"); -m bottega for her alone
+    ./build.sh snapshot            # the server against the responses recorded in tests/attese: TUTTO OK; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
@@ -72,8 +72,15 @@ Commands, from the root:
   local repository. `BASEDB_SRC=/percorso` uses a local
   copy of the library's sources. Changing the Blaise commit rebuilds the compiler; two versions of the
   compiler in the same folder mix up each other's `.o` files.
-- `build.sh` calls `toolchain.sh`, compiles the `pspbeans` generator, remakes the generated files of the three
-  sites, then runs PasBuild with the given goal (default `test`). At the end it checks with `readelf` that `pspd`,
+- The PasBuild plugins (`plugins/pasbuild-NAME`, shell scripts with nothing of this project inside; what
+  they do here is in `pasbuild-plugins.properties`, next to `project.xml`): `generate` compiles the
+  `pspbeans` generator and remakes the generated files of the three sites (`-m SITE` for one only);
+  `livetest` runs `prova.sh` and then the bottega's test (`-m bottega` for her alone); `snapshot` runs
+  `confronta.sh`, and with `-p record` records the expectations. The last two do not compile: they test
+  what is in `target/`. A plugin does not receive `--compiler`: the compiler goes in `PASBUILD_COMPILER`
+  (`build.sh` sets it). They need PasBuild 1.12.
+- `build.sh` calls `toolchain.sh`, then PasBuild with the given goal (default `test`; a plugin's too),
+  after calling `generate` if the goal compiles. At the end it checks with `readelf` that `pspd`,
   the test program and the bottega do not ask for `libsqlite3.so`, `libgd.so` or `libturbojpeg.so` without a
   version: this happens when the development package is missing, and that program would not start on a normal
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
@@ -93,7 +100,7 @@ Commands, from the root:
   itself that the port is free.
 - Continuous integration (`.github/workflows/build.yml`): a single job on Ubuntu with PostgreSQL 17,
   MariaDB 11 and MySQL 8.4 containers: `toolchain.sh`, `build.sh test`, a check that the generated files are
-  those in the repository (`git diff --exit-code`), `prova.sh`, `confronta.sh`.
+  those in the repository (`git diff --exit-code`), `build.sh livetest`, `build.sh snapshot`.
 
 ## The engine's units
 

@@ -44,15 +44,15 @@ repository).
 I siti con codice compilato (`negozio`, `scheletro`, `bottega`) sono moduli PasBuild: `src/main/pascal/` con
 `models/`, `dao/`, `controllers/` e `generated/`; `views/` (le viste, fuori dalla radice) e `www/` (la radice)
 accanto. Il file `generated/<sito>beans.pas` lo scrive il generatore, sta nel repository e `build.sh` lo rifà a
-ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare.
+ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe che l'ha fatto cambiare.
 
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit e validator alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (278 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
-    ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
+    ./build.sh livetest            # le prove dal vivo (prova.sh, poi la bottega): 388 verifiche, due righe TUTTO OK; -m bottega solo lei
+    ./build.sh snapshot            # il server contro le risposte registrate in tests/attese: TUTTO OK; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
@@ -68,8 +68,15 @@ Comandi, dalla radice:
   locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
   locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
   compilatore nella stessa cartella si confondono i file `.o`.
-- `build.sh` chiama `toolchain.sh`, compila il generatore `pspbeans`, rifà i file generati dei tre siti, poi
-  esegue PasBuild col goal dato (predefinito `test`). Alla fine controlla con `readelf` che `pspd`, il
+- I plugin di PasBuild (`plugins/pasbuild-NOME`, script di shell senza nulla di questo progetto dentro; che
+  cosa fanno qui è in `pasbuild-plugins.properties`, accanto a `project.xml`): `generate` compila il
+  generatore `pspbeans` e rifà i file generati dei tre siti (`-m SITO` per uno solo); `livetest` esegue
+  `prova.sh` e poi la prova della bottega (`-m bottega` solo lei); `snapshot` esegue `confronta.sh`, e con
+  `-p record` registra le attese. Gli ultimi due non compilano: provano ciò che è in `target/`. Un plugin
+  non riceve `--compiler`: il compilatore va in `PASBUILD_COMPILER` (`build.sh` lo imposta). Vogliono
+  PasBuild 1.12.
+- `build.sh` chiama `toolchain.sh`, poi PasBuild col goal dato (predefinito `test`; anche quello di un
+  plugin), dopo aver chiamato `generate` se il goal compila. Alla fine controlla con `readelf` che `pspd`, il
   programma dei test e la bottega non chiedano `libsqlite3.so`, `libgd.so` o `libturbojpeg.so` senza versione:
   succede quando manca il pacchetto di sviluppo, e quel programma non partirebbe su una macchina normale.
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
@@ -88,7 +95,7 @@ Comandi, dalla radice:
   `tests/pagine-pg` e `tests/pagine-mysql` sui tre server. Controlla da sé che la porta sia libera.
 - Integrazione continua (`.github/workflows/build.yml`): un solo job su Ubuntu con contenitori PostgreSQL 17,
   MariaDB 11 e MySQL 8.4: `toolchain.sh`, `build.sh test`, controllo che i file generati siano quelli del
-  repository (`git diff --exit-code`), `prova.sh`, `confronta.sh`.
+  repository (`git diff --exit-code`), `build.sh livetest`, `build.sh snapshot`.
 
 ## Le unità del motore
 

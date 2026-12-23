@@ -2,6 +2,9 @@
 # Compila e prova tutto il progetto con PasBuild: il motore (con i suoi test), pspd, il generatore pspbeans
 # e i siti d'esempio (negozio, scheletro, bottega).
 # Uso: ./build.sh [goal di PasBuild, default: test] [altre opzioni di PasBuild, per esempio -m pspd]
+# Il goal può essere anche quello di un plugin (plugins/): generate, livetest, snapshot. Questo script
+# aggiunge a PasBuild ciò che PasBuild non fa: prepara gli strumenti alle versioni fissate, dice dove
+# stanno compilatore e librerie, genera i sorgenti prima di compilare, e alla fine controlla i programmi.
 # I prodotti stanno nella target/ di ogni modulo: pspd/target/pspd, motore/target/TestRunner.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -20,6 +23,8 @@ COMPILER="$TOOLS/blaise/src/compiler/target/blaise"
 # Gli oggetti dei siti: PasBuild non ha un passo che generi sorgenti prima di compilare, lo fa il plugin
 # «generate» (plugins/pasbuild-generate; che cosa genera è in pasbuild-plugins.properties), a ogni build.
 export PASBUILD_COMPILER="$COMPILER"
+# le prove dal vivo e le risposte registrate non compilano: provano ciò che c'è in target/
+case "$GOAL" in livetest|snapshot) exec "$PASBUILD" "$GOAL" "$@";; esac
 if [ "$GOAL" != clean ] && [ "$GOAL" != generate ]; then
   "$PASBUILD" generate --compiler "$COMPILER" > "$HERE/tools/pspbeans/generatore.log" 2>&1 || {
     tail -20 "$HERE/tools/pspbeans/generatore.log" >&2; echo "ERRORE: gli oggetti dei siti non si generano (pasbuild generate)" >&2; exit 1; }

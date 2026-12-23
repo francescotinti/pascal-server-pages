@@ -73,8 +73,8 @@ and MySQL/MariaDB the client libraries (`libpq5`, `libmariadb3`) are enough, and
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/
     examples/bottega/avvia.sh 8091 --dev      # http://127.0.0.1:8091/
-    ./prova.sh                 # the live server and the site checks: last line «TUTTO OK»
-    ./confronta.sh             # the recorded responses (tests/attese): last line «TUTTO OK»
+    ./build.sh livetest        # the live server and the site checks: every part ends with «TUTTO OK»
+    ./build.sh snapshot        # the recorded responses (tests/attese): last line «TUTTO OK»
 
 The programs are in each module's `target/`. To run it behind nginx as a service: [`deploy/`](deploy/)
 (`psp.ini`, `psp.service`, `nginx.conf`). Always put a proxy with its own timeouts in front of the
