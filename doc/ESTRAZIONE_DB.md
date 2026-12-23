@@ -53,7 +53,7 @@ d'ordine da `PSP_DB_<NOME>_PASSWORD`, i messaggi `DB.…`. `psplock.pas` è `TDb
 ## Resta da fare
 
 1. Pubblicazione sul registro PasBuild (`pasbuild publish`): dopo, e con l'OK dell'utente. Un pacchetto pubblico
-   vorrebbe una release di Blaise, non la v0.17.0-SNAPSHOT fissata oggi.
+   vorrebbe una release di Blaise: dal 2026-12-23 è fissata la v0.17.0.
 2. Numeri in due copie: `pspscript.pas` (`PspParseFloat`, `PspParseInteger`) e `pspnumber.pas`
    (`PspGeneralText`) restano nel motore e sono copiati in `basedb.values`. Decidere se il motore usa quelli
    della libreria.

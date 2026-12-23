@@ -1,14 +1,13 @@
 # Le versioni di Blaise e PasBuild con cui questa cartella è compilata e provata.
-# Blaise: un commit del ramo principale (v0.17.0-SNAPSHOT del 2026-12-18), non una release: lì sono
-# corretti i difetti della issue 280. BLAISE_RELEASE è il programma della release da cui toolchain.sh
-# parte per compilarlo; BLAISE_BRIDGE i commit per cui passa, in ordine, perché quel programma non sa
-# più compilare i sorgenti di BLAISE_COMMIT (vuoto se non serve).
-# Quando esce la v0.17.0: BLAISE_TAG e BLAISE_COMMIT di quella, la sua release, e BLAISE_BRIDGE vuoto.
+# Blaise: la release v0.17.0 (2026-12-22), compilata dai suoi sorgenti. BLAISE_RELEASE è il programma
+# della release da cui toolchain.sh parte per compilarla; BLAISE_BRIDGE i commit per cui passare, in
+# ordine, quando si fissa un commit più nuovo della release e il suo programma non sa più compilarne i
+# sorgenti (vuoto se non serve, come ora).
 BLAISE_REPO=https://github.com/graemeg/blaise.git
-BLAISE_TAG=v0.17.0-SNAPSHOT
-BLAISE_COMMIT=e23fa5c0b4dca5d9ea9cd3890cb9417cf2c80554
-BLAISE_BRIDGE=22dca1fca11b8bd513e3c85d685a7b07e75c073a
-BLAISE_RELEASE=https://github.com/graemeg/blaise/releases/download/v0.16.2/blaise-v0.16.2-linux-x86_64.tar.gz
+BLAISE_TAG=v0.17.0
+BLAISE_COMMIT=a95836ec8e4093f17d2701e402f33f17bdda09c2
+BLAISE_BRIDGE=
+BLAISE_RELEASE=https://github.com/graemeg/blaise/releases/download/v0.17.0/blaise-v0.17.0-linux-x86_64.tar.gz
 PASBUILD_VERSION=1.11.1
 PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.11.1/pasbuild-1.11.1-x86_64-linux.zip
 # basedb: i driver delle basi di dati (SQLite, PostgreSQL, MySQL e MariaDB), una libreria a sé. Si usa

@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-22.
+Aggiornato il 2026-12-23.
 
 **Registri (logging)**, piano approvato dall'utente il 2026-12-22 («nome logkit, formato properties»): una
 libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo commit, la CI verde, poi la
@@ -125,12 +125,20 @@ successiva.
     misurato: il percorso di una richiesta senza `Http` è cambiato solo per quel risveglio).
   - **Difetto trovato durante K4, non dei registri**: l'arresto ordinato finiva ogni tanto con un errore
     di segmento (`Halt` di Blaise da dentro lo scheduler; `doc/TECNICO.md`, «Difetti di Blaise»). Ora
-    `psphttp` esce con `_exit`. Da fare: riprovarlo con Blaise 0.17.0 senza il rimedio e, se c'è
-    ancora, preparare un programma che lo riproduce per l'autore (invio solo con l'OK dell'utente).
-  - **Blaise 0.17.0 è uscita il 2026-12-22** (https://github.com/graemeg/blaise/discussions/293):
-    l'utente ha chiesto di passarci. È il prossimo passo, prima di K5. Da sapere: ogni indice è
-    controllato (stringhe e array statici), il compilatore rifiuta cose che prima passavano, `Halt`
-    esegue le sezioni `finalization`: vanno ricompilate e riprovate anche le quattro librerie.
+    `psphttp` esce con `_exit`. Con Blaise 0.17.0 e `Halt`: 100 arresti su 100, che non prova nulla
+    (dipende dalla disposizione del programma): il rimedio resta. Da fare se l'utente lo vuole: un
+    programma piccolo che lo riproduce, per l'autore (invio solo col suo OK).
+  - **Blaise 0.17.0 fissata il 2026-12-23** (uscita il 22: https://github.com/graemeg/blaise/discussions/293),
+    su richiesta dell'utente. Progetto e quattro librerie passano senza cambiare una riga: 255 test,
+    `prova.sh`, `confronta.sh`, bottega, anche coi tre server delle basi; i programmi di
+    `segnalazione/` non riproducono più nessuno dei nove difetti. Da sapere: `toolchain.sh` ora passa
+    `--rtl-src` a ogni tappa (senza, il compilatore nasceva con `_AtomicCASInt32` non risolto) e
+    riscarica il programma della release quando cambia. **Non misurata la velocità** con la 0.17.0
+    (l'annuncio parla di arm64; su x86-64 non si sa). Non rifatto: il generatore del riferimento
+    delle API in `~/blaise-doc` (va rieseguito a ogni versione). La cartella dell'utente
+    `~/IdeaProjects/blaise` è aggiornata nei sorgenti (`93fd0238`), non nel programma compilato.
+    Da decidere, ora che c'è una release: i rimedi rimasti in `doc/TECNICO.md` («Difetti di
+    Blaise») da togliere uno alla volta misurando; `InstallBlaiseTlsProvider` per la posta con TLS.
   - Dal 2026-12-23, per richiesta dell'utente, i nomi scelti da noi negli esempi e nei file di prova
     sono in inglese (`appender.queue`, non `appender.coda`): rinominati in `prova.sh`, nella prova
     della bottega e in `doc/TECNICO.md`.
@@ -381,7 +389,7 @@ Il resto, da confermare con l'utente, in ordine:
 
 1. **Blaise** (difetti e rimedi in `doc/TECNICO.md`). Segnalazione inviata il 2026-12-09
    (https://github.com/graemeg/blaise/issues/280, testo e programmi in `segnalazione/`); **l'autore ha risposto il
-   2026-12-18**: tutti e nove i difetti corretti. Il progetto è fissato a `e23fa5c0` (v0.17.0-SNAPSHOT), dove i
+   2026-12-18**: tutti e nove i difetti corretti. Il progetto è fissato dal 2026-12-23 alla v0.17.0, dove i
    programmi di `segnalazione/` non li riproducono più. I rimedi per le perdite di memoria sono tolti
    (`PspReadFile` chiama `ReadFile`, `case` su una funzione, `ListDirectory`). I tempi massimi sono tornati in `psphttp`
    come opzione: `--read-timeout=SECONDI` chiude chi tace (non chi è lento); senza, come prima, il server non
@@ -411,7 +419,6 @@ Il resto, da confermare con l'utente, in ordine:
    fare: `100 Continue`. La catena di `toolchain.sh`
    non arriva a `2a834a18` (`_AtomicCASInt32`): per fissare un commit più nuovo serve `--rtl-src compiler/src/main/pascal` nelle tappe
    (come si è fatto a mano: `doc/HISTORY.md`, 2026-12-19).
-   Quando esce la v0.17.0: fissare quella (tag, release, `BLAISE_BRIDGE` vuoto) e riprovare i programmi.
    **Da decidere**: sotto scritture continue SQLite si satura e qualche richiesta aspetta oltre
    `PspDbBusyTimeoutMs` (2 s): risponde 500 («database is locked»), non scrive a metà. Misurato il 2026-12-09 con
    300 scritture a 30 alla volta: perse da 7 a 30 su 300; col file in WAL il tempo scende da 17 a 6,5 s ma ne

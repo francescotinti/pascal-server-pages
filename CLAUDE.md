@@ -156,9 +156,10 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `build.sh`); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
 - Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
   (`doc/TECNICO.md`); `./build.sh clean && ./build.sh`.
-- Blaise è fissato a un commit (`toolchain.version`): cambiandolo, `toolchain.sh` rifà il compilatore a tappe
-  (un minuto) e butta ciò che il precedente aveva lasciato; fra una release e l'altra il programma della release
-  può non bastare (`BLAISE_BRIDGE`).
+- Blaise è fissato alla release v0.17.0 (`toolchain.version`): cambiando commit o release, `toolchain.sh` rifà il
+  compilatore a tappe (un minuto) e butta ciò che il precedente aveva lasciato; per un commit più nuovo della
+  release il suo programma può non bastare (`BLAISE_BRIDGE`). Una versione nuova si prova prima in una cartella
+  a parte (`PSP_TOOLS=~/.cache/psp-prova ./build.sh`), senza toccare gli strumenti che funzionano.
 - SQLite, libgd e TurboJPEG (`gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve
   il pacchetto di sviluppo; `build.sh` fallisce se un programma chiede `libsqlite3.so`, `libgd.so` o
   `libturbojpeg.so` senza versione (Blaise non cerca in `/usr/lib64`: `LIBRARY_PATH`).

@@ -63,12 +63,12 @@ Commands, from the root:
     examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (245 checks)
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
-- `toolchain.version` pins the versions: Blaise v0.17.0-SNAPSHOT (a commit of the main branch, `e23fa5c0`),
+- `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
   PasBuild 1.11.1, the commit of the `basedb` library. `toolchain.sh` prepares them under `~/.cache/psp`
-  (`PSP_TOOLS` for another folder): Blaise is compiled from its sources in stages, starting from the release
-  binary (v0.16.2), which on its own can no longer compile that commit: first the `BLAISE_BRIDGE` commit
-  (`22dca1fc`), then the pinned one, then the pinned one compiled by itself (one minute in all; the result
-  is the compiler at its fixed point, checked byte for byte). `basedb`, `migrationsdb`, `authdb` and `logkit` are cloned and installed into PasBuild's
+  (`PSP_TOOLS` for another folder): Blaise is compiled from its sources in stages, starting from the binary
+  of the same release: the pinned commit, then the pinned one compiled by itself (one minute in all), each
+  stage with the base library of the sources it compiles (`--rtl-src`). `BLAISE_BRIDGE` is empty: it is for
+  pinning a commit newer than the release, which its binary can no longer compile. `basedb`, `migrationsdb`, `authdb` and `logkit` are cloned and installed into PasBuild's
   local repository. `BASEDB_SRC=/percorso` uses a local
   copy of the library's sources. Changing the Blaise commit rebuilds the compiler; two versions of the
   compiler in the same folder mix up each other's `.o` files.
@@ -1112,7 +1112,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 
 Found with v0.16.2 and reported to the maintainer of Blaise (`segnalazione/`: `SEGNALAZIONE.md`, in English, with
 the programs that reproduce them; https://github.com/graemeg/blaise/issues/280). On 2026-12-18 the author
-declared all nine of them fixed. With the commit pinned now (`e23fa5c0`) the programs in `segnalazione/` no longer
+declared all nine of them fixed. With v0.17.0, pinned now (tried again on 2026-12-23), the programs in `segnalazione/` no longer
 reproduce them: memory steady at two lengths, `@Result` compiles, `deadline_crash` withstands 500,000 requests
 with the deadlines. The workarounds for the memory leaks have been removed, each with its own measurement
 ([`HISTORY.md`](../HISTORY.md)); the others are still in the code, and the list says which. The last defect in
@@ -1203,7 +1203,8 @@ The dialect (strings counted from 0, `Pos` giving −1, missing names, things no
   orderly stop with a segmentation fault (exit 139) instead of 0: 6 stops out of 80 in one build, none
   out of 160 in the one before (it depends on how the linker lays the program out). Remedy: once the
   stop is done (sessions saved, logs written and closed) `psphttp` leaves with `_exit`, tearing
-  nothing down: 100 stops out of 100 with exit 0. To be tried again with Blaise 0.17.0.
+  nothing down: 100 stops out of 100 with exit 0. With Blaise 0.17.0 `Halt` gave 100 stops out of 100 too: not a proof that it is fixed (it depends on the
+  layout), so the remedy stays.
 
 
 ## Database test servers

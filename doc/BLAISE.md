@@ -1,7 +1,10 @@
 # Scrivere per Blaise e migrare da Free Pascal
 
 Regole operative, ricavate portando questo progetto (20 000 righe) da Free Pascal a
-[Blaise](https://github.com/graemeg/blaise) v0.16.2 e poi alla v0.17.0-SNAPSHOT fissata ora (`toolchain.version`).
+[Blaise](https://github.com/graemeg/blaise) v0.16.2 e poi alla v0.17.0 fissata ora (`toolchain.version`). Dalla v0.17.0 ogni indice è controllato, anche
+su stringhe e array statici (`S[Length(S)]` è un `ERangeError`, non un byte a caso), e il compilatore rifiuta
+la scrittura in un parametro `const`, il cambio del contatore di un `for` e un'implementazione che rinomina i
+parametri: il progetto e le quattro librerie sono passati senza cambiare una riga.
 A ogni aggiornamento vanno riprovate (`segnalazione/` ha i programmi). Lo stato del progetto è in `doc/TECNICO.md`; i difetti con i programmi
 che li riproducono in `segnalazione/`. La versione per Free Pascal da cui si è partiti sta sul ramo `fpc`.
 

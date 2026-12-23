@@ -59,12 +59,12 @@ Comandi, dalla radice:
     examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (245 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
-- `toolchain.version` fissa le versioni: Blaise v0.17.0-SNAPSHOT (un commit del ramo principale, `e23fa5c0`),
+- `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
   PasBuild 1.11.1, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
   (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
-  della release (v0.16.2), che da solo non sa più compilare quel commit: prima il commit di `BLAISE_BRIDGE`
-  (`22dca1fc`), poi quello fissato, poi quello fissato compilato da sé stesso (un minuto in tutto; il risultato
-  è il compilatore al punto fisso, controllato byte per byte). `basedb`, `migrationsdb`, `authdb` e `logkit` vengono clonate e installate nel deposito
+  della stessa release: il commit fissato, poi quello fissato compilato da sé stesso (un minuto in tutto), ogni
+  tappa con la libreria di base dei sorgenti che compila (`--rtl-src`). `BLAISE_BRIDGE` è vuoto: serve per
+  fissare un commit più nuovo della release, che il suo programma non sappia più compilare. `basedb`, `migrationsdb`, `authdb` e `logkit` vengono clonate e installate nel deposito
   locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
   locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
   compilatore nella stessa cartella si confondono i file `.o`.
@@ -1098,7 +1098,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 
 Trovati con la v0.16.2 e segnalati a chi mantiene Blaise (`segnalazione/`: `SEGNALAZIONE.md`, in inglese, con
 i programmi che li riproducono; https://github.com/graemeg/blaise/issues/280). Il 2026-12-18 l'autore li ha
-dati per corretti tutti e nove. Con il commit fissato ora (`e23fa5c0`) i programmi di `segnalazione/` non li
+dati per corretti tutti e nove. Con la v0.17.0 fissata ora (riprovati il 2026-12-23) i programmi di `segnalazione/` non li
 riproducono più: memoria ferma a due lunghezze, `@Result` compila, `deadline_crash` regge 500 000 richieste
 con le scadenze. I rimedi per le perdite di memoria sono stati tolti, ciascuno con la sua misura
 (`HISTORY.md`); gli altri sono ancora nel codice, e la lista dice quali. Gli ultimi due difetti della lista
@@ -1189,7 +1189,8 @@ Il dialetto (stringhe contate da 0, `Pos` che dà −1, nomi che mancano, cose d
   finiva l'arresto ordinato con un errore di segmento (esito 139) invece che con 0: 6 arresti su 80 in
   una build, nessuno su 160 in quella di prima (dipende da come il linker dispone il programma). Rimedio:
   `psphttp` finito l'arresto (sessioni salvate, registri scritti e chiusi) esce con `_exit`, senza
-  smontare nulla: 100 arresti su 100 con esito 0. Da riprovare con Blaise 0.17.0.
+  smontare nulla: 100 arresti su 100 con esito 0. Con Blaise 0.17.0 anche `Halt` ha dato 100 arresti su 100: non prova che sia corretto (dipende dalla
+  disposizione), quindi il rimedio resta.
 
 
 ## Server di prova delle basi di dati

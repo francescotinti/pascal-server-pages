@@ -2,6 +2,27 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Blaise 0.17.0
+
+- L'utente ha segnalato l'uscita della v0.17.0 (https://github.com/graemeg/blaise/discussions/293) e
+  chiesto di passarci. `toolchain.version`: tag `v0.17.0`, commit `a95836ec`, la sua release,
+  `BLAISE_BRIDGE` vuoto.
+- Provata prima in una cartella a parte (`PSP_TOOLS=~/.cache/psp-017`), lasciando intatti gli strumenti
+  che funzionavano. Al primo giro il compilatore nasceva rotto («undefined symbol: _AtomicCASInt32»):
+  ogni tappa prendeva la libreria di base accanto al programma che compilava, non quella dei sorgenti.
+  `toolchain.sh` ora passa `--rtl-src` e una `--rtl-cache` vuota a ogni tappa, scrive `rtl-src` nel
+  `blaise.cfg` del compilatore finito, e riscarica il programma della release quando cambia (prima
+  teneva quello che trovava).
+- Nessuna riga di codice cambiata, né nel progetto né nelle quattro librerie, nonostante i controlli
+  nuovi (ogni indice, parametri `const`, contatori dei `for`): `basedb` 28 test, `migrationsdb` 15,
+  `authdb` 20, `logkit` 73 (le prime tre anche contro PostgreSQL, MariaDB e MySQL); il progetto 255
+  test, `prova.sh` 135, `confronta.sh`, bottega, e test e `confronta.sh` di nuovo coi tre server.
+- `segnalazione/`: memoria ferma a 100 000 e 300 000 giri in tutti i modi (384–456 KB; `fiber_leak`
+  2,2 MB), `@Result` compila, `Format` giusto, `deadline_crash` 500 000 richieste senza errori (7,8 MB).
+- L'arresto con `Halt` al posto di `_exit`: 100 su 100 con esito 0, come col rimedio. Non dimostra
+  che il difetto non ci sia più (la build di K3 dava 0 su 160 col compilatore vecchio).
+- Non misurata la velocità.
+
 ## 2026-12-23 — Registri: HTTP verso il raccoglitore (K4), e un arresto che cadeva
 
 - In `logkit` (`e14e372`, 73 test): `THttpAppender` sopra `TLogConnection`. Una richiesta per riga o a

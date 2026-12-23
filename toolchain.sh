@@ -24,9 +24,13 @@ if [ ! -x "$BLAISE_DIR/src/compiler/target/blaise" ] || [ "$(cat "$FATTO" 2>/dev
   if [ ! -d "$BLAISE_DIR/src" ]; then
     git clone --quiet "$BLAISE_REPO" "$BLAISE_DIR/src"
   fi
-  if ! ls -d "$BLAISE_DIR"/dl/blaise-*/ > /dev/null 2>&1; then
+  # il programma della release si riscarica quando cambia la release da cui partire
+  if ! ls -d "$BLAISE_DIR"/dl/blaise-*/ > /dev/null 2>&1 || [ "$(cat "$BLAISE_DIR/dl/release.txt" 2>/dev/null)" != "$BLAISE_RELEASE" ]; then
+    rm -rf "$BLAISE_DIR/dl"
+    mkdir -p "$BLAISE_DIR/dl"
     curl -fsSL -o "$BLAISE_DIR/dl/blaise.tar.gz" "$BLAISE_RELEASE"
     tar -xzf "$BLAISE_DIR/dl/blaise.tar.gz" -C "$BLAISE_DIR/dl"
+    printf '%s\n' "$BLAISE_RELEASE" > "$BLAISE_DIR/dl/release.txt"
   fi
   RELEASE=$(ls -d "$BLAISE_DIR"/dl/blaise-*/ | head -1)blaise
   TARGET=$BLAISE_DIR/src/compiler/target
@@ -45,8 +49,12 @@ if [ ! -x "$BLAISE_DIR/src/compiler/target/blaise" ] || [ "$(cat "$FATTO" 2>/dev
     git -C "$BLAISE_DIR/src" cat-file -e "$TAPPA^{commit}" 2>/dev/null || git -C "$BLAISE_DIR/src" fetch --quiet origin
     git -C "$BLAISE_DIR/src" -c advice.detachedHead=false checkout --quiet "$TAPPA"
     mkdir -p "$TARGET/nuovo"
+    # la libreria di base (RTL) è quella dei sorgenti che si compilano, non quella accanto al programma
+    # che compila: senza dirlo il compilatore nuovo nasce con nomi che nessuno risolve (_AtomicCASInt32)
+    rm -rf "$BLAISE_DIR/rtl-tappa"
     (cd "$BLAISE_DIR/src" && "$COMPILATORE" --source compiler/src/main/pascal/Blaise.pas \
       --unit-path compiler/src/main/pascal --unit-path stdlib/src/main/pascal \
+      --rtl-src compiler/src/main/pascal --rtl-cache "$BLAISE_DIR/rtl-tappa" \
       --output compiler/target/nuovo/blaise)
     # il nuovo prende il posto del vecchio, senza i file .o né la libreria di base che il vecchio ha lasciato
     mv "$TARGET/nuovo/blaise" "$BLAISE_DIR/blaise.nuovo"
@@ -55,8 +63,9 @@ if [ ! -x "$BLAISE_DIR/src/compiler/target/blaise" ] || [ "$(cat "$FATTO" 2>/dev
     mv "$BLAISE_DIR/blaise.nuovo" "$TARGET/blaise"
     COMPILATORE=compiler/target/blaise
   done
-  # il compilatore costruito dai sorgenti trova così la libreria standard
-  printf 'unit-path=../../stdlib/src/main/pascal\n' > "$BLAISE_DIR/src/compiler/target/blaise.cfg"
+  rm -rf "$BLAISE_DIR/rtl-tappa"
+  # il compilatore costruito dai sorgenti trova così la libreria di base e quella standard
+  printf 'rtl-src=../src/main/pascal\nunit-path=../../stdlib/src/main/pascal\n' > "$BLAISE_DIR/src/compiler/target/blaise.cfg"
   printf '%s\n' "$BLAISE_COMMIT" > "$FATTO"
 fi
 # basedb, la libreria dei driver delle basi di dati (un progetto a sé): i sorgenti al commit fissato,

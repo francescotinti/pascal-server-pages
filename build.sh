@@ -38,7 +38,7 @@ if [ "$GOAL" != clean ]; then
     "$HERE"/examples/bottega/src/main/pascal/controllers/*.pas "$HERE"/examples/bottega/src/main/pascal/controllers/admin/*.pas
 fi
 "$PASBUILD" "$GOAL" --compiler "$COMPILER" "$@"
-# Un nome che nessuna libreria risolve: il programma non partirebbe. Con Blaise 0.17.0-SNAPSHOT capita dopo
+# Un nome che nessuna libreria risolve: il programma non partirebbe. Con Blaise 0.17.0 può capitare dopo
 # una ricompilazione a pezzi (una classe che lascia senza corpo un metodo «abstract» ereditato da un'altra
 # unità): si rimedia rifacendo tutto.
 for programma in pspd/target/pspd tools/pspbeans/target/pspbeans examples/negozio/target/negozio \
