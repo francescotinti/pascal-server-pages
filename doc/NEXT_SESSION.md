@@ -194,7 +194,12 @@ tappa, il suo commit, la CI verde, poi la successiva.
     Non provato: un relay vero (servono le credenziali dell'utente); `AUTH LOGIN` dal vivo attraverso
     il server (provato nei test della libreria; il relay finto offre tutti e due e il cliente sceglie
     PLAIN).
-  - E3: prove e siti (bottega con un relay col TLS; aiosmtpd in locale; documenti).
+  - E3 **fatta** (2026-12-23): aiosmtpd in locale con TLS e utente (dall'inizio e STARTTLS, parola
+    giusta e sbagliata); la bottega conferma un ordine attraverso un relay col TLS e l'ingresso (tre
+    verifiche nuove nella sua prova: 254). Da sapere: **`examples/bottega/avvia.sh` non è stato toccato**
+    (è dell'utente): per spedire davvero dalla bottega del browser vanno aggiunti lì `--mail=smtps://…`
+    e `--mail-password-file` (o `PSP_MAIL_PASSWORD`) col conto di un fornitore. Non provato: un relay
+    su Internet (Gmail, un fornitore italiano, un servizio di consegna): serve un conto dell'utente.
   - E4: HTML, allegati, `Reply-To`, copie (nella libreria ci sono già: vanno esposti alle pagine).
 - Dopo la posta, nell'ordine deciso il 2026-12-23: il cliente di prova, anticipato,
   per riscrivere in Pascal le prove dal vivo; poi il resto dell'elenco.

@@ -745,6 +745,11 @@ visitatore si può passare così com'è: se contiene altro oltre a un indirizzo 
 Un modulo pubblico che manda posta a un indirizzo scelto dal visitatore può essere usato per infastidire
 altri: va protetto con il token dei moduli e, se serve, con un limite per visitatore tenuto in sessione.
 
+Dove va la posta lo decide chi avvia il server, non la pagina: una cartella, il relay della macchina, o
+un fornitore di posta raggiunto col TLS e con utente e parola d'ordine (`--mail`, `--mail-ca`,
+`--mail-password-file`: `TECNICO.md`, «Posta»). Se il relay rifiuta, la pagina riceve falso e il motivo
+è nei registri del server.
+
 ## Form sicuri
 
 Ogni form che modifica qualcosa porta un campo nascosto con il token della sessione, e la pagina che lo riceve

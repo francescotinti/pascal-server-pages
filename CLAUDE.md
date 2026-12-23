@@ -60,7 +60,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
   cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `prova.sh`:
-  attese 251 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
+  attese 254 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
@@ -113,7 +113,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (278 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: prova.sh (137 verifiche) e la bottega (251), due righe «TUTTO OK»
+    ./build.sh livetest              # le prove dal vivo: prova.sh (137 verifiche) e la bottega (254), due righe «TUTTO OK»
     ./build.sh livetest -m bottega   # la bottega da sola (è examples/bottega/prova.sh)
     ./build.sh snapshot              # le risposte di tests/attese (confronta.sh); -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev

@@ -56,7 +56,7 @@ Comandi, dalla radice:
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (251 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (254 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
@@ -998,7 +998,9 @@ Provato: `confronta.sh` contro `tools/relay_finto.py` in chiaro, col TLS dall'in
 STARTTLS, e i rifiuti (certificato di cui nessuno risponde o firmato da un altro, STARTTLS non offerto,
 relay col TLS chiamato in chiaro); l'ingresso con la parola da file, ambiente e indirizzo, e i rifiuti
 (parola sbagliata, relay che non offre l'ingresso, relay che lo vuole e server senza utente); quaranta
-pagine che spediscono insieme sotto TLS. Non provato: un relay su Internet; una macchina senza
+pagine che spediscono insieme sotto TLS; un server SMTP vero in locale (aiosmtpd 1.4.6 con TLS dall'inizio
+e con STARTTLS, un utente, parola giusta e sbagliata; la lettera riletta dal modulo `email` di Python); la
+bottega che conferma un ordine attraverso il relay finto col TLS e l'ingresso (`examples/bottega/prova.sh`). Non provato: un relay su Internet; una macchina senza
 `libssl.so.3`; se sotto TLS la richiesta che aspetta il relay tiene fermo un thread o solo la sua fibra
 (non misurato).
 

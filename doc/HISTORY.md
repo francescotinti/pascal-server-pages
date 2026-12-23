@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Posta, tappa E3: un server vero e la bottega
+
+- **Contro aiosmtpd 1.4.6** (`~/.cache/psp/smtp/server_tls.py`: TLS dall'inizio oppure STARTTLS
+  obbligatorio, un utente): una lettera e poi venti a cinque alla volta, tutte arrivate sotto TLS 1.3 a
+  nome dell'utente; oggetto con lettere accentate e testo col segno dell'euro riletti interi dal modulo
+  `email` di Python; con la parola sbagliata nessuna lettera e nel registro «utente o parola d'ordine
+  rifiutati: risposta 535 (5.7.8 Authentication credentials invalid)».
+- Alla prima prova col TLS dall'inizio il registro diceva «il server non offre un modo di entrare»:
+  era vero. aiosmtpd con `ssl_context` non si accorge di essere sotto TLS e, con `auth_require_tls`,
+  non offre `AUTH`. Limite suo, non nostro (`FONTI.md`); il messaggio ha detto la cosa giusta.
+- **La bottega** (`examples/bottega/prova.sh`, tre verifiche nuove: 254): una seconda bottega spedisce
+  attraverso `relay_finto.py` col TLS e l'ingresso. La conferma dell'ordine arriva sotto TLS a nome
+  dell'utente del relay; con la parola sbagliata l'ordine si fa lo stesso, la lettera non parte e il
+  registro dice perché, senza la parola.
+- `MANUALE.md`: chi scrive pagine sa ora che dove va la posta lo decide chi avvia il server.
+
 ## 2026-12-23 — Posta, tappa E2: utente e parola d'ordine del relay
 
 - `--mail=smtps://UTENTE@HOST` (anche `smtp+starttls://`), con la parola d'ordine da

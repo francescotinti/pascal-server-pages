@@ -747,6 +747,11 @@ visitor can be passed as it is: if it contains anything besides an address it is
 A public form that sends mail to an address chosen by the visitor can be used to pester
 others: it must be protected with the form token and, if needed, with a per-visitor limit kept in the session.
 
+Where the mail goes is decided by whoever starts the server, not by the page: a folder, the relay of the
+machine, or a mail provider reached over TLS with user and password (`--mail`, `--mail-ca`,
+`--mail-password-file`: `TECHNICAL.md`, "Mail"). If the relay refuses, the page receives false and the
+reason is in the logs of the server.
+
 ## Safe forms
 
 Every form that changes something carries a hidden field with the session token, and the page that receives it

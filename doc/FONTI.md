@@ -23,7 +23,7 @@ lettura. Le fonti che servono solo alla versione per Free Pascal (ramo `fpc`) so
 | https://github.com/francescotinti/authdb | La libreria dell'autenticazione (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect), un progetto PasBuild a sé. | In uso: commit fissato in `toolchain.version`; che cosa sta dove in `ESTRAZIONE_DB.md`. |
 | https://github.com/francescotinti/migrationsdb | La libreria delle migrazioni dello schema (file SQL numerati, passi in codice), un progetto PasBuild a sé sopra `basedb`. | In uso: commit fissato in `toolchain.version`; che cosa sta dove in `ESTRAZIONE_DB.md`. |
 | https://github.com/francescotinti/basedb | La libreria di accesso ai dati (driver SQLite, PostgreSQL, MySQL e MariaDB), un progetto PasBuild a sé. | In uso: commit fissato in `toolchain.version`; che cosa sta dove in `ESTRAZIONE_DB.md`. |
-| https://aiosmtpd.aio-libs.org/ | Server SMTP in Python, per provare la posta in locale contro un'implementazione vera. | Installato in `~/.cache/psp/smtp/venv`, con `server.py` che salva le lettere in una cartella. |
+| https://aiosmtpd.aio-libs.org/ | Server SMTP in Python, per provare la posta in locale contro un'implementazione vera. | Installato in `~/.cache/psp/smtp/venv`, con `server.py` che salva le lettere in una cartella e `server_tls.py` che vuole TLS (dall'inizio o STARTTLS) e un utente. Da sapere: col TLS dall'inizio (`ssl_context`) non offre `AUTH` se `auth_require_tls` resta vero (non si accorge di essere sotto TLS): è un suo limite, non del cliente. |
 
 ## L'idea e i precedenti
 

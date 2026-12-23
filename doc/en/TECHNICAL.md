@@ -60,7 +60,7 @@ Commands, from the root:
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
-    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (251 checks)
+    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (254 checks)
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
@@ -1012,7 +1012,10 @@ Tested: `confronta.sh` against `tools/relay_finto.py` in clear, with TLS from th
 with STARTTLS, and the refusals (a certificate nobody vouches for or signed by someone else, STARTTLS not
 offered, a TLS relay called in clear); signing in with the password from a file, the environment and the
 address, and the refusals (wrong password, a relay that does not offer sign-in, a relay that wants it and
-a server without a user); forty pages sending at once over TLS. Not tested: a relay on the Internet; a machine without
+a server without a user); forty pages sending at once over TLS; a real SMTP server on this machine
+(aiosmtpd 1.4.6 with TLS from the start and with STARTTLS, a user, right and wrong password; the letter
+read back by the `email` module of Python); the bottega confirming an order through the fake relay with
+TLS and sign-in (`examples/bottega/prova.sh`). Not tested: a relay on the Internet; a machine without
 `libssl.so.3`; whether over TLS the request waiting for the relay holds up a thread or only its fiber (not
 measured).
 

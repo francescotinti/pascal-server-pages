@@ -51,7 +51,8 @@ FINE
 BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@example.com --uploads="$DIR/caricati" --log-config="$DIR/registri.properties" --dev &
 SERVER=$!
 FORNITORE=""   # il fornitore OpenID finto, quando c'è: va fermato anche lui
-trap 'kill -TERM $SERVER $FORNITORE 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
+RELAY_POSTA=""; SERVER_POSTA=""   # il relay finto della posta e la bottega che spedisce attraverso di lui
+trap 'kill -TERM $SERVER $FORNITORE $SERVER_POSTA $RELAY_POSTA 2>/dev/null; wait $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
 
 ERRORI=0
@@ -549,6 +550,34 @@ ok "token: cambiata la parola d ordine, i token di quell utente cadono; la sua s
 ok "api: da un browser di un altro sito si può solo leggere (CORS)" 'curl -s -o /dev/null -D - -X OPTIONS -H "Origin: https://altro.example.it" -H "Access-Control-Request-Method: GET" "$U/api/prodotti" | tr -d "\r" | grep -c -x -e "HTTP/1.1 204 No Content" -e "Access-Control-Allow-Origin: \*" -e "Access-Control-Allow-Methods: GET" | grep -qx 3'
 # per ultimo: dopo, da questo indirizzo i token non si guardano più per cinque minuti
 ok "api: troppi token sbagliati dallo stesso indirizzo: 429 con Retry-After, anche per uno giusto; leggere senza token resta libero" 'nuovotoken admin/profilo; invia admin/profilo/token nome=Ultimo ambito=scrittura giorni=1 > /dev/null; ULTIMO="$(gettone)"; [ "${#ULTIMO}" = 69 ] && api -H "Authorization: Bearer $ULTIMO" -X DELETE "$U/api/prodotti/99999" | grep -q " 404$" && for n in $(seq 1 25); do curl -s -o /dev/null -H "Authorization: Bearer psp_0123456789abcdef_$(printf "%048d" "$n")" -X DELETE "$U/api/prodotti/99999"; done; curl -s -D - -o /dev/null -H "Authorization: Bearer $ULTIMO" -X DELETE "$U/api/prodotti/99999" | tr -d "\r" | grep -c -e "^HTTP/1.1 429 " -e "^Retry-After: [0-9]" | grep -qx 2 && [ "$(curl -s -o /dev/null -w "%{http_code}" "$U/api/prodotti/1")" = 200 ]'
+
+# --- posta attraverso un relay col TLS e l'ingresso (come un fornitore di posta): la conferma dell'ordine
+# arriva sotto TLS a nome dell'utente del relay; con la parola sbagliata l'ordine si fa lo stesso e il
+# registro dice perché la lettera non è partita. Un'altra bottega, su un'altra porta e un'altra base.
+CERTIFICATI_POSTA="${MAILKIT_SRC:-${PSP_TOOLS:-$HOME/.cache/psp}/mailkit}/src/test/tls"
+PORTA_RELAY=$((PORTA + 3))
+U="http://127.0.0.1:$((PORTA + 2))"; J="$DIR/biscotti-posta"
+python3 "$HERE/../../tools/relay_finto.py" "$PORTA_RELAY" "$DIR/relay" --tls="$CERTIFICATI_POSTA/server.pem,$CERTIFICATI_POSTA/server.key" --auth=ordini@example.com:parola-del-relay &
+RELAY_POSTA=$!
+# ordine_via_relay PAROLA: avvia la bottega con quella parola per il relay, fa un ordine, la ferma; in ESITO la risposta
+ordine_via_relay() {
+  printf '%s\n' "$1" > "$DIR/posta.parola"; chmod 600 "$DIR/posta.parola"
+  rm -f "$J" "$DIR"/posta.sqlite*
+  "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 2))" --db=bottega="$DIR/posta.sqlite" --mail="smtps://ordini@example.com@localhost:$PORTA_RELAY" --mail-ca="$CERTIFICATI_POSTA/ca.pem" --mail-password-file="$DIR/posta.parola" --mail-from=ordini@example.com --uploads="$DIR/caricati" > "$DIR/posta-uscita.txt" 2>&1 &
+  SERVER_POSTA=$!
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do curl -s -o /dev/null "$U/stile.css" && break; sleep 0.5; done
+  TOKEN="$(pagina cucina/tagliere-in-ulivo | grep -o 'name="token" value="[0-9a-f]*"' | head -1 | cut -d'"' -f4)"
+  invia carrello azione=aggiungi id=2 quanti=1 > /dev/null
+  invia checkout nome=Anna cognome=Rossi email=anna@example.com indirizzo="Via Roma 1" cap=20100 citta=Milano provincia=mi paese=IT > /dev/null
+  ESITO="$(invia conferma sped=standard modo=contrassegno)"
+  kill -TERM $SERVER_POSTA 2>/dev/null; wait $SERVER_POSTA 2>/dev/null; SERVER_POSTA=""
+}
+ordine_via_relay parola-del-relay
+ok "posta via relay col TLS: l ordine è creato" 'echo "$ESITO" | grep -q "^302 $U/grazie/BT"'
+ok "posta via relay col TLS: la conferma arriva sotto TLS, a nome dell utente del relay" '[ "$(ls "$DIR/relay" | wc -l)" = 1 ] && grep -q "^X-Envelope-Tls: TLSv1" "$DIR/relay/001.eml" && grep -q "^X-Envelope-User: ordini@example.com" "$DIR/relay/001.eml" && grep -q "^X-Envelope-To: anna@example.com" "$DIR/relay/001.eml" && grep -q "^To: <anna@example.com>" "$DIR/relay/001.eml"'
+ordine_via_relay parola-sbagliata
+ok "posta via relay, parola sbagliata: l ordine si fa lo stesso, la lettera no, e il registro dice perché (senza la parola)" 'echo "$ESITO" | grep -q "^302 $U/grazie/BT" && [ "$(ls "$DIR/relay" | wc -l)" = 1 ] && grep -q "posta, localhost:$PORTA_RELAY: utente o parola d.ordine rifiutati: risposta 535" "$DIR/posta-uscita.txt" && ! grep -q "parola-sbagliata" "$DIR/posta-uscita.txt"'
+kill $RELAY_POSTA 2>/dev/null; RELAY_POSTA=""
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi
 exit $ERRORI
