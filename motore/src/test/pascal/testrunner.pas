@@ -21,7 +21,8 @@ uses
   Controller.Tests,
   Config.Tests,
   Migrate.Tests,
-  Log.Tests;
+  Log.Tests,
+  Valid.Tests;
 
 begin
   Halt(RunAll());

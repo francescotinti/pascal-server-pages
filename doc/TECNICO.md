@@ -49,7 +49,7 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit e validator alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (256 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (268 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
@@ -111,6 +111,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspdate.pas` | le date delle pagine: i record di `DateUtils` di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`) come tipi già dichiarati, i loro metodi e le funzioni; `FormatDateTime` sui tipi nuovi |
 | `pspnumber.pas` | i numeri reali scritti come li scrive Free Pascal: `FloatToStr`, `FormatNumber`, `FormatFloat` (provati su 3 000 numeri generati da Free Pascal: `motore/src/test/resources/numeri.txt`) |
 | `psputil.pas` | `FormatNumber`, `FormatMoney`, `UrlSlug`, `IsEmail`, `IsDigits`, `OnlyChars`, `RandomNumber` |
+| `pspvalid.pas` | sopra la libreria `validator`: i validatori per nome (`PspValidatorNamed`), i formati del sito (`PspSetFormats`), il testo italiano di ogni rifiuto (`PspFaultText`, `PspSetFaultText`), e `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban` per le pagine |
 | `pspoidc.pas`, `pspjwt.pas` | sopra la libreria `authdb` (nomi del motore, messaggi in italiano): il cliente OpenID Connect (giro «authorization code» con PKCE, token d'identità RS256 controllato con le chiavi del fornitore) e i JWT in lettura; le richieste al fornitore con `Net.Http.Client` di Blaise, HTTPS da OpenSSL 3 del sistema (`libssl.so.3`, caricata alla prima richiesta: chi non usa OpenID non ne ha bisogno) |
 | `pspqr.pas` | codici QR come disegno SVG (`QrCode` delle pagine, `PspQrSvg` per i programmi): modo a byte, versioni da 1 a 40, quattro livelli di correzione; senza dipendenze dal motore |
 | `pspmail.pas` | posta di `Server.SendMail`: in una cartella o a un relay SMTP |
@@ -205,7 +206,7 @@ Funzioni libere dell'ospite: le date di Blaise (`pspdate.pas`: i tipi `TDate`, `
 `TInstant`, `TTimeZoneOffset` coi loro metodi, e `MakeDate`, `ParseDate`, `InstantNow`, `LocalNow`, `DateAddDays`…:
 l'elenco è nel manuale, «Date e ore»), `FormatDateTime(f, d)`,
 `FormatFloat(f, x)`, `FormatNumber`, `FormatMoney`, `Utf8Length(s)`, `Utf8Copy(s, da, quanti)`, `UrlSlug`,
-`OnlyChars`, `IsDigits`, `IsEmail`, `RandomNumber`, `QrCode`, `RandomToken`, `PasswordHash`, `PasswordCheck`, `Flash`,
+`OnlyChars`, `IsDigits`, `IsEmail`, `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`, `RandomNumber`, `QrCode`, `RandomToken`, `PasswordHash`, `PasswordCheck`, `Flash`,
 `SetFlash`. Un membro che un oggetto non ha dà l'errore «… non c'è ancora in questa versione», che una pagina
 può prendere con `try`.
 
@@ -396,15 +397,26 @@ validatori di numeri e date **convertono**: il valore è sempre nella forma che 
 `checkdigit`, `tld`…) e, quando il testo è giusto, il valore in forma canonica. Dice che un valore è scritto
 bene, non che esiste: nessun controllo apre una connessione.
 
-Oggi il motore ne usa una cosa sola: `PspIsEmail` (`psputil.pas`), cioè `IsEmail` nelle pagine, la regola
+Nel motore lo strato sopra la libreria è `pspvalid.pas`: i validatori **per nome** (`PspValidatorNamed`,
+`PspAddValidator` per quelli del sito), i **formati del sito** (`PspSetFormats`: stile dei numeri, modelli di
+data e ora, simboli e decimali degli importi; i sette validatori `integer`, `decimal`, `percent`, `currency`,
+`date`, `time`, `datetime` li seguono) e il **testo italiano di ogni rifiuto** (`PspFaultText`: cerca
+`validatore.motivo`, poi il solo motivo; `PspSetFaultText` li sostituisce; i segni `{field}`, `{min}`, `{max}`,
+`{pattern}` si riempiono in una passata sola, così un'etichetta che contiene un segno non viene riletta).
+Formati, validatori aggiunti e testi si decidono **prima di avviare il server** e poi si leggono soltanto:
+non c'è un lucchetto. Li usano `TPspForm` (`Check`, `CheckAs`, i messaggi predefiniti delle regole di
+sempre, `ErrorCode`, `Clean`: `doc/OGGETTI.md`, «I validatori nei moduli») e le pagine (`IsValid`,
+`ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`: `tests/pagine/controlli.psp`).
+
+`PspIsEmail` (`psputil.pas`) è `IsEmail` nelle pagine, la regola
 `Email` di `TPspForm`, il destinatario di `Server.SendMail`, `--mail-from` e i destinatari dell'appender
 `SMTP`. Il dominio dopo la `@` deve finire con un dominio di primo livello dell'elenco IANA che la libreria
 porta con sé (con la sua data: `TldListVersion`): un errore di battitura (`gmail.cmo`) è rifiutato, e lo sono
 anche i nomi riservati alle prove (`.test`, `.example`, `.invalid`). Negli script e negli esempi si usa
 `example.com`. L'elenco invecchia: lo si rifà con `tools/tlds.py` della libreria.
 
-Il resto (regole dei moduli sopra i validatori, messaggi per motivo, regole dichiarate nella classe o nel file
-del sito) è nel piano di `NEXT_SESSION.md`.
+Il resto (regole dichiarate nella classe o nel file del sito, il blocco del campo nelle viste) è nel piano di
+`NEXT_SESSION.md`.
 
 ## Registri (`psplog.pas` e la libreria `logkit`)
 

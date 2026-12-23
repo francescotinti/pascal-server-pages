@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Validazione: regole e messaggi nel motore (V6)
+
+- `pspvalid.pas`, lo strato del motore sopra `validator`: i validatori **per nome** (ventisette: `email`,
+  `iban`, `date`, `ittaxcode`…, più quelli che il sito aggiunge), i **formati del sito** (`PspSetFormats`) e
+  il **testo italiano di ogni rifiuto**: il validatore dà un motivo stabile, il motore cerca il testo di
+  `validatore.motivo` e poi del solo motivo (un'ottantina di testi nostri; il sito li sostituisce con
+  `PspSetFaultText`).
+- `TPspForm`: `Check(campo, validatore)` e `CheckAs(campo, 'iban')`; `ErrorCode` (la chiave del rifiuto,
+  che non cambia col testo); `Clean` (il valore convertito: `Value` resta ciò che è stato scritto, da
+  rimostrare); `SetLabel`, `Caption`, `ErrorField`, `ErrorLine` per l'elenco degli errori in cima al
+  modulo. Le regole di sempre (`Required`, `MaxLength`, `Digits`…) ora accettano di non avere un
+  messaggio: il testo è quello del motore. `CopyTo` mette nell'oggetto il valore convertito: una data
+  scritta `5/3/2026` e controllata arriva in una proprietà `TDate` (un test lo prova).
+- Nelle pagine: `IsValid(tipo, s)`, `ValueFault`, `ValueMessage`, `CleanValue`, e le scorciatoie `IsUrl`,
+  `IsIban` (`tests/pagine/controlli.psp`).
+- Due scelte da dire. **I testi nostri non nominano il campo** (stanno accanto alla casella: «Il campo è
+  obbligatorio.»): il piano diceva «con l'etichetta del campo», e l'etichetta c'è dove serve, nella riga
+  dell'elenco (`ErrorLine`: «Nome: Il campo è obbligatorio.») e nel segno `{field}` per i testi del sito.
+  **I formati predefiniti restano quelli di prima**: date `2026-12-25` e ore `18:05` (ciò che mandano i
+  campi `date` e `time` di un browser, e che `CopyTo` già leggeva), numeri con virgola o punto; un sito
+  che fa scrivere le date a mano sceglie `d/M/yyyy` con `PspSetFormats`.
+- Un difetto trovato da un test scritto apposta: i segni si riempivano uno dopo l'altro, e un'etichetta
+  che conteneva `{min}` veniva riletta e riempita. Ora è una passata sola.
+- `pspstdbeans.pas` rifatta col generatore (i metodi nuovi di `TPspForm` visibili alle viste).
+- Verifiche: 268 test (dodici nuovi), `prova.sh`, `confronta.sh` (una risposta nuova registrata:
+  `controlli.psp`), bottega.
+
 ## 2026-12-23 — Validazione: valori, Italia ed Europa (V4 e V5)
 
 - V4, i valori (`validator.number`, `validator.date`, `validator.regex`). Questi validatori **convertono**:

@@ -19,6 +19,7 @@
 127.0.0.1 GET 500 /errore-traduzione.psp "errore-traduzione.psp(2,1): errore di traduzione
 127.0.0.1 GET 200 /utf8.psp
 127.0.0.1 GET 200 /utilita.psp
+127.0.0.1 GET 200 /controlli.psp
 127.0.0.1 GET 200 /qr.psp
 127.0.0.1 GET 200 /registro.psp
 127.0.0.1 GET 200 /numeri-formati.psp

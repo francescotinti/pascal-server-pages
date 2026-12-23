@@ -10,7 +10,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, pspqr, psplog, logkit.event, logkit.logger, basedb.connection;
+  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspvalid, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, pspqr, psplog, logkit.event, logkit.logger, basedb.connection;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -551,7 +551,7 @@ const
     + 'uploadexists deleteupload uploadcount uploadname uploadkind uploadimagewidth uploadimageheight '
     + 'resizeupload resizeuploadcropped route sendmail mailenabled publicurl ';
   FreeFunctions = ' randomtoken passwordhash passwordcheck formatdatetime formatfloat '
-    + 'utf8length utf8copy flash setflash randomnumber formatnumber formatmoney urlslug onlychars isdigits '
+    + 'utf8length utf8copy flash setflash randomnumber formatnumber formatmoney urlslug onlychars isdigits isvalid valuefault valuemessage cleanvalue isurl isiban '
     + 'isemail qrcode ';
 
 function TRequestObject.HasMember(const Member: string): Boolean;
@@ -1241,6 +1241,37 @@ begin
       begin
         NeedCount(Args, 1, 'IsEmail');
         Result := PspBoolean(PspIsEmail(TextArg(Args, 0, 'IsEmail')));
+      end;
+    { i controlli della libreria validator, per nome: IsValid('iban', Testo) }
+    'isvalid':
+      begin
+        NeedCount(Args, 2, 'IsValid');
+        Result := PspBoolean(PspValueFault(TextArg(Args, 0, 'IsValid'), TextArg(Args, 1, 'IsValid')) = '');
+      end;
+    'valuefault':
+      begin
+        NeedCount(Args, 2, 'ValueFault');
+        Result := PspText(PspValueFault(TextArg(Args, 0, 'ValueFault'), TextArg(Args, 1, 'ValueFault')));
+      end;
+    'valuemessage':
+      begin
+        NeedCount(Args, 2, 'ValueMessage');
+        Result := PspText(PspValueMessage(TextArg(Args, 0, 'ValueMessage'), TextArg(Args, 1, 'ValueMessage')));
+      end;
+    'cleanvalue':
+      begin
+        NeedCount(Args, 2, 'CleanValue');
+        Result := PspText(PspCleanValue(TextArg(Args, 0, 'CleanValue'), TextArg(Args, 1, 'CleanValue')));
+      end;
+    'isurl':
+      begin
+        NeedCount(Args, 1, 'IsUrl');
+        Result := PspBoolean(PspValueFault('url', TextArg(Args, 0, 'IsUrl')) = '');
+      end;
+    'isiban':
+      begin
+        NeedCount(Args, 1, 'IsIban');
+        Result := PspBoolean(PspValueFault('iban', TextArg(Args, 0, 'IsIban')) = '');
       end;
     'qrcode':
       begin

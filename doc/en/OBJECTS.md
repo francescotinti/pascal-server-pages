@@ -570,9 +570,64 @@ Rules:
 | Method | What it does |
 |---|---|
 | `Bind(campi)`, `SetValue`, `LoadFromSession(campi, prefisso)`, `SaveToSession(prefisso)` | the values |
-| `Required`, `MaxLength`, `Email`, `Digits(campo, quante)`, `Letters(campo, quante)`, `OneOf(campo, ammessi)`, `Reject` | the checks: each with its own message; a field keeps the first error; the ones on format let an empty value through |
+| `Required`, `MaxLength`, `Email`, `Digits(campo, quante)`, `Letters(campo, quante)`, `OneOf(campo, ammessi)`, `Reject` | the checks: the last argument is the message, and without it the text is the engine's for that fault; a field keeps the first error; the ones on format let an empty value through |
+| `CheckAs(campo, 'iban')`, `Check(campo, Validatore)` | the field given to a validator of the `validator` library, by name or as an object (below) |
+| `SetLabel(campo, 'Indirizzo di posta')` | the label of the field, for the texts and for the list of the errors |
 | `Valid`, `CopyTo(Oggetto)` | outcome; values into the properties (texts, integers, booleans, `TDate`, `TTime`, `TDateTime`: a badly written integer is an error of the field; so is a date that is badly written or does not exist, with the message of the third argument, `CopyTo(Oggetto, 'Scrivi un numero.', 'Scrivi una data valida.')`; an empty date field gives the zero date, year 0) |
 | in views: `Modulo.Value('nome')`, `Modulo.Error('nome')`, `Modulo.ErrorCount` | to show the form again |
+| in views: `Modulo.Caption('nome')`, `Modulo.ErrorCode('nome')`, `Modulo.Clean('nome')`, `Modulo.ErrorField(N)`, `Modulo.ErrorLine(N)` | the label; the code of the refusal (`required`, `email.tld`); the converted value; the errors in order, from 1: the field and the line "Label: text", for a list at the top of the form |
+
+#### Validators in forms
+
+    Modulo.Bind(['posta', 'conto', 'nascita', 'prezzo']);
+    Modulo.SetLabel('conto', 'IBAN');
+    Modulo.Required('posta');
+    Modulo.CheckAs('posta', 'email');                   // «Il dominio non esiste: controlla la parte dopo l'ultimo punto.»
+    Modulo.CheckAs('conto', 'iban');
+    Modulo.CheckAs('nascita', 'date');                  // the way the site writes dates
+    Modulo.Check('prezzo', TDecimalValidator.Create('currency', ItalianNumbers(), 2, '0', '9999.99', '€'));
+    if not Modulo.Valid() then begin View('modulo'); Exit; end;
+    Conto := Modulo.Clean('conto');                     // «IT60X0542811101000000123456», however it was written
+
+A validator says **why** it refuses, with a stable fault (`format`, `checkdigit`, `tld`, `min`…), and the
+engine makes the text from it: first it looks for the text of that validator for that fault
+(`iban.checkdigit`), then for the one of the fault alone (`checkdigit`). `ErrorCode` gives that key, which
+does not change when the text does: it is what a program needs (an API, a test). The right value comes out
+**converted** to a single form (`Clean`): the IBAN without spaces and in capitals, `1.234,50` as `1234.50`,
+`25/12/2026` as `2026-12-25`, a telephone as `+390612345678`. `Value` stays what the person wrote, to show
+again; `CopyTo` puts the converted value into the object (a date written the Italian way reaches a `TDate`
+property).
+
+| Name | What it checks |
+|---|---|
+| `email`, `url`, `domain`, `ip`, `ipv4`, `ipv6` | e-mail, `http` and `https` addresses, domain names, IP addresses |
+| `iban`, `creditcard`, `isbn`, `issn`, `isin`, `ean13`, `ean8`, `upca` | codes with their check digit |
+| `integer`, `decimal`, `percent`, `currency` | numbers, written the way the site wants |
+| `date`, `time`, `datetime` | dates and times, written the way the site wants |
+| `ittaxcode`, `itvat`, `itpostcode` | Italian tax code, VAT number, postcode |
+| `euvat` | VAT number of a country of the Union, with its two letters in front |
+| `phone`, `itphone` | telephone with the international prefix; the second puts `+39` when it is missing |
+
+They say that a value is **written right**, not that it exists: none opens a connection. The limits of each
+are in the README of the library (for example: for twelve countries the VAT number is checked in its shape
+only).
+
+**The formats of the site** are decided once, before the server starts (unit `pspvalid`):
+
+    PspSetFormats('italian', 'd/M/yyyy', 'H:mm', 'd/M/yyyy H:mm', '€ EUR', 2);
+
+Numbers: `italian` (`1.234,5`), `english` (`1,234.5`), `plain` (`1234.5`), `easy` (comma or dot for the
+decimals, no thousands). Dates and times: a pattern with `d dd M MM yyyy H HH m mm s ss`. Without this call
+the formats are `easy` and what the `date`, `time` and `datetime-local` fields of a browser send
+(`2026-12-25`, `18:05`, `2026-12-25T18:05`): a site where dates are typed by hand in a text field chooses
+the Italian pattern.
+
+**The texts** (Italian) are replaced, one by one, with `PspSetFaultText('iban.checkdigit', '{field}: una
+cifra è sbagliata.')` or for the fault alone (`PspSetFaultText('required', 'Manca: {field}.')`); `{field}` is
+the label of the field, `{min}` and `{max}` the limits of the validator, `{pattern}` how a date is to be
+written (`g/m/aaaa`). Our texts do not name the field (they stand next to the input); the list at the top
+of the form is made by `ErrorLine`. A check of the site is added with `PspAddValidator('plate',
+TRegexValidator.Create('plate', '[A-Z]{2}\d{3}[A-Z]{2}', True, RegexStepLimit))` and then used by name.
 
 ### Tables: `TPspTable` (unit `psptable`)
 

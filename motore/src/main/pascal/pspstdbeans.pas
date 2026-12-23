@@ -26,7 +26,7 @@ type
 
 function TPspForm_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' value error errorcount ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' value error errorcode caption clean errorfield errorline errorcount ') >= 0;
 end;
 
 function TPspForm_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -47,6 +47,36 @@ begin
         PspBeanReadOnly(IsAssignment, 'TPspForm.Error');
         PspBeanNeedCount(Args, 1, 'TPspForm.Error');
         Result := PspText(Target.Error(PspBeanText(Args, 0, 'TPspForm.Error')));
+      end;
+    'errorcode':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.ErrorCode');
+        PspBeanNeedCount(Args, 1, 'TPspForm.ErrorCode');
+        Result := PspText(Target.ErrorCode(PspBeanText(Args, 0, 'TPspForm.ErrorCode')));
+      end;
+    'caption':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.Caption');
+        PspBeanNeedCount(Args, 1, 'TPspForm.Caption');
+        Result := PspText(Target.Caption(PspBeanText(Args, 0, 'TPspForm.Caption')));
+      end;
+    'clean':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.Clean');
+        PspBeanNeedCount(Args, 1, 'TPspForm.Clean');
+        Result := PspText(Target.Clean(PspBeanText(Args, 0, 'TPspForm.Clean')));
+      end;
+    'errorfield':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.ErrorField');
+        PspBeanNeedCount(Args, 1, 'TPspForm.ErrorField');
+        Result := PspText(Target.ErrorField(Int(PspBeanInteger(Args, 0, 'TPspForm.ErrorField'))));
+      end;
+    'errorline':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.ErrorLine');
+        PspBeanNeedCount(Args, 1, 'TPspForm.ErrorLine');
+        Result := PspText(Target.ErrorLine(Int(PspBeanInteger(Args, 0, 'TPspForm.ErrorLine'))));
       end;
     'errorcount':
       begin
@@ -81,6 +111,11 @@ begin
   Result := ''
     + 'function Value(Field: string): string;' + #10
     + 'function Error(Field: string): string;' + #10
+    + 'function ErrorCode(Field: string): string;' + #10
+    + 'function Caption(Field: string): string;' + #10
+    + 'function Clean(Field: string): string;' + #10
+    + 'function ErrorField(Number: Int): string;' + #10
+    + 'function ErrorLine(Number: Int): string;' + #10
     + 'property ErrorCount: Int read;' + #10
     ;
 end;

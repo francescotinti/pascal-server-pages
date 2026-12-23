@@ -1,0 +1,69 @@
+<%
+  { I controlli della libreria validator nelle pagine: IsValid, ValueFault, CleanValue, ValueMessage
+    per nome del controllo, e le due scorciatoie IsUrl e IsIban. }
+%><%!
+procedure Controllo(const Tipo, Testo: string);
+begin
+  Write(Tipo + ' [' + Testo + '] ');
+  if IsValid(Tipo, Testo) then
+    Write('ok [' + CleanValue(Tipo, Testo) + ']')
+  else
+    Write(ValueFault(Tipo, Testo) + ': ' + ValueMessage(Tipo, Testo) + ' [' + CleanValue(Tipo, Testo) + ']');
+  Write(Chr(10));
+end;
+
+function BoolText(Valore: Boolean): string;
+begin
+  if Valore then Result := 'si' else Result := 'no';
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Controllo('iban', 'IT60 X054 2811 1010 0000 0123 456');
+  Controllo('iban', 'IT61X0542811101000000123456');
+  Controllo('iban', 'XX60X0542811101000000123456');
+  Controllo('email', 'ada@example.com');
+  Controllo('email', 'ada@gmail.cmo');
+  Controllo('url', 'https://example.com/a?b=1');
+  Controllo('url', 'ftp://example.com');
+  Controllo('domain', 'münchen.de');
+  Controllo('ip', '192.168.1.300');
+  Controllo('ip', '2001:db8::1');
+  Controllo('creditcard', '4111 1111 1111 1111');
+  Controllo('creditcard', '4111111111111112');
+  Controllo('isbn', '978-0-306-40615-7');
+  Controllo('isbn', '0-306-40615-2');
+  Controllo('ean13', '4006381333931');
+  Controllo('ean13', '4006381333932');
+  Controllo('integer', '1.234');
+  Controllo('integer', '12');
+  Controllo('decimal', '12,50');
+  Controllo('decimal', '1.234,50');
+  Controllo('percent', '12,5 %');
+  Controllo('currency', '€ 9,90');
+  Controllo('currency', '9,901');
+  Controllo('date', '2026-12-25');
+  Controllo('date', '2026-02-31');
+  Controllo('date', '25/12/2026');
+  Controllo('time', '8:05');
+  Controllo('time', '25:00');
+  Controllo('datetime', '2026-12-25T18:05');
+  Controllo('ittaxcode', 'rssmra85t10a562s');
+  Controllo('ittaxcode', 'RSSMRA85T10A562T');
+  Controllo('ittaxcode', 'RSSMRA85B30A562G');
+  Controllo('itvat', 'IT 0074 3110 157');
+  Controllo('itvat', '123');
+  Controllo('itpostcode', '20121');
+  Controllo('itpostcode', '99999');
+  Controllo('euvat', 'nl 0044.95.445.B01');
+  Controllo('euvat', 'DE136695977');
+  Controllo('euvat', '00743110157');
+  Controllo('phone', '+39 (06) 1234-5678');
+  Controllo('phone', '06 1234 5678');
+  Controllo('itphone', '06 1234 5678');
+  Controllo('phone', '');
+  Riga('IsUrl("https://example.com")', BoolText(IsUrl('https://example.com')));
+  Riga('IsUrl("example.com")', BoolText(IsUrl('example.com')));
+  Riga('IsIban("IT60X0542811101000000123456")', BoolText(IsIban('IT60X0542811101000000123456')));
+  Riga('IsIban("IT60")', BoolText(IsIban('IT60')));
+  try Riga('IsValid("codice", "x")', BoolText(IsValid('codice', 'x'))); except Riga('IsValid("codice", "x")', 'ERRORE'); end;
+%>

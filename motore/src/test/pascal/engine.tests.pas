@@ -668,6 +668,17 @@ begin
     + '<% Dice(IsEmail(''ada@example.com'')); Dice(IsEmail(''a@b.c'')); Dice(IsEmail(''a..b@example.com'')); Dice(IsEmail(''a@-b.com''));'
     + ' Dice(IsDigits(''0123'')); Dice(IsDigits('''')); Dice(IsDigits(''12a'')); Dice(OnlyChars(''abba'', ''ab'')); Dice(OnlyChars(''abc'', ''ab'')); %>');
   AssertEquals('snnnsnnsn', Render('campi.psp', '', ''));
+  { i controlli della libreria validator, per nome }
+  Put(FRoot + '/controlli.psp', '<%! procedure Dice(Valore: Boolean); begin if Valore then Write(''s'') else Write(''n''); end; %>'
+    + '<% Dice(IsValid(''iban'', ''IT60 X054 2811 1010 0000 0123 456'')); Dice(IsValid(''iban'', ''IT61X0542811101000000123456''));'
+    + ' Dice(IsIban(''IT60X0542811101000000123456'')); Dice(IsUrl(''https://example.com/a?b=1'')); Dice(IsUrl(''example.com'')); %>'
+    + '|<%= ValueFault(''iban'', ''IT61X0542811101000000123456'') %>|<%= CleanValue(''ittaxcode'', ''rssmra85t10a562s'') %>'
+    + '|<%= ValueMessage(''itvat'', ''123'') %>|<%= CleanValue(''decimal'', ''12,50'') %>|<%= ValueFault(''date'', ''2026-02-31'') %>');
+  AssertEquals('snssn|checkdigit|RSSMRA85T10A562S|La partita IVA ha 11 cifre.|12.50|invalid', Render('controlli.psp', '', ''));
+  Put(FRoot + '/controllo-ignoto.psp', '<%= IsValid(''codice'', ''x'') %>');
+  AssertTrue(ErrorOf('controllo-ignoto.psp'), Pos('non c''è un controllo di nome "codice"', ErrorOf('controllo-ignoto.psp')) >= 0);
+  Put(FRoot + '/controllo-argomenti.psp', '<%= IsValid(''iban'') %>');
+  AssertTrue(ErrorOf('controllo-argomenti.psp'), Pos('IsValid', ErrorOf('controllo-argomenti.psp')) >= 0);
   Put(FRoot + '/caso.psp', '<%! var Giro, Fuori, Numero: Integer; %><% for Giro := 1 to 500 do begin Numero := RandomNumber(7);'
     + ' if (Numero < 0) or (Numero > 6) then Fuori := Fuori + 1; end; %><%= Fuori %> <%= RandomNumber(1) %>');
   AssertEquals('0 0', Render('caso.psp', '', ''));

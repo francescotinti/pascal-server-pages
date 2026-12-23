@@ -569,9 +569,62 @@ Regole:
 | Metodo | Che cosa fa |
 |---|---|
 | `Bind(campi)`, `SetValue`, `LoadFromSession(campi, prefisso)`, `SaveToSession(prefisso)` | i valori |
-| `Required`, `MaxLength`, `Email`, `Digits(campo, quante)`, `Letters(campo, quante)`, `OneOf(campo, ammessi)`, `Reject` | i controlli: ognuno con il suo messaggio; un campo tiene il primo errore; quelli sul formato lasciano passare il vuoto |
+| `Required`, `MaxLength`, `Email`, `Digits(campo, quante)`, `Letters(campo, quante)`, `OneOf(campo, ammessi)`, `Reject` | i controlli: l'ultimo argomento è il messaggio, e se manca il testo è quello del motore per quel motivo; un campo tiene il primo errore; quelli sul formato lasciano passare il vuoto |
+| `CheckAs(campo, 'iban')`, `Check(campo, Validatore)` | il campo passato a un validatore della libreria `validator`, per nome o come oggetto (qui sotto) |
+| `SetLabel(campo, 'Indirizzo di posta')` | l'etichetta del campo, per i testi e per l'elenco degli errori |
 | `Valid`, `CopyTo(Oggetto)` | esito; valori nelle proprietà (testi, interi, booleani, `TDate`, `TTime`, `TDateTime`: un intero scritto male è un errore del campo; lo è anche una data scritta male o che non esiste, col messaggio del terzo argomento, `CopyTo(Oggetto, 'Scrivi un numero.', 'Scrivi una data valida.')`; un campo di data vuoto dà la data zero, anno 0) |
 | nelle viste: `Modulo.Value('nome')`, `Modulo.Error('nome')`, `Modulo.ErrorCount` | per rimostrare il modulo |
+| nelle viste: `Modulo.Caption('nome')`, `Modulo.ErrorCode('nome')`, `Modulo.Clean('nome')`, `Modulo.ErrorField(N)`, `Modulo.ErrorLine(N)` | l'etichetta; il codice del rifiuto (`required`, `email.tld`); il valore convertito; gli errori in ordine, da 1: il campo e la riga «Etichetta: testo», per un elenco in cima al modulo |
+
+#### I validatori nei moduli
+
+    Modulo.Bind(['posta', 'conto', 'nascita', 'prezzo']);
+    Modulo.SetLabel('conto', 'IBAN');
+    Modulo.Required('posta');
+    Modulo.CheckAs('posta', 'email');                   // «Il dominio non esiste: controlla la parte dopo l'ultimo punto.»
+    Modulo.CheckAs('conto', 'iban');
+    Modulo.CheckAs('nascita', 'date');                  // come il sito scrive le date
+    Modulo.Check('prezzo', TDecimalValidator.Create('currency', ItalianNumbers(), 2, '0', '9999.99', '€'));
+    if not Modulo.Valid() then begin View('modulo'); Exit; end;
+    Conto := Modulo.Clean('conto');                     // «IT60X0542811101000000123456», comunque sia stato scritto
+
+Un validatore dice **perché** rifiuta, con un motivo stabile (`format`, `checkdigit`, `tld`, `min`…), e il
+motore ne fa il testo: prima cerca quello del validatore per quel motivo (`iban.checkdigit`), poi quello del
+solo motivo (`checkdigit`). `ErrorCode` dà quella chiave, che non cambia se cambia il testo: è ciò che serve a
+un programma (un'API, un test). Il valore giusto esce **convertito** in una forma sola (`Clean`): l'IBAN senza
+spazi e in maiuscole, `1.234,50` come `1234.50`, `25/12/2026` come `2026-12-25`, un telefono come
+`+390612345678`. `Value` resta ciò che la persona ha scritto, da rimostrare; `CopyTo` mette nell'oggetto il
+valore convertito (una data scritta all'italiana arriva in una proprietà `TDate`).
+
+| Nome | Che cosa controlla |
+|---|---|
+| `email`, `url`, `domain`, `ip`, `ipv4`, `ipv6` | posta, indirizzi `http` e `https`, nomi di dominio, indirizzi IP |
+| `iban`, `creditcard`, `isbn`, `issn`, `isin`, `ean13`, `ean8`, `upca` | codici con la loro cifra di controllo |
+| `integer`, `decimal`, `percent`, `currency` | numeri, scritti come vuole il sito |
+| `date`, `time`, `datetime` | date e ore, scritte come vuole il sito |
+| `ittaxcode`, `itvat`, `itpostcode` | codice fiscale, partita IVA, CAP |
+| `euvat` | partita IVA di un paese dell'Unione, con le due lettere davanti |
+| `phone`, `itphone` | telefono col prefisso internazionale; il secondo mette `+39` se manca |
+
+Dicono che un valore è **scritto bene**, non che esiste: nessuno apre una connessione. I limiti di ognuno
+sono nel README della libreria (per esempio: di dodici paesi la partita IVA è controllata solo nella forma).
+
+**I formati del sito** si decidono una volta, prima di avviare il server (unità `pspvalid`):
+
+    PspSetFormats('italian', 'd/M/yyyy', 'H:mm', 'd/M/yyyy H:mm', '€ EUR', 2);
+
+Numeri: `italian` (`1.234,5`), `english` (`1,234.5`), `plain` (`1234.5`), `easy` (virgola o punto per i
+decimali, niente migliaia). Date e ore: un modello con `d dd M MM yyyy H HH m mm s ss`. Senza questa chiamata
+valgono `easy` e ciò che mandano i campi `date`, `time` e `datetime-local` di un browser (`2026-12-25`,
+`18:05`, `2026-12-25T18:05`): un sito che fa scrivere le date a mano in un campo di testo sceglie il modello
+italiano.
+
+**I testi** si sostituiscono, uno per uno, con `PspSetFaultText('iban.checkdigit', '{field}: una cifra è
+sbagliata.')` o per il solo motivo (`PspSetFaultText('required', 'Manca: {field}.')`); `{field}` è l'etichetta
+del campo, `{min}` e `{max}` i limiti del validatore, `{pattern}` come va scritta una data (`g/m/aaaa`). I
+nostri testi non nominano il campo (stanno accanto alla casella); l'elenco in cima al modulo lo fa
+`ErrorLine`. Un controllo del sito si aggiunge con `PspAddValidator('plate', TRegexValidator.Create('plate',
+'[A-Z]{2}\d{3}[A-Z]{2}', True, RegexStepLimit))` e poi si usa per nome.
 
 ### Tabelle: `TPspTable` (unità `psptable`)
 

@@ -58,9 +58,26 @@ tappa, il suo commit, la CI verde, poi la successiva.
   campi del modulo; il CAP è solo un intervallo (00010–98168); il telefono non sa quali prefissi
   esistono, e il prefisso predefinito va bene per l'Italia (lo zero resta) ma non per i paesi dove lo
   zero iniziale cade.
-- V6: motore, regole e messaggi: `pspvalid.pas`; `TPspForm.Check(campo, validatore)`; ogni rifiuto ha un
-  **codice stabile** e il motore ne compone il testo italiano predefinito con l'etichetta del campo
-  (sostituibile dal sito); funzioni nelle pagine (`IsUrl`, `IsIban`…: nomi che diventano presi).
+- V6 **fatta** (2026-12-23): nel motore `pspvalid.pas` (validatori per nome, formati del sito, testo
+  italiano di ogni rifiuto), `TPspForm.Check`, `CheckAs`, `ErrorCode`, `Clean`, `SetLabel`, `ErrorLine`;
+  nelle pagine `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban` (`doc/OGGETTI.md`,
+  «I validatori nei moduli»). Da sapere:
+  - **i testi nostri non nominano il campo** («Il campo è obbligatorio.», accanto alla casella); l'etichetta
+    sta nella riga dell'elenco (`ErrorLine`) e nel segno `{field}` per i testi del sito. Il piano diceva
+    «con l'etichetta»: se l'utente la vuole dentro ogni testo, sono gli ottanta testi di `pspvalid.pas`;
+  - **i formati predefiniti sono rimasti quelli di prima** (date `2026-12-25`, ore `18:05`, numeri con
+    virgola o punto): un sito li cambia con `PspSetFormats`, per ora solo dal Pascal (dal file del sito
+    in V7). Da decidere se il predefinito deve diventare quello italiano;
+  - i limiti nei testi escono nella forma del valore («La data non può essere prima del 2026-01-01.»),
+    non in quella del sito;
+  - **nomi presi nelle pagine**: `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`
+    (una pagina che li dichiarava non compila più);
+  - formati, validatori del sito e testi si impostano prima di avviare il server: cambiarli dopo non è
+    protetto da un lucchetto;
+  - `Email` del modulo ora passa dal validatore: il codice del rifiuto è `email.tld`, `email.format`…
+  Non provato: i testi letti da una persona in un modulo vero (arriva con la bottega, V9); il costo di
+  un controllo sotto carico. Non fatto: gli errori campo per campo dentro il «problema» JSON (ora c'è
+  `ErrorCode`: da decidere se `Unprocessable` deve portarli).
 - V7: regole dichiarate **nei due modi** (scelta dell'utente): nella classe in Pascal (un metodo `Rules`
   accanto alle proprietà) **oppure** nel file del sito (`context.xml`, «assai comodo per modificare senza
   ricompilare»); `Modulo.Validate(Oggetto)`; i formati di date e numeri del sito decisi in un posto.
@@ -536,6 +553,6 @@ Il resto, da confermare con l'utente, in ordine:
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), le funzioni `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`, l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `QrCode`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (`class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`, `interface` con `class(Base, IUno)`), le date coi tipi di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`, con campi e metodi: `Data.Year`, `Data.ToString()`; le funzioni `MakeDate`, `ParseDate`, `LocalNow`, `InstantNow`, `DateAddDays` e le altre di `DateUtils`; le nostre `IsDate`, `IsTime`, `IsDateTime`, `IsValidDate`, `IsValidTime`, `IsValidDateTime`; `FormatDateTime(formato, valore)`; `DB.FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant`; tolte `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate(formato, testo)`), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.
