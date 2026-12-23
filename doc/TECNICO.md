@@ -31,7 +31,7 @@ repository).
 | `motore/` | la libreria `psp`: sorgenti in `motore/src/main/pascal`, test in `motore/src/test/pascal` (con `blaise.testing`), dati dei test in `motore/src/test/resources` | `motore/target/TestRunner` |
 | `pspd/` | il server HTTP per i siti di sole pagine (`pspd/src/main/pascal/pspd.pas`: chiama `PspRunHttpServer`) | `pspd/target/pspd` |
 | `tools/pspbeans/` | il generatore del collegamento fra le classi del sito e le pagine | `tools/pspbeans/target/pspbeans` |
-| `tools/` | `protocollo.py` (HTTP a mano, usato da `prova.sh`), `relay_finto.py` (relay SMTP finto, usato da `confronta.sh`), `ascolta.py` (raccoglitore di registri finto, TCP e UDP, usato da `prova.sh`), `traduci.py` (la parte ripetitiva del passaggio di un'unità da Free Pascal al dialetto) | |
+| `tools/` | `protocollo.py` (HTTP a mano, usato da `prova.sh`), `relay_finto.py` (relay SMTP finto, usato da `confronta.sh`), `ascolta.py` (raccoglitore di registri finto, TCP, UDP e TLS, usato da `prova.sh`), `raccogli_http.py` (lo stesso per HTTP), `traduci.py` (la parte ripetitiva del passaggio di un'unità da Free Pascal al dialetto) | |
 | `examples/emporio` | sito completo di sole pagine («Model 1»): lo esegue `pspd` | |
 | `examples/negozio` | server con un oggetto proprio (un carrello) | `examples/negozio/target/negozio` |
 | `examples/scheletro` | punto di partenza per un sito nuovo con controller e viste | `examples/scheletro/target/scheletro` |
@@ -408,26 +408,26 @@ sull'uscita del programma: sono per chi lo avvia.
 `RollingFile` (per dimensione, per giorno, quanti tenerne, `filePattern` per dove vanno i file messi da parte), `Memory`, `Async` (una coda davanti ad altri appender), `SMTP` (una posta per gli errori), `Socket` (le righe a un'altra macchina, in TCP o UDP), `Syslog` (lo stesso, nel formato di syslog); layout a modello (`%d %-5p %c
 [%X{request}] %m%n`) o `JsonLayout` (una riga JSON per evento, col contesto); un livello per logger. Un esempio:
 
-    property.dove = /var/log/psp
+    property.folder = /var/log/psp
 
     appender.server.type = RollingFile
-    appender.server.fileName = ${dove}/server.log
+    appender.server.fileName = ${folder}/server.log
     appender.server.layout.pattern = %d %-5p %c [%X{request}] %m%n
     appender.server.policies.time.interval = 1
     appender.server.strategy.max = 30
 
-    appender.richieste.type = RollingFile
-    appender.richieste.fileName = ${dove}/richieste.json
-    appender.richieste.layout.type = JsonLayout
-    appender.richieste.filePattern = ${dove}/archivio/richieste.%d{yyyy-MM-dd}.%i.json
-    appender.richieste.policies.size.size = 50MB
-    appender.richieste.strategy.max = 10
+    appender.requests.type = RollingFile
+    appender.requests.fileName = ${folder}/richieste.json
+    appender.requests.layout.type = JsonLayout
+    appender.requests.filePattern = ${folder}/archivio/richieste.%d{yyyy-MM-dd}.%i.json
+    appender.requests.policies.size.size = 50MB
+    appender.requests.strategy.max = 10
 
     rootLogger = info, server
 
-    logger.richieste.name = psp.access
-    logger.richieste.additivity = false
-    logger.richieste.appenderRef.a.ref = richieste
+    logger.requests.name = psp.access
+    logger.requests.additivity = false
+    logger.requests.appenderRef.a.ref = requests
 
 Senza `filePattern` i file messi da parte restano accanto al file (`server.log.2026-12-21`, oppure
 `.1`, `.2` se si ruota solo per dimensione). Con `filePattern`, come in log4j2, vanno dove dice lui:
@@ -450,15 +450,15 @@ file messo da parte (nella stessa cartella). `.zip`, `.bz2` e `.xz` sono rifiuta
 **Una posta per gli errori**: un appender `SMTP` manda una posta quando arriva una riga dal livello
 `error` in su, con la posta del server (`--mail`, `--mail-from`: senza, il server non parte e lo dice).
 
-    appender.posta.type = SMTP
-    appender.posta.to = guardia@example.com, capo@example.com
-    appender.posta.subject = [negozio] %p %c: %m
-    appender.posta.layout.pattern = %d %-5p %c [%X{request}] %m%n
-    appender.posta.burstSummarizingSeconds = 300
-    appender.codaposta.type = Async
-    appender.codaposta.appenderRef.a.ref = posta
+    appender.mail.type = SMTP
+    appender.mail.to = guardia@example.com, capo@example.com
+    appender.mail.subject = [negozio] %p %c: %m
+    appender.mail.layout.pattern = %d %-5p %c [%X{request}] %m%n
+    appender.mail.burstSummarizingSeconds = 300
+    appender.mailqueue.type = Async
+    appender.mailqueue.appenderRef.a.ref = mail
 
-    rootLogger = info, server, codaposta
+    rootLogger = info, server, mailqueue
 
 - `subject` è un modello come quello delle righe: nella casella due errori diversi sono due righe
   diverse, e lo stesso errore una conversazione sola (una riga, al più 150 byte).
@@ -479,12 +479,12 @@ file messo da parte (nella stessa cartella). `.zip`, `.bz2` e `.xz` sono rifiuta
 **Senza aspettare il disco**: un appender `Async` sta davanti ad altri, con una coda e un thread suo
 (l'`AsyncAppender` di log4j); chi serve la richiesta mette la riga in coda e prosegue.
 
-    appender.coda.type = Async
-    appender.coda.appenderRef.a.ref = richieste
-    appender.coda.bufferSize = 1024
-    appender.coda.blocking = true
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = requests
+    appender.queue.bufferSize = 1024
+    appender.queue.blocking = true
 
-    logger.richieste.appenderRef.a.ref = coda
+    logger.requests.appenderRef.a.ref = queue
 
 - `bufferSize` (1024 se non detto) è il limite della coda. Piena, con `blocking = true` (predefinito)
   chi scrive aspetta: nessuna riga si perde, e un disco che resta lento rallenta il server come senza
@@ -542,13 +542,13 @@ queste velocità è lui il limite: le differenze piccole non si vedono.
 raccoglitore in rete (il `SocketAppender` di log4j). Con `JsonLayout` è una riga JSON per evento, ciò che
 leggono gli ingressi TCP e UDP di Logstash, Vector e Fluent Bit.
 
-    appender.lontano.type = Socket
-    appender.lontano.host = registri.example.com
-    appender.lontano.port = 5170
-    appender.lontano.layout.type = JsonLayout
-    appender.coda.type = Async
-    appender.coda.appenderRef.a.ref = lontano
-    rootLogger = info, coda
+    appender.far.type = Socket
+    appender.far.host = registri.example.com
+    appender.far.port = 5170
+    appender.far.layout.type = JsonLayout
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = far
+    rootLogger = info, queue
 
 - `protocol` = `TCP` (se non si dice) oppure `UDP`; `connectTimeoutMillis` e `writeTimeoutMillis` (2000
   ciascuno), `reconnectionDelayMillis` (5000; 0 riprova a ogni riga). `SSL` è il TLS, qui sotto.
@@ -605,13 +605,13 @@ lettere accentate, dati strutturati con virgolette e parentesi: tutti i campi le
 
 **Cifrato (TLS)**: `protocol = SSL` (o `TLS`) su un appender `Socket` o `Syslog`.
 
-    appender.lontano.type = Syslog
-    appender.lontano.host = registri.example.com
-    appender.lontano.port = 6514
-    appender.lontano.protocol = SSL
-    appender.lontano.ssl.trustStore.location = /etc/sito/ca-del-raccoglitore.pem
-    appender.coda.type = Async
-    appender.coda.appenderRef.a.ref = lontano
+    appender.far.type = Syslog
+    appender.far.host = registri.example.com
+    appender.far.port = 6514
+    appender.far.protocol = SSL
+    appender.far.ssl.trustStore.location = /etc/sito/ca-del-raccoglitore.pem
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = far
 
 - **Il certificato del raccoglitore e il suo nome si verificano sempre**: `ssl.verifyHostName = false` è
   rifiutato. Per un certificato firmato in casa, `ssl.trustStore.location` è il file PEM di chi lo ha
@@ -628,11 +628,50 @@ lettere accentate, dati strutturati con virgolette e parentesi: tutti i campi le
 - Non c'è: un certificato del cliente; UDP cifrato.
 
 Provato il 2026-12-22: nei test della libreria contro un server TLS suo (certificato giusto, di un altro
-nome, firmato da nessuno, coi due TLS); a mano e in `prova.sh` contro `openssl s_server`, anche fermo
+nome, firmato da nessuno, coi due TLS); a mano contro `openssl s_server` e in `prova.sh` contro `tools/ascolta.py` col TLS, anche fermi
 a TLS 1.2 (`-tls1_2`). Non provato: una macchina senza `libssl.so.3` dal vivo (il ripiego è nei test),
 un raccoglitore vero su Internet, un certificato scaduto o revocato.
 
-Non c'è: HTTP (tappa K4 del piano).
+**A un raccoglitore HTTP**: l'appender `Http` manda le righe con POST (o PUT).
+
+    appender.web.type = Http
+    appender.web.url = https://logs.example.com/ingest
+    appender.web.layout.type = JsonLayout
+    appender.web.headers.Authorization = Bearer ${env:LOG_TOKEN}
+    appender.web.batchSize = 100
+    appender.web.batchMillis = 1000
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = web
+    rootLogger = info, queue
+
+- **Il corpo è il testo delle righe, una dopo l'altra**, come le scrive il layout: con `JsonLayout` un
+  oggetto JSON per riga (NDJSON, `application/x-ndjson`), che Vector, Fluent Bit, Logstash e VictoriaLogs
+  leggono così com'è. **Non** si compongono i formati con un involucro loro: il push di Loki, il `_bulk`
+  di Elasticsearch.
+- **Una risposta da 200 a 299 vuol dire scritta; ogni altra, e nessuna risposta, non scritta**, per tutte
+  le righe della richiesta: contate e perse (non si tengono da parte per rimandarle), e il server dice
+  quante e perché («HTTP 503»).
+- **A gruppi**: con `batchSize` sopra 1 le righe aspettano in memoria finché sono tante, o il corpo passa
+  1 MB, o la più vecchia ha aspettato `batchMillis` (1000). All'arresto ordinato parte ciò che aspetta;
+  un programma ucciso lo perde. Senza `batchSize` ogni riga è una richiesta.
+- La connessione resta aperta fra le richieste. Una che il raccoglitore ha chiuso nel frattempo si riapre
+  e la richiesta si rifà una volta: una riga può arrivare due volte, se il raccoglitore l'aveva presa e
+  ha chiuso prima di rispondere.
+- `https://` è il TLS di qui sopra (stesse chiavi `ssl.…`, certificato sempre verificato), e come lui
+  va per forza dietro un `Async`. Con `http://` senza coda il server avvisa: ogni richiesta aspetta la
+  risposta (`readTimeoutMillis`, 5000).
+- `method` (`POST`, `PUT`), `contentType`, `headers.NOME = valore` (non `Host`, `Content-Length`,
+  `Content-Type`), `connectTimeoutMillis`, `writeTimeoutMillis`, `readTimeoutMillis`,
+  `reconnectionDelayMillis`. Un indirizzo con nome e parola d'ordine dentro è rifiutato: vanno in
+  un'intestazione, meglio se presa dall'ambiente (`${env:…}`), perché il file dei registri si legge.
+- Non c'è: corpo compresso, rimandi (un 301 è una riga non scritta), proxy, HTTP/2.
+
+Provato il 2026-12-23: nei test della libreria contro un server HTTP suo, in chiaro e con TLS (risposte
+che dicono no, connessioni che finiscono in ogni modo, un raccoglitore che tace); in `prova.sh` contro
+`tools/raccogli_http.py` (righe a gruppi, un raccoglitore che risponde 503). Non provato: un
+raccoglitore vero (Vector, VictoriaLogs), il costo sotto carico.
+
+Non c'è: i registri in una base di dati (tappe K5 e K6 del piano).
 
 ## Che cosa si serve
 
@@ -1062,8 +1101,8 @@ i programmi che li riproducono; https://github.com/graemeg/blaise/issues/280). I
 dati per corretti tutti e nove. Con il commit fissato ora (`e23fa5c0`) i programmi di `segnalazione/` non li
 riproducono più: memoria ferma a due lunghezze, `@Result` compila, `deadline_crash` regge 500 000 richieste
 con le scadenze. I rimedi per le perdite di memoria sono stati tolti, ciascuno con la sua misura
-(`HISTORY.md`); gli altri sono ancora nel codice, e la lista dice quali. L'ultimo difetto della lista è
-nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
+(`HISTORY.md`); gli altri sono ancora nel codice, e la lista dice quali. Gli ultimi due difetti della lista
+sono nuovi, e non sono segnalati. Le regole per chi scrive codice sono in `BLAISE.md`.
 
 - **Tempi massimi che facevano cadere il programma**: ogni attesa con scadenza (`ReadTimeoutMs`,
   `WriteTimeoutMs`, e il ciclo di accettazione di `TTcpServer`) avviava una fibra d'appoggio, e sotto carico
@@ -1144,6 +1183,14 @@ nuovo, e non è segnalato. Le regole per chi scrive codice sono in `BLAISE.md`.
   `malloc`: un tracciatore precaricato vede solo le librerie C.
 
 Il dialetto (stringhe contate da 0, `Pos` che dà −1, nomi che mancano, cose da non usare) è in `BLAISE.md`.
+- **`Halt` da dentro lo scheduler delle fibre** (trovato il 2026-12-23, non segnalato): `Halt` rilascia le
+  variabili globali del programma e poi chiama `exit()`, che fa liberare al thread la sua memoria, mentre
+  gli altri thread dello scheduler girano ancora e interrogano il reattore. Una volta ogni tanto il server
+  finiva l'arresto ordinato con un errore di segmento (esito 139) invece che con 0: 6 arresti su 80 in
+  una build, nessuno su 160 in quella di prima (dipende da come il linker dispone il programma). Rimedio:
+  `psphttp` finito l'arresto (sessioni salvate, registri scritti e chiusi) esce con `_exit`, senza
+  smontare nulla: 100 arresti su 100 con esito 0. Da riprovare con Blaise 0.17.0.
+
 
 ## Server di prova delle basi di dati
 

@@ -7,7 +7,7 @@ libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo com
 successiva.
 
 - G1 e G2 **fatte**: la libreria `logkit` (https://github.com/francescotinti/logkit, pubblica, in inglese,
-  65 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
+  73 test): logger a gerarchia, livelli, appender (uscita, file, file che ruotano, memoria), layout a modello
   e JSON, contesto, configurazione `.properties` in stile log4j2 con rilettura. Da sapere: il README è stato letto dall'utente il 2026-12-22; non ha una CI sua; la configurazione di log4j2 è stata presa a memoria (non ci sono filtri oltre la soglia). Provati il 2026-12-22: due programmi sullo stesso
   file che ruota (6 001 righe su 6 001, tutte intere: una prova sola, non una garanzia), un disco pieno
   (`/dev/full`: le pagine vanno e il server lo dice), un cambio di minuto e uno d'ora veri. Non provato:
@@ -116,8 +116,24 @@ successiva.
     rifatta); `prova.sh` la prende dalla copia di `logkit` sotto `~/.cache/psp`. Non provato: una
     macchina senza `libssl.so.3` dal vivo, un raccoglitore vero su Internet, un certificato scaduto.
     Da decidere: un certificato del cliente.
-  - K4 `Http` (`url`, `method`, intestazioni, tempi massimi, non 2xx = non scritta; in più di log4j
-    l'invio a blocchi, per Loki ed Elasticsearch).
+  - K4 **fatta** (2026-12-23): appender `Http` (`logkit.http`; `doc/TECNICO.md`, «Registri»): una
+    richiesta per riga o a gruppi (`batchSize`, `batchMillis`), intestazioni, `https`, connessione
+    tenuta. Da sapere: il corpo è NDJSON (Vector, Fluent Bit, Logstash, VictoriaLogs); **i formati di
+    Loki e di Elasticsearch `_bulk` non si compongono** (il piano li nominava: da decidere se servono);
+    una riga può arrivare due volte dopo una connessione caduta; il thread di ogni coda `Async` ora si
+    sveglia una volta al secondo. Non provato: un raccoglitore vero, il costo sotto carico (non
+    misurato: il percorso di una richiesta senza `Http` è cambiato solo per quel risveglio).
+  - **Difetto trovato durante K4, non dei registri**: l'arresto ordinato finiva ogni tanto con un errore
+    di segmento (`Halt` di Blaise da dentro lo scheduler; `doc/TECNICO.md`, «Difetti di Blaise»). Ora
+    `psphttp` esce con `_exit`. Da fare: riprovarlo con Blaise 0.17.0 senza il rimedio e, se c'è
+    ancora, preparare un programma che lo riproduce per l'autore (invio solo con l'OK dell'utente).
+  - **Blaise 0.17.0 è uscita il 2026-12-22** (https://github.com/graemeg/blaise/discussions/293):
+    l'utente ha chiesto di passarci. È il prossimo passo, prima di K5. Da sapere: ogni indice è
+    controllato (stringhe e array statici), il compilatore rifiuta cose che prima passavano, `Halt`
+    esegue le sezioni `finalization`: vanno ricompilate e riprovate anche le quattro librerie.
+  - Dal 2026-12-23, per richiesta dell'utente, i nomi scelti da noi negli esempi e nei file di prova
+    sono in inglese (`appender.queue`, non `appender.coda`): rinominati in `prova.sh`, nella prova
+    della bottega e in `doc/TECNICO.md`.
   - K5 `Database` nella libreria (`tableName`, `columnMapping`, `bufferSize`,
     `reconnectIntervalMillis`; chi scrive è un oggetto del programma, come `TLogMailSender`).
   - K6 `Database` nel motore sopra `basedb` (connessione sua, non quella della pagina; SQLite,

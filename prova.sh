@@ -131,47 +131,47 @@ ok "arresto ordinato: la richiesta in corso finisce e il programma esce con 0" '
 # la rilettura del file senza riavviare, SIGHUP che riapre i file (logrotate)
 mkdir -p "$DATI/registri"
 cat > "$DATI/registri/log.properties" <<FINE
-property.dove = $DATI/registri
+property.folder = $DATI/registri
 appender.server.type = File
-appender.server.fileName = \${dove}/server.log
+appender.server.fileName = \${folder}/server.log
 appender.server.layout.pattern = %p %c [%X{request}] %m%n
-appender.richieste.type = RollingFile
-appender.richieste.fileName = \${dove}/richieste.json
-appender.richieste.layout.type = JsonLayout
-appender.richieste.policies.size.size = 10MB
-appender.giri.type = RollingFile
-appender.giri.fileName = \${dove}/giri.log
-appender.giri.filePattern = \${dove}/archivio/giri.%d{yyyy-MM-dd}.%i.log
-appender.giri.layout.pattern = %m%n
-appender.giri.policies.size.size = 60
-appender.giri.strategy.max = 2
-appender.compressi.type = RollingFile
-appender.compressi.fileName = \${dove}/compresso.log
-appender.compressi.filePattern = \${dove}/compressi/giri.%i.log.gz
-appender.compressi.layout.pattern = %m%n
-appender.compressi.policies.size.size = 60
-appender.dietro.type = File
-appender.dietro.fileName = \${dove}/dietro.log
-appender.dietro.layout.pattern = %m%n
-appender.coda.type = Async
-appender.coda.appenderRef.a.ref = dietro
-appender.coda.bufferSize = 8
-appender.posta.type = SMTP
-appender.posta.to = guardia@example.com
-appender.posta.subject = [prova] %p %c
-appender.posta.burstSummarizingSeconds = 3
-appender.codaposta.type = Async
-appender.codaposta.appenderRef.a.ref = posta
+appender.requests.type = RollingFile
+appender.requests.fileName = \${folder}/richieste.json
+appender.requests.layout.type = JsonLayout
+appender.requests.policies.size.size = 10MB
+appender.rolling.type = RollingFile
+appender.rolling.fileName = \${folder}/giri.log
+appender.rolling.filePattern = \${folder}/archivio/giri.%d{yyyy-MM-dd}.%i.log
+appender.rolling.layout.pattern = %m%n
+appender.rolling.policies.size.size = 60
+appender.rolling.strategy.max = 2
+appender.compressed.type = RollingFile
+appender.compressed.fileName = \${folder}/compresso.log
+appender.compressed.filePattern = \${folder}/compressi/giri.%i.log.gz
+appender.compressed.layout.pattern = %m%n
+appender.compressed.policies.size.size = 60
+appender.behind.type = File
+appender.behind.fileName = \${folder}/dietro.log
+appender.behind.layout.pattern = %m%n
+appender.queue.type = Async
+appender.queue.appenderRef.a.ref = behind
+appender.queue.bufferSize = 8
+appender.mail.type = SMTP
+appender.mail.to = guardia@example.com
+appender.mail.subject = [prova] %p %c
+appender.mail.burstSummarizingSeconds = 3
+appender.mailqueue.type = Async
+appender.mailqueue.appenderRef.a.ref = mail
 rootLogger = warn, server
-logger.richieste.name = psp.access
-logger.richieste.level = info
-logger.richieste.additivity = false
-logger.richieste.appenderRef.a.ref = richieste
-logger.richieste.appenderRef.b.ref = giri
-logger.richieste.appenderRef.c.ref = coda
-logger.richieste.appenderRef.d.ref = compressi
-logger.pagine.name = psp.page
-logger.pagine.appenderRef.a.ref = codaposta
+logger.requests.name = psp.access
+logger.requests.level = info
+logger.requests.additivity = false
+logger.requests.appenderRef.a.ref = requests
+logger.requests.appenderRef.b.ref = rolling
+logger.requests.appenderRef.c.ref = queue
+logger.requests.appenderRef.d.ref = compressed
+logger.pages.name = psp.page
+logger.pages.appenderRef.a.ref = mailqueue
 FINE
 mkdir -p "$DATI/registri/posta"
 mkdir -p "$DATI/registri/archivio"; echo "non è un registro" > "$DATI/registri/archivio/giri.appunti.log"
@@ -206,9 +206,9 @@ ok "filePattern che finisce in .gz: i file messi da parte sono compressi, gzip l
 ok "un file dei registri sbagliato ferma l avvio: file, riga e motivo (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: .*log.properties, riga 1: not a level: tanto$" "$DATI/registri/rifiuto.txt"'
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/log.properties" --log="$DATI/registri/altro.txt" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
 ok "--log-config non sta insieme a --log; --log-level vuole un livello" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config non sta insieme a --log" "$DATI/registri/rifiuto.txt" && ! "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=tanto > "$DATI/registri/rifiuto.txt" 2>&1 && grep -q "^pspd: --log-level: atteso trace, debug" "$DATI/registri/rifiuto.txt"'
-printf 'appender.posta.type = SMTP\nappender.posta.to = guardia@example.com\nrootLogger = warn, posta\n' > "$DATI/registri/posta.properties"
+printf 'appender.mail.type = SMTP\nappender.mail.to = guardia@example.com\nrootLogger = warn, mail\n' > "$DATI/registri/posta.properties"
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/posta.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
-ok "un appender SMTP senza la posta del server ferma l avvio (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender SMTP posta vuole la posta del server: mancano --mail e --mail-from$" "$DATI/registri/rifiuto.txt"'
+ok "un appender SMTP senza la posta del server ferma l avvio (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender SMTP mail vuole la posta del server: mancano --mail e --mail-from$" "$DATI/registri/rifiuto.txt"'
 # la coda all'arresto: dietro c'è una FIFO che nessuno legge per tre secondi, e SIGTERM arriva prima
 mkfifo "$DATI/registri/lento.fifo"
 python3 -c 'import sys, time
@@ -216,8 +216,8 @@ with open(sys.argv[1], "rb") as tubo, open(sys.argv[2], "wb") as copia:
     time.sleep(3)
     copia.write(tubo.read())' "$DATI/registri/lento.fifo" "$DATI/registri/letto.txt" &
 LETTORE=$!
-{ printf 'appender.lento.type = File\nappender.lento.fileName = %s\nappender.lento.layout.pattern = %%m ' "$DATI/registri/lento.fifo"; head -c 150 /dev/zero | tr '\0' 'x'
-  printf '%%n\nappender.q.type = Async\nappender.q.appenderRef.a.ref = lento\nrootLogger = info, q\n'; } > "$DATI/registri/lento.properties"
+{ printf 'appender.slow.type = File\nappender.slow.fileName = %s\nappender.slow.layout.pattern = %%m ' "$DATI/registri/lento.fifo"; head -c 150 /dev/zero | tr '\0' 'x'
+  printf '%%n\nappender.q.type = Async\nappender.q.appenderRef.a.ref = slow\nrootLogger = info, q\n'; } > "$DATI/registri/lento.properties"
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/lento.properties" > "$DATI/registri/uscita-lento.txt" 2>&1 &
 SERVER=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.5; done
@@ -225,14 +225,14 @@ curl -s -o /dev/null "$U/index.psp?[1-800]"
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; ESITO=$?; wait $LETTORE 2>/dev/null
 ok "appender Async: SIGTERM con la coda piena e il disco fermo: l arresto aspetta e scrive tutte le righe (esito 0)" '[ $ESITO = 0 ] && [ "$(wc -l < "$DATI/registri/letto.txt")" -ge 801 ]'
 # un disco pieno: le pagine vanno, e il server dice che le righe non si scrivono
-printf 'appender.pieno.type = File\nappender.pieno.fileName = /dev/full\nrootLogger = info, pieno\n' > "$DATI/registri/pieno.properties"
+printf 'appender.full.type = File\nappender.full.fileName = /dev/full\nrootLogger = info, full\n' > "$DATI/registri/pieno.properties"
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/pieno.properties" > "$DATI/registri/uscita-pieno.txt" 2>&1 &
 SERVER=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.5; done
 PIENO="$(curl -s -o /dev/null -w '%{http_code}' "$U/index.psp")"
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do grep -q "non è riuscito" "$DATI/registri/uscita-pieno.txt" && break; sleep 0.5; done
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
-ok "un appender che non riesce a scrivere (disco pieno) non ferma le pagine, e il server lo dice sull uscita degli errori" '[ "$PIENO" = 200 ] && grep -q "^registri: l.appender pieno non è riuscito a scrivere [0-9]* eventi" "$DATI/registri/uscita-pieno.txt"'
+ok "un appender che non riesce a scrivere (disco pieno) non ferma le pagine, e il server lo dice sull uscita degli errori" '[ "$PIENO" = 200 ] && grep -q "^registri: l.appender full non è riuscito a scrivere [0-9]* eventi" "$DATI/registri/uscita-pieno.txt"'
 # un appender Socket: le righe a un raccoglitore in rete, in TCP e in UDP; il raccoglitore si ferma e riparte
 PORTA_RACCOLTA="${PORTA_RACCOLTA:-8193}"
 python3 "$HERE/tools/ascolta.py" "$PORTA_RACCOLTA" "$DATI/registri/raccolta" &
@@ -256,15 +256,15 @@ appender.sys.protocol = UDP
 appender.sys.facility = LOCAL3
 appender.sys.appName = pspd
 appender.sys.newLine = true
-appender.coda.type = Async
-appender.coda.appenderRef.a.ref = tcp
-appender.coda.appenderRef.b.ref = udp
-appender.coda.appenderRef.c.ref = sys
-appender.diretto.type = Socket
-appender.diretto.host = 127.0.0.1
-appender.diretto.port = $PORTA_RACCOLTA
-appender.diretto.filter.threshold.level = fatal
-rootLogger = info, coda, diretto
+appender.queue.type = Async
+appender.queue.appenderRef.a.ref = tcp
+appender.queue.appenderRef.b.ref = udp
+appender.queue.appenderRef.c.ref = sys
+appender.direct.type = Socket
+appender.direct.host = 127.0.0.1
+appender.direct.port = $PORTA_RACCOLTA
+appender.direct.filter.threshold.level = fatal
+rootLogger = info, queue, direct
 FINE
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/rete.properties" > "$DATI/registri/uscita-rete.txt" 2>&1 &
 SERVER=$!
@@ -273,7 +273,7 @@ curl -s -o /dev/null "$U/index.psp?[1-50]"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(wc -l < "$DATI/registri/raccolta.tcp" 2>/dev/null || echo 0)" -ge 51 ] && break; sleep 0.3; done
 ok "appender Socket: le righe arrivano a un raccoglitore in rete, in TCP (JSON, una per riga) e in UDP" '[ "$(grep -c "^{.*\"logger\":\"psp.access\".*\"path\":\"/index.psp\"}}$" "$DATI/registri/raccolta.tcp")" -ge 51 ] && grep -q "^psp.access " "$DATI/registri/raccolta.udp"'
 ok "appender Syslog: un messaggio RFC 5424 per richiesta, con priorità, macchina, programma, processo e il contesto come dati strutturati" 'grep -q -E "^<158>1 [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+[+-][0-9]{2}:[0-9]{2} [^ ]+ pspd [0-9]+ - \[mdc@32473 logger=\"psp.access\" request=\"[^\"]+\" address=\"127.0.0.1\" method=\"GET\" status=\"200\" millis=\"[0-9]+\" path=\"/index.psp\"\] " "$DATI/registri/raccolta.udp"'
-ok "appender Socket senza una coda davanti: il server avvisa che le pagine aspetterebbero con lui" 'grep -q "^registri: l.appender diretto scrive in rete senza una coda davanti" "$DATI/registri/uscita-rete.txt" && ! grep -q "appender tcp scrive in rete" "$DATI/registri/uscita-rete.txt"'
+ok "appender Socket senza una coda davanti: il server avvisa che le pagine aspetterebbero con lui" 'grep -q "^registri: l.appender direct scrive in rete senza una coda davanti" "$DATI/registri/uscita-rete.txt" && ! grep -q "appender tcp scrive in rete" "$DATI/registri/uscita-rete.txt"'
 kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
 PRIMA="$(wc -l < "$DATI/registri/raccolta.tcp")"
 curl -s -o /dev/null "$U/index.psp?[1-5]"
@@ -289,43 +289,72 @@ for i in 1 2 3 4 5 6 7 8 9 10; do grep -q "dopo-il-fermo" "$DATI/registri/raccol
 ok "appender Socket: col raccoglitore fermo le pagine vanno e il server dice che le righe non partono; quando riparte, le righe arrivano di nuovo" '[ "$SENZA" = 200 ] && grep -q "^registri: l.appender tcp non è riuscito a scrivere [0-9]* eventi" "$DATI/registri/uscita-rete.txt" && [ "$(grep -c "dopo-il-fermo" "$DATI/registri/raccolta.tcp")" = 5 ] && [ "$(wc -l < "$DATI/registri/raccolta.tcp")" -ge "$((PRIMA + 5))" ]'
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
 kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
-# TLS verso il raccoglitore: openssl s_server fermo a TLS 1.2, col certificato di prova di logkit
-PORTA_TLS="${PORTA_TLS:-8192}"
+# TLS verso il raccoglitore: uno fermo a TLS 1.2, col certificato di prova di logkit
+PORTA_TLS="${PORTA_TLS:-8192}"; PRIMA_DEL_TLS=$ERRORI
 CERTIFICATI="${LOGKIT_SRC:-${PSP_TOOLS:-$HOME/.cache/psp}/logkit}/src/test/tls"
-mkfifo "$DATI/registri/tls.fifo"
-openssl s_server -accept "$PORTA_TLS" -cert "$CERTIFICATI/server.pem" -key "$CERTIFICATI/server.key" -quiet -tls1_2 < "$DATI/registri/tls.fifo" > "$DATI/registri/tls.txt" 2> /dev/null &
+python3 "$HERE/tools/ascolta.py" "$PORTA_TLS" "$DATI/registri/tls" "$CERTIFICATI/server.pem" "$CERTIFICATI/server.key" tls1.2 &
 RACCOLTA=$!
-exec 9> "$DATI/registri/tls.fifo"
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "$DATI/registri/tls.pronto" ] && break; sleep 0.3; done
 cat > "$DATI/registri/tls.properties" <<FINE
-appender.sicuro.type = Socket
-appender.sicuro.host = localhost
-appender.sicuro.port = $PORTA_TLS
-appender.sicuro.protocol = SSL
-appender.sicuro.ssl.trustStore.location = $CERTIFICATI/ca.pem
-appender.sicuro.layout.pattern = %c %m%n
-appender.diffida.type = Socket
-appender.diffida.host = localhost
-appender.diffida.port = $PORTA_TLS
-appender.diffida.protocol = SSL
-appender.diffida.layout.pattern = non deve arrivare %m%n
-appender.coda.type = Async
-appender.coda.appenderRef.a.ref = sicuro
-appender.coda.appenderRef.b.ref = diffida
-rootLogger = info, coda
+appender.secure.type = Socket
+appender.secure.host = localhost
+appender.secure.port = $PORTA_TLS
+appender.secure.protocol = SSL
+appender.secure.ssl.trustStore.location = $CERTIFICATI/ca.pem
+appender.secure.layout.pattern = %c %m%n
+appender.wary.type = Socket
+appender.wary.host = localhost
+appender.wary.port = $PORTA_TLS
+appender.wary.protocol = SSL
+appender.wary.layout.pattern = non deve arrivare %m%n
+appender.queue.type = Async
+appender.queue.appenderRef.a.ref = secure
+appender.queue.appenderRef.b.ref = wary
+rootLogger = info, queue
 FINE
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/tls.properties" > "$DATI/registri/uscita-tls.txt" 2>&1 &
 SERVER=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.5; done
 curl -s -o /dev/null "$U/index.psp?[1-5]"
-for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do grep -q "appender diffida non è riuscito" "$DATI/registri/uscita-tls.txt" && break; sleep 0.5; done
-ok "appender Socket con TLS: le righe arrivano cifrate a un raccoglitore fermo a TLS 1.2, col certificato di chi lo ha firmato" '[ "$(grep -c "^psp.access " "$DATI/registri/tls.txt")" -ge 6 ]'
-ok "appender Socket con TLS: senza il certificato di chi ha firmato quello del raccoglitore nulla parte, e il server dice perché" 'grep -q "^registri: l.appender diffida non è riuscito a scrivere [0-9]* eventi (.*): ..*" "$DATI/registri/uscita-tls.txt" && ! grep -q "non deve arrivare" "$DATI/registri/tls.txt" && ! grep -q "appender sicuro non è riuscito" "$DATI/registri/uscita-tls.txt"'
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do grep -q "appender wary non è riuscito" "$DATI/registri/uscita-tls.txt" && [ "$(grep -c "^psp.access " "$DATI/registri/tls.tcp" 2>/dev/null || echo 0)" -ge 6 ] && break; sleep 0.5; done
+ok "appender Socket con TLS: le righe arrivano cifrate a un raccoglitore fermo a TLS 1.2, col certificato di chi lo ha firmato" '[ "$(grep -c "^psp.access " "$DATI/registri/tls.tcp")" -ge 6 ]'
+ok "appender Socket con TLS: senza il certificato di chi ha firmato quello del raccoglitore nulla parte, e il server dice perché" 'grep -q "^registri: l.appender wary non è riuscito a scrivere [0-9]* eventi (.*): ..*" "$DATI/registri/uscita-tls.txt" && ! grep -q "non deve arrivare" "$DATI/registri/tls.tcp" && ! grep -q "appender secure non è riuscito" "$DATI/registri/uscita-tls.txt"'
+[ "$ERRORI" = "$PRIMA_DEL_TLS" ] || { echo "  uscita del server:"; sed -n 1,12p "$DATI/registri/uscita-tls.txt"; }
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
-exec 9>&-
 kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
-printf 'appender.sicuro.type = Socket\nappender.sicuro.host = localhost\nappender.sicuro.port = %s\nappender.sicuro.protocol = SSL\nrootLogger = info, sicuro\n' "$PORTA_TLS" > "$DATI/registri/tls-diretto.properties"
+printf 'appender.secure.type = Socket\nappender.secure.host = localhost\nappender.secure.port = %s\nappender.secure.protocol = SSL\nrootLogger = info, secure\n' "$PORTA_TLS" > "$DATI/registri/tls-diretto.properties"
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/tls-diretto.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
-ok "un appender TLS senza una coda davanti ferma l avvio (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender sicuro usa TLS e va messo dietro un appender Async" "$DATI/registri/rifiuto.txt"'
+ok "un appender TLS senza una coda davanti ferma l avvio (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender secure usa TLS e va messo dietro un appender Async" "$DATI/registri/rifiuto.txt"'
+# HTTP verso il raccoglitore: le righe a gruppi, un raccoglitore che rifiuta
+PORTA_HTTP="${PORTA_HTTP:-8194}"
+python3 "$HERE/tools/raccogli_http.py" "$PORTA_HTTP" "$DATI/registri/web" &
+RACCOLTA=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "$DATI/registri/web.pronto" ] && break; sleep 0.3; done
+cat > "$DATI/registri/http.properties" <<FINE
+appender.web.type = Http
+appender.web.url = http://127.0.0.1:$PORTA_HTTP/registri?fonte=pspd
+appender.web.layout.type = JsonLayout
+appender.web.headers.Authorization = Bearer di-prova
+appender.web.batchSize = 20
+appender.web.batchMillis = 300
+appender.queue.type = Async
+appender.queue.appenderRef.a.ref = web
+rootLogger = info, queue
+FINE
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/http.properties" > "$DATI/registri/uscita-http.txt" 2>&1 &
+SERVER=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.5; done
+curl -s -o /dev/null "$U/index.psp?[1-60]"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do [ "$(grep -c "\"logger\":\"psp.access\"" "$DATI/registri/web.corpi" 2>/dev/null || echo 0)" -ge 61 ] && break; sleep 0.3; done
+ok "appender Http: le righe arrivano a un raccoglitore HTTP, in JSON una per riga, con l intestazione chiesta" '[ "$(grep -c "^{.*\"logger\":\"psp.access\".*\"path\":\"/index.psp\"}}$" "$DATI/registri/web.corpi")" -ge 61 ] && ! grep -v -q "^POST /registri?fonte=pspd tipo=application/x-ndjson autorizzazione=Bearer di-prova righe=[0-9]* stato=200$" "$DATI/registri/web.richieste"'
+ok "appender Http: le righe partono a gruppi (meno richieste che righe), e l ultima non aspetta le altre per sempre" '[ "$(wc -l < "$DATI/registri/web.richieste")" -le 30 ] && grep -q " righe=20 " "$DATI/registri/web.richieste"'
+echo 503 > "$DATI/registri/web.stato"
+RIFIUTATE=$(curl -s -o /dev/null -w "%{http_code}" "$U/index.psp")
+curl -s -o /dev/null "$U/index.psp?[1-5]"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do grep -q "appender web non è riuscito" "$DATI/registri/uscita-http.txt" && break; sleep 0.5; done
+ok "appender Http: un raccoglitore che risponde 503 non ferma le pagine, e il server dice quante righe non sono state prese e perché" '[ "$RIFIUTATE" = 200 ] && grep -q "^registri: l.appender web non è riuscito a scrivere [0-9]* eventi (.*): HTTP 503$" "$DATI/registri/uscita-http.txt"'
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+kill $RACCOLTA 2>/dev/null; wait $RACCOLTA 2>/dev/null
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-level=error > "$DATI/registri/uscita.txt" 2>&1 &
 SERVER=$!
 for tentativo in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/index.psp" && break; sleep 0.3; done

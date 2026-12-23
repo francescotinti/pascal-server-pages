@@ -34,7 +34,7 @@ repository).
 | `motore/` | the `psp` library: sources in `motore/src/main/pascal`, tests in `motore/src/test/pascal` (with `blaise.testing`), test data in `motore/src/test/resources` | `motore/target/TestRunner` |
 | `pspd/` | the HTTP server for pages-only sites (`pspd/src/main/pascal/pspd.pas`: it calls `PspRunHttpServer`) | `pspd/target/pspd` |
 | `tools/pspbeans/` | the generator of the binding between the site's classes and the pages | `tools/pspbeans/target/pspbeans` |
-| `tools/` | `protocollo.py` (HTTP by hand, used by `prova.sh`), `relay_finto.py` (fake SMTP relay, used by `confronta.sh`), `ascolta.py` (fake log collector, TCP and UDP, used by `prova.sh`), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
+| `tools/` | `protocollo.py` (HTTP by hand, used by `prova.sh`), `relay_finto.py` (fake SMTP relay, used by `confronta.sh`), `ascolta.py` (fake log collector, TCP, UDP and TLS, used by `prova.sh`), `raccogli_http.py` (the same for HTTP), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
 | `examples/emporio` | complete pages-only site ("Model 1"): run by `pspd` | |
 | `examples/negozio` | server with an object of its own (a shopping cart) | `examples/negozio/target/negozio` |
 | `examples/scheletro` | starting point for a new site with controllers and views | `examples/scheletro/target/scheletro` |
@@ -413,26 +413,26 @@ output: they are for whoever starts it.
 `RollingFile` (by size, by day, how many to keep, `filePattern` for where the files put aside go), `Memory`, `Async` (a queue in front of other appenders), `SMTP` (a mail for errors), `Socket` (the lines to another machine, over TCP or UDP), `Syslog` (the same, in the syslog format); a pattern layout (`%d %-5p %c
 [%X{request}] %m%n`) or `JsonLayout` (one JSON line per event, with the context); a level per logger. An example:
 
-    property.dove = /var/log/psp
+    property.folder = /var/log/psp
 
     appender.server.type = RollingFile
-    appender.server.fileName = ${dove}/server.log
+    appender.server.fileName = ${folder}/server.log
     appender.server.layout.pattern = %d %-5p %c [%X{request}] %m%n
     appender.server.policies.time.interval = 1
     appender.server.strategy.max = 30
 
-    appender.richieste.type = RollingFile
-    appender.richieste.fileName = ${dove}/richieste.json
-    appender.richieste.layout.type = JsonLayout
-    appender.richieste.filePattern = ${dove}/archivio/richieste.%d{yyyy-MM-dd}.%i.json
-    appender.richieste.policies.size.size = 50MB
-    appender.richieste.strategy.max = 10
+    appender.requests.type = RollingFile
+    appender.requests.fileName = ${folder}/richieste.json
+    appender.requests.layout.type = JsonLayout
+    appender.requests.filePattern = ${folder}/archivio/richieste.%d{yyyy-MM-dd}.%i.json
+    appender.requests.policies.size.size = 50MB
+    appender.requests.strategy.max = 10
 
     rootLogger = info, server
 
-    logger.richieste.name = psp.access
-    logger.richieste.additivity = false
-    logger.richieste.appenderRef.a.ref = richieste
+    logger.requests.name = psp.access
+    logger.requests.additivity = false
+    logger.requests.appenderRef.a.ref = requests
 
 Without `filePattern` the files put aside stay next to the file (`server.log.2026-12-21`, or `.1`,
 `.2` when rolling by size only). With `filePattern`, as in log4j2, they go where it says: `%d{…}` is
@@ -455,15 +455,15 @@ compression and 76–79,000 without, same memory.
 **A mail for errors**: an `SMTP` appender sends a mail when a line at level `error` or above arrives,
 with the server's mail (`--mail`, `--mail-from`: without them the server does not start, and says so).
 
-    appender.posta.type = SMTP
-    appender.posta.to = guardia@example.com, capo@example.com
-    appender.posta.subject = [negozio] %p %c: %m
-    appender.posta.layout.pattern = %d %-5p %c [%X{request}] %m%n
-    appender.posta.burstSummarizingSeconds = 300
-    appender.codaposta.type = Async
-    appender.codaposta.appenderRef.a.ref = posta
+    appender.mail.type = SMTP
+    appender.mail.to = guardia@example.com, capo@example.com
+    appender.mail.subject = [negozio] %p %c: %m
+    appender.mail.layout.pattern = %d %-5p %c [%X{request}] %m%n
+    appender.mail.burstSummarizingSeconds = 300
+    appender.mailqueue.type = Async
+    appender.mailqueue.appenderRef.a.ref = mail
 
-    rootLogger = info, server, codaposta
+    rootLogger = info, server, mailqueue
 
 - `subject` is a pattern like the one of the lines: in the mailbox two different errors are two
   different lines, and the same error is one conversation (one line, at most 150 bytes).
@@ -486,12 +486,12 @@ with the server's mail (`--mail`, `--mail-from`: without them the server does no
 thread of its own (log4j's `AsyncAppender`); whoever serves the request puts the line in the queue and
 goes on.
 
-    appender.coda.type = Async
-    appender.coda.appenderRef.a.ref = richieste
-    appender.coda.bufferSize = 1024
-    appender.coda.blocking = true
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = requests
+    appender.queue.bufferSize = 1024
+    appender.queue.blocking = true
 
-    logger.richieste.appenderRef.a.ref = coda
+    logger.requests.appenderRef.a.ref = queue
 
 - `bufferSize` (1024 if not said) is the limit of the queue. When it is full, with `blocking = true`
   (the default) whoever writes waits: no line is lost, and a disk that stays slow slows the server as
@@ -638,11 +638,50 @@ accented letters, structured data with quotes and brackets: every field read cor
 - Not there: a client certificate; encrypted UDP.
 
 Tested on 2026-12-22: in the library's tests against a TLS server of its own (right certificate, one of
-another name, one signed by nobody, with both TLS implementations); by hand and in `prova.sh` against
-`openssl s_server`, also stopped at TLS 1.2 (`-tls1_2`). Not tested: a machine without `libssl.so.3`
+another name, one signed by nobody, with both TLS implementations); by hand against `openssl s_server` and in `prova.sh` against
+`tools/ascolta.py` with TLS, also stopped at TLS 1.2. Not tested: a machine without `libssl.so.3`
 live (the fallback is in the tests), a real collector on the Internet, an expired or revoked certificate.
 
-Not there: HTTP (stage K4 of the plan).
+**To an HTTP collector**: the `Http` appender sends the lines with POST (or PUT).
+
+    appender.web.type = Http
+    appender.web.url = https://logs.example.com/ingest
+    appender.web.layout.type = JsonLayout
+    appender.web.headers.Authorization = Bearer ${env:LOG_TOKEN}
+    appender.web.batchSize = 100
+    appender.web.batchMillis = 1000
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = web
+    rootLogger = info, queue
+
+- **The body is the text of the lines, one after the other**, as the layout writes them: with
+  `JsonLayout` a JSON object per line (NDJSON, `application/x-ndjson`), which Vector, Fluent Bit,
+  Logstash and VictoriaLogs read as it is. Formats with an envelope of their own are **not** composed:
+  Loki's push, Elasticsearch's `_bulk`.
+- **An answer from 200 to 299 means written; any other, and no answer, not written**, for all the lines
+  of the request: counted and lost (they are not kept to be sent again), and the server says how many
+  and why ("HTTP 503").
+- **In groups**: with `batchSize` above 1 the lines wait in memory until there are that many, or the
+  body passes 1 MB, or the oldest has waited `batchMillis` (1000). An orderly stop sends what waits; a
+  killed program loses it. Without `batchSize` each line is a request.
+- The connection stays open between requests. One that the collector closed in the meantime is opened
+  again and the request made again once: a line can arrive twice, if the collector had taken it and
+  closed before answering.
+- `https://` is the TLS above (same `ssl.…` keys, certificate always verified), and like it must be
+  behind an `Async`. With `http://` and no queue the server warns: each request waits for its answer
+  (`readTimeoutMillis`, 5000).
+- `method` (`POST`, `PUT`), `contentType`, `headers.NAME = value` (not `Host`, `Content-Length`,
+  `Content-Type`), `connectTimeoutMillis`, `writeTimeoutMillis`, `readTimeoutMillis`,
+  `reconnectionDelayMillis`. An address with a name and password in it is refused: they go in a
+  header, better taken from the environment (`${env:…}`), because the log file can be read.
+- Not there: a compressed body, redirects (a 301 is a line not written), proxies, HTTP/2.
+
+Tested on 2026-12-23: in the library's tests against an HTTP server of its own, plain and over TLS
+(answers that say no, connections that end in every way, a collector that keeps silent); in `prova.sh`
+against `tools/raccogli_http.py` (lines in groups, a collector that answers 503). Not tested: a real
+collector (Vector, VictoriaLogs), the cost under load.
+
+Not there: logs in a database (stages K5 and K6 of the plan).
 
 ## What is served
 
@@ -1158,6 +1197,14 @@ the list is new, and has not been reported. The rules for those who write code a
   `malloc`: a preloaded tracer sees only the C libraries.
 
 The dialect (strings counted from 0, `Pos` giving −1, missing names, things not to use) is in [`BLAISE.md`](../BLAISE.md).
+- **`Halt` from inside the fiber scheduler** (found on 2026-12-23, not reported): `Halt` releases the
+  program's global variables and then calls `exit()`, which makes the thread free its memory, while the
+  other scheduler threads are still running and polling the reactor. Now and then the server ended an
+  orderly stop with a segmentation fault (exit 139) instead of 0: 6 stops out of 80 in one build, none
+  out of 160 in the one before (it depends on how the linker lays the program out). Remedy: once the
+  stop is done (sessions saved, logs written and closed) `psphttp` leaves with `_exit`, tearing
+  nothing down: 100 stops out of 100 with exit 0. To be tried again with Blaise 0.17.0.
+
 
 ## Database test servers
 

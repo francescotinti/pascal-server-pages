@@ -22,7 +22,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, logkit.event, logkit.layout, logkit.appender, logkit.logger,
-  logkit.async, logkit.mail, logkit.socket, logkit.config, psplock, psputil, pspmail;
+  logkit.async, logkit.mail, logkit.socket, logkit.http, logkit.config, psplock, psputil, pspmail;
 
 const
   PspLogAccess = 'psp.access';
@@ -134,17 +134,31 @@ end;
 
 { Un appender che scrive in rete senza una coda davanti fa aspettare chi serve la pagina, fino ai
   suoi tempi massimi, quando la rete o il destinatario rallentano: lo si dice, a ogni lettura del file. }
+{ Un appender che scrive in rete (Socket, Syslog, Http), e se lo fa con TLS. }
+function WritesToNetwork(Appender: TLogAppender; out Secure: Boolean): Boolean;
+begin
+  Secure := False;
+  Result := True;
+  if Appender is TSocketAppender then
+    Secure := TSocketAppender(Appender).Tls()
+  else if Appender is THttpAppender then
+    Secure := THttpAppender(Appender).Tls()
+  else
+    Result := False;
+end;
+
 { Il TLS dentro una fibra la fermerebbe col lucchetto dell'appender in mano: un appender TLS scritto
   direttamente da chi serve le pagine non si accetta. Il nome del primo, '' se non ce ne sono. }
 function DirectTlsAppender: string;
 var
   All: TList<TLogAppender>;
   Index: Int;
+  Secure: Boolean;
 begin
   Result := '';
   All := LogRepository().Appenders();
   for Index := 0 to All.Count - 1 do
-    if (All[Index] is TSocketAppender) and TSocketAppender(All[Index]).Tls() and (Result = '') then
+    if WritesToNetwork(All[Index], Secure) and Secure and (Result = '') then
       Result := All[Index].Name;
 end;
 
@@ -153,14 +167,15 @@ var
   All: TList<TLogAppender>;
   Index: Int;
   Text: string;
+  Secure: Boolean;
 begin
   All := LogRepository().Appenders();
   for Index := 0 to All.Count - 1 do
-    if All[Index] is TSocketAppender then
+    if WritesToNetwork(All[Index], Secure) then
     begin
       Text := 'registri: l''appender ' + All[Index].Name + ' scrive in rete senza una coda davanti: se la rete rallenta, '
         + 'le pagine aspettano con lui (mettilo dietro un appender Async)';
-      if TSocketAppender(All[Index]).Tls() then
+      if Secure then
         Text := 'registri: l''appender ' + All[Index].Name + ' usa TLS senza una coda davanti: le sue righe non partono '
           + '(mettilo dietro un appender Async)';
       GetLogger(PspLogServer).Warn(Text);
@@ -437,6 +452,8 @@ begin
     Why := '';
     if (Appender is TSocketAppender) and (TSocketAppender(Appender).LastError <> '') then
       Why := ': ' + TSocketAppender(Appender).LastError;
+    if (Appender is THttpAppender) and (THttpAppender(Appender).LastError <> '') then
+      Why := ': ' + THttpAppender(Appender).LastError;
     WriteLn(StdErr, 'registri: l''appender ' + Appender.Name + ' non è riuscito a scrivere ' + IntToStr(Appender.Failures - Before)
       + ' eventi (disco pieno, file non scrivibile, posta che non parte, destinatario in rete che non risponde)' + Why);
   end;
@@ -489,6 +506,9 @@ begin
     Exit;
   { i riassunti degli errori ripetuti partono quando il loro tempo è passato }
   LogMailTick(LogRepository(), InstantNow());
+  { i gruppi di righe di un appender Http senza coda partono quando hanno aspettato abbastanza
+    (per quelli dietro una coda ci pensa il thread della coda) }
+  LogHttpTick(LogRepository(), InstantNow());
   if GTicks mod PspLogReloadSeconds <> 0 then
     Exit;
   try

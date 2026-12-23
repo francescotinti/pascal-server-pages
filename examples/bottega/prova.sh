@@ -15,17 +15,17 @@ mkdir -p "$DIR/posta" "$DIR/caricati"
 # i registri: sull'uscita solo avvisi ed errori (come con --quiet), e in un file ciò che scrivono gli oggetti
 # del sito (LogInfo), con la richiesta a cui stavano rispondendo
 cat > "$DIR/registri.properties" <<FINE
-appender.uscita.type = Console
-appender.uscita.target = SYSTEM_OUT
-appender.uscita.layout.pattern = %m%n
-appender.sito.type = File
-appender.sito.fileName = $DIR/sito.log
-appender.sito.layout.pattern = %p %c [%X{request}] %m%n
-rootLogger = warn, uscita
-logger.sito.name = site
-logger.sito.level = info
-logger.sito.additivity = false
-logger.sito.appenderRef.a.ref = sito
+appender.console.type = Console
+appender.console.target = SYSTEM_OUT
+appender.console.layout.pattern = %m%n
+appender.site.type = File
+appender.site.fileName = $DIR/sito.log
+appender.site.layout.pattern = %p %c [%X{request}] %m%n
+rootLogger = warn, console
+logger.site.name = site
+logger.site.level = info
+logger.site.additivity = false
+logger.site.appenderRef.a.ref = site
 FINE
 # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
 BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --log-config="$DIR/registri.properties" --dev &

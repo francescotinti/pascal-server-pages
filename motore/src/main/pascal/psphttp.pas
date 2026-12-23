@@ -547,6 +547,8 @@ end;
 
 function memmove(Target, Source: Pointer; Count: Int64): Pointer; external name 'memmove';
 function shutdown(Fd, How: Int32): Int32; external name 'shutdown';
+function c_fflush(Stream: Pointer): Int32; external name 'fflush';
+procedure c_exit_at_once(Code: Int32); external name '_exit';
 
 type
   { Legge le richieste di una connessione in un blocco suo, che resta per tutta la connessione: ciò che
@@ -970,7 +972,12 @@ begin
   end;
   if PspStopHook <> nil then
     PspStopHook.BeforeExit();
-  Halt(0);
+  { Non Halt: Halt rilascia le variabili globali del programma e poi fa liberare a questo thread
+    la sua memoria, mentre gli altri thread dello scheduler girano ancora e le usano (il reattore):
+    una volta ogni tanto il programma finiva con un errore di segmento invece che con 0. Ciò che
+    andava salvato è salvato qui sopra: si esce subito, senza smontare nulla. }
+  c_fflush(nil);
+  c_exit_at_once(0);
 end;
 
 procedure TPspHttpListener.Serve;

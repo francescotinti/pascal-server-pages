@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Registri: HTTP verso il raccoglitore (K4), e un arresto che cadeva
+
+- In `logkit` (`e14e372`, 73 test): `THttpAppender` sopra `TLogConnection`. Una richiesta per riga o a
+  gruppi; non 2xx e nessuna risposta sono righe non scritte; la connessione resta aperta; `https` col
+  TLS di K3. Il corpo è il testo delle righe (NDJSON col layout JSON): i formati di Loki e di
+  Elasticsearch, che il piano nominava, vogliono un involucro loro e non sono fatti.
+- Per far partire un gruppo rimasto a metà serviva qualcuno che guardasse l'ora. `PspLogTick` gira in
+  una fibra, e lì il TLS non si può usare: lo fa il thread della coda `Async`, che ora si sveglia una
+  volta al secondo e chiama `Idle` degli appender che ha dietro (attesa a tempo sulla condizione).
+- **La CI di K3 era fallita** sulle due verifiche del TLS: in locale passavano. La causa non è dimostrata (dalla CI non si
+  vedono i file): `openssl s_server` serve una connessione alla volta, e lì è un OpenSSL più vecchio. Ora `tools/ascolta.py` sa fare il TLS (anche
+  fermo a 1.2), una connessione per thread, e `prova.sh` usa lui.
+- **Un arresto ordinato su tredici finiva con un errore di segmento.** `prova.sh` ha fallito una volta
+  «il server si ferma in ordine (esito 0)». Riprodotto con 80 avvii e arresti: 6 con esito 139 nel
+  programma nuovo, 0 su 160 in quello di K3. Tolta l'allocazione dal risveglio della coda: ancora 6.
+  Tolta l'attesa a tempo: 3. Tolto il giro al secondo dell'`Http`: 9. Non erano i registri. Con `gdb`:
+  il thread principale dentro `exit()` (`SweepThisThread`), chiamata da `Halt` in `PulseFiber`, mentre
+  un altro thread dello scheduler era in `McPollReactor` → `ReactorFdCount` → `_ClassRelease` su un
+  oggetto già liberato. `Halt` smonta il programma mentre gli altri thread girano; quanto spesso si
+  veda dipende dalla disposizione del programma (i due avevano `WeakMutex` a indirizzi diversi). Ora
+  `psphttp`, finito l'arresto, esce con `_exit`: 100 arresti su 100 con esito 0.
+- L'utente ha chiesto nomi in inglese negli esempi («appender.coda»): rinominati gli identificativi
+  in `prova.sh`, nella prova della bottega e in `TECNICO.md` (`queue`, `mail`, `requests`, `far`…).
+  La prima passata ha saltato quelli scritti dopo un `\n` di `printf`, e una prova è rimasta appesa
+  a una FIFO che nessuno apriva: corretto, e rifatto tutto.
+- `prova.sh`: 135 verifiche (righe a gruppi a un raccoglitore HTTP, intestazione, un 503).
+
 ## 2026-12-22 — Registri: TLS verso il raccoglitore (K3)
 
 - In `logkit` (`e7da4d7`, 65 test): la connessione è una classe sua (`TLogConnection`), con il TLS
