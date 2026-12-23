@@ -51,9 +51,10 @@ tappa, il suo commit, la CI verde, poi la successiva.
 - V5 **fatta** (2026-12-23): Italia ed Europa (`validator.it`, `.eu`, `.phone`; 71 test in tutto):
   codice fiscale (anche omocodia e società), partita IVA, CAP, IVA dei paesi dell'Unione, telefono
   E.164. Verificati contro python-stdnum su 122 000 numeri generati: nessuna differenza dopo due
-  correzioni (`HISTORY.md`). Da sapere: **per dodici paesi e l'Irlanda del Nord dell'IVA si controlla
-  solo la forma** (Bulgaria, Cipro, Cechia, Spagna, Francia, Irlanda, Lituania, Lettonia, Paesi Bassi,
-  Romania, Svezia, Slovacchia): da decidere se scriverne le cifre di controllo; il codice fiscale non sa
+  correzioni (`HISTORY.md`). Dal 2026-12-23 l'IVA di **ogni** paese dell'Unione ha le sue cifre di controllo (i dodici
+  che mancavano e l'Irlanda del Nord: deciso dall'utente; regole imparate leggendo python-stdnum, con
+  l'attribuzione nell'unità e nel README, e confrontate con lui su 88 000 numeri). Da sapere: non sono
+  accettati i numeri degli uffici dello Stato britannico (`GD8888…`); il codice fiscale non sa
   se il comune esiste (servirebbe l'elenco dei codici catastali) né confronta nome e data con altri
   campi del modulo; il CAP è solo un intervallo (00010–98168); il telefono non sa quali prefissi
   esistono, e il prefisso predefinito va bene per l'Italia (lo zero resta) ma non per i paesi dove lo
@@ -62,9 +63,10 @@ tappa, il suo commit, la CI verde, poi la successiva.
   italiano di ogni rifiuto), `TPspForm.Check`, `CheckAs`, `ErrorCode`, `Clean`, `SetLabel`, `ErrorLine`;
   nelle pagine `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban` (`doc/OGGETTI.md`,
   «I validatori nei moduli»). Da sapere:
-  - **i testi nostri non nominano il campo** («Il campo è obbligatorio.», accanto alla casella); l'etichetta
-    sta nella riga dell'elenco (`ErrorLine`) e nel segno `{field}` per i testi del sito. Il piano diceva
-    «con l'etichetta»: se l'utente la vuole dentro ogni testo, sono gli ottanta testi di `pspvalid.pas`;
+  - **i testi nostri cominciano con l'etichetta** («Prezzo: il minimo è 1.»), deciso dall'utente il
+    2026-12-23: la mette chi compone il testo, se il campo ha un'etichetta vera; i testi del sito la
+    mettono dove scrivono `{field}`. Accanto alla casella l'etichetta si legge due volte (sopra e nel
+    testo): è ciò che è stato chiesto;
   - **i formati predefiniti sono rimasti quelli di prima** (date `2026-12-25`, ore `18:05`, numeri con
     virgola o punto): un sito li cambia con `PspSetFormats`, per ora solo dal Pascal (dal file del sito
     in V7). Da decidere se il predefinito deve diventare quello italiano;

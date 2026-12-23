@@ -30,4 +30,4 @@ LOGKIT_COMMIT=33e202694692dc4eb3f8fc1322d66fb23154babb
 # rete, domini, posta, URL), sul modello di Apache Commons Validator, una libreria a sé senza dipendenze. Per
 # lavorare su una copia locale dei sorgenti: VALIDATOR_SRC=/percorso/di/validator.
 VALIDATOR_REPO=https://github.com/francescotinti/validator.git
-VALIDATOR_COMMIT=2841826f4e5ae296c2f2b0d0fd3b8ed6e02dab87
+VALIDATOR_COMMIT=e19e9b05535a5dac7a0a78d15f5f1529bef4c421

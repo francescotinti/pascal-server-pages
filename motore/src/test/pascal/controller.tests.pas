@@ -1460,7 +1460,7 @@ begin
     attorno. Id e Grande non hanno una regola: chi li manda non li decide }
   AssertEquals('True 0 [Lampada] 1250 TRUE 0 []',
     Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=++Lampada++&prezzocent=1250&attivo=on&id=99&grande=5'));
-  AssertEquals('False 2 Nome: Il campo è obbligatorio.|Prezzo: Il minimo è 1. []',
+  AssertEquals('False 2 Nome: il campo è obbligatorio.|Prezzo: il minimo è 1. []',
     Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=&prezzocent=0&id=99'));
   AssertEquals('False 1 Prezzo: Quanto costa?| []', Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=Vaso'));
   { il blocco del campo scritto dalla vista: vuoto alla prima richiesta, con valore ed errore dopo }
@@ -1468,7 +1468,7 @@ begin
     + '<input type="text" id="nome" name="nome" value="" maxlength="20" required></div>'
     + '<div class="field field-check"><input type="checkbox" id="attivo" name="attivo" value="on"><label for="attivo">attivo</label></div>',
     Get('/aiuti/modulo', 'blocco=1'));
-  AssertEquals('<div class="form-errors" role="alert"><ul><li><a href="#prezzocent">Prezzo: Il minimo è 1.</a></li></ul></div>'
+  AssertEquals('<div class="form-errors" role="alert"><ul><li><a href="#prezzocent">Prezzo: il minimo è 1.</a></li></ul></div>'
     + '<div class="field field-required"><label for="nome">Nome</label>'
     + '<input type="text" id="nome" name="nome" value="&lt;Vaso&gt;" maxlength="20" required></div>'
     + '<div class="field field-check"><input type="checkbox" id="attivo" name="attivo" value="on" checked><label for="attivo">attivo</label></div>',

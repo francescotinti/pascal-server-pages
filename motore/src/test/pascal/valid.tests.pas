@@ -153,9 +153,12 @@ var
   Share: TDecimalValidator;
   Year: TDateValidator;
 begin
-  AssertEquals('L''indirizzo di posta non è scritto bene.', PspFaultText(PspValidatorNamed('email'), 'format', 'Posta'));
-  AssertEquals('Il dominio non esiste: controlla la parte dopo l''ultimo punto.',
+  { i testi nostri cominciano con l'etichetta, quando c'è }
+  AssertEquals('Posta: l''indirizzo di posta non è scritto bene.', PspFaultText(PspValidatorNamed('email'), 'format', 'Posta'));
+  AssertEquals('Posta: il dominio non esiste: controlla la parte dopo l''ultimo punto.',
     PspFaultText(PspValidatorNamed('email'), 'tld', 'Posta'));
+  AssertEquals('un''etichetta che è solo il nome del campo non si scrive', 'Il dominio non esiste: controlla la parte dopo l''ultimo punto.',
+    PspFaultText(PspValidatorNamed('email'), 'tld', 'posta', False));
   { un motivo senza un testo suo per quel validatore: quello del motivo; un motivo mai visto: uno per tutti }
   AssertEquals('La lunghezza non è quella giusta.', PspFaultText(PspValidatorNamed('issn'), 'length', ''));
   AssertEquals('Il valore non è accettato.', PspFaultText(PspValidatorNamed('issn'), 'mai-visto', ''));
@@ -187,8 +190,10 @@ begin
   AssertEquals('Scrivi data e ora così: aaaa-mm-ggTh:mm.', PspValueMessage('datetime', 'ieri'));
   AssertEquals('gg/mm/aaaa hh:mm:ss', PspPatternForPeople('dd/MM/yyyy HH:mm:ss'));
   { i motivi del motore }
-  AssertEquals('Troppo lungo: al massimo 40 caratteri.', PspRuleText('maxlength', 'Nome', '40'));
-  AssertEquals('Servono 5 cifre.', PspRuleText('digits', 'CAP', '5'));
+  AssertEquals('Nome: troppo lungo: al massimo 40 caratteri.', PspRuleText('maxlength', 'Nome', '40'));
+  AssertEquals('CAP: servono 5 cifre.', PspRuleText('digits', 'CAP', '5'));
+  AssertEquals('Servono 5 cifre.', PspRuleText('digits', '', '5'));
+  AssertEquals('Servono 5 cifre.', PspRuleText('digits', 'cap', '5', False));
 end;
 
 procedure TValidTests.TheSiteReplacesTheTexts;
@@ -199,7 +204,7 @@ begin
   AssertEquals('Manca il nome.', PspRuleText('required', 'il nome', ''));
   AssertEquals('Manca l''IBAN.', PspFaultText(PspValidatorNamed('iban'), 'empty', 'l''IBAN'));
   AssertEquals('Conto: una cifra è sbagliata.', PspFaultText(PspValidatorNamed('iban'), 'checkdigit', 'Conto'));
-  AssertEquals('gli altri restano', 'L''IBAN non è scritto bene.', PspFaultText(PspValidatorNamed('iban'), 'format', 'Conto'));
+  AssertEquals('gli altri restano', 'Conto: l''IBAN non è scritto bene.', PspFaultText(PspValidatorNamed('iban'), 'format', 'Conto'));
   { un testo del sito per il solo motivo vale più del nostro per quel validatore }
   PspSetFaultText('format', 'Riscrivi {field}.');
   AssertEquals('Riscrivi Conto.', PspFaultText(PspValidatorNamed('iban'), 'format', 'Conto'));
@@ -211,7 +216,7 @@ begin
   PspSetFaultText('required', 'Serve.');
   AssertEquals('Serve.', PspRuleText('required', 'il nome', ''));
   PspResetFaultTexts();
-  AssertEquals('Il campo è obbligatorio.', PspRuleText('required', 'il nome', ''));
+  AssertEquals('Nome: il campo è obbligatorio.', PspRuleText('required', 'Nome', ''));
 end;
 
 procedure TValidTests.AValidatorOfTheSite;
@@ -351,7 +356,7 @@ begin
   AssertEquals('nome', Form.ErrorField(1));
   AssertEquals('Nome: Manca: Nome.', Form.ErrorLine(1));
   AssertEquals('posta', Form.ErrorField(2));
-  AssertEquals('Indirizzo di posta: L''indirizzo di posta non è scritto bene.', Form.ErrorLine(2));
+  AssertEquals('Indirizzo di posta: l''indirizzo di posta non è scritto bene.', Form.ErrorLine(2));
   AssertEquals('cap: Servono 5 cifre.', Form.ErrorLine(3));
   AssertEquals('', Form.ErrorField(0));
   AssertEquals('', Form.ErrorLine(4));
@@ -484,8 +489,8 @@ begin
   Item := TArticolo.Create();
   AssertFalse(Form.Validate(Item));
   AssertEquals(2, Form.ErrorCount);
-  AssertEquals('Nome: Il campo è obbligatorio.', Form.ErrorLine(1));
-  AssertEquals('Prezzo: Il minimo è 1.', Form.ErrorLine(2));
+  AssertEquals('Nome: il campo è obbligatorio.', Form.ErrorLine(1));
+  AssertEquals('Prezzo: il minimo è 1.', Form.ErrorLine(2));
   AssertEquals('integer.min', Form.ErrorCode('prezzocent'));
   AssertEquals('', Item.Nome);
   AssertFalse(Item.Attivo);
@@ -494,7 +499,7 @@ begin
   Form.SetValue('prezzocent', '');
   Form.SetValue('attivo', '');
   AssertFalse(Form.Validate(TArticolo.Create()));
-  AssertEquals('Troppo lungo: al massimo 20 caratteri.', Form.Error('nome'));
+  AssertEquals('Nome: troppo lungo: al massimo 20 caratteri.', Form.Error('nome'));
   AssertEquals('il testo scritto nella classe', 'Quanto costa?', Form.Error('prezzocent'));
   { una classe senza regole: nessun controllo, e ciò che il modulo ha va nell'oggetto }
   Form := NewForm();
@@ -532,8 +537,8 @@ begin
   Item := TArticolo.Create();
   AssertFalse(Form.Validate(Item));
   { il nome segue il file del sito, il prezzo resta quello della classe }
-  AssertEquals('Titolo: Troppo lungo: al massimo 5 caratteri.', Form.ErrorLine(1));
-  AssertEquals('Prezzo: Il minimo è 1.', Form.ErrorLine(2));
+  AssertEquals('Titolo: troppo lungo: al massimo 5 caratteri.', Form.ErrorLine(1));
+  AssertEquals('Prezzo: il minimo è 1.', Form.ErrorLine(2));
   Form := NewForm();
   Form.SetValue('nome', '');
   Form.SetValue('prezzocent', '10');
@@ -632,13 +637,13 @@ begin
   Form.SetValue('arrivo', '15/10/2026');
   Form.SetValue('prezzo', '1.000,00');
   AssertFalse(Form.ValidateAs('booking'));
-  AssertEquals('La data non può essere dopo il 2026-09-30.', Form.Error('arrivo'));
+  AssertEquals('Arrivo: la data non può essere dopo il 2026-09-30.', Form.Error('arrivo'));
   AssertEquals('Il massimo è 999.99.', Form.Error('prezzo'));
   Form := NewForm();
   Form.SetValue('arrivo', '2026-07-15');
   Form.SetValue('prezzo', '');
   AssertFalse(Form.ValidateAs('booking'));
-  AssertEquals('Scrivi la data così: g/m/aaaa.', Form.Error('arrivo'));
+  AssertEquals('Arrivo: scrivi la data così: g/m/aaaa.', Form.Error('arrivo'));
   PspResetRules();
   PspResetFormats();
   AssertEquals('', Loaded('<formats datetime="yyyy-MM-dd HH:mm"/>'));
@@ -717,11 +722,11 @@ begin
   AssertEquals('<div class="field field-required field-error"><label for="nome">Nome</label>'
     + '<input type="text" id="nome" name="nome" value="Un &quot;nome&quot; &lt;troppo&gt; lungo &amp; strano" maxlength="20"'
     + ' required aria-invalid="true" aria-describedby="nome-error">'
-    + '<p class="field-message" id="nome-error">Troppo lungo: al massimo 20 caratteri.</p></div>', Form.Input('nome'));
+    + '<p class="field-message" id="nome-error">Nome: troppo lungo: al massimo 20 caratteri.</p></div>', Form.Input('nome'));
   AssertEquals('<div class="field field-required field-error"><label for="prezzocent">Prezzo</label>'
     + '<input type="text" id="prezzocent" name="prezzocent" value="0"'
     + ' required aria-invalid="true" aria-describedby="prezzocent-error" inputmode="numeric">'
-    + '<p class="field-message" id="prezzocent-error">Il minimo è 1.</p></div>', Form.Input('prezzocent'));
+    + '<p class="field-message" id="prezzocent-error">Prezzo: il minimo è 1.</p></div>', Form.Input('prezzocent'));
   { un campo di cui il modulo non sa nulla: una casella di testo col suo nome }
   AssertEquals('<div class="field"><label for="colore">colore</label><input type="text" id="colore" name="colore" value=""></div>',
     Form.Input('colore'));
@@ -825,7 +830,7 @@ begin
   Form.Required('nome');
   Form.Reject('conto', 'Conto <già> usato.');
   AssertEquals('<div class="form-errors" role="alert"><ul>'
-    + '<li><a href="#nome">Nome: Il campo è obbligatorio.</a></li>'
+    + '<li><a href="#nome">Nome: il campo è obbligatorio.</a></li>'
     + '<li><a href="#conto">conto: Conto &lt;già&gt; usato.</a></li></ul></div>', Form.ErrorBox());
 end;
 

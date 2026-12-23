@@ -60,9 +60,12 @@ procedure PspAddValidator(const Name: string; Validator: TValidator);
 
 (* Il testo di un rifiuto. Nel testo: {field} l'etichetta del campo, {min} e {max} i limiti del
    validatore, {pattern} come va scritta una data ("gg/mm/aaaa"). *)
-function PspFaultText(Validator: TValidator; const Fault, FieldLabel: string): string;
-(* Il testo di un motivo del motore (PspFaultRequired...), con un limite da mostrare ('' se non c'è). *)
-function PspRuleText(const Fault, FieldLabel, Limit: string): string;
+function PspFaultText(Validator: TValidator; const Fault, FieldLabel: string; Named: Boolean = True): string;
+(* Il testo di un motivo del motore (PspFaultRequired...), con un limite da mostrare ('' se non c'è).
+   Per tutti e due: i testi nostri cominciano con l'etichetta («Prezzo: il minimo è 1.»), se c'è e se
+   Named è vero (falso quando l'etichetta è solo il nome del campo); quelli del sito la mettono dove
+   scrivono {field}. *)
+function PspRuleText(const Fault, FieldLabel, Limit: string; Named: Boolean = True): string;
 (* Sostituisce un testo: la chiave è 'validatore.motivo' ('iban.checkdigit') o il solo motivo
    ('required'). Prima di avviare il server. *)
 procedure PspSetFaultText(const Key, Text: string);
@@ -346,12 +349,24 @@ begin
     Result := TextOf('unknown');
 end;
 
-function PspRuleText(const Fault, FieldLabel, Limit: string): string;
+(* Il testo composto. Ai nostri l'etichetta va davanti, e la prima lettera diventa minuscola; a quelli
+   del sito no: chi li scrive mette {field} dove vuole. *)
+function Composed(const Name, Fault, FieldLabel, Smallest, Largest, Pattern: string; Named: Boolean): string;
+var
+  FromTheSite: Boolean;
 begin
-  Result := Filled(TemplateOf('', Fault), FieldLabel, Limit, Limit, '');
+  FromTheSite := GSiteTexts.ContainsKey(Name + '.' + Fault) or GSiteTexts.ContainsKey(Fault);
+  Result := Filled(TemplateOf(Name, Fault), FieldLabel, Smallest, Largest, Pattern);
+  if Named and not FromTheSite and (FieldLabel <> '') and (Result <> '') then
+    Result := FieldLabel + ': ' + LowerCase(Copy(Result, 0, 1)) + Copy(Result, 1, Length(Result) - 1);
 end;
 
-function PspFaultText(Validator: TValidator; const Fault, FieldLabel: string): string;
+function PspRuleText(const Fault, FieldLabel, Limit: string; Named: Boolean): string;
+begin
+  Result := Composed('', Fault, FieldLabel, Limit, Limit, '', Named);
+end;
+
+function PspFaultText(Validator: TValidator; const Fault, FieldLabel: string; Named: Boolean): string;
 var
   Name, Used, Smallest, Largest, Pattern: string;
   Whole: TIntegerValidator;
@@ -394,7 +409,7 @@ begin
     Used := PspFaultTooSmall
   else if (Fault = FaultMax) and (Largest = '') then
     Used := PspFaultTooLarge;
-  Result := Filled(TemplateOf(Name, Used), FieldLabel, Smallest, Largest, Pattern);
+  Result := Composed(Name, Used, FieldLabel, Smallest, Largest, Pattern, Named);
 end;
 
 procedure PspSetFaultText(const Key, Text: string);

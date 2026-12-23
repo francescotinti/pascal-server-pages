@@ -609,8 +609,8 @@ property).
 | `phone`, `itphone` | telephone with the international prefix; the second puts `+39` when it is missing |
 
 They say that a value is **written right**, not that it exists: none opens a connection. The limits of each
-are in the README of the library (for example: for twelve countries the VAT number is checked in its shape
-only).
+are in the README of the library (for example: the VAT number of a country of the Union is checked in its shape
+and check digits, not that it is registered).
 
 **The formats of the site** are decided once, in the site file:
 
@@ -629,8 +629,9 @@ the Italian pattern.
 **The texts** (Italian) are replaced, one by one, with `PspSetFaultText('iban.checkdigit', '{field}: una
 cifra è sbagliata.')` or for the fault alone (`PspSetFaultText('required', 'Manca: {field}.')`); `{field}` is
 the label of the field, `{min}` and `{max}` the limits of the validator, `{pattern}` how a date is to be
-written (`g/m/aaaa`). Our texts do not name the field (they stand next to the input); the list at the top
-of the form is made by `ErrorLine`. A check of the site is added with `PspAddValidator('plate',
+written (`g/m/aaaa`). Our texts begin with the label of the field, when it has one ("Prezzo: il minimo è 1.";
+without a label, "Il minimo è 1."); those of the site put it where they write `{field}`. The list at the
+top of the form is made by `ErrorLine`, which does not repeat a label already written. A check of the site is added with `PspAddValidator('plate',
 TRegexValidator.Create('plate', '[A-Z]{2}\d{3}[A-Z]{2}', True, RegexStepLimit))` and then used by name. In the
 site file a text is replaced with `<message key="required" text="Manca: {field}."/>`.
 

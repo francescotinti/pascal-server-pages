@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Validazione: l'etichetta nei testi, l'IVA di tutti i paesi
+
+Due decisioni dell'utente dopo la fine del piano.
+
+- **L'etichetta dentro ogni testo nostro**: «Prezzo: il minimo è 1.», «Nome: il campo è obbligatorio.».
+  Non sono stati riscritti gli ottanta testi: chi li compone (`pspvalid.pas`) mette davanti l'etichetta e
+  fa minuscola la prima lettera. Vale solo se il campo ha un'etichetta vera (non il nome del campo) e
+  solo per i testi nostri: uno del sito la mette dove scrive `{field}`. `ErrorLine` non la ripete.
+  I testi scritti dal sito campo per campo (`message`, `required-message`) restano com'erano: la
+  bottega, che li scrive quasi tutti, non è cambiata.
+- **Le cifre di controllo dell'IVA per i dodici paesi che mancavano e l'Irlanda del Nord** (libreria
+  `validator`, `validator.eu`): Bulgaria, Cipro, Cechia, Spagna, Francia, Irlanda, Lituania, Lettonia,
+  Paesi Bassi, Romania, Svezia, Slovacchia. Ora ogni paese dell'Unione è controllato fino in fondo; dove
+  il numero di una persona contiene la data di nascita (Bulgaria, Cechia, Lettonia, Slovacchia) la data
+  deve esistere. Confronto con python-stdnum su 88 127 numeri generati apposta, 19 140 dei quali giusti
+  (cercati provando ogni carattere di controllo): nessuna differenza, al primo giro.
+- **Le regole di quei paesi sono state imparate leggendo python-stdnum** (LGPL), non scritte a memoria:
+  lo ha fatto notare il side agent, e l'utente ha deciso «metti attribuzione». È nell'unità, nel README
+  della libreria e in `FONTI.md`. Il Pascal è scritto da capo.
+- Non accettati: i numeri di undici caratteri degli uffici dello Stato britannico (`GD8888…`).
+- Verifiche: libreria 71 test; qui 278 test, `prova.sh`, `confronta.sh`, bottega 251.
+
 ## 2026-12-23 — Validazione: la bottega e lo scheletro sulle regole (V9, fine del piano)
 
 - **Cassa** (regole nel file del sito): `<rules name="checkout">` in `context.xml` dichiara etichette,

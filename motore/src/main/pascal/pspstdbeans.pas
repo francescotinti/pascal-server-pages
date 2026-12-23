@@ -26,7 +26,7 @@ type
 
 function TPspForm_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' value error errorcode caption clean errorfield errorline input inputas textarea select checkbox hidden errorbox errorcount ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' value error errorcode caption haslabel clean errorfield errorline input inputas textarea select checkbox hidden errorbox errorcount ') >= 0;
 end;
 
 function TPspForm_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -59,6 +59,12 @@ begin
         PspBeanReadOnly(IsAssignment, 'TPspForm.Caption');
         PspBeanNeedCount(Args, 1, 'TPspForm.Caption');
         Result := PspText(Target.Caption(PspBeanText(Args, 0, 'TPspForm.Caption')));
+      end;
+    'haslabel':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPspForm.HasLabel');
+        PspBeanNeedCount(Args, 1, 'TPspForm.HasLabel');
+        Result := PspBoolean(Target.HasLabel(PspBeanText(Args, 0, 'TPspForm.HasLabel')));
       end;
     'clean':
       begin
@@ -155,6 +161,7 @@ begin
     + 'function Error(Field: string): string;' + #10
     + 'function ErrorCode(Field: string): string;' + #10
     + 'function Caption(Field: string): string;' + #10
+    + 'function HasLabel(Field: string): Boolean;' + #10
     + 'function Clean(Field: string): string;' + #10
     + 'function ErrorField(Number: Int): string;' + #10
     + 'function ErrorLine(Number: Int): string;' + #10

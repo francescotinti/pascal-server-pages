@@ -104,6 +104,8 @@ type
     function ErrorCode(const Field: string): string;
     { L'etichetta del campo; il suo nome se non ne ha una. }
     function Caption(const Field: string): string;
+    { Vero se al campo è stata data un'etichetta (SetLabel, le regole). }
+    function HasLabel(const Field: string): Boolean;
     { Il valore in forma canonica, se un controllo lo ha convertito; altrimenti il valore. }
     function Clean(const Field: string): string;
     { Gli errori in ordine, da 1: il campo, e la riga «Etichetta: testo» per un elenco in cima al modulo. }
@@ -264,12 +266,23 @@ begin
     Result := '';
 end;
 
-function TPspForm.ErrorLine(Number: Int): string;
+function TPspForm.HasLabel(const Field: string): Boolean;
 begin
-  if (Number >= 1) and (Number <= FErrorNames.Count) then
-    Result := Caption(FErrorNames[Number - 1]) + ': ' + FErrorTexts[Number - 1]
-  else
-    Result := '';
+  Result := IndexIn(FLabelNames, Field) >= 0;
+end;
+
+function TPspForm.ErrorLine(Number: Int): string;
+var
+  Start: string;
+begin
+  Result := '';
+  if (Number < 1) or (Number > FErrorNames.Count) then
+    Exit;
+  Result := FErrorTexts[Number - 1];
+  { i testi del motore cominciano già con l'etichetta: non la si ripete }
+  Start := Caption(FErrorNames[Number - 1]) + ': ';
+  if Copy(Result, 0, Length(Start)) <> Start then
+    Result := Start + Result;
 end;
 
 procedure TPspForm.Bind(const Fields: array of string);
@@ -349,7 +362,7 @@ begin
   if Message <> '' then
     Result := Message
   else
-    Result := PspRuleText(Fault, Form.Caption(Field), Limit);
+    Result := PspRuleText(Fault, Form.Caption(Field), Limit, Form.HasLabel(Field));
 end;
 
 procedure TPspForm.Required(const Field: string; const Message: string);
@@ -380,7 +393,7 @@ begin
   end;
   Text := Message;
   if Text = '' then
-    Text := PspFaultText(Validator, Fault, Caption(Field));
+    Text := PspFaultText(Validator, Fault, Caption(Field), HasLabel(Field));
   RejectWith(Field, Validator.Name + '.' + Fault, Text);
 end;
 

@@ -607,7 +607,7 @@ valore convertito (una data scritta all'italiana arriva in una proprietà `TDate
 | `phone`, `itphone` | telefono col prefisso internazionale; il secondo mette `+39` se manca |
 
 Dicono che un valore è **scritto bene**, non che esiste: nessuno apre una connessione. I limiti di ognuno
-sono nel README della libreria (per esempio: di dodici paesi la partita IVA è controllata solo nella forma).
+sono nel README della libreria (per esempio: la partita IVA di un paese dell'Unione è controllata nella forma e nelle cifre di controllo, non che sia registrata).
 
 **I formati del sito** si decidono una volta, nel file del sito:
 
@@ -626,8 +626,9 @@ italiano.
 **I testi** si sostituiscono, uno per uno, con `PspSetFaultText('iban.checkdigit', '{field}: una cifra è
 sbagliata.')` o per il solo motivo (`PspSetFaultText('required', 'Manca: {field}.')`); `{field}` è l'etichetta
 del campo, `{min}` e `{max}` i limiti del validatore, `{pattern}` come va scritta una data (`g/m/aaaa`). I
-nostri testi non nominano il campo (stanno accanto alla casella); l'elenco in cima al modulo lo fa
-`ErrorLine`. Un controllo del sito si aggiunge con `PspAddValidator('plate', TRegexValidator.Create('plate',
+nostri testi cominciano con l'etichetta del campo, quando ne ha una («Prezzo: il minimo è 1.»; senza
+etichetta, «Il minimo è 1.»); quelli del sito la mettono dove scrivono `{field}`. L'elenco in cima al
+modulo lo fa `ErrorLine`, che non ripete un'etichetta già scritta. Un controllo del sito si aggiunge con `PspAddValidator('plate', TRegexValidator.Create('plate',
 '[A-Z]{2}\d{3}[A-Z]{2}', True, RegexStepLimit))` e poi si usa per nome. Nel file del sito un testo si
 sostituisce con `<message key="required" text="Manca: {field}."/>`.
 
