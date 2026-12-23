@@ -7,26 +7,19 @@
 <div class="due">
   <form method="post" action="admin/prodotti/<%= Html(Modulo.Value('id')) %>">
     <% CampoToken; %>
-    <% TCampoTesto.Create('nome', 'Nome', 'text').Scrivi; %>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
-<% for Indice := 0 to Sito.Categorie - 1 do begin %>
-        <option value="<%= Sito.Categoria(Indice).Id %>"<% if IntToStr(Sito.Categoria(Indice).Id) = Modulo.Value('categoria') then Write(' selected'); %>><%= Html(Sito.Categoria(Indice).Nome) %></option>
-<% end; %>
-      </select>
-<% if Modulo.Error('categoria') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('categoria')) %></span><% end; %></p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4"><%= Html(Modulo.Value('descrizione')) %></textarea>
-<% if Modulo.Error('descrizione') <> '' then begin %><span class="errore"><%= Html(Modulo.Error('descrizione')) %></span><% end; %></p>
-    <% TCampoTesto.Create('prezzo', 'Prezzo di listino, in euro', 'text').Scrivi; %>
-    <% TCampoTesto.Create('giacenza', 'Disponibili', 'number').Scrivi; %>
-    <% TCampoTesto.Create('peso', 'Peso in grammi (per la spedizione)', 'number').Scrivi; %>
-    <% TCampoTesto.Create('colore', 'Colore della foto disegnata', 'color').Scrivi; %>
+    <%= Modulo.ErrorBox %>
+    <%= Modulo.Input('nome') %>
+    <%= Modulo.Select('categoria') %>
+    <%= Modulo.TextArea('descrizione', 4) %>
+    <%= Modulo.Input('prezzo') %>
+    <%= Modulo.Input('giacenza') %>
+    <%= Modulo.Input('peso') %>
+    <%= Modulo.InputAs('colore', 'color') %>
 <% if Nuovo then begin %>
     <p class="nota">Il prodotto nasce fuori vendita: dopo averlo creato aggiungi le foto e mettilo in vendita.</p>
     <p><button class="primario">Crea</button></p>
 <% end else begin %>
-    <p class="campo"><label><input type="checkbox" name="in_vendita" value="1"<% if Modulo.Value('in_vendita') = '1' then Write(' checked'); %>> In vendita</label></p>
+    <%= Modulo.Checkbox('in_vendita') %>
     <p class="nota">Un prodotto non si cancella: tolto dalla vendita sparisce dal negozio e dai carrelli, ma gli ordini già fatti restano interi.</p>
     <p><button class="primario">Salva</button>
 <%   if Modulo.Value('in_vendita') = '1' then begin %> <a href="<%= Html(Modulo.Value('indirizzo')) %>">Vedi nel negozio</a><% end; %></p>

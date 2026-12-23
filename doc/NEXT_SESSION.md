@@ -115,7 +115,27 @@ tappa, il suo commit, la CI verde, poi la successiva.
     campo. Da fare se serve nella bottega (V9);
   - gruppi di scelte (`radio`), più valori nello stesso campo, file: non ci sono.
   Non provato: il blocco in un browser e con un lettore di schermo (arriva con la bottega, V9).
-- V9: bottega (cassa, utenti, catalogo) e documenti.
+- V9 **fatta** (2026-12-23): bottega e scheletro sulle regole; **il piano di `validator` è finito**.
+  Cassa dal file del sito (`<rules name="checkout">`), prodotto dalla classe (`TDatiProdotto.Rules`),
+  utente dal controller, appunti dello scheletro dal file (`<rules name="note">`). Da sapere:
+  - **la bottega dell'utente sulla 8091 va riavviata**: gira col programma di prima, e con `--dev`
+    legge le viste nuove, che chiamano `Modulo.Input` (che quel programma non ha): cassa, prodotto e
+    utente lì danno errore finché non riparte;
+  - nella cassa ora **il telefono è controllato** (`itphone`: da 8 a 15 cifre col prefisso, +39 se
+    manca; chi compra dall'estero deve scrivere il suo `+…`) e **il CAP italiano deve esistere**
+    (00010–98168): prima passava qualsiasi testo nel primo e cinque cifre qualsiasi nel secondo;
+  - gli elenchi a scelta scritti dal blocco hanno **una voce vuota in cima** (paese, categoria): chi
+    la sceglie riceve il rifiuto del campo. Se non piace: `AddOption` con un valore vuoto e un testo
+    («Scegli…») la sostituisce, oppure si toglie dal motore;
+  - il modulo del prodotto non ha `novalidate`: lì il browser ferma i campi obbligatori vuoti col suo
+    testo; la cassa ce l'ha (testi nostri);
+  - nell'elenco degli errori l'etichetta è quella della casella: «Telefono (facoltativo): …»;
+  - restano scritti a mano (`TCampoTesto` di `before.psp`): ingresso, recupero, profilo, categorie,
+    e nel modulo dell'utente ruolo, parole d'ordine e spunte.
+  Non provato: i moduli a mano in un browser, un lettore di schermo (fatta un'istantanea di Firefox
+  della cassa con gli errori). Non fatto: riempire il modulo da un oggetto (l'inverso di `CopyTo`);
+  i formati italiani nel file del sito della bottega (`<formats>`: i prezzi si scrivono già con la
+  virgola, le date nei moduli non ci sono).
 - Fuori dal piano: il motore a regole XML di Apache (`validator-rules.xml`); controlli che chiedono la rete
   (esistenza del dominio di posta, VIES); l'editor di openutils che carica un oggetto dal suo identificativo.
 - Dopo `validator`, nell'ordine deciso il 2026-12-23: i plugin di PasBuild (`pasbuild prova`,

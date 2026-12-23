@@ -10,5 +10,9 @@ button { padding: .5rem 1rem; font: inherit; border: 1px solid #222; border-radi
 .elenco { padding-left: 1.2rem; }
 .elenco small, .nota { color: #777; }
 .testo { white-space: pre-wrap; }
-.errore { display: block; color: #a3402a; font-size: .9rem; }
+.errore, .field-message { display: block; color: #a3402a; font-size: .9rem; }
+/* il blocco del campo scritto dal modulo (Modulo.Input, Modulo.TextArea): i nomi delle classi sono del motore */
+.field { margin: 0 0 1rem; }
+.field-message { margin: .2rem 0 0; }
+.field [aria-invalid=true] { border-color: #a3402a; }
 .avviso { padding: .5rem .75rem; border: 1px solid #a3402a; border-radius: 4px; background: #fbeee9; }

@@ -143,6 +143,26 @@
 
   <action method="GET" path="/{cat}/{slug}" class="TProdottoController" action="PerIndirizzo"/>
 
+  <!-- ===== Le regole dei moduli =====
+       I campi del modulo della cassa, dichiarati una volta: etichetta, obbligo, lunghezza, tipo
+       (i validatori del motore: email, itphone...) e i testi dei rifiuti. Il controller li applica
+       con Modulo.ValidateAs('checkout') e la vista ne ricava le caselle (Modulo.Input): cambiare
+       qui una lunghezza o un testo non chiede di ricompilare, solo di riavviare. Ciò che dipende
+       da due campi insieme (il CAP di cinque cifre solo per l'Italia) resta nel controller.
+       Il modulo di un prodotto fa lo stesso dalla classe (TDatiProdotto.Rules). -->
+  <rules name="checkout">
+    <field name="nome" label="Nome" required="true" required-message="Scrivi il nome." max-length="60" message="Al massimo 60 caratteri."/>
+    <field name="cognome" label="Cognome" required="true" required-message="Scrivi il cognome." max-length="60" message="Al massimo 60 caratteri."/>
+    <field name="email" label="Email" required="true" required-message="Scrivi un indirizzo email valido: serve per la conferma." max-length="120" type="email" message="Scrivi un indirizzo email valido: serve per la conferma."/>
+    <field name="telefono" label="Telefono (facoltativo)" max-length="30" type="itphone" message="Scrivi il numero col prefisso, per esempio 02 1234567."/>
+    <field name="indirizzo" label="Via e numero" required="true" required-message="Scrivi via e numero." max-length="120" message="Al massimo 120 caratteri."/>
+    <field name="cap" label="CAP"/>
+    <field name="citta" label="Città" required="true" required-message="Scrivi la città." max-length="80" message="Al massimo 80 caratteri."/>
+    <field name="provincia" label="Provincia (sigla, solo Italia)"/>
+    <field name="paese" label="Paese"/>
+    <field name="note" label="Note per la consegna (facoltative)" max-length="500" message="Al massimo 500 caratteri."/>
+  </rules>
+
   <!-- Lo schema della base: i file SQL numerati della cartella migrazioni/, accanto a questo file.
        All'avvio il programma applica quelli che la base non ha ancora, in ordine, prima di global.psp
        (doc/TECNICO.md, «Migrazioni»). Un cambio dello schema è un file nuovo in coda. -->

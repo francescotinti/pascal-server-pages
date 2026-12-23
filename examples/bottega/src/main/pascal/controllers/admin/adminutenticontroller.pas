@@ -73,9 +73,10 @@ function LeggiEmail(Modulo: TPspForm; var Email: string): Boolean;
 begin
   Email := LowerCase(Trim(Modulo.Value('email')));
   Modulo.SetValue('email', Email);
-  Result := (Email = '') or ((Length(Email) <= 120) and PspIsEmail(Email));
-  if not Result then
-    Modulo.Reject('email', 'Non è un indirizzo di posta.');
+  { il validatore del motore: un indirizzo scritto bene, con un dominio che esiste }
+  Modulo.MaxLength('email', 120, 'Non è un indirizzo di posta.');
+  Modulo.CheckAs('email', 'email', 'Non è un indirizzo di posta.');
+  Result := Modulo.Error('email') = '';
 end;
 
 function TAdminUtentiController.Modulo: TPspForm;
@@ -130,6 +131,9 @@ end;
 procedure TAdminUtentiController.MostraModulo(const Titolo: string);
 begin
   CaricaRuoli(Modulo().Value('ruolo'));
+  { le etichette delle caselle che la vista scrive con Modulo.Input }
+  Modulo().SetLabel('nome', 'Nome (lettere minuscole, cifre, punto, trattino)');
+  Modulo().SetLabel('email', 'Indirizzo di posta, per recuperare la parola (facoltativo)');
   Mostra(Titolo, 'admin/utente');
 end;
 

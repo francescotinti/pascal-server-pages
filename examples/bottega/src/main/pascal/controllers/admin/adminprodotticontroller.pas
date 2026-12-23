@@ -3,13 +3,13 @@
   tutte le foto (Rigenera). GET /admin/prodotti/nuovo: il modulo vuoto (Nuovo); POST lo crea (Crea).
   GET /admin/prodotti/(id): il modulo di un prodotto (Scheda); POST lo salva oppure (campo azione)
   aggiunge, toglie, sposta o rifà le sue foto (Cambia). I campi del modulo arrivano alle azioni
-  come un oggetto, TDatiProdotto. }
+  come un oggetto, TDatiProdotto, che dichiara anche le loro regole (Rules). }
 unit adminprodotticontroller;
 
 interface
 
 uses
-  pspbean, pspform, basecontroller, admincontroller, prodottomodel;
+  pspbean, pspform, psprules, basecontroller, admincontroller, prodottomodel;
 
 type
   { I campi del modulo di un prodotto, così come li scrive chi lo compila: il motore la riempie
@@ -22,6 +22,11 @@ type
   private
     FNome, FDescrizione, FCategoria, FPrezzo, FGiacenza, FPeso, FColore: string;
     FInVendita: Boolean;
+  public
+    { Le regole dei campi, dichiarate una volta: Modulo.Validate(Dati) le applica, e la vista ne
+      ricava etichette, obbligo e lunghezze (Modulo.Input). Il file del sito le può cambiare
+      campo per campo senza ricompilare, con le regole di questa classe (context.xml). }
+    procedure Rules(Into: TPspRuleSet); override;
   published
     property Nome: string read FNome write FNome;
     property Descrizione: string read FDescrizione write FDescrizione;
@@ -61,7 +66,7 @@ type
 implementation
 
 uses
-  SysUtils, DateUtils, psputil, psptable, adminconfig, modelbase, elencomodel, schedamodel, categoriamodel;
+  sitomodel, SysUtils, DateUtils, psputil, psptable, adminconfig, modelbase, elencomodel, schedamodel, categoriamodel;
 
 const
   { una foto più piccola di così non si accetta: nel negozio verrebbe sgranata }
@@ -220,7 +225,18 @@ begin
 end;
 
 procedure TAdminProdottiController.MostraModulo(Prodotto: TProdotto);
+var
+  Testata: TSito;
+  Indice: Int;
 begin
+  { le regole per disegnare le caselle (anche quando il modulo non è stato inviato) e le voci
+    dell'elenco delle categorie, che la vista scrive con Modulo.Select('categoria') }
+  Modulo().Prepare(TDatiProdotto.Create());
+  Testata := Sito();
+  if Testata.Categorie = 0 then
+    Categorie.Carica(Testata);
+  for Indice := 0 to Testata.Categorie - 1 do
+    Modulo().AddOption('categoria', IntToStr(Testata.Categoria(Indice).Id), Testata.Categoria(Indice).Nome);
   if Prodotto = nil then
   begin
     Modulo().SetValue('id', 'nuovo');
@@ -276,6 +292,36 @@ begin
     Salva(Prodotto, Dati);
 end;
 
+const
+  PREZZO_SBAGLIATO = 'Scrivi un prezzo, per esempio 12,50.';
+
+procedure TDatiProdotto.Rules(Into: TPspRuleSet);
+begin
+  Into.SetLabel('nome', 'Nome');
+  Into.Required('nome', 'Scrivi il nome.');
+  Into.MaxLength('nome', 120, 'Al massimo 120 caratteri.');
+  Into.SetLabel('categoria', 'Categoria');
+  Into.Required('categoria', 'Scegli una categoria.');
+  Into.Range('categoria', 'integer', '1', '999999999', 'Scegli una categoria.');
+  Into.SetLabel('descrizione', 'Descrizione');
+  Into.MaxLength('descrizione', 1000, 'Al massimo 1000 caratteri.');
+  Into.SetLabel('prezzo', 'Prezzo di listino, in euro');
+  Into.Required('prezzo', PREZZO_SBAGLIATO);
+  Into.Range('prezzo', 'currency', '0.01', '999999.99', PREZZO_SBAGLIATO);
+  Into.SetLabel('giacenza', 'Disponibili');
+  Into.Required('giacenza', 'Un numero da 0 a 99999.');
+  Into.Range('giacenza', 'integer', '0', '99999', 'Un numero da 0 a 99999.');
+  Into.SetLabel('peso', 'Peso in grammi (per la spedizione)');
+  Into.Required('peso', 'Il peso in grammi, da 0 a 999999.');
+  Into.Range('peso', 'integer', '0', '999999', 'Il peso in grammi, da 0 a 999999.');
+  Into.SetLabel('colore', 'Colore della foto disegnata');
+  Into.Required('colore', 'Un colore come #a0522d.');
+  Into.Pattern('colore', '#[0-9a-fA-F]{6}', 'Un colore come #a0522d.');
+  { un campo senza controlli va nominato lo stesso: Validate prende dalla richiesta solo questi }
+  Into.SetLabel('in_vendita', 'In vendita');
+  Into.Accept('in_vendita');
+end;
+
 function TAdminProdottiController.Controlla(Dati: TDatiProdotto; var Centesimi, Giacenza, PesoG, CategoriaId: Int): Boolean;
 var
   Campi: TPspForm;
@@ -283,36 +329,30 @@ var
 begin
   { dal modulo dipendono la vista (i valori da riscrivere, gli errori accanto ai campi) e i controlli }
   Campi := Modulo();
-  Campi.SetValue('nome', Trim(Dati.Nome));
-  Campi.SetValue('descrizione', Trim(Dati.Descrizione));
-  Campi.SetValue('categoria', Trim(Dati.Categoria));
-  Campi.SetValue('prezzo', Trim(Dati.Prezzo));
-  Campi.SetValue('giacenza', Trim(Dati.Giacenza));
-  Campi.SetValue('peso', Trim(Dati.Peso));
-  Campi.SetValue('colore', Trim(Dati.Colore));
-  if Dati.In_Vendita then
+  { prende dalla richiesta i campi che le regole nominano e li controlla: obbligo, lunghezze,
+    numeri coi loro limiti, il prezzo come importo, il colore con la sua forma }
+  Campi.Validate(Dati);
+  { la spunta: la casella del modulo manda «on», uno script può mandare 1; il resto del controller guarda '1' }
+  if (Campi.Value('in_vendita') = '1') or (LowerCase(Campi.Value('in_vendita')) = 'on') or (LowerCase(Campi.Value('in_vendita')) = 'true') then
     Campi.SetValue('in_vendita', '1')
   else
     Campi.SetValue('in_vendita', '');
-  Campi.Required('nome', 'Scrivi il nome.');
-  Campi.MaxLength('nome', 120, 'Al massimo 120 caratteri.');
-  Campi.MaxLength('descrizione', 1000, 'Al massimo 1000 caratteri.');
+  { i valori in forma canonica (Clean): «€ 12,5» è diventato 12.50, « 5 » è 5 }
   Centesimi := 0;
-  if not EuroInCentesimi(Campi.Value('prezzo'), Centesimi) or (Centesimi < 1) then
-    Campi.Reject('prezzo', 'Scrivi un prezzo, per esempio 12,50.');
-  Giacenza := Numero(Campi.Value('giacenza'), -1);
-  if (Length(Campi.Value('giacenza')) > 5) or (Giacenza < 0) then
-    Campi.Reject('giacenza', 'Un numero da 0 a 99999.');
-  PesoG := Numero(Campi.Value('peso'), -1);
-  if (Length(Campi.Value('peso')) > 6) or (PesoG < 0) then
-    Campi.Reject('peso', 'Il peso in grammi, da 0 a 999999.');
-  if not ColoreValido(Campi.Value('colore')) then
-    Campi.Reject('colore', 'Un colore come #a0522d.');
+  Giacenza := 0;
+  PesoG := 0;
   CategoriaId := 0;
-  if Length(Campi.Value('categoria')) <= 9 then
-    CategoriaId := Numero(Campi.Value('categoria'), 0);
+  if Campi.Valid() then
+  begin
+    if not EuroInCentesimi(Campi.Clean('prezzo'), Centesimi) then
+      Campi.Reject('prezzo', PREZZO_SBAGLIATO);
+    Giacenza := Numero(Campi.Clean('giacenza'), 0);
+    PesoG := Numero(Campi.Clean('peso'), 0);
+    CategoriaId := Numero(Campi.Clean('categoria'), 0);
+  end;
+  { che la categoria esista lo sa solo la base di dati: non è una regola del campo }
   Categoria := TCategoria.Create();
-  if not Categorie.Trova(CategoriaId, Categoria) then
+  if (Campi.Error('categoria') = '') and not Categorie.Trova(Numero(Campi.Clean('categoria'), 0), Categoria) then
     Campi.Reject('categoria', 'Scegli una categoria.');
   Result := Campi.Valid();
 end;

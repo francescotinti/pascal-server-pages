@@ -1465,12 +1465,12 @@ begin
   AssertEquals('False 1 Prezzo: Quanto costa?| []', Ask('POST', '/aiuti/modulo', 'regole=1', 'nome=Vaso'));
   { il blocco del campo scritto dalla vista: vuoto alla prima richiesta, con valore ed errore dopo }
   AssertEquals('<div class="field field-required"><label for="nome">Nome</label>'
-    + '<input type="text" id="nome" name="nome" required value="" maxlength="20"></div>'
+    + '<input type="text" id="nome" name="nome" value="" maxlength="20" required></div>'
     + '<div class="field field-check"><input type="checkbox" id="attivo" name="attivo" value="on"><label for="attivo">attivo</label></div>',
     Get('/aiuti/modulo', 'blocco=1'));
   AssertEquals('<div class="form-errors" role="alert"><ul><li><a href="#prezzocent">Prezzo: Il minimo è 1.</a></li></ul></div>'
     + '<div class="field field-required"><label for="nome">Nome</label>'
-    + '<input type="text" id="nome" name="nome" required value="&lt;Vaso&gt;" maxlength="20"></div>'
+    + '<input type="text" id="nome" name="nome" value="&lt;Vaso&gt;" maxlength="20" required></div>'
     + '<div class="field field-check"><input type="checkbox" id="attivo" name="attivo" value="on" checked><label for="attivo">attivo</label></div>',
     Ask('POST', '/aiuti/modulo', 'blocco=1', 'nome=<Vaso>&prezzocent=0&attivo=on'));
   { la tabella in una vista: proprietà e metodi }

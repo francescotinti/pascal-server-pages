@@ -12,10 +12,8 @@
 <h2>Nuovo appunto</h2>
 <form method="post" action="/">
   <% CampoToken; %>
-  <p><label for="titolo">Titolo</label>
-    <input type="text" id="titolo" name="titolo" value="<%= Html(Modulo.Value('titolo')) %>"><% Errore('titolo'); %></p>
-  <p><label for="testo">Testo</label>
-    <textarea id="testo" name="testo" rows="5"><%= Html(Modulo.Value('testo')) %></textarea><% Errore('testo'); %></p>
+  <%= Modulo.Input('titolo') %>
+  <%= Modulo.TextArea('testo', 5) %>
   <p><button>Salva</button></p>
 </form>
 <!--#include file="parti/piede.inc"-->

@@ -2429,7 +2429,6 @@ location: /checkout
 --- /checkout  stato: 200
 content-type: text/html; charset=utf-8
 
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -2469,48 +2468,14 @@ content-type: text/html; charset=utf-8
   <input type="hidden" name="token" value="…">
   <div class="due">
     <div>
-<p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value=""></p><p class="campo"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value=""></p><p class="campo"><label for="email">Email</label><input type="email" id="email" name="email" value=""></p><p class="campo"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value=""></p>
+<div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" maxlength="60" required></div><div class="field field-required"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="" maxlength="60" required></div><div class="field field-required"><label for="email">Email</label><input type="email" id="email" name="email" value="" maxlength="120" required></div><div class="field"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value="" maxlength="30"></div>
     </div>
     <div>
-<p class="campo"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value=""></p><p class="campo"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value=""></p><p class="campo"><label for="citta">Città</label><input type="text" id="citta" name="citta" value=""></p><p class="campo"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value=""></p>
-      <p class="campo"><label for="paese">Paese</label>
-        <select id="paese" name="paese">
-
-          <option value="IT" selected>Italia</option>
-
-          <option value="GB">Regno Unito</option>
-
-          <option value="US">Stati Uniti</option>
-
-          <option value="CH">Svizzera</option>
-
-          <option value="AT">Austria</option>
-
-          <option value="BE">Belgio</option>
-
-          <option value="FR">Francia</option>
-
-          <option value="DE">Germania</option>
-
-          <option value="GR">Grecia</option>
-
-          <option value="IE">Irlanda</option>
-
-          <option value="NL">Paesi Bassi</option>
-
-          <option value="PT">Portogallo</option>
-
-          <option value="ES">Spagna</option>
-
-        </select>
-
-      </p>
+<div class="field field-required"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="" maxlength="120" required></div><div class="field"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value=""></div><div class="field field-required"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="" maxlength="80" required></div><div class="field"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value=""></div>
+<div class="field"><label for="paese">Paese</label><select id="paese" name="paese"><option value=""></option><option value="IT" selected>Italia</option><option value="GB">Regno Unito</option><option value="US">Stati Uniti</option><option value="CH">Svizzera</option><option value="AT">Austria</option><option value="BE">Belgio</option><option value="FR">Francia</option><option value="DE">Germania</option><option value="GR">Grecia</option><option value="IE">Irlanda</option><option value="NL">Paesi Bassi</option><option value="PT">Portogallo</option><option value="ES">Spagna</option></select></div>
     </div>
   </div>
-  <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
-    <textarea id="note" name="note" rows="3"></textarea>
-
-  </p>
+<div class="field"><label for="note">Note per la consegna (facoltative)</label><textarea id="note" name="note" rows="3" maxlength="500"></textarea></div>
   <p><button class="primario">Continua</button> <a href="carrello">Torna al carrello</a></p>
 </form>
 </main>
@@ -2527,7 +2492,6 @@ content-type: text/html; charset=utf-8
 --- /checkout [2 opzioni] stato: 200
 content-type: text/html; charset=utf-8
 
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -2562,53 +2526,19 @@ content-type: text/html; charset=utf-8
 
 <ol class="passi"><li class="qui">I tuoi dati</li><li>Spedizione e pagamento</li><li>Fatto</li></ol>
 <h1>I tuoi dati</h1>
-<p class="avviso" role="alert">Controlla i campi segnati: 6 da correggere.</p>
+<div class="form-errors" role="alert"><ul><li><a href="#nome">Nome: Scrivi il nome.</a></li><li><a href="#cognome">Cognome: Scrivi il cognome.</a></li><li><a href="#email">Email: Scrivi un indirizzo email valido: serve per la conferma.</a></li><li><a href="#indirizzo">Via e numero: Scrivi via e numero.</a></li><li><a href="#citta">Città: Scrivi la città.</a></li><li><a href="#paese">Paese: Scegli un paese dall’elenco.</a></li></ul></div>
 <form method="post" action="checkout" novalidate>
   <input type="hidden" name="token" value="…">
   <div class="due">
     <div>
-<p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" aria-invalid="true"><span class="errore">Scrivi il nome.</span></p><p class="campo"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="" aria-invalid="true"><span class="errore">Scrivi il cognome.</span></p><p class="campo"><label for="email">Email</label><input type="email" id="email" name="email" value="" aria-invalid="true"><span class="errore">Scrivi un indirizzo email valido: serve per la conferma.</span></p><p class="campo"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value=""></p>
+<div class="field field-required field-error"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" maxlength="60" required aria-invalid="true" aria-describedby="nome-error"><p class="field-message" id="nome-error">Scrivi il nome.</p></div><div class="field field-required field-error"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="" maxlength="60" required aria-invalid="true" aria-describedby="cognome-error"><p class="field-message" id="cognome-error">Scrivi il cognome.</p></div><div class="field field-required field-error"><label for="email">Email</label><input type="email" id="email" name="email" value="" maxlength="120" required aria-invalid="true" aria-describedby="email-error"><p class="field-message" id="email-error">Scrivi un indirizzo email valido: serve per la conferma.</p></div><div class="field"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value="" maxlength="30"></div>
     </div>
     <div>
-<p class="campo"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="" aria-invalid="true"><span class="errore">Scrivi via e numero.</span></p><p class="campo"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value=""></p><p class="campo"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="" aria-invalid="true"><span class="errore">Scrivi la città.</span></p><p class="campo"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value=""></p>
-      <p class="campo"><label for="paese">Paese</label>
-        <select id="paese" name="paese" aria-invalid="true">
-
-          <option value="IT">Italia</option>
-
-          <option value="GB">Regno Unito</option>
-
-          <option value="US">Stati Uniti</option>
-
-          <option value="CH">Svizzera</option>
-
-          <option value="AT">Austria</option>
-
-          <option value="BE">Belgio</option>
-
-          <option value="FR">Francia</option>
-
-          <option value="DE">Germania</option>
-
-          <option value="GR">Grecia</option>
-
-          <option value="IE">Irlanda</option>
-
-          <option value="NL">Paesi Bassi</option>
-
-          <option value="PT">Portogallo</option>
-
-          <option value="ES">Spagna</option>
-
-        </select>
-<span class="errore">Scegli un paese dall’elenco.</span>
-      </p>
+<div class="field field-required field-error"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="" maxlength="120" required aria-invalid="true" aria-describedby="indirizzo-error"><p class="field-message" id="indirizzo-error">Scrivi via e numero.</p></div><div class="field"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value=""></div><div class="field field-required field-error"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="" maxlength="80" required aria-invalid="true" aria-describedby="citta-error"><p class="field-message" id="citta-error">Scrivi la città.</p></div><div class="field"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value=""></div>
+<div class="field field-error"><label for="paese">Paese</label><select id="paese" name="paese" aria-invalid="true" aria-describedby="paese-error"><option value=""></option><option value="IT">Italia</option><option value="GB">Regno Unito</option><option value="US">Stati Uniti</option><option value="CH">Svizzera</option><option value="AT">Austria</option><option value="BE">Belgio</option><option value="FR">Francia</option><option value="DE">Germania</option><option value="GR">Grecia</option><option value="IE">Irlanda</option><option value="NL">Paesi Bassi</option><option value="PT">Portogallo</option><option value="ES">Spagna</option></select><p class="field-message" id="paese-error">Scegli un paese dall’elenco.</p></div>
     </div>
   </div>
-  <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
-    <textarea id="note" name="note" rows="3"></textarea>
-
-  </p>
+<div class="field"><label for="note">Note per la consegna (facoltative)</label><textarea id="note" name="note" rows="3" maxlength="500"></textarea></div>
   <p><button class="primario">Continua</button> <a href="carrello">Torna al carrello</a></p>
 </form>
 </main>
@@ -2625,7 +2555,6 @@ content-type: text/html; charset=utf-8
 --- /checkout [18 opzioni] stato: 200
 content-type: text/html; charset=utf-8
 
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -2660,53 +2589,19 @@ content-type: text/html; charset=utf-8
 
 <ol class="passi"><li class="qui">I tuoi dati</li><li>Spedizione e pagamento</li><li>Fatto</li></ol>
 <h1>I tuoi dati</h1>
-<p class="avviso" role="alert">Controlla i campi segnati: 3 da correggere.</p>
+<div class="form-errors" role="alert"><ul><li><a href="#email">Email: Scrivi un indirizzo email valido: serve per la conferma.</a></li><li><a href="#cap">CAP: Il CAP italiano ha cinque cifre.</a></li><li><a href="#provincia">Provincia (sigla, solo Italia): La sigla della provincia ha due lettere.</a></li></ul></div>
 <form method="post" action="checkout" novalidate>
   <input type="hidden" name="token" value="…">
   <div class="due">
     <div>
-<p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Anna"></p><p class="campo"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="Bianchi"></p><p class="campo"><label for="email">Email</label><input type="email" id="email" name="email" value="non-valida" aria-invalid="true"><span class="errore">Scrivi un indirizzo email valido: serve per la conferma.</span></p><p class="campo"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value=""></p>
+<div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Anna" maxlength="60" required></div><div class="field field-required"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="Bianchi" maxlength="60" required></div><div class="field field-required field-error"><label for="email">Email</label><input type="email" id="email" name="email" value="non-valida" maxlength="120" required aria-invalid="true" aria-describedby="email-error"><p class="field-message" id="email-error">Scrivi un indirizzo email valido: serve per la conferma.</p></div><div class="field"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value="" maxlength="30"></div>
     </div>
     <div>
-<p class="campo"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="Via Roma 1"></p><p class="campo"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value="1012" aria-invalid="true"><span class="errore">Il CAP italiano ha cinque cifre.</span></p><p class="campo"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="Torino"></p><p class="campo"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value="T" aria-invalid="true"><span class="errore">La sigla della provincia ha due lettere.</span></p>
-      <p class="campo"><label for="paese">Paese</label>
-        <select id="paese" name="paese">
-
-          <option value="IT" selected>Italia</option>
-
-          <option value="GB">Regno Unito</option>
-
-          <option value="US">Stati Uniti</option>
-
-          <option value="CH">Svizzera</option>
-
-          <option value="AT">Austria</option>
-
-          <option value="BE">Belgio</option>
-
-          <option value="FR">Francia</option>
-
-          <option value="DE">Germania</option>
-
-          <option value="GR">Grecia</option>
-
-          <option value="IE">Irlanda</option>
-
-          <option value="NL">Paesi Bassi</option>
-
-          <option value="PT">Portogallo</option>
-
-          <option value="ES">Spagna</option>
-
-        </select>
-
-      </p>
+<div class="field field-required"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="Via Roma 1" maxlength="120" required></div><div class="field field-required field-error"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value="1012" required aria-invalid="true" aria-describedby="cap-error" inputmode="numeric"><p class="field-message" id="cap-error">Il CAP italiano ha cinque cifre.</p></div><div class="field field-required"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="Torino" maxlength="80" required></div><div class="field field-required field-error"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value="T" maxlength="2" required aria-invalid="true" aria-describedby="provincia-error"><p class="field-message" id="provincia-error">La sigla della provincia ha due lettere.</p></div>
+<div class="field"><label for="paese">Paese</label><select id="paese" name="paese"><option value=""></option><option value="IT" selected>Italia</option><option value="GB">Regno Unito</option><option value="US">Stati Uniti</option><option value="CH">Svizzera</option><option value="AT">Austria</option><option value="BE">Belgio</option><option value="FR">Francia</option><option value="DE">Germania</option><option value="GR">Grecia</option><option value="IE">Irlanda</option><option value="NL">Paesi Bassi</option><option value="PT">Portogallo</option><option value="ES">Spagna</option></select></div>
     </div>
   </div>
-  <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
-    <textarea id="note" name="note" rows="3"></textarea>
-
-  </p>
+<div class="field"><label for="note">Note per la consegna (facoltative)</label><textarea id="note" name="note" rows="3" maxlength="500"></textarea></div>
   <p><button class="primario">Continua</button> <a href="carrello">Torna al carrello</a></p>
 </form>
 </main>
@@ -2723,7 +2618,6 @@ content-type: text/html; charset=utf-8
 --- /checkout [16 opzioni] stato: 200
 content-type: text/html; charset=utf-8
 
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -2758,53 +2652,19 @@ content-type: text/html; charset=utf-8
 
 <ol class="passi"><li class="qui">I tuoi dati</li><li>Spedizione e pagamento</li><li>Fatto</li></ol>
 <h1>I tuoi dati</h1>
-<p class="avviso" role="alert">Controlla i campi segnati: 1 da correggere.</p>
+<div class="form-errors" role="alert"><ul><li><a href="#paese">Paese: Scegli un paese dall’elenco.</a></li></ul></div>
 <form method="post" action="checkout" novalidate>
   <input type="hidden" name="token" value="…">
   <div class="due">
     <div>
-<p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Anna"></p><p class="campo"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="Bianchi"></p><p class="campo"><label for="email">Email</label><input type="email" id="email" name="email" value="anna@example.com"></p><p class="campo"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value=""></p>
+<div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Anna" maxlength="60" required></div><div class="field field-required"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="Bianchi" maxlength="60" required></div><div class="field field-required"><label for="email">Email</label><input type="email" id="email" name="email" value="anna@example.com" maxlength="120" required></div><div class="field"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value="" maxlength="30"></div>
     </div>
     <div>
-<p class="campo"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="Via Roma 1"></p><p class="campo"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value="10121"></p><p class="campo"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="Torino"></p><p class="campo"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value=""></p>
-      <p class="campo"><label for="paese">Paese</label>
-        <select id="paese" name="paese" aria-invalid="true">
-
-          <option value="IT">Italia</option>
-
-          <option value="GB">Regno Unito</option>
-
-          <option value="US">Stati Uniti</option>
-
-          <option value="CH">Svizzera</option>
-
-          <option value="AT">Austria</option>
-
-          <option value="BE">Belgio</option>
-
-          <option value="FR">Francia</option>
-
-          <option value="DE">Germania</option>
-
-          <option value="GR">Grecia</option>
-
-          <option value="IE">Irlanda</option>
-
-          <option value="NL">Paesi Bassi</option>
-
-          <option value="PT">Portogallo</option>
-
-          <option value="ES">Spagna</option>
-
-        </select>
-<span class="errore">Scegli un paese dall’elenco.</span>
-      </p>
+<div class="field field-required"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="Via Roma 1" maxlength="120" required></div><div class="field"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value="10121"></div><div class="field field-required"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="Torino" maxlength="80" required></div><div class="field"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value=""></div>
+<div class="field field-error"><label for="paese">Paese</label><select id="paese" name="paese" aria-invalid="true" aria-describedby="paese-error"><option value=""></option><option value="IT">Italia</option><option value="GB">Regno Unito</option><option value="US">Stati Uniti</option><option value="CH">Svizzera</option><option value="AT">Austria</option><option value="BE">Belgio</option><option value="FR">Francia</option><option value="DE">Germania</option><option value="GR">Grecia</option><option value="IE">Irlanda</option><option value="NL">Paesi Bassi</option><option value="PT">Portogallo</option><option value="ES">Spagna</option></select><p class="field-message" id="paese-error">Scegli un paese dall’elenco.</p></div>
     </div>
   </div>
-  <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
-    <textarea id="note" name="note" rows="3"></textarea>
-
-  </p>
+<div class="field"><label for="note">Note per la consegna (facoltative)</label><textarea id="note" name="note" rows="3" maxlength="500"></textarea></div>
   <p><button class="primario">Continua</button> <a href="carrello">Torna al carrello</a></p>
 </form>
 </main>
@@ -2821,7 +2681,6 @@ content-type: text/html; charset=utf-8
 --- /checkout [16 opzioni] stato: 200
 content-type: text/html; charset=utf-8
 
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -2856,53 +2715,19 @@ content-type: text/html; charset=utf-8
 
 <ol class="passi"><li class="qui">I tuoi dati</li><li>Spedizione e pagamento</li><li>Fatto</li></ol>
 <h1>I tuoi dati</h1>
-<p class="avviso" role="alert">Controlla i campi segnati: 1 da correggere.</p>
+<div class="form-errors" role="alert"><ul><li><a href="#cap">CAP: Al massimo 12 caratteri.</a></li></ul></div>
 <form method="post" action="checkout" novalidate>
   <input type="hidden" name="token" value="…">
   <div class="due">
     <div>
-<p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Anna"></p><p class="campo"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="Bianchi"></p><p class="campo"><label for="email">Email</label><input type="email" id="email" name="email" value="anna@example.com"></p><p class="campo"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value=""></p>
+<div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Anna" maxlength="60" required></div><div class="field field-required"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="Bianchi" maxlength="60" required></div><div class="field field-required"><label for="email">Email</label><input type="email" id="email" name="email" value="anna@example.com" maxlength="120" required></div><div class="field"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value="" maxlength="30"></div>
     </div>
     <div>
-<p class="campo"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="Via Roma 1"></p><p class="campo"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value="75001-ABCDEFGH" aria-invalid="true"><span class="errore">Al massimo 12 caratteri.</span></p><p class="campo"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="Parigi"></p><p class="campo"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value=""></p>
-      <p class="campo"><label for="paese">Paese</label>
-        <select id="paese" name="paese">
-
-          <option value="IT">Italia</option>
-
-          <option value="GB">Regno Unito</option>
-
-          <option value="US">Stati Uniti</option>
-
-          <option value="CH">Svizzera</option>
-
-          <option value="AT">Austria</option>
-
-          <option value="BE">Belgio</option>
-
-          <option value="FR" selected>Francia</option>
-
-          <option value="DE">Germania</option>
-
-          <option value="GR">Grecia</option>
-
-          <option value="IE">Irlanda</option>
-
-          <option value="NL">Paesi Bassi</option>
-
-          <option value="PT">Portogallo</option>
-
-          <option value="ES">Spagna</option>
-
-        </select>
-
-      </p>
+<div class="field field-required"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="Via Roma 1" maxlength="120" required></div><div class="field field-required field-error"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value="75001-ABCDEFGH" maxlength="12" required aria-invalid="true" aria-describedby="cap-error"><p class="field-message" id="cap-error">Al massimo 12 caratteri.</p></div><div class="field field-required"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="Parigi" maxlength="80" required></div><div class="field"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value=""></div>
+<div class="field"><label for="paese">Paese</label><select id="paese" name="paese"><option value=""></option><option value="IT">Italia</option><option value="GB">Regno Unito</option><option value="US">Stati Uniti</option><option value="CH">Svizzera</option><option value="AT">Austria</option><option value="BE">Belgio</option><option value="FR" selected>Francia</option><option value="DE">Germania</option><option value="GR">Grecia</option><option value="IE">Irlanda</option><option value="NL">Paesi Bassi</option><option value="PT">Portogallo</option><option value="ES">Spagna</option></select></div>
     </div>
   </div>
-  <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
-    <textarea id="note" name="note" rows="3"></textarea>
-
-  </p>
+<div class="field"><label for="note">Note per la consegna (facoltative)</label><textarea id="note" name="note" rows="3" maxlength="500"></textarea></div>
   <p><button class="primario">Continua</button> <a href="carrello">Torna al carrello</a></p>
 </form>
 </main>
@@ -2923,7 +2748,6 @@ location: /conferma
 --- /checkout  stato: 200
 content-type: text/html; charset=utf-8
 
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -2963,48 +2787,14 @@ content-type: text/html; charset=utf-8
   <input type="hidden" name="token" value="…">
   <div class="due">
     <div>
-<p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Anna &lt;b&gt;"></p><p class="campo"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="Bianchi &amp; &quot;figli&quot;"></p><p class="campo"><label for="email">Email</label><input type="email" id="email" name="email" value="anna@example.com"></p><p class="campo"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value="011 555"></p>
+<div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Anna &lt;b&gt;" maxlength="60" required></div><div class="field field-required"><label for="cognome">Cognome</label><input type="text" id="cognome" name="cognome" value="Bianchi &amp; &quot;figli&quot;" maxlength="60" required></div><div class="field field-required"><label for="email">Email</label><input type="email" id="email" name="email" value="anna@example.com" maxlength="120" required></div><div class="field"><label for="telefono">Telefono (facoltativo)</label><input type="tel" id="telefono" name="telefono" value="011 555" maxlength="30"></div>
     </div>
     <div>
-<p class="campo"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="Via Roma 1"></p><p class="campo"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value="90100"></p><p class="campo"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="Palermo"></p><p class="campo"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value="PA"></p>
-      <p class="campo"><label for="paese">Paese</label>
-        <select id="paese" name="paese">
-
-          <option value="IT" selected>Italia</option>
-
-          <option value="GB">Regno Unito</option>
-
-          <option value="US">Stati Uniti</option>
-
-          <option value="CH">Svizzera</option>
-
-          <option value="AT">Austria</option>
-
-          <option value="BE">Belgio</option>
-
-          <option value="FR">Francia</option>
-
-          <option value="DE">Germania</option>
-
-          <option value="GR">Grecia</option>
-
-          <option value="IE">Irlanda</option>
-
-          <option value="NL">Paesi Bassi</option>
-
-          <option value="PT">Portogallo</option>
-
-          <option value="ES">Spagna</option>
-
-        </select>
-
-      </p>
+<div class="field field-required"><label for="indirizzo">Via e numero</label><input type="text" id="indirizzo" name="indirizzo" value="Via Roma 1" maxlength="120" required></div><div class="field"><label for="cap">CAP</label><input type="text" id="cap" name="cap" value="90100"></div><div class="field field-required"><label for="citta">Città</label><input type="text" id="citta" name="citta" value="Palermo" maxlength="80" required></div><div class="field"><label for="provincia">Provincia (sigla, solo Italia)</label><input type="text" id="provincia" name="provincia" value="PA"></div>
+<div class="field"><label for="paese">Paese</label><select id="paese" name="paese"><option value=""></option><option value="IT" selected>Italia</option><option value="GB">Regno Unito</option><option value="US">Stati Uniti</option><option value="CH">Svizzera</option><option value="AT">Austria</option><option value="BE">Belgio</option><option value="FR">Francia</option><option value="DE">Germania</option><option value="GR">Grecia</option><option value="IE">Irlanda</option><option value="NL">Paesi Bassi</option><option value="PT">Portogallo</option><option value="ES">Spagna</option></select></div>
     </div>
   </div>
-  <p class="campo"><label for="note">Note per la consegna (facoltative)</label>
-    <textarea id="note" name="note" rows="3">Suonare due volte</textarea>
-
-  </p>
+<div class="field"><label for="note">Note per la consegna (facoltative)</label><textarea id="note" name="note" rows="3" maxlength="500">Suonare due volte</textarea></div>
   <p><button class="primario">Continua</button> <a href="carrello">Torna al carrello</a></p>
 </form>
 </main>
@@ -5169,27 +4959,14 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/nuovo">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value=""></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
-
-        <option value="1">Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4">Cancelleria</option>
-
-      </select>
-</p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4"></textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value=""></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="0"></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="0"></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#888888"></p>
+    
+    <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" maxlength="120" required></div>
+    <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1">Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="" required inputmode="decimal"></div>
+    <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="0" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="0" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#888888" required></div>
 
     <p class="nota">Il prodotto nasce fuori vendita: dopo averlo creato aggiungi le foto e mettilo in vendita.</p>
     <p><button class="primario">Crea</button></p>
@@ -5263,29 +5040,16 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/1">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm"></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
+    
+    <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm" maxlength="120" required></div>
+    <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea></div>
+    <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
+    <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#3d3d3d" required></div>
 
-        <option value="1" selected>Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4">Cancelleria</option>
-
-      </select>
-</p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00"></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="14"></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="1900"></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#3d3d3d"></p>
-
-    <p class="campo"><label><input type="checkbox" name="in_vendita" value="1" checked> In vendita</label></p>
+    <div class="field field-check"><input type="checkbox" id="in_vendita" name="in_vendita" value="on" checked><label for="in_vendita">In vendita</label></div>
     <p class="nota">Un prodotto non si cancella: tolto dalla vendita sparisce dal negozio e dai carrelli, ma gli ordini già fatti restano interi.</p>
     <p><button class="primario">Salva</button>
  <a href="cucina/padella-in-ferro-28-cm">Vedi nel negozio</a></p>
@@ -5526,27 +5290,14 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/nuovo">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" aria-invalid="true"><span class="errore">Scrivi il nome.</span></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
-
-        <option value="1">Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4">Cancelleria</option>
-
-      </select>
-<span class="errore">Scegli una categoria.</span></p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4"></textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="" aria-invalid="true"><span class="errore">Scrivi un prezzo, per esempio 12,50.</span></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="" aria-invalid="true"><span class="errore">Un numero da 0 a 99999.</span></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="" aria-invalid="true"><span class="errore">Il peso in grammi, da 0 a 999999.</span></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="" aria-invalid="true"><span class="errore">Un colore come #a0522d.</span></p>
+    <div class="form-errors" role="alert"><ul><li><a href="#nome">Nome: Scrivi il nome.</a></li><li><a href="#categoria">Categoria: Scegli una categoria.</a></li><li><a href="#prezzo">Prezzo di listino, in euro: Scrivi un prezzo, per esempio 12,50.</a></li><li><a href="#giacenza">Disponibili: Un numero da 0 a 99999.</a></li><li><a href="#peso">Peso in grammi (per la spedizione): Il peso in grammi, da 0 a 999999.</a></li><li><a href="#colore">Colore della foto disegnata: Un colore come #a0522d.</a></li></ul></div>
+    <div class="field field-required field-error"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" maxlength="120" required aria-invalid="true" aria-describedby="nome-error"><p class="field-message" id="nome-error">Scrivi il nome.</p></div>
+    <div class="field field-required field-error"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required aria-invalid="true" aria-describedby="categoria-error"><option value=""></option><option value="1">Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select><p class="field-message" id="categoria-error">Scegli una categoria.</p></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
+    <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
+    <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
+    <div class="field field-required field-error"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="" required aria-invalid="true" aria-describedby="colore-error"><p class="field-message" id="colore-error">Un colore come #a0522d.</p></div>
 
     <p class="nota">Il prodotto nasce fuori vendita: dopo averlo creato aggiungi le foto e mettilo in vendita.</p>
     <p><button class="primario">Crea</button></p>
@@ -5620,27 +5371,14 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/nuovo">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" aria-invalid="true"><span class="errore">Scrivi il nome.</span></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
-
-        <option value="1">Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4">Cancelleria</option>
-
-      </select>
-<span class="errore">Scegli una categoria.</span></p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4"></textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="gratis" aria-invalid="true"><span class="errore">Scrivi un prezzo, per esempio 12,50.</span></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="-1" aria-invalid="true"><span class="errore">Un numero da 0 a 99999.</span></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="x" aria-invalid="true"><span class="errore">Il peso in grammi, da 0 a 999999.</span></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="rosso" aria-invalid="true"><span class="errore">Un colore come #a0522d.</span></p>
+    <div class="form-errors" role="alert"><ul><li><a href="#nome">Nome: Scrivi il nome.</a></li><li><a href="#prezzo">Prezzo di listino, in euro: Scrivi un prezzo, per esempio 12,50.</a></li><li><a href="#giacenza">Disponibili: Un numero da 0 a 99999.</a></li><li><a href="#peso">Peso in grammi (per la spedizione): Il peso in grammi, da 0 a 999999.</a></li><li><a href="#colore">Colore della foto disegnata: Un colore come #a0522d.</a></li><li><a href="#categoria">Categoria: Scegli una categoria.</a></li></ul></div>
+    <div class="field field-required field-error"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" maxlength="120" required aria-invalid="true" aria-describedby="nome-error"><p class="field-message" id="nome-error">Scrivi il nome.</p></div>
+    <div class="field field-required field-error"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required aria-invalid="true" aria-describedby="categoria-error"><option value=""></option><option value="1">Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select><p class="field-message" id="categoria-error">Scegli una categoria.</p></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="gratis" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
+    <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="-1" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
+    <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="x" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
+    <div class="field field-required field-error"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="rosso" required aria-invalid="true" aria-describedby="colore-error"><p class="field-message" id="colore-error">Un colore come #a0522d.</p></div>
 
     <p class="nota">Il prodotto nasce fuori vendita: dopo averlo creato aggiungi le foto e mettilo in vendita.</p>
     <p><button class="primario">Crea</button></p>
@@ -5722,27 +5460,14 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/nuovo">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Senza prezzo"></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
-
-        <option value="1" selected>Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4">Cancelleria</option>
-
-      </select>
-</p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4"></textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="0" aria-invalid="true"><span class="errore">Scrivi un prezzo, per esempio 12,50.</span></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="123456" aria-invalid="true"><span class="errore">Un numero da 0 a 99999.</span></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="1234567" aria-invalid="true"><span class="errore">Il peso in grammi, da 0 a 999999.</span></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#12345" aria-invalid="true"><span class="errore">Un colore come #a0522d.</span></p>
+    <div class="form-errors" role="alert"><ul><li><a href="#prezzo">Prezzo di listino, in euro: Scrivi un prezzo, per esempio 12,50.</a></li><li><a href="#giacenza">Disponibili: Un numero da 0 a 99999.</a></li><li><a href="#peso">Peso in grammi (per la spedizione): Il peso in grammi, da 0 a 999999.</a></li><li><a href="#colore">Colore della foto disegnata: Un colore come #a0522d.</a></li></ul></div>
+    <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Senza prezzo" maxlength="120" required></div>
+    <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="0" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
+    <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="123456" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
+    <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1234567" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
+    <div class="field field-required field-error"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#12345" required aria-invalid="true" aria-describedby="colore-error"><p class="field-message" id="colore-error">Un colore come #a0522d.</p></div>
 
     <p class="nota">Il prodotto nasce fuori vendita: dopo averlo creato aggiungi le foto e mettilo in vendita.</p>
     <p><button class="primario">Crea</button></p>
@@ -5816,29 +5541,16 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/41">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Tagliacarte in ottone"></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
+    
+    <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Tagliacarte in ottone" maxlength="120" required></div>
+    <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1">Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4" selected>Cancelleria</option></select></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000">Tagliacarte pieno, pesante il giusto.</textarea></div>
+    <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="21,00" required inputmode="decimal"></div>
+    <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="140" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#b8860b" required></div>
 
-        <option value="1">Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4" selected>Cancelleria</option>
-
-      </select>
-</p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4">Tagliacarte pieno, pesante il giusto.</textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="21,00"></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="14"></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="140"></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#b8860b"></p>
-
-    <p class="campo"><label><input type="checkbox" name="in_vendita" value="1" checked> In vendita</label></p>
+    <div class="field field-check"><input type="checkbox" id="in_vendita" name="in_vendita" value="on" checked><label for="in_vendita">In vendita</label></div>
     <p class="nota">Un prodotto non si cancella: tolto dalla vendita sparisce dal negozio e dai carrelli, ma gli ordini già fatti restano interi.</p>
     <p><button class="primario">Salva</button>
  <a href="cancelleria/tagliacarte-in-ottone">Vedi nel negozio</a></p>
@@ -6358,29 +6070,16 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/1">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm"></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
+    
+    <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm" maxlength="120" required></div>
+    <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea></div>
+    <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
+    <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#3d3d3d" required></div>
 
-        <option value="1" selected>Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4">Cancelleria</option>
-
-      </select>
-</p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00"></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="14"></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="1900"></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#3d3d3d"></p>
-
-    <p class="campo"><label><input type="checkbox" name="in_vendita" value="1" checked> In vendita</label></p>
+    <div class="field field-check"><input type="checkbox" id="in_vendita" name="in_vendita" value="on" checked><label for="in_vendita">In vendita</label></div>
     <p class="nota">Un prodotto non si cancella: tolto dalla vendita sparisce dal negozio e dai carrelli, ma gli ordini già fatti restano interi.</p>
     <p><button class="primario">Salva</button>
  <a href="cucina/padella-in-ferro-28-cm">Vedi nel negozio</a></p>
@@ -6537,29 +6236,16 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/41">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Brocca di vetro"></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
+    
+    <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Brocca di vetro" maxlength="120" required></div>
+    <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="19,90" required inputmode="decimal"></div>
+    <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="6" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="650" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#a0c0e0" required></div>
 
-        <option value="1" selected>Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4">Cancelleria</option>
-
-      </select>
-</p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4"></textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="19,90"></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="6"></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="650"></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#a0c0e0"></p>
-
-    <p class="campo"><label><input type="checkbox" name="in_vendita" value="1" checked> In vendita</label></p>
+    <div class="field field-check"><input type="checkbox" id="in_vendita" name="in_vendita" value="on" checked><label for="in_vendita">In vendita</label></div>
     <p class="nota">Un prodotto non si cancella: tolto dalla vendita sparisce dal negozio e dai carrelli, ma gli ordini già fatti restano interi.</p>
     <p><button class="primario">Salva</button>
  <a href="cucina/tagliacarte-in-ottone">Vedi nel negozio</a></p>
@@ -6954,29 +6640,16 @@ content-type: text/html; charset=utf-8
 <div class="due">
   <form method="post" action="admin/prodotti/1">
     <input type="hidden" name="token" value="…">
-    <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm"></p>
-    <p class="campo"><label for="categoria">Categoria</label>
-      <select id="categoria" name="categoria">
+    
+    <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm" maxlength="120" required></div>
+    <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
+    <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea></div>
+    <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
+    <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>
+    <div class="field field-required"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#3d3d3d" required></div>
 
-        <option value="1" selected>Cucina</option>
-
-        <option value="2">Casa</option>
-
-        <option value="3">Giardino</option>
-
-        <option value="4">Cancelleria</option>
-
-      </select>
-</p>
-    <p class="campo"><label for="descrizione">Descrizione</label>
-      <textarea id="descrizione" name="descrizione" rows="4">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea>
-</p>
-    <p class="campo"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00"></p>
-    <p class="campo"><label for="giacenza">Disponibili</label><input type="number" id="giacenza" name="giacenza" value="14"></p>
-    <p class="campo"><label for="peso">Peso in grammi (per la spedizione)</label><input type="number" id="peso" name="peso" value="1900"></p>
-    <p class="campo"><label for="colore">Colore della foto disegnata</label><input type="color" id="colore" name="colore" value="#3d3d3d"></p>
-
-    <p class="campo"><label><input type="checkbox" name="in_vendita" value="1" checked> In vendita</label></p>
+    <div class="field field-check"><input type="checkbox" id="in_vendita" name="in_vendita" value="on" checked><label for="in_vendita">In vendita</label></div>
     <p class="nota">Un prodotto non si cancella: tolto dalla vendita sparisce dal negozio e dai carrelli, ma gli ordini già fatti restano interi.</p>
     <p><button class="primario">Salva</button>
  <a href="cucina/padella-in-ferro-28-cm">Vedi nel negozio</a></p>
@@ -9016,7 +8689,7 @@ content-type: text/html; charset=utf-8
 <form method="post" action="admin/utenti/nuovo" class="stretto">
   <input type="hidden" name="token" value="…">
 
-  <p class="campo"><label for="nome">Nome (lettere minuscole, cifre, punto, trattino)</label><input type="text" id="nome" name="nome" value=""></p>
+  <div class="field"><label for="nome">Nome (lettere minuscole, cifre, punto, trattino)</label><input type="text" id="nome" name="nome" value=""></div>
 
   <p class="campo"><label for="ruolo">Ruolo</label>
     <select id="ruolo" name="ruolo">
@@ -9029,7 +8702,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 </p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value=""></p>
+  <div class="field"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value=""></div>
 
   <p class="campo"><label for="parola">Parola d’ordine (almeno 10 caratteri)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
   <p><button class="primario">Crea</button></p>
@@ -9113,7 +8786,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 </p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value=""></p>
+  <div class="field"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value=""></div>
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1" checked> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
@@ -9406,7 +9079,7 @@ content-type: text/html; charset=utf-8
 <form method="post" action="admin/utenti/nuovo" class="stretto">
   <input type="hidden" name="token" value="…">
 
-  <p class="campo"><label for="nome">Nome (lettere minuscole, cifre, punto, trattino)</label><input type="text" id="nome" name="nome" value="" aria-invalid="true"><span class="errore">Scrivi un nome.</span></p>
+  <div class="field field-required field-error"><label for="nome">Nome (lettere minuscole, cifre, punto, trattino)</label><input type="text" id="nome" name="nome" value="" required aria-invalid="true" aria-describedby="nome-error"><p class="field-message" id="nome-error">Scrivi un nome.</p></div>
 
   <p class="campo"><label for="ruolo">Ruolo</label>
     <select id="ruolo" name="ruolo">
@@ -9419,7 +9092,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 <span class="errore" role="alert">Scegli un ruolo.</span></p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value=""></p>
+  <div class="field"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="" maxlength="120"></div>
 
   <p class="campo"><label for="parola">Parola d’ordine (almeno 10 caratteri)</label><input type="password" id="parola" name="parola" autocomplete="new-password" aria-invalid="true"><span class="errore" role="alert">Almeno 10 caratteri.</span></p>
   <p><button class="primario">Crea</button></p>
@@ -9492,7 +9165,7 @@ content-type: text/html; charset=utf-8
 <form method="post" action="admin/utenti/nuovo" class="stretto">
   <input type="hidden" name="token" value="…">
 
-  <p class="campo"><label for="nome">Nome (lettere minuscole, cifre, punto, trattino)</label><input type="text" id="nome" name="nome" value="ab" aria-invalid="true"><span class="errore">Da 3 a 40 fra lettere minuscole, cifre, punto e trattino.</span></p>
+  <div class="field field-required field-error"><label for="nome">Nome (lettere minuscole, cifre, punto, trattino)</label><input type="text" id="nome" name="nome" value="ab" required aria-invalid="true" aria-describedby="nome-error"><p class="field-message" id="nome-error">Da 3 a 40 fra lettere minuscole, cifre, punto e trattino.</p></div>
 
   <p class="campo"><label for="ruolo">Ruolo</label>
     <select id="ruolo" name="ruolo">
@@ -9505,7 +9178,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 <span class="errore" role="alert">Scegli un ruolo.</span></p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="nonvalido" aria-invalid="true"><span class="errore">Non è un indirizzo di posta.</span></p>
+  <div class="field field-error"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="nonvalido" maxlength="120" aria-invalid="true" aria-describedby="email-error"><p class="field-message" id="email-error">Non è un indirizzo di posta.</p></div>
 
   <p class="campo"><label for="parola">Parola d’ordine (almeno 10 caratteri)</label><input type="password" id="parola" name="parola" autocomplete="new-password" aria-invalid="true"><span class="errore" role="alert">Almeno 10 caratteri.</span></p>
   <p><button class="primario">Crea</button></p>
@@ -9582,7 +9255,7 @@ content-type: text/html; charset=utf-8
 <form method="post" action="admin/utenti/nuovo" class="stretto">
   <input type="hidden" name="token" value="…">
 
-  <p class="campo"><label for="nome">Nome (lettere minuscole, cifre, punto, trattino)</label><input type="text" id="nome" name="nome" value="magazzino" aria-invalid="true"><span class="errore">C’è già un utente con questo nome.</span></p>
+  <div class="field field-required field-error"><label for="nome">Nome (lettere minuscole, cifre, punto, trattino)</label><input type="text" id="nome" name="nome" value="magazzino" required aria-invalid="true" aria-describedby="nome-error"><p class="field-message" id="nome-error">C’è già un utente con questo nome.</p></div>
 
   <p class="campo"><label for="ruolo">Ruolo</label>
     <select id="ruolo" name="ruolo">
@@ -9595,7 +9268,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 </p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value=""></p>
+  <div class="field"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="" maxlength="120"></div>
 
   <p class="campo"><label for="parola">Parola d’ordine (almeno 10 caratteri)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
   <p><button class="primario">Crea</button></p>
@@ -9683,7 +9356,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 <span class="errore" role="alert">Non puoi cambiare il tuo ruolo né disattivarti: lo fa un altro amministratore.</span></p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value=""></p>
+  <div class="field"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="" maxlength="120"></div>
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1" checked> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
@@ -9771,7 +9444,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 <span class="errore" role="alert">Non puoi cambiare il tuo ruolo né disattivarti: lo fa un altro amministratore.</span></p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value=""></p>
+  <div class="field"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="" maxlength="120"></div>
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1"> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
@@ -9859,7 +9532,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 </p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="magazzino@example.com" aria-invalid="true"><span class="errore">Questo indirizzo è già di un altro utente.</span></p>
+  <div class="field field-error"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="magazzino@example.com" maxlength="120" aria-invalid="true" aria-describedby="email-error"><p class="field-message" id="email-error">Questo indirizzo è già di un altro utente.</p></div>
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1" checked> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>
@@ -9947,7 +9620,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 </p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="spedizioni@example.com"></p>
+  <div class="field"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="spedizioni@example.com" maxlength="120"></div>
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1"> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password" aria-invalid="true"><span class="errore" role="alert">Almeno 10 caratteri.</span></p>
@@ -10965,7 +10638,7 @@ content-type: text/html; charset=utf-8
 
     </select>
 </p>
-  <p class="campo"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="magazzino@example.com"></p>
+  <div class="field"><label for="email">Indirizzo di posta, per recuperare la parola (facoltativo)</label><input type="email" id="email" name="email" value="magazzino@example.com"></div>
 
   <p class="campo"><label><input type="checkbox" name="attivo" value="1" checked> Può entrare</label></p>
   <p class="campo"><label for="parola">Nuova parola d’ordine (vuota: resta quella di prima)</label><input type="password" id="parola" name="parola" autocomplete="new-password"></p>

@@ -28,6 +28,15 @@
   <controller path="/" class="THomeController"/>
   <controller path="/nota/{id}" class="TNotaController"/>
 
+  <!-- Le regole del modulo degli appunti, dichiarate una volta: il controller le applica con
+       Modulo.ValidateAs('note') e la vista ne ricava le caselle (Modulo.Input, Modulo.TextArea).
+       Per un modulo che riempie un oggetto: <rules class="TClasse">, oppure il metodo Rules della
+       classe, e Modulo.Validate(Oggetto). -->
+  <rules name="note">
+    <field name="titolo" label="Titolo" required="true" required-message="Scrivi un titolo." max-length="100" message="Al massimo 100 caratteri."/>
+    <field name="testo" label="Testo" max-length="5000" message="Al massimo 5000 caratteri."/>
+  </rules>
+
   <!-- Lo schema della base: i file SQL numerati della cartella migrazioni/, accanto a questo file.
        All'avvio il programma applica quelli che la base non ha ancora, in ordine. -->
   <migrations db="scheletro" path="migrazioni"/>

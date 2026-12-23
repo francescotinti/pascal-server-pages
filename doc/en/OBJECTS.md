@@ -722,8 +722,8 @@ After a wrong submission `Modulo.Input('posta')` writes:
 
     <div class="field field-required field-error">
       <label for="posta">Indirizzo di posta</label>
-      <input type="email" id="posta" name="posta" required aria-invalid="true" aria-describedby="posta-error"
-             value="ada@gmail.cmo" maxlength="120">
+      <input type="email" id="posta" name="posta" value="ada@gmail.cmo" maxlength="120"
+             required aria-invalid="true" aria-describedby="posta-error">
       <p class="field-message" id="posta-error">Il dominio non esiste: controlla la parte dopo l'ultimo punto.</p>
     </div>
 
@@ -754,6 +754,12 @@ The CSS classes are `field`, `field-required`, `field-error`, `field-check`, `fi
 `form-errors`: the look belongs to the style sheet of the site. With `required` the browser stops the
 submission of an empty field before it reaches the server: the checks of the server stay, because a request
 can be sent without a browser too.
+
+Where to look at a whole example: in the bottega the checkout takes the rules from the site file
+(`<rules name="checkout">` in `context.xml`, `checkoutcontroller.pas`, `views/checkout.psp`; the postcode
+according to the country stays in the controller, because it looks at two fields), the form of a product
+from the class (`TDatiProdotto.Rules` in `adminprodotticontroller.pas`, `views/admin/prodotto.psp`), that of
+a user from the checks called in the controller; in the scheletro the notes (`<rules name="note">`).
 
 ### Tables: `TPspTable` (unit `psptable`)
 

@@ -6,7 +6,7 @@
 <form method="post" action="admin/utenti/<%= Html(Modulo.Value('id')) %>" class="stretto">
   <% CampoToken; %>
 <% if Modulo.Value('id') = 'nuovo' then begin %>
-  <% TCampoTesto.Create('nome', 'Nome (lettere minuscole, cifre, punto, trattino)', 'text').Scrivi; %>
+  <%= Modulo.Input('nome') %>
 <% end; %>
   <p class="campo"><label for="ruolo">Ruolo</label>
     <select id="ruolo" name="ruolo">
@@ -15,7 +15,7 @@
 <% end; %>
     </select>
 <% if Modulo.Error('ruolo') <> '' then begin %><span class="errore" role="alert"><%= Html(Modulo.Error('ruolo')) %></span><% end; %></p>
-  <% TCampoTesto.Create('email', 'Indirizzo di posta, per recuperare la parola (facoltativo)', 'email').Scrivi; %>
+  <%= Modulo.InputAs('email', 'email') %>
 <% if Modulo.Value('id') = 'nuovo' then begin %>
   <% TCampoParola.Create('parola', 'Parola d’ordine (almeno 10 caratteri)', 'new-password').Scrivi; %>
   <p><button class="primario">Crea</button></p>

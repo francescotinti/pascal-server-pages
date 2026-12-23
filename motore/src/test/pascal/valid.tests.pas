@@ -707,7 +707,7 @@ begin
   Form.Prepare(Item);
   AssertTrue(Form.Valid());
   AssertEquals('<div class="field field-required"><label for="nome">Nome</label>'
-    + '<input type="text" id="nome" name="nome" required value="" maxlength="20"></div>', Form.Input('nome'));
+    + '<input type="text" id="nome" name="nome" value="" maxlength="20" required></div>', Form.Input('nome'));
   { dopo un invio sbagliato: il valore da rimostrare e l'errore, legato alla casella }
   Form := NewForm();
   Form.SetValue('nome', 'Un "nome" <troppo> lungo & strano');
@@ -715,12 +715,12 @@ begin
   Form.SetValue('attivo', '');
   AssertFalse(Form.Validate(Item));
   AssertEquals('<div class="field field-required field-error"><label for="nome">Nome</label>'
-    + '<input type="text" id="nome" name="nome" required aria-invalid="true" aria-describedby="nome-error"'
-    + ' value="Un &quot;nome&quot; &lt;troppo&gt; lungo &amp; strano" maxlength="20">'
+    + '<input type="text" id="nome" name="nome" value="Un &quot;nome&quot; &lt;troppo&gt; lungo &amp; strano" maxlength="20"'
+    + ' required aria-invalid="true" aria-describedby="nome-error">'
     + '<p class="field-message" id="nome-error">Troppo lungo: al massimo 20 caratteri.</p></div>', Form.Input('nome'));
   AssertEquals('<div class="field field-required field-error"><label for="prezzocent">Prezzo</label>'
-    + '<input type="text" id="prezzocent" name="prezzocent" required aria-invalid="true" aria-describedby="prezzocent-error"'
-    + ' value="0" inputmode="numeric">'
+    + '<input type="text" id="prezzocent" name="prezzocent" value="0"'
+    + ' required aria-invalid="true" aria-describedby="prezzocent-error" inputmode="numeric">'
     + '<p class="field-message" id="prezzocent-error">Il minimo è 1.</p></div>', Form.Input('prezzocent'));
   { un campo di cui il modulo non sa nulla: una casella di testo col suo nome }
   AssertEquals('<div class="field"><label for="colore">colore</label><input type="text" id="colore" name="colore" value=""></div>',

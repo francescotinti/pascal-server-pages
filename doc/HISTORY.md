@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Validazione: la bottega e lo scheletro sulle regole (V9, fine del piano)
+
+- **Cassa** (regole nel file del sito): `<rules name="checkout">` in `context.xml` dichiara etichette,
+  obblighi, lunghezze, tipi e testi; il controller fa `ValidateAs('checkout')` e tiene solo ciò che
+  guarda due campi (CAP e provincia se il paese è l'Italia); la vista è una riga per campo
+  (`Modulo.Input`, `Select`, `TextArea`) con `Modulo.ErrorBox` in cima. Controlli nuovi: il telefono
+  (`itphone`), il CAP italiano che deve esistere (`itpostcode`, non più «cinque cifre qualsiasi»).
+- **Catalogo** (regole nella classe): `TDatiProdotto.Rules`; `Modulo.Validate(Dati)` prende il posto di
+  venti righe di controlli a mano; prezzo, giacenza e peso passano dai validatori (`currency`,
+  `integer` coi limiti) e il controller legge i valori in forma canonica (`Clean`): «€ 61,5» ora è un
+  prezzo. Le categorie dell'elenco a scelta le dà il controller (`AddOption`).
+- **Utenti** (regole nel controller): l'indirizzo di posta con `CheckAs('email', 'email')`, nome e
+  posta scritti dal blocco del campo. **Scheletro**: `<rules name="note">`, `ValidateAs`, due righe
+  nella vista.
+- **Un difetto di V8 trovato dalla prova della bottega**: la casella usciva come `name="x" required
+  value="y"`, e lo script che rilegge un modulo cercava `name="x" value="y"`. Ha ragione lo script
+  (è il modo ovvio di leggere un modulo): ora `id`, `name`, `value` vengono per primi, poi
+  `maxlength`, `required` e gli attributi dell'errore.
+- La spunta del blocco manda `on` (come una casella senza `value`): il controller dei prodotti accetta
+  `on`, `1` e `true`.
+- Verifiche: 278 test; `prova.sh`; `confronta.sh` con le differenze volute registrate e lette (moduli
+  della bottega e dello scheletro: blocchi `div.field`, elenco degli errori, voce vuota in cima agli
+  elenchi a scelta); bottega 251 verifiche (tre nuove); un'istantanea di Firefox della cassa con cinque
+  errori (`~/.cache/psp/v9/cassa.png`).
+
 ## 2026-12-23 — Validazione: il blocco del campo nelle viste (V8)
 
 - `TPspForm` scrive il blocco di un campo: `Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`

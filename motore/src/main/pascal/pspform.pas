@@ -588,10 +588,17 @@ begin
   end;
 end;
 
-{ id, name e ciò che le regole e l'errore aggiungono: required, aria-invalid, aria-describedby. }
-function TPspForm.Attributes(const Field: string): string;
+{ id e name, sempre per primi: subito dopo viene il valore (name="x" value="y", come lo cerca chi
+  legge un modulo con uno script). }
+function Identity(const Field: string): string;
 begin
   Result := ' id="' + Escape(Field) + '" name="' + Escape(Field) + '"';
+end;
+
+{ Ciò che le regole e l'errore aggiungono in coda: required, aria-invalid, aria-describedby. }
+function TPspForm.Attributes(const Field: string): string;
+begin
+  Result := '';
   if FKnown.IsRequired(Field) then
     Result := Result + ' required';
   if Error(Field) <> '' then
@@ -624,13 +631,13 @@ function TPspForm.InputAs(const Field, InputType: string): string;
 var
   Control: string;
 begin
-  Control := '<input type="' + Escape(InputType) + '"' + Attributes(Field);
+  Control := '<input type="' + Escape(InputType) + '"' + Identity(Field);
   { una parola d'ordine non si rimanda indietro }
   if LowerCase(InputType) <> 'password' then
     Control := Control + ' value="' + Escape(Value(Field)) + '"';
   if FKnown.MaxLengthOf(Field) > 0 then
     Control := Control + ' maxlength="' + IntToStr(FKnown.MaxLengthOf(Field)) + '"';
-  Result := Block(Field, '', Control + '>', True);
+  Result := Block(Field, '', Control + Attributes(Field) + '>', True);
 end;
 
 function TPspForm.Input(const Field: string): string;
@@ -638,22 +645,22 @@ var
   Control, Extra, Kind: string;
 begin
   Kind := InputTypeOf(FKnown.KindOf(Field), Extra);
-  Control := '<input type="' + Kind + '"' + Attributes(Field) + ' value="' + Escape(Value(Field)) + '"';
+  Control := '<input type="' + Kind + '"' + Identity(Field) + ' value="' + Escape(Value(Field)) + '"';
   if FKnown.MaxLengthOf(Field) > 0 then
     Control := Control + ' maxlength="' + IntToStr(FKnown.MaxLengthOf(Field)) + '"';
-  Result := Block(Field, '', Control + Extra + '>', True);
+  Result := Block(Field, '', Control + Attributes(Field) + Extra + '>', True);
 end;
 
 function TPspForm.TextArea(const Field: string; RowCount: Int): string;
 var
   Control: string;
 begin
-  Control := '<textarea' + Attributes(Field);
+  Control := '<textarea' + Identity(Field);
   if RowCount > 0 then
     Control := Control + ' rows="' + IntToStr(RowCount) + '"';
   if FKnown.MaxLengthOf(Field) > 0 then
     Control := Control + ' maxlength="' + IntToStr(FKnown.MaxLengthOf(Field)) + '"';
-  Result := Block(Field, '', Control + '>' + Escape(Value(Field)) + '</textarea>', True);
+  Result := Block(Field, '', Control + Attributes(Field) + '>' + Escape(Value(Field)) + '</textarea>', True);
 end;
 
 function TPspForm.Select(const Field: string): string;
@@ -689,7 +696,7 @@ begin
     if Values[Index] = '' then
       HasEmpty := True;
   Current := Value(Field);
-  Control := '<select' + Attributes(Field) + '>';
+  Control := '<select' + Identity(Field) + Attributes(Field) + '>';
   { la voce vuota in cima, se nessuno ne ha data una: così «non ho scelto» si può dire }
   if not HasEmpty then
     Control := Control + '<option value=""></option>';
@@ -712,10 +719,10 @@ var
   Control, Lower: string;
 begin
   Lower := LowerCase(Value(Field));
-  Control := '<input type="checkbox"' + Attributes(Field) + ' value="on"';
+  Control := '<input type="checkbox"' + Identity(Field) + ' value="on"';
   if (Lower = '1') or (Lower = 'on') or (Lower = 'true') then
     Control := Control + ' checked';
-  Result := Block(Field, 'field-check', Control + '>', False);
+  Result := Block(Field, 'field-check', Control + Attributes(Field) + '>', False);
 end;
 
 function TPspForm.Hidden(const Field: string): string;

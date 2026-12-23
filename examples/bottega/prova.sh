@@ -157,6 +157,9 @@ R="$(cat "$DIR/risposta")"
 ok "checkout: dati sbagliati rifiutati con i messaggi" 'echo "$R" | grep -q "Scrivi il nome" && echo "$R" | grep -q "cinque cifre" && echo "$R" | grep -q "email valido" && echo "$R" | grep -q "due lettere"'
 ok "checkout: i valori giusti restano nel modulo" 'echo "$R" | grep -q "value=\"Via Roma 1\""'
 ok "checkout: paese fuori elenco rifiutato" 'invia checkout nome=A cognome=B email=a@b.it indirizzo=X cap=1 citta=Y paese=ZZ > /dev/null; grep -q "Scegli un paese" "$DIR/risposta"'
+ok "checkout: l elenco degli errori in cima porta a ogni campo" 'echo "$R" | grep -q "class=\"form-errors\"" && echo "$R" | grep -q "href=\"#cap\">CAP: "'
+ok "checkout: obbligo e lunghezza delle caselle vengono dalle regole del file del sito" 'echo "$R" | grep -q "name=\"cognome\" value=\"Rossi\" maxlength=\"60\" required"'
+ok "checkout: telefono scritto male rifiutato, CAP che non esiste pure" 'invia checkout nome=A cognome=B email=a@b.it telefono=12 indirizzo=X cap=99999 citta=Y provincia=MI paese=IT > /dev/null; grep -q "col prefisso" "$DIR/risposta" && grep -q "cinque cifre" "$DIR/risposta"'
 tariffe() { invia checkout nome=Anna cognome=Rossi email=anna@example.com indirizzo="Via Roma 1" cap="$1" citta="$2" provincia="$3" paese="$4" > /dev/null; pagina conferma; }
 ok "tariffe: Milano" 'tariffe 20100 Milano MI IT | grep -q "zona: Italia)"'
 ok "tariffe: Palermo è isole" 'tariffe 90100 Palermo PA IT | grep -q "8,90 €"'
@@ -235,13 +238,13 @@ for nome in ("nome", "prezzo", "giacenza", "peso", "colore"):
     campi[nome] = html.unescape(re.search(r"name=\"%s\" value=\"([^\"]*)\"" % nome, pagina).group(1))
 campi["categoria"] = re.search(r"<option value=\"(\d+)\" selected", pagina).group(1)
 campi["descrizione"] = html.unescape(re.search(r"<textarea[^>]*>(.*?)</textarea>", pagina, re.S).group(1))
-if re.search(r"name=\"in_vendita\" value=\"1\" checked", pagina): campi["in_vendita"] = "1"
+if re.search(r"name=\"in_vendita\" value=\"on\" checked", pagina): campi["in_vendita"] = "on"
 for dato in sys.argv[1:]:
     nome, valore = dato.split("=", 1)
     if nome == "in_vendita" and valore == "": campi.pop(nome, None)
     else: campi[nome] = valore
 for nome in campi: print(nome + "=" + campi[nome])' "$@"); invia "admin/prodotti/$id" "${campi[@]}"; }
-ok "prodotto: salvato" '[ "$(salva 1 descrizione="Nuova descrizione" prezzo=61,5 giacenza=7)" = "302 $U/admin/prodotti/1" ]'
+ok "prodotto: salvato" '[ "$(salva 1 descrizione="Nuova descrizione" prezzo="€ 61,5" giacenza=" 7 ")" = "302 $U/admin/prodotti/1" ]'
 ok "prodotto: il negozio mostra il prezzo nuovo" 'pagina cucina/padella-in-ferro-28-cm | grep -q "61,50 €" && pagina cucina/padella-in-ferro-28-cm | grep -q "Nuova descrizione"'
 IMMAGINI="$HERE/../../tests/immagini"
 misure() { python3 -c "import struct,sys;d=open(sys.argv[1],'rb').read();i=2

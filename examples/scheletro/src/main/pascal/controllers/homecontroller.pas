@@ -26,6 +26,8 @@ end;
 
 procedure THomeController.Get;
 begin
+  { il modulo vuoto: le regole servono solo a disegnare le caselle }
+  TPspForm(Bean('Modulo')).PrepareAs('note');
   MostraElenco();
 end;
 
@@ -35,13 +37,9 @@ var
   Id: Int;
 begin
   Modulo := TPspForm(Bean('Modulo'));
-  Modulo.Bind(['titolo', 'testo']);
-  Modulo.Required('titolo', 'Scrivi un titolo.');
-  if Length(Modulo.Value('titolo')) > 100 then
-    Modulo.Reject('titolo', 'Al massimo 100 caratteri.');
-  if Length(Modulo.Value('testo')) > 5000 then
-    Modulo.Reject('testo', 'Al massimo 5000 caratteri.');
-  if not Modulo.Valid() then
+  { le regole sono nel file del sito (context.xml, le regole di nome note): prende dalla richiesta
+    i campi che nominano e li controlla }
+  if not Modulo.ValidateAs('note') then
   begin
     { la stessa pagina, con ciò che era stato scritto e gli errori accanto ai campi }
     MostraElenco();

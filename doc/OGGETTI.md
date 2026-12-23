@@ -719,8 +719,8 @@ Etichetta, casella, valore da rimostrare ed errore sono sempre gli stessi quattr
 
     <div class="field field-required field-error">
       <label for="posta">Indirizzo di posta</label>
-      <input type="email" id="posta" name="posta" required aria-invalid="true" aria-describedby="posta-error"
-             value="ada@gmail.cmo" maxlength="120">
+      <input type="email" id="posta" name="posta" value="ada@gmail.cmo" maxlength="120"
+             required aria-invalid="true" aria-describedby="posta-error">
       <p class="field-message" id="posta-error">Il dominio non esiste: controlla la parte dopo l'ultimo punto.</p>
     </div>
 
@@ -751,6 +751,12 @@ Le classi CSS sono `field`, `field-required`, `field-error`, `field-check`, `fie
 `form-errors`: l'aspetto è del foglio di stile del sito. Con `required` il browser ferma l'invio di un campo
 vuoto prima che arrivi al server: i controlli del server restano, perché una richiesta si può mandare anche
 senza browser.
+
+Dove guardare un esempio intero: nella bottega la cassa prende le regole dal file del sito
+(`<rules name="checkout">` in `context.xml`, `checkoutcontroller.pas`, `views/checkout.psp`; il CAP secondo
+il paese resta nel controller, perché guarda due campi), il modulo di un prodotto dalla classe
+(`TDatiProdotto.Rules` in `adminprodotticontroller.pas`, `views/admin/prodotto.psp`), quello di un utente
+dai controlli chiamati nel controller; nello scheletro gli appunti (`<rules name="note">`).
 
 ### Tabelle: `TPspTable` (unità `psptable`)
 

@@ -27,10 +27,8 @@ set-cookie: pspcsrf=…; path=/; httponly; samesite=lax
 <h2>Nuovo appunto</h2>
 <form method="post" action="/">
   <input type="hidden" name="token" value="…">
-  <p><label for="titolo">Titolo</label>
-    <input type="text" id="titolo" name="titolo" value=""></p>
-  <p><label for="testo">Testo</label>
-    <textarea id="testo" name="testo" rows="5"></textarea></p>
+  <div class="field field-required"><label for="titolo">Titolo</label><input type="text" id="titolo" name="titolo" value="" maxlength="100" required></div>
+  <div class="field"><label for="testo">Testo</label><textarea id="testo" name="testo" rows="5" maxlength="5000"></textarea></div>
   <p><button>Salva</button></p>
 </form>
 </main>
@@ -70,10 +68,8 @@ content-type: text/html; charset=utf-8
 <h2>Nuovo appunto</h2>
 <form method="post" action="/">
   <input type="hidden" name="token" value="…">
-  <p><label for="titolo">Titolo</label>
-    <input type="text" id="titolo" name="titolo" value=""><span class="errore" role="alert">Scrivi un titolo.</span></p>
-  <p><label for="testo">Testo</label>
-    <textarea id="testo" name="testo" rows="5">da non perdere &lt;b&gt;</textarea></p>
+  <div class="field field-required field-error"><label for="titolo">Titolo</label><input type="text" id="titolo" name="titolo" value="" maxlength="100" required aria-invalid="true" aria-describedby="titolo-error"><p class="field-message" id="titolo-error">Scrivi un titolo.</p></div>
+  <div class="field"><label for="testo">Testo</label><textarea id="testo" name="testo" rows="5" maxlength="5000">da non perdere &lt;b&gt;</textarea></div>
   <p><button>Salva</button></p>
 </form>
 </main>
@@ -211,10 +207,8 @@ content-type: text/html; charset=utf-8
 <h2>Nuovo appunto</h2>
 <form method="post" action="/">
   <input type="hidden" name="token" value="…">
-  <p><label for="titolo">Titolo</label>
-    <input type="text" id="titolo" name="titolo" value=""></p>
-  <p><label for="testo">Testo</label>
-    <textarea id="testo" name="testo" rows="5"></textarea></p>
+  <div class="field field-required"><label for="titolo">Titolo</label><input type="text" id="titolo" name="titolo" value="" maxlength="100" required></div>
+  <div class="field"><label for="testo">Testo</label><textarea id="testo" name="testo" rows="5" maxlength="5000"></textarea></div>
   <p><button>Salva</button></p>
 </form>
 </main>
@@ -360,10 +354,8 @@ content-type: text/html; charset=utf-8
 <h2>Nuovo appunto</h2>
 <form method="post" action="/">
   <input type="hidden" name="token" value="…">
-  <p><label for="titolo">Titolo</label>
-    <input type="text" id="titolo" name="titolo" value=""></p>
-  <p><label for="testo">Testo</label>
-    <textarea id="testo" name="testo" rows="5"></textarea></p>
+  <div class="field field-required"><label for="titolo">Titolo</label><input type="text" id="titolo" name="titolo" value="" maxlength="100" required></div>
+  <div class="field"><label for="testo">Testo</label><textarea id="testo" name="testo" rows="5" maxlength="5000"></textarea></div>
   <p><button>Salva</button></p>
 </form>
 </main>
@@ -400,10 +392,8 @@ content-type: text/html; charset=utf-8
 <h2>Nuovo appunto</h2>
 <form method="post" action="/">
   <input type="hidden" name="token" value="…">
-  <p><label for="titolo">Titolo</label>
-    <input type="text" id="titolo" name="titolo" value=""></p>
-  <p><label for="testo">Testo</label>
-    <textarea id="testo" name="testo" rows="5"></textarea></p>
+  <div class="field field-required"><label for="titolo">Titolo</label><input type="text" id="titolo" name="titolo" value="" maxlength="100" required></div>
+  <div class="field"><label for="testo">Testo</label><textarea id="testo" name="testo" rows="5" maxlength="5000"></textarea></div>
   <p><button>Salva</button></p>
 </form>
 </main>
