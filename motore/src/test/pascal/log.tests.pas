@@ -6,7 +6,8 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psphttp, pspserver, psplog, pspbean, pspmail,
-  logkit.event, logkit.layout, logkit.appender, logkit.logger, logkit.mail, logkit.config;
+  logkit.event, logkit.layout, logkit.appender, logkit.logger, logkit.mail, logkit.config, logkit.database,
+  DateUtils, basedb.target, pspdb, psplogdb;
 
 type
   TLogTests = class(TTestCase)
@@ -17,6 +18,7 @@ type
     function SetupFailure(const AccessFile, ConfigFile, LevelText: string): string;
     function Ask(Handler: TPspHandler; const Method, Path, GivenId: string): TPspHttpResponse;
     function WithoutMoments(const Text: string): string;
+    procedure RowsInOneBase(const Address: string);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -29,6 +31,7 @@ type
     procedure TheFileIsReadAgain;
     procedure AQueueInFrontOfAFile;
     procedure AMailForAnError;
+    procedure RowsInATable;
     procedure LevelsWhileTheServerRuns;
     procedure PageLoggerNames;
     procedure ThePageWritesInTheLogs;
@@ -344,10 +347,10 @@ begin
     + 'appender.file.type = File' + #10
     + 'appender.file.fileName = ${dove}/coda.log' + #10
     + 'appender.file.layout.pattern = %p %c %m%n' + #10
-    + 'appender.coda.type = Async' + #10
-    + 'appender.coda.appenderRef.a.ref = file' + #10
-    + 'appender.coda.bufferSize = 64' + #10
-    + 'rootLogger = info, coda' + #10);
+    + 'appender.queue.type = Async' + #10
+    + 'appender.queue.appenderRef.a.ref = file' + #10
+    + 'appender.queue.bufferSize = 64' + #10
+    + 'rootLogger = info, queue' + #10);
   PspLogSetup('', FFolder + '/log.properties', '', False);
   for Number := 1 to 500 do
     GetLogger(PspLogServer).Info('riga ' + IntToStr(Number));
@@ -373,16 +376,16 @@ var
 begin
   ForceDirectories(FFolder + '/posta');
   WriteText('log.properties',
-    'appender.posta.type = SMTP' + #10
-    + 'appender.posta.to = guardia@example.com, capo@example.com' + #10
-    + 'appender.posta.subject = [prova] %p %c: %m' + #10
-    + 'appender.posta.layout.pattern = %p %c %m%n' + #10
-    + 'appender.coda.type = Async' + #10
-    + 'appender.coda.appenderRef.a.ref = posta' + #10
-    + 'rootLogger = info, coda' + #10);
+    'appender.mail.type = SMTP' + #10
+    + 'appender.mail.to = guardia@example.com, capo@example.com' + #10
+    + 'appender.mail.subject = [prova] %p %c: %m' + #10
+    + 'appender.mail.layout.pattern = %p %c %m%n' + #10
+    + 'appender.queue.type = Async' + #10
+    + 'appender.queue.appenderRef.a.ref = mail' + #10
+    + 'rootLogger = info, queue' + #10);
   PspLogUseMailer(nil);
   PspLogSetup('', FFolder + '/log.properties', '', False);
-  AssertEquals('--log-config: l''appender SMTP posta vuole la posta del server: mancano --mail e --mail-from', PspLogMailProblem());
+  AssertEquals('--log-config: l''appender SMTP mail vuole la posta del server: mancano --mail e --mail-from', PspLogMailProblem());
   Mailer := TPspMailer.Create();
   Mailer.SetTarget('dir:' + FFolder + '/posta');
   PspLogUseMailer(Mailer);
@@ -412,9 +415,9 @@ begin
   AssertEquals(1, Int(LogMailAppenders(LogRepository())[0].Written));
   { un destinatario che non è un indirizzo }
   WriteText('log.properties',
-    'appender.posta.type = SMTP' + #10 + 'appender.posta.to = guardia' + #10 + 'rootLogger = info, posta' + #10);
+    'appender.mail.type = SMTP' + #10 + 'appender.mail.to = guardia' + #10 + 'rootLogger = info, mail' + #10);
   PspLogSetup('', FFolder + '/log.properties', '', False);
-  AssertEquals('--log-config: l''appender SMTP posta ha un destinatario che non è un indirizzo: guardia', PspLogMailProblem());
+  AssertEquals('--log-config: l''appender SMTP mail ha un destinatario che non è un indirizzo: guardia', PspLogMailProblem());
   PspLogUseMailer(nil);
 end;
 
@@ -601,6 +604,156 @@ begin
   GetLogger('site').SetLevel(llError);
   AssertFalse(Thing.Parla());
   AssertEquals('ERROR site.TChiacchierone [] non va' + #10, Memory.Text());
+end;
+
+{ Un appender Database: le righe dei registri in una tabella di una base di --db, dietro una
+  coda. La tabella è del sito: senza, lo si dice all'avvio. Address è un file SQLite o
+  l'indirizzo di un server. }
+procedure TLogTests.RowsInOneBase(const Address: string);
+const
+  Table = 'psp_prova_registri';
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Kind: TDbKind;
+  Moment, TextType: string;
+  Number: Int;
+  Before: Int64;
+  Rows: TDatabaseAppender;
+begin
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('registri', Address);
+  Kind := PspParseDbTarget('registri', Address).Kind;
+  Session := TPspDbSession.Create(Registry);
+  try
+    Session.Prepare('registri', 'drop table if exists ' + Table);
+    Session.Execute();
+  finally
+    Session.Finish();
+  end;
+  WriteText('log.properties',
+    'appender.rows.type = Database' + #10
+    + 'appender.rows.connection = registri' + #10
+    + 'appender.rows.tableName = ' + Table + #10
+    + 'appender.rows.columnMapping.1.name = quando' + #10
+    + 'appender.rows.columnMapping.1.isEventTimestamp = true' + #10
+    + 'appender.rows.columnMapping.2.name = livello' + #10
+    + 'appender.rows.columnMapping.2.pattern = %p' + #10
+    + 'appender.rows.columnMapping.3.name = logger' + #10
+    + 'appender.rows.columnMapping.3.pattern = %c' + #10
+    + 'appender.rows.columnMapping.4.name = richiesta' + #10
+    + 'appender.rows.columnMapping.4.pattern = %X{request}' + #10
+    + 'appender.rows.columnMapping.4.nullIfEmpty = true' + #10
+    + 'appender.rows.columnMapping.5.name = messaggio' + #10
+    + 'appender.rows.columnMapping.5.pattern = %m' + #10
+    + 'appender.rows.bufferSize = 10' + #10
+    + 'appender.queue.type = Async' + #10
+    + 'appender.queue.appenderRef.a.ref = rows' + #10
+    + 'rootLogger = info, queue' + #10);
+  PspLogUseDatabases(nil);
+  PspLogSetup('', FFolder + '/log.properties', '', False);
+  AssertEquals('--log-config: l''appender Database rows scrive nella base «registri», che non è fra quelle di --db',
+    PspLogDatabaseProblem());
+  PspLogUseDatabases(Registry);
+  { la tabella non c'è: l'appender non la crea, e lo si dice prima di servire una pagina }
+  AssertEquals(0, Pos('--log-config: l''appender Database rows: la tabella ' + Table + ' della base «registri» non si legge con le '
+    + 'colonne quando, livello, logger, richiesta, messaggio (', PspLogDatabaseProblem()));
+  AssertTrue(Pos('La tabella la dichiara il sito, con una migrazione', PspLogDatabaseProblem()) > 0);
+  Moment := 'varchar(40)';
+  TextType := 'varchar(200)';
+  if Kind = dkPostgres then
+    Moment := 'timestamptz';
+  Session := TPspDbSession.Create(Registry);
+  try
+    Session.Prepare('registri', 'create table ' + Table + ' (quando ' + Moment + ', livello ' + TextType + ', logger ' + TextType
+      + ', richiesta ' + TextType + ', messaggio ' + TextType + ')');
+    Session.Execute();
+  finally
+    Session.Finish();
+  end;
+  AssertEquals('', PspLogDatabaseProblem());
+  Before := InstantNow().ToUnixMillis();
+  for Number := 1 to 25 do
+    GetLogger(PspLogServer).Info('riga ' + IntToStr(Number));
+  { un testo qualsiasi è un valore: passa come parametro }
+  GetLogger('site.Forno').Error('l''arrosto è bruciato''); drop table ' + Table + '; --');
+  GetLogger(PspLogServer).Debug('sotto il livello');
+  Rows := LogDatabaseAppenders(LogRepository())[0];
+  { all'arresto ciò che aspetta, nella coda e nel gruppo, viene scritto }
+  PspLogShutdown();
+  Session := TPspDbSession.Create(Registry);
+  try
+    Session.Prepare('registri', 'select count(*) as quante from ' + Table);
+    AssertEquals(26, Int(Session.FieldInt('quante')));
+    Session.Prepare('registri', 'select count(*) as quante from ' + Table + ' where richiesta is null');
+    AssertEquals(26, Int(Session.FieldInt('quante')));
+    Session.Prepare('registri', 'select quando, livello, logger, messaggio from ' + Table + ' where livello = :livello');
+    Session.ParamText('livello', 'ERROR');
+    AssertFalse(Session.EOF());
+    AssertEquals('site.Forno', Session.Field('logger'));
+    AssertEquals('l''arrosto è bruciato''); drop table ' + Table + '; --', Session.Field('messaggio'));
+    { il momento si rilegge come lo leggono le pagine }
+    AssertTrue(Session.FieldInstant('quando').ToUnixMillis() >= Before);
+    AssertTrue(Session.FieldInstant('quando').ToUnixMillis() <= InstantNow().ToUnixMillis());
+    Session.Next();
+    AssertTrue(Session.EOF());
+    Session.Prepare('registri', 'select messaggio from ' + Table + ' where messaggio = :messaggio');
+    Session.ParamText('messaggio', 'riga 25');
+    AssertFalse(Session.EOF());
+  finally
+    Session.Finish();
+  end;
+  { a gruppi: meno scritture che righe }
+  AssertEquals(26, Int(Rows.Written));
+  AssertEquals(0, Int(Rows.Failures));
+  AssertTrue(Rows.Calls < 26);
+  { una colonna che la tabella non ha: le righe si contano come perse, col motivo, e nessuno si ferma }
+  WriteText('log.properties',
+    'appender.rows.type = Database' + #10
+    + 'appender.rows.connection = registri' + #10
+    + 'appender.rows.tableName = ' + Table + #10
+    + 'appender.rows.columnMapping.1.name = colonna_che_non_esiste' + #10
+    + 'appender.rows.columnMapping.1.pattern = %m' + #10
+    + 'rootLogger = info, rows' + #10);
+  PspLogSetup('', FFolder + '/log.properties', '', False);
+  AssertTrue(PspLogDatabaseProblem() <> '');
+  GetLogger(PspLogServer).Info('persa');
+  { due: questa, e l'avviso che l'appender non ha una coda davanti }
+  AssertEquals(2, Int(LogDatabaseAppenders(LogRepository())[0].Failures));
+  AssertTrue(LogDatabaseAppenders(LogRepository())[0].LastError <> '');
+  PspLogShutdown();
+  Session := TPspDbSession.Create(Registry);
+  try
+    Session.Prepare('registri', 'drop table ' + Table);
+    Session.Execute();
+  finally
+    Session.Finish();
+  end;
+  PspLogUseDatabases(nil);
+end;
+
+{ Su SQLite sempre; con PSP_TEST_PG, PSP_TEST_MYSQL e PSP_TEST_MYSQL8 anche sui tre server (la
+  base viene sporcata con la tabella psp_prova_registri, tolta alla fine). }
+procedure TLogTests.RowsInATable;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  RowsInOneBase(FFolder + '/registri.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      RowsInOneBase(GetEnvironmentVariable(Variables[Index]));
+  { senza dire la base }
+  WriteText('log.properties',
+    'appender.rows.type = Database' + #10
+    + 'appender.rows.tableName = registri' + #10
+    + 'appender.rows.columnMapping.1.name = messaggio' + #10
+    + 'appender.rows.columnMapping.1.pattern = %m' + #10
+    + 'rootLogger = off, rows' + #10);
+  PspLogSetup('', FFolder + '/log.properties', '', False);
+  AssertEquals('--log-config: l''appender Database rows non dice in quale base scrive (connection = NOME, uno di quelli di --db)',
+    PspLogDatabaseProblem());
 end;
 
 initialization

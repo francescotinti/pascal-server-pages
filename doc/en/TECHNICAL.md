@@ -53,14 +53,14 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb and logkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (255 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (256 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./prova.sh                     # the live server and the site tests: 88 checks, last line TUTTO OK ("all OK")
     ./confronta.sh                 # the server against the responses recorded in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
-    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (245 checks)
+    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (248 checks)
     examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
@@ -122,6 +122,7 @@ All in `motore/src/main/pascal`.
 | `pspmultipart.pas`, `pspupload.pas` | `multipart/form-data` forms; the folder of uploaded files (allowed names, saving without overwriting, listing, deletion) |
 | `pspjsonbody.pas` | the JSON body of a request (`application/json`, `…+json`) as fields, where those of a form are; read with Blaise's `Json.Reader` |
 | `pspmigrate.pas` | schema migrations on top of the `migrationsdb` library: the `psp_migrations` table, compiled steps (`TPspMigrationStep`, `PspAddMigrationStep`), the runner of `.psp` files, the Italian messages (`PspMigrationText`) |
+| `psplogdb.pas` | the `Database` appenders of the logs on top of `basedb`: who writes the rows into the databases of `--db`, the check at startup ("Logs") |
 | `psplog.pas` | the server's logs on top of the `logkit` library: the default arrangement, `--log`, `--log-config`, re-reading the file, SIGHUP, the request identifier ("Logs") |
 | `pspproblem.pas` | errors in JSON (RFC 9457, `application/problem+json`) and the rule that says who speaks JSON (`Accept`, then the type of the body) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | kind of a file from its signature and dimensions of an image from its header; binding to `libgd` and to TurboJPEG; resizing and cropping of uploaded images |
@@ -681,7 +682,62 @@ Tested on 2026-12-23: in the library's tests against an HTTP server of its own, 
 against `tools/raccogli_http.py` (lines in groups, a collector that answers 503). Not tested: a real
 collector (Vector, VictoriaLogs), the cost under load.
 
-Not there: logs in a database (stages K5 and K6 of the plan).
+**To a table of a database**: the `Database` appender makes each log line a row of a table, in one of
+the databases of `--db` (SQLite, PostgreSQL, MariaDB, MySQL), behind a queue:
+
+    appender.rows.type = Database
+    appender.rows.connection = bottega
+    appender.rows.tableName = app_logs
+    appender.rows.columnMapping.1.name = logged_at
+    appender.rows.columnMapping.1.isEventTimestamp = true
+    appender.rows.columnMapping.2.name = level
+    appender.rows.columnMapping.2.pattern = %p
+    appender.rows.columnMapping.3.name = logger
+    appender.rows.columnMapping.3.pattern = %c
+    appender.rows.columnMapping.4.name = request
+    appender.rows.columnMapping.4.pattern = %X{request}
+    appender.rows.columnMapping.4.nullIfEmpty = true
+    appender.rows.columnMapping.5.name = message
+    appender.rows.columnMapping.5.pattern = %m
+    appender.rows.filter.threshold.level = warn
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = rows
+    rootLogger = info, console, queue
+
+- **The table belongs to the site**: it declares it with a migration (in the bottega
+  `migrazioni/014_app_logs.sql`), the appender creates nothing. At startup, after the migrations, the
+  server asks the database for those columns of that table: if the database is not among those of
+  `--db`, or the table or a column is missing, it does not start and says which (exit code 2).
+  `connection` is mandatory.
+- A column takes its value from a pattern (the same as the layouts), or is the moment of the event
+  (`isEventTimestamp = true`): that one is written as a `TInstant` of the pages (on PostgreSQL a
+  `timestamptz` column, elsewhere a text) and is read back with `DB.FieldInstant`. The other columns
+  are texts; `nullIfEmpty = true` writes `NULL` instead of the empty text. The columns go in the order
+  of the file.
+- **The values always travel as parameters**; there is no `literal` (in log4j, a text of the file that
+  enters the statement as it is), and a file that has one is refused. Only the names of the table and of
+  the columns enter the statement, and they must be letters, digits and underscores (one dot in the
+  table, for the schema).
+- `bufferSize` (1) rows are written together, in one transaction, or fewer if the oldest has waited
+  `bufferMillis` (1000); at an orderly stop what waits is written, a killed program loses it.
+- A row that cannot be written is lost and counted (the server says so on standard error, with the
+  reason); after a failure the appender does not try again for `reconnectIntervalMillis` (5000), and
+  the rows that arrive meanwhile are lost at once: a database that is down does not make every row wait.
+- The connection is its own (`psplogdb.pas`), not the page's: a page that rolls its transaction back
+  does not roll back the log rows. Without a queue in front the server warns: each row is a write the
+  page waits for, and **on SQLite a page with an open transaction on the same database would make the
+  row wait up to the busy timeout (2 seconds) and then lose it**. On SQLite under many writes a separate
+  database for the logs is better (`--db=logs=…` with its own `--migrations`).
+- What the logs receive before the migrations are over (startup) does not reach the table.
+- A re-read file with a wrong `Database` appender (a table that is not there) is accepted: the rows are
+  counted as lost, with the reason on standard error (the check is only at startup).
+
+In the bottega `/admin/errori` (administrators only) shows those rows, most recent first, with a filter
+by level. Tested on 2026-12-23: in the engine's tests on SQLite and, with `PSP_TEST_PG`,
+`PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8`, on the three servers (a text with quotes and a `drop table` in it
+arrives whole, as a value); in `prova.sh` the refusal at startup and the requests written in groups;
+in the bottega's test the page. Not tested: the cost under load, a database that goes down and comes
+back under a running server, a table with non-text columns (numbers, JSON).
 
 ## What is served
 

@@ -39,6 +39,7 @@
   <bean id="ordini" class="TOrdineDao"/>
   <bean id="fotografie" class="TFotoDao"/>
   <bean id="registro" class="TRegistroDao"/>
+  <bean id="appLogs" class="TAppLogDao"/>
   <bean id="utenti" class="TUtenteDao"/>
 
   <!-- ===== Chi è entrato =====
@@ -126,6 +127,7 @@
   <action method="GET" path="/admin/categorie/{id}" class="TAdminCategorieController" action="Scheda"/>
   <action method="POST" path="/admin/categorie/{id}" class="TAdminCategorieController" action="SalvaOTogli"/>
   <controller path="/admin/registro" class="TAdminRegistroController"/>
+  <controller path="/admin/errori" class="TAdminErroriController"/>
   <action method="GET" path="/admin/logger" class="TAdminLoggerController" action="Elenco"/>
   <action method="POST" path="/admin/logger" class="TAdminLoggerController" action="Cambia"/>
   <action method="GET" path="/admin/utenti" class="TAdminUtentiController" action="Elenco"/>

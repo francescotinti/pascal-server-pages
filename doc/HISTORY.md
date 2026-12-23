@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-23 — Registri: le righe in una tabella (K5 e K6)
+
+- Ultime due tappe del terzo piano dei registri. Nella libreria (`logkit.database`, 79 test):
+  `TDatabaseAppender` fa di ogni evento una riga, e la dà da scrivere a un oggetto del programma
+  (`TLogRowWriter`), come la posta: la libreria resta senza dipendenze e non conosce basi di dati.
+  Colonne da modelli o dal momento dell'evento, righe a gruppi (`bufferSize`, `bufferMillis`), pausa
+  dopo un errore (`reconnectIntervalMillis`), tipo `Database` nel file.
+- Le scelte dell'utente: la tabella la dichiara il sito con una migrazione (l'appender non crea
+  nulla); niente `literal`. Per la seconda, chi scrive `columnMapping.X.literal` si vede rifiutare il
+  file con la spiegazione, e i nomi di tabella e colonne (gli unici testi che entrano nell'istruzione)
+  devono essere lettere, cifre e sottolineature. Un test manda come messaggio un testo con apici e un
+  `drop table`: arriva intero nella colonna, su SQLite e sui tre server.
+- Nel motore (`psplogdb.pas`): chi scrive prende una connessione sua dalle basi di `--db` (una
+  `TPspDbSession`, come fanno le sessioni nella base), una transazione per gruppo. All'avvio, dopo le
+  migrazioni, il server chiede alla base quelle colonne di quella tabella (`select … where 1 = 0`) e
+  non parte se mancano: scoprirlo dalla prima riga persa sarebbe stato tardi.
+- Il momento si scrive come un `TInstant` delle pagine, così `DB.FieldInstant` lo rilegge; il valore
+  arriva dalla libreria come millisecondi, in testo.
+- Nella bottega: `migrazioni/014_app_logs.sql`, `TAppLogDao` (sola lettura), `/admin/errori`. La
+  prova usa i tre avvisi che il server scrive quando un amministratore cambia un livello.
+- Un avviso nuovo per un appender `Database` senza coda: su SQLite una pagina con una transazione
+  aperta sulla stessa base terrebbe ferma la riga fino al tempo massimo.
+- Nei test del motore i nomi degli appender sono passati all'inglese (`queue`, `mail`), come nel
+  resto; anche nel messaggio che spiega come mettere una coda davanti a un appender TLS.
+- Numeri: 256 test (anche coi tre server), `prova.sh` 137, bottega 248.
+
 ## 2026-12-23 — Blaise 0.17.0
 
 - L'utente ha segnalato l'uscita della v0.17.0 (https://github.com/graemeg/blaise/discussions/293) e

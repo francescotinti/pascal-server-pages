@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, logkit.logger, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
@@ -396,6 +396,11 @@ begin
       Unsettled := RunMigrations(True)
     else if not Flag('no-migrate') then
       RunMigrations(False);
+    { gli appender Database dei registri scrivono nelle basi di --db; la loro tabella la dichiara
+      il sito con una migrazione, quindi si controlla dopo le migrazioni }
+    PspLogUseDatabases(GHandler.Engine.Databases);
+    if not Flag('migrate-status') and (PspLogDatabaseProblem() <> '') then
+      raise Exception.Create(PspLogDatabaseProblem());
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then
       GHandler.Engine.Mailer.SetTarget(Option('mail', ''));

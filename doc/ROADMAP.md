@@ -210,8 +210,9 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   ✅ H5 compressione dei file messi da parte (`filePattern` che finisce in `.gz`, col Deflate della libreria di Blaise, in un thread suo).
   Terzo piano dei registri (approvato il 2026-12-22: gli appender di rete e di base di dati di log4j, prima
   della posta): ✅ K1 `Socket` (TCP e UDP); ✅ K2 `Syslog` (RFC 5424 e BSD); ✅ K3 TLS per i due (OpenSSL se c'è, altrimenti il TLS 1.3 di Blaise); ✅ K4 `Http`
-  (anche a blocchi); ⬜ K5 `Database` nella libreria (colonne mappate, blocchi, riprova; chi scrive lo dà il
-  programma); ⬜ K6 `Database` nel motore, sopra `basedb` (tabella da una migrazione, nessun `literal`).
+  (anche a blocchi); ✅ K5 `Database` nella libreria (colonne mappate, blocchi, pausa dopo un errore; chi scrive lo dà il
+  programma); ✅ K6 `Database` nel motore, sopra `basedb` (`psplogdb.pas`; tabella da una migrazione, nessun `literal`;
+  nella bottega `/admin/errori`).
   Poi, in ordine: ⬜ 1 posta con TLS e autenticazione; ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;

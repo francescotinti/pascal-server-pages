@@ -152,6 +152,7 @@ per lavorarci.
 | `logkit.socket` | `TSocketAppender`: ogni riga a un'altra macchina, in TCP, UDP o TLS (`TLogConnection`; OpenSSL se c'è, altrimenti il TLS 1.3 di Blaise) (nessuna connessione alla creazione, attesa fra i tentativi, tempi massimi, righe non partite contate) |
 | `logkit.syslog` | `TSyslogLayout`: i messaggi di syslog, RFC 5424 e BSD (priorità, macchina, programma, processo, contesto come dati strutturati); con `TSocketAppender` è il tipo `Syslog` |
 | `logkit.http` | `THttpAppender`: le righe a un raccoglitore HTTP, una per richiesta o a gruppi (NDJSON), `https` compreso; sopra `TLogConnection` |
+| `logkit.database` | `TDatabaseAppender`: ogni riga dei registri una riga di una tabella (colonne da modelli o il momento dell'evento, valori sempre come parametri, righe a gruppi, pausa dopo un errore); chi scrive è un `TLogRowWriter` del programma (`LogDatabaseUse`), nel motore `psplogdb` sopra `basedb` |
 | `logkit.mail` | `TMailAppender`: una posta per un errore (oggetto da modello, righe precedenti, errori ripetuti riassunti, tetto all'ora); chi spedisce è un `TLogMailSender` del programma (`LogMailUse`), nel motore `pspmail` |
 | `logkit.layout`, `logkit.json` | `TPatternLayout` (`%d %-5p %c - %m%n`, `%X{chiave}`), `TJsonLayout` |
 | `logkit.context` | `TLogContext` e `TBoundLogger`: i valori che ogni riga di una richiesta porta (non legati al thread: una fibra può riprendere su un altro) |

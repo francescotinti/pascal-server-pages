@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminguard, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -2325,6 +2325,62 @@ begin
   end;
 end;
 
+function TAppLogDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAppLogDao.Create(Session);
+end;
+
+procedure TAppLogDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TAppLogDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TAppLogDao_Wiring.TypeName: string;
+begin
+  Result := 'TAppLogDao';
+end;
+
+function TAppLogDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TAppLogDao_Wiring.Lineage: string;
+begin
+  Result := ' tapplogdao tbasedao tpspdao ';
+end;
+
+function TAppLogDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TAppLogDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAppLogDao_Create;
+end;
+
+function TAppLogDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAppLogDao_Assign;
+end;
+
+function TAppLogDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
 function TBaseDao_Create(Session: TPspDbSession): TObject;
 begin
   Result := TBaseDao.Create(Session);
@@ -4585,6 +4641,80 @@ begin
   Result := TAdminController;
 end;
 
+function TAdminErroriController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminErroriController.Create();
+end;
+
+procedure TAdminErroriController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminErroriController(Target).Righe := TAppLogDao(Value);
+    1: TAdminErroriController(Target).Utenti := TUtenteDao(Value);
+    2: TAdminErroriController(Target).Accesso := TAccesso(Value);
+    3: TAdminErroriController(Target).Categorie := TCategoriaDao(Value);
+    4: TAdminErroriController(Target).Prodotti := TProdottoDao(Value);
+    5: TAdminErroriController(Target).Carrelli := TCarrelloDao(Value);
+    6: TAdminErroriController(Target).Spedizioni := TSpedizioneDao(Value);
+    7: TAdminErroriController(Target).Ordini := TOrdineDao(Value);
+    8: TAdminErroriController(Target).Fotografie := TFotoDao(Value);
+    9: TAdminErroriController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAdminErroriController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminErroriController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminErroriController';
+end;
+
+function TAdminErroriController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminErroriController_Wiring.Lineage: string;
+begin
+  Result := ' tadminerroricontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminErroriController_Wiring.Properties: string;
+begin
+  Result := 'Righe=object:TAppLogDao' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAdminErroriController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAdminErroriController_Create;
+end;
+
+function TAdminErroriController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAdminErroriController_Assign;
+end;
+
+function TAdminErroriController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminErroriController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminErroriController;
+end;
+
 function TAdminGuard_Create(Session: TPspDbSession): TObject;
 begin
   Result := TAdminGuard.Create();
@@ -5259,6 +5389,7 @@ initialization
   PspBeans().ProvideActions(TAdminProdottiController_Actions.Create());
   PspBeans().ProvideActions(TAdminUtentiController_Actions.Create());
   PspBeans().ProvideActions(TAdminProfiloController_Actions.Create());
+  PspBeans().ProvideWiring(TAppLogDao_Wiring.Create());
   PspBeans().ProvideWiring(TBaseDao_Wiring.Create());
   PspBeans().ProvideWiring(TCarrelloDao_Wiring.Create());
   PspBeans().ProvideWiring(TCategoriaDao_Wiring.Create());
@@ -5293,6 +5424,7 @@ initialization
   PspBeans().ProvideWiring(TAdminEsciController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminCategorieController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminErroriController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminGuard_Wiring.Create());
   PspBeans().ProvideWiring(TAdminLoggerController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminOrdiniController_Wiring.Create());

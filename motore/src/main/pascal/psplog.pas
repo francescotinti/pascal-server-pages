@@ -22,7 +22,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, logkit.event, logkit.layout, logkit.appender, logkit.logger,
-  logkit.async, logkit.mail, logkit.socket, logkit.http, logkit.config, psplock, psputil, pspmail;
+  logkit.async, logkit.mail, logkit.socket, logkit.http, logkit.database, logkit.config, psplock, psputil, pspmail;
 
 const
   PspLogAccess = 'psp.access';
@@ -180,6 +180,14 @@ begin
           + '(mettilo dietro un appender Async)';
       GetLogger(PspLogServer).Warn(Text);
       WriteLn(StdErr, Text);
+    end
+    else if All[Index] is TDatabaseAppender then
+    begin
+      Text := 'registri: l''appender ' + All[Index].Name + ' scrive nella base di dati senza una coda davanti: ogni riga è '
+        + 'una scrittura che la pagina aspetta, e se la pagina ha una transazione aperta sulla stessa base SQLite la riga '
+        + 'si perde (mettilo dietro un appender Async)';
+      GetLogger(PspLogServer).Warn(Text);
+      WriteLn(StdErr, Text);
     end;
 end;
 
@@ -206,7 +214,7 @@ begin
     end;
     if DirectTlsAppender() <> '' then
       raise Exception.Create('--log-config: l''appender ' + DirectTlsAppender() + ' usa TLS e va messo dietro un appender Async '
-        + '(appender.coda.type = Async, appender.coda.appenderRef.a.ref = ' + DirectTlsAppender() + ')');
+        + '(appender.queue.type = Async, appender.queue.appenderRef.a.ref = ' + DirectTlsAppender() + ')');
     GConfig := Loaded;
     WarnDirectNetwork();
     Exit;
@@ -454,8 +462,10 @@ begin
       Why := ': ' + TSocketAppender(Appender).LastError;
     if (Appender is THttpAppender) and (THttpAppender(Appender).LastError <> '') then
       Why := ': ' + THttpAppender(Appender).LastError;
+    if (Appender is TDatabaseAppender) and (TDatabaseAppender(Appender).LastError <> '') then
+      Why := ': ' + TDatabaseAppender(Appender).LastError;
     WriteLn(StdErr, 'registri: l''appender ' + Appender.Name + ' non è riuscito a scrivere ' + IntToStr(Appender.Failures - Before)
-      + ' eventi (disco pieno, file non scrivibile, posta che non parte, destinatario in rete che non risponde)' + Why);
+      + ' eventi (disco pieno, file non scrivibile, posta che non parte, destinatario in rete o base di dati che non risponde)' + Why);
   end;
 end;
 
@@ -509,6 +519,7 @@ begin
   { i gruppi di righe di un appender Http senza coda partono quando hanno aspettato abbastanza
     (per quelli dietro una coda ci pensa il thread della coda) }
   LogHttpTick(LogRepository(), InstantNow());
+  LogDatabaseTick(LogRepository(), InstantNow());
   if GTicks mod PspLogReloadSeconds <> 0 then
     Exit;
   try

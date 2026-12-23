@@ -142,10 +142,27 @@ successiva.
   - Dal 2026-12-23, per richiesta dell'utente, i nomi scelti da noi negli esempi e nei file di prova
     sono in inglese (`appender.queue`, non `appender.coda`): rinominati in `prova.sh`, nella prova
     della bottega e in `doc/TECNICO.md`.
-  - K5 `Database` nella libreria (`tableName`, `columnMapping`, `bufferSize`,
-    `reconnectIntervalMillis`; chi scrive è un oggetto del programma, come `TLogMailSender`).
-  - K6 `Database` nel motore sopra `basedb` (connessione sua, non quella della pagina; SQLite,
-    PostgreSQL, MariaDB, MySQL; nella bottega una pagina con le ultime righe di errore).
+  - K5 e K6 **fatte** (2026-12-23): appender `Database` (`logkit.database`, e nel motore
+    `psplogdb.pas` sopra `basedb`; `doc/TECNICO.md`, «Registri»): una riga dei registri è una riga di
+    una tabella di una base di `--db`, su una connessione sua, a gruppi in una transazione; valori
+    solo come parametri, nessun `literal`; la tabella la dichiara il sito con una migrazione, e
+    all'avvio il server controlla che ci sia. Nella bottega `/admin/errori` (tabella `app_logs`,
+    `migrazioni/014_app_logs.sql`). Il terzo piano dei registri è finito. Da sapere:
+    - **al primo avvio col programma nuovo la base dell'utente sotto `~/.cache/psp/bottega` riceve la
+      tabella `app_logs`**, vuota: la pagina si riempie solo se il file dei registri ha l'appender
+      (`examples/bottega/avvia.sh` è dell'utente e non ha `--log-config`: non toccato);
+    - i nomi nuovi sono in inglese dove li sceglie chi configura (tabella `app_logs`, colonne
+      `logged_at`, `level`…, classe `TAppLogDao`); l'indirizzo e il titolo della pagina sono in
+      italiano come il resto del sito (`/admin/errori`): da cambiare se l'utente li vuole diversi;
+    - le colonne sono testi, più quella del momento (un `TInstant`: su PostgreSQL `timestamptz`);
+    - su SQLite, senza coda e con una pagina in transazione sulla stessa base, la riga aspetta
+      2 secondi e si perde (il server avvisa di un appender senza coda);
+    - ciò che i registri ricevono durante l'avvio, prima della fine delle migrazioni, non arriva
+      nella tabella; il motivo di una riga non scritta esce nella lingua della base, non tradotto.
+    Non provato: il costo sotto carico; una base che cade e torna sotto un server acceso (la pausa
+    dopo un errore è provata nei test della libreria con uno scrittore finto); colonne non di testo;
+    la pagina a mano in un browser. Da decidere: la pulizia delle righe vecchie di `app_logs` (oggi
+    crescono senza tetto: il registro dell'area ne tiene ventimila); la stessa pagina nello scheletro.
   - **Difetto di H5 trovato e corretto durante K1**: un file messo da parte poteva chiedere un numero
     già preso mentre il thread che comprime rinominava nella stessa cartella (un elenco della cartella
     fatto in quel momento saltava un file che c'era: una volta ogni 20–80 giri dei test, su tmpfs). Il

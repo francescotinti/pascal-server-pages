@@ -49,14 +49,14 @@ ogni build: se cambia, va nel commit insieme alla classe che l'ha fatto cambiare
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb e logkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (255 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (256 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./prova.sh                     # il server dal vivo e le prove dei siti: 88 verifiche, ultima riga TUTTO OK
     ./confronta.sh                 # il server contro le risposte registrate in tests/attese: TUTTO OK
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (245 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (248 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
@@ -117,6 +117,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspmultipart.pas`, `pspupload.pas` | i moduli `multipart/form-data`; la cartella dei file caricati (nomi ammessi, salvataggio senza sovrascrivere, elenco, cancellazione) |
 | `pspjsonbody.pas` | il corpo JSON di una richiesta (`application/json`, `…+json`) come campi, dove stanno quelli di un modulo; letto con `Json.Reader` di Blaise |
 | `pspmigrate.pas` | le migrazioni dello schema sopra la libreria `migrationsdb`: la tabella `psp_migrations`, i passi compilati (`TPspMigrationStep`, `PspAddMigrationStep`), chi esegue i file `.psp`, i messaggi in italiano (`PspMigrationText`) |
+| `psplogdb.pas` | gli appender `Database` dei registri sopra `basedb`: chi scrive le righe nelle basi di `--db`, il controllo all'avvio («Registri») |
 | `psplog.pas` | i registri del server sopra la libreria `logkit`: la disposizione predefinita, `--log`, `--log-config`, la rilettura del file, SIGHUP, l'identificativo delle richieste («Registri») |
 | `pspproblem.pas` | gli errori in JSON (RFC 9457, `application/problem+json`) e la regola che dice chi parla JSON (`Accept`, poi il tipo del corpo) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | tipo di un file dalla firma e misure di un'immagine dall'intestazione; collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate |
@@ -671,7 +672,60 @@ che dicono no, connessioni che finiscono in ogni modo, un raccoglitore che tace)
 `tools/raccogli_http.py` (righe a gruppi, un raccoglitore che risponde 503). Non provato: un
 raccoglitore vero (Vector, VictoriaLogs), il costo sotto carico.
 
-Non c'è: i registri in una base di dati (tappe K5 e K6 del piano).
+**In una tabella di una base di dati**: l'appender `Database` fa di ogni riga dei registri una riga di una
+tabella, in una delle basi di `--db` (SQLite, PostgreSQL, MariaDB, MySQL), dietro una coda:
+
+    appender.rows.type = Database
+    appender.rows.connection = bottega
+    appender.rows.tableName = app_logs
+    appender.rows.columnMapping.1.name = logged_at
+    appender.rows.columnMapping.1.isEventTimestamp = true
+    appender.rows.columnMapping.2.name = level
+    appender.rows.columnMapping.2.pattern = %p
+    appender.rows.columnMapping.3.name = logger
+    appender.rows.columnMapping.3.pattern = %c
+    appender.rows.columnMapping.4.name = request
+    appender.rows.columnMapping.4.pattern = %X{request}
+    appender.rows.columnMapping.4.nullIfEmpty = true
+    appender.rows.columnMapping.5.name = message
+    appender.rows.columnMapping.5.pattern = %m
+    appender.rows.filter.threshold.level = warn
+    appender.queue.type = Async
+    appender.queue.appenderRef.a.ref = rows
+    rootLogger = info, console, queue
+
+- **La tabella è del sito**: la dichiara con una migrazione (nella bottega `migrazioni/014_app_logs.sql`),
+  l'appender non crea nulla. All'avvio, dopo le migrazioni, il server chiede alla base quelle colonne di
+  quella tabella: se la base non è fra quelle di `--db`, o la tabella o una colonna mancano, non parte e
+  dice quale (esito 2). `connection` è obbligatorio.
+- Una colonna prende il valore da un modello (gli stessi dei layout), oppure è il momento dell'evento
+  (`isEventTimestamp = true`): quello si scrive come un `TInstant` delle pagine (su PostgreSQL una colonna
+  `timestamptz`, altrove un testo) e si rilegge con `DB.FieldInstant`. Le altre colonne sono testi;
+  `nullIfEmpty = true` scrive `NULL` al posto del testo vuoto. Le colonne vanno nell'ordine del file.
+- **I valori passano sempre come parametri**; non c'è `literal` (in log4j un testo del file che entra
+  nell'istruzione così com'è), e chi lo scrive si vede rifiutare il file. Nell'istruzione entrano solo i
+  nomi di tabella e colonne, che devono essere lettere, cifre e sottolineature (un punto nella tabella,
+  per lo schema).
+- `bufferSize` (1) righe si scrivono insieme, in una transazione, o meno se la più vecchia aspetta da
+  `bufferMillis` (1000); all'arresto ordinato ciò che aspetta viene scritto, un programma ucciso lo perde.
+- Una riga che non si riesce a scrivere è persa e contata (il server lo dice sull'uscita degli errori,
+  col motivo); dopo un errore l'appender non riprova per `reconnectIntervalMillis` (5000), e le righe che
+  arrivano intanto si perdono subito: una base ferma non fa aspettare ogni riga.
+- La connessione è sua (`psplogdb.pas`), non quella della pagina: una pagina che annulla la sua
+  transazione non annulla le righe dei registri. Senza una coda davanti il server avvisa: ogni riga è una
+  scrittura che la pagina aspetta, e **su SQLite una pagina con una transazione aperta sulla stessa base
+  farebbe aspettare la riga fino al tempo massimo (2 secondi) per poi perderla**. Su SQLite sotto molte
+  scritture conviene una base a parte per i registri (`--db=logs=…` con le sue `--migrations`).
+- Ciò che i registri ricevono prima che le migrazioni siano finite (l'avvio) non arriva nella tabella.
+- Un file riletto con un appender `Database` sbagliato (tabella che non c'è) è accettato: le righe si
+  contano come perse, col motivo sull'uscita degli errori (il controllo è solo all'avvio).
+
+Nella bottega `/admin/errori` (solo amministratori) mostra quelle righe, dalla più recente, col filtro
+per livello. Provato il 2026-12-23: nei test del motore su SQLite e, con `PSP_TEST_PG`, `PSP_TEST_MYSQL`,
+`PSP_TEST_MYSQL8`, sui tre server (un testo con apici e un `drop table` dentro arriva intero, come
+valore); in `prova.sh` il rifiuto all'avvio e le richieste scritte a gruppi; nella prova della bottega
+la pagina. Non provato: il costo sotto carico, una base che cade e torna sotto un server acceso, una
+tabella con colonne non di testo (numeri, JSON).
 
 ## Che cosa si serve
 

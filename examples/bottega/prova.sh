@@ -21,11 +21,31 @@ appender.console.layout.pattern = %m%n
 appender.site.type = File
 appender.site.fileName = $DIR/sito.log
 appender.site.layout.pattern = %p %c [%X{request}] %m%n
-rootLogger = warn, console
+# avvisi ed errori anche nella base, tabella app_logs (migrazioni/014_app_logs.sql), dietro una coda:
+# li mostra /admin/errori
+appender.rows.type = Database
+appender.rows.connection = bottega
+appender.rows.tableName = app_logs
+appender.rows.columnMapping.1.name = logged_at
+appender.rows.columnMapping.1.isEventTimestamp = true
+appender.rows.columnMapping.2.name = level
+appender.rows.columnMapping.2.pattern = %p
+appender.rows.columnMapping.3.name = logger
+appender.rows.columnMapping.3.pattern = %c
+appender.rows.columnMapping.4.name = request
+appender.rows.columnMapping.4.pattern = %X{request}
+appender.rows.columnMapping.4.nullIfEmpty = true
+appender.rows.columnMapping.5.name = message
+appender.rows.columnMapping.5.pattern = %m
+appender.rows.filter.threshold.level = warn
+appender.queue.type = Async
+appender.queue.appenderRef.a.ref = rows
+rootLogger = warn, console, queue
 logger.site.name = site
 logger.site.level = info
 logger.site.additivity = false
 logger.site.appenderRef.a.ref = site
+logger.site.appenderRef.b.ref = queue
 FINE
 # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
 BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova "$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$PORTA" --db=bottega="$DIR/base.sqlite" --mail="dir:$DIR/posta" --mail-from=ordini@bottega.example --uploads="$DIR/caricati" --log-config="$DIR/registri.properties" --dev &
@@ -331,6 +351,11 @@ invia admin/logger logger=site livello=error > /dev/null; PRIMA_RILETTURA="$(pag
 echo "# una riga in più: il server rilegge il file entro cinque secondi" >> "$DIR/registri.properties"; sleep 7
 ok "logger: il cambio vale fino alla rilettura del file dei registri, che rimette ciò che dice il file" '[ "$PRIMA_RILETTURA" = cambiato ] && pagina admin/logger | riga site info'
 ok "logger: solo l amministratore, e solo col token del modulo" '[ "$(come "$J2" stato admin/logger)" = 403 ] && [ "$(come "$J2" invia admin/logger logger=site livello=off)" = "403 " ] && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/logger\"" && pagina admin/ordini | grep -q "href=\"admin/logger\"" && [ "$(curl -s -o /dev/null -w "%{http_code}" -b "$J" -c "$J" -d logger=site -d livello=off "$U/admin/logger")" = 403 ] && pagina admin/logger | riga site info'
+# --- errori: avvisi ed errori dei registri finiti nella base (appender Database dietro una coda)
+sleep 1; pagina admin/errori > "$DIR/errori.html"
+ok "errori: gli avvisi dei registri sono righe della base, dal più recente (i tre cambi di livello qui sopra), con chi li ha scritti" 'tr -d "\n" < "$DIR/errori.html" | grep -q "<tbody><tr><td>20[0-9-]* [0-9:]*</td><td>WARN</td><td>psp.server</td><td></td><td>registri: livello di site portato a error, da prova" && [ "$(conta "<td>WARN</td>" < "$DIR/errori.html")" = 3 ] && grep -q "dal più recente: 3 righe" "$DIR/errori.html"'
+ok "errori: il filtro per livello; un livello inventato non filtra" '[ "$(pagina "admin/errori?livello=error" | conta "<td>WARN</td>")" = 0 ] && pagina "admin/errori?livello=error" | grep -q "<option value=\"error\" selected>" && [ "$(pagina "admin/errori?livello=warn" | conta "<td>WARN</td>")" = 3 ] && [ "$(pagina "admin/errori?livello=forte" | conta "<td>WARN</td>")" = 3 ]'
+ok "errori: solo l amministratore" '[ "$(come "$J2" stato admin/errori)" = 403 ] && ! come "$J2" pagina admin/ordini | grep -q "href=\"admin/errori\"" && pagina admin/ordini | grep -q "href=\"admin/errori\""'
 come "$J2" invia admin/esci > /dev/null
 invia admin/esci > /dev/null
 fi
@@ -455,7 +480,7 @@ ok "fornitore esterno: se non risponde la pagina d accesso lo dice (502), e con 
 fi
 
 # ---- le migrazioni (cartella migrazioni/, dichiarata in context.xml): lo stato della base, senza toccarla
-ok "migrazioni: la base ha i dieci file della cartella (otto SQL, due .psp) e i tre passi compilati del motore (le tabelle dei token, dei valori monouso e del secondo fattore), e il comando che lo dice esce con 0" 'S="$("$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --migrate-status)" && [ "$(echo "$S" | grep -c "^bottega: 0[01][0-9]_.*\.\(sql\|psp\): applicata (20")" = 10 ] && [ "$(echo "$S" | wc -l)" = 13 ] && echo "$S" | grep -q "^bottega: 013 secondo fattore: applicata (20" && echo "$S" | grep -q "^bottega: 011 token: applicata (20" && echo "$S" | grep -q "^bottega: 012 monouso: applicata (20" && echo "$S" | grep -q "^bottega: 009_dati_dimostrativi.psp: applicata"'
+ok "migrazioni: la base ha gli undici file della cartella (nove SQL, due .psp) e i tre passi compilati del motore (le tabelle dei token, dei valori monouso e del secondo fattore), e il comando che lo dice esce con 0" 'S="$("$BOTTEGA" --root="$HERE/www" --views="$HERE/views" --context="$HERE/context.xml" --port="$((PORTA + 1))" --db=bottega="$DIR/base.sqlite" --migrate-status)" && [ "$(echo "$S" | grep -c "^bottega: 0[01][0-9]_.*\.\(sql\|psp\): applicata (20")" = 11 ] && [ "$(echo "$S" | wc -l)" = 14 ] && echo "$S" | grep -q "^bottega: 013 secondo fattore: applicata (20" && echo "$S" | grep -q "^bottega: 011 token: applicata (20" && echo "$S" | grep -q "^bottega: 012 monouso: applicata (20" && echo "$S" | grep -q "^bottega: 009_dati_dimostrativi.psp: applicata"'
 # ---- le regole <protect> valgono anche per i file e le pagine della radice: una copia del sito con una
 # cartella riservati/ e una regola in più nel file del sito, su una base nuova
 cp -r "$HERE/www" "$DIR/radice"; mkdir -p "$DIR/radice/riservati/sotto"

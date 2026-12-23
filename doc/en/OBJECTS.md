@@ -1018,6 +1018,11 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
   (`PspLogLoggers`, `PspLogSetLevel` in `psplog.pas`; `doc/en/TECHNICAL.md`, "Logs"). A level can also be
   given to a name that is not in the list (`page.admin`). The change holds until the log file is re-read
   and ends up in the area's log (`logger.livello`).
+- **Errors** (`TAdminErroriController`, `/admin/errori`, administrator only): warnings and errors of the
+  program's logs that ended up in the database, most recent first, with a filter by level and the
+  request identifier. The `Database` appender of the logs writes them (`doc/en/TECHNICAL.md`, "Logs")
+  into the `app_logs` table, declared by `migrazioni/014_app_logs.sql`; `TAppLogDao` only reads them.
+  Without that appender in the log file the table stays empty.
 - **Catalogue** (role `catalogo`): `/admin/prodotti/nuovo` creates a product, which starts off not for sale;
   `/admin/categorie` creates, renames, reorders and removes (only if empty) the categories. A product is not
   deleted: `in_vendita = 0` removes it from shop, price list, sitemap and carts (every public read of

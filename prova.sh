@@ -209,6 +209,20 @@ ok "--log-config non sta insieme a --log; --log-level vuole un livello" '[ $ESIT
 printf 'appender.mail.type = SMTP\nappender.mail.to = guardia@example.com\nrootLogger = warn, mail\n' > "$DATI/registri/posta.properties"
 "$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/posta.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
 ok "un appender SMTP senza la posta del server ferma l avvio (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender SMTP mail vuole la posta del server: mancano --mail e --mail-from$" "$DATI/registri/rifiuto.txt"'
+# --- appender Database: le righe in una tabella di una base di --db; la tabella è del sito (una migrazione)
+printf 'appender.rows.type = Database\nappender.rows.connection = logs\nappender.rows.tableName = app_logs\nappender.rows.columnMapping.1.name = logged_at\nappender.rows.columnMapping.1.isEventTimestamp = true\nappender.rows.columnMapping.2.name = request\nappender.rows.columnMapping.2.pattern = %%X{request}\nappender.rows.columnMapping.2.nullIfEmpty = true\nappender.rows.columnMapping.3.name = message\nappender.rows.columnMapping.3.pattern = %%m\nappender.rows.bufferSize = 4\nappender.queue.type = Async\nappender.queue.appenderRef.a.ref = rows\nrootLogger = warn, queue\nlogger.requests.name = psp.access\nlogger.requests.level = info\n' > "$DATI/registri/base.properties"
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --log-config="$DATI/registri/base.properties" > "$DATI/registri/rifiuto.txt" 2>&1; ESITO=$?
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --db=logs="$DATI/registri/logs.sqlite" --log-config="$DATI/registri/base.properties" > "$DATI/registri/rifiuto2.txt" 2>&1; ESITO2=$?
+ok "un appender Database ferma l avvio se la sua base non è fra quelle di --db, o se la tabella non c è: non la crea lui (esito 2)" '[ $ESITO = 2 ] && grep -q "^pspd: --log-config: l.appender Database rows scrive nella base «logs», che non è fra quelle di --db$" "$DATI/registri/rifiuto.txt" && [ $ESITO2 = 2 ] && grep -q "^pspd: --log-config: l.appender Database rows: la tabella app_logs della base «logs» non si legge con le colonne logged_at, request, message (.*La tabella la dichiara il sito, con una migrazione" "$DATI/registri/rifiuto2.txt"'
+mkdir -p "$DATI/registri/schema"; echo "create table app_logs (id integer primary key, logged_at text, request text, message text);" > "$DATI/registri/schema/001_app_logs.sql"
+"$PSPD" --root="$DATI/lento" --port="$PORTA" --db=logs="$DATI/registri/logs.sqlite" --migrations=logs="$DATI/registri/schema" --log-config="$DATI/registri/base.properties" > "$DATI/registri/base.txt" 2>&1 &
+SERVER=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$U/non-esiste" && break; sleep 0.3; done
+for i in 1 2 3 4 5 6; do curl -s -o /dev/null -H "X-Request-Id: riga-$i" "$U/non-esiste-$i"; done
+kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
+righe_nella_base() { python3 -c 'import sqlite3, sys
+print(sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchone()[0])' "$DATI/registri/logs.sqlite" "$1"; }
+ok "appender Database: le richieste sono righe della tabella, a gruppi, con l identificativo e il momento; all arresto quelle che aspettavano sono scritte" '[ "$(righe_nella_base "select count(*) from app_logs where request like \"riga-%\" and message like \"%/non-esiste-%\"")" = 6 ] && [ "$(righe_nella_base "select count(*) from app_logs where logged_at like \"20%\"")" -ge 6 ]'
 # la coda all'arresto: dietro c'è una FIFO che nessuno legge per tre secondi, e SIGTERM arriva prima
 mkfifo "$DATI/registri/lento.fifo"
 python3 -c 'import sys, time

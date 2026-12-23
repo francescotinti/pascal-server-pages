@@ -1014,6 +1014,11 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   (`PspLogLoggers`, `PspLogSetLevel` di `psplog.pas`; `doc/TECNICO.md`, «Registri»). Si può dare un livello
   anche a un nome che non è in elenco (`page.admin`). Il cambio vale fino alla rilettura del file dei
   registri e finisce nel registro dell'area (`logger.livello`).
+- **Errori** (`TAdminErroriController`, `/admin/errori`, solo amministratore): avvisi ed errori dei registri
+  del programma finiti nella base, dal più recente, col filtro per livello e l'identificativo della
+  richiesta. Li scrive l'appender `Database` dei registri (`doc/TECNICO.md`, «Registri») nella tabella
+  `app_logs`, dichiarata da `migrazioni/014_app_logs.sql`; `TAppLogDao` li legge soltanto. Senza
+  quell'appender nel file dei registri la tabella resta vuota.
 - **Catalogo** (ruolo `catalogo`): `/admin/prodotti/nuovo` crea un prodotto, che nasce fuori vendita;
   `/admin/categorie` crea, rinomina, riordina e toglie (solo se vuote) le categorie. Un prodotto non si
   cancella: `in_vendita = 0` lo toglie da negozio, listino, sitemap e carrelli (ogni lettura pubblica di

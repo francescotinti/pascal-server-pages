@@ -1,0 +1,17 @@
+<%! var Indice: Integer; %>
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Errori</h1>
+<p class="nota">Avvisi ed errori scritti nei registri del programma, dal più recente: <%= Tabella.Total %> righe, pagina <%= Tabella.Page %> di <%= Tabella.Pages %>. La «richiesta» è l’identificativo che il server dà a ogni richiesta (intestazione <code>X-Request-Id</code>): la stessa si ritrova negli altri registri. Le righe arrivano qui solo se il file dei registri ha un appender <code>Database</code> sulla tabella <code>app_logs</code>.</p>
+<form method="get" action="admin/errori" class="filtro">
+  <label>Livello
+    <select name="livello">
+      <option value="">tutti</option>
+<% for Indice := 0 to Ruoli.Conta - 1 do begin %>
+      <option value="<%= Html(Ruoli.Nome(Indice)) %>"<% if Ruoli.Codice(Indice) = Ruoli.Scelta then Write(' selected'); %>><%= Html(Ruoli.Nome(Indice)) %></option>
+<% end; %>
+    </select></label>
+  <button>Mostra</button>
+</form>
+<%= Tabella.Render %>
+<!--#include file="../parti/piede.inc"-->

@@ -25,4 +25,4 @@ AUTHDB_COMMIT=083f8e117c2bf8b211e6ebffef68aa4ec4554f77
 # logkit: i registri (logger, livelli, appender, file che ruotano, JSON, configurazione .properties in
 # stile log4j), una libreria a sé senza dipendenze. Per lavorare su una copia locale dei sorgenti: LOGKIT_SRC=/percorso/di/logkit.
 LOGKIT_REPO=https://github.com/francescotinti/logkit.git
-LOGKIT_COMMIT=e14e3729e2cb1f6a82988d1580cd3cf7ce89a451
+LOGKIT_COMMIT=33e202694692dc4eb3f8fc1322d66fb23154babb
