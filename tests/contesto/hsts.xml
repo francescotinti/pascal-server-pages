@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Un sito che chiede HSTS (server.livetests.pas): vale solo dietro un proxy fidato (trust-proxy). -->
+<beans>
+  <object name="ModuloDalFile" class="TPspForm"/>
+  <security hsts="600" hsts-subdomains="true"/>
+</beans>

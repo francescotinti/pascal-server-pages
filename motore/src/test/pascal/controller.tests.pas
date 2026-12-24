@@ -168,6 +168,15 @@ begin
     + '<action method="GET" path="/azioni" class="TCtlAzioni" action="Elenco" api="true"/>'));
 end;
 
+function HstsOf(Seconds: Int): string;
+var
+  Registry: TPspBeanRegistry;
+begin
+  Registry := TPspBeanRegistry.Create();
+  Registry.SetHsts(Seconds, False);
+  Result := Registry.Hsts();
+end;
+
 { <security>: le intestazioni di sicurezza per indirizzo. Senza regole valgono le predefinite; fra più
   regole vince quella dell'indirizzo più lungo; ciò che una regola non dice lo eredita da quella
   dell'indirizzo più corto che la copre, in qualunque ordine siano scritte. }
@@ -197,6 +206,16 @@ begin
   AssertEquals('sito.xml: <security path="admin">: PspBeans.AddSecurity: l''indirizzo comincia con «/»: admin', ContextProblem('<security path="admin"/>'));
   AssertEquals('sito.xml: <security path="/admin/">: PspBeans.AddSecurity: l''indirizzo /admin ha già la sua regola', ContextProblem('<security path="/admin"/><security path="/admin/"/>'));
   AssertEquals('', ContextProblem('<security/><security path="/api" frame="allow" referrer="off" opener="unsafe-none"/>'));
+  { HSTS: per tutto il sito, a richiesta }
+  AssertEquals('', Registry.Hsts());
+  Registry.SetHsts(31536000, True);
+  AssertEquals('max-age=31536000; includeSubDomains', Registry.Hsts());
+  AssertEquals('max-age=0', HstsOf(0));
+  AssertEquals('sito.xml: <security hsts="un anno">: hsts è un numero di secondi, non «un anno»', ContextProblem('<security hsts="un anno"/>'));
+  AssertEquals('sito.xml: <security path="/admin" hsts="600">: hsts vale per tutto il sito: va nella regola senza path, non in quella di /admin', ContextProblem('<security path="/admin" hsts="600"/>'));
+  AssertEquals('sito.xml: <security hsts-subdomains="true">: hsts-subdomains senza hsts', ContextProblem('<security hsts-subdomains="true"/>'));
+  AssertEquals('sito.xml: <security hsts="600" hsts-subdomains="si">: hsts-subdomains è true oppure false, non «si»', ContextProblem('<security hsts="600" hsts-subdomains="si"/>'));
+  AssertEquals('', ContextProblem('<security hsts="600" hsts-subdomains="false" frame="sameorigin"/>'));
 end;
 
 { Un ordine col suo indirizzo e le sue righe: il corpo JSON riempie gli oggetti annidati e le

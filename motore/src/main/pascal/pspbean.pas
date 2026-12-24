@@ -588,6 +588,7 @@ type
     FCors: TList<TPspCorsRule>;
     FSecurity: TList<TPspSecurityRule>;
     FDefaultSecurity: TPspSecurityRule;
+    FHsts: string;
     FProtections: TList<TPspProtectRule>;
     { il numero, fra i DAO e i servizi, dell'oggetto che dice chi è entrato; -1 se non c'è }
     FAuthNumber: Int;
@@ -651,6 +652,12 @@ type
       quella predefinita (mai nil). }
     procedure AddSecurity(const Path, Frame, Referrer, Opener: string);
     function FindSecurity(const Path: string): TPspSecurityRule;
+    { Strict-Transport-Security, per tutto il sito (il browser la ricorda per il nome, non per
+      l'indirizzo): Seconds quanto a lungo rifiuta HTTP (0: lo dimentica), SubDomains anche per i nomi
+      sotto. Il server la manda solo alle richieste arrivate in HTTPS secondo il proxy fidato.
+      Hsts: il valore dell'intestazione, '' se il sito non l'ha chiesta. }
+    procedure SetHsts(Seconds: Int; SubDomains: Boolean);
+    function Hsts: string;
     { Gli indirizzi dei controller a Path e sotto vogliono qualcuno che è entrato (<protect> nel
       file del sito). Roles: i ruoli fra cui averne uno, separati da virgole o spazi ('' = basta
       essere entrati). Login: dove mandare un browser che non è entrato ('' = 401); quell'indirizzo
@@ -2079,6 +2086,23 @@ begin
     if Other.Opener = PspSecurityUnset then
       Other.Opener := Parent.Opener;
   end;
+end;
+
+procedure TPspBeanRegistry.SetHsts(Seconds: Int; SubDomains: Boolean);
+begin
+  CheckOpen('PspBeans.SetHsts');
+  if Seconds < 0 then
+    raise Exception.Create('PspBeans.SetHsts: i secondi non sono negativi');
+  if FHsts <> '' then
+    raise Exception.Create('PspBeans.SetHsts: già impostata');
+  FHsts := 'max-age=' + IntToStr(Seconds);
+  if SubDomains then
+    FHsts := FHsts + '; includeSubDomains';
+end;
+
+function TPspBeanRegistry.Hsts: string;
+begin
+  Result := FHsts;
 end;
 
 function TPspBeanRegistry.FindSecurity(const Path: string): TPspSecurityRule;

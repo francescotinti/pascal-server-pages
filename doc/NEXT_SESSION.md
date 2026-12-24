@@ -19,7 +19,15 @@ del sito, bottega in `report-only` all'inizio); una tappa, il suo commit, la CI 
   - solo dal file del sito: `pspd` senza `--context` ha le predefinite e non le può cambiare.
   Non provato: le intestazioni in un browser (provate sulle risposte); il costo sotto carico (tre
   intestazioni e una ricerca fra le regole a risposta: non misurato).
-- S2: HSTS a richiesta (`<security hsts="…">`), solo in HTTPS dietro un proxy fidato.
+- S2 **fatta** (2026-12-24): HSTS a richiesta (`<security hsts="SECONDI" [hsts-subdomains="true"]>`, solo
+  nella regola di tutto il sito; `doc/TECNICO.md`, «Intestazioni di sicurezza»). Da sapere:
+  - spenta se non la si chiede, perché non si ritira dal server; per toglierla `hsts="0"`;
+  - si manda solo a chi arriva in HTTPS secondo il proxy (`X-Forwarded-Proto`): senza `--trust-proxy`
+    l'avvio si ferma dicendo perché;
+  - niente `preload` (l'iscrizione all'elenco dei browser è una scelta di chi ha il dominio);
+  - nessun sito d'esempio la chiede: l'esempio per chi installa arriva con `deploy/` in S4.
+  Non provato: un browser vero dietro nginx con HTTPS (provate le risposte, con l'intestazione del proxy
+  scritta dalla prova).
 - S3: `Content-Security-Policy` dichiarata dal sito (`csp`, `csp-report-only`), per indirizzo.
 - S4: bottega (in `report-only` finché l'utente non dice di passare alla politica vera) e scheletro,
   `deploy/nginx.conf`, manuale; il codice QR sotto la politica.

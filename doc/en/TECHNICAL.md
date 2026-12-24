@@ -55,7 +55,7 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (279 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (196 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (198 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 139 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 196) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 141 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 198) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -422,8 +422,16 @@ cache, limit on attempts) are protected by `psplock.pas`, a system mutex: betwee
   of the longest path covering it applies; what it does not write it inherits from the rule of the shorter
   path (`/admin` from `/`), and failing that from the default; the order in the file does not matter; two
   rules on the same path stop the start. The responses the server gives before reaching the site (a request
-  that cannot be read: 400, 413, 431) do not carry them. HSTS and `Content-Security-Policy` are not there
-  yet (`NEXT_SESSION.md`).
+  that cannot be read: 400, 413, 431) do not carry them. `Content-Security-Policy` is not there yet
+  (`NEXT_SESSION.md`).
+- **HSTS** (`Strict-Transport-Security`), only if the site asks for it: `<security hsts="31536000"/>` in the
+  rule for the whole site (without `path`: the browser remembers it by the site's name), with
+  `hsts-subdomains="true"` for the names below. The server sends it only to requests the proxy declares as
+  arrived over HTTPS (`X-Forwarded-Proto: https`), so it wants `--trust-proxy`: without it the start stops
+  and says so. It is off unless asked because it cannot be taken back from the server: a browser that
+  received it refuses HTTP for that name for all the seconds written. To remove it, write `hsts="0"` and
+  wait for the visitors to come by again. Better to begin with a short duration (`hsts="300"`). There is no
+  `preload`.
 - Body with `Content-Length`, up to `--max-request`: beyond it, 413.
 - After a refusal it closes only the writing side and discards what the client is still sending, for 2
   seconds at most and up to twice `--max-request`, then closes: this way the refusal can be read (closing at

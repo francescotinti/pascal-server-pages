@@ -410,6 +410,11 @@ begin
     end;
     if (ContextFile <> '') and PspIsUnder(GHandler.Root, ContextFile) then
       raise Exception.Create('--context: il file deve stare fuori dalla radice delle pagine');
+    { HSTS si manda solo a chi è arrivato in HTTPS, e questo lo dice il proxy: senza un proxy fidato
+      non partirebbe mai, e il sito crederebbe di averla }
+    if (PspBeans().Hsts() <> '') and not Flag('trust-proxy') then
+      raise Exception.Create(ContextFile + ': <security hsts>: serve --trust-proxy, perché l''intestazione si manda '
+        + 'solo alle richieste che il proxy dichiara arrivate in HTTPS (X-Forwarded-Proto)');
     Unsettled := 0;
     if Flag('migrate-status') then
       Unsettled := RunMigrations(True)

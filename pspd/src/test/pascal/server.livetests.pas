@@ -655,6 +655,25 @@ begin
   Answer.ExpectHeader('X-Frame-Options', 'SAMEORIGIN').ExpectNoHeader('Referrer-Policy')
     .ExpectHeader('Cross-Origin-Opener-Policy', 'same-origin');
   Site.Stop();
+  Self.Check('HSTS dal file del sito: solo alle richieste che il proxy fidato dichiara arrivate in HTTPS');
+  Site := Self.Server(FRepository + '/tests/pagine-contesto', ['--context=' + FRepository + '/tests/contesto/hsts.xml', '--trust-proxy', '--quiet']);
+  Self.StartSite(Site, '/modulo.psp');
+  Browser := Self.NewBrowser(Site);
+  Browser.WithHeader('X-Forwarded-Proto', 'https').Get('modulo.psp').ExpectStatus(200)
+    .ExpectHeader('Strict-Transport-Security', 'max-age=600; includeSubDomains');
+  Browser.WithHeader('X-Forwarded-Proto', 'https').Get('non-esiste.psp').ExpectStatus(404)
+    .ExpectHeader('Strict-Transport-Security', 'max-age=600; includeSubDomains');
+  Browser.WithHeader('X-Forwarded-Proto', 'http').Get('modulo.psp').ExpectStatus(200).ExpectNoHeader('Strict-Transport-Security');
+  Browser.Get('modulo.psp').ExpectStatus(200).ExpectNoHeader('Strict-Transport-Security');
+  Site.Stop();
+  Self.Check('HSTS senza trust-proxy: l avvio è rifiutato dicendo perché; un sito che non la chiede non la manda');
+  Self.Refused(['--root=' + FRepository + '/tests/pagine-contesto', '--context=' + FRepository + '/tests/contesto/hsts.xml']);
+  Self.Expect(Pos('tests/contesto/hsts.xml: <security hsts>: serve --trust-proxy', FWritten) >= 0,
+    'HSTS senza proxy fidato: il server ha scritto "' + FWritten + '"');
+  Site := Self.Server(FRepository + '/tests/pagine-contesto', ['--context=' + FRepository + '/tests/contesto/sito.xml', '--trust-proxy', '--quiet']);
+  Self.StartSite(Site, '/modulo.psp');
+  Self.NewBrowser(Site).WithHeader('X-Forwarded-Proto', 'https').Get('modulo.psp').ExpectStatus(200).ExpectNoHeader('Strict-Transport-Security');
+  Site.Stop();
   Self.Check('un file del sito sbagliato ferma l avvio: file, elemento e motivo; dentro la radice non si accetta');
   Self.Refused(['--root=' + FRepository + '/tests/pagine-contesto', '--context=' + FRepository + '/tests/contesto/sbagliato.xml']);
   Self.Expect(Pos('tests/contesto/sbagliato.xml: <controller path="/" class="TNonEsiste">: la classe TNonEsiste non è fra quelle descritte dal generatore', FWritten) >= 0,

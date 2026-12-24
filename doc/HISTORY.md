@@ -2,6 +2,18 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Intestazioni di sicurezza, tappa S2: HSTS a richiesta
+
+- **`<security hsts="SECONDI" [hsts-subdomains="true"]>`** nella regola di tutto il sito
+  (`TPspBeanRegistry.SetHsts`, `Hsts`): `Strict-Transport-Security` solo sulle risposte alle richieste
+  che il proxy fidato dichiara arrivate in HTTPS. In una regola con `path` è rifiutata: il browser la
+  ricorda per il nome del sito, non per l'indirizzo.
+- **Senza `--trust-proxy` l'avvio si ferma** (`pspdmain.pas`): l'intestazione non partirebbe mai e
+  il sito crederebbe di averla.
+- **Verifiche**: gli errori del file nel test delle regole; due verifiche nuove nella prova del
+  server (141, e 198 con l'emporio): con e senza `X-Forwarded-Proto: https`, su una pagina e su un
+  404, l'avvio rifiutato, un sito che non la chiede.
+
 ## 2026-12-24 — Intestazioni di sicurezza, tappa S1: le tre che non chiedono scelte
 
 - **Su ogni risposta del sito**, accanto a `nosniff`: `X-Frame-Options: DENY`,

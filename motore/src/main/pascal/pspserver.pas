@@ -349,6 +349,9 @@ begin
   AddUnlessGiven(Response, 'X-Frame-Options', Security.Frame);
   AddUnlessGiven(Response, 'Referrer-Policy', Security.Referrer);
   AddUnlessGiven(Response, 'Cross-Origin-Opener-Policy', Security.Opener);
+  { HSTS: solo a chi è arrivato in HTTPS, e questo lo sa dire solo un proxy fidato }
+  if FTrustProxy and (LowerCase(Request.Header('x-forwarded-proto')) = 'https') then
+    AddUnlessGiven(Response, 'Strict-Transport-Security', PspBeans().Hsts());
   Response.AddHeader('X-Request-Id', Request.RequestId);
   LogLine(Request, Response.Status, InstantNow().ToUnixMillis() - Started, Problem);
 end;

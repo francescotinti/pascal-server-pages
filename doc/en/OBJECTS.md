@@ -845,7 +845,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<controller path class>`, `<action method path class action>` | `AddController`, `AddAction`; the order matters as in the program |
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
-| `<security [path frame referrer opener]>` | `AddSecurity`: the security headers of those addresses (the whole site without `path`); what a rule does not write it inherits from the rule of the shorter path (`TECHNICAL.md`, "Security headers") |
+| `<security [path frame referrer opener hsts hsts-subdomains]>` | `AddSecurity`, `SetHsts`: the security headers of those addresses (the whole site without `path`; `hsts` only there, and it wants `--trust-proxy`); what a rule does not write it inherits from the rule of the shorter path (`TECHNICAL.md`, "Security headers") |
 | `<protect path [role login except methods scope]>` | `AddProtection`: those addresses want somebody logged in ("Who is logged in", below) |
 | `<migrations db path>` | `AddMigrations`: the folder of the numbered SQL files of a database, applied at start-up (`TECHNICAL.md`, "Migrations"); `path` starts from the folder of this file |
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |

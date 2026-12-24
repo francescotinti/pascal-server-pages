@@ -103,6 +103,39 @@ begin
   raise Exception.Create('api è true oppure false, non «' + Value + '»');
 end;
 
+{ <security hsts="31536000" [hsts-subdomains="true"]/>: solo nella regola di tutto il sito, perché il
+  browser la ricorda per il nome del sito e non per l'indirizzo. }
+procedure LoadHsts(Registry: TPspBeanRegistry; Element: TXMLElement; const Path: string);
+var
+  Seconds, Sub: string;
+  Total, Position: Int;
+begin
+  if not Element.HasAttribute('hsts') then
+  begin
+    if Element.HasAttribute('hsts-subdomains') then
+      raise Exception.Create('hsts-subdomains senza hsts');
+    Exit;
+  end;
+  if Path <> '/' then
+    raise Exception.Create('hsts vale per tutto il sito: va nella regola senza path, non in quella di ' + Path);
+  Seconds := Element.GetAttribute('hsts');
+  if (Seconds = '') or (Length(Seconds) > 9) then
+    raise Exception.Create('hsts è un numero di secondi, non «' + Seconds + '»');
+  Total := 0;
+  for Position := 0 to Length(Seconds) - 1 do
+  begin
+    if (Seconds[Position] < 48) or (Seconds[Position] > 57) then
+      raise Exception.Create('hsts è un numero di secondi, non «' + Seconds + '»');
+    Total := Total * 10 + (Seconds[Position] - 48);
+  end;
+  Sub := 'false';
+  if Element.HasAttribute('hsts-subdomains') then
+    Sub := Element.GetAttribute('hsts-subdomains');
+  if (Sub <> 'true') and (Sub <> 'false') then
+    raise Exception.Create('hsts-subdomains è true oppure false, non «' + Sub + '»');
+  Registry.SetHsts(Total, Sub = 'true');
+end;
+
 { <cors path="/api" origin="https://app.example.it" [methods headers max-age]/> }
 procedure LoadCors(Registry: TPspBeanRegistry; Element: TXMLElement);
 var
@@ -382,11 +415,12 @@ begin
     'security':
       begin
         { le intestazioni di sicurezza degli indirizzi a path e sotto (tutto il sito, se non si scrive) }
-        CheckAttributes(Element, ' path frame referrer opener ');
+        CheckAttributes(Element, ' path frame referrer opener hsts hsts-subdomains ');
         NoChildren(Element);
         Folder := '/';
         if Element.HasAttribute('path') then
           Folder := Element.GetAttribute('path');
+        LoadHsts(Registry, Element, Folder);
         Registry.AddSecurity(Folder, Element.GetAttribute('frame'), Element.GetAttribute('referrer'),
           Element.GetAttribute('opener'));
       end;
