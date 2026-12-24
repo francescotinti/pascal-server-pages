@@ -43,6 +43,8 @@ function FreePort: Int;
 { The whole content of a file; '' when it is not there. }
 function FileText(const FileName: string): string;
 procedure PutFile(const FileName, Content: string);
+{ The names of the files of a folder (not of its subfolders), in byte order; none when it is not there. }
+function FilesIn(const Folder: string): TList<string>;
 procedure PauseMs(Milliseconds: Int);
 
 implementation
@@ -82,6 +84,20 @@ begin
   if Length(Content) > 0 then
     Stream.Write(Pointer(Content), Length(Content));
   Stream.Close();
+end;
+
+function FilesIn(const Folder: string): TList<string>;
+var
+  Entries: TList<TDirEntry>;
+  Index: Int;
+begin
+  Result := TList<string>.Create();
+  if GetFileKind(Folder) <> fkDirectory then
+    Exit;
+  Entries := ListDirectory(Folder);
+  for Index := 0 to Entries.Count - 1 do
+    if Entries[Index].Kind = fkFile then
+      Result.Add(Entries[Index].Name);
 end;
 
 constructor TTestSite.Create(const Executable, OutputFile: string);

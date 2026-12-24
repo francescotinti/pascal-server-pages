@@ -52,12 +52,13 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
 - `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 15 test suoi; `testclient/README.md`): avvia il
-  programma compilato, gli parla in HTTP con cookie e moduli, dice atteso e ottenuto. La usa lo scheletro
-  (`examples/scheletro/src/test/pascal`); il resto delle prove è ancora negli script (`doc/NEXT_SESSION.md`).
+  programma compilato, gli parla in HTTP con cookie e moduli, dice atteso e ottenuto. La usano lo scheletro
+  (`examples/scheletro/src/test/pascal`) e l'emporio (`pspd/src/test/pascal`); bottega e `prova.sh` sono ancora script (`doc/NEXT_SESSION.md`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/livetest.sh` (lancia un programma di prove dal vivo e ne pretende il conto delle verifiche); `tools/relay_finto.py`, `leggi_lettera.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
   `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` ai
   commit di `toolchain.version`.
-- `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; `prova.sh`: acquisto di prova.
+- `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; l'acquisto di prova è in
+  `pspd/src/test/pascal/emporio.livetests.pas` (57 verifiche: `./build.sh livetest -m pspd`).
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
   (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto; in bottega e
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la

@@ -117,6 +117,8 @@ begin
   AssertEquals('', Response.Between('<li>', '</ul>'));
   AssertEquals('0a1b2c', Response.FormToken());
   AssertTrue(Response.Contains('three'));
+  AssertEquals(2, CountIn('<tr><td></td></tr><tr></tr>', '<tr>'));
+  AssertEquals('b', TextBetween('a[b]c[d]', '[', ']'));
   AssertFalse(Response.Contains('four'));
 end;
 
@@ -311,6 +313,9 @@ begin
     AssertTrue(Pos(Line + 'Content-Length: 12' + Line, Server.Last()) >= 0);
     Browser.Follow(Response);
     AssertTrue(StartsStr('GET /note/1 HTTP/1.1', Server.Last()));
+    Response := Browser.GetFollowing('/old');
+    AssertEquals('a server that always redirects is left after ten hops', 302, Response.Status);
+    AssertEquals('the first request and ten more', 16, Server.Requests.Count);
     Browser.WithHeader('Accept', 'application/json').WithHeader('X-Api-Key', 'k').Get('/api');
     AssertTrue(Pos(Line + 'Accept: application/json' + Line + 'X-Api-Key: k' + Line, Server.Last()) >= 0);
     Browser.Get('/api');
@@ -382,6 +387,10 @@ begin
   PutFile(Folder + '/sub/note.txt', 'kept');
   AssertEquals('kept', FileText(Folder + '/sub/note.txt'));
   AssertEquals('', FileText(Folder + '/sub/missing.txt'));
+  PutFile(Folder + '/sub/another.txt', '');
+  AssertEquals(2, FilesIn(Folder + '/sub').Count);
+  AssertEquals('another.txt', FilesIn(Folder + '/sub')[0]);
+  AssertEquals('only files, and none of a folder that is not there', 1, FilesIn(Folder).Count + FilesIn(Folder + '/nowhere').Count);
   Site := TTestSite.Create(Folder + '/no-such-program', Folder + '/output.txt');
   AssertRaises('ETestSite', procedure begin Site.Start(); end);
   DeleteTree(Folder);

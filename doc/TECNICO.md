@@ -55,7 +55,7 @@ Comandi, dalla radice:
     ./build.sh snapshot            # il server contro le risposte registrate in tests/attese: TUTTO OK; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
-    examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
+    examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
     examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (254 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (9 verifiche)
 
@@ -105,8 +105,11 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 è arrivato. Le prove sono test di `blaise.testing` in `src/test/pascal` del sito; dentro un metodo,
 `Check('titolo')` apre una verifica, e una che fallisce non ferma le altre.
 
-- Lo usa lo scheletro (`examples/scheletro/src/test/pascal`, 9 verifiche); emporio, bottega e `prova.sh`
-  sono ancora script (piano in `NEXT_SESSION.md`).
+- Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 9 verifiche) e l'emporio, che non è un
+  modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
+  verifiche; `./build.sh livetest -m pspd`). Bottega e `prova.sh` sono ancora script (piano in
+  `NEXT_SESSION.md`). Una prova che deve guardare o cambiare la base lo fa con `pspdb`
+  (`TPspDbSession`), non col programma `sqlite3`.
 - Il programma delle prove è fra i test che `./build.sh` compila e lancia, ma **prova davvero solo con
   `LIVETEST=1`**: senza dice che le ha saltate ed esce con 0. Per questo chi le lancia passa da
   `tools/livetest.sh PROGRAMMA N`, che mette la variabile e pretende l'ultima riga `ALL OK (N checks)`:

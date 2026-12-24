@@ -238,7 +238,13 @@ tappa, il suo commit, la CI verde, poi la successiva.
       prova bene così.
     Non provato: un sito fuori dal repository con `testclient` installato nel deposito di PasBuild
     (scritto nel README dello scheletro, non eseguito); il modulo su un'altra piattaforma.
-  - T2 l'emporio; T3 la bottega (due commit: negozio, cassa e posta; poi area riservata, secondo
+  - T2 **fatta** (2026-12-24): l'emporio, 57 verifiche coi titoli di prima
+    (`pspd/src/test/pascal/emporio.livetests.pas`; `examples/emporio/prova.sh` tolto). Da sapere:
+    l'emporio non è un modulo PasBuild, quindi le sue prove stanno nel modulo `pspd` (`./build.sh
+    livetest -m pspd`), dove andranno anche quelle di `prova.sh` (T4); la verifica del prodotto
+    inserito a mano ora c'è sempre (prima solo se la macchina aveva il programma `sqlite3`), perché
+    la base si tocca con `pspdb`; l'XML della sitemap lo legge il lettore XML di Blaise, non più Python.
+  - T3 la bottega (due commit: negozio, cassa e posta; poi area riservata, secondo
     fattore, fornitore esterno, relay); T4 `prova.sh` della radice (opzioni, registri, segnali,
     migrazioni, memoria). Restano in Python `relay_finto.py`, `fornitore_finto.py`, `ascolta.py`,
     `protocollo.py`, `silenzio.py`; `ab` per il carico. Fuori dal piano: le prove dentro il processo,

@@ -35,6 +35,8 @@ type
       const FileField, FileName, FileType, Content: string): TTestResponse;
     { A header for the next request only; returns the browser, so it chains with the request. }
     function WithHeader(const Name, Value: string): TTestBrowser;
+    { GET, then on through the redirects (ten at most) to the page they end at. }
+    function GetFollowing(const Path: string): TTestResponse;
     { The page a redirect points to (GET). }
     function Follow(Response: TTestResponse): TTestResponse;
     function Cookie(const Name: string): string;
@@ -273,6 +275,19 @@ const
 begin
   Result := Self.Send('POST', Path, 'multipart/form-data; boundary=' + Boundary,
     MultipartBody(Self.Fields(Pairs), FileField, FileName, FileType, Content, Boundary));
+end;
+
+function TTestBrowser.GetFollowing(const Path: string): TTestResponse;
+var
+  Hops: Int;
+begin
+  Result := Self.Get(Path);
+  Hops := 0;
+  while (Result.Status >= 300) and (Result.Status < 400) and (Result.Header('Location') <> '') and (Hops < 10) do
+  begin
+    Result := Self.Get(Result.Location());
+    Hops := Hops + 1;
+  end;
 end;
 
 function TTestBrowser.Follow(Response: TTestResponse): TTestResponse;

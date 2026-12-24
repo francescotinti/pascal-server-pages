@@ -65,6 +65,10 @@ function FormBody(Fields: TList<string>): string;
 { The first position of Part in Text at or after Start; -1 when there is none. }
 function FindFrom(const Text, Part: string; Start: Int): Int;
 function LowerAscii(const Text: string): string;
+{ How many times Part is in Text (occurrences that do not overlap). }
+function CountIn(const Text, Part: string): Int;
+{ What is in Text between the first Before and the After that follows it; '' when either is missing. }
+function TextBetween(const Text, Before, After: string): string;
 
 implementation
 
@@ -401,31 +405,41 @@ begin
   Result := Pos(Text, Body) >= 0;
 end;
 
-function TTestResponse.Count(const Text: string): Int;
+function CountIn(const Text, Part: string): Int;
 var
   Position: Int;
 begin
   Result := 0;
-  Position := FindFrom(Body, Text, 0);
+  Position := FindFrom(Text, Part, 0);
   while Position >= 0 do
   begin
     Result := Result + 1;
-    Position := FindFrom(Body, Text, Position + Length(Text));
+    Position := FindFrom(Text, Part, Position + Length(Part));
   end;
 end;
 
-function TTestResponse.Between(const Before, After: string): string;
+function TextBetween(const Text, Before, After: string): string;
 var
   First, Last: Int;
 begin
   Result := '';
-  First := Pos(Before, Body);
+  First := Pos(Before, Text);
   if First < 0 then
     Exit;
   First := First + Length(Before);
-  Last := FindFrom(Body, After, First);
+  Last := FindFrom(Text, After, First);
   if Last >= 0 then
-    Result := Copy(Body, First, Last - First);
+    Result := Copy(Text, First, Last - First);
+end;
+
+function TTestResponse.Count(const Text: string): Int;
+begin
+  Result := CountIn(Body, Text);
+end;
+
+function TTestResponse.Between(const Before, After: string): string;
+begin
+  Result := TextBetween(Body, Before, After);
 end;
 
 function TTestResponse.FormToken: string;

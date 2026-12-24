@@ -598,8 +598,9 @@ fi
 
 # un sito intero: l'acquisto di prova dell'emporio (examples/emporio), global.psp, indirizzi con parametri, dati, carrello, ordine, posta, sitemap
 kill -TERM $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
-PSPD="$PSPD" PORTA="${PORTA_EMPORIO:-8195}" "$HERE/examples/emporio/prova.sh" > "$DATI/emporio.txt" 2>&1
-ok "l'emporio: acquisto di prova completo ($(grep -c '^ok ' "$DATI/emporio.txt") verifiche)" '[ "$(tail -1 "$DATI/emporio.txt")" = "TUTTO OK" ]' \
+# (in Pascal: pspd/src/test/pascal/emporio.livetests.pas, col server di pspd/target)
+"$HERE/tools/livetest.sh" "$HERE/pspd/target/TestRunner" 57 --suite TEmporioLiveTests > "$DATI/emporio.txt" 2>&1; ESITO_EMPORIO=$?
+ok "l'emporio: acquisto di prova completo ($(grep -c '^ok ' "$DATI/emporio.txt") verifiche)" '[ "$ESITO_EMPORIO" = 0 ]' \
   || grep -v '^ok ' "$DATI/emporio.txt" | head -20
 
 if [ $ERRORI = 0 ]; then echo "TUTTO OK"; else echo "$ERRORI ERRORI"; fi

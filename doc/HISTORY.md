@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Cliente di prova, tappa T2: l'emporio
+
+- **L'acquisto di prova dell'emporio in Pascal**: 57 verifiche, gli stessi titoli nello stesso ordine
+  dello script (confrontati riga per riga prima di toglierlo), in
+  `pspd/src/test/pascal/emporio.livetests.pas`. L'emporio è un sito di sole pagine, senza modulo: le
+  sue prove stanno con quelle del server, e `pspd` ha ora un programma di prove (`./build.sh livetest
+  -m pspd`). `prova.sh` della radice chiama quello (`--suite TEmporioLiveTests`).
+- **Che cosa ha sostituito che cosa**: `curl -L` → `GetFollowing`; `grep -o … | wc -l` → `ExpectCount`,
+  `CountIn`; `sed -n '/a/,/b/p'` → `Between`; il programma `sqlite3` → `TPspDbSession` di `pspdb`, coi
+  valori come parametri (e la verifica che lo usava, prima saltata dove `sqlite3` mancava, ora c'è
+  sempre); `base64 -d` → `Base64Decode`; il controllo dell'XML con Python → `TXMLParser` di Blaise.
+  Le espressioni regolari dello script erano tre, tutte sostituite da un confronto più stretto (la
+  forma `categoria/nome` controllata carattere per carattere).
+- **Nel modulo**: `GetFollowing`, `CountIn`, `TextBetween`, `FilesIn`; `tools/livetest.sh` passa le
+  opzioni in più al programma (`--suite`).
+- **Verifiche**: tre attese rotte apposta (un conto, un rimando, il totale nella lettera): tre FAIL
+  con atteso e ottenuto, le altre 54 proseguite; rimesso com'era, 57 su 57.
+
 ## 2026-12-24 — Cliente di prova, tappa T1: il modulo testclient e lo scheletro
 
 - **Piano approvato dall'utente** («Approvo T1-T4, modulo nel repository, prove separate»): riscrivere

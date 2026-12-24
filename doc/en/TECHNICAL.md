@@ -59,7 +59,7 @@ Commands, from the root:
     ./build.sh snapshot            # the server against the responses recorded in tests/attese: TUTTO OK; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
-    examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
+    examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
     examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (254 checks)
     examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (9 checks)
 
@@ -110,8 +110,11 @@ like a browser (cookies, forms with the token, uploaded files) and says what it 
 came instead. The tests are `blaise.testing` tests in the site's `src/test/pascal`; inside a method,
 `Check('title')` opens a check, and one that fails does not stop the others.
 
-- The scheletro uses it (`examples/scheletro/src/test/pascal`, 9 checks); emporio, bottega and `prova.sh`
-  are still scripts (plan in `NEXT_SESSION.md`).
+- The scheletro uses it (`examples/scheletro/src/test/pascal`, 9 checks) and so does the emporio, which
+  is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
+  checks; `./build.sh livetest -m pspd`). The bottega and `prova.sh` are still scripts (plan in
+  `NEXT_SESSION.md`). A test that must look at or change the database does it with `pspdb`
+  (`TPspDbSession`), not with the `sqlite3` program.
 - The test program is among the tests `./build.sh` compiles and runs, but it **really tests only with
   `LIVETEST=1`**: without it it says the tests were skipped and exits with 0. So whoever runs them goes
   through `tools/livetest.sh PROGRAM N`, which sets the variable and demands the last line
