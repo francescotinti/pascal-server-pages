@@ -112,8 +112,11 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 
 - The scheletro uses it (`examples/scheletro/src/test/pascal`, 9 checks) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  checks; `./build.sh livetest -m pspd`). The bottega and `prova.sh` are still scripts (plan in
-  `NEXT_SESSION.md`). A test that must look at or change the database does it with `pspdb`
+  checks; `./build.sh livetest -m pspd`). Of the bottega the first part is in Pascal (from the catalogue to the order confirmation, 73 checks:
+  `examples/bottega/src/test/pascal/bottega.livetests.pas`); the rest and `prova.sh` are still scripts
+  (plan in `NEXT_SESSION.md`). The bottega module already had a test program, which prints the site's
+  rules for `confronta.sh`: now `testrunner.pas` runs the live tests with `LIVETEST=1` and prints the
+  rules (`regole.pas`, `PrintRules`) otherwise. A test that must look at or change the database does it with `pspdb`
   (`TPspDbSession`), not with the `sqlite3` program.
 - The test program is among the tests `./build.sh` compiles and runs, but it **really tests only with
   `LIVETEST=1`**: without it it says the tests were skipped and exits with 0. So whoever runs them goes
@@ -126,7 +129,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 - Limits: plain HTTP to 127.0.0.1 only, one connection per request; of a cookie only the name is looked
   at (not path, domain, expiry); no JavaScript and no HTML parsing.
 - Work folders under `~/.cache/psp/NAME` (`SetWorkRoot`), removed when the test ends; `LIVETEST_KEEP=1`
-  keeps them. Its own tests (15) use a fake HTTP server inside the test program.
+  keeps them. Its own tests (16) use a fake HTTP server inside the test program.
 
 ## The engine's units
 

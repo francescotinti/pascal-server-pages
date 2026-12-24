@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Cliente di prova, tappa T3 (prima parte): la bottega fino all'ordine
+
+- **Dal catalogo alla conferma dell'ordine**: 73 verifiche in Pascal, gli stessi titoli nello stesso
+  ordine delle prime 73 dello script (confrontati riga per riga). Lo script resta e gira tutto finché
+  la seconda parte non è fatta: le sue parti successive partono dallo stato che lascia la prima.
+- **Il programma dei test della bottega c'era già**: stampava le regole del sito, e `confronta.sh` ne
+  pretende l'uscita. PasBuild fa un programma di test per modulo, quindi ora `testrunner.pas` fa le
+  prove dal vivo con `LIVETEST=1` e stampa le regole altrimenti; `regole.pas` è diventata un'unità
+  (`PrintRules`). L'uscita registrata non è cambiata.
+- **Nel modulo**: `testclient.text` (`HasMatch`, `FirstMatch`, `AllMatches`, `AllBetween`, `TextFrom`,
+  `Joined`): le espressioni regolari di `Text.Regex` con `^` e `$` per riga, per ciò che lo script
+  faceva con `grep -E` sul registro e `sed -n '/…/,$p'` sulle pagine.
+- **Una differenza voluta**: `curl` toglieva i due punti da `../src/views/home.psp` prima di mandarla;
+  il cliente manda l'indirizzo com'è. La verifica ora fa tutte e due le richieste.
+- **Verifiche**: tre attese rotte apposta (un subtotale, la giacenza, il modo di pagare nella riga del
+  registro): tre FAIL con atteso e ottenuto, le altre 70 proseguite. Un errore mio nel romperle (un
+  `$'` nel testo di sostituzione di JavaScript) aveva dato un giro verde su un programma non
+  ricompilato: il compilatore l'aveva detto, e l'ho rifatto.
+
 ## 2026-12-24 — Cliente di prova, tappa T2: l'emporio
 
 - **L'acquisto di prova dell'emporio in Pascal**: 57 verifiche, gli stessi titoli nello stesso ordine

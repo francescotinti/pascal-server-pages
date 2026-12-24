@@ -4,7 +4,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Generics.Collections, testclient.checks, testclient.http,
-  IO.Files, testclient.browser, testclient.site, testclient.fakeserver;
+  IO.Files, testclient.browser, testclient.site, testclient.text, testclient.fakeserver;
 
 type
   TTestClientTests = class(TTestCase)
@@ -17,6 +17,7 @@ type
     procedure WhatIsNotHttpIsAProblem;
     procedure LocationBecomesAPathOfTheSite;
     procedure CountBetweenAndFormToken;
+    procedure PatternsAndPiecesOfAText;
     procedure AFormIsEncodedLikeABrowserDoes;
     procedure AMultipartBodyHasFieldsAndTheFile;
     procedure TheLogCountsChecksAndKeepsGoing;
@@ -120,6 +121,29 @@ begin
   AssertEquals(2, CountIn('<tr><td></td></tr><tr></tr>', '<tr>'));
   AssertEquals('b', TextBetween('a[b]c[d]', '[', ']'));
   AssertFalse(Response.Contains('four'));
+end;
+
+procedure TTestClientTests.PatternsAndPiecesOfAText;
+const
+  Log = 'INFO site.TOrders [0a1b2c3d-00000001] order BT2026-7 received: card' + #10
+    + 'WARN site.TMail [0a1b2c3d-00000002] the letter did not leave' + #10;
+var
+  Prices: TList<string>;
+begin
+  AssertTrue(HasMatch(Log, '^INFO site\.TOrders \[[0-9a-f]{8}-[0-9a-f]{8}\] order BT[A-Z0-9-]+ received: [a-z]+$'));
+  AssertFalse('a line is matched from its start to its end', HasMatch(Log, '^site\.TOrders'));
+  AssertTrue('the second line starts a line too', HasMatch(Log, '^WARN .* leave$'));
+  AssertFalse(HasMatch(Log, 'warn'));
+  AssertTrue(HasMatchNoCase(Log, 'warn SITE'));
+  AssertEquals('BT2026-7', FirstMatch(Log, 'BT[0-9]+-[0-9]+'));
+  AssertEquals('', FirstMatch(Log, 'EM[0-9]+'));
+  Prices := AllMatches('<td>12,50 €</td><td>x</td><td>7,00 €</td>', '[0-9]*,[0-9][0-9] €</td>');
+  AssertEquals(2, Prices.Count);
+  AssertEquals('7,00 €</td>', Prices[1]);
+  AssertEquals('a/b c/d ', Joined(AllBetween('<a href="a/b">x</a><a href="c/d">y</a><a href="cut', 'href="', '"'), ' '));
+  AssertEquals(0, AllBetween('nothing here', 'href="', '"').Count);
+  AssertEquals('<ul class="seen">x</ul>', TextFrom('<p>before</p><ul class="seen">x</ul>', '<ul class="seen"'));
+  AssertEquals('', TextFrom('<p>before</p>', '<ul'));
 end;
 
 procedure TTestClientTests.AFormIsEncodedLikeABrowserDoes;

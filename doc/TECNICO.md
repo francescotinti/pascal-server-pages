@@ -107,8 +107,11 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 
 - Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 9 verifiche) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  verifiche; `./build.sh livetest -m pspd`). Bottega e `prova.sh` sono ancora script (piano in
-  `NEXT_SESSION.md`). Una prova che deve guardare o cambiare la base lo fa con `pspdb`
+  verifiche; `./build.sh livetest -m pspd`). Della bottega è in Pascal la prima parte (dal catalogo alla conferma dell'ordine, 73 verifiche:
+  `examples/bottega/src/test/pascal/bottega.livetests.pas`); il resto e `prova.sh` sono ancora script
+  (piano in `NEXT_SESSION.md`). Il modulo della bottega aveva già un programma di test, che stampa le
+  regole del sito per `confronta.sh`: ora `testrunner.pas` fa le prove dal vivo con `LIVETEST=1` e
+  stampa le regole (`regole.pas`, `PrintRules`) altrimenti. Una prova che deve guardare o cambiare la base lo fa con `pspdb`
   (`TPspDbSession`), non col programma `sqlite3`.
 - Il programma delle prove è fra i test che `./build.sh` compila e lancia, ma **prova davvero solo con
   `LIVETEST=1`**: senza dice che le ha saltate ed esce con 0. Per questo chi le lancia passa da
@@ -121,7 +124,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 - Limiti: solo HTTP in chiaro verso 127.0.0.1, una connessione a richiesta; dei cookie si guarda solo
   il nome (non percorso, dominio, scadenza); nessun JavaScript e nessuna lettura dell'HTML.
 - Cartelle di lavoro sotto `~/.cache/psp/NOME` (`SetWorkRoot`), tolte a fine prova; `LIVETEST_KEEP=1` le
-  lascia. I suoi test (15) usano un server HTTP finto dentro il programma dei test.
+  lascia. I suoi test (16) usano un server HTTP finto dentro il programma dei test.
 
 ## Le unità del motore
 

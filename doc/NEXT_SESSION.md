@@ -244,8 +244,16 @@ tappa, il suo commit, la CI verde, poi la successiva.
     livetest -m pspd`), dove andranno anche quelle di `prova.sh` (T4); la verifica del prodotto
     inserito a mano ora c'è sempre (prima solo se la macchina aveva il programma `sqlite3`), perché
     la base si tocca con `pspdb`; l'XML della sitemap lo legge il lettore XML di Blaise, non più Python.
-  - T3 la bottega (due commit: negozio, cassa e posta; poi area riservata, secondo
-    fattore, fornitore esterno, relay); T4 `prova.sh` della radice (opzioni, registri, segnali,
+  - T3, prima parte **fatta** (2026-12-24): la bottega dal catalogo alla conferma dell'ordine, 73
+    verifiche coi titoli di prima (`examples/bottega/src/test/pascal/bottega.livetests.pas`). Da
+    sapere: **lo script `examples/bottega/prova.sh` c'è ancora e gira tutto** (le parti dopo partono
+    dallo stato che lascia la prima): per ora quelle 73 verifiche si fanno due volte; il programma dei
+    test della bottega fa due cose (le regole per `confronta.sh`, e con `LIVETEST=1` le prove dal
+    vivo); la richiesta `/../src/views/home.psp` ora arriva al server com'è scritta (`curl` toglieva
+    i due punti prima di mandarla), oltre che nella forma di prima.
+  - T3, seconda parte: area riservata, secondo fattore, fornitore esterno, relay (181 verifiche);
+    poi lo script si toglie.
+  - T4 `prova.sh` della radice (opzioni, registri, segnali,
     migrazioni, memoria). Restano in Python `relay_finto.py`, `fornitore_finto.py`, `ascolta.py`,
     `protocollo.py`, `silenzio.py`; `ab` per il carico. Fuori dal piano: le prove dentro il processo,
     senza rete.

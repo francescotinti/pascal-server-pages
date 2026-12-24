@@ -44,10 +44,13 @@
   </build>
 
   <test>
-    <testSource>regole.pas</testSource>
+    <framework>blaise</framework>
+    <testSource>testrunner.pas</testSource>
   </test>
 
   <moduleDependencies>
     <module>../../motore</module>
+    <!-- solo per le prove dal vivo (src/test/pascal): il programma del sito non la usa -->
+    <module>../../testclient</module>
   </moduleDependencies>
 </project>

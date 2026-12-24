@@ -224,7 +224,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;
   ⬜ 6 Argon2id in `authdb` (le impronte vecchie restano valide); ⬜ 7 OpenAPI dal generatore; 8 un cliente
-  di prova per i siti (anticipato; modulo `testclient`): ✅ T1 la libreria e lo scheletro, ✅ T2 l'emporio, ⬜ T3 la bottega, ⬜ T4 `prova.sh`; ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
+  di prova per i siti (anticipato; modulo `testclient`): ✅ T1 la libreria e lo scheletro, ✅ T2 l'emporio, T3 la bottega (✅ fino all'ordine, ⬜ area riservata), ⬜ T4 `prova.sh`; ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
   MySQL, le scritture su SQLite.
 
 ## Rischi noti

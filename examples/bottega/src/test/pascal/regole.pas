@@ -1,11 +1,18 @@
-{ Le regole del sito con ingressi fissati (prezzi, carrello, numeri, pagine). È il «test» del modulo:
-  PasBuild lo compila come TestRunner; confronta.sh ne pretende l'uscita registrata in
-  tests/attese/regole.txt, nata dallo stesso programma della versione per Free Pascal (ramo fpc).
+{ Le regole del sito con ingressi fissati (prezzi, carrello, numeri, pagine): PrintRules le stampa, una
+  riga per caso. Il programma dei test del modulo (testrunner.pas) lo fa quando non gli si chiedono le
+  prove dal vivo; confronta.sh pretende quell'uscita registrata in tests/attese/regole.txt, nata dallo
+  stesso programma della versione per Free Pascal (ramo fpc).
   Dopo un caso nuovo: REGISTRA=1 ./confronta.sh, e si guarda la differenza. }
-program regole;
+unit regole;
+
+interface
 
 uses
   SysUtils, modelbase, carrellomodel, rigamodel, elencomodel;
+
+procedure PrintRules;
+
+implementation
 
 const
   IMPORTI: array[0..8] of Int = (0, 5, 10, 99, 100, 1205, 123456, 1999999, 61);
@@ -55,6 +62,7 @@ begin
     + Elenco.Paginazione(Indirizzo));
 end;
 
+procedure PrintRules;
 var
   Indice, Centesimi: Int;
   Giusto: Boolean;
@@ -88,4 +96,6 @@ begin
     + IntToStr(Supplemento('contrassegno')) + ' ' + IntToStr(Supplemento('carta')) + ' ' + CasaDelRuolo('catalogo') + ' '
     + CasaDelRuolo('ordini') + ' ' + SiNo(RuoloPuo('ordini', 'ordini')) + ' ' + SiNo(RuoloPuo('ordini', 'utenti')) + ' '
     + SiNo(RuoloPuo('amministratore', 'utenti')) + ' ' + SiNo(RuoloPuo('boh', 'profilo')));
+end;
+
 end.
