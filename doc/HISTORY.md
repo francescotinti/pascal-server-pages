@@ -2,6 +2,19 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Intestazioni di sicurezza, tappa S3: la politica dei contenuti
+
+- **`<security csp="…" csp-report-only="…">`**: `Content-Security-Policy` e
+  `Content-Security-Policy-Report-Only` dal file del sito, per tutto o per indirizzo, ereditate come
+  le altre (`off` le spegne sotto un indirizzo). Il motore non ne ha una predefinita.
+- **All'avvio** una politica vuota, su più righe, con caratteri non ASCII o con una direttiva che non
+  comincia col suo nome è rifiutata; il senso non si controlla.
+- **Verifiche**: eredità e rifiuti nel test delle regole; una verifica nuova nella prova del server
+  (142, e 199 con l'emporio): la politica del sito su una pagina e su un 404, spenta sotto `/api` dove
+  resta quella di prova.
+- Sbagliato da me al primo giro: un'attesa del test nuovo (guardava il registro con la regola invece
+  di uno vuoto), non il codice.
+
 ## 2026-12-24 — Intestazioni di sicurezza, tappa S2: HSTS a richiesta
 
 - **`<security hsts="SECONDI" [hsts-subdomains="true"]>`** nella regola di tutto il sito

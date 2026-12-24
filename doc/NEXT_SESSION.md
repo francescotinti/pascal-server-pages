@@ -28,7 +28,14 @@ del sito, bottega in `report-only` all'inizio); una tappa, il suo commit, la CI 
   - nessun sito d'esempio la chiede: l'esempio per chi installa arriva con `deploy/` in S4.
   Non provato: un browser vero dietro nginx con HTTPS (provate le risposte, con l'intestazione del proxy
   scritta dalla prova).
-- S3: `Content-Security-Policy` dichiarata dal sito (`csp`, `csp-report-only`), per indirizzo.
+- S3 **fatta** (2026-12-24): `Content-Security-Policy` dichiarata dal sito (`<security csp="…"
+  csp-report-only="…">`), per indirizzo ed ereditata come le altre; `csp="off"` la spegne sotto un
+  indirizzo. Da sapere:
+  - il motore non ne ha una predefinita: un sito che non la scrive non la manda;
+  - all'avvio si controlla la forma, non il senso: una direttiva col nome sbagliato (`scrip-src`) passa, e
+    il browser la ignora dicendolo nella console;
+  - una pagina che manda la sua `Content-Security-Policy` sostituisce quella del sito, non la restringe.
+  Non provato: una politica in un browser (arriva con la bottega, S4).
 - S4: bottega (in `report-only` finché l'utente non dice di passare alla politica vera) e scheletro,
   `deploy/nginx.conf`, manuale; il codice QR sotto la politica.
 - Fuori dal piano: `nonce` per gli script nelle pagine, raccolta dei rapporti, `Permissions-Policy`.

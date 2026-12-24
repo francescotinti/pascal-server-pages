@@ -654,6 +654,12 @@ begin
   Answer := Browser.Get('api/cose');
   Answer.ExpectHeader('X-Frame-Options', 'SAMEORIGIN').ExpectNoHeader('Referrer-Policy')
     .ExpectHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  Self.Check('Content-Security-Policy dal file del sito: la politica del sito su pagine ed errori; sotto /api spenta, con quella solo di prova');
+  Browser.Get('modulo.psp').ExpectStatus(200).ExpectHeader('Content-Security-Policy', 'default-src ''self''; frame-ancestors ''none''')
+    .ExpectNoHeader('Content-Security-Policy-Report-Only');
+  Browser.Get('non-esiste.psp').ExpectStatus(404).ExpectHeader('Content-Security-Policy', 'default-src ''self''; frame-ancestors ''none''');
+  Answer := Browser.Get('api/cose');
+  Answer.ExpectNoHeader('Content-Security-Policy').ExpectHeader('Content-Security-Policy-Report-Only', 'default-src ''none''');
   Site.Stop();
   Self.Check('HSTS dal file del sito: solo alle richieste che il proxy fidato dichiara arrivate in HTTPS');
   Site := Self.Server(FRepository + '/tests/pagine-contesto', ['--context=' + FRepository + '/tests/contesto/hsts.xml', '--trust-proxy', '--quiet']);

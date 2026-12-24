@@ -415,14 +415,17 @@ begin
     'security':
       begin
         { le intestazioni di sicurezza degli indirizzi a path e sotto (tutto il sito, se non si scrive) }
-        CheckAttributes(Element, ' path frame referrer opener hsts hsts-subdomains ');
+        CheckAttributes(Element, ' path frame referrer opener hsts hsts-subdomains csp csp-report-only ');
         NoChildren(Element);
         Folder := '/';
         if Element.HasAttribute('path') then
           Folder := Element.GetAttribute('path');
         LoadHsts(Registry, Element, Folder);
+        if (Element.HasAttribute('csp') and (Trim(Element.GetAttribute('csp')) = ''))
+          or (Element.HasAttribute('csp-report-only') and (Trim(Element.GetAttribute('csp-report-only')) = '')) then
+          raise Exception.Create('una politica vuota non dice nulla: per non mandarla si scrive off');
         Registry.AddSecurity(Folder, Element.GetAttribute('frame'), Element.GetAttribute('referrer'),
-          Element.GetAttribute('opener'));
+          Element.GetAttribute('opener'), Element.GetAttribute('csp'), Element.GetAttribute('csp-report-only'));
       end;
     'protect':
       begin

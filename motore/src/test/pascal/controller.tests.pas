@@ -188,9 +188,9 @@ begin
   Registry := TPspBeanRegistry.Create();
   Rule := Registry.FindSecurity('/qualsiasi/cosa');
   AssertEquals('DENY|strict-origin-when-cross-origin|same-origin', Rule.Frame + '|' + Rule.Referrer + '|' + Rule.Opener);
-  Registry.AddSecurity('/admin/', 'sameorigin', 'no-referrer', '');
-  Registry.AddSecurity('/', 'allow', 'off', 'off');
-  Registry.AddSecurity('/admin/stampe', '', '', 'same-origin-allow-popups');
+  Registry.AddSecurity('/admin/', 'sameorigin', 'no-referrer', '', '', 'default-src ''none''');
+  Registry.AddSecurity('/', 'allow', 'off', 'off', ' default-src ''self''; img-src ''self'' data:; ', '');
+  Registry.AddSecurity('/admin/stampe', '', '', 'same-origin-allow-popups', 'off', '');
   Rule := Registry.FindSecurity('/catalogo');
   AssertEquals('||', Rule.Frame + '|' + Rule.Referrer + '|' + Rule.Opener);
   Rule := Registry.FindSecurity('/admin/utenti');
@@ -199,6 +199,17 @@ begin
   AssertEquals('||', Registry.FindSecurity('/administrator').Frame + '|' + Registry.FindSecurity('/administrator').Referrer + '|');
   Rule := Registry.FindSecurity('/admin/stampe/7');
   AssertEquals('SAMEORIGIN|no-referrer|same-origin-allow-popups', Rule.Frame + '|' + Rule.Referrer + '|' + Rule.Opener);
+  { la politica dei contenuti: nessuna se il sito non la scrive; /admin eredita quella del sito e
+    aggiunge la sua di prova; sotto /admin/stampe è spenta, quella di prova resta }
+  AssertEquals('|', TPspBeanRegistry.Create().FindSecurity('/x').Csp + '|' + TPspBeanRegistry.Create().FindSecurity('/x').CspReportOnly);
+  AssertEquals('default-src ''self''; img-src ''self'' data:;|', Registry.FindSecurity('/catalogo').Csp + '|' + Registry.FindSecurity('/catalogo').CspReportOnly);
+  AssertEquals('default-src ''self''; img-src ''self'' data:;|default-src ''none''', Registry.FindSecurity('/admin/utenti').Csp + '|' + Registry.FindSecurity('/admin/utenti').CspReportOnly);
+  AssertEquals('|default-src ''none''', Registry.FindSecurity('/admin/stampe/7').Csp + '|' + Registry.FindSecurity('/admin/stampe/7').CspReportOnly);
+  AssertEquals('sito.xml: <security csp="">: una politica vuota non dice nulla: per non mandarla si scrive off', ContextProblem('<security csp=""/>'));
+  AssertEquals('sito.xml: <security csp-report-only="''self''">: PspBeans.AddSecurity: csp-report-only: una direttiva comincia col suo nome (default-src, script-src…), non «''self''»', ContextProblem('<security csp-report-only="''self''"/>'));
+  AssertEquals('sito.xml: <security csp="default-src ''self'';; img-src *">: PspBeans.AddSecurity: csp: una direttiva comincia col suo nome (default-src, script-src…), non «»', ContextProblem('<security csp="default-src ''self'';; img-src *"/>'));
+  AssertEquals('sito.xml: <security csp="default-src ''self'' è">: PspBeans.AddSecurity: csp sta su una riga, in caratteri ASCII', ContextProblem('<security csp="default-src ''self'' è"/>'));
+  AssertEquals('', ContextProblem('<security csp="default-src ''self''; frame-ancestors ''none''" csp-report-only="off"/><security path="/admin" csp="off"/>'));
   { ciò che il file rifiuta }
   AssertEquals('sito.xml: <security frame="forse">: PspBeans.AddSecurity: frame è deny, sameorigin oppure allow, non «forse»', ContextProblem('<security frame="forse"/>'));
   AssertEquals('sito.xml: <security referrer="mai">: PspBeans.AddSecurity: referrer è off oppure una politica di Referrer-Policy (no-referrer, same-origin, strict-origin-when-cross-origin…), non «mai»', ContextProblem('<security referrer="mai"/>'));

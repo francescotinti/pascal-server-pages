@@ -337,7 +337,7 @@ Un parametro che manca vale `''`.
 | `Response.Clear` | butta via ciò che è stato scritto finora |
 | `Response.Status := '404 Not Found'` | codice di stato |
 | `Response.ContentType := 'text/plain; charset=utf-8'` | tipo di contenuto |
-| `Response.AddHeader('X-Nome', 'valore')` | intestazione; una di sicurezza che il server mette da sé (`X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`) scelta qui vale al posto della sua |
+| `Response.AddHeader('X-Nome', 'valore')` | intestazione; una di sicurezza che il server mette da sé (`X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Content-Security-Policy`) scelta qui vale al posto della sua |
 | `Response.Expires := 10` | il browser può tenere la pagina 10 minuti; `0` = mai |
 | `Response.Cookies['n'] := 'v'` | cookie che dura finché il browser resta aperto |
 | `Response.SetCookie('n', 'v', 30, True)` | cookie di 30 giorni; l'ultimo parametro lo nasconde a JavaScript |

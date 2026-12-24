@@ -469,8 +469,10 @@ type
   TPspSecurityRule = class
   public
     Path, Frame, Referrer, Opener: string;
+    { Content-Security-Policy e Content-Security-Policy-Report-Only: il motore non ne ha di sue }
+    Csp, CspReportOnly: string;
     { ciò che la regola scrive di suo, prima di ereditare }
-    GivenFrame, GivenReferrer, GivenOpener: string;
+    GivenFrame, GivenReferrer, GivenOpener, GivenCsp, GivenCspReportOnly: string;
   end;
 
   { Una regola <protect> del file del sito: gli indirizzi dei controller a Path e sotto vogliono
@@ -645,12 +647,13 @@ type
     { Le intestazioni di sicurezza per gli indirizzi a Path e sotto. Frame: deny (se non si scrive),
       sameorigin, allow (nessuna intestazione); Referrer: una politica di Referrer-Policy
       (strict-origin-when-cross-origin se non si scrive) oppure off; Opener: same-origin (se non si
-      scrive), same-origin-allow-popups, unsafe-none oppure off. Ciò che una regola non dice lo
+      scrive), same-origin-allow-popups, unsafe-none oppure off; Csp e CspReportOnly: la politica com'è
+      nell'intestazione (il motore non ne ha una predefinita) oppure off. Ciò che una regola non dice lo
       eredita dalla regola dell'indirizzo più corto che la copre (/admin da /), e in mancanza dal
       predefinito: l'ordine in cui si scrivono non conta.
       FindSecurity: la regola dell'indirizzo più lungo che copre Path, già completa; se nessuna,
       quella predefinita (mai nil). }
-    procedure AddSecurity(const Path, Frame, Referrer, Opener: string);
+    procedure AddSecurity(const Path, Frame, Referrer, Opener, Csp, CspReportOnly: string);
     function FindSecurity(const Path: string): TPspSecurityRule;
     { Strict-Transport-Security, per tutto il sito (il browser la ricorda per il nome, non per
       l'indirizzo): Seconds quanto a lungo rifiuta HTTP (0: lo dimentica), SubDomains anche per i nomi
@@ -2018,7 +2021,38 @@ begin
   Result := (Shorter = '/') or (Longer = Shorter) or (Copy(Longer, 0, Length(Shorter) + 1) = Shorter + '/');
 end;
 
-procedure TPspBeanRegistry.AddSecurity(const Path, Frame, Referrer, Opener: string);
+{ Una Content-Security-Policy scritta nel file del sito: Unset se manca, '' se è off, altrimenti il
+  testo, che va nell'intestazione com'è: su una riga, in ASCII, ogni direttiva col suo nome. }
+function CspGiven(const Policy, Attribute: string): string;
+var
+  Parts: TList<String>;
+  Directive: string;
+  Index, Position: Int;
+begin
+  if Policy = '' then
+    Exit(PspSecurityUnset);
+  Result := Trim(Policy);
+  if Result = 'off' then
+    Exit('');
+  for Position := 0 to Length(Result) - 1 do
+    if (Result[Position] < 32) or (Result[Position] > 126) then
+      raise Exception.Create('PspBeans.AddSecurity: ' + Attribute + ' sta su una riga, in caratteri ASCII');
+  Parts := SplitChar(Result, 59);
+  for Index := 0 to Parts.Count - 1 do
+  begin
+    Directive := Trim(Parts[Index]);
+    if (Directive = '') and (Index = Parts.Count - 1) and (Index > 0) then
+      Continue;
+    Position := 0;
+    while (Position < Length(Directive)) and (((Directive[Position] >= 97) and (Directive[Position] <= 122)) or (Directive[Position] = 45)) do
+      Position := Position + 1;
+    if (Position = 0) or ((Position < Length(Directive)) and (Directive[Position] <> 32)) then
+      raise Exception.Create('PspBeans.AddSecurity: ' + Attribute + ': una direttiva comincia col suo nome (default-src, '
+        + 'script-src…), non «' + Directive + '»');
+  end;
+end;
+
+procedure TPspBeanRegistry.AddSecurity(const Path, Frame, Referrer, Opener, Csp, CspReportOnly: string);
 const
   ReferrerPolicies = ' no-referrer no-referrer-when-downgrade origin origin-when-cross-origin same-origin strict-origin '
     + 'strict-origin-when-cross-origin unsafe-url ';
@@ -2063,6 +2097,8 @@ begin
   else
     raise Exception.Create('PspBeans.AddSecurity: opener è off, same-origin, same-origin-allow-popups oppure '
       + 'unsafe-none, non «' + Opener + '»');
+  Rule.GivenCsp := CspGiven(Csp, 'csp');
+  Rule.GivenCspReportOnly := CspGiven(CspReportOnly, 'csp-report-only');
   { in ordine di lunghezza dell'indirizzo: così chi eredita trova già fatto chi sta sopra, in
     qualunque ordine il file le scriva }
   Index := 0;
@@ -2085,6 +2121,12 @@ begin
     Other.Opener := Other.GivenOpener;
     if Other.Opener = PspSecurityUnset then
       Other.Opener := Parent.Opener;
+    Other.Csp := Other.GivenCsp;
+    if Other.Csp = PspSecurityUnset then
+      Other.Csp := Parent.Csp;
+    Other.CspReportOnly := Other.GivenCspReportOnly;
+    if Other.CspReportOnly = PspSecurityUnset then
+      Other.CspReportOnly := Parent.CspReportOnly;
   end;
 end;
 

@@ -51,7 +51,7 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (279 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (198 verifiche), scheletro (9), bottega (254): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (199 verifiche), scheletro (9), bottega (254): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -82,8 +82,8 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 141 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 198) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 142 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 199) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -418,7 +418,15 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
   eredita dalla regola del percorso più corto (`/admin` da `/`), e in mancanza dal predefinito; l'ordine nel
   file non conta; due regole sullo stesso percorso fermano l'avvio. Non le portano le risposte che il server
   dà prima di arrivare al sito (una richiesta che non si legge: 400, 413, 431).
-  `Content-Security-Policy` non c'è ancora (`NEXT_SESSION.md`).
+- **`Content-Security-Policy`**: la dichiara il sito, il motore non ne ha una sua (non sa che cosa carica
+  un sito): `<security csp="default-src 'self'; frame-ancestors 'none'"/>`. Il testo va nell'intestazione
+  com'è; all'avvio si controlla solo la forma (una riga, ASCII, ogni direttiva col suo nome), non il senso.
+  `csp-report-only="…"` manda `Content-Security-Policy-Report-Only`: il browser segnala nella sua console ciò
+  che bloccherebbe, senza bloccarlo; è il modo di provare una politica. Le due possono stare insieme. Per
+  indirizzo come le altre (`<security path="/admin" csp="…"/>`), ed ereditate allo stesso modo: una regola
+  per `/admin` che non scrive `csp` ha quella del sito; per non averla, `csp="off"`. Una pagina o un
+  controller che manda la sua vince. Non c'è il `nonce` per gli script scritti nelle pagine, né la raccolta
+  dei rapporti (`report-to` si può scrivere nella politica, ma il server non ha un indirizzo che li riceve).
 - **HSTS** (`Strict-Transport-Security`), solo se il sito la chiede: `<security hsts="31536000"/>` nella
   regola di tutto il sito (senza `path`: il browser la ricorda per il nome del sito), con
   `hsts-subdomains="true"` per i nomi sotto. Il server la manda solo alle richieste che il proxy dichiara

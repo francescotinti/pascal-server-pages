@@ -55,7 +55,7 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (279 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (198 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (199 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 141 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 198) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 142 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 199) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -422,8 +422,17 @@ cache, limit on attempts) are protected by `psplock.pas`, a system mutex: betwee
   of the longest path covering it applies; what it does not write it inherits from the rule of the shorter
   path (`/admin` from `/`), and failing that from the default; the order in the file does not matter; two
   rules on the same path stop the start. The responses the server gives before reaching the site (a request
-  that cannot be read: 400, 413, 431) do not carry them. `Content-Security-Policy` is not there yet
-  (`NEXT_SESSION.md`).
+  that cannot be read: 400, 413, 431) do not carry them.
+- **`Content-Security-Policy`**: the site declares it, the engine has none of its own (it does not know
+  what a site loads): `<security csp="default-src 'self'; frame-ancestors 'none'"/>`. The text goes into the
+  header as it is; at start only the form is checked (one line, ASCII, every directive with its name), not
+  the meaning. `csp-report-only="…"` sends `Content-Security-Policy-Report-Only`: the browser reports in
+  its console what it would block, without blocking it; it is the way to try a policy. The two can be there
+  together. By address like the others (`<security path="/admin" csp="…"/>`), and inherited the same way: a
+  rule for `/admin` that does not write `csp` has the site's; to have none, `csp="off"`. A page or a
+  controller that sends its own wins. There is no `nonce` for scripts written inside pages, nor a
+  collector for reports (`report-to` can be written in the policy, but the server has no address receiving
+  them).
 - **HSTS** (`Strict-Transport-Security`), only if the site asks for it: `<security hsts="31536000"/>` in the
   rule for the whole site (without `path`: the browser remembers it by the site's name), with
   `hsts-subdomains="true"` for the names below. The server sends it only to requests the proxy declares as

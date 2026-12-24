@@ -4,6 +4,8 @@
   <object name="ModuloDalFile" class="TPspForm"/>
   <!-- chi può chiamare /api da un browser di un altro sito -->
   <cors path="/api" origin="https://app.example.it" max-age="60"/>
-  <!-- le intestazioni di sicurezza sotto /api: in una cornice dello stesso sito sì, la provenienza mai; il resto come nel sito -->
-  <security path="/api" frame="sameorigin" referrer="off"/>
+  <!-- le intestazioni di sicurezza sotto /api: in una cornice dello stesso sito sì, la provenienza mai; il resto come nel sito; la politica dei
+       contenuti del sito lì è spenta, e ce n'è una solo di prova -->
+  <security csp="default-src 'self'; frame-ancestors 'none'"/>
+  <security path="/api" frame="sameorigin" referrer="off" csp="off" csp-report-only="default-src 'none'"/>
 </beans>
