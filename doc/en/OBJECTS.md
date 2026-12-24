@@ -1110,7 +1110,7 @@ holds only their hash.
 The subfolders of `src/main/pascal` do not have to be declared: `project.xml` names only the program
 (`bottega.pas`). It is compiled with `./build.sh` from the root of the repository (program:
 `examples/bottega/target/bottega`), started with `examples/bottega/avvia.sh PORTA --dev`, tested with
-`examples/bottega/prova.sh`. The views also use the classes declared in pages (`views/before.psp`).
+`./build.sh livetest -m bottega` (`src/test/pascal/bottega.livetests.pas`). The views also use the classes declared in pages (`views/before.psp`).
 
 Who calls whom: the controller asks a DAO to fill in a model, then chooses the view; the view reads
 the model. A DAO is an ordinary Pascal class (not a site object) created on the database session

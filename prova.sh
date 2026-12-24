@@ -528,7 +528,8 @@ BOTTEGA="${BOTTEGA:-$HERE/examples/bottega/target/bottega}"
 if [ -x "$BOTTEGA" ]; then
   SITO="$HERE/examples/bottega"
   PORTA_BOTTEGA="${PORTA_BOTTEGA:-8197}"
-  ok "la bottega: la sua prova, intera" '[ "$(BOTTEGA="$BOTTEGA" PORTA="$PORTA_BOTTEGA" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
+  # (in Pascal, col modulo testclient: tools/livetest.sh pretende il conto delle verifiche)
+  ok "la bottega: la sua prova, intera" '"$HERE/tools/livetest.sh" "$SITO/target/TestRunner" 254 > "$DATI/bottega.txt" 2>&1 || { tail -30 "$DATI/bottega.txt"; false; }'
   mkdir -p "$DATI/bottega-posta" "$DATI/bottega-caricati"
   # l'amministratore della prova: nome e parola valgono solo per questo server, su questa base
   export BOTTEGA_ADMIN=prova BOTTEGA_ADMIN_PASSWORD=parola-solo-per-la-prova

@@ -24,12 +24,18 @@ type
     procedure Option(const Text: string);
     { A variable of the program's environment, on top of the ones of this program. }
     procedure Environment(const Name, Value: string);
+    { The port to use instead of the free one chosen at creation: a program started again where the
+      one before it was listening. Before Start. }
+    procedure UsePort(Port: Int);
     { Starts the program; raises ETestSite when it cannot run. }
     procedure Start;
     { Waits until GET Path gets an answer, whatever its status. False when the program ended or
       TimeoutMs went by first. }
     function WaitReady(const Path: string; TimeoutMs: Int): Boolean;
     function Running: Boolean;
+    { For a program that ends by itself (a refused start, a command): waits for its end and gives
+      the exit status; -1 when TimeoutMs goes by first (the program is left running). }
+    function WaitExit(TimeoutMs: Int): Int;
     { SIGTERM, then waits for the end; the exit status (the one of the first stop, afterwards). }
     function Stop: Int;
     { What the program has written so far, output and errors together. }
@@ -46,6 +52,9 @@ procedure PutFile(const FileName, Content: string);
 { The names of the files of a folder (not of its subfolders), in byte order; none when it is not there. }
 function FilesIn(const Folder: string): TList<string>;
 procedure PauseMs(Milliseconds: Int);
+{ Runs a command to its end and gives what it wrote, output and then errors; Arguments[0] is the
+  program, looked for in the PATH. ExitCode is -1 when it could not start. }
+function CommandOutput(const Arguments: array of string; out ExitCode: Int): string;
 
 implementation
 
@@ -54,6 +63,32 @@ function c_usleep(Micros: UInt32): Int32; external name 'usleep';
 procedure PauseMs(Milliseconds: Int);
 begin
   c_usleep(UInt32(Milliseconds * 1000));
+end;
+
+function CommandOutput(const Arguments: array of string; out ExitCode: Int): string;
+var
+  Command: TSubprocess;
+  Index: Int;
+  Written, Errors: string;
+begin
+  Result := '';
+  ExitCode := -1;
+  if Length(Arguments) = 0 then
+    Exit;
+  try
+    { through env, which looks the program up in the PATH }
+    Command := TSubprocess.Create('/usr/bin/env');
+    for Index := 0 to High(Arguments) do
+      Command.Args.Add(Arguments[Index]);
+    Command.Start();
+    Command.CloseInput();
+    Command.ReadToEnd(Written, Errors);
+    ExitCode := Command.WaitForExit();
+    Result := Written + Errors;
+  except
+    on Problem: Exception do
+      Result := Problem.Message;
+  end;
 end;
 
 function FreePort: Int;
@@ -143,6 +178,28 @@ begin
   if PortOption <> '' then
     FProcess.Args.Add(PortOption + IntToStr(FPort));
   FProcess.Start();
+end;
+
+procedure TTestSite.UsePort(Port: Int);
+begin
+  FPort := Port;
+end;
+
+function TTestSite.WaitExit(TimeoutMs: Int): Int;
+var
+  Waited: Int;
+begin
+  Waited := 0;
+  while Self.Running() and (Waited < TimeoutMs) do
+  begin
+    PauseMs(20);
+    Waited := Waited + 20;
+  end;
+  if Self.Running() then
+    Exit(-1);
+  if FExitCode < 0 then
+    FExitCode := FProcess.WaitForExit();
+  Result := FExitCode;
 end;
 
 function TTestSite.Running: Boolean;

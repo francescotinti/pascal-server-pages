@@ -1106,7 +1106,7 @@ c'è solo la loro impronta.
 Le sottocartelle di `src/main/pascal` non vanno dichiarate: `project.xml` nomina solo il programma
 (`bottega.pas`). Si compila con `./build.sh` dalla radice del repository (programma:
 `examples/bottega/target/bottega`), si avvia con `examples/bottega/avvia.sh PORTA --dev`, si prova con
-`examples/bottega/prova.sh`. Le viste usano anche le classi dichiarate nelle pagine (`views/before.psp`).
+`./build.sh livetest -m bottega` (`src/test/pascal/bottega.livetests.pas`). Le viste usano anche le classi dichiarate nelle pagine (`views/before.psp`).
 
 Chi chiama chi: il controller chiede a un DAO di riempire un model, poi sceglie la vista; la vista legge
 il model. Un DAO è una classe Pascal qualunque (non un oggetto del sito) creata sulla sessione della base

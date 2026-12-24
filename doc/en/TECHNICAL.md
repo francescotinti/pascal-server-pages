@@ -55,12 +55,12 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (278 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests (prova.sh, then the bottega): 388 checks, two lines TUTTO OK ("all OK"); -m bottega for her alone
+    ./build.sh livetest            # the live tests: prova.sh (137 checks, TUTTO OK, "all OK"), then emporio, scheletro and bottega (ALL OK (N checks)); -m bottega for her alone
     ./build.sh snapshot            # the server against the responses recorded in tests/attese: TUTTO OK; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
-    examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (254 checks)
+    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (254 checks)
     examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (9 checks)
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
@@ -75,7 +75,7 @@ Commands, from the root:
 - The PasBuild plugins (`plugins/pasbuild-NAME`, shell scripts with nothing of this project inside; what
   they do here is in `pasbuild-plugins.properties`, next to `project.xml`): `generate` compiles the
   `pspbeans` generator and remakes the generated files of the three sites (`-m SITE` for one only);
-  `livetest` runs `prova.sh` and then the bottega's test (`-m bottega` for her alone); `snapshot` runs
+  `livetest` runs `prova.sh` and then the sites' tests in Pascal (`-m bottega` for her alone); `snapshot` runs
   `confronta.sh`, and with `-p record` records the expectations. The last two do not compile: they test
   what is in `target/`. A plugin does not receive `--compiler`: the compiler goes in `PASBUILD_COMPILER`
   (`build.sh` sets it). They need PasBuild 1.12.
@@ -112,11 +112,14 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 
 - The scheletro uses it (`examples/scheletro/src/test/pascal`, 9 checks) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  checks; `./build.sh livetest -m pspd`). Of the bottega the first part is in Pascal (from the catalogue to the order confirmation, 73 checks:
-  `examples/bottega/src/test/pascal/bottega.livetests.pas`); the rest and `prova.sh` are still scripts
+  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 254 checks:
+  shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for
+  `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`); the root `prova.sh` is still a script
   (plan in `NEXT_SESSION.md`). The bottega module already had a test program, which prints the site's
   rules for `confronta.sh`: now `testrunner.pas` runs the live tests with `LIVETEST=1` and prints the
-  rules (`regole.pas`, `PrintRules`) otherwise. A test that must look at or change the database does it with `pspdb`
+  rules (`regole.pas`, `PrintRules`) otherwise. A program that ends by itself (a refused start,
+  `--migrate-status`) is waited for with `WaitExit`; one that starts again on the same port takes it
+  with `UsePort`; the output of a command (`python3 tools/codice.py …`) comes from `CommandOutput`. A test that must look at or change the database does it with `pspdb`
   (`TPspDbSession`), not with the `sqlite3` program.
 - The test program is among the tests `./build.sh` compiles and runs, but it **really tests only with
   `LIVETEST=1`**: without it it says the tests were skipped and exits with 0. So whoever runs them goes
@@ -129,7 +132,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 - Limits: plain HTTP to 127.0.0.1 only, one connection per request; of a cookie only the name is looked
   at (not path, domain, expiry); no JavaScript and no HTML parsing.
 - Work folders under `~/.cache/psp/NAME` (`SetWorkRoot`), removed when the test ends; `LIVETEST_KEEP=1`
-  keeps them. Its own tests (16) use a fake HTTP server inside the test program.
+  keeps them. Its own tests (17) use a fake HTTP server inside the test program.
 
 ## The engine's units
 
@@ -1056,7 +1059,7 @@ address, and the refusals (wrong password, a relay that does not offer sign-in, 
 a server without a user); forty pages sending at once over TLS; a real SMTP server on this machine
 (aiosmtpd 1.4.6 with TLS from the start and with STARTTLS, a user, right and wrong password; the letter
 read back by the `email` module of Python); the bottega confirming an order through the fake relay with
-TLS and sign-in (`examples/bottega/prova.sh`). Not tested: a relay on the Internet; a machine without
+TLS and sign-in (`bottega.livetests.pas`, `MailThroughARelay`). Not tested: a relay on the Internet; a machine without
 `libssl.so.3`; whether over TLS the request waiting for the relay holds up a thread or only its fiber (not
 measured).
 

@@ -51,12 +51,12 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (278 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo (prova.sh, poi la bottega): 388 verifiche, due righe TUTTO OK; -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: prova.sh (137 verifiche, TUTTO OK), poi emporio, scheletro e bottega (ALL OK (N checks)); -m bottega solo lei
     ./build.sh snapshot            # il server contro le risposte registrate in tests/attese: TUTTO OK; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
-    examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (254 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (254 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (9 verifiche)
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
@@ -71,7 +71,7 @@ Comandi, dalla radice:
 - I plugin di PasBuild (`plugins/pasbuild-NOME`, script di shell senza nulla di questo progetto dentro; che
   cosa fanno qui è in `pasbuild-plugins.properties`, accanto a `project.xml`): `generate` compila il
   generatore `pspbeans` e rifà i file generati dei tre siti (`-m SITO` per uno solo); `livetest` esegue
-  `prova.sh` e poi la prova della bottega (`-m bottega` solo lei); `snapshot` esegue `confronta.sh`, e con
+  `prova.sh` e poi le prove in Pascal dei siti (`-m bottega` solo lei); `snapshot` esegue `confronta.sh`, e con
   `-p record` registra le attese. Gli ultimi due non compilano: provano ciò che è in `target/`. Un plugin
   non riceve `--compiler`: il compilatore va in `PASBUILD_COMPILER` (`build.sh` lo imposta). Vogliono
   PasBuild 1.12.
@@ -107,11 +107,14 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 
 - Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 9 verifiche) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  verifiche; `./build.sh livetest -m pspd`). Della bottega è in Pascal la prima parte (dal catalogo alla conferma dell'ordine, 73 verifiche:
-  `examples/bottega/src/test/pascal/bottega.livetests.pas`); il resto e `prova.sh` sono ancora script
-  (piano in `NEXT_SESSION.md`). Il modulo della bottega aveva già un programma di test, che stampa le
-  regole del sito per `confronta.sh`: ora `testrunner.pas` fa le prove dal vivo con `LIVETEST=1` e
-  stampa le regole (`regole.pas`, `PrintRules`) altrimenti. Una prova che deve guardare o cambiare la base lo fa con `pspdb`
+  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 254 verifiche:
+  negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`
+  per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`); `prova.sh` della radice è ancora uno
+  script (piano in `NEXT_SESSION.md`). Il modulo della bottega aveva già un programma di test, che stampa
+  le regole del sito per `confronta.sh`: ora `testrunner.pas` fa le prove dal vivo con `LIVETEST=1` e
+  stampa le regole (`regole.pas`, `PrintRules`) altrimenti. Un programma che esce da solo (un avvio
+  rifiutato, `--migrate-status`) si aspetta con `WaitExit`; uno che riparte sulla stessa porta la prende
+  con `UsePort`; l'uscita di un comando (`python3 tools/codice.py …`) la dà `CommandOutput`. Una prova che deve guardare o cambiare la base lo fa con `pspdb`
   (`TPspDbSession`), non col programma `sqlite3`.
 - Il programma delle prove è fra i test che `./build.sh` compila e lancia, ma **prova davvero solo con
   `LIVETEST=1`**: senza dice che le ha saltate ed esce con 0. Per questo chi le lancia passa da
@@ -124,7 +127,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 - Limiti: solo HTTP in chiaro verso 127.0.0.1, una connessione a richiesta; dei cookie si guarda solo
   il nome (non percorso, dominio, scadenza); nessun JavaScript e nessuna lettura dell'HTML.
 - Cartelle di lavoro sotto `~/.cache/psp/NOME` (`SetWorkRoot`), tolte a fine prova; `LIVETEST_KEEP=1` le
-  lascia. I suoi test (16) usano un server HTTP finto dentro il programma dei test.
+  lascia. I suoi test (17) usano un server HTTP finto dentro il programma dei test.
 
 ## Le unità del motore
 
@@ -1041,7 +1044,7 @@ relay col TLS chiamato in chiaro); l'ingresso con la parola da file, ambiente e 
 (parola sbagliata, relay che non offre l'ingresso, relay che lo vuole e server senza utente); quaranta
 pagine che spediscono insieme sotto TLS; un server SMTP vero in locale (aiosmtpd 1.4.6 con TLS dall'inizio
 e con STARTTLS, un utente, parola giusta e sbagliata; la lettera riletta dal modulo `email` di Python); la
-bottega che conferma un ordine attraverso il relay finto col TLS e l'ingresso (`examples/bottega/prova.sh`). Non provato: un relay su Internet; una macchina senza
+bottega che conferma un ordine attraverso il relay finto col TLS e l'ingresso (`bottega.livetests.pas`, `MailThroughARelay`). Non provato: un relay su Internet; una macchina senza
 `libssl.so.3`; se sotto TLS la richiesta che aspetta il relay tiene fermo un thread o solo la sua fibra
 (non misurato).
 

@@ -22,6 +22,8 @@ function AllBetween(const Text, Before, After: string): TList<string>;
 function TextFrom(const Text, Marker: string): string;
 { The items one after the other, each followed by Separator. }
 function Joined(Items: TList<string>; const Separator: string): string;
+{ The text an HTML attribute or element stands for: &amp; &lt; &gt; &quot; &#39; back to their characters. }
+function HtmlDecoded(const Text: string): string;
 
 implementation
 
@@ -92,6 +94,15 @@ begin
   Position := Pos(Marker, Text);
   if Position >= 0 then
     Result := Copy(Text, Position, Length(Text) - Position);
+end;
+
+function HtmlDecoded(const Text: string): string;
+begin
+  Result := ReplaceAll(Text, '&lt;', '<');
+  Result := ReplaceAll(Result, '&gt;', '>');
+  Result := ReplaceAll(Result, '&quot;', '"');
+  Result := ReplaceAll(Result, '&#39;', '''');
+  Result := ReplaceAll(Result, '&amp;', '&');
 end;
 
 function Joined(Items: TList<string>; const Separator: string): string;

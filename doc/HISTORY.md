@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Cliente di prova, tappa T3 (seconda parte): tutta la bottega, lo script tolto
+
+- **Le altre 181 verifiche in Pascal**: accesso e secondo fattore, ordini, prodotti e foto, categorie,
+  utenti e ruoli, registro, logger ed errori nella base, troppi tentativi, riavvii col ripristino
+  dell'amministratore, sitemap, recupero della parola, fornitore OpenID finto, stato delle migrazioni,
+  regole `<protect>` sui file, API REST coi token, relay della posta col TLS. 254 in tutto, titoli e
+  ordine confrontati con lo script riga per riga; `examples/bottega/prova.sh` è tolto.
+- **Al primo giro 253 su 254.** Quella che falliva, «foto col nome vecchio», ha mostrato un difetto
+  dello script: pretendeva i file `foto-9-…`, ma la riga finiva con `…; [ conto = 4 ]` e bash
+  giudicava solo quel conto. Provato facendo stampare allo script la cartella e la tabella nel
+  momento della verifica: i file sono `foto-1-…` anche lì (tabella vuota, SQLite ridà il numero 1).
+  L'attesa è stata corretta, non il sito. Resta da decidere se una foto nuova deve poter prendere il
+  numero di una tolta (`NEXT_SESSION.md`).
+- **Nel modulo `testclient`** (17 test): `TTestSite.UsePort` (un programma che riparte dov'era quello
+  di prima), `WaitExit` (un programma che esce da solo: avvio rifiutato, `--migrate-status`),
+  `CommandOutput` (l'uscita di un comando: `python3 tools/codice.py`), `HtmlDecoded`.
+- **Come sono fatte**: gli esiti si confrontano come li scriveva lo script («302 /admin/ordini»,
+  «401 »); la base si guarda e si cambia con `pspdb` (scadenza dei collegamenti, conto degli
+  utenti), non più con Python; le misure dei JPEG, il modulo del prodotto riletto e rispedito, l'XML
+  della sitemap e le lettere sono letti in Pascal. Restano in Python `codice.py`,
+  `fornitore_finto.py` e `relay_finto.py`, avviati dalle prove.
+- **Verifiche**: tre attese rotte apposta (le misure di una foto, un conto nella base, lo stato di
+  una risposta dell'API): tre FAIL con atteso e ottenuto, le altre 251 proseguite.
+- Non ci sono più `PARTI` e `BOTTEGA=` dello script, né le porte fisse.
+
 ## 2026-12-24 — Cliente di prova, tappa T3 (prima parte): la bottega fino all'ordine
 
 - **Dal catalogo alla conferma dell'ordine**: 73 verifiche in Pascal, gli stessi titoli nello stesso

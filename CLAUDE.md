@@ -51,9 +51,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore, `pspqr.pas` i codici QR, `pspoidc.pas` il cliente OpenID Connect («entra con un fornitore esterno»), `pspjwt.pas` i JWT in lettura · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine), `pspvalid.pas` (i controlli sui valori: validatori per nome, formati del sito, testi dei rifiuti; sopra `validator`), `psprules.pas` (le regole dei campi dichiarate una volta: nella classe, metodo `Rules`, o nel file del sito, `<rules>`),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
-- `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 16 test suoi; `testclient/README.md`): avvia il
+- `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 17 test suoi; `testclient/README.md`): avvia il
   programma compilato, gli parla in HTTP con cookie e moduli, dice atteso e ottenuto. La usano lo scheletro
-  (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la prima parte della bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per `confronta.sh`); il resto della bottega e `prova.sh` sono ancora script (`doc/NEXT_SESSION.md`).
+  (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per `confronta.sh`); `prova.sh` della radice è ancora uno script (`doc/NEXT_SESSION.md`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/livetest.sh` (lancia un programma di prove dal vivo e ne pretende il conto delle verifiche); `tools/relay_finto.py`, `leggi_lettera.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
   `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` ai
   commit di `toolchain.version`.
@@ -63,7 +63,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto; in bottega e
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
   cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
-  completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `prova.sh`:
+  completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `src/test/pascal/bottega.livetests.pas`:
   attese 254 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
@@ -117,8 +117,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (278 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: prova.sh (137 verifiche) e la bottega (254), due righe «TUTTO OK»
-    ./build.sh livetest -m bottega   # la bottega da sola (è examples/bottega/prova.sh)
+    ./build.sh livetest              # le prove dal vivo: prova.sh (137 verifiche, «TUTTO OK»), poi emporio (57), scheletro (9) e bottega (254): «ALL OK (N checks)»
+    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 254)
     ./build.sh snapshot              # le risposte di tests/attese (confronta.sh); -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
@@ -130,9 +130,9 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 
 ## Prima di ogni commit
 
-- `./build.sh && ./build.sh livetest && ./build.sh snapshot` (i due ultimi non compilano; sono `prova.sh` più la
-  prova della bottega, e `confronta.sh`: gli script si possono ancora lanciare da soli), con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se
-  tocchi i dati. Se cambia solo un sito: `./build.sh compile -m SITO` e la sua `prova.sh` (`./build.sh livetest -m bottega`).
+- `./build.sh && ./build.sh livetest && ./build.sh snapshot` (i due ultimi non compilano; sono `prova.sh` più le
+  prove dei siti, e `confronta.sh`: i due script si possono ancora lanciare da soli), con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se
+  tocchi i dati. Se cambia solo un sito: `./build.sh compile -m SITO` e le sue prove (`./build.sh livetest -m bottega`).
 - Se `confronta.sh` dice una differenza voluta: `./build.sh snapshot -p record` (o `REGISTRA=1 ./confronta.sh`), poi leggere `git diff tests/attese`
   riga per riga prima del commit. Una differenza non voluta è un difetto, non un'attesa da riscrivere.
 - I file generati (`examples/*/src/main/pascal/generated`) li rifà `build.sh`: se cambiano vanno nel commit (la
@@ -156,7 +156,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
   una perdita lo decide l'utente.
-- Una migrazione nuova nella bottega cambia il conto dei file in `examples/bottega/prova.sh` e le attese
+- Una migrazione nuova nella bottega cambia il conto dei file in `bottega.livetests.pas` (`MigrationStatus`) e le attese
   `tests/attese/bottega/base.txt` e `scambio.txt`; una voce nuova nel menu dell'area cambia le stesse attese
   per ogni ruolo. Si registrano coi tre server delle basi accesi.
 - Dopo `git push`: aspettare una quindicina di secondi, poi `gh run list --limit 1` e
@@ -232,7 +232,13 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   in `AssertEquals`, che stampa atteso e ottenuto.
 - Prove dal vivo in Pascal: il `TestRunner` di un sito parte davvero solo con `LIVETEST=1` (senza dice
   «skipped» ed esce con 0): si lancia con `tools/livetest.sh PROGRAMMA N`, mai da solo per dire che passa.
-  Una verifica nuova cambia N in `pasbuild-plugins.properties` e in `prova.sh`. Per rifare solo quel
+  Una verifica nuova cambia N in `pasbuild-plugins.properties` e in `prova.sh`.
+- Una verifica portata da uno script: `a && b; c` in bash giudica solo `c`. Portandola si controllano tutte
+  le parti, e un'attesa mai controllata può risultare sbagliata (`foto-9-…` nella bottega): si guarda che cosa
+  fa davvero il sito prima di decidere chi ha torto.
+- Le prove della bottega vogliono `python3` (`tools/codice.py`, `fornitore_finto.py`, `relay_finto.py`) e i
+  certificati di prova di `mailkit`; durano poco più di un minuto (sette secondi sono l'attesa della rilettura
+  del file dei registri). Per rifare solo quel
   programma dopo una modifica: il comando in `target/pasbuild-status/test-compile/compiler.log`, dalla
   cartella del modulo.
 - In uno script del REPL, `testo.replace(a, b)` con un `$'` dentro `b` (la fine di un'espressione regolare

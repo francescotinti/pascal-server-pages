@@ -33,14 +33,15 @@ than to `MockMvc`: nothing is simulated, the program under test is the one that 
   check; a failed expectation fails that check and the test, but the checks after it still run. Every
   check prints `ok   title` or `FAIL title` with what was expected and what came instead. The sites
   are stopped (SIGTERM) and the work folders removed when the method ends, however it ends.
-- `TTestSite` (`testclient.site`): the program, its options and environment, a free port, its output
+- `TTestSite` (`testclient.site`): the program, its options and environment, a free port (`UsePort` to
+  start again where another was), `WaitExit` for one that ends by itself, `CommandOutput` for a command; its output
   in a file (`Output`), `Stop` with the exit status.
 - `TTestBrowser` (`testclient.browser`): keeps cookies, `Get`, `Head`, `Post` (a form), `Press` (a
   form with no fields), `Upload` (multipart, one file), `Send` (any method and body), `WithHeader` (for
   the next request only), `Follow`, `GetFollowing`. Redirects are not followed unless asked. The path goes out as
   written (`/../file` is not tidied up).
 - `testclient.text`: what a shell script did with grep and sed: `HasMatch`, `FirstMatch`, `AllMatches`
-  (regular expressions, `^` and `$` per line), `AllBetween`, `TextFrom`, `Joined`.
+  (regular expressions, `^` and `$` per line), `AllBetween`, `TextFrom`, `Joined`, `HtmlDecoded`.
 - `TTestResponse` (`testclient.http`): `Status`, `Body`, every header line (`HeaderAt`, `HeaderCount`),
   `Location`, `Count`, `Between`, `FormToken`, and the expectations `ExpectStatus`, `ExpectText`,
   `ExpectNoText`, `ExpectCount`, `ExpectBody`, `ExpectHeader`, `ExpectNoHeader`, `ExpectRedirect`.
@@ -61,4 +62,4 @@ runs the live tests must therefore check that they ran: the last line is `ALL OK
   when it comes back empty, with `Max-Age=0` or with an expiry in 1970).
 - No JavaScript, no HTML parsing: the expectations look for text.
 
-Its own tests (`pasbuild test -m testclient`, 16) use a small HTTP server inside the test program.
+Its own tests (`pasbuild test -m testclient`, 17) use a small HTTP server inside the test program.

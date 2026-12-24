@@ -251,8 +251,26 @@ tappa, il suo commit, la CI verde, poi la successiva.
     test della bottega fa due cose (le regole per `confronta.sh`, e con `LIVETEST=1` le prove dal
     vivo); la richiesta `/../src/views/home.psp` ora arriva al server com'è scritta (`curl` toglieva
     i due punti prima di mandarla), oltre che nella forma di prima.
-  - T3, seconda parte: area riservata, secondo fattore, fornitore esterno, relay (181 verifiche);
-    poi lo script si toglie.
+  - T3, seconda parte **fatta** (2026-12-24): area riservata, secondo fattore, prodotti e foto,
+    utenti e ruoli, registro, logger, riavvii, recupero della parola, fornitore esterno, migrazioni,
+    regole sui file, API coi token, relay della posta: 254 verifiche in tutto, coi titoli e l'ordine
+    dello script; **`examples/bottega/prova.sh` è tolto**. Da sapere:
+    - **una verifica dello script non controllava ciò che diceva**: «foto col nome vecchio» pretendeva
+      i file `foto-9-…`, ma finiva con `…; [ conto = 4 ]` e bash giudicava solo il conto. I file si
+      chiamano `foto-1-…` (anche con lo script): la tabella delle foto a quel punto è vuota e SQLite
+      ridà il numero 1. L'attesa ora è `foto-1-…`. **Da decidere**: una foto nuova può prendere il
+      numero, e quindi l'indirizzo e il nome dei file, di una tolta (un browser o un proxy con la
+      vecchia in memoria mostrerebbe quella): se conta, `autoincrement` sulla tabella `foto` con
+      una migrazione nuova;
+    - altre verifiche dello script con la stessa forma (`a && b; c`) giudicavano solo l'ultima parte:
+      in Pascal si controllano tutte, e passano;
+    - le prove della bottega non hanno più `PARTI` (i gruppi a scelta: nessuno li usava) né
+      `BOTTEGA=` per provare un altro programma: provano `target/bottega`;
+    - le porte le sceglie il sistema (libere al momento), non più PORTA e le tre dopo;
+    - servono `python3` e, per il relay, i certificati di prova di `mailkit` (come prima);
+    - `prova.sh` della radice lancia le prove della bottega come una delle sue 137 verifiche, e
+      `./build.sh livetest` le rilancia dopo: la bottega gira due volte (un minuto in più), finché T4
+      non toglie lo script.
   - T4 `prova.sh` della radice (opzioni, registri, segnali,
     migrazioni, memoria). Restano in Python `relay_finto.py`, `fornitore_finto.py`, `ascolta.py`,
     `protocollo.py`, `silenzio.py`; `ab` per il carico. Fuori dal piano: le prove dentro il processo,

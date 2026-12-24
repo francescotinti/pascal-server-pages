@@ -27,6 +27,7 @@ type
     procedure AFormCarriesTheTokenAndAHeaderLastsOneRequest;
     procedure ASilentOrAbsentServerIsAProblemNotAnException;
     procedure AProgramIsStartedAndStopped;
+    procedure AProgramThatEndsByItselfAndACommand;
   end;
 
 implementation
@@ -417,6 +418,41 @@ begin
   AssertEquals('only files, and none of a folder that is not there', 1, FilesIn(Folder).Count + FilesIn(Folder + '/nowhere').Count);
   Site := TTestSite.Create(Folder + '/no-such-program', Folder + '/output.txt');
   AssertRaises('ETestSite', procedure begin Site.Start(); end);
+  DeleteTree(Folder);
+end;
+
+procedure TTestClientTests.AProgramThatEndsByItselfAndACommand;
+var
+  Site: TTestSite;
+  Folder, Written: string;
+  ExitCode: Int;
+begin
+  Folder := GetEnvironmentVariable('HOME') + '/.cache/psp/testclient-tests';
+  Site := TTestSite.Create('/bin/sh', Folder + '/refused.txt');
+  Site.UsePort(4321);
+  AssertEquals(4321, Site.Port);
+  Site.PortOption := 'port ';
+  Site.Option('-c');
+  Site.Option('echo "refused: $0"; exit 2');
+  Site.Start();
+  AssertEquals(2, Site.WaitExit(3000));
+  AssertEquals('refused: port 4321' + #10, Site.Output());
+  AssertEquals('stopping it afterwards says the same', 2, Site.Stop());
+  Site := TTestSite.Create('/bin/sh', Folder + '/slow.txt');
+  Site.PortOption := '';
+  Site.Option('-c');
+  Site.Option('exec sleep 30');
+  Site.Start();
+  AssertEquals('still running when the time is over', -1, Site.WaitExit(100));
+  AssertTrue(Site.Running());
+  Site.Stop();
+  Written := CommandOutput(['sh', '-c', 'echo written; echo wrong >&2; exit 3'], ExitCode);
+  AssertEquals(3, ExitCode);
+  AssertEquals('written' + #10 + 'wrong' + #10, Written);
+  CommandOutput(['no-such-command-anywhere'], ExitCode);
+  AssertTrue('a command that is not there does not end with 0', ExitCode <> 0);
+  AssertEquals('a < b & "c" ''d''', HtmlDecoded('a &lt; b &amp; &quot;c&quot; &#39;d&#39;'));
+  AssertEquals('&lt;', HtmlDecoded('&amp;lt;'));
   DeleteTree(Folder);
 end;
 
