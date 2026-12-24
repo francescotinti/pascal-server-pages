@@ -55,13 +55,13 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (279 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (199 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (199 checks), scheletro (10), bottega (255): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
-    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (254 checks)
-    examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (9 checks)
+    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (255 checks)
+    examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (10 checks)
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
   PasBuild 1.12.0, the commit of the `basedb` library. `toolchain.sh` prepares them under `~/.cache/psp`
@@ -122,9 +122,9 @@ like a browser (cookies, forms with the token, uploaded files) and says what it 
 came instead. The tests are `blaise.testing` tests in the site's `src/test/pascal`; inside a method,
 `Check('title')` opens a check, and one that fails does not stop the others.
 
-- The scheletro uses it (`examples/scheletro/src/test/pascal`, 9 checks) and so does the emporio, which
+- The scheletro uses it (`examples/scheletro/src/test/pascal`, 10 checks) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 254 checks:
+  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 255 checks:
   shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for
   `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`). The server has its own next to the
   emporio's (`server.livetests.pas`: ten tests, one per subject, that can also be run alone:
@@ -432,7 +432,12 @@ cache, limit on attempts) are protected by `psplock.pas`, a system mutex: betwee
   rule for `/admin` that does not write `csp` has the site's; to have none, `csp="off"`. A page or a
   controller that sends its own wins. There is no `nonce` for scripts written inside pages, nor a
   collector for reports (`report-to` can be written in the policy, but the server has no address receiving
-  them).
+  them). In the examples: the scheletro enforces it (`default-src 'self'; base-uri 'self'; form-action 'self';
+  frame-ancestors 'none'`: scripts, style and images only from the site, nothing written inside pages), the
+  bottega sends it as `csp-report-only`; `deploy/psp.ini` has the example for a pages-only site. Tested on
+  2026-12-24 in Firefox with that policy enforced: the drawing of `QrCode` (an SVG inside the page) shows,
+  the style of a site file applies, a style and a script written inside the page are blocked. With nginx in
+  front the headers are set by the server, not by `add_header`: otherwise they arrive twice.
 - **HSTS** (`Strict-Transport-Security`), only if the site asks for it: `<security hsts="31536000"/>` in the
   rule for the whole site (without `path`: the browser remembers it by the site's name), with
   `hsts-subdomains="true"` for the names below. The server sends it only to requests the proxy declares as

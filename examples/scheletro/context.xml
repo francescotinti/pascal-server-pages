@@ -37,6 +37,11 @@
     <field name="testo" label="Testo" max-length="5000" message="Al massimo 5000 caratteri."/>
   </rules>
 
+  <!-- Le intestazioni di sicurezza: cornice, provenienza e finestre le mette già il motore; qui la
+       politica dei contenuti (script, stile e immagini solo da questo sito, nulla scritto dentro le
+       pagine). Per provarne una senza bloccare nulla: csp-report-only al posto di csp. -->
+  <security csp="default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"/>
+
   <!-- Lo schema della base: i file SQL numerati della cartella migrazioni/, accanto a questo file.
        All'avvio il programma applica quelli che la base non ha ancora, in ordine. -->
   <migrations db="scheletro" path="migrazioni"/>

@@ -35,6 +35,10 @@ begin
   Self.Check('home: elenco vuoto');
   Page := Browser.Get('/').ExpectText('Ancora nessun appunto');
 
+  Self.Check('home: le intestazioni di sicurezza, con la politica dei contenuti del file del sito');
+  Page.ExpectHeader('Content-Security-Policy', 'default-src ''self''; base-uri ''self''; form-action ''self''; frame-ancestors ''none''')
+    .ExpectHeader('X-Frame-Options', 'DENY').ExpectHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
   Self.Check('modulo senza token: 403');
   Browser.Post('/', ['titolo=Intruso']).ExpectStatus(403);
 

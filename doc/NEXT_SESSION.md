@@ -36,8 +36,23 @@ del sito, bottega in `report-only` all'inizio); una tappa, il suo commit, la CI 
     il browser la ignora dicendolo nella console;
   - una pagina che manda la sua `Content-Security-Policy` sostituisce quella del sito, non la restringe.
   Non provato: una politica in un browser (arriva con la bottega, S4).
-- S4: bottega (in `report-only` finché l'utente non dice di passare alla politica vera) e scheletro,
-  `deploy/nginx.conf`, manuale; il codice QR sotto la politica.
+- S4 **fatta** (2026-12-24): lo scheletro applica la politica (`default-src 'self'; base-uri 'self';
+  form-action 'self'; frame-ancestors 'none'`), la bottega la manda come `csp-report-only`;
+  `deploy/psp.ini` e `deploy/nginx.conf`; `MANUALE.md`, «Stile e script: in un file, non nella pagina».
+  **Il piano delle intestazioni di sicurezza è finito.** Da sapere:
+  - **la bottega dell'utente sulla 8091 va riavviata** per avere le intestazioni (gira col programma di
+    prima); in `report-only` non blocca nulla: la console del browser (F12) dice ciò che bloccherebbe;
+  - **da decidere dall'utente**: quando la console è pulita, in `examples/bottega/context.xml` si cambia
+    `csp-report-only` in `csp` (e l'attesa della prova, `bottega.livetests.pas`);
+  - nei file tracciati della bottega non c'è stile né script scritto nelle pagine: il blocco `<style>` e
+    i sei `style="…"` contati nel piano sono in `www/contatto.psp`, che è dell'utente (non aperto: contato
+    per differenza). Sotto la politica vera quella pagina perderebbe quello stile;
+  - `form-action 'self'`: un modulo che invia a un altro sito sarebbe bloccato (la bottega non ne ha:
+    «Entra con…» è un collegamento);
+  - l'emporio e le pagine di `www/` non hanno un file del sito, quindi nessuna politica: hanno le tre
+    intestazioni predefinite.
+  Non provato: la bottega intera in un browser con la politica applicata (provata in Firefox una pagina
+  con `QrCode`, stile e script, sotto quella politica); Chrome e Safari; HSTS dietro un nginx vero.
 - Fuori dal piano: `nonce` per gli script nelle pagine, raccolta dei rapporti, `Permissions-Policy`.
 
 **Validazione e moduli**, piano approvato dall'utente il 2026-12-23: una libreria a sé, `validator`

@@ -6,7 +6,7 @@ in un solo programma. È un quaderno di appunti: un elenco, un modulo con valida
 
     ../../build.sh compile        # dalla radice del repository: strumenti, generatore, motore e siti
     ./avvia.sh 8080 --dev         # http://127.0.0.1:8080/  (--dev ricarica le viste modificate)
-    ../../build.sh livetest -m scheletro   # le prove dal vivo; ultima riga attesa: ALL OK (9 checks)
+    ../../build.sh livetest -m scheletro   # le prove dal vivo; ultima riga attesa: ALL OK (10 checks)
 
 Il programma è `target/scheletro`.
 

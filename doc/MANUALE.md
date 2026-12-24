@@ -987,6 +987,15 @@ elencato in questo manuale.
 La pagina arriva al browser quando è finita. `Response.Flush` (mandare subito l'inizio) non c'è: chiamarla è
 un errore della pagina.
 
+## Stile e script: in un file, non nella pagina
+
+Un sito può dichiarare una politica dei contenuti (`Content-Security-Policy`, nel file del sito:
+`TECNICO.md`, «Intestazioni di sicurezza»). Con la più comune, `default-src 'self'`, il browser accetta
+solo ciò che viene dal sito stesso: `<link rel="stylesheet" href="stile.css">`, `<script src="sito.js">`,
+le immagini del sito. Ignora invece ciò che è scritto dentro la pagina: un blocco `<style>`, un attributo
+`style="…"`, uno `<script>` col codice dentro, `onclick="…"`. Il Pascal dei blocchi `<% … %>` non c'entra:
+gira sul server, e il browser non lo vede. Il disegno di `QrCode` si vede anche con quella politica.
+
 ## Limiti
 
 Ogni pagina può eseguire al più venti milioni di istruzioni, con al più 200 chiamate una dentro l'altra, e

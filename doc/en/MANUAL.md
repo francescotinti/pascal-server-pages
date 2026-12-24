@@ -988,6 +988,15 @@ listed in this manual.
 The page reaches the browser when it is finished. `Response.Flush` (sending the beginning straight away) is not there: calling it is
 a page error.
 
+## Style and scripts: in a file, not in the page
+
+A site can declare a content policy (`Content-Security-Policy`, in the site file: `TECHNICAL.md`,
+"Security headers"). With the most common one, `default-src 'self'`, the browser accepts only what comes
+from the site itself: `<link rel="stylesheet" href="stile.css">`, `<script src="sito.js">`, the site's
+images. It ignores what is written inside the page: a `<style>` block, a `style="…"` attribute, a
+`<script>` with code inside, `onclick="…"`. The Pascal of the `<% … %>` blocks has nothing to do with it:
+it runs on the server, and the browser never sees it. The drawing of `QrCode` shows under that policy too.
+
 ## Limits
 
 Every page can execute at most twenty million statements, with at most 200 calls nested one inside the other, and

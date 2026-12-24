@@ -184,6 +184,9 @@ begin
   FHome.ExpectCount(' venduti</small>', 20);
   Self.Check('home: le offerte hanno il prezzo barrato');
   FHome.ExpectText('<s>34,00 €</s> <b class="offerta">28,90 €</b>');
+  Self.Check('home: le intestazioni di sicurezza, con la politica dei contenuti solo di prova');
+  FHome.ExpectHeader('Content-Security-Policy-Report-Only', 'default-src ''self''; base-uri ''self''; form-action ''self''; frame-ancestors ''none''')
+    .ExpectNoHeader('Content-Security-Policy').ExpectHeader('X-Frame-Options', 'DENY');
   Category := FVisitor.Get('categoria/cucina');
   Self.Check('categoria: 9 prodotti in prima pagina');
   Category.ExpectCount('class="scheda"', 9);

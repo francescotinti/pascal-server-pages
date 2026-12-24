@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Intestazioni di sicurezza, tappa S4: i siti e `deploy/`
+
+- **Scheletro**: la politica applicata (`default-src 'self'; base-uri 'self'; form-action 'self';
+  frame-ancestors 'none'`) nel suo `context.xml`; **bottega**: la stessa come `csp-report-only`, come
+  deciso con l'utente (passa a `csp` quando lo dice lui). Una verifica nuova per ognuno (10 e 255).
+- **Nulla da spostare nella bottega**: nei file tracciati non c'è stile né script scritto nelle pagine.
+  Il blocco `<style>` e i sei attributi contati nel piano venivano da `www/contatto.psp`, la pagina
+  di prova dell'utente (il conto era fatto sulla cartella, non sui file del repository).
+- **Provato in Firefox senza finestra**, `pspd` con quella politica applicata e una pagina fatta
+  apposta: il codice QR (SVG dentro la pagina) si disegna, lo stile di `stile.css` vale, lo stile
+  scritto nella pagina e lo script scritto nella pagina non hanno effetto.
+- **`deploy/`**: in `psp.ini` l'esempio di un file del sito con sole intestazioni (HSTS breve e
+  `report-only` per cominciare); in `nginx.conf` l'avviso di non ripeterle con `add_header`.
+- **Cercato il 2026-12-24** come i browser trattano `frame-ancestors` in una politica solo di prova:
+  le fonti non concordano (Firefox dalla 58 la segnala, per Safari c'è una segnalazione del 2024 che
+  la dice ignorata; pagine di MDN non lette direttamente): nei documenti non se ne dice nulla, e
+  contro le cornici resta `X-Frame-Options`, che il motore manda comunque.
+
 ## 2026-12-24 — Intestazioni di sicurezza, tappa S3: la politica dei contenuti
 
 - **`<security csp="…" csp-report-only="…">`**: `Content-Security-Policy` e

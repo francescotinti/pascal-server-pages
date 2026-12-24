@@ -51,13 +51,13 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (279 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (199 verifiche), scheletro (9), bottega (254): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (199 verifiche), scheletro (10), bottega (255): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
-    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (254 verifiche)
-    examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (9 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (255 verifiche)
+    examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (10 verifiche)
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
   PasBuild 1.12.0, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
@@ -117,9 +117,9 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 è arrivato. Le prove sono test di `blaise.testing` in `src/test/pascal` del sito; dentro un metodo,
 `Check('titolo')` apre una verifica, e una che fallisce non ferma le altre.
 
-- Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 9 verifiche) e l'emporio, che non è un
+- Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 10 verifiche) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 254 verifiche:
+  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 255 verifiche:
   negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`
   per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`). Il server ha le sue accanto a quelle
   dell'emporio (`server.livetests.pas`: dieci prove, una per argomento, che si lanciano anche da sole:
@@ -427,6 +427,12 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
   per `/admin` che non scrive `csp` ha quella del sito; per non averla, `csp="off"`. Una pagina o un
   controller che manda la sua vince. Non c'è il `nonce` per gli script scritti nelle pagine, né la raccolta
   dei rapporti (`report-to` si può scrivere nella politica, ma il server non ha un indirizzo che li riceve).
+  Negli esempi: lo scheletro la applica (`default-src 'self'; base-uri 'self'; form-action 'self';
+  frame-ancestors 'none'`: script, stile e immagini solo dal sito, nulla scritto dentro le pagine), la bottega
+  la manda come `csp-report-only`; `deploy/psp.ini` ha l'esempio per un sito di sole pagine. Provato il
+  2026-12-24 in Firefox con quella politica applicata: il disegno di `QrCode` (un SVG dentro la pagina) si
+  vede, lo stile di un file del sito vale, uno stile e uno script scritti nella pagina sono bloccati.
+  Con nginx davanti le intestazioni le mette il server, non `add_header`: altrimenti arrivano doppie.
 - **HSTS** (`Strict-Transport-Security`), solo se il sito la chiede: `<security hsts="31536000"/>` nella
   regola di tutto il sito (senza `path`: il browser la ricorda per il nome del sito), con
   `hsts-subdomains="true"` per i nomi sotto. Il server la manda solo alle richieste che il proxy dichiara

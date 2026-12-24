@@ -65,6 +65,12 @@
   <interceptor class="TTestataInterceptor"/>
   <!-- errori dei controller e indirizzi che non ci sono, per tutto il sito, in una classe sola -->
   <error-handler class="TGestoreErrori"/>
+
+  <!-- Le intestazioni di sicurezza. Cornice, provenienza e finestre le mette già il motore; qui la
+       politica dei contenuti: script, stile e immagini solo da questo sito, nulla scritto dentro le
+       pagine. Per ora è «report-only»: il browser dice nella sua console ciò che bloccherebbe, senza
+       bloccarlo. Quando la console resta pulita, si cambia csp-report-only in csp. -->
+  <security csp-report-only="default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"/>
   <!-- solo sotto /admin: chi non è entrato va alla pagina d'accesso; il ruolo lo guarda poi
        TAdminController, da cui derivano i controller di quell'area -->
   <interceptor path="/admin" class="TAdminGuard"/>
