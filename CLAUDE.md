@@ -141,8 +141,14 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Se cambia `basedb`: si lavora con `BASEDB_SRC`, poi push della libreria, `BASEDB_COMMIT` nuovo in
   `toolchain.version`, e le tre prove rifatte **senza** `BASEDB_SRC` prima del commit che la usa. Lo stesso per
   `migrationsdb` (`MIGRATIONSDB_SRC`, `MIGRATIONSDB_COMMIT`), per `authdb` (`AUTHDB_SRC`, `AUTHDB_COMMIT`) e per
-  `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`) e per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`).
+  `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
+  `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
+- Una verifica nuova in `prova.sh` o nella prova della bottega cambia il conto (137, 254) in `CLAUDE.md`
+  (due posti), `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
+- Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
+  `deploy/psp.ini`, `doc/TECNICO.md`. Un metodo nuovo di `Server`: nome in `ServerMembers`
+  (`pspengine.pas`) e nell'elenco per Active Mind in fondo a `doc/NEXT_SESSION.md`.
 - Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
   una perdita lo decide l'utente.
@@ -168,6 +174,9 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   davanti va sempre un proxy con i suoi tempi massimi (nginx).
 - I nomi scelti da noi in esempi, file di configurazione e script di prova (appender, logger, tabelle, colonne,
   classi nuove) sono in inglese: `appender.queue`, non `appender.coda`. La prosa dei documenti resta in italiano.
+- Ciò che i documenti dicono di un servizio esterno (che cosa accetta Gmail, Microsoft 365, un fornitore)
+  si verifica con una ricerca prima di scriverlo, con la data; se la pagina di chi lo offre non è stata
+  letta, lo si dice.
 - `segnalazione/` (inviata: issue 280 di `graemeg/blaise`): niente altro, nemmeno un commento, senza l'OK
   esplicito dell'utente; ogni misura citata lì va rifatta prima dell'invio.
 
@@ -179,6 +188,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`, `logkit`, `validator`, `mailkit`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
   cui si dipende; nel `project.xml` non ci sono variabili; non c'è un passo che generi sorgenti (lo fa
   il plugin `generate`, che `build.sh` chiama prima di compilare); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
+- Una libreria nuova: `toolchain.version`, `toolchain.sh`, la dipendenza nei sei `project.xml`, il suo
+  paragrafo qui, `doc/FONTI.md`; i conti «sei librerie» in questo file.
 - Plugin di PasBuild (`plugins/pasbuild-NOME`, in inglese e senza nulla di questo progetto dentro: che cosa
   fanno qui lo dice `pasbuild-plugins.properties`): ricevono il modulo di `-m` ma non altri argomenti (un'opzione
   sconosciuta è un errore), e nemmeno `--compiler`: il compilatore va in `PASBUILD_COMPILER`, altrimenti il
@@ -259,6 +270,14 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - `confronta.sh` con MySQL 8: `errore-lenta.psp` ogni tanto fallisce («interrotta: 0» contro «1»): MySQL non
   interrompe la `sleep` (misurato il 2026-12-13: 1 volta su 25). Nella CI: `gh run rerun <id> --failed` e lo si
   riferisce.
+- Posta: `tools/relay_finto.py` ha `--tls=CERT,CHIAVE`, `--starttls=CERT,CHIAVE`, `--tls12`,
+  `--auth=UTENTE:PAROLA`, `--auth-clear` (certificati di prova in `mailkit/src/test/tls`); una lettera si
+  rilegge con `python3 tools/leggi_lettera.py FILE.eml`. La prova della bottega occupa quattro porte (da
+  PORTA a PORTA+3).
+- aiosmtpd col TLS dall'inizio (`ssl_context`) non offre AUTH se `auth_require_tls` è vero: va messo a
+  `False`.
+- Un'attesa composta da uno script (`tls.txt`, `auth.txt`): togliere gli spazi in fondo alle righe
+  (`sed 's/ *$//'`) prima di registrare.
 - Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
 
 ### Misure di velocità e di memoria
