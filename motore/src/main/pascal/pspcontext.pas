@@ -379,6 +379,17 @@ begin
         NoChildren(Element);
         LoadCors(Registry, Element);
       end;
+    'security':
+      begin
+        { le intestazioni di sicurezza degli indirizzi a path e sotto (tutto il sito, se non si scrive) }
+        CheckAttributes(Element, ' path frame referrer opener ');
+        NoChildren(Element);
+        Folder := '/';
+        if Element.HasAttribute('path') then
+          Folder := Element.GetAttribute('path');
+        Registry.AddSecurity(Folder, Element.GetAttribute('frame'), Element.GetAttribute('referrer'),
+          Element.GetAttribute('opener'));
+      end;
     'protect':
       begin
         { gli indirizzi dei controller a path e sotto vogliono qualcuno che è entrato (pspauth) }
@@ -413,7 +424,7 @@ begin
       end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, '
-      + 'error-handler, cors, protect, migrations, formats, message, rules)');
+      + 'error-handler, cors, security, protect, migrations, formats, message, rules)');
   end;
 end;
 

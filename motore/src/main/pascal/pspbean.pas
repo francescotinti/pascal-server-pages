@@ -464,6 +464,15 @@ type
     function Allows(const Origin: string): Boolean;
   end;
 
+  { Le intestazioni di sicurezza per gli indirizzi a Path e sotto (<security> nel file del sito): il
+    valore di ognuna com'è nella risposta; vuoto, quell'intestazione non si manda. }
+  TPspSecurityRule = class
+  public
+    Path, Frame, Referrer, Opener: string;
+    { ciò che la regola scrive di suo, prima di ereditare }
+    GivenFrame, GivenReferrer, GivenOpener: string;
+  end;
+
   { Una regola <protect> del file del sito: gli indirizzi dei controller a Path e sotto vogliono
     qualcuno che è entrato (TPspAuth), e se Roles non è vuota uno di quei ruoli. }
   TPspProtectRule = class
@@ -577,6 +586,8 @@ type
     FControllers: TList<TPspControllerEntry>;
     FInterceptors: TList<TPspInterceptorEntry>;
     FCors: TList<TPspCorsRule>;
+    FSecurity: TList<TPspSecurityRule>;
+    FDefaultSecurity: TPspSecurityRule;
     FProtections: TList<TPspProtectRule>;
     { il numero, fra i DAO e i servizi, dell'oggetto che dice chi è entrato; -1 se non c'è }
     FAuthNumber: Int;
@@ -630,6 +641,16 @@ type
       cui il browser ricorda il permesso. FindCors: la prima regola che copre quell'indirizzo. }
     procedure AddCors(const Path, Origins, Methods, Headers: string; MaxAge: Int);
     function FindCors(const Path: string): TPspCorsRule;
+    { Le intestazioni di sicurezza per gli indirizzi a Path e sotto. Frame: deny (se non si scrive),
+      sameorigin, allow (nessuna intestazione); Referrer: una politica di Referrer-Policy
+      (strict-origin-when-cross-origin se non si scrive) oppure off; Opener: same-origin (se non si
+      scrive), same-origin-allow-popups, unsafe-none oppure off. Ciò che una regola non dice lo
+      eredita dalla regola dell'indirizzo più corto che la copre (/admin da /), e in mancanza dal
+      predefinito: l'ordine in cui si scrivono non conta.
+      FindSecurity: la regola dell'indirizzo più lungo che copre Path, già completa; se nessuna,
+      quella predefinita (mai nil). }
+    procedure AddSecurity(const Path, Frame, Referrer, Opener: string);
+    function FindSecurity(const Path: string): TPspSecurityRule;
     { Gli indirizzi dei controller a Path e sotto vogliono qualcuno che è entrato (<protect> nel
       file del sito). Roles: i ruoli fra cui averne uno, separati da virgole o spazi ('' = basta
       essere entrati). Login: dove mandare un browser che non è entrato ('' = 401); quell'indirizzo
@@ -1595,6 +1616,12 @@ constructor TPspBeanRegistry.Create;
 begin
   FClasses := TList<TPspBeanClass>.Create();
   FCors := TList<TPspCorsRule>.Create();
+  FSecurity := TList<TPspSecurityRule>.Create();
+  FDefaultSecurity := TPspSecurityRule.Create();
+  FDefaultSecurity.Path := '/';
+  FDefaultSecurity.Frame := 'DENY';
+  FDefaultSecurity.Referrer := 'strict-origin-when-cross-origin';
+  FDefaultSecurity.Opener := 'same-origin';
   FProtections := TList<TPspProtectRule>.Create();
   FAuthNumber := -1;
   FMigrationDbs := TList<String>.Create();
@@ -1973,6 +2000,96 @@ end;
 function TPspBeanRegistry.MigrationFolder(Index: Int): string;
 begin
   Result := FMigrationFolders[Index];
+end;
+
+{ Il valore di un attributo di <security> com'è nella risposta: Unset se non è scritto (si eredita). }
+const
+  PspSecurityUnset = #1;
+
+function Covers(const Shorter, Longer: string): Boolean;
+begin
+  Result := (Shorter = '/') or (Longer = Shorter) or (Copy(Longer, 0, Length(Shorter) + 1) = Shorter + '/');
+end;
+
+procedure TPspBeanRegistry.AddSecurity(const Path, Frame, Referrer, Opener: string);
+const
+  ReferrerPolicies = ' no-referrer no-referrer-when-downgrade origin origin-when-cross-origin same-origin strict-origin '
+    + 'strict-origin-when-cross-origin unsafe-url ';
+  OpenerPolicies = ' same-origin same-origin-allow-popups unsafe-none ';
+var
+  Rule, Other, Parent: TPspSecurityRule;
+  Index, Inner: Int;
+begin
+  CheckOpen('PspBeans.AddSecurity');
+  if (Path = '') or (Path[0] <> 47) then
+    raise Exception.Create('PspBeans.AddSecurity: l''indirizzo comincia con «/»: ' + Path);
+  Rule := TPspSecurityRule.Create();
+  Rule.Path := Path;
+  if (Length(Path) > 1) and EndsStr('/', Path) then
+    Rule.Path := Copy(Path, 0, Length(Path) - 1);
+  for Index := 0 to FSecurity.Count - 1 do
+    if FSecurity[Index].Path = Rule.Path then
+      raise Exception.Create('PspBeans.AddSecurity: l''indirizzo ' + Rule.Path + ' ha già la sua regola');
+  case Frame of
+    '': Rule.GivenFrame := PspSecurityUnset;
+    'deny': Rule.GivenFrame := 'DENY';
+    'sameorigin': Rule.GivenFrame := 'SAMEORIGIN';
+    'allow': Rule.GivenFrame := '';
+  else
+    raise Exception.Create('PspBeans.AddSecurity: frame è deny, sameorigin oppure allow, non «' + Frame + '»');
+  end;
+  if Referrer = '' then
+    Rule.GivenReferrer := PspSecurityUnset
+  else if Referrer = 'off' then
+    Rule.GivenReferrer := ''
+  else if (Pos(' ', Referrer) < 0) and (Pos(' ' + Referrer + ' ', ReferrerPolicies) >= 0) then
+    Rule.GivenReferrer := Referrer
+  else
+    raise Exception.Create('PspBeans.AddSecurity: referrer è off oppure una politica di Referrer-Policy '
+      + '(no-referrer, same-origin, strict-origin-when-cross-origin…), non «' + Referrer + '»');
+  if Opener = '' then
+    Rule.GivenOpener := PspSecurityUnset
+  else if Opener = 'off' then
+    Rule.GivenOpener := ''
+  else if (Pos(' ', Opener) < 0) and (Pos(' ' + Opener + ' ', OpenerPolicies) >= 0) then
+    Rule.GivenOpener := Opener
+  else
+    raise Exception.Create('PspBeans.AddSecurity: opener è off, same-origin, same-origin-allow-popups oppure '
+      + 'unsafe-none, non «' + Opener + '»');
+  { in ordine di lunghezza dell'indirizzo: così chi eredita trova già fatto chi sta sopra, in
+    qualunque ordine il file le scriva }
+  Index := 0;
+  while (Index < FSecurity.Count) and (Length(FSecurity[Index].Path) <= Length(Rule.Path)) do
+    Index := Index + 1;
+  FSecurity.Insert(Index, Rule);
+  for Index := 0 to FSecurity.Count - 1 do
+  begin
+    Other := FSecurity[Index];
+    Parent := FDefaultSecurity;
+    for Inner := 0 to Index - 1 do
+      if Covers(FSecurity[Inner].Path, Other.Path) then
+        Parent := FSecurity[Inner];
+    Other.Frame := Other.GivenFrame;
+    if Other.Frame = PspSecurityUnset then
+      Other.Frame := Parent.Frame;
+    Other.Referrer := Other.GivenReferrer;
+    if Other.Referrer = PspSecurityUnset then
+      Other.Referrer := Parent.Referrer;
+    Other.Opener := Other.GivenOpener;
+    if Other.Opener = PspSecurityUnset then
+      Other.Opener := Parent.Opener;
+  end;
+end;
+
+function TPspBeanRegistry.FindSecurity(const Path: string): TPspSecurityRule;
+var
+  Index: Int;
+begin
+  { le regole sono in ordine di lunghezza: l'ultima che copre l'indirizzo è la più precisa }
+  Result := FDefaultSecurity;
+  for Index := 0 to FSecurity.Count - 1 do
+    if Covers(FSecurity[Index].Path, Path) then
+      Result := FSecurity[Index];
 end;
 
 function TPspBeanRegistry.FindCors(const Path: string): TPspCorsRule;

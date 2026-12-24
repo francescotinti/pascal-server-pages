@@ -49,9 +49,9 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (278 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (279 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (194 verifiche), scheletro (9), bottega (254): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (196 verifiche), scheletro (9), bottega (254): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -82,8 +82,8 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 137 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 194) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 139 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 196) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -406,6 +406,19 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
   `ReadFull` della libreria (vedi sotto, la memoria sopra i 2 KB).
 - HTTP/1.0 e 1.1; connessioni persistenti (in 1.0 solo se chieste); `HEAD` senza corpo; risposta in un
   solo invio. Ogni risposta porta `X-Content-Type-Options: nosniff`.
+- **Intestazioni di sicurezza**: ogni risposta che passa dal sito (pagine, file, errori, rimandi) porta anche
+  `X-Frame-Options: DENY` (la pagina non si mostra nella cornice di un altro sito),
+  `Referrer-Policy: strict-origin-when-cross-origin` e `Cross-Origin-Opener-Policy: same-origin`. Una pagina
+  o un controller che imposta una di queste (`Response.AddHeader`, `Header`) vince: il server non ne aggiunge
+  una seconda. Il sito le cambia nel file del sito (`--context`), per tutto o per indirizzo:
+  `<security frame="sameorigin"/>`, `<security path="/api" frame="allow" referrer="off" opener="off"/>`.
+  `frame`: `deny`, `sameorigin`, `allow` (nessuna intestazione); `referrer`: una politica di
+  `Referrer-Policy` oppure `off`; `opener`: `same-origin`, `same-origin-allow-popups`, `unsafe-none`
+  oppure `off`. Per un indirizzo vale la regola del percorso più lungo che lo copre; ciò che non scrive lo
+  eredita dalla regola del percorso più corto (`/admin` da `/`), e in mancanza dal predefinito; l'ordine nel
+  file non conta; due regole sullo stesso percorso fermano l'avvio. Non le portano le risposte che il server
+  dà prima di arrivare al sito (una richiesta che non si legge: 400, 413, 431). HSTS e
+  `Content-Security-Policy` non ci sono ancora (`NEXT_SESSION.md`).
 - Corpo con `Content-Length`, fino a `--max-request`: oltre, 413.
 - Dopo un rifiuto chiude solo la scrittura e butta ciò che il cliente sta ancora mandando, per 2 secondi al
   più e fino al doppio di `--max-request`, poi chiude: così il rifiuto si legge (chiudendo subito il sistema

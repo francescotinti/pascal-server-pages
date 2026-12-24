@@ -2,6 +2,29 @@
 
 Aggiornato il 2026-12-24.
 
+**Intestazioni di sicurezza**, piano approvato dall'utente il 2026-12-24 (accese per tutti, solo dal file
+del sito, bottega in `report-only` all'inizio); una tappa, il suo commit, la CI verde, poi la successiva.
+
+- S1 **fatta** (2026-12-24): `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Cross-Origin-Opener-Policy: same-origin` su ogni risposta; `<security [path frame referrer opener]>` nel
+  file del sito (`doc/TECNICO.md`, «Intestazioni di sicurezza»). Da sapere:
+  - **ogni sito le riceve al primo avvio col programma nuovo**: uno mostrato nella cornice di un altro sito
+    smette di vedersi finché non scrive `frame="sameorigin"` o `frame="allow"`;
+  - una pagina o un controller che imposta la stessa intestazione vince (il recupero della parola della
+    bottega resta `no-referrer`);
+  - una regola per un indirizzo **eredita** ciò che non scrive da quella del percorso più corto (nota del
+    side agent accolta: senza, con la CSP una regola per `/admin` sarebbe rimasta senza politica);
+  - non le portano le risposte date prima di arrivare al sito (400, 413, 431 di una richiesta che non si
+    legge);
+  - solo dal file del sito: `pspd` senza `--context` ha le predefinite e non le può cambiare.
+  Non provato: le intestazioni in un browser (provate sulle risposte); il costo sotto carico (tre
+  intestazioni e una ricerca fra le regole a risposta: non misurato).
+- S2: HSTS a richiesta (`<security hsts="…">`), solo in HTTPS dietro un proxy fidato.
+- S3: `Content-Security-Policy` dichiarata dal sito (`csp`, `csp-report-only`), per indirizzo.
+- S4: bottega (in `report-only` finché l'utente non dice di passare alla politica vera) e scheletro,
+  `deploy/nginx.conf`, manuale; il codice QR sotto la politica.
+- Fuori dal piano: `nonce` per gli script nelle pagine, raccolta dei rapporti, `Permissions-Policy`.
+
 **Validazione e moduli**, piano approvato dall'utente il 2026-12-23: una libreria a sé, `validator`
 (https://github.com/francescotinti/validator, pubblica, in inglese, MIT, senza dipendenze), sul modello delle
 `routines` di Apache Commons Validator, **a classi** (`TCheckDigit`, poi `TValidator`: lo ha chiesto l'utente;

@@ -60,6 +60,7 @@ type
     procedure ApiAnswersAndProblems;
     procedure NestedJsonInAndOut;
     procedure ApiAddressesAndCors;
+    procedure SecurityHeadersByAddress;
     procedure TheSiteFileIsChecked;
     procedure MigrationsInTheSiteFile;
     procedure FlashAndSession;
@@ -165,6 +166,37 @@ begin
   AssertEquals('sito.xml: <cors path="/api" origin="*" max-age="presto">: max-age è un numero di secondi, non «presto»', ContextProblem('<cors path="/api" origin="*" max-age="presto"/>'));
   AssertEquals('', ContextProblem('<cors path="/" origin="*" methods="GET" headers="X-Chiave" max-age="0"/>'
     + '<action method="GET" path="/azioni" class="TCtlAzioni" action="Elenco" api="true"/>'));
+end;
+
+{ <security>: le intestazioni di sicurezza per indirizzo. Senza regole valgono le predefinite; fra più
+  regole vince quella dell'indirizzo più lungo; ciò che una regola non dice lo eredita da quella
+  dell'indirizzo più corto che la copre, in qualunque ordine siano scritte. }
+procedure TControllerTests.SecurityHeadersByAddress;
+var
+  Registry: TPspBeanRegistry;
+  Rule: TPspSecurityRule;
+begin
+  Registry := TPspBeanRegistry.Create();
+  Rule := Registry.FindSecurity('/qualsiasi/cosa');
+  AssertEquals('DENY|strict-origin-when-cross-origin|same-origin', Rule.Frame + '|' + Rule.Referrer + '|' + Rule.Opener);
+  Registry.AddSecurity('/admin/', 'sameorigin', 'no-referrer', '');
+  Registry.AddSecurity('/', 'allow', 'off', 'off');
+  Registry.AddSecurity('/admin/stampe', '', '', 'same-origin-allow-popups');
+  Rule := Registry.FindSecurity('/catalogo');
+  AssertEquals('||', Rule.Frame + '|' + Rule.Referrer + '|' + Rule.Opener);
+  Rule := Registry.FindSecurity('/admin/utenti');
+  AssertEquals('SAMEORIGIN|no-referrer|', Rule.Frame + '|' + Rule.Referrer + '|' + Rule.Opener);
+  AssertTrue(Registry.FindSecurity('/admin') = Rule);
+  AssertEquals('||', Registry.FindSecurity('/administrator').Frame + '|' + Registry.FindSecurity('/administrator').Referrer + '|');
+  Rule := Registry.FindSecurity('/admin/stampe/7');
+  AssertEquals('SAMEORIGIN|no-referrer|same-origin-allow-popups', Rule.Frame + '|' + Rule.Referrer + '|' + Rule.Opener);
+  { ciò che il file rifiuta }
+  AssertEquals('sito.xml: <security frame="forse">: PspBeans.AddSecurity: frame è deny, sameorigin oppure allow, non «forse»', ContextProblem('<security frame="forse"/>'));
+  AssertEquals('sito.xml: <security referrer="mai">: PspBeans.AddSecurity: referrer è off oppure una politica di Referrer-Policy (no-referrer, same-origin, strict-origin-when-cross-origin…), non «mai»', ContextProblem('<security referrer="mai"/>'));
+  AssertEquals('sito.xml: <security opener="origin unsafe-url">: PspBeans.AddSecurity: opener è off, same-origin, same-origin-allow-popups oppure unsafe-none, non «origin unsafe-url»', ContextProblem('<security opener="origin unsafe-url"/>'));
+  AssertEquals('sito.xml: <security path="admin">: PspBeans.AddSecurity: l''indirizzo comincia con «/»: admin', ContextProblem('<security path="admin"/>'));
+  AssertEquals('sito.xml: <security path="/admin/">: PspBeans.AddSecurity: l''indirizzo /admin ha già la sua regola', ContextProblem('<security path="/admin"/><security path="/admin/"/>'));
+  AssertEquals('', ContextProblem('<security/><security path="/api" frame="allow" referrer="off" opener="unsafe-none"/>'));
 end;
 
 { Un ordine col suo indirizzo e le sue righe: il corpo JSON riempie gli oggetti annidati e le
@@ -1621,7 +1653,7 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors, protect, migrations, formats, message, rules)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors, security, protect, migrations, formats, message, rules)',
     ContextProblem('<fagiolo/>'));
   AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
     ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));

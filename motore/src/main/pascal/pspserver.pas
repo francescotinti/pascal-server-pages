@@ -315,10 +315,27 @@ begin
   end;
 end;
 
+{ Un'intestazione che il server mette da sé: non se la risposta la porta già (l'ha scelta una
+  pagina o un controller), né se il valore è vuoto (il sito l'ha spenta). }
+procedure AddUnlessGiven(Response: TPspHttpResponse; const Name, Value: string);
+var
+  Index: Int;
+  Lower: string;
+begin
+  if Value = '' then
+    Exit;
+  Lower := LowerCase(Name);
+  for Index := 0 to Response.Headers.Names.Count - 1 do
+    if LowerCase(Response.Headers.Names[Index]) = Lower then
+      Exit;
+  Response.AddHeader(Name, Value);
+end;
+
 procedure TPspHandler.Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
 var
   Started: Int64;
   Problem: string;
+  Security: TPspSecurityRule;
 begin
   Started := InstantNow().ToUnixMillis();
   Problem := '';
@@ -326,6 +343,12 @@ begin
     uno nuovo; torna nella risposta e sta in ogni riga dei registri che la riguarda }
   Request.RequestId := PspRequestId(Request.Header('x-request-id'));
   Serve(Request, Response, Problem);
+  { le intestazioni di sicurezza (<security> nel file del sito, o le predefinite): su ogni risposta,
+    anche un file, un errore o un rimando }
+  Security := PspBeans().FindSecurity(Request.Path);
+  AddUnlessGiven(Response, 'X-Frame-Options', Security.Frame);
+  AddUnlessGiven(Response, 'Referrer-Policy', Security.Referrer);
+  AddUnlessGiven(Response, 'Cross-Origin-Opener-Policy', Security.Opener);
   Response.AddHeader('X-Request-Id', Request.RequestId);
   LogLine(Request, Response.Status, InstantNow().ToUnixMillis() - Started, Problem);
 end;

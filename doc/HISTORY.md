@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Intestazioni di sicurezza, tappa S1: le tre che non chiedono scelte
+
+- **Su ogni risposta del sito**, accanto a `nosniff`: `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`. Le mette
+  `TPspHandler.Handle` dopo aver servito la richiesta, e solo se la risposta non le porta già: così la
+  pagina del recupero della bottega resta `no-referrer` senza toccarla.
+- **`<security [path frame referrer opener]>`** nel file del sito (`TPspBeanRegistry.AddSecurity`,
+  `FindSecurity`): per tutto il sito o per indirizzo; i valori sbagliati fermano l'avvio col motivo.
+- **Eredità fra le regole**, su nota del side agent a lavoro in corso: nella prima stesura una regola
+  ripartiva dai predefiniti del motore; innocuo oggi, ma con la CSP (che non ha un predefinito) una
+  regola per `/admin` scritta per cambiare la cornice avrebbe lasciato `/admin` senza politica. Ora
+  ciò che una regola non scrive viene dalla regola del percorso più corto che la copre, in qualunque
+  ordine siano scritte (le regole si tengono in ordine di lunghezza e si ricompongono a ogni aggiunta).
+- **Verifiche**: un test nuovo (279), due verifiche nuove nella prova del server (139, e 196 con
+  l'emporio): le predefinite su una pagina e su un 404, la pagina che sceglie la sua, la regola di
+  `/api` dal file. Le risposte registrate non cambiano (il confronto guarda altre intestazioni).
+
 ## 2026-12-24 — Cliente di prova, tappa T5: le risposte registrate, `confronta.sh` tolto
 
 - **Le risposte registrate in Pascal** (`pspd/src/test/pascal/server.snapshots.pas`): nove prove

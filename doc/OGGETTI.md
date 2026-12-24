@@ -842,6 +842,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<controller path class>`, `<action method path class action>` | `AddController`, `AddAction`; l'ordine conta come nel programma |
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
+| `<security [path frame referrer opener]>` | `AddSecurity`: le intestazioni di sicurezza di quegli indirizzi (tutto il sito senza `path`); ciò che una regola non scrive lo eredita da quella del percorso più corto (`TECNICO.md`, «Intestazioni di sicurezza») |
 | `<protect path [role login except methods scope]>` | `AddProtection`: quegli indirizzi vogliono qualcuno che è entrato («Chi è entrato», più sotto) |
 | `<migrations db path>` | `AddMigrations`: la cartella dei file SQL numerati di una base di dati, applicati all'avvio (`TECNICO.md`, «Migrazioni»); `path` parte dalla cartella di questo file |
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |

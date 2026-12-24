@@ -337,7 +337,7 @@ A missing parameter is `''`.
 | `Response.Clear` | throws away what has been written so far |
 | `Response.Status := '404 Not Found'` | status code |
 | `Response.ContentType := 'text/plain; charset=utf-8'` | content type |
-| `Response.AddHeader('X-Nome', 'valore')` | header |
+| `Response.AddHeader('X-Nome', 'valore')` | header; a security one that the server sets by itself (`X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`) chosen here replaces the server's |
 | `Response.Expires := 10` | the browser may keep the page for 10 minutes; `0` = never |
 | `Response.Cookies['n'] := 'v'` | cookie that lasts as long as the browser stays open |
 | `Response.SetCookie('n', 'v', 30, True)` | 30-day cookie; the last parameter hides it from JavaScript |

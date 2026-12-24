@@ -640,6 +640,20 @@ begin
     .ExpectNoHeader('Access-Control-Allow-Headers').ExpectNoHeader('Access-Control-Max-Age');
   Answer := Browser.WithHeader('Origin', 'https://app.example.it').Get('modulo.psp');
   Answer.ExpectNoHeader('Access-Control-Allow-Origin').ExpectNoHeader('Access-Control-Allow-Methods');
+  Self.Check('intestazioni di sicurezza: ogni risposta le porta, anche un indirizzo che non c è; la pagina che ne sceglie una vince');
+  Answer := Browser.Get('modulo.psp');
+  Answer.ExpectStatus(200).ExpectHeader('X-Frame-Options', 'DENY').ExpectHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+    .ExpectHeader('Cross-Origin-Opener-Policy', 'same-origin').ExpectHeader('X-Content-Type-Options', 'nosniff');
+  Answer := Browser.Get('non-esiste.psp');
+  Answer.ExpectStatus(404).ExpectHeader('X-Frame-Options', 'DENY').ExpectHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+    .ExpectHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  Answer := Browser.Get('provenienza.psp');
+  Answer.ExpectStatus(200).ExpectHeader('Referrer-Policy', 'no-referrer').ExpectHeader('X-Frame-Options', 'DENY');
+  Self.ExpectEquals('1', IntToStr(Answer.HeaderCount('Referrer-Policy')), 'quante Referrer-Policy');
+  Self.Check('intestazioni di sicurezza dal file del sito (security): sotto /api quelle scritte lì, e ciò che non dice resta com è nel sito');
+  Answer := Browser.Get('api/cose');
+  Answer.ExpectHeader('X-Frame-Options', 'SAMEORIGIN').ExpectNoHeader('Referrer-Policy')
+    .ExpectHeader('Cross-Origin-Opener-Policy', 'same-origin');
   Site.Stop();
   Self.Check('un file del sito sbagliato ferma l avvio: file, elemento e motivo; dentro la radice non si accetta');
   Self.Refused(['--root=' + FRepository + '/tests/pagine-contesto', '--context=' + FRepository + '/tests/contesto/sbagliato.xml']);

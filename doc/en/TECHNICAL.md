@@ -53,9 +53,9 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (278 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (279 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (194 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (196 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 137 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 194) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 139 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 196) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -411,6 +411,19 @@ cache, limit on attempts) are protected by `psplock.pas`, a system mutex: betwee
   `ReadFull` (see below, memory above 2 KB).
 - HTTP/1.0 and 1.1; persistent connections (in 1.0 only if asked for); `HEAD` without a body; response in a
   single send. Every response carries `X-Content-Type-Options: nosniff`.
+- **Security headers**: every response that goes through the site (pages, files, errors, redirects) also
+  carries `X-Frame-Options: DENY` (the page is not shown inside another site's frame),
+  `Referrer-Policy: strict-origin-when-cross-origin` and `Cross-Origin-Opener-Policy: same-origin`. A page or
+  a controller that sets one of these (`Response.AddHeader`, `Header`) wins: the server does not add a
+  second one. The site changes them in the site file (`--context`), for everything or by address:
+  `<security frame="sameorigin"/>`, `<security path="/api" frame="allow" referrer="off" opener="off"/>`.
+  `frame`: `deny`, `sameorigin`, `allow` (no header); `referrer`: a `Referrer-Policy` policy or `off`;
+  `opener`: `same-origin`, `same-origin-allow-popups`, `unsafe-none` or `off`. For an address the rule
+  of the longest path covering it applies; what it does not write it inherits from the rule of the shorter
+  path (`/admin` from `/`), and failing that from the default; the order in the file does not matter; two
+  rules on the same path stop the start. The responses the server gives before reaching the site (a request
+  that cannot be read: 400, 413, 431) do not carry them. HSTS and `Content-Security-Policy` are not there
+  yet (`NEXT_SESSION.md`).
 - Body with `Content-Length`, up to `--max-request`: beyond it, 413.
 - After a refusal it closes only the writing side and discards what the client is still sending, for 2
   seconds at most and up to twice `--max-request`, then closes: this way the refusal can be read (closing at

@@ -1,0 +1,4 @@
+<%
+  { una pagina che sceglie da sé un'intestazione di sicurezza: vale la sua, non quella del server }
+  Response.AddHeader('Referrer-Policy', 'no-referrer');
+%>provenienza: nessuna
