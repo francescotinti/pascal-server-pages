@@ -50,7 +50,7 @@ jobs:
       - name: SQLite, libgd e TurboJPEG per compilare (al programma poi bastano le librerie di sistema)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libsqlite3-dev libgd-dev libturbojpeg0-dev libpq5 libmariadb3
+          sudo apt-get install -y -q libsqlite3-dev libgd-dev libturbojpeg0-dev libpq5 libmariadb3 apache2-utils
       - name: Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit
         run: ./toolchain.sh
       - name: Compila e prova con PasBuild

@@ -4,7 +4,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Generics.Collections, testclient.checks, testclient.http,
-  IO.Files, testclient.browser, testclient.site, testclient.text, testclient.fakeserver;
+  IO.Files, testclient.browser, testclient.site, testclient.text, testclient.fakeserver, testclient.load;
 
 type
   TTestClientTests = class(TTestCase)
@@ -28,6 +28,14 @@ type
     procedure ASilentOrAbsentServerIsAProblemNotAnException;
     procedure AProgramIsStartedAndStopped;
     procedure AProgramThatEndsByItselfAndACommand;
+    procedure ManyVisitorsAtOnceAndASignal;
+  end;
+
+  { Counts how many times each visitor ran; the third one fails. }
+  TCountingTask = class(TLoadTask)
+  public
+    Times: array[0..39] of Int;
+    procedure Run(Index: Int); override;
   end;
 
 implementation
@@ -418,6 +426,51 @@ begin
   AssertEquals('only files, and none of a folder that is not there', 1, FilesIn(Folder).Count + FilesIn(Folder + '/nowhere').Count);
   Site := TTestSite.Create(Folder + '/no-such-program', Folder + '/output.txt');
   AssertRaises('ETestSite', procedure begin Site.Start(); end);
+  DeleteTree(Folder);
+end;
+
+procedure TCountingTask.Run(Index: Int);
+begin
+  Times[Index] := Times[Index] + 1;
+  if Index = 2 then
+    raise Exception.Create('the third visitor fails');
+end;
+
+procedure TTestClientTests.ManyVisitorsAtOnceAndASignal;
+var
+  Task: TCountingTask;
+  Site: TTestSite;
+  Folder: string;
+  Index, Once: Int;
+begin
+  Task := TCountingTask.Create();
+  AssertEquals('one visitor failed, the others went on', 1, RunParallel(Task, 40, 6));
+  Once := 0;
+  for Index := 0 to 39 do
+    if Task.Times[Index] = 1 then
+      Once := Once + 1;
+  AssertEquals('each visitor exactly once', 40, Once);
+  Task := TCountingTask.Create();
+  AssertEquals('more threads than visitors', 0, RunParallel(Task, 2, 8));
+  AssertEquals(1, Task.Times[1]);
+  Task := TCountingTask.Create();
+  AssertEquals('started, then waited for', 1, StartParallel(Task, 5, 2).Wait());
+  AssertEquals(1, Task.Times[4]);
+  Folder := GetEnvironmentVariable('HOME') + '/.cache/psp/testclient-tests';
+  Site := TTestSite.Create('/bin/sh', Folder + '/signal.txt');
+  Site.PortOption := '';
+  Site.Option('-c');
+  Site.Option('trap "echo hung up; exit 7" HUP; while true; do sleep 0.1; done');
+  AssertEquals('before the start there is no memory to read', -1, Site.MemoryKb());
+  AssertFalse(Site.Signal('HUP'));
+  Site.Start();
+  AssertTrue(Site.Pid() > 1);
+  Site.WaitExit(200);
+  AssertTrue('a shell holds some memory', Site.MemoryKb() > 100);
+  Site.WaitExit(300);
+  AssertTrue(Site.Signal('HUP'));
+  AssertEquals(7, Site.WaitExit(3000));
+  AssertEquals('hung up' + #10, Site.Output());
   DeleteTree(Folder);
 end;
 

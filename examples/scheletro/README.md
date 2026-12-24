@@ -47,7 +47,7 @@ Una verifica che fallisce dice che cosa si aspettava e che cosa è arrivato, e l
 Il programma delle prove (`target/TestRunner`) è compilato da `./build.sh` insieme al resto, ma le
 prove partono solo con `LIVETEST=1`: lo fa `./build.sh livetest -m scheletro`, che pretende anche il
 numero di verifiche atteso (`tools/livetest.sh`). Una verifica nuova cambia quel numero in
-`pasbuild-plugins.properties` e in `prova.sh`.
+`pasbuild-plugins.properties`.
 
 ## Che cosa sta dove
 

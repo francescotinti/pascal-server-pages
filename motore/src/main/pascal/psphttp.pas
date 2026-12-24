@@ -37,7 +37,7 @@ const
     tempo massimo. Lo imposta --read-timeout. Fino a Blaise e23fa5c0 i tempi massimi della libreria
     facevano cadere il programma sotto carico; ora reggono, ma con loro la memoria di ogni server sale di
     2-3 MB nelle prime diecimila richieste prima di fermarsi (doc/HISTORY.md, 2026-12-18), e le verifiche
-    di memoria di prova.sh sono tarate senza: per questo il valore predefinito resta zero. }
+    di memoria della prova del server (server.livetests.pas) sono tarate senza: per questo il valore predefinito resta zero. }
   PspDefaultReadTimeoutMs = 0;
 
 type

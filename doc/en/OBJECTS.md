@@ -1173,7 +1173,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
   asked for the code anyway. Whoever does not get in is told one thing only; the reason is in the log
   (`accesso.fallito`, "dal fornitore: …"). Without configuration the button is not there and the two
   addresses give 404; a provider that does not answer gives 502 on the login page, and name and password
-  still work. In `prova.sh` the provider is `tools/fornitore_finto.py`.
+  still work. In the bottega's live tests the provider is `tools/fornitore_finto.py`.
 - **Roles**, a fixed list in `ModelBase` (`RuoloPuo`): `amministratore` everything, `catalogo` products, categories and photos,
   `ordini` the orders. A zone that is not named belongs to the administrator only.
 - **Guard**: `TAdminGuard`, bound to `/admin`: whoever has not logged in goes to `/admin/entra`. It reads the user

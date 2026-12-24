@@ -31,7 +31,7 @@ repository).
 | `motore/` | la libreria `psp`: sorgenti in `motore/src/main/pascal`, test in `motore/src/test/pascal` (con `blaise.testing`), dati dei test in `motore/src/test/resources` | `motore/target/TestRunner` |
 | `pspd/` | il server HTTP per i siti di sole pagine (`pspd/src/main/pascal/pspd.pas`: chiama `PspRunHttpServer`) | `pspd/target/pspd` |
 | `tools/pspbeans/` | il generatore del collegamento fra le classi del sito e le pagine | `tools/pspbeans/target/pspbeans` |
-| `tools/` | `protocollo.py` (HTTP a mano, usato da `prova.sh`), `relay_finto.py` (relay SMTP finto, usato da `confronta.sh`), `ascolta.py` (raccoglitore di registri finto, TCP, UDP e TLS, usato da `prova.sh`), `raccogli_http.py` (lo stesso per HTTP), `traduci.py` (la parte ripetitiva del passaggio di un'unità da Free Pascal al dialetto) | |
+| `tools/` | `protocollo.py` (HTTP a mano, usato da `server.livetests.pas`), `relay_finto.py` (relay SMTP finto, usato da `confronta.sh`), `ascolta.py` (raccoglitore di registri finto, TCP, UDP e TLS, usato da `server.livetests.pas`), `raccogli_http.py` (lo stesso per HTTP), `traduci.py` (la parte ripetitiva del passaggio di un'unità da Free Pascal al dialetto) | |
 | `examples/emporio` | sito completo di sole pagine («Model 1»): lo esegue `pspd` | |
 | `examples/negozio` | server con un oggetto proprio (un carrello) | `examples/negozio/target/negozio` |
 | `examples/scheletro` | punto di partenza per un sito nuovo con controller e viste | `examples/scheletro/target/scheletro` |
@@ -51,7 +51,7 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (278 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: prova.sh (137 verifiche, TUTTO OK), poi emporio, scheletro e bottega (ALL OK (N checks)); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (194 verifiche), scheletro (9), bottega (254): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # il server contro le risposte registrate in tests/attese: TUTTO OK; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -71,7 +71,7 @@ Comandi, dalla radice:
 - I plugin di PasBuild (`plugins/pasbuild-NOME`, script di shell senza nulla di questo progetto dentro; che
   cosa fanno qui è in `pasbuild-plugins.properties`, accanto a `project.xml`): `generate` compila il
   generatore `pspbeans` e rifà i file generati dei tre siti (`-m SITO` per uno solo); `livetest` esegue
-  `prova.sh` e poi le prove in Pascal dei siti (`-m bottega` solo lei); `snapshot` esegue `confronta.sh`, e con
+  le prove in Pascal del server e dei siti (`-m bottega` solo lei); `snapshot` esegue `confronta.sh`, e con
   `-p record` registra le attese. Gli ultimi due non compilano: provano ciò che è in `target/`. Un plugin
   non riceve `--compiler`: il compilatore va in `PASBUILD_COMPILER` (`build.sh` lo imposta). Vogliono
   PasBuild 1.12.
@@ -82,10 +82,13 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- `prova.sh` avvia `pspd` su `www/` e controlla file statici, divieti, pagine, errori con la loro posizione,
-  limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a mano (`tools/protocollo.py`); poi le
-  classi nelle pagine (`tests/pagine-classi`), il negozio su `tests/pagine-oggetti`, la prova della bottega e
-  l'acquisto di prova dell'emporio.
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 137 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 194) avvia `pspd` su `www/` e controlla file statici, divieti,
+  pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
+  mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
+  nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
+  memoria che non deve crescere. Vuole `python3` e, per la memoria sotto carico, `ab`. Le basi dei siti sotto
+  carico stanno su un disco di memoria (`/dev/shm`): su un disco che sincronizza piano SQLite si satura.
 - `confronta.sh` avvia il server su `tests/pagine` e sulle altre radici di prova e pretende da ogni richiesta
   ciò che è registrato in `tests/attese`: stato, intestazioni che contano e corpo, byte per byte; di una pagina
   che fallisce, stato, file, riga, colonna e tipo dell'errore. Un 500 è accettato solo dalle pagine
@@ -109,8 +112,11 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
   verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 254 verifiche:
   negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`
-  per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`); `prova.sh` della radice è ancora uno
-  script (piano in `NEXT_SESSION.md`). Il modulo della bottega aveva già un programma di test, che stampa
+  per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`). Il server ha le sue accanto a quelle
+  dell'emporio (`server.livetests.pas`: dieci prove, una per argomento, che si lanciano anche da sole:
+  `tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages`). Molti visitatori
+  insieme sono un `TLoadTask` (`testclient.load`, `RunParallel`); i segnali, il numero del processo e la
+  memoria li dà `TTestSite` (`Signal`, `Pid`, `MemoryKb`). Il modulo della bottega aveva già un programma di test, che stampa
   le regole del sito per `confronta.sh`: ora `testrunner.pas` fa le prove dal vivo con `LIVETEST=1` e
   stampa le regole (`regole.pas`, `PrintRules`) altrimenti. Un programma che esce da solo (un avvio
   rifiutato, `--migrate-status`) si aspetta con `WaitExit`; uno che riparte sulla stessa porta la prende
@@ -127,7 +133,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 - Limiti: solo HTTP in chiaro verso 127.0.0.1, una connessione a richiesta; dei cookie si guarda solo
   il nome (non percorso, dominio, scadenza); nessun JavaScript e nessuna lettura dell'HTML.
 - Cartelle di lavoro sotto `~/.cache/psp/NOME` (`SetWorkRoot`), tolte a fine prova; `LIVETEST_KEEP=1` le
-  lascia. I suoi test (17) usano un server HTTP finto dentro il programma dei test.
+  lascia. I suoi test (18) usano un server HTTP finto dentro il programma dei test.
 
 ## Le unità del motore
 
@@ -314,7 +320,7 @@ la pagina dipende.
 ### Classi nelle pagine
 
 Una pagina può dichiarare classi (`type T = class … end`) e creare oggetti. Le pagine di prova stanno in
-`tests/pagine-classi` e le prova `prova.sh`. Come si scrivono è nel manuale (`MANUALE.md`, «Classi nella
+`tests/pagine-classi` e le prova `server.livetests.pas`. Come si scrivono è nel manuale (`MANUALE.md`, «Classi nella
 pagina»).
 
 - **C'è**: campi, metodi, costruttori con argomenti, `Self`, membri usati per nome dentro i metodi, `nil`,
@@ -336,7 +342,7 @@ pagina»).
   dell'oggetto (`nkCallMethod`); `Classe.Create` è `nkNew`.
 - **Memoria**: l'esecuzione tiene l'elenco degli oggetti creati e a fine pagina ne svuota i campi
   (`ReleaseInstances`): con l'ARC due oggetti che si tengono a vicenda non verrebbero mai rilasciati.
-  Misurato con `prova.sh`: 6000 richieste da mille oggetti a coppie l'una, memoria ferma (da 19 368 a
+  Misurato con `server.livetests.pas`: 6000 richieste da mille oggetti a coppie l'una, memoria ferma (da 19 368 a
   19 432 kB). Il tetto è un milione di oggetti per pagina.
 - **Confine con l'ospite**: un oggetto della pagina dato a un oggetto del sito è un errore d'esecuzione; una
   classe della pagina non può avere il nome di un tipo dell'ospite.
@@ -407,7 +413,7 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
   tempo, in lettura o in scrittura, viene chiusa: prima di una richiesta, fra una richiesta e l'altra, a metà
   di una richiesta (il conto riparte a ogni pezzo ricevuto: chi manda un byte ogni tanto non è fermato). È
   spento se non lo si chiede perché con i tempi massimi la memoria di un server sale di 2-3 MB nelle prime
-  diecimila richieste prima di fermarsi, e le verifiche di memoria di `prova.sh` sono tarate senza
+  diecimila richieste prima di fermarsi, e le verifiche di memoria di `server.livetests.pas` sono tarate senza
   (`HISTORY.md`, 2026-12-18). Davanti va **sempre** un proxy con i suoi tempi massimi, come nginx, anche in
   prova su una macchina esposta.
 
@@ -659,7 +665,7 @@ leggono gli ingressi TCP e UDP di Logstash, Vector e Fluent Bit.
   del file («scrive in rete senza una coda davanti»).
 - SIGHUP chiude la connessione: la riga dopo ne apre una nuova.
 
-Provato dal vivo in `prova.sh` contro `tools/ascolta.py` (un raccoglitore finto, TCP e UDP): le righe
+Provato dal vivo in `server.livetests.pas` contro `tools/ascolta.py` (un raccoglitore finto, TCP e UDP): le righe
 arrivano, il raccoglitore si ferma e riparte. Non provato: un raccoglitore vero (Logstash, Vector), una rete
 vera con le sue perdite, un nome che cambia indirizzo.
 
@@ -692,7 +698,7 @@ log4j), per rsyslog, syslog-ng o il raccoglitore di un servizio.
 
 Provato il 2026-12-22 contro un `rsyslogd` 8 vero avviato da utente (UDP e TCP, i due formati, testo con
 lettere accentate, dati strutturati con virgolette e parentesi: tutti i campi letti giusti) e, in
-`prova.sh`, contro `tools/ascolta.py`. Non provato: syslog-ng, `journald`, un servizio in rete.
+`server.livetests.pas`, contro `tools/ascolta.py`. Non provato: syslog-ng, `journald`, un servizio in rete.
 
 **Cifrato (TLS)**: `protocol = SSL` (o `TLS`) su un appender `Socket` o `Syslog`.
 
@@ -719,7 +725,7 @@ lettere accentate, dati strutturati con virgolette e parentesi: tutti i campi le
 - Non c'è: un certificato del cliente; UDP cifrato.
 
 Provato il 2026-12-22: nei test della libreria contro un server TLS suo (certificato giusto, di un altro
-nome, firmato da nessuno, coi due TLS); a mano contro `openssl s_server` e in `prova.sh` contro `tools/ascolta.py` col TLS, anche fermi
+nome, firmato da nessuno, coi due TLS); a mano contro `openssl s_server` e in `server.livetests.pas` contro `tools/ascolta.py` col TLS, anche fermi
 a TLS 1.2 (`-tls1_2`). Non provato: una macchina senza `libssl.so.3` dal vivo (il ripiego è nei test),
 un raccoglitore vero su Internet, un certificato scaduto o revocato.
 
@@ -758,7 +764,7 @@ un raccoglitore vero su Internet, un certificato scaduto o revocato.
 - Non c'è: corpo compresso, rimandi (un 301 è una riga non scritta), proxy, HTTP/2.
 
 Provato il 2026-12-23: nei test della libreria contro un server HTTP suo, in chiaro e con TLS (risposte
-che dicono no, connessioni che finiscono in ogni modo, un raccoglitore che tace); in `prova.sh` contro
+che dicono no, connessioni che finiscono in ogni modo, un raccoglitore che tace); in `server.livetests.pas` contro
 `tools/raccogli_http.py` (righe a gruppi, un raccoglitore che risponde 503). Non provato: un
 raccoglitore vero (Vector, VictoriaLogs), il costo sotto carico.
 
@@ -813,7 +819,7 @@ tabella, in una delle basi di `--db` (SQLite, PostgreSQL, MariaDB, MySQL), dietr
 Nella bottega `/admin/errori` (solo amministratori) mostra quelle righe, dalla più recente, col filtro
 per livello. Provato il 2026-12-23: nei test del motore su SQLite e, con `PSP_TEST_PG`, `PSP_TEST_MYSQL`,
 `PSP_TEST_MYSQL8`, sui tre server (un testo con apici e un `drop table` dentro arriva intero, come
-valore); in `prova.sh` il rifiuto all'avvio e le richieste scritte a gruppi; nella prova della bottega
+valore); in `server.livetests.pas` il rifiuto all'avvio e le richieste scritte a gruppi; nella prova della bottega
 la pagina. Non provato: il costo sotto carico, una base che cade e torna sotto un server acceso, una
 tabella con colonne non di testo (numeri, JSON).
 
@@ -1274,7 +1280,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
   un punto d'interesse. Provato con immagini generate, non con un archivio di foto vere di molte fotocamere.
 - `Response.SendFile` sceglie il tipo dall'estensione del nome: per ciò che non passa da `SaveImage` (PDF,
   archivi) il contenuto si controlla solo con `Request.FileKind`, cioè la firma iniziale.
-- Verifica nel browser: emporio e bottega a mano dopo gli ultimi cambi (finora `prova.sh` e istantanee di
+- Verifica nel browser: emporio e bottega a mano dopo gli ultimi cambi (finora `server.livetests.pas` e istantanee di
   Firefox senza finestra); foto vere di telefono.
 - Il limite sulle istruzioni non interrompe una singola chiamata lunga a una funzione dell'ospite; una
   riduzione d'immagine o il calcolo di un'impronta durano quanto durano.
@@ -1300,7 +1306,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 - Casi instabili noti di `confronta.sh`: con MySQL 8 `errore-lenta.psp` ogni tanto dà «interrotta: 0» contro
   «1» (MySQL non interrompe la `sleep`: 1 volta su 25); lo scambio della bottega a cavallo della mezzanotte
   UTC. Nella CI: `gh run rerun <id> --failed`, e lo si riferisce.
-- Una volta sola, non riprodotto: «413 max-request» fallito in `prova.sh`.
+- Una volta sola, non riprodotto: «413 max-request» fallito in `server.livetests.pas`.
 
 ## Difetti di Blaise e come sono aggirati
 
@@ -1434,7 +1440,7 @@ certezza:
 
 - Le misure riportate (richieste al secondo, memoria, tempi delle immagini) sono quelle prese prima della
   ristrutturazione in moduli: i programmi sono gli stessi, ma non sono state rifatte.
-- Quante richieste fa oggi `confronta.sh` e quante verifiche fa la sola parte di `prova.sh` sul sito `www/`
+- Quante richieste fa oggi `confronta.sh` e quante verifiche fa la sola parte di `server.livetests.pas` sul sito `www/`
   (le cifre di prima, 153 richieste singole e quattro scambi, erano del confronto fra due server).
 - Il confronto delle immagini ridotte in `confronta.sh` (misure, trasparenza, punti con ImageMagick, tetto
   del 2% di scarto) era fatto contro le immagini della versione per Free Pascal: da controllare contro che

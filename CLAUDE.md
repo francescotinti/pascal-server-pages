@@ -51,14 +51,14 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore, `pspqr.pas` i codici QR, `pspoidc.pas` il cliente OpenID Connect («entra con un fornitore esterno»), `pspjwt.pas` i JWT in lettura · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine), `pspvalid.pas` (i controlli sui valori: validatori per nome, formati del sito, testi dei rifiuti; sopra `validator`), `psprules.pas` (le regole dei campi dichiarate una volta: nella classe, metodo `Rules`, o nel file del sito, `<rules>`),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
-- `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 17 test suoi; `testclient/README.md`): avvia il
+- `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 18 test suoi; `testclient/README.md`): avvia il
   programma compilato, gli parla in HTTP con cookie e moduli, dice atteso e ottenuto. La usano lo scheletro
-  (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per `confronta.sh`); `prova.sh` della radice è ancora uno script (`doc/NEXT_SESSION.md`).
+  (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per `confronta.sh`) e il server (`pspd/src/test/pascal/server.livetests.pas`, 137 verifiche: era `prova.sh`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/livetest.sh` (lancia un programma di prove dal vivo e ne pretende il conto delle verifiche); `tools/relay_finto.py`, `leggi_lettera.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
   `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; l'acquisto di prova è in
-  `pspd/src/test/pascal/emporio.livetests.pas` (57 verifiche: `./build.sh livetest -m pspd`).
+  `pspd/src/test/pascal/emporio.livetests.pas` (57 verifiche; `./build.sh livetest -m pspd` le fa con le 137 del server).
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
   (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto; in bottega e
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
@@ -117,7 +117,8 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (278 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: prova.sh (137 verifiche, «TUTTO OK»), poi emporio (57), scheletro (9) e bottega (254): «ALL OK (N checks)»
+    ./build.sh livetest              # le prove dal vivo: server ed emporio (194 verifiche), scheletro (9), bottega (254): tre righe «ALL OK (N checks)»
+    ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
     ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 254)
     ./build.sh snapshot              # le risposte di tests/attese (confronta.sh); -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
@@ -130,8 +131,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 
 ## Prima di ogni commit
 
-- `./build.sh && ./build.sh livetest && ./build.sh snapshot` (i due ultimi non compilano; sono `prova.sh` più le
-  prove dei siti, e `confronta.sh`: i due script si possono ancora lanciare da soli), con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se
+- `./build.sh && ./build.sh livetest && ./build.sh snapshot` (i due ultimi non compilano; sono le
+  prove in Pascal del server e dei siti, e `confronta.sh`, che si può ancora lanciare da solo), con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se
   tocchi i dati. Se cambia solo un sito: `./build.sh compile -m SITO` e le sue prove (`./build.sh livetest -m bottega`).
 - Se `confronta.sh` dice una differenza voluta: `./build.sh snapshot -p record` (o `REGISTRA=1 ./confronta.sh`), poi leggere `git diff tests/attese`
   riga per riga prima del commit. Una differenza non voluta è un difetto, non un'attesa da riscrivere.
@@ -148,12 +149,12 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
   `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
-- Una verifica nuova in `prova.sh` o nella prova della bottega cambia il conto (137, 254) in `CLAUDE.md`
-  (due posti), `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
+- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (137 e quindi 194, 254) in
+  `pasbuild-plugins.properties`, `CLAUDE.md`, `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
   `deploy/psp.ini`, `doc/TECNICO.md`. Un metodo nuovo di `Server`: nome in `ServerMembers`
   (`pspengine.pas`) e nell'elenco per Active Mind in fondo a `doc/NEXT_SESSION.md`.
-- Una verifica di memoria di `prova.sh` che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
+- Una verifica di memoria della prova del server (`server.livetests.pas`) che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
   una perdita lo decide l'utente.
 - Una migrazione nuova nella bottega cambia il conto dei file in `bottega.livetests.pas` (`MigrationStatus`) e le attese
@@ -174,7 +175,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Interprete (`pspscript.pas`): l'albero compilato (`TPspCode`, `TPspNode`) è condiviso fra le richieste; in
   esecuzione non si scrive mai in un nodo, se serve se ne crea uno nuovo.
 - Il server non chiude le connessioni ferme, a meno di `--read-timeout=SECONDI` (spento se non lo si chiede:
-  con i tempi massimi le verifiche di memoria di `prova.sh` andrebbero ritarate, `doc/HISTORY.md` 2026-12-18):
+  con i tempi massimi le verifiche di memoria della prova del server andrebbero ritarate, `doc/HISTORY.md` 2026-12-18):
   davanti va sempre un proxy con i suoi tempi massimi (nginx).
 - I nomi scelti da noi in esempi, file di configurazione e script di prova (appender, logger, tabelle, colonne,
   classi nuove) sono in inglese: `appender.queue`, non `appender.coda`. La prosa dei documenti resta in italiano.
@@ -232,7 +233,12 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   in `AssertEquals`, che stampa atteso e ottenuto.
 - Prove dal vivo in Pascal: il `TestRunner` di un sito parte davvero solo con `LIVETEST=1` (senza dice
   «skipped» ed esce con 0): si lancia con `tools/livetest.sh PROGRAMMA N`, mai da solo per dire che passa.
-  Una verifica nuova cambia N in `pasbuild-plugins.properties` e in `prova.sh`.
+  Una verifica nuova cambia N in `pasbuild-plugins.properties`.
+- Prove sotto carico in Pascal: i visitatori sono un `TLoadTask` (`testclient.load`), ognuno col suo
+  `TTestBrowser` senza registro (`Twin()` per lo stesso visitatore da più thread); le verifiche si fanno dopo,
+  dal thread della prova. La base di un sito sotto carico va in `NewMemoryFolder` (`/dev/shm`): su btrfs
+  SQLite si satura e lo scheletro perde appunti (8 su 200, tre volte su tre).
+- Un parametro vettore vuoto (`Upload(…, [], …)`) non compila nemmeno senza catena: `UploadFile`, `Press`.
 - Una verifica portata da uno script: `a && b; c` in bash giudica solo `c`. Portandola si controllano tutte
   le parti, e un'attesa mai controllata può risultare sbagliata (`foto-9-…` nella bottega): si guarda che cosa
   fa davvero il sito prima di decidere chi ha torto.

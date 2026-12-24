@@ -33,6 +33,8 @@ type
     { A form with one file (multipart/form-data). }
     function Upload(const Path: string; const Pairs: array of string;
       const FileField, FileName, FileType, Content: string): TTestResponse;
+    { A form whose only field is the file (and the token). }
+    function UploadFile(const Path, FileField, FileName, FileType, Content: string): TTestResponse;
     { A header for the next request only; returns the browser, so it chains with the request. }
     function WithHeader(const Name, Value: string): TTestBrowser;
     { GET, then on through the redirects (ten at most) to the page they end at. }
@@ -42,6 +44,9 @@ type
     function Cookie(const Name: string): string;
     procedure SetCookie(const Name, Value: string);
     procedure ClearCookies;
+    { Another browser with the same cookies and token and without a log: the same visitor from
+      another thread (testclient.load). }
+    function Twin: TTestBrowser;
     { What a response's Set-Cookie lines change: the requests do it by themselves. }
     procedure Remember(Response: TTestResponse);
     { "http://127.0.0.1:PORT" plus the path. }
@@ -136,6 +141,17 @@ begin
     FCookieNames.Add(Name);
     FCookieValues.Add(Value);
   end;
+end;
+
+function TTestBrowser.Twin: TTestBrowser;
+var
+  Index: Int;
+begin
+  Result := TTestBrowser.Create(FPort, nil);
+  Result.TimeoutMs := Self.TimeoutMs;
+  Result.Token := Self.Token;
+  for Index := 0 to FCookieNames.Count - 1 do
+    Result.SetCookie(FCookieNames[Index], FCookieValues[Index]);
 end;
 
 procedure TTestBrowser.ClearCookies;
@@ -256,6 +272,19 @@ end;
 function TTestBrowser.Post(const Path: string; const Pairs: array of string): TTestResponse;
 begin
   Result := Self.Send('POST', Path, 'application/x-www-form-urlencoded', FormBody(Self.Fields(Pairs)));
+end;
+
+function TTestBrowser.UploadFile(const Path, FileField, FileName, FileType, Content: string): TTestResponse;
+const
+  Boundary = '------------------------testclient7d81b516112482';
+var
+  Fields: TList<string>;
+begin
+  Fields := TList<string>.Create();
+  if Token <> '' then
+    Fields.Add('token=' + Token);
+  Result := Self.Send('POST', Path, 'multipart/form-data; boundary=' + Boundary,
+    MultipartBody(Fields, FileField, FileName, FileType, Content, Boundary));
 end;
 
 function TTestBrowser.Press(const Path: string): TTestResponse;

@@ -1167,7 +1167,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
   chiede comunque. A chi non entra la pagina dice una cosa sola; il motivo è nel registro
   (`accesso.fallito`, «dal fornitore: …»). Senza configurazione il pulsante non c'è e i due indirizzi danno
   404; un fornitore che non risponde dà 502 sulla pagina d'accesso, e con nome e parola si entra comunque.
-  In `prova.sh` il fornitore è `tools/fornitore_finto.py`.
+  Nelle prove della bottega il fornitore è `tools/fornitore_finto.py`.
 - **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti, categorie e foto,
   `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente

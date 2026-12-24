@@ -247,7 +247,7 @@ var
   Photo, Output, First: string;
   Turn: Int;
 begin
-  { mille giri devono dare sempre lo stesso file (la misura della memoria è in prova.sh) }
+  { mille giri devono dare sempre lo stesso file (la misura della memoria è in server.livetests.pas, pspd) }
   Photo := Image('girata.jpg');
   AssertTrue(PspImageResize(Photo, 'image/jpeg', 120, 120, True, Output));
   First := Output;

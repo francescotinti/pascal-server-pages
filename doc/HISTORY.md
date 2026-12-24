@@ -2,6 +2,40 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Cliente di prova, tappa T4: il server, `prova.sh` tolto
+
+- **La prova del server in Pascal** (`pspd/src/test/pascal/server.livetests.pas`): dieci prove, una
+  per argomento (sito d'esempio, registro e arresto ordinato, file dei registri e appender, tempi
+  massimi, immagini, classi, migrazioni, negozio, scheletro e bottega sotto carico), 137 verifiche.
+  `prova.sh` della radice è tolto; `./build.sh livetest` lancia tre programmi: pspd (194 con
+  l'emporio), scheletro (9), bottega (254).
+- **Confronto coi titoli dello script**, sull'uscita di un giro vero: 134 uguali, nello stesso
+  ordine. Tolte le tre verifiche che lanciavano le prove degli altri siti (ora girano da sole; la
+  bottega girava due volte); contate le tre di `silenzio.py`, che prima potevano far fallire la
+  prova senza essere nel conto. Il totale resta 137 per caso.
+- **Nel modulo `testclient`** (18 test): `testclient.load` (`TLoadTask`, `RunParallel`,
+  `StartParallel`: visitatori su più thread, ognuno col suo browser; le verifiche dopo, dal thread
+  della prova), `TTestSite.Signal`, `Pid`, `MemoryKb`, `TTestBrowser.Twin` e `UploadFile`,
+  `NewMemoryFolder`.
+- **Lo scheletro perdeva appunti**: 191–194 su 200, tre giri su tre, con la base nella cartella di
+  lavoro (btrfs); 200 su 200, tre su tre, con la base in `/dev/shm`. Lo script teneva i dati in
+  `/tmp` (tmpfs): la stessa condizione ora è esplicita (`NewMemoryFolder`) per il sito d'esempio,
+  lo scheletro e la bottega sotto carico. La saturazione di SQLite sotto scritture insieme resta
+  una decisione aperta (`NEXT_SESSION.md`).
+- **Memoria**, un giro (kB, prima → dopo; fra parentesi lo script nello stesso pomeriggio):
+  caricamenti 41 644 → 42 032 (29 716 → 28 352), riduzioni 34 448 → 34 488 (33 816 → 33 916),
+  classi 24 508 → 24 564 (24 172 → 24 208), oggetti conservati 24 564 → 24 564, negozio
+  19 144 → 19 144 (18 208 → 18 208), scheletro 26 660 → 26 724 (25 160 → 25 248), bottega
+  39 772 → 39 976 (39 364 → 39 560), foto 40 444 → 40 792 (40 744 → 41 908). Soglie non toccate.
+  Ogni verifica di memoria ora pretende anche che le richieste siano riuscite.
+- **Durata**: 80 secondi contro alcuni minuti (thread di un programma invece di un `curl` a
+  richiesta).
+- **Verifiche**: tre attese rotte apposta (il conto dei messaggi nella base, la priorità del
+  messaggio syslog, la pagina dopo la migrazione corretta): tre FAIL con atteso e ottenuto.
+- Imparato: un commento `{ … }` con dentro `{}` si chiude lì (già in `CLAUDE.md`, ricapitato);
+  un vettore vuoto come parametro non compila nemmeno senza chiamate in catena (`UploadFile`);
+  `/proc/PID/status` di un programma appena avviato può non avere ancora `VmRSS` (si richiede).
+
 ## 2026-12-24 — Cliente di prova, tappa T3 (seconda parte): tutta la bottega, lo script tolto
 
 - **Le altre 181 verifiche in Pascal**: accesso e secondo fattore, ordini, prodotti e foto, categorie,

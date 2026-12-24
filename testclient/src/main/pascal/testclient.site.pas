@@ -36,6 +36,12 @@ type
     { For a program that ends by itself (a refused start, a command): waits for its end and gives
       the exit status; -1 when TimeoutMs goes by first (the program is left running). }
     function WaitExit(TimeoutMs: Int): Int;
+    { The process number of the program; -1 before Start. }
+    function Pid: Int;
+    { Sends a signal by its name ("HUP", "TERM", "KILL", "USR1"); False when it could not be sent. }
+    function Signal(const Name: string): Boolean;
+    { The memory the program holds right now (VmRSS of /proc), in kB; -1 where that cannot be read. }
+    function MemoryKb: Int;
     { SIGTERM, then waits for the end; the exit status (the one of the first stop, afterwards). }
     function Stop: Int;
     { What the program has written so far, output and errors together. }
@@ -200,6 +206,57 @@ begin
   if FExitCode < 0 then
     FExitCode := FProcess.WaitForExit();
   Result := FExitCode;
+end;
+
+function TTestSite.Pid: Int;
+begin
+  Result := FProcess.Pid();
+end;
+
+function TTestSite.Signal(const Name: string): Boolean;
+var
+  ExitCode: Int;
+begin
+  Result := False;
+  if not Self.Running() then
+    Exit;
+  CommandOutput(['kill', '-' + Name, IntToStr(Self.Pid())], ExitCode);
+  Result := ExitCode = 0;
+end;
+
+function TTestSite.MemoryKb: Int;
+var
+  ExitCode, Start, Index: Int;
+  Status, Digits: string;
+begin
+  Result := -1;
+  if not Self.Running() then
+    Exit;
+  { through cat: a file of /proc says it is empty, and a plain read stops there }
+  { a program just started has no memory of its own for a moment: asked again a few times }
+  Start := -1;
+  Index := 0;
+  while (Start < 0) and (Index < 10) do
+  begin
+    if Index > 0 then
+      PauseMs(20);
+    Status := CommandOutput(['cat', '/proc/' + IntToStr(Self.Pid()) + '/status'], ExitCode);
+    if ExitCode <> 0 then
+      Exit;
+    Start := Pos('VmRSS:', Status);
+    Index := Index + 1;
+  end;
+  if Start < 0 then
+    Exit;
+  Digits := '';
+  Index := Start + 6;
+  while (Index < Length(Status)) and (Status[Index] <> 10) do
+  begin
+    if (Status[Index] >= 48) and (Status[Index] <= 57) then
+      Digits := Digits + Copy(Status, Index, 1);
+    Index := Index + 1;
+  end;
+  Result := StrToIntDef(Digits, -1);
 end;
 
 function TTestSite.Running: Boolean;

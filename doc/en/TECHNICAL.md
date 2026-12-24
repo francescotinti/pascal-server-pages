@@ -34,7 +34,7 @@ repository).
 | `motore/` | the `psp` library: sources in `motore/src/main/pascal`, tests in `motore/src/test/pascal` (with `blaise.testing`), test data in `motore/src/test/resources` | `motore/target/TestRunner` |
 | `pspd/` | the HTTP server for pages-only sites (`pspd/src/main/pascal/pspd.pas`: it calls `PspRunHttpServer`) | `pspd/target/pspd` |
 | `tools/pspbeans/` | the generator of the binding between the site's classes and the pages | `tools/pspbeans/target/pspbeans` |
-| `tools/` | `protocollo.py` (HTTP by hand, used by `prova.sh`), `relay_finto.py` (fake SMTP relay, used by `confronta.sh`), `ascolta.py` (fake log collector, TCP, UDP and TLS, used by `prova.sh`), `raccogli_http.py` (the same for HTTP), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
+| `tools/` | `protocollo.py` (HTTP by hand, used by `server.livetests.pas`), `relay_finto.py` (fake SMTP relay, used by `confronta.sh`), `ascolta.py` (fake log collector, TCP, UDP and TLS, used by `server.livetests.pas`), `raccogli_http.py` (the same for HTTP), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
 | `examples/emporio` | complete pages-only site ("Model 1"): run by `pspd` | |
 | `examples/negozio` | server with an object of its own (a shopping cart) | `examples/negozio/target/negozio` |
 | `examples/scheletro` | starting point for a new site with controllers and views | `examples/scheletro/target/scheletro` |
@@ -55,7 +55,7 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (278 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: prova.sh (137 checks, TUTTO OK, "all OK"), then emporio, scheletro and bottega (ALL OK (N checks)); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (194 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the server against the responses recorded in tests/attese: TUTTO OK; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -75,7 +75,7 @@ Commands, from the root:
 - The PasBuild plugins (`plugins/pasbuild-NAME`, shell scripts with nothing of this project inside; what
   they do here is in `pasbuild-plugins.properties`, next to `project.xml`): `generate` compiles the
   `pspbeans` generator and remakes the generated files of the three sites (`-m SITE` for one only);
-  `livetest` runs `prova.sh` and then the sites' tests in Pascal (`-m bottega` for her alone); `snapshot` runs
+  `livetest` runs the tests in Pascal of the server and of the sites (`-m bottega` for her alone); `snapshot` runs
   `confronta.sh`, and with `-p record` records the expectations. The last two do not compile: they test
   what is in `target/`. A plugin does not receive `--compiler`: the compiler goes in `PASBUILD_COMPILER`
   (`build.sh` sets it). They need PasBuild 1.12.
@@ -86,10 +86,13 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- `prova.sh` starts `pspd` on `www/` and checks static files, refusals, pages, errors with their position,
-  limits, forms, sessions, uploaded files, data, and the HTTP protocol by hand (`tools/protocollo.py`); then the
-  classes in the pages (`tests/pagine-classi`), the negozio on `tests/pagine-oggetti`, the bottega test and
-  the emporio's test purchase.
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 137 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 194) starts `pspd` on `www/` and checks static files, refusals,
+  pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
+  hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
+  pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
+  must not grow. It wants `python3` and, for memory under load, `ab`. The databases of the sites under load
+  live on a memory disk (`/dev/shm`): on a disk that syncs slowly SQLite saturates.
 - `confronta.sh` starts the server on `tests/pagine` and on the other test roots and demands from every request
   what is recorded in `tests/attese`: status, the headers that matter and the body, byte for byte; for a page
   that fails, status, file, line, column and kind of error. A 500 is accepted only from the
@@ -114,8 +117,11 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
   checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 254 checks:
   shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for
-  `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`); the root `prova.sh` is still a script
-  (plan in `NEXT_SESSION.md`). The bottega module already had a test program, which prints the site's
+  `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`). The server has its own next to the
+  emporio's (`server.livetests.pas`: ten tests, one per subject, that can also be run alone:
+  `tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages`). Many visitors at
+  once are a `TLoadTask` (`testclient.load`, `RunParallel`); signals, the process number and the memory
+  come from `TTestSite` (`Signal`, `Pid`, `MemoryKb`). The bottega module already had a test program, which prints the site's
   rules for `confronta.sh`: now `testrunner.pas` runs the live tests with `LIVETEST=1` and prints the
   rules (`regole.pas`, `PrintRules`) otherwise. A program that ends by itself (a refused start,
   `--migrate-status`) is waited for with `WaitExit`; one that starts again on the same port takes it
@@ -132,7 +138,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 - Limits: plain HTTP to 127.0.0.1 only, one connection per request; of a cookie only the name is looked
   at (not path, domain, expiry); no JavaScript and no HTML parsing.
 - Work folders under `~/.cache/psp/NAME` (`SetWorkRoot`), removed when the test ends; `LIVETEST_KEEP=1`
-  keeps them. Its own tests (17) use a fake HTTP server inside the test program.
+  keeps them. Its own tests (18) use a fake HTTP server inside the test program.
 
 ## The engine's units
 
@@ -319,7 +325,7 @@ file the page depends on.
 ### Classes in the pages
 
 A page can declare classes (`type T = class … end`) and create objects. The test pages are in
-`tests/pagine-classi` and are tested by `prova.sh`. How to write them is in the manual ([`MANUAL.md`](MANUAL.md),
+`tests/pagine-classi` and are tested by `server.livetests.pas`. How to write them is in the manual ([`MANUAL.md`](MANUAL.md),
 "Classes in the page").
 
 - **There is**: fields, methods, constructors with arguments, `Self`, members used by name inside methods, `nil`,
@@ -341,7 +347,7 @@ A page can declare classes (`type T = class … end`) and create objects. The te
   class (`nkCallMethod`); `Classe.Create` is `nkNew`.
 - **Memory**: the execution keeps the list of the objects created and at the end of the page empties their fields
   (`ReleaseInstances`): with ARC two objects that hold each other would never be released.
-  Measured with `prova.sh`: 6000 requests of a thousand objects in pairs each, memory steady (from 19,368 to
+  Measured with `server.livetests.pas`: 6000 requests of a thousand objects in pairs each, memory steady (from 19,368 to
   19,432 kB). The cap is one million objects per page.
 - **Boundary with the host**: a page object given to a site object is a run-time error; a
   page class cannot have the name of a host type.
@@ -412,7 +418,7 @@ cache, limit on attempts) are protected by `psplock.pas`, a system mutex: betwee
   time, reading or writing, is closed: before a request, between one request and the next, in the middle
   of a request (the count restarts at every piece received: someone who sends a byte every now and then is not
   stopped). It is off unless asked for because with the timeouts the memory of a server rises by 2-3 MB in the
-  first ten thousand requests before stopping, and the memory checks of `prova.sh` are calibrated without them
+  first ten thousand requests before stopping, and the memory checks of `server.livetests.pas` are calibrated without them
   ([`HISTORY.md`](../HISTORY.md), 2026-12-18). In front there must **always** be a proxy with its own timeouts,
   such as nginx, even when testing on an exposed machine.
 
@@ -669,7 +675,7 @@ TCP and UDP inputs of Logstash, Vector and Fluent Bit read.
   server warns about it every time the file is read ("scrive in rete senza una coda davanti").
 - SIGHUP closes the connection: the next line opens a new one.
 
-Tested live in `prova.sh` against `tools/ascolta.py` (a fake collector, TCP and UDP): the lines arrive,
+Tested live in `server.livetests.pas` against `tools/ascolta.py` (a fake collector, TCP and UDP): the lines arrive,
 the collector stops and starts again. Not tested: a real collector (Logstash, Vector), a real network with
 its losses, a name that changes address.
 
@@ -702,7 +708,7 @@ its losses, a name that changes address.
 
 Tested on 2026-12-22 against a real `rsyslogd` 8 started as a user (UDP and TCP, both formats, text with
 accented letters, structured data with quotes and brackets: every field read correctly) and, in
-`prova.sh`, against `tools/ascolta.py`. Not tested: syslog-ng, `journald`, a service on the network.
+`server.livetests.pas`, against `tools/ascolta.py`. Not tested: syslog-ng, `journald`, a service on the network.
 
 **Encrypted (TLS)**: `protocol = SSL` (or `TLS`) on a `Socket` or `Syslog` appender.
 
@@ -729,7 +735,7 @@ accented letters, structured data with quotes and brackets: every field read cor
 - Not there: a client certificate; encrypted UDP.
 
 Tested on 2026-12-22: in the library's tests against a TLS server of its own (right certificate, one of
-another name, one signed by nobody, with both TLS implementations); by hand against `openssl s_server` and in `prova.sh` against
+another name, one signed by nobody, with both TLS implementations); by hand against `openssl s_server` and in `server.livetests.pas` against
 `tools/ascolta.py` with TLS, also stopped at TLS 1.2. Not tested: a machine without `libssl.so.3`
 live (the fallback is in the tests), a real collector on the Internet, an expired or revoked certificate.
 
@@ -768,7 +774,7 @@ live (the fallback is in the tests), a real collector on the Internet, an expire
 - Not there: a compressed body, redirects (a 301 is a line not written), proxies, HTTP/2.
 
 Tested on 2026-12-23: in the library's tests against an HTTP server of its own, plain and over TLS
-(answers that say no, connections that end in every way, a collector that keeps silent); in `prova.sh`
+(answers that say no, connections that end in every way, a collector that keeps silent); in `server.livetests.pas`
 against `tools/raccogli_http.py` (lines in groups, a collector that answers 503). Not tested: a real
 collector (Vector, VictoriaLogs), the cost under load.
 
@@ -825,7 +831,7 @@ the databases of `--db` (SQLite, PostgreSQL, MariaDB, MySQL), behind a queue:
 In the bottega `/admin/errori` (administrators only) shows those rows, most recent first, with a filter
 by level. Tested on 2026-12-23: in the engine's tests on SQLite and, with `PSP_TEST_PG`,
 `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8`, on the three servers (a text with quotes and a `drop table` in it
-arrives whole, as a value); in `prova.sh` the refusal at startup and the requests written in groups;
+arrives whole, as a value); in `server.livetests.pas` the refusal at startup and the requests written in groups;
 in the bottega's test the page. Not tested: the cost under load, a database that goes down and comes
 back under a running server, a table with non-text columns (numbers, JSON).
 
@@ -1293,7 +1299,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
   point of interest. Tested with generated images, not with an archive of real photos from many cameras.
 - `Response.SendFile` chooses the type from the extension of the name: for what does not go through `SaveImage`
   (PDF, archives) the content is checked only with `Request.FileKind`, that is, the initial signature.
-- Verification in the browser: emporio and bottega by hand after the latest changes (so far `prova.sh` and
+- Verification in the browser: emporio and bottega by hand after the latest changes (so far `server.livetests.pas` and
   screenshots from headless Firefox); real phone photos.
 - The limit on statements does not interrupt a single long call to a host function; an
   image resize or the computation of a hash last as long as they last.
@@ -1319,7 +1325,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 - Known unstable cases of `confronta.sh`: with MySQL 8 `errore-lenta.psp` now and then gives "interrotta: 0"
   ("interrupted: 0") instead of "1" (MySQL does not interrupt the `sleep`: 1 time in 25); the bottega's exchange
   straddling midnight UTC. In the CI: `gh run rerun <id> --failed`, and it is reported.
-- Once only, not reproduced: "413 max-request" failed in `prova.sh`.
+- Once only, not reproduced: "413 max-request" failed in `server.livetests.pas`.
 
 ## Blaise defects and how they are worked around
 
@@ -1453,7 +1459,7 @@ with certainty:
 
 - The measurements reported (requests per second, memory, image times) are those taken before the
   restructuring into modules: the programs are the same, but they have not been redone.
-- How many requests `confronta.sh` makes today and how many checks the `www/` site part alone of `prova.sh` makes
+- How many requests `confronta.sh` makes today and how many checks the `www/` site part alone of `server.livetests.pas` makes
   (the earlier figures, 153 single requests and four exchanges, were from the comparison between two servers).
 - The comparison of the resized images in `confronta.sh` (dimensions, transparency, pixels with ImageMagick, cap
   of 2% difference) was made against the images of the Free Pascal version: to be checked what

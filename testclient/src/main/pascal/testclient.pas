@@ -47,6 +47,10 @@ type
     procedure ExpectNumber(Expected, Actual: Int; const What: string);
     { A new empty folder under the work root, removed when the test ends (kept with LIVETEST_KEEP=1). }
     function NewFolder(const Name: string): string;
+    { The same on a memory disk (/dev/shm) where there is one: for the database of a load test,
+      which a disk that syncs slowly would decide instead of the program. With LIVETEST_WORK set,
+      or without a memory disk, it is NewFolder. }
+    function NewMemoryFolder(const Name: string): string;
     { A program to start; its output goes to a file of its own in a work folder. }
     function NewSite(const Executable: string): TTestSite;
     { Starts the site and waits until GET ReadyPath answers; fails the test when it does not. }
@@ -185,6 +189,17 @@ begin
   FDone := True;
   if Failed <> '' then
     Self.Fail('failed checks: ' + ReplaceAll(Failed, #10, '; '));
+end;
+
+function TLiveTestCase.NewMemoryFolder(const Name: string): string;
+begin
+  if (GetEnvironmentVariable('LIVETEST_WORK') <> '') or not DirectoryExists('/dev/shm') then
+    Exit(Self.NewFolder(Name));
+  Self.Log();
+  GFolders := GFolders + 1;
+  Result := '/dev/shm/livetest-' + Name + '-' + IntToStr(c_getpid()) + '-' + IntToStr(GFolders);
+  ForceDirectories(Result);
+  FFolders.Add(Result);
 end;
 
 procedure TLiveTestCase.TearDown;

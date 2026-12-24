@@ -91,7 +91,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - ✅ Oggetti Pascal del sito nelle pagine con una riga (`pspbean`, `doc/OGGETTI.md`, `examples/negozio`).
 - ✅ Oggetti del sito: accesso a richiesta e basi di dati, oggetti che restituiscono oggetti (`AddClass`).
 - ✅ Primo sito vero: `examples/emporio`, negozio completo dal catalogo all'ordine, con prova automatica
-  (`prova.sh`, anche in integrazione continua).
+  (`./build.sh livetest`, anche in integrazione continua).
 - ✅ Token dei moduli senza sessione sul server (cookie `PSPCSRF` più firma).
 - ✅ Più istruzioni SQL aperte insieme (`DB.Query`), ultimo id inserito (`DB.LastId`), importi e numeri con
   la virgola, valori casuali, controlli dei campi, posta (`Server.SendMail`).
@@ -224,7 +224,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;
   ⬜ 6 Argon2id in `authdb` (le impronte vecchie restano valide); ⬜ 7 OpenAPI dal generatore; 8 un cliente
-  di prova per i siti (anticipato; modulo `testclient`): ✅ T1 la libreria e lo scheletro, ✅ T2 l'emporio, ✅ T3 la bottega, ⬜ T4 `prova.sh`; ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
+  di prova per i siti (anticipato; modulo `testclient`): ✅ T1 la libreria e lo scheletro, ✅ T2 l'emporio, ✅ T3 la bottega, ✅ T4 il server (`prova.sh` tolto), ⬜ T5 `confronta.sh` (da confermare); ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
   MySQL, le scritture su SQLite.
 
 ## Rischi noti

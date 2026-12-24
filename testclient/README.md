@@ -33,13 +33,22 @@ than to `MockMvc`: nothing is simulated, the program under test is the one that 
   check; a failed expectation fails that check and the test, but the checks after it still run. Every
   check prints `ok   title` or `FAIL title` with what was expected and what came instead. The sites
   are stopped (SIGTERM) and the work folders removed when the method ends, however it ends.
+  `NewFolder` gives a work folder; `NewMemoryFolder` one on a memory disk (`/dev/shm`), for the
+  database of a load test that a slow disk would otherwise decide.
 - `TTestSite` (`testclient.site`): the program, its options and environment, a free port (`UsePort` to
   start again where another was), `WaitExit` for one that ends by itself, `CommandOutput` for a command; its output
-  in a file (`Output`), `Stop` with the exit status.
+  in a file (`Output`), `Stop` with the exit status; `Signal('HUP')`, `Pid`, and `MemoryKb` (what
+  the program holds right now, from `/proc`).
 - `TTestBrowser` (`testclient.browser`): keeps cookies, `Get`, `Head`, `Post` (a form), `Press` (a
-  form with no fields), `Upload` (multipart, one file), `Send` (any method and body), `WithHeader` (for
+  form with no fields), `Upload` (multipart, one file; `UploadFile` when the file is the only field), `Send` (any method and body), `WithHeader` (for
   the next request only), `Follow`, `GetFollowing`. Redirects are not followed unless asked. The path goes out as
   written (`/../file` is not tidied up).
+- `testclient.load`: many visitors at once. A `TLoadTask` says what visitor number N does
+  (`Run(Index)`, with a browser of its own: `TTestBrowser.Create(Port, nil)`, or `Twin()` of another
+  for the same cookies) and keeps what it saw in a place of its own; `RunParallel(Task, Count,
+  Parallel)` runs them on a few threads and waits, `StartParallel` starts them and returns at once
+  (a request still under way while the program is told to stop). The checks are made afterwards, by
+  the thread of the test: the log is not for several threads.
 - `testclient.text`: what a shell script did with grep and sed: `HasMatch`, `FirstMatch`, `AllMatches`
   (regular expressions, `^` and `$` per line), `AllBetween`, `TextFrom`, `Joined`, `HtmlDecoded`.
 - `TTestResponse` (`testclient.http`): `Status`, `Body`, every header line (`HeaderAt`, `HeaderCount`),
@@ -62,4 +71,4 @@ runs the live tests must therefore check that they ran: the last line is `ALL OK
   when it comes back empty, with `Max-Age=0` or with an expiry in 1970).
 - No JavaScript, no HTML parsing: the expectations look for text.
 
-Its own tests (`pasbuild test -m testclient`, 17) use a small HTTP server inside the test program.
+Its own tests (`pasbuild test -m testclient`, 18) use a small HTTP server inside the test program.

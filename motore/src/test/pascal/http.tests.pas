@@ -1,5 +1,5 @@
 { Lo strato HTTP: lettura della richiesta e ciò che rifiuta, coppie di un modulo, cookie, la
-  risposta com'è sul filo. Le connessioni vere sono provate da prova.sh. }
+  risposta com'è sul filo. Le connessioni vere sono provate da server.livetests.pas (pspd). }
 unit Http.Tests;
 
 interface

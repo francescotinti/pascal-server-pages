@@ -271,11 +271,37 @@ tappa, il suo commit, la CI verde, poi la successiva.
     - `prova.sh` della radice lancia le prove della bottega come una delle sue 137 verifiche, e
       `./build.sh livetest` le rilancia dopo: la bottega gira due volte (un minuto in più), finché T4
       non toglie lo script.
-  - T4 `prova.sh` della radice (opzioni, registri, segnali,
-    migrazioni, memoria). Restano in Python `relay_finto.py`, `fornitore_finto.py`, `ascolta.py`,
-    `protocollo.py`, `silenzio.py`; `ab` per il carico. Fuori dal piano: le prove dentro il processo,
-    senza rete.
-  - T5 (`confronta.sh` dal Pascal, attese immutate): **da confermare con l'utente dopo T4**.
+  - T4 **fatta** (2026-12-24): il server (`pspd/src/test/pascal/server.livetests.pas`, 137 verifiche
+    in dieci prove; **`prova.sh` della radice è tolto**). `./build.sh livetest` ora dà tre righe
+    `ALL OK`: pspd (server ed emporio, 194), scheletro (9), bottega (254). Da sapere:
+    - **il conto è ancora 137 ma non sono le stesse 137**: 134 hanno il titolo di prima; le tre che
+      lanciavano le prove di scheletro, bottega ed emporio non ci sono più (quelle prove girano per
+      conto loro, e la bottega non gira più due volte); le tre di `silenzio.py` (connessioni chiuse
+      per silenzio) ora si contano (prima fallivano la prova senza comparire nel conto);
+    - **le basi dei siti sotto carico stanno su un disco di memoria** (`/dev/shm`,
+      `NewMemoryFolder`), come faceva lo script con `/tmp`: sul disco (btrfs) lo scheletro perde
+      8 appunti su 200, tre volte su tre. È la saturazione di SQLite già nota (qui sotto, punto 1:
+      WAL o coda delle scritture, da decidere): la prova non la nasconde più di prima, ma non la
+      misura nemmeno;
+    - senza `ab` la verifica di memoria delle 60 000 richieste **fallisce** dicendo che cosa manca
+      (prima si saltava): la CI ora installa `apache2-utils`;
+    - le verifiche di memoria hanno in più la prova che le richieste sono riuscite (quante risposte
+      200, o 403 dove il giro finisce con un modulo rifiutato); le soglie sono quelle di prima;
+    - i visitatori insieme sono thread di un programma solo, non più centinaia di `curl`: il
+      carico arriva più fitto (tutto il giro dura 80 secondi; lo script alcuni minuti). I livelli
+      di memoria misurati sono vicini a quelli dello script, tranne i caricamenti da 200 kB (42 MB
+      contro 28: quattro in corso insieme davvero), dove la crescita resta sotto la soglia;
+    - non ci sono più `PSPD=`, `PORTA=` e le altre variabili dello script: le porte sono libere
+      al momento, il server è `pspd/target/pspd`;
+    - una prova sola: `tools/livetest.sh pspd/target/TestRunner N --suite TServerLiveTests.NOME`.
+    Restano in Python `relay_finto.py`, `fornitore_finto.py`, `ascolta.py`, `raccogli_http.py`,
+    `protocollo.py`, `silenzio.py`, `codice.py`; `ab` per il carico. Non provato: la prova su
+    una macchina senza `/dev/shm` (ripiega sulla cartella di lavoro, dove lo scheletro può
+    fallire); venti giri di fila delle verifiche di memoria (fatti tre giri interi).
+    Da decidere: i carichi di negozio, scheletro e bottega stanno nel modulo `pspd` (come nello
+    script) e ne usano i programmi di `examples/*/target`: spostarli ognuno nel suo modulo
+    cambierebbe i conti (9, 254) e darebbe un modulo di prove al negozio.
+  - T5 (`confronta.sh` dal Pascal, attese immutate): **da confermare con l'utente** (T4 è finita).
   - Da decidere alla fine: estrarre `testclient` in un repository suo, come `basedb`.
 - Dopo il cliente di prova, il resto dell'elenco deciso il 2026-12-23.
 
