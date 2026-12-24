@@ -223,8 +223,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   Poi, in ordine: 1 posta con TLS e autenticazione (libreria `mailkit`): ✅ E1 TLS (`smtps://`, `smtp+starttls://`, `--mail-ca`), ✅ E2 autenticazione (utente in `--mail`, `--mail-password-file`, `PSP_MAIL_PASSWORD`), ✅ E3 prove e siti (aiosmtpd, la bottega attraverso un relay col TLS), ✅ E4 HTML, copie e allegati (`Server.MailHtml`, `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`, `MailAttachUpload`); ⬜ 2 intestazioni di sicurezza (CSP, HSTS,
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;
-  ⬜ 6 Argon2id in `authdb` (le impronte vecchie restano valide); ⬜ 7 OpenAPI dal generatore; ⬜ 8 un cliente
-  di prova per i siti; ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
+  ⬜ 6 Argon2id in `authdb` (le impronte vecchie restano valide); ⬜ 7 OpenAPI dal generatore; 8 un cliente
+  di prova per i siti (anticipato; modulo `testclient`): ✅ T1 la libreria e lo scheletro, ⬜ T2 l'emporio, ⬜ T3 la bottega, ⬜ T4 `prova.sh`; ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
   MySQL, le scritture su SQLite.
 
 ## Rischi noti

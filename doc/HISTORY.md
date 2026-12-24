@@ -2,6 +2,37 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Cliente di prova, tappa T1: il modulo testclient e lo scheletro
+
+- **Piano approvato dall'utente** («Approvo T1-T4, modulo nel repository, prove separate»): riscrivere
+  in Pascal le prove dal vivo, oggi script bash con `curl` e `grep` dentro stringhe passate a `eval`
+  (una verifica che fallisce dice solo il titolo; chi fa un sito suo non ha niente da riusare). T1 la
+  libreria e lo scheletro, T2 l'emporio, T3 la bottega, T4 `prova.sh`; `confronta.sh` (T5) si decide
+  dopo T4. Restano in Python i programmi finti e `protocollo.py`, `silenzio.py`; `ab` per il carico.
+- **Il modulo `testclient/`** (in inglese, riusabile, come i plugin): `TTestSite` avvia il programma su
+  una porta libera con l'uscita in un file e lo ferma con SIGTERM; `TTestBrowser` tiene i cookie, manda
+  moduli col token, carica file; `TTestResponse` ha le attese (`ExpectStatus`, `ExpectText`,
+  `ExpectRedirect`…) che dicono atteso e ottenuto; `TLiveTestCase` è un `TTestCase` di Blaise con
+  `Check('titolo')`. È il `TestRestTemplate` su una porta a caso, non `MockMvc`.
+- **Scelte.** (1) Una verifica fallita **non ferma** le successive, come negli script: un'eccezione al
+  primo errore avrebbe nascosto il resto della storia. (2) Il cliente HTTP è scritto qui, sopra
+  `Net.Sockets`: una connessione a richiesta, l'indirizzo mandato com'è, ogni riga di intestazione
+  tenuta; quello di Blaise tiene le intestazioni in un dizionario per nome (letto nel sorgente: due
+  `Set-Cookie` non ci starebbero; non provato). (3) L'uscita del programma va in un file passando da
+  `sh -c 'exec …'`: il processo fermato è il programma stesso, e uno che scrive molto non riempie un
+  tubo. (4) Le prove stanno in `src/test/pascal` del sito, quindi `./build.sh` compila e lancia il loro
+  programma, che però prova solo con `LIVETEST=1`.
+- **Nota del side agent accolta**: prove saltate uscivano con 0, cioè verdi senza aver provato nulla
+  se la variabile mancava per una svista. Ora `tools/livetest.sh PROGRAMMA N` mette la variabile e
+  pretende l'ultima riga `ALL OK (N checks)`; e con `LIVETEST=1` un giro senza verifiche fallisce.
+- **Lo scheletro**: le sue 9 verifiche (non 10, come detto nel piano) coi titoli di prima, in
+  `examples/scheletro/src/test/pascal/scheletro.livetests.pas`; `examples/scheletro/prova.sh` tolto.
+  `prova.sh` della radice chiama il programma nuovo; `./build.sh livetest -m scheletro` lo lancia da solo.
+- **Verifiche**: i 15 test del modulo (un server HTTP finto in un thread del programma dei test);
+  tre attese rotte apposta nello scheletro (testo, rimando, stato): tre FAIL con atteso e ottenuto, le
+  altre sei verifiche proseguite, uscita 1; il conto sbagliato (10 al posto di 9) rifiutato.
+- **Posta**: l'utente non pensa di usare Microsoft 365 come relay: OAuth resta fuori.
+
 ## 2026-12-23 — Posta, tappa E4: HTML, copie e allegati nelle pagine
 
 - **Sei metodi che preparano il prossimo `SendMail`**: `Server.MailHtml`, `MailReplyTo`, `MailCc`,

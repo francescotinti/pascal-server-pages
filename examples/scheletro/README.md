@@ -6,7 +6,7 @@ in un solo programma. È un quaderno di appunti: un elenco, un modulo con valida
 
     ../../build.sh compile        # dalla radice del repository: strumenti, generatore, motore e siti
     ./avvia.sh 8080 --dev         # http://127.0.0.1:8080/  (--dev ricarica le viste modificate)
-    ./prova.sh                    # i controlli; ultima riga attesa: TUTTO OK
+    ../../build.sh livetest -m scheletro   # le prove dal vivo; ultima riga attesa: ALL OK (9 checks)
 
 Il programma è `target/scheletro`.
 
@@ -16,7 +16,8 @@ Il programma è `target/scheletro`.
    (`~/.pasbuild/repository`), accanto alle librerie `basedb`, `migrationsdb` e `authdb`.
 2. Copiare questa cartella dove si vuole.
 3. In `project.xml`: aggiungere `<version>`, `<author>` e `<license>` (qui vengono dall'aggregatore), togliere
-   `<moduleDependencies>` e dichiarare il motore fra le dipendenze:
+   `<moduleDependencies>` e dichiarare il motore fra le dipendenze (e `testclient`, installato allo stesso
+   modo con `./build.sh install -m testclient`, se si tengono le prove dal vivo):
 
        <dependency>
          <name>psp</name>
@@ -32,6 +33,22 @@ generatore del repository (`tools/pspbeans/target/pspbeans --unit=scheletrobeans
 src/main/pascal/controllers/*.pas`); dentro il repository lo fa
 `build.sh` a ogni build.
 
+## Le prove dal vivo
+
+`src/test/pascal/scheletro.livetests.pas` avvia il programma compilato su una porta libera e una base
+nuova, e gli chiede ciò che chiederebbe un visitatore: l'elenco vuoto, un modulo senza token, un
+appunto salvato e poi tolto. È scritto col modulo `testclient` del repository (`testclient/README.md`):
+chi viene da Spring lo legga come un `TestRestTemplate` su una porta a caso, non come `MockMvc`.
+
+    Self.Check('appunto salvato: si va alla sua pagina');
+    Browser.Post('/', ['titolo=Latte & <pane>', 'testo=Domani mattina']).ExpectRedirect(302, '/nota/1');
+
+Una verifica che fallisce dice che cosa si aspettava e che cosa è arrivato, e le altre proseguono.
+Il programma delle prove (`target/TestRunner`) è compilato da `./build.sh` insieme al resto, ma le
+prove partono solo con `LIVETEST=1`: lo fa `./build.sh livetest -m scheletro`, che pretende anche il
+numero di verifiche atteso (`tools/livetest.sh`). Una verifica nuova cambia quel numero in
+`pasbuild-plugins.properties` e in `prova.sh`.
+
 ## Che cosa sta dove
 
 | Dove | Che cosa |
@@ -43,6 +60,7 @@ src/main/pascal/controllers/*.pas`); dentro il repository lo fa
 | `src/main/pascal/dao/` | le istruzioni SQL, e solo lì (`TNotaDao`) |
 | `src/main/pascal/controllers/` | un controller per indirizzo: `/` e `/nota/{id}` |
 | `src/main/pascal/generated/` | l'unità che registra gli oggetti, scritta dal generatore: non si modifica a mano |
+| `src/test/pascal/` | le prove dal vivo (qui sopra) |
 | `views/` | le pagine; `before.psp` vale per tutte, `parti/` sono i pezzi inclusi |
 | `www/` | ciò che il browser può chiedere (`stile.css`) |
 | `migrazioni/` | lo schema della base: file SQL numerati (`001_note.sql`), applicati all'avvio una volta sola e in ordine; un cambio è un file nuovo in coda (`doc/TECNICO.md`, «Migrazioni»). `context.xml` dice dove sono |

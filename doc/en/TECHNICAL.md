@@ -61,7 +61,7 @@ Commands, from the root:
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # and prova.sh next to it
     examples/bottega/avvia.sh 8091 --dev      # and prova.sh next to it (254 checks)
-    examples/scheletro/avvia.sh 8080 --dev    # and prova.sh next to it
+    examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (9 checks)
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
   PasBuild 1.12.0, the commit of the `basedb` library. `toolchain.sh` prepares them under `~/.cache/psp`
@@ -101,6 +101,29 @@ Commands, from the root:
 - Continuous integration (`.github/workflows/build.yml`): a single job on Ubuntu with PostgreSQL 17,
   MariaDB 11 and MySQL 8.4 containers: `toolchain.sh`, `build.sh test`, a check that the generated files are
   those in the repository (`git diff --exit-code`), `build.sh livetest`, `build.sh snapshot`.
+
+## Live tests in Pascal (the `testclient` module)
+
+The `testclient/` module (in English, with nothing of this project inside: `testclient/README.md`) is a
+library for testing a site live: it starts the compiled program on a free port, talks to it over HTTP
+like a browser (cookies, forms with the token, uploaded files) and says what it expected and what
+came instead. The tests are `blaise.testing` tests in the site's `src/test/pascal`; inside a method,
+`Check('title')` opens a check, and one that fails does not stop the others.
+
+- The scheletro uses it (`examples/scheletro/src/test/pascal`, 9 checks); emporio, bottega and `prova.sh`
+  are still scripts (plan in `NEXT_SESSION.md`).
+- The test program is among the tests `./build.sh` compiles and runs, but it **really tests only with
+  `LIVETEST=1`**: without it it says the tests were skipped and exits with 0. So whoever runs them goes
+  through `tools/livetest.sh PROGRAM N`, which sets the variable and demands the last line
+  `ALL OK (N checks)`: skipped tests, or a check that vanished, are an error. `./build.sh livetest -m
+  scheletro` does this.
+- The HTTP client is its own (`testclient.http`, on `Net.Sockets`), not the one of Blaise's library: it
+  must send an address as written (`/../README.md`) and read every header line, repeated ones included
+  (two `Set-Cookie`); Blaise's keeps the headers in a dictionary by name (read in the source, not tried).
+- Limits: plain HTTP to 127.0.0.1 only, one connection per request; of a cookie only the name is looked
+  at (not path, domain, expiry); no JavaScript and no HTML parsing.
+- Work folders under `~/.cache/psp/NAME` (`SetWorkRoot`), removed when the test ends; `LIVETEST_KEEP=1`
+  keeps them. Its own tests (15) use a fake HTTP server inside the test program.
 
 ## The engine's units
 

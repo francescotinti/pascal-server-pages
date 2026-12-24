@@ -456,7 +456,7 @@ In the bottega: `src/main/pascal/controllers/gestoreerrori.pas` (404, 405 and 50
 `405`, `500`; 503 for database errors).
 
 Complete example: `examples/scheletro/` (`./build.sh` from the root compiles it: generator on the models, then the
-program `examples/scheletro/target/scheletro`); it is tested with `examples/scheletro/prova.sh`.
+program `examples/scheletro/target/scheletro`); it is tested with `./build.sh livetest -m scheletro` (the live tests in Pascal: `examples/scheletro/README.md`).
 
 ## Controllers: the code before the page ("Model 2", MVC)
 

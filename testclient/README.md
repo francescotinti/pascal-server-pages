@@ -1,0 +1,62 @@
+# testclient
+
+Live tests for a web site, written in Pascal (Blaise): the compiled program is started on a free port
+and asked over HTTP what a visitor would ask. Closer to Spring's `TestRestTemplate` on a random port
+than to `MockMvc`: nothing is simulated, the program under test is the one that will be deployed.
+
+    procedure TNotesLiveTests.FromTheEmptyListToTheDeletedNote;
+    var
+      Site: TTestSite;
+      Browser: TTestBrowser;
+      Page: TTestResponse;
+    begin
+      Site := Self.NewSite(ProgramFolder() + '/scheletro');
+      Site.Option('--root=' + ExtractFileDir(ProgramFolder()) + '/www');
+      Site.Option('--db=scheletro=' + Self.NewFolder('base') + '/base.sqlite');
+      Self.StartSite(Site, '/stile.css');
+      Browser := Self.NewBrowser(Site);
+
+      Self.Check('home: the list is empty');
+      Page := Browser.Get('/').ExpectStatus(200).ExpectText('No notes yet');
+
+      Self.Check('a form without the token: 403');
+      Browser.Post('/', ['title=Intruder']).ExpectStatus(403);
+
+      Browser.Token := Page.FormToken();
+      Self.Check('a saved note: on to its page');
+      Browser.Post('/', ['title=Milk & bread']).ExpectRedirect(302, '/note/1');
+
+      Self.Done();
+    end;
+
+- `TLiveTestCase` (unit `testclient`) is a `TTestCase` of `blaise.testing`. `Check('title')` opens a
+  check; a failed expectation fails that check and the test, but the checks after it still run. Every
+  check prints `ok   title` or `FAIL title` with what was expected and what came instead. The sites
+  are stopped (SIGTERM) and the work folders removed when the method ends, however it ends.
+- `TTestSite` (`testclient.site`): the program, its options and environment, a free port, its output
+  in a file (`Output`), `Stop` with the exit status.
+- `TTestBrowser` (`testclient.browser`): keeps cookies, `Get`, `Head`, `Post` (a form), `Press` (a
+  form with no fields), `Upload` (multipart, one file), `Send` (any method and body), `WithHeader` (for
+  the next request only), `Follow`. Redirects are not followed unless asked. The path goes out as
+  written (`/../file` is not tidied up).
+- `TTestResponse` (`testclient.http`): `Status`, `Body`, every header line (`HeaderAt`, `HeaderCount`),
+  `Location`, `Count`, `Between`, `FormToken`, and the expectations `ExpectStatus`, `ExpectText`,
+  `ExpectNoText`, `ExpectCount`, `ExpectBody`, `ExpectHeader`, `ExpectNoHeader`, `ExpectRedirect`.
+
+## Running
+
+The test program of a site ends with `Halt(RunLiveTests())`. It runs the tests **only with
+`LIVETEST=1`** in the environment: without it it says that they were skipped and exits with 0, so the
+program can live among the tests `pasbuild test` runs without starting servers at every build. Whoever
+runs the live tests must therefore check that they ran: the last line is `ALL OK (N checks)`, and with
+`LIVETEST=1` a run without a single check fails. Work folders go under `$LIVETEST_WORK`, or what
+`SetWorkRoot` says, or `~/.cache/livetest`; `LIVETEST_KEEP=1` keeps them.
+
+## Limits
+
+- Plain HTTP to 127.0.0.1, one connection per request (`Connection: close`).
+- Cookies are kept by name only: path, domain and expiry dates are not looked at (a cookie is dropped
+  when it comes back empty, with `Max-Age=0` or with an expiry in 1970).
+- No JavaScript, no HTML parsing: the expectations look for text.
+
+Its own tests (`pasbuild test -m testclient`, 15) use a small HTTP server inside the test program.

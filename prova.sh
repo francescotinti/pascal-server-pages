@@ -496,7 +496,7 @@ fi
 SCHELETRO="${SCHELETRO:-$HERE/examples/scheletro/target/scheletro}"
 if [ -x "$SCHELETRO" ]; then
   SITO="$HERE/examples/scheletro"
-  ok "lo scheletro (controller e viste): la sua prova" '[ "$(SCHELETRO="$SCHELETRO" PORTA="${PORTA_SCHELETRO:-8197}" "$SITO/prova.sh" | tail -1)" = "TUTTO OK" ]'
+  ok "lo scheletro (controller e viste): la sua prova" '"$HERE/tools/livetest.sh" "$SITO/target/TestRunner" 9 > "$DATI/scheletro.txt" 2>&1' || tail -20 "$DATI/scheletro.txt"
   PORTA_SCHELETRO="${PORTA_SCHELETRO:-8197}"
   "$SCHELETRO" --root="$SITO/www" --views="$SITO/views" --context="$SITO/context.xml" --port="$PORTA_SCHELETRO" --db="scheletro=$DATI/scheletro.sqlite" --quiet &
   CUSTODE=$!

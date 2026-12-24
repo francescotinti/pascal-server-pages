@@ -455,7 +455,7 @@ Nella bottega: `src/main/pascal/controllers/gestoreerrori.pas` (404, 405 e 500 c
 `405`, `500`; 503 per gli errori della base di dati).
 
 Esempio completo: `examples/scheletro/` (lo compila `./build.sh` dalla radice: generatore sui modelli, poi il
-programma `examples/scheletro/target/scheletro`); si prova con `examples/scheletro/prova.sh`.
+programma `examples/scheletro/target/scheletro`); si prova con `./build.sh livetest -m scheletro` (le prove dal vivo in Pascal: `examples/scheletro/README.md`).
 
 ## Controller: il codice prima della pagina («Model 2», MVC)
 

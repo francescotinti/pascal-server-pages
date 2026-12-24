@@ -57,7 +57,7 @@ Comandi, dalla radice:
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # e prova.sh accanto
     examples/bottega/avvia.sh 8091 --dev      # e prova.sh accanto (254 verifiche)
-    examples/scheletro/avvia.sh 8080 --dev    # e prova.sh accanto
+    examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (9 verifiche)
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
   PasBuild 1.12.0, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
@@ -96,6 +96,29 @@ Comandi, dalla radice:
 - Integrazione continua (`.github/workflows/build.yml`): un solo job su Ubuntu con contenitori PostgreSQL 17,
   MariaDB 11 e MySQL 8.4: `toolchain.sh`, `build.sh test`, controllo che i file generati siano quelli del
   repository (`git diff --exit-code`), `build.sh livetest`, `build.sh snapshot`.
+
+## Prove dal vivo in Pascal (modulo `testclient`)
+
+Il modulo `testclient/` (in inglese, senza nulla di questo progetto dentro: `testclient/README.md`) è una
+libreria per provare un sito dal vivo: avvia il programma compilato su una porta libera, gli parla in
+HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa si aspettava e che cosa
+è arrivato. Le prove sono test di `blaise.testing` in `src/test/pascal` del sito; dentro un metodo,
+`Check('titolo')` apre una verifica, e una che fallisce non ferma le altre.
+
+- Lo usa lo scheletro (`examples/scheletro/src/test/pascal`, 9 verifiche); emporio, bottega e `prova.sh`
+  sono ancora script (piano in `NEXT_SESSION.md`).
+- Il programma delle prove è fra i test che `./build.sh` compila e lancia, ma **prova davvero solo con
+  `LIVETEST=1`**: senza dice che le ha saltate ed esce con 0. Per questo chi le lancia passa da
+  `tools/livetest.sh PROGRAMMA N`, che mette la variabile e pretende l'ultima riga `ALL OK (N checks)`:
+  prove saltate, o una verifica sparita, sono un errore. `./build.sh livetest -m scheletro` fa questo.
+- Il cliente HTTP è suo (`testclient.http`, sopra `Net.Sockets`), non quello della libreria di Blaise:
+  serve mandare un indirizzo com'è scritto (`/../README.md`) e leggere ogni riga di intestazione, anche
+  le ripetute (due `Set-Cookie`); quello di Blaise tiene le intestazioni in un dizionario per nome
+  (letto nel sorgente, non provato).
+- Limiti: solo HTTP in chiaro verso 127.0.0.1, una connessione a richiesta; dei cookie si guarda solo
+  il nome (non percorso, dominio, scadenza); nessun JavaScript e nessuna lettura dell'HTML.
+- Cartelle di lavoro sotto `~/.cache/psp/NOME` (`SetWorkRoot`), tolte a fine prova; `LIVETEST_KEEP=1` le
+  lascia. I suoi test (15) usano un server HTTP finto dentro il programma dei test.
 
 ## Le unità del motore
 

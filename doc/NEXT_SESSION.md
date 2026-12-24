@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-23.
+Aggiornato il 2026-12-24.
 
 **Validazione e moduli**, piano approvato dall'utente il 2026-12-23: una libreria a sé, `validator`
 (https://github.com/francescotinti/validator, pubblica, in inglese, MIT, senza dipendenze), sul modello delle
@@ -190,8 +190,8 @@ tappa, il suo commit, la CI verde, poi la successiva.
       applicazioni». **Microsoft 365 sta togliendo utente e parola d'ordine per spedire** (nota del
       side agent accolta il 2026-12-23, verificata con una ricerca: spento per impostazione
       predefinita da fine dicembre 2026, rimozione da datare nel 2027; date spostate più volte, la
-      pagina di Microsoft non è stata letta direttamente). **Se il relay dell'utente è Microsoft 365
-      va deciso ora**: OAuth nella libreria (una tappa nuova) oppure un servizio di consegna;
+      pagina di Microsoft non è stata letta direttamente). L'utente il 2026-12-24: non pensa
+      di usare Microsoft 365 come relay, quindi OAuth resta fuori;
     - l'utente può essere un indirizzo di posta scritto com'è (`smtps://info@example.org@smtp.example.org`:
       l'host comincia dopo l'ultima `@`); `%XX` serve solo per `%`, `/`, `?`, `#` e lo spazio;
     - la parola d'ordine sta in memoria in chiaro per tutta la vita del programma.
@@ -222,8 +222,30 @@ tappa, il suo commit, la CI verde, poi la successiva.
     `email` di Python); allegati vicini ai 10 MB sotto carico (stanno in memoria, codificati un terzo
     in più); i metodi dei controller dal vivo in un sito (provati nei test del motore e, dalle pagine,
     dal vivo).
-- Dopo la posta, nell'ordine deciso il 2026-12-23: il cliente di prova, anticipato,
-  per riscrivere in Pascal le prove dal vivo; poi il resto dell'elenco.
+- **Cliente di prova**, piano approvato dall'utente il 2026-12-24 («Approvo T1-T4, modulo nel
+  repository, prove separate»): le prove dal vivo riscritte in Pascal col modulo `testclient/`
+  (`doc/TECNICO.md`, «Prove dal vivo in Pascal»). A ogni tappa lo script vecchio si toglie solo quando
+  il nuovo ha le stesse verifiche, con gli stessi titoli e lo stesso conto, e tre rotte apposta
+  falliscono.
+  - T1 **fatta** (2026-12-24): il modulo (15 test) e lo scheletro (9 verifiche;
+    `examples/scheletro/prova.sh` tolto). Da sapere:
+    - le prove partono **solo con `LIVETEST=1`**; `./build.sh` compila e lancia il loro programma, che
+      senza la variabile dice «skipped» ed esce con 0. Chi le lancia passa da `tools/livetest.sh
+      PROGRAMMA N`, che pretende il conto (nota del side agent accolta);
+    - una verifica fallita non ferma le successive (come negli script);
+    - il cliente HTTP è scritto nel modulo; quello di Blaise non è stato provato, solo letto;
+    - dei cookie si guarda solo il nome: un sito che ne mette due uguali su percorsi diversi non si
+      prova bene così.
+    Non provato: un sito fuori dal repository con `testclient` installato nel deposito di PasBuild
+    (scritto nel README dello scheletro, non eseguito); il modulo su un'altra piattaforma.
+  - T2 l'emporio; T3 la bottega (due commit: negozio, cassa e posta; poi area riservata, secondo
+    fattore, fornitore esterno, relay); T4 `prova.sh` della radice (opzioni, registri, segnali,
+    migrazioni, memoria). Restano in Python `relay_finto.py`, `fornitore_finto.py`, `ascolta.py`,
+    `protocollo.py`, `silenzio.py`; `ab` per il carico. Fuori dal piano: le prove dentro il processo,
+    senza rete.
+  - T5 (`confronta.sh` dal Pascal, attese immutate): **da confermare con l'utente dopo T4**.
+  - Da decidere alla fine: estrarre `testclient` in un repository suo, come `basedb`.
+- Dopo il cliente di prova, il resto dell'elenco deciso il 2026-12-23.
 
 **Registri (logging)**, piano approvato dall'utente il 2026-12-22 («nome logkit, formato properties»): una
 libreria a sé ispirata a log4j, come `basedb` e `authdb`; una tappa, il suo commit, la CI verde, poi la
