@@ -1295,4 +1295,4 @@ Regole (un errore qui si vede solo a tempo di esecuzione):
 - un nome nell'elenco di `HasMember` senza il suo ramo in `Invoke` dà alla pagina l'errore «… non c'è ancora
   in questa versione»;
 - lo script non vede file, processi o rete: ogni membro si aggiunge uno per uno;
-- un test per ogni metodo e proprietà, e una pagina in `tests/pagine` (la copre `confronta.sh`).
+- un test per ogni metodo e proprietà, e una pagina in `tests/pagine` (la copre `server.snapshots.pas`).

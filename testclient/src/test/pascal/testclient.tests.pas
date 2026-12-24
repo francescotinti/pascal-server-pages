@@ -4,7 +4,8 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Generics.Collections, testclient.checks, testclient.http,
-  IO.Files, testclient.browser, testclient.site, testclient.text, testclient.fakeserver, testclient.load;
+  IO.Files, testclient.browser, testclient.site, testclient.text, testclient.fakeserver, testclient.load,
+  testclient.curl, testclient.snapshot;
 
 type
   TTestClientTests = class(TTestCase)
@@ -29,6 +30,9 @@ type
     procedure AProgramIsStartedAndStopped;
     procedure AProgramThatEndsByItselfAndACommand;
     procedure ManyVisitorsAtOnceAndASignal;
+    procedure LinesReplacedAndSorted;
+    procedure CurlOptionsBecomeARequest;
+    procedure ARecordedAnswerIsComparedOrWritten;
   end;
 
   { Counts how many times each visitor ran; the third one fails. }
@@ -506,6 +510,99 @@ begin
   AssertTrue('a command that is not there does not end with 0', ExitCode <> 0);
   AssertEquals('a < b & "c" ''d''', HtmlDecoded('a &lt; b &amp; &quot;c&quot; &#39;d&#39;'));
   AssertEquals('&lt;', HtmlDecoded('&amp;lt;'));
+  DeleteTree(Folder);
+end;
+
+procedure TTestClientTests.LinesReplacedAndSorted;
+var
+  Lines: TList<string>;
+begin
+  AssertEquals('id=… and id=…', Replaced('id=0123abcd and id=ffff0000', 'id=[0-9a-f]{8}', 'id=…'));
+  AssertEquals('the group comes back', 'key: <…>', Replaced('key: <abc>', '(key: <)[a-z]+', '$1…'));
+  AssertEquals('only the first of each line, as sed without g', 'x=… x=2' + #10 + 'none' + #10 + 'x=… x=4',
+    ReplacedOnceALine('x=1 x=2' + #10 + 'none' + #10 + 'x=3 x=4', 'x=[0-9]', 'x=…'));
+  AssertEquals('the last line end stays', 'b' + #10, ReplacedOnceALine('a' + #10, 'a', 'b'));
+  AssertEquals('', ReplacedOnceALine('', 'a', 'b'));
+  Lines := LinesOf('one' + #10 + #10 + 'three');
+  AssertEquals(3, Lines.Count);
+  AssertEquals('', Lines[1]);
+  AssertEquals('three', Lines[2]);
+  AssertEquals(0, LinesOf('').Count);
+  AssertEquals('byte order: capitals first, a prefix before the longer one',
+    'B' + #10 + 'a' + #10 + 'ab' + #10 + 'b' + #10, SortedLines('b' + #10 + 'ab' + #10 + 'B' + #10 + 'a'));
+end;
+
+procedure TTestClientTests.CurlOptionsBecomeARequest;
+var
+  Request: TCurlRequest;
+  Folder: string;
+  Refused: Boolean;
+begin
+  Request := ParseCurl(['-d', 'a=1', '-d', 'b=2', '-H', 'X-Asked: yes']);
+  AssertEquals('POST', Request.Method);
+  AssertEquals('a=1&b=2', Request.Body);
+  AssertEquals('application/x-www-form-urlencoded', Request.ContentType);
+  AssertEquals(1, Request.Headers.Count);
+  AssertEquals(6, Request.OptionCount);
+  Request := ParseCurl(['--data-urlencode', 'name=a b&c=è', '-H', 'Content-Type: text/plain', '-X', 'PUT']);
+  AssertEquals('PUT', Request.Method);
+  AssertEquals('name=a%20b%26c%3D%C3%A8', Request.Body);
+  AssertEquals('the header decides the type', 'text/plain', Request.ContentType);
+  AssertEquals(0, Request.Headers.Count);
+  Request := ParseCurl(['-I', '-o', '/dev/null']);
+  AssertEquals('HEAD', Request.Method);
+  AssertFalse(Request.BodyWanted);
+  AssertEquals(3, Request.OptionCount);
+  AssertEquals('GET', TCurlRequest.Create().Method);
+  AssertEquals('image/jpeg', CurlFileType('Photo.JPG'));
+  AssertEquals('', CurlFileType('archive.zip'));
+  Folder := GetEnvironmentVariable('HOME') + '/.cache/psp/testclient-tests';
+  PutFile(Folder + '/note.txt', 'hello');
+  Request := ParseCurl(['-F', 'title=one', '-F', 'file=@' + Folder + '/note.txt;filename=a"b.dat']);
+  AssertEquals('POST', Request.Method);
+  AssertTrue(StartsStr('multipart/form-data; boundary=', Request.ContentType));
+  AssertTrue('a field', Pos('name="title"' + Line + Line + 'one' + Line, Request.Body) >= 0);
+  AssertTrue('a file: the quote in its name is escaped, the type comes from the file read',
+    Pos('name="file"; filename="a%22b.dat"' + Line + 'Content-Type: text/plain' + Line + Line + 'hello' + Line, Request.Body) >= 0);
+  AssertTrue(EndsStr('--' + Line, Request.Body));
+  Request := ParseCurl(['-F', 'file=@' + Folder + '/note.txt;type=image/png']);
+  AssertTrue(Pos('filename="note.txt"' + Line + 'Content-Type: image/png', Request.Body) >= 0);
+  Refused := False;
+  try
+    ParseCurl(['--compressed', 'x']);
+  except
+    on Problem: Exception do
+      Refused := Pos('--compressed', Problem.Message) >= 0;
+  end;
+  AssertTrue('an option it does not know is refused by name', Refused);
+  DeleteTree(Folder);
+end;
+
+procedure TTestClientTests.ARecordedAnswerIsComparedOrWritten;
+var
+  Recorder, Reader: TSnapshots;
+  Folder: string;
+begin
+  Folder := GetEnvironmentVariable('HOME') + '/.cache/psp/testclient-tests';
+  Recorder := TSnapshots.Create(Folder + '/recorded', True);
+  Recorder.Replace('/tmp/work-123', 'WORK');
+  AssertTrue(Recorder.Matches('pages/home.txt', 'status: 200' + #10 + 'saved in /tmp/work-123/a' + #10));
+  AssertEquals('what changes is written as a fixed word', 'status: 200' + #10 + 'saved in WORK/a' + #10,
+    FileText(Folder + '/recorded/pages/home.txt'));
+  Reader := TSnapshots.Create(Folder + '/recorded', False);
+  Reader.Replace('/tmp/work-456', 'WORK');
+  AssertTrue(Reader.Matches('pages/home.txt', 'status: 200' + #10 + 'saved in /tmp/work-456/a' + #10));
+  AssertEquals('', Reader.Difference());
+  { the same word for another value: the newer one counts }
+  Reader.Replace('/tmp/work-789', 'WORK');
+  AssertTrue(Reader.Matches('pages/home.txt', 'status: 200' + #10 + 'saved in /tmp/work-789/a' + #10));
+  AssertFalse(Reader.Matches('pages/home.txt', 'status: 200' + #10 + 'saved in /elsewhere/a' + #10));
+  AssertEquals('pages/home.txt, line 2: expected "saved in WORK/a", got "saved in /elsewhere/a"', Reader.Difference());
+  AssertFalse('comparing does not write', Reader.Matches('pages/other.txt', 'x'));
+  AssertTrue(Pos('nothing is recorded as pages/other.txt', Reader.Difference()) >= 0);
+  AssertFalse(FileExists(Folder + '/recorded/pages/other.txt'));
+  AssertEquals('', FirstDifference('same' + #10, 'same' + #10));
+  AssertTrue(Pos('the recorded text ends here', FirstDifference('a' + #10, 'a' + #10 + 'b' + #10)) >= 0);
   DeleteTree(Folder);
 end;
 

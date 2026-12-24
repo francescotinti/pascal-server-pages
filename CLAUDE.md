@@ -51,10 +51,10 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore, `pspqr.pas` i codici QR, `pspoidc.pas` il cliente OpenID Connect («entra con un fornitore esterno»), `pspjwt.pas` i JWT in lettura · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine), `pspvalid.pas` (i controlli sui valori: validatori per nome, formati del sito, testi dei rifiuti; sopra `validator`), `psprules.pas` (le regole dei campi dichiarate una volta: nella classe, metodo `Rules`, o nel file del sito, `<rules>`),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
-- `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 18 test suoi; `testclient/README.md`): avvia il
+- `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 21 test suoi; `testclient/README.md`): avvia il
   programma compilato, gli parla in HTTP con cookie e moduli, dice atteso e ottenuto. La usano lo scheletro
-  (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per `confronta.sh`) e il server (`pspd/src/test/pascal/server.livetests.pas`, 137 verifiche: era `prova.sh`).
-- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/livetest.sh` (lancia un programma di prove dal vivo e ne pretende il conto delle verifiche); `tools/relay_finto.py`, `leggi_lettera.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
+  (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per le risposte registrate) e il server (`pspd/src/test/pascal/server.livetests.pas`, 137 verifiche: era `prova.sh`; `server.snapshots.pas`, le risposte registrate: era `confronta.sh`).
+- `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/livetest.sh` (lancia un programma di prove dal vivo e ne pretende il conto delle verifiche), `tools/snapshot.sh` (lo stesso per le risposte registrate: il conto dipende dai server delle basi indicati); `folder_letters.py`, `table_rows.py` (lettere di una cartella e righe di una base, per le risposte registrate della bottega); `tools/relay_finto.py`, `leggi_lettera.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
   `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; l'acquisto di prova è in
@@ -110,7 +110,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `toolchain.version`, clonata in `~/.cache/psp/mailkit`, in inglese; per lavorarci
   `MAILKIT_SRC=~/IdeaProjects/mailkit`; suo `build.sh`: attesi 28 test (un server SMTP finto dentro il
   programma dei test). Nel motore `pspmail.pas` è lo strato sopra di lei: i suoi errori portano le parti
-  (`Fault`, `Code`, `Detail`), il testo italiano lo compone `PspMailText`. `confronta.sh` prende da lei i
+  (`Fault`, `Code`, `Detail`), il testo italiano lo compone `PspMailText`. Le risposte registrate prendono da lei i
   certificati di prova del TLS (`src/test/tls`).
 
 ## Comandi
@@ -120,11 +120,11 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     ./build.sh livetest              # le prove dal vivo: server ed emporio (194 verifiche), scheletro (9), bottega (254): tre righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
     ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 254)
-    ./build.sh snapshot              # le risposte di tests/attese (confronta.sh); -p record le riscrive
+    ./build.sh snapshot              # le risposte di tests/attese (server.snapshots.pas): «ALL OK (206 checks)», 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
 
-Con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` (indirizzi in `doc/TECNICO.md`) test e `confronta.sh` provano
+Con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` (indirizzi in `doc/TECNICO.md`) test e risposte registrate provano
 anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Connect contro un fornitore in rete (`python3 tools/fornitore_finto.py 8298 &` e
 `PSP_TEST_OIDC=http://127.0.0.1:8298`); con `PSP_TEST_REDIS` le sessioni in Redis (Valkey di prova:
 `~/.cache/psp/redis/start.sh`, porta 63799, accetta `stop`).
@@ -132,9 +132,10 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 ## Prima di ogni commit
 
 - `./build.sh && ./build.sh livetest && ./build.sh snapshot` (i due ultimi non compilano; sono le
-  prove in Pascal del server e dei siti, e `confronta.sh`, che si può ancora lanciare da solo), con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se
+  prove in Pascal del server e dei siti, e le risposte registrate; un gruppo solo:
+  `SNAPSHOT=1 tools/livetest.sh pspd/target/TestRunner 3 --suite TSnapshotTests.TheShop`), con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostate se
   tocchi i dati. Se cambia solo un sito: `./build.sh compile -m SITO` e le sue prove (`./build.sh livetest -m bottega`).
-- Se `confronta.sh` dice una differenza voluta: `./build.sh snapshot -p record` (o `REGISTRA=1 ./confronta.sh`), poi leggere `git diff tests/attese`
+- Se `./build.sh snapshot` dice una differenza voluta: `./build.sh snapshot -p record`, poi leggere `git diff tests/attese`
   riga per riga prima del commit. Una differenza non voluta è un difetto, non un'attesa da riscrivere.
 - I file generati (`examples/*/src/main/pascal/generated`) li rifà `build.sh`: se cambiano vanno nel commit (la
   CI lo controlla).
@@ -278,7 +279,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Dopo una modifica ai registri: misurare con `--log` e senza contro il programma di prima (`git worktree`
   sotto `~/.cache/psp`, `ab -k -n 40000 -c 64`): comporre il testo sotto un lucchetto comune costa il 30%.
 
-### Server di prova e `confronta.sh`
+### Server di prova e risposte registrate
 
 - Server, download e dati di prova sotto `~/.cache/psp`, mai in `/tmp` (file di altri progetti: non toccarli).
 - I server lasciati accesi per il browser (emporio 8090, bottega 8091; la 8080 è di un altro programma) vanno
@@ -290,9 +291,13 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   avviati in sottofondo e fermati a fine prova.
 - MariaDB e MySQL di prova si fermano col pid di chi ascolta sulla porta (`ss -ltnp | grep 33069`, poi `kill PID`;
   33070 per MySQL): `kill $(pgrep …)` con un risultato vuoto dà errore.
-- `confronta.sh`: prima controlla che la porta sia libera (lo fa anche lo script: `ss -ltn`); gli ordinamenti
-  sono fissati con `LC_ALL=C`; ciò che dipende dal giorno va tolto prima di registrare (scadenze, date, anno).
-- `confronta.sh` con MySQL 8: `errore-lenta.psp` ogni tanto fallisce («interrotta: 0» contro «1»): MySQL non
+- Risposte registrate (`server.snapshots.pas`): le richieste si scrivono con le opzioni di `curl`
+  (`CompareSent('pagina.psp', ['-d', 'a=1'])`: il titolo e il nome dell'attesa ne dipendono); gli ordinamenti sono
+  per byte (`SortedLines`); ciò che dipende dal giorno va tolto prima di registrare (scadenze, date, anno). `sed
+  s/…/…/` senza `g` cambia solo il primo di ogni riga: `ReplacedOnceALine`, non `Replaced`. Una verifica nuova
+  cambia il 206 di `pasbuild-plugins.properties` (e i 9 per server in `tools/snapshot.sh` se è fra le pagine
+  delle basi).
+- Risposte registrate con MySQL 8: `errore-lenta.psp` ogni tanto fallisce («interrotta: 0» contro «1»): MySQL non
   interrompe la `sleep` (misurato il 2026-12-13: 1 volta su 25). Nella CI: `gh run rerun <id> --failed` e lo si
   riferisce.
 - Posta: `tools/relay_finto.py` ha `--tls=CERT,CHIAVE`, `--starttls=CERT,CHIAVE`, `--tls12`,

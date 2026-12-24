@@ -49,8 +49,19 @@ than to `MockMvc`: nothing is simulated, the program under test is the one that 
   Parallel)` runs them on a few threads and waits, `StartParallel` starts them and returns at once
   (a request still under way while the program is told to stop). The checks are made afterwards, by
   the thread of the test: the log is not for several threads.
-- `testclient.text`: what a shell script did with grep and sed: `HasMatch`, `FirstMatch`, `AllMatches`
-  (regular expressions, `^` and `$` per line), `AllBetween`, `TextFrom`, `Joined`, `HtmlDecoded`.
+- `testclient.text`: what a shell script did with grep, sed and sort: `HasMatch`, `FirstMatch`, `AllMatches`
+  (regular expressions, `^` and `$` per line), `Replaced`, `ReplacedOnceALine` (`sed s/…/…/` without its `g`),
+  `LinesOf`, `SortedLines` (byte order), `AllBetween`, `TextFrom`, `Joined`, `HtmlDecoded`.
+- `testclient.curl`: a request written with the options of a curl command line, for tests that were shell
+  scripts and must keep sending what curl sent: `ParseCurl(['-d', 'a=1', '-H', 'X-Name: value'])` gives a
+  `TCurlRequest`, `CurlSend(Browser, Path, Request)` sends it with the cookies of the browser. It knows `-d`,
+  `--data-binary`, `--data-urlencode`, `-F` (fields and files, with `;type=` and `;filename=`, and the type
+  curl guesses from the name), `-H`, `-X`, `-I`, `-o`; any other option is refused by name.
+- `testclient.snapshot`: recorded answers. `TSnapshots.Create(Folder, Recording)`; `Matches(Name, Text)`
+  compares the text, byte for byte, with the file of that name (or writes it, when recording);
+  `Replace(Actual, Stable)` first swaps what changes from run to run (a work folder, a port) for a fixed
+  word; `Difference` says the first line that differs. A program that uses it decides by itself when to
+  record (an environment variable).
 - `TTestResponse` (`testclient.http`): `Status`, `Body`, every header line (`HeaderAt`, `HeaderCount`),
   `Location`, `Count`, `Between`, `FormToken`, and the expectations `ExpectStatus`, `ExpectText`,
   `ExpectNoText`, `ExpectCount`, `ExpectBody`, `ExpectHeader`, `ExpectNoHeader`, `ExpectRedirect`.
@@ -71,4 +82,4 @@ runs the live tests must therefore check that they ran: the last line is `ALL OK
   when it comes back empty, with `Max-Age=0` or with an expiry in 1970).
 - No JavaScript, no HTML parsing: the expectations look for text.
 
-Its own tests (`pasbuild test -m testclient`, 18) use a small HTTP server inside the test program.
+Its own tests (`pasbuild test -m testclient`, 21) use a small HTTP server inside the test program.

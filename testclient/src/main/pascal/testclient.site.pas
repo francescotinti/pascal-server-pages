@@ -52,6 +52,9 @@ type
 
 { A TCP port of 127.0.0.1 that nobody is listening on right now. }
 function FreePort: Int;
+{ Waits until somebody listens on that port of 127.0.0.1 (a helper program that takes a moment to
+  start); False when TimeoutMs goes by first. }
+function WaitPort(Port, TimeoutMs: Int): Boolean;
 { The whole content of a file; '' when it is not there. }
 function FileText(const FileName: string): string;
 procedure PutFile(const FileName, Content: string);
@@ -61,6 +64,8 @@ procedure PauseMs(Milliseconds: Int);
 { Runs a command to its end and gives what it wrote, output and then errors; Arguments[0] is the
   program, looked for in the PATH. ExitCode is -1 when it could not start. }
 function CommandOutput(const Arguments: array of string; out ExitCode: Int): string;
+{ The same, with the arguments in a list. }
+function CommandOutputOf(Arguments: TList<string>; out ExitCode: Int): string;
 
 implementation
 
@@ -73,18 +78,29 @@ end;
 
 function CommandOutput(const Arguments: array of string; out ExitCode: Int): string;
 var
+  List: TList<string>;
+  Index: Int;
+begin
+  List := TList<string>.Create();
+  for Index := 0 to High(Arguments) do
+    List.Add(Arguments[Index]);
+  Result := CommandOutputOf(List, ExitCode);
+end;
+
+function CommandOutputOf(Arguments: TList<string>; out ExitCode: Int): string;
+var
   Command: TSubprocess;
   Index: Int;
   Written, Errors: string;
 begin
   Result := '';
   ExitCode := -1;
-  if Length(Arguments) = 0 then
+  if Arguments.Count = 0 then
     Exit;
   try
     { through env, which looks the program up in the PATH }
     Command := TSubprocess.Create('/usr/bin/env');
-    for Index := 0 to High(Arguments) do
+    for Index := 0 to Arguments.Count - 1 do
       Command.Args.Add(Arguments[Index]);
     Command.Start();
     Command.CloseInput();
@@ -107,6 +123,25 @@ begin
     raise ETestSite.Create('no free port on 127.0.0.1');
   Net.Sockets.Close(Handle);
   Result := Port;
+end;
+
+function WaitPort(Port, TimeoutMs: Int): Boolean;
+var
+  Handle, Waited: Int;
+begin
+  Waited := 0;
+  while Waited <= TimeoutMs do
+  begin
+    Handle := TcpConnectLocal(UInt16(Port));
+    if Handle >= 0 then
+    begin
+      Net.Sockets.Close(Handle);
+      Exit(True);
+    end;
+    PauseMs(50);
+    Waited := Waited + 50;
+  end;
+  Result := False;
 end;
 
 function FileText(const FileName: string): string;

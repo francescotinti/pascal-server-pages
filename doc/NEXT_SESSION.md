@@ -301,8 +301,32 @@ tappa, il suo commit, la CI verde, poi la successiva.
     Da decidere: i carichi di negozio, scheletro e bottega stanno nel modulo `pspd` (come nello
     script) e ne usano i programmi di `examples/*/target`: spostarli ognuno nel suo modulo
     cambierebbe i conti (9, 254) e darebbe un modulo di prove al negozio.
-  - T5 (`confronta.sh` dal Pascal, attese immutate): **da confermare con l'utente** (T4 è finita).
-  - Da decidere alla fine: estrarre `testclient` in un repository suo, come `basedb`.
+  - T5 **fatta** (2026-12-24, confermata dall'utente quel giorno): le risposte registrate
+    (`pspd/src/test/pascal/server.snapshots.pas`, nove prove; **`confronta.sh` è tolto**). `./build.sh
+    snapshot` dà `ALL OK (206 checks)`, 234 coi tre server delle basi e Redis. **Il piano del cliente
+    di prova è finito.** Da sapere:
+    - le attese di `tests/attese` non sono cambiate (registrate di nuovo: nessuna differenza), e i
+      titoli sono quelli dello script, tutti nello stesso ordine;
+    - le richieste restano scritte con le opzioni di `curl` (`testclient.curl`): una verifica nuova
+      si aggiunge come prima, una riga con indirizzo e opzioni;
+    - queste prove stanno nel programma dei test di `pspd` ma ci sono solo con `SNAPSHOT=1`
+      (`./build.sh livetest` non le fa); un gruppo solo:
+      `SNAPSHOT=1 tools/livetest.sh pspd/target/TestRunner 3 --suite TSnapshotTests.TheShop`;
+    - non ci sono più le variabili dello script: `REGISTRA=1` è `./build.sh snapshot -p record`
+      (`SNAPSHOT_RECORD=1`), `TIENI=1` è `LIVETEST_KEEP=1`; `MOSTRA`, `ATTESE`, `PSPD=`, `PORTA=`
+      non hanno un sostituto (le porte sono libere al momento);
+    - una verifica fallita dice la prima riga diversa, con atteso e ottenuto, non più le venti
+      righe di `diff`;
+    - il conto dipende dall'ambiente (206, più 9 per server delle basi, più una per Redis): lo
+      calcola `tools/snapshot.sh` dal 206 di `pasbuild-plugins.properties`;
+    - non servono più `curl`, `file` e `od`; servono ancora `python3`, `sha256sum`, `stat`.
+    Non provato: le prove su una macchina dove `file` darebbe altre misure (non lo si chiama più:
+    le misure le legge il Pascal, come le dava `file` qui); quanto spesso fallisce ora
+    `errore-lenta.psp` con MySQL 8 (una volta su tre giri: con lo script era una su 25, tre giri non
+    bastano a dire se è cambiato).
+  - **Deciso dall'utente il 2026-12-24**: `testclient` resta un modulo di questo repository;
+    estrarlo in un repository suo si farà «più avanti quando servirà» (un sito fuori dal repository
+    che vuole le prove dal vivo).
 - Dopo il cliente di prova, il resto dell'elenco deciso il 2026-12-23.
 
 **Registri (logging)**, piano approvato dall'utente il 2026-12-22 («nome logkit, formato properties»): una

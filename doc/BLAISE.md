@@ -131,7 +131,7 @@ dichiarato (`SpawnFiber` con la misura).
    stato condiviso fra richieste dietro un `TPspLock` creato all'avvio.
 3. **Compila**, correggi; il compilatore trova le parentesi mancanti e i tipi, non gli indici.
 4. **Confronta il comportamento, non il codice**: stessa richiesta al programma di partenza e a quello
-   nuovo, stessa risposta. Qui le risposte della versione Free Pascal sono registrate: `./confronta.sh`
+   nuovo, stessa risposta. Qui le risposte della versione Free Pascal sono registrate: `./build.sh snapshot`
    le pretende dal server per le pagine (`tests/attese`), e i test del motore pretendono l'uscita di
    moduli e tabelle di `tests/riferimento/tabella-modulo.txt`. È l'unico controllo che trova gli errori
    della sezione 3. Prima, la porta dev'essere libera (`ss -ltn`): un server vecchio rimasto acceso
@@ -150,7 +150,7 @@ generatore di codice (`tools/pspbeans`, `motore/src/main/pascal/pspbeangen.pas`)
 - Su `main` c'è una versione sola, quella per Blaise. La versione per Free Pascal sta sul ramo `fpc` (tag
   `fpc-ultima`) e si tocca solo per correggere difetti: le due non si tengono allineate.
 - Una funzione nuova per le pagine va anche in `tests/pagine`, e la sua risposta in `tests/attese`
-  (`REGISTRA=1 ./confronta.sh`, poi si guarda la differenza), così il confronto la copre.
+  (`./build.sh snapshot -p record`, poi si guarda la differenza), così il confronto la copre.
 - Una pagina di confronto sbagliata dà 500 e, registrata così, sembra giusta: guardare il corpo prima di
   registrare.
 - Una differenza trovata dal confronto non è per forza di Blaise: tre volte era un difetto della

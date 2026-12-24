@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Un sito completo: negozio e area riservata, controller con più azioni, viste con le classi nelle pagine.
-     Il «test» è il programma delle regole (prezzi, carrello, numeri): confronta.sh ne pretende l'uscita di sempre. -->
+     Il «test» è il programma delle regole (prezzi, carrello, numeri): le risposte registrate (pspd: server.snapshots.pas) ne pretendono l'uscita di sempre. -->
 <project>
   <name>bottega</name>
 

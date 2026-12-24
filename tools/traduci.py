@@ -24,7 +24,7 @@ Resta a mano, e il compilatore NON lo segnala sempre:
   che non vuole; un metodo proprio chiamato come istruzione (MostraElenco;) le vuole e non le riceve;
 - graffe dentro un commento (un indirizzo con parametri) lo chiudono: -> parentesi tonde;
 - i modelli: via le interfacce con M+, published resta; vanno dati al generatore.
-Poi: ./build.sh compile -m MODULO, e ./confronta.sh per vedere se le risposte sono quelle di sempre."""
+Poi: ./build.sh compile -m MODULO, e ./build.sh snapshot per vedere se le risposte sono quelle di sempre."""
 import re, sys, os
 if len(sys.argv) != 3:
     sys.exit(__doc__)

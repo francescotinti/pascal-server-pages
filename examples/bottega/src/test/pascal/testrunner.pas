@@ -1,5 +1,5 @@
 { Il programma dei test della bottega fa due cose. Senza altro stampa le regole del sito con ingressi
-  fissati (regole.pas): è l'uscita che confronta.sh pretende. Con LIVETEST=1 fa le prove dal vivo
+  fissati (regole.pas): è l'uscita che server.snapshots.pas pretende. Con LIVETEST=1 fa le prove dal vivo
   (bottega.livetests.pas): avvia il programma compilato e gli chiede ciò che chiederebbe un visitatore;
   si lanciano con ./build.sh livetest -m bottega, che ne pretende il conto. }
 program TestRunner;

@@ -34,7 +34,7 @@ repository).
 | `motore/` | the `psp` library: sources in `motore/src/main/pascal`, tests in `motore/src/test/pascal` (with `blaise.testing`), test data in `motore/src/test/resources` | `motore/target/TestRunner` |
 | `pspd/` | the HTTP server for pages-only sites (`pspd/src/main/pascal/pspd.pas`: it calls `PspRunHttpServer`) | `pspd/target/pspd` |
 | `tools/pspbeans/` | the generator of the binding between the site's classes and the pages | `tools/pspbeans/target/pspbeans` |
-| `tools/` | `protocollo.py` (HTTP by hand, used by `server.livetests.pas`), `relay_finto.py` (fake SMTP relay, used by `confronta.sh`), `ascolta.py` (fake log collector, TCP, UDP and TLS, used by `server.livetests.pas`), `raccogli_http.py` (the same for HTTP), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
+| `tools/` | `protocollo.py` (HTTP by hand, used by `server.livetests.pas`), `relay_finto.py` (fake SMTP relay, used by `server.snapshots.pas`), `ascolta.py` (fake log collector, TCP, UDP and TLS, used by `server.livetests.pas`), `raccogli_http.py` (the same for HTTP), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
 | `examples/emporio` | complete pages-only site ("Model 1"): run by `pspd` | |
 | `examples/negozio` | server with an object of its own (a shopping cart) | `examples/negozio/target/negozio` |
 | `examples/scheletro` | starting point for a new site with controllers and views | `examples/scheletro/target/scheletro` |
@@ -56,7 +56,7 @@ Commands, from the root:
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (278 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./build.sh livetest            # the live tests: server and emporio (194 checks), scheletro (9), bottega (254): ALL OK (N checks); -m bottega for her alone
-    ./build.sh snapshot            # the server against the responses recorded in tests/attese: TUTTO OK; -p record rewrites them
+    ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
@@ -75,8 +75,8 @@ Commands, from the root:
 - The PasBuild plugins (`plugins/pasbuild-NAME`, shell scripts with nothing of this project inside; what
   they do here is in `pasbuild-plugins.properties`, next to `project.xml`): `generate` compiles the
   `pspbeans` generator and remakes the generated files of the three sites (`-m SITE` for one only);
-  `livetest` runs the tests in Pascal of the server and of the sites (`-m bottega` for her alone); `snapshot` runs
-  `confronta.sh`, and with `-p record` records the expectations. The last two do not compile: they test
+  `livetest` runs the tests in Pascal of the server and of the sites (`-m bottega` for her alone); `snapshot` compares the
+  recorded responses (`tools/snapshot.sh`, that is the tests of `server.snapshots.pas`), and with `-p record` records the expectations. The last two do not compile: they test
   what is in `target/`. A plugin does not receive `--compiler`: the compiler goes in `PASBUILD_COMPILER`
   (`build.sh` sets it). They need PasBuild 1.12.
 - `build.sh` calls `toolchain.sh`, then PasBuild with the given goal (default `test`; a plugin's too),
@@ -93,14 +93,23 @@ Commands, from the root:
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
   must not grow. It wants `python3` and, for memory under load, `ab`. The databases of the sites under load
   live on a memory disk (`/dev/shm`): on a disk that syncs slowly SQLite saturates.
-- `confronta.sh` starts the server on `tests/pagine` and on the other test roots and demands from every request
+- The recorded responses (`pspd/src/test/pascal/server.snapshots.pas`, formerly the script `confronta.sh`;
+  `./build.sh snapshot`): nine tests that start the server on `tests/pagine` and on the other test roots and demand from every request
   what is recorded in `tests/attese`: status, the headers that matter and the body, byte for byte; for a page
   that fails, status, file, line, column and kind of error. A 500 is accepted only from the
   `errore-*` pages and from `cookie-rifiutato.psp`. The expectations were born from the responses of the Free
-  Pascal version. `REGISTRA=1` rewrites them with what the server answers now (then you look at
-  `git diff tests/attese`); `TIENI=1` keeps the working folder. With `PSP_TEST_PG`, `PSP_TEST_MYSQL`,
-  `PSP_TEST_MYSQL8` it also tests `tests/pagine-pg` and `tests/pagine-mysql` on the three servers. It checks by
-  itself that the port is free.
+  Pascal version. `./build.sh snapshot -p record` (`SNAPSHOT_RECORD=1`) rewrites them with what the server
+  answers now (then you look at `git diff tests/attese`); `LIVETEST_KEEP=1` keeps the working folders. With
+  `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` they also test `tests/pagine-pg` and `tests/pagine-mysql` on
+  the three servers, with `PSP_TEST_REDIS` the sessions in Redis. The requests are written with the `curl`
+  options the script used (`testclient.curl`: `-d`, `-F`, `-H`, `-X`), so what the server receives and the
+  titles of the checks stayed the same; comparing and recording belong to `testclient.snapshot`. They are in
+  the test program of `pspd` but exist only with `SNAPSHOT=1`: `./build.sh livetest` does not run them. The
+  demanded count (206 checks, plus 9 for every database server given and one for Redis: 234 in all) is
+  computed by `tools/snapshot.sh` from the number written in `pasbuild-plugins.properties`. The ports are the
+  ones free at the moment. Still in Python: `relay_finto.py`, `leggi_lettera.py`, `codice.py`, and two new
+  tools for the bottega: `folder_letters.py` (the letters of a folder, one per line) and `table_rows.py` (the
+  rows of every table of an SQLite database).
 - Continuous integration (`.github/workflows/build.yml`): a single job on Ubuntu with PostgreSQL 17,
   MariaDB 11 and MySQL 8.4 containers: `toolchain.sh`, `build.sh test`, a check that the generated files are
   those in the repository (`git diff --exit-code`), `build.sh livetest`, `build.sh snapshot`.
@@ -122,7 +131,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
   `tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages`). Many visitors at
   once are a `TLoadTask` (`testclient.load`, `RunParallel`); signals, the process number and the memory
   come from `TTestSite` (`Signal`, `Pid`, `MemoryKb`). The bottega module already had a test program, which prints the site's
-  rules for `confronta.sh`: now `testrunner.pas` runs the live tests with `LIVETEST=1` and prints the
+  rules for the recorded responses: now `testrunner.pas` runs the live tests with `LIVETEST=1` and prints the
   rules (`regole.pas`, `PrintRules`) otherwise. A program that ends by itself (a refused start,
   `--migrate-status`) is waited for with `WaitExit`; one that starts again on the same port takes it
   with `UsePort`; the output of a command (`python3 tools/codice.py …`) comes from `CommandOutput`. A test that must look at or change the database does it with `pspdb`
@@ -138,7 +147,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 - Limits: plain HTTP to 127.0.0.1 only, one connection per request; of a cookie only the name is looked
   at (not path, domain, expiry); no JavaScript and no HTML parsing.
 - Work folders under `~/.cache/psp/NAME` (`SetWorkRoot`), removed when the test ends; `LIVETEST_KEEP=1`
-  keeps them. Its own tests (18) use a fake HTTP server inside the test program.
+  keeps them. Its own tests (21) use a fake HTTP server inside the test program.
 
 ## The engine's units
 
@@ -1058,7 +1067,7 @@ as it is (`smtps://info@example.org@smtp.example.org`); `%`, `/`, `?`, `#` and t
   not the mailbox.
 - Neither the user nor the password appear in error messages, in the logs or in `Scheme()`.
 
-Tested: `confronta.sh` against `tools/relay_finto.py` in clear, with TLS from the start (1.3 and 1.2) and
+Tested: `server.snapshots.pas` against `tools/relay_finto.py` in clear, with TLS from the start (1.3 and 1.2) and
 with STARTTLS, and the refusals (a certificate nobody vouches for or signed by someone else, STARTTLS not
 offered, a TLS relay called in clear); signing in with the password from a file, the environment and the
 address, and the refusals (wrong password, a relay that does not offer sign-in, a relay that wants it and
@@ -1322,7 +1331,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
   ("database is locked"), it does not write halfway. With `--threads=1` none. The possible ways forward are in
   [`NEXT_SESSION.md`](../NEXT_SESSION.md).
 - `Application.Lock` held by a slow page makes the others that ask for it wait.
-- Known unstable cases of `confronta.sh`: with MySQL 8 `errore-lenta.psp` now and then gives "interrotta: 0"
+- Known unstable cases of `server.snapshots.pas`: with MySQL 8 `errore-lenta.psp` now and then gives "interrotta: 0"
   ("interrupted: 0") instead of "1" (MySQL does not interrupt the `sleep`: 1 time in 25); the bottega's exchange
   straddling midnight UTC. In the CI: `gh run rerun <id> --failed`, and it is reported.
 - Once only, not reproduced: "413 max-request" failed in `server.livetests.pas`.
@@ -1443,7 +1452,7 @@ and `PSP_TEST_OIDC=http://127.0.0.1:8298` for the whole flow (CI does it); `PSP_
 read the document and keys of a real provider over HTTPS (requests to an outside service: by hand only).
 
 With the three variables set, `./build.sh` (the tests in `motore/src/test/pascal/db.tests.pas`) and
-`./confronta.sh` also test the three servers; without them, those tests pass without testing anything. The
+`./build.sh snapshot` also test the three servers; without them, those tests pass without testing anything. The
 database indicated gets dirtied with the test tables. Variants: at the end of the address `?socket=…`
 (`~/.cache/psp/pg`, `~/.cache/psp/maria/sock`, `~/.cache/psp/mysqlsrv/sock`) or
 `?tls=verify&ca=$HOME/.cache/psp/tls/ca.pem`. The `basedb` library has its own tests with `BASEDB_TEST_PG`,
@@ -1459,9 +1468,9 @@ with certainty:
 
 - The measurements reported (requests per second, memory, image times) are those taken before the
   restructuring into modules: the programs are the same, but they have not been redone.
-- How many requests `confronta.sh` makes today and how many checks the `www/` site part alone of `server.livetests.pas` makes
+- How many requests the recorded responses (`server.snapshots.pas`) make today and how many checks the `www/` site part alone of `server.livetests.pas` makes
   (the earlier figures, 153 single requests and four exchanges, were from the comparison between two servers).
-- The comparison of the resized images in `confronta.sh` (dimensions, transparency, pixels with ImageMagick, cap
+- The comparison of the resized images in `server.snapshots.pas` (dimensions, transparency, pixels with ImageMagick, cap
   of 2% difference) was made against the images of the Free Pascal version: to be checked what
   it is compared against now.
 - The refusals of `psphttp` (400, 414, 431, 501, 505) are described as originally; `tools/protocollo.py`

@@ -137,7 +137,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - ✅ Versione per Blaise, con un interprete suo, uno strato HTTP suo e i dati sopra `basedb`: dal 2026-12-13 è il
   progetto (`main`). Prima di diventarlo ha dato le stesse risposte della versione per Free Pascal sulle pagine di
   prova, sull'emporio, sullo scheletro e sulla bottega: quelle risposte sono registrate in `tests/attese` e
-  `confronta.sh` le pretende a ogni modifica. Difetti di Blaise aggirati e ciò che manca: `doc/TECNICO.md`;
+  `./build.sh snapshot` (`server.snapshots.pas`) le pretende a ogni modifica. Difetti di Blaise aggirati e ciò che manca: `doc/TECNICO.md`;
   segnalati a chi mantiene Blaise (https://github.com/graemeg/blaise/issues/280, 2026-12-09). Compilata con Blaise
   v0.17.0 (la release, fissata in `toolchain.version` dal 2026-12-23; l'autore vi ha corretto i difetti
   segnalati). I rimedi si tolgono uno alla volta, misurando.
@@ -224,7 +224,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   `X-Frame-Options`) nel motore e in `deploy/`; ⬜ 3 stato di salute e misure (e il 503 durante l'arresto);
   ⬜ 4 lavori in sottofondo e a orario; ⬜ 5 `ETag`, `If-Modified-Since` e compressione per le pagine;
   ⬜ 6 Argon2id in `authdb` (le impronte vecchie restano valide); ⬜ 7 OpenAPI dal generatore; 8 un cliente
-  di prova per i siti (anticipato; modulo `testclient`): ✅ T1 la libreria e lo scheletro, ✅ T2 l'emporio, ✅ T3 la bottega, ✅ T4 il server (`prova.sh` tolto), ⬜ T5 `confronta.sh` (da confermare); ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
+  di prova per i siti (anticipato; modulo `testclient`): ✅ T1 la libreria e lo scheletro, ✅ T2 l'emporio, ✅ T3 la bottega, ✅ T4 il server (`prova.sh` tolto), ✅ T5 le risposte registrate (`confronta.sh` tolto); ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
   MySQL, le scritture su SQLite.
 
 ## Rischi noti

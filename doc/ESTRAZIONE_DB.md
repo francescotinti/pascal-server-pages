@@ -42,7 +42,7 @@ d'ordine da `PSP_DB_<NOME>_PASSWORD`, i messaggi `DB.…`. `psplock.pas` è `TDb
 - **Tempo massimo su SQLite**: nella libreria riparte a ogni istruzione (`DeadlinePerStatement`, vero); il
   motore lo mette a falso, così per le pagine si conta dal primo uso della base nella pagina, come prima. Passare al conteggio per istruzione nelle pagine è una decisione dell'utente.
 - **Lingua**: nella libreria commenti, documenti e messaggi d'errore sono in inglese. Le pagine vedono i testi
-  italiani di sempre (quelli che `confronta.sh` pretende), perché li ricompone `pspdb.pas`: gli indirizzi sbagliati
+  italiani di sempre (quelli che `server.snapshots.pas` pretende), perché li ricompone `pspdb.pas`: gli indirizzi sbagliati
   da `EDbAddress` (`Problem`, `Detail`), la libreria client che manca da `EDbLibrary`, «(stato SQL …)» e
   «(errore MySQL …)» con `PspDbText`. Chi legge lo stato o il numero da un messaggio visto dalle pagine usa
   `PspDbSqlState` e `PspDbMysqlCode` (così fa `pspdao`). Un messaggio nuovo della libreria che una pagina può
@@ -184,4 +184,4 @@ La libreria non ha una CI sua.
 
 - La libreria: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`,
   `BASEDB_TEST_MYSQL8` impostate: attesi 28 test (senza, i server non sono provati).
-- Il motore: `./build.sh` (204 test), `./build.sh livetest`, `./confronta.sh` con `PSP_TEST_*` impostate.
+- Il motore: `./build.sh` (204 test), `./build.sh livetest`, `./build.sh snapshot` con `PSP_TEST_*` impostate.

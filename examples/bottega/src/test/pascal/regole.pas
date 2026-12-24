@@ -1,8 +1,8 @@
 { Le regole del sito con ingressi fissati (prezzi, carrello, numeri, pagine): PrintRules le stampa, una
   riga per caso. Il programma dei test del modulo (testrunner.pas) lo fa quando non gli si chiedono le
-  prove dal vivo; confronta.sh pretende quell'uscita registrata in tests/attese/regole.txt, nata dallo
+  prove dal vivo; server.snapshots.pas pretende quell'uscita registrata in tests/attese/regole.txt, nata dallo
   stesso programma della versione per Free Pascal (ramo fpc).
-  Dopo un caso nuovo: REGISTRA=1 ./confronta.sh, e si guarda la differenza. }
+  Dopo un caso nuovo: ./build.sh snapshot -p record, e si guarda la differenza. }
 unit regole;
 
 interface

@@ -1301,4 +1301,4 @@ Rules (a mistake here shows up only at run time):
 - a name in the `HasMember` list without its branch in `Invoke` gives the page the error «… non c'è ancora
   in questa versione» ("… is not there yet in this version");
 - the script does not see files, processes or the network: every member is added one by one;
-- a test for every method and property, and a page in `tests/pagine` (covered by `confronta.sh`).
+- a test for every method and property, and a page in `tests/pagine` (covered by `server.snapshots.pas`).

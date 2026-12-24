@@ -939,7 +939,7 @@ begin
 end;
 
 { --mail=smtp://host[:porta]: gli indirizzi accettati e rifiutati, e un relay che non c'è: la
-  pagina lo sa (False), il motivo va a chi guarda il registro. Il dialogo vero è in confronta.sh. }
+  pagina lo sa (False), il motivo va a chi guarda il registro. Il dialogo vero è in server.snapshots.pas. }
 procedure TEngineTests.MailToARelay;
 const
   Wrong: array[0..7] of string = ('smtp://', 'smtp://utente:parola@host', 'smtp://host/percorso', 'smtp://host:0',

@@ -435,7 +435,7 @@ end;
 
 { Con PSP_TEST_PG (un indirizzo come per --db; la base viene sporcata con la tabella
   psp_prova_blaise): le stesse cose contro un server vero. Senza, il test non prova nulla: il
-  confronto con la versione per Free Pascal è in confronta.sh. }
+  confronto con la versione per Free Pascal è in server.snapshots.pas. }
 procedure TDbTests.PostgresServer;
 const
   Hostile = 'Zoë 日本 😀 x'', 1); drop table psp_prova_blaise; -- \'' " \';

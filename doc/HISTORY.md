@@ -2,6 +2,39 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-24 — Cliente di prova, tappa T5: le risposte registrate, `confronta.sh` tolto
+
+- **Le risposte registrate in Pascal** (`pspd/src/test/pascal/server.snapshots.pas`): nove prove
+  (pagine di sempre con file caricati, immagini, scambi e registro; codice d'avvio, indirizzi e posta
+  in una cartella; negozio; scheletro; bottega; configurazione e sessioni; posta via relay, col TLS e
+  con l'utente; i tre server delle basi; le regole della bottega). 206 verifiche, 234 coi tre server
+  delle basi e Valkey. `confronta.sh` è tolto; `./build.sh snapshot` passa da `tools/snapshot.sh`,
+  che pretende il conto.
+- **Le attese non sono cambiate di un byte**: registrate di nuovo dal programma in Pascal
+  (`./build.sh snapshot -p record`, coi tre server), `git status tests/attese` non vede nulla.
+- **I titoli sono quelli dello script**, tutti e 234 nello stesso ordine, confrontati con l'uscita di
+  un giro vero dello script fatto subito prima.
+- **Come**: le richieste sono rimaste scritte con le opzioni di `curl` (`CompareSent('modulo.psp',
+  ['-d', 'a=1'])`), lette dall'unità nuova `testclient.curl`: così il porting è stato riga per riga
+  (in buona parte fatto da un convertitore, poi riletto), e ciò che il server riceve è rimasto
+  quello, compreso il tipo che `curl` dichiara per un file dal suo nome. Il confronto e la
+  registrazione sono di `testclient.snapshot`; `testclient.text` ha `Replaced`,
+  `ReplacedOnceALine` (`sed` senza `g` cambia solo il primo di ogni riga: nove dei modelli dello
+  script erano così), `LinesOf`, `SortedLines`. 21 test nella libreria.
+- **Rifatto in Pascal ciò che facevano tre programmi**, perché le attese vengono dalla loro uscita:
+  `od -c` (le lettere nella cartella), le misure delle immagini come le dice `file` (di un WebP
+  senza perdita non le dice: nell'attesa c'è il vuoto, e resta), il barattolo dei cookie di `curl`.
+  I due pezzi di Python che stavano dentro lo script sono ora `tools/folder_letters.py` e
+  `tools/table_rows.py`.
+- **Al primo giro di ogni gruppo**: 128 su 137 nel primo (le nove sbagliate erano un a capo di
+  troppo messo da me dopo l'errore di una pagina), poi negozio, scheletro e bottega (290 richieste)
+  uguali subito.
+- **Verifiche**: tre attese cambiate apposta (una pagina, uno scambio, una riga della base della
+  bottega): tre FAIL con la riga, l'atteso e l'ottenuto. Giri interi: tre coi server delle basi (uno
+  fallito su `errore-lenta.psp` di MySQL 8, il caso instabile già noto: «interrotta: 0» contro
+  «1»), uno senza.
+- Imparato: `DeleteTree` di ciò che non c'è è un errore (prima `FileExists` o `DirectoryExists`).
+
 ## 2026-12-24 — Cliente di prova, tappa T4: il server, `prova.sh` tolto
 
 - **La prova del server in Pascal** (`pspd/src/test/pascal/server.livetests.pas`): dieci prove, una
