@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Il file del sito più piccolo: una variabile in più per le pagine (prova.sh, opzione --context). -->
+<!-- Il file del sito più piccolo: una variabile in più per le pagine (server.livetests.pas, opzione --context). -->
 <beans>
   <object name="ModuloDalFile" class="TPspForm"/>
   <!-- chi può chiamare /api da un browser di un altro sito -->
