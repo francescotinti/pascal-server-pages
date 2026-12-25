@@ -617,6 +617,9 @@ begin
       Exit('errorhandler');
     if Parent = 'tpspdao' then
       Exit('dao');
+    { il DAO generico (TPspEntityDao, psporm) è un DAO del motore: non è fra le unità lette }
+    if Parent = 'tpspentitydao' then
+      Exit('dao');
     if Parent = 'tpspservice' then
       Exit('service');
     { TPspAuth (pspauth) è un servizio del motore: non è fra le unità lette }

@@ -1371,6 +1371,15 @@ esempio dell'altra strada. Senza il file si creano a mano: `TProdottoDao.Create(
 Perché un DAO possa riempirli, i model hanno proprietà scrivibili: le viste, per convenzione, le leggono
 soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `basedao.pas`.
 
+Due DAO non scrivono l'SQL delle operazioni di sempre: derivano dal DAO generico (`TPspEntityDao`, «Il DAO
+generico»). `TCategoriaDao` legge, crea e cambia le categorie con `FindFiltered`, `Get`, `Save`, `Update`
+(restano a mano «togli solo se è vuota» e lo scambio di posto nel menu); `TAppLogDao` dà a `/admin/errori`
+la sua pagina con una ricerca per esempio e `FindForTable`. La tabella la dice la classe (`TCategoria.Mapping`),
+la base il file del sito (`<entity class="TCategoria" db="bottega"/>`). Gli altri DAO restano scritti:
+`TProdottoDao` perché le sue letture uniscono tabelle e calcolano il prezzo in vigore (e `TProdotto` è ciò
+che vedono le viste, non una riga); `TUtenteDao` perché l'impronta della parola d'ordine è una proprietà
+che apposta non è published, e il DAO generico conosce solo quelle published.
+
 ### Un'area riservata: `/admin` nella bottega
 
 - **Chi entra**: gli utenti stanno nella base (`utenti`: nome, impronta della parola, ruolo, attivo), con

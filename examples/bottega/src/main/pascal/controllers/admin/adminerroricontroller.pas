@@ -22,7 +22,7 @@ type
 implementation
 
 uses
-  SysUtils, pspform, psptable, opzionimodel;
+  SysUtils, Generics.Collections, pspbean, pspform, psptable, opzionimodel, applogmodel;
 
 const
   RIGHE_PER_PAGINA = 30;
@@ -32,8 +32,10 @@ procedure TAdminErroriController.Get;
 var
   Tabella: TPspTable;
   Scelte: TOpzioni;
-  Scelto, Indirizzo, Quando, Livello, Logger, Richiesta, Messaggio: string;
+  Scelto, Indirizzo: string;
   Indice, Riga: Int;
+  Trovate: TList<TPspBean>;
+  Trovata: TAppLog;
 begin
   { il livello vale solo se è uno di quelli noti }
   Scelto := '';
@@ -56,17 +58,19 @@ begin
   Tabella.AddColumn('logger', 'Chi scrive', False);
   Tabella.AddColumn('richiesta', 'Richiesta', False);
   Tabella.AddColumn('messaggio', 'Messaggio', False);
-  Tabella.ReadRequest('quando');
-  Tabella.Total := Righe.Quante(Scelto);
-  Righe.Elenco(Scelto, Tabella.Offset, Tabella.PageSize);
-  while Righe.Prossima(Quando, Livello, Logger, Richiesta, Messaggio) do
+  { nessuna colonna si ordina: l'ordine è quello del DAO, dalla più recente }
+  Tabella.ReadRequest('');
+  Trovate := TList<TPspBean>.Create();
+  Righe.Pagina(Scelto, Tabella, Trovate);
+  for Indice := 0 to Trovate.Count - 1 do
   begin
+    Trovata := TAppLog(Trovate[Indice]);
     Riga := Tabella.AddRow();
-    Tabella.SetCell(Riga, 'quando', Quando);
-    Tabella.SetCell(Riga, 'livello', Livello);
-    Tabella.SetCell(Riga, 'logger', Logger);
-    Tabella.SetCell(Riga, 'richiesta', Richiesta);
-    Tabella.SetCell(Riga, 'messaggio', Messaggio);
+    Tabella.SetCell(Riga, 'quando', Trovata.Quando());
+    Tabella.SetCell(Riga, 'livello', Trovata.Level);
+    Tabella.SetCell(Riga, 'logger', Trovata.Logger);
+    Tabella.SetCell(Riga, 'richiesta', Trovata.Request);
+    Tabella.SetCell(Riga, 'messaggio', Trovata.Message);
   end;
   Mostra('Errori', 'admin/errori');
 end;

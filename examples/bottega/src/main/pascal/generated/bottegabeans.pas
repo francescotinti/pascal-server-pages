@@ -7,7 +7,134 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
+
+type
+  TAppLog_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TAppLog_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TAppLog_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id loggedat level logger request message ') >= 0;
+end;
+
+function TAppLog_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TAppLog;
+begin
+  Result := PspNone();
+  Target := TAppLog(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TAppLog.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TAppLog.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TAppLog.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'loggedat':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TAppLog.LoggedAt');
+        Target.LoggedAt := PspToInstant(Args[0], 'TAppLog.LoggedAt');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TAppLog.LoggedAt');
+        Result := PspFromInstant(Target.LoggedAt);
+      end;
+    'level':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TAppLog.Level');
+        Target.Level := PspBeanText(Args, 0, 'TAppLog.Level');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TAppLog.Level');
+        Result := PspText(Target.Level);
+      end;
+    'logger':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TAppLog.Logger');
+        Target.Logger := PspBeanText(Args, 0, 'TAppLog.Logger');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TAppLog.Logger');
+        Result := PspText(Target.Logger);
+      end;
+    'request':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TAppLog.Request');
+        Target.Request := PspBeanText(Args, 0, 'TAppLog.Request');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TAppLog.Request');
+        Result := PspText(Target.Request);
+      end;
+    'message':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TAppLog.Message');
+        Target.Message := PspBeanText(Args, 0, 'TAppLog.Message');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TAppLog.Message');
+        Result := PspText(Target.Message);
+      end;
+  else
+    PspBeanNoMember('TAppLog', Member);
+  end;
+end;
+
+function TAppLog_Class.TypeName: string;
+begin
+  Result := 'TAppLog';
+end;
+
+function TAppLog_Class.NewBean: TPspBean;
+begin
+  Result := TAppLog.Create();
+end;
+
+function TAppLog_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TAppLog_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TAppLog';
+end;
+
+function TAppLog_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property LoggedAt: TInstant read write;' + #10
+    + 'property Level: string read write;' + #10
+    + 'property Logger: string read write;' + #10
+    + 'property Request: string read write;' + #10
+    + 'property Message: string read write;' + #10
+    ;
+end;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -163,7 +290,7 @@ type
 
 function TCategoria_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' id slug nome descrizione ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' id ordine slug nome descrizione ') >= 0;
 end;
 
 function TCategoria_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -183,6 +310,17 @@ begin
       begin
         PspBeanNeedCount(Args, 0, 'TCategoria.Id');
         Result := PspInteger(Int64(Target.Id));
+      end;
+    'ordine':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TCategoria.Ordine');
+        Target.Ordine := Int(PspBeanInteger(Args, 0, 'TCategoria.Ordine'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TCategoria.Ordine');
+        Result := PspInteger(Int64(Target.Ordine));
       end;
     'slug':
       if IsAssignment then
@@ -243,6 +381,7 @@ function TCategoria_Class.Declarations: string;
 begin
   Result := ''
     + 'property Id: Int read write;' + #10
+    + 'property Ordine: Int read write;' + #10
     + 'property Slug: string read write;' + #10
     + 'property Nome: string read write;' + #10
     + 'property Descrizione: string read write;' + #10
@@ -2397,7 +2536,7 @@ end;
 
 function TAppLogDao_Wiring.Lineage: string;
 begin
-  Result := ' tapplogdao tbasedao tpspdao ';
+  Result := ' tapplogdao tpspentitydao ';
 end;
 
 function TAppLogDao_Wiring.Properties: string;
@@ -2565,7 +2704,7 @@ end;
 
 function TCategoriaDao_Wiring.Lineage: string;
 begin
-  Result := ' tcategoriadao tbasedao tpspdao ';
+  Result := ' tcategoriadao tpspentitydao ';
 end;
 
 function TCategoriaDao_Wiring.Properties: string;
@@ -5872,6 +6011,7 @@ begin
 end;
 
 initialization
+  PspBeans().Provide(TAppLog_Class.Create());
   PspBeans().Provide(TCarrello_Class.Create());
   PspBeans().Provide(TCategoria_Class.Create());
   PspBeans().Provide(TElenco_Class.Create());

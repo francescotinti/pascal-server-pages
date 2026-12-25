@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — ORM, tappa O4: la bottega, a metà
+
+- **Sul DAO generico**: `TCategoriaDao` (da `TPspEntityDao`: `Carica`, `Trova`, `Crea`, `Aggiorna` senza
+  SQL; restano scritti «togli solo se è vuota» e lo scambio di posto) e `TAppLogDao` (la pagina di
+  `/admin/errori` è una ricerca per esempio con `FindForTable`; classe nuova `TAppLog`). `TCategoria` ha
+  una proprietà in più, `Ordine`. La tabella la dice la classe, la base il file del sito (`<entity class
+  db>`): i due modi insieme.
+- **Il generatore** riconosce `TPspEntityDao` come DAO (un `<bean>` del file del sito); ciò che scrive per
+  i test non cambia.
+- **Non spostati**, contro il piano approvato (che nominava categorie, utenti e prodotti): `TUtenteDao`,
+  perché l'impronta della parola d'ordine in `TUtente` apposta non è published e il DAO generico vede solo
+  le proprietà published (pubblicarla la darebbe alle viste e a `PspJsonOf`); `TProdottoDao`, perché
+  `TProdotto` è un modello per le viste (prezzo in vigore, nome della categoria da un'unione) e l'elenco
+  dell'area si ordina per categoria. Le strade sono in `NEXT_SESSION.md`: decide l'utente.
+- **Il controllo all'avvio provato dal vivo**: con `<column property="Nome" name="titolo"/>` la bottega non
+  parte (uscita 2): «TCategoria: la tabella categorie della base «bottega» non corrisponde alla classe
+  (colonne attese: id, ordine, slug, titolo, descrizione): DB: no such column: titolo».
+- **Verifiche**: 299 test (coi tre server), prove dal vivo 210, 10, 266 senza cambiare un'attesa, risposte
+  registrate 234.
+
 ## 2026-12-26 — ORM, tappa O3: associazioni
 
 - **Dichiarate nella mappatura** (`pspmapping.pas`): `Reference(Proprietà, Legame)` per un oggetto legato

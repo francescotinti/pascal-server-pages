@@ -1375,6 +1375,15 @@ one by one, as an example of the other way. Without the file they are created by
 So that a DAO can fill them in, the models have writable properties: the views, by convention, only
 read them. The name of the database (`--db=bottega=…`) is written in one place only, `basedao.pas`.
 
+Two DAOs do not write the SQL of the usual operations: they derive from the generic DAO (`TPspEntityDao`,
+"The generic DAO"). `TCategoriaDao` reads, creates and changes the categories with `FindFiltered`, `Get`,
+`Save`, `Update` (hand-written remain "delete only if empty" and the swap of place in the menu);
+`TAppLogDao` gives `/admin/errori` its page with a query by example and `FindForTable`. The class says the
+table (`TCategoria.Mapping`), the site file the database (`<entity class="TCategoria" db="bottega"/>`). The
+other DAOs stay written: `TProdottoDao` because its reads join tables and compute the price in force (and
+`TProdotto` is what the views see, not a row); `TUtenteDao` because the hash of the password is a property
+that on purpose is not published, and the generic DAO only knows the published ones.
+
 ### A reserved area: `/admin` in the bottega
 
 - **Who gets in**: the users are in the database (`utenti`: name, password hash, role, active), with

@@ -10,9 +10,9 @@ Piani finiti: registri, posta, validazione, plugin di PasBuild, cliente di prova
 stato di salute e misure, lavori in sottofondo, cache HTTP e compressione, autenticazione (TOTP, OpenID
 Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da pianificare a tappe:
 
-- **ORM, in corso** (piano O1–O4 approvato il 2026-12-25; `doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il
-  DAO generico»). Fatte O1, O2 e O3. Resta **O4**: la bottega (categorie, utenti, elenco dei prodotti dell'area) sul DAO generico,
-  documenti, `doc/CONFRONTO.md`.
+- **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). **O4 è riuscita a
+  metà**, e aspetta una decisione dell'utente (sotto, «ORM»): nella bottega sono sul DAO generico le
+  categorie e l'elenco degli errori; utenti e prodotti no.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
@@ -128,7 +128,18 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 
 ### ORM
 
-- Il controllo all'avvio delle classi con una tabella non è provato in un server acceso (arriva con O4).
+- **Utenti della bottega sul DAO generico**: `TUtente` tiene apposta fuori da `published` l'impronta della
+  parola d'ordine, la versione e le date (le viste e `PspJsonOf` non le vedono); il DAO generico conosce
+  solo le proprietà published. Tre strade: (a) lasciare `TUtenteDao` scritto a mano, com'è; (b) insegnare
+  al generatore le proprietà «da conservare ma non da mostrare» (un cambio a `pspbeangen.pas`: una tappa);
+  (c) una classe a parte per la riga, mai data alle viste. Consiglio (b) se l'ORM deve servire a tabelle
+  con segreti, altrimenti (a).
+- **Prodotti della bottega**: `TProdotto` è ciò che vedono le viste (prezzo in vigore calcolato, nome della
+  categoria da un'unione), non una riga; l'elenco dell'area si ordina anche per categoria. Per portarlo
+  sul DAO generico serve una classe-riga per l'area con `Reference` alla categoria (e si perde l'ordine
+  per categoria), oppure l'ordinamento attraverso un legame nel motore. Consiglio: lasciarlo scritto.
+- Le associazioni non sono usate da nessun sito d'esempio (provate nei test del motore sulle tre basi).
+
 - `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
   accanto a un NULL) ci vuole altro.
 - La chiave è un intero solo.

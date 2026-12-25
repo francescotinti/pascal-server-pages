@@ -31,6 +31,12 @@
   <object name="Utente" class="TUtente"/>
   <object name="Ruoli" class="TOpzioni"/>
 
+  <!-- ===== Le classi che stanno in una tabella: il loro DAO eredita dal DAO generico leggere,
+       scrivere e cercare. La tabella la dice la classe (il metodo Mapping); qui la base di dati,
+       che è una cosa di dove il sito gira. All'avvio il server prova tabella e colonne. ===== -->
+  <entity class="TCategoria" db="bottega"/>
+  <entity class="TAppLog" db="bottega"/>
+
   <!-- ===== I DAO: uno per richiesta, sulla base di dati di quella richiesta ===== -->
   <bean id="categorie" class="TCategoriaDao"/>
   <bean id="prodotti" class="TProdottoDao"/>
