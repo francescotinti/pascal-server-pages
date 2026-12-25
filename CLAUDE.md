@@ -216,6 +216,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   il pacchetto di sviluppo; `build.sh` fallisce se un programma chiede `libsqlite3.so`, `libgd.so` o
   `libturbojpeg.so` senza versione (Blaise non cerca in `/usr/lib64`: `LIBRARY_PATH`).
 - Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
+- Uno script del REPL si ferma a 10 minuti e la CI ne dura circa 15: l'attesa dopo `git push` va in due
+  script, non in uno.
 
 ### Blaise
 
@@ -258,6 +260,14 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   has no value type»): un metodo senza quel parametro (`Press`).
 - Test dei controller: il registro `PspBeans()` è già chiuso («gli oggetti si registrano prima di avviare il
   server»); i rifiuti di `AddController`/`AddAction` si provano su un `TPspBeanRegistry.Create()` del test.
+- Un'unità di test nuova: `initialization RegisterTest(TClasse);` in fondo e il nome in `testrunner.pas`;
+  senza, il conto dei test non cambia e nessuno avvisa.
+- Cercare un'intestazione nel testo di una risposta: `Pos('Content-Type', …)` trova anche
+  `X-Content-Type-Options`; si cerca `#13#10 + 'Content-Type:'`.
+- Una pagina scritta dentro un test: dichiarazioni in `<%! var … %>` (non `var … begin … end.` in `<% %>`),
+  `Response.Cookies['nome']` con le quadre.
+- Una verifica che dipende da una soglia (compressione: 1 KB): guardare prima quanto è lunga la pagina di
+  prova (`wc -c tests/attese/pagine/NOME.1.txt`).
 
 ### Pagine, viste e oggetti
 
@@ -269,6 +279,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   argomenti delle azioni no (`QueryStringAnyCase`, `FormAnyCase`).
 - Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
   passalo come parametro.
+- Per il dispatcher un indirizzo con la barra in fondo (`/admin/`) è un altro indirizzo, e il file del sito
+  rifiuta un `path` che finisce con la barra: lo rimanda un intercettore (`TAdminGuard` nella bottega).
 
 ### Registri
 
@@ -313,6 +325,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Un'attesa composta da uno script (`tls.txt`, `auth.txt`): togliere gli spazi in fondo alle righe
   (`sed 's/ *$//'`) prima di registrare.
 - Per contare elementi nell'HTML di una pagina: `grep -o … | wc -l`, non `grep -c` (conta le righe).
+- Risposte registrate: anche ciò che cambia a ogni checkout va tolto prima di registrare (la versione di
+  `Server.Asset`: `?v=VERSIONE`); un indirizzo nuovo o cambiato nell'area della bottega cambia `scambio.txt`.
 
 ### Misure di velocità e di memoria
 
@@ -328,3 +342,6 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Memoria di un server di prova: `$!` del programma avviato su una riga sua (dopo `comando && server &`
   il `$!` è della shell), non `pgrep` (prende la shell e misura quella); dentro un programma Blaise
   `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.
+- Il costo di qualcosa che si aggiunge a ogni risposta si misura su una pagina veloce: `utilita.psp` impiega
+  4 ms di suo e lo nasconde. Le pagine di `tests/pagine` vogliono il loro `before.psp`: non si copiano da sole
+  in un'altra radice.
