@@ -211,10 +211,12 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   PasBuild che il plugin chiama prende il `blaise` del `PATH` («Dependency … not found for target …»).
 - Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
   (`doc/TECNICO.md`); `./build.sh clean && ./build.sh`.
-- Blaise è fissato alla release v0.17.0 (`toolchain.version`): cambiando commit o release, `toolchain.sh` rifà il
+- Blaise è fissato a un commit del ramo principale dopo la v0.17.0 (`toolchain.version`): cambiando commit o release, `toolchain.sh` rifà il
   compilatore a tappe (un minuto) e butta ciò che il precedente aveva lasciato; per un commit più nuovo della
   release il suo programma può non bastare (`BLAISE_BRIDGE`). Una versione nuova si prova prima in una cartella
-  a parte (`PSP_TOOLS=~/.cache/psp-prova ./build.sh`), senza toccare gli strumenti che funzionano.
+  a parte (`PSP_TOOLS=~/.cache/psp-prova ./build.sh`), senza toccare gli strumenti che funzionano: con
+  `toolchain.version` cambiato **ogni** `./build.sh` senza `PSP_TOOLS` (anche `clean`) rifà il compilatore di
+  lavoro. Il vecchio vero, per un confronto: `~/.cache/psp/blaise/dl/blaise-v…/blaise` (il programma della release).
 - Versione nuova di Blaise, oltre alle prove del progetto: il `build.sh` di ognuna delle sei librerie (coi
   tre server delle basi dove le usano), i programmi di `segnalazione/`, `doc/BLAISE.md`. `toolchain.sh` passa `--rtl-src` a
   ogni tappa: senza, il compilatore nasce con `_AtomicCASInt32` non risolto.
@@ -336,9 +338,10 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 ### Misure di velocità e di memoria
 
 - Velocità: mai sui server avviati con `--dev`.
-- Con molti thread due build dello stesso sorgente possono differire del 30%: dipende da dove il linker mette
-  `WeakMutex` di Blaise (veloce se `nm PROGRAMMA | grep " V WeakMutex"` dà un indirizzo che modulo 64 fa 48).
-  Prima di attribuire una differenza a una modifica: confrontare programmi con lo stesso resto, oppure con 1 e 4 thread.
+- Con molti thread due build dello stesso sorgente differivano del 30% secondo dove il linker metteva
+  `WeakMutex` di Blaise: dalla v0.17.0 quel lucchetto non c'è più (`nm` mostra `Stripes`), ma la differenza
+  non è stata rimisurata. Prima di attribuire una differenza a una modifica: confrontare programmi con lo
+  stesso resto, oppure con 1 e 4 thread.
 - In `ab`, «Failed requests» su pagine di lunghezza variabile non sono errori: conta «Non-2xx responses».
 - Un programma che dimostra una perdita stampa la prova che il lavoro è avvenuto (quante fibre finite,
   quante righe lette) e si misura a due lunghezze, tre volte.

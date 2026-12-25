@@ -1,11 +1,12 @@
 # Le versioni di Blaise e PasBuild con cui questa cartella è compilata e provata.
-# Blaise: la release v0.17.0 (2026-12-22), compilata dai suoi sorgenti. BLAISE_RELEASE è il programma
-# della release da cui toolchain.sh parte per compilarla; BLAISE_BRIDGE i commit per cui passare, in
+# Blaise: il ramo principale al 2026-12-25 (commit 6d6f9b6a, 90 commit dopo la release v0.17.0 indicata da
+# BLAISE_TAG), compilato dai suoi sorgenti. BLAISE_RELEASE è il programma della release da cui toolchain.sh
+# parte per compilarlo; BLAISE_BRIDGE i commit per cui passare, in
 # ordine, quando si fissa un commit più nuovo della release e il suo programma non sa più compilarne i
 # sorgenti (vuoto se non serve, come ora).
 BLAISE_REPO=https://github.com/graemeg/blaise.git
 BLAISE_TAG=v0.17.0
-BLAISE_COMMIT=a95836ec8e4093f17d2701e402f33f17bdda09c2
+BLAISE_COMMIT=6d6f9b6a23d9fbe32a258caa7d4a75a08f27acba
 BLAISE_BRIDGE=
 BLAISE_RELEASE=https://github.com/graemeg/blaise/releases/download/v0.17.0/blaise-v0.17.0-linux-x86_64.tar.gz
 PASBUILD_VERSION=1.12.0

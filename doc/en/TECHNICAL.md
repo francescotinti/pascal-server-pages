@@ -63,7 +63,7 @@ Commands, from the root:
     examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (266 checks)
     examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (10 checks)
 
-- `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
+- `toolchain.version` pins the versions: Blaise at commit `6d6f9b6a` of 2026-12-25 (90 commits after the v0.17.0 release),
   PasBuild 1.12.0, the commit of the `basedb` library. `toolchain.sh` prepares them under `~/.cache/psp`
   (`PSP_TOOLS` for another folder): Blaise is compiled from its sources in stages, starting from the binary
   of the same release: the pinned commit, then the pinned one compiled by itself (one minute in all), each
@@ -1657,7 +1657,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 
 Found with v0.16.2 and reported to the maintainer of Blaise (`segnalazione/`: `SEGNALAZIONE.md`, in English, with
 the programs that reproduce them; https://github.com/graemeg/blaise/issues/280). On 2026-12-18 the author
-declared all nine of them fixed. With v0.17.0, pinned now (tried again on 2026-12-23), the programs in `segnalazione/` no longer
+declared all nine of them fixed. With v0.17.0 (tried again on 2026-12-23) and with the commit pinned now (on 2026-12-25, except `deadline_crash`) the programs in `segnalazione/` no longer
 reproduce them: memory steady at two lengths, `@Result` compiles, `deadline_crash` withstands 500,000 requests
 with the deadlines. The workarounds for the memory leaks have been removed, each with its own measurement
 ([`HISTORY.md`](../HISTORY.md)); the others are still in the code, and the list says which. The last defect in
@@ -1726,7 +1726,10 @@ the list is new, and has not been reported. The rules for those who write code a
   **With many threads the speed depends on where the linker puts `WeakMutex`**: the same source does 3,340 or
   2,370 per second depending on whether the address (`nm PROGRAMMA | grep " V WeakMutex"`) modulo 64 gives 48 or
   not, and the position changes with every change to the program. With 1 and 4 threads it does not matter. Two
-  measurements can be compared only with the same position.
+  measurements can be compared only with the same position. **Measured with Blaise before v0.17.0**: since that
+  version `WeakMutex` is gone (a striped table, and a program with no weak references takes no lock at all:
+  creating and freeing an object costs 49 ns on one thread and 64 on sixteen, on 2026-12-25); the difference
+  between two builds has not been measured again.
 - **SQLite memory statistics: off**, switched off by the `basedb` library when the program starts
   (`sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 0)`). With them on, every block SQLite takes or releases goes through
   one mutex, and that is where the threads were queuing: the bottega home page with 24 threads went

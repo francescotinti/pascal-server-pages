@@ -59,7 +59,7 @@ Comandi, dalla radice:
     examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (266 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (10 verifiche)
 
-- `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
+- `toolchain.version` fissa le versioni: Blaise al commit `6d6f9b6a` del 2026-12-25 (90 commit dopo la release v0.17.0),
   PasBuild 1.12.0, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
   (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
   della stessa release: il commit fissato, poi quello fissato compilato da sé stesso (un minuto in tutto), ogni
@@ -1640,7 +1640,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 
 Trovati con la v0.16.2 e segnalati a chi mantiene Blaise (`segnalazione/`: `SEGNALAZIONE.md`, in inglese, con
 i programmi che li riproducono; https://github.com/graemeg/blaise/issues/280). Il 2026-12-18 l'autore li ha
-dati per corretti tutti e nove. Con la v0.17.0 fissata ora (riprovati il 2026-12-23) i programmi di `segnalazione/` non li
+dati per corretti tutti e nove. Con la v0.17.0 (riprovati il 2026-12-23) e col commit fissato ora (il 2026-12-25, tranne `deadline_crash`) i programmi di `segnalazione/` non li
 riproducono più: memoria ferma a due lunghezze, `@Result` compila, `deadline_crash` regge 500 000 richieste
 con le scadenze. I rimedi per le perdite di memoria sono stati tolti, ciascuno con la sua misura
 (`HISTORY.md`); gli altri sono ancora nel codice, e la lista dice quali. Gli ultimi due difetti della lista
@@ -1709,7 +1709,10 @@ sono nuovi, e non sono segnalati. Le regole per chi scrive codice sono in `BLAIS
   **Con molti thread la velocità dipende da dove il linker mette `WeakMutex`**: lo stesso sorgente fa 3 340 o
   2 370 al secondo secondo che l'indirizzo (`nm PROGRAMMA | grep " V WeakMutex"`) modulo 64 dia 48 oppure no, e
   la posizione cambia a ogni modifica del programma. Con 1 e 4 thread non conta. Due misure si confrontano
-  solo a parità di posizione.
+  solo a parità di posizione. **Misurato con Blaise di prima della v0.17.0**: da quella versione `WeakMutex`
+  non c'è più (una tabella a strisce, e chi non ha riferimenti deboli non prende nessun lucchetto: creare e
+  liberare un oggetto costa 49 ns con un thread e 64 con sedici, il 2026-12-25); la differenza fra due build
+  non è stata rimisurata.
 - **Statistiche di memoria di SQLite: spente** dalla libreria `basedb` all'avvio del programma
   (`sqlite3_config(SQLITE_CONFIG_MEMSTATUS, 0)`). Accese, ogni blocco che SQLite prende o lascia passa per un
   solo mutex, ed è lì che i thread facevano la coda: la pagina iniziale della bottega con 24 thread è passata

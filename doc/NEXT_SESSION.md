@@ -23,8 +23,10 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   `abstract` con la ricompilazione a pezzi c'è ancora.
 - Blaise, issue 292 (date): se l'autore corregge `ParseDate` e `DateAddDays`, togliere dal manuale i due
   avvisi.
-- Bozza non inviata per l'autore di Blaise (`~/.cache/psp/segnalazione-scala/BOZZA.md`: scalabilità dell'ARC,
-  `WeakMutex`, cache dei blocchi grandi): solo con l'OK dell'utente. Lo stesso per un programma piccolo che
+- Bozza per l'autore di Blaise (`~/.cache/psp/segnalazione-scala/BOZZA.md`), riscritta il 2026-12-25 con le
+  misure a `6d6f9b6a`: `TTcpConn.Read` che copia un byte alla volta, e la domanda sulle stringhe condivise
+  fra thread (il punto su `WeakMutex` è caduto: corretto dalla v0.17.0). L'utente ha detto di inoltrarla se
+  ancora valida; il testo è cambiato, quindi aspetta il suo OK sul testo nuovo. Lo stesso per un programma piccolo che
   riproduca l'errore di segmento di `Halt` all'arresto.
 
 ## Da decidere dall'utente
@@ -137,7 +139,13 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   verificare».
 - Sul ramo `fpc` la CI parte solo per `main`.
 - Il carico di negozio, scheletro e bottega sta nel modulo `pspd`: spostarlo ognuno nel suo modulo.
-- Il generatore del riferimento delle API in `~/blaise-doc` non è stato rieseguito con Blaise 0.17.0.
+- Il generatore del riferimento delle API in `~/blaise-doc` non è stato rieseguito con Blaise 0.17.0 né col
+  commit fissato il 2026-12-25.
+- **`logkit`: un test fallisce** (`TestOtherFilesAreLeftAlone`, 5 giri su 6 il 2026-12-25, anche col
+  compilatore della release 0.17.0): usa date dal 22 al 26 dicembre 2026. Da capire se è la data vera, il
+  test o la libreria; da riprovare un altro giorno.
+- La velocità col Blaise del 2026-12-25 non è misurata; la differenza fra due build con molti thread
+  (`WeakMutex`, che non c'è più) non è rimisurata.
 
 ## Non provato
 

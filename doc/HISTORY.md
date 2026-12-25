@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Blaise al ramo principale di oggi
+
+- **Fissato** `6d6f9b6a` (90 commit dopo la v0.17.0; costanti, confronti fra interi con e senza segno,
+  chiusure dei generici). Il programma della release basta a compilarlo: nessun `BLAISE_BRIDGE`.
+- **Nessuna riga cambiata** nel progetto né nelle sei librerie. Passano: 292 test (anche coi tre server
+  delle basi), prove dal vivo 210, 10, 266, risposte registrate 207 e 234 (un giro su tre con
+  `errore-lenta.psp` di MySQL 8 fallita: il difetto noto di MySQL); `basedb` 28, `migrationsdb` 15,
+  `authdb` 20, `validator` 71, `mailkit` 28; i programmi di `segnalazione/` non riproducono nulla
+  (`deadline_crash` non rifatto).
+- **`logkit` fallisce un test su 79** (`TestOtherFilesAreLeftAlone`: manca `app.log.2026-12-25`), cinque
+  giri su sei. **Non è Blaise**: fallisce uguale col programma della release 0.17.0. Il test usa le date dal
+  22 al 26 dicembre 2026 e oggi è il 25: la causa non è stata cercata (`NEXT_SESSION.md`).
+- **Un errore mio**: la prova doveva restare in `~/.cache/psp-prova`, ma un `./build.sh clean` senza
+  `PSP_TOOLS`, dopo aver cambiato `toolchain.version`, ha rifatto anche il compilatore di lavoro. Il
+  confronto col vecchio si è fatto col programma della release scaricato. Annotato in `CLAUDE.md`.
+- **Velocità non misurata** col compilatore nuovo.
+- **La bozza per l'autore** (`~/.cache/psp/segnalazione-scala/BOZZA.md`) riscritta con le misure di oggi:
+  il lucchetto a ogni oggetto liberato non c'è più dalla v0.17.0 (49 ns con un thread, 64 con sedici:
+  prima 47 e 860), e con lui la dipendenza dalla posizione di `WeakMutex`; restano `TTcpConn.Read`
+  (97 µs per 20 KB contro 0,3: `reads.pas`) e la domanda sulle stringhe condivise (13 ns con un thread,
+  816 con sedici). Non inviata.
+
 ## 2026-12-25 — NEXT_SESSION.md accorciato
 
 - `NEXT_SESSION.md` era arrivato a 1 090 righe, importate in ogni sessione da `CLAUDE.md`: ora tiene solo
