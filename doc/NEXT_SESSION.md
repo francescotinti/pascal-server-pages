@@ -19,10 +19,23 @@ misure nel formato di Prometheus); una tappa, il suo commit, la CI verde, poi la
   Non provato: chi la interroga davvero (bilanciatore, Kubernetes, systemd); PostgreSQL o MySQL spenti
   sotto un server acceso (provati SQLite senza cartella e Valkey fermato); un controllo del sito dal vivo
   (provato nei test del motore: arriva con la bottega, M4); il costo di un'interrogazione al secondo.
-- M2 da fare: `--stop-delay`, il 503 alle richieste nuove durante l'arresto. **Nota del side agent
-  accolta**: nginx gratuito non interroga `/ready` da sé (lo fanno HAProxy, Kubernetes, NGINX Plus): i
-  documenti devono dire chi può leggerlo e che con nginx gratuito l'attesa allunga solo l'arresto, mentre
-  conta il 503 con `proxy_next_upstream` e almeno due programmi (da verificare con una ricerca).
+- M2 **fatta** (2026-12-25): `--stop-delay=SECONDI` e il 503 con `Retry-After` alle richieste nuove
+  durante l'arresto (`doc/TECNICO.md`, «Lo strato HTTP» e «Chi legge `/ready`, e l'arresto»). Da sapere:
+  - **nota del side agent accolta**: nginx gratuito non interroga `/ready` (lo fanno HAProxy, Kubernetes,
+    NGINX Plus). Con lui l'attesa allunga solo l'arresto e resta a 0; contano due programmi e
+    `proxy_next_upstream error timeout http_503` (esempio in `deploy/nginx.conf`), e una `POST` già
+    inviata non viene riproposta. Con un programma solo, durante il riavvio chi arriva vede un errore;
+  - **con un programma solo il 503 non migliora nulla**: prima una richiesta arrivata in quei secondi su
+    una connessione aperta veniva servita (o troncata all'uscita), ora riceve il 503. La finestra è il
+    tempo in cui altre richieste stanno finendo (al più 10 secondi). L'alternativa, servirla e chiudere
+    la connessione, è una riga in `psphttp.pas`: **da decidere dall'utente** se la preferisce;
+  - quel 503 lo dà lo strato HTTP: senza le intestazioni del sito, e non è nei registri delle richieste;
+  - dal segnale ogni risposta chiude la sua connessione (anche durante l'attesa);
+  - `TimeoutStopSec` di systemd deve superare `stop-delay` più 10 (`deploy/psp.service` ha 20);
+  - un secondo SIGTERM durante l'attesa non la accorcia.
+  Non provato: l'arresto dietro un nginx vero con due programmi, HAProxy, Kubernetes (provate le
+  risposte del programma); le richieste che arrivano nell'istante dell'uscita (una connessione ferma
+  viene chiusa dall'uscita del programma).
 - M3 da fare: `GET /metrics` (formato di testo di Prometheus). M4: bottega (`/admin/stato`, un
   controllo d'esempio), `deploy/`, documenti.
 - Fuori dal piano: tracce distribuite, invio delle misure a un raccoglitore, contatori dichiarati dalle
@@ -601,8 +614,8 @@ Da fare dopo il passaggio:
 - Memoria per pagina: c'è il tetto di 8 MB a testo (`MaxText`). Non contata la somma di molti testi grandi
   tenuti insieme (array, oggetti): da decidere se serve un conto complessivo; non misurato quanto può prendere
   una pagina scritta apposta.
-- Decisi il 2026-12-13, restano «se servirà»: `Response.Flush`, il limite di tempo per pagina, il 503 alle
-  richieste nuove durante l'arresto.
+- Decisi il 2026-12-13, restano «se servirà»: `Response.Flush`, il limite di tempo per pagina (il 503 alle
+  richieste nuove durante l'arresto è fatto: tappa M2, 2026-12-25).
 
 **La libreria `basedb`** (accesso ai dati per Blaise): fatta e pubblica, https://github.com/francescotinti/basedb;
 il motore la usa al commit fissato in `toolchain.version` (stato e scelte in `doc/ESTRAZIONE_DB.md`).

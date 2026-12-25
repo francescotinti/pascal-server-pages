@@ -39,6 +39,8 @@ than to `MockMvc`: nothing is simulated, the program under test is the one that 
   start again where another was), `WaitExit` for one that ends by itself, `CommandOutput` for a command; its output
   in a file (`Output`), `Stop` with the exit status; `Signal('HUP')`, `Pid`, and `MemoryKb` (what
   the program holds right now, from `/proc`).
+- `TTestConnection` (`testclient.http`): a connection kept open, for a request sent long after the
+  connection was made (`Ask(Request, TimeoutMs)` sends it as written and reads one answer).
 - `TTestBrowser` (`testclient.browser`): keeps cookies, `Get`, `Head`, `Post` (a form), `Press` (a
   form with no fields), `Upload` (multipart, one file; `UploadFile` when the file is the only field), `Send` (any method and body), `WithHeader` (for
   the next request only), `Follow`, `GetFollowing`. Redirects are not followed unless asked. The path goes out as
@@ -82,4 +84,4 @@ runs the live tests must therefore check that they ran: the last line is `ALL OK
   when it comes back empty, with `Max-Age=0` or with an expiry in 1970).
 - No JavaScript, no HTML parsing: the expectations look for text.
 
-Its own tests (`pasbuild test -m testclient`, 21) use a small HTTP server inside the test program.
+Its own tests (`pasbuild test -m testclient`, 22) use a small HTTP server inside the test program.

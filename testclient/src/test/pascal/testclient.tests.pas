@@ -27,6 +27,7 @@ type
     procedure CookiesComeBackAndGoAway;
     procedure AFormCarriesTheTokenAndAHeaderLastsOneRequest;
     procedure ASilentOrAbsentServerIsAProblemNotAnException;
+    procedure AKeptConnectionAsksLater;
     procedure AProgramIsStartedAndStopped;
     procedure AProgramThatEndsByItselfAndACommand;
     procedure ManyVisitorsAtOnceAndASignal;
@@ -390,6 +391,33 @@ begin
     Response := Browser.Get('/');
     AssertEquals('what arrived is kept', 'cut short', Response.Body);
     AssertEquals(200, Response.Status);
+  finally
+    Server.Finish();
+  end;
+end;
+
+procedure TTestClientTests.AKeptConnectionAsksLater;
+var
+  Server: TFakeHttp;
+  Kept: TTestConnection;
+  Response: TTestResponse;
+begin
+  Kept := TTestConnection.Create(FreePort());
+  AssertTrue(not Kept.Connected());
+  AssertEquals('no connection', Kept.Ask('GET / HTTP/1.1' + Line + Line, 500).Problem);
+  Server := TFakeHttp.Create();
+  Server.Start();
+  try
+    Kept := TTestConnection.Create(Server.Port);
+    AssertTrue(Kept.Connected());
+    PauseMs(200);
+    Response := Kept.Ask('GET /later HTTP/1.1' + Line + 'Host: here' + Line + Line, 3000);
+    AssertEquals('', Response.Problem);
+    AssertEquals(200, Response.Status);
+    AssertEquals('ok', Response.Body);
+    AssertTrue(StartsStr('GET /later HTTP/1.1', Server.Last()));
+    Kept.Close();
+    AssertTrue(not Kept.Connected());
   finally
     Server.Finish();
   end;

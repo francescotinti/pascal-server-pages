@@ -58,10 +58,10 @@ begin
 end;
 
 const
-  KnownOptions: array[0..27] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..28] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'mail-password-file', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
     'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
-    'session-store', 'log-config', 'log-level', 'status-port');
+    'session-store', 'log-config', 'log-level', 'status-port', 'stop-delay');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -341,7 +341,7 @@ procedure PspRunHttpServer(const ProgramName: string);
 var
   Unsettled: Int;
   Root, Uploads, Views, ContextFile: string;
-  Port, StatusPort, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
+  Port, StatusPort, StopDelay, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
   SessionFile, SessionStore: string;
   SessionBackend: TPspDbSessionBackend;
   RedisBackend: TPspRedisSessionBackend;
@@ -361,7 +361,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -519,6 +519,14 @@ begin
       LeaveWith(2);
     end;
   end;
+  { per quanto, dopo il segnale d'arresto, si serve ancora tutto }
+  StopDelay := StrToIntDef(Option('stop-delay', '0'), -1);
+  if (StopDelay < 0) or (StopDelay > 300) then
+  begin
+    WriteLn(ProgramName + ': --stop-delay fra 0 (ci si ferma subito) e 300 (secondi)');
+    LeaveWith(2);
+  end;
+  PspStopDelaySeconds := StopDelay;
   GHandler.Engine.Sessions.MaxSessions := MaxSessions;
   { le sessioni di prima del riavvio: un file rovinato non deve impedire l'avvio }
   SessionFile := Option('sessions', '');
@@ -614,6 +622,7 @@ begin
       GHandler.Engine.Sessions, PspBeans()));
     { nessuno manda un corpo a questa porta }
     GStatusConnections.MaxBodyBytes := 1024;
+    GStatusConnections.Auxiliary := True;
     GStatusConnections.ReadTimeoutMs := Int64(ReadTimeoutSeconds) * 1000;
     GStatusServer := TPspHttpListener.Create(GStatusConnections);
     GStatusServer.Auxiliary := True;

@@ -1529,7 +1529,11 @@ var
   Site, Other: TTestSite;
   Status: TTestBrowser;
   StatusPort, ExitCode: Int;
-  Folder: string;
+  Folder, Pages: string;
+  Kept: TTestConnection;
+  Answer: TTestResponse;
+  Slow: TSlowRequest;
+  Running: TLoadRun;
 begin
   Self.Places();
   FData := Self.NewFolder('salute');
@@ -1573,6 +1577,51 @@ begin
   Status.Get('live').ExpectStatus(200);
   Self.NewBrowser(Site).Get('index.psp').ExpectStatus(200);
   Site.Stop();
+  Self.Check('--stop-delay: dopo SIGTERM il sito serve ancora (chiudendo ogni connessione) e /ready dice 503, arresto in corso; poi esce con 0');
+  Pages := Self.SlowSite();
+  StatusPort := FreePort();
+  Site := Self.Server(Pages, ['--quiet', '--status-port=' + IntToStr(StatusPort), '--stop-delay=2']);
+  Self.StartSite(Site, '/index.psp');
+  Status := TTestBrowser.Create(StatusPort, Self.Log());
+  Status.Get('ready').ExpectStatus(200);
+  Site.Signal('TERM');
+  PauseMs(300);
+  Status.Get('ready').ExpectStatus(503)
+    .ExpectBody('{"status":"fail","checks":[{"name":"server","status":"fail","problem":"arresto in corso"}]}');
+  Status.Get('live').ExpectStatus(200);
+  Self.NewBrowser(Site).Get('index.psp').ExpectStatus(200).ExpectHeader('Connection', 'close');
+  PauseMs(700);
+  Self.NewBrowser(Site).Get('index.psp').ExpectStatus(200);
+  ExitCode := Site.WaitExit(15000);
+  if ExitCode < 0 then
+    Site.Signal('KILL');
+  Self.ExpectNumber(0, ExitCode, 'esito del server');
+  Site.Stop();
+  Self.Check('arresto: mentre le richieste in corso finiscono, una nuova su una connessione già aperta riceve 503 con Retry-After');
+  Site := Self.Server(Pages, ['--quiet']);
+  Self.StartSite(Site, '/index.psp');
+  Kept := TTestConnection.Create(Site.Port);
+  Self.Expect(Kept.Connected(), 'la connessione tenuta aperta non si è aperta');
+  Slow := TSlowRequest.Create(Site.Port, 1, nil);
+  Slow.Path := 'lenta.psp';
+  Running := StartParallel(Slow, 1, 1);
+  PauseMs(300);
+  Site.Signal('TERM');
+  PauseMs(200);
+  Answer := Kept.Ask('GET /index.psp HTTP/1.1' + Line + 'Host: 127.0.0.1' + Line + Line, 3000);
+  Kept.Close();
+  Self.ExpectNumber(503, Answer.Status, 'stato della richiesta arrivata durante l arresto');
+  Self.ExpectEquals('5', Answer.Header('Retry-After'), 'Retry-After');
+  Self.ExpectEquals('close', Answer.Header('Connection'), 'Connection');
+  ExitCode := Site.WaitExit(15000);
+  if ExitCode < 0 then
+    Site.Signal('KILL');
+  Running.Wait();
+  Self.ExpectNumber(0, ExitCode, 'esito del server');
+  Self.Expect(HasMatch(Slow.Seen[0], '^fine [0-9]'), 'la richiesta lenta ha avuto "' + ShortText(Slow.Seen[0], 100) + '"');
+  Site.Stop();
+  Self.Check('--stop-delay che non è un numero di secondi fra 0 e 300: il server non parte, esito 2');
+  Self.ExpectNumber(2, Self.Refused(['--root=' + Pages, '--quiet', '--stop-delay=301']), 'esito del server');
   Self.Done();
 end;
 

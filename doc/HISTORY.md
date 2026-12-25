@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Stato di salute e misure, tappa M2: l'arresto col 503
+
+- **Che cosa succedeva prima** (letto nel codice, non misurato): dopo SIGTERM una richiesta
+  arrivata su una connessione già aperta veniva servita finché altre erano in corso, e troncata se
+  arrivava all'uscita.
+- **Ora**: dal segnale `/ready` dice 503 e ogni risposta chiude la sua connessione; passata l'attesa
+  di `--stop-delay` (0 se non si scrive) non si ascolta più, e una richiesta nuova su una connessione
+  aperta riceve `503` con `Retry-After: 5` e `Connection: close`; quelle in corso finiscono.
+- **Difetto trovato dalla prova**: il passaggio all'arresto era affidato alla fibra che lo conduce, e
+  con una pagina lenta in corso quella si svegliava tardi: per quel tempo si accettavano ancora
+  connessioni (la verifica «dopo SIGTERM non si accettano connessioni nuove» falliva). Ora
+  `PspDraining` lo decide da sé, dal segnale e dall'ora, senza aspettare quella fibra.
+- **Nota del side agent accolta**: nginx gratuito non interroga `/ready`. Cercato il 2026-12-25: i
+  controlli attivi sono solo di NGINX Plus; con un solo server nel gruppo `max_fails` non conta; una
+  richiesta non idempotente già inviata non viene riproposta (dalla 1.9.13). Nei documenti
+  (`TECNICO.md`, «Chi legge `/ready`, e l'arresto»; `deploy/`): l'attesa serve solo a chi interroga
+  da sé; con nginx gratuito contano due programmi e `proxy_next_upstream … http_503`.
+- **`testclient`**: `TTestConnection`, una connessione tenuta aperta (22 test suoi).
+- **Verifiche**: tre nuove nella prova del server (148, quindi 205 con l'emporio).
+
 ## 2026-12-25 — Stato di salute e misure, tappa M1: la porta dello stato di salute
 
 - **`--status-port=PORTA`**: una seconda porta su 127.0.0.1 (`pspstatus.pas`) con `GET /live` (200

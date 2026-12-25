@@ -49,6 +49,20 @@ type
     function ExpectRedirect(ExpectedStatus: Int; const ExpectedLocation: string): TTestResponse;
   end;
 
+  (* A connection kept open, for what a browser does not do: a request sent long after the connection
+     was made (to a server that is stopping), or more than one on the same connection. *)
+  TTestConnection = class
+  private
+    FHandle: Int;
+  public
+    constructor Create(Port: Int);
+    function Connected: Boolean;
+    { Sends the request as it is written and reads one answer; when none comes, Status is 0 and
+      Problem says why. }
+    function Ask(const Request: string; TimeoutMs: Int): TTestResponse;
+    procedure Close;
+  end;
+
 { Reads an answer as it came from the socket. HeadOnly: the request was a HEAD, there is no body
   whatever the headers say. An answer that is not HTTP has Problem set. }
 function ParseResponse(const Raw: string; HeadOnly: Boolean): TTestResponse;
@@ -318,6 +332,58 @@ begin
       Problem := 'the server closed without an answer';
     Result := False;
   end;
+end;
+
+constructor TTestConnection.Create(Port: Int);
+begin
+  inherited Create();
+  FHandle := TcpConnectLocal(UInt16(Port));
+end;
+
+function TTestConnection.Connected: Boolean;
+begin
+  Result := FHandle >= 0;
+end;
+
+function TTestConnection.Ask(const Request: string; TimeoutMs: Int): TTestResponse;
+var
+  Raw, Piece: string;
+  Probe: TTestResponse;
+begin
+  Raw := '';
+  if FHandle < 0 then
+  begin
+    Result := TTestResponse.Create();
+    Result.Problem := 'no connection';
+    Exit;
+  end;
+  SendAll(FHandle, Request);
+  Probe := TTestResponse.Create();
+  while True do
+  begin
+    if WaitFd(FHandle, False, TimeoutMs) <> 1 then
+      Break;
+    Piece := RecvString(FHandle, 65536);
+    if Piece = '' then
+      Break;
+    Raw := Raw + Piece;
+    if ParseInto(Probe, Raw, False) then
+      Break;
+  end;
+  if Raw = '' then
+  begin
+    Result := TTestResponse.Create();
+    Result.Problem := 'no answer on the kept connection';
+    Exit;
+  end;
+  Result := ParseResponse(Raw, False);
+end;
+
+procedure TTestConnection.Close;
+begin
+  if FHandle >= 0 then
+    Net.Sockets.Close(FHandle);
+  FHandle := -1;
 end;
 
 constructor TTestResponse.Create;

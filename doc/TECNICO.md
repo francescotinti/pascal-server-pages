@@ -51,7 +51,7 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (280 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (202 verifiche), scheletro (10), bottega (255): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (205 verifiche), scheletro (10), bottega (255): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -82,8 +82,8 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 145 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 202) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 148 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 205) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -142,7 +142,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 - Limiti: solo HTTP in chiaro verso 127.0.0.1, una connessione a richiesta; dei cookie si guarda solo
   il nome (non percorso, dominio, scadenza); nessun JavaScript e nessuna lettura dell'HTML.
 - Cartelle di lavoro sotto `~/.cache/psp/NOME` (`SetWorkRoot`), tolte a fine prova; `LIVETEST_KEEP=1` le
-  lascia. I suoi test (21) usano un server HTTP finto dentro il programma dei test.
+  lascia. I suoi test (22) usano un server HTTP finto dentro il programma dei test.
 
 ## Le unità del motore
 
@@ -208,6 +208,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
 | `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (da 1 a 3600); 0, il predefinito, è nessun tempo massimo |
 | `--status-port=PORTA` | una seconda porta su 127.0.0.1 con lo stato di salute (`/live`, `/ready`: «Stato di salute»); diversa da `--port`; senza l'opzione non c'è |
+| `--stop-delay=SECONDI` | dopo il segnale d'arresto il sito serve ancora tutto per quei secondi (da 0, il predefinito, a 300), mentre `/ready` dice già 503: serve solo se qualcuno interroga `/ready` («Chi legge `/ready`, e l'arresto») |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
 | `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
 | `--views=CARTELLA` | le viste dei controller; deve esistere e stare fuori dalla radice |
@@ -462,8 +463,12 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
   (`HISTORY.md`, 2026-12-18). Davanti va **sempre** un proxy con i suoi tempi massimi, come nginx, anche in
   prova su una macchina esposta.
 
-**Arresto**: SIGTERM o SIGINT → smette di ascoltare, aspetta le richieste in corso (al più 10 secondi), salva
-le sessioni (con `--sessions`), esce con 0. Opzioni sbagliate → esito 2. Porta occupata o `global.psp`
+**Arresto**: SIGTERM o SIGINT → `/ready` (sulla porta dello stato) passa a 503, e da lì ogni risposta chiude la
+sua connessione; per `--stop-delay` secondi (0 se non si scrive) il sito serve ancora tutto; poi smette di
+ascoltare, e una richiesta che arriva su una connessione rimasta aperta riceve `503` con `Retry-After: 5` e
+`Connection: close` (non è cominciata: chi l'ha mandata può riproporla); si aspettano le richieste in corso
+(al più 10 secondi), si salvano le sessioni (con `--sessions`), esce con 0. Quel 503 lo dà lo strato HTTP:
+non ha le intestazioni del sito e non compare nei registri delle richieste. Opzioni sbagliate → esito 2. Porta occupata o `global.psp`
 fallita → esito 1.
 
 **In produzione**: il programma (`pspd` o quello del sito) come servizio systemd dietro nginx con proxy HTTP
@@ -504,6 +509,29 @@ di loro, e un guasto si vede al più 5 secondi dopo. L'arresto si guarda a ogni 
 risponde l'avvio è finito: migrazioni e codice d'avvio vengono prima dell'ascolto, quindi non c'è un
 controllo «avvio in corso». Le altre richieste ricevono 404, un metodo diverso da `GET` e `HEAD` 405. Le
 risposte non passano dai registri delle richieste.
+
+### Chi legge `/ready`, e l'arresto
+
+All'arresto (SIGTERM) `/ready` passa subito a 503, e con `--stop-delay=SECONDI` il sito serve ancora tutto
+per quel tempo prima di smettere d'ascoltare. L'attesa serve **solo a chi interroga `/ready` da sé**, e va
+scelta più lunga del tempo che gli occorre per accorgersene (intervallo delle interrogazioni per il numero di
+fallimenti che vuole):
+
+- un bilanciatore con controlli attivi (HAProxy con `option httpchk`, NGINX Plus con `health_check`) o
+  Kubernetes (`readinessProbe`) tolgono il programma dal giro prima che smetta d'ascoltare, e da lì non
+  gli mandano più richieste;
+- **nginx gratuito non interroga nessuno**: si accorge che un programma non c'è solo quando una richiesta vera
+  fallisce (`max_fails`, `fail_timeout`), e con un solo server nel gruppo non lo esclude mai. Con lui
+  l'attesa allunga soltanto l'arresto: si lascia a 0. A proteggere le richieste è `proxy_next_upstream error
+  timeout http_503` con **almeno due programmi** dietro: la connessione rifiutata e il 503 dell'arresto
+  passano all'altro. Una richiesta non idempotente (`POST`) già inviata nginx non la ripropone, quindi chi
+  la manda in quei secondi vede il 503;
+- con un solo programma dietro il proxy, durante un riavvio chi arriva riceve un errore per qualche secondo
+  (502 dal proxy, o il 503): nessuna opzione lo evita.
+
+Verificato con una ricerca il 2026-12-25 (i controlli attivi solo in NGINX Plus, `max_fails` ignorato con un
+solo server, le richieste non idempotenti non riproposte dalla 1.9.13): dai risultati della ricerca e dalla
+lista di posta di nginx, non leggendo direttamente le pagine di nginx.org.
 
 Da sapere: un controllo aspetta quanto la base (fino al tempo massimo di un'istruzione, 5 secondi): con una
 base ferma `/ready` risponde tardi, non subito. Il testo di `problem` è quello del driver o del sito: la

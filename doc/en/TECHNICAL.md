@@ -55,7 +55,7 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (280 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (202 checks), scheletro (10), bottega (255): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (205 checks), scheletro (10), bottega (255): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 145 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 202) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 148 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 205) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -147,7 +147,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 - Limits: plain HTTP to 127.0.0.1 only, one connection per request; of a cookie only the name is looked
   at (not path, domain, expiry); no JavaScript and no HTML parsing.
 - Work folders under `~/.cache/psp/NAME` (`SetWorkRoot`), removed when the test ends; `LIVETEST_KEEP=1`
-  keeps them. Its own tests (21) use a fake HTTP server inside the test program.
+  keeps them. Its own tests (22) use a fake HTTP server inside the test program.
 
 ## The engine's units
 
@@ -213,6 +213,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
 | `--read-timeout=SECONDI` | after how many seconds of silence a connection is closed (from 1 to 3600); 0, the default, is no timeout |
 | `--status-port=PORT` | a second port on 127.0.0.1 with the health of the program (`/live`, `/ready`: "Health"); different from `--port`; without the option it is not there |
+| `--stop-delay=SECONDS` | after the stop signal the site keeps serving everything for that many seconds (from 0, the default, to 300), while `/ready` already says 503: useful only if something polls `/ready` ("Who reads `/ready`, and the shutdown") |
 | `--db=NOME=FILE` or `--db=NOME=postgres://…`, `mysql://…` | a database, repeatable (see "Data") |
 | `--uploads=CARTELLA` | where the pages save uploaded files; it must exist and be outside the root |
 | `--views=CARTELLA` | the controllers' views; it must exist and be outside the root |
@@ -468,8 +469,12 @@ cache, limit on attempts) are protected by `psplock.pas`, a system mutex: betwee
   ([`HISTORY.md`](../HISTORY.md), 2026-12-18). In front there must **always** be a proxy with its own timeouts,
   such as nginx, even when testing on an exposed machine.
 
-**Shutdown**: SIGTERM or SIGINT → it stops listening, waits for the requests in progress (at most 10 seconds),
-saves the sessions (with `--sessions`), exits with 0. Wrong options → exit code 2. Port in use or `global.psp`
+**Shutdown**: SIGTERM or SIGINT → `/ready` (on the status port) turns to 503, and from then on every answer
+closes its connection; for `--stop-delay` seconds (0 if not written) the site keeps serving everything; then it
+stops listening, and a request that arrives on a connection left open gets `503` with `Retry-After: 5` and
+`Connection: close` (it has not started: whoever sent it may send it again); the requests in progress are
+waited for (at most 10 seconds), the sessions are saved (with `--sessions`), it exits with 0. That 503 comes
+from the HTTP layer: it does not carry the site's headers and does not appear in the request logs. Wrong options → exit code 2. Port in use or `global.psp`
 failed → exit code 1.
 
 **In production**: the program (`pspd` or the site's own) as a systemd service behind nginx with an HTTP proxy
@@ -510,6 +515,29 @@ does not weigh on them, and a fault shows at most 5 seconds later. The shutdown 
 When the port answers, startup is over: migrations and startup code come before listening, so there is no
 "starting" check. Other requests get 404, a method other than `GET` and `HEAD` gets 405. The answers do not
 go through the request logs.
+
+### Who reads `/ready`, and the shutdown
+
+At shutdown (SIGTERM) `/ready` turns to 503 at once, and with `--stop-delay=SECONDS` the site keeps serving
+everything for that long before it stops listening. The wait is useful **only to something that polls
+`/ready` by itself**, and must be longer than the time it needs to notice (polling interval times the number
+of failures it wants):
+
+- a load balancer with active checks (HAProxy with `option httpchk`, NGINX Plus with `health_check`) or
+  Kubernetes (`readinessProbe`) take the program out of rotation before it stops listening, and from then
+  on send it no more requests;
+- **open-source nginx polls nobody**: it notices a missing program only when a real request fails
+  (`max_fails`, `fail_timeout`), and with a single server in the group it never excludes it. With it the
+  wait only makes the shutdown longer: leave it at 0. What protects the requests is `proxy_next_upstream
+  error timeout http_503` with **at least two programs** behind it: the refused connection and the 503 of
+  the shutdown go to the other one. A non-idempotent request (`POST`) already sent is not retried by nginx,
+  so whoever sends one in those seconds sees the 503;
+- with a single program behind the proxy, during a restart whoever arrives gets an error for a few seconds
+  (502 from the proxy, or the 503): no option avoids it.
+
+Verified with a search on 2026-12-25 (active checks only in NGINX Plus, `max_fails` ignored with a single
+server, non-idempotent requests not retried since 1.9.13): from the search results and the nginx mailing
+list, not by reading the nginx.org pages directly.
 
 Worth knowing: a check waits as long as the database does (up to the statement timeout, 5 seconds): with a
 stuck database `/ready` answers late, not at once. The text of `problem` is the driver's or the site's: the

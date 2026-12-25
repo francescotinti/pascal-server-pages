@@ -51,14 +51,14 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore, `pspqr.pas` i codici QR, `pspoidc.pas` il cliente OpenID Connect («entra con un fornitore esterno»), `pspjwt.pas` i JWT in lettura · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine), `pspvalid.pas` (i controlli sui valori: validatori per nome, formati del sito, testi dei rifiuti; sopra `validator`), `psprules.pas` (le regole dei campi dichiarate una volta: nella classe, metodo `Rules`, o nel file del sito, `<rules>`),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
-- `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 21 test suoi; `testclient/README.md`): avvia il
+- `testclient/` — la libreria delle prove dal vivo in Pascal (in inglese, 22 test suoi; `testclient/README.md`): avvia il
   programma compilato, gli parla in HTTP con cookie e moduli, dice atteso e ottenuto. La usano lo scheletro
-  (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per le risposte registrate) e il server (`pspd/src/test/pascal/server.livetests.pas`, 145 verifiche: era `prova.sh`; `server.snapshots.pas`, le risposte registrate: era `confronta.sh`).
+  (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per le risposte registrate) e il server (`pspd/src/test/pascal/server.livetests.pas`, 148 verifiche: era `prova.sh`; `server.snapshots.pas`, le risposte registrate: era `confronta.sh`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/livetest.sh` (lancia un programma di prove dal vivo e ne pretende il conto delle verifiche), `tools/snapshot.sh` (lo stesso per le risposte registrate: il conto dipende dai server delle basi indicati); `folder_letters.py`, `table_rows.py` (lettere di una cartella e righe di una base, per le risposte registrate della bottega); `tools/relay_finto.py`, `leggi_lettera.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
   `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; l'acquisto di prova è in
-  `pspd/src/test/pascal/emporio.livetests.pas` (57 verifiche; `./build.sh livetest -m pspd` le fa con le 145 del server).
+  `pspd/src/test/pascal/emporio.livetests.pas` (57 verifiche; `./build.sh livetest -m pspd` le fa con le 148 del server).
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
   (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto; in bottega e
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
@@ -117,7 +117,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (280 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: server ed emporio (202 verifiche), scheletro (10), bottega (255): tre righe «ALL OK (N checks)»
+    ./build.sh livetest              # le prove dal vivo: server ed emporio (205 verifiche), scheletro (10), bottega (255): tre righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
     ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 255)
     ./build.sh snapshot              # le risposte di tests/attese (server.snapshots.pas): «ALL OK (206 checks)», 234 coi server delle basi e Redis; -p record le riscrive
@@ -150,7 +150,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
   `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
-- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (145 e quindi 202, 255) in
+- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (148 e quindi 205, 255) in
   `pasbuild-plugins.properties`, `CLAUDE.md`, `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
   `deploy/psp.ini`, `doc/TECNICO.md`. Un metodo nuovo di `Server`: nome in `ServerMembers`

@@ -12,7 +12,7 @@ unit psphttp;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, async.fibers, async.io, Net.Sockets, Net.Tcp, psplock;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, async.fibers, async.io, Net.Sockets, Net.Tcp, psplock;
 
 const
   PspMaxHeadBytes = 65536;
@@ -30,6 +30,8 @@ const
   PspMaxIdleFibers = 256;
   { quanto si aspettano le richieste in corso prima di chiudere, all'arresto }
   PspDrainSeconds = 10;
+  { Il Retry-After del 503 dato a chi arriva mentre il programma si ferma: il tempo di un riavvio. }
+  PspStopRetryAfterSeconds = 5;
   { Risposte di NextConnection quando non c'è una connessione da servire. }
   PspWaitForConnection = -1;
   PspLeavePool = -2;
@@ -98,6 +100,8 @@ type
   public
     MaxBodyBytes: Int;
     ReadTimeoutMs: Int64;
+    { Le connessioni della porta dello stato di salute: servite anche mentre il programma si ferma. }
+    Auxiliary: Boolean;
     constructor Create(App: IPspHttpHandler);
     procedure Handle(AConn: TTcpConn);
     { Come Handle, sapendo da dove arriva la connessione. }
@@ -145,10 +149,16 @@ type
 
 var
   PspStopHook: TPspStopHook;
+  { Per quanti secondi, dopo il segnale d'arresto, si serve ancora tutto (--stop-delay): il tempo
+    perché chi interroga /ready smetta di mandare richieste. Zero: ci si ferma subito. }
+  PspStopDelaySeconds: Int;
 
-{ Arresto ordinato: SIGTERM e SIGINT alzano una bandiera che il ciclo di accettazione guarda. }
+{ Arresto ordinato: SIGTERM e SIGINT alzano una bandiera che il ciclo di accettazione guarda.
+  Poi, passata l'attesa di PspStopDelaySeconds, non si accettano connessioni e le richieste nuove
+  sulle connessioni già aperte ricevono 503 (PspDraining), finché quelle in corso finiscono. }
 procedure PspInstallStopSignals;
 function PspStopRequested: Boolean;
+function PspDraining: Boolean;
 
 { Legge riga di richiesta e intestazioni (Head arriva senza la riga vuota finale). 0 se va bene,
   altrimenti il codice HTTP con cui rifiutare. ContentLength è -1 se non c'è corpo dichiarato. }
@@ -547,6 +557,7 @@ begin
   FApp := App;
   MaxBodyBytes := PspDefaultMaxBodyBytes;
   ReadTimeoutMs := PspDefaultReadTimeoutMs;
+  Auxiliary := False;
 end;
 
 function memmove(Target, Source: Pointer; Count: Int64): Pointer; external name 'memmove';
@@ -768,6 +779,17 @@ begin
       Reader.Discard(Int64(MaxBodyBytes) * 2, PspRefusalLingerMs);
       Break;
     end;
+    if PspDraining() and not Auxiliary then
+    begin
+      { il programma si sta fermando: questa richiesta non comincia. Chi l'ha mandata sa che non è
+        stata eseguita e può riproporla (a un altro programma, o a questo quando riparte). }
+      Response.SetText(503, 'text/plain; charset=utf-8', '503 Service Unavailable');
+      Response.AddHeader('Retry-After', IntToStr(PspStopRetryAfterSeconds));
+      AConn.Write(PspBuildResponse(Response, False, Request.Method <> 'HEAD'));
+      Break;
+    end;
+    { dal segnale d'arresto ogni risposta chiude la sua connessione: quelle che il proxy tiene
+      aperte finiscono con una risposta intera, non troncate all'uscita }
     KeepAlive := PspKeepsAlive(Request) and not PspStopRequested();
     CountActive(1);
     try
@@ -794,6 +816,10 @@ function c_signal(Number: Int32; Handler: Pointer): Pointer; external name 'sign
 
 var
   GStopSignal: Int32;
+  GDraining: Int32;
+  { quando il segnale d'arresto è stato visto la prima volta (il gestore del segnale non può
+    leggere l'ora): da lì si conta l'attesa di PspStopDelaySeconds }
+  GStopSeenMs: Int64;
 
 { Gira dentro il gestore del segnale: può solo scrivere la bandiera. }
 procedure OnStopSignal(Number: Int32);
@@ -808,6 +834,8 @@ end;
 procedure PspInstallStopSignals;
 begin
   GStopSignal := 0;
+  GDraining := 0;
+  GStopSeenMs := 0;
   c_signal(15, Pointer(@OnStopSignal));
   c_signal(2, Pointer(@OnStopSignal));
 end;
@@ -815,6 +843,26 @@ end;
 function PspStopRequested: Boolean;
 begin
   Result := GStopSignal <> 0;
+end;
+
+{ Non dipende dalla fibra che conduce l'arresto: con una pagina che tiene occupato il suo thread
+  quella può svegliarsi tardi, e intanto non si deve accettare altro. Senza attesa vale dal segnale;
+  con l'attesa, dal momento in cui qualcuno (una richiesta, il ciclo d'accettazione) ha visto il
+  segnale: due thread possono scriverlo insieme, a un millisecondo di distanza, e non importa. }
+function PspDraining: Boolean;
+var
+  NowMs: Int64;
+begin
+  if GDraining <> 0 then
+    Exit(True);
+  if GStopSignal = 0 then
+    Exit(False);
+  if PspStopDelaySeconds <= 0 then
+    Exit(True);
+  NowMs := InstantNow().ToUnixMillis();
+  if GStopSeenMs = 0 then
+    GStopSeenMs := NowMs;
+  Result := NowMs - GStopSeenMs >= Int64(PspStopDelaySeconds) * 1000;
 end;
 
 function getpeername(Fd: Int32; Address, AddressLength: Pointer): Int32; external name 'getpeername';
@@ -967,8 +1015,15 @@ begin
     FiberSleep(PspAcceptPulseMs);
     FiberResume(Listener.FAcceptTask);
   end;
-  { Arresto ordinato. Si smette d'ascoltare (chi arriva ora viene rifiutato dal sistema e il proxy
-    lo manda altrove), si aspettano le richieste in corso, poi il programma finisce con esito 0. }
+  { Arresto ordinato. Per PspStopDelaySeconds si serve ancora tutto (intanto /ready dice che ci si
+    sta fermando). Poi si smette d'ascoltare (chi arriva ora viene rifiutato dal sistema e il proxy
+    lo manda altrove), si aspettano le richieste in corso, e il programma finisce con esito 0. }
+  while not PspDraining() do
+  begin
+    FiberSleep(PspAcceptPulseMs);
+    FiberResume(Listener.FAcceptTask);
+  end;
+  GDraining := 1;
   shutdown(Int32(Listener.FListenFd), 2);
   Waited := 0;
   while (Listener.FConnections.ActiveRequests() > 0) and (Waited < PspDrainSeconds * 20) do
@@ -997,7 +1052,7 @@ begin
   while True do
   begin
     Fd := FiberAccept(FListenFd);
-    if PspStopRequested() and not Auxiliary then
+    if PspDraining() and not Auxiliary then
     begin
       { arresto in corso (lo conduce PulseFiber): ciò che arriva adesso non si serve }
       if Fd >= 0 then
