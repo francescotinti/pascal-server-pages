@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, testbeans,
   testbeansgen, testcontrollers, testactionsgen, pspbeangen, pspauth, psptotp, DateUtils;
 
 type
@@ -61,6 +61,7 @@ type
     procedure NestedJsonInAndOut;
     procedure ApiAddressesAndCors;
     procedure SecurityHeadersByAddress;
+    procedure HealthAndReadiness;
     procedure TheSiteFileIsChecked;
     procedure MigrationsInTheSiteFile;
     procedure FlashAndSession;
@@ -166,6 +167,66 @@ begin
   AssertEquals('sito.xml: <cors path="/api" origin="*" max-age="presto">: max-age è un numero di secondi, non «presto»', ContextProblem('<cors path="/api" origin="*" max-age="presto"/>'));
   AssertEquals('', ContextProblem('<cors path="/" origin="*" methods="GET" headers="X-Chiave" max-age="0"/>'
     + '<action method="GET" path="/azioni" class="TCtlAzioni" action="Elenco" api="true"/>'));
+end;
+
+{ Ciò che la porta dello stato di salute risponde: stato e corpo. }
+function StatusAnswer(Handler: TPspStatusHandler; const Method, Path: string): string;
+var
+  Request: TPspHttpRequest;
+  Response: TPspHttpResponse;
+begin
+  Request := TPspHttpRequest.Create();
+  Request.Method := Method;
+  Request.Path := Path;
+  Response := TPspHttpResponse.Create();
+  Handler.Handle(Request, Response);
+  Result := IntToStr(Response.Status) + ' ' + Response.Body;
+end;
+
+{ Lo stato di salute (pspstatus): /live dice che il programma risponde, /ready fa i controlli (le
+  basi, quelli del sito) e risponde 503 se uno non passa, dicendo quale. }
+procedure TControllerTests.HealthAndReadiness;
+const
+  ServerOk = '{"name":"server","status":"ok"}';
+var
+  Registry: TPspBeanRegistry;
+  Databases: TPspDbRegistry;
+  Handler: TPspStatusHandler;
+  Answer, Start: string;
+begin
+  Handler := TPspStatusHandler.Create(nil, nil, nil);
+  AssertEquals('200 {"status":"ok"}', StatusAnswer(Handler, 'GET', '/live'));
+  AssertEquals('200 {"status":"ok"}', StatusAnswer(Handler, 'HEAD', '/live'));
+  AssertEquals('200 {"status":"ok","checks":[' + ServerOk + ']}', StatusAnswer(Handler, 'GET', '/ready'));
+  AssertEquals('405 405 Method Not Allowed', StatusAnswer(Handler, 'POST', '/ready'));
+  AssertEquals('404 404 Not Found', StatusAnswer(Handler, 'GET', '/'));
+  AssertEquals('404 404 Not Found', StatusAnswer(Handler, 'GET', '/ready/'));
+  { le basi: una che risponde, poi una la cui cartella non c'è }
+  Databases := TPspDbRegistry.Create();
+  Databases.Add('main', FBase + '/salute.sqlite');
+  Handler := TPspStatusHandler.Create(Databases, nil, nil);
+  AssertEquals('200 {"status":"ok","checks":[' + ServerOk + ',{"name":"db:main","status":"ok"}]}', StatusAnswer(Handler, 'GET', '/ready'));
+  Databases.Add('lost', FBase + '/non-esiste/salute.sqlite');
+  { l'esito è tenuto da parte per qualche secondo: la base nuova non si vede subito }
+  AssertEquals('200 {"status":"ok","checks":[' + ServerOk + ',{"name":"db:main","status":"ok"}]}', StatusAnswer(Handler, 'GET', '/ready'));
+  Handler.CacheMs := 0;
+  Answer := StatusAnswer(Handler, 'GET', '/ready');
+  Start := '503 {"status":"fail","checks":[' + ServerOk + ',{"name":"db:main","status":"ok"},{"name":"db:lost","status":"fail","problem":"';
+  AssertEquals(Start, Copy(Answer, 0, Length(Start)));
+  { i controlli del sito: oggetti dichiarati nel file, col loro id; uno che cade non passa }
+  Registry := TPspBeanRegistry.Create();
+  Registry.ProvideWiring(PspBeans().FindWiring('THealthProbe'));
+  PspLoadContextText(Registry, '<beans><bean id="disk" class="THealthProbe" scope="singleton"/>'
+    + '<bean id="queue" class="THealthProbe" scope="singleton"><property name="Problem" value="coda piena"/></bean>'
+    + '<bean id="fallen" class="THealthProbe" scope="singleton"><property name="Problem" value="boom"/></bean></beans>', 'sito.xml');
+  Registry.ResolveBeans();
+  AssertEquals(3, Registry.HealthCheckCount());
+  Handler := TPspStatusHandler.Create(nil, nil, Registry);
+  AssertEquals('503 {"status":"fail","checks":[' + ServerOk + ',{"name":"disk","status":"ok"},'
+    + '{"name":"queue","status":"fail","problem":"coda piena"},{"name":"fallen","status":"fail","problem":"il controllo è caduto"}]}',
+    StatusAnswer(Handler, 'GET', '/ready'));
+  AssertEquals('sito.xml: <bean id="disk" class="THealthProbe">: THealthProbe è un controllo dello stato di salute: vive fuori dalle richieste, va dichiarato con scope="singleton"',
+    ContextProblem('<bean id="disk" class="THealthProbe"/>'));
 end;
 
 function HstsOf(Seconds: Int): string;
@@ -1612,7 +1673,7 @@ var
 begin
   Registry := TPspBeanRegistry.Create();
   Names := SplitChar('TContatoreProva TContatoreDoppio TContatoreLegato TArchivioProva TDaoProva TCtlIniettato '
-    + 'TGuardiaIniettata TErroriDiProva TCtlTutto TCtlAzioni TAccessoProva', 32);
+    + 'TGuardiaIniettata TErroriDiProva TCtlTutto TCtlAzioni TAccessoProva THealthProbe', 32);
   for Index := 0 to Names.Count - 1 do
     Registry.ProvideWiring(PspBeans().FindWiring(Names[Index]));
   Registry.Provide(PspBeans().FindClass('TArticolo'));

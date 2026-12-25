@@ -1,6 +1,32 @@
 # Prossime attività
 
-Aggiornato il 2026-12-24.
+Aggiornato il 2026-12-25.
+
+**Stato di salute e misure**, piano approvato dall'utente il 2026-12-25 (porta a parte, 503 dopo l'attesa,
+misure nel formato di Prometheus); una tappa, il suo commit, la CI verde, poi la successiva.
+
+- M1 **fatta** (2026-12-25): `--status-port=PORTA`, con `GET /live` e `GET /ready` (`doc/TECNICO.md`,
+  «Stato di salute»); i controlli del sito sono classi da `TPspHealthCheck` dichiarate `singleton`
+  (`doc/OGGETTI.md`, «Il file del sito»). Da sapere:
+  - spenta se non la si chiede; ascolta solo su 127.0.0.1 e non va inoltrata dal proxy (il testo di un
+    controllo non passato è quello del driver);
+  - gli esiti di basi, sessioni e sito si tengono 5 secondi: un guasto si vede al più 5 secondi dopo;
+  - **il controllo «avvio finito e migrazioni applicate» del piano non c'è**: si ascolta solo dopo, quindi
+    una porta che risponde lo dice già;
+  - un controllo del sito non può usare un DAO (vive fuori dalle richieste); le basi le prova il server;
+  - con una base ferma (non spenta) `/ready` aspetta fino a 5 secondi prima di rispondere;
+  - le richieste alla porta dello stato non compaiono nei registri delle richieste.
+  Non provato: chi la interroga davvero (bilanciatore, Kubernetes, systemd); PostgreSQL o MySQL spenti
+  sotto un server acceso (provati SQLite senza cartella e Valkey fermato); un controllo del sito dal vivo
+  (provato nei test del motore: arriva con la bottega, M4); il costo di un'interrogazione al secondo.
+- M2 da fare: `--stop-delay`, il 503 alle richieste nuove durante l'arresto. **Nota del side agent
+  accolta**: nginx gratuito non interroga `/ready` da sé (lo fanno HAProxy, Kubernetes, NGINX Plus): i
+  documenti devono dire chi può leggerlo e che con nginx gratuito l'attesa allunga solo l'arresto, mentre
+  conta il 503 con `proxy_next_upstream` e almeno due programmi (da verificare con una ricerca).
+- M3 da fare: `GET /metrics` (formato di testo di Prometheus). M4: bottega (`/admin/stato`, un
+  controllo d'esempio), `deploy/`, documenti.
+- Fuori dal piano: tracce distribuite, invio delle misure a un raccoglitore, contatori dichiarati dalle
+  pagine, misure per singola pagina, la pagina di stato nello scheletro.
 
 **Intestazioni di sicurezza**, piano approvato dall'utente il 2026-12-24 (accese per tutti, solo dal file
 del sito, bottega in `report-only` all'inizio); una tappa, il suo commit, la CI verde, poi la successiva.

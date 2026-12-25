@@ -70,6 +70,9 @@ type
     { Vero per il primo che chiede quella chiave, falso per tutti gli altri fino alla scadenza:
       un'operazione sola del deposito, così vale anche fra programmi diversi (Session.CheckOnce). }
     function Claim(const Key: string; ExpiresAt: Int64): Boolean; virtual; abstract;
+    { Prova che il deposito risponde (per lo stato di salute): un'eccezione se no. Un deposito che
+      sta in una base di --db non fa nulla: quella base ha già la sua prova. }
+    procedure Probe; virtual;
   end;
 
   TPspSessionStore = class
@@ -315,6 +318,10 @@ begin
   Changed := TList<String>.Create();
   Removed := TList<String>.Create();
   SavedMs := 0;
+end;
+
+procedure TPspSessionBackend.Probe;
+begin
 end;
 
 constructor TPspSessionStore.Create;

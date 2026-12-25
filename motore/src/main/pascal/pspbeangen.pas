@@ -622,6 +622,9 @@ begin
     { TPspAuth (pspauth) è un servizio del motore: non è fra le unità lette }
     if Parent = 'tpspauth' then
       Exit('service');
+    { e così un controllo dello stato di salute (TPspHealthCheck, pspbean) }
+    if Parent = 'tpsphealthcheck' then
+      Exit('service');
     Current := FindClass(Classes, Current.Parent);
     Steps := Steps + 1;
   end;

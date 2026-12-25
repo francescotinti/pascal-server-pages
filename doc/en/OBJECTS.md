@@ -867,6 +867,27 @@ crashes; that is why it stops earlier). A site that declares everything in the f
 
     sito.xml: <controller path="/" class="THomController">: la classe THomController non è fra quelle descritte dal generatore …
 
+**A health check** is a service that descends from `TPspHealthCheck` (`pspbean`), declared `singleton`:
+`/ready`, on the port of `--status-port`, asks it and reports it under its `id` (`TECHNICAL.md`, "Health").
+`Check` gives `''` when all is well, otherwise what is wrong in one line; an exception counts as a check
+that did not pass. It is Spring's `HealthIndicator`.
+
+    type
+      TUploadFolderCheck = class(TPspHealthCheck)
+      public
+        function Check: string; override;
+      published
+        property Folder: string read FFolder write FFolder;
+      end;
+
+    <bean id="uploads" class="TUploadFolderCheck" scope="singleton">
+      <property name="Folder" value="/var/lib/sito/uploads"/>
+    </bean>
+
+It lives outside the requests: it has no session and no `Db()`, it cannot receive a DAO, and `Check` may be
+called by several requests at once (it keeps no state). The databases of `--db` are already checked by the
+server. Without `scope="singleton"` startup stops.
+
 A `singleton` is shared by all the requests, which run together on several threads: its fields are only read, or
 they are protected (`psplock`). It has no request: `Db()`, `GetSession` and the other tools give an error there.
 From the program the same things are done with `PspBeans().DefineBean`, `AddControllerByName`,

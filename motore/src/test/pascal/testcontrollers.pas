@@ -231,6 +231,16 @@ type
     property Contatore: TContatoreProva read FContatore write FContatore;
   end;
 
+  { un controllo dello stato di salute: dice ciò che il file del sito gli ha scritto }
+  THealthProbe = class(TPspHealthCheck)
+  private
+    FProblem: string;
+  public
+    function Check: string; override;
+  published
+    property Problem: string read FProblem write FProblem;
+  end;
+
   { /iniettato: scrive ciò che ha ricevuto }
   TCtlIniettato = class(TPspController)
   private
@@ -1153,6 +1163,13 @@ end;
 function TContatoreDoppio.Prossimo: Int;
 begin
   Result := 2 * inherited Prossimo();
+end;
+
+function THealthProbe.Check: string;
+begin
+  if FProblem = 'boom' then
+    raise Exception.Create('il controllo è caduto');
+  Result := FProblem;
 end;
 
 function TArchivioProva.Chi: string;

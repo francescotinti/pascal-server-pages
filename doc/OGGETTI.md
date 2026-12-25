@@ -864,6 +864,27 @@ cade il programma; per questo si ferma prima). Un sito che dichiara tutto nel fi
 
     sito.xml: <controller path="/" class="THomController">: la classe THomController non è fra quelle descritte dal generatore …
 
+**Un controllo dello stato di salute** è un servizio che deriva da `TPspHealthCheck` (`pspbean`), dichiarato
+`singleton`: `/ready`, sulla porta di `--status-port`, lo interroga e lo riferisce col suo `id`
+(`TECNICO.md`, «Stato di salute»). `Check` dà `''` se va bene, altrimenti che cosa non va in una riga;
+un'eccezione vale come un controllo non passato. È l'`HealthIndicator` di Spring.
+
+    type
+      TUploadFolderCheck = class(TPspHealthCheck)
+      public
+        function Check: string; override;
+      published
+        property Folder: string read FFolder write FFolder;
+      end;
+
+    <bean id="uploads" class="TUploadFolderCheck" scope="singleton">
+      <property name="Folder" value="/var/lib/sito/uploads"/>
+    </bean>
+
+Vive fuori dalle richieste: non ha sessione né `Db()`, non può ricevere un DAO, e `Check` può essere chiamato
+da più richieste insieme (non tiene stato). Le basi di `--db` le controlla già il server. Senza
+`scope="singleton"` l'avvio si ferma.
+
 Uno `singleton` è condiviso da tutte le richieste, che corrono insieme su più thread: i suoi campi si leggono
 soltanto, oppure si proteggono (`psplock`). Non ha una richiesta: `Db()`, `GetSession` e gli altri strumenti lì
 danno errore. Dal programma le stesse cose si fanno con `PspBeans().DefineBean`, `AddControllerByName`,

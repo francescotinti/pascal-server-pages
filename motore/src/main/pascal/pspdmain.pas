@@ -21,12 +21,15 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
   GHandler: TPspHandler;
   GConnections: TPspHttpConnections;
+  { la porta dello stato di salute (--status-port), se c'è }
+  GStatusServer: TPspHttpListener;
+  GStatusConnections: TPspHttpConnections;
   GArgs: TList<String>;
 
 const
@@ -35,6 +38,11 @@ const
 procedure ServerFiber(Arg: Pointer);
 begin
   GServer.Serve();
+end;
+
+procedure StatusFiber(Arg: Pointer);
+begin
+  GStatusServer.Serve();
 end;
 
 { Il valore di --nome=valore fra le opzioni raccolte (file di configurazione, poi riga di
@@ -50,10 +58,10 @@ begin
 end;
 
 const
-  KnownOptions: array[0..26] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..27] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'mail-password-file', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
     'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
-    'session-store', 'log-config', 'log-level');
+    'session-store', 'log-config', 'log-level', 'status-port');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -333,7 +341,7 @@ procedure PspRunHttpServer(const ProgramName: string);
 var
   Unsettled: Int;
   Root, Uploads, Views, ContextFile: string;
-  Port, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
+  Port, StatusPort, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
   SessionFile, SessionStore: string;
   SessionBackend: TPspDbSessionBackend;
   RedisBackend: TPspRedisSessionBackend;
@@ -353,7 +361,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -500,6 +508,17 @@ begin
     WriteLn(ProgramName + ': --read-timeout fra 0 (nessun tempo massimo) e 3600 (secondi)');
     LeaveWith(2);
   end;
+  { la porta dello stato di salute: un'altra, e solo se la si chiede }
+  StatusPort := 0;
+  if Option('status-port', '') <> '' then
+  begin
+    StatusPort := StrToIntDef(Option('status-port', ''), 0);
+    if (StatusPort < 1) or (StatusPort > 65535) or (StatusPort = Port) then
+    begin
+      WriteLn(ProgramName + ': --status-port fra 1 e 65535, e non la porta del sito');
+      LeaveWith(2);
+    end;
+  end;
   GHandler.Engine.Sessions.MaxSessions := MaxSessions;
   { le sessioni di prima del riavvio: un file rovinato non deve impedire l'avvio }
   SessionFile := Option('sessions', '');
@@ -588,10 +607,30 @@ begin
     StartFailure(ProgramName + ': la porta ' + IntToStr(Port) + ' non è disponibile');
     LeaveWith(1);
   end;
+  GStatusServer := nil;
+  if StatusPort > 0 then
+  begin
+    GStatusConnections := TPspHttpConnections.Create(TPspStatusHandler.Create(GHandler.Engine.Databases,
+      GHandler.Engine.Sessions, PspBeans()));
+    { nessuno manda un corpo a questa porta }
+    GStatusConnections.MaxBodyBytes := 1024;
+    GStatusConnections.ReadTimeoutMs := Int64(ReadTimeoutSeconds) * 1000;
+    GStatusServer := TPspHttpListener.Create(GStatusConnections);
+    GStatusServer.Auxiliary := True;
+    if not GStatusServer.Start(StatusPort) then
+    begin
+      StartFailure(ProgramName + ': la porta ' + IntToStr(StatusPort) + ' (--status-port) non è disponibile');
+      LeaveWith(1);
+    end;
+  end;
   GetLogger(PspLogServer).Info(ProgramName + ' (Blaise): http://127.0.0.1:' + IntToStr(Port) + '/  radice ' + GHandler.Root);
+  if StatusPort > 0 then
+    GetLogger(PspLogServer).Info('stato di salute: http://127.0.0.1:' + IntToStr(StatusPort) + '/live e /ready');
   PspInstallStopSignals();
   PspInstallReopenSignal();
   SpawnFiber(@ServerFiber, nil);
+  if GStatusServer <> nil then
+    SpawnFiber(@StatusFiber, nil);
   SpawnFiber(@LogFiber, nil);
   if GSessionSaver <> nil then
     SpawnFiber(@SessionSaverFiber, nil);

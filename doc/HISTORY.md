@@ -2,6 +2,27 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Stato di salute e misure, tappa M1: la porta dello stato di salute
+
+- **`--status-port=PORTA`**: una seconda porta su 127.0.0.1 (`pspstatus.pas`) con `GET /live` (200
+  finché il programma risponde) e `GET /ready` (200 o 503, in JSON controllo per controllo). Scelta
+  dell'utente: una porta a parte e non un indirizzo riservato su quella del sito, perché dietro nginx
+  ogni richiesta arriva da 127.0.0.1 e basterebbe una riga del proxy dimenticata per esporla.
+- **I controlli**: il server (arresto in corso), ogni base di `--db` (`PspDbProbe`: una connessione e
+  un'istruzione che legge; su SQLite il catalogo, perché `select 1` non tocca il file), le sessioni
+  in Redis (`PING`), e quelli del sito: classi da `TPspHealthCheck`, dichiarate `singleton` nel
+  file del sito (il generatore le tratta come servizi, come `TPspAuth`). Esiti tenuti 5 secondi.
+- **Il secondo ascoltatore**: `TPspHttpListener.Auxiliary`. Era il rischio del piano (`psphttp` ne
+  apriva uno solo): regge senza altro che una bandiera, perché ogni ascoltatore ha già la sua coda e
+  le sue fibre; quello ausiliario non conduce l'arresto e risponde finché il programma esce.
+- **Il controllo «avvio finito» del piano non c'è**: migrazioni e codice d'avvio vengono prima
+  dell'ascolto, quindi quando la porta risponde l'avvio è finito.
+- **Verifiche**: un test nuovo nel motore (280), tre verifiche nella prova del server (145, quindi
+  202 con l'emporio). A mano: Valkey fermato sotto un server acceso, `/ready` passa a 503 con
+  «Redis: connessione non riuscita» entro i 5 secondi, `/live` resta 200.
+- **Nota del side agent accolta per M2**: nginx gratuito non interroga da sé `/ready`; i documenti
+  diranno chi può leggerlo e quando l'attesa prima dell'arresto serve (da verificare con una ricerca).
+
 ## 2026-12-24 — Intestazioni di sicurezza, tappa S4: i siti e `deploy/`
 
 - **Scheletro**: la politica applicata (`default-src 'self'; base-uri 'self'; form-action 'self';

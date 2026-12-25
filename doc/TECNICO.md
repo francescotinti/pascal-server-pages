@@ -49,9 +49,9 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (279 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (280 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (199 verifiche), scheletro (10), bottega (255): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (202 verifiche), scheletro (10), bottega (255): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -82,8 +82,8 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 142 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 199) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 145 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 202) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -157,6 +157,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspsession.pas` | sessioni in memoria e su file, token dei moduli, valori di `Application` |
 | `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni, arresto |
+| `pspstatus.pas` | lo stato di salute sulla porta di `--status-port`: `/live`, `/ready` coi controlli («Stato di salute») |
 | `pspserver.pas` | il gestore delle richieste: file statici, pagine, controller, `404.psp` e `500.psp` del sito, dettaglio degli errori con `--dev`, registro |
 | `pspconfig.pas` | opzioni della riga di comando e file di configurazione |
 | `pspdmain.pas` | il corpo del server come procedura (`PspRunHttpServer`): lo chiamano `pspd` e i programmi dei siti con oggetti propri |
@@ -206,6 +207,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--max-request=KB` | tetto del corpo di una richiesta (predefinito 1024; da 1 a 1 048 576): oltre, 413 |
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
 | `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (da 1 a 3600); 0, il predefinito, è nessun tempo massimo |
+| `--status-port=PORTA` | una seconda porta su 127.0.0.1 con lo stato di salute (`/live`, `/ready`: «Stato di salute»); diversa da `--port`; senza l'opzione non c'è |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
 | `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
 | `--views=CARTELLA` | le viste dei controller; deve esistere e stare fuori dalla radice |
@@ -473,6 +475,39 @@ persistenti e 25 000 con una connessione per richiesta; `www/index.psp` 80 000 e
 (meno di 2 byte a richiesta su 100 000 richieste, in tutti i casi: file, pagine, errori, con e senza
 connessioni persistenti); con 10 000 sessioni aperte, il tetto, 33 MB. Le altre misure sono in
 `PRESTAZIONI.md`; mai misurare su un server avviato con `--dev`.
+
+## Stato di salute (`pspstatus.pas`)
+
+Con `--status-port=PORTA` il programma apre una seconda porta, anche lei solo su 127.0.0.1, per chi sorveglia
+il servizio (systemd, un bilanciatore, uno script): non è quella del sito, quindi il proxy non la inoltra e
+da fuori non si vede. Senza l'opzione non c'è. È il «health» di Spring Boot Actuator sulla sua porta di
+gestione.
+
+| Indirizzo | Risposta |
+|---|---|
+| `GET /live` | 200 e `{"status":"ok"}` finché il programma risponde |
+| `GET /ready` | 200 se può servire le richieste, 503 se un controllo non passa; in JSON, controllo per controllo |
+
+    {"status":"fail","checks":[{"name":"server","status":"ok"},{"name":"db:main","status":"fail","problem":"…"}]}
+
+I controlli di `/ready`, in quest'ordine:
+
+- `server`: non passa quando è arrivato il segnale d'arresto («arresto in corso»);
+- `db:NOME`, uno per base di `--db`: una connessione e un'istruzione che legge (`select 1`; su SQLite il
+  catalogo, perché `select 1` non tocca il file);
+- `sessions`, solo con le sessioni in Redis o Valkey: un `PING` (con le sessioni in una base vale il controllo
+  di quella base);
+- quelli del sito, col loro `id`: classi che derivano da `TPspHealthCheck` (`OGGETTI.md`, «Il file del sito»).
+
+Gli esiti di basi, sessioni e sito si tengono 5 secondi (`PspHealthCacheMs`): chi interroga spesso non pesa su
+di loro, e un guasto si vede al più 5 secondi dopo. L'arresto si guarda a ogni richiesta. Quando la porta
+risponde l'avvio è finito: migrazioni e codice d'avvio vengono prima dell'ascolto, quindi non c'è un
+controllo «avvio in corso». Le altre richieste ricevono 404, un metodo diverso da `GET` e `HEAD` 405. Le
+risposte non passano dai registri delle richieste.
+
+Da sapere: un controllo aspetta quanto la base (fino al tempo massimo di un'istruzione, 5 secondi): con una
+base ferma `/ready` risponde tardi, non subito. Il testo di `problem` è quello del driver o del sito: la
+porta è per chi amministra, non va inoltrata.
 
 ## Controlli sui valori (la libreria `validator`)
 
@@ -1308,6 +1343,9 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 
 ## Cose non verificate
 
+- Stato di salute: non provato con chi lo interroga davvero (un bilanciatore, Kubernetes, un `ExecStartPost`
+  di systemd), né con PostgreSQL o MySQL spenti sotto un server acceso (provati SQLite senza la sua cartella
+  e Valkey fermato); non misurato quanto costa un'interrogazione al secondo.
 - Parole d'ordine: SHA-1 dentro PBKDF2, senza bcrypt o Argon2. I 600 000 giri sono meno di quanto si
   raccomanda oggi per SHA-1 (1,3 milioni): è un compromesso col tempo di un accesso. Ogni tentativo costa al
   server circa due decimi di secondo di calcolo non interrompibile: chi offre un accesso lo limita con

@@ -35,6 +35,7 @@ type
     { Le scadute le toglie il server: qui non c'è nulla da fare. }
     function Purge(NowSeconds: Int64): Int; override;
     function Claim(const Key: string; ExpiresAt: Int64): Boolean; override;
+    procedure Probe; override;
   end;
 
 implementation
@@ -146,6 +147,11 @@ begin
 end;
 
 procedure TPspRedisSessionBackend.Prepare;
+begin
+  Run(3, '', nil, nil, nil, 0);
+end;
+
+procedure TPspRedisSessionBackend.Probe;
 begin
   Run(3, '', nil, nil, nil, 0);
 end;

@@ -53,9 +53,9 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (279 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (280 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (199 checks), scheletro (10), bottega (255): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (202 checks), scheletro (10), bottega (255): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 142 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 199) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 145 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 202) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -162,6 +162,7 @@ All in `motore/src/main/pascal`.
 | `pspsession.pas` | sessions in memory and on file, form tokens, `Application` values |
 | `psplock.pas` | the lock for shared data, on top of the system mutex |
 | `psphttp.pas` | the HTTP layer on top of `Net.Tcp`: requests with a body, responses, connections, shutdown |
+| `pspstatus.pas` | the health of the program on the port of `--status-port`: `/live`, `/ready` with its checks ("Health") |
 | `pspserver.pas` | the request handler: static files, pages, controllers, the site's `404.psp` and `500.psp`, error detail with `--dev`, log |
 | `pspconfig.pas` | command-line options and configuration file |
 | `pspdmain.pas` | the body of the server as a procedure (`PspRunHttpServer`): called by `pspd` and by the programs of the sites with objects of their own |
@@ -211,6 +212,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--max-request=KB` | cap on the body of a request (default 1024; from 1 to 1,048,576): beyond it, 413 |
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
 | `--read-timeout=SECONDI` | after how many seconds of silence a connection is closed (from 1 to 3600); 0, the default, is no timeout |
+| `--status-port=PORT` | a second port on 127.0.0.1 with the health of the program (`/live`, `/ready`: "Health"); different from `--port`; without the option it is not there |
 | `--db=NOME=FILE` or `--db=NOME=postgres://…`, `mysql://…` | a database, repeatable (see "Data") |
 | `--uploads=CARTELLA` | where the pages save uploaded files; it must exist and be outside the root |
 | `--views=CARTELLA` | the controllers' views; it must exist and be outside the root |
@@ -479,6 +481,39 @@ connections and 25,000 with one connection per request; `www/index.psp` 80,000 a
 (less than 2 bytes per request over 100,000 requests, in all cases: files, pages, errors, with and without
 persistent connections); with 10,000 sessions open, the cap, 33 MB. The other measurements are in
 [`PRESTAZIONI.md`](../PRESTAZIONI.md); never measure on a server started with `--dev`.
+
+## Health (`pspstatus.pas`)
+
+With `--status-port=PORT` the program opens a second port, it too on 127.0.0.1 only, for whoever watches the
+service (systemd, a load balancer, a script): it is not the site's port, so the proxy does not forward it and
+it cannot be seen from outside. Without the option it is not there. It is the "health" of Spring Boot
+Actuator on its management port.
+
+| Address | Answer |
+|---|---|
+| `GET /live` | 200 and `{"status":"ok"}` as long as the program answers |
+| `GET /ready` | 200 if it can serve requests, 503 if a check does not pass; in JSON, check by check |
+
+    {"status":"fail","checks":[{"name":"server","status":"ok"},{"name":"db:main","status":"fail","problem":"…"}]}
+
+The checks of `/ready`, in this order:
+
+- `server`: it does not pass once the stop signal has arrived ("arresto in corso");
+- `db:NAME`, one per database of `--db`: a connection and a statement that reads (`select 1`; on SQLite the
+  catalogue, because `select 1` does not touch the file);
+- `sessions`, only with sessions in Redis or Valkey: a `PING` (with sessions in a database the check of that
+  database is enough);
+- the site's own, under their `id`: classes that descend from `TPspHealthCheck` (`OBJECTS.md`, "The site file").
+
+The outcomes of databases, sessions and site are kept for 5 seconds (`PspHealthCacheMs`): whoever asks often
+does not weigh on them, and a fault shows at most 5 seconds later. The shutdown is looked at on every request.
+When the port answers, startup is over: migrations and startup code come before listening, so there is no
+"starting" check. Other requests get 404, a method other than `GET` and `HEAD` gets 405. The answers do not
+go through the request logs.
+
+Worth knowing: a check waits as long as the database does (up to the statement timeout, 5 seconds): with a
+stuck database `/ready` answers late, not at once. The text of `problem` is the driver's or the site's: the
+port is for whoever administers the machine and must not be forwarded.
 
 ## Checks on values (the `validator` library)
 
@@ -1328,6 +1363,9 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 
 ## Things not verified
 
+- Health: not tried with something that really polls it (a load balancer, Kubernetes, a systemd
+  `ExecStartPost`), nor with PostgreSQL or MySQL switched off under a running server (tried: SQLite without
+  its folder, and Valkey stopped); the cost of one poll per second is not measured.
 - Passwords: SHA-1 inside PBKDF2, without bcrypt or Argon2. The 600,000 rounds are fewer than what is
   recommended today for SHA-1 (1.3 million): it is a compromise with the time of a login. Every attempt costs the
   server about two tenths of a second of uninterruptible computation: whoever offers a login limits it with

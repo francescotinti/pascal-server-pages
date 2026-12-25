@@ -116,6 +116,7 @@ type
     procedure RequestLogAndOrderlyStop;
     procedure LogFiles;
     procedure ReadTimeout;
+    procedure HealthAndStatus;
     procedure ResizedImages;
     procedure ClassesInPages;
     procedure Migrations;
@@ -1518,6 +1519,60 @@ begin
   Site.Stop();
   Self.Check('--read-timeout che non è un numero: il server non parte, esito 2');
   Self.ExpectNumber(2, Self.Refused(['--root=' + Pages, '--quiet', '--read-timeout=mai']), 'esito del server');
+  Self.Done();
+end;
+
+{ Stato di salute: con --status-port una seconda porta, solo per chi sorveglia il servizio, risponde
+  a /live (il programma c'è) e a /ready (può servire: i controlli, uno per uno). }
+procedure TServerLiveTests.HealthAndStatus;
+var
+  Site, Other: TTestSite;
+  Status: TTestBrowser;
+  StatusPort, ExitCode: Int;
+  Folder: string;
+begin
+  Self.Places();
+  FData := Self.NewFolder('salute');
+  Folder := FData + '/base';
+  ForceDirectories(Folder);
+  StatusPort := FreePort();
+  Site := Self.Server(FRepository + '/www', ['--quiet', '--status-port=' + IntToStr(StatusPort), '--db=main=' + Folder + '/main.sqlite']);
+  Self.StartSite(Site, '/index.psp');
+  Status := TTestBrowser.Create(StatusPort, Self.Log());
+  Self.Check('stato di salute (--status-port): /live e /ready rispondono sulla porta a parte, e la porta del sito non li conosce');
+  Status.Get('live').ExpectStatus(200).ExpectBody('{"status":"ok"}').ExpectHeader('Cache-Control', 'no-store');
+  Status.Get('ready').ExpectStatus(200)
+    .ExpectBody('{"status":"ok","checks":[{"name":"server","status":"ok"},{"name":"db:main","status":"ok"}]}');
+  Status.Get('index.psp').ExpectStatus(404);
+  Status.Send('POST', 'ready', '', '').ExpectStatus(405).ExpectHeader('Allow', 'GET, HEAD');
+  Self.NewBrowser(Site).Get('ready').ExpectStatus(404);
+  Self.NewBrowser(Site).Get('live').ExpectStatus(404);
+  Self.NewBrowser(Site).Get('index.psp').ExpectStatus(200);
+  Self.Check('--status-port: la porta del sito (esito 2) o una porta occupata (esito 1) fermano l avvio');
+  Other := Self.Server(FRepository + '/www', ['--quiet']);
+  Other.Option('--status-port=' + IntToStr(Other.Port));
+  Other.Start();
+  Self.ExpectNumber(2, Other.WaitExit(20000), 'esito con la porta del sito');
+  Self.Expect(Pos('--status-port', Other.Output()) >= 0, 'il motivo non nomina --status-port: ' + Other.Output());
+  Other.Stop();
+  Other := Self.Server(FRepository + '/www', ['--quiet', '--status-port=' + IntToStr(Site.Port)]);
+  Other.Start();
+  Self.ExpectNumber(1, Other.WaitExit(20000), 'esito con una porta occupata');
+  Self.Expect(Pos('--status-port', Other.Output()) >= 0, 'il motivo non nomina --status-port: ' + Other.Output());
+  Other.Stop();
+  Site.Stop();
+  Self.Check('stato di salute: una base che non si apre porta /ready a 503 e dice quale; /live resta 200');
+  StatusPort := FreePort();
+  Site := Self.Server(FRepository + '/www', ['--quiet', '--status-port=' + IntToStr(StatusPort), '--db=main=' + Folder + '/main.sqlite']);
+  Self.StartSite(Site, '/index.psp');
+  CommandOutput(['rm', '-r', Folder], ExitCode);
+  Self.ExpectNumber(0, ExitCode, 'la cartella della base tolta');
+  Status := TTestBrowser.Create(StatusPort, Self.Log());
+  Status.Get('ready').ExpectStatus(503)
+    .ExpectText('{"status":"fail","checks":[{"name":"server","status":"ok"},{"name":"db:main","status":"fail","problem":"');
+  Status.Get('live').ExpectStatus(200);
+  Self.NewBrowser(Site).Get('index.psp').ExpectStatus(200);
+  Site.Stop();
   Self.Done();
 end;
 

@@ -45,6 +45,8 @@ type
     procedure Add(const Name, Path: string);
     function Find(const Name: string; out Path: string): Boolean;
     function Count: Int;
+    { Il nome dell'Index-esima base, da 0, nell'ordine in cui sono state aggiunte. }
+    function NameAt(Index: Int): string;
     property Pool: TDbPool read FPool;
   end;
 
@@ -179,6 +181,9 @@ type
 function PspValidDbName(const Name: string): Boolean;
 { Vero per postgres://… e mysql://…: indirizzi di un server, non file. }
 function PspDbIsUrl(const Target: string): Boolean;
+{ Prova che la base di quel nome risponde, con una connessione e un'istruzione che legge: '' se
+  risponde, altrimenti il motivo. Per lo stato di salute (pspstatus). }
+function PspDbProbe(Registry: TPspDbRegistry; const Name: string): string;
 { Legge la destinazione di una base: un indirizzo postgres:// (o postgresql://), mysql:// (o
   mariadb://), altrimenti il file di SQLite. Senza parola d'ordine nell'indirizzo la prende da
   PSP_DB_<NOME>_PASSWORD. Un indirizzo sbagliato è un'eccezione che non riporta la parola. }
@@ -440,6 +445,44 @@ end;
 function TPspDbRegistry.Count: Int;
 begin
   Result := FNames.Count;
+end;
+
+function TPspDbRegistry.NameAt(Index: Int): string;
+begin
+  Result := FNames[Index];
+end;
+
+function PspDbProbe(Registry: TPspDbRegistry; const Name: string): string;
+var
+  Session: TPspDbSession;
+  Path, Sql: string;
+  AtEnd: Boolean;
+begin
+  Result := '';
+  if not Registry.Find(Name, Path) then
+    Exit('base di dati non definita');
+  { su SQLite «select 1» non tocca il file: si legge il catalogo, che lo apre davvero }
+  Sql := 'select 1';
+  if not PspDbIsUrl(Path) then
+    Sql := 'select count(*) from sqlite_master';
+  Session := TPspDbSession.Create(Registry);
+  try
+    try
+      Session.Prepare(Name, Sql);
+      AtEnd := Session.EOF();
+      if AtEnd then
+        Result := 'nessuna risposta';
+    except
+      on E: Exception do
+      begin
+        Result := PspDbText(E.Message);
+        if Result = '' then
+          Result := 'errore';
+      end;
+    end;
+  finally
+    Session.Finish();
+  end;
 end;
 
 { ---------- TPspDbStatement ---------- }

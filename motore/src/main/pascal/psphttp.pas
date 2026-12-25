@@ -123,6 +123,10 @@ type
   public
     { Lo stack di ogni fibra di connessione; 0 = quello della libreria (64 KB). }
     StackBytes: Int64;
+    { Un secondo ascoltatore accanto a quello del sito (la porta di --status-port): non conduce
+      l'arresto, e continua a rispondere mentre l'altro aspetta le richieste in corso, perché chi
+      lo interroga veda che il programma si sta fermando. }
+    Auxiliary: Boolean;
     constructor Create(Connections: TPspHttpConnections);
     { Falso se la porta non è disponibile. }
     function Start(Port: Int): Boolean;
@@ -880,6 +884,7 @@ begin
   FListenFd := -1;
   FAcceptTask := nil;
   StackBytes := 0;
+  Auxiliary := False;
   FQueueLock := TPspLock.Create();
   FPending := TList<Int>.Create();
   FIdle := TList<TFiberTask>.Create();
@@ -956,7 +961,8 @@ var
   Waited: Int;
 begin
   Listener := TPspHttpListener(Arg);
-  while not PspStopRequested() do
+  { l'ascoltatore ausiliario gira finché il programma esce: l'arresto lo conduce quello del sito }
+  while Listener.Auxiliary or not PspStopRequested() do
   begin
     FiberSleep(PspAcceptPulseMs);
     FiberResume(Listener.FAcceptTask);
@@ -991,7 +997,7 @@ begin
   while True do
   begin
     Fd := FiberAccept(FListenFd);
-    if PspStopRequested() then
+    if PspStopRequested() and not Auxiliary then
     begin
       { arresto in corso (lo conduce PulseFiber): ciò che arriva adesso non si serve }
       if Fd >= 0 then

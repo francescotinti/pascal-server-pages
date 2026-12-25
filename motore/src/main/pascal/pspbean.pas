@@ -376,6 +376,17 @@ type
   TPspService = class(TPspBean)
   end;
 
+  { Un controllo dello stato di salute scritto dal sito: lo interroga /ready sulla porta di
+    --status-port (pspstatus), col suo id come nome. Una classe derivata, dichiarata nel file del
+    sito con <bean id="…" class="…" scope="singleton"/>: vive fuori dalle richieste (niente
+    sessione, richiesta, Db), e Check può essere chiamato da più richieste insieme, quindi non
+    tiene stato. È l'HealthIndicator di Spring. }
+  TPspHealthCheck = class(TPspService)
+  public
+    { '' se va bene, altrimenti che cosa non va, in una riga. }
+    function Check: string; virtual;
+  end;
+
   TPspWiringKind = (wkController, wkInterceptor, wkErrorHandler, wkDao, wkService);
 
   { Le due funzioni che il generatore scrive per ogni classe e che il registro chiama a ogni
@@ -578,6 +589,8 @@ type
     FBeanIsDao: array of Boolean;
     FBeanCreator: array of TPspCreateFunction;
     FSingletons: TList<TObject>;
+    { i controlli dello stato di salute dichiarati (classi che derivano da TPspHealthCheck) }
+    FHealthChecks: TList<TPspBeanDefinition>;
     function FindDefinition(const Id: string): TPspBeanDefinition;
     procedure PlanDefinition(Definition: TPspBeanDefinition);
     procedure VisitDefinition(Definition: TPspBeanDefinition; const Path: string);
@@ -701,6 +714,11 @@ type
     { Controlla ciò che è dichiarato (classi, proprietà, tipi, giri) e crea gli singleton: lo chiama
       il server all'avvio, una volta; un errore qui ferma l'avvio. }
     procedure ResolveBeans;
+    { I controlli dello stato di salute dichiarati (oggetti di classi che derivano da
+      TPspHealthCheck), dopo ResolveBeans: quanti, l'id e l'oggetto dell'Index-esimo, da 0. }
+    function HealthCheckCount: Int;
+    function HealthCheckId(Index: Int): string;
+    function HealthCheck(Index: Int): TPspHealthCheck;
     { Riempie le proprietà di un controller, un intercettore o una classe degli errori appena
       creati per la richiesta di Context. Lo chiama il dispatcher. }
     procedure Inject(Target: TObject; Context: TPspBeanContext);
@@ -1644,6 +1662,7 @@ begin
   FPlanByClass := TDictionary<string, Int>.Create();
   FPlanDefinitions := TList<TPspBeanDefinition>.Create();
   FSingletons := TList<TObject>.Create();
+  FHealthChecks := TList<TPspBeanDefinition>.Create();
   FHasPlans := False;
   FDefaultAutowire := False;
   FResolved := False;
@@ -2228,6 +2247,11 @@ end;
 
 { ---------- il file del sito: classi per nome, oggetti dichiarati ---------- }
 
+function TPspHealthCheck.Check: string;
+begin
+  Result := '';
+end;
+
 function TPspWiring.ControllerClass: TPspControllerClass;
 begin
   Result := TPspController;
@@ -2385,6 +2409,9 @@ begin
         + Scope + '»');
     if (Scope = 'singleton') and (Pos(' tpspauth ', Wiring.Lineage()) >= 0) then
       raise Exception.Create(Wiring.TypeName() + ' dice chi è entrato in una richiesta: non può essere singleton');
+    if (Scope <> 'singleton') and (Pos(' tpsphealthcheck ', Wiring.Lineage()) >= 0) then
+      raise Exception.Create(Wiring.TypeName() + ' è un controllo dello stato di salute: vive fuori dalle richieste, '
+        + 'va dichiarato con scope="singleton"');
     if (Scope = 'singleton') and (Wiring.Kind() = wkDao) then
       raise Exception.Create(Wiring.TypeName() + ' è un DAO: lavora sulla base di dati di una richiesta, non può '
         + 'essere singleton');
@@ -2711,6 +2738,11 @@ begin
   { gli singleton, e i giri }
   for Index := 0 to FDefinitions.Count - 1 do
     VisitDefinition(FDefinitions[Index], '');
+  { i controlli dello stato di salute, nell'ordine in cui sono dichiarati }
+  FHealthChecks.Clear();
+  for Index := 0 to FDefinitions.Count - 1 do
+    if (FDefinitions[Index].Number >= 0) and (Pos(' tpsphealthcheck ', FDefinitions[Index].Wiring.Lineage()) >= 0) then
+      FHealthChecks.Add(FDefinitions[Index]);
   { chi nasce a ogni richiesta (controller, intercettori, classe degli errori) trova il suo
     piano dal nome della classe }
   for Index := 0 to FDefinitions.Count - 1 do
@@ -2723,6 +2755,21 @@ begin
     end;
   end;
   FResolved := True;
+end;
+
+function TPspBeanRegistry.HealthCheckCount: Int;
+begin
+  Result := FHealthChecks.Count;
+end;
+
+function TPspBeanRegistry.HealthCheckId(Index: Int): string;
+begin
+  Result := FHealthChecks[Index].Id;
+end;
+
+function TPspBeanRegistry.HealthCheck(Index: Int): TPspHealthCheck;
+begin
+  Result := TPspHealthCheck(FSingletons[FHealthChecks[Index].Number]);
 end;
 
 { L'oggetto dichiarato col numero Number, per la richiesta di Context: lo singleton di sempre,
