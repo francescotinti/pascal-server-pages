@@ -61,10 +61,10 @@ begin
 end;
 
 const
-  KnownOptions: array[0..29] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..30] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'mail-password-file', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
     'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
-    'session-store', 'log-config', 'log-level', 'status-port', 'stop-delay', 'job-workers');
+    'session-store', 'log-config', 'log-level', 'status-port', 'stop-delay', 'job-workers', 'compress');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -381,7 +381,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--job-workers=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--job-workers=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--compress] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -414,6 +414,7 @@ begin
     PspLogSetup(Option('log', ''), Option('log-config', ''), Option('log-level', ''), Flag('quiet'));
     GHandler := TPspHandler.Create(Root, Flag('dev'));
     GHandler.TrustProxy := Flag('trust-proxy');
+    GHandler.Compress := Flag('compress');
     AddDatabases();
     { la cartella dei file caricati: fuori dalla radice, perché un file caricato non dev'essere
       né eseguito né servito }

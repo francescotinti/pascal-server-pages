@@ -49,9 +49,9 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (291 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (292 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (209 verifiche), scheletro (10), bottega (265): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (265): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -82,8 +82,8 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 152 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 209) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 153 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 210) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -225,6 +225,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--mail-password-file=FILE` | la parola d'ordine dell'utente scritto in `--mail` (`smtps://UTENTE@HOST`); in alternativa `PSP_MAIL_PASSWORD` nell'ambiente |
 | `--public-url=https://HOST[:PORTA]` | ciò che restituisce `Server.PublicUrl`; un valore non valido ferma l'avvio. Il motore non ricava mai l'indirizzo del sito dalla richiesta |
 | `--trust-proxy` | si fida di `X-Forwarded-For` (indirizzo del visitatore) e di `X-Forwarded-Proto` (cookie `Secure` quando il proxy dichiara `https`): solo dietro un proxy che scrive lui quelle intestazioni |
+| `--compress` | le risposte 200 di testo (HTML, CSS, script, JSON, XML, SVG) oltre 1 KB partono compresse con gzip per chi manda `Accept-Encoding: gzip`, con `Vary: Accept-Encoding`. Spenta se non la si chiede: dietro nginx la compressione la fa lui (`deploy/nginx.conf`), e non vanno accese tutte e due |
 | `--log=FILE` | registro: una riga per richiesta (ora, indirizzo, metodo, stato, millisecondi, percorso, eventuale errore), aggiunta in fondo; i caratteri di controllo sono tolti; SIGHUP riapre il file |
 | `--log-config=FILE` | i registri li decide un file `.properties` in stile log4j2 («Registri», più sotto): dove va che cosa, da quale livello, file che ruotano, JSON; riletto quando cambia. Non sta insieme a `--log` e `--log-level` |
 | `--log-level=LIVELLO` | senza file dei registri: da quale livello si scrive sull'uscita (`trace`, `debug`, `info`, `warn`, `error`, `fatal`, `off`); `--quiet` vale `warn` |
@@ -1134,7 +1135,19 @@ data), e se chi chiede ha già quella versione la risposta è un 304 e il contro
 il lavoro. `<etag path>` nel file del sito: il validatore è l'impronta di tipo e corpo della risposta,
 calcolata dopo che la pagina è girata (SHA-256 del corpo a ogni richiesta sotto quell'indirizzo: non
 misurato); vale per le risposte 200 a `GET` e `HEAD` che non portano cookie nuovi e non hanno già un
-validatore. Un 304 parte senza corpo e senza tipo, qualunque cosa la pagina abbia scritto. Non c'è: `Range`,
+validatore. Un 304 parte senza corpo e senza tipo, qualunque cosa la pagina abbia scritto.
+
+**Compressione** (`--compress`, spenta se non la si chiede): gzip al livello 6, quello della libreria di
+Blaise (`Compression.Gzip`). Un file si comprime una volta e la copia resta in memoria finché il file non
+cambia (64 file al più, fino a 1 MB l'uno; gli altri si ricomprimono a ogni richiesta); una pagina si
+comprime a ogni richiesta. Il validatore di un file compresso diventa debole (`W/"…"`), e torna valido
+per il 304. Niente brotli, niente risposte parziali. Misurato il 2026-12-25 (4 thread, `ab -k -c 16`,
+40 000 richieste, tre giri): un foglio di stile di 8 KB da 33 900 a 38 400 al secondo (compresso è più
+corto da mandare); una pagina veloce di 5,7 KB da 14 200 a 9 900 al secondo (meno 30%: circa 0,12 ms di
+processore a pagina); una pagina lenta (4 ms di suo) da 240 a 236. **Da sapere**: sotto HTTPS una
+pagina compressa che porta un segreto (il token dei moduli) e ripete ciò che arriva nella richiesta si
+presta all'attacco BREACH: il server non fa nulla per impedirlo, ed è una ragione per lasciarla spenta
+sulle pagine coi moduli. Non c'è: `Range`,
 `If-Match`, `If-Unmodified-Since`, `If-Range`.
 
 **Avvio del sito**: se nella radice c'è `global.psp`, il server la esegue una volta prima di accettare
@@ -1563,7 +1576,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 - Un tempo massimo sull'intera richiesta (c'è solo quello sul silenzio, e va chiesto: `--read-timeout`).
 - Dati: `libmysqlclient` di Oracle al posto di `libmariadb`; certificati client verso la base; basi in sola
   lettura.
-- Risposte compresse; una parte di un file (`Range`).
+- Una parte di un file (`Range`); brotli.
 - Nell'interprete e nelle classi: vedi «Non ci sono» e «Non c'è» in «L'interprete».
 - Altre piattaforme (ARM64, Windows, macOS).
 

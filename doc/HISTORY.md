@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Cache HTTP, tappa C4: compressione
+
+- **nginx**: `deploy/nginx.conf` comprime (gzip, da 1 KB, `gzip_vary`); il commento dice di BREACH
+  e di non accendere anche quella del server. Non provato con un nginx vero.
+- **Server**: `--compress` (`pspserver.pas`, `CompressBody`): risposte 200 di testo oltre 1 KB, per
+  chi manda `Accept-Encoding: gzip` (`PspAcceptsGzip`, `PspCompressibleType` in `pspcache.pas`);
+  `Vary: Accept-Encoding`; il validatore di un file diventa debole. Un file si comprime una volta
+  (64 copie in memoria, fino a 1 MB), una pagina a ogni richiesta. Gzip è quello di Blaise
+  (`Compression.Gzip`), già usato da `logkit`.
+- **Misure** (4 thread, `ab -k -c 16 -n 40000`, tre giri, con e senza l'opzione sullo stesso
+  programma): foglio di stile di 8 KB 33 900 → 38 400 al secondo; pagina veloce di 5,7 KB
+  (379 byte compressa) 14 200 → 9 900 (−30%); pagina lenta di 5 KB 240 → 236.
+- **Un errore mio durante la tappa**: la prima verifica dal vivo usava una pagina di 444 byte,
+  sotto la soglia; la prova l'ha detto («394 byte non è più corto di 394»).
+- **Provato**: un test nuovo (292), una verifica nella prova del server (153, quindi 210).
+- Il piano C1–C4 è finito.
+
 ## 2026-12-25 — Cache HTTP, tappa C3: pagine e controller già avuti
 
 - **Controller**: `NotModified(Versione)` (`pspbean.pas`): la risposta parte con un `ETag` debole,

@@ -410,6 +410,7 @@ begin
   AssertEquals('', PspArgName('-dev'));
   AssertEquals('', PspArgName('dev'));
   AssertTrue(PspIsFlagName('trust-proxy'));
+  AssertTrue(PspIsFlagName('compress'));
   AssertFalse(PspIsFlagName('port'));
   AssertTrue(PspUrlHasPassword('postgres://utente:parola@host/base'));
   AssertTrue(PspUrlHasPassword('--db=x=mysql://u:p@h:3306/b'));

@@ -16,7 +16,7 @@ pacchetti di terzi · (d) non c'è.
 
 | Framework | Versione | Data | Fonte |
 |---|---|---|---|
-| Pascal Server Pages | ramo `main`, dopo la tappa C3 della cache HTTP | 2026-12-25 | questo repository |
+| Pascal Server Pages | ramo `main`, dopo la tappa C4 della cache HTTP | 2026-12-25 | questo repository |
 | Spring Boot | 4.2.1 (4.2.0 il 2026-11-19) | 2026-12-18 | ✓ https://api.github.com/repos/spring-projects/spring-boot/releases |
 | Ruby on Rails | 8.1.4.1 (8.1.0 il 2025-10-22 ~; la 8.2 non è uscita ~) | 2026-11-04 | ✓ https://rubygems.org/api/v1/gems/rails.json |
 | Django | 6.1.4 (6.1 il 2026-08-05) | 2026-12-02 | ✓ https://www.djangoproject.com/download/ |
@@ -28,7 +28,7 @@ pacchetti di terzi · (d) non c'è.
 
 | | File statici: copia già avuta | Risposte dinamiche: copia già avuta | Compressione | Parte di un file (`Range`) |
 |---|---|---|---|---|
-| **Pascal Server Pages** | (a) `ETag`, `Last-Modified`, 304, anche per `SendFile` | (a) `NotModified` nei controller, `<etag>` nel file del sito | (d) in piano: C4; oggi la fa nginx davanti | (d) |
+| **Pascal Server Pages** | (a) `ETag`, `Last-Modified`, 304, anche per `SendFile` | (a) `NotModified` nei controller, `<etag>` nel file del sito | (a) `--compress`: gzip, spenta se non la si chiede (di solito la fa nginx davanti) | (d) |
 | Spring Boot | (a) `Last-Modified` ✓; file già compressi gzip/br (`EncodedResourceResolver`) ✓ | (a) `ResponseEntity….eTag()`, `checkNotModified`, `ShallowEtagHeaderFilter` ✓ | (a) `server.compression.enabled` ✓ (quali algoritmi: non detto) | (a) per `Resource` e file statici ✓ |
 | Rails | (a) `ActionDispatch::Static` ~; in produzione (b) Thruster ✓ | (a) `Rack::ETag` e `Rack::ConditionalGet` già accesi; `fresh_when`, `stale?` ✓ | (b) Thruster, solo gzip ✓ | ~ |
 | Django | (d) non serve file in produzione ✓ (WhiteNoise, di terzi ~) | (a) decoratori `condition`, `etag`, `last_modified`; `ConditionalGetMiddleware` ✓ | (a) `GZipMiddleware`, solo gzip ✓ | (d) ✓ |
@@ -185,7 +185,7 @@ Fonti: ✓ https://rubygems.org/stats · ✓ https://pypi.org/ · ✓ https://pa
   lavori in coda e a orario (Django e ASP.NET Core non hanno una coda che resta; Phoenix la prende da terzi),
   migrazioni, secondo fattore a tempo (dentro solo in ASP.NET Core; in Laravel col pacchetto ufficiale),
   limite alle richieste, cliente OpenID Connect.
-- **Indietro dove quasi tutti ci sono**: compressione (tappa C4), lingue, ORM, aggiornamenti dal vivo (ogni altro ha almeno
+- **Indietro dove quasi tutti ci sono**: lingue, ORM, aggiornamenti dal vivo (ogni altro ha almeno
   la risposta a pezzi), più piattaforme, generatori di partenza.
 - **Indietro dove gli altri si stanno muovendo ora**: passkey (Spring Security, Laravel, ASP.NET Core le
   hanno; Rails, Django e Phoenix no), tracce OpenTelemetry (dentro in Spring Boot e ASP.NET Core).

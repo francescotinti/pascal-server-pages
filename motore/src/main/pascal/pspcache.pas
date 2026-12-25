@@ -26,6 +26,12 @@ function PspFileETag(Size, ModifiedMillis: Int64): string;
 function PspFileVersion(Size, ModifiedMillis: Int64): string;
 { Vero se ETag è fra quelli di If-None-Match («*» li vale tutti; il prefisso W/ non conta). }
 function PspETagListed(const IfNoneMatch, ETag: string): Boolean;
+{ Vero se chi chiede accetta una risposta compressa con gzip (Accept-Encoding: gzip, non «gzip;q=0»).
+  L'asterisco non basta: si comprime solo per chi lo dice per nome. }
+function PspAcceptsGzip(const AcceptEncoding: string): Boolean;
+{ Vero se un contenuto di quel tipo si accorcia comprimendolo: testi, JSON, XML, script, SVG. Le
+  immagini, i video e i PDF sono già compressi. }
+function PspCompressibleType(const ContentType: string): Boolean;
 { Vero se il cliente ha già la copia giusta, e la risposta può essere un 304 senza corpo. Solo
   per GET e HEAD; If-None-Match, quando c'è, decide da solo (If-Modified-Since non si guarda). }
 function PspNotModified(const Method, IfNoneMatch, IfModifiedSince, ETag: string; ModifiedMillis: Int64): Boolean;
@@ -211,6 +217,55 @@ begin
     if WithoutWeakMark(Trim(Candidate)) = Wanted then
       Exit(True);
   end;
+end;
+
+function PspAcceptsGzip(const AcceptEncoding: string): Boolean;
+var
+  Rest, Item, Name, Weight: string;
+  Comma, Semicolon: Int;
+begin
+  Result := False;
+  Rest := LowerCase(AcceptEncoding);
+  while Rest <> '' do
+  begin
+    Comma := Pos(',', Rest);
+    if Comma < 0 then
+    begin
+      Item := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Item := Copy(Rest, 0, Comma);
+      Rest := Copy(Rest, Comma + 1, Length(Rest));
+    end;
+    Weight := '';
+    Semicolon := Pos(';', Item);
+    if Semicolon < 0 then
+      Name := Trim(Item)
+    else
+    begin
+      Name := Trim(Copy(Item, 0, Semicolon));
+      Weight := ReplaceAll(Trim(Copy(Item, Semicolon + 1, Length(Item))), ' ', '');
+    end;
+    if (Name = 'gzip') or (Name = 'x-gzip') then
+      { q=0, q=0.0, q=0.000: rifiutato per nome }
+      Exit(not ((Weight = 'q=0') or (Weight = 'q=0.') or (Weight = 'q=0.0') or (Weight = 'q=0.00') or (Weight = 'q=0.000')));
+  end;
+end;
+
+function PspCompressibleType(const ContentType: string): Boolean;
+var
+  Kind: string;
+  Semicolon: Int;
+begin
+  Kind := LowerCase(ContentType);
+  Semicolon := Pos(';', Kind);
+  if Semicolon >= 0 then
+    Kind := Copy(Kind, 0, Semicolon);
+  Kind := Trim(Kind);
+  Result := StartsStr('text/', Kind) or (Kind = 'application/json') or (Kind = 'application/javascript')
+    or (Kind = 'application/xml') or (Kind = 'image/svg+xml') or EndsStr('+json', Kind) or EndsStr('+xml', Kind);
 end;
 
 function PspNotModified(const Method, IfNoneMatch, IfModifiedSince, ETag: string; ModifiedMillis: Int64): Boolean;

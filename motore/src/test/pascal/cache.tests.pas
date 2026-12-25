@@ -5,7 +5,7 @@ unit Cache.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, psphttp, pspserver, pspcache, pspbean;
+  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Compression.Gzip, psphttp, pspserver, pspcache, pspbean;
 
 type
   TCacheTests = class(TTestCase)
@@ -24,6 +24,7 @@ type
     procedure FilesSentByAPage;
     procedure DurationsOfTheSite;
     procedure VersionInTheAddress;
+    procedure CompressedResponses;
   end;
 
 implementation
@@ -325,6 +326,79 @@ begin
   AssertEquals('Server.Asset: il nome di un file del sito, senza «?» né «#»', Problem);
   try Handler.Engine.AssetAddress(''); except on E: Exception do Problem := E.Message; end;
   AssertEquals('Server.Asset: il nome di un file del sito, senza «?» né «#»', Problem);
+end;
+
+procedure TCacheTests.CompressedResponses;
+var
+  Handler: TPspHandler;
+  Response, Again: TPspHttpResponse;
+  Sheet, Tag: string;
+  Line: Int;
+begin
+  AssertTrue(PspAcceptsGzip('gzip'));
+  AssertTrue(PspAcceptsGzip('br, GZIP;q=0.8, deflate'));
+  AssertTrue(PspAcceptsGzip('deflate , gzip ; q=1'));
+  AssertFalse(PspAcceptsGzip(''));
+  AssertFalse(PspAcceptsGzip('br, deflate'));
+  AssertFalse(PspAcceptsGzip('gzip;q=0'));
+  AssertFalse(PspAcceptsGzip('gzip; q=0.0, br'));
+  AssertFalse('solo per nome', PspAcceptsGzip('*'));
+  AssertFalse(PspAcceptsGzip('gzipped'));
+  AssertTrue(PspCompressibleType('text/html; charset=utf-8') and PspCompressibleType('TEXT/CSS')
+    and PspCompressibleType('application/json') and PspCompressibleType('application/problem+json')
+    and PspCompressibleType('image/svg+xml') and PspCompressibleType('application/javascript'));
+  AssertFalse(PspCompressibleType('image/png') or PspCompressibleType('application/pdf') or PspCompressibleType('')
+    or PspCompressibleType('video/mp4') or PspCompressibleType('application/octet-stream'));
+  Sheet := '';
+  for Line := 1 to 80 do
+    Sheet := Sheet + '.riga-' + IntToStr(Line) + ' { color: black; margin: 0 }' + #10;
+  WriteText('www/grande.css', Sheet);
+  WriteText('www/grande.psp', '<%! var Riga: Integer; %><% for Riga := 1 to 200 do Write(''riga numero '' + IntToStr(Riga) + #10); %>');
+  WriteText('www/piccola.psp', 'ciao');
+  Handler := TPspHandler.Create(FFolder + '/www', False);
+  { spenta se non la si chiede }
+  Response := Ask(Handler, 'GET', '/grande.css', '', 'accept-encoding', 'gzip');
+  AssertEquals(Sheet, Response.Body);
+  AssertEquals('', Response.Headers.First('Content-Encoding') + Response.Headers.First('Vary'));
+  Tag := Response.Headers.First('ETag');
+  Handler.Compress := True;
+  { un file: compresso, col validatore diventato debole, e Vary }
+  Response := Ask(Handler, 'GET', '/grande.css', '', 'accept-encoding', 'br, gzip');
+  AssertEquals('200 gzip Accept-Encoding', IntToStr(Response.Status) + ' ' + Response.Headers.First('Content-Encoding') + ' ' + Response.Headers.First('Vary'));
+  AssertEquals('W/' + Tag, Response.Headers.First('ETag'));
+  AssertEquals('text/css; charset=utf-8', Response.ContentType);
+  AssertTrue(Length(Response.Body) < Length(Sheet) div 3);
+  AssertEquals(Sheet, GzipDecompress(Response.Body));
+  { la seconda volta gli stessi byte, senza ricomprimere }
+  Again := Ask(Handler, 'GET', '/grande.css', '', 'accept-encoding', 'gzip');
+  AssertTrue(Again.Body = Response.Body);
+  { chi non lo accetta riceve il file com'è, con Vary e il validatore forte }
+  Response := Ask(Handler, 'GET', '/grande.css', '', '', '');
+  AssertEquals(Sheet, Response.Body);
+  AssertEquals('|Accept-Encoding|' + Tag, Response.Headers.First('Content-Encoding') + '|' + Response.Headers.First('Vary') + '|' + Response.Headers.First('ETag'));
+  AssertEquals(Sheet, Ask(Handler, 'GET', '/grande.css', '', 'accept-encoding', 'gzip;q=0').Body);
+  { il validatore debole che torna indietro vale il 304, che non si comprime }
+  Response := Ask(Handler, 'GET', '/grande.css', '', 'if-none-match', 'W/' + Tag);
+  AssertEquals(304, Response.Status);
+  AssertEquals('', Response.Headers.First('Content-Encoding') + Response.Headers.First('Vary'));
+  { il file cambia: non esce la copia compressa di prima }
+  WriteText('www/grande.css', Sheet + '.nuova { color: red }' + #10);
+  SetModifiedMillis(FFolder + '/www/grande.css', FixedMillis + 9000);
+  Response := Ask(Handler, 'GET', '/grande.css', '', 'accept-encoding', 'gzip');
+  AssertEquals(Sheet + '.nuova { color: red }' + #10, GzipDecompress(Response.Body));
+  { una pagina grande sì, una piccola e un file corto no }
+  Response := Ask(Handler, 'GET', '/grande.psp', '', 'accept-encoding', 'gzip');
+  AssertEquals('200 gzip', IntToStr(Response.Status) + ' ' + Response.Headers.First('Content-Encoding'));
+  AssertTrue(StartsStr('riga numero 1' + #10 + 'riga numero 2' + #10, GzipDecompress(Response.Body)));
+  Response := Ask(Handler, 'GET', '/piccola.psp', '', 'accept-encoding', 'gzip');
+  AssertEquals('ciao', Response.Body);
+  AssertEquals('', Response.Headers.First('Content-Encoding') + Response.Headers.First('Vary'));
+  Response := Ask(Handler, 'GET', '/stile.css', '', 'accept-encoding', 'gzip');
+  AssertEquals('body { color: black; }', Response.Body);
+  { un errore resta com'è }
+  Response := Ask(Handler, 'GET', '/manca.css', '', 'accept-encoding', 'gzip');
+  AssertEquals(404, Response.Status);
+  AssertEquals('', Response.Headers.First('Content-Encoding'));
 end;
 
 initialization

@@ -37,7 +37,7 @@ uses
   IO.Files, psppaths, pspdb;
 
 const
-  FlagNames: array[0..5] of string = ('dev', 'quiet', 'trust-proxy', 'help', 'no-migrate', 'migrate-status');
+  FlagNames: array[0..6] of string = ('dev', 'quiet', 'trust-proxy', 'help', 'no-migrate', 'migrate-status', 'compress');
 
 function PspIsFlagName(const Name: string): Boolean;
 var

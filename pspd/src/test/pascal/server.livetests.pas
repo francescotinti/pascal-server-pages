@@ -703,6 +703,21 @@ begin
   Self.StartSite(Site, '/modulo.psp');
   Self.NewBrowser(Site).WithHeader('X-Forwarded-Proto', 'https').Get('modulo.psp').ExpectStatus(200).ExpectNoHeader('Strict-Transport-Security');
   Site.Stop();
+  Self.Check('--compress: a chi accetta gzip una pagina di testo parte compressa, con Vary; a chi non lo dice, com è');
+  Site := Self.Server(FRepository + '/tests/pagine', ['--compress', '--quiet']);
+  Self.StartSite(Site, '/stile.css');
+  Browser := Self.NewBrowser(Site);
+  Answer := Browser.Get('utilita.psp');
+  Answer.ExpectStatus(200).ExpectNoHeader('Content-Encoding').ExpectHeader('Vary', 'Accept-Encoding');
+  Self.Expect(Length(Answer.Body) > 1024, 'la pagina in chiaro è di ' + IntToStr(Length(Answer.Body)) + ' byte');
+  Unchanged := Browser.WithHeader('Accept-Encoding', 'br, gzip').Get('utilita.psp');
+  Unchanged.ExpectStatus(200).ExpectHeader('Content-Encoding', 'gzip').ExpectHeader('Vary', 'Accept-Encoding');
+  Self.Expect((Length(Unchanged.Body) > 2) and (Unchanged.Body[0] = 31) and (Unchanged.Body[1] = 139), 'il corpo non comincia come un gzip');
+  Self.Expect(Length(Unchanged.Body) < Length(Answer.Body), 'il corpo compresso (' + IntToStr(Length(Unchanged.Body))
+    + ' byte) non è più corto di quello in chiaro (' + IntToStr(Length(Answer.Body)) + ')');
+  Self.ExpectEquals(IntToStr(Length(Unchanged.Body)), Unchanged.Header('Content-Length'), 'la lunghezza dichiarata');
+  Browser.WithHeader('Accept-Encoding', 'gzip').Get('stile.css').ExpectStatus(200).ExpectNoHeader('Content-Encoding');
+  Site.Stop();
   Self.Check('un file del sito sbagliato ferma l avvio: file, elemento e motivo; dentro la radice non si accetta');
   Self.Refused(['--root=' + FRepository + '/tests/pagine-contesto', '--context=' + FRepository + '/tests/contesto/sbagliato.xml']);
   Self.Expect(Pos('tests/contesto/sbagliato.xml: <controller path="/" class="TNonEsiste">: la classe TNonEsiste non è fra quelle descritte dal generatore', FWritten) >= 0,

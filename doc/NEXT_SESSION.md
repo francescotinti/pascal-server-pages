@@ -53,7 +53,25 @@ una tappa, il suo commit, la CI verde, poi la successiva.
     server con `tests/contesto/sito.xml`;
   - nelle pagine senza controller non c'è `Response.NotModified`: da fare se serve.
   Non provato: un browser vero; il costo dell'impronta su pagine grandi.
-- C4 da fare: gzip in `deploy/nginx.conf`; `--compress` nel server, misurato prima.
+- C4 **fatta** (2026-12-25): gzip in `deploy/nginx.conf` e `--compress` nel server (`doc/TECNICO.md`, «Che
+  cosa si serve»). **Il piano della cache HTTP e della compressione è finito.** Da sapere:
+  - spenta se non la si chiede; dietro nginx la fa lui, e **non vanno accese tutte e due**;
+  - misurato (4 thread): un file statico va più veloce compresso (la copia compressa resta in
+    memoria); **una pagina veloce di 5,7 KB perde il 30%** (da 14 200 a 9 900 al secondo: circa
+    0,12 ms di processore a pagina); una pagina lenta non se ne accorge;
+  - **BREACH**: sotto HTTPS una pagina compressa che porta il token dei moduli e ripete ciò che
+    arriva nella richiesta si presta a quell'attacco. Vale per nginx come per `--compress`; il
+    server non fa nulla per impedirlo (né un token mascherato a ogni risposta, come Rails e
+    Django, né l'esclusione delle pagine coi moduli). **Da decidere dall'utente** se serve una
+    delle due; l'esempio di nginx lo dice in un commento e comprime anche l'HTML;
+  - scelte mie: soglia 1 KB, livello 6, 64 file tenuti compressi fino a 1 MB l'uno; i tipi sono
+    testi, JSON, XML, script, SVG;
+  - la memoria dei file compressi è al più 64 MB (64 file da 1 MB compressi: in pratica molto meno);
+  - `deploy/nginx.conf` **non è stato provato con un nginx vero** (la 8080 è di un altro
+    programma, e non ho avviato un secondo nginx): le direttive sono quelle del modulo gzip, scritte
+    a memoria.
+  Non provato: un browser vero; nginx davanti; `--compress` con 24 thread; file oltre 1 MB sotto
+  carico (si ricomprimono a ogni richiesta).
 - Fuori dal piano: `Range`, brotli, pagine servite da una copia pronta per N secondi, cache
   condivisa in Redis.
 

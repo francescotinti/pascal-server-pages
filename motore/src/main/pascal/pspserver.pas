@@ -11,24 +11,35 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp, pspcache, psppassword, pspmultipart, pspjsonbody, pspproblem, pspbean, psplog,
+  psptranslate, pspengine, psphttp, pspcache, psppassword, Compression.Gzip, pspmultipart, pspjsonbody, pspproblem, pspbean, psplog,
   logkit.event, logkit.logger;
 
 const
   { Stack della fibra di una connessione, dove gira la pagina: basta ai limiti di annidamento
     dell'interprete. È memoria riservata, non occupata: conta solo quella che la pagina tocca. }
   PspPageStackBytes = 4194304;
+  { --compress: sotto questa misura comprimere non vale la spesa; il livello di gzip; quanti file
+    già compressi si tengono, e fino a che misura ognuno. }
+  PspCompressMinBytes = 1024;
+  PspCompressLevel = 6;
+  PspCompressedFilesKept = 64;
+  PspCompressedFileMaxBytes = 1048576;
 
 type
   TPspHandler = class(IPspHttpHandler)
   private
     FRoot: string;
     FDev: Boolean;
-    FTrustProxy: Boolean;
+    FTrustProxy, FCompress: Boolean;
     FAccessLog, FPageLog: TLogger;
+    { --compress: i file già compressi, per chiave (validatore e indirizzo) }
+    FZipLock: TPspLock;
+    FZipKeys, FZipBodies: TList<string>;
     procedure LogLine(Request: TPspHttpRequest; Status: Int; Millis: Int64; const Problem: string);
     procedure LogPageProblem(Request: TPspHttpRequest; const Problem: string);
     procedure Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
+    procedure CompressBody(Request: TPspHttpRequest; Response: TPspHttpResponse);
+    function CompressedFile(const Key, Body: string): string;
     FEngine: TPspEngine;
     function RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
       AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string): Boolean;
@@ -51,6 +62,11 @@ type
     { Si fida di X-Forwarded-For per l'indirizzo del visitatore e di X-Forwarded-Proto per mettere
       Secure sui cookie: solo dietro un proxy che scrive lui quelle intestazioni. }
     property TrustProxy: Boolean read FTrustProxy write FTrustProxy;
+    { --compress: le risposte di testo oltre un kilobyte partono compresse con gzip per chi lo
+      accetta. Spento se non lo si chiede: davanti c'è di solito un proxy che lo fa lui, e sotto
+      HTTPS una pagina compressa che porta un segreto e ripete ciò che arriva dalla richiesta si
+      presta all'attacco BREACH. }
+    property Compress: Boolean read FCompress write FCompress;
     property Root: string read FRoot;
     property Engine: TPspEngine read FEngine;
   end;
@@ -65,6 +81,10 @@ begin
     raise Exception.Create('la radice non esiste: ' + Root);
   FDev := Dev;
   FTrustProxy := False;
+  FCompress := False;
+  FZipLock := TPspLock.Create();
+  FZipKeys := TList<string>.Create();
+  FZipBodies := TList<string>.Create();
   FAccessLog := GetLogger(PspLogAccess);
   FPageLog := GetLogger(PspLogPage);
   FEngine := TPspEngine.Create(FRoot);
@@ -417,6 +437,69 @@ end;
 
 { Un'intestazione che il server mette da sé: non se la risposta la porta già (l'ha scelta una
   pagina o un controller), né se il valore è vuoto (il sito l'ha spenta). }
+{ Un file compresso una volta resta in memoria finché non cambia (la chiave porta il suo
+  validatore, cioè dimensione e data): i più recenti, pochi e non grandi. }
+function TPspHandler.CompressedFile(const Key, Body: string): string;
+var
+  Index: Int;
+begin
+  Result := '';
+  FZipLock.Lock();
+  try
+    for Index := 0 to FZipKeys.Count - 1 do
+      if FZipKeys[Index] = Key then
+        Result := FZipBodies[Index];
+  finally
+    FZipLock.Unlock();
+  end;
+  if Result <> '' then
+    Exit;
+  Result := GzipCompress(Body, PspCompressLevel);
+  if Length(Body) > PspCompressedFileMaxBytes then
+    Exit;
+  FZipLock.Lock();
+  try
+    if FZipKeys.Count >= PspCompressedFilesKept then
+    begin
+      FZipKeys.Delete(0);
+      FZipBodies.Delete(0);
+    end;
+    FZipKeys.Add(Key);
+    FZipBodies.Add(Result);
+  finally
+    FZipLock.Unlock();
+  end;
+end;
+
+{ --compress: il corpo di una risposta 200 di testo, oltre un kilobyte, parte compresso per chi lo
+  accetta. Vary dice alle cache che la risposta dipende da Accept-Encoding; il validatore di un
+  file diventa debole, perché i byte non sono più quelli del file. }
+procedure TPspHandler.CompressBody(Request: TPspHttpRequest; Response: TPspHttpResponse);
+var
+  Zipped, Tag: string;
+  Index: Int;
+begin
+  if (Response.Status <> 200) or (Length(Response.Body) < PspCompressMinBytes)
+    or not PspCompressibleType(Response.ContentType) or (Response.Headers.First('Content-Encoding') <> '') then
+    Exit;
+  Response.AddHeader('Vary', 'Accept-Encoding');
+  if not PspAcceptsGzip(Request.Header('accept-encoding')) then
+    Exit;
+  Tag := Response.Headers.First('ETag');
+  if (Tag <> '') and (Tag[0] = 34) then
+    Zipped := CompressedFile(Tag + ' ' + Request.Path, Response.Body)
+  else
+    Zipped := GzipCompress(Response.Body, PspCompressLevel);
+  if Length(Zipped) >= Length(Response.Body) then
+    Exit;
+  Response.Body := Zipped;
+  Response.AddHeader('Content-Encoding', 'gzip');
+  for Index := 0 to Response.Headers.Names.Count - 1 do
+    if (LowerCase(Response.Headers.Names[Index]) = 'etag') and (Response.Headers.Values[Index] <> '')
+      and (Response.Headers.Values[Index][0] = 34) then
+      Response.Headers.Values[Index] := 'W/' + Response.Headers.Values[Index];
+end;
+
 procedure TPspHandler.Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
 var
   Started: Int64;
@@ -440,6 +523,8 @@ begin
   { HSTS: solo a chi è arrivato in HTTPS, e questo lo sa dire solo un proxy fidato }
   if FTrustProxy and (LowerCase(Request.Header('x-forwarded-proto')) = 'https') then
     AddUnlessGiven(Response, 'Strict-Transport-Security', PspBeans().Hsts());
+  if FCompress then
+    CompressBody(Request, Response);
   Response.AddHeader('X-Request-Id', Request.RequestId);
   LogLine(Request, Response.Status, InstantNow().ToUnixMillis() - Started, Problem);
 end;

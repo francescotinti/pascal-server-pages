@@ -53,9 +53,9 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (291 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (292 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (209 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 152 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 209) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 153 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 210) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -230,6 +230,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--mail-password-file=FILE` | the password of the user written in `--mail` (`smtps://UTENTE@HOST`); or else `PSP_MAIL_PASSWORD` in the environment |
 | `--public-url=https://HOST[:PORTA]` | what `Server.PublicUrl` returns; an invalid value stops startup. The engine never derives the site's address from the request |
 | `--trust-proxy` | trusts `X-Forwarded-For` (the visitor's address) and `X-Forwarded-Proto` (`Secure` cookie when the proxy declares `https`): only behind a proxy that writes those headers itself |
+| `--compress` | 200 responses of text (HTML, CSS, scripts, JSON, XML, SVG) over 1 KB go out compressed with gzip to whoever sends `Accept-Encoding: gzip`, with `Vary: Accept-Encoding`. Off unless asked: behind nginx the compression is his (`deploy/nginx.conf`), and the two must not both be on |
 | `--log=FILE` | log: one line per request (time, address, method, status, milliseconds, path, error if any), appended at the end; control characters are removed; SIGHUP reopens the file |
 | `--log-config=FILE` | the logs are decided by a `.properties` file in the style of log4j2 ("Logs", further down): what goes where, from which level, rolling files, JSON; read again when it changes. Does not go together with `--log` and `--log-level` |
 | `--log-level=LIVELLO` | without a log configuration file: from which level things are written to the output (`trace`, `debug`, `info`, `warn`, `error`, `fatal`, `off`); `--quiet` means `warn` |
@@ -1145,7 +1146,18 @@ if the caller already holds that version the response is a 304 and the controlle
 work. `<etag path>` in the site file: the validator is the digest of the type and body of the response,
 computed after the page has run (SHA-256 of the body at every request under that address: not measured);
 it holds for 200 responses to `GET` and `HEAD` that carry no new cookie and have no validator already. A
-304 goes out with no body and no type, whatever the page wrote. Not there: `Range`, `If-Match`,
+304 goes out with no body and no type, whatever the page wrote.
+
+**Compression** (`--compress`, off unless asked): gzip at level 6, the one of the Blaise library
+(`Compression.Gzip`). A file is compressed once and the copy stays in memory until the file changes (64
+files at most, up to 1 MB each; the others are compressed again at every request); a page is compressed
+at every request. The validator of a compressed file becomes weak (`W/"…"`), and is still good for the
+304. No brotli, no partial responses. Measured on 2026-12-25 (4 threads, `ab -k -c 16`, 40,000 requests,
+three rounds): an 8 KB style sheet from 33,900 to 38,400 a second (compressed, it is shorter to send); a
+fast 5.7 KB page from 14,200 to 9,900 a second (30% less: about 0.12 ms of processor per page); a slow
+page (4 ms of its own) from 240 to 236. **To know**: under HTTPS a compressed page that carries a secret
+(the form token) and echoes what comes in the request lends itself to the BREACH attack: the server does
+nothing to prevent it, and that is a reason to leave it off on pages with forms. Not there: `Range`, `If-Match`,
 `If-Unmodified-Since`, `If-Range`.
 
 **Site startup**: if there is a `global.psp` in the root, the server runs it once before accepting
@@ -1581,7 +1593,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 - A timeout on the whole request (there is only the one on silence, and it must be asked for: `--read-timeout`).
 - Data: Oracle's `libmysqlclient` in place of `libmariadb`; client certificates towards the database; read-only
   databases.
-- Compressed responses; part of a file (`Range`).
+- Part of a file (`Range`); brotli.
 - In the interpreter and in the classes: see "Not there" and "There is no" in "The interpreter".
 - Other platforms (ARM64, Windows, macOS).
 
