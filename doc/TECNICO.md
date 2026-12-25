@@ -49,14 +49,14 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (281 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (282 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (258): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (260): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
-    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (258 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (260 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (10 verifiche)
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
@@ -119,7 +119,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 
 - Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 10 verifiche) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 258 verifiche:
+  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 260 verifiche:
   negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`
   per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`). Il server ha le sue accanto a quelle
   dell'emporio (`server.livetests.pas`: dieci prove, una per argomento, che si lanciano anche da sole:
@@ -158,6 +158,7 @@ Tutte in `motore/src/main/pascal`.
 | `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni, arresto |
 | `pspstatus.pas` | lo stato di salute e le misure sulla porta di `--status-port`: `/live`, `/ready` coi controlli, `/metrics` («Stato di salute») |
+| `pspjobs.pas` | i lavori in sottofondo e a orario del sito (`<job>`, `TPspJob`): quando tocca a ognuno, un giro, ciò che un lavoro vede («Lavori in sottofondo») |
 | `pspmetrics.pas` | i conti del programma (richieste, durate, posta, rifiuti del limite) e il loro testo nel formato di Prometheus; senza dipendenze dal motore |
 | `pspserver.pas` | il gestore delle richieste: file statici, pagine, controller, `404.psp` e `500.psp` del sito, dettaglio degli errori con `--dev`, registro |
 | `pspconfig.pas` | opzioni della riga di comando e file di configurazione |
@@ -209,6 +210,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
 | `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (da 1 a 3600); 0, il predefinito, è nessun tempo massimo |
 | `--status-port=PORTA` | una seconda porta su 127.0.0.1 con lo stato di salute e le misure (`/live`, `/ready`, `/metrics`: «Stato di salute»); diversa da `--port`; senza l'opzione non c'è |
+| `--job-workers=N` | quanti lavori in sottofondo del sito girano insieme (1 se non si scrive, fino a 16; 0: non girano): «Lavori in sottofondo» |
 | `--stop-delay=SECONDI` | dopo il segnale d'arresto il sito serve ancora tutto per quei secondi (da 0, il predefinito, a 300), mentre `/ready` dice già 503: serve solo se qualcuno interroga `/ready` («Chi legge `/ready`, e l'arresto») |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
 | `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
@@ -578,6 +580,45 @@ Il testo è stato letto col parser di riferimento (`prometheus_client` per Pytho
 errore); il formato è stato verificato con una ricerca il 2026-12-25 (la pagina di prometheus.io non è stata
 letta direttamente). Non provato con un Prometheus vero; `deploy/prometheus.yml` è un esempio di come
 lo si punta alla porta dello stato.
+
+## Lavori in sottofondo (`pspjobs.pas`)
+
+Un sito compilato può dichiarare lavori che girano da soli, fuori dalle richieste: classi che derivano da
+`TPspJob` (`pspbean`), nel file del sito (`doc/OGGETTI.md`, «Il file del sito»). È lo `@Scheduled` di Spring.
+
+    <job id="logCleanup" class="TLogCleanupJob" at="03:40"/>     <!-- ogni giorno a quell'ora -->
+    <job id="reminders" class="TReminderJob" every="10m"/>       <!-- ogni dieci minuti -->
+
+- `every`: un numero con la sua unità (`30s`, `10m`, `6h`, `1d`), da un secondo a trenta giorni. `at`:
+  un'ora del giorno (`03:40`), quella della macchina. Uno dei due.
+- Girano dentro il programma, in fibre loro: al più `--job-workers` insieme (1 se non si scrive, fino a 16;
+  0 li spegne), e lo stesso lavoro mai due volte insieme. Un lavoro che dura più del suo intervallo riparte
+  appena finito, una volta sola: i giri persi non si recuperano.
+- A ogni giro l'oggetto è nuovo, con una sessione sua sulla base di dati e con DAO e servizi iniettati come
+  a un controller. Non c'è una richiesta: sessione, modulo, risposta e file caricati danno un errore che lo
+  dice. Ci sono `Db()`, i valori di `Application`, `SendMail` (solo testo: HTML, copie e allegati no),
+  `MailEnabled`, `PublicUrl`, i registri (`LogInfo`…).
+- Un'eccezione che esce da `Run` è un giro fallito: una riga `error` del logger `psp.jobs` («lavoro
+  logCleanup: fallito dopo 3 ms: …»); una transazione rimasta aperta è annullata, e il lavoro riparte al
+  giro dopo. Un giro riuscito è una riga `debug`.
+- **Gli orari stanno in memoria**: a ogni avvio si ricomincia. Un lavoro `at` la cui ora cade mentre il
+  programma è spento salta fino al giorno dopo. Un lavoro `every` fa il primo giro dopo un intervallo, ma
+  al più un minuto dopo l'avvio (se contasse un intervallo intero, uno da «ogni giorno» in un programma che
+  riparte ogni giorno non girerebbe mai): un programma riavviato spesso lo fa quindi più spesso del suo
+  intervallo. Per ciò che va fatto una volta al giorno: `at`.
+- **Con più programmi sulla stessa base ognuno fa i suoi giri**: i lavori si tengono accesi in uno solo
+  (`--job-workers=0` negli altri).
+- L'ora di `at` si calcola quando il giro prima comincia: nel giorno in cui cambia l'ora legale il giro
+  cade un'ora prima o dopo.
+- All'arresto non ne comincia altri (dal segnale, anche durante `--stop-delay`); quello in corso si aspetta
+  insieme alle richieste, entro gli stessi 10 secondi, poi il programma esce e il lavoro resta a metà (la
+  transazione aperta la annulla la base). Un lavoro lungo guarda `Stopping()` fra un passo e l'altro.
+- Un lavoro che chiama una libreria C (SQLite, libpq) tiene fermo un thread del server finché la chiamata
+  non torna, come una pagina.
+- `pspd` con sole pagine non ha lavori: servono classi compilate.
+
+Provato nei test del motore (gli orari con l'ora data dal test, un giro col suo DAO, un giro che fallisce,
+ciò che il file rifiuta) e dal vivo nella bottega (il suo lavoro fatto girare ogni secondo; `--job-workers=0`).
 
 ## Controlli sui valori (la libreria `validator`)
 
@@ -1413,6 +1454,9 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 
 ## Cose non verificate
 
+- Lavori in sottofondo: non provati dal vivo un lavoro in corso all'arresto (l'attesa è scritta, non
+  provata), più lavori insieme (`--job-workers` oltre 1), un lavoro `at` aspettato fino alla sua ora vera,
+  il giorno del cambio dell'ora legale; non misurato che cosa costa alle pagine un lavoro lungo.
 - Stato di salute: non provato con chi lo interroga davvero (un bilanciatore, Kubernetes, un `ExecStartPost`
   di systemd), né con PostgreSQL o MySQL spenti sotto un server acceso (provati SQLite senza la sua cartella
   e Valkey fermato); non misurato quanto costa un'interrogazione al secondo.

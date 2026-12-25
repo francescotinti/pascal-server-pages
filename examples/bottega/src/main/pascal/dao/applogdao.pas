@@ -1,5 +1,6 @@
 { Le righe dei registri del programma finite nella base (tabella app_logs): le scrive l'appender
-  Database dei registri, da una connessione sua; qui si leggono soltanto, dalle più recenti. }
+  Database dei registri, da una connessione sua; qui si leggono, dalle più recenti, e si tolgono
+  le più vecchie. }
 unit applogdao;
 
 interface
@@ -16,6 +17,9 @@ type
     procedure Elenco(const Livello: string; Salta, Righe: Int);
     { Quando è nell'ora del posto: «2026-12-23 18:05:09». }
     function Prossima(var Quando, Livello, Logger, Richiesta, Messaggio: string): Boolean;
+    { Toglie le righe più vecchie: restano al più le ultime Righe (lo chiama il lavoro notturno,
+      TLogCleanupJob). }
+    procedure TieniLeUltime(Righe: Int);
   end;
 
 implementation
@@ -36,6 +40,13 @@ begin
   Db().ParamInteger('ogni_livello', Ord(Livello = ''));
   Db().ParamInteger('n', Righe);
   Db().ParamInteger('da', Salta);
+end;
+
+procedure TAppLogDao.TieniLeUltime(Righe: Int);
+begin
+  Db().Prepare(BASE, 'delete from app_logs where id <= (select max(id) from app_logs) - :righe');
+  Db().ParamInteger('righe', Righe);
+  Db().Execute();
 end;
 
 function TAppLogDao.Prossima(var Quando, Livello, Logger, Richiesta, Messaggio: string): Boolean;

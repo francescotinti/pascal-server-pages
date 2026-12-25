@@ -87,6 +87,7 @@ type
     procedure ProtectedFiles;
     procedure RestApi;
     procedure MailThroughARelay;
+    procedure BackgroundJobs;
   published
     procedure TheShopTheReservedAreaAndTheApi;
   end;
@@ -2206,6 +2207,69 @@ begin
   Relay.Stop();
 end;
 
+{ I lavori in sottofondo: quello del sito (di notte toglie le righe vecchie dei registri finite nella
+  base) con un file del sito che lo fa girare ogni secondo e tenere due righe; poi lo stesso
+  programma coi lavori spenti. Le righe le scrive e le rilegge uno script, dal file della base. }
+procedure TBottegaLiveTests.BackgroundJobs;
+const
+  Kept = 'row 3,row 4';
+var
+  Context, Script, Database, Rows: string;
+  Jobs, Idle: TTestSite;
+  ExitCode, Waited: Int;
+begin
+  Context := ReplaceAll(FileText(FSiteFolder + '/context.xml'), '<migrations db="bottega" path="migrazioni"/>',
+    '<migrations db="bottega" path="' + FSiteFolder + '/migrazioni"/>');
+  Context := ReplaceAll(Context, 'at="03:40"', 'every="1s"');
+  Context := ReplaceAll(Context, '<property name="Keep" value="20000"/>', '<property name="Keep" value="2"/>');
+  PutFile(FDataFolder + '/lavori.xml', Context);
+  Script := FDataFolder + '/righe.py';
+  PutFile(Script, 'import sqlite3, sys' + #10
+    + 'base = sqlite3.connect(sys.argv[1], timeout=5)' + #10
+    + 'if sys.argv[2] == "fill":' + #10
+    + '    for number in range(5):' + #10
+    + '        base.execute("insert into app_logs (level, logger, request, message) values (?, ?, ?, ?)",' + #10
+    + '                     ("WARN", "test", "", "row %d" % number))' + #10
+    + '    base.commit()' + #10
+    + 'print(",".join(row[0] for row in base.execute("select message from app_logs order by id")))' + #10);
+  Database := FDataFolder + '/lavori.sqlite';
+  Jobs := Self.NewSite(ProgramFolder() + '/bottega');
+  Jobs.Option('--root=' + FSiteFolder + '/www');
+  Jobs.Option('--views=' + FSiteFolder + '/views');
+  Jobs.Option('--context=' + FDataFolder + '/lavori.xml');
+  Jobs.Option('--db=bottega=' + Database);
+  Self.StartSite(Jobs, '/stile.css');
+  CommandOutput(['python3', Script, Database, 'fill'], ExitCode);
+  Rows := '';
+  Waited := 0;
+  while (Rows <> Kept) and (Waited < 12) do
+  begin
+    PauseMs(500);
+    Waited := Waited + 1;
+    Rows := Trim(CommandOutput(['python3', Script, Database, 'read'], ExitCode));
+  end;
+  Self.Check('lavori: il lavoro del sito, fatto girare ogni secondo, toglie le righe vecchie dei registri e tiene le ultime due; il programma dice quanti lavori ha e si ferma con esito 0');
+  Self.Expect(Pos('every="1s"', Context) >= 0, 'il file del sito non dichiara più il lavoro alle 03:40');
+  Self.ExpectEquals(Kept, Rows, 'le righe rimaste');
+  Self.Expect(Pos('lavori in sottofondo: dichiarati 1, al più 1 insieme', Jobs.Output()) >= 0, 'il programma non dice dei lavori: ' + Jobs.Output());
+  Self.ExpectNumber(0, Jobs.Stop(), 'esito dell''arresto');
+  Idle := Self.NewSite(ProgramFolder() + '/bottega');
+  Idle.Option('--root=' + FSiteFolder + '/www');
+  Idle.Option('--views=' + FSiteFolder + '/views');
+  Idle.Option('--context=' + FDataFolder + '/lavori.xml');
+  Idle.Option('--db=bottega=' + Database);
+  Idle.Option('--job-workers=0');
+  Self.StartSite(Idle, '/stile.css');
+  CommandOutput(['python3', Script, Database, 'fill'], ExitCode);
+  PauseMs(2500);
+  Rows := Trim(CommandOutput(['python3', Script, Database, 'read'], ExitCode));
+  Self.Check('lavori: con --job-workers=0 il sito risponde e i lavori non girano (le righe restano)');
+  Self.ExpectEquals(Kept + ',row 0,row 1,row 2,row 3,row 4', Rows, 'le righe rimaste');
+  Self.Expect(Pos('lavori in sottofondo: dichiarati 1, spenti', Idle.Output()) >= 0, 'il programma non dice che i lavori sono spenti');
+  Self.NewBrowser(Idle).Get('/stile.css').ExpectStatus(200);
+  Idle.Stop();
+end;
+
 procedure TBottegaLiveTests.TheShopTheReservedAreaAndTheApi;
 begin
   FSiteFolder := ExtractFileDir(ProgramFolder());
@@ -2257,6 +2321,7 @@ begin
   Self.ProtectedFiles();
   Self.RestApi();
   Self.MailThroughARelay();
+  Self.BackgroundJobs();
   Self.Done();
 end;
 

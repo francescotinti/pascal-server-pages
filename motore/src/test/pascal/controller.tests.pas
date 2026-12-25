@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, pspmetrics, pspratelimit, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, pspmetrics, pspjobs, pspratelimit, testbeans,
   testbeansgen, testcontrollers, testactionsgen, pspbeangen, pspauth, psptotp, DateUtils;
 
 type
@@ -39,6 +39,7 @@ type
     function Central(Entry: TPspControllerEntry; const Method, Path, Query: string): string;
     function ContextProblem(const Xml: string): string;
     function RawContextProblem(const Text: string): string;
+    function JobRows: Int;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -63,6 +64,7 @@ type
     procedure SecurityHeadersByAddress;
     procedure HealthAndReadiness;
     procedure MeasuresForWhoWatches;
+    procedure JobsOnASchedule;
     procedure TheSiteFileIsChecked;
     procedure MigrationsInTheSiteFile;
     procedure FlashAndSession;
@@ -228,6 +230,129 @@ begin
     StatusAnswer(Handler, 'GET', '/ready'));
   AssertEquals('sito.xml: <bean id="disk" class="THealthProbe">: THealthProbe è un controllo dello stato di salute: vive fuori dalle richieste, va dichiarato con scope="singleton"',
     ContextProblem('<bean id="disk" class="THealthProbe"/>'));
+end;
+
+{ I lavori in sottofondo (pspjobs): quando tocca a ognuno, un giro con un DAO suo, un giro che
+  fallisce, e ciò che il file del sito rifiuta. L'ora la dà il test. }
+procedure TControllerTests.JobsOnASchedule;
+const
+  { 2026-01-01 00:00:00 UTC }
+  Midnight = 1767225600000;
+  Minute = 60000;
+  NotAJobText = ': un lavoro in sottofondo gira fuori dalle richieste, non ha sessione, modulo né risposta';
+var
+  Registry: TPspBeanRegistry;
+  Runner: TPspJobRunner;
+  Entry: TPspJobEntry;
+begin
+  Entry := TPspJobEntry.Create();
+  Entry.EverySeconds := 90;
+  Entry.AtMinute := -1;
+  AssertEquals(IntToStr(Midnight + 90000), IntToStr(PspJobNextDue(Entry, Midnight, 0)));
+  { il primo giro dopo l'avvio: dopo un intervallo, ma al più dopo un minuto (uno da «ogni sei ore»
+    in un programma che riparte spesso deve girare lo stesso) }
+  AssertEquals(IntToStr(Midnight + 60000), IntToStr(PspJobFirstDue(Entry, Midnight, 0)));
+  Entry.EverySeconds := 21600;
+  AssertEquals(IntToStr(Midnight + 60000), IntToStr(PspJobFirstDue(Entry, Midnight, 0)));
+  AssertEquals(IntToStr(Midnight + 21600000), IntToStr(PspJobNextDue(Entry, Midnight, 0)));
+  Entry.EverySeconds := 10;
+  AssertEquals(IntToStr(Midnight + 10000), IntToStr(PspJobFirstDue(Entry, Midnight, 0)));
+  { alle 03:30: fra tre ore e mezza; alle 03:30 in punto tocca domani }
+  Entry.EverySeconds := 0;
+  Entry.AtMinute := 210;
+  AssertEquals(IntToStr(Midnight + 210 * Minute), IntToStr(PspJobNextDue(Entry, Midnight, 0)));
+  AssertEquals(IntToStr(Midnight + 210 * Minute + 86400000), IntToStr(PspJobNextDue(Entry, Midnight + 210 * Minute, 0)));
+  { l'ora è quella della macchina: un'ora avanti rispetto a UTC, poi cinque indietro }
+  AssertEquals(IntToStr(Midnight + 150 * Minute), IntToStr(PspJobNextDue(Entry, Midnight, 3600)));
+  AssertEquals(IntToStr(Midnight + 510 * Minute), IntToStr(PspJobNextDue(Entry, Midnight, -18000)));
+  Registry := TPspBeanRegistry.Create();
+  Registry.ProvideWiring(PspBeans().FindWiring('TJobProbe'));
+  Registry.ProvideWiring(PspBeans().FindWiring('TDaoProva'));
+  PspLoadContextText(Registry, '<beans><bean id="dao" class="TDaoProva"/>'
+    + '<job id="writer" class="TJobProbe" every="10s"><property name="Dao" ref="dao"/></job>'
+    + '<job id="broken" class="TJobProbe" every="1m" autowire="byType"><property name="Mode" value="broken"/></job>'
+    + '<job id="lost" class="TJobProbe" at="03:30" autowire="byType"><property name="Mode" value="session"/></job></beans>', 'sito.xml');
+  Registry.ResolveBeans();
+  AssertEquals(3, Registry.JobCount());
+  Runner := TPspJobRunner.Create(FEngine, Registry);
+  AssertEquals(3, Runner.Count());
+  { finché non parte nessuno gira; poi il primo giro è dopo un intervallo (qui più corto di un minuto) }
+  AssertFalse(Runner.RunDue(Midnight + 86400000, 0));
+  Runner.Start(Midnight, 0);
+  AssertFalse(Runner.RunDue(Midnight + 9999, 0));
+  AssertTrue(Runner.RunDue(Midnight + 10000, 0));
+  AssertEquals('1', IntToStr(Runner.Runs('writer')));
+  AssertEquals('', Runner.LastProblem('writer'));
+  AssertEquals(1, JobRows());
+  AssertFalse(Runner.RunDue(Midnight + 19999, 0));
+  AssertTrue(Runner.RunDue(Midnight + 20000, 0));
+  AssertEquals(2, JobRows());
+  { a un minuto tocca a due: prima a chi aspetta da più tempo; quello che cade non lascia la sua
+    riga (la transazione aperta è annullata) e il suo motivo resta }
+  AssertTrue(Runner.RunDue(Midnight + Minute, 0));
+  AssertEquals(3, JobRows());
+  AssertEquals('0', IntToStr(Runner.Runs('broken')));
+  AssertTrue(Runner.RunDue(Midnight + Minute, 0));
+  AssertFalse(Runner.RunDue(Midnight + Minute, 0));
+  AssertEquals(3, JobRows());
+  AssertEquals('1', IntToStr(Runner.Runs('broken')));
+  AssertEquals('1', IntToStr(Runner.Failures('broken')));
+  AssertEquals('giro rotto', Runner.LastProblem('broken'));
+  AssertEquals('0', IntToStr(Runner.Failures('writer')));
+  { dopo dieci minuti senza giri non se ne recuperano cinquanta: uno per lavoro }
+  AssertTrue(Runner.RunDue(Midnight + 10 * Minute, 0));
+  AssertTrue(Runner.RunDue(Midnight + 10 * Minute, 0));
+  AssertFalse(Runner.RunDue(Midnight + 10 * Minute, 0));
+  AssertEquals('4', IntToStr(Runner.Runs('writer')));
+  AssertEquals('2', IntToStr(Runner.Runs('broken')));
+  { quello a orario, alle 03:30; chiede la sessione, che fuori dalle richieste non c'è }
+  AssertEquals('0', IntToStr(Runner.Runs('lost')));
+  AssertEquals(IntToStr(Midnight + 210 * Minute), IntToStr(Runner.NextDue('lost')));
+  while Runner.RunDue(Midnight + 210 * Minute, 0) do
+  begin
+  end;
+  AssertEquals('1', IntToStr(Runner.Runs('lost')));
+  AssertEquals('GetSession' + NotAJobText, Runner.LastProblem('lost'));
+  AssertEquals(IntToStr(Midnight + 210 * Minute + 86400000), IntToStr(Runner.NextDue('lost')));
+  AssertEquals(0, Runner.Busy());
+  AssertEquals('-1', IntToStr(Runner.Runs('nessuno')));
+  { ciò che il file del sito rifiuta }
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe">: ci vuole every (ogni quanto: 10m) oppure at (a che ora: 03:30), uno dei due',
+    ContextProblem('<job id="a" class="TJobProbe"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="10m" at="03:30">: ci vuole every (ogni quanto: 10m) oppure at (a che ora: 03:30), uno dei due',
+    ContextProblem('<job id="a" class="TJobProbe" every="10m" at="03:30"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="10x">: every è un numero con la sua unità (30s, 10m, 6h, 1d), da un secondo a trenta giorni, non «10x»',
+    ContextProblem('<job id="a" class="TJobProbe" every="10x"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="0s">: every è un numero con la sua unità (30s, 10m, 6h, 1d), da un secondo a trenta giorni, non «0s»',
+    ContextProblem('<job id="a" class="TJobProbe" every="0s"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="31d">: every è un numero con la sua unità (30s, 10m, 6h, 1d), da un secondo a trenta giorni, non «31d»',
+    ContextProblem('<job id="a" class="TJobProbe" every="31d"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" at="24:00">: at è un''ora del giorno scritta 03:30 (da 00:00 a 23:59), non «24:00»',
+    ContextProblem('<job id="a" class="TJobProbe" at="24:00"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" at="3:30">: at è un''ora del giorno scritta 03:30 (da 00:00 a 23:59), non «3:30»',
+    ContextProblem('<job id="a" class="TJobProbe" at="3:30"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TDaoProva" every="1h">: TDaoProva non è un lavoro in sottofondo: la classe deve derivare da TPspJob',
+    ContextProblem('<job id="a" class="TDaoProva" every="1h"/>'));
+  AssertEquals('sito.xml: <job class="TJobProbe" every="1h">: manca l''attributo «id»',
+    ContextProblem('<job class="TJobProbe" every="1h"/>'));
+  AssertEquals('sito.xml: <bean id="a" class="TJobProbe">: TJobProbe è un lavoro in sottofondo: si dichiara con <job id="…" class="…" every="…"/>, non con <bean>',
+    ContextProblem('<bean id="a" class="TJobProbe"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="1h">: c''è già un oggetto con id «a»',
+    ContextProblem('<bean id="a" class="TDaoProva"/><job id="a" class="TJobProbe" every="1h"/>'));
+  AssertEquals('«a» (TJobProbe): la proprietà «Dao» (TDaoProva) resta vuota: serve <property name="Dao" ref="…"/> oppure autowire="byType"',
+    ContextProblem('<job id="a" class="TJobProbe" every="1h"/>'));
+  AssertEquals('', ContextProblem('<bean id="dao" class="TDaoProva"/><job id="a" class="TJobProbe" every="1h" autowire="byType"/>'));
+end;
+
+{ Le righe scritte dal lavoro di prova. }
+function TControllerTests.JobRows: Int;
+var
+  Session: TPspDbSession;
+begin
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.Prepare('prova', 'select count(*) as quante from articoli');
+  Result := Int(Session.FieldInt('quante'));
+  Session.Finish();
 end;
 
 { Le misure (pspmetrics) e /metrics: i conti sono del programma intero, quindi si guardano le
@@ -1746,7 +1871,7 @@ var
 begin
   Registry := TPspBeanRegistry.Create();
   Names := SplitChar('TContatoreProva TContatoreDoppio TContatoreLegato TArchivioProva TDaoProva TCtlIniettato '
-    + 'TGuardiaIniettata TErroriDiProva TCtlTutto TCtlAzioni TAccessoProva THealthProbe', 32);
+    + 'TGuardiaIniettata TErroriDiProva TCtlTutto TCtlAzioni TAccessoProva THealthProbe TJobProbe', 32);
   for Index := 0 to Names.Count - 1 do
     Registry.ProvideWiring(PspBeans().FindWiring(Names[Index]));
   Registry.Provide(PspBeans().FindClass('TArticolo'));
@@ -1817,7 +1942,7 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, error-handler, cors, security, protect, migrations, formats, message, rules)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, controller, action, interceptor, error-handler, cors, security, protect, migrations, formats, message, rules)',
     ContextProblem('<fagiolo/>'));
   AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
     ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));

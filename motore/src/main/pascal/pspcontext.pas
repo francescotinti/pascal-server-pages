@@ -168,22 +168,19 @@ begin
   Registry.AddCors(Required(Element, 'path'), Required(Element, 'origin'), Methods, Headers, MaxAge);
 end;
 
-procedure LoadBean(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean);
+{ Le <property> scritte dentro un <bean> o un <job>. }
+procedure LoadProperties(Definition: TPspBeanDefinition; Element: TXMLElement);
 var
-  Definition: TPspBeanDefinition;
   Children: TList<TXMLElement>;
   Child: TXMLElement;
   Index: Int;
 begin
-  CheckAttributes(Element, ' id class scope autowire ');
-  Definition := Registry.DefineBean(Element.GetAttribute('id'), Required(Element, 'class'), Element.GetAttribute('scope'),
-    AutowireOf(Element, 'autowire', DefaultAutowire));
   Children := Element.Elements();
   for Index := 0 to Children.Count - 1 do
   begin
     Child := Children[Index];
     if Child.Name <> 'property' then
-      raise Exception.Create('dentro <bean> stanno solo <property>, non <' + Child.Name + '>');
+      raise Exception.Create('dentro <' + Element.Name + '> stanno solo <property>, non <' + Child.Name + '>');
     try
       CheckAttributes(Child, ' name ref value ');
       NoChildren(Child);
@@ -198,6 +195,82 @@ begin
         raise Exception.Create(Describe(Child) + ': ' + E.Message);
     end;
   end;
+end;
+
+procedure LoadBean(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean);
+begin
+  CheckAttributes(Element, ' id class scope autowire ');
+  LoadProperties(Registry.DefineBean(Element.GetAttribute('id'), Required(Element, 'class'), Element.GetAttribute('scope'),
+    AutowireOf(Element, 'autowire', DefaultAutowire)), Element);
+end;
+
+{ every="90s", "10m", "6h", "1d": i secondi; da un secondo a trenta giorni. }
+function IntervalSeconds(const Text: string): Int;
+var
+  Position, Number, Each: Int;
+begin
+  Number := 0;
+  Each := 0;
+  if (Length(Text) >= 2) and (Length(Text) <= 8) then
+    case Text[Length(Text) - 1] of
+      115: Each := 1;
+      109: Each := 60;
+      104: Each := 3600;
+      100: Each := 86400;
+    end;
+  if Each > 0 then
+    for Position := 0 to Length(Text) - 2 do
+    begin
+      if (Text[Position] < 48) or (Text[Position] > 57) then
+        Each := 0
+      else
+        Number := Number * 10 + (Text[Position] - 48);
+    end;
+  if (Each = 0) or (Number < 1) or (Int64(Number) * Each > 30 * 86400) then
+    raise Exception.Create('every è un numero con la sua unità (30s, 10m, 6h, 1d), da un secondo a trenta giorni, non «'
+      + Text + '»');
+  Result := Number * Each;
+end;
+
+{ at="03:30": il minuto del giorno. }
+function MinuteOfDay(const Text: string): Int;
+var
+  Position, Hours, Minutes: Int;
+  Fine: Boolean;
+begin
+  Fine := (Length(Text) = 5) and (Text[2] = 58);
+  if Fine then
+    for Position := 0 to 4 do
+      if (Position <> 2) and ((Text[Position] < 48) or (Text[Position] > 57)) then
+        Fine := False;
+  Hours := 0;
+  Minutes := 0;
+  if Fine then
+  begin
+    Hours := (Text[0] - 48) * 10 + (Text[1] - 48);
+    Minutes := (Text[3] - 48) * 10 + (Text[4] - 48);
+  end;
+  if not Fine or (Hours > 23) or (Minutes > 59) then
+    raise Exception.Create('at è un''ora del giorno scritta 03:30 (da 00:00 a 23:59), non «' + Text + '»');
+  Result := Hours * 60 + Minutes;
+end;
+
+{ <job id="…" class="…" every="10m"/> oppure at="03:30": un lavoro in sottofondo (pspjobs). }
+procedure LoadJob(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean);
+var
+  EverySeconds, AtMinute: Int;
+begin
+  CheckAttributes(Element, ' id class every at autowire ');
+  if Element.HasAttribute('every') = Element.HasAttribute('at') then
+    raise Exception.Create('ci vuole every (ogni quanto: 10m) oppure at (a che ora: 03:30), uno dei due');
+  EverySeconds := 0;
+  AtMinute := -1;
+  if Element.HasAttribute('every') then
+    EverySeconds := IntervalSeconds(Element.GetAttribute('every'))
+  else
+    AtMinute := MinuteOfDay(Element.GetAttribute('at'));
+  LoadProperties(Registry.AddJob(Required(Element, 'id'), Required(Element, 'class'), EverySeconds, AtMinute,
+    AutowireOf(Element, 'autowire', DefaultAutowire)), Element);
 end;
 
 function WholeOf(Element: TXMLElement; const Name: string): Int;
@@ -377,6 +450,8 @@ begin
       end;
     'bean':
       LoadBean(Registry, Element, DefaultAutowire);
+    'job':
+      LoadJob(Registry, Element, DefaultAutowire);
     'controller':
       begin
         CheckAttributes(Element, ' path class api ');
@@ -460,7 +535,7 @@ begin
         Registry.AddMigrations(Required(Element, 'db'), Folder);
       end;
   else
-    raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, controller, action, interceptor, '
+    raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, job, controller, action, interceptor, '
       + 'error-handler, cors, security, protect, migrations, formats, message, rules)');
   end;
 end;

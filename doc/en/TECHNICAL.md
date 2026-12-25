@@ -53,14 +53,14 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (281 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (282 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (258): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (260): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
-    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (258 checks)
+    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (260 checks)
     examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (10 checks)
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
@@ -124,7 +124,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 
 - The scheletro uses it (`examples/scheletro/src/test/pascal`, 10 checks) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 258 checks:
+  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 260 checks:
   shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for
   `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`). The server has its own next to the
   emporio's (`server.livetests.pas`: ten tests, one per subject, that can also be run alone:
@@ -163,6 +163,7 @@ All in `motore/src/main/pascal`.
 | `psplock.pas` | the lock for shared data, on top of the system mutex |
 | `psphttp.pas` | the HTTP layer on top of `Net.Tcp`: requests with a body, responses, connections, shutdown |
 | `pspstatus.pas` | health and metrics on the port of `--status-port`: `/live`, `/ready` with its checks, `/metrics` ("Health") |
+| `pspjobs.pas` | the site's background and scheduled jobs (`<job>`, `TPspJob`): when each one is due, a run, what a job sees ("Background jobs") |
 | `pspmetrics.pas` | the program's counts (requests, durations, mail, rate-limit refusals) and their text in the Prometheus format; no dependencies on the engine |
 | `pspserver.pas` | the request handler: static files, pages, controllers, the site's `404.psp` and `500.psp`, error detail with `--dev`, log |
 | `pspconfig.pas` | command-line options and configuration file |
@@ -214,6 +215,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
 | `--read-timeout=SECONDI` | after how many seconds of silence a connection is closed (from 1 to 3600); 0, the default, is no timeout |
 | `--status-port=PORT` | a second port on 127.0.0.1 with health and metrics (`/live`, `/ready`, `/metrics`: "Health"); different from `--port`; without the option it is not there |
+| `--job-workers=N` | how many of the site's background jobs run at once (1 when not written, up to 16; 0: they do not run): "Background jobs" |
 | `--stop-delay=SECONDS` | after the stop signal the site keeps serving everything for that many seconds (from 0, the default, to 300), while `/ready` already says 503: useful only if something polls `/ready` ("Who reads `/ready`, and the shutdown") |
 | `--db=NOME=FILE` or `--db=NOME=postgres://…`, `mysql://…` | a database, repeatable (see "Data") |
 | `--uploads=CARTELLA` | where the pages save uploaded files; it must exist and be outside the root |
@@ -583,6 +585,45 @@ Worth knowing:
 The text was read with the reference parser (`prometheus_client` for Python: 16 families, no error); the
 format was verified with a search on 2026-12-25 (the prometheus.io page was not read directly). Not tried
 with a real Prometheus; `deploy/prometheus.yml` is an example of how to point it at the status port.
+
+## Background jobs (`pspjobs.pas`)
+
+A compiled site can declare jobs that run by themselves, outside the requests: classes that descend from
+`TPspJob` (`pspbean`), in the site file (`OBJECTS.md`, "The site file"). It is Spring's `@Scheduled`.
+
+    <job id="logCleanup" class="TLogCleanupJob" at="03:40"/>     <!-- every day at that time -->
+    <job id="reminders" class="TReminderJob" every="10m"/>       <!-- every ten minutes -->
+
+- `every`: a number with its unit (`30s`, `10m`, `6h`, `1d`), from one second to thirty days. `at`: a
+  time of the day (`03:40`), the machine's. One of the two.
+- They run inside the program, in fibers of their own: at most `--job-workers` at once (1 when not written,
+  up to 16; 0 turns them off), and the same job never twice at once. A job that lasts longer than its
+  interval starts again as soon as it ends, once: missed runs are not made up.
+- At every run the object is new, with a database session of its own and with DAOs and services injected
+  as into a controller. There is no request: session, form, response and uploaded files give an error that
+  says so. There are `Db()`, the values of `Application`, `SendMail` (text only: no HTML, copies or
+  attachments), `MailEnabled`, `PublicUrl`, the logs (`LogInfo`…).
+- An exception that leaves `Run` is a failed run: an `error` line of the logger `psp.jobs` ("lavoro
+  logCleanup: fallito dopo 3 ms: …"); a transaction left open is rolled back, and the job starts again at
+  the next run. A successful run is a `debug` line.
+- **The schedule lives in memory**: every start begins anew. An `at` job whose time falls while the program
+  is down is skipped until the next day. An `every` job makes its first run after one interval, but at most
+  one minute after startup (if it counted a whole interval, an "every day" job in a program restarted every
+  day would never run): a program restarted often therefore runs it more often than its interval. For what
+  must be done once a day: `at`.
+- **With several programs on the same database each one makes its own runs**: keep the jobs on in one only
+  (`--job-workers=0` in the others).
+- The time of `at` is computed when the previous run starts: on the day the clocks change the run falls an
+  hour early or late.
+- At shutdown no new job starts (from the signal, also during `--stop-delay`); the one running is awaited
+  together with the requests, within the same 10 seconds, then the program exits and the job is left
+  halfway (the open transaction is rolled back by the database). A long job looks at `Stopping()` between
+  one step and the next.
+- A job that calls a C library (SQLite, libpq) holds a server thread until the call returns, like a page.
+- `pspd` with pages only has no jobs: compiled classes are needed.
+
+Tried in the engine tests (the schedule with the time given by the test, a run with its DAO, a failing
+run, what the file refuses) and live in the bottega (its job made to run every second; `--job-workers=0`).
 
 ## Checks on values (the `validator` library)
 
@@ -1432,6 +1473,9 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 
 ## Things not verified
 
+- Background jobs: not tried live a job running at shutdown (the wait is written, not tried), several jobs
+  at once (`--job-workers` above 1), an `at` job awaited until its real time, the day the clocks change;
+  not measured what a long job costs the pages.
 - Health: not tried with something that really polls it (a load balancer, Kubernetes, a systemd
   `ExecStartPost`), nor with PostgreSQL or MySQL switched off under a running server (tried: SQLite without
   its folder, and Valkey stopped); the cost of one poll per second is not measured.

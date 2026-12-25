@@ -625,6 +625,9 @@ begin
     { e così un controllo dello stato di salute (TPspHealthCheck, pspbean) }
     if Parent = 'tpsphealthcheck' then
       Exit('service');
+    { e un lavoro in sottofondo (TPspJob, pspbean) }
+    if Parent = 'tpspjob' then
+      Exit('service');
     Current := FindClass(Classes, Current.Parent);
     Steps := Steps + 1;
   end;

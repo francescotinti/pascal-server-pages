@@ -894,6 +894,41 @@ requests: it has no session and no `Db()`, it cannot receive a DAO, and `Check` 
 requests at once (it keeps no state). The databases of `--db` are already checked by the server. Without
 `scope="singleton"` startup stops.
 
+**A background job** is a class that descends from `TPspJob` (`pspbean`), declared with `<job>` instead
+of `<bean>`: the server runs it by itself, at intervals (`every="10m"`) or at a time of the day
+(`at="03:40"`), outside the requests (`TECHNICAL.md`, "Background jobs"). It is Spring's `@Scheduled`.
+
+    type
+      TLogCleanupJob = class(TPspJob)
+      private
+        FAppLogs: TAppLogDao;
+        FKeep: Int;
+      public
+        procedure Run; override;
+      published
+        property AppLogs: TAppLogDao read FAppLogs write FAppLogs;
+        property Keep: Int read FKeep write FKeep;
+      end;
+
+    procedure TLogCleanupJob.Run;
+    begin
+      FAppLogs.TieniLeUltime(FKeep);
+    end;
+
+    <job id="logCleanup" class="TLogCleanupJob" at="03:40">
+      <property name="Keep" value="20000"/>
+    </job>
+
+It is the bottega's (`services/logcleanupjob.pas`): every night, of the log lines that ended up in the
+database the last twenty thousand remain. Unlike a health check, a job **receives DAOs**: at every run the
+server creates a new object, with a database session of its own, and fills its properties as it does for a
+controller (here `AppLogs` by type, `Keep` from the file). It has no request: `GetSession`, `Form` and
+the others give an error that says so; it has `Db()`, `SendMail`, the logs. If `Run` lets an exception
+out the run has failed: it goes to the logs (`psp.jobs`), what was in an open transaction is rolled back,
+and the job starts again at the next run. A long job looks at `Stopping()` between one step and the next:
+at shutdown it has a few seconds. The schedule lives in memory (a run that falls while the program is down
+is lost) and with several programs each one makes its own runs: the limits are in `TECHNICAL.md`.
+
 **The status in a page of the reserved area.** `PspStatus()` (unit `pspstatus`) gives a controller what the
 port of `--status-port` gives to whoever watches, even when that port is off: `PspStatus().Results()` are
 the outcomes of the checks (`Name`, `Problem` empty when it passes; kept for 5 seconds), and the numbers are

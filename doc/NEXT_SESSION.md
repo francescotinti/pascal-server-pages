@@ -2,6 +2,42 @@
 
 Aggiornato il 2026-12-25.
 
+**Lavori in sottofondo e a orario**, piano approvato dall'utente il 2026-12-25 (coda nella base di dati,
+orari semplici `every` e `at`, giri persi non recuperati, consegna «almeno una volta»); una tappa, il suo
+commit, la CI verde, poi la successiva.
+
+- L1 **fatta** (2026-12-25): `<job id class every|at>` nel file del sito, `TPspJob`, `--job-workers`
+  (`doc/TECNICO.md`, «Lavori in sottofondo»; `doc/OGGETTI.md`, «Il file del sito»); nella bottega la
+  pulizia notturna di `app_logs` (`TLogCleanupJob`, alle 03:40, restano ventimila righe). Da sapere:
+  - **la bottega dell'utente sulla 8091, al riavvio, avrà quel lavoro acceso**: ogni notte alle 03:40
+    toglie le righe più vecchie di `app_logs` oltre le ultime ventimila (oggi la sua tabella è vuota o
+    quasi: `avvia.sh` non ha `--log-config`);
+  - **nota del side agent accolta**: un lavoro `every` fa il primo giro al più un minuto dopo l'avvio
+    (prima: dopo un intervallo intero, e in un programma che riparte più spesso dell'intervallo non
+    sarebbe girato mai). Un programma riavviato spesso lo fa quindi più spesso del suo intervallo: per
+    ciò che va fatto una volta al giorno si scrive `at`. Ricordare l'ultimo giro nella base si può
+    fare in L3, con la tabella che serve al blocco fra programmi: **da decidere dall'utente** se lo vuole;
+  - gli orari sono in memoria: un lavoro `at` la cui ora cade a programma spento salta al giorno dopo
+    (scelta approvata);
+  - **con più programmi ognuno fa i suoi giri** fino a L3: negli altri `--job-workers=0`;
+  - all'arresto il lavoro in corso ha gli stessi 10 secondi delle richieste, poi resta a metà;
+    `TimeoutStopSec` di systemd non cambia (nel piano avevo scritto che andava rivisto);
+  - `SendMail` da un lavoro è di solo testo (HTML e allegati con la posta in coda, L3); i file caricati
+    non si toccano da un lavoro (`DeleteUpload` dà errore): da aggiungere se serve una pulizia delle foto;
+  - la pulizia di `app_logs` era prevista in L4: anticipata per avere una verifica dal vivo.
+  Non provato dal vivo: un lavoro in corso all'arresto (l'attesa è scritta, non provata); più lavori
+  insieme (`--job-workers` oltre 1); un lavoro `at` aspettato fino alla sua ora vera; il cambio
+  dell'ora legale; che cosa costa alle pagine un lavoro lungo.
+- L2, **prossima**: la coda. `Enqueue('nome', dati)` dai controller, tabella `psp_jobs` creata da un
+  passo di migrazione del motore, tentativi ripetuti con attesa crescente, poi stato «fallito»; i lavori
+  rimasti a metà ripartono al riavvio. Test su SQLite e sui tre server delle basi.
+- L3: posta in coda (`SendMailLater`) e più programmi sulla stessa base (una riga la prende uno solo, un
+  lavoro a orario gira in un programma solo).
+- L4: bottega (conferma dell'ordine dalla coda, pulizie di registro, token e valori monouso, pagina
+  `/admin/lavori`), misure in `/metrics`, un controllo in `/ready`, documenti.
+- Fuori dal piano: lavori scritti come pagine `.psp`, un processo separato che fa solo lavori, priorità
+  fra code, lavori concatenati, espressioni cron.
+
 **Stato di salute e misure**, piano approvato dall'utente il 2026-12-25 (porta a parte, 503 dopo l'attesa,
 misure nel formato di Prometheus); una tappa, il suo commit, la CI verde, poi la successiva.
 

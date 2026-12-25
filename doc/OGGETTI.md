@@ -891,6 +891,41 @@ dalle richieste: non ha sessione né `Db()`, non può ricevere un DAO, e `Check`
 richieste insieme (non tiene stato). Le basi di `--db` le controlla già il server. Senza
 `scope="singleton"` l'avvio si ferma.
 
+**Un lavoro in sottofondo** è una classe che deriva da `TPspJob` (`pspbean`), dichiarata con `<job>`
+invece che con `<bean>`: il server la fa girare da sé, a intervalli (`every="10m"`) o a un'ora del giorno
+(`at="03:40"`), fuori dalle richieste (`TECNICO.md`, «Lavori in sottofondo»). È lo `@Scheduled` di Spring.
+
+    type
+      TLogCleanupJob = class(TPspJob)
+      private
+        FAppLogs: TAppLogDao;
+        FKeep: Int;
+      public
+        procedure Run; override;
+      published
+        property AppLogs: TAppLogDao read FAppLogs write FAppLogs;
+        property Keep: Int read FKeep write FKeep;
+      end;
+
+    procedure TLogCleanupJob.Run;
+    begin
+      FAppLogs.TieniLeUltime(FKeep);
+    end;
+
+    <job id="logCleanup" class="TLogCleanupJob" at="03:40">
+      <property name="Keep" value="20000"/>
+    </job>
+
+È quello della bottega (`services/logcleanupjob.pas`): ogni notte, delle righe dei registri finite nella
+base restano le ultime ventimila. A differenza di un controllo dello stato di salute, un lavoro **riceve i
+DAO**: a ogni giro il server crea un oggetto nuovo, con una sessione sua sulla base, e gli riempie le
+proprietà come a un controller (qui `AppLogs` per tipo, `Keep` dal file). Non ha una richiesta:
+`GetSession`, `Form` e gli altri danno un errore che lo dice; ha `Db()`, `SendMail`, i registri. Se
+`Run` lascia uscire un'eccezione il giro è fallito: va nei registri (`psp.jobs`), ciò che era in una
+transazione aperta è annullato, e il lavoro riparte al giro dopo. Un lavoro lungo guarda `Stopping()` fra
+un passo e l'altro: all'arresto ha pochi secondi. Gli orari stanno in memoria (un giro che cade a programma
+spento è perso) e con più programmi ognuno fa i suoi giri: i limiti sono in `TECNICO.md`.
+
 **Lo stato in una pagina dell'area riservata.** `PspStatus()` (unità `pspstatus`) dà a un controller ciò che
 la porta di `--status-port` dà a chi sorveglia, anche se quella porta è spenta: `PspStatus().Results()` sono
 gli esiti dei controlli (`Name`, `Problem` vuoto se passa; tenuti 5 secondi), e i numeri si leggono da

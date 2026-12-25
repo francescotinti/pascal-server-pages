@@ -173,6 +173,9 @@ function PspPublicUrl(const Value: string): string;
   l'ultimo di X-Forwarded-For (quello aggiunto dal proxy più vicino: i precedenti li scrive chi
   vuole), purché abbia la forma di un indirizzo; altrimenti resta quello della connessione. }
 function PspClientAddress(const Connection, ForwardedFor: string; TrustProxy: Boolean): string;
+{ I controlli su un messaggio prima di spedirlo, gli stessi per una pagina, un controller e un
+  lavoro in sottofondo: un'eccezione che comincia con Who se qualcosa non va. }
+procedure PspCheckMail(Engine: TPspEngine; const Who, Recipient, Subject, Body: string);
 
 implementation
 
@@ -1457,11 +1460,9 @@ begin
 end;
 
 { Un messaggio di solo testo a un destinatario; gli usi sbagliati sono errori di chi chiama (Who). }
-function TPageRun.SendMail(const Who, Recipient, Subject, Body: string): Boolean;
+procedure PspCheckMail(Engine: TPspEngine; const Who, Recipient, Subject, Body: string);
 var
-  Problem: string;
   Position: Int;
-  Draft: TPspMailDraft;
 begin
   if not Engine.Mailer.Configured() then
     raise Exception.Create(Who + ': posta non configurata (opzioni --mail e --mail-from del server)');
@@ -1474,6 +1475,14 @@ begin
       raise Exception.Create(Who + ': l''oggetto non può contenere a capo o caratteri di controllo');
   if Length(Body) > PspMailMaxBody then
     raise Exception.Create(Who + ': testo oltre ' + IntToStr(PspMailMaxBody div 1024) + ' KB');
+end;
+
+function TPageRun.SendMail(const Who, Recipient, Subject, Body: string): Boolean;
+var
+  Problem: string;
+  Draft: TPspMailDraft;
+begin
+  PspCheckMail(Engine, Who, Recipient, Subject, Body);
   if MailsSent >= PspMailMaxPerPage then
     raise Exception.Create(Who + ': al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per pagina');
   MailsSent := MailsSent + 1;

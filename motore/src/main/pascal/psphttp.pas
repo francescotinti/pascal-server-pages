@@ -148,6 +148,9 @@ type
   TPspStopHook = class
   public
     procedure BeforeExit; virtual;
+    { Vero finché il programma ha ancora da finire qualcosa che non è una richiesta (un lavoro in
+      sottofondo): l'arresto lo aspetta insieme alle richieste, entro PspDrainSeconds. }
+    function StillBusy: Boolean; virtual;
   end;
 
 var
@@ -862,6 +865,11 @@ procedure TPspStopHook.BeforeExit;
 begin
 end;
 
+function TPspStopHook.StillBusy: Boolean;
+begin
+  Result := False;
+end;
+
 procedure PspInstallStopSignals;
 begin
   GStopSignal := 0;
@@ -1057,7 +1065,8 @@ begin
   GDraining := 1;
   shutdown(Int32(Listener.FListenFd), 2);
   Waited := 0;
-  while (Listener.FConnections.ActiveRequests() > 0) and (Waited < PspDrainSeconds * 20) do
+  while ((Listener.FConnections.ActiveRequests() > 0) or ((PspStopHook <> nil) and PspStopHook.StillBusy()))
+    and (Waited < PspDrainSeconds * 20) do
   begin
     FiberSleep(50);
     Inc(Waited);

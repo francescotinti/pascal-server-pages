@@ -1,0 +1,723 @@
+{ I lavori in sottofondo e a orario: classi del sito che derivano da TPspJob (pspbean), dichiarate
+  nel file del sito con <job id="…" class="…" every="10m"/> oppure at="03:30". Girano dentro il
+  programma, in fibre loro (pspdmain), al più --job-workers insieme; lo stesso lavoro non gira mai
+  due volte insieme. A ogni giro l'oggetto è nuovo, con la sua sessione sulla base di dati e i suoi
+  DAO: come in una richiesta, senza la richiesta. Un giro fallito va nei registri (psp.jobs) e il
+  lavoro riparte al giro dopo. È lo @Scheduled di Spring.
+
+  Gli orari sono in memoria: un giro che cade mentre il programma è spento è perso, e con più
+  programmi ognuno fa i suoi giri. }
+unit pspjobs;
+
+interface
+
+uses
+  SysUtils, Generics.Collections, DateUtils, logkit.logger, psphttp, psplock, psplog, pspscript, pspdb, pspsession,
+  pspmail, pspbean, pspengine;
+
+const
+  PspLogJobs = 'psp.jobs';
+  PspMaxJobWorkers = 16;
+  { Un lavoro a intervalli fa il primo giro al più tardi tanto dopo l'avvio: se contasse un
+    intervallo intero, uno da «ogni giorno» in un programma che riparte ogni giorno non girerebbe mai. }
+  PspJobFirstDelayMs = 60000;
+
+type
+  { Ciò che un lavoro vede al posto della pagina: la base di dati, i valori di Application, la
+    posta. Tutto ciò che è di una richiesta (sessione, modulo, risposta) è un errore che lo dice. }
+  TPspJobContext = class(TPspBeanContext)
+  private
+    FEngine: TPspEngine;
+    FDb: TPspDbSession;
+    FMailsSent: Int;
+  public
+    constructor Create(Engine: TPspEngine);
+    { A fine giro: chiude la sessione dei dati (una transazione rimasta aperta è annullata). }
+    procedure Finish;
+    function Stopping: Boolean; override;
+    function GetSession(const Name: string): TPspValue; override;
+    procedure SetSession(const Name: string; const Value: TPspValue); override;
+    function GetApplication(const Name: string): TPspValue; override;
+    procedure SetApplication(const Name: string; const Value: TPspValue); override;
+    function QueryString(const Name: string): string; override;
+    function Form(const Name: string): string; override;
+    function Cookie(const Name: string): string; override;
+    function ServerVariable(const Name: string): string; override;
+    function Db: TPspDbSession; override;
+    function Bean(const Name: string): TPspBean; override;
+    procedure SetView(const Page: string); override;
+    procedure Redirect(const Url: string; Permanent: Boolean); override;
+    procedure SetStatus(Code: Int; const Text: string); override;
+    procedure SetContentType(const Value: string); override;
+    procedure Emit(const Text: string); override;
+    function CsrfToken: string; override;
+    function CheckCsrf(const Value: string): Boolean; override;
+    function OnceToken: string; override;
+    function CheckOnce(const Value: string): Boolean; override;
+    function RequestBody: string; override;
+    function FlashGet(const Name: string): string; override;
+    procedure FlashSet(const Name, Value: string); override;
+    function HasView: Boolean; override;
+    function DevMode: Boolean; override;
+    function SendMail(const Recipient, Subject, Body: string): Boolean; override;
+    procedure MailPrepare(const Who, What, First, Second, Third: string); override;
+    function MailEnabled: Boolean; override;
+    function PublicUrl: string; override;
+    function FileCount: Int; override;
+    function FileField(Index: Int): string; override;
+    function FileName(Index: Int): string; override;
+    function FileType(Index: Int): string; override;
+    function FileSize(Index: Int): Int; override;
+    function SaveFile(Index: Int; const Name: string): Boolean; override;
+    function FileKind(Index: Int): string; override;
+    function FileImageWidth(Index: Int): Int; override;
+    function FileImageHeight(Index: Int): Int; override;
+    function SaveImage(Index: Int; const Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean; override;
+    function UploadKind(const Name: string): string; override;
+    function UploadImageWidth(const Name: string): Int; override;
+    function UploadImageHeight(const Name: string): Int; override;
+    function ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean; override;
+    function UploadExists(const Name: string): Boolean; override;
+    function DeleteUpload(const Name: string): Boolean; override;
+    procedure SendFile(const Name: string); override;
+    procedure RenewSession; override;
+    function RateLimit(const Key: string; Max, Seconds: Int): Boolean; override;
+    function RateRetryAfter(const Key: string): Int; override;
+    function RateOver(const Key: string; Max: Int): Boolean; override;
+    procedure RateClear(const Key: string); override;
+    procedure SetHeader(const Name, Value: string); override;
+    function IsEnded: Boolean; override;
+    procedure EndNow; override;
+    procedure PassGate; override;
+    procedure SetHandlerName(const Name: string); override;
+    function QueryStringAnyCase(const Name: string): string; override;
+    function FormAnyCase(const Name: string): string; override;
+  end;
+
+  { Un lavoro dichiarato, con ciò che gli è successo finora. }
+  TPspJobState = class
+  public
+    Entry: TPspJobEntry;
+    Index: Int;
+    { quando tocca di nuovo a lui (millisecondi dall'epoca) }
+    NextDueMs: Int64;
+    Running: Boolean;
+    Runs, Failures: Int64;
+    LastStartMs, LastMillis: Int64;
+    LastProblem: string;
+  end;
+
+  TPspJobRunner = class
+  private
+    FEngine: TPspEngine;
+    FRegistry: TPspBeanRegistry;
+    FLock: TPspLock;
+    FStates: TList<TPspJobState>;
+    FBusy: Int;
+    function Find(const Id: string): TPspJobState;
+    procedure RunState(State: TPspJobState);
+  public
+    { Registry: il registro del sito, dopo ResolveBeans. }
+    constructor Create(Engine: TPspEngine; Registry: TPspBeanRegistry);
+    { Fissa il primo giro di ogni lavoro, contando da NowMs (PspJobFirstDue). }
+    procedure Start(NowMs: Int64; OffsetSeconds: Int);
+    function Count: Int;
+    { Fa girare, in questa fibra, un lavoro a cui tocca e che non sta già girando; falso se non ce
+      n'è nessuno. NowMs e OffsetSeconds: l'ora, e i secondi fra l'ora della macchina e UTC. }
+    function RunDue(NowMs: Int64; OffsetSeconds: Int): Boolean;
+    { Quanti lavori stanno girando adesso. }
+    function Busy: Int;
+    { Di un lavoro, per id: i giri finiti, quelli falliti, il motivo dell'ultimo fallito ('' se
+      l'ultimo è riuscito), quando tocca di nuovo. -1 e '' se l'id non c'è. }
+    function Runs(const Id: string): Int64;
+    function Failures(const Id: string): Int64;
+    function LastProblem(const Id: string): string;
+    function NextDue(const Id: string): Int64;
+  end;
+
+{ Quando tocca a un lavoro dopo FromMs: fra un intervallo, oppure alla prossima volta che l'ora
+  della macchina (UTC più OffsetSeconds) è quella scritta. }
+function PspJobNextDue(Entry: TPspJobEntry; FromMs: Int64; OffsetSeconds: Int): Int64;
+{ Il primo giro in un programma partito a StartMs: per un lavoro a intervalli dopo un intervallo,
+  ma non oltre PspJobFirstDelayMs; per uno a orario, alla sua ora. Gli orari stanno in memoria: a
+  ogni avvio si ricomincia da qui. }
+function PspJobFirstDue(Entry: TPspJobEntry; StartMs: Int64; OffsetSeconds: Int): Int64;
+function PspJobClockMs: Int64;
+function PspJobOffsetSeconds: Int;
+
+implementation
+
+const
+  DayMs = 86400000;
+
+function PspJobClockMs: Int64;
+begin
+  Result := InstantNow().ToUnixMillis();
+end;
+
+function PspJobOffsetSeconds: Int;
+begin
+  Result := Int(SystemOffset().TotalSeconds);
+end;
+
+function PspJobNextDue(Entry: TPspJobEntry; FromMs: Int64; OffsetSeconds: Int): Int64;
+var
+  OfDay, Wait: Int64;
+begin
+  if Entry.EverySeconds > 0 then
+    Exit(FromMs + Int64(Entry.EverySeconds) * 1000);
+  OfDay := (FromMs + Int64(OffsetSeconds) * 1000) mod DayMs;
+  if OfDay < 0 then
+    OfDay := OfDay + DayMs;
+  Wait := Int64(Entry.AtMinute) * 60000 - OfDay;
+  if Wait <= 0 then
+    Wait := Wait + DayMs;
+  Result := FromMs + Wait;
+end;
+
+function PspJobFirstDue(Entry: TPspJobEntry; StartMs: Int64; OffsetSeconds: Int): Int64;
+begin
+  if (Entry.EverySeconds > 0) and (Int64(Entry.EverySeconds) * 1000 > PspJobFirstDelayMs) then
+    Exit(StartMs + PspJobFirstDelayMs);
+  Result := PspJobNextDue(Entry, StartMs, OffsetSeconds);
+end;
+
+{ ---------- ciò che un lavoro vede ---------- }
+
+function Outside(const What: string): Exception;
+begin
+  Result := Exception.Create(What + ': un lavoro in sottofondo gira fuori dalle richieste, non ha sessione, modulo né risposta');
+end;
+
+constructor TPspJobContext.Create(Engine: TPspEngine);
+begin
+  inherited Create();
+  FEngine := Engine;
+  FDb := nil;
+  FMailsSent := 0;
+end;
+
+procedure TPspJobContext.Finish;
+begin
+  if FDb <> nil then
+  begin
+    FDb.Finish();
+    FDb := nil;
+  end;
+end;
+
+function TPspJobContext.Stopping: Boolean;
+begin
+  Result := PspStopRequested();
+end;
+
+function TPspJobContext.Db: TPspDbSession;
+begin
+  if FDb = nil then
+    FDb := TPspDbSession.Create(FEngine.Databases);
+  Result := FDb;
+end;
+
+function TPspJobContext.GetApplication(const Name: string): TPspValue;
+begin
+  Result := PspDecodeStored(FEngine.Application.Get(Name));
+  if Result.Kind = vkSnapshot then
+    raise Exception.Create('«' + Name + '» tiene un oggetto di una classe delle pagine: lo legge solo una pagina');
+  Result := PspLoose(Result);
+end;
+
+procedure TPspJobContext.SetApplication(const Name: string; const Value: TPspValue);
+begin
+  FEngine.Application.Put(Name, PspEncodeStored(Value));
+end;
+
+function TPspJobContext.DevMode: Boolean;
+begin
+  Result := FEngine.DevMode;
+end;
+
+function TPspJobContext.MailEnabled: Boolean;
+begin
+  Result := FEngine.Mailer.Configured();
+end;
+
+function TPspJobContext.PublicUrl: string;
+begin
+  Result := FEngine.PublicUrl;
+end;
+
+{ Come da una pagina: gli stessi controlli e lo stesso tetto di messaggi, qui per giro. }
+function TPspJobContext.SendMail(const Recipient, Subject, Body: string): Boolean;
+var
+  Problem: string;
+begin
+  PspCheckMail(FEngine, 'SendMail', Recipient, Subject, Body);
+  if FMailsSent >= PspMailMaxPerPage then
+    raise Exception.Create('SendMail: al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per giro di un lavoro');
+  FMailsSent := FMailsSent + 1;
+  Problem := '';
+  Result := FEngine.Mailer.SendWith(Recipient, Subject, Body, nil, Problem);
+  if Problem <> '' then
+    GetLogger(PspLogMail).Warn(Problem);
+end;
+
+function TPspJobContext.GetSession(const Name: string): TPspValue;
+begin
+  raise Outside('GetSession');
+end;
+
+procedure TPspJobContext.SetSession(const Name: string; const Value: TPspValue);
+begin
+  raise Outside('SetSession');
+end;
+
+function TPspJobContext.QueryString(const Name: string): string;
+begin
+  raise Outside('QueryString');
+end;
+
+function TPspJobContext.Form(const Name: string): string;
+begin
+  raise Outside('Form');
+end;
+
+function TPspJobContext.Cookie(const Name: string): string;
+begin
+  raise Outside('Cookie');
+end;
+
+function TPspJobContext.ServerVariable(const Name: string): string;
+begin
+  raise Outside('ServerVariable');
+end;
+
+function TPspJobContext.Bean(const Name: string): TPspBean;
+begin
+  raise Outside('Bean');
+end;
+
+procedure TPspJobContext.SetView(const Page: string);
+begin
+  raise Outside('SetView');
+end;
+
+procedure TPspJobContext.Redirect(const Url: string; Permanent: Boolean);
+begin
+  raise Outside('Redirect');
+end;
+
+procedure TPspJobContext.SetStatus(Code: Int; const Text: string);
+begin
+  raise Outside('SetStatus');
+end;
+
+procedure TPspJobContext.SetContentType(const Value: string);
+begin
+  raise Outside('SetContentType');
+end;
+
+procedure TPspJobContext.Emit(const Text: string);
+begin
+  raise Outside('Emit');
+end;
+
+function TPspJobContext.CsrfToken: string;
+begin
+  raise Outside('CsrfToken');
+end;
+
+function TPspJobContext.CheckCsrf(const Value: string): Boolean;
+begin
+  raise Outside('CheckCsrf');
+end;
+
+function TPspJobContext.OnceToken: string;
+begin
+  raise Outside('OnceToken');
+end;
+
+function TPspJobContext.CheckOnce(const Value: string): Boolean;
+begin
+  raise Outside('CheckOnce');
+end;
+
+function TPspJobContext.RequestBody: string;
+begin
+  raise Outside('RequestBody');
+end;
+
+function TPspJobContext.FlashGet(const Name: string): string;
+begin
+  raise Outside('FlashGet');
+end;
+
+procedure TPspJobContext.FlashSet(const Name, Value: string);
+begin
+  raise Outside('FlashSet');
+end;
+
+function TPspJobContext.HasView: Boolean;
+begin
+  raise Outside('HasView');
+end;
+
+procedure TPspJobContext.MailPrepare(const Who, What, First, Second, Third: string);
+begin
+  raise Outside('MailPrepare');
+end;
+
+function TPspJobContext.FileCount: Int;
+begin
+  raise Outside('FileCount');
+end;
+
+function TPspJobContext.FileField(Index: Int): string;
+begin
+  raise Outside('FileField');
+end;
+
+function TPspJobContext.FileName(Index: Int): string;
+begin
+  raise Outside('FileName');
+end;
+
+function TPspJobContext.FileType(Index: Int): string;
+begin
+  raise Outside('FileType');
+end;
+
+function TPspJobContext.FileSize(Index: Int): Int;
+begin
+  raise Outside('FileSize');
+end;
+
+function TPspJobContext.SaveFile(Index: Int; const Name: string): Boolean;
+begin
+  raise Outside('SaveFile');
+end;
+
+function TPspJobContext.FileKind(Index: Int): string;
+begin
+  raise Outside('FileKind');
+end;
+
+function TPspJobContext.FileImageWidth(Index: Int): Int;
+begin
+  raise Outside('FileImageWidth');
+end;
+
+function TPspJobContext.FileImageHeight(Index: Int): Int;
+begin
+  raise Outside('FileImageHeight');
+end;
+
+function TPspJobContext.SaveImage(Index: Int; const Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean;
+begin
+  raise Outside('SaveImage');
+end;
+
+function TPspJobContext.UploadKind(const Name: string): string;
+begin
+  raise Outside('UploadKind');
+end;
+
+function TPspJobContext.UploadImageWidth(const Name: string): Int;
+begin
+  raise Outside('UploadImageWidth');
+end;
+
+function TPspJobContext.UploadImageHeight(const Name: string): Int;
+begin
+  raise Outside('UploadImageHeight');
+end;
+
+function TPspJobContext.ResizeUpload(const Source, Name: string; MaxWidth, MaxHeight: Int; Crop: Boolean): Boolean;
+begin
+  raise Outside('ResizeUpload');
+end;
+
+function TPspJobContext.UploadExists(const Name: string): Boolean;
+begin
+  raise Outside('UploadExists');
+end;
+
+function TPspJobContext.DeleteUpload(const Name: string): Boolean;
+begin
+  raise Outside('DeleteUpload');
+end;
+
+procedure TPspJobContext.SendFile(const Name: string);
+begin
+  raise Outside('SendFile');
+end;
+
+procedure TPspJobContext.RenewSession;
+begin
+  raise Outside('RenewSession');
+end;
+
+function TPspJobContext.RateLimit(const Key: string; Max, Seconds: Int): Boolean;
+begin
+  raise Outside('RateLimit');
+end;
+
+function TPspJobContext.RateRetryAfter(const Key: string): Int;
+begin
+  raise Outside('RateRetryAfter');
+end;
+
+function TPspJobContext.RateOver(const Key: string; Max: Int): Boolean;
+begin
+  raise Outside('RateOver');
+end;
+
+procedure TPspJobContext.RateClear(const Key: string);
+begin
+  raise Outside('RateClear');
+end;
+
+procedure TPspJobContext.SetHeader(const Name, Value: string);
+begin
+  raise Outside('SetHeader');
+end;
+
+function TPspJobContext.IsEnded: Boolean;
+begin
+  raise Outside('IsEnded');
+end;
+
+procedure TPspJobContext.EndNow;
+begin
+  raise Outside('EndNow');
+end;
+
+procedure TPspJobContext.PassGate;
+begin
+  raise Outside('PassGate');
+end;
+
+procedure TPspJobContext.SetHandlerName(const Name: string);
+begin
+  raise Outside('SetHandlerName');
+end;
+
+function TPspJobContext.QueryStringAnyCase(const Name: string): string;
+begin
+  raise Outside('QueryStringAnyCase');
+end;
+
+function TPspJobContext.FormAnyCase(const Name: string): string;
+begin
+  raise Outside('FormAnyCase');
+end;
+
+{ ---------- chi li fa girare ---------- }
+
+constructor TPspJobRunner.Create(Engine: TPspEngine; Registry: TPspBeanRegistry);
+var
+  Index: Int;
+  State: TPspJobState;
+begin
+  inherited Create();
+  FEngine := Engine;
+  FRegistry := Registry;
+  FLock := TPspLock.Create();
+  FStates := TList<TPspJobState>.Create();
+  FBusy := 0;
+  for Index := 0 to Registry.JobCount() - 1 do
+  begin
+    State := TPspJobState.Create();
+    State.Entry := Registry.JobAt(Index);
+    State.Index := Index;
+    State.NextDueMs := 0;
+    State.Running := False;
+    State.Runs := 0;
+    State.Failures := 0;
+    State.LastStartMs := 0;
+    State.LastMillis := 0;
+    State.LastProblem := '';
+    FStates.Add(State);
+  end;
+end;
+
+procedure TPspJobRunner.Start(NowMs: Int64; OffsetSeconds: Int);
+var
+  Index: Int;
+begin
+  FLock.Lock();
+  try
+    for Index := 0 to FStates.Count - 1 do
+      FStates[Index].NextDueMs := PspJobFirstDue(FStates[Index].Entry, NowMs, OffsetSeconds);
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspJobRunner.Count: Int;
+begin
+  Result := FStates.Count;
+end;
+
+function TPspJobRunner.Busy: Int;
+begin
+  FLock.Lock();
+  try
+    Result := FBusy;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspJobRunner.RunDue(NowMs: Int64; OffsetSeconds: Int): Boolean;
+var
+  Index: Int;
+  Chosen: TPspJobState;
+begin
+  Chosen := nil;
+  FLock.Lock();
+  try
+    { fra quelli a cui tocca, quello che aspetta da più tempo }
+    for Index := 0 to FStates.Count - 1 do
+      if not FStates[Index].Running and (FStates[Index].NextDueMs > 0) and (FStates[Index].NextDueMs <= NowMs)
+        and ((Chosen = nil) or (FStates[Index].NextDueMs < Chosen.NextDueMs)) then
+        Chosen := FStates[Index];
+    if Chosen <> nil then
+    begin
+      Chosen.Running := True;
+      Chosen.LastStartMs := NowMs;
+      { il prossimo giro si conta dall'inizio di questo: se dura più del suo intervallo, riparte
+        appena finito, una volta sola }
+      Chosen.NextDueMs := PspJobNextDue(Chosen.Entry, NowMs, OffsetSeconds);
+      FBusy := FBusy + 1;
+    end;
+  finally
+    FLock.Unlock();
+  end;
+  Result := Chosen <> nil;
+  if Result then
+    RunState(Chosen);
+end;
+
+{ Un giro: fuori dal blocco, perché un lavoro può sospendere la fibra (rete, posta). }
+procedure TPspJobRunner.RunState(State: TPspJobState);
+var
+  Context: TPspJobContext;
+  Problem: string;
+  Began, Millis: Int64;
+  Log: TLogger;
+begin
+  Log := GetLogger(PspLogJobs);
+  Problem := '';
+  Began := PspJobClockMs();
+  Context := TPspJobContext.Create(FEngine);
+  try
+    FRegistry.NewJob(State.Index, Context).Run();
+  except
+    on E: Exception do
+    begin
+      Problem := E.Message;
+      if Problem = '' then
+        Problem := 'errore senza testo';
+    end;
+  end;
+  try
+    Context.Finish();
+  except
+    on E: Exception do
+      if Problem = '' then
+        Problem := E.Message;
+  end;
+  Millis := PspJobClockMs() - Began;
+  FLock.Lock();
+  try
+    State.Running := False;
+    State.Runs := State.Runs + 1;
+    State.LastMillis := Millis;
+    State.LastProblem := Problem;
+    if Problem <> '' then
+      State.Failures := State.Failures + 1;
+    FBusy := FBusy - 1;
+  finally
+    FLock.Unlock();
+  end;
+  if Problem <> '' then
+    Log.Error('lavoro ' + State.Entry.Id + ': fallito dopo ' + IntToStr(Millis) + ' ms: ' + Problem)
+  else
+    Log.Debug('lavoro ' + State.Entry.Id + ': fatto in ' + IntToStr(Millis) + ' ms');
+end;
+
+function TPspJobRunner.Find(const Id: string): TPspJobState;
+var
+  Index: Int;
+begin
+  Result := nil;
+  for Index := 0 to FStates.Count - 1 do
+    if FStates[Index].Entry.Id = Id then
+      Exit(FStates[Index]);
+end;
+
+function TPspJobRunner.Runs(const Id: string): Int64;
+var
+  State: TPspJobState;
+begin
+  Result := -1;
+  State := Find(Id);
+  if State = nil then
+    Exit;
+  FLock.Lock();
+  try
+    Result := State.Runs;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspJobRunner.Failures(const Id: string): Int64;
+var
+  State: TPspJobState;
+begin
+  Result := -1;
+  State := Find(Id);
+  if State = nil then
+    Exit;
+  FLock.Lock();
+  try
+    Result := State.Failures;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspJobRunner.LastProblem(const Id: string): string;
+var
+  State: TPspJobState;
+begin
+  Result := '';
+  State := Find(Id);
+  if State = nil then
+    Exit;
+  FLock.Lock();
+  try
+    Result := State.LastProblem;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspJobRunner.NextDue(const Id: string): Int64;
+var
+  State: TPspJobState;
+begin
+  Result := -1;
+  State := Find(Id);
+  if State = nil then
+    Exit;
+  FLock.Lock();
+  try
+    Result := State.NextDueMs;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+end.

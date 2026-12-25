@@ -57,6 +57,15 @@
        quindi è uno solo per tutto il programma (singleton) e non riceve DAO. -->
   <bean id="uploads" class="TUploadFolderCheck" scope="singleton" autowire="no"/>
 
+  <!-- ===== I lavori in sottofondo =====
+       Classi che derivano da TPspJob: il server ne crea una a ogni giro, fuori dalle richieste, e
+       le dà i DAO come a un controller (qui per tipo). every="10m" per un intervallo, at="03:40"
+       per un'ora del giorno, quella della macchina. Qui: ogni notte, delle righe dei registri
+       finite nella base (/admin/errori) restano le ultime ventimila. -->
+  <job id="logCleanup" class="TLogCleanupJob" at="03:40">
+    <property name="Keep" value="20000"/>
+  </job>
+
   <!-- ===== Chi li riceve ===== -->
   <!-- I controller li ricevono da soli, per tipo (default-autowire). Qui lo stesso scritto a mano,
        per la guardia dell'area riservata: proprietà per proprietà, con l'id dell'oggetto. -->

@@ -241,6 +241,18 @@ type
     property Problem: string read FProblem write FProblem;
   end;
 
+  { un lavoro in sottofondo: a ogni giro scrive una riga col DAO che riceve; Mode gli fa fare altro }
+  TJobProbe = class(TPspJob)
+  private
+    FDao: TDaoProva;
+    FMode: string;
+  public
+    procedure Run; override;
+  published
+    property Dao: TDaoProva read FDao write FDao;
+    property Mode: string read FMode write FMode;
+  end;
+
   { /iniettato: scrive ciò che ha ricevuto }
   TCtlIniettato = class(TPspController)
   private
@@ -1163,6 +1175,22 @@ end;
 function TContatoreDoppio.Prossimo: Int;
 begin
   Result := 2 * inherited Prossimo();
+end;
+
+procedure TJobProbe.Run;
+begin
+  FDao.Prepara();
+  if FMode = 'session' then
+    SessionText('visto')
+  else if FMode = 'broken' then
+  begin
+    { una riga scritta in una transazione che resta aperta: a fine giro non deve restare }
+    Db().BeginTransaction(BASE);
+    FDao.Inserisci('lasciato a metà', 1);
+    raise Exception.Create('giro rotto');
+  end
+  else
+    FDao.Inserisci('giro ' + IntToStr(FDao.Conta() + 1), 1);
 end;
 
 function THealthProbe.Check: string;

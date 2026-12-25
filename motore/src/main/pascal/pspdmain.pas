@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, pspmetrics, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, pspjobs, pspmetrics, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
@@ -31,6 +31,8 @@ var
   GStatusServer: TPspHttpListener;
   GStatusConnections: TPspHttpConnections;
   GStatusHandler: TPspStatusHandler;
+  { i lavori in sottofondo dichiarati dal sito; nil se non ce ne sono o sono spenti }
+  GJobs: TPspJobRunner;
   GArgs: TList<String>;
 
 const
@@ -59,10 +61,10 @@ begin
 end;
 
 const
-  KnownOptions: array[0..28] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..29] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'mail-password-file', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
     'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
-    'session-store', 'log-config', 'log-level', 'status-port', 'stop-delay');
+    'session-store', 'log-config', 'log-level', 'status-port', 'stop-delay', 'job-workers');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -123,7 +125,23 @@ type
   TLastThings = class(TPspStopHook)
   public
     procedure BeforeExit; override;
+    function StillBusy: Boolean; override;
   end;
+
+function TLastThings.StillBusy: Boolean;
+begin
+  Result := (GJobs <> nil) and (GJobs.Busy() > 0);
+end;
+
+{ Una delle fibre che fanno girare i lavori in sottofondo (--job-workers): prende un lavoro a cui
+  tocca, lo fa, e se non ce ne sono aspetta un quarto di secondo. Dal segnale d'arresto non ne
+  comincia altri. }
+procedure JobFiber(Arg: Pointer);
+begin
+  while not PspStopRequested() do
+    if not GJobs.RunDue(PspJobClockMs(), PspJobOffsetSeconds()) then
+      FiberSleep(250);
+end;
 
 procedure TLastThings.BeforeExit;
 begin
@@ -342,7 +360,7 @@ procedure PspRunHttpServer(const ProgramName: string);
 var
   Unsettled: Int;
   Root, Uploads, Views, ContextFile: string;
-  Port, StatusPort, StopDelay, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
+  Port, StatusPort, StopDelay, JobWorkers, WorkerIndex, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
   SessionFile, SessionStore: string;
   SessionBackend: TPspDbSessionBackend;
   RedisBackend: TPspRedisSessionBackend;
@@ -362,7 +380,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--job-workers=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -529,6 +547,12 @@ begin
     LeaveWith(2);
   end;
   PspStopDelaySeconds := StopDelay;
+  JobWorkers := StrToIntDef(Option('job-workers', '1'), -1);
+  if (JobWorkers < 0) or (JobWorkers > PspMaxJobWorkers) then
+  begin
+    WriteLn(ProgramName + ': --job-workers fra 0 (i lavori in sottofondo non girano) e ' + IntToStr(PspMaxJobWorkers));
+    LeaveWith(2);
+  end;
   GHandler.Engine.Sessions.MaxSessions := MaxSessions;
   { le sessioni di prima del riavvio: un file rovinato non deve impedire l'avvio }
   SessionFile := Option('sessions', '');
@@ -650,6 +674,21 @@ begin
   SpawnFiber(@LogFiber, nil);
   if GSessionSaver <> nil then
     SpawnFiber(@SessionSaverFiber, nil);
+  GJobs := nil;
+  if PspBeans().JobCount() > 0 then
+  begin
+    if JobWorkers = 0 then
+      GetLogger(PspLogServer).Info('lavori in sottofondo: dichiarati ' + IntToStr(PspBeans().JobCount()) + ', spenti (--job-workers=0)')
+    else
+    begin
+      GJobs := TPspJobRunner.Create(GHandler.Engine, PspBeans());
+      GJobs.Start(PspJobClockMs(), PspJobOffsetSeconds());
+      for WorkerIndex := 1 to JobWorkers do
+        SpawnFiber(@JobFiber, nil);
+      GetLogger(PspLogServer).Info('lavori in sottofondo: dichiarati ' + IntToStr(PspBeans().JobCount()) + ', al più '
+        + IntToStr(JobWorkers) + ' insieme');
+    end;
+  end;
   PspStopHook := TLastThings.Create();
   RunSchedulerMC(Threads);
   { qui si arriva solo se lo scheduler finisce da sé }

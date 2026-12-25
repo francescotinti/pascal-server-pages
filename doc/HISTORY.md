@@ -2,6 +2,40 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Lavori in sottofondo, tappa L1: i lavori a orario
+
+Piano approvato dall'utente il 2026-12-25 (L1 lavori a orario, L2 coda nella base, L3 posta in coda e più
+programmi, L4 bottega), con le quattro scelte proposte: coda nella base, orari semplici (`every`, `at`),
+giri persi non recuperati, consegna «almeno una volta».
+
+- **`<job id class every|at>`** nel file del sito e **`TPspJob`** (`pspbean`): una classe del sito col
+  metodo `Run`, che il server fa girare da sé (`pspjobs.pas`, unità nuova). A ogni giro un oggetto nuovo
+  con una sessione sua sulla base e DAO e servizi iniettati: era il rischio scritto nel piano («un oggetto
+  del sito coi suoi DAO fuori da una richiesta: visto nel codice, non provato»), ed è andato al primo
+  colpo, perché il registro crea già gli oggetti di una richiesta da un contesto (`ObtainBean`): al lavoro
+  si dà un contesto suo (`TPspJobContext`), dove ciò che è di una richiesta è un errore che lo dice.
+- **`--job-workers=N`** (1; 0 li spegne; al più 16): le fibre che li fanno girare. Lo stesso lavoro mai
+  due volte insieme; un lavoro in ritardo riparte una volta, non recupera.
+- **Arresto**: dal segnale non ne partono altri; quello in corso si aspetta con le richieste, negli stessi
+  10 secondi (`TPspStopHook.StillBusy`, nuovo). Nel piano avevo scritto che `TimeoutStopSec` andava
+  rivisto: così non serve.
+- **Nota del side agent accolta**: un lavoro `every` contava un intervallo intero dall'avvio, e gli orari
+  sono in memoria: uno da «ogni giorno» in un programma che riparte ogni giorno non sarebbe girato mai,
+  senza che nessuno lo dicesse. Ora il primo giro è al più un minuto dopo l'avvio (`PspJobFirstDue`).
+  Il rovescio: un programma riavviato spesso fa quel lavoro più spesso del suo intervallo.
+- **Posta dai lavori**: `SendMail` c'è (solo testo); i controlli sul messaggio sono usciti da
+  `TPageRun.SendMail` in `PspCheckMail`, comune a pagine, controller e lavori.
+- **Nella bottega** (anticipato da L4, per avere una verifica dal vivo): `TLogCleanupJob`
+  (`services/logcleanupjob.pas`), alle 03:40 tiene le ultime ventimila righe di `app_logs`. Era un
+  «da decidere» dei registri (la tabella cresceva senza tetto).
+- **Provato**: un test nuovo nel motore (282: gli orari con l'ora data dal test, anche con l'ora della
+  macchina avanti e indietro rispetto a UTC; un giro col DAO; uno che cade con una transazione aperta,
+  la cui riga non resta; dodici rifiuti del file del sito); due verifiche nuove nella bottega (260): il
+  suo lavoro, con un file del sito che lo fa girare ogni secondo e tenere due righe, e lo stesso
+  programma con `--job-workers=0`, dove le righe restano.
+- Non provato dal vivo: un lavoro in corso all'arresto; più lavori insieme; un lavoro `at` aspettato
+  fino alla sua ora; il cambio dell'ora legale.
+
 ## 2026-12-25 — Stato di salute e misure, tappa M4: la bottega
 
 - **`/admin/stato`** nella bottega (`adminstatocontroller.pas`, solo amministratori, `no-store`): i

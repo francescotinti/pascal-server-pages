@@ -1737,6 +1737,70 @@ begin
   end;
 end;
 
+function TJobProbe_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TJobProbe.Create();
+end;
+
+procedure TJobProbe_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TJobProbe(Target).Dao := TDaoProva(Value);
+  end;
+end;
+
+type
+  TJobProbe_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TJobProbe_Wiring.TypeName: string;
+begin
+  Result := 'TJobProbe';
+end;
+
+function TJobProbe_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TJobProbe_Wiring.Lineage: string;
+begin
+  Result := ' tjobprobe tpspjob ';
+end;
+
+function TJobProbe_Wiring.Properties: string;
+begin
+  Result := 'Dao=object:TDaoProva' + #10 + 'Mode=text' + #10 + '';
+end;
+
+function TJobProbe_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TJobProbe_Create;
+end;
+
+function TJobProbe_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TJobProbe_Assign;
+end;
+
+function TJobProbe_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := True;
+  case Name of
+    'mode': TJobProbe(Target).Mode := Text;
+  else
+    Result := False;
+  end;
+end;
+
 function TCtlIniettato_Create(Session: TPspDbSession): TObject;
 begin
   Result := TCtlIniettato.Create();
@@ -2141,6 +2205,7 @@ initialization
   PspBeans().ProvideWiring(TContatoreLegato_Wiring.Create());
   PspBeans().ProvideWiring(TArchivioProva_Wiring.Create());
   PspBeans().ProvideWiring(THealthProbe_Wiring.Create());
+  PspBeans().ProvideWiring(TJobProbe_Wiring.Create());
   PspBeans().ProvideWiring(TCtlIniettato_Wiring.Create());
   PspBeans().ProvideWiring(TGuardiaIniettata_Wiring.Create());
   PspBeans().ProvideWiring(TCtlApi_Wiring.Create());

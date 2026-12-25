@@ -64,6 +64,8 @@ type
     { L'identificativo della richiesta in corso (X-Request-Id); '' se non c'è. Ha un corpo, non
       è «abstract»: chi deriva questa classe altrove non è tenuto a ridefinirla. }
     function RequestId: string; virtual;
+    { Vero se il programma si sta fermando; lo sa dire solo chi fa girare i lavori (pspjobs). }
+    function Stopping: Boolean; virtual;
     function FileCount: Int; virtual; abstract;
     function FileField(Index: Int): string; virtual; abstract;
     function FileName(Index: Int): string; virtual; abstract;
@@ -392,6 +394,20 @@ type
     function Check: string; virtual;
   end;
 
+  { Un lavoro in sottofondo scritto dal sito: una classe derivata, dichiarata nel file del sito con
+    <job id="…" class="…" every="10m"/> oppure at="03:30". Il server ne crea uno a ogni giro
+    (pspjobs), fuori dalle richieste: non c'è sessione né modulo, ma Db e gli oggetti iniettati
+    (DAO, servizi) ci sono, nuovi a ogni giro. Un'eccezione che esce da Run è un giro fallito: va
+    nei registri, e il lavoro riparte al giro dopo. È lo @Scheduled di Spring. }
+  TPspJob = class(TPspService)
+  protected
+    { Vero se il programma si sta fermando: un lavoro lungo lo guarda fra un passo e l'altro e
+      smette (all'arresto ha pochi secondi per finire). }
+    function Stopping: Boolean;
+  public
+    procedure Run; virtual;
+  end;
+
   TPspWiringKind = (wkController, wkInterceptor, wkErrorHandler, wkDao, wkService);
 
   { Le due funzioni che il generatore scrive per ogni classe e che il registro chiama a ogni
@@ -446,6 +462,15 @@ type
     State: Int;
     { Una proprietà: Reference è l'id di un altro oggetto, altrimenti Text è il valore. }
     procedure SetProperty(const Name, Text: string; IsReference: Boolean);
+  end;
+
+  { Un lavoro dichiarato (<job>): ogni quanti secondi (EverySeconds, 0 se è a orario) oppure a
+    che minuto del giorno, da 0 a 1439, nell'ora della macchina (AtMinute, -1 se è a intervalli). }
+  TPspJobEntry = class
+  public
+    Id: string;
+    Definition: TPspBeanDefinition;
+    EverySeconds, AtMinute: Int;
   end;
 
   TPspControllerEntry = class
@@ -596,6 +621,9 @@ type
     FSingletons: TList<TObject>;
     { i controlli dello stato di salute dichiarati (classi che derivano da TPspHealthCheck) }
     FHealthChecks: TList<TPspBeanDefinition>;
+    FJobs: TList<TPspJobEntry>;
+    { vero mentre AddJob dichiara il suo oggetto: altrove una classe di lavoro è rifiutata }
+    FDefiningJob: Boolean;
     function FindDefinition(const Id: string): TPspBeanDefinition;
     procedure PlanDefinition(Definition: TPspBeanDefinition);
     procedure VisitDefinition(Definition: TPspBeanDefinition; const Path: string);
@@ -724,6 +752,14 @@ type
     function HealthCheckCount: Int;
     function HealthCheckId(Index: Int): string;
     function HealthCheck(Index: Int): TPspHealthCheck;
+    { Un lavoro in sottofondo (<job> nel file del sito): la classe deriva da TPspJob; gira ogni
+      EverySeconds secondi, oppure (EverySeconds 0) ogni giorno al minuto AtMinute. Dà l'oggetto
+      dichiarato, a cui si aggiungono le proprietà come a un <bean>. }
+    function AddJob(const Id, TypeName: string; EverySeconds, AtMinute: Int; Autowire: Boolean): TPspBeanDefinition;
+    function JobCount: Int;
+    function JobAt(Index: Int): TPspJobEntry;
+    { Un oggetto nuovo per un giro del lavoro, con le sue proprietà riempite per Context. }
+    function NewJob(Index: Int; Context: TPspBeanContext): TPspJob;
     { Riempie le proprietà di un controller, un intercettore o una classe degli errori appena
       creati per la richiesta di Context. Lo chiama il dispatcher. }
     procedure Inject(Target: TObject; Context: TPspBeanContext);
@@ -832,6 +868,11 @@ end;
 function TPspBeanContext.RequestId: string;
 begin
   Result := '';
+end;
+
+function TPspBeanContext.Stopping: Boolean;
+begin
+  Result := False;
 end;
 
 procedure TPspBean.LogAt(Level: TLogLevel; const Text: string);
@@ -1675,6 +1716,8 @@ begin
   FPlanDefinitions := TList<TPspBeanDefinition>.Create();
   FSingletons := TList<TObject>.Create();
   FHealthChecks := TList<TPspBeanDefinition>.Create();
+  FJobs := TList<TPspJobEntry>.Create();
+  FDefiningJob := False;
   FHasPlans := False;
   FDefaultAutowire := False;
   FResolved := False;
@@ -2280,6 +2323,15 @@ begin
   Result := '';
 end;
 
+procedure TPspJob.Run;
+begin
+end;
+
+function TPspJob.Stopping: Boolean;
+begin
+  Result := (Context <> nil) and Context.Stopping();
+end;
+
 function TPspWiring.ControllerClass: TPspControllerClass;
 begin
   Result := TPspController;
@@ -2440,6 +2492,9 @@ begin
     if (Scope <> 'singleton') and (Pos(' tpsphealthcheck ', Wiring.Lineage()) >= 0) then
       raise Exception.Create(Wiring.TypeName() + ' è un controllo dello stato di salute: vive fuori dalle richieste, '
         + 'va dichiarato con scope="singleton"');
+    if (Pos(' tpspjob ', Wiring.Lineage()) >= 0) and not FDefiningJob then
+      raise Exception.Create(Wiring.TypeName() + ' è un lavoro in sottofondo: si dichiara con <job id="…" class="…" '
+        + 'every="…"/>, non con <bean>');
     if (Scope = 'singleton') and (Wiring.Kind() = wkDao) then
       raise Exception.Create(Wiring.TypeName() + ' è un DAO: lavora sulla base di dati di una richiesta, non può '
         + 'essere singleton');
@@ -2798,6 +2853,50 @@ end;
 function TPspBeanRegistry.HealthCheck(Index: Int): TPspHealthCheck;
 begin
   Result := TPspHealthCheck(FSingletons[FHealthChecks[Index].Number]);
+end;
+
+function TPspBeanRegistry.AddJob(const Id, TypeName: string; EverySeconds, AtMinute: Int; Autowire: Boolean): TPspBeanDefinition;
+var
+  Wiring: TPspWiring;
+  Entry: TPspJobEntry;
+begin
+  CheckOpen('PspBeans.AddJob');
+  Wiring := FindWiring(TypeName);
+  if Wiring = nil then
+    raise Exception.Create('la classe ' + TypeName + WiringHint);
+  if Pos(' tpspjob ', Wiring.Lineage()) < 0 then
+    raise Exception.Create(Wiring.TypeName() + ' non è un lavoro in sottofondo: la classe deve derivare da TPspJob');
+  if (EverySeconds > 0) = (AtMinute >= 0) then
+    raise Exception.Create('un lavoro gira a intervalli (every) oppure a un''ora del giorno (at): uno dei due');
+  if (EverySeconds < 0) or (AtMinute > 1439) then
+    raise Exception.Create('un lavoro gira ogni tanti secondi, o a un minuto del giorno fra 0 e 1439');
+  FDefiningJob := True;
+  try
+    Result := DefineBean(Id, TypeName, '', Autowire);
+  finally
+    FDefiningJob := False;
+  end;
+  Entry := TPspJobEntry.Create();
+  Entry.Id := Id;
+  Entry.Definition := Result;
+  Entry.EverySeconds := EverySeconds;
+  Entry.AtMinute := AtMinute;
+  FJobs.Add(Entry);
+end;
+
+function TPspBeanRegistry.JobCount: Int;
+begin
+  Result := FJobs.Count;
+end;
+
+function TPspBeanRegistry.JobAt(Index: Int): TPspJobEntry;
+begin
+  Result := FJobs[Index];
+end;
+
+function TPspBeanRegistry.NewJob(Index: Int; Context: TPspBeanContext): TPspJob;
+begin
+  Result := TPspJob(ObtainBean(FJobs[Index].Definition.Number, Context));
 end;
 
 { L'oggetto dichiarato col numero Number, per la richiesta di Context: lo singleton di sempre,

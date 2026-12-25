@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, uploadfoldercheck;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, logcleanupjob, uploadfoldercheck;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -5439,6 +5439,70 @@ begin
   Result := TAdminProfiloController;
 end;
 
+function TLogCleanupJob_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TLogCleanupJob.Create();
+end;
+
+procedure TLogCleanupJob_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TLogCleanupJob(Target).AppLogs := TAppLogDao(Value);
+  end;
+end;
+
+type
+  TLogCleanupJob_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TLogCleanupJob_Wiring.TypeName: string;
+begin
+  Result := 'TLogCleanupJob';
+end;
+
+function TLogCleanupJob_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TLogCleanupJob_Wiring.Lineage: string;
+begin
+  Result := ' tlogcleanupjob tpspjob ';
+end;
+
+function TLogCleanupJob_Wiring.Properties: string;
+begin
+  Result := 'AppLogs=object:TAppLogDao' + #10 + 'Keep=integer' + #10 + '';
+end;
+
+function TLogCleanupJob_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TLogCleanupJob_Create;
+end;
+
+function TLogCleanupJob_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TLogCleanupJob_Assign;
+end;
+
+function TLogCleanupJob_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := True;
+  case Name of
+    'keep': TLogCleanupJob(Target).Keep := Int(PspWiringInteger(Text));
+  else
+    Result := False;
+  end;
+end;
+
 function TUploadFolderCheck_Create(Session: TPspDbSession): TObject;
 begin
   Result := TUploadFolderCheck.Create();
@@ -5564,6 +5628,7 @@ initialization
   PspBeans().ProvideWiring(TAdminStatoController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminUtentiController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminProfiloController_Wiring.Create());
+  PspBeans().ProvideWiring(TLogCleanupJob_Wiring.Create());
   PspBeans().ProvideWiring(TUploadFolderCheck_Wiring.Create());
 
 end.
