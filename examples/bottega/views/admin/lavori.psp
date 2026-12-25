@@ -1,0 +1,23 @@
+<%! var Indice: Integer; %>
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Lavori</h1>
+<p class="nota">Ciò che il programma fa fuori dalle richieste: i lavori a orario dichiarati nel file del sito, e la coda (le conferme degli ordini per posta passano di lì). I giri sono quelli di questo programma dall’avvio; la coda è nella base di dati, quindi è la stessa per tutti i programmi che la usano.</p>
+<% if Modulo.Value('spenti') = '1' then begin %>
+<p class="avviso">In questo programma i lavori non girano (<code>--job-workers=0</code>): li fa un altro programma sulla stessa base, oppure nessuno.</p>
+<% end; %>
+<table class="tabella">
+  <thead><tr><th>Lavoro</th><th>Quando</th><th>Ultimo giro</th><th>Durata</th><th>Giri</th><th>Falliti</th><th>Prossimo giro</th><th>Ultimo errore</th></tr></thead>
+  <tbody>
+<% for Indice := 0 to Ruoli.Conta - 1 do begin %>
+    <tr><td><%= Html(Ruoli.Codice(Indice)) %></td><td><%= Html(Ruoli.Nome(Indice)) %></td><td><%= Html(Modulo.Value('ultimo-' + IntToStr(Indice))) %></td><td><%= Html(Modulo.Value('durata-' + IntToStr(Indice))) %></td><td class="numero"><%= Html(Modulo.Value('giri-' + IntToStr(Indice))) %></td><td class="numero"><%= Html(Modulo.Value('falliti-' + IntToStr(Indice))) %></td><td><%= Html(Modulo.Value('prossimo-' + IntToStr(Indice))) %></td><td><%= Html(Ruoli.Nota(Indice)) %></td></tr>
+<% end; %>
+  </tbody>
+</table>
+<% if Modulo.Value('coda') = '1' then begin %>
+<h2>La coda</h2>
+<p>In attesa: <b><%= Html(Modulo.Value('pronte')) %></b> · in corso: <b><%= Html(Modulo.Value('in-corso')) %></b> · fallite: <b><%= Html(Modulo.Value('fallite')) %></b></p>
+<p class="nota">Una riga fallita ha finito i suoi tentativi e resta qui, col motivo, finché qualcuno non la rimette in coda o la toglie. Una lettera rimessa in coda può arrivare due volte, se la prima era partita senza che il programma lo sapesse.</p>
+<%= Tabella.Render %>
+<% end; %>
+<!--#include file="../parti/piede.inc"-->

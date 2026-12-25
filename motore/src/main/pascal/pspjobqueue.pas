@@ -14,7 +14,7 @@ unit pspjobqueue;
 interface
 
 uses
-  SysUtils, DateUtils, basedb.connection, pspdb, psppassword, pspmigrate, pspmail, pspbean;
+  SysUtils, DateUtils, Generics.Collections, basedb.connection, pspdb, psppassword, pspmigrate, pspmail, pspbean;
 
 const
   PspJobReady = 0;
@@ -80,6 +80,15 @@ procedure PspJobFail(Session: TPspDbSession; const Base, Id, Problem: string);
 function PspJobRelease(Session: TPspDbSession; const Base: string; Before: Int64): Int;
 { Quante righe in quello stato. }
 function PspJobCount(Session: TPspDbSession; const Base: string; State: Int): Int;
+{ Le righe in quello stato, dalle ultime messe in coda, al più Limit: per chi le mostra. }
+function PspJobList(Session: TPspDbSession; const Base: string; State, Limit: Int): TList<TPspQueuedJob>;
+{ Una riga fallita torna pronta, coi tentativi da capo; falso se non c'è o non è fra le fallite. }
+function PspJobRequeue(Session: TPspDbSession; const Base, Id: string; NowSeconds: Int64): Boolean;
+{ Toglie una riga fallita; falso se non c'è o non è fra le fallite. }
+function PspJobDiscard(Session: TPspDbSession; const Base, Id: string): Boolean;
+{ Che cosa porta una riga, in poche parole: di una lettera il destinatario e l'oggetto, del resto
+  l'inizio del testo dato al lavoro. }
+function PspJobSummary(Row: TPspQueuedJob): string;
 { Fra quanto si riprova dopo il tentativo Attempt fallito: 30 secondi, poi il doppio ogni volta,
   al più un'ora. }
 function PspJobBackoffSeconds(Attempt: Int): Int;
@@ -310,6 +319,69 @@ begin
   Session.Prepare(Base, 'select count(*) as jobs from psp_jobs where state = :state');
   Session.ParamInteger('state', State);
   Result := Int(Session.FieldInt('jobs'));
+end;
+
+function PspJobList(Session: TPspDbSession; const Base: string; State, Limit: Int): TList<TPspQueuedJob>;
+var
+  Row: TPspQueuedJob;
+begin
+  Result := TList<TPspQueuedJob>.Create();
+  Session.Prepare(Base, 'select id, job, payload, state, attempts, run_after, last_error, created_at from psp_jobs '
+    + 'where state = :state order by created_at desc, id');
+  Session.ParamInteger('state', State);
+  while (Result.Count < Limit) and not Session.EOF() do
+  begin
+    Row := TPspQueuedJob.Create();
+    Row.Id := Session.Field('id');
+    Row.Job := Session.Field('job');
+    Row.Payload := Session.Field('payload');
+    Row.State := Int(Session.FieldInt('state'));
+    Row.Attempts := Int(Session.FieldInt('attempts'));
+    Row.RunAfter := Session.FieldInt('run_after');
+    Row.LastError := Session.Field('last_error');
+    Row.CreatedAt := Session.FieldInt('created_at');
+    Result.Add(Row);
+    Session.Next();
+  end;
+  { la lettura può essersi fermata prima dell'ultima riga: non deve restare aperta }
+  Session.Main.Close();
+end;
+
+function PspJobRequeue(Session: TPspDbSession; const Base, Id: string; NowSeconds: Int64): Boolean;
+begin
+  Session.Prepare(Base, 'update psp_jobs set state = :ready, attempts = 0, run_after = :now, locked_at = 0 '
+    + 'where id = :id and state = :failed');
+  Session.ParamInteger('ready', PspJobReady);
+  Session.ParamInteger('now', NowSeconds);
+  Session.ParamText('id', Id);
+  Session.ParamInteger('failed', PspJobFailed);
+  Result := Session.Execute() = 1;
+  if Result then
+    PspJobQueueHint := True;
+end;
+
+function PspJobDiscard(Session: TPspDbSession; const Base, Id: string): Boolean;
+begin
+  Session.Prepare(Base, 'delete from psp_jobs where id = :id and state = :failed');
+  Session.ParamText('id', Id);
+  Session.ParamInteger('failed', PspJobFailed);
+  Result := Session.Execute() = 1;
+end;
+
+function PspJobSummary(Row: TPspQueuedJob): string;
+var
+  Recipient, Subject, Body: string;
+  Draft: TPspMailDraft;
+begin
+  if Row.Job = PspMailJobName then
+  begin
+    if PspMailUnpack(Row.Payload, Recipient, Subject, Body, Draft) then
+      Exit('lettera a ' + Recipient + ': ' + Subject);
+    Exit('lettera che non si legge');
+  end;
+  Result := Row.Payload;
+  if Length(Result) > 80 then
+    Result := Copy(Result, 0, 80) + '…';
 end;
 
 end.

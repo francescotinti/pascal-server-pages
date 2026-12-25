@@ -81,8 +81,28 @@ commit, la CI verde, poi la successiva.
   insieme sotto carico sulla stessa coda (provati uno dopo l'altro dal vivo, e due insieme nei test con
   l'ora data dal test); due programmi che scrivono insieme la prima riga di `psp_job_runs` (il ramo è
   scritto, non provato); orologi discordi fra le macchine.
-- L4: bottega (conferma dell'ordine dalla coda, pulizie di registro, token e valori monouso, pagina
-  `/admin/lavori`), misure in `/metrics`, un controllo in `/ready`, documenti.
+- L4 **fatta** (2026-12-25): nella bottega le pulizie notturne del registro dell'area (03:45) e dei
+  token (03:50) e la pagina `/admin/lavori`; misure dei lavori in `/metrics`, controllo `jobs` in
+  `/ready` (`doc/TECNICO.md`, «La coda», «Misure», «Stato di salute»). **Il piano dei lavori in
+  sottofondo è finito.** Da sapere:
+  - **la bottega dell'utente sulla 8091, al riavvio**, avrà la voce «Lavori» nel menu e le tre
+    pulizie della notte; il registro dell'area non si accorcia più mentre si scrive, ma alle 03:45:
+    **con `--job-workers=0`, o con un programma che di notte è spento, non si accorcia mai** (un
+    lavoro `at` perso non si recupera);
+  - una riga fallita **non** porta `/ready` a 503 (scelta mia: un lavoro andato male non deve
+    togliere il sito dal servizio): si vede in `/admin/lavori` e nella misura
+    `psp_job_queue_rows{state="failed"}`, e nessuno avvisa se non c'è un allarme su quella;
+  - le righe fallite restano finché qualcuno non le toglie dalla pagina (nessuna pulizia automatica);
+  - una lettera rimessa in coda dalla pagina può arrivare due volte;
+  - la pagina mostra i giri del programma che risponde (con più programmi ognuno i suoi); la coda è
+    la stessa per tutti;
+  - `/admin/lavori` mostra destinatario e oggetto delle lettere fallite (solo agli amministratori);
+  - **la pulizia dei valori monouso non c'è** (era nel piano): `authdb` toglie già gli scaduti a ogni
+    valore nuovo e non ha un'istruzione per farlo da fuori; se serve, è una funzione nuova della
+    libreria.
+  Non provato: la pagina in un browser; un lavoro `at` aspettato fino alla sua ora; le misure con un
+  Prometheus vero; che cosa costano i due conti ogni 5 secondi (su SQLite stanno nell'apertura della
+  base che c'è già, una al secondo).
 - Fuori dal piano: lavori scritti come pagine `.psp`, un processo separato che fa solo lavori, priorità
   fra code, lavori concatenati, espressioni cron.
 

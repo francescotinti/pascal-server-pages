@@ -13,7 +13,7 @@ interface
 
 uses
   SysUtils, Generics.Collections, DateUtils, logkit.logger, psphttp, psplock, psplog, pspscript, pspdb, pspsession,
-  pspmail, pspbean, pspjobqueue, pspengine;
+  pspmail, pspbean, pspjobqueue, pspmetrics, pspengine;
 
 const
   PspLogJobs = 'psp.jobs';
@@ -25,6 +25,8 @@ const
     subito), e ogni quanto si rimettono in coda le righe abbandonate da un programma morto. }
   PspJobPollMs = 1000;
   PspJobReleaseEveryMs = 60000;
+  { Ogni quanto si ricontano le righe della coda, per le misure. }
+  PspJobCountEveryMs = 5000;
 
 type
   { Ciò che un lavoro vede al posto della pagina: la base di dati, i valori di Application, la
@@ -123,7 +125,8 @@ type
     FLock: TPspLock;
     FStates: TList<TPspJobState>;
     FBusy: Int;
-    FNextQueuePollMs, FNextReleaseMs: Int64;
+    FNextQueuePollMs, FNextReleaseMs, FNextCountMs: Int64;
+    FQueueReady, FQueueFailed: Int64;
     FQueueProblem: string;
     function Find(const Id: string): TPspJobState;
     function RunState(State: TPspJobState; const Payload: string; Attempt: Int): string;
@@ -152,7 +155,31 @@ type
     function Failures(const Id: string): Int64;
     function LastProblem(const Id: string): string;
     function NextDue(const Id: string): Int64;
+    { Una copia di ciò che si sa di ogni lavoro dichiarato, per chi lo mostra. }
+    function Snapshot: TList<TPspJobState>;
+    { Vero se il sito ha una coda (<job-queue>). }
+    function HasQueue: Boolean;
+    { '' se l'ultima volta la coda si è lasciata leggere, altrimenti che cosa non andava. }
+    function QueueProblem: string;
+    { Le righe pronte e quelle fallite all'ultimo conto (ogni PspJobCountEveryMs); -1 se non si sa. }
+    function QueueReady: Int64;
+    function QueueFailed: Int64;
   end;
+
+{ Chi fa girare i lavori in questo programma; nil se non ce ne sono o sono spenti (--job-workers=0). }
+function PspJobs: TPspJobRunner;
+procedure PspSetJobs(Runner: TPspJobRunner);
+{ Le misure dei lavori nel formato di Prometheus; nulla se Runner è nil. }
+procedure PspWriteJobMetrics(Into: TPspMetricsText; Runner: TPspJobRunner);
+{ L'orario di un lavoro in parole: «ogni 10 min», «alle 03:40», «in coda». }
+function PspJobScheduleText(Entry: TPspJobEntry): string;
+{ La coda vista da un sito (una pagina dell'area riservata), sulla sessione dei dati della
+  richiesta: le righe in uno stato (PspJobReady, PspJobRunning, PspJobFailed), quante sono, una
+  fallita rimessa in coda o tolta. Errore se il sito non ha <job-queue>. }
+function PspQueuedJobs(Session: TPspDbSession; State, Limit: Int): TList<TPspQueuedJob>;
+function PspQueueCount(Session: TPspDbSession; State: Int): Int;
+function PspRequeueJob(Session: TPspDbSession; const Id: string): Boolean;
+function PspDiscardJob(Session: TPspDbSession; const Id: string): Boolean;
 
 { Quando tocca a un lavoro dopo FromMs: fra un intervallo, oppure alla prossima volta che l'ora
   della macchina (UTC più OffsetSeconds) è quella scritta. }
@@ -611,6 +638,9 @@ begin
   FBusy := 0;
   FNextQueuePollMs := 0;
   FNextReleaseMs := 0;
+  FNextCountMs := 0;
+  FQueueReady := -1;
+  FQueueFailed := -1;
   FQueueProblem := '';
   for Index := 0 to Registry.JobCount() - 1 do
   begin
@@ -814,8 +844,8 @@ var
   Session: TPspDbSession;
   Base, Id, Job, Payload, Problem, Trouble: string;
   Attempt, Index, Limit: Int;
-  Look, Release, Claimed, Hopeless: Boolean;
-  NowSeconds: Int64;
+  Look, Release, Recount, Claimed, Hopeless: Boolean;
+  NowSeconds, Ready, Failed: Int64;
   Log: TLogger;
 begin
   Result := False;
@@ -826,6 +856,7 @@ begin
   try
     Look := PspJobQueueHint or (NowMs >= FNextQueuePollMs);
     Release := False;
+    Recount := False;
     if Look then
     begin
       PspJobQueueHint := False;
@@ -833,6 +864,9 @@ begin
       Release := NowMs >= FNextReleaseMs;
       if Release then
         FNextReleaseMs := NowMs + PspJobReleaseEveryMs;
+      Recount := NowMs >= FNextCountMs;
+      if Recount then
+        FNextCountMs := NowMs + PspJobCountEveryMs;
     end;
   finally
     FLock.Unlock();
@@ -846,6 +880,18 @@ begin
   try
     if Release then
       PspJobRelease(Session, Base, NowSeconds - PspJobLockSeconds);
+    if Recount then
+    begin
+      Ready := PspJobCount(Session, Base, PspJobReady);
+      Failed := PspJobCount(Session, Base, PspJobFailed);
+      FLock.Lock();
+      try
+        FQueueReady := Ready;
+        FQueueFailed := Failed;
+      finally
+        FLock.Unlock();
+      end;
+    end;
     Claimed := PspJobClaim(Session, Base, NowSeconds, Id, Job, Payload, Attempt);
   except
     on E: Exception do
@@ -934,12 +980,13 @@ begin
   Log := GetLogger(PspLogJobs);
   Problem := '';
   FLock.Lock();
+  Began := PspJobClockMs();
   try
     FBusy := FBusy + 1;
+    State.LastStartMs := Began;
   finally
     FLock.Unlock();
   end;
-  Began := PspJobClockMs();
   Context := TPspJobContext.Create(FEngine, FRegistry);
   try
     Job := FRegistry.NewJob(State.Index, Context);
@@ -1053,6 +1100,154 @@ begin
   finally
     FLock.Unlock();
   end;
+end;
+
+function TPspJobRunner.Snapshot: TList<TPspJobState>;
+var
+  Index: Int;
+  Copied: TPspJobState;
+begin
+  Result := TList<TPspJobState>.Create();
+  FLock.Lock();
+  try
+    for Index := 0 to FStates.Count - 1 do
+    begin
+      Copied := TPspJobState.Create();
+      Copied.Entry := FStates[Index].Entry;
+      Copied.Index := FStates[Index].Index;
+      Copied.NextDueMs := FStates[Index].NextDueMs;
+      Copied.Running := FStates[Index].Running;
+      Copied.Runs := FStates[Index].Runs;
+      Copied.Failures := FStates[Index].Failures;
+      Copied.LastStartMs := FStates[Index].LastStartMs;
+      Copied.LastMillis := FStates[Index].LastMillis;
+      Copied.LastProblem := FStates[Index].LastProblem;
+      Result.Add(Copied);
+    end;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspJobRunner.HasQueue: Boolean;
+begin
+  Result := FRegistry.JobQueueDb() <> '';
+end;
+
+function TPspJobRunner.QueueProblem: string;
+begin
+  FLock.Lock();
+  try
+    Result := FQueueProblem;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspJobRunner.QueueReady: Int64;
+begin
+  FLock.Lock();
+  try
+    Result := FQueueReady;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+function TPspJobRunner.QueueFailed: Int64;
+begin
+  FLock.Lock();
+  try
+    Result := FQueueFailed;
+  finally
+    FLock.Unlock();
+  end;
+end;
+
+var
+  GRunner: TPspJobRunner;
+
+function PspJobs: TPspJobRunner;
+begin
+  Result := GRunner;
+end;
+
+procedure PspSetJobs(Runner: TPspJobRunner);
+begin
+  GRunner := Runner;
+end;
+
+procedure PspWriteJobMetrics(Into: TPspMetricsText; Runner: TPspJobRunner);
+var
+  States: TList<TPspJobState>;
+  Index: Int;
+begin
+  if Runner = nil then
+    Exit;
+  States := Runner.Snapshot();
+  Into.Describe('psp_jobs_running', 'gauge', 'Background jobs running right now.');
+  Into.Value('psp_jobs_running', '', Runner.Busy());
+  if States.Count > 0 then
+  begin
+    Into.Describe('psp_job_runs_total', 'counter', 'Runs of a background job finished since the start, by job.');
+    for Index := 0 to States.Count - 1 do
+      Into.Value('psp_job_runs_total', 'job="' + PspMetricLabel(States[Index].Entry.Id) + '"', States[Index].Runs);
+    Into.Describe('psp_job_failures_total', 'counter', 'Runs of a background job that ended with an error, by job.');
+    for Index := 0 to States.Count - 1 do
+      Into.Value('psp_job_failures_total', 'job="' + PspMetricLabel(States[Index].Entry.Id) + '"', States[Index].Failures);
+  end;
+  if Runner.HasQueue() and (Runner.QueueReady() >= 0) then
+  begin
+    Into.Describe('psp_job_queue_rows', 'gauge', 'Rows of the job queue, by state: waiting for their turn, or failed for good.');
+    Into.Value('psp_job_queue_rows', 'state="ready"', Runner.QueueReady());
+    Into.Value('psp_job_queue_rows', 'state="failed"', Runner.QueueFailed());
+  end;
+end;
+
+function PspJobScheduleText(Entry: TPspJobEntry): string;
+begin
+  if Entry.Queued then
+    Result := 'in coda'
+  else if Entry.EverySeconds > 0 then
+  begin
+    if Entry.EverySeconds mod 86400 = 0 then
+      Result := 'ogni ' + IntToStr(Entry.EverySeconds div 86400) + ' g'
+    else if Entry.EverySeconds mod 3600 = 0 then
+      Result := 'ogni ' + IntToStr(Entry.EverySeconds div 3600) + ' h'
+    else if Entry.EverySeconds mod 60 = 0 then
+      Result := 'ogni ' + IntToStr(Entry.EverySeconds div 60) + ' min'
+    else
+      Result := 'ogni ' + IntToStr(Entry.EverySeconds) + ' s';
+  end
+  else
+    Result := 'alle ' + Format('%.2d:%.2d', [Entry.AtMinute div 60, Entry.AtMinute mod 60]);
+end;
+
+function SiteQueue(const Who: string): string;
+begin
+  Result := PspBeans().JobQueueDb();
+  if Result = '' then
+    raise Exception.Create(Who + ': il sito non ha una coda dei lavori (<job-queue> nel file del sito)');
+end;
+
+function PspQueuedJobs(Session: TPspDbSession; State, Limit: Int): TList<TPspQueuedJob>;
+begin
+  Result := PspJobList(Session, SiteQueue('PspQueuedJobs'), State, Limit);
+end;
+
+function PspQueueCount(Session: TPspDbSession; State: Int): Int;
+begin
+  Result := PspJobCount(Session, SiteQueue('PspQueueCount'), State);
+end;
+
+function PspRequeueJob(Session: TPspDbSession; const Id: string): Boolean;
+begin
+  Result := PspJobRequeue(Session, SiteQueue('PspRequeueJob'), Id, PspJobNowSeconds());
+end;
+
+function PspDiscardJob(Session: TPspDbSession; const Id: string): Boolean;
+begin
+  Result := PspJobDiscard(Session, SiteQueue('PspDiscardJob'), Id);
 end;
 
 end.

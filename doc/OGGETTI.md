@@ -928,6 +928,14 @@ un passo e l'altro: all'arresto ha pochi secondi. Gli orari stanno in memoria (u
 spento è perso); con più programmi sulla stessa base un giro lo fa uno solo se il sito ha la coda
 (`<job-queue>`, qui sotto), altrimenti ognuno fa i suoi: i limiti sono in `TECNICO.md`.
 
+Un lavoro riceve anche gli altri oggetti del sito, non solo i DAO: nella bottega la pulizia dei token
+(`services/tokencleanupjob.pas`) riceve `TAccesso`, la classe che deriva da `TPspAuth`, e ne chiama
+`PurgeTokens`; quella del registro dell'area (`auditcleanupjob.pas`) il suo DAO. **Che cosa hanno fatto i
+lavori** lo mostra una pagina del sito: nella bottega `/admin/lavori` (`adminlavoricontroller.pas`, solo
+amministratori) elenca i lavori dichiarati con l'ultimo giro e il prossimo (`PspJobs().Snapshot()`), la
+coda, e le righe fallite, che da lì si rimettono in coda o si tolgono (`PspQueuedJobs`, `PspRequeueJob`,
+`PspDiscardJob`: `TECNICO.md`, «La coda»).
+
 **Un lavoro in coda** è lo stesso `TPspJob`, senza orario: `<job id="orderMail" class="TOrderMailJob"
 queue="true" attempts="5"/>`, con `<job-queue db="bottega"/>` che dice in quale base sta la coda (tabella
 `psp_jobs`, dal passo compilato `TPspJobTableStep`). Un controller, un servizio o un altro lavoro lo chiede

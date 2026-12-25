@@ -931,6 +931,14 @@ at shutdown it has a few seconds. The schedule lives in memory (a run that falls
 is lost); with several programs on the same database a run is made by one only if the site has the queue
 (`<job-queue>`, below), otherwise each makes its own: the limits are in `TECHNICAL.md`.
 
+A job receives the other objects of the site too, not only the DAOs: in the bottega the token cleanup
+(`services/tokencleanupjob.pas`) receives `TAccesso`, the class that descends from `TPspAuth`, and calls
+its `PurgeTokens`; the cleanup of the area's audit log (`auditcleanupjob.pas`) its DAO. **What the jobs
+have done** is shown by a page of the site: in the bottega `/admin/lavori` (`adminlavoricontroller.pas`,
+administrators only) lists the declared jobs with their last and next run (`PspJobs().Snapshot()`), the
+queue, and the failed rows, which from there are put back in the queue or removed (`PspQueuedJobs`,
+`PspRequeueJob`, `PspDiscardJob`: `TECHNICAL.md`, "The queue").
+
 **A queued job** is the same `TPspJob`, without a schedule: `<job id="orderMail" class="TOrderMailJob"
 queue="true" attempts="5"/>`, with `<job-queue db="bottega"/>` saying which database holds the queue (table
 `psp_jobs`, from the compiled step `TPspJobTableStep`). A controller, a service or another job asks for it

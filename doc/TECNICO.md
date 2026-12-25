@@ -51,12 +51,12 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (283 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (260): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (265): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
-    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (260 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (265 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (10 verifiche)
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
@@ -119,7 +119,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 
 - Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 10 verifiche) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 260 verifiche:
+  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 265 verifiche:
   negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`
   per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`). Il server ha le sue accanto a quelle
   dell'emporio (`server.livetests.pas`: dieci prove, una per argomento, che si lanciano anche da sole:
@@ -509,7 +509,11 @@ I controlli di `/ready`, in quest'ordine:
   di quella base);
 - quelli del sito, col loro `id`: classi che derivano da `TPspHealthCheck` (`OGGETTI.md`, «Il file del sito»);
   la bottega ne ha uno, sulla cartella delle foto, e mostra controlli e numeri in `/admin/stato`
-  (`PspStatus()`: c'è anche senza `--status-port`).
+  (`PspStatus()`: c'è anche senza `--status-port`);
+- `jobs`, solo in un sito con `<job-queue>` e coi lavori accesi: non passa se chi fa girare i lavori
+  non è riuscito a leggere la coda l'ultima volta che ci ha provato (la base non risponde, la tabella
+  manca). Le righe fallite **non** lo fanno fallire: un lavoro andato male non toglie il programma dal
+  servizio; si contano nelle misure, e lì va messo l'allarme.
 
 Gli esiti di basi, sessioni e sito si tengono 5 secondi (`PspHealthCacheMs`): chi interroga spesso non pesa su
 di loro, e un guasto si vede al più 5 secondi dopo. L'arresto si guarda a ogni richiesta. Quando la porta
@@ -561,6 +565,9 @@ porta è per chi amministra, non va inoltrata.
 | `psp_pages_cached`, `psp_page_compilations_total` | gauge, counter | pagine compilate in memoria, e quante compilazioni dall'avvio |
 | `psp_mail_sent_total`, `psp_mail_failed_total` | counter | lettere partite e non partite |
 | `psp_rate_limit_refusals_total` | counter | tentativi oltre un limite (`Server.RateLimit`, i limiti degli accessi) |
+| `psp_jobs_running` | gauge | lavori in sottofondo che stanno girando (solo coi lavori accesi, come le tre righe sotto) |
+| `psp_job_runs_total{job="ID"}`, `psp_job_failures_total{job="ID"}` | counter | i giri finiti di ogni lavoro dichiarato, e quelli finiti con un errore |
+| `psp_job_queue_rows{state="ready"}`, `{state="failed"}` | gauge | le righe della coda che aspettano, e quelle che hanno finito i tentativi; ricontate ogni 5 secondi da chi fa girare i lavori |
 | `psp_log_events_discarded_total` | counter | righe dei registri scartate da una coda `Async` piena |
 | `psp_uptime_seconds`, `psp_memory_resident_bytes`, `psp_stopping` | gauge | secondi dall'avvio, memoria del processo ora (solo su Linux, da `/proc/self/statm`), 1 dopo il segnale d'arresto |
 
@@ -676,8 +683,17 @@ Un lavoro può non avere orario e girare quando un oggetto del sito lo chiede: `
   subito.
 - `Enqueue` e `EnqueueLater` sono nomi presi negli oggetti del sito (`TPspBean`): una classe che aveva
   un suo metodo con quel nome lo nasconde.
-- Non c'è: priorità fra i lavori, un lavoro chiesto una volta sola per chiave, una pagina che mostri la
-  coda (per ora si legge la tabella), `SendMailLater` nelle pagine senza controller.
+- **Le righe fallite** le vede e le sistema il sito, da una sua pagina (la bottega: `/admin/lavori`),
+  con le funzioni di `pspjobs.pas` sulla sessione dei dati della richiesta: `PspQueuedJobs(Db(), stato,
+  quante)` dà le righe (`TPspQueuedJob`; `PspJobSummary` dice in poche parole che cosa porta una
+  riga: di una lettera il destinatario e l'oggetto), `PspQueueCount(Db(), stato)` quante sono,
+  `PspRequeueJob(Db(), id)` rimette in coda una fallita coi tentativi da capo, `PspDiscardJob(Db(), id)`
+  la toglie (tutte e due toccano solo una riga fallita). Dei lavori dichiarati `PspJobs().Snapshot()` dà
+  giri, falliti, ultimo giro, durata, prossimo giro e ultimo errore (`PspJobs()` è `nil` coi lavori
+  spenti; i numeri sono di questo programma dall'avvio).
+- Non c'è: priorità fra i lavori, un lavoro chiesto una volta sola per chiave, `SendMailLater` nelle
+  pagine senza controller; una pulizia automatica delle righe fallite (restano finché qualcuno non le
+  toglie).
 
 Provato nei test del motore, con l'ora data dal test, sulle quattro basi: chiesto e fatto, un fallimento e
 poi la riuscita, tre fallimenti e la riga fra le fallite, un lavoro chiesto per dopo, una riga abbandonata
@@ -685,7 +701,8 @@ che torna pronta, un lavoro che ne chiede un altro, una transazione annullata, `
 da un controller, una lettera in coda spedita, due programmi sullo stesso lavoro a orario (il giro lo fa
 uno), un programma riavviato che riprende dall'ultimo giro. Dal vivo nella bottega: la conferma
 dell'ordine passa dalla coda (anche attraverso un relay col TLS); coi lavori spenti resta una riga, e un
-secondo programma sulla stessa base la spedisce. Non provato: due programmi accesi insieme sulla stessa
+secondo programma sulla stessa base la spedisce; una riga fallita tolta dalla pagina, e una rimessa in
+coda e ripresa subito; le misure e il controllo `jobs` sulla porta dello stato. Non provato: due programmi accesi insieme sulla stessa
 coda sotto carico; due programmi che scrivono insieme la prima riga di `psp_job_runs`.
 
 ## Controlli sui valori (la libreria `validator`)

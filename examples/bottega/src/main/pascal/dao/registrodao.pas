@@ -1,14 +1,12 @@
 { Il registro dell'area riservata: chi ha fatto che cosa, e quando. Le righe si scrivono e si
-  leggono soltanto; oltre RIGHE_TENUTE le più vecchie si tolgono. Mai una parola d'ordine qui. }
+  leggono soltanto; le più vecchie le toglie ogni notte un lavoro in sottofondo (TAuditCleanupJob,
+  services/auditcleanupjob.pas). Mai una parola d'ordine qui. }
 unit registrodao;
 
 interface
 
 uses
   SysUtils, DateUtils, basedao;
-
-const
-  RIGHE_TENUTE = 20000;
 
 type
   TRegistroDao = class(TBaseDao)
@@ -23,13 +21,13 @@ type
     { Prepara una pagina, dalle più recenti; le righe si leggono poi una alla volta con Prossima. }
     procedure Elenco(const Utente, Gruppo: string; Salta, Righe: Int);
     function Prossima(var Quando, UtenteNome, Azione, Oggetto, Dettaglio, Indirizzo: string): Boolean;
+    { Toglie le righe più vecchie e tiene le ultime Righe. }
+    procedure TieniLeUltime(Righe: Int);
   end;
 
 implementation
 
 procedure TRegistroDao.Scrivi(UtenteId: Int; const UtenteNome, Azione, Oggetto, Dettaglio, Indirizzo: string);
-var
-  Ultima: Int;
 begin
   Db().Prepare(BASE, 'insert into registro (quando, utente_id, utente_nome, azione, oggetto, dettaglio, indirizzo) ' +
     'values (:q, :u, :n, :a, :o, :d, :i)');
@@ -42,14 +40,13 @@ begin
   Db().ParamText('d', Copy(Dettaglio, 0, 300));
   Db().ParamText('i', Copy(Indirizzo, 0, 45));
   Db().Execute();
-  { ogni tanto, via le righe oltre il tetto }
-  Ultima := Int(Db().LastId(BASE));
-  if (Ultima > RIGHE_TENUTE) and (Ultima mod 200 = 0) then
-  begin
-    Db().Prepare(BASE, 'delete from registro where id <= :fino');
-    Db().ParamInteger('fino', Ultima - RIGHE_TENUTE);
-    Db().Execute();
-  end;
+end;
+
+procedure TRegistroDao.TieniLeUltime(Righe: Int);
+begin
+  Db().Prepare(BASE, 'delete from registro where id <= (select max(id) from registro) - :righe');
+  Db().ParamInteger('righe', Righe);
+  Db().Execute();
 end;
 
 { I parametri del filtro, per un'istruzione che ha :utente, :ogni_utente, :gruppo, :ogni_gruppo. }

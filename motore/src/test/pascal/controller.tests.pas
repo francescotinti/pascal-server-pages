@@ -469,6 +469,14 @@ begin
 end;
 
 { La coda nella base Base (il lavoro di prova scrive le sue righe sempre nella base «prova»). L'ora la dà il test. }
+function YesNo(Value: Boolean): string;
+begin
+  if Value then
+    Result := 'si'
+  else
+    Result := 'no';
+end;
+
 procedure TControllerTests.QueueOnOneBase(const Base: string);
 const
   { 2026-01-01 00:00:00 UTC, in secondi e in millisecondi }
@@ -482,6 +490,12 @@ var
   Attempt, Rows, Turns: Int;
   Other, Restarted: TPspJobRunner;
   Draft: TPspMailDraft;
+  FailedRows, WaitingRows: TList<TPspQueuedJob>;
+  Unreadable, Another: TPspQueuedJob;
+  States: TList<TPspJobState>;
+  Into: TPspMetricsText;
+  Measures, Schedules: string;
+  RowIndex, LetterRows: Int;
 begin
   TooLong := 'aaaaaaaaaaaaaaaa';
   while Length(TooLong) <= PspJobMaxPayload do
@@ -681,6 +695,59 @@ begin
     Turns := Turns + 1;
   AssertEquals('1', IntToStr(Restarted.Runs('hourly')));
   AssertEquals(0, Runner.Busy());
+  { le misure: i giri per lavoro, e le righe della coda all'ultimo conto (tre fallite) }
+  Into := TPspMetricsText.Create();
+  PspWriteJobMetrics(Into, Runner);
+  Measures := Into.Text();
+  AssertEquals('si', YesNo(Pos('psp_jobs_running 0' + #10, Measures) >= 0));
+  AssertEquals('si', YesNo(Pos('psp_job_runs_total{job="tick"} 2' + #10, Measures) >= 0));
+  AssertEquals('si', YesNo(Pos('psp_job_runs_total{job="hourly"} 1' + #10, Measures) >= 0));
+  AssertEquals('si', YesNo(Pos('psp_job_failures_total{job="mailer"} 4' + #10, Measures) >= 0));
+  AssertEquals('si', YesNo(Pos('psp_job_queue_rows{state="failed"} 3' + #10, Measures) >= 0));
+  Into := TPspMetricsText.Create();
+  PspWriteJobMetrics(Into, nil);
+  AssertEquals('', Into.Text());
+  AssertEquals('si', YesNo(Runner.HasQueue()));
+  AssertEquals('', Runner.QueueProblem());
+  { ciò che si sa di ogni lavoro, per chi lo mostra }
+  States := Runner.Snapshot();
+  AssertEquals(Runner.Count(), States.Count);
+  Schedules := '';
+  for RowIndex := 0 to States.Count - 1 do
+    Schedules := Schedules + States[RowIndex].Entry.Id + '=' + PspJobScheduleText(States[RowIndex].Entry) + ';';
+  AssertEquals('si', YesNo(Pos('hourly=ogni 1 h;', Schedules) >= 0));
+  AssertEquals('si', YesNo(Pos('mailer=in coda;', Schedules) >= 0));
+  { la coda per chi la mostra: le fallite, una rimessa in coda, una tolta }
+  Session := TPspDbSession.Create(FEngine.Databases);
+  FailedRows := PspJobList(Session, Base, PspJobFailed, 10);
+  AssertEquals(3, FailedRows.Count);
+  AssertEquals(2, PspJobList(Session, Base, PspJobFailed, 2).Count);
+  Unreadable := nil;
+  Another := nil;
+  for RowIndex := 0 to FailedRows.Count - 1 do
+    if FailedRows[RowIndex].Job = PspMailJobName then
+      Unreadable := FailedRows[RowIndex]
+    else
+      Another := FailedRows[RowIndex];
+  AssertEquals('lettera che non si legge', PspJobSummary(Unreadable));
+  AssertEquals('si', YesNo(Unreadable.LastError <> ''));
+  AssertEquals('si', YesNo(Another.Attempts >= 1));
+  WaitingRows := PspJobList(Session, Base, PspJobReady, 10);
+  LetterRows := 0;
+  for RowIndex := 0 to WaitingRows.Count - 1 do
+    if StartsStr('lettera a anna@example.com: ', PspJobSummary(WaitingRows[RowIndex])) then
+      LetterRows := LetterRows + 1;
+  AssertEquals(2, WaitingRows.Count);
+  AssertEquals('si', YesNo(LetterRows >= 1));
+  AssertEquals('no', YesNo(PspJobRequeue(Session, Base, 'nessuna', Zero + 5000)));
+  AssertEquals('si', YesNo(PspJobRequeue(Session, Base, Unreadable.Id, Zero + 5000)));
+  AssertEquals('no', YesNo(PspJobRequeue(Session, Base, Unreadable.Id, Zero + 5000)));
+  AssertEquals('no', YesNo(PspJobDiscard(Session, Base, Unreadable.Id)));
+  AssertEquals('si', YesNo(PspJobDiscard(Session, Base, Another.Id)));
+  AssertEquals('no', YesNo(PspJobDiscard(Session, Base, Another.Id)));
+  Session.Finish();
+  AssertEquals(1, QueueCount(Base, PspJobFailed));
+  AssertEquals(WaitingRows.Count + 1, QueueCount(Base, PspJobReady));
   Session := TPspDbSession.Create(FEngine.Databases);
   Session.Prepare(Base, 'drop table psp_job_runs');
   Session.Execute();

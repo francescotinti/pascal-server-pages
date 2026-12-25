@@ -688,6 +688,7 @@ begin
     begin
       GJobs := TPspJobRunner.Create(GHandler.Engine, PspBeans());
       GJobs.Start(PspJobClockMs(), PspJobOffsetSeconds());
+      PspSetJobs(GJobs);
       for WorkerIndex := 1 to JobWorkers do
         SpawnFiber(@JobFiber, nil);
       GetLogger(PspLogServer).Info('lavori in sottofondo: dichiarati ' + IntToStr(PspBeans().JobCount()) + ', al più '

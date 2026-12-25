@@ -60,10 +60,18 @@
   <!-- ===== I lavori in sottofondo =====
        Classi che derivano da TPspJob: il server ne crea una a ogni giro, fuori dalle richieste, e
        le dà i DAO come a un controller (qui per tipo). every="10m" per un intervallo, at="03:40"
-       per un'ora del giorno, quella della macchina. Qui: ogni notte, delle righe dei registri
-       finite nella base (/admin/errori) restano le ultime ventimila. -->
+       per un'ora del giorno, quella della macchina. Qui le pulizie della notte: delle righe dei
+       registri finite nella base (/admin/errori) e del registro dell'area (/admin/registro)
+       restano le ultime ventimila; i token dell'API revocati, o scaduti da un mese, si tolgono.
+       /admin/lavori li mostra, con l'ultimo giro di ognuno. -->
   <job id="logCleanup" class="TLogCleanupJob" at="03:40">
     <property name="Keep" value="20000"/>
+  </job>
+  <job id="auditCleanup" class="TAuditCleanupJob" at="03:45">
+    <property name="Keep" value="20000"/>
+  </job>
+  <job id="tokenCleanup" class="TTokenCleanupJob" at="03:50">
+    <property name="Days" value="30"/>
   </job>
   <!-- La coda dei lavori, nella base del sito (tabelle psp_jobs e psp_job_runs, dal passo 015 di
        bottega.pas): ci va la conferma dell'ordine (SendMailLater in confermacontroller.pas), e con
@@ -154,6 +162,8 @@
   <controller path="/admin/registro" class="TAdminRegistroController"/>
   <controller path="/admin/errori" class="TAdminErroriController"/>
   <controller path="/admin/stato" class="TAdminStatoController"/>
+  <action method="GET" path="/admin/lavori" class="TAdminLavoriController" action="Elenco"/>
+  <action method="POST" path="/admin/lavori" class="TAdminLavoriController" action="Cambia"/>
   <action method="GET" path="/admin/logger" class="TAdminLoggerController" action="Elenco"/>
   <action method="POST" path="/admin/logger" class="TAdminLoggerController" action="Cambia"/>
   <action method="GET" path="/admin/utenti" class="TAdminUtentiController" action="Elenco"/>

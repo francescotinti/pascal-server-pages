@@ -17,7 +17,7 @@ const
   TAGLIE_FOTO: array[0..2] of string = ('mini', 'media', 'grande');
   LATI_FOTO: array[0..2] of Int = (160, 600, 1200);
   { i gruppi di azioni del registro: la parte prima del punto (prodotto.creato → prodotto) }
-  GRUPPI_REGISTRO: array[0..8] of string = ('accesso', 'prodotto', 'foto', 'categoria', 'ordine', 'utente', 'recupero', 'token', 'logger');
+  GRUPPI_REGISTRO: array[0..9] of string = ('accesso', 'prodotto', 'foto', 'categoria', 'ordine', 'utente', 'recupero', 'token', 'logger', 'lavoro');
   { quante foto può avere un prodotto }
   FOTO_MASSIME = 8;
   { miniatura e media sono quadrate, ritagliate al centro; la grande mostra la foto intera }

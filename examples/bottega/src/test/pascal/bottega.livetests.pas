@@ -88,6 +88,7 @@ type
     procedure RestApi;
     procedure MailThroughARelay;
     procedure BackgroundJobs;
+    procedure JobsPage;
     procedure MailInTheQueue;
   published
     procedure TheShopTheReservedAreaAndTheApi;
@@ -1348,6 +1349,7 @@ begin
   FOtherVisitor.Get('admin/ordini').ExpectNoText('href="admin/errori"');
   FVisitor.Get('admin/ordini').ExpectText('href="admin/errori"');
   Self.HealthAndNumbers();
+  Self.JobsPage();
   Self.Leave(FOtherVisitor);
   Self.Leave(FVisitor);
 end;
@@ -1419,6 +1421,72 @@ begin
   FOtherVisitor.Get('admin/ordini').ExpectNoText('href="admin/stato"');
   FVisitor.Get('admin/ordini').ExpectText('href="admin/stato"');
   FVisitor.Get('ready').ExpectStatus(404);
+end;
+
+{ Lavori: la pagina dell'area coi lavori dichiarati e la coda. Le righe fallite le mette uno script
+  nel file della base (per farne fallire una davvero servirebbe un'ora di tentativi): una si
+  toglie, l'altra si rimette in coda, e chi fa girare i lavori la riprende subito. }
+procedure TBottegaLiveTests.JobsPage;
+var
+  Watcher: TTestBrowser;
+  Page: TTestResponse;
+  Script, Flat, Row: string;
+  ExitCode, Waited: Int;
+begin
+  Script := FDataFolder + '/fallite.py';
+  PutFile(Script, 'import sqlite3, sys, time' + #10
+    + 'base = sqlite3.connect(sys.argv[1], timeout=5)' + #10
+    + 'base.execute("insert into psp_jobs (id, job, payload, state, attempts, run_after, locked_at, last_error, created_at) "' + #10
+    + '             "values (?, ?, ?, 2, 3, 0, 0, ?, ?)", (sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], int(time.time())))' + #10
+    + 'base.commit()' + #10);
+  Watcher := TTestBrowser.Create(FStatusPort, Self.Log());
+  Self.Check('lavori: la pagina dell area elenca le tre pulizie della notte col loro orario e la coda vuota; /ready ha il controllo della coda e /metrics i giri per lavoro');
+  Page := FVisitor.Get('admin/lavori');
+  Page.ExpectStatus(200).ExpectHeader('Cache-Control', 'no-store').ExpectNoText('non girano');
+  Flat := WithoutLineEnds(Page.Body);
+  Self.Expect(HasMatch(Flat, '<td>logCleanup</td><td>alle 03:40</td><td></td><td></td><td class="numero">0</td><td class="numero">0</td><td>[0-9-]{10} 03:40</td><td></td>'), 'manca la pulizia dei registri');
+  Self.Expect(HasMatch(Flat, '<td>auditCleanup</td><td>alle 03:45</td>'), 'manca la pulizia del registro dell''area');
+  Self.Expect(HasMatch(Flat, '<td>tokenCleanup</td><td>alle 03:50</td>'), 'manca la pulizia dei token');
+  Page.ExpectText('fallite: <b>0</b>');
+  Watcher.Get('ready').ExpectStatus(200).ExpectText('{"name":"jobs","status":"ok"}');
+  Watcher.Get('metrics').ExpectStatus(200).ExpectText('psp_job_runs_total{job="logCleanup"} 0' + #10)
+    .ExpectText('psp_jobs_running 0' + #10).ExpectText('psp_job_queue_rows{state="failed"} 0' + #10);
+  CommandOutput(['python3', Script, FTotpBase, 'riga-da-togliere', 'psp.mail', 'non una lettera', 'il relay non risponde'], ExitCode);
+  Self.Check('lavori: una riga fallita si vede col suo motivo, e si toglie (nel registro dell area resta chi l ha tolta)');
+  Self.ExpectNumber(0, ExitCode, 'lo script che scrive la riga');
+  Page := FVisitor.Get('admin/lavori');
+  Page.ExpectStatus(200).ExpectText('fallite: <b>1</b>').ExpectText('<td>psp.mail</td>').ExpectText('lettera che non si legge')
+    .ExpectText('il relay non risponde').ExpectText('name="riga" value="riga-da-togliere"');
+  FVisitor.Token := Page.FormToken();
+  FVisitor.Post('admin/lavori', ['azione=togli', 'riga=riga-da-togliere']).ExpectStatus(302).ExpectHeader('Location', '/admin/lavori');
+  Page := FVisitor.Get('admin/lavori');
+  Page.ExpectText('Riga tolta dalla coda.').ExpectText('fallite: <b>0</b>').ExpectNoText('riga-da-togliere');
+  FVisitor.Post('admin/lavori', ['azione=togli', 'riga=riga-da-togliere']).ExpectStatus(302);
+  FVisitor.Get('admin/lavori').ExpectText('Quella riga non è più fra le fallite.');
+  FVisitor.Get('admin/registro').ExpectText('lavoro.tolto').ExpectText('riga-da-togliere');
+  CommandOutput(['python3', Script, FTotpBase, 'riga-da-riprovare', 'sparito', 'testo', 'errore di prima'], ExitCode);
+  FVisitor.Token := FVisitor.Get('admin/lavori').FormToken();
+  FVisitor.Post('admin/lavori', ['azione=riprova', 'riga=riga-da-riprovare']).ExpectStatus(302);
+  Row := '';
+  Waited := 0;
+  while (Pos('un lavoro in coda con questo nome', Row) < 0) and (Waited < 50) do
+  begin
+    PauseMs(100);
+    Waited := Waited + 1;
+    Row := FVisitor.Get('admin/lavori').Body;
+  end;
+  Self.Check('lavori: una riga fallita rimessa in coda viene ripresa subito da chi fa girare i lavori (qui fallisce di nuovo, col motivo nuovo: il suo lavoro non è dichiarato)');
+  Self.Expect(Pos('un lavoro in coda con questo nome', Row) >= 0, 'la riga non è stata ripresa: il motivo non è cambiato');
+  Self.Expect(Pos('errore di prima', Row) < 0, 'c''è ancora il motivo di prima');
+  Self.Expect(Pos('<td class="numero">1</td>', WithoutLineEnds(Row)) >= 0, 'i tentativi non sono ripartiti da capo');
+  FVisitor.Get('admin/registro').ExpectText('lavoro.rimesso');
+  FVisitor.Token := FVisitor.Get('admin/lavori').FormToken();
+  FVisitor.Post('admin/lavori', ['azione=togli', 'riga=riga-da-riprovare']).ExpectStatus(302);
+  Self.Check('lavori: solo l amministratore');
+  FOtherVisitor.Get('admin/lavori').ExpectStatus(403);
+  FOtherVisitor.Get('admin/ordini').ExpectNoText('href="admin/lavori"');
+  FVisitor.Get('admin/ordini').ExpectText('href="admin/lavori"');
+  FVisitor.Get('admin/lavori').ExpectText('fallite: <b>0</b>');
 end;
 
 procedure TBottegaLiveTests.SiteOptions(Site: TTestSite; const Database: string);
@@ -2231,7 +2299,7 @@ end;
   programma coi lavori spenti. Le righe le scrive e le rilegge uno script, dal file della base. }
 procedure TBottegaLiveTests.BackgroundJobs;
 const
-  Kept = 'row 3,row 4';
+  Kept = 'row 3,row 4|2|0';
 var
   Context, Script, Database, Rows: string;
   Jobs, Idle: TTestSite;
@@ -2240,6 +2308,8 @@ begin
   Context := ReplaceAll(FileText(FSiteFolder + '/context.xml'), '<migrations db="bottega" path="migrazioni"/>',
     '<migrations db="bottega" path="' + FSiteFolder + '/migrazioni"/>');
   Context := ReplaceAll(Context, 'at="03:40"', 'every="1s"');
+  Context := ReplaceAll(Context, 'at="03:45"', 'every="1s"');
+  Context := ReplaceAll(Context, 'at="03:50"', 'every="1s"');
   Context := ReplaceAll(Context, '<property name="Keep" value="20000"/>', '<property name="Keep" value="2"/>');
   PutFile(FDataFolder + '/lavori.xml', Context);
   Script := FDataFolder + '/righe.py';
@@ -2249,8 +2319,14 @@ begin
     + '    for number in range(5):' + #10
     + '        base.execute("insert into app_logs (level, logger, request, message) values (?, ?, ?, ?)",' + #10
     + '                     ("WARN", "test", "", "row %d" % number))' + #10
+    + '        base.execute("insert into registro (quando, utente_id, utente_nome, azione, oggetto, dettaglio, indirizzo) "' + #10
+    + '                     "values (?, 0, ?, ?, ?, ?, ?)", ("2026-01-01 10:00:00", "test", "prova.riga", str(number), "", ""))' + #10
+    + '    base.execute("insert into psp_tokens (id, user_id, user_version, name, token_hash, scope, created_at, expires_at, "' + #10
+    + '                 "last_used_at, revoked) values (?, ?, 1, ?, ?, ?, 0, 0, 0, 1)", ("revoked", "1", "test", "none", ""))' + #10
     + '    base.commit()' + #10
-    + 'print(",".join(row[0] for row in base.execute("select message from app_logs order by id")))' + #10);
+    + 'print(",".join(row[0] for row in base.execute("select message from app_logs order by id"))' + #10
+    + '      + "|%d|%d" % (base.execute("select count(*) from registro").fetchone()[0],' + #10
+    + '                    base.execute("select count(*) from psp_tokens").fetchone()[0]))' + #10);
   Database := FDataFolder + '/lavori.sqlite';
   Jobs := Self.NewSite(ProgramFolder() + '/bottega');
   Jobs.Option('--root=' + FSiteFolder + '/www');
@@ -2267,10 +2343,11 @@ begin
     Waited := Waited + 1;
     Rows := Trim(CommandOutput(['python3', Script, Database, 'read'], ExitCode));
   end;
-  Self.Check('lavori: il lavoro del sito, fatto girare ogni secondo, toglie le righe vecchie dei registri e tiene le ultime due; il programma dice quanti lavori ha e si ferma con esito 0');
+  Self.Check('lavori: le pulizie del sito, fatte girare ogni secondo, tengono le ultime due righe dei registri e del registro dell area e tolgono il token revocato; il programma dice quanti lavori ha e si ferma con esito 0');
   Self.Expect(Pos('every="1s"', Context) >= 0, 'il file del sito non dichiara più il lavoro alle 03:40');
-  Self.ExpectEquals(Kept, Rows, 'le righe rimaste');
-  Self.Expect(Pos('lavori in sottofondo: dichiarati 1, al più 1 insieme', Jobs.Output()) >= 0, 'il programma non dice dei lavori: ' + Jobs.Output());
+  Self.ExpectEquals(Kept, Rows, 'le righe rimaste (registri, registro dell''area, token)');
+  Self.Expect(Pos('lavori in sottofondo: dichiarati 3, al più 1 insieme', Jobs.Output()) >= 0, 'il programma non dice dei lavori: ' + Jobs.Output());
+  Self.Expect(Pos('fallito', Jobs.Output()) < 0, 'un lavoro è fallito: ' + Jobs.Output());
   Self.ExpectNumber(0, Jobs.Stop(), 'esito dell''arresto');
   Idle := Self.NewSite(ProgramFolder() + '/bottega');
   Idle.Option('--root=' + FSiteFolder + '/www');
@@ -2283,8 +2360,8 @@ begin
   PauseMs(2500);
   Rows := Trim(CommandOutput(['python3', Script, Database, 'read'], ExitCode));
   Self.Check('lavori: con --job-workers=0 il sito risponde e i lavori non girano (le righe restano)');
-  Self.ExpectEquals(Kept + ',row 0,row 1,row 2,row 3,row 4', Rows, 'le righe rimaste');
-  Self.Expect(Pos('lavori in sottofondo: dichiarati 1, spenti', Idle.Output()) >= 0, 'il programma non dice che i lavori sono spenti');
+  Self.ExpectEquals('row 3,row 4,row 0,row 1,row 2,row 3,row 4|7|1', Rows, 'le righe rimaste');
+  Self.Expect(Pos('lavori in sottofondo: dichiarati 3, spenti', Idle.Output()) >= 0, 'il programma non dice che i lavori sono spenti');
   Self.NewBrowser(Idle).Get('/stile.css').ExpectStatus(200);
   Idle.Stop();
 end;

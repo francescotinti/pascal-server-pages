@@ -55,12 +55,12 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (283 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (260): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
-    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (260 checks)
+    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (265 checks)
     examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (10 checks)
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
@@ -124,7 +124,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 
 - The scheletro uses it (`examples/scheletro/src/test/pascal`, 10 checks) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 260 checks:
+  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 265 checks:
   shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for
   `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`). The server has its own next to the
   emporio's (`server.livetests.pas`: ten tests, one per subject, that can also be run alone:
@@ -515,7 +515,11 @@ The checks of `/ready`, in this order:
   database is enough);
 - the site's own, under their `id`: classes that descend from `TPspHealthCheck` (`OBJECTS.md`, "The site file");
   the bottega has one, on the photo folder, and shows checks and numbers at `/admin/stato`
-  (`PspStatus()`: it is there even without `--status-port`).
+  (`PspStatus()`: it is there even without `--status-port`);
+- `jobs`, only in a site with `<job-queue>` and with jobs switched on: it does not pass if whoever runs
+  the jobs could not read the queue the last time it tried (the database does not answer, the table is
+  missing). Failed rows do **not** make it fail: a job gone wrong does not take the program out of
+  service; they are counted in the metrics, and that is where the alarm goes.
 
 The outcomes of databases, sessions and site are kept for 5 seconds (`PspHealthCacheMs`): whoever asks often
 does not weigh on them, and a fault shows at most 5 seconds later. The shutdown is looked at on every request.
@@ -567,6 +571,9 @@ them. It is Spring Boot's `/actuator/prometheus`.
 | `psp_pages_cached`, `psp_page_compilations_total` | gauge, counter | compiled pages in memory, and how many compilations since startup |
 | `psp_mail_sent_total`, `psp_mail_failed_total` | counter | letters that left and letters that did not |
 | `psp_rate_limit_refusals_total` | counter | attempts beyond a limit (`Server.RateLimit`, the login limits) |
+| `psp_jobs_running` | gauge | background jobs running right now (only with jobs switched on, like the three rows below) |
+| `psp_job_runs_total{job="ID"}`, `psp_job_failures_total{job="ID"}` | counter | the finished runs of each declared job, and those that ended with an error |
+| `psp_job_queue_rows{state="ready"}`, `{state="failed"}` | gauge | the rows of the queue that are waiting, and those that used up their attempts; counted again every 5 seconds by whoever runs the jobs |
 | `psp_log_events_discarded_total` | counter | log lines dropped by a full `Async` queue |
 | `psp_uptime_seconds`, `psp_memory_resident_bytes`, `psp_stopping` | gauge | seconds since startup, memory of the process now (Linux only, from `/proc/self/statm`), 1 after the stop signal |
 
@@ -681,8 +688,16 @@ A job may have no schedule and run when an object of the site asks for it: `queu
   once.
 - `Enqueue` and `EnqueueLater` are names taken in the site's objects (`TPspBean`): a class that had a
   method of its own with that name hides it.
-- There is no: priority among jobs, a job asked only once per key, a page that shows the queue (for now
-  one reads the table), `SendMailLater` in pages without a controller.
+- **Failed rows** are seen and dealt with by the site, from a page of its own (the bottega:
+  `/admin/lavori`), with the functions of `pspjobs.pas` on the request's data session:
+  `PspQueuedJobs(Db(), state, howMany)` gives the rows (`TPspQueuedJob`; `PspJobSummary` says in a few
+  words what a row carries: for a letter, recipient and subject), `PspQueueCount(Db(), state)` how many
+  there are, `PspRequeueJob(Db(), id)` puts a failed one back in the queue with its attempts starting
+  over, `PspDiscardJob(Db(), id)` removes it (both touch only a failed row). For the declared jobs
+  `PspJobs().Snapshot()` gives runs, failures, last run, duration, next run and last error (`PspJobs()`
+  is `nil` with jobs switched off; the numbers are this program's since its start).
+- There is no: priority among jobs, a job asked only once per key, `SendMailLater` in pages without a
+  controller; an automatic cleanup of failed rows (they stay until someone removes them).
 
 Tried in the engine tests, with the time given by the test, on the four databases: asked and done, a
 failure and then success, three failures and the row among the failed, a job asked for later, an
@@ -690,7 +705,8 @@ abandoned row that becomes ready again, a job that asks for another, a rolled ba
 and `SendMailLater` from a controller, a queued letter sent, two programs on the same scheduled job (one
 makes the run), a restarted program that picks up from the last run. Live in the bottega: the order
 confirmation goes through the queue (also through a relay with TLS); with the jobs off a row stays, and
-a second program on the same database sends it. Not tried: two programs running together on the same
+a second program on the same database sends it; a failed row removed from the page, and one put back in
+the queue and picked up at once; the metrics and the `jobs` check on the status port. Not tried: two programs running together on the same
 queue under load; two programs writing the first row of `psp_job_runs` together.
 
 ## Checks on values (the `validator` library)

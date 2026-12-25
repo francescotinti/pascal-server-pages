@@ -16,7 +16,7 @@ unit pspstatus;
 interface
 
 uses
-  SysUtils, Generics.Collections, DateUtils, psphttp, psplock, pspdb, pspsession, pspbean, pspjson, pspmetrics, pspengine, psplog;
+  SysUtils, Generics.Collections, DateUtils, psphttp, psplock, pspdb, pspsession, pspbean, pspjson, pspmetrics, pspengine, pspjobs, psplog;
 
 const
   { Per quanto vale l'esito dei controlli che toccano basi, depositi e sito: chi interroga spesso
@@ -142,6 +142,10 @@ begin
       end;
       Result.Add(TPspHealthResult.Create(FBeans.HealthCheckId(Index), Problem));
     end;
+  { la coda dei lavori: non passa se chi fa girare i lavori non riesce a leggerla (una riga
+    fallita non toglie il programma dal servizio: quelle si contano nelle misure) }
+  if (PspJobs() <> nil) and PspJobs().HasQueue() then
+    Result.Add(TPspHealthResult.Create('jobs', PspJobs().QueueProblem()));
 end;
 
 function TPspStatusHandler.Results: TList<TPspHealthResult>;
@@ -253,6 +257,7 @@ begin
     Into.Describe('psp_page_compilations_total', 'counter', 'Pages compiled since the start.');
     Into.Value('psp_page_compilations_total', '', Engine.Compilations);
   end;
+  PspWriteJobMetrics(Into, PspJobs());
   Into.Describe('psp_log_events_discarded_total', 'counter', 'Log events dropped by a full Async queue.');
   Into.Value('psp_log_events_discarded_total', '', PspLogDiscarded());
   Into.Describe('psp_stopping', 'gauge', '1 once the stop signal has arrived.');

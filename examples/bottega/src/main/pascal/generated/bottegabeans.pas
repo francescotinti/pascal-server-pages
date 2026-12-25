@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, logcleanupjob, uploadfoldercheck;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -2105,6 +2105,45 @@ begin
       Target.SalvaOTogli(Int(PspActionInteger(Controller, 'Id')), PspActionText(Controller, 'Azione'));
   else
     PspBeanNoMember('TAdminCategorieController', Action);
+  end;
+end;
+
+type
+  TAdminLavoriController_Actions = class(TPspActionSet)
+  public
+    function TypeName: string; override;
+    function NewController: TPspController; override;
+    function HasAction(const Action: string): Boolean; override;
+    procedure Call(Controller: TPspController; const Action: string); override;
+  end;
+
+function TAdminLavoriController_Actions.TypeName: string;
+begin
+  Result := 'TAdminLavoriController';
+end;
+
+function TAdminLavoriController_Actions.NewController: TPspController;
+begin
+  Result := TAdminLavoriController.Create();
+end;
+
+function TAdminLavoriController_Actions.HasAction(const Action: string): Boolean;
+begin
+  Result := (Pos(' ', Action) < 0) and (Pos(' ' + Action + ' ', ' elenco cambia ') >= 0);
+end;
+
+procedure TAdminLavoriController_Actions.Call(Controller: TPspController; const Action: string);
+var
+  Target: TAdminLavoriController;
+begin
+  Target := TAdminLavoriController(Controller);
+  case Action of
+    'elenco':
+      Target.Elenco();
+    'cambia':
+      Target.Cambia(PspActionText(Controller, 'Azione'), PspActionText(Controller, 'Riga'));
+  else
+    PspBeanNoMember('TAdminLavoriController', Action);
   end;
 end;
 
@@ -4782,6 +4821,79 @@ begin
   Result := TAdminGuard;
 end;
 
+function TAdminLavoriController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminLavoriController.Create();
+end;
+
+procedure TAdminLavoriController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminLavoriController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminLavoriController(Target).Accesso := TAccesso(Value);
+    2: TAdminLavoriController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminLavoriController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminLavoriController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminLavoriController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminLavoriController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminLavoriController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminLavoriController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAdminLavoriController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminLavoriController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminLavoriController';
+end;
+
+function TAdminLavoriController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminLavoriController_Wiring.Lineage: string;
+begin
+  Result := ' tadminlavoricontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminLavoriController_Wiring.Properties: string;
+begin
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAdminLavoriController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAdminLavoriController_Create;
+end;
+
+function TAdminLavoriController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAdminLavoriController_Assign;
+end;
+
+function TAdminLavoriController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminLavoriController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminLavoriController;
+end;
+
 function TAdminLoggerController_Create(Session: TPspDbSession): TObject;
 begin
   Result := TAdminLoggerController.Create();
@@ -5439,6 +5551,70 @@ begin
   Result := TAdminProfiloController;
 end;
 
+function TAuditCleanupJob_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAuditCleanupJob.Create();
+end;
+
+procedure TAuditCleanupJob_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAuditCleanupJob(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAuditCleanupJob_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TAuditCleanupJob_Wiring.TypeName: string;
+begin
+  Result := 'TAuditCleanupJob';
+end;
+
+function TAuditCleanupJob_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TAuditCleanupJob_Wiring.Lineage: string;
+begin
+  Result := ' tauditcleanupjob tpspjob ';
+end;
+
+function TAuditCleanupJob_Wiring.Properties: string;
+begin
+  Result := 'Registro=object:TRegistroDao' + #10 + 'Keep=integer' + #10 + '';
+end;
+
+function TAuditCleanupJob_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAuditCleanupJob_Create;
+end;
+
+function TAuditCleanupJob_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAuditCleanupJob_Assign;
+end;
+
+function TAuditCleanupJob_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := True;
+  case Name of
+    'keep': TAuditCleanupJob(Target).Keep := Int(PspWiringInteger(Text));
+  else
+    Result := False;
+  end;
+end;
+
 function TLogCleanupJob_Create(Session: TPspDbSession): TObject;
 begin
   Result := TLogCleanupJob.Create();
@@ -5498,6 +5674,70 @@ begin
   Result := True;
   case Name of
     'keep': TLogCleanupJob(Target).Keep := Int(PspWiringInteger(Text));
+  else
+    Result := False;
+  end;
+end;
+
+function TTokenCleanupJob_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TTokenCleanupJob.Create();
+end;
+
+procedure TTokenCleanupJob_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TTokenCleanupJob(Target).Accesso := TAccesso(Value);
+  end;
+end;
+
+type
+  TTokenCleanupJob_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TTokenCleanupJob_Wiring.TypeName: string;
+begin
+  Result := 'TTokenCleanupJob';
+end;
+
+function TTokenCleanupJob_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TTokenCleanupJob_Wiring.Lineage: string;
+begin
+  Result := ' ttokencleanupjob tpspjob ';
+end;
+
+function TTokenCleanupJob_Wiring.Properties: string;
+begin
+  Result := 'Accesso=object:TAccesso' + #10 + 'Days=integer' + #10 + '';
+end;
+
+function TTokenCleanupJob_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TTokenCleanupJob_Create;
+end;
+
+function TTokenCleanupJob_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TTokenCleanupJob_Assign;
+end;
+
+function TTokenCleanupJob_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := True;
+  case Name of
+    'days': TTokenCleanupJob(Target).Days := Int(PspWiringInteger(Text));
   else
     Result := False;
   end;
@@ -5577,6 +5817,7 @@ initialization
   PspBeans().ProvideActions(TApiProdottiController_Actions.Create());
   PspBeans().ProvideActions(TProdottoController_Actions.Create());
   PspBeans().ProvideActions(TAdminCategorieController_Actions.Create());
+  PspBeans().ProvideActions(TAdminLavoriController_Actions.Create());
   PspBeans().ProvideActions(TAdminLoggerController_Actions.Create());
   PspBeans().ProvideActions(TAdminOrdiniController_Actions.Create());
   PspBeans().ProvideActions(TAdminProdottiController_Actions.Create());
@@ -5619,6 +5860,7 @@ initialization
   PspBeans().ProvideWiring(TAdminController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminErroriController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminGuard_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminLavoriController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminLoggerController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminOrdiniController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminProdottiController_Wiring.Create());
@@ -5628,7 +5870,9 @@ initialization
   PspBeans().ProvideWiring(TAdminStatoController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminUtentiController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminProfiloController_Wiring.Create());
+  PspBeans().ProvideWiring(TAuditCleanupJob_Wiring.Create());
   PspBeans().ProvideWiring(TLogCleanupJob_Wiring.Create());
+  PspBeans().ProvideWiring(TTokenCleanupJob_Wiring.Create());
   PspBeans().ProvideWiring(TUploadFolderCheck_Wiring.Create());
 
 end.

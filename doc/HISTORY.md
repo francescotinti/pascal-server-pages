@@ -2,6 +2,38 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Lavori in sottofondo, tappa L4: la bottega, le misure, lo stato
+
+Il piano dei lavori in sottofondo è finito.
+
+- **Nel motore**: le righe fallite della coda si elencano, si rimettono in coda (tentativi da capo) e
+  si tolgono (`PspJobList`, `PspJobRequeue`, `PspJobDiscard` in `pspjobqueue.pas`; per i siti
+  `PspQueuedJobs`, `PspQueueCount`, `PspRequeueJob`, `PspDiscardJob` in `pspjobs.pas`, sulla sessione
+  della richiesta); `PspJobSummary` dice che cosa porta una riga (di una lettera destinatario e
+  oggetto); `PspJobs()` è chi fa girare i lavori, con `Snapshot()` per chi li mostra.
+- **Misure** (`/metrics`): `psp_jobs_running`, `psp_job_runs_total{job}`, `psp_job_failures_total{job}`,
+  `psp_job_queue_rows{state}`. Le righe della coda le riconta ogni 5 secondi chi fa girare i lavori
+  (due `count` nella sessione che già apre per guardare la coda): chi raccoglie le misure non tocca la base.
+- **`/ready`**: controllo `jobs`, che non passa solo se la coda non si lascia leggere. Scelta: una
+  riga fallita non rende il programma «non pronto» (toglierlo dal bilanciatore non la sistemerebbe, e
+  fermerebbe il sito per una lettera non partita); l'allarme va sulla misura delle righe fallite.
+- **Bottega**: due lavori nuovi, alle 03:45 il registro dell'area (ultime ventimila righe: prima lo
+  faceva `Scrivi`, ogni duecento righe, dentro la richiesta) e alle 03:50 i token dell'API revocati o
+  scaduti da trenta giorni (`PurgeTokens`, con `TAccesso` consegnato al lavoro come a un controller);
+  `/admin/lavori` (solo amministratori, voce nel menu): lavori dichiarati con ultimo e prossimo giro,
+  conti della coda, righe fallite coi pulsanti «Riprova» e «Togli», che lasciano una riga nel registro
+  dell'area (gruppo `lavoro`).
+- **Non fatto, rispetto al piano**: la pulizia dei valori monouso. `authdb` toglie già gli scaduti a
+  ogni valore nuovo, e non ha un'istruzione per farlo da fuori: un lavoro avrebbe chiesto una versione
+  nuova della libreria per togliere righe che spariscono comunque al primo recupero di parola.
+- **Provato**: il test del motore sulle quattro basi (elenco, rimessa in coda, scarto, misure,
+  istantanea); la bottega, 265 verifiche (4 nuove: la pagina, una riga fallita tolta, una rimessa in
+  coda e ripresa subito da chi fa girare i lavori, solo l'amministratore; la prova delle pulizie ora
+  fa girare ogni secondo tutte e tre, e guarda registri, registro dell'area e token). Le righe fallite
+  della prova le scrive uno script nel file della base: farne fallire una davvero chiede un'ora di tentativi.
+- Nei documenti il conto delle verifiche della bottega era rimasto a 260 dopo L3 (261 solo in
+  `pasbuild-plugins.properties`): ora 265 ovunque.
+
 ## 2026-12-25 — Lavori in sottofondo, tappa L3: posta in coda e più programmi
 
 - **`SendMailLater`** nei controller e nei lavori: la lettera è una riga della coda col nome `psp.mail`
