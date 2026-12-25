@@ -1190,6 +1190,10 @@ begin
   Self.Check('ruoli: chi ha «ordini» entra e vede gli ordini');
   Self.ExpectEquals('302 /admin/ordini', Self.Enter(FOtherVisitor, 'magazzino', 'parola-del-magazzino'), 'ingresso del magazzino');
   FOtherVisitor.Get('admin/ordini').ExpectStatus(200);
+  Self.Check('area: /admin da solo, con o senza barra, porta chi è entrato alla pagina del suo ruolo');
+  FOtherVisitor.Get('admin').ExpectRedirect(302, '/admin/ordini');
+  FVisitor.Get('admin').ExpectRedirect(302, '/admin/ordini');
+  FOtherVisitor.GetFollowing('admin/').ExpectStatus(200).ExpectText('Ordini');
   Self.Check('ruoli: 403 su prodotti e utenti, con una pagina');
   FOtherVisitor.Get('admin/prodotti').ExpectStatus(403).ExpectText('Accesso negato');
   FOtherVisitor.Get('admin/prodotti/1').ExpectStatus(403);

@@ -136,6 +136,8 @@
   <controller path="/sitemap.xml" class="TSitemapController"/>
   <controller path="/robots.txt" class="TRobotsController"/>
 
+  <!-- /admin da solo non è una pagina: porta a quella del ruolo di chi è entrato -->
+  <controller path="/admin" class="TAdminCasaController"/>
   <controller path="/admin/entra" class="TAdminEntraController"/>
   <controller path="/admin/codice" class="TAdminCodiceController"/>
   <controller path="/admin/attiva" class="TAdminAttivaController"/>

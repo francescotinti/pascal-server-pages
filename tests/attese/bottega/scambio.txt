@@ -11630,55 +11630,9 @@ content-type: text/html; charset=utf-8
 location: /admin/prodotti
 set-cookie: pspsessionid=…; path=/; httponly; samesite=lax
 
---- /admin  stato: 404
+--- /admin  stato: 302
 content-type: text/html; charset=utf-8
-
-<!DOCTYPE html>
-<html lang="it">
-<head>
-<meta charset="utf-8">
-<base href="/">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pagina non trovata — Bottega</title>
-<link rel="stylesheet" href="stile.css?v=VERSIONE">
-
-</head>
-<body>
-<header class="testata">
-  <a class="marchio" href="/">Bottega</a>
-  <nav>
-
-
-    <a href="categoria/casa">Casa</a>
-
-    <a href="categoria/in-cucina">Cucina</a>
-
-    <a href="categoria/giardino">Giardino</a>
-
-    <a href="categoria/tessili">Tessili</a>
-
-    <a href="categoria/cancelleria">Cancelleria</a>
-
-  </nav>
-  <div class="conti">
-    <a href="carrello">Carrello (<span id="pezzi">0</span>)</a>
-  </div>
-</header>
-<main>
-
-
-<h1>Pagina non trovata</h1>
-<p>L’indirizzo che hai chiesto non esiste. <a href="/">Torna alla home</a>.</p>
-</main>
-<footer class="piede">
-  <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
-  <p><a href="listino">Listino completo</a></p>
-  <p>Prezzi IVA inclusa · Spedizione gratuita in Italia sopra una certa spesa · Reso entro 14 giorni</p>
-</footer>
-<script src="bottega.js?v=VERSIONE" defer></script>
-</body>
-</html>
-
+location: /admin/prodotti
 
 --- /admin/prodotti  stato: 200
 content-type: text/html; charset=utf-8

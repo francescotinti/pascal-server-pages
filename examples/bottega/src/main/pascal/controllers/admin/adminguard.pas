@@ -86,6 +86,13 @@ begin
       WriteLn(StdErr, 'bottega: amministratore «' + AdminName() + '» ripristinato dall''ambiente; togliere BOTTEGA_ADMIN_RESET');
     end;
     Percorso := ServerVariable('PATH_INFO');
+    { /admin/ con la barra in fondo è per il dispatcher un altro indirizzo, che nessuno serve:
+      vale /admin (TAdminCasaController) }
+    if Percorso = '/admin/' then
+    begin
+      Redirect('/admin');
+      Exit(False);
+    end;
     { chi è entrato, se è ancora attivo e non ha cambiato parola, lo sa il motore; qui si riempie
       l'oggetto che le viste chiamano Utente, e si guarda che cosa il suo ruolo ammette }
     Id := 0;

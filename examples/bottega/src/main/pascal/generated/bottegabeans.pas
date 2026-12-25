@@ -4462,6 +4462,78 @@ begin
   Result := TAdminRitornoController;
 end;
 
+function TAdminCasaController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminCasaController.Create();
+end;
+
+procedure TAdminCasaController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminCasaController(Target).Accesso := TAccesso(Value);
+    1: TAdminCasaController(Target).Categorie := TCategoriaDao(Value);
+    2: TAdminCasaController(Target).Prodotti := TProdottoDao(Value);
+    3: TAdminCasaController(Target).Carrelli := TCarrelloDao(Value);
+    4: TAdminCasaController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TAdminCasaController(Target).Ordini := TOrdineDao(Value);
+    6: TAdminCasaController(Target).Fotografie := TFotoDao(Value);
+    7: TAdminCasaController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAdminCasaController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminCasaController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminCasaController';
+end;
+
+function TAdminCasaController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminCasaController_Wiring.Lineage: string;
+begin
+  Result := ' tadmincasacontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminCasaController_Wiring.Properties: string;
+begin
+  Result := 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAdminCasaController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAdminCasaController_Create;
+end;
+
+function TAdminCasaController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAdminCasaController_Assign;
+end;
+
+function TAdminCasaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminCasaController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminCasaController;
+end;
+
 function TAdminEsciController_Create(Session: TPspDbSession): TObject;
 begin
   Result := TAdminEsciController.Create();
@@ -5855,6 +5927,7 @@ initialization
   PspBeans().ProvideWiring(TAdminAttivaController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminFornitoreController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminRitornoController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminCasaController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminEsciController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminCategorieController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminController_Wiring.Create());

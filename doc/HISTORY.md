@@ -2,6 +2,17 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Bottega: /admin da solo porta alla pagina del ruolo
+
+- **Segnalato dall'utente**: entrato come amministratore, `/admin/` dava «Pagina non trovata».
+  `/admin` non ha mai avuto una pagina (chi non era entrato veniva mandato all'accesso, chi era
+  entrato riceveva il 404); non viene dalle tappe della cache.
+- **Rimedio, nella bottega**: `TAdminCasaController` su `/admin` rimanda alla pagina del ruolo
+  (`CasaDelRuolo`); `TAdminGuard` porta `/admin/` a `/admin`, perché per il dispatcher un
+  indirizzo con la barra in fondo è un altro indirizzo (vale per ogni sito: non cambiato nel motore).
+- **Provato**: una verifica nuova nella prova della bottega (266); l'attesa `scambio.txt` riscritta
+  (`/admin`: da 404 a 302 verso `/admin/prodotti`).
+
 ## 2026-12-25 — Cache HTTP, tappa C4: compressione
 
 - **nginx**: `deploy/nginx.conf` comprime (gzip, da 1 KB, `gzip_vary`); il commento dice di BREACH

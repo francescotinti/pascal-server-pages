@@ -66,6 +66,17 @@ type
     property Accesso: TAccesso read FAccesso write FAccesso;
   end;
 
+  { /admin, senza altro: chi è entrato va alla pagina del suo ruolo (chi non è entrato lo ha già
+    mandato all'accesso TAdminGuard) }
+  TAdminCasaController = class(TBottegaController)
+  private
+    FAccesso: TAccesso;
+  protected
+    procedure Get; override;
+  published
+    property Accesso: TAccesso read FAccesso write FAccesso;
+  end;
+
   TAdminEsciController = class(TBottegaController)
   private
     FAccesso: TAccesso;
@@ -330,6 +341,11 @@ begin
   Flash('codici-riserva', Trim(Testo));
   Flash('avviso', 'Secondo fattore attivo: da adesso dopo la parola d’ordine serve il codice del telefono.');
   Redirect('/admin/profilo');
+end;
+
+procedure TAdminCasaController.Get;
+begin
+  Redirect(CasaDelRuolo(Accesso.CurrentUser().Roles));
 end;
 
 procedure TAdminEsciController.Post;
