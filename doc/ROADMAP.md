@@ -178,7 +178,13 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   `psp_migrations`, un file per transazione, all'avvio (`--migrations`, `--no-migrate`, `--migrate-status`),
   `run-if-zero`; spunto da openutils-dbmigration (`FONTI.md`). ✅ M2: `<migrations>` nel file del sito; bottega (otto file) e scheletro sulle migrazioni, le basi
   nate prima comprese.
-- ⬜ Ciò che resta di quel mondo, se servirà: esportazione della tabella (CSV), entità alla Hibernate (oggi l'SQL si scrive): un ORM si farà, la scelta è solo rimandata (utente, 2026-12-25); prima di pianificarlo si legge il codice di openutils-bshd5.
+- ⬜ Ciò che resta di quel mondo, se servirà: esportazione della tabella (CSV).
+- **ORM** (piano approvato il 2026-12-25; idee da openutils-bshd5, mai il codice; nel motore, `psporm.pas`; forma a DAO):
+  ✅ O1 mappatura e operazioni per chiave (`TPspEntityDao`, metodo `Mapping` e `<entity>`, `EmptyIsNull`, controllo all'avvio);
+  ⬜ O2 ricerca per esempio, ordinamento, pagine (zero e vuoto nell'esempio = non filtrare);
+  ⬜ O3 associazioni (un oggetto, una lista), caricate solo quando il DAO lo chiede;
+  ⬜ O4 la bottega sul DAO generico (categorie, utenti, elenco dei prodotti dell'area), documenti e confronto con Spring.
+  Fuori dal piano: caricamento pigro, cache di sessione e scritture automatiche, un linguaggio di query, lo schema generato dalle classi, ereditarietà, chiavi composte.
 - ✅ SEO, il resto: `--public-url` e `Server.PublicUrl`; `sitemap.xml`, `robots.txt` e indirizzi ufficiali
   assoluti in emporio e bottega.
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.

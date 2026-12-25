@@ -49,7 +49,7 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (292 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (296 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (266): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
@@ -187,6 +187,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspcontext.pas` | il file del sito (`--context`): legge l'XML con `Xml.Reader` di Blaise e registra ciò che dichiara. Il contenitore è in `pspbean.pas` (`TPspWiring`, scritto dal generatore per ogni controller, intercettore, classe degli errori, DAO e servizio; `DefineBean`, `ResolveBeans`, `Inject`): tutto risolto all'avvio in tabelle di numeri e indirizzi di funzioni, a ogni richiesta solo una ricerca per nome della classe e le assegnazioni (misurato sulla bottega: nessun costo, `HISTORY.md` 2026-12-20); gli oggetti di una richiesta stanno in `TPspBeanContext.RequestBeans` |
 | `pspdispatch.pas` | il dispatcher dei controller (`TPspDispatcher`, sostituibile con `PspSetDispatcher`): trova il controller dell'indirizzo e lo esegue con gli intercettori; sceglie fra le azioni di un controller (`AddAction`: metodo HTTP e indirizzo → un metodo `published`, 405 con `Allow` se il metodo manca); chiama la classe degli errori del sito (`SetErrorHandler`) per i 404, i 405, le eccezioni dei controller e le pagine fallite; un'azione può ricevere un oggetto intero riempito dalla richiesta (classi `TPspRequestData`). Descritto in `OGGETTI.md`, «Il dispatcher» |
 | `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` | per i siti con controller: modulo con validazione, tabella ordinabile a pagine, base dei DAO, JSON |
+| `psporm.pas`, `pspmapping.pas` | il DAO generico (`TPspEntityDao`: `Get`, `Load`, `FindAll`, `Save`, `Update`, `SaveOrUpdate`, `Delete`) e la dichiarazione di come una classe sta in una tabella (metodo `Mapping`, `<entity>` nel file del sito); l'SQL lo compone il motore, nomi accettati solo se semplici, valori sempre parametri; all'avvio le classi con una tabella sono provate contro la base (`doc/OGGETTI.md`, «Il DAO generico») |
 | `pspstdbeans.pas` | **generata** da `pspform.pas` e `psptable.pas`: se cambiano si rifà (il comando è nel test `TheStandardBindingIsCurrent`) |
 
 Se cambia `pspbeangen.pas` si rifanno `motore/src/test/pascal/testbeansgen.pas` e `testactionsgen.pas` (i comandi

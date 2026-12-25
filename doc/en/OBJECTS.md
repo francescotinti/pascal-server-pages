@@ -796,6 +796,74 @@ and gets a `<table>` with headings that sort and links to the pages.
 | `Guarded(@Metodo)` | runs without a transaction, with the same translation of errors |
 | `EPspDataError`, `EPspDuplicateKey` | database errors come out of `InTransaction` and `Guarded` in this form, whatever the engine; the second one for a violated uniqueness constraint |
 
+### The generic DAO: `TPspEntityDao` (units `psporm`, `pspmapping`)
+
+For the usual operations on a table no SQL is written: a class says which table it lives in, and its DAO
+inherits find, list, save, update, delete. It is the base DAO that in Spring is built on top of Hibernate
+(one DAO per entity); here the mapping is done by the engine.
+
+    TCategoria = class(TPspBean)
+    public
+      procedure Mapping(Into: TPspMapping); override;
+    published
+      property Id: Int …; property Nome: string …; property PrezzoCent: Int …;
+    end;
+
+    procedure TCategoria.Mapping(Into: TPspMapping);
+    begin
+      Into.Table('categorie');
+      Into.Database('bottega');          // the name of the database, one of those of --db
+    end;
+
+    TCategoriaDao = class(TPspEntityDao)
+    protected
+      function NewEntity: TPspBean; override;      // Result := TCategoria.Create();
+    end;
+
+The naming rule is the one of `MapRow` in reverse: every writable published property is a column,
+`PrezzoCent` is `prezzo_cent`; the key is `Id`. A read-only property is computed and has no column.
+
+| In the `Mapping` method | In the site file | What it says |
+|---|---|---|
+| `Table('categorie')` | `<entity class="TCategoria" table="categorie">` | the table; without it the class is not an entity |
+| `Database('bottega')` | `db="bottega"` | the database |
+| `Key('Codice')` | `key="Codice"` | the property that is the key, an integer; without it, `Id` |
+| `Column('Nome', 'titolo')` | `<column property="Nome" name="titolo"/>` | a column whose name is not the one of the rule |
+| `EmptyIsNull('Sconto')` | `<column property="Sconto" empty-null="true"/>` | zero, empty text and false are written as NULL |
+| `Skip('Nota')` | `<skip property="Nota"/>` | a property that is not in the table |
+
+The two declarations add up like the rules of the forms: first the class, then the site file, which wins
+where it says something else (a table is changed without recompiling).
+
+| In the DAO | What it does |
+|---|---|
+| `Get(Key, Object)` | fills the object with the row; false, and the object stays as it is, if there is none |
+| `Load(Key, Object)` | like `Get`, but the row must exist: otherwise `EPspNotFound` |
+| `Exists(Key)`, `Count()` | whether it exists; how many there are |
+| `FindAll(List)` | all of them, in key order, added to a `TList<TPspBean>` |
+| `Save(Object)` | a new row; with the key at zero the database chooses it and the object receives it; returns the key |
+| `Update(Object)` | writes all the columns of the row with that key; false if the row does not exist |
+| `SaveOrUpdate(Object)` | `Save` if the key is zero or the row is missing, otherwise `Update` |
+| `Delete(Key)` | false if the row was not there |
+
+Worth knowing:
+
+- **NULL.** A Pascal property is never "null": a NULL column is read as zero or empty text, and `Update`
+  would write it back that way. Where NULL matters (an offer price that is not there) declare
+  `EmptyIsNull`. Dates do not need it: a date never assigned always goes as NULL.
+- **No magic.** Two `Get` give two objects; what changes in an object reaches the database only with
+  `Update`; nothing loads by itself. The errors are those of `TPspDao` (`EPspDuplicateKey` for a unique
+  value already taken), and `InTransaction` works as for every DAO.
+- **Names are not values.** Table and columns enter the text of the SQL, so only simple names are accepted
+  (letters, digits, underscores); values are always parameters.
+- **At startup** the server tries every class with a table against the real database, after the
+  migrations: a missing table or column stops the startup with the name of the class, instead of an error
+  for the first visitor. (`--no-migrate` and `--migrate-status` skip the check.)
+- A generic DAO may also have methods of its own with hand-written SQL: it is still a `TPspDao`.
+- Not there yet: query by example, ordering and pages (stage O2), associations (O3). Out of the plan: lazy
+  loading, composite keys, inheritance, the schema generated from the classes (it stays with the
+  migrations).
+
 ### The site file: objects and dependencies in XML (unit `pspcontext`)
 
 What the program declares in Pascal with `PspBeans().Add`, `AddController`, `AddAction` and the others can be
@@ -853,6 +921,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
+| `<entity class [table db key]>`, with `<column property [name] [empty-null]>` and `<skip property>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |
@@ -1366,7 +1435,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `@Service`, `@Scope("singleton")`, `@Scope("request")` | a class from `TPspService`, declared with `<bean id class scope>`; here the default is `request`, not `singleton` |
 | `<property name value>`, `@Value` | `<property name value>` |
 | constructor injection, `@Qualifier`, `@Primary`, `@PostConstruct`, interfaces as the type | not there: injection goes into properties, by class; among several candidates choose with `ref` |
-| Hibernate (entities, session, lazy loading, HQL) | not there: the SQL is written by hand, `MapRow` only removes the assignments |
+| Hibernate (entities, session, lazy loading, HQL) | the generic DAO `TPspEntityDao` for the operations by key (the class declares the table: `@Entity`, `@Table`, `@Column` are `Mapping` or `<entity>`); no session remembering objects, no lazy loading, no HQL: the rest is written SQL, with `MapRow` |
 
 ## Security
 

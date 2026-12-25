@@ -29,7 +29,7 @@ unit pspcontext;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, Xml.Types, Xml.Reader, psppaths, pspbean, pspvalid, psprules;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, Xml.Types, Xml.Reader, psppaths, pspbean, pspvalid, psprules, pspmapping;
 
 { Registra in Registry ciò che il testo dichiara. FileName serve ai messaggi. }
 procedure PspLoadContextText(Registry: TPspBeanRegistry; const Text, FileName: string);
@@ -419,6 +419,84 @@ begin
     Rules.Pattern(Field, Element.GetAttribute('pattern'), Message);
 end;
 
+(* <entity class="TCategoria" table="categorie" db="bottega" [key="Id"]>, con dentro, per ciò che non
+   segue la regola dei nomi, <column property="Nome" name="titolo"/>, <column property="Sconto" empty-null="true"/>
+   (zero o vuoto si scrive NULL) e <skip property="Nota"/>. È la
+   dichiarazione che la classe può fare col metodo Mapping; dove dicono cose diverse vale questa. Le
+   proprietà nominate devono esistere: un nome sbagliato ferma l'avvio. *)
+procedure LoadEntity(Registry: TPspBeanRegistry; Element: TXMLElement);
+var
+  Declared: TPspMapping;
+  Described: TPspBeanClass;
+  Children: TList<TXMLElement>;
+  Child: TXMLElement;
+  Index, Position: Int;
+  Name, PropertyName: string;
+  Known: Boolean;
+begin
+  CheckAttributes(Element, ' class table db key ');
+  Name := Required(Element, 'class');
+  Described := Registry.FindClass(Name);
+  if Described = nil then
+    raise Exception.Create('la classe ' + Name + ' non è fra quelle descritte dal generatore');
+  if PspDeclaredMapping(Name) <> nil then
+    raise Exception.Create('la classe ' + Name + ' ha già un <entity>');
+  Declared := PspDeclareMapping(Name);
+  if Element.HasAttribute('table') then
+  begin
+    if not PspIsSqlName(Element.GetAttribute('table')) then
+      raise Exception.Create('table: «' + Element.GetAttribute('table') + '» non è il nome di una tabella (lettere, cifre e trattini bassi)');
+    Declared.Table(Element.GetAttribute('table'));
+  end;
+  if Element.HasAttribute('db') then
+    Declared.Database(Required(Element, 'db'));
+  if Element.HasAttribute('key') then
+    Declared.Key(Required(Element, 'key'));
+  Children := Element.Elements();
+  for Index := 0 to Children.Count - 1 do
+  begin
+    Child := Children[Index];
+    try
+      if (Child.Name <> 'column') and (Child.Name <> 'skip') then
+        raise Exception.Create('dentro <entity> stanno solo <column> e <skip>');
+      NoChildren(Child);
+      if Child.Name = 'column' then
+        CheckAttributes(Child, ' property name empty-null ')
+      else
+        CheckAttributes(Child, ' property ');
+      PropertyName := Required(Child, 'property');
+      Known := False;
+      for Position := 0 to Described.Properties.Count - 1 do
+        if Described.Properties[Position].LowerName = LowerCase(PropertyName) then
+          Known := True;
+      if not Known then
+        raise Exception.Create('la classe ' + Name + ' non ha una proprietà published con questo nome');
+      if Child.Name = 'column' then
+      begin
+        if not Child.HasAttribute('name') and not Child.HasAttribute('empty-null') then
+          raise Exception.Create('ci vuole name (il nome della colonna) oppure empty-null="true", o tutti e due');
+        if Child.HasAttribute('name') then
+        begin
+          if not PspIsSqlName(Required(Child, 'name')) then
+            raise Exception.Create('name: «' + Child.GetAttribute('name') + '» non è il nome di una colonna (lettere, cifre e trattini bassi)');
+          Declared.Column(PropertyName, Child.GetAttribute('name'));
+        end;
+        if Child.HasAttribute('empty-null') then
+        begin
+          if Child.GetAttribute('empty-null') <> 'true' then
+            raise Exception.Create('empty-null: si scrive solo empty-null="true"');
+          Declared.EmptyIsNull(PropertyName);
+        end;
+      end
+      else
+        Declared.Skip(PropertyName);
+    except
+      on E: Exception do
+        raise Exception.Create(Describe(Child) + ': ' + E.Message);
+    end;
+  end;
+end;
+
 (* <rules class="TCliente"> oppure <rules name="checkout">, con dentro i <field>. Per una classe i
    campi devono essere sue proprietà published: un nome sbagliato ferma l'avvio. *)
 procedure LoadRules(Registry: TPspBeanRegistry; Element: TXMLElement);
@@ -584,6 +662,8 @@ begin
       end;
     'rules':
       LoadRules(Registry, Element);
+    'entity':
+      LoadEntity(Registry, Element);
     'migrations':
       begin
         { i file SQL numerati di una base di dati: la cartella è accanto a questo file, se non
@@ -597,7 +677,7 @@ begin
       end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, '
-      + 'error-handler, cors, cache, etag, security, protect, migrations, formats, message, rules)');
+      + 'error-handler, cors, cache, etag, security, protect, migrations, formats, message, rules, entity)');
   end;
 end;
 

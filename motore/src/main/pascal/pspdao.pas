@@ -34,6 +34,9 @@ type
       colonna NULL lascia la proprietà com'è. Restituisce quante proprietà ha riempito. La
       classe di Target dev'essere fra quelle date al generatore. }
     function MapRow(Target: TPspBean): Int;
+    { La colonna Column della riga corrente dentro la proprietà Found di Target, secondo il suo
+      tipo. Falso, e la proprietà resta com'è, se la colonna è NULL o il tipo non si conserva. }
+    function FillProperty(Target: TPspBean; Found: TPspBeanProperty; const Column: string): Boolean;
     { Esegue Work dentro una transazione sulla base Conn. Le eccezioni di Work passano così come
       sono dopo l'annullamento; quelle della base diventano EPspDataError. }
     procedure InTransaction(const Conn: string; Work: TPspDaoWork);
@@ -45,6 +48,9 @@ type
     function Db: TPspDbSession;
   end;
 
+{ Se E viene dalla base di dati ne solleva un'altra, EPspDataError (EPspDuplicateKey per una chiave
+  o un valore unico già presenti); le eccezioni del sito restano come sono, e chi chiama rilancia. }
+procedure PspTranslateDataError(E: Exception);
 { Vero se il messaggio dell'errore è quello di un'unicità violata. }
 function PspIsDuplicateKey(const Message: string): Boolean;
 
@@ -61,7 +67,7 @@ end;
 
 { Le eccezioni del sito passano; quelle della base prendono una forma sola. Vero se E è stata
   tradotta (e allora ne è partita un'altra). }
-procedure Translate(E: Exception);
+procedure PspTranslateDataError(E: Exception);
 begin
   if E is EPspDataError then
     Exit;
@@ -101,22 +107,41 @@ begin
     Found := PspBeanProperty(Target, Name);
     if Found = nil then
       Found := PspBeanProperty(Target, ReplaceAll(Name, '_', ''));
-    if (Found = nil) or not Found.Writable or FDb.FieldIsNull(Name) then
+    if (Found = nil) or not Found.Writable then
       Continue;
-    case Found.Kind of
-      propInteger: PspBeanSet(Target, Found.Name, PspInteger(FDb.FieldInt(Name)));
-      propBoolean: PspBeanSet(Target, Found.Name, PspBoolean(FDb.FieldInt(Name) <> 0));
-      propFloat: PspBeanSet(Target, Found.Name, PspFloat(FDb.FieldFloat(Name)));
-      propText: PspBeanSet(Target, Found.Name, PspText(FDb.Field(Name)));
-      propDate: PspBeanSet(Target, Found.Name, PspFromDate(FDb.FieldDate(Name)));
-      propTime: PspBeanSet(Target, Found.Name, PspFromTime(FDb.FieldTime(Name)));
-      propDateTime: PspBeanSet(Target, Found.Name, PspFromDateTime(FDb.FieldDateTime(Name)));
-      propInstant: PspBeanSet(Target, Found.Name, PspFromInstant(FDb.FieldInstant(Name)));
-    else
-      Continue;
-    end;
-    Result := Result + 1;
+    if FillProperty(Target, Found, Name) then
+      Result := Result + 1;
   end;
+end;
+
+function TPspDao.FillProperty(Target: TPspBean; Found: TPspBeanProperty; const Column: string): Boolean;
+var
+  Whole: Int64;
+begin
+  Result := False;
+  if FDb.FieldIsNull(Column) then
+    Exit;
+  case Found.Kind of
+    propInteger:
+      begin
+        { FieldInt, come nelle pagine, dà un intero a 32 bit: una proprietà Int64 lo vuole intero.
+          Ciò che non è scritto come un intero (un numero con la virgola, un testo) resta a FieldInt,
+          che arrotonda o dice che cosa non va }
+        if not PspParseInteger(FDb.Field(Column), Whole) then
+          Whole := FDb.FieldInt(Column);
+        PspBeanSet(Target, Found.Name, PspInteger(Whole));
+      end;
+    propBoolean: PspBeanSet(Target, Found.Name, PspBoolean(FDb.FieldInt(Column) <> 0));
+    propFloat: PspBeanSet(Target, Found.Name, PspFloat(FDb.FieldFloat(Column)));
+    propText: PspBeanSet(Target, Found.Name, PspText(FDb.Field(Column)));
+    propDate: PspBeanSet(Target, Found.Name, PspFromDate(FDb.FieldDate(Column)));
+    propTime: PspBeanSet(Target, Found.Name, PspFromTime(FDb.FieldTime(Column)));
+    propDateTime: PspBeanSet(Target, Found.Name, PspFromDateTime(FDb.FieldDateTime(Column)));
+    propInstant: PspBeanSet(Target, Found.Name, PspFromInstant(FDb.FieldInstant(Column)));
+  else
+    Exit;
+  end;
+  Result := True;
 end;
 
 procedure TPspDao.InTransaction(const Conn: string; Work: TPspDaoWork);
@@ -137,7 +162,7 @@ begin
   except
     on E: Exception do
     begin
-      Translate(E);
+      PspTranslateDataError(E);
       raise;
     end;
   end;
@@ -150,7 +175,7 @@ begin
   except
     on E: Exception do
     begin
-      Translate(E);
+      PspTranslateDataError(E);
       raise;
     end;
   end;

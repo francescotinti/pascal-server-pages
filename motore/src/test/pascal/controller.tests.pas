@@ -2399,7 +2399,7 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, error-handler, cors, cache, etag, security, protect, migrations, formats, message, rules)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, error-handler, cors, cache, etag, security, protect, migrations, formats, message, rules, entity)',
     ContextProblem('<fagiolo/>'));
   AssertEquals('sito.xml: <etag>: manca l''attributo «path»', ContextProblem('<etag/>'));
   AssertEquals('sito.xml: <etag path="listino">: PspBeans.AddBodyETag: l''indirizzo comincia con «/»: listino', ContextProblem('<etag path="listino"/>'));

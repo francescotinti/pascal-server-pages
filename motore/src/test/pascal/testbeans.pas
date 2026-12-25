@@ -5,7 +5,7 @@ unit testbeans;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspbean, psprules;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspbean, psprules, pspmapping;
 
 type
   TContatore = class;
@@ -84,6 +84,28 @@ type
     property Visto: TInstant read FVisto write FVisto;
   end;
 
+  { una classe che sta in una tabella e lo dice da sé (Mapping): una colonna col nome suo, una
+    proprietà che nella tabella non c'è, le date }
+  TConsegna = class(TPspBean)
+  private
+    FId: Int;
+    FTitolo, FNota: string;
+    FGiorno: TDate;
+    FAlle: TTime;
+    FQuando: TDateTime;
+    FVisto: TInstant;
+  public
+    procedure Mapping(Into: TPspMapping); override;
+  published
+    property Id: Int read FId write FId;
+    property Titolo: string read FTitolo write FTitolo;
+    property Nota: string read FNota write FNota;
+    property Giorno: TDate read FGiorno write FGiorno;
+    property Alle: TTime read FAlle write FAlle;
+    property Quando: TDateTime read FQuando write FQuando;
+    property Visto: TInstant read FVisto write FVisto;
+  end;
+
   { condiviso da tutte le pagine }
   TContatore = class(TPspBean)
   private
@@ -105,6 +127,14 @@ begin
   Into.Required('prezzocent', 'Quanto costa?');
   Into.Range('prezzocent', 'integer', '1', '100000');
   Into.Accept('attivo');
+end;
+
+procedure TConsegna.Mapping(Into: TPspMapping);
+begin
+  Into.Table('psp_prova_consegne');
+  Into.Database('orm');
+  Into.Column('Titolo', 'title_text');
+  Into.Skip('Nota');
 end;
 
 function TArticolo.GetDoppio: Int;

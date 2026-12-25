@@ -529,6 +529,145 @@ begin
 end;
 
 type
+  TConsegna_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TConsegna_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TConsegna_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id titolo nota giorno alle quando visto ') >= 0;
+end;
+
+function TConsegna_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TConsegna;
+begin
+  Result := PspNone();
+  Target := TConsegna(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConsegna.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TConsegna.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConsegna.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'titolo':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConsegna.Titolo');
+        Target.Titolo := PspBeanText(Args, 0, 'TConsegna.Titolo');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConsegna.Titolo');
+        Result := PspText(Target.Titolo);
+      end;
+    'nota':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConsegna.Nota');
+        Target.Nota := PspBeanText(Args, 0, 'TConsegna.Nota');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConsegna.Nota');
+        Result := PspText(Target.Nota);
+      end;
+    'giorno':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConsegna.Giorno');
+        Target.Giorno := PspToDate(Args[0], 'TConsegna.Giorno');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConsegna.Giorno');
+        Result := PspFromDate(Target.Giorno);
+      end;
+    'alle':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConsegna.Alle');
+        Target.Alle := PspToTime(Args[0], 'TConsegna.Alle');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConsegna.Alle');
+        Result := PspFromTime(Target.Alle);
+      end;
+    'quando':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConsegna.Quando');
+        Target.Quando := PspToDateTime(Args[0], 'TConsegna.Quando');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConsegna.Quando');
+        Result := PspFromDateTime(Target.Quando);
+      end;
+    'visto':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConsegna.Visto');
+        Target.Visto := PspToInstant(Args[0], 'TConsegna.Visto');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConsegna.Visto');
+        Result := PspFromInstant(Target.Visto);
+      end;
+  else
+    PspBeanNoMember('TConsegna', Member);
+  end;
+end;
+
+function TConsegna_Class.TypeName: string;
+begin
+  Result := 'TConsegna';
+end;
+
+function TConsegna_Class.NewBean: TPspBean;
+begin
+  Result := TConsegna.Create();
+end;
+
+function TConsegna_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TConsegna_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TConsegna';
+end;
+
+function TConsegna_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Titolo: string read write;' + #10
+    + 'property Nota: string read write;' + #10
+    + 'property Giorno: TDate read write;' + #10
+    + 'property Alle: TTime read write;' + #10
+    + 'property Quando: TDateTime read write;' + #10
+    + 'property Visto: TInstant read write;' + #10
+    ;
+end;
+
+type
   TContatore_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -609,6 +748,7 @@ initialization
   PspBeans().Provide(TPunto_Class.Create());
   PspBeans().Provide(TArticolo_Class.Create());
   PspBeans().Provide(TScadenza_Class.Create());
+  PspBeans().Provide(TConsegna_Class.Create());
   PspBeans().Provide(TContatore_Class.Create());
 
 end.

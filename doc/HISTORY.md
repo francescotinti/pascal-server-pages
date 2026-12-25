@@ -2,6 +2,34 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — ORM, tappa O1: mappatura e operazioni per chiave
+
+Piano O1–O4 approvato dall'utente con quattro scelte: nel motore e non in una libreria nuova; la mappatura
+dichiarata nei due modi delle regole (classe o file del sito); nell'esempio di ricerca zero e vuoto vogliono
+dire «non filtrare»; forma a DAO come in openutils-bshd5 (letto prima di pianificare: se ne prendono le
+idee, non il codice), non active record.
+
+- **`pspmapping.pas`** (senza dipendenze dal motore): `TPspMapping` (`Table`, `Database`, `Key`, `Column`,
+  `Skip`, `EmptyIsNull`), il registro delle dichiarazioni del file del sito, `PspColumnName`
+  (`PrezzoCent` → `prezzo_cent`, `IVAEstera` → `iva_estera`), `PspIsSqlName`.
+- **`psporm.pas`**: `TPspEntityDao` (da `TPspDao`) con `Get`, `Load`, `Exists`, `Count`, `FindAll`, `Save`,
+  `Update`, `SaveOrUpdate`, `Delete`; `PspEntityPlan` controlla la dichiarazione (`EPspMapping`);
+  `PspMappingProblem` la prova contro la base, e `pspdmain.pas` lo chiama all'avvio dopo le migrazioni.
+- **`TPspBean.Mapping`** (virtuale, vuoto) e l'elemento **`<entity>`** del file del sito, con `<column>` e
+  `<skip>`; il file vince sulla classe, cosa per cosa.
+- **NULL** (nota di un agente a lato, accolta in questa tappa): una colonna NULL si legge zero o vuoto, e
+  `Update` l'avrebbe riscritta così; `EmptyIsNull` per proprietà fa scrivere NULL per zero, vuoto e falso.
+  Serve alla bottega in O4 (`prodotti.prezzo_offerta`).
+- **Interi a 64 bit**: `MapRow` leggeva gli interi con `FieldInt`, che come nelle pagine dà 32 bit: un
+  `Int64` di 5 000 000 000 tornava 705 032 704. `FillProperty` (nuovo, usato da `MapRow` e dal DAO
+  generico) legge il numero intero.
+- **MySQL** conta zero righe se `update` non cambia nulla: `Update` allora guarda se la riga c'è.
+- **Test**: `orm.tests.pas` (4 test: nomi, dichiarazioni che non stanno in piedi, righe per chiave, file
+  del sito); classe di prova `TConsegna` (date, colonna col nome suo, proprietà esclusa). 296 test, anche
+  su PostgreSQL, MariaDB e MySQL 8.
+- **Non provato**: il controllo all'avvio dentro un server acceso (nessun sito ha ancora un'entità: arriva
+  con la bottega in O4); è provata la funzione che il server chiama.
+
 ## 2026-12-25 — Blaise al ramo principale di oggi
 
 - **Fissato** `6d6f9b6a` (90 commit dopo la v0.17.0; costanti, confronti fra interi con e senza segno,

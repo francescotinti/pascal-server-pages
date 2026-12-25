@@ -23,7 +23,8 @@ uses
   Config.Tests,
   Migrate.Tests,
   Log.Tests,
-  Valid.Tests;
+  Valid.Tests,
+  Orm.Tests;
 
 begin
   Halt(RunAll());

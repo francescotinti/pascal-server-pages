@@ -18,7 +18,7 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, pspcache, psputil, pspproblem, psprules, Json.Types, Json.Reader, logkit.event, logkit.logger;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, pspcache, psputil, pspproblem, psprules, pspmapping, Json.Types, Json.Reader, logkit.event, logkit.logger;
 
 const
   { quanti livelli di oggetti dentro oggetti, e quanti elementi in una lista, accetta una richiesta }
@@ -158,6 +158,10 @@ type
       classe le dichiara qui, una volta; TPspForm.Validate le applica. Di suo: nessuna. Il file del
       sito può sostituirle campo per campo (<rules class="…">). }
     procedure Rules(Into: TPspRuleSet); virtual;
+    { Come la classe sta in una tabella (psporm.pas): chi la vuole conservare con un DAO generico
+      dice qui tabella e base, e ciò che non segue la regola dei nomi. Il file del sito (<entity>)
+      può dire lo stesso, e dove dice altro vince. }
+    procedure Mapping(Into: TPspMapping); virtual;
     property Context: TPspBeanContext read FContext write FContext;
   end;
 
@@ -706,6 +710,9 @@ type
     { La chiama l'unità generata, per ogni classe. }
     procedure Provide(BeanClass: TPspBeanClass);
     function FindClass(const TypeName: string): TPspBeanClass;
+    { le classi descritte dal generatore, nell'ordine in cui sono state consegnate }
+    function ClassCount: Int;
+    function ClassAt(Index: Int): TPspBeanClass;
     { Una classe che le pagine incontrano solo come risultato di un metodo. }
     procedure AddClass(const TypeName: string);
     { Una variabile delle pagine: un oggetto nuovo a ogni esecuzione di pagina. }
@@ -1074,6 +1081,10 @@ begin
 end;
 
 procedure TPspBean.Rules(Into: TPspRuleSet);
+begin
+end;
+
+procedure TPspBean.Mapping(Into: TPspMapping);
 begin
 end;
 
@@ -1874,6 +1885,16 @@ begin
   Result := nil;
   if not FClassByLowerName.TryGetValue(LowerCase(TypeName), Result) then
     Result := nil;
+end;
+
+function TPspBeanRegistry.ClassCount: Int;
+begin
+  Result := FClasses.Count;
+end;
+
+function TPspBeanRegistry.ClassAt(Index: Int): TPspBeanClass;
+begin
+  Result := FClasses[Index];
 end;
 
 procedure TPspBeanRegistry.AddClass(const TypeName: string);

@@ -10,9 +10,13 @@ Piani finiti: registri, posta, validazione, plugin di PasBuild, cliente di prova
 stato di salute e misure, lavori in sottofondo, cache HTTP e compressione, autenticazione (TOTP, OpenID
 Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da pianificare a tappe:
 
+- **ORM, in corso** (piano O1–O4 approvato il 2026-12-25; `doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il
+  DAO generico»). Fatta O1. Restano: **O2** ricerca per esempio (`FindFiltered(Esempio)`: «contiene»,
+  senza badare a maiuscole, proprietà escluse, criteri aggiunti; zero e vuoto = non filtrare), ordinamento,
+  pagina e totale legati a `TPspTable`; **O3** associazioni (un oggetto, una lista) caricate solo quando il
+  DAO lo chiede; **O4** la bottega (categorie, utenti, elenco dei prodotti dell'area) sul DAO generico,
+  documenti, `doc/CONFRONTO.md`.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
-- **ORM**: rimandato, non escluso (utente, 2026-12-25); prima di pianificarlo si legge il codice di
-  openutils-bshd5.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
 Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI verde, poi la successiva.
@@ -119,6 +123,13 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   migrazione?).
 - I README di `migrationsdb`, `authdb` e `logkit` non sono stati riletti dall'utente.
 - Certificati client verso la base; basi in sola lettura.
+
+### ORM
+
+- Il controllo all'avvio delle classi con una tabella non è provato in un server acceso (arriva con O4).
+- `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
+  accanto a un NULL) ci vuole altro.
+- La chiave è un intero solo; `FindAll` senza limite di righe (le pagine arrivano con O2).
 
 ### Oggetti, dispatcher, REST, pagine
 

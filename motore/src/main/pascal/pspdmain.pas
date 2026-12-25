@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, pspjobs, pspmetrics, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, pspjobs, pspmetrics, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, psporm, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
@@ -290,6 +290,23 @@ end;
   e della prima richiesta. Un errore solleva un'eccezione: il server non parte con uno schema a
   metà. --no-migrate le salta (le applica un altro, o le si vuole guardare prima); con StatusOnly
   (--migrate-status) si scrive solo a che punto è ogni base. }
+{ Le classi del sito che stanno in una tabella (il metodo Mapping, <entity> nel file del sito),
+  provate contro la base vera dopo le migrazioni: '' se corrispondono. }
+function EntityProblem: string;
+var
+  Session: TPspDbSession;
+begin
+  Session := TPspDbSession.Create(GHandler.Engine.Databases);
+  Result := PspMappingProblem(Session, PspBeans());
+  try
+    Session.Finish();
+  except
+    on E: Exception do
+      if Result = '' then
+        Result := PspDbText(E.Message);
+  end;
+end;
+
 function RunMigrations(StatusOnly: Boolean): Int;
 var
   Index, Equal, Other: Int;
@@ -458,6 +475,10 @@ begin
     { lo stesso per la coda dei lavori: le sue tabelle le crea un passo di migrazione del sito }
     if not Flag('migrate-status') and (PspJobQueueProblem(GHandler.Engine, PspBeans()) <> '') then
       raise Exception.Create(PspJobQueueProblem(GHandler.Engine, PspBeans()));
+    { le classi conservate da un DAO generico: tabella e colonne devono esserci, altrimenti il
+      primo errore lo vedrebbe un visitatore }
+    if not Flag('migrate-status') and not Flag('no-migrate') and (EntityProblem() <> '') then
+      raise Exception.Create(EntityProblem());
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then
       GHandler.Engine.Mailer.SetTarget(Option('mail', ''));
