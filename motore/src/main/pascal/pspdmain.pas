@@ -454,6 +454,9 @@ begin
     PspLogUseDatabases(GHandler.Engine.Databases);
     if not Flag('migrate-status') and (PspLogDatabaseProblem() <> '') then
       raise Exception.Create(PspLogDatabaseProblem());
+    { lo stesso per la coda dei lavori: le sue tabelle le crea un passo di migrazione del sito }
+    if not Flag('migrate-status') and (PspJobQueueProblem(GHandler.Engine, PspBeans()) <> '') then
+      raise Exception.Create(PspJobQueueProblem(GHandler.Engine, PspBeans()));
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then
       GHandler.Engine.Mailer.SetTarget(Option('mail', ''));
@@ -676,7 +679,8 @@ begin
   if GSessionSaver <> nil then
     SpawnFiber(@SessionSaverFiber, nil);
   GJobs := nil;
-  if PspBeans().JobCount() > 0 then
+  { anche senza lavori dichiarati, se c'è la coda: le lettere di SendMailLater sono righe sue }
+  if (PspBeans().JobCount() > 0) or (PspBeans().JobQueueDb() <> '') then
   begin
     if JobWorkers = 0 then
       GetLogger(PspLogServer).Info('lavori in sottofondo: dichiarati ' + IntToStr(PspBeans().JobCount()) + ', spenti (--job-workers=0)')

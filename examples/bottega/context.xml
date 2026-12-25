@@ -65,6 +65,10 @@
   <job id="logCleanup" class="TLogCleanupJob" at="03:40">
     <property name="Keep" value="20000"/>
   </job>
+  <!-- La coda dei lavori, nella base del sito (tabelle psp_jobs e psp_job_runs, dal passo 015 di
+       bottega.pas): ci va la conferma dell'ordine (SendMailLater in confermacontroller.pas), e con
+       lei un lavoro a orario gira in un programma solo anche se la stessa base ne serve più d'uno. -->
+  <job-queue db="bottega"/>
 
   <!-- ===== Chi li riceve ===== -->
   <!-- I controller li ricevono da soli, per tipo (default-autowire). Qui lo stesso scritto a mano,

@@ -130,19 +130,19 @@ begin
 end;
 
 function TBottegaController.RifaiFoto(FotoId: Int): Boolean;
-const
-  PROVA = 'prova-foto.jpg';
 var
-  Originale, Nome: string;
+  Originale, Nome, Prova: string;
   Indice: Int;
 begin
   Originale := Fotografie.Originale(FotoId);
   if (Originale = '') or not UploadExists(Originale) then
     Exit(False);
-  { prima una prova: se l'originale non si legge, le misure di prima restano dove sono }
-  DeleteUpload(PROVA);
-  Result := ResizeUpload(Originale, PROVA, LATI_FOTO[0], LATI_FOTO[0]);
-  DeleteUpload(PROVA);
+  { prima una prova: se l'originale non si legge, le misure di prima restano dove sono. Il nome è
+    di questa richiesta sola: con un nome fisso due foto rifatte nello stesso istante si
+    cancellavano la prova a vicenda, e una era rifiutata come «non si legge» }
+  Prova := 'prova-foto-' + Copy(RandomToken(), 0, 16) + '.jpg';
+  Result := ResizeUpload(Originale, Prova, LATI_FOTO[0], LATI_FOTO[0]);
+  DeleteUpload(Prova);
   if not Result then
     Exit;
   for Indice := 0 to High(TAGLIE_FOTO) do

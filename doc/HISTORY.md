@@ -2,6 +2,50 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Lavori in sottofondo, tappa L3: posta in coda e più programmi
+
+- **`SendMailLater`** nei controller e nei lavori: la lettera è una riga della coda col nome `psp.mail`
+  (del motore; un sito non lo può dichiarare né chiedere con `Enqueue`), scritta in un testo solo
+  (`PspMailPack`: ogni parte con la sua lunghezza davanti) con HTML, risposta e copie. Chi fa girare i
+  lavori la spedisce col `TPspMailer` di sempre; otto tentativi (30 secondi, poi il doppio: poco più di
+  un'ora), poi resta fra le fallite.
+- **Niente allegati in coda**: la riga sta in 32 KB (su MySQL `text` ne tiene 64). Chi li vuole scrive
+  un lavoro in coda che li costruisce e chiama `SendMail`: per questo il contesto dei lavori ora sa
+  preparare un messaggio (`MailHtml`, copie, allegati), cosa che in L1 non faceva. In L1 i documenti
+  dicevano «`SendMail` da un lavoro», ma `TPspJob` non aveva il metodo: ora c'è.
+- **Un lavoro a orario in un programma solo**: tabella `psp_job_runs` (lavoro, ultimo giro). Chi sta per
+  fare un giro legge la riga e la cambia solo se è ancora quella letta (confronta e scambia), e solo se
+  l'ultimo giro è più vecchio dell'intervallo (mezza giornata per `at`). Ne viene anche ciò che in L1
+  era rimasto da decidere: un programma riavviato sa dell'ultimo giro. Vale per i siti con
+  `<job-queue>`; gli altri restano com'erano.
+- `TPspJobTableStep` crea ora anche `psp_job_runs`: un passo cambiato a un'ora dalla pubblicazione,
+  quando nessun sito lo usava; l'avvio controlla che le due tabelle ci siano.
+- **Bottega**: migrazione 015, `<job-queue db="bottega"/>`, conferma dell'ordine con `SendMailLater`.
+  Le prove che fermavano il sito subito dopo l'ordine ora aspettano la lettera (prima era partita
+  prima della risposta). Una verifica nuova (261): coi lavori spenti l'ordine lascia una riga e nessuna
+  lettera; un secondo programma sulla stessa base la spedisce e toglie la riga.
+- **Provato**: il test del motore esteso (283, sulle quattro basi); bottega 261 al primo giro; nelle
+  risposte registrate cambia una riga sola (la migrazione 015 in `base.txt`), e le lettere sono le
+  stesse di prima.
+- **Un 503 che la coda ha fatto emergere**: la prova sotto carico della bottega, dopo 40 ordini, entra
+  nell'area riservata mentre le 40 lettere partono (80 scritture in 0,3 secondi). Tre giri su sei
+  `GET /admin/attiva` rispondeva 503 «database is locked», subito e non dopo i 2 secondi d'attesa.
+  Causa: il DAO cerca l'utente (una riga) e l'istruzione resta sulla sua riga, quindi la connessione
+  tiene il blocco di lettura di SQLite; il deposito del secondo fattore scrive poi sulla stessa
+  connessione, e SQLite rifiuta all'istante chi vuole passare da lettura a scrittura mentre un altro
+  aspetta di scrivere (aspettare sarebbe uno stallo). Provato chiudendo a forza la lettura: 0 su 6.
+  Rimedio tenuto: `TPspDbStatement` (`pspdb.pas`) copiata una riga chiede subito quella dopo
+  (`StepAhead`); se non c'è, l'istruzione è finita e il blocco è libero. Nessun cambio per chi scrive
+  pagine. Dopo: 0 giri su 30 con la coda che si svuota durante l'ingresso e i caricamenti.
+- **E un difetto della bottega venuto a galla col rimedio**: con la lettura avanti un caricamento su
+  dodici ogni tanto era rifiutato («La foto non si legge»: 3 giri su 36; senza la lettura avanti 0 su
+  24). `RifaiFoto` usava un nome fisso per il file di prova (`prova-foto.jpg`): due richieste insieme
+  se lo cancellavano. Finché le richieste restavano in fila sul blocco di SQLite non capitava. Nome
+  della richiesta, come già in `AggiungiFoto`: 0 su 40.
+- La prova sotto carico ora aspetta le 40 lettere (arrivano in tre decimi di secondo).
+- Inciampi: `Packed` è una parola riservata di Blaise (variabile rinominata); il testo di una lettera
+  con HTML esce codificato, quindi nei test si cerca l'intestazione, non il testo.
+
 ## 2026-12-25 — Lavori in sottofondo, tappa L2: la coda
 
 - **Lavori in coda**: `<job id class queue="true" [attempts]>` e `<job-queue db>` nel file del sito;

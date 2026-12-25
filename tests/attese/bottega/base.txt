@@ -345,6 +345,7 @@ psp_migrations [('version', 11), ('name', '011 token'), ('checksum', 'code'), ('
 psp_migrations [('version', 12), ('name', '012 monouso'), ('checksum', 'code'), ('applied_at', '…')]
 psp_migrations [('version', 13), ('name', '013 secondo fattore'), ('checksum', 'code'), ('applied_at', '…')]
 psp_migrations [('version', 14), ('name', '014_app_logs.sql'), ('checksum', 'COLLEGAMENTO'), ('applied_at', '…')]
+psp_migrations [('version', 15), ('name', '015 lavori'), ('checksum', 'code'), ('applied_at', '…')]
 psp_totp [('user_id', '1'), ('secret', '…'), ('active', 1), ('last_step', '…'), ('created_at', '…')]
 psp_totp_codes [('code_hash', '…'), ('user_id', '1')]
 psp_totp_codes [('code_hash', '…'), ('user_id', '1')]

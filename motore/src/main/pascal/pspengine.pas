@@ -465,6 +465,7 @@ type
     function OnceToken: string;
     function CheckOnce(const Offered: string): Boolean;
     function SendMail(const Who, Recipient, Subject, Body: string): Boolean;
+    procedure SendMailLater(const Who: string; Session: TPspDbSession; const Recipient, Subject, Body: string);
     procedure MailPrepare(const Who, What, First, Second, Third: string);
     procedure RenewSession;
     function ServerVariable(const Name: string): string;
@@ -1495,6 +1496,20 @@ begin
     GetLogger(PspLogMail).Warn(Problem);
 end;
 
+{ La lettera nella coda dei lavori invece che al relay: gli stessi controlli e lo stesso tetto. }
+procedure TPageRun.SendMailLater(const Who: string; Session: TPspDbSession; const Recipient, Subject, Body: string);
+var
+  Draft: TPspMailDraft;
+begin
+  PspCheckMail(Engine, Who, Recipient, Subject, Body);
+  if MailsSent >= PspMailMaxPerPage then
+    raise Exception.Create(Who + ': al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per pagina');
+  Draft := MailDraft;
+  MailDraft := nil;
+  PspMailEnqueue(Session, PspBeans().JobQueueDb(), Who, Recipient, Subject, Body, Draft, PspJobNowSeconds());
+  MailsSent := MailsSent + 1;
+end;
+
 { Prepara il prossimo messaggio. What: mailhtml, mailreplyto, mailcc, mailbcc, mailattach (nome,
   tipo, contenuto), mailattachupload (un file della cartella dei caricati). }
 procedure TPageRun.MailPrepare(const Who, What, First, Second, Third: string);
@@ -1575,6 +1590,7 @@ type
     function QueryStringAnyCase(const Name: string): string; override;
     function FormAnyCase(const Name: string): string; override;
     function SendMail(const Recipient, Subject, Body: string): Boolean; override;
+    procedure SendMailLater(const Recipient, Subject, Body: string); override;
     procedure MailPrepare(const Who, What, First, Second, Third: string); override;
     function MailEnabled: Boolean; override;
     function PublicUrl: string; override;
@@ -1838,6 +1854,11 @@ end;
 function TEngineBeanContext.SendMail(const Recipient, Subject, Body: string): Boolean;
 begin
   Result := NeedRun().SendMail('Controller.SendMail', Recipient, Subject, Body);
+end;
+
+procedure TEngineBeanContext.SendMailLater(const Recipient, Subject, Body: string);
+begin
+  NeedRun().SendMailLater('Controller.SendMailLater', Db(), Recipient, Subject, Body);
 end;
 
 procedure TEngineBeanContext.MailPrepare(const Who, What, First, Second, Third: string);

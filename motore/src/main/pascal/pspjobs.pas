@@ -35,10 +35,12 @@ type
     FRegistry: TPspBeanRegistry;
     FDb: TPspDbSession;
     FMailsSent: Int;
+    FDraft: TPspMailDraft;
   public
     constructor Create(Engine: TPspEngine; Registry: TPspBeanRegistry);
     { Un lavoro può chiederne un altro. }
     procedure Enqueue(const Job, Payload: string; DelaySeconds: Int); override;
+    procedure SendMailLater(const Recipient, Subject, Body: string); override;
     { A fine giro: chiude la sessione dei dati (una transazione rimasta aperta è annullata). }
     procedure Finish;
     function Stopping: Boolean; override;
@@ -126,6 +128,8 @@ type
     function Find(const Id: string): TPspJobState;
     function RunState(State: TPspJobState; const Payload: string; Attempt: Int): string;
     procedure QueueTrouble(const Problem: string);
+    function ScheduleAllows(State: TPspJobState; NowMs: Int64): Boolean;
+    function SendQueuedMail(const Letter: string; out Hopeless: Boolean): string;
   public
     { Registry: il registro del sito, dopo ResolveBeans. }
     constructor Create(Engine: TPspEngine; Registry: TPspBeanRegistry);
@@ -159,6 +163,8 @@ function PspJobNextDue(Entry: TPspJobEntry; FromMs: Int64; OffsetSeconds: Int): 
 function PspJobFirstDue(Entry: TPspJobEntry; StartMs: Int64; OffsetSeconds: Int): Int64;
 function PspJobClockMs: Int64;
 function PspJobOffsetSeconds: Int;
+{ All'avvio, per un sito con <job-queue>: '' se le tabelle della coda ci sono, altrimenti che cosa manca. }
+function PspJobQueueProblem(Engine: TPspEngine; Registry: TPspBeanRegistry): string;
 
 implementation
 
@@ -168,6 +174,24 @@ const
 function PspJobClockMs: Int64;
 begin
   Result := InstantNow().ToUnixMillis();
+end;
+
+function PspJobQueueProblem(Engine: TPspEngine; Registry: TPspBeanRegistry): string;
+var
+  Session: TPspDbSession;
+begin
+  Result := '';
+  if Registry.JobQueueDb() = '' then
+    Exit;
+  Session := TPspDbSession.Create(Engine.Databases);
+  Result := PspJobTablesProblem(Session, Registry.JobQueueDb());
+  try
+    Session.Finish();
+  except
+    on E: Exception do
+      if Result = '' then
+        Result := PspDbText(E.Message);
+  end;
 end;
 
 function PspJobOffsetSeconds: Int;
@@ -271,13 +295,17 @@ end;
 function TPspJobContext.SendMail(const Recipient, Subject, Body: string): Boolean;
 var
   Problem: string;
+  Draft: TPspMailDraft;
 begin
   PspCheckMail(FEngine, 'SendMail', Recipient, Subject, Body);
   if FMailsSent >= PspMailMaxPerPage then
     raise Exception.Create('SendMail: al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per giro di un lavoro');
   FMailsSent := FMailsSent + 1;
   Problem := '';
-  Result := FEngine.Mailer.SendWith(Recipient, Subject, Body, nil, Problem);
+  Draft := FDraft;
+  { ciò che è stato preparato vale per un messaggio solo, riuscito o no }
+  FDraft := nil;
+  Result := FEngine.Mailer.SendWith(Recipient, Subject, Body, Draft, Problem);
   if Problem <> '' then
     GetLogger(PspLogMail).Warn(Problem);
 end;
@@ -382,9 +410,45 @@ begin
   raise Outside('HasView');
 end;
 
+{ Come da una pagina, tranne i file caricati, che da qui non si raggiungono. }
 procedure TPspJobContext.MailPrepare(const Who, What, First, Second, Third: string);
+var
+  Refusal: string;
 begin
-  raise Outside('MailPrepare');
+  if What = 'mailattachupload' then
+    raise Outside('MailAttachUpload');
+  if not FEngine.Mailer.Configured() then
+    raise Exception.Create(Who + ': posta non configurata (opzioni --mail e --mail-from del server)');
+  if FDraft = nil then
+    FDraft := TPspMailDraft.Create();
+  Refusal := '';
+  try
+    case What of
+      'mailhtml': FDraft.SetHtml(First);
+      'mailreplyto': FDraft.SetReplyTo(First);
+      'mailcc': FDraft.AddCc(First);
+      'mailbcc': FDraft.AddBcc(First);
+      'mailattach': FDraft.Attach(First, Second, Third);
+    end;
+  except
+    on E: Exception do
+      Refusal := E.Message;
+  end;
+  if Refusal <> '' then
+    raise Exception.Create(Who + ': ' + Refusal);
+end;
+
+procedure TPspJobContext.SendMailLater(const Recipient, Subject, Body: string);
+var
+  Draft: TPspMailDraft;
+begin
+  PspCheckMail(FEngine, 'SendMailLater', Recipient, Subject, Body);
+  if FMailsSent >= PspMailMaxPerPage then
+    raise Exception.Create('SendMailLater: al più ' + IntToStr(PspMailMaxPerPage) + ' messaggi per giro di un lavoro');
+  Draft := FDraft;
+  FDraft := nil;
+  PspMailEnqueue(Db(), FRegistry.JobQueueDb(), 'SendMailLater', Recipient, Subject, Body, Draft, PspJobNowSeconds());
+  FMailsSent := FMailsSent + 1;
 end;
 
 function TPspJobContext.FileCount: Int;
@@ -622,7 +686,110 @@ begin
   end;
   Result := Chosen <> nil;
   if Result then
-    RunState(Chosen, '', 1);
+    if Self.ScheduleAllows(Chosen, NowMs) then
+      RunState(Chosen, '', 1);
+end;
+
+{ Con una coda (<job-queue>) l'ultimo giro di ogni lavoro a orario sta nella base, tabella
+  psp_job_runs: fra più programmi sulla stessa base il giro lo fa uno solo, e un programma
+  riavviato sa quando è stato l'ultimo. Senza coda ogni programma fa i suoi giri. Se la base non
+  risponde il giro si salta e si riprova fra un minuto. }
+function TPspJobRunner.ScheduleAllows(State: TPspJobState; NowMs: Int64): Boolean;
+var
+  Session: TPspDbSession;
+  Base, Trouble: string;
+  Gap: Int;
+  LastRun, Resume: Int64;
+begin
+  Base := FRegistry.JobQueueDb();
+  if Base = '' then
+    Exit(True);
+  if State.Entry.EverySeconds > 0 then
+    Gap := State.Entry.EverySeconds
+  else
+    Gap := PspJobDailyGapSeconds;
+  Result := False;
+  Trouble := '';
+  LastRun := 0;
+  Session := TPspDbSession.Create(FEngine.Databases);
+  try
+    Result := PspScheduleClaim(Session, Base, State.Entry.Id, NowMs div 1000, Gap, LastRun);
+  except
+    on E: Exception do
+      Trouble := PspDbText(E.Message);
+  end;
+  try
+    Session.Finish();
+  except
+    on E: Exception do
+      if Trouble = '' then
+        Trouble := PspDbText(E.Message);
+  end;
+  if Trouble <> '' then
+  begin
+    Result := False;
+    QueueTrouble(Trouble);
+  end;
+  if Result then
+    Exit;
+  FLock.Lock();
+  try
+    State.Running := False;
+    if Trouble <> '' then
+      State.NextDueMs := NowMs + 60000
+    else if State.Entry.EverySeconds > 0 then
+    begin
+      { si riprende da dove è arrivato chi ha fatto l'ultimo giro }
+      Resume := (LastRun + Gap) * 1000;
+      if (Resume > NowMs) and (Resume < State.NextDueMs) then
+        State.NextDueMs := Resume;
+    end;
+  finally
+    FLock.Unlock();
+  end;
+  if Trouble = '' then
+    GetLogger(PspLogJobs).Debug('lavoro ' + State.Entry.Id + ': il giro c''è già stato (un altro programma, o questo prima del riavvio)');
+end;
+
+{ Una lettera di SendMailLater presa dalla coda. Dà il motivo se non è partita; Hopeless se
+  riprovare non serve. }
+function TPspJobRunner.SendQueuedMail(const Letter: string; out Hopeless: Boolean): string;
+var
+  Recipient, Subject, Body, Problem: string;
+  Draft: TPspMailDraft;
+begin
+  Result := '';
+  Hopeless := False;
+  if not PspMailUnpack(Letter, Recipient, Subject, Body, Draft) then
+  begin
+    Hopeless := True;
+    Exit('la riga non contiene una lettera che si legge');
+  end;
+  if not FEngine.Mailer.Configured() then
+    Exit('posta non configurata in questo programma (opzioni --mail e --mail-from)');
+  FLock.Lock();
+  try
+    FBusy := FBusy + 1;
+  finally
+    FLock.Unlock();
+  end;
+  Problem := '';
+  try
+    if not FEngine.Mailer.SendWith(Recipient, Subject, Body, Draft, Problem) and (Problem = '') then
+      Problem := 'la lettera non è partita';
+  except
+    on E: Exception do
+      Problem := E.Message;
+  end;
+  FLock.Lock();
+  try
+    FBusy := FBusy - 1;
+  finally
+    FLock.Unlock();
+  end;
+  if Problem <> '' then
+    GetLogger(PspLogMail).Warn(Problem);
+  Result := Problem;
 end;
 
 { Un guaio della coda (la base non risponde, la tabella manca) si scrive una volta, non a ogni
@@ -639,15 +806,15 @@ begin
     FLock.Unlock();
   end;
   if Tell then
-    GetLogger(PspLogJobs).Error('coda dei lavori (psp_jobs nella base ' + FRegistry.JobQueueDb() + '): ' + Problem);
+    GetLogger(PspLogJobs).Error('lavori, tabelle psp_jobs e psp_job_runs nella base ' + FRegistry.JobQueueDb() + ': ' + Problem);
 end;
 
 function TPspJobRunner.RunQueued(NowMs: Int64): Boolean;
 var
   Session: TPspDbSession;
   Base, Id, Job, Payload, Problem, Trouble: string;
-  Attempt, Index: Int;
-  Look, Release, Claimed: Boolean;
+  Attempt, Index, Limit: Int;
+  Look, Release, Claimed, Hopeless: Boolean;
   NowSeconds: Int64;
   Log: TLogger;
 begin
@@ -704,30 +871,39 @@ begin
   end;
   Log := GetLogger(PspLogJobs);
   Index := FRegistry.FindJob(Job);
-  if (Index < 0) or not FRegistry.JobAt(Index).Queued then
+  Limit := 0;
+  if Job = PspMailJobName then
+  begin
+    Problem := Self.SendQueuedMail(Payload, Hopeless);
+    if not Hopeless then
+      Limit := PspMailJobAttempts;
+  end
+  else if (Index < 0) or not FRegistry.JobAt(Index).Queued then
   begin
     { una riga di un lavoro che il file del sito non dichiara più: riprovare non serve }
     Problem := 'nel file del sito non c''è un lavoro in coda con questo nome';
-    Attempt := PspJobMaxAttempts;
     Log.Error('lavoro ' + Job + ': ' + Problem);
   end
   else
+  begin
     Problem := RunState(FStates[Index], Payload, Attempt);
+    Limit := FRegistry.JobAt(Index).MaxAttempts;
+  end;
   Trouble := '';
   Session := TPspDbSession.Create(FEngine.Databases);
   try
     if Problem = '' then
       PspJobDone(Session, Base, Id)
-    else if (Index < 0) or (Attempt >= FRegistry.JobAt(Index).MaxAttempts) then
+    else if Attempt >= Limit then
     begin
       PspJobFail(Session, Base, Id, Problem);
-      if Index >= 0 then
+      if Limit > 0 then
         Log.Error('lavoro ' + Job + ': tentativo ' + IntToStr(Attempt) + ', l''ultimo: resta fra i falliti');
     end
     else
     begin
       PspJobRetry(Session, Base, Id, Problem, NowSeconds + PspJobBackoffSeconds(Attempt));
-      Log.Warn('lavoro ' + Job + ': tentativo ' + IntToStr(Attempt) + ' di ' + IntToStr(FRegistry.JobAt(Index).MaxAttempts)
+      Log.Warn('lavoro ' + Job + ': tentativo ' + IntToStr(Attempt) + ' di ' + IntToStr(Limit)
         + ', si riprova fra ' + IntToStr(PspJobBackoffSeconds(Attempt)) + ' secondi');
     end;
   except

@@ -920,11 +920,13 @@ invece che con `<bean>`: il server la fa girare da sé, a intervalli (`every="10
 base restano le ultime ventimila. A differenza di un controllo dello stato di salute, un lavoro **riceve i
 DAO**: a ogni giro il server crea un oggetto nuovo, con una sessione sua sulla base, e gli riempie le
 proprietà come a un controller (qui `AppLogs` per tipo, `Keep` dal file). Non ha una richiesta:
-`GetSession`, `Form` e gli altri danno un errore che lo dice; ha `Db()`, `SendMail`, i registri. Se
+`GetSession`, `Form` e gli altri danno un errore che lo dice; ha `Db()`, la posta (`SendMail`,
+`SendMailLater`, `MailHtml` e gli altri, tranne i file caricati), i registri. Se
 `Run` lascia uscire un'eccezione il giro è fallito: va nei registri (`psp.jobs`), ciò che era in una
 transazione aperta è annullato, e il lavoro riparte al giro dopo. Un lavoro lungo guarda `Stopping()` fra
 un passo e l'altro: all'arresto ha pochi secondi. Gli orari stanno in memoria (un giro che cade a programma
-spento è perso) e con più programmi ognuno fa i suoi giri: i limiti sono in `TECNICO.md`.
+spento è perso); con più programmi sulla stessa base un giro lo fa uno solo se il sito ha la coda
+(`<job-queue>`, qui sotto), altrimenti ognuno fa i suoi: i limiti sono in `TECNICO.md`.
 
 **Un lavoro in coda** è lo stesso `TPspJob`, senza orario: `<job id="orderMail" class="TOrderMailJob"
 queue="true" attempts="5"/>`, con `<job-queue db="bottega"/>` che dice in quale base sta la coda (tabella
@@ -935,6 +937,12 @@ Se fallisce si riprova più tardi, fino ad `attempts` volte, poi resta nella tab
 dentro una transazione, esiste solo se la transazione è confermata. Può girare due volte (consegna «almeno
 una volta»): va scritto perché non faccia danni. È lo `@Async` di Spring, con una coda che sopravvive al
 riavvio (`TECNICO.md`, «La coda»).
+
+**Una lettera in coda** non chiede un lavoro scritto dal sito: in un controller (o in un lavoro)
+`SendMailLater(destinatario, oggetto, testo)` al posto di `SendMail`, con `MailHtml`, `MailReplyTo`,
+`MailCc` e `MailBcc` prima, come sempre. Chi ha fatto la richiesta non aspetta il relay, e se il relay
+non risponde la lettera si riprova da sé per un'ora abbondante. Non porta allegati. La bottega conferma
+così gli ordini (`confermacontroller.pas`).
 
 **Lo stato in una pagina dell'area riservata.** `PspStatus()` (unità `pspstatus`) dà a un controller ciò che
 la porta di `--status-port` dà a chi sorveglia, anche se quella porta è spenta: `PspStatus().Results()` sono

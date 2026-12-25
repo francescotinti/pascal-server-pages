@@ -1194,6 +1194,17 @@ begin
     Enqueue('mailer', 'chiesto da un lavoro')
   else if (Wanted = 'flaky') and (Attempt < 2) then
     raise Exception.Create('la prima volta non va')
+  else if Wanted = 'letter' then
+  begin
+    MailReplyTo('bottega@example.com');
+    SendMailLater('anna@example.com', 'Dal lavoro, in coda', 'Testo');
+  end
+  else if Wanted = 'direct' then
+  begin
+    MailHtml('<p>Dal lavoro</p>');
+    if not SendMail('anna@example.com', 'Dal lavoro, subito', 'Testo') then
+      raise Exception.Create('la lettera non è partita');
+  end
   else if Wanted = 'broken' then
   begin
     { una riga scritta in una transazione che resta aperta: a fine giro non deve restare }
@@ -1234,6 +1245,12 @@ begin
     Text := Text + '|stesso contatore';
   if QueryString('accoda') <> '' then
     Enqueue('queued', QueryString('accoda'));
+  if QueryString('lettera') <> '' then
+  begin
+    MailHtml('<p>Grazie</p>');
+    MailCc('copia@example.com');
+    SendMailLater(QueryString('lettera'), 'In coda dal controller', 'Grazie');
+  end;
   Write(Text + '|' + Archivio.Chi());
 end;
 

@@ -68,6 +68,10 @@ type
     { Name è il nome mostrato a chi riceve; ContentType 'tipo/sottotipo' ('' = dall'estensione
       del nome, e se non la si conosce application/octet-stream). }
     procedure Attach(const Name, ContentType, Content: string);
+    { Per la coda dei lavori: gli allegati in coda non stanno; il resto si mette in fila in Parts
+      (HTML, a chi rispondere, quante copie e quali, quante nascoste e quali). }
+    function HasAttachments: Boolean;
+    procedure Pack(Parts: TList<String>);
     { Riporta tutto nel messaggio della libreria. }
     procedure ApplyTo(Message: TMailMessage);
     { La riga Bcc per chi legge i file di una cartella; '' senza copie nascoste. }
@@ -123,6 +127,11 @@ type
 { Il motivo di una posta non partita, in italiano, dalle parti che dà la libreria. Place è
   'host:porta', per distinguere una connessione mai nata da una caduta a metà. }
 function PspMailText(Fault: TMailFault; Code: Int; const Detail, Place: string): string;
+
+{ Una lettera in un testo solo, per la coda dei lavori (senza allegati), e ripresa: Unpack dà falso
+  se il testo non è una lettera scritta da Pack. Draft non è mai nil dopo un Unpack riuscito. }
+function PspMailPack(const Recipient, Subject, Body: string; Draft: TPspMailDraft): string;
+function PspMailUnpack(const Text: string; out Recipient, Subject, Body: string; out Draft: TPspMailDraft): Boolean;
 
 implementation
 
@@ -214,6 +223,143 @@ begin
     Result := False;
   if Result and ((ContentType[0] = 47) or (ContentType[Length(ContentType) - 1] = 47)) then
     Result := False;
+end;
+
+function TPspMailDraft.HasAttachments: Boolean;
+begin
+  Result := FNames.Count > 0;
+end;
+
+procedure TPspMailDraft.Pack(Parts: TList<String>);
+var
+  Index: Int;
+begin
+  Parts.Add(FHtml);
+  Parts.Add(FReplyTo);
+  Parts.Add(IntToStr(FCc.Count));
+  for Index := 0 to FCc.Count - 1 do
+    Parts.Add(FCc[Index]);
+  Parts.Add(IntToStr(FBcc.Count));
+  for Index := 0 to FBcc.Count - 1 do
+    Parts.Add(FBcc[Index]);
+end;
+
+{ Una lettera in un testo solo: ogni parte con la sua lunghezza davanti («5:ciao!»). }
+function PspMailPack(const Recipient, Subject, Body: string; Draft: TPspMailDraft): string;
+var
+  Parts: TList<String>;
+  Index: Int;
+begin
+  Parts := TList<String>.Create();
+  Parts.Add('m1');
+  Parts.Add(Recipient);
+  Parts.Add(Subject);
+  Parts.Add(Body);
+  if Draft <> nil then
+    Draft.Pack(Parts)
+  else
+  begin
+    Parts.Add('');
+    Parts.Add('');
+    Parts.Add('0');
+    Parts.Add('0');
+  end;
+  Result := '';
+  for Index := 0 to Parts.Count - 1 do
+    Result := Result + IntToStr(Length(Parts[Index])) + ':' + Parts[Index];
+end;
+
+function NextPart(const Text: string; var Position: Int; out Part: string): Boolean;
+var
+  Size: Int;
+begin
+  Part := '';
+  Size := 0;
+  Result := False;
+  while Position < Length(Text) do
+  begin
+    if Text[Position] = 58 then
+    begin
+      Position := Position + 1;
+      if Position + Size > Length(Text) then
+        Exit;
+      Part := Copy(Text, Position, Size);
+      Position := Position + Size;
+      Result := True;
+      Exit;
+    end;
+    if (Text[Position] < 48) or (Text[Position] > 57) or (Size > 100000000) then
+      Exit;
+    Size := Size * 10 + (Text[Position] - 48);
+    Position := Position + 1;
+  end;
+end;
+
+{ Un numero piccolo scritto in cifre; -1 se non lo è. }
+function SmallNumber(const Text: string): Int;
+var
+  Index: Int;
+begin
+  if (Text = '') or (Length(Text) > 3) then
+    Exit(-1);
+  Result := 0;
+  for Index := 0 to Length(Text) - 1 do
+  begin
+    if (Text[Index] < 48) or (Text[Index] > 57) then
+      Exit(-1);
+    Result := Result * 10 + (Text[Index] - 48);
+  end;
+end;
+
+function PspMailUnpack(const Text: string; out Recipient, Subject, Body: string; out Draft: TPspMailDraft): Boolean;
+var
+  Position, Copies, Index, Group: Int;
+  Part, Html, ReplyTo: string;
+  Built: TPspMailDraft;
+begin
+  Recipient := '';
+  Subject := '';
+  Body := '';
+  Draft := nil;
+  Result := False;
+  Position := 0;
+  if not NextPart(Text, Position, Part) or (Part <> 'm1') then
+    Exit;
+  if not NextPart(Text, Position, Recipient) or not NextPart(Text, Position, Subject) or not NextPart(Text, Position, Body) then
+    Exit;
+  if not NextPart(Text, Position, Html) or not NextPart(Text, Position, ReplyTo) then
+    Exit;
+  Built := TPspMailDraft.Create();
+  try
+    if Html <> '' then
+      Built.SetHtml(Html);
+    if ReplyTo <> '' then
+      Built.SetReplyTo(ReplyTo);
+    for Group := 1 to 2 do
+    begin
+      if not NextPart(Text, Position, Part) then
+        Exit;
+      Copies := SmallNumber(Part);
+      if Copies < 0 then
+        Exit;
+      for Index := 1 to Copies do
+      begin
+        if not NextPart(Text, Position, Part) then
+          Exit;
+        if Group = 1 then
+          Built.AddCc(Part)
+        else
+          Built.AddBcc(Part);
+      end;
+    end;
+  except
+    on E: Exception do
+      Exit;
+  end;
+  if Position <> Length(Text) then
+    Exit;
+  Draft := Built;
+  Result := True;
 end;
 
 constructor TPspMailDraft.Create;

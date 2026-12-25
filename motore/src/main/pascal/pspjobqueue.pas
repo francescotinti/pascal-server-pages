@@ -14,7 +14,7 @@ unit pspjobqueue;
 interface
 
 uses
-  SysUtils, DateUtils, basedb.connection, pspdb, psppassword, pspmigrate, pspbean;
+  SysUtils, DateUtils, basedb.connection, pspdb, psppassword, pspmigrate, pspmail, pspbean;
 
 const
   PspJobReady = 0;
@@ -32,6 +32,14 @@ const
     + 'payload text not null, state integer not null, attempts integer not null, run_after bigint not null, '
     + 'locked_at bigint not null, last_error text not null, created_at bigint not null)';
   PspJobIndexSql = 'create index psp_jobs_due on psp_jobs (state, run_after)';
+  { L'ultimo giro di ogni lavoro a orario: con più programmi sulla stessa base un giro lo fa uno solo. }
+  PspJobRunsTableSql = 'create table if not exists psp_job_runs (job varchar(80) not null primary key, last_run bigint not null)';
+  { Un lavoro «at» gira una volta al giorno: chi trova un giro più recente di mezza giornata lo salta. }
+  PspJobDailyGapSeconds = 43200;
+  { Le lettere di SendMailLater sono righe della coda con questo nome (un sito non può dichiararlo:
+    ha un punto), e si riprovano per un'ora abbondante prima di restare fra le fallite. }
+  PspMailJobName = 'psp.mail';
+  PspMailJobAttempts = 8;
 
 type
   { La migrazione che crea la tabella della coda, da registrare nel programma del sito col suo
@@ -75,6 +83,17 @@ function PspJobCount(Session: TPspDbSession; const Base: string; State: Int): In
 { Fra quanto si riprova dopo il tentativo Attempt fallito: 30 secondi, poi il doppio ogni volta,
   al più un'ora. }
 function PspJobBackoffSeconds(Attempt: Int): Int;
+{ Mette in coda una lettera (SendMailLater): parte da chi fa girare i lavori, e se non parte si
+  riprova. Who è il nome da mettere davanti ai rifiuti. }
+procedure PspMailEnqueue(Session: TPspDbSession; const Base, Who, Recipient, Subject, Body: string; Draft: TPspMailDraft;
+  NowSeconds: Int64);
+{ Chiede il giro di un lavoro a orario: vero se tocca a chi chiama, falso se un giro c'è già stato
+  da meno di GapSeconds (un altro programma, o questo prima di un riavvio). LastRun: l'ultimo giro
+  che risulta. }
+function PspScheduleClaim(Session: TPspDbSession; const Base, Job: string; NowSeconds: Int64; GapSeconds: Int;
+  out LastRun: Int64): Boolean;
+{ '' se le due tabelle ci sono, altrimenti che cosa manca. }
+function PspJobTablesProblem(Session: TPspDbSession; const Base: string): string;
 { Adesso, in secondi dal 1970. }
 function PspJobNowSeconds: Int64;
 
@@ -92,6 +111,80 @@ procedure TPspJobTableStep.Run(Connection: TDbConnection);
 begin
   Connection.Exec(PspJobTableSql);
   Connection.Exec(PspJobIndexSql);
+  Connection.Exec(PspJobRunsTableSql);
+end;
+
+procedure PspMailEnqueue(Session: TPspDbSession; const Base, Who, Recipient, Subject, Body: string; Draft: TPspMailDraft;
+  NowSeconds: Int64);
+var
+  Letter: string;
+begin
+  if Base = '' then
+    raise Exception.Create(Who + ': ci vuole la coda dei lavori (<job-queue db="…"/> nel file del sito)');
+  if (Draft <> nil) and Draft.HasAttachments() then
+    raise Exception.Create(Who + ': una lettera in coda non porta allegati (li spedisce SendMail, anche da un lavoro in coda)');
+  Letter := PspMailPack(Recipient, Subject, Body, Draft);
+  if Length(Letter) > PspJobMaxPayload then
+    raise Exception.Create(Who + ': una lettera in coda sta in ' + IntToStr(PspJobMaxPayload div 1024)
+      + ' KB, con testo, HTML e copie');
+  PspJobEnqueue(Session, Base, PspMailJobName, Letter, NowSeconds, NowSeconds);
+end;
+
+function PspScheduleClaim(Session: TPspDbSession; const Base, Job: string; NowSeconds: Int64; GapSeconds: Int;
+  out LastRun: Int64): Boolean;
+var
+  Trouble: string;
+begin
+  LastRun := 0;
+  Session.Prepare(Base, 'select last_run from psp_job_runs where job = :job');
+  Session.ParamText('job', Job);
+  if Session.EOF() then
+  begin
+    Trouble := '';
+    try
+      Session.Prepare(Base, 'insert into psp_job_runs (job, last_run) values (:job, :now)');
+      Session.ParamText('job', Job);
+      Session.ParamInteger('now', NowSeconds);
+      Session.Execute();
+    except
+      on E: Exception do
+        Trouble := E.Message;
+    end;
+    if Trouble = '' then
+      Exit(True);
+    { la riga l'ha scritta un altro programma un attimo prima? Allora il giro è suo }
+    Session.Prepare(Base, 'select last_run from psp_job_runs where job = :job');
+    Session.ParamText('job', Job);
+    if Session.EOF() then
+      raise Exception.Create(Trouble);
+    LastRun := Session.FieldInt('last_run');
+    Exit(False);
+  end;
+  LastRun := Session.FieldInt('last_run');
+  if LastRun > NowSeconds - GapSeconds then
+    Exit(False);
+  { vale solo se nessuno ha cambiato la riga nel frattempo }
+  Session.Prepare(Base, 'update psp_job_runs set last_run = :now where job = :job and last_run = :seen');
+  Session.ParamInteger('now', NowSeconds);
+  Session.ParamText('job', Job);
+  Session.ParamInteger('seen', LastRun);
+  Result := Session.Execute() = 1;
+  if not Result then
+    LastRun := NowSeconds;
+end;
+
+function PspJobTablesProblem(Session: TPspDbSession; const Base: string): string;
+begin
+  Result := '';
+  try
+    PspJobCount(Session, Base, PspJobReady);
+    Session.Prepare(Base, 'select count(*) as jobs from psp_job_runs');
+    Session.FieldInt('jobs');
+  except
+    on E: Exception do
+      Result := '<job-queue db="' + Base + '">: nella base servono le tabelle psp_jobs e psp_job_runs, che crea il passo '
+        + 'TPspJobTableStep (PspAddMigrationStep nel programma del sito): ' + PspDbText(E.Message);
+  end;
 end;
 
 function PspJobNowSeconds: Int64;

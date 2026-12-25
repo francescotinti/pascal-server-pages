@@ -77,6 +77,10 @@ type
     { un errore di SQL si scopre preparando, ma la pagina lo riceve quando esegue, come con SQLdb }
     FPrepareError: string;
     FPrepared, FOpened, FAtEnd: Boolean;
+    { la riga dopo quella corrente è già stata chiesta: se c'è (FAhead), e se chiederla ha dato un
+      errore (FAheadProblem), che esce quando la pagina ci arriva }
+    FAhead: Boolean;
+    FAheadProblem: string;
     FNames: TList<String>;
     FKinds: TList<TPspFieldKind>;
     { la riga corrente; dopo l'ultima restano i suoi valori }
@@ -93,6 +97,7 @@ type
     procedure RaisePrepareError;
     procedure DescribeColumns(HasRow: Boolean);
     procedure LoadRow;
+    procedure StepAhead;
     function ColumnOf(const Name: string): Int;
   public
     constructor Create;
@@ -773,6 +778,25 @@ begin
   end;
 end;
 
+{ Copiata la riga corrente, si chiede subito quella dopo. Se non c'è, l'istruzione è finita adesso
+  e non quando la pagina chiede un'altra riga (che per una ricerca di una riga sola non succede
+  mai): su SQLite un'istruzione di lettura non finita tiene il blocco di lettura della
+  connessione, e una scrittura fatta subito dopo sulla stessa connessione, mentre un altro sta
+  scrivendo, verrebbe rifiutata senza aspettare («database is locked»). }
+procedure TPspDbStatement.StepAhead;
+begin
+  FAheadProblem := '';
+  try
+    FAhead := FStatement.Next();
+  except
+    on E: Exception do
+    begin
+      FAhead := False;
+      FAheadProblem := PspDbText(E.Message);
+    end;
+  end;
+end;
+
 procedure TPspDbStatement.NeedOpen;
 var
   HasRow: Boolean;
@@ -796,8 +820,13 @@ begin
   if FStatement.ColumnCount() = 0 then
     raise Exception.Create('DB: l''istruzione non restituisce righe (per insert, update e delete c''è DB.Execute)');
   DescribeColumns(HasRow);
+  FAhead := False;
+  FAheadProblem := '';
   if HasRow then
+  begin
     LoadRow();
+    StepAhead();
+  end;
   FAtEnd := not HasRow;
   FOpened := True;
 end;
@@ -815,14 +844,14 @@ begin
   NeedOpen();
   if FAtEnd then
     Exit;
-  try
-    HasRow := FStatement.Next();
-  except
-    on E: Exception do
-      raise EPspDbError.Create(PspDbText(E.Message));
-  end;
+  if FAheadProblem <> '' then
+    raise EPspDbError.Create(FAheadProblem);
+  HasRow := FAhead;
   if HasRow then
-    LoadRow()
+  begin
+    LoadRow();
+    StepAhead();
+  end
   else
     FAtEnd := True;
 end;

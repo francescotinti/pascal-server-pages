@@ -248,6 +248,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   del file dei registri). Per rifare solo quel
   programma dopo una modifica: il comando in `target/pasbuild-status/test-compile/compiler.log`, dalla
   cartella del modulo.
+- `Packed` è una parola riservata di Blaise: una variabile con quel nome dà «Expected 'begin'».
 - In uno script del REPL, `testo.replace(a, b)` con un `$'` dentro `b` (la fine di un'espressione regolare
   in Pascal: `…[a-z]+$'`) incolla il resto del file: passare una funzione (`() => b`).
 - Un vettore aperto vuoto (`Post('/x', [])`) seguito da una chiamata in catena non compila («Expression

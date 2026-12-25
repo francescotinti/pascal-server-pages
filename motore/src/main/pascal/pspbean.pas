@@ -68,6 +68,8 @@ type
     function Stopping: Boolean; virtual;
     { Mette in coda un lavoro del sito (pspjobqueue); lo sanno fare la richiesta e il lavoro. }
     procedure Enqueue(const Job, Payload: string; DelaySeconds: Int); virtual;
+    { Mette in coda una lettera, con ciò che MailPrepare ha preparato (senza allegati). }
+    procedure SendMailLater(const Recipient, Subject, Body: string); virtual;
     function FileCount: Int; virtual; abstract;
     function FileField(Index: Int): string; virtual; abstract;
     function FileName(Index: Int): string; virtual; abstract;
@@ -261,6 +263,12 @@ type
     function SecretMatches(const Given, Expected: string): Boolean;
     procedure Unauthorized(const Detail: string);
     function SendMail(const Recipient, Subject, Body: string): Boolean;
+    { Come SendMail, ma la lettera va nella coda dei lavori (<job-queue> nel file del sito) e la
+      richiesta non aspetta il relay: parte subito dopo, e se il relay non risponde si riprova per
+      un'ora abbondante. Scritta con la sessione dei dati del controller: dentro una transazione
+      aperta sulla base della coda, la lettera esiste solo se la transazione è confermata. Porta
+      HTML, risposta e copie preparati prima; non gli allegati. Può arrivare due volte. }
+    procedure SendMailLater(const Recipient, Subject, Body: string);
     { Preparano il prossimo SendMail (valgono per un messaggio solo): una versione HTML accanto al
       testo, a chi rispondere, una copia, una copia nascosta, un allegato fatto qui (ContentType ''
       = dall'estensione del nome) o preso dalla cartella dei file caricati. Un indirizzo, un nome o
@@ -418,6 +426,17 @@ type
     { Vero se il programma si sta fermando: un lavoro lungo lo guarda fra un passo e l'altro e
       smette (all'arresto ha pochi secondi per finire). }
     function Stopping: Boolean;
+    { La posta da un lavoro, come da un controller: SendMail aspetta il relay, SendMailLater mette
+      la lettera in coda; MailHtml e gli altri preparano il prossimo messaggio. I file caricati
+      non si raggiungono da qui (non c'è MailAttachUpload). }
+    function MailEnabled: Boolean;
+    function SendMail(const Recipient, Subject, Body: string): Boolean;
+    procedure SendMailLater(const Recipient, Subject, Body: string);
+    procedure MailHtml(const Html: string);
+    procedure MailReplyTo(const Address: string);
+    procedure MailCc(const Address: string);
+    procedure MailBcc(const Address: string);
+    procedure MailAttach(const Name, ContentType, Content: string);
   public
     procedure Run; virtual;
   end;
@@ -908,6 +927,11 @@ begin
   raise Exception.Create('Enqueue: qui non c''è una coda dei lavori');
 end;
 
+procedure TPspBeanContext.SendMailLater(const Recipient, Subject, Body: string);
+begin
+  raise Exception.Create('SendMailLater: qui non c''è una coda dei lavori');
+end;
+
 procedure TPspBean.Enqueue(const Job, Payload: string);
 begin
   NeedContext().Enqueue(Job, Payload, 0);
@@ -1295,6 +1319,11 @@ procedure TPspController.Json(const Text: string);
 begin
   NeedContext().SetContentType('application/json; charset=utf-8');
   NeedContext().Emit(Text);
+end;
+
+procedure TPspController.SendMailLater(const Recipient, Subject, Body: string);
+begin
+  NeedContext().SendMailLater(Recipient, Subject, Body);
 end;
 
 function TPspController.SendMail(const Recipient, Subject, Body: string): Boolean;
@@ -2369,6 +2398,46 @@ end;
 
 procedure TPspJob.Run;
 begin
+end;
+
+function TPspJob.MailEnabled: Boolean;
+begin
+  Result := NeedContext().MailEnabled();
+end;
+
+function TPspJob.SendMail(const Recipient, Subject, Body: string): Boolean;
+begin
+  Result := NeedContext().SendMail(Recipient, Subject, Body);
+end;
+
+procedure TPspJob.SendMailLater(const Recipient, Subject, Body: string);
+begin
+  NeedContext().SendMailLater(Recipient, Subject, Body);
+end;
+
+procedure TPspJob.MailHtml(const Html: string);
+begin
+  NeedContext().MailPrepare('MailHtml', 'mailhtml', Html, '', '');
+end;
+
+procedure TPspJob.MailReplyTo(const Address: string);
+begin
+  NeedContext().MailPrepare('MailReplyTo', 'mailreplyto', Address, '', '');
+end;
+
+procedure TPspJob.MailCc(const Address: string);
+begin
+  NeedContext().MailPrepare('MailCc', 'mailcc', Address, '', '');
+end;
+
+procedure TPspJob.MailBcc(const Address: string);
+begin
+  NeedContext().MailPrepare('MailBcc', 'mailbcc', Address, '', '');
+end;
+
+procedure TPspJob.MailAttach(const Name, ContentType, Content: string);
+begin
+  NeedContext().MailPrepare('MailAttach', 'mailattach', Name, ContentType, Content);
 end;
 
 function TPspJob.Stopping: Boolean;

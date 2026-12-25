@@ -95,9 +95,11 @@ begin
   end;
   { nei registri del server: che cosa è successo, senza i dati di chi compra }
   LogInfo('ordine ' + Codice + ' ricevuto: ' + Modo + ', ' + FTariffe.Scelta);
-  { la conferma per posta, dove il server ha la posta configurata: se non parte, l'ordine resta }
+  { la conferma per posta, dove il server ha la posta configurata: va nella coda dei lavori
+    (<job-queue> in context.xml), così chi compra non aspetta il relay, e se il relay non risponde
+    si riprova da sé }
   if MailEnabled() then
-    SendMail(FModulo.Value('email'), 'Bottega: ordine ' + Codice,
+    SendMailLater(FModulo.Value('email'), 'Bottega: ordine ' + Codice,
       'Grazie ' + FModulo.Value('nome') + ','#10#10'abbiamo ricevuto il tuo ordine ' + Codice + '.'#10 +
       'Totale: ' + Euro(FCarrello.Subtotale + FTariffe.Importo(TariffaScelta) + Supplemento(Modo)) + #10 +
       'Consegna: ' + FTariffe.Nome(TariffaScelta) + #10);

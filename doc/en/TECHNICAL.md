@@ -164,7 +164,7 @@ All in `motore/src/main/pascal`.
 | `psphttp.pas` | the HTTP layer on top of `Net.Tcp`: requests with a body, responses, connections, shutdown |
 | `pspstatus.pas` | health and metrics on the port of `--status-port`: `/live`, `/ready` with its checks, `/metrics` ("Health") |
 | `pspjobs.pas` | the site's background and scheduled jobs (`<job>`, `TPspJob`): when each one is due, a run, what a job sees ("Background jobs") |
-| `pspjobqueue.pas` | the queue of jobs in the database (table `psp_jobs`): enqueue, take a row, retry, fail ("The queue") |
+| `pspjobqueue.pas` | the queue of jobs in the database (table `psp_jobs`): enqueue, take a row, retry, fail; queued letters; the last run of scheduled jobs (`psp_job_runs`) ("The queue") |
 | `pspmetrics.pas` | the program's counts (requests, durations, mail, rate-limit refusals) and their text in the Prometheus format; no dependencies on the engine |
 | `pspserver.pas` | the request handler: static files, pages, controllers, the site's `404.psp` and `500.psp`, error detail with `--dev`, log |
 | `pspconfig.pas` | command-line options and configuration file |
@@ -602,18 +602,25 @@ A compiled site can declare jobs that run by themselves, outside the requests: c
   interval starts again as soon as it ends, once: missed runs are not made up.
 - At every run the object is new, with a database session of its own and with DAOs and services injected
   as into a controller. There is no request: session, form, response and uploaded files give an error that
-  says so. There are `Db()`, the values of `Application`, `SendMail` (text only: no HTML, copies or
-  attachments), `MailEnabled`, `PublicUrl`, the logs (`LogInfo`…).
+  says so. There are `Db()`, the values of `Application`, the mail (`SendMail`, `SendMailLater`,
+  `MailHtml`, `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`, `MailEnabled`; not `MailAttachUpload`),
+  `PublicUrl`, the logs (`LogInfo`…).
 - An exception that leaves `Run` is a failed run: an `error` line of the logger `psp.jobs` ("lavoro
   logCleanup: fallito dopo 3 ms: …"); a transaction left open is rolled back, and the job starts again at
   the next run. A successful run is a `debug` line.
 - **The schedule lives in memory**: every start begins anew. An `at` job whose time falls while the program
   is down is skipped until the next day. An `every` job makes its first run after one interval, but at most
   one minute after startup (if it counted a whole interval, an "every day" job in a program restarted every
-  day would never run): a program restarted often therefore runs it more often than its interval. For what
-  must be done once a day: `at`.
-- **With several programs on the same database each one makes its own runs** (the scheduled ones; not the
-  queue below): keep the jobs on in one only (`--job-workers=0` in the others).
+  day would never run).
+- **Without `<job-queue>`** there is nothing else: a program restarted often runs an `every` job more
+  often than its interval (for what must be done once a day: `at`), and with several programs on the same
+  database each one makes its own runs (keep the jobs on in one only, `--job-workers=0` in the others).
+- **With `<job-queue>`** the last run of every scheduled job is in the database, table `psp_job_runs`:
+  whoever is about to make a run asks for it there, and gets it only if the last one is older than the
+  interval (for an `at` job: than half a day). Among several programs on the same database the run is
+  therefore made by one only, and a restarted program does not repeat an `every` run just made: it picks
+  up from where it was. If the database does not answer the run is skipped, with an `error` line, and
+  tried again after a minute. The clocks of the programs must agree within a few seconds.
 - The time of `at` is computed when the previous run starts: on the day the clocks change the run falls an
   hour early or late.
 - At shutdown no new job starts (from the signal, also during `--stop-delay`); the one running is awaited
@@ -636,7 +643,7 @@ A job may have no schedule and run when an object of the site asks for it: `queu
     Enqueue('orderMail', Code);                   // from a controller, a service, another job
     EnqueueLater('orderMail', Code, 600);         // not before ten minutes
 
-- The queue is the table `psp_jobs` in the database named by `<job-queue>` (one per site). It is created
+- The queue is the table `psp_jobs` in the database named by `<job-queue>` (one per site). It is created, with `psp_job_runs`,
   by the compiled step `TPspJobTableStep`, to be registered in the site's program with its number
   (`PspAddMigrationStep('bottega', 15, '015 lavori', TPspJobTableStep.Create())`), like the tokens table.
   The statements are the same on SQLite, PostgreSQL, MariaDB and MySQL (tried in the tests on all of them).
@@ -655,8 +662,18 @@ A job may have no schedule and run when an object of the site asks for it: `queu
   not be removed. A queued job must stand running twice (a letter may leave twice), and last less than 5
   minutes: beyond that, another fiber takes it again while it is still running.
 - A row is taken by one only: the statement that marks it "running" touches it only if it is still ready.
-  Several programs on the same database can therefore empty the same queue (scheduled jobs instead
-  still run in each of them).
+  Several programs on the same database can therefore empty the same queue.
+- **Mail in the queue**: `SendMailLater(recipient, subject, text)`, in controllers and jobs, is
+  `SendMail` that does not wait for the relay. The letter becomes a row of the queue (job `psp.mail`, the
+  engine's own: it is not declared), with the HTML, the reply address and the copies prepared before; it
+  leaves a moment later, and if the relay does not answer it is tried eight times in a little over an
+  hour, then it stays among the failed with the reason. It carries no attachments (`SendMail` sends
+  those, also from a queued job of the site) and fits in 32 KB. The writer's mistakes (invalid address,
+  mail not configured, no `<job-queue>`) come out at once, as for `SendMail`; whether the letter left is
+  told by the logs, not by the controller. It may arrive twice. At shutdown the letters still in the
+  queue stay there, and leave at the next start.
+- At startup a site with `<job-queue>` stops if the two tables are missing from the database, saying
+  which step creates them.
 - With `--job-workers=0` the program enqueues and does not run: the rows wait for a program that runs
   the jobs.
 - A trouble with the queue (the database does not answer, the table is missing) is an `error` line of
@@ -665,12 +682,16 @@ A job may have no schedule and run when an object of the site asks for it: `queu
 - `Enqueue` and `EnqueueLater` are names taken in the site's objects (`TPspBean`): a class that had a
   method of its own with that name hides it.
 - There is no: priority among jobs, a job asked only once per key, a page that shows the queue (for now
-  one reads the table).
+  one reads the table), `SendMailLater` in pages without a controller.
 
-Tried in the engine tests, with the time given by the test: asked and done, a failure and then success,
-three failures and the row among the failed, a job asked for later, an abandoned row that becomes ready
-again, a job that asks for another, a rolled back transaction, `Enqueue` from a controller. Not tried
-live: the server's fibers on the queue; two programs together on the same queue (tried: two claims in a row).
+Tried in the engine tests, with the time given by the test, on the four databases: asked and done, a
+failure and then success, three failures and the row among the failed, a job asked for later, an
+abandoned row that becomes ready again, a job that asks for another, a rolled back transaction, `Enqueue`
+and `SendMailLater` from a controller, a queued letter sent, two programs on the same scheduled job (one
+makes the run), a restarted program that picks up from the last run. Live in the bottega: the order
+confirmation goes through the queue (also through a relay with TLS); with the jobs off a row stays, and
+a second program on the same database sends it. Not tried: two programs running together on the same
+queue under load; two programs writing the first row of `psp_job_runs` together.
 
 ## Checks on values (the `validator` library)
 
@@ -1562,7 +1583,12 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
   cause not proven.
 - Under continuous writes SQLite saturates and some requests wait beyond the 2 seconds: it answers 500
   ("database is locked"), it does not write halfway. With `--threads=1` none. The possible ways forward are in
-  [`NEXT_SESSION.md`](../NEXT_SESSION.md).
+  [`NEXT_SESSION.md`](../NEXT_SESSION.md). A refusal *without* waiting had another cause, removed on 2026-12-25: an
+  unfinished read (the lookup of a single row, left on its row) held the connection's read lock, and the
+  write made right after on the same connection, while another was writing, was refused at once. Now
+  `pspdb` always asks for one row ahead, and the lookup of a single row ends as soon as it is read. It
+  is still possible with a read of several rows left halfway, or with a transaction that reads first and
+  then writes: not measured again how much the saturation still weighs.
 - `Application.Lock` held by a slow page makes the others that ask for it wait.
 - Known unstable cases of `server.snapshots.pas`: with MySQL 8 `errore-lenta.psp` now and then gives "interrotta: 0"
   ("interrupted: 0") instead of "1" (MySQL does not interrupt the `sleep`: 1 time in 25); the bottega's exchange

@@ -2019,8 +2019,15 @@ begin
   Self.Check('40 visitatori insieme: a ognuno il suo ordine, 40 codici diversi');
   Self.ExpectNumber(40, Buyers.SeenStarting('ordine BT'), 'ordini riusciti');
   Self.ExpectNumber(40, Buyers.Different(), 'codici diversi');
-  Self.Check('40 conferme per posta, una per cliente');
-  Letters := AllFiles(FData + '/posta', '.eml');
+  { le conferme passano dalla coda dei lavori: partono subito dopo le risposte, una alla volta }
+  Turn := 0;
+  repeat
+    Letters := AllFiles(FData + '/posta', '.eml');
+    if DistinctCount(AllMatches(Letters, '^To: .*$')) < 40 then
+      PauseMs(100);
+    Turn := Turn + 1;
+  until (DistinctCount(AllMatches(Letters, '^To: .*$')) >= 40) or (Turn > 150);
+  Self.Check('40 conferme per posta, una per cliente (dalla coda dei lavori, in ' + IntToStr(Turn) + ' decimi)');
   Self.ExpectNumber(40, DistinctCount(AllMatches(Letters, '^To: .*$')), 'destinatari diversi');
   { area riservata: 12 foto caricate insieme su 12 prodotti diversi, tre immagini di misure diverse a
     rotazione; a ogni prodotto la sua (la misura grande dice quale), 36 file ridotti e 12 originali }

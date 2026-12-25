@@ -923,11 +923,13 @@ It is the bottega's (`services/logcleanupjob.pas`): every night, of the log line
 database the last twenty thousand remain. Unlike a health check, a job **receives DAOs**: at every run the
 server creates a new object, with a database session of its own, and fills its properties as it does for a
 controller (here `AppLogs` by type, `Keep` from the file). It has no request: `GetSession`, `Form` and
-the others give an error that says so; it has `Db()`, `SendMail`, the logs. If `Run` lets an exception
+the others give an error that says so; it has `Db()`, the mail (`SendMail`, `SendMailLater`, `MailHtml`
+and the others, except uploaded files), the logs. If `Run` lets an exception
 out the run has failed: it goes to the logs (`psp.jobs`), what was in an open transaction is rolled back,
 and the job starts again at the next run. A long job looks at `Stopping()` between one step and the next:
 at shutdown it has a few seconds. The schedule lives in memory (a run that falls while the program is down
-is lost) and with several programs each one makes its own runs: the limits are in `TECHNICAL.md`.
+is lost); with several programs on the same database a run is made by one only if the site has the queue
+(`<job-queue>`, below), otherwise each makes its own: the limits are in `TECHNICAL.md`.
 
 **A queued job** is the same `TPspJob`, without a schedule: `<job id="orderMail" class="TOrderMailJob"
 queue="true" attempts="5"/>`, with `<job-queue db="bottega"/>` saying which database holds the queue (table
@@ -938,6 +940,12 @@ runs later, with `Payload` (the text given: an identifier, from which to read th
 stays in the table with the reason. Asked inside a transaction, it exists only if the transaction is
 committed. It may run twice ("at least once" delivery): write it so that it does no harm. It is Spring's
 `@Async`, with a queue that survives a restart (`TECHNICAL.md`, "The queue").
+
+**A queued letter** needs no job written by the site: in a controller (or in a job)
+`SendMailLater(recipient, subject, text)` instead of `SendMail`, with `MailHtml`, `MailReplyTo`, `MailCc`
+and `MailBcc` before it, as always. Whoever made the request does not wait for the relay, and if the
+relay does not answer the letter is tried again by itself for a little over an hour. It carries no
+attachments. The bottega confirms orders this way (`confermacontroller.pas`).
 
 **The status in a page of the reserved area.** `PspStatus()` (unit `pspstatus`) gives a controller what the
 port of `--status-port` gives to whoever watches, even when that port is off: `PspStatus().Results()` are

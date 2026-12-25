@@ -159,7 +159,7 @@ Tutte in `motore/src/main/pascal`.
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni, arresto |
 | `pspstatus.pas` | lo stato di salute e le misure sulla porta di `--status-port`: `/live`, `/ready` coi controlli, `/metrics` («Stato di salute») |
 | `pspjobs.pas` | i lavori in sottofondo e a orario del sito (`<job>`, `TPspJob`): quando tocca a ognuno, un giro, ciò che un lavoro vede («Lavori in sottofondo») |
-| `pspjobqueue.pas` | la coda dei lavori nella base di dati (tabella `psp_jobs`): accodare, prendere una riga, riprovare, fallire («La coda») |
+| `pspjobqueue.pas` | la coda dei lavori nella base di dati (tabella `psp_jobs`): accodare, prendere una riga, riprovare, fallire; le lettere in coda; l'ultimo giro dei lavori a orario (`psp_job_runs`) («La coda») |
 | `pspmetrics.pas` | i conti del programma (richieste, durate, posta, rifiuti del limite) e il loro testo nel formato di Prometheus; senza dipendenze dal motore |
 | `pspserver.pas` | il gestore delle richieste: file statici, pagine, controller, `404.psp` e `500.psp` del sito, dettaglio degli errori con `--dev`, registro |
 | `pspconfig.pas` | opzioni della riga di comando e file di configurazione |
@@ -597,18 +597,25 @@ Un sito compilato può dichiarare lavori che girano da soli, fuori dalle richies
   appena finito, una volta sola: i giri persi non si recuperano.
 - A ogni giro l'oggetto è nuovo, con una sessione sua sulla base di dati e con DAO e servizi iniettati come
   a un controller. Non c'è una richiesta: sessione, modulo, risposta e file caricati danno un errore che lo
-  dice. Ci sono `Db()`, i valori di `Application`, `SendMail` (solo testo: HTML, copie e allegati no),
-  `MailEnabled`, `PublicUrl`, i registri (`LogInfo`…).
+  dice. Ci sono `Db()`, i valori di `Application`, la posta (`SendMail`, `SendMailLater`, `MailHtml`,
+  `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`, `MailEnabled`; non `MailAttachUpload`), `PublicUrl`, i
+  registri (`LogInfo`…).
 - Un'eccezione che esce da `Run` è un giro fallito: una riga `error` del logger `psp.jobs` («lavoro
   logCleanup: fallito dopo 3 ms: …»); una transazione rimasta aperta è annullata, e il lavoro riparte al
   giro dopo. Un giro riuscito è una riga `debug`.
 - **Gli orari stanno in memoria**: a ogni avvio si ricomincia. Un lavoro `at` la cui ora cade mentre il
   programma è spento salta fino al giorno dopo. Un lavoro `every` fa il primo giro dopo un intervallo, ma
   al più un minuto dopo l'avvio (se contasse un intervallo intero, uno da «ogni giorno» in un programma che
-  riparte ogni giorno non girerebbe mai): un programma riavviato spesso lo fa quindi più spesso del suo
-  intervallo. Per ciò che va fatto una volta al giorno: `at`.
-- **Con più programmi sulla stessa base ognuno fa i suoi giri** (quelli a orario; la coda qui sotto no): i
-  lavori si tengono accesi in uno solo (`--job-workers=0` negli altri).
+  riparte ogni giorno non girerebbe mai).
+- **Senza `<job-queue>`** non c'è altro: un programma riavviato spesso fa un lavoro `every` più spesso del
+  suo intervallo (per ciò che va fatto una volta al giorno: `at`), e con più programmi sulla stessa base
+  ognuno fa i suoi giri (i lavori si tengono accesi in uno solo, `--job-workers=0` negli altri).
+- **Con `<job-queue>`** l'ultimo giro di ogni lavoro a orario sta nella base, tabella `psp_job_runs`: chi
+  sta per fare un giro lo chiede lì, e lo ottiene solo se l'ultimo è più vecchio dell'intervallo (per un
+  lavoro `at`: di mezza giornata). Fra più programmi sulla stessa base il giro lo fa quindi uno solo, e
+  un programma riavviato non rifà un giro `every` appena fatto: riprende da dove era arrivato. Se la base
+  non risponde il giro si salta, con una riga `error`, e si riprova dopo un minuto. Gli orologi dei
+  programmi devono andare d'accordo entro pochi secondi.
 - L'ora di `at` si calcola quando il giro prima comincia: nel giorno in cui cambia l'ora legale il giro
   cade un'ora prima o dopo.
 - All'arresto non ne comincia altri (dal segnale, anche durante `--stop-delay`); quello in corso si aspetta
@@ -631,7 +638,7 @@ Un lavoro può non avere orario e girare quando un oggetto del sito lo chiede: `
     Enqueue('orderMail', Codice);                 // da un controller, un servizio, un altro lavoro
     EnqueueLater('orderMail', Codice, 600);       // non prima di dieci minuti
 
-- La coda è la tabella `psp_jobs` nella base detta da `<job-queue>` (una per sito). La crea il passo
+- La coda è la tabella `psp_jobs` nella base detta da `<job-queue>` (una per sito). La crea, con `psp_job_runs`, il passo
   compilato `TPspJobTableStep`, da registrare nel programma del sito col suo numero
   (`PspAddMigrationStep('bottega', 15, '015 lavori', TPspJobTableStep.Create())`), come la tabella dei
   token. Le istruzioni sono le stesse su SQLite, PostgreSQL, MariaDB e MySQL (provate nei test su tutte).
@@ -650,8 +657,18 @@ Un lavoro può non avere orario e girare quando un oggetto del sito lo chiede: `
   si è potuta togliere. Un lavoro in coda deve reggere di girare due volte (una lettera può partire due
   volte), e durare meno di 5 minuti: oltre, un'altra fibra lo riprende mentre gira ancora.
 - Una riga la prende uno solo: l'istruzione che la segna «in corso» la tocca soltanto se è ancora pronta.
-  Più programmi sulla stessa base possono quindi svuotare la stessa coda (i lavori a orario invece
-  girano ancora in ognuno).
+  Più programmi sulla stessa base possono quindi svuotare la stessa coda.
+- **La posta in coda**: `SendMailLater(destinatario, oggetto, testo)`, nei controller e nei lavori, è
+  `SendMail` che non aspetta il relay. La lettera diventa una riga della coda (lavoro `psp.mail`, del
+  motore: non si dichiara), con l'HTML, l'indirizzo per le risposte e le copie preparati prima; parte un
+  attimo dopo, e se il relay non risponde si riprova otto volte in poco più di un'ora, poi resta fra le
+  fallite col motivo. Non porta allegati (li spedisce `SendMail`, anche da un lavoro in coda del sito) e
+  sta in 32 KB. Gli errori di chi scrive (indirizzo non valido, posta non configurata, niente
+  `<job-queue>`) escono subito, come per `SendMail`; che la lettera sia partita lo dicono i registri,
+  non il controller. Può arrivare due volte. All'arresto le lettere ancora in coda restano lì, e
+  partono al prossimo avvio.
+- All'avvio un sito con `<job-queue>` si ferma se nella base mancano le due tabelle, dicendo quale
+  passo le crea.
 - Con `--job-workers=0` il programma accoda e non fa: le righe aspettano un programma che i lavori li fa
   girare.
 - Un guaio della coda (la base non risponde, la tabella manca) è una riga `error` di `psp.jobs`, scritta
@@ -660,12 +677,16 @@ Un lavoro può non avere orario e girare quando un oggetto del sito lo chiede: `
 - `Enqueue` e `EnqueueLater` sono nomi presi negli oggetti del sito (`TPspBean`): una classe che aveva
   un suo metodo con quel nome lo nasconde.
 - Non c'è: priorità fra i lavori, un lavoro chiesto una volta sola per chiave, una pagina che mostri la
-  coda (per ora si legge la tabella).
+  coda (per ora si legge la tabella), `SendMailLater` nelle pagine senza controller.
 
-Provato nei test del motore, con l'ora data dal test: chiesto e fatto, un fallimento e poi la riuscita, tre
-fallimenti e la riga fra le fallite, un lavoro chiesto per dopo, una riga abbandonata che torna pronta, un
-lavoro che ne chiede un altro, una transazione annullata, `Enqueue` da un controller. Non provato dal
-vivo: le fibre del server sulla coda; due programmi insieme sulla stessa coda (provate due prese di fila).
+Provato nei test del motore, con l'ora data dal test, sulle quattro basi: chiesto e fatto, un fallimento e
+poi la riuscita, tre fallimenti e la riga fra le fallite, un lavoro chiesto per dopo, una riga abbandonata
+che torna pronta, un lavoro che ne chiede un altro, una transazione annullata, `Enqueue` e `SendMailLater`
+da un controller, una lettera in coda spedita, due programmi sullo stesso lavoro a orario (il giro lo fa
+uno), un programma riavviato che riprende dall'ultimo giro. Dal vivo nella bottega: la conferma
+dell'ordine passa dalla coda (anche attraverso un relay col TLS); coi lavori spenti resta una riga, e un
+secondo programma sulla stessa base la spedisce. Non provato: due programmi accesi insieme sulla stessa
+coda sotto carico; due programmi che scrivono insieme la prima riga di `psp_job_runs`.
 
 ## Controlli sui valori (la libreria `validator`)
 
@@ -1543,7 +1564,12 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
   causa non dimostrata.
 - Sotto scritture continue SQLite si satura e qualche richiesta aspetta oltre i 2 secondi: risponde 500
   («database is locked»), non scrive a metà. Con `--threads=1` nessuna. Le strade possibili sono in
-  `NEXT_SESSION.md`.
+  `NEXT_SESSION.md`. Un rifiuto *senza* attesa aveva un'altra causa, tolta il 2026-12-25: una lettura
+  non finita (la ricerca di una riga sola, lasciata sulla sua riga) teneva il blocco di lettura della
+  connessione, e la scrittura fatta subito dopo sulla stessa connessione, mentre un altro scriveva, era
+  rifiutata all'istante. Ora `pspdb` chiede sempre una riga avanti, e la ricerca di una riga sola finisce
+  appena letta. Resta possibile con una lettura di più righe lasciata a metà, o con una transazione che
+  prima legge e poi scrive: non rimisurato quanto pesi ancora la saturazione.
 - `Application.Lock` tenuto da una pagina lenta fa aspettare le altre che lo chiedono.
 - Casi instabili noti di `server.snapshots.pas`: con MySQL 8 `errore-lenta.psp` ogni tanto dà «interrotta: 0» contro
   «1» (MySQL non interrompe la `sleep`: 1 volta su 25); lo scambio della bottega a cavallo della mezzanotte

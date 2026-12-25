@@ -15,15 +15,15 @@ commit, la CI verde, poi la successiva.
   - **nota del side agent accolta**: un lavoro `every` fa il primo giro al più un minuto dopo l'avvio
     (prima: dopo un intervallo intero, e in un programma che riparte più spesso dell'intervallo non
     sarebbe girato mai). Un programma riavviato spesso lo fa quindi più spesso del suo intervallo: per
-    ciò che va fatto una volta al giorno si scrive `at`. Ricordare l'ultimo giro nella base si può
-    fare in L3, con la tabella che serve al blocco fra programmi: **da decidere dall'utente** se lo vuole;
+    ciò che va fatto una volta al giorno si scrive `at`. Dalla tappa L3 un sito con `<job-queue>`
+    ricorda l'ultimo giro nella base, e questo non succede più (qui sotto);
   - gli orari sono in memoria: un lavoro `at` la cui ora cade a programma spento salta al giorno dopo
     (scelta approvata);
-  - **con più programmi ognuno fa i suoi giri** fino a L3: negli altri `--job-workers=0`;
+  - **con più programmi ognuno fa i suoi giri** se il sito non ha `<job-queue>` (con la coda, dalla
+    tappa L3, uno solo): negli altri `--job-workers=0`;
   - all'arresto il lavoro in corso ha gli stessi 10 secondi delle richieste, poi resta a metà;
     `TimeoutStopSec` di systemd non cambia (nel piano avevo scritto che andava rivisto);
-  - `SendMail` da un lavoro è di solo testo (HTML e allegati con la posta in coda, L3); i file caricati
-    non si toccano da un lavoro (`DeleteUpload` dà errore): da aggiungere se serve una pulizia delle foto;
+  - i file caricati non si toccano da un lavoro (`DeleteUpload` dà errore): da aggiungere se serve una pulizia delle foto;
   - la pulizia di `app_logs` era prevista in L4: anticipata per avere una verifica dal vivo.
   Non provato dal vivo: un lavoro in corso all'arresto (l'attesa è scritta, non provata); più lavori
   insieme (`--job-workers` oltre 1); un lavoro `at` aspettato fino alla sua ora vera; il cambio
@@ -42,8 +42,45 @@ commit, la CI verde, poi la successiva.
   - scelte mie, da cambiare se non piacciono: 5 tentativi se non si scrive, attese di 30 secondi che
     raddoppiano fino a un'ora, 32 KB al più per il testo dato al lavoro.
   Non provato: due programmi insieme sulla stessa coda (provate due prese di fila sulla stessa riga).
-- L3: posta in coda (`SendMailLater`) e più programmi sulla stessa base (una riga la prende uno solo, un
-  lavoro a orario gira in un programma solo).
+- L3 **fatta** (2026-12-25): `SendMailLater` nei controller e nei lavori (`doc/TECNICO.md`, «La coda»);
+  con `<job-queue>` un lavoro a orario gira in un programma solo (tabella `psp_job_runs`); la bottega
+  conferma gli ordini dalla coda. Da sapere:
+  - **la bottega dell'utente sulla 8091, al riavvio, riceve la migrazione 015** (tabelle `psp_jobs` e
+    `psp_job_runs`, vuote) e manda la conferma dell'ordine dalla coda, se ha la posta configurata;
+  - **il passo `TPspJobTableStep` ora crea due tabelle** (in L2 una): chi avesse applicato quello di L2
+    nell'ora fra i due commit non ha `psp_job_runs`, e l'avvio glielo dice (nessun sito d'esempio lo
+    usava);
+  - **ricordare l'ultimo giro nella base** (la decisione lasciata all'utente in L1) è arrivato da sé con
+    la tabella che serve al blocco fra programmi: con `<job-queue>` un lavoro `every` non si rifà dopo
+    un riavvio se l'intervallo non è passato. Senza `<job-queue>` resta com'era;
+  - un sito con `<job-queue>` e senza le tabelle **non parte** (dice quale passo le crea);
+  - una lettera in coda non porta allegati e sta in 32 KB; si riprova otto volte in poco più di un'ora,
+    poi resta fra le fallite (**nessuno le toglie né le rimanda** finché non c'è la pagina, L4); può
+    arrivare due volte; il controller non sa se è partita (lo dicono i registri);
+  - le lettere ancora in coda all'arresto partono al prossimo avvio, non prima di uscire;
+  - se la base della coda non risponde, un giro a orario si salta e si riprova dopo un minuto;
+  - `SendMail` da un lavoro ora porta HTML, copie e allegati; `SendMailLater`, `MailHtml`, `MailReplyTo`,
+    `MailCc`, `MailBcc`, `MailAttach`, `MailEnabled`, `SendMail` sono nomi presi in `TPspJob`;
+  - **un difetto trovato da questa tappa, non dei lavori**: mentre la coda si svuotava, una richiesta
+    che leggeva una riga e poi scriveva sulla stessa connessione (l'attivazione del secondo fattore)
+    riceveva subito un 503 «database is locked» (3 giri su 6 della prova sotto carico). Causa e rimedio
+    in `doc/HISTORY.md`: `pspdb` ora chiede una riga avanti. Vale per ogni pagina e ogni base (su
+    PostgreSQL e MySQL non cambia nulla di visibile); un errore nel leggere la riga dopo esce quando
+    la pagina ci arriva, come prima;
+  - **un secondo difetto, della bottega, venuto a galla con quel rimedio**: `RifaiFoto` usava un nome
+    fisso per il file di prova, e due foto caricate insieme potevano cancellarselo (una rifiutata come
+    «non si legge»: 3 giri su 36). Ora il nome è della richiesta. Prima non si vedeva perché le
+    richieste restavano in fila sul blocco di SQLite;
+  - con SQLite un lavoro in sottofondo è uno scrittore in più: chi scrive nello stesso istante aspetta
+    (fino a 2 secondi), come fra due richieste;
+  - scelte mie: otto tentativi per una lettera; mezza giornata come distanza minima fra due giri di un
+    lavoro `at`; il recupero della parola d'ordine della bottega resta con `SendMail` (chi lo chiede
+    aspetta la lettera subito).
+  Non fatto: `Server.SendMailLater` nelle pagine senza controller (un sito di sole pagine non ha di
+  solito un file del sito, quindi nemmeno la coda): da fare se serve. Non provato: due programmi accesi
+  insieme sotto carico sulla stessa coda (provati uno dopo l'altro dal vivo, e due insieme nei test con
+  l'ora data dal test); due programmi che scrivono insieme la prima riga di `psp_job_runs` (il ramo è
+  scritto, non provato); orologi discordi fra le macchine.
 - L4: bottega (conferma dell'ordine dalla coda, pulizie di registro, token e valori monouso, pagina
   `/admin/lavori`), misure in `/metrics`, un controllo in `/ready`, documenti.
 - Fuori dal piano: lavori scritti come pagine `.psp`, un processo separato che fa solo lavori, priorità
@@ -922,6 +959,10 @@ Il resto, da confermare con l'utente, in ordine:
    fare: `100 Continue`. La catena di `toolchain.sh`
    non arriva a `2a834a18` (`_AtomicCASInt32`): per fissare un commit più nuovo serve `--rtl-src compiler/src/main/pascal` nelle tappe
    (come si è fatto a mano: `doc/HISTORY.md`, 2026-12-19).
+   **Trovato il 2026-12-25** (tappa L3 dei lavori): parte di quei rifiuti non veniva dall'attesa ma da
+   una lettura non finita che teneva il blocco di lettura (rifiuto all'istante alla scrittura dopo). Ora
+   `pspdb` legge una riga avanti e la ricerca di una riga sola libera subito il blocco. **Da rimisurare**
+   le 300 scritture a 30 alla volta e lo scheletro su disco: possono essere migliorati, non lo so.
    **Da decidere**: sotto scritture continue SQLite si satura e qualche richiesta aspetta oltre
    `PspDbBusyTimeoutMs` (2 s): risponde 500 («database is locked»), non scrive a metà. Misurato il 2026-12-09 con
    300 scritture a 30 alla volta: perse da 7 a 30 su 300; col file in WAL il tempo scende da 17 a 6,5 s ma ne

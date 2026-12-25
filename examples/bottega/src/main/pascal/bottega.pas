@@ -7,7 +7,7 @@
 program bottega;
 
 uses
-  SysUtils, pspdmain, pspmigrate, pspauth, adminconfig, fornitoreconfig, bottegabeans;
+  SysUtils, pspdmain, pspmigrate, pspauth, pspjobqueue, adminconfig, fornitoreconfig, bottegabeans;
 
 begin
   { un ambiente sbagliato (parola corta, ripristino senza nome) ferma l'avvio con una riga sola,
@@ -31,6 +31,9 @@ begin
   PspAddMigrationStep('bottega', 12, '012 monouso', TPspOnceTableStep.Create());
   { e le due del secondo fattore (psp_totp, psp_totp_codes) }
   PspAddMigrationStep('bottega', 13, '013 secondo fattore', TPspTotpTableStep.Create());
+  { e le due della coda dei lavori (psp_jobs, psp_job_runs), che <job-queue> di context.xml usa:
+    il 014 è un file di migrazioni/ }
+  PspAddMigrationStep('bottega', 15, '015 lavori', TPspJobTableStep.Create());
   { senza il file del sito non c'è nessun indirizzo: meglio non partire }
   PspContextRequired := True;
   PspRunHttpServer('bottega');

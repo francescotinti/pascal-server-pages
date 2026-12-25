@@ -88,6 +88,7 @@ type
     procedure RestApi;
     procedure MailThroughARelay;
     procedure BackgroundJobs;
+    procedure MailInTheQueue;
   published
     procedure TheShopTheReservedAreaAndTheApi;
   end;
@@ -479,16 +480,22 @@ begin
   Self.Check('giacenza scesa di uno');
   Self.ExpectEquals('max="21"', Self.FirstStock(FVisitor.Get('cucina/tagliere-in-ulivo')), 'giacenza dopo l''ordine');
   Self.ExpectEquals('max="22"', StockBefore, 'giacenza prima dell''ordine');
-  Self.Check('conferma per posta spedita dal controller');
+  Self.Check('conferma per posta: messa in coda dal controller, spedita da chi fa girare i lavori');
   ToAnna := False;
   WithCode := False;
-  Letters := FilesIn(FDataFolder + '/posta');
-  for Index := 0 to Letters.Count - 1 do
-  begin
-    Letter := FileText(FDataFolder + '/posta/' + Letters[Index]);
-    ToAnna := ToAnna or (Pos('To: <anna@example.com>', Letter) >= 0);
-    WithCode := WithCode or (Pos('BT20', Letter) >= 0);
-  end;
+  Waited := 0;
+  repeat
+    Letters := FilesIn(FDataFolder + '/posta');
+    for Index := 0 to Letters.Count - 1 do
+    begin
+      Letter := FileText(FDataFolder + '/posta/' + Letters[Index]);
+      ToAnna := ToAnna or (Pos('To: <anna@example.com>', Letter) >= 0);
+      WithCode := WithCode or (Pos('BT20', Letter) >= 0);
+    end;
+    if not (ToAnna and WithCode) then
+      PauseMs(100);
+    Waited := Waited + 100;
+  until (ToAnna and WithCode) or (Waited > 5000);
   Self.Expect(ToAnna, 'nessuna lettera per anna@example.com fra le ' + IntToStr(Letters.Count) + ' della cartella');
   Self.Expect(WithCode, 'nessuna lettera col codice dell''ordine');
   Self.Check('carrello vuoto dopo l ordine');
@@ -1859,11 +1866,12 @@ begin
   Self.SiteOptions(Command, 'base.sqlite');
   Command.Option('--migrate-status');
   Command.Start();
-  Self.Check('migrazioni: la base ha gli undici file della cartella (nove SQL, due .psp) e i tre passi compilati del motore (le tabelle dei token, dei valori monouso e del secondo fattore), e il comando che lo dice esce con 0');
+  Self.Check('migrazioni: la base ha gli undici file della cartella (nove SQL, due .psp) e i quattro passi compilati del motore (le tabelle dei token, dei valori monouso, del secondo fattore e della coda dei lavori), e il comando che lo dice esce con 0');
   Self.ExpectNumber(0, Command.WaitExit(20000), 'esito del comando');
   Written := Command.Output();
   Self.ExpectNumber(11, AllMatches(Written, '^bottega: 0[01][0-9]_.*\.(sql|psp): applicata \(20').Count, 'file applicati');
-  Self.ExpectNumber(14, CountIn(Written, #10), 'righe scritte dal comando');
+  Self.ExpectNumber(15, CountIn(Written, #10), 'righe scritte dal comando');
+  Self.Expect(HasMatch(Written, '^bottega: 015 lavori: applicata \(20'), 'manca il passo della coda dei lavori');
   Self.Expect(HasMatch(Written, '^bottega: 013 secondo fattore: applicata \(20'), 'manca il passo del secondo fattore');
   Self.Expect(HasMatch(Written, '^bottega: 011 token: applicata \(20'), 'manca il passo dei token');
   Self.Expect(HasMatch(Written, '^bottega: 012 monouso: applicata \(20'), 'manca il passo dei valori monouso');
@@ -2134,8 +2142,11 @@ var
   Shop: TTestSite;
   Buyer: TTestBrowser;
   Names: TList<string>;
-  Index, ExitCode: Int;
+  Index, ExitCode, Waited, LettersBefore: Int;
 begin
+  LettersBefore := 0;
+  if DirectoryExists(FDataFolder + '/relay') then
+    LettersBefore := FilesIn(FDataFolder + '/relay').Count;
   PutFile(FDataFolder + '/posta.parola', Password + #10);
   CommandOutput(['chmod', '600', FDataFolder + '/posta.parola'], ExitCode);
   Names := FilesIn(FDataFolder);
@@ -2156,6 +2167,14 @@ begin
   Buyer.Post('checkout', ['nome=Anna', 'cognome=Rossi', 'email=anna@example.com', 'indirizzo=Via Roma 1', 'cap=20100',
     'citta=Milano', 'provincia=mi', 'paese=IT']);
   Result := Outcome(Buyer.Post('conferma', ['sped=standard', 'modo=contrassegno']));
+  { la lettera è nella coda: parte un attimo dopo la risposta, quindi si aspetta che arrivi al
+    relay, o che il programma dica perché non è partita }
+  Waited := 0;
+  while (FilesIn(FDataFolder + '/relay').Count = LettersBefore) and (Pos('risposta 535', Shop.Output()) < 0) and (Waited < 80) do
+  begin
+    PauseMs(100);
+    Waited := Waited + 1;
+  end;
   Shop.Stop();
   FMailOutput := Shop.Output();
 end;
@@ -2270,6 +2289,64 @@ begin
   Idle.Stop();
 end;
 
+{ La posta in coda: coi lavori spenti la conferma dell'ordine resta una riga di psp_jobs; un programma
+  che i lavori li fa girare, sulla stessa base, la spedisce e toglie la riga. Le righe le legge uno
+  script, dal file della base. }
+procedure TBottegaLiveTests.MailInTheQueue;
+var
+  Script, Database, Folder, RowsIdle, RowsAfter, Order: string;
+  Idle, Worker: TTestSite;
+  Buyer: TTestBrowser;
+  ExitCode, Waited, LettersIdle: Int;
+begin
+  Folder := FDataFolder + '/posta-coda';
+  ForceDirectories(Folder);
+  Database := FDataFolder + '/coda.sqlite';
+  Script := FDataFolder + '/coda.py';
+  PutFile(Script, 'import sqlite3, sys' + #10
+    + 'base = sqlite3.connect(sys.argv[1], timeout=5)' + #10
+    + 'print(",".join("%s %d" % (row[0], row[1]) for row in base.execute("select job, state from psp_jobs order by job")))' + #10);
+  Idle := Self.NewSite(ProgramFolder() + '/bottega');
+  Self.SiteOptions(Idle, 'coda.sqlite');
+  Idle.Option('--mail=dir:' + Folder);
+  Idle.Option('--mail-from=ordini@example.com');
+  Idle.Option('--uploads=' + FDataFolder + '/caricati');
+  Idle.Option('--job-workers=0');
+  Self.StartSite(Idle, '/stile.css');
+  Buyer := Self.NewBrowser(Idle);
+  Buyer.Token := Buyer.Get('cucina/tagliere-in-ulivo').FormToken();
+  Buyer.Post('carrello', ['azione=aggiungi', 'id=2', 'quanti=1']);
+  Buyer.Post('checkout', ['nome=Anna', 'cognome=Rossi', 'email=anna@example.com', 'indirizzo=Via Roma 1', 'cap=20100',
+    'citta=Milano', 'provincia=mi', 'paese=IT']);
+  Order := Outcome(Buyer.Post('conferma', ['sped=standard', 'modo=contrassegno']));
+  PauseMs(1500);
+  RowsIdle := Trim(CommandOutput(['python3', Script, Database], ExitCode));
+  LettersIdle := FilesIn(Folder).Count;
+  Idle.Stop();
+  Worker := Self.NewSite(ProgramFolder() + '/bottega');
+  Self.SiteOptions(Worker, 'coda.sqlite');
+  Worker.Option('--mail=dir:' + Folder);
+  Worker.Option('--mail-from=ordini@example.com');
+  Worker.Option('--uploads=' + FDataFolder + '/caricati');
+  Self.StartSite(Worker, '/stile.css');
+  RowsAfter := 'non letto';
+  Waited := 0;
+  while (RowsAfter <> '') and (Waited < 50) do
+  begin
+    PauseMs(100);
+    Waited := Waited + 1;
+    RowsAfter := Trim(CommandOutput(['python3', Script, Database], ExitCode));
+  end;
+  Self.Check('lavori: con --job-workers=0 la conferma dell ordine resta in coda (una riga di psp_jobs, nessuna lettera); un programma che fa girare i lavori, sulla stessa base, la spedisce e toglie la riga');
+  Self.Expect(StartsStr('302 /grazie/BT', Order), 'l''esito dell''ordine è "' + Order + '"');
+  Self.ExpectEquals('psp.mail 0', RowsIdle, 'le righe della coda coi lavori spenti');
+  Self.ExpectNumber(0, LettersIdle, 'lettere partite coi lavori spenti');
+  Self.ExpectEquals('', RowsAfter, 'le righe della coda dopo il secondo programma');
+  Self.ExpectNumber(1, FilesIn(Folder).Count, 'lettere partite dal secondo programma');
+  Self.Expect(Pos('To: <anna@example.com>', FileText(Folder + '/' + FilesIn(Folder)[0])) >= 0, 'la lettera non è per anna@example.com');
+  Worker.Stop();
+end;
+
 procedure TBottegaLiveTests.TheShopTheReservedAreaAndTheApi;
 begin
   FSiteFolder := ExtractFileDir(ProgramFolder());
@@ -2322,6 +2399,7 @@ begin
   Self.RestApi();
   Self.MailThroughARelay();
   Self.BackgroundJobs();
+  Self.MailInTheQueue();
   Self.Done();
 end;
 

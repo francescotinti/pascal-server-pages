@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, pspmetrics, pspjobs, pspjobqueue, pspratelimit, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, pspmetrics, pspjobs, pspjobqueue, pspmail, pspratelimit, testbeans,
   testbeansgen, testcontrollers, testactionsgen, pspbeangen, pspauth, psptotp, DateUtils;
 
 type
@@ -43,6 +43,7 @@ type
     function QueueCount(const Base: string; State: Int): Int;
     function EnqueueProblem(Registry: TPspBeanRegistry; const Base, Job, Payload: string; Delay: Int): string;
     procedure QueueOnOneBase(const Base: string);
+    function LetterWith(const Mark: string): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -350,13 +351,45 @@ end;
 
 { I lavori in coda (pspjobqueue, pspjobs): su SQLite sempre; con PSP_TEST_PG, PSP_TEST_MYSQL e
   PSP_TEST_MYSQL8 anche sui tre server (la base viene sporcata con la tabella psp_jobs, tolta alla fine). }
+{ La lettera della cartella della posta che contiene Mark; '' se non c'è. }
+function TControllerTests.LetterWith(const Mark: string): string;
+var
+  Letters: TList<TDirEntry>;
+  LetterIndex: Int;
+begin
+  Result := '';
+  Letters := ListDirectory(FBase + '/posta-coda');
+  for LetterIndex := 0 to Letters.Count - 1 do
+    if Pos(Mark, PspReadFile(FBase + '/posta-coda/' + Letters[LetterIndex].Name)) >= 0 then
+      Result := PspReadFile(FBase + '/posta-coda/' + Letters[LetterIndex].Name);
+end;
+
 procedure TControllerTests.JobsInAQueue;
 const
   Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
 var
   Index: Int;
   Session: TPspDbSession;
+  OneText, Recipient, Subject, Body: string;
+  Draft: TPspMailDraft;
 begin
+  { una lettera in un testo solo, e ripresa }
+  Draft := TPspMailDraft.Create();
+  Draft.SetHtml('<p>città: 5:x</p>');
+  Draft.SetReplyTo('bottega@example.com');
+  Draft.AddCc('uno@example.com');
+  Draft.AddBcc('due@example.com');
+  Draft.AddBcc('tre@example.com');
+  OneText := PspMailPack('anna@example.com', 'Oggetto: con due punti', 'Riga uno' + #10 + '12:riga due', Draft);
+  AssertTrue(PspMailUnpack(OneText, Recipient, Subject, Body, Draft));
+  AssertEquals('anna@example.com|Oggetto: con due punti|Riga uno' + #10 + '12:riga due', Recipient + '|' + Subject + '|' + Body);
+  AssertEquals(OneText, PspMailPack(Recipient, Subject, Body, Draft));
+  AssertEquals('2:m116:anna@example.com1:a1:b0:0:1:01:0', PspMailPack('anna@example.com', 'a', 'b', nil));
+  AssertFalse(PspMailUnpack('', Recipient, Subject, Body, Draft));
+  AssertFalse(PspMailUnpack('non una lettera', Recipient, Subject, Body, Draft));
+  AssertFalse(PspMailUnpack(Copy(OneText, 0, Length(OneText) - 3), Recipient, Subject, Body, Draft));
+  AssertFalse(PspMailUnpack(OneText + '1:x', Recipient, Subject, Body, Draft));
+  AssertFalse(PspMailUnpack('2:m116:anna@example.com1:a1:b0:0:1:11:x1:0', Recipient, Subject, Body, Draft));
   AssertEquals(30, PspJobBackoffSeconds(1));
   AssertEquals(60, PspJobBackoffSeconds(2));
   AssertEquals(1920, PspJobBackoffSeconds(7));
@@ -370,6 +403,21 @@ begin
   AssertEquals(0, QueueCount('prova', PspJobReady));
   Get('/iniettato', 'chi=ada&accoda=un+ordine');
   AssertEquals(1, QueueCount('prova', PspJobReady));
+  { SendMailLater da un controller: senza posta è un errore di chi scrive, con la posta è una riga della coda }
+  AssertEquals('TCtlIniettato: errore di esecuzione: Controller.MailHtml: posta non configurata (opzioni --mail e --mail-from del server)',
+    ErrorOf('/iniettato', 'chi=ada&lettera=anna@example.com'));
+  ForceDirectories(FBase + '/posta-coda');
+  FEngine.Mailer.SetTarget('dir:' + FBase + '/posta-coda');
+  FEngine.Mailer.From := 'negozio@example.org';
+  Get('/iniettato', 'chi=ada&lettera=anna@example.com');
+  AssertEquals(2, QueueCount('prova', PspJobReady));
+  AssertEquals('', LetterWith('In coda dal controller'));
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.Prepare('prova', 'select payload from psp_jobs where job = :job');
+  Session.ParamText('job', PspMailJobName);
+  AssertEquals('2:m116:anna@example.com22:In coda dal controller6:Grazie13:<p>Grazie</p>0:1:117:copia@example.com1:0', Session.Field('payload'));
+  Session.Finish();
+  AssertEquals('TCtlIniettato: errore di esecuzione: Controller.SendMailLater: indirizzo del destinatario non valido', ErrorOf('/iniettato', 'chi=ada&lettera=anna'));
   QueueOnOneBase('prova');
   for Index := 0 to 2 do
     if GetEnvironmentVariable(Variables[Index]) <> '' then
@@ -430,8 +478,10 @@ var
   Registry: TPspBeanRegistry;
   Runner: TPspJobRunner;
   Session: TPspDbSession;
-  Id, Job, Payload, TooLong: string;
-  Attempt, Rows: Int;
+  Id, Job, Payload, TooLong, Letter, Refusal: string;
+  Attempt, Rows, Turns: Int;
+  Other, Restarted: TPspJobRunner;
+  Draft: TPspMailDraft;
 begin
   TooLong := 'aaaaaaaaaaaaaaaa';
   while Length(TooLong) <= PspJobMaxPayload do
@@ -443,13 +493,18 @@ begin
   Session.Execute();
   Session.Prepare(Base, PspJobIndexSql);
   Session.Execute();
+  Session.Prepare(Base, 'drop table if exists psp_job_runs');
+  Session.Execute();
+  Session.Prepare(Base, PspJobRunsTableSql);
+  Session.Execute();
   Session.Finish();
   Registry := TPspBeanRegistry.Create();
   Registry.ProvideWiring(PspBeans().FindWiring('TJobProbe'));
   Registry.ProvideWiring(PspBeans().FindWiring('TDaoProva'));
   PspLoadContextText(Registry, '<beans><job-queue db="' + Base + '"/><bean id="dao" class="TDaoProva"/>'
     + '<job id="mailer" class="TJobProbe" queue="true" attempts="3" autowire="byType"/>'
-    + '<job id="tick" class="TJobProbe" every="10s" autowire="byType"/></beans>', 'sito.xml');
+    + '<job id="tick" class="TJobProbe" every="10s" autowire="byType"/>'
+    + '<job id="hourly" class="TJobProbe" every="1h" autowire="byType"/></beans>', 'sito.xml');
   Registry.ResolveBeans();
   Runner := TPspJobRunner.Create(FEngine, Registry);
   AssertFalse(Runner.RunQueued(ZeroMs));
@@ -538,11 +593,98 @@ begin
   AssertEquals('Enqueue: l''attesa va da 0 a 2592000 secondi', EnqueueProblem(Registry, Base, 'mailer', '', -1));
   AssertEquals('Enqueue: a un lavoro si danno al più 32 KB (un identificativo, non i dati interi)',
     EnqueueProblem(Registry, Base, 'mailer', TooLong, 0));
-  { quelli a orario girano accanto a quelli in coda }
+  { una lettera in coda (SendMailLater): parte da chi fa girare i lavori, con l'HTML e le copie }
+  Draft := TPspMailDraft.Create();
+  Draft.SetHtml('<p>Grazie dalla base ' + Base + '</p>');
+  Draft.AddBcc('archivio@example.com');
+  Session := TPspDbSession.Create(FEngine.Databases);
+  PspMailEnqueue(Session, Base, 'SendMailLater', 'anna@example.com', 'Lettera in coda ' + Base, 'Grazie dell''ordine', Draft, Zero + 1700);
+  Session.Finish();
+  AssertEquals('', LetterWith('Subject: Lettera in coda ' + Base));
+  AssertTrue(Runner.RunQueued(ZeroMs + 1701000));
+  Letter := LetterWith('Subject: Lettera in coda ' + Base);
+  AssertTrue(Pos('To: <anna@example.com>', Letter) >= 0);
+  AssertTrue(Pos('Bcc: <archivio@example.com>', Letter) >= 0);
+  AssertTrue(Pos('Content-Type: text/html', Letter) >= 0);
+  AssertEquals(1, QueueCount(Base, PspJobReady));
+  AssertEquals(2, QueueCount(Base, PspJobFailed));
+  { una riga che non è una lettera: fallita subito }
+  Session := TPspDbSession.Create(FEngine.Databases);
+  PspJobEnqueue(Session, Base, PspMailJobName, 'non una lettera', Zero + 1800, Zero + 1800);
+  Session.Finish();
+  AssertTrue(Runner.RunQueued(ZeroMs + 1801000));
+  AssertEquals(3, QueueCount(Base, PspJobFailed));
+  { un lavoro spedisce (con l'HTML preparato) e mette in coda una lettera }
+  AssertEquals('', EnqueueProblem(Registry, Base, 'mailer', 'direct', 0));
+  AssertTrue(Runner.RunQueued(ZeroMs + 1900000));
+  AssertEquals('', Runner.LastProblem('mailer'));
+  AssertTrue(Pos('Content-Type: text/html', LetterWith('Subject: Dal lavoro, subito')) >= 0);
+  AssertEquals('', EnqueueProblem(Registry, Base, 'mailer', 'letter', 0));
+  AssertTrue(Runner.RunQueued(ZeroMs + 1910000));
+  AssertEquals('', Runner.LastProblem('mailer'));
+  AssertEquals(2, QueueCount(Base, PspJobReady));
+  { ciò che una lettera in coda rifiuta }
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Refusal := '';
+  try
+    PspMailEnqueue(Session, '', 'SendMailLater', 'anna@example.com', 'Oggetto', 'Testo', nil, Zero);
+  except
+    on E: Exception do
+      Refusal := E.Message;
+  end;
+  AssertEquals('SendMailLater: ci vuole la coda dei lavori (<job-queue db="…"/> nel file del sito)', Refusal);
+  Draft := TPspMailDraft.Create();
+  Draft.Attach('nota.txt', '', 'ciao');
+  try
+    PspMailEnqueue(Session, Base, 'SendMailLater', 'anna@example.com', 'Oggetto', 'Testo', Draft, Zero);
+  except
+    on E: Exception do
+      Refusal := E.Message;
+  end;
+  AssertEquals('SendMailLater: una lettera in coda non porta allegati (li spedisce SendMail, anche da un lavoro in coda)', Refusal);
+  try
+    PspMailEnqueue(Session, Base, 'SendMailLater', 'anna@example.com', 'Oggetto', TooLong, nil, Zero);
+  except
+    on E: Exception do
+      Refusal := E.Message;
+  end;
+  AssertEquals('SendMailLater: una lettera in coda sta in 32 KB, con testo, HTML e copie', Refusal);
+  Session.Finish();
+  AssertEquals(2, QueueCount(Base, PspJobReady));
+  { quelli a orario girano accanto a quelli in coda; con la coda l'ultimo giro sta nella base
+    (psp_job_runs), e fra due programmi un giro lo fa uno solo }
+  Other := TPspJobRunner.Create(FEngine, Registry);
   Runner.Start(ZeroMs, 0);
+  Other.Start(ZeroMs, 0);
   AssertTrue(Runner.RunDue(ZeroMs + 10000, 0));
-  AssertEquals('1', IntToStr(Runner.Runs('tick')));
+  AssertTrue(Other.RunDue(ZeroMs + 10000, 0));
+  AssertEquals('1 0', IntToStr(Runner.Runs('tick')) + ' ' + IntToStr(Other.Runs('tick')));
+  AssertTrue(Other.RunDue(ZeroMs + 20000, 0));
+  AssertTrue(Runner.RunDue(ZeroMs + 20000, 0));
+  AssertEquals('1 1', IntToStr(Runner.Runs('tick')) + ' ' + IntToStr(Other.Runs('tick')));
+  AssertFalse(Runner.RunDue(ZeroMs + 20500, 0));
+  { quello di ogni ora fa il primo giro entro un minuto dall'avvio; un programma riavviato dopo
+    trova il giro già fatto, e riprende da lì invece di rifarlo }
+  Turns := 0;
+  while Runner.RunDue(ZeroMs + 60000, 0) and (Turns < 10) do
+    Turns := Turns + 1;
+  AssertEquals('1', IntToStr(Runner.Runs('hourly')));
+  Restarted := TPspJobRunner.Create(FEngine, Registry);
+  Restarted.Start(ZeroMs + 100000, 0);
+  Turns := 0;
+  while Restarted.RunDue(ZeroMs + 160000, 0) and (Turns < 10) do
+    Turns := Turns + 1;
+  AssertEquals('0', IntToStr(Restarted.Runs('hourly')));
+  AssertEquals('3660000', IntToStr(Restarted.NextDue('hourly') - ZeroMs));
+  Turns := 0;
+  while Restarted.RunDue(ZeroMs + 3660000, 0) and (Turns < 10) do
+    Turns := Turns + 1;
+  AssertEquals('1', IntToStr(Restarted.Runs('hourly')));
   AssertEquals(0, Runner.Busy());
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.Prepare(Base, 'drop table psp_job_runs');
+  Session.Execute();
+  Session.Finish();
   Session := TPspDbSession.Create(FEngine.Databases);
   Session.Prepare(Base, 'drop table psp_jobs');
   Session.Execute();
