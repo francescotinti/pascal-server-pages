@@ -553,6 +553,13 @@ type
     GivenFrame, GivenReferrer, GivenOpener, GivenCsp, GivenCspReportOnly: string;
   end;
 
+  { Per quanto il browser può tenere i file degli indirizzi a Path e sotto (<cache> nel file del
+    sito): Control è il valore di Cache-Control. }
+  TPspCacheRule = class
+  public
+    Path, Control: string;
+  end;
+
   { Una regola <protect> del file del sito: gli indirizzi dei controller a Path e sotto vogliono
     qualcuno che è entrato (TPspAuth), e se Roles non è vuota uno di quei ruoli. }
   TPspProtectRule = class
@@ -675,6 +682,7 @@ type
     FCors: TList<TPspCorsRule>;
     FSecurity: TList<TPspSecurityRule>;
     FDefaultSecurity: TPspSecurityRule;
+    FCache: TList<TPspCacheRule>;
     FHsts: string;
     FProtections: TList<TPspProtectRule>;
     { il numero, fra i DAO e i servizi, dell'oggetto che dice chi è entrato; -1 se non c'è }
@@ -746,6 +754,15 @@ type
       Hsts: il valore dell'intestazione, '' se il sito non l'ha chiesta. }
     procedure SetHsts(Seconds: Int; SubDomains: Boolean);
     function Hsts: string;
+    { Per quanto si può tenere la copia dei file serviti agli indirizzi a Path e sotto (<cache> nel
+      file del sito): i file della radice e quelli mandati con SendFile, non le pagine. MaxAge in
+      secondi; 0 = la copia si tiene ma si richiede ogni volta (ciò che vale senza regole).
+      Immutable: nel periodo il browser non la richiede nemmeno ricaricando la pagina; va bene solo
+      per indirizzi il cui contenuto non cambia mai.
+      FindCache: il valore di Cache-Control della regola dell'indirizzo più lungo che copre Path;
+      '' se nessuna. }
+    procedure AddCache(const Path: string; MaxAge: Int; Immutable: Boolean);
+    function FindCache(const Path: string): string;
     { Gli indirizzi dei controller a Path e sotto vogliono qualcuno che è entrato (<protect> nel
       file del sito). Roles: i ruoli fra cui averne uno, separati da virgole o spazi ('' = basta
       essere entrati). Login: dove mandare un browser che non è entrato ('' = 401); quell'indirizzo
@@ -1771,6 +1788,7 @@ begin
   FCors := TList<TPspCorsRule>.Create();
   FSecurity := TList<TPspSecurityRule>.Create();
   FDefaultSecurity := TPspSecurityRule.Create();
+  FCache := TList<TPspCacheRule>.Create();
   FDefaultSecurity.Path := '/';
   FDefaultSecurity.Frame := 'DENY';
   FDefaultSecurity.Referrer := 'strict-origin-when-cross-origin';
@@ -2292,6 +2310,50 @@ end;
 function TPspBeanRegistry.Hsts: string;
 begin
   Result := FHsts;
+end;
+
+procedure TPspBeanRegistry.AddCache(const Path: string; MaxAge: Int; Immutable: Boolean);
+var
+  Rule: TPspCacheRule;
+  Index: Int;
+begin
+  CheckOpen('PspBeans.AddCache');
+  if (Path = '') or (Path[0] <> 47) then
+    raise Exception.Create('PspBeans.AddCache: l''indirizzo comincia con «/»: ' + Path);
+  if MaxAge < 0 then
+    raise Exception.Create('PspBeans.AddCache: i secondi non sono negativi');
+  if Immutable and (MaxAge = 0) then
+    raise Exception.Create('PspBeans.AddCache: immutable vuole una durata (max-age oltre 0)');
+  Rule := TPspCacheRule.Create();
+  Rule.Path := Path;
+  if (Length(Path) > 1) and (Path[Length(Path) - 1] = 47) then
+    Rule.Path := Copy(Path, 0, Length(Path) - 1);
+  for Index := 0 to FCache.Count - 1 do
+    if FCache[Index].Path = Rule.Path then
+      raise Exception.Create('PspBeans.AddCache: l''indirizzo ' + Rule.Path + ' ha già la sua regola');
+  if MaxAge = 0 then
+    Rule.Control := 'no-cache'
+  else
+  begin
+    Rule.Control := 'max-age=' + IntToStr(MaxAge);
+    if Immutable then
+      Rule.Control := Rule.Control + ', immutable';
+  end;
+  { in ordine di lunghezza: l'ultima che copre un indirizzo è la più precisa }
+  Index := 0;
+  while (Index < FCache.Count) and (Length(FCache[Index].Path) <= Length(Rule.Path)) do
+    Inc(Index);
+  FCache.Insert(Index, Rule);
+end;
+
+function TPspBeanRegistry.FindCache(const Path: string): string;
+var
+  Index: Int;
+begin
+  Result := '';
+  for Index := 0 to FCache.Count - 1 do
+    if Covers(FCache[Index].Path, Path) then
+      Result := FCache[Index].Control;
 end;
 
 function TPspBeanRegistry.FindSecurity(const Path: string): TPspSecurityRule;

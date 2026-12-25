@@ -49,10 +49,10 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (288 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (290 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (207 verifiche), scheletro (10), bottega (265): ALL OK (N checks); -m bottega solo lei
-    ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (208 verifiche), scheletro (10), bottega (265): ALL OK (N checks); -m bottega solo lei
+    ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
@@ -82,8 +82,8 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 150 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 207) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 151 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 208) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -100,8 +100,8 @@ Comandi, dalla radice:
   `PSP_TEST_REDIS` le sessioni in Redis. Le richieste sono scritte con le opzioni di `curl` che usava lo script
   (`testclient.curl`: `-d`, `-F`, `-H`, `-X`), così ciò che il server riceve e i titoli delle verifiche sono
   rimasti quelli; il confronto e la registrazione sono di `testclient.snapshot`. Sono nel programma dei test
-  di `pspd` ma ci sono solo con `SNAPSHOT=1`: `./build.sh livetest` non le fa. Il conto preteso (206 verifiche,
-  più 9 per ogni server delle basi indicato e una per Redis: 234 in tutto) lo calcola `tools/snapshot.sh` dal
+  di `pspd` ma ci sono solo con `SNAPSHOT=1`: `./build.sh livetest` non le fa. Il conto preteso (207 verifiche,
+  più 9 per ogni server delle basi indicato e una per Redis: 235 in tutto) lo calcola `tools/snapshot.sh` dal
   numero scritto in `pasbuild-plugins.properties`. Le porte sono libere al momento. Restano in Python
   `relay_finto.py`, `leggi_lettera.py`, `codice.py`, e due strumenti nuovi per la bottega: `folder_letters.py`
   (le lettere di una cartella, una per riga) e `table_rows.py` (le righe di ogni tabella di una base SQLite).
@@ -1117,7 +1117,15 @@ quei file parte anche `Cache-Control: no-cache` (la copia si tiene, ma si richie
 che la pagina abbia deciso altro (`Response.Expires`, un'intestazione sua): senza, un browser
 sceglierebbe da sé per quanto fidarsi della copia, e uno stile cambiato resterebbe vecchio. Di
 `If-Modified-Since` si legge solo la forma di oggi (`Sun, 06 Nov 1994 08:49:37 GMT`); ogni altra vale
-come assente. Le pagine e le risposte dei controller non hanno validatori. Non c'è: `Range`,
+come assente. Le pagine e le risposte dei controller non hanno validatori.
+
+Per quanto si tiene la copia lo decide, nell'ordine: la pagina, se ha scritto lei `Cache-Control`; la
+versione nell'indirizzo (`stile.css?v=VERSIONE`, ciò che dà `Server.Asset`: la versione è l'`ETag` senza
+virgolette), che se è quella che il file ha adesso vale `max-age=31536000, immutable`, e se non lo è
+(una pagina vecchia, un altro programma con un'altra data del file) non allunga nulla; la regola
+`<cache path max-age [immutable]>` del file del sito con l'indirizzo più lungo che copre la richiesta;
+altrimenti `no-cache`. La versione vale solo per i file della radice, non per `SendFile`; le regole
+`<cache>` per tutti e due, mai per le pagine. Non c'è: `Range`,
 `If-Match`, `If-Unmodified-Since`, `If-Range`.
 
 **Avvio del sito**: se nella radice c'è `global.psp`, il server la esegue una volta prima di accettare

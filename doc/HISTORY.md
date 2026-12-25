@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Cache HTTP, tappa C2: durate dal file del sito e indirizzi con la versione
+
+- **File del sito**: `<cache path="/foto" max-age="3600" [immutable="true"]/>` (`AddCache`, `FindCache` in
+  `pspbean.pas`): la durata delle copie dei file serviti a quell'indirizzo e sotto, file della radice
+  e file di `SendFile`; vince l'indirizzo più lungo; `max-age="0"` è «richiedi ogni volta».
+- **`Server.Asset('stile.css')`**: l'indirizzo con la versione del file (`stile.css?v=16-18bcfe56800`:
+  dimensione e data, cioè l'`ETag` senza virgolette). Chiesto con la versione che ha adesso, il file
+  parte con `max-age=31536000, immutable`; con un'altra versione no. Così stile e script si tengono
+  un anno senza regole da scrivere, e cambiano indirizzo quando cambiano.
+- **Rispetto al piano**: la versione non è un'impronta del contenuto (non si legge il file a ogni
+  pagina, non serve memoria condivisa fra le richieste); `<cache>` non vale per le pagine.
+- **Bottega**: `testa.inc` e `piede.inc` chiamano `Server.Asset`. Le risposte registrate tolgono la
+  versione prima del confronto (`?v=VERSIONE`), perché viene dalla data dei file.
+- **Provato**: due test nuovi (290), le attese del file del sito nei test dei controller; una verifica
+  nuova nella prova del server (151, quindi 208) su `tests/contesto/sito.xml`; una pagina nuova,
+  `tests/pagine/risorse.psp`, fra le risposte registrate (207, 235 coi server delle basi e Redis).
+
 ## 2026-12-25 — Cache HTTP, tappa C1: validatori e 304 per i file
 
 Piano approvato dall'utente il 2026-12-25 (C1–C4: file, durate dal file del sito, pagine e

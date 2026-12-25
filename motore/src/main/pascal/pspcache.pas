@@ -8,6 +8,11 @@ interface
 uses
   SysUtils, StrUtils;
 
+const
+  { Un file chiesto con la sua versione nell'indirizzo (Server.Asset) non cambia più a quell'indirizzo:
+    si tiene un anno, senza richiederlo. }
+  PspVersionedCacheControl = 'max-age=31536000, immutable';
+
 { Una data come la vuole HTTP: «Sun, 06 Nov 1994 08:49:37 GMT». Prima del 1970 dà il 1970. }
 function PspHttpDate(UnixSeconds: Int64): string;
 { Legge una data scritta in quel modo (il solo che un cliente di oggi manda). Falso per ogni altra
@@ -16,6 +21,9 @@ function PspParseHttpDate(const Text: string; out UnixSeconds: Int64): Boolean;
 { Il validatore di un file, dalla dimensione e dal momento dell'ultima modifica: cambia quando
   cambia il file, resta uguale fra due programmi che servono la stessa cartella. }
 function PspFileETag(Size, ModifiedMillis: Int64): string;
+{ Lo stesso senza virgolette: la versione di un file, per l'indirizzo che Server.Asset gli dà
+  (stile.css?v=VERSIONE). }
+function PspFileVersion(Size, ModifiedMillis: Int64): string;
 { Vero se ETag è fra quelli di If-None-Match («*» li vale tutti; il prefisso W/ non conta). }
 function PspETagListed(const IfNoneMatch, ETag: string): Boolean;
 { Vero se il cliente ha già la copia giusta, e la risposta può essere un 304 senza corpo. Solo
@@ -157,9 +165,14 @@ begin
   end;
 end;
 
+function PspFileVersion(Size, ModifiedMillis: Int64): string;
+begin
+  Result := LowerHex(Size) + '-' + LowerHex(ModifiedMillis);
+end;
+
 function PspFileETag(Size, ModifiedMillis: Int64): string;
 begin
-  Result := '"' + LowerHex(Size) + '-' + LowerHex(ModifiedMillis) + '"';
+  Result := '"' + PspFileVersion(Size, ModifiedMillis) + '"';
 end;
 
 function WithoutWeakMark(const Tag: string): string;

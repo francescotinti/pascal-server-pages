@@ -2356,8 +2356,17 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, error-handler, cors, security, protect, migrations, formats, message, rules)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, error-handler, cors, cache, security, protect, migrations, formats, message, rules)',
     ContextProblem('<fagiolo/>'));
+  AssertEquals('sito.xml: <cache path="/foto" max-age="un''ora">: max-age è un numero di secondi, non «un''ora»',
+    ContextProblem('<cache path="/foto" max-age="un''ora"/>'));
+  AssertEquals('sito.xml: <cache path="/foto">: manca l''attributo «max-age»', ContextProblem('<cache path="/foto"/>'));
+  AssertEquals('sito.xml: <cache path="/foto" max-age="60" immutable="forse">: immutable è true oppure false, non «forse»',
+    ContextProblem('<cache path="/foto" max-age="60" immutable="forse"/>'));
+  AssertEquals('sito.xml: <cache path="/foto" max-age="0" immutable="true">: PspBeans.AddCache: immutable vuole una durata (max-age oltre 0)',
+    ContextProblem('<cache path="/foto" max-age="0" immutable="true"/>'));
+  AssertEquals('sito.xml: <cache path="/foto" max-age="60" public="true">: attributo sconosciuto «public» (ammessi: path max-age immutable)',
+    ContextProblem('<cache path="/foto" max-age="60" public="true"/>'));
   AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
     ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));
   AssertEquals('sito.xml: <controller path="/x">: manca l''attributo «class»',

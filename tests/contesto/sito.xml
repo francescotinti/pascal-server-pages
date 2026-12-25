@@ -6,6 +6,8 @@
   <cors path="/api" origin="https://app.example.it" max-age="60"/>
   <!-- le intestazioni di sicurezza sotto /api: in una cornice dello stesso sito sì, la provenienza mai; il resto come nel sito; la politica dei
        contenuti del sito lì è spenta, e ce n'è una solo di prova -->
+  <!-- i file sotto /fisso si tengono un'ora senza richiederli; gli altri si richiedono ogni volta -->
+  <cache path="/fisso" max-age="3600"/>
   <security csp="default-src 'self'; frame-ancestors 'none'"/>
   <security path="/api" frame="sameorigin" referrer="off" csp="off" csp-report-only="default-src 'none'"/>
 </beans>

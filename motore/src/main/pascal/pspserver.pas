@@ -171,6 +171,26 @@ begin
     ETag, Millis);
 end;
 
+{ Per quanto si può tenere la copia di un file servito a quell'indirizzo: un anno se l'indirizzo
+  porta la versione che il file ha adesso (?v=…, Server.Asset); altrimenti ciò che dice il file del
+  sito (<cache>), e senza regole la copia si tiene ma si richiede ogni volta. Una versione che non
+  è quella di adesso (una pagina vecchia, un altro programma) non allunga nulla. }
+function FileCacheControl(Request: TPspHttpRequest; const ETag: string; Versioned: Boolean): string;
+var
+  Query: TPspPairs;
+begin
+  if Versioned and (ETag <> '') and (Pos('v=', Request.QueryString) >= 0) then
+  begin
+    Query := TPspPairs.Create();
+    PspParsePairs(Request.QueryString, Query);
+    if '"' + Query.First('v') + '"' = ETag then
+      Exit(PspVersionedCacheControl);
+  end;
+  Result := PspBeans().FindCache(Request.Path);
+  if Result = '' then
+    Result := 'no-cache';
+end;
+
 { Esegue la pagina e, se va bene, riempie la risposta; altrimenti Problem dice perché. }
 function TPspHandler.RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
   AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string): Boolean;
@@ -316,7 +336,7 @@ begin
     { ciò che la pagina ha deciso da sé (Response.Expires, un'intestazione sua) resta com'è }
     AddUnlessGiven(AResponse, 'ETag', ETag);
     AddUnlessGiven(AResponse, 'Last-Modified', Modified);
-    AddUnlessGiven(AResponse, 'Cache-Control', 'no-cache');
+    AddUnlessGiven(AResponse, 'Cache-Control', FileCacheControl(ARequest, ETag, False));
     { X-Content-Type-Options: nosniff c'è già in ogni risposta di questo server (psphttp) }
     if Response.SendFileInline then
       AResponse.AddHeader('Content-Disposition', 'inline; filename="' + Response.SendFileName + '"')
@@ -459,16 +479,15 @@ begin
     else
     begin
       { chi ha già la copia giusta riceve un 304 senza corpo. Senza una durata dichiarata dal sito
-        la copia si può tenere ma va richiesta ogni volta (no-cache): altrimenti il browser
-        deciderebbe da sé per quanto fidarsene. Vale anche per un file sotto una regola <protect>:
-        a ogni richiesta le regole si guardano prima di arrivare qui }
+        (<cache>, o la versione nell'indirizzo) la copia si può tenere ma va richiesta ogni volta
+        (no-cache): altrimenti il browser deciderebbe da sé per quanto fidarsene }
       if FileValidators(Full, Request, ETag, Modified, Unchanged) and Unchanged then
         Response.SetText(304, '', '')
       else
         Response.SetText(200, Mime, PspReadFile(Full));
       AddUnlessGiven(Response, 'ETag', ETag);
       AddUnlessGiven(Response, 'Last-Modified', Modified);
-      AddUnlessGiven(Response, 'Cache-Control', 'no-cache');
+      AddUnlessGiven(Response, 'Cache-Control', FileCacheControl(Request, ETag, True));
     end;
   end
   else if Kind = pkPage then

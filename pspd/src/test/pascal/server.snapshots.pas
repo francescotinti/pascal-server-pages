@@ -550,7 +550,7 @@ begin
     'date-tipi.psp', 'include.psp', 'oggetti.psp?nome=Ada&testo=a%20b%26c+d%C3%A8', 'stato.psp', 'rimanda.psp',
     'rimanda-per-sempre.psp', 'finisce.psp', 'errore-compilazione.psp', 'errore-esecuzione.psp', 'errore-incluso.psp',
     'errore-traduzione.psp', 'utf8.psp', 'utilita.psp', 'controlli.psp', 'qr.psp', 'registro.psp', 'numeri-formati.psp',
-    'divisione.psp', 'stile.css', 'manca.psp', 'before.psp', 'parti/testa.inc', '_riservata/segreta.psp', '../psptests.pas']);
+    'divisione.psp', 'risorse.psp', 'stile.css', 'manca.psp', 'before.psp', 'parti/testa.inc', '_riservata/segreta.psp', '../psptests.pas']);
 
   { moduli inviati, cookie, metodi }
   Self.Compare('modulo.psp?nome=query&colore=rosso&colore=verde');
@@ -1252,7 +1252,8 @@ begin
   Self.Turn('');
   Text := Self.Story();
   Site.Stop();
-  Clean := WithoutTheDay(Text);
+  { la versione di stile e script nei loro indirizzi (Server.Asset) viene dalla data dei file }
+  Clean := Replaced(WithoutTheDay(Text), '\?v=[0-9a-f]+-[0-9a-f]+', '?v=VERSIONE');
   Mail := SortedLines(WithoutTheDay(ReplaceAll(Self.Letters(), #13, '')));
   { le righe di ogni tabella, tolto ciò che cambia da una volta all'altra: date, impronte }
   Rows := WithoutTheDay(Self.Tool(['table_rows.py', FWork + '/bottega.sqlite']));

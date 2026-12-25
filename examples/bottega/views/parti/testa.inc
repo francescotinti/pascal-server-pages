@@ -5,7 +5,7 @@
 <base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= Html(Sito.Titolo) %> — Bottega</title>
-<link rel="stylesheet" href="stile.css">
+<link rel="stylesheet" href="<%= Server.Asset('stile.css') %>">
 <% { l'indirizzo ufficiale della pagina: assoluto, se il server sa come si chiama il sito da fuori }
    if Sito.Canonico <> '' then Write('<link rel="canonical" href="' + Html(Server.PublicUrl + Sito.Canonico) + '">'); %>
 </head>

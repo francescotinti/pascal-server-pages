@@ -617,6 +617,7 @@ var
   Site: TTestSite;
   Browser: TTestBrowser;
   Answer: TTestResponse;
+  Versioned: string;
 begin
   Site := Self.Server(FRepository + '/tests/pagine-contesto', ['--context=' + FRepository + '/tests/contesto/sito.xml', '--quiet']);
   Self.StartSite(Site, '/modulo.psp');
@@ -661,6 +662,17 @@ begin
   Browser.Get('non-esiste.psp').ExpectStatus(404).ExpectHeader('Content-Security-Policy', 'default-src ''self''; frame-ancestors ''none''');
   Answer := Browser.Get('api/cose');
   Answer.ExpectNoHeader('Content-Security-Policy').ExpectHeader('Content-Security-Policy-Report-Only', 'default-src ''none''');
+  Self.Check('durata delle copie: dal file del sito (cache) per i file sotto il suo indirizzo, un anno per l indirizzo con la versione di adesso (Server.Asset), ogni volta per gli altri');
+  Browser.Get('fisso/nota.txt').ExpectStatus(200).ExpectHeader('Cache-Control', 'max-age=3600');
+  Versioned := Trim(Browser.Get('risorse.psp').Body);
+  Self.Expect(HasMatch(Versioned, '^fisso/nota\.txt\?v=[0-9a-f]+-[0-9a-f]+$'), 'Server.Asset ha dato "' + Versioned + '"');
+  Answer := Browser.Get(Versioned);
+  Answer.ExpectStatus(200).ExpectHeader('Cache-Control', 'max-age=31536000, immutable');
+  Self.ExpectEquals('1', IntToStr(Answer.HeaderCount('Cache-Control')), 'quante Cache-Control');
+  Browser.WithHeader('If-None-Match', Answer.Header('ETag')).Get(Versioned).ExpectStatus(304)
+    .ExpectHeader('Cache-Control', 'max-age=31536000, immutable');
+  Self.ExpectEquals('max-age=3600', Browser.Get('fisso/nota.txt?v=0-0').Header('Cache-Control'), 'una versione che non è quella di adesso');
+  Self.ExpectEquals('', Browser.Get('modulo.psp').Header('Cache-Control'), 'una pagina');
   Site.Stop();
   Self.Check('HSTS dal file del sito: solo alle richieste che il proxy fidato dichiara arrivate in HTTPS');
   Site := Self.Server(FRepository + '/tests/pagine-contesto', ['--context=' + FRepository + '/tests/contesto/hsts.xml', '--trust-proxy', '--quiet']);

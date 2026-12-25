@@ -5,7 +5,7 @@ unit Cache.Tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, psphttp, pspserver, pspcache;
+  blaise.testing, SysUtils, StrUtils, Streams, IO.Files, psphttp, pspserver, pspcache, pspbean;
 
 type
   TCacheTests = class(TTestCase)
@@ -22,6 +22,8 @@ type
     procedure WhenACopyIsStillGood;
     procedure FilesOfTheRoot;
     procedure FilesSentByAPage;
+    procedure DurationsOfTheSite;
+    procedure VersionInTheAddress;
   end;
 
 implementation
@@ -246,6 +248,83 @@ begin
   Response := Ask(Handler, 'GET', '/manda-un-giorno.psp', '', 'if-none-match', Tag);
   AssertEquals(304, Response.Status);
   AssertEquals('max-age=86400', Response.Headers.First('Cache-Control'));
+end;
+
+procedure TCacheTests.DurationsOfTheSite;
+var
+  Registry: TPspBeanRegistry;
+  Problem: string;
+begin
+  Registry := TPspBeanRegistry.Create();
+  AssertEquals('', Registry.FindCache('/stile.css'));
+  Registry.AddCache('/foto/grandi', 60, False);
+  Registry.AddCache('/foto/', 3600, False);
+  Registry.AddCache('/fissi', 31536000, True);
+  Registry.AddCache('/foto/sempre-nuove', 0, False);
+  AssertEquals('max-age=3600', Registry.FindCache('/foto'));
+  AssertEquals('max-age=3600', Registry.FindCache('/foto/7.jpg'));
+  AssertEquals('max-age=60', Registry.FindCache('/foto/grandi/7.jpg'));
+  AssertEquals('no-cache', Registry.FindCache('/foto/sempre-nuove/7.jpg'));
+  AssertEquals('max-age=31536000, immutable', Registry.FindCache('/fissi/logo.png'));
+  AssertEquals('un nome che comincia allo stesso modo non è sotto', '', Registry.FindCache('/fotografie/7.jpg'));
+  AssertEquals('', Registry.FindCache('/'));
+  Registry.AddCache('/', 10, False);
+  AssertEquals('max-age=10', Registry.FindCache('/fotografie/7.jpg'));
+  AssertEquals('max-age=3600', Registry.FindCache('/foto/7.jpg'));
+  Problem := '';
+  try Registry.AddCache('/foto', 5, False); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('PspBeans.AddCache: l''indirizzo /foto ha già la sua regola', Problem);
+  try Registry.AddCache('foto', 5, False); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('PspBeans.AddCache: l''indirizzo comincia con «/»: foto', Problem);
+  try Registry.AddCache('/altro', -1, False); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('PspBeans.AddCache: i secondi non sono negativi', Problem);
+  try Registry.AddCache('/altro', 0, True); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('PspBeans.AddCache: immutable vuole una durata (max-age oltre 0)', Problem);
+end;
+
+procedure TCacheTests.VersionInTheAddress;
+var
+  Handler: TPspHandler;
+  Response: TPspHttpResponse;
+  Address, Problem: string;
+begin
+  Handler := TPspHandler.Create(FFolder + '/www', False);
+  AssertEquals('stile.css?v=16-18bcfe56800', Handler.Engine.AssetAddress('stile.css'));
+  AssertEquals('/stile.css?v=16-18bcfe56800', Handler.Engine.AssetAddress('/stile.css'));
+  WriteText('www/risorse.psp', '[<%= Server.Asset(''stile.css'') %>]');
+  Response := Ask(Handler, 'GET', '/risorse.psp', '', '', '');
+  AssertEquals('[stile.css?v=16-18bcfe56800]', Response.Body);
+  { l'indirizzo con la versione di adesso: un anno, senza richiederlo; il 304 lo ripete }
+  Response := Ask(Handler, 'GET', '/stile.css', 'v=16-18bcfe56800', '', '');
+  AssertEquals(200, Response.Status);
+  AssertEquals('max-age=31536000, immutable', Response.Headers.First('Cache-Control'));
+  Response := Ask(Handler, 'GET', '/stile.css', 'v=16-18bcfe56800', 'if-none-match', '"16-18bcfe56800"');
+  AssertEquals(304, Response.Status);
+  AssertEquals('max-age=31536000, immutable', Response.Headers.First('Cache-Control'));
+  { una versione che non è quella di adesso, o un altro parametro: come senza }
+  AssertEquals('no-cache', Ask(Handler, 'GET', '/stile.css', 'v=16-0', '', '').Headers.First('Cache-Control'));
+  AssertEquals('no-cache', Ask(Handler, 'GET', '/stile.css', 'v=', '', '').Headers.First('Cache-Control'));
+  AssertEquals('no-cache', Ask(Handler, 'GET', '/stile.css', 'w=16-18bcfe56800', '', '').Headers.First('Cache-Control'));
+  { il file cambia: l'indirizzo è un altro, e quello di prima non vale più un anno }
+  WriteText('www/stile.css', 'body { color: white; }');
+  SetModifiedMillis(FFolder + '/www/stile.css', FixedMillis + 5000);
+  Address := Handler.Engine.AssetAddress('stile.css');
+  AssertTrue(Address <> 'stile.css?v=16-18bcfe56800');
+  AssertEquals('no-cache', Ask(Handler, 'GET', '/stile.css', 'v=16-18bcfe56800', '', '').Headers.First('Cache-Control'));
+  AssertEquals('max-age=31536000, immutable',
+    Ask(Handler, 'GET', '/stile.css', Copy(Address, 10, Length(Address)), '', '').Headers.First('Cache-Control'));
+  { solo i file che il sito serve }
+  Problem := '';
+  try Handler.Engine.AssetAddress('manca.css'); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('Server.Asset: non è un file che il sito serve: manca.css', Problem);
+  try Handler.Engine.AssetAddress('risorse.psp'); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('Server.Asset: non è un file che il sito serve: risorse.psp', Problem);
+  try Handler.Engine.AssetAddress('../caricati/nota.txt'); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('Server.Asset: non è un file che il sito serve: ../caricati/nota.txt', Problem);
+  try Handler.Engine.AssetAddress('stile.css?x=1'); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('Server.Asset: il nome di un file del sito, senza «?» né «#»', Problem);
+  try Handler.Engine.AssetAddress(''); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('Server.Asset: il nome di un file del sito, senza «?» né «#»', Problem);
 end;
 
 initialization

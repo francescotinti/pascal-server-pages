@@ -1,0 +1,11 @@
+stato: 200
+content-type: text/plain; charset=utf-8
+
+stile.css -> stile.css?v=VERSIONE
+/stile.css -> /stile.css?v=VERSIONE
+[manca.css] rifiutato
+[risorse.psp] rifiutato
+[_riservata/segreta.psp] rifiutato
+[../psptests.pas] rifiutato
+[stile.css?v=1] rifiutato
+[] rifiutato

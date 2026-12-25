@@ -355,6 +355,7 @@ Il valore di un cookie non può contenere spazi, virgole, punti e virgola: per t
 | `Server.MailHtml(html)`, `MailReplyTo(a)`, `MailCc(a)`, `MailBcc(a)`, `MailAttach(nome, tipo, contenuto)`, `MailAttachUpload(nome)` | preparano il prossimo `SendMail`: versione HTML, a chi rispondere, copie, allegati |
 | `Server.MailEnabled` | vero se il server ha la posta configurata |
 | `Server.PublicUrl` | come si chiama il sito da fuori (`https://negozio.example`, senza barra finale), o `''` se chi avvia il server non l'ha detto (`--public-url`): per i collegamenti assoluti nella posta, la sitemap, `rel="canonical"`. Non usare `Host` della richiesta: lo scrive il visitatore |
+| `Server.Asset('stile.css')` | l'indirizzo di un file del sito con la sua versione in fondo (`stile.css?v=…`): finché il file non cambia il browser lo tiene un anno senza richiederlo, e quando cambia l'indirizzo è un altro. Per stile, script e immagini fisse: `<link rel="stylesheet" href="<%= Server.Asset('stile.css') %>">`. Errore se non è un file che il sito serve |
 | `Server.RandomToken` | un segreto casuale di 64 cifre esadecimali, ogni volta diverso: per un collegamento che vale una volta (recupero della parola, conferma di un indirizzo) |
 | `Server.TokenHash(token)` | l'impronta con cui conservare quel token nella base al posto suo (SHA-256, 64 cifre esadecimali): chi legge la base non può usare i collegamenti ancora validi. Non è per le parole d'ordine: per quelle c'è `PasswordHash` |
 | `Server.Route(modello, pagina)` | solo in `global.psp`, vedi «Indirizzi con parametri» |

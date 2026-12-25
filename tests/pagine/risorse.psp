@@ -1,0 +1,34 @@
+<%!
+var
+  Indirizzo: string;
+
+{ La versione dipende dal file (dimensione e data): qui si mostra solo che c'è. }
+procedure Mostra(const Nome: string);
+begin
+  Indirizzo := Server.Asset(Nome);
+  Write(Nome + ' -> ' + Copy(Indirizzo, 1, Length(Nome) + 3));
+  if Length(Indirizzo) > Length(Nome) + 5 then
+    Write('VERSIONE');
+  Write(#10);
+end;
+
+procedure Rifiutato(const Nome: string);
+begin
+  try
+    Write(Server.Asset(Nome));
+  except
+    Write('[' + Nome + '] rifiutato');
+  end;
+  Write(#10);
+end;
+%><%
+  Response.ContentType := 'text/plain; charset=utf-8';
+  Mostra('stile.css');
+  Mostra('/stile.css');
+  Rifiutato('manca.css');
+  Rifiutato('risorse.psp');
+  Rifiutato('_riservata/segreta.psp');
+  Rifiutato('../psptests.pas');
+  Rifiutato('stile.css?v=1');
+  Rifiutato('');
+%>

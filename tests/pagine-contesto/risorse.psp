@@ -1,0 +1,1 @@
+<%= Server.Asset('fisso/nota.txt') %>

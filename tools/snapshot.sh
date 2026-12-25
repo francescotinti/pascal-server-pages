@@ -4,8 +4,8 @@
 # indicati nell'ambiente: 9 in più per ognuno di PSP_TEST_PG, PSP_TEST_MYSQL e PSP_TEST_MYSQL8, una in
 # più con PSP_TEST_REDIS.
 # Uso: tools/snapshot.sh VERIFICHE [record]
-#   tools/snapshot.sh 206            confronta (206: le verifiche senza server delle basi né Redis)
-#   tools/snapshot.sh 206 record     riscrive le attese: poi si legge «git diff tests/attese»
+#   tools/snapshot.sh 207            confronta (207: le verifiche senza server delle basi né Redis)
+#   tools/snapshot.sh 207 record     riscrive le attese: poi si legge «git diff tests/attese»
 set -u
 CHECKS=${1:?manca il numero di verifiche attese senza server delle basi}
 MODE=${2:-}

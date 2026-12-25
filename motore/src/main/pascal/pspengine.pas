@@ -9,7 +9,7 @@ unit pspengine;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
+  SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths, pspcache,
   pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspvalid, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspjobqueue, pspdispatch, pspqr, psplog, logkit.event, logkit.logger, basedb.connection;
 
 const
@@ -161,6 +161,9 @@ type
     { Le basi di dati che le pagine possono usare: si riempie all'avvio (--db). }
     property Databases: TPspDbRegistry read FDatabases;
     property Root: string read FRoot;
+    { Server.Asset: Name (stile.css, /img/logo.png) seguito da ?v= e dalla versione che il file ha
+      adesso. Errore se non è un file che il sito serve. }
+    function AssetAddress(const Name: string): string;
   end;
 
 function PspUrlEncode(const Text: string): string;
@@ -558,7 +561,7 @@ const
     + 'setcookie sendfile flush expires ';
   ServerMembers = ' htmlencode urlencode urldecode ratelimit rateretryafter rateclear randomtoken tokenhash '
     + 'uploadexists deleteupload uploadcount uploadname uploadkind uploadimagewidth uploadimageheight '
-    + 'resizeupload resizeuploadcropped route sendmail mailenabled publicurl '
+    + 'resizeupload resizeuploadcropped route sendmail mailenabled publicurl asset '
     + 'mailhtml mailreplyto mailcc mailbcc mailattach mailattachupload ';
   FreeFunctions = ' randomtoken passwordhash passwordcheck formatdatetime formatfloat '
     + 'utf8length utf8copy flash setflash randomnumber formatnumber formatmoney urlslug onlychars isdigits isvalid valuefault valuemessage cleanvalue isurl isiban '
@@ -1177,6 +1180,13 @@ begin
       begin
         NeedCount(Args, 0, 'Server.PublicUrl');
         Result := PspText(Run.Engine.PublicUrl);
+      end;
+    'asset':
+      begin
+        { l'indirizzo di un file del sito con la sua versione: finché il file non cambia il browser
+          lo tiene senza richiederlo, e quando cambia l'indirizzo è un altro }
+        NeedCount(Args, 1, 'Server.Asset');
+        Result := PspText(Run.Engine.AssetAddress(TextArg(Args, 0, 'Server.Asset')));
       end;
   else
     NotYet('Server.' + Member);
@@ -2682,6 +2692,26 @@ begin
   Result := LowerCase(Copy(Whole, 0, Length(Whole) - Length(Rest))) + LowerCase(HostName);
   if Port <> '' then
     Result := Result + ':' + Port;
+end;
+
+function TPspEngine.AssetAddress(const Name: string): string;
+var
+  Path, Full, Mime: string;
+  Size, Millis: Int64;
+begin
+  if (Name = '') or (Pos('?', Name) >= 0) or (Pos('#', Name) >= 0) then
+    raise Exception.Create('Server.Asset: il nome di un file del sito, senza «?» né «#»');
+  Path := Name;
+  if Path[0] <> 47 then
+    Path := '/' + Path;
+  Full := '';
+  if (FRoot = '') or (PspResolve(FRoot, Path, Full, Mime) <> pkStatic) then
+    raise Exception.Create('Server.Asset: non è un file che il sito serve: ' + Name);
+  Size := FileSize(Full);
+  Millis := GetModifiedMillis(Full);
+  if (Size < 0) or (Millis < 0) then
+    raise Exception.Create('Server.Asset: non è un file che il sito serve: ' + Name);
+  Result := Name + '?v=' + PspFileVersion(Size, Millis);
 end;
 
 procedure TPspEngine.SetPublicUrl(const Value: string);

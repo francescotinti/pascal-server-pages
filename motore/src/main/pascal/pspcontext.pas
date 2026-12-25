@@ -136,6 +136,31 @@ begin
   Registry.SetHsts(Total, Sub = 'true');
 end;
 
+{ <cache path="/foto" max-age="3600" [immutable="true"]/>: per quanto si tiene la copia dei file
+  serviti a quell'indirizzo e sotto. }
+procedure LoadCache(Registry: TPspBeanRegistry; Element: TXMLElement);
+var
+  Seconds, Fixed: string;
+  MaxAge, Position: Int;
+begin
+  Seconds := Required(Element, 'max-age');
+  if Length(Seconds) > 8 then
+    raise Exception.Create('max-age è un numero di secondi, non «' + Seconds + '»');
+  MaxAge := 0;
+  for Position := 0 to Length(Seconds) - 1 do
+  begin
+    if (Seconds[Position] < 48) or (Seconds[Position] > 57) then
+      raise Exception.Create('max-age è un numero di secondi, non «' + Seconds + '»');
+    MaxAge := MaxAge * 10 + (Seconds[Position] - 48);
+  end;
+  Fixed := 'false';
+  if Element.HasAttribute('immutable') then
+    Fixed := Element.GetAttribute('immutable');
+  if (Fixed <> 'true') and (Fixed <> 'false') then
+    raise Exception.Create('immutable è true oppure false, non «' + Fixed + '»');
+  Registry.AddCache(Required(Element, 'path'), MaxAge, Fixed = 'true');
+end;
+
 { <cors path="/api" origin="https://app.example.it" [methods headers max-age]/> }
 procedure LoadCors(Registry: TPspBeanRegistry; Element: TXMLElement);
 var
@@ -510,6 +535,12 @@ begin
         NoChildren(Element);
         LoadCors(Registry, Element);
       end;
+    'cache':
+      begin
+        CheckAttributes(Element, ' path max-age immutable ');
+        NoChildren(Element);
+        LoadCache(Registry, Element);
+      end;
     'security':
       begin
         { le intestazioni di sicurezza degli indirizzi a path e sotto (tutto il sito, se non si scrive) }
@@ -559,7 +590,7 @@ begin
       end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, '
-      + 'error-handler, cors, security, protect, migrations, formats, message, rules)');
+      + 'error-handler, cors, cache, security, protect, migrations, formats, message, rules)');
   end;
 end;
 

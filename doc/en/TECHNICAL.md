@@ -53,10 +53,10 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (288 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (290 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (207 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
-    ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
+    ./build.sh livetest            # the live tests: server and emporio (208 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
+    ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 150 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 207) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 151 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 208) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -105,7 +105,7 @@ Commands, from the root:
   options the script used (`testclient.curl`: `-d`, `-F`, `-H`, `-X`), so what the server receives and the
   titles of the checks stayed the same; comparing and recording belong to `testclient.snapshot`. They are in
   the test program of `pspd` but exist only with `SNAPSHOT=1`: `./build.sh livetest` does not run them. The
-  demanded count (206 checks, plus 9 for every database server given and one for Redis: 234 in all) is
+  demanded count (207 checks, plus 9 for every database server given and one for Redis: 235 in all) is
   computed by `tools/snapshot.sh` from the number written in `pasbuild-plugins.properties`. The ports are the
   ones free at the moment. Still in Python: `relay_finto.py`, `leggi_lettera.py`, `codice.py`, and two new
   tools for the bottega: `folder_letters.py` (the letters of a folder, one per line) and `table_rows.py` (the
@@ -1128,7 +1128,15 @@ file. Those files also carry `Cache-Control: no-cache` (the copy is kept, but as
 unless the page decided otherwise (`Response.Expires`, a header of its own): without it a browser would
 choose by itself how long to trust the copy, and a changed stylesheet would stay old. Of
 `If-Modified-Since` only today's form is read (`Sun, 06 Nov 1994 08:49:37 GMT`); any other counts as
-absent. Pages and controller responses have no validators. Not there: `Range`, `If-Match`,
+absent. Pages and controller responses have no validators.
+
+How long the copy is kept is decided, in this order, by: the page, if it wrote `Cache-Control` itself; the
+version in the address (`stile.css?v=VERSION`, what `Server.Asset` gives: the version is the `ETag` without
+quotes), which, when it is the one the file has now, means `max-age=31536000, immutable`, and when it is
+not (an old page, another program with another file date) lengthens nothing; the rule
+`<cache path max-age [immutable]>` of the site file with the longest address covering the request;
+otherwise `no-cache`. The version holds only for files of the root, not for `SendFile`; the `<cache>`
+rules for both, never for pages. Not there: `Range`, `If-Match`,
 `If-Unmodified-Since`, `If-Range`.
 
 **Site startup**: if there is a `global.psp` in the root, the server runs it once before accepting

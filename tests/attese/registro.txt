@@ -24,6 +24,7 @@
 127.0.0.1 GET 200 /registro.psp
 127.0.0.1 GET 200 /numeri-formati.psp
 127.0.0.1 GET 200 /divisione.psp
+127.0.0.1 GET 200 /risorse.psp
 127.0.0.1 GET 200 /stile.css
 127.0.0.1 GET 404 /manca.psp
 127.0.0.1 GET 404 /before.psp

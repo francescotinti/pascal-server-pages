@@ -18,8 +18,25 @@ una tappa, il suo commit, la CI verde, poi la successiva.
     millisecondo e della stessa lunghezza passa per non cambiato;
   - una foto della bottega rifatta con lo stesso nome ha una data nuova, quindi un validatore nuovo.
   Non provato: un browser vero; nginx davanti; il costo sotto carico.
-- C2 da fare: `<cache path max-age immutable>` nel file del sito, `Server.Asset` (indirizzo con
-  l'impronta del file), la bottega.
+- C2 **fatta** (2026-12-25): `<cache path max-age [immutable]>` nel file del sito e `Server.Asset`
+  (`doc/TECNICO.md`, «Che cosa si serve»; `doc/OGGETTI.md`, «Il file del sito»; `doc/MANUALE.md`); la
+  bottega chiama stile e script con `Server.Asset`. Da sapere:
+  - **la versione è dimensione e data del file, non un'impronta del contenuto** (scelta mia, rispetto
+    al piano che diceva «impronta»): non si legge il file a ogni pagina e non serve una memoria
+    condivisa. Lo stesso file copiato su due macchine con date diverse ha due indirizzi: funziona
+    (il server ignora la versione che non è la sua e risponde `no-cache`), ma ogni macchina fa
+    riscaricare. Se serve, l'impronta del contenuto è un cambio dentro `AssetAddress`;
+  - l'anno di durata vale **solo** se la versione chiesta è quella che il file ha adesso: un indirizzo
+    scritto a mano con una versione qualsiasi non mette in cache per un anno il file sbagliato;
+  - `<cache>` vale per i file (radice e `SendFile`), **non per le pagine**: una pagina decide
+    da sé con `Response.Expires`;
+  - `Asset` è un nome nuovo fra i metodi di `Server` (nessuna pagina esistente cambia); una
+    vista che chiama `Server.Asset` su un file che non c'è dà errore, non un indirizzo rotto;
+  - **la bottega dell'utente sulla 8091 va riavviata** per le viste nuove (con `--dev` legge
+    `testa.inc` che chiama `Server.Asset`, che il programma di prima non ha);
+  - lo scheletro e l'emporio non usano ancora `Server.Asset`; la bottega non ha regole `<cache>`
+    (le foto restano `no-cache`: una foto rifatta ha lo stesso indirizzo).
+  Non provato: un browser vero (che non richieda il file con `immutable`); più macchine.
 - C3 da fare: `NotModified` nei controller, `ETag` sul corpo a richiesta.
 - C4 da fare: gzip in `deploy/nginx.conf`; `--compress` nel server, misurato prima.
 - Fuori dal piano: `Range`, brotli, pagine servite da una copia pronta per N secondi, cache
@@ -1036,6 +1053,6 @@ Il resto, da confermare con l'utente, in ordine:
 
 Da segnalare a chi mantiene il plugin Active Mind (novità del formato dopo il suo supporto ai `.psp`):
 `<!--#include file|virtual-->`, oggetti `Application` e `DB`, metodi nuovi di `Request`, `Response`
-(ultimo: `Flush`), `Server` (ultimi: `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `MailHtml`, `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`, `MailAttachUpload`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), le funzioni `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`, i metodi del modulo nelle viste (`Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`, `ErrorBox`, `Caption`, `Clean`, `ErrorCode`, `ErrorField`, `ErrorLine`), l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
+(ultimo: `Flush`), `Server` (ultimi: `Asset`, `RandomToken`, `TokenHash`, `PublicUrl`, `Route`, `SendMail`, `MailEnabled`, `MailHtml`, `MailReplyTo`, `MailCc`, `MailBcc`, `MailAttach`, `MailAttachUpload`, `RateLimit`, `RateRetryAfter`, `RateClear`), `Response.RedirectPermanent`, `Session` (ultimi: `OnceToken`, `CheckOnce`), le funzioni `IsValid`, `ValueFault`, `ValueMessage`, `CleanValue`, `IsUrl`, `IsIban`, i metodi del modulo nelle viste (`Input`, `InputAs`, `TextArea`, `Select`, `Checkbox`, `Hidden`, `ErrorBox`, `Caption`, `Clean`, `ErrorCode`, `ErrorField`, `ErrorLine`), l'oggetto `Log` (`Trace`, `Debug`, `Info`, `Warn`, `Error`, `Enabled`), `Request.Id`, `DB.Query` con il tipo
 `TPspQuery`, `DB.LastId`, il file `before.psp` (le sue dichiarazioni valgono in ogni pagina), le funzioni di utilità, le funzioni `Flash`, `SetFlash`, `QrCode`, `PasswordHash`, `PasswordCheck`, i metodi `Server.DeleteUpload`, `UploadCount`, `UploadName`, `Request.FileKind`, `FileImageWidth`, `FileImageHeight`, `SaveImage`, `SaveImageCropped`, `Server.ResizeUpload`, `ResizeUploadCropped`, `UploadKind`, `UploadImageWidth`, `UploadImageHeight`, e le pagine usate come viste di un controller (cartelle `_…`, oggetti riempiti dal programma), le classi dichiarate nelle pagine (`class`, `constructor`, `inherited`, `virtual`, `override`, `abstract`, `property`, `private`, `protected`, `public`, `is`, `interface` con `class(Base, IUno)`), le date coi tipi di Blaise (`TDate`, `TTime`, `TDateTime`, `TDuration`, `TInstant`, `TTimeZoneOffset`, con campi e metodi: `Data.Year`, `Data.ToString()`; le funzioni `MakeDate`, `ParseDate`, `LocalNow`, `InstantNow`, `DateAddDays` e le altre di `DateUtils`; le nostre `IsDate`, `IsTime`, `IsDateTime`, `IsValidDate`, `IsValidTime`, `IsValidDateTime`; `FormatDateTime(formato, valore)`; `DB.FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant`; tolte `Now`, `Date`, `ParseDateTime(formato, testo)`, `IsDate(formato, testo)`), e le variabili aggiunte dal programma con `pspbean`
 (dipendono dal sito: il plugin non può conoscerle dal solo `.psp`). Elenco completo in `MANUALE.md`.

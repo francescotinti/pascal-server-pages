@@ -4,6 +4,6 @@
   <p><a href="listino">Listino completo</a></p>
   <p>Prezzi IVA inclusa · Spedizione gratuita in Italia sopra una certa spesa · Reso entro 14 giorni</p>
 </footer>
-<script src="bottega.js" defer></script>
+<script src="<%= Server.Asset('bottega.js') %>" defer></script>
 </body>
 </html>
