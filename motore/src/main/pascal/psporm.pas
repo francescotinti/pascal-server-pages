@@ -21,7 +21,8 @@ unit psporm;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, pspmapping, pspdao;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, basedb.target, basedb.connection, pspdb, pspbean,
+  pspmapping, pspdao, psptable;
 
 type
   { La dichiarazione di una classe non sta in piedi: manca la tabella, una proprietà non esiste,
@@ -50,9 +51,94 @@ type
     function ColumnList: string;
   end;
 
+  { Come si confronta una proprietà con un valore, nei criteri aggiunti a un esempio. }
+  TPspCompare = (pcEqual, pcNotEqual, pcLess, pcLessOrEqual, pcGreater, pcGreaterOrEqual, pcContains, pcStartsWith,
+    pcIsNull, pcIsNotNull);
+
+  TPspCriterion = class
+  public
+    PropertyName: string;
+    Compare: TPspCompare;
+    { il tipo che la proprietà deve avere, e il valore }
+    Kind: TPspPropertyKind;
+    Value: TPspValue;
+  end;
+
+  TPspOrder = class
+  public
+    PropertyName: string;
+    Descending: Boolean;
+  end;
+
+  (* Una ricerca per esempio: un oggetto della classe con dentro i valori cercati, e come cercarli.
+     Le proprietà dell'esempio che hanno un valore diventano condizioni, tutte da soddisfare; zero,
+     testo vuoto, falso e una data mai assegnata vogliono dire «questa proprietà non conta» (in
+     Pascal non c'è un «nullo» per dirlo): per cercare proprio lo zero o il falso si aggiunge un
+     criterio (WhereInteger, WhereBoolean). Le ore (TTime) e gli istanti non fanno mai da esempio.
+     Se l'esempio ha la chiave, conta solo quella.
+
+       Esempio := TPspExample.Create(Cercato).Contains().IgnoreCase().OrderBy('Nome');
+
+     I metodi restituiscono l'esempio stesso, per scriverli in fila. Un nome di proprietà sbagliato
+     lo dice il DAO quando cerca (EPspMapping). *)
+  TPspExample = class
+  private
+    FSample: TPspBean;
+    FContains, FStartsWith, FIgnoreCase: Boolean;
+    FExcluded: TList<String>;
+    FCriteria: TList<TPspCriterion>;
+    FOrders: TList<TPspOrder>;
+    function Add(const PropertyName: string; Compare: TPspCompare; Kind: TPspPropertyKind; const Value: TPspValue): TPspExample;
+  public
+    { Sample può essere nil: valgono solo i criteri aggiunti. }
+    constructor Create(Sample: TPspBean);
+    { I testi dell'esempio si cercano dentro la colonna («contiene»), o al suo inizio, invece che uguali. }
+    function Contains: TPspExample;
+    function StartsWith: TPspExample;
+    { I testi si confrontano senza badare a maiuscole (anche quelli dei criteri aggiunti). }
+    function IgnoreCase: TPspExample;
+    { Una proprietà dell'esempio che non deve fare da condizione. }
+    function Exclude(const PropertyName: string): TPspExample;
+    { Criteri in più, oltre a ciò che dice l'esempio. }
+    function WhereInteger(const PropertyName: string; Compare: TPspCompare; Value: Int64): TPspExample;
+    function WhereText(const PropertyName: string; Compare: TPspCompare; const Value: string): TPspExample;
+    function WhereFloat(const PropertyName: string; Compare: TPspCompare; Value: Float64): TPspExample;
+    function WhereBoolean(const PropertyName: string; Value: Boolean): TPspExample;
+    function WhereDate(const PropertyName: string; Compare: TPspCompare; const Value: TDate): TPspExample;
+    function WhereDateTime(const PropertyName: string; Compare: TPspCompare; const Value: TDateTime): TPspExample;
+    function WhereNull(const PropertyName: string): TPspExample;
+    function WhereNotNull(const PropertyName: string): TPspExample;
+    { L'ordine: più chiamate, più chiavi d'ordinamento. In fondo va sempre la chiave della tabella,
+      perché le pagine non si scambino le righe. }
+    function OrderBy(const PropertyName: string): TPspExample;
+    function OrderByDescending(const PropertyName: string): TPspExample;
+    function Sample: TPspBean;
+    function IsContains: Boolean;
+    function IsStartsWith: Boolean;
+    function IsIgnoreCase: Boolean;
+    function IsExcluded(const PropertyName: string): Boolean;
+    function Criteria: TList<TPspCriterion>;
+    function Orders: TList<TPspOrder>;
+  end;
+
+  { Un valore da legare a un parametro dell'istruzione composta. }
+  TPspBoundValue = class
+  public
+    Param, What: string;
+    Kind: TPspPropertyKind;
+    Value: TPspValue;
+  end;
+
   TPspEntityDao = class(TPspDao)
   private
     FPlan: TPspEntityPlan;
+    procedure BindValue(const Param: string; Kind: TPspPropertyKind; const Value: TPspValue; const What: string);
+    function ColumnFor(const PropertyName, What: string): TPspEntityColumn;
+    function Condition(Column: TPspEntityColumn; Compare: TPspCompare; Kind: TPspPropertyKind; const Value: TPspValue;
+      IgnoreCase: Boolean; Bound: TList<TPspBoundValue>): string;
+    function WhereOf(Example: TPspExample; Bound: TList<TPspBoundValue>): string;
+    function OrderOf(Example: TPspExample; const FirstProperty: string; FirstDescending: Boolean): string;
+    procedure Search(Example: TPspExample; const Order: string; Offset, Limit: Int64; Into: TList<TPspBean>);
     procedure Bind(const Param: string; Entity: TPspBean; Column: TPspEntityColumn);
     procedure Fill(Target: TPspBean);
     procedure NeedSameClass(Entity: TPspBean; const What: string);
@@ -62,6 +148,9 @@ type
     function NewEntity: TPspBean; virtual; abstract;
     { La dichiarazione della classe, letta una volta per DAO. }
     function Plan: TPspEntityPlan;
+    { L'ordine di una ricerca che non ne chiede uno: qui la chiave; un DAO può dirne un altro
+      (Into.OrderBy('Nome')). }
+    procedure DefaultOrder(Into: TPspExample); virtual;
   public
     { Riempie Target con la riga di quella chiave. Falso, e Target resta com'è, se non c'è. }
     function Get(KeyValue: Int64; Target: TPspBean): Boolean;
@@ -80,6 +169,18 @@ type
     procedure SaveOrUpdate(Entity: TPspBean);
     { Falso se la riga non c'era. }
     function Delete(KeyValue: Int64): Boolean;
+    { ---- per esempio ---- }
+    { Le righe che somigliano all'esempio, nel suo ordine, aggiunte a Into. Example nil: tutte. }
+    procedure FindFiltered(Example: TPspExample; Into: TList<TPspBean>);
+    { Lo stesso, saltandone Offset e prendendone al più Limit. }
+    procedure FindSome(Example: TPspExample; Offset, Limit: Int64; Into: TList<TPspBean>);
+    { La prima, dentro Target. Falso, e Target resta com'è, se non ce n'è. }
+    function FindFirst(Example: TPspExample; Target: TPspBean): Boolean;
+    function CountFiltered(Example: TPspExample): Int64;
+    { Una pagina per una TPspTable che ha già letto la richiesta (ReadRequest): il totale va nella
+      tabella, l'ordine è la colonna scelta da chi guarda (il nome della colonna della tabella è
+      quello di una proprietà), poi quello dell'esempio; le righe sono quelle della pagina. }
+    procedure FindForTable(Example: TPspExample; Table: TPspTable; Into: TList<TPspBean>);
   end;
 
 { La dichiarazione di Entity (il suo metodo Mapping, poi il file del sito), controllata. Nil se la
@@ -251,7 +352,12 @@ begin
     Db().ParamNull(Param);
     Exit;
   end;
-  case Column.Prop.Kind of
+  BindValue(Param, Column.Prop.Kind, Value, What);
+end;
+
+procedure TPspEntityDao.BindValue(const Param: string; Kind: TPspPropertyKind; const Value: TPspValue; const What: string);
+begin
+  case Kind of
     propInteger: Db().ParamInteger(Param, Value.IntValue);
     propBoolean: Db().ParamBoolean(Param, Value.IntValue <> 0);
     propFloat: Db().ParamFloat(Param, Value.FloatValue);
@@ -262,6 +368,417 @@ begin
     propDateTime: Db().ParamDateTime(Param, PspToDateTime(Value, What));
     propInstant: Db().ParamInstant(Param, PspToInstant(Value, What));
   end;
+end;
+
+procedure TPspEntityDao.DefaultOrder(Into: TPspExample);
+begin
+end;
+
+function TPspEntityDao.ColumnFor(const PropertyName, What: string): TPspEntityColumn;
+var
+  Index: Int;
+begin
+  Result := nil;
+  for Index := 0 to Plan().Columns.Count - 1 do
+    if Plan().Columns[Index].Prop.LowerName = LowerCase(PropertyName) then
+      Result := Plan().Columns[Index];
+  if Result = nil then
+    raise EPspMapping.Create(Self.ClassName + ': ' + What + ': la classe ' + Plan().TypeName + ' non ha una colonna per la proprietà «'
+      + PropertyName + '»');
+end;
+
+{ Una condizione su una colonna; il valore, se c'è, va fra quelli da legare. Il «contiene» non usa
+  like: i segni % e _ dentro il testo cercato resterebbero jolly, e la clausola escape non accetta
+  ovunque un parametro. Ogni base ha la sua funzione che dice dove un testo sta dentro un altro. }
+function TPspEntityDao.Condition(Column: TPspEntityColumn; Compare: TPspCompare; Kind: TPspPropertyKind; const Value: TPspValue;
+  IgnoreCase: Boolean; Bound: TList<TPspBoundValue>): string;
+var
+  Item: TPspBoundValue;
+  Left, Right, Found: string;
+begin
+  if Compare = pcIsNull then
+    Exit(Column.Column + ' is null');
+  if Compare = pcIsNotNull then
+    Exit(Column.Column + ' is not null');
+  if Kind <> Column.Prop.Kind then
+    raise EPspMapping.Create(Self.ClassName + ': il criterio sulla proprietà «' + Column.Prop.Name + '» di ' + Plan().TypeName
+      + ' ha un valore di un altro tipo');
+  if ((Compare = pcContains) or (Compare = pcStartsWith)) and (Kind <> propText) then
+    raise EPspMapping.Create(Self.ClassName + ': «contiene» e «comincia con» valgono solo per i testi, non per la proprietà «'
+      + Column.Prop.Name + '» di ' + Plan().TypeName);
+  Item := TPspBoundValue.Create();
+  Item.Param := 'w' + IntToStr(Bound.Count);
+  Item.What := Plan().TypeName + '.' + Column.Prop.Name;
+  Item.Kind := Kind;
+  Item.Value := Value;
+  Bound.Add(Item);
+  Left := Column.Column;
+  Right := ':' + Item.Param;
+  if IgnoreCase and (Kind = propText) then
+  begin
+    Left := 'lower(' + Left + ')';
+    Right := 'lower(' + Right + ')';
+  end;
+  case Compare of
+    pcEqual: Result := Left + ' = ' + Right;
+    pcNotEqual: Result := Left + ' <> ' + Right;
+    pcLess: Result := Left + ' < ' + Right;
+    pcLessOrEqual: Result := Left + ' <= ' + Right;
+    pcGreater: Result := Left + ' > ' + Right;
+    pcGreaterOrEqual: Result := Left + ' >= ' + Right;
+  else
+    begin
+      case Db().Connection(Plan().Database).Kind of
+        dkPostgres: Found := 'strpos(' + Left + ', ' + Right + ')';
+        dkMysql: Found := 'locate(' + Right + ', ' + Left + ')';
+      else
+        Found := 'instr(' + Left + ', ' + Right + ')';
+      end;
+      if Compare = pcContains then
+        Result := Found + ' > 0'
+      else
+        Result := Found + ' = 1';
+    end;
+  end;
+end;
+
+{ ' where …' oppure ''. }
+function TPspEntityDao.WhereOf(Example: TPspExample; Bound: TList<TPspBoundValue>): string;
+var
+  Index: Int;
+  Column: TPspEntityColumn;
+  Value: TPspValue;
+  Counts: Boolean;
+  Compare: TPspCompare;
+  Parts: TList<String>;
+  Criterion: TPspCriterion;
+begin
+  Result := '';
+  if Example = nil then
+    Exit;
+  Parts := TList<String>.Create();
+  if Example.Sample() <> nil then
+  begin
+    NeedSameClass(Example.Sample(), 'FindFiltered');
+    for Index := 0 to Example.Criteria().Count - 1 do
+      ColumnFor(Example.Criteria()[Index].PropertyName, 'criterio');
+    if KeyOf(Example.Sample()) <> 0 then
+      { un esempio con la chiave cerca quella riga: il resto dell'esempio non conta }
+      Parts.Add(Condition(Plan().Key, pcEqual, propInteger, PspInteger(KeyOf(Example.Sample())), False, Bound))
+    else
+      for Index := 0 to Plan().Columns.Count - 1 do
+      begin
+        Column := Plan().Columns[Index];
+        if Example.IsExcluded(Column.Prop.Name) then
+          Continue;
+        Value := PspBeanGet(Example.Sample(), Column.Prop.Name);
+        Compare := pcEqual;
+        case Column.Prop.Kind of
+          propInteger, propBoolean: Counts := Value.IntValue <> 0;
+          propFloat: Counts := Value.FloatValue <> 0;
+          propText:
+            begin
+              Counts := Value.Text <> '';
+              if Example.IsContains() then
+                Compare := pcContains
+              else if Example.IsStartsWith() then
+                Compare := pcStartsWith;
+            end;
+          propDate: Counts := PspToDate(Value, Column.Prop.Name).Year <> 0;
+          propDateTime: Counts := PspToDateTime(Value, Column.Prop.Name).Date.Year <> 0;
+        else
+          Counts := False;
+        end;
+        if Counts then
+          Parts.Add(Condition(Column, Compare, Column.Prop.Kind, Value, Example.IsIgnoreCase(), Bound));
+      end;
+  end;
+  for Index := 0 to Example.Criteria().Count - 1 do
+  begin
+    Criterion := Example.Criteria()[Index];
+    Parts.Add(Condition(ColumnFor(Criterion.PropertyName, 'criterio'), Criterion.Compare, Criterion.Kind, Criterion.Value,
+      Example.IsIgnoreCase(), Bound));
+  end;
+  for Index := 0 to Parts.Count - 1 do
+    if Index = 0 then
+      Result := ' where ' + Parts[Index]
+    else
+      Result := Result + ' and ' + Parts[Index];
+end;
+
+{ ' order by …': prima la colonna chiesta da fuori (una tabella), poi l'ordine dell'esempio o
+  quello del DAO, in fondo la chiave. }
+function TPspEntityDao.OrderOf(Example: TPspExample; const FirstProperty: string; FirstDescending: Boolean): string;
+var
+  Index: Int;
+  Wanted: TPspExample;
+  Column: TPspEntityColumn;
+  Seen: TList<String>;
+
+  procedure Append(Found: TPspEntityColumn; Descending: Boolean);
+  begin
+    if Seen.IndexOf(Found.Column) >= 0 then
+      Exit;
+    Seen.Add(Found.Column);
+    if Result <> '' then
+      Result := Result + ', ';
+    Result := Result + Found.Column;
+    if Descending then
+      Result := Result + ' desc';
+  end;
+
+begin
+  Result := '';
+  Seen := TList<String>.Create();
+  if FirstProperty <> '' then
+    Append(ColumnFor(FirstProperty, 'ordinamento'), FirstDescending);
+  Wanted := Example;
+  if (Wanted = nil) or (Wanted.Orders().Count = 0) then
+  begin
+    Wanted := TPspExample.Create(nil);
+    DefaultOrder(Wanted);
+  end;
+  for Index := 0 to Wanted.Orders().Count - 1 do
+  begin
+    Column := ColumnFor(Wanted.Orders()[Index].PropertyName, 'ordinamento');
+    Append(Column, Wanted.Orders()[Index].Descending);
+  end;
+  Append(Plan().Key, False);
+  Result := ' order by ' + Result;
+end;
+
+{ Limit < 0: senza limite. }
+procedure TPspEntityDao.Search(Example: TPspExample; const Order: string; Offset, Limit: Int64; Into: TList<TPspBean>);
+var
+  Bound: TList<TPspBoundValue>;
+  Index: Int;
+  Sql: string;
+  Entity: TPspBean;
+begin
+  Bound := TList<TPspBoundValue>.Create();
+  Sql := 'select ' + Plan().ColumnList() + ' from ' + Plan().Table + WhereOf(Example, Bound) + Order;
+  if Limit >= 0 then
+    Sql := Sql + ' limit :row_limit offset :row_offset';
+  try
+    Db().Prepare(Plan().Database, Sql);
+    for Index := 0 to Bound.Count - 1 do
+      BindValue(Bound[Index].Param, Bound[Index].Kind, Bound[Index].Value, Bound[Index].What);
+    if Limit >= 0 then
+    begin
+      Db().ParamInteger('row_limit', Limit);
+      Db().ParamInteger('row_offset', Offset);
+    end;
+    while not Db().EOF() do
+    begin
+      Entity := NewEntity();
+      Fill(Entity);
+      Into.Add(Entity);
+      Db().Next();
+    end;
+  except
+    on E: Exception do
+    begin
+      PspTranslateDataError(E);
+      raise;
+    end;
+  end;
+end;
+
+procedure TPspEntityDao.FindFiltered(Example: TPspExample; Into: TList<TPspBean>);
+begin
+  Search(Example, OrderOf(Example, '', False), 0, -1, Into);
+end;
+
+procedure TPspEntityDao.FindSome(Example: TPspExample; Offset, Limit: Int64; Into: TList<TPspBean>);
+begin
+  if (Offset < 0) or (Limit < 0) then
+    raise EPspMapping.Create(Self.ClassName + '.FindSome: righe da saltare e da prendere non possono essere negative');
+  Search(Example, OrderOf(Example, '', False), Offset, Limit, Into);
+end;
+
+function TPspEntityDao.FindFirst(Example: TPspExample; Target: TPspBean): Boolean;
+var
+  Found: TList<TPspBean>;
+  Index: Int;
+begin
+  NeedSameClass(Target, 'FindFirst');
+  Found := TList<TPspBean>.Create();
+  Search(Example, OrderOf(Example, '', False), 0, 1, Found);
+  Result := Found.Count > 0;
+  if Result then
+    for Index := 0 to Plan().Columns.Count - 1 do
+      PspBeanSet(Target, Plan().Columns[Index].Prop.Name, PspBeanGet(Found[0], Plan().Columns[Index].Prop.Name));
+end;
+
+function TPspEntityDao.CountFiltered(Example: TPspExample): Int64;
+var
+  Bound: TList<TPspBoundValue>;
+  Index: Int;
+begin
+  Result := 0;
+  Bound := TList<TPspBoundValue>.Create();
+  try
+    Db().Prepare(Plan().Database, 'select count(*) as row_count from ' + Plan().Table + WhereOf(Example, Bound));
+    for Index := 0 to Bound.Count - 1 do
+      BindValue(Bound[Index].Param, Bound[Index].Kind, Bound[Index].Value, Bound[Index].What);
+    Result := Db().FieldInt('row_count');
+  except
+    on E: Exception do
+    begin
+      PspTranslateDataError(E);
+      raise;
+    end;
+  end;
+end;
+
+procedure TPspEntityDao.FindForTable(Example: TPspExample; Table: TPspTable; Into: TList<TPspBean>);
+begin
+  if Table = nil then
+    raise EPspMapping.Create(Self.ClassName + '.FindForTable: manca la tabella');
+  { prima il totale: è da quello che la tabella sa quali pagine esistono }
+  Table.Total := Int(CountFiltered(Example));
+  Search(Example, OrderOf(Example, Table.SortColumn, Table.Descending), Table.Offset, Table.PageSize, Into);
+end;
+
+{ ---------- TPspExample ---------- }
+
+constructor TPspExample.Create(Sample: TPspBean);
+begin
+  FSample := Sample;
+  FExcluded := TList<String>.Create();
+  FCriteria := TList<TPspCriterion>.Create();
+  FOrders := TList<TPspOrder>.Create();
+end;
+
+function TPspExample.Contains: TPspExample;
+begin
+  FContains := True;
+  FStartsWith := False;
+  Result := Self;
+end;
+
+function TPspExample.StartsWith: TPspExample;
+begin
+  FStartsWith := True;
+  FContains := False;
+  Result := Self;
+end;
+
+function TPspExample.IgnoreCase: TPspExample;
+begin
+  FIgnoreCase := True;
+  Result := Self;
+end;
+
+function TPspExample.Exclude(const PropertyName: string): TPspExample;
+begin
+  FExcluded.Add(LowerCase(PropertyName));
+  Result := Self;
+end;
+
+function TPspExample.Add(const PropertyName: string; Compare: TPspCompare; Kind: TPspPropertyKind; const Value: TPspValue): TPspExample;
+var
+  Criterion: TPspCriterion;
+begin
+  Criterion := TPspCriterion.Create();
+  Criterion.PropertyName := PropertyName;
+  Criterion.Compare := Compare;
+  Criterion.Kind := Kind;
+  Criterion.Value := Value;
+  FCriteria.Add(Criterion);
+  Result := Self;
+end;
+
+function TPspExample.WhereInteger(const PropertyName: string; Compare: TPspCompare; Value: Int64): TPspExample;
+begin
+  Result := Add(PropertyName, Compare, propInteger, PspInteger(Value));
+end;
+
+function TPspExample.WhereText(const PropertyName: string; Compare: TPspCompare; const Value: string): TPspExample;
+begin
+  Result := Add(PropertyName, Compare, propText, PspText(Value));
+end;
+
+function TPspExample.WhereFloat(const PropertyName: string; Compare: TPspCompare; Value: Float64): TPspExample;
+begin
+  Result := Add(PropertyName, Compare, propFloat, PspFloat(Value));
+end;
+
+function TPspExample.WhereBoolean(const PropertyName: string; Value: Boolean): TPspExample;
+begin
+  Result := Add(PropertyName, pcEqual, propBoolean, PspBoolean(Value));
+end;
+
+function TPspExample.WhereDate(const PropertyName: string; Compare: TPspCompare; const Value: TDate): TPspExample;
+begin
+  Result := Add(PropertyName, Compare, propDate, PspFromDate(Value));
+end;
+
+function TPspExample.WhereDateTime(const PropertyName: string; Compare: TPspCompare; const Value: TDateTime): TPspExample;
+begin
+  Result := Add(PropertyName, Compare, propDateTime, PspFromDateTime(Value));
+end;
+
+function TPspExample.WhereNull(const PropertyName: string): TPspExample;
+begin
+  Result := Add(PropertyName, pcIsNull, propOther, PspInteger(0));
+end;
+
+function TPspExample.WhereNotNull(const PropertyName: string): TPspExample;
+begin
+  Result := Add(PropertyName, pcIsNotNull, propOther, PspInteger(0));
+end;
+
+function TPspExample.OrderBy(const PropertyName: string): TPspExample;
+var
+  Order: TPspOrder;
+begin
+  Order := TPspOrder.Create();
+  Order.PropertyName := PropertyName;
+  Order.Descending := False;
+  FOrders.Add(Order);
+  Result := Self;
+end;
+
+function TPspExample.OrderByDescending(const PropertyName: string): TPspExample;
+begin
+  Result := OrderBy(PropertyName);
+  FOrders[FOrders.Count - 1].Descending := True;
+end;
+
+function TPspExample.Sample: TPspBean;
+begin
+  Result := FSample;
+end;
+
+function TPspExample.IsContains: Boolean;
+begin
+  Result := FContains;
+end;
+
+function TPspExample.IsStartsWith: Boolean;
+begin
+  Result := FStartsWith;
+end;
+
+function TPspExample.IsIgnoreCase: Boolean;
+begin
+  Result := FIgnoreCase;
+end;
+
+function TPspExample.IsExcluded(const PropertyName: string): Boolean;
+begin
+  Result := FExcluded.IndexOf(LowerCase(PropertyName)) >= 0;
+end;
+
+function TPspExample.Criteria: TList<TPspCriterion>;
+begin
+  Result := FCriteria;
+end;
+
+function TPspExample.Orders: TList<TPspOrder>;
+begin
+  Result := FOrders;
 end;
 
 procedure TPspEntityDao.Fill(Target: TPspBean);

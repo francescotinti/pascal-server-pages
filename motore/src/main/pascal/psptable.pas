@@ -49,6 +49,9 @@ type
     { Legge o (colonna), d (giu = decrescente), p (pagina). Una colonna non ordinabile o
       sconosciuta diventa DefaultSort; una pagina non valida diventa 1. }
     procedure ReadRequest(const DefaultSort: string);
+    { Lo stesso senza la richiesta: per chi ordinamento e pagina li sa già (un'API, un lavoro). Una
+      colonna sconosciuta diventa nessuna, una pagina non valida 1. }
+    procedure Choose(const SortColumn: string; Descending: Boolean; Page: Int);
     function AddRow: Int;
     procedure SetCell(Row: Int; const Column, Text: string);
     procedure SetCellHtml(Row: Int; const Column, Html: string);
@@ -151,6 +154,19 @@ begin
   if (Length(Asked) > 6) or not PspParseInteger(Asked, Number) or (Number < 1) then
     Number := 1;
   FPage := Int(Number);
+end;
+
+procedure TPspTable.Choose(const SortColumn: string; Descending: Boolean; Page: Int);
+begin
+  if ColumnIndex(SortColumn) >= 0 then
+    FSortColumn := SortColumn
+  else
+    FSortColumn := '';
+  FDescending := Descending;
+  if Page < 1 then
+    FPage := 1
+  else
+    FPage := Page;
 end;
 
 function TPspTable.GetPages: Int;

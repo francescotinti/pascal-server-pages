@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — ORM, tappa O2: ricerca per esempio, ordinamento, pagine
+
+- **`TPspExample`** (`psporm.pas`): un oggetto della classe coi valori cercati; `Contains`, `StartsWith`,
+  `IgnoreCase`, `Exclude`, i criteri aggiunti (`WhereInteger`, `WhereText`, `WhereFloat`, `WhereBoolean`,
+  `WhereDate`, `WhereDateTime`, `WhereNull`, `WhereNotNull`, con `TPspCompare`), `OrderBy`,
+  `OrderByDescending`. Zero, vuoto, falso e data mai assegnata non filtrano (scelta approvata); con la
+  chiave nell'esempio conta solo quella (come in bshd5).
+- **Nel DAO**: `FindFiltered`, `FindSome` (salta e prendi), `FindFirst`, `CountFiltered`, `FindForTable`
+  (totale, ordine scelto da chi guarda e pagina di una `TPspTable`), `DefaultOrder` da ridefinire. In
+  fondo a ogni ordine va la chiave, perché le pagine non si scambino le righe.
+- **«Contiene» senza `like`**: `%` e `_` nel testo cercato sarebbero jolly, e la clausola `escape` non
+  accetta ovunque un parametro (e un apice nell'SQL il motore lo rifiuta). Ogni base ha la sua funzione:
+  `instr` (SQLite), `strpos` (PostgreSQL), `locate` (MySQL); la base si riconosce da `Connection().Kind`.
+- **MySQL non bada a maiuscole** di suo: un'attesa del test («orzo» non trova «Orzo») era vera solo sulle
+  altre due basi. Corretta l'attesa, detto nei documenti.
+- **`TPspTable.Choose(Colonna, Decrescente, Pagina)`**: ordinamento e pagina senza leggere la richiesta
+  (un'API, un lavoro; serviva al test).
+- **Test**: `RowsByExample` in `orm.tests.pas`. 297 test, anche sui tre server.
+- **Una verifica di memoria fallita una volta** nelle prove del server («memoria dopo 2000 caricamenti da
+  200 kB»: da 38 860 a 42 276 kB, +3 416 contro una soglia di 3 000). Non ritarata: misurata venti giri col
+  programma di questa tappa e venti con quello di O1 (`c428b80`, in una cartella a parte). O2: 208, 404,
+  16, 20, 1224, 4, 388, 20, 4, 20, 12, 204, 1556, −380, 800, 8, 16, 28, 768, 2024. O1: 792, 400, 24, 784,
+  396, 1788, 20, 8, 1980, 12, 16, 12, 408, 788, 416, 1016, 16, 12, 8, 8. Stessa distribuzione, con una
+  coda che arriva a 2 000: il fallimento è quella coda, non questa tappa (che i caricamenti non li
+  tocca). Al secondo giro le prove passano. Se la soglia è stretta lo decide l'utente.
+
 ## 2026-12-25 — ORM, tappa O1: mappatura e operazioni per chiave
 
 Piano O1–O4 approvato dall'utente con quattro scelte: nel motore e non in una libreria nuova; la mappatura

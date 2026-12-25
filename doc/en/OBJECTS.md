@@ -774,6 +774,7 @@ and gets a `<table>` with headings that sort and links to the pages.
     Tabella.AddColumn('nome', 'Prodotto', True);        // name, title, sortable
     Tabella.AddColumn('prezzo', 'Prezzo', True, 'numero');   // with a CSS class
     Tabella.ReadRequest('nome');                        // ?o=colonna&d=giu&p=3
+    // without the request (an API, a job): Tabella.Choose('nome', False, 3);
     Tabella.Total := Prodotti().Quanti();
     Prodotti().Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Elenco);
     Riga := Tabella.AddRow();
@@ -860,9 +861,49 @@ Worth knowing:
   migrations: a missing table or column stops the startup with the name of the class, instead of an error
   for the first visitor. (`--no-migrate` and `--migrate-status` skip the check.)
 - A generic DAO may also have methods of its own with hand-written SQL: it is still a `TPspDao`.
-- Not there yet: query by example, ordering and pages (stage O2), associations (O3). Out of the plan: lazy
-  loading, composite keys, inheritance, the schema generated from the classes (it stays with the
-  migrations).
+- Not there yet: associations (stage O3). Out of the plan: lazy loading, composite keys, inheritance, a
+  query language, the schema generated from the classes (it stays with the migrations).
+
+#### Query by example: `TPspExample`
+
+Fill an object of the class with what you are looking for and hand it to the DAO: it is the `findFiltered`
+of the base DAO of Spring with Hibernate. The properties of the example that have a value become
+conditions, all to be met.
+
+    Cercato := TProdotto.Create();
+    Cercato.Nome := QueryString('q');                 // '' = does not count
+    Cercato.CategoriaId := Categoria;                 // 0 = does not count
+    Esempio := TPspExample.Create(Cercato).Contains().IgnoreCase().OrderBy('Nome');
+    Prodotti.FindForTable(Esempio, Tabella, Trovati);   // the page the table is showing
+
+**Zero, empty text, false and a date never assigned mean "this property does not count"**: Pascal has no
+"null" to say it. To look for exactly zero or false add a criterion. Times (`TTime`) and instants never act
+as an example. If the example has the key, only the key counts.
+
+| On the example | What it does |
+|---|---|
+| `Contains()`, `StartsWith()` | the texts of the example are looked for inside the column, or at its start, instead of equal. The signs `%` and `_` are letters like the others |
+| `IgnoreCase()` | texts are compared ignoring case. Without it the database decides: MySQL ignores case by itself, SQLite and PostgreSQL do not. In SQLite `lower` only knows unaccented letters |
+| `Exclude('Prezzo')` | a property of the example that must not act as a condition |
+| `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Property, Compare, Value)` | one more criterion; the comparison is `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, and for texts `pcContains`, `pcStartsWith` |
+| `WhereBoolean(Property, Value)`, `WhereNull(Property)`, `WhereNotNull(Property)` | yes or no; NULL column or not |
+| `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | the order; more calls, more sort keys. The key of the table always goes last, so that pages do not swap rows |
+
+`TPspExample.Create(nil)` is an example without an object: only the criteria count. The methods return the
+example, to write them in a row.
+
+| In the DAO | What it does |
+|---|---|
+| `FindFiltered(Example, List)` | the rows that resemble the example, in its order (`nil`: all) |
+| `FindSome(Example, ToSkip, HowMany, List)` | the same, in pieces |
+| `FindFirst(Example, Object)` | the first one into the object; false, and the object stays as it is, if there is none |
+| `CountFiltered(Example)` | how many there are |
+| `FindForTable(Example, Table, List)` | a page for a `TPspTable` that has already read the request (`ReadRequest`): writes `Total` into the table, orders by the column chosen by the viewer (the name of the table column is that of a property: `AddColumn('nome', …)`) and then as the example says, takes the rows of the page |
+| `DefaultOrder(Into)` (to override) | the order of a search that does not ask for one: `Into.OrderBy('Nome')`; without it, the key |
+
+A property name the class does not have, or a criterion with a value of another type, is a mistake of the
+writer (`EPspMapping`) reported at the first search. Property names never enter the SQL: they become the
+name of the declared column, or they are refused.
 
 ### The site file: objects and dependencies in XML (unit `pspcontext`)
 

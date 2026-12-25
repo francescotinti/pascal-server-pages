@@ -771,6 +771,7 @@ e ottiene `<table>` con intestazioni che ordinano e collegamenti alle pagine.
     Tabella.AddColumn('nome', 'Prodotto', True);        // nome, titolo, ordinabile
     Tabella.AddColumn('prezzo', 'Prezzo', True, 'numero');   // con una classe CSS
     Tabella.ReadRequest('nome');                        // ?o=colonna&d=giu&p=3
+    // senza la richiesta (un'API, un lavoro): Tabella.Choose('nome', False, 3);
     Tabella.Total := Prodotti().Quanti();
     Prodotti().Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Elenco);
     Riga := Tabella.AddRow();
@@ -857,9 +858,49 @@ Da sapere:
   tabella o una colonna che manca ferma l'avvio con il nome della classe, invece di un errore al primo
   visitatore. (`--no-migrate` e `--migrate-status` saltano il controllo.)
 - Un DAO generico può avere anche metodi suoi con l'SQL scritto a mano: resta un `TPspDao`.
-- Non ci sono ancora: ricerca per esempio, ordinamento e pagine (tappa O2), associazioni (O3). Fuori dal
-  piano: caricamento pigro, chiavi composte, ereditarietà, lo schema generato dalle classi (resta alle
-  migrazioni).
+- Non ci sono ancora le associazioni (tappa O3). Fuori dal piano: caricamento pigro, chiavi composte,
+  ereditarietà, un linguaggio di query, lo schema generato dalle classi (resta alle migrazioni).
+
+#### Cercare per esempio: `TPspExample`
+
+Si riempie un oggetto della classe con ciò che si cerca e lo si dà al DAO: è il `findFiltered` del DAO di
+base di Spring con Hibernate. Le proprietà dell'esempio che hanno un valore diventano condizioni, tutte
+da soddisfare.
+
+    Cercato := TProdotto.Create();
+    Cercato.Nome := QueryString('q');                 // '' = non conta
+    Cercato.CategoriaId := Categoria;                 // 0 = non conta
+    Esempio := TPspExample.Create(Cercato).Contains().IgnoreCase().OrderBy('Nome');
+    Prodotti.FindForTable(Esempio, Tabella, Trovati);   // la pagina che la tabella sta mostrando
+
+**Zero, testo vuoto, falso e una data mai assegnata vogliono dire «questa proprietà non conta»**: in Pascal
+non c'è un «nullo» per dirlo. Per cercare proprio lo zero o il falso si aggiunge un criterio. Le ore
+(`TTime`) e gli istanti non fanno mai da esempio. Se l'esempio ha la chiave, conta solo quella.
+
+| Sull'esempio | Che cosa fa |
+|---|---|
+| `Contains()`, `StartsWith()` | i testi dell'esempio si cercano dentro la colonna, o al suo inizio, invece che uguali. I segni `%` e `_` sono lettere come le altre |
+| `IgnoreCase()` | i testi si confrontano senza badare a maiuscole. Senza, decide la base: MySQL di suo non ci bada, SQLite e PostgreSQL sì. In SQLite `lower` conosce solo le lettere senza accento |
+| `Exclude('Prezzo')` | una proprietà dell'esempio che non deve fare da condizione |
+| `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Proprietà, Confronto, Valore)` | un criterio in più; il confronto è `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, e per i testi `pcContains`, `pcStartsWith` |
+| `WhereBoolean(Proprietà, Valore)`, `WhereNull(Proprietà)`, `WhereNotNull(Proprietà)` | sì o no; colonna NULL o no |
+| `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | l'ordine; più chiamate, più chiavi. In fondo va sempre la chiave della tabella, perché le pagine non si scambino le righe |
+
+`TPspExample.Create(nil)` è un esempio senza oggetto: valgono solo i criteri. I metodi restituiscono
+l'esempio, per scriverli in fila.
+
+| Nel DAO | Che cosa fa |
+|---|---|
+| `FindFiltered(Esempio, Lista)` | le righe che somigliano all'esempio, nel suo ordine (`nil`: tutte) |
+| `FindSome(Esempio, DaSaltare, Quante, Lista)` | lo stesso, a pezzi |
+| `FindFirst(Esempio, Oggetto)` | la prima dentro l'oggetto; falso, e l'oggetto resta com'è, se non ce n'è |
+| `CountFiltered(Esempio)` | quante sono |
+| `FindForTable(Esempio, Tabella, Lista)` | una pagina per una `TPspTable` che ha già letto la richiesta (`ReadRequest`): scrive `Total` nella tabella, ordina per la colonna scelta da chi guarda (il nome della colonna della tabella è quello di una proprietà: `AddColumn('nome', …)`) e poi come dice l'esempio, prende le righe della pagina |
+| `DefaultOrder(Into)` (da ridefinire) | l'ordine di una ricerca che non ne chiede uno: `Into.OrderBy('Nome')`; senza, la chiave |
+
+Un nome di proprietà che la classe non ha, o un criterio col valore di un altro tipo, è un errore di chi
+scrive (`EPspMapping`) detto alla prima ricerca. I nomi delle proprietà non entrano mai nell'SQL: diventano
+il nome della colonna dichiarata, oppure sono rifiutati.
 
 ### Il file del sito: oggetti e dipendenze in XML (unità `pspcontext`)
 

@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, IO.Files, Generics.Collections, DateUtils, pspdb, pspbean, pspmapping, pspdao, psporm,
-  pspcontext, testbeans;
+  pspcontext, psptable, testbeans;
 
 type
   TArticoloDao = class(TPspEntityDao)
@@ -19,6 +19,12 @@ type
   TConsegnaDao = class(TPspEntityDao)
   protected
     function NewEntity: TPspBean; override;
+  end;
+
+  { un DAO che dice il suo ordine: dal meno caro }
+  TArticoloPerPrezzoDao = class(TArticoloDao)
+  protected
+    procedure DefaultOrder(Into: TPspExample); override;
   end;
 
   { di una classe che non dichiara una tabella }
@@ -36,6 +42,9 @@ type
     procedure Run(Session: TPspDbSession; const Sql: string);
     procedure CreateTables(Session: TPspDbSession; const Address: string);
     procedure OnOneBase(const Address: string);
+    procedure ByExampleOnOneBase(const Address: string);
+    function Keys(Dao: TArticoloDao; Example: TPspExample): string;
+    function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -44,6 +53,7 @@ type
     procedure DeclarationsThatDoNotStand;
     procedure RowsByKey;
     procedure InTheSiteFile;
+    procedure RowsByExample;
   end;
 
 implementation
@@ -64,6 +74,11 @@ end;
 function TConsegnaDao.NewEntity: TPspBean;
 begin
   Result := TConsegna.Create();
+end;
+
+procedure TArticoloPerPrezzoDao.DefaultOrder(Into: TPspExample);
+begin
+  Into.OrderBy('PrezzoCent');
 end;
 
 function TScadenzaDao.NewEntity: TPspBean;
@@ -534,6 +549,221 @@ begin
   for Index := 0 to 2 do
     if GetEnvironmentVariable(Variables[Index]) <> '' then
       OnOneBase(GetEnvironmentVariable(Variables[Index]));
+end;
+
+{ Le chiavi delle righe trovate, nell'ordine: '3,4,1'. }
+function TOrmTests.Keys(Dao: TArticoloDao; Example: TPspExample): string;
+var
+  Found: TList<TPspBean>;
+  Index: Int;
+begin
+  Found := TList<TPspBean>.Create();
+  Dao.FindFiltered(Example, Found);
+  Result := '';
+  for Index := 0 to Found.Count - 1 do
+  begin
+    if Index > 0 then
+      Result := Result + ',';
+    Result := Result + IntToStr(TArticolo(Found[Index]).Id);
+  end;
+  AssertEquals(Found.Count, Int(Dao.CountFiltered(Example)));
+end;
+
+function TOrmTests.SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
+begin
+  Result := '';
+  try
+    Dao.CountFiltered(Example);
+    Dao.FindFiltered(Example, TList<TPspBean>.Create());
+  except
+    on E: EPspMapping do
+      Result := E.Message;
+  end;
+end;
+
+procedure TOrmTests.ByExampleOnOneBase(const Address: string);
+const
+  Names: array[0..4] of string = ('Tè verde', 'Tè nero', 'Caffè 100%', 'caffè d_orzo', 'Orzo');
+  Prices: array[0..4] of Int = (1250, 900, 300, 300, 0);
+  Weights: array[0..4] of Float64 = (0.25, 0.25, 0.5, 0, 0);
+  Active: array[0..4] of Boolean = (True, False, True, True, False);
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Articles: TArticoloDao;
+  ByPrice: TArticoloPerPrezzoDao;
+  Article, Wanted: TArticolo;
+  Found: TList<TPspBean>;
+  Table: TPspTable;
+  Index: Int;
+begin
+  PspResetMappings();
+  { il peso zero si conserva NULL: serve ai criteri «è NULL» }
+  ArticleMapping().EmptyIsNull('Peso');
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  CreateTables(Session, Address);
+  Articles := TArticoloDao.Create(Session);
+  for Index := 0 to 4 do
+  begin
+    Article := TArticolo.Create();
+    Article.Id := Index + 1;
+    Article.Nome := Names[Index];
+    Article.PrezzoCent := Prices[Index];
+    Article.Peso := Weights[Index];
+    Article.Attivo := Active[Index];
+    Articles.Save(Article);
+  end;
+  { senza esempio, o con un esempio vuoto: tutte, in ordine di chiave }
+  AssertEquals('1,2,3,4,5', Keys(Articles, nil));
+  AssertEquals('1,2,3,4,5', Keys(Articles, TPspExample.Create(TArticolo.Create())));
+  AssertEquals('1,2,3,4,5', Keys(Articles, TPspExample.Create(nil)));
+  { un testo: uguale, contenuto, all'inizio }
+  Wanted := TArticolo.Create();
+  Wanted.Nome := 'Tè nero';
+  AssertEquals('2', Keys(Articles, TPspExample.Create(Wanted)));
+  Wanted.Nome := 'Tè';
+  AssertEquals('', Keys(Articles, TPspExample.Create(Wanted)));
+  AssertEquals('1,2', Keys(Articles, TPspExample.Create(Wanted).Contains()));
+  Wanted.Nome := 'CAFF';
+  AssertEquals('3,4', Keys(Articles, TPspExample.Create(Wanted).Contains().IgnoreCase()));
+  AssertEquals('3,4', Keys(Articles, TPspExample.Create(Wanted).StartsWith().IgnoreCase()));
+  Wanted.Nome := 'orz';
+  AssertEquals('4,5', Keys(Articles, TPspExample.Create(Wanted).Contains().IgnoreCase()));
+  AssertEquals('5', Keys(Articles, TPspExample.Create(Wanted).StartsWith().IgnoreCase()));
+  Wanted.Nome := 'ORZO';
+  AssertEquals('5', Keys(Articles, TPspExample.Create(Wanted).IgnoreCase()));
+  { i segni che in un like sarebbero jolly qui sono lettere }
+  Wanted.Nome := '%';
+  AssertEquals('3', Keys(Articles, TPspExample.Create(Wanted).Contains()));
+  Wanted.Nome := '_';
+  AssertEquals('4', Keys(Articles, TPspExample.Create(Wanted).Contains()));
+  Wanted.Nome := 'x'' or 1 = 1 --';
+  AssertEquals('', Keys(Articles, TPspExample.Create(Wanted).Contains()));
+  { numeri e sì: tutte le condizioni insieme; zero e falso non contano }
+  Wanted := TArticolo.Create();
+  Wanted.PrezzoCent := 300;
+  AssertEquals('3,4', Keys(Articles, TPspExample.Create(Wanted)));
+  { (senza IgnoreCase le maiuscole contano o no secondo la base: MySQL di suo non ci bada) }
+  Wanted.Nome := 'd_orzo';
+  AssertEquals('4', Keys(Articles, TPspExample.Create(Wanted).Contains()));
+  Wanted.PrezzoCent := 999;
+  AssertEquals('', Keys(Articles, TPspExample.Create(Wanted).Contains()));
+  AssertEquals('4', Keys(Articles, TPspExample.Create(Wanted).Contains().Exclude('prezzocent')));
+  Wanted := TArticolo.Create();
+  Wanted.Attivo := True;
+  AssertEquals('1,3,4', Keys(Articles, TPspExample.Create(Wanted)));
+  Wanted.Peso := 0.25;
+  AssertEquals('1', Keys(Articles, TPspExample.Create(Wanted)));
+  { con la chiave nell'esempio conta solo quella }
+  Wanted.Id := 5;
+  AssertEquals('5', Keys(Articles, TPspExample.Create(Wanted)));
+  { i criteri aggiunti: anche lo zero e il falso, che l'esempio non sa dire }
+  AssertEquals('5', Keys(Articles, TPspExample.Create(nil).WhereInteger('PrezzoCent', pcEqual, 0)));
+  AssertEquals('2,5', Keys(Articles, TPspExample.Create(nil).WhereBoolean('Attivo', False)));
+  AssertEquals('1,2', Keys(Articles, TPspExample.Create(nil).WhereInteger('PrezzoCent', pcGreaterOrEqual, 900)));
+  AssertEquals('1', Keys(Articles, TPspExample.Create(nil).WhereInteger('PrezzoCent', pcGreater, 900)));
+  AssertEquals('3,4,5', Keys(Articles, TPspExample.Create(nil).WhereInteger('PrezzoCent', pcLess, 900)));
+  AssertEquals('2,3,4,5', Keys(Articles, TPspExample.Create(nil).WhereInteger('PrezzoCent', pcLessOrEqual, 900)));
+  AssertEquals('1,2,5', Keys(Articles, TPspExample.Create(nil).WhereInteger('prezzocent', pcNotEqual, 300)));
+  AssertEquals('3', Keys(Articles, TPspExample.Create(nil).WhereFloat('Peso', pcGreater, 0.3)));
+  AssertEquals('1,2,3,4', Keys(Articles, TPspExample.Create(nil).WhereText('Nome', pcNotEqual, 'Orzo')));
+  AssertEquals('1,2', Keys(Articles, TPspExample.Create(nil).WhereText('Nome', pcStartsWith, 'Tè')));
+  AssertEquals('1', Keys(Articles, TPspExample.Create(nil).WhereText('Nome', pcContains, 'VERDE').IgnoreCase()));
+  AssertEquals('4,5', Keys(Articles, TPspExample.Create(nil).WhereNull('Peso')));
+  AssertEquals('1,2,3', Keys(Articles, TPspExample.Create(nil).WhereNotNull('Peso')));
+  Wanted := TArticolo.Create();
+  Wanted.Attivo := True;
+  AssertEquals('3,4', Keys(Articles, TPspExample.Create(Wanted).WhereInteger('PrezzoCent', pcLess, 1000)));
+  AssertEquals('4', Keys(Articles, TPspExample.Create(Wanted).WhereInteger('PrezzoCent', pcLess, 1000).WhereNull('Peso')));
+  { l'ordine: più chiavi, e in fondo la chiave della tabella }
+  AssertEquals('3,4,1,5,2', Keys(Articles, TPspExample.Create(nil).OrderByDescending('Attivo').OrderBy('PrezzoCent')));
+  AssertEquals('5,4,3,2,1', Keys(Articles, TPspExample.Create(nil).OrderByDescending('Id')));
+  AssertEquals('1,2,3,4,5', Keys(Articles, TPspExample.Create(nil).OrderByDescending('PrezzoCent')));
+  { l'ordine che dice il DAO, quando chi cerca non ne dice uno }
+  ByPrice := TArticoloPerPrezzoDao.Create(Session);
+  AssertEquals('5,3,4,2,1', Keys(ByPrice, nil));
+  AssertEquals('3,4,1', Keys(ByPrice, TPspExample.Create(Wanted)));
+  AssertEquals('1,3,4', Keys(ByPrice, TPspExample.Create(Wanted).OrderBy('Id')));
+  { alcune righe, la prima }
+  Found := TList<TPspBean>.Create();
+  Articles.FindSome(TPspExample.Create(nil).OrderByDescending('Attivo').OrderBy('PrezzoCent'), 1, 2, Found);
+  AssertEquals(2, Found.Count);
+  AssertEquals('4|1', IntToStr(TArticolo(Found[0]).Id) + '|' + IntToStr(TArticolo(Found[1]).Id));
+  AssertEquals('caffè d_orzo|300|si', TArticolo(Found[0]).Nome + '|' + IntToStr(TArticolo(Found[0]).PrezzoCent) + '|'
+    + YesNo(TArticolo(Found[0]).Attivo));
+  Found := TList<TPspBean>.Create();
+  Articles.FindSome(nil, 5, 10, Found);
+  AssertEquals(0, Found.Count);
+  Articles.FindSome(nil, 3, 10, Found);
+  AssertEquals(2, Found.Count);
+  Article := TArticolo.Create();
+  AssertTrue(Articles.FindFirst(TPspExample.Create(Wanted).OrderByDescending('PrezzoCent'), Article));
+  AssertEquals('1|Tè verde|1250', IntToStr(Article.Id) + '|' + Article.Nome + '|' + IntToStr(Article.PrezzoCent));
+  AssertFalse(Articles.FindFirst(TPspExample.Create(nil).WhereInteger('PrezzoCent', pcGreater, 5000), Article));
+  AssertEquals('Tè verde', Article.Nome);
+  { una pagina per una tabella: il totale, l'ordine scelto da chi guarda, le righe della pagina }
+  Table := TPspTable.Create();
+  Table.Setup('/articoli', 2);
+  Table.AddColumn('nome', 'Nome', True);
+  Table.AddColumn('prezzocent', 'Prezzo', True);
+  Table.Choose('prezzocent', True, 2);
+  Found := TList<TPspBean>.Create();
+  Articles.FindForTable(nil, Table, Found);
+  AssertEquals('5|3|2', IntToStr(Table.Total) + '|' + IntToStr(Table.Pages) + '|' + IntToStr(Found.Count));
+  AssertEquals('3|4', IntToStr(TArticolo(Found[0]).Id) + '|' + IntToStr(TArticolo(Found[1]).Id));
+  Table.Choose('prezzocent', False, 1);
+  Found := TList<TPspBean>.Create();
+  Articles.FindForTable(TPspExample.Create(Wanted), Table, Found);
+  AssertEquals('3|2|2', IntToStr(Table.Total) + '|' + IntToStr(Table.Pages) + '|' + IntToStr(Found.Count));
+  AssertEquals('3|4', IntToStr(TArticolo(Found[0]).Id) + '|' + IntToStr(TArticolo(Found[1]).Id));
+  Table.Choose('', False, 3);
+  Found := TList<TPspBean>.Create();
+  ByPrice.FindForTable(nil, Table, Found);
+  AssertEquals('5|1|1', IntToStr(Table.Total) + '|' + IntToStr(Found.Count) + '|' + IntToStr(TArticolo(Found[0]).Id));
+  { gli sbagli di chi scrive }
+  AssertEquals('TArticoloDao: criterio: la classe TArticolo non ha una colonna per la proprietà «Colore»',
+    SearchProblem(Articles, TPspExample.Create(nil).WhereText('Colore', pcEqual, 'rosso')));
+  AssertEquals('TArticoloDao: criterio: la classe TArticolo non ha una colonna per la proprietà «Doppio»',
+    SearchProblem(Articles, TPspExample.Create(nil).WhereInteger('Doppio', pcEqual, 2)));
+  AssertEquals('TArticoloDao: il criterio sulla proprietà «PrezzoCent» di TArticolo ha un valore di un altro tipo',
+    SearchProblem(Articles, TPspExample.Create(nil).WhereText('PrezzoCent', pcEqual, '300')));
+  AssertEquals('TArticoloDao: «contiene» e «comincia con» valgono solo per i testi, non per la proprietà «PrezzoCent» di TArticolo',
+    SearchProblem(Articles, TPspExample.Create(nil).WhereInteger('PrezzoCent', pcContains, 3)));
+  AssertEquals('TArticoloDao.FindFiltered: questo DAO conserva TArticolo, non TConsegna',
+    SearchProblem(Articles, TPspExample.Create(TConsegna.Create())));
+  Found := TList<TPspBean>.Create();
+  try
+    Articles.FindFiltered(TPspExample.Create(nil).OrderBy('nome; drop table psp_prova_articoli'), Found);
+    Fail('un ordinamento che non è una proprietà doveva essere rifiutato');
+  except
+    on E: EPspMapping do
+      AssertEquals('TArticoloDao: ordinamento: la classe TArticolo non ha una colonna per la proprietà «nome; drop table psp_prova_articoli»', E.Message);
+  end;
+  try
+    Articles.FindSome(nil, -1, 5, Found);
+    Fail('righe negative dovevano essere rifiutate');
+  except
+    on E: EPspMapping do
+      AssertEquals('TArticoloDao.FindSome: righe da saltare e da prendere non possono essere negative', E.Message);
+  end;
+  AssertEquals(5, Int(Articles.Count()));
+  Run(Session, 'drop table psp_prova_articoli');
+  Run(Session, 'drop table psp_prova_consegne');
+  Session.Finish();
+end;
+
+procedure TOrmTests.RowsByExample;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  ByExampleOnOneBase(FFolder + '/esempi.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      ByExampleOnOneBase(GetEnvironmentVariable(Variables[Index]));
 end;
 
 initialization

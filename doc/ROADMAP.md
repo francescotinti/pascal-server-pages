@@ -181,7 +181,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - ⬜ Ciò che resta di quel mondo, se servirà: esportazione della tabella (CSV).
 - **ORM** (piano approvato il 2026-12-25; idee da openutils-bshd5, mai il codice; nel motore, `psporm.pas`; forma a DAO):
   ✅ O1 mappatura e operazioni per chiave (`TPspEntityDao`, metodo `Mapping` e `<entity>`, `EmptyIsNull`, controllo all'avvio);
-  ⬜ O2 ricerca per esempio, ordinamento, pagine (zero e vuoto nell'esempio = non filtrare);
+  ✅ O2 ricerca per esempio (`TPspExample`: «contiene», senza badare a maiuscole, proprietà escluse, criteri aggiunti; zero e vuoto = non filtrare), ordinamento, pezzi e pagine per `TPspTable` (`FindForTable`);
   ⬜ O3 associazioni (un oggetto, una lista), caricate solo quando il DAO lo chiede;
   ⬜ O4 la bottega sul DAO generico (categorie, utenti, elenco dei prodotti dell'area), documenti e confronto con Spring.
   Fuori dal piano: caricamento pigro, cache di sessione e scritture automatiche, un linguaggio di query, lo schema generato dalle classi, ereditarietà, chiavi composte.

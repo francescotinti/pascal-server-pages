@@ -11,9 +11,7 @@ stato di salute e misure, lavori in sottofondo, cache HTTP e compressione, auten
 Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da pianificare a tappe:
 
 - **ORM, in corso** (piano O1–O4 approvato il 2026-12-25; `doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il
-  DAO generico»). Fatta O1. Restano: **O2** ricerca per esempio (`FindFiltered(Esempio)`: «contiene»,
-  senza badare a maiuscole, proprietà escluse, criteri aggiunti; zero e vuoto = non filtrare), ordinamento,
-  pagina e totale legati a `TPspTable`; **O3** associazioni (un oggetto, una lista) caricate solo quando il
+  DAO generico»). Fatte O1 e O2. Restano: **O3** associazioni (un oggetto, una lista) caricate solo quando il
   DAO lo chiede; **O4** la bottega (categorie, utenti, elenco dei prodotti dell'area) sul DAO generico,
   documenti, `doc/CONFRONTO.md`.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
@@ -56,6 +54,11 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - Rimedi rimasti per i difetti di Blaise (`doc/TECNICO.md`): toglierli uno alla volta misurando;
   `InstallBlaiseTlsProvider` per la posta.
 - Quarto plugin `pasbuild linkcheck` per il controllo finale di `build.sh`; le build in parallelo (`-T`).
+
+- **Verifica di memoria dei caricamenti** (`server.livetests.pas`, soglia 3 000 kB): su 40 giri misurati
+  il 2026-12-25 la crescita sta quasi sempre sotto 800 kB ma arriva a 2 000, e una volta è stata 3 416
+  (prova fallita, passata al giro dopo). Uguale prima e dopo l'ORM. Da decidere: lasciarla così, alzare
+  la soglia, o misurare a regime (`HISTORY.md`, tappa O2).
 
 ### Cache HTTP
 
@@ -129,7 +132,11 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - Il controllo all'avvio delle classi con una tabella non è provato in un server acceso (arriva con O4).
 - `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
   accanto a un NULL) ci vuole altro.
-- La chiave è un intero solo; `FindAll` senza limite di righe (le pagine arrivano con O2).
+- La chiave è un intero solo.
+- Ricerca per esempio: le condizioni sono tutte in «e» (niente «o», niente parentesi); senza `IgnoreCase`
+  le maiuscole contano o no secondo la base (MySQL no); in SQLite `lower` non conosce le lettere
+  accentate; le ore e gli istanti non fanno da esempio. Se servirà di più: un criterio in SQL scritto.
+- `FindForTable` conta e poi legge, due istruzioni: fra le due una riga può nascere o sparire.
 
 ### Oggetti, dispatcher, REST, pagine
 
