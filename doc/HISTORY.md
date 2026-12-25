@@ -2,6 +2,15 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — NEXT_SESSION.md accorciato
+
+- `NEXT_SESSION.md` era arrivato a 1 090 righe, importate in ogni sessione da `CLAUDE.md`: ora tiene solo
+  ciò che è aperto (che cosa si fa dopo, ciò che aspetta l'utente o una risposta da fuori, ciò che non è
+  stato provato, l'elenco per Active Mind).
+- Le note delle tappe finite sono passate, com'erano, in `doc/NOTE_TAPPE.md` (archivio, non si aggiorna).
+- `CLAUDE.md`: due regole completate (bandiera nuova, elemento nuovo del file del sito), il comando dei
+  soli test del motore.
+
 ## 2026-12-25 — Bottega: /admin da solo porta alla pagina del ruolo
 
 - **Segnalato dall'utente**: entrato come amministratore, `/admin/` dava «Pagina non trovata».

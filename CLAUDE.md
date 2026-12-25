@@ -32,6 +32,8 @@ Attività aperte: @doc/NEXT_SESSION.md
   punti, con le fonti (2026-12-25): da riaprire quando si sceglie che cosa fare dopo; la nostra riga si aggiorna
   quando una voce cambia.
 - `doc/HISTORY.md` — cronologia, misure, motivi delle scelte: solo se serve sapere perché o quando.
+- `doc/NOTE_TAPPE.md` — archivio: le note di ogni tappa finita fino al 2026-12-25 (scelte, cose da sapere,
+  cose non provate), com'erano in `NEXT_SESSION.md`. Non si aggiorna.
 
 A ogni iterazione di lavoro aggiorna: `HISTORY.md` (voce nuova in cima: è lì che va il racconto),
 `NEXT_SESSION.md` (solo ciò che resta da fare), `ROADMAP.md` (voci completate o cambiate),
@@ -45,7 +47,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 - `motore/` — la libreria `psp`, coi 292 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`, `pspsessionredis.pas`: nella base di dati, in Redis; `pspredis.pas` il cliente Redis, senza dipendenze dal motore) ·
-  `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni; `pspcache.pas` validatori e 304 dei file, senza dipendenze dal motore; `pspstatus.pas` lo stato di salute e le misure sulla porta di `--status-port`, `pspmetrics.pas` i conti, senza dipendenze dal motore; `pspjobs.pas` i lavori in sottofondo e a orario del sito, `<job>` e `TPspJob`, `pspjobqueue.pas` la loro coda nella base, tabella `psp_jobs`) · `pspdb.pas` dati,
+  `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni; `pspcache.pas` validatori, 304 e scelta della compressione, senza dipendenze dal motore; `pspstatus.pas` lo stato di salute e le misure sulla porta di `--status-port`, `pspmetrics.pas` i conti, senza dipendenze dal motore; `pspjobs.pas` i lavori in sottofondo e a orario del sito, `<job>` e `TPspJob`, `pspjobqueue.pas` la loro coda nella base, tabella `psp_jobs`) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta (sopra `mailkit`) · `pspmultipart.pas`, `pspupload.pas` moduli
   con file · `pspjsonbody.pas` corpo JSON delle richieste · `pspproblem.pas` errori in JSON · `psplog.pas` registri del server (logger `psp.…`, `--log`, `--log-config`), sopra `logkit` (`psplogdb.pas`: gli appender `Database`, sopra `basedb`) · `pspmigrate.pas` migrazioni dello schema (`--migrations`), sopra `migrationsdb` · `pspimage.pas`, `pspimageinfo.pas`, `pspgd.pas` foto caricate (libgd, TurboJPEG) · `pspbean.pas` oggetti
   del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni · `pspcontext.pas` il file del sito (`--context`, XML: oggetti, DAO e
@@ -103,7 +105,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   indirizzi IP, domini, posta, URL, numeri, date, codice fiscale, partita IVA, IVA europea, telefono; a classi, sul modello di Apache Commons Validator; senza dipendenze;
   repository `francescotinti/validator`): come le altre, commit in `toolchain.version`, clonata in
   `~/.cache/psp/validator`, in inglese; per lavorarci `VALIDATOR_SRC=~/IdeaProjects/validator`; suo `build.sh`:
-  attesi 71 test. Nel motore `pspvalid.pas` è lo strato sopra di lei (i suoi motivi diventano testi italiani: `PspFaultText`); il piano è in `doc/NEXT_SESSION.md`.
+  attesi 71 test. Nel motore `pspvalid.pas` è lo strato sopra di lei (i suoi motivi diventano testi italiani: `PspFaultText`).
   L'elenco dei domini di primo livello è dentro la libreria (`tools/tlds.py` lo rifà): un indirizzo di posta
   con un dominio che non esiste, o riservato alle prove (`.test`, `.example`), è rifiutato: negli script
   `example.com`.
@@ -119,6 +121,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 ## Comandi
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (292 tests)»
+    ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (266): tre righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
@@ -156,8 +159,11 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 266) in
   `pasbuild-plugins.properties`, `CLAUDE.md`, `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
-  `deploy/psp.ini`, `doc/TECNICO.md`. Un metodo nuovo di `Server`: nome in `ServerMembers`
+  `deploy/psp.ini`, `doc/TECNICO.md`; se è una bandiera senza valore anche in `FlagNames`
+  (`pspconfig.pas`, con la dimensione) e nella riga «Uso:». Un metodo nuovo di `Server`: nome in `ServerMembers`
   (`pspengine.pas`) e nell'elenco per Active Mind in fondo a `doc/NEXT_SESSION.md`.
+- Un elemento nuovo del file del sito: il caso in `pspcontext.pas`, l'elenco nel messaggio «elemento
+  sconosciuto» (e la sua attesa in `controller.tests.pas`), la riga in `doc/OGGETTI.md` e `doc/en/OBJECTS.md`.
 - Una verifica di memoria della prova del server (`server.livetests.pas`) che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
   una perdita lo decide l'utente.
@@ -244,7 +250,6 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `TTestBrowser` senza registro (`Twin()` per lo stesso visitatore da più thread); le verifiche si fanno dopo,
   dal thread della prova. La base di un sito sotto carico va in `NewMemoryFolder` (`/dev/shm`): su btrfs
   SQLite si satura e lo scheletro perde appunti (8 su 200, tre volte su tre).
-- Un parametro vettore vuoto (`Upload(…, [], …)`) non compila nemmeno senza catena: `UploadFile`, `Press`.
 - Una verifica portata da uno script: `a && b; c` in bash giudica solo `c`. Portandola si controllano tutte
   le parti, e un'attesa mai controllata può risultare sbagliata (`foto-9-…` nella bottega): si guarda che cosa
   fa davvero il sito prima di decidere chi ha torto.
@@ -256,8 +261,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - `Packed` è una parola riservata di Blaise: una variabile con quel nome dà «Expected 'begin'».
 - In uno script del REPL, `testo.replace(a, b)` con un `$'` dentro `b` (la fine di un'espressione regolare
   in Pascal: `…[a-z]+$'`) incolla il resto del file: passare una funzione (`() => b`).
-- Un vettore aperto vuoto (`Post('/x', [])`) seguito da una chiamata in catena non compila («Expression
-  has no value type»): un metodo senza quel parametro (`Press`).
+- Un vettore aperto vuoto (`Post('/x', [])`, `Upload(…, [], …)`) non compila («Expression has no value
+  type»), con o senza chiamata in catena: un metodo senza quel parametro (`Press`, `UploadFile`).
 - Test dei controller: il registro `PspBeans()` è già chiuso («gli oggetti si registrano prima di avviare il
   server»); i rifiuti di `AddController`/`AddAction` si provano su un `TPspBeanRegistry.Create()` del test.
 - Un'unità di test nuova: `initialization RegisterTest(TClasse);` in fondo e il nome in `testrunner.pas`;
