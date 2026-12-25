@@ -8,7 +8,7 @@ una tappa, il suo commit, la CI verde, poi la successiva.
 
 - C1 **fatta** (2026-12-25): `ETag`, `Last-Modified` e 304 per i file statici e per `SendFile`
   (`doc/TECNICO.md`, «Che cosa si serve»). Da sapere:
-  - **da confermare dall'utente**: i file partono con `Cache-Control: no-cache`, non «senza
+  - **confermato dall'utente il 2026-12-25** («lascia così»): i file partono con `Cache-Control: no-cache`, non «senza
     `Cache-Control`» come diceva il piano: senza, il browser terrebbe la copia per un tempo scelto
     da lui e uno stile cambiato resterebbe vecchio (`doc/HISTORY.md`). Se preferisce il
     comportamento di nginx (nessun `Cache-Control`) sono due righe in `pspserver.pas`;
@@ -62,8 +62,8 @@ una tappa, il suo commit, la CI verde, poi la successiva.
   - **BREACH**: sotto HTTPS una pagina compressa che porta il token dei moduli e ripete ciò che
     arriva nella richiesta si presta a quell'attacco. Vale per nginx come per `--compress`; il
     server non fa nulla per impedirlo (né un token mascherato a ogni risposta, come Rails e
-    Django, né l'esclusione delle pagine coi moduli). **Da decidere dall'utente** se serve una
-    delle due; l'esempio di nginx lo dice in un commento e comprime anche l'HTML;
+    Django, né l'esclusione delle pagine coi moduli). **Deciso dall'utente il 2026-12-25**: resta
+    così, nessuna delle due; l'esempio di nginx lo dice in un commento e comprime anche l'HTML;
   - scelte mie: soglia 1 KB, livello 6, 64 file tenuti compressi fino a 1 MB l'uno; i tipi sono
     testi, JSON, XML, script, SVG;
   - la memoria dei file compressi è al più 64 MB (64 file da 1 MB compressi: in pratica molto meno);
