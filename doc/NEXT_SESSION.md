@@ -28,9 +28,20 @@ commit, la CI verde, poi la successiva.
   Non provato dal vivo: un lavoro in corso all'arresto (l'attesa è scritta, non provata); più lavori
   insieme (`--job-workers` oltre 1); un lavoro `at` aspettato fino alla sua ora vera; il cambio
   dell'ora legale; che cosa costa alle pagine un lavoro lungo.
-- L2, **prossima**: la coda. `Enqueue('nome', dati)` dai controller, tabella `psp_jobs` creata da un
-  passo di migrazione del motore, tentativi ripetuti con attesa crescente, poi stato «fallito»; i lavori
-  rimasti a metà ripartono al riavvio. Test su SQLite e sui tre server delle basi.
+- L2 **fatta** (2026-12-25): la coda (`doc/TECNICO.md`, «La coda»): `<job … queue="true" attempts>`,
+  `<job-queue db>`, `Enqueue`, `EnqueueLater`, tabella `psp_jobs` dal passo `TPspJobTableStep`. Da sapere:
+  - **nessun sito d'esempio la usa ancora**: la bottega la prende con la posta in coda (L3), e lì si
+    prova dal vivo ciò che finora è provato solo nei test (le fibre del server sulla coda);
+  - una riga riuscita si cancella; restano le fallite, col motivo, e **nessuno le toglie** finché non
+    c'è la pagina (L4);
+  - un lavoro in coda deve durare meno di 5 minuti e reggere di girare due volte (una riga «in corso»
+    da più di 5 minuti torna pronta: dopo un riavvio a metà lavoro si aspetta fino a quel tempo);
+  - la coda si guarda una volta al secondo: su SQLite è un'apertura della base al secondo per programma
+    (non misurato che cosa costa);
+  - `Enqueue` e `EnqueueLater` sono nomi presi negli oggetti del sito (`TPspBean`);
+  - scelte mie, da cambiare se non piacciono: 5 tentativi se non si scrive, attese di 30 secondi che
+    raddoppiano fino a un'ora, 32 KB al più per il testo dato al lavoro.
+  Non provato: due programmi insieme sulla stessa coda (provate due prese di fila sulla stessa riga).
 - L3: posta in coda (`SendMailLater`) e più programmi sulla stessa base (una riga la prende uno solo, un
   lavoro a orario gira in un programma solo).
 - L4: bottega (conferma dell'ordine dalla coda, pulizie di registro, token e valori monouso, pagina

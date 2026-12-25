@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, pspmetrics, pspjobs, pspratelimit, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, pspmetrics, pspjobs, pspjobqueue, pspratelimit, testbeans,
   testbeansgen, testcontrollers, testactionsgen, pspbeangen, pspauth, psptotp, DateUtils;
 
 type
@@ -40,6 +40,9 @@ type
     function ContextProblem(const Xml: string): string;
     function RawContextProblem(const Text: string): string;
     function JobRows: Int;
+    function QueueCount(const Base: string; State: Int): Int;
+    function EnqueueProblem(Registry: TPspBeanRegistry; const Base, Job, Payload: string; Delay: Int): string;
+    procedure QueueOnOneBase(const Base: string);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -65,6 +68,7 @@ type
     procedure HealthAndReadiness;
     procedure MeasuresForWhoWatches;
     procedure JobsOnASchedule;
+    procedure JobsInAQueue;
     procedure TheSiteFileIsChecked;
     procedure MigrationsInTheSiteFile;
     procedure FlashAndSession;
@@ -317,9 +321,9 @@ begin
   AssertEquals(0, Runner.Busy());
   AssertEquals('-1', IntToStr(Runner.Runs('nessuno')));
   { ciò che il file del sito rifiuta }
-  AssertEquals('sito.xml: <job id="a" class="TJobProbe">: ci vuole every (ogni quanto: 10m) oppure at (a che ora: 03:30), uno dei due',
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe">: ci vuole every (ogni quanto: 10m), at (a che ora: 03:30) oppure queue="true" (quando qualcuno lo chiede), uno dei tre',
     ContextProblem('<job id="a" class="TJobProbe"/>'));
-  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="10m" at="03:30">: ci vuole every (ogni quanto: 10m) oppure at (a che ora: 03:30), uno dei due',
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="10m" at="03:30">: ci vuole every (ogni quanto: 10m), at (a che ora: 03:30) oppure queue="true" (quando qualcuno lo chiede), uno dei tre',
     ContextProblem('<job id="a" class="TJobProbe" every="10m" at="03:30"/>'));
   AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="10x">: every è un numero con la sua unità (30s, 10m, 6h, 1d), da un secondo a trenta giorni, non «10x»',
     ContextProblem('<job id="a" class="TJobProbe" every="10x"/>'));
@@ -342,6 +346,207 @@ begin
   AssertEquals('«a» (TJobProbe): la proprietà «Dao» (TDaoProva) resta vuota: serve <property name="Dao" ref="…"/> oppure autowire="byType"',
     ContextProblem('<job id="a" class="TJobProbe" every="1h"/>'));
   AssertEquals('', ContextProblem('<bean id="dao" class="TDaoProva"/><job id="a" class="TJobProbe" every="1h" autowire="byType"/>'));
+end;
+
+{ I lavori in coda (pspjobqueue, pspjobs): su SQLite sempre; con PSP_TEST_PG, PSP_TEST_MYSQL e
+  PSP_TEST_MYSQL8 anche sui tre server (la base viene sporcata con la tabella psp_jobs, tolta alla fine). }
+procedure TControllerTests.JobsInAQueue;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+  Session: TPspDbSession;
+begin
+  AssertEquals(30, PspJobBackoffSeconds(1));
+  AssertEquals(60, PspJobBackoffSeconds(2));
+  AssertEquals(1920, PspJobBackoffSeconds(7));
+  AssertEquals(3600, PspJobBackoffSeconds(8));
+  AssertEquals(3600, PspJobBackoffSeconds(20));
+  { da un controller: Enqueue scrive la riga con la sessione dei dati della richiesta }
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.Prepare('prova', PspJobTableSql);
+  Session.Execute();
+  Session.Finish();
+  AssertEquals(0, QueueCount('prova', PspJobReady));
+  Get('/iniettato', 'chi=ada&accoda=un+ordine');
+  AssertEquals(1, QueueCount('prova', PspJobReady));
+  QueueOnOneBase('prova');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+    begin
+      FEngine.Databases.Add('coda' + IntToStr(Index), GetEnvironmentVariable(Variables[Index]));
+      QueueOnOneBase('coda' + IntToStr(Index));
+    end;
+  { ciò che il file del sito rifiuta }
+  AssertEquals('il lavoro «a» è in coda (queue="true"): serve <job-queue db="…"/>, la base di dati con la tabella psp_jobs',
+    ContextProblem('<job id="a" class="TJobProbe" queue="true" autowire="byType"/><bean id="dao" class="TDaoProva"/>'));
+  AssertEquals('sito.xml: <job-queue db="altra">: la coda dei lavori è una sola: c''è già quella nella base «prova»',
+    ContextProblem('<job-queue db="prova"/><job-queue db="altra"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" queue="yes">: queue è true, oppure non si scrive',
+    ContextProblem('<job id="a" class="TJobProbe" queue="yes"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" queue="true" attempts="0">: i tentativi di un lavoro in coda vanno da 1 a 20',
+    ContextProblem('<job id="a" class="TJobProbe" queue="true" attempts="0"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" queue="true" attempts="21">: i tentativi di un lavoro in coda vanno da 1 a 20',
+    ContextProblem('<job id="a" class="TJobProbe" queue="true" attempts="21"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="1h" attempts="3">: attempts vale per un lavoro in coda (queue="true"): uno a orario riparte al giro dopo',
+    ContextProblem('<job id="a" class="TJobProbe" every="1h" attempts="3"/>'));
+  AssertEquals('sito.xml: <job-queue db="no good">: db è il nome di una base di --db, non «no good»',
+    ContextProblem('<job-queue db="no good"/>'));
+  AssertEquals('sito.xml: <job id="a" class="TJobProbe" every="1h" queue="true">: ci vuole every (ogni quanto: 10m), at (a che ora: 03:30) oppure queue="true" (quando qualcuno lo chiede), uno dei tre',
+    ContextProblem('<job id="a" class="TJobProbe" every="1h" queue="true"/>'));
+end;
+
+function TControllerTests.QueueCount(const Base: string; State: Int): Int;
+var
+  Session: TPspDbSession;
+begin
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Result := PspJobCount(Session, Base, State);
+  Session.Finish();
+end;
+
+function TControllerTests.EnqueueProblem(Registry: TPspBeanRegistry; const Base, Job, Payload: string; Delay: Int): string;
+var
+  Session: TPspDbSession;
+begin
+  Result := '';
+  Session := TPspDbSession.Create(FEngine.Databases);
+  try
+    PspEnqueueFor(Registry, Session, Job, Payload, Delay, 1767225600);
+  except
+    on E: Exception do
+      Result := E.Message;
+  end;
+  Session.Finish();
+end;
+
+{ La coda nella base Base (il lavoro di prova scrive le sue righe sempre nella base «prova»). L'ora la dà il test. }
+procedure TControllerTests.QueueOnOneBase(const Base: string);
+const
+  { 2026-01-01 00:00:00 UTC, in secondi e in millisecondi }
+  Zero = 1767225600;
+  ZeroMs = 1767225600000;
+var
+  Registry: TPspBeanRegistry;
+  Runner: TPspJobRunner;
+  Session: TPspDbSession;
+  Id, Job, Payload, TooLong: string;
+  Attempt, Rows: Int;
+begin
+  TooLong := 'aaaaaaaaaaaaaaaa';
+  while Length(TooLong) <= PspJobMaxPayload do
+    TooLong := TooLong + TooLong;
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.Prepare(Base, 'drop table if exists psp_jobs');
+  Session.Execute();
+  Session.Prepare(Base, PspJobTableSql);
+  Session.Execute();
+  Session.Prepare(Base, PspJobIndexSql);
+  Session.Execute();
+  Session.Finish();
+  Registry := TPspBeanRegistry.Create();
+  Registry.ProvideWiring(PspBeans().FindWiring('TJobProbe'));
+  Registry.ProvideWiring(PspBeans().FindWiring('TDaoProva'));
+  PspLoadContextText(Registry, '<beans><job-queue db="' + Base + '"/><bean id="dao" class="TDaoProva"/>'
+    + '<job id="mailer" class="TJobProbe" queue="true" attempts="3" autowire="byType"/>'
+    + '<job id="tick" class="TJobProbe" every="10s" autowire="byType"/></beans>', 'sito.xml');
+  Registry.ResolveBeans();
+  Runner := TPspJobRunner.Create(FEngine, Registry);
+  AssertFalse(Runner.RunQueued(ZeroMs));
+  { un lavoro chiesto, fatto, e la riga sparisce }
+  AssertEquals('', EnqueueProblem(Registry, Base, 'mailer', 'ciao', 0));
+  AssertEquals(1, QueueCount(Base, PspJobReady));
+  AssertTrue(Runner.RunQueued(ZeroMs + 10));
+  Rows := JobRows();
+  AssertEquals(0, QueueCount(Base, PspJobReady));
+  AssertEquals('1', IntToStr(Runner.Runs('mailer')));
+  AssertFalse(Runner.RunQueued(ZeroMs + 20));
+  { uno che la prima volta fallisce: torna in coda, non prima di trenta secondi, e la seconda riesce }
+  AssertEquals('', EnqueueProblem(Registry, Base, 'mailer', 'flaky', 0));
+  AssertTrue(Runner.RunQueued(ZeroMs + 2000));
+  AssertEquals('la prima volta non va', Runner.LastProblem('mailer'));
+  AssertEquals(1, QueueCount(Base, PspJobReady));
+  AssertEquals(Rows, JobRows());
+  AssertFalse(Runner.RunQueued(ZeroMs + 4000));
+  AssertFalse(Runner.RunQueued(ZeroMs + 29000));
+  AssertTrue(Runner.RunQueued(ZeroMs + 33000));
+  AssertEquals(Rows + 1, JobRows());
+  AssertEquals(0, QueueCount(Base, PspJobReady));
+  AssertEquals('1', IntToStr(Runner.Failures('mailer')));
+  AssertEquals('', Runner.LastProblem('mailer'));
+  { uno che fallisce sempre: tre tentativi (attempts), poi resta fra i falliti col motivo }
+  AssertEquals('', EnqueueProblem(Registry, Base, 'mailer', 'broken', 0));
+  AssertTrue(Runner.RunQueued(ZeroMs + 41000));
+  AssertTrue(Runner.RunQueued(ZeroMs + 72000));
+  AssertFalse(Runner.RunQueued(ZeroMs + 100000));
+  AssertTrue(Runner.RunQueued(ZeroMs + 133000));
+  AssertEquals(0, QueueCount(Base, PspJobReady));
+  AssertEquals(1, QueueCount(Base, PspJobFailed));
+  AssertFalse(Runner.RunQueued(ZeroMs + 200000));
+  AssertEquals(Rows + 1, JobRows());
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.Prepare(Base, 'select job, payload, attempts, last_error from psp_jobs where state = :failed');
+  Session.ParamInteger('failed', PspJobFailed);
+  AssertEquals('mailer broken 3 giro rotto', Session.Field('job') + ' ' + Session.Field('payload') + ' '
+    + IntToStr(Session.FieldInt('attempts')) + ' ' + Session.Field('last_error'));
+  Session.Finish();
+  { uno chiesto per dopo }
+  AssertEquals('', EnqueueProblem(Registry, Base, 'mailer', 'ciao', 600));
+  AssertFalse(Runner.RunQueued(ZeroMs + 599000));
+  AssertTrue(Runner.RunQueued(ZeroMs + 601000));
+  AssertEquals(Rows + 2, JobRows());
+  { una riga presa da un programma che poi muore: nessun altro la prende, finché non è passato il
+    tempo dopo il quale si considera abbandonata; allora gira (per la seconda volta) }
+  AssertEquals('', EnqueueProblem(Registry, Base, 'mailer', 'ciao', 0));
+  Session := TPspDbSession.Create(FEngine.Databases);
+  AssertTrue(PspJobClaim(Session, Base, Zero + 900, Id, Job, Payload, Attempt));
+  AssertEquals('mailer ciao 1', Job + ' ' + Payload + ' ' + IntToStr(Attempt));
+  AssertFalse(PspJobClaim(Session, Base, Zero + 900, Id, Job, Payload, Attempt));
+  Session.Finish();
+  AssertFalse(Runner.RunQueued(ZeroMs + 1199000));
+  AssertTrue(Runner.RunQueued(ZeroMs + 1300000));
+  AssertEquals(Rows + 3, JobRows());
+  AssertEquals(0, QueueCount(Base, PspJobRunning));
+  { una riga di un lavoro che il file non dichiara: fallita subito, senza riprovare }
+  Session := TPspDbSession.Create(FEngine.Databases);
+  PspJobEnqueue(Session, Base, 'ghost', '', Zero + 1400, Zero + 1400);
+  Session.Finish();
+  AssertTrue(Runner.RunQueued(ZeroMs + 1401000));
+  AssertEquals(2, QueueCount(Base, PspJobFailed));
+  AssertEquals(0, QueueCount(Base, PspJobReady));
+  { un lavoro ne chiede un altro }
+  AssertEquals('', EnqueueProblem(Registry, Base, 'mailer', 'again', 0));
+  AssertTrue(Runner.RunQueued(ZeroMs + 1500000));
+  AssertEquals(1, QueueCount(Base, PspJobReady));
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.Prepare(Base, 'select payload from psp_jobs where state = :ready');
+  Session.ParamInteger('ready', PspJobReady);
+  AssertEquals('chiesto da un lavoro', Session.Field('payload'));
+  Session.Finish();
+  { chiesto dentro una transazione poi annullata: il lavoro non c'è }
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.BeginTransaction(Base);
+  PspEnqueueFor(Registry, Session, 'mailer', 'mai', 0, Zero + 1600);
+  Session.Rollback(Base);
+  Session.Finish();
+  AssertEquals(1, QueueCount(Base, PspJobReady));
+  { ciò che Enqueue rifiuta }
+  AssertEquals('Enqueue: «tick» non è un lavoro in coda dichiarato nel file del sito (<job id="tick" class="…" queue="true"/>)',
+    EnqueueProblem(Registry, Base, 'tick', '', 0));
+  AssertEquals('Enqueue: «nessuno» non è un lavoro in coda dichiarato nel file del sito (<job id="nessuno" class="…" queue="true"/>)',
+    EnqueueProblem(Registry, Base, 'nessuno', '', 0));
+  AssertEquals('Enqueue: l''attesa va da 0 a 2592000 secondi', EnqueueProblem(Registry, Base, 'mailer', '', -1));
+  AssertEquals('Enqueue: a un lavoro si danno al più 32 KB (un identificativo, non i dati interi)',
+    EnqueueProblem(Registry, Base, 'mailer', TooLong, 0));
+  { quelli a orario girano accanto a quelli in coda }
+  Runner.Start(ZeroMs, 0);
+  AssertTrue(Runner.RunDue(ZeroMs + 10000, 0));
+  AssertEquals('1', IntToStr(Runner.Runs('tick')));
+  AssertEquals(0, Runner.Busy());
+  Session := TPspDbSession.Create(FEngine.Databases);
+  Session.Prepare(Base, 'drop table psp_jobs');
+  Session.Execute();
+  Session.Finish();
 end;
 
 { Le righe scritte dal lavoro di prova. }
@@ -1942,7 +2147,7 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, controller, action, interceptor, error-handler, cors, security, protect, migrations, formats, message, rules)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, error-handler, cors, security, protect, migrations, formats, message, rules)',
     ContextProblem('<fagiolo/>'));
   AssertEquals('sito.xml: <controller path="/x" class="TGuardiaIniettata">: la classe TGuardiaIniettata non è un controller (non deriva da TPspController)',
     ContextProblem('<controller path="/x" class="TGuardiaIniettata"/>'));

@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Lavori in sottofondo, tappa L2: la coda
+
+- **Lavori in coda**: `<job id class queue="true" [attempts]>` e `<job-queue db>` nel file del sito;
+  `Enqueue` e `EnqueueLater` negli oggetti del sito (`TPspBean`) e nei lavori stessi. La coda è la tabella
+  `psp_jobs` (`pspjobqueue.pas`, unità nuova; passo compilato `TPspJobTableStep`).
+- **Scelte fatte scrivendo**: l'identificativo della riga è un testo casuale e i momenti sono secondi
+  dal 1970, così tabella e istruzioni sono le stesse sulle quattro basi; la riga riuscita si cancella
+  (restano solo le fallite: la tabella non cresce); il fallimento aspetta 30 secondi e poi raddoppia,
+  fino a un'ora; `attempts` 5 se non si scrive.
+- **`Enqueue` scrive con la sessione di chi chiama**: dentro una transazione il lavoro nasce con lei.
+  È ciò che serve alla conferma dell'ordine (l'ordine e la sua lettera insieme).
+- **Una riga la prende uno solo** (l'aggiornamento che la segna «in corso» vale solo se è ancora
+  pronta): è già la metà di L3 (più programmi sulla stessa coda). Una riga abbandonata torna pronta dopo
+  5 minuti: perciò un lavoro in coda deve durare meno, e può girare due volte.
+- **Provato**: un test nuovo nel motore (283), su SQLite e, con le variabili, su PostgreSQL, MariaDB e
+  MySQL 8 (controllato che li tocchi davvero: con un indirizzo sbagliato fallisce); passa al primo giro
+  su tutte e quattro.
+- Non provato dal vivo: le fibre del server sulla coda (due righe in `pspdmain`); arriva con la posta
+  in coda della bottega (L3).
+
 ## 2026-12-25 — Lavori in sottofondo, tappa L1: i lavori a orario
 
 Piano approvato dall'utente il 2026-12-25 (L1 lavori a orario, L2 coda nella base, L3 posta in coda e più

@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (282 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (283 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (260): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
@@ -164,6 +164,7 @@ All in `motore/src/main/pascal`.
 | `psphttp.pas` | the HTTP layer on top of `Net.Tcp`: requests with a body, responses, connections, shutdown |
 | `pspstatus.pas` | health and metrics on the port of `--status-port`: `/live`, `/ready` with its checks, `/metrics` ("Health") |
 | `pspjobs.pas` | the site's background and scheduled jobs (`<job>`, `TPspJob`): when each one is due, a run, what a job sees ("Background jobs") |
+| `pspjobqueue.pas` | the queue of jobs in the database (table `psp_jobs`): enqueue, take a row, retry, fail ("The queue") |
 | `pspmetrics.pas` | the program's counts (requests, durations, mail, rate-limit refusals) and their text in the Prometheus format; no dependencies on the engine |
 | `pspserver.pas` | the request handler: static files, pages, controllers, the site's `404.psp` and `500.psp`, error detail with `--dev`, log |
 | `pspconfig.pas` | command-line options and configuration file |
@@ -611,8 +612,8 @@ A compiled site can declare jobs that run by themselves, outside the requests: c
   one minute after startup (if it counted a whole interval, an "every day" job in a program restarted every
   day would never run): a program restarted often therefore runs it more often than its interval. For what
   must be done once a day: `at`.
-- **With several programs on the same database each one makes its own runs**: keep the jobs on in one only
-  (`--job-workers=0` in the others).
+- **With several programs on the same database each one makes its own runs** (the scheduled ones; not the
+  queue below): keep the jobs on in one only (`--job-workers=0` in the others).
 - The time of `at` is computed when the previous run starts: on the day the clocks change the run falls an
   hour early or late.
 - At shutdown no new job starts (from the signal, also during `--stop-delay`); the one running is awaited
@@ -624,6 +625,52 @@ A compiled site can declare jobs that run by themselves, outside the requests: c
 
 Tried in the engine tests (the schedule with the time given by the test, a run with its DAO, a failing
 run, what the file refuses) and live in the bottega (its job made to run every second; `--job-workers=0`).
+
+### The queue (`pspjobqueue.pas`)
+
+A job may have no schedule and run when an object of the site asks for it: `queue="true"`.
+
+    <job-queue db="bottega"/>
+    <job id="orderMail" class="TOrderMailJob" queue="true" attempts="5"/>
+
+    Enqueue('orderMail', Code);                   // from a controller, a service, another job
+    EnqueueLater('orderMail', Code, 600);         // not before ten minutes
+
+- The queue is the table `psp_jobs` in the database named by `<job-queue>` (one per site). It is created
+  by the compiled step `TPspJobTableStep`, to be registered in the site's program with its number
+  (`PspAddMigrationStep('bottega', 15, '015 lavori', TPspJobTableStep.Create())`), like the tokens table.
+  The statements are the same on SQLite, PostgreSQL, MariaDB and MySQL (tried in the tests on all of them).
+- `Enqueue` writes the row with the caller's data session (`Db()`): inside a transaction open on that
+  database the job exists only if the transaction is committed (the order and its letter are born
+  together, or not at all). The text given to the job (at most 32 KB) is an identifier, not the whole
+  data: the job reads them again.
+- Whoever runs the jobs looks at the queue once a second (at once, if the job was asked for in the same
+  program), takes the ready row that has waited longest and creates the job like the scheduled ones, with
+  `Payload` (the text) and `Attempt` (which attempt it is, from 1). Succeeded: the row goes away. Failed:
+  it goes back to the queue after 30 seconds, then twice as long each time (at most an hour), as long as
+  it has attempts (`attempts`: 5 when not written, at most 20); then it stays in the table as failed
+  (`state` 2: 0 is ready, 1 running) with the reason in `last_error`, until somebody removes it.
+- **"At least once" delivery.** A row taken by a program that dies halfway becomes ready again after 5
+  minutes (`PspJobLockSeconds`) and the job runs again; the same if the job succeeded but the row could
+  not be removed. A queued job must stand running twice (a letter may leave twice), and last less than 5
+  minutes: beyond that, another fiber takes it again while it is still running.
+- A row is taken by one only: the statement that marks it "running" touches it only if it is still ready.
+  Several programs on the same database can therefore empty the same queue (scheduled jobs instead
+  still run in each of them).
+- With `--job-workers=0` the program enqueues and does not run: the rows wait for a program that runs
+  the jobs.
+- A trouble with the queue (the database does not answer, the table is missing) is an `error` line of
+  `psp.jobs`, written once until it changes. A row of a job the site file no longer declares fails at
+  once.
+- `Enqueue` and `EnqueueLater` are names taken in the site's objects (`TPspBean`): a class that had a
+  method of its own with that name hides it.
+- There is no: priority among jobs, a job asked only once per key, a page that shows the queue (for now
+  one reads the table).
+
+Tried in the engine tests, with the time given by the test: asked and done, a failure and then success,
+three failures and the row among the failed, a job asked for later, an abandoned row that becomes ready
+again, a job that asks for another, a rolled back transaction, `Enqueue` from a controller. Not tried
+live: the server's fibers on the queue; two programs together on the same queue (tried: two claims in a row).
 
 ## Checks on values (the `validator` library)
 

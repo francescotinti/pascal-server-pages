@@ -66,6 +66,8 @@ type
     function RequestId: string; virtual;
     { Vero se il programma si sta fermando; lo sa dire solo chi fa girare i lavori (pspjobs). }
     function Stopping: Boolean; virtual;
+    { Mette in coda un lavoro del sito (pspjobqueue); lo sanno fare la richiesta e il lavoro. }
+    procedure Enqueue(const Job, Payload: string; DelaySeconds: Int); virtual;
     function FileCount: Int; virtual; abstract;
     function FileField(Index: Int): string; virtual; abstract;
     function FileName(Index: Int): string; virtual; abstract;
@@ -140,6 +142,13 @@ type
     function Cookie(const Name: string): string;
     function ServerVariable(const Name: string): string;
     function Db: TPspDbSession;
+    { Chiede un lavoro in sottofondo dichiarato in coda nel file del sito (<job id="…" class="…"
+      queue="true"/>): gira dopo, fuori da questa richiesta, col testo Payload (un identificativo,
+      non i dati interi). La riga va nella base con la sessione di Db(): dentro una transazione
+      aperta su quella base il lavoro esiste solo se la transazione è confermata. EnqueueLater: non
+      prima di DelaySeconds secondi. }
+    procedure Enqueue(const Job, Payload: string);
+    procedure EnqueueLater(const Job, Payload: string; DelaySeconds: Int);
   public
     constructor Create; virtual;
     { Per il motore e per il codice generato: la pagina di chi chiama; nil fuori da una pagina. }
@@ -400,6 +409,11 @@ type
     (DAO, servizi) ci sono, nuovi a ogni giro. Un'eccezione che esce da Run è un giro fallito: va
     nei registri, e il lavoro riparte al giro dopo. È lo @Scheduled di Spring. }
   TPspJob = class(TPspService)
+  public
+    { Per un lavoro in coda: il testo dato a Enqueue, e che tentativo è (da 1). Per uno a orario:
+      '' e 1. }
+    Payload: string;
+    Attempt: Int;
   protected
     { Vero se il programma si sta fermando: un lavoro lungo lo guarda fra un passo e l'altro e
       smette (all'arresto ha pochi secondi per finire). }
@@ -471,6 +485,10 @@ type
     Id: string;
     Definition: TPspBeanDefinition;
     EverySeconds, AtMinute: Int;
+    { Un lavoro in coda (queue="true"): non ha orario, gira quando qualcuno lo chiede (Enqueue), e
+      se fallisce si riprova fino a MaxAttempts volte in tutto. }
+    Queued: Boolean;
+    MaxAttempts: Int;
   end;
 
   TPspControllerEntry = class
@@ -622,6 +640,8 @@ type
     { i controlli dello stato di salute dichiarati (classi che derivano da TPspHealthCheck) }
     FHealthChecks: TList<TPspBeanDefinition>;
     FJobs: TList<TPspJobEntry>;
+    { la base della coda dei lavori (<job-queue db="…"/>); '' se il sito non ne ha una }
+    FJobQueueDb: string;
     { vero mentre AddJob dichiara il suo oggetto: altrove una classe di lavoro è rifiutata }
     FDefiningJob: Boolean;
     function FindDefinition(const Id: string): TPspBeanDefinition;
@@ -756,6 +776,14 @@ type
       EverySeconds secondi, oppure (EverySeconds 0) ogni giorno al minuto AtMinute. Dà l'oggetto
       dichiarato, a cui si aggiungono le proprietà come a un <bean>. }
     function AddJob(const Id, TypeName: string; EverySeconds, AtMinute: Int; Autowire: Boolean): TPspBeanDefinition;
+    { Un lavoro in coda (<job … queue="true"/>): gira quando un oggetto del sito lo chiede con
+      Enqueue, e se fallisce si riprova, in tutto MaxAttempts volte. }
+    function AddQueuedJob(const Id, TypeName: string; MaxAttempts: Int; Autowire: Boolean): TPspBeanDefinition;
+    { La base di dati della coda (<job-queue db="…"/>), con la tabella psp_jobs. Una per sito. }
+    procedure SetJobQueue(const Db: string);
+    function JobQueueDb: string;
+    { Il posto del lavoro con quell'id fra JobAt; -1 se non c'è. }
+    function FindJob(const Id: string): Int;
     function JobCount: Int;
     function JobAt(Index: Int): TPspJobEntry;
     { Un oggetto nuovo per un giro del lavoro, con le sue proprietà riempite per Context. }
@@ -873,6 +901,21 @@ end;
 function TPspBeanContext.Stopping: Boolean;
 begin
   Result := False;
+end;
+
+procedure TPspBeanContext.Enqueue(const Job, Payload: string; DelaySeconds: Int);
+begin
+  raise Exception.Create('Enqueue: qui non c''è una coda dei lavori');
+end;
+
+procedure TPspBean.Enqueue(const Job, Payload: string);
+begin
+  NeedContext().Enqueue(Job, Payload, 0);
+end;
+
+procedure TPspBean.EnqueueLater(const Job, Payload: string; DelaySeconds: Int);
+begin
+  NeedContext().Enqueue(Job, Payload, DelaySeconds);
 end;
 
 procedure TPspBean.LogAt(Level: TLogLevel; const Text: string);
@@ -1718,6 +1761,7 @@ begin
   FHealthChecks := TList<TPspBeanDefinition>.Create();
   FJobs := TList<TPspJobEntry>.Create();
   FDefiningJob := False;
+  FJobQueueDb := '';
   FHasPlans := False;
   FDefaultAutowire := False;
   FResolved := False;
@@ -2821,6 +2865,11 @@ begin
   { gli singleton, e i giri }
   for Index := 0 to FDefinitions.Count - 1 do
     VisitDefinition(FDefinitions[Index], '');
+  { un lavoro in coda vuole la sua coda }
+  for Index := 0 to FJobs.Count - 1 do
+    if FJobs[Index].Queued and (FJobQueueDb = '') then
+      raise Exception.Create('il lavoro «' + FJobs[Index].Id + '» è in coda (queue="true"): serve <job-queue db="…"/>, '
+        + 'la base di dati con la tabella psp_jobs');
   { i controlli dello stato di salute, nell'ordine in cui sono dichiarati }
   FHealthChecks.Clear();
   for Index := 0 to FDefinitions.Count - 1 do
@@ -2866,7 +2915,8 @@ begin
     raise Exception.Create('la classe ' + TypeName + WiringHint);
   if Pos(' tpspjob ', Wiring.Lineage()) < 0 then
     raise Exception.Create(Wiring.TypeName() + ' non è un lavoro in sottofondo: la classe deve derivare da TPspJob');
-  if (EverySeconds > 0) = (AtMinute >= 0) then
+  { EverySeconds a zero e AtMinute sotto zero: un lavoro in coda (AddQueuedJob) }
+  if (EverySeconds > 0) and (AtMinute >= 0) then
     raise Exception.Create('un lavoro gira a intervalli (every) oppure a un''ora del giorno (at): uno dei due');
   if (EverySeconds < 0) or (AtMinute > 1439) then
     raise Exception.Create('un lavoro gira ogni tanti secondi, o a un minuto del giorno fra 0 e 1439');
@@ -2881,7 +2931,42 @@ begin
   Entry.Definition := Result;
   Entry.EverySeconds := EverySeconds;
   Entry.AtMinute := AtMinute;
+  Entry.Queued := (EverySeconds = 0) and (AtMinute < 0);
+  Entry.MaxAttempts := 1;
   FJobs.Add(Entry);
+end;
+
+function TPspBeanRegistry.AddQueuedJob(const Id, TypeName: string; MaxAttempts: Int; Autowire: Boolean): TPspBeanDefinition;
+begin
+  if (MaxAttempts < 1) or (MaxAttempts > 20) then
+    raise Exception.Create('i tentativi di un lavoro in coda vanno da 1 a 20');
+  Result := AddJob(Id, TypeName, 0, -1, Autowire);
+  FJobs[FJobs.Count - 1].MaxAttempts := MaxAttempts;
+end;
+
+procedure TPspBeanRegistry.SetJobQueue(const Db: string);
+begin
+  CheckOpen('PspBeans.SetJobQueue');
+  if FJobQueueDb <> '' then
+    raise Exception.Create('la coda dei lavori è una sola: c''è già quella nella base «' + FJobQueueDb + '»');
+  if not PspValidDbName(Db) then
+    raise Exception.Create('db è il nome di una base di --db, non «' + Db + '»');
+  FJobQueueDb := Db;
+end;
+
+function TPspBeanRegistry.JobQueueDb: string;
+begin
+  Result := FJobQueueDb;
+end;
+
+function TPspBeanRegistry.FindJob(const Id: string): Int;
+var
+  Index: Int;
+begin
+  Result := -1;
+  for Index := 0 to FJobs.Count - 1 do
+    if FJobs[Index].Id = Id then
+      Exit(Index);
 end;
 
 function TPspBeanRegistry.JobCount: Int;

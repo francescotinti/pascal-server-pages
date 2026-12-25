@@ -140,7 +140,8 @@ procedure JobFiber(Arg: Pointer);
 begin
   while not PspStopRequested() do
     if not GJobs.RunDue(PspJobClockMs(), PspJobOffsetSeconds()) then
-      FiberSleep(250);
+      if not GJobs.RunQueued(PspJobClockMs()) then
+        FiberSleep(250);
 end;
 
 procedure TLastThings.BeforeExit;

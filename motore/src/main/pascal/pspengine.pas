@@ -10,7 +10,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, IO.Files, psplock, psptranslate, psppaths,
-  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspvalid, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspdispatch, pspqr, psplog, logkit.event, logkit.logger, basedb.connection;
+  pspscript, psppassword, pspratelimit, pspformat, pspdate, psphttp, pspsession, pspdb, pspnumber, psputil, pspvalid, pspmail, pspmultipart, pspupload, pspimageinfo, pspimage, pspbean, pspjobqueue, pspdispatch, pspqr, psplog, logkit.event, logkit.logger, basedb.connection;
 
 const
   PspMaxIncludeBytes = 1048576;
@@ -1567,6 +1567,7 @@ type
     procedure FlashSet(const Name, Value: string); override;
     function HasView: Boolean; override;
     function DevMode: Boolean; override;
+    procedure Enqueue(const Job, Payload: string; DelaySeconds: Int); override;
     function IsEnded: Boolean; override;
     procedure EndNow; override;
     procedure PassGate; override;
@@ -1780,6 +1781,14 @@ end;
 function TEngineBeanContext.DevMode: Boolean;
 begin
   Result := NeedRun().Engine.DevMode;
+end;
+
+{ Sulla sessione dei dati degli oggetti di questa richiesta: dentro una loro transazione aperta
+  sulla base della coda, il lavoro esiste solo se la transazione è confermata. }
+procedure TEngineBeanContext.Enqueue(const Job, Payload: string; DelaySeconds: Int);
+begin
+  NeedRun();
+  PspEnqueueFor(PspBeans(), Db(), Job, Payload, DelaySeconds, PspJobNowSeconds());
 end;
 
 { Il primo valore il cui nome è Name, senza distinguere maiuscole e minuscole; '' se non c'è. }

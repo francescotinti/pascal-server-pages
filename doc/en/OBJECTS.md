@@ -929,6 +929,16 @@ and the job starts again at the next run. A long job looks at `Stopping()` betwe
 at shutdown it has a few seconds. The schedule lives in memory (a run that falls while the program is down
 is lost) and with several programs each one makes its own runs: the limits are in `TECHNICAL.md`.
 
+**A queued job** is the same `TPspJob`, without a schedule: `<job id="orderMail" class="TOrderMailJob"
+queue="true" attempts="5"/>`, with `<job-queue db="bottega"/>` saying which database holds the queue (table
+`psp_jobs`, from the compiled step `TPspJobTableStep`). A controller, a service or another job asks for it
+with `Enqueue('orderMail', Code)` (or `EnqueueLater(…, seconds)`) and the request does not wait for it: it
+runs later, with `Payload` (the text given: an identifier, from which to read the data again) and
+`Attempt` (which attempt it is). If it fails it is tried again later, up to `attempts` times, then it
+stays in the table with the reason. Asked inside a transaction, it exists only if the transaction is
+committed. It may run twice ("at least once" delivery): write it so that it does no harm. It is Spring's
+`@Async`, with a queue that survives a restart (`TECHNICAL.md`, "The queue").
+
 **The status in a page of the reserved area.** `PspStatus()` (unit `pspstatus`) gives a controller what the
 port of `--status-port` gives to whoever watches, even when that port is off: `PspStatus().Results()` are
 the outcomes of the checks (`Name`, `Problem` empty when it passes; kept for 5 seconds), and the numbers are

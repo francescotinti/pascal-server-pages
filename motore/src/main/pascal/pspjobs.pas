@@ -13,7 +13,7 @@ interface
 
 uses
   SysUtils, Generics.Collections, DateUtils, logkit.logger, psphttp, psplock, psplog, pspscript, pspdb, pspsession,
-  pspmail, pspbean, pspengine;
+  pspmail, pspbean, pspjobqueue, pspengine;
 
 const
   PspLogJobs = 'psp.jobs';
@@ -21,6 +21,10 @@ const
   { Un lavoro a intervalli fa il primo giro al più tardi tanto dopo l'avvio: se contasse un
     intervallo intero, uno da «ogni giorno» in un programma che riparte ogni giorno non girerebbe mai. }
   PspJobFirstDelayMs = 60000;
+  { Ogni quanto si guarda la coda quando è vuota (chi accoda in questo programma la fa guardare
+    subito), e ogni quanto si rimettono in coda le righe abbandonate da un programma morto. }
+  PspJobPollMs = 1000;
+  PspJobReleaseEveryMs = 60000;
 
 type
   { Ciò che un lavoro vede al posto della pagina: la base di dati, i valori di Application, la
@@ -28,10 +32,13 @@ type
   TPspJobContext = class(TPspBeanContext)
   private
     FEngine: TPspEngine;
+    FRegistry: TPspBeanRegistry;
     FDb: TPspDbSession;
     FMailsSent: Int;
   public
-    constructor Create(Engine: TPspEngine);
+    constructor Create(Engine: TPspEngine; Registry: TPspBeanRegistry);
+    { Un lavoro può chiederne un altro. }
+    procedure Enqueue(const Job, Payload: string; DelaySeconds: Int); override;
     { A fine giro: chiude la sessione dei dati (una transazione rimasta aperta è annullata). }
     procedure Finish;
     function Stopping: Boolean; override;
@@ -114,8 +121,11 @@ type
     FLock: TPspLock;
     FStates: TList<TPspJobState>;
     FBusy: Int;
+    FNextQueuePollMs, FNextReleaseMs: Int64;
+    FQueueProblem: string;
     function Find(const Id: string): TPspJobState;
-    procedure RunState(State: TPspJobState);
+    function RunState(State: TPspJobState; const Payload: string; Attempt: Int): string;
+    procedure QueueTrouble(const Problem: string);
   public
     { Registry: il registro del sito, dopo ResolveBeans. }
     constructor Create(Engine: TPspEngine; Registry: TPspBeanRegistry);
@@ -125,6 +135,11 @@ type
     { Fa girare, in questa fibra, un lavoro a cui tocca e che non sta già girando; falso se non ce
       n'è nessuno. NowMs e OffsetSeconds: l'ora, e i secondi fra l'ora della macchina e UTC. }
     function RunDue(NowMs: Int64; OffsetSeconds: Int): Boolean;
+    { Prende dalla coda (psp_jobs, nella base di <job-queue>) un lavoro pronto e lo fa girare, in
+      questa fibra; falso se non c'è nulla da fare o se la coda è stata guardata da poco. Finito:
+      riuscito, la riga sparisce; fallito, torna in coda più tardi (PspJobBackoffSeconds) finché
+      ha tentativi, poi resta come fallito. }
+    function RunQueued(NowMs: Int64): Boolean;
     { Quanti lavori stanno girando adesso. }
     function Busy: Int;
     { Di un lavoro, per id: i giri finiti, quelli falliti, il motivo dell'ultimo fallito ('' se
@@ -189,10 +204,11 @@ begin
   Result := Exception.Create(What + ': un lavoro in sottofondo gira fuori dalle richieste, non ha sessione, modulo né risposta');
 end;
 
-constructor TPspJobContext.Create(Engine: TPspEngine);
+constructor TPspJobContext.Create(Engine: TPspEngine; Registry: TPspBeanRegistry);
 begin
   inherited Create();
   FEngine := Engine;
+  FRegistry := Registry;
   FDb := nil;
   FMailsSent := 0;
 end;
@@ -204,6 +220,11 @@ begin
     FDb.Finish();
     FDb := nil;
   end;
+end;
+
+procedure TPspJobContext.Enqueue(const Job, Payload: string; DelaySeconds: Int);
+begin
+  PspEnqueueFor(FRegistry, Db(), Job, Payload, DelaySeconds, PspJobNowSeconds());
 end;
 
 function TPspJobContext.Stopping: Boolean;
@@ -524,6 +545,9 @@ begin
   FLock := TPspLock.Create();
   FStates := TList<TPspJobState>.Create();
   FBusy := 0;
+  FNextQueuePollMs := 0;
+  FNextReleaseMs := 0;
+  FQueueProblem := '';
   for Index := 0 to Registry.JobCount() - 1 do
   begin
     State := TPspJobState.Create();
@@ -547,7 +571,11 @@ begin
   FLock.Lock();
   try
     for Index := 0 to FStates.Count - 1 do
-      FStates[Index].NextDueMs := PspJobFirstDue(FStates[Index].Entry, NowMs, OffsetSeconds);
+      if FStates[Index].Entry.Queued then
+        { un lavoro in coda non ha orario }
+        FStates[Index].NextDueMs := 0
+      else
+        FStates[Index].NextDueMs := PspJobFirstDue(FStates[Index].Entry, NowMs, OffsetSeconds);
   finally
     FLock.Unlock();
   end;
@@ -588,30 +616,160 @@ begin
       { il prossimo giro si conta dall'inizio di questo: se dura più del suo intervallo, riparte
         appena finito, una volta sola }
       Chosen.NextDueMs := PspJobNextDue(Chosen.Entry, NowMs, OffsetSeconds);
-      FBusy := FBusy + 1;
     end;
   finally
     FLock.Unlock();
   end;
   Result := Chosen <> nil;
   if Result then
-    RunState(Chosen);
+    RunState(Chosen, '', 1);
 end;
 
-{ Un giro: fuori dal blocco, perché un lavoro può sospendere la fibra (rete, posta). }
-procedure TPspJobRunner.RunState(State: TPspJobState);
+{ Un guaio della coda (la base non risponde, la tabella manca) si scrive una volta, non a ogni
+  sguardo: di nuovo solo quando cambia. }
+procedure TPspJobRunner.QueueTrouble(const Problem: string);
+var
+  Tell: Boolean;
+begin
+  FLock.Lock();
+  try
+    Tell := (Problem <> '') and (Problem <> FQueueProblem);
+    FQueueProblem := Problem;
+  finally
+    FLock.Unlock();
+  end;
+  if Tell then
+    GetLogger(PspLogJobs).Error('coda dei lavori (psp_jobs nella base ' + FRegistry.JobQueueDb() + '): ' + Problem);
+end;
+
+function TPspJobRunner.RunQueued(NowMs: Int64): Boolean;
+var
+  Session: TPspDbSession;
+  Base, Id, Job, Payload, Problem, Trouble: string;
+  Attempt, Index: Int;
+  Look, Release, Claimed: Boolean;
+  NowSeconds: Int64;
+  Log: TLogger;
+begin
+  Result := False;
+  Base := FRegistry.JobQueueDb();
+  if Base = '' then
+    Exit;
+  FLock.Lock();
+  try
+    Look := PspJobQueueHint or (NowMs >= FNextQueuePollMs);
+    Release := False;
+    if Look then
+    begin
+      PspJobQueueHint := False;
+      FNextQueuePollMs := NowMs + PspJobPollMs;
+      Release := NowMs >= FNextReleaseMs;
+      if Release then
+        FNextReleaseMs := NowMs + PspJobReleaseEveryMs;
+    end;
+  finally
+    FLock.Unlock();
+  end;
+  if not Look then
+    Exit;
+  NowSeconds := NowMs div 1000;
+  Claimed := False;
+  Trouble := '';
+  Session := TPspDbSession.Create(FEngine.Databases);
+  try
+    if Release then
+      PspJobRelease(Session, Base, NowSeconds - PspJobLockSeconds);
+    Claimed := PspJobClaim(Session, Base, NowSeconds, Id, Job, Payload, Attempt);
+  except
+    on E: Exception do
+      Trouble := PspDbText(E.Message);
+  end;
+  try
+    Session.Finish();
+  except
+    on E: Exception do
+      if Trouble = '' then
+        Trouble := PspDbText(E.Message);
+  end;
+  QueueTrouble(Trouble);
+  if not Claimed then
+    Exit;
+  Result := True;
+  { ce ne possono essere altri: la coda si riguarda subito }
+  FLock.Lock();
+  try
+    FNextQueuePollMs := 0;
+  finally
+    FLock.Unlock();
+  end;
+  Log := GetLogger(PspLogJobs);
+  Index := FRegistry.FindJob(Job);
+  if (Index < 0) or not FRegistry.JobAt(Index).Queued then
+  begin
+    { una riga di un lavoro che il file del sito non dichiara più: riprovare non serve }
+    Problem := 'nel file del sito non c''è un lavoro in coda con questo nome';
+    Attempt := PspJobMaxAttempts;
+    Log.Error('lavoro ' + Job + ': ' + Problem);
+  end
+  else
+    Problem := RunState(FStates[Index], Payload, Attempt);
+  Trouble := '';
+  Session := TPspDbSession.Create(FEngine.Databases);
+  try
+    if Problem = '' then
+      PspJobDone(Session, Base, Id)
+    else if (Index < 0) or (Attempt >= FRegistry.JobAt(Index).MaxAttempts) then
+    begin
+      PspJobFail(Session, Base, Id, Problem);
+      if Index >= 0 then
+        Log.Error('lavoro ' + Job + ': tentativo ' + IntToStr(Attempt) + ', l''ultimo: resta fra i falliti');
+    end
+    else
+    begin
+      PspJobRetry(Session, Base, Id, Problem, NowSeconds + PspJobBackoffSeconds(Attempt));
+      Log.Warn('lavoro ' + Job + ': tentativo ' + IntToStr(Attempt) + ' di ' + IntToStr(FRegistry.JobAt(Index).MaxAttempts)
+        + ', si riprova fra ' + IntToStr(PspJobBackoffSeconds(Attempt)) + ' secondi');
+    end;
+  except
+    on E: Exception do
+      Trouble := PspDbText(E.Message);
+  end;
+  try
+    Session.Finish();
+  except
+    on E: Exception do
+      if Trouble = '' then
+        Trouble := PspDbText(E.Message);
+  end;
+  { la riga resta «in corso»: tornerà pronta dopo PspJobLockSeconds, e il lavoro girerà di nuovo }
+  QueueTrouble(Trouble);
+end;
+
+{ Un giro: fuori dal blocco, perché un lavoro può sospendere la fibra (rete, posta). Dà il motivo
+  se è fallito, '' se è riuscito. }
+function TPspJobRunner.RunState(State: TPspJobState; const Payload: string; Attempt: Int): string;
 var
   Context: TPspJobContext;
+  Job: TPspJob;
   Problem: string;
   Began, Millis: Int64;
   Log: TLogger;
 begin
   Log := GetLogger(PspLogJobs);
   Problem := '';
-  Began := PspJobClockMs();
-  Context := TPspJobContext.Create(FEngine);
+  FLock.Lock();
   try
-    FRegistry.NewJob(State.Index, Context).Run();
+    FBusy := FBusy + 1;
+  finally
+    FLock.Unlock();
+  end;
+  Began := PspJobClockMs();
+  Context := TPspJobContext.Create(FEngine, FRegistry);
+  try
+    Job := FRegistry.NewJob(State.Index, Context);
+    Job.Payload := Payload;
+    Job.Attempt := Attempt;
+    Job.Run();
   except
     on E: Exception do
     begin
@@ -644,6 +802,7 @@ begin
     Log.Error('lavoro ' + State.Entry.Id + ': fallito dopo ' + IntToStr(Millis) + ' ms: ' + Problem)
   else
     Log.Debug('lavoro ' + State.Entry.Id + ': fatto in ' + IntToStr(Millis) + ' ms');
+  Result := Problem;
 end;
 
 function TPspJobRunner.Find(const Id: string): TPspJobState;

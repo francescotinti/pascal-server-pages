@@ -168,6 +168,23 @@ begin
   Registry.AddCors(Required(Element, 'path'), Required(Element, 'origin'), Methods, Headers, MaxAge);
 end;
 
+function WholeOf(Element: TXMLElement; const Name: string): Int;
+var
+  Text: string;
+  Position: Int;
+begin
+  Text := Element.GetAttribute(Name);
+  if (Text = '') or (Length(Text) > 6) then
+    raise Exception.Create(Name + ' è un numero, non «' + Text + '»');
+  Result := 0;
+  for Position := 0 to Length(Text) - 1 do
+  begin
+    if (Text[Position] < 48) or (Text[Position] > 57) then
+      raise Exception.Create(Name + ' è un numero, non «' + Text + '»');
+    Result := Result * 10 + (Text[Position] - 48);
+  end;
+end;
+
 { Le <property> scritte dentro un <bean> o un <job>. }
 procedure LoadProperties(Definition: TPspBeanDefinition; Element: TXMLElement);
 var
@@ -258,11 +275,27 @@ end;
 { <job id="…" class="…" every="10m"/> oppure at="03:30": un lavoro in sottofondo (pspjobs). }
 procedure LoadJob(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean);
 var
-  EverySeconds, AtMinute: Int;
+  EverySeconds, AtMinute, Ways, Attempts: Int;
 begin
-  CheckAttributes(Element, ' id class every at autowire ');
-  if Element.HasAttribute('every') = Element.HasAttribute('at') then
-    raise Exception.Create('ci vuole every (ogni quanto: 10m) oppure at (a che ora: 03:30), uno dei due');
+  CheckAttributes(Element, ' id class every at queue attempts autowire ');
+  Ways := Ord(Element.HasAttribute('every')) + Ord(Element.HasAttribute('at')) + Ord(Element.HasAttribute('queue'));
+  if Ways <> 1 then
+    raise Exception.Create('ci vuole every (ogni quanto: 10m), at (a che ora: 03:30) oppure queue="true" (quando '
+      + 'qualcuno lo chiede), uno dei tre');
+  if Element.HasAttribute('queue') then
+  begin
+    { un lavoro in coda: gira quando un oggetto del sito lo chiede (Enqueue) }
+    if Element.GetAttribute('queue') <> 'true' then
+      raise Exception.Create('queue è true, oppure non si scrive');
+    Attempts := 5;
+    if Element.HasAttribute('attempts') then
+      Attempts := WholeOf(Element, 'attempts');
+    LoadProperties(Registry.AddQueuedJob(Required(Element, 'id'), Required(Element, 'class'), Attempts,
+      AutowireOf(Element, 'autowire', DefaultAutowire)), Element);
+    Exit;
+  end;
+  if Element.HasAttribute('attempts') then
+    raise Exception.Create('attempts vale per un lavoro in coda (queue="true"): uno a orario riparte al giro dopo');
   EverySeconds := 0;
   AtMinute := -1;
   if Element.HasAttribute('every') then
@@ -271,23 +304,6 @@ begin
     AtMinute := MinuteOfDay(Element.GetAttribute('at'));
   LoadProperties(Registry.AddJob(Required(Element, 'id'), Required(Element, 'class'), EverySeconds, AtMinute,
     AutowireOf(Element, 'autowire', DefaultAutowire)), Element);
-end;
-
-function WholeOf(Element: TXMLElement; const Name: string): Int;
-var
-  Text: string;
-  Position: Int;
-begin
-  Text := Element.GetAttribute(Name);
-  if (Text = '') or (Length(Text) > 6) then
-    raise Exception.Create(Name + ' è un numero, non «' + Text + '»');
-  Result := 0;
-  for Position := 0 to Length(Text) - 1 do
-  begin
-    if (Text[Position] < 48) or (Text[Position] > 57) then
-      raise Exception.Create(Name + ' è un numero, non «' + Text + '»');
-    Result := Result * 10 + (Text[Position] - 48);
-  end;
 end;
 
 function TrueOf(Element: TXMLElement; const Name: string): Boolean;
@@ -452,6 +468,13 @@ begin
       LoadBean(Registry, Element, DefaultAutowire);
     'job':
       LoadJob(Registry, Element, DefaultAutowire);
+    'job-queue':
+      begin
+        { la base di dati con la tabella psp_jobs, la coda dei lavori chiesti con Enqueue }
+        CheckAttributes(Element, ' db ');
+        NoChildren(Element);
+        Registry.SetJobQueue(Required(Element, 'db'));
+      end;
     'controller':
       begin
         CheckAttributes(Element, ' path class api ');
@@ -535,7 +558,7 @@ begin
         Registry.AddMigrations(Required(Element, 'db'), Folder);
       end;
   else
-    raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, job, controller, action, interceptor, '
+    raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, '
       + 'error-handler, cors, security, protect, migrations, formats, message, rules)');
   end;
 end;

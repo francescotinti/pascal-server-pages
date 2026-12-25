@@ -389,6 +389,8 @@ const
     + '  </bean>' + #10
     + '  <bean id="dao" class="TDaoProva"/>' + #10
     + '  <bean id="archivio" class="TArchivioProva" autowire="byType"/>' + #10
+    + '  <job-queue db="prova"/>' + #10
+    + '  <job id="queued" class="TJobProbe" queue="true"><property name="Dao" ref="dao"/></job>' + #10
     + '  <bean class="TCtlIniettato">' + #10
     + '    <property name="Dao" ref="dao"/>' + #10
     + '    <property name="Contatore" ref="contatore"/>' + #10
@@ -1178,11 +1180,21 @@ begin
 end;
 
 procedure TJobProbe.Run;
+var
+  Wanted: string;
 begin
   FDao.Prepara();
-  if FMode = 'session' then
+  { per un lavoro in coda che cosa fare lo dice il testo che riceve }
+  Wanted := FMode;
+  if Wanted = '' then
+    Wanted := Payload;
+  if Wanted = 'session' then
     SessionText('visto')
-  else if FMode = 'broken' then
+  else if Wanted = 'again' then
+    Enqueue('mailer', 'chiesto da un lavoro')
+  else if (Wanted = 'flaky') and (Attempt < 2) then
+    raise Exception.Create('la prima volta non va')
+  else if Wanted = 'broken' then
   begin
     { una riga scritta in una transazione che resta aperta: a fine giro non deve restare }
     Db().BeginTransaction(BASE);
@@ -1220,6 +1232,8 @@ begin
     Text := Text + '|stesso dao';
   if Archivio.Contatore = Contatore then
     Text := Text + '|stesso contatore';
+  if QueryString('accoda') <> '' then
+    Enqueue('queued', QueryString('accoda'));
   Write(Text + '|' + Archivio.Chi());
 end;
 

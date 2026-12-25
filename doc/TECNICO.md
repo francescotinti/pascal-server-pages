@@ -49,7 +49,7 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (282 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (283 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./build.sh livetest            # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (260): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
@@ -159,6 +159,7 @@ Tutte in `motore/src/main/pascal`.
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni, arresto |
 | `pspstatus.pas` | lo stato di salute e le misure sulla porta di `--status-port`: `/live`, `/ready` coi controlli, `/metrics` («Stato di salute») |
 | `pspjobs.pas` | i lavori in sottofondo e a orario del sito (`<job>`, `TPspJob`): quando tocca a ognuno, un giro, ciò che un lavoro vede («Lavori in sottofondo») |
+| `pspjobqueue.pas` | la coda dei lavori nella base di dati (tabella `psp_jobs`): accodare, prendere una riga, riprovare, fallire («La coda») |
 | `pspmetrics.pas` | i conti del programma (richieste, durate, posta, rifiuti del limite) e il loro testo nel formato di Prometheus; senza dipendenze dal motore |
 | `pspserver.pas` | il gestore delle richieste: file statici, pagine, controller, `404.psp` e `500.psp` del sito, dettaglio degli errori con `--dev`, registro |
 | `pspconfig.pas` | opzioni della riga di comando e file di configurazione |
@@ -606,8 +607,8 @@ Un sito compilato può dichiarare lavori che girano da soli, fuori dalle richies
   al più un minuto dopo l'avvio (se contasse un intervallo intero, uno da «ogni giorno» in un programma che
   riparte ogni giorno non girerebbe mai): un programma riavviato spesso lo fa quindi più spesso del suo
   intervallo. Per ciò che va fatto una volta al giorno: `at`.
-- **Con più programmi sulla stessa base ognuno fa i suoi giri**: i lavori si tengono accesi in uno solo
-  (`--job-workers=0` negli altri).
+- **Con più programmi sulla stessa base ognuno fa i suoi giri** (quelli a orario; la coda qui sotto no): i
+  lavori si tengono accesi in uno solo (`--job-workers=0` negli altri).
 - L'ora di `at` si calcola quando il giro prima comincia: nel giorno in cui cambia l'ora legale il giro
   cade un'ora prima o dopo.
 - All'arresto non ne comincia altri (dal segnale, anche durante `--stop-delay`); quello in corso si aspetta
@@ -619,6 +620,52 @@ Un sito compilato può dichiarare lavori che girano da soli, fuori dalle richies
 
 Provato nei test del motore (gli orari con l'ora data dal test, un giro col suo DAO, un giro che fallisce,
 ciò che il file rifiuta) e dal vivo nella bottega (il suo lavoro fatto girare ogni secondo; `--job-workers=0`).
+
+### La coda (`pspjobqueue.pas`)
+
+Un lavoro può non avere orario e girare quando un oggetto del sito lo chiede: `queue="true"`.
+
+    <job-queue db="bottega"/>
+    <job id="orderMail" class="TOrderMailJob" queue="true" attempts="5"/>
+
+    Enqueue('orderMail', Codice);                 // da un controller, un servizio, un altro lavoro
+    EnqueueLater('orderMail', Codice, 600);       // non prima di dieci minuti
+
+- La coda è la tabella `psp_jobs` nella base detta da `<job-queue>` (una per sito). La crea il passo
+  compilato `TPspJobTableStep`, da registrare nel programma del sito col suo numero
+  (`PspAddMigrationStep('bottega', 15, '015 lavori', TPspJobTableStep.Create())`), come la tabella dei
+  token. Le istruzioni sono le stesse su SQLite, PostgreSQL, MariaDB e MySQL (provate nei test su tutte).
+- `Enqueue` scrive la riga con la sessione dei dati di chi chiama (`Db()`): dentro una transazione aperta
+  su quella base il lavoro esiste solo se la transazione è confermata (l'ordine e la sua lettera nascono
+  insieme, o non nascono). Il testo dato al lavoro (al più 32 KB) è un identificativo, non i dati interi:
+  il lavoro li rilegge.
+- Chi fa girare i lavori guarda la coda una volta al secondo (subito, se il lavoro è stato chiesto nello
+  stesso programma), prende la riga pronta che aspetta da più tempo e crea il lavoro come quelli a orario,
+  con `Payload` (il testo) e `Attempt` (che tentativo è, da 1). Riuscito: la riga sparisce. Fallito: torna
+  in coda dopo 30 secondi, poi il doppio ogni volta (al più un'ora), finché ha tentativi (`attempts`: 5 se
+  non si scrive, al più 20); poi resta nella tabella come fallita (`state` 2: 0 è pronta, 1 in corso) col
+  motivo in `last_error`, finché qualcuno non la toglie.
+- **Consegna «almeno una volta».** Una riga presa da un programma che muore a metà torna pronta dopo 5
+  minuti (`PspJobLockSeconds`) e il lavoro gira di nuovo; lo stesso se il lavoro è riuscito ma la riga non
+  si è potuta togliere. Un lavoro in coda deve reggere di girare due volte (una lettera può partire due
+  volte), e durare meno di 5 minuti: oltre, un'altra fibra lo riprende mentre gira ancora.
+- Una riga la prende uno solo: l'istruzione che la segna «in corso» la tocca soltanto se è ancora pronta.
+  Più programmi sulla stessa base possono quindi svuotare la stessa coda (i lavori a orario invece
+  girano ancora in ognuno).
+- Con `--job-workers=0` il programma accoda e non fa: le righe aspettano un programma che i lavori li fa
+  girare.
+- Un guaio della coda (la base non risponde, la tabella manca) è una riga `error` di `psp.jobs`, scritta
+  una volta finché non cambia. Una riga di un lavoro che il file del sito non dichiara più è fallita
+  subito.
+- `Enqueue` e `EnqueueLater` sono nomi presi negli oggetti del sito (`TPspBean`): una classe che aveva
+  un suo metodo con quel nome lo nasconde.
+- Non c'è: priorità fra i lavori, un lavoro chiesto una volta sola per chiave, una pagina che mostri la
+  coda (per ora si legge la tabella).
+
+Provato nei test del motore, con l'ora data dal test: chiesto e fatto, un fallimento e poi la riuscita, tre
+fallimenti e la riga fra le fallite, un lavoro chiesto per dopo, una riga abbandonata che torna pronta, un
+lavoro che ne chiede un altro, una transazione annullata, `Enqueue` da un controller. Non provato dal
+vivo: le fibre del server sulla coda; due programmi insieme sulla stessa coda (provate due prese di fila).
 
 ## Controlli sui valori (la libreria `validator`)
 
