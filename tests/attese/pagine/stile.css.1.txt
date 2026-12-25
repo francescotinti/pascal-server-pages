@@ -1,3 +1,4 @@
 stato: 200
+cache-control: no-cache
 content-type: text/css; charset=utf-8
 body { font-family: sans-serif; }

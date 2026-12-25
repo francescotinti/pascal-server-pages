@@ -1,4 +1,5 @@
 stato: 200
+cache-control: no-cache
 content-disposition: inline; filename="zeta.txt"
 content-type: text/plain; charset=utf-8
 solo testo

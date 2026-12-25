@@ -542,7 +542,9 @@ begin
   Builder.Append('HTTP/1.1 ' + IntToStr(Response.Status) + ' ' + Reason + #13#10);
   if Response.ContentType <> '' then
     Builder.Append('Content-Type: ' + Response.ContentType + #13#10);
-  Builder.Append('Content-Length: ' + IntToStr(Length(Response.Body)) + #13#10);
+  { un 304 non ha corpo, e la sua lunghezza direbbe a una cache che la copia tenuta è vuota }
+  if Response.Status <> 304 then
+    Builder.Append('Content-Length: ' + IntToStr(Length(Response.Body)) + #13#10);
   if KeepAlive then
     Builder.Append('Connection: keep-alive' + #13#10)
   else

@@ -2,6 +2,32 @@
 
 Aggiornato il 2026-12-25.
 
+**Cache HTTP e compressione**, piano approvato dall'utente il 2026-12-25 (validatori sempre, durate solo
+dal file del sito, `ETag` sul corpo delle pagine e compressione nel server spenti se non li si chiede);
+una tappa, il suo commit, la CI verde, poi la successiva.
+
+- C1 **fatta** (2026-12-25): `ETag`, `Last-Modified` e 304 per i file statici e per `SendFile`
+  (`doc/TECNICO.md`, «Che cosa si serve»). Da sapere:
+  - **da confermare dall'utente**: i file partono con `Cache-Control: no-cache`, non «senza
+    `Cache-Control`» come diceva il piano: senza, il browser terrebbe la copia per un tempo scelto
+    da lui e uno stile cambiato resterebbe vecchio (`doc/HISTORY.md`). Se preferisce il
+    comportamento di nginx (nessun `Cache-Control`) sono due righe in `pspserver.pas`;
+  - **ogni sito lo riceve al primo avvio col programma nuovo**: nessuna pagina cambia, i file
+    arrivano con tre intestazioni in più;
+  - il validatore viene da dimensione e data del file: un file riscritto uguale nello stesso
+    millisecondo e della stessa lunghezza passa per non cambiato;
+  - una foto della bottega rifatta con lo stesso nome ha una data nuova, quindi un validatore nuovo.
+  Non provato: un browser vero; nginx davanti; il costo sotto carico.
+- C2 da fare: `<cache path max-age immutable>` nel file del sito, `Server.Asset` (indirizzo con
+  l'impronta del file), la bottega.
+- C3 da fare: `NotModified` nei controller, `ETag` sul corpo a richiesta.
+- C4 da fare: gzip in `deploy/nginx.conf`; `--compress` nel server, misurato prima.
+- Fuori dal piano: `Range`, brotli, pagine servite da una copia pronta per N secondi, cache
+  condivisa in Redis.
+
+**ORM**: non è escluso, è rimandato (utente, 2026-12-25: «è ovvio che dovremmo implementare un ORM»);
+prima di pianificarlo si legge il codice di openutils-bshd5.
+
 **Lavori in sottofondo e a orario**, piano approvato dall'utente il 2026-12-25 (coda nella base di dati,
 orari semplici `every` e `at`, giri persi non recuperati, consegna «almeno una volta»); una tappa, il suo
 commit, la CI verde, poi la successiva.

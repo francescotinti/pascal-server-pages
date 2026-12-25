@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp, pspmultipart, pspjsonbody, pspproblem, pspbean, psplog,
+  psptranslate, pspengine, psphttp, pspcache, pspmultipart, pspjsonbody, pspproblem, pspbean, psplog,
   logkit.event, logkit.logger;
 
 const
@@ -136,6 +136,41 @@ begin
     + PspHtmlEncode(Title) + '</title><h1>' + PspHtmlEncode(Title) + '</h1><pre>' + PspHtmlEncode(Detail) + '</pre>');
 end;
 
+procedure AddUnlessGiven(Response: TPspHttpResponse; const Name, Value: string);
+var
+  Index: Int;
+  Lower: string;
+begin
+  if Value = '' then
+    Exit;
+  Lower := LowerCase(Name);
+  for Index := 0 to Response.Headers.Names.Count - 1 do
+    if LowerCase(Response.Headers.Names[Index]) = Lower then
+      Exit;
+  Response.AddHeader(Name, Value);
+end;
+
+{ I validatori di un file (ETag, Last-Modified), e Unchanged vero se chi chiede ha già la copia
+  giusta: allora la risposta è un 304 e il file non si legge nemmeno. Falso se il file non c'è. }
+function FileValidators(const FileName: string; Request: TPspHttpRequest; out ETag, Modified: string;
+  out Unchanged: Boolean): Boolean;
+var
+  Size, Millis: Int64;
+begin
+  ETag := '';
+  Modified := '';
+  Unchanged := False;
+  Size := FileSize(FileName);
+  Millis := GetModifiedMillis(FileName);
+  Result := (Size >= 0) and (Millis >= 0);
+  if not Result then
+    Exit;
+  ETag := PspFileETag(Size, Millis);
+  Modified := PspHttpDate(Millis div 1000);
+  Unchanged := PspNotModified(Request.Method, Request.Header('if-none-match'), Request.Header('if-modified-since'),
+    ETag, Millis);
+end;
+
 { Esegue la pagina e, se va bene, riempie la risposta; altrimenti Problem dice perché. }
 function TPspHandler.RenderPage(const Full: string; ARequest: TPspHttpRequest; BaseStatus: Int;
   AResponse: TPspHttpResponse; RouteParams: TPspPairs; Controller: TPspControllerEntry; out Problem: string): Boolean;
@@ -178,6 +213,8 @@ var
   Request: TPspPageRequest;
   Response: TPspPageResponse;
   Index, Position: Int;
+  ETag, Modified: string;
+  Unchanged: Boolean;
 begin
   Request := TPspPageRequest.Create();
   Request.Method := ARequest.Method;
@@ -252,14 +289,34 @@ begin
   end;
   { Response.SendFile: il corpo è il file. Il nome è già ristretto a lettere, cifre, punto e
     trattini: può stare nell'intestazione com'è. }
+  Unchanged := False;
+  ETag := '';
+  Modified := '';
   if Response.SendFilePath <> '' then
-    Response.Body := PspReadFile(Response.SendFilePath);
-  AResponse.SetText(Response.StatusCode, Response.ContentType, Response.Body);
-  AResponse.StatusText := Response.StatusText;
+  begin
+    { come per un file della radice: chi ha già la copia giusta riceve un 304, e il file non si legge }
+    if not (FileValidators(Response.SendFilePath, ARequest, ETag, Modified, Unchanged) and Unchanged
+      and (Response.StatusCode = 200)) then
+    begin
+      Unchanged := False;
+      Response.Body := PspReadFile(Response.SendFilePath);
+    end;
+  end;
+  if Unchanged then
+    AResponse.SetText(304, '', '')
+  else
+  begin
+    AResponse.SetText(Response.StatusCode, Response.ContentType, Response.Body);
+    AResponse.StatusText := Response.StatusText;
+  end;
   for Index := 0 to Response.HeaderNames.Count - 1 do
     AResponse.AddHeader(Response.HeaderNames[Index], Response.HeaderValues[Index]);
   if Response.SendFilePath <> '' then
   begin
+    { ciò che la pagina ha deciso da sé (Response.Expires, un'intestazione sua) resta com'è }
+    AddUnlessGiven(AResponse, 'ETag', ETag);
+    AddUnlessGiven(AResponse, 'Last-Modified', Modified);
+    AddUnlessGiven(AResponse, 'Cache-Control', 'no-cache');
     { X-Content-Type-Options: nosniff c'è già in ogni risposta di questo server (psphttp) }
     if Response.SendFileInline then
       AResponse.AddHeader('Content-Disposition', 'inline; filename="' + Response.SendFileName + '"')
@@ -317,20 +374,6 @@ end;
 
 { Un'intestazione che il server mette da sé: non se la risposta la porta già (l'ha scelta una
   pagina o un controller), né se il valore è vuoto (il sito l'ha spenta). }
-procedure AddUnlessGiven(Response: TPspHttpResponse; const Name, Value: string);
-var
-  Index: Int;
-  Lower: string;
-begin
-  if Value = '' then
-    Exit;
-  Lower := LowerCase(Name);
-  for Index := 0 to Response.Headers.Names.Count - 1 do
-    if LowerCase(Response.Headers.Names[Index]) = Lower then
-      Exit;
-  Response.AddHeader(Name, Value);
-end;
-
 procedure TPspHandler.Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
 var
   Started: Int64;
@@ -361,8 +404,9 @@ end;
 procedure TPspHandler.Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
 var
   Cors: TPspCorsRule;
-  Full, Mime, Target, Allowed: string;
+  Full, Mime, Target, Allowed, ETag, Modified: string;
   Kind: TPspPathKind;
+  Unchanged: Boolean;
   Params: TPspPairs;
   Controller: TPspControllerEntry;
 begin
@@ -413,7 +457,19 @@ begin
       SendError(Request, Response, 405, '405 Metodo non ammesso', '');
     end
     else
-      Response.SetText(200, Mime, PspReadFile(Full));
+    begin
+      { chi ha già la copia giusta riceve un 304 senza corpo. Senza una durata dichiarata dal sito
+        la copia si può tenere ma va richiesta ogni volta (no-cache): altrimenti il browser
+        deciderebbe da sé per quanto fidarsene. Vale anche per un file sotto una regola <protect>:
+        a ogni richiesta le regole si guardano prima di arrivare qui }
+      if FileValidators(Full, Request, ETag, Modified, Unchanged) and Unchanged then
+        Response.SetText(304, '', '')
+      else
+        Response.SetText(200, Mime, PspReadFile(Full));
+      AddUnlessGiven(Response, 'ETag', ETag);
+      AddUnlessGiven(Response, 'Last-Modified', Modified);
+      AddUnlessGiven(Response, 'Cache-Control', 'no-cache');
+    end;
   end
   else if Kind = pkPage then
     ServePage(Full, Request, Response, nil, nil, Problem)

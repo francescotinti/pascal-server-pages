@@ -53,9 +53,9 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (283 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (288 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (207 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 149 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 206) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 150 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 207) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -1118,6 +1118,19 @@ static file accepts only `GET` and `HEAD` (405 with `Allow`). Escapes from the r
 `//`, symbolic links pointing outside) do not get through: the real path is computed in `psppaths.pas`
 one segment at a time.
 
+**A copy already held** (`pspcache.pas`): every static file and every file sent with `Response.SendFile` goes
+out with its validators, `ETag` (size and time of the last change, in hexadecimal: the same across several
+programs on the same folder) and `Last-Modified`. To whoever sends them back (`If-None-Match`, or
+`If-Modified-Since` when the first is missing; `GET` and `HEAD` only) the server answers `304` with no body,
+no `Content-Type` and no `Content-Length`, and does not read the file. The `<protect>` rules and, for
+`SendFile`, the page or the controller still run first: a 304 never reaches someone who may not have the
+file. Those files also carry `Cache-Control: no-cache` (the copy is kept, but asked for again every time),
+unless the page decided otherwise (`Response.Expires`, a header of its own): without it a browser would
+choose by itself how long to trust the copy, and a changed stylesheet would stay old. Of
+`If-Modified-Since` only today's form is read (`Sun, 06 Nov 1994 08:49:37 GMT`); any other counts as
+absent. Pages and controller responses have no validators. Not there: `Range`, `If-Match`,
+`If-Unmodified-Since`, `If-Range`.
+
 **Site startup**: if there is a `global.psp` in the root, the server runs it once before accepting
 requests (filling `Application`, creating tables, defining routes). It cannot be reached from outside. If
 it fails, the server does not start.
@@ -1551,7 +1564,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 - A timeout on the whole request (there is only the one on silence, and it must be asked for: `--read-timeout`).
 - Data: Oracle's `libmysqlclient` in place of `libmariadb`; client certificates towards the database; read-only
   databases.
-- Mail: authentication and TLS towards the relay.
+- Compressed responses; part of a file (`Range`); validators for pages.
 - In the interpreter and in the classes: see "Not there" and "There is no" in "The interpreter".
 - Other platforms (ARM64, Windows, macOS).
 

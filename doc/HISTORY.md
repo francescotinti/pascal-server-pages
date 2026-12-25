@@ -2,6 +2,36 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Cache HTTP, tappa C1: validatori e 304 per i file
+
+Piano approvato dall'utente il 2026-12-25 (C1–C4: file, durate dal file del sito, pagine e
+controller, compressione).
+
+- **Nel motore**: `pspcache.pas`, senza dipendenze (date di HTTP scritte e lette, `ETag` di un file da
+  dimensione e ultima modifica, confronto con `If-None-Match` e `If-Modified-Since`). `pspserver`
+  mette i validatori su ogni file statico e su ogni file di `Response.SendFile`, e a chi li rimanda
+  risponde 304 senza leggere il file; `psphttp` non scrive `Content-Length` in un 304.
+- **Scostamento dalla scelta approvata**, da confermare: il piano diceva «senza `<cache>` nessun
+  `Cache-Control`: come oggi, più il 304». Le due metà non stanno insieme: con `Last-Modified` e senza
+  `Cache-Control` un browser tiene la copia per un tempo che sceglie lui (di solito un decimo dell'età
+  del file) senza chiedere, e uno stile cambiato resterebbe vecchio. Per restare «come oggi» i file
+  partono con `Cache-Control: no-cache` (tieni la copia, chiedi ogni volta). Una pagina che ha
+  già deciso (`Response.Expires`) non viene toccata.
+- **Nota del side agent accolta**: nella prima stesura i file sotto `<protect>` e quelli di
+  `SendFile` avevano `private, no-cache`, che avrebbe impedito a un proxy di tenere le foto pubbliche
+  della bottega. `private` non serve: regole e pagina girano a ogni richiesta, prima del 304.
+- **Provato**: cinque test nuovi (`cache.tests.pas`: 288 in tutto), con le date andata e ritorno e
+  il server su un file che cambia; una verifica nuova nella prova del server (150, quindi 207): il
+  304 su una connessione vera. Le risposte registrate dei file statici hanno una riga in più
+  (`cache-control: no-cache`).
+- **Non provato**: un browser vero e nginx davanti (che il 304 passi com'è); il guadagno sotto
+  carico (un 304 risparmia la lettura del file, costa due `stat`: non misurato).
+- **Confronto con gli altri**, chiesto dall'utente: `doc/CONFRONTO.md`, dieci punti contro Spring Boot,
+  Rails, Django, Laravel, ASP.NET Core e Phoenix, da una ricerca sulle loro pagine ufficiali (le fonti
+  sono lì, coi segni di ciò che è stato letto e di ciò che no).
+- **In passata**: tolta da «Che cosa manca» di `TECNICO.md` la riga sulla posta senza TLS (c'è dal
+  2026-12-23); in `ROADMAP.md` l'ORM non è più «se servirà»: si farà (utente, 2026-12-25).
+
 ## 2026-12-25 — Lavori in sottofondo, tappa L4: la bottega, le misure, lo stato
 
 Il piano dei lavori in sottofondo è finito.

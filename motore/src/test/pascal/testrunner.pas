@@ -12,6 +12,7 @@ uses
   Script.Tests,
   Engine.Tests,
   Http.Tests,
+  Cache.Tests,
   Session.Tests,
   Db.Tests,
   Number.Tests,

@@ -458,7 +458,7 @@ pestano i piedi. Se la pagina finisce o fallisce con il blocco preso, il server 
 | `Server.UploadExists('nome')` | vero se quel file è stato salvato |
 | `Server.DeleteUpload('nome')` | lo toglie; falso se non c'era |
 | `Server.UploadCount`, `Server.UploadName(i)` | quanti file ci sono e il nome dell'i-esimo (da 1, in ordine di nome, le maiuscole prima delle minuscole; al più 10000) |
-| `Response.SendFile('nome')` | manda il file al browser e termina la pagina |
+| `Response.SendFile('nome')` | manda il file al browser e termina la pagina; a chi ne ha già la copia uguale risponde 304, senza rimandarlo |
 
 I file arrivano nell'ordine in cui il modulo li manda. Un file vuoto è un file (di zero byte); un campo file
 lasciato vuoto non conta. Un modulo arrivato a metà riceve 400 senza che la pagina venga eseguita.

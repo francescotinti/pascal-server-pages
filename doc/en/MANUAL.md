@@ -459,7 +459,7 @@ tread on each other's toes. If the page ends or fails while holding the lock, th
 | `Server.UploadExists('nome')` | true if that file has been saved |
 | `Server.DeleteUpload('nome')` | removes it; false if it was not there |
 | `Server.UploadCount`, `Server.UploadName(i)` | how many files there are and the name of the i-th (from 1, in name order, upper case before lower case; at most 10000) |
-| `Response.SendFile('nome')` | sends the file to the browser and ends the page |
+| `Response.SendFile('nome')` | sends the file to the browser and ends the page; to whoever already holds the same copy it answers 304, without sending it again |
 
 Files arrive in the order in which the form sends them. An empty file is a file (of zero bytes); a file field
 left empty does not count. A form that arrives incomplete gets a 400 without the page being run.

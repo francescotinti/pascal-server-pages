@@ -791,7 +791,7 @@ var
   Browser: TTestBrowser;
   Before, After: Int;
   Crowd: TRounds;
-  Answer: TTestResponse;
+  Answer, Unchanged: TTestResponse;
 begin
   Browser := Self.NewBrowser(Site);
   Self.Check('Application sotto blocco: 300 visite insieme, nessuna persa');
@@ -804,6 +804,16 @@ begin
   Self.ExpectNumber(200, Crowd.SeenTimes('200'), 'risposte 200 per il file');
   Crowd := Self.Rounds(Site, nil, ['index.psp'], 300, 30);
   Self.ExpectNumber(300, Crowd.SeenTimes('200'), 'risposte 200 per la pagina');
+  Self.Check('file già avuto: a chi manda il validatore un 304 senza corpo, e il server continua');
+  Answer := Browser.Get('stile.css');
+  Answer.ExpectStatus(200).ExpectHeader('Cache-Control', 'no-cache');
+  Self.Expect(Answer.Header('ETag') <> '', 'il file ha il suo ETag');
+  Unchanged := Browser.WithHeader('If-None-Match', Answer.Header('ETag')).Get('stile.css');
+  Unchanged.ExpectStatus(304).ExpectNoHeader('Content-Length').ExpectHeader('ETag', Answer.Header('ETag'));
+  Self.ExpectEquals('', Unchanged.Body, 'il corpo del 304');
+  Browser.WithHeader('If-Modified-Since', Answer.Header('Last-Modified')).Get('stile.css').ExpectStatus(304);
+  Browser.WithHeader('If-None-Match', '"altro"').Get('stile.css').ExpectStatus(200);
+  Self.ExpectNumber(200, Self.Status(Browser, 'index.psp'), 'la pagina dopo');
   Self.Check('modulo inviato: campo, query e cookie arrivano alla pagina');
   Browser := Self.NewBrowser(Site);
   Browser.SetCookie('c', 'biscotto');
