@@ -36,8 +36,18 @@ misure nel formato di Prometheus); una tappa, il suo commit, la CI verde, poi la
   Non provato: l'arresto dietro un nginx vero con due programmi, HAProxy, Kubernetes (provate le
   risposte del programma); le richieste che arrivano nell'istante dell'uscita (una connessione ferma
   viene chiusa dall'uscita del programma).
-- M3 da fare: `GET /metrics` (formato di testo di Prometheus). M4: bottega (`/admin/stato`, un
-  controllo d'esempio), `deploy/`, documenti.
+- M3 **fatta** (2026-12-25): `GET /metrics` sulla porta dello stato, nel formato di testo di Prometheus
+  (`doc/TECNICO.md`, «Misure»). Da sapere:
+  - niente etichette per indirizzo (le serie crescerebbero senza tetto): quale pagina è lenta lo dice il
+    registro delle richieste;
+  - i conti ripartono da zero a ogni avvio e sono di un programma solo;
+  - le connessioni ferme alle basi sono un numero solo, non per base (rispetto al piano);
+  - le durate hanno la precisione del millisecondo;
+  - la memoria c'è solo su Linux;
+  - misurato: nessuna differenza di velocità col programma di prima (1 e 4 thread).
+  Non provato: un Prometheus vero che raccoglie (letto il testo col parser di riferimento per Python);
+  il costo con 24 thread (misurato con 1 e 4); le misure dopo giorni di servizio.
+- M4 da fare: bottega (`/admin/stato`, un controllo d'esempio), `deploy/`, documenti.
 - Fuori dal piano: tracce distribuite, invio delle misure a un raccoglitore, contatori dichiarati dalle
   pagine, misure per singola pagina, la pagina di stato nello scheletro.
 

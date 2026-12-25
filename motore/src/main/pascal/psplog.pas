@@ -50,6 +50,8 @@ function PspLogFromFile: Boolean;
   configurazione se è cambiato. Se il file nuovo è sbagliato resta in vigore quello di prima,
   e lo si dice una volta sola (su psp.server e sull'uscita degli errori). }
 procedure PspLogTick;
+{ Quante righe le code degli appender Async hanno scartato finora (blocking = false). }
+function PspLogDiscarded: Int64;
 { Prima che il programma finisca: scrive ciò che aspetta in una coda (appender Async) e chiude
   i file. Ciò che si scrive dopo va dritto ai file, senza coda. }
 procedure PspLogShutdown;
@@ -421,6 +423,11 @@ end;
 
 { Una coda piena con blocking = false butta via le righe: lo si dice, sull'uscita degli errori
   (che non passa dalla coda) e su psp.server, ogni volta che il conto è salito. }
+function PspLogDiscarded: Int64;
+begin
+  Result := LogAsyncDiscarded(LogRepository());
+end;
+
 procedure ReportDiscarded;
 var
   Discarded: Int64;

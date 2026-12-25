@@ -1552,6 +1552,18 @@ begin
   Self.NewBrowser(Site).Get('ready').ExpectStatus(404);
   Self.NewBrowser(Site).Get('live').ExpectStatus(404);
   Self.NewBrowser(Site).Get('index.psp').ExpectStatus(200);
+  Self.Check('misure (/metrics sulla porta dello stato): le richieste del sito contate per classe e a fasce di durata, nel formato di Prometheus');
+  Answer := Status.Get('metrics');
+  Answer.ExpectStatus(200).ExpectHeader('Content-Type', 'text/plain; version=0.0.4')
+    .ExpectText('# TYPE psp_requests_total counter' + #10).ExpectText('psp_requests_total{class="4xx"} 2' + #10)
+    .ExpectText('psp_requests_total{class="5xx"} 0' + #10).ExpectText('# TYPE psp_request_duration_seconds histogram' + #10)
+    .ExpectText('psp_db_connections_in_use{db="main"} 0' + #10).ExpectText('psp_stopping 0' + #10)
+    .ExpectText('psp_requests_in_flight 0' + #10);
+  Self.Expect(HasMatch(Answer.Body, 'psp_requests_total\{class="2xx"\} [1-9][0-9]*'), 'nessuna richiesta riuscita contata');
+  Self.Expect(HasMatch(Answer.Body, 'psp_memory_resident_bytes [1-9][0-9]{6,}'), 'manca la memoria del processo');
+  Self.ExpectEquals(TextBetween(Answer.Body, 'psp_request_duration_seconds_bucket{le="+Inf"} ', #10),
+    TextBetween(Answer.Body, 'psp_request_duration_seconds_count ', #10), 'l ultima fascia e il conto delle durate');
+  Self.NewBrowser(Site).Get('metrics').ExpectStatus(404);
   Self.Check('--status-port: la porta del sito (esito 2) o una porta occupata (esito 1) fermano l avvio');
   Other := Self.Server(FRepository + '/www', ['--quiet']);
   Other.Option('--status-port=' + IntToStr(Other.Port));

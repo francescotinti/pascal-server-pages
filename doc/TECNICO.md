@@ -49,9 +49,9 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (280 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (281 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (205 verifiche), scheletro (10), bottega (255): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (255): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -82,8 +82,8 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 148 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 205) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 149 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 206) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -157,7 +157,8 @@ Tutte in `motore/src/main/pascal`.
 | `pspsession.pas` | sessioni in memoria e su file, token dei moduli, valori di `Application` |
 | `psplock.pas` | il blocco per i dati condivisi, sopra il mutex del sistema |
 | `psphttp.pas` | lo strato HTTP sopra `Net.Tcp`: richieste con corpo, risposte, connessioni, arresto |
-| `pspstatus.pas` | lo stato di salute sulla porta di `--status-port`: `/live`, `/ready` coi controlli («Stato di salute») |
+| `pspstatus.pas` | lo stato di salute e le misure sulla porta di `--status-port`: `/live`, `/ready` coi controlli, `/metrics` («Stato di salute») |
+| `pspmetrics.pas` | i conti del programma (richieste, durate, posta, rifiuti del limite) e il loro testo nel formato di Prometheus; senza dipendenze dal motore |
 | `pspserver.pas` | il gestore delle richieste: file statici, pagine, controller, `404.psp` e `500.psp` del sito, dettaglio degli errori con `--dev`, registro |
 | `pspconfig.pas` | opzioni della riga di comando e file di configurazione |
 | `pspdmain.pas` | il corpo del server come procedura (`PspRunHttpServer`): lo chiamano `pspd` e i programmi dei siti con oggetti propri |
@@ -207,7 +208,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--max-request=KB` | tetto del corpo di una richiesta (predefinito 1024; da 1 a 1 048 576): oltre, 413 |
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
 | `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (da 1 a 3600); 0, il predefinito, è nessun tempo massimo |
-| `--status-port=PORTA` | una seconda porta su 127.0.0.1 con lo stato di salute (`/live`, `/ready`: «Stato di salute»); diversa da `--port`; senza l'opzione non c'è |
+| `--status-port=PORTA` | una seconda porta su 127.0.0.1 con lo stato di salute e le misure (`/live`, `/ready`, `/metrics`: «Stato di salute»); diversa da `--port`; senza l'opzione non c'è |
 | `--stop-delay=SECONDI` | dopo il segnale d'arresto il sito serve ancora tutto per quei secondi (da 0, il predefinito, a 300), mentre `/ready` dice già 503: serve solo se qualcuno interroga `/ready` («Chi legge `/ready`, e l'arresto») |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
 | `--uploads=CARTELLA` | dove le pagine salvano i file caricati; deve esistere e stare fuori dalla radice |
@@ -492,6 +493,7 @@ gestione.
 |---|---|
 | `GET /live` | 200 e `{"status":"ok"}` finché il programma risponde |
 | `GET /ready` | 200 se può servire le richieste, 503 se un controllo non passa; in JSON, controllo per controllo |
+| `GET /metrics` | le misure, nel formato di testo di Prometheus («Misure», più sotto) |
 
     {"status":"fail","checks":[{"name":"server","status":"ok"},{"name":"db:main","status":"fail","problem":"…"}]}
 
@@ -536,6 +538,43 @@ lista di posta di nginx, non leggendo direttamente le pagine di nginx.org.
 Da sapere: un controllo aspetta quanto la base (fino al tempo massimo di un'istruzione, 5 secondi): con una
 base ferma `/ready` risponde tardi, non subito. Il testo di `problem` è quello del driver o del sito: la
 porta è per chi amministra, non va inoltrata.
+
+### Misure (`pspmetrics.pas`)
+
+`GET /metrics`, sulla stessa porta, dà i conti del programma nel formato di testo di Prometheus
+(`text/plain; version=0.0.4`): chi li raccoglie li legge ogni tanto e ne fa grafici e allarmi. È il
+`/actuator/prometheus` di Spring Boot.
+
+| Misura | Tipo | Che cosa conta |
+|---|---|---|
+| `psp_requests_total{class="2xx"}` (da `1xx` a `5xx`) | counter | le risposte del sito per classe di esito, comprese quelle date dallo strato HTTP (400, 413, il 503 dell'arresto) |
+| `psp_request_duration_seconds` | histogram | il tempo dalle intestazioni lette alla risposta scritta: fasce a 5, 10, 25, 50, 100, 250, 500 ms, 1, 2,5, 5, 10 s (`_bucket{le="…"}`), somma (`_sum`) e conto (`_count`) |
+| `psp_requests_in_flight`, `psp_connections_open` | gauge | richieste in corso e connessioni aperte sulla porta del sito |
+| `psp_sessions` | gauge | sessioni nella memoria di questo programma |
+| `psp_db_connections_in_use{db="NOME"}` | gauge | connessioni che le pagine stanno usando, per base |
+| `psp_db_connections_idle` | gauge | connessioni ai server delle basi tenute da parte, tutte insieme |
+| `psp_pages_cached`, `psp_page_compilations_total` | gauge, counter | pagine compilate in memoria, e quante compilazioni dall'avvio |
+| `psp_mail_sent_total`, `psp_mail_failed_total` | counter | lettere partite e non partite |
+| `psp_rate_limit_refusals_total` | counter | tentativi oltre un limite (`Server.RateLimit`, i limiti degli accessi) |
+| `psp_log_events_discarded_total` | counter | righe dei registri scartate da una coda `Async` piena |
+| `psp_uptime_seconds`, `psp_memory_resident_bytes`, `psp_stopping` | gauge | secondi dall'avvio, memoria del processo ora (solo su Linux, da `/proc/self/statm`), 1 dopo il segnale d'arresto |
+
+Da sapere:
+
+- **niente etichette per indirizzo**: con gli indirizzi a parametri (`/prodotto/7`) le serie crescerebbero
+  senza tetto. Per sapere quale pagina è lenta c'è il registro delle richieste;
+- le richieste alla porta dello stato non si contano;
+- i conti partono da zero a ogni avvio, e sono di questo programma: con più programmi dietro il proxy chi
+  raccoglie li interroga uno per uno;
+- un conto è una somma atomica, senza lucchetti. Misurato il 2026-12-25 contro il programma di prima
+  (`ab -k -n 40000 -c 64`, con 1 e 4 thread, `index.psp` e un file statico, due serie da tre): nessuna
+  differenza fuori dal rumore (la pagina: 12 340 contro 12 380 al secondo con un thread, 38 350 contro 39 040 con
+  quattro);
+- le durate hanno la precisione del millisecondo: sotto, una richiesta conta zero nella somma.
+
+Il testo è stato letto col parser di riferimento (`prometheus_client` per Python: 16 famiglie, nessun
+errore); il formato è stato verificato con una ricerca il 2026-12-25 (la pagina di prometheus.io non è stata
+letta direttamente). Non provato con un Prometheus vero.
 
 ## Controlli sui valori (la libreria `validator`)
 

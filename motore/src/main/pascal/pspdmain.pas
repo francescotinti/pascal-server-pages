@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, pspmetrics, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
 
 var
   GServer: TPspHttpListener;
@@ -30,6 +30,7 @@ var
   { la porta dello stato di salute (--status-port), se c'è }
   GStatusServer: TPspHttpListener;
   GStatusConnections: TPspHttpConnections;
+  GStatusHandler: TPspStatusHandler;
   GArgs: TList<String>;
 
 const
@@ -618,8 +619,10 @@ begin
   GStatusServer := nil;
   if StatusPort > 0 then
   begin
-    GStatusConnections := TPspHttpConnections.Create(TPspStatusHandler.Create(GHandler.Engine.Databases,
-      GHandler.Engine.Sessions, PspBeans()));
+    GStatusHandler := TPspStatusHandler.Create(GHandler.Engine.Databases, GHandler.Engine.Sessions, PspBeans());
+    GStatusHandler.Site := GConnections;
+    GStatusHandler.Engine := GHandler.Engine;
+    GStatusConnections := TPspHttpConnections.Create(GStatusHandler);
     { nessuno manda un corpo a questa porta }
     GStatusConnections.MaxBodyBytes := 1024;
     GStatusConnections.Auxiliary := True;
@@ -632,9 +635,10 @@ begin
       LeaveWith(1);
     end;
   end;
+  PspMetricsStarted();
   GetLogger(PspLogServer).Info(ProgramName + ' (Blaise): http://127.0.0.1:' + IntToStr(Port) + '/  radice ' + GHandler.Root);
   if StatusPort > 0 then
-    GetLogger(PspLogServer).Info('stato di salute: http://127.0.0.1:' + IntToStr(StatusPort) + '/live e /ready');
+    GetLogger(PspLogServer).Info('stato di salute e misure: http://127.0.0.1:' + IntToStr(StatusPort) + '/live, /ready, /metrics');
   PspInstallStopSignals();
   PspInstallReopenSignal();
   SpawnFiber(@ServerFiber, nil);

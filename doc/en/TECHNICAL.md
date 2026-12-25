@@ -53,9 +53,9 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (280 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (281 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (205 checks), scheletro (10), bottega (255): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (255): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 148 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 205) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 149 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 206) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -162,7 +162,8 @@ All in `motore/src/main/pascal`.
 | `pspsession.pas` | sessions in memory and on file, form tokens, `Application` values |
 | `psplock.pas` | the lock for shared data, on top of the system mutex |
 | `psphttp.pas` | the HTTP layer on top of `Net.Tcp`: requests with a body, responses, connections, shutdown |
-| `pspstatus.pas` | the health of the program on the port of `--status-port`: `/live`, `/ready` with its checks ("Health") |
+| `pspstatus.pas` | health and metrics on the port of `--status-port`: `/live`, `/ready` with its checks, `/metrics` ("Health") |
+| `pspmetrics.pas` | the program's counts (requests, durations, mail, rate-limit refusals) and their text in the Prometheus format; no dependencies on the engine |
 | `pspserver.pas` | the request handler: static files, pages, controllers, the site's `404.psp` and `500.psp`, error detail with `--dev`, log |
 | `pspconfig.pas` | command-line options and configuration file |
 | `pspdmain.pas` | the body of the server as a procedure (`PspRunHttpServer`): called by `pspd` and by the programs of the sites with objects of their own |
@@ -212,7 +213,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--max-request=KB` | cap on the body of a request (default 1024; from 1 to 1,048,576): beyond it, 413 |
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
 | `--read-timeout=SECONDI` | after how many seconds of silence a connection is closed (from 1 to 3600); 0, the default, is no timeout |
-| `--status-port=PORT` | a second port on 127.0.0.1 with the health of the program (`/live`, `/ready`: "Health"); different from `--port`; without the option it is not there |
+| `--status-port=PORT` | a second port on 127.0.0.1 with health and metrics (`/live`, `/ready`, `/metrics`: "Health"); different from `--port`; without the option it is not there |
 | `--stop-delay=SECONDS` | after the stop signal the site keeps serving everything for that many seconds (from 0, the default, to 300), while `/ready` already says 503: useful only if something polls `/ready` ("Who reads `/ready`, and the shutdown") |
 | `--db=NOME=FILE` or `--db=NOME=postgres://…`, `mysql://…` | a database, repeatable (see "Data") |
 | `--uploads=CARTELLA` | where the pages save uploaded files; it must exist and be outside the root |
@@ -498,6 +499,7 @@ Actuator on its management port.
 |---|---|
 | `GET /live` | 200 and `{"status":"ok"}` as long as the program answers |
 | `GET /ready` | 200 if it can serve requests, 503 if a check does not pass; in JSON, check by check |
+| `GET /metrics` | the metrics, in the Prometheus text format ("Metrics", further down) |
 
     {"status":"fail","checks":[{"name":"server","status":"ok"},{"name":"db:main","status":"fail","problem":"…"}]}
 
@@ -542,6 +544,43 @@ list, not by reading the nginx.org pages directly.
 Worth knowing: a check waits as long as the database does (up to the statement timeout, 5 seconds): with a
 stuck database `/ready` answers late, not at once. The text of `problem` is the driver's or the site's: the
 port is for whoever administers the machine and must not be forwarded.
+
+### Metrics (`pspmetrics.pas`)
+
+`GET /metrics`, on the same port, gives the program's counts in the Prometheus text format
+(`text/plain; version=0.0.4`): a collector reads them every so often and makes charts and alerts out of
+them. It is Spring Boot's `/actuator/prometheus`.
+
+| Metric | Type | What it counts |
+|---|---|---|
+| `psp_requests_total{class="2xx"}` (from `1xx` to `5xx`) | counter | the site's answers by class of status, including those given by the HTTP layer (400, 413, the 503 of the shutdown) |
+| `psp_request_duration_seconds` | histogram | the time from the headers read to the answer written: buckets at 5, 10, 25, 50, 100, 250, 500 ms, 1, 2.5, 5, 10 s (`_bucket{le="…"}`), sum (`_sum`) and count (`_count`) |
+| `psp_requests_in_flight`, `psp_connections_open` | gauge | requests in progress and connections open on the site's port |
+| `psp_sessions` | gauge | sessions in the memory of this program |
+| `psp_db_connections_in_use{db="NAME"}` | gauge | connections the pages are using, by database |
+| `psp_db_connections_idle` | gauge | connections to database servers kept aside, all together |
+| `psp_pages_cached`, `psp_page_compilations_total` | gauge, counter | compiled pages in memory, and how many compilations since startup |
+| `psp_mail_sent_total`, `psp_mail_failed_total` | counter | letters that left and letters that did not |
+| `psp_rate_limit_refusals_total` | counter | attempts beyond a limit (`Server.RateLimit`, the login limits) |
+| `psp_log_events_discarded_total` | counter | log lines dropped by a full `Async` queue |
+| `psp_uptime_seconds`, `psp_memory_resident_bytes`, `psp_stopping` | gauge | seconds since startup, memory of the process now (Linux only, from `/proc/self/statm`), 1 after the stop signal |
+
+Worth knowing:
+
+- **no labels per address**: with addresses that carry parameters (`/prodotto/7`) the series would grow
+  without a cap. To learn which page is slow there is the request log;
+- requests to the status port are not counted;
+- the counts start from zero at every startup, and belong to this program: with several programs behind the
+  proxy the collector asks each one;
+- a count is an atomic sum, with no locks. Measured on 2026-12-25 against the previous program
+  (`ab -k -n 40000 -c 64`, with 1 and 4 threads, `index.psp` and a static file, two series of three): no
+  difference outside the noise (the page: 12,340 against 12,380 per second with one thread, 38,350 against 39,040
+  with four);
+- durations have millisecond precision: below that, a request counts zero in the sum.
+
+The text was read with the reference parser (`prometheus_client` for Python: 16 families, no error); the
+format was verified with a search on 2026-12-25 (the prometheus.io page was not read directly). Not tried
+with a real Prometheus.
 
 ## Checks on values (the `validator` library)
 

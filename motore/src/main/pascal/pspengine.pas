@@ -111,6 +111,8 @@ type
     MaxOutput: Int;
     { Per i test: quante volte una pagina è stata tradotta e letta (non presa dalla cache). }
     Compilations: Int;
+    { quante pagine compilate sono tenute da parte (per le misure: si legge senza lucchetto) }
+    CachedPages: Int;
     { Root è la radice del sito, come percorso reale; '' confina le inclusioni… a nulla. }
     constructor Create(const Root: string);
     { Esegue la pagina FileName (percorso reale) e riempie Response. Solleva EPspError. }
@@ -2578,6 +2580,7 @@ begin
   MaxSteps := PspDefaultMaxSteps;
   MaxOutput := PspDefaultMaxOutput;
   Compilations := 0;
+  CachedPages := 0;
 end;
 
 { ---------- indirizzo pubblico e indirizzi con parametri ---------- }
@@ -2821,6 +2824,7 @@ begin
   if FPages.ContainsKey(FileName) then
     FPages.Remove(FileName);
   FPages.Add(FileName, Fresh);
+  CachedPages := FPages.Count;
   Result := Fresh;
 end;
 

@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, testbeans,
+  psptranslate, psphttp, pspmultipart, pspupload, pspbean, pspdispatch, pspform, psptable, pspjson, pspjsonbody, pspproblem, pspcontext, pspstdbeans, pspdb, pspstatus, pspmetrics, pspratelimit, testbeans,
   testbeansgen, testcontrollers, testactionsgen, pspbeangen, pspauth, psptotp, DateUtils;
 
 type
@@ -62,6 +62,7 @@ type
     procedure ApiAddressesAndCors;
     procedure SecurityHeadersByAddress;
     procedure HealthAndReadiness;
+    procedure MeasuresForWhoWatches;
     procedure TheSiteFileIsChecked;
     procedure MigrationsInTheSiteFile;
     procedure FlashAndSession;
@@ -227,6 +228,71 @@ begin
     StatusAnswer(Handler, 'GET', '/ready'));
   AssertEquals('sito.xml: <bean id="disk" class="THealthProbe">: THealthProbe è un controllo dello stato di salute: vive fuori dalle richieste, va dichiarato con scope="singleton"',
     ContextProblem('<bean id="disk" class="THealthProbe"/>'));
+end;
+
+{ Le misure (pspmetrics) e /metrics: i conti sono del programma intero, quindi si guardano le
+  differenze; il testo è quello del formato di Prometheus. }
+procedure TControllerTests.MeasuresForWhoWatches;
+var
+  Ok, NotFound, Failed, Total, Refusals: Int64;
+  Into: TPspMetricsText;
+  Limiter: TPspRateLimiter;
+  Databases: TPspDbRegistry;
+  Session: TPspDbSession;
+  Handler: TPspStatusHandler;
+  Answer: string;
+begin
+  Ok := PspRequestCount(2);
+  NotFound := PspRequestCount(4);
+  Failed := PspRequestCount(5);
+  Total := PspRequestTotal();
+  PspCountRequest(200, 3);
+  PspCountRequest(204, 30);
+  PspCountRequest(404, 0);
+  PspCountRequest(500, 20000);
+  { un esito che non esiste conta fra gli errori del server }
+  PspCountRequest(999, 1);
+  AssertEquals(2, Int(PspRequestCount(2) - Ok));
+  AssertEquals(1, Int(PspRequestCount(4) - NotFound));
+  AssertEquals(2, Int(PspRequestCount(5) - Failed));
+  AssertEquals(5, Int(PspRequestTotal() - Total));
+  AssertEquals(0, Int(PspRequestCount(7)));
+  { il limite dei tentativi: conta solo quelli di troppo }
+  Refusals := PspRateRefusalCount();
+  Limiter := TPspRateLimiter.Create();
+  AssertTrue(Limiter.Hit('misure', 1, 60));
+  AssertTrue(not Limiter.Hit('misure', 1, 60));
+  AssertTrue(not Limiter.Hit('misure', 1, 60));
+  AssertEquals(2, Int(PspRateRefusalCount() - Refusals));
+  { il testo: una misura, i suoi valori, le etichette protette }
+  Into := TPspMetricsText.Create();
+  Into.Describe('psp_things_total', 'counter', 'Things.');
+  Into.Value('psp_things_total', '', 7);
+  Into.Value('psp_things_total', 'kind="' + PspMetricLabel('a"b\c' + #10) + '"', 2);
+  Into.Thousandths('psp_seconds_sum', '', 20034);
+  Into.Thousandths('psp_seconds_sum', 'x="y"', 5);
+  AssertEquals('# HELP psp_things_total Things.' + #10 + '# TYPE psp_things_total counter' + #10
+    + 'psp_things_total 7' + #10 + 'psp_things_total{kind="a\"b\\c\n"} 2' + #10
+    + 'psp_seconds_sum 20.034' + #10 + 'psp_seconds_sum{x="y"} 0.005' + #10, Into.Text());
+  { le connessioni alle basi in uso: una mentre la pagina lavora, nessuna dopo }
+  Databases := TPspDbRegistry.Create();
+  Databases.Add('main', FBase + '/misure.sqlite');
+  Session := TPspDbSession.Create(Databases);
+  Session.Prepare('main', 'select 1');
+  AssertTrue(not Session.EOF());
+  AssertEquals(1, Databases.InUse(0));
+  Session.Finish();
+  AssertEquals(0, Databases.InUse(0));
+  { /metrics }
+  Handler := TPspStatusHandler.Create(Databases, nil, nil);
+  Answer := StatusAnswer(Handler, 'GET', '/metrics');
+  AssertEquals('200 # HELP psp_requests_total Requests answered by the site, by class of status.', Copy(Answer, 0, Pos(#10, Answer)));
+  AssertTrue(Pos(#10 + 'psp_requests_total{class="2xx"} ' + IntToStr(PspRequestCount(2)) + #10, Answer) >= 0);
+  AssertTrue(Pos(#10 + 'psp_request_duration_seconds_bucket{le="+Inf"} ' + IntToStr(PspRequestTotal()) + #10, Answer) >= 0);
+  AssertTrue(Pos(#10 + 'psp_request_duration_seconds_count ' + IntToStr(PspRequestTotal()) + #10, Answer) >= 0);
+  AssertTrue(Pos(#10 + 'psp_db_connections_in_use{db="main"} 0' + #10, Answer) >= 0);
+  AssertTrue(Pos(#10 + 'psp_stopping 0' + #10, Answer) >= 0);
+  AssertEquals('405 405 Method Not Allowed', StatusAnswer(Handler, 'DELETE', '/metrics'));
 end;
 
 function HstsOf(Seconds: Int): string;

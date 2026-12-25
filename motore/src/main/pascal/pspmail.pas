@@ -33,7 +33,7 @@ unit pspmail;
 interface
 
 uses
-  SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, mailkit.core, mailkit.message, mailkit.smtp, psppaths, psppassword, pspformat, psputil;
+  SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, mailkit.core, mailkit.message, mailkit.smtp, psppaths, psppassword, pspformat, psputil, pspmetrics;
 
 const
   PspMailMaxBody = 262144;
@@ -534,6 +534,7 @@ begin
     on Refused: EMail do
       Problem := 'posta: ' + PspMailText(Refused.Fault, Refused.Code, Refused.Detail, '');
   end;
+  PspCountMail(Result);
 end;
 
 function TPspMailer.SendToRelay(Message: TMailMessage; out Problem: string): Boolean;

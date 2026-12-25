@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Stato di salute e misure, tappa M3: le misure
+
+- **`GET /metrics`** sulla porta dello stato, nel formato di testo di Prometheus (`pspmetrics.pas`, senza
+  dipendenze dal motore): richieste per classe di esito, durate a fasce, richieste in corso, connessioni
+  aperte, sessioni, connessioni alle basi in uso (per base) e ferme, pagine compilate, posta partita e
+  no, rifiuti del limite dei tentativi, righe dei registri scartate, tempo dall'avvio, memoria.
+- **I due rischi del piano**: la memoria si legge (`/proc/self/statm` con `fopen` della libreria C: le
+  funzioni dei file di Blaise lo leggono vuoto); i conti sono somme atomiche (`_AtomicAddInt64` della
+  libreria di Blaise, dichiarata `external`), senza lucchetti.
+- **Misurato** contro il programma di prima (commit di M2 in un albero di lavoro sotto
+  `~/.cache/psp/misure-m3`): `ab -k -n 40000 -c 64`, 1 e 4 thread, `index.psp` e `stile.css`, due
+  serie da tre. Un thread: pagina 12 340 contro 12 380 al secondo, file 30 040 contro 30 290; quattro
+  thread: pagina 38 350 contro 39 040, file 67 030 contro 66 050. Nessuna differenza fuori dal rumore.
+- **Rispetto al piano**: le connessioni ferme sono un numero solo, non per base (il deposito di `basedb`
+  dà il totale); in più ci sono le compilazioni e `psp_stopping`. Le risposte date dallo strato HTTP
+  (400, 413, il 503 dell'arresto) si contano; le richieste alla porta dello stato no.
+- **Formato**: letto col parser di riferimento (`prometheus_client` per Python, in un ambiente sotto
+  `~/.cache/psp/prom`): 16 famiglie, nessun errore. Cercato il 2026-12-25: tipo del contenuto, fasce
+  con `le`, `+Inf` uguale al conto (la pagina di prometheus.io non letta direttamente).
+- **Verifiche**: un test nuovo nel motore (281), una verifica nella prova del server (149, quindi 206
+  con l'emporio); le verifiche di memoria della prova del server passano senza ritarature.
+
 ## 2026-12-25 — Stato di salute e misure, tappa M2: l'arresto col 503
 
 - **Che cosa succedeva prima** (letto nel codice, non misurato): dopo SIGTERM una richiesta

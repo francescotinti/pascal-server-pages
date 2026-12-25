@@ -15,7 +15,7 @@ interface
 
 uses
   SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspformat, pspdate, basedb.values, basedb.driver, basedb.target,
-  basedb.postgres, basedb.mysql, basedb.connection;
+  basedb.postgres, basedb.mysql, basedb.connection, psplock;
 
 const
   PspMaxOpenStatements = 32;
@@ -37,6 +37,9 @@ type
     FNames: TList<String>;
     FPaths: TList<String>;
     FPool: TDbPool;
+    { per base, quante connessioni le pagine stanno usando ora }
+    FInUse: TList<Int>;
+    FUseLock: TPspLock;
   public
     StatementTimeoutMs: Int;
     constructor Create;
@@ -47,6 +50,10 @@ type
     function Count: Int;
     { Il nome dell'Index-esima base, da 0, nell'ordine in cui sono state aggiunte. }
     function NameAt(Index: Int): string;
+    { Una pagina ha preso (1) o lasciato (-1) una connessione alla base di quel nome. }
+    procedure CountUse(const Name: string; Change: Int);
+    { Quante connessioni all'Index-esima base sono in uso ora. }
+    function InUse(Index: Int): Int;
     property Pool: TDbPool read FPool;
   end;
 
@@ -385,6 +392,8 @@ begin
   inherited Create();
   FNames := TList<String>.Create();
   FPaths := TList<String>.Create();
+  FInUse := TList<Int>.Create();
+  FUseLock := TPspLock.Create();
   FPool := TDbPool.Create();
   FPool.MaxIdle := 8;
   FPool.IdleMaxMs := PspDbIdleMaxMs;
@@ -424,6 +433,7 @@ begin
     raise Exception.Create('base di dati ' + Name + ': manca il file');
   FNames.Add(LowerCase(Name));
   FPaths.Add(Path);
+  FInUse.Add(0);
 end;
 
 function TPspDbRegistry.Find(const Name: string; out Path: string): Boolean;
@@ -450,6 +460,25 @@ end;
 function TPspDbRegistry.NameAt(Index: Int): string;
 begin
   Result := FNames[Index];
+end;
+
+procedure TPspDbRegistry.CountUse(const Name: string; Change: Int);
+var
+  Index: Int;
+begin
+  Index := FNames.IndexOf(LowerCase(Name));
+  if Index < 0 then
+    Exit;
+  FUseLock.Lock();
+  FInUse[Index] := FInUse[Index] + Change;
+  FUseLock.Unlock();
+end;
+
+function TPspDbRegistry.InUse(Index: Int): Int;
+begin
+  FUseLock.Lock();
+  Result := FInUse[Index];
+  FUseLock.Unlock();
 end;
 
 function PspDbProbe(Registry: TPspDbRegistry; const Name: string): string;
@@ -994,6 +1023,8 @@ begin
   for Index := 0 to FConns.Count - 1 do
   begin
     Conn := FConns[Index];
+    if FRegistry <> nil then
+      FRegistry.CountUse(Conn.Name, -1);
     { una connessione a un server torna fra quelle tenute da parte, se è sana; una transazione
       aperta e non confermata si annulla in tutti e due i casi, anche dopo un errore della pagina }
     if (Conn.Kind <> dkSqlite) and (FRegistry <> nil) then
@@ -1032,6 +1063,7 @@ begin
     Result.DeadlinePerStatement := False;
   end;
   FConns.Add(Result);
+  FRegistry.CountUse(Name, 1);
 end;
 
 procedure TPspDbSession.CloseAllOn(Conn: TDbConnection);

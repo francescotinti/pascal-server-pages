@@ -12,7 +12,7 @@ unit psphttp;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, async.fibers, async.io, Net.Sockets, Net.Tcp, psplock;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, async.fibers, async.io, Net.Sockets, Net.Tcp, psplock, pspmetrics;
 
 const
   PspMaxHeadBytes = 65536;
@@ -94,9 +94,10 @@ type
   TPspHttpConnections = class(IConnHandler)
   private
     FApp: IPspHttpHandler;
-    FActive: Int;
+    FActive, FOpen: Int;
     FActiveLock: TPspLock;
     procedure CountActive(Change: Int);
+    procedure CountOpen(Change: Int);
   public
     MaxBodyBytes: Int;
     ReadTimeoutMs: Int64;
@@ -108,6 +109,8 @@ type
     procedure HandleFrom(AConn: TTcpConn; const RemoteAddress: string);
     { Quante richieste sono in corso (lette le intestazioni, risposta non ancora scritta). }
     function ActiveRequests: Int;
+    { Quante connessioni sono aperte, ferme o con una richiesta in corso. }
+    function OpenConnections: Int;
   end;
 
   { Ascolta su 127.0.0.1 e dà ogni connessione a una fibra sua. Al posto di TTcpServer della
@@ -553,6 +556,7 @@ constructor TPspHttpConnections.Create(App: IPspHttpHandler);
 begin
   inherited Create();
   FActive := 0;
+  FOpen := 0;
   FActiveLock := TPspLock.Create();
   FApp := App;
   MaxBodyBytes := PspDefaultMaxBodyBytes;
@@ -730,6 +734,20 @@ begin
   FActiveLock.Unlock();
 end;
 
+procedure TPspHttpConnections.CountOpen(Change: Int);
+begin
+  FActiveLock.Lock();
+  FOpen := FOpen + Change;
+  FActiveLock.Unlock();
+end;
+
+function TPspHttpConnections.OpenConnections: Int;
+begin
+  FActiveLock.Lock();
+  Result := FOpen;
+  FActiveLock.Unlock();
+end;
+
 procedure TPspHttpConnections.Handle(AConn: TTcpConn);
 begin
   HandleFrom(AConn, '');
@@ -742,18 +760,23 @@ var
   Request: TPspHttpRequest;
   Response: TPspHttpResponse;
   Refusal: Int;
-  ContentLength: Int64;
+  ContentLength, StartedMs: Int64;
   KeepAlive: Boolean;
 begin
   AConn.ReadTimeoutMs := ReadTimeoutMs;
   AConn.WriteTimeoutMs := ReadTimeoutMs;
   Reader := TPspRequestReader.Create(AConn.Fd, ReadTimeoutMs);
   KeepAlive := True;
+  CountOpen(1);
+  try
   while KeepAlive do
   begin
     Refusal := Reader.ReadHead(Head);
     if Refusal < 0 then
       Break;
+    { le misure (pspmetrics) contano le richieste del sito, non quelle della porta dello stato:
+      dalle intestazioni lette alla risposta scritta }
+    StartedMs := InstantNow().ToUnixMillis();
     Request := TPspHttpRequest.Create();
     Request.RemoteAddress := RemoteAddress;
     Response := TPspHttpResponse.Create();
@@ -772,6 +795,8 @@ begin
     begin
       Response.SetText(Refusal, 'text/plain; charset=utf-8', IntToStr(Refusal) + ' ' + PspStatusText(Refusal));
       AConn.Write(PspBuildResponse(Response, False, True));
+      if not Auxiliary then
+        PspCountRequest(Refusal, InstantNow().ToUnixMillis() - StartedMs);
       { Chiudere subito, con dati del cliente non ancora letti, fa troncare la connessione dal sistema e
         il cliente può non vedere il rifiuto: si chiude solo la scrittura e si butta ciò che arriva
         ancora, con un tetto di tempo e uno di byte perché non sia un modo per tenerci occupati. }
@@ -786,6 +811,7 @@ begin
       Response.SetText(503, 'text/plain; charset=utf-8', '503 Service Unavailable');
       Response.AddHeader('Retry-After', IntToStr(PspStopRetryAfterSeconds));
       AConn.Write(PspBuildResponse(Response, False, Request.Method <> 'HEAD'));
+      PspCountRequest(503, InstantNow().ToUnixMillis() - StartedMs);
       Break;
     end;
     { dal segnale d'arresto ogni risposta chiude la sua connessione: quelle che il proxy tiene
@@ -805,9 +831,14 @@ begin
       end;
       if not AConn.Write(PspBuildResponse(Response, KeepAlive, Request.Method <> 'HEAD')) then
         KeepAlive := False;
+      if not Auxiliary then
+        PspCountRequest(Response.Status, InstantNow().ToUnixMillis() - StartedMs);
     finally
       CountActive(-1);
     end;
+  end;
+  finally
+    CountOpen(-1);
   end;
 end;
 

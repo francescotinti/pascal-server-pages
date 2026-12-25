@@ -11,7 +11,7 @@ unit pspratelimit;
 interface
 
 uses
-  SysUtils, Generics.Collections, DateUtils, psplock;
+  SysUtils, Generics.Collections, DateUtils, psplock, pspmetrics;
 
 type
   TPspRateWindow = class
@@ -125,6 +125,8 @@ begin
   finally
     FLock.Unlock();
   end;
+  if not Result then
+    PspCountRateRefusal();
 end;
 
 function TPspRateLimiter.RetryAfter(const Key: string): Int;
