@@ -668,6 +668,285 @@ begin
 end;
 
 type
+  TArticoloLegato_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TArticoloLegato_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+  end;
+
+function TArticoloLegato_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id nome repartoid posto ') >= 0;
+end;
+
+function TArticoloLegato_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TArticoloLegato;
+begin
+  Result := PspNone();
+  Target := TArticoloLegato(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticoloLegato.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TArticoloLegato.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticoloLegato.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticoloLegato.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TArticoloLegato.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticoloLegato.Nome');
+        Result := PspText(Target.Nome);
+      end;
+    'repartoid':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticoloLegato.RepartoId');
+        Target.RepartoId := Int(PspBeanInteger(Args, 0, 'TArticoloLegato.RepartoId'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticoloLegato.RepartoId');
+        Result := PspInteger(Int64(Target.RepartoId));
+      end;
+    'posto':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TArticoloLegato.Posto');
+        Target.Posto := Int(PspBeanInteger(Args, 0, 'TArticoloLegato.Posto'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TArticoloLegato.Posto');
+        Result := PspInteger(Int64(Target.Posto));
+      end;
+  else
+    PspBeanNoMember('TArticoloLegato', Member);
+  end;
+end;
+
+function TArticoloLegato_Class.TypeName: string;
+begin
+  Result := 'TArticoloLegato';
+end;
+
+function TArticoloLegato_Class.NewBean: TPspBean;
+begin
+  Result := TArticoloLegato.Create();
+end;
+
+function TArticoloLegato_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TArticoloLegato_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TArticoloLegato';
+end;
+
+function TArticoloLegato_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Nome: string read write;' + #10
+    + 'property RepartoId: Int read write;' + #10
+    + 'property Posto: Int read write;' + #10
+    ;
+end;
+
+function TArticoloLegato_Class.Nested: string;
+begin
+  Result := ''
+    + 'Reparto=object:TReparto write' + #10
+    + 'Vicini=list:TArticoloLegato write' + #10
+    ;
+end;
+
+function TArticoloLegato_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+  if Name = 'reparto' then
+    Result := TArticoloLegato(Bean).Reparto;
+end;
+
+procedure TArticoloLegato_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'reparto' then
+    TArticoloLegato(Bean).Reparto := TReparto(Value);
+end;
+
+function TArticoloLegato_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+  if (Name = 'vicini') and (TArticoloLegato(Bean).Vicini <> nil) then
+    Result := TArticoloLegato(Bean).Vicini.Count;
+end;
+
+function TArticoloLegato_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+  if Name = 'vicini' then
+    Result := TArticoloLegato(Bean).Vicini[Index];
+end;
+
+procedure TArticoloLegato_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'vicini' then
+  begin
+    if TArticoloLegato(Bean).Vicini = nil then
+      TArticoloLegato(Bean).Vicini := TList<TArticoloLegato>.Create();
+    TArticoloLegato(Bean).Vicini.Add(TArticoloLegato(Value));
+  end;
+end;
+
+type
+  TReparto_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TReparto_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+  end;
+
+function TReparto_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id nome ') >= 0;
+end;
+
+function TReparto_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TReparto;
+begin
+  Result := PspNone();
+  Target := TReparto(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TReparto.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TReparto.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TReparto.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TReparto.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TReparto.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TReparto.Nome');
+        Result := PspText(Target.Nome);
+      end;
+  else
+    PspBeanNoMember('TReparto', Member);
+  end;
+end;
+
+function TReparto_Class.TypeName: string;
+begin
+  Result := 'TReparto';
+end;
+
+function TReparto_Class.NewBean: TPspBean;
+begin
+  Result := TReparto.Create();
+end;
+
+function TReparto_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TReparto_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TReparto';
+end;
+
+function TReparto_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Nome: string read write;' + #10
+    ;
+end;
+
+function TReparto_Class.Nested: string;
+begin
+  Result := ''
+    + 'Articoli=list:TArticoloLegato write' + #10
+    ;
+end;
+
+function TReparto_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TReparto_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+function TReparto_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+  if (Name = 'articoli') and (TReparto(Bean).Articoli <> nil) then
+    Result := TReparto(Bean).Articoli.Count;
+end;
+
+function TReparto_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+  if Name = 'articoli' then
+    Result := TReparto(Bean).Articoli[Index];
+end;
+
+procedure TReparto_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'articoli' then
+  begin
+    if TReparto(Bean).Articoli = nil then
+      TReparto(Bean).Articoli := TList<TArticoloLegato>.Create();
+    TReparto(Bean).Articoli.Add(TArticoloLegato(Value));
+  end;
+end;
+
+type
   TContatore_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -749,6 +1028,8 @@ initialization
   PspBeans().Provide(TArticolo_Class.Create());
   PspBeans().Provide(TScadenza_Class.Create());
   PspBeans().Provide(TConsegna_Class.Create());
+  PspBeans().Provide(TArticoloLegato_Class.Create());
+  PspBeans().Provide(TReparto_Class.Create());
   PspBeans().Provide(TContatore_Class.Create());
 
 end.

@@ -421,7 +421,8 @@ end;
 
 (* <entity class="TCategoria" table="categorie" db="bottega" [key="Id"]>, con dentro, per ciò che non
    segue la regola dei nomi, <column property="Nome" name="titolo"/>, <column property="Sconto" empty-null="true"/>
-   (zero o vuoto si scrive NULL) e <skip property="Nota"/>. È la
+   (zero o vuoto si scrive NULL), <skip property="Nota"/>, e le associazioni:
+   <reference property="Categoria" by="CategoriaId"/>, <children property="Righe" by="OrdineId" [order="Riga"]/>. È la
    dichiarazione che la classe può fare col metodo Mapping; dove dicono cose diverse vale questa. Le
    proprietà nominate devono esistere: un nome sbagliato ferma l'avvio. *)
 procedure LoadEntity(Registry: TPspBeanRegistry; Element: TXMLElement);
@@ -457,9 +458,25 @@ begin
   begin
     Child := Children[Index];
     try
-      if (Child.Name <> 'column') and (Child.Name <> 'skip') then
-        raise Exception.Create('dentro <entity> stanno solo <column> e <skip>');
+      if (Child.Name <> 'column') and (Child.Name <> 'skip') and (Child.Name <> 'reference') and (Child.Name <> 'children') then
+        raise Exception.Create('dentro <entity> stanno solo <column>, <skip>, <reference> e <children>');
       NoChildren(Child);
+      if (Child.Name = 'reference') or (Child.Name = 'children') then
+      begin
+        { una proprietà oggetto o lista: che esista, e che il legame stia in piedi, lo dice il piano
+          della classe all'avvio (psporm), che conosce anche l'altra classe }
+        if Child.Name = 'reference' then
+        begin
+          CheckAttributes(Child, ' property by ');
+          Declared.Reference(Required(Child, 'property'), Required(Child, 'by'));
+        end
+        else
+        begin
+          CheckAttributes(Child, ' property by order ');
+          Declared.Children(Required(Child, 'property'), Required(Child, 'by'), Child.GetAttribute('order'));
+        end;
+        Continue;
+      end;
       if Child.Name = 'column' then
         CheckAttributes(Child, ' property name empty-null ')
       else

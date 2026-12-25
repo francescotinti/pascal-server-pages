@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — ORM, tappa O3: associazioni
+
+- **Dichiarate nella mappatura** (`pspmapping.pas`): `Reference(Proprietà, Legame)` per un oggetto legato
+  (molti a uno), `Children(Proprietà, Legame, Ordine)` per una lista (uno a molti); nel file del sito
+  `<reference>` e `<children>` dentro `<entity>`. Le proprietà sono quelle che il generatore già descrive
+  come oggetto o lista (`TPspNestedProperty`): nulla di nuovo nel generatore.
+- **Caricate solo su richiesta** (`psporm.pas`): `LoadReference`, `LoadChildren`, e per un elenco intero
+  `LoadReferences`, `LoadChildrenOf` con una lettura sola (`in (…)` a 200 chiavi per volta), invece di
+  una per riga. Ogni oggetto riceve una copia sua del legato; una lista già piena non si ricarica.
+- **Controlli**: la proprietà dev'essere un oggetto o una lista scrivibile, il legame una colonna intera
+  (della classe per `Reference`, dell'altra per `Children`), l'altra classe deve avere una tabella.
+  Ciò che riguarda l'altra classe si guarda dopo (`PspCheckLinks`: due classi possono nominarsi a
+  vicenda), al primo caricamento e all'avvio del server.
+- **Test**: `LinkedRows` (anche 450 chiavi, tre letture) e `LinksThatDoNotStand`; classi di prova
+  `TArticoloLegato` e `TReparto`. 299 test, anche sui tre server.
+
 ## 2026-12-25 — ORM, tappa O2: ricerca per esempio, ordinamento, pagine
 
 - **`TPspExample`** (`psporm.pas`): un oggetto della classe coi valori cercati; `Contains`, `StartsWith`,

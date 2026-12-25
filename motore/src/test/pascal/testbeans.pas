@@ -9,6 +9,7 @@ uses
 
 type
   TContatore = class;
+  TReparto = class;
 
   { una classe base del sito: i suoi membri published passano a chi ne deriva }
   TConNome = class(TPspBean)
@@ -106,6 +107,39 @@ type
     property Visto: TInstant read FVisto write FVisto;
   end;
 
+  { due classi legate, per il DAO generico: un articolo sta in un reparto (Reference), un reparto
+    ha i suoi articoli (Children), in ordine di posto }
+  TArticoloLegato = class(TPspBean)
+  private
+    FId, FRepartoId, FPosto: Int;
+    FNome: string;
+    FReparto: TReparto;
+    FVicini: TList<TArticoloLegato>;
+  public
+    procedure Mapping(Into: TPspMapping); override;
+  published
+    property Id: Int read FId write FId;
+    property Nome: string read FNome write FNome;
+    property RepartoId: Int read FRepartoId write FRepartoId;
+    property Posto: Int read FPosto write FPosto;
+    property Reparto: TReparto read FReparto write FReparto;
+    { una lista che nessuno dichiara come associazione }
+    property Vicini: TList<TArticoloLegato> read FVicini write FVicini;
+  end;
+
+  TReparto = class(TPspBean)
+  private
+    FId: Int;
+    FNome: string;
+    FArticoli: TList<TArticoloLegato>;
+  public
+    procedure Mapping(Into: TPspMapping); override;
+  published
+    property Id: Int read FId write FId;
+    property Nome: string read FNome write FNome;
+    property Articoli: TList<TArticoloLegato> read FArticoli write FArticoli;
+  end;
+
   { condiviso da tutte le pagine }
   TContatore = class(TPspBean)
   private
@@ -127,6 +161,20 @@ begin
   Into.Required('prezzocent', 'Quanto costa?');
   Into.Range('prezzocent', 'integer', '1', '100000');
   Into.Accept('attivo');
+end;
+
+procedure TArticoloLegato.Mapping(Into: TPspMapping);
+begin
+  Into.Table('psp_prova_legati');
+  Into.Database('orm');
+  Into.Reference('Reparto', 'RepartoId');
+end;
+
+procedure TReparto.Mapping(Into: TPspMapping);
+begin
+  Into.Table('psp_prova_reparti');
+  Into.Database('orm');
+  Into.Children('Articoli', 'RepartoId', 'Posto');
 end;
 
 procedure TConsegna.Mapping(Into: TPspMapping);

@@ -21,6 +21,16 @@ type
     function NewEntity: TPspBean; override;
   end;
 
+  TLegatoDao = class(TPspEntityDao)
+  protected
+    function NewEntity: TPspBean; override;
+  end;
+
+  TRepartoDao = class(TPspEntityDao)
+  protected
+    function NewEntity: TPspBean; override;
+  end;
+
   { un DAO che dice il suo ordine: dal meno caro }
   TArticoloPerPrezzoDao = class(TArticoloDao)
   protected
@@ -43,6 +53,8 @@ type
     procedure CreateTables(Session: TPspDbSession; const Address: string);
     procedure OnOneBase(const Address: string);
     procedure ByExampleOnOneBase(const Address: string);
+    procedure LinkedOnOneBase(const Address: string);
+    function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
   protected
@@ -54,6 +66,8 @@ type
     procedure RowsByKey;
     procedure InTheSiteFile;
     procedure RowsByExample;
+    procedure LinkedRows;
+    procedure LinksThatDoNotStand;
   end;
 
 implementation
@@ -74,6 +88,16 @@ end;
 function TConsegnaDao.NewEntity: TPspBean;
 begin
   Result := TConsegna.Create();
+end;
+
+function TLegatoDao.NewEntity: TPspBean;
+begin
+  Result := TArticoloLegato.Create();
+end;
+
+function TRepartoDao.NewEntity: TPspBean;
+begin
+  Result := TReparto.Create();
 end;
 
 procedure TArticoloPerPrezzoDao.DefaultOrder(Into: TPspExample);
@@ -257,6 +281,8 @@ begin
   Registry := TPspBeanRegistry.Create();
   Registry.Provide(PspBeans().FindClass('TArticolo'));
   Registry.Provide(PspBeans().FindClass('TConsegna'));
+  Registry.Provide(PspBeans().FindClass('TReparto'));
+  Registry.Provide(PspBeans().FindClass('TArticoloLegato'));
   Result := '';
   try
     PspLoadContextText(Registry, '<beans>' + Xml + '</beans>', 'sito.xml');
@@ -294,7 +320,7 @@ begin
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci; drop table x">: table: «merci; drop table x» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     Loaded('<entity class="TArticolo" table="merci; drop table x"/>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <column> e <skip>',
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <column>, <skip>, <reference> e <children>',
     Loaded('<entity class="TArticolo" table="merci"><campo/></entity>'));
   PspResetMappings();
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <column property="Colore" name="colore">: la classe TArticolo non ha una proprietà published con questo nome',
@@ -764,6 +790,261 @@ begin
   for Index := 0 to 2 do
     if GetEnvironmentVariable(Variables[Index]) <> '' then
       ByExampleOnOneBase(GetEnvironmentVariable(Variables[Index]));
+end;
+
+{ I nomi degli articoli di un reparto, nell'ordine della lista: 'Pane;Latte;'. }
+function TOrmTests.LinkedNames(Department: TReparto): string;
+var
+  Index: Int;
+begin
+  Result := '';
+  if Department.Articoli = nil then
+    Exit('(nessuna lista)');
+  for Index := 0 to Department.Articoli.Count - 1 do
+    Result := Result + Department.Articoli[Index].Nome + ';';
+end;
+
+procedure TOrmTests.LinkedOnOneBase(const Address: string);
+const
+  Names: array[0..4] of string = ('Pane', 'Latte', 'Chiodi', 'Burro', 'Senza reparto');
+  Departments: array[0..4] of Int = (1, 1, 2, 1, 0);
+  Places: array[0..4] of Int = (3, 1, 1, 2, 0);
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Linked: TLegatoDao;
+  Departments_: TRepartoDao;
+  Article: TArticoloLegato;
+  Department: TReparto;
+  Everything, All: TList<TPspBean>;
+  Index: Int;
+  Message, Seen: string;
+  Beans: TPspBeanRegistry;
+begin
+  PspResetMappings();
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  Run(Session, 'drop table if exists psp_prova_legati');
+  Run(Session, 'drop table if exists psp_prova_reparti');
+  Run(Session, 'create table psp_prova_reparti (id integer primary key, nome varchar(80))');
+  Run(Session, 'create table psp_prova_legati (id integer primary key, nome varchar(80), reparto_id integer, posto integer)');
+  Linked := TLegatoDao.Create(Session);
+  Departments_ := TRepartoDao.Create(Session);
+  for Index := 1 to 3 do
+  begin
+    Department := TReparto.Create();
+    Department.Id := Index;
+    Department.Nome := 'Reparto ' + IntToStr(Index);
+    Departments_.Save(Department);
+  end;
+  for Index := 0 to 4 do
+  begin
+    Article := TArticoloLegato.Create();
+    Article.Id := Index + 1;
+    Article.Nome := Names[Index];
+    Article.RepartoId := Departments[Index];
+    Article.Posto := Places[Index];
+    Linked.Save(Article);
+  end;
+  { leggere una riga non legge i legati }
+  Article := TArticoloLegato.Create();
+  Linked.Load(1, Article);
+  AssertTrue(Article.Reparto = nil);
+  { l'oggetto legato, quando lo si chiede }
+  AssertTrue(Linked.LoadReference(Article, 'Reparto'));
+  AssertEquals('1|Reparto 1', IntToStr(Article.Reparto.Id) + '|' + Article.Reparto.Nome);
+  { senza legame, o con un legame a una riga che non c'è: no, e la proprietà è vuota }
+  Linked.Load(5, Article);
+  AssertFalse(Linked.LoadReference(Article, 'reparto'));
+  AssertTrue(Article.Reparto = nil);
+  Article.RepartoId := 99;
+  Article.Reparto := TReparto.Create();
+  AssertFalse(Linked.LoadReference(Article, 'Reparto'));
+  AssertTrue(Article.Reparto = nil);
+  { per un elenco intero, con una lettura sola; ognuno ha un oggetto suo }
+  Everything := TList<TPspBean>.Create();
+  Linked.FindAll(Everything);
+  Linked.LoadReferences(Everything, 'Reparto');
+  Seen := '';
+  for Index := 0 to Everything.Count - 1 do
+    if TArticoloLegato(Everything[Index]).Reparto = nil then
+      Seen := Seen + '-;'
+    else
+      Seen := Seen + TArticoloLegato(Everything[Index]).Reparto.Nome + ';';
+  AssertEquals('Reparto 1;Reparto 1;Reparto 2;Reparto 1;-;', Seen);
+  AssertTrue(TArticoloLegato(Everything[0]).Reparto <> TArticoloLegato(Everything[1]).Reparto);
+  TArticoloLegato(Everything[0]).Reparto.Nome := 'cambiato';
+  AssertEquals('Reparto 1', TArticoloLegato(Everything[1]).Reparto.Nome);
+  Linked.LoadReferences(TList<TPspBean>.Create(), 'Reparto');
+  { la lista dei legati, nell'ordine dichiarato (il posto), poi la chiave }
+  Department := TReparto.Create();
+  Departments_.Load(1, Department);
+  AssertEquals('(nessuna lista)', LinkedNames(Department));
+  AssertEquals(3, Departments_.LoadChildren(Department, 'Articoli'));
+  AssertEquals('Latte;Burro;Pane;', LinkedNames(Department));
+  AssertEquals('1|2', IntToStr(Department.Articoli[0].RepartoId) + '|' + IntToStr(Department.Articoli[0].Id));
+  { una lista già piena non si ricarica }
+  Message := '';
+  try
+    Departments_.LoadChildren(Department, 'Articoli');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TRepartoDao.LoadChildren: la lista «Articoli» di TReparto ha già degli elementi: si carica in un oggetto appena letto', Message);
+  { un reparto vuoto }
+  Department := TReparto.Create();
+  Departments_.Load(3, Department);
+  AssertEquals(0, Departments_.LoadChildren(Department, 'Articoli'));
+  { per un elenco intero }
+  All := TList<TPspBean>.Create();
+  Departments_.FindAll(All);
+  Departments_.LoadChildrenOf(All, 'Articoli');
+  AssertEquals('Latte;Burro;Pane;|Chiodi;|0', LinkedNames(TReparto(All[0])) + '|' + LinkedNames(TReparto(All[1])) + '|'
+    + IntToStr(PspBeanItemCount(All[2], PspBeanNested(All[2])[0])));
+  { gli sbagli di chi scrive }
+  Message := '';
+  try
+    Linked.LoadReference(Article, 'Vicini');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao.LoadReference: la classe TArticoloLegato non dichiara un oggetto legato «Vicini» (Reference nel metodo Mapping, <reference> nel file del sito)', Message);
+  Message := '';
+  try
+    Departments_.LoadChildren(Department, 'Nome');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TRepartoDao.LoadChildren: la classe TReparto non dichiara una lista «Nome» (Children nel metodo Mapping, <children> nel file del sito)', Message);
+  { all'avvio le due classi stanno in piedi; salvare non tocca i legati }
+  Beans := TPspBeanRegistry.Create();
+  Beans.Provide(PspBeans().FindClass('TArticoloLegato'));
+  Beans.Provide(PspBeans().FindClass('TReparto'));
+  AssertEquals('', PspMappingProblem(Session, Beans));
+  Department := TReparto.Create();
+  Departments_.Load(1, Department);
+  Departments_.LoadChildren(Department, 'Articoli');
+  Department.Articoli[0].Nome := 'non scritto';
+  AssertTrue(Departments_.Update(Department));
+  Linked.Load(2, Article);
+  AssertEquals('Latte', Article.Nome);
+  { molte chiavi: più letture, lo stesso risultato }
+  Everything := TList<TPspBean>.Create();
+  for Index := 1 to 450 do
+  begin
+    Article := TArticoloLegato.Create();
+    Article.Id := 100 + Index;
+    Article.RepartoId := 1 + (Index mod 3);
+    Everything.Add(Article);
+  end;
+  Linked.LoadReferences(Everything, 'Reparto');
+  AssertEquals('Reparto 2|Reparto 1', TArticoloLegato(Everything[0]).Reparto.Nome + '|' + TArticoloLegato(Everything[449]).Reparto.Nome);
+  All := TList<TPspBean>.Create();
+  for Index := 1 to 450 do
+  begin
+    Department := TReparto.Create();
+    Department.Id := Index;
+    All.Add(Department);
+  end;
+  Departments_.LoadChildrenOf(All, 'Articoli');
+  AssertEquals('Latte;Burro;Pane;|Chiodi;|0', LinkedNames(TReparto(All[0])) + '|' + LinkedNames(TReparto(All[1])) + '|'
+    + IntToStr(PspBeanItemCount(All[449], PspBeanNested(All[449])[0])));
+  Run(Session, 'drop table psp_prova_legati');
+  Run(Session, 'drop table psp_prova_reparti');
+  Session.Finish();
+end;
+
+procedure TOrmTests.LinkedRows;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  LinkedOnOneBase(FFolder + '/legati.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      LinkedOnOneBase(GetEnvironmentVariable(Variables[Index]));
+end;
+
+procedure TOrmTests.LinksThatDoNotStand;
+var
+  Found: TPspEntityPlan;
+  Problem: string;
+begin
+  { le due classi dicono i loro legami da sé }
+  Found := PspEntityPlan(TArticoloLegato.Create());
+  AssertEquals('id, nome, reparto_id, posto', Found.ColumnList());
+  AssertEquals('1|Reparto|RepartoId|no', IntToStr(Found.Links.Count) + '|' + Found.Links[0].Nested.Name + '|' + Found.Links[0].By + '|'
+    + YesNo(Found.Links[0].IsList));
+  Found := PspEntityPlan(TReparto.Create());
+  AssertEquals('Articoli|RepartoId|Posto|si', Found.Links[0].Nested.Name + '|' + Found.Links[0].By + '|' + Found.Links[0].OrderBy + '|'
+    + YesNo(Found.Links[0].IsList));
+  PspCheckLinks(Found);
+  { dal file del sito, che vince sulla classe proprietà per proprietà }
+  AssertEquals('', Loaded('<entity class="TReparto"><children property="Articoli" by="RepartoId" order="Nome"/></entity>'
+    + '<entity class="TArticoloLegato"><reference property="Reparto" by="Posto"/></entity>'));
+  AssertEquals('Nome', PspEntityPlan(TReparto.Create()).Links[0].OrderBy);
+  AssertEquals('Posto', PspEntityPlan(TArticoloLegato.Create()).Links[0].By);
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <children property="Articoli">: manca l''attributo «by»',
+    Loaded('<entity class="TReparto"><children property="Articoli"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <reference property="Articoli" by="Id" order="Nome">: attributo sconosciuto «order» (ammessi: property by)',
+    Loaded('<entity class="TReparto"><reference property="Articoli" by="Id" order="Nome"/></entity>'));
+  { le dichiarazioni che non stanno in piedi }
+  PspResetMappings();
+  PspDeclareMapping('TReparto').Reference('Articoli', 'Id');
+  AssertEquals('TReparto: la proprietà «Articoli» è una lista, non un oggetto: si dichiara con Children', PlanProblem(TReparto.Create()));
+  PspDeclareMapping('TArticoloLegato').Children('Reparto', 'Id');
+  AssertEquals('TArticoloLegato: la proprietà «Reparto» è un oggetto, non una lista: si dichiara con Reference', PlanProblem(TArticoloLegato.Create()));
+  PspDeclareMapping('TArticoloLegato').Reference('Nome', 'RepartoId');
+  AssertEquals('TArticoloLegato: la classe non ha una proprietà published «Nome» che sia un oggetto o una lista di oggetti del sito',
+    PlanProblem(TArticoloLegato.Create()));
+  PspDeclareMapping('TArticoloLegato').Reference('Reparto', 'Nome');
+  AssertEquals('TArticoloLegato.Reparto: il legame «Nome» non è una proprietà intera con una colonna della classe',
+    PlanProblem(TArticoloLegato.Create()));
+  PspDeclareMapping('TArticoloLegato').Reference('Reparto', 'Colore');
+  AssertEquals('TArticoloLegato.Reparto: il legame «Colore» non è una proprietà intera con una colonna della classe',
+    PlanProblem(TArticoloLegato.Create()));
+  { il legame di una lista sta nell'altra classe: lo si vede guardando fino in fondo }
+  PspResetMappings();
+  PspDeclareMapping('TReparto').Children('Articoli', 'Nome');
+  Problem := '';
+  try
+    PspCheckLinks(PspEntityPlan(TReparto.Create()));
+  except
+    on E: EPspMapping do
+      Problem := E.Message;
+  end;
+  AssertEquals('TReparto.Articoli: il legame «Nome» non è una proprietà intera con una colonna della classe TArticoloLegato', Problem);
+  PspDeclareMapping('TReparto').Children('Articoli', 'RepartoId', 'Colore');
+  Problem := '';
+  try
+    PspCheckLinks(PspEntityPlan(TReparto.Create()));
+  except
+    on E: EPspMapping do
+      Problem := E.Message;
+  end;
+  AssertEquals('TReparto.Articoli: l''ordine «Colore» non è una proprietà con una colonna della classe TArticoloLegato', Problem);
+  { una classe legata che non ha una tabella }
+  PspResetMappings();
+  PspDeclareMapping('TArticoloLegato').Children('Vicini', 'RepartoId');
+  PspCheckLinks(PspEntityPlan(TArticoloLegato.Create()));
+  { (PspDeclareMapping rifà la dichiarazione da capo: le due cose si dicono sulla stessa) }
+  PspDeclareMapping('TArticoloLegato').Skip('Posto');
+  PspDeclaredMapping('TArticoloLegato').Children('Vicini', 'Posto');
+  Problem := '';
+  try
+    PspCheckLinks(PspEntityPlan(TArticoloLegato.Create()));
+  except
+    on E: EPspMapping do
+      Problem := E.Message;
+  end;
+  AssertEquals('TArticoloLegato.Vicini: il legame «Posto» non è una proprietà intera con una colonna della classe TArticoloLegato', Problem);
 end;
 
 initialization

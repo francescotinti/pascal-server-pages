@@ -861,8 +861,8 @@ Worth knowing:
   migrations: a missing table or column stops the startup with the name of the class, instead of an error
   for the first visitor. (`--no-migrate` and `--migrate-status` skip the check.)
 - A generic DAO may also have methods of its own with hand-written SQL: it is still a `TPspDao`.
-- Not there yet: associations (stage O3). Out of the plan: lazy loading, composite keys, inheritance, a
-  query language, the schema generated from the classes (it stays with the migrations).
+- Out of the plan: lazy loading, composite keys, inheritance, a query language, the schema generated
+  from the classes (it stays with the migrations).
 
 #### Query by example: `TPspExample`
 
@@ -904,6 +904,49 @@ example, to write them in a row.
 A property name the class does not have, or a criterion with a value of another type, is a mistake of the
 writer (`EPspMapping`) reported at the first search. Property names never enter the SQL: they become the
 name of the declared column, or they are refused.
+
+#### Associations: a linked object, a list of linked objects
+
+A published property that is another object of the site, or a `TList` of them, can be a link between two
+tables. The mapping only says how the link is made; **the DAO loads it, when asked**: reading a product
+does not read its category (in Hibernate it would be a `@ManyToOne` that never loads by itself, neither
+at once nor on first use).
+
+    TProdotto = class(TPspBean) …
+      property CategoriaId: Int …;                       // the column categoria_id
+      property Categoria: TCategoria …;                  // the linked object
+      property Caratteristiche: TList<TCaratteristica> …;
+    end;
+
+    procedure TProdotto.Mapping(Into: TPspMapping);
+    begin
+      Into.Table('prodotti');
+      Into.Database('bottega');
+      Into.Reference('Categoria', 'CategoriaId');                    // many to one
+      Into.Children('Caratteristiche', 'ProdottoId', 'Ordine');      // one to many, in that order
+    end;
+
+    Prodotti.Load(Id, Prodotto);
+    Prodotti.LoadReference(Prodotto, 'Categoria');
+    Prodotti.LoadChildren(Prodotto, 'Caratteristiche');
+
+| In the mapping | In the site file | What it says |
+|---|---|---|
+| `Reference('Categoria', 'CategoriaId')` | `<reference property="Categoria" by="CategoriaId"/>` | many to one: the object is the row of the other class whose key is in `CategoriaId` of this one |
+| `Children('Righe', 'OrdineId', 'Riga')` | `<children property="Righe" by="OrdineId" order="Riga"/>` | one to many: the list is the rows of the other class that have the key of this one in `OrdineId`; the order (optional) is a property of the other class, then its key |
+
+| In the DAO | What it does |
+|---|---|
+| `LoadReference(Object, 'Categoria')` | fills the property; false, and the property stays empty, if the link is zero or the row does not exist |
+| `LoadReferences(List, 'Categoria')` | the same for a whole list **with a single read**, not one per row (the "N+1 problem"); every object receives a copy of its own |
+| `LoadChildren(Object, 'Righe')` | fills the list, which must be empty; returns how many |
+| `LoadChildrenOf(List, 'Righe')` | the same for a whole list, with a single read |
+
+Worth knowing: the other class must have its own table (its `Mapping`); the two properties (object or list)
+need `write`; saving an object does not save its linked ones (each with its DAO, inside `InTransaction` if
+they must go together); a linked object appears in `PspJsonOf` like every object property. Query by
+example does not cross the links: filter on the column (`CategoriaId`). At startup the links are checked
+with the classes.
 
 ### The site file: objects and dependencies in XML (unit `pspcontext`)
 
@@ -962,7 +1005,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
-| `<entity class [table db key]>`, with `<column property [name] [empty-null]>` and `<skip property>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
+| `<entity class [table db key]>`, with `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by>`, `<children property by [order]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

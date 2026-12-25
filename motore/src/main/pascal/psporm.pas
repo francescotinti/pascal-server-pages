@@ -14,6 +14,10 @@
    Una colonna NULL si legge zero o testo vuoto (una proprietà di Pascal non è mai «nulla»), e
    si riscrive così, a meno che la dichiarazione dica EmptyIsNull per quella proprietà.
 
+   Le associazioni (un oggetto legato, una lista di oggetti legati) si dichiarano nella mappatura
+   e si caricano solo quando lo si chiede al DAO (LoadReference, LoadChildren): leggere una riga
+   non ne legge altre. Salvare un oggetto non salva i suoi legati.
+
    Ciò che non c'è: nessuna memoria degli oggetti letti (due Get danno due oggetti), nessuna
    scrittura automatica di ciò che cambia (si chiama Update), nessun caricamento pigro. *)
 unit psporm;
@@ -40,8 +44,21 @@ type
     EmptyIsNull: Boolean;
   end;
 
+  { Un'associazione della classe: la proprietà oggetto o lista, e il legame. }
+  TPspEntityLink = class
+  public
+    Nested: TPspNestedProperty;
+    By, OrderBy: string;
+    IsList: Boolean;
+  end;
+
   { La dichiarazione di una classe, controllata e messa in ordine: ciò che serve a comporre l'SQL. }
   TPspEntityPlan = class
+  public
+    Links: TList<TPspEntityLink>;
+    { nil se la classe non ha una colonna per quella proprietà; senza badare a maiuscole }
+    function ColumnOf(const PropertyName: string): TPspEntityColumn;
+    function LinkOf(const PropertyName: string): TPspEntityLink;
   public
     TypeName, Table, Database: string;
     Key: TPspEntityColumn;
@@ -141,6 +158,10 @@ type
     procedure Search(Example: TPspExample; const Order: string; Offset, Limit: Int64; Into: TList<TPspBean>);
     procedure Bind(const Param: string; Entity: TPspBean; Column: TPspEntityColumn);
     procedure Fill(Target: TPspBean);
+    procedure FillWith(Source: TPspEntityPlan; Target: TPspBean);
+    function LinkFor(const PropertyName, What: string; IsList: Boolean): TPspEntityLink;
+    procedure ReadRelated(Related: TPspEntityPlan; RelatedClass: TPspBeanClass; Match: TPspEntityColumn; Keys: TList<Int64>;
+      const Order: string; Into: TList<TPspBean>);
     procedure NeedSameClass(Entity: TPspBean; const What: string);
     function KeyOf(Entity: TPspBean): Int64;
   protected
@@ -169,6 +190,17 @@ type
     procedure SaveOrUpdate(Entity: TPspBean);
     { Falso se la riga non c'era. }
     function Delete(KeyValue: Int64): Boolean;
+    { ---- associazioni: si caricano solo quando lo si chiede qui ---- }
+    { L'oggetto legato (Mapping.Reference) dentro la proprietà di Entity. Falso, e la proprietà
+      resta com'è, se il legame è zero o la riga non c'è. }
+    function LoadReference(Entity: TPspBean; const PropertyName: string): Boolean;
+    { Lo stesso per tutti gli oggetti di una lista, con una lettura sola (non una per oggetto).
+      Ogni oggetto riceve una copia sua, anche quando il legato è lo stesso. }
+    procedure LoadReferences(Entities: TList<TPspBean>; const PropertyName: string);
+    { Gli oggetti legati (Mapping.Children) dentro la lista di Entity, che dev'essere vuota;
+      restituisce quanti. }
+    function LoadChildren(Entity: TPspBean; const PropertyName: string): Int;
+    procedure LoadChildrenOf(Entities: TList<TPspBean>; const PropertyName: string);
     { ---- per esempio ---- }
     { Le righe che somigliano all'esempio, nel suo ordine, aggiunte a Into. Example nil: tutte. }
     procedure FindFiltered(Example: TPspExample; Into: TList<TPspBean>);
@@ -183,6 +215,10 @@ type
     procedure FindForTable(Example: TPspExample; Table: TPspTable; Into: TList<TPspBean>);
   end;
 
+{ Le associazioni di un piano guardate fino in fondo: la classe legata esiste, ha una tabella, e
+  il legame è una sua colonna intera. Un errore: EPspMapping. (PspEntityPlan non lo fa, perché due
+  classi possono nominarsi a vicenda.) }
+procedure PspCheckLinks(Found: TPspEntityPlan);
 { La dichiarazione di Entity (il suo metodo Mapping, poi il file del sito), controllata. Nil se la
   classe non dichiara una tabella: non è un'entità. Un errore nella dichiarazione: EPspMapping. }
 function PspEntityPlan(Entity: TPspBean): TPspEntityPlan;
@@ -206,8 +242,69 @@ begin
   end;
 end;
 
+function TPspEntityPlan.ColumnOf(const PropertyName: string): TPspEntityColumn;
+var
+  Index: Int;
+begin
+  Result := nil;
+  for Index := 0 to Columns.Count - 1 do
+    if Columns[Index].Prop.LowerName = LowerCase(PropertyName) then
+      Result := Columns[Index];
+end;
+
+function TPspEntityPlan.LinkOf(const PropertyName: string): TPspEntityLink;
+var
+  Index: Int;
+begin
+  Result := nil;
+  for Index := 0 to Links.Count - 1 do
+    if Links[Index].Nested.LowerName = LowerCase(PropertyName) then
+      Result := Links[Index];
+end;
+
+{ Il piano della classe legata da Link. }
+function RelatedPlan(Found: TPspEntityPlan; Link: TPspEntityLink; out RelatedClass: TPspBeanClass): TPspEntityPlan;
+begin
+  RelatedClass := PspBeans().FindClass(Link.Nested.TypeName);
+  if RelatedClass = nil then
+    raise EPspMapping.Create(Found.TypeName + '.' + Link.Nested.Name + ': la classe ' + Link.Nested.TypeName
+      + ' non è fra quelle descritte dal generatore');
+  Result := PspEntityPlan(RelatedClass.NewBean());
+  if Result = nil then
+    raise EPspMapping.Create(Found.TypeName + '.' + Link.Nested.Name + ': la classe ' + Link.Nested.TypeName
+      + ' non dichiara una tabella');
+end;
+
+procedure PspCheckLinks(Found: TPspEntityPlan);
+var
+  Index: Int;
+  Link: TPspEntityLink;
+  Related: TPspEntityPlan;
+  RelatedClass: TPspBeanClass;
+  Match: TPspEntityColumn;
+begin
+  for Index := 0 to Found.Links.Count - 1 do
+  begin
+    Link := Found.Links[Index];
+    Related := RelatedPlan(Found, Link, RelatedClass);
+    if not Link.IsList then
+      Continue;
+    Match := Related.ColumnOf(Link.By);
+    if (Match = nil) or (Match.Prop.Kind <> propInteger) then
+      raise EPspMapping.Create(Found.TypeName + '.' + Link.Nested.Name + ': il legame «' + Link.By
+        + '» non è una proprietà intera con una colonna della classe ' + Related.TypeName);
+    if (Link.OrderBy <> '') and (Related.ColumnOf(Link.OrderBy) = nil) then
+      raise EPspMapping.Create(Found.TypeName + '.' + Link.Nested.Name + ': l''ordine «' + Link.OrderBy
+        + '» non è una proprietà con una colonna della classe ' + Related.TypeName);
+  end;
+end;
+
 function PspEntityPlan(Entity: TPspBean): TPspEntityPlan;
 var
+  Nested: TList<TPspNestedProperty>;
+  Wanted: TPspAssociation;
+  Link: TPspEntityLink;
+  Match: TPspEntityColumn;
   Declared: TPspMapping;
   Properties: TList<TPspBeanProperty>;
   Named: TList<String>;
@@ -233,6 +330,7 @@ begin
   for Index := 0 to Named.Count - 1 do
     if PspBeanProperty(Entity, Named[Index]) = nil then
       raise EPspMapping.Create(Title + ': la classe non ha una proprietà published «' + Named[Index] + '»');
+  Nested := PspBeanNested(Entity);
   Result := TPspEntityPlan.Create();
   Result.TypeName := Title;
   Result.Table := Declared.TableName();
@@ -272,6 +370,41 @@ begin
   end;
   if Result.Key = nil then
     raise EPspMapping.Create(Title + ': la chiave «' + Declared.KeyName() + '» non è una proprietà published scrivibile della classe');
+  { le associazioni: la proprietà oggetto o lista deve esserci e potersi scrivere; per un oggetto
+    il legame è una colonna intera di questa classe (per una lista è dell'altra: PspCheckLinks) }
+  Result.Links := TList<TPspEntityLink>.Create();
+  for Index := 0 to Declared.Associations().Count - 1 do
+  begin
+    Wanted := Declared.Associations()[Index];
+    Link := TPspEntityLink.Create();
+    Link.Nested := nil;
+    for Other := 0 to Nested.Count - 1 do
+      if Nested[Other].LowerName = LowerCase(Wanted.PropertyName) then
+        Link.Nested := Nested[Other];
+    if Link.Nested = nil then
+      raise EPspMapping.Create(Title + ': la classe non ha una proprietà published «' + Wanted.PropertyName
+        + '» che sia un oggetto o una lista di oggetti del sito');
+    if Link.Nested.IsList <> Wanted.IsList then
+    begin
+      if Wanted.IsList then
+        raise EPspMapping.Create(Title + ': la proprietà «' + Link.Nested.Name + '» è un oggetto, non una lista: si dichiara con Reference')
+      else
+        raise EPspMapping.Create(Title + ': la proprietà «' + Link.Nested.Name + '» è una lista, non un oggetto: si dichiara con Children');
+    end;
+    if not Link.Nested.Writable then
+      raise EPspMapping.Create(Title + ': la proprietà «' + Link.Nested.Name + '» è di sola lettura: il DAO non potrebbe riempirla');
+    Link.By := Wanted.By;
+    Link.OrderBy := Wanted.OrderBy;
+    Link.IsList := Wanted.IsList;
+    if not Link.IsList then
+    begin
+      Match := Result.ColumnOf(Link.By);
+      if (Match = nil) or (Match.Prop.Kind <> propInteger) then
+        raise EPspMapping.Create(Title + '.' + Link.Nested.Name + ': il legame «' + Link.By
+          + '» non è una proprietà intera con una colonna della classe');
+    end;
+    Result.Links.Add(Link);
+  end;
   if Result.Key.EmptyIsNull then
     raise EPspMapping.Create(Title + ': la chiave «' + Result.Key.Prop.Name + '» non può essere NULL');
   if Result.Key.Prop.Kind <> propInteger then
@@ -300,6 +433,12 @@ begin
     end;
     if Found = nil then
       Continue;
+    try
+      PspCheckLinks(Found);
+    except
+      on E: EPspMapping do
+        Exit(E.Message);
+    end;
     try
       Session.Prepare(Found.Database, 'select ' + Found.ColumnList() + ' from ' + Found.Table + ' where 1 = 0');
       Session.EOF();
@@ -375,13 +514,8 @@ begin
 end;
 
 function TPspEntityDao.ColumnFor(const PropertyName, What: string): TPspEntityColumn;
-var
-  Index: Int;
 begin
-  Result := nil;
-  for Index := 0 to Plan().Columns.Count - 1 do
-    if Plan().Columns[Index].Prop.LowerName = LowerCase(PropertyName) then
-      Result := Plan().Columns[Index];
+  Result := Plan().ColumnOf(PropertyName);
   if Result = nil then
     raise EPspMapping.Create(Self.ClassName + ': ' + What + ': la classe ' + Plan().TypeName + ' non ha una colonna per la proprietà «'
       + PropertyName + '»');
@@ -782,11 +916,225 @@ begin
 end;
 
 procedure TPspEntityDao.Fill(Target: TPspBean);
+begin
+  FillWith(Plan(), Target);
+end;
+
+procedure TPspEntityDao.FillWith(Source: TPspEntityPlan; Target: TPspBean);
 var
   Index: Int;
 begin
-  for Index := 0 to Plan().Columns.Count - 1 do
-    FillProperty(Target, Plan().Columns[Index].Prop, Plan().Columns[Index].Column);
+  for Index := 0 to Source.Columns.Count - 1 do
+    FillProperty(Target, Source.Columns[Index].Prop, Source.Columns[Index].Column);
+end;
+
+function TPspEntityDao.LinkFor(const PropertyName, What: string; IsList: Boolean): TPspEntityLink;
+begin
+  Result := Plan().LinkOf(PropertyName);
+  if (Result = nil) or (Result.IsList <> IsList) then
+  begin
+    if IsList then
+      raise EPspMapping.Create(Self.ClassName + '.' + What + ': la classe ' + Plan().TypeName + ' non dichiara una lista «'
+        + PropertyName + '» (Children nel metodo Mapping, <children> nel file del sito)')
+    else
+      raise EPspMapping.Create(Self.ClassName + '.' + What + ': la classe ' + Plan().TypeName + ' non dichiara un oggetto legato «'
+        + PropertyName + '» (Reference nel metodo Mapping, <reference> nel file del sito)');
+  end;
+end;
+
+const
+  { quante chiavi in un «in (…)»: sotto i limiti di ogni base, e l'istruzione resta corta }
+  KeysPerRead = 200;
+
+{ Le righe della classe legata la cui colonna Match ha uno dei valori di Keys, aggiunte a Into. }
+procedure TPspEntityDao.ReadRelated(Related: TPspEntityPlan; RelatedClass: TPspBeanClass; Match: TPspEntityColumn; Keys: TList<Int64>;
+  const Order: string; Into: TList<TPspBean>);
+var
+  Start, Index, Last: Int;
+  Marks: string;
+  Row: TPspBean;
+begin
+  Start := 0;
+  while Start < Keys.Count do
+  begin
+    Last := Start + KeysPerRead - 1;
+    if Last > Keys.Count - 1 then
+      Last := Keys.Count - 1;
+    Marks := '';
+    for Index := Start to Last do
+    begin
+      if Index > Start then
+        Marks := Marks + ', ';
+      Marks := Marks + ':k' + IntToStr(Index - Start);
+    end;
+    try
+      Db().Prepare(Related.Database, 'select ' + Related.ColumnList() + ' from ' + Related.Table + ' where ' + Match.Column
+        + ' in (' + Marks + ') order by ' + Order);
+      for Index := Start to Last do
+        Db().ParamInteger('k' + IntToStr(Index - Start), Keys[Index]);
+      while not Db().EOF() do
+      begin
+        Row := RelatedClass.NewBean();
+        FillWith(Related, Row);
+        Into.Add(Row);
+        Db().Next();
+      end;
+    except
+      on E: Exception do
+      begin
+        PspTranslateDataError(E);
+        raise;
+      end;
+    end;
+    Start := Last + 1;
+  end;
+end;
+
+{ Una copia: un oggetto nuovo con le stesse colonne. }
+function CopyOf(Related: TPspEntityPlan; RelatedClass: TPspBeanClass; Source: TPspBean): TPspBean;
+var
+  Index: Int;
+begin
+  Result := RelatedClass.NewBean();
+  for Index := 0 to Related.Columns.Count - 1 do
+    PspBeanSet(Result, Related.Columns[Index].Prop.Name, PspBeanGet(Source, Related.Columns[Index].Prop.Name));
+end;
+
+procedure TPspEntityDao.LoadReferences(Entities: TList<TPspBean>; const PropertyName: string);
+var
+  Link: TPspEntityLink;
+  Related: TPspEntityPlan;
+  RelatedClass, OwnClass: TPspBeanClass;
+  Keys: TList<Int64>;
+  Rows: TList<TPspBean>;
+  ByKey: TOrderedDictionary<string, TPspBean>;
+  Used: TOrderedDictionary<string, Boolean>;
+  Index: Int;
+  Wanted: Int64;
+  Found: TPspBean;
+  Seen: Boolean;
+begin
+  Link := LinkFor(PropertyName, 'LoadReference', False);
+  PspCheckLinks(Plan());
+  Related := RelatedPlan(Plan(), Link, RelatedClass);
+  OwnClass := PspBeans().FindClass(Plan().TypeName);
+  Keys := TList<Int64>.Create();
+  Used := TOrderedDictionary<string, Boolean>.Create();
+  for Index := 0 to Entities.Count - 1 do
+  begin
+    NeedSameClass(Entities[Index], 'LoadReference');
+    Wanted := PspBeanGet(Entities[Index], Plan().ColumnOf(Link.By).Prop.Name).IntValue;
+    if (Wanted <> 0) and not Used.TryGetValue(IntToStr(Wanted), Seen) then
+    begin
+      Used[IntToStr(Wanted)] := True;
+      Keys.Add(Wanted);
+    end;
+  end;
+  Rows := TList<TPspBean>.Create();
+  ReadRelated(Related, RelatedClass, Related.Key, Keys, Related.Key.Column, Rows);
+  ByKey := TOrderedDictionary<string, TPspBean>.Create();
+  for Index := 0 to Rows.Count - 1 do
+    ByKey[IntToStr(PspBeanGet(Rows[Index], Related.Key.Prop.Name).IntValue)] := Rows[Index];
+  Used := TOrderedDictionary<string, Boolean>.Create();
+  for Index := 0 to Entities.Count - 1 do
+  begin
+    Wanted := PspBeanGet(Entities[Index], Plan().ColumnOf(Link.By).Prop.Name).IntValue;
+    Found := nil;
+    if (Wanted = 0) or not ByKey.TryGetValue(IntToStr(Wanted), Found) then
+      Continue;
+    { il primo riceve l'oggetto letto, gli altri una copia: nessuno condivide un oggetto con un altro }
+    if Used.TryGetValue(IntToStr(Wanted), Seen) then
+      Found := CopyOf(Related, RelatedClass, Found)
+    else
+      Used[IntToStr(Wanted)] := True;
+    OwnClass.SetChild(Entities[Index], Link.Nested.LowerName, Found);
+  end;
+end;
+
+function TPspEntityDao.LoadReference(Entity: TPspBean; const PropertyName: string): Boolean;
+var
+  One: TList<TPspBean>;
+  Link: TPspEntityLink;
+begin
+  NeedSameClass(Entity, 'LoadReference');
+  Link := LinkFor(PropertyName, 'LoadReference', False);
+  One := TList<TPspBean>.Create();
+  One.Add(Entity);
+  { per dire se è stato trovato: prima la proprietà si vuota }
+  PspBeans().FindClass(Plan().TypeName).SetChild(Entity, Link.Nested.LowerName, nil);
+  LoadReferences(One, PropertyName);
+  Result := PspBeanChild(Entity, Link.Nested) <> nil;
+end;
+
+procedure TPspEntityDao.LoadChildrenOf(Entities: TList<TPspBean>; const PropertyName: string);
+var
+  Link: TPspEntityLink;
+  Related: TPspEntityPlan;
+  RelatedClass, OwnClass: TPspBeanClass;
+  Match: TPspEntityColumn;
+  Keys: TList<Int64>;
+  Rows: TList<TPspBean>;
+  Owners: TOrderedDictionary<string, TList<TPspBean>>;
+  Same: TList<TPspBean>;
+  Index, Position: Int;
+  Own: Int64;
+  Order: string;
+  Child: TPspBean;
+begin
+  Link := LinkFor(PropertyName, 'LoadChildren', True);
+  PspCheckLinks(Plan());
+  Related := RelatedPlan(Plan(), Link, RelatedClass);
+  OwnClass := PspBeans().FindClass(Plan().TypeName);
+  Match := Related.ColumnOf(Link.By);
+  Keys := TList<Int64>.Create();
+  Owners := TOrderedDictionary<string, TList<TPspBean>>.Create();
+  for Index := 0 to Entities.Count - 1 do
+  begin
+    NeedSameClass(Entities[Index], 'LoadChildren');
+    if PspBeanItemCount(Entities[Index], Link.Nested) > 0 then
+      raise EPspMapping.Create(Self.ClassName + '.LoadChildren: la lista «' + Link.Nested.Name + '» di ' + Plan().TypeName
+        + ' ha già degli elementi: si carica in un oggetto appena letto');
+    Own := KeyOf(Entities[Index]);
+    if Own = 0 then
+      Continue;
+    Same := nil;
+    if not Owners.TryGetValue(IntToStr(Own), Same) then
+    begin
+      Same := TList<TPspBean>.Create();
+      Owners[IntToStr(Own)] := Same;
+      Keys.Add(Own);
+    end;
+    Same.Add(Entities[Index]);
+  end;
+  Order := Related.Key.Column;
+  if Link.OrderBy <> '' then
+    Order := Related.ColumnOf(Link.OrderBy).Column + ', ' + Order;
+  Rows := TList<TPspBean>.Create();
+  ReadRelated(Related, RelatedClass, Match, Keys, Order, Rows);
+  for Index := 0 to Rows.Count - 1 do
+  begin
+    Same := nil;
+    if not Owners.TryGetValue(IntToStr(PspBeanGet(Rows[Index], Match.Prop.Name).IntValue), Same) then
+      Continue;
+    for Position := 0 to Same.Count - 1 do
+    begin
+      Child := Rows[Index];
+      if Position > 0 then
+        Child := CopyOf(Related, RelatedClass, Child);
+      OwnClass.AddItem(Same[Position], Link.Nested.LowerName, Child);
+    end;
+  end;
+end;
+
+function TPspEntityDao.LoadChildren(Entity: TPspBean; const PropertyName: string): Int;
+var
+  One: TList<TPspBean>;
+begin
+  NeedSameClass(Entity, 'LoadChildren');
+  One := TList<TPspBean>.Create();
+  One.Add(Entity);
+  LoadChildrenOf(One, PropertyName);
+  Result := PspBeanItemCount(Entity, LinkFor(PropertyName, 'LoadChildren', True).Nested);
 end;
 
 function TPspEntityDao.Get(KeyValue: Int64; Target: TPspBean): Boolean;

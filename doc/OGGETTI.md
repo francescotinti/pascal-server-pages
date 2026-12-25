@@ -858,8 +858,8 @@ Da sapere:
   tabella o una colonna che manca ferma l'avvio con il nome della classe, invece di un errore al primo
   visitatore. (`--no-migrate` e `--migrate-status` saltano il controllo.)
 - Un DAO generico può avere anche metodi suoi con l'SQL scritto a mano: resta un `TPspDao`.
-- Non ci sono ancora le associazioni (tappa O3). Fuori dal piano: caricamento pigro, chiavi composte,
-  ereditarietà, un linguaggio di query, lo schema generato dalle classi (resta alle migrazioni).
+- Fuori dal piano: caricamento pigro, chiavi composte, ereditarietà, un linguaggio di query, lo schema
+  generato dalle classi (resta alle migrazioni).
 
 #### Cercare per esempio: `TPspExample`
 
@@ -901,6 +901,49 @@ l'esempio, per scriverli in fila.
 Un nome di proprietà che la classe non ha, o un criterio col valore di un altro tipo, è un errore di chi
 scrive (`EPspMapping`) detto alla prima ricerca. I nomi delle proprietà non entrano mai nell'SQL: diventano
 il nome della colonna dichiarata, oppure sono rifiutati.
+
+#### Associazioni: un oggetto legato, una lista di oggetti legati
+
+Una proprietà published che è un altro oggetto del sito, o una `TList` di essi, può essere un legame fra
+due tabelle. La mappatura dice solo com'è fatto il legame; **a caricarlo è il DAO, quando glielo si chiede**:
+leggere un prodotto non legge la sua categoria (in Hibernate sarebbe un `@ManyToOne` che non si carica mai
+da solo, né subito né al primo uso).
+
+    TProdotto = class(TPspBean) …
+      property CategoriaId: Int …;                       // la colonna categoria_id
+      property Categoria: TCategoria …;                  // l'oggetto legato
+      property Caratteristiche: TList<TCaratteristica> …;
+    end;
+
+    procedure TProdotto.Mapping(Into: TPspMapping);
+    begin
+      Into.Table('prodotti');
+      Into.Database('bottega');
+      Into.Reference('Categoria', 'CategoriaId');                    // molti a uno
+      Into.Children('Caratteristiche', 'ProdottoId', 'Ordine');      // uno a molti, in quell'ordine
+    end;
+
+    Prodotti.Load(Id, Prodotto);
+    Prodotti.LoadReference(Prodotto, 'Categoria');
+    Prodotti.LoadChildren(Prodotto, 'Caratteristiche');
+
+| Nella mappatura | Nel file del sito | Che cosa dice |
+|---|---|---|
+| `Reference('Categoria', 'CategoriaId')` | `<reference property="Categoria" by="CategoriaId"/>` | molti a uno: l'oggetto è la riga dell'altra classe la cui chiave sta in `CategoriaId` di questa |
+| `Children('Righe', 'OrdineId', 'Riga')` | `<children property="Righe" by="OrdineId" order="Riga"/>` | uno a molti: la lista sono le righe dell'altra classe che in `OrdineId` hanno la chiave di questa; l'ordine (facoltativo) è una proprietà dell'altra classe, poi la sua chiave |
+
+| Nel DAO | Che cosa fa |
+|---|---|
+| `LoadReference(Oggetto, 'Categoria')` | riempie la proprietà; falso, e la proprietà resta vuota, se il legame è zero o la riga non c'è |
+| `LoadReferences(Lista, 'Categoria')` | lo stesso per un elenco intero **con una lettura sola**, non una per riga (il «problema N+1»); ogni oggetto riceve una copia sua |
+| `LoadChildren(Oggetto, 'Righe')` | riempie la lista, che dev'essere vuota; restituisce quante |
+| `LoadChildrenOf(Lista, 'Righe')` | lo stesso per un elenco intero, con una lettura sola |
+
+Da sapere: l'altra classe deve avere la sua tabella (il suo `Mapping`); le due proprietà (oggetto o lista)
+vogliono `write`; salvare un oggetto non salva i suoi legati (ognuno col suo DAO, dentro `InTransaction`
+se devono andare insieme); un oggetto legato compare in `PspJsonOf` come ogni proprietà oggetto. La ricerca
+per esempio non attraversa i legami: si filtra sulla colonna (`CategoriaId`). All'avvio i legami sono
+controllati con le classi.
 
 ### Il file del sito: oggetti e dipendenze in XML (unità `pspcontext`)
 
@@ -959,7 +1002,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key]>`, con dentro `<column property [name] [empty-null]>` e `<skip property>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key]>`, con dentro `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by>`, `<children property by [order]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

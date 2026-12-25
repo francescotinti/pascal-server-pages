@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-25. Qui solo ciò che è aperto. Le note delle tappe finite (che cosa è stato fatto, le
+Aggiornato il 2026-12-26. Qui solo ciò che è aperto. Le note delle tappe finite (che cosa è stato fatto, le
 scelte, ciò che non è stato provato tappa per tappa) sono in `doc/NOTE_TAPPE.md`; il racconto in
 `doc/HISTORY.md`.
 
@@ -11,8 +11,7 @@ stato di salute e misure, lavori in sottofondo, cache HTTP e compressione, auten
 Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da pianificare a tappe:
 
 - **ORM, in corso** (piano O1–O4 approvato il 2026-12-25; `doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il
-  DAO generico»). Fatte O1 e O2. Restano: **O3** associazioni (un oggetto, una lista) caricate solo quando il
-  DAO lo chiede; **O4** la bottega (categorie, utenti, elenco dei prodotti dell'area) sul DAO generico,
+  DAO generico»). Fatte O1, O2 e O3. Resta **O4**: la bottega (categorie, utenti, elenco dei prodotti dell'area) sul DAO generico,
   documenti, `doc/CONFRONTO.md`.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
@@ -136,6 +135,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - Ricerca per esempio: le condizioni sono tutte in «e» (niente «o», niente parentesi); senza `IgnoreCase`
   le maiuscole contano o no secondo la base (MySQL no); in SQLite `lower` non conosce le lettere
   accentate; le ore e gli istanti non fanno da esempio. Se servirà di più: un criterio in SQL scritto.
+- Associazioni: la ricerca per esempio non attraversa i legami; salvare non salva i legati; una lista già
+  piena non si ricarica (errore); molti a molti non c'è (due liste con una classe in mezzo).
 - `FindForTable` conta e poi legge, due istruzioni: fra le due una riga può nascere o sparire.
 
 ### Oggetti, dispatcher, REST, pagine

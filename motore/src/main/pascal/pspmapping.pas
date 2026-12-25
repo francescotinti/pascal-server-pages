@@ -7,7 +7,10 @@
    dentro la parola (PrezzoCent, prezzo_cent). Lo legge psporm.pas.
 
    Le dichiarazioni del file del sito stanno in un registro per nome di classe, scritto all'avvio e
-   poi solo letto. Senza dipendenze dal motore. *)
+   poi solo letto. Senza dipendenze dal motore.
+
+   Le associazioni (Reference, Children) dicono solo come due classi sono legate: a caricarle è il
+   DAO, quando glielo si chiede. *)
 unit pspmapping;
 
 interface
@@ -16,8 +19,18 @@ uses
   SysUtils, StrUtils, Generics.Collections;
 
 type
+  { Un'associazione dichiarata: una proprietà che è un altro oggetto (Reference) o una lista di
+    oggetti (Children), e la proprietà che fa da legame. }
+  TPspAssociation = class
+  public
+    PropertyName, By, OrderBy: string;
+    IsList: Boolean;
+  end;
+
   TPspMapping = class
   private
+    FAssociations: TList<TPspAssociation>;
+    procedure Associate(const PropertyName, By, OrderBy: string; IsList: Boolean);
     FTable, FDatabase, FKey: string;
     FProperties, FColumns, FSkipped, FEmptyIsNull: TList<String>;
     function IndexOfProperty(const Name: string): Int;
@@ -38,6 +51,14 @@ type
       dichiarazione leggere una riga e riscriverla cambierebbe quel NULL in 0 o ''. (Le date non
       ne hanno bisogno: una data mai assegnata parte sempre come NULL.) }
     procedure EmptyIsNull(const PropertyName: string);
+    { Molti a uno: la proprietà PropertyName è un oggetto di un'altra classe con una tabella, quello
+      la cui chiave sta nella proprietà By di questa classe (Categoria, per CategoriaId). }
+    procedure Reference(const PropertyName, By: string);
+    { Uno a molti: la proprietà PropertyName è una lista di oggetti di un'altra classe con una
+      tabella, quelli che nella loro proprietà By hanno la chiave di questo (Righe, per OrdineId);
+      OrderBy è la proprietà di quella classe che li ordina, se non basta la loro chiave. }
+    procedure Children(const PropertyName, By: string; const OrderBy: string = '');
+    function Associations: TList<TPspAssociation>;
     { Ciò che Other dichiara prende il posto di ciò che è dichiarato qui: tabella, base e chiave
       se le dice, e proprietà per proprietà; il resto rimane. }
     procedure ReplaceWith(Other: TPspMapping);
@@ -147,6 +168,39 @@ begin
   FColumns := TList<String>.Create();
   FSkipped := TList<String>.Create();
   FEmptyIsNull := TList<String>.Create();
+  FAssociations := TList<TPspAssociation>.Create();
+end;
+
+procedure TPspMapping.Associate(const PropertyName, By, OrderBy: string; IsList: Boolean);
+var
+  Index: Int;
+  Found: TPspAssociation;
+begin
+  { l'ultima cosa detta di una proprietà è quella che vale }
+  for Index := FAssociations.Count - 1 downto 0 do
+    if LowerCase(FAssociations[Index].PropertyName) = LowerCase(PropertyName) then
+      FAssociations.Delete(Index);
+  Found := TPspAssociation.Create();
+  Found.PropertyName := PropertyName;
+  Found.By := By;
+  Found.OrderBy := OrderBy;
+  Found.IsList := IsList;
+  FAssociations.Add(Found);
+end;
+
+procedure TPspMapping.Reference(const PropertyName, By: string);
+begin
+  Associate(PropertyName, By, '', False);
+end;
+
+procedure TPspMapping.Children(const PropertyName, By: string; const OrderBy: string = '');
+begin
+  Associate(PropertyName, By, OrderBy, True);
+end;
+
+function TPspMapping.Associations: TList<TPspAssociation>;
+begin
+  Result := FAssociations;
 end;
 
 function TPspMapping.IndexOfProperty(const Name: string): Int;
@@ -240,6 +294,9 @@ begin
     Skip(Other.FSkipped[Index]);
   for Index := 0 to Other.FEmptyIsNull.Count - 1 do
     EmptyIsNull(Other.FEmptyIsNull[Index]);
+  for Index := 0 to Other.FAssociations.Count - 1 do
+    Associate(Other.FAssociations[Index].PropertyName, Other.FAssociations[Index].By, Other.FAssociations[Index].OrderBy,
+      Other.FAssociations[Index].IsList);
 end;
 
 function TPspMapping.TableName: string;
