@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminutenticontroller;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, uploadfoldercheck;
 
 type
   TCarrello_Object = class(TPspBeanObject)
@@ -5220,6 +5220,79 @@ begin
   Result := TAdminRegistroController;
 end;
 
+function TAdminStatoController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminStatoController.Create();
+end;
+
+procedure TAdminStatoController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminStatoController(Target).Utenti := TUtenteDao(Value);
+    1: TAdminStatoController(Target).Accesso := TAccesso(Value);
+    2: TAdminStatoController(Target).Categorie := TCategoriaDao(Value);
+    3: TAdminStatoController(Target).Prodotti := TProdottoDao(Value);
+    4: TAdminStatoController(Target).Carrelli := TCarrelloDao(Value);
+    5: TAdminStatoController(Target).Spedizioni := TSpedizioneDao(Value);
+    6: TAdminStatoController(Target).Ordini := TOrdineDao(Value);
+    7: TAdminStatoController(Target).Fotografie := TFotoDao(Value);
+    8: TAdminStatoController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAdminStatoController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminStatoController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminStatoController';
+end;
+
+function TAdminStatoController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminStatoController_Wiring.Lineage: string;
+begin
+  Result := ' tadminstatocontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminStatoController_Wiring.Properties: string;
+begin
+  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAdminStatoController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAdminStatoController_Create;
+end;
+
+function TAdminStatoController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAdminStatoController_Assign;
+end;
+
+function TAdminStatoController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminStatoController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminStatoController;
+end;
+
 function TAdminUtentiController_Create(Session: TPspDbSession): TObject;
 begin
   Result := TAdminUtentiController.Create();
@@ -5366,6 +5439,62 @@ begin
   Result := TAdminProfiloController;
 end;
 
+function TUploadFolderCheck_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TUploadFolderCheck.Create();
+end;
+
+procedure TUploadFolderCheck_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TUploadFolderCheck_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TUploadFolderCheck_Wiring.TypeName: string;
+begin
+  Result := 'TUploadFolderCheck';
+end;
+
+function TUploadFolderCheck_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TUploadFolderCheck_Wiring.Lineage: string;
+begin
+  Result := ' tuploadfoldercheck tpsphealthcheck ';
+end;
+
+function TUploadFolderCheck_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TUploadFolderCheck_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TUploadFolderCheck_Create;
+end;
+
+function TUploadFolderCheck_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TUploadFolderCheck_Assign;
+end;
+
+function TUploadFolderCheck_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
 initialization
   PspBeans().Provide(TCarrello_Class.Create());
   PspBeans().Provide(TCategoria_Class.Create());
@@ -5432,7 +5561,9 @@ initialization
   PspBeans().ProvideWiring(TAdminRecuperaController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminReimpostaController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminRegistroController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminStatoController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminUtentiController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminProfiloController_Wiring.Create());
+  PspBeans().ProvideWiring(TUploadFolderCheck_Wiring.Create());
 
 end.

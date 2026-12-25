@@ -873,17 +873,33 @@ un'eccezione vale come un controllo non passato. È l'`HealthIndicator` di Sprin
       TUploadFolderCheck = class(TPspHealthCheck)
       public
         function Check: string; override;
-      published
-        property Folder: string read FFolder write FFolder;
       end;
 
-    <bean id="uploads" class="TUploadFolderCheck" scope="singleton">
-      <property name="Folder" value="/var/lib/sito/uploads"/>
-    </bean>
+    function TUploadFolderCheck.Check: string;
+    begin
+      Result := '';
+      if (UploadFolder() <> '') and not FolderWritable(UploadFolder()) then
+        Result := 'la cartella delle foto non si lascia scrivere';
+    end;
 
-Vive fuori dalle richieste: non ha sessione né `Db()`, non può ricevere un DAO, e `Check` può essere chiamato
-da più richieste insieme (non tiene stato). Le basi di `--db` le controlla già il server. Senza
+    <bean id="uploads" class="TUploadFolderCheck" scope="singleton" autowire="no"/>
+
+È quello della bottega (`examples/bottega/src/main/pascal/services/uploadfoldercheck.pas`). `UploadFolder()`
+è la cartella di `--uploads` (vuota se il server non ne ha una), `FolderWritable(cartella)` dice se il
+programma può crearci file: sono i due strumenti che la classe di base dà, perché un controllo vive fuori
+dalle richieste: non ha sessione né `Db()`, non può ricevere un DAO, e `Check` può essere chiamato da più
+richieste insieme (non tiene stato). Le basi di `--db` le controlla già il server. Senza
 `scope="singleton"` l'avvio si ferma.
+
+**Lo stato in una pagina dell'area riservata.** `PspStatus()` (unità `pspstatus`) dà a un controller ciò che
+la porta di `--status-port` dà a chi sorveglia, anche se quella porta è spenta: `PspStatus().Results()` sono
+gli esiti dei controlli (`Name`, `Problem` vuoto se passa; tenuti 5 secondi), e i numeri si leggono da
+`pspmetrics` (`PspRequestTotal()`, `PspRequestCount(2)`, `PspRequestMillis()`, `PspMailCount(True)`,
+`PspRateRefusalCount()`, `PspUptimeSeconds()`, `PspResidentBytes()`) e dallo stesso oggetto
+(`Site.ActiveRequests()`, `Site.OpenConnections()`, `Sessions().Count()`, `Databases().InUse(indice)`,
+`Engine.CachedPages`). Nella bottega è `/admin/stato` (`adminstatocontroller.pas`), solo per
+l'amministratore: il testo di un controllo non passato è quello del driver, e non va mostrato a tutti. È la
+pagina di Spring Boot Admin sopra Actuator.
 
 Uno `singleton` è condiviso da tutte le richieste, che corrono insieme su più thread: i suoi campi si leggono
 soltanto, oppure si proteggono (`psplock`). Non ha una richiesta: `Db()`, `GetSession` e gli altri strumenti lì

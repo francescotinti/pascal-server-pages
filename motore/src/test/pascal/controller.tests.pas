@@ -234,7 +234,7 @@ end;
   differenze; il testo è quello del formato di Prometheus. }
 procedure TControllerTests.MeasuresForWhoWatches;
 var
-  Ok, NotFound, Failed, Total, Refusals: Int64;
+  Ok, NotFound, Failed, Total, Millis, Refusals: Int64;
   Into: TPspMetricsText;
   Limiter: TPspRateLimiter;
   Databases: TPspDbRegistry;
@@ -246,6 +246,7 @@ begin
   NotFound := PspRequestCount(4);
   Failed := PspRequestCount(5);
   Total := PspRequestTotal();
+  Millis := PspRequestMillis();
   PspCountRequest(200, 3);
   PspCountRequest(204, 30);
   PspCountRequest(404, 0);
@@ -256,6 +257,7 @@ begin
   AssertEquals(1, Int(PspRequestCount(4) - NotFound));
   AssertEquals(2, Int(PspRequestCount(5) - Failed));
   AssertEquals(5, Int(PspRequestTotal() - Total));
+  AssertEquals(20034, Int(PspRequestMillis() - Millis));
   AssertEquals(0, Int(PspRequestCount(7)));
   { il limite dei tentativi: conta solo quelli di troppo }
   Refusals := PspRateRefusalCount();
@@ -293,6 +295,11 @@ begin
   AssertTrue(Pos(#10 + 'psp_db_connections_in_use{db="main"} 0' + #10, Answer) >= 0);
   AssertTrue(Pos(#10 + 'psp_stopping 0' + #10, Answer) >= 0);
   AssertEquals('405 405 Method Not Allowed', StatusAnswer(Handler, 'DELETE', '/metrics'));
+  { lo stato per chi lo mostra da dentro il sito }
+  PspSetStatus(Handler);
+  AssertTrue(PspStatus() = Handler);
+  AssertTrue(PspStatus().Databases() = Databases);
+  PspSetStatus(nil);
 end;
 
 function HstsOf(Seconds: Int): string;

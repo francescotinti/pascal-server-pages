@@ -406,6 +406,7 @@ begin
       if (Uploads = GHandler.Root) or PspIsUnder(GHandler.Root, Uploads) or PspIsUnder(Uploads, GHandler.Root) then
         raise Exception.Create('--uploads: la cartella deve stare fuori dalla radice delle pagine');
       GHandler.Engine.UploadDir := Uploads;
+      PspUploadFolder := Uploads;
     end;
     { le viste dei controller: fuori dalla radice, così nessuno le chiede direttamente }
     if Option('views', '') <> '' then
@@ -617,11 +618,13 @@ begin
     LeaveWith(1);
   end;
   GStatusServer := nil;
+  { lo stato c'è sempre (lo può mostrare una pagina del sito: PspStatus); la porta solo a richiesta }
+  GStatusHandler := TPspStatusHandler.Create(GHandler.Engine.Databases, GHandler.Engine.Sessions, PspBeans());
+  GStatusHandler.Site := GConnections;
+  GStatusHandler.Engine := GHandler.Engine;
+  PspSetStatus(GStatusHandler);
   if StatusPort > 0 then
   begin
-    GStatusHandler := TPspStatusHandler.Create(GHandler.Engine.Databases, GHandler.Engine.Sessions, PspBeans());
-    GStatusHandler.Site := GConnections;
-    GStatusHandler.Engine := GHandler.Engine;
     GStatusConnections := TPspHttpConnections.Create(GStatusHandler);
     { nessuno manda un corpo a questa porta }
     GStatusConnections.MaxBodyBytes := 1024;

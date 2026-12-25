@@ -28,6 +28,8 @@ procedure PspCountRateRefusal;
 function PspRequestCount(Hundreds: Int): Int64;
 { Le risposte in tutto. }
 function PspRequestTotal: Int64;
+{ I millisecondi spesi in tutto a servirle. }
+function PspRequestMillis: Int64;
 function PspMailCount(Sent: Boolean): Int64;
 function PspRateRefusalCount: Int64;
 { Da qui si conta il tempo dall'avvio: lo chiama il server quando comincia ad ascoltare. }
@@ -136,6 +138,11 @@ begin
   Result := 0;
   for Hundreds := 1 to 5 do
     Result := Result + PspRequestCount(Hundreds);
+end;
+
+function PspRequestMillis: Int64;
+begin
+  Result := Current(DurationSum);
 end;
 
 function PspMailCount(Sent: Boolean): Int64;

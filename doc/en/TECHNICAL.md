@@ -55,12 +55,12 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (281 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (255): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (206 checks), scheletro (10), bottega (258): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (206 checks), 234 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
-    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (255 checks)
+    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (258 checks)
     examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (10 checks)
 
 - `toolchain.version` pins the versions: Blaise v0.17.0 (the release of 2026-12-22, commit `a95836ec`),
@@ -124,7 +124,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 
 - The scheletro uses it (`examples/scheletro/src/test/pascal`, 10 checks) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 255 checks:
+  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 258 checks:
   shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for
   `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`). The server has its own next to the
   emporio's (`server.livetests.pas`: ten tests, one per subject, that can also be run alone:
@@ -510,7 +510,9 @@ The checks of `/ready`, in this order:
   catalogue, because `select 1` does not touch the file);
 - `sessions`, only with sessions in Redis or Valkey: a `PING` (with sessions in a database the check of that
   database is enough);
-- the site's own, under their `id`: classes that descend from `TPspHealthCheck` (`OBJECTS.md`, "The site file").
+- the site's own, under their `id`: classes that descend from `TPspHealthCheck` (`OBJECTS.md`, "The site file");
+  the bottega has one, on the photo folder, and shows checks and numbers at `/admin/stato`
+  (`PspStatus()`: it is there even without `--status-port`).
 
 The outcomes of databases, sessions and site are kept for 5 seconds (`PspHealthCacheMs`): whoever asks often
 does not weigh on them, and a fault shows at most 5 seconds later. The shutdown is looked at on every request.
@@ -580,7 +582,7 @@ Worth knowing:
 
 The text was read with the reference parser (`prometheus_client` for Python: 16 families, no error); the
 format was verified with a search on 2026-12-25 (the prometheus.io page was not read directly). Not tried
-with a real Prometheus.
+with a real Prometheus; `deploy/prometheus.yml` is an example of how to point it at the status port.
 
 ## Checks on values (the `validator` library)
 

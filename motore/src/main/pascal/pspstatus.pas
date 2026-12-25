@@ -47,6 +47,9 @@ type
     { Per le misure, se ci sono: le connessioni della porta del sito e il motore delle pagine. }
     Site: TPspHttpConnections;
     Engine: TPspEngine;
+    { Le basi di --db e il deposito delle sessioni, per chi mostra i numeri. }
+    function Databases: TPspDbRegistry;
+    function Sessions: TPspSessionStore;
     { Sessions e Beans possono essere nil (nessun deposito, nessun controllo del sito). }
     constructor Create(Databases: TPspDbRegistry; Sessions: TPspSessionStore; Beans: TPspBeanRegistry);
     procedure Handle(Request: TPspHttpRequest; Response: TPspHttpResponse);
@@ -58,7 +61,25 @@ type
     function MetricsText: string;
   end;
 
+{ Lo stato del programma per chi lo mostra da dentro il sito (una pagina dell'area riservata):
+  c'è anche senza --status-port; nil finché il server non è avviato. }
+function PspStatus: TPspStatusHandler;
+procedure PspSetStatus(Handler: TPspStatusHandler);
+
 implementation
+
+var
+  GStatus: TPspStatusHandler;
+
+function PspStatus: TPspStatusHandler;
+begin
+  Result := GStatus;
+end;
+
+procedure PspSetStatus(Handler: TPspStatusHandler);
+begin
+  GStatus := Handler;
+end;
 
 constructor TPspHealthResult.Create(const AName, AProblem: string);
 begin
@@ -186,6 +207,16 @@ begin
     Answer.AddText('status', 'fail');
   Answer.AddArray('checks', Items);
   Result := Answer.Text();
+end;
+
+function TPspStatusHandler.Databases: TPspDbRegistry;
+begin
+  Result := FDatabases;
+end;
+
+function TPspStatusHandler.Sessions: TPspSessionStore;
+begin
+  Result := FSessions;
 end;
 
 function TPspStatusHandler.MetricsText: string;

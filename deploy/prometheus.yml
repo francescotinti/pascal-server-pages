@@ -1,0 +1,10 @@
+# Un esempio per Prometheus: raccoglie le misure di pspd dalla porta dello stato (status-port in
+# psp.ini), ogni 15 secondi. Prometheus gira sulla stessa macchina: quella porta ascolta solo su
+# 127.0.0.1 e il proxy non la inoltra. Con più programmi, un indirizzo per ognuno in "targets".
+# Non provato con un Prometheus vero: il testo di /metrics è stato letto col suo parser per Python.
+scrape_configs:
+  - job_name: psp
+    scrape_interval: 15s
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['127.0.0.1:8081']

@@ -60,11 +60,11 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; l'acquisto di prova è in
   `pspd/src/test/pascal/emporio.livetests.pas` (57 verifiche; `./build.sh livetest -m pspd` le fa con le 149 del server).
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
-  (`models/`, `dao/` (SQL solo lì), `controllers/`, `generated/`), `views/` e `www/` accanto; in bottega e
+  (`models/`, `dao/` (SQL solo lì), `controllers/`, `services/` nella bottega (i controlli dello stato di salute), `generated/`), `views/` e `www/` accanto; in bottega e
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
   cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `src/test/pascal/bottega.livetests.pas`:
-  attese 255 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
+  attese 258 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
@@ -117,9 +117,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (281 tests)»
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (255): tre righe «ALL OK (N checks)»
+    ./build.sh livetest              # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (258): tre righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
-    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 255)
+    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 258)
     ./build.sh snapshot              # le risposte di tests/attese (server.snapshots.pas): «ALL OK (206 checks)», 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
@@ -150,7 +150,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
   `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
-- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (149 e quindi 206, 255) in
+- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (149 e quindi 206, 258) in
   `pasbuild-plugins.properties`, `CLAUDE.md`, `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
   `deploy/psp.ini`, `doc/TECNICO.md`. Un metodo nuovo di `Server`: nome in `ServerMembers`

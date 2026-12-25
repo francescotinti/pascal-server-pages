@@ -20,6 +20,7 @@ type
   private
     FSiteFolder, FDataFolder: string;
     FSite: TTestSite;
+    FStatusPort: Int;
     FVisitor, FOtherVisitor: TTestBrowser;
     FHome, FProductPage: TTestResponse;
     FThanksPath, FOrderCode, FToolsFolder, FTotpBase, FRefusal, FReturn, FProviderAddress, FMailOutput, FNewestLetter: string;
@@ -76,6 +77,7 @@ type
     procedure UsersAndRoles;
     procedure AuditLog;
     procedure LoggersAndLoggedErrors;
+    procedure HealthAndNumbers;
     procedure TooManyAttempts;
     procedure RestartsAndReset;
     procedure SitemapAndPublicAddress;
@@ -1337,6 +1339,7 @@ begin
   FOtherVisitor.Get('admin/errori').ExpectStatus(403);
   FOtherVisitor.Get('admin/ordini').ExpectNoText('href="admin/errori"');
   FVisitor.Get('admin/ordini').ExpectText('href="admin/errori"');
+  Self.HealthAndNumbers();
   Self.Leave(FOtherVisitor);
   Self.Leave(FVisitor);
 end;
@@ -1365,6 +1368,50 @@ begin
   FVisitor.Get('listino').ExpectStatus(200);
 end;
 
+
+{ Stato: i controlli dello stato di salute (quelli del server e quello del sito sulla cartella delle
+  foto) e i numeri del programma, nella pagina dell'area e sulla porta di --status-port. Comincia dal
+  guasto, perché gli esiti dei controlli si tengono cinque secondi. }
+procedure TBottegaLiveTests.HealthAndNumbers;
+var
+  Watcher: TTestBrowser;
+  Page, Ready: TTestResponse;
+  ExitCode: Int;
+  Flat: string;
+begin
+  Watcher := TTestBrowser.Create(FStatusPort, Self.Log());
+  CommandOutput(['chmod', '555', FDataFolder + '/caricati'], ExitCode);
+  Self.Check('stato: la cartella delle foto che non si lascia scrivere (il controllo scritto dal sito) porta /ready a 503 dicendo quale, e la pagina dell area lo mostra');
+  Self.ExpectNumber(0, ExitCode, 'chmod 555');
+  Ready := Watcher.Get('ready');
+  Ready.ExpectStatus(503).ExpectText('{"name":"server","status":"ok"},{"name":"db:bottega","status":"ok"}')
+    .ExpectText('{"name":"uploads","status":"fail","problem":"la cartella delle foto non si lascia scrivere"}');
+  Watcher.Get('live').ExpectStatus(200);
+  Page := FVisitor.Get('admin/stato');
+  Page.ExpectStatus(200).ExpectHeader('Cache-Control', 'no-store').ExpectText('Un controllo non passa')
+    .ExpectText('<tr><td>uploads</td><td>non passa</td><td>la cartella delle foto non si lascia scrivere</td></tr>')
+    .ExpectText('<tr><td>db:bottega</td><td>ok</td><td></td></tr>');
+  CommandOutput(['chmod', '755', FDataFolder + '/caricati'], ExitCode);
+  PauseMs(5500);
+  Self.Check('stato: rimessa la cartella i controlli passano tutti, e la pagina dà i numeri del programma (richieste per esito, lettere, memoria)');
+  Self.ExpectNumber(0, ExitCode, 'chmod 755');
+  Watcher.Get('ready').ExpectStatus(200).ExpectText('{"name":"uploads","status":"ok"}');
+  Page := FVisitor.Get('admin/stato');
+  Page.ExpectStatus(200).ExpectText('Tutti i controlli passano').ExpectText('<tr><td>server</td><td>ok</td><td></td></tr>')
+    .ExpectText('<tr><td>uploads</td><td>ok</td><td></td></tr>').ExpectNoText('non passa');
+  Flat := WithoutLineEnds(Page.Body);
+  Self.Expect(HasMatch(Flat, '<td>Richieste servite</td><td class="numero">[1-9][0-9]{2,}</td>'), 'mancano le richieste servite');
+  Self.Expect(HasMatch(Flat, '<td>— rifiutate \(4xx\)</td><td class="numero">[1-9][0-9]*</td>'), 'mancano le richieste rifiutate');
+  Self.Expect(HasMatch(Flat, '<td>Lettere partite</td><td class="numero">[1-9][0-9]*</td>'), 'mancano le lettere partite');
+  Self.Expect(HasMatch(Flat, '<td>Memoria del programma</td><td class="numero">[1-9][0-9]* MB</td>'), 'manca la memoria');
+  Self.Expect(HasMatch(Flat, '<td>Connessioni in uso alla base bottega</td><td class="numero">1</td>'), 'la connessione di questa richiesta non è contata');
+  Watcher.Get('metrics').ExpectStatus(200).ExpectText('psp_db_connections_in_use{db="bottega"} 0' + #10);
+  Self.Check('stato: solo l amministratore, e la porta del sito non conosce /ready');
+  FOtherVisitor.Get('admin/stato').ExpectStatus(403);
+  FOtherVisitor.Get('admin/ordini').ExpectNoText('href="admin/stato"');
+  FVisitor.Get('admin/ordini').ExpectText('href="admin/stato"');
+  FVisitor.Get('ready').ExpectStatus(404);
+end;
 
 procedure TBottegaLiveTests.SiteOptions(Site: TTestSite; const Database: string);
 begin
@@ -2180,6 +2227,8 @@ begin
   FSite.Option('--mail-from=ordini@example.com');
   FSite.Option('--uploads=' + FDataFolder + '/caricati');
   FSite.Option('--log-config=' + FDataFolder + '/registri.properties');
+  FStatusPort := FreePort();
+  FSite.Option('--status-port=' + IntToStr(FStatusPort));
   FSite.Option('--dev');
   Self.StartSite(FSite, '/stile.css');
   FVisitor := Self.NewBrowser(FSite);

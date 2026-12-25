@@ -382,6 +382,11 @@ type
     sessione, richiesta, Db), e Check può essere chiamato da più richieste insieme, quindi non
     tiene stato. È l'HealthIndicator di Spring. }
   TPspHealthCheck = class(TPspService)
+  protected
+    { La cartella dei file caricati (--uploads); '' se il server non ne ha una. }
+    function UploadFolder: string;
+    { Vero se in quella cartella il programma può creare file. }
+    function FolderWritable(const Folder: string): Boolean;
   public
     { '' se va bene, altrimenti che cosa non va, in una riga. }
     function Check: string; virtual;
@@ -792,7 +797,14 @@ function PspActionDateTime(Controller: TPspController; const Name: string): TDat
   regole a ogni livello; nei messaggi il campo è nominato col suo percorso: «righe[2].quanti». }
 function PspActionObject(Controller: TPspController; Target: TPspBean): TPspBean;
 
+var
+  { La cartella di --uploads, per chi vive fuori dalle richieste (i controlli dello stato di
+    salute): la imposta il server prima di ascoltare. }
+  PspUploadFolder: string;
+
 implementation
+
+function c_access(Path: Pointer; Mode: Int32): Int32; external name 'access';
 
 var
   GBeans: TPspBeanRegistry;
@@ -2246,6 +2258,22 @@ begin
 end;
 
 { ---------- il file del sito: classi per nome, oggetti dichiarati ---------- }
+
+function TPspHealthCheck.UploadFolder: string;
+begin
+  Result := PspUploadFolder;
+end;
+
+function TPspHealthCheck.FolderWritable(const Folder: string): Boolean;
+var
+  Path: string;
+begin
+  if Folder = '' then
+    Exit(False);
+  Path := Folder + #0;
+  { 3 = W_OK + X_OK: scrivere nella cartella e attraversarla }
+  Result := c_access(PChar(Path), 3) = 0;
+end;
 
 function TPspHealthCheck.Check: string;
 begin

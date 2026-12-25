@@ -1,0 +1,21 @@
+<%! var Indice: Integer; %>
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Stato</h1>
+<p class="nota">Come sta il programma. I controlli sono quelli che dà <code>GET /ready</code> sulla porta di <code>--status-port</code> a chi sorveglia il servizio; i numeri quelli di <code>GET /metrics</code>. Ripartono da zero a ogni avvio e sono di questo programma: con più programmi dietro il proxy, ognuno ha i suoi.</p>
+<% if Ruoli.Scelta = 'ok' then begin %>
+<p class="disponibile">Tutti i controlli passano.</p>
+<% end else begin %>
+<p class="avviso">Un controllo non passa: il programma si dichiara non pronto.</p>
+<% end; %>
+<table class="tabella">
+  <thead><tr><th>Controllo</th><th>Esito</th><th>Che cosa non va</th></tr></thead>
+  <tbody>
+<% for Indice := 0 to Ruoli.Conta - 1 do begin %>
+    <tr><td><%= Html(Ruoli.Codice(Indice)) %></td><td><%= Html(Ruoli.Nome(Indice)) %></td><td><%= Html(Ruoli.Nota(Indice)) %></td></tr>
+<% end; %>
+  </tbody>
+</table>
+<h2>Numeri</h2>
+<%= Tabella.Render %>
+<!--#include file="../parti/piede.inc"-->

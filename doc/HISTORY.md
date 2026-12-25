@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Stato di salute e misure, tappa M4: la bottega
+
+- **`/admin/stato`** nella bottega (`adminstatocontroller.pas`, solo amministratori, `no-store`): i
+  controlli dello stato di salute, uno per riga con ciò che non va, e i numeri del programma (richieste
+  per esito, tempo medio, in corso, connessioni, sessioni, basi, pagine compilate, lettere, rifiuti,
+  memoria). Li legge da `PspStatus()`, che ora c'è sempre: la porta di `--status-port` resta a richiesta.
+- **Un controllo scritto dal sito**: `TUploadFolderCheck` (`services/uploadfoldercheck.pas`, dichiarato
+  `singleton` in `context.xml`): la cartella delle foto deve lasciarsi scrivere. `TPspHealthCheck` dà
+  per questo `UploadFolder()` e `FolderWritable()`. La cartella `services/` è nuova: aggiunta al
+  comando del generatore in `pasbuild-plugins.properties`.
+- **Provato dal vivo** (tre verifiche nuove nella prova della bottega, 258): tolta la scrittura alla
+  cartella, `/ready` dà 503 col nome `uploads` e la pagina lo mostra; rimessa, dopo i 5 secondi degli
+  esiti tenuti da parte, tutto passa. Era il punto «non provato» di M1 (un controllo del sito dal vivo).
+- **`deploy/prometheus.yml`**: un esempio per chi raccoglie le misure. Scritto, non eseguito.
+- **Risposte registrate**: `tests/attese/bottega/scambio.txt` rifatta coi tre server delle basi accesi;
+  la differenza è la voce «Stato» nel menu dell'area (60 righe) e la riga vuota che lascia a chi non
+  è amministratore (10).
+- **`MANUALE.md` non è cambiato**, a differenza del piano: chi scrive pagine non vede nulla di nuovo
+  (stato e misure sono del programma e dei controller); la parte per chi scrive un sito è in
+  `OGGETTI.md`.
+- Non fatto: la pagina vista in un browser (provata sulle risposte).
+
 ## 2026-12-25 — Stato di salute e misure, tappa M3: le misure
 
 - **`GET /metrics`** sulla porta dello stato, nel formato di testo di Prometheus (`pspmetrics.pas`, senza

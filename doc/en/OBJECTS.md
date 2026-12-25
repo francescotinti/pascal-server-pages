@@ -876,17 +876,33 @@ that did not pass. It is Spring's `HealthIndicator`.
       TUploadFolderCheck = class(TPspHealthCheck)
       public
         function Check: string; override;
-      published
-        property Folder: string read FFolder write FFolder;
       end;
 
-    <bean id="uploads" class="TUploadFolderCheck" scope="singleton">
-      <property name="Folder" value="/var/lib/sito/uploads"/>
-    </bean>
+    function TUploadFolderCheck.Check: string;
+    begin
+      Result := '';
+      if (UploadFolder() <> '') and not FolderWritable(UploadFolder()) then
+        Result := 'la cartella delle foto non si lascia scrivere';
+    end;
 
-It lives outside the requests: it has no session and no `Db()`, it cannot receive a DAO, and `Check` may be
-called by several requests at once (it keeps no state). The databases of `--db` are already checked by the
-server. Without `scope="singleton"` startup stops.
+    <bean id="uploads" class="TUploadFolderCheck" scope="singleton" autowire="no"/>
+
+It is the bottega's (`examples/bottega/src/main/pascal/services/uploadfoldercheck.pas`). `UploadFolder()` is
+the folder of `--uploads` (empty if the server has none), `FolderWritable(folder)` says whether the program
+can create files in it: they are the two tools the base class gives, because a check lives outside the
+requests: it has no session and no `Db()`, it cannot receive a DAO, and `Check` may be called by several
+requests at once (it keeps no state). The databases of `--db` are already checked by the server. Without
+`scope="singleton"` startup stops.
+
+**The status in a page of the reserved area.** `PspStatus()` (unit `pspstatus`) gives a controller what the
+port of `--status-port` gives to whoever watches, even when that port is off: `PspStatus().Results()` are
+the outcomes of the checks (`Name`, `Problem` empty when it passes; kept for 5 seconds), and the numbers are
+read from `pspmetrics` (`PspRequestTotal()`, `PspRequestCount(2)`, `PspRequestMillis()`,
+`PspMailCount(True)`, `PspRateRefusalCount()`, `PspUptimeSeconds()`, `PspResidentBytes()`) and from the
+same object (`Site.ActiveRequests()`, `Site.OpenConnections()`, `Sessions().Count()`,
+`Databases().InUse(index)`, `Engine.CachedPages`). In the bottega it is `/admin/stato`
+(`adminstatocontroller.pas`), for the administrator only: the text of a check that did not pass is the
+driver's, and must not be shown to everyone. It is the Spring Boot Admin page on top of Actuator.
 
 A `singleton` is shared by all the requests, which run together on several threads: its fields are only read, or
 they are protected (`psplock`). It has no request: `Db()`, `GetSession` and the other tools give an error there.

@@ -51,12 +51,12 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (281 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (255): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (206 verifiche), scheletro (10), bottega (258): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (206 checks), 234 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
-    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (255 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (258 verifiche)
     examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (10 verifiche)
 
 - `toolchain.version` fissa le versioni: Blaise v0.17.0 (la release del 2026-12-22, commit `a95836ec`),
@@ -119,7 +119,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 
 - Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 10 verifiche) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 255 verifiche:
+  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 258 verifiche:
   negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`
   per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`). Il server ha le sue accanto a quelle
   dell'emporio (`server.livetests.pas`: dieci prove, una per argomento, che si lanciano anche da sole:
@@ -504,7 +504,9 @@ I controlli di `/ready`, in quest'ordine:
   catalogo, perché `select 1` non tocca il file);
 - `sessions`, solo con le sessioni in Redis o Valkey: un `PING` (con le sessioni in una base vale il controllo
   di quella base);
-- quelli del sito, col loro `id`: classi che derivano da `TPspHealthCheck` (`OGGETTI.md`, «Il file del sito»).
+- quelli del sito, col loro `id`: classi che derivano da `TPspHealthCheck` (`OGGETTI.md`, «Il file del sito»);
+  la bottega ne ha uno, sulla cartella delle foto, e mostra controlli e numeri in `/admin/stato`
+  (`PspStatus()`: c'è anche senza `--status-port`).
 
 Gli esiti di basi, sessioni e sito si tengono 5 secondi (`PspHealthCacheMs`): chi interroga spesso non pesa su
 di loro, e un guasto si vede al più 5 secondi dopo. L'arresto si guarda a ogni richiesta. Quando la porta
@@ -574,7 +576,8 @@ Da sapere:
 
 Il testo è stato letto col parser di riferimento (`prometheus_client` per Python: 16 famiglie, nessun
 errore); il formato è stato verificato con una ricerca il 2026-12-25 (la pagina di prometheus.io non è stata
-letta direttamente). Non provato con un Prometheus vero.
+letta direttamente). Non provato con un Prometheus vero; `deploy/prometheus.yml` è un esempio di come
+lo si punta alla porta dello stato.
 
 ## Controlli sui valori (la libreria `validator`)
 

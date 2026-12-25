@@ -51,6 +51,12 @@
     <property name="Registro" ref="registro"/>
   </bean>
 
+  <!-- ===== Lo stato di salute =====
+       Un controllo del sito: GET /ready sulla porta di --status-port lo interroga insieme a quelli
+       del server (le basi, le sessioni), e /admin/stato lo mostra. Vive fuori dalle richieste,
+       quindi è uno solo per tutto il programma (singleton) e non riceve DAO. -->
+  <bean id="uploads" class="TUploadFolderCheck" scope="singleton" autowire="no"/>
+
   <!-- ===== Chi li riceve ===== -->
   <!-- I controller li ricevono da soli, per tipo (default-autowire). Qui lo stesso scritto a mano,
        per la guardia dell'area riservata: proprietà per proprietà, con l'id dell'oggetto. -->
@@ -134,6 +140,7 @@
   <action method="POST" path="/admin/categorie/{id}" class="TAdminCategorieController" action="SalvaOTogli"/>
   <controller path="/admin/registro" class="TAdminRegistroController"/>
   <controller path="/admin/errori" class="TAdminErroriController"/>
+  <controller path="/admin/stato" class="TAdminStatoController"/>
   <action method="GET" path="/admin/logger" class="TAdminLoggerController" action="Elenco"/>
   <action method="POST" path="/admin/logger" class="TAdminLoggerController" action="Cambia"/>
   <action method="GET" path="/admin/utenti" class="TAdminUtentiController" action="Elenco"/>

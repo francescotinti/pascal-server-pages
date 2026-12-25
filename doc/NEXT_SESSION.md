@@ -47,7 +47,19 @@ misure nel formato di Prometheus); una tappa, il suo commit, la CI verde, poi la
   - misurato: nessuna differenza di velocità col programma di prima (1 e 4 thread).
   Non provato: un Prometheus vero che raccoglie (letto il testo col parser di riferimento per Python);
   il costo con 24 thread (misurato con 1 e 4); le misure dopo giorni di servizio.
-- M4 da fare: bottega (`/admin/stato`, un controllo d'esempio), `deploy/`, documenti.
+- M4 **fatta** (2026-12-25): nella bottega `/admin/stato` (controlli e numeri, solo amministratori) e
+  un controllo scritto dal sito sulla cartella delle foto (`doc/OGGETTI.md`, «Il file del sito»);
+  `deploy/prometheus.yml`. **Il piano dello stato di salute e delle misure è finito.** Da sapere:
+  - **la bottega dell'utente sulla 8091 va riavviata** per avere la pagina (gira col programma di
+    prima, e con `--dev` il menu nuovo porta a un indirizzo che quel programma non ha);
+  - `examples/bottega/avvia.sh` non è stato toccato (è dell'utente): la pagina funziona lo stesso,
+    `/ready` e `/metrics` ci sono solo aggiungendo `--status-port=PORTA`;
+  - la pagina mostra i numeri del programma che risponde: con più programmi dietro il proxy ognuno
+    dà i suoi;
+  - `MANUALE.md` non è cambiato (chi scrive pagine non vede nulla di nuovo).
+  Non provato: la pagina in un browser; `deploy/prometheus.yml` con un Prometheus vero.
+  **Da decidere dall'utente** (da M2): durante l'arresto, servire la richiesta arrivata su una
+  connessione aperta e chiuderla, invece del 503 (una riga in `psphttp.pas`).
 - Fuori dal piano: tracce distribuite, invio delle misure a un raccoglitore, contatori dichiarati dalle
   pagine, misure per singola pagina, la pagina di stato nello scheletro.
 
