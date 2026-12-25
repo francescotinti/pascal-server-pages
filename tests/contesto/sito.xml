@@ -8,6 +8,8 @@
        contenuti del sito lì è spenta, e ce n'è una solo di prova -->
   <!-- i file sotto /fisso si tengono un'ora senza richiederli; gli altri si richiedono ogni volta -->
   <cache path="/fisso" max-age="3600"/>
+  <!-- questa pagina risponde col validatore del suo corpo: a chi l'ha già, un 304 -->
+  <etag path="/listino.psp"/>
   <security csp="default-src 'self'; frame-ancestors 'none'"/>
   <security path="/api" frame="sameorigin" referrer="off" csp="off" csp-report-only="default-src 'none'"/>
 </beans>

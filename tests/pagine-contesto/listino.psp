@@ -1,0 +1,1 @@
+<%! var Riga: Integer; %>Listino<% for Riga := 1 to 3 do Write(' ' + IntToStr(Riga * Riga)); if Request.QueryString('cookie') <> '' then Response.Cookies['visto'] := 'si'; %>

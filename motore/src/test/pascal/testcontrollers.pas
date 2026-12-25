@@ -624,6 +624,9 @@ end;
 
 procedure TCtlTutto.Handle;
 begin
+  { una risposta con la sua versione: a chi l'ha già basta un 304 }
+  if (QueryString('versione') <> '') and NotModified(QueryString('versione')) then
+    Exit;
   Write('tutto: ' + ServerVariable('REQUEST_METHOD') + ' ' + QueryString('dove'));
 end;
 

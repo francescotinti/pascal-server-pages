@@ -16,7 +16,7 @@ pacchetti di terzi · (d) non c'è.
 
 | Framework | Versione | Data | Fonte |
 |---|---|---|---|
-| Pascal Server Pages | ramo `main`, dopo la tappa C1 della cache HTTP | 2026-12-25 | questo repository |
+| Pascal Server Pages | ramo `main`, dopo la tappa C3 della cache HTTP | 2026-12-25 | questo repository |
 | Spring Boot | 4.2.1 (4.2.0 il 2026-11-19) | 2026-12-18 | ✓ https://api.github.com/repos/spring-projects/spring-boot/releases |
 | Ruby on Rails | 8.1.4.1 (8.1.0 il 2025-10-22 ~; la 8.2 non è uscita ~) | 2026-11-04 | ✓ https://rubygems.org/api/v1/gems/rails.json |
 | Django | 6.1.4 (6.1 il 2026-08-05) | 2026-12-02 | ✓ https://www.djangoproject.com/download/ |
@@ -28,7 +28,7 @@ pacchetti di terzi · (d) non c'è.
 
 | | File statici: copia già avuta | Risposte dinamiche: copia già avuta | Compressione | Parte di un file (`Range`) |
 |---|---|---|---|---|
-| **Pascal Server Pages** | (a) `ETag`, `Last-Modified`, 304, anche per `SendFile` (C1) | (d) in piano: C3 | (d) in piano: C4; oggi la fa nginx davanti | (d) |
+| **Pascal Server Pages** | (a) `ETag`, `Last-Modified`, 304, anche per `SendFile` | (a) `NotModified` nei controller, `<etag>` nel file del sito | (d) in piano: C4; oggi la fa nginx davanti | (d) |
 | Spring Boot | (a) `Last-Modified` ✓; file già compressi gzip/br (`EncodedResourceResolver`) ✓ | (a) `ResponseEntity….eTag()`, `checkNotModified`, `ShallowEtagHeaderFilter` ✓ | (a) `server.compression.enabled` ✓ (quali algoritmi: non detto) | (a) per `Resource` e file statici ✓ |
 | Rails | (a) `ActionDispatch::Static` ~; in produzione (b) Thruster ✓ | (a) `Rack::ETag` e `Rack::ConditionalGet` già accesi; `fresh_when`, `stale?` ✓ | (b) Thruster, solo gzip ✓ | ~ |
 | Django | (d) non serve file in produzione ✓ (WhiteNoise, di terzi ~) | (a) decoratori `condition`, `etag`, `last_modified`; `ConditionalGetMiddleware` ✓ | (a) `GZipMiddleware`, solo gzip ✓ | (d) ✓ |
@@ -112,7 +112,7 @@ Fonti: ✓ https://docs.spring.io/spring-boot/reference/actuator/endpoints.html 
 
 | | File caricati su un deposito esterno (S3…) | Varianti delle immagini | Impronta nei nomi di stile e script |
 |---|---|---|---|
-| **Pascal Server Pages** | (d) solo una cartella del disco (`--uploads`) | (a) ridurre e ritagliare (libgd, TurboJPEG) | (d) in piano: C2 |
+| **Pascal Server Pages** | (d) solo una cartella del disco (`--uploads`) | (a) ridurre e ritagliare (libgd, TurboJPEG) | (a) `Server.Asset`: la versione (dimensione e data) nell'indirizzo |
 | Spring Boot | (d) ~ | (d) ~ | (a) `VersionResourceResolver` ✓ |
 | Rails | (a) Active Storage: disco, S3, GCS ✓ | (a) libvips o ImageMagick ✓ | (b, già incluso) Propshaft ✓ |
 | Django | (a) solo l'astrazione, col disco ✓; S3 di terzi ~ | (d) ~ | (a) `ManifestStaticFilesStorage` ✓ |
@@ -185,8 +185,7 @@ Fonti: ✓ https://rubygems.org/stats · ✓ https://pypi.org/ · ✓ https://pa
   lavori in coda e a orario (Django e ASP.NET Core non hanno una coda che resta; Phoenix la prende da terzi),
   migrazioni, secondo fattore a tempo (dentro solo in ASP.NET Core; in Laravel col pacchetto ufficiale),
   limite alle richieste, cliente OpenID Connect.
-- **Indietro dove quasi tutti ci sono**: copia già avuta per le risposte dinamiche e compressione (tappe C3
-  e C4), impronta nei nomi delle risorse (C2), lingue, ORM, aggiornamenti dal vivo (ogni altro ha almeno
+- **Indietro dove quasi tutti ci sono**: compressione (tappa C4), lingue, ORM, aggiornamenti dal vivo (ogni altro ha almeno
   la risposta a pezzi), più piattaforme, generatori di partenza.
 - **Indietro dove gli altri si stanno muovendo ora**: passkey (Spring Security, Laravel, ASP.NET Core le
   hanno; Rails, Django e Phoenix no), tracce OpenTelemetry (dentro in Spring Boot e ASP.NET Core).

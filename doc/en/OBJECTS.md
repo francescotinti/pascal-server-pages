@@ -846,6 +846,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
 | `<cache path max-age [immutable]>` | `AddCache`: for how many seconds the browser keeps, without asking again, the files served at that address and below (files of the root and files of `SendFile`, not pages); `max-age="0"` = asked for every time, which is what holds without rules; `immutable="true"` only where the content of an address never changes. The rule of the longest address wins. Stylesheets and scripts do not need it: `Server.Asset` gives them an address with the version, good for a year |
+| `<etag path>` | `AddBodyETag`: the pages and controllers at that address and below answer with the validator of their body (`ETag`), and to whoever already holds that response the server sends a 304. The page still runs: what is saved is the sending, not the work (to save the work: `NotModified` in the controller). Not for a response carrying a new cookie |
 | `<security [path frame referrer opener hsts hsts-subdomains csp csp-report-only]>` | `AddSecurity`, `SetHsts`: the security headers of those addresses (the whole site without `path`; `hsts` only there, and it wants `--trust-proxy`); what a rule does not write it inherits from the rule of the shorter path (`TECHNICAL.md`, "Security headers") |
 | `<protect path [role login except methods scope]>` | `AddProtection`: those addresses want somebody logged in ("Who is logged in", below) |
 | `<migrations db path>` | `AddMigrations`: the folder of the numbered SQL files of a database, applied at start-up (`TECHNICAL.md`, "Migrations"); `path` starts from the folder of this file |
@@ -1344,6 +1345,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 | `<intercept-url pattern access>`, `authorizeHttpRequests`, `AccessDeniedHandler` | `<protect path role login except>` in the site file; `TPspErrorHandler.Forbidden` |
 | `@RequestBody` | a JSON body fills the arguments of the action and its `TPspRequestData` object, like a form |
 | `ResponseEntity.created(…)`, `noContent()`, `ProblemDetail` | `Created`, `NoContent`, `Fail` (`Conflict`, `Unprocessable`): the problem in JSON to whoever speaks JSON |
+| `WebRequest.checkNotModified(…)`, `ShallowEtagHeaderFilter` | `NotModified(Version)` in the controller; `<etag path>` in the site file |
 | `applicationContext.xml`, `@Configuration` class | the site file (`context.xml`, `--context=FILE`, above); or the same things in Pascal, with `PspBeans()` |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), common `@ModelAttribute` | `TPspInterceptor` (`Before`, `After`) and `PspBeans().AddInterceptor` |
 | `@ExceptionHandler` in the controller, `@ControllerAdvice` | `OnError` of the controller; for the whole site `TPspErrorHandler` with `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: the error pages of `web.xml`, `<error-page>`) |

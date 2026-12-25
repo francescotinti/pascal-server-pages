@@ -53,9 +53,9 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (290 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (291 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (208 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (209 checks), scheletro (10), bottega (265): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -86,8 +86,8 @@ Commands, from the root:
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 151 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 208) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 152 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 209) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -1136,7 +1136,16 @@ quotes), which, when it is the one the file has now, means `max-age=31536000, im
 not (an old page, another program with another file date) lengthens nothing; the rule
 `<cache path max-age [immutable]>` of the site file with the longest address covering the request;
 otherwise `no-cache`. The version holds only for files of the root, not for `SendFile`; the `<cache>`
-rules for both, never for pages. Not there: `Range`, `If-Match`,
+rules for both, never for pages.
+
+**Pages and controllers already held**: two ways, both with a weak validator (`W/"…"`, 32 digits of the
+digest) and `Cache-Control: private, no-cache` when the response has none of its own. `NotModified(Version)`
+in a controller: the validator is the digest of a text chosen by the controller (a revision, a date), and
+if the caller already holds that version the response is a 304 and the controller leaves before doing the
+work. `<etag path>` in the site file: the validator is the digest of the type and body of the response,
+computed after the page has run (SHA-256 of the body at every request under that address: not measured);
+it holds for 200 responses to `GET` and `HEAD` that carry no new cookie and have no validator already. A
+304 goes out with no body and no type, whatever the page wrote. Not there: `Range`, `If-Match`,
 `If-Unmodified-Since`, `If-Range`.
 
 **Site startup**: if there is a `global.psp` in the root, the server runs it once before accepting
@@ -1572,7 +1581,7 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 - A timeout on the whole request (there is only the one on silence, and it must be asked for: `--read-timeout`).
 - Data: Oracle's `libmysqlclient` in place of `libmariadb`; client certificates towards the database; read-only
   databases.
-- Compressed responses; part of a file (`Range`); validators for pages.
+- Compressed responses; part of a file (`Range`).
 - In the interpreter and in the classes: see "Not there" and "There is no" in "The interpreter".
 - Other platforms (ARM64, Windows, macOS).
 

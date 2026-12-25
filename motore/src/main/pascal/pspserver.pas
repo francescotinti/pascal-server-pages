@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp, pspcache, pspmultipart, pspjsonbody, pspproblem, pspbean, psplog,
+  psptranslate, pspengine, psphttp, pspcache, psppassword, pspmultipart, pspjsonbody, pspproblem, pspbean, psplog,
   logkit.event, logkit.logger;
 
 const
@@ -233,7 +233,7 @@ var
   Request: TPspPageRequest;
   Response: TPspPageResponse;
   Index, Position: Int;
-  ETag, Modified: string;
+  ETag, Modified, BodyTag: string;
   Unchanged: Boolean;
 begin
   Request := TPspPageRequest.Create();
@@ -312,6 +312,20 @@ begin
   Unchanged := False;
   ETag := '';
   Modified := '';
+  BodyTag := '';
+  { <etag> nel file del sito: il validatore di una pagina è l'impronta di ciò che ha scritto. La
+    pagina gira comunque (si risparmia l'invio, non il lavoro); non per una risposta che porta un
+    cookie nuovo, né se la pagina ha già il suo validatore (NotModified di un controller) }
+  if (Response.SendFilePath = '') and (Response.StatusCode = 200) and (Response.CookieLines.Count = 0)
+    and ((ARequest.Method = 'GET') or (ARequest.Method = 'HEAD')) and PspBeans().HasBodyETag(ARequest.Path) then
+  begin
+    BodyTag := 'W/"' + Copy(PspTokenHash(Response.ContentType + #10 + Response.Body), 0, 32) + '"';
+    for Index := 0 to Response.HeaderNames.Count - 1 do
+      if LowerCase(Response.HeaderNames[Index]) = 'etag' then
+        BodyTag := '';
+    if BodyTag <> '' then
+      Unchanged := PspETagListed(ARequest.Header('if-none-match'), BodyTag);
+  end;
   if Response.SendFilePath <> '' then
   begin
     { come per un file della radice: chi ha già la copia giusta riceve un 304, e il file non si legge }
@@ -322,7 +336,8 @@ begin
       Response.Body := PspReadFile(Response.SendFilePath);
     end;
   end;
-  if Unchanged then
+  { un 304, deciso qui o dal controller (NotModified), non porta corpo né tipo }
+  if Unchanged or (Response.StatusCode = 304) then
     AResponse.SetText(304, '', '')
   else
   begin
@@ -331,6 +346,14 @@ begin
   end;
   for Index := 0 to Response.HeaderNames.Count - 1 do
     AResponse.AddHeader(Response.HeaderNames[Index], Response.HeaderValues[Index]);
+  if Response.SendFilePath = '' then
+  begin
+    AddUnlessGiven(AResponse, 'ETag', BodyTag);
+    { una risposta composta per chi la chiede, col suo validatore: la copia è solo sua, e la
+      richiede ogni volta }
+    if AResponse.Headers.First('ETag') <> '' then
+      AddUnlessGiven(AResponse, 'Cache-Control', 'private, no-cache');
+  end;
   if Response.SendFilePath <> '' then
   begin
     { ciò che la pagina ha deciso da sé (Response.Expires, un'intestazione sua) resta com'è }

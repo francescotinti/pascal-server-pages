@@ -541,6 +541,13 @@ begin
         NoChildren(Element);
         LoadCache(Registry, Element);
       end;
+    'etag':
+      begin
+        { le pagine e i controller a path e sotto rispondono col validatore del loro corpo }
+        CheckAttributes(Element, ' path ');
+        NoChildren(Element);
+        Registry.AddBodyETag(Required(Element, 'path'));
+      end;
     'security':
       begin
         { le intestazioni di sicurezza degli indirizzi a path e sotto (tutto il sito, se non si scrive) }
@@ -590,7 +597,7 @@ begin
       end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, '
-      + 'error-handler, cors, cache, security, protect, migrations, formats, message, rules)');
+      + 'error-handler, cors, cache, etag, security, protect, migrations, formats, message, rules)');
   end;
 end;
 

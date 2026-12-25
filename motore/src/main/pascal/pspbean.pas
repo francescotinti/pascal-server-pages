@@ -18,7 +18,7 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, psputil, pspproblem, psprules, Json.Types, Json.Reader, logkit.event, logkit.logger;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, pspcache, psputil, pspproblem, psprules, Json.Types, Json.Reader, logkit.event, logkit.logger;
 
 const
   { quanti livelli di oggetti dentro oggetti, e quanti elementi in una lista, accetta una richiesta }
@@ -246,6 +246,11 @@ type
       Conflict è Fail(409), Unprocessable Fail(422): i dati si leggono ma non vanno bene. }
     procedure Created(const Location: string);
     procedure NoContent;
+    { La risposta ha una versione (un numero di revisione, la data dell'ultima modifica: qualsiasi
+      testo che cambia quando cambia la risposta): parte col suo validatore (ETag), e se chi chiede
+      ha già quella versione la risposta è un 304 senza corpo. Vero in quel caso: il controller
+      esce senza fare il resto («if NotModified(Versione) then Exit;»). Solo per GET e HEAD. }
+    function NotModified(const Version: string): Boolean;
     procedure Fail(Code: Int; const Detail: string);
     procedure Conflict(const Detail: string);
     procedure Unprocessable(const Detail: string);
@@ -683,6 +688,7 @@ type
     FSecurity: TList<TPspSecurityRule>;
     FDefaultSecurity: TPspSecurityRule;
     FCache: TList<TPspCacheRule>;
+    FBodyETags: TList<string>;
     FHsts: string;
     FProtections: TList<TPspProtectRule>;
     { il numero, fra i DAO e i servizi, dell'oggetto che dice chi è entrato; -1 se non c'è }
@@ -763,6 +769,11 @@ type
       '' se nessuna. }
     procedure AddCache(const Path: string; MaxAge: Int; Immutable: Boolean);
     function FindCache(const Path: string): string;
+    { Le pagine e i controller degli indirizzi a Path e sotto rispondono col validatore del loro
+      corpo (<etag> nel file del sito): a chi ha già quella risposta il server manda un 304. La
+      pagina gira lo stesso: si risparmia l'invio, non il lavoro. }
+    procedure AddBodyETag(const Path: string);
+    function HasBodyETag(const Path: string): Boolean;
     { Gli indirizzi dei controller a Path e sotto vogliono qualcuno che è entrato (<protect> nel
       file del sito). Roles: i ruoli fra cui averne uno, separati da virgole o spazi ('' = basta
       essere entrati). Login: dove mandare un browser che non è entrato ('' = 401); quell'indirizzo
@@ -1223,6 +1234,19 @@ begin
   NeedContext().SetStatus(201, 'Created');
   if Location <> '' then
     NeedContext().SetHeader('Location', Location);
+end;
+
+function TPspController.NotModified(const Version: string): Boolean;
+var
+  Tag: string;
+begin
+  { il validatore è un'impronta della versione: qualsiasi testo va bene, e non esce com'è }
+  Tag := 'W/"' + Copy(PspTokenHash(Version), 0, 32) + '"';
+  NeedContext().SetHeader('ETag', Tag);
+  Result := PspNotModified(NeedContext().ServerVariable('REQUEST_METHOD'),
+    NeedContext().ServerVariable('HTTP_IF_NONE_MATCH'), '', Tag, 0);
+  if Result then
+    NeedContext().SetStatus(304, 'Not Modified');
 end;
 
 procedure TPspController.NoContent;
@@ -1789,6 +1813,7 @@ begin
   FSecurity := TList<TPspSecurityRule>.Create();
   FDefaultSecurity := TPspSecurityRule.Create();
   FCache := TList<TPspCacheRule>.Create();
+  FBodyETags := TList<string>.Create();
   FDefaultSecurity.Path := '/';
   FDefaultSecurity.Frame := 'DENY';
   FDefaultSecurity.Referrer := 'strict-origin-when-cross-origin';
@@ -2344,6 +2369,33 @@ begin
   while (Index < FCache.Count) and (Length(FCache[Index].Path) <= Length(Rule.Path)) do
     Inc(Index);
   FCache.Insert(Index, Rule);
+end;
+
+procedure TPspBeanRegistry.AddBodyETag(const Path: string);
+var
+  Clean: string;
+  Index: Int;
+begin
+  CheckOpen('PspBeans.AddBodyETag');
+  if (Path = '') or (Path[0] <> 47) then
+    raise Exception.Create('PspBeans.AddBodyETag: l''indirizzo comincia con «/»: ' + Path);
+  Clean := Path;
+  if (Length(Path) > 1) and (Path[Length(Path) - 1] = 47) then
+    Clean := Copy(Path, 0, Length(Path) - 1);
+  for Index := 0 to FBodyETags.Count - 1 do
+    if FBodyETags[Index] = Clean then
+      raise Exception.Create('PspBeans.AddBodyETag: l''indirizzo ' + Clean + ' c''è già');
+  FBodyETags.Add(Clean);
+end;
+
+function TPspBeanRegistry.HasBodyETag(const Path: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := False;
+  for Index := 0 to FBodyETags.Count - 1 do
+    if Covers(FBodyETags[Index], Path) then
+      Exit(True);
 end;
 
 function TPspBeanRegistry.FindCache(const Path: string): string;

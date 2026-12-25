@@ -37,7 +37,22 @@ una tappa, il suo commit, la CI verde, poi la successiva.
   - lo scheletro e l'emporio non usano ancora `Server.Asset`; la bottega non ha regole `<cache>`
     (le foto restano `no-cache`: una foto rifatta ha lo stesso indirizzo).
   Non provato: un browser vero (che non richieda il file con `immutable`); più macchine.
-- C3 da fare: `NotModified` nei controller, `ETag` sul corpo a richiesta.
+- C3 **fatta** (2026-12-25): `NotModified(Versione)` nei controller e `<etag path>` nel file del sito
+  (`doc/TECNICO.md`, «Che cosa si serve»; `doc/OGGETTI.md`, «Il file del sito»). Da sapere:
+  - `NotModified` prende **un testo solo** (il piano diceva «etag o data»): una data si passa come
+    testo; `Last-Modified` per le pagine non c'è;
+  - `NotModified` è un nome nuovo in `TPspController`: un controller di un sito che aveva già un
+    metodo con quel nome non compila più;
+  - con `<etag>` la pagina gira comunque: si risparmia la banda, non il lavoro; e costa uno SHA-256
+    del corpo a ogni richiesta sotto quell'indirizzo (non misurato);
+  - una pagina col token dei moduli ha un validatore per sessione: lo stesso visitatore riceve i 304,
+    due visitatori no;
+  - queste risposte partono con `Cache-Control: private, no-cache` se non ne hanno uno loro;
+  - **nessun sito d'esempio li usa**: nella bottega non c'è una pagina che ne guadagni in modo
+    evidente (il catalogo cambia col carrello nell'intestazione). Provati nei test e dal vivo sul
+    server con `tests/contesto/sito.xml`;
+  - nelle pagine senza controller non c'è `Response.NotModified`: da fare se serve.
+  Non provato: un browser vero; il costo dell'impronta su pagine grandi.
 - C4 da fare: gzip in `deploy/nginx.conf`; `--compress` nel server, misurato prima.
 - Fuori dal piano: `Range`, brotli, pagine servite da una copia pronta per N secondi, cache
   condivisa in Redis.

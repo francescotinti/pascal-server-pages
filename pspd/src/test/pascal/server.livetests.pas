@@ -616,7 +616,7 @@ procedure TServerLiveTests.SiteFile;
 var
   Site: TTestSite;
   Browser: TTestBrowser;
-  Answer: TTestResponse;
+  Answer, Unchanged: TTestResponse;
   Versioned: string;
 begin
   Site := Self.Server(FRepository + '/tests/pagine-contesto', ['--context=' + FRepository + '/tests/contesto/sito.xml', '--quiet']);
@@ -673,6 +673,16 @@ begin
     .ExpectHeader('Cache-Control', 'max-age=31536000, immutable');
   Self.ExpectEquals('max-age=3600', Browser.Get('fisso/nota.txt?v=0-0').Header('Cache-Control'), 'una versione che non è quella di adesso');
   Self.ExpectEquals('', Browser.Get('modulo.psp').Header('Cache-Control'), 'una pagina');
+  Self.Check('validatore del corpo (etag nel file del sito): la pagina sotto quell indirizzo ha il suo ETag e a chi lo rimanda basta un 304; le altre no');
+  Answer := Browser.Get('listino.psp');
+  Answer.ExpectStatus(200).ExpectText('Listino 1 4 9').ExpectHeader('Cache-Control', 'private, no-cache');
+  Self.Expect(HasMatch(Answer.Header('ETag'), '^W/"[0-9a-f]{32}"$'), 'il validatore della pagina è "' + Answer.Header('ETag') + '"');
+  Unchanged := Browser.WithHeader('If-None-Match', Answer.Header('ETag')).Get('listino.psp');
+  Unchanged.ExpectStatus(304).ExpectNoHeader('Content-Length').ExpectNoHeader('Content-Type').ExpectHeader('ETag', Answer.Header('ETag'));
+  Self.ExpectEquals('', Unchanged.Body, 'il corpo del 304');
+  Browser.WithHeader('If-None-Match', 'W/"00000000000000000000000000000000"').Get('listino.psp').ExpectStatus(200);
+  Browser.WithHeader('If-None-Match', Answer.Header('ETag')).Get('listino.psp?cookie=1').ExpectStatus(200).ExpectNoHeader('ETag');
+  Browser.Get('modulo.psp').ExpectStatus(200).ExpectNoHeader('ETag');
   Site.Stop();
   Self.Check('HSTS dal file del sito: solo alle richieste che il proxy fidato dichiara arrivate in HTTPS');
   Site := Self.Server(FRepository + '/tests/pagine-contesto', ['--context=' + FRepository + '/tests/contesto/hsts.xml', '--trust-proxy', '--quiet']);

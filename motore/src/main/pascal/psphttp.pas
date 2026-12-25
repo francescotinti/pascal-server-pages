@@ -552,7 +552,7 @@ begin
   for Index := 0 to Response.Headers.Names.Count - 1 do
     Builder.Append(Response.Headers.Names[Index] + ': ' + Response.Headers.Values[Index] + #13#10);
   Builder.Append(#13#10);
-  if WithBody then
+  if WithBody and (Response.Status <> 304) then
     Builder.Append(Response.Body);
   Result := Builder.ToString();
 end;

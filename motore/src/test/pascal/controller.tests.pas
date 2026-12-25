@@ -22,7 +22,7 @@ type
     { se non è nil, il file caricato con la prossima richiesta }
     FUpload: TPspUpload;
     { l'intestazione Accept delle richieste che seguono, se non è vuota }
-    FAccept: string;
+    FAccept, FIfNoneMatch: string;
     { il token dell'intestazione Authorization delle richieste che seguono, se non è vuoto }
     FBearer: string;
     { un registro a parte, per provare ciò che si rifiuta registrando }
@@ -66,6 +66,7 @@ type
     procedure NestedJsonInAndOut;
     procedure ApiAddressesAndCors;
     procedure SecurityHeadersByAddress;
+    procedure VersionOfAResponse;
     procedure HealthAndReadiness;
     procedure MeasuresForWhoWatches;
     procedure JobsOnASchedule;
@@ -853,6 +854,46 @@ end;
 { <security>: le intestazioni di sicurezza per indirizzo. Senza regole valgono le predefinite; fra più
   regole vince quella dell'indirizzo più lungo; ciò che una regola non dice lo eredita da quella
   dell'indirizzo più corto che la copre, in qualunque ordine siano scritte. }
+procedure TControllerTests.VersionOfAResponse;
+var
+  Registry: TPspBeanRegistry;
+  Tag, Problem: string;
+begin
+  { NotModified: la risposta parte col validatore della sua versione }
+  AssertEquals('tutto: GET ', Ask('GET', '/tutto', 'versione=7', ''));
+  AssertEquals(200, FResponse.StatusCode);
+  Tag := HeaderOf('ETag');
+  AssertEquals(36, Length(Tag));
+  AssertTrue(StartsStr('W/"', Tag));
+  { chi ha già quella versione: 304, e il controller non scrive nulla }
+  FIfNoneMatch := Tag;
+  AssertEquals('', Ask('GET', '/tutto', 'versione=7', ''));
+  AssertEquals(304, FResponse.StatusCode);
+  AssertEquals(Tag, HeaderOf('ETag'));
+  AssertEquals('', Ask('HEAD', '/tutto', 'versione=7', ''));
+  AssertEquals(304, FResponse.StatusCode);
+  { un'altra versione, o una richiesta che cambia qualcosa: la risposta intera }
+  AssertEquals('tutto: GET ', Ask('GET', '/tutto', 'versione=8', ''));
+  AssertEquals(200, FResponse.StatusCode);
+  AssertTrue(HeaderOf('ETag') <> Tag);
+  AssertEquals('tutto: POST ', Ask('POST', '/tutto', 'versione=7', ''));
+  AssertEquals(200, FResponse.StatusCode);
+  FIfNoneMatch := '"altro", ' + Tag;
+  AssertEquals('', Ask('GET', '/tutto', 'versione=7', ''));
+  FIfNoneMatch := '';
+  AssertEquals('tutto: GET ', Ask('GET', '/tutto', 'versione=7', ''));
+  { <etag>: gli indirizzi le cui pagine rispondono col validatore del corpo }
+  Registry := TPspBeanRegistry.Create();
+  AssertFalse(Registry.HasBodyETag('/listino'));
+  Registry.AddBodyETag('/listino/');
+  Registry.AddBodyETag('/chi-siamo.psp');
+  AssertTrue(Registry.HasBodyETag('/listino') and Registry.HasBodyETag('/listino/pentole') and Registry.HasBodyETag('/chi-siamo.psp'));
+  AssertFalse(Registry.HasBodyETag('/listini') or Registry.HasBodyETag('/') or Registry.HasBodyETag('/chi-siamo.psp.bak'));
+  Problem := '';
+  try Registry.AddBodyETag('/listino'); except on E: Exception do Problem := E.Message; end;
+  AssertEquals('PspBeans.AddBodyETag: l''indirizzo /listino c''è già', Problem);
+end;
+
 procedure TControllerTests.SecurityHeadersByAddress;
 var
   Registry: TPspBeanRegistry;
@@ -1015,6 +1056,8 @@ begin
   Request.Body := Form;
   if FAccept <> '' then
     Request.Headers.Add('accept', FAccept);
+  if FIfNoneMatch <> '' then
+    Request.Headers.Add('if-none-match', FIfNoneMatch);
   if FBearer <> '' then
     Request.Headers.Add('authorization', 'Bearer ' + FBearer);
   if StartsStr('{', Form) then
@@ -2356,8 +2399,10 @@ begin
     ContextProblem('<bean id="a" class="TContatoreProva" colore="x"/>'));
   AssertEquals('sito.xml: <bean id="a" class="TContatoreProva" autowire="si">: autowire è byType oppure no, non «si»',
     ContextProblem('<bean id="a" class="TContatoreProva" autowire="si"/>'));
-  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, error-handler, cors, cache, security, protect, migrations, formats, message, rules)',
+  AssertEquals('sito.xml: <fagiolo>: elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, error-handler, cors, cache, etag, security, protect, migrations, formats, message, rules)',
     ContextProblem('<fagiolo/>'));
+  AssertEquals('sito.xml: <etag>: manca l''attributo «path»', ContextProblem('<etag/>'));
+  AssertEquals('sito.xml: <etag path="listino">: PspBeans.AddBodyETag: l''indirizzo comincia con «/»: listino', ContextProblem('<etag path="listino"/>'));
   AssertEquals('sito.xml: <cache path="/foto" max-age="un''ora">: max-age è un numero di secondi, non «un''ora»',
     ContextProblem('<cache path="/foto" max-age="un''ora"/>'));
   AssertEquals('sito.xml: <cache path="/foto">: manca l''attributo «max-age»', ContextProblem('<cache path="/foto"/>'));

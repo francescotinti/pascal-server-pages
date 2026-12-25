@@ -49,9 +49,9 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (290 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (291 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (208 verifiche), scheletro (10), bottega (265): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (209 verifiche), scheletro (10), bottega (265): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -82,8 +82,8 @@ Comandi, dalla radice:
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 151 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 208) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 152 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 209) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -1125,7 +1125,16 @@ virgolette), che se è quella che il file ha adesso vale `max-age=31536000, immu
 (una pagina vecchia, un altro programma con un'altra data del file) non allunga nulla; la regola
 `<cache path max-age [immutable]>` del file del sito con l'indirizzo più lungo che copre la richiesta;
 altrimenti `no-cache`. La versione vale solo per i file della radice, non per `SendFile`; le regole
-`<cache>` per tutti e due, mai per le pagine. Non c'è: `Range`,
+`<cache>` per tutti e due, mai per le pagine.
+
+**Pagine e controller già avuti**: due modi, tutti e due con un validatore debole (`W/"…"`, 32 cifre
+dell'impronta) e `Cache-Control: private, no-cache` se la risposta non ne ha uno suo. `NotModified(Versione)`
+in un controller: il validatore è l'impronta di un testo scelto dal controller (una revisione, una
+data), e se chi chiede ha già quella versione la risposta è un 304 e il controller esce prima di fare
+il lavoro. `<etag path>` nel file del sito: il validatore è l'impronta di tipo e corpo della risposta,
+calcolata dopo che la pagina è girata (SHA-256 del corpo a ogni richiesta sotto quell'indirizzo: non
+misurato); vale per le risposte 200 a `GET` e `HEAD` che non portano cookie nuovi e non hanno già un
+validatore. Un 304 parte senza corpo e senza tipo, qualunque cosa la pagina abbia scritto. Non c'è: `Range`,
 `If-Match`, `If-Unmodified-Since`, `If-Range`.
 
 **Avvio del sito**: se nella radice c'è `global.psp`, il server la esegue una volta prima di accettare
@@ -1554,7 +1563,7 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 - Un tempo massimo sull'intera richiesta (c'è solo quello sul silenzio, e va chiesto: `--read-timeout`).
 - Dati: `libmysqlclient` di Oracle al posto di `libmariadb`; certificati client verso la base; basi in sola
   lettura.
-- Risposte compresse; una parte di un file (`Range`); validatori per le pagine.
+- Risposte compresse; una parte di un file (`Range`).
 - Nell'interprete e nelle classi: vedi «Non ci sono» e «Non c'è» in «L'interprete».
 - Altre piattaforme (ARM64, Windows, macOS).
 

@@ -843,6 +843,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<interceptor class [path]>`, `<error-handler class>` | `AddInterceptor`, `AddInterceptorFor`, `SetErrorHandler` |
 | `<cors path origin [methods headers max-age]>` | `AddCors` |
 | `<cache path max-age [immutable]>` | `AddCache`: per quanti secondi il browser tiene, senza richiederli, i file serviti a quell'indirizzo e sotto (file della radice e file di `SendFile`, non le pagine); `max-age="0"` = si richiede ogni volta, che è ciò che vale senza regole; `immutable="true"` solo dove il contenuto di un indirizzo non cambia mai. Vince la regola dell'indirizzo più lungo. Stile e script non ne hanno bisogno: `Server.Asset` dà loro un indirizzo con la versione, che vale un anno |
+| `<etag path>` | `AddBodyETag`: le pagine e i controller a quell'indirizzo e sotto rispondono col validatore del loro corpo (`ETag`), e a chi ha già quella risposta il server manda un 304. La pagina gira lo stesso: si risparmia l'invio, non il lavoro (per risparmiare il lavoro: `NotModified` nel controller). Non per una risposta che porta un cookie nuovo |
 | `<security [path frame referrer opener hsts hsts-subdomains csp csp-report-only]>` | `AddSecurity`, `SetHsts`: le intestazioni di sicurezza di quegli indirizzi (tutto il sito senza `path`; `hsts` solo lì, e vuole `--trust-proxy`); ciò che una regola non scrive lo eredita da quella del percorso più corto (`TECNICO.md`, «Intestazioni di sicurezza») |
 | `<protect path [role login except methods scope]>` | `AddProtection`: quegli indirizzi vogliono qualcuno che è entrato («Chi è entrato», più sotto) |
 | `<migrations db path>` | `AddMigrations`: la cartella dei file SQL numerati di una base di dati, applicati all'avvio (`TECNICO.md`, «Migrazioni»); `path` parte dalla cartella di questo file |
@@ -1338,6 +1339,7 @@ soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `
 | `<intercept-url pattern access>`, `authorizeHttpRequests`, `AccessDeniedHandler` | `<protect path role login except>` nel file del sito; `TPspErrorHandler.Forbidden` |
 | `@RequestBody` | un corpo JSON riempie gli argomenti dell'azione e il suo oggetto `TPspRequestData`, come un modulo |
 | `ResponseEntity.created(…)`, `noContent()`, `ProblemDetail` | `Created`, `NoContent`, `Fail` (`Conflict`, `Unprocessable`): il problema in JSON a chi parla JSON |
+| `WebRequest.checkNotModified(…)`, `ShallowEtagHeaderFilter` | `NotModified(Versione)` nel controller; `<etag path>` nel file del sito |
 | `applicationContext.xml`, classe `@Configuration` | il file del sito (`context.xml`, `--context=FILE`, sopra); oppure le stesse cose in Pascal, con `PspBeans()` |
 | `HandlerInterceptor` (`preHandle`, `postHandle`), `@ModelAttribute` comuni | `TPspInterceptor` (`Before`, `After`) e `PspBeans().AddInterceptor` |
 | `@ExceptionHandler` nel controller, `@ControllerAdvice` | `OnError` del controller; per tutto il sito `TPspErrorHandler` con `PspBeans().SetErrorHandler` (`Missing`, `Failed`, `NotAllowed`, `PageFailed`: le pagine d'errore di `web.xml`, `<error-page>`) |

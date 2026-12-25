@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-25 — Cache HTTP, tappa C3: pagine e controller già avuti
+
+- **Controller**: `NotModified(Versione)` (`pspbean.pas`): la risposta parte con un `ETag` debole,
+  impronta della versione; se chi chiede ce l'ha già, 304 e il controller esce prima del lavoro
+  (lo `stale?` di Rails, `checkNotModified` di Spring).
+- **File del sito**: `<etag path="/listino"/>` (`AddBodyETag`): le pagine e i controller sotto
+  quell'indirizzo rispondono con l'impronta del corpo; il server confronta dopo che la pagina è
+  girata. Non per le risposte con un cookie nuovo, né se c'è già un validatore.
+- **Server**: un 304 deciso da una pagina o da un controller parte senza corpo né tipo; le risposte
+  con un validatore e senza `Cache-Control` ricevono `private, no-cache`.
+- **Rispetto al piano**: `NotModified` prende un testo, non anche una data; nessun sito d'esempio
+  usa le due cose.
+- **Provato**: un test nuovo (291) sul controller e sul registro, le attese del file del sito; una
+  verifica nuova nella prova del server (152, quindi 209) con una pagina sotto `<etag>`.
+
 ## 2026-12-25 — Cache HTTP, tappa C2: durate dal file del sito e indirizzi con la versione
 
 - **File del sito**: `<cache path="/foto" max-age="3600" [immutable="true"]/>` (`AddCache`, `FindCache` in
