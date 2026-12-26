@@ -359,6 +359,20 @@ begin
   AssertEquals('psp_prova_conti|orm|id, holder, impronta', Found.Table + '|' + Found.Database + '|' + Found.ColumnList());
   AssertFalse(Found.Columns[1].EmptyIsNull);
   AssertTrue(Found.Columns[2].EmptyIsNull);
+  { una classe che si legge soltanto, e un Boolean conservato come due testi }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio" mutable="false">'
+    + '<property name="Attivo" true="S" false="N"/></entity>'));
+  Found := PspEntityPlan(TArticolo.Create());
+  AssertTrue(Found.ReadOnly);
+  AssertEquals('S|N', Found.ColumnOf('Attivo').TrueText + '|' + Found.ColumnOf('Attivo').FalseText);
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><property name="Nome" true="S" false="N"/></entity>'));
+  AssertEquals('TArticolo: «Nome» è conservata come testo: dev''essere un Boolean, con due testi diversi e non vuoti',
+    PlanProblem(TArticolo.Create()));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TConto" mutable="forse">: mutable: si scrive "true" (si legge e si scrive) o "false" (si legge soltanto)',
+    Loaded('<entity class="TConto" mutable="forse"/>'));
   { senza auto="false" le elencate cambiano nome e le altre restano colonne }
   PspResetMappings();
   AssertEquals('', Loaded('<entity class="TConto"><property name="Impronta" column="hash"/></entity>'));
@@ -377,7 +391,7 @@ begin
   AssertEquals('sito.xml: <entity>: manca l''attributo «class»', Loaded('<entity/>'));
   AssertEquals('sito.xml: <entity class="TMaiVista">: la classe TMaiVista non è fra quelle descritte dal generatore',
     Loaded('<entity class="TMaiVista"/>'));
-  AssertEquals('sito.xml: <entity class="TArticolo" tabella="merci">: attributo sconosciuto «tabella» (ammessi: class table db key auto)',
+  AssertEquals('sito.xml: <entity class="TArticolo" tabella="merci">: attributo sconosciuto «tabella» (ammessi: class table db key auto mutable)',
     Loaded('<entity class="TArticolo" tabella="merci"/>'));
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci; drop table x">: table: «merci; drop table x» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     Loaded('<entity class="TArticolo" table="merci; drop table x"/>'));
@@ -752,6 +766,25 @@ begin
   end;
   AssertEquals('TConto: la riga con id = ' + IntToStr(First) + ' è stata scritta da qualcun altro dopo la lettura (aveva la versione 4)', Late);
   Accounts.Clear();
+  { una classe che si legge soltanto: ogni scrittura è rifiutata, e la sessione non scrive }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TConto" mutable="false"/>'));
+  Accounts := TContoDao.Create(Session);
+  Account := TConto(Accounts.Require(First));
+  Account.Titolare := 'Mai scritto';
+  AssertEquals(0, Accounts.Flush());
+  Late := '';
+  try
+    Accounts.Update(Account);
+  except
+    on E: EPspMapping do
+      Late := E.Message;
+  end;
+  AssertEquals('TConto si legge soltanto: Update è rifiutato', Late);
+  Accounts.Clear();
+  Read := TConto.Create();
+  AssertTrue(Accounts.Get(First, Read));
+  AssertEquals('Prima', Read.Titolare);
   { una versione che non può esserlo }
   PspResetMappings();
   AssertEquals('', Loaded('<entity class="TConto"><version name="Titolare"/></entity>'));

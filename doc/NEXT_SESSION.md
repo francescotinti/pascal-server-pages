@@ -26,8 +26,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   della bottega sul DAO generico). **H4 approvata** (2026-12-26) in quattro tappe, con le
   scelte proposte: la versione degli utenti resta com'è, molti a molti con le etichette dei prodotti
   nella bottega, caricamento pigro con `Need` esplicito. **Fatta H4a** (versioni: `Version`,
-  `<version>`, `EPspStale`; la scheda di una categoria). **Prossima: H4b** (entità di sola lettura,
-  convertitori di colonna), poi H4c (molti a molti), H4d (`Need`).
+  `<version>`, `EPspStale`; la scheda di una categoria). **Fatta H4b** (sola lettura: `ReadOnly`,
+  `mutable="false"`; Boolean come testo: `BooleanAs`). **Prossima: H4c** (molti a molti, con le
+  etichette dei prodotti nella bottega), poi H4d (`Need`).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -161,15 +162,15 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   nelle entità già scritte: chi ne aggiunge una a un'entità senza `auto="false"` deve escluderla (`Skip`)
   o l'avvio si ferma dicendo la colonna che manca. Scelta approvata dall'utente; l'alternativa era un
   segno esplicito sulla proprietà.
-- Un campo `private` senza `property` non si conserva; i convertitori di tipo (`type` di hbm: un
-  Boolean come `S`/`N`) sono per H4.
+- Un campo `private` senza `property` non si conserva. Convertitori (H4b): solo il Boolean come due
+  testi; nessun sito d'esempio lo usa (provato nei test). Altri (un elenco di valori come testo, una
+  data in un formato suo) se serviranno.
 - **Prodotti della bottega**: l'elenco dell'area è sul DAO generico (`TProdottoRiga`: la riga, con
   `Reference` alla categoria; H3d). Il resto di `TProdottoDao` resta scritto: le viste del negozio
   vogliono il prezzo in vigore oggi (calcolato nell'SQL) e i più venduti; creare e salvare un prodotto
   riscrive anche gli indirizzi. Nell'area l'ordine per prezzo segue il prezzo di listino, quello
   mostrato (confermato dall'utente il 2026-12-26).
-- `TProdottoRiga` serve solo a leggere: ha poche colonne della tabella, e un `Save` scriverebbe una
-  riga a metà. Non c'è un modo di dichiarare un'entità di sola lettura (in Hibernate: `mutable="false"`).
+- `TProdottoRiga` serve solo a leggere, e dalla H4b lo dichiara (`ReadOnly`): una scrittura è rifiutata.
 - Nella bottega le associazioni servono alle caratteristiche di un prodotto (`TSchedaTecnica`, con
   la cascata) e all'elenco dei prodotti dell'area; la pagina pubblica del prodotto le legge ancora con l'SQL di `TProdottoDao`.
 - L'avviso con `--dev` per i cambi non scritti a fine richiesta (logger `psp.orm`) non ha una prova

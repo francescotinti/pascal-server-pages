@@ -36,6 +36,8 @@ implementation
 procedure TProdottoRiga.Mapping(Into: TPspMapping);
 begin
   Into.Table('prodotti');
+  { poche colonne della tabella: una riga così non si scrive (un Save la lascerebbe a metà) }
+  Into.ReadOnly();
   { il legame: la colonna categoria_id porta alla riga della categoria }
   Into.Reference('Categoria', 'CategoriaId');
 end;

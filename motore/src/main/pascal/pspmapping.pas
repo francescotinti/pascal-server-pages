@@ -81,6 +81,8 @@ begin
   FByFault.Add('orphans-need-list', '%1.%2: «orphans» vale per una lista (Children) dichiarata con cascade');
   FByFault.Add('link-not-integer', '%1.%2: il legame «%3» non è una proprietà intera con una colonna della classe');
   FByFault.Add('key-nullable', '%1: la chiave «%2» non può essere NULL');
+  FByFault.Add('boolean-texts', '%1: «%2» è conservata come testo: dev''essere un Boolean, con due testi diversi e non vuoti');
+  FByFault.Add('read-only-class', '%1 si legge soltanto: %2 è rifiutato');
   FByFault.Add('version-not-integer', '%1: la versione «%2» dev''essere una colonna intera, non la chiave, mai NULL');
   FByFault.Add('key-not-integer', '%1: la chiave «%2» dev''essere un numero intero');
   FByFault.Add('dao-no-table', '%1: la classe %2 non dichiara una tabella (il metodo Mapping, o <entity> nel file del sito)');

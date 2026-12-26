@@ -1032,6 +1032,8 @@ does not become a column by itself. In the site file the list is written with Hi
 | `OnlyListed()` | `auto="false"` | only the key and the listed properties are columns |
 | `Key('Id')` and `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | the key and its column |
 | `Version('Versione')` | `<version name="Versione" [column="versione"]/>` | the property that counts the writes of the row (optimistic locking) |
+| `ReadOnly()` | `mutable="false"` on `<entity>` | the class is only read: `Save`, `Update`, `Delete`, `Persist`, `Remove` are refused (`EPspMapping`) and the session does not write what changes in one of its objects. For a class that shows a part of a table (in the bottega `TProdottoRiga`) or a view |
+| `BooleanAs('Attivo', 'S', 'N')` | `<property name="Attivo" true="S" false="N"/>` | a Boolean stored as two texts: written, read, searched (`WhereBoolean`, the sample object) and counted as a Boolean; a text that is neither reads as false |
 | `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | lists a property; without `column` the column has the name of the rule |
 
 `<property>` and `<column>` say the same thing (what is called `name` changes): the first is for who
@@ -1184,7 +1186,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
-| `<entity class [table db key auto]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
+| `<entity class [table db key auto mutable]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

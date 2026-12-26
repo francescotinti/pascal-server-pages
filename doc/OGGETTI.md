@@ -1031,6 +1031,8 @@ classe non diventa una colonna da sola. Nel file del sito l'elenco si scrive coi
 | `OnlyListed()` | `auto="false"` | sono colonne solo la chiave e le proprietà elencate |
 | `Key('Id')` e `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | la chiave e la sua colonna |
 | `Version('Versione')` | `<version name="Versione" [column="versione"]/>` | la proprietà che conta le scritture della riga (il blocco ottimistico) |
+| `ReadOnly()` | `mutable="false"` su `<entity>` | la classe si legge soltanto: `Save`, `Update`, `Delete`, `Persist`, `Remove` sono rifiutati (`EPspMapping`) e la sessione non scrive ciò che cambia in un suo oggetto. Per una classe che mostra una parte di una tabella (nella bottega `TProdottoRiga`) o una vista |
+| `BooleanAs('Attivo', 'S', 'N')` | `<property name="Attivo" true="S" false="N"/>` | un Boolean conservato come due testi: scritto, letto, cercato (`WhereBoolean`, l'oggetto d'esempio) e contato come Boolean; un testo che non è nessuno dei due si legge falso |
 | `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | elenca una proprietà; senza `column` la colonna ha il nome della regola |
 
 `<property>` e `<column>` dicono la stessa cosa (cambia chi si chiama `name`): il primo è per chi viene
@@ -1183,7 +1185,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key auto]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

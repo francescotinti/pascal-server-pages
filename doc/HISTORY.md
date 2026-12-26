@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H4b: sola lettura e Boolean come testo
+
+- **Sola lettura** (`pasbernate` `4d4e452`): `Mapping.ReadOnly()`, nel file del sito `mutable="false"` (il
+  nome di Hibernate). `Save`, `Update`, `Delete`, `Persist` e `Remove` sono rifiutati («TConto si legge
+  soltanto: Update è rifiutato»), e la sessione non considera cambiato un oggetto di quella classe:
+  come Hibernate, che ignora in silenzio i cambi a un'entità immutabile. Nella bottega la dichiara
+  `TProdottoRiga`, che ha poche colonne della tabella dei prodotti.
+- **Boolean come testo**: `Mapping.BooleanAs('Attivo', 'S', 'N')`, nel file `<property name="Attivo"
+  true="S" false="N"/>`. La conversione sta in tre punti soli della libreria (il valore legato a un
+  parametro, la lettura di una colonna, la condizione di una ricerca), quindi vale per scritture,
+  letture, `Fetch`, criteri, oggetto d'esempio, `CountBy` e sessione. Un testo che non è nessuno
+  dei due si legge falso. Del «convertitore» generale del piano ho fatto questo caso solo: è
+  quello nominato, e un elenco chiuso più lungo senza un uso sarebbe stato a memoria.
+- **Prove**: libreria 17 test sulle quattro basi; nel motore dentro `InTheSiteFile` e
+  `StoredButNotShown` (304 + 22 sulle tre basi), prove dal vivo 210, 10, 273, risposte registrate 234
+  senza differenze. Nessun sito d'esempio usa il Boolean come testo.
+
 ## 2026-12-26 — Hibernate, tappa H4a: le versioni (blocco ottimistico)
 
 Il piano di H4 è approvato (quattro tappe: versioni; sola lettura e convertitori; molti a molti;

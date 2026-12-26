@@ -442,7 +442,7 @@ var
   Name, PropertyName: string;
   Known: Boolean;
 begin
-  CheckAttributes(Element, ' class table db key auto ');
+  CheckAttributes(Element, ' class table db key auto mutable ');
   Name := Required(Element, 'class');
   Described := Registry.FindClass(Name);
   if Described = nil then
@@ -466,6 +466,14 @@ begin
       raise Exception.Create('auto: si scrive "true" (ogni proprietà scrivibile è una colonna) o "false" (solo quelle elencate)');
     if Element.GetAttribute('auto') = 'false' then
       Declared.OnlyListed();
+  end;
+  if Element.HasAttribute('mutable') then
+  begin
+    { il nome di Hibernate: mutable="false" è una classe che si legge soltanto }
+    if (Element.GetAttribute('mutable') <> 'true') and (Element.GetAttribute('mutable') <> 'false') then
+      raise Exception.Create('mutable: si scrive "true" (si legge e si scrive) o "false" (si legge soltanto)');
+    if Element.GetAttribute('mutable') = 'false' then
+      Declared.ReadOnly();
   end;
   Children := Element.Elements();
   for Index := 0 to Children.Count - 1 do
@@ -503,7 +511,7 @@ begin
       if Child.Name = 'column' then
         CheckAttributes(Child, ' property name empty-null ')
       else if Child.Name = 'property' then
-        CheckAttributes(Child, ' name column empty-null ')
+        CheckAttributes(Child, ' name column empty-null true false ')
       else if (Child.Name = 'id') or (Child.Name = 'version') then
         CheckAttributes(Child, ' name column ')
       else
@@ -535,6 +543,10 @@ begin
             raise Exception.Create('empty-null: si scrive solo empty-null="true"');
           Declared.EmptyIsNull(PropertyName);
         end;
+        if (Child.Name = 'property') and (Child.HasAttribute('true') or Child.HasAttribute('false')) then
+          { un Boolean conservato come due testi (S e N): che sia un Boolean, e che i testi siano due
+            e diversi, lo dice il piano della classe all'avvio }
+          Declared.BooleanAs(PropertyName, Child.GetAttribute('true'), Child.GetAttribute('false'));
         Continue;
       end;
       if Child.Name = 'column' then
