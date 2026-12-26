@@ -91,7 +91,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   sole colonne cambiate, cascata, ricerca per esempio, generatore dei descrittori; sopra `basedb`; repository
   `francescotinti/pasbernate`): come le altre, commit in `toolchain.version`, clonata in `~/.cache/psp/pasbernate`,
   in inglese; per lavorarci `PASBERNATE_SRC=~/IdeaProjects/pasbernate`; suo `build.sh` con `PASBERNATE_TEST_PG`,
-  `…_MYSQL`, `…_MYSQL8`: attesi 19 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
+  `…_MYSQL`, `…_MYSQL8`: attesi 20 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
   (nomi `Psp…`, alias dei suoi tipi): i suoi errori portano un codice e le parti, il testo italiano è in
   `TPspOrmTexts` (`pspmapping.pas`): un messaggio nuovo della libreria va aggiunto lì, o esce in inglese. Una
   correzione all'ORM si fa nella libreria, non qui.
@@ -269,7 +269,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   del file dei registri). Per rifare solo quel
   programma dopo una modifica: il comando in `target/pasbuild-status/test-compile/compiler.log`, dalla
   cartella del modulo.
-- `Packed` è una parola riservata di Blaise: una variabile con quel nome dà «Expected 'begin'».
+- `Packed` è una parola riservata di Blaise: una variabile con quel nome dà «Expected 'begin'». Un campo `ClassName` compila ma dà il nome della classe (è un metodo di ogni oggetto); `Char` non esiste (un carattere di stringa è un `Byte`).
 - Un test che gira anche sui tre server: MySQL confronta i testi senza badare a maiuscole (un'attesa «non
   trova» vera su SQLite lì è falsa); le lunghezze di `Copy` e `Length` sono in byte (`«` ne vale due):
   per un inizio di messaggio `Pos(…) = 0`.

@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H5a: il linguaggio di query, il nucleo
+
+- **Il piano** (approvato): quattro tappe. Confrontato col capitolo «HQL» della guida di Hibernate,
+  letto dal sorgente della 3.6.10 su GitHub (il sito non rispondeva) e con la sintesi della 3.3 data
+  dall'utente. Scelte: `from` obbligatorio, alias facoltativo, `id` come chiave, testi fra apici
+  ammessi come in HQL (legati come parametri, non arrivano nell'SQL), `join` vera sulle liste.
+- **Nella libreria** (`pasbernate` `8cda9fd`): unità nuova `pasbernate.hql` (l'analizzatore: testo →
+  albero, senza sapere nulla di classi e basi) e `TOrmHql` nel nucleo (albero → SQL col piano
+  della classe). `Dao.CreateQuery('from TBook b where b.Author.Name = :name order by b.Title')`,
+  `SetText`/`SetInteger`/…, `SetFirst`, `SetMax`, `List`, `First`, `Count`. Confronti, `like`,
+  `in`, `between`, `is null`, `and`/`or`/`not`, parentesi, `+ - * /`, `lower`, `upper`, `trim`,
+  `length`, `coalesce`. Un percorso attraversa quanti legami vuole; `b.Author.id` non fa `join`.
+  Nomi e tipi si controllano in `CreateQuery`, prima di toccare la base, e l'errore dice la colonna.
+  20 test, sulle quattro basi.
+- **Dove ci scostiamo da HQL, apposta**: i nomi non distinguono le maiuscole; il percorso col punto
+  è una `left join` (in HQL interna: un libro senza autore sparirebbe da un elenco ordinato per
+  autore); solo parametri per nome.
+- **Cosa da sapere**: in Blaise `ClassName` è un metodo di ogni oggetto: un campo con quel nome
+  compila e dà il nome della classe (il campo si chiama `EntityName`). Un carattere di una stringa è
+  un `Byte`: `Char` non esiste.
+- **Diverso dal piano**: l'albero di una query scritta nel codice si rifà a ogni `CreateQuery` (un
+  deposito comune fra thread vorrebbe un lucchetto); si riusa quello delle query con un nome (H5d).
+  Quanto costa rifarlo non è misurato.
+- Nel motore per ora cambia solo il commit della libreria: `CreateQuery` arriva alle pagine con H5d.
+
 ## 2026-12-26 — Hibernate, tappa H4d: `Need`, il legame caricato quando serve
 
 - **Nella libreria** (`pasbernate` `0e21065`): `Dao.Need(Oggetto, 'Legame')`. Blaise non ha proxy,

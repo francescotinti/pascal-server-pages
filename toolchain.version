@@ -22,7 +22,7 @@ MIGRATIONSDB_COMMIT=3a48a9f837a5c21570982eb2850d6943e9d63f8b
 # pasbernate: l'ORM (DAO per entità, sessione, cascata, ricerca per esempio; si ispira a Hibernate), una libreria
 # a sé sopra basedb. Per lavorare su una copia locale dei sorgenti: PASBERNATE_SRC=/percorso/di/pasbernate.
 PASBERNATE_REPO=https://github.com/francescotinti/pasbernate.git
-PASBERNATE_COMMIT=0e210656964603d401fe917e8944fd544af9bbf0
+PASBERNATE_COMMIT=8cda9fd64b1c1ed3298bee02e93233035b6f6edf
 # authdb: l'autenticazione (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect, e i
 # depositi nella base: token personali, valori monouso, secondo fattore), una libreria a sé sopra basedb. Per lavorare su una copia locale dei sorgenti: AUTHDB_SRC=/percorso/di/authdb.
 AUTHDB_REPO=https://github.com/francescotinti/authdb.git

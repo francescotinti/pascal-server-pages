@@ -29,8 +29,11 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `<version>`, `EPspStale`; la scheda di una categoria). **Fatta H4b** (sola lettura: `ReadOnly`,
   `mutable="false"`; Boolean come testo: `BooleanAs`). **Fatta H4c** (molti a molti:
   `ManyToMany`, `<many-to-many>`; le etichette dei prodotti nella bottega). **Fatta H4d** (`Need`: un legame
-  caricato quando serve, una volta, per tutti gli oggetti della stessa ricerca). **H4 è finita.
-  Prossima: H5** (un linguaggio di query), da pianificare e far approvare.
+  caricato quando serve, una volta, per tutti gli oggetti della stessa ricerca). **H4 è finita.**
+  **H5 approvata** (2026-12-26, quattro tappe H5a–H5d; testi fra apici ammessi come in HQL, legati
+  come parametri; `join` vera sulle liste con `select distinct`; un percorso col punto è una `left
+  join`). **Fatta H5a** (nella libreria: `CreateQuery`, `from`/`where`/`order by`). **Prossima: H5b**
+  (`join`, `join fetch`, liste), poi H5c (`select`, aggregati), H5d (motore e bottega).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
