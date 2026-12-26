@@ -959,6 +959,12 @@ type
     function NewBean: TPspBean; override;
     function Wrap(Bean: TPspBean): TPspBeanObject; override;
     function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
     function Stored: string; override;
     function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;
     procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;
@@ -1026,6 +1032,46 @@ begin
     + 'property Id: Int read write;' + #10
     + 'property Titolare: string read write;' + #10
     ;
+end;
+
+function TConto_Class.Nested: string;
+begin
+  Result := ''
+    + 'Movimenti=list:TArticoloLegato write hidden' + #10
+    ;
+end;
+
+function TConto_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TConto_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+function TConto_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+  if (Name = 'movimenti') and (TConto(Bean).Movimenti <> nil) then
+    Result := TConto(Bean).Movimenti.Count;
+end;
+
+function TConto_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+  if Name = 'movimenti' then
+    Result := TConto(Bean).Movimenti[Index];
+end;
+
+procedure TConto_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'movimenti' then
+  begin
+    if TConto(Bean).Movimenti = nil then
+      TConto(Bean).Movimenti := TList<TArticoloLegato>.Create();
+    TConto(Bean).Movimenti.Add(TArticoloLegato(Value));
+  end;
 end;
 
 function TConto_Class.Stored: string;

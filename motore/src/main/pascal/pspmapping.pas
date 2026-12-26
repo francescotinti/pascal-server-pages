@@ -27,6 +27,9 @@ type
   public
     PropertyName, By, OrderBy: string;
     IsList: Boolean;
+    { '' | 'save' | 'all' }
+    Cascade: string;
+    Orphans: Boolean;
   end;
 
   TPspMapping = class
@@ -68,6 +71,14 @@ type
       tabella, quelli che nella loro proprietà By hanno la chiave di questo (Righe, per OrdineId);
       OrderBy è la proprietà di quella classe che li ordina, se non basta la loro chiave. }
     procedure Children(const PropertyName, By: string; const OrderBy: string = '');
+    { Ciò che la sessione scrive dell'oggetto lo scrive anche dei legati di PropertyName, dichiarata
+      prima con Reference o Children. Mode: 'save' (i legati nuovi nascono, quelli cambiati si
+      scrivono, il legame riceve la chiave) oppure 'all' (in più, tolto l'oggetto si tolgono le
+      righe della lista; solo per Children). È il cascade di Hibernate. }
+    procedure Cascade(const PropertyName, Mode: string);
+    { Un elemento tolto dalla lista PropertyName (Children con Cascade) è una riga da togliere:
+      il delete-orphan di Hibernate. }
+    procedure DeleteOrphans(const PropertyName: string);
     function Associations: TList<TPspAssociation>;
     { Ciò che Other dichiara prende il posto di ciò che è dichiarato qui: tabella, base e chiave
       se le dice, e proprietà per proprietà; il resto rimane. }
@@ -196,7 +207,37 @@ begin
   Found.By := By;
   Found.OrderBy := OrderBy;
   Found.IsList := IsList;
+  Found.Cascade := '';
+  Found.Orphans := False;
   FAssociations.Add(Found);
+end;
+
+procedure TPspMapping.Cascade(const PropertyName, Mode: string);
+var
+  Index: Int;
+begin
+  if (Mode <> 'save') and (Mode <> 'all') then
+    raise Exception.Create('cascade «' + Mode + '»: vale «save» oppure «all»');
+  for Index := 0 to FAssociations.Count - 1 do
+    if LowerCase(FAssociations[Index].PropertyName) = LowerCase(PropertyName) then
+    begin
+      FAssociations[Index].Cascade := Mode;
+      Exit;
+    end;
+  raise Exception.Create('cascade: «' + PropertyName + '» non è dichiarata con Reference o Children');
+end;
+
+procedure TPspMapping.DeleteOrphans(const PropertyName: string);
+var
+  Index: Int;
+begin
+  for Index := 0 to FAssociations.Count - 1 do
+    if LowerCase(FAssociations[Index].PropertyName) = LowerCase(PropertyName) then
+    begin
+      FAssociations[Index].Orphans := True;
+      Exit;
+    end;
+  raise Exception.Create('orphans: «' + PropertyName + '» non è dichiarata con Children');
 end;
 
 procedure TPspMapping.Reference(const PropertyName, By: string);
@@ -308,8 +349,12 @@ begin
   for Index := 0 to Other.FEmptyIsNull.Count - 1 do
     EmptyIsNull(Other.FEmptyIsNull[Index]);
   for Index := 0 to Other.FAssociations.Count - 1 do
+  begin
     Associate(Other.FAssociations[Index].PropertyName, Other.FAssociations[Index].By, Other.FAssociations[Index].OrderBy,
       Other.FAssociations[Index].IsList);
+    FAssociations[FAssociations.Count - 1].Cascade := Other.FAssociations[Index].Cascade;
+    FAssociations[FAssociations.Count - 1].Orphans := Other.FAssociations[Index].Orphans;
+  end;
 end;
 
 function TPspMapping.TableName: string;

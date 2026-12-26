@@ -440,6 +440,14 @@ begin
   AssertTrue(Message, Pos('impronta', LowerCase(Message)) >= 0);
   Message := ErrorOf('<%= ContoDiProva.Tentativi %>');
   AssertTrue(Message, Pos('tentativi', LowerCase(Message)) >= 0);
+  { lo stesso per una lista di oggetti della sezione public: chi conserva la vede, il JSON no }
+  AssertEquals(0, PspBeanNested(Conto).Count);
+  AssertEquals(1, PspBeanPersistentNested(Conto).Count);
+  AssertEquals('Movimenti|TArticoloLegato', PspBeanPersistentNested(Conto)[0].Name + '|' + PspBeanPersistentNested(Conto)[0].TypeName);
+  AssertTrue(PspBeanPersistentNested(Conto)[0].Hidden and PspBeanPersistentNested(Conto)[0].IsList);
+  Conto.Movimenti := TList<TArticoloLegato>.Create();
+  Conto.Movimenti.Add(TArticoloLegato.Create());
+  AssertTrue(PspJsonOf(Conto), Pos('ovimenti', PspJsonOf(Conto)) < 0);
 end;
 
 initialization

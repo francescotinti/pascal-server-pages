@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H2c: la cascata
+
+- **`cascade` e `orphans`** su `Children` e `Reference`, nella classe (`Into.Cascade`,
+  `Into.DeleteOrphans`) e nel file del sito (attributi di `<children>` e `<reference>`). All'inizio di
+  ogni `Flush`, e subito in `Persist`, la sessione passa i legami con cascata dei suoi oggetti: gli
+  elementi di una lista ricevono la chiave dell'oggetto, i nuovi nascono, gli staccati si riscrivono;
+  con `orphans="delete"` le righe degli elementi tolti vanno via; con `all` togliere l'oggetto toglie
+  le righe della lista con una sola istruzione. Un `Reference` dà la sua chiave al legame.
+- **Liste note.** Una lista si scrive solo se la sessione sa che cosa c'è nella base (caricata con
+  `LoadChildren` su un oggetto seguito, o di un oggetto nato con `Persist`): altrimenti una lista
+  vuota perché mai caricata sembrerebbe svuotata, e con gli orfani cancellerebbe tutto.
+- **Scelte**: per un `Reference` la cascata è solo `save`; `orphans` vuole `cascade`.
+- **Oggetti e liste `public`** (rimandati da H1): il generatore li descrive come legami «hidden»
+  (`PspBeanPersistentNested`); pagine, JSON e richieste continuano a vedere solo quelli published.
+  Solo fra oggetti semplici: le proprietà `public` che iniettano DAO e servizi restano fuori.
+  `Save` è diventato una funzione dell'unità (`InsertRow`) che la sessione usa per le altre classi.
+- **Verifiche**: 304 test coi tre server (nuovo `CascadeReachesTheLinked`), `testbeansgen.pas` rifatto.
+
 ## 2026-12-26 — Hibernate, tappa H2b: la sessione scrive ciò che cambia
 
 - **Com'era e com'è.** Di ogni oggetto seguito la sessione tiene il valore di ogni colonna, come testo,

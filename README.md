@@ -68,7 +68,7 @@ and MySQL/MariaDB the client libraries (`libpq5`, `libmariadb3`) are enough, and
 `toolchain.sh` downloads Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` and `mailkit` under `~/.cache/psp`, at the versions listed in
 `toolchain.version`.
 
-    ./build.sh                 # tools, generator, every module and the tests: expect «OK (303 tests)»
+    ./build.sh                 # tools, generator, every module and the tests: expect «OK (304 tests)»
     ./build.sh compile -m pspd # a single module, with its dependencies
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev      # http://127.0.0.1:8090/

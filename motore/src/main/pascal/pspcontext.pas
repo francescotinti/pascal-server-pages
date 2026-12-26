@@ -480,14 +480,22 @@ begin
           della classe all'avvio (psporm), che conosce anche l'altra classe }
         if Child.Name = 'reference' then
         begin
-          CheckAttributes(Child, ' property by ');
+          CheckAttributes(Child, ' property by cascade ');
           Declared.Reference(Required(Child, 'property'), Required(Child, 'by'));
         end
         else
         begin
-          CheckAttributes(Child, ' property by order ');
+          CheckAttributes(Child, ' property by order cascade orphans ');
           Declared.Children(Required(Child, 'property'), Required(Child, 'by'), Child.GetAttribute('order'));
+          if Child.GetAttribute('orphans') <> '' then
+          begin
+            if Child.GetAttribute('orphans') <> 'delete' then
+              raise Exception.Create('orphans «' + Child.GetAttribute('orphans') + '»: vale solo «delete»');
+            Declared.DeleteOrphans(Required(Child, 'property'));
+          end;
         end;
+        if Child.GetAttribute('cascade') <> '' then
+          Declared.Cascade(Required(Child, 'property'), Child.GetAttribute('cascade'));
         Continue;
       end;
       if Child.Name = 'column' then

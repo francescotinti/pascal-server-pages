@@ -931,6 +931,42 @@ change the object, and the session does the writing:
 - **Two requests on the same row**: the last to write wins, column by column. The version check
   (optimistic locking) is stage H4.
 
+**Cascade: writing the linked ones too.** A link declared with `cascade` says that what the session
+writes of an object it also writes of its linked ones. It is Hibernate's `cascade`.
+
+| In the class (`Mapping`) | In the site file | What it does |
+|---|---|---|
+| `Into.Cascade('Righe', 'save')` | `<children … cascade="save"/>` | the items of the list receive the key of the object; new ones are born, changed ones are written |
+| `Into.Cascade('Righe', 'all')` | `<children … cascade="all"/>` | in addition: when the object is removed (`Remove`) the rows of the list go, all of them, even never loaded |
+| `Into.DeleteOrphans('Righe')` | `<children … cascade="…" orphans="delete"/>` | an item taken out of the list is a row to remove |
+| `Into.Cascade('Categoria', 'save')` | `<reference … cascade="save"/>` | the linked object that has no row yet is born, and its key goes into the link (`CategoriaId`) |
+
+    Ordine := TOrdine.Create();
+    Ordine.Righe := TList<TRiga>.Create();
+    Ordine.Righe.Add(Riga);                 // the session sets Riga.OrdineId
+    Ordini.Persist(Ordine);                 // the order is born, and so are the rows
+
+    Ordine := TOrdine(Ordini.Require(Id));
+    Ordini.LoadChildren(Ordine, 'Righe');
+    Ordine.Righe.Delete(0);                 // with orphans="delete": the row goes
+    Ordine.Righe[0].Quanti := 3;
+    Ordini.Flush();
+
+- **A list must be loaded before changing it** (`LoadChildren`): the session writes a list only if it
+  knows what is in the database, that is if it loaded it or if the object was born with `Persist`. A
+  list empty because never loaded is not an emptied list: nothing goes.
+- **A detached object put in a list** (read with `Get`, or come from a form with its key) is rewritten
+  whole and from there is followed. With a zero key it is a new row.
+- **`Reference`**: the linked object gives its key to the link at every `Flush` (changing
+  `Prodotto.Categoria` changes `CategoriaId`); if it is `nil` the link stays as it is. For a
+  `Reference` the cascade is only `save`: removing a row does not remove the one it points to.
+- Without `cascade` nothing changes: the linked ones are written each with its own DAO.
+
+**Links the pages do not see.** An object or a list of site objects in the `public` section (instead of
+`published`) is declared as a link in the same way: who stores the object sees it, not the pages,
+`PspJsonOf`, the forms, the JSON of requests. It holds between plain objects (not for the properties
+through which the site file injects DAOs and services).
+
 #### Stored but not shown: the `public` properties
 
 A `published` property is a column **and** is seen by pages, JSON and forms. A property of the `public`
@@ -1118,7 +1154,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
-| `<entity class [table db key auto]>`, with `<id name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by>`, `<children property by [order]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
+| `<entity class [table db key auto]>`, with `<id name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

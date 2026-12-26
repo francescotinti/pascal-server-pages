@@ -74,6 +74,7 @@ type
     procedure StoredOnOneBase(const Address: string);
     procedure IdentityOnOneBase(const Address: string);
     procedure FlushOnOneBase(const Address: string);
+    procedure CascadeOnOneBase(const Address: string);
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
@@ -91,6 +92,7 @@ type
     procedure StoredButNotShown;
     procedure TheSameRowIsTheSameObject;
     procedure FlushWritesWhatChanged;
+    procedure CascadeReachesTheLinked;
   end;
 
 implementation
@@ -1057,6 +1059,182 @@ begin
   Session.Finish();
 end;
 
+{ La cascata: ciò che la sessione scrive di un oggetto lo scrive anche dei suoi legati. }
+procedure TOrmTests.CascadeOnOneBase(const Address: string);
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Linked: TLegatoDao;
+  Departments: TRepartoDao;
+  Department, Another: TReparto;
+  Article, Fresh: TArticoloLegato;
+  Rows: TList<TPspBean>;
+  KeyColumn, Seen, Message: string;
+  Index: Int;
+  FirstKey, SecondKey: Int64;
+begin
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TReparto"><children property="Articoli" by="RepartoId" order="Posto" cascade="all" orphans="delete"/></entity>'
+    + '<entity class="TArticoloLegato"><reference property="Reparto" by="RepartoId" cascade="save"/></entity>'));
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  KeyColumn := 'id integer primary key';
+  if Pos('postgres', Address) = 0 then
+    KeyColumn := 'id serial primary key'
+  else if Pos('mysql', Address) = 0 then
+    KeyColumn := 'id integer auto_increment primary key';
+  Run(Session, 'drop table if exists psp_prova_legati');
+  Run(Session, 'drop table if exists psp_prova_reparti');
+  Run(Session, 'create table psp_prova_reparti (' + KeyColumn + ', nome varchar(80))');
+  Run(Session, 'create table psp_prova_legati (' + KeyColumn + ', nome varchar(80), reparto_id integer, posto integer)');
+  Linked := TLegatoDao.Create(Session);
+  Departments := TRepartoDao.Create(Session);
+  { un reparto nuovo coi suoi articoli: Persist scrive lui e loro, e loro ricevono la sua chiave }
+  Department := TReparto.Create();
+  Department.Nome := 'Alimentari';
+  Department.Articoli := TList<TArticoloLegato>.Create();
+  for Index := 1 to 3 do
+  begin
+    Article := TArticoloLegato.Create();
+    Article.Nome := 'Articolo ' + IntToStr(Index);
+    Article.Posto := Index;
+    Department.Articoli.Add(Article);
+  end;
+  FirstKey := Departments.Persist(Department);
+  AssertTrue(FirstKey > 0);
+  AssertEquals(3, Linked.CountFiltered(nil));
+  for Index := 0 to 2 do
+  begin
+    AssertTrue(Department.Articoli[Index].Id > 0);
+    AssertEquals(FirstKey, Department.Articoli[Index].RepartoId);
+    AssertTrue(Linked.Contains(Department.Articoli[Index]));
+  end;
+  AssertEquals(0, Departments.Flush());
+  { un articolo cambiato, uno aggiunto, uno tolto dalla lista: un Flush solo }
+  Department.Articoli[0].Nome := 'Articolo primo';
+  SecondKey := Department.Articoli[1].Id;
+  Department.Articoli.Delete(1);
+  Article := TArticoloLegato.Create();
+  Article.Nome := 'Articolo 4';
+  Article.Posto := 4;
+  Department.Articoli.Add(Article);
+  AssertEquals(3, Departments.Flush());
+  Rows := TList<TPspBean>.Create();
+  Linked.FindFiltered(nil, Rows);
+  Seen := '';
+  for Index := 0 to Rows.Count - 1 do
+    Seen := Seen + TArticoloLegato(Rows[Index]).Nome + ';';
+  AssertEquals('Articolo primo;Articolo 3;Articolo 4;', Seen);
+  AssertEquals(FirstKey, Article.RepartoId);
+  Fresh := TArticoloLegato.Create();
+  AssertFalse(Linked.Get(SecondKey, Fresh));
+  AssertEquals(0, Departments.Flush());
+  { un'altra richiesta: la lista si carica, e da lì la sessione sa che cosa c'è }
+  Session.Finish();
+  Session := TPspDbSession.Create(Registry);
+  Linked := TLegatoDao.Create(Session);
+  Departments := TRepartoDao.Create(Session);
+  Department := TReparto(Departments.Require(FirstKey));
+  { una lista mai caricata non è una lista svuotata: nulla va via }
+  AssertEquals(0, Departments.Flush());
+  AssertEquals(3, Linked.CountFiltered(nil));
+  AssertEquals(3, Departments.LoadChildren(Department, 'Articoli'));
+  Department.Articoli.Delete(0);
+  AssertEquals(1, Departments.Flush());
+  AssertEquals(2, Linked.CountFiltered(nil));
+  { un oggetto staccato che ha già la sua riga, messo nella lista: si riscrive col legame }
+  Another := TReparto.Create();
+  Another.Nome := 'Ferramenta';
+  SecondKey := Departments.Persist(Another);
+  Fresh := TArticoloLegato.Create();
+  AssertTrue(Linked.Get(Department.Articoli[0].Id, Fresh));
+  Linked.Evict(Department.Articoli[0]);
+  Department.Articoli.Delete(0);
+  Departments.Evict(Department);
+  Fresh.Nome := 'Spostato';
+  Another.Articoli := TList<TArticoloLegato>.Create();
+  Another.Articoli.Add(Fresh);
+  AssertEquals(1, Departments.Flush());
+  Article := TArticoloLegato.Create();
+  Linked.Load(Fresh.Id, Article);
+  AssertEquals('Spostato|' + IntToStr(SecondKey), Article.Nome + '|' + IntToStr(Article.RepartoId));
+  { Reference con cascade: l'oggetto legato nuovo nasce, e la sua chiave va nel legame }
+  Article := TArticoloLegato.Create();
+  Article.Nome := 'Con reparto nuovo';
+  Article.Reparto := TReparto.Create();
+  Article.Reparto.Nome := 'Giardino';
+  Linked.Persist(Article);
+  AssertTrue(Article.Reparto.Id > 0);
+  AssertEquals(Article.Reparto.Id, Article.RepartoId);
+  AssertTrue(Departments.Contains(Article.Reparto));
+  { il legame è stato messo dopo la nascita della riga: lo scrive Flush }
+  AssertEquals(1, Linked.Flush());
+  Fresh := TArticoloLegato.Create();
+  Linked.Load(Article.Id, Fresh);
+  AssertEquals(Article.Reparto.Id, Fresh.RepartoId);
+  { cambiare l'oggetto legato cambia il legame }
+  Article.Reparto := TReparto(Departments.Require(SecondKey));
+  AssertEquals(1, Linked.Flush());
+  Linked.Load(Article.Id, Fresh);
+  AssertEquals(SecondKey, Fresh.RepartoId);
+  { cascade «all»: tolto il reparto, vanno via i suoi articoli (anche quelli mai caricati) }
+  AssertEquals(2, Linked.CountFiltered(TPspExample.Create(nil).WhereInteger('RepartoId', pcEqual, SecondKey)));
+  Departments.Remove(Departments.Require(SecondKey));
+  AssertEquals(1, Departments.Flush());
+  AssertEquals(0, Linked.CountFiltered(TPspExample.Create(nil).WhereInteger('RepartoId', pcEqual, SecondKey)));
+  AssertFalse(Linked.Contains(Article));
+  AssertTrue(Departments.Find(SecondKey) = nil);
+  Run(Session, 'drop table psp_prova_legati');
+  Run(Session, 'drop table psp_prova_reparti');
+  Session.Finish();
+  { le dichiarazioni sbagliate }
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <children property="Articoli" by="RepartoId" cascade="tutto">: cascade «tutto»: vale «save» oppure «all»',
+    Loaded('<entity class="TReparto"><children property="Articoli" by="RepartoId" cascade="tutto"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <children property="Articoli" by="RepartoId" orphans="keep">: orphans «keep»: vale solo «delete»',
+    Loaded('<entity class="TReparto"><children property="Articoli" by="RepartoId" orphans="keep"/></entity>'));
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticoloLegato"><reference property="Reparto" by="RepartoId" cascade="all"/></entity>'));
+  Message := '';
+  try
+    PspEntityPlan(TArticoloLegato.Create());
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TArticoloLegato.Reparto: per un oggetto legato (Reference) la cascata è solo «save»: togliere una riga non toglie quella a cui punta', Message);
+  { una lista della sezione public (le pagine non la vedono) si dichiara come legame }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TConto"><children property="Movimenti" by="RepartoId" cascade="save"/></entity>'));
+  AssertEquals(1, PspEntityPlan(TConto.Create()).Links.Count);
+  AssertTrue(PspEntityPlan(TConto.Create()).LinkOf('movimenti').Nested.Hidden);
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TReparto"><children property="Articoli" by="RepartoId" orphans="delete"/></entity>'));
+  Message := '';
+  try
+    PspEntityPlan(TReparto.Create());
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TReparto.Articoli: «orphans» vale per una lista (Children) dichiarata con cascade', Message);
+  PspResetMappings();
+end;
+
+procedure TOrmTests.CascadeReachesTheLinked;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  CascadeOnOneBase(FFolder + '/orm.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      CascadeOnOneBase(GetEnvironmentVariable(Variables[Index]));
+end;
+
 procedure TOrmTests.FlushWritesWhatChanged;
 const
   Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
@@ -1521,7 +1699,7 @@ begin
   AssertEquals('sito.xml: <entity class="TReparto">: <children property="Articoli">: manca l''attributo «by»',
     Loaded('<entity class="TReparto"><children property="Articoli"/></entity>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TReparto">: <reference property="Articoli" by="Id" order="Nome">: attributo sconosciuto «order» (ammessi: property by)',
+  AssertEquals('sito.xml: <entity class="TReparto">: <reference property="Articoli" by="Id" order="Nome">: attributo sconosciuto «order» (ammessi: property by cascade)',
     Loaded('<entity class="TReparto"><reference property="Articoli" by="Id" order="Nome"/></entity>'));
   { le dichiarazioni che non stanno in piedi }
   PspResetMappings();
@@ -1530,7 +1708,7 @@ begin
   PspDeclareMapping('TArticoloLegato').Children('Reparto', 'Id');
   AssertEquals('TArticoloLegato: la proprietà «Reparto» è un oggetto, non una lista: si dichiara con Reference', PlanProblem(TArticoloLegato.Create()));
   PspDeclareMapping('TArticoloLegato').Reference('Nome', 'RepartoId');
-  AssertEquals('TArticoloLegato: la classe non ha una proprietà published «Nome» che sia un oggetto o una lista di oggetti del sito',
+  AssertEquals('TArticoloLegato: la classe non ha una proprietà «Nome» che sia un oggetto o una lista di oggetti del sito',
     PlanProblem(TArticoloLegato.Create()));
   PspDeclareMapping('TArticoloLegato').Reference('Reparto', 'Nome');
   AssertEquals('TArticoloLegato.Reparto: il legame «Nome» non è una proprietà intera con una colonna della classe',

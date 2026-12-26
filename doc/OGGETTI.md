@@ -930,6 +930,42 @@ cambia l'oggetto, e la scrittura la fa la sessione:
 - **Due richieste sulla stessa riga**: vince l'ultima che scrive, colonna per colonna. Il controllo
   della versione (il blocco ottimistico) è la tappa H4.
 
+**La cascata: scrivere anche i legati.** Un legame dichiarato con `cascade` dice che ciò che la sessione
+scrive di un oggetto lo scrive anche dei suoi legati. È il `cascade` di Hibernate.
+
+| Nella classe (`Mapping`) | Nel file del sito | Che cosa fa |
+|---|---|---|
+| `Into.Cascade('Righe', 'save')` | `<children … cascade="save"/>` | gli elementi della lista ricevono la chiave dell'oggetto; quelli nuovi nascono, quelli cambiati si scrivono |
+| `Into.Cascade('Righe', 'all')` | `<children … cascade="all"/>` | in più: tolto l'oggetto (`Remove`) vanno via le righe della lista, tutte, anche mai caricate |
+| `Into.DeleteOrphans('Righe')` | `<children … cascade="…" orphans="delete"/>` | un elemento tolto dalla lista è una riga da togliere |
+| `Into.Cascade('Categoria', 'save')` | `<reference … cascade="save"/>` | l'oggetto legato che non ha ancora una riga nasce, e la sua chiave va nel legame (`CategoriaId`) |
+
+    Ordine := TOrdine.Create();
+    Ordine.Righe := TList<TRiga>.Create();
+    Ordine.Righe.Add(Riga);                 // Riga.OrdineId lo mette la sessione
+    Ordini.Persist(Ordine);                 // nasce l'ordine, e nascono le righe
+
+    Ordine := TOrdine(Ordini.Require(Id));
+    Ordini.LoadChildren(Ordine, 'Righe');
+    Ordine.Righe.Delete(0);                 // con orphans="delete": la riga va via
+    Ordine.Righe[0].Quanti := 3;
+    Ordini.Flush();
+
+- **Una lista va caricata prima di cambiarla** (`LoadChildren`): la sessione scrive una lista solo se sa
+  che cosa c'è nella base, cioè se l'ha caricata lei o se l'oggetto è nato con `Persist`. Una lista
+  vuota perché mai caricata non è una lista svuotata: non va via nulla.
+- **Un oggetto staccato messo in una lista** (letto con `Get`, o arrivato da un modulo con la sua
+  chiave) si riscrive intero e da lì è seguito. Con la chiave a zero è una riga nuova.
+- **`Reference`**: l'oggetto legato dà la sua chiave al legame a ogni `Flush` (cambiare
+  `Prodotto.Categoria` cambia `CategoriaId`); se è `nil` il legame resta com'è. Per un `Reference`
+  la cascata è solo `save`: togliere una riga non toglie quella a cui punta.
+- Senza `cascade` nulla cambia: i legati si scrivono ognuno col suo DAO.
+
+**Legami che le pagine non vedono.** Un oggetto o una lista di oggetti del sito nella sezione `public`
+(invece che `published`) si dichiara come legame allo stesso modo: lo vede chi conserva l'oggetto, non
+le pagine, `PspJsonOf`, i moduli, il JSON delle richieste. Vale fra oggetti semplici (non per le
+proprietà con cui il file del sito inietta DAO e servizi).
+
 #### Conservare senza mostrare: le proprietà `public`
 
 Una proprietà `published` è una colonna **e** si vede nelle pagine, nel JSON, nei moduli. Una proprietà
@@ -1117,7 +1153,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key auto]>`, con dentro `<id name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by>`, `<children property by [order]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key auto]>`, con dentro `<id name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

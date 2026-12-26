@@ -611,6 +611,8 @@ type
   public
     Name, LowerName, TypeName: string;
     IsList, Writable: Boolean;
+    { della sezione public: la vede chi conserva l'oggetto (psporm), non le pagine, il JSON, le richieste }
+    Hidden: Boolean;
   end;
 
   { Una classe di oggetti del sito, come la descrive il generatore. }
@@ -619,6 +621,8 @@ type
     { ricavate dalle dichiarazioni quando la classe viene consegnata al registro }
     Properties: TList<TPspBeanProperty>;
     NestedProperties: TList<TPspNestedProperty>;
+    { le stesse e, dopo, quelle della sezione public (Hidden) }
+    PersistentNested: TList<TPspNestedProperty>;
     { le published e, dopo, quelle della sezione public che si conservano (Hidden) }
     PersistentProperties: TList<TPspBeanProperty>;
     { le proprietà public che si conservano, scritte come le dichiarazioni; il generatore riscrive
@@ -884,6 +888,8 @@ function PspBeanLoad(Bean: TPspBean; Found: TPspBeanProperty): TPspValue;
 procedure PspBeanStore(Bean: TPspBean; Found: TPspBeanProperty; const Value: TPspValue);
 { Le proprietà oggetto e lista di un oggetto, e ciò che contengono. }
 function PspBeanNested(Bean: TPspBean): TList<TPspNestedProperty>;
+{ Come PspBeanNested, più gli oggetti e le liste della sezione public: per chi conserva l'oggetto. }
+function PspBeanPersistentNested(Bean: TPspBean): TList<TPspNestedProperty>;
 function PspBeanChild(Bean: TPspBean; Found: TPspNestedProperty): TPspBean;
 function PspBeanItemCount(Bean: TPspBean; Found: TPspNestedProperty): Int;
 function PspBeanItem(Bean: TPspBean; Found: TPspNestedProperty; Index: Int): TPspBean;
@@ -1762,6 +1768,11 @@ begin
   Result := ClassOfBean(Bean, 'pspbean').NestedProperties;
 end;
 
+function PspBeanPersistentNested(Bean: TPspBean): TList<TPspNestedProperty>;
+begin
+  Result := ClassOfBean(Bean, 'pspbean').PersistentNested;
+end;
+
 function PspBeanChild(Bean: TPspBean; Found: TPspNestedProperty): TPspBean;
 begin
   Result := ClassOfBean(Bean, 'pspbean').Child(Bean, Found.LowerName);
@@ -1843,6 +1854,9 @@ begin
     Found.LowerName := LowerCase(Found.Name);
     Found.IsList := Copy(Line, Equals + 1, Colon - Equals - 1) = 'list';
     Rest := Copy(Line, Colon + 1, Length(Line) - Colon - 1);
+    Found.Hidden := EndsStr(' hidden', Rest);
+    if Found.Hidden then
+      Rest := Copy(Rest, 0, Length(Rest) - 7);
     Found.Writable := EndsStr(' write', Rest);
     if Found.Writable then
       Rest := Copy(Rest, 0, Length(Rest) - 6);
@@ -1945,7 +1959,11 @@ begin
   if FindClass(BeanClass.TypeName()) <> nil then
     raise Exception.Create('pspbean: la classe ' + BeanClass.TypeName() + ' è descritta due volte');
   BeanClass.Properties := PropertiesOf(BeanClass.Declarations());
-  BeanClass.NestedProperties := NestedOf(BeanClass.Nested());
+  BeanClass.PersistentNested := NestedOf(BeanClass.Nested());
+  BeanClass.NestedProperties := TList<TPspNestedProperty>.Create();
+  for Index := 0 to BeanClass.PersistentNested.Count - 1 do
+    if not BeanClass.PersistentNested[Index].Hidden then
+      BeanClass.NestedProperties.Add(BeanClass.PersistentNested[Index]);
   BeanClass.PersistentProperties := TList<TPspBeanProperty>.Create();
   for Index := 0 to BeanClass.Properties.Count - 1 do
     BeanClass.PersistentProperties.Add(BeanClass.Properties[Index]);

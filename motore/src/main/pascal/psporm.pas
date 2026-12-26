@@ -60,6 +60,11 @@ type
     Nested: TPspNestedProperty;
     By, OrderBy: string;
     IsList: Boolean;
+    { '' (nulla), 'save' (ciò che la sessione scrive dell'oggetto lo scrive anche dei legati),
+      'all' (in più, tolto l'oggetto si tolgono i legati di una lista) }
+    Cascade: string;
+    { un elemento tolto dalla lista è una riga da togliere }
+    Orphans: Boolean;
   end;
 
   { La dichiarazione di una classe, controllata e messa in ordine: ciò che serve a comporre l'SQL. }
@@ -169,6 +174,9 @@ type
     Removed: Boolean;
     { non più seguito: il suo posto nell'elenco resta, vuoto }
     Gone: Boolean;
+    { le liste di cui la sessione sa che cosa c'è nella base (caricate con LoadChildren, o di un
+      oggetto nato con Persist): per nome della proprietà in minuscolo, le chiavi delle righe }
+    Known: TOrderedDictionary<string, TList<Int64>>;
   end;
 
   { Gli oggetti seguiti durante una richiesta (o un giro di un lavoro): per classe e chiave ce n'è
@@ -181,6 +189,8 @@ type
     FAll: TList<TPspTracked>;
     FCount: Int;
     function ChangedColumns(Found: TPspTracked): TList<Int>;
+    function CascadeLink(Db: TPspDbSession; Found: TPspTracked; Link: TPspEntityLink): Int;
+    procedure RemoveChildren(Db: TPspDbSession; Found: TPspTracked);
     procedure WriteChanges(Db: TPspDbSession; Found: TPspTracked; Changed: TList<Int>);
     function NameOf(const TypeName: string; Key: Int64): string;
   public
@@ -194,6 +204,14 @@ type
     function Count: Int;
     { Da adesso «com'era» è com'è ora. }
     procedure Remember(Found: TPspTracked);
+    { Porta nella base i legati di un oggetto seguito, per i legami dichiarati con cascade: l'oggetto
+      di un Reference che non ha ancora una riga nasce, e la sua chiave va nel legame; gli elementi
+      di una lista nota ricevono la chiave dell'oggetto, quelli nuovi nascono, quelli staccati si
+      riscrivono, e con orphans le righe degli elementi tolti dalla lista vanno via. Restituisce
+      quante righe ha scritto o tolto. }
+    function Cascade(Db: TPspDbSession; Found: TPspTracked): Int;
+    { La lista PropertyName di Found è nota: nella base ci sono le righe con quelle chiavi. }
+    procedure KnowList(Found: TPspTracked; const PropertyName: string; Keys: TList<Int64>);
     { Scrive ciò che è cambiato negli oggetti seguiti (solo le colonne cambiate), poi toglie le
       righe degli oggetti da togliere; OnlyDatabase restringe a una base, '' vuol dire tutte.
       Restituisce quante righe ha scritto o tolto. Una riga che non c'è più: EPspNotFound. }
@@ -428,7 +446,7 @@ begin
   for Index := 0 to Named.Count - 1 do
     if PspBeanPersistentProperty(Entity, Named[Index]) = nil then
       raise EPspMapping.Create(Title + ': la classe non ha una proprietà «' + Named[Index] + '» da conservare');
-  Nested := PspBeanNested(Entity);
+  Nested := PspBeanPersistentNested(Entity);
   Result := TPspEntityPlan.Create();
   Result.TypeName := Title;
   Result.Table := Declared.TableName();
@@ -483,7 +501,7 @@ begin
       if Nested[Other].LowerName = LowerCase(Wanted.PropertyName) then
         Link.Nested := Nested[Other];
     if Link.Nested = nil then
-      raise EPspMapping.Create(Title + ': la classe non ha una proprietà published «' + Wanted.PropertyName
+      raise EPspMapping.Create(Title + ': la classe non ha una proprietà «' + Wanted.PropertyName
         + '» che sia un oggetto o una lista di oggetti del sito');
     if Link.Nested.IsList <> Wanted.IsList then
     begin
@@ -497,6 +515,12 @@ begin
     Link.By := Wanted.By;
     Link.OrderBy := Wanted.OrderBy;
     Link.IsList := Wanted.IsList;
+    Link.Cascade := Wanted.Cascade;
+    Link.Orphans := Wanted.Orphans;
+    if not Link.IsList and (Link.Cascade = 'all') then
+      raise EPspMapping.Create(Title + '.' + Link.Nested.Name + ': per un oggetto legato (Reference) la cascata è solo «save»: togliere una riga non toglie quella a cui punta');
+    if Link.Orphans and (not Link.IsList or (Link.Cascade = '')) then
+      raise EPspMapping.Create(Title + '.' + Link.Nested.Name + ': «orphans» vale per una lista (Children) dichiarata con cascade');
     if not Link.IsList then
     begin
       Match := Result.ColumnOf(Link.By);
@@ -623,6 +647,59 @@ begin
     propInstant: Result := IntToStr(PspToInstant(Value, What).ToUnixMillis());
   else
     Result := '';
+  end;
+end;
+
+{ Una riga nuova per Entity nella tabella di Plan; con la chiave a zero il numero lo dà la base, e
+  l'oggetto lo riceve. Restituisce la chiave. }
+function InsertRow(Db: TPspDbSession; Plan: TPspEntityPlan; Entity: TPspBean): Int64;
+var
+  Index, Position: Int;
+  Names, Marks: string;
+  WithKey: Boolean;
+  Column: TPspEntityColumn;
+begin
+  Result := PspBeanLoad(Entity, Plan.Key.Prop).IntValue;
+  { con la chiave a zero la colonna non si scrive: il numero lo dà la base }
+  WithKey := Result <> 0;
+  Names := '';
+  Marks := '';
+  Position := 0;
+  for Index := 0 to Plan.Columns.Count - 1 do
+  begin
+    Column := Plan.Columns[Index];
+    if (Column = Plan.Key) and not WithKey then
+      Continue;
+    if Position > 0 then
+    begin
+      Names := Names + ', ';
+      Marks := Marks + ', ';
+    end;
+    Names := Names + Column.Column;
+    Marks := Marks + ':p' + IntToStr(Index);
+    Position := Position + 1;
+  end;
+  try
+    Db.Prepare(Plan.Database, 'insert into ' + Plan.Table + ' (' + Names + ') values (' + Marks + ')');
+    for Index := 0 to Plan.Columns.Count - 1 do
+    begin
+      Column := Plan.Columns[Index];
+      if (Column = Plan.Key) and not WithKey then
+        Continue;
+      BindColumn(Db, Plan.TypeName, 'p' + IntToStr(Index), Entity, Column);
+    end;
+    Db.Execute();
+    if not WithKey then
+    begin
+      Result := Db.LastId(Plan.Database);
+      PspBeanStore(Entity, Plan.Key.Prop, PspInteger(Result));
+    end;
+  except
+    on E: Exception do
+    begin
+      PspTranslateDataError(E);
+      raise;
+    end;
   end;
 end;
 
@@ -1285,6 +1362,15 @@ begin
       OwnClass.AddItem(Same[Position], Link.Nested.LowerName, Child);
     end;
   end;
+  { da qui la sessione sa che cosa c'è nella base per le liste dei suoi oggetti }
+  for Index := 0 to Entities.Count - 1 do
+    if IsFollowed(Entities[Index]) then
+    begin
+      Keys := TList<Int64>.Create();
+      for Position := 0 to OwnClass.ItemCount(Entities[Index], Link.Nested.LowerName) - 1 do
+        Keys.Add(PspBeanLoad(OwnClass.Item(Entities[Index], Link.Nested.LowerName, Position), Related.Key.Prop).IntValue);
+      Self.Entities().KnowList(Self.Entities().Find(Plan().TypeName, KeyOf(Entities[Index])), Link.Nested.LowerName, Keys);
+    end;
 end;
 
 function TPspEntityDao.LoadChildren(Entity: TPspBean; const PropertyName: string): Int;
@@ -1329,6 +1415,7 @@ begin
   Result.Key := Key;
   Result.Removed := False;
   Result.Gone := False;
+  Result.Known := TOrderedDictionary<string, TList<Int64>>.Create();
   Remember(Result);
   FByKey[NameOf(Plan.TypeName, Key)] := Result;
   FAll.Add(Result);
@@ -1387,6 +1474,141 @@ begin
   end;
 end;
 
+procedure TPspEntitySession.KnowList(Found: TPspTracked; const PropertyName: string; Keys: TList<Int64>);
+begin
+  Found.Known[LowerCase(PropertyName)] := Keys;
+end;
+
+function TPspEntitySession.CascadeLink(Db: TPspDbSession; Found: TPspTracked; Link: TPspEntityLink): Int;
+var
+  Related: TPspEntityPlan;
+  RelatedClass, OwnClass: TPspBeanClass;
+  Child: TPspBean;
+  ChildKey: Int64;
+  Other: TPspTracked;
+  Before, After: TList<Int64>;
+  Everything: TList<Int>;
+  Index, Position: Int;
+  Still: Boolean;
+  Match: TPspEntityColumn;
+begin
+  Result := 0;
+  Related := RelatedPlan(Found.Plan, Link, RelatedClass);
+  OwnClass := PspBeans().FindClass(Found.Plan.TypeName);
+  if not Link.IsList then
+  begin
+    { un oggetto legato: se non ha ancora una riga nasce adesso; la sua chiave va nel legame }
+    Child := OwnClass.Child(Found.Entity, Link.Nested.LowerName);
+    if Child = nil then
+      Exit;
+    ChildKey := PspBeanLoad(Child, Related.Key.Prop).IntValue;
+    if ChildKey = 0 then
+    begin
+      ChildKey := InsertRow(Db, Related, Child);
+      Track(Related, Child, ChildKey);
+      Result := 1;
+    end;
+    PspBeanStore(Found.Entity, Found.Plan.ColumnOf(Link.By).Prop, PspInteger(ChildKey));
+    Exit;
+  end;
+  { una lista: solo se la sessione sa che cosa c'è nella base, altrimenti una lista vuota perché
+    mai caricata sembrerebbe una lista svuotata }
+  Before := nil;
+  if not Found.Known.TryGetValue(Link.Nested.LowerName, Before) then
+    Exit;
+  Match := Related.ColumnOf(Link.By);
+  After := TList<Int64>.Create();
+  for Index := 0 to OwnClass.ItemCount(Found.Entity, Link.Nested.LowerName) - 1 do
+  begin
+    Child := OwnClass.Item(Found.Entity, Link.Nested.LowerName, Index);
+    PspBeanStore(Child, Match.Prop, PspInteger(Found.Key));
+    ChildKey := PspBeanLoad(Child, Related.Key.Prop).IntValue;
+    if ChildKey = 0 then
+    begin
+      ChildKey := InsertRow(Db, Related, Child);
+      Track(Related, Child, ChildKey);
+      Result := Result + 1;
+    end
+    else
+    begin
+      Other := Find(Related.TypeName, ChildKey);
+      if Other = nil then
+      begin
+        { un oggetto staccato che ha già la sua riga: si riscrive intero, e da qui è seguito }
+        Other := Track(Related, Child, ChildKey);
+        Everything := TList<Int>.Create();
+        for Position := 0 to Related.Columns.Count - 1 do
+          if Related.Columns[Position] <> Related.Key then
+            Everything.Add(Position);
+        WriteChanges(Db, Other, Everything);
+        Result := Result + 1;
+      end
+      else if Other.Entity <> Child then
+        raise EPspMapping.Create(Found.Plan.TypeName + '.' + Link.Nested.Name + ': nella lista c''è un oggetto ' + Related.TypeName
+          + ' con la chiave ' + IntToStr(ChildKey) + ', ma la sessione ne segue già un altro per quella riga');
+      { quello seguito: se è cambiato (anche solo il legame appena messo) lo scrive Flush }
+    end;
+    After.Add(ChildKey);
+  end;
+  if Link.Orphans then
+    for Index := 0 to Before.Count - 1 do
+    begin
+      Still := False;
+      for Position := 0 to After.Count - 1 do
+        if After[Position] = Before[Index] then
+          Still := True;
+      if Still then
+        Continue;
+      Db.Prepare(Related.Database, 'delete from ' + Related.Table + ' where ' + Related.Key.Column + ' = :k');
+      Db.ParamInteger('k', Before[Index]);
+      Db.Execute();
+      Forget(Related.TypeName, Before[Index]);
+      Result := Result + 1;
+    end;
+  Found.Known[Link.Nested.LowerName] := After;
+end;
+
+function TPspEntitySession.Cascade(Db: TPspDbSession; Found: TPspTracked): Int;
+var
+  Index: Int;
+begin
+  Result := 0;
+  for Index := 0 to Found.Plan.Links.Count - 1 do
+    if Found.Plan.Links[Index].Cascade <> '' then
+      Result := Result + CascadeLink(Db, Found, Found.Plan.Links[Index]);
+end;
+
+{ Prima di togliere la riga di Found: le righe delle sue liste dichiarate con cascade «all». }
+procedure TPspEntitySession.RemoveChildren(Db: TPspDbSession; Found: TPspTracked);
+var
+  Index, Position: Int;
+  Link: TPspEntityLink;
+  Related: TPspEntityPlan;
+  RelatedClass: TPspBeanClass;
+  Match: TPspEntityColumn;
+  Other: TPspTracked;
+begin
+  for Index := 0 to Found.Plan.Links.Count - 1 do
+  begin
+    Link := Found.Plan.Links[Index];
+    if not Link.IsList or (Link.Cascade <> 'all') then
+      Continue;
+    Related := RelatedPlan(Found.Plan, Link, RelatedClass);
+    Match := Related.ColumnOf(Link.By);
+    Db.Prepare(Related.Database, 'delete from ' + Related.Table + ' where ' + Match.Column + ' = :k');
+    Db.ParamInteger('k', Found.Key);
+    Db.Execute();
+    { gli oggetti seguiti di quelle righe non hanno più una riga }
+    for Position := 0 to FAll.Count - 1 do
+    begin
+      Other := FAll[Position];
+      if not Other.Gone and (Other.Plan.TypeName = Related.TypeName)
+          and (PspBeanLoad(Other.Entity, Match.Prop).IntValue = Found.Key) then
+        Forget(Related.TypeName, Other.Key);
+    end;
+  end;
+end;
+
 function TPspEntitySession.Flush(Db: TPspDbSession; const OnlyDatabase: string): Int;
 var
   Index: Int;
@@ -1395,6 +1617,16 @@ var
 begin
   Result := 0;
   try
+    { prima i legati (cascade): un oggetto nato qui entra nell'elenco, e più avanti tocca a lui }
+    Index := 0;
+    while Index < FAll.Count do
+    begin
+      Found := FAll[Index];
+      Index := Index + 1;
+      if Found.Gone or Found.Removed or ((OnlyDatabase <> '') and (Found.Plan.Database <> OnlyDatabase)) then
+        Continue;
+      Result := Result + Cascade(Db, Found);
+    end;
     { prima ciò che è cambiato, nell'ordine in cui gli oggetti sono stati seguiti }
     for Index := 0 to FAll.Count - 1 do
     begin
@@ -1414,6 +1646,7 @@ begin
       Found := FAll[Index];
       if Found.Gone or not Found.Removed or ((OnlyDatabase <> '') and (Found.Plan.Database <> OnlyDatabase)) then
         Continue;
+      RemoveChildren(Db, Found);
       Db.Prepare(Found.Plan.Database, 'delete from ' + Found.Plan.Table + ' where ' + Found.Plan.Key.Column + ' = :k');
       Db.ParamInteger('k', Found.Key);
       Db.Execute();
@@ -1610,6 +1843,7 @@ end;
 function TPspEntityDao.Persist(Entity: TPspBean): Int64;
 var
   Found: TPspTracked;
+  Index: Int;
 begin
   NeedSameClass(Entity, 'Persist');
   if IsFollowed(Entity) then
@@ -1621,7 +1855,20 @@ begin
       raise EPspMapping.Create(Self.ClassName + '.Persist: la sessione segue già un altro oggetto per la riga ' + IntToStr(KeyOf(Entity)));
   end;
   Result := Save(Entity);
-  Entities().Track(Plan(), Entity, Result);
+  Found := Entities().Track(Plan(), Entity, Result);
+  { di un oggetto appena nato la base non ha legati: le sue liste sono note, vuote }
+  for Index := 0 to Plan().Links.Count - 1 do
+    if Plan().Links[Index].IsList then
+      Entities().KnowList(Found, Plan().Links[Index].Nested.LowerName, TList<Int64>.Create());
+  try
+    Entities().Cascade(Db(), Found);
+  except
+    on E: Exception do
+    begin
+      PspTranslateDataError(E);
+      raise;
+    end;
+  end;
 end;
 
 procedure TPspEntityDao.Remove(Entity: TPspBean);
@@ -1732,55 +1979,9 @@ begin
 end;
 
 function TPspEntityDao.Save(Entity: TPspBean): Int64;
-var
-  Index, Position: Int;
-  Names, Marks: string;
-  WithKey: Boolean;
-  Column: TPspEntityColumn;
 begin
   NeedSameClass(Entity, 'Save');
-  Result := KeyOf(Entity);
-  { con la chiave a zero la colonna non si scrive: il numero lo dà la base }
-  WithKey := Result <> 0;
-  Names := '';
-  Marks := '';
-  Position := 0;
-  for Index := 0 to Plan().Columns.Count - 1 do
-  begin
-    Column := Plan().Columns[Index];
-    if (Column = Plan().Key) and not WithKey then
-      Continue;
-    if Position > 0 then
-    begin
-      Names := Names + ', ';
-      Marks := Marks + ', ';
-    end;
-    Names := Names + Column.Column;
-    Marks := Marks + ':p' + IntToStr(Index);
-    Position := Position + 1;
-  end;
-  try
-    Db().Prepare(Plan().Database, 'insert into ' + Plan().Table + ' (' + Names + ') values (' + Marks + ')');
-    for Index := 0 to Plan().Columns.Count - 1 do
-    begin
-      Column := Plan().Columns[Index];
-      if (Column = Plan().Key) and not WithKey then
-        Continue;
-      Bind('p' + IntToStr(Index), Entity, Column);
-    end;
-    Db().Execute();
-    if not WithKey then
-    begin
-      Result := Db().LastId(Plan().Database);
-      PspBeanStore(Entity, Plan().Key.Prop, PspInteger(Result));
-    end;
-  except
-    on E: Exception do
-    begin
-      PspTranslateDataError(E);
-      raise;
-    end;
-  end;
+  Result := InsertRow(Db(), Plan(), Entity);
 end;
 
 function TPspEntityDao.Update(Entity: TPspBean): Boolean;

@@ -358,10 +358,14 @@ end;
 procedure TReader.ReadStoredProperty(Found: TBeanClass);
 var
   Member: TMember;
+  IsListType: Boolean;
 begin
   Next();
-  if (Peek().Kind <> tkWord) or (PeekAt(1).Kind <> tkSymbol) or (PeekAt(1).Value <> ':')
-      or (PeekAt(2).Kind <> tkWord) or (PeekAt(3).Kind <> tkWord) then
+  IsListType := (Peek().Kind = tkWord) and (PeekAt(1).Kind = tkSymbol) and (PeekAt(1).Value = ':')
+    and (LowerCase(PeekAt(2).Written) = 'tlist') and (PeekAt(3).Written = '<') and (PeekAt(4).Kind = tkWord)
+    and (PeekAt(5).Written = '>') and (PeekAt(6).Kind = tkWord);
+  if not IsListType and ((Peek().Kind <> tkWord) or (PeekAt(1).Kind <> tkSymbol) or (PeekAt(1).Value <> ':')
+      or (PeekAt(2).Kind <> tkWord) or (PeekAt(3).Kind <> tkWord)) then
   begin
     SkipToSemicolon();
     Exit;
@@ -372,6 +376,13 @@ begin
   Member.Name := Next().Written;
   Next();
   Member.TypeName := Next().Written;
+  if IsListType then
+  begin
+    { TList<TClasse>: una lista di oggetti, per chi la dichiara come legame (psporm) }
+    Next();
+    Member.TypeName := 'TList<' + Next().Written + '>';
+    Next();
+  end;
   while not IsSymbol(';') and (Peek().Kind <> tkEnd) do
   begin
     if Is_('read') then
@@ -829,6 +840,64 @@ begin
   end;
 end;
 
+{ Vero per una classe del sito che è un oggetto e basta: non un controller, un DAO, un servizio. }
+function IsPlainBean(Found: TBeanClass): Boolean;
+begin
+  Result := (Found <> nil) and Found.IsBean and not Found.IsController and (Found.Role = '');
+end;
+
+{ Le proprietà della sezione public di Found (e delle classi da cui deriva) che sono un altro
+  oggetto del sito o una lista di oggetti del sito: le pagine, il JSON e le richieste non le
+  vedono; chi conserva l'oggetto può dichiararle come legami (Reference, Children). Solo fra
+  oggetti semplici: le proprietà con cui il file del sito inietta DAO e servizi non c'entrano. }
+function AllStoredNested(Classes: TList<TBeanClass>; Found: TBeanClass): TList<TMember>;
+var
+  Current: TBeanClass;
+  Shown: TList<TMember>;
+  Member: TMember;
+  Index, Other, Steps: Int;
+  Known: Boolean;
+  ItemName: string;
+begin
+  Result := TList<TMember>.Create();
+  if not IsPlainBean(Found) then
+    Exit;
+  Shown := AllMembers(Classes, Found);
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    for Index := 0 to Current.Stored.Count - 1 do
+    begin
+      Member := Current.Stored[Index];
+      ItemName := ListItemType(Member.TypeName);
+      if ItemName <> '' then
+      begin
+        if not IsPlainBean(FindClass(Classes, ItemName)) then
+          Continue;
+        Member.ValueKind := tipoLista;
+      end
+      else
+      begin
+        if not IsPlainBean(FindClass(Classes, Member.TypeName)) then
+          Continue;
+        Member.ValueKind := tipoOggetto;
+      end;
+      Known := False;
+      for Other := 0 to Result.Count - 1 do
+        if LowerCase(Result[Other].Name) = LowerCase(Member.Name) then
+          Known := True;
+      for Other := 0 to Shown.Count - 1 do
+        if LowerCase(Shown[Other].Name) = LowerCase(Member.Name) then
+          Known := True;
+      if not Known then
+        Result.Add(Member);
+    end;
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+end;
+
 procedure CheckTypes(Classes: TList<TBeanClass>; Found: TBeanClass);
 var
   Index, ParamIndex: Int;
@@ -939,7 +1008,8 @@ var
   Member: TMember;
   Index, ParamIndex: Int;
   Names, What, Call, Declarations: string;
-  Everything, Nested, Stored: TList<TMember>;
+  Everything, Nested, Stored, HiddenNested: TList<TMember>;
+  ShownNested: Int;
   NestedLines, Children, Setters, Counts, Items, Adders, Cast, ItemClass, Lower: string;
   StoredLines, StoredGetters, StoredSetters: string;
   Assigned: TParam;
@@ -970,6 +1040,11 @@ begin
       Nested.Add(Everything[Index])
     else
       Members.Add(Everything[Index]);
+  { dopo quelle published, quelle della sezione public: descritte allo stesso modo, ma «hidden» }
+  ShownNested := Nested.Count;
+  HiddenNested := AllStoredNested(Classes, Found);
+  for Index := 0 to HiddenNested.Count - 1 do
+    Nested.Add(HiddenNested[Index]);
   NestedLines := '';
   Children := '';
   Setters := '';
@@ -1008,6 +1083,8 @@ begin
     end;
     if Member.Writable then
       NestedLines := NestedLines + ' write';
+    if Index >= ShownNested then
+      NestedLines := NestedLines + ' hidden';
     NestedLines := NestedLines + ''' + #10' + LineEnd;
   end;
   Names := ' ';

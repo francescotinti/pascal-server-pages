@@ -17,7 +17,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `public` si conservano senza mostrarle; `<id>`, `<property>`, `auto="false"`; gli utenti della
   bottega mappati in XML). **In corso: H2, la sessione**,
   approvata in quattro parti: H2a identità (fatta), H2b scrittura (fatta: `Flush` delle sole colonne cambiate,
-  `Persist`, `Remove`), H2c cascata (`cascade`, `orphans` su `Children` e `Reference`; oggetti e liste
+  `Persist`, `Remove`), H2c cascata (fatta: `cascade`, `orphans` su `Children` e `Reference`; oggetti e liste
   `public`), H2d la bottega (le scritture degli utenti e `Sposta` delle categorie dalla sessione, le
   caratteristiche di un prodotto come esempio di cascata, misura di velocità). Scelte approvate: la
   porta è il DAO; si scrive con `Flush()` e alla fine di `InTransaction`, mai a fine richiesta (con
@@ -150,7 +150,6 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   nelle entità già scritte: chi ne aggiunge una a un'entità senza `auto="false"` deve escluderla (`Skip`)
   o l'avvio si ferma dicendo la colonna che manca. Scelta approvata dall'utente; l'alternativa era un
   segno esplicito sulla proprietà.
-- Oggetti e liste `public` come associazioni non mostrate: rimandati a H2 (li vorrà la cascata).
 - Un campo `private` senza `property` non si conserva; i convertitori di tipo (`type` di hbm: un
   Boolean come `S`/`N`) sono per H4.
 - **Prodotti della bottega**: `TProdotto` è ciò che vedono le viste (prezzo in vigore calcolato, nome della
@@ -166,7 +165,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - Ricerca per esempio: le condizioni sono tutte in «e» (niente «o», niente parentesi); senza `IgnoreCase`
   le maiuscole contano o no secondo la base (MySQL no); in SQLite `lower` non conosce le lettere
   accentate; le ore e gli istanti non fanno da esempio. Se servirà di più: un criterio in SQL scritto.
-- Associazioni: la ricerca per esempio non attraversa i legami; salvare non salva i legati; una lista già
+- Associazioni: la ricerca per esempio non attraversa i legami; `Save` e `Update` non salvano i legati
+  (lo fa la sessione, con `cascade`); la cascata scrive una lista solo se è stata caricata; una lista già
   piena non si ricarica (errore); molti a molti non c'è (due liste con una classe in mezzo).
 - `FindForTable` conta e poi legge, due istruzioni: fra le due una riga può nascere o sparire.
 
