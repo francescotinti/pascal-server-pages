@@ -625,6 +625,9 @@ type
     PersistentNested: TList<TPspNestedProperty>;
     { le published e, dopo, quelle della sezione public che si conservano (Hidden) }
     PersistentProperties: TList<TPspBeanProperty>;
+    { la stessa classe come la vede chi la conserva in una tabella (psporm la crea alla prima
+      richiesta e la tiene qui); nil finché non serve }
+    Persistence: TObject;
     { le proprietà public che si conservano, scritte come le dichiarazioni; il generatore riscrive
       queste tre solo per le classi che ne hanno. Name è in minuscolo; Args ha un valore solo. }
     function Stored: string; virtual;

@@ -2,6 +2,34 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — ORM in una libreria, tappa E1: il nucleo separato dal motore
+
+L'utente vuole l'ORM in una libreria sua, come le altre («mattoncini» per i progetti in Blaise), prima di
+H3; il nome è da scegliere fra `ormdb` e `pasbernate`. E1 è la parte che si fa qui dentro: dividere
+`psporm.pas` senza cambiare nulla per i siti.
+
+- **`ormcore.pas`**: tutto l'ORM (piano, ricerca per esempio, sessione, cascata), che ora non nomina
+  più `pspbean`, `pspscript`, `pspdb`, `pspdao`, `psptable`. Usa solo `pspmapping` e `ormmeta`.
+- **`ormmeta.pas`**, il confine: `TOrmClass` (il descrittore di una classe: Blaise non ha riflessione,
+  quindi qualcuno deve dire quali proprietà ci sono e come si leggono), `TOrmDatabase` (la porta verso
+  la base: un'istruzione, i parametri, la riga corrente, gli errori nella forma di chi ospita),
+  `TOrmValue` (un valore col suo tipo, al posto di quello dell'interprete).
+- **`psporm.pas`** resta, sottile: `TPspOrmClass` descrive al nucleo le classi del generatore (creata
+  una volta per classe, tenuta in `TPspBeanClass.Persistence`), `TPspOrmDatabase` è la sessione dei
+  dati della richiesta, `TPspEntityDao` passa ogni metodo al DAO del nucleo. I nomi di sempre
+  (`TPspExample`, `TPspEntityPlan`, `EPspMapping`, `pcEqual`…) sono alias di quelli del nucleo:
+  Blaise li accetta (provato con un programma a parte: alias di classe, di enumerazione, di eccezione
+  in `on E:`, costanti che rinominano i valori di un'enumerazione).
+- `FindForTable` resta nel motore (conosce `TPspTable`): il nucleo offre `FindSorted`.
+- Siti e test non cambiano di una riga: 304 test sulle tre basi, prove dal vivo e risposte registrate
+  uguali.
+- **Velocità** (stessa misura di H2d, programma di prima e di adesso a giri alternati): home 1 928 e
+  1 933 richieste al secondo, categoria 5 038 e 5 001, pagina di un prodotto 7 527 e 7 588. Ogni
+  proprietà letta o scritta passa da una conversione in più (dal valore dell'interprete a quello del
+  nucleo): non si vede.
+- Da sapere: in Blaise `FOwner.ClassName` su un campo `[Unretained]` di una classe dichiarata in
+  avanti non compila («Type 'FOwner' has no field 'ClassName'»): `TObject(FOwner).ClassName`.
+
 ## 2026-12-26 — Hibernate, tappa H2d: la bottega scrive dalla sessione
 
 - **Utenti**: `CambiaParola`, `SegnaAccesso`, `Aggiorna`, `ImpostaEmail` prendono l'utente con `Find`,

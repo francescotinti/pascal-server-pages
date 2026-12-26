@@ -18,10 +18,14 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   bottega mappati in XML). **Fatta H2, la sessione** (identità, scrittura
   delle sole colonne cambiate con `Flush` e alla fine di `InTransaction`, cascata; nella bottega le
   scritture degli utenti, lo scambio delle categorie e le caratteristiche dei prodotti). **Prossima: H3**,
-  criteri attraverso i legami: il piano va mostrato e approvato. Dopo H2 c'è anche da decidere se
-  portare l'ORM in una libreria sua. **Da confermare** (H2): il `Flush` da solo prima di una ricerca
-  vale solo dentro `InTransaction`, non sempre come nella scelta 3 approvata (nota dell'agente a lato:
-  fuori, una ricerca dopo un modulo rifiutato scriverebbe i valori rifiutati).
+  criteri attraverso i legami: il piano va mostrato e approvato. **L'ORM va in una
+  libreria sua** (utente, 2026-12-26: le librerie sono mattoncini riutilizzabili per i progetti in
+  Blaise): il nome è da scegliere fra `ormdb` e `pasbernate` (utente: «forse suona meglio»): finché non lo sceglie il
+  repository non si crea; nel README va detto bene che si ispira a Hibernate (per chi lo conosce). Piano
+  approvato: **fatta E1** (il nucleo `ormcore` e `ormmeta` separato dal motore, `psporm` strato sopra), E2 il repository nuovo coi test sulle tre basi, E3 il
+  generatore e il plugin, E4 il motore sopra la libreria; poi H3 (a condizioni e ordine attraverso un
+  legame, b `Fetch`, c «o» e proiezioni, d i prodotti della bottega) dentro la libreria. Confermato dall'utente (2026-12-26):
+  il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
   sul DAO generico le categorie, l'elenco degli errori, gli utenti e (con H2) le caratteristiche dei prodotti;
   i prodotti arrivano con H3.
