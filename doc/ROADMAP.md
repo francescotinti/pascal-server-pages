@@ -184,8 +184,14 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   ✅ O2 ricerca per esempio (`TPspExample`: «contiene», senza badare a maiuscole, proprietà escluse, criteri aggiunti; zero e vuoto = non filtrare), ordinamento, pezzi e pagine per `TPspTable` (`FindForTable`);
   ✅ O3 associazioni (`Reference`, `Children`; `LoadReference`, `LoadChildren` e le due per un elenco intero con una lettura sola), caricate solo quando il DAO lo chiede;
   ✅ O4 la bottega sul DAO generico, in parte: categorie (`TCategoriaDao`) ed elenco degli errori dell'area (`TAppLogDao`); documenti e confronto con Spring. Non spostati, da decidere (`NEXT_SESSION.md`): utenti (l'impronta della parola d'ordine non è published) e prodotti (letture con unioni e prezzo calcolato).
-  ⬜ O5, archiviata (utente, 2026-12-26), da pianificare: l'ordinamento attraverso un legame (`OrderBy('Categoria.Nome')`), per l'elenco dei prodotti dell'area.
-  Fuori dal piano: caricamento pigro, cache di sessione e scritture automatiche, un linguaggio di query, lo schema generato dalle classi, ereditarietà, chiavi composte.
+- **Un piccolo Hibernate in Pascal** (obiettivo dell'utente, 2026-12-26; tappe H1–H6 approvate in quest'ordine, ognuna col suo piano da approvare). Il DAO generico O1–O4 è il primo pezzo. Blaise non ha riflessione né proxy: ciò che Hibernate fa a runtime qui lo scrive il generatore.
+  ⬜ H1 proprietà conservate ma non mostrate (il generatore descrive all'ORM anche ciò che non è published): sblocca `TUtente`;
+  ⬜ H2 la sessione: stesso oggetto per la stessa riga in una richiesta, scrittura al commit di ciò che è cambiato, cascata;
+  ⬜ H3 criteri e ordine attraverso i legami (unioni composte dal motore; era la O5: `OrderBy('Categoria.Nome')`), proiezioni: porta i prodotti dell'area sull'ORM;
+  ⬜ H4 versioni (blocco ottimistico), molti a molti, caricamento pigro nella forma che Blaise permette;
+  ⬜ H5 un linguaggio di query alla HQL, sopra i criteri di H3;
+  ⬜ H6 lo schema dalle classi, accanto alle migrazioni.
+  Per ultime, se serviranno: chiavi composte, ereditarietà. Dopo H2, da decidere: l'estrazione in una libreria sua.
 - ✅ SEO, il resto: `--public-url` e `Server.PublicUrl`; `sitemap.xml`, `robots.txt` e indirizzi ufficiali
   assoluti in emporio e bottega.
 - ⬜ Posta: autenticazione e TLS verso un relay remoto, messaggi HTML, limite per visitatore.

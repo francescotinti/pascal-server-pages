@@ -10,9 +10,14 @@ Piani finiti: registri, posta, validazione, plugin di PasBuild, cliente di prova
 stato di salute e misure, lavori in sottofondo, cache HTTP e compressione, autenticazione (TOTP, OpenID
 Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da pianificare a tappe:
 
+- **Un piccolo Hibernate in Pascal**: è l'obiettivo detto dall'utente il 2026-12-26. Tappe H1–H6
+  approvate in quest'ordine (`doc/ROADMAP.md`): H1 proprietà conservate ma non mostrate, H2 la sessione,
+  H3 criteri attraverso i legami (l'ordinamento per categoria dei prodotti sta qui), H4 versioni, molti a
+  molti e caricamento pigro, H5 un linguaggio di query, H6 lo schema dalle classi. **Prossima: H1**, il
+  cui piano è stato mostrato e aspetta l'approvazione.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). **O4 è riuscita a
-  metà**, e aspetta una decisione dell'utente (sotto, «ORM»): nella bottega sono sul DAO generico le
-  categorie e l'elenco degli errori; utenti e prodotti no.
+  metà**: nella bottega sono sul DAO generico le categorie e l'elenco degli errori; gli utenti arrivano
+  con H1, i prodotti con H3.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
@@ -138,13 +143,6 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   categoria da un'unione), non una riga; l'elenco dell'area si ordina anche per categoria. Per portarlo
   sul DAO generico serve una classe-riga per l'area con `Reference` alla categoria (e si perde l'ordine
   per categoria), oppure l'ordinamento attraverso un legame nel motore. Consiglio: lasciarlo scritto.
-- **Prossima tappa dell'ORM, archiviata (utente, 2026-12-26): l'ordinamento attraverso un legame.** Oggi
-  il DAO generico ordina solo per colonne della propria tabella; ordinare un elenco per una proprietà
-  dell'oggetto legato (i prodotti per nome della categoria: `OrderBy('Categoria.Nome')` su un `Reference`)
-  vuole un'unione composta dal motore. È ciò che manca per portare l'elenco dei prodotti dell'area sul DAO
-  generico senza perdere l'ordine per categoria. Da pianificare prima di farla: avvicina il DAO a un
-  linguaggio di query, che il piano O1–O4 aveva lasciato fuori (dove fermarsi: solo l'ordine, o anche i
-  criteri sul legato?). Fino ad allora `TProdottoDao` resta scritto a mano.
 - Le associazioni non sono usate da nessun sito d'esempio (provate nei test del motore sulle tre basi); un
   esempio pulito sarebbero le caratteristiche di un prodotto (`Children` per `prodotto_id`, in ordine).
 
