@@ -55,12 +55,12 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (304 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), bottega (266): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), bottega (269): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
-    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (266 checks)
+    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (269 checks)
     examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (10 checks)
 
 - `toolchain.version` pins the versions: Blaise at commit `6d6f9b6a` of 2026-12-25 (90 commits after the v0.17.0 release),

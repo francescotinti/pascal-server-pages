@@ -1,6 +1,7 @@
 { Le categorie del catalogo. Leggere, creare e cambiare una categoria sono le operazioni del DAO
   generico (TPspEntityDao: nessun SQL qui); restano scritte a mano le due che dicono di più di
-  «scrivi questa riga»: togliere solo se è vuota, e scambiare il posto con la vicina. }
+  «scrivi questa riga»: togliere solo se è vuota, e trovare la vicina nel menu. Scambiare il posto
+  con la vicina passa dalla sessione: due oggetti seguiti, cambiati dentro una transazione. }
 unit categoriadao;
 
 interface
@@ -11,6 +12,9 @@ uses
 type
   TCategoriaDao = class(TPspEntityDao)
   private
+    { le due che Scambia scambia: InTransaction chiama un metodo senza parametri }
+    FPrima, FSeconda: TCategoria;
+    procedure Scambia;
     function Vicina(Ordine: Int; Prima: Boolean; var VicinaId, VicinaOrdine: Int): Boolean;
   protected
     function NewEntity: TPspBean; override;
@@ -131,21 +135,28 @@ var
   VicinaId, VicinaOrdine: Int;
 begin
   Result := False;
-  Categoria := TCategoria.Create();
-  if not Get(Id, Categoria) then
+  Categoria := TCategoria(Find(Id));
+  if Categoria = nil then
     Exit;
   if not Vicina(Categoria.Ordine, Su, VicinaId, VicinaOrdine) then
     Exit;
-  { due righe si scambiano una colonna sola: qui un update mirato dice di più di «riscrivi la riga» }
-  Db().Prepare(Plan().Database, 'update categorie set ordine = :o where id = :id');
-  Db().ParamInteger('o', VicinaOrdine);
-  Db().ParamInteger('id', Id);
-  Db().Execute();
-  Db().Prepare(Plan().Database, 'update categorie set ordine = :o where id = :id');
-  Db().ParamInteger('o', Categoria.Ordine);
-  Db().ParamInteger('id', VicinaId);
-  Db().Execute();
+  FSeconda := TCategoria(Find(VicinaId));
+  if FSeconda = nil then
+    Exit;
+  FPrima := Categoria;
+  { due oggetti seguiti si scambiano il posto: alla fine della transazione la sessione scrive,
+    di ognuno, la sola colonna cambiata; tutte e due o nessuna }
+  InTransaction(Plan().Database, @Scambia);
   Result := True;
+end;
+
+procedure TCategoriaDao.Scambia;
+var
+  Tenuto: Int;
+begin
+  Tenuto := FPrima.Ordine;
+  FPrima.Ordine := FSeconda.Ordine;
+  FSeconda.Ordine := Tenuto;
 end;
 
 end.

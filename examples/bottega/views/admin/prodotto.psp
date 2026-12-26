@@ -11,6 +11,8 @@
     <%= Modulo.Input('nome') %>
     <%= Modulo.Select('categoria') %>
     <%= Modulo.TextArea('descrizione', 4) %>
+    <%= Modulo.TextArea('caratteristiche', 5) %>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <%= Modulo.Input('prezzo') %>
     <%= Modulo.Input('giacenza') %>
     <%= Modulo.Input('peso') %>

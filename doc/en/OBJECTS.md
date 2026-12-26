@@ -1526,7 +1526,7 @@ read them. The name of the database (`--db=bottega=…`) is written in one place
 
 Three DAOs do not write the SQL of the usual operations: they derive from the generic DAO (`TPspEntityDao`,
 "The generic DAO"). `TCategoriaDao` reads, creates and changes the categories with `FindFiltered`, `Get`,
-`Save`, `Update` (hand-written remain "delete only if empty" and the swap of place in the menu);
+`Save`, `Update` (hand-written remains "delete only if empty");
 `TAppLogDao` gives `/admin/errori` its page with a query by example and `FindForTable`. The class says the
 table (`TCategoria.Mapping`), the site file the database (`<entity class="TCategoria" db="bottega"/>`).
 `TUtenteDao` reads, counts, lists and creates the users; here the whole mapping is in the site file,
@@ -1534,10 +1534,13 @@ column by column as in an `hbm.xml` file (`<entity class="TUtente" table="utenti
 auto="false">` with `<id>` and the `<property>` elements): the hash of the password, the version and
 the dates are properties of the `public` section of `TUtente`, stored but never shown to the views or
 to JSON ("Stored but not shown"). Its writes of one or two columns (password change, last access, role,
-mail) stay written SQL: rewriting the whole row from an object read earlier could put an old hash back
-over one just changed (the session and the versions are needed: H2, H4). `TProdottoDao` stays written
-because its reads join tables and compute the price in force (and `TProdotto` is what the views see,
-not a row): it comes with the criteria across the links (H3).
+mail) go through the session: `Find`, change the property, `Flush` writes that column only; there is no
+SQL in `TUtenteDao`. The swap of place of two categories is the same inside `InTransaction` (two followed
+objects, the session writes at the commit). The characteristics of a product are the cascade example:
+`TSchedaTecnica` has the list `Voci` in the `public` section, declared in the site file with
+`<children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>`;
+`TSchedaTecnicaDao.Scrivi` changes the list (one item changed, one new, one removed) and contains no
+SQL: the reserved area lets you write them one per line in the product form.
 
 ### A reserved area: `/admin` in the bottega
 
@@ -1683,7 +1686,7 @@ not a row): it comes with the criteria across the links (H3).
 | `@Service`, `@Scope("singleton")`, `@Scope("request")` | a class from `TPspService`, declared with `<bean id class scope>`; here the default is `request`, not `singleton` |
 | `<property name value>`, `@Value` | `<property name value>` |
 | constructor injection, `@Qualifier`, `@Primary`, `@PostConstruct`, interfaces as the type | not there: injection goes into properties, by class; among several candidates choose with `ref` |
-| Hibernate (entities, session, lazy loading, HQL) | the generic DAO `TPspEntityDao` for the operations by key (the class declares the table: `@Entity`, `@Table`, `@Column` are `Mapping` or `<entity>`); a persistent private field is a `public` property (stored, not shown); an `hbm.xml` file is `<entity auto="false">` with `<id>` and `<property>`. Not yet: a session remembering objects, lazy loading, HQL (stages H2–H5); until then the rest is written SQL, with `MapRow` |
+| Hibernate (entities, session, lazy loading, HQL) | the generic DAO `TPspEntityDao` for the operations by key (the class declares the table: `@Entity`, `@Table`, `@Column` are `Mapping` or `<entity>`); a persistent private field is a `public` property (stored, not shown); an `hbm.xml` file is `<entity auto="false">` with `<id>` and `<property>`. The `Session` is the entity session, per request, behind the DAO methods (`Find`, `Query`, `Persist`, `Remove`, `Flush`, `Refresh`, `Evict`): same object for the same row, only the changed columns written with `Flush` and at the end of `InTransaction` (never by itself at the end of a request), `cascade` and `delete-orphan` on links. Not yet: criteria across links, versions, lazy loading, HQL (stages H3–H5); until then the rest is written SQL, with `MapRow` |
 
 ## Security
 

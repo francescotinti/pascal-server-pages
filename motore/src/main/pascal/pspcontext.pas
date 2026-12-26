@@ -422,7 +422,9 @@ end;
 (* <entity class="TCategoria" table="categorie" db="bottega" [key="Id"]>, con dentro, per ciò che non
    segue la regola dei nomi, <column property="Nome" name="titolo"/>, <column property="Sconto" empty-null="true"/>
    (zero o vuoto si scrive NULL), <skip property="Nota"/>, e le associazioni:
-   <reference property="Categoria" by="CategoriaId"/>, <children property="Righe" by="OrdineId" [order="Riga"]/>. È la
+   <reference property="Categoria" by="CategoriaId" [cascade="save"]/>,
+   <children property="Righe" by="OrdineId" [order="Riga"] [cascade="save|all"] [orphans="delete"]/> (la cascata:
+   ciò che la sessione scrive dell'oggetto lo scrive anche dei legati). È la
    dichiarazione che la classe può fare col metodo Mapping; dove dicono cose diverse vale questa. Le
    proprietà nominate devono esistere: un nome sbagliato ferma l'avvio.
 

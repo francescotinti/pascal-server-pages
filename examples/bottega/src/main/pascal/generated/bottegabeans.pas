@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
 
 type
   TAppLog_Object = class(TPspBeanObject)
@@ -1441,6 +1441,234 @@ begin
 end;
 
 type
+  TCaratteristica_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TCaratteristica_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TCaratteristica_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id prodottoid ordine nome valore ') >= 0;
+end;
+
+function TCaratteristica_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TCaratteristica;
+begin
+  Result := PspNone();
+  Target := TCaratteristica(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TCaratteristica.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TCaratteristica.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TCaratteristica.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'prodottoid':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TCaratteristica.ProdottoId');
+        Target.ProdottoId := Int(PspBeanInteger(Args, 0, 'TCaratteristica.ProdottoId'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TCaratteristica.ProdottoId');
+        Result := PspInteger(Int64(Target.ProdottoId));
+      end;
+    'ordine':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TCaratteristica.Ordine');
+        Target.Ordine := Int(PspBeanInteger(Args, 0, 'TCaratteristica.Ordine'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TCaratteristica.Ordine');
+        Result := PspInteger(Int64(Target.Ordine));
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TCaratteristica.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TCaratteristica.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TCaratteristica.Nome');
+        Result := PspText(Target.Nome);
+      end;
+    'valore':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TCaratteristica.Valore');
+        Target.Valore := PspBeanText(Args, 0, 'TCaratteristica.Valore');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TCaratteristica.Valore');
+        Result := PspText(Target.Valore);
+      end;
+  else
+    PspBeanNoMember('TCaratteristica', Member);
+  end;
+end;
+
+function TCaratteristica_Class.TypeName: string;
+begin
+  Result := 'TCaratteristica';
+end;
+
+function TCaratteristica_Class.NewBean: TPspBean;
+begin
+  Result := TCaratteristica.Create();
+end;
+
+function TCaratteristica_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TCaratteristica_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TCaratteristica';
+end;
+
+function TCaratteristica_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property ProdottoId: Int read write;' + #10
+    + 'property Ordine: Int read write;' + #10
+    + 'property Nome: string read write;' + #10
+    + 'property Valore: string read write;' + #10
+    ;
+end;
+
+type
+  TSchedaTecnica_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TSchedaTecnica_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+  end;
+
+function TSchedaTecnica_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id ') >= 0;
+end;
+
+function TSchedaTecnica_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TSchedaTecnica;
+begin
+  Result := PspNone();
+  Target := TSchedaTecnica(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TSchedaTecnica.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TSchedaTecnica.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TSchedaTecnica.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+  else
+    PspBeanNoMember('TSchedaTecnica', Member);
+  end;
+end;
+
+function TSchedaTecnica_Class.TypeName: string;
+begin
+  Result := 'TSchedaTecnica';
+end;
+
+function TSchedaTecnica_Class.NewBean: TPspBean;
+begin
+  Result := TSchedaTecnica.Create();
+end;
+
+function TSchedaTecnica_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TSchedaTecnica_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TSchedaTecnica';
+end;
+
+function TSchedaTecnica_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    ;
+end;
+
+function TSchedaTecnica_Class.Nested: string;
+begin
+  Result := ''
+    + 'Voci=list:TCaratteristica write hidden' + #10
+    ;
+end;
+
+function TSchedaTecnica_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TSchedaTecnica_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+function TSchedaTecnica_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+  if (Name = 'voci') and (TSchedaTecnica(Bean).Voci <> nil) then
+    Result := TSchedaTecnica(Bean).Voci.Count;
+end;
+
+function TSchedaTecnica_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+  if Name = 'voci' then
+    Result := TSchedaTecnica(Bean).Voci[Index];
+end;
+
+procedure TSchedaTecnica_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'voci' then
+  begin
+    if TSchedaTecnica(Bean).Voci = nil then
+      TSchedaTecnica(Bean).Voci := TList<TCaratteristica>.Create();
+    TSchedaTecnica(Bean).Voci.Add(TCaratteristica(Value));
+  end;
+end;
+
+type
   TSito_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -1903,7 +2131,7 @@ type
 
 function TDatiProdotto_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' nome descrizione categoria prezzo giacenza peso colore in_vendita ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' nome descrizione categoria prezzo giacenza peso colore caratteristiche in_vendita ') >= 0;
 end;
 
 function TDatiProdotto_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -1990,6 +2218,17 @@ begin
         PspBeanNeedCount(Args, 0, 'TDatiProdotto.Colore');
         Result := PspText(Target.Colore);
       end;
+    'caratteristiche':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TDatiProdotto.Caratteristiche');
+        Target.Caratteristiche := PspBeanText(Args, 0, 'TDatiProdotto.Caratteristiche');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TDatiProdotto.Caratteristiche');
+        Result := PspText(Target.Caratteristiche);
+      end;
     'in_vendita':
       if IsAssignment then
       begin
@@ -2033,6 +2272,7 @@ begin
     + 'property Giacenza: string read write;' + #10
     + 'property Peso: string read write;' + #10
     + 'property Colore: string read write;' + #10
+    + 'property Caratteristiche: string read write;' + #10
     + 'property In_Vendita: Boolean read write;' + #10
     ;
 end;
@@ -2991,6 +3231,62 @@ begin
 end;
 
 function TRegistroDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TSchedaTecnicaDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TSchedaTecnicaDao.Create(Session);
+end;
+
+procedure TSchedaTecnicaDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TSchedaTecnicaDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TSchedaTecnicaDao_Wiring.TypeName: string;
+begin
+  Result := 'TSchedaTecnicaDao';
+end;
+
+function TSchedaTecnicaDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TSchedaTecnicaDao_Wiring.Lineage: string;
+begin
+  Result := ' tschedatecnicadao tpspentitydao ';
+end;
+
+function TSchedaTecnicaDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TSchedaTecnicaDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TSchedaTecnicaDao_Create;
+end;
+
+function TSchedaTecnicaDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TSchedaTecnicaDao_Assign;
+end;
+
+function TSchedaTecnicaDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
 begin
   Result := False;
 end;
@@ -5303,15 +5599,16 @@ end;
 procedure TAdminProdottiController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
-    0: TAdminProdottiController(Target).Utenti := TUtenteDao(Value);
-    1: TAdminProdottiController(Target).Accesso := TAccesso(Value);
-    2: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
-    3: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
-    4: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
-    5: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
-    6: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
-    7: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
-    8: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
+    0: TAdminProdottiController(Target).SchedeTecniche := TSchedaTecnicaDao(Value);
+    1: TAdminProdottiController(Target).Utenti := TUtenteDao(Value);
+    2: TAdminProdottiController(Target).Accesso := TAccesso(Value);
+    3: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
+    4: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
+    5: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
+    6: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
+    7: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
+    8: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
+    9: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -5345,7 +5642,7 @@ end;
 
 function TAdminProdottiController_Wiring.Properties: string;
 begin
-  Result := 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'SchedeTecniche=object:TSchedaTecnicaDao' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminProdottiController_Wiring.Creator: TPspCreateFunction;
@@ -6065,6 +6362,8 @@ initialization
   PspBeans().Provide(TProdotto_Class.Create());
   PspBeans().Provide(TRiga_Class.Create());
   PspBeans().Provide(TScheda_Class.Create());
+  PspBeans().Provide(TCaratteristica_Class.Create());
+  PspBeans().Provide(TSchedaTecnica_Class.Create());
   PspBeans().Provide(TSito_Class.Create());
   PspBeans().Provide(TUtente_Class.Create());
   PspBeans().Provide(TProdottoDati_Class.Create());
@@ -6087,6 +6386,7 @@ initialization
   PspBeans().ProvideWiring(TOrdineDao_Wiring.Create());
   PspBeans().ProvideWiring(TProdottoDao_Wiring.Create());
   PspBeans().ProvideWiring(TRegistroDao_Wiring.Create());
+  PspBeans().ProvideWiring(TSchedaTecnicaDao_Wiring.Create());
   PspBeans().ProvideWiring(TSpedizioneDao_Wiring.Create());
   PspBeans().ProvideWiring(TUtenteDao_Wiring.Create());
   PspBeans().ProvideWiring(TApiProdottiController_Wiring.Create());

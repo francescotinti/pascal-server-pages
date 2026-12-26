@@ -5,8 +5,10 @@
   class="TUtente" … auto="false">, alla maniera di un file hbm di Hibernate). L'impronta, la
   versione e le date sono proprietà della sezione public di TUtente: conservate, mai mostrate.
 
-  Restano scritte a mano le scritture di una o due colonne: riscrivere la riga intera da un
-  oggetto letto prima potrebbe rimettere un'impronta vecchia sopra una appena cambiata. }
+  Le scritture di una o due colonne (la parola, il ruolo, la posta, l'ultimo accesso) passano dalla
+  sessione: si prende l'utente con Find, si cambia la proprietà e Flush scrive quella colonna
+  sola. Non c'è SQL in questo DAO. Riscrivere la riga intera (Update) da un oggetto letto prima
+  potrebbe invece rimettere un'impronta vecchia sopra una appena cambiata. }
 unit utentedao;
 
 interface
@@ -17,9 +19,6 @@ uses
 type
   TUtenteDao = class(TPspEntityDao)
   private
-    FNuovaEmail: string;
-    FQuale: Int;
-    procedure ScriviEmail;
     { Il primo che somiglia all'esempio, dentro Utente; se non c'è, Utente resta com'è. }
     function Primo(Esempio: TPspExample; Utente: TUtente): Boolean;
     { Ciò che sta nella tabella, da una riga letta a un oggetto che può avere già dell'altro
@@ -123,28 +122,26 @@ begin
   Result := Primo(TPspExample.Create(nil).WhereText('Email', pcEqual, Email), Utente);
 end;
 
-procedure TUtenteDao.ScriviEmail;
-begin
-  Db().Prepare(Plan().Database, 'update utenti set email = :e where id = :id');
-  { senza indirizzo la colonna resta vuota davvero: l'unicità non vale fra i vuoti }
-  if FNuovaEmail = '' then
-    Db().ParamNull('e')
-  else
-    Db().ParamText('e', FNuovaEmail);
-  Db().ParamInteger('id', FQuale);
-  Db().Execute();
-end;
-
 function TUtenteDao.ImpostaEmail(Id: Int; const Email: string): Boolean;
+var
+  Utente: TUtente;
 begin
-  FQuale := Id;
-  FNuovaEmail := Email;
   Result := True;
+  Utente := TUtente(Find(Id));
+  if Utente = nil then
+    Exit;
+  { senza indirizzo la colonna resta vuota davvero (empty-null nel file del sito): l'unicità non
+    vale fra i vuoti }
+  Utente.Email := Email;
   try
-    Guarded(@ScriviEmail);
+    Flush();
   except
     on EPspDuplicateKey do
+    begin
+      { l'indirizzo è di un altro: l'oggetto col valore rifiutato non deve restare seguito }
+      Evict(Utente);
       Result := False;
+    end;
   end;
 end;
 
@@ -175,28 +172,42 @@ begin
 end;
 
 function TUtenteDao.Aggiorna(Id: Int; const Ruolo: string; Attivo: Boolean): Boolean;
+var
+  Utente: TUtente;
 begin
-  Db().Prepare(Plan().Database, 'update utenti set ruolo = :r, attivo = :a where id = :id');
-  Db().ParamText('r', Ruolo);
-  Db().ParamInteger('a', Ord(Attivo));
-  Db().ParamInteger('id', Id);
-  Result := Db().Execute() = 1;
+  Utente := TUtente(Find(Id));
+  Result := Utente <> nil;
+  if not Result then
+    Exit;
+  Utente.Ruolo := Ruolo;
+  Utente.Attivo := Attivo;
+  { si scrivono le colonne cambiate: se il ruolo è quello di prima, solo «attivo» }
+  Flush();
 end;
 
 function TUtenteDao.CambiaParola(Id: Int; const Impronta: string): Boolean;
+var
+  Utente: TUtente;
 begin
-  Db().Prepare(Plan().Database, 'update utenti set impronta = :i, versione = coalesce(versione, 0) + 1 where id = :id');
-  Db().ParamText('i', Impronta);
-  Db().ParamInteger('id', Id);
-  Result := Db().Execute() = 1;
+  Utente := TUtente(Find(Id));
+  Result := Utente <> nil;
+  if not Result then
+    Exit;
+  Utente.Impronta := Impronta;
+  { una versione mai scritta (NULL) si legge zero }
+  Utente.Versione := Utente.Versione + 1;
+  Flush();
 end;
 
 procedure TUtenteDao.SegnaAccesso(Id: Int);
+var
+  Utente: TUtente;
 begin
-  Db().Prepare(Plan().Database, 'update utenti set ultimo_accesso = :t where id = :id');
-  Db().ParamDateTime('t', Adesso());
-  Db().ParamInteger('id', Id);
-  Db().Execute();
+  Utente := TUtente(Find(Id));
+  if Utente = nil then
+    Exit;
+  Utente.UltimoAccesso := Adesso();
+  Flush();
 end;
 
 end.

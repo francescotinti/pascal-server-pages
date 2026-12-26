@@ -4987,6 +4987,8 @@ content-type: text/html; charset=utf-8
     <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" maxlength="120" required></div>
     <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1">Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000"></textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="0" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="0" required inputmode="numeric"></div>
@@ -5070,6 +5072,12 @@ content-type: text/html; charset=utf-8
     <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm" maxlength="120" required></div>
     <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000">Materiale: Ferro
+Misure: 28 cm di diametro
+Peso: 1,9 kg
+Provenienza: Italia
+Garanzia: 2 anni</textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>
@@ -5322,6 +5330,8 @@ content-type: text/html; charset=utf-8
     <div class="field field-required field-error"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" maxlength="120" required aria-invalid="true" aria-describedby="nome-error"><p class="field-message" id="nome-error">Scrivi il nome.</p></div>
     <div class="field field-required field-error"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required aria-invalid="true" aria-describedby="categoria-error"><option value=""></option><option value="1">Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select><p class="field-message" id="categoria-error">Scegli una categoria.</p></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000"></textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
     <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
     <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
@@ -5405,6 +5415,8 @@ content-type: text/html; charset=utf-8
     <div class="field field-required field-error"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="" maxlength="120" required aria-invalid="true" aria-describedby="nome-error"><p class="field-message" id="nome-error">Scrivi il nome.</p></div>
     <div class="field field-required field-error"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required aria-invalid="true" aria-describedby="categoria-error"><option value=""></option><option value="1">Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select><p class="field-message" id="categoria-error">Scegli una categoria.</p></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000"></textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="gratis" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
     <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="-1" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
     <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="x" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
@@ -5496,6 +5508,8 @@ content-type: text/html; charset=utf-8
     <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Senza prezzo" maxlength="120" required></div>
     <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000"></textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="0" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
     <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="123456" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
     <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1234567" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
@@ -5579,6 +5593,12 @@ content-type: text/html; charset=utf-8
     <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Tagliacarte in ottone" maxlength="120" required></div>
     <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1">Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4" selected>Cancelleria</option></select></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000">Tagliacarte pieno, pesante il giusto.</textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000">Materiale: Ottone
+Misure: 20 cm
+Peso: 140 g
+Provenienza: Italia
+Garanzia: 2 anni</textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="21,00" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="140" required inputmode="numeric"></div>
@@ -6112,6 +6132,12 @@ content-type: text/html; charset=utf-8
     <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm" maxlength="120" required></div>
     <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000">Materiale: Ferro
+Misure: 28 cm di diametro
+Peso: 1,9 kg
+Provenienza: Italia
+Garanzia: 2 anni</textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>
@@ -6280,6 +6306,12 @@ content-type: text/html; charset=utf-8
     <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Brocca di vetro" maxlength="120" required></div>
     <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000">Materiale: Ottone
+Misure: 20 cm
+Peso: 140 g
+Provenienza: Italia
+Garanzia: 2 anni</textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="19,90" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="6" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="650" required inputmode="numeric"></div>
@@ -6688,6 +6720,12 @@ content-type: text/html; charset=utf-8
     <div class="field field-required"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Padella in ferro 28 cm" maxlength="120" required></div>
     <div class="field field-required"><label for="categoria">Categoria</label><select id="categoria" name="categoria" required><option value=""></option><option value="1" selected>Cucina</option><option value="2">Casa</option><option value="3">Giardino</option><option value="4">Cancelleria</option></select></div>
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000">Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</textarea></div>
+    <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000">Materiale: Ferro
+Misure: 28 cm di diametro
+Peso: 1,9 kg
+Provenienza: Italia
+Garanzia: 2 anni</textarea></div>
+    <input type="hidden" name="con_caratteristiche" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>

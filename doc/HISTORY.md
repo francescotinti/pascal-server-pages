@@ -2,6 +2,29 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H2d: la bottega scrive dalla sessione
+
+- **Utenti**: `CambiaParola`, `SegnaAccesso`, `Aggiorna`, `ImpostaEmail` prendono l'utente con `Find`,
+  cambiano la proprietà e chiamano `Flush`: in `TUtenteDao` non c'è più SQL. Un indirizzo di posta già
+  di un altro: `Flush` solleva `EPspDuplicateKey` e l'oggetto col valore rifiutato esce dalla sessione
+  (`Evict`). La versione ora è «letta + 1» e non più `versione + 1` nell'SQL: lo chiuderà H4.
+- **Categorie**: `Sposta` scambia l'ordine di due oggetti seguiti dentro `InTransaction`; scrive la
+  sessione alla conferma.
+- **Caratteristiche di un prodotto**, l'esempio di cascata: la tabella c'era già (la pagina del prodotto
+  la mostra), ma dall'area non si cambiava. `TSchedaTecnica` (il prodotto visto come padrone della
+  lista `Voci`, `public`) e `TCaratteristica` sono dichiarate nel file del sito con
+  `cascade="save" orphans="delete"`; `TSchedaTecnicaDao.Scrivi` cambia la lista dentro una
+  transazione e non contiene SQL. Nel modulo del prodotto una casella, una caratteristica per riga
+  («Materiale: ferro»); un campo nascosto dice che il modulo le portava, così chi salva senza quel
+  campo (le API, le prove) non le cancella. Tre verifiche nuove nella prova della bottega (269).
+- **Velocità** (`ab -k -c 8`, senza `--dev`, basi in `/dev/shm`, sei giri da 8 000 richieste): la home
+  1 967 richieste al secondo prima di H2 (`a22a346`), 1 903 col motore di H2c e il sito di prima,
+  1 924 adesso; la pagina di un prodotto 7 685 e 7 749, la categoria 5 034 e 5 018. Tre build, differenze
+  entro il 3% e non in fila: non attribuibili alla sessione (una pagina che non la usa esegue in più
+  un confronto con `nil` a fine richiesta). Non misurato con 1 e 4 thread.
+- **Non provato**: l'avviso con `--dev` per i cambi non scritti a fine richiesta non ha una prova
+  automatica (nessun sito d'esempio ne lascia).
+
 ## 2026-12-26 — Hibernate, tappa H2c: la cascata
 
 - **`cascade` e `orphans`** su `Children` e `Reference`, nella classe (`Into.Cascade`,

@@ -9,7 +9,7 @@ unit adminprodotticontroller;
 interface
 
 uses
-  pspbean, pspform, psprules, basecontroller, admincontroller, prodottomodel;
+  pspbean, pspform, psprules, basecontroller, admincontroller, prodottomodel, schedatecnicadao;
 
 type
   { I campi del modulo di un prodotto, così come li scrive chi lo compila: il motore la riempie
@@ -20,7 +20,7 @@ type
     fa TPspForm; un Int qui darebbe una pagina d'errore al primo refuso. }
   TDatiProdotto = class(TPspRequestData)
   private
-    FNome, FDescrizione, FCategoria, FPrezzo, FGiacenza, FPeso, FColore: string;
+    FNome, FDescrizione, FCategoria, FPrezzo, FGiacenza, FPeso, FColore, FCaratteristiche: string;
     FInVendita: Boolean;
   public
     { Le regole dei campi, dichiarate una volta: Modulo.Validate(Dati) le applica, e la vista ne
@@ -35,12 +35,14 @@ type
     property Giacenza: string read FGiacenza write FGiacenza;
     property Peso: string read FPeso write FPeso;
     property Colore: string read FColore write FColore;
+    property Caratteristiche: string read FCaratteristiche write FCaratteristiche;
     { il campo del modulo si chiama in_vendita: la proprietà porta lo stesso nome }
     property In_Vendita: Boolean read FInVendita write FInVendita;
   end;
 
   TAdminProdottiController = class(TAdminController)
   private
+    FSchedeTecniche: TSchedaTecnicaDao;
     { Le foto caricate quando ogni prodotto ne aveva una sola: le mette nella tabella delle foto. }
     procedure ConvertiFotoVecchie;
     function Modulo: TPspForm;
@@ -55,6 +57,8 @@ type
     procedure AggiungiFoto(Prodotto: TProdotto);
     procedure CambiaFoto(Prodotto: TProdotto; const Azione: string);
   published
+    { il DAO delle caratteristiche: lo mette qui il motore, come gli altri (context.xml) }
+    property SchedeTecniche: TSchedaTecnicaDao read FSchedeTecniche write FSchedeTecniche;
     procedure Elenco(Continua: Int);
     procedure Rigenera(const Azione: string; Da: Int);
     procedure Nuovo;
@@ -273,6 +277,7 @@ begin
   Modulo().SetValue('giacenza', IntToStr(Prodotto.Giacenza));
   Modulo().SetValue('peso', IntToStr(Prodotto.PesoG));
   Modulo().SetValue('colore', Prodotto.Colore);
+  Modulo().SetValue('caratteristiche', SchedeTecniche.Testo(Prodotto.Id));
   Modulo().SetValue('in_vendita', IntToStr(Ord(Prodotto.InVendita)));
   MostraModulo(Prodotto);
 end;
@@ -318,6 +323,8 @@ begin
   Into.Required('colore', 'Un colore come #a0522d.');
   Into.Pattern('colore', '#[0-9a-fA-F]{6}', 'Un colore come #a0522d.');
   { un campo senza controlli va nominato lo stesso: Validate prende dalla richiesta solo questi }
+  Into.SetLabel('caratteristiche', 'Caratteristiche, una per riga (Materiale: ferro)');
+  Into.MaxLength('caratteristiche', 2000, 'Al massimo 2000 caratteri.');
   Into.SetLabel('in_vendita', 'In vendita');
   Into.Accept('in_vendita');
 end;
@@ -368,6 +375,8 @@ begin
   end;
   Id := Prodotti.Crea(Modulo().Value('nome'), Modulo().Value('descrizione'), PspUrlSlug(Modulo().Value('nome')),
     LowerCase(Modulo().Value('colore')), CategoriaId, Centesimi, Giacenza, PesoG);
+  if Form('con_caratteristiche') = '1' then
+    SchedeTecniche.Scrivi(Id, Modulo().Value('caratteristiche'));
   Registra('prodotto.creato', Modulo().Value('nome'), 'numero ' + IntToStr(Id));
   Flash('avviso', 'Prodotto creato, ancora fuori vendita: aggiungi le foto, poi mettilo in vendita.');
   Redirect('/admin/prodotti/' + IntToStr(Id));
@@ -384,6 +393,9 @@ begin
   end;
   Prodotti.Aggiorna(Prodotto.Id, Modulo().Value('nome'), Modulo().Value('descrizione'), LowerCase(Modulo().Value('colore')),
     CategoriaId, Centesimi, Giacenza, PesoG, Modulo().Value('in_vendita') = '1');
+  { le caratteristiche solo se il modulo le portava: chi salva senza quel campo non le cancella }
+  if Form('con_caratteristiche') = '1' then
+    SchedeTecniche.Scrivi(Prodotto.Id, Modulo().Value('caratteristiche'));
   if Prodotto.InVendita and (Modulo().Value('in_vendita') <> '1') then
   begin
     Registra('prodotto.fuori-vendita', Modulo().Value('nome'), '');

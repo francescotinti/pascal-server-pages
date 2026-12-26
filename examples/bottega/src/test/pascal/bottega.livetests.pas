@@ -938,6 +938,15 @@ begin
   Self.ExpectEquals('302 /admin/prodotti/1', Self.SaveProduct('1', ['descrizione=Nuova descrizione', 'prezzo=€ 61,5', 'giacenza= 7 ']), 'salvataggio del prodotto 1');
   Self.Check('prodotto: il negozio mostra il prezzo nuovo');
   FVisitor.Get('cucina/padella-in-ferro-28-cm').ExpectText('61,50 €').ExpectText('Nuova descrizione');
+  Self.Check('caratteristiche: il modulo le mostra una per riga');
+  FVisitor.Get('admin/prodotti/1').ExpectText('name="caratteristiche"').ExpectText('Materiale: ').ExpectText(#10 + 'Provenienza: ').ExpectText(#10 + 'Garanzia: 2 anni</textarea>');
+  Self.Check('caratteristiche: una cambiata, una nuova, le altre tolte: la lista la scrive la sessione');
+  Self.ExpectEquals('302 /admin/prodotti/1', Self.SaveProduct('1', ['con_caratteristiche=1',
+    'caratteristiche=Materiale: ferro battuto' + #13#10 + #13#10 + 'Garanzia: dieci anni']), 'salvataggio delle caratteristiche');
+  FVisitor.Get('admin/prodotti/1').ExpectText('Materiale: ferro battuto' + #10 + 'Garanzia: dieci anni</textarea>');
+  Self.Check('caratteristiche: il negozio mostra le nuove e non quelle tolte');
+  FVisitor.Get('cucina/padella-in-ferro-28-cm').ExpectText('<th>Materiale</th><td>ferro battuto</td>')
+    .ExpectText('<th>Garanzia</th><td>dieci anni</td>').ExpectNoText('<th>Provenienza</th>').ExpectNoText('2 anni').ExpectCount('<tr><th>', 2);
   Self.Check('foto: prima è quella disegnata');
   Self.ExpectEquals('image/svg+xml', Self.PhotoType('foto/1/1'), 'tipo della foto');
   Self.Check('foto: caricata (un JPEG girato dalla fotocamera, dichiarato come PNG)');

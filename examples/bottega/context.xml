@@ -52,6 +52,16 @@
     <property name="Versione" column="versione" empty-null="true"/>
   </entity>
 
+  <!-- La scheda tecnica di un prodotto: il prodotto visto solo come padrone delle sue
+       caratteristiche. Il legame ha la cascata: ciò che cambia nella lista Voci di una scheda
+       seguita dalla sessione (una voce cambiata, aggiunta, tolta) lo scrive la sessione, senza SQL
+       nel DAO (TSchedaTecnicaDao). Con orphans="delete" una voce tolta dalla lista è una riga tolta. -->
+  <entity class="TCaratteristica" table="caratteristiche" db="bottega"/>
+  <entity class="TSchedaTecnica" table="prodotti" db="bottega" auto="false">
+    <id name="Id" column="id"/>
+    <children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>
+  </entity>
+
   <!-- ===== I DAO: uno per richiesta, sulla base di dati di quella richiesta ===== -->
   <bean id="categorie" class="TCategoriaDao"/>
   <bean id="prodotti" class="TProdottoDao"/>
@@ -62,6 +72,7 @@
   <bean id="registro" class="TRegistroDao"/>
   <bean id="appLogs" class="TAppLogDao"/>
   <bean id="utenti" class="TUtenteDao"/>
+  <bean id="schedeTecniche" class="TSchedaTecnicaDao"/>
 
   <!-- ===== Chi è entrato =====
        TAccesso deriva da TPspAuth, del motore: dice dove stanno gli utenti e scrive il registro; il
