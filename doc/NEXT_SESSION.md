@@ -22,7 +22,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   Blaise): è `pasbernate` (repository `francescotinti/pasbernate`, sorgenti in `~/IdeaProjects/pasbernate`;
   nome scelto dall'utente perché dica Hibernate a chi lo conosce). **Estrazione finita** (E1–E4): il motore
   usa la libreria, e una correzione all'ORM si fa lì. **H3 dentro la libreria**, piano approvato: **fatte H3a** (condizioni e ordine attraverso un legame:
-  `'Categoria.Nome'`) **e H3b** (`Fetch`); restano c «o» e proiezioni, d i prodotti della bottega.
+  `'Categoria.Nome'`) **H3b** (`Fetch`) **e H3c** («o» con `AnyOf`; `CountBy`, `SumOf`); resta d, i prodotti della bottega.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -166,7 +166,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
   accanto a un NULL) ci vuole altro.
 - La chiave è un intero solo.
-- Ricerca per esempio: le condizioni sono tutte in «e» (niente «o», niente parentesi); senza `IgnoreCase`
+- Ricerca per esempio: «o» solo come gruppo di criteri (`AnyOf`), senza gruppi dentro i gruppi; le
+  proiezioni sono conti per valore e somme (niente minimo, massimo, media, niente due raggruppamenti); senza `IgnoreCase`
   le maiuscole contano o no secondo la base (MySQL no); in SQLite `lower` non conosce le lettere
   accentate; le ore e gli istanti non fanno da esempio. Se servirà di più: un criterio in SQL scritto.
 - Associazioni: criteri e ordine attraversano un legame solo, e solo un oggetto legato (non una lista);

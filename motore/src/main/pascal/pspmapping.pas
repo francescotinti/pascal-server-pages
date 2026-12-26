@@ -54,6 +54,9 @@ begin
   FByFault.Add('to-remove', 'da togliere');
   FByFault.Add('word-criterion', 'criterio');
   FByFault.Add('word-order', 'ordinamento');
+  FByFault.Add('word-group', 'raggruppamento');
+  FByFault.Add('group-only-criteria', '%1: un gruppo di alternative (AnyOf) porta solo criteri: niente esempio, ordine, Fetch o altri gruppi');
+  FByFault.Add('sum-not-number', '%1.%2: la proprietà «%3» di %4 non è un numero del tipo chiesto');
   FByFault.Add('path-too-deep', '%1: %2: «%3» attraversa più di un legame: se ne segue uno solo');
   FByFault.Add('path-no-link', '%1: %2: «%3»: la classe %4 non ha un oggetto legato «%5» (si dichiara con Reference)');
   FByFault.Add('path-through-list', '%1: %2: «%3» attraversa la lista «%4»: si attraversa solo un oggetto legato (Reference)');

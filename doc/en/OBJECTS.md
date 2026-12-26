@@ -1039,6 +1039,7 @@ as an example. If the example has the key, only the key counts.
 | `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | the order; more calls, more sort keys. The key of the table always goes last, so that pages do not swap rows |
 | `'Categoria.Nome'` in place of a property | in a criterion (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) or in the order (`OrderBy('Categoria.Nome')`): the property of a linked object (`Reference`). The linked table is joined with a `left join`: a row with no linked object stays in the list, and `WhereNull('Categoria.Nome')` finds it. One link only (`A.B.C` is refused), and not through a list |
 | `Fetch('Categoria')` | each row found comes with its linked object (`Reference`), read in the same statement: Hibernate's "join fetch", and it saves `LoadReferences`. A row with no linked object keeps the property empty. With `FindFiltered` each row has an object of its own; with `Query` (the session) the rows of the same linked object receive the same object. A list (`Children`) is not read this way: `LoadChildrenOf` |
+| `AnyOf(TPspExample.Create(nil).WhereText(…).WhereText(…))` | "or": one of the criteria of the group is enough; the whole group is one more condition, in "and" with the others (`(a or b) and c`). More groups, more conditions. The group carries criteria only (through a link too) and its own `IgnoreCase`; an empty one adds nothing. Hibernate's `disjunction` |
 
 `TPspExample.Create(nil)` is an example without an object: only the criteria count. The methods return the
 example, to write them in a row.
@@ -1049,6 +1050,8 @@ example, to write them in a row.
 | `FindSome(Example, ToSkip, HowMany, List)` | the same, in pieces |
 | `FindFirst(Example, Object)` | the first one into the object; false, and the object stays as it is, if there is none |
 | `CountFiltered(Example)` | how many there are |
+| `CountBy(Example, 'Categoria.Nome', Counts)` | how many rows for each value of a property (through a link too), without reading them: `Counts` is a `TList<TPspCount>`, each entry with `Text()` (the value as text), `Count` and `IsNull` (the rows with no value: they come first). It is a `group by` |
+| `SumOf(Example, 'PrezzoCent')`, `SumFloatOf(Example, 'Peso')` | the sum of an integer property, or of any number; zero when there is no row |
 | `FindForTable(Example, Table, List)` | a page for a `TPspTable` that has already read the request (`ReadRequest`): writes `Total` into the table, orders by the column chosen by the viewer (the name of the table column is that of a property: `AddColumn('nome', …)`) and then as the example says, takes the rows of the page |
 | `DefaultOrder(Into)` (to override) | the order of a search that does not ask for one: `Into.OrderBy('Nome')`; without it, the key |
 

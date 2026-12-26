@@ -58,6 +58,9 @@ type
   TPspOrder = TOrmOrder;
   { Una ricerca per esempio: TPspExample.Create(Cercato).Contains().IgnoreCase().OrderBy('Nome'). }
   TPspExample = TOrmExample;
+  { Una riga di CountBy: il valore (IsNull: le righe che non ne hanno uno), il testo (Text()) e
+    quante righe (Count). }
+  TPspCount = TOrmCount;
   TPspTracked = TOrmTracked;
   { Gli oggetti seguiti durante una richiesta: la Session di Hibernate. }
   TPspEntitySession = TOrmSession;
@@ -208,6 +211,14 @@ type
     { La prima, dentro Target. Falso, e Target resta com'è, se non ce n'è. }
     function FindFirst(Example: TPspExample; Target: TPspBean): Boolean;
     function CountFiltered(Example: TPspExample): Int64;
+    { Proiezioni: che cosa danno insieme le righe di un esempio, senza leggerle.
+      CountBy: quante righe per ogni valore di una proprietà (o di 'Legame.Proprietà'); prima le
+      righe che non hanno un valore, poi nell'ordine del valore.
+      SumOf: la somma di una proprietà intera; SumFloatOf: di un numero, intero o no. Zero se
+      non c'è nessuna riga. }
+    procedure CountBy(Example: TPspExample; const PropertyName: string; Into: TList<TPspCount>);
+    function SumOf(Example: TPspExample; const PropertyName: string): Int64;
+    function SumFloatOf(Example: TPspExample; const PropertyName: string): Float64;
     { Una pagina per una TPspTable che ha già letto la richiesta (ReadRequest): il totale va nella
       tabella, l'ordine è la colonna scelta da chi guarda (il nome della colonna della tabella è
       quello di una proprietà), poi quello dell'esempio; le righe sono quelle della pagina. }
@@ -814,6 +825,21 @@ end;
 function TPspEntityDao.CountFiltered(Example: TPspExample): Int64;
 begin
   Result := Access().CountFiltered(Example);
+end;
+
+procedure TPspEntityDao.CountBy(Example: TPspExample; const PropertyName: string; Into: TList<TPspCount>);
+begin
+  Access().CountBy(Example, PropertyName, Into);
+end;
+
+function TPspEntityDao.SumOf(Example: TPspExample; const PropertyName: string): Int64;
+begin
+  Result := Access().SumOf(Example, PropertyName);
+end;
+
+function TPspEntityDao.SumFloatOf(Example: TPspExample; const PropertyName: string): Float64;
+begin
+  Result := Access().SumFloatOf(Example, PropertyName);
 end;
 
 procedure TPspEntityDao.FindForTable(Example: TPspExample; Table: TPspTable; Into: TList<TPspBean>);

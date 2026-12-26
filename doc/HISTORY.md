@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H3c: «o» e proiezioni
+
+Nella libreria (`pasbernate` `b099143`), poi qui col commit fissato.
+
+- **«o»**: `Esempio.AnyOf(TPspExample.Create(nil).WhereText(…).WhereText(…))`: un gruppo di
+  alternative fra parentesi, che è una condizione in più fra le altre (`(a or b) and c`). È la
+  `disjunction` di Hibernate. Il gruppo porta solo criteri (anche attraverso un legame) e il suo
+  `IgnoreCase`; un gruppo vuoto non aggiunge nulla (come fa Hibernate: serve ai moduli di ricerca che
+  lo riempiono secondo ciò che arriva); un gruppo con esempio, ordine, `Fetch` o altri gruppi è rifiutato.
+- **Proiezioni**: `CountBy(Esempio, 'Categoria.Nome', Conti)` (un `group by`: valore, quante righe;
+  le righe senza valore per prime su ogni base, perché PostgreSQL e MySQL non sono d'accordo su dove
+  mettere i NULL), `SumOf` (intero) e `SumFloatOf`. Nel DAO dei siti sono metodi di
+  `TPspEntityDao`; `TPspCount` è la riga di un conto.
+- **Verifiche**: libreria 15 test su SQLite e sui tre server (le somme tornano come decimali su
+  MySQL e PostgreSQL: lette bene); qui 304 + 22 sulle tre basi, prove dal vivo 210, 10, 269, risposte
+  registrate 234.
+- Non fatto: minimo, massimo, media; gruppi dentro i gruppi; `TPspCount` non è un oggetto delle
+  viste (un controller ne fa ciò che la vista deve vedere).
+
 ## 2026-12-26 — Hibernate, tappa H3b: `Fetch`
 
 Nella libreria (`pasbernate` `ebbef6c`), poi qui col commit fissato.

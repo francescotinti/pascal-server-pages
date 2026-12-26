@@ -1523,6 +1523,7 @@ var
   Article: TArticoloLegato;
   Department: TReparto;
   Everything, All: TList<TPspBean>;
+  Counts: TList<TPspCount>;
   Index: Int;
   Message, Seen: string;
   Beans: TPspBeanRegistry;
@@ -1651,6 +1652,43 @@ begin
       Message := E.Message;
   end;
   AssertEquals('TRepartoDao.Fetch: la classe TReparto non dichiara un oggetto legato «Articoli» (Reference nel metodo Mapping, <reference> nel file del sito)', Message);
+  { «o»: un gruppo di alternative è una condizione fra le altre }
+  All := TList<TPspBean>.Create();
+  Linked.FindFiltered(TPspExample.Create(nil).WhereInteger('Posto', pcGreater, 0)
+    .AnyOf(TPspExample.Create(nil).WhereText('Nome', pcStartsWith, 'Pa').WhereText('Reparto.Nome', pcEqual, 'Reparto 2')).OrderBy('Nome'), All);
+  Seen := '';
+  for Index := 0 to All.Count - 1 do
+    Seen := Seen + TArticoloLegato(All[Index]).Nome + ';';
+  AssertEquals('Chiodi;Pane;', Seen);
+  Message := '';
+  try
+    Linked.FindFiltered(TPspExample.Create(nil).AnyOf(TPspExample.Create(nil).Fetch('Reparto')), TList<TPspBean>.Create());
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao: un gruppo di alternative (AnyOf) porta solo criteri: niente esempio, ordine, Fetch o altri gruppi', Message);
+  { proiezioni: quanti articoli per reparto (chi non ne ha, per primo), e le somme }
+  Counts := TList<TPspCount>.Create();
+  Linked.CountBy(nil, 'Reparto.Nome', Counts);
+  Seen := '';
+  for Index := 0 to Counts.Count - 1 do
+    if Counts[Index].IsNull then
+      Seen := Seen + '(nessuno)=' + IntToStr(Counts[Index].Count) + ';'
+    else
+      Seen := Seen + Counts[Index].Text() + '=' + IntToStr(Counts[Index].Count) + ';';
+  AssertEquals('(nessuno)=1;Reparto 1=3;Reparto 2=1;', Seen);
+  AssertEquals(7, Int(Linked.SumOf(nil, 'Posto')));
+  AssertEquals(6, Int(Linked.SumOf(TPspExample.Create(nil).WhereText('Reparto.Nome', pcEqual, 'Reparto 1'), 'Posto')));
+  AssertTrue(Abs(Linked.SumFloatOf(nil, 'Posto') - 7) < 0.0001);
+  Message := '';
+  try
+    Linked.SumOf(nil, 'Nome');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao.SumOf: la proprietà «Nome» di TArticoloLegato non è un numero del tipo chiesto', Message);
   Message := '';
   try
     Linked.FindFiltered(TPspExample.Create(nil).OrderBy('Vicini.Nome'), TList<TPspBean>.Create());
