@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Hibernate, tappa H5e: la sessione come porta
+
+- **Chiesta dall'utente** dopo H5d: «introdurre la Sessione come su Hibernate e fare in modo che
+  HQL possa essere eseguito dalla Sessione», da fare in autonomia. Piano mio, non riletto da lui.
+- **Nella libreria** (`pasbernate` `a1df06f`, 23 test sulle quattro basi): `TOrmSession` è ora la
+  porta: `CreateQuery` (la classe è quella dopo `from`), `NamedQuery`, `Get`, `Require`,
+  `Persist`, `Remove`, `Refresh`, `Evict`, `Contains`, `Need`, `Flush`, `Clear`. Dietro ha un
+  DAO per classe, creato quando serve (`DaoOf`), e la mappa degli oggetti seguiti, la stessa dei
+  DAO. **Rinominata**: ciò che si chiamava `TOrmSession` (la mappa) è `TOrmIdentityMap`,
+  `OrmSessionOf` è `OrmIdentityMapOf`.
+- **Perché la sessione non tiene gli oggetti**: la mappa sta attaccata alla sessione dei dati; se
+  la porta tenesse anche la base si formerebbe un giro di riferimenti (in Blaise non si libera).
+  Così la porta è leggera e se ne può creare una quando serve.
+- **Nel motore**: `TPspEntitySession` (prima un altro nome della mappa) è la porta, con oggetti
+  `TPspBean`; `PspEntitySession(Db())` la dà a chiunque abbia la sessione dei dati,
+  `TPspEntityDao.Session()` a un DAO. Testi italiani dei due errori nuovi.
+- **Nella bottega**: `TEtichettaController` cerca l'etichetta dalla sessione.
+
 ## 2026-12-27 — Hibernate, tappe H5c e H5d: valori e aggregati, il linguaggio nel motore e nella bottega
 
 - **H5c, nella libreria** (`pasbernate` `2518070`, 22 test sulle quattro basi): `select` di

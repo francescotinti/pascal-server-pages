@@ -22,18 +22,27 @@ type
 implementation
 
 uses
-  SysUtils, Generics.Collections, prodottomodel, elencomodel;
+  SysUtils, Generics.Collections, psporm, prodottomodel, elencomodel, schedatecnicamodel;
 
 procedure TEtichettaController.Get;
 var
   Nome: string;
+  Etichetta: TEtichetta;
   Numeri: TList<Int>;
   Elenco: TElenco;
   Prodotto: TProdotto;
   Indice: Int;
 begin
   Nome := LowerCase(Trim(QueryString('nome')));
-  Numeri := SchedeTecniche.ConEtichetta(Nome);
+  { la sessione delle entità (la Session di Hibernate): una query su una classe qualsiasi, senza
+    passare dal suo DAO. Il valore entra come parametro }
+  Etichetta := TEtichetta(SchedeTecniche.Session().CreateQuery('from TEtichetta e where e.Nome = :nome').SetText('nome', Nome).First());
+  if Etichetta = nil then
+  begin
+    NonTrovata();
+    Exit;
+  end;
+  Numeri := SchedeTecniche.ConEtichetta(Etichetta.Nome);
   Elenco := TElenco(Bean('Elenco'));
   for Indice := 0 to Numeri.Count - 1 do
   begin

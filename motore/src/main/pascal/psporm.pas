@@ -68,8 +68,6 @@ type
   { Una riga di una query che sceglie valori (select a.Nome, count(b) …): AsText(0), AsInteger(1),
     AsFloat, AsBoolean, IsNull, IndexOf('nome dato con as'). }
   TPspRow = TOrmRow;
-  { Gli oggetti seguiti durante una richiesta: la Session di Hibernate. }
-  TPspEntitySession = TOrmSession;
 
 const
   pcEqual = ocEqual;
@@ -149,7 +147,7 @@ type
     dimentica dopo un annullamento. }
   TPspOrmAttachment = class(TPspDbAttachment)
   public
-    Entities: TOrmSession;
+    Entities: TOrmIdentityMap;
     procedure BeforeCommit(Db: TPspDbSession; const Conn: string); override;
     procedure AfterRollback(const Conn: string); override;
     function Unwritten: string; override;
@@ -200,9 +198,46 @@ type
     procedure DefaultOrder(Into: TOrmExample); override;
   end;
 
+  { La sessione, come in Hibernate: la porta unica di una richiesta verso gli oggetti conservati,
+    per ogni classe. Chi ha la sessione dei dati della richiesta (un DAO, un controller, un
+    servizio: Db()) la chiede con PspEntitySession(Db()); un TPspEntityDao l'ha già (Session).
+      Sessione.CreateQuery('from TProdottoRiga p where p.Categoria.Nome = :nome').SetText('nome', 'Giardino').List(Trovati);
+      Categoria := TCategoria(Sessione.Get('TCategoria', 3));
+      Sessione.Persist(Nuova);  Sessione.Remove(Vecchia);  Sessione.Flush();
+    La classe di una query è quella dopo «from»; quella di un oggetto è la sua. Gli oggetti sono
+    seguiti: la stessa riga è lo stesso oggetto, che la legga la sessione o un DAO, per tutta la
+    richiesta. Costa poco crearla: le righe le ricorda la sessione dei dati, non lei. }
+  TPspEntitySession = class
+  private
+    FInner: TOrmSession;
+  public
+    constructor Create(Db: TPspDbSession);
+    function CreateQuery(const Text: string): TPspEntityQuery;
+    { Una query che una classe dichiara con un nome: NamedQuery('TSchedaTecnica', 'conEtichetta'). }
+    function NamedQuery(const TypeName, Name: string): TPspEntityQuery;
+    { L'oggetto di quella riga, lo stesso a ogni chiamata; nil se la riga non c'è. Require: EPspNotFound. }
+    function Get(const TypeName: string; Key: Int64): TPspBean;
+    function Require(const TypeName: string; Key: Int64): TPspBean;
+    { Un oggetto nuovo diventa una riga ed è seguito; dà la chiave. }
+    function Persist(Entity: TPspBean): Int64;
+    { La riga di un oggetto seguito sparisce al prossimo Flush (o alla conferma di InTransaction). }
+    procedure Remove(Entity: TPspBean);
+    function Refresh(Entity: TPspBean): Boolean;
+    procedure Evict(Entity: TPspBean);
+    function Contains(Entity: TPspBean): Boolean;
+    function Need(Entity: TPspBean; const PropertyName: string): Int;
+    { Scrive ciò che è cambiato negli oggetti seguiti, le sole colonne cambiate: quante righe. }
+    function Flush: Int;
+    procedure Clear;
+    { Quanti oggetti sono seguiti; che cosa scriverebbe Flush, in parole ('' se nulla). }
+    function Count: Int;
+    function Unwritten: string;
+  end;
+
   TPspEntityDao = class(TPspDao)
   private
     FAccess: TPspOrmAccess;
+    FSession: TPspEntitySession;
     function Access: TPspOrmAccess;
   protected
     { Un oggetto nuovo della classe di questo DAO: Result := TCategoria.Create(). }
@@ -259,6 +294,8 @@ type
     { Una query che la classe dichiara con un nome (NamedQuery nel metodo Mapping, <query> nel
       file del sito): letta una volta e controllata all'avvio. }
     function NamedQuery(const Name: string): TPspEntityQuery;
+    { La sessione delle entità di questa richiesta: la porta verso le altre classi. }
+    function Session: TPspEntitySession;
     { ---- per esempio ---- }
     { Le righe che somigliano all'esempio, nel suo ordine, aggiunte a Into. Example nil: tutte. }
     procedure FindFiltered(Example: TPspExample; Into: TList<TPspBean>);
@@ -653,7 +690,7 @@ var
   Holder: TPspOrmAttachment;
 begin
   Holder := TPspOrmAttachment.Create();
-  Holder.Entities := TOrmSession(Value);
+  Holder.Entities := TOrmIdentityMap(Value);
   FSession.Attachment := Holder;
 end;
 
@@ -676,7 +713,89 @@ end;
 
 function PspEntitySession(Db: TPspDbSession): TPspEntitySession;
 begin
-  Result := OrmSessionOf(TPspOrmDatabase.Create(Db));
+  Result := TPspEntitySession.Create(Db);
+end;
+
+constructor TPspEntitySession.Create(Db: TPspDbSession);
+begin
+  FInner := TOrmSession.Create(TPspOrmDatabase.Create(Db));
+end;
+
+function TPspEntitySession.CreateQuery(const Text: string): TPspEntityQuery;
+begin
+  Result := TPspEntityQuery.Create(FInner.CreateQuery(Text));
+end;
+
+function TPspEntitySession.NamedQuery(const TypeName, Name: string): TPspEntityQuery;
+begin
+  Result := TPspEntityQuery.Create(FInner.NamedQuery(TypeName, Name));
+end;
+
+function TPspEntitySession.Get(const TypeName: string; Key: Int64): TPspBean;
+begin
+  Result := TPspBean(FInner.Get(TypeName, Key));
+end;
+
+function TPspEntitySession.Require(const TypeName: string; Key: Int64): TPspBean;
+begin
+  Result := TPspBean(FInner.Require(TypeName, Key));
+end;
+
+function TPspEntitySession.Persist(Entity: TPspBean): Int64;
+begin
+  Result := FInner.Persist(Entity);
+end;
+
+procedure TPspEntitySession.Remove(Entity: TPspBean);
+begin
+  FInner.Remove(Entity);
+end;
+
+function TPspEntitySession.Refresh(Entity: TPspBean): Boolean;
+begin
+  Result := FInner.Refresh(Entity);
+end;
+
+procedure TPspEntitySession.Evict(Entity: TPspBean);
+begin
+  FInner.Evict(Entity);
+end;
+
+function TPspEntitySession.Contains(Entity: TPspBean): Boolean;
+begin
+  Result := FInner.Contains(Entity);
+end;
+
+function TPspEntitySession.Need(Entity: TPspBean; const PropertyName: string): Int;
+begin
+  Result := FInner.Need(Entity, PropertyName);
+end;
+
+function TPspEntitySession.Flush: Int;
+begin
+  Result := FInner.Flush();
+end;
+
+procedure TPspEntitySession.Clear;
+begin
+  FInner.Clear();
+end;
+
+function TPspEntitySession.Count: Int;
+begin
+  Result := FInner.Count();
+end;
+
+function TPspEntitySession.Unwritten: string;
+begin
+  Result := FInner.Unwritten();
+end;
+
+function TPspEntityDao.Session: TPspEntitySession;
+begin
+  if FSession = nil then
+    FSession := TPspEntitySession.Create(Db());
+  Result := FSession;
 end;
 
 procedure PspCheckLinks(Found: TPspEntityPlan);

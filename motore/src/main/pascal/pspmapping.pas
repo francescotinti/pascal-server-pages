@@ -118,6 +118,8 @@ begin
   FByFault.Add('hql-row-name', 'la riga non ha un valore di nome «%1»');
   FByFault.Add('named-query', '%1: la query «%2»: %3');
   FByFault.Add('no-named-query', '%1.NamedQuery: la classe %2 non dichiara una query «%3» (NamedQuery nel metodo Mapping, <query> nel file del sito)');
+  FByFault.Add('session-no-class', 'la sessione non conosce la classe «%1»: nessuno la descrive');
+  FByFault.Add('hql-unknown-class', 'query, colonna %1: non c''è una classe «%2»');
   FByFault.Add('hql-param-unknown', 'la query non ha un parametro «:%1»');
   FByFault.Add('hql-param-missing', 'il parametro «:%1» della query non ha un valore');
   FByFault.Add('hql-kind-text', 'un testo');

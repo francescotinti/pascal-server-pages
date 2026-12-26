@@ -1902,6 +1902,32 @@ begin
   AssertEquals('Reparto 1:3|Reparto 2:1|Reparto 3:0|', Seen);
   { la query con un nome, dichiarata nel file del sito }
   AssertEquals(3, Int(Linked.NamedQuery('delReparto').SetText('nome', 'Reparto 1').Count()));
+  { la sessione: una porta sola per tutte le classi; la stessa riga è lo stesso oggetto dei DAO }
+  Everything := TList<TPspBean>.Create();
+  PspEntitySession(Session).CreateQuery('from TReparto r where size(r.Articoli) >= :quanti').SetInteger('quanti', 2).List(Everything);
+  AssertEquals(1, Everything.Count);
+  AssertTrue(Everything[0] = Departments_.Find(1));
+  AssertTrue(Linked.Session().Get('TReparto', 1) = Everything[0]);
+  AssertTrue(Linked.Session().Get('TReparto', 77) = nil);
+  AssertEquals(3, Int(Linked.Session().NamedQuery('TArticoloLegato', 'delReparto').SetText('nome', 'Reparto 1').Count()));
+  Department := TReparto.Create();
+  Department.Id := 9;
+  Department.Nome := 'Reparto 9';
+  AssertEquals(9, Int(Linked.Session().Persist(Department)));
+  TReparto(Everything[0]).Nome := 'Reparto uno';
+  AssertEquals(1, Linked.Session().Flush());
+  AssertEquals(2, Int(Departments_.Session().CreateQuery('from TReparto r where r.Nome in (''Reparto uno'', ''Reparto 9'')').Count()));
+  Linked.Session().Remove(Department);
+  TReparto(Everything[0]).Nome := 'Reparto 1';
+  AssertEquals(2, Linked.Session().Flush());
+  Message := '';
+  try
+    Linked.Session().CreateQuery('from TNessuno n');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('query, colonna 6: non c''è una classe «TNessuno»', Message);
   { gli errori sono in italiano e dicono la colonna }
   Message := '';
   try

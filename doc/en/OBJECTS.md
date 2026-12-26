@@ -1238,6 +1238,38 @@ for the database in use.
 In the bottega: the page `/etichetta/name` (the products with a tag) uses the query `conEtichetta`
 declared in `context.xml` (`TSchedaTecnicaDao.ConEtichetta`, `TEtichettaController`).
 
+#### The session as the door: `TPspEntitySession`
+
+In Hibernate you work from the `Session`: one door for every class. Here it stands beside the DAOs:
+whoever has the data session of the request asks for it with `PspEntitySession(Db())` (a controller,
+a service, a hand-written DAO); a `TPspEntityDao` already has it, `Session()`.
+
+    Sessione := PspEntitySession(Db());
+    Sessione.CreateQuery('from TEtichetta e where e.Nome = :nome').SetText('nome', Nome).First();
+    Categoria := TCategoria(Sessione.Get('TCategoria', 3));
+    Categoria.Nome := 'Giardino e orto';
+    Sessione.Persist(Nuova);
+    Sessione.Remove(Vecchia);
+    Sessione.Flush();
+
+| Hibernate | In the session | What it does |
+|---|---|---|
+| `session.createQuery(hql)` | `CreateQuery(Text)` | a query on any class: the one after `from` |
+| `session.getNamedQuery(name)` | `NamedQuery('TClass', 'name')` | a query declared with a name: names belong to the class |
+| `session.get(Class.class, 3)` | `Get('TClass', 3)` | the followed object of that row; `nil` if it is not there. The class is given by name |
+| `session.load` | `Require('TClass', 3)` | like `Get`, but the row must be there: `EPspNotFound` (it reads at once: there are no proxies) |
+| `persist`, `remove`, `refresh`, `evict`, `contains`, `flush`, `clear` | the same names | as in the DAO, but for an object of any class |
+| `Hibernate.initialize(…)` | `Need(Object, 'Link')` | the link loaded when needed |
+| `session.beginTransaction()` | the DAO's `InTransaction` | the transaction stays with the data session |
+
+The session and the DAOs work on the same followed objects: a row read by the session is the same
+object its DAO's `Find` gives, and the other way round. The session does not replace the DAOs: the
+searches of one class sit well in its DAO (by example, paged, for a `TPspTable`); the session is for
+code that works on several classes, or that has no DAO for that class. Writing follows the rules of
+the DAOs: `Flush` when asked and at the end of `InTransaction`, never by itself at the end of a request.
+
+In the bottega: `TEtichettaController` looks the tag up from the session, with no method in its DAO.
+
 ### The site file: objects and dependencies in XML (unit `pspcontext`)
 
 What the program declares in Pascal with `PspBeans().Add`, `AddController`, `AddAction` and the others can be

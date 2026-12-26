@@ -34,7 +34,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   come parametri; `join` vera sulle liste con `select distinct`; un percorso col punto è una `left
   join`). **Fatta H5a** (nella libreria: `CreateQuery`, `from`/`where`/`order by`). **Fatta H5b** (`join`, `join fetch`, liste). **Fatta H5c** (`select` di valori, aggregati, `group by`,
   `having`; `join fetch` anche su una lista). **Fatta H5d** (testi italiani, `TPspEntityDao.CreateQuery` e
-  `NamedQuery`, `<query>` nel file del sito, la pagina `/etichetta/nome` della bottega). **H5 è finita.
+  `NamedQuery`, `<query>` nel file del sito, la pagina `/etichetta/nome` della bottega). **Fatta H5e** (chiesta dall'utente il 2026-12-27: la sessione come porta alla maniera di Hibernate,
+  `TPspEntitySession`: `CreateQuery` su qualunque classe, `Get`, `Persist`, `Remove`, `Flush`). **H5 è finita.
   Prossima: H6** (lo schema dalle classi), da pianificare e approvare.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
@@ -192,6 +193,13 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - **Etichette della bottega** (H4c): si scrivono come testo separato da virgole nel modulo del prodotto;
   un'etichetta rimasta senza prodotti resta nella tabella (la sua pagina dà 404). Nella base del browser la migrazione 017 ha messo due etichette
   di prova sui prodotti 1 e 2.
+- **Sessione come porta** (H5e), scelte mie da confermare: sta accanto ai DAO, non al loro posto; la
+  classe si dice per nome (`Get('TCategoria', 3)`: Blaise non dà il nome da un riferimento di classe
+  senza un oggetto); le query con un nome restano della classe (`NamedQuery('TClasse', 'nome')`, non
+  un nome solo per tutto il sito come in Hibernate); la transazione resta al DAO (`InTransaction`);
+  non ci sono `merge`, `lock`, `saveOrUpdate` sulla sessione. La sessione non è un oggetto del
+  file del sito (non si inietta: si chiede con `PspEntitySession(Db())`), e le pagine non la vedono.
+  Nella libreria la vecchia `TOrmSession` (gli oggetti seguiti) ora si chiama `TOrmIdentityMap`.
 - **Linguaggio di query** (H5): scostamenti da HQL scelti da me e da confermare: i nomi non
   distinguono maiuscole e minuscole; `join fetch` su una lista fa due letture (nessun doppione, pagine
   intere) invece di una; `with` non passa per altri legami; l'alias di una lista caricata con `join

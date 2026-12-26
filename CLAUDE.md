@@ -87,11 +87,11 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `…_MYSQL8`: attesi 15 test. I suoi errori sono `EMigration` con le parti (`Fault`, `Place`, `Detail`…):
   il testo italiano lo compone `PspMigrationText` (`pspmigrate.pas`).
 
-- Libreria `pasbernate` (l'ORM, ispirato a Hibernate: DAO per entità, sessione delle entità, scrittura delle
+- Libreria `pasbernate` (l'ORM, ispirato a Hibernate: sessione come porta per ogni classe, DAO per entità, oggetti seguiti, scrittura delle
   sole colonne cambiate, cascata, ricerca per esempio, linguaggio di query alla HQL, generatore dei descrittori; sopra `basedb`; repository
   `francescotinti/pasbernate`): come le altre, commit in `toolchain.version`, clonata in `~/.cache/psp/pasbernate`,
   in inglese; per lavorarci `PASBERNATE_SRC=~/IdeaProjects/pasbernate`; suo `build.sh` con `PASBERNATE_TEST_PG`,
-  `…_MYSQL`, `…_MYSQL8`: attesi 22 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
+  `…_MYSQL`, `…_MYSQL8`: attesi 23 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
   (nomi `Psp…`, alias dei suoi tipi): i suoi errori portano un codice e le parti, il testo italiano è in
   `TPspOrmTexts` (`pspmapping.pas`): un messaggio nuovo della libreria va aggiunto lì, o esce in inglese. Una
   correzione all'ORM si fa nella libreria, non qui.
