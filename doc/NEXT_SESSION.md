@@ -28,8 +28,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   nella bottega, caricamento pigro con `Need` esplicito. **Fatta H4a** (versioni: `Version`,
   `<version>`, `EPspStale`; la scheda di una categoria). **Fatta H4b** (sola lettura: `ReadOnly`,
   `mutable="false"`; Boolean come testo: `BooleanAs`). **Fatta H4c** (molti a molti:
-  `ManyToMany`, `<many-to-many>`; le etichette dei prodotti nella bottega). **Prossima: H4d**
-  (caricamento pigro: `Need`, a gruppi).
+  `ManyToMany`, `<many-to-many>`; le etichette dei prodotti nella bottega). **Fatta H4d** (`Need`: un legame
+  caricato quando serve, una volta, per tutti gli oggetti della stessa ricerca). **H4 è finita.
+  Prossima: H5** (un linguaggio di query), da pianificare e far approvare.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -188,6 +189,11 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   «tutti i prodotti con questa etichetta» (vorrebbe il legame dall'altro lato, o un criterio
   attraverso una lista, che non c'è). Nella base del browser la migrazione 017 ha messo due etichette
   di prova sui prodotti 1 e 2.
+- **`Need`** (H4d): è una chiamata esplicita, non un proxy: chi tocca un legame senza chiederlo trova
+  `nil` o una lista vuota, senza errore. Il gruppo è tutta la ricerca, senza un tetto (`@BatchSize`):
+  su una ricerca di migliaia di oggetti carica per tutti. Vale nella sessione di una richiesta; nella
+  bottega nessuna pagina lo usa dentro un ciclo (lì c'è `Fetch`): il caricamento a gruppi è provato
+  solo nei test.
 - `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
   accanto a un NULL) ci vuole altro.
 - La chiave è un intero solo.

@@ -1697,6 +1697,15 @@ begin
   Departments_.LoadChildrenOf(All, 'Articoli');
   AssertEquals('Latte;Burro;Pane;|Chiodi;|0', LinkedNames(TReparto(All[0])) + '|' + LinkedNames(TReparto(All[1])) + '|'
     + IntToStr(PspBeanItemCount(All[2], PspBeanNested(All[2])[0])));
+  { Need: chiesto per un reparto seguito, caricato per i tre della stessa ricerca; poi c'è già,
+    anche per quello trovato vuoto }
+  All := TList<TPspBean>.Create();
+  Departments_.Query(nil, All);
+  AssertEquals(3, Departments_.Need(All[2], 'Articoli'));
+  AssertEquals(0, Departments_.Need(All[0], 'Articoli'));
+  AssertEquals(0, Departments_.Need(All[2], 'Articoli'));
+  AssertEquals('Latte;Burro;Pane;|Chiodi;|0', LinkedNames(TReparto(All[0])) + '|' + LinkedNames(TReparto(All[1])) + '|'
+    + IntToStr(PspBeanItemCount(All[2], PspBeanNested(All[2])[0])));
   { criteri e ordine attraverso il legame: «Reparto.Nome» unisce la tabella dei reparti }
   All := TList<TPspBean>.Create();
   Linked.FindFiltered(TPspExample.Create(nil).WhereText('Reparto.Nome', pcEqual, 'Reparto 1').OrderBy('Nome'), All);

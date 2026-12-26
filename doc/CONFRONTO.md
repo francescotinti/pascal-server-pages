@@ -126,7 +126,7 @@ Fonti: ✓ https://guides.rubyonrails.org/active_storage_overview.html · ✓ ht
 
 | | ORM | Migrazioni | Basi di dati | Lavori in coda | Lavori a orario | Cache |
 |---|---|---|---|---|---|---|
-| **Pascal Server Pages** | (a) in parte: un DAO generico (`psporm`, 2026-12-26) per chiave, per esempio, a pagine, con associazioni caricate su richiesta, proprietà conservate ma non mostrate, mappatura in XML alla maniera di hbm, e una sessione per richiesta (stesso oggetto per la stessa riga, scrittura delle sole colonne cambiate, cascata); criteri, ordine e lettura attraverso un legame (`Fetch`), «o», conti e somme (libreria `pasbernate`); senza versioni, caricamento pigro, linguaggio di query, schema dalle classi: il resto è SQL nei DAO | (a) file SQL numerati e passi compilati (`migrationsdb`) | SQLite, PostgreSQL, MySQL e MariaDB (`basedb`) | (a) coda nella base, tentativi con attesa crescente | (a) `every` e `at`, uno solo fra più programmi | (d) solo `Application`, in memoria |
+| **Pascal Server Pages** | (a) in parte: un DAO generico (`psporm`, 2026-12-26) per chiave, per esempio, a pagine, con associazioni caricate su richiesta, proprietà conservate ma non mostrate, mappatura in XML alla maniera di hbm, e una sessione per richiesta (stesso oggetto per la stessa riga, scrittura delle sole colonne cambiate, cascata); criteri, ordine e lettura attraverso un legame (`Fetch`), «o», conti e somme (libreria `pasbernate`), versioni, molti a molti, legami caricati quando servono (`Need`); senza caricamento pigro trasparente, linguaggio di query, schema dalle classi: il resto è SQL nei DAO | (a) file SQL numerati e passi compilati (`migrationsdb`) | SQLite, PostgreSQL, MySQL e MariaDB (`basedb`) | (a) coda nella base, tentativi con attesa crescente | (a) `every` e `at`, uno solo fra più programmi | (d) solo `Application`, in memoria |
 | Spring Boot | (b) Spring Data JPA, JDBC ~ | (c, già collegati) Flyway, Liquibase ✓ | ogni JDBC ~ | (d) ✓ | (a) `@EnableScheduling`; Quartz ✓ | (a) astrazione con più depositi ✓ |
 | Rails | (a) Active Record | (a) | MySQL, MariaDB, PostgreSQL, SQLite ✓ | (a) Active Job, Solid Queue ✓ | (a) `config/recurring.yml` ✓ | Solid Cache, Redis, Memcached ✓ |
 | Django | (a) | (a) | PostgreSQL, MariaDB, MySQL, Oracle, SQLite ✓ | (a) Tasks dalla 6.0, ma senza chi li esegue ✓ | (d) ✓ | Memcached, Redis, base, file ✓ |
@@ -186,8 +186,8 @@ Fonti: ✓ https://rubygems.org/stats · ✓ https://pypi.org/ · ✓ https://pa
   migrazioni, secondo fattore a tempo (dentro solo in ASP.NET Core; in Laravel col pacchetto ufficiale),
   limite alle richieste, cliente OpenID Connect.
 - **Indietro dove quasi tutti ci sono**: lingue, ORM (dal 2026-12-26 c'è la libreria `pasbernate`: sessione, cascata, criteri attraverso
-  un legame, versioni, molti a molti; ancora lontano da Active Record, Eloquent o EF Core: niente caricamento
-  pigro, linguaggio di query, schema dalle classi), aggiornamenti dal vivo (ogni altro ha almeno
+  un legame, versioni, molti a molti, legami caricati quando servono (`Need`); ancora lontano da Active Record,
+  Eloquent o EF Core: niente caricamento pigro trasparente, linguaggio di query, schema dalle classi), aggiornamenti dal vivo (ogni altro ha almeno
   la risposta a pezzi), più piattaforme, generatori di partenza.
 - **Indietro dove gli altri si stanno muovendo ora**: passkey (Spring Security, Laravel, ASP.NET Core le
   hanno; Rails, Django e Phoenix no), tracce OpenTelemetry (dentro in Spring Boot e ASP.NET Core).

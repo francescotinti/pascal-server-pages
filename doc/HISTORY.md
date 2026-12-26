@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H4d: `Need`, il legame caricato quando serve
+
+- **Nella libreria** (`pasbernate` `0e21065`): `Dao.Need(Oggetto, 'Legame')`. Blaise non ha proxy,
+  quindi il caricamento pigro di Hibernate (il legame arriva quando lo si tocca) qui è una
+  chiamata. Carica solo se manca; se l'oggetto viene da una ricerca, carica con una lettura sola
+  per tutti gli oggetti di quella ricerca che non l'hanno (ogni oggetto seguito ricorda con chi
+  è arrivato: `TOrmTracked.Batch`); la sessione ricorda che cosa ha caricato (`Needed`), così un
+  legame trovato vuoto non si rilegge. Vale per oggetto legato, lista di figli, molti a molti.
+  19 test, sulle quattro basi.
+- **Nel motore**: `TPspEntityDao.Need`; la prova sta in `LinkedRows` (304 test).
+- **Nella bottega**: `TSchedaTecnicaDao` aveva «se la lista è vuota, caricala», che rileggeva una
+  lista vuota a ogni chiamata: ora è `Need`. Nessuna differenza nelle risposte registrate.
+- **Limiti detti**: nessun tetto al gruppo; nessuna pagina della bottega lo usa in un ciclo.
+- Con questa H4 è finita (versioni, sola lettura e Boolean come testo, molti a molti, `Need`).
+
 ## 2026-12-26 — Hibernate, tappa H4c: molti a molti
 
 - **Nella libreria** (`pasbernate` `5082385`): `Mapping.ManyToMany('Tags', 'book_tags', 'book_id', 'tag_id')`.

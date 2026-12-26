@@ -979,6 +979,29 @@ the key of the other, `order` (if needed) the property of the other class that o
 In the bottega: the tags of a product (`TSchedaTecnica.Etichette`, `TSchedaTecnicaDao.ScriviEtichette`:
 the DAO changes the list and nothing else).
 
+**Loading a link when it is needed: `Need`.** Hibernate loads a lazy link the moment the program
+touches it, with a fake object in place of the real one (the proxy). Blaise has no proxies: the
+program says it.
+
+    Prodotti.Query(nil, Elenco);                  { followed objects, no link loaded }
+    for Indice := 0 to Elenco.Count - 1 do
+    begin
+      Prodotti.Need(Elenco[Indice], 'Categoria'); { one read at the first turn, none after }
+      …
+    end;
+
+- The link is loaded only if it is not there yet: `Need` returns for how many objects it loaded,
+  0 if there was nothing to do.
+- The objects that came from the same search (`Query`, `QuerySome`) are loaded together, with one
+  read: asked inside a loop it does not cost a read per object (Hibernate's `@BatchSize`, without
+  the number).
+- The session remembers what `Need` loaded: a link found empty is not read again in the same
+  request. A list loaded with `LoadChildren`, or filled by the program, counts as present.
+- It works for a linked object, a list of children and a many-to-many list; only for followed
+  objects (for the others there are `LoadReference` and `LoadChildren`).
+
+In the bottega: `TSchedaTecnicaDao` loads the features and the tags of a product this way.
+
 **Cascade: writing the linked ones too.** A link declared with `cascade` says that what the session
 writes of an object it also writes of its linked ones. It is Hibernate's `cascade`.
 

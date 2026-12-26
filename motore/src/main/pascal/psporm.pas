@@ -212,6 +212,12 @@ type
       restituisce quanti. }
     function LoadChildren(Entity: TPspBean; const PropertyName: string): Int;
     procedure LoadChildrenOf(Entities: TList<TPspBean>; const PropertyName: string);
+    { Il caricamento pigro, detto a voce: il legame di un oggetto seguito (un oggetto, una lista,
+      anche molti a molti) si carica quando serve, e solo se non c'è già. Se l'oggetto viene da una
+      ricerca (Query, QuerySome) si carica con la stessa lettura per tutti gli oggetti di quella
+      ricerca: chiesto dentro un ciclo costa una lettura, non una per oggetto. La sessione ricorda:
+      un legame trovato vuoto non si rilegge. Dà per quanti oggetti ha caricato; 0 se c'era già. }
+    function Need(Entity: TPspBean; const PropertyName: string): Int;
     { ---- per esempio ---- }
     { Le righe che somigliano all'esempio, nel suo ordine, aggiunte a Into. Example nil: tutte. }
     procedure FindFiltered(Example: TPspExample; Into: TList<TPspBean>);
@@ -806,6 +812,11 @@ end;
 function TPspEntityDao.LoadChildren(Entity: TPspBean; const PropertyName: string): Int;
 begin
   Result := Access().LoadChildren(Entity, PropertyName);
+end;
+
+function TPspEntityDao.Need(Entity: TPspBean; const PropertyName: string): Int;
+begin
+  Result := Access().Need(Entity, PropertyName);
 end;
 
 procedure TPspEntityDao.LoadChildrenOf(Entities: TList<TPspBean>; const PropertyName: string);

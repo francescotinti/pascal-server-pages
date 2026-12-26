@@ -978,6 +978,29 @@ la chiave dell'altra, `order` (se serve) la proprietà dell'altra classe che ord
 Nella bottega: le etichette di un prodotto (`TSchedaTecnica.Etichette`, `TSchedaTecnicaDao.ScriviEtichette`:
 il DAO cambia la lista e nient'altro).
 
+**Caricare un legame quando serve: `Need`.** Hibernate carica un legame pigro nel momento in cui il
+programma lo tocca, con un oggetto finto al posto di quello vero (il proxy). Blaise non ha proxy:
+il programma lo dice.
+
+    Prodotti.Query(nil, Elenco);                  { oggetti seguiti, nessun legame caricato }
+    for Indice := 0 to Elenco.Count - 1 do
+    begin
+      Prodotti.Need(Elenco[Indice], 'Categoria'); { una lettura al primo giro, nessuna dopo }
+      …
+    end;
+
+- Il legame si carica solo se non c'è già: `Need` dà per quanti oggetti ha caricato, 0 se non
+  c'era nulla da fare.
+- Gli oggetti arrivati dalla stessa ricerca (`Query`, `QuerySome`) si caricano insieme, con una
+  lettura sola: chiesto dentro un ciclo non costa una lettura per oggetto (il `@BatchSize` di
+  Hibernate, senza il numero).
+- La sessione ricorda che cosa `Need` ha caricato: un legame trovato vuoto non si rilegge nella
+  stessa richiesta. Una lista caricata con `LoadChildren`, o riempita dal programma, vale come presente.
+- Vale per un oggetto legato, una lista di figli e una lista molti a molti; solo per oggetti
+  seguiti (per gli altri restano `LoadReference` e `LoadChildren`).
+
+Nella bottega: `TSchedaTecnicaDao` carica così le caratteristiche e le etichette di un prodotto.
+
 **La cascata: scrivere anche i legati.** Un legame dichiarato con `cascade` dice che ciò che la sessione
 scrive di un oggetto lo scrive anche dei suoi legati. È il `cascade` di Hibernate.
 

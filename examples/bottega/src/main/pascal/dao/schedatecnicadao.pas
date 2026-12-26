@@ -1,5 +1,5 @@
 { Le caratteristiche di un prodotto, scritte dall'area riservata. Nessun SQL: la scheda si prende
-  dalla sessione (Find), la sua lista si carica (LoadChildren), si cambia la lista come una lista
+  dalla sessione (Find), la sua lista si carica quando serve (Need), si cambia la lista come una lista
   qualsiasi, e alla fine della transazione la sessione scrive ciò che serve. Il legame è dichiarato
   nel file del sito con cascade="save" orphans="delete": una voce cambiata è una update delle sole
   colonne cambiate, una voce nuova una insert, una voce tolta dalla lista una delete. È l'esempio
@@ -76,9 +76,8 @@ begin
   Result := TSchedaTecnica(Find(ProdottoId));
   if Result = nil then
     Exit;
-  { una volta per richiesta: una lista già piena non si ricarica }
-  if (Result.Etichette = nil) or (Result.Etichette.Count = 0) then
-    LoadChildren(Result, 'Etichette');
+  { solo se non c'è già: la sessione ricorda che cosa ha caricato, anche una lista trovata vuota }
+  Need(Result, 'Etichette');
   if Result.Etichette = nil then
     Result.Etichette := TList<TEtichetta>.Create();
 end;
@@ -152,9 +151,8 @@ begin
   Result := TSchedaTecnica(Find(ProdottoId));
   if Result = nil then
     Exit;
-  { una volta per richiesta: una lista già piena non si ricarica }
-  if (Result.Voci = nil) or (Result.Voci.Count = 0) then
-    LoadChildren(Result, 'Voci');
+  { solo se non c'è già: la sessione ricorda che cosa ha caricato, anche una lista trovata vuota }
+  Need(Result, 'Voci');
   if Result.Voci = nil then
     Result.Voci := TList<TCaratteristica>.Create();
 end;
