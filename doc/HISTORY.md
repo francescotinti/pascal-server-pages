@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H3b: `Fetch`
+
+Nella libreria (`pasbernate` `ebbef6c`), poi qui col commit fissato.
+
+- **Che cosa c'è**: `TPspExample.Create(nil).Fetch('Categoria')`: la tabella dell'oggetto legato è unita
+  e le sue colonne sono lette nella stessa istruzione (`t1.nome as t1_nome`); ogni riga trovata ha il
+  suo legato. È il «join fetch» di Hibernate: una lettura invece di due (`LoadReferences` ne faceva
+  una seconda con `in`). Criteri, ordine e `Fetch` sullo stesso legame usano una sola unione.
+- **Scelte**: fra oggetti staccati ognuno riceve un legato suo; nella sessione (`Query`) lo stesso
+  oggetto per lo stesso legato, quello che la sessione già gestisce. Un oggetto che la sessione aveva
+  già e a cui nel frattempo è stato cambiato il legame tiene ciò che ha. `FindFirst` porta il legato
+  nell'oggetto dato. Una lista non si legge così (le righe si moltiplicherebbero e le pagine
+  salterebbero): resta `LoadChildrenOf`, e `Fetch('Lista')` è rifiutato.
+- **Verifiche**: libreria 15 test su SQLite e sui tre server; qui 304 + 22 sulle tre basi (prova in
+  `orm.tests.pas`), prove dal vivo 210, 10, 269, risposte registrate 234.
+- Non provato: che l'istruzione sia davvero una sola non lo conta nessun test (lo dice il codice: non
+  c'è una seconda lettura); la velocità rispetto a `LoadReferences`.
+
 ## 2026-12-26 — Hibernate, tappa H3a: criteri e ordine attraverso un legame
 
 La prima tappa fatta dentro la libreria (`pasbernate` `667ffbb`), poi portata qui col commit fissato.

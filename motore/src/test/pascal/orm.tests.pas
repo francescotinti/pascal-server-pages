@@ -1633,6 +1633,24 @@ begin
       Message := E.Message;
   end;
   AssertEquals('TLegatoDao: criterio: «Reparto.Articoli.Nome» attraversa più di un legame: se ne segue uno solo', Message);
+  { Fetch: il reparto arriva con ogni articolo, nella stessa istruzione; chi non ne ha resta senza }
+  All := TList<TPspBean>.Create();
+  Linked.FindFiltered(TPspExample.Create(nil).Fetch('Reparto').OrderBy('Nome'), All);
+  Seen := '';
+  for Index := 0 to All.Count - 1 do
+    if TArticoloLegato(All[Index]).Reparto = nil then
+      Seen := Seen + TArticoloLegato(All[Index]).Nome + '=-;'
+    else
+      Seen := Seen + TArticoloLegato(All[Index]).Nome + '=' + TArticoloLegato(All[Index]).Reparto.Nome + ';';
+  AssertEquals('Burro=Reparto 1;Chiodi=Reparto 2;Latte=Reparto 1;Pane=Reparto 1;Senza reparto=-;', Seen);
+  Message := '';
+  try
+    Departments_.FindFiltered(TPspExample.Create(nil).Fetch('Articoli'), TList<TPspBean>.Create());
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TRepartoDao.Fetch: la classe TReparto non dichiara un oggetto legato «Articoli» (Reference nel metodo Mapping, <reference> nel file del sito)', Message);
   Message := '';
   try
     Linked.FindFiltered(TPspExample.Create(nil).OrderBy('Vicini.Nome'), TList<TPspBean>.Create());

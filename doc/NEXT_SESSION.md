@@ -21,8 +21,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   libreria sua** (utente, 2026-12-26: le librerie sono mattoncini riutilizzabili per i progetti in
   Blaise): è `pasbernate` (repository `francescotinti/pasbernate`, sorgenti in `~/IdeaProjects/pasbernate`;
   nome scelto dall'utente perché dica Hibernate a chi lo conosce). **Estrazione finita** (E1–E4): il motore
-  usa la libreria, e una correzione all'ORM si fa lì. **H3 dentro la libreria**, piano approvato: **fatta H3a** (condizioni e ordine attraverso un legame:
-  `'Categoria.Nome'`); restano b `Fetch`, c «o» e proiezioni, d i prodotti della bottega.
+  usa la libreria, e una correzione all'ORM si fa lì. **H3 dentro la libreria**, piano approvato: **fatte H3a** (condizioni e ordine attraverso un legame:
+  `'Categoria.Nome'`) **e H3b** (`Fetch`); restano c «o» e proiezioni, d i prodotti della bottega.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono

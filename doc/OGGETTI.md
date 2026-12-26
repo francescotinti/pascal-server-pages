@@ -1037,6 +1037,7 @@ non c'è un «nullo» per dirlo. Per cercare proprio lo zero o il falso si aggiu
 | `WhereBoolean(Proprietà, Valore)`, `WhereNull(Proprietà)`, `WhereNotNull(Proprietà)` | sì o no; colonna NULL o no |
 | `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | l'ordine; più chiamate, più chiavi. In fondo va sempre la chiave della tabella, perché le pagine non si scambino le righe |
 | `'Categoria.Nome'` al posto di una proprietà | in un criterio (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) o nell'ordine (`OrderBy('Categoria.Nome')`): la proprietà di un oggetto legato (`Reference`). La tabella legata è unita con una `left join`: chi non ha il legato resta nell'elenco, e `WhereNull('Categoria.Nome')` lo trova. Un legame solo (`A.B.C` è rifiutato), e non attraverso una lista |
+| `Fetch('Categoria')` | ogni riga trovata arriva col suo oggetto legato (`Reference`), letto nella stessa istruzione: è il «join fetch» di Hibernate, e risparmia `LoadReferences`. Chi non ha il legato resta con la proprietà vuota. Con `FindFiltered` ogni riga ha un oggetto suo; con `Query` (la sessione) le righe dello stesso legato ricevono lo stesso oggetto. Una lista (`Children`) non si legge così: `LoadChildrenOf` |
 
 `TPspExample.Create(nil)` è un esempio senza oggetto: valgono solo i criteri. I metodi restituiscono
 l'esempio, per scriverli in fila.
