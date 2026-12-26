@@ -883,6 +883,9 @@ whichever DAO is asked.
 | `session.evict` | `Evict(Object)` | the session no longer follows it |
 | `session.contains` | `Contains(Object)` | whether it is the object the session follows for its row |
 | `session.clear` | `Clear()` | the session forgets everything, of every class |
+| `session.flush` | `Flush()` | writes what changed in the followed objects, of every class: one `update` per object, with the changed columns only; tells how many rows it wrote or removed |
+| `session.persist` | `Persist(Object)` | a new row, at once (like `Save`: the object receives the key); from there the object is followed |
+| `session.remove` | `Remove(Object)` | a followed object to remove: the row goes at the next `Flush`; from now `Find` no longer gives it |
 
 To know:
 
@@ -899,7 +902,34 @@ To know:
 - **Hand-written SQL does not go through the session**: after a written statement that changes a
   followed row, `Refresh` or `Evict`.
 - The two ways live together: `Get`, `Load`, `FindFiltered`, `Save`, `Update` do not touch the session.
-- Writing what changes in a followed object (`Flush`) comes with stage H2b.
+
+**Writing what changes.** Of every followed object the session remembers how it was when it read it. You
+change the object, and the session does the writing:
+
+    Utente := TUtente(Utenti.Require(Id));
+    Utente.Ruolo := 'gestore';
+    Utenti.Flush();                 // update utenti set ruolo = :… where id = :…
+
+- **When it writes.** At two moments only: when `Flush()` is called, and at the end of
+  `InTransaction`, right before the commit (if the work raises an exception nothing is written).
+  **Never by itself at the end of a request**: a controller that copies a form into a followed object
+  and then rejects it has written nothing. Who forgets `Flush` loses the change: with `--dev` the
+  server says so in the logs (logger `psp.orm`, with class, key and properties).
+- **Only the changed columns.** If the role changes the role is written: a column someone else changed
+  meanwhile stays as it is. A value put back as it was is not a change. Nothing changed, no statement.
+- **Inside `InTransaction` a query first writes what is missing** (`Query`, `QuerySome`,
+  `QueryFirst`): so it finds what just changed, as in Hibernate. Outside a transaction it does not:
+  there only `Flush` writes.
+- **If the transaction is rolled back** the session forgets all its objects: what they say is no longer
+  what the database has. Read them again.
+- **Outside a transaction** `Flush` writes one object at a time: if the third fails the first two are
+  written. For all or nothing: `InTransaction`.
+- **The order**: first the changed rows, in the order the objects were followed, then the rows to
+  remove, from the last followed to the first. `Persist` writes at once.
+- **A row gone** while the object was changing: `Flush` raises `EPspNotFound`. The key of a followed
+  object is not changed (`EPspMapping`).
+- **Two requests on the same row**: the last to write wins, column by column. The version check
+  (optimistic locking) is stage H4.
 
 #### Stored but not shown: the `public` properties
 

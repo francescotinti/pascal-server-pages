@@ -62,6 +62,19 @@ type
 
   TPspDbSession = class;
 
+  { Ciò che uno strato sopra attacca a una sessione dei dati per la sua durata (psporm: gli oggetti
+    che segue), e che la sessione avvisa quando una transazione si chiude. }
+  TPspDbAttachment = class
+  public
+    { Prima che la transazione su Conn sia confermata: è il momento di scrivere ciò che manca. Un
+      errore qui ferma la conferma. }
+    procedure BeforeCommit(Db: TPspDbSession; const Conn: string); virtual;
+    { Dopo che la transazione su Conn è stata annullata. }
+    procedure AfterRollback(const Conn: string); virtual;
+    { Che cosa resterebbe non scritto se la sessione finisse adesso; '' se nulla. }
+    function Unwritten: string; virtual;
+  end;
+
   { Un errore che viene dalla base (SQL sbagliato, vincolo violato, base irraggiungibile), non
     dall'uso sbagliato di DB: i DAO lo distinguono dagli errori del sito (pspdao). }
   EPspDbError = class(Exception);
@@ -143,7 +156,7 @@ type
   public
     { Ciò che uno strato sopra vuole tenere quanto dura la sessione, cioè una richiesta o un giro
       di un lavoro (psporm ci mette gli oggetti che segue). Finish lo lascia andare. }
-    Attachment: TObject;
+    Attachment: TPspDbAttachment;
     constructor Create(Registry: TPspDbRegistry);
     { Per le migrazioni scritte in Pascal: la base di quel nome si usa attraverso questa
       connessione, che ha già la sua transazione aperta. La sessione non la chiude, e la pagina
@@ -188,6 +201,8 @@ type
     { L'identificativo generato dall'ultimo insert fatto dalla pagina su questa base. }
     function LastId(const Conn: string): Int64;
     procedure BeginTransaction(const Conn: string);
+    { Vero se su quella base c'è una transazione aperta. }
+    function InTransaction(const Conn: string): Boolean;
     procedure Commit(const Conn: string);
     procedure Rollback(const Conn: string);
   end;
@@ -1285,6 +1300,9 @@ begin
   RefuseLent(Target, 'DB.Commit');
   if not Target.InTransaction then
     raise Exception.Create('DB.Commit: nessuna transazione aperta su ' + Conn);
+  { chi segue degli oggetti scrive adesso ciò che è cambiato: dentro la transazione }
+  if Attachment <> nil then
+    Attachment.BeforeCommit(Self, Conn);
   CloseAllOn(Target);
   try
     Target.Commit();
@@ -1309,6 +1327,26 @@ begin
     on E: Exception do
       raise EPspDbError.Create(PspDbText(E.Message));
   end;
+  if Attachment <> nil then
+    Attachment.AfterRollback(Conn);
+end;
+
+function TPspDbSession.InTransaction(const Conn: string): Boolean;
+begin
+  Result := NeedConn(Conn).InTransaction;
+end;
+
+procedure TPspDbAttachment.BeforeCommit(Db: TPspDbSession; const Conn: string);
+begin
+end;
+
+procedure TPspDbAttachment.AfterRollback(const Conn: string);
+begin
+end;
+
+function TPspDbAttachment.Unwritten: string;
+begin
+  Result := '';
 end;
 
 end.

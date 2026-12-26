@@ -22,8 +22,16 @@ type
   end;
 
   TLegatoDao = class(TPspEntityDao)
+  private
+    procedure RenameWork;
+    procedure FailingWork;
   protected
     function NewEntity: TPspBean; override;
+  public
+    { ciò che RenameInTransaction ha trovato cercando dentro la transazione }
+    FoundInside: Int;
+    procedure RenameInTransaction;
+    procedure FailInTransaction;
   end;
 
   TRepartoDao = class(TPspEntityDao)
@@ -65,6 +73,7 @@ type
     procedure LinkedOnOneBase(const Address: string);
     procedure StoredOnOneBase(const Address: string);
     procedure IdentityOnOneBase(const Address: string);
+    procedure FlushOnOneBase(const Address: string);
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
@@ -81,6 +90,7 @@ type
     procedure LinksThatDoNotStand;
     procedure StoredButNotShown;
     procedure TheSameRowIsTheSameObject;
+    procedure FlushWritesWhatChanged;
   end;
 
 implementation
@@ -859,6 +869,204 @@ begin
   Session.Finish();
   { a fine richiesta la sessione lascia andare i suoi oggetti }
   AssertTrue(Session.Attachment = nil);
+end;
+
+{ Dentro una transazione: cambia un oggetto seguito e lo cerca col valore nuovo (la ricerca scrive
+  prima ciò che manca); alla conferma si scrive il resto. }
+procedure TLegatoDao.RenameWork;
+var
+  Found: TList<TPspBean>;
+begin
+  TArticoloLegato(Require(1)).Nome := 'Pagnotta';
+  Found := TList<TPspBean>.Create();
+  Query(TPspExample.Create(nil).WhereText('Nome', pcEqual, 'Pagnotta'), Found);
+  FoundInside := Found.Count;
+  TArticoloLegato(Require(2)).Posto := 42;
+end;
+
+procedure TLegatoDao.RenameInTransaction;
+begin
+  InTransaction('orm', @RenameWork);
+end;
+
+procedure TLegatoDao.FailingWork;
+begin
+  TArticoloLegato(Require(1)).Nome := 'mai scritto';
+  Flush();
+  raise Exception.Create('lavoro fallito');
+end;
+
+procedure TLegatoDao.FailInTransaction;
+begin
+  InTransaction('orm', @FailingWork);
+end;
+
+{ Flush scrive ciò che è cambiato negli oggetti seguiti, e solo le colonne cambiate. }
+procedure TOrmTests.FlushOnOneBase(const Address: string);
+const
+  Names: array[0..3] of string = ('Pane', 'Latte', 'Chiodi', 'Burro');
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Linked: TLegatoDao;
+  Article, Fresh: TArticoloLegato;
+  Found: TList<TPspBean>;
+  Index: Int;
+  Message: string;
+begin
+  PspResetMappings();
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  Run(Session, 'drop table if exists psp_prova_legati');
+  Run(Session, 'create table psp_prova_legati (id integer primary key, nome varchar(80), reparto_id integer, posto integer)');
+  Linked := TLegatoDao.Create(Session);
+  for Index := 0 to 3 do
+  begin
+    Article := TArticoloLegato.Create();
+    Article.Id := Index + 1;
+    Article.Nome := Names[Index];
+    Article.RepartoId := 1;
+    Article.Posto := Index;
+    Linked.Save(Article);
+  end;
+  { nulla è cambiato: nulla da scrivere }
+  Article := TArticoloLegato(Linked.Require(1));
+  AssertEquals(0, Linked.Flush());
+  AssertEquals('', PspEntitySession(Session).Unwritten());
+  { cambia una colonna: si scrive quella sola (il posto, cambiato a mano nella base, resta) }
+  Article.Nome := 'Pane nero';
+  AssertEquals('TArticoloLegato 1 (Nome)', PspEntitySession(Session).Unwritten());
+  Run(Session, 'update psp_prova_legati set posto = 9 where id = 1');
+  AssertEquals(1, Linked.Flush());
+  Fresh := TArticoloLegato.Create();
+  Linked.Load(1, Fresh);
+  AssertEquals('Pane nero|9', Fresh.Nome + '|' + IntToStr(Fresh.Posto));
+  { scritto: un secondo Flush non scrive più }
+  AssertEquals(0, Linked.Flush());
+  AssertEquals('', PspEntitySession(Session).Unwritten());
+  { due oggetti, più colonne; un valore rimesso com'era non è un cambio }
+  Article.Nome := 'altro';
+  Article.Nome := 'Pane nero';
+  Article.RepartoId := 2;
+  Article.Posto := 5;
+  TArticoloLegato(Linked.Require(2)).Nome := 'Latte intero';
+  TArticoloLegato(Linked.Require(3)).Posto := 2;
+  AssertEquals('TArticoloLegato 1 (RepartoId, Posto); TArticoloLegato 2 (Nome)', PspEntitySession(Session).Unwritten());
+  AssertEquals(2, Linked.Flush());
+  Linked.Load(1, Fresh);
+  AssertEquals('Pane nero|2|5', Fresh.Nome + '|' + IntToStr(Fresh.RepartoId) + '|' + IntToStr(Fresh.Posto));
+  Linked.Load(2, Fresh);
+  AssertEquals('Latte intero', Fresh.Nome);
+  { un oggetto staccato non si scrive mai da solo }
+  Fresh.Nome := 'staccato';
+  AssertEquals(0, Linked.Flush());
+  { Persist: la riga nasce subito, l'oggetto è seguito e i suoi cambi li scrive Flush }
+  Article := TArticoloLegato.Create();
+  Article.Id := 5;
+  Article.Nome := 'Uova';
+  Article.RepartoId := 1;
+  AssertEquals(5, Linked.Persist(Article));
+  AssertTrue(Linked.Contains(Article));
+  AssertTrue(Linked.Find(Article.Id) = TPspBean(Article));
+  AssertEquals(5, Linked.CountFiltered(nil));
+  Article.Nome := 'Uova fresche';
+  AssertEquals(1, Linked.Flush());
+  Linked.Load(Article.Id, Fresh);
+  AssertEquals('Uova fresche', Fresh.Nome);
+  Message := '';
+  try
+    Linked.Persist(Article);
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao.Persist: l''oggetto è già seguito dalla sessione: ciò che cambia lo scrive Flush', Message);
+  { Remove: la riga va via al Flush; da subito la sessione non lo dà più }
+  Linked.Remove(Article);
+  AssertFalse(Linked.Contains(Article));
+  AssertTrue(Linked.Find(Article.Id) = nil);
+  AssertEquals(5, Linked.CountFiltered(nil));
+  AssertEquals('TArticoloLegato ' + IntToStr(Article.Id) + ' (da togliere)', PspEntitySession(Session).Unwritten());
+  AssertEquals(1, Linked.Flush());
+  AssertEquals(4, Linked.CountFiltered(nil));
+  AssertEquals(0, Linked.Flush());
+  { un oggetto non seguito non si toglie così }
+  Message := '';
+  try
+    Linked.Remove(Fresh);
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao.Remove: l''oggetto non è seguito dalla sessione (lo è quello che viene da Find, Require, Query)', Message);
+  { la chiave di un oggetto seguito non si cambia }
+  Article := TArticoloLegato(Linked.Require(4));
+  Article.Id := 40;
+  Message := '';
+  try
+    Linked.Flush();
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TArticoloLegato: la chiave di un oggetto seguito non si cambia (era 4)', Message);
+  Article.Id := 4;
+  { una riga tolta da altri mentre l'oggetto cambiava: Flush lo dice }
+  Article.Nome := 'Burro salato';
+  Run(Session, 'delete from psp_prova_legati where id = 4');
+  Message := '';
+  try
+    Linked.Flush();
+  except
+    on E: EPspNotFound do
+      Message := E.Message;
+  end;
+  AssertEquals('TArticoloLegato: la riga con id = 4 non c''è più: ciò che è cambiato nell''oggetto non si può scrivere', Message);
+  Linked.Evict(Article);
+  { fuori da una transazione una ricerca non scrive nulla }
+  TArticoloLegato(Linked.Require(3)).Nome := 'Viti';
+  Found := TList<TPspBean>.Create();
+  Linked.Query(TPspExample.Create(nil).WhereText('Nome', pcEqual, 'Viti'), Found);
+  AssertEquals(0, Found.Count);
+  Linked.Load(3, Fresh);
+  AssertEquals('Chiodi', Fresh.Nome);
+  TArticoloLegato(Linked.Require(3)).Nome := 'Chiodi';
+  { dentro InTransaction: la ricerca trova ciò che è appena cambiato, e alla conferma si scrive tutto }
+  Linked.RenameInTransaction();
+  AssertEquals(1, Linked.FoundInside);
+  AssertEquals('', PspEntitySession(Session).Unwritten());
+  Linked.Load(1, Fresh);
+  AssertEquals('Pagnotta', Fresh.Nome);
+  Linked.Load(2, Fresh);
+  AssertEquals(42, Fresh.Posto);
+  { un lavoro che fallisce: la base torna com'era e la sessione dimentica i suoi oggetti }
+  Article := TArticoloLegato(Linked.Require(1));
+  Message := '';
+  try
+    Linked.FailInTransaction();
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('lavoro fallito', Message);
+  AssertEquals(0, PspEntitySession(Session).Count());
+  AssertFalse(Linked.Contains(Article));
+  AssertEquals('Pagnotta', TArticoloLegato(Linked.Require(1)).Nome);
+  Run(Session, 'drop table psp_prova_legati');
+  Session.Finish();
+end;
+
+procedure TOrmTests.FlushWritesWhatChanged;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  FlushOnOneBase(FFolder + '/orm.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      FlushOnOneBase(GetEnvironmentVariable(Variables[Index]));
 end;
 
 procedure TOrmTests.TheSameRowIsTheSameObject;

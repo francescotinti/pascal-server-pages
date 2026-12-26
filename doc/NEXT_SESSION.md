@@ -16,7 +16,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   molti e caricamento pigro, H5 un linguaggio di query, H6 lo schema dalle classi. **Fatta H1** (le proprietà
   `public` si conservano senza mostrarle; `<id>`, `<property>`, `auto="false"`; gli utenti della
   bottega mappati in XML). **In corso: H2, la sessione**,
-  approvata in quattro parti: H2a identità (fatta), H2b scrittura (`Flush` delle sole colonne cambiate,
+  approvata in quattro parti: H2a identità (fatta), H2b scrittura (fatta: `Flush` delle sole colonne cambiate,
   `Persist`, `Remove`), H2c cascata (`cascade`, `orphans` su `Children` e `Reference`; oggetti e liste
   `public`), H2d la bottega (le scritture degli utenti e `Sposta` delle categorie dalla sessione, le
   caratteristiche di un prodotto come esempio di cascata, misura di velocità). Scelte approvate: la

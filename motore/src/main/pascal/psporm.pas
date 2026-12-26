@@ -24,6 +24,11 @@
    richiesta la stessa riga è lo stesso oggetto, per tutti i DAO che lavorano sulla stessa
    sessione dei dati. La sessione vive quanto la richiesta e non passa mai a un'altra.
 
+   Di ogni oggetto seguito la sessione ricorda com'era quando l'ha letto: Flush scrive ciò che da
+   allora è cambiato, e solo le colonne cambiate. Si scrive quando lo si chiede (Flush) e alla
+   fine di InTransaction, prima della conferma; mai da soli a fine richiesta. Dentro una
+   transazione una ricerca di oggetti seguiti scrive prima ciò che manca, per trovarlo.
+
    Ciò che non c'è: nessun caricamento pigro. *)
 unit psporm;
 
@@ -157,15 +162,26 @@ type
     Entity: TPspBean;
     Plan: TPspEntityPlan;
     Key: Int64;
+    { il valore di ogni colonna del piano quando l'oggetto è stato letto o scritto l'ultima volta,
+      come testo: ciò che Flush confronta }
+    Snapshot: TList<String>;
+    { da togliere dalla base al prossimo Flush }
+    Removed: Boolean;
+    { non più seguito: il suo posto nell'elenco resta, vuoto }
+    Gone: Boolean;
   end;
 
   { Gli oggetti seguiti durante una richiesta (o un giro di un lavoro): per classe e chiave ce n'è
     uno solo. Sta attaccata alla sessione dei dati (TPspDbSession.Attachment), così i DAO di una
     richiesta la condividono; non si crea a mano: la usano i metodi del DAO. }
-  TPspEntitySession = class
+  TPspEntitySession = class(TPspDbAttachment)
   private
     FByKey: TOrderedDictionary<string, TPspTracked>;
+    { gli stessi, nell'ordine in cui sono stati seguiti }
+    FAll: TList<TPspTracked>;
     FCount: Int;
+    function ChangedColumns(Found: TPspTracked): TList<Int>;
+    procedure WriteChanges(Db: TPspDbSession; Found: TPspTracked; Changed: TList<Int>);
     function NameOf(const TypeName: string; Key: Int64): string;
   public
     constructor Create;
@@ -176,6 +192,15 @@ type
     procedure Clear;
     { quanti oggetti segue }
     function Count: Int;
+    { Da adesso «com'era» è com'è ora. }
+    procedure Remember(Found: TPspTracked);
+    { Scrive ciò che è cambiato negli oggetti seguiti (solo le colonne cambiate), poi toglie le
+      righe degli oggetti da togliere; OnlyDatabase restringe a una base, '' vuol dire tutte.
+      Restituisce quante righe ha scritto o tolto. Una riga che non c'è più: EPspNotFound. }
+    function Flush(Db: TPspDbSession; const OnlyDatabase: string): Int;
+    procedure BeforeCommit(Db: TPspDbSession; const Conn: string); override;
+    procedure AfterRollback(const Conn: string); override;
+    function Unwritten: string; override;
   end;
 
   TPspEntityDao = class(TPspDao)
@@ -273,6 +298,15 @@ type
     function Contains(Entity: TPspBean): Boolean;
     { La sessione dimentica tutti gli oggetti, di ogni classe. }
     procedure Clear;
+    { ---- scrivere ciò che cambia ---- }
+    { Una riga nuova, subito (come Save: l'oggetto riceve la chiave), e da qui l'oggetto è seguito. }
+    function Persist(Entity: TPspBean): Int64;
+    { Un oggetto seguito da togliere dalla base: la riga si toglie al prossimo Flush; da subito
+      Find non lo dà più e Contains dice no. }
+    procedure Remove(Entity: TPspBean);
+    { Scrive ciò che è cambiato in tutti gli oggetti seguiti, di ogni classe: una update per
+      oggetto, con le sole colonne cambiate. Restituisce quante righe ha scritto o tolto. }
+    function Flush: Int;
   end;
 
 { La sessione delle entità di una sessione dei dati: la crea alla prima richiesta. }
@@ -544,36 +578,62 @@ begin
   Result := PspBeanLoad(Entity, Plan().Key.Prop).IntValue;
 end;
 
-procedure TPspEntityDao.Bind(const Param: string; Entity: TPspBean; Column: TPspEntityColumn);
+{ Un valore a un parametro dell'istruzione principale di Db, secondo il tipo della proprietà. }
+procedure BindKind(Db: TPspDbSession; const Param: string; Kind: TPspPropertyKind; const Value: TPspValue; const What: string);
+begin
+  case Kind of
+    propInteger: Db.ParamInteger(Param, Value.IntValue);
+    propBoolean: Db.ParamBoolean(Param, Value.IntValue <> 0);
+    propFloat: Db.ParamFloat(Param, Value.FloatValue);
+    propText: Db.ParamText(Param, Value.Text);
+    { la data zero (una proprietà mai assegnata) parte come NULL: lo fa la sessione }
+    propDate: Db.ParamDate(Param, PspToDate(Value, What));
+    propTime: Db.ParamTime(Param, PspToTime(Value, What));
+    propDateTime: Db.ParamDateTime(Param, PspToDateTime(Value, What));
+    propInstant: Db.ParamInstant(Param, PspToInstant(Value, What));
+  end;
+end;
+
+{ La proprietà di Entity che sta in Column, al parametro Param. }
+procedure BindColumn(Db: TPspDbSession; const TypeName, Param: string; Entity: TPspBean; Column: TPspEntityColumn);
 var
   Value: TPspValue;
-  What: string;
 begin
   Value := PspBeanLoad(Entity, Column.Prop);
-  What := Plan().TypeName + '.' + Column.Prop.Name;
   if Column.EmptyIsNull and (((Column.Prop.Kind = propText) and (Value.Text = ''))
     or (((Column.Prop.Kind = propInteger) or (Column.Prop.Kind = propBoolean)) and (Value.IntValue = 0))
     or ((Column.Prop.Kind = propFloat) and (Value.FloatValue = 0))) then
   begin
-    Db().ParamNull(Param);
+    Db.ParamNull(Param);
     Exit;
   end;
-  BindValue(Param, Column.Prop.Kind, Value, What);
+  BindKind(Db, Param, Column.Prop.Kind, Value, TypeName + '.' + Column.Prop.Name);
+end;
+
+{ Il valore di una proprietà come testo, per confrontare com'era con com'è. }
+function ValueText(Kind: TPspPropertyKind; const Value: TPspValue; const What: string): string;
+begin
+  case Kind of
+    propInteger, propBoolean: Result := IntToStr(Value.IntValue);
+    propFloat: Result := FloatToStr(Value.FloatValue);
+    propText: Result := 't' + Value.Text;
+    propDate: Result := PspToDate(Value, What).ToString();
+    propTime: Result := PspToTime(Value, What).ToString();
+    propDateTime: Result := PspToDateTime(Value, What).ToString();
+    propInstant: Result := IntToStr(PspToInstant(Value, What).ToUnixMillis());
+  else
+    Result := '';
+  end;
+end;
+
+procedure TPspEntityDao.Bind(const Param: string; Entity: TPspBean; Column: TPspEntityColumn);
+begin
+  BindColumn(Db(), Plan().TypeName, Param, Entity, Column);
 end;
 
 procedure TPspEntityDao.BindValue(const Param: string; Kind: TPspPropertyKind; const Value: TPspValue; const What: string);
 begin
-  case Kind of
-    propInteger: Db().ParamInteger(Param, Value.IntValue);
-    propBoolean: Db().ParamBoolean(Param, Value.IntValue <> 0);
-    propFloat: Db().ParamFloat(Param, Value.FloatValue);
-    propText: Db().ParamText(Param, Value.Text);
-    { la data zero (una proprietà mai assegnata) parte come NULL: lo fa la sessione }
-    propDate: Db().ParamDate(Param, PspToDate(Value, What));
-    propTime: Db().ParamTime(Param, PspToTime(Value, What));
-    propDateTime: Db().ParamDateTime(Param, PspToDateTime(Value, What));
-    propInstant: Db().ParamInstant(Param, PspToInstant(Value, What));
-  end;
+  BindKind(Db(), Param, Kind, Value, What);
 end;
 
 procedure TPspEntityDao.DefaultOrder(Into: TPspExample);
@@ -755,7 +815,12 @@ var
   Index: Int;
   Sql: string;
   Entity: TPspBean;
+  Waiting: TPspTracked;
 begin
+  { dentro una transazione una ricerca di oggetti seguiti deve trovare ciò che è appena cambiato:
+    prima lo si scrive. Fuori no: si scrive solo quando lo si chiede (Flush) }
+  if Followed and Db().InTransaction(Plan().Database) then
+    Entities().Flush(Db(), Plan().Database);
   Bound := TList<TPspBoundValue>.Create();
   Sql := 'select ' + Plan().ColumnList() + ' from ' + Plan().Table + WhereOf(Example, Bound) + Order;
   if Limit >= 0 then
@@ -774,7 +839,16 @@ begin
       Entity := NewEntity();
       Fill(Entity);
       if Followed then
+      begin
+        Waiting := Entities().Find(Plan().TypeName, KeyOf(Entity));
+        { una riga che aspetta di essere tolta non si trova più }
+        if (Waiting <> nil) and Waiting.Removed then
+        begin
+          Db().Next();
+          Continue;
+        end;
         Entity := Adopt(Plan(), Entity);
+      end;
       Into.Add(Entity);
       Db().Next();
     end;
@@ -1229,6 +1303,7 @@ end;
 constructor TPspEntitySession.Create;
 begin
   FByKey := TOrderedDictionary<string, TPspTracked>.Create();
+  FAll := TList<TPspTracked>.Create();
   FCount := 0;
 end;
 
@@ -1252,13 +1327,159 @@ begin
   Result.Entity := Entity;
   Result.Plan := Plan;
   Result.Key := Key;
+  Result.Removed := False;
+  Result.Gone := False;
+  Remember(Result);
   FByKey[NameOf(Plan.TypeName, Key)] := Result;
+  FAll.Add(Result);
+end;
+
+procedure TPspEntitySession.Remember(Found: TPspTracked);
+var
+  Index: Int;
+begin
+  Found.Snapshot := TList<String>.Create();
+  for Index := 0 to Found.Plan.Columns.Count - 1 do
+    Found.Snapshot.Add(ValueText(Found.Plan.Columns[Index].Prop.Kind, PspBeanLoad(Found.Entity, Found.Plan.Columns[Index].Prop),
+      Found.Plan.TypeName + '.' + Found.Plan.Columns[Index].Prop.Name));
+end;
+
+{ Le colonne del piano (per posizione) il cui valore non è più quello ricordato. }
+function TPspEntitySession.ChangedColumns(Found: TPspTracked): TList<Int>;
+var
+  Index: Int;
+begin
+  Result := TList<Int>.Create();
+  for Index := 0 to Found.Plan.Columns.Count - 1 do
+    if ValueText(Found.Plan.Columns[Index].Prop.Kind, PspBeanLoad(Found.Entity, Found.Plan.Columns[Index].Prop),
+        Found.Plan.TypeName + '.' + Found.Plan.Columns[Index].Prop.Name) <> Found.Snapshot[Index] then
+      Result.Add(Index);
+end;
+
+procedure TPspEntitySession.WriteChanges(Db: TPspDbSession; Found: TPspTracked; Changed: TList<Int>);
+var
+  Position: Int;
+  Pairs: string;
+  Column: TPspEntityColumn;
+begin
+  Pairs := '';
+  for Position := 0 to Changed.Count - 1 do
+  begin
+    Column := Found.Plan.Columns[Changed[Position]];
+    if Column = Found.Plan.Key then
+      raise EPspMapping.Create(Found.Plan.TypeName + ': la chiave di un oggetto seguito non si cambia (era ' + IntToStr(Found.Key) + ')');
+    if Position > 0 then
+      Pairs := Pairs + ', ';
+    Pairs := Pairs + Column.Column + ' = :p' + IntToStr(Changed[Position]);
+  end;
+  Db.Prepare(Found.Plan.Database, 'update ' + Found.Plan.Table + ' set ' + Pairs + ' where ' + Found.Plan.Key.Column + ' = :k');
+  for Position := 0 to Changed.Count - 1 do
+    BindColumn(Db, Found.Plan.TypeName, 'p' + IntToStr(Changed[Position]), Found.Entity, Found.Plan.Columns[Changed[Position]]);
+  Db.ParamInteger('k', Found.Key);
+  if Db.Execute() = 0 then
+  begin
+    { MySQL dice zero anche quando i valori scritti sono quelli che c'erano: si guarda se la riga c'è }
+    Db.Prepare(Found.Plan.Database, 'select ' + Found.Plan.Key.Column + ' from ' + Found.Plan.Table + ' where ' + Found.Plan.Key.Column + ' = :k');
+    Db.ParamInteger('k', Found.Key);
+    if Db.EOF() then
+      raise EPspNotFound.Create(Found.Plan.TypeName + ': la riga con ' + Found.Plan.Key.Column + ' = ' + IntToStr(Found.Key)
+        + ' non c''è più: ciò che è cambiato nell''oggetto non si può scrivere');
+  end;
+end;
+
+function TPspEntitySession.Flush(Db: TPspDbSession; const OnlyDatabase: string): Int;
+var
+  Index: Int;
+  Found: TPspTracked;
+  Changed: TList<Int>;
+begin
+  Result := 0;
+  try
+    { prima ciò che è cambiato, nell'ordine in cui gli oggetti sono stati seguiti }
+    for Index := 0 to FAll.Count - 1 do
+    begin
+      Found := FAll[Index];
+      if Found.Gone or Found.Removed or ((OnlyDatabase <> '') and (Found.Plan.Database <> OnlyDatabase)) then
+        Continue;
+      Changed := ChangedColumns(Found);
+      if Changed.Count = 0 then
+        Continue;
+      WriteChanges(Db, Found, Changed);
+      Remember(Found);
+      Result := Result + 1;
+    end;
+    { poi le righe da togliere, dall'ultima: chi è stato seguito dopo (un figlio) va via prima }
+    for Index := FAll.Count - 1 downto 0 do
+    begin
+      Found := FAll[Index];
+      if Found.Gone or not Found.Removed or ((OnlyDatabase <> '') and (Found.Plan.Database <> OnlyDatabase)) then
+        Continue;
+      Db.Prepare(Found.Plan.Database, 'delete from ' + Found.Plan.Table + ' where ' + Found.Plan.Key.Column + ' = :k');
+      Db.ParamInteger('k', Found.Key);
+      Db.Execute();
+      Forget(Found.Plan.TypeName, Found.Key);
+      Result := Result + 1;
+    end;
+  except
+    on E: Exception do
+    begin
+      PspTranslateDataError(E);
+      raise;
+    end;
+  end;
+end;
+
+procedure TPspEntitySession.BeforeCommit(Db: TPspDbSession; const Conn: string);
+begin
+  Flush(Db, Conn);
+end;
+
+procedure TPspEntitySession.AfterRollback(const Conn: string);
+begin
+  { ciò che gli oggetti dicono non è più ciò che la base ha: si riparte da capo }
+  Clear();
+end;
+
+function TPspEntitySession.Unwritten: string;
+var
+  Index, Position: Int;
+  Found: TPspTracked;
+  Changed: TList<Int>;
+begin
+  Result := '';
+  for Index := 0 to FAll.Count - 1 do
+  begin
+    Found := FAll[Index];
+    if Found.Gone then
+      Continue;
+    if Found.Removed then
+    begin
+      if Result <> '' then
+        Result := Result + '; ';
+      Result := Result + Found.Plan.TypeName + ' ' + IntToStr(Found.Key) + ' (da togliere)';
+      Continue;
+    end;
+    Changed := ChangedColumns(Found);
+    if Changed.Count = 0 then
+      Continue;
+    if Result <> '' then
+      Result := Result + '; ';
+    Result := Result + Found.Plan.TypeName + ' ' + IntToStr(Found.Key) + ' (';
+    for Position := 0 to Changed.Count - 1 do
+    begin
+      if Position > 0 then
+        Result := Result + ', ';
+      Result := Result + Found.Plan.Columns[Changed[Position]].Prop.Name;
+    end;
+    Result := Result + ')';
+  end;
 end;
 
 procedure TPspEntitySession.Forget(const TypeName: string; Key: Int64);
 begin
   if Find(TypeName, Key) = nil then
     Exit;
+  Find(TypeName, Key).Gone := True;
   { il posto resta, vuoto: Find lo legge come «non seguita» }
   FByKey[NameOf(TypeName, Key)] := nil;
   FCount := FCount - 1;
@@ -1266,6 +1487,7 @@ end;
 
 procedure TPspEntitySession.Clear;
 begin
+  FAll := TList<TPspTracked>.Create();
   FByKey := TOrderedDictionary<string, TPspTracked>.Create();
   FCount := 0;
 end;
@@ -1292,7 +1514,7 @@ var
   Found: TPspTracked;
 begin
   Found := Entities().Find(Plan().TypeName, KeyOf(Entity));
-  Result := (Found <> nil) and (Found.Entity = Entity);
+  Result := (Found <> nil) and (Found.Entity = Entity) and not Found.Removed;
 end;
 
 procedure TPspEntityDao.NeedFollowed(Entity: TPspBean; const What: string);
@@ -1321,7 +1543,12 @@ var
 begin
   Found := Entities().Find(Plan().TypeName, KeyValue);
   if Found <> nil then
+  begin
+    { una riga da togliere non c'è già più }
+    if Found.Removed then
+      Exit(nil);
     Exit(Found.Entity);
+  end;
   Result := NewEntity();
   if Get(KeyValue, Result) then
     Entities().Track(Plan(), Result, KeyValue)
@@ -1377,6 +1604,35 @@ begin
   end;
   for Index := 0 to Plan().Columns.Count - 1 do
     PspBeanStore(Entity, Plan().Columns[Index].Prop, PspBeanLoad(Read, Plan().Columns[Index].Prop));
+  Entities().Remember(Entities().Find(Plan().TypeName, KeyOf(Entity)));
+end;
+
+function TPspEntityDao.Persist(Entity: TPspBean): Int64;
+var
+  Found: TPspTracked;
+begin
+  NeedSameClass(Entity, 'Persist');
+  if IsFollowed(Entity) then
+    raise EPspMapping.Create(Self.ClassName + '.Persist: l''oggetto è già seguito dalla sessione: ciò che cambia lo scrive Flush');
+  if KeyOf(Entity) <> 0 then
+  begin
+    Found := Entities().Find(Plan().TypeName, KeyOf(Entity));
+    if Found <> nil then
+      raise EPspMapping.Create(Self.ClassName + '.Persist: la sessione segue già un altro oggetto per la riga ' + IntToStr(KeyOf(Entity)));
+  end;
+  Result := Save(Entity);
+  Entities().Track(Plan(), Entity, Result);
+end;
+
+procedure TPspEntityDao.Remove(Entity: TPspBean);
+begin
+  NeedFollowed(Entity, 'Remove');
+  Entities().Find(Plan().TypeName, KeyOf(Entity)).Removed := True;
+end;
+
+function TPspEntityDao.Flush: Int;
+begin
+  Result := Entities().Flush(Db(), '');
 end;
 
 procedure TPspEntityDao.Evict(Entity: TPspBean);

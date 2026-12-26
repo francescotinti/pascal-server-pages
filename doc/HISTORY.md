@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H2b: la sessione scrive ciò che cambia
+
+- **Com'era e com'è.** Di ogni oggetto seguito la sessione tiene il valore di ogni colonna, come testo,
+  preso alla lettura (`TPspTracked.Snapshot`). `Flush` confronta e scrive una `update` per oggetto con
+  le sole colonne cambiate; poi toglie le righe segnate da `Remove`, dall'ultima seguita. `Persist`
+  scrive subito (è `Save`) e da lì segue l'oggetto.
+- **Quando.** `Flush()` e la fine di `InTransaction`: `TPspDbSession.Commit` avvisa ciò che ha
+  attaccato (`TPspDbAttachment.BeforeCommit`, classe nuova in `pspdb.pas`: lo strato dei dati non
+  conosce l'ORM), `Rollback` lo avvisa dopo (`AfterRollback`: la sessione dimentica tutto). Mai a fine
+  richiesta: con `--dev` il motore scrive un avviso (logger `psp.orm`) se restano cambi non scritti.
+- **Prima di una ricerca**, solo dentro una transazione (la nota dell'agente a lato: fuori, una ricerca
+  dopo un modulo rifiutato scriverebbe i valori rifiutati). `TPspDbSession.InTransaction(Conn)` è nuova.
+- **MySQL** dice zero righe toccate anche quando i valori sono gli stessi: per dire «la riga non c'è
+  più» `Flush` la cerca con una seconda lettura, solo in quel caso.
+- **Verifiche**: 303 test coi tre server (nuovo `FlushWritesWhatChanged`). L'avviso con `--dev` non ha
+  ancora una prova sua: la avrà con la bottega (H2d).
+
 ## 2026-12-26 — Hibernate, tappa H2a: la sessione, identità
 
 Piano H2 (la sessione) approvato in quattro parti, con quattro scelte: la porta è il DAO; si scrive con

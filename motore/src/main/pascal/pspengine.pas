@@ -1804,6 +1804,19 @@ begin
   Result := (NeedRun().ViewName <> '') and not Run.Ended;
 end;
 
+{ Con --dev: una richiesta che finisce con oggetti seguiti cambiati e non scritti lo dice nei
+  registri (chi ha dimenticato Flush o InTransaction perderebbe il cambio in silenzio). }
+procedure WarnUnwritten(Db: TPspDbSession);
+var
+  Left: string;
+begin
+  if (Db = nil) or (Db.Attachment = nil) then
+    Exit;
+  Left := Db.Attachment.Unwritten();
+  if Left <> '' then
+    GetLogger('psp.orm').Warn('la richiesta finisce con cambi non scritti (manca Flush o InTransaction): ' + Left);
+end;
+
 function TEngineBeanContext.DevMode: Boolean;
 begin
   Result := NeedRun().Engine.DevMode;
@@ -3060,11 +3073,15 @@ begin
     { le istruzioni si chiudono, una transazione rimasta aperta si annulla, le connessioni si chiudono }
     if Run.Db <> nil then
     begin
+      if FDevMode then
+        WarnUnwritten(Run.Db);
       Run.Db.Finish();
       Run.Db := nil;
     end;
     if Run.BeanDb <> nil then
     begin
+      if FDevMode then
+        WarnUnwritten(Run.BeanDb);
       Run.BeanDb.Finish();
       Run.BeanDb := nil;
     end;

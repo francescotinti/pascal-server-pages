@@ -880,6 +880,9 @@ stesso oggetto, da qualunque DAO la si chieda.
 | `session.evict` | `Evict(Oggetto)` | la sessione non lo segue più |
 | `session.contains` | `Contains(Oggetto)` | se è l'oggetto che la sessione segue per la sua riga |
 | `session.clear` | `Clear()` | la sessione dimentica tutto, di ogni classe |
+| `session.flush` | `Flush()` | scrive ciò che è cambiato negli oggetti seguiti, di ogni classe: una `update` per oggetto, con le sole colonne cambiate; dice quante righe ha scritto o tolto |
+| `session.persist` | `Persist(Oggetto)` | una riga nuova, subito (come `Save`: l'oggetto riceve la chiave); da lì l'oggetto è seguito |
+| `session.remove` | `Remove(Oggetto)` | un oggetto seguito da togliere: la riga va via al prossimo `Flush`; da subito `Find` non lo dà più |
 
 Da sapere:
 
@@ -896,7 +899,36 @@ Da sapere:
 - **L'SQL scritto a mano non passa dalla sessione**: dopo un'istruzione scritta che cambia una riga
   seguita, `Refresh` o `Evict`.
 - I due modi convivono: `Get`, `Load`, `FindFiltered`, `Save`, `Update` non toccano la sessione.
-- Scrivere ciò che cambia in un oggetto seguito (`Flush`) arriva con la tappa H2b.
+
+**Scrivere ciò che cambia.** Di ogni oggetto seguito la sessione ricorda com'era quando l'ha letto. Si
+cambia l'oggetto, e la scrittura la fa la sessione:
+
+    Utente := TUtente(Utenti.Require(Id));
+    Utente.Ruolo := 'gestore';
+    Utenti.Flush();                 // update utenti set ruolo = :… where id = :…
+
+- **Quando si scrive.** Solo in due momenti: quando si chiama `Flush()`, e alla fine di
+  `InTransaction`, subito prima della conferma (se il lavoro solleva un'eccezione non si scrive nulla).
+  **Mai da soli a fine richiesta**: un controller che copia un modulo in un oggetto seguito e poi lo
+  rifiuta non ha scritto niente. Chi dimentica `Flush` perde il cambio: con `--dev` il server lo dice
+  nei registri (logger `psp.orm`: «la richiesta finisce con cambi non scritti…», con classe, chiave e
+  proprietà).
+- **Solo le colonne cambiate.** Se cambia il ruolo si scrive il ruolo: una colonna che un altro ha
+  cambiato nel frattempo resta com'è. Un valore rimesso com'era non è un cambio. Nulla di cambiato,
+  nessuna istruzione.
+- **Dentro `InTransaction` una ricerca scrive prima ciò che manca** (`Query`, `QuerySome`,
+  `QueryFirst`): così trova ciò che è appena cambiato, come in Hibernate. Fuori da una transazione no:
+  lì si scrive solo con `Flush`.
+- **Se la transazione si annulla** la sessione dimentica tutti i suoi oggetti: ciò che dicono non è più
+  ciò che la base ha. Si rileggono.
+- **Fuori da una transazione** `Flush` scrive un oggetto alla volta: se il terzo fallisce i primi due
+  sono scritti. Per tutto o niente: `InTransaction`.
+- **L'ordine**: prima le righe cambiate, nell'ordine in cui gli oggetti sono stati seguiti, poi le righe
+  da togliere, dall'ultima seguita alla prima. `Persist` scrive subito.
+- **Una riga sparita** mentre l'oggetto cambiava: `Flush` solleva `EPspNotFound`. La chiave di un
+  oggetto seguito non si cambia (`EPspMapping`).
+- **Due richieste sulla stessa riga**: vince l'ultima che scrive, colonna per colonna. Il controllo
+  della versione (il blocco ottimistico) è la tappa H4.
 
 #### Conservare senza mostrare: le proprietà `public`
 
