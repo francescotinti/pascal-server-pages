@@ -184,6 +184,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   ✅ O2 ricerca per esempio (`TPspExample`: «contiene», senza badare a maiuscole, proprietà escluse, criteri aggiunti; zero e vuoto = non filtrare), ordinamento, pezzi e pagine per `TPspTable` (`FindForTable`);
   ✅ O3 associazioni (`Reference`, `Children`; `LoadReference`, `LoadChildren` e le due per un elenco intero con una lettura sola), caricate solo quando il DAO lo chiede;
   ✅ O4 la bottega sul DAO generico, in parte: categorie (`TCategoriaDao`) ed elenco degli errori dell'area (`TAppLogDao`); documenti e confronto con Spring. Non spostati, da decidere (`NEXT_SESSION.md`): utenti (l'impronta della parola d'ordine non è published) e prodotti (letture con unioni e prezzo calcolato).
+  ⬜ O5, archiviata (utente, 2026-12-26), da pianificare: l'ordinamento attraverso un legame (`OrderBy('Categoria.Nome')`), per l'elenco dei prodotti dell'area.
   Fuori dal piano: caricamento pigro, cache di sessione e scritture automatiche, un linguaggio di query, lo schema generato dalle classi, ereditarietà, chiavi composte.
 - ✅ SEO, il resto: `--public-url` e `Server.PublicUrl`; `sitemap.xml`, `robots.txt` e indirizzi ufficiali
   assoluti in emporio e bottega.

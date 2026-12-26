@@ -138,7 +138,15 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   categoria da un'unione), non una riga; l'elenco dell'area si ordina anche per categoria. Per portarlo
   sul DAO generico serve una classe-riga per l'area con `Reference` alla categoria (e si perde l'ordine
   per categoria), oppure l'ordinamento attraverso un legame nel motore. Consiglio: lasciarlo scritto.
-- Le associazioni non sono usate da nessun sito d'esempio (provate nei test del motore sulle tre basi).
+- **Prossima tappa dell'ORM, archiviata (utente, 2026-12-26): l'ordinamento attraverso un legame.** Oggi
+  il DAO generico ordina solo per colonne della propria tabella; ordinare un elenco per una proprietà
+  dell'oggetto legato (i prodotti per nome della categoria: `OrderBy('Categoria.Nome')` su un `Reference`)
+  vuole un'unione composta dal motore. È ciò che manca per portare l'elenco dei prodotti dell'area sul DAO
+  generico senza perdere l'ordine per categoria. Da pianificare prima di farla: avvicina il DAO a un
+  linguaggio di query, che il piano O1–O4 aveva lasciato fuori (dove fermarsi: solo l'ordine, o anche i
+  criteri sul legato?). Fino ad allora `TProdottoDao` resta scritto a mano.
+- Le associazioni non sono usate da nessun sito d'esempio (provate nei test del motore sulle tre basi); un
+  esempio pulito sarebbero le caratteristiche di un prodotto (`Children` per `prodotto_id`, in ordine).
 
 - `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
   accanto a un NULL) ci vuole altro.
