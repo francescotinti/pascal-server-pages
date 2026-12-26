@@ -1594,6 +1594,9 @@ type
     function NewBean: TPspBean; override;
     function Wrap(Bean: TPspBean): TPspBeanObject; override;
     function Declarations: string; override;
+    function Stored: string; override;
+    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;
+    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;
   end;
 
 function TUtente_Object.HasMember(const Member: string): Boolean;
@@ -1689,6 +1692,47 @@ begin
     + 'property Ruolo: string read write;' + #10
     + 'property Email: string read write;' + #10
     ;
+end;
+
+function TUtente_Class.Stored: string;
+begin
+  Result := ''
+    + 'property Impronta: string read write;' + #10
+    + 'property Attivo: Boolean read write;' + #10
+    + 'property Permesso: Boolean read write;' + #10
+    + 'property Creato: TDateTime read write;' + #10
+    + 'property UltimoAccesso: TDateTime read write;' + #10
+    + 'property Versione: Int read write;' + #10
+    ;
+end;
+
+function TUtente_Class.StoredGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := PspNone();
+  case Name of
+    'impronta': Result := PspText(TUtente(Bean).Impronta);
+    'attivo': Result := PspBoolean(TUtente(Bean).Attivo);
+    'permesso': Result := PspBoolean(TUtente(Bean).Permesso);
+    'creato': Result := PspFromDateTime(TUtente(Bean).Creato);
+    'ultimoaccesso': Result := PspFromDateTime(TUtente(Bean).UltimoAccesso);
+    'versione': Result := PspInteger(Int64(TUtente(Bean).Versione));
+  else
+    PspBeanNoMember('TUtente', Name);
+  end;
+end;
+
+procedure TUtente_Class.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);
+begin
+  case Name of
+    'impronta': TUtente(Bean).Impronta := PspBeanText(Args, 0, 'TUtente.Impronta');
+    'attivo': TUtente(Bean).Attivo := PspBeanBoolean(Args, 0, 'TUtente.Attivo');
+    'permesso': TUtente(Bean).Permesso := PspBeanBoolean(Args, 0, 'TUtente.Permesso');
+    'creato': TUtente(Bean).Creato := PspToDateTime(Args[0], 'TUtente.Creato');
+    'ultimoaccesso': TUtente(Bean).UltimoAccesso := PspToDateTime(Args[0], 'TUtente.UltimoAccesso');
+    'versione': TUtente(Bean).Versione := Int(PspBeanInteger(Args, 0, 'TUtente.Versione'));
+  else
+    PspBeanNoMember('TUtente', Name);
+  end;
 end;
 
 type

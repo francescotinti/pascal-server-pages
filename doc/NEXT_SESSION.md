@@ -13,8 +13,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
 - **Un piccolo Hibernate in Pascal**: è l'obiettivo detto dall'utente il 2026-12-26. Tappe H1–H6
   approvate in quest'ordine (`doc/ROADMAP.md`): H1 proprietà conservate ma non mostrate, H2 la sessione,
   H3 criteri attraverso i legami (l'ordinamento per categoria dei prodotti sta qui), H4 versioni, molti a
-  molti e caricamento pigro, H5 un linguaggio di query, H6 lo schema dalle classi. **Prossima: H1**, il
-  cui piano è stato mostrato e aspetta l'approvazione.
+  molti e caricamento pigro, H5 un linguaggio di query, H6 lo schema dalle classi. **In corso: H1** (approvata in tre
+  parti: H1a fatta; H1b l'ORM usa le proprietà `public`, con `<id>`, `<property>` e `auto="false"`;
+  H1c gli utenti della bottega mappati in XML).
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). **O4 è riuscita a
   metà**: nella bottega sono sul DAO generico le categorie e l'elenco degli errori; gli utenti arrivano
   con H1, i prodotti con H3.

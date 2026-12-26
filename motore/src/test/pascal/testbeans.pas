@@ -140,6 +140,27 @@ type
     property Articoli: TList<TArticoloLegato> read FArticoli write FArticoli;
   end;
 
+  { un conto con ciò che si conserva ma non si mostra: le proprietà della sezione public le
+    vede chi conserva l'oggetto in una tabella, non le pagine, il JSON, i moduli }
+  TConto = class(TPspBean)
+  private
+    FId, FTentativi: Int;
+    FTitolare, FImpronta: string;
+    FScadenza: TDate;
+    FMovimenti: TList<TArticoloLegato>;
+  public
+    procedure Mapping(Into: TPspMapping); override;
+    property Impronta: string read FImpronta write FImpronta;
+    property Tentativi: Int read FTentativi write FTentativi;
+    property Scadenza: TDate read FScadenza write FScadenza;
+    { di sola lettura, e una lista: non si conservano }
+    property Sigla: string read FTitolare;
+    property Movimenti: TList<TArticoloLegato> read FMovimenti write FMovimenti;
+  published
+    property Id: Int read FId write FId;
+    property Titolare: string read FTitolare write FTitolare;
+  end;
+
   { condiviso da tutte le pagine }
   TContatore = class(TPspBean)
   private
@@ -175,6 +196,12 @@ begin
   Into.Table('psp_prova_reparti');
   Into.Database('orm');
   Into.Children('Articoli', 'RepartoId', 'Posto');
+end;
+
+procedure TConto.Mapping(Into: TPspMapping);
+begin
+  Into.Table('psp_prova_conti');
+  Into.Database('orm');
 end;
 
 procedure TConsegna.Mapping(Into: TPspMapping);

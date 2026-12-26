@@ -4,6 +4,10 @@
   TPspBean e, dalla loro sezione published, scrive un'unità che descrive ogni classe a pspbean:
   i membri che le pagine vedono, con il controllo di numero e tipo degli argomenti.
 
+  Le proprietà della sezione public di un oggetto del sito che si leggono e si scrivono e hanno un
+  tipo che sta in una colonna sono descritte a parte (Stored, StoredGet, StoredSet): le pagine, il
+  JSON, i moduli e le richieste non le vedono; le vede chi conserva l'oggetto in una tabella.
+
   Che cosa le pagine vedono: metodi e proprietà published, compresi quelli ereditati da un'altra
   classe del sito. Tipi ammessi: interi, Boolean, string, Double (Float64), le date di Blaise (TDate, TTime, TDateTime, TInstant) e, per parametri e
   risultati dei metodi, le classi del sito. Ciò che non si può collegare (un tipo non ammesso, un
@@ -75,6 +79,9 @@ type
   public
     Name, Parent, UnitName, FileName: string;
     Members: TList<TMember>;
+    { le proprietà della sezione public che si leggono e si scrivono: le pagine non le vedono, chi
+      conserva l'oggetto in una tabella sì (per lui sono colonne come le published) }
+    Stored: TList<TMember>;
     IsBean: Boolean;
     { deriva da TPspController: i suoi metodi published sono azioni, non membri per le pagine }
     IsController: Boolean;
@@ -202,6 +209,7 @@ type
     procedure SkipDirectives;
     function ReadTypeName(const Where: string): string;
     procedure ReadParams(Member: TMember; const Where: string);
+    procedure ReadStoredProperty(Found: TBeanClass);
     procedure ReadClassBody(Found: TBeanClass);
     procedure ReadUnit(BodiesToo: Boolean);
   end;
@@ -344,15 +352,50 @@ begin
   Next();
 end;
 
-{ Dopo «class(…)»: le sezioni e i membri, fino a «end». Si tengono solo i membri published. }
+{ Una proprietà della sezione public di un oggetto del sito, da «property» al suo «;». Si tiene se
+  ha un tipo di una parola sola e sia «read» sia «write»; ogni altra forma (con indice, di un tipo
+  composto, di sola lettura) si salta senza errore: non è cosa per le pagine, e non si conserva. }
+procedure TReader.ReadStoredProperty(Found: TBeanClass);
+var
+  Member: TMember;
+begin
+  Next();
+  if (Peek().Kind <> tkWord) or (PeekAt(1).Kind <> tkSymbol) or (PeekAt(1).Value <> ':')
+      or (PeekAt(2).Kind <> tkWord) or (PeekAt(3).Kind <> tkWord) then
+  begin
+    SkipToSemicolon();
+    Exit;
+  end;
+  Member := TMember.Create();
+  Member.Params := TList<TParam>.Create();
+  Member.Kind := mkProperty;
+  Member.Name := Next().Written;
+  Next();
+  Member.TypeName := Next().Written;
+  while not IsSymbol(';') and (Peek().Kind <> tkEnd) do
+  begin
+    if Is_('read') then
+      Member.Readable := True
+    else if Is_('write') then
+      Member.Writable := True;
+    Next();
+  end;
+  Next();
+  if Member.Readable and Member.Writable then
+    Found.Stored.Add(Member);
+end;
+
+{ Dopo «class(…)»: le sezioni e i membri, fino a «end». Si tengono i membri published e, degli
+  oggetti del sito, le proprietà public che si possono conservare. }
 procedure TReader.ReadClassBody(Found: TBeanClass);
 var
-  IsPublished: Boolean;
+  IsPublished, IsPublic: Boolean;
   Member: TMember;
   Where, Keyword: string;
   Index: Int;
 begin
   IsPublished := False;
+  IsPublic := False;
   while True do
   begin
     if Peek().Kind = tkEnd then
@@ -367,11 +410,13 @@ begin
     else if Is_('private') or Is_('protected') or Is_('public') then
     begin
       IsPublished := False;
+      IsPublic := Is_('public');
       Next();
     end
     else if Is_('published') then
     begin
       IsPublished := True;
+      IsPublic := False;
       Next();
     end
     else if IsSymbol('[') then
@@ -428,7 +473,10 @@ begin
     begin
       if not IsPublished then
       begin
-        SkipToSemicolon();
+        if IsPublic and Found.IsBean then
+          ReadStoredProperty(Found)
+        else
+          SkipToSemicolon();
         if Is_('default') then
           SkipToSemicolon();
         Continue;
@@ -527,6 +575,7 @@ begin
       Found.UnitName := UnitName;
       Found.FileName := FileName;
       Found.Members := TList<TMember>.Create();
+      Found.Stored := TList<TMember>.Create();
       if IsSymbol('(') then
       begin
         Next();
@@ -744,6 +793,42 @@ begin
   end;
 end;
 
+{ Le proprietà public che si conservano: quelle della classe e quelle ereditate, di un tipo che sta
+  in una colonna (un numero, un testo, un Boolean, una data). Un nome che è anche fra i membri per
+  le pagine resta di quelli. }
+function AllStored(Classes: TList<TBeanClass>; Found: TBeanClass): TList<TMember>;
+var
+  Current: TBeanClass;
+  Shown: TList<TMember>;
+  Member: TMember;
+  Index, Other, Steps: Int;
+  Known: Boolean;
+begin
+  Result := TList<TMember>.Create();
+  Shown := AllMembers(Classes, Found);
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    for Index := 0 to Current.Stored.Count - 1 do
+    begin
+      Member := Current.Stored[Index];
+      Member.ValueKind := KindOfType(Classes, Member.TypeName);
+      Known := (Member.ValueKind = tipoNessuno) or (Member.ValueKind = tipoOggetto);
+      for Other := 0 to Result.Count - 1 do
+        if LowerCase(Result[Other].Name) = LowerCase(Member.Name) then
+          Known := True;
+      for Other := 0 to Shown.Count - 1 do
+        if LowerCase(Shown[Other].Name) = LowerCase(Member.Name) then
+          Known := True;
+      if not Known then
+        Result.Add(Member);
+    end;
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+end;
+
 procedure CheckTypes(Classes: TList<TBeanClass>; Found: TBeanClass);
 var
   Index, ParamIndex: Int;
@@ -854,10 +939,30 @@ var
   Member: TMember;
   Index, ParamIndex: Int;
   Names, What, Call, Declarations: string;
-  Everything, Nested: TList<TMember>;
+  Everything, Nested, Stored: TList<TMember>;
   NestedLines, Children, Setters, Counts, Items, Adders, Cast, ItemClass, Lower: string;
+  StoredLines, StoredGetters, StoredSetters: string;
+  Assigned: TParam;
 begin
   Everything := AllMembers(Classes, Found);
+  Stored := AllStored(Classes, Found);
+  StoredLines := '';
+  StoredGetters := '';
+  StoredSetters := '';
+  for Index := 0 to Stored.Count - 1 do
+  begin
+    Member := Stored[Index];
+    What := '''' + Found.Name + '.' + Member.Name + '''';
+    Assigned := TParam.Create();
+    Assigned.Name := 'Value';
+    Assigned.TypeName := Member.TypeName;
+    Assigned.Kind := Member.ValueKind;
+    StoredLines := StoredLines + '    + ''' + DeclarationText(Member) + ''' + #10' + LineEnd;
+    StoredGetters := StoredGetters + '    ''' + LowerCase(Member.Name) + ''': Result := '
+      + ResultText(Member.ValueKind, Member.TypeName, Found.Name + '(Bean).' + Member.Name) + ';' + LineEnd;
+    StoredSetters := StoredSetters + '    ''' + LowerCase(Member.Name) + ''': ' + Found.Name + '(Bean).' + Member.Name + ' := '
+      + ArgumentText(Assigned, 0, What) + ';' + LineEnd;
+  end;
   Members := TList<TMember>.Create();
   Nested := TList<TMember>.Create();
   for Index := 0 to Everything.Count - 1 do
@@ -932,6 +1037,11 @@ begin
       + '    function ItemCount(Bean: TPspBean; const Name: string): Int; override;' + LineEnd
       + '    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;' + LineEnd
       + '    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;' + LineEnd;
+  if Stored.Count > 0 then
+    Result := Result
+      + '    function Stored: string; override;' + LineEnd
+      + '    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;' + LineEnd
+      + '    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;' + LineEnd;
   Result := Result
     + '  end;' + LineEnd + LineEnd
     + 'function ' + Found.Name + '_Object.HasMember(const Member: string): Boolean;' + LineEnd
@@ -1056,6 +1166,30 @@ begin
       + 'procedure ' + Found.Name + '_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);' + LineEnd
       + 'begin' + LineEnd
       + Adders
+      + 'end;' + LineEnd + LineEnd;  if Stored.Count > 0 then
+    Result := Result
+      + 'function ' + Found.Name + '_Class.Stored: string;' + LineEnd
+      + 'begin' + LineEnd
+      + '  Result := ''''' + LineEnd
+      + StoredLines
+      + '    ;' + LineEnd
+      + 'end;' + LineEnd + LineEnd
+      + 'function ' + Found.Name + '_Class.StoredGet(Bean: TPspBean; const Name: string): TPspValue;' + LineEnd
+      + 'begin' + LineEnd
+      + '  Result := PspNone();' + LineEnd
+      + '  case Name of' + LineEnd
+      + StoredGetters
+      + '  else' + LineEnd
+      + '    PspBeanNoMember(''' + Found.Name + ''', Name);' + LineEnd
+      + '  end;' + LineEnd
+      + 'end;' + LineEnd + LineEnd
+      + 'procedure ' + Found.Name + '_Class.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);' + LineEnd
+      + 'begin' + LineEnd
+      + '  case Name of' + LineEnd
+      + StoredSetters
+      + '  else' + LineEnd
+      + '    PspBeanNoMember(''' + Found.Name + ''', Name);' + LineEnd
+      + '  end;' + LineEnd
       + 'end;' + LineEnd + LineEnd;
 end;
 

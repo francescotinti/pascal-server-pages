@@ -7,7 +7,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, IO.Files, Generics.Collections, psppaths, pspscript, pspengine,
-  psptranslate, pspbean, pspbeangen, testbeans, testbeansgen;
+  psptranslate, pspbean, pspbeangen, pspjson, pspform, pspdate, DateUtils, testbeans, testbeansgen;
 
 type
   TBeanTests = class(TTestCase)
@@ -36,6 +36,7 @@ type
     procedure RegistrationsAreChecked;
     procedure WhatTheGeneratorReads;
     procedure WhatTheGeneratorRefuses;
+    procedure StoredButNotShown;
   end;
 
 implementation
@@ -377,8 +378,73 @@ begin
   AssertEquals('sito.pas: inizio: non è un''unità (manca «unit»)', Generated('program sito; begin end.'));
 end;
 
+{ Le proprietà della sezione public: conservate, mai mostrate. Le vede solo chi le chiede con
+  PspBeanPersistent (pspdao, psporm). }
+procedure TBeanTests.StoredButNotShown;
+var
+  Conto: TConto;
+  Kept: TList<TPspBeanProperty>;
+  Form: TPspForm;
+  Names, Json, Message: string;
+  Index: Int;
+begin
+  Conto := TConto.Create();
+  { per le pagine, il JSON e i moduli la classe ha due proprietà }
+  AssertEquals(2, PspBeanProperties(Conto).Count);
+  AssertTrue(PspBeanProperty(Conto, 'Impronta') = nil);
+  AssertTrue(Pos('Impronta', PspBeans().Declarations('TConto')) < 0);
+  AssertTrue(Pos('Tentativi', PspBeans().Declarations('TConto')) < 0);
+  { per chi conserva ne ha cinque: non quella di sola lettura, non la lista }
+  Kept := PspBeanPersistent(Conto);
+  Names := '';
+  for Index := 0 to Kept.Count - 1 do
+    if Kept[Index].Hidden then
+      Names := Names + Kept[Index].Name + '(nascosta) '
+    else
+      Names := Names + Kept[Index].Name + ' ';
+  AssertEquals('Id Titolare Impronta(nascosta) Tentativi(nascosta) Scadenza(nascosta) ', Names);
+  AssertTrue(PspBeanPersistentProperty(Conto, 'sigla') = nil);
+  AssertTrue(PspBeanPersistentProperty(Conto, 'Movimenti') = nil);
+  { si leggono e si scrivono per nome, ognuna nel suo tipo }
+  PspBeanStore(Conto, PspBeanPersistentProperty(Conto, 'impronta'), PspText('abc'));
+  PspBeanStore(Conto, PspBeanPersistentProperty(Conto, 'Tentativi'), PspInteger(3));
+  PspBeanStore(Conto, PspBeanPersistentProperty(Conto, 'Scadenza'), PspFromDate(MakeDate(2027, 1, 31)));
+  PspBeanStore(Conto, PspBeanPersistentProperty(Conto, 'Titolare'), PspText('Ada'));
+  Conto.Id := 7;
+  AssertEquals('abc', Conto.Impronta);
+  AssertEquals(3, Conto.Tentativi);
+  AssertEquals('2027-01-31', Conto.Scadenza.ToString());
+  AssertEquals('Ada', Conto.Titolare);
+  AssertEquals('abc', PspBeanLoad(Conto, PspBeanPersistentProperty(Conto, 'Impronta')).Text);
+  AssertEquals(3, Int(PspBeanLoad(Conto, PspBeanPersistentProperty(Conto, 'tentativi')).IntValue));
+  AssertEquals('Ada', PspBeanLoad(Conto, PspBeanPersistentProperty(Conto, 'Titolare')).Text);
+  { il JSON non le scrive }
+  Json := PspJsonOf(Conto);
+  AssertTrue(Json, Pos('Ada', Json) >= 0);
+  AssertTrue(Json, Pos('abc', Json) < 0);
+  AssertTrue(Json, Pos('mpronta', Json) < 0);
+  AssertTrue(Json, Pos('entativi', Json) < 0);
+  AssertTrue(Json, Pos('2027', Json) < 0);
+  { un modulo non le riempie, nemmeno se un campo ne porta il nome }
+  Form := TPspForm.Create();
+  Form.SetValue('titolare', 'Bea');
+  Form.SetValue('impronta', 'rubata');
+  Form.SetValue('tentativi', '9');
+  Form.CopyTo(Conto, 'numero no', 'data no');
+  AssertEquals('Bea', Conto.Titolare);
+  AssertEquals('abc', Conto.Impronta);
+  AssertEquals(3, Conto.Tentativi);
+  { una pagina non le legge e non le scrive }
+  AssertEquals('Bea', Page('<% ContoDiProva.Titolare := ''Bea''; %><%= ContoDiProva.Titolare %>'));
+  Message := ErrorOf('<% ContoDiProva.Impronta := ''x''; %>');
+  AssertTrue(Message, Pos('impronta', LowerCase(Message)) >= 0);
+  Message := ErrorOf('<%= ContoDiProva.Tentativi %>');
+  AssertTrue(Message, Pos('tentativi', LowerCase(Message)) >= 0);
+end;
+
 initialization
   GShared := TContatore.Create();
+  PspBeans().Add('ContoDiProva', 'TConto');
   PspBeans().Add('PuntoDiProva', 'TPunto');
   PspBeans().Add('ScadenzaDiProva', 'TScadenza');
   PspBeans().AddShared('ContatoreDiProva', 'TContatore', GShared);

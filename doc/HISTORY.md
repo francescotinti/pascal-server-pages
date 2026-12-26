@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H1a: proprietà conservate ma non mostrate, generatore e motore
+
+L'utente ha detto l'obiettivo: un piccolo Hibernate in Pascal. Tappe H1–H6 approvate; H1 in tre parti.
+
+- **Il problema**: il generatore teneva solo la sezione `published`, e pagine, JSON, moduli e ORM
+  leggevano lo stesso elenco: «conservare» e «mostrare» erano la stessa cosa (`TUtente` non poteva
+  essere un'entità senza pubblicare l'impronta della parola d'ordine).
+- **Il generatore** legge anche le proprietà della sezione `public` degli oggetti del sito: quelle con
+  `read` e `write` e un tipo che sta in una colonna (numeri, testo, Boolean, date). Le altre forme
+  (sola lettura, liste, indici, tipi sconosciuti) si saltano senza errore. Per le classi che ne hanno
+  scrive tre metodi in più (`Stored`, `StoredGet`, `StoredSet`): un canale a parte.
+- **`pspbean.pas`**: `PspBeanPersistent`, `PspBeanPersistentProperty`, `PspBeanLoad`, `PspBeanStore`,
+  per chi conserva. `PspBeanProperties`, `PspBeanGet` e `PspBeanSet` non cambiano: pagine, `PspJsonOf`,
+  `TPspForm.CopyTo`, corpo JSON delle richieste e argomenti delle azioni non vedono nulla di nuovo.
+- Blaise non ha riflessione: ciò che Hibernate fa a runtime (`access="field"`) qui lo scrive il
+  generatore. La descrizione può stare in XML; l'accesso dev'essere codice compilato.
+- **Verifiche**: 300 test (uno nuovo, `StoredButNotShown`: elenco, lettura e scrittura per nome, JSON,
+  modulo, pagina), prove dal vivo 210, 10, 266, risposte registrate 234. `pspstdbeans.pas` non cambia;
+  cambia `bottegabeans.pas` (le classi della bottega con proprietà `public`).
+
 ## 2026-12-26 — ORM, tappa O4: la bottega, a metà
 
 - **Sul DAO generico**: `TCategoriaDao` (da `TPspEntityDao`: `Carica`, `Trova`, `Crea`, `Aggiorna` senza

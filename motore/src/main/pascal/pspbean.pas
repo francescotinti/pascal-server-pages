@@ -600,6 +600,9 @@ type
     Name, LowerName: string;
     Kind: TPspPropertyKind;
     Writable: Boolean;
+    { vero per una proprietà della sezione public: conservata, mai mostrata. Non è fra quelle di
+      PspBeanProperties: la trova solo PspBeanPersistent }
+    Hidden: Boolean;
   end;
 
   { Una proprietà published che è un altro oggetto del sito, o una lista di oggetti (TList<TClasse>).
@@ -616,6 +619,13 @@ type
     { ricavate dalle dichiarazioni quando la classe viene consegnata al registro }
     Properties: TList<TPspBeanProperty>;
     NestedProperties: TList<TPspNestedProperty>;
+    { le published e, dopo, quelle della sezione public che si conservano (Hidden) }
+    PersistentProperties: TList<TPspBeanProperty>;
+    { le proprietà public che si conservano, scritte come le dichiarazioni; il generatore riscrive
+      queste tre solo per le classi che ne hanno. Name è in minuscolo; Args ha un valore solo. }
+    function Stored: string; virtual;
+    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; virtual;
+    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); virtual;
     { le proprietà oggetto e lista, una per riga: «Nome=object:TClasse write», «Nome=list:TClasse»;
       il generatore riscrive queste sei solo per le classi che ne hanno. Name è in minuscolo. }
     function Nested: string; virtual;
@@ -866,6 +876,12 @@ function PspBeanProperties(Bean: TPspBean): TList<TPspBeanProperty>;
 function PspBeanProperty(Bean: TPspBean; const Name: string): TPspBeanProperty;
 function PspBeanGet(Bean: TPspBean; const Name: string): TPspValue;
 procedure PspBeanSet(Bean: TPspBean; const Name: string; const Value: TPspValue);
+{ Per chi conserva un oggetto in una tabella (pspdao, psporm), e solo per lui: le proprietà
+  published e quelle della sezione public (Hidden), che pagine, JSON, moduli e richieste non vedono. }
+function PspBeanPersistent(Bean: TPspBean): TList<TPspBeanProperty>;
+function PspBeanPersistentProperty(Bean: TPspBean; const Name: string): TPspBeanProperty;
+function PspBeanLoad(Bean: TPspBean; Found: TPspBeanProperty): TPspValue;
+procedure PspBeanStore(Bean: TPspBean; Found: TPspBeanProperty; const Value: TPspValue);
 { Le proprietà oggetto e lista di un oggetto, e ciò che contengono. }
 function PspBeanNested(Bean: TPspBean): TList<TPspNestedProperty>;
 function PspBeanChild(Bean: TPspBean; Found: TPspNestedProperty): TPspBean;
@@ -1700,6 +1716,47 @@ begin
   Result := ClassOfBean(Bean, 'pspbean').Properties;
 end;
 
+function PspBeanPersistent(Bean: TPspBean): TList<TPspBeanProperty>;
+begin
+  Result := ClassOfBean(Bean, 'pspbean').PersistentProperties;
+end;
+
+function PspBeanPersistentProperty(Bean: TPspBean; const Name: string): TPspBeanProperty;
+var
+  Properties: TList<TPspBeanProperty>;
+  Wanted: string;
+  Index: Int;
+begin
+  Result := nil;
+  Properties := PspBeanPersistent(Bean);
+  Wanted := LowerCase(Name);
+  for Index := 0 to Properties.Count - 1 do
+    if Properties[Index].LowerName = Wanted then
+      Exit(Properties[Index]);
+end;
+
+function PspBeanLoad(Bean: TPspBean; Found: TPspBeanProperty): TPspValue;
+begin
+  if Found.Hidden then
+    Result := ClassOfBean(Bean, 'pspbean').StoredGet(Bean, Found.LowerName)
+  else
+    Result := PspBeanGet(Bean, Found.Name);
+end;
+
+procedure PspBeanStore(Bean: TPspBean; Found: TPspBeanProperty; const Value: TPspValue);
+var
+  Args: TList<TPspValue>;
+begin
+  if not Found.Hidden then
+  begin
+    PspBeanSet(Bean, Found.Name, Value);
+    Exit;
+  end;
+  Args := TList<TPspValue>.Create();
+  Args.Add(Value);
+  ClassOfBean(Bean, 'pspbean').StoredSet(Bean, Found.LowerName, Args);
+end;
+
 function PspBeanNested(Bean: TPspBean): TList<TPspNestedProperty>;
 begin
   Result := ClassOfBean(Bean, 'pspbean').NestedProperties;
@@ -1723,6 +1780,22 @@ end;
 function TPspBeanClass.Nested: string;
 begin
   Result := '';
+end;
+
+function TPspBeanClass.Stored: string;
+begin
+  Result := '';
+end;
+
+function TPspBeanClass.StoredGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := PspNone();
+  PspBeanNoMember(TypeName(), Name);
+end;
+
+procedure TPspBeanClass.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);
+begin
+  PspBeanNoMember(TypeName(), Name);
 end;
 
 function TPspBeanClass.Child(Bean: TPspBean; const Name: string): TPspBean;
@@ -1865,11 +1938,23 @@ begin
 end;
 
 procedure TPspBeanRegistry.Provide(BeanClass: TPspBeanClass);
+var
+  Kept: TList<TPspBeanProperty>;
+  Index: Int;
 begin
   if FindClass(BeanClass.TypeName()) <> nil then
     raise Exception.Create('pspbean: la classe ' + BeanClass.TypeName() + ' è descritta due volte');
   BeanClass.Properties := PropertiesOf(BeanClass.Declarations());
   BeanClass.NestedProperties := NestedOf(BeanClass.Nested());
+  BeanClass.PersistentProperties := TList<TPspBeanProperty>.Create();
+  for Index := 0 to BeanClass.Properties.Count - 1 do
+    BeanClass.PersistentProperties.Add(BeanClass.Properties[Index]);
+  Kept := PropertiesOf(BeanClass.Stored());
+  for Index := 0 to Kept.Count - 1 do
+  begin
+    Kept[Index].Hidden := True;
+    BeanClass.PersistentProperties.Add(Kept[Index]);
+  end;
   FClasses.Add(BeanClass);
   FClassByName.Add(BeanClass.TypeName(), BeanClass);
   FClassByLowerName.Add(LowerCase(BeanClass.TypeName()), BeanClass);

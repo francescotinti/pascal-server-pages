@@ -947,6 +947,120 @@ begin
 end;
 
 type
+  TConto_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TConto_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+    function Stored: string; override;
+    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;
+    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;
+  end;
+
+function TConto_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id titolare ') >= 0;
+end;
+
+function TConto_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TConto;
+begin
+  Result := PspNone();
+  Target := TConto(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConto.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TConto.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConto.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'titolare':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TConto.Titolare');
+        Target.Titolare := PspBeanText(Args, 0, 'TConto.Titolare');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TConto.Titolare');
+        Result := PspText(Target.Titolare);
+      end;
+  else
+    PspBeanNoMember('TConto', Member);
+  end;
+end;
+
+function TConto_Class.TypeName: string;
+begin
+  Result := 'TConto';
+end;
+
+function TConto_Class.NewBean: TPspBean;
+begin
+  Result := TConto.Create();
+end;
+
+function TConto_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TConto_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TConto';
+end;
+
+function TConto_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Titolare: string read write;' + #10
+    ;
+end;
+
+function TConto_Class.Stored: string;
+begin
+  Result := ''
+    + 'property Impronta: string read write;' + #10
+    + 'property Tentativi: Int read write;' + #10
+    + 'property Scadenza: TDate read write;' + #10
+    ;
+end;
+
+function TConto_Class.StoredGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := PspNone();
+  case Name of
+    'impronta': Result := PspText(TConto(Bean).Impronta);
+    'tentativi': Result := PspInteger(Int64(TConto(Bean).Tentativi));
+    'scadenza': Result := PspFromDate(TConto(Bean).Scadenza);
+  else
+    PspBeanNoMember('TConto', Name);
+  end;
+end;
+
+procedure TConto_Class.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);
+begin
+  case Name of
+    'impronta': TConto(Bean).Impronta := PspBeanText(Args, 0, 'TConto.Impronta');
+    'tentativi': TConto(Bean).Tentativi := Int(PspBeanInteger(Args, 0, 'TConto.Tentativi'));
+    'scadenza': TConto(Bean).Scadenza := PspToDate(Args[0], 'TConto.Scadenza');
+  else
+    PspBeanNoMember('TConto', Name);
+  end;
+end;
+
+type
   TContatore_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -1030,6 +1144,7 @@ initialization
   PspBeans().Provide(TConsegna_Class.Create());
   PspBeans().Provide(TArticoloLegato_Class.Create());
   PspBeans().Provide(TReparto_Class.Create());
+  PspBeans().Provide(TConto_Class.Create());
   PspBeans().Provide(TContatore_Class.Create());
 
 end.
