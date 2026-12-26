@@ -91,7 +91,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   sole colonne cambiate, cascata, ricerca per esempio, generatore dei descrittori; sopra `basedb`; repository
   `francescotinti/pasbernate`): come le altre, commit in `toolchain.version`, clonata in `~/.cache/psp/pasbernate`,
   in inglese; per lavorarci `PASBERNATE_SRC=~/IdeaProjects/pasbernate`; suo `build.sh` con `PASBERNATE_TEST_PG`,
-  `…_MYSQL`, `…_MYSQL8`: attesi 14 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
+  `…_MYSQL`, `…_MYSQL8`: attesi 15 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
   (nomi `Psp…`, alias dei suoi tipi): i suoi errori portano un codice e le parti, il testo italiano è in
   `TPspOrmTexts` (`pspmapping.pas`): un messaggio nuovo della libreria va aggiunto lì, o esce in inglese. Una
   correzione all'ORM si fa nella libreria, non qui.

@@ -21,8 +21,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   libreria sua** (utente, 2026-12-26: le librerie sono mattoncini riutilizzabili per i progetti in
   Blaise): è `pasbernate` (repository `francescotinti/pasbernate`, sorgenti in `~/IdeaProjects/pasbernate`;
   nome scelto dall'utente perché dica Hibernate a chi lo conosce). **Estrazione finita** (E1–E4): il motore
-  usa la libreria, e una correzione all'ORM si fa lì. **Prossima: H3 dentro la libreria**, piano approvato:
-  a condizioni e ordine attraverso un legame, b `Fetch`, c «o» e proiezioni, d i prodotti della bottega.
+  usa la libreria, e una correzione all'ORM si fa lì. **H3 dentro la libreria**, piano approvato: **fatta H3a** (condizioni e ordine attraverso un legame:
+  `'Categoria.Nome'`); restano b `Fetch`, c «o» e proiezioni, d i prodotti della bottega.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -169,7 +169,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - Ricerca per esempio: le condizioni sono tutte in «e» (niente «o», niente parentesi); senza `IgnoreCase`
   le maiuscole contano o no secondo la base (MySQL no); in SQLite `lower` non conosce le lettere
   accentate; le ore e gli istanti non fanno da esempio. Se servirà di più: un criterio in SQL scritto.
-- Associazioni: la ricerca per esempio non attraversa i legami; `Save` e `Update` non salvano i legati
+- Associazioni: criteri e ordine attraversano un legame solo, e solo un oggetto legato (non una lista);
+  l'oggetto d'esempio non attraversa i legami; `Save` e `Update` non salvano i legati
   (lo fa la sessione, con `cascade`); la cascata scrive una lista solo se è stata caricata; una lista già
   piena non si ricarica (errore); molti a molti non c'è (due liste con una classe in mezzo).
 - `FindForTable` conta e poi legge, due istruzioni: fra le due una riga può nascere o sparire.

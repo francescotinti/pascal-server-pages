@@ -1609,6 +1609,46 @@ begin
   Departments_.LoadChildrenOf(All, 'Articoli');
   AssertEquals('Latte;Burro;Pane;|Chiodi;|0', LinkedNames(TReparto(All[0])) + '|' + LinkedNames(TReparto(All[1])) + '|'
     + IntToStr(PspBeanItemCount(All[2], PspBeanNested(All[2])[0])));
+  { criteri e ordine attraverso il legame: «Reparto.Nome» unisce la tabella dei reparti }
+  All := TList<TPspBean>.Create();
+  Linked.FindFiltered(TPspExample.Create(nil).WhereText('Reparto.Nome', pcEqual, 'Reparto 1').OrderBy('Nome'), All);
+  Seen := '';
+  for Index := 0 to All.Count - 1 do
+    Seen := Seen + TArticoloLegato(All[Index]).Nome + ';';
+  AssertEquals('Burro;Latte;Pane;', Seen);
+  All := TList<TPspBean>.Create();
+  Linked.FindFiltered(TPspExample.Create(nil).WhereInteger('RepartoId', pcGreater, 0).OrderByDescending('Reparto.Nome').OrderBy('Nome'), All);
+  Seen := '';
+  for Index := 0 to All.Count - 1 do
+    Seen := Seen + TArticoloLegato(All[Index]).Nome + ';';
+  AssertEquals('Chiodi;Burro;Latte;Pane;', Seen);
+  AssertEquals(1, Int(Linked.CountFiltered(TPspExample.Create(nil).WhereText('Reparto.Nome', pcContains, '2'))));
+  { l'articolo senza reparto c'è (left join), e lo si può chiedere }
+  AssertEquals(1, Int(Linked.CountFiltered(TPspExample.Create(nil).WhereNull('Reparto.Nome'))));
+  Message := '';
+  try
+    Linked.FindFiltered(TPspExample.Create(nil).WhereText('Reparto.Articoli.Nome', pcEqual, 'x'), TList<TPspBean>.Create());
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao: criterio: «Reparto.Articoli.Nome» attraversa più di un legame: se ne segue uno solo', Message);
+  Message := '';
+  try
+    Linked.FindFiltered(TPspExample.Create(nil).OrderBy('Vicini.Nome'), TList<TPspBean>.Create());
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao: ordinamento: «Vicini.Nome»: la classe TArticoloLegato non ha un oggetto legato «Vicini» (si dichiara con Reference)', Message);
+  Message := '';
+  try
+    Departments_.FindFiltered(TPspExample.Create(nil).WhereText('Articoli.Nome', pcEqual, 'x'), TList<TPspBean>.Create());
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TRepartoDao: criterio: «Articoli.Nome» attraversa la lista «Articoli»: si attraversa solo un oggetto legato (Reference)', Message);
   { gli sbagli di chi scrive }
   Message := '';
   try

@@ -1037,6 +1037,7 @@ as an example. If the example has the key, only the key counts.
 | `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Property, Compare, Value)` | one more criterion; the comparison is `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, and for texts `pcContains`, `pcStartsWith` |
 | `WhereBoolean(Property, Value)`, `WhereNull(Property)`, `WhereNotNull(Property)` | yes or no; NULL column or not |
 | `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | the order; more calls, more sort keys. The key of the table always goes last, so that pages do not swap rows |
+| `'Categoria.Nome'` in place of a property | in a criterion (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) or in the order (`OrderBy('Categoria.Nome')`): the property of a linked object (`Reference`). The linked table is joined with a `left join`: a row with no linked object stays in the list, and `WhereNull('Categoria.Nome')` finds it. One link only (`A.B.C` is refused), and not through a list |
 
 `TPspExample.Create(nil)` is an example without an object: only the criteria count. The methods return the
 example, to write them in a row.
@@ -1093,8 +1094,8 @@ at once nor on first use).
 
 Worth knowing: the other class must have its own table (its `Mapping`); the two properties (object or list)
 need `write`; saving an object does not save its linked ones (each with its DAO, inside `InTransaction` if
-they must go together); a linked object appears in `PspJsonOf` like every object property. Query by
-example does not cross the links: filter on the column (`CategoriaId`). At startup the links are checked
+they must go together); a linked object appears in `PspJsonOf` like every object property. Criteria and
+order cross a linked object with the name `Link.Property` (`'Categoria.Nome'`, above); the sample object does not. At startup the links are checked
 with the classes.
 
 ### The site file: objects and dependencies in XML (unit `pspcontext`)

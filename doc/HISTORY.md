@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H3a: criteri e ordine attraverso un legame
+
+La prima tappa fatta dentro la libreria (`pasbernate` `667ffbb`), poi portata qui col commit fissato.
+
+- **Che cosa c'è**: in un criterio o nell'ordine il nome può essere `Legame.Proprietà`
+  (`WhereText('Categoria.Nome', pcEqual, 'Tè')`, `OrderBy('Categoria.Nome')`). La tabella dell'oggetto
+  legato (`Reference`) è unita con una `left join` e le colonne prendono un alias (`t0`, `t1`). È
+  l'alias su un'associazione dei criteri di Hibernate, a un livello.
+- **Scelte**: `left join`, così chi non ha il legato resta nell'elenco (e `WhereNull('Categoria.Nome')`
+  lo trova); un legame solo (`A.B.C` rifiutato con un messaggio suo); non attraverso una lista (darebbe
+  righe doppie). Una ricerca che non nomina legami scrive l'istruzione di sempre, senza alias: per chi
+  c'era già non cambia nulla. Valgono conti, pagine, `Query` della sessione e l'ordine dato da fuori
+  (`FindSorted`, quindi le intestazioni di una tabella).
+- **Trovato strada facendo**: nella libreria la parola «ordinamento» dei messaggi era rimasta fissa in
+  italiano; ora viene dai testi (`word-order`), e qui resta «ordinamento».
+- **Verifiche**: libreria 15 test su SQLite e sui tre server; qui 304 + 22 sulle tre basi (una prova
+  nuova in `orm.tests.pas`, coi tre messaggi nuovi in italiano), prove dal vivo e risposte registrate
+  uguali. Al primo giro è caduta la verifica di memoria dei caricamenti (+3 020 kB contro 3 000): è
+  quella che cade una volta su quaranta (`NEXT_SESSION.md`), i caricamenti non passano dall'ORM; al
+  secondo giro 210 su 210. Soglia non toccata.
+- Non misurata la velocità: le ricerche senza legami compongono lo stesso SQL di prima.
+
 ## 2026-12-26 — ORM in una libreria, tappa E4: il motore sopra `pasbernate`
 
 L'estrazione è finita: nel motore non c'è più una copia dell'ORM.

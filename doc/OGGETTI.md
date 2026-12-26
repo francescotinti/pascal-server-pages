@@ -1036,6 +1036,7 @@ non c'è un «nullo» per dirlo. Per cercare proprio lo zero o il falso si aggiu
 | `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Proprietà, Confronto, Valore)` | un criterio in più; il confronto è `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, e per i testi `pcContains`, `pcStartsWith` |
 | `WhereBoolean(Proprietà, Valore)`, `WhereNull(Proprietà)`, `WhereNotNull(Proprietà)` | sì o no; colonna NULL o no |
 | `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | l'ordine; più chiamate, più chiavi. In fondo va sempre la chiave della tabella, perché le pagine non si scambino le righe |
+| `'Categoria.Nome'` al posto di una proprietà | in un criterio (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) o nell'ordine (`OrderBy('Categoria.Nome')`): la proprietà di un oggetto legato (`Reference`). La tabella legata è unita con una `left join`: chi non ha il legato resta nell'elenco, e `WhereNull('Categoria.Nome')` lo trova. Un legame solo (`A.B.C` è rifiutato), e non attraverso una lista |
 
 `TPspExample.Create(nil)` è un esempio senza oggetto: valgono solo i criteri. I metodi restituiscono
 l'esempio, per scriverli in fila.
@@ -1092,8 +1093,8 @@ da solo, né subito né al primo uso).
 
 Da sapere: l'altra classe deve avere la sua tabella (il suo `Mapping`); le due proprietà (oggetto o lista)
 vogliono `write`; salvare un oggetto non salva i suoi legati (ognuno col suo DAO, dentro `InTransaction`
-se devono andare insieme); un oggetto legato compare in `PspJsonOf` come ogni proprietà oggetto. La ricerca
-per esempio non attraversa i legami: si filtra sulla colonna (`CategoriaId`). All'avvio i legami sono
+se devono andare insieme); un oggetto legato compare in `PspJsonOf` come ogni proprietà oggetto. Criteri e
+ordine attraversano un oggetto legato col nome `Legame.Proprietà` (`'Categoria.Nome'`, sopra); l'oggetto d'esempio no. All'avvio i legami sono
 controllati con le classi.
 
 ### Il file del sito: oggetti e dipendenze in XML (unità `pspcontext`)

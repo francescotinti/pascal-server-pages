@@ -53,7 +53,10 @@ begin
   FByFault := TDictionary<string, string>.Create();
   FByFault.Add('to-remove', 'da togliere');
   FByFault.Add('word-criterion', 'criterio');
-  FByFault.Add('word-order', 'ordine');
+  FByFault.Add('word-order', 'ordinamento');
+  FByFault.Add('path-too-deep', '%1: %2: «%3» attraversa più di un legame: se ne segue uno solo');
+  FByFault.Add('path-no-link', '%1: %2: «%3»: la classe %4 non ha un oggetto legato «%5» (si dichiara con Reference)');
+  FByFault.Add('path-through-list', '%1: %2: «%3» attraversa la lista «%4»: si attraversa solo un oggetto legato (Reference)');
   FByFault.Add('related-not-described', '%1.%2: la classe %3 non è fra quelle descritte dal generatore');
   FByFault.Add('related-no-table', '%1.%2: la classe %3 non dichiara una tabella');
   FByFault.Add('link-not-integer-of', '%1.%2: il legame «%3» non è una proprietà intera con una colonna della classe %4');
