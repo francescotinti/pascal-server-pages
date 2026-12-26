@@ -13,12 +13,11 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
 - **Un piccolo Hibernate in Pascal**: è l'obiettivo detto dall'utente il 2026-12-26. Tappe H1–H6
   approvate in quest'ordine (`doc/ROADMAP.md`): H1 proprietà conservate ma non mostrate, H2 la sessione,
   H3 criteri attraverso i legami (l'ordinamento per categoria dei prodotti sta qui), H4 versioni, molti a
-  molti e caricamento pigro, H5 un linguaggio di query, H6 lo schema dalle classi. **In corso: H1** (approvata in tre
-  parti: fatte H1a e H1b: le proprietà `public` si conservano senza mostrarle, con `<id>`, `<property>` e
-  `auto="false"`; resta H1c, gli utenti della bottega mappati in XML).
-- **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). **O4 è riuscita a
-  metà**: nella bottega sono sul DAO generico le categorie e l'elenco degli errori; gli utenti arrivano
-  con H1, i prodotti con H3.
+  molti e caricamento pigro, H5 un linguaggio di query, H6 lo schema dalle classi. **Fatta H1** (le proprietà
+  `public` si conservano senza mostrarle; `<id>`, `<property>`, `auto="false"`; gli utenti della
+  bottega mappati in XML). **Prossima: H2, la sessione**: il piano va mostrato e approvato.
+- **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
+  sul DAO generico le categorie, l'elenco degli errori e (con H1) gli utenti; i prodotti arrivano con H3.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
@@ -62,8 +61,10 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 
 - **Verifica di memoria dei caricamenti** (`server.livetests.pas`, soglia 3 000 kB): su 40 giri misurati
   il 2026-12-25 la crescita sta quasi sempre sotto 800 kB ma arriva a 2 000, e una volta è stata 3 416
-  (prova fallita, passata al giro dopo). Uguale prima e dopo l'ORM. Da decidere: lasciarla così, alzare
-  la soglia, o misurare a regime (`HISTORY.md`, tappa O2).
+  (prova fallita, passata al giro dopo). Uguale prima e dopo l'ORM. Il 2026-12-26 è fallita di nuovo
+  (+4 536 kB); altri venti giri per parte, prima e dopo H1: stessa mediana (400 kB), massimi 1 408 e
+  2 424. Fallisce circa una volta su quaranta e blocca il giro di controllo. Da decidere: lasciarla
+  così, alzare la soglia, o misurare a regime (`HISTORY.md`, tappe O2 e H1c).
 
 ### Cache HTTP
 
@@ -134,12 +135,16 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 
 ### ORM
 
-- **Utenti della bottega sul DAO generico**: `TUtente` tiene apposta fuori da `published` l'impronta della
-  parola d'ordine, la versione e le date (le viste e `PspJsonOf` non le vedono); il DAO generico conosce
-  solo le proprietà published. Tre strade: (a) lasciare `TUtenteDao` scritto a mano, com'è; (b) insegnare
-  al generatore le proprietà «da conservare ma non da mostrare» (un cambio a `pspbeangen.pas`: una tappa);
-  (c) una classe a parte per la riga, mai data alle viste. Consiglio (b) se l'ORM deve servire a tabelle
-  con segreti, altrimenti (a).
+- **Utenti della bottega**: letture, conto, elenco e creazione sono sul DAO generico (H1c); le scritture
+  di una o due colonne (`CambiaParola`, `SegnaAccesso`, `Aggiorna`, `ImpostaEmail`) restano SQL scritto
+  finché non ci sono la sessione (H2) e le versioni (H4).
+- **Proprietà `public`**: ogni proprietà `public` scrivibile di un tipo semplice è una colonna, anche
+  nelle entità già scritte: chi ne aggiunge una a un'entità senza `auto="false"` deve escluderla (`Skip`)
+  o l'avvio si ferma dicendo la colonna che manca. Scelta approvata dall'utente; l'alternativa era un
+  segno esplicito sulla proprietà.
+- Oggetti e liste `public` come associazioni non mostrate: rimandati a H2 (li vorrà la cascata).
+- Un campo `private` senza `property` non si conserva; i convertitori di tipo (`type` di hbm: un
+  Boolean come `S`/`N`) sono per H4.
 - **Prodotti della bottega**: `TProdotto` è ciò che vedono le viste (prezzo in vigore calcolato, nome della
   categoria da un'unione), non una riga; l'elenco dell'area si ordina anche per categoria. Per portarlo
   sul DAO generico serve una classe-riga per l'area con `Reference` alla categoria (e si perde l'ordine

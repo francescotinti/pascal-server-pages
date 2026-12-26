@@ -3084,7 +3084,7 @@ end;
 
 function TUtenteDao_Wiring.Lineage: string;
 begin
-  Result := ' tutentedao tbasedao tpspdao ';
+  Result := ' tutentedao tpspentitydao ';
 end;
 
 function TUtenteDao_Wiring.Properties: string;

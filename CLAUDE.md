@@ -281,6 +281,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 
 ### Pagine, viste e oggetti
 
+- Una proprietà `public` scrivibile di un tipo semplice è una colonna per il DAO generico (conservata, non
+  mostrata): aggiunta a un'entità senza `auto="false"` va esclusa (`Skip`), o l'avvio dice la colonna che manca.
 - In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe
   `TPspBean` un parametro `Db` si scontra con il metodo ereditato.
 - `DB.FieldName(N)` conta da 1. Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni

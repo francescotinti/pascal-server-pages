@@ -36,6 +36,21 @@
        che è una cosa di dove il sito gira. All'avvio il server prova tabella e colonne. ===== -->
   <entity class="TCategoria" db="bottega"/>
   <entity class="TAppLog" db="bottega"/>
+  <!-- Gli utenti, colonna per colonna come in un file hbm di Hibernate: con auto="false" sono
+       colonne solo la chiave e le proprietà elencate. Impronta, Attivo, Creato, UltimoAccesso e
+       Versione stanno nella sezione public di TUtente: conservate, mai mostrate alle viste né al
+       JSON. Permesso non è elencata: la decide la guardia a ogni richiesta, non sta nella tabella. -->
+  <entity class="TUtente" table="utenti" db="bottega" auto="false">
+    <id name="Id" column="id"/>
+    <property name="Nome" column="nome"/>
+    <property name="Impronta" column="impronta"/>
+    <property name="Ruolo" column="ruolo"/>
+    <property name="Attivo" column="attivo"/>
+    <property name="Creato" column="creato"/>
+    <property name="UltimoAccesso" column="ultimo_accesso"/>
+    <property name="Email" column="email" empty-null="true"/>
+    <property name="Versione" column="versione" empty-null="true"/>
+  </entity>
 
   <!-- ===== I DAO: uno per richiesta, sulla base di dati di quella richiesta ===== -->
   <bean id="categorie" class="TCategoriaDao"/>

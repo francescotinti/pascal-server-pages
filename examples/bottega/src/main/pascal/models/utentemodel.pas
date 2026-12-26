@@ -1,5 +1,9 @@
 { Chi può entrare nell'area riservata. Alle viste arriva come «Utente»: chi è entrato in questa
-  richiesta, con ciò che il suo ruolo gli permette. }
+  richiesta, con ciò che il suo ruolo gli permette.
+
+  È anche una riga della tabella utenti: come ci sta lo dice il file del sito (<entity
+  class="TUtente">), colonna per colonna. Le proprietà della sezione public sono conservate ma
+  non mostrate: le viste e il JSON vedono solo le published. }
 unit utentemodel;
 
 interface

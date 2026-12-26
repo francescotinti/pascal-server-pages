@@ -1421,14 +1421,20 @@ one by one, as an example of the other way. Without the file they are created by
 So that a DAO can fill them in, the models have writable properties: the views, by convention, only
 read them. The name of the database (`--db=bottega=…`) is written in one place only, `basedao.pas`.
 
-Two DAOs do not write the SQL of the usual operations: they derive from the generic DAO (`TPspEntityDao`,
+Three DAOs do not write the SQL of the usual operations: they derive from the generic DAO (`TPspEntityDao`,
 "The generic DAO"). `TCategoriaDao` reads, creates and changes the categories with `FindFiltered`, `Get`,
 `Save`, `Update` (hand-written remain "delete only if empty" and the swap of place in the menu);
 `TAppLogDao` gives `/admin/errori` its page with a query by example and `FindForTable`. The class says the
-table (`TCategoria.Mapping`), the site file the database (`<entity class="TCategoria" db="bottega"/>`). The
-other DAOs stay written: `TProdottoDao` because its reads join tables and compute the price in force (and
-`TProdotto` is what the views see, not a row); `TUtenteDao` because the hash of the password is a property
-that on purpose is not published, and the generic DAO only knows the published ones.
+table (`TCategoria.Mapping`), the site file the database (`<entity class="TCategoria" db="bottega"/>`).
+`TUtenteDao` reads, counts, lists and creates the users; here the whole mapping is in the site file,
+column by column as in an `hbm.xml` file (`<entity class="TUtente" table="utenti" db="bottega"
+auto="false">` with `<id>` and the `<property>` elements): the hash of the password, the version and
+the dates are properties of the `public` section of `TUtente`, stored but never shown to the views or
+to JSON ("Stored but not shown"). Its writes of one or two columns (password change, last access, role,
+mail) stay written SQL: rewriting the whole row from an object read earlier could put an old hash back
+over one just changed (the session and the versions are needed: H2, H4). `TProdottoDao` stays written
+because its reads join tables and compute the price in force (and `TProdotto` is what the views see,
+not a row): it comes with the criteria across the links (H3).
 
 ### A reserved area: `/admin` in the bottega
 
@@ -1574,7 +1580,7 @@ that on purpose is not published, and the generic DAO only knows the published o
 | `@Service`, `@Scope("singleton")`, `@Scope("request")` | a class from `TPspService`, declared with `<bean id class scope>`; here the default is `request`, not `singleton` |
 | `<property name value>`, `@Value` | `<property name value>` |
 | constructor injection, `@Qualifier`, `@Primary`, `@PostConstruct`, interfaces as the type | not there: injection goes into properties, by class; among several candidates choose with `ref` |
-| Hibernate (entities, session, lazy loading, HQL) | the generic DAO `TPspEntityDao` for the operations by key (the class declares the table: `@Entity`, `@Table`, `@Column` are `Mapping` or `<entity>`); no session remembering objects, no lazy loading, no HQL: the rest is written SQL, with `MapRow` |
+| Hibernate (entities, session, lazy loading, HQL) | the generic DAO `TPspEntityDao` for the operations by key (the class declares the table: `@Entity`, `@Table`, `@Column` are `Mapping` or `<entity>`); a persistent private field is a `public` property (stored, not shown); an `hbm.xml` file is `<entity auto="false">` with `<id>` and `<property>`. Not yet: a session remembering objects, lazy loading, HQL (stages H2–H5); until then the rest is written SQL, with `MapRow` |
 
 ## Security
 

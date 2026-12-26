@@ -1417,14 +1417,20 @@ esempio dell'altra strada. Senza il file si creano a mano: `TProdottoDao.Create(
 Perché un DAO possa riempirli, i model hanno proprietà scrivibili: le viste, per convenzione, le leggono
 soltanto. Il nome della base (`--db=bottega=…`) è scritto in un posto solo, `basedao.pas`.
 
-Due DAO non scrivono l'SQL delle operazioni di sempre: derivano dal DAO generico (`TPspEntityDao`, «Il DAO
+Tre DAO non scrivono l'SQL delle operazioni di sempre: derivano dal DAO generico (`TPspEntityDao`, «Il DAO
 generico»). `TCategoriaDao` legge, crea e cambia le categorie con `FindFiltered`, `Get`, `Save`, `Update`
 (restano a mano «togli solo se è vuota» e lo scambio di posto nel menu); `TAppLogDao` dà a `/admin/errori`
 la sua pagina con una ricerca per esempio e `FindForTable`. La tabella la dice la classe (`TCategoria.Mapping`),
-la base il file del sito (`<entity class="TCategoria" db="bottega"/>`). Gli altri DAO restano scritti:
-`TProdottoDao` perché le sue letture uniscono tabelle e calcolano il prezzo in vigore (e `TProdotto` è ciò
-che vedono le viste, non una riga); `TUtenteDao` perché l'impronta della parola d'ordine è una proprietà
-che apposta non è published, e il DAO generico conosce solo quelle published.
+la base il file del sito (`<entity class="TCategoria" db="bottega"/>`). `TUtenteDao` legge, conta, elenca
+e crea gli utenti; qui la mappatura sta tutta nel file del sito, colonna per colonna come in un file
+`hbm.xml` (`<entity class="TUtente" table="utenti" db="bottega" auto="false">` con `<id>` e i
+`<property>`): l'impronta della parola d'ordine, la versione e le date sono proprietà della sezione
+`public` di `TUtente`, conservate ma mai mostrate alle viste né al JSON («Conservare senza mostrare»).
+Le sue scritture di una o due colonne (cambio della parola, ultimo accesso, ruolo, posta) restano SQL
+scritto: riscrivere la riga intera da un oggetto letto prima potrebbe rimettere un'impronta vecchia
+sopra una appena cambiata (ci vorranno la sessione e le versioni: H2, H4). `TProdottoDao` resta scritto
+perché le sue letture uniscono tabelle e calcolano il prezzo in vigore (e `TProdotto` è ciò che vedono
+le viste, non una riga): arriva con i criteri attraverso i legami (H3).
 
 ### Un'area riservata: `/admin` nella bottega
 
@@ -1568,7 +1574,7 @@ che apposta non è published, e il DAO generico conosce solo quelle published.
 | `@Service`, `@Scope("singleton")`, `@Scope("request")` | una classe da `TPspService`, dichiarata con `<bean id class scope>`; qui se non si dice altro è `request`, non `singleton` |
 | `<property name value>`, `@Value` | `<property name value>` |
 | iniezione nel costruttore, `@Qualifier`, `@Primary`, `@PostConstruct`, interfacce come tipo | non ci sono: si inietta nelle proprietà, per classe; fra più candidati si sceglie con `ref` |
-| Hibernate (entità, sessione, caricamento pigro, HQL) | il DAO generico `TPspEntityDao` per le operazioni per chiave (la classe dichiara la tabella: `@Entity`, `@Table`, `@Column` sono `Mapping` o `<entity>`); niente sessione che ricorda gli oggetti, niente caricamento pigro né HQL: il resto è SQL scritto, con `MapRow` |
+| Hibernate (entità, sessione, caricamento pigro, HQL) | il DAO generico `TPspEntityDao` per le operazioni per chiave (la classe dichiara la tabella: `@Entity`, `@Table`, `@Column` sono `Mapping` o `<entity>`); un campo privato persistente è una proprietà `public` (conservata, non mostrata); un file `hbm.xml` è `<entity auto="false">` con `<id>` e `<property>`. Non ancora: sessione che ricorda gli oggetti, caricamento pigro, HQL (tappe H2–H5); fino ad allora il resto è SQL scritto, con `MapRow` |
 
 ## Sicurezza
 

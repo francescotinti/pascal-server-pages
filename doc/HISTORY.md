@@ -2,6 +2,35 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H1c: gli utenti della bottega mappati in XML
+
+- **`TUtente`** è un'entità senza cambiare una riga della classe (solo il commento): impronta, attivo,
+  date e versione erano già proprietà `public`. La mappatura sta tutta in `context.xml`, alla maniera
+  di un file hbm: `<entity class="TUtente" table="utenti" db="bottega" auto="false">` con `<id>` e nove
+  `<property>` (`Email` e `Versione` con `empty-null`: l'unicità della posta non vale fra i vuoti). `Permesso`, che decide la
+  guardia, non è elencata e non è una colonna.
+- **`TUtenteDao`** deriva da `TPspEntityDao`: `PerId`, `PerNome`, `PerEmail`, `Elenco`, `Quanti`,
+  `AmministratoriAttivi`, `Crea` senza SQL. `PerNome` e `PerEmail` usano un criterio e non un esempio
+  (un nome vuoto deve trovare nessuno, non tutti). Si legge in un oggetto nuovo e si riporta in quello
+  di chi chiama: `Get` lascia com'è una proprietà la cui colonna è NULL, e l'oggetto di chi chiama può
+  essere già pieno (la posta tolta sarebbe rimasta).
+- **Restano SQL scritto** `CambiaParola`, `SegnaAccesso`, `Aggiorna`, `ImpostaEmail`: scritture di una
+  o due colonne; un `Update` della riga intera da un oggetto letto prima potrebbe rimettere un'impronta
+  vecchia. Lo risolvono la sessione (H2) e le versioni (H4).
+- **Le risposte registrate hanno fermato una differenza**: la riga di un utente nuovo nasceva con
+  `versione` 0 invece che NULL (`tests/attese/bottega/base.txt`). Non voluta: `Versione` ha
+  `empty-null="true"` come `Email`, e la riga nasce uguale a prima (`ultimo_accesso` NULL perché una
+  data mai assegnata si scrive NULL).
+- **La verifica di memoria dei caricamenti è fallita ancora una volta** nel giro di controllo (da 37 532
+  a 42 068 kB: +4 536, soglia 3 000). Non ritarata; misurata su venti giri per parte. Col programma di
+  H1: 388, 1404, 8, 8, 2032, 772, 12, 2424, 12, 1040, 1400, 400, 392, 20, 1992, 772, 8, 12, 12, 392. Col
+  programma di prima di H1 (`c12c7fc`, in una cartella a parte): 16, 1408, 768, 12, 384, 8, 24, 4, 12,
+  780, 780, 780, 408, 1012, 20, 1168, 8, 4, 400, 1016. Stessa mediana (circa 400), coda un po' più lunga
+  nei venti di adesso ma dentro ciò che si era già visto il 2026-12-25 (fino a 2 024, una volta 3 416).
+  H1 non tocca i caricamenti. Resta una decisione dell'utente (`NEXT_SESSION.md`).
+- **Verifiche**: 301 test coi tre server, prove dal vivo 210, 10, 266 senza cambiare un'attesa, risposte
+  registrate 234.
+
 ## 2026-12-26 — Hibernate, tappa H1b: l'ORM usa le proprietà conservate; `<id>`, `<property>`, `auto="false"`
 
 - **`psporm`** costruisce il piano di una classe dalle published più quelle della sezione `public`
