@@ -32,8 +32,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   caricato quando serve, una volta, per tutti gli oggetti della stessa ricerca). **H4 è finita.**
   **H5 approvata** (2026-12-26, quattro tappe H5a–H5d; testi fra apici ammessi come in HQL, legati
   come parametri; `join` vera sulle liste con `select distinct`; un percorso col punto è una `left
-  join`). **Fatta H5a** (nella libreria: `CreateQuery`, `from`/`where`/`order by`). **Prossima: H5b**
-  (`join`, `join fetch`, liste), poi H5c (`select`, aggregati), H5d (motore e bottega).
+  join`). **Fatta H5a** (nella libreria: `CreateQuery`, `from`/`where`/`order by`). **Fatta H5b** (`join`, `join fetch`, liste). **Prossima: H5c**
+  (`select`, aggregati), poi H5d (motore e bottega).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono

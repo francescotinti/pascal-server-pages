@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H5b: `join`, `join fetch`, le liste
+
+- **Nella libreria** (`pasbernate` `e967e75`): `[inner|left] join x.Legame alias`, anche su una
+  lista e su un molti a molti (una riga per elemento, come in HQL: per non avere doppioni
+  `select distinct a from TAuthor a join a.Books b where b.Pages > 10`); `with` per una condizione
+  in più sulla `join`; `join fetch` per avere l'oggetto legato nella stessa lettura; `is [not]
+  empty` e `size()` su una lista. Con `distinct` il conto è `count(distinct chiave)` e ciò che
+  ordina va fra le colonne scelte (lo vogliono PostgreSQL e MySQL). 21 test, sulle quattro basi.
+- **Limiti, detti da un errore**: `with` non può passare per altri legami; `right` e `full join`
+  non ci sono. A questo commit `join fetch` vale solo per un oggetto legato: su una lista era una
+  scelta mia non confermata (in HQL è l'uso più comune), segnalata dall'utente; è fatta nel commit
+  successivo della libreria e arriva nel motore con H5c.
+- Nel motore cambia solo il commit della libreria.
+- **Prove**: al primo giro è caduta la verifica di memoria dei caricamenti (+3 032 kB, soglia
+  3 000): è quella instabile nota (`NEXT_SESSION.md`); rifatta, passa. Non ritarata.
+
 ## 2026-12-26 — Hibernate, tappa H5a: il linguaggio di query, il nucleo
 
 - **Il piano** (approvato): quattro tappe. Confrontato col capitolo «HQL» della guida di Hibernate,
