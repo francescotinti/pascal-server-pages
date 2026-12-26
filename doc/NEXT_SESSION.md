@@ -76,7 +76,9 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   (prova fallita, passata al giro dopo). Uguale prima e dopo l'ORM. Il 2026-12-26 è fallita di nuovo
   (+4 536 kB); altri venti giri per parte, prima e dopo H1: stessa mediana (400 kB), massimi 1 408 e
   2 424. Fallisce circa una volta su quaranta e blocca il giro di controllo. Da decidere: lasciarla
-  così, alzare la soglia, o misurare a regime (`HISTORY.md`, tappe O2 e H1c).
+  così, alzare la soglia, o misurare a regime (`HISTORY.md`, tappe O2 e H1c). Dal 2026-12-26 ogni giro
+  delle prove scrive le sue misure di memoria in `~/.cache/psp/memory-checks.log` (`tools/livetest.sh`:
+  data, commit, esito, crescita): la decisione si prende su quello storico (utente, 2026-12-26).
 
 ### Cache HTTP
 
@@ -159,9 +161,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - **Prodotti della bottega**: l'elenco dell'area è sul DAO generico (`TProdottoRiga`: la riga, con
   `Reference` alla categoria; H3d). Il resto di `TProdottoDao` resta scritto: le viste del negozio
   vogliono il prezzo in vigore oggi (calcolato nell'SQL) e i più venduti; creare e salvare un prodotto
-  riscrive anche gli indirizzi. **Da confermare**: nell'area l'ordine per prezzo ora segue il prezzo di
-  listino, che è quello mostrato; prima seguiva il prezzo in vigore con l'offerta, e la colonna
-  risultava fuori ordine (`HISTORY.md`, H3d). Se serve l'altro: una colonna «in vigore» nell'elenco.
+  riscrive anche gli indirizzi. Nell'area l'ordine per prezzo segue il prezzo di listino, quello
+  mostrato (confermato dall'utente il 2026-12-26).
 - `TProdottoRiga` serve solo a leggere: ha poche colonne della tabella, e un `Save` scriverebbe una
   riga a metà. Non c'è un modo di dichiarare un'entità di sola lettura (in Hibernate: `mutable="false"`).
 - Nella bottega le associazioni servono alle caratteristiche di un prodotto (`TSchedaTecnica`, con
@@ -180,6 +181,14 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   l'oggetto d'esempio non attraversa i legami; `Save` e `Update` non salvano i legati
   (lo fa la sessione, con `cascade`); la cascata scrive una lista solo se è stata caricata; una lista già
   piena non si ricarica (errore); molti a molti non c'è (due liste con una classe in mezzo).
+- **Velocità di `Fetch`** (misurata il 2026-12-26, `HISTORY.md`): con la base sulla stessa macchina non
+  vince su `LoadReferences`. Ipotesi sul perché, non verificata: `basedb` cerca una colonna per nome
+  rifacendo il minuscolo di tutti i nomi a ogni lettura (`TDbStatement.ColumnIndex`), e `Fetch` legge
+  più colonne per riga. Rimedio possibile: in `basedb` l'indice dei nomi calcolato una volta per
+  istruzione; gioverebbe a ogni lettura per nome. Non provato con una base in rete.
+- `pasbernate` da sola (`TOrmBasedb`): chi non chiama `Close` alla fine di un'unità di lavoro lascia
+  aperte le istruzioni preparate (MySQL si ferma a 16 382). Nel motore non succede (le chiude la
+  sessione dei dati). Da dire nel README della libreria, o da chiudere da sé.
 - `FindForTable` conta e poi legge, due istruzioni: fra le due una riga può nascere o sparire.
 
 ### Oggetti, dispatcher, REST, pagine

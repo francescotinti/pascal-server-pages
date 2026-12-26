@@ -2,6 +2,49 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Dopo H3: la velocità di `Fetch`, il prodotto senza categoria, lo storico della memoria
+
+Quattro cose chieste dall'utente dopo H3.
+
+- **Ordine per prezzo nell'area**: confermato quello sul prezzo di listino.
+- **Storico delle verifiche di memoria**: `tools/livetest.sh` scrive ogni riga «(da N a M kB)» delle
+  prove, passata o fallita, in `~/.cache/psp/memory-checks.log` (data, commit con `+` se ci sono
+  modifiche non registrate, esito, crescita, memoria di partenza, titolo; `PSP_MEMORY_LOG` cambia il
+  file, vuota lo spegne). Scrivo tutte le misure e non solo le cadute: una verifica che cade una
+  volta su quaranta si giudica dalla distribuzione. Il file parte coi sei giri di oggi (una caduta:
+  +3 020 kB).
+- **Un prodotto senza categoria** nell'elenco dell'area: provato dal vivo (`bottega.livetests.pas`,
+  la bottega sale a **272** verifiche). Resta nell'elenco con la cella vuota, il conto delle pagine
+  non cambia, e ordinando per categoria viene per primo. Con l'SQL di prima (`join`) spariva.
+- **Velocità di `Fetch`**, misurata nella libreria (programma `~/.cache/psp/misura-fetch/fetchbench.pas`:
+  2 000 riviste, 200 editori, una su dieci senza editore; 2 000 pagine di 20 righe, tre giri, basi
+  sulla stessa macchina; il programma stampa righe lette e righe con l'editore, uguali nei due modi).
+  Microsecondi a pagina, prime cinque pagine: solo le righe / `Fetch` / ricerca e poi `LoadReferences`:
+
+  | | solo righe | `Fetch` | poi `LoadReferences` |
+  |---|---|---|---|
+  | SQLite (in memoria) | 244 | 507 | 412 |
+  | PostgreSQL | 309 | 640 | 543 |
+  | MariaDB | 231 | 436 | 496 |
+  | MySQL 8 | 624 | 830 | 913 |
+
+  Con pagine prese in tutta la tabella (`offset` fino a 2 000) `Fetch` perde ovunque (SQLite 641
+  contro 436, PostgreSQL 1 295 contro 993, MariaDB 960 contro 765, MySQL 1 289 contro 934): l'unione
+  si fa anche per le righe saltate. Su tutta la tabella (2 000 righe) `Fetch` 45 ms contro 28–30 su
+  SQLite e PostgreSQL, 27 contro 19 su MariaDB e MySQL: `LoadReferences` legge ogni editore una
+  volta sola (200 righe), `Fetch` lo rilegge per ogni rivista. Con l'ordine attraverso il legame
+  (l'unione c'è comunque) su PostgreSQL 997 contro 848; sulle altre basi le prime pagine erano le
+  righe senza editore e non dicono nulla.
+- **Che cosa ne viene**: `Fetch` non è una scorciatoia di velocità con la base in casa; vale una
+  lettura coerente in una sola istruzione e un viaggio in meno, che conta solo se il viaggio costa
+  (non provato: una base in rete). `OGGETTI.md` e il README della libreria ora lo dicono. Nella
+  bottega l'elenco dei prodotti tiene `Fetch`: venti righe, differenza di un decimo di millisecondo.
+- **Trovato misurando**: (1) `basedb` trova una colonna per nome rifacendo il minuscolo di ogni nome
+  a ogni lettura (`TDbStatement.ColumnIndex`): è l'ipotesi sul costo di `Fetch`, non verificata;
+  (2) `TOrmBasedb` senza `Close` lascia aperte le istruzioni preparate: il programma di misura si è
+  fermato su MySQL a 16 382 (difetto del programma, ma è una trappola per chi usa la libreria da
+  sola). Tutti e due in `NEXT_SESSION.md`; nessuno toccato.
+
 ## 2026-12-26 — Hibernate, tappa H3d: l'elenco dei prodotti dell'area sul DAO generico
 
 Chiude H3. Era la O5 rimandata: l'elenco dell'area si ordina anche per categoria, e senza criteri

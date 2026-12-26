@@ -51,12 +51,17 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (304 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (271): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (272): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
-    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (271 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (272 verifiche)
+
+Ogni giro delle prove dal vivo aggiunge le sue misure di memoria (le righe «da N a M kB», passate o
+fallite) a `~/.cache/psp/memory-checks.log`: data, commit, esito, crescita in kB, memoria di partenza,
+titolo, separati da tabulazioni. `PSP_MEMORY_LOG=FILE` lo sposta, `PSP_MEMORY_LOG=` lo spegne.
+
     examples/scheletro/avvia.sh 8080 --dev    # le sue prove: ./build.sh livetest -m scheletro (10 verifiche)
 
 - `toolchain.version` fissa le versioni: Blaise al commit `6d6f9b6a` del 2026-12-25 (90 commit dopo la release v0.17.0),

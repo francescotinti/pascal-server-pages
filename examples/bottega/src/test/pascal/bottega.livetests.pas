@@ -919,9 +919,9 @@ end;
 { Prodotti e foto dall'amministrazione. }
 procedure TBottegaLiveTests.ProductsAndPhotos;
 var
-  Images, Turned, Lossy, Straight, GoodOriginal: string;
+  Images, Turned, Lossy, Straight, GoodOriginal, Script, Orphan: string;
   Shop: TTestResponse;
-  Index: Int;
+  Index, ExitCode: Int;
 begin
   Images := FSiteFolder + '/../../tests/immagini';
   Turned := FileText(Images + '/girata.jpg');
@@ -939,6 +939,25 @@ begin
   Self.Check('prodotti: ordinati per il prezzo che la colonna mostra');
   Self.ExpectEquals('3,50 €', TextBetween(FVisitor.Get('admin/prodotti?o=prezzo').Between('<tbody>', '</tr>'), 'class="numero">', '</td>'),
     'il prezzo più basso in cima');
+  { un prodotto la cui categoria non c'è più: l'elenco lo mostra lo stesso, con la cella vuota (la
+    tabella delle categorie è unita con una left join), e ordinando per categoria viene per primo }
+  Self.Check('prodotti: chi non ha una categoria resta nell''elenco');
+  Script := FDataFolder + '/orfano.py';
+  PutFile(Script, 'import sqlite3, sys' + #10
+    + 'base = sqlite3.connect(sys.argv[1], timeout=5)' + #10
+    + 'base.execute("update prodotti set categoria_id = -categoria_id where id = 20")' + #10
+    + 'base.commit()' + #10
+    + 'print(base.execute("select nome from prodotti where id = 20").fetchone()[0])' + #10);
+  Orphan := WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase], ExitCode));
+  Self.Expect((ExitCode = 0) and (Orphan <> ''), 'orfano.py: ' + Orphan);
+  Shop := FVisitor.Get('admin/prodotti?o=categoria');
+  Self.ExpectEquals('<tr><td>' + Orphan + '</td><td></td>', Copy(Shop.Between('<tbody>', '</tr>'), 0, Length('<tr><td>' + Orphan + '</td><td></td>')),
+    'la prima riga: il prodotto senza categoria, con la cella vuota');
+  Shop.ExpectCount('>Modifica</a>', 20).ExpectText(' prodotti, pagina 1 di ');
+  { e torna com'era: le pagine del negozio lo vogliono con la sua categoria }
+  CommandOutput(['python3', Script, FTotpBase], ExitCode);
+  Self.ExpectEquals('Cancelleria', TextBetween(FVisitor.Get('admin/prodotti?o=categoria').Between('<tbody>', '</tr>'), '</td><td>', '</td>'),
+    'dopo, la prima riga ha di nuovo una categoria');
   Self.Check('prodotto: il modulo ha i valori attuali');
   FVisitor.Get('admin/prodotti/2').ExpectText('name="prezzo" value="34,00"');
   Self.Check('prodotto: prezzo sbagliato rifiutato');

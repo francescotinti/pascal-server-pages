@@ -14,6 +14,19 @@ shift 2
 OUTPUT=$(cd "$(dirname "$PROGRAM")" && LIVETEST=1 "./$(basename "$PROGRAM")" "$@" 2>&1)
 STATUS=$?
 printf '%s\n' "$OUTPUT"
+# Lo storico delle verifiche di memoria: ogni riga «(da N a M kB)», passata o fallita, va in un file
+# fuori dal repository con data, commit, esito e crescita. Serve a giudicare nel tempo una verifica
+# che cade ogni tanto (quella dei caricamenti: una volta su quaranta). PSP_MEMORY_LOG cambia il file;
+# vuota, non si scrive nulla.
+MEMORY_LOG=${PSP_MEMORY_LOG-$HOME/.cache/psp/memory-checks.log}
+if [ -n "$MEMORY_LOG" ] && [ -d "$(dirname "$MEMORY_LOG")" ]; then
+  COMMIT=$(git -C "$(dirname "$0")/.." rev-parse --short HEAD 2>/dev/null || echo "?")
+  [ -z "$(git -C "$(dirname "$0")/.." status --porcelain --untracked-files=no 2>/dev/null)" ] || COMMIT="$COMMIT+"
+  printf '%s\n' "$OUTPUT" | sed -n 's/^\(ok\|FAIL\) *\(.*(da \([0-9]*\) a \([0-9]*\) kB).*\)$/\1\t\3\t\4\t\2/p' |
+    while IFS="$(printf '\t')" read -r RESULT BEFORE AFTER TITLE; do
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$COMMIT" "$RESULT" "$((AFTER - BEFORE))" "$BEFORE" "$TITLE"
+    done >> "$MEMORY_LOG"
+fi
 LAST=$(printf '%s\n' "$OUTPUT" | tail -n 1)
 if [ "$STATUS" != 0 ]; then exit "$STATUS"; fi
 if [ "$LAST" != "ALL OK ($CHECKS checks)" ]; then
