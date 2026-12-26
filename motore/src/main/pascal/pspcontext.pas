@@ -424,7 +424,12 @@ end;
    (zero o vuoto si scrive NULL), <skip property="Nota"/>, e le associazioni:
    <reference property="Categoria" by="CategoriaId"/>, <children property="Righe" by="OrdineId" [order="Riga"]/>. È la
    dichiarazione che la classe può fare col metodo Mapping; dove dicono cose diverse vale questa. Le
-   proprietà nominate devono esistere: un nome sbagliato ferma l'avvio. *)
+   proprietà nominate devono esistere: un nome sbagliato ferma l'avvio.
+
+   Alla maniera dei file hbm di Hibernate: <id name="Id" [column="id"]/> dice la chiave,
+   <property name="Impronta" [column="impronta"] [empty-null="true"]/> elenca una proprietà, e con
+   auto="false" sull'elemento sono colonne solo la chiave e le proprietà elencate. Una proprietà può
+   essere published (mostrata alle pagine) o della sezione public (conservata e basta). *)
 procedure LoadEntity(Registry: TPspBeanRegistry; Element: TXMLElement);
 var
   Declared: TPspMapping;
@@ -435,7 +440,7 @@ var
   Name, PropertyName: string;
   Known: Boolean;
 begin
-  CheckAttributes(Element, ' class table db key ');
+  CheckAttributes(Element, ' class table db key auto ');
   Name := Required(Element, 'class');
   Described := Registry.FindClass(Name);
   if Described = nil then
@@ -453,13 +458,21 @@ begin
     Declared.Database(Required(Element, 'db'));
   if Element.HasAttribute('key') then
     Declared.Key(Required(Element, 'key'));
+  if Element.HasAttribute('auto') then
+  begin
+    if (Element.GetAttribute('auto') <> 'true') and (Element.GetAttribute('auto') <> 'false') then
+      raise Exception.Create('auto: si scrive "true" (ogni proprietà scrivibile è una colonna) o "false" (solo quelle elencate)');
+    if Element.GetAttribute('auto') = 'false' then
+      Declared.OnlyListed();
+  end;
   Children := Element.Elements();
   for Index := 0 to Children.Count - 1 do
   begin
     Child := Children[Index];
     try
-      if (Child.Name <> 'column') and (Child.Name <> 'skip') and (Child.Name <> 'reference') and (Child.Name <> 'children') then
-        raise Exception.Create('dentro <entity> stanno solo <column>, <skip>, <reference> e <children>');
+      if (Child.Name <> 'column') and (Child.Name <> 'skip') and (Child.Name <> 'reference') and (Child.Name <> 'children')
+          and (Child.Name <> 'id') and (Child.Name <> 'property') then
+        raise Exception.Create('dentro <entity> stanno solo <id>, <property>, <column>, <skip>, <reference> e <children>');
       NoChildren(Child);
       if (Child.Name = 'reference') or (Child.Name = 'children') then
       begin
@@ -479,15 +492,38 @@ begin
       end;
       if Child.Name = 'column' then
         CheckAttributes(Child, ' property name empty-null ')
+      else if Child.Name = 'property' then
+        CheckAttributes(Child, ' name column empty-null ')
+      else if Child.Name = 'id' then
+        CheckAttributes(Child, ' name column ')
       else
         CheckAttributes(Child, ' property ');
-      PropertyName := Required(Child, 'property');
+      if (Child.Name = 'id') or (Child.Name = 'property') then
+        PropertyName := Required(Child, 'name')
+      else
+        PropertyName := Required(Child, 'property');
       Known := False;
-      for Position := 0 to Described.Properties.Count - 1 do
-        if Described.Properties[Position].LowerName = LowerCase(PropertyName) then
+      for Position := 0 to Described.PersistentProperties.Count - 1 do
+        if Described.PersistentProperties[Position].LowerName = LowerCase(PropertyName) then
           Known := True;
       if not Known then
-        raise Exception.Create('la classe ' + Name + ' non ha una proprietà published con questo nome');
+        raise Exception.Create('la classe ' + Name + ' non ha una proprietà con questo nome che si possa conservare');
+      if (Child.Name = 'id') or (Child.Name = 'property') then
+      begin
+        { i nomi di Hibernate: name è la proprietà, column la colonna (senza, quella della regola) }
+        if Child.HasAttribute('column') and not PspIsSqlName(Required(Child, 'column')) then
+          raise Exception.Create('column: «' + Child.GetAttribute('column') + '» non è il nome di una colonna (lettere, cifre e trattini bassi)');
+        Declared.Column(PropertyName, Child.GetAttribute('column'));
+        if Child.Name = 'id' then
+          Declared.Key(PropertyName)
+        else if Child.HasAttribute('empty-null') then
+        begin
+          if Child.GetAttribute('empty-null') <> 'true' then
+            raise Exception.Create('empty-null: si scrive solo empty-null="true"');
+          Declared.EmptyIsNull(PropertyName);
+        end;
+        Continue;
+      end;
       if Child.Name = 'column' then
       begin
         if not Child.HasAttribute('name') and not Child.HasAttribute('empty-null') then

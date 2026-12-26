@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H1b: l'ORM usa le proprietà conservate; `<id>`, `<property>`, `auto="false"`
+
+- **`psporm`** costruisce il piano di una classe dalle published più quelle della sezione `public`
+  (`PspBeanPersistent`) e le legge e scrive con `PspBeanLoad`/`PspBeanStore`: `Get`, `Save`, `Update`,
+  esempio, criteri e ordine valgono per tutte e due. **`MapRow`** (`pspdao`) riempie anche loro.
+- **Alla maniera dei file hbm** (domanda dell'utente: «non potremmo mappare attraverso XML le colonne
+  di ogni entità?»): l'XML c'era già da O1 (`<entity>`, `<column>`); ora ha anche i nomi di Hibernate,
+  `<id name column>` e `<property name column empty-null>`, e `auto="false"`: sono colonne solo la
+  chiave e le proprietà elencate. Nel metodo `Mapping`: `OnlyListed()`, e `Column('Nome')` senza il
+  nome della colonna per elencare. Ciò che l'XML non può fare è l'accesso al campo: Hibernate usa la
+  riflessione, qui serve il codice del generatore (H1a).
+- Messaggi cambiati: «non ha una proprietà «X» da conservare», «la chiave … non è una proprietà
+  scrivibile» (non più «published»).
+- **Verifiche**: 301 test coi tre server (nuovo `StoredButNotShown` in `orm.tests.pas`: salva, rilegge,
+  cambia, cerca per esempio, per criterio, ordina, `MapRow`, solo l'elencato; e il file del sito),
+  prove dal vivo 210, 10, 266, risposte registrate 234.
+
 ## 2026-12-26 — Hibernate, tappa H1a: proprietà conservate ma non mostrate, generatore e motore
 
 L'utente ha detto l'obiettivo: un piccolo Hibernate in Pascal. Tappe H1–H6 approvate; H1 in tre parti.

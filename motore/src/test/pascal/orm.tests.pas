@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, IO.Files, Generics.Collections, DateUtils, pspdb, pspbean, pspmapping, pspdao, psporm,
-  pspcontext, psptable, testbeans;
+  pspcontext, psptable, pspjson, testbeans;
 
 type
   TArticoloDao = class(TPspEntityDao)
@@ -29,6 +29,15 @@ type
   TRepartoDao = class(TPspEntityDao)
   protected
     function NewEntity: TPspBean; override;
+  end;
+
+  { di una classe con proprietà conservate ma non mostrate (sezione public) }
+  TContoDao = class(TPspEntityDao)
+  protected
+    function NewEntity: TPspBean; override;
+  public
+    { come un DAO scritto a mano: un'istruzione sua e MapRow }
+    function ReadByHand(KeyValue: Int64; Target: TConto): Boolean;
   end;
 
   { un DAO che dice il suo ordine: dal meno caro }
@@ -54,6 +63,7 @@ type
     procedure OnOneBase(const Address: string);
     procedure ByExampleOnOneBase(const Address: string);
     procedure LinkedOnOneBase(const Address: string);
+    procedure StoredOnOneBase(const Address: string);
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
@@ -68,6 +78,7 @@ type
     procedure RowsByExample;
     procedure LinkedRows;
     procedure LinksThatDoNotStand;
+    procedure StoredButNotShown;
   end;
 
 implementation
@@ -83,6 +94,20 @@ end;
 function TArticoloDao.NewEntity: TPspBean;
 begin
   Result := TArticolo.Create();
+end;
+
+function TContoDao.NewEntity: TPspBean;
+begin
+  Result := TConto.Create();
+end;
+
+function TContoDao.ReadByHand(KeyValue: Int64; Target: TConto): Boolean;
+begin
+  Db().Prepare('orm', 'select * from psp_prova_conti where id = :id');
+  Db().ParamInteger('id', KeyValue);
+  Result := not Db().EOF();
+  if Result then
+    MapRow(Target);
 end;
 
 function TConsegnaDao.NewEntity: TPspBean;
@@ -220,9 +245,9 @@ begin
   AssertEquals('TArticolo: «articoli; drop table utenti» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     PlanProblem(TArticolo.Create()));
   ArticleMapping().Column('Colore', 'colore');
-  AssertEquals('TArticolo: la classe non ha una proprietà published «Colore»', PlanProblem(TArticolo.Create()));
+  AssertEquals('TArticolo: la classe non ha una proprietà «Colore» da conservare', PlanProblem(TArticolo.Create()));
   ArticleMapping().Skip('Colore');
-  AssertEquals('TArticolo: la classe non ha una proprietà published «Colore»', PlanProblem(TArticolo.Create()));
+  AssertEquals('TArticolo: la classe non ha una proprietà «Colore» da conservare', PlanProblem(TArticolo.Create()));
   ArticleMapping().Column('Nome', 'nome"; --');
   AssertEquals('TArticolo: «nome"; --» (proprietà Nome) non è il nome di una colonna (lettere, cifre e trattini bassi)',
     PlanProblem(TArticolo.Create()));
@@ -231,15 +256,15 @@ begin
   ArticleMapping().Column('Doppio', 'doppio');
   AssertEquals('TArticolo: la proprietà «Doppio» è di sola lettura, non può avere una colonna', PlanProblem(TArticolo.Create()));
   ArticleMapping().Key('Codice');
-  AssertEquals('TArticolo: la chiave «Codice» non è una proprietà published scrivibile della classe', PlanProblem(TArticolo.Create()));
+  AssertEquals('TArticolo: la chiave «Codice» non è una proprietà scrivibile della classe', PlanProblem(TArticolo.Create()));
   ArticleMapping().Key('Doppio');
-  AssertEquals('TArticolo: la chiave «Doppio» non è una proprietà published scrivibile della classe', PlanProblem(TArticolo.Create()));
+  AssertEquals('TArticolo: la chiave «Doppio» non è una proprietà scrivibile della classe', PlanProblem(TArticolo.Create()));
   ArticleMapping().Key('Nome');
   AssertEquals('TArticolo: la chiave «Nome» dev''essere un numero intero', PlanProblem(TArticolo.Create()));
   ArticleMapping().EmptyIsNull('Id');
   AssertEquals('TArticolo: la chiave «Id» non può essere NULL', PlanProblem(TArticolo.Create()));
   ArticleMapping().EmptyIsNull('Colore');
-  AssertEquals('TArticolo: la classe non ha una proprietà published «Colore»', PlanProblem(TArticolo.Create()));
+  AssertEquals('TArticolo: la classe non ha una proprietà «Colore» da conservare', PlanProblem(TArticolo.Create()));
   { una dichiarazione che sta in piedi: le colonne nell'ordine delle proprietà, senza quella calcolata }
   ArticleMapping().Column('Grande', 'big_number');
   Found := PspEntityPlan(TArticolo.Create());
@@ -282,6 +307,7 @@ begin
   Registry.Provide(PspBeans().FindClass('TArticolo'));
   Registry.Provide(PspBeans().FindClass('TConsegna'));
   Registry.Provide(PspBeans().FindClass('TReparto'));
+  Registry.Provide(PspBeans().FindClass('TConto'));
   Registry.Provide(PspBeans().FindClass('TArticoloLegato'));
   Result := '';
   try
@@ -310,20 +336,42 @@ begin
   Found := PspEntityPlan(TConsegna.Create());
   AssertEquals('psp_prova_consegne|archivio|id, title_text, nota, giorno, alle, quando, visto',
     Found.Table + '|' + Found.Database + '|' + Found.ColumnList());
+  { alla maniera di un file hbm: la chiave, le proprietà elencate (anche quelle che non si mostrano),
+    e nient'altro }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TConto" auto="false"><id name="Id" column="id"/>'
+    + '<property name="Titolare" column="holder"/><property name="Impronta" empty-null="true"/></entity>'));
+  Found := PspEntityPlan(TConto.Create());
+  AssertEquals('psp_prova_conti|orm|id, holder, impronta', Found.Table + '|' + Found.Database + '|' + Found.ColumnList());
+  AssertFalse(Found.Columns[1].EmptyIsNull);
+  AssertTrue(Found.Columns[2].EmptyIsNull);
+  { senza auto="false" le elencate cambiano nome e le altre restano colonne }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TConto"><property name="Impronta" column="hash"/></entity>'));
+  AssertEquals('id, titolare, hash, tentativi, scadenza', PspEntityPlan(TConto.Create()).ColumnList());
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TConto" auto="forse">: auto: si scrive "true" (ogni proprietà scrivibile è una colonna) o "false" (solo quelle elencate)',
+    Loaded('<entity class="TConto" auto="forse"/>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TConto">: <property name="Sigla">: la classe TConto non ha una proprietà con questo nome che si possa conservare',
+    Loaded('<entity class="TConto"><property name="Sigla"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TConto">: <property name="Titolare" column="no me">: column: «no me» non è il nome di una colonna (lettere, cifre e trattini bassi)',
+    Loaded('<entity class="TConto"><property name="Titolare" column="no me"/></entity>'));
   { i rifiuti }
   PspResetMappings();
   AssertEquals('sito.xml: <entity>: manca l''attributo «class»', Loaded('<entity/>'));
   AssertEquals('sito.xml: <entity class="TMaiVista">: la classe TMaiVista non è fra quelle descritte dal generatore',
     Loaded('<entity class="TMaiVista"/>'));
-  AssertEquals('sito.xml: <entity class="TArticolo" tabella="merci">: attributo sconosciuto «tabella» (ammessi: class table db key)',
+  AssertEquals('sito.xml: <entity class="TArticolo" tabella="merci">: attributo sconosciuto «tabella» (ammessi: class table db key auto)',
     Loaded('<entity class="TArticolo" tabella="merci"/>'));
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci; drop table x">: table: «merci; drop table x» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     Loaded('<entity class="TArticolo" table="merci; drop table x"/>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <column>, <skip>, <reference> e <children>',
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <property>, <column>, <skip>, <reference> e <children>',
     Loaded('<entity class="TArticolo" table="merci"><campo/></entity>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <column property="Colore" name="colore">: la classe TArticolo non ha una proprietà published con questo nome',
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <column property="Colore" name="colore">: la classe TArticolo non ha una proprietà con questo nome che si possa conservare',
     Loaded('<entity class="TArticolo" table="merci"><column property="Colore" name="colore"/></entity>'));
   PspResetMappings();
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <column property="Nome">: ci vuole name (il nome della colonna) oppure empty-null="true", o tutti e due',
@@ -557,12 +605,118 @@ begin
   { poi viene il motivo, con le parole della base }
   AssertTrue(Pos('peso_kg', Copy(Message, 160, Length(Message))) >= 0);
   ArticleMapping().Key('Codice');
-  AssertEquals('TArticolo: la chiave «Codice» non è una proprietà published scrivibile della classe', PspMappingProblem(Session, Beans));
+  AssertEquals('TArticolo: la chiave «Codice» non è una proprietà scrivibile della classe', PspMappingProblem(Session, Beans));
   ArticleMapping();
   Run(Session, 'drop table psp_prova_consegne');
   AssertEquals(0, Pos('TConsegna: la tabella psp_prova_consegne della base «orm» non corrisponde', PspMappingProblem(Session, Beans)));
   Run(Session, 'drop table psp_prova_articoli');
   Session.Finish();
+end;
+
+{ Una classe con proprietà della sezione public: per la tabella sono colonne come le altre (si
+  salvano, si rileggono, fanno da esempio e da criterio), per il JSON non ci sono. }
+procedure TOrmTests.StoredOnOneBase(const Address: string);
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Accounts: TContoDao;
+  Account, Read, Sample: TConto;
+  Found: TList<TPspBean>;
+  Declared: TPspMapping;
+  First, Second: Int64;
+  Json: string;
+begin
+  PspResetMappings();
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  Run(Session, 'drop table if exists psp_prova_conti');
+  if Pos('postgres', Address) = 0 then
+    Run(Session, 'create table psp_prova_conti (id serial primary key, titolare text, impronta text, tentativi integer, scadenza date)')
+  else if Pos('mysql', Address) = 0 then
+    Run(Session, 'create table psp_prova_conti (id integer auto_increment primary key, titolare varchar(190), impronta varchar(190), '
+      + 'tentativi integer, scadenza date) default charset=utf8mb4')
+  else
+    Run(Session, 'create table psp_prova_conti (id integer primary key, titolare text, impronta text, tentativi integer, scadenza text)');
+  Accounts := TContoDao.Create(Session);
+  { le published, poi quelle della sezione public; non quella di sola lettura né la lista }
+  AssertEquals('id, titolare, impronta, tentativi, scadenza', PspEntityPlan(TConto.Create()).ColumnList());
+  Account := TConto.Create();
+  Account.Titolare := 'Ada';
+  Account.Impronta := 'x9-abc';
+  Account.Tentativi := 2;
+  Account.Scadenza := MakeDate(2027, 1, 31);
+  First := Accounts.Save(Account);
+  Read := TConto.Create();
+  AssertTrue(Accounts.Get(First, Read));
+  AssertEquals('Ada|x9-abc|2|2027-01-31', Read.Titolare + '|' + Read.Impronta + '|' + IntToStr(Read.Tentativi) + '|' + Read.Scadenza.ToString());
+  { il JSON dell'oggetto letto dalla base non porta ciò che non si mostra }
+  Json := PspJsonOf(Read);
+  AssertTrue(Json, Pos('Ada', Json) >= 0);
+  AssertTrue(Json, Pos('x9-abc', Json) < 0);
+  AssertTrue(Json, Pos('2027', Json) < 0);
+  { si cambiano }
+  Read.Impronta := 'nuova';
+  Read.Tentativi := 3;
+  Accounts.Update(Read);
+  Read := TConto.Create();
+  AssertTrue(Accounts.Get(First, Read));
+  AssertEquals('Ada|nuova|3', Read.Titolare + '|' + Read.Impronta + '|' + IntToStr(Read.Tentativi));
+  { fanno da esempio, da criterio e da ordine }
+  Account := TConto.Create();
+  Account.Titolare := 'Bea';
+  Account.Impronta := 'altra';
+  Second := Accounts.Save(Account);
+  Sample := TConto.Create();
+  Sample.Impronta := 'nuova';
+  Found := TList<TPspBean>.Create();
+  Accounts.FindFiltered(TPspExample.Create(Sample), Found);
+  AssertEquals(1, Found.Count);
+  AssertEquals('Ada', TConto(Found[0]).Titolare);
+  Found := TList<TPspBean>.Create();
+  Accounts.FindFiltered(TPspExample.Create(nil).WhereInteger('Tentativi', pcGreaterOrEqual, 3), Found);
+  AssertEquals(1, Found.Count);
+  AssertEquals(Int(First), TConto(Found[0]).Id);
+  Found := TList<TPspBean>.Create();
+  Accounts.FindFiltered(TPspExample.Create(nil).OrderBy('Impronta'), Found);
+  AssertEquals(2, Found.Count);
+  AssertEquals(Int(Second), TConto(Found[0]).Id);
+  { un DAO scritto a mano che legge la riga con MapRow riempie le stesse proprietà }
+  Read := TConto.Create();
+  AssertTrue(Accounts.ReadByHand(First, Read));
+  AssertEquals('Ada|nuova|3|2027-01-31', Read.Titolare + '|' + Read.Impronta + '|' + IntToStr(Read.Tentativi) + '|' + Read.Scadenza.ToString());
+  { «solo ciò che è elencato»: le altre proprietà non sono colonne, né lette né scritte }
+  Declared := PspDeclareMapping('TConto');
+  Declared.OnlyListed();
+  Declared.Column('Titolare');
+  Declared.Column('Impronta');
+  Accounts := TContoDao.Create(Session);
+  AssertEquals('id, titolare, impronta', PspEntityPlan(TConto.Create()).ColumnList());
+  Read := TConto.Create();
+  AssertTrue(Accounts.Get(First, Read));
+  AssertEquals('Ada|nuova|0', Read.Titolare + '|' + Read.Impronta + '|' + IntToStr(Read.Tentativi));
+  Read.Impronta := 'terza';
+  Read.Tentativi := 99;
+  Accounts.Update(Read);
+  PspResetMappings();
+  Accounts := TContoDao.Create(Session);
+  Read := TConto.Create();
+  AssertTrue(Accounts.Get(First, Read));
+  AssertEquals('Ada|terza|3|2027-01-31', Read.Titolare + '|' + Read.Impronta + '|' + IntToStr(Read.Tentativi) + '|' + Read.Scadenza.ToString());
+  Run(Session, 'drop table psp_prova_conti');
+  Session.Finish();
+end;
+
+procedure TOrmTests.StoredButNotShown;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  StoredOnOneBase(FFolder + '/orm.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      StoredOnOneBase(GetEnvironmentVariable(Variables[Index]));
 end;
 
 procedure TOrmTests.RowsByKey;

@@ -31,7 +31,8 @@ type
   protected
     { La riga corrente dell'istruzione principale (Db.Prepare) dentro Target. Una colonna senza
       proprietà, o una proprietà senza colonna, si salta (prezzo_cent trova PrezzoCent); una
-      colonna NULL lascia la proprietà com'è. Restituisce quante proprietà ha riempito. La
+      colonna NULL lascia la proprietà com'è. Riempie anche le proprietà della sezione public
+      (conservate, non mostrate). Restituisce quante proprietà ha riempito. La
       classe di Target dev'essere fra quelle date al generatore. }
     function MapRow(Target: TPspBean): Int;
     { La colonna Column della riga corrente dentro la proprietà Found di Target, secondo il suo
@@ -104,9 +105,10 @@ begin
   for Column := 1 to FDb.FieldCount() do
   begin
     Name := FDb.FieldName(Column);
-    Found := PspBeanProperty(Target, Name);
+    { anche le proprietà della sezione public: chi legge una riga in un oggetto lo riempie tutto }
+    Found := PspBeanPersistentProperty(Target, Name);
     if Found = nil then
-      Found := PspBeanProperty(Target, ReplaceAll(Name, '_', ''));
+      Found := PspBeanPersistentProperty(Target, ReplaceAll(Name, '_', ''));
     if (Found = nil) or not Found.Writable then
       Continue;
     if FillProperty(Target, Found, Name) then
@@ -129,15 +131,15 @@ begin
           che arrotonda o dice che cosa non va }
         if not PspParseInteger(FDb.Field(Column), Whole) then
           Whole := FDb.FieldInt(Column);
-        PspBeanSet(Target, Found.Name, PspInteger(Whole));
+        PspBeanStore(Target, Found, PspInteger(Whole));
       end;
-    propBoolean: PspBeanSet(Target, Found.Name, PspBoolean(FDb.FieldInt(Column) <> 0));
-    propFloat: PspBeanSet(Target, Found.Name, PspFloat(FDb.FieldFloat(Column)));
-    propText: PspBeanSet(Target, Found.Name, PspText(FDb.Field(Column)));
-    propDate: PspBeanSet(Target, Found.Name, PspFromDate(FDb.FieldDate(Column)));
-    propTime: PspBeanSet(Target, Found.Name, PspFromTime(FDb.FieldTime(Column)));
-    propDateTime: PspBeanSet(Target, Found.Name, PspFromDateTime(FDb.FieldDateTime(Column)));
-    propInstant: PspBeanSet(Target, Found.Name, PspFromInstant(FDb.FieldInstant(Column)));
+    propBoolean: PspBeanStore(Target, Found, PspBoolean(FDb.FieldInt(Column) <> 0));
+    propFloat: PspBeanStore(Target, Found, PspFloat(FDb.FieldFloat(Column)));
+    propText: PspBeanStore(Target, Found, PspText(FDb.Field(Column)));
+    propDate: PspBeanStore(Target, Found, PspFromDate(FDb.FieldDate(Column)));
+    propTime: PspBeanStore(Target, Found, PspFromTime(FDb.FieldTime(Column)));
+    propDateTime: PspBeanStore(Target, Found, PspFromDateTime(FDb.FieldDateTime(Column)));
+    propInstant: PspBeanStore(Target, Found, PspFromInstant(FDb.FieldInstant(Column)));
   else
     Exit;
   end;

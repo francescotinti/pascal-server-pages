@@ -821,7 +821,7 @@ inherits find, list, save, update, delete. It is the base DAO that in Spring is 
       function NewEntity: TPspBean; override;      // Result := TCategoria.Create();
     end;
 
-The naming rule is the one of `MapRow` in reverse: every writable published property is a column,
+The naming rule is the one of `MapRow` in reverse: every writable property (published, or `public`: further down) is a column,
 `PrezzoCent` is `prezzo_cent`; the key is `Id`. A read-only property is computed and has no column.
 
 | In the `Mapping` method | In the site file | What it says |
@@ -861,8 +861,54 @@ Worth knowing:
   migrations: a missing table or column stops the startup with the name of the class, instead of an error
   for the first visitor. (`--no-migrate` and `--migrate-status` skip the check.)
 - A generic DAO may also have methods of its own with hand-written SQL: it is still a `TPspDao`.
-- Out of the plan: lazy loading, composite keys, inheritance, a query language, the schema generated
-  from the classes (it stays with the migrations).
+- Not there yet (`doc/ROADMAP.md`, stages H2–H6): a session that remembers the objects, lazy loading, a
+  query language, the schema generated from the classes; last, composite keys and inheritance.
+
+#### Stored but not shown: the `public` properties
+
+A `published` property is a column **and** is seen by pages, JSON and forms. A property of the `public`
+section with `read` and `write` is a column and nothing else: only who stores the object reads and
+writes it (the generic DAO, `MapRow`). It is the place for the hash of a password, a version number, a
+housekeeping date. In Hibernate it is a persistent private field with `@JsonIgnore`; here the section
+the property is declared in makes the split.
+
+    TConto = class(TPspBean)
+    public
+      procedure Mapping(Into: TPspMapping); override;
+      property Impronta: string read FImpronta write FImpronta;   // stored, never shown
+    published
+      property Id: Int read FId write FId;                        // stored and shown
+      property Titolare: string read FTitolare write FTitolare;
+    end;
+
+For the table the two kinds are the same: same naming rule, same declarations, and they count in the
+example, in the criteria (`WhereText('Impronta', …)`) and in the order. They are not seen by pages,
+`PspJsonOf`, `TPspForm.CopyTo`, the JSON body of a request, the arguments of the actions. Types: those
+of the columns (integers, `Boolean`, `string`, `Float64`, the dates); a `public` property that is
+read-only, indexed, or of another type is not stored and gives no error. A `property` is needed: a
+`private` field alone is not stored (Blaise has no reflection: the access is written by the generator,
+which reads the declarations).
+
+**Only what is listed.** By default every writable property is a column (the JPA rule). With
+`Into.OnlyListed()`, or `auto="false"` in the site file, the rule of Hibernate's `hbm.xml` files
+holds: only the key and the listed properties are columns, and a property added tomorrow to the class
+does not become a column by itself. In the site file the list is written with Hibernate's names:
+
+    <entity class="TConto" table="conti" db="bottega" auto="false">
+      <id name="Id" column="id"/>
+      <property name="Titolare"/>
+      <property name="Impronta" column="hash"/>
+      <property name="Scadenza" empty-null="true"/>
+    </entity>
+
+| In the `Mapping` method | In the site file | What it says |
+|---|---|---|
+| `OnlyListed()` | `auto="false"` | only the key and the listed properties are columns |
+| `Key('Id')` and `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | the key and its column |
+| `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | lists a property; without `column` the column has the name of the rule |
+
+`<property>` and `<column>` say the same thing (what is called `name` changes): the first is for who
+comes from Hibernate.
 
 #### Query by example: `TPspExample`
 
@@ -1005,7 +1051,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
-| `<entity class [table db key]>`, with `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by>`, `<children property by [order]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
+| `<entity class [table db key auto]>`, with `<id name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by>`, `<children property by [order]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

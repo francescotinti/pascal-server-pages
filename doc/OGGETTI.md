@@ -818,7 +818,7 @@ Hibernate (un DAO per entità); qui la mappatura la fa il motore.
       function NewEntity: TPspBean; override;      // Result := TCategoria.Create();
     end;
 
-La regola dei nomi è quella di `MapRow` al contrario: ogni proprietà published scrivibile è una colonna,
+La regola dei nomi è quella di `MapRow` al contrario: ogni proprietà scrivibile (published, o `public`: più sotto) è una colonna,
 `PrezzoCent` è `prezzo_cent`; la chiave è `Id`. Una proprietà di sola lettura è calcolata e non ha colonna.
 
 | Nel metodo `Mapping` | Nel file del sito | Che cosa dice |
@@ -858,8 +858,54 @@ Da sapere:
   tabella o una colonna che manca ferma l'avvio con il nome della classe, invece di un errore al primo
   visitatore. (`--no-migrate` e `--migrate-status` saltano il controllo.)
 - Un DAO generico può avere anche metodi suoi con l'SQL scritto a mano: resta un `TPspDao`.
-- Fuori dal piano: caricamento pigro, chiavi composte, ereditarietà, un linguaggio di query, lo schema
-  generato dalle classi (resta alle migrazioni).
+- Non c'è ancora (`doc/ROADMAP.md`, tappe H2–H6): una sessione che ricorda gli oggetti, caricamento
+  pigro, un linguaggio di query, lo schema generato dalle classi; per ultime chiavi composte ed ereditarietà.
+
+#### Conservare senza mostrare: le proprietà `public`
+
+Una proprietà `published` è una colonna **e** si vede nelle pagine, nel JSON, nei moduli. Una proprietà
+della sezione `public` con `read` e `write` è una colonna e basta: la legge e la scrive solo chi conserva
+l'oggetto (il DAO generico, `MapRow`). È il posto dell'impronta di una parola d'ordine, di un numero di
+versione, di una data di servizio. In Hibernate è un campo privato persistente con `@JsonIgnore`; qui la
+divisione la fa la sezione in cui la proprietà è dichiarata.
+
+    TConto = class(TPspBean)
+    public
+      procedure Mapping(Into: TPspMapping); override;
+      property Impronta: string read FImpronta write FImpronta;   // conservata, mai mostrata
+    published
+      property Id: Int read FId write FId;                        // conservata e mostrata
+      property Titolare: string read FTitolare write FTitolare;
+    end;
+
+Per la tabella le due specie sono uguali: stessa regola dei nomi, stesse dichiarazioni, e valgono
+nell'esempio, nei criteri (`WhereText('Impronta', …)`) e nell'ordine. Non le vedono le pagine,
+`PspJsonOf`, `TPspForm.CopyTo`, il corpo JSON di una richiesta, gli argomenti delle azioni. Tipi: quelli
+delle colonne (interi, `Boolean`, `string`, `Float64`, le date); una proprietà `public` di sola lettura,
+con indice, o di un altro tipo non è conservata e non dà errore. Serve una `property`: un campo
+`private` da solo non si conserva (Blaise non ha riflessione: l'accesso lo scrive il generatore, che
+legge le dichiarazioni).
+
+**Solo ciò che è elencato.** Di suo ogni proprietà scrivibile è una colonna (la regola di JPA). Con
+`Into.OnlyListed()`, o `auto="false"` nel file del sito, vale la regola dei file `hbm.xml` di
+Hibernate: sono colonne solo la chiave e le proprietà elencate, e una proprietà aggiunta domani alla
+classe non diventa una colonna da sola. Nel file del sito l'elenco si scrive coi nomi di Hibernate:
+
+    <entity class="TConto" table="conti" db="bottega" auto="false">
+      <id name="Id" column="id"/>
+      <property name="Titolare"/>
+      <property name="Impronta" column="hash"/>
+      <property name="Scadenza" empty-null="true"/>
+    </entity>
+
+| Nel metodo `Mapping` | Nel file del sito | Che cosa dice |
+|---|---|---|
+| `OnlyListed()` | `auto="false"` | sono colonne solo la chiave e le proprietà elencate |
+| `Key('Id')` e `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | la chiave e la sua colonna |
+| `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | elenca una proprietà; senza `column` la colonna ha il nome della regola |
+
+`<property>` e `<column>` dicono la stessa cosa (cambia chi si chiama `name`): il primo è per chi viene
+da Hibernate.
 
 #### Cercare per esempio: `TPspExample`
 
@@ -1002,7 +1048,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key]>`, con dentro `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by>`, `<children property by [order]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key auto]>`, con dentro `<id name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by>`, `<children property by [order]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

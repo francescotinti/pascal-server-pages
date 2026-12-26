@@ -45,7 +45,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 300 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 301 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`, `pspsessionredis.pas`: nella base di dati, in Redis; `pspredis.pas` il cliente Redis, senza dipendenze dal motore) ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni; `pspcache.pas` validatori, 304 e scelta della compressione, senza dipendenze dal motore; `pspstatus.pas` lo stato di salute e le misure sulla porta di `--status-port`, `pspmetrics.pas` i conti, senza dipendenze dal motore; `pspjobs.pas` i lavori in sottofondo e a orario del sito, `<job>` e `TPspJob`, `pspjobqueue.pas` la loro coda nella base, tabella `psp_jobs`) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta (sopra `mailkit`) · `pspmultipart.pas`, `pspupload.pas` moduli
@@ -120,7 +120,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (300 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (301 tests)»
     ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (266): tre righe «ALL OK (N checks)»

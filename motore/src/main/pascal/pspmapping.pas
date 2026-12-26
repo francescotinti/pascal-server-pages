@@ -2,9 +2,11 @@
    di un TPspBean) oppure nel file del sito (<entity>), che si cambia senza ricompilare.
 
    Un TPspMapping dice la tabella, la base di dati, la proprietà che fa da chiave, e per le
-   proprietà che non seguono la regola il nome della colonna. La regola: ogni proprietà published
-   scrivibile è una colonna, col nome in minuscolo e un trattino basso davanti a ogni maiuscola
-   dentro la parola (PrezzoCent, prezzo_cent). Lo legge psporm.pas.
+   proprietà che non seguono la regola il nome della colonna. La regola: ogni proprietà scrivibile,
+   published (mostrata) o della sezione public (conservata ma non mostrata), è una colonna, col nome
+   in minuscolo e un trattino basso davanti a ogni maiuscola dentro la parola (PrezzoCent,
+   prezzo_cent). Con OnlyListed vale l'altra regola, quella dei file hbm di Hibernate: sono colonne
+   solo la chiave e le proprietà che la dichiarazione elenca. Lo legge psporm.pas.
 
    Le dichiarazioni del file del sito stanno in un registro per nome di classe, scritto all'avvio e
    poi solo letto. Senza dipendenze dal motore.
@@ -32,6 +34,7 @@ type
     FAssociations: TList<TPspAssociation>;
     procedure Associate(const PropertyName, By, OrderBy: string; IsList: Boolean);
     FTable, FDatabase, FKey: string;
+    FOnlyListed: Boolean;
     FProperties, FColumns, FSkipped, FEmptyIsNull: TList<String>;
     function IndexOfProperty(const Name: string): Int;
   public
@@ -42,8 +45,15 @@ type
     procedure Database(const Name: string);
     { La proprietà che fa da chiave: un intero. Senza, «Id». }
     procedure Key(const PropertyName: string);
-    { Una proprietà la cui colonna non ha il nome della regola. }
-    procedure Column(const PropertyName, ColumnName: string);
+    { Una proprietà e la sua colonna; senza ColumnName la colonna ha il nome della regola (serve
+      per elencare la proprietà quando vale OnlyListed). }
+    procedure Column(const PropertyName: string; const ColumnName: string = '');
+    { Da qui sono colonne solo la chiave e le proprietà elencate (Column, EmptyIsNull): una
+      proprietà aggiunta domani alla classe non diventa una colonna da sola. }
+    procedure OnlyListed;
+    function IsOnlyListed: Boolean;
+    { Vero se la proprietà è nominata da Column o da EmptyIsNull. }
+    function IsListed(const PropertyName: string): Boolean;
     { Una proprietà che non sta nella tabella. }
     procedure Skip(const PropertyName: string);
     { Una proprietà il cui zero, o testo vuoto, o falso, si scrive NULL nella tabella: in Pascal
@@ -162,6 +172,7 @@ end;
 constructor TPspMapping.Create;
 begin
   FTable := '';
+  FOnlyListed := False;
   FDatabase := '';
   FKey := '';
   FProperties := TList<String>.Create();
@@ -228,7 +239,7 @@ begin
   FKey := PropertyName;
 end;
 
-procedure TPspMapping.Column(const PropertyName, ColumnName: string);
+procedure TPspMapping.Column(const PropertyName: string; const ColumnName: string);
 var
   Index: Int;
 begin
@@ -238,7 +249,7 @@ begin
     FProperties.Add(PropertyName);
     FColumns.Add(ColumnName);
   end
-  else
+  else if ColumnName <> '' then
     FColumns[Index] := ColumnName;
   { l'ultima cosa detta di una proprietà è quella che vale }
   for Index := FSkipped.Count - 1 downto 0 do
@@ -288,6 +299,8 @@ begin
     FDatabase := Other.FDatabase;
   if Other.FKey <> '' then
     FKey := Other.FKey;
+  if Other.FOnlyListed then
+    FOnlyListed := True;
   for Index := 0 to Other.FProperties.Count - 1 do
     Column(Other.FProperties[Index], Other.FColumns[Index]);
   for Index := 0 to Other.FSkipped.Count - 1 do
@@ -335,6 +348,26 @@ begin
   Result := False;
   for Index := 0 to FSkipped.Count - 1 do
     if LowerCase(FSkipped[Index]) = LowerCase(PropertyName) then
+      Result := True;
+end;
+
+procedure TPspMapping.OnlyListed;
+begin
+  FOnlyListed := True;
+end;
+
+function TPspMapping.IsOnlyListed: Boolean;
+begin
+  Result := FOnlyListed;
+end;
+
+function TPspMapping.IsListed(const PropertyName: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := IndexOfProperty(PropertyName) >= 0;
+  for Index := 0 to FEmptyIsNull.Count - 1 do
+    if LowerCase(FEmptyIsNull[Index]) = LowerCase(PropertyName) then
       Result := True;
 end;
 

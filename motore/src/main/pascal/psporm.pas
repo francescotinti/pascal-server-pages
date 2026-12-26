@@ -324,12 +324,13 @@ begin
     raise EPspMapping.Create(Title + ': «' + Declared.TableName() + '» non è il nome di una tabella (lettere, cifre e trattini bassi)');
   if Declared.DatabaseName() = '' then
     raise EPspMapping.Create(Title + ': manca la base di dati della tabella ' + Declared.TableName() + ' (Database nel metodo Mapping, db nel file del sito)');
-  Properties := PspBeanProperties(Entity);
+  { le published e quelle della sezione public: per una tabella sono colonne tutte e due }
+  Properties := PspBeanPersistent(Entity);
   { ciò che la dichiarazione nomina deve esistere }
   Named := Declared.Named();
   for Index := 0 to Named.Count - 1 do
-    if PspBeanProperty(Entity, Named[Index]) = nil then
-      raise EPspMapping.Create(Title + ': la classe non ha una proprietà published «' + Named[Index] + '»');
+    if PspBeanPersistentProperty(Entity, Named[Index]) = nil then
+      raise EPspMapping.Create(Title + ': la classe non ha una proprietà «' + Named[Index] + '» da conservare');
   Nested := PspBeanNested(Entity);
   Result := TPspEntityPlan.Create();
   Result.TypeName := Title;
@@ -342,6 +343,9 @@ begin
   begin
     Found := Properties[Index];
     if Declared.IsSkipped(Found.Name) then
+      Continue;
+    { con OnlyListed sono colonne solo la chiave e ciò che la dichiarazione elenca }
+    if Declared.IsOnlyListed() and not Declared.IsListed(Found.Name) and (Found.LowerName <> KeyName) then
       Continue;
     { una proprietà di sola lettura è calcolata: non ha una colonna, a meno che la si dichiari }
     if not Found.Writable then
@@ -369,7 +373,7 @@ begin
       Result.Key := Item;
   end;
   if Result.Key = nil then
-    raise EPspMapping.Create(Title + ': la chiave «' + Declared.KeyName() + '» non è una proprietà published scrivibile della classe');
+    raise EPspMapping.Create(Title + ': la chiave «' + Declared.KeyName() + '» non è una proprietà scrivibile della classe');
   { le associazioni: la proprietà oggetto o lista deve esserci e potersi scrivere; per un oggetto
     il legame è una colonna intera di questa classe (per una lista è dell'altra: PspCheckLinks) }
   Result.Links := TList<TPspEntityLink>.Create();
@@ -474,7 +478,7 @@ end;
 
 function TPspEntityDao.KeyOf(Entity: TPspBean): Int64;
 begin
-  Result := PspBeanGet(Entity, Plan().Key.Prop.Name).IntValue;
+  Result := PspBeanLoad(Entity, Plan().Key.Prop).IntValue;
 end;
 
 procedure TPspEntityDao.Bind(const Param: string; Entity: TPspBean; Column: TPspEntityColumn);
@@ -482,7 +486,7 @@ var
   Value: TPspValue;
   What: string;
 begin
-  Value := PspBeanGet(Entity, Column.Prop.Name);
+  Value := PspBeanLoad(Entity, Column.Prop);
   What := Plan().TypeName + '.' + Column.Prop.Name;
   if Column.EmptyIsNull and (((Column.Prop.Kind = propText) and (Value.Text = ''))
     or (((Column.Prop.Kind = propInteger) or (Column.Prop.Kind = propBoolean)) and (Value.IntValue = 0))
@@ -605,7 +609,7 @@ begin
         Column := Plan().Columns[Index];
         if Example.IsExcluded(Column.Prop.Name) then
           Continue;
-        Value := PspBeanGet(Example.Sample(), Column.Prop.Name);
+        Value := PspBeanLoad(Example.Sample(), Column.Prop);
         Compare := pcEqual;
         case Column.Prop.Kind of
           propInteger, propBoolean: Counts := Value.IntValue <> 0;
@@ -741,7 +745,7 @@ begin
   Result := Found.Count > 0;
   if Result then
     for Index := 0 to Plan().Columns.Count - 1 do
-      PspBeanSet(Target, Plan().Columns[Index].Prop.Name, PspBeanGet(Found[0], Plan().Columns[Index].Prop.Name));
+      PspBeanStore(Target, Plan().Columns[Index].Prop, PspBeanLoad(Found[0], Plan().Columns[Index].Prop));
 end;
 
 function TPspEntityDao.CountFiltered(Example: TPspExample): Int64;
@@ -997,7 +1001,7 @@ var
 begin
   Result := RelatedClass.NewBean();
   for Index := 0 to Related.Columns.Count - 1 do
-    PspBeanSet(Result, Related.Columns[Index].Prop.Name, PspBeanGet(Source, Related.Columns[Index].Prop.Name));
+    PspBeanStore(Result, Related.Columns[Index].Prop, PspBeanLoad(Source, Related.Columns[Index].Prop));
 end;
 
 procedure TPspEntityDao.LoadReferences(Entities: TList<TPspBean>; const PropertyName: string);
@@ -1023,7 +1027,7 @@ begin
   for Index := 0 to Entities.Count - 1 do
   begin
     NeedSameClass(Entities[Index], 'LoadReference');
-    Wanted := PspBeanGet(Entities[Index], Plan().ColumnOf(Link.By).Prop.Name).IntValue;
+    Wanted := PspBeanLoad(Entities[Index], Plan().ColumnOf(Link.By).Prop).IntValue;
     if (Wanted <> 0) and not Used.TryGetValue(IntToStr(Wanted), Seen) then
     begin
       Used[IntToStr(Wanted)] := True;
@@ -1034,11 +1038,11 @@ begin
   ReadRelated(Related, RelatedClass, Related.Key, Keys, Related.Key.Column, Rows);
   ByKey := TOrderedDictionary<string, TPspBean>.Create();
   for Index := 0 to Rows.Count - 1 do
-    ByKey[IntToStr(PspBeanGet(Rows[Index], Related.Key.Prop.Name).IntValue)] := Rows[Index];
+    ByKey[IntToStr(PspBeanLoad(Rows[Index], Related.Key.Prop).IntValue)] := Rows[Index];
   Used := TOrderedDictionary<string, Boolean>.Create();
   for Index := 0 to Entities.Count - 1 do
   begin
-    Wanted := PspBeanGet(Entities[Index], Plan().ColumnOf(Link.By).Prop.Name).IntValue;
+    Wanted := PspBeanLoad(Entities[Index], Plan().ColumnOf(Link.By).Prop).IntValue;
     Found := nil;
     if (Wanted = 0) or not ByKey.TryGetValue(IntToStr(Wanted), Found) then
       Continue;
@@ -1114,7 +1118,7 @@ begin
   for Index := 0 to Rows.Count - 1 do
   begin
     Same := nil;
-    if not Owners.TryGetValue(IntToStr(PspBeanGet(Rows[Index], Match.Prop.Name).IntValue), Same) then
+    if not Owners.TryGetValue(IntToStr(PspBeanLoad(Rows[Index], Match.Prop).IntValue), Same) then
       Continue;
     for Position := 0 to Same.Count - 1 do
     begin
@@ -1256,7 +1260,7 @@ begin
     if not WithKey then
     begin
       Result := Db().LastId(Plan().Database);
-      PspBeanSet(Entity, Plan().Key.Prop.Name, PspInteger(Result));
+      PspBeanStore(Entity, Plan().Key.Prop, PspInteger(Result));
     end;
   except
     on E: Exception do
