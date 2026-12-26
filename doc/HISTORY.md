@@ -2,6 +2,25 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — ORM in una libreria, tappa E4: il motore sopra `pasbernate`
+
+L'estrazione è finita: nel motore non c'è più una copia dell'ORM.
+
+- **Tolti** `ormcore.pas` e `ormmeta.pas`. `psporm.pas` usa `pasbernate.core`, `.meta`, `.faults`;
+  `pspmapping.pas` è diventato lo strato dei nomi (`TPspMapping` è `TOrmMapping`) e porta i testi
+  italiani dei messaggi della libreria (`TPspOrmTexts`, dato a `OrmUseTexts` all'avvio dell'unità): i
+  siti leggono gli stessi messaggi di prima, parola per parola (lo dicono i test, non toccati).
+- **Strumenti**: `PASBERNATE_REPO` e `PASBERNATE_COMMIT` in `toolchain.version`, il blocco in
+  `toolchain.sh` (dopo `basedb`; `PASBERNATE_SRC` per lavorarci), la dipendenza nei sei `project.xml`.
+  Le librerie sono sette.
+- **Verifiche**, senza `PASBERNATE_SRC` (cioè con la libreria scaricata al commit fissato): 304 + 22
+  test sulle tre basi, prove dal vivo 210, 10 e 269, risposte registrate 234; i 14 test della libreria
+  sui tre server.
+- Non misurata di nuovo la velocità: il codice che gira è quello di E1 (misurato uguale a prima), più
+  la composizione dei messaggi, che avviene solo negli errori.
+- Da qui una correzione all'ORM si fa nella libreria: push, `PASBERNATE_COMMIT` nuovo, le tre prove
+  senza `PASBERNATE_SRC`. Un messaggio nuovo della libreria va aggiunto a `TPspOrmTexts`.
+
 ## 2026-12-26 — ORM in una libreria, tappa E3: il generatore dei descrittori
 
 Tutto nel repository `pasbernate` (commit `f16d15e`); qui cambiano solo i documenti.

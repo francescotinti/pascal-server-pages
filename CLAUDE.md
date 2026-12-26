@@ -52,7 +52,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   con file · `pspjsonbody.pas` corpo JSON delle richieste · `pspproblem.pas` errori in JSON · `psplog.pas` registri del server (logger `psp.…`, `--log`, `--log-config`), sopra `logkit` (`psplogdb.pas`: gli appender `Database`, sopra `basedb`) · `pspmigrate.pas` migrazioni dello schema (`--migrations`), sopra `migrationsdb` · `pspimage.pas`, `pspimageinfo.pas`, `pspgd.pas` foto caricate (libgd, TurboJPEG) · `pspbean.pas` oggetti
   del sito, controller, intercettori · `pspbeangen.pas` il generatore · `pspdispatch.pas` dispatcher e azioni · `pspcontext.pas` il file del sito (`--context`, XML: oggetti, DAO e
   servizi iniettati, indirizzi, formati e regole dei moduli, entità) ·
-  `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON · `psporm.pas` il DAO generico (`TPspEntityDao`: strato sopra `ormcore.pas`, il nucleo dell'ORM, e `ormmeta.pas`, il suo confine, tutti e due senza dipendenze dal motore: saranno una libreria), `pspmapping.pas` come una classe sta in una tabella (metodo `Mapping`, `<entity>`; senza dipendenze dal motore) ·
+  `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` modulo, tabella, base dei DAO, JSON · `psporm.pas` il DAO generico (`TPspEntityDao`: lo strato sopra la libreria `pasbernate`), `pspmapping.pas` come una classe sta in una tabella (metodo `Mapping`, `<entity>`; senza dipendenze dal motore) ·
   `psppassword.pas`, `pspratelimit.pas` · `pspauth.pas` chi è entrato (`TPspAuth`, che il sito deriva), `psptotp.pas` i codici a tempo del secondo fattore, `pspqr.pas` i codici QR, `pspoidc.pas` il cliente OpenID Connect («entra con un fornitore esterno»), `pspjwt.pas` i JWT in lettura · `pspnumber.pas`, `pspformat.pas`, `pspdate.pas` (le date di Blaise nelle pagine), `pspvalid.pas` (i controlli sui valori: validatori per nome, formati del sito, testi dei rifiuti; sopra `validator`), `psprules.pas` (le regole dei campi dichiarate una volta: nella classe, metodo `Rules`, o nel file del sito, `<rules>`),
   `psputil.pas`, `psplock.pas` · `pspstdbeans.pas` è scritto dal generatore (non a mano).
 - `pspd/` — il server delle pagine (`pspd/target/pspd`).
@@ -60,7 +60,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   programma compilato, gli parla in HTTP con cookie e moduli, dice atteso e ottenuto. La usano lo scheletro
   (`examples/scheletro/src/test/pascal`) l'emporio (`pspd/src/test/pascal`) e la bottega (`examples/bottega/src/test/pascal`, dove il `TestRunner` senza `LIVETEST=1` stampa le regole per le risposte registrate) e il server (`pspd/src/test/pascal/server.livetests.pas`, 153 verifiche: era `prova.sh`; `server.snapshots.pas`, le risposte registrate: era `confronta.sh`).
 - `tools/pspbeans/` — il generatore degli oggetti del sito; `tools/livetest.sh` (lancia un programma di prove dal vivo e ne pretende il conto delle verifiche), `tools/snapshot.sh` (lo stesso per le risposte registrate: il conto dipende dai server delle basi indicati); `folder_letters.py`, `table_rows.py` (lettere di una cartella e righe di una base, per le risposte registrate della bottega); `tools/relay_finto.py`, `leggi_lettera.py`, `protocollo.py`, `silenzio.py`, `ascolta.py`, `raccogli_http.py`,
-  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` ai
+  `fornitore_finto.py` (prove; l'ultimo è un fornitore OpenID Connect finto), `codice.py` (il codice a tempo di un utente, per gli script di prova), `traduci.py` (porta un'unità da Free Pascal). `toolchain.sh` scarica Blaise, PasBuild, `basedb`, `migrationsdb`, `pasbernate`, `authdb`, `logkit`, `validator` e `mailkit` ai
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; l'acquisto di prova è in
   `pspd/src/test/pascal/emporio.livetests.pas` (57 verifiche; `./build.sh livetest -m pspd` le fa con le 153 del server).
@@ -86,6 +86,15 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   `MIGRATIONSDB_SRC=~/IdeaProjects/migrationsdb`; suo `build.sh` con `MIGRATIONSDB_TEST_PG`, `…_MYSQL`,
   `…_MYSQL8`: attesi 15 test. I suoi errori sono `EMigration` con le parti (`Fault`, `Place`, `Detail`…):
   il testo italiano lo compone `PspMigrationText` (`pspmigrate.pas`).
+
+- Libreria `pasbernate` (l'ORM, ispirato a Hibernate: DAO per entità, sessione delle entità, scrittura delle
+  sole colonne cambiate, cascata, ricerca per esempio, generatore dei descrittori; sopra `basedb`; repository
+  `francescotinti/pasbernate`): come le altre, commit in `toolchain.version`, clonata in `~/.cache/psp/pasbernate`,
+  in inglese; per lavorarci `PASBERNATE_SRC=~/IdeaProjects/pasbernate`; suo `build.sh` con `PASBERNATE_TEST_PG`,
+  `…_MYSQL`, `…_MYSQL8`: attesi 14 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
+  (nomi `Psp…`, alias dei suoi tipi): i suoi errori portano un codice e le parti, il testo italiano è in
+  `TPspOrmTexts` (`pspmapping.pas`): un messaggio nuovo della libreria va aggiunto lì, o esce in inglese. Una
+  correzione all'ORM si fa nella libreria, non qui.
 
 - Libreria `authdb` (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect, depositi nella base
   di token, valori monouso e secondo fattore; repository
@@ -152,7 +161,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   (`beans.tests.pas`, `controller.tests.pas`).
 - Se cambia `basedb`: si lavora con `BASEDB_SRC`, poi push della libreria, `BASEDB_COMMIT` nuovo in
   `toolchain.version`, e le tre prove rifatte **senza** `BASEDB_SRC` prima del commit che la usa. Lo stesso per
-  `migrationsdb` (`MIGRATIONSDB_SRC`, `MIGRATIONSDB_COMMIT`), per `authdb` (`AUTHDB_SRC`, `AUTHDB_COMMIT`) e per
+  `migrationsdb` (`MIGRATIONSDB_SRC`, `MIGRATIONSDB_COMMIT`), per `pasbernate` (`PASBERNATE_SRC`, `PASBERNATE_COMMIT`), per `authdb` (`AUTHDB_SRC`, `AUTHDB_COMMIT`) e per
   `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
   `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
@@ -200,11 +209,11 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 ### Build e strumenti
 
 - `./build.sh` può fallire lasciando il programma vecchio: guarda l'esito prima di provare dal vivo.
-- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `authdb`, `logkit`, `validator`, `mailkit`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
+- PasBuild: una dipendenza esterna (`basedb`, `migrationsdb`, `pasbernate`, `authdb`, `logkit`, `validator`, `mailkit`) va dichiarata in ogni modulo che la usa, non passa dal modulo da
   cui si dipende; nel `project.xml` non ci sono variabili; non c'è un passo che generi sorgenti (lo fa
   il plugin `generate`, che `build.sh` chiama prima di compilare); il programma dei test si chiama sempre `TestRunner` e parte da dentro `target/`.
 - Una libreria nuova: `toolchain.version`, `toolchain.sh`, la dipendenza nei sei `project.xml`, il suo
-  paragrafo qui, `doc/FONTI.md`; i conti «sei librerie» in questo file.
+  paragrafo qui, `doc/FONTI.md`; i conti «sette librerie» in questo file.
 - Plugin di PasBuild (`plugins/pasbuild-NOME`, in inglese e senza nulla di questo progetto dentro: che cosa
   fanno qui lo dice `pasbuild-plugins.properties`): ricevono il modulo di `-m` ma non altri argomenti (un'opzione
   sconosciuta è un errore), e nemmeno `--compiler`: il compilatore va in `PASBUILD_COMPILER`, altrimenti il
@@ -217,7 +226,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   a parte (`PSP_TOOLS=~/.cache/psp-prova ./build.sh`), senza toccare gli strumenti che funzionano: con
   `toolchain.version` cambiato **ogni** `./build.sh` senza `PSP_TOOLS` (anche `clean`) rifà il compilatore di
   lavoro. Il vecchio vero, per un confronto: `~/.cache/psp/blaise/dl/blaise-v…/blaise` (il programma della release).
-- Versione nuova di Blaise, oltre alle prove del progetto: il `build.sh` di ognuna delle sei librerie (coi
+- Versione nuova di Blaise, oltre alle prove del progetto: il `build.sh` di ognuna delle sette librerie (coi
   tre server delle basi dove le usano), i programmi di `segnalazione/`, `doc/BLAISE.md`. `toolchain.sh` passa `--rtl-src` a
   ogni tappa: senza, il compilatore nasce con `_AtomicCASInt32` non risolto.
 - SQLite, libgd e TurboJPEG (`gd-devel`, `turbojpeg-devel`; `libgd-dev`, `libturbojpeg0-dev`): per compilare serve

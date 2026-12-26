@@ -109,6 +109,25 @@ fi
 (cd "$MIGRATIONSDB_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
   "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/migrationsdb-install.log" 2>&1) || {
   echo "ERRORE: migrationsdb non si installa (vedi $TOOLS/migrationsdb-install.log)" >&2; exit 1; }
+# pasbernate, la libreria dell'ORM (un progetto a sé, sopra basedb): come basedb, al commit fissato sotto
+# $TOOLS/pasbernate, oppure i sorgenti di PASBERNATE_SRC. Va dopo basedb.
+if [ -z "${PASBERNATE_SRC:-}" ]; then
+  PASBERNATE_SRC=$TOOLS/pasbernate
+  if [ ! -d "$PASBERNATE_SRC/.git" ]; then
+    git clone --quiet "$PASBERNATE_REPO" "$PASBERNATE_SRC"
+  fi
+  if [ "$(git -C "$PASBERNATE_SRC" rev-parse HEAD)" != "$PASBERNATE_COMMIT" ]; then
+    git -C "$PASBERNATE_SRC" cat-file -e "$PASBERNATE_COMMIT^{commit}" 2>/dev/null || git -C "$PASBERNATE_SRC" fetch --quiet origin
+    git -C "$PASBERNATE_SRC" -c advice.detachedHead=false checkout --quiet "$PASBERNATE_COMMIT"
+  fi
+fi
+if [ ! -f "$PASBERNATE_SRC/project.xml" ]; then
+  echo "ERRORE: in $PASBERNATE_SRC non c'è la libreria pasbernate" >&2
+  exit 1
+fi
+(cd "$PASBERNATE_SRC" && LIBRARY_PATH="/usr/lib64:/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}" \
+  "$PASBUILD_DIR/pasbuild" install --compiler "$BLAISE_DIR/src/compiler/target/blaise" > "$TOOLS/pasbernate-install.log" 2>&1) || {
+  echo "ERRORE: pasbernate non si installa (vedi $TOOLS/pasbernate-install.log)" >&2; exit 1; }
 # authdb, la libreria dell'autenticazione (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID
 # Connect; un progetto a sé, sopra basedb): come le altre due, al commit fissato sotto $TOOLS/authdb, oppure
 # i sorgenti di AUTHDB_SRC. Va dopo basedb.
@@ -193,6 +212,7 @@ echo "blaise:   $BLAISE_DIR/src/compiler/target/blaise"
 echo "pasbuild: $PASBUILD_DIR/pasbuild"
 echo "basedb:   $BASEDB_SRC"
 echo "migrationsdb: $MIGRATIONSDB_SRC"
+echo "pasbernate: $PASBERNATE_SRC"
 echo "authdb:   $AUTHDB_SRC"
 echo "logkit:   $LOGKIT_SRC"
 echo "validator: $VALIDATOR_SRC"

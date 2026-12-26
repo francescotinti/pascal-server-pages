@@ -31,7 +31,7 @@
 
    Ciò che non c'è: nessun caricamento pigro.
 
-   Il lavoro lo fa ormcore, che non conosce il motore delle pagine (è il nucleo della libreria);
+   Il lavoro lo fa la libreria pasbernate (pasbernate.core), che non conosce il motore delle pagine;
    qui c'è lo strato sopra: i nomi Psp…, le classi del sito come le descrive il generatore
    (pspbean), la sessione dei dati della richiesta (pspdb), gli errori dei dati (pspdao). *)
 unit psporm;
@@ -40,7 +40,7 @@ interface
 
 uses
   SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, basedb.target, basedb.connection, pspdb, pspbean,
-  pspmapping, pspdao, psptable, psplock, ormmeta, ormcore;
+  pspmapping, pspdao, psptable, psplock, pasbernate.faults, pasbernate.mapping, pasbernate.meta, pasbernate.core;
 
 type
   { La dichiarazione di una classe non sta in piedi: manca la tabella, una proprietà non esiste,
@@ -86,7 +86,7 @@ type
   private
     FSource: TPspBeanClass;
   public
-    constructor Create(Source: TPspBeanClass);
+    constructor CreateFor(Source: TPspBeanClass);
     function TypeName: string; override;
     function NewObject: TObject; override;
     procedure Declare(Entity: TObject; Into: TPspMapping); override;
@@ -148,7 +148,7 @@ type
   TPspEntityDao = class;
 
   { Il DAO del nucleo che lavora per un TPspEntityDao. }
-  TPspOrmAccess = class(TOrmAccess)
+  TPspOrmAccess = class(TOrmDao)
   private
     [Unretained] FOwner: TPspEntityDao;
     FPort: TPspOrmDatabase;
@@ -283,7 +283,7 @@ begin
   end;
 end;
 
-constructor TPspOrmClass.Create(Source: TPspBeanClass);
+constructor TPspOrmClass.CreateFor(Source: TPspBeanClass);
 var
   Index: Int;
   Given: TPspBeanProperty;
@@ -291,9 +291,8 @@ var
   Linked: TPspNestedProperty;
   Nest: TOrmNested;
 begin
+  inherited Create();
   FSource := Source;
-  Properties := TList<TOrmProperty>.Create();
-  Nested := TList<TOrmNested>.Create();
   for Index := 0 to Source.PersistentProperties.Count - 1 do
   begin
     Given := Source.PersistentProperties[Index];
@@ -424,7 +423,7 @@ begin
     GDescribing.Lock();
     try
       if Source.Persistence = nil then
-        Source.Persistence := TPspOrmClass.Create(Source);
+        Source.Persistence := TPspOrmClass.CreateFor(Source);
     finally
       GDescribing.Unlock();
     end;
@@ -705,7 +704,7 @@ function TPspEntityDao.Access: TPspOrmAccess;
 begin
   if FAccess = nil then
   begin
-    FAccess := TPspOrmAccess.Create();
+    FAccess := TPspOrmAccess.Create(nil);
     FAccess.FOwner := Self;
   end;
   Result := FAccess;

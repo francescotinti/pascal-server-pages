@@ -36,6 +36,10 @@
       <name>migrationsdb</name>
       <version>0.1.0-SNAPSHOT</version>
     </dependency>
+    <dependency>
+      <name>pasbernate</name>
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
   </dependencies>
 
   <build>

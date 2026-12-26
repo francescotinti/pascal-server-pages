@@ -154,7 +154,7 @@ Fonti: ✓ https://docs.spring.io/spring-boot/reference/packaging/container-imag
 
 | | Prima uscita | Chi lo regge | Pacchetti nel registro | Generatori | Errori in sviluppo |
 |---|---|---|---|---|---|
-| **Pascal Server Pages** | 2026 | una persona; compilatore (Blaise) di un solo autore | nessun registro; sei librerie nostre | lo scheletro da copiare; il generatore degli oggetti | `--dev`: file, riga e colonna; niente stack (Blaise non lo dà) |
+| **Pascal Server Pages** | 2026 | una persona; compilatore (Blaise) di un solo autore | nessun registro; sette librerie nostre | lo scheletro da copiare; il generatore degli oggetti | `--dev`: file, riga e colonna; niente stack (Blaise non lo dà) |
 | Spring Boot | 2014 ~ | Broadcom/VMware ~ | Maven Central: 661 801 ✓ | start.spring.io ~ | pagina «whitelabel» ✓ |
 | Rails | 2004 ~ | Rails Foundation ✓ | RubyGems: 200 570 ✓ | `rails new`, `generate scaffold` ✓ | pagina di debug e console ✓ |
 | Django | 2005 ~ | Django Software Foundation ✓ | PyPI: 980 065 ✓ | `startproject`, `startapp` ~ | traceback dettagliato ✓ |

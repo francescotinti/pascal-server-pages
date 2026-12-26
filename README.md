@@ -65,7 +65,7 @@ A multi-module PasBuild project (`project.xml` in the root is the aggregator):
 You need `git`, `curl`, a C compiler for linking, and the development files of SQLite, libgd and TurboJPEG
 (`sqlite-devel gd-devel turbojpeg-devel`, or `libsqlite3-dev libgd-dev libturbojpeg0-dev`). For PostgreSQL
 and MySQL/MariaDB the client libraries (`libpq5`, `libmariadb3`) are enough, and only where they are used.
-`toolchain.sh` downloads Blaise, PasBuild, `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` and `mailkit` under `~/.cache/psp`, at the versions listed in
+`toolchain.sh` downloads Blaise, PasBuild, `basedb`, `migrationsdb`, `pasbernate`, `authdb`, `logkit`, `validator` and `mailkit` under `~/.cache/psp`, at the versions listed in
 `toolchain.version`.
 
     ./build.sh                 # tools, generator, every module and the tests: expect «OK (304 tests)»
