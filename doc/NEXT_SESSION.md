@@ -27,8 +27,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   scelte proposte: la versione degli utenti resta com'è, molti a molti con le etichette dei prodotti
   nella bottega, caricamento pigro con `Need` esplicito. **Fatta H4a** (versioni: `Version`,
   `<version>`, `EPspStale`; la scheda di una categoria). **Fatta H4b** (sola lettura: `ReadOnly`,
-  `mutable="false"`; Boolean come testo: `BooleanAs`). **Prossima: H4c** (molti a molti, con le
-  etichette dei prodotti nella bottega), poi H4d (`Need`).
+  `mutable="false"`; Boolean come testo: `BooleanAs`). **Fatta H4c** (molti a molti:
+  `ManyToMany`, `<many-to-many>`; le etichette dei prodotti nella bottega). **Prossima: H4d**
+  (caricamento pigro: `Need`, a gruppi).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -182,6 +183,11 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   categoria; chi salva una scheda vecchia vede il rifiuto e deve riaprirla (non c'è «mostrami che
   cosa è cambiato»). Uno spostamento nel menu fa salire la versione: una scheda aperta prima è
   vecchia anche se nome e indirizzo non sono cambiati.
+- **Etichette della bottega** (H4c): si scrivono come testo separato da virgole nel modulo del prodotto;
+  un'etichetta rimasta senza prodotti resta nella tabella; il negozio le mostra ma non c'è una pagina
+  «tutti i prodotti con questa etichetta» (vorrebbe il legame dall'altro lato, o un criterio
+  attraverso una lista, che non c'è). Nella base del browser la migrazione 017 ha messo due etichette
+  di prova sui prodotti 1 e 2.
 - `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
   accanto a un NULL) ci vuole altro.
 - La chiave è un intero solo.
@@ -192,7 +198,10 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - Associazioni: criteri e ordine attraversano un legame solo, e solo un oggetto legato (non una lista);
   l'oggetto d'esempio non attraversa i legami; `Save` e `Update` non salvano i legati
   (lo fa la sessione, con `cascade`); la cascata scrive una lista solo se è stata caricata; una lista già
-  piena non si ricarica (errore); molti a molti non c'è (due liste con una classe in mezzo).
+  piena non si ricarica (errore); molti a molti (H4c): la tabella di mezzo ha solo le due
+  colonne (una colonna in più, come una data o un ordine, vuole una classe in mezzo e due liste); gli
+  elementi non si scrivono; togliere un elemento non toglie le righe che lo nominano; il legame si
+  dichiara da un lato solo (dall'altro, una seconda dichiarazione sulla stessa tabella).
 - **Velocità di `Fetch`** (misurata il 2026-12-26 dopo il rimedio in `basedb`, `HISTORY.md`): vince nelle
   prime pagine, perde nelle pagine lontane, pari su un elenco intero. Non provato con una base in rete.
   Nel motore le pagine leggono le colonne per nome per un'altra strada (`pspdb`): da guardare se anche

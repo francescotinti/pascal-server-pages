@@ -20,7 +20,7 @@ type
     fa TPspForm; un Int qui darebbe una pagina d'errore al primo refuso. }
   TDatiProdotto = class(TPspRequestData)
   private
-    FNome, FDescrizione, FCategoria, FPrezzo, FGiacenza, FPeso, FColore, FCaratteristiche: string;
+    FNome, FDescrizione, FCategoria, FPrezzo, FGiacenza, FPeso, FColore, FCaratteristiche, FEtichette: string;
     FInVendita: Boolean;
   public
     { Le regole dei campi, dichiarate una volta: Modulo.Validate(Dati) le applica, e la vista ne
@@ -36,6 +36,7 @@ type
     property Peso: string read FPeso write FPeso;
     property Colore: string read FColore write FColore;
     property Caratteristiche: string read FCaratteristiche write FCaratteristiche;
+    property Etichette: string read FEtichette write FEtichette;
     { il campo del modulo si chiama in_vendita: la proprietà porta lo stesso nome }
     property In_Vendita: Boolean read FInVendita write FInVendita;
   end;
@@ -284,6 +285,7 @@ begin
   Modulo().SetValue('peso', IntToStr(Prodotto.PesoG));
   Modulo().SetValue('colore', Prodotto.Colore);
   Modulo().SetValue('caratteristiche', SchedeTecniche.Testo(Prodotto.Id));
+  Modulo().SetValue('etichette', SchedeTecniche.TestoEtichette(Prodotto.Id));
   Modulo().SetValue('in_vendita', IntToStr(Ord(Prodotto.InVendita)));
   MostraModulo(Prodotto);
 end;
@@ -331,6 +333,8 @@ begin
   { un campo senza controlli va nominato lo stesso: Validate prende dalla richiesta solo questi }
   Into.SetLabel('caratteristiche', 'Caratteristiche, una per riga (Materiale: ferro)');
   Into.MaxLength('caratteristiche', 2000, 'Al massimo 2000 caratteri.');
+  Into.SetLabel('etichette', 'Etichette, separate da virgole (regalo, fatto a mano)');
+  Into.MaxLength('etichette', 200, 'Al massimo 200 caratteri.');
   Into.SetLabel('in_vendita', 'In vendita');
   Into.Accept('in_vendita');
 end;
@@ -383,6 +387,8 @@ begin
     LowerCase(Modulo().Value('colore')), CategoriaId, Centesimi, Giacenza, PesoG);
   if Form('con_caratteristiche') = '1' then
     SchedeTecniche.Scrivi(Id, Modulo().Value('caratteristiche'));
+  if Form('con_etichette') = '1' then
+    SchedeTecniche.ScriviEtichette(Id, Modulo().Value('etichette'));
   Registra('prodotto.creato', Modulo().Value('nome'), 'numero ' + IntToStr(Id));
   Flash('avviso', 'Prodotto creato, ancora fuori vendita: aggiungi le foto, poi mettilo in vendita.');
   Redirect('/admin/prodotti/' + IntToStr(Id));
@@ -402,6 +408,9 @@ begin
   { le caratteristiche solo se il modulo le portava: chi salva senza quel campo non le cancella }
   if Form('con_caratteristiche') = '1' then
     SchedeTecniche.Scrivi(Prodotto.Id, Modulo().Value('caratteristiche'));
+  { lo stesso per le etichette }
+  if Form('con_etichette') = '1' then
+    SchedeTecniche.ScriviEtichette(Prodotto.Id, Modulo().Value('etichette'));
   if Prodotto.InVendita and (Modulo().Value('in_vendita') <> '1') then
   begin
     Registra('prodotto.fuori-vendita', Modulo().Value('nome'), '');

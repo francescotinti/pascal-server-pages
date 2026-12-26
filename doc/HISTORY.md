@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H4c: molti a molti
+
+- **Nella libreria** (`pasbernate` `5082385`): `Mapping.ManyToMany('Tags', 'book_tags', 'book_id', 'tag_id')`.
+  La tabella di mezzo non ha una classe. `LoadChildren` e `LoadChildrenOf` leggono la lista con una
+  `join` (ogni riga porta accanto la chiave del suo padrone); per un oggetto seguito con la lista
+  nota, `Flush` confronta le chiavi di prima e di adesso e scrive una `insert` per chi è entrato, una
+  `delete` per chi è uscito. Gli elementi non si scrivono mai: dichiarare una cascata lì è un
+  errore, e un elemento senza riga pure. `Remove` del padrone toglie le sue righe di mezzo. 18 test,
+  sulle quattro basi.
+- **Nel motore**: `<many-to-many property through own other [order]>` dentro `<entity>`, i tre testi
+  italiani; la prova sta in `InTheSiteFile` (304 test).
+- **Nella bottega, le etichette dei prodotti**: migrazione `017_etichette.sql` (due tabelle, due
+  etichette di prova), `TEtichetta`, la lista `TSchedaTecnica.Etichette`, `TEtichettaDao.ConNome`
+  (quella con quel nome, o una nuova). Il modulo del prodotto le porta come testo separato da
+  virgole; `ScriviEtichette` dentro una transazione svuota la lista e la riempie: nessun SQL, le
+  righe di mezzo le scrive la sessione. La pagina del prodotto le mostra. Una verifica nuova (274):
+  scritte, tolta una, lasciate stare da chi salva senza quel campo, intatte quelle degli altri
+  prodotti. Risposte registrate: solo aggiunte (tabelle, migrazione, il campo, le etichette del
+  prodotto 1), lette riga per riga.
+- **Scelte mie**: la tabella di mezzo ha solo le due colonne; il legame si dichiara da un lato; le
+  etichette come testo e non come caselle (meno pagina, stessa dimostrazione).
+
 ## 2026-12-26 — Hibernate, tappa H4b: sola lettura e Boolean come testo
 
 - **Sola lettura** (`pasbernate` `4d4e452`): `Mapping.ReadOnly()`, nel file del sito `mutable="false"` (il

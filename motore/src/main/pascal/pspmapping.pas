@@ -81,6 +81,9 @@ begin
   FByFault.Add('orphans-need-list', '%1.%2: «orphans» vale per una lista (Children) dichiarata con cascade');
   FByFault.Add('link-not-integer', '%1.%2: il legame «%3» non è una proprietà intera con una colonna della classe');
   FByFault.Add('key-nullable', '%1: la chiave «%2» non può essere NULL');
+  FByFault.Add('bad-through', '%1.%2: la tabella di mezzo e le sue due colonne devono essere nomi SQL (lettere, cifre e trattini bassi)');
+  FByFault.Add('through-no-cascade', '%1.%2: una lista molti a molti non ha cascata: i suoi elementi non si scrivono mai');
+  FByFault.Add('through-item-unsaved', '%1.%2: nella lista c''è un oggetto %3 che non ha ancora una riga: va salvato prima di Flush');
   FByFault.Add('boolean-texts', '%1: «%2» è conservata come testo: dev''essere un Boolean, con due testi diversi e non vuoti');
   FByFault.Add('read-only-class', '%1 si legge soltanto: %2 è rifiutato');
   FByFault.Add('version-not-integer', '%1: la versione «%2» dev''essere una colonna intera, non la chiave, mai NULL');

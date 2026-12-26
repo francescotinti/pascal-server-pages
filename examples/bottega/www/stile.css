@@ -68,6 +68,7 @@ input[type=number] { width: 4.5rem; }
 .form-errors ul { margin: 0; padding-left: 1.1rem; }
 .avviso { background: #fbeee9; border: 1px solid var(--accento); border-radius: 4px; padding: .5rem .75rem; }
 .opzione { display: flex; gap: .6rem; align-items: flex-start; padding: .6rem .75rem; margin: .5rem 0; background: #fff; border: 1px solid var(--riga); border-radius: 6px; cursor: pointer; }
+.etichette { color: var(--tenue); font-size: .9rem; margin: .2rem 0 .6rem; }
 .disponibile { color: var(--bene); } .pochi, .esaurito { color: var(--accento); }
 .passi { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; padding: 0; margin: 1rem 0 0; list-style: none; counter-reset: passo; font-family: system-ui, sans-serif; font-size: .85rem; color: var(--tenue); }
 .passi li { counter-increment: passo; }

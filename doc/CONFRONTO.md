@@ -186,7 +186,7 @@ Fonti: ✓ https://rubygems.org/stats · ✓ https://pypi.org/ · ✓ https://pa
   migrazioni, secondo fattore a tempo (dentro solo in ASP.NET Core; in Laravel col pacchetto ufficiale),
   limite alle richieste, cliente OpenID Connect.
 - **Indietro dove quasi tutti ci sono**: lingue, ORM (dal 2026-12-26 c'è la libreria `pasbernate`: sessione, cascata, criteri attraverso
-  un legame, versioni; ancora lontano da Active Record, Eloquent o EF Core: niente molti a molti, caricamento
+  un legame, versioni, molti a molti; ancora lontano da Active Record, Eloquent o EF Core: niente caricamento
   pigro, linguaggio di query, schema dalle classi), aggiornamenti dal vivo (ogni altro ha almeno
   la risposta a pezzi), più piattaforme, generatori di partenza.
 - **Indietro dove gli altri si stanno muovendo ora**: passkey (Spring Security, Laravel, ASP.NET Core le

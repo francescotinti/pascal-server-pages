@@ -12,8 +12,23 @@ uses
   SysUtils, Generics.Collections, pspbean, pspdao, psporm, schedatecnicamodel;
 
 type
+  { Le etichette: un DAO generico e nient'altro, più «quella con questo nome, o una nuova». }
+  TEtichettaDao = class(TPspEntityDao)
+  protected
+    function NewEntity: TPspBean; override;
+  public
+    { L'etichetta con quel nome, seguita dalla sessione; se non c'è la crea (una riga nuova). }
+    function ConNome(const Nome: string): TEtichetta;
+  end;
+
   TSchedaTecnicaDao = class(TPspEntityDao)
   private
+    FEtichette: TEtichettaDao;
+    { i nomi che RiscriviEtichette deve mettere nella lista }
+    FNomiEtichette: TList<String>;
+    procedure RiscriviEtichette;
+    { La scheda di quel prodotto, seguita dalla sessione, con la lista delle etichette caricata. }
+    function CaricaEtichette(ProdottoId: Int): TSchedaTecnica;
     { ciò che Riscrivi deve scrivere: InTransaction chiama un metodo senza parametri }
     FScheda: TSchedaTecnica;
     FNomi, FValori: TList<String>;
@@ -28,9 +43,104 @@ type
     { Le riscrive da quel testo: le righe vuote non contano, ciò che sta prima dei primi due punti
       è il nome. Tutte o nessuna. }
     procedure Scrivi(ProdottoId: Int; const Testo: string);
+    { Le etichette del prodotto come le scrive chi amministra: i nomi separati da virgole. }
+    function TestoEtichette(ProdottoId: Int): string;
+    { Le riscrive da quel testo: nomi in minuscolo, senza doppioni; un nome mai visto è
+      un'etichetta nuova. Il DAO cambia solo la lista: le righe della tabella di mezzo le aggiunge
+      e le toglie la sessione (il legame molti a molti). Tutte o nessuna. }
+    procedure ScriviEtichette(ProdottoId: Int; const Testo: string);
+  published
+    { il DAO delle etichette: lo mette qui il motore (context.xml) }
+    property Etichette: TEtichettaDao read FEtichette write FEtichette;
   end;
 
 implementation
+
+function TEtichettaDao.NewEntity: TPspBean;
+begin
+  Result := TEtichetta.Create();
+end;
+
+function TEtichettaDao.ConNome(const Nome: string): TEtichetta;
+begin
+  Result := TEtichetta(QueryFirst(TPspExample.Create(nil).WhereText('Nome', pcEqual, Nome)));
+  if Result <> nil then
+    Exit;
+  Result := TEtichetta.Create();
+  Result.Nome := Nome;
+  Persist(Result);
+end;
+
+function TSchedaTecnicaDao.CaricaEtichette(ProdottoId: Int): TSchedaTecnica;
+begin
+  Result := TSchedaTecnica(Find(ProdottoId));
+  if Result = nil then
+    Exit;
+  { una volta per richiesta: una lista già piena non si ricarica }
+  if (Result.Etichette = nil) or (Result.Etichette.Count = 0) then
+    LoadChildren(Result, 'Etichette');
+  if Result.Etichette = nil then
+    Result.Etichette := TList<TEtichetta>.Create();
+end;
+
+function TSchedaTecnicaDao.TestoEtichette(ProdottoId: Int): string;
+var
+  Scheda: TSchedaTecnica;
+  Indice: Int;
+begin
+  Result := '';
+  Scheda := CaricaEtichette(ProdottoId);
+  if Scheda = nil then
+    Exit;
+  for Indice := 0 to Scheda.Etichette.Count - 1 do
+  begin
+    if Indice > 0 then
+      Result := Result + ', ';
+    Result := Result + Scheda.Etichette[Indice].Nome;
+  end;
+end;
+
+procedure TSchedaTecnicaDao.ScriviEtichette(ProdottoId: Int; const Testo: string);
+var
+  Resto, Nome: string;
+  Virgola: Int;
+begin
+  FScheda := CaricaEtichette(ProdottoId);
+  if FScheda = nil then
+    Exit;
+  FNomiEtichette := TList<String>.Create();
+  Resto := Testo;
+  while Resto <> '' do
+  begin
+    Virgola := Pos(',', Resto);
+    if Virgola < 0 then
+    begin
+      Nome := Resto;
+      Resto := '';
+    end
+    else
+    begin
+      Nome := Copy(Resto, 0, Virgola);
+      Resto := Copy(Resto, Virgola + 1, Length(Resto) - Virgola - 1);
+    end;
+    Nome := LowerCase(Trim(Nome));
+    if (Nome <> '') and (FNomiEtichette.IndexOf(Nome) < 0) then
+      FNomiEtichette.Add(Nome);
+  end;
+  InTransaction(Plan().Database, @RiscriviEtichette);
+end;
+
+{ Dentro la transazione la lista diventa quella voluta: alla conferma la sessione confronta con ciò
+  che aveva letto, e scrive nella tabella di mezzo una riga per chi è entrato, ne toglie una per chi
+  è uscito. Le etichette che restano senza prodotti restano nella loro tabella. }
+procedure TSchedaTecnicaDao.RiscriviEtichette;
+var
+  Indice: Int;
+begin
+  FScheda.Etichette.Clear();
+  for Indice := 0 to FNomiEtichette.Count - 1 do
+    FScheda.Etichette.Add(Etichette.ConNome(FNomiEtichette[Indice]));
+end;
 
 function TSchedaTecnicaDao.NewEntity: TPspBean;
 begin

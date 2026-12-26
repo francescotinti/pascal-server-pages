@@ -13,6 +13,9 @@
   </div>
   <div>
     <h1><%= Html(Prodotto.Nome) %></h1>
+<% if Scheda.Etichette <> '' then begin %>
+    <p class="etichette"><%= Html(Scheda.Etichette) %></p>
+<% end; %>
     <p class="grande-prezzo"><%= Prezzo(Prodotto) %></p>
 <% if Prodotto.InOfferta then begin %>
     <p class="nota">Offerta valida fino al <%= Html(Prodotto.OffertaFinoAl) %>.</p>

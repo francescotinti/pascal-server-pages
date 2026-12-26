@@ -954,6 +954,31 @@ else wrote in the meantime, no row changes and the write raises `EPspStale`: not
   means it is there, with another version.
 - A new row starts with the version the object has (zero); the column is an integer, never NULL.
 
+**Many to many.** A list of objects of another class, when who goes with whom is in the rows of a table
+in the middle that has no class: it is Hibernate's `many-to-many`.
+
+    Into.ManyToMany('Etichette', 'prodotti_etichette', 'prodotto_id', 'etichetta_id', 'Nome');
+
+    <many-to-many property="Etichette" through="prodotti_etichette" own="prodotto_id" other="etichetta_id" order="Nome"/>
+
+`through` is the table in the middle, `own` its column with the key of this class, `other` the one with
+the key of the other, `order` (if needed) the property of the other class that orders the list.
+
+- **Reading**: `LoadChildren(Object, 'Etichette')`, or `LoadChildrenOf` for a list of objects in one
+  read. With followed objects the same tag is the same object in every list.
+- **Writing**: for a followed object whose list the session knows (loaded with `LoadChildren`, or of
+  an object just created with `Persist`), `Flush` and the end of `InTransaction` add a row to the
+  table in the middle for each item that entered the list and remove one for each item that left.
+  A list never loaded is not touched.
+- **The items are never written** (there is no cascade here, and declaring one is an error): an item
+  that has no row yet must be saved first (`Persist`), otherwise `Flush` refuses it.
+- Removing the object (`Remove`) removes its rows in the middle, not the items; removing an item does
+  not remove the rows that name it.
+- Criteria, order and `Fetch` do not go through a list.
+
+In the bottega: the tags of a product (`TSchedaTecnica.Etichette`, `TSchedaTecnicaDao.ScriviEtichette`:
+the DAO changes the list and nothing else).
+
 **Cascade: writing the linked ones too.** A link declared with `cascade` says that what the session
 writes of an object it also writes of its linked ones. It is Hibernate's `cascade`.
 
@@ -1186,7 +1211,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
-| `<entity class [table db key auto mutable]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
+| `<entity class [table db key auto mutable]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

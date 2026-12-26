@@ -481,9 +481,19 @@ begin
     Child := Children[Index];
     try
       if (Child.Name <> 'column') and (Child.Name <> 'skip') and (Child.Name <> 'reference') and (Child.Name <> 'children')
-          and (Child.Name <> 'id') and (Child.Name <> 'property') and (Child.Name <> 'version') then
-        raise Exception.Create('dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference> e <children>');
+          and (Child.Name <> 'id') and (Child.Name <> 'property') and (Child.Name <> 'version') and (Child.Name <> 'many-to-many') then
+        raise Exception.Create('dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference>, <children> e <many-to-many>');
       NoChildren(Child);
+      if Child.Name = 'many-to-many' then
+      begin
+        { una lista di oggetti di un'altra classe, attraverso una tabella di mezzo che non ha una
+          classe: through è la tabella, own la sua colonna con la chiave di questa classe, other
+          quella con la chiave dell'altra. Che i nomi stiano in piedi lo dice il piano all'avvio }
+        CheckAttributes(Child, ' property through own other order ');
+        Declared.ManyToMany(Required(Child, 'property'), Required(Child, 'through'), Required(Child, 'own'), Required(Child, 'other'),
+          Child.GetAttribute('order'));
+        Continue;
+      end;
       if (Child.Name = 'reference') or (Child.Name = 'children') then
       begin
         { una proprietà oggetto o lista: che esista, e che il legame stia in piedi, lo dice il piano

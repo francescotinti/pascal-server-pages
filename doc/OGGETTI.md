@@ -953,6 +953,31 @@ un altro ha scritto, nessuna riga cambia e la scrittura solleva `EPspStale`: nul
   che c'è, con un'altra versione.
 - Una riga nuova nasce con la versione che l'oggetto ha (zero); la colonna è intera, mai NULL.
 
+**Molti a molti.** Una lista di oggetti di un'altra classe, quando chi va con chi sta nelle righe di una
+tabella di mezzo che non ha una classe: è il `many-to-many` di Hibernate.
+
+    Into.ManyToMany('Etichette', 'prodotti_etichette', 'prodotto_id', 'etichetta_id', 'Nome');
+
+    <many-to-many property="Etichette" through="prodotti_etichette" own="prodotto_id" other="etichetta_id" order="Nome"/>
+
+`through` è la tabella di mezzo, `own` la sua colonna con la chiave di questa classe, `other` quella con
+la chiave dell'altra, `order` (se serve) la proprietà dell'altra classe che ordina la lista.
+
+- **Leggere**: `LoadChildren(Oggetto, 'Etichette')`, o `LoadChildrenOf` per una lista di oggetti in una
+  lettura sola. Con oggetti seguiti la stessa etichetta è lo stesso oggetto in tutte le liste.
+- **Scrivere**: per un oggetto seguito la cui lista la sessione conosce (caricata con `LoadChildren`, o
+  di un oggetto appena creato con `Persist`), `Flush` e la fine di `InTransaction` aggiungono una riga
+  alla tabella di mezzo per ogni elemento entrato nella lista e ne tolgono una per ogni elemento
+  uscito. Una lista mai caricata non si tocca.
+- **Gli elementi non si scrivono mai** (qui non c'è cascata, e dichiararla è un errore): un elemento
+  che non ha ancora una riga va salvato prima (`Persist`), altrimenti `Flush` lo rifiuta.
+- Togliere l'oggetto (`Remove`) toglie le sue righe di mezzo, non gli elementi; togliere un elemento
+  non toglie le righe che lo nominano.
+- Criteri, ordine e `Fetch` non attraversano una lista.
+
+Nella bottega: le etichette di un prodotto (`TSchedaTecnica.Etichette`, `TSchedaTecnicaDao.ScriviEtichette`:
+il DAO cambia la lista e nient'altro).
+
 **La cascata: scrivere anche i legati.** Un legame dichiarato con `cascade` dice che ciò che la sessione
 scrive di un oggetto lo scrive anche dei suoi legati. È il `cascade` di Hibernate.
 
@@ -1185,7 +1210,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

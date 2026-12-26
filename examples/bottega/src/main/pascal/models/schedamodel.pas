@@ -12,6 +12,7 @@ type
     FProdotto: TProdotto;
     FNomi, FValori: TList<String>;
     FFoto, FQuanteFoto: Int;
+    FEtichette: string;
     function GetDati: Int;
     procedure Controlla(Indice: Int);
   public
@@ -27,6 +28,8 @@ type
     { la foto mostrata in grande (da 1) e quante ce ne sono: le caricate, o le quattro disegnate }
     property Foto: Int read FFoto write FFoto;
     property QuanteFoto: Int read FQuanteFoto write FQuanteFoto;
+    { le etichette del prodotto, separate da virgole; vuoto se non ne ha }
+    property Etichette: string read FEtichette write FEtichette;
   end;
 
 implementation

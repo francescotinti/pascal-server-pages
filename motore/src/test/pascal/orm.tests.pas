@@ -373,6 +373,20 @@ begin
   PspResetMappings();
   AssertEquals('sito.xml: <entity class="TConto" mutable="forse">: mutable: si scrive "true" (si legge e si scrive) o "false" (si legge soltanto)',
     Loaded('<entity class="TConto" mutable="forse"/>'));
+  { molti a molti: la lista, la tabella di mezzo e le sue due colonne }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TConto"><many-to-many property="Movimenti" through="conti_movimenti" own="conto_id" '
+    + 'other="articolo_id" order="Nome"/></entity>'));
+  Found := PspEntityPlan(TConto.Create());
+  AssertEquals('conti_movimenti|conto_id|articolo_id|Nome', Found.LinkOf('Movimenti').Through + '|' + Found.LinkOf('Movimenti').OwnColumn + '|'
+    + Found.LinkOf('Movimenti').OtherColumn + '|' + Found.LinkOf('Movimenti').OrderBy);
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TConto"><many-to-many property="Movimenti" through="conti; drop" own="conto_id" other="articolo_id"/></entity>'));
+  AssertEquals('TConto.Movimenti: la tabella di mezzo e le sue due colonne devono essere nomi SQL (lettere, cifre e trattini bassi)',
+    PlanProblem(TConto.Create()));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TConto">: <many-to-many property="Movimenti" through="conti_movimenti">: manca l''attributo «own»',
+    Loaded('<entity class="TConto"><many-to-many property="Movimenti" through="conti_movimenti"/></entity>'));
   { senza auto="false" le elencate cambiano nome e le altre restano colonne }
   PspResetMappings();
   AssertEquals('', Loaded('<entity class="TConto"><property name="Impronta" column="hash"/></entity>'));
@@ -396,7 +410,7 @@ begin
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci; drop table x">: table: «merci; drop table x» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     Loaded('<entity class="TArticolo" table="merci; drop table x"/>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference> e <children>',
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference>, <children> e <many-to-many>',
     Loaded('<entity class="TArticolo" table="merci"><campo/></entity>'));
   PspResetMappings();
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <column property="Colore" name="colore">: la classe TArticolo non ha una proprietà con questo nome che si possa conservare',

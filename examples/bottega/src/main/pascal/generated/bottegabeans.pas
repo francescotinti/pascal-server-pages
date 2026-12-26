@@ -1546,7 +1546,7 @@ type
 
 function TScheda_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' prodotto datonome datovalore dati foto quantefoto ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' prodotto datonome datovalore dati foto quantefoto etichette ') >= 0;
 end;
 
 function TScheda_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -1602,6 +1602,17 @@ begin
         PspBeanNeedCount(Args, 0, 'TScheda.QuanteFoto');
         Result := PspInteger(Int64(Target.QuanteFoto));
       end;
+    'etichette':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TScheda.Etichette');
+        Target.Etichette := PspBeanText(Args, 0, 'TScheda.Etichette');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TScheda.Etichette');
+        Result := PspText(Target.Etichette);
+      end;
   else
     PspBeanNoMember('TScheda', Member);
   end;
@@ -1633,6 +1644,7 @@ begin
     + 'property Dati: Int read;' + #10
     + 'property Foto: Int read write;' + #10
     + 'property QuanteFoto: Int read write;' + #10
+    + 'property Etichette: string read write;' + #10
     ;
 end;
 
@@ -1752,6 +1764,85 @@ begin
 end;
 
 type
+  TEtichetta_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TEtichetta_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TEtichetta_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id nome ') >= 0;
+end;
+
+function TEtichetta_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TEtichetta;
+begin
+  Result := PspNone();
+  Target := TEtichetta(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TEtichetta.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TEtichetta.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TEtichetta.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TEtichetta.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TEtichetta.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TEtichetta.Nome');
+        Result := PspText(Target.Nome);
+      end;
+  else
+    PspBeanNoMember('TEtichetta', Member);
+  end;
+end;
+
+function TEtichetta_Class.TypeName: string;
+begin
+  Result := 'TEtichetta';
+end;
+
+function TEtichetta_Class.NewBean: TPspBean;
+begin
+  Result := TEtichetta.Create();
+end;
+
+function TEtichetta_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TEtichetta_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TEtichetta';
+end;
+
+function TEtichetta_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Nome: string read write;' + #10
+    ;
+end;
+
+type
   TSchedaTecnica_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -1827,6 +1918,7 @@ end;
 function TSchedaTecnica_Class.Nested: string;
 begin
   Result := ''
+    + 'Etichette=list:TEtichetta write hidden' + #10
     + 'Voci=list:TCaratteristica write hidden' + #10
     ;
 end;
@@ -1843,6 +1935,8 @@ end;
 function TSchedaTecnica_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
 begin
   Result := 0;
+  if (Name = 'etichette') and (TSchedaTecnica(Bean).Etichette <> nil) then
+    Result := TSchedaTecnica(Bean).Etichette.Count;
   if (Name = 'voci') and (TSchedaTecnica(Bean).Voci <> nil) then
     Result := TSchedaTecnica(Bean).Voci.Count;
 end;
@@ -1850,12 +1944,20 @@ end;
 function TSchedaTecnica_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
 begin
   Result := nil;
+  if Name = 'etichette' then
+    Result := TSchedaTecnica(Bean).Etichette[Index];
   if Name = 'voci' then
     Result := TSchedaTecnica(Bean).Voci[Index];
 end;
 
 procedure TSchedaTecnica_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
 begin
+  if Name = 'etichette' then
+  begin
+    if TSchedaTecnica(Bean).Etichette = nil then
+      TSchedaTecnica(Bean).Etichette := TList<TEtichetta>.Create();
+    TSchedaTecnica(Bean).Etichette.Add(TEtichetta(Value));
+  end;
   if Name = 'voci' then
   begin
     if TSchedaTecnica(Bean).Voci = nil then
@@ -2327,7 +2429,7 @@ type
 
 function TDatiProdotto_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' nome descrizione categoria prezzo giacenza peso colore caratteristiche in_vendita ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' nome descrizione categoria prezzo giacenza peso colore caratteristiche etichette in_vendita ') >= 0;
 end;
 
 function TDatiProdotto_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -2425,6 +2527,17 @@ begin
         PspBeanNeedCount(Args, 0, 'TDatiProdotto.Caratteristiche');
         Result := PspText(Target.Caratteristiche);
       end;
+    'etichette':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TDatiProdotto.Etichette');
+        Target.Etichette := PspBeanText(Args, 0, 'TDatiProdotto.Etichette');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TDatiProdotto.Etichette');
+        Result := PspText(Target.Etichette);
+      end;
     'in_vendita':
       if IsAssignment then
       begin
@@ -2469,6 +2582,7 @@ begin
     + 'property Peso: string read write;' + #10
     + 'property Colore: string read write;' + #10
     + 'property Caratteristiche: string read write;' + #10
+    + 'property Etichette: string read write;' + #10
     + 'property In_Vendita: Boolean read write;' + #10
     ;
 end;
@@ -3487,6 +3601,62 @@ begin
   Result := False;
 end;
 
+function TEtichettaDao_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TEtichettaDao.Create(Session);
+end;
+
+procedure TEtichettaDao_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TEtichettaDao_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TEtichettaDao_Wiring.TypeName: string;
+begin
+  Result := 'TEtichettaDao';
+end;
+
+function TEtichettaDao_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TEtichettaDao_Wiring.Lineage: string;
+begin
+  Result := ' tetichettadao tpspentitydao ';
+end;
+
+function TEtichettaDao_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TEtichettaDao_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TEtichettaDao_Create;
+end;
+
+function TEtichettaDao_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TEtichettaDao_Assign;
+end;
+
+function TEtichettaDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
 function TSchedaTecnicaDao_Create(Session: TPspDbSession): TObject;
 begin
   Result := TSchedaTecnicaDao.Create(Session);
@@ -3494,6 +3664,9 @@ end;
 
 procedure TSchedaTecnicaDao_Assign(Target, Value: TObject; Index: Int);
 begin
+  case Index of
+    0: TSchedaTecnicaDao(Target).Etichette := TEtichettaDao(Value);
+  end;
 end;
 
 type
@@ -3525,7 +3698,7 @@ end;
 
 function TSchedaTecnicaDao_Wiring.Properties: string;
 begin
-  Result := '';
+  Result := 'Etichette=object:TEtichettaDao' + #10 + '';
 end;
 
 function TSchedaTecnicaDao_Wiring.Creator: TPspCreateFunction;
@@ -4503,13 +4676,14 @@ end;
 procedure TProdottoController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
-    0: TProdottoController(Target).Categorie := TCategoriaDao(Value);
-    1: TProdottoController(Target).Prodotti := TProdottoDao(Value);
-    2: TProdottoController(Target).Carrelli := TCarrelloDao(Value);
-    3: TProdottoController(Target).Spedizioni := TSpedizioneDao(Value);
-    4: TProdottoController(Target).Ordini := TOrdineDao(Value);
-    5: TProdottoController(Target).Fotografie := TFotoDao(Value);
-    6: TProdottoController(Target).Registro := TRegistroDao(Value);
+    0: TProdottoController(Target).SchedeTecniche := TSchedaTecnicaDao(Value);
+    1: TProdottoController(Target).Categorie := TCategoriaDao(Value);
+    2: TProdottoController(Target).Prodotti := TProdottoDao(Value);
+    3: TProdottoController(Target).Carrelli := TCarrelloDao(Value);
+    4: TProdottoController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TProdottoController(Target).Ordini := TOrdineDao(Value);
+    6: TProdottoController(Target).Fotografie := TFotoDao(Value);
+    7: TProdottoController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -4543,7 +4717,7 @@ end;
 
 function TProdottoController_Wiring.Properties: string;
 begin
-  Result := 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'SchedeTecniche=object:TSchedaTecnicaDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TProdottoController_Wiring.Creator: TPspCreateFunction;
@@ -6617,6 +6791,7 @@ initialization
   PspBeans().Provide(TRiga_Class.Create());
   PspBeans().Provide(TScheda_Class.Create());
   PspBeans().Provide(TCaratteristica_Class.Create());
+  PspBeans().Provide(TEtichetta_Class.Create());
   PspBeans().Provide(TSchedaTecnica_Class.Create());
   PspBeans().Provide(TSito_Class.Create());
   PspBeans().Provide(TUtente_Class.Create());
@@ -6641,6 +6816,7 @@ initialization
   PspBeans().ProvideWiring(TProdottoDao_Wiring.Create());
   PspBeans().ProvideWiring(TProdottoRigaDao_Wiring.Create());
   PspBeans().ProvideWiring(TRegistroDao_Wiring.Create());
+  PspBeans().ProvideWiring(TEtichettaDao_Wiring.Create());
   PspBeans().ProvideWiring(TSchedaTecnicaDao_Wiring.Create());
   PspBeans().ProvideWiring(TSpedizioneDao_Wiring.Create());
   PspBeans().ProvideWiring(TUtenteDao_Wiring.Create());

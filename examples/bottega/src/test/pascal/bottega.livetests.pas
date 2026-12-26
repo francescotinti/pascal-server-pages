@@ -1125,6 +1125,18 @@ begin
   FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<h1>Tovaglia di lino</h1>');
   FVisitor.Get('categoria/tessili-per-la-casa').ExpectText('Tovaglia di lino');
   Self.Stranger().Get('foto/' + NewProduct + '/1').ExpectText('fill="#aabbcc"');
+  { le etichette: un legame molti a molti. Il modulo le porta come testo, il DAO cambia la lista,
+    la sessione aggiunge e toglie le righe della tabella di mezzo }
+  Self.Check('prodotto: le etichette del modulo arrivano alla pagina, una tolta sparisce, quelle degli altri restano');
+  Self.ExpectEquals('302 /admin/prodotti/' + NewProduct, Self.SaveProduct(NewProduct, ['con_etichette=1', 'etichette=Regalo, lino , regalo']), 'etichette scritte');
+  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette">lino, regalo</p>');
+  FVisitor.Get('admin/prodotti/' + NewProduct).ExpectText('name="etichette" value="lino, regalo"');
+  Self.SaveProduct(NewProduct, ['con_etichette=1', 'etichette=lino']);
+  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette">lino</p>');
+  { chi salva senza quel campo non le tocca }
+  Self.SaveProduct(NewProduct, ['peso=600']);
+  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette">lino</p>');
+  FVisitor.Get('admin/prodotti/2').ExpectText('name="etichette" value="fatto a mano, regalo"');
   Self.Check('prodotto: un nome già usato dà un indirizzo diverso');
   Double := Self.Submit(FVisitor, 'admin/prodotti/nuovo', ['nome=Tovaglia di lino', 'categoria=5', 'prezzo=1', 'giacenza=0', 'peso=0', 'colore=#aabbcc']);
   DoubleNumber := AfterLast(Double, '/');
@@ -1990,11 +2002,11 @@ begin
   Self.SiteOptions(Command, 'base.sqlite');
   Command.Option('--migrate-status');
   Command.Start();
-  Self.Check('migrazioni: la base ha i dodici file della cartella (dieci SQL, due .psp) e i quattro passi compilati del motore (le tabelle dei token, dei valori monouso, del secondo fattore e della coda dei lavori), e il comando che lo dice esce con 0');
+  Self.Check('migrazioni: la base ha i tredici file della cartella (undici SQL, due .psp) e i quattro passi compilati del motore (le tabelle dei token, dei valori monouso, del secondo fattore e della coda dei lavori), e il comando che lo dice esce con 0');
   Self.ExpectNumber(0, Command.WaitExit(20000), 'esito del comando');
   Written := Command.Output();
-  Self.ExpectNumber(12, AllMatches(Written, '^bottega: 0[01][0-9]_.*\.(sql|psp): applicata \(20').Count, 'file applicati');
-  Self.ExpectNumber(16, CountIn(Written, #10), 'righe scritte dal comando');
+  Self.ExpectNumber(13, AllMatches(Written, '^bottega: 0[01][0-9]_.*\.(sql|psp): applicata \(20').Count, 'file applicati');
+  Self.ExpectNumber(17, CountIn(Written, #10), 'righe scritte dal comando');
   Self.Expect(HasMatch(Written, '^bottega: 015 lavori: applicata \(20'), 'manca il passo della coda dei lavori');
   Self.Expect(HasMatch(Written, '^bottega: 013 secondo fattore: applicata \(20'), 'manca il passo del secondo fattore');
   Self.Expect(HasMatch(Written, '^bottega: 011 token: applicata \(20'), 'manca il passo dei token');

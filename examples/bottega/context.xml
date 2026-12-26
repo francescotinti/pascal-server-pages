@@ -60,7 +60,12 @@
   <entity class="TSchedaTecnica" table="prodotti" db="bottega" auto="false">
     <id name="Id" column="id"/>
     <children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>
+    <!-- Le etichette: molti a molti. Un prodotto ne ha quante ne vuole, un'etichetta sta su più
+         prodotti; chi va con chi è nelle righe di prodotti_etichette, che non ha una classe. La
+         sessione aggiunge e toglie quelle righe quando la lista cambia; le etichette no. -->
+    <many-to-many property="Etichette" through="prodotti_etichette" own="prodotto_id" other="etichetta_id" order="Nome"/>
   </entity>
+  <entity class="TEtichetta" table="etichette" db="bottega"/>
 
   <!-- Il prodotto come riga dell'elenco dell'area: poche colonne e la categoria come oggetto
        legato (Reference, nel metodo Mapping). L'elenco si ordina anche per categoria attraverso il
@@ -77,6 +82,7 @@
   <bean id="registro" class="TRegistroDao"/>
   <bean id="appLogs" class="TAppLogDao"/>
   <bean id="utenti" class="TUtenteDao"/>
+  <bean id="etichette" class="TEtichettaDao"/>
   <bean id="schedeTecniche" class="TSchedaTecnicaDao"/>
   <bean id="righeProdotti" class="TProdottoRigaDao"/>
 

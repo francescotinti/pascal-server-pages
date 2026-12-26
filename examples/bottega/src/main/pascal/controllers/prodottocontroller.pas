@@ -6,13 +6,16 @@ unit prodottocontroller;
 interface
 
 uses
-  modelbase, prodottomodel, basecontroller;
+  modelbase, prodottomodel, basecontroller, schedatecnicadao;
 
 type
   TProdottoController = class(TBottegaController)
   private
+    FSchedeTecniche: TSchedaTecnicaDao;
     procedure MostraScheda(Prodotto: TProdotto; Foto: Int);
   published
+    { il DAO delle etichette e delle caratteristiche: lo mette qui il motore (context.xml) }
+    property SchedeTecniche: TSchedaTecnicaDao read FSchedeTecniche write FSchedeTecniche;
     { gli argomenti vengono dalla richiesta, per nome: Cat e Slug dall'indirizzo, Foto da ?foto= }
     procedure PerIndirizzo(const Cat, Slug: string; Foto: Int);
     procedure PerNumero(const Id: string; Foto: Int);
@@ -82,6 +85,8 @@ begin
   Scheda := TScheda(Bean('Scheda'));
   Scheda.Imposta(Prodotto);
   Prodotti.Caratteristiche(Scheda);
+  { le etichette vengono dal legame molti a molti della scheda tecnica }
+  Scheda.Etichette := SchedeTecniche.TestoEtichette(Prodotto.Id);
   Scheda.QuanteFoto := Fotografie.Quante(Prodotto.Id);
   if Scheda.QuanteFoto = 0 then
     Scheda.QuanteFoto := 4;

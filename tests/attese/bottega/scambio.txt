@@ -600,6 +600,9 @@ content-type: text/html; charset=utf-8
   </div>
   <div>
     <h1>Padella in ferro 28 cm</h1>
+
+    <p class="etichette">fatto a mano</p>
+
     <p class="grande-prezzo">59,00 €</p>
 
     <p>Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</p>
@@ -698,6 +701,9 @@ content-type: text/html; charset=utf-8
   </div>
   <div>
     <h1>Padella in ferro 28 cm</h1>
+
+    <p class="etichette">fatto a mano</p>
+
     <p class="grande-prezzo">59,00 €</p>
 
     <p>Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</p>
@@ -796,6 +802,9 @@ content-type: text/html; charset=utf-8
   </div>
   <div>
     <h1>Padella in ferro 28 cm</h1>
+
+    <p class="etichette">fatto a mano</p>
+
     <p class="grande-prezzo">59,00 €</p>
 
     <p>Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</p>
@@ -4989,6 +4998,8 @@ content-type: text/html; charset=utf-8
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
     <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000"></textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="0" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="0" required inputmode="numeric"></div>
@@ -5078,6 +5089,8 @@ Peso: 1,9 kg
 Provenienza: Italia
 Garanzia: 2 anni</textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="fatto a mano" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>
@@ -5332,6 +5345,8 @@ content-type: text/html; charset=utf-8
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
     <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000"></textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
     <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
     <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
@@ -5417,6 +5432,8 @@ content-type: text/html; charset=utf-8
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
     <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000"></textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="gratis" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
     <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="-1" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
     <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="x" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
@@ -5510,6 +5527,8 @@ content-type: text/html; charset=utf-8
     <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" rows="4" maxlength="1000"></textarea></div>
     <div class="field"><label for="caratteristiche">Caratteristiche, una per riga (Materiale: ferro)</label><textarea id="caratteristiche" name="caratteristiche" rows="5" maxlength="2000"></textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required field-error"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="0" required aria-invalid="true" aria-describedby="prezzo-error" inputmode="decimal"><p class="field-message" id="prezzo-error">Scrivi un prezzo, per esempio 12,50.</p></div>
     <div class="field field-required field-error"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="123456" required aria-invalid="true" aria-describedby="giacenza-error" inputmode="numeric"><p class="field-message" id="giacenza-error">Un numero da 0 a 99999.</p></div>
     <div class="field field-required field-error"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1234567" required aria-invalid="true" aria-describedby="peso-error" inputmode="numeric"><p class="field-message" id="peso-error">Il peso in grammi, da 0 a 999999.</p></div>
@@ -5599,6 +5618,8 @@ Peso: 140 g
 Provenienza: Italia
 Garanzia: 2 anni</textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="21,00" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="140" required inputmode="numeric"></div>
@@ -6138,6 +6159,8 @@ Peso: 1,9 kg
 Provenienza: Italia
 Garanzia: 2 anni</textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="fatto a mano" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>
@@ -6312,6 +6335,8 @@ Peso: 140 g
 Provenienza: Italia
 Garanzia: 2 anni</textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="19,90" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="6" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="650" required inputmode="numeric"></div>
@@ -6472,6 +6497,9 @@ content-type: text/html; charset=utf-8
   </div>
   <div>
     <h1>Padella in ferro 28 cm</h1>
+
+    <p class="etichette">fatto a mano</p>
+
     <p class="grande-prezzo">59,00 €</p>
 
     <p>Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</p>
@@ -6726,6 +6754,8 @@ Peso: 1,9 kg
 Provenienza: Italia
 Garanzia: 2 anni</textarea></div>
     <input type="hidden" name="con_caratteristiche" value="1">
+    <div class="field"><label for="etichette">Etichette, separate da virgole (regalo, fatto a mano)</label><input type="text" id="etichette" name="etichette" value="fatto a mano" maxlength="200"></div>
+    <input type="hidden" name="con_etichette" value="1">
     <div class="field field-required"><label for="prezzo">Prezzo di listino, in euro</label><input type="text" id="prezzo" name="prezzo" value="59,00" required inputmode="decimal"></div>
     <div class="field field-required"><label for="giacenza">Disponibili</label><input type="text" id="giacenza" name="giacenza" value="14" required inputmode="numeric"></div>
     <div class="field field-required"><label for="peso">Peso in grammi (per la spedizione)</label><input type="text" id="peso" name="peso" value="1900" required inputmode="numeric"></div>
@@ -8653,6 +8683,9 @@ content-type: text/html; charset=utf-8
   </div>
   <div>
     <h1>Padella in ferro 28 cm</h1>
+
+    <p class="etichette">fatto a mano</p>
+
     <p class="grande-prezzo">59,00 €</p>
 
     <p>Padella in ferro battuto, da stagionare: migliora a ogni cottura e dura una vita.</p>

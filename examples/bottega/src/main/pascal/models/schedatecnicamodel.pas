@@ -22,11 +22,25 @@ type
     property Valore: string read FValore write FValore;
   end;
 
+  { Un'etichetta che un prodotto può avere («regalo», «fatto a mano»): una riga della tabella
+    etichette. La stessa etichetta sta su più prodotti. }
+  TEtichetta = class(TPspBean)
+  private
+    FId: Int;
+    FNome: string;
+  published
+    property Id: Int read FId write FId;
+    property Nome: string read FNome write FNome;
+  end;
+
   TSchedaTecnica = class(TPspBean)
   private
     FId: Int;
     FVoci: TList<TCaratteristica>;
+    FEtichette: TList<TEtichetta>;
   public
+    { le etichette: un legame molti a molti (context.xml), attraverso la tabella prodotti_etichette }
+    property Etichette: TList<TEtichetta> read FEtichette write FEtichette;
     { le caratteristiche: un legame con cascata (context.xml), che le viste non vedono }
     property Voci: TList<TCaratteristica> read FVoci write FVoci;
   published
