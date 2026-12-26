@@ -2,6 +2,38 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — `basedb`: le colonne per nome, e `Fetch` rimisurato
+
+L'ipotesi della voce qui sotto era giusta, e il rimedio è piccolo (chiesto dall'utente).
+
+- **Il difetto**: `TDbStatement.ColumnIndex` rifaceva il minuscolo di ogni nome di colonna del
+  risultato a ogni ricerca, e leggere un valore per nome cerca due volte (è NULL? quanto vale?).
+- **Il rimedio** (`basedb` `1d2eb2d`): i nomi stanno in un dizionario riempito alla prima ricerca
+  dell'istruzione; chi scrive il nome già in minuscolo non paga nemmeno una copia. Di due colonne con
+  lo stesso nome vale la prima, come prima.
+- **`Fetch` rimisurato** (stesso programma, stesse basi sulla stessa macchina; microsecondi a pagina
+  di 20 righe, prime cinque pagine: solo righe / `Fetch` / poi `LoadReferences`; fra parentesi prima
+  del rimedio):
+
+  | | solo righe | `Fetch` | poi `LoadReferences` |
+  |---|---|---|---|
+  | SQLite | 78 (244) | 148 (507) | 215 (412) |
+  | PostgreSQL | 174 (309) | 318 (640) | 380 (543) |
+  | MariaDB | 174 (231) | 301 (436) | 423 (496) |
+  | MySQL 8 | 568 (624) | 679 (830) | 782 (913) |
+
+  Ora `Fetch` vince nelle prime pagine su tutte e quattro (dal 13 al 31%). In pagine lontane perde
+  ancora (SQLite 294 contro 236, PostgreSQL 987 contro 670): l'unione si fa anche per le righe
+  saltate, e questo non dipende da noi. Su 2 000 righe: SQLite 10,5 ms contro 13,7 (prima 45 contro
+  29), sui server 14–16 contro 13–14: pari.
+- **Il sito**: quasi nulla. Bottega, programma di prima contro nuovo (`ab -k -c 8 -n 8000`, tre giri
+  alternati, mediana, basi in `/dev/shm`, senza `--dev`, nessuna risposta non 2xx): home 1 954 →
+  1 974 richieste al secondo, categoria 5 000 → 5 093, prodotto 7 548 → 7 637, listino 4 288 → 4 348
+  (1–2%). Il guadagno è di chi legge molte righe per nome: l'ORM usato da solo.
+- **Verifiche**: `basedb` 28 test, `migrationsdb` 15, `authdb` 20, `pasbernate` 15, tutti coi tre
+  server; qui, senza `BASEDB_SRC`, 304 + 22 sulle tre basi, prove dal vivo 210, 10, 272, risposte
+  registrate 234.
+
 ## 2026-12-26 — Dopo H3: la velocità di `Fetch`, il prodotto senza categoria, lo storico della memoria
 
 Quattro cose chieste dall'utente dopo H3.

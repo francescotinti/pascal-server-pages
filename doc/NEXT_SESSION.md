@@ -181,11 +181,10 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   l'oggetto d'esempio non attraversa i legami; `Save` e `Update` non salvano i legati
   (lo fa la sessione, con `cascade`); la cascata scrive una lista solo se è stata caricata; una lista già
   piena non si ricarica (errore); molti a molti non c'è (due liste con una classe in mezzo).
-- **Velocità di `Fetch`** (misurata il 2026-12-26, `HISTORY.md`): con la base sulla stessa macchina non
-  vince su `LoadReferences`. Ipotesi sul perché, non verificata: `basedb` cerca una colonna per nome
-  rifacendo il minuscolo di tutti i nomi a ogni lettura (`TDbStatement.ColumnIndex`), e `Fetch` legge
-  più colonne per riga. Rimedio possibile: in `basedb` l'indice dei nomi calcolato una volta per
-  istruzione; gioverebbe a ogni lettura per nome. Non provato con una base in rete.
+- **Velocità di `Fetch`** (misurata il 2026-12-26 dopo il rimedio in `basedb`, `HISTORY.md`): vince nelle
+  prime pagine, perde nelle pagine lontane, pari su un elenco intero. Non provato con una base in rete.
+  Nel motore le pagine leggono le colonne per nome per un'altra strada (`pspdb`): da guardare se anche
+  lì c'è lo stesso costo.
 - `pasbernate` da sola (`TOrmBasedb`): chi non chiama `Close` alla fine di un'unità di lavoro lascia
   aperte le istruzioni preparate (MySQL si ferma a 16 382). Nel motore non succede (le chiude la
   sessione dei dati). Da dire nel README della libreria, o da chiudere da sé.
