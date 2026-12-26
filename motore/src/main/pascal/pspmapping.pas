@@ -81,6 +81,7 @@ begin
   FByFault.Add('orphans-need-list', '%1.%2: «orphans» vale per una lista (Children) dichiarata con cascade');
   FByFault.Add('link-not-integer', '%1.%2: il legame «%3» non è una proprietà intera con una colonna della classe');
   FByFault.Add('key-nullable', '%1: la chiave «%2» non può essere NULL');
+  FByFault.Add('version-not-integer', '%1: la versione «%2» dev''essere una colonna intera, non la chiave, mai NULL');
   FByFault.Add('key-not-integer', '%1: la chiave «%2» dev''essere un numero intero');
   FByFault.Add('dao-no-table', '%1: la classe %2 non dichiara una tabella (il metodo Mapping, o <entity> nel file del sito)');
   FByFault.Add('no-entity', '%1.%2: manca l''oggetto');
@@ -97,6 +98,7 @@ begin
   FByFault.Add('list-item-clash', '%1.%2: nella lista c''è un oggetto %3 con la chiave %4, ma la sessione ne segue già un altro per quella riga');
   FByFault.Add('not-managed', '%1.%2: l''oggetto non è seguito dalla sessione (lo è quello che viene da Find, Require, Query)');
   FByFault.Add('no-row', '%1: nessuna riga con %2 = %3');
+  FByFault.Add('row-stale', '%1: la riga con %2 = %3 è stata scritta da qualcun altro dopo la lettura (aveva la versione %4)');
   FByFault.Add('already-managed', '%1.Persist: l''oggetto è già seguito dalla sessione: ciò che cambia lo scrive Flush');
   FByFault.Add('persist-clash', '%1.Persist: la sessione segue già un altro oggetto per la riga %2');
   FByFault.Add('bad-cascade', 'cascade «%1»: vale «save» oppure «all»');

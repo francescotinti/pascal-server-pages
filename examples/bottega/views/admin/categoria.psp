@@ -4,6 +4,7 @@
 <h1><%= Html(Sito.Titolo) %></h1>
 <form method="post" action="admin/categorie/<%= Html(Modulo.Value('id')) %>" class="stretto">
   <% CampoToken; %>
+  <input type="hidden" name="versione" value="<%= Html(Modulo.Value('versione')) %>">
   <% TCampoTesto.Create('nome', 'Nome', 'text').Scrivi; %>
   <% TCampoTesto.Create('slug', 'Indirizzo: /categoria/…', 'text').Scrivi; %>
   <p class="nota">Cambiandolo cambiano anche gli indirizzi dei suoi prodotti: quelli di prima rimandano ai nuovi, la pagina della categoria no.</p>

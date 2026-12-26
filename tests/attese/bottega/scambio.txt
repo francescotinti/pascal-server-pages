@@ -7042,6 +7042,7 @@ content-type: text/html; charset=utf-8
 <h1>Categoria Cucina</h1>
 <form method="post" action="admin/categorie/1" class="stretto">
   <input type="hidden" name="token" value="…">
+  <input type="hidden" name="versione" value="0">
   <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Cucina"></p>
   <p class="campo"><label for="slug">Indirizzo: /categoria/…</label><input type="text" id="slug" name="slug" value="cucina"></p>
   <p class="nota">Cambiandolo cambiano anche gli indirizzi dei suoi prodotti: quelli di prima rimandano ai nuovi, la pagina della categoria no.</p>
@@ -7794,11 +7795,11 @@ location: /admin/categorie
 content-type: text/html; charset=utf-8
 location: /admin/categorie
 
---- /admin/categorie/5 [8 opzioni] stato: 302
+--- /admin/categorie/5 [10 opzioni] stato: 302
 content-type: text/html; charset=utf-8
 location: /admin/categorie/5
 
---- /admin/categorie/5 [6 opzioni] stato: 200
+--- /admin/categorie/5 [8 opzioni] stato: 200
 content-type: text/html; charset=utf-8
 
 <!DOCTYPE html>
@@ -7856,6 +7857,7 @@ content-type: text/html; charset=utf-8
 <h1>Categoria Tessili</h1>
 <form method="post" action="admin/categorie/5" class="stretto">
   <input type="hidden" name="token" value="…">
+  <input type="hidden" name="versione" value="2">
   <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Tessili"></p>
   <p class="campo"><label for="slug">Indirizzo: /categoria/…</label><input type="text" id="slug" name="slug" value="giardino" aria-invalid="true"><span class="errore">Un’altra categoria ha già questo indirizzo.</span></p>
   <p class="nota">Cambiandolo cambiano anche gli indirizzi dei suoi prodotti: quelli di prima rimandano ai nuovi, la pagina della categoria no.</p>
@@ -7880,7 +7882,90 @@ content-type: text/html; charset=utf-8
 </html>
 
 
---- /admin/categorie/1 [8 opzioni] stato: 302
+--- /admin/categorie/5 [8 opzioni] stato: 200
+content-type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Categoria Tessili — Bottega</title>
+<link rel="stylesheet" href="stile.css?v=VERSIONE">
+
+</head>
+<body>
+<header class="testata">
+  <a class="marchio" href="/">Bottega</a>
+  <nav>
+
+
+    <a href="categoria/casa">Casa</a>
+
+    <a href="categoria/cucina">Cucina</a>
+
+    <a href="categoria/giardino">Giardino</a>
+
+    <a href="categoria/tessili">Tessili</a>
+
+    <a href="categoria/cancelleria">Cancelleria</a>
+
+    <a href="categoria/vuota">Vuota</a>
+
+  </nav>
+  <div class="conti">
+    <a href="carrello">Carrello (<span id="pezzi">0</span>)</a>
+  </div>
+</header>
+<main>
+
+
+<nav class="admin" aria-label="Amministrazione">
+  <b>Amministrazione</b>
+  <a href="admin/ordini">Ordini</a>
+  <a href="admin/prodotti">Prodotti</a>
+  <a href="admin/categorie">Categorie</a>
+  <a href="admin/utenti">Utenti</a>
+  <a href="admin/registro">Registro</a>
+  <a href="admin/logger">Logger</a>
+  <a href="admin/errori">Errori</a>
+  <a href="admin/stato">Stato</a>
+  <a href="admin/lavori">Lavori</a>
+  <span class="chi"><a href="admin/profilo">confronto</a> · amministratore</span>
+  <form method="post" action="admin/esci"><input type="hidden" name="token" value="…"><button>Esci</button></form>
+</nav>
+
+<p class="briciole"><a href="admin/categorie">Categorie</a> › Categoria Tessili</p>
+<h1>Categoria Tessili</h1>
+<form method="post" action="admin/categorie/5" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <input type="hidden" name="versione" value="1">
+  <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Stoffe" aria-invalid="true"><span class="errore">Qualcun altro ha cambiato questa categoria dopo che hai aperto la scheda: riaprila e rifai la modifica.</span></p>
+  <p class="campo"><label for="slug">Indirizzo: /categoria/…</label><input type="text" id="slug" name="slug" value="stoffe"></p>
+  <p class="nota">Cambiandolo cambiano anche gli indirizzi dei suoi prodotti: quelli di prima rimandano ai nuovi, la pagina della categoria no.</p>
+  <p class="campo"><label for="descrizione">Descrizione</label><input type="text" id="descrizione" name="descrizione" value=""></p>
+  <p><button class="primario">Salva</button> <a href="categoria/stoffe">Vedi nel negozio</a></p>
+</form>
+<form method="post" action="admin/categorie/5" class="stretto">
+  <input type="hidden" name="token" value="…">
+  <input type="hidden" name="azione" value="togli">
+
+  <p><button>Togli la categoria</button> <span class="nota">È vuota.</span></p>
+
+</form>
+</main>
+<footer class="piede">
+  <p>Bottega è un sito dimostrativo scritto in Pascal Server Pages con controller compilati: prodotti, ordini e pagamenti sono finti.</p>
+  <p><a href="listino">Listino completo</a></p>
+  <p>Prezzi IVA inclusa · Spedizione gratuita in Italia sopra una certa spesa · Reso entro 14 giorni</p>
+</footer>
+<script src="bottega.js?v=VERSIONE" defer></script>
+</body>
+</html>
+
+
+--- /admin/categorie/1 [10 opzioni] stato: 302
 content-type: text/html; charset=utf-8
 location: /admin/categorie/1
 
@@ -8149,6 +8234,7 @@ content-type: text/html; charset=utf-8
 <h1>Categoria Tessili</h1>
 <form method="post" action="admin/categorie/5" class="stretto">
   <input type="hidden" name="token" value="…">
+  <input type="hidden" name="versione" value="2">
   <p class="campo"><label for="nome">Nome</label><input type="text" id="nome" name="nome" value="Tessili"></p>
   <p class="campo"><label for="slug">Indirizzo: /categoria/…</label><input type="text" id="slug" name="slug" value="tessili"></p>
   <p class="nota">Cambiandolo cambiano anche gli indirizzi dei suoi prodotti: quelli di prima rimandano ai nuovi, la pagina della categoria no.</p>

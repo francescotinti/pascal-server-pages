@@ -1173,9 +1173,11 @@ begin
   Self.Submit('admin/categorie', ['azione=giu', 'id=1']);
   Self.Submit('admin/categorie', ['azione=giu', 'id=99']);
   Self.Submit('admin/categorie', ['azione=su', 'id=12345678901']);
-  Self.Submit('admin/categorie/5', ['nome=Tessili', 'slug=tessili', 'descrizione=']);
-  Self.Submit('admin/categorie/5', ['nome=Tessili', 'slug=giardino']);
-  Self.Submit('admin/categorie/1', ['nome=Cucina', 'slug=in-cucina', 'descrizione=Pentole e utensili.']);
+  { ogni salvataggio manda la versione che il modulo aveva (una mossa nel menu la fa salire) }
+  Self.Submit('admin/categorie/5', ['nome=Tessili', 'slug=tessili', 'descrizione=', 'versione=1']);
+  Self.Submit('admin/categorie/5', ['nome=Tessili', 'slug=giardino', 'versione=2']);
+  Self.Submit('admin/categorie/5', ['nome=Stoffe', 'slug=stoffe', 'versione=1']);
+  Self.Submit('admin/categorie/1', ['nome=Cucina', 'slug=in-cucina', 'descrizione=Pentole e utensili.', 'versione=1']);
   Self.Submit('admin/categorie/1', ['azione=togli']);
   Self.Submit('admin/categorie/6', ['azione=togli']);
   Self.Submit('admin/categorie/99', ['azione=togli']);

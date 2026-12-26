@@ -286,6 +286,9 @@ type
     function NewBean: TPspBean; override;
     function Wrap(Bean: TPspBean): TPspBeanObject; override;
     function Declarations: string; override;
+    function Stored: string; override;
+    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;
+    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;
   end;
 
 function TCategoria_Object.HasMember(const Member: string): Boolean;
@@ -386,6 +389,32 @@ begin
     + 'property Nome: string read write;' + #10
     + 'property Descrizione: string read write;' + #10
     ;
+end;
+
+function TCategoria_Class.Stored: string;
+begin
+  Result := ''
+    + 'property Versione: Int read write;' + #10
+    ;
+end;
+
+function TCategoria_Class.StoredGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := PspNone();
+  case Name of
+    'versione': Result := PspInteger(Int64(TCategoria(Bean).Versione));
+  else
+    PspBeanNoMember('TCategoria', Name);
+  end;
+end;
+
+procedure TCategoria_Class.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);
+begin
+  case Name of
+    'versione': TCategoria(Bean).Versione := Int(PspBeanInteger(Args, 0, 'TCategoria.Versione'));
+  else
+    PspBeanNoMember('TCategoria', Name);
+  end;
 end;
 
 type

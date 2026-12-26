@@ -11,10 +11,13 @@ uses
 type
   TCategoria = class(TPspBean)
   private
-    FId, FOrdine: Int;
+    FId, FOrdine, FVersione: Int;
     FSlug, FNome, FDescrizione: string;
   public
     procedure Mapping(Into: TPspMapping); override;
+    { quante volte la riga è stata scritta: si conserva e non si mostra. Chi scrive deve portare
+      quella che ha letto, o la scrittura è rifiutata (EPspStale) }
+    property Versione: Int read FVersione write FVersione;
   published
     property Id: Int read FId write FId;
     { il posto nel menu }
@@ -30,6 +33,8 @@ procedure TCategoria.Mapping(Into: TPspMapping);
 begin
   { le colonne hanno il nome delle proprietà: non c'è altro da dire }
   Into.Table('categorie');
+  { il blocco ottimistico: due che salvano la stessa scheda non si sovrascrivono in silenzio }
+  Into.Version('Versione');
 end;
 
 end.

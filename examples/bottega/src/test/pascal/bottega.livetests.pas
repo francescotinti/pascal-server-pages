@@ -1087,7 +1087,7 @@ end;
   dalla vendita. }
 procedure TBottegaLiveTests.CategoriesAndNewProducts;
 var
-  Created, NewProduct, Double, DoubleNumber, Board: string;
+  Created, NewProduct, Double, DoubleNumber, Board, OpenedVersion, SavedVersion: string;
 begin
   Self.Check('categoria: creata, in fondo al menu, con l indirizzo ricavato dal nome');
   Self.ExpectEquals('302 /admin/categorie', Self.Submit(FVisitor, 'admin/categorie', ['azione=crea', 'nome=Tessili per la casa', 'slug=', 'descrizione=Lino e cotone']), 'categoria creata');
@@ -1140,10 +1140,24 @@ begin
   FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectStatus(404);
   Self.SaveProduct(NewProduct, ['in_vendita=1']);
   Self.Check('categoria: rinominata, i prodotti cambiano indirizzo e quello vecchio rimanda');
-  Self.ExpectEquals('302 /admin/categorie/5', Self.Submit(FVisitor, 'admin/categorie/5', ['nome=Tessili', 'slug=tessili', 'descrizione=Lino e cotone']), 'categoria rinominata');
+  { il modulo porta la versione della riga letta, in un campo nascosto: la manda chi salva }
+  OpenedVersion := TextBetween(FVisitor.Get('admin/categorie/5').Body, 'name="versione" value="', '"');
+  Self.ExpectEquals('302 /admin/categorie/5', Self.Submit(FVisitor, 'admin/categorie/5', ['nome=Tessili', 'slug=tessili', 'descrizione=Lino e cotone',
+    'versione=' + OpenedVersion]), 'categoria rinominata');
   FVisitor.Get('tessili/tovaglia-di-lino').ExpectStatus(200);
   Self.Stranger().Get('tessili-per-la-casa/tovaglia-di-lino').ExpectRedirect(301, '/tessili/tovaglia-di-lino');
   FVisitor.Get('categoria/tessili').ExpectStatus(200);
+  { il blocco ottimistico: una scheda aperta prima dell'ultima scrittura porta la versione vecchia }
+  Self.Check('categoria: chi salva una scheda aperta prima dell''ultima modifica è rifiutato, e nulla cambia');
+  SavedVersion := TextBetween(FVisitor.Get('admin/categorie/5').Body, 'name="versione" value="', '"');
+  Self.ExpectEquals(IntToStr(StrToInt(OpenedVersion) + 1), SavedVersion, 'la versione dopo il salvataggio');
+  Self.Submit(FVisitor, 'admin/categorie/5', ['nome=Stoffe', 'slug=stoffe', 'descrizione=Lino e cotone', 'versione=' + OpenedVersion]);
+  Self.ExpectNumber(200, FLast.Status, 'il salvataggio con la versione vecchia');
+  FLast.ExpectText('Qualcun altro ha cambiato questa categoria');
+  FVisitor.Get('categoria/stoffe').ExpectStatus(404);
+  FVisitor.Get('categoria/tessili').ExpectText('Tessili').ExpectNoText('Stoffe');
+  Self.ExpectEquals('302 /admin/categorie/5', Self.Submit(FVisitor, 'admin/categorie/5', ['nome=Tessili', 'slug=tessili', 'descrizione=Lino e cotone',
+    'versione=' + SavedVersion]), 'il salvataggio con la versione giusta');
   Self.Check('prodotto: spostato in un altra categoria');
   Self.ExpectEquals('302 /admin/prodotti/' + NewProduct, Self.SaveProduct(NewProduct, ['categoria=1']), 'spostamento');
   FVisitor.Get('cucina/tovaglia-di-lino').ExpectStatus(200);
@@ -1976,11 +1990,11 @@ begin
   Self.SiteOptions(Command, 'base.sqlite');
   Command.Option('--migrate-status');
   Command.Start();
-  Self.Check('migrazioni: la base ha gli undici file della cartella (nove SQL, due .psp) e i quattro passi compilati del motore (le tabelle dei token, dei valori monouso, del secondo fattore e della coda dei lavori), e il comando che lo dice esce con 0');
+  Self.Check('migrazioni: la base ha i dodici file della cartella (dieci SQL, due .psp) e i quattro passi compilati del motore (le tabelle dei token, dei valori monouso, del secondo fattore e della coda dei lavori), e il comando che lo dice esce con 0');
   Self.ExpectNumber(0, Command.WaitExit(20000), 'esito del comando');
   Written := Command.Output();
-  Self.ExpectNumber(11, AllMatches(Written, '^bottega: 0[01][0-9]_.*\.(sql|psp): applicata \(20').Count, 'file applicati');
-  Self.ExpectNumber(15, CountIn(Written, #10), 'righe scritte dal comando');
+  Self.ExpectNumber(12, AllMatches(Written, '^bottega: 0[01][0-9]_.*\.(sql|psp): applicata \(20').Count, 'file applicati');
+  Self.ExpectNumber(16, CountIn(Written, #10), 'righe scritte dal comando');
   Self.Expect(HasMatch(Written, '^bottega: 015 lavori: applicata \(20'), 'manca il passo della coda dei lavori');
   Self.Expect(HasMatch(Written, '^bottega: 013 secondo fattore: applicata \(20'), 'manca il passo del secondo fattore');
   Self.Expect(HasMatch(Written, '^bottega: 011 token: applicata \(20'), 'manca il passo dei token');

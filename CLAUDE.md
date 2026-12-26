@@ -69,7 +69,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
   cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `src/test/pascal/bottega.livetests.pas`:
-  attese 272 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
+  attese 273 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
@@ -91,7 +91,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   sole colonne cambiate, cascata, ricerca per esempio, generatore dei descrittori; sopra `basedb`; repository
   `francescotinti/pasbernate`): come le altre, commit in `toolchain.version`, clonata in `~/.cache/psp/pasbernate`,
   in inglese; per lavorarci `PASBERNATE_SRC=~/IdeaProjects/pasbernate`; suo `build.sh` con `PASBERNATE_TEST_PG`,
-  `…_MYSQL`, `…_MYSQL8`: attesi 15 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
+  `…_MYSQL`, `…_MYSQL8`: attesi 16 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
   (nomi `Psp…`, alias dei suoi tipi): i suoi errori portano un codice e le parti, il testo italiano è in
   `TPspOrmTexts` (`pspmapping.pas`): un messaggio nuovo della libreria va aggiunto lì, o esce in inglese. Una
   correzione all'ORM si fa nella libreria, non qui.
@@ -132,9 +132,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (304 tests)»
     ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (272): tre righe «ALL OK (N checks)»
+    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (273): tre righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
-    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 272)
+    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 273)
     ./build.sh snapshot              # le risposte di tests/attese (server.snapshots.pas): «ALL OK (207 checks)», 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
@@ -165,7 +165,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
   `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
-- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 272) in
+- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 273) in
   `pasbuild-plugins.properties`, `CLAUDE.md`, `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
   `deploy/psp.ini`, `doc/TECNICO.md`; se è una bandiera senza valore anche in `FlagNames`
@@ -290,6 +290,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 
 ### Pagine, viste e oggetti
 
+- Una classe con la versione (`Into.Version`): chi salva da un modulo manda la versione letta (campo nascosto),
+  anche negli script di prova; senza, il salvataggio è rifiutato come scheda vecchia.
 - Una proprietà `public` scrivibile di un tipo semplice è una colonna per il DAO generico (conservata, non
   mostrata): aggiunta a un'entità senza `auto="false"` va esclusa (`Skip`), o l'avvio dice la colonna che manca.
 - In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe

@@ -23,8 +23,11 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   nome scelto dall'utente perché dica Hibernate a chi lo conosce). **Estrazione finita** (E1–E4): il motore
   usa la libreria, e una correzione all'ORM si fa lì. **Fatta H3** (dentro la libreria: a condizioni e ordine attraverso un legame,
   `'Categoria.Nome'`; b `Fetch`; c «o» con `AnyOf`, `CountBy`, `SumOf`; d l'elenco dei prodotti dell'area
-  della bottega sul DAO generico). **Prossima: H4** (versioni, molti a molti, caricamento pigro), da
-  pianificare e far approvare.
+  della bottega sul DAO generico). **H4 approvata** (2026-12-26) in quattro tappe, con le
+  scelte proposte: la versione degli utenti resta com'è, molti a molti con le etichette dei prodotti
+  nella bottega, caricamento pigro con `Need` esplicito. **Fatta H4a** (versioni: `Version`,
+  `<version>`, `EPspStale`; la scheda di una categoria). **Prossima: H4b** (entità di sola lettura,
+  convertitori di colonna), poi H4c (molti a molti), H4d (`Need`).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -151,7 +154,9 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 
 - **Utenti della bottega**: tutto sul DAO generico; le scritture di una o due colonne passano dalla
   sessione (H2d). `CambiaParola` legge la versione e scrive versione + 1: due cambi nello stesso istante
-  darebbero lo stesso numero (prima era un `versione + 1` dentro l'SQL); lo chiude il blocco ottimistico (H4).
+  darebbero lo stesso numero (prima era un `versione + 1` dentro l'SQL). Resta così (utente,
+  2026-12-26): quella colonna serve a far uscire le altre sessioni, e come versione dell'ORM salirebbe
+  a ogni scrittura; chiudere la gara vorrebbe una seconda colonna.
 - **Proprietà `public`**: ogni proprietà `public` scrivibile di un tipo semplice è una colonna, anche
   nelle entità già scritte: chi ne aggiunge una a un'entità senza `auto="false"` deve escluderla (`Skip`)
   o l'avvio si ferma dicendo la colonna che manca. Scelta approvata dall'utente; l'alternativa era un
@@ -170,6 +175,12 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - L'avviso con `--dev` per i cambi non scritti a fine richiesta (logger `psp.orm`) non ha una prova
   automatica: nessun sito d'esempio lascia cambi non scritti.
 
+- **Versioni** (H4a): per un oggetto seguito vale la versione letta dalla sessione, come in Hibernate
+  (nota del 2026-12-26: la prima stesura faceva valere il numero nell'oggetto; corretta prima del
+  commit del motore). `Delete(chiave)` non chiede la versione. Nella bottega ha la versione solo la
+  categoria; chi salva una scheda vecchia vede il rifiuto e deve riaprirla (non c'è «mostrami che
+  cosa è cambiato»). Uno spostamento nel menu fa salire la versione: una scheda aperta prima è
+  vecchia anche se nome e indirizzo non sono cambiati.
 - `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
   accanto a un NULL) ci vuole altro.
 - La chiave è un intero solo.

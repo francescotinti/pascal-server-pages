@@ -927,8 +927,31 @@ cambia l'oggetto, e la scrittura la fa la sessione:
   da togliere, dall'ultima seguita alla prima. `Persist` scrive subito.
 - **Una riga sparita** mentre l'oggetto cambiava: `Flush` solleva `EPspNotFound`. La chiave di un
   oggetto seguito non si cambia (`EPspMapping`).
-- **Due richieste sulla stessa riga**: vince l'ultima che scrive, colonna per colonna. Il controllo
-  della versione (il blocco ottimistico) è la tappa H4.
+- **Due richieste sulla stessa riga**: vince l'ultima che scrive, colonna per colonna, a meno che la
+  classe dichiari una versione (qui sotto).
+
+**La versione: il blocco ottimistico.** Una classe può dichiarare una proprietà intera che conta le
+scritture della riga: è il `@Version` di Hibernate.
+
+    Into.Version('Versione');            { nel metodo Mapping; nel file del sito: <version name="Versione"/> }
+
+Ogni scrittura della riga (`Update`, `Flush`, `Remove`) chiede alla base che la riga abbia ancora la
+versione letta (`… where id = :k and versione = :letta`) e la porta alla successiva. Se nel frattempo
+un altro ha scritto, nessuna riga cambia e la scrittura solleva `EPspStale`: nulla è stato scritto.
+
+- **Un oggetto staccato** (`Get`, `Load`, poi `Update`) porta la sua versione: vale quella che sta
+  nell'oggetto. È il modo del modulo web: la versione letta va in un campo nascosto, torna con
+  l'invio, la si rimette nell'oggetto prima di `Update`; chi salva una scheda aperta prima
+  dell'ultima modifica è rifiutato. Nella bottega: la scheda di una categoria
+  (`TCategoriaDao.Aggiorna`, `admincategoriecontroller`).
+- **Un oggetto seguito** (`Find`, `Require`, `Query`, poi `Flush`) ha la versione che la sessione ha
+  letto: un numero scritto a mano nella proprietà è ignorato e sovrascritto alla prossima scrittura,
+  come in Hibernate.
+- `Remove` chiede la versione; una riga già sparita non è un errore. `Delete(chiave)`, che non ha un
+  oggetto, non la chiede.
+- Una riga che non c'è resta `False` per `Update` ed `EPspNotFound` per `Flush`: `EPspStale` vuol dire
+  che c'è, con un'altra versione.
+- Una riga nuova nasce con la versione che l'oggetto ha (zero); la colonna è intera, mai NULL.
 
 **La cascata: scrivere anche i legati.** Un legame dichiarato con `cascade` dice che ciò che la sessione
 scrive di un oggetto lo scrive anche dei suoi legati. È il `cascade` di Hibernate.
@@ -1007,6 +1030,7 @@ classe non diventa una colonna da sola. Nel file del sito l'elenco si scrive coi
 |---|---|---|
 | `OnlyListed()` | `auto="false"` | sono colonne solo la chiave e le proprietà elencate |
 | `Key('Id')` e `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | la chiave e la sua colonna |
+| `Version('Versione')` | `<version name="Versione" [column="versione"]/>` | la proprietà che conta le scritture della riga (il blocco ottimistico) |
 | `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | elenca una proprietà; senza `column` la colonna ha il nome della regola |
 
 `<property>` e `<column>` dicono la stessa cosa (cambia chi si chiama `name`): il primo è per chi viene
@@ -1159,7 +1183,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key auto]>`, con dentro `<id name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key auto]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

@@ -382,7 +382,7 @@ begin
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci; drop table x">: table: «merci; drop table x» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     Loaded('<entity class="TArticolo" table="merci; drop table x"/>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <property>, <column>, <skip>, <reference> e <children>',
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference> e <children>',
     Loaded('<entity class="TArticolo" table="merci"><campo/></entity>'));
   PspResetMappings();
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <column property="Colore" name="colore">: la classe TArticolo non ha una proprietà con questo nome che si possa conservare',
@@ -638,7 +638,7 @@ var
   Found: TList<TPspBean>;
   Declared: TPspMapping;
   First, Second: Int64;
-  Json: string;
+  Json, Late: string;
 begin
   PspResetMappings();
   Registry := TPspDbRegistry.Create();
@@ -717,6 +717,46 @@ begin
   Read := TConto.Create();
   AssertTrue(Accounts.Get(First, Read));
   AssertEquals('Ada|terza|3|2027-01-31', Read.Titolare + '|' + Read.Impronta + '|' + IntToStr(Read.Tentativi) + '|' + Read.Scadenza.ToString());
+  { la versione (il blocco ottimistico), detta dal file del sito: i tentativi fanno da versione. Due
+    leggono la stessa riga: il primo che scrive la porta alla versione dopo, il secondo è rifiutato }
+  AssertEquals('', Loaded('<entity class="TConto"><version name="Tentativi"/></entity>'));
+  Accounts := TContoDao.Create(Session);
+  Account := TConto.Create();
+  AssertTrue(Accounts.Get(First, Account));
+  AssertTrue(Accounts.Get(First, Read));
+  Account.Titolare := 'Prima';
+  AssertTrue(Accounts.Update(Account));
+  AssertEquals(4, Account.Tentativi);
+  Read.Titolare := 'Seconda';
+  Late := '';
+  try
+    Accounts.Update(Read);
+  except
+    on E: EPspStale do
+      Late := E.Message;
+  end;
+  AssertEquals('TConto: la riga con id = ' + IntToStr(First) + ' è stata scritta da qualcun altro dopo la lettura (aveva la versione 3)', Late);
+  Read := TConto.Create();
+  AssertTrue(Accounts.Get(First, Read));
+  AssertEquals('Prima|4', Read.Titolare + '|' + IntToStr(Read.Tentativi));
+  { anche per un oggetto seguito: la sessione chiede la versione che l'oggetto porta }
+  Account := TConto(Accounts.Require(First));
+  Run(Session, 'update psp_prova_conti set tentativi = 9 where id = ' + IntToStr(First));
+  Account.Titolare := 'Tardi';
+  Late := '';
+  try
+    Accounts.Flush();
+  except
+    on E: EPspStale do
+      Late := E.Message;
+  end;
+  AssertEquals('TConto: la riga con id = ' + IntToStr(First) + ' è stata scritta da qualcun altro dopo la lettura (aveva la versione 4)', Late);
+  Accounts.Clear();
+  { una versione che non può esserlo }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TConto"><version name="Titolare"/></entity>'));
+  AssertEquals('TConto: la versione «Titolare» dev''essere una colonna intera, non la chiave, mai NULL', PlanProblem(TConto.Create()));
+  PspResetMappings();
   Run(Session, 'drop table psp_prova_conti');
   Session.Finish();
 end;

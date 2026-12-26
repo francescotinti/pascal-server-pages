@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H4a: le versioni (blocco ottimistico)
+
+Il piano di H4 è approvato (quattro tappe: versioni; sola lettura e convertitori; molti a molti;
+caricamento pigro), con le scelte proposte. Questa è la prima.
+
+- **Nella libreria** (`pasbernate` `d8a1d4c`): `Mapping.Version('Proprietà')` nomina una colonna intera.
+  `Update`, `Flush` e `Remove` scrivono `… where chiave = :k and versione = :letta` e portano la
+  versione alla successiva; se nessuna riga cambia e la riga c'è, è l'errore nuovo della porta
+  (`Stale`: `EOrmStale`, qui `EPspStale`). Con una versione il «zero righe» di MySQL per valori
+  uguali non può più capitare. 16 test, sulle quattro basi.
+- **Quale versione vale** (nota arrivata a tappa in corso, accolta): la prima stesura chiedeva sempre
+  il numero che sta nell'oggetto, anche per un oggetto seguito. Hibernate lì ignora ciò che si scrive
+  a mano e usa la versione letta: ora è così anche da noi (la sessione la ricorda in
+  `TOrmTracked.ReadVersion`). Un oggetto staccato porta la sua, ed è quello che serve al modulo web.
+- **Nel motore**: `EPspStale`, i due testi italiani, `<version name [column]>` dentro `<entity>`. La
+  prova sta in `StoredButNotShown` (i conti dei test non cambiano: 304), sulle quattro basi.
+- **Nella bottega**: migrazione `016_versione_categorie.sql`, `TCategoria.Versione` (conservata, non
+  mostrata), la versione in un campo nascosto della scheda, `Aggiorna` la rimette nell'oggetto, il
+  controller trasforma `EPspStale` in «Qualcun altro ha cambiato questa categoria…». Una verifica
+  nuova (273). Le risposte registrate: colonna e migrazione in `base.txt`, campo nascosto e la
+  risposta al salvataggio vecchio in `scambio.txt` (lette riga per riga).
+- **Scelte**: `Delete(chiave)` non chiede la versione (non ha un oggetto); la versione degli utenti
+  resta fuori (serve a far uscire le sessioni).
+- **Un'attesa sbagliata mia**: «200» contro «200 » (`Submit` aggiunge lo spazio della destinazione):
+  il sito rispondeva giusto.
+
 ## 2026-12-26 — `basedb`: le colonne per nome, e `Fetch` rimisurato
 
 L'ipotesi della voce qui sotto era giusta, e il rimedio è piccolo (chiesto dall'utente).

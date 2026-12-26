@@ -185,8 +185,9 @@ Fonti: ✓ https://rubygems.org/stats · ✓ https://pypi.org/ · ✓ https://pa
   lavori in coda e a orario (Django e ASP.NET Core non hanno una coda che resta; Phoenix la prende da terzi),
   migrazioni, secondo fattore a tempo (dentro solo in ASP.NET Core; in Laravel col pacchetto ufficiale),
   limite alle richieste, cliente OpenID Connect.
-- **Indietro dove quasi tutti ci sono**: lingue, ORM (dal 2026-12-26 c'è un DAO generico, lontano da
-  Active Record, Eloquent o EF Core: niente query composte né relazioni attraversate), aggiornamenti dal vivo (ogni altro ha almeno
+- **Indietro dove quasi tutti ci sono**: lingue, ORM (dal 2026-12-26 c'è la libreria `pasbernate`: sessione, cascata, criteri attraverso
+  un legame, versioni; ancora lontano da Active Record, Eloquent o EF Core: niente molti a molti, caricamento
+  pigro, linguaggio di query, schema dalle classi), aggiornamenti dal vivo (ogni altro ha almeno
   la risposta a pezzi), più piattaforme, generatori di partenza.
 - **Indietro dove gli altri si stanno muovendo ora**: passkey (Spring Security, Laravel, ASP.NET Core le
   hanno; Rails, Django e Phoenix no), tracce OpenTelemetry (dentro in Spring Boot e ASP.NET Core).

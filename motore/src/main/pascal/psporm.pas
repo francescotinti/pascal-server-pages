@@ -48,6 +48,9 @@ type
   EPspMapping = EOrmMapping;
   { Load non ha trovato la riga. }
   EPspNotFound = class(EPspDataError);
+  { La riga ha una versione (Mapping: Version) e non è più quella che l'oggetto aveva letto:
+    qualcun altro l'ha scritta nel frattempo, e questa scrittura non è avvenuta. }
+  EPspStale = class(EPspDataError);
 
   { I tipi del nucleo, coi nomi di sempre. }
   TPspEntityColumn = TOrmColumn;
@@ -134,6 +137,7 @@ type
     function Dialect(const Database: string): TOrmDialect; override;
     procedure Translate(E: Exception); override;
     procedure NotFound(const Text: string); override;
+    procedure Stale(const Text: string); override;
     function Attached: TObject; override;
     procedure Attach(Value: TObject); override;
   end;
@@ -578,6 +582,11 @@ end;
 procedure TPspOrmDatabase.Translate(E: Exception);
 begin
   PspTranslateDataError(E);
+end;
+
+procedure TPspOrmDatabase.Stale(const Text: string);
+begin
+  raise EPspStale.Create(Text);
 end;
 
 procedure TPspOrmDatabase.NotFound(const Text: string);

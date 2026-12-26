@@ -928,8 +928,31 @@ change the object, and the session does the writing:
   remove, from the last followed to the first. `Persist` writes at once.
 - **A row gone** while the object was changing: `Flush` raises `EPspNotFound`. The key of a followed
   object is not changed (`EPspMapping`).
-- **Two requests on the same row**: the last to write wins, column by column. The version check
-  (optimistic locking) is stage H4.
+- **Two requests on the same row**: the last to write wins, column by column, unless the class
+  declares a version (below).
+
+**The version: optimistic locking.** A class can declare an integer property that counts the writes
+of the row: it is Hibernate's `@Version`.
+
+    Into.Version('Versione');            { in the Mapping method; in the site file: <version name="Versione"/> }
+
+Every write of the row (`Update`, `Flush`, `Remove`) asks the database that the row still has the
+version that was read (`… where id = :k and versione = :read`) and moves it to the next. If someone
+else wrote in the meantime, no row changes and the write raises `EPspStale`: nothing was written.
+
+- **A detached object** (`Get`, `Load`, then `Update`) carries its version: the one in the object
+  counts. It is the way of the web form: the version read goes into a hidden field, comes back with
+  the submission, and is put back into the object before `Update`; whoever saves a form opened
+  before the last change is refused. In the bottega: the form of a category
+  (`TCategoriaDao.Aggiorna`, `admincategoriecontroller`).
+- **A followed object** (`Find`, `Require`, `Query`, then `Flush`) has the version the session
+  read: a number written by hand into the property is ignored and overwritten at the next write, as
+  in Hibernate.
+- `Remove` asks for the version; a row already gone is not an error. `Delete(key)`, which has no
+  object, does not ask.
+- A row that is not there is still `False` for `Update` and `EPspNotFound` for `Flush`: `EPspStale`
+  means it is there, with another version.
+- A new row starts with the version the object has (zero); the column is an integer, never NULL.
 
 **Cascade: writing the linked ones too.** A link declared with `cascade` says that what the session
 writes of an object it also writes of its linked ones. It is Hibernate's `cascade`.
@@ -1008,6 +1031,7 @@ does not become a column by itself. In the site file the list is written with Hi
 |---|---|---|
 | `OnlyListed()` | `auto="false"` | only the key and the listed properties are columns |
 | `Key('Id')` and `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | the key and its column |
+| `Version('Versione')` | `<version name="Versione" [column="versione"]/>` | the property that counts the writes of the row (optimistic locking) |
 | `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | lists a property; without `column` the column has the name of the rule |
 
 `<property>` and `<column>` say the same thing (what is called `name` changes): the first is for who
@@ -1160,7 +1184,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
-| `<entity class [table db key auto]>`, with `<id name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
+| `<entity class [table db key auto]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

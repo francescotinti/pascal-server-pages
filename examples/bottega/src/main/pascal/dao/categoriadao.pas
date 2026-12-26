@@ -27,8 +27,9 @@ type
     function Trova(Id: Int; Categoria: TCategoria): Boolean;
     { In fondo al menu. Restituisce il numero, o 0 se lo slug è già di un'altra. }
     function Crea(const Nome, Slug, Descrizione: string): Int;
-    { Falso se lo slug è già di un'altra. }
-    function Aggiorna(Id: Int; const Nome, Slug, Descrizione: string): Boolean;
+    { Falso se lo slug è già di un'altra. Versione è quella che chi salva aveva letto: se la riga
+      nel frattempo è stata scritta da un altro, EPspStale e nulla è cambiato. }
+    function Aggiorna(Id, Versione: Int; const Nome, Slug, Descrizione: string): Boolean;
     { Una categoria si toglie solo se è vuota: falso se ha ancora prodotti (o non c'è). }
     function Togli(Id: Int): Boolean;
     { La sposta di un posto nel menu. Falso se è già la prima o l'ultima. }
@@ -85,7 +86,7 @@ begin
   end;
 end;
 
-function TCategoriaDao.Aggiorna(Id: Int; const Nome, Slug, Descrizione: string): Boolean;
+function TCategoriaDao.Aggiorna(Id, Versione: Int; const Nome, Slug, Descrizione: string): Boolean;
 var
   Categoria: TCategoria;
 begin
@@ -96,6 +97,8 @@ begin
   Categoria.Nome := Nome;
   Categoria.Slug := Slug;
   Categoria.Descrizione := Descrizione;
+  { la versione del modulo, non quella appena letta: è lei che dice che cosa aveva visto chi salva }
+  Categoria.Versione := Versione;
   try
     Update(Categoria);
   except

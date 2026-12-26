@@ -473,8 +473,8 @@ begin
     Child := Children[Index];
     try
       if (Child.Name <> 'column') and (Child.Name <> 'skip') and (Child.Name <> 'reference') and (Child.Name <> 'children')
-          and (Child.Name <> 'id') and (Child.Name <> 'property') then
-        raise Exception.Create('dentro <entity> stanno solo <id>, <property>, <column>, <skip>, <reference> e <children>');
+          and (Child.Name <> 'id') and (Child.Name <> 'property') and (Child.Name <> 'version') then
+        raise Exception.Create('dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference> e <children>');
       NoChildren(Child);
       if (Child.Name = 'reference') or (Child.Name = 'children') then
       begin
@@ -504,11 +504,11 @@ begin
         CheckAttributes(Child, ' property name empty-null ')
       else if Child.Name = 'property' then
         CheckAttributes(Child, ' name column empty-null ')
-      else if Child.Name = 'id' then
+      else if (Child.Name = 'id') or (Child.Name = 'version') then
         CheckAttributes(Child, ' name column ')
       else
         CheckAttributes(Child, ' property ');
-      if (Child.Name = 'id') or (Child.Name = 'property') then
+      if (Child.Name = 'id') or (Child.Name = 'property') or (Child.Name = 'version') then
         PropertyName := Required(Child, 'name')
       else
         PropertyName := Required(Child, 'property');
@@ -518,7 +518,7 @@ begin
           Known := True;
       if not Known then
         raise Exception.Create('la classe ' + Name + ' non ha una proprietà con questo nome che si possa conservare');
-      if (Child.Name = 'id') or (Child.Name = 'property') then
+      if (Child.Name = 'id') or (Child.Name = 'property') or (Child.Name = 'version') then
       begin
         { i nomi di Hibernate: name è la proprietà, column la colonna (senza, quella della regola) }
         if Child.HasAttribute('column') and not PspIsSqlName(Required(Child, 'column')) then
@@ -526,6 +526,9 @@ begin
         Declared.Column(PropertyName, Child.GetAttribute('column'));
         if Child.Name = 'id' then
           Declared.Key(PropertyName)
+        else if Child.Name = 'version' then
+          { la proprietà che conta le scritture della riga: il blocco ottimistico }
+          Declared.Version(PropertyName)
         else if Child.HasAttribute('empty-null') then
         begin
           if Child.GetAttribute('empty-null') <> 'true' then
