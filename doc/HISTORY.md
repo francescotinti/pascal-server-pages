@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — ORM in una libreria, tappa E2: nasce `pasbernate`
+
+Il nome l'ha scelto l'utente: `pasbernate`, perché chi conosce Hibernate capisca dal nome (come
+NHibernate). Repository pubblico `francescotinti/pasbernate`, sorgenti in `~/IdeaProjects/pasbernate`.
+
+- **Che cosa c'è**: `pasbernate.core` (da `ormcore`; il DAO si chiama `TOrmDao`), `pasbernate.meta`
+  (da `ormmeta`), `pasbernate.mapping` (da `pspmapping`: `TOrmMapping`, `OrmDeclareMapping`),
+  `pasbernate.faults` e `pasbernate.basedb`, nuove. Commenti tradotti in inglese da un aiutante; che il
+  codice fosse rimasto identico è stato controllato togliendo i commenti e confrontando.
+- **Errori con codice e parti**: i 43 messaggi italiani sono diventati `OrmFault('key-not-writable',
+  [Classe, Chiave])`; il testo inglese lo compone la libreria, e chi la ospita può dare i suoi testi
+  (`OrmUseTexts`). I testi italiani, ricavati dagli originali con lo stesso codice, sono in
+  `tools/pasbernate-italiano.json`: serviranno a E4 perché i siti leggano gli stessi messaggi di oggi.
+- **`TOrmBasedb`**: la porta verso la base sopra le connessioni di `basedb`, per chi non ha una
+  sessione dei dati sua: un'istruzione alla volta, date mai assegnate come NULL, `Transact` (la sessione
+  scrive prima della conferma e dimentica dopo un annullamento), errori `EOrmData`,
+  `EOrmDuplicateKey`, `EOrmNotFound`.
+- **Test**: 10, con due classi descritte a mano (autori e libri): piano, errori, CRUD, ricerca per
+  esempio, legami, sessione, cascata; su SQLite e, con `PASBERNATE_TEST_PG`, `…_MYSQL`, `…_MYSQL8`,
+  sui tre server (provato che girano davvero: con un indirizzo sbagliato il test fallisce).
+- **README**: una tabella «in Hibernate → qui» in cima, e ciò che manca detto chiaro.
+- Non fatto qui: il generatore dei descrittori (E3) e il motore sopra la libreria (E4): fino ad
+  allora il motore usa ancora `ormcore.pas`, e le due copie vanno tenute uguali.
+- Da sapere: in Blaise `Testo + Modello[Indice]` non compila («Left operand of '+' must be numeric»):
+  `Copy(Modello, Indice, 1)`.
+
 ## 2026-12-26 — ORM in una libreria, tappa E1: il nucleo separato dal motore
 
 L'utente vuole l'ORM in una libreria sua, come le altre («mattoncini» per i progetti in Blaise), prima di
