@@ -849,8 +849,9 @@ Da sapere:
 - **NULL.** Una proprietà di Pascal non è mai «nulla»: una colonna NULL si legge zero o testo vuoto, e
   `Update` la riscriverebbe così. Dove il NULL conta (un prezzo d'offerta che non c'è) si dichiara
   `EmptyIsNull`. Le date non ne hanno bisogno: una data mai assegnata parte sempre come NULL.
-- **Nessuna magia.** Due `Get` danno due oggetti; ciò che cambia in un oggetto arriva alla base solo con
-  `Update`; nulla si carica da solo. Gli errori sono quelli di `TPspDao` (`EPspDuplicateKey` per un valore
+- **Nessuna magia nei metodi di questa tabella.** Due `Get` danno due oggetti staccati; ciò che cambia in
+  un oggetto arriva alla base solo con `Update`; nulla si carica da solo. Chi vuole lo stesso oggetto
+  per la stessa riga usa la sessione («La sessione», più sotto). Gli errori sono quelli di `TPspDao` (`EPspDuplicateKey` per un valore
   unico già preso), e `InTransaction` vale come per ogni DAO.
 - **I nomi non sono valori.** Tabella e colonne entrano nel testo dell'SQL, quindi sono accettati solo
   nomi semplici (lettere, cifre, trattini bassi); i valori sono sempre parametri.
@@ -860,6 +861,42 @@ Da sapere:
 - Un DAO generico può avere anche metodi suoi con l'SQL scritto a mano: resta un `TPspDao`.
 - Non c'è ancora (`doc/ROADMAP.md`, tappe H2–H6): una sessione che ricorda gli oggetti, caricamento
   pigro, un linguaggio di query, lo schema generato dalle classi; per ultime chiavi composte ed ereditarietà.
+
+#### La sessione: la stessa riga è lo stesso oggetto
+
+Accanto ai metodi di sempre, che danno oggetti staccati, il DAO ne ha altri che danno oggetti **seguiti
+dalla sessione delle entità**: è la `Session` di Hibernate. Dentro una richiesta la stessa riga è lo
+stesso oggetto, da qualunque DAO la si chieda.
+
+    Utente := TUtente(Utenti.Require(Id));
+    Stesso := TUtente(Utenti.Find(Id));          // Stesso = Utente: non si rilegge la riga
+
+| Hibernate | Nel DAO | Che cosa fa |
+|---|---|---|
+| `session.get` | `Find(Chiave)` | l'oggetto seguito di quella riga; `nil` se la riga non c'è |
+| `session.load` | `Require(Chiave)` | come `Find`, ma la riga deve esserci: `EPspNotFound` |
+| `criteria.list()` | `Query(Esempio, Lista)`, `QuerySome(Esempio, DaSaltare, Quante, Lista)`, `QueryFirst(Esempio)` | come `FindFiltered`, `FindSome`, `FindFirst`, ma con oggetti seguiti; `QueryFirst` dà `nil` se non ce n'è |
+| `session.refresh` | `Refresh(Oggetto)` | rilegge dalla base un oggetto seguito; falso se la riga non c'è più (e l'oggetto non è più seguito) |
+| `session.evict` | `Evict(Oggetto)` | la sessione non lo segue più |
+| `session.contains` | `Contains(Oggetto)` | se è l'oggetto che la sessione segue per la sua riga |
+| `session.clear` | `Clear()` | la sessione dimentica tutto, di ogni classe |
+
+Da sapere:
+
+- **Quanto vive.** La sessione sta attaccata alla sessione dei dati della richiesta (o del giro di un
+  lavoro in sottofondo): nasce al primo uso, la condividono tutti i DAO di quella richiesta, e finisce
+  con lei. Non passa mai a un'altra richiesta: un servizio `singleton` non tiene oggetti seguiti.
+- **Una ricerca non rilegge ciò che la sessione segue già**: una riga già seguita torna col suo oggetto
+  com'è adesso, anche se nella base è cambiata. Per rileggerla: `Refresh`.
+- **`Find` può dare `nil`**, e in Blaise usare un `nil` fa cadere il programma: si controlla, oppure si
+  chiama `Require`.
+- **I legati.** `LoadReference` e `LoadChildren` su un oggetto seguito gli danno gli oggetti che la
+  sessione segue: dieci prodotti della stessa categoria ricevono lo stesso oggetto `TCategoria`, lo
+  stesso che darebbe `Categorie.Find`. Su oggetti staccati resta una copia per ciascuno.
+- **L'SQL scritto a mano non passa dalla sessione**: dopo un'istruzione scritta che cambia una riga
+  seguita, `Refresh` o `Evict`.
+- I due modi convivono: `Get`, `Load`, `FindFiltered`, `Save`, `Update` non toccano la sessione.
+- Scrivere ciò che cambia in un oggetto seguito (`Flush`) arriva con la tappa H2b.
 
 #### Conservare senza mostrare: le proprietà `public`
 

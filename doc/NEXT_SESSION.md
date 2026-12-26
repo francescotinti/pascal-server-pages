@@ -15,7 +15,15 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   H3 criteri attraverso i legami (l'ordinamento per categoria dei prodotti sta qui), H4 versioni, molti a
   molti e caricamento pigro, H5 un linguaggio di query, H6 lo schema dalle classi. **Fatta H1** (le proprietà
   `public` si conservano senza mostrarle; `<id>`, `<property>`, `auto="false"`; gli utenti della
-  bottega mappati in XML). **Prossima: H2, la sessione**: il piano va mostrato e approvato.
+  bottega mappati in XML). **In corso: H2, la sessione**,
+  approvata in quattro parti: H2a identità (fatta), H2b scrittura (`Flush` delle sole colonne cambiate,
+  `Persist`, `Remove`), H2c cascata (`cascade`, `orphans` su `Children` e `Reference`; oggetti e liste
+  `public`), H2d la bottega (le scritture degli utenti e `Sposta` delle categorie dalla sessione, le
+  caratteristiche di un prodotto come esempio di cascata, misura di velocità). Scelte approvate: la
+  porta è il DAO; si scrive con `Flush()` e alla fine di `InTransaction`, mai a fine richiesta (con
+  `--dev` un avviso se restano cambi non scritti); i metodi di oggi restano. **Da confermare**: il
+  `Flush` da solo prima di una ricerca vale solo dentro `InTransaction` (nota dell'agente a lato: fuori,
+  una ricerca dopo un modulo rifiutato scriverebbe i valori rifiutati).
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
   sul DAO generico le categorie, l'elenco degli errori e (con H1) gli utenti; i prodotti arrivano con H3.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.

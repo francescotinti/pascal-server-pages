@@ -852,8 +852,9 @@ Worth knowing:
 - **NULL.** A Pascal property is never "null": a NULL column is read as zero or empty text, and `Update`
   would write it back that way. Where NULL matters (an offer price that is not there) declare
   `EmptyIsNull`. Dates do not need it: a date never assigned always goes as NULL.
-- **No magic.** Two `Get` give two objects; what changes in an object reaches the database only with
-  `Update`; nothing loads by itself. The errors are those of `TPspDao` (`EPspDuplicateKey` for a unique
+- **No magic in the methods of this table.** Two `Get` give two detached objects; what changes in an
+  object reaches the database only with `Update`; nothing loads by itself. Who wants the same object
+  for the same row uses the session ("The session", further down). The errors are those of `TPspDao` (`EPspDuplicateKey` for a unique
   value already taken), and `InTransaction` works as for every DAO.
 - **Names are not values.** Table and columns enter the text of the SQL, so only simple names are accepted
   (letters, digits, underscores); values are always parameters.
@@ -863,6 +864,42 @@ Worth knowing:
 - A generic DAO may also have methods of its own with hand-written SQL: it is still a `TPspDao`.
 - Not there yet (`doc/ROADMAP.md`, stages H2–H6): a session that remembers the objects, lazy loading, a
   query language, the schema generated from the classes; last, composite keys and inheritance.
+
+#### The session: the same row is the same object
+
+Beside the usual methods, which give detached objects, the DAO has others that give objects **followed by
+the entity session**: it is Hibernate's `Session`. Within a request the same row is the same object,
+whichever DAO is asked.
+
+    Utente := TUtente(Utenti.Require(Id));
+    Stesso := TUtente(Utenti.Find(Id));          // Stesso = Utente: the row is not read again
+
+| Hibernate | In the DAO | What it does |
+|---|---|---|
+| `session.get` | `Find(Key)` | the followed object of that row; `nil` if the row is not there |
+| `session.load` | `Require(Key)` | like `Find`, but the row must be there: `EPspNotFound` |
+| `criteria.list()` | `Query(Example, List)`, `QuerySome(Example, Skip, HowMany, List)`, `QueryFirst(Example)` | like `FindFiltered`, `FindSome`, `FindFirst`, but with followed objects; `QueryFirst` gives `nil` if there is none |
+| `session.refresh` | `Refresh(Object)` | reads a followed object again from the database; false if the row is gone (and the object is no longer followed) |
+| `session.evict` | `Evict(Object)` | the session no longer follows it |
+| `session.contains` | `Contains(Object)` | whether it is the object the session follows for its row |
+| `session.clear` | `Clear()` | the session forgets everything, of every class |
+
+To know:
+
+- **How long it lives.** The session is attached to the data session of the request (or of one run of a
+  background job): it is born at first use, all the DAOs of that request share it, and it ends with it.
+  It never passes to another request: a `singleton` service does not keep followed objects.
+- **A query does not read again what the session already follows**: a row already followed comes back
+  with its object as it is now, even if it changed in the database. To read it again: `Refresh`.
+- **`Find` can give `nil`**, and in Blaise using a `nil` crashes the program: check it, or call
+  `Require`.
+- **The linked ones.** `LoadReference` and `LoadChildren` on a followed object give it the objects the
+  session follows: ten products of the same category receive the same `TCategoria` object, the one
+  `Categorie.Find` would give. On detached objects each still gets its own copy.
+- **Hand-written SQL does not go through the session**: after a written statement that changes a
+  followed row, `Refresh` or `Evict`.
+- The two ways live together: `Get`, `Load`, `FindFiltered`, `Save`, `Update` do not touch the session.
+- Writing what changes in a followed object (`Flush`) comes with stage H2b.
 
 #### Stored but not shown: the `public` properties
 

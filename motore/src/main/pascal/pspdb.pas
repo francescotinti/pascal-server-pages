@@ -141,6 +141,9 @@ type
     procedure RefuseLent(Target: TDbConnection; const What: string);
     procedure CloseAllOn(Conn: TDbConnection);
   public
+    { Ciò che uno strato sopra vuole tenere quanto dura la sessione, cioè una richiesta o un giro
+      di un lavoro (psporm ci mette gli oggetti che segue). Finish lo lascia andare. }
+    Attachment: TObject;
     constructor Create(Registry: TPspDbRegistry);
     { Per le migrazioni scritte in Pascal: la base di quel nome si usa attraverso questa
       connessione, che ha già la sua transazione aperta. La sessione non la chiude, e la pagina
@@ -1046,6 +1049,7 @@ var
   Index: Int;
   Conn: TDbConnection;
 begin
+  Attachment := nil;
   for Index := 0 to FExtra.Count - 1 do
     FExtra[Index].CloseQuery();
   FMain.CloseQuery();

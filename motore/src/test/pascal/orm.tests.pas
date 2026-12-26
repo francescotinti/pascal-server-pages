@@ -64,6 +64,7 @@ type
     procedure ByExampleOnOneBase(const Address: string);
     procedure LinkedOnOneBase(const Address: string);
     procedure StoredOnOneBase(const Address: string);
+    procedure IdentityOnOneBase(const Address: string);
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
@@ -79,6 +80,7 @@ type
     procedure LinkedRows;
     procedure LinksThatDoNotStand;
     procedure StoredButNotShown;
+    procedure TheSameRowIsTheSameObject;
   end;
 
 implementation
@@ -705,6 +707,170 @@ begin
   AssertEquals('Ada|terza|3|2027-01-31', Read.Titolare + '|' + Read.Impronta + '|' + IntToStr(Read.Tentativi) + '|' + Read.Scadenza.ToString());
   Run(Session, 'drop table psp_prova_conti');
   Session.Finish();
+end;
+
+{ La sessione delle entità: dentro una sessione dei dati la stessa riga è lo stesso oggetto, per
+  ogni DAO; ciò che viene da Get e FindFiltered resta staccato. }
+procedure TOrmTests.IdentityOnOneBase(const Address: string);
+const
+  Names: array[0..4] of string = ('Pane', 'Latte', 'Chiodi', 'Burro', 'Senza reparto');
+  Departments: array[0..4] of Int = (1, 1, 2, 1, 0);
+  Places: array[0..4] of Int = (3, 1, 1, 2, 0);
+var
+  Registry: TPspDbRegistry;
+  Session, Another: TPspDbSession;
+  Linked, Other, Elsewhere: TLegatoDao;
+  Departments_: TRepartoDao;
+  Article: TArticoloLegato;
+  Department: TReparto;
+  First, Second, Fifth: TPspBean;
+  All, Some: TList<TPspBean>;
+  Index: Int;
+  Message: string;
+begin
+  PspResetMappings();
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  Run(Session, 'drop table if exists psp_prova_legati');
+  Run(Session, 'drop table if exists psp_prova_reparti');
+  Run(Session, 'create table psp_prova_reparti (id integer primary key, nome varchar(80))');
+  Run(Session, 'create table psp_prova_legati (id integer primary key, nome varchar(80), reparto_id integer, posto integer)');
+  Linked := TLegatoDao.Create(Session);
+  Other := TLegatoDao.Create(Session);
+  Departments_ := TRepartoDao.Create(Session);
+  for Index := 1 to 3 do
+  begin
+    Department := TReparto.Create();
+    Department.Id := Index;
+    Department.Nome := 'Reparto ' + IntToStr(Index);
+    Departments_.Save(Department);
+  end;
+  for Index := 0 to 4 do
+  begin
+    Article := TArticoloLegato.Create();
+    Article.Id := Index + 1;
+    Article.Nome := Names[Index];
+    Article.RepartoId := Departments[Index];
+    Article.Posto := Places[Index];
+    Linked.Save(Article);
+  end;
+  AssertEquals(0, PspEntitySession(Session).Count());
+  { la stessa riga è lo stesso oggetto, anche chiesta a un altro DAO della stessa sessione }
+  First := Linked.Find(1);
+  AssertTrue(First <> nil);
+  AssertTrue(Linked.Find(1) = First);
+  AssertTrue(Other.Find(1) = First);
+  AssertTrue(Linked.Require(1) = First);
+  AssertTrue(Linked.Contains(First));
+  AssertEquals(1, PspEntitySession(Session).Count());
+  { ciò che viene da Load resta staccato }
+  Article := TArticoloLegato.Create();
+  Linked.Load(1, Article);
+  AssertFalse(Linked.Contains(Article));
+  { una riga che non c'è }
+  AssertTrue(Linked.Find(99) = nil);
+  Message := '';
+  try
+    Linked.Require(99);
+  except
+    on E: EPspNotFound do
+      Message := E.Message;
+  end;
+  AssertEquals('TArticoloLegato: nessuna riga con id = 99', Message);
+  { una ricerca dà gli stessi oggetti, e com'è adesso quello che la sessione segue già }
+  TArticoloLegato(First).Nome := 'ritoccato';
+  All := TList<TPspBean>.Create();
+  Linked.Query(nil, All);
+  AssertEquals(5, All.Count);
+  AssertTrue(All[0] = First);
+  AssertEquals('ritoccato', TArticoloLegato(All[0]).Nome);
+  AssertEquals(5, PspEntitySession(Session).Count());
+  AssertTrue(Linked.QueryFirst(TPspExample.Create(nil).WhereInteger('Id', pcEqual, 1)) = First);
+  AssertTrue(Linked.QueryFirst(TPspExample.Create(nil).WhereInteger('Id', pcEqual, 99)) = nil);
+  Some := TList<TPspBean>.Create();
+  Linked.QuerySome(nil, 1, 2, Some);
+  AssertEquals(2, Some.Count);
+  AssertTrue(Some[0] = All[1]);
+  AssertTrue(Some[1] = All[2]);
+  { FindFiltered resta com'era: oggetti nuovi, letti dalla base }
+  Some := TList<TPspBean>.Create();
+  Linked.FindFiltered(nil, Some);
+  AssertTrue(Some[0] <> First);
+  AssertEquals('Pane', TArticoloLegato(Some[0]).Nome);
+  { Refresh rilegge dalla base; una colonna NULL riporta la proprietà a vuota }
+  AssertTrue(Linked.Refresh(First));
+  AssertEquals('Pane', TArticoloLegato(First).Nome);
+  Run(Session, 'update psp_prova_legati set nome = null, posto = 7 where id = 1');
+  AssertEquals('Pane|3', TArticoloLegato(First).Nome + '|' + IntToStr(TArticoloLegato(First).Posto));
+  AssertTrue(Linked.Refresh(First));
+  AssertEquals('|7', TArticoloLegato(First).Nome + '|' + IntToStr(TArticoloLegato(First).Posto));
+  { una riga tolta a mano: Refresh lo dice, e l'oggetto non è più seguito }
+  Fifth := Linked.Find(5);
+  Run(Session, 'delete from psp_prova_legati where id = 5');
+  AssertFalse(Linked.Refresh(Fifth));
+  AssertFalse(Linked.Contains(Fifth));
+  AssertEquals('Senza reparto', TArticoloLegato(Fifth).Nome);
+  AssertTrue(Linked.Find(5) = nil);
+  { Evict: la sessione non lo segue più, e la riga si rilegge in un oggetto nuovo }
+  Second := Linked.Find(2);
+  Linked.Evict(Second);
+  AssertFalse(Linked.Contains(Second));
+  AssertTrue(Linked.Find(2) <> Second);
+  { un oggetto non seguito non si rilegge }
+  Message := '';
+  try
+    Linked.Refresh(Second);
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao.Refresh: l''oggetto non è seguito dalla sessione (lo è quello che viene da Find, Require, Query)', Message);
+  { Clear dimentica tutto }
+  Linked.Clear();
+  AssertEquals(0, PspEntitySession(Session).Count());
+  AssertFalse(Linked.Contains(First));
+  { i legati di oggetti seguiti sono gli oggetti della sessione: lo stesso reparto per tutti }
+  All := TList<TPspBean>.Create();
+  Linked.Query(nil, All);
+  AssertEquals(4, All.Count);
+  Linked.LoadReferences(All, 'Reparto');
+  AssertTrue(TArticoloLegato(All[0]).Reparto <> nil);
+  AssertTrue(TArticoloLegato(All[0]).Reparto = TArticoloLegato(All[1]).Reparto);
+  AssertTrue(TArticoloLegato(All[0]).Reparto = TArticoloLegato(All[3]).Reparto);
+  AssertTrue(TArticoloLegato(All[0]).Reparto <> TArticoloLegato(All[2]).Reparto);
+  AssertTrue(Departments_.Find(1) = TPspBean(TArticoloLegato(All[0]).Reparto));
+  AssertEquals(6, PspEntitySession(Session).Count());
+  { e la lista di un reparto seguito è fatta degli articoli che la sessione segue già }
+  Department := TReparto(Departments_.Find(1));
+  AssertEquals(3, Departments_.LoadChildren(Department, 'Articoli'));
+  AssertTrue(TPspBean(Department.Articoli[0]) = Linked.Find(2));
+  AssertTrue(TPspBean(Department.Articoli[1]) = Linked.Find(4));
+  AssertTrue(TPspBean(Department.Articoli[2]) = Linked.Find(1));
+  AssertEquals(6, PspEntitySession(Session).Count());
+  { un'altra sessione dei dati (un'altra richiesta) ha oggetti suoi }
+  Another := TPspDbSession.Create(Registry);
+  Elsewhere := TLegatoDao.Create(Another);
+  AssertTrue(Elsewhere.Find(1) <> Linked.Find(1));
+  AssertEquals(1, PspEntitySession(Another).Count());
+  Another.Finish();
+  Run(Session, 'drop table psp_prova_legati');
+  Run(Session, 'drop table psp_prova_reparti');
+  Session.Finish();
+  { a fine richiesta la sessione lascia andare i suoi oggetti }
+  AssertTrue(Session.Attachment = nil);
+end;
+
+procedure TOrmTests.TheSameRowIsTheSameObject;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  IdentityOnOneBase(FFolder + '/orm.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      IdentityOnOneBase(GetEnvironmentVariable(Variables[Index]));
 end;
 
 procedure TOrmTests.StoredButNotShown;

@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H2a: la sessione, identità
+
+Piano H2 (la sessione) approvato in quattro parti, con quattro scelte: la porta è il DAO; si scrive con
+`Flush()` e alla fine di `InTransaction`, mai a fine richiesta (un modulo rifiutato non deve finire
+nella base); `Flush` da solo prima di una ricerca; i metodi di oggi restano. Una nota dell'agente a
+lato ha fatto vedere che le scelte 2 e 3 si contraddicevano (una ricerca dopo un modulo rifiutato
+avrebbe scritto i valori rifiutati): il `Flush` prima di una ricerca varrà solo dentro
+`InTransaction`, come in Hibernate. Da confermare dall'utente.
+
+- **`TPspEntitySession`** (`psporm.pas`): gli oggetti seguiti, uno per classe e chiave. Sta attaccata
+  alla sessione dei dati (`TPspDbSession.Attachment`, campo nuovo, lasciato andare da `Finish`): i DAO
+  di una richiesta la condividono, e non passa ad altre.
+- **Nel DAO**: `Find`, `Require`, `Query`, `QuerySome`, `QueryFirst`, `Refresh`, `Evict`,
+  `Contains`, `Clear`. Una ricerca non rilegge una riga già seguita. `Refresh` legge in un oggetto
+  nuovo e riporta colonna per colonna, così una colonna NULL non lascia il valore di prima.
+- **I legati** di un oggetto seguito sono gli oggetti della sessione (lo stesso reparto per tutti i suoi
+  articoli); fra oggetti staccati resta una copia per ciascuno, come prima.
+- **Verifiche**: 302 test coi tre server (nuovo `TheSameRowIsTheSameObject`), prove dal vivo e risposte
+  registrate.
+
 ## 2026-12-26 — Hibernate, tappa H1c: gli utenti della bottega mappati in XML
 
 - **`TUtente`** è un'entità senza cambiare una riga della classe (solo il commento): impronta, attivo,

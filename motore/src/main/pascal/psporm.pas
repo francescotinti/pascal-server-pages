@@ -18,8 +18,13 @@
    e si caricano solo quando lo si chiede al DAO (LoadReference, LoadChildren): leggere una riga
    non ne legge altre. Salvare un oggetto non salva i suoi legati.
 
-   Ciò che non c'è: nessuna memoria degli oggetti letti (due Get danno due oggetti), nessuna
-   scrittura automatica di ciò che cambia (si chiama Update), nessun caricamento pigro. *)
+   Due modi di leggere. Get, Load, FindFiltered e gli altri di sempre danno oggetti staccati: due
+   Get danno due oggetti, e nessuno li ricorda. Find, Require, Query e QueryFirst danno oggetti
+   seguiti dalla sessione delle entità (TPspEntitySession, la Session di Hibernate): dentro una
+   richiesta la stessa riga è lo stesso oggetto, per tutti i DAO che lavorano sulla stessa
+   sessione dei dati. La sessione vive quanto la richiesta e non passa mai a un'altra.
+
+   Ciò che non c'è: nessun caricamento pigro. *)
 unit psporm;
 
 interface
@@ -146,16 +151,50 @@ type
     Value: TPspValue;
   end;
 
+  { Un oggetto seguito dalla sessione: la riga di quella chiave, in quella tabella. }
+  TPspTracked = class
+  public
+    Entity: TPspBean;
+    Plan: TPspEntityPlan;
+    Key: Int64;
+  end;
+
+  { Gli oggetti seguiti durante una richiesta (o un giro di un lavoro): per classe e chiave ce n'è
+    uno solo. Sta attaccata alla sessione dei dati (TPspDbSession.Attachment), così i DAO di una
+    richiesta la condividono; non si crea a mano: la usano i metodi del DAO. }
+  TPspEntitySession = class
+  private
+    FByKey: TOrderedDictionary<string, TPspTracked>;
+    FCount: Int;
+    function NameOf(const TypeName: string; Key: Int64): string;
+  public
+    constructor Create;
+    { Nil se quella riga non è seguita. }
+    function Find(const TypeName: string; Key: Int64): TPspTracked;
+    function Track(Plan: TPspEntityPlan; Entity: TPspBean; Key: Int64): TPspTracked;
+    procedure Forget(const TypeName: string; Key: Int64);
+    procedure Clear;
+    { quanti oggetti segue }
+    function Count: Int;
+  end;
+
   TPspEntityDao = class(TPspDao)
   private
     FPlan: TPspEntityPlan;
+    function Entities: TPspEntitySession;
+    { Vero se Entity è proprio l'oggetto che la sessione segue per la sua chiave. }
+    function IsFollowed(Entity: TPspBean): Boolean;
+    procedure NeedFollowed(Entity: TPspBean; const What: string);
+    { L'oggetto che la sessione segue per la riga letta in Row: quello che c'era già, oppure Row
+      stesso, che da qui è seguito. }
+    function Adopt(Source: TPspEntityPlan; Row: TPspBean): TPspBean;
     procedure BindValue(const Param: string; Kind: TPspPropertyKind; const Value: TPspValue; const What: string);
     function ColumnFor(const PropertyName, What: string): TPspEntityColumn;
     function Condition(Column: TPspEntityColumn; Compare: TPspCompare; Kind: TPspPropertyKind; const Value: TPspValue;
       IgnoreCase: Boolean; Bound: TList<TPspBoundValue>): string;
     function WhereOf(Example: TPspExample; Bound: TList<TPspBoundValue>): string;
     function OrderOf(Example: TPspExample; const FirstProperty: string; FirstDescending: Boolean): string;
-    procedure Search(Example: TPspExample; const Order: string; Offset, Limit: Int64; Into: TList<TPspBean>);
+    procedure Search(Example: TPspExample; const Order: string; Offset, Limit: Int64; Into: TList<TPspBean>; Followed: Boolean);
     procedure Bind(const Param: string; Entity: TPspBean; Column: TPspEntityColumn);
     procedure Fill(Target: TPspBean);
     procedure FillWith(Source: TPspEntityPlan; Target: TPspBean);
@@ -213,7 +252,31 @@ type
       tabella, l'ordine è la colonna scelta da chi guarda (il nome della colonna della tabella è
       quello di una proprietà), poi quello dell'esempio; le righe sono quelle della pagina. }
     procedure FindForTable(Example: TPspExample; Table: TPspTable; Into: TList<TPspBean>);
+    { ---- oggetti seguiti dalla sessione: la stessa riga è lo stesso oggetto ---- }
+    { L'oggetto della riga con quella chiave: lo stesso a ogni chiamata nella richiesta, da
+      qualunque DAO. Nil se la riga non c'è (in Blaise usare un nil fa cadere il programma: si
+      controlla, oppure si chiama Require). }
+    function Find(KeyValue: Int64): TPspBean;
+    { Come Find, ma la riga deve esserci: altrimenti EPspNotFound. }
+    function Require(KeyValue: Int64): TPspBean;
+    { Come FindFiltered, FindSome e FindFirst, ma gli oggetti sono seguiti: una riga che la sessione
+      segue già torna col suo oggetto, com'è adesso, non riletta. QueryFirst dà nil se non ce n'è. }
+    procedure Query(Example: TPspExample; Into: TList<TPspBean>);
+    procedure QuerySome(Example: TPspExample; Offset, Limit: Int64; Into: TList<TPspBean>);
+    function QueryFirst(Example: TPspExample): TPspBean;
+    { Rilegge dalla base un oggetto seguito, colonna per colonna (una colonna NULL lo riporta al
+      valore di un oggetto nuovo). Falso se la riga non c'è più: l'oggetto resta com'è e non è più
+      seguito. Serve dopo un'istruzione scritta a mano, che la sessione non vede. }
+    function Refresh(Entity: TPspBean): Boolean;
+    { Da qui la sessione non lo segue più: un altro Find rilegge la riga in un oggetto nuovo. }
+    procedure Evict(Entity: TPspBean);
+    function Contains(Entity: TPspBean): Boolean;
+    { La sessione dimentica tutti gli oggetti, di ogni classe. }
+    procedure Clear;
   end;
+
+{ La sessione delle entità di una sessione dei dati: la crea alla prima richiesta. }
+function PspEntitySession(Db: TPspDbSession): TPspEntitySession;
 
 { Le associazioni di un piano guardate fino in fondo: la classe legata esiste, ha una tabella, e
   il legame è una sua colonna intera. Un errore: EPspMapping. (PspEntityPlan non lo fa, perché due
@@ -686,7 +749,7 @@ begin
 end;
 
 { Limit < 0: senza limite. }
-procedure TPspEntityDao.Search(Example: TPspExample; const Order: string; Offset, Limit: Int64; Into: TList<TPspBean>);
+procedure TPspEntityDao.Search(Example: TPspExample; const Order: string; Offset, Limit: Int64; Into: TList<TPspBean>; Followed: Boolean);
 var
   Bound: TList<TPspBoundValue>;
   Index: Int;
@@ -710,6 +773,8 @@ begin
     begin
       Entity := NewEntity();
       Fill(Entity);
+      if Followed then
+        Entity := Adopt(Plan(), Entity);
       Into.Add(Entity);
       Db().Next();
     end;
@@ -724,14 +789,14 @@ end;
 
 procedure TPspEntityDao.FindFiltered(Example: TPspExample; Into: TList<TPspBean>);
 begin
-  Search(Example, OrderOf(Example, '', False), 0, -1, Into);
+  Search(Example, OrderOf(Example, '', False), 0, -1, Into, False);
 end;
 
 procedure TPspEntityDao.FindSome(Example: TPspExample; Offset, Limit: Int64; Into: TList<TPspBean>);
 begin
   if (Offset < 0) or (Limit < 0) then
     raise EPspMapping.Create(Self.ClassName + '.FindSome: righe da saltare e da prendere non possono essere negative');
-  Search(Example, OrderOf(Example, '', False), Offset, Limit, Into);
+  Search(Example, OrderOf(Example, '', False), Offset, Limit, Into, False);
 end;
 
 function TPspEntityDao.FindFirst(Example: TPspExample; Target: TPspBean): Boolean;
@@ -741,7 +806,7 @@ var
 begin
   NeedSameClass(Target, 'FindFirst');
   Found := TList<TPspBean>.Create();
-  Search(Example, OrderOf(Example, '', False), 0, 1, Found);
+  Search(Example, OrderOf(Example, '', False), 0, 1, Found, False);
   Result := Found.Count > 0;
   if Result then
     for Index := 0 to Plan().Columns.Count - 1 do
@@ -775,7 +840,7 @@ begin
     raise EPspMapping.Create(Self.ClassName + '.FindForTable: manca la tabella');
   { prima il totale: è da quello che la tabella sa quali pagine esistono }
   Table.Total := Int(CountFiltered(Example));
-  Search(Example, OrderOf(Example, Table.SortColumn, Table.Descending), Table.Offset, Table.PageSize, Into);
+  Search(Example, OrderOf(Example, Table.SortColumn, Table.Descending), Table.Offset, Table.PageSize, Into, False);
 end;
 
 { ---------- TPspExample ---------- }
@@ -1016,7 +1081,7 @@ var
   Index: Int;
   Wanted: Int64;
   Found: TPspBean;
-  Seen: Boolean;
+  Seen, Given: Boolean;
 begin
   Link := LinkFor(PropertyName, 'LoadReference', False);
   PspCheckLinks(Plan());
@@ -1046,11 +1111,19 @@ begin
     Found := nil;
     if (Wanted = 0) or not ByKey.TryGetValue(IntToStr(Wanted), Found) then
       Continue;
-    { il primo riceve l'oggetto letto, gli altri una copia: nessuno condivide un oggetto con un altro }
-    if Used.TryGetValue(IntToStr(Wanted), Seen) then
-      Found := CopyOf(Related, RelatedClass, Found)
-    else
-      Used[IntToStr(Wanted)] := True;
+    Given := Used.TryGetValue(IntToStr(Wanted), Seen);
+    if IsFollowed(Entities[Index]) then
+    begin
+      { un oggetto seguito riceve il legato che la sessione segue: lo stesso per tutti }
+      if Given and (Self.Entities().Find(Related.TypeName, Wanted) = nil) then
+        Found := CopyOf(Related, RelatedClass, Found);
+      Found := Adopt(Related, Found);
+    end
+    else if Given then
+      { fra oggetti staccati il primo riceve l'oggetto letto, gli altri una copia: nessuno
+        condivide un oggetto con un altro }
+      Found := CopyOf(Related, RelatedClass, Found);
+    Used[IntToStr(Wanted)] := True;
     OwnClass.SetChild(Entities[Index], Link.Nested.LowerName, Found);
   end;
 end;
@@ -1084,6 +1157,7 @@ var
   Own: Int64;
   Order: string;
   Child: TPspBean;
+  Given: Boolean;
 begin
   Link := LinkFor(PropertyName, 'LoadChildren', True);
   PspCheckLinks(Plan());
@@ -1120,11 +1194,20 @@ begin
     Same := nil;
     if not Owners.TryGetValue(IntToStr(PspBeanLoad(Rows[Index], Match.Prop).IntValue), Same) then
       Continue;
+    Given := False;
     for Position := 0 to Same.Count - 1 do
     begin
       Child := Rows[Index];
-      if Position > 0 then
+      if IsFollowed(Same[Position]) then
+      begin
+        { nella lista di un oggetto seguito entrano gli oggetti che la sessione segue }
+        if Given and (Self.Entities().Find(Related.TypeName, PspBeanLoad(Child, Related.Key.Prop).IntValue) = nil) then
+          Child := CopyOf(Related, RelatedClass, Child);
+        Child := Adopt(Related, Child);
+      end
+      else if Given then
         Child := CopyOf(Related, RelatedClass, Child);
+      Given := True;
       OwnClass.AddItem(Same[Position], Link.Nested.LowerName, Child);
     end;
   end;
@@ -1139,6 +1222,179 @@ begin
   One.Add(Entity);
   LoadChildrenOf(One, PropertyName);
   Result := PspBeanItemCount(Entity, LinkFor(PropertyName, 'LoadChildren', True).Nested);
+end;
+
+{ ---------- la sessione delle entità ---------- }
+
+constructor TPspEntitySession.Create;
+begin
+  FByKey := TOrderedDictionary<string, TPspTracked>.Create();
+  FCount := 0;
+end;
+
+function TPspEntitySession.NameOf(const TypeName: string; Key: Int64): string;
+begin
+  Result := LowerCase(TypeName) + '#' + IntToStr(Key);
+end;
+
+function TPspEntitySession.Find(const TypeName: string; Key: Int64): TPspTracked;
+begin
+  Result := nil;
+  if not FByKey.TryGetValue(NameOf(TypeName, Key), Result) then
+    Result := nil;
+end;
+
+function TPspEntitySession.Track(Plan: TPspEntityPlan; Entity: TPspBean; Key: Int64): TPspTracked;
+begin
+  if Find(Plan.TypeName, Key) = nil then
+    FCount := FCount + 1;
+  Result := TPspTracked.Create();
+  Result.Entity := Entity;
+  Result.Plan := Plan;
+  Result.Key := Key;
+  FByKey[NameOf(Plan.TypeName, Key)] := Result;
+end;
+
+procedure TPspEntitySession.Forget(const TypeName: string; Key: Int64);
+begin
+  if Find(TypeName, Key) = nil then
+    Exit;
+  { il posto resta, vuoto: Find lo legge come «non seguita» }
+  FByKey[NameOf(TypeName, Key)] := nil;
+  FCount := FCount - 1;
+end;
+
+procedure TPspEntitySession.Clear;
+begin
+  FByKey := TOrderedDictionary<string, TPspTracked>.Create();
+  FCount := 0;
+end;
+
+function TPspEntitySession.Count: Int;
+begin
+  Result := FCount;
+end;
+
+function PspEntitySession(Db: TPspDbSession): TPspEntitySession;
+begin
+  if Db.Attachment = nil then
+    Db.Attachment := TPspEntitySession.Create();
+  Result := TPspEntitySession(Db.Attachment);
+end;
+
+function TPspEntityDao.Entities: TPspEntitySession;
+begin
+  Result := PspEntitySession(Db());
+end;
+
+function TPspEntityDao.IsFollowed(Entity: TPspBean): Boolean;
+var
+  Found: TPspTracked;
+begin
+  Found := Entities().Find(Plan().TypeName, KeyOf(Entity));
+  Result := (Found <> nil) and (Found.Entity = Entity);
+end;
+
+procedure TPspEntityDao.NeedFollowed(Entity: TPspBean; const What: string);
+begin
+  NeedSameClass(Entity, What);
+  if not IsFollowed(Entity) then
+    raise EPspMapping.Create(Self.ClassName + '.' + What + ': l''oggetto non è seguito dalla sessione (lo è quello che viene da Find, Require, Query)');
+end;
+
+function TPspEntityDao.Adopt(Source: TPspEntityPlan; Row: TPspBean): TPspBean;
+var
+  Found: TPspTracked;
+  KeyValue: Int64;
+begin
+  KeyValue := PspBeanLoad(Row, Source.Key.Prop).IntValue;
+  Found := Entities().Find(Source.TypeName, KeyValue);
+  if Found <> nil then
+    Exit(Found.Entity);
+  Entities().Track(Source, Row, KeyValue);
+  Result := Row;
+end;
+
+function TPspEntityDao.Find(KeyValue: Int64): TPspBean;
+var
+  Found: TPspTracked;
+begin
+  Found := Entities().Find(Plan().TypeName, KeyValue);
+  if Found <> nil then
+    Exit(Found.Entity);
+  Result := NewEntity();
+  if Get(KeyValue, Result) then
+    Entities().Track(Plan(), Result, KeyValue)
+  else
+    Result := nil;
+end;
+
+function TPspEntityDao.Require(KeyValue: Int64): TPspBean;
+begin
+  Result := Find(KeyValue);
+  if Result = nil then
+    raise EPspNotFound.Create(Plan().TypeName + ': nessuna riga con ' + Plan().Key.Column + ' = ' + IntToStr(KeyValue));
+end;
+
+procedure TPspEntityDao.Query(Example: TPspExample; Into: TList<TPspBean>);
+begin
+  Search(Example, OrderOf(Example, '', False), 0, -1, Into, True);
+end;
+
+procedure TPspEntityDao.QuerySome(Example: TPspExample; Offset, Limit: Int64; Into: TList<TPspBean>);
+begin
+  if Limit < 0 then
+    Limit := 0;
+  if Offset < 0 then
+    Offset := 0;
+  Search(Example, OrderOf(Example, '', False), Offset, Limit, Into, True);
+end;
+
+function TPspEntityDao.QueryFirst(Example: TPspExample): TPspBean;
+var
+  Found: TList<TPspBean>;
+begin
+  Result := nil;
+  Found := TList<TPspBean>.Create();
+  Search(Example, OrderOf(Example, '', False), 0, 1, Found, True);
+  if Found.Count > 0 then
+    Result := Found[0];
+end;
+
+function TPspEntityDao.Refresh(Entity: TPspBean): Boolean;
+var
+  Read: TPspBean;
+  Index: Int;
+begin
+  NeedFollowed(Entity, 'Refresh');
+  { in un oggetto nuovo, e da lì colonna per colonna: una colonna NULL non lascia il valore di prima }
+  Read := NewEntity();
+  Result := Get(KeyOf(Entity), Read);
+  if not Result then
+  begin
+    Entities().Forget(Plan().TypeName, KeyOf(Entity));
+    Exit;
+  end;
+  for Index := 0 to Plan().Columns.Count - 1 do
+    PspBeanStore(Entity, Plan().Columns[Index].Prop, PspBeanLoad(Read, Plan().Columns[Index].Prop));
+end;
+
+procedure TPspEntityDao.Evict(Entity: TPspBean);
+begin
+  NeedSameClass(Entity, 'Evict');
+  if IsFollowed(Entity) then
+    Entities().Forget(Plan().TypeName, KeyOf(Entity));
+end;
+
+function TPspEntityDao.Contains(Entity: TPspBean): Boolean;
+begin
+  NeedSameClass(Entity, 'Contains');
+  Result := IsFollowed(Entity);
+end;
+
+procedure TPspEntityDao.Clear;
+begin
+  Entities().Clear();
 end;
 
 function TPspEntityDao.Get(KeyValue: Int64; Target: TPspBean): Boolean;
