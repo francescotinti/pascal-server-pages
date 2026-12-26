@@ -13,8 +13,8 @@
   </div>
   <div>
     <h1><%= Html(Prodotto.Nome) %></h1>
-<% if Scheda.Etichette <> '' then begin %>
-    <p class="etichette"><%= Html(Scheda.Etichette) %></p>
+<% if Scheda.QuanteEtichette > 0 then begin %>
+    <p class="etichette"><% for Indice := 0 to Scheda.QuanteEtichette - 1 do begin if Indice > 0 then Write(', '); %><a href="etichetta/<%= Server.URLEncode(Scheda.Etichetta(Indice)) %>"><%= Html(Scheda.Etichetta(Indice)) %></a><% end; %></p>
 <% end; %>
     <p class="grande-prezzo"><%= Prezzo(Prodotto) %></p>
 <% if Prodotto.InOfferta then begin %>

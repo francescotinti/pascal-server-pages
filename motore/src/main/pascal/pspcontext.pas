@@ -481,9 +481,21 @@ begin
     Child := Children[Index];
     try
       if (Child.Name <> 'column') and (Child.Name <> 'skip') and (Child.Name <> 'reference') and (Child.Name <> 'children')
-          and (Child.Name <> 'id') and (Child.Name <> 'property') and (Child.Name <> 'version') and (Child.Name <> 'many-to-many') then
-        raise Exception.Create('dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference>, <children> e <many-to-many>');
+          and (Child.Name <> 'id') and (Child.Name <> 'property') and (Child.Name <> 'version') and (Child.Name <> 'many-to-many')
+          and (Child.Name <> 'query') then
+        raise Exception.Create('dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference>, <children>, <many-to-many> e <query>');
       NoChildren(Child);
+      if Child.Name = 'query' then
+      begin
+        { una query della classe con un nome (in Hibernate: <query name="…"> nel file hbm): il
+          testo sta fra i due segni; un «minore» si scrive &lt;. Che stia in piedi lo dice il
+          piano all'avvio, che conosce le classi }
+        CheckAttributes(Child, ' name ');
+        if Trim(Child.Text) = '' then
+          raise Exception.Create('manca il testo della query');
+        Declared.NamedQuery(Required(Child, 'name'), Trim(Child.Text));
+        Continue;
+      end;
       if Child.Name = 'many-to-many' then
       begin
         { una lista di oggetti di un'altra classe, attraverso una tabella di mezzo che non ha una

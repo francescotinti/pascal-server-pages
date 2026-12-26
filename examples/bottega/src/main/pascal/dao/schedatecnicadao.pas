@@ -45,6 +45,11 @@ type
     procedure Scrivi(ProdottoId: Int; const Testo: string);
     { Le etichette del prodotto come le scrive chi amministra: i nomi separati da virgole. }
     function TestoEtichette(ProdottoId: Int): string;
+    { I nomi delle etichette del prodotto, in ordine. }
+    function NomiEtichette(ProdottoId: Int): TList<String>;
+    { I numeri dei prodotti che portano quell'etichetta, in ordine di nome del prodotto: la query
+      «conEtichetta» del file del sito, che sceglie valori (select) attraverso il legame. }
+    function ConEtichetta(const Nome: string): TList<Int>;
     { Le riscrive da quel testo: nomi in minuscolo, senza doppioni; un nome mai visto è
       un'etichetta nuova. Il DAO cambia solo la lista: le righe della tabella di mezzo le aggiunge
       e le toglie la sessione (il legame molti a molti). Tutte o nessuna. }
@@ -82,21 +87,44 @@ begin
     Result.Etichette := TList<TEtichetta>.Create();
 end;
 
-function TSchedaTecnicaDao.TestoEtichette(ProdottoId: Int): string;
+function TSchedaTecnicaDao.NomiEtichette(ProdottoId: Int): TList<String>;
 var
   Scheda: TSchedaTecnica;
   Indice: Int;
 begin
-  Result := '';
+  Result := TList<String>.Create();
   Scheda := CaricaEtichette(ProdottoId);
   if Scheda = nil then
     Exit;
   for Indice := 0 to Scheda.Etichette.Count - 1 do
+    Result.Add(Scheda.Etichette[Indice].Nome);
+end;
+
+function TSchedaTecnicaDao.TestoEtichette(ProdottoId: Int): string;
+var
+  Nomi: TList<String>;
+  Indice: Int;
+begin
+  Result := '';
+  Nomi := NomiEtichette(ProdottoId);
+  for Indice := 0 to Nomi.Count - 1 do
   begin
     if Indice > 0 then
       Result := Result + ', ';
-    Result := Result + Scheda.Etichette[Indice].Nome;
+    Result := Result + Nomi[Indice];
   end;
+end;
+
+function TSchedaTecnicaDao.ConEtichetta(const Nome: string): TList<Int>;
+var
+  Righe: TList<TPspRow>;
+  Indice: Int;
+begin
+  Result := TList<Int>.Create();
+  Righe := TList<TPspRow>.Create();
+  NamedQuery('conEtichetta').SetText('nome', Nome).Rows(Righe);
+  for Indice := 0 to Righe.Count - 1 do
+    Result.Add(Int(Righe[Indice].AsInteger(0)));
 end;
 
 procedure TSchedaTecnicaDao.ScriviEtichette(ProdottoId: Int; const Testo: string);

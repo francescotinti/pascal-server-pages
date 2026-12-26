@@ -86,7 +86,7 @@ begin
   Scheda.Imposta(Prodotto);
   Prodotti.Caratteristiche(Scheda);
   { le etichette vengono dal legame molti a molti della scheda tecnica }
-  Scheda.Etichette := SchedeTecniche.TestoEtichette(Prodotto.Id);
+  Scheda.ImpostaEtichette(SchedeTecniche.NomiEtichette(Prodotto.Id));
   Scheda.QuanteFoto := Fotografie.Quante(Prodotto.Id);
   if Scheda.QuanteFoto = 0 then
     Scheda.QuanteFoto := 4;

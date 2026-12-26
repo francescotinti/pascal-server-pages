@@ -65,6 +65,9 @@ type
     quante righe (Count). }
   TPspCount = TOrmCount;
   TPspTracked = TOrmTracked;
+  { Una riga di una query che sceglie valori (select a.Nome, count(b) …): AsText(0), AsInteger(1),
+    AsFloat, AsBoolean, IsNull, IndexOf('nome dato con as'). }
+  TPspRow = TOrmRow;
   { Gli oggetti seguiti durante una richiesta: la Session di Hibernate. }
   TPspEntitySession = TOrmSession;
 
@@ -154,6 +157,37 @@ type
 
   TPspEntityDao = class;
 
+  { Una query scritta nel linguaggio dell'ORM (in Hibernate: HQL, e l'oggetto Query): si parla
+    di classi e proprietà, non di tabelle e colonne.
+      Prodotti.CreateQuery('from TProdotto p where p.Categoria.Nome = :nome order by p.Prezzo')
+        .SetText('nome', 'Giardino').SetMax(20).List(Trovati);
+    I valori entrano solo come parametri (:nome); un testo fra apici dentro la query è ammesso ed
+    è legato come parametro anche lui. Gli oggetti letti sono seguiti dalla sessione. }
+  TPspEntityQuery = class
+  private
+    FInner: TOrmHql;
+  public
+    constructor Create(Inner: TOrmHql);
+    function SetText(const Name, Value: string): TPspEntityQuery;
+    function SetInteger(const Name: string; Value: Int64): TPspEntityQuery;
+    function SetFloat(const Name: string; Value: Float64): TPspEntityQuery;
+    function SetBoolean(const Name: string; Value: Boolean): TPspEntityQuery;
+    function SetDate(const Name: string; const Value: TDate): TPspEntityQuery;
+    function SetTime(const Name: string; const Value: TTime): TPspEntityQuery;
+    function SetDateTime(const Name: string; const Value: TDateTime): TPspEntityQuery;
+    function SetInstant(const Name: string; const Value: TInstant): TPspEntityQuery;
+    { Le pagine: quante righe saltare, quante prenderne al più. }
+    function SetFirst(Offset: Int64): TPspEntityQuery;
+    function SetMax(Limit: Int64): TPspEntityQuery;
+    { Gli oggetti trovati, aggiunti a Into; il primo (nil se non ce n'è); quanti sono senza leggerli. }
+    procedure List(Into: TList<TPspBean>);
+    function First: TPspBean;
+    function Count: Int64;
+    { Per una query che sceglie valori (select …): le sue righe, o la prima (nil se non ce n'è). }
+    procedure Rows(Into: TList<TPspRow>);
+    function FirstRow: TPspRow;
+  end;
+
   { Il DAO del nucleo che lavora per un TPspEntityDao. }
   TPspOrmAccess = class(TOrmDao)
   private
@@ -218,6 +252,13 @@ type
       ricerca: chiesto dentro un ciclo costa una lettura, non una per oggetto. La sessione ricorda:
       un legame trovato vuoto non si rilegge. Dà per quanti oggetti ha caricato; 0 se c'era già. }
     function Need(Entity: TPspBean; const PropertyName: string): Int;
+    { ---- il linguaggio di query ---- }
+    { Una query sulla classe di questo DAO, scritta qui: nomi e tipi si controllano subito, prima
+      di toccare la base, e l'errore dice la colonna del testo. }
+    function CreateQuery(const Text: string): TPspEntityQuery;
+    { Una query che la classe dichiara con un nome (NamedQuery nel metodo Mapping, <query> nel
+      file del sito): letta una volta e controllata all'avvio. }
+    function NamedQuery(const Name: string): TPspEntityQuery;
     { ---- per esempio ---- }
     { Le righe che somigliano all'esempio, nel suo ordine, aggiunte a Into. Example nil: tutte. }
     procedure FindFiltered(Example: TPspExample; Into: TList<TPspBean>);
@@ -812,6 +853,110 @@ end;
 function TPspEntityDao.LoadChildren(Entity: TPspBean; const PropertyName: string): Int;
 begin
   Result := Access().LoadChildren(Entity, PropertyName);
+end;
+
+constructor TPspEntityQuery.Create(Inner: TOrmHql);
+begin
+  FInner := Inner;
+end;
+
+function TPspEntityQuery.SetText(const Name, Value: string): TPspEntityQuery;
+begin
+  FInner.SetText(Name, Value);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetInteger(const Name: string; Value: Int64): TPspEntityQuery;
+begin
+  FInner.SetInteger(Name, Value);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetFloat(const Name: string; Value: Float64): TPspEntityQuery;
+begin
+  FInner.SetFloat(Name, Value);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetBoolean(const Name: string; Value: Boolean): TPspEntityQuery;
+begin
+  FInner.SetBoolean(Name, Value);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetDate(const Name: string; const Value: TDate): TPspEntityQuery;
+begin
+  FInner.SetDate(Name, Value);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetTime(const Name: string; const Value: TTime): TPspEntityQuery;
+begin
+  FInner.SetTime(Name, Value);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetDateTime(const Name: string; const Value: TDateTime): TPspEntityQuery;
+begin
+  FInner.SetDateTime(Name, Value);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetInstant(const Name: string; const Value: TInstant): TPspEntityQuery;
+begin
+  FInner.SetInstant(Name, Value);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetFirst(Offset: Int64): TPspEntityQuery;
+begin
+  FInner.SetFirst(Offset);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetMax(Limit: Int64): TPspEntityQuery;
+begin
+  FInner.SetMax(Limit);
+  Result := Self;
+end;
+
+procedure TPspEntityQuery.List(Into: TList<TPspBean>);
+var
+  Found: TList<TObject>;
+begin
+  Found := TList<TObject>.Create();
+  FInner.List(Found);
+  Give(Found, Into);
+end;
+
+function TPspEntityQuery.First: TPspBean;
+begin
+  Result := TPspBean(FInner.First());
+end;
+
+function TPspEntityQuery.Count: Int64;
+begin
+  Result := FInner.Count();
+end;
+
+procedure TPspEntityQuery.Rows(Into: TList<TPspRow>);
+begin
+  FInner.Rows(Into);
+end;
+
+function TPspEntityQuery.FirstRow: TPspRow;
+begin
+  Result := FInner.FirstRow();
+end;
+
+function TPspEntityDao.CreateQuery(const Text: string): TPspEntityQuery;
+begin
+  Result := TPspEntityQuery.Create(Access().CreateQuery(Text));
+end;
+
+function TPspEntityDao.NamedQuery(const Name: string): TPspEntityQuery;
+begin
+  Result := TPspEntityQuery.Create(Access().NamedQuery(Name));
 end;
 
 function TPspEntityDao.Need(Entity: TPspBean; const PropertyName: string): Int;

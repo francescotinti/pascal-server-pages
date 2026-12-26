@@ -9,7 +9,7 @@ jobs:
   build:
     # Blaise, PasBuild e le librerie basedb, migrationsdb, pasbernate, authdb, logkit, validator e mailkit alle versioni fissate in toolchain.version.
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:17

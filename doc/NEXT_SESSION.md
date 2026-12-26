@@ -32,8 +32,10 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   caricato quando serve, una volta, per tutti gli oggetti della stessa ricerca). **H4 è finita.**
   **H5 approvata** (2026-12-26, quattro tappe H5a–H5d; testi fra apici ammessi come in HQL, legati
   come parametri; `join` vera sulle liste con `select distinct`; un percorso col punto è una `left
-  join`). **Fatta H5a** (nella libreria: `CreateQuery`, `from`/`where`/`order by`). **Fatta H5b** (`join`, `join fetch`, liste). **Prossima: H5c**
-  (`select`, aggregati), poi H5d (motore e bottega).
+  join`). **Fatta H5a** (nella libreria: `CreateQuery`, `from`/`where`/`order by`). **Fatta H5b** (`join`, `join fetch`, liste). **Fatta H5c** (`select` di valori, aggregati, `group by`,
+  `having`; `join fetch` anche su una lista). **Fatta H5d** (testi italiani, `TPspEntityDao.CreateQuery` e
+  `NamedQuery`, `<query>` nel file del sito, la pagina `/etichetta/nome` della bottega). **H5 è finita.
+  Prossima: H6** (lo schema dalle classi), da pianificare e approvare.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -188,10 +190,19 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   cosa è cambiato»). Uno spostamento nel menu fa salire la versione: una scheda aperta prima è
   vecchia anche se nome e indirizzo non sono cambiati.
 - **Etichette della bottega** (H4c): si scrivono come testo separato da virgole nel modulo del prodotto;
-  un'etichetta rimasta senza prodotti resta nella tabella; il negozio le mostra ma non c'è una pagina
-  «tutti i prodotti con questa etichetta» (vorrebbe il legame dall'altro lato, o un criterio
-  attraverso una lista, che non c'è). Nella base del browser la migrazione 017 ha messo due etichette
+  un'etichetta rimasta senza prodotti resta nella tabella (la sua pagina dà 404). Nella base del browser la migrazione 017 ha messo due etichette
   di prova sui prodotti 1 e 2.
+- **Linguaggio di query** (H5): scostamenti da HQL scelti da me e da confermare: i nomi non
+  distinguono maiuscole e minuscole; `join fetch` su una lista fa due letture (nessun doppione, pagine
+  intere) invece di una; `with` non passa per altri legami; l'alias di una lista caricata con `join
+  fetch` non si può usare nelle condizioni. Una query scritta nel codice si rilegge a ogni chiamata
+  (quanto costa non è misurato): quelle col nome no. `Count` non vale per le query che raggruppano.
+  Ciò che si sceglie senza `count` e simili deve stare nel `group by`: lo dice la base, non l'ORM.
+  Non ci sono sottoquery, scritture in blocco, `select new`, più classi dopo `from`.
+- **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti, legge i prodotti
+  uno alla volta (`TProdottoDao.Trova`, per avere il prezzo di oggi), non è nella mappa del sito e
+  non c'è un elenco di tutte le etichette. Nessuna pagina del sito usa `CreateQuery` da una vista:
+  il linguaggio è dei DAO, non delle pagine.
 - **`Need`** (H4d): è una chiamata esplicita, non un proxy: chi tocca un legame senza chiederlo trova
   `nil` o una lista vuota, senza errore. Il gruppo è tutta la ricerca, senza un tetto (`@BatchSize`):
   su una ricerca di migliaia di oggetti carica per tutti. Vale nella sessione di una richiesta; nella

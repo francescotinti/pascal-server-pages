@@ -601,7 +601,7 @@ content-type: text/html; charset=utf-8
   <div>
     <h1>Padella in ferro 28 cm</h1>
 
-    <p class="etichette">fatto a mano</p>
+    <p class="etichette"><a href="etichetta/fatto%20a%20mano">fatto a mano</a></p>
 
     <p class="grande-prezzo">59,00 €</p>
 
@@ -702,7 +702,7 @@ content-type: text/html; charset=utf-8
   <div>
     <h1>Padella in ferro 28 cm</h1>
 
-    <p class="etichette">fatto a mano</p>
+    <p class="etichette"><a href="etichetta/fatto%20a%20mano">fatto a mano</a></p>
 
     <p class="grande-prezzo">59,00 €</p>
 
@@ -803,7 +803,7 @@ content-type: text/html; charset=utf-8
   <div>
     <h1>Padella in ferro 28 cm</h1>
 
-    <p class="etichette">fatto a mano</p>
+    <p class="etichette"><a href="etichetta/fatto%20a%20mano">fatto a mano</a></p>
 
     <p class="grande-prezzo">59,00 €</p>
 
@@ -6498,7 +6498,7 @@ content-type: text/html; charset=utf-8
   <div>
     <h1>Padella in ferro 28 cm</h1>
 
-    <p class="etichette">fatto a mano</p>
+    <p class="etichette"><a href="etichetta/fatto%20a%20mano">fatto a mano</a></p>
 
     <p class="grande-prezzo">59,00 €</p>
 
@@ -8684,7 +8684,7 @@ content-type: text/html; charset=utf-8
   <div>
     <h1>Padella in ferro 28 cm</h1>
 
-    <p class="etichette">fatto a mano</p>
+    <p class="etichette"><a href="etichetta/fatto%20a%20mano">fatto a mano</a></p>
 
     <p class="grande-prezzo">59,00 €</p>
 

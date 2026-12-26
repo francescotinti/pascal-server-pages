@@ -1129,13 +1129,20 @@ begin
     la sessione aggiunge e toglie le righe della tabella di mezzo }
   Self.Check('prodotto: le etichette del modulo arrivano alla pagina, una tolta sparisce, quelle degli altri restano');
   Self.ExpectEquals('302 /admin/prodotti/' + NewProduct, Self.SaveProduct(NewProduct, ['con_etichette=1', 'etichette=Regalo, lino , regalo']), 'etichette scritte');
-  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette">lino, regalo</p>');
+  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette"><a href="etichetta/lino">lino</a>, <a href="etichetta/regalo">regalo</a></p>');
   FVisitor.Get('admin/prodotti/' + NewProduct).ExpectText('name="etichette" value="lino, regalo"');
+  { la pagina di un'etichetta: una query con un nome (context.xml) attraverso il legame molti a molti }
+  Self.Check('etichetta: la sua pagina elenca i prodotti che la portano, e solo quelli');
+  FVisitor.Get('etichetta/regalo').ExpectText('<h1>Etichetta: regalo</h1>').ExpectText('Tovaglia di lino').ExpectText('2 prodotti con questa etichetta');
+  FVisitor.Get('etichetta/lino').ExpectText('Tovaglia di lino').ExpectText('1 prodotti con questa etichetta');
+  FVisitor.Get('etichetta/fatto%20a%20mano').ExpectText('2 prodotti con questa etichetta').ExpectNoText('Tovaglia');
+  FVisitor.Get('etichetta/mai-vista').ExpectStatus(404);
   Self.SaveProduct(NewProduct, ['con_etichette=1', 'etichette=lino']);
-  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette">lino</p>');
+  FVisitor.Get('etichetta/regalo').ExpectText('1 prodotti con questa etichetta').ExpectNoText('Tovaglia');
+  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette"><a href="etichetta/lino">lino</a></p>');
   { chi salva senza quel campo non le tocca }
   Self.SaveProduct(NewProduct, ['peso=600']);
-  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette">lino</p>');
+  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette"><a href="etichetta/lino">lino</a></p>');
   FVisitor.Get('admin/prodotti/2').ExpectText('name="etichette" value="fatto a mano, regalo"');
   Self.Check('prodotto: un nome già usato dà un indirizzo diverso');
   Double := Self.Submit(FVisitor, 'admin/prodotti/nuovo', ['nome=Tovaglia di lino', 'categoria=5', 'prezzo=1', 'giacenza=0', 'peso=0', 'colore=#aabbcc']);

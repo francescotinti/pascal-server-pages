@@ -12,7 +12,8 @@ type
     FProdotto: TProdotto;
     FNomi, FValori: TList<String>;
     FFoto, FQuanteFoto: Int;
-    FEtichette: string;
+    FEtichette: TList<String>;
+    function GetQuanteEtichette: Int;
     function GetDati: Int;
     procedure Controlla(Indice: Int);
   public
@@ -20,6 +21,7 @@ type
     procedure Imposta(NuovoProdotto: TProdotto);
     procedure SvuotaDati;
     procedure AggiungiDato(const Nome, Valore: string);
+    procedure ImpostaEtichette(Nomi: TList<String>);
   published
     function Prodotto: TProdotto;
     function DatoNome(Indice: Int): string;
@@ -28,8 +30,9 @@ type
     { la foto mostrata in grande (da 1) e quante ce ne sono: le caricate, o le quattro disegnate }
     property Foto: Int read FFoto write FFoto;
     property QuanteFoto: Int read FQuanteFoto write FQuanteFoto;
-    { le etichette del prodotto, separate da virgole; vuoto se non ne ha }
-    property Etichette: string read FEtichette write FEtichette;
+    { le etichette del prodotto: quante, e il nome di ognuna (da 0); ognuna ha la sua pagina, /etichetta/nome }
+    property QuanteEtichette: Int read GetQuanteEtichette;
+    function Etichetta(Indice: Int): string;
   end;
 
 implementation
@@ -39,7 +42,25 @@ begin
   inherited Create();
   FNomi := TList<String>.Create();
   FValori := TList<String>.Create();
+  FEtichette := TList<String>.Create();
   FFoto := 1;
+end;
+
+procedure TScheda.ImpostaEtichette(Nomi: TList<String>);
+begin
+  FEtichette := Nomi;
+end;
+
+function TScheda.GetQuanteEtichette: Int;
+begin
+  Result := FEtichette.Count;
+end;
+
+function TScheda.Etichetta(Indice: Int): string;
+begin
+  if (Indice < 0) or (Indice >= FEtichette.Count) then
+    raise Exception.Create('Scheda: nessuna etichetta ' + IntToStr(Indice));
+  Result := FEtichette[Indice];
 end;
 
 procedure TScheda.Imposta(NuovoProdotto: TProdotto);

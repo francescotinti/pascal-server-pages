@@ -335,6 +335,7 @@ end;
 procedure TOrmTests.InTheSiteFile;
 var
   Found: TPspEntityPlan;
+  Message: string;
 begin
   AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio" key="Id">'
     + '<column property="Nome" name="titolo"/><column property="PrezzoCent" empty-null="true"/>'
@@ -410,8 +411,33 @@ begin
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci; drop table x">: table: «merci; drop table x» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     Loaded('<entity class="TArticolo" table="merci; drop table x"/>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference>, <children> e <many-to-many>',
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference>, <children>, <many-to-many> e <query>',
     Loaded('<entity class="TArticolo" table="merci"><campo/></entity>'));
+  { le query con un nome: il testo sta dentro l'elemento; una che non sta in piedi ferma l'avvio col suo nome }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><query name="cari">from TArticolo a where a.PrezzoCent &gt; :soglia order by a.Nome</query></entity>'));
+  AssertEquals('', PlanProblem(TArticolo.Create()));
+  AssertEquals(1, PspEntityPlan(TArticolo.Create()).QueryNames.Count);
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><query name="rotta">from TArticolo a where</query></entity>'));
+  AssertEquals('TArticolo: la query «rotta»: query, colonna 23: atteso un valore (una proprietà, un numero, un testo, un parametro), trovato la fine della query',
+    PlanProblem(TArticolo.Create()));
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><query name="rotta">from TArticolo a where a.Colore = 1</query></entity>'));
+  Message := '';
+  try
+    PspCheckLinks(PspEntityPlan(TArticolo.Create()));
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TArticolo: la query «rotta»: query, colonna 24: la classe TArticolo non ha una proprietà «Colore»', Message);
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <query>: manca l''attributo «name»',
+    Loaded('<entity class="TArticolo" table="merci"><query>from TArticolo</query></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TArticolo" table="altre">: <query name="vuota">: manca il testo della query',
+    Loaded('<entity class="TArticolo" table="altre"><query name="vuota"> </query></entity>'));
   PspResetMappings();
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <column property="Colore" name="colore">: la classe TArticolo non ha una proprietà con questo nome che si possa conservare',
     Loaded('<entity class="TArticolo" table="merci"><column property="Colore" name="colore"/></entity>'));
@@ -1614,8 +1640,10 @@ var
   Index: Int;
   Message, Seen: string;
   Beans: TPspBeanRegistry;
+  Found: TList<TPspRow>;
 begin
   PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticoloLegato"><query name="delReparto">from TArticoloLegato a where a.Reparto.Nome = :nome</query></entity>'));
   Registry := TPspDbRegistry.Create();
   Registry.Add('orm', Address);
   Session := TPspDbSession.Create(Registry);
@@ -1851,6 +1879,47 @@ begin
   Departments_.LoadChildrenOf(All, 'Articoli');
   AssertEquals('Latte;Burro;Pane;|Chiodi;|0', LinkedNames(TReparto(All[0])) + '|' + LinkedNames(TReparto(All[1])) + '|'
     + IntToStr(PspBeanItemCount(All[449], PspBeanNested(All[449])[0])));
+  { ---- il linguaggio di query: classi e proprietà, non tabelle e colonne ---- }
+  Everything := TList<TPspBean>.Create();
+  Linked.CreateQuery('from TArticoloLegato a where a.Reparto.Nome = :nome order by a.Posto').SetText('nome', 'Reparto 1').List(Everything);
+  Seen := '';
+  for Index := 0 to Everything.Count - 1 do
+    Seen := Seen + TArticoloLegato(Everything[Index]).Nome + ';';
+  AssertEquals('Latte;Burro;Pane;', Seen);
+  AssertEquals('Chiodi', TArticoloLegato(Linked.CreateQuery('from TArticoloLegato a join fetch a.Reparto where a.Nome like ''Chi%''').First()).Nome);
+  AssertEquals(2, Int(Linked.CreateQuery('from TArticoloLegato a where a.Posto >= 2').Count()));
+  { una lista chiesta con join fetch: i reparti coi loro articoli }
+  Everything := TList<TPspBean>.Create();
+  Departments_.CreateQuery('from TReparto r join fetch r.Articoli order by r.Nome').List(Everything);
+  AssertEquals(2, Everything.Count);
+  AssertEquals('Latte;Burro;Pane;', LinkedNames(TReparto(Everything[0])));
+  { valori invece di oggetti: quanti articoli per reparto }
+  Found := TList<TPspRow>.Create();
+  Departments_.CreateQuery('select r.Nome, count(a) as quanti from TReparto r left join r.Articoli a group by r.Nome order by r.Nome').Rows(Found);
+  Seen := '';
+  for Index := 0 to Found.Count - 1 do
+    Seen := Seen + Found[Index].AsText(0) + ':' + IntToStr(Found[Index].AsInteger(Found[Index].IndexOf('quanti'))) + '|';
+  AssertEquals('Reparto 1:3|Reparto 2:1|Reparto 3:0|', Seen);
+  { la query con un nome, dichiarata nel file del sito }
+  AssertEquals(3, Int(Linked.NamedQuery('delReparto').SetText('nome', 'Reparto 1').Count()));
+  { gli errori sono in italiano e dicono la colonna }
+  Message := '';
+  try
+    Linked.CreateQuery('from TArticoloLegato a where a.Colore = 1');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('query, colonna 30: la classe TArticoloLegato non ha una proprietà «Colore»', Message);
+  Message := '';
+  try
+    Linked.NamedQuery('altra');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao.NamedQuery: la classe TArticoloLegato non dichiara una query «altra» (NamedQuery nel metodo Mapping, <query> nel file del sito)',
+    Message);
   Run(Session, 'drop table psp_prova_legati');
   Run(Session, 'drop table psp_prova_reparti');
   Session.Finish();

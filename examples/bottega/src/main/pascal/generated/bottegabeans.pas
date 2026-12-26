@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, prodottorigamodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, prodottorigadao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, prodottorigamodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, prodottorigadao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
 
 type
   TAppLog_Object = class(TPspBeanObject)
@@ -1546,7 +1546,7 @@ type
 
 function TScheda_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' prodotto datonome datovalore dati foto quantefoto etichette ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' prodotto datonome datovalore dati foto quantefoto quanteetichette etichetta ') >= 0;
 end;
 
 function TScheda_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -1602,16 +1602,17 @@ begin
         PspBeanNeedCount(Args, 0, 'TScheda.QuanteFoto');
         Result := PspInteger(Int64(Target.QuanteFoto));
       end;
-    'etichette':
-      if IsAssignment then
+    'quanteetichette':
       begin
-        PspBeanNeedCount(Args, 1, 'TScheda.Etichette');
-        Target.Etichette := PspBeanText(Args, 0, 'TScheda.Etichette');
-      end
-      else
+        PspBeanReadOnly(IsAssignment, 'TScheda.QuanteEtichette');
+        PspBeanNeedCount(Args, 0, 'TScheda.QuanteEtichette');
+        Result := PspInteger(Int64(Target.QuanteEtichette));
+      end;
+    'etichetta':
       begin
-        PspBeanNeedCount(Args, 0, 'TScheda.Etichette');
-        Result := PspText(Target.Etichette);
+        PspBeanReadOnly(IsAssignment, 'TScheda.Etichetta');
+        PspBeanNeedCount(Args, 1, 'TScheda.Etichetta');
+        Result := PspText(Target.Etichetta(Int(PspBeanInteger(Args, 0, 'TScheda.Etichetta'))));
       end;
   else
     PspBeanNoMember('TScheda', Member);
@@ -1644,7 +1645,8 @@ begin
     + 'property Dati: Int read;' + #10
     + 'property Foto: Int read write;' + #10
     + 'property QuanteFoto: Int read write;' + #10
-    + 'property Etichette: string read write;' + #10
+    + 'property QuanteEtichette: Int read;' + #10
+    + 'function Etichetta(Indice: Int): string;' + #10
     ;
 end;
 
@@ -4322,6 +4324,78 @@ begin
   Result := TConfermaController;
 end;
 
+function TEtichettaController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TEtichettaController.Create();
+end;
+
+procedure TEtichettaController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TEtichettaController(Target).SchedeTecniche := TSchedaTecnicaDao(Value);
+    1: TEtichettaController(Target).Categorie := TCategoriaDao(Value);
+    2: TEtichettaController(Target).Prodotti := TProdottoDao(Value);
+    3: TEtichettaController(Target).Carrelli := TCarrelloDao(Value);
+    4: TEtichettaController(Target).Spedizioni := TSpedizioneDao(Value);
+    5: TEtichettaController(Target).Ordini := TOrdineDao(Value);
+    6: TEtichettaController(Target).Fotografie := TFotoDao(Value);
+    7: TEtichettaController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TEtichettaController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TEtichettaController_Wiring.TypeName: string;
+begin
+  Result := 'TEtichettaController';
+end;
+
+function TEtichettaController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TEtichettaController_Wiring.Lineage: string;
+begin
+  Result := ' tetichettacontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TEtichettaController_Wiring.Properties: string;
+begin
+  Result := 'SchedeTecniche=object:TSchedaTecnicaDao' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TEtichettaController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TEtichettaController_Create;
+end;
+
+function TEtichettaController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TEtichettaController_Assign;
+end;
+
+function TEtichettaController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TEtichettaController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TEtichettaController;
+end;
+
 function TFotoController_Create(Session: TPspDbSession): TObject;
 begin
   Result := TFotoController.Create();
@@ -6827,6 +6901,7 @@ initialization
   PspBeans().ProvideWiring(TCategoriaController_Wiring.Create());
   PspBeans().ProvideWiring(TCheckoutController_Wiring.Create());
   PspBeans().ProvideWiring(TConfermaController_Wiring.Create());
+  PspBeans().ProvideWiring(TEtichettaController_Wiring.Create());
   PspBeans().ProvideWiring(TFotoController_Wiring.Create());
   PspBeans().ProvideWiring(TGestoreErrori_Wiring.Create());
   PspBeans().ProvideWiring(TGrazieController_Wiring.Create());

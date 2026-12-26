@@ -1176,6 +1176,68 @@ se devono andare insieme); un oggetto legato compare in `PspJsonOf` come ogni pr
 ordine attraversano un oggetto legato col nome `Legame.Proprietà` (`'Categoria.Nome'`, sopra); l'oggetto d'esempio no. All'avvio i legami sono
 controllati con le classi.
 
+#### Il linguaggio di query: `CreateQuery`
+
+Per le ricerche che un esempio non sa dire c'è un linguaggio alla maniera di HQL, il linguaggio di
+Hibernate: si parla di **classi e proprietà**, non di tabelle e colonne, e l'SQL lo scrive l'ORM per
+la base in uso.
+
+    Prodotti.CreateQuery('from TProdottoRiga p where p.Categoria.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
+      .SetText('nome', 'Giardino').SetInteger('tetto', 5000).SetMax(20).List(Trovati);
+
+- **La forma**: `[select …] from Classe [alias] [join …] [where …] [group by …] [having …] [order by …]`.
+  La classe è quella del DAO. Le parole del linguaggio sono inglesi; maiuscole e minuscole non contano,
+  nemmeno nei nomi di classi e proprietà (in HQL contano: qui valgono le regole del Pascal).
+- **I valori** entrano come parametri per nome (`:nome`), con `SetText`, `SetInteger`, `SetFloat`,
+  `SetBoolean`, `SetDate`, `SetTime`, `SetDateTime`, `SetInstant`. Un testo fra apici o un numero
+  scritti nella query sono ammessi come in HQL, e sono legati come parametri anche loro: nell'SQL non
+  arriva mai un valore. Non ci sono i parametri a posizione (`?`).
+- **Condizioni**: `= <> != < <= > >=`, `like`, `in (…)`, `between … and …`, `is [not] null`,
+  `and`, `or`, `not`, parentesi; `+ - * /`; `lower`, `upper`, `trim`, `length`, `coalesce`.
+- **Attraverso i legami**: `p.Categoria.Nome` attraversa un oggetto legato, anche più d'uno; `id` è la
+  chiave (`p.Categoria.id` non legge la tabella della categoria). Un percorso col punto è una `left
+  join`: un prodotto senza categoria non sparisce da un elenco ordinato per categoria (in HQL sparirebbe).
+- **`join`** scritta: `[inner|left] join p.Legame alias [with condizione]`, anche su una lista e su un
+  molti a molti. Su una lista dà una riga per elemento, come in HQL: per non avere doppioni
+  `select distinct s from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Senza join:
+  `s.Etichette is empty`, `is not empty`, `size(s.Etichette) >= 2`.
+- **`join fetch`**: `from TProdottoRiga p join fetch p.Categoria` porta la categoria nella stessa
+  lettura. Su una lista (`from TSchedaTecnica s left join fetch s.Voci`) la lista arriva con una seconda
+  lettura, una sola per tutti gli oggetti trovati: ogni oggetto compare una volta e le pagine sono
+  intere (in HQL è una lettura sola, con l'oggetto ripetuto per ogni elemento e le pagine tagliate
+  in memoria). Vale dalla classe della query, senza `with`.
+- **Leggere**: `List(Into)`, `First` (nil se non c'è), `Count`; `SetFirst` e `SetMax` per le pagine. Gli
+  oggetti sono seguiti dalla sessione, come quelli di `Query`.
+- **Valori invece di oggetti**: con `select` di proprietà, espressioni, `count(*)`, `count(alias)`,
+  `count(distinct …)`, `sum`, `min`, `max`, `avg`, e `group by`, `having`:
+
+      Righe := TList<TPspRow>.Create();
+      Categorie.CreateQuery('select c.Nome, count(p) as quanti from TCategoria c left join c.Prodotti p '
+        + 'group by c.Nome having count(p) > 0 order by quanti desc').Rows(Righe);
+      … Righe[0].AsText(0), Righe[0].AsInteger(Righe[0].IndexOf('quanti'))
+
+  Una riga è un `TPspRow`: `AsText`, `AsInteger`, `AsFloat`, `AsBoolean`, `IsNull`, per posizione
+  (da 0) o col nome dato con `as` (`IndexOf`). `FirstRow` dà la prima, nil se non ce n'è.
+- **Errori**: nomi e tipi si controllano in `CreateQuery`, prima di toccare la base, e l'errore dice la
+  colonna del testo: «query, colonna 30: la classe TArticolo non ha una proprietà «Colore»».
+- **Query con un nome**: una query che serve spesso si dichiara con la classe, come le *named query*
+  di Hibernate, e si usa con `Dao.NamedQuery('nome')`:
+
+      Into.NamedQuery('conEtichetta', 'select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome');
+
+      <query name="conEtichetta">select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome</query>
+
+  Il testo si legge una volta sola e si controlla all'avvio, con le classi: una query che non sta in
+  piedi ferma il programma dicendo il suo nome, non la pagina che un giorno la userebbe. Una query
+  scritta nel codice (`CreateQuery`) si rilegge a ogni chiamata. Nel file del sito un «minore» si
+  scrive `&lt;`.
+- **Che cosa non c'è** (c'è in HQL): sottoquery, `update` e `delete` in blocco, `select new`, più
+  classi dopo `from`, query polimorfe, `right` e `full join`, `elements()`, `member of`. Per quelle
+  resta l'SQL scritto in un DAO.
+
+Nella bottega: la pagina `/etichetta/nome` (i prodotti con un'etichetta) usa la query `conEtichetta`
+dichiarata in `context.xml` (`TSchedaTecnicaDao.ConEtichetta`, `TEtichettaController`).
+
 ### Il file del sito: oggetti e dipendenze in XML (unità `pspcontext`)
 
 Ciò che il programma dichiara in Pascal con `PspBeans().Add`, `AddController`, `AddAction` e gli altri si può
@@ -1233,7 +1295,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>testo</query>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

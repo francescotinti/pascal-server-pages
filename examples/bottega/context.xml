@@ -64,6 +64,11 @@
          prodotti; chi va con chi è nelle righe di prodotti_etichette, che non ha una classe. La
          sessione aggiunge e toglie quelle righe quando la lista cambia; le etichette no. -->
     <many-to-many property="Etichette" through="prodotti_etichette" own="prodotto_id" other="etichetta_id" order="Nome"/>
+    <!-- Una query con un nome, nel linguaggio dell'ORM (in Hibernate: HQL): classi e proprietà, non
+         tabelle. Dice i prodotti che portano un'etichetta, attraversando il legame dal lato del
+         prodotto; il motore la legge e la controlla all'avvio, e TSchedaTecnicaDao la usa con
+         NamedQuery('conEtichetta'). È la pagina /etichetta/nome. -->
+    <query name="conEtichetta">select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome order by s.id</query>
   </entity>
   <entity class="TEtichetta" table="etichette" db="bottega"/>
 
@@ -160,6 +165,7 @@
        cioè metodo, indirizzo, classe e un suo metodo published. -->
   <controller path="/" class="THomeController"/>
   <controller path="/categoria/{c}" class="TCategoriaController"/>
+  <controller path="/etichetta/{nome}" class="TEtichettaController"/>
   <action method="GET" path="/prodotto/{id}" class="TProdottoController" action="PerNumero"/>
   <controller path="/carrello" class="TCarrelloController"/>
   <controller path="/api/carrello" class="TCarrelloApiController"/>

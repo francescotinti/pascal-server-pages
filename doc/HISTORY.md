@@ -2,6 +2,34 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Hibernate, tappe H5c e H5d: valori e aggregati, il linguaggio nel motore e nella bottega
+
+- **H5c, nella libreria** (`pasbernate` `2518070`, 22 test sulle quattro basi): `select` di
+  proprietà ed espressioni con `as`, `count(*)`, `count(alias)`, `count(distinct …)`, `sum`, `min`,
+  `max`, `avg`, `group by`, `having`; le righe sono `TOrmRow` (`Rows`, `FirstRow`). Un aggregato
+  in `where` è rifiutato con la colonna. `List` su una query di valori e `Rows` su una di oggetti
+  sono errori che dicono che cosa usare.
+- **`join fetch` su una lista** (nota dell'utente dopo H5b: l'avevo rifiutato per scelta mia, e in
+  HQL è l'uso più comune): ora funziona. La lista si legge subito dopo le righe, una volta per
+  tutti gli oggetti trovati (la strada di `Need`): due letture invece di una, ma ogni oggetto una
+  volta sola e pagine intere; senza `left` restano solo gli oggetti che hanno elementi.
+- **Query con un nome** (nella libreria, perché servono a chiunque la usi): `Mapping.NamedQuery`,
+  `Dao.NamedQuery`. Il testo si legge col piano della classe e si controlla dove si controllano i
+  legami, senza toccare la base: un errore ferma l'avvio col nome della query.
+- **H5d, nel motore**: i testi italiani di tutti gli errori del linguaggio (`TPspOrmTexts`);
+  `TPspEntityDao.CreateQuery` e `NamedQuery`, che danno un `TPspEntityQuery` (liste di `TPspBean`,
+  righe `TPspRow`); `<query name="…">testo</query>` dentro `<entity>` nel file del sito.
+- **Nella bottega**: la pagina `/etichetta/nome`, i prodotti che portano un'etichetta
+  (`TEtichettaController`, vista `etichetta.psp`), letti con la query `conEtichetta` di
+  `context.xml`; nella pagina del prodotto le etichette sono collegamenti. Una verifica nuova: 275.
+- **Diverso dal piano**: nel repository il commit di H5c (solo il numero della libreria) è insieme
+  a quello di H5d, per non rifare due volte il giro delle prove; le query con un nome stanno nella
+  libreria e non nel motore.
+- **CI**: il giro di H5b è stato interrotto dal tetto di 25 minuti del lavoro (un giro ne dura
+  ormai 23 e mezzo; quello ha compilato tre minuti più piano): tetto portato a 40 minuti, giro rilanciato.
+- **Prove**: registrando le risposte è uscito anche il caso instabile noto di MySQL 8
+  (`errore-lenta`, «interrotta: 0»): quell'attesa è stata rimessa com'era, non registrata.
+
 ## 2026-12-26 — Hibernate, tappa H5b: `join`, `join fetch`, le liste
 
 - **Nella libreria** (`pasbernate` `e967e75`): `[inner|left] join x.Legame alias`, anche su una

@@ -1,0 +1,9 @@
+<%! var Indice: Integer; %>
+<!--#include file="parti/testa.inc"-->
+<p class="briciole"><a href="/">Home</a> › Etichetta: <%= Html(Elenco.Titolo) %></p>
+<h1>Etichetta: <%= Html(Elenco.Titolo) %></h1>
+<p class="ordina"><%= Elenco.Totale %> prodotti con questa etichetta</p>
+<div class="griglia">
+<% for Indice := 0 to Elenco.Conta - 1 do TVetrina.Create(Elenco.Voce(Indice)).Scrivi; %>
+</div>
+<!--#include file="parti/piede.inc"-->
