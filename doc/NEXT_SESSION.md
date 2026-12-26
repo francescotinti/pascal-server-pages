@@ -21,13 +21,15 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   libreria sua** (utente, 2026-12-26: le librerie sono mattoncini riutilizzabili per i progetti in
   Blaise): è `pasbernate` (repository `francescotinti/pasbernate`, sorgenti in `~/IdeaProjects/pasbernate`;
   nome scelto dall'utente perché dica Hibernate a chi lo conosce). **Estrazione finita** (E1–E4): il motore
-  usa la libreria, e una correzione all'ORM si fa lì. **H3 dentro la libreria**, piano approvato: **fatte H3a** (condizioni e ordine attraverso un legame:
-  `'Categoria.Nome'`) **H3b** (`Fetch`) **e H3c** («o» con `AnyOf`; `CountBy`, `SumOf`); resta d, i prodotti della bottega.
+  usa la libreria, e una correzione all'ORM si fa lì. **Fatta H3** (dentro la libreria: a condizioni e ordine attraverso un legame,
+  `'Categoria.Nome'`; b `Fetch`; c «o» con `AnyOf`, `CountBy`, `SumOf`; d l'elenco dei prodotti dell'area
+  della bottega sul DAO generico). **Prossima: H4** (versioni, molti a molti, caricamento pigro), da
+  pianificare e far approvare.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
-  sul DAO generico le categorie, l'elenco degli errori, gli utenti e (con H2) le caratteristiche dei prodotti;
-  i prodotti arrivano con H3.
+  sul DAO generico le categorie, l'elenco degli errori, gli utenti, le caratteristiche dei prodotti (H2) e
+  l'elenco dei prodotti dell'area (H3d).
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
@@ -154,12 +156,16 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   segno esplicito sulla proprietà.
 - Un campo `private` senza `property` non si conserva; i convertitori di tipo (`type` di hbm: un
   Boolean come `S`/`N`) sono per H4.
-- **Prodotti della bottega**: `TProdotto` è ciò che vedono le viste (prezzo in vigore calcolato, nome della
-  categoria da un'unione), non una riga; l'elenco dell'area si ordina anche per categoria. Per portarlo
-  sul DAO generico serve una classe-riga per l'area con `Reference` alla categoria (e si perde l'ordine
-  per categoria), oppure l'ordinamento attraverso un legame nel motore. Consiglio: lasciarlo scritto.
-- Nella bottega le associazioni servono solo alle caratteristiche di un prodotto (`TSchedaTecnica`, con
-  la cascata); la pagina pubblica del prodotto le legge ancora con l'SQL di `TProdottoDao`.
+- **Prodotti della bottega**: l'elenco dell'area è sul DAO generico (`TProdottoRiga`: la riga, con
+  `Reference` alla categoria; H3d). Il resto di `TProdottoDao` resta scritto: le viste del negozio
+  vogliono il prezzo in vigore oggi (calcolato nell'SQL) e i più venduti; creare e salvare un prodotto
+  riscrive anche gli indirizzi. **Da confermare**: nell'area l'ordine per prezzo ora segue il prezzo di
+  listino, che è quello mostrato; prima seguiva il prezzo in vigore con l'offerta, e la colonna
+  risultava fuori ordine (`HISTORY.md`, H3d). Se serve l'altro: una colonna «in vigore» nell'elenco.
+- `TProdottoRiga` serve solo a leggere: ha poche colonne della tabella, e un `Save` scriverebbe una
+  riga a metà. Non c'è un modo di dichiarare un'entità di sola lettura (in Hibernate: `mutable="false"`).
+- Nella bottega le associazioni servono alle caratteristiche di un prodotto (`TSchedaTecnica`, con
+  la cascata) e all'elenco dei prodotti dell'area; la pagina pubblica del prodotto le legge ancora con l'SQL di `TProdottoDao`.
 - L'avviso con `--dev` per i cambi non scritti a fine richiesta (logger `psp.orm`) non ha una prova
   automatica: nessun sito d'esempio lascia cambi non scritti.
 

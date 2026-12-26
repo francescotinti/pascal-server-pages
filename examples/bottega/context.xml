@@ -62,6 +62,11 @@
     <children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>
   </entity>
 
+  <!-- Il prodotto come riga dell'elenco dell'area: poche colonne e la categoria come oggetto
+       legato (Reference, nel metodo Mapping). L'elenco si ordina anche per categoria attraverso il
+       legame, e ogni riga arriva con la sua categoria in una lettura sola (TProdottoRigaDao). -->
+  <entity class="TProdottoRiga" db="bottega"/>
+
   <!-- ===== I DAO: uno per richiesta, sulla base di dati di quella richiesta ===== -->
   <bean id="categorie" class="TCategoriaDao"/>
   <bean id="prodotti" class="TProdottoDao"/>
@@ -73,6 +78,7 @@
   <bean id="appLogs" class="TAppLogDao"/>
   <bean id="utenti" class="TUtenteDao"/>
   <bean id="schedeTecniche" class="TSchedaTecnicaDao"/>
+  <bean id="righeProdotti" class="TProdottoRigaDao"/>
 
   <!-- ===== Chi è entrato =====
        TAccesso deriva da TPspAuth, del motore: dice dove stanno gli utenti e scrive il registro; il

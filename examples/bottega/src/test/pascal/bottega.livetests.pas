@@ -929,6 +929,16 @@ begin
   Straight := FileText(Images + '/dritta.jpg');
   Self.Check('prodotti: tabella con le azioni');
   FVisitor.Get('admin/prodotti').ExpectCount('>Modifica</a>', 20);
+  { l'elenco è del DAO generico (TProdottoRigaDao): l'ordine per categoria attraversa il legame,
+    e la categoria di ogni riga arriva con la riga }
+  Self.Check('prodotti: ordinati per categoria, attraverso il legame');
+  Self.ExpectEquals('Cancelleria|Giardino',
+    TextBetween(FVisitor.Get('admin/prodotti?o=categoria').Between('<tbody>', '</tr>'), '</td><td>', '</td>') + '|'
+    + TextBetween(FVisitor.Get('admin/prodotti?o=categoria&d=giu').Between('<tbody>', '</tr>'), '</td><td>', '</td>'),
+    'la categoria della prima riga, nei due versi');
+  Self.Check('prodotti: ordinati per il prezzo che la colonna mostra');
+  Self.ExpectEquals('3,50 €', TextBetween(FVisitor.Get('admin/prodotti?o=prezzo').Between('<tbody>', '</tr>'), 'class="numero">', '</td>'),
+    'il prezzo più basso in cima');
   Self.Check('prodotto: il modulo ha i valori attuali');
   FVisitor.Get('admin/prodotti/2').ExpectText('name="prezzo" value="34,00"');
   Self.Check('prodotto: prezzo sbagliato rifiutato');

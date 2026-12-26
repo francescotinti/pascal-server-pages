@@ -174,6 +174,11 @@ type
     { L'ordine di una ricerca che non ne chiede uno: qui la chiave; un DAO può dirne un altro
       (Into.OrderBy('Nome')). }
     procedure DefaultOrder(Into: TPspExample); virtual;
+    { La proprietà che ordina le righe quando chi guarda sceglie quella colonna di una TPspTable
+      (FindForTable). Se non lo si ridefinisce, il nome della colonna è quello della proprietà; un
+      DAO lo ridefinisce quando la colonna mostra altro, per esempio un oggetto legato:
+      'categoria' diventa 'Categoria.Nome'. }
+    function SortProperty(const Column: string): string; virtual;
   public
     { Riempie Target con la riga di quella chiave. Falso, e Target resta com'è, se non c'è. }
     function Get(KeyValue: Int64; Target: TPspBean): Boolean;
@@ -842,6 +847,11 @@ begin
   Result := Access().SumFloatOf(Example, PropertyName);
 end;
 
+function TPspEntityDao.SortProperty(const Column: string): string;
+begin
+  Result := Column;
+end;
+
 procedure TPspEntityDao.FindForTable(Example: TPspExample; Table: TPspTable; Into: TList<TPspBean>);
 var
   Found: TList<TObject>;
@@ -851,7 +861,7 @@ begin
   { prima il totale: è da quello che la tabella sa quali pagine esistono }
   Table.Total := Int(Access().CountFiltered(Example));
   Found := TList<TObject>.Create();
-  Access().FindSorted(Example, Table.SortColumn, Table.Descending, Table.Offset, Table.PageSize, Found);
+  Access().FindSorted(Example, SortProperty(Table.SortColumn), Table.Descending, Table.Offset, Table.PageSize, Found);
   Give(Found, Into);
 end;
 

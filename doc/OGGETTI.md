@@ -1053,6 +1053,7 @@ l'esempio, per scriverli in fila.
 | `SumOf(Esempio, 'PrezzoCent')`, `SumFloatOf(Esempio, 'Peso')` | la somma di una proprietà intera, o di un numero qualsiasi; zero se non c'è nessuna riga |
 | `FindForTable(Esempio, Tabella, Lista)` | una pagina per una `TPspTable` che ha già letto la richiesta (`ReadRequest`): scrive `Total` nella tabella, ordina per la colonna scelta da chi guarda (il nome della colonna della tabella è quello di una proprietà: `AddColumn('nome', …)`) e poi come dice l'esempio, prende le righe della pagina |
 | `DefaultOrder(Into)` (da ridefinire) | l'ordine di una ricerca che non ne chiede uno: `Into.OrderBy('Nome')`; senza, la chiave |
+| `SortProperty(Colonna)` (da ridefinire) | per `FindForTable`: la proprietà che ordina le righe quando chi guarda sceglie quella colonna della tabella. Senza, il nome della colonna è quello della proprietà; si ridefinisce quando la colonna mostra altro, per esempio un oggetto legato: `'categoria'` diventa `'Categoria.Nome'` (nella bottega: `TProdottoRigaDao`) |
 
 Un nome di proprietà che la classe non ha, o un criterio col valore di un altro tipo, è un errore di chi
 scrive (`EPspMapping`) detto alla prima ricerca. I nomi delle proprietà non entrano mai nell'SQL: diventano

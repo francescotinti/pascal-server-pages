@@ -9,7 +9,7 @@ unit adminprodotticontroller;
 interface
 
 uses
-  pspbean, pspform, psprules, basecontroller, admincontroller, prodottomodel, schedatecnicadao;
+  pspbean, pspform, psprules, basecontroller, admincontroller, prodottomodel, schedatecnicadao, prodottorigadao;
 
 type
   { I campi del modulo di un prodotto, così come li scrive chi lo compila: il motore la riempie
@@ -43,6 +43,7 @@ type
   TAdminProdottiController = class(TAdminController)
   private
     FSchedeTecniche: TSchedaTecnicaDao;
+    FRigheProdotti: TProdottoRigaDao;
     { Le foto caricate quando ogni prodotto ne aveva una sola: le mette nella tabella delle foto. }
     procedure ConvertiFotoVecchie;
     function Modulo: TPspForm;
@@ -59,6 +60,8 @@ type
   published
     { il DAO delle caratteristiche: lo mette qui il motore, come gli altri (context.xml) }
     property SchedeTecniche: TSchedaTecnicaDao read FSchedeTecniche write FSchedeTecniche;
+    { il DAO dell'elenco: le righe dei prodotti con la loro categoria }
+    property RigheProdotti: TProdottoRigaDao read FRigheProdotti write FRigheProdotti;
     procedure Elenco(Continua: Int);
     procedure Rigenera(const Azione: string; Da: Int);
     procedure Nuovo;
@@ -70,7 +73,8 @@ type
 implementation
 
 uses
-  sitomodel, SysUtils, DateUtils, psputil, psptable, adminconfig, modelbase, elencomodel, schedamodel, categoriamodel;
+  sitomodel, SysUtils, DateUtils, Generics.Collections, psputil, psptable, adminconfig, modelbase, elencomodel, schedamodel, categoriamodel,
+  prodottorigamodel;
 
 const
   { una foto più piccola di così non si accetta: nel negozio verrebbe sgranata }
@@ -115,9 +119,9 @@ end;
 procedure TAdminProdottiController.Elenco(Continua: Int);
 var
   Tabella: TPspTable;
-  Trovati: TElenco;
+  Trovati: TList<TPspBean>;
   Indice, Riga: Int;
-  Prodotto: TProdotto;
+  Prodotto: TProdottoRiga;
 begin
   ConvertiFotoVecchie();
   Tabella := TPspTable(Bean('Tabella'));
@@ -129,15 +133,17 @@ begin
   Tabella.AddColumn('stato', 'Nel negozio', False);
   Tabella.AddColumn('azioni', '', False);
   Tabella.ReadRequest('nome');
-  Tabella.Total := Prodotti.Quanti(True);
-  Trovati := TElenco(Bean('Elenco'));
-  Prodotti.Listino(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize, Trovati, True);
-  for Indice := 0 to Trovati.Conta - 1 do
+  { il DAO generico: conta, ordina (anche per categoria, attraverso il legame) e legge la pagina
+    con la categoria di ogni prodotto, senza SQL scritto }
+  Trovati := TList<TPspBean>.Create();
+  RigheProdotti.PerTabella(Tabella, Trovati);
+  for Indice := 0 to Trovati.Count - 1 do
   begin
-    Prodotto := Trovati.Voce(Indice);
+    Prodotto := TProdottoRiga(Trovati[Indice]);
     Riga := Tabella.AddRow();
     Tabella.SetCell(Riga, 'nome', Prodotto.Nome);
-    Tabella.SetCell(Riga, 'categoria', Prodotto.Categoria);
+    if Prodotto.Categoria <> nil then
+      Tabella.SetCell(Riga, 'categoria', Prodotto.Categoria.Nome);
     Tabella.SetCell(Riga, 'prezzo', Euro(Prodotto.Prezzo));
     Tabella.SetCell(Riga, 'giacenza', IntToStr(Prodotto.Giacenza));
     if Prodotto.InVendita then

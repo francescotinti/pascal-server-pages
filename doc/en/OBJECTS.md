@@ -1054,6 +1054,7 @@ example, to write them in a row.
 | `SumOf(Example, 'PrezzoCent')`, `SumFloatOf(Example, 'Peso')` | the sum of an integer property, or of any number; zero when there is no row |
 | `FindForTable(Example, Table, List)` | a page for a `TPspTable` that has already read the request (`ReadRequest`): writes `Total` into the table, orders by the column chosen by the viewer (the name of the table column is that of a property: `AddColumn('nome', …)`) and then as the example says, takes the rows of the page |
 | `DefaultOrder(Into)` (to override) | the order of a search that does not ask for one: `Into.OrderBy('Nome')`; without it, the key |
+| `SortProperty(Column)` (to override) | for `FindForTable`: the property that orders the rows when the viewer picks that column of the table. Without it, the name of the column is that of the property; override it when the column shows something else, for instance a linked object: `'categoria'` becomes `'Categoria.Nome'` (in the bottega: `TProdottoRigaDao`) |
 
 A property name the class does not have, or a criterion with a value of another type, is a mistake of the
 writer (`EPspMapping`) reported at the first search. Property names never enter the SQL: they become the

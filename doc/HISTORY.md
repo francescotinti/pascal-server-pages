@@ -2,6 +2,31 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — Hibernate, tappa H3d: l'elenco dei prodotti dell'area sul DAO generico
+
+Chiude H3. Era la O5 rimandata: l'elenco dell'area si ordina anche per categoria, e senza criteri
+attraverso i legami non poteva stare sul DAO generico.
+
+- **Bottega**: `TProdottoRiga` (`models/prodottorigamodel.pas`) è la riga della tabella `prodotti`
+  con poche colonne e `Reference('Categoria', 'CategoriaId')`; `TProdottoRigaDao` non ha SQL:
+  `Fetch('Categoria')` e `FindForTable`. Una lettura per il conto e una per la pagina, con la
+  categoria di ogni riga. `TAdminProdottiController.Elenco` usa lui; `TProdotto` e `TProdottoDao`
+  restano per il negozio (prezzo in vigore calcolato, più venduti) e per scrivere.
+- **Motore**: `TPspEntityDao.SortProperty(Colonna)`, da ridefinire: quale proprietà ordina le righe
+  quando chi guarda sceglie una colonna della tabella. Così l'indirizzo resta `?o=categoria` e il DAO
+  dice `'Categoria.Nome'`.
+- **Una differenza voluta nelle risposte registrate** (`tests/attese/bottega/scambio.txt`, una riga:
+  la pagina dell'elenco ordinata per prezzo). Prima l'ordine seguiva il prezzo in vigore (con
+  l'offerta) mentre la colonna mostra il prezzo di listino: i prezzi apparivano fuori ordine (39, 29,
+  29, 34, 28…). Ora segue il prezzo mostrato (33, 32, 29, 29, 28…). Letta riga per riga: stesse
+  colonne, stesso formato, cambia solo l'ordine. Da confermare dall'utente (`NEXT_SESSION.md`).
+- **Verifiche**: 304 + 22 sulle tre basi; prove dal vivo 210, 10 e **271** (due nuove: l'ordine per
+  categoria nei due versi, il prezzo più basso in cima; nella seconda avevo scritto io un'attesa
+  sbagliata, 9,00 € invece di 3,50 €: controllato nei dati dimostrativi, 350 è il minimo); risposte
+  registrate 234 dopo la nuova registrazione.
+- Non provato: l'elenco con un prodotto senza categoria (la `left join` lo mostra con la cella
+  vuota; prima, con la `join`, spariva); la velocità dell'elenco.
+
 ## 2026-12-26 — Hibernate, tappa H3c: «o» e proiezioni
 
 Nella libreria (`pasbernate` `b099143`), poi qui col commit fissato.
