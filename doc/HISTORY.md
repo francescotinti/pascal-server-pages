@@ -2,6 +2,28 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-26 — ORM in una libreria, tappa E3: il generatore dei descrittori
+
+Tutto nel repository `pasbernate` (commit `f16d15e`); qui cambiano solo i documenti.
+
+- **`pasbernate.generator`**: legge le unità di un programma, trova nella parte `interface` le classi
+  che hanno un metodo `Mapping` (è l'`@Entity` della libreria; con `--all` tutte) e scrive un'unità coi
+  loro descrittori, che si registrano da soli all'avvio (`OrmClasses()`, l'elenco predefinito: chi non
+  ha un registro suo non deve scrivere altro). Diventano proprietà i campi e le proprietà delle
+  sezioni `public` e `published`, ereditati compresi; un membro di un tipo che non sta in una colonna
+  è lasciato fuori; una proprietà senza `write` è calcolata.
+- **Il programma** è `tools/descriptors` (`pasbernate-descriptors --unit=… --output=… file…`); **il
+  plugin** è lo stesso `pasbuild-generate` di questo progetto, copiato là: non aveva nulla di nostro
+  dentro, ed è fatto per questo.
+- `TOrmEntityDao.CreateFor(Database, 'TAutore')`: un DAO per una classe descritta senza scrivere la
+  sua classe.
+- **Test**: 14. Ciò che il generatore scrive da `shelf.pas` è il file che sta nel repository (provato
+  che il confronto morde: cambiando una riga del file il test fallisce), e con quei descrittori si
+  scrive e si rilegge su SQLite con la cascata.
+- Non provato: i quattro test nuovi sui tre server (usano SQLite); il generatore su sorgenti veri
+  diversi da quelli dei test. Il generatore del motore (`pspbeangen`) resta il suo: descrive le classi
+  anche alle pagine, e a E4 passerà alla libreria i suoi descrittori.
+
 ## 2026-12-26 — ORM in una libreria, tappa E2: nasce `pasbernate`
 
 Il nome l'ha scelto l'utente: `pasbernate`, perché chi conosce Hibernate capisca dal nome (come

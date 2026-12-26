@@ -23,8 +23,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   Blaise): si chiama `pasbernate` (scelto dall'utente; repository `francescotinti/pasbernate`, sorgenti in
   `~/IdeaProjects/pasbernate`); nel README è detto che si ispira a Hibernate. Piano approvato: **fatta E1** (il nucleo
   `ormcore` e `ormmeta` separato dal motore, `psporm` strato sopra), **fatta E2** (la libreria: 10 test, messaggi in
-  inglese con codice e parti, i testi italiani pronti per E4 in `tools/pasbernate-italiano.json`). Restano: E3 il
-  generatore e il plugin, E4 il motore sopra la libreria; poi H3 (a condizioni e ordine attraverso un
+  inglese con codice e parti, i testi italiani pronti per E4 in `tools/pasbernate-italiano.json`). **fatta E3** (il generatore dei descrittori nella libreria:
+  una classe col metodo `Mapping` è un'entità). Resta E4 il motore sopra la libreria; poi H3 (a condizioni e ordine attraverso un
   legame, b `Fetch`, c «o» e proiezioni, d i prodotti della bottega) dentro la libreria. Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
