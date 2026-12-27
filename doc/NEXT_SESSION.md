@@ -46,8 +46,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   **I prodotti della bottega sull'ORM**: approvato il 2026-12-27 in cinque tappe, con le scelte: il
   parametro delle formule lo dà il DAO per nome; il filtro fisso con due classi sulla stessa tabella;
   `PiuVenduti` e `RiscriviIndirizzi` restano SQL scritto. **Fatta P1** (proprietà calcolate:
-  `Formula`, `<formula>`). **Prossima: P2** (il filtro fisso sulla classe, la `@Where` di Hibernate),
-  poi P3 le letture del negozio (misurando la velocità di home, categoria e prodotto prima e dopo:
+  `Formula`, `<formula>`). **Fatta P2** (il filtro fisso sulla classe: `Where`, `<where>`). **Prossima: P3**, le letture del negozio (misurando la velocità di home, categoria e prodotto prima e dopo:
   se l'ORM costa più di qualche punto ci si ferma e lo si riferisce), P4 le scritture, P5 la pulizia.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
@@ -210,6 +209,13 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Filtro fisso** (P2), scelte mie da confermare: vale anche per la lettura per chiave (un prodotto
+  fuori vendita è «non trovato», come in Hibernate); non vale per le scritture; un oggetto legato che
+  il filtro lascia fuori si legge come nessuno, senza errore; i valori scritti nel filtro sono solo
+  numeri interi, `true` e `false` (finiscono nel testo dell'istruzione: gli altri vanno in un
+  parametro); un Boolean conservato come due testi (`BooleanAs`) non si può confrontare nel filtro.
+  Prima stesura scartata (nota del side agent, 2026-12-27): il filtro come SQL scritto a mano, non
+  controllato all'avvio; rifatto come nel piano prima del commit.
 - **Proprietà calcolate** (P1), scelte mie da confermare: le colonne nella formula si scrivono
   `{alias}.colonna` (come in Hibernate); i parametri valgono per tutta la richiesta e per tutti i DAO
   (non per classe); i tipi dei parametri sono intero, testo e data (gli altri con `FormulaParam`, solo

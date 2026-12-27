@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — I prodotti sull'ORM, tappa P2: il filtro fisso sulla classe
+
+- **Che cosa fa**: `Into.Where('InVendita = true')`, `<where>` nel file del sito: una condizione
+  che ogni lettura della classe porta con sé (`pasbernate` `8414bc9`, 26 test sulle quattro basi).
+  Per chiave, nelle ricerche e nei conti, nel linguaggio di query, nelle `join` (dentro la
+  condizione della `join`: una `left join` dà nessuno), nelle liste dei legati, in `size()`.
+- **Uno scostamento fermato in tempo**: la prima stesura prendeva il filtro come SQL scritto a mano,
+  come le formule, perché riusava il loro meccanismo. Il piano approvato diceva linguaggio di query
+  e controllo all'avvio; una nota del side agent l'ha fatto notare prima del commit, ed è stato
+  rifatto come nel piano.
+- **Come**: quando nasce il piano della classe il filtro si legge come la condizione di una query
+  («from TClasse where …») e si traduce una volta in SQL con le colonne scritte `{alias}.colonna`;
+  da lì si applica come una formula. I valori non hanno un'istruzione loro a cui legarsi, quindi
+  nel filtro vanno scritti solo quelli che non possono essere altro che numeri (interi, vero e
+  falso); gli altri sono parametri della richiesta.
+- **Le scritture non lo vedono**: `Update` chiede se la riga c'è senza il filtro (`RowThere`),
+  altrimenti aggiornare una riga che la classe non trova direbbe «non c'è».
+
 ## 2026-12-27 — I prodotti sull'ORM, tappa P1: le proprietà calcolate
 
 - **Il piano** (approvato dall'utente): portare `TProdottoDao` della bottega, 320 righe di SQL, sull'ORM

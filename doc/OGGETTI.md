@@ -1118,6 +1118,28 @@ dal giorno, un totale, uno sconto.
   incontra una formula senza il suo valore è un errore che dice il nome del parametro.
 - La chiave, la versione e la colonna di un legame non possono essere formule.
 
+#### Un filtro fisso sulla classe: `Where`
+
+Una condizione che ogni lettura della classe porta con sé: la `@Where` di Hibernate (`where="…"` su
+`<class>` nei file hbm).
+
+    Into.Where('InVendita = true');
+
+    <entity class="TProdotto" …>
+      <where>InVendita = true and PrezzoAttuale &gt;= :minimo</where>
+    </entity>
+
+- **Le righe che lascia fuori per la classe non ci sono**, comunque ci si arrivi: per chiave (`Load`,
+  `Find`, `Exists`: «non trovato»), nelle ricerche, nei conti e nelle query, come oggetto legato (si
+  legge come nessuno), come elemento di una lista, in `size()` e `is empty`.
+- **Non tocca ciò che si scrive**: una riga che la classe non troverà si può salvare e aggiornare.
+- **Due classi sulla stessa tabella**, una col filtro e una senza, vedono la parte e il tutto: il
+  negozio e l'amministrazione.
+- **Si scrive col linguaggio di query**, sulle sole proprietà della classe (anche quelle calcolate;
+  non attraverso i legami), e **si controlla all'avvio**: un nome che non esiste ferma il server col
+  testo e la colonna. Un valore è un numero intero, `true` o `false`; ogni altro è un parametro
+  (`:minimo`), dato una volta per richiesta come quelli delle formule (`FormulaInteger('minimo', …)`).
+
 #### Cercare per esempio: `TPspExample`
 
 Si riempie un oggetto della classe con ciò che si cerca e lo si dà al DAO: è il `findFiltered` del DAO di
@@ -1396,7 +1418,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<formula property>SQL</formula>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>testo</query>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<formula property>SQL</formula>`, `<where>condizione</where>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>testo</query>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

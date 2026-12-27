@@ -482,8 +482,8 @@ begin
     try
       if (Child.Name <> 'column') and (Child.Name <> 'skip') and (Child.Name <> 'reference') and (Child.Name <> 'children')
           and (Child.Name <> 'id') and (Child.Name <> 'property') and (Child.Name <> 'version') and (Child.Name <> 'many-to-many')
-          and (Child.Name <> 'query') and (Child.Name <> 'formula') then
-        raise Exception.Create('dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <formula>, <reference>, <children>, <many-to-many> e <query>');
+          and (Child.Name <> 'query') and (Child.Name <> 'formula') and (Child.Name <> 'where') then
+        raise Exception.Create('dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <formula>, <where>, <reference>, <children>, <many-to-many> e <query>');
       NoChildren(Child);
       if Child.Name = 'query' then
       begin
@@ -494,6 +494,17 @@ begin
         if Trim(Child.Text) = '' then
           raise Exception.Create('manca il testo della query');
         Declared.NamedQuery(Required(Child, 'name'), Trim(Child.Text));
+        Continue;
+      end;
+      if Child.Name = 'where' then
+      begin
+        { il filtro fisso della classe (in Hibernate: where="…" su <class>, @Where): una condizione
+          del linguaggio di query sulle proprietà della classe, che ogni lettura porta con sé; che
+          stia in piedi lo dice il piano all'avvio }
+        CheckAttributes(Child, ' ');
+        if Trim(Child.Text) = '' then
+          raise Exception.Create('manca la condizione del filtro');
+        Declared.Where(Trim(Child.Text));
         Continue;
       end;
       if Child.Name = 'formula' then

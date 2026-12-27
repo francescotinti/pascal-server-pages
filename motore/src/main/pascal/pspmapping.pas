@@ -118,6 +118,9 @@ begin
   FByFault.Add('hql-row-name', 'la riga non ha un valore di nome «%1»');
   FByFault.Add('named-query', '%1: la query «%2»: %3');
   FByFault.Add('no-named-query', '%1.NamedQuery: la classe %2 non dichiara una query «%3» (NamedQuery nel metodo Mapping, <query> nel file del sito)');
+  FByFault.Add('where-filter', '%1: il filtro fisso «%2»: %3');
+  FByFault.Add('where-own', 'un filtro fisso guarda solo le proprietà della sua classe, non attraverso un legame');
+  FByFault.Add('where-value', 'in un filtro fisso un valore è un numero intero, true o false: ogni altro è un parametro (:nome), dato una volta per richiesta');
   FByFault.Add('formula-param', 'formula: il parametro «%1» non ha un valore (si dà una volta per richiesta: FormulaInteger, FormulaText, FormulaDate)');
   FByFault.Add('formula-not-stored', '%1: «%2» è calcolata (Formula): non può essere la chiave né la colonna di un legame');
   FByFault.Add('schema-no-table', '%1: nella base «%2» manca la tabella %3');

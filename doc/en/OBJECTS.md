@@ -1119,6 +1119,28 @@ day, a total, a discount.
   whose parameter has no value is an error that names the parameter.
 - The key, the version and the column of a link cannot be formulas.
 
+#### A fixed filter on the class: `Where`
+
+A condition every read of the class carries: Hibernate's `@Where` (`where="…"` on `<class>` in hbm
+files).
+
+    Into.Where('InVendita = true');
+
+    <entity class="TProdotto" …>
+      <where>InVendita = true and PrezzoAttuale &gt;= :minimo</where>
+    </entity>
+
+- **The rows it leaves out do not exist for the class**, however they are reached: by key (`Load`,
+  `Find`, `Exists`: "not found"), in searches, counts and queries, as a linked object (it reads as
+  none), as an item of a list, in `size()` and `is empty`.
+- **It does not touch what is written**: a row the class will not find can be saved and updated.
+- **Two classes on the same table**, one with the filter and one without, see the part and the whole:
+  the shop and the administration.
+- **It is written in the query language**, on the properties of the class alone (computed ones too;
+  not through links), and **it is checked at startup**: a name that does not exist stops the server
+  with the text and the column. A value is a whole number, `true` or `false`; anything else is a
+  parameter (`:minimo`), given once per request like those of the formulas (`FormulaInteger('minimo', …)`).
+
 #### Query by example: `TPspExample`
 
 Fill an object of the class with what you are looking for and hand it to the DAO: it is the `findFiltered`
@@ -1396,7 +1418,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
-| `<entity class [table db key auto mutable]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<formula property>SQL</formula>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>text</query>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
+| `<entity class [table db key auto mutable]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<formula property>SQL</formula>`, `<where>condition</where>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>text</query>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

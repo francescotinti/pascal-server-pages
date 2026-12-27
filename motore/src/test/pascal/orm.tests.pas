@@ -411,7 +411,7 @@ begin
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci; drop table x">: table: «merci; drop table x» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     Loaded('<entity class="TArticolo" table="merci; drop table x"/>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <formula>, <reference>, <children>, <many-to-many> e <query>',
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <formula>, <where>, <reference>, <children>, <many-to-many> e <query>',
     Loaded('<entity class="TArticolo" table="merci"><campo/></entity>'));
   (* le proprietà calcolate: il testo SQL sta dentro l'elemento *)
   PspResetMappings();
@@ -427,6 +427,17 @@ begin
   PspResetMappings();
   AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><formula property="Id">1</formula></entity>'));
   AssertEquals('TArticolo: «Id» è calcolata (Formula): non può essere la chiave né la colonna di un legame', PlanProblem(TArticolo.Create()));
+  { il filtro fisso della classe: una condizione del linguaggio di query, controllata col piano }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><where>Attivo = true and PrezzoCent &gt;= :minimo</where></entity>'));
+  AssertEquals('', PlanProblem(TArticolo.Create()));
+  AssertEquals('(({alias}.attivo = 1 and {alias}.prezzo_cent >= :formula_minimo))', PspEntityPlan(TArticolo.Create()).Where);
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><where>Colore = 1</where></entity>'));
+  AssertEquals('TArticolo: il filtro fisso «from TArticolo where Colore = 1»: query, colonna 22: la classe TArticolo non ha una proprietà «Colore»', PlanProblem(TArticolo.Create()));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci" db="negozio">: <where>: manca la condizione del filtro',
+    Loaded('<entity class="TArticolo" table="merci" db="negozio"><where/></entity>'));
   { le query con un nome: il testo sta dentro l'elemento; una che non sta in piedi ferma l'avvio col suo nome }
   PspResetMappings();
   AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><query name="cari">from TArticolo a where a.PrezzoCent &gt; :soglia order by a.Nome</query></entity>'));
@@ -697,6 +708,15 @@ begin
   AssertTrue(Computed.Update(Again));
   Computed.Load(First, Again);
   AssertEquals(15, Int(Again.Grande));
+  { un filtro fisso: le righe che lascia fuori per la classe non ci sono, nemmeno per chiave }
+  Declared := ArticleMapping();
+  Declared.Where('PrezzoCent > :soglia');
+  Computed := TArticoloDao.Create(Session);
+  Computed.FormulaInteger('soglia', 100);
+  AssertFalse(Computed.Get(First, Again));
+  Computed.FormulaInteger('soglia', 1);
+  AssertTrue(Computed.Get(First, Again));
+  AssertEquals(1, Int(Computed.CreateQuery('from TArticolo a where a.id = :id').SetInteger('id', First).Count()));
   ArticleMapping();
   { all'avvio: le classi con una tabella contro la base vera }
   Beans := TPspBeanRegistry.Create();
