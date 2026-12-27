@@ -43,6 +43,12 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   **Fatta H6b** (il confronto all'avvio dice tutte le mancanze insieme: tabelle, colonne, tabelle di
   mezzo). **Fatta H6c** (`--schema=NOME`: la bozza di ciò che manca, scritta e mai applicata). **H6 è finita,
   tranne H6d**, da riprendere quando un sito ne avrà bisogno.
+  **I prodotti della bottega sull'ORM**: approvato il 2026-12-27 in cinque tappe, con le scelte: il
+  parametro delle formule lo dà il DAO per nome; il filtro fisso con due classi sulla stessa tabella;
+  `PiuVenduti` e `RiscriviIndirizzi` restano SQL scritto. **Fatta P1** (proprietà calcolate:
+  `Formula`, `<formula>`). **Prossima: P2** (il filtro fisso sulla classe, la `@Where` di Hibernate),
+  poi P3 le letture del negozio (misurando la velocità di home, categoria e prodotto prima e dopo:
+  se l'ORM costa più di qualche punto ci si ferma e lo si riferisce), P4 le scritture, P5 la pulizia.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -204,6 +210,12 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Proprietà calcolate** (P1), scelte mie da confermare: le colonne nella formula si scrivono
+  `{alias}.colonna` (come in Hibernate); i parametri valgono per tutta la richiesta e per tutti i DAO
+  (non per classe); i tipi dei parametri sono intero, testo e data (gli altri con `FormulaParam`, solo
+  nella libreria); una formula non attraversa i legami (è SQL sulla sola tabella della classe, o una
+  sottoquery scritta a mano dentro la formula). Il testo non è controllato all'avvio: un errore di
+  SQL esce alla prima lettura. Non misurato quanto costa cercare i parametri in ogni istruzione.
 - **Confronto e bozza** (H6b, H6c), scelte mie da confermare: `--schema` non applica nemmeno le
   migrazioni in attesa (guarda la base com'è: con file non ancora applicati la bozza li ripete); esce con
   1 se ha scritto istruzioni; una base senza classi conservate è un errore; la bozza sa solo ciò che

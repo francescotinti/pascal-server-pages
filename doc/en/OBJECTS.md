@@ -1090,6 +1090,35 @@ does not become a column by itself. In the site file the list is written with Hi
 `<property>` and `<column>` say the same thing (what is called `name` changes): the first is for who
 comes from Hibernate.
 
+#### Computed properties: `Formula`
+
+A property the database computes at every read, with no column of its own: Hibernate's `@Formula`
+(`<formula>` in hbm files). It serves what today forces hand-written SQL: a price that depends on the
+day, a total, a discount.
+
+    Into.Formula('PrezzoAttuale', 'case when :oggi between {alias}.offerta_dal and {alias}.offerta_al '
+      + 'then {alias}.prezzo_offerta else {alias}.prezzo end');
+
+    <entity class="TProdotto" …>
+      <formula property="PrezzoAttuale">case when :oggi between {alias}.offerta_dal and {alias}.offerta_al
+        then {alias}.prezzo_offerta else {alias}.prezzo end</formula>
+    </entity>
+
+    Prodotti.FormulaDate('oggi', Oggi());        { once, for the whole request }
+    Prodotti.CreateQuery('from TProdotto p where p.PrezzoAttuale < 1000 order by p.PrezzoAttuale').List(Trovati);
+
+- **It is read with every row**, however the row is reached (`Load`, `Find`, a search, a query, a linked
+  object or list), and it is used wherever a property is: criteria, orders, `SumOf`, the query language.
+- **It is never written**: a value put in the object is ignored by `Save`, `Update` and the session;
+  for the schema (`--schema`, the comparison at startup) it is not a column.
+- **The text is SQL**, for the database of the site. The columns of the class's table are written
+  `{alias}.column`: the ORM puts the right name in front, also when the class is reached through a
+  `join`. An apostrophe in the text is refused by the engine as in any statement: a fixed text goes in a parameter.
+- **The parameters** (`:oggi`) take the value given with `FormulaInteger`, `FormulaText`, `FormulaDate`
+  on any DAO or on the session: it holds for every DAO of the same request. A read that meets a formula
+  whose parameter has no value is an error that names the parameter.
+- The key, the version and the column of a link cannot be formulas.
+
 #### Query by example: `TPspExample`
 
 Fill an object of the class with what you are looking for and hand it to the DAO: it is the `findFiltered`
@@ -1367,7 +1396,7 @@ class with no actions and no members for the pages) or a value: `string`, an int
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: how the site writes numbers and dates ("Validators in forms"); it holds for the whole file |
 | `<message key text>` | `PspSetFaultText`: the text of a refusal (`required`, `iban.checkdigit`) |
 | `<rules class>` or `<rules name>`, with `<field name …>` inside | the rules of the fields of a form, for a class or with a free name ("Rules declared once") |
-| `<entity class [table db key auto mutable]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>text</query>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
+| `<entity class [table db key auto mutable]>`, with `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<formula property>SQL</formula>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>text</query>` inside | how a class lives in a table, for the generic DAO ("The generic DAO") |
 | `<bean id class [scope] [autowire]>` | a DAO or a service. `scope="request"` (when not written): one per request, the same for everyone who receives it in that request, created only if someone asks for it; a DAO works on the database of the request (`Db()`), a service has the tools of `TPspBean`. `scope="singleton"`: one for the whole server, created at startup (a service only) |
 | `<bean class>` without `id` | how to fill a controller, an interceptor or the error class (which are born at every request anyway) |
 | `<property name ref>` | the property receives the object with that `id` |

@@ -118,6 +118,8 @@ begin
   FByFault.Add('hql-row-name', 'la riga non ha un valore di nome «%1»');
   FByFault.Add('named-query', '%1: la query «%2»: %3');
   FByFault.Add('no-named-query', '%1.NamedQuery: la classe %2 non dichiara una query «%3» (NamedQuery nel metodo Mapping, <query> nel file del sito)');
+  FByFault.Add('formula-param', 'formula: il parametro «%1» non ha un valore (si dà una volta per richiesta: FormulaInteger, FormulaText, FormulaDate)');
+  FByFault.Add('formula-not-stored', '%1: «%2» è calcolata (Formula): non può essere la chiave né la colonna di un legame');
   FByFault.Add('schema-no-table', '%1: nella base «%2» manca la tabella %3');
   FByFault.Add('schema-no-middle', '%1: nella base «%2» manca la tabella %3 (la tabella di mezzo del legame)');
   FByFault.Add('schema-no-column', '%1: nella tabella %3 della base «%2» manca la colonna %4');

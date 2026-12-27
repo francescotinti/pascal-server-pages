@@ -215,6 +215,10 @@ type
     function CreateQuery(const Text: string): TPspEntityQuery;
     { Una query che una classe dichiara con un nome: NamedQuery('TSchedaTecnica', 'conEtichetta'). }
     function NamedQuery(const TypeName, Name: string): TPspEntityQuery;
+    { Il valore di un parametro delle formule, per tutta la richiesta (vedi TPspEntityDao). }
+    procedure FormulaInteger(const Name: string; Value: Int64);
+    procedure FormulaText(const Name, Value: string);
+    procedure FormulaDate(const Name: string; const Value: TDate);
     { L'oggetto di quella riga, lo stesso a ogni chiamata; nil se la riga non c'è. Require: EPspNotFound. }
     function Get(const TypeName: string; Key: Int64): TPspBean;
     function Require(const TypeName: string; Key: Int64): TPspBean;
@@ -294,6 +298,14 @@ type
     { Una query che la classe dichiara con un nome (NamedQuery nel metodo Mapping, <query> nel
       file del sito): letta una volta e controllata all'avvio. }
     function NamedQuery(const Name: string): TPspEntityQuery;
+    { ---- le proprietà calcolate ---- }
+    { Il valore di un parametro delle formule (Formula nel metodo Mapping, <formula> nel file del
+      sito: «:oggi»). Si dà una volta: vale per tutti i DAO e le query della stessa richiesta,
+      finché non lo si ridà. Una lettura che incontra una formula senza il suo valore è un errore
+      che dice il nome del parametro. }
+    procedure FormulaInteger(const Name: string; Value: Int64);
+    procedure FormulaText(const Name, Value: string);
+    procedure FormulaDate(const Name: string; const Value: TDate);
     { La sessione delle entità di questa richiesta: la porta verso le altre classi. }
     function Session: TPspEntitySession;
     { ---- per esempio ---- }
@@ -750,6 +762,36 @@ end;
 function TPspEntitySession.NamedQuery(const TypeName, Name: string): TPspEntityQuery;
 begin
   Result := TPspEntityQuery.Create(FInner.NamedQuery(TypeName, Name));
+end;
+
+procedure TPspEntitySession.FormulaInteger(const Name: string; Value: Int64);
+begin
+  FInner.FormulaInteger(Name, Value);
+end;
+
+procedure TPspEntitySession.FormulaText(const Name, Value: string);
+begin
+  FInner.FormulaText(Name, Value);
+end;
+
+procedure TPspEntitySession.FormulaDate(const Name: string; const Value: TDate);
+begin
+  FInner.FormulaDate(Name, Value);
+end;
+
+procedure TPspEntityDao.FormulaInteger(const Name: string; Value: Int64);
+begin
+  Access().FormulaInteger(Name, Value);
+end;
+
+procedure TPspEntityDao.FormulaText(const Name, Value: string);
+begin
+  Access().FormulaText(Name, Value);
+end;
+
+procedure TPspEntityDao.FormulaDate(const Name: string; const Value: TDate);
+begin
+  Access().FormulaDate(Name, Value);
 end;
 
 function TPspEntitySession.Get(const TypeName: string; Key: Int64): TPspBean;

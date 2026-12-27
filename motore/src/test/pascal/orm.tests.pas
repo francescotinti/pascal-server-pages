@@ -411,8 +411,22 @@ begin
   AssertEquals('sito.xml: <entity class="TArticolo" table="merci; drop table x">: table: «merci; drop table x» non è il nome di una tabella (lettere, cifre e trattini bassi)',
     Loaded('<entity class="TArticolo" table="merci; drop table x"/>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <reference>, <children>, <many-to-many> e <query>',
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci">: <campo>: dentro <entity> stanno solo <id>, <version>, <property>, <column>, <skip>, <formula>, <reference>, <children>, <many-to-many> e <query>',
     Loaded('<entity class="TArticolo" table="merci"><campo/></entity>'));
+  (* le proprietà calcolate: il testo SQL sta dentro l'elemento *)
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><formula property="Grande">{alias}.prezzo_cent * :volte</formula></entity>'));
+  AssertEquals('{alias}.prezzo_cent * :volte', PspDeclaredMapping('TArticolo').FormulaOf('grande'));
+  AssertEquals('', PlanProblem(TArticolo.Create()));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TArticolo" table="merci" db="negozio">: <formula property="Grande">: manca il testo della formula (SQL, con le colonne scritte {alias}.colonna)',
+    Loaded('<entity class="TArticolo" table="merci" db="negozio"><formula property="Grande"/></entity>'));
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><formula property="Colore">1</formula></entity>'));
+  AssertEquals('TArticolo: la classe non ha una proprietà «Colore» da conservare', PlanProblem(TArticolo.Create()));
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><formula property="Id">1</formula></entity>'));
+  AssertEquals('TArticolo: «Id» è calcolata (Formula): non può essere la chiave né la colonna di un legame', PlanProblem(TArticolo.Create()));
   { le query con un nome: il testo sta dentro l'elemento; una che non sta in piedi ferma l'avvio col suo nome }
   PspResetMappings();
   AssertEquals('', Loaded('<entity class="TArticolo" table="merci" db="negozio"><query name="cari">from TArticolo a where a.PrezzoCent &gt; :soglia order by a.Nome</query></entity>'));
@@ -506,6 +520,7 @@ var
   Beans: TPspBeanRegistry;
   Declared: TPspMapping;
   Draft: TList<String>;
+  Computed: TArticoloDao;
 begin
   PspResetMappings();
   ArticleMapping();
@@ -661,6 +676,27 @@ begin
   Session.Prepare('orm', 'select count(*) as found_rows from psp_prova_articoli where prezzo_cent = 5 and peso is null and id = :id');
   Session.ParamInteger('id', First);
   AssertEquals(1, Int(Session.FieldInt('found_rows')));
+  (* una proprietà calcolata: la base la calcola a ogni lettura; il suo parametro si dà una volta *)
+  Declared := ArticleMapping();
+  Declared.Formula('Grande', '{alias}.prezzo_cent * :volte');
+  Computed := TArticoloDao.Create(Session);
+  Message := '';
+  try
+    Computed.Load(First, Again);
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('formula: il parametro «volte» non ha un valore (si dà una volta per richiesta: FormulaInteger, FormulaText, FormulaDate)', Message);
+  Computed.FormulaInteger('volte', 3);
+  Computed.Load(First, Again);
+  AssertEquals(15, Int(Again.Grande));
+  AssertEquals(1, Int(Computed.CreateQuery('from TArticolo a where a.Grande = 15 and a.id = :id').SetInteger('id', First).Count()));
+  { non si scrive: il numero messo nell'oggetto resta lì, la riga non cambia }
+  Again.Grande := 99;
+  AssertTrue(Computed.Update(Again));
+  Computed.Load(First, Again);
+  AssertEquals(15, Int(Again.Grande));
   ArticleMapping();
   { all'avvio: le classi con una tabella contro la base vera }
   Beans := TPspBeanRegistry.Create();

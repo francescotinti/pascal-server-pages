@@ -1089,6 +1089,35 @@ classe non diventa una colonna da sola. Nel file del sito l'elenco si scrive coi
 `<property>` e `<column>` dicono la stessa cosa (cambia chi si chiama `name`): il primo è per chi viene
 da Hibernate.
 
+#### Proprietà calcolate: `Formula`
+
+Una proprietà che la base calcola a ogni lettura, senza una colonna sua: la `@Formula` di Hibernate
+(`<formula>` nei file hbm). Serve a ciò che oggi obbliga a scrivere l'SQL a mano: un prezzo che dipende
+dal giorno, un totale, uno sconto.
+
+    Into.Formula('PrezzoAttuale', 'case when :oggi between {alias}.offerta_dal and {alias}.offerta_al '
+      + 'then {alias}.prezzo_offerta else {alias}.prezzo end');
+
+    <entity class="TProdotto" …>
+      <formula property="PrezzoAttuale">case when :oggi between {alias}.offerta_dal and {alias}.offerta_al
+        then {alias}.prezzo_offerta else {alias}.prezzo end</formula>
+    </entity>
+
+    Prodotti.FormulaDate('oggi', Oggi());        { una volta, per tutta la richiesta }
+    Prodotti.CreateQuery('from TProdotto p where p.PrezzoAttuale < 1000 order by p.PrezzoAttuale').List(Trovati);
+
+- **Si legge con ogni riga**, comunque ci si arrivi (`Load`, `Find`, una ricerca, una query, un oggetto
+  o una lista legati), e si usa dove si usa una proprietà: criteri, ordinamenti, `SumOf`, linguaggio di query.
+- **Non si scrive mai**: un valore messo nell'oggetto è ignorato da `Save`, `Update` e dalla sessione;
+  per lo schema (`--schema`, il confronto all'avvio) non è una colonna.
+- **Il testo è SQL**, per la base del sito. Le colonne della tabella della classe si scrivono
+  `{alias}.colonna`: l'ORM ci mette davanti il nome giusto, anche quando la classe è raggiunta con una
+  `join`. Un apice nel testo è rifiutato dal motore come in ogni istruzione: un testo fisso va in un parametro.
+- **I parametri** (`:oggi`) prendono il valore dato con `FormulaInteger`, `FormulaText`, `FormulaDate`
+  su un DAO qualunque o sulla sessione: vale per tutti i DAO della stessa richiesta. Una lettura che
+  incontra una formula senza il suo valore è un errore che dice il nome del parametro.
+- La chiave, la versione e la colonna di un legame non possono essere formule.
+
 #### Cercare per esempio: `TPspExample`
 
 Si riempie un oggetto della classe con ciò che si cerca e lo si dà al DAO: è il `findFiltered` del DAO di
@@ -1367,7 +1396,7 @@ azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean
 | `<formats numbers date time datetime currency currency-decimals>` | `PspSetFormats`: come il sito scrive numeri e date («I validatori nei moduli»); vale per tutto il file |
 | `<message key text>` | `PspSetFaultText`: il testo di un rifiuto (`required`, `iban.checkdigit`) |
 | `<rules class>` o `<rules name>`, con dentro `<field name …>` | le regole dei campi di un modulo, per una classe o con un nome libero («Le regole dichiarate una volta») |
-| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>testo</query>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
+| `<entity class [table db key auto mutable]>`, con dentro `<id name [column]>`, `<version name [column]>`, `<property name [column] [empty-null] [true false]>`, `<column property [name] [empty-null]>`, `<skip property>`, `<formula property>SQL</formula>`, `<reference property by [cascade]>`, `<children property by [order] [cascade] [orphans]>`, `<many-to-many property through own other [order]>`, `<query name>testo</query>` | come una classe sta in una tabella, per il DAO generico («Il DAO generico») |
 | `<bean id class [scope] [autowire]>` | un DAO o un servizio. `scope="request"` (se non si scrive): uno per richiesta, lo stesso per tutti quelli che lo ricevono in quella richiesta, creato solo se qualcuno lo chiede; un DAO lavora sulla base di dati della richiesta (`Db()`), un servizio ha gli strumenti di `TPspBean`. `scope="singleton"`: uno per tutto il server, creato all'avvio (solo un servizio) |
 | `<bean class>` senza `id` | come riempire un controller, un intercettore o la classe degli errori (che nascono comunque a ogni richiesta) |
 | `<property name ref>` | la proprietà riceve l'oggetto con quell'`id` |

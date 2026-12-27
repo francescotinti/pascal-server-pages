@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — I prodotti sull'ORM, tappa P1: le proprietà calcolate
+
+- **Il piano** (approvato dall'utente): portare `TProdottoDao` della bottega, 320 righe di SQL, sull'ORM
+  in cinque tappe. Alla libreria mancavano due cose: una proprietà calcolata (il prezzo in vigore
+  oggi è un `case when` che sta in ogni lettura pubblica) e un filtro fisso sulla classe.
+- **Nella libreria** (`pasbernate` `63cbc5d`, 25 test sulle quattro basi): `Into.Formula(proprietà,
+  SQL)`. La colonna calcolata sta nel piano come le altre, con la sua formula: ogni lettura la
+  seleziona come `(formula) as nome`, criteri e ordinamenti usano l'espressione, le scritture la
+  saltano, lo schema non la vede.
+- **I parametri**: nella formula `:oggi` diventa `:formula_oggi` quando il piano nasce; ogni
+  istruzione dell'ORM passa da un solo punto (`PrepareSql`) che dà a ogni comparsa un nome suo
+  (`:formula_0`, `:formula_1`…) e lega il valore dato alla richiesta. Un nome suo per comparsa
+  perché lo stesso nome due volte in un'istruzione non è cosa che tutte le basi accettino (nel DAO
+  scritto a mano c'erano già `:oggi` e `:oggi2`).
+- **Nel motore**: `<formula property="…">SQL</formula>` nel file del sito; `FormulaInteger`,
+  `FormulaText`, `FormulaDate` sui DAO e sulla sessione; i due testi italiani.
+- **Cosa da sapere**: un commento `{ … }` che cita `{alias}` si chiude lì: per quei commenti `(* … *)`.
+
 ## 2026-12-27 — Hibernate, tappa H6c: `--schema`, la bozza di ciò che manca
 
 - **Che cosa fa**: `sito --schema=NOME` scrive le istruzioni che porterebbero la base alle classi
