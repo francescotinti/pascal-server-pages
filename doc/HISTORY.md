@@ -2,6 +2,39 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Il costo dell'ORM, cercato prima di decidere su P3
+
+- **Perché**: P3 (le letture dei prodotti della bottega sull'ORM) dava le stesse pagine ma dal 27 al
+  61% di richieste al secondo in meno; il piano diceva di fermarsi, e l'utente ha chiesto di cercare
+  il costo nella libreria prima di decidere. P3 resta fuori dal repository.
+- **Come si è cercato**: qui non c'è `perf`; un campionatore fatto con `gdb` (`gdb -p PID -batch -ex
+  "thread apply all bt"` un centinaio di volte sotto `ab -c 1`, poi il conto delle funzioni nelle
+  pile) basta a dire dove va il tempo.
+- **Che cosa si è trovato**, in ordine di peso:
+  1. un errore mio nel DAO riscritto, non dell'ORM: `PiuVenduti` leggeva un prodotto alla volta
+     (il 63% del tempo della home). Ora una lettura sola (`where p.id in (…)`);
+  2. il piano di una classe (mappatura letta e controllata, filtro tradotto) si rifaceva per ogni
+     DAO, cioè a ogni richiesta: ora la libreria lo tiene, dietro un lucchetto, finché le mappature
+     dichiarate non cambiano;
+  3. `pspdb` minuscolizzava tutti i nomi delle colonne a ogni lettura di una colonna per nome
+     (motore; vale anche per le pagine);
+  4. l'ORM leggeva e scriveva ogni proprietà con `PspBeanGet`/`PspBeanSet`, che cercano la classe
+     e rifanno il nome in minuscolo ogni volta (motore: ora `TPspOrmClass` usa ciò che ha già);
+  5. ogni oggetto seguito teneva una copia in testo dei suoi valori anche se la classe è di sola
+     lettura; una query scritta nel codice si rileggeva a ogni chiamata e si traduceva due volte
+     (una per controllarla).
+- **Una perdita di memoria, nella libreria da H4d**: ogni oggetto venuto da una ricerca teneva
+  l'elenco degli oggetti della stessa ricerca, sé compreso: un ciclo di riferimenti, mai liberato.
+  L'ha trovata la verifica di memoria della bottega sotto carico (da 67 a 119 MB in 6000
+  richieste), che non è stata ritarata: il programma di P3 senza rimedi perdeva 76 kB a richiesta,
+  quello di prima zero. Ora l'elenco tiene le chiavi (`pasbernate` `503cd32`), e la memoria resta ferma.
+- **Misure** (richieste al secondo senza `--dev`, mediana di tre, prima → P3, con 1 e 24 connessioni):
+  all'inizio home 355→138 e 3 339→1 610, categoria 890→473 e 8 377→5 665, prodotto 1 121→707 e
+  11 956→8 729; alla fine home 352→291 e 3 322→3 044, categoria 884→803 e 8 290→7 851, prodotto
+  1 116→1 040 e 11 940→11 012.
+- **Verifiche**: libreria 26 test sulle quattro basi; 304 + 22 test, prove dal vivo 210 / 10 / 276,
+  risposte registrate 234 (con P3 nella cartella di lavoro).
+
 ## 2026-12-27 — I prodotti sull'ORM, tappa P2: il filtro fisso sulla classe
 
 - **Che cosa fa**: `Into.Where('InVendita = true')`, `<where>` nel file del sito: una condizione

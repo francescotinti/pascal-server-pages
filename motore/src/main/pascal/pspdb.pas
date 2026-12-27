@@ -95,6 +95,8 @@ type
     FAhead: Boolean;
     FAheadProblem: string;
     FNames: TList<String>;
+    { gli stessi nomi in minuscolo, fatti una volta: ColumnOf li confronta a ogni lettura }
+    FLowerNames: TList<String>;
     FKinds: TList<TPspFieldKind>;
     { la riga corrente; dopo l'ultima restano i suoi valori }
     FNulls: TList<Boolean>;
@@ -549,6 +551,7 @@ begin
   FOpened := False;
   FAtEnd := False;
   FNames := TList<String>.Create();
+  FLowerNames := TList<String>.Create();
   FKinds := TList<TPspFieldKind>.Create();
   FNulls := TList<Boolean>.Create();
   FTexts := TList<String>.Create();
@@ -576,6 +579,7 @@ begin
   FOpened := False;
   FAtEnd := False;
   FNames.Clear();
+  FLowerNames.Clear();
   FKinds.Clear();
   FNulls.Clear();
   FTexts.Clear();
@@ -735,6 +739,7 @@ begin
   for Column := 0 to FStatement.ColumnCount() - 1 do
   begin
     FNames.Add(FStatement.ColumnName(Column));
+    FLowerNames.Add(LowerCase(FStatement.ColumnName(Column)));
     Kind := PspFieldKindOf(FStatement.ColumnDeclaredType(Column), Known);
     if not Known then
     begin
@@ -879,9 +884,13 @@ var
   Column: Int;
   Wanted: string;
 begin
-  Wanted := LowerCase(Name);
+  { scritto com'è nella base (il caso di chi legge le colonne che ha chiesto): nessuna copia }
   for Column := 0 to FNames.Count - 1 do
-    if LowerCase(FNames[Column]) = Wanted then
+    if FNames[Column] = Name then
+      Exit(Column);
+  Wanted := LowerCase(Name);
+  for Column := 0 to FLowerNames.Count - 1 do
+    if FLowerNames[Column] = Wanted then
       Exit(Column);
   raise Exception.Create('DB: il risultato non ha una colonna «' + Name + '»');
 end;

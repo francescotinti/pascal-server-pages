@@ -366,6 +366,10 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Memoria di un server di prova: `$!` del programma avviato su una riga sua (dopo `comando && server &`
   il `$!` è della shell), non `pgrep` (prende la shell e misura quella); dentro un programma Blaise
   `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.
+- Dove va il tempo, senza `perf`: `gdb -p PID -batch -ex "thread apply all bt 60"` un centinaio di volte
+  sotto `ab -c 1`, contando le funzioni nelle pile dei thread che lavorano (`HISTORY.md`, 2026-12-27).
+- Blaise conta i riferimenti: due oggetti che si tengono a vicenda (una lista che contiene chi la possiede)
+  non si liberano mai. Una crescita a ogni richiesta dopo una modifica: cercare prima un ciclo.
 - Il costo di qualcosa che si aggiunge a ogni risposta si misura su una pagina veloce: `utilita.psp` impiega
   4 ms di suo e lo nasconde. Le pagine di `tests/pagine` vogliono il loro `before.psp`: non si copiano da sole
   in un'altra radice.

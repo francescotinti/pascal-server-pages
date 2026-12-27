@@ -474,7 +474,8 @@ begin
   if Found.Hidden then
     Value := FSource.StoredGet(TPspBean(Entity), Found.LowerName)
   else
-    Value := PspBeanGet(TPspBean(Entity), Found.Name);
+    { la classe e il nome in minuscolo sono già qui: PspBeanGet li cercherebbe a ogni proprietà di ogni riga }
+    Value := FSource.Wrap(TPspBean(Entity)).Invoke(Found.LowerName, TList<TPspValue>.Create(), False);
   case Found.Kind of
     okInteger: Result := OrmInteger(Value.IntValue);
     okBoolean: Result := OrmBoolean(Value.IntValue <> 0);
@@ -506,13 +507,13 @@ begin
   else
     Exit;
   end;
-  if not Found.Hidden then
-  begin
-    PspBeanSet(TPspBean(Entity), Found.Name, Given);
-    Exit;
-  end;
   Args := TList<TPspValue>.Create();
   Args.Add(Given);
+  if not Found.Hidden then
+  begin
+    FSource.Wrap(TPspBean(Entity)).Invoke(Found.LowerName, Args, True);
+    Exit;
+  end;
   FSource.StoredSet(TPspBean(Entity), Found.LowerName, Args);
 end;
 
