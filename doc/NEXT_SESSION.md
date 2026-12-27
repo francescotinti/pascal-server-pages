@@ -62,7 +62,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   ordini: `TOrdine` entità con le righe come legame, `TRigaOrdine`, l'elenco dell'area con
   `FindForTable`). **Fatta O2** (un ordine nuovo è un oggetto con le sue righe dato alla sessione:
   `Persist` con la cascata; `CambiaStato` cambia l'oggetto seguito; le giacenze restano una update
-  scritta). **Prossima: O3**, le tariffe (`TTariffa`; `paesi` resta SQL scritto).
+  scritta). **Fatta O3** (le tariffe: `TTariffa`, di sola lettura). **Il piano è finito.** Nella
+  bottega restano SQL scritto: le giacenze che scendono, il conto delle vendite, la riscrittura
+  degli indirizzi, i `paesi` (chiave di testo), e i DAO che non erano nel piano (foto, registro).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -225,6 +227,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Chiave di testo**: `paesi` non è un'entità perché nell'ORM la chiave è un intero solo. Se
+  servirà, è una tappa nella libreria `pasbernate`.
 - **Scritture degli ordini** (O2), da sapere: dentro la transazione la riga dell'ordine nasce con
   `Persist` (serve il numero per il codice), righe e codice si scrivono alla conferma; le giacenze
   scendono con la update scritta prima di tutto, alle spalle della sessione (il carrello legge i

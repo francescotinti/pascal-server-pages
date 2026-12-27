@@ -2,6 +2,17 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Transazioni e ordini sull'ORM, tappa O3: le tariffe (piano finito)
+
+- **`TTariffa`**: entità di sola lettura sulla tabella `tariffe` (`mutable="false"` nel file del
+  sito). Le leggono con una query `TSpedizioneDao` (le tariffe di una zona) e `TCarrelloDao` (la
+  soglia della spedizione gratuita, a ogni pagina).
+- **`paesi`** resta SQL scritto, come deciso: la chiave è il codice, un testo.
+- **Velocità** (richieste al secondo senza `--dev`, SQL scritto → ORM; 1 e 24 connessioni), uguale
+  a dopo P5: home 357→312 (−13%) e 3 356→3 195 (−5%); categoria 893→855 (−4%) e 8 417→8 485
+  (pari); prodotto 1 137→1 018 (−10%) e 11 935→10 820 (−9%).
+- **Verifiche**: 304 e 22 test, 210, 10 e 276 verifiche, 234 risposte registrate, nessuna attesa cambiata.
+
 ## 2026-12-27 — Transazioni e ordini sull'ORM, tappa O2: le scritture degli ordini
 
 - **Creare un ordine**: dentro la transazione di sempre, un `TOrdine` con la lista delle sue

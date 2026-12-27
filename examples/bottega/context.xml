@@ -89,6 +89,8 @@
        Mapping; la riga ha i nomi delle colonne. TOrdineDao li legge col linguaggio di query. -->
   <entity class="TOrdine" db="bottega"/>
   <entity class="TRigaOrdine" table="ordini_righe" db="bottega"/>
+  <!-- Le tariffe di spedizione: il sito le legge e basta. -->
+  <entity class="TTariffa" table="tariffe" db="bottega" mutable="false"/>
   <entity class="TProdottoInVendita" db="bottega">
     <query name="perIndirizzo">from TProdottoInVendita p join fetch p.CategoriaLegata where p.Slug = :slug and p.CategoriaLegata.Slug = :categoria</query>
   </entity>

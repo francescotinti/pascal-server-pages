@@ -1,10 +1,11 @@
-{ Paesi serviti, zone di consegna, tariffe. }
+{ Paesi serviti, zone di consegna, tariffe. Le tariffe sono un'entità (TTariffa) letta con l'ORM;
+  i paesi restano SQL scritto: la loro chiave è il codice, un testo, e l'ORM vuole un numero. }
 unit spedizionedao;
 
 interface
 
 uses
-  SysUtils, basedao, carrellomodel, opzionimodel;
+  SysUtils, Generics.Collections, pspbean, psporm, basedao, carrellomodel, opzionimodel, tariffamodel;
 
 type
   TSpedizioneDao = class(TBaseDao)
@@ -46,20 +47,22 @@ end;
 
 procedure TSpedizioneDao.Tariffe(const Zona: string; Carrello: TCarrello; Opzioni: TOpzioni);
 var
-  Chili, Costo: Int;
+  Chili, Costo, Indice: Int;
+  Trovate: TList<TPspBean>;
+  Tariffa: TTariffa;
 begin
   Chili := (Carrello.PesoG + 999) div 1000;
-  Db().Prepare(BASE, 'select codice, nome, descrizione, base_cent, kg_cent, gratis_da_cent from tariffe where zona = :z order by base_cent');
-  Db().ParamText('z', Zona);
-  while not Db().EOF() do
+  Trovate := TList<TPspBean>.Create();
+  PspEntitySession(Db()).CreateQuery('from TTariffa t where t.Zona = :zona order by t.BaseCent').SetText('zona', Zona).List(Trovate);
+  for Indice := 0 to Trovate.Count - 1 do
   begin
-    Costo := Int(Db().FieldInt('base_cent'));
+    Tariffa := TTariffa(Trovate[Indice]);
+    Costo := Tariffa.BaseCent;
     if Chili > 1 then
-      Inc(Costo, (Chili - 1) * Int(Db().FieldInt('kg_cent')));
-    if (Int(Db().FieldInt('gratis_da_cent')) > 0) and (Carrello.Subtotale >= Int(Db().FieldInt('gratis_da_cent'))) then
+      Inc(Costo, (Chili - 1) * Tariffa.KgCent);
+    if (Tariffa.GratisDaCent > 0) and (Carrello.Subtotale >= Tariffa.GratisDaCent) then
       Costo := 0;
-    Opzioni.Aggiungi(Db().Field('codice'), Db().Field('nome'), Db().Field('descrizione'), Costo);
-    Db().Next();
+    Opzioni.Aggiungi(Tariffa.Codice, Tariffa.Nome, Tariffa.Descrizione, Costo);
   end;
 end;
 

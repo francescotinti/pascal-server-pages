@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, tariffamodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
 
 type
   TAppLog_Object = class(TPspBeanObject)
@@ -2606,6 +2606,169 @@ begin
     + 'property Avviso: string read write;' + #10
     + 'property Fornitore: string read write;' + #10
     + 'property CarrelloPezzi: Int read write;' + #10
+    ;
+end;
+
+type
+  TTariffa_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TTariffa_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TTariffa_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id zona codice nome descrizione basecent kgcent gratisdacent giorni ') >= 0;
+end;
+
+function TTariffa_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TTariffa;
+begin
+  Result := PspNone();
+  Target := TTariffa(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TTariffa.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'zona':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.Zona');
+        Target.Zona := PspBeanText(Args, 0, 'TTariffa.Zona');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.Zona');
+        Result := PspText(Target.Zona);
+      end;
+    'codice':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.Codice');
+        Target.Codice := PspBeanText(Args, 0, 'TTariffa.Codice');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.Codice');
+        Result := PspText(Target.Codice);
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TTariffa.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.Nome');
+        Result := PspText(Target.Nome);
+      end;
+    'descrizione':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.Descrizione');
+        Target.Descrizione := PspBeanText(Args, 0, 'TTariffa.Descrizione');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.Descrizione');
+        Result := PspText(Target.Descrizione);
+      end;
+    'basecent':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.BaseCent');
+        Target.BaseCent := Int(PspBeanInteger(Args, 0, 'TTariffa.BaseCent'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.BaseCent');
+        Result := PspInteger(Int64(Target.BaseCent));
+      end;
+    'kgcent':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.KgCent');
+        Target.KgCent := Int(PspBeanInteger(Args, 0, 'TTariffa.KgCent'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.KgCent');
+        Result := PspInteger(Int64(Target.KgCent));
+      end;
+    'gratisdacent':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.GratisDaCent');
+        Target.GratisDaCent := Int(PspBeanInteger(Args, 0, 'TTariffa.GratisDaCent'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.GratisDaCent');
+        Result := PspInteger(Int64(Target.GratisDaCent));
+      end;
+    'giorni':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTariffa.Giorni');
+        Target.Giorni := Int(PspBeanInteger(Args, 0, 'TTariffa.Giorni'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTariffa.Giorni');
+        Result := PspInteger(Int64(Target.Giorni));
+      end;
+  else
+    PspBeanNoMember('TTariffa', Member);
+  end;
+end;
+
+function TTariffa_Class.TypeName: string;
+begin
+  Result := 'TTariffa';
+end;
+
+function TTariffa_Class.NewBean: TPspBean;
+begin
+  Result := TTariffa.Create();
+end;
+
+function TTariffa_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TTariffa_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TTariffa';
+end;
+
+function TTariffa_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Zona: string read write;' + #10
+    + 'property Codice: string read write;' + #10
+    + 'property Nome: string read write;' + #10
+    + 'property Descrizione: string read write;' + #10
+    + 'property BaseCent: Int read write;' + #10
+    + 'property KgCent: Int read write;' + #10
+    + 'property GratisDaCent: Int read write;' + #10
+    + 'property Giorni: Int read write;' + #10
     ;
 end;
 
@@ -7313,6 +7476,7 @@ initialization
   PspBeans().Provide(TEtichetta_Class.Create());
   PspBeans().Provide(TSchedaTecnica_Class.Create());
   PspBeans().Provide(TSito_Class.Create());
+  PspBeans().Provide(TTariffa_Class.Create());
   PspBeans().Provide(TUtente_Class.Create());
   PspBeans().Provide(TProdottoDati_Class.Create());
   PspBeans().Provide(TDatiProdotto_Class.Create());

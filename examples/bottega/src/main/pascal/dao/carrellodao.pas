@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  prodottomodel;
+  prodottomodel, tariffamodel;
 
 procedure TCarrelloDao.Carica(Carrello: TCarrello; const Testo: string);
 var
@@ -26,6 +26,7 @@ var
   Riga: TRiga;
   Sessione: TPspEntitySession;
   Prodotto: TProdotto;
+  Standard: TTariffa;
 begin
   { i prodotti li legge l'ORM: per la classe del negozio uno fuori vendita non c'è, e il prezzo
     di oggi è la sua proprietà calcolata }
@@ -55,11 +56,10 @@ begin
   end;
   { la spesa oltre la quale il corriere in Italia è gratuito }
   Carrello.SogliaGratis := 0;
-  Db().Prepare(BASE, 'select gratis_da_cent from tariffe where zona = :z and codice = :c');
-  Db().ParamText('z', 'IT');
-  Db().ParamText('c', 'standard');
-  if not Db().EOF() then
-    Carrello.SogliaGratis := Int(Db().FieldInt('gratis_da_cent'));
+  Standard := TTariffa(Sessione.CreateQuery('from TTariffa t where t.Zona = :zona and t.Codice = :codice')
+    .SetText('zona', 'IT').SetText('codice', 'standard').First());
+  if Standard <> nil then
+    Carrello.SogliaGratis := Standard.GratisDaCent;
 end;
 
 end.
