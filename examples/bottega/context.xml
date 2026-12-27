@@ -77,6 +77,15 @@
        legame, e ogni riga arriva con la sua categoria in una lettura sola (TProdottoRigaDao). -->
   <entity class="TProdottoRiga" db="bottega"/>
 
+  <!-- I prodotti del negozio: due classi sulla stessa tabella. TProdotto è ogni prodotto,
+       TProdottoInVendita solo quelli che il negozio mostra (un filtro fisso, nel metodo Mapping:
+       in Hibernate @Where). Il prezzo in vigore oggi è una proprietà calcolata (@Formula), la
+       categoria un oggetto legato: TProdottoDao li legge col linguaggio di query. -->
+  <entity class="TProdotto" db="bottega"/>
+  <entity class="TProdottoInVendita" db="bottega">
+    <query name="perIndirizzo">from TProdottoInVendita p join fetch p.CategoriaLegata where p.Slug = :slug and p.CategoriaLegata.Slug = :categoria</query>
+  </entity>
+
   <!-- ===== I DAO: uno per richiesta, sulla base di dati di quella richiesta ===== -->
   <bean id="categorie" class="TCategoriaDao"/>
   <bean id="prodotti" class="TProdottoDao"/>

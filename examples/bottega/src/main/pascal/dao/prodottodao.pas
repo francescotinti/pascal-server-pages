@@ -1,21 +1,25 @@
-{ I prodotti: uno solo, oppure elenchi (arrivi, offerte, più venduti, una categoria a pagine). }
+{ I prodotti: uno solo, oppure elenchi (arrivi, offerte, più venduti, una categoria a pagine).
+  Le letture passano dall'ORM: la sessione delle entità e il suo linguaggio di query, sulle classi
+  TProdotto (ogni prodotto) e TProdottoInVendita (ciò che il negozio mostra: un filtro fisso). Il
+  prezzo in vigore oggi è una proprietà calcolata della classe; la categoria arriva con ogni
+  prodotto (join fetch). Restano SQL scritto le vendite degli ultimi trenta giorni, che partono
+  dalle righe degli ordini, e le scritture. }
 unit prodottodao;
 
 interface
 
 uses
-  SysUtils, DateUtils, basedao, prodottomodel, elencomodel, schedamodel;
-
-const
-  { prezzo in vigore oggi: quello d'offerta se oggi cade nel periodo dell'offerta (parametro :oggi) }
-  PREZZO_ORA = 'case when p.prezzo_offerta is not null and :oggi between p.offerta_dal and p.offerta_al then p.prezzo_offerta else p.prezzo end';
+  SysUtils, DateUtils, Generics.Collections, pspbean, psporm, basedao, prodottomodel, elencomodel, schedamodel;
 
 type
   TProdottoDao = class(TBaseDao)
   private
-    { La riga corrente di una select fatta con SELEZIONE. }
-    function Leggi(ConVenduti: Boolean): TProdotto;
-    procedure Raccogli(Elenco: TElenco; ConVenduti: Boolean);
+    FSessione: TPspEntitySession;
+    { La sessione delle entità della richiesta, col giorno di oggi per le proprietà calcolate. }
+    function Sessione: TPspEntitySession;
+    { 'from CLASSE p join fetch p.CategoriaLegata': ogni prodotto, o solo quelli in vendita. }
+    function Da(AncheFuoriVendita: Boolean): string;
+    procedure Raccogli(Query: TPspEntityQuery; Elenco: TElenco);
   public
     { Il prodotto col numero Id, oppure con quello slug (e, se data, in quella categoria); nil se
       non c'è. L'oggetto è di chi chiama. }
@@ -53,113 +57,127 @@ implementation
 uses
   modelbase;
 
-const
-  SELEZIONE = 'select p.id, p.nome, p.descrizione, p.prezzo, p.peso_g, p.giacenza, p.indirizzo, p.offerta_al as offerta_fino_al, ' +
-    'p.categoria_id, p.colore, p.in_vendita, c.nome as categoria, c.slug as categoria_slug, ' + PREZZO_ORA + ' as prezzo_attuale ';
-  DA_PRODOTTI = 'from prodotti p join categorie c on c.id = p.categoria_id ';
-  { ciò che il negozio mostra: tutte le letture pubbliche lo mettono nel where }
-  IN_VENDITA = 'p.in_vendita = 1 ';
-
-{ Le colonne hanno il nome delle proprietà di TProdotto (peso_g → PesoG, prezzo_attuale →
-  PrezzoAttuale, venduti quando c'è): le assegna MapRow. }
-function TProdottoDao.Leggi(ConVenduti: Boolean): TProdotto;
+function TProdottoDao.Sessione: TPspEntitySession;
 begin
-  Result := TProdotto.Create();
-  MapRow(Result);
-  if Result.Indirizzo = '' then
-    Result.Indirizzo := 'prodotto/' + IntToStr(Result.Id);
+  if FSessione = nil then
+  begin
+    FSessione := PspEntitySession(Db());
+    { il giorno delle formule (prezzo in vigore, offerte): una volta per richiesta }
+    FSessione.FormulaDate('oggi', Oggi());
+  end;
+  Result := FSessione;
 end;
 
-procedure TProdottoDao.Raccogli(Elenco: TElenco; ConVenduti: Boolean);
+function TProdottoDao.Da(AncheFuoriVendita: Boolean): string;
 begin
-  while not Db().EOF() do
-  begin
-    Elenco.Aggiungi(Leggi(ConVenduti));
-    Db().Next();
-  end;
+  if AncheFuoriVendita then
+    Result := 'from TProdotto p join fetch p.CategoriaLegata '
+  else
+    Result := 'from TProdottoInVendita p join fetch p.CategoriaLegata ';
+end;
+
+procedure TProdottoDao.Raccogli(Query: TPspEntityQuery; Elenco: TElenco);
+var
+  Trovati: TList<TPspBean>;
+  Indice: Int;
+begin
+  Trovati := TList<TPspBean>.Create();
+  Query.List(Trovati);
+  for Indice := 0 to Trovati.Count - 1 do
+    Elenco.Aggiungi(TProdotto(Trovati[Indice]));
 end;
 
 function TProdottoDao.Trova(Id: Int; const Slug, CategoriaSlug: string): TProdotto;
 begin
-  Result := nil;
   if Slug = '' then
-  begin
-    Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.id = :id and ' + IN_VENDITA);
-    Db().ParamInteger('id', Id);
-  end
+    Result := TProdotto(Sessione().CreateQuery(Da(False) + 'where p.id = :id').SetInteger('id', Id).First())
   else if CategoriaSlug = '' then
-  begin
-    Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.slug = :s and ' + IN_VENDITA);
-    Db().ParamText('s', Slug);
-  end
+    Result := TProdotto(Sessione().CreateQuery(Da(False) + 'where p.Slug = :slug').SetText('slug', Slug).First())
   else
-  begin
-    Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.slug = :s and c.slug = :c and ' + IN_VENDITA);
-    Db().ParamText('s', Slug);
-    Db().ParamText('c', CategoriaSlug);
-  end;
-  Db().ParamDate('oggi', Oggi());
-  if not Db().EOF() then
-    Result := Leggi(False);
+    Result := TProdotto(Sessione().NamedQuery('TProdottoInVendita', 'perIndirizzo')
+      .SetText('slug', Slug).SetText('categoria', CategoriaSlug).First());
 end;
 
 procedure TProdottoDao.Arrivi(Elenco: TElenco; Quanti: Int);
 begin
-  Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where ' + IN_VENDITA + 'order by p.arrivato desc, p.id desc limit :n');
-  Db().ParamDate('oggi', Oggi());
-  Db().ParamInteger('n', Quanti);
-  Raccogli(Elenco, False);
+  Raccogli(Sessione().CreateQuery(Da(False) + 'order by p.Arrivato desc, p.id desc').SetMax(Quanti), Elenco);
 end;
 
 procedure TProdottoDao.Offerte(Elenco: TElenco; Quanti: Int);
 begin
-  Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI +
-    'where ' + IN_VENDITA + 'and p.prezzo_offerta is not null and :oggi2 between p.offerta_dal and p.offerta_al ' +
-    'order by (p.prezzo - p.prezzo_offerta) * 100 / p.prezzo desc, p.id limit :n');
-  Db().ParamDate('oggi', Oggi());
-  Db().ParamDate('oggi2', Oggi());
-  Db().ParamInteger('n', Quanti);
-  Raccogli(Elenco, False);
+  { Promozione e Sconto sono proprietà calcolate: l'offerta in vigore oggi, e quanto toglie }
+  Raccogli(Sessione().CreateQuery(Da(False) + 'where p.Promozione = true order by p.Sconto desc, p.id').SetMax(Quanti), Elenco);
 end;
 
 procedure TProdottoDao.PiuVenduti(Categoria: Int; Elenco: TElenco; Quanti: Int);
+var
+  Numeri, Venduti: TList<Int>;
+  Trovati: TList<TPspBean>;
+  Indice, Altro: Int;
+  Elencati: string;
+  Prodotto: TProdotto;
 begin
-  Db().Prepare(BASE, SELEZIONE + ', sum(r.quanti) as venduti ' +
+  { le vendite si contano dalle righe degli ordini, che non sono classi dell'ORM: qui resta l'SQL,
+    e dà solo i numeri dei prodotti; i prodotti li legge l'ORM come ogni altro }
+  Numeri := TList<Int>.Create();
+  Venduti := TList<Int>.Create();
+  Db().Prepare(BASE, 'select p.id as prodotto, sum(r.quanti) as venduti ' +
     'from ordini_righe r join ordini o on o.id = r.ordine_id join prodotti p on p.id = r.prodotto_id ' +
     'join categorie c on c.id = p.categoria_id ' +
-    'where ' + IN_VENDITA + 'and p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit :n');
-  Db().ParamDate('oggi', Oggi());
+    'where p.in_vendita = 1 and p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit :n');
   Db().ParamInteger('c', Categoria);
   Db().ParamDate('da', DateAddDays(Oggi(), -30));
   Db().ParamInteger('n', Quanti);
-  Raccogli(Elenco, True);
+  while not Db().EOF() do
+  begin
+    Numeri.Add(Int(Db().FieldInt('prodotto')));
+    Venduti.Add(Int(Db().FieldInt('venduti')));
+    Db().Next();
+  end;
+  if Numeri.Count = 0 then
+    Exit;
+  { una lettura sola per tutti: i numeri vengono dalla base, e nella query sono valori come gli altri }
+  Elencati := '';
+  for Indice := 0 to Numeri.Count - 1 do
+  begin
+    if Indice > 0 then
+      Elencati := Elencati + ', ';
+    Elencati := Elencati + IntToStr(Numeri[Indice]);
+  end;
+  Trovati := TList<TPspBean>.Create();
+  Sessione().CreateQuery(Da(False) + 'where p.id in (' + Elencati + ')').List(Trovati);
+  { nell'ordine delle vendite }
+  for Indice := 0 to Numeri.Count - 1 do
+    for Altro := 0 to Trovati.Count - 1 do
+    begin
+      Prodotto := TProdotto(Trovati[Altro]);
+      if Prodotto.Id <> Numeri[Indice] then
+        Continue;
+      Prodotto.Venduti := Venduti[Indice];
+      Elenco.Aggiungi(Prodotto);
+    end;
 end;
 
 procedure TProdottoDao.DiCategoria(Categoria: Int; var Ordine: string; Pagina: Int; Elenco: TElenco);
 var
   Ordinamento: string;
 begin
-  { l'ordinamento non può essere un parametro: si sceglie fra testi scritti qui }
+  { l'ordinamento si sceglie fra testi scritti qui: proprietà, non colonne }
   if Ordine = 'prezzo' then
-    Ordinamento := 'prezzo_attuale, p.id'
+    Ordinamento := 'p.PrezzoAttuale, p.id'
   else if Ordine = 'prezzo-giu' then
-    Ordinamento := 'prezzo_attuale desc, p.id'
+    Ordinamento := 'p.PrezzoAttuale desc, p.id'
   else if Ordine = 'nome' then
-    Ordinamento := 'p.nome'
+    Ordinamento := 'p.Nome'
   else
   begin
     Ordine := 'novita';
-    Ordinamento := 'p.arrivato desc, p.id desc';
+    Ordinamento := 'p.Arrivato desc, p.id desc';
   end;
-  Db().Prepare(BASE, 'select count(*) as n from prodotti p where p.categoria_id = :c and ' + IN_VENDITA);
-  Db().ParamInteger('c', Categoria);
-  Elenco.ImpostaPagine(Int(Db().FieldInt('n')), Pagina);
-  Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.categoria_id = :c and ' + IN_VENDITA + 'order by ' + Ordinamento + ' limit :n offset :da');
-  Db().ParamDate('oggi', Oggi());
-  Db().ParamInteger('c', Categoria);
-  Db().ParamInteger('n', PER_PAGINA);
-  Db().ParamInteger('da', (Elenco.Pagina - 1) * PER_PAGINA);
-  Raccogli(Elenco, False);
+  Elenco.ImpostaPagine(Int(Sessione().CreateQuery('from TProdottoInVendita p where p.CategoriaId = :categoria')
+    .SetInteger('categoria', Categoria).Count()), Pagina);
+  Raccogli(Sessione().CreateQuery(Da(False) + 'where p.CategoriaId = :categoria order by ' + Ordinamento)
+    .SetInteger('categoria', Categoria).SetFirst((Elenco.Pagina - 1) * PER_PAGINA).SetMax(PER_PAGINA), Elenco);
 end;
 
 procedure TProdottoDao.Caratteristiche(Scheda: TScheda);
@@ -175,27 +193,23 @@ begin
 end;
 
 function TProdottoDao.PerFoto(Id: Int; var Nome, Colore: string): Boolean;
+var
+  Prodotto: TProdotto;
 begin
   Nome := '';
   Colore := '';
-  Db().Prepare(BASE, 'select nome, colore from prodotti where id = :id');
-  Db().ParamInteger('id', Id);
-  Result := not Db().EOF();
+  Prodotto := TProdotto(Sessione().Get('TProdotto', Id));
+  Result := Prodotto <> nil;
   if Result then
   begin
-    Nome := Db().Field('nome');
-    Colore := Db().Field('colore');
+    Nome := Prodotto.Nome;
+    Colore := Prodotto.Colore;
   end;
 end;
 
 function TProdottoDao.PerAmministrazione(Id: Int): TProdotto;
 begin
-  Result := nil;
-  Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + 'where p.id = :id');
-  Db().ParamInteger('id', Id);
-  Db().ParamDate('oggi', Oggi());
-  if not Db().EOF() then
-    Result := Leggi(False);
+  Result := TProdotto(Sessione().CreateQuery(Da(True) + 'where p.id = :id').SetInteger('id', Id).First());
 end;
 
 function TProdottoDao.Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int): Int;
@@ -246,6 +260,8 @@ begin
   Db().ParamText('prefisso', SlugCategoria + '/');
   Db().ParamInteger('id', CategoriaId);
   Db().Execute();
+  { scritto con l'SQL, alle spalle della sessione: ciò che aveva letto non vale più }
+  Sessione().Clear();
 end;
 
 function TProdottoDao.Aggiorna(Id: Int; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int; InVendita: Boolean): Boolean;
@@ -268,53 +284,41 @@ end;
 
 function TProdottoDao.DellaCategoria(CategoriaId: Int): Int;
 begin
-  Db().Prepare(BASE, 'select count(*) as n from prodotti where categoria_id = :c');
-  Db().ParamInteger('c', CategoriaId);
-  Result := Int(Db().FieldInt('n'));
+  Result := Int(Sessione().CreateQuery('from TProdotto p where p.CategoriaId = :categoria').SetInteger('categoria', CategoriaId).Count());
 end;
 
 function TProdottoDao.UltimoId: Int;
 begin
-  Db().Prepare(BASE, 'select coalesce(max(id), 0) as n from prodotti');
-  Result := Int(Db().FieldInt('n'));
+  Result := Int(Sessione().CreateQuery('select max(p.id) from TProdotto p').FirstRow().AsInteger(0));
 end;
 
 function TProdottoDao.Quanti(AncheFuoriVendita: Boolean = False): Int;
 begin
   if AncheFuoriVendita then
-    Db().Prepare(BASE, 'select count(*) as n from prodotti')
+    Result := Int(Sessione().CreateQuery('from TProdotto p').Count())
   else
-    Db().Prepare(BASE, 'select count(*) as n from prodotti p where ' + IN_VENDITA);
-  Result := Int(Db().FieldInt('n'));
+    Result := Int(Sessione().CreateQuery('from TProdottoInVendita p').Count());
 end;
 
 procedure TProdottoDao.Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Int; Elenco: TElenco;
   AncheFuoriVendita: Boolean = False);
 var
-  Verso, Ordinamento, Quali: string;
+  Verso, Ordinamento: string;
 begin
-  if AncheFuoriVendita then
-    Quali := ''
-  else
-    Quali := 'where ' + IN_VENDITA;
   if Discendente then
     Verso := ' desc'
   else
     Verso := '';
-  { come in DiCategoria: l'ordinamento si sceglie fra testi scritti qui }
+  { come in DiCategoria: l'ordinamento si sceglie fra testi scritti qui; per categoria passa dal legame }
   if Colonna = 'categoria' then
-    Ordinamento := 'c.nome' + Verso + ', p.nome'
+    Ordinamento := 'p.CategoriaLegata.Nome' + Verso + ', p.Nome'
   else if Colonna = 'prezzo' then
-    Ordinamento := 'prezzo_attuale' + Verso
+    Ordinamento := 'p.PrezzoAttuale' + Verso
   else if Colonna = 'giacenza' then
-    Ordinamento := 'p.giacenza' + Verso
+    Ordinamento := 'p.Giacenza' + Verso
   else
-    Ordinamento := 'p.nome' + Verso;
-  Db().Prepare(BASE, SELEZIONE + DA_PRODOTTI + Quali + 'order by ' + Ordinamento + ', p.id limit :n offset :da');
-  Db().ParamDate('oggi', Oggi());
-  Db().ParamInteger('n', Righe);
-  Db().ParamInteger('da', Salta);
-  Raccogli(Elenco, False);
+    Ordinamento := 'p.Nome' + Verso;
+  Raccogli(Sessione().CreateQuery(Da(AncheFuoriVendita) + 'order by ' + Ordinamento + ', p.id').SetFirst(Salta).SetMax(Righe), Elenco);
 end;
 
 end.

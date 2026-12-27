@@ -646,6 +646,20 @@ var
   Whole: Int64;
 begin
   Result := False;
+  { un intero in una colonna di interi, il caso di quasi ogni chiave e di ogni legame: una lettura sola }
+  if Kind = okInteger then
+    case FSession.ReadWhole(Column, Whole) of
+      0:
+        begin
+          Value := OrmInteger(0);
+          Exit;
+        end;
+      1:
+        begin
+          Value := OrmInteger(Whole);
+          Exit(True);
+        end;
+    end;
   Value := OrmText('');
   if FSession.FieldIsNull(Column) then
     Exit;

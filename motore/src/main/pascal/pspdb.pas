@@ -97,6 +97,8 @@ type
     FNames: TList<String>;
     { gli stessi nomi in minuscolo, fatti una volta: ColumnOf li confronta a ogni lettura }
     FLowerNames: TList<String>;
+    { il posto di ogni colonna per il suo nome com'è scritto nella base (la prima, se due hanno lo stesso) }
+    FColumnByName: TDictionary<string, Int>;
     FKinds: TList<TPspFieldKind>;
     { la riga corrente; dopo l'ultima restano i suoi valori }
     FNulls: TList<Boolean>;
@@ -126,6 +128,9 @@ type
     procedure Next;
     function Field(const Name: string): string;
     function FieldIsNull(const Name: string): Boolean;
+    { Per chi conserva oggetti (psporm): una colonna intera tutta intera, senza passare da un testo
+      né dai 32 bit di FieldInt. 0: è nulla; 1: Value è il numero; 2: non è una colonna di interi. }
+    function ReadWhole(const Name: string; out Value: Int64): Int;
     function FieldInt(const Name: string): Int64;
     function FieldFloat(const Name: string): Float64;
     { Una colonna di data, ora o data e ora, oppure un testo ISO, coi tipi di Blaise. WantTime: serve
@@ -189,6 +194,9 @@ type
     procedure Next;
     function Field(const Name: string): string;
     function FieldIsNull(const Name: string): Boolean;
+    { Per chi conserva oggetti (psporm): una colonna intera tutta intera, senza passare da un testo
+      né dai 32 bit di FieldInt. 0: è nulla; 1: Value è il numero; 2: non è una colonna di interi. }
+    function ReadWhole(const Name: string; out Value: Int64): Int;
     function FieldInt(const Name: string): Int64;
     function FieldFloat(const Name: string): Float64;
     function FieldDate(const Name: string): TDate;
@@ -552,6 +560,7 @@ begin
   FAtEnd := False;
   FNames := TList<String>.Create();
   FLowerNames := TList<String>.Create();
+  FColumnByName := TDictionary<string, Int>.Create();
   FKinds := TList<TPspFieldKind>.Create();
   FNulls := TList<Boolean>.Create();
   FTexts := TList<String>.Create();
@@ -580,6 +589,7 @@ begin
   FAtEnd := False;
   FNames.Clear();
   FLowerNames.Clear();
+  FColumnByName.Clear();
   FKinds.Clear();
   FNulls.Clear();
   FTexts.Clear();
@@ -740,6 +750,8 @@ begin
   begin
     FNames.Add(FStatement.ColumnName(Column));
     FLowerNames.Add(LowerCase(FStatement.ColumnName(Column)));
+    if not FColumnByName.ContainsKey(FStatement.ColumnName(Column)) then
+      FColumnByName.Add(FStatement.ColumnName(Column), Column);
     Kind := PspFieldKindOf(FStatement.ColumnDeclaredType(Column), Known);
     if not Known then
     begin
@@ -884,10 +896,9 @@ var
   Column: Int;
   Wanted: string;
 begin
-  { scritto com'è nella base (il caso di chi legge le colonne che ha chiesto): nessuna copia }
-  for Column := 0 to FNames.Count - 1 do
-    if FNames[Column] = Name then
-      Exit(Column);
+  { scritto com'è nella base (il caso di chi legge le colonne che ha chiesto): una ricerca sola }
+  if FColumnByName.TryGetValue(Name, Column) then
+    Exit(Column);
   Wanted := LowerCase(Name);
   for Column := 0 to FLowerNames.Count - 1 do
     if FLowerNames[Column] = Wanted then
@@ -932,6 +943,21 @@ function TPspDbStatement.FieldIsNull(const Name: string): Boolean;
 begin
   NeedOpen();
   Result := FNulls[ColumnOf(Name)];
+end;
+
+function TPspDbStatement.ReadWhole(const Name: string; out Value: Int64): Int;
+var
+  Column: Int;
+begin
+  NeedOpen();
+  Column := ColumnOf(Name);
+  Value := 0;
+  if FNulls[Column] then
+    Exit(0);
+  if (FKinds[Column] <> fkInteger) and (FKinds[Column] <> fkLargeInt) then
+    Exit(2);
+  Value := FIntegers[Column];
+  Result := 1;
 end;
 
 function TPspDbStatement.FieldInt(const Name: string): Int64;
@@ -1222,6 +1248,11 @@ end;
 function TPspDbSession.FieldIsNull(const Name: string): Boolean;
 begin
   Result := FMain.FieldIsNull(Name);
+end;
+
+function TPspDbSession.ReadWhole(const Name: string; out Value: Int64): Int;
+begin
+  Result := FMain.ReadWhole(Name, Value);
 end;
 
 function TPspDbSession.FieldInt(const Name: string): Int64;

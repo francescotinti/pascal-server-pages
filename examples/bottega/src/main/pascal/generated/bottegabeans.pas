@@ -999,6 +999,15 @@ type
     function NewBean: TPspBean; override;
     function Wrap(Bean: TPspBean): TPspBeanObject; override;
     function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function Stored: string; override;
+    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;
+    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;
   end;
 
 function TProdotto_Object.HasMember(const Member: string): Boolean;
@@ -1130,24 +1139,14 @@ begin
         Result := PspText(Target.Indirizzo);
       end;
     'categoria':
-      if IsAssignment then
       begin
-        PspBeanNeedCount(Args, 1, 'TProdotto.Categoria');
-        Target.Categoria := PspBeanText(Args, 0, 'TProdotto.Categoria');
-      end
-      else
-      begin
+        PspBeanReadOnly(IsAssignment, 'TProdotto.Categoria');
         PspBeanNeedCount(Args, 0, 'TProdotto.Categoria');
         Result := PspText(Target.Categoria);
       end;
     'categoriaslug':
-      if IsAssignment then
       begin
-        PspBeanNeedCount(Args, 1, 'TProdotto.CategoriaSlug');
-        Target.CategoriaSlug := PspBeanText(Args, 0, 'TProdotto.CategoriaSlug');
-      end
-      else
-      begin
+        PspBeanReadOnly(IsAssignment, 'TProdotto.CategoriaSlug');
         PspBeanNeedCount(Args, 0, 'TProdotto.CategoriaSlug');
         Result := PspText(Target.CategoriaSlug);
       end;
@@ -1220,12 +1219,391 @@ begin
     + 'property PesoG: Int read write;' + #10
     + 'property Venduti: Int read write;' + #10
     + 'property Indirizzo: string read write;' + #10
-    + 'property Categoria: string read write;' + #10
-    + 'property CategoriaSlug: string read write;' + #10
+    + 'property Categoria: string read;' + #10
+    + 'property CategoriaSlug: string read;' + #10
     + 'property CategoriaId: Int read write;' + #10
     + 'property Colore: string read write;' + #10
     + 'property InVendita: Boolean read write;' + #10
     ;
+end;
+
+function TProdotto_Class.Nested: string;
+begin
+  Result := ''
+    + 'CategoriaLegata=object:TCategoria write hidden' + #10
+    ;
+end;
+
+function TProdotto_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+  if Name = 'categorialegata' then
+    Result := TProdotto(Bean).CategoriaLegata;
+end;
+
+procedure TProdotto_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'categorialegata' then
+    TProdotto(Bean).CategoriaLegata := TCategoria(Value);
+end;
+
+function TProdotto_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+end;
+
+function TProdotto_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TProdotto_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+function TProdotto_Class.Stored: string;
+begin
+  Result := ''
+    + 'property Slug: string read write;' + #10
+    + 'property Arrivato: TDate read write;' + #10
+    + 'property Promozione: Boolean read write;' + #10
+    + 'property Sconto: Int read write;' + #10
+    ;
+end;
+
+function TProdotto_Class.StoredGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := PspNone();
+  case Name of
+    'slug': Result := PspText(TProdotto(Bean).Slug);
+    'arrivato': Result := PspFromDate(TProdotto(Bean).Arrivato);
+    'promozione': Result := PspBoolean(TProdotto(Bean).Promozione);
+    'sconto': Result := PspInteger(Int64(TProdotto(Bean).Sconto));
+  else
+    PspBeanNoMember('TProdotto', Name);
+  end;
+end;
+
+procedure TProdotto_Class.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);
+begin
+  case Name of
+    'slug': TProdotto(Bean).Slug := PspBeanText(Args, 0, 'TProdotto.Slug');
+    'arrivato': TProdotto(Bean).Arrivato := PspToDate(Args[0], 'TProdotto.Arrivato');
+    'promozione': TProdotto(Bean).Promozione := PspBeanBoolean(Args, 0, 'TProdotto.Promozione');
+    'sconto': TProdotto(Bean).Sconto := Int(PspBeanInteger(Args, 0, 'TProdotto.Sconto'));
+  else
+    PspBeanNoMember('TProdotto', Name);
+  end;
+end;
+
+type
+  TProdottoInVendita_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TProdottoInVendita_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function Stored: string; override;
+    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;
+    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;
+  end;
+
+function TProdottoInVendita_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id nome descrizione prezzo prezzoattuale inofferta offertafinoal giacenza pesog venduti indirizzo categoria categoriaslug categoriaid colore invendita ') >= 0;
+end;
+
+function TProdottoInVendita_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TProdottoInVendita;
+begin
+  Result := PspNone();
+  Target := TProdottoInVendita(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TProdottoInVendita.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Nome');
+        Result := PspText(Target.Nome);
+      end;
+    'descrizione':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Descrizione');
+        Target.Descrizione := PspBeanText(Args, 0, 'TProdottoInVendita.Descrizione');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Descrizione');
+        Result := PspText(Target.Descrizione);
+      end;
+    'prezzo':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Prezzo');
+        Target.Prezzo := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.Prezzo'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Prezzo');
+        Result := PspInteger(Int64(Target.Prezzo));
+      end;
+    'prezzoattuale':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.PrezzoAttuale');
+        Target.PrezzoAttuale := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.PrezzoAttuale'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.PrezzoAttuale');
+        Result := PspInteger(Int64(Target.PrezzoAttuale));
+      end;
+    'inofferta':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TProdottoInVendita.InOfferta');
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.InOfferta');
+        Result := PspBoolean(Target.InOfferta);
+      end;
+    'offertafinoal':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.OffertaFinoAl');
+        Target.OffertaFinoAl := PspBeanText(Args, 0, 'TProdottoInVendita.OffertaFinoAl');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.OffertaFinoAl');
+        Result := PspText(Target.OffertaFinoAl);
+      end;
+    'giacenza':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Giacenza');
+        Target.Giacenza := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.Giacenza'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Giacenza');
+        Result := PspInteger(Int64(Target.Giacenza));
+      end;
+    'pesog':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.PesoG');
+        Target.PesoG := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.PesoG'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.PesoG');
+        Result := PspInteger(Int64(Target.PesoG));
+      end;
+    'venduti':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Venduti');
+        Target.Venduti := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.Venduti'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Venduti');
+        Result := PspInteger(Int64(Target.Venduti));
+      end;
+    'indirizzo':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Indirizzo');
+        Target.Indirizzo := PspBeanText(Args, 0, 'TProdottoInVendita.Indirizzo');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Indirizzo');
+        Result := PspText(Target.Indirizzo);
+      end;
+    'categoria':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TProdottoInVendita.Categoria');
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Categoria');
+        Result := PspText(Target.Categoria);
+      end;
+    'categoriaslug':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TProdottoInVendita.CategoriaSlug');
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.CategoriaSlug');
+        Result := PspText(Target.CategoriaSlug);
+      end;
+    'categoriaid':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.CategoriaId');
+        Target.CategoriaId := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.CategoriaId'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.CategoriaId');
+        Result := PspInteger(Int64(Target.CategoriaId));
+      end;
+    'colore':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Colore');
+        Target.Colore := PspBeanText(Args, 0, 'TProdottoInVendita.Colore');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Colore');
+        Result := PspText(Target.Colore);
+      end;
+    'invendita':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.InVendita');
+        Target.InVendita := PspBeanBoolean(Args, 0, 'TProdottoInVendita.InVendita');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TProdottoInVendita.InVendita');
+        Result := PspBoolean(Target.InVendita);
+      end;
+  else
+    PspBeanNoMember('TProdottoInVendita', Member);
+  end;
+end;
+
+function TProdottoInVendita_Class.TypeName: string;
+begin
+  Result := 'TProdottoInVendita';
+end;
+
+function TProdottoInVendita_Class.NewBean: TPspBean;
+begin
+  Result := TProdottoInVendita.Create();
+end;
+
+function TProdottoInVendita_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TProdottoInVendita_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TProdottoInVendita';
+end;
+
+function TProdottoInVendita_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Nome: string read write;' + #10
+    + 'property Descrizione: string read write;' + #10
+    + 'property Prezzo: Int read write;' + #10
+    + 'property PrezzoAttuale: Int read write;' + #10
+    + 'property InOfferta: Boolean read;' + #10
+    + 'property OffertaFinoAl: string read write;' + #10
+    + 'property Giacenza: Int read write;' + #10
+    + 'property PesoG: Int read write;' + #10
+    + 'property Venduti: Int read write;' + #10
+    + 'property Indirizzo: string read write;' + #10
+    + 'property Categoria: string read;' + #10
+    + 'property CategoriaSlug: string read;' + #10
+    + 'property CategoriaId: Int read write;' + #10
+    + 'property Colore: string read write;' + #10
+    + 'property InVendita: Boolean read write;' + #10
+    ;
+end;
+
+function TProdottoInVendita_Class.Nested: string;
+begin
+  Result := ''
+    + 'CategoriaLegata=object:TCategoria write hidden' + #10
+    ;
+end;
+
+function TProdottoInVendita_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+  if Name = 'categorialegata' then
+    Result := TProdottoInVendita(Bean).CategoriaLegata;
+end;
+
+procedure TProdottoInVendita_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'categorialegata' then
+    TProdottoInVendita(Bean).CategoriaLegata := TCategoria(Value);
+end;
+
+function TProdottoInVendita_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+end;
+
+function TProdottoInVendita_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TProdottoInVendita_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+function TProdottoInVendita_Class.Stored: string;
+begin
+  Result := ''
+    + 'property Slug: string read write;' + #10
+    + 'property Arrivato: TDate read write;' + #10
+    + 'property Promozione: Boolean read write;' + #10
+    + 'property Sconto: Int read write;' + #10
+    ;
+end;
+
+function TProdottoInVendita_Class.StoredGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := PspNone();
+  case Name of
+    'slug': Result := PspText(TProdottoInVendita(Bean).Slug);
+    'arrivato': Result := PspFromDate(TProdottoInVendita(Bean).Arrivato);
+    'promozione': Result := PspBoolean(TProdottoInVendita(Bean).Promozione);
+    'sconto': Result := PspInteger(Int64(TProdottoInVendita(Bean).Sconto));
+  else
+    PspBeanNoMember('TProdottoInVendita', Name);
+  end;
+end;
+
+procedure TProdottoInVendita_Class.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);
+begin
+  case Name of
+    'slug': TProdottoInVendita(Bean).Slug := PspBeanText(Args, 0, 'TProdottoInVendita.Slug');
+    'arrivato': TProdottoInVendita(Bean).Arrivato := PspToDate(Args[0], 'TProdottoInVendita.Arrivato');
+    'promozione': TProdottoInVendita(Bean).Promozione := PspBeanBoolean(Args, 0, 'TProdottoInVendita.Promozione');
+    'sconto': TProdottoInVendita(Bean).Sconto := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.Sconto'));
+  else
+    PspBeanNoMember('TProdottoInVendita', Name);
+  end;
 end;
 
 type
@@ -6861,6 +7239,7 @@ initialization
   PspBeans().Provide(TOpzioni_Class.Create());
   PspBeans().Provide(TOrdine_Class.Create());
   PspBeans().Provide(TProdotto_Class.Create());
+  PspBeans().Provide(TProdottoInVendita_Class.Create());
   PspBeans().Provide(TProdottoRiga_Class.Create());
   PspBeans().Provide(TRiga_Class.Create());
   PspBeans().Provide(TScheda_Class.Create());

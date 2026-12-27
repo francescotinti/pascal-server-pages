@@ -2,6 +2,34 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — I prodotti sull'ORM, tappa P3: le letture del negozio
+
+- **Che cosa cambia nella bottega**: `TProdotto` è un'entità (`Mapping`: tabella, le formule
+  `PrezzoAttuale`, `Promozione`, `Sconto`, il legame `CategoriaLegata`); `TProdottoInVendita` è la
+  stessa tabella col filtro `InVendita = true`. `TProdottoDao` legge con la sessione delle entità e
+  il linguaggio di query (`join fetch` della categoria, `order by` sulle formule, `Count`); la
+  pagina del prodotto usa una query col nome (`perIndirizzo`, nel file del sito); il carrello
+  legge con `Get('TProdottoInVendita', …)`. Restano SQL: le scritture (P4), `RiscriviIndirizzi`,
+  il conto delle vendite di `PiuVenduti`, `Caratteristiche` (P5).
+- **Le pagine non cambiano**: 276 verifiche della bottega e 234 risposte registrate senza toccare
+  un'attesa.
+- **Col debugger giusto**: l'utente ha fatto notare che per i programmi Blaise si usa PDR
+  (`graemeg/opdebugger`), non `gdb`. Rifatto il profilo con `pdr` (0.7.0-SNAPSHOT, compilato dai
+  sorgenti in `~/IdeaProjects/opdebugger`): si attacca al processo, sceglie il thread che lavora
+  e dà la pila con file e riga. Ha mostrato ciò che `gdb` non diceva, cioè *quale riga*: ogni
+  colonna letta dall'ORM cercava il nome due volte scorrendo l'elenco delle colonne (e ogni
+  confronto è un riferimento preso e lasciato), e gli interi passavano da un testo. Rimedi nel
+  motore: `pspdb` trova la colonna con un dizionario, `ReadWhole` dà un intero in una lettura.
+- **Da sapere su `--debug-opdf`**: compilare la bottega con tutto (motore, librerie) dai sorgenti
+  dura quattordici minuti, quasi tutti dopo le unità; il programma chiede due nomi che non
+  esistono (`Json_Types_TJSONData_GetJSONType`, `Xml_Types_TXMLNode_GetNodeType`: metodi
+  `abstract` della libreria di Blaise) e parte solo precaricando una libreria che li definisce
+  vuoti; le pile che finiscono nel codice C (SQLite, la memoria) `pdr` non le risale: su 150
+  campioni 68 utili.
+- **Misura finale** (richieste al secondo senza `--dev`, mediana di tre, SQL scritto → ORM; 1 e 24
+  connessioni): home 357→308 e 3 362→3 227; categoria 900→864 e 8 366→8 389; prodotto 1 131→1 033
+  e 11 828→10 963.
+
 ## 2026-12-27 — Il costo dell'ORM, cercato prima di decidere su P3
 
 - **Perché**: P3 (le letture dei prodotti della bottega sull'ORM) dava le stesse pagine ma dal 27 al

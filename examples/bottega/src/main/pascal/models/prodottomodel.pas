@@ -1,18 +1,47 @@
-{ Un prodotto del catalogo, come lo vedono le viste. Lo riempie ProdottoDao. }
+{ Un prodotto del catalogo, come lo vedono le viste. È anche una riga della tabella prodotti: lo dice
+  Mapping, e lo legge l'ORM (prodottodao). Due classi sulla stessa tabella: TProdotto è ogni
+  prodotto (l'area riservata, l'API con un token), TProdottoInVendita solo ciò che il negozio mostra.
+  In quale base sta la tabella lo dice il file del sito (<entity class="TProdotto" db="bottega"/>). }
 unit prodottomodel;
 
 interface
 
 uses
-  pspbean;
+  SysUtils, DateUtils, pspbean, pspmapping, categoriamodel;
+
+const
+  (* Le proprietà calcolate (in Hibernate: @Formula): la base le calcola a ogni lettura. Le colonne
+     della tabella si scrivono {alias}.colonna; :oggi è il giorno, dato una volta per richiesta dal
+     DAO (FormulaDate). *)
+  { c'è un'offerta in vigore oggi }
+  IN_OFFERTA_OGGI = '{alias}.prezzo_offerta is not null and :oggi between {alias}.offerta_dal and {alias}.offerta_al';
+  { il prezzo in vigore oggi: quello d'offerta se oggi cade nel periodo dell'offerta }
+  PREZZO_ORA = 'case when ' + IN_OFFERTA_OGGI + ' then {alias}.prezzo_offerta else {alias}.prezzo end';
+  PROMOZIONE_ORA = 'case when ' + IN_OFFERTA_OGGI + ' then 1 else 0 end';
+  { lo sconto dell'offerta, in centesimi di prezzo: per mettere in fila le offerte }
+  SCONTO_OFFERTA = '({alias}.prezzo - {alias}.prezzo_offerta) * 100 / {alias}.prezzo';
 
 type
   TProdotto = class(TPspBean)
   private
-    FId, FPrezzo, FPrezzoAttuale, FGiacenza, FPesoG, FVenduti, FCategoriaId: Int;
-    FNome, FDescrizione, FIndirizzo, FCategoria, FCategoriaSlug, FOffertaFinoAl, FColore: string;
-    FInVendita: Boolean;
+    FId, FPrezzo, FPrezzoAttuale, FGiacenza, FPesoG, FVenduti, FCategoriaId, FSconto: Int;
+    FNome, FDescrizione, FIndirizzo, FOffertaFinoAl, FColore, FSlug: string;
+    FInVendita, FPromozione: Boolean;
+    FArrivato: TDate;
+    FCategoriaLegata: TCategoria;
     function GetInOfferta: Boolean;
+    function GetIndirizzo: string;
+    function GetCategoria: string;
+    function GetCategoriaSlug: string;
+  public
+    procedure Mapping(Into: TPspMapping); override;
+    { conservate o calcolate, mai mostrate alle viste né al JSON: servono a cercare e a ordinare }
+    property Slug: string read FSlug write FSlug;
+    property Arrivato: TDate read FArrivato write FArrivato;
+    property Promozione: Boolean read FPromozione write FPromozione;
+    property Sconto: Int read FSconto write FSconto;
+    { la categoria del prodotto, come oggetto legato: la riempie la lettura (join fetch) }
+    property CategoriaLegata: TCategoria read FCategoriaLegata write FCategoriaLegata;
   published
     property Id: Int read FId write FId;
     property Nome: string read FNome write FNome;
@@ -24,11 +53,14 @@ type
     property OffertaFinoAl: string read FOffertaFinoAl write FOffertaFinoAl;
     property Giacenza: Int read FGiacenza write FGiacenza;
     property PesoG: Int read FPesoG write FPesoG;
+    { quanti ne sono usciti negli ultimi trenta giorni: solo nell'elenco dei più venduti }
     property Venduti: Int read FVenduti write FVenduti;
-    { indirizzo ufficiale della pagina del prodotto, dalla radice: giardino/cesoie-da-potatura }
-    property Indirizzo: string read FIndirizzo write FIndirizzo;
-    property Categoria: string read FCategoria write FCategoria;
-    property CategoriaSlug: string read FCategoriaSlug write FCategoriaSlug;
+    { indirizzo ufficiale della pagina del prodotto, dalla radice: giardino/cesoie-da-potatura;
+      finché la riga non ne ha uno, prodotto/NUMERO }
+    property Indirizzo: string read GetIndirizzo write FIndirizzo;
+    { nome e slug della categoria: quelli dell'oggetto legato }
+    property Categoria: string read GetCategoria;
+    property CategoriaSlug: string read GetCategoriaSlug;
     property CategoriaId: Int read FCategoriaId write FCategoriaId;
     { il colore con cui si disegna la foto quando non ce n'è una caricata: #rrggbb }
     property Colore: string read FColore write FColore;
@@ -36,11 +68,61 @@ type
     property InVendita: Boolean read FInVendita write FInVendita;
   end;
 
+  { Ciò che il negozio mostra: la stessa tabella, con un filtro fisso (in Hibernate: @Where). Un
+    prodotto fuori vendita per questa classe non c'è: né per numero, né negli elenchi, né nei conti. }
+  TProdottoInVendita = class(TProdotto)
+  public
+    procedure Mapping(Into: TPspMapping); override;
+  end;
+
 implementation
+
+procedure TProdotto.Mapping(Into: TPspMapping);
+begin
+  Into.Table('prodotti');
+  { poche colonne hanno un nome diverso dalla proprietà }
+  Into.Column('OffertaFinoAl', 'offerta_al');
+  { non è una colonna: la riempie chi conta le vendite }
+  Into.Skip('Venduti');
+  Into.Formula('PrezzoAttuale', PREZZO_ORA);
+  Into.Formula('Promozione', PROMOZIONE_ORA);
+  Into.Formula('Sconto', SCONTO_OFFERTA);
+  { il legame: la colonna categoria_id porta alla riga della categoria }
+  Into.Reference('CategoriaLegata', 'CategoriaId');
+  { per ora si legge e basta: le scritture sono ancora SQL nel DAO }
+  Into.ReadOnly();
+end;
+
+procedure TProdottoInVendita.Mapping(Into: TPspMapping);
+begin
+  inherited Mapping(Into);
+  Into.Where('InVendita = true');
+end;
 
 function TProdotto.GetInOfferta: Boolean;
 begin
   Result := FPrezzoAttuale < FPrezzo;
+end;
+
+function TProdotto.GetIndirizzo: string;
+begin
+  Result := FIndirizzo;
+  if Result = '' then
+    Result := 'prodotto/' + IntToStr(FId);
+end;
+
+function TProdotto.GetCategoria: string;
+begin
+  Result := '';
+  if FCategoriaLegata <> nil then
+    Result := FCategoriaLegata.Nome;
+end;
+
+function TProdotto.GetCategoriaSlug: string;
+begin
+  Result := '';
+  if FCategoriaLegata <> nil then
+    Result := FCategoriaLegata.Slug;
 end;
 
 end.

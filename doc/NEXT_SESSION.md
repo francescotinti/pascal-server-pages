@@ -46,20 +46,10 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   **I prodotti della bottega sull'ORM**: approvato il 2026-12-27 in cinque tappe, con le scelte: il
   parametro delle formule lo dà il DAO per nome; il filtro fisso con due classi sulla stessa tabella;
   `PiuVenduti` e `RiscriviIndirizzi` restano SQL scritto. **Fatta P1** (proprietà calcolate:
-  `Formula`, `<formula>`). **Fatta P2** (il filtro fisso sulla classe: `Where`, `<where>`). **P3 scritta e misurata, non nel repository** (2026-12-27: le modifiche della bottega sono nella
-  cartella di lavoro, in attesa della decisione dell'utente). Letture di `TProdottoDao` e carrello
-  sull'ORM: 276 verifiche e 234 risposte registrate uguali. La prima misura (dal 27 al 61% in meno)
-  ha fatto trovare cinque costi e una perdita di memoria, rimediati in `pasbernate` e nel motore
-  (`HISTORY.md`). Dopo i rimedi, richieste al secondo senza `--dev` (mediana di tre; 1 e 24
-  connessioni): home 352→291 e 3 322→3 044 (−17%, −8%); categoria 884→803 e 8 290→7 851 (−9%,
-  −5%); prodotto 1 116→1 040 e 11 940→11 012 (−7%, −8%). Ciò che resta è sparso: la lettura delle
-  colonne per nome attraverso `pspdb` (i numeri passano per un testo), la traduzione della query a
-  ogni chiamata, gli oggetti in più per riga. **Scostamento da decidere**: nel piano `PiuVenduti`
-  restava SQL scritto; ora l'SQL conta le vendite e dà i numeri, e una query dell'ORM legge quei
-  prodotti in una volta (con `TProdotto` entità la categoria è un oggetto legato: riempirlo a mano
-  dall'SQL è l'alternativa). Programmi e base della misura in `~/.cache/psp/misure-p3`.
-  Poi: P3, le letture del negozio (misurando la velocità di home, categoria e prodotto prima e dopo:
-  se l'ORM costa più di qualche punto ci si ferma e lo si riferisce), P4 le scritture, P5 la pulizia.
+  `Formula`, `<formula>`). **Fatta P2** (il filtro fisso sulla classe: `Where`, `<where>`). **Fatta P3** (le letture di `TProdottoDao` e del carrello sull'ORM: `TProdotto` entità con le formule
+  e il legame alla categoria, `TProdottoInVendita` col filtro; pagine uguali riga per riga; costo
+  misurato e ridotto, `HISTORY.md`). **Prossima: P4**, le scritture (la classe del negozio resta di
+  sola lettura; la velocità va rimisurata dopo), poi P5 la pulizia.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -221,6 +211,12 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Letture dei prodotti** (P3), da sapere: `PiuVenduti` è SQL scritto solo per contare le vendite
+  (dà i numeri dei prodotti); i prodotti li legge poi una query dell'ORM, tutti insieme (nel piano
+  restava tutto SQL: scostamento riferito all'utente, che ha detto di procedere). Costo rimasto
+  rispetto all'SQL scritto (richieste al secondo senza `--dev`, 1 e 24 connessioni): home −14% e
+  −4%, categoria −4% e pari, prodotto −9% e −7%. Il carrello legge i prodotti uno alla volta
+  (`Get`). Programmi e base della misura in `~/.cache/psp/misure-p3` (si possono buttare).
 - **Ciò che la libreria tiene da parte** (2026-12-27), scelte mie da confermare: il piano di una
   classe si costruisce una volta per programma (prima una per DAO, quindi a ogni richiesta): una
   mappatura cambiata dopo l'uso non si vede più (`OrmMappingsChanged` nella libreria; nel motore

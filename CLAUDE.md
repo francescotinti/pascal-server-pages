@@ -368,8 +368,12 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `/proc/self/status` si legge vuoto: `/usr/bin/time -f %M`.
 - Debug di un programma Blaise: PDR (`graemeg/opdebugger`; `pdr` è nell'archivio della release,
   `~/.cache/psp/blaise/dl/blaise-v…/pdr`; il programma va compilato con `--debug-opdf`), non `gdb`
-  (utente, 2026-12-27). Il 2026-12-27 il costo dell'ORM è stato cercato campionando le pile con `gdb`
-  sotto `ab -c 1` (`HISTORY.md`): la prossima volta con `pdr` (`attach`, modalità a script).
+  (utente, 2026-12-27). Sorgenti in `~/IdeaProjects/opdebugger` (`git pull`, poi `pasbuild compile -m pdr-cli` col
+  nostro Blaise nel `PATH`: `pdr-cli/target/pdr`). Dove va il tempo: `pdr --quiet --batch -ex "attach PID" -ex
+  "cs 60" -ex detach PROGRAMMA` un centinaio di volte sotto `ab -c 1`, contando funzioni e righe. Con
+  `--debug-opdf` il sito va compilato a mano dai sorgenti (il comando di `compiler.log` senza le cartelle
+  `units`: quattordici minuti) e parte solo con `LD_PRELOAD` di una libreria che definisce vuoti i due nomi
+  `abstract` che mancano (`HISTORY.md`, 2026-12-27, P3).
 - Blaise conta i riferimenti: due oggetti che si tengono a vicenda (una lista che contiene chi la possiede)
   non si liberano mai. Una crescita a ogni richiesta dopo una modifica: cercare prima un ciclo.
 - Il costo di qualcosa che si aggiunge a ogni risposta si misura su una pagina veloce: `utilita.psp` impiega

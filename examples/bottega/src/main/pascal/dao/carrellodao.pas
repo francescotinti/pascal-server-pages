@@ -5,7 +5,7 @@ unit carrellodao;
 interface
 
 uses
-  modelbase, SysUtils, Generics.Collections, basedao, carrellomodel, rigamodel;
+  modelbase, SysUtils, Generics.Collections, psporm, basedao, carrellomodel, rigamodel;
 
 type
   TCarrelloDao = class(TBaseDao)
@@ -17,14 +17,20 @@ type
 implementation
 
 uses
-  prodottodao;
+  prodottomodel;
 
 procedure TCarrelloDao.Carica(Carrello: TCarrello; const Testo: string);
 var
   Voci: TList<String>;
   Indice, Id, Quantita: Int;
   Riga: TRiga;
+  Sessione: TPspEntitySession;
+  Prodotto: TProdotto;
 begin
+  { i prodotti li legge l'ORM: per la classe del negozio uno fuori vendita non c'è, e il prezzo
+    di oggi è la sua proprietà calcolata }
+  Sessione := PspEntitySession(Db());
+  Sessione.FormulaDate('oggi', Oggi());
   Carrello.Svuota();
   Voci := CarrelloVoci(Testo);
   begin
@@ -34,21 +40,17 @@ begin
       Quantita := Numero(VoceValore(Voci[Indice]), 0);
       if (Id <= 0) or (Quantita <= 0) then
         Continue;
-      Db().Prepare(BASE, 'select p.nome, p.indirizzo, p.peso_g, p.giacenza, ' + PREZZO_ORA + ' as ora from prodotti p where p.id = :id and p.in_vendita = 1');
-      Db().ParamDate('oggi', Oggi());
-      Db().ParamInteger('id', Id);
-      if Db().EOF() then
+      Prodotto := TProdotto(Sessione.Get('TProdottoInVendita', Id));
+      if Prodotto = nil then
         Continue;
       Riga := TRiga.Create();
       Riga.Id := Id;
       Riga.Quanti := Quantita;
-      Riga.Nome := Db().Field('nome');
-      Riga.Indirizzo := Db().Field('indirizzo');
-      if Riga.Indirizzo = '' then
-        Riga.Indirizzo := 'prodotto/' + IntToStr(Id);
-      Riga.Prezzo := Int(Db().FieldInt('ora'));
-      Riga.Giacenza := Int(Db().FieldInt('giacenza'));
-      Carrello.Aggiungi(Riga, Int(Db().FieldInt('peso_g')));
+      Riga.Nome := Prodotto.Nome;
+      Riga.Indirizzo := Prodotto.Indirizzo;
+      Riga.Prezzo := Prodotto.PrezzoAttuale;
+      Riga.Giacenza := Prodotto.Giacenza;
+      Carrello.Aggiungi(Riga, Prodotto.PesoG);
     end;
   end;
   { la spesa oltre la quale il corriere in Italia è gratuito }
