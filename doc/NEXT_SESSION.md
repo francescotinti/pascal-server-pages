@@ -60,8 +60,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   niente: riga, slug, indirizzi). **Fatta T2** (`InTransaction` annidata si unisce a quella aperta; il modulo del prodotto
   dell'area, con caratteristiche ed etichette, si salva in una transazione sola). **Fatta O1** (le letture degli
   ordini: `TOrdine` entità con le righe come legame, `TRigaOrdine`, l'elenco dell'area con
-  `FindForTable`). **Prossima: O2**, le scritture degli ordini (`Persist` con la cascata sulle
-  righe, `CambiaStato`; le giacenze restano una update scritta), poi O3 le tariffe.
+  `FindForTable`). **Fatta O2** (un ordine nuovo è un oggetto con le sue righe dato alla sessione:
+  `Persist` con la cascata; `CambiaStato` cambia l'oggetto seguito; le giacenze restano una update
+  scritta). **Prossima: O3**, le tariffe (`TTariffa`; `paesi` resta SQL scritto).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -224,6 +225,12 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Scritture degli ordini** (O2), da sapere: dentro la transazione la riga dell'ordine nasce con
+  `Persist` (serve il numero per il codice), righe e codice si scrivono alla conferma; le giacenze
+  scendono con la update scritta prima di tutto, alle spalle della sessione (il carrello legge i
+  prodotti con la classe di sola lettura, quindi nessun oggetto seguito resta vecchio).
+  `CambiaStato` legge e poi scrive, fuori da una transazione, e gli ordini non hanno versione: due
+  cambi insieme, vince l'ultimo (prima era una update sola, stesso esito).
 - **Ordini** (O1), da sapere: alla vista l'ordine arriva dentro `TRicevuta` (il contenitore
   previsto dalla scelta 4, come `TScheda` per il prodotto): le viste lo prendono con
   `Ordine := Ricevuta.Ordine`, sulla riga della dichiarazione (su una riga sua lascia un a capo

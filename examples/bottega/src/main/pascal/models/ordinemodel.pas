@@ -100,6 +100,8 @@ begin
   Into.Formula('PaeseNome', NOME_DEL_PAESE);
   { il legame: le righe hanno il numero dell'ordine in ordine_id, e si leggono nell'ordine in cui sono nate }
   Into.Children('Voci', 'OrdineId', 'Id');
+  { la cascata: chi dà alla sessione un ordine nuovo le dà anche le sue righe }
+  Into.Cascade('Voci', 'save');
 end;
 
 function TOrdine.GetRighe: Int;

@@ -2,6 +2,19 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Transazioni e ordini sull'ORM, tappa O2: le scritture degli ordini
+
+- **Creare un ordine**: dentro la transazione di sempre, un `TOrdine` con la lista delle sue
+  `TRigaOrdine` va alla sessione (`Persist`); la cascata (`Cascade('Voci', 'save')`) scrive le
+  righe con il numero dell'ordine, e il codice `BT2026-00042`, messo dopo aver avuto il numero, è
+  la sola colonna che la conferma aggiorna. Tre istruzioni SQL scritte in meno.
+- **Giacenze**: restano `update … where giacenza >= quanti`, come deciso: una sola istruzione che
+  non lascia vendere due volte l'ultimo pezzo.
+- **Stato**: `CambiaStato` legge l'ordine, cambia la proprietà, `Flush`.
+- **Verifiche**: 276 verifiche e 234 risposte registrate senza cambi; fra queste le righe della
+  base a fine scambio, cioè ordini e righe scritti dall'ORM sono uguali, colonna per colonna, a
+  quelli che scriveva l'SQL.
+
 ## 2026-12-27 — Transazioni e ordini sull'ORM, tappa O1: le letture degli ordini
 
 - **`TOrdine` è un'entità**: tabella `ordini`, le righe come legame (`Children('Voci', 'OrdineId')`,
