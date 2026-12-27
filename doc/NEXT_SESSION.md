@@ -53,6 +53,13 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `TProdottoDao`; le caratteristiche le legge `TSchedaTecnicaDao`; la pagina dell'etichetta legge i
   prodotti tutti insieme). **Il piano dei prodotti è finito**: nel sito resta SQL scritto solo per il
   conto delle vendite (`PiuVenduti`) e per `RiscriviIndirizzi`.
+  **Transazioni e ordini sull'ORM**: approvato il 2026-12-27 in cinque tappe (T1, T2, O1–O3), con le
+  scelte: `InTransaction` dentro un'altra si unisce a quella aperta (come `REQUIRED` di Spring); le
+  giacenze restano una update scritta; `paesi` (chiave di testo) resta SQL scritto; `TOrdine` è
+  insieme entità e oggetto della vista. **Fatta T1** (creare e salvare un prodotto sono tutto o
+  niente: riga, slug, indirizzi). **Prossima: T2** (la propagazione nel motore; il salvataggio del
+  modulo del prodotto in una transazione sola), poi O1 le letture degli ordini (`TOrdine`,
+  `TRigaOrdine`), O2 le scritture, O3 le tariffe.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -215,8 +222,9 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
-- **Scritture dei prodotti** (P4), da sapere: `Crea` e `Aggiorna` non sono dentro una transazione,
-  come prima (inserimento, slug e indirizzi sono tre scritture); `RiscriviIndirizzi` resta una
+- **Scritture dei prodotti** (P4, T1), da sapere: `Crea` e `Aggiorna` sono ognuna una transazione
+  (T1); non c'è una prova automatica dell'annullamento (non ho un modo pulito di far fallire il
+  secondo passo dal sito); `RiscriviIndirizzi` resta una
   update scritta e poi svuota la sessione (ciò che la richiesta aveva letto non è più seguito).
   L'oggetto che il controller ha in mano è quello che il DAO cambia: chi confronta «com'era» con
   «com'è» deve ricordarselo prima di salvare (`EraInVendita` in `TAdminProdottiController.Salva`).

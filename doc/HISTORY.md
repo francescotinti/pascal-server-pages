@@ -2,6 +2,15 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Transazioni e ordini sull'ORM, tappa T1: i prodotti si scrivono tutto o niente
+
+- **Piano approvato** (T1, T2, O1–O3) con quattro scelte: propagazione delle transazioni nel
+  motore, giacenze come update scritta, `paesi` SQL scritto, `TOrdine` classe unica.
+- **T1**: `TProdottoDao.Crea` e `Aggiorna` passano da `InTransaction`. L'oggetto si prepara fuori
+  (in memoria), dentro la transazione stanno `Persist`, lo slug, `Flush` e `RiscriviIndirizzi`.
+- **Non provato**: l'annullamento a metà (dal sito non c'è un modo pulito di far fallire il
+  secondo passo). 276 verifiche della bottega e 207 risposte registrate, uguali.
+
 ## 2026-12-27 — I prodotti sull'ORM, tappa P5: la pulizia (piano finito)
 
 - **Una classe in meno**: `TProdottoRiga` e `TProdottoRigaDao` (la riga dell'elenco dell'area, dalla
