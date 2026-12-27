@@ -9,7 +9,7 @@ unit schedatecnicadao;
 interface
 
 uses
-  SysUtils, Generics.Collections, pspbean, pspdao, psporm, schedatecnicamodel;
+  SysUtils, Generics.Collections, pspbean, pspdao, psporm, schedatecnicamodel, schedamodel;
 
 type
   { Le etichette: un DAO generico e nient'altro, più «quella con questo nome, o una nuova». }
@@ -38,6 +38,9 @@ type
   protected
     function NewEntity: TPspBean; override;
   public
+    { Le caratteristiche di un prodotto nella sua scheda del negozio, nell'ordine in cui si mostrano:
+      una query con un nome (context.xml) che dà solo nome e valore. }
+    procedure Caratteristiche(Scheda: TScheda);
     { Le caratteristiche come le scrive chi amministra: una per riga, «Nome: valore». }
     function Testo(ProdottoId: Int): string;
     { Le riscrive da quel testo: le righe vuote non contano, ciò che sta prima dei primi due punti
@@ -183,6 +186,18 @@ begin
   Need(Result, 'Voci');
   if Result.Voci = nil then
     Result.Voci := TList<TCaratteristica>.Create();
+end;
+
+procedure TSchedaTecnicaDao.Caratteristiche(Scheda: TScheda);
+var
+  Righe: TList<TPspRow>;
+  Indice: Int;
+begin
+  Scheda.SvuotaDati();
+  Righe := TList<TPspRow>.Create();
+  Session().NamedQuery('TCaratteristica', 'diProdotto').SetInteger('prodotto', Scheda.Prodotto().Id).Rows(Righe);
+  for Indice := 0 to Righe.Count - 1 do
+    Scheda.AggiungiDato(Righe[Indice].AsText(0), Righe[Indice].AsText(1));
 end;
 
 function TSchedaTecnicaDao.Testo(ProdottoId: Int): string;

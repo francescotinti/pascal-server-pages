@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, prodottorigamodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, prodottorigadao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
 
 type
   TAppLog_Object = class(TPspBeanObject)
@@ -1600,173 +1600,6 @@ begin
   else
     PspBeanNoMember('TProdottoInVendita', Name);
   end;
-end;
-
-type
-  TProdottoRiga_Object = class(TPspBeanObject)
-  public
-    function HasMember(const Member: string): Boolean; override;
-    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
-  end;
-
-  TProdottoRiga_Class = class(TPspBeanClass)
-  public
-    function TypeName: string; override;
-    function NewBean: TPspBean; override;
-    function Wrap(Bean: TPspBean): TPspBeanObject; override;
-    function Declarations: string; override;
-    function Nested: string; override;
-    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
-    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
-    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
-    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
-    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
-  end;
-
-function TProdottoRiga_Object.HasMember(const Member: string): Boolean;
-begin
-  Result := Pos(' ' + Member + ' ', ' id nome prezzo giacenza invendita categoriaid ') >= 0;
-end;
-
-function TProdottoRiga_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
-var
-  Target: TProdottoRiga;
-begin
-  Result := PspNone();
-  Target := TProdottoRiga(Bean);
-  case Member of
-    'id':
-      if IsAssignment then
-      begin
-        PspBeanNeedCount(Args, 1, 'TProdottoRiga.Id');
-        Target.Id := Int(PspBeanInteger(Args, 0, 'TProdottoRiga.Id'));
-      end
-      else
-      begin
-        PspBeanNeedCount(Args, 0, 'TProdottoRiga.Id');
-        Result := PspInteger(Int64(Target.Id));
-      end;
-    'nome':
-      if IsAssignment then
-      begin
-        PspBeanNeedCount(Args, 1, 'TProdottoRiga.Nome');
-        Target.Nome := PspBeanText(Args, 0, 'TProdottoRiga.Nome');
-      end
-      else
-      begin
-        PspBeanNeedCount(Args, 0, 'TProdottoRiga.Nome');
-        Result := PspText(Target.Nome);
-      end;
-    'prezzo':
-      if IsAssignment then
-      begin
-        PspBeanNeedCount(Args, 1, 'TProdottoRiga.Prezzo');
-        Target.Prezzo := Int(PspBeanInteger(Args, 0, 'TProdottoRiga.Prezzo'));
-      end
-      else
-      begin
-        PspBeanNeedCount(Args, 0, 'TProdottoRiga.Prezzo');
-        Result := PspInteger(Int64(Target.Prezzo));
-      end;
-    'giacenza':
-      if IsAssignment then
-      begin
-        PspBeanNeedCount(Args, 1, 'TProdottoRiga.Giacenza');
-        Target.Giacenza := Int(PspBeanInteger(Args, 0, 'TProdottoRiga.Giacenza'));
-      end
-      else
-      begin
-        PspBeanNeedCount(Args, 0, 'TProdottoRiga.Giacenza');
-        Result := PspInteger(Int64(Target.Giacenza));
-      end;
-    'invendita':
-      if IsAssignment then
-      begin
-        PspBeanNeedCount(Args, 1, 'TProdottoRiga.InVendita');
-        Target.InVendita := PspBeanBoolean(Args, 0, 'TProdottoRiga.InVendita');
-      end
-      else
-      begin
-        PspBeanNeedCount(Args, 0, 'TProdottoRiga.InVendita');
-        Result := PspBoolean(Target.InVendita);
-      end;
-    'categoriaid':
-      if IsAssignment then
-      begin
-        PspBeanNeedCount(Args, 1, 'TProdottoRiga.CategoriaId');
-        Target.CategoriaId := Int(PspBeanInteger(Args, 0, 'TProdottoRiga.CategoriaId'));
-      end
-      else
-      begin
-        PspBeanNeedCount(Args, 0, 'TProdottoRiga.CategoriaId');
-        Result := PspInteger(Int64(Target.CategoriaId));
-      end;
-  else
-    PspBeanNoMember('TProdottoRiga', Member);
-  end;
-end;
-
-function TProdottoRiga_Class.TypeName: string;
-begin
-  Result := 'TProdottoRiga';
-end;
-
-function TProdottoRiga_Class.NewBean: TPspBean;
-begin
-  Result := TProdottoRiga.Create();
-end;
-
-function TProdottoRiga_Class.Wrap(Bean: TPspBean): TPspBeanObject;
-begin
-  Result := TProdottoRiga_Object.Create();
-  Result.Bean := Bean;
-  Result.TypeName := 'TProdottoRiga';
-end;
-
-function TProdottoRiga_Class.Declarations: string;
-begin
-  Result := ''
-    + 'property Id: Int read write;' + #10
-    + 'property Nome: string read write;' + #10
-    + 'property Prezzo: Int read write;' + #10
-    + 'property Giacenza: Int read write;' + #10
-    + 'property InVendita: Boolean read write;' + #10
-    + 'property CategoriaId: Int read write;' + #10
-    ;
-end;
-
-function TProdottoRiga_Class.Nested: string;
-begin
-  Result := ''
-    + 'Categoria=object:TCategoria write' + #10
-    ;
-end;
-
-function TProdottoRiga_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
-begin
-  Result := nil;
-  if Name = 'categoria' then
-    Result := TProdottoRiga(Bean).Categoria;
-end;
-
-procedure TProdottoRiga_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
-begin
-  if Name = 'categoria' then
-    TProdottoRiga(Bean).Categoria := TCategoria(Value);
-end;
-
-function TProdottoRiga_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
-begin
-  Result := 0;
-end;
-
-function TProdottoRiga_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
-begin
-  Result := nil;
-end;
-
-procedure TProdottoRiga_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
-begin
 end;
 
 type
@@ -3842,7 +3675,7 @@ end;
 
 function TProdottoDao_Wiring.Lineage: string;
 begin
-  Result := ' tprodottodao tbasedao tpspdao ';
+  Result := ' tprodottodao tpspentitydao ';
 end;
 
 function TProdottoDao_Wiring.Properties: string;
@@ -3861,62 +3694,6 @@ begin
 end;
 
 function TProdottoDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
-begin
-  Result := False;
-end;
-
-function TProdottoRigaDao_Create(Session: TPspDbSession): TObject;
-begin
-  Result := TProdottoRigaDao.Create(Session);
-end;
-
-procedure TProdottoRigaDao_Assign(Target, Value: TObject; Index: Int);
-begin
-end;
-
-type
-  TProdottoRigaDao_Wiring = class(TPspWiring)
-  public
-    function TypeName: string; override;
-    function Kind: TPspWiringKind; override;
-    function Lineage: string; override;
-    function Properties: string; override;
-    function Creator: TPspCreateFunction; override;
-    function Setter: TPspAssignProcedure; override;
-    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
-  end;
-
-function TProdottoRigaDao_Wiring.TypeName: string;
-begin
-  Result := 'TProdottoRigaDao';
-end;
-
-function TProdottoRigaDao_Wiring.Kind: TPspWiringKind;
-begin
-  Result := wkDao;
-end;
-
-function TProdottoRigaDao_Wiring.Lineage: string;
-begin
-  Result := ' tprodottorigadao tpspentitydao ';
-end;
-
-function TProdottoRigaDao_Wiring.Properties: string;
-begin
-  Result := '';
-end;
-
-function TProdottoRigaDao_Wiring.Creator: TPspCreateFunction;
-begin
-  Result := @TProdottoRigaDao_Create;
-end;
-
-function TProdottoRigaDao_Wiring.Setter: TPspAssignProcedure;
-begin
-  Result := @TProdottoRigaDao_Assign;
-end;
-
-function TProdottoRigaDao_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
 begin
   Result := False;
 end;
@@ -6474,16 +6251,15 @@ procedure TAdminProdottiController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminProdottiController(Target).SchedeTecniche := TSchedaTecnicaDao(Value);
-    1: TAdminProdottiController(Target).RigheProdotti := TProdottoRigaDao(Value);
-    2: TAdminProdottiController(Target).Utenti := TUtenteDao(Value);
-    3: TAdminProdottiController(Target).Accesso := TAccesso(Value);
-    4: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
-    5: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
-    6: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
-    7: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
-    8: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
-    9: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
-    10: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
+    1: TAdminProdottiController(Target).Utenti := TUtenteDao(Value);
+    2: TAdminProdottiController(Target).Accesso := TAccesso(Value);
+    3: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
+    4: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
+    5: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
+    6: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
+    7: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
+    8: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
+    9: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -6517,7 +6293,7 @@ end;
 
 function TAdminProdottiController_Wiring.Properties: string;
 begin
-  Result := 'SchedeTecniche=object:TSchedaTecnicaDao' + #10 + 'RigheProdotti=object:TProdottoRigaDao' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'SchedeTecniche=object:TSchedaTecnicaDao' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminProdottiController_Wiring.Creator: TPspCreateFunction;
@@ -7236,7 +7012,6 @@ initialization
   PspBeans().Provide(TOrdine_Class.Create());
   PspBeans().Provide(TProdotto_Class.Create());
   PspBeans().Provide(TProdottoInVendita_Class.Create());
-  PspBeans().Provide(TProdottoRiga_Class.Create());
   PspBeans().Provide(TRiga_Class.Create());
   PspBeans().Provide(TScheda_Class.Create());
   PspBeans().Provide(TCaratteristica_Class.Create());
@@ -7263,7 +7038,6 @@ initialization
   PspBeans().ProvideWiring(TFotoDao_Wiring.Create());
   PspBeans().ProvideWiring(TOrdineDao_Wiring.Create());
   PspBeans().ProvideWiring(TProdottoDao_Wiring.Create());
-  PspBeans().ProvideWiring(TProdottoRigaDao_Wiring.Create());
   PspBeans().ProvideWiring(TRegistroDao_Wiring.Create());
   PspBeans().ProvideWiring(TEtichettaDao_Wiring.Create());
   PspBeans().ProvideWiring(TSchedaTecnicaDao_Wiring.Create());

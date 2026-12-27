@@ -84,7 +84,7 @@ var
 begin
   Scheda := TScheda(Bean('Scheda'));
   Scheda.Imposta(Prodotto);
-  Prodotti.Caratteristiche(Scheda);
+  SchedeTecniche.Caratteristiche(Scheda);
   { le etichette vengono dal legame molti a molti della scheda tecnica }
   Scheda.ImpostaEtichette(SchedeTecniche.NomiEtichette(Prodotto.Id));
   Scheda.QuanteFoto := Fotografie.Quante(Prodotto.Id);

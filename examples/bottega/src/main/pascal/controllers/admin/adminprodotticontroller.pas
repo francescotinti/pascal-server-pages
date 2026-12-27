@@ -9,7 +9,7 @@ unit adminprodotticontroller;
 interface
 
 uses
-  pspbean, pspform, psprules, basecontroller, admincontroller, prodottomodel, schedatecnicadao, prodottorigadao;
+  pspbean, pspform, psprules, basecontroller, admincontroller, prodottomodel, schedatecnicadao;
 
 type
   { I campi del modulo di un prodotto, così come li scrive chi lo compila: il motore la riempie
@@ -44,7 +44,6 @@ type
   TAdminProdottiController = class(TAdminController)
   private
     FSchedeTecniche: TSchedaTecnicaDao;
-    FRigheProdotti: TProdottoRigaDao;
     { Le foto caricate quando ogni prodotto ne aveva una sola: le mette nella tabella delle foto. }
     procedure ConvertiFotoVecchie;
     function Modulo: TPspForm;
@@ -62,7 +61,6 @@ type
     { il DAO delle caratteristiche: lo mette qui il motore, come gli altri (context.xml) }
     property SchedeTecniche: TSchedaTecnicaDao read FSchedeTecniche write FSchedeTecniche;
     { il DAO dell'elenco: le righe dei prodotti con la loro categoria }
-    property RigheProdotti: TProdottoRigaDao read FRigheProdotti write FRigheProdotti;
     procedure Elenco(Continua: Int);
     procedure Rigenera(const Azione: string; Da: Int);
     procedure Nuovo;
@@ -74,8 +72,7 @@ type
 implementation
 
 uses
-  sitomodel, SysUtils, DateUtils, Generics.Collections, psputil, psptable, adminconfig, modelbase, elencomodel, schedamodel, categoriamodel,
-  prodottorigamodel;
+  sitomodel, SysUtils, DateUtils, Generics.Collections, psputil, psptable, adminconfig, modelbase, elencomodel, schedamodel, categoriamodel;
 
 const
   { una foto più piccola di così non si accetta: nel negozio verrebbe sgranata }
@@ -122,7 +119,7 @@ var
   Tabella: TPspTable;
   Trovati: TList<TPspBean>;
   Indice, Riga: Int;
-  Prodotto: TProdottoRiga;
+  Prodotto: TProdotto;
 begin
   ConvertiFotoVecchie();
   Tabella := TPspTable(Bean('Tabella'));
@@ -137,14 +134,14 @@ begin
   { il DAO generico: conta, ordina (anche per categoria, attraverso il legame) e legge la pagina
     con la categoria di ogni prodotto, senza SQL scritto }
   Trovati := TList<TPspBean>.Create();
-  RigheProdotti.PerTabella(Tabella, Trovati);
+  Prodotti.PerTabella(Tabella, Trovati);
   for Indice := 0 to Trovati.Count - 1 do
   begin
-    Prodotto := TProdottoRiga(Trovati[Indice]);
+    Prodotto := TProdotto(Trovati[Indice]);
     Riga := Tabella.AddRow();
     Tabella.SetCell(Riga, 'nome', Prodotto.Nome);
-    if Prodotto.Categoria <> nil then
-      Tabella.SetCell(Riga, 'categoria', Prodotto.Categoria.Nome);
+    { il nome della categoria legata; vuoto per un prodotto senza categoria }
+    Tabella.SetCell(Riga, 'categoria', Prodotto.Categoria);
     Tabella.SetCell(Riga, 'prezzo', Euro(Prodotto.Prezzo));
     Tabella.SetCell(Riga, 'giacenza', IntToStr(Prodotto.Giacenza));
     if Prodotto.InVendita then

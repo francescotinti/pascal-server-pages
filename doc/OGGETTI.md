@@ -858,7 +858,7 @@ Da sapere:
 - **All'avvio** il server prova ogni classe con una tabella contro la base vera, dopo le migrazioni
   (in Hibernate: `hbm2ddl.auto=validate`): una tabella, una colonna o la tabella di mezzo di un molti a
   molti che manca ferma l'avvio, invece di un errore al primo visitatore. Le mancanze sono dette tutte
-  insieme, una per riga: «TProdottoRiga: nella tabella prodotti della base «bottega» manca la colonna
+  insieme, una per riga: «TProdotto: nella tabella prodotti della base «bottega» manca la colonna
   giacenza». Guarda i nomi, non i tipi; ciò che la base ha in più non lo riguarda. (`--no-migrate` e
   `--migrate-status` saltano il controllo.)
 - Un DAO generico può avere anche metodi suoi con l'SQL scritto a mano: resta un `TPspDao`.
@@ -1082,7 +1082,7 @@ classe non diventa una colonna da sola. Nel file del sito l'elenco si scrive coi
 | `OnlyListed()` | `auto="false"` | sono colonne solo la chiave e le proprietà elencate |
 | `Key('Id')` e `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | la chiave e la sua colonna |
 | `Version('Versione')` | `<version name="Versione" [column="versione"]/>` | la proprietà che conta le scritture della riga (il blocco ottimistico) |
-| `ReadOnly()` | `mutable="false"` su `<entity>` | la classe si legge soltanto: `Save`, `Update`, `Delete`, `Persist`, `Remove` sono rifiutati (`EPspMapping`) e la sessione non scrive ciò che cambia in un suo oggetto. Per una classe che mostra una parte di una tabella (nella bottega `TProdottoRiga`) o una vista |
+| `ReadOnly()` | `mutable="false"` su `<entity>` | la classe si legge soltanto: `Save`, `Update`, `Delete`, `Persist`, `Remove` sono rifiutati (`EPspMapping`) e la sessione non scrive ciò che cambia in un suo oggetto. Per una classe che mostra una parte di una tabella (nella bottega `TProdottoInVendita`, i prodotti come li vede il negozio) o una vista |
 | `BooleanAs('Attivo', 'S', 'N')` | `<property name="Attivo" true="S" false="N"/>` | un Boolean conservato come due testi: scritto, letto, cercato (`WhereBoolean`, l'oggetto d'esempio) e contato come Boolean; un testo che non è nessuno dei due si legge falso |
 | `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | elenca una proprietà; senza `column` la colonna ha il nome della regola |
 
@@ -1181,7 +1181,7 @@ l'esempio, per scriverli in fila.
 | `SumOf(Esempio, 'PrezzoCent')`, `SumFloatOf(Esempio, 'Peso')` | la somma di una proprietà intera, o di un numero qualsiasi; zero se non c'è nessuna riga |
 | `FindForTable(Esempio, Tabella, Lista)` | una pagina per una `TPspTable` che ha già letto la richiesta (`ReadRequest`): scrive `Total` nella tabella, ordina per la colonna scelta da chi guarda (il nome della colonna della tabella è quello di una proprietà: `AddColumn('nome', …)`) e poi come dice l'esempio, prende le righe della pagina |
 | `DefaultOrder(Into)` (da ridefinire) | l'ordine di una ricerca che non ne chiede uno: `Into.OrderBy('Nome')`; senza, la chiave |
-| `SortProperty(Colonna)` (da ridefinire) | per `FindForTable`: la proprietà che ordina le righe quando chi guarda sceglie quella colonna della tabella. Senza, il nome della colonna è quello della proprietà; si ridefinisce quando la colonna mostra altro, per esempio un oggetto legato: `'categoria'` diventa `'Categoria.Nome'` (nella bottega: `TProdottoRigaDao`) |
+| `SortProperty(Colonna)` (da ridefinire) | per `FindForTable`: la proprietà che ordina le righe quando chi guarda sceglie quella colonna della tabella. Senza, il nome della colonna è quello della proprietà; si ridefinisce quando la colonna mostra altro, per esempio un oggetto legato: `'categoria'` diventa `'CategoriaLegata.Nome'` (nella bottega: `TProdottoDao`) |
 
 Un nome di proprietà che la classe non ha, o un criterio col valore di un altro tipo, è un errore di chi
 scrive (`EPspMapping`) detto alla prima ricerca. I nomi delle proprietà non entrano mai nell'SQL: diventano
@@ -1236,7 +1236,7 @@ Per le ricerche che un esempio non sa dire c'è un linguaggio alla maniera di HQ
 Hibernate: si parla di **classi e proprietà**, non di tabelle e colonne, e l'SQL lo scrive l'ORM per
 la base in uso.
 
-    Prodotti.CreateQuery('from TProdottoRiga p where p.Categoria.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
+    Prodotti.CreateQuery('from TProdotto p where p.CategoriaLegata.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
       .SetText('nome', 'Giardino').SetInteger('tetto', 5000).SetMax(20).List(Trovati);
 
 - **La forma**: `[select …] from Classe [alias] [join …] [where …] [group by …] [having …] [order by …]`.
@@ -1255,7 +1255,7 @@ la base in uso.
   molti a molti. Su una lista dà una riga per elemento, come in HQL: per non avere doppioni
   `select distinct s from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Senza join:
   `s.Etichette is empty`, `is not empty`, `size(s.Etichette) >= 2`.
-- **`join fetch`**: `from TProdottoRiga p join fetch p.Categoria` porta la categoria nella stessa
+- **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` porta la categoria nella stessa
   lettura. Su una lista (`from TSchedaTecnica s left join fetch s.Voci`) la lista arriva con una seconda
   lettura, una sola per tutti gli oggetti trovati: ogni oggetto compare una volta e le pagine sono
   intere (in HQL è una lettura sola, con l'oggetto ripetuto per ogni elemento e le pagine tagliate
@@ -1331,7 +1331,7 @@ di Hibernate (`hbm2ddl`).
 
     Classi := TList<String>.Create();
     Classi.Add('TCategoria');
-    Classi.Add('TProdottoRiga');
+    Classi.Add('TProdotto');
     Istruzioni := PspSchemaScript(Db(), 'bottega', Classi);    { nel dialetto di quella base }
 
 Dà una `create table` per tabella (due classi sulla stessa tabella: una tabella con le colonne di

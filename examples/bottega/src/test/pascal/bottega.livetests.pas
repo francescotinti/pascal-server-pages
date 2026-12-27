@@ -930,7 +930,7 @@ begin
   Straight := FileText(Images + '/dritta.jpg');
   Self.Check('prodotti: tabella con le azioni');
   FVisitor.Get('admin/prodotti').ExpectCount('>Modifica</a>', 20);
-  { l'elenco è del DAO generico (TProdottoRigaDao): l'ordine per categoria attraversa il legame,
+  { l'elenco è del DAO generico (TProdottoDao.PerTabella): l'ordine per categoria attraversa il legame,
     e la categoria di ogni riga arriva con la riga }
   Self.Check('prodotti: ordinati per categoria, attraverso il legame');
   Self.ExpectEquals('Cancelleria|Giardino',

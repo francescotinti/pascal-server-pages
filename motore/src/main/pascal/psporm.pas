@@ -201,7 +201,7 @@ type
   { La sessione, come in Hibernate: la porta unica di una richiesta verso gli oggetti conservati,
     per ogni classe. Chi ha la sessione dei dati della richiesta (un DAO, un controller, un
     servizio: Db()) la chiede con PspEntitySession(Db()); un TPspEntityDao l'ha già (Session).
-      Sessione.CreateQuery('from TProdottoRiga p where p.Categoria.Nome = :nome').SetText('nome', 'Giardino').List(Trovati);
+      Sessione.CreateQuery('from TProdotto p where p.CategoriaLegata.Nome = :nome').SetText('nome', 'Giardino').List(Trovati);
       Categoria := TCategoria(Sessione.Get('TCategoria', 3));
       Sessione.Persist(Nuova);  Sessione.Remove(Vecchia);  Sessione.Flush();
     La classe di una query è quella dopo «from»; quella di un oggetto è la sua. Gli oggetti sono

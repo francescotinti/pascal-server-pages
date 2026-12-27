@@ -30,8 +30,6 @@ var
   Etichetta: TEtichetta;
   Numeri: TList<Int>;
   Elenco: TElenco;
-  Prodotto: TProdotto;
-  Indice: Int;
 begin
   Nome := LowerCase(Trim(QueryString('nome')));
   { la sessione delle entità (la Session di Hibernate): una query su una classe qualsiasi, senza
@@ -44,13 +42,9 @@ begin
   end;
   Numeri := SchedeTecniche.ConEtichetta(Etichetta.Nome);
   Elenco := TElenco(Bean('Elenco'));
-  for Indice := 0 to Numeri.Count - 1 do
-  begin
-    { il prodotto come lo mostra il negozio (col prezzo di oggi); uno fuori vendita non c'è }
-    Prodotto := Prodotti.Trova(Numeri[Indice], '', '');
-    if Prodotto <> nil then
-      Elenco.Aggiungi(Prodotto);
-  end;
+  { i prodotti come li mostra il negozio (col prezzo di oggi), tutti in una lettura; uno fuori
+    vendita non c'è }
+  Prodotti.ConNumeri(Numeri, Elenco);
   if Elenco.Conta = 0 then
   begin
     NonTrovata();

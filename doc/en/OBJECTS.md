@@ -861,7 +861,7 @@ Worth knowing:
 - **At startup** the server tries every class with a table against the real database, after the
   migrations (in Hibernate: `hbm2ddl.auto=validate`): a missing table, column or table in the middle of a
   many-to-many stops the startup, instead of an error for the first visitor. What is missing is said all
-  together, one line each: «TProdottoRiga: nella tabella prodotti della base «bottega» manca la colonna
+  together, one line each: «TProdotto: nella tabella prodotti della base «bottega» manca la colonna
   giacenza». It looks at names, not at types; what the database has in addition is not its business.
   (`--no-migrate` and `--migrate-status` skip the check.)
 - A generic DAO may also have methods of its own with hand-written SQL: it is still a `TPspDao`.
@@ -1083,7 +1083,7 @@ does not become a column by itself. In the site file the list is written with Hi
 | `OnlyListed()` | `auto="false"` | only the key and the listed properties are columns |
 | `Key('Id')` and `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | the key and its column |
 | `Version('Versione')` | `<version name="Versione" [column="versione"]/>` | the property that counts the writes of the row (optimistic locking) |
-| `ReadOnly()` | `mutable="false"` on `<entity>` | the class is only read: `Save`, `Update`, `Delete`, `Persist`, `Remove` are refused (`EPspMapping`) and the session does not write what changes in one of its objects. For a class that shows a part of a table (in the bottega `TProdottoRiga`) or a view |
+| `ReadOnly()` | `mutable="false"` on `<entity>` | the class is only read: `Save`, `Update`, `Delete`, `Persist`, `Remove` are refused (`EPspMapping`) and the session does not write what changes in one of its objects. For a class that shows a part of a table (in the bottega `TProdottoInVendita`, the products as the shop sees them) or a view |
 | `BooleanAs('Attivo', 'S', 'N')` | `<property name="Attivo" true="S" false="N"/>` | a Boolean stored as two texts: written, read, searched (`WhereBoolean`, the sample object) and counted as a Boolean; a text that is neither reads as false |
 | `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | lists a property; without `column` the column has the name of the rule |
 
@@ -1182,7 +1182,7 @@ example, to write them in a row.
 | `SumOf(Example, 'PrezzoCent')`, `SumFloatOf(Example, 'Peso')` | the sum of an integer property, or of any number; zero when there is no row |
 | `FindForTable(Example, Table, List)` | a page for a `TPspTable` that has already read the request (`ReadRequest`): writes `Total` into the table, orders by the column chosen by the viewer (the name of the table column is that of a property: `AddColumn('nome', …)`) and then as the example says, takes the rows of the page |
 | `DefaultOrder(Into)` (to override) | the order of a search that does not ask for one: `Into.OrderBy('Nome')`; without it, the key |
-| `SortProperty(Column)` (to override) | for `FindForTable`: the property that orders the rows when the viewer picks that column of the table. Without it, the name of the column is that of the property; override it when the column shows something else, for instance a linked object: `'categoria'` becomes `'Categoria.Nome'` (in the bottega: `TProdottoRigaDao`) |
+| `SortProperty(Column)` (to override) | for `FindForTable`: the property that orders the rows when the viewer picks that column of the table. Without it, the name of the column is that of the property; override it when the column shows something else, for instance a linked object: `'categoria'` becomes `'CategoriaLegata.Nome'` (in the bottega: `TProdottoDao`) |
 
 A property name the class does not have, or a criterion with a value of another type, is a mistake of the
 writer (`EPspMapping`) reported at the first search. Property names never enter the SQL: they become the
@@ -1237,7 +1237,7 @@ For the searches an example cannot express there is a language in the manner of 
 language: it speaks of **classes and properties**, not tables and columns, and the ORM writes the SQL
 for the database in use.
 
-    Prodotti.CreateQuery('from TProdottoRiga p where p.Categoria.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
+    Prodotti.CreateQuery('from TProdotto p where p.CategoriaLegata.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
       .SetText('nome', 'Giardino').SetInteger('tetto', 5000).SetMax(20).List(Trovati);
 
 - **The form**: `[select …] from Class [alias] [join …] [where …] [group by …] [having …] [order by …]`.
@@ -1256,7 +1256,7 @@ for the database in use.
   many-to-many. On a list it gives a row per item, as in HQL: to avoid duplicates
   `select distinct s from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Without a join:
   `s.Etichette is empty`, `is not empty`, `size(s.Etichette) >= 2`.
-- **`join fetch`**: `from TProdottoRiga p join fetch p.Categoria` brings the category in the same
+- **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` brings the category in the same
   read. On a list (`from TSchedaTecnica s left join fetch s.Voci`) the list arrives with a second
   read, one for all the objects found: each object appears once and pages are whole (in HQL it is a
   single read, with the object repeated for each item and pages cut in memory). It works from the
@@ -1331,7 +1331,7 @@ From the mapped classes the ORM can write the statements that create their table
 
     Classi := TList<String>.Create();
     Classi.Add('TCategoria');
-    Classi.Add('TProdottoRiga');
+    Classi.Add('TProdotto');
     Istruzioni := PspSchemaScript(Db(), 'bottega', Classi);    { in the dialect of that database }
 
 It gives a `create table` per table (two classes on the same table: one table with the columns of

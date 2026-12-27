@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — I prodotti sull'ORM, tappa P5: la pulizia (piano finito)
+
+- **Una classe in meno**: `TProdottoRiga` e `TProdottoRigaDao` (la riga dell'elenco dell'area, dalla
+  H3d) non ci sono più. `TProdottoDao` ora deriva dal DAO generico: l'elenco dell'area è il suo
+  `PerTabella` (`FindForTable` con `Fetch('CategoriaLegata')`, ordine per categoria attraverso il
+  legame), sulla stessa `TProdotto` che l'area legge e scrive.
+- **Caratteristiche**: l'ultima lettura in SQL di `TProdottoDao` passa a `TSchedaTecnicaDao`. Prima
+  stesura: la lista del legame (`Need`), e la pagina del prodotto scendeva da −9% a −15% rispetto
+  all'SQL scritto (oggetti seguiti e copie dei valori per righe che la pagina mostra e basta).
+  Seconda: una query con un nome che dà solo nome e valore (una proiezione): −10% e −9%.
+- **Etichetta**: `/etichetta/nome` leggeva un prodotto alla volta; ora `ConNumeri` li legge insieme.
+- **Misura finale** (richieste al secondo senza `--dev`, SQL scritto → ORM; 1 e 24 connessioni):
+  home 356→313 (−12%) e 3 367→3 220 (−4%); categoria 900→862 (−4%) e 8 473→8 468 (pari);
+  prodotto 1 146→1 026 (−10%) e 11 829→10 712 (−9%).
+- **Che cosa resta SQL scritto nei prodotti**: il conto delle vendite di `PiuVenduti` e
+  `RiscriviIndirizzi`, come nel piano.
+- **Verifiche**: 304 e 22 test, 210, 10 e 276 verifiche, 234 risposte registrate, nessuna attesa cambiata.
+
 ## 2026-12-27 — I prodotti sull'ORM, tappa P4: le scritture
 
 - **Che cosa cambia**: `TProdottoDao.Crea` dà alla sessione un oggetto nuovo (`Persist`), poi gli

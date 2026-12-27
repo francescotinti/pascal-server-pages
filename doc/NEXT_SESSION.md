@@ -49,9 +49,10 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `Formula`, `<formula>`). **Fatta P2** (il filtro fisso sulla classe: `Where`, `<where>`). **Fatta P3** (le letture di `TProdottoDao` e del carrello sull'ORM: `TProdotto` entità con le formule
   e il legame alla categoria, `TProdottoInVendita` col filtro; pagine uguali riga per riga; costo
   misurato e ridotto, `HISTORY.md`). **Fatta P4** (creare e salvare un prodotto passano dalla sessione: `Persist`, `Flush`; la classe del
-  negozio resta di sola lettura; velocità rimisurata, uguale a P3). **Prossima: P5**, la pulizia
-  (`TProdottoRiga` e il suo DAO spariscono, `Caratteristiche` passa a `TSchedaTecnica`, la pagina
-  dell'etichetta smette di leggere i prodotti uno alla volta).
+  negozio resta di sola lettura; velocità rimisurata, uguale a P3). **Fatta P5** (la pulizia: `TProdottoRiga` e il suo DAO non ci sono più, l'elenco dell'area è di
+  `TProdottoDao`; le caratteristiche le legge `TSchedaTecnicaDao`; la pagina dell'etichetta legge i
+  prodotti tutti insieme). **Il piano dei prodotti è finito**: nel sito resta SQL scritto solo per il
+  conto delle vendite (`PiuVenduti`) e per `RiscriviIndirizzi`.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -188,14 +189,15 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - Un campo `private` senza `property` non si conserva. Convertitori (H4b): solo il Boolean come due
   testi; nessun sito d'esempio lo usa (provato nei test). Altri (un elenco di valori come testo, una
   data in un formato suo) se serviranno.
-- **Prodotti della bottega**: l'elenco dell'area è sul DAO generico (`TProdottoRiga`: la riga, con
-  `Reference` alla categoria; H3d). Il resto di `TProdottoDao` resta scritto: le viste del negozio
-  vogliono il prezzo in vigore oggi (calcolato nell'SQL) e i più venduti; creare e salvare un prodotto
-  riscrive anche gli indirizzi. Nell'area l'ordine per prezzo segue il prezzo di listino, quello
-  mostrato (confermato dall'utente il 2026-12-26).
-- `TProdottoRiga` serve solo a leggere, e dalla H4b lo dichiara (`ReadOnly`): una scrittura è rifiutata.
-- Nella bottega le associazioni servono alle caratteristiche di un prodotto (`TSchedaTecnica`, con
-  la cascata) e all'elenco dei prodotti dell'area; la pagina pubblica del prodotto le legge ancora con l'SQL di `TProdottoDao`.
+- **Prodotti della bottega** (P1–P5): tutto sull'ORM, con `TProdotto` (ogni prodotto, si scrive) e
+  `TProdottoInVendita` (il negozio, sola lettura). Nell'area l'ordine per prezzo segue il prezzo di
+  listino, quello mostrato (confermato dall'utente il 2026-12-26).
+- **Pulizia** (P5), scelte mie da confermare: nella scheda del negozio le caratteristiche vengono da
+  una query con un nome che dà solo nome e valore (`diProdotto`), non dalla lista del legame: con
+  la lista la pagina del prodotto perdeva altri cinque punti (da −9% a −15% rispetto all'SQL
+  scritto; con la query −10%). L'area usa ancora la lista, per scriverla. L'elenco dell'area ora
+  legge tutte le colonne del prodotto e le proprietà calcolate, non più le sei di `TProdottoRiga`
+  (non misurato: è una pagina dell'area, venti righe).
 - L'avviso con `--dev` per i cambi non scritti a fine richiesta (logger `psp.orm`) non ha una prova
   automatica: nessun sito d'esempio lascia cambi non scritti.
 
@@ -265,8 +267,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   (quanto costa non è misurato): quelle col nome no. `Count` non vale per le query che raggruppano.
   Ciò che si sceglie senza `count` e simili deve stare nel `group by`: lo dice la base, non l'ORM.
   Non ci sono sottoquery, scritture in blocco, `select new`, più classi dopo `from`.
-- **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti, legge i prodotti
-  uno alla volta (`TProdottoDao.Trova`, per avere il prezzo di oggi), non è nella mappa del sito e
+- **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti (i prodotti arrivano
+  in una lettura sola, nell'ordine dei numeri: P5), non è nella mappa del sito e
   non c'è un elenco di tutte le etichette. Nessuna pagina del sito usa `CreateQuery` da una vista:
   il linguaggio è dei DAO, non delle pagine.
 - **`Need`** (H4d): è una chiamata esplicita, non un proxy: chi tocca un legame senza chiederlo trova

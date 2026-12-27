@@ -11,18 +11,34 @@ unit prodottodao;
 interface
 
 uses
-  SysUtils, DateUtils, Generics.Collections, pspbean, psporm, basedao, prodottomodel, elencomodel, schedamodel;
+  SysUtils, DateUtils, Generics.Collections, pspbean, psporm, psptable, basedao, prodottomodel, elencomodel;
 
 type
-  TProdottoDao = class(TBaseDao)
+  { Il DAO di TProdotto: dal DAO generico prende la sessione delle entità e la pagina per una
+    tabella (FindForTable); il resto sono le ricerche del sito, scritte col linguaggio di query. }
+  TProdottoDao = class(TPspEntityDao)
   private
-    FSessione: TPspEntitySession;
+    FGiornoDato: Boolean;
+    function Oggi: TDate;
+    { I prodotti con quei numeri, in una lettura sola, con la categoria di ognuno. }
+    function ConQuestiNumeri(Numeri: TList<Int>): TList<TPspBean>;
     { La sessione delle entità della richiesta, col giorno di oggi per le proprietà calcolate. }
     function Sessione: TPspEntitySession;
     { 'from CLASSE p join fetch p.CategoriaLegata': ogni prodotto, o solo quelli in vendita. }
     function Da(AncheFuoriVendita: Boolean): string;
     procedure Raccogli(Query: TPspEntityQuery; Elenco: TElenco);
+  protected
+    function NewEntity: TPspBean; override;
+    { le colonne della tabella dell'area hanno nomi loro: qui la proprietà che le ordina }
+    function SortProperty(const Column: string): string; override;
   public
+    { Una pagina per la tabella dell'area (che ha già letto la richiesta): tutti i prodotti, anche
+      fuori vendita, ognuno con la sua categoria (una lettura sola: Fetch). L'ordine per categoria
+      passa attraverso il legame; per prezzo vale quello di listino, che la colonna mostra. Il
+      totale va nella tabella. }
+    procedure PerTabella(Tabella: TPspTable; Righe: TList<TPspBean>);
+    { I prodotti in vendita con quei numeri, nell'ordine dei numeri: una lettura sola. }
+    procedure ConNumeri(Numeri: TList<Int>; Elenco: TElenco);
     { Il prodotto col numero Id, oppure con quello slug (e, se data, in quella categoria); nil se
       non c'è. L'oggetto è di chi chiama. }
     function Trova(Id: Int; const Slug, CategoriaSlug: string): TProdotto;
@@ -40,7 +56,6 @@ type
     { Una pagina dei prodotti della categoria. Ordine è una delle parole ammesse (novita, prezzo,
       prezzo-giu, nome): ogni altra diventa novita. }
     procedure DiCategoria(Categoria: Int; var Ordine: string; Pagina: Int; Elenco: TElenco);
-    procedure Caratteristiche(Scheda: TScheda);
     { Nome e colore, per disegnare la foto. Falso se il prodotto non c'è. }
     function PerFoto(Id: Int; var Nome, Colore: string): Boolean;
     { Il listino: tutti i prodotti, ordinati per una delle colonne nome, categoria, prezzo,
@@ -59,15 +74,81 @@ implementation
 uses
   modelbase;
 
+function TProdottoDao.NewEntity: TPspBean;
+begin
+  Result := TProdotto.Create();
+end;
+
+function TProdottoDao.Oggi: TDate;
+begin
+  Result := LocalNow(SystemOffset()).Date;
+end;
+
 function TProdottoDao.Sessione: TPspEntitySession;
 begin
-  if FSessione = nil then
+  Result := Session();
+  if not FGiornoDato then
   begin
-    FSessione := PspEntitySession(Db());
     { il giorno delle formule (prezzo in vigore, offerte): una volta per richiesta }
-    FSessione.FormulaDate('oggi', Oggi());
+    Result.FormulaDate('oggi', Oggi());
+    FGiornoDato := True;
   end;
-  Result := FSessione;
+end;
+
+function TProdottoDao.SortProperty(const Column: string): string;
+begin
+  if Column = 'categoria' then
+    Result := 'CategoriaLegata.Nome'
+  else if Column = 'prezzo' then
+    Result := 'Prezzo'
+  else if Column = 'giacenza' then
+    Result := 'Giacenza'
+  else
+    Result := 'Nome';
+end;
+
+procedure TProdottoDao.PerTabella(Tabella: TPspTable; Righe: TList<TPspBean>);
+var
+  Esempio: TPspExample;
+begin
+  { le proprietà calcolate vogliono il giorno anche qui }
+  Sessione();
+  Esempio := TPspExample.Create(nil).Fetch('CategoriaLegata');
+  { dentro una categoria, per nome }
+  if Tabella.SortColumn = 'categoria' then
+    Esempio.OrderBy('Nome');
+  FindForTable(Esempio, Tabella, Righe);
+end;
+
+function TProdottoDao.ConQuestiNumeri(Numeri: TList<Int>): TList<TPspBean>;
+var
+  Indice: Int;
+  Elencati: string;
+begin
+  Result := TList<TPspBean>.Create();
+  if Numeri.Count = 0 then
+    Exit;
+  { i numeri vengono dalla base, e nella query sono valori come gli altri }
+  Elencati := '';
+  for Indice := 0 to Numeri.Count - 1 do
+  begin
+    if Indice > 0 then
+      Elencati := Elencati + ', ';
+    Elencati := Elencati + IntToStr(Numeri[Indice]);
+  end;
+  Sessione().CreateQuery(Da(False) + 'where p.id in (' + Elencati + ')').List(Result);
+end;
+
+procedure TProdottoDao.ConNumeri(Numeri: TList<Int>; Elenco: TElenco);
+var
+  Trovati: TList<TPspBean>;
+  Indice, Altro: Int;
+begin
+  Trovati := ConQuestiNumeri(Numeri);
+  for Indice := 0 to Numeri.Count - 1 do
+    for Altro := 0 to Trovati.Count - 1 do
+      if TProdotto(Trovati[Altro]).Id = Numeri[Indice] then
+        Elenco.Aggiungi(TProdotto(Trovati[Altro]));
 end;
 
 function TProdottoDao.Da(AncheFuoriVendita: Boolean): string;
@@ -116,7 +197,6 @@ var
   Numeri, Venduti: TList<Int>;
   Trovati: TList<TPspBean>;
   Indice, Altro: Int;
-  Elencati: string;
   Prodotto: TProdotto;
 begin
   { le vendite si contano dalle righe degli ordini, che non sono classi dell'ORM: qui resta l'SQL,
@@ -136,18 +216,8 @@ begin
     Venduti.Add(Int(Db().FieldInt('venduti')));
     Db().Next();
   end;
-  if Numeri.Count = 0 then
-    Exit;
-  { una lettura sola per tutti: i numeri vengono dalla base, e nella query sono valori come gli altri }
-  Elencati := '';
-  for Indice := 0 to Numeri.Count - 1 do
-  begin
-    if Indice > 0 then
-      Elencati := Elencati + ', ';
-    Elencati := Elencati + IntToStr(Numeri[Indice]);
-  end;
-  Trovati := TList<TPspBean>.Create();
-  Sessione().CreateQuery(Da(False) + 'where p.id in (' + Elencati + ')').List(Trovati);
+  { una lettura sola per tutti }
+  Trovati := ConQuestiNumeri(Numeri);
   { nell'ordine delle vendite }
   for Indice := 0 to Numeri.Count - 1 do
     for Altro := 0 to Trovati.Count - 1 do
@@ -180,18 +250,6 @@ begin
     .SetInteger('categoria', Categoria).Count()), Pagina);
   Raccogli(Sessione().CreateQuery(Da(False) + 'where p.CategoriaId = :categoria order by ' + Ordinamento)
     .SetInteger('categoria', Categoria).SetFirst((Elenco.Pagina - 1) * PER_PAGINA).SetMax(PER_PAGINA), Elenco);
-end;
-
-procedure TProdottoDao.Caratteristiche(Scheda: TScheda);
-begin
-  Scheda.SvuotaDati();
-  Db().Prepare(BASE, 'select nome, valore from caratteristiche where prodotto_id = :p order by ordine');
-  Db().ParamInteger('p', Scheda.Prodotto().Id);
-  while not Db().EOF() do
-  begin
-    Scheda.AggiungiDato(Db().Field('nome'), Db().Field('valore'));
-    Db().Next();
-  end;
 end;
 
 function TProdottoDao.PerFoto(Id: Int; var Nome, Colore: string): Boolean;
