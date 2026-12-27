@@ -55,12 +55,12 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (304 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), bottega (275): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), bottega (276): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # its tests: ./build.sh livetest -m pspd (57 checks)
-    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (275 checks)
+    examples/bottega/avvia.sh 8091 --dev      # its tests: ./build.sh livetest -m bottega (276 checks)
 
 Every run of the live tests appends its memory measurements (the lines "da N a M kB", passed or
 failed) to `~/.cache/psp/memory-checks.log`: date, commit, outcome, growth in kB, starting memory,
@@ -232,6 +232,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--migrations=NAME=FOLDER` | the migrations of database `NAME` (one of `--db`): the numbered SQL files of the folder that the database does not have yet are applied at start-up. Repeatable, one per database; the folder is outside the root. See "Migrations" |
 | `--no-migrate` | does not apply the migrations at start-up |
 | `--migrate-status` | writes where each database stands and exits without starting the server or touching the databases: exit code 0 if everything is applied, 1 if something is missing |
+| `--schema=NAME` | writes the draft of what the database `NAME` lacks to match the persistent classes of the site (`create table`, `alter table … add column`, indexes) and exits without starting the server or touching the database, migrations included: exit code 0 if nothing is missing, 1 if it wrote statements ("Migrations", below) |
 | `--mail=smtp://HOST[:PORTA]`, `smtp+starttls://HOST[:PORTA]`, `smtps://HOST[:PORTA]` or `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | the mail of `Server.SendMail` and of the `SMTP` appenders of the logs: a relay in clear (port 25), with STARTTLS (587), with TLS from the start (465), or a folder |
 | `--mail-ca=FILE.pem` | more certificates to trust for the TLS of the mail (a relay with an authority of its own) |
 | `--mail-password-file=FILE` | the password of the user written in `--mail` (`smtps://UTENTE@HOST`); or else `PSP_MAIL_PASSWORD` in the environment |
@@ -1485,6 +1486,16 @@ description, `.sql`; the number counts, not the alphabetical order; other files 
 - **`--migrate-status`** lists for each database the files with their state (`applicata` with the time,
   `da applicare`, `applicata, ma il file è cambiato`, `applicata, il file non c'è più`, `fuori ordine`:
   applied, to apply, applied but the file changed, applied and the file is gone, out of order) and touches nothing.
+- **`--schema=NAME`**: the draft of the next file. After adding a property or a persistent class,
+  `site --schema=bottega` (with the usual options: `--root`, `--context`, `--db`) writes the statements
+  that would bring the database `bottega` to the classes, one per line with a semicolon, in the dialect of
+  that database: a `create table` for every missing table (also the one in the middle of a many-to-many),
+  an `alter table … add column` for every missing column, the indexes of the link columns. It applies
+  nothing, not even the pending migrations: it looks at the database as it is. The text is to be read,
+  corrected (lengths, `not null`, `unique`, defaults, foreign keys: the mapping does not know them) and
+  saved by hand with its number in the migrations folder. It knows only what the classes say: of a table
+  also used by hand-written SQL (the `prodotti` of the bottega) it writes only the mapped columns. On a
+  database with no persistent classes it is an error (exit code 2).
 - **Two programs starting together on the same database**: the second one that tries to record the same file
   finds the row of the first, its file is undone and its start-up fails; it restarts and finds everything
   applied. There is no explicit lock.

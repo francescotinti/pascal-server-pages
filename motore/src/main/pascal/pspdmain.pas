@@ -61,9 +61,9 @@ begin
 end;
 
 const
-  KnownOptions: array[0..30] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..31] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'mail-password-file', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
-    'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status',
+    'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status', 'schema',
     'session-store', 'log-config', 'log-level', 'status-port', 'stop-delay', 'job-workers', 'compress');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
@@ -307,6 +307,28 @@ begin
   end;
 end;
 
+{ --schema=NOME: la bozza di ciò che manca nella base NOME perché corrisponda alle classi
+  conservate del sito, un'istruzione per riga chiusa dal punto e virgola. Non esegue nulla: è il
+  testo da leggere, correggere e salvare come prossimo file delle migrazioni. Dà quante istruzioni
+  ha scritto. }
+function WriteSchemaDraft(const Database: string): Int;
+var
+  Session: TPspDbSession;
+  Draft: TList<String>;
+  Index: Int;
+begin
+  if PspEntityNames(PspBeans(), Database).Count = 0 then
+    raise Exception.Create('--schema: nessuna classe conservata sta nella base «' + Database + '» (le basi sono quelle di --db; le classi, quelle con una tabella)');
+  Session := TPspDbSession.Create(GHandler.Engine.Databases);
+  Draft := PspSchemaDraft(Session, PspBeans(), Database);
+  Session.Finish();
+  Result := Draft.Count;
+  if Result = 0 then
+    WriteLn('-- ' + Database + ': alle classi non manca nulla');
+  for Index := 0 to Draft.Count - 1 do
+    WriteLn(Draft[Index] + ';');
+end;
+
 function RunMigrations(StatusOnly: Boolean): Int;
 var
   Index, Equal, Other: Int;
@@ -377,6 +399,7 @@ end;
 procedure PspRunHttpServer(const ProgramName: string);
 var
   Unsettled: Int;
+  SchemaOnly: Boolean;
   Root, Uploads, Views, ContextFile: string;
   Port, StatusPort, StopDelay, JobWorkers, WorkerIndex, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
   SessionFile, SessionStore: string;
@@ -394,11 +417,12 @@ begin
       Halt(2);
     end;
   end;
+  SchemaOnly := Option('schema', '') <> '';
   Root := Option('root', '');
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--job-workers=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--compress] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--job-workers=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--compress] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--schema=NOME] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -465,19 +489,22 @@ begin
     Unsettled := 0;
     if Flag('migrate-status') then
       Unsettled := RunMigrations(True)
+    else if SchemaOnly then
+      { --schema guarda la base com'è: non applica nulla, nemmeno le migrazioni }
+      Unsettled := WriteSchemaDraft(Option('schema', ''))
     else if not Flag('no-migrate') then
       RunMigrations(False);
     { gli appender Database dei registri scrivono nelle basi di --db; la loro tabella la dichiara
       il sito con una migrazione, quindi si controlla dopo le migrazioni }
     PspLogUseDatabases(GHandler.Engine.Databases);
-    if not Flag('migrate-status') and (PspLogDatabaseProblem() <> '') then
+    if not Flag('migrate-status') and not SchemaOnly and (PspLogDatabaseProblem() <> '') then
       raise Exception.Create(PspLogDatabaseProblem());
     { lo stesso per la coda dei lavori: le sue tabelle le crea un passo di migrazione del sito }
-    if not Flag('migrate-status') and (PspJobQueueProblem(GHandler.Engine, PspBeans()) <> '') then
+    if not Flag('migrate-status') and not SchemaOnly and (PspJobQueueProblem(GHandler.Engine, PspBeans()) <> '') then
       raise Exception.Create(PspJobQueueProblem(GHandler.Engine, PspBeans()));
     { le classi conservate da un DAO generico: tabella e colonne devono esserci, altrimenti il
       primo errore lo vedrebbe un visitatore }
-    if not Flag('migrate-status') and not Flag('no-migrate') and (EntityProblem() <> '') then
+    if not Flag('migrate-status') and not SchemaOnly and not Flag('no-migrate') and (EntityProblem() <> '') then
       raise Exception.Create(EntityProblem());
     { dove va la posta di Server.SendMail, e chi la manda }
     if Option('mail', '') <> '' then
@@ -519,8 +546,8 @@ begin
       LeaveWith(2);
     end;
   end;
-  { --migrate-status: detto lo stato, si esce; 1 se qualcosa non è a posto }
-  if Flag('migrate-status') then
+  { --migrate-status, --schema: detto lo stato o scritta la bozza, si esce; 1 se qualcosa non è a posto }
+  if Flag('migrate-status') or SchemaOnly then
   begin
     if Unsettled > 0 then
       LeaveWith(1);

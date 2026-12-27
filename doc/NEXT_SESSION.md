@@ -41,7 +41,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   (2026-12-27): H6b e H6c, con le scelte: mai applicare da soli, una mancanza ferma l'avvio, le colonne
   in più si ignorano; **H6d (lunghezze, `unique`, `not null`, chiavi esterne nella mappatura) rimandata**.
   **Fatta H6b** (il confronto all'avvio dice tutte le mancanze insieme: tabelle, colonne, tabelle di
-  mezzo). **Prossima: H6c** (`--schema=NOME`: la bozza di ciò che manca, stampata e mai applicata).
+  mezzo). **Fatta H6c** (`--schema=NOME`: la bozza di ciò che manca, scritta e mai applicata). **H6 è finita,
+  tranne H6d**, da riprendere quando un sito ne avrà bisogno.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -203,6 +204,13 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Confronto e bozza** (H6b, H6c), scelte mie da confermare: `--schema` non applica nemmeno le
+  migrazioni in attesa (guarda la base com'è: con file non ancora applicati la bozza li ripete); esce con
+  1 se ha scritto istruzioni; una base senza classi conservate è un errore; la bozza sa solo ciò che
+  dicono le classi (dei `prodotti` della bottega scrive sei colonne, la tabella vera ne ha di più); il
+  confronto guarda i nomi, non i tipi, e fa una lettura a vuoto per tabella a ogni avvio (non misurato
+  quanto costa con centinaia di classi). Non provato: una chiave che manca in una tabella che c'è
+  (`add column … primary key` in SQLite non vale).
 - **Sessione come porta** (H5e), scelte mie da confermare: sta accanto ai DAO, non al loro posto; la
   classe si dice per nome (`Get('TCategoria', 3)`: Blaise non dà il nome da un riferimento di classe
   senza un oggetto); le query con un nome restano della classe (`NamedQuery('TClasse', 'nome')`, non

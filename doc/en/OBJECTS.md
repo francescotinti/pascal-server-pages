@@ -1305,6 +1305,11 @@ by hand where needed. There is no update of an existing schema (`hbm2ddl.auto=up
 with the database is done at startup (above, "At startup"), and it stops the server without changing
 anything.
 
+For a database that is already there, there is the **draft of what is missing**: `site --schema=bottega`
+writes the `create table` of the missing tables and the `alter table … add column` of the missing
+columns, and exits. It is the text of the next migration file, to read and correct: the server neither
+applies nor saves it (`TECHNICAL.md`, "Migrations"). From code: `PspSchemaDraft(Db(), PspBeans(), 'bottega')`.
+
 ### The site file: objects and dependencies in XML (unit `pspcontext`)
 
 What the program declares in Pascal with `PspBeans().Add`, `AddController`, `AddAction` and the others can be

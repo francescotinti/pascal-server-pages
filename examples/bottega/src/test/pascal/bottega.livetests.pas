@@ -84,6 +84,7 @@ type
     procedure PasswordRecovery;
     procedure ExternalProvider;
     procedure MigrationStatus;
+    procedure SchemaDraft;
     procedure ProtectedFiles;
     procedure RestApi;
     procedure MailThroughARelay;
@@ -2022,6 +2023,50 @@ begin
   Command.Stop();
 end;
 
+{ --schema=bottega: la bozza di ciò che manca nella base perché corrisponda alle classi conservate.
+  Sulla base del sito non manca nulla; su una base vuota è tutto da creare, e resta da creare. }
+procedure TBottegaLiveTests.SchemaDraft;
+var
+  Command: TTestSite;
+  First, Second: string;
+begin
+  Self.Check('schema dalle classi: alla base del sito non manca nulla; su una base vuota il comando scrive le create table e non ne esegue nessuna (rifatto, scrive le stesse); una base senza classi è un errore');
+  Command := Self.NewSite(ProgramFolder() + '/bottega');
+  Self.SiteOptions(Command, 'base.sqlite');
+  Command.Option('--schema=bottega');
+  Command.Start();
+  Self.ExpectNumber(0, Command.WaitExit(20000), 'esito sulla base del sito');
+  Self.Expect(Command.Output() = '-- bottega: alle classi non manca nulla' + #10, 'scritto sulla base del sito: ' + Command.Output());
+  Command.Stop();
+  Command := Self.NewSite(ProgramFolder() + '/bottega');
+  Self.SiteOptions(Command, 'senza-tabelle.sqlite');
+  Command.Option('--schema=bottega');
+  Command.Start();
+  Self.ExpectNumber(1, Command.WaitExit(20000), 'esito sulla base vuota');
+  First := Command.Output();
+  Command.Stop();
+  Self.Expect(HasMatch(First, '^create table categorie \(id integer primary key, '), 'manca la tabella delle categorie: ' + First);
+  Self.Expect(HasMatch(First, '^create table prodotti_etichette \(prodotto_id integer not null, etichetta_id integer not null, primary key'), 'manca la tabella di mezzo delle etichette: ' + First);
+  Self.Expect(HasMatch(First, '^create index ix_'), 'mancano gli indici: ' + First);
+  Self.ExpectNumber(CountIn(First, #10), CountIn(First, ';' + #10), 'righe chiuse dal punto e virgola');
+  Self.ExpectNumber(0, CountIn(First, 'alter table'), 'colonne aggiunte a tabelle che non ci sono');
+  Command := Self.NewSite(ProgramFolder() + '/bottega');
+  Self.SiteOptions(Command, 'senza-tabelle.sqlite');
+  Command.Option('--schema=bottega');
+  Command.Start();
+  Self.ExpectNumber(1, Command.WaitExit(20000), 'esito sulla base vuota, la seconda volta');
+  Second := Command.Output();
+  Command.Stop();
+  Self.Expect(First = Second, 'la seconda bozza è diversa: ' + Second);
+  Command := Self.NewSite(ProgramFolder() + '/bottega');
+  Self.SiteOptions(Command, 'base.sqlite');
+  Command.Option('--schema=magazzino');
+  Command.Start();
+  Self.ExpectNumber(2, Command.WaitExit(20000), 'esito con una base che non ha classi');
+  Self.Expect(Pos('--schema: nessuna classe conservata sta nella base «magazzino»', Command.Output()) >= 0, 'il motivo: ' + Command.Output());
+  Command.Stop();
+end;
+
 function TBottegaLiveTests.Outside(const Path: string): string;
 begin
   FGateLast := FGateBrowser.Get(Path);
@@ -2547,6 +2592,7 @@ begin
   Self.PasswordRecovery();
   Self.ExternalProvider();
   Self.MigrationStatus();
+  Self.SchemaDraft();
   Self.ProtectedFiles();
   Self.RestApi();
   Self.MailThroughARelay();

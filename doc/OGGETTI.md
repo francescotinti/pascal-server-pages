@@ -1305,6 +1305,11 @@ non si dice nulla), e vanno aggiunti a mano dove servono. Non c'è l'aggiornamen
 esiste (`hbm2ddl.auto=update`): il confronto con la base lo fa l'avvio (sopra, «All'avvio»), e ferma
 il server senza cambiare nulla.
 
+Per una base che esiste già c'è la **bozza di ciò che manca**: `sito --schema=bottega` scrive le
+`create table` delle tabelle che mancano e le `alter table … add column` delle colonne che mancano, e
+esce. È il testo del prossimo file delle migrazioni, da leggere e correggere: il server non lo applica e
+non lo salva (`TECNICO.md`, «Migrazioni»). Dal codice: `PspSchemaDraft(Db(), PspBeans(), 'bottega')`.
+
 ### Il file del sito: oggetti e dipendenze in XML (unità `pspcontext`)
 
 Ciò che il programma dichiara in Pascal con `PspBeans().Add`, `AddController`, `AddAction` e gli altri si può

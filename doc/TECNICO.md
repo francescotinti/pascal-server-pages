@@ -51,12 +51,12 @@ Comandi, dalla radice:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
     ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (304 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (275): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (276): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
     examples/emporio/avvia.sh 8090 --dev      # le sue prove: ./build.sh livetest -m pspd (57 verifiche)
-    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (275 verifiche)
+    examples/bottega/avvia.sh 8091 --dev      # le sue prove: ./build.sh livetest -m bottega (276 verifiche)
 
 Ogni giro delle prove dal vivo aggiunge le sue misure di memoria (le righe «da N a M kB», passate o
 fallite) a `~/.cache/psp/memory-checks.log`: data, commit, esito, crescita in kB, memoria di partenza,
@@ -227,6 +227,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--migrations=NOME=CARTELLA` | le migrazioni della base `NOME` (una di `--db`): i file SQL numerati della cartella che la base non ha ancora si applicano all'avvio. Ripetibile, una per base; la cartella sta fuori dalla radice. Vedi «Migrazioni» |
 | `--no-migrate` | non applica le migrazioni all'avvio |
 | `--migrate-status` | scrive a che punto è ogni base e esce senza avviare il server né toccare le basi: esito 0 se è tutto applicato, 1 se manca qualcosa |
+| `--schema=NOME` | scrive la bozza di ciò che manca nella base `NOME` perché corrisponda alle classi conservate del sito (`create table`, `alter table … add column`, indici) e esce senza avviare il server né toccare la base, migrazioni comprese: esito 0 se non manca nulla, 1 se ha scritto istruzioni («Migrazioni», sotto) |
 | `--mail=smtp://HOST[:PORTA]`, `smtp+starttls://HOST[:PORTA]`, `smtps://HOST[:PORTA]` oppure `--mail=dir:CARTELLA`, `--mail-from=INDIRIZZO` | la posta di `Server.SendMail` e degli appender `SMTP` dei registri: un relay in chiaro (porta 25), con STARTTLS (587), col TLS dall'inizio (465), o una cartella |
 | `--mail-ca=FILE.pem` | altri certificati di cui fidarsi per il TLS della posta (un relay con un'autorità propria) |
 | `--mail-password-file=FILE` | la parola d'ordine dell'utente scritto in `--mail` (`smtps://UTENTE@HOST`); in alternativa `PSP_MAIL_PASSWORD` nell'ambiente |
@@ -1469,6 +1470,16 @@ descrizione, `.sql`; conta il numero, non l'ordine alfabetico; gli altri file de
   file, riga e colonna. Esempi: `examples/bottega/migrazioni/009_dati_dimostrativi.psp` e `010_…`.
 - **`--migrate-status`** elenca per ogni base i file con il loro stato (`applicata` con l'ora, `da applicare`,
   `applicata, ma il file è cambiato`, `applicata, il file non c'è più`, `fuori ordine`) e non tocca nulla.
+- **`--schema=NOME`**: la bozza del prossimo file. Dopo aver aggiunto una proprietà o una classe conservata,
+  `sito --schema=bottega` (con le opzioni di sempre: `--root`, `--context`, `--db`) scrive le istruzioni
+  che porterebbero la base `bottega` alle classi, una per riga col punto e virgola, nel dialetto di quella
+  base: una `create table` per ogni tabella che manca (anche quella di mezzo di un molti a molti), una
+  `alter table … add column` per ogni colonna che manca, gli indici delle colonne dei legami. Non applica
+  nulla, nemmeno le migrazioni in attesa: guarda la base com'è. Il testo si legge, si corregge (lunghezze,
+  `not null`, `unique`, valori predefiniti, chiavi esterne: la mappatura non li conosce) e si salva a mano
+  col suo numero nella cartella delle migrazioni. Sa solo ciò che dicono le classi: di una tabella usata
+  anche da SQL scritto a mano (i `prodotti` della bottega) scrive le sole colonne mappate. Su una base
+  che non ha classi conservate è un errore (esito 2).
 - **Due programmi che partono insieme sulla stessa base**: il secondo che prova a registrare lo stesso file
   trova la riga del primo, il suo file si annulla e l'avvio fallisce; riparte e trova tutto applicato. Non c'è
   un blocco esplicito.

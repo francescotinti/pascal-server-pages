@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Hibernate, tappa H6c: `--schema`, la bozza di ciò che manca
+
+- **Che cosa fa**: `sito --schema=NOME` scrive le istruzioni che porterebbero la base alle classi
+  conservate (`OrmSchemaDraft` della libreria, `PspSchemaDraft` nel motore): tabelle che mancano,
+  colonne che mancano (`alter table … add column`), indici dei legami; poi esce (0 se non manca
+  nulla, 1 se ha scritto, 2 per un errore). Non avvia il server e non tocca la base.
+- **Scelta**: con `--schema` nemmeno le migrazioni si applicano. L'alternativa (applicarle e poi
+  dire che cosa manca ancora) avrebbe fatto di un comando che «scrive e basta» uno che cambia la base.
+- **Sulla bottega**, base vuota: dieci istruzioni (sette tabelle, tre indici). I `prodotti` escono
+  con le sei colonne che le classi mappano: il resto della tabella lo conosce solo l'SQL di
+  `TProdottoDao`. È il limite detto in `TECNICO.md`: la bozza è un punto di partenza.
+- **Prova**: una verifica nuova nella bottega (276): nulla manca sulla base del sito; su una base
+  vuota le `create table`, uguali la seconda volta (quindi non applicate); una base senza classi.
+- **Non in `deploy/psp.ini`**: è un comando, come `--migrate-status`, non una voce del servizio.
+
 ## 2026-12-27 — Hibernate, tappa H6b: il confronto fra classi e base all'avvio
 
 - **Approvato dall'utente** il resto di H6: H6b e H6c con le scelte raccomandate (mai applicare da
