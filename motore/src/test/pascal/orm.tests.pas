@@ -1641,6 +1641,7 @@ var
   Message, Seen: string;
   Beans: TPspBeanRegistry;
   Found: TList<TPspRow>;
+  Classes, Script: TList<String>;
 begin
   PspResetMappings();
   AssertEquals('', Loaded('<entity class="TArticoloLegato"><query name="delReparto">from TArticoloLegato a where a.Reparto.Nome = :nome</query></entity>'));
@@ -1946,6 +1947,39 @@ begin
   end;
   AssertEquals('TLegatoDao.NamedQuery: la classe TArticoloLegato non dichiara una query «altra» (NamedQuery nel metodo Mapping, <query> nel file del sito)',
     Message);
+  { ---- lo schema dalle classi: le tabelle rifatte dalle istruzioni scritte dall'ORM ---- }
+  Linked.Session().Clear();
+  Run(Session, 'drop table psp_prova_legati');
+  Run(Session, 'drop table psp_prova_reparti');
+  Classes := TList<String>.Create();
+  Classes.Add('TReparto');
+  Classes.Add('TArticoloLegato');
+  Script := PspSchemaScript(Session, 'orm', Classes);
+  AssertEquals(3, Script.Count);
+  AssertEquals('create index ix_psp_prova_legati_reparto_id on psp_prova_legati (reparto_id)', Script[2]);
+  for Index := 0 to Script.Count - 1 do
+    Run(Session, Script[Index]);
+  Department := TReparto.Create();
+  Department.Nome := 'Reparto nuovo';
+  Departments_.Session().Persist(Department);
+  AssertTrue(Department.Id > 0);
+  Article := TArticoloLegato.Create();
+  Article.Nome := 'Viti';
+  Article.RepartoId := Department.Id;
+  Article.Posto := 4;
+  Linked.Session().Persist(Article);
+  Linked.Session().Clear();
+  AssertEquals('Viti del Reparto nuovo', TArticoloLegato(Linked.CreateQuery('from TArticoloLegato a join fetch a.Reparto where a.Posto = 4').First()).Nome
+    + ' del ' + TArticoloLegato(Linked.CreateQuery('from TArticoloLegato a join fetch a.Reparto where a.Posto = 4').First()).Reparto.Nome);
+  Message := '';
+  try
+    Classes.Add('TNessuno');
+    PspSchemaScript(Session, 'orm', Classes);
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('schema: «TNessuno» non è una classe conservata (nessuno la descrive, o non dichiara una tabella)', Message);
   Run(Session, 'drop table psp_prova_legati');
   Run(Session, 'drop table psp_prova_reparti');
   Session.Finish();

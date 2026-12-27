@@ -1270,6 +1270,37 @@ the DAOs: `Flush` when asked and at the end of `InTransaction`, never by itself 
 
 In the bottega: `TEtichettaController` looks the tag up from the session, with no method in its DAO.
 
+#### The schema from the classes: `PspSchemaScript`
+
+From the mapped classes the ORM can write the statements that create their tables: it is Hibernate's
+`SchemaExport` (`hbm2ddl`).
+
+    Classi := TList<String>.Create();
+    Classi.Add('TCategoria');
+    Classi.Add('TProdottoRiga');
+    Istruzioni := PspSchemaScript(Db(), 'bottega', Classi);    { in the dialect of that database }
+
+It gives a `create table` per table (two classes on the same table: one table with the columns of
+both), the table in the middle of every many-to-many, an index for every column of a link. **It only
+writes them**: it does not touch the database. They serve a test database, or as the draft of a
+migration file; the schema of a site stays in its migrations.
+
+| | SQLite | PostgreSQL | MySQL, MariaDB |
+|---|---|---|---|
+| the key | `integer primary key` | `bigserial primary key` | `bigint auto_increment primary key` |
+| integer | `integer` | `bigint` | `bigint` |
+| Boolean | `integer` | `integer` | `integer` |
+| number | `real` | `double precision` | `double` |
+| text, Boolean as text | `text` | `text` | `text` |
+| date, time | `text` | `date`, `time` | `date`, `time` |
+| date with time | `text` | `timestamp` | `datetime(3)` |
+| instant | `text` | `timestamp with time zone` | `datetime(3)` |
+
+The mapping knows no lengths, `unique`, `not null`, defaults or foreign keys: the statements have
+none (every column but the key accepts NULL, as in Hibernate when nothing is said), and they are added
+by hand where needed. There is no update of an existing schema (`hbm2ddl.auto=update`) and no
+comparison with the database (`validate`).
+
 ### The site file: objects and dependencies in XML (unit `pspcontext`)
 
 What the program declares in Pascal with `PspBeans().Add`, `AddController`, `AddAction` and the others can be

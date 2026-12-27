@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Hibernate, tappa H6a: le `create table` dalle classi
+
+- **Perché solo questa parte**: l'utente ha detto di procedere in autonomia con le altre fasi del
+  piano. Di H6 è stata fatta la parte che non chiede scelte sue (scrivere le istruzioni); come
+  usarle nel motore accanto alle migrazioni resta un piano da fargli leggere (`NEXT_SESSION.md`).
+- **Nella libreria** (`pasbernate` `873d6cd`, 24 test): unità nuova `pasbernate.schema`,
+  `OrmSchemaScript(classi, dialetto)`: una tabella per tabella mappata (due classi sulla stessa
+  tabella: una sola, con le colonne di tutte e due; due tipi diversi per la stessa colonna: errore),
+  la tabella di mezzo dei molti a molti con le due colonne come chiave, un indice per ogni colonna
+  di un legame. I tipi per SQLite, PostgreSQL e MySQL sono nella tabella di `OGGETTI.md`.
+- **La prova**: su ognuna delle quattro basi le tabelle di prova si buttano e si rifanno dalle
+  istruzioni; poi DAO, sessione, `join fetch`, date, numeri e il molti a molti ci lavorano sopra.
+- **Nel motore**: `PspSchemaScript(Db, base, classi)`, nel dialetto di quella base; i testi
+  italiani dei due errori. Non esegue nulla e nessun sito lo usa ancora.
+- **Cosa da sapere**: un commento `{ … }` con una graffa dentro si chiude lì anche nell'intestazione
+  di un'unità («Expected 'unit'»).
+
 ## 2026-12-27 — Hibernate, tappa H5e: la sessione come porta
 
 - **Chiesta dall'utente** dopo H5d: «introdurre la Sessione come su Hibernate e fare in modo che

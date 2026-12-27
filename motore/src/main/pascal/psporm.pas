@@ -40,7 +40,7 @@ interface
 
 uses
   SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, basedb.target, basedb.connection, pspdb, pspbean,
-  pspmapping, pspdao, psptable, psplock, pasbernate.faults, pasbernate.mapping, pasbernate.meta, pasbernate.core;
+  pspmapping, pspdao, psptable, psplock, pasbernate.faults, pasbernate.mapping, pasbernate.meta, pasbernate.core, pasbernate.schema;
 
 type
   { La dichiarazione di una classe non sta in piedi: manca la tabella, una proprietà non esiste,
@@ -348,8 +348,15 @@ type
     function Flush: Int;
   end;
 
-{ La sessione delle entità di una sessione dei dati: la crea alla prima richiesta. }
+{ La sessione delle entità di una sessione dei dati: la porta verso ogni classe conservata. }
 function PspEntitySession(Db: TPspDbSession): TPspEntitySession;
+
+{ Lo schema dalle classi (in Hibernate: SchemaExport, hbm2ddl): le istruzioni che creano le tabelle
+  di quelle classi nella base Database della sessione, nel dialetto di quella base. Le scrive e
+  basta: eseguirle, e quando, lo decide chi chiama (una base di prova, la bozza di una migrazione).
+  Tabelle, tabelle di mezzo dei molti a molti, un indice per ogni colonna di un legame; nessuna
+  lunghezza, unique, not null, valore predefinito o chiave esterna: la mappatura non li conosce. }
+function PspSchemaScript(Db: TPspDbSession; const Database: string; TypeNames: TList<String>): TList<String>;
 
 { Le associazioni di un piano guardate fino in fondo: la classe legata esiste, ha una tabella, e
   il legame è una sua colonna intera. Un errore: EPspMapping. (PspEntityPlan non lo fa, perché due
@@ -714,6 +721,11 @@ end;
 function PspEntitySession(Db: TPspDbSession): TPspEntitySession;
 begin
   Result := TPspEntitySession.Create(Db);
+end;
+
+function PspSchemaScript(Db: TPspDbSession; const Database: string; TypeNames: TList<String>): TList<String>;
+begin
+  Result := OrmSchemaScript(TypeNames, TPspOrmDatabase.Create(Db).Dialect(Database));
 end;
 
 constructor TPspEntitySession.Create(Db: TPspDbSession);

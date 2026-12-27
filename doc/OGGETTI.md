@@ -1270,6 +1270,37 @@ vale per i DAO: `Flush` quando lo si chiede e alla fine di `InTransaction`, mai 
 
 Nella bottega: `TEtichettaController` cerca l'etichetta dalla sessione, senza un metodo nel suo DAO.
 
+#### Lo schema dalle classi: `PspSchemaScript`
+
+Dalle classi mappate l'ORM sa scrivere le istruzioni che creano le loro tabelle: è lo `SchemaExport`
+di Hibernate (`hbm2ddl`).
+
+    Classi := TList<String>.Create();
+    Classi.Add('TCategoria');
+    Classi.Add('TProdottoRiga');
+    Istruzioni := PspSchemaScript(Db(), 'bottega', Classi);    { nel dialetto di quella base }
+
+Dà una `create table` per tabella (due classi sulla stessa tabella: una tabella con le colonne di
+tutte e due), la tabella di mezzo di ogni molti a molti, un indice per ogni colonna di un legame.
+**Le scrive e basta**: non tocca la base. Servono a una base di prova, o come bozza del file di una
+migrazione; lo schema di un sito resta nelle sue migrazioni.
+
+| | SQLite | PostgreSQL | MySQL, MariaDB |
+|---|---|---|---|
+| la chiave | `integer primary key` | `bigserial primary key` | `bigint auto_increment primary key` |
+| intero | `integer` | `bigint` | `bigint` |
+| Boolean | `integer` | `integer` | `integer` |
+| numero | `real` | `double precision` | `double` |
+| testo, Boolean come testo | `text` | `text` | `text` |
+| data, ora | `text` | `date`, `time` | `date`, `time` |
+| data con ora | `text` | `timestamp` | `datetime(3)` |
+| istante | `text` | `timestamp with time zone` | `datetime(3)` |
+
+La mappatura non conosce lunghezze, `unique`, `not null`, valori predefiniti né chiavi esterne:
+nelle istruzioni non ci sono (ogni colonna tranne la chiave accetta NULL, come in Hibernate quando
+non si dice nulla), e vanno aggiunti a mano dove servono. Non c'è l'aggiornamento di uno schema che
+esiste (`hbm2ddl.auto=update`) né il confronto con la base (`validate`).
+
 ### Il file del sito: oggetti e dipendenze in XML (unità `pspcontext`)
 
 Ciò che il programma dichiara in Pascal con `PspBeans().Add`, `AddController`, `AddAction` e gli altri si può

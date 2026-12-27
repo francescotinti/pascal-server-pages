@@ -35,8 +35,14 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   join`). **Fatta H5a** (nella libreria: `CreateQuery`, `from`/`where`/`order by`). **Fatta H5b** (`join`, `join fetch`, liste). **Fatta H5c** (`select` di valori, aggregati, `group by`,
   `having`; `join fetch` anche su una lista). **Fatta H5d** (testi italiani, `TPspEntityDao.CreateQuery` e
   `NamedQuery`, `<query>` nel file del sito, la pagina `/etichetta/nome` della bottega). **Fatta H5e** (chiesta dall'utente il 2026-12-27: la sessione come porta alla maniera di Hibernate,
-  `TPspEntitySession`: `CreateQuery` su qualunque classe, `Get`, `Persist`, `Remove`, `Flush`). **H5 è finita.
-  Prossima: H6** (lo schema dalle classi), da pianificare e approvare.
+  `TPspEntitySession`: `CreateQuery` su qualunque classe, `Get`, `Persist`, `Remove`, `Flush`). **H5 è finita.**
+  **H6, lo schema dalle classi**: fatta in autonomia la sola parte senza scelte, **H6a** (le istruzioni
+  `create table` dalle classi, `PspSchemaScript`: scritte, mai eseguite). **Il resto di H6 aspetta un
+  piano da far leggere all'utente**: (1) come le istruzioni arrivano a chi sviluppa: un'opzione del
+  server che le stampa, oppure la bozza del file di una migrazione; (2) il confronto fra classi e base
+  all'avvio (`validate` di Hibernate; oggi l'avvio dice solo la colonna che manca quando la si legge);
+  (3) se la mappatura deve conoscere lunghezze, `unique`, `not null` e chiavi esterne; (4) niente
+  `update` di uno schema esistente: lo schema di un sito resta nelle migrazioni (proposta mia).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -193,6 +199,11 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - **Etichette della bottega** (H4c): si scrivono come testo separato da virgole nel modulo del prodotto;
   un'etichetta rimasta senza prodotti resta nella tabella (la sua pagina dà 404). Nella base del browser la migrazione 017 ha messo due etichette
   di prova sui prodotti 1 e 2.
+- **Schema dalle classi** (H6a), scelte mie da confermare: i testi sono `text` su tutte le basi (su
+  MySQL una colonna `text` non può essere `unique` senza lunghezza); gli interi `bigint` fuori da
+  SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
+  di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
+  create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
 - **Sessione come porta** (H5e), scelte mie da confermare: sta accanto ai DAO, non al loro posto; la
   classe si dice per nome (`Get('TCategoria', 3)`: Blaise non dà il nome da un riferimento di classe
   senza un oggetto); le query con un nome restano della classe (`NamedQuery('TClasse', 'nome')`, non
