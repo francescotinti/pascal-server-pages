@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Hibernate, tappa H6b: il confronto fra classi e base all'avvio
+
+- **Approvato dall'utente** il resto di H6: H6b e H6c con le scelte raccomandate (mai applicare da
+  soli, una mancanza ferma l'avvio, le colonne in più nella base si ignorano); H6d rimandata.
+- **Com'era**: l'avvio provava ogni classe con una sola lettura a vuoto e si fermava alla prima che
+  non andava, con le parole della base («non corrisponde alla classe (colonne attese: …)»).
+- **Nella libreria** (`pasbernate` `5e77688`, 24 test): `OrmSchemaGaps` dice ogni tabella, colonna
+  e tabella di mezzo che manca. Una domanda che non legge righe per tabella (`where 1 = 0`), e una
+  per colonna solo se quella con tutte le colonne fallisce: niente cataloghi, uguale sulle quattro
+  basi. `OrmSchemaDraft` (serve alla H6c) scrive le istruzioni per ciò che manca.
+- **Nel motore**: `PspMappingProblem` usa il confronto e dice tutte le mancanze, una per riga, in
+  italiano; di una tabella che non risponde aggiunge il motivo della base (può non essere «non c'è»:
+  un permesso). `PspEntityNames`, `PspSchemaDraft`.
+- **Limiti**: guarda i nomi, non i tipi; le tabelle scritte a mano (senza una classe) non le vede.
+
 ## 2026-12-27 — Hibernate, tappa H6a: le `create table` dalle classi
 
 - **Perché solo questa parte**: l'utente ha detto di procedere in autonomia con le altre fasi del

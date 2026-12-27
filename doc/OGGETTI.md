@@ -855,9 +855,12 @@ Da sapere:
   unico già preso), e `InTransaction` vale come per ogni DAO.
 - **I nomi non sono valori.** Tabella e colonne entrano nel testo dell'SQL, quindi sono accettati solo
   nomi semplici (lettere, cifre, trattini bassi); i valori sono sempre parametri.
-- **All'avvio** il server prova ogni classe con una tabella contro la base vera, dopo le migrazioni: una
-  tabella o una colonna che manca ferma l'avvio con il nome della classe, invece di un errore al primo
-  visitatore. (`--no-migrate` e `--migrate-status` saltano il controllo.)
+- **All'avvio** il server prova ogni classe con una tabella contro la base vera, dopo le migrazioni
+  (in Hibernate: `hbm2ddl.auto=validate`): una tabella, una colonna o la tabella di mezzo di un molti a
+  molti che manca ferma l'avvio, invece di un errore al primo visitatore. Le mancanze sono dette tutte
+  insieme, una per riga: «TProdottoRiga: nella tabella prodotti della base «bottega» manca la colonna
+  giacenza». Guarda i nomi, non i tipi; ciò che la base ha in più non lo riguarda. (`--no-migrate` e
+  `--migrate-status` saltano il controllo.)
 - Un DAO generico può avere anche metodi suoi con l'SQL scritto a mano: resta un `TPspDao`.
 - Non c'è ancora (`doc/ROADMAP.md`, tappe H2–H6): una sessione che ricorda gli oggetti, caricamento
   pigro, un linguaggio di query, lo schema generato dalle classi; per ultime chiavi composte ed ereditarietà.
@@ -1299,7 +1302,8 @@ migrazione; lo schema di un sito resta nelle sue migrazioni.
 La mappatura non conosce lunghezze, `unique`, `not null`, valori predefiniti né chiavi esterne:
 nelle istruzioni non ci sono (ogni colonna tranne la chiave accetta NULL, come in Hibernate quando
 non si dice nulla), e vanno aggiunti a mano dove servono. Non c'è l'aggiornamento di uno schema che
-esiste (`hbm2ddl.auto=update`) né il confronto con la base (`validate`).
+esiste (`hbm2ddl.auto=update`): il confronto con la base lo fa l'avvio (sopra, «All'avvio»), e ferma
+il server senza cambiare nulla.
 
 ### Il file del sito: oggetti e dipendenze in XML (unità `pspcontext`)
 

@@ -37,12 +37,11 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `NamedQuery`, `<query>` nel file del sito, la pagina `/etichetta/nome` della bottega). **Fatta H5e** (chiesta dall'utente il 2026-12-27: la sessione come porta alla maniera di Hibernate,
   `TPspEntitySession`: `CreateQuery` su qualunque classe, `Get`, `Persist`, `Remove`, `Flush`). **H5 è finita.**
   **H6, lo schema dalle classi**: fatta in autonomia la sola parte senza scelte, **H6a** (le istruzioni
-  `create table` dalle classi, `PspSchemaScript`: scritte, mai eseguite). **Il resto di H6 aspetta un
-  piano da far leggere all'utente**: (1) come le istruzioni arrivano a chi sviluppa: un'opzione del
-  server che le stampa, oppure la bozza del file di una migrazione; (2) il confronto fra classi e base
-  all'avvio (`validate` di Hibernate; oggi l'avvio dice solo la colonna che manca quando la si legge);
-  (3) se la mappatura deve conoscere lunghezze, `unique`, `not null` e chiavi esterne; (4) niente
-  `update` di uno schema esistente: lo schema di un sito resta nelle migrazioni (proposta mia).
+  `create table` dalle classi, `PspSchemaScript`: scritte, mai eseguite). **Resto di H6 approvato**
+  (2026-12-27): H6b e H6c, con le scelte: mai applicare da soli, una mancanza ferma l'avvio, le colonne
+  in più si ignorano; **H6d (lunghezze, `unique`, `not null`, chiavi esterne nella mappatura) rimandata**.
+  **Fatta H6b** (il confronto all'avvio dice tutte le mancanze insieme: tabelle, colonne, tabelle di
+  mezzo). **Prossima: H6c** (`--schema=NOME`: la bozza di ciò che manca, stampata e mai applicata).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono

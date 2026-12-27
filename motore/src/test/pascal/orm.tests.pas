@@ -504,6 +504,8 @@ var
   Message, Names: string;
   Index: Int;
   Beans: TPspBeanRegistry;
+  Declared: TPspMapping;
+  Draft: TList<String>;
 begin
   PspResetMappings();
   ArticleMapping();
@@ -667,16 +669,29 @@ begin
   Beans.Provide(PspBeans().FindClass('TScadenza'));
   AssertEquals('', PspMappingProblem(Session, Beans));
   ArticleMapping().Column('Peso', 'peso_kg');
-  Message := PspMappingProblem(Session, Beans);
-  AssertEquals(0, Pos('TArticolo: la tabella psp_prova_articoli della base «orm» non corrisponde alla classe (colonne attese: '
-    + 'id, nome, prezzo_cent, peso_kg, attivo, grande): ', Message));
-  { poi viene il motivo, con le parole della base }
-  AssertTrue(Pos('peso_kg', Copy(Message, 160, Length(Message))) >= 0);
+  AssertEquals('TArticolo: nella tabella psp_prova_articoli della base «orm» manca la colonna peso_kg', PspMappingProblem(Session, Beans));
+  Declared := ArticleMapping();
+  Declared.Column('Peso', 'peso_kg');
+  Declared.Column('Nome', 'titolo');
+  AssertEquals('TArticolo: nella tabella psp_prova_articoli della base «orm» mancano le colonne titolo, peso_kg', PspMappingProblem(Session, Beans));
+  { la bozza di ciò che manca: una colonna per riga, col tipo di quella base }
+  Draft := PspSchemaDraft(Session, Beans, 'orm');
+  AssertEquals(2, Draft.Count);
+  AssertEquals('alter table psp_prova_articoli add column titolo text', Draft[0]);
+  AssertEquals(0, Pos('alter table psp_prova_articoli add column peso_kg ', Draft[1]));
+  AssertEquals(0, PspSchemaDraft(Session, Beans, 'altra').Count);
   ArticleMapping().Key('Codice');
   AssertEquals('TArticolo: la chiave «Codice» non è una proprietà scrivibile della classe', PspMappingProblem(Session, Beans));
   ArticleMapping();
   Run(Session, 'drop table psp_prova_consegne');
-  AssertEquals(0, Pos('TConsegna: la tabella psp_prova_consegne della base «orm» non corrisponde', PspMappingProblem(Session, Beans)));
+  ArticleMapping().Column('Peso', 'peso_kg');
+  { due mancanze: dette tutte e due, una per riga; della tabella anche il motivo della base }
+  Message := PspMappingProblem(Session, Beans);
+  AssertEquals(0, Pos('TArticolo: nella tabella psp_prova_articoli della base «orm» manca la colonna peso_kg' + #10
+    + 'TConsegna: nella base «orm» manca la tabella psp_prova_consegne: ', Message));
+  ArticleMapping();
+  AssertEquals(0, Pos('create table psp_prova_consegne (id ', PspSchemaDraft(Session, Beans, 'orm')[0]));
+  AssertEquals(1, PspSchemaDraft(Session, Beans, 'orm').Count);
   Run(Session, 'drop table psp_prova_articoli');
   Session.Finish();
 end;

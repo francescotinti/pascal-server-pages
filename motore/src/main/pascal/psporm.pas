@@ -365,10 +365,19 @@ procedure PspCheckLinks(Found: TPspEntityPlan);
 { La dichiarazione di Entity (il suo metodo Mapping, poi il file del sito), controllata. Nil se la
   classe non dichiara una tabella: non è un'entità. Un errore nella dichiarazione: EPspMapping. }
 function PspEntityPlan(Entity: TPspBean): TPspEntityPlan;
-{ Prova la dichiarazione di ogni classe del registro che ha una tabella contro la base vera
-  (un'istruzione che non legge righe): '' se va tutto bene, altrimenti che cosa non va, per
-  l'avvio del server. }
+{ Prova la dichiarazione di ogni classe del registro che ha una tabella, e poi le classi contro la
+  base vera (in Hibernate: hbm2ddl «validate»; istruzioni che non leggono righe): '' se va tutto
+  bene, altrimenti che cosa non va, per l'avvio del server. Un errore in una dichiarazione è detto
+  da solo; ciò che manca nella base (tabelle, colonne, tabelle di mezzo) è detto tutto insieme,
+  una riga per mancanza. Guarda i nomi, non i tipi; ciò che la base ha in più non la riguarda. }
 function PspMappingProblem(Session: TPspDbSession; Registry: TPspBeanRegistry): string;
+{ I nomi delle classi del registro che hanno una tabella (le entità); con Database non vuoto solo
+  quelle di quella base. Una dichiarazione sbagliata: EPspMapping. }
+function PspEntityNames(Registry: TPspBeanRegistry; const Database: string): TList<String>;
+{ La bozza di ciò che manca nella base Database perché corrisponda alle classi del registro: le
+  create table, le «alter table … add column», gli indici. Vuota se non manca nulla. Non esegue
+  nulla: è il testo da leggere, correggere e salvare come migrazione. }
+function PspSchemaDraft(Session: TPspDbSession; Registry: TPspBeanRegistry; const Database: string): TList<String>;
 
 implementation
 
@@ -820,43 +829,61 @@ begin
   Result := OrmPlanOf(Entity);
 end;
 
-function PspMappingProblem(Session: TPspDbSession; Registry: TPspBeanRegistry): string;
+function PspEntityNames(Registry: TPspBeanRegistry; const Database: string): TList<String>;
 var
   Index: Int;
-  Entity: TPspBean;
   Found: TPspEntityPlan;
 begin
-  Result := '';
+  Result := TList<String>.Create();
   for Index := 0 to Registry.ClassCount() - 1 do
   begin
     Found := nil;
     try
-      Entity := Registry.ClassAt(Index).NewBean();
-      Found := PspEntityPlan(Entity);
+      Found := PspEntityPlan(Registry.ClassAt(Index).NewBean());
     except
       on E: EPspMapping do
-        Exit(E.Message);
+        raise;
       on E: Exception do
         { una classe che non si crea da sola (le serve altro) non è un'entità }
         Found := nil;
     end;
     if Found = nil then
       Continue;
-    try
-      PspCheckLinks(Found);
-    except
-      on E: EPspMapping do
-        Exit(E.Message);
-    end;
-    try
-      Session.Prepare(Found.Database, 'select ' + Found.ColumnList() + ' from ' + Found.Table + ' where 1 = 0');
-      Session.EOF();
-    except
-      on E: Exception do
-        Exit(Found.TypeName + ': la tabella ' + Found.Table + ' della base «' + Found.Database
-          + '» non corrisponde alla classe (colonne attese: ' + Found.ColumnList() + '): ' + PspDbText(E.Message));
-    end;
+    if (Database = '') or (LowerCase(Found.Database) = LowerCase(Database)) then
+      Result.Add(Found.TypeName);
   end;
+end;
+
+function PspMappingProblem(Session: TPspDbSession; Registry: TPspBeanRegistry): string;
+var
+  Index: Int;
+  Names: TList<String>;
+  Gaps: TList<TOrmSchemaGap>;
+begin
+  Result := '';
+  try
+    Names := PspEntityNames(Registry, '');
+    for Index := 0 to Names.Count - 1 do
+      PspCheckLinks(PspEntityPlan(Registry.FindClass(Names[Index]).NewBean()));
+  except
+    on E: EPspMapping do
+      Exit(E.Message);
+  end;
+  Gaps := OrmSchemaGaps(TPspOrmDatabase.Create(Session), Names);
+  for Index := 0 to Gaps.Count - 1 do
+  begin
+    if Index > 0 then
+      Result := Result + #10;
+    Result := Result + Gaps[Index].Text();
+    { una tabella che non risponde: il motivo con le parole della base (può non essere «non c'è») }
+    if (Gaps[Index].Columns.Count = 0) and (Gaps[Index].Detail <> '') then
+      Result := Result + ': ' + PspDbText(Gaps[Index].Detail);
+  end;
+end;
+
+function PspSchemaDraft(Session: TPspDbSession; Registry: TPspBeanRegistry; const Database: string): TList<String>;
+begin
+  Result := OrmSchemaDraft(TPspOrmDatabase.Create(Session), PspEntityNames(Registry, Database));
 end;
 
 { ---------- TPspOrmAccess ---------- }

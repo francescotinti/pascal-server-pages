@@ -859,8 +859,11 @@ Worth knowing:
 - **Names are not values.** Table and columns enter the text of the SQL, so only simple names are accepted
   (letters, digits, underscores); values are always parameters.
 - **At startup** the server tries every class with a table against the real database, after the
-  migrations: a missing table or column stops the startup with the name of the class, instead of an error
-  for the first visitor. (`--no-migrate` and `--migrate-status` skip the check.)
+  migrations (in Hibernate: `hbm2ddl.auto=validate`): a missing table, column or table in the middle of a
+  many-to-many stops the startup, instead of an error for the first visitor. What is missing is said all
+  together, one line each: «TProdottoRiga: nella tabella prodotti della base «bottega» manca la colonna
+  giacenza». It looks at names, not at types; what the database has in addition is not its business.
+  (`--no-migrate` and `--migrate-status` skip the check.)
 - A generic DAO may also have methods of its own with hand-written SQL: it is still a `TPspDao`.
 - Not there yet (`doc/ROADMAP.md`, stages H2–H6): a session that remembers the objects, lazy loading, a
   query language, the schema generated from the classes; last, composite keys and inheritance.
@@ -1298,8 +1301,9 @@ migration file; the schema of a site stays in its migrations.
 
 The mapping knows no lengths, `unique`, `not null`, defaults or foreign keys: the statements have
 none (every column but the key accepts NULL, as in Hibernate when nothing is said), and they are added
-by hand where needed. There is no update of an existing schema (`hbm2ddl.auto=update`) and no
-comparison with the database (`validate`).
+by hand where needed. There is no update of an existing schema (`hbm2ddl.auto=update`): the comparison
+with the database is done at startup (above, "At startup"), and it stops the server without changing
+anything.
 
 ### The site file: objects and dependencies in XML (unit `pspcontext`)
 
