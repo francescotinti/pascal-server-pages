@@ -790,7 +790,7 @@ e ottiene `<table>` con intestazioni che ordinano e collegamenti alle pagine.
 | Nel DAO | Che cosa fa |
 |---|---|
 | `MapRow(Oggetto)` | la riga corrente nelle proprietà published che hanno il nome delle colonne (`peso_g` → `PesoG`); colonne senza proprietà e valori NULL si saltano. Una proprietà `TDate`, `TTime`, `TDateTime` o `TInstant` prende la colonna con `FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant` (una colonna di data o un testo ISO; un testo che non è una data è un errore). Per i nomi diversi basta un `as` nella query. La classe dell'oggetto dev'essere fra quelle date al generatore |
-| `InTransaction(Base, @Metodo)` | apre la transazione, esegue il metodo (senza parametri: ciò che gli serve sta nei campi del DAO), conferma; a un'eccezione annulla e la rilancia |
+| `InTransaction(Base, @Metodo)` | apre la transazione, esegue il metodo (senza parametri: ciò che gli serve sta nei campi del DAO), conferma; a un'eccezione annulla e la rilancia. Chiamata dentro un'altra (dello stesso DAO, di un altro, o dopo un `DB.BeginTransaction` della pagina) **si unisce a quella aperta**, come `REQUIRED` di Spring: conferma e annullamento sono di chi sta fuori. Se il lavoro interno fallisce, la transazione non si conferma più nemmeno se chi sta fuori ferma l'eccezione: esce `EPspDataError` e non resta nulla |
 | `Guarded(@Metodo)` | esegue senza transazione, con la stessa traduzione degli errori |
 | `EPspDataError`, `EPspDuplicateKey` | gli errori della base escono da `InTransaction` e `Guarded` con questa forma, qualunque sia il motore; il secondo per un'unicità violata |
 

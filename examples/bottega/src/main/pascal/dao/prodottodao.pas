@@ -11,7 +11,7 @@ unit prodottodao;
 interface
 
 uses
-  SysUtils, DateUtils, Generics.Collections, pspbean, psporm, psptable, basedao, prodottomodel, elencomodel;
+  SysUtils, DateUtils, Generics.Collections, pspbean, pspdao, psporm, psptable, basedao, prodottomodel, elencomodel;
 
 type
   { Il DAO di TProdotto: dal DAO generico prende la sessione delle entità e la pagina per una
@@ -42,6 +42,10 @@ type
       passa attraverso il legame; per prezzo vale quello di listino, che la colonna mostra. Il
       totale va nella tabella. }
     procedure PerTabella(Tabella: TPspTable; Righe: TList<TPspBean>);
+    { Esegue Lavoro in una transazione sola sulla base dei prodotti: ciò che i DAO scrivono lì
+      dentro, ognuno con la sua InTransaction, si conferma o si annulla insieme (in Spring: un
+      metodo @Transactional che ne chiama altri). }
+    procedure Insieme(Lavoro: TPspDaoWork);
     { I prodotti in vendita con quei numeri, nell'ordine dei numeri: una lettura sola. }
     procedure ConNumeri(Numeri: TList<Int>; Elenco: TElenco);
     { Il prodotto col numero Id, oppure con quello slug (e, se data, in quella categoria); nil se
@@ -123,6 +127,11 @@ begin
   if Tabella.SortColumn = 'categoria' then
     Esempio.OrderBy('Nome');
   FindForTable(Esempio, Tabella, Righe);
+end;
+
+procedure TProdottoDao.Insieme(Lavoro: TPspDaoWork);
+begin
+  InTransaction(Plan().Database, Lavoro);
 end;
 
 function TProdottoDao.ConQuestiNumeri(Numeri: TList<Int>): TList<TPspBean>;

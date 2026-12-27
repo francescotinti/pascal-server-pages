@@ -2282,7 +2282,10 @@ begin
     + 'sito: errore del sito' + #10
     + 'conta: 2' + #10
     + 'guasto: errore dei dati' + #10
-    + 'conta: 4' + #10, Get('/aiuti/dati', ''));
+    + 'conta: 4' + #10
+    + 'annidate: 7' + #10
+    + 'taciuta: InTransaction: un lavoro dentro la transazione è fallito, e la transazione è annullata' + #10
+    + 'conta: 7' + #10, Get('/aiuti/dati', ''));
   AssertEquals('{"testo":"a\"b\\c/d\te\nf\u0001g è €","ok":true,"niente":null,"reale":0.1,'
     + '"valori":[1,"due",2.5,false,null,{}],"oggetto":null}', Get('/aiuti/jsontutto', ''));
   { le date: dal modulo, dalla base di dati (anche di un anno lontano), in JSON come testo ISO }

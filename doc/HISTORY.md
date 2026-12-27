@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Transazioni e ordini sull'ORM, tappa T2: una transazione dentro un'altra
+
+- **Nel motore**: `TPspDao.InTransaction` chiamata con una transazione già aperta su quella base
+  non ne apre un'altra (prima: errore «transazione già aperta»): esegue il lavoro dentro quella, e
+  a confermare è chi sta fuori. È la propagazione `REQUIRED` di Spring.
+- **Un lavoro interno che fallisce**: la sessione dei dati segna la transazione «solo da
+  annullare» (`MarkRollbackOnly`, `RollbackOnly`). Se chi sta fuori ferma l'eccezione e prosegue,
+  alla fine non si conferma: annullamento e `EPspDataError`. Senza, mezzo lavoro interno sarebbe
+  rimasto scritto.
+- **Nella bottega**: salvare o creare un prodotto dall'area scriveva in tre transazioni (prodotto,
+  caratteristiche, etichette). Ora il controller passa il lavoro a `TProdottoDao.Insieme` e i tre
+  DAO scrivono in una sola.
+- **Test**: due casi nuovi in `/aiuti/dati` (tre righe da due transazioni annidate; quella interna
+  fallita e taciuta non lascia nulla). 304 e 22 test, 210, 10 e 276 verifiche, 234 risposte registrate.
+
 ## 2026-12-27 — Transazioni e ordini sull'ORM, tappa T1: i prodotti si scrivono tutto o niente
 
 - **Piano approvato** (T1, T2, O1–O3) con quattro scelte: propagazione delle transazioni nel

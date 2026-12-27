@@ -67,6 +67,8 @@ type
     procedure InserisciDue;
     procedure InserisciERompi;
     procedure SqlSbagliato;
+    procedure UnoEAltriDue;
+    procedure UnoEUnoRottoTaciuto;
   public
     procedure Prepara;
     function Inserisci(const Nome: string; PrezzoCent: Int): Int;
@@ -75,6 +77,10 @@ type
     function Conta: Int;
     procedure DueInsieme(const Primo, Secondo: string);
     procedure UnoPoiErrore(const Nome: string);
+    { una transazione che ne contiene un'altra: tre righe insieme }
+    procedure Annidate;
+    { quella interna fallisce e chi sta fuori ferma l'errore: non resta nulla }
+    procedure AnnidataRottaTaciuta;
     procedure Guasto;
   end;
 
@@ -810,6 +816,20 @@ begin
   end;
   Archivio.DueInsieme('latte', 'pane');
   Write('conta: ' + IntToStr(Archivio.Conta()) + #10);
+  { una transazione dentro un'altra si unisce a quella: tre righe, una conferma sola }
+  Archivio.Annidate();
+  Write('annidate: ' + IntToStr(Archivio.Conta()) + #10);
+  { quella interna fallisce: anche se chi sta fuori ferma l'errore, non resta nulla }
+  try
+    Archivio.AnnidataRottaTaciuta();
+    Write('taciuta: nessun errore' + #10);
+  except
+    on E: EPspDataError do
+      Write('taciuta: ' + E.Message + #10);
+    on E: Exception do
+      Write('taciuta: ' + E.ClassName + #10);
+  end;
+  Write('conta: ' + IntToStr(Archivio.Conta()) + #10);
 end;
 
 procedure TCtlAiuti.Handle;
@@ -969,6 +989,33 @@ procedure TDaoProva.UnoPoiErrore(const Nome: string);
 begin
   FPrimo := Nome;
   InTransaction(BASE, @InserisciERompi);
+end;
+
+procedure TDaoProva.UnoEAltriDue;
+begin
+  Inserisci('olio', 3);
+  DueInsieme('sale', 'aceto');
+end;
+
+procedure TDaoProva.Annidate;
+begin
+  InTransaction(BASE, @UnoEAltriDue);
+end;
+
+procedure TDaoProva.UnoEUnoRottoTaciuto;
+begin
+  Inserisci('riso', 4);
+  try
+    UnoPoiErrore('farro');
+  except
+    on E: Exception do
+      FSecondo := 'taciuto';
+  end;
+end;
+
+procedure TDaoProva.AnnidataRottaTaciuta;
+begin
+  InTransaction(BASE, @UnoEUnoRottoTaciuto);
 end;
 
 procedure TDaoProva.Guasto;

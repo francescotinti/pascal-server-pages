@@ -39,7 +39,9 @@ type
       tipo. Falso, e la proprietà resta com'è, se la colonna è NULL o il tipo non si conserva. }
     function FillProperty(Target: TPspBean; Found: TPspBeanProperty; const Column: string): Boolean;
     { Esegue Work dentro una transazione sulla base Conn. Le eccezioni di Work passano così come
-      sono dopo l'annullamento; quelle della base diventano EPspDataError. }
+      sono dopo l'annullamento; quelle della base diventano EPspDataError. Chiamata dentro
+      un'altra si unisce a quella aperta: conferma e annullamento sono di chi sta fuori, e un
+      lavoro interno fallito annulla tutto (EPspDataError, se chi sta fuori aveva fermato l'errore). }
     procedure InTransaction(const Conn: string; Work: TPspDaoWork);
     { Esegue Work senza transazione, con la stessa traduzione degli errori. }
     procedure Guarded(Work: TPspDaoWork);
@@ -148,10 +150,29 @@ end;
 
 procedure TPspDao.InTransaction(const Conn: string; Work: TPspDaoWork);
 begin
+  { una transazione c'è già (un altro InTransaction, di questo DAO o di un altro, o la pagina): il
+    lavoro si unisce a quella, e a confermare o annullare è chi l'ha aperta (in Spring: REQUIRED).
+    Se fallisce, quella transazione non si conferma più, nemmeno se chi sta fuori ferma l'eccezione }
+  if FDb.InTransaction(Conn) then
+  begin
+    try
+      Work();
+    except
+      on E: Exception do
+      begin
+        FDb.MarkRollbackOnly(Conn);
+        PspTranslateDataError(E);
+        raise;
+      end;
+    end;
+    Exit;
+  end;
   try
     FDb.BeginTransaction(Conn);
     try
       Work();
+      if FDb.RollbackOnly(Conn) then
+        raise EPspDataError.Create('InTransaction: un lavoro dentro la transazione è fallito, e la transazione è annullata');
       FDb.Commit(Conn);
     except
       try

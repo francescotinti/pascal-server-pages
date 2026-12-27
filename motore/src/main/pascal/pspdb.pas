@@ -155,6 +155,9 @@ type
     FConns: TList<TDbConnection>;
     FMain: TPspDbStatement;
     FExtra: TList<TPspDbStatement>;
+    { le basi la cui transazione aperta non si può più confermare (MarkRollbackOnly) }
+    FRollbackOnly: TList<String>;
+    procedure ForgetRollbackOnly(const Conn: string);
     { la connessione di una migrazione, prestata dal server: non è di questa sessione }
     FLent: TDbConnection;
     function NeedConn(const Name: string): TDbConnection;
@@ -215,6 +218,10 @@ type
     function InTransaction(const Conn: string): Boolean;
     procedure Commit(const Conn: string);
     procedure Rollback(const Conn: string);
+    { La transazione aperta su quella base non si conferma più: Commit la rifiuta, resta solo
+      Rollback (un lavoro annidato è fallito: ciò che ha scritto a metà non deve restare). }
+    procedure MarkRollbackOnly(const Conn: string);
+    function RollbackOnly(const Conn: string): Boolean;
   end;
 
 { Nome di una base di dati: lettere, cifre, trattino basso; al più 32. }
@@ -1073,6 +1080,7 @@ begin
   FRegistry := Registry;
   FConns := TList<TDbConnection>.Create();
   FExtra := TList<TPspDbStatement>.Create();
+  FRollbackOnly := TList<String>.Create();
   FMain := TPspDbStatement.Create();
   FMain.FSession := Self;
 end;
@@ -1340,6 +1348,8 @@ begin
   RefuseLent(Target, 'DB.Commit');
   if not Target.InTransaction then
     raise Exception.Create('DB.Commit: nessuna transazione aperta su ' + Conn);
+  if RollbackOnly(Conn) then
+    raise Exception.Create('DB.Commit: la transazione su ' + Conn + ' si può solo annullare: un lavoro al suo interno è fallito');
   { chi segue degli oggetti scrive adesso ciò che è cambiato: dentro la transazione }
   if Attachment <> nil then
     Attachment.BeforeCommit(Self, Conn);
@@ -1360,6 +1370,7 @@ begin
   RefuseLent(Target, 'DB.Rollback');
   if not Target.InTransaction then
     raise Exception.Create('DB.Rollback: nessuna transazione aperta su ' + Conn);
+  ForgetRollbackOnly(Conn);
   CloseAllOn(Target);
   try
     Target.Rollback();
@@ -1369,6 +1380,31 @@ begin
   end;
   if Attachment <> nil then
     Attachment.AfterRollback(Conn);
+end;
+
+procedure TPspDbSession.MarkRollbackOnly(const Conn: string);
+begin
+  if NeedConn(Conn).InTransaction and not RollbackOnly(Conn) then
+    FRollbackOnly.Add(LowerCase(Conn));
+end;
+
+function TPspDbSession.RollbackOnly(const Conn: string): Boolean;
+var
+  Index: Int;
+begin
+  Result := False;
+  for Index := 0 to FRollbackOnly.Count - 1 do
+    if FRollbackOnly[Index] = LowerCase(Conn) then
+      Result := True;
+end;
+
+procedure TPspDbSession.ForgetRollbackOnly(const Conn: string);
+var
+  Index: Int;
+begin
+  for Index := FRollbackOnly.Count - 1 downto 0 do
+    if FRollbackOnly[Index] = LowerCase(Conn) then
+      FRollbackOnly.Delete(Index);
 end;
 
 function TPspDbSession.InTransaction(const Conn: string): Boolean;

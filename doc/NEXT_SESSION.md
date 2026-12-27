@@ -57,9 +57,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   scelte: `InTransaction` dentro un'altra si unisce a quella aperta (come `REQUIRED` di Spring); le
   giacenze restano una update scritta; `paesi` (chiave di testo) resta SQL scritto; `TOrdine` è
   insieme entità e oggetto della vista. **Fatta T1** (creare e salvare un prodotto sono tutto o
-  niente: riga, slug, indirizzi). **Prossima: T2** (la propagazione nel motore; il salvataggio del
-  modulo del prodotto in una transazione sola), poi O1 le letture degli ordini (`TOrdine`,
-  `TRigaOrdine`), O2 le scritture, O3 le tariffe.
+  niente: riga, slug, indirizzi). **Fatta T2** (`InTransaction` annidata si unisce a quella aperta; il modulo del prodotto
+  dell'area, con caratteristiche ed etichette, si salva in una transazione sola). **Prossima: O1**,
+  le letture degli ordini (`TOrdine`, `TRigaOrdine`), poi O2 le scritture, O3 le tariffe.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -222,6 +222,13 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Transazioni annidate** (T2), scelte mie da confermare: un lavoro interno fallito segna la
+  transazione «solo da annullare» (`MarkRollbackOnly` sulla sessione dei dati), e chi sta fuori
+  riceve `EPspDataError` anche se aveva fermato l'errore (in Spring: `UnexpectedRollbackException`);
+  non c'è «una transazione nuova a parte» (`REQUIRES_NEW`) né i punti di ritorno; nelle pagine
+  `DB.BeginTransaction` due volte resta un errore; `DB.Commit` su una transazione segnata è
+  rifiutato. Nella bottega il controller dell'area passa il suo lavoro a `TProdottoDao.Insieme`
+  (non c'è uno strato di servizi). L'annullamento è provato nei test del motore, non dal sito.
 - **Scritture dei prodotti** (P4, T1), da sapere: `Crea` e `Aggiorna` sono ognuna una transazione
   (T1); non c'è una prova automatica dell'annullamento (non ho un modo pulito di far fallire il
   secondo passo dal sito); `RiscriviIndirizzi` resta una

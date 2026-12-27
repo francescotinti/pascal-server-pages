@@ -44,6 +44,11 @@ type
   TAdminProdottiController = class(TAdminController)
   private
     FSchedeTecniche: TSchedaTecnicaDao;
+    { ciò che ScriviNuovo e ScriviModifiche devono scrivere: la transazione chiama un metodo senza parametri }
+    FNumero, FCentesimi, FGiacenza, FPesoG, FCategoriaId: Int;
+    procedure ScriviNuovo;
+    procedure ScriviModifiche;
+    procedure ScriviSchedaTecnica;
     { Le foto caricate quando ogni prodotto ne aveva una sola: le mette nella tabella delle foto. }
     procedure ConvertiFotoVecchie;
     function Modulo: TPspForm;
@@ -371,6 +376,31 @@ begin
   Result := Campi.Valid();
 end;
 
+{ Dentro la transazione di Insieme: ogni DAO apre la sua, che si unisce a questa. }
+procedure TAdminProdottiController.ScriviNuovo;
+begin
+  FNumero := Prodotti.Crea(Modulo().Value('nome'), Modulo().Value('descrizione'), PspUrlSlug(Modulo().Value('nome')),
+    LowerCase(Modulo().Value('colore')), FCategoriaId, FCentesimi, FGiacenza, FPesoG);
+  ScriviSchedaTecnica();
+end;
+
+procedure TAdminProdottiController.ScriviModifiche;
+begin
+  Prodotti.Aggiorna(FNumero, Modulo().Value('nome'), Modulo().Value('descrizione'), LowerCase(Modulo().Value('colore')),
+    FCategoriaId, FCentesimi, FGiacenza, FPesoG, Modulo().Value('in_vendita') = '1');
+  ScriviSchedaTecnica();
+end;
+
+procedure TAdminProdottiController.ScriviSchedaTecnica;
+begin
+  { le caratteristiche solo se il modulo le portava: chi salva senza quel campo non le cancella }
+  if Form('con_caratteristiche') = '1' then
+    SchedeTecniche.Scrivi(FNumero, Modulo().Value('caratteristiche'));
+  { lo stesso per le etichette }
+  if Form('con_etichette') = '1' then
+    SchedeTecniche.ScriviEtichette(FNumero, Modulo().Value('etichette'));
+end;
+
 procedure TAdminProdottiController.Crea(Dati: TDatiProdotto);
 var
   Centesimi, Giacenza, PesoG, CategoriaId, Id: Int;
@@ -380,12 +410,13 @@ begin
     MostraModulo(nil);
     Exit;
   end;
-  Id := Prodotti.Crea(Modulo().Value('nome'), Modulo().Value('descrizione'), PspUrlSlug(Modulo().Value('nome')),
-    LowerCase(Modulo().Value('colore')), CategoriaId, Centesimi, Giacenza, PesoG);
-  if Form('con_caratteristiche') = '1' then
-    SchedeTecniche.Scrivi(Id, Modulo().Value('caratteristiche'));
-  if Form('con_etichette') = '1' then
-    SchedeTecniche.ScriviEtichette(Id, Modulo().Value('etichette'));
+  FCentesimi := Centesimi;
+  FGiacenza := Giacenza;
+  FPesoG := PesoG;
+  FCategoriaId := CategoriaId;
+  { il prodotto, le sue caratteristiche e le sue etichette: tutto o niente }
+  Prodotti.Insieme(@ScriviNuovo);
+  Id := FNumero;
   Registra('prodotto.creato', Modulo().Value('nome'), 'numero ' + IntToStr(Id));
   Flash('avviso', 'Prodotto creato, ancora fuori vendita: aggiungi le foto, poi mettilo in vendita.');
   Redirect('/admin/prodotti/' + IntToStr(Id));
@@ -404,14 +435,13 @@ begin
   { com'era prima di salvare: Prodotto è l'oggetto seguito dalla sessione, lo stesso che il DAO
     cambia (in Hibernate: una sola istanza per riga), e dopo Aggiorna dice già il valore nuovo }
   EraInVendita := Prodotto.InVendita;
-  Prodotti.Aggiorna(Prodotto.Id, Modulo().Value('nome'), Modulo().Value('descrizione'), LowerCase(Modulo().Value('colore')),
-    CategoriaId, Centesimi, Giacenza, PesoG, Modulo().Value('in_vendita') = '1');
-  { le caratteristiche solo se il modulo le portava: chi salva senza quel campo non le cancella }
-  if Form('con_caratteristiche') = '1' then
-    SchedeTecniche.Scrivi(Prodotto.Id, Modulo().Value('caratteristiche'));
-  { lo stesso per le etichette }
-  if Form('con_etichette') = '1' then
-    SchedeTecniche.ScriviEtichette(Prodotto.Id, Modulo().Value('etichette'));
+  FCentesimi := Centesimi;
+  FGiacenza := Giacenza;
+  FPesoG := PesoG;
+  FCategoriaId := CategoriaId;
+  FNumero := Prodotto.Id;
+  { il prodotto, le sue caratteristiche e le sue etichette: tutto o niente }
+  Prodotti.Insieme(@ScriviModifiche);
   if EraInVendita and (Modulo().Value('in_vendita') <> '1') then
   begin
     Registra('prodotto.fuori-vendita', Modulo().Value('nome'), '');

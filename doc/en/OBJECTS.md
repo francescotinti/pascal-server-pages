@@ -793,7 +793,7 @@ and gets a `<table>` with headings that sort and links to the pages.
 | In the DAO | What it does |
 |---|---|
 | `MapRow(Oggetto)` | the current row into the published properties that have the names of the columns (`peso_g` → `PesoG`); columns without a property and NULL values are skipped. A `TDate`, `TTime`, `TDateTime` or `TInstant` property takes the column with `FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant` (a date column or an ISO text; a text that is not a date is an error). For different names an `as` in the query is enough. The class of the object must be among those given to the generator |
-| `InTransaction(Base, @Metodo)` | opens the transaction, runs the method (without parameters: what it needs is in the fields of the DAO), commits; on an exception it rolls back and re-raises it |
+| `InTransaction(Base, @Metodo)` | opens the transaction, runs the method (without parameters: what it needs is in the fields of the DAO), commits; on an exception it rolls back and re-raises it. Called inside another one (of the same DAO, of another, or after a `DB.BeginTransaction` of the page) it **joins the open one**, like Spring's `REQUIRED`: committing and rolling back belong to the outer one. If the inner work fails, the transaction can no longer be committed even when the outer work swallows the exception: `EPspDataError` comes out and nothing is left |
 | `Guarded(@Metodo)` | runs without a transaction, with the same translation of errors |
 | `EPspDataError`, `EPspDuplicateKey` | database errors come out of `InTransaction` and `Guarded` in this form, whatever the engine; the second one for a violated uniqueness constraint |
 
