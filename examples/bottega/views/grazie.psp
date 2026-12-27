@@ -1,4 +1,4 @@
-<%! var Indice: Integer; %>
+<%! var Indice: Integer; Ordine: TOrdine; %><% Ordine := Ricevuta.Ordine; %>
 <!--#include file="parti/testa.inc"-->
 <% TPassi.Create(3).Scrivi; %>
 <h1>Grazie, ordine <%= Html(Ordine.Codice) %> ricevuto</h1>

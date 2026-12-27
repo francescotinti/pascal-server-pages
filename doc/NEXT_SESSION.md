@@ -58,8 +58,10 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   giacenze restano una update scritta; `paesi` (chiave di testo) resta SQL scritto; `TOrdine` è
   insieme entità e oggetto della vista. **Fatta T1** (creare e salvare un prodotto sono tutto o
   niente: riga, slug, indirizzi). **Fatta T2** (`InTransaction` annidata si unisce a quella aperta; il modulo del prodotto
-  dell'area, con caratteristiche ed etichette, si salva in una transazione sola). **Prossima: O1**,
-  le letture degli ordini (`TOrdine`, `TRigaOrdine`), poi O2 le scritture, O3 le tariffe.
+  dell'area, con caratteristiche ed etichette, si salva in una transazione sola). **Fatta O1** (le letture degli
+  ordini: `TOrdine` entità con le righe come legame, `TRigaOrdine`, l'elenco dell'area con
+  `FindForTable`). **Prossima: O2**, le scritture degli ordini (`Persist` con la cascata sulle
+  righe, `CambiaStato`; le giacenze restano una update scritta), poi O3 le tariffe.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -222,6 +224,12 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Ordini** (O1), da sapere: alla vista l'ordine arriva dentro `TRicevuta` (il contenitore
+  previsto dalla scelta 4, come `TScheda` per il prodotto): le viste lo prendono con
+  `Ordine := Ricevuta.Ordine`, sulla riga della dichiarazione (su una riga sua lascia un a capo
+  nella pagina). Una classe usata come tipo in una vista va dichiarata con `<class>` nel file del
+  sito. Il nome del paese è una formula con una sottoquery su `paesi`. `Destinatario` e
+  `Recapito` sono calcolati dalla classe.
 - **Transazioni annidate** (T2), scelte mie da confermare: un lavoro interno fallito segna la
   transazione «solo da annullare» (`MarkRollbackOnly` sulla sessione dei dati), e chi sta fuori
   riceve `EPspDataError` anche se aveva fermato l'errore (in Spring: `UnexpectedRollbackException`);

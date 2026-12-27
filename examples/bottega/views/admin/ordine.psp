@@ -1,4 +1,4 @@
-<%! var Indice: Integer; %>
+<%! var Indice: Integer; Ordine: TOrdine; %><% Ordine := Ricevuta.Ordine; %>
 <!--#include file="../parti/testa.inc"-->
 <!--#include file="../parti/admin.inc"-->
 <p class="briciole"><a href="admin/ordini">Ordini</a> › <%= Html(Ordine.Codice) %></p>

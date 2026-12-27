@@ -21,14 +21,18 @@ uses
 procedure TGrazieController.Get;
 var
   Codice: string;
+  Trovato: TOrdine;
 begin
   Codice := QueryString('codice');
-  if (Codice = '') or (SessionText('ordine') <> Codice) or
-    not Ordini.Trova(Codice, TOrdine(Bean('Ordine'))) then
+  Trovato := nil;
+  if (Codice <> '') and (SessionText('ordine') = Codice) then
+    Trovato := Ordini.Trova(Codice);
+  if Trovato = nil then
   begin
     NonTrovata();
     Exit;
   end;
+  TRicevuta(Bean('Ricevuta')).Imposta(Trovato);
   Mostra('Grazie!', 'grazie');
 end;
 

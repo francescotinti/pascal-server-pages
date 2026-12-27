@@ -760,6 +760,133 @@ begin
 end;
 
 type
+  TRigaOrdine_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TRigaOrdine_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TRigaOrdine_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id ordineid prodottoid nome quanti prezzocent ') >= 0;
+end;
+
+function TRigaOrdine_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TRigaOrdine;
+begin
+  Result := PspNone();
+  Target := TRigaOrdine(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TRigaOrdine.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TRigaOrdine.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TRigaOrdine.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'ordineid':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TRigaOrdine.OrdineId');
+        Target.OrdineId := Int(PspBeanInteger(Args, 0, 'TRigaOrdine.OrdineId'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TRigaOrdine.OrdineId');
+        Result := PspInteger(Int64(Target.OrdineId));
+      end;
+    'prodottoid':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TRigaOrdine.ProdottoId');
+        Target.ProdottoId := Int(PspBeanInteger(Args, 0, 'TRigaOrdine.ProdottoId'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TRigaOrdine.ProdottoId');
+        Result := PspInteger(Int64(Target.ProdottoId));
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TRigaOrdine.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TRigaOrdine.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TRigaOrdine.Nome');
+        Result := PspText(Target.Nome);
+      end;
+    'quanti':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TRigaOrdine.Quanti');
+        Target.Quanti := Int(PspBeanInteger(Args, 0, 'TRigaOrdine.Quanti'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TRigaOrdine.Quanti');
+        Result := PspInteger(Int64(Target.Quanti));
+      end;
+    'prezzocent':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TRigaOrdine.PrezzoCent');
+        Target.PrezzoCent := Int(PspBeanInteger(Args, 0, 'TRigaOrdine.PrezzoCent'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TRigaOrdine.PrezzoCent');
+        Result := PspInteger(Int64(Target.PrezzoCent));
+      end;
+  else
+    PspBeanNoMember('TRigaOrdine', Member);
+  end;
+end;
+
+function TRigaOrdine_Class.TypeName: string;
+begin
+  Result := 'TRigaOrdine';
+end;
+
+function TRigaOrdine_Class.NewBean: TPspBean;
+begin
+  Result := TRigaOrdine.Create();
+end;
+
+function TRigaOrdine_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TRigaOrdine_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TRigaOrdine';
+end;
+
+function TRigaOrdine_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property OrdineId: Int read write;' + #10
+    + 'property ProdottoId: Int read write;' + #10
+    + 'property Nome: string read write;' + #10
+    + 'property Quanti: Int read write;' + #10
+    + 'property PrezzoCent: Int read write;' + #10
+    ;
+end;
+
+type
   TOrdine_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -772,11 +899,20 @@ type
     function NewBean: TPspBean; override;
     function Wrap(Bean: TPspBean): TPspBeanObject; override;
     function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function Stored: string; override;
+    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;
+    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;
   end;
 
 function TOrdine_Object.HasMember(const Member: string): Boolean;
 begin
-  Result := Pos(' ' + Member + ' ', ' riganome rigaquanti rigaimporto righe codice stato creato destinatario recapito email spedizione pagamento spedizionecent supplementocent mercecent totalecent ') >= 0;
+  Result := Pos(' ' + Member + ' ', ' riganome rigaquanti rigaimporto righe id codice stato creato destinatario recapito email spedizione pagamento spedizionecent supplementocent mercecent totalecent ') >= 0;
 end;
 
 function TOrdine_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
@@ -809,6 +945,17 @@ begin
         PspBeanReadOnly(IsAssignment, 'TOrdine.Righe');
         PspBeanNeedCount(Args, 0, 'TOrdine.Righe');
         Result := PspInteger(Int64(Target.Righe));
+      end;
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TOrdine.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TOrdine.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TOrdine.Id');
+        Result := PspInteger(Int64(Target.Id));
       end;
     'codice':
       if IsAssignment then
@@ -844,24 +991,14 @@ begin
         Result := PspFromDateTime(Target.Creato);
       end;
     'destinatario':
-      if IsAssignment then
       begin
-        PspBeanNeedCount(Args, 1, 'TOrdine.Destinatario');
-        Target.Destinatario := PspBeanText(Args, 0, 'TOrdine.Destinatario');
-      end
-      else
-      begin
+        PspBeanReadOnly(IsAssignment, 'TOrdine.Destinatario');
         PspBeanNeedCount(Args, 0, 'TOrdine.Destinatario');
         Result := PspText(Target.Destinatario);
       end;
     'recapito':
-      if IsAssignment then
       begin
-        PspBeanNeedCount(Args, 1, 'TOrdine.Recapito');
-        Target.Recapito := PspBeanText(Args, 0, 'TOrdine.Recapito');
-      end
-      else
-      begin
+        PspBeanReadOnly(IsAssignment, 'TOrdine.Recapito');
         PspBeanNeedCount(Args, 0, 'TOrdine.Recapito');
         Result := PspText(Target.Recapito);
       end;
@@ -971,11 +1108,12 @@ begin
     + 'function RigaQuanti(Indice: Int): Int;' + #10
     + 'function RigaImporto(Indice: Int): Int;' + #10
     + 'property Righe: Int read;' + #10
+    + 'property Id: Int read write;' + #10
     + 'property Codice: string read write;' + #10
     + 'property Stato: string read write;' + #10
     + 'property Creato: TDateTime read write;' + #10
-    + 'property Destinatario: string read write;' + #10
-    + 'property Recapito: string read write;' + #10
+    + 'property Destinatario: string read;' + #10
+    + 'property Recapito: string read;' + #10
     + 'property Email: string read write;' + #10
     + 'property Spedizione: string read write;' + #10
     + 'property Pagamento: string read write;' + #10
@@ -983,6 +1121,161 @@ begin
     + 'property SupplementoCent: Int read write;' + #10
     + 'property MerceCent: Int read write;' + #10
     + 'property TotaleCent: Int read write;' + #10
+    ;
+end;
+
+function TOrdine_Class.Nested: string;
+begin
+  Result := ''
+    + 'Voci=list:TRigaOrdine write hidden' + #10
+    ;
+end;
+
+function TOrdine_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TOrdine_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+function TOrdine_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+  if (Name = 'voci') and (TOrdine(Bean).Voci <> nil) then
+    Result := TOrdine(Bean).Voci.Count;
+end;
+
+function TOrdine_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+  if Name = 'voci' then
+    Result := TOrdine(Bean).Voci[Index];
+end;
+
+procedure TOrdine_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'voci' then
+  begin
+    if TOrdine(Bean).Voci = nil then
+      TOrdine(Bean).Voci := TList<TRigaOrdine>.Create();
+    TOrdine(Bean).Voci.Add(TRigaOrdine(Value));
+  end;
+end;
+
+function TOrdine_Class.Stored: string;
+begin
+  Result := ''
+    + 'property Nome: string read write;' + #10
+    + 'property Cognome: string read write;' + #10
+    + 'property Telefono: string read write;' + #10
+    + 'property Indirizzo: string read write;' + #10
+    + 'property Cap: string read write;' + #10
+    + 'property Citta: string read write;' + #10
+    + 'property Provincia: string read write;' + #10
+    + 'property Paese: string read write;' + #10
+    + 'property PaeseNome: string read write;' + #10
+    + 'property Note: string read write;' + #10
+    ;
+end;
+
+function TOrdine_Class.StoredGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := PspNone();
+  case Name of
+    'nome': Result := PspText(TOrdine(Bean).Nome);
+    'cognome': Result := PspText(TOrdine(Bean).Cognome);
+    'telefono': Result := PspText(TOrdine(Bean).Telefono);
+    'indirizzo': Result := PspText(TOrdine(Bean).Indirizzo);
+    'cap': Result := PspText(TOrdine(Bean).Cap);
+    'citta': Result := PspText(TOrdine(Bean).Citta);
+    'provincia': Result := PspText(TOrdine(Bean).Provincia);
+    'paese': Result := PspText(TOrdine(Bean).Paese);
+    'paesenome': Result := PspText(TOrdine(Bean).PaeseNome);
+    'note': Result := PspText(TOrdine(Bean).Note);
+  else
+    PspBeanNoMember('TOrdine', Name);
+  end;
+end;
+
+procedure TOrdine_Class.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);
+begin
+  case Name of
+    'nome': TOrdine(Bean).Nome := PspBeanText(Args, 0, 'TOrdine.Nome');
+    'cognome': TOrdine(Bean).Cognome := PspBeanText(Args, 0, 'TOrdine.Cognome');
+    'telefono': TOrdine(Bean).Telefono := PspBeanText(Args, 0, 'TOrdine.Telefono');
+    'indirizzo': TOrdine(Bean).Indirizzo := PspBeanText(Args, 0, 'TOrdine.Indirizzo');
+    'cap': TOrdine(Bean).Cap := PspBeanText(Args, 0, 'TOrdine.Cap');
+    'citta': TOrdine(Bean).Citta := PspBeanText(Args, 0, 'TOrdine.Citta');
+    'provincia': TOrdine(Bean).Provincia := PspBeanText(Args, 0, 'TOrdine.Provincia');
+    'paese': TOrdine(Bean).Paese := PspBeanText(Args, 0, 'TOrdine.Paese');
+    'paesenome': TOrdine(Bean).PaeseNome := PspBeanText(Args, 0, 'TOrdine.PaeseNome');
+    'note': TOrdine(Bean).Note := PspBeanText(Args, 0, 'TOrdine.Note');
+  else
+    PspBeanNoMember('TOrdine', Name);
+  end;
+end;
+
+type
+  TRicevuta_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TRicevuta_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TRicevuta_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' ordine ') >= 0;
+end;
+
+function TRicevuta_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TRicevuta;
+begin
+  Result := PspNone();
+  Target := TRicevuta(Bean);
+  case Member of
+    'ordine':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TRicevuta.Ordine');
+        PspBeanNeedCount(Args, 0, 'TRicevuta.Ordine');
+        Result := PspBeanResult(Bean, Target.Ordine(), 'TOrdine');
+      end;
+  else
+    PspBeanNoMember('TRicevuta', Member);
+  end;
+end;
+
+function TRicevuta_Class.TypeName: string;
+begin
+  Result := 'TRicevuta';
+end;
+
+function TRicevuta_Class.NewBean: TPspBean;
+begin
+  Result := TRicevuta.Create();
+end;
+
+function TRicevuta_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TRicevuta_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TRicevuta';
+end;
+
+function TRicevuta_Class.Declarations: string;
+begin
+  Result := ''
+    + 'function Ordine: TOrdine;' + #10
     ;
 end;
 
@@ -3619,7 +3912,7 @@ end;
 
 function TOrdineDao_Wiring.Lineage: string;
 begin
-  Result := ' tordinedao tbasedao tpspdao ';
+  Result := ' tordinedao tpspentitydao ';
 end;
 
 function TOrdineDao_Wiring.Properties: string;
@@ -7009,7 +7302,9 @@ initialization
   PspBeans().Provide(TElenco_Class.Create());
   PspBeans().Provide(THome_Class.Create());
   PspBeans().Provide(TOpzioni_Class.Create());
+  PspBeans().Provide(TRigaOrdine_Class.Create());
   PspBeans().Provide(TOrdine_Class.Create());
+  PspBeans().Provide(TRicevuta_Class.Create());
   PspBeans().Provide(TProdotto_Class.Create());
   PspBeans().Provide(TProdottoInVendita_Class.Create());
   PspBeans().Provide(TRiga_Class.Create());

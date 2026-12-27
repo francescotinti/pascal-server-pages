@@ -2,6 +2,23 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — Transazioni e ordini sull'ORM, tappa O1: le letture degli ordini
+
+- **`TOrdine` è un'entità**: tabella `ordini`, le righe come legame (`Children('Voci', 'OrdineId')`,
+  classe nuova `TRigaOrdine` su `ordini_righe`), il nome del paese una formula con una sottoquery
+  su `paesi`. Nome, cognome e indirizzo sono conservati e non mostrati; `Destinatario` e
+  `Recapito`, che le viste mostrano, li compone la classe (prima il DAO).
+- **Letture**: `Trova` è una query con `left join fetch` delle righe; l'elenco dell'area è
+  `FindForTable` (conta, ordina, pagina), come per i prodotti. `Crea` e `CambiaStato` sono
+  ancora SQL scritto (O2).
+- **Alla vista** l'ordine arriva in un contenitore, `TRicevuta`: il motore crea gli oggetti delle
+  viste, e un oggetto letto dall'ORM non può prenderne il posto. Era previsto nel piano.
+- **Due inciampi**: `TOrdine` come tipo in una vista vuole `<class name="TOrdine"/>` nel file del
+  sito («tipo sconosciuto»); l'assegnazione su una riga sua aggiungeva una riga vuota alla pagina
+  (le risposte registrate l'hanno vista: tre righe in `scambio.txt`), ora sta sulla riga della
+  dichiarazione.
+- **Verifiche**: 276 verifiche della bottega, 234 risposte registrate, nessuna attesa cambiata.
+
 ## 2026-12-27 — Transazioni e ordini sull'ORM, tappa T2: una transazione dentro un'altra
 
 - **Nel motore**: `TPspDao.InTransaction` chiamata con una transazione già aperta su quella base

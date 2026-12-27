@@ -11,6 +11,7 @@
   <!-- ===== Ciò che vedono le viste ===== -->
   <!-- Le classi che altri oggetti restituiscono, prima di chi le nomina. -->
   <class name="TProdotto"/>
+  <class name="TOrdine"/>
   <class name="TCategoria"/>
   <class name="TRiga"/>
   <class name="TElenco"/>
@@ -26,7 +27,7 @@
   <object name="Paesi" class="TOpzioni"/>
   <object name="Tariffe" class="TOpzioni"/>
   <object name="Pagamenti" class="TOpzioni"/>
-  <object name="Ordine" class="TOrdine"/>
+  <object name="Ricevuta" class="TRicevuta"/>
   <!-- chi è entrato nell'area riservata (lo riempie la guardia) e i ruoli fra cui scegliere -->
   <object name="Utente" class="TUtente"/>
   <object name="Ruoli" class="TOpzioni"/>
@@ -83,6 +84,11 @@
        sessione. L'elenco dell'area è lo stesso DAO: si ordina anche per categoria attraverso il
        legame, e ogni riga arriva con la sua categoria in una lettura sola. -->
   <entity class="TProdotto" db="bottega"/>
+
+  <!-- Gli ordini e le loro righe: TOrdine dice la sua tabella e il legame con le righe nel metodo
+       Mapping; la riga ha i nomi delle colonne. TOrdineDao li legge col linguaggio di query. -->
+  <entity class="TOrdine" db="bottega"/>
+  <entity class="TRigaOrdine" table="ordini_righe" db="bottega"/>
   <entity class="TProdottoInVendita" db="bottega">
     <query name="perIndirizzo">from TProdottoInVendita p join fetch p.CategoriaLegata where p.Slug = :slug and p.CategoriaLegata.Slug = :categoria</query>
   </entity>

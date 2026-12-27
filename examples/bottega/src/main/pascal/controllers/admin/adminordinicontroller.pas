@@ -19,12 +19,12 @@ type
 implementation
 
 uses
-  SysUtils, Generics.Collections, psptable, modelbase, ordinemodel, opzionimodel;
+  SysUtils, Generics.Collections, pspbean, psptable, modelbase, ordinemodel, opzionimodel;
 
 procedure TAdminOrdiniController.Elenco;
 var
   Tabella: TPspTable;
-  Trovati: TList<TOrdine>;
+  Trovati: TList<TPspBean>;
   Indice, Riga: Int;
   Ordine: TOrdine;
 begin
@@ -37,12 +37,13 @@ begin
   Tabella.AddColumn('stato', 'Stato', True);
   Tabella.AddColumn('totale', 'Totale', True, 'numero');
   Tabella.ReadRequest('creato');
-  Tabella.Total := Ordini.Quanti();
-  Trovati := Ordini.Elenco(Tabella.SortColumn, Tabella.Descending, Tabella.Offset, Tabella.PageSize);
+  { il DAO generico: conta, ordina e legge la pagina }
+  Trovati := TList<TPspBean>.Create();
+  Ordini.PerTabella(Tabella, Trovati);
   begin
     for Indice := 0 to Trovati.Count - 1 do
     begin
-      Ordine := Trovati[Indice];
+      Ordine := TOrdine(Trovati[Indice]);
       Riga := Tabella.AddRow();
       Tabella.SetCellHtml(Riga, 'codice', '<a href="admin/ordini/' + Html(Ordine.Codice) + '">' + Html(Ordine.Codice) + '</a>');
       Tabella.SetCell(Riga, 'creato', DataOra(Ordine.Creato));
@@ -58,17 +59,20 @@ procedure TAdminOrdiniController.Scheda(const Codice: string);
 var
   Stati: TOpzioni;
   Indice: Int;
+  Trovato: TOrdine;
 begin
-  if not Ordini.Trova(Codice, TOrdine(Bean('Ordine'))) then
+  Trovato := Ordini.Trova(Codice);
+  if Trovato = nil then
   begin
     NonTrovata();
     Exit;
   end;
+  TRicevuta(Bean('Ricevuta')).Imposta(Trovato);
   { gli stati fra cui scegliere, con quello in vigore già scelto }
   Stati := TOpzioni(Bean('Pagamenti'));
   for Indice := 0 to High(STATI_ORDINE) do
     Stati.Aggiungi(STATI_ORDINE[Indice], STATI_ORDINE[Indice], '', 0);
-  Stati.Scelta := TOrdine(Bean('Ordine')).Stato;
+  Stati.Scelta := Trovato.Stato;
   Mostra('Ordine ' + Codice, 'admin/ordine');
 end;
 

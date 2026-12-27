@@ -1,35 +1,41 @@
-{ Gli ordini: crearne uno, rileggerlo. }
+{ Gli ordini: crearne uno, rileggerlo. Le letture sono dell'ORM (TOrdine è un'entità, le sue righe
+  un legame): un ordine intero arriva con le righe (join fetch), l'elenco dell'area è la pagina di
+  una tabella (FindForTable). }
 unit ordinedao;
 
 interface
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspform, basedao, carrellomodel, ordinemodel;
+  SysUtils, Generics.Collections, DateUtils, pspbean, pspform, pspdao, psporm, psptable, basedao, carrellomodel, ordinemodel;
 
 type
   { Un prodotto del carrello non basta più: l'ordine non si può creare. }
   EGiacenzaFinita = class(Exception);
 
-  TOrdineDao = class(TBaseDao)
+  TOrdineDao = class(TPspEntityDao)
   private
+    function Oggi: TDate;
+    function Adesso: TDateTime;
     { ciò che Scrivi deve scrivere: InTransaction chiama un metodo senza parametri }
     FCarrello: TCarrello;
     FDati: TPspForm;
     FSpedizione, FModo, FCodice: string;
     FSpedizioneCent: Int;
     procedure Scrivi;
+  protected
+    function NewEntity: TPspBean; override;
+    { le colonne della tabella dell'area hanno nomi loro: qui la proprietà che le ordina }
+    function SortProperty(const Column: string): string; override;
   public
     { Crea l'ordine in una transazione, scalando le giacenze solo se bastano. Restituisce il
       codice dell'ordine, oppure '' se nel frattempo un prodotto è finito (nulla è stato scritto). }
     function Crea(Carrello: TCarrello; Dati: TPspForm; const Spedizione: string;
       SpedizioneCent: Int; const Modo: string): string;
-    { Riempie Ordine con l'ordine che ha quel codice. Falso se non c'è. }
-    function Trova(const Codice: string; Ordine: TOrdine): Boolean;
-    { Per l'amministrazione: quanti sono, una pagina dell'elenco (oggetti TOrdine senza righe:
-      la lista è di chi chiama), e il cambio di stato. Colonna è una fra codice, creato,
-      stato, totale: ogni altra parola diventa creato. }
-    function Quanti: Int;
-    function Elenco(const Colonna: string; Discendente: Boolean; Salta, Righe: Int): TList<TOrdine>;
+    { L'ordine che ha quel codice, con le sue righe; nil se non c'è. }
+    function Trova(const Codice: string): TOrdine;
+    { Per l'amministrazione: una pagina per la tabella dell'area, che ha già letto la richiesta
+      (oggetti TOrdine senza righe; il totale va nella tabella), e il cambio di stato. }
+    procedure PerTabella(Tabella: TPspTable; Righe: TList<TPspBean>);
     function CambiaStato(const Codice, Stato: string): Boolean;
   end;
 
@@ -37,6 +43,23 @@ implementation
 
 uses
   modelbase;
+
+function TOrdineDao.NewEntity: TPspBean;
+begin
+  Result := TOrdine.Create();
+end;
+
+function TOrdineDao.Oggi: TDate;
+begin
+  Result := LocalNow(SystemOffset()).Date;
+end;
+
+function TOrdineDao.Adesso: TDateTime;
+begin
+  { senza frazioni di secondo: nella base resta «2026-12-19 18:05:09» }
+  Result := LocalNow(SystemOffset());
+  Result.Time.Nanosecond := 0;
+end;
 
 function TOrdineDao.Crea(Carrello: TCarrello; Dati: TPspForm; const Spedizione: string;
   SpedizioneCent: Int; const Modo: string): string;
@@ -117,69 +140,28 @@ begin
   end;
 end;
 
-function TOrdineDao.Trova(const Codice: string; Ordine: TOrdine): Boolean;
-var
-  IdOrdine: Int;
-  Recapito: string;
+function TOrdineDao.Trova(const Codice: string): TOrdine;
 begin
-  Db().Prepare(BASE, 'select o.*, coalesce(p.nome, o.paese) as paese_nome from ordini o left join paesi p on p.codice = o.paese where o.codice = :c');
-  Db().ParamText('c', Codice);
-  Result := not Db().EOF();
-  if not Result then
-    Exit;
-  IdOrdine := Int(Db().FieldInt('id'));
-  { codice, stato, email, spedizione, pagamento e gli importi: colonne con il nome delle proprietà }
-  MapRow(Ordine);
-  Ordine.Destinatario := Db().Field('nome') + ' ' + Db().Field('cognome');
-  Recapito := Db().Field('indirizzo') + ', ' + Db().Field('cap') + ' ' + Db().Field('citta');
-  if Db().Field('provincia') <> '' then
-    Recapito := Recapito + ' (' + Db().Field('provincia') + ')';
-  Ordine.Recapito := Recapito + ', ' + Db().Field('paese_nome');
-  Db().Prepare(BASE, 'select nome, quanti, prezzo_cent from ordini_righe where ordine_id = :o order by id');
-  Db().ParamInteger('o', IdOrdine);
-  while not Db().EOF() do
-  begin
-    Ordine.AggiungiRiga(Db().Field('nome'), Int(Db().FieldInt('quanti')), Int(Db().FieldInt('quanti')) * Int(Db().FieldInt('prezzo_cent')));
-    Db().Next();
-  end;
+  Result := TOrdine(Session().CreateQuery('from TOrdine o left join fetch o.Voci where o.Codice = :codice')
+    .SetText('codice', Codice).First());
 end;
 
-function TOrdineDao.Quanti: Int;
+function TOrdineDao.SortProperty(const Column: string): string;
 begin
-  Db().Prepare(BASE, 'select count(*) as n from ordini where codice is not null');
-  Result := Int(Db().FieldInt('n'));
-end;
-
-function TOrdineDao.Elenco(const Colonna: string; Discendente: Boolean; Salta, Righe: Int): TList<TOrdine>;
-var
-  Ordinamento: string;
-  Ordine: TOrdine;
-begin
-  if Colonna = 'codice' then
-    Ordinamento := 'id'
-  else if Colonna = 'stato' then
-    Ordinamento := 'stato'
-  else if Colonna = 'totale' then
-    Ordinamento := 'totale_cent'
+  if Column = 'codice' then
+    Result := 'Id'
+  else if Column = 'stato' then
+    Result := 'Stato'
+  else if Column = 'totale' then
+    Result := 'TotaleCent'
   else
-    Ordinamento := 'creato';
-  if Discendente then
-    Ordinamento := Ordinamento + ' desc';
-  Result := TList<TOrdine>.Create();
-  begin
-    Db().Prepare(BASE, 'select codice, creato, stato, nome, cognome, totale_cent from ordini where codice is not null ' +
-      'order by ' + Ordinamento + ', id limit :n offset :da');
-    Db().ParamInteger('n', Righe);
-    Db().ParamInteger('da', Salta);
-    while not Db().EOF() do
-    begin
-      Ordine := TOrdine.Create();
-      Result.Add(Ordine);
-      MapRow(Ordine);
-      Ordine.Destinatario := Db().Field('nome') + ' ' + Db().Field('cognome');
-      Db().Next();
-    end;
-  end;
+    Result := 'Creato';
+end;
+
+procedure TOrdineDao.PerTabella(Tabella: TPspTable; Righe: TList<TPspBean>);
+begin
+  { un ordine senza codice non è mai stato concluso }
+  FindForTable(TPspExample.Create(nil).WhereNotNull('Codice').OrderBy('Id'), Tabella, Righe);
 end;
 
 function TOrdineDao.CambiaStato(const Codice, Stato: string): Boolean;
