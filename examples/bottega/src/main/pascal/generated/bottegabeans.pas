@@ -1128,13 +1128,8 @@ begin
         Result := PspInteger(Int64(Target.Venduti));
       end;
     'indirizzo':
-      if IsAssignment then
       begin
-        PspBeanNeedCount(Args, 1, 'TProdotto.Indirizzo');
-        Target.Indirizzo := PspBeanText(Args, 0, 'TProdotto.Indirizzo');
-      end
-      else
-      begin
+        PspBeanReadOnly(IsAssignment, 'TProdotto.Indirizzo');
         PspBeanNeedCount(Args, 0, 'TProdotto.Indirizzo');
         Result := PspText(Target.Indirizzo);
       end;
@@ -1218,7 +1213,7 @@ begin
     + 'property Giacenza: Int read write;' + #10
     + 'property PesoG: Int read write;' + #10
     + 'property Venduti: Int read write;' + #10
-    + 'property Indirizzo: string read write;' + #10
+    + 'property Indirizzo: string read;' + #10
     + 'property Categoria: string read;' + #10
     + 'property CategoriaSlug: string read;' + #10
     + 'property CategoriaId: Int read write;' + #10
@@ -1268,6 +1263,7 @@ begin
     + 'property Arrivato: TDate read write;' + #10
     + 'property Promozione: Boolean read write;' + #10
     + 'property Sconto: Int read write;' + #10
+    + 'property IndirizzoScritto: string read write;' + #10
     ;
 end;
 
@@ -1279,6 +1275,7 @@ begin
     'arrivato': Result := PspFromDate(TProdotto(Bean).Arrivato);
     'promozione': Result := PspBoolean(TProdotto(Bean).Promozione);
     'sconto': Result := PspInteger(Int64(TProdotto(Bean).Sconto));
+    'indirizzoscritto': Result := PspText(TProdotto(Bean).IndirizzoScritto);
   else
     PspBeanNoMember('TProdotto', Name);
   end;
@@ -1291,6 +1288,7 @@ begin
     'arrivato': TProdotto(Bean).Arrivato := PspToDate(Args[0], 'TProdotto.Arrivato');
     'promozione': TProdotto(Bean).Promozione := PspBeanBoolean(Args, 0, 'TProdotto.Promozione');
     'sconto': TProdotto(Bean).Sconto := Int(PspBeanInteger(Args, 0, 'TProdotto.Sconto'));
+    'indirizzoscritto': TProdotto(Bean).IndirizzoScritto := PspBeanText(Args, 0, 'TProdotto.IndirizzoScritto');
   else
     PspBeanNoMember('TProdotto', Name);
   end;
@@ -1438,13 +1436,8 @@ begin
         Result := PspInteger(Int64(Target.Venduti));
       end;
     'indirizzo':
-      if IsAssignment then
       begin
-        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.Indirizzo');
-        Target.Indirizzo := PspBeanText(Args, 0, 'TProdottoInVendita.Indirizzo');
-      end
-      else
-      begin
+        PspBeanReadOnly(IsAssignment, 'TProdottoInVendita.Indirizzo');
         PspBeanNeedCount(Args, 0, 'TProdottoInVendita.Indirizzo');
         Result := PspText(Target.Indirizzo);
       end;
@@ -1528,7 +1521,7 @@ begin
     + 'property Giacenza: Int read write;' + #10
     + 'property PesoG: Int read write;' + #10
     + 'property Venduti: Int read write;' + #10
-    + 'property Indirizzo: string read write;' + #10
+    + 'property Indirizzo: string read;' + #10
     + 'property Categoria: string read;' + #10
     + 'property CategoriaSlug: string read;' + #10
     + 'property CategoriaId: Int read write;' + #10
@@ -1578,6 +1571,7 @@ begin
     + 'property Arrivato: TDate read write;' + #10
     + 'property Promozione: Boolean read write;' + #10
     + 'property Sconto: Int read write;' + #10
+    + 'property IndirizzoScritto: string read write;' + #10
     ;
 end;
 
@@ -1589,6 +1583,7 @@ begin
     'arrivato': Result := PspFromDate(TProdottoInVendita(Bean).Arrivato);
     'promozione': Result := PspBoolean(TProdottoInVendita(Bean).Promozione);
     'sconto': Result := PspInteger(Int64(TProdottoInVendita(Bean).Sconto));
+    'indirizzoscritto': Result := PspText(TProdottoInVendita(Bean).IndirizzoScritto);
   else
     PspBeanNoMember('TProdottoInVendita', Name);
   end;
@@ -1601,6 +1596,7 @@ begin
     'arrivato': TProdottoInVendita(Bean).Arrivato := PspToDate(Args[0], 'TProdottoInVendita.Arrivato');
     'promozione': TProdottoInVendita(Bean).Promozione := PspBeanBoolean(Args, 0, 'TProdottoInVendita.Promozione');
     'sconto': TProdottoInVendita(Bean).Sconto := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.Sconto'));
+    'indirizzoscritto': TProdottoInVendita(Bean).IndirizzoScritto := PspBeanText(Args, 0, 'TProdottoInVendita.IndirizzoScritto');
   else
     PspBeanNoMember('TProdottoInVendita', Name);
   end;

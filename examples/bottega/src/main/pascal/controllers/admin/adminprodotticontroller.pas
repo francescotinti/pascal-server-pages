@@ -397,12 +397,16 @@ end;
 procedure TAdminProdottiController.Salva(Prodotto: TProdotto; Dati: TDatiProdotto);
 var
   Centesimi, Giacenza, PesoG, CategoriaId: Int;
+  EraInVendita: Boolean;
 begin
   if not Controlla(Dati, Centesimi, Giacenza, PesoG, CategoriaId) then
   begin
     MostraModulo(Prodotto);
     Exit;
   end;
+  { com'era prima di salvare: Prodotto è l'oggetto seguito dalla sessione, lo stesso che il DAO
+    cambia (in Hibernate: una sola istanza per riga), e dopo Aggiorna dice già il valore nuovo }
+  EraInVendita := Prodotto.InVendita;
   Prodotti.Aggiorna(Prodotto.Id, Modulo().Value('nome'), Modulo().Value('descrizione'), LowerCase(Modulo().Value('colore')),
     CategoriaId, Centesimi, Giacenza, PesoG, Modulo().Value('in_vendita') = '1');
   { le caratteristiche solo se il modulo le portava: chi salva senza quel campo non le cancella }
@@ -411,12 +415,12 @@ begin
   { lo stesso per le etichette }
   if Form('con_etichette') = '1' then
     SchedeTecniche.ScriviEtichette(Prodotto.Id, Modulo().Value('etichette'));
-  if Prodotto.InVendita and (Modulo().Value('in_vendita') <> '1') then
+  if EraInVendita and (Modulo().Value('in_vendita') <> '1') then
   begin
     Registra('prodotto.fuori-vendita', Modulo().Value('nome'), '');
     Flash('avviso', 'Prodotto salvato e tolto dalla vendita: il negozio non lo mostra più.');
   end
-  else if (not Prodotto.InVendita) and (Modulo().Value('in_vendita') = '1') then
+  else if (not EraInVendita) and (Modulo().Value('in_vendita') = '1') then
   begin
     Registra('prodotto.in-vendita', Modulo().Value('nome'), '');
     Flash('avviso', 'Prodotto salvato e messo in vendita.');

@@ -2,8 +2,10 @@
   Le letture passano dall'ORM: la sessione delle entità e il suo linguaggio di query, sulle classi
   TProdotto (ogni prodotto) e TProdottoInVendita (ciò che il negozio mostra: un filtro fisso). Il
   prezzo in vigore oggi è una proprietà calcolata della classe; la categoria arriva con ogni
-  prodotto (join fetch). Restano SQL scritto le vendite degli ultimi trenta giorni, che partono
-  dalle righe degli ordini, e le scritture. }
+  prodotto (join fetch). Anche le scritture: un prodotto nuovo è un oggetto dato alla sessione
+  (Persist), uno cambiato è un oggetto seguito che Flush scrive, le sole colonne cambiate. Restano
+  SQL scritto il conto delle vendite degli ultimi trenta giorni, che parte dalle righe degli
+  ordini, e la riscrittura degli indirizzi di una categoria (una update per molte righe). }
 unit prodottodao;
 
 interface
@@ -214,35 +216,30 @@ end;
 
 function TProdottoDao.Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int): Int;
 var
+  Nuovo: TProdotto;
   Slug: string;
 begin
-  Db().Prepare(BASE, 'insert into prodotti (categoria_id, nome, descrizione, prezzo, peso_g, giacenza, arrivato, colore, in_vendita) ' +
-    'values (:c, :n, :d, :p, :peso, :g, :oggi, :colore, 0)');
-  Db().ParamInteger('c', CategoriaId);
-  Db().ParamText('n', Nome);
-  Db().ParamText('d', Descrizione);
-  Db().ParamInteger('p', Prezzo);
-  Db().ParamInteger('peso', PesoG);
-  Db().ParamInteger('g', Giacenza);
-  Db().ParamDate('oggi', Oggi());
-  Db().ParamText('colore', Colore);
-  Db().Execute();
-  Result := Int(Db().LastId(BASE));
+  { un oggetto nuovo diventa una riga (in Hibernate: session.persist): fuori vendita, arrivato oggi }
+  Nuovo := TProdotto.Create();
+  Nuovo.CategoriaId := CategoriaId;
+  Nuovo.Nome := Nome;
+  Nuovo.Descrizione := Descrizione;
+  Nuovo.Prezzo := Prezzo;
+  Nuovo.PesoG := PesoG;
+  Nuovo.Giacenza := Giacenza;
+  Nuovo.Arrivato := Oggi();
+  Nuovo.Colore := Colore;
+  Nuovo.InVendita := False;
+  Result := Int(Sessione().Persist(Nuovo));
   { lo slug è unico: se il nome ne dà uno già preso, o nessuno, entra il numero del prodotto }
   Slug := SlugProposto;
   if Slug = '' then
     Slug := 'prodotto-' + IntToStr(Result)
-  else
-  begin
-    Db().Prepare(BASE, 'select count(*) as n from prodotti where slug = :s');
-    Db().ParamText('s', Slug);
-    if Int(Db().FieldInt('n')) > 0 then
-      Slug := Slug + '-' + IntToStr(Result);
-  end;
-  Db().Prepare(BASE, 'update prodotti set slug = :s where id = :id');
-  Db().ParamText('s', Slug);
-  Db().ParamInteger('id', Result);
-  Db().Execute();
+  else if Sessione().CreateQuery('from TProdotto p where p.Slug = :slug').SetText('slug', Slug).Count() > 0 then
+    Slug := Slug + '-' + IntToStr(Result);
+  { l'oggetto è seguito: basta cambiarlo, e Flush scrive la sola colonna cambiata }
+  Nuovo.Slug := Slug;
+  Sessione().Flush();
   RiscriviIndirizzi(CategoriaId);
 end;
 
@@ -265,19 +262,24 @@ begin
 end;
 
 function TProdottoDao.Aggiorna(Id: Int; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int; InVendita: Boolean): Boolean;
+var
+  Prodotto: TProdotto;
 begin
-  Db().Prepare(BASE, 'update prodotti set nome = :n, descrizione = :d, colore = :colore, categoria_id = :c, prezzo = :p, ' +
-    'giacenza = :g, peso_g = :peso, in_vendita = :v where id = :id');
-  Db().ParamText('n', Nome);
-  Db().ParamText('d', Descrizione);
-  Db().ParamText('colore', Colore);
-  Db().ParamInteger('c', CategoriaId);
-  Db().ParamInteger('p', Prezzo);
-  Db().ParamInteger('g', Giacenza);
-  Db().ParamInteger('peso', PesoG);
-  Db().ParamInteger('v', Ord(InVendita));
-  Db().ParamInteger('id', Id);
-  Result := Db().Execute() = 1;
+  { l'oggetto di quella riga, lo stesso che la richiesta ha già letto; si cambia, e Flush scrive
+    le sole colonne che non sono più quelle lette }
+  Prodotto := TProdotto(Sessione().Get('TProdotto', Id));
+  Result := Prodotto <> nil;
+  if not Result then
+    Exit;
+  Prodotto.Nome := Nome;
+  Prodotto.Descrizione := Descrizione;
+  Prodotto.Colore := Colore;
+  Prodotto.CategoriaId := CategoriaId;
+  Prodotto.Prezzo := Prezzo;
+  Prodotto.Giacenza := Giacenza;
+  Prodotto.PesoG := PesoG;
+  Prodotto.InVendita := InVendita;
+  Sessione().Flush();
   { l'indirizzo ufficiale comincia con la categoria: se è cambiata, cambia anche lui }
   RiscriviIndirizzi(CategoriaId);
 end;

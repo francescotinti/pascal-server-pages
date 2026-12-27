@@ -1,6 +1,7 @@
 { Un prodotto del catalogo, come lo vedono le viste. È anche una riga della tabella prodotti: lo dice
-  Mapping, e lo legge l'ORM (prodottodao). Due classi sulla stessa tabella: TProdotto è ogni
-  prodotto (l'area riservata, l'API con un token), TProdottoInVendita solo ciò che il negozio mostra.
+  Mapping, e lo legge e lo scrive l'ORM (prodottodao). Due classi sulla stessa tabella: TProdotto è
+  ogni prodotto (l'area riservata, l'API con un token: si scrive), TProdottoInVendita solo ciò che
+  il negozio mostra (si legge e basta).
   In quale base sta la tabella lo dice il file del sito (<entity class="TProdotto" db="bottega"/>). }
 unit prodottomodel;
 
@@ -40,6 +41,9 @@ type
     property Arrivato: TDate read FArrivato write FArrivato;
     property Promozione: Boolean read FPromozione write FPromozione;
     property Sconto: Int read FSconto write FSconto;
+    { l'indirizzo com'è nella riga: vuoto finché il prodotto non ha uno slug (Indirizzo, quello che
+      vedono le viste, in quel caso dà prodotto/NUMERO) }
+    property IndirizzoScritto: string read FIndirizzo write FIndirizzo;
     { la categoria del prodotto, come oggetto legato: la riempie la lettura (join fetch) }
     property CategoriaLegata: TCategoria read FCategoriaLegata write FCategoriaLegata;
   published
@@ -57,7 +61,7 @@ type
     property Venduti: Int read FVenduti write FVenduti;
     { indirizzo ufficiale della pagina del prodotto, dalla radice: giardino/cesoie-da-potatura;
       finché la riga non ne ha uno, prodotto/NUMERO }
-    property Indirizzo: string read GetIndirizzo write FIndirizzo;
+    property Indirizzo: string read GetIndirizzo;
     { nome e slug della categoria: quelli dell'oggetto legato }
     property Categoria: string read GetCategoria;
     property CategoriaSlug: string read GetCategoriaSlug;
@@ -82,6 +86,11 @@ begin
   Into.Table('prodotti');
   { poche colonne hanno un nome diverso dalla proprietà }
   Into.Column('OffertaFinoAl', 'offerta_al');
+  Into.Column('IndirizzoScritto', 'indirizzo');
+  { ciò che un prodotto nuovo non ha ancora resta NULL nella riga, non un testo vuoto }
+  Into.EmptyIsNull('IndirizzoScritto');
+  Into.EmptyIsNull('Slug');
+  Into.EmptyIsNull('OffertaFinoAl');
   { non è una colonna: la riempie chi conta le vendite }
   Into.Skip('Venduti');
   Into.Formula('PrezzoAttuale', PREZZO_ORA);
@@ -89,14 +98,15 @@ begin
   Into.Formula('Sconto', SCONTO_OFFERTA);
   { il legame: la colonna categoria_id porta alla riga della categoria }
   Into.Reference('CategoriaLegata', 'CategoriaId');
-  { per ora si legge e basta: le scritture sono ancora SQL nel DAO }
-  Into.ReadOnly();
 end;
 
 procedure TProdottoInVendita.Mapping(Into: TPspMapping);
 begin
   inherited Mapping(Into);
   Into.Where('InVendita = true');
+  { il negozio legge e basta: a scrivere un prodotto è l'area, con TProdotto. Di una classe di sola
+    lettura la sessione non tiene la copia dei valori: le pagine del negozio non la pagano }
+  Into.ReadOnly();
 end;
 
 function TProdotto.GetInOfferta: Boolean;

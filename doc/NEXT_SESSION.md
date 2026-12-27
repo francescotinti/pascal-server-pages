@@ -48,8 +48,10 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `PiuVenduti` e `RiscriviIndirizzi` restano SQL scritto. **Fatta P1** (proprietà calcolate:
   `Formula`, `<formula>`). **Fatta P2** (il filtro fisso sulla classe: `Where`, `<where>`). **Fatta P3** (le letture di `TProdottoDao` e del carrello sull'ORM: `TProdotto` entità con le formule
   e il legame alla categoria, `TProdottoInVendita` col filtro; pagine uguali riga per riga; costo
-  misurato e ridotto, `HISTORY.md`). **Prossima: P4**, le scritture (la classe del negozio resta di
-  sola lettura; la velocità va rimisurata dopo), poi P5 la pulizia.
+  misurato e ridotto, `HISTORY.md`). **Fatta P4** (creare e salvare un prodotto passano dalla sessione: `Persist`, `Flush`; la classe del
+  negozio resta di sola lettura; velocità rimisurata, uguale a P3). **Prossima: P5**, la pulizia
+  (`TProdottoRiga` e il suo DAO spariscono, `Caratteristiche` passa a `TSchedaTecnica`, la pagina
+  dell'etichetta smette di leggere i prodotti uno alla volta).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
@@ -211,6 +213,12 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+- **Scritture dei prodotti** (P4), da sapere: `Crea` e `Aggiorna` non sono dentro una transazione,
+  come prima (inserimento, slug e indirizzi sono tre scritture); `RiscriviIndirizzi` resta una
+  update scritta e poi svuota la sessione (ciò che la richiesta aveva letto non è più seguito).
+  L'oggetto che il controller ha in mano è quello che il DAO cambia: chi confronta «com'era» con
+  «com'è» deve ricordarselo prima di salvare (`EraInVendita` in `TAdminProdottiController.Salva`).
+  `Indirizzo` è ora di sola lettura (calcolato); la colonna è `IndirizzoScritto`, non mostrata.
 - **Letture dei prodotti** (P3), da sapere: `PiuVenduti` è SQL scritto solo per contare le vendite
   (dà i numeri dei prodotti); i prodotti li legge poi una query dell'ORM, tutti insieme (nel piano
   restava tutto SQL: scostamento riferito all'utente, che ha detto di procedere). Costo rimasto

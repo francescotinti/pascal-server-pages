@@ -2,6 +2,26 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-27 — I prodotti sull'ORM, tappa P4: le scritture
+
+- **Che cosa cambia**: `TProdottoDao.Crea` dà alla sessione un oggetto nuovo (`Persist`), poi gli
+  mette lo slug e `Flush` scrive quella sola colonna; `Aggiorna` prende l'oggetto della riga
+  (`Get`), lo cambia, e `Flush` scrive le colonne che non sono più quelle lette. Lo slug unico
+  resta logica del DAO (una `Count` col linguaggio di query); `RiscriviIndirizzi` resta SQL.
+- **Due classi, due mestieri**: `TProdotto` si scrive; `TProdottoInVendita` dichiara `ReadOnly`,
+  così le pagine del negozio non pagano la copia dei valori (nota del side agent). Misura dopo P4
+  uguale a P3: home 356→310 e 3 359→3 212, categoria 897→866 e 8 419→8 473, prodotto 1 152→1 049
+  e 11 945→11 075.
+- **Un difetto trovato dalle prove, tipico della sessione**: il controller dell'area decideva
+  «tolto dalla vendita» confrontando, dopo il salvataggio, il prodotto che aveva in mano col
+  modulo. Con la sessione quell'oggetto è lo stesso che il DAO cambia, e il confronto diceva
+  sempre «uguale»: il registro scriveva «modificato». Il controller ora ricorda com'era prima.
+- **Colonne**: `Indirizzo` delle viste è calcolato (di sola lettura: `prodotto/NUMERO` finché non
+  c'è uno slug) e la colonna vera è `IndirizzoScritto`; slug, indirizzo e fine dell'offerta vuoti
+  si scrivono NULL (`EmptyIsNull`), come li lasciava l'SQL di prima.
+- **Verifiche**: 276 verifiche della bottega, 210 e 10, risposte registrate 234, senza toccare
+  un'attesa.
+
 ## 2026-12-27 — I prodotti sull'ORM, tappa P3: le letture del negozio
 
 - **Che cosa cambia nella bottega**: `TProdotto` è un'entità (`Mapping`: tabella, le formule
