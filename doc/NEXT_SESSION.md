@@ -93,8 +93,12 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   accesso in chiaro, MD5 e SCRAM. **Deciso** (utente, 2026-12-28): tutte e due le strade insieme, le
   istruzioni preparate con `libpq` subito (fatta: S5) e il cliente in Pascal; le misure di S5 si
   rifanno col cliente nuovo. Atteso un pareggio in velocità (nota del side agent): l'unico punto in
-  cui il cliente può dare di più sono le fibre, quindi **la prova delle fibre va fatta prima di
-  G1**, col prototipo.
+  cui il cliente poteva dare di più erano le fibre. **Prova delle fibre fatta prima di G1**
+  (`HISTORY.md`): coi 24 thread di questa macchina le letture sulle fibre vanno la metà di quelle
+  che bloccano il thread; vincono solo con pochi thread e molte connessioni (uno: 27 027 giri
+  contro 7 571; quattro: +10–15%, e −30% con le istruzioni preparate). Quindi il cliente in Pascal
+  oggi toglierebbe `libpq` da installare e basta. **G1–G6 ferme in attesa dell'utente**: la
+  libreria non è cominciata, il repository non è creato.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

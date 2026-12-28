@@ -2,6 +2,36 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Cliente PostgreSQL in puro Pascal: la prova delle fibre, prima di G1
+
+- **Perché prima** (nota del side agent): con S5 fatta, il cliente in Pascal può dare velocità solo
+  se non tiene fermo un thread mentre aspetta la base. Era G5: l'ho anticipata col prototipo
+  (`~/.cache/psp/g0/pgproto.pas`, modo `conc`), prima di scrivere la libreria.
+- **Prova**: N fibre nello scheduler a più thread di Blaise (`RunSchedulerMC`, quello del server),
+  ognuna con la sua connessione e i suoi giri di tre letture; il filo è un socket che blocca (la
+  fibra tiene fermo il thread, come oggi con `libpq`) oppure le primitive delle fibre
+  (`FiberRecvT`, `FiberSendT`: la fibra si ferma e il thread serve le altre). Giri al secondo,
+  mediana di tre, somme controllate:
+
+  | fibre, thread | `libpq` | Pascal che blocca | Pascal sulle fibre | blocca, preparate | fibre, preparate |
+  |---|---|---|---|---|---|
+  | 8, 24 | 45 134 | 46 852 | 25 580 | 91 691 | 33 898 |
+  | 24, 24 | 81 494 | 82 759 | 36 117 | 151 899 | 43 282 |
+  | 96, 24 | 84 211 | 85 409 | 52 922 | 142 433 | 58 968 |
+  | 24, 4 | 26 446 | 27 042 | 29 179 | 51 502 | 33 520 |
+  | 96, 4 | 25 668 | 26 087 | 30 284 | 48 338 | 35 372 |
+
+- **Esito**: coi 24 thread di questa macchina le fibre vanno la metà del socket che blocca, e con
+  le istruzioni preparate un terzo; consumano anche più CPU (2,5 s contro 1,7 s). Con 4 thread
+  vincono del 10–15% senza istruzioni preparate e perdono del 30% con. Con un thread solo e 24
+  connessioni vincono di molto (27 027 contro 7 571): un thread che ne serve tante è il loro caso.
+  Una fibra sola su un thread: 6 906 contro 7 582.
+- **Lettura**: il costo è nel fermare e riprendere una fibra fra più thread, non nel protocollo
+  (`libpq` e Pascal che blocca sono pari in ogni riga). È lo stesso segno della prova del
+  2026-12-18 coi pezzi del server di Blaise (15–25% più piano).
+- **Non misurato**: dentro `pspd` vero; una base in rete, dove l'attesa è più lunga e fermare un
+  thread costa di più.
+
 ## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S5: PostgreSQL
 
 - **Perché adesso**: G0 ha mostrato che su PostgreSQL il guadagno sta qui e non nel cliente; l'utente
