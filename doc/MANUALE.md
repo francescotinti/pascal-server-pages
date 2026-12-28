@@ -578,6 +578,9 @@ Tre cose da sapere:
   (niente apici) e la stessa transazione della pagina.
 - `DB.LastId` vale per gli `insert` fatti dalla stessa pagina; con PostgreSQL è un errore chiederlo prima di
   un `insert` che generi un identificativo.
+- La connessione alla base non è nuova a ogni pagina: il server la tiene e la dà alla pagina successiva. Ciò
+  che una pagina lascia sulla connessione (un `PRAGMA`, una tabella temporanea) lo trova chi arriva dopo:
+  una pagina non conti su una connessione pulita, e non lasci nulla dietro di sé.
 
 Esempi completi: `www/messaggi.psp`; un sito intero in `examples/emporio`.
 

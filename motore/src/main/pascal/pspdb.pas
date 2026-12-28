@@ -157,6 +157,10 @@ type
     FExtra: TList<TPspDbStatement>;
     { le basi la cui transazione aperta non si può più confermare (MarkRollbackOnly) }
     FRollbackOnly: TList<String>;
+    { le connessioni su cui questa pagina ha eseguito una scrittura: LastId vale solo per quelle
+      (una connessione ripresa ricorda l'identificativo di una pagina di prima) }
+    FWritten: TList<TDbConnection>;
+    procedure NoteWrite(Conn: TDbConnection);
     procedure ForgetRollbackOnly(const Conn: string);
     { la connessione di una migrazione, prestata dal server: non è di questa sessione }
     FLent: TDbConnection;
@@ -436,6 +440,10 @@ begin
   FUseLock := TPspLock.Create();
   FPool := TDbPool.Create();
   FPool.MaxIdle := 8;
+  { anche le connessioni di SQLite restano fra una richiesta e l'altra: non per il costo di aprire
+    un file, ma perché ciò che una connessione tiene (le pagine lette, le istruzioni preparate)
+    non si rifaccia a ogni pagina }
+  FPool.KeepSqlite := True;
   FPool.IdleMaxMs := PspDbIdleMaxMs;
   FPool.IdleProbeMs := PspDbIdleProbeMs;
   StatementTimeoutMs := PspDefaultStatementTimeoutMs;
@@ -732,6 +740,7 @@ begin
   try
     RaisePrepareError();
     Result := FStatement.Execute();
+    FSession.NoteWrite(Conn);
   except
     on E: Exception do
     begin
@@ -1081,6 +1090,7 @@ begin
   FConns := TList<TDbConnection>.Create();
   FExtra := TList<TPspDbStatement>.Create();
   FRollbackOnly := TList<String>.Create();
+  FWritten := TList<TDbConnection>.Create();
   FMain := TPspDbStatement.Create();
   FMain.FSession := Self;
 end;
@@ -1108,6 +1118,7 @@ var
   Conn: TDbConnection;
 begin
   Attachment := nil;
+  FWritten.Clear();
   for Index := 0 to FExtra.Count - 1 do
     FExtra[Index].CloseQuery();
   FMain.CloseQuery();
@@ -1116,9 +1127,10 @@ begin
     Conn := FConns[Index];
     if FRegistry <> nil then
       FRegistry.CountUse(Conn.Name, -1);
-    { una connessione a un server torna fra quelle tenute da parte, se è sana; una transazione
-      aperta e non confermata si annulla in tutti e due i casi, anche dopo un errore della pagina }
-    if (Conn.Kind <> dkSqlite) and (FRegistry <> nil) then
+    { una connessione torna fra quelle tenute da parte, se è sana (una base SQLite in memoria mai:
+      la chiude il pool); una transazione aperta e non confermata si annulla in tutti e due i
+      casi, anche dopo un errore della pagina }
+    if FRegistry <> nil then
       FRegistry.Pool.Give(Conn)
     else
       Conn.Close();
@@ -1188,10 +1200,37 @@ begin
   Result.Prepare(Conn, Sql);
 end;
 
-function TPspDbSession.LastId(const Conn: string): Int64;
+procedure TPspDbSession.NoteWrite(Conn: TDbConnection);
+var
+  Index: Int;
 begin
+  for Index := 0 to FWritten.Count - 1 do
+    if FWritten[Index] = Conn then
+      Exit;
+  FWritten.Add(Conn);
+end;
+
+function TPspDbSession.LastId(const Conn: string): Int64;
+var
+  Target: TDbConnection;
+  Index: Int;
+  Written: Boolean;
+begin
+  Target := NeedConn(Conn);
+  { la connessione può venire da un'altra pagina, e ricorda l'ultimo identificativo di quella:
+    finché questa pagina non ha scritto, vale come una connessione appena aperta }
+  Written := False;
+  for Index := 0 to FWritten.Count - 1 do
+    if FWritten[Index] = Target then
+      Written := True;
+  if not Written then
+  begin
+    if Target.Kind = dkPostgres then
+      raise Exception.Create('DB.LastId: su ' + Conn + ' nessun identificativo generato da un insert di questa pagina');
+    Exit(0);
+  end;
   try
-    Result := NeedConn(Conn).Link.LastRowId();
+    Result := Target.Link.LastRowId();
   except
     { PostgreSQL: errore se in questa connessione nessun insert ha ancora generato un id }
     on E: EPostgres do

@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-26. Qui solo ciò che è aperto. Le note delle tappe finite (che cosa è stato fatto, le
+Aggiornato il 2026-12-28. Qui solo ciò che è aperto. Le note delle tappe finite (che cosa è stato fatto, le
 scelte, ciò che non è stato provato tappa per tappa) sono in `doc/NOTE_TAPPE.md`; il racconto in
 `doc/HISTORY.md`.
 
@@ -67,6 +67,12 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   degli indirizzi, i `paesi` (chiave di testo), e i DAO che non erano nel piano (foto, registro).
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
+- **Istruzioni preparate tenute da parte** (approvato il 2026-12-28, per il 13–15% del profilo): **fatta
+  S0** (le connessioni SQLite restano fra le pagine, una per thread; `basedb`: `KeepSqlite`,
+  `MaxIdleSqlite`). Restano, approvate: S1 nella libreria le istruzioni tenute per connessione su
+  SQLite (riportate a zero invece che distrutte, tetto, spento se non lo si chiede); S2 acceso nel
+  motore con 64 per connessione e un'opzione, misurato (sotto il 3% si riferisce e si propone di non
+  accenderlo); S3 nuovo profilo con PDR; S4 MySQL. PostgreSQL fuori dal piano.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
   sul DAO generico le categorie, l'elenco degli errori, gli utenti, le caratteristiche dei prodotti (H2) e
   l'elenco dei prodotti dell'area (H3d).
@@ -106,7 +112,14 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   richiesta senza `--dev`. Il guadagno di «FindClass» va rimisurato a parità di posizione di `WeakMutex`.
 - Memoria per pagina: un conto complessivo oltre il tetto di 8 MB a testo. `Response.Flush` e il limite di
   tempo per pagina: «se servirà».
-- `DB.LastId` su PostgreSQL su una connessione ripresa dà l'identificativo di una pagina precedente.
+- **Memoria con PostgreSQL e MySQL sotto carico** (misurato il 2026-12-28, programma senza modifiche, pagina
+  dei messaggi puntata sul server, 20 richieste insieme, 24 thread): PostgreSQL da 33,5 a 43,3 MB in 1,8
+  milioni di richieste e saliva ancora; MariaDB da 25,9 a 28,5 MB, quasi ferma. Non è una perdita (la
+  memoria viva delle librerie C resta identica al byte): è memoria che `malloc` trattiene nelle arene
+  dei thread; con `MALLOC_ARENA_MAX=1` si ferma a 34,0 MB, con 4 a 35,7. Nessuna verifica automatica la
+  guarda (quella del server usa solo SQLite). Da decidere: una nota per chi installa
+  (`MALLOC_ARENA_MAX` nel servizio), una verifica sui server, o niente. Non misurato: a quante richieste
+  si ferma con le arene predefinite; MySQL 8.
 - Rimedi rimasti per i difetti di Blaise (`doc/TECNICO.md`): toglierli uno alla volta misurando;
   `InstallBlaiseTlsProvider` per la posta.
 - Quarto plugin `pasbuild linkcheck` per il controllo finale di `build.sh`; le build in parallelo (`-T`).
@@ -229,11 +242,18 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
 - **Costo rimasto dell'ORM nel negozio** (profilo con PDR del 2026-12-28, `HISTORY.md`), fatto
   il primo candidato (i più venduti della home con una lettura sola: home da −13% a −5% con una
-  connessione, da −5% a +2% con 24). Restano, non approvati: le istruzioni preparate tenute da
-  parte per connessione (in `basedb` o in `pspdb`: oggi ogni richiesta prepara da capo, 13–15%
-  del tempo; varrebbe per tutte le pagine, prodotto compreso, che è a −10%); il conteggio dei
-  riferimenti, che è di Blaise. La query dei più venduti porta i numeri dei prodotti nel testo
+  connessione, da −5% a +2% con 24). Le istruzioni preparate tenute da parte sono un piano approvato («Che
+  cosa si fa dopo»). Resta, non approvato: il conteggio dei riferimenti, che è di Blaise. La query dei più venduti porta i numeri dei prodotti nel testo
   (`in (3, 17, …)`): ogni insieme diverso è un testo diverso fra i 512 che la libreria tiene.
+- **Connessioni SQLite tenute** (S0, 2026-12-28), da sapere e da decidere con S1: una connessione
+  ferma da 30 secondi si chiude (`PspDbIdleMaxMs`, nato per i server): su un sito con poche visite
+  ogni richiesta apre e prepara da capo come prima, e le misure con `ab` mostrano il caso migliore;
+  da decidere se per SQLite quel tempo va allungato (di contro: un file della base sostituito resta
+  invisibile per quel tempo). Dopo 3 secondi di riposo la connessione è provata con un `select 1`,
+  anche su SQLite. Accettato dall'utente: `PRAGMA` e tabelle temporanee passano da una pagina
+  all'altra. Le verifiche di memoria della prova del server girano con un'arena sola di `malloc`:
+  con le arene predefinite il livello sale a gradini (non misurato fin dove). Non misurato: quanto
+  vale S0 da sola in velocità.
 - **Chiave di testo**: `paesi` non è un'entità perché nell'ORM la chiave è un intero solo. Se
   servirà, è una tappa nella libreria `pasbernate`.
 - **Scritture degli ordini** (O2), da sapere: dentro la transazione la riga dell'ordine nasce con

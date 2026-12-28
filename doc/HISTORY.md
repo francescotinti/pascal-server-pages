@@ -2,6 +2,49 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S0: le connessioni SQLite restano fra le pagine
+
+Piano approvato dall'utente (S1–S4: le istruzioni preparate tenute per connessione, in `basedb`; SQLite
+poi MySQL; PostgreSQL fuori). Prima di scrivere si è visto che la premessa era sbagliata per SQLite: le
+connessioni si chiudevano a fine pagina, e una cache per connessione sarebbe morta con la richiesta.
+Aggiunta, con l'OK dell'utente, la tappa S0.
+
+- **Perché non si tenevano**: nessun motivo scritto. Il riuso nacque per i due motori di rete, dove
+  aprire costa (PostgreSQL da 410 a 10 500 richieste al secondo); SQLite restò fuori perché aprire un
+  file costa poco.
+- **Libreria `basedb`** (commit `e032bea`, 29 test): `TDbPool.KeepSqlite` (spento se non lo si
+  chiede) e `MaxIdleSqlite`, un tetto a parte; una base in memoria non si tiene mai; una connessione
+  ripresa fa ripartire il tempo massimo contato dall'apertura e dimentica le righe cambiate da chi
+  l'aveva prima (`ForgetChanges`).
+- **Motore**: il pool tiene le connessioni SQLite, una per thread del server (`pspdmain.pas`).
+- **Stato ereditato dalla pagina di prima** (nota del side agent: non era fra i rischi detti
+  all'utente). Due casi trovati dalle prove e corretti: `DB.LastId` dava l'identificativo della pagina
+  precedente (ora la sessione dei dati ricorda su quali connessioni la pagina ha scritto: vale per le
+  tre basi, e chiude il difetto aperto su PostgreSQL; test nuovo sui tre server,
+  `LastIdOnAReusedConnection`); `DB.Execute` su una `create table` riportava le righe cambiate
+  dalla pagina di prima (`sqlite3_changes` non si azzera). Una prima correzione di questo secondo
+  caso cambiava anche un comportamento vecchio dentro la stessa pagina (`Execute` su una `select`
+  dopo una `update`): se n'è accorta una risposta registrata, ed è stata ristretta alle connessioni
+  riprese. Non corretti, accettati dall'utente: `PRAGMA` e tabelle temporanee restano per chi arriva
+  dopo, come sui server.
+- **La verifica di memoria del server falliva** (60 000 richieste a 20 insieme, soglia 1 500 kB):
+  tre volte su tre col pool di 8 (+2 136, +1 704, +3 156 kB), 3 su 20 col tetto per thread, 0 su 20
+  senza la modifica. Misure a blocchi (programmi in `~/.cache/psp/misure-s0`): senza, 26,6 MB fermi;
+  col pool di 8, da 22 a 30,9 MB in 3,6 milioni di richieste, ancora in salita; con 1 o 8 richieste
+  insieme, ferma; col tetto, fra 20,6 e 24,7 MB, a gradini; con `--threads=4` ferma (20,5 MB).
+- **La causa** (chiesta dall'utente prima di decidere): non è una perdita. Col tracciatore
+  precaricato la memoria viva delle librerie C è identica al byte a 180 000 e a 900 000 richieste
+  (SQLite col tetto: 3 132 808 byte in 2 788 blocchi; PostgreSQL col programma di prima: 1 692 958 in
+  11 221) mentre il programma cresce; `pmap` ai due momenti mette la crescita in una ventina di
+  arene di `malloc`, 50–260 kB l'una. E c'era già senza S0 sulle basi in rete, mai guardata perché
+  la verifica usa solo SQLite: PostgreSQL da 33,5 a 43,3 MB in 1,8 milioni di richieste (con
+  un'arena sola ferma a 34,0; con quattro a 35,7), MariaDB da 25,9 a 28,5.
+- **La verifica cambia** (deciso dall'utente): i programmi di cui la prova del server misura la
+  memoria partono con `MALLOC_ARENA_MAX=1` (`MeasuredSite`). Così: 20 giri su 20 col tetto e 20 su
+  20 senza.
+- **Non misurato**: quanto vale S0 da sola in velocità (il guadagno atteso viene con S1); a quante
+  richieste si ferma la memoria con le arene predefinite; MySQL 8 sotto carico.
+
 ## 2026-12-28 — I più venduti della home con una lettura sola
 
 - **Dal profilo con PDR** (voce sotto): la home chiamava `PiuVenduti` una volta per categoria, e

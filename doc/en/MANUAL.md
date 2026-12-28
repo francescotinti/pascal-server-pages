@@ -579,6 +579,9 @@ Three things to know:
   (no single quotes), and the same transaction of the page.
 - `DB.LastId` applies to the `insert` statements made by the same page; with PostgreSQL it is an error to ask for it before
   an `insert` that generates an identifier.
+- The connection to the database is not new for every page: the server keeps it and gives it to the next page.
+  What a page leaves on the connection (a `PRAGMA`, a temporary table) is found by whoever comes next: a page
+  should not count on a clean connection, nor leave anything behind.
 
 Complete examples: `www/messaggi.psp`; a whole site in `examples/emporio`.
 

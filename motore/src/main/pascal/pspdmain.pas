@@ -21,7 +21,7 @@ var
 implementation
 
 uses
-  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, pspjobs, pspmetrics, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, psporm, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator;
+  SysUtils, StrUtils, Generics.Collections, IO.Files, async.fibers, psphttp, psppaths, pspdb, pspserver, pspstatus, pspjobs, pspmetrics, psputil, pspconfig, pspstdbeans, pspbean, pspcontext, pspmigrate, psporm, pspsessiondb, pspredis, pspsessionredis, psplog, psplogdb, logkit.logger, basedb.connection, migrationsdb.migrator, runtime.thread;
 
 var
   GServer: TPspHttpListener;
@@ -574,6 +574,12 @@ begin
     WriteLn(ProgramName + ': --threads fra 0 (uno per processore) e 1024');
     LeaveWith(2);
   end;
+  { le connessioni SQLite tenute da parte: una per thread. Con meno, quelle in più si aprono e si
+    chiudono di continuo accanto a quelle tenute, e la memoria del programma sale (misurato) }
+  if Threads > 0 then
+    GHandler.Engine.Databases.Pool.MaxIdleSqlite := Threads
+  else
+    GHandler.Engine.Databases.Pool.MaxIdleSqlite := GetCPUCount();
   { quanto può tacere una connessione prima di essere chiusa }
   ReadTimeoutSeconds := StrToIntDef(Option('read-timeout', IntToStr(PspDefaultReadTimeoutMs div 1000)), -1);
   if (ReadTimeoutSeconds < 0) or (ReadTimeoutSeconds > 3600) then

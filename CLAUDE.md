@@ -45,7 +45,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 304 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 305 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`, `pspsessionredis.pas`: nella base di dati, in Redis; `pspredis.pas` il cliente Redis, senza dipendenze dal motore) ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni; `pspcache.pas` validatori, 304 e scelta della compressione, senza dipendenze dal motore; `pspstatus.pas` lo stato di salute e le misure sulla porta di `--status-port`, `pspmetrics.pas` i conti, senza dipendenze dal motore; `pspjobs.pas` i lavori in sottofondo e a orario del sito, `<job>` e `TPspJob`, `pspjobqueue.pas` la loro coda nella base, tabella `psp_jobs`) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta (sopra `mailkit`) · `pspmultipart.pas`, `pspupload.pas` moduli
@@ -78,7 +78,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - Libreria `basedb` (driver SQLite, PostgreSQL, MySQL): commit fissato in `toolchain.version`, clonata in
   `~/.cache/psp/basedb`; per lavorarci `BASEDB_SRC=~/IdeaProjects/basedb` davanti ai comandi di build; tutta in
   inglese; suo `build.sh` con `PASBUILD`, `BLAISE` e `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8`:
-  attesi 28 test (`PASBUILD=~/.cache/psp/pasbuild/bin/pasbuild`,
+  attesi 29 test (`PASBUILD=~/.cache/psp/pasbuild/bin/pasbuild`,
   `BLAISE=~/.cache/psp/blaise/src/compiler/target/blaise`). Un messaggio nuovo della libreria che una pagina può vedere va in `PspDbText` (`pspdb.pas`),
   altrimenti esce in inglese.
 - Libreria `migrationsdb` (migrazioni dello schema, sopra `basedb`; repository `francescotinti/migrationsdb`):
@@ -129,7 +129,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (304 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (305 tests)»
     ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (276): tre righe «ALL OK (N checks)»
@@ -374,6 +374,12 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `--debug-opdf` il sito va compilato a mano dai sorgenti (il comando di `compiler.log` senza le cartelle
   `units`: quattordici minuti) e parte solo con `LD_PRELOAD` di una libreria che definisce vuoti i due nomi
   `abstract` che mancano (`HISTORY.md`, 2026-12-27, P3).
+- I programmi di cui la prova del server misura la memoria partono con `MALLOC_ARENA_MAX=1`
+  (`MeasuredSite` in `server.livetests.pas`): con un'arena di `malloc` per thread la memoria sale a gradini
+  per milioni di richieste senza che ci sia una perdita (`HISTORY.md`, 2026-12-28). Per distinguere: il
+  tracciatore precaricato (memoria viva uguale a due lunghezze) e `pmap -x` ai due momenti.
+- Le connessioni (SQLite comprese) passano da una pagina all'altra: ciò che una pagina lascia sulla
+  connessione (`PRAGMA`, tabelle temporanee) lo trova la successiva.
 - Blaise conta i riferimenti: due oggetti che si tengono a vicenda (una lista che contiene chi la possiede)
   non si liberano mai. Una crescita a ogni richiesta dopo una modifica: cercare prima un ciclo.
 - Il costo di qualcosa che si aggiunge a ogni risposta si misura su una pagina veloce: `utilita.psp` impiega

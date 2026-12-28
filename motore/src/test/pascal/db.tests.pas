@@ -39,6 +39,7 @@ type
     procedure ExecuteAndRows;
     procedure ExtraStatements;
     procedure LastIdOfThePage;
+    procedure LastIdOnAReusedConnection;
     procedure Transactions;
     procedure OpenTransactionIsUndoneAtTheEnd;
     procedure UnknownDatabase;
@@ -923,6 +924,65 @@ begin
   AssertEquals(Int64(2), FSession.LastId('PROVA'));
   Reopen();
   AssertEquals('vale per gli insert della stessa pagina', Int64(0), FSession.LastId('prova'));
+end;
+
+{ Sui server la connessione di una pagina passa alla successiva: l'identificativo dell'insert di
+  prima non è di questa pagina. }
+procedure TDbTests.LastIdOnAReusedConnection;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Address, Message, Columns: string;
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Server: Int;
+begin
+  for Server := 0 to 2 do
+  begin
+    Address := GetEnvironmentVariable(Variables[Server]);
+    if Address <> '' then
+    begin
+      Columns := '(id integer auto_increment primary key, nome text)';
+      if Server = 0 then
+        Columns := '(id serial primary key, nome text)';
+      Registry := TPspDbRegistry.Create();
+      Registry.Add('base', Address);
+      Session := TPspDbSession.Create(Registry);
+      Session.Prepare('base', 'drop table if exists psp_prova_lastid');
+      Session.Execute();
+      Session.Prepare('base', 'create table psp_prova_lastid ' + Columns);
+      Session.Execute();
+      Session.Prepare('base', 'insert into psp_prova_lastid (nome) values (:nome)');
+      Session.ParamText('nome', 'uno');
+      Session.Execute();
+      AssertEquals(Variables[Server] + ': dopo il primo insert', Int64(1), Session.LastId('base'));
+      Session.Finish();
+      AssertEquals(Variables[Server] + ': la connessione è tenuta da parte', 1, Registry.IdleCount());
+      { un'altra pagina, la stessa connessione: prima di un suo insert non c'è un identificativo }
+      Session := TPspDbSession.Create(Registry);
+      Session.Prepare('base', 'select count(*) from psp_prova_lastid');
+      AssertFalse(Session.EOF());
+      AssertEquals(Variables[Server] + ': la connessione è stata ripresa', 0, Registry.IdleCount());
+      Message := '';
+      try
+        Message := IntToStr(Session.LastId('base'));
+      except
+        on E: Exception do
+          Message := E.Message;
+      end;
+      if Server = 0 then
+        AssertEquals('DB.LastId: su base nessun identificativo generato da un insert di questa pagina', Message)
+      else
+        AssertEquals(Variables[Server] + ': prima di un insert di questa pagina', '0', Message);
+      Session.Prepare('base', 'insert into psp_prova_lastid (nome) values (:nome)');
+      Session.ParamText('nome', 'due');
+      Session.Execute();
+      AssertEquals(Variables[Server] + ': dopo un insert di questa pagina', Int64(2), Session.LastId('base'));
+      Session.Prepare('base', 'drop table psp_prova_lastid');
+      Session.Execute();
+      Session.Finish();
+    end;
+  end;
 end;
 
 procedure TDbTests.Transactions;

@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (304 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (305 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), bottega (276): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
@@ -1421,7 +1421,8 @@ is a fixed text: values pass only as parameters. Without `BeginTransaction` ever
 at once; at the end of the page (also because of an error) the statements are closed and a transaction left open
 is rolled back. `DB.Prepare` holds one statement at a time (a new one closes the previous one); `DB.Query` gives
 others (at most 32 open per page) on the same connection and transaction. `DB.LastId`: `last_insert_rowid()`,
-`lastval()`, `last_insert_id()`. Assigning to a `TPspQuery` variable a value that is not one gives an error
+`lastval()`, `last_insert_id()`, but only after a write of this page on that connection: before that it
+gives 0 (on PostgreSQL an error), even when the connection comes from another page. Assigning to a `TPspQuery` variable a value that is not one gives an error
 when running.
 
 **Times**: a wait of 2 seconds if the SQLite database is busy with another request; a statement is interrupted
@@ -1512,8 +1513,11 @@ instead of marking the version as done, and one row per file is kept instead of 
 
 ### SQLite
 
-The program asks for `libsqlite3.so.0`, which is there wherever SQLite is. SQLite's connections are closed at
-the end of the page. Under load (20 connections at once, `ab`): reads with a nested statement 1,500 per second,
+The program asks for `libsqlite3.so.0`, which is there wherever SQLite is. SQLite's connections stay
+open between one page and the next like those of the servers (at most one per thread of the server, 30
+seconds): what a page leaves on the connection (`PRAGMA`, temporary tables) is found by the next one; a
+database file replaced under the running program is seen when the idle connections expire. A database in
+memory is not kept. Under load (20 connections at once, `ab`): reads with a nested statement 1,500 per second,
 memory steady (also on pages that fail in the middle of a transaction); writes about 60 per second and, with 20
 writers at once, a tenth refused with "database is locked" after the 2 seconds of waiting: it is SQLite with its
 default journal, one `fsync` per insert. The refused request receives a 500 and does not write halfway.
@@ -1532,8 +1536,10 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
   types (uuid, json, intervals, bytea) arrive as PostgreSQL writes them.
 - Connections kept aside between one page and the next (at most 8 per database, 30 seconds, with a probe after
   3 seconds of rest); a connection on which a statement has failed is closed. `DB.LastId` is
-  `lastval()`: on a reused connection, without an insert in the page, it can give the identifier of a
-  previous page.
+  `lastval()`, and holds only after an insert of this page. Under load the memory of the program rises
+  for millions of requests (measured: from 33.5 to 43.3 MB with 20 requests at once): it is memory that
+  `malloc` keeps in the arenas of the threads, not a leak; with `MALLOC_ARENA_MAX=1` in the environment
+  it stops at 34 MB.
 - An error carries the SQL state at the end ("(stato SQL 23505)"): `TPspDao` recognises the duplicate key by it.
 - Measurements (local PostgreSQL 18, 16 connections at once): a select with one parameter 16,000 requests per
   second. Memory: with one thread steady (22,044 kB for 320,000 requests); with the default 24 threads it rises,

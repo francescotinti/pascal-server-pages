@@ -49,7 +49,7 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (304 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (305 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (276): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
@@ -1408,7 +1408,8 @@ testo fisso: i valori passano solo come parametri. Senza `BeginTransaction` ogni
 subito; a fine pagina (anche per un errore) le istruzioni si chiudono e una transazione rimasta aperta si
 annulla. `DB.Prepare` tiene un'istruzione alla volta (una nuova chiude la precedente); `DB.Query` ne dà altre
 (al più 32 aperte per pagina) sulla stessa connessione e transazione. `DB.LastId`: `last_insert_rowid()`,
-`lastval()`, `last_insert_id()`. Assegnare a una variabile `TPspQuery` un valore che non lo è dà errore
+`lastval()`, `last_insert_id()`, ma solo dopo una scrittura di questa pagina su quella connessione: prima
+dà 0 (su PostgreSQL un errore), anche se la connessione viene da un'altra pagina. Assegnare a una variabile `TPspQuery` un valore che non lo è dà errore
 eseguendo.
 
 **Tempi**: attesa di 2 secondi se la base SQLite è occupata da un'altra richiesta; un'istruzione è interrotta
@@ -1495,8 +1496,11 @@ invece di segnare la versione come fatta, e si tiene una riga per file invece di
 
 ### SQLite
 
-Il programma chiede `libsqlite3.so.0`, che c'è dovunque c'è SQLite. Le connessioni di SQLite si chiudono a
-fine pagina. Sotto carico (20 connessioni insieme, `ab`): letture con un'istruzione annidata 1 500 al secondo,
+Il programma chiede `libsqlite3.so.0`, che c'è dovunque c'è SQLite. Le connessioni di SQLite restano
+aperte fra una pagina e l'altra come quelle dei server (al più una per thread del server, 30 secondi): ciò
+che una pagina lascia sulla connessione (`PRAGMA`, tabelle temporanee) lo trova la successiva; un file
+della base sostituito sotto il programma acceso si vede quando le connessioni ferme scadono. Una base in
+memoria non si tiene. Sotto carico (20 connessioni insieme, `ab`): letture con un'istruzione annidata 1 500 al secondo,
 memoria ferma (anche su pagine che falliscono a metà transazione); scritture circa 60 al secondo e, con 20
 scrittori insieme, un decimo rifiutato con «database is locked» dopo i 2 secondi d'attesa: è SQLite col suo
 diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 500 e non scrive a metà.
@@ -1515,8 +1519,9 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
   tipi (uuid, json, intervalli, bytea) arrivano come li scrive PostgreSQL.
 - Connessioni tenute da parte fra una pagina e l'altra (al più 8 per base, 30 secondi, con una prova dopo
   3 secondi di riposo); una connessione su cui un'istruzione è fallita si chiude. `DB.LastId` è
-  `lastval()`: su una connessione ripresa, senza un insert nella pagina, può dare l'identificativo di una
-  pagina precedente.
+  `lastval()`, e vale solo dopo un insert di questa pagina. Sotto carico la memoria del programma sale
+  per milioni di richieste (misurato: da 33,5 a 43,3 MB con 20 richieste insieme): è memoria che `malloc`
+  trattiene nelle arene dei thread, non una perdita; con `MALLOC_ARENA_MAX=1` nell'ambiente si ferma a 34 MB.
 - Un errore porta in coda lo stato SQL («(stato SQL 23505)»): `TPspDao` ci riconosce la chiave doppia.
 - Misure (PostgreSQL 18 in locale, 16 connessioni insieme): una select con un parametro 16 000 richieste al
   secondo. Memoria: con un thread ferma (22 044 kB per 320 000 richieste); coi 24 thread predefiniti sale

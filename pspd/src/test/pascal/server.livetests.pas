@@ -85,6 +85,7 @@ type
   TServerLiveTests = class(TLiveTestCase)
   private
     FRepository, FProgram, FTools, FData, FWritten: string;
+    function MeasuredSite(const Executable: string): TTestSite;
     function Server(const Root: string; const Options: array of string): TTestSite;
     function Refused(const Options: array of string): Int;
     function Python(const Arguments: array of string): TTestSite;
@@ -441,11 +442,21 @@ begin
 end;
 
 { Il server sulle pagine di una cartella, con quelle opzioni: da avviare. }
+{ Un programma di cui si misura la memoria: con un'arena sola di malloc. Con un'arena per thread la
+  memoria che malloc trattiene sale a gradini per milioni di richieste (misurato il 2026-12-28, anche
+  col programma di prima e una base in rete), e un gradino dentro la finestra di una verifica la fa
+  fallire senza che ci sia una perdita; con un'arena sola il livello è fermo e una perdita si vede. }
+function TServerLiveTests.MeasuredSite(const Executable: string): TTestSite;
+begin
+  Result := Self.NewSite(Executable);
+  Result.Environment('MALLOC_ARENA_MAX', '1');
+end;
+
 function TServerLiveTests.Server(const Root: string; const Options: array of string): TTestSite;
 var
   Index: Int;
 begin
-  Result := Self.NewSite(FProgram);
+  Result := Self.MeasuredSite(FProgram);
   Result.Option('--root=' + Root);
   for Index := 0 to High(Options) do
     Result.Option(Options[Index]);
@@ -1930,7 +1941,7 @@ begin
     Self.Done();
     Exit;
   end;
-  Site := Self.NewSite(Shop);
+  Site := Self.MeasuredSite(Shop);
   Site.Option('--root=' + FRepository + '/tests/pagine-oggetti');
   Site.Option('--dev');
   Site.Option('--quiet');
@@ -1986,7 +1997,7 @@ begin
     Self.Done();
     Exit;
   end;
-  Site := Self.NewSite(Skeleton);
+  Site := Self.MeasuredSite(Skeleton);
   Site.Option('--root=' + Folder + '/www');
   Site.Option('--views=' + Folder + '/views');
   Site.Option('--context=' + Folder + '/context.xml');
@@ -2046,7 +2057,7 @@ begin
   Images := FRepository + '/tests/immagini';
   ForceDirectories(FData + '/posta');
   ForceDirectories(Saved);
-  Site := Self.NewSite(Shop);
+  Site := Self.MeasuredSite(Shop);
   { l'amministratore della prova: nome e parola valgono solo per questo server, su questa base }
   Site.Environment('BOTTEGA_ADMIN', 'prova');
   Site.Environment('BOTTEGA_ADMIN_PASSWORD', 'parola-solo-per-la-prova');
