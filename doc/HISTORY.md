@@ -2,6 +2,57 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Le fibre di Blaise: dove va il tempo, e una correzione provata su una copia
+
+- **Richiesta** (utente): prima di decidere su G1–G6, vedere se le fibre si possono correggere perché il
+  Pascal vada più forte; se sì, aggiornare la bozza per l'autore di Blaise con i numeri del confronto.
+- **Che cosa ho trovato** leggendo `async.io.pas`, `async.fibers.pas`, `async.reactor.epoll.pas` (commit
+  `6d6f9b6a`): ogni attesa di un socket fa due `epoll_ctl` (ADD e DEL); un solo thread per volta aspetta
+  nel reattore; ogni fibra pronta passa dalla coda globale (un lucchetto), sveglia sempre il thread 0
+  (`futex`, che dorma o no) e scrive nell'`eventfd`, che fa tornare a vuoto la prossima `epoll_wait`;
+  `GTaskMtx` preso due volte a giro; un thread senza lavoro guarda due volte la coda di tutti gli altri.
+- **Correzioni**, su una copia delle unità (`~/.cache/psp/g0/patch`; gli strumenti di lavoro non sono
+  toccati): 1 si sveglia un thread che dorme davvero; 2 un reattore per thread, e la prima fibra pronta
+  resta sul thread che l'ha trovata; 3 una `epoll_ctl` per attesa (il descrittore resta registrato,
+  `EPOLLONESHOT`); 4 nessun lucchetto a ogni giro; 5 due sole code guardate a giro da chi non ha lavoro.
+- **Misura** (prototipo `pgproto`, giri di tre letture al secondo, mediana di tre; fibre, thread |
+  `libpq` | Pascal che blocca | Pascal sulle fibre oggi | corrette):
+
+  | fibre, thread | `libpq` | Pascal che blocca | fibre oggi | fibre corrette |
+  |---|---|---|---|---|
+  | 8, 24 | 46 110 | 46 852 | 25 417 | 42 667 |
+  | 24, 24 | 79 602 | 82 616 | 37 008 | 72 617 |
+  | 96, 24 | 82 333 | 83 045 | 52 117 | 78 303 |
+  | 24, 4 | 26 505 | 27 242 | 28 219 | 67 701 |
+  | 96, 4 | 26 403 | 26 172 | 30 113 | 67 133 |
+  | 24, 1 | 7 638 | 7 903 | 27 149 | 30 534 |
+
+  Con le istruzioni preparate (blocca | oggi | corrette): 8/24 90 652, 34 006, 76 923; 24/24 151 899,
+  41 703, 119 701; 96/24 145 455, 56 206, 104 121; 24/4 51 064, 32 922, 83 333; 96/4 48 290, 35 582,
+  74 766; 24/1 14 423, 29 091, 35 714. A tappe, 24 fibre su 24 thread: 37 000 oggi, 54 800 con la sola 1,
+  62 500 con 1–3, 72 600 con tutte.
+- **Esito**: con 4 thread le fibre corrette vanno 2,4 volte il socket che blocca; con 24 thread si
+  avvicinano (88–94%, 72–85% con le istruzioni preparate) ma non lo superano: restano una `epoll_ctl` e
+  una `epoll_wait` per ogni `recv`.
+- **Il nostro server** gira sullo stesso scheduler: `pspd` ricompilato contro la copia
+  (`~/.cache/psp/g0/pspd-fib`), richieste al secondo con `ab -k`, oggi → corretto, a 8, 24 e 96
+  connessioni. File statico, 24 thread: 59 613 → 96 385, 79 903 → 129 659, 103 466 → 126 480; pagina
+  `index.psp`: 35 240 → 46 239, 48 745 → 68 525, 78 531 → 77 009. Con `--threads=4`: file 35 522 →
+  92 515, 44 511 → 93 019, 59 090 → 93 423; pagina 30 247 → 45 216, 35 318 → 44 852, 39 401 → 43 838.
+  La pagina con tre letture su PostgreSQL (`libpq`, che blocca) non cambia: 24 thread 27 989 → 28 253 a
+  24 connessioni; 4 thread 14 342 → 15 077.
+- **Verifiche**: i test di Blaise per quelle unità (87, otto unità di prova) passano contro la copia,
+  cinque giri su cinque; al primo giro ne falliva uno (`TestModify_ToWritable`: una mia svista in
+  `Modify`, corretta). Le 210 verifiche dal vivo del server passano col `pspd` ricompilato (poi ho
+  rimesso il programma di prima, e tolto da `memory-checks.log` le otto righe di quel giro: non erano
+  del programma del progetto).
+- **Non fatto**: il reattore di kqueue; la tabella dei descrittori (8 MB di indirizzi per reattore, tetto a
+  1 048 576); l'equità fra le fibre; i timer; una prova di ore. È una proposta, non una patch pronta (nota
+  del side agent): finché Blaise non cambia, nel repository non entra nulla.
+- **Bozza per l'autore** (`~/.cache/psp/segnalazione-scala/BOZZA.md`): aggiunto il punto 3 con le tabelle,
+  il percorso trovato, le cinque correzioni, ciò che è provato e ciò che no; allegati in `fibre/` il
+  prototipo e la differenza (`fibers-proposal.diff`). Non inviata.
+
 ## 2026-12-28 — Cliente PostgreSQL in puro Pascal: la prova delle fibre, prima di G1
 
 - **Perché prima** (nota del side agent): con S5 fatta, il cliente in Pascal può dare velocità solo

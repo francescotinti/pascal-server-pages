@@ -97,7 +97,11 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   (`HISTORY.md`): coi 24 thread di questa macchina le letture sulle fibre vanno la metà di quelle
   che bloccano il thread; vincono solo con pochi thread e molte connessioni (uno: 27 027 giri
   contro 7 571; quattro: +10–15%, e −30% con le istruzioni preparate). Quindi il cliente in Pascal
-  oggi toglierebbe `libpq` da installare e basta. **G1–G6 ferme in attesa dell'utente**: la
+  oggi toglierebbe `libpq` da installare e basta. **Correzione delle fibre provata su una copia di Blaise** (2026-12-28, `HISTORY.md`): con 4 thread le
+  fibre vanno 2,4 volte il socket che blocca (67 700 giri contro 27 200), con 24 arrivano all'88–94%
+  (72 600 contro 82 600); il nostro server, ricompilato contro la copia, serve un file statico a
+  129 659 richieste al secondo invece di 79 903 (24 connessioni). Vale solo se l'autore di Blaise la
+  accoglie: è nella bozza, non inviata. **G1–G6 ferme in attesa dell'utente**: la
   libreria non è cominciata, il repository non è creato.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
@@ -114,7 +118,9 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   misure a `6d6f9b6a`: `TTcpConn.Read` che copia un byte alla volta, e la domanda sulle stringhe condivise
   fra thread (il punto su `WeakMutex` è caduto: corretto dalla v0.17.0). L'utente ha detto di inoltrarla se
   ancora valida; il testo è cambiato, quindi aspetta il suo OK sul testo nuovo. Lo stesso per un programma piccolo che
-  riproduca l'errore di segmento di `Halt` all'arresto.
+  riproduca l'errore di segmento di `Halt` all'arresto. Dal 2026-12-28 la bozza ha un terzo punto: le fibre
+  che aspettano un socket (misure, percorso, cinque correzioni come proposta; allegati in `fibre/`):
+  anche questo aspetta l'OK sul testo.
 
 ## Da decidere dall'utente
 
