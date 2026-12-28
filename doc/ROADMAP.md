@@ -245,7 +245,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 
 ## Rischi noti
 - **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira
-  difetti del compilatore e della sua libreria (`doc/TECNICO.md`). Ogni funzione nuova esposta alle pagine va
+  difetti del compilatore e della sua libreria (`doc/tecnico/blaise-difetti.md`). Ogni funzione nuova esposta alle pagine va
   provata con un test; a ogni release i rimedi vanno riprovati.
 - **Il server non chiude le connessioni ferme** se non con `--read-timeout` (spento se non lo si chiede):
   davanti va sempre un proxy.

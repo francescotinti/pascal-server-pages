@@ -16,6 +16,11 @@ Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md
   programma) e otto file in `doc/oggetti/`: `programma.md`, `controller.md`, `moduli-e-tabelle.md`,
   `dao.md`, `dao-mappatura-e-query.md`, `file-del-sito.md`, `autenticazione.md`, `bottega.md`; lo stesso
   in `doc/en/objects/`. Il DAO generico (567 righe) è in due file.
+- **D2, `TECNICO.md`** (1 844 righe): resta l'indice (299 righe: struttura e comandi, unità del motore,
+  opzioni del server, formato delle pagine, oggetti, sicurezza) e dieci file in `doc/tecnico/`:
+  `interprete.md`, `http.md`, `stato-e-lavori.md`, `registri.md`, `sessioni-e-file.md`, `posta.md`,
+  `dati.md`, `prove.md`, `blaise-difetti.md`, `non-verificato.md`; lo stesso in `doc/en/technical/`. I
+  conti delle verifiche e le opzioni restano nell'indice.
 
 ## 2026-12-28 — Le fibre di Blaise: dove va il tempo, e una correzione provata su una copia
 

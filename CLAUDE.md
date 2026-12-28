@@ -6,7 +6,7 @@ Maven multi-modulo). Repository pubblico, ramo `main`, licenza MIT.
 Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano. Fa eccezione `README.md`, la
 pagina iniziale su GitHub, in inglese: il testo italiano è `README.it.md` e i due si cambiano insieme. `doc/en/` ha la
 traduzione di `MANUALE.md`, `OGGETTI.md` e `TECNICO.md` (`MANUAL.md`, `OBJECTS.md`, `TECHNICAL.md`), e delle loro
-cartelle (`oggetti/` è `en/objects/`, file per file): chi cambia un file cambia anche la traduzione, nello stesso commit.
+cartelle (`oggetti/` è `en/objects/`, `tecnico/` è `en/technical/`, file per file): chi cambia un file cambia anche la traduzione, nello stesso commit.
 
 La versione per Free Pascal (interprete Pascal Script, fcl-web, SQLdb) sta sul ramo `fpc` (tag `fpc-ultima`), con la
 sua documentazione: lì solo correzioni di difetti, e solo se servono. Nulla di `main` va tenuto allineato con lei.
@@ -15,8 +15,11 @@ Attività aperte: @doc/NEXT_SESSION.md
 
 ## Documentazione: leggi solo ciò che serve al compito
 
-- `doc/TECNICO.md` — riferimento tecnico: opzioni del server, formato delle pagine, oggetti, limiti dell'interprete,
-  difetti di Blaise aggirati, cose non verificate, server di prova. **Aprilo prima di toccare `motore/`.**
+- `doc/TECNICO.md` — riferimento tecnico: struttura, comandi, unità del motore, opzioni del server, formato delle
+  pagine, oggetti, sicurezza. **Aprilo prima di toccare `motore/`.** È anche l'indice di `doc/tecnico/`, un file
+  per argomento, da aprire prima di toccare quella parte: `interprete.md`, `http.md`, `stato-e-lavori.md`,
+  `registri.md`, `sessioni-e-file.md` (anche i validatori), `posta.md`, `dati.md`, `prove.md` (`testclient`,
+  server di prova), `blaise-difetti.md`, `non-verificato.md`.
 - `doc/MANUALE.md` — guida per chi scrive pagine.
 - `doc/OGGETTI.md` — classi Pascal rese disponibili alle pagine (`pspbean`): aprilo prima di toccare `pspbean.pas`
   o di aggiungere un oggetto. È anche l'indice di `doc/oggetti/`, un file per argomento: `programma.md` (dispatcher,
@@ -40,7 +43,7 @@ Attività aperte: @doc/NEXT_SESSION.md
 
 A ogni iterazione di lavoro aggiorna: `HISTORY.md` (voce nuova in cima: è lì che va il racconto),
 `NEXT_SESSION.md` (solo ciò che resta da fare), `ROADMAP.md` (voci completate o cambiate),
-`TECNICO.md` (solo lo stato attuale, senza storia), `MANUALE.md` (se cambia ciò che vede chi scrive
+`TECNICO.md` e i file di `tecnico/` (solo lo stato attuale, senza storia), `MANUALE.md` (se cambia ciò che vede chi scrive
 pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Struttura
@@ -142,7 +145,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
 
-Con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` (indirizzi in `doc/TECNICO.md`) test e risposte registrate provano
+Con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` (indirizzi in `doc/tecnico/prove.md`) test e risposte registrate provano
 anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Connect contro un fornitore in rete (`python3 tools/fornitore_finto.py 8298 &` e
 `PSP_TEST_OIDC=http://127.0.0.1:8298`); con `PSP_TEST_REDIS` le sessioni in Redis (Valkey di prova:
 `~/.cache/psp/redis/start.sh`, porta 63799, accetta `stop`).
@@ -222,7 +225,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   sconosciuta è un errore), e nemmeno `--compiler`: il compilatore va in `PASBUILD_COMPILER`, altrimenti il
   PasBuild che il plugin chiama prende il `blaise` del `PATH` («Dependency … not found for target …»).
 - Un programma che dopo una build parziale non parte («undefined symbol»): è il difetto dei metodi `abstract`
-  (`doc/TECNICO.md`); `./build.sh clean && ./build.sh`.
+  (`doc/tecnico/blaise-difetti.md`); `./build.sh clean && ./build.sh`.
 - Blaise è fissato a un commit del ramo principale dopo la v0.17.0 (`toolchain.version`): cambiando commit o release, `toolchain.sh` rifà il
   compilatore a tappe (un minuto) e butta ciò che il precedente aveva lasciato; per un commit più nuovo della
   release il suo programma può non bastare (`BLAISE_BRIDGE`). Una versione nuova si prova prima in una cartella

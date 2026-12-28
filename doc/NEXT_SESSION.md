@@ -149,7 +149,7 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   guarda (quella del server usa solo SQLite). Da decidere: una nota per chi installa
   (`MALLOC_ARENA_MAX` nel servizio), una verifica sui server, o niente. Non misurato: a quante richieste
   si ferma con le arene predefinite; MySQL 8.
-- Rimedi rimasti per i difetti di Blaise (`doc/TECNICO.md`): toglierli uno alla volta misurando;
+- Rimedi rimasti per i difetti di Blaise (`doc/tecnico/blaise-difetti.md`): toglierli uno alla volta misurando;
   `InstallBlaiseTlsProvider` per la posta.
 - Quarto plugin `pasbuild linkcheck` per il controllo finale di `build.sh`; le build in parallelo (`-T`).
 
@@ -221,7 +221,7 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 
 - **PostgreSQL senza `sslmode` nell'indirizzo** (trovato il 2026-12-28): `libpq` sceglie da sé
   «prefer», e se il server offre il TLS la connessione è cifrata anche sulla stessa macchina: sulle
-  tre letture di prova costa il 20% (3 085 ms contro 2 520). Ora è scritto in `TECNICO.md`. Da
+  tre letture di prova costa il 20% (3 085 ms contro 2 520). Ora è scritto in `tecnico/dati.md`. Da
   decidere: se far valere `disable` quando l'host è locale.
 
 - Registro PasBuild per `basedb`, `migrationsdb`, `authdb` (`pasbuild publish`): solo con l'OK dell'utente.
@@ -411,7 +411,7 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 
 - Quale base del browser tenere (`~/.cache/psp/bottega` o `officina`; `PSP_BOTTEGA_DB`).
 - Le traduzioni in `doc/en/` non sono state rilette riga per riga; se tradurre altro.
-- `doc/PRESTAZIONI.md` è storico: rifare le misure con uno script nuovo. `doc/TECNICO.md` ha in fondo «Da
+- `doc/PRESTAZIONI.md` è storico: rifare le misure con uno script nuovo. `doc/tecnico/non-verificato.md` ha in fondo «Da
   verificare».
 - Sul ramo `fpc` la CI parte solo per `main`.
 - Il carico di negozio, scheletro e bottega sta nel modulo `pspd`: spostarlo ognuno nel suo modulo.
