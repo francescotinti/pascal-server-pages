@@ -183,5 +183,5 @@ La libreria non ha una CI sua.
   deposito locale di PasBuild: lo fa `toolchain.sh`).
 
 - La libreria: `PASBUILD=… BLAISE=… build.sh` nella sua cartella, con `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`,
-  `BASEDB_TEST_MYSQL8` impostate: attesi 31 test (senza, i server non sono provati).
+  `BASEDB_TEST_MYSQL8` impostate: attesi 32 test (senza, i server non sono provati).
 - Il motore: `./build.sh` (204 test), `./build.sh livetest`, `./build.sh snapshot` con `PSP_TEST_*` impostate.

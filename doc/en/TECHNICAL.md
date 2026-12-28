@@ -223,7 +223,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
 | `--read-timeout=SECONDI` | after how many seconds of silence a connection is closed (from 1 to 3600); 0, the default, is no timeout |
 | `--status-port=PORT` | a second port on 127.0.0.1 with health and metrics (`/live`, `/ready`, `/metrics`: "Health"); different from `--port`; without the option it is not there |
-| `--statement-cache=N` | how many prepared statements each connection to a SQLite, MySQL or MariaDB database keeps between one page and the next (64 when not written, up to 4,096; 0: none): "SQLite", "MySQL and MariaDB" |
+| `--statement-cache=N` | how many prepared statements each connection to a database keeps between one page and the next (64 when not written, up to 4,096; 0: none): "SQLite", "PostgreSQL", "MySQL and MariaDB" |
 | `--job-workers=N` | how many of the site's background jobs run at once (1 when not written, up to 16; 0: they do not run): "Background jobs" |
 | `--stop-delay=SECONDS` | after the stop signal the site keeps serving everything for that many seconds (from 0, the default, to 300), while `/ready` already says 503: useful only if something polls `/ready` ("Who reads `/ready`, and the shutdown") |
 | `--db=NOME=FILE` or `--db=NOME=postgres://…`, `mysql://…` | a database, repeatable (see "Data") |
@@ -1538,6 +1538,21 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
   as text, 64-bit integer, real, integer for a boolean, unknown for a null. So for a date
   written as text you write `cast(:d as date)` (a `TDate`, a `TTime` or a `TDateTime` travels with its own type
   instead, and no cast is needed), for a boolean `:b = 1`.
+- **Statements kept prepared on the server** (`--statement-cache`, 64 per connection): the first
+  time a statement goes whole (`PQexecParams`); if the same connection sees it again, from the
+  second time it is prepared under a name (`PQprepare`) and then only bound and executed
+  (`PQexecPrepared`): a statement used once does not pay one more network round trip. Measured on
+  2026-12-28 on a page with three reads (requests per second, off → on, with 1, 8 and 24
+  connections): 3,061 → 4,258, 15,692 → 19,763, 23,868 → 28,056. If the types of the parameters
+  change (a number, then a null) or the table changes columns ("cached plan must not change result
+  type"), the statement is prepared anew by itself; inside a transaction that error has already
+  cancelled it. A statement that leaves the 64 is released on the server too (`DEALLOCATE`). To
+  know: after five executions PostgreSQL may switch to a generic plan, the same for every value
+  (`plan_cache_mode`, in the documentation of `PREPARE`, read on 2026-12-28).
+- **Without `sslmode` in the address** libpq chooses by itself ("prefer"): if the server offers TLS
+  the connection is encrypted, even on the same machine. On the page with three reads it costs
+  about ten points (with 1, 8 and 24 connections: 4,258 against 4,735, 19,763 against 21,746,
+  28,056 against 30,906 with `PGSSLMODE=disable` in the environment) and 12 MB of memory.
 - The column types come from the OIDs: integers, `bigint`, reals, `numeric` (as a real: `166.70` reads
   `166.7`), booleans (`True`/`False`), dates and times, `timestamptz` brought back to universal time. The other
   types (uuid, json, intervals, bytea) arrive as PostgreSQL writes them.

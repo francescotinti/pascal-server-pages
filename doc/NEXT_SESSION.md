@@ -75,8 +75,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   profilo: preparare è sparito; `DB.Param` non cerca più i nomi nel testo a ogni parametro). **Fatta S4**
   (MySQL e MariaDB: +25–50% su una pagina con tre letture). **Il piano è finito.** Da sapere: su
   MySQL il server ha un tetto alle istruzioni preparate di tutte le connessioni
-  (`max_prepared_stmt_count`), mai raggiunto in prova; PostgreSQL resta fuori (lì un'istruzione
-  parte intera a ogni esecuzione: servirebbero `PQprepare` e `PQexecPrepared`). Dal profilo, non approvati: la descrizione delle colonne tenuta da parte (9%
+  (`max_prepared_stmt_count`), mai raggiunto in prova; **fatta S5**, PostgreSQL (dal secondo uso un'istruzione è
+  preparata sul server: +18–39%; dopo cinque esecuzioni il server può scegliere un piano generico,
+  `plan_cache_mode`: non misurato se e quando costa). Dal profilo, non approvati: la descrizione delle colonne tenuta da parte (9%
   sul prodotto, ma per una colonna senza tipo dipende dalla prima riga); il controllo della data dei
   file a ogni richiesta (11% sul prodotto: è la `fstatat64` già in elenco); il conteggio dei
   riferimenti (12–13%, di Blaise). PostgreSQL fuori dal piano.
@@ -89,9 +90,11 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   non scatta; il guadagno vero sono le istruzioni tenute preparate (quasi il doppio dei giri), che
   però si avrebbero anche con `libpq` (`PQprepare`, `PQexecPrepared`). Scelte prese: libreria
   nuova senza dipendenze (il repository non è creato: serve il nome e l'OK), i due driver convivono,
-  accesso in chiaro, MD5 e SCRAM. **Da decidere prima di G1**: se scrivere il cliente (toglie
-  `libpq` e apre la strada alle fibre, non ancora misurate) o prendere subito le istruzioni
-  preparate con `libpq`, o tutte e due in quest'ordine.
+  accesso in chiaro, MD5 e SCRAM. **Deciso** (utente, 2026-12-28): tutte e due le strade insieme, le
+  istruzioni preparate con `libpq` subito (fatta: S5) e il cliente in Pascal; le misure di S5 si
+  rifanno col cliente nuovo. Atteso un pareggio in velocità (nota del side agent): l'unico punto in
+  cui il cliente può dare di più sono le fibre, quindi **la prova delle fibre va fatta prima di
+  G1**, col prototipo.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
@@ -208,8 +211,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 
 - **PostgreSQL senza `sslmode` nell'indirizzo** (trovato il 2026-12-28): `libpq` sceglie da sé
   «prefer», e se il server offre il TLS la connessione è cifrata anche sulla stessa macchina: sulle
-  tre letture di prova costa il 20% (3 085 ms contro 2 520). I documenti non lo dicono. Da decidere:
-  scriverlo e basta, o far valere `disable` quando l'host è locale.
+  tre letture di prova costa il 20% (3 085 ms contro 2 520). Ora è scritto in `TECNICO.md`. Da
+  decidere: se far valere `disable` quando l'host è locale.
 
 - Registro PasBuild per `basedb`, `migrationsdb`, `authdb` (`pasbuild publish`): solo con l'OK dell'utente.
 - `basedb`: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in due copie; `pspdao` nella

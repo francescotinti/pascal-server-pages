@@ -2,6 +2,32 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S5: PostgreSQL
+
+- **Perché adesso**: G0 ha mostrato che su PostgreSQL il guadagno sta qui e non nel cliente; l'utente
+  ha chiesto di farla subito con `libpq` e di portare avanti in parallelo il cliente in Pascal, per
+  rifare poi le stesse misure.
+- **Libreria `basedb`** (commit `e0223a4`, 32 test): `TPgStatement.Reset`. La prima volta
+  un'istruzione parte intera, come prima; quando la connessione la riprende dalla cache, la prepara
+  sul server con un nome suo (`PQprepare`) e da lì la lega ed esegue (`PQexecPrepared`). Così
+  un'istruzione usata una volta non costa un giro di rete in più. Firme delle funzioni rilette sulla
+  documentazione di libpq (versione 19, 2026-12-28).
+- **Tipi dei parametri**: PostgreSQL li fissa quando prepara. Il driver ricorda con quali tipi ha
+  preparato e, se un uso ne porta altri (un numero, poi un nullo), rilascia e riprepara.
+- **Tabella cambiata**: provato che serve. Dopo un `alter table` una `select *` preparata risponde
+  «cached plan must not change result type» (stato 0A000): il driver riprepara una volta. Dentro una
+  transazione l'errore l'ha già annullata, e lo si vede.
+- **Rilascio**: un'istruzione che esce dalla cache è tolta anche dal server (`DEALLOCATE` col nome
+  nostro, un numero: nessun valore nel testo); il test conta le righe di `pg_prepared_statements`.
+- **Da ricordare**: una connessione su cui un'istruzione fallisce non tiene più nulla (era già
+  così: quella connessione non torna nel deposito).
+- **Misura** (`pspd`, pagina con tre letture, spenta → accesa, richieste al secondo con 1, 8 e 24
+  connessioni, mediana di tre): 3 061 → 4 258 (+39%), 15 692 → 19 763 (+26%), 23 868 → 28 056
+  (+18%). In chiaro (`PGSSLMODE=disable`): 3 421 → 4 735, 17 255 → 21 746, 27 066 → 30 906. Sono i
+  numeri da rifare quando il cliente in Pascal sarà sotto `basedb`.
+- **Verifiche**: libreria 32 test coi tre server; 306 test del motore, prove dal vivo 210, 10 e
+  276, 234 risposte registrate, senza `BASEDB_SRC`.
+
 ## 2026-12-28 — Cliente PostgreSQL in puro Pascal, tappa G0: misura e prototipo
 
 - **Il piano** (approvata la sola G0, con uscita: fermarsi se il prototipo è oltre il 10% più lento di

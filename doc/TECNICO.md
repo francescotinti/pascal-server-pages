@@ -218,7 +218,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
 | `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (da 1 a 3600); 0, il predefinito, è nessun tempo massimo |
 | `--status-port=PORTA` | una seconda porta su 127.0.0.1 con lo stato di salute e le misure (`/live`, `/ready`, `/metrics`: «Stato di salute»); diversa da `--port`; senza l'opzione non c'è |
-| `--statement-cache=N` | quante istruzioni preparate tiene ogni connessione a una base SQLite, MySQL o MariaDB fra una pagina e l'altra (64 se non si scrive, fino a 4 096; 0: nessuna): «SQLite», «MySQL e MariaDB» |
+| `--statement-cache=N` | quante istruzioni preparate tiene ogni connessione a una base fra una pagina e l'altra (64 se non si scrive, fino a 4 096; 0: nessuna): «SQLite», «PostgreSQL», «MySQL e MariaDB» |
 | `--job-workers=N` | quanti lavori in sottofondo del sito girano insieme (1 se non si scrive, fino a 16; 0: non girano): «Lavori in sottofondo» |
 | `--stop-delay=SECONDI` | dopo il segnale d'arresto il sito serve ancora tutto per quei secondi (da 0, il predefinito, a 300), mentre `/ready` dice già 503: serve solo se qualcuno interroga `/ready` («Chi legge `/ready`, e l'arresto») |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
@@ -1521,6 +1521,21 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
   come testo, intero a 64 bit, reale, intero per un booleano, sconosciuto per un nullo. Perciò per una data
   scritta come testo si scrive `cast(:d as date)` (un `TDate`, un `TTime` o un `TDateTime` parte invece col suo
   tipo, e il cast non serve), per un booleano `:b = 1`.
+- **Istruzioni tenute preparate sul server** (`--statement-cache`, 64 per connessione): la prima
+  volta un'istruzione parte intera (`PQexecParams`); se la stessa connessione la rivede, dalla
+  seconda volta è preparata col suo nome (`PQprepare`) e poi solo legata ed eseguita
+  (`PQexecPrepared`): chi la usa una volta sola non paga un giro di rete in più. Misurato il
+  2026-12-28 su una pagina con tre letture (richieste al secondo, spenta → accesa, con 1, 8 e 24
+  connessioni): 3 061 → 4 258, 15 692 → 19 763, 23 868 → 28 056. Se i tipi dei parametri cambiano
+  (un numero, poi un nullo) o la tabella cambia colonne («cached plan must not change result
+  type»), l'istruzione si riprepara da sé; dentro una transazione quell'errore l'ha già annullata.
+  Un'istruzione che esce dalle 64 è rilasciata anche sul server (`DEALLOCATE`). Da sapere: dopo
+  cinque esecuzioni PostgreSQL può passare a un piano generico, uguale per ogni valore
+  (`plan_cache_mode`, nella documentazione di `PREPARE`, letta il 2026-12-28).
+- **Senza `sslmode` nell'indirizzo** libpq sceglie da sé («prefer»): se il server offre il TLS la
+  connessione è cifrata, anche sulla stessa macchina. Sulla pagina con tre letture costa una
+  decina di punti (con 1, 8 e 24 connessioni: 4 258 contro 4 735, 19 763 contro 21 746, 28 056
+  contro 30 906 con `PGSSLMODE=disable` nell'ambiente) e 12 MB di memoria.
 - I tipi delle colonne vengono dagli OID: interi, `bigint`, reali, `numeric` (come reale: `166.70` si legge
   `166.7`), booleani (`True`/`False`), date e ore, `timestamptz` riportato all'ora universale. Gli altri
   tipi (uuid, json, intervalli, bytea) arrivano come li scrive PostgreSQL.
