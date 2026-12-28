@@ -678,12 +678,17 @@ begin
     raise Exception.Create('DB.Param: l''istruzione è già stata eseguita');
   Wanted := LowerCase(Name);
   Found := False;
-  Names := PspSqlParamNames(FSql);
-  for Index := 0 to Names.Count - 1 do
-    if Names[Index] = Wanted then
-      Found := True;
   if FStatement <> nil then
-    Found := FStatement.HasParam(Name);
+    Found := FStatement.HasParam(Name)
+  else
+  begin
+    { l'istruzione non si è lasciata preparare: i nomi si cercano nel testo, solo qui (cercarli a
+      ogni parametro di ogni istruzione valeva il 7% di una pagina: profilo del 2026-12-28) }
+    Names := PspSqlParamNames(FSql);
+    for Index := 0 to Names.Count - 1 do
+      if Names[Index] = Wanted then
+        Found := True;
+  end;
   if not Found then
     raise Exception.Create('DB.Param: l''istruzione non ha un parametro :' + Name);
   { un'istruzione sbagliata darà il suo errore quando la si esegue }

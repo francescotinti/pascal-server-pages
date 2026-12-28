@@ -2,6 +2,29 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S3: nuovo profilo con PDR
+
+- **Come**: la bottega di `e3f83f3` compilata con `--debug-opdf` (868 secondi), 150 campioni per
+  pagina sotto `ab -c 1`; utili 75 (home) e 91 (prodotto): le percentuali valgono a cinque punti.
+- **Preparare è sparito**: 0 campioni su 75 e 0 su 91 (era il 13–15%); nessuno nemmeno
+  nell'aprire la connessione.
+- **Che cosa resta, prodotto**: il controller 44% (`Trova` 26%), la vista 21%, i passi di SQLite
+  14%, `_ClassRelease` 13%, il controllo della data dei file (`GetFileKind`) 11%, la descrizione
+  delle colonne (`DescribeColumns`) 9%, i nomi dei parametri cercati nel testo 8%. **Home**: il
+  controller 63% (`PiuVenduti` 35%, `Offerte` 13%, `Arrivi` 11%), `_ClassRelease` 12%,
+  `DB.Param` 11%, i nomi dei parametri 7%.
+- **I nomi dei parametri**: `DB.Param` li cercava nel testo dell'istruzione a ogni parametro, e poi
+  non usava il risultato, perché lo chiede all'istruzione preparata. Ora li cerca solo se
+  l'istruzione non si è lasciata preparare. Più semplice di quanto diceva il piano (tenerli con
+  l'istruzione messa da parte): la libreria non cambia.
+- **Misura** (un giro, come in S2, S2 → S3): home 376 → 399 e 3 445 → 3 577; categoria 1 042 → 1 061
+  e 8 867 → 8 924; prodotto 1 277 → 1 314 e 12 002 → 12 432. Il rumore fra due giri dello stesso
+  programma con 24 connessioni è stato del 3%.
+- **Non fatto**: la descrizione delle colonne tenuta da parte. Vale il 9% sul prodotto e il 3% sulla
+  home (dentro il margine), e per una colonna senza tipo dichiarato dipende dal valore della prima
+  riga: tenerla da parte cambierebbe quel comportamento.
+- **Verifiche**: 306 test, prove dal vivo 210, 10 e 276, 234 risposte registrate.
+
 ## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S2: accese nel motore e misurate
 
 - **Motore**: ogni connessione tiene preparate le ultime 64 istruzioni chiuse

@@ -71,8 +71,12 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   S0** (le connessioni SQLite restano fra le pagine, una per thread; `basedb`: `KeepSqlite`,
   `MaxIdleSqlite`). **Fatta S1** (nella libreria: `TDbConnection.StatementCache`, spento se non lo si chiede; solo
   SQLite). **Fatta S2** (accesa nel motore: 64 per connessione, `--statement-cache`; misure in
-  `HISTORY.md`: prodotto +28% e +16% rispetto a prima del piano, quasi tutto da S0). Restano,
-  approvate: S3 nuovo profilo con PDR; S4 MySQL. PostgreSQL fuori dal piano.
+  `HISTORY.md`: prodotto +28% e +16% rispetto a prima del piano, quasi tutto da S0). **Fatta S3** (nuovo
+  profilo: preparare è sparito; `DB.Param` non cerca più i nomi nel testo a ogni parametro). Resta,
+  approvata: S4 MySQL. Dal profilo, non approvati: la descrizione delle colonne tenuta da parte (9%
+  sul prodotto, ma per una colonna senza tipo dipende dalla prima riga); il controllo della data dei
+  file a ogni richiesta (11% sul prodotto: è la `fstatat64` già in elenco); il conteggio dei
+  riferimenti (12–13%, di Blaise). PostgreSQL fuori dal piano.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
   sul DAO generico le categorie, l'elenco degli errori, gli utenti, le caratteristiche dei prodotti (H2) e
   l'elenco dei prodotti dell'area (H3d).
