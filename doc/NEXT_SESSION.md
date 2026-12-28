@@ -241,10 +241,12 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   nella pagina). Una classe usata come tipo in una vista va dichiarata con `<class>` nel file del
   sito. Il nome del paese è una formula con una sottoquery su `paesi`. `Destinatario` e
   `Recapito` sono calcolati dalla classe.
-- **Transazioni annidate** (T2), scelte mie da confermare: un lavoro interno fallito segna la
-  transazione «solo da annullare» (`MarkRollbackOnly` sulla sessione dei dati), e chi sta fuori
-  riceve `EPspDataError` anche se aveva fermato l'errore (in Spring: `UnexpectedRollbackException`);
-  non c'è «una transazione nuova a parte» (`REQUIRES_NEW`) né i punti di ritorno; nelle pagine
+- **Transazioni annidate** (T2). Confermato dall'utente (2026-12-28): un lavoro interno fallito
+  segna la transazione «solo da annullare» (`MarkRollbackOnly` sulla sessione dei dati), e chi sta
+  fuori riceve `EPspDataError` anche se aveva fermato l'errore (in Spring:
+  `UnexpectedRollbackException`). Da ricordare: un metodo che ferma da sé un errore della sua
+  transazione (`TOrdineDao.Crea` con «giacenza finita») chiamato dentro un'altra fa fallire tutto
+  il lavoro esterno. Scelte mie ancora da confermare: non c'è «una transazione nuova a parte» (`REQUIRES_NEW`) né i punti di ritorno; nelle pagine
   `DB.BeginTransaction` due volte resta un errore; `DB.Commit` su una transazione segnata è
   rifiutato. Nella bottega il controller dell'area passa il suo lavoro a `TProdottoDao.Insieme`
   (non c'è uno strato di servizi). L'annullamento è provato nei test del motore, non dal sito.
