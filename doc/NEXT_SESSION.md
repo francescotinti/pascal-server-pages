@@ -227,12 +227,13 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
   create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
-- **Costo rimasto dell'ORM nel negozio** (profilo con PDR del 2026-12-28, `HISTORY.md`), candidati
-  in ordine di guadagno atteso, nessuno approvato: (1) i più venduti della home con una lettura
-  sola dei prodotti per tutte le categorie invece di una per categoria (tre query in meno, è
-  nel sito); (2) le istruzioni preparate tenute da parte per connessione (in `basedb` o in
-  `pspdb`: oggi ogni richiesta prepara da capo, 13–15% del tempo); (3) il conteggio dei
-  riferimenti è di Blaise.
+- **Costo rimasto dell'ORM nel negozio** (profilo con PDR del 2026-12-28, `HISTORY.md`), fatto
+  il primo candidato (i più venduti della home con una lettura sola: home da −13% a −5% con una
+  connessione, da −5% a +2% con 24). Restano, non approvati: le istruzioni preparate tenute da
+  parte per connessione (in `basedb` o in `pspdb`: oggi ogni richiesta prepara da capo, 13–15%
+  del tempo; varrebbe per tutte le pagine, prodotto compreso, che è a −10%); il conteggio dei
+  riferimenti, che è di Blaise. La query dei più venduti porta i numeri dei prodotti nel testo
+  (`in (3, 17, …)`): ogni insieme diverso è un testo diverso fra i 512 che la libreria tiene.
 - **Chiave di testo**: `paesi` non è un'entità perché nell'ORM la chiave è un intero solo. Se
   servirà, è una tappa nella libreria `pasbernate`.
 - **Scritture degli ordini** (O2), da sapere: dentro la transazione la riga dell'ordine nasce con

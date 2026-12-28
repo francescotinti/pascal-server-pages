@@ -60,8 +60,10 @@ type
     procedure RiscriviIndirizzi(CategoriaId: Int);
     procedure Arrivi(Elenco: TElenco; Quanti: Int);
     procedure Offerte(Elenco: TElenco; Quanti: Int);
-    { I più venduti della categoria negli ultimi trenta giorni. }
-    procedure PiuVenduti(Categoria: Int; Elenco: TElenco; Quanti: Int);
+    { I più venduti negli ultimi trenta giorni, per ogni categoria data: Elenchi[N] riceve quelli di
+      Categorie[N], al più Quanti. Le vendite si contano una categoria alla volta; i prodotti di
+      tutte si leggono insieme, in una lettura sola. }
+    procedure PiuVenduti(Categorie: TList<Int>; Elenchi: TList<TElenco>; Quanti: Int);
     { Una pagina dei prodotti della categoria. Ordine è una delle parole ammesse (novita, prezzo,
       prezzo-giu, nome): ogni altra diventa novita. }
     procedure DiCategoria(Categoria: Int; var Ordine: string; Pagina: Int; Elenco: TElenco);
@@ -206,33 +208,38 @@ begin
   Raccogli(Sessione().CreateQuery(Da(False) + 'where p.Promozione = true order by p.Sconto desc, p.id').SetMax(Quanti), Elenco);
 end;
 
-procedure TProdottoDao.PiuVenduti(Categoria: Int; Elenco: TElenco; Quanti: Int);
+procedure TProdottoDao.PiuVenduti(Categorie: TList<Int>; Elenchi: TList<TElenco>; Quanti: Int);
 var
-  Numeri, Venduti: TList<Int>;
+  Numeri, Venduti, Posto: TList<Int>;
   Trovati: TList<TPspBean>;
   Indice, Altro: Int;
   Prodotto: TProdotto;
 begin
-  { le vendite si contano dalle righe degli ordini, che non sono classi dell'ORM: qui resta l'SQL,
-    e dà solo i numeri dei prodotti; i prodotti li legge l'ORM come ogni altro }
+  { le vendite si contano dalle righe degli ordini con l'SQL, una categoria alla volta, e danno
+    solo i numeri dei prodotti: Posto dice a quale elenco va ognuno }
   Numeri := TList<Int>.Create();
   Venduti := TList<Int>.Create();
-  Db().Prepare(BASE, 'select p.id as prodotto, sum(r.quanti) as venduti ' +
-    'from ordini_righe r join ordini o on o.id = r.ordine_id join prodotti p on p.id = r.prodotto_id ' +
-    'join categorie c on c.id = p.categoria_id ' +
-    'where p.in_vendita = 1 and p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit :n');
-  Db().ParamInteger('c', Categoria);
-  Db().ParamDate('da', DateAddDays(Oggi(), -30));
-  Db().ParamInteger('n', Quanti);
-  while not Db().EOF() do
+  Posto := TList<Int>.Create();
+  for Indice := 0 to Categorie.Count - 1 do
   begin
-    Numeri.Add(Int(Db().FieldInt('prodotto')));
-    Venduti.Add(Int(Db().FieldInt('venduti')));
-    Db().Next();
+    Db().Prepare(BASE, 'select p.id as prodotto, sum(r.quanti) as venduti ' +
+      'from ordini_righe r join ordini o on o.id = r.ordine_id join prodotti p on p.id = r.prodotto_id ' +
+      'join categorie c on c.id = p.categoria_id ' +
+      'where p.in_vendita = 1 and p.categoria_id = :c and o.creato >= :da group by p.id order by venduti desc, p.id limit :n');
+    Db().ParamInteger('c', Categorie[Indice]);
+    Db().ParamDate('da', DateAddDays(Oggi(), -30));
+    Db().ParamInteger('n', Quanti);
+    while not Db().EOF() do
+    begin
+      Numeri.Add(Int(Db().FieldInt('prodotto')));
+      Venduti.Add(Int(Db().FieldInt('venduti')));
+      Posto.Add(Indice);
+      Db().Next();
+    end;
   end;
-  { una lettura sola per tutti }
+  { i prodotti li legge l'ORM come ogni altro: una lettura sola per tutte le categorie }
   Trovati := ConQuestiNumeri(Numeri);
-  { nell'ordine delle vendite }
+  { ognuno nel suo elenco, nell'ordine delle vendite }
   for Indice := 0 to Numeri.Count - 1 do
     for Altro := 0 to Trovati.Count - 1 do
     begin
@@ -240,7 +247,7 @@ begin
       if Prodotto.Id <> Numeri[Indice] then
         Continue;
       Prodotto.Venduti := Venduti[Indice];
-      Elenco.Aggiungi(Prodotto);
+      Elenchi[Posto[Indice]].Aggiungi(Prodotto);
     end;
 end;
 

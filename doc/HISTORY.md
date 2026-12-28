@@ -2,6 +2,18 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — I più venduti della home con una lettura sola
+
+- **Dal profilo con PDR** (voce sotto): la home chiamava `PiuVenduti` una volta per categoria, e
+  ogni volta una query dell'ORM leggeva i prodotti. Ora `TProdottoDao.PiuVenduti` riceve tutte
+  le categorie e i loro elenchi: conta le vendite una categoria alla volta (SQL, come prima) e
+  legge i prodotti di tutte in una query sola. Tre query in meno a ogni home.
+- **Misura** (richieste al secondo senza `--dev`, SQL scritto → ORM; mediana di tre): home con
+  una connessione 355→337 (−5%; prima della modifica −13%), con 24 connessioni 3 297→3 373
+  (+2%; prima −5%). Categoria e prodotto come prima (−3% e +1%; −10% e −8%).
+- **Verifiche**: 276 verifiche della bottega, 207 risposte registrate (senza i server delle basi:
+  è cambiato solo il sito), pagine identiche.
+
 ## 2026-12-28 — Profilo con PDR dopo il piano dei prodotti e degli ordini: home e prodotto
 
 - **Come**: la bottega di `248cb25` compilata con `--debug-opdf` (877 secondi), 150 campioni per
