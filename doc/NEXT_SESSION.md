@@ -81,7 +81,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   sul prodotto, ma per una colonna senza tipo dipende dalla prima riga); il controllo della data dei
   file a ogni richiesta (11% sul prodotto: è la `fstatat64` già in elenco); il conteggio dei
   riferimenti (12–13%, di Blaise). PostgreSQL fuori dal piano.
-- **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
+- **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/oggetti/dao.md`). Nella bottega sono
   sul DAO generico le categorie, l'elenco degli errori, gli utenti, le caratteristiche dei prodotti (H2) e
   l'elenco dei prodotti dell'area (H3d).
 - **Cliente PostgreSQL in puro Pascal** (piano del 2026-12-28, G0–G6; MySQL e MariaDB dopo, come

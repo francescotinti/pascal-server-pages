@@ -5,8 +5,8 @@ scritto per il compilatore Blaise e si compila e si prova con PasBuild (un aggre
 Maven multi-modulo). Repository pubblico, ramo `main`, licenza MIT.
 Risposte, documentazione, commenti nel codice e messaggi di commit sono in italiano. Fa eccezione `README.md`, la
 pagina iniziale su GitHub, in inglese: il testo italiano è `README.it.md` e i due si cambiano insieme. `doc/en/` ha la
-traduzione di `MANUALE.md`, `OGGETTI.md` e `TECNICO.md` (`MANUAL.md`, `OBJECTS.md`, `TECHNICAL.md`): chi cambia uno dei
-tre cambia anche la traduzione, nello stesso commit.
+traduzione di `MANUALE.md`, `OGGETTI.md` e `TECNICO.md` (`MANUAL.md`, `OBJECTS.md`, `TECHNICAL.md`), e delle loro
+cartelle (`oggetti/` è `en/objects/`, file per file): chi cambia un file cambia anche la traduzione, nello stesso commit.
 
 La versione per Free Pascal (interprete Pascal Script, fcl-web, SQLdb) sta sul ramo `fpc` (tag `fpc-ultima`), con la
 sua documentazione: lì solo correzioni di difetti, e solo se servono. Nulla di `main` va tenuto allineato con lei.
@@ -18,8 +18,11 @@ Attività aperte: @doc/NEXT_SESSION.md
 - `doc/TECNICO.md` — riferimento tecnico: opzioni del server, formato delle pagine, oggetti, limiti dell'interprete,
   difetti di Blaise aggirati, cose non verificate, server di prova. **Aprilo prima di toccare `motore/`.**
 - `doc/MANUALE.md` — guida per chi scrive pagine.
-- `doc/OGGETTI.md` — classi Pascal rese disponibili alle pagine (`pspbean`), controller, dispatcher: aprilo prima
-  di toccare `pspbean.pas`, `pspdispatch.pas` o di aggiungere un oggetto.
+- `doc/OGGETTI.md` — classi Pascal rese disponibili alle pagine (`pspbean`): aprilo prima di toccare `pspbean.pas`
+  o di aggiungere un oggetto. È anche l'indice di `doc/oggetti/`, un file per argomento: `programma.md` (dispatcher,
+  azioni: prima di `pspdispatch.pas`), `controller.md`, `moduli-e-tabelle.md`, `dao.md` e
+  `dao-mappatura-e-query.md` (il DAO generico), `file-del-sito.md` (prima di `pspcontext.pas`),
+  `autenticazione.md` (`TPspAuth`), `bottega.md`.
 - `doc/BLAISE.md` — come si scrive per Blaise (dialetto, nomi che mancano, cose da non usare): aprilo prima di
   scrivere Pascal.
 - `doc/ESTRAZIONE_DB.md` — i driver delle basi di dati sono nella libreria `basedb`, un progetto PasBuild a sé
@@ -172,7 +175,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   (`pspconfig.pas`, con la dimensione) e nella riga «Uso:». Un metodo nuovo di `Server`: nome in `ServerMembers`
   (`pspengine.pas`) e nell'elenco per Active Mind in fondo a `doc/NEXT_SESSION.md`.
 - Un elemento nuovo del file del sito: il caso in `pspcontext.pas`, l'elenco nel messaggio «elemento
-  sconosciuto» (e la sua attesa in `controller.tests.pas`), la riga in `doc/OGGETTI.md` e `doc/en/OBJECTS.md`.
+  sconosciuto» (e la sua attesa in `controller.tests.pas`), la riga in `doc/oggetti/file-del-sito.md` e `doc/en/objects/site-file.md`.
 - Una verifica di memoria della prova del server (`server.livetests.pas`) che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
   una perdita lo decide l'utente.

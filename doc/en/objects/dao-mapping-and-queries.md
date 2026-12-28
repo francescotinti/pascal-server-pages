@@ -1,0 +1,325 @@
+# The generic DAO: mapping, searches, queries, schema
+
+**English** · [Italiano](../../oggetti/dao-mappatura-e-query.md)
+
+Part of [`OBJECTS.md`](../OBJECTS.md).
+
+## Stored but not shown: the `public` properties
+
+A `published` property is a column **and** is seen by pages, JSON and forms. A property of the `public`
+section with `read` and `write` is a column and nothing else: only who stores the object reads and
+writes it (the generic DAO, `MapRow`). It is the place for the hash of a password, a version number, a
+housekeeping date. In Hibernate it is a persistent private field with `@JsonIgnore`; here the section
+the property is declared in makes the split.
+
+    TConto = class(TPspBean)
+    public
+      procedure Mapping(Into: TPspMapping); override;
+      property Impronta: string read FImpronta write FImpronta;   // stored, never shown
+    published
+      property Id: Int read FId write FId;                        // stored and shown
+      property Titolare: string read FTitolare write FTitolare;
+    end;
+
+For the table the two kinds are the same: same naming rule, same declarations, and they count in the
+example, in the criteria (`WhereText('Impronta', …)`) and in the order. They are not seen by pages,
+`PspJsonOf`, `TPspForm.CopyTo`, the JSON body of a request, the arguments of the actions. Types: those
+of the columns (integers, `Boolean`, `string`, `Float64`, the dates); a `public` property that is
+read-only, indexed, or of another type is not stored and gives no error. A `property` is needed: a
+`private` field alone is not stored (Blaise has no reflection: the access is written by the generator,
+which reads the declarations).
+
+**Only what is listed.** By default every writable property is a column (the JPA rule). With
+`Into.OnlyListed()`, or `auto="false"` in the site file, the rule of Hibernate's `hbm.xml` files
+holds: only the key and the listed properties are columns, and a property added tomorrow to the class
+does not become a column by itself. In the site file the list is written with Hibernate's names:
+
+    <entity class="TConto" table="conti" db="bottega" auto="false">
+      <id name="Id" column="id"/>
+      <property name="Titolare"/>
+      <property name="Impronta" column="hash"/>
+      <property name="Scadenza" empty-null="true"/>
+    </entity>
+
+| In the `Mapping` method | In the site file | What it says |
+|---|---|---|
+| `OnlyListed()` | `auto="false"` | only the key and the listed properties are columns |
+| `Key('Id')` and `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | the key and its column |
+| `Version('Versione')` | `<version name="Versione" [column="versione"]/>` | the property that counts the writes of the row (optimistic locking) |
+| `ReadOnly()` | `mutable="false"` on `<entity>` | the class is only read: `Save`, `Update`, `Delete`, `Persist`, `Remove` are refused (`EPspMapping`) and the session does not write what changes in one of its objects. For a class that shows a part of a table (in the bottega `TProdottoInVendita`, the products as the shop sees them) or a view |
+| `BooleanAs('Attivo', 'S', 'N')` | `<property name="Attivo" true="S" false="N"/>` | a Boolean stored as two texts: written, read, searched (`WhereBoolean`, the sample object) and counted as a Boolean; a text that is neither reads as false |
+| `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | lists a property; without `column` the column has the name of the rule |
+
+`<property>` and `<column>` say the same thing (what is called `name` changes): the first is for who
+comes from Hibernate.
+
+## Computed properties: `Formula`
+
+A property the database computes at every read, with no column of its own: Hibernate's `@Formula`
+(`<formula>` in hbm files). It serves what today forces hand-written SQL: a price that depends on the
+day, a total, a discount.
+
+    Into.Formula('PrezzoAttuale', 'case when :oggi between {alias}.offerta_dal and {alias}.offerta_al '
+      + 'then {alias}.prezzo_offerta else {alias}.prezzo end');
+
+    <entity class="TProdotto" …>
+      <formula property="PrezzoAttuale">case when :oggi between {alias}.offerta_dal and {alias}.offerta_al
+        then {alias}.prezzo_offerta else {alias}.prezzo end</formula>
+    </entity>
+
+    Prodotti.FormulaDate('oggi', Oggi());        { once, for the whole request }
+    Prodotti.CreateQuery('from TProdotto p where p.PrezzoAttuale < 1000 order by p.PrezzoAttuale').List(Trovati);
+
+- **It is read with every row**, however the row is reached (`Load`, `Find`, a search, a query, a linked
+  object or list), and it is used wherever a property is: criteria, orders, `SumOf`, the query language.
+- **It is never written**: a value put in the object is ignored by `Save`, `Update` and the session;
+  for the schema (`--schema`, the comparison at startup) it is not a column.
+- **The text is SQL**, for the database of the site. The columns of the class's table are written
+  `{alias}.column`: the ORM puts the right name in front, also when the class is reached through a
+  `join`. An apostrophe in the text is refused by the engine as in any statement: a fixed text goes in a parameter.
+- **The parameters** (`:oggi`) take the value given with `FormulaInteger`, `FormulaText`, `FormulaDate`
+  on any DAO or on the session: it holds for every DAO of the same request. A read that meets a formula
+  whose parameter has no value is an error that names the parameter.
+- The key, the version and the column of a link cannot be formulas.
+
+## A fixed filter on the class: `Where`
+
+A condition every read of the class carries: Hibernate's `@Where` (`where="…"` on `<class>` in hbm
+files).
+
+    Into.Where('InVendita = true');
+
+    <entity class="TProdotto" …>
+      <where>InVendita = true and PrezzoAttuale &gt;= :minimo</where>
+    </entity>
+
+- **The rows it leaves out do not exist for the class**, however they are reached: by key (`Load`,
+  `Find`, `Exists`: "not found"), in searches, counts and queries, as a linked object (it reads as
+  none), as an item of a list, in `size()` and `is empty`.
+- **It does not touch what is written**: a row the class will not find can be saved and updated.
+- **Two classes on the same table**, one with the filter and one without, see the part and the whole:
+  the shop and the administration.
+- **It is written in the query language**, on the properties of the class alone (computed ones too;
+  not through links), and **it is checked at startup**: a name that does not exist stops the server
+  with the text and the column. A value is a whole number, `true` or `false`; anything else is a
+  parameter (`:minimo`), given once per request like those of the formulas (`FormulaInteger('minimo', …)`).
+
+## Query by example: `TPspExample`
+
+Fill an object of the class with what you are looking for and hand it to the DAO: it is the `findFiltered`
+of the base DAO of Spring with Hibernate. The properties of the example that have a value become
+conditions, all to be met.
+
+    Cercato := TProdotto.Create();
+    Cercato.Nome := QueryString('q');                 // '' = does not count
+    Cercato.CategoriaId := Categoria;                 // 0 = does not count
+    Esempio := TPspExample.Create(Cercato).Contains().IgnoreCase().OrderBy('Nome');
+    Prodotti.FindForTable(Esempio, Tabella, Trovati);   // the page the table is showing
+
+**Zero, empty text, false and a date never assigned mean "this property does not count"**: Pascal has no
+"null" to say it. To look for exactly zero or false add a criterion. Times (`TTime`) and instants never act
+as an example. If the example has the key, only the key counts.
+
+| On the example | What it does |
+|---|---|
+| `Contains()`, `StartsWith()` | the texts of the example are looked for inside the column, or at its start, instead of equal. The signs `%` and `_` are letters like the others |
+| `IgnoreCase()` | texts are compared ignoring case. Without it the database decides: MySQL ignores case by itself, SQLite and PostgreSQL do not. In SQLite `lower` only knows unaccented letters |
+| `Exclude('Prezzo')` | a property of the example that must not act as a condition |
+| `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Property, Compare, Value)` | one more criterion; the comparison is `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, and for texts `pcContains`, `pcStartsWith` |
+| `WhereBoolean(Property, Value)`, `WhereNull(Property)`, `WhereNotNull(Property)` | yes or no; NULL column or not |
+| `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | the order; more calls, more sort keys. The key of the table always goes last, so that pages do not swap rows |
+| `'Categoria.Nome'` in place of a property | in a criterion (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) or in the order (`OrderBy('Categoria.Nome')`): the property of a linked object (`Reference`). The linked table is joined with a `left join`: a row with no linked object stays in the list, and `WhereNull('Categoria.Nome')` finds it. One link only (`A.B.C` is refused), and not through a list |
+| `Fetch('Categoria')` | each row found comes with its linked object (`Reference`), read in the same statement: Hibernate's "join fetch", in place of `LoadReferences` after the search. Measured on 2026-12-26 with the database on the same machine: on the first pages of a list it is 15 to 30% quicker than the two reads; on far pages (a large `offset`) it is slower, because the join is done for the skipped rows too; on a whole list the two ways are about the same. A row with no linked object keeps the property empty. With `FindFiltered` each row has an object of its own; with `Query` (the session) the rows of the same linked object receive the same object. A list (`Children`) is not read this way: `LoadChildrenOf` |
+| `AnyOf(TPspExample.Create(nil).WhereText(…).WhereText(…))` | "or": one of the criteria of the group is enough; the whole group is one more condition, in "and" with the others (`(a or b) and c`). More groups, more conditions. The group carries criteria only (through a link too) and its own `IgnoreCase`; an empty one adds nothing. Hibernate's `disjunction` |
+
+`TPspExample.Create(nil)` is an example without an object: only the criteria count. The methods return the
+example, to write them in a row.
+
+| In the DAO | What it does |
+|---|---|
+| `FindFiltered(Example, List)` | the rows that resemble the example, in its order (`nil`: all) |
+| `FindSome(Example, ToSkip, HowMany, List)` | the same, in pieces |
+| `FindFirst(Example, Object)` | the first one into the object; false, and the object stays as it is, if there is none |
+| `CountFiltered(Example)` | how many there are |
+| `CountBy(Example, 'Categoria.Nome', Counts)` | how many rows for each value of a property (through a link too), without reading them: `Counts` is a `TList<TPspCount>`, each entry with `Text()` (the value as text), `Count` and `IsNull` (the rows with no value: they come first). It is a `group by` |
+| `SumOf(Example, 'PrezzoCent')`, `SumFloatOf(Example, 'Peso')` | the sum of an integer property, or of any number; zero when there is no row |
+| `FindForTable(Example, Table, List)` | a page for a `TPspTable` that has already read the request (`ReadRequest`): writes `Total` into the table, orders by the column chosen by the viewer (the name of the table column is that of a property: `AddColumn('nome', …)`) and then as the example says, takes the rows of the page |
+| `DefaultOrder(Into)` (to override) | the order of a search that does not ask for one: `Into.OrderBy('Nome')`; without it, the key |
+| `SortProperty(Column)` (to override) | for `FindForTable`: the property that orders the rows when the viewer picks that column of the table. Without it, the name of the column is that of the property; override it when the column shows something else, for instance a linked object: `'categoria'` becomes `'CategoriaLegata.Nome'` (in the bottega: `TProdottoDao`) |
+
+A property name the class does not have, or a criterion with a value of another type, is a mistake of the
+writer (`EPspMapping`) reported at the first search. Property names never enter the SQL: they become the
+name of the declared column, or they are refused.
+
+## Associations: a linked object, a list of linked objects
+
+A published property that is another object of the site, or a `TList` of them, can be a link between two
+tables. The mapping only says how the link is made; **the DAO loads it, when asked**: reading a product
+does not read its category (in Hibernate it would be a `@ManyToOne` that never loads by itself, neither
+at once nor on first use).
+
+    TProdotto = class(TPspBean) …
+      property CategoriaId: Int …;                       // the column categoria_id
+      property Categoria: TCategoria …;                  // the linked object
+      property Caratteristiche: TList<TCaratteristica> …;
+    end;
+
+    procedure TProdotto.Mapping(Into: TPspMapping);
+    begin
+      Into.Table('prodotti');
+      Into.Database('bottega');
+      Into.Reference('Categoria', 'CategoriaId');                    // many to one
+      Into.Children('Caratteristiche', 'ProdottoId', 'Ordine');      // one to many, in that order
+    end;
+
+    Prodotti.Load(Id, Prodotto);
+    Prodotti.LoadReference(Prodotto, 'Categoria');
+    Prodotti.LoadChildren(Prodotto, 'Caratteristiche');
+
+| In the mapping | In the site file | What it says |
+|---|---|---|
+| `Reference('Categoria', 'CategoriaId')` | `<reference property="Categoria" by="CategoriaId"/>` | many to one: the object is the row of the other class whose key is in `CategoriaId` of this one |
+| `Children('Righe', 'OrdineId', 'Riga')` | `<children property="Righe" by="OrdineId" order="Riga"/>` | one to many: the list is the rows of the other class that have the key of this one in `OrdineId`; the order (optional) is a property of the other class, then its key |
+
+| In the DAO | What it does |
+|---|---|
+| `LoadReference(Object, 'Categoria')` | fills the property; false, and the property stays empty, if the link is zero or the row does not exist |
+| `LoadReferences(List, 'Categoria')` | the same for a whole list **with a single read**, not one per row (the "N+1 problem"); every object receives a copy of its own |
+| `LoadChildren(Object, 'Righe')` | fills the list, which must be empty; returns how many |
+| `LoadChildrenOf(List, 'Righe')` | the same for a whole list, with a single read |
+
+Worth knowing: the other class must have its own table (its `Mapping`); the two properties (object or list)
+need `write`; saving an object does not save its linked ones (each with its DAO, inside `InTransaction` if
+they must go together); a linked object appears in `PspJsonOf` like every object property. Criteria and
+order cross a linked object with the name `Link.Property` (`'Categoria.Nome'`, above); the sample object does not. At startup the links are checked
+with the classes.
+
+## The query language: `CreateQuery`
+
+For the searches an example cannot express there is a language in the manner of HQL, Hibernate's
+language: it speaks of **classes and properties**, not tables and columns, and the ORM writes the SQL
+for the database in use.
+
+    Prodotti.CreateQuery('from TProdotto p where p.CategoriaLegata.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
+      .SetText('nome', 'Giardino').SetInteger('tetto', 5000).SetMax(20).List(Trovati);
+
+- **The form**: `[select …] from Class [alias] [join …] [where …] [group by …] [having …] [order by …]`.
+  The class is that of the DAO. The words of the language are English; case does not matter, not even
+  in the names of classes and properties (in HQL it does: here Pascal's rules apply).
+- **Values** enter as named parameters (`:nome`), with `SetText`, `SetInteger`, `SetFloat`,
+  `SetBoolean`, `SetDate`, `SetTime`, `SetDateTime`, `SetInstant`. A quoted text or a number written
+  in the query is accepted as in HQL, and is bound as a parameter too: a value never reaches the SQL.
+  There are no positional parameters (`?`).
+- **Conditions**: `= <> != < <= > >=`, `like`, `in (…)`, `between … and …`, `is [not] null`,
+  `and`, `or`, `not`, parentheses; `+ - * /`; `lower`, `upper`, `trim`, `length`, `coalesce`.
+- **Through the links**: `p.Categoria.Nome` crosses a linked object, more than one too; `id` is the
+  key (`p.Categoria.id` does not read the table of the category). A dotted path is a `left join`: a
+  product with no category does not vanish from a list ordered by category (in HQL it would).
+- **`join`** written out: `[inner|left] join p.Link alias [with condition]`, also on a list and on a
+  many-to-many. On a list it gives a row per item, as in HQL: to avoid duplicates
+  `select distinct s from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Without a join:
+  `s.Etichette is empty`, `is not empty`, `size(s.Etichette) >= 2`.
+- **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` brings the category in the same
+  read. On a list (`from TSchedaTecnica s left join fetch s.Voci`) the list arrives with a second
+  read, one for all the objects found: each object appears once and pages are whole (in HQL it is a
+  single read, with the object repeated for each item and pages cut in memory). It works from the
+  class of the query, without `with`.
+- **Reading**: `List(Into)`, `First` (nil if none), `Count`; `SetFirst` and `SetMax` for pages. The
+  objects are followed by the session, like those of `Query`.
+- **Values instead of objects**: with a `select` of properties, expressions, `count(*)`, `count(alias)`,
+  `count(distinct …)`, `sum`, `min`, `max`, `avg`, and `group by`, `having`:
+
+      Righe := TList<TPspRow>.Create();
+      Categorie.CreateQuery('select c.Nome, count(p) as quanti from TCategoria c left join c.Prodotti p '
+        + 'group by c.Nome having count(p) > 0 order by quanti desc').Rows(Righe);
+      … Righe[0].AsText(0), Righe[0].AsInteger(Righe[0].IndexOf('quanti'))
+
+  A row is a `TPspRow`: `AsText`, `AsInteger`, `AsFloat`, `AsBoolean`, `IsNull`, by position (from
+  0) or with the name given with `as` (`IndexOf`). `FirstRow` gives the first, nil if there is none.
+- **Errors**: names and types are checked in `CreateQuery`, before touching the database, and the
+  error says the column of the text: «query, colonna 30: la classe TArticolo non ha una proprietà «Colore»».
+- **Named queries**: a query that is needed often is declared with the class, like Hibernate's named
+  queries, and used with `Dao.NamedQuery('name')`:
+
+      Into.NamedQuery('conEtichetta', 'select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome');
+
+      <query name="conEtichetta">select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome</query>
+
+  The text is read once and checked at startup, with the classes: a query that does not hold stops
+  the program saying its name, not the page that would one day use it. A query written in the code
+  (`CreateQuery`) is read again at every call. In the site file a "less than" is written `&lt;`.
+- **What is not there** (HQL has it): subqueries, bulk `update` and `delete`, `select new`, several
+  classes after `from`, polymorphic queries, `right` and `full join`, `elements()`, `member of`. For
+  those there is still SQL written in a DAO.
+
+In the bottega: the page `/etichetta/name` (the products with a tag) uses the query `conEtichetta`
+declared in `context.xml` (`TSchedaTecnicaDao.ConEtichetta`, `TEtichettaController`).
+
+## The session as the door: `TPspEntitySession`
+
+In Hibernate you work from the `Session`: one door for every class. Here it stands beside the DAOs:
+whoever has the data session of the request asks for it with `PspEntitySession(Db())` (a controller,
+a service, a hand-written DAO); a `TPspEntityDao` already has it, `Session()`.
+
+    Sessione := PspEntitySession(Db());
+    Sessione.CreateQuery('from TEtichetta e where e.Nome = :nome').SetText('nome', Nome).First();
+    Categoria := TCategoria(Sessione.Get('TCategoria', 3));
+    Categoria.Nome := 'Giardino e orto';
+    Sessione.Persist(Nuova);
+    Sessione.Remove(Vecchia);
+    Sessione.Flush();
+
+| Hibernate | In the session | What it does |
+|---|---|---|
+| `session.createQuery(hql)` | `CreateQuery(Text)` | a query on any class: the one after `from` |
+| `session.getNamedQuery(name)` | `NamedQuery('TClass', 'name')` | a query declared with a name: names belong to the class |
+| `session.get(Class.class, 3)` | `Get('TClass', 3)` | the followed object of that row; `nil` if it is not there. The class is given by name |
+| `session.load` | `Require('TClass', 3)` | like `Get`, but the row must be there: `EPspNotFound` (it reads at once: there are no proxies) |
+| `persist`, `remove`, `refresh`, `evict`, `contains`, `flush`, `clear` | the same names | as in the DAO, but for an object of any class |
+| `Hibernate.initialize(…)` | `Need(Object, 'Link')` | the link loaded when needed |
+| `session.beginTransaction()` | the DAO's `InTransaction` | the transaction stays with the data session |
+
+The session and the DAOs work on the same followed objects: a row read by the session is the same
+object its DAO's `Find` gives, and the other way round. The session does not replace the DAOs: the
+searches of one class sit well in its DAO (by example, paged, for a `TPspTable`); the session is for
+code that works on several classes, or that has no DAO for that class. Writing follows the rules of
+the DAOs: `Flush` when asked and at the end of `InTransaction`, never by itself at the end of a request.
+
+In the bottega: `TEtichettaController` looks the tag up from the session, with no method in its DAO.
+
+## The schema from the classes: `PspSchemaScript`
+
+From the mapped classes the ORM can write the statements that create their tables: it is Hibernate's
+`SchemaExport` (`hbm2ddl`).
+
+    Classi := TList<String>.Create();
+    Classi.Add('TCategoria');
+    Classi.Add('TProdotto');
+    Istruzioni := PspSchemaScript(Db(), 'bottega', Classi);    { in the dialect of that database }
+
+It gives a `create table` per table (two classes on the same table: one table with the columns of
+both), the table in the middle of every many-to-many, an index for every column of a link. **It only
+writes them**: it does not touch the database. They serve a test database, or as the draft of a
+migration file; the schema of a site stays in its migrations.
+
+| | SQLite | PostgreSQL | MySQL, MariaDB |
+|---|---|---|---|
+| the key | `integer primary key` | `bigserial primary key` | `bigint auto_increment primary key` |
+| integer | `integer` | `bigint` | `bigint` |
+| Boolean | `integer` | `integer` | `integer` |
+| number | `real` | `double precision` | `double` |
+| text, Boolean as text | `text` | `text` | `text` |
+| date, time | `text` | `date`, `time` | `date`, `time` |
+| date with time | `text` | `timestamp` | `datetime(3)` |
+| instant | `text` | `timestamp with time zone` | `datetime(3)` |
+
+The mapping knows no lengths, `unique`, `not null`, defaults or foreign keys: the statements have
+none (every column but the key accepts NULL, as in Hibernate when nothing is said), and they are added
+by hand where needed. There is no update of an existing schema (`hbm2ddl.auto=update`): the comparison
+with the database is done at startup (above, "At startup"), and it stops the server without changing
+anything.
+
+For a database that is already there, there is the **draft of what is missing**: `site --schema=bottega`
+writes the `create table` of the missing tables and the `alter table … add column` of the missing
+columns, and exits. It is the text of the next migration file, to read and correct: the server neither
+applies nor saves it (`TECHNICAL.md`, "Migrations"). From code: `PspSchemaDraft(Db(), PspBeans(), 'bottega')`.

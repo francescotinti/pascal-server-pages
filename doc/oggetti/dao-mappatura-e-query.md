@@ -1,0 +1,326 @@
+# Il DAO generico: mappatura, ricerche, query, schema
+
+[English](../en/objects/dao-mapping-and-queries.md) · **Italiano**
+
+Fa parte di [`OGGETTI.md`](../OGGETTI.md).
+
+## Conservare senza mostrare: le proprietà `public`
+
+Una proprietà `published` è una colonna **e** si vede nelle pagine, nel JSON, nei moduli. Una proprietà
+della sezione `public` con `read` e `write` è una colonna e basta: la legge e la scrive solo chi conserva
+l'oggetto (il DAO generico, `MapRow`). È il posto dell'impronta di una parola d'ordine, di un numero di
+versione, di una data di servizio. In Hibernate è un campo privato persistente con `@JsonIgnore`; qui la
+divisione la fa la sezione in cui la proprietà è dichiarata.
+
+    TConto = class(TPspBean)
+    public
+      procedure Mapping(Into: TPspMapping); override;
+      property Impronta: string read FImpronta write FImpronta;   // conservata, mai mostrata
+    published
+      property Id: Int read FId write FId;                        // conservata e mostrata
+      property Titolare: string read FTitolare write FTitolare;
+    end;
+
+Per la tabella le due specie sono uguali: stessa regola dei nomi, stesse dichiarazioni, e valgono
+nell'esempio, nei criteri (`WhereText('Impronta', …)`) e nell'ordine. Non le vedono le pagine,
+`PspJsonOf`, `TPspForm.CopyTo`, il corpo JSON di una richiesta, gli argomenti delle azioni. Tipi: quelli
+delle colonne (interi, `Boolean`, `string`, `Float64`, le date); una proprietà `public` di sola lettura,
+con indice, o di un altro tipo non è conservata e non dà errore. Serve una `property`: un campo
+`private` da solo non si conserva (Blaise non ha riflessione: l'accesso lo scrive il generatore, che
+legge le dichiarazioni).
+
+**Solo ciò che è elencato.** Di suo ogni proprietà scrivibile è una colonna (la regola di JPA). Con
+`Into.OnlyListed()`, o `auto="false"` nel file del sito, vale la regola dei file `hbm.xml` di
+Hibernate: sono colonne solo la chiave e le proprietà elencate, e una proprietà aggiunta domani alla
+classe non diventa una colonna da sola. Nel file del sito l'elenco si scrive coi nomi di Hibernate:
+
+    <entity class="TConto" table="conti" db="bottega" auto="false">
+      <id name="Id" column="id"/>
+      <property name="Titolare"/>
+      <property name="Impronta" column="hash"/>
+      <property name="Scadenza" empty-null="true"/>
+    </entity>
+
+| Nel metodo `Mapping` | Nel file del sito | Che cosa dice |
+|---|---|---|
+| `OnlyListed()` | `auto="false"` | sono colonne solo la chiave e le proprietà elencate |
+| `Key('Id')` e `Column('Id', 'id')` | `<id name="Id" [column="id"]/>` | la chiave e la sua colonna |
+| `Version('Versione')` | `<version name="Versione" [column="versione"]/>` | la proprietà che conta le scritture della riga (il blocco ottimistico) |
+| `ReadOnly()` | `mutable="false"` su `<entity>` | la classe si legge soltanto: `Save`, `Update`, `Delete`, `Persist`, `Remove` sono rifiutati (`EPspMapping`) e la sessione non scrive ciò che cambia in un suo oggetto. Per una classe che mostra una parte di una tabella (nella bottega `TProdottoInVendita`, i prodotti come li vede il negozio) o una vista |
+| `BooleanAs('Attivo', 'S', 'N')` | `<property name="Attivo" true="S" false="N"/>` | un Boolean conservato come due testi: scritto, letto, cercato (`WhereBoolean`, l'oggetto d'esempio) e contato come Boolean; un testo che non è nessuno dei due si legge falso |
+| `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | elenca una proprietà; senza `column` la colonna ha il nome della regola |
+
+`<property>` e `<column>` dicono la stessa cosa (cambia chi si chiama `name`): il primo è per chi viene
+da Hibernate.
+
+## Proprietà calcolate: `Formula`
+
+Una proprietà che la base calcola a ogni lettura, senza una colonna sua: la `@Formula` di Hibernate
+(`<formula>` nei file hbm). Serve a ciò che oggi obbliga a scrivere l'SQL a mano: un prezzo che dipende
+dal giorno, un totale, uno sconto.
+
+    Into.Formula('PrezzoAttuale', 'case when :oggi between {alias}.offerta_dal and {alias}.offerta_al '
+      + 'then {alias}.prezzo_offerta else {alias}.prezzo end');
+
+    <entity class="TProdotto" …>
+      <formula property="PrezzoAttuale">case when :oggi between {alias}.offerta_dal and {alias}.offerta_al
+        then {alias}.prezzo_offerta else {alias}.prezzo end</formula>
+    </entity>
+
+    Prodotti.FormulaDate('oggi', Oggi());        { una volta, per tutta la richiesta }
+    Prodotti.CreateQuery('from TProdotto p where p.PrezzoAttuale < 1000 order by p.PrezzoAttuale').List(Trovati);
+
+- **Si legge con ogni riga**, comunque ci si arrivi (`Load`, `Find`, una ricerca, una query, un oggetto
+  o una lista legati), e si usa dove si usa una proprietà: criteri, ordinamenti, `SumOf`, linguaggio di query.
+- **Non si scrive mai**: un valore messo nell'oggetto è ignorato da `Save`, `Update` e dalla sessione;
+  per lo schema (`--schema`, il confronto all'avvio) non è una colonna.
+- **Il testo è SQL**, per la base del sito. Le colonne della tabella della classe si scrivono
+  `{alias}.colonna`: l'ORM ci mette davanti il nome giusto, anche quando la classe è raggiunta con una
+  `join`. Un apice nel testo è rifiutato dal motore come in ogni istruzione: un testo fisso va in un parametro.
+- **I parametri** (`:oggi`) prendono il valore dato con `FormulaInteger`, `FormulaText`, `FormulaDate`
+  su un DAO qualunque o sulla sessione: vale per tutti i DAO della stessa richiesta. Una lettura che
+  incontra una formula senza il suo valore è un errore che dice il nome del parametro.
+- La chiave, la versione e la colonna di un legame non possono essere formule.
+
+## Un filtro fisso sulla classe: `Where`
+
+Una condizione che ogni lettura della classe porta con sé: la `@Where` di Hibernate (`where="…"` su
+`<class>` nei file hbm).
+
+    Into.Where('InVendita = true');
+
+    <entity class="TProdotto" …>
+      <where>InVendita = true and PrezzoAttuale &gt;= :minimo</where>
+    </entity>
+
+- **Le righe che lascia fuori per la classe non ci sono**, comunque ci si arrivi: per chiave (`Load`,
+  `Find`, `Exists`: «non trovato»), nelle ricerche, nei conti e nelle query, come oggetto legato (si
+  legge come nessuno), come elemento di una lista, in `size()` e `is empty`.
+- **Non tocca ciò che si scrive**: una riga che la classe non troverà si può salvare e aggiornare.
+- **Due classi sulla stessa tabella**, una col filtro e una senza, vedono la parte e il tutto: il
+  negozio e l'amministrazione.
+- **Si scrive col linguaggio di query**, sulle sole proprietà della classe (anche quelle calcolate;
+  non attraverso i legami), e **si controlla all'avvio**: un nome che non esiste ferma il server col
+  testo e la colonna. Un valore è un numero intero, `true` o `false`; ogni altro è un parametro
+  (`:minimo`), dato una volta per richiesta come quelli delle formule (`FormulaInteger('minimo', …)`).
+
+## Cercare per esempio: `TPspExample`
+
+Si riempie un oggetto della classe con ciò che si cerca e lo si dà al DAO: è il `findFiltered` del DAO di
+base di Spring con Hibernate. Le proprietà dell'esempio che hanno un valore diventano condizioni, tutte
+da soddisfare.
+
+    Cercato := TProdotto.Create();
+    Cercato.Nome := QueryString('q');                 // '' = non conta
+    Cercato.CategoriaId := Categoria;                 // 0 = non conta
+    Esempio := TPspExample.Create(Cercato).Contains().IgnoreCase().OrderBy('Nome');
+    Prodotti.FindForTable(Esempio, Tabella, Trovati);   // la pagina che la tabella sta mostrando
+
+**Zero, testo vuoto, falso e una data mai assegnata vogliono dire «questa proprietà non conta»**: in Pascal
+non c'è un «nullo» per dirlo. Per cercare proprio lo zero o il falso si aggiunge un criterio. Le ore
+(`TTime`) e gli istanti non fanno mai da esempio. Se l'esempio ha la chiave, conta solo quella.
+
+| Sull'esempio | Che cosa fa |
+|---|---|
+| `Contains()`, `StartsWith()` | i testi dell'esempio si cercano dentro la colonna, o al suo inizio, invece che uguali. I segni `%` e `_` sono lettere come le altre |
+| `IgnoreCase()` | i testi si confrontano senza badare a maiuscole. Senza, decide la base: MySQL di suo non ci bada, SQLite e PostgreSQL sì. In SQLite `lower` conosce solo le lettere senza accento |
+| `Exclude('Prezzo')` | una proprietà dell'esempio che non deve fare da condizione |
+| `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Proprietà, Confronto, Valore)` | un criterio in più; il confronto è `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, e per i testi `pcContains`, `pcStartsWith` |
+| `WhereBoolean(Proprietà, Valore)`, `WhereNull(Proprietà)`, `WhereNotNull(Proprietà)` | sì o no; colonna NULL o no |
+| `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | l'ordine; più chiamate, più chiavi. In fondo va sempre la chiave della tabella, perché le pagine non si scambino le righe |
+| `'Categoria.Nome'` al posto di una proprietà | in un criterio (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) o nell'ordine (`OrderBy('Categoria.Nome')`): la proprietà di un oggetto legato (`Reference`). La tabella legata è unita con una `left join`: chi non ha il legato resta nell'elenco, e `WhereNull('Categoria.Nome')` lo trova. Un legame solo (`A.B.C` è rifiutato), e non attraverso una lista |
+| `Fetch('Categoria')` | ogni riga trovata arriva col suo oggetto legato (`Reference`), letto nella stessa istruzione: è il «join fetch» di Hibernate, al posto di `LoadReferences` dopo la ricerca. Misurato il 2026-12-26 con la base sulla stessa macchina: nelle prime pagine di un elenco è dal 15 al 30% più rapido delle due letture; in pagine lontane (un `offset` grande) è più lento, perché l'unione si fa anche per le righe saltate; su un elenco intero i due modi si equivalgono. Chi non ha il legato resta con la proprietà vuota. Con `FindFiltered` ogni riga ha un oggetto suo; con `Query` (la sessione) le righe dello stesso legato ricevono lo stesso oggetto. Una lista (`Children`) non si legge così: `LoadChildrenOf` |
+| `AnyOf(TPspExample.Create(nil).WhereText(…).WhereText(…))` | «o»: basta che valga uno dei criteri del gruppo; il gruppo intero è una condizione in più, in «e» con le altre (`(a or b) and c`). Più gruppi, più condizioni. Il gruppo porta solo criteri (anche attraverso un legame) e il suo `IgnoreCase`; vuoto non aggiunge nulla. È la `disjunction` di Hibernate |
+
+`TPspExample.Create(nil)` è un esempio senza oggetto: valgono solo i criteri. I metodi restituiscono
+l'esempio, per scriverli in fila.
+
+| Nel DAO | Che cosa fa |
+|---|---|
+| `FindFiltered(Esempio, Lista)` | le righe che somigliano all'esempio, nel suo ordine (`nil`: tutte) |
+| `FindSome(Esempio, DaSaltare, Quante, Lista)` | lo stesso, a pezzi |
+| `FindFirst(Esempio, Oggetto)` | la prima dentro l'oggetto; falso, e l'oggetto resta com'è, se non ce n'è |
+| `CountFiltered(Esempio)` | quante sono |
+| `CountBy(Esempio, 'Categoria.Nome', Conti)` | quante righe per ogni valore di una proprietà (anche attraverso un legame), senza leggerle: `Conti` è una `TList<TPspCount>`, ogni voce con `Text()` (il valore come testo), `Count` e `IsNull` (le righe che non hanno un valore: vengono per prime). È un `group by` |
+| `SumOf(Esempio, 'PrezzoCent')`, `SumFloatOf(Esempio, 'Peso')` | la somma di una proprietà intera, o di un numero qualsiasi; zero se non c'è nessuna riga |
+| `FindForTable(Esempio, Tabella, Lista)` | una pagina per una `TPspTable` che ha già letto la richiesta (`ReadRequest`): scrive `Total` nella tabella, ordina per la colonna scelta da chi guarda (il nome della colonna della tabella è quello di una proprietà: `AddColumn('nome', …)`) e poi come dice l'esempio, prende le righe della pagina |
+| `DefaultOrder(Into)` (da ridefinire) | l'ordine di una ricerca che non ne chiede uno: `Into.OrderBy('Nome')`; senza, la chiave |
+| `SortProperty(Colonna)` (da ridefinire) | per `FindForTable`: la proprietà che ordina le righe quando chi guarda sceglie quella colonna della tabella. Senza, il nome della colonna è quello della proprietà; si ridefinisce quando la colonna mostra altro, per esempio un oggetto legato: `'categoria'` diventa `'CategoriaLegata.Nome'` (nella bottega: `TProdottoDao`) |
+
+Un nome di proprietà che la classe non ha, o un criterio col valore di un altro tipo, è un errore di chi
+scrive (`EPspMapping`) detto alla prima ricerca. I nomi delle proprietà non entrano mai nell'SQL: diventano
+il nome della colonna dichiarata, oppure sono rifiutati.
+
+## Associazioni: un oggetto legato, una lista di oggetti legati
+
+Una proprietà published che è un altro oggetto del sito, o una `TList` di essi, può essere un legame fra
+due tabelle. La mappatura dice solo com'è fatto il legame; **a caricarlo è il DAO, quando glielo si chiede**:
+leggere un prodotto non legge la sua categoria (in Hibernate sarebbe un `@ManyToOne` che non si carica mai
+da solo, né subito né al primo uso).
+
+    TProdotto = class(TPspBean) …
+      property CategoriaId: Int …;                       // la colonna categoria_id
+      property Categoria: TCategoria …;                  // l'oggetto legato
+      property Caratteristiche: TList<TCaratteristica> …;
+    end;
+
+    procedure TProdotto.Mapping(Into: TPspMapping);
+    begin
+      Into.Table('prodotti');
+      Into.Database('bottega');
+      Into.Reference('Categoria', 'CategoriaId');                    // molti a uno
+      Into.Children('Caratteristiche', 'ProdottoId', 'Ordine');      // uno a molti, in quell'ordine
+    end;
+
+    Prodotti.Load(Id, Prodotto);
+    Prodotti.LoadReference(Prodotto, 'Categoria');
+    Prodotti.LoadChildren(Prodotto, 'Caratteristiche');
+
+| Nella mappatura | Nel file del sito | Che cosa dice |
+|---|---|---|
+| `Reference('Categoria', 'CategoriaId')` | `<reference property="Categoria" by="CategoriaId"/>` | molti a uno: l'oggetto è la riga dell'altra classe la cui chiave sta in `CategoriaId` di questa |
+| `Children('Righe', 'OrdineId', 'Riga')` | `<children property="Righe" by="OrdineId" order="Riga"/>` | uno a molti: la lista sono le righe dell'altra classe che in `OrdineId` hanno la chiave di questa; l'ordine (facoltativo) è una proprietà dell'altra classe, poi la sua chiave |
+
+| Nel DAO | Che cosa fa |
+|---|---|
+| `LoadReference(Oggetto, 'Categoria')` | riempie la proprietà; falso, e la proprietà resta vuota, se il legame è zero o la riga non c'è |
+| `LoadReferences(Lista, 'Categoria')` | lo stesso per un elenco intero **con una lettura sola**, non una per riga (il «problema N+1»); ogni oggetto riceve una copia sua |
+| `LoadChildren(Oggetto, 'Righe')` | riempie la lista, che dev'essere vuota; restituisce quante |
+| `LoadChildrenOf(Lista, 'Righe')` | lo stesso per un elenco intero, con una lettura sola |
+
+Da sapere: l'altra classe deve avere la sua tabella (il suo `Mapping`); le due proprietà (oggetto o lista)
+vogliono `write`; salvare un oggetto non salva i suoi legati (ognuno col suo DAO, dentro `InTransaction`
+se devono andare insieme); un oggetto legato compare in `PspJsonOf` come ogni proprietà oggetto. Criteri e
+ordine attraversano un oggetto legato col nome `Legame.Proprietà` (`'Categoria.Nome'`, sopra); l'oggetto d'esempio no. All'avvio i legami sono
+controllati con le classi.
+
+## Il linguaggio di query: `CreateQuery`
+
+Per le ricerche che un esempio non sa dire c'è un linguaggio alla maniera di HQL, il linguaggio di
+Hibernate: si parla di **classi e proprietà**, non di tabelle e colonne, e l'SQL lo scrive l'ORM per
+la base in uso.
+
+    Prodotti.CreateQuery('from TProdotto p where p.CategoriaLegata.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
+      .SetText('nome', 'Giardino').SetInteger('tetto', 5000).SetMax(20).List(Trovati);
+
+- **La forma**: `[select …] from Classe [alias] [join …] [where …] [group by …] [having …] [order by …]`.
+  La classe è quella del DAO. Le parole del linguaggio sono inglesi; maiuscole e minuscole non contano,
+  nemmeno nei nomi di classi e proprietà (in HQL contano: qui valgono le regole del Pascal).
+- **I valori** entrano come parametri per nome (`:nome`), con `SetText`, `SetInteger`, `SetFloat`,
+  `SetBoolean`, `SetDate`, `SetTime`, `SetDateTime`, `SetInstant`. Un testo fra apici o un numero
+  scritti nella query sono ammessi come in HQL, e sono legati come parametri anche loro: nell'SQL non
+  arriva mai un valore. Non ci sono i parametri a posizione (`?`).
+- **Condizioni**: `= <> != < <= > >=`, `like`, `in (…)`, `between … and …`, `is [not] null`,
+  `and`, `or`, `not`, parentesi; `+ - * /`; `lower`, `upper`, `trim`, `length`, `coalesce`.
+- **Attraverso i legami**: `p.Categoria.Nome` attraversa un oggetto legato, anche più d'uno; `id` è la
+  chiave (`p.Categoria.id` non legge la tabella della categoria). Un percorso col punto è una `left
+  join`: un prodotto senza categoria non sparisce da un elenco ordinato per categoria (in HQL sparirebbe).
+- **`join`** scritta: `[inner|left] join p.Legame alias [with condizione]`, anche su una lista e su un
+  molti a molti. Su una lista dà una riga per elemento, come in HQL: per non avere doppioni
+  `select distinct s from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Senza join:
+  `s.Etichette is empty`, `is not empty`, `size(s.Etichette) >= 2`.
+- **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` porta la categoria nella stessa
+  lettura. Su una lista (`from TSchedaTecnica s left join fetch s.Voci`) la lista arriva con una seconda
+  lettura, una sola per tutti gli oggetti trovati: ogni oggetto compare una volta e le pagine sono
+  intere (in HQL è una lettura sola, con l'oggetto ripetuto per ogni elemento e le pagine tagliate
+  in memoria). Vale dalla classe della query, senza `with`.
+- **Leggere**: `List(Into)`, `First` (nil se non c'è), `Count`; `SetFirst` e `SetMax` per le pagine. Gli
+  oggetti sono seguiti dalla sessione, come quelli di `Query`.
+- **Valori invece di oggetti**: con `select` di proprietà, espressioni, `count(*)`, `count(alias)`,
+  `count(distinct …)`, `sum`, `min`, `max`, `avg`, e `group by`, `having`:
+
+      Righe := TList<TPspRow>.Create();
+      Categorie.CreateQuery('select c.Nome, count(p) as quanti from TCategoria c left join c.Prodotti p '
+        + 'group by c.Nome having count(p) > 0 order by quanti desc').Rows(Righe);
+      … Righe[0].AsText(0), Righe[0].AsInteger(Righe[0].IndexOf('quanti'))
+
+  Una riga è un `TPspRow`: `AsText`, `AsInteger`, `AsFloat`, `AsBoolean`, `IsNull`, per posizione
+  (da 0) o col nome dato con `as` (`IndexOf`). `FirstRow` dà la prima, nil se non ce n'è.
+- **Errori**: nomi e tipi si controllano in `CreateQuery`, prima di toccare la base, e l'errore dice la
+  colonna del testo: «query, colonna 30: la classe TArticolo non ha una proprietà «Colore»».
+- **Query con un nome**: una query che serve spesso si dichiara con la classe, come le *named query*
+  di Hibernate, e si usa con `Dao.NamedQuery('nome')`:
+
+      Into.NamedQuery('conEtichetta', 'select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome');
+
+      <query name="conEtichetta">select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome</query>
+
+  Il testo si legge una volta sola e si controlla all'avvio, con le classi: una query che non sta in
+  piedi ferma il programma dicendo il suo nome, non la pagina che un giorno la userebbe. Una query
+  scritta nel codice (`CreateQuery`) si rilegge a ogni chiamata. Nel file del sito un «minore» si
+  scrive `&lt;`.
+- **Che cosa non c'è** (c'è in HQL): sottoquery, `update` e `delete` in blocco, `select new`, più
+  classi dopo `from`, query polimorfe, `right` e `full join`, `elements()`, `member of`. Per quelle
+  resta l'SQL scritto in un DAO.
+
+Nella bottega: la pagina `/etichetta/nome` (i prodotti con un'etichetta) usa la query `conEtichetta`
+dichiarata in `context.xml` (`TSchedaTecnicaDao.ConEtichetta`, `TEtichettaController`).
+
+## La sessione come porta: `TPspEntitySession`
+
+In Hibernate si lavora dalla `Session`: una porta sola per tutte le classi. Qui c'è accanto ai DAO:
+chi ha la sessione dei dati della richiesta la chiede con `PspEntitySession(Db())` (un controller,
+un servizio, un DAO scritto a mano); un `TPspEntityDao` l'ha già, `Session()`.
+
+    Sessione := PspEntitySession(Db());
+    Sessione.CreateQuery('from TEtichetta e where e.Nome = :nome').SetText('nome', Nome).First();
+    Categoria := TCategoria(Sessione.Get('TCategoria', 3));
+    Categoria.Nome := 'Giardino e orto';
+    Sessione.Persist(Nuova);
+    Sessione.Remove(Vecchia);
+    Sessione.Flush();
+
+| Hibernate | Nella sessione | Che cosa fa |
+|---|---|---|
+| `session.createQuery(hql)` | `CreateQuery(Testo)` | una query su una classe qualsiasi: è quella dopo `from` |
+| `session.getNamedQuery(nome)` | `NamedQuery('TClasse', 'nome')` | una query dichiarata con un nome: i nomi sono della classe |
+| `session.get(Classe.class, 3)` | `Get('TClasse', 3)` | l'oggetto seguito di quella riga; `nil` se non c'è. La classe si dice per nome |
+| `session.load` | `Require('TClasse', 3)` | come `Get`, ma la riga deve esserci: `EPspNotFound` (legge subito: non ci sono proxy) |
+| `persist`, `remove`, `refresh`, `evict`, `contains`, `flush`, `clear` | gli stessi nomi | come nel DAO, ma per un oggetto di qualunque classe |
+| `Hibernate.initialize(…)` | `Need(Oggetto, 'Legame')` | il legame caricato quando serve |
+| `session.beginTransaction()` | `InTransaction` del DAO | la transazione resta della sessione dei dati |
+
+La sessione e i DAO lavorano sugli stessi oggetti seguiti: una riga letta dalla sessione è lo stesso
+oggetto che dà `Find` del suo DAO, e viceversa. La sessione non sostituisce i DAO: le ricerche di una
+classe stanno bene nel suo DAO (per esempio, a pagine, per una `TPspTable`); la sessione serve al
+codice che lavora su più classi, o che non ha un DAO per quella classe. Quando si scrive vale ciò che
+vale per i DAO: `Flush` quando lo si chiede e alla fine di `InTransaction`, mai da soli a fine richiesta.
+
+Nella bottega: `TEtichettaController` cerca l'etichetta dalla sessione, senza un metodo nel suo DAO.
+
+## Lo schema dalle classi: `PspSchemaScript`
+
+Dalle classi mappate l'ORM sa scrivere le istruzioni che creano le loro tabelle: è lo `SchemaExport`
+di Hibernate (`hbm2ddl`).
+
+    Classi := TList<String>.Create();
+    Classi.Add('TCategoria');
+    Classi.Add('TProdotto');
+    Istruzioni := PspSchemaScript(Db(), 'bottega', Classi);    { nel dialetto di quella base }
+
+Dà una `create table` per tabella (due classi sulla stessa tabella: una tabella con le colonne di
+tutte e due), la tabella di mezzo di ogni molti a molti, un indice per ogni colonna di un legame.
+**Le scrive e basta**: non tocca la base. Servono a una base di prova, o come bozza del file di una
+migrazione; lo schema di un sito resta nelle sue migrazioni.
+
+| | SQLite | PostgreSQL | MySQL, MariaDB |
+|---|---|---|---|
+| la chiave | `integer primary key` | `bigserial primary key` | `bigint auto_increment primary key` |
+| intero | `integer` | `bigint` | `bigint` |
+| Boolean | `integer` | `integer` | `integer` |
+| numero | `real` | `double precision` | `double` |
+| testo, Boolean come testo | `text` | `text` | `text` |
+| data, ora | `text` | `date`, `time` | `date`, `time` |
+| data con ora | `text` | `timestamp` | `datetime(3)` |
+| istante | `text` | `timestamp with time zone` | `datetime(3)` |
+
+La mappatura non conosce lunghezze, `unique`, `not null`, valori predefiniti né chiavi esterne:
+nelle istruzioni non ci sono (ogni colonna tranne la chiave accetta NULL, come in Hibernate quando
+non si dice nulla), e vanno aggiunti a mano dove servono. Non c'è l'aggiornamento di uno schema che
+esiste (`hbm2ddl.auto=update`): il confronto con la base lo fa l'avvio (sopra, «All'avvio»), e ferma
+il server senza cambiare nulla.
+
+Per una base che esiste già c'è la **bozza di ciò che manca**: `sito --schema=bottega` scrive le
+`create table` delle tabelle che mancano e le `alter table … add column` delle colonne che mancano, e
+esce. È il testo del prossimo file delle migrazioni, da leggere e correggere: il server non lo applica e
+non lo salva (`TECNICO.md`, «Migrazioni»). Dal codice: `PspSchemaDraft(Db(), PspBeans(), 'bottega')`.

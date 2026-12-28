@@ -2,6 +2,21 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — La cartella dei documenti divisa per argomento
+
+- **Perché** (utente): `TECNICO.md`, `OGGETTI.md`, le loro traduzioni e `HISTORY.md` erano diventati troppo
+  grandi. Piano approvato in quattro tappe (D1–D4), con le scelte: `TECNICO.md` e `OGGETTI.md` restano
+  come indici (le menzioni nel codice continuano a valere) e il testo va in una cartella per argomento;
+  nomi italiani in `doc/`, inglesi in `doc/en/`, uno a uno; `HISTORY.md` tiene il periodo in corso;
+  `MANUALE.md` resta intero; le scelte aperte escono da `NEXT_SESSION.md`.
+- **Come**: il testo si sposta senza riscriverlo (cambia solo il livello dei titoli). Uno script controlla
+  che ogni riga del file di prima stia in uno e un solo file di dopo, nelle due lingue, e che ogni
+  collegamento relativo porti a un file che c'è.
+- **D1, `OGGETTI.md`** (1 987 righe): resta l'indice (232 righe: la classe, il generatore, i tipi, il
+  programma) e otto file in `doc/oggetti/`: `programma.md`, `controller.md`, `moduli-e-tabelle.md`,
+  `dao.md`, `dao-mappatura-e-query.md`, `file-del-sito.md`, `autenticazione.md`, `bottega.md`; lo stesso
+  in `doc/en/objects/`. Il DAO generico (567 righe) è in due file.
+
 ## 2026-12-28 — Le fibre di Blaise: dove va il tempo, e una correzione provata su una copia
 
 - **Richiesta** (utente): prima di decidere su G1–G6, vedere se le fibre si possono correggere perché il
