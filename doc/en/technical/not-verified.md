@@ -64,7 +64,7 @@ Part of [`TECHNICAL.md`](../TECHNICAL.md).
   cause not proven.
 - Under continuous writes SQLite saturates and some requests wait beyond the 2 seconds: it answers 500
   ("database is locked"), it does not write halfway. With `--threads=1` none. The possible ways forward are in
-  [`NEXT_SESSION.md`](../../NEXT_SESSION.md). A refusal *without* waiting had another cause, removed on 2026-12-25: an
+  [`DA_DECIDERE.md`](../../DA_DECIDERE.md). A refusal *without* waiting had another cause, removed on 2026-12-25: an
   unfinished read (the lookup of a single row, left on its row) held the connection's read lock, and the
   write made right after on the same connection, while another was writing, was refused at once. Now
   `pspdb` always asks for one row ahead, and the lookup of a single row ends as soon as it is read. It

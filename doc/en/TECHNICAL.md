@@ -21,7 +21,7 @@ on the `fpc` branch (tag `fpc-ultima`) with its own documentation, and is touche
 
 A separate project from the Active Mind Object Pascal plugin for IntelliJ, which already supports `.psp` files
 (developed in its own repository): when the page format changes, its maintainer must be told (the list
-of new features to report is in [`NEXT_SESSION.md`](../NEXT_SESSION.md) (in Italian)).
+of new features to report is in [`DA_DECIDERE.md`](../DA_DECIDERE.md) (in Italian)).
 
 ## Layout and commands
 

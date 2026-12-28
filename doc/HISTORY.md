@@ -31,6 +31,14 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - **D3, `HISTORY.md`** (5 619 righe): tiene le voci dal 25 dicembre; le altre sono in `doc/storia/`, quattro
   file per periodo (`2026-12-22_24.md`, `2026-12-18_21.md`, `2026-12-09_13.md`, `2026-12-07_08.md`), ognuno
   dal più recente. Chi cita «`HISTORY.md`, 2026-12-18» trova in cima a `HISTORY.md` dove guardare.
+- **D4, `NEXT_SESSION.md`** (447 righe, 39 KB caricati a ogni sessione): tiene «Che cosa si fa dopo» e
+  «Aspettano una risposta da fuori» (129 righe, 12 KB). Le scelte aperte, «Non provato» e l'elenco per Active
+  Mind sono in `DA_DECIDERE.md`, che non si carica da solo (`CLAUDE.md` dice quando aprirlo). Le ultime
+  due sezioni non erano nel piano: le ho messe lì perché nessuna delle due serve a ogni sessione.
+  Aggiornati `CLAUDE.md`, i due README e i rimandi nei documenti. Lasciati com'erano i commenti nel codice
+  che citano `doc/HISTORY.md` con una data di prima del 25.
+- **Totale**: i quattro file grossi (5 619, 1 987, 1 844 e 447 righe) sono ora 1 577, 232, 299 e 129; il
+  file più lungo della cartella, a parte la cronologia, è `NOTE_TAPPE.md` (1 088, archivio).
 
 ## 2026-12-28 — Le fibre di Blaise: dove va il tempo, e una correzione provata su una copia
 

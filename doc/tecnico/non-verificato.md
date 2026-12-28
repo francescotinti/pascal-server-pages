@@ -64,7 +64,7 @@ Fa parte di [`TECNICO.md`](../TECNICO.md).
   causa non dimostrata.
 - Sotto scritture continue SQLite si satura e qualche richiesta aspetta oltre i 2 secondi: risponde 500
   («database is locked»), non scrive a metà. Con `--threads=1` nessuna. Le strade possibili sono in
-  `NEXT_SESSION.md`. Un rifiuto *senza* attesa aveva un'altra causa, tolta il 2026-12-25: una lettura
+  `DA_DECIDERE.md`. Un rifiuto *senza* attesa aveva un'altra causa, tolta il 2026-12-25: una lettura
   non finita (la ricerca di una riga sola, lasciata sulla sua riga) teneva il blocco di lettura della
   connessione, e la scrittura fatta subito dopo sulla stessa connessione, mentre un altro scriveva, era
   rifiutata all'istante. Ora `pspdb` chiede sempre una riga avanti, e la ricerca di una riga sola finisce

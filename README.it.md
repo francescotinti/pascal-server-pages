@@ -90,14 +90,15 @@ allo stesso modo sulle stesse pagine.
 ## Documentazione
 
 - [`doc/MANUALE.md`](doc/MANUALE.md) — come si scrive una pagina `.psp`
-- [`doc/OGGETTI.md`](doc/OGGETTI.md) — oggetti, controller e dispatcher del sito
-- [`doc/TECNICO.md`](doc/TECNICO.md) — riferimento tecnico: stato, opzioni, limiti noti, sicurezza
+- [`doc/OGGETTI.md`](doc/OGGETTI.md) — oggetti, controller e dispatcher del sito (per argomento in `doc/oggetti/`)
+- [`doc/TECNICO.md`](doc/TECNICO.md) — riferimento tecnico: stato, opzioni, limiti noti, sicurezza (per argomento in `doc/tecnico/`)
 - [`doc/BLAISE.md`](doc/BLAISE.md) — come si scrive per Blaise
 - [`doc/ESTRAZIONE_DB.md`](doc/ESTRAZIONE_DB.md) — la libreria dei dati `basedb`
 - [`doc/ROADMAP.md`](doc/ROADMAP.md) — piano del progetto
 - [`doc/FONTI.md`](doc/FONTI.md) — fonti: collegamenti, a che cosa servono, quanto sono utili
 - [`doc/HISTORY.md`](doc/HISTORY.md) — cronologia, misure e motivi delle scelte
 - [`doc/NEXT_SESSION.md`](doc/NEXT_SESSION.md) — prossime attività
+- [`doc/DA_DECIDERE.md`](doc/DA_DECIDERE.md) — scelte aperte e cose non provate
 
 ## Licenza
 

@@ -99,7 +99,7 @@ MySQL (`doc/STATO.md`): quindici minuti non bastano a dire se si ferma.
 
 - **Scritture nella base**: nessuna. Il visitatore che scrive tocca solo la sua sessione; ordini,
   accesso all'area riservata e foto caricate non sono misurati. Il limite noto di SQLite sotto
-  scritture continue è in `NEXT_SESSION.md`.
+  scritture continue è in `DA_DECIDERE.md`.
 - **Connessioni persistenti**: non usate; con `ab -k` i numeri sarebbero più alti per tutti e due.
 - **Rete e proxy**: cliente e server sulla stessa macchina, senza nginx davanti.
 - **Visitatori che tornano**: ogni richiesta arriva senza cookie; un visitatore con la sua sessione è

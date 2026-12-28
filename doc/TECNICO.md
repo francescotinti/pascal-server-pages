@@ -18,7 +18,7 @@ sul ramo `fpc` (tag `fpc-ultima`) con la sua documentazione, e si tocca solo per
 
 Progetto distinto dal plugin Active Mind Object Pascal per IntelliJ, che supporta già i file `.psp`
 (sviluppato nel suo repository): quando il formato delle pagine cambia va segnalato a chi lo mantiene (elenco
-delle novità da segnalare in `NEXT_SESSION.md`).
+delle novità da segnalare in `DA_DECIDERE.md`).
 
 ## Struttura e comandi
 

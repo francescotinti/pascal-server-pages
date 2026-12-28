@@ -13,6 +13,10 @@ sua documentazione: lì solo correzioni di difetti, e solo se servono. Nulla di 
 
 Attività aperte: @doc/NEXT_SESSION.md
 
+Le scelte aperte, le cose non provate e l'elenco per Active Mind sono in `doc/DA_DECIDERE.md`, che non si carica da
+solo: aprilo quando si sceglie che cosa fare dopo, quando l'utente decide una scelta aperta (la voce si toglie o
+si aggiorna lì) e per aggiungerne una nuova.
+
 ## Documentazione: leggi solo ciò che serve al compito
 
 - `doc/TECNICO.md` — riferimento tecnico: struttura, comandi, unità del motore, opzioni del server, formato delle
@@ -43,7 +47,7 @@ Attività aperte: @doc/NEXT_SESSION.md
   cose non provate), com'erano in `NEXT_SESSION.md`. Non si aggiorna.
 
 A ogni iterazione di lavoro aggiorna: `HISTORY.md` (voce nuova in cima: è lì che va il racconto),
-`NEXT_SESSION.md` (solo ciò che resta da fare), `ROADMAP.md` (voci completate o cambiate),
+`NEXT_SESSION.md` (solo ciò che resta da fare; una scelta nuova per l'utente va in `DA_DECIDERE.md`), `ROADMAP.md` (voci completate o cambiate),
 `TECNICO.md` e i file di `tecnico/` (solo lo stato attuale, senza storia), `MANUALE.md` (se cambia ciò che vede chi scrive
 pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
@@ -177,7 +181,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
   `deploy/psp.ini`, `doc/TECNICO.md`; se è una bandiera senza valore anche in `FlagNames`
   (`pspconfig.pas`, con la dimensione) e nella riga «Uso:». Un metodo nuovo di `Server`: nome in `ServerMembers`
-  (`pspengine.pas`) e nell'elenco per Active Mind in fondo a `doc/NEXT_SESSION.md`.
+  (`pspengine.pas`) e nell'elenco per Active Mind in fondo a `doc/DA_DECIDERE.md`.
 - Un elemento nuovo del file del sito: il caso in `pspcontext.pas`, l'elenco nel messaggio «elemento
   sconosciuto» (e la sua attesa in `controller.tests.pas`), la riga in `doc/oggetti/file-del-sito.md` e `doc/en/objects/site-file.md`.
 - Una verifica di memoria della prova del server (`server.livetests.pas`) che fallisce dopo una modifica non si ritara (soglia, riscaldamento):

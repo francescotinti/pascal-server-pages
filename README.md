@@ -93,14 +93,15 @@ The three main documents are also in English; the rest of the documentation, the
 messages of the scripts are in Italian.
 
 - [`doc/en/MANUAL.md`](doc/en/MANUAL.md) — how to write a `.psp` page
-- [`doc/en/OBJECTS.md`](doc/en/OBJECTS.md) — site objects, controllers and dispatcher
-- [`doc/en/TECHNICAL.md`](doc/en/TECHNICAL.md) — technical reference: status, options, known limits, security
+- [`doc/en/OBJECTS.md`](doc/en/OBJECTS.md) — site objects, controllers and dispatcher (by topic in `doc/en/objects/`)
+- [`doc/en/TECHNICAL.md`](doc/en/TECHNICAL.md) — technical reference: status, options, known limits, security (by topic in `doc/en/technical/`)
 - [`doc/BLAISE.md`](doc/BLAISE.md) (this and the following in Italian) — how to write for Blaise
 - [`doc/ESTRAZIONE_DB.md`](doc/ESTRAZIONE_DB.md) — the `basedb` data library
 - [`doc/ROADMAP.md`](doc/ROADMAP.md) — project plan
 - [`doc/FONTI.md`](doc/FONTI.md) — sources: links, what they are for, how useful they are
 - [`doc/HISTORY.md`](doc/HISTORY.md) — history, measurements and reasons behind the choices
 - [`doc/NEXT_SESSION.md`](doc/NEXT_SESSION.md) — next activities
+- [`doc/DA_DECIDERE.md`](doc/DA_DECIDERE.md) — open choices and things not tried
 
 ## License
 
