@@ -218,7 +218,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
 | `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (da 1 a 3600); 0, il predefinito, è nessun tempo massimo |
 | `--status-port=PORTA` | una seconda porta su 127.0.0.1 con lo stato di salute e le misure (`/live`, `/ready`, `/metrics`: «Stato di salute»); diversa da `--port`; senza l'opzione non c'è |
-| `--statement-cache=N` | quante istruzioni preparate tiene ogni connessione a una base SQLite fra una pagina e l'altra (64 se non si scrive, fino a 4 096; 0: nessuna): «SQLite» |
+| `--statement-cache=N` | quante istruzioni preparate tiene ogni connessione a una base SQLite, MySQL o MariaDB fra una pagina e l'altra (64 se non si scrive, fino a 4 096; 0: nessuna): «SQLite», «MySQL e MariaDB» |
 | `--job-workers=N` | quanti lavori in sottofondo del sito girano insieme (1 se non si scrive, fino a 16; 0: non girano): «Lavori in sottofondo» |
 | `--stop-delay=SECONDI` | dopo il segnale d'arresto il sito serve ancora tutto per quei secondi (da 0, il predefinito, a 300), mentre `/ready` dice già 503: serve solo se qualcuno interroga `/ready` («Chi legge `/ready`, e l'arresto») |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
@@ -1548,6 +1548,16 @@ diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 50
 - `MYSQL_BIND` e `MYSQL_FIELD` sono strutture del C composte e lette in memoria alle loro posizioni (Linux
   a 64 bit), controllate su `mariadb_stmt.h` e `mysql.h` di Connector/C 3.4 insieme ai numeri di opzioni e
   tipi. Sono le stesse dalla 3.0; con un'altra piattaforma vanno ricontrollate.
+- **Istruzioni tenute preparate sul server** (`--statement-cache`, 64 per connessione): la pagina che
+  prepara lo stesso testo lega i valori ed esegue, senza un giro di rete per preparare. Misurato il
+  2026-12-28 su una pagina con tre letture (richieste al secondo, spenta → accesa, con 1, 8 e 24
+  connessioni): MariaDB 2 715 → 3 934, 13 962 → 18 226, 24 941 → 31 291; MySQL 8 2 441 → 3 698, 13 271 →
+  17 600, 23 098 → 30 408. Il server conta le istruzioni preparate di tutte le sue connessioni insieme
+  (`max_prepared_stmt_count`, 16 382 se non lo si cambia): un programma ne tiene al più 64 per ognuna
+  delle connessioni aperte (8 ferme per base, più quelle in uso); con molti programmi sullo stesso
+  server si abbassa `--statement-cache` o si alza il tetto del server. Un'istruzione tenuta che il
+  server vuole ripreparata, o il cui risultato ha cambiato colonne perché la tabella è cambiata, si
+  riprepara da sé.
 - Le righe di una select arrivano tutte insieme (`mysql_stmt_store_result`): così più istruzioni restano
   aperte sulla stessa connessione (una scrittura dentro il ciclo di una select). Una select enorme sta
   quindi in memoria intera.

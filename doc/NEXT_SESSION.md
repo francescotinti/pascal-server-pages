@@ -72,8 +72,11 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `MaxIdleSqlite`). **Fatta S1** (nella libreria: `TDbConnection.StatementCache`, spento se non lo si chiede; solo
   SQLite). **Fatta S2** (accesa nel motore: 64 per connessione, `--statement-cache`; misure in
   `HISTORY.md`: prodotto +28% e +16% rispetto a prima del piano, quasi tutto da S0). **Fatta S3** (nuovo
-  profilo: preparare è sparito; `DB.Param` non cerca più i nomi nel testo a ogni parametro). Resta,
-  approvata: S4 MySQL. Dal profilo, non approvati: la descrizione delle colonne tenuta da parte (9%
+  profilo: preparare è sparito; `DB.Param` non cerca più i nomi nel testo a ogni parametro). **Fatta S4**
+  (MySQL e MariaDB: +25–50% su una pagina con tre letture). **Il piano è finito.** Da sapere: su
+  MySQL il server ha un tetto alle istruzioni preparate di tutte le connessioni
+  (`max_prepared_stmt_count`), mai raggiunto in prova; PostgreSQL resta fuori (lì un'istruzione
+  parte intera a ogni esecuzione: servirebbero `PQprepare` e `PQexecPrepared`). Dal profilo, non approvati: la descrizione delle colonne tenuta da parte (9%
   sul prodotto, ma per una colonna senza tipo dipende dalla prima riga); il controllo della data dei
   file a ogni richiesta (11% sul prodotto: è la `fstatat64` già in elenco); il conteggio dei
   riferimenti (12–13%, di Blaise). PostgreSQL fuori dal piano.

@@ -2,6 +2,29 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S4: MySQL e MariaDB
+
+- **Libreria `basedb`** (commit `ee3caf6`, 31 test): `TMyStatement.Reset` lascia l'istruzione
+  preparata sul server e libera righe, caselle e valori legati; l'uso dopo lega ed esegue senza
+  `mysql_stmt_prepare`. Sempre e solo `mysql_stmt_*`: nessun valore nel testo.
+- **Tabella cambiata fra due usi** (il rischio detto nel piano): provato. Dopo un `alter table` una
+  `select *` tenuta da parte è rifiutata dalla libreria cliente con l'errore 2057 (il risultato ha
+  altre colonne), su MariaDB e su MySQL 8; il server può anche chiedere di riprepararla (1615). In
+  tutti e due i casi il driver la riprepara da sé, una volta. Il 2057 arriva solo per un'istruzione
+  che legge righe, quindi rieseguirla non scrive due volte.
+- **Una sorpresa**: `mysql_stmt_free_result` letto come esito dava «fallito» anche quando andava
+  bene (l'esito è un byte); come nel resto del driver, non lo si guarda.
+- **Misura** (`pspd`, pagina con tre letture, lo stesso programma con `--statement-cache=0` e
+  senza, richieste al secondo con 1, 8 e 24 connessioni, un giro, mediana di tre): MariaDB 2 715 →
+  3 934 (+45%), 13 962 → 18 226 (+31%), 24 941 → 31 291 (+25%); MySQL 8 2 441 → 3 698 (+52%),
+  13 271 → 17 600 (+33%), 23 098 → 30 408 (+32%). Molto più che su SQLite: qui preparare era un giro
+  di rete.
+- **Il tetto del server** (`max_prepared_stmt_count`, 16 382): un programma tiene 64 istruzioni
+  per connessione aperta, quindi qualche centinaio; scritto in `TECNICO.md` che cosa fare con molti
+  programmi sullo stesso server. Non provato: arrivare davvero al tetto.
+- **Verifiche**: libreria 31 test coi tre server; 306 test del motore, prove dal vivo 210, 10 e 276,
+  234 risposte registrate, senza `BASEDB_SRC`. **Il piano S0–S4 è finito.**
+
 ## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S3: nuovo profilo con PDR
 
 - **Come**: la bottega di `e3f83f3` compilata con `--debug-opdf` (868 secondi), 150 campioni per

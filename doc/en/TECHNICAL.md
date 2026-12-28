@@ -223,7 +223,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
 | `--read-timeout=SECONDI` | after how many seconds of silence a connection is closed (from 1 to 3600); 0, the default, is no timeout |
 | `--status-port=PORT` | a second port on 127.0.0.1 with health and metrics (`/live`, `/ready`, `/metrics`: "Health"); different from `--port`; without the option it is not there |
-| `--statement-cache=N` | how many prepared statements each connection to a SQLite database keeps between one page and the next (64 when not written, up to 4,096; 0: none): "SQLite" |
+| `--statement-cache=N` | how many prepared statements each connection to a SQLite, MySQL or MariaDB database keeps between one page and the next (64 when not written, up to 4,096; 0: none): "SQLite", "MySQL and MariaDB" |
 | `--job-workers=N` | how many of the site's background jobs run at once (1 when not written, up to 16; 0: they do not run): "Background jobs" |
 | `--stop-delay=SECONDS` | after the stop signal the site keeps serving everything for that many seconds (from 0, the default, to 300), while `/ready` already says 503: useful only if something polls `/ready` ("Who reads `/ready`, and the shutdown") |
 | `--db=NOME=FILE` or `--db=NOME=postgres://…`, `mysql://…` | a database, repeatable (see "Data") |
@@ -1566,6 +1566,15 @@ default journal, one `fsync` per insert. The refused request receives a 500 and 
 - `MYSQL_BIND` and `MYSQL_FIELD` are C structures composed and read in memory at their offsets (64-bit
   Linux), checked against `mariadb_stmt.h` and `mysql.h` of Connector/C 3.4 together with the numbers of options
   and types. They have been the same since 3.0; on another platform they must be rechecked.
+- **Statements kept prepared on the server** (`--statement-cache`, 64 per connection): the page that
+  prepares the same text binds the values and executes, without a network round trip to prepare. Measured on
+  2026-12-28 on a page with three reads (requests per second, off → on, with 1, 8 and 24 connections):
+  MariaDB 2,715 → 3,934, 13,962 → 18,226, 24,941 → 31,291; MySQL 8 2,441 → 3,698, 13,271 → 17,600,
+  23,098 → 30,408. The server counts the prepared statements of all its connections together
+  (`max_prepared_stmt_count`, 16,382 unless changed): a program keeps at most 64 for each of its open
+  connections (8 idle per database, plus the ones in use); with many programs on the same server, lower
+  `--statement-cache` or raise the server's limit. A kept statement that the server wants prepared again,
+  or whose result has changed columns because the table changed, is prepared anew by itself.
 - The rows of a select arrive all together (`mysql_stmt_store_result`): this way several statements stay
   open on the same connection (a write inside the loop of a select). A huge select is therefore
   held whole in memory.
