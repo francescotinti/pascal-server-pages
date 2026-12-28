@@ -2,6 +2,22 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Profilo con PDR dopo il piano dei prodotti e degli ordini: home e prodotto
+
+- **Come**: la bottega di `248cb25` compilata con `--debug-opdf` (877 secondi), 150 campioni per
+  pagina sotto `ab -c 1`; utili 84 (home) e 91 (prodotto): le percentuali valgono a cinque punti.
+  Il tempo dentro il codice C (SQLite, libc) esce come «sconosciuto», 54% e 58%: si attribuisce
+  solo a chi lo chiama.
+- **Home**: il controller 69%, la vista 18%. `PiuVenduti` da solo 42%: la home lo chiama una volta
+  per categoria (quattro), e ogni volta, dopo il conto in SQL (7% in tutto), legge i prodotti con
+  una query dell'ORM (`ConQuestiNumeri`, 35%). `Arrivi` 15%, `Offerte` 8%.
+- **Prodotto**: il controller 44% (`Trova` 32%, caratteristiche, etichette e foto 12%), la vista 29%,
+  il controllo della data del file della vista 5%.
+- **Comune alle due**: preparare l'istruzione nella base costa il 13–15% (ogni richiesta prepara
+  da capo ogni istruzione: `basedb` non tiene le istruzioni preparate, e quelle dell'ORM sono
+  lunghe, con le tre formule); il conteggio dei riferimenti di Blaise (`_ClassRelease`) il 12–15%.
+- **Non fatto**: nessuna correzione; i candidati sono in `NEXT_SESSION.md`.
+
 ## 2026-12-28 — Transazioni e ordini sull'ORM, tappa O3: le tariffe (piano finito)
 
 - **`TTariffa`**: entità di sola lettura sulla tabella `tariffe` (`mutable="false"` nel file del
