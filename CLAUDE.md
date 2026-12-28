@@ -37,7 +37,8 @@ Attività aperte: @doc/NEXT_SESSION.md
 - `doc/CONFRONTO.md` — dove siamo rispetto a Spring Boot, Rails, Django, Laravel, ASP.NET Core e Phoenix, su dieci
   punti, con le fonti (2026-12-25): da riaprire quando si sceglie che cosa fare dopo; la nostra riga si aggiorna
   quando una voce cambia.
-- `doc/HISTORY.md` — cronologia, misure, motivi delle scelte: solo se serve sapere perché o quando.
+- `doc/HISTORY.md` — cronologia, misure, motivi delle scelte, dal 25 dicembre 2026: solo se serve sapere perché o
+  quando. Le voci più vecchie sono in `doc/storia/`, un file per periodo (l'elenco è in cima a `HISTORY.md`).
 - `doc/NOTE_TAPPE.md` — archivio: le note di ogni tappa finita fino al 2026-12-25 (scelte, cose da sapere,
   cose non provate), com'erano in `NEXT_SESSION.md`. Non si aggiorna.
 
@@ -200,7 +201,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Interprete (`pspscript.pas`): l'albero compilato (`TPspCode`, `TPspNode`) è condiviso fra le richieste; in
   esecuzione non si scrive mai in un nodo, se serve se ne crea uno nuovo.
 - Il server non chiude le connessioni ferme, a meno di `--read-timeout=SECONDI` (spento se non lo si chiede:
-  con i tempi massimi le verifiche di memoria della prova del server andrebbero ritarate, `doc/HISTORY.md` 2026-12-18):
+  con i tempi massimi le verifiche di memoria della prova del server andrebbero ritarate, `doc/storia/2026-12-18_21.md`):
   davanti va sempre un proxy con i suoi tempi massimi (nginx).
 - I nomi scelti da noi in esempi, file di configurazione e script di prova (appender, logger, tabelle, colonne,
   classi nuove) sono in inglese: `appender.queue`, non `appender.coda`. La prosa dei documenti resta in italiano.
