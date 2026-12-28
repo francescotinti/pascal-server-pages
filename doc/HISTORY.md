@@ -2,6 +2,35 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Cliente PostgreSQL in puro Pascal, tappa G0: misura e prototipo
+
+- **Il piano** (approvata la sola G0, con uscita: fermarsi se il prototipo è oltre il 10% più lento di
+  `libpq`): un cliente del protocollo di PostgreSQL scritto in Pascal, in una libreria nuova, accanto
+  al driver di oggi. Nessun codice nel repository: il prototipo è in `~/.cache/psp/g0/pgproto.pas`.
+- **Prototipo**: avvio senza parola d'ordine, poi le tre letture di una pagina di prova col
+  protocollo esteso (Parse, Bind, Describe, Execute, Sync in un invio, come `PQexecParams`), su tre
+  fili: socket che blocca, `TTcpConn` di Blaise, le primitive delle fibre (`FiberRecvT`,
+  `FiberSendT`) col nostro buffer. Formati dei messaggi riletti sulla documentazione di PostgreSQL
+  (pagine della versione 19, lette il 2026-12-28). Stesse risposte di `libpq` in tutti i modi.
+- **Misura** (un programma, una connessione, 20 000 giri di tre letture, mediana di cinque, in
+  millisecondi; server sulla stessa macchina): `libpq` chiamata direttamente, in chiaro 2 520;
+  Pascal su socket che blocca 2 510; Pascal sulle primitive delle fibre 2 557 (fuori da uno
+  scheduler: aspetta con `poll`); Pascal su `TTcpConn` 2 614. **Alla pari è un pareggio**: il
+  tempo è quasi tutto del server. CPU del cliente: 0,14 s `libpq`, 0,21 s Pascal.
+- **Due confronti sbagliati corretti per strada**. Il primo numero dava il Pascal avanti del 30%:
+  `libpq` senza `sslmode` sceglie da sé «prefer» e col server di prova cifra in TLS (3 409 ms
+  passando da `basedb`, 3 085 diretta), mentre il prototipo parlava in chiaro. E il modo `libpq`
+  passava da `basedb`, il prototipo no (nota del side agent): lo strato di `basedb` vale 250 ms su
+  2 774, il 9%, e un driver nuovo lo pagherà uguale.
+- **Dove sta il guadagno**: le istruzioni tenute preparate sul server (Parse una volta sola): 1 312
+  ms contro 2 510, quasi il doppio dei giri. È ciò che oggi su PostgreSQL manca. Con `libpq` si
+  avrebbe lo stesso con `PQprepare` e `PQexecPrepared`, senza scrivere un cliente: non misurato.
+- **Profilo con PDR** della pagina con tre letture su PostgreSQL (`pspd` con `--debug-opdf`, 79
+  campioni utili su 120): il 63% del tempo della pagina è dentro `PQexecParams`, cioè quasi tutto
+  attesa del server; interprete e strati nostri il resto.
+- **Non misurato**: le fibre dentro lo scheduler del server con molte connessioni (è G5); il TLS
+  scritto in Blaise; l'accesso con parola d'ordine.
+
 ## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S4: MySQL e MariaDB
 
 - **Libreria `basedb`** (commit `ee3caf6`, 31 test): `TMyStatement.Reset` lascia l'istruzione

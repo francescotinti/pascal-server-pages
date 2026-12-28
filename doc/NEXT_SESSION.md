@@ -83,6 +83,15 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono
   sul DAO generico le categorie, l'elenco degli errori, gli utenti, le caratteristiche dei prodotti (H2) e
   l'elenco dei prodotti dell'area (H3d).
+- **Cliente PostgreSQL in puro Pascal** (piano del 2026-12-28, G0–G6; MySQL e MariaDB dopo, come
+  piano a sé): approvata e **fatta la sola G0** (misura e prototipo, `HISTORY.md`). Esito: alla pari
+  il protocollo in Pascal va quanto `libpq` (2 510 ms contro 2 520), quindi la soglia per fermarsi
+  non scatta; il guadagno vero sono le istruzioni tenute preparate (quasi il doppio dei giri), che
+  però si avrebbero anche con `libpq` (`PQprepare`, `PQexecPrepared`). Scelte prese: libreria
+  nuova senza dipendenze (il repository non è creato: serve il nome e l'OK), i due driver convivono,
+  accesso in chiaro, MD5 e SCRAM. **Da decidere prima di G1**: se scrivere il cliente (toglie
+  `libpq` e apre la strada alle fibre, non ancora misurate) o prendere subito le istruzioni
+  preparate con `libpq`, o tutte e due in quest'ordine.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
@@ -196,6 +205,11 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
 - `logkit` e `authdb` non hanno una CI loro.
 
 ### Dati, librerie, migrazioni
+
+- **PostgreSQL senza `sslmode` nell'indirizzo** (trovato il 2026-12-28): `libpq` sceglie da sé
+  «prefer», e se il server offre il TLS la connessione è cifrata anche sulla stessa macchina: sulle
+  tre letture di prova costa il 20% (3 085 ms contro 2 520). I documenti non lo dicono. Da decidere:
+  scriverlo e basta, o far valere `disable` quando l'host è locale.
 
 - Registro PasBuild per `basedb`, `migrationsdb`, `authdb` (`pasbuild publish`): solo con l'OK dell'utente.
 - `basedb`: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in due copie; `pspdao` nella
