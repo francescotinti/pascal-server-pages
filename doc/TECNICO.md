@@ -49,7 +49,7 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (305 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (306 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
     ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (276): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
@@ -218,6 +218,7 @@ Valgono per `pspd` e per i programmi dei siti (tutti chiamano `PspRunHttpServer`
 | `--threads=N` | quanti thread eseguono le fibre; 0, il predefinito, è uno per processore (al più 1024) |
 | `--read-timeout=SECONDI` | dopo quanti secondi di silenzio una connessione viene chiusa (da 1 a 3600); 0, il predefinito, è nessun tempo massimo |
 | `--status-port=PORTA` | una seconda porta su 127.0.0.1 con lo stato di salute e le misure (`/live`, `/ready`, `/metrics`: «Stato di salute»); diversa da `--port`; senza l'opzione non c'è |
+| `--statement-cache=N` | quante istruzioni preparate tiene ogni connessione a una base SQLite fra una pagina e l'altra (64 se non si scrive, fino a 4 096; 0: nessuna): «SQLite» |
 | `--job-workers=N` | quanti lavori in sottofondo del sito girano insieme (1 se non si scrive, fino a 16; 0: non girano): «Lavori in sottofondo» |
 | `--stop-delay=SECONDI` | dopo il segnale d'arresto il sito serve ancora tutto per quei secondi (da 0, il predefinito, a 300), mentre `/ready` dice già 503: serve solo se qualcuno interroga `/ready` («Chi legge `/ready`, e l'arresto») |
 | `--db=NOME=FILE` oppure `--db=NOME=postgres://…`, `mysql://…` | una base di dati, ripetibile (vedi «Dati») |
@@ -1500,7 +1501,13 @@ Il programma chiede `libsqlite3.so.0`, che c'è dovunque c'è SQLite. Le conness
 aperte fra una pagina e l'altra come quelle dei server (al più una per thread del server, 30 secondi): ciò
 che una pagina lascia sulla connessione (`PRAGMA`, tabelle temporanee) lo trova la successiva; un file
 della base sostituito sotto il programma acceso si vede quando le connessioni ferme scadono. Una base in
-memoria non si tiene. Sotto carico (20 connessioni insieme, `ab`): letture con un'istruzione annidata 1 500 al secondo,
+memoria non si tiene. Ogni connessione tiene preparate le ultime 64 istruzioni chiuse (`--statement-cache`),
+per testo: la pagina che prepara lo stesso testo non lo fa preparare di nuovo, e i valori legati la volta
+prima non restano. Misurato il 2026-12-28 sulla bottega senza `--dev` (richieste al secondo, una
+connessione e 24; prima → connessioni tenute → istruzioni tenute): home 341 → 360 → 378 e 3 380 → 3 496 →
+3 519; categoria 863 → 1 002 → 1 054 e 8 479 → 9 149 → 9 248; prodotto 1 015 → 1 188 → 1 295 e 10 952 →
+12 147 → 12 686. Vale con visite continue: una connessione ferma da 30 secondi si chiude, e chi arriva dopo
+apre e prepara da capo. Sotto carico (20 connessioni insieme, `ab`): letture con un'istruzione annidata 1 500 al secondo,
 memoria ferma (anche su pagine che falliscono a metà transazione); scritture circa 60 al secondo e, con 20
 scrittori insieme, un decimo rifiutato con «database is locked» dopo i 2 secondi d'attesa: è SQLite col suo
 diario predefinito, un `fsync` per inserimento. La richiesta rifiutata riceve 500 e non scrive a metà.

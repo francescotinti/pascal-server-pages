@@ -40,6 +40,7 @@ type
     procedure ExtraStatements;
     procedure LastIdOfThePage;
     procedure LastIdOnAReusedConnection;
+    procedure StatementsKeptBetweenPages;
     procedure Transactions;
     procedure OpenTransactionIsUndoneAtTheEnd;
     procedure UnknownDatabase;
@@ -983,6 +984,34 @@ begin
       Session.Finish();
     end;
   end;
+end;
+
+{ Un'istruzione preparata da una pagina resta alla connessione, e la pagina dopo la ritrova. }
+procedure TDbTests.StatementsKeptBetweenPages;
+var
+  Kept: Int;
+begin
+  Run('create table k (id integer primary key, nome text)');
+  Run('insert into k (nome) values (:a)');
+  FSession.Prepare('prova', 'select nome from k where id = :id');
+  FSession.ParamInteger('id', 1);
+  AssertFalse(FSession.EOF());
+  Reopen();
+  { la stessa connessione, con le istruzioni della pagina di prima }
+  Kept := FSession.Connection('prova').KeptStatements();
+  AssertTrue(Kept >= 2);
+  FSession.Prepare('prova', 'select nome from k where id = :id');
+  AssertEquals(Kept - 1, FSession.Connection('prova').KeptStatements());
+  { il valore legato dalla pagina di prima non c'è più: senza parametro, nessuna riga }
+  AssertTrue(FSession.EOF());
+  { con 0 non si tiene nulla }
+  FSession.Finish();
+  FRegistry.Pool.DropIdle('prova');
+  FRegistry.StatementCache := 0;
+  FSession := TPspDbSession.Create(FRegistry);
+  Run('insert into k (nome) values (:a)');
+  Reopen();
+  AssertEquals(0, FSession.Connection('prova').KeptStatements());
 end;
 
 procedure TDbTests.Transactions;

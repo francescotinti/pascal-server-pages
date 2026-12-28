@@ -23,6 +23,9 @@ const
   PspDbBusyTimeoutMs = 2000;
   { il tempo di un'istruzione; su SQLite contato dal primo uso della base nella pagina }
   PspDefaultStatementTimeoutMs = 5000;
+  { quante istruzioni preparate una connessione tiene da parte fra una pagina e l'altra (--statement-cache) }
+  PspDefaultStatementCache = 64;
+  PspMaxStatementCache = 4096;
   { una connessione a un server tenuta da parte: oltre questo tempo si chiude, e dopo
     PspDbIdleProbeMs si prova con un «select 1» prima di ridarla a una pagina }
   PspDbIdleMaxMs = 30000;
@@ -42,6 +45,10 @@ type
     FUseLock: TPspLock;
   public
     StatementTimeoutMs: Int;
+    { Quante istruzioni chiuse ogni connessione tiene preparate, per testo (0: nessuna): la pagina
+      successiva che prepara lo stesso testo non lo fa preparare di nuovo alla base. Vale dove la
+      libreria sa riportare a zero un'istruzione (SQLite). }
+    StatementCache: Int;
     constructor Create;
     function IdleCount: Int;
     { Un nome non valido, già usato, o un indirizzo che non è un file sono eccezioni. }
@@ -447,6 +454,7 @@ begin
   FPool.IdleMaxMs := PspDbIdleMaxMs;
   FPool.IdleProbeMs := PspDbIdleProbeMs;
   StatementTimeoutMs := PspDefaultStatementTimeoutMs;
+  StatementCache := PspDefaultStatementCache;
 end;
 
 function TPspDbRegistry.IdleCount: Int;
@@ -1164,6 +1172,7 @@ begin
     { su SQLite il tempo di un'istruzione si conta dal primo uso della base nella pagina, come
       nella versione per Free Pascal: non riparte a ogni istruzione }
     Result.DeadlinePerStatement := False;
+    Result.StatementCache := FRegistry.StatementCache;
   end;
   FConns.Add(Result);
   FRegistry.CountUse(Name, 1);

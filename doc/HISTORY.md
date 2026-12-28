@@ -2,6 +2,33 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S2: accese nel motore e misurate
+
+- **Motore**: ogni connessione tiene preparate le ultime 64 istruzioni chiuse
+  (`TPspDbRegistry.StatementCache`; opzione nuova `--statement-cache=N`, da 0, nessuna, a 4 096).
+  Test nuovo (`StatementsKeptBetweenPages`: la pagina dopo ritrova l'istruzione, senza il valore
+  legato prima; con 0 non si tiene nulla): 306 test.
+- **Misura** (bottega senza `--dev`, base in `/dev/shm`, `ab -k`, mediana di tre, richieste al
+  secondo con una connessione e con 24; programmi in `~/.cache/psp/misure-s2`). Tre programmi: prima
+  del piano (`a8a2b1f`, un giro solo), con le connessioni tenute (S0, due giri), con le istruzioni
+  tenute (S2, due giri):
+
+  | Pagina | 1 connessione | 24 connessioni |
+  |---|---|---|
+  | home | 341 → 360 → 378 (+11%) | 3 380 → 3 496 → 3 519 (+4%) |
+  | categoria | 863 → 1 002 → 1 054 (+22%) | 8 479 → 9 149 → 9 248 (+9%) |
+  | prodotto | 1 015 → 1 188 → 1 295 (+28%) | 10 952 → 12 147 → 12 686 (+16%) |
+
+  Il grosso viene da S0, non dalla cache: una connessione SQLite nuova rilegge lo schema alla prima
+  istruzione, e nel profilo quel tempo stava sotto «preparare». La cache da sola aggiunge dal 5 al 9%
+  con una connessione e dall'1 al 4% con 24: sopra la soglia del 3% detta nel piano con una
+  connessione e sul prodotto, sotto su home e categoria con 24. Resta accesa.
+- **Pagina con SQL scritto** (`www/messaggi.psp`, tre istruzioni corte, S0 → S2): 5 950 → 6 040 con
+  una connessione, 43 300 → 43 800 con 24 (+1%): lì preparare costava già poco.
+- **Non misurato**: il caso con visite rade (una connessione ferma da 30 secondi si chiude: la
+  richiesta dopo apre e prepara da capo); la memoria per connessione delle 64 istruzioni tenute, se
+  non attraverso le verifiche di memoria delle prove, che passano.
+
 ## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S1: la cache nella libreria
 
 - **Libreria `basedb`** (commit `cc8af7a`, 30 test): `TDbConnection.StatementCache`, quante

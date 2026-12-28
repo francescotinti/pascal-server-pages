@@ -53,7 +53,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (305 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (306 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), bottega (276): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
@@ -223,6 +223,7 @@ They apply to `pspd` and to the sites' programs (all of them call `PspRunHttpSer
 | `--threads=N` | how many threads run the fibres; 0, the default, is one per processor (at most 1024) |
 | `--read-timeout=SECONDI` | after how many seconds of silence a connection is closed (from 1 to 3600); 0, the default, is no timeout |
 | `--status-port=PORT` | a second port on 127.0.0.1 with health and metrics (`/live`, `/ready`, `/metrics`: "Health"); different from `--port`; without the option it is not there |
+| `--statement-cache=N` | how many prepared statements each connection to a SQLite database keeps between one page and the next (64 when not written, up to 4,096; 0: none): "SQLite" |
 | `--job-workers=N` | how many of the site's background jobs run at once (1 when not written, up to 16; 0: they do not run): "Background jobs" |
 | `--stop-delay=SECONDS` | after the stop signal the site keeps serving everything for that many seconds (from 0, the default, to 300), while `/ready` already says 503: useful only if something polls `/ready` ("Who reads `/ready`, and the shutdown") |
 | `--db=NOME=FILE` or `--db=NOME=postgres://…`, `mysql://…` | a database, repeatable (see "Data") |
@@ -1517,7 +1518,13 @@ The program asks for `libsqlite3.so.0`, which is there wherever SQLite is. SQLit
 open between one page and the next like those of the servers (at most one per thread of the server, 30
 seconds): what a page leaves on the connection (`PRAGMA`, temporary tables) is found by the next one; a
 database file replaced under the running program is seen when the idle connections expire. A database in
-memory is not kept. Under load (20 connections at once, `ab`): reads with a nested statement 1,500 per second,
+memory is not kept. Each connection keeps prepared the last 64 closed statements (`--statement-cache`), by
+their text: the page that prepares the same text does not have it prepared again, and the values bound the
+time before do not stay. Measured on 2026-12-28 on the bottega without `--dev` (requests per second, one
+connection and 24; before → connections kept → statements kept): home 341 → 360 → 378 and 3,380 → 3,496 →
+3,519; category 863 → 1,002 → 1,054 and 8,479 → 9,149 → 9,248; product 1,015 → 1,188 → 1,295 and 10,952 →
+12,147 → 12,686. It holds with continuous visits: a connection idle for 30 seconds is closed, and whoever
+comes next opens and prepares from scratch. Under load (20 connections at once, `ab`): reads with a nested statement 1,500 per second,
 memory steady (also on pages that fail in the middle of a transaction); writes about 60 per second and, with 20
 writers at once, a tenth refused with "database is locked" after the 2 seconds of waiting: it is SQLite with its
 default journal, one `fsync` per insert. The refused request receives a 500 and does not write halfway.

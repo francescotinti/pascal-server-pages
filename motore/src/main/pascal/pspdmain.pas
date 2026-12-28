@@ -61,10 +61,10 @@ begin
 end;
 
 const
-  KnownOptions: array[0..31] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
+  KnownOptions: array[0..32] of string = ('root', 'port', 'max-request', 'max-sessions', 'threads', 'read-timeout',
     'db', 'public-url', 'mail', 'mail-from', 'mail-ca', 'mail-password-file', 'log', 'uploads', 'views', 'context', 'sessions', 'dev', 'quiet',
     'trust-proxy', 'help', 'migrations', 'no-migrate', 'migrate-status', 'schema',
-    'session-store', 'log-config', 'log-level', 'status-port', 'stop-delay', 'job-workers', 'compress');
+    'session-store', 'log-config', 'log-level', 'status-port', 'stop-delay', 'job-workers', 'compress', 'statement-cache');
 
 { Un'opzione sconosciuta ferma l'avvio: un nome sbagliato (--trust-proxi) non deve passare in
   silenzio, e nemmeno un limite che il server non applica (--time-limit, --memory-limit). }
@@ -401,7 +401,7 @@ var
   Unsettled: Int;
   SchemaOnly: Boolean;
   Root, Uploads, Views, ContextFile: string;
-  Port, StatusPort, StopDelay, JobWorkers, WorkerIndex, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, Loaded: Int;
+  Port, StatusPort, StopDelay, JobWorkers, WorkerIndex, MaxBodyKb, MaxSessions, Threads, ReadTimeoutSeconds, StatementCache, Loaded: Int;
   SessionFile, SessionStore: string;
   SessionBackend: TPspDbSessionBackend;
   RedisBackend: TPspRedisSessionBackend;
@@ -422,7 +422,7 @@ begin
   Port := StrToIntDef(Option('port', '8080'), 0);
   if (Root = '') or (Port < 1) or (Port > 65535) then
   begin
-    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--job-workers=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--compress] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--schema=NOME] [--config=FILE] [--dev]');
+    WriteLn('Uso: ' + ProgramName + ' --root=CARTELLA [--port=8080] [--max-request=KB] [--max-sessions=N] [--threads=N] [--read-timeout=SECONDI] [--status-port=PORTA] [--stop-delay=SECONDI] [--job-workers=N] [--statement-cache=N] [--db=NOME=FILE|postgres://UTENTE@HOST[:PORTA]/BASE|mysql://UTENTE@HOST[:PORTA]/BASE ...] [--public-url=https://HOST] [--mail=dir:CARTELLA|smtp://HOST[:PORTA]|smtp+starttls://HOST|smtps://HOST] [--mail-ca=FILE.pem] [--mail-password-file=FILE] [--mail-from=INDIRIZZO] [--trust-proxy] [--compress] [--log=FILE] [--log-config=FILE] [--log-level=LIVELLO] [--sessions=FILE] [--session-store=db:NOME|redis://HOST[:PORTA]] [--uploads=CARTELLA] [--views=CARTELLA] [--context=FILE] [--migrations=NOME=CARTELLA ...] [--no-migrate] [--migrate-status] [--schema=NOME] [--config=FILE] [--dev]');
     Halt(2);
   end;
   try
@@ -580,6 +580,14 @@ begin
     GHandler.Engine.Databases.Pool.MaxIdleSqlite := Threads
   else
     GHandler.Engine.Databases.Pool.MaxIdleSqlite := GetCPUCount();
+  { quante istruzioni preparate tiene ogni connessione alla base: 0 = nessuna }
+  StatementCache := StrToIntDef(Option('statement-cache', IntToStr(PspDefaultStatementCache)), -1);
+  if (StatementCache < 0) or (StatementCache > PspMaxStatementCache) then
+  begin
+    WriteLn(ProgramName + ': --statement-cache fra 0 (nessuna istruzione tenuta da parte) e ' + IntToStr(PspMaxStatementCache));
+    LeaveWith(2);
+  end;
+  GHandler.Engine.Databases.StatementCache := StatementCache;
   { quanto può tacere una connessione prima di essere chiusa }
   ReadTimeoutSeconds := StrToIntDef(Option('read-timeout', IntToStr(PspDefaultReadTimeoutMs div 1000)), -1);
   if (ReadTimeoutSeconds < 0) or (ReadTimeoutSeconds > 3600) then
