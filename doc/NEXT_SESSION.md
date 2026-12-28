@@ -69,8 +69,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **Istruzioni preparate tenute da parte** (approvato il 2026-12-28, per il 13–15% del profilo): **fatta
   S0** (le connessioni SQLite restano fra le pagine, una per thread; `basedb`: `KeepSqlite`,
-  `MaxIdleSqlite`). Restano, approvate: S1 nella libreria le istruzioni tenute per connessione su
-  SQLite (riportate a zero invece che distrutte, tetto, spento se non lo si chiede); S2 acceso nel
+  `MaxIdleSqlite`). **Fatta S1** (nella libreria: `TDbConnection.StatementCache`, spento se non lo si chiede; solo
+  SQLite). Restano, approvate: S2 acceso nel
   motore con 64 per connessione e un'opzione, misurato (sotto il 3% si riferisce e si propone di non
   accenderlo); S3 nuovo profilo con PDR; S4 MySQL. PostgreSQL fuori dal piano.
 - **ORM**: fatte O1–O4 (`doc/ROADMAP.md`, «ORM»; `doc/OGGETTI.md`, «Il DAO generico»). Nella bottega sono

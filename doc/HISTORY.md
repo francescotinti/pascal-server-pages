@@ -2,6 +2,24 @@
 
 Gli aggiornamenti eseguiti, dal più recente. Lo stato attuale è in `TECNICO.md`.
 
+## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S1: la cache nella libreria
+
+- **Libreria `basedb`** (commit `cc8af7a`, 30 test): `TDbConnection.StatementCache`, quante
+  istruzioni chiuse la connessione tiene preparate, per testo (0 se non lo si chiede: nessuna).
+  `Close` di un'istruzione la riporta a zero senza valori legati (`TDbDriverStatement.Reset`: su
+  SQLite `sqlite3_reset` e `sqlite3_clear_bindings`) e la mette da parte; `Prepare` dello stesso
+  testo la riprende. Oltre il tetto esce la meno usata di recente; un'istruzione fallita non si tiene;
+  alla chiusura della connessione, o se è segnata guasta, si lasciano tutte. Due aperte insieme con lo
+  stesso testo sono due istruzioni. Sui driver che non sanno riportare a zero (PostgreSQL, MySQL) non
+  si tiene nulla.
+- **Test nuovo** (`StatementsKeptPrepared`): riuso, valori legati che non restano dalla volta
+  prima, due aperte insieme, tetto, righe cambiate contate a ogni `Execute`, cambio di schema fra due
+  usi (`select *` vede la colonna nuova), errore, chiusura.
+- **Nel motore non cambia nulla**: la cache è spenta finché S2 non la accende. Qui solo il commit
+  fissato.
+- **Verifiche**: libreria 30 test coi tre server; 305 test del motore, prove dal vivo 210, 10 e 276,
+  234 risposte registrate, senza `BASEDB_SRC`.
+
 ## 2026-12-28 — Istruzioni preparate tenute da parte, tappa S0: le connessioni SQLite restano fra le pagine
 
 Piano approvato dall'utente (S1–S4: le istruzioni preparate tenute per connessione, in `basedb`; SQLite
