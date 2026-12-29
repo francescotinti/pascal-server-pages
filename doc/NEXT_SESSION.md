@@ -103,8 +103,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   129 659 richieste al secondo invece di 79 903 (24 connessioni). Vale solo se l'autore di Blaise la
   accoglie: è nella issue 300 di `graemeg/blaise`, inviata il 2026-12-29. **Provata anche su macOS** (2026-12-29, Mac mini dell'utente): lì
   le stesse correzioni peggiorano; con una sola `kevent` per attesa pareggiano sulla socketpair e
-  guadagnano il 20–27% su TCP, con sei volte il tempo di sistema. **G1–G6 ferme in attesa dell'utente**: la
-  libreria non è cominciata, il repository non è creato.
+  guadagnano il 20–27% su TCP, con sei volte il tempo di sistema. **G1–G6 ferme finché l'autore di Blaise non risponde alla
+  issue 300** (utente, 2026-12-29): la libreria non è cominciata, il repository non è creato.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
