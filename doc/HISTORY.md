@@ -9,6 +9,44 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-29 — Le correzioni alle fibre provate su macOS (kqueue)
+
+- **Perché**: nella bozza per l'autore di Blaise il reattore di kqueue era «non provato». L'utente ha un Mac
+  mini (arm64, 10 processori): uno script (`~/.cache/psp/mac-fibre/prova-fibre.sh`, provato prima qui su
+  Linux) scarica Blaise, lo compila al commit `6d6f9b6a`, fa girare gli 87 test delle unità asincrone con le
+  unità originali e con quelle corrette, e misura con `pingpong`, un programma nuovo senza base di dati:
+  coppie di fibre che si parlano su una `socketpair` o su TCP locale (anche con thread che bloccano, per
+  confronto).
+- **Linux, il costo in processore** (nota del side agent: con 24 thread le fibre corrette finiscono in un
+  quinto del tempo ma usano il doppio del processore, quasi tutto nel sistema): non è un ciclo a vuoto. 12
+  coppie su 24 thread, stesso lavoro: thread che bloccano 0,31 s e 4,1 s di sistema; fibre corrette 1,04 s
+  e 8,4; fibre di oggi 4,74 s e 3,0. Metà di quel tempo lo pagano anche i thread che dormono; il resto sono
+  le due chiamate in più per attesa. Contate con `strace` (scompattato senza root), le chiamate della
+  versione corretta sono meno di quelle di oggi. Su TCP le correzioni tengono: 24 coppie su 24 thread da
+  5,1 a 0,98 s.
+- **macOS, primo esito**: le stesse correzioni peggiorano. 24 coppie su 10 thread: 4,87 → 8,5 s, sistema da
+  3,2 a 66 s; con un thread solo 4,37 → 3,96. I test passano uguali con e senza (87 su 87 una volta alzato
+  il tetto dei file aperti: con i 256 di macOS uno fallisce anche senza correzioni).
+- **Dove va il tempo** (`sample` di macOS, tre secondi): oggi i thread dormono; con le correzioni nessuno
+  dorme e i campioni passano per la registrazione e la rimozione dei filtri (`Add` 2 478, `Remove` 2 587),
+  non per l'attesa (255): il reattore kqueue fa quattro `kevent` per attesa.
+- **Variante con una sola `kevent` per attesa** (`patch-kevent1/`: il filtro si registra `EV_ONESHOT`, il
+  sistema lo toglie quando consegna l'evento; scritta qui senza poterla eseguire, compilata per macOS da
+  Linux, provata sul Mac: 87 test, tre giri su tre). Secondi, oggi | corrette | corrette con una `kevent`:
+  24 coppie su 10 thread, socketpair 4,87 | 8,5 | 5,4; TCP 6,65 | 9,1 | 5,4; 24 su 4, socketpair 4,55 | 8,3
+  | 4,73; TCP 6,67 | 7,0 | 4,88; 4 su 8, socketpair 4,98 | 7,65 | 4,56; TCP 7,4 | 7,2 | 5,75.
+- **Esito**: su macOS, con la variante, le correzioni pareggiano sulla socketpair e guadagnano il 20–27%
+  su TCP, con sei volte il tempo di sistema (TCP, 10 thread: 6,5 → 41 s). Lontano da Linux (da quattro a
+  cinque volte più veloce): lì svegliare un thread costa molto di più (thread che bloccano, 4 coppie su 8
+  thread: 2,3 s contro 0,77 su Linux).
+- **Errori miei nello script**: il primo `sample` ha misurato la shell e non il programma (`$!` dopo una
+  sottoshell: la regola di `CLAUDE.md` sui server di prova); nel modo TCP più fibre aspettavano lo stesso
+  socket in ascolto e il programma non finiva (il reattore tiene un solo in attesa per descrittore: ora
+  accetta una fibra sola).
+- **Bozza per l'autore** (`~/.cache/psp/segnalazione-scala/BOZZA.md`): aggiornata con il costo in
+  processore, il TCP, macOS e la variante (`fibre/kqueue-oneshot.diff`, `fibre/pingpong.pas`, i quattro
+  `esito-macos-*.txt`). Non inviata. Nel repository non cambia nulla oltre ai documenti.
+
 ## 2026-12-28 — La cartella dei documenti divisa per argomento
 
 - **Perché** (utente): `TECNICO.md`, `OGGETTI.md`, le loro traduzioni e `HISTORY.md` erano diventati troppo

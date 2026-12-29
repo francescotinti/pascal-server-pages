@@ -1,6 +1,6 @@
 # Prossime attività
 
-Aggiornato il 2026-12-28. Qui solo ciò che è aperto. Le note delle tappe finite (che cosa è stato fatto, le
+Aggiornato il 2026-12-29. Qui solo ciò che è aperto. Le note delle tappe finite (che cosa è stato fatto, le
 scelte, ciò che non è stato provato tappa per tappa) sono in `doc/NOTE_TAPPE.md`; il racconto in
 `doc/HISTORY.md`.
 
@@ -101,7 +101,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   fibre vanno 2,4 volte il socket che blocca (67 700 giri contro 27 200), con 24 arrivano all'88–94%
   (72 600 contro 82 600); il nostro server, ricompilato contro la copia, serve un file statico a
   129 659 richieste al secondo invece di 79 903 (24 connessioni). Vale solo se l'autore di Blaise la
-  accoglie: è nella bozza, non inviata. **G1–G6 ferme in attesa dell'utente**: la
+  accoglie: è nella bozza, non inviata. **Provata anche su macOS** (2026-12-29, Mac mini dell'utente): lì
+  le stesse correzioni peggiorano; con una sola `kevent` per attesa pareggiano sulla socketpair e
+  guadagnano il 20–27% su TCP, con sei volte il tempo di sistema. **G1–G6 ferme in attesa dell'utente**: la
   libreria non è cominciata, il repository non è creato.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
