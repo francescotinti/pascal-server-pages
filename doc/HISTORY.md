@@ -9,6 +9,22 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-29 — La nota sulle fibre inviata all'autore di Blaise (issue 300)
+
+- **Che cosa**: con l'OK dell'utente («se la bozza è aggiornata con tutti i dati dei test odierni, manda
+  pure») la bozza è diventata la issue 300 di `graemeg/blaise`: `TTcpConn.Read`, la domanda sulle
+  stringhe condivise, le fibre che aspettano un socket. Programmi (`scale.pas`, `reads.pas`,
+  `pingpong.pas`, `pgproto.pas`) e i due diff in due commenti, dentro `<details>`.
+- **Controlli prima dell'invio**: i numeri di macOS riletti contro l'esito del giro; corretta una frase
+  («20–27% su TCP e nulla sulla socketpair» era impreciso: 19–27% di tempo in meno su TCP, sulla
+  socketpair fra l'11% in più e l'8% in meno); rimisurati su Linux i thread che bloccano (4 coppie su 8
+  thread: 0,77–0,78 s, tre volte); sul `master` di oggi (`bb3a18f0`, 148 commit dopo `6d6f9b6a`)
+  `net.tcp.pas`, `BytesToString` e le quattro unità dei diff sono uguali (le misure non sono rifatte
+  lì, ed è scritto); i diff rifatti con intestazioni senza percorsi di questa macchina e riapplicati
+  agli originali (danno i file provati, byte per byte).
+- **Errore mio**: il primo invio non è partito, perché gli apici rovesciati del titolo sono stati letti
+  dalla shell; nulla era stato creato (controllato prima di riprovare).
+
 ## 2026-12-29 — Le correzioni alle fibre provate su macOS (kqueue)
 
 - **Perché**: nella bozza per l'autore di Blaise il reattore di kqueue era «non provato». L'utente ha un Mac

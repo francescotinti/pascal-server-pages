@@ -101,7 +101,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   fibre vanno 2,4 volte il socket che blocca (67 700 giri contro 27 200), con 24 arrivano all'88–94%
   (72 600 contro 82 600); il nostro server, ricompilato contro la copia, serve un file statico a
   129 659 richieste al secondo invece di 79 903 (24 connessioni). Vale solo se l'autore di Blaise la
-  accoglie: è nella bozza, non inviata. **Provata anche su macOS** (2026-12-29, Mac mini dell'utente): lì
+  accoglie: è nella issue 300 di `graemeg/blaise`, inviata il 2026-12-29. **Provata anche su macOS** (2026-12-29, Mac mini dell'utente): lì
   le stesse correzioni peggiorano; con una sola `kevent` per attesa pareggiano sulla socketpair e
   guadagnano il 20–27% su TCP, con sei volte il tempo di sistema. **G1–G6 ferme in attesa dell'utente**: la
   libreria non è cominciata, il repository non è creato.
@@ -116,13 +116,13 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   `abstract` con la ricompilazione a pezzi c'è ancora.
 - Blaise, issue 292 (date): se l'autore corregge `ParseDate` e `DateAddDays`, togliere dal manuale i due
   avvisi.
-- Bozza per l'autore di Blaise (`~/.cache/psp/segnalazione-scala/BOZZA.md`), riscritta il 2026-12-25 con le
-  misure a `6d6f9b6a`: `TTcpConn.Read` che copia un byte alla volta, e la domanda sulle stringhe condivise
-  fra thread (il punto su `WeakMutex` è caduto: corretto dalla v0.17.0). L'utente ha detto di inoltrarla se
-  ancora valida; il testo è cambiato, quindi aspetta il suo OK sul testo nuovo. Lo stesso per un programma piccolo che
-  riproduca l'errore di segmento di `Halt` all'arresto. Dal 2026-12-28 la bozza ha un terzo punto: le fibre
-  che aspettano un socket (misure, percorso, cinque correzioni come proposta; allegati in `fibre/`):
-  anche questo aspetta l'OK sul testo.
+- Blaise, issue 300 (inviata il 2026-12-29 con l'OK dell'utente; testo e allegati in
+  `~/.cache/psp/segnalazione-scala/`): `TTcpConn.Read` che copia un byte alla volta, la domanda sulle
+  stringhe condivise fra thread, e le fibre che aspettano un socket (misure su Linux e macOS, i due diff
+  come proposta). Se l'autore accoglie le correzioni alle fibre: riprovare con la sua versione e rifare
+  le misure del cliente PostgreSQL. Niente altro lì senza l'OK dell'utente.
+- Un programma piccolo che riproduca l'errore di segmento di `Halt` all'arresto: non scritto; da
+  inviare solo con l'OK dell'utente.
 
 ## Scelte aperte, cose non provate, elenco per Active Mind
 
