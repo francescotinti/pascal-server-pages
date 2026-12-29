@@ -12,7 +12,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 è arrivato. Le prove sono test di `blaise.testing` in `src/test/pascal` del sito; dentro un metodo,
 `Check('titolo')` apre una verifica, e una che fallisce non ferma le altre.
 
-- Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 10 verifiche) e l'emporio, che non è un
+- Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 10 verifiche), lo starter (5) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
   verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 265 verifiche:
   negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`

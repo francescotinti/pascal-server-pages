@@ -9,6 +9,29 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-29 — Tappa V: il progetto vuoto (`examples/starter`, `tools/new-site.sh`)
+
+- **Perché**: dal confronto, rifare il quickstart di Spring col controller chiedeva sette passi e un
+  esempio da svuotare. L'utente ha chiesto un progetto vuoto pronto all'uso, con una pagina e un
+  controller hello, insieme al piano delle transazioni dichiarate (V, TX1–TX4, approvato).
+- **`examples/starter`**: `www/index.psp` (saluta, con `?name=`), `THelloController` su `/hello` (testo
+  semplice, come il quickstart), `context.xml` con l'indirizzo e la politica dei contenuti, `run.sh`, le
+  prove dal vivo (5 verifiche). Senza base di dati né migrazioni: un sito parte anche senza `--db`
+  (provato qui per la prima volta). Nomi in inglese.
+- **`tools/new-site.sh CARTELLA [NOME]`**: copia lo starter col nome scelto (programma, unità generata,
+  prove), mette il motore e `testclient` fra le dipendenze, lascia un `build.sh` che chiama generatore
+  e PasBuild e un README; installa il motore nel deposito locale di PasBuild solo se il repository è
+  cambiato dall'ultima volta (un file di stato sotto `~/.cache/psp`). Rifiuta una cartella non vuota e
+  un nome che non può essere un'unità Pascal.
+- **Provato fuori dal repository** (`~/.cache/psp/quickstart`): `new-site.sh` 221 secondi la prima volta
+  (l'installazione), 0,02 la seconda; `./build.sh` 40 secondi; «Hello World!» e «Hello Amy!» dalla
+  pagina e dal controller; `./build.sh livetest` nel sito nuovo: ALL OK (5 checks). Il quickstart
+  passa da sette passi a tre.
+- **Errore mio per strada**: la prima stesura dello script aveva i testi del `build.sh` e del README
+  dentro lo script, con le fughe di tre linguaggi una dentro l'altra, e non partiva; ora sono due file
+  a parte (`tools/new-site/`) con segnaposto.
+- **Conti**: le prove dal vivo sono quattro righe (210, 10, 5, 276).
+
 ## 2026-12-29 — Il confronto con Hibernate e Spring Framework
 
 - **Perché**: G1–G6 aspettano la risposta alla issue 300 (utente, 2026-12-29). Nel frattempo l'utente

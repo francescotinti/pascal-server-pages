@@ -1,6 +1,6 @@
 #!/bin/sh
 # Compila e prova tutto il progetto con PasBuild: il motore (con i suoi test), pspd, il generatore pspbeans
-# e i siti d'esempio (negozio, scheletro, bottega).
+# e i siti d'esempio (negozio, scheletro, starter, bottega).
 # Uso: ./build.sh [goal di PasBuild, default: test] [altre opzioni di PasBuild, per esempio -m pspd]
 # Il goal può essere anche quello di un plugin (plugins/): generate, livetest, snapshot. Questo script
 # aggiunge a PasBuild ciò che PasBuild non fa: prepara gli strumenti alle versioni fissate, dice dove
@@ -34,7 +34,7 @@ fi
 # una ricompilazione a pezzi (una classe che lascia senza corpo un metodo «abstract» ereditato da un'altra
 # unità): si rimedia rifacendo tutto.
 for programma in pspd/target/pspd tools/pspbeans/target/pspbeans examples/negozio/target/negozio \
-    examples/scheletro/target/scheletro examples/bottega/target/bottega; do
+    examples/scheletro/target/scheletro examples/starter/target/starter examples/bottega/target/bottega; do
   [ -f "$programma" ] && command -v ldd > /dev/null || continue
   # solo i nomi che mancano al programma: una libreria precaricata sulla macchina può averne di suoi
   if ldd -r "$programma" 2>&1 | grep 'undefined symbol' | grep -qF "($programma)"; then

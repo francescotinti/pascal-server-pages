@@ -48,7 +48,8 @@ A multi-module PasBuild project (`project.xml` in the root is the aggregator):
 | [`pspd/`](pspd) | the page server |
 | [`tools/pspbeans/`](tools/pspbeans) | the generator that registers a site's objects |
 | [`examples/negozio`](examples/negozio) | a server with its own objects |
-| [`examples/scheletro`](examples/scheletro) | starting point for a site with controllers and views |
+| [`examples/starter`](examples/starter) | an empty site: one page and one controller; `tools/new-site.sh FOLDER` makes your own from it |
+| [`examples/scheletro`](examples/scheletro) | a small site with controllers, views, a DAO and a form |
 | [`examples/bottega`](examples/bottega) | a complete site: shop and admin area |
 
 [`examples/emporio`](examples/emporio) is the same shop made of pages only: `pspd` runs it as it is.

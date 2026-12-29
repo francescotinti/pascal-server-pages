@@ -243,6 +243,21 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   di prova per i siti (anticipato; modulo `testclient`): ✅ T1 la libreria e lo scheletro, ✅ T2 l'emporio, ✅ T3 la bottega, ✅ T4 il server (`prova.sh` tolto), ✅ T5 le risposte registrate (`confronta.sh` tolto); ⬜ 9 passkey; ⬜ 10 lingue. In parallelo, quando lo si vuole: la bottega su PostgreSQL e
   MySQL, le scritture su SQLite.
 
+- **Verso Spring e Hibernate** (utente, 2026-12-29; il confronto è `CONFRONTO_HIBERNATE_SPRING.md`). Piano
+  approvato il 2026-12-29, con le scelte: solo l'attributo (niente XML), `requires-new` come seconda
+  propagazione, niente attributo sulle azioni dei controller, `InTransaction` resta.
+  ✅ V il progetto vuoto (`examples/starter`: una pagina e un controller `/hello`; `tools/new-site.sh` ne
+  fa un sito fuori dal repository in tre passi);
+  ⬜ TX1 `[Transactional]` sui metodi `virtual` di DAO e servizi: il generatore scrive la sottoclasse che
+  apre, conferma o annulla (stesso comportamento di `InTransaction`). Da risolvere qui, prima di TX4: un
+  oggetto creato a mano (`TOrdineDao.Create(…)` in un test, in un lavoro, in un altro DAO) è della classe
+  originale, e il suo metodo girerebbe senza transazione e senza avviso (in Spring: `new` al posto
+  dell'iniezione): serve un controllo, o almeno un test che lo mostri e una regola scritta;
+  ⬜ TX2 sola lettura e base nominata (`[Transactional('read-only')]`, `'db=nome'`);
+  ⬜ TX3 `requires-new` (comincia dal leggere se `pspdb` regge una seconda connessione alla stessa base
+  nella richiesta);
+  ⬜ TX4 la bottega: i DAO passano all'attributo, e un servizio vero per il salvataggio del prodotto.
+
 ## Rischi noti
 - **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira
   difetti del compilatore e della sua libreria (`doc/tecnico/blaise-difetti.md`). Ogni funzione nuova esposta alle pagine va

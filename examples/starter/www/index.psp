@@ -1,0 +1,16 @@
+<%! var Name: string; %><%
+  Name := Request.QueryString('name');
+  if Name = '' then
+    Name := 'World';
+%><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Starter</title>
+</head>
+<body>
+  <h1>Hello <%= Server.HTMLEncode(Name) %>!</h1>
+  <p>This is a page: <code>www/index.psp</code>. Try <a href="?name=Amy">?name=Amy</a>.</p>
+  <p>The same greeting from a compiled controller: <a href="hello?name=<%= Server.URLEncode(Name) %>">/hello</a>.</p>
+</body>
+</html>

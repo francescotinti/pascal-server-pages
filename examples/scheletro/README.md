@@ -1,7 +1,7 @@
 # Scheletro
 
-Il punto di partenza per un sito nuovo con Pascal Server Pages: controller compilati e pagine come viste,
-in un solo programma. È un quaderno di appunti: un elenco, un modulo con validazione, una pagina per appunto.
+Un sito piccolo ma intero con Pascal Server Pages: controller compilati e pagine come viste,
+in un solo programma. (Per partire da un sito vuoto: `examples/starter` e `tools/new-site.sh`.) È un quaderno di appunti: un elenco, un modulo con validazione, una pagina per appunto.
 È un modulo PasBuild, compilato con Blaise.
 
     ../../build.sh compile        # dalla radice del repository: strumenti, generatore, motore e siti

@@ -106,8 +106,15 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   guadagnano il 20–27% su TCP, con sei volte il tempo di sistema. **G1–G6 ferme finché l'autore di Blaise non risponde alla
   issue 300** (utente, 2026-12-29): la libreria non è cominciata, il repository non è creato.
 - **Verso Hibernate e Spring** (utente, 2026-12-29): fatto il confronto capitolo per capitolo
-  (`doc/CONFRONTO_HIBERNATE_SPRING.md`), con nove candidati in ordine in fondo. **Le tappe sono da
-  scegliere e approvare**: nessuna è cominciata.
+  (`doc/CONFRONTO_HIBERNATE_SPRING.md`), con nove candidati in ordine in fondo. **Approvate** (2026-12-29)
+  le transazioni dichiarate sui servizi e il progetto vuoto, tappe V e TX1–TX4 (`doc/ROADMAP.md`), con le
+  scelte: solo l'attributo `[Transactional]`, `requires-new` come seconda propagazione, niente
+  attributo sulle azioni, `InTransaction` resta. **Fatta V** (`examples/starter`, `tools/new-site.sh`).
+  **Prossima: TX1**, che deve anche risolvere il caso
+  dell'oggetto creato a mano (nota del side agent, 2026-12-29: `TClasse.Create` fuori dal file del sito dà la
+  classe originale, il metodo gira senza transazione e nessuno avvisa: un controllo o un test, prima di TX4). Provato prima del piano: Blaise accetta un attributo se esiste la classe
+  `TransactionalAttribute` che deriva da `TCustomAttribute`, e una sottoclasse che ridefinisce il metodo
+  `virtual` lo avvolge (è ciò che il generatore dovrà scrivere). Gli altri candidati non sono approvati.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

@@ -151,7 +151,14 @@ Due differenze: l'indirizzo è `/hello.psp` (`/hello` dà 404), e il primo tenta
 6. Rifare l'unità generata (un comando lungo del generatore) e `pasbuild compile` (42 secondi).
 7. `./avvia.sh`, poi `curl`: le stesse due risposte.
 
-Il README è giusto: è andato al primo colpo. Ciò che pesa rispetto a Spring: non c'è un progetto vuoto da
+**Dopo la tappa V** (2026-12-29: `examples/starter` e `tools/new-site.sh`): tre passi.
+
+1. `tools/new-site.sh ~/siti/agenda` (un attimo; quattro minuti la prima volta, per installare il motore).
+2. `./build.sh` nel sito (quaranta secondi).
+3. `./run.sh 8080`, poi `curl`: le stesse due risposte. Il sito nasce con la pagina, il controller
+   `/hello` e le loro prove (`./build.sh livetest`).
+
+Prima della tappa V il README dello scheletro era giusto: è andato al primo colpo. Ciò che pesa rispetto a Spring: non c'è un progetto vuoto da
 scaricare (si copia un esempio che ha già appunti, DAO e migrazioni, da togliere), il generatore si chiama a
 mano fuori dal repository, e servono Blaise, PasBuild e le sette librerie già installati.
 
@@ -160,14 +167,14 @@ mano fuori dal repository, e servono Blaise, PasBuild e le sette librerie già i
 In ordine di quanto chi viene da Spring e Hibernate lo cerca per primo (lettura mia, da decidere):
 
 1. **Transazioni dichiarate sui servizi**, con sola lettura e una seconda propagazione (`REQUIRES_NEW`).
-   Oggi ogni metodo scrive `InTransaction` a mano.
+   Oggi ogni metodo scrive `InTransaction` a mano. **Approvato** il 2026-12-29 (tappe TX1–TX4, `ROADMAP.md`).
 2. **Chiavi non intere** (di testo, poi composte): chiude `paesi`, l'ultimo SQL scritto per forza.
 3. **H6d**: lunghezze, `unique`, `not null`, chiavi esterne nella mappatura e nello schema.
 4. **Enumerazioni e convertitori** dei valori: oggi uno stato è un testo o un numero nudo.
 5. **Oggetti incorporati** (un indirizzo dentro un ordine).
 6. **`update` e `delete` nel linguaggio di query**, e le scritture a gruppi.
 7. **Eventi dell'ORM** (prima e dopo salvataggio): la base per la storia delle modifiche.
-8. **Un punto di partenza vuoto** e il generatore dentro `pasbuild` anche fuori dal repository: accorcia il
-   quickstart da sette passi.
+8. ~~Un punto di partenza vuoto~~: fatto (tappa V). Resta che il sito nuovo vuole il repository accanto,
+   per il generatore e gli strumenti.
 9. **Blocco pessimistico**; **ereditarietà**; **cache di secondo livello**: più grossi, e meno urgenti per un
    sito come la bottega.

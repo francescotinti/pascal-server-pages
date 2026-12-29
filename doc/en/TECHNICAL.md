@@ -37,14 +37,15 @@ repository).
 | `tools/` | `protocollo.py` (HTTP by hand, used by `server.livetests.pas`), `relay_finto.py` (fake SMTP relay, used by `server.snapshots.pas`), `ascolta.py` (fake log collector, TCP, UDP and TLS, used by `server.livetests.pas`), `raccogli_http.py` (the same for HTTP), `traduci.py` (the repetitive part of porting a unit from Free Pascal to the dialect) | |
 | `examples/emporio` | complete pages-only site ("Model 1"): run by `pspd` | |
 | `examples/negozio` | server with an object of its own (a shopping cart) | `examples/negozio/target/negozio` |
-| `examples/scheletro` | starting point for a new site with controllers and views | `examples/scheletro/target/scheletro` |
+| `examples/starter` | empty site: one page and one controller, no database. `tools/new-site.sh FOLDER [NAME]` makes a copy of it outside the repository, with its own `build.sh` (`tools/new-site/`: what the site receives) | `examples/starter/target/starter` |
+| `examples/scheletro` | small site with controllers, views, a DAO, a form and migrations | `examples/scheletro/target/scheletro` |
 | `examples/bottega` | complete site with compiled controllers and views ("Model 2"), restricted area, classes in the pages, dispatcher and actions | `examples/bottega/target/bottega` |
 | `www/` | example and test site for `pspd` (`index.psp`, `saluto.psp` with a form and a session, `contatore.psp` with includes and `Application`, `carica.psp` and `file.psp` for uploaded files, `messaggi.psp` with data, `prove/` with deliberate errors and bomb pages) | |
 | `tests/` | `pagine`, `pagine-avvio`, `pagine-pg`, `pagine-mysql`, `pagine-oggetti`, `pagine-classi` (test roots), `attese` (the recorded responses), `immagini`, `riferimento/tabella-modulo.txt` (expected output of form and table) | |
 | `deploy/` | `psp.ini`, `psp.service` (systemd), `nginx.conf` | |
 | `segnalazione/` | the report of the Blaise defects (sent: not to be touched without the user's OK) | |
 
-The sites with compiled code (`negozio`, `scheletro`, `bottega`) are PasBuild modules: `src/main/pascal/` with
+The sites with compiled code (`negozio`, `starter`, `scheletro`, `bottega`) are PasBuild modules: `src/main/pascal/` with
 `models/`, `dao/`, `controllers/` and `generated/`; `views/` (the views, outside the root) and `www/` (the root)
 alongside. The file `generated/<sito>beans.pas` is written by the generator, lives in the repository and is
 remade by `build.sh` at every build: if it changes, it goes into the commit together with the class that made
@@ -55,7 +56,7 @@ Commands, from the root:
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
     ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (306 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), bottega (276): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), starter (5), bottega (276): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -67,6 +68,8 @@ failed) to `~/.cache/psp/memory-checks.log`: date, commit, outcome, growth in kB
 title, tab-separated. `PSP_MEMORY_LOG=FILE` moves it, `PSP_MEMORY_LOG=` turns it off.
 
     examples/scheletro/avvia.sh 8080 --dev    # its tests: ./build.sh livetest -m scheletro (10 checks)
+    examples/starter/run.sh 8080 --dev        # its tests: ./build.sh livetest -m starter (5 checks)
+    tools/new-site.sh ~/sites/agenda          # a site of your own outside the repository: then ./build.sh and ./run.sh in there
 
 - `toolchain.version` pins the versions: Blaise at commit `6d6f9b6a` of 2026-12-25 (90 commits after the v0.17.0 release),
   PasBuild 1.12.0, the commit of the `basedb` library. `toolchain.sh` prepares them under `~/.cache/psp`

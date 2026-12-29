@@ -12,7 +12,7 @@ like a browser (cookies, forms with the token, uploaded files) and says what it 
 came instead. The tests are `blaise.testing` tests in the site's `src/test/pascal`; inside a method,
 `Check('title')` opens a check, and one that fails does not stop the others.
 
-- The scheletro uses it (`examples/scheletro/src/test/pascal`, 10 checks) and so does the emporio, which
+- The scheletro uses it (`examples/scheletro/src/test/pascal`, 10 checks), the starter (5) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
   checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 265 checks:
   shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for

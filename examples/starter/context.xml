@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Il file del sito: quale controller risponde a quale indirizzo. Il programma lo legge all'avvio
+     (opzione context) e un nome sbagliato ferma l'avvio dicendo quale. Oggetti per le viste, DAO,
+     servizi e regole dei moduli si dichiarano qui: examples/scheletro ne ha un esempio per tipo. -->
+<beans>
+  <!-- Un file vero di www/ ha la precedenza: / è www/index.psp. -->
+  <controller path="/hello" class="THelloController"/>
+
+  <!-- La politica dei contenuti: script, stile e immagini solo da questo sito. -->
+  <security csp="default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"/>
+</beans>

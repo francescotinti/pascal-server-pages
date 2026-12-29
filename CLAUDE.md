@@ -78,6 +78,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   commit di `toolchain.version`.
 - `examples/emporio` — sito di sole pagine («Model 1»), eseguito da `pspd`; l'acquisto di prova è in
   `pspd/src/test/pascal/emporio.livetests.pas` (57 verifiche; `./build.sh livetest -m pspd` le fa con le 153 del server).
+- `examples/starter` — il sito vuoto (una pagina, un controller `/hello`, senza base; nomi in inglese, `run.sh`,
+  5 verifiche): `tools/new-site.sh CARTELLA [NOME]` ne fa un sito fuori dal repository col suo `build.sh`
+  (`tools/new-site/`). Se cambia lo starter, riprovare lo script (i suoi `sed` cercano i nomi dello starter).
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
   (`models/`, `dao/` (SQL solo lì), `controllers/`, `services/` nella bottega (i controlli dello stato di salute, i lavori in sottofondo: si vedono in `/admin/lavori`), `generated/`), `views/` e `www/` accanto; in bottega e
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
@@ -146,7 +149,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (306 tests)»
     ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), bottega (276): tre righe «ALL OK (N checks)»
+    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (276): quattro righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
     ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 276)
     ./build.sh snapshot              # le risposte di tests/attese (server.snapshots.pas): «ALL OK (207 checks)», 235 coi server delle basi e Redis; -p record le riscrive

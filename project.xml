@@ -25,6 +25,7 @@
     <module>testclient</module>
     <module>examples/negozio</module>
     <module>examples/scheletro</module>
+    <module>examples/starter</module>
     <module>examples/bottega</module>
   </modules>
 </project>

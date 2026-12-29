@@ -49,7 +49,8 @@ Un progetto PasBuild a moduli (`project.xml` nella radice è l'aggregatore):
 | [`pspd/`](pspd) | il server delle pagine |
 | [`tools/pspbeans/`](tools/pspbeans) | il generatore che registra gli oggetti di un sito |
 | [`examples/negozio`](examples/negozio) | un server con oggetti propri |
-| [`examples/scheletro`](examples/scheletro) | punto di partenza per un sito con controller e viste |
+| [`examples/starter`](examples/starter) | un sito vuoto: una pagina e un controller; `tools/new-site.sh CARTELLA` ne fa uno proprio |
+| [`examples/scheletro`](examples/scheletro) | un sito piccolo con controller, viste, un DAO e un modulo |
 | [`examples/bottega`](examples/bottega) | un sito completo: negozio e area riservata |
 
 [`examples/emporio`](examples/emporio) è lo stesso negozio fatto di sole pagine: lo esegue `pspd` così com'è.
