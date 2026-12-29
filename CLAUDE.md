@@ -41,6 +41,9 @@ si aggiorna lì) e per aggiungerne una nuova.
 - `doc/CONFRONTO.md` — dove siamo rispetto a Spring Boot, Rails, Django, Laravel, ASP.NET Core e Phoenix, su dieci
   punti, con le fonti (2026-12-25): da riaprire quando si sceglie che cosa fare dopo; la nostra riga si aggiorna
   quando una voce cambia.
+- `doc/CONFRONTO_HIBERNATE_SPRING.md` — dove siamo rispetto ai due progetti a cui ci ispiriamo, capitolo per
+  capitolo dei loro riferimenti (Hibernate ORM 7.4, Spring Framework 7.1; 2026-12-29), col quickstart di Spring
+  rifatto: da riaprire per scegliere le tappe; una voce che cambia si aggiorna lì.
 - `doc/HISTORY.md` — cronologia, misure, motivi delle scelte, dal 25 dicembre 2026: solo se serve sapere perché o
   quando. Le voci più vecchie sono in `doc/storia/`, un file per periodo (l'elenco è in cima a `HISTORY.md`).
 - `doc/NOTE_TAPPE.md` — archivio: le note di ogni tappa finita fino al 2026-12-25 (scelte, cose da sapere,

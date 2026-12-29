@@ -45,6 +45,8 @@ lettura. Le fonti che servono solo alla versione per Free Pascal (ramo `fpc`) so
 | Fonte | A che cosa serve |
 |---|---|
 | https://docs.spring.io/spring-framework/reference/web/webmvc.html | Spring Web MVC: modello per controller, nomi logici delle viste, metodi per verbo HTTP. Confronto voce per voce in `OGGETTI.md`. Utile. Da leggere più avanti: accesso ai dati (Spring DAO) e Hibernate. |
+| https://docs.hibernate.org/orm/current/userguide/html_single/Hibernate_User_Guide.html | Hibernate ORM User Guide (7.4.18.Final il 2026-12-29): il riferimento dell'ORM a cui si ispira `pasbernate`. | Indicato dall'utente il 2026-12-29. Il suo indice è la traccia di `CONFRONTO_HIBERNATE_SPRING.md`. |
+| https://docs.spring.io/spring-framework/reference/index.html , https://spring.io/quickstart | Spring Framework Reference (7.1.1 il 2026-12-29) e il quickstart in cinque passi. | Indicati dall'utente il 2026-12-29: l'indice è nel confronto, il quickstart è stato rifatto con le pagine e con lo scheletro. |
 | https://github.com/francescotinti/pascal-server-pages | Repository (pubblico dal 2026-12-08) e integrazione continua (`gh run list`, `gh run watch`). |
 
 ## Per il ramo fpc

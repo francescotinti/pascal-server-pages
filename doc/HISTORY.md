@@ -9,6 +9,24 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-29 — Il confronto con Hibernate e Spring Framework
+
+- **Perché**: G1–G6 aspettano la risposta alla issue 300 (utente, 2026-12-29). Nel frattempo l'utente
+  vuole l'attenzione sui due progetti a cui ci siamo ispirati: prima un confronto verificato, poi le tappe.
+- **Che cosa**: `doc/CONFRONTO_HIBERNATE_SPRING.md`. Gli indici dei due riferimenti scaricati e letti
+  per intero (Hibernate ORM User Guide 7.4.18, 915 voci; Spring Framework 7.1.1, 462), e per ogni voce
+  «c'è, in parte, manca, non serve», cercando nel codice di `pasbernate` e del motore. Dei capitoli è
+  stato letto l'indice, non il testo: è scritto.
+- **Ciò che la prima lettura a memoria aveva sbagliato**, corretto dalla ricerca nel codice: le pagine
+  nelle query ci sono (`SetFirst`, `SetMax`), `DeleteOrphans` c'è, la durata degli oggetti iniettati
+  (`request`, `singleton`) e `autowire` ci sono, CORS c'è.
+- **Il quickstart di Spring rifatto** fuori dal repository (`~/.cache/psp/quickstart`): con le sole
+  pagine due passi (un file, `pspd`); col controller compilato sette, seguendo il README dello
+  scheletro, che è andato al primo colpo (installare il motore 3 minuti e 40, compilare 42 secondi).
+  Il primo tentativo con la pagina è fallito: `var` dentro `<% %>`.
+- **Che cosa ne esce**: nove candidati in ordine, in fondo al documento; in cima le transazioni
+  dichiarate sui servizi, le chiavi non intere, H6d. La scelta è dell'utente.
+
 ## 2026-12-29 — La nota sulle fibre inviata all'autore di Blaise (issue 300)
 
 - **Che cosa**: con l'OK dell'utente («se la bozza è aggiornata con tutti i dati dei test odierni, manda
