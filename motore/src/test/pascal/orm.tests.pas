@@ -1099,6 +1099,7 @@ var
   Found: TList<TPspBean>;
   Index: Int;
   Message: string;
+  Suspended: TPspDbSuspended;
 begin
   PspResetMappings();
   Registry := TPspDbRegistry.Create();
@@ -1264,6 +1265,20 @@ begin
   AssertEquals('DB.Execute: la transazione aperta su orm è di sola lettura: non si scrive', Message);
   Linked.Load(1, Fresh);
   AssertEquals('Pagnotta', Fresh.Nome);
+  { una transazione indipendente (Suspend, come fa requires-new) ha oggetti suoi: ciò che è cambiato
+    in quelli di fuori non lo scrive lei, e resta da scrivere a chi riprende }
+  Session.BeginTransaction('orm');
+  TArticoloLegato(Linked.Require(2)).Posto := 77;
+  Suspended := Session.Suspend('orm');
+  AssertEquals(0, PspEntitySession(Session).Count());
+  Session.BeginTransaction('orm');
+  AssertEquals(42, TArticoloLegato(Linked.Require(2)).Posto);
+  Session.Commit('orm');
+  Session.Resume(Suspended);
+  AssertEquals(77, TArticoloLegato(Linked.Require(2)).Posto);
+  Session.Rollback('orm');
+  Linked.Load(2, Fresh);
+  AssertEquals(42, Fresh.Posto);
   Run(Session, 'drop table psp_prova_legati');
   Session.Finish();
 end;

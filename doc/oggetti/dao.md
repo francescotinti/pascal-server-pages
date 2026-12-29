@@ -49,12 +49,25 @@ Fra parentesi, separate da una virgola, le opzioni:
 | Opzione | Che cosa fa |
 |---|---|
 | `[Transactional('read-only')]` | la transazione è **di sola lettura**: una scrittura è rifiutata (`EPspDataError`: «la transazione aperta su … è di sola lettura») prima di arrivare alla base, e la rifiuta anche la base (`READ ONLY` su PostgreSQL, MySQL e MariaDB; `PRAGMA query_only` su SQLite). Il DAO generico lì dentro non scrive: né prima di una ricerca né alla conferma, e ciò che è cambiato negli oggetti seguiti resta da scrivere (in Hibernate: `FlushMode.MANUAL`) |
+| `[Transactional('requires-new')]` | una transazione **sua**, che non si unisce a quella in corso (`REQUIRES_NEW` di Spring): quella che c'è resta da parte, il metodo lavora su un'altra connessione alla stessa base, conferma o annulla da solo, poi quella di prima riprende. Se il metodo fallisce quella di fuori non è segnata: decide chi riceve l'eccezione. Senza una transazione intorno è una transazione come le altre. Serve a ciò che deve restare anche se il resto si annulla (una riga di registro, un tentativo contato) |
 | `[Transactional('db=archivio')]` | la base, per nome: serve a un servizio di un sito con più basi, o a un DAO che lavora su una base diversa dalla sua |
 
 Chiamato dentro una transazione già aperta, un metodo di sola lettura si unisce a quella com'è (se scrive,
 continua a scrivere: come in Spring); un metodo che scrive chiamato dentro una di sola lettura trova le
 scritture rifiutate. Un'opzione sconosciuta è un errore alla build; una base che non c'è lo è alla
 prima chiamata.
+
+Con `requires-new` le due transazioni sono **due clienti della base**, e si aspettano a vicenda come
+due richieste diverse:
+
+- su **SQLite** chi ha scritto tiene il file fino alla fine della sua transazione: se quella di fuori
+  ha già scritto, quella nuova non può scrivere (aspetta due secondi, poi è rifiutata). Funziona se
+  quella di fuori non ha ancora toccato la base, o se quella nuova legge soltanto. Una base SQLite in
+  memoria ha una connessione sola: lì `requires-new` dentro una transazione è un errore;
+- su PostgreSQL, MySQL e MariaDB scrivono tutte e due, purché non le stesse righe (chi arriva dopo
+  aspetta chi le tiene: quanto, non è stato misurato);
+- il DAO generico dentro la transazione nuova ha **oggetti suoi**: quelli seguiti fuori non li vede e
+  non li scrive, e quelli letti dentro non sono seguiti fuori (in Hibernate: una sessione nuova).
 
 **Come funziona, e che cosa ne segue.** Blaise non ha proxy: il generatore scrive una sottoclasse
 (`TOrdineDao_Transactional`) che ridefinisce ogni metodo con l'attributo e lo chiama dentro la

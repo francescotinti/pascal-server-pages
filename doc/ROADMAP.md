@@ -255,8 +255,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   in `doc/oggetti/dao.md`;
   ✅ TX2 sola lettura e base nominata (`[Transactional('read-only')]`, `'db=nome'`; nella libreria
   `basedb`: `BeginReadOnly`);
-  ⬜ TX3 `requires-new` (comincia dal leggere se `pspdb` regge una seconda connessione alla stessa base
-  nella richiesta);
+  ✅ TX3 `requires-new` (`TPspDbSession.Suspend` e `Resume`: una seconda connessione alla stessa base
+  nella richiesta; su SQLite vale solo finché la transazione di fuori non ha scritto);
   ⬜ TX4 la bottega: i DAO passano all'attributo, e un servizio vero per il salvataggio del prodotto.
 
 ## Rischi noti

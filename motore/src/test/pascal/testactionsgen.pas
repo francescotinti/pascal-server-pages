@@ -1245,6 +1245,7 @@ type
     procedure ScriveInLettura(const Nome: string); override;
     procedure UnoSullaBase(const Nome: string); override;
     procedure SuUnaBaseCheManca; override;
+    procedure UnoAParte(const Nome: string); override;
   end;
 
 procedure TDaoDichiarato_Transactional.DueDichiarate(const Primo, Secondo: string);
@@ -1373,6 +1374,24 @@ begin
   end;
 end;
 
+procedure TDaoDichiarato_Transactional.UnoAParte(const Nome: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.UnoAParte', 'requires-new');
+    inherited UnoAParte(Nome);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
 function TDaoDichiarato_Create(Session: TPspDbSession): TObject;
 begin
   Result := TDaoDichiarato_Transactional.Create(Session);
@@ -1436,6 +1455,7 @@ type
   public
     procedure TreInsieme(const Primo, Secondo, Terzo: string); override;
     procedure TaceIlGuasto(const Nome: string); override;
+    procedure UnoAParteEGuasto(const Nome: string); override;
   end;
 
 function TServizioDichiarato_Transactional.Dentro: Boolean;
@@ -1482,6 +1502,24 @@ begin
   try
     Scope_ := PspTransactionEnter(Self.Db(), '', 'TServizioDichiarato.TaceIlGuasto', '');
     inherited TaceIlGuasto(Nome);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TServizioDichiarato_Transactional.UnoAParteEGuasto(const Nome: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), '', 'TServizioDichiarato.UnoAParteEGuasto', '');
+    inherited UnoAParteEGuasto(Nome);
     PspTransactionLeave(Scope_);
   except
     on Error_: Exception do

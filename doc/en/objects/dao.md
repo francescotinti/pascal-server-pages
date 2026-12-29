@@ -49,11 +49,25 @@ In parentheses, separated by a comma, the options:
 | Option | What it does |
 |---|---|
 | `[Transactional('read-only')]` | the transaction is **read-only**: a write is refused (`EPspDataError`: «la transazione aperta su … è di sola lettura») before it reaches the database, and the database refuses it too (`READ ONLY` on PostgreSQL, MySQL and MariaDB; `PRAGMA query_only` on SQLite). The generic DAO does not write in there: neither before a query nor at the commit, and what changed in the followed objects stays to be written (in Hibernate: `FlushMode.MANUAL`) |
+| `[Transactional('requires-new')]` | a transaction **of its own**, which does not join the one in progress (Spring's `REQUIRES_NEW`): the existing one is set aside, the method works on another connection to the same database, commits or rolls back by itself, then the earlier one resumes. If the method fails the outer one is not marked: whoever receives the exception decides. Without a transaction around it, it is a transaction like the others. It is for what must stay even if the rest is rolled back (a log row, a counted attempt) |
 | `[Transactional('db=archivio')]` | the database, by name: for a service of a site with several databases, or for a DAO that works on a database other than its own |
 
 Called inside a transaction that is already open, a read-only method joins it as it is (if it writes, it
 goes on writing: as in Spring); a writing method called inside a read-only one finds its writes refused.
 An unknown option is a build error; a database that does not exist is one at the first call.
+
+With `requires-new` the two transactions are **two clients of the database**, and they wait for each
+other like two different requests:
+
+- on **SQLite** whoever has written holds the file until the end of its transaction: if the outer one
+  has already written, the new one cannot write (it waits two seconds, then it is refused). It works
+  if the outer one has not touched the database yet, or if the new one only reads. An in-memory SQLite
+  database has a single connection: there `requires-new` inside a transaction is an error;
+- on PostgreSQL, MySQL and MariaDB both write, as long as not the same rows (the one that comes later
+  waits for the one holding them: how long has not been measured);
+- the generic DAO inside the new transaction has **objects of its own**: it does not see or write the
+  ones followed outside, and the ones read inside are not followed outside (in Hibernate: a new
+  session).
 
 **How it works, and what follows.** Blaise has no proxies: the generator writes a subclass
 (`TOrdineDao_Transactional`) that overrides every method with the attribute and calls it inside the

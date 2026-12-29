@@ -479,9 +479,9 @@ begin
       Rest := Copy(Rest, Comma + 1, Length(Rest) - Comma - 1);
     end;
     Part := LowerCase(Trim(Part));
-    if (Part <> 'read-only') and not ((Copy(Part, 0, 3) = 'db=') and (Length(Part) > 3)) then
-      Fail(Where, '[Transactional(''' + Options + ''')]: opzione sconosciuta «' + Part + '»: valgono read-only e db=nome, '
-        + 'separate da una virgola');
+    if (Part <> 'read-only') and (Part <> 'requires-new') and not ((Copy(Part, 0, 3) = 'db=') and (Length(Part) > 3)) then
+      Fail(Where, '[Transactional(''' + Options + ''')]: opzione sconosciuta «' + Part + '»: valgono read-only, '
+        + 'requires-new e db=nome, separate da una virgola');
   end;
   for Index := 0 to Found.Transactional.Count - 1 do
     if LowerCase(Found.Transactional[Index].Name) = LowerCase(Method.Name) then

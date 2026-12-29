@@ -43,6 +43,7 @@ type
     procedure StatementsKeptBetweenPages;
     procedure Transactions;
     procedure OpenTransactionIsUndoneAtTheEnd;
+    procedure ASecondConnectionInsideAPage;
     procedure UnknownDatabase;
     procedure TwoPagesOneFile;
     procedure LongStatementIsInterrupted;
@@ -1065,6 +1066,103 @@ begin
   Reopen();
   FSession.Main.Prepare('prova', 'select count(*) as n from n');
   AssertEquals('resta solo ciò che era fuori dalla transazione', '1', FSession.Main.Field('n'));
+end;
+
+{ Una seconda connessione alla stessa base dentro la stessa pagina (Suspend, Resume): la transazione
+  aperta resta da parte, e quella nuova si conferma o si annulla da sola. È ciò che serve a
+  [Transactional('requires-new')]. }
+procedure TDbTests.ASecondConnectionInsideAPage;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Address, Message: string;
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Held: TPspDbSuspended;
+  Server: Int;
+begin
+  Run('create table n (v integer)');
+  Message := '';
+  try
+    FSession.Suspend('prova');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('DB.Suspend: nessuna transazione aperta su prova', Message);
+  { SQLite: finché la transazione di fuori non ha toccato la base, quella nuova scrive e conferma;
+    annullare quella di fuori non la tocca }
+  FSession.BeginTransaction('prova');
+  FSession.MarkRollbackOnly('prova');
+  Held := FSession.Suspend('prova');
+  AssertFalse(FSession.InTransaction('prova'));
+  FSession.BeginTransaction('prova');
+  AssertFalse('il segno è della transazione messa da parte', FSession.RollbackOnly('prova'));
+  Run('insert into n (v) values (1)');
+  FSession.Commit('prova');
+  FSession.Resume(Held);
+  AssertTrue(FSession.InTransaction('prova'));
+  AssertTrue('e torna con lei', FSession.RollbackOnly('prova'));
+  FSession.Rollback('prova');
+  FSession.Main.Prepare('prova', 'select count(*) as n from n');
+  AssertEquals('quella nuova è rimasta', '1', FSession.Main.Field('n'));
+  { se quella di fuori ha già scritto, il file è suo fino alla fine: quella nuova aspetta (due
+    secondi) ed è rifiutata; ripresa, quella di fuori va avanti }
+  FSession.BeginTransaction('prova');
+  Run('insert into n (v) values (2)');
+  Held := FSession.Suspend('prova');
+  Message := '';
+  try
+    Run('insert into n (v) values (3)');
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertTrue('una scrittura mentre un altro scrive: ' + Message, Message <> '');
+  FSession.Resume(Held);
+  FSession.Commit('prova');
+  FSession.Main.Prepare('prova', 'select count(*) as n from n');
+  AssertEquals('quella di fuori ha confermato', '2', FSession.Main.Field('n'));
+  { messa da parte e mai ripresa (la pagina cade): a fine pagina si annulla anche lei }
+  FSession.BeginTransaction('prova');
+  Run('insert into n (v) values (4)');
+  Held := FSession.Suspend('prova');
+  Reopen();
+  FSession.Main.Prepare('prova', 'select count(*) as n from n');
+  AssertEquals('2', FSession.Main.Field('n'));
+  AssertFalse(FSession.InTransaction('prova'));
+  { sui server le due transazioni scrivono tutte e due: resta solo ciò che è stato confermato }
+  for Server := 0 to 2 do
+  begin
+    Address := GetEnvironmentVariable(Variables[Server]);
+    if Address <> '' then
+    begin
+      Registry := TPspDbRegistry.Create();
+      Registry.Add('base', Address);
+      Session := TPspDbSession.Create(Registry);
+      Session.Prepare('base', 'drop table if exists psp_prova_seconda');
+      Session.Execute();
+      Session.Prepare('base', 'create table psp_prova_seconda (v integer)');
+      Session.Execute();
+      Session.BeginTransaction('base');
+      Session.Prepare('base', 'insert into psp_prova_seconda (v) values (1)');
+      Session.Execute();
+      Held := Session.Suspend('base');
+      Session.BeginTransaction('base');
+      Session.Prepare('base', 'insert into psp_prova_seconda (v) values (2)');
+      Session.Execute();
+      Session.Commit('base');
+      AssertEquals(Variables[Server] + ': due connessioni in uso', 0, Registry.IdleCount());
+      Session.Resume(Held);
+      AssertEquals(Variables[Server] + ': la seconda è tornata al deposito', 1, Registry.IdleCount());
+      Session.Rollback('base');
+      Session.Prepare('base', 'select sum(v) as somma from psp_prova_seconda');
+      AssertEquals(Variables[Server] + ': resta la riga della seconda', '2', Session.Field('somma'));
+      Session.Prepare('base', 'drop table psp_prova_seconda');
+      Session.Execute();
+      Session.Finish();
+    end;
+  end;
 end;
 
 procedure TDbTests.UnknownDatabase;

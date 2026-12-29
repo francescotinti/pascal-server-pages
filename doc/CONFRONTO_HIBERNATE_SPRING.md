@@ -97,7 +97,8 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | Data Access: Transactions | Dal codice | **c'è**: `InTransaction` (si unisce a quella aperta, come `REQUIRED`) |
 | | Dichiarate (`@Transactional`) | **c'è**: `[Transactional]` sui metodi `virtual` di DAO e servizi (una sottoclasse scritta dal generatore, non un proxy: vale per gli oggetti creati dal file del sito) |
 | | Sola lettura | **c'è**: `[Transactional('read-only')]` (rifiutata dal motore e dalla base; il DAO generico non scrive) |
-| | Altre propagazioni, isolamento, punti di salvataggio | **manca** (cercato) |
+| | Altre propagazioni | **in parte**: `requires-new` (su SQLite solo se la transazione di fuori non ha ancora scritto); le altre mancano |
+| | Isolamento, punti di salvataggio | **manca** (cercato) |
 | | Eventi legati alla transazione | **manca** |
 | Data Access: DAO, JDBC | DAO, parametri per nome | **c'è**: `TPspDao`, `DB` |
 | | Errori della base tradotti | **c'è**: testi italiani, `EPspStale`, chiave doppia |
@@ -168,7 +169,7 @@ mano fuori dal repository, e servono Blaise, PasBuild e le sette librerie già i
 In ordine di quanto chi viene da Spring e Hibernate lo cerca per primo (lettura mia, da decidere):
 
 1. **Transazioni dichiarate sui servizi**, con sola lettura e una seconda propagazione (`REQUIRES_NEW`).
-   **Approvato** il 2026-12-29 (tappe TX1–TX4, `ROADMAP.md`); fatte TX1, l'attributo `[Transactional]`, e TX2, sola lettura e base per nome.
+   **Approvato** il 2026-12-29 (tappe TX1–TX4, `ROADMAP.md`); fatte TX1, l'attributo `[Transactional]`, TX2, sola lettura e base per nome, e TX3, `requires-new`.
 2. **Chiavi non intere** (di testo, poi composte): chiude `paesi`, l'ultimo SQL scritto per forza.
 3. **H6d**: lunghezze, `unique`, `not null`, chiavi esterne nella mappatura e nello schema.
 4. **Enumerazioni e convertitori** dei valori: oggi uno stato è un testo o un numero nudo.

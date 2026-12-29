@@ -108,6 +108,9 @@ type
     procedure UnoSullaBase(const Nome: string); virtual;
     [Transactional('read-only, db=manca')]
     procedure SuUnaBaseCheManca; virtual;
+    { una transazione sua, che non dipende da quella di chi chiama }
+    [Transactional('requires-new')]
+    procedure UnoAParte(const Nome: string); virtual;
   end;
 
   TServizioDichiarato = class(TPspService)
@@ -123,6 +126,9 @@ type
     { il lavoro del DAO fallisce e il servizio ferma l'errore: non resta nulla lo stesso }
     [Transactional]
     procedure TaceIlGuasto(const Nome: string); virtual;
+    { una riga a parte, poi un errore: la transazione del servizio si annulla, la riga resta }
+    [Transactional]
+    procedure UnoAParteEGuasto(const Nome: string); virtual;
     function Aperta: Boolean;
   published
     property Dao: TDaoDichiarato read FDao write FDao;
@@ -1147,6 +1153,19 @@ begin
   Conta();
 end;
 
+procedure TDaoDichiarato.UnoAParte(const Nome: string);
+begin
+  Inserisci(Nome);
+end;
+
+procedure TServizioDichiarato.UnoAParteEGuasto(const Nome: string);
+begin
+  Dao.UnoAParte(Nome);
+  if not Db().InTransaction(BASE) then
+    raise Exception.Create('la transazione del servizio non è tornata');
+  raise Exception.Create('errore del sito');
+end;
+
 function TServizioDichiarato.Dentro: Boolean;
 begin
   Result := Db().InTransaction(BASE);
@@ -1260,7 +1279,19 @@ begin
   Write('unita in lettura: ' + IntToStr(Dao.ContaInLettura()) + #10);
   Dao.Inserisci('yogurt');
   Db().Commit(BASE);
-  Write('alla fine: ' + IntToStr(Dao.Conta()));
+  Write('alla fine: ' + IntToStr(Dao.Conta()) + #10);
+  { requires-new: senza una transazione intorno è una transazione come le altre }
+  Dao.UnoAParte('kiwi');
+  Write('a parte: ' + IntToStr(Dao.Conta()) + #10);
+  { dentro quella del servizio è un'altra: il servizio fallisce e si annulla, la riga a parte resta }
+  try
+    Servizio.UnoAParteEGuasto('lime');
+    Write('a parte e guasto: nessun errore' + #10);
+  except
+    on E: Exception do
+      Write('a parte e guasto: ' + E.Message + #10);
+  end;
+  Write('resta: ' + IntToStr(Dao.Conta()) + ', dopo: ' + SiNo(Db().InTransaction(BASE)));
 end;
 
 constructor TDatiDiProva.Create;

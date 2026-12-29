@@ -2503,21 +2503,24 @@ begin
     + 'per nome: 7' + #10
     + 'manca: DB: base di dati non definita nella configurazione del server: manca' + #10
     + 'unita in lettura: -1' + #10
-    + 'alla fine: 8', Get('/dichiarate', ''));
+    + 'alla fine: 8' + #10
+    + 'a parte: 9' + #10
+    + 'a parte e guasto: errore del sito' + #10
+    + 'resta: 10, dopo: no', Get('/dichiarate', ''));
   { creato a mano l'oggetto è la classe com'è scritta: il metodo gira senza transazione, e la riga
     scritta prima dell'errore resta. Per questo il generatore rifiuta un sito che lo fa
     (beans.tests: TransactionalMethods); qui lo si può fare perché questa unità lui non la legge }
   Session := TPspDbSession.Create(FEngine.Databases);
   ByHand := TDaoDichiarato.Create(Session);
   AssertEquals('TDaoDichiarato', ByHand.ClassName);
-  AssertEquals(8, ByHand.Conta());
+  AssertEquals(10, ByHand.Conta());
   try
     ByHand.UnoPoiGuasto('a mano');
   except
     on E: Exception do
       AssertEquals('errore del sito', E.Message);
   end;
-  AssertEquals(9, ByHand.Conta());
+  AssertEquals(11, ByHand.Conta());
   { lo stesso, con l'oggetto come lo crea il file del sito }
   Make := PspBeans().FindWiring('TDaoDichiarato').Creator();
   Wired := TDaoDichiarato(Make(Session));
@@ -2528,7 +2531,7 @@ begin
     on E: Exception do
       AssertEquals('errore del sito', E.Message);
   end;
-  AssertEquals(9, Wired.Conta());
+  AssertEquals(11, Wired.Conta());
   AssertFalse(Session.InTransaction('prova'));
   Session.Finish();
 end;

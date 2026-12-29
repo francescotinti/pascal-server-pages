@@ -33,6 +33,8 @@ type
     Db: TPspDbSession;
     Conn, Who: string;
     Owner: Boolean;
+    { la transazione che c'era, messa da parte per aprirne una indipendente (requires-new) }
+    Held: TPspDbSuspended;
   end;
 
   TPspDao = class
@@ -83,18 +85,21 @@ function PspIsDuplicateKey(const Message: string): Boolean;
       end;
 
   Begin: se sulla base c'è già una transazione il lavoro si unisce a quella (in Spring: REQUIRED),
-  altrimenti la apre, di sola lettura se ReadOnly (chi si unisce prende quella che trova). Leave: chi l'ha aperta la conferma (EPspDataError se un lavoro interno era
+  altrimenti la apre, di sola lettura se ReadOnly (chi si unisce prende quella che trova). Con
+  RequiresNew non si unisce: mette da parte quella che c'è (TPspDbSession.Suspend) e ne apre una
+  sua su un'altra connessione, che conferma o annulla da sola; poi quella di prima riprende. Leave: chi l'ha aperta la conferma (EPspDataError se un lavoro interno era
   fallito). Fail: chi l'ha aperta l'annulla; chi si era unito la segna da annullare, e non si
   conferma più nemmeno se chi sta fuori ferma l'eccezione. Poi un errore della base diventa
   EPspDataError (ne parte un'altra); un'eccezione del sito resta com'è, e chi chiama rilancia.
   Who è il nome per i messaggi. }
-function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string; ReadOnly: Boolean): TPspTransactionScope;
+function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string; ReadOnly, RequiresNew: Boolean): TPspTransactionScope;
 procedure PspTransactionLeave(Scope: TPspTransactionScope);
 procedure PspTransactionFail(Scope: TPspTransactionScope; E: Exception);
 { Begin per un metodo [Transactional]: Database è la base del DAO (TransactionDatabase); '' vuol
   dire l'unica base del sito (un servizio, o un DAO che non ne dice una). Who: 'TClasse.Metodo'.
   Options: ciò che sta fra le parentesi dell'attributo, separato da virgole: 'read-only' (la
-  transazione è di sola lettura), 'db=nome' (la base, al posto di Database). }
+  transazione è di sola lettura), 'requires-new' (una transazione sua, indipendente da quella in
+  corso), 'db=nome' (la base, al posto di Database). }
 function PspTransactionEnter(Session: TPspDbSession; const Database, Who, Options: string): TPspTransactionScope;
 
 implementation
@@ -188,12 +193,17 @@ begin
   Result := True;
 end;
 
-function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string; ReadOnly: Boolean): TPspTransactionScope;
+function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string; ReadOnly, RequiresNew: Boolean): TPspTransactionScope;
+var
+  Held: TPspDbSuspended;
 begin
   Result := TPspTransactionScope.Create();
   Result.Db := Db;
   Result.Conn := Conn;
   Result.Who := Who;
+  Result.Held := nil;
+  if RequiresNew and Db.InTransaction(Conn) then
+    Result.Held := Db.Suspend(Conn);
   { una transazione c'è già (un altro lavoro, di questo oggetto o di un altro, o la pagina): il
     lavoro si unisce a quella, e a confermare o annullare è chi l'ha aperta }
   Result.Owner := not Db.InTransaction(Conn);
@@ -205,12 +215,24 @@ begin
       else
         Db.BeginTransaction(Conn);
     except
-      { non è partita: non c'è nulla da annullare }
-      Result.Owner := False;
-      Result.Db := nil;
+      { non è partita: non c'è nulla da annullare, e quella messa da parte riprende }
+      Held := Result.Held;
+      if Held <> nil then
+        Db.Resume(Held);
       raise;
     end;
   end;
+end;
+
+{ Finita una transazione indipendente, quella messa da parte riprende (una volta sola). }
+procedure Resumed(Scope: TPspTransactionScope);
+var
+  Held: TPspDbSuspended;
+begin
+  Held := Scope.Held;
+  Scope.Held := nil;
+  if Held <> nil then
+    Scope.Db.Resume(Held);
 end;
 
 procedure PspTransactionLeave(Scope: TPspTransactionScope);
@@ -220,6 +242,7 @@ begin
   if Scope.Db.RollbackOnly(Scope.Conn) then
     raise EPspDataError.Create(Scope.Who + ': un lavoro dentro la transazione è fallito, e la transazione è annullata');
   Scope.Db.Commit(Scope.Conn);
+  Resumed(Scope);
 end;
 
 procedure PspTransactionFail(Scope: TPspTransactionScope; E: Exception);
@@ -233,6 +256,7 @@ begin
       except
         { l'errore da mostrare è il primo, non quello dell'annullamento }
       end;
+      Resumed(Scope);
     end
     else
       Scope.Db.MarkRollbackOnly(Scope.Conn);
@@ -244,12 +268,13 @@ function PspTransactionEnter(Session: TPspDbSession; const Database, Who, Option
 var
   Conn, Rest, Part: string;
   Comma: Int;
-  ReadOnly: Boolean;
+  ReadOnly, RequiresNew: Boolean;
 begin
   if Session = nil then
     raise EPspDataError.Create(Who + ': [Transactional]: manca la sessione della base di dati');
   Conn := Database;
   ReadOnly := False;
+  RequiresNew := False;
   Rest := Options;
   while Rest <> '' do
   begin
@@ -267,6 +292,8 @@ begin
     Part := LowerCase(Trim(Part));
     if Part = 'read-only' then
       ReadOnly := True
+    else if Part = 'requires-new' then
+      RequiresNew := True
     else if (Copy(Part, 0, 3) = 'db=') and (Length(Part) > 3) then
       Conn := Copy(Part, 3, Length(Part) - 3)
     else if Part <> '' then
@@ -276,7 +303,7 @@ begin
     Conn := Session.OnlyDatabase();
   if Conn = '' then
     raise EPspDataError.Create(Who + ': [Transactional] non sa su quale base lavorare: il sito ne ha più d''una, o nessuna');
-  Result := PspTransactionBegin(Session, Conn, Who, ReadOnly);
+  Result := PspTransactionBegin(Session, Conn, Who, ReadOnly, RequiresNew);
 end;
 
 function TPspDao.TransactionDatabase: string;
@@ -290,7 +317,7 @@ var
 begin
   Scope := nil;
   try
-    Scope := PspTransactionBegin(FDb, Conn, 'InTransaction', False);
+    Scope := PspTransactionBegin(FDb, Conn, 'InTransaction', False, False);
     Work();
     PspTransactionLeave(Scope);
   except

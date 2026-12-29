@@ -9,6 +9,32 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa TX3: `requires-new`
+
+- **La lettura prima di cominciare** (il piano chiedeva di fermarsi se costava troppo): `pspdb` teneva
+  una connessione per nome di base, ma nulla impediva di tenerne due; il segno «solo da annullare»
+  era per nome e andava messo da parte con la connessione; e la libreria dell'ORM cerca i suoi
+  oggetti nella sessione a ogni uso (`OrmIdentityMapOf(Db())`), quindi cambiare `Attachment` basta
+  a darle oggetti nuovi. Costo contenuto: fatta.
+- **Come**: `TPspDbSession.Suspend(Base)` toglie dalla sessione la connessione con la sua transazione
+  aperta, il suo segno e chi segue gli oggetti; la richiesta successiva di quella base prende
+  un'altra connessione dal deposito (o ne apre una). `Resume` rimette tutto com'era e rende la seconda
+  al deposito. Una messa da parte e mai ripresa torna al deposito a fine pagina. In `pspdao`
+  `PspTransactionBegin` con `RequiresNew` fa `Suspend` solo se una transazione c'è; `Leave` e `Fail`
+  riprendono dopo la conferma o l'annullamento. Se il metodo fallisce, la transazione di fuori non è
+  segnata (non ci si era uniti): decide chi riceve l'eccezione.
+- **SQLite**: le due transazioni sono due clienti dello stesso file, e chi ha scritto lo tiene fino
+  alla fine. Provato: se quella di fuori non ha ancora toccato la base, quella nuova scrive e
+  conferma; se ha già scritto, quella nuova aspetta i due secondi di `PspDbBusyTimeoutMs` ed è
+  rifiutata. È un limite di SQLite (col giornale di sempre; non provato con WAL), scritto in
+  `doc/oggetti/dao.md`. Una base in memoria è rifiutata subito, con un messaggio suo (scritto, non provato: le basi di prova sono file).
+- **Server**: PostgreSQL, MariaDB e MySQL scrivono da tutte e due le transazioni; annullata quella di
+  fuori resta la riga di quella nuova (test `ASecondConnectionInsideAPage`).
+- **Prove**: 309 test (uno nuovo in `db.tests`; il controller delle transazioni dichiarate e
+  `FlushOnOneBase` allargati: gli oggetti seguiti fuori non sono scritti dalla transazione nuova).
+  Non provato: due `requires-new` una dentro l'altra; il tempo che una seconda connessione costa a
+  una pagina che la usa spesso.
+
 ## 2026-12-29 — Tappa TX2: sola lettura e base per nome
 
 - **Che cosa**: `[Transactional('read-only')]` e `[Transactional('db=nome')]`, anche insieme, separate

@@ -155,9 +155,21 @@ type
     function IsOpen: Boolean;
   end;
 
+  { La connessione di una base messa da parte con la sua transazione aperta (TPspDbSession.Suspend),
+    e ciò che la sessione teneva per lei. }
+  TPspDbSuspended = class
+  public
+    Name: string;
+    Connection: TDbConnection;
+    Attachment: TPspDbAttachment;
+    RollbackOnly: Boolean;
+  end;
+
   { I dati di una pagina: l'istruzione di DB.Prepare, quelle di DB.Query, le connessioni. }
   TPspDbSession = class
   private
+    { le connessioni messe da parte e non ancora riprese }
+    FSuspended: TList<TPspDbSuspended>;
     FRegistry: TPspDbRegistry;
     FConns: TList<TDbConnection>;
     FMain: TPspDbStatement;
@@ -240,6 +252,15 @@ type
     function RollbackOnly(const Conn: string): Boolean;
     { Il nome dell'unica base configurata; '' se non ce n'è nessuna o ce n'è più d'una. }
     function OnlyDatabase: string;
+    { Mette da parte la connessione di Conn con la sua transazione aperta: fino a Resume chi chiede
+      quella base lavora su un'altra connessione, senza transazione finché non ne apre una, e chi
+      segue gli oggetti (Attachment) ricomincia da zero. Serve a una transazione indipendente da
+      quella in corso (in Spring: REQUIRES_NEW). Le due connessioni sono due clienti della base:
+      si aspettano a vicenda come farebbero due richieste. Una base SQLite in memoria non può. }
+    function Suspend(const Conn: string): TPspDbSuspended;
+    { Riprende la connessione messa da parte; quella usata nel frattempo torna al deposito (una
+      transazione rimasta aperta lì si annulla). }
+    procedure Resume(Held: TPspDbSuspended);
   end;
 
 { Nome di una base di dati: lettere, cifre, trattino basso; al più 32. }
@@ -1114,6 +1135,7 @@ begin
   FExtra := TList<TPspDbStatement>.Create();
   FRollbackOnly := TList<String>.Create();
   FWritten := TList<TDbConnection>.Create();
+  FSuspended := TList<TPspDbSuspended>.Create();
   FMain := TPspDbStatement.Create();
   FMain.FSession := Self;
 end;
@@ -1159,6 +1181,91 @@ begin
       Conn.Close();
   end;
   FConns.Clear();
+  { una connessione messa da parte e mai ripresa (la pagina è caduta nel mezzo) torna anche lei }
+  for Index := 0 to FSuspended.Count - 1 do
+  begin
+    Conn := FSuspended[Index].Connection;
+    if FRegistry <> nil then
+    begin
+      FRegistry.CountUse(Conn.Name, -1);
+      FRegistry.Pool.Give(Conn);
+    end
+    else
+      Conn.Close();
+  end;
+  FSuspended.Clear();
+end;
+
+function TPspDbSession.Suspend(const Conn: string): TPspDbSuspended;
+var
+  Target: TDbConnection;
+  Parsed: TDbTarget;
+  Path: string;
+  Index: Int;
+begin
+  Target := NeedConn(Conn);
+  RefuseLent(Target, 'DB.Suspend');
+  if not Target.InTransaction then
+    raise Exception.Create('DB.Suspend: nessuna transazione aperta su ' + Conn);
+  { una base SQLite in memoria è della sua connessione: un'altra ne vedrebbe una vuota }
+  Path := '';
+  if (FRegistry <> nil) and FRegistry.Find(Conn, Path) then
+  begin
+    Parsed := PspParseDbTarget(Conn, Path);
+    if (Parsed.Kind = dkSqlite) and ((Parsed.Database = '') or (Pos(':memory:', Parsed.Database) >= 0)) then
+      raise Exception.Create('DB.Suspend: ' + Conn + ' è una base SQLite in memoria, che ha una connessione sola');
+  end;
+  CloseAllOn(Target);
+  Result := TPspDbSuspended.Create();
+  Result.Name := LowerCase(Conn);
+  Result.Connection := Target;
+  Result.Attachment := Attachment;
+  Result.RollbackOnly := RollbackOnly(Conn);
+  ForgetRollbackOnly(Conn);
+  Attachment := nil;
+  for Index := FConns.Count - 1 downto 0 do
+    if FConns[Index] = Target then
+      FConns.Delete(Index);
+  FSuspended.Add(Result);
+end;
+
+procedure TPspDbSession.Resume(Held: TPspDbSuspended);
+var
+  Index, Other: Int;
+  Current: TDbConnection;
+  Known: Boolean;
+begin
+  Known := False;
+  for Index := FSuspended.Count - 1 downto 0 do
+    if FSuspended[Index] = Held then
+    begin
+      FSuspended.Delete(Index);
+      Known := True;
+    end;
+  if not Known then
+    Exit;
+  for Index := FConns.Count - 1 downto 0 do
+    if FConns[Index].Name = Held.Name then
+    begin
+      Current := FConns[Index];
+      CloseAllOn(Current);
+      FConns.Delete(Index);
+      for Other := FWritten.Count - 1 downto 0 do
+        if FWritten[Other] = Current then
+          FWritten.Delete(Other);
+      if FRegistry <> nil then
+      begin
+        FRegistry.CountUse(Current.Name, -1);
+        FRegistry.Pool.Give(Current);
+      end
+      else
+        Current.Close();
+    end;
+  ForgetRollbackOnly(Held.Name);
+  FConns.Add(Held.Connection);
+  if Held.RollbackOnly then
+    FRollbackOnly.Add(Held.Name);
+  Attachment := Held.Attachment;
 end;
 
 function TPspDbSession.NeedConn(const Name: string): TDbConnection;
