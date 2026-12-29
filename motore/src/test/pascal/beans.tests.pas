@@ -509,7 +509,11 @@ begin
     Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] procedure Salva(Id: Int); virtual; overload; end; implementation end.'));
   AssertEquals('sito.pas: TDaoX.Salva: un parametro ha un valore predefinito: in un metodo [Transactional] non è ammesso',
     Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] procedure Salva(Id: Int = 0); virtual; end; implementation end.'));
-  AssertEquals('sito.pas: TDaoX.Salva: [Transactional(''sempre'')]: opzione sconosciuta',
+  AssertEquals('sito.pas: TDaoX.Salva: [Transactional(''read-only, sempre'')]: opzione sconosciuta «sempre»: valgono read-only e db=nome, separate da una virgola',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional(''read-only, sempre'')] procedure Salva(Id: Int); virtual; end; implementation end.'));
+  AssertEquals('ok',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional(''Read-Only, db=archivio'')] procedure Leggi(Id: Int); virtual; end; implementation end.'));
+  AssertEquals('sito.pas: TDaoX.Salva: [Transactional(''sempre'')]: opzione sconosciuta «sempre»: valgono read-only e db=nome, separate da una virgola',
     Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional(''sempre'')] procedure Salva(Id: Int); virtual; end; implementation end.'));
   AssertEquals('sito.pas: TDaoX: [Transactional] va davanti a un metodo (procedure o function), trovato «property»',
     Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] property Nome: string read FNome; end; implementation end.'));

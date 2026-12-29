@@ -112,8 +112,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   attributo sulle azioni, `InTransaction` resta. **Fatta V** (`examples/starter`, `tools/new-site.sh`).
   **Fatta TX1** (`[Transactional]` sui metodi `virtual` di DAO e servizi: la sottoclasse la scrive il
   generatore e la crea il file del sito; stesse regole di `InTransaction`; un sito che crea a mano una
-  classe con metodi così è rifiutato alla build). **Prossima: TX2** (sola lettura e base nominata: le
-  opzioni fra parentesi, che oggi il generatore rifiuta tutte). Da sapere per TX4: il DAO generico con
+  classe con metodi così è rifiutato alla build). **Fatta TX2** (`'read-only'`: la scrittura è rifiutata dal motore e dalla base, il DAO generico
+  non scrive; `'db=nome'`; `basedb` ha `BeginReadOnly`). **Prossima: TX3** (`requires-new`:
+  comincia dal leggere se `pspdb` regge una seconda connessione alla stessa base nella richiesta). Da sapere per TX4: il DAO generico con
   `[Transactional]` non ha ancora un test suo (la conferma passa da `Commit`, che scrive ciò che manca
   come per `InTransaction`: lo proverà la bottega); il controllo degli oggetti creati a mano vede solo
   le unità date al generatore, non il programma né i test del sito. Gli altri candidati non sono approvati.

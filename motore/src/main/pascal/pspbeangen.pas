@@ -440,9 +440,9 @@ procedure TReader.ReadTransactional(Found: TBeanClass; const Options, Section: s
 var
   Method: TTransactional;
   Token: TToken;
-  Where, Keyword, Directive: string;
+  Where, Keyword, Directive, Rest, Part: string;
   InNames, IsVirtual: Boolean;
-  NamesInGroup, Index: Int;
+  NamesInGroup, Index, Comma: Int;
 begin
   Keyword := Next().Value;
   if Peek().Kind <> tkWord then
@@ -462,8 +462,27 @@ begin
   if Section = 'private' then
     Fail(Where, '[Transactional] su un metodo private: la transazione la apre una sottoclasse, che non lo vede; '
       + 'mettilo protected o public');
-  if Options <> '' then
-    Fail(Where, '[Transactional(''' + Options + ''')]: opzione sconosciuta');
+  { le stesse opzioni che legge PspTransactionEnter (pspdao), controllate qui perché l'errore
+    arrivi alla build }
+  Rest := Options;
+  while Rest <> '' do
+  begin
+    Comma := Pos(',', Rest);
+    if Comma < 0 then
+    begin
+      Part := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Part := Copy(Rest, 0, Comma);
+      Rest := Copy(Rest, Comma + 1, Length(Rest) - Comma - 1);
+    end;
+    Part := LowerCase(Trim(Part));
+    if (Part <> 'read-only') and not ((Copy(Part, 0, 3) = 'db=') and (Length(Part) > 3)) then
+      Fail(Where, '[Transactional(''' + Options + ''')]: opzione sconosciuta «' + Part + '»: valgono read-only e db=nome, '
+        + 'separate da una virgola');
+  end;
   for Index := 0 to Found.Transactional.Count - 1 do
     if LowerCase(Found.Transactional[Index].Name) = LowerCase(Method.Name) then
       Fail(Where, 'due metodi [Transactional] con lo stesso nome: il generatore non distingue gli overload');

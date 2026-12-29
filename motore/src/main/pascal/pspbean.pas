@@ -413,7 +413,7 @@ type
   TransactionalAttribute = class(TCustomAttribute)
   public
     constructor Create; overload;
-    { Options: riservato alle opzioni (sola lettura, base nominata). }
+    { Options, separate da virgole: 'read-only' (transazione di sola lettura), 'db=nome' (la base). }
     constructor Create(const Options: string); overload;
   end;
 

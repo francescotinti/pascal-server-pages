@@ -225,6 +225,11 @@ type
     { L'identificativo generato dall'ultimo insert fatto dalla pagina su questa base. }
     function LastId(const Conn: string): Int64;
     procedure BeginTransaction(const Conn: string);
+    { Una transazione di sola lettura: fino a Commit o Rollback Execute rifiuta ogni scrittura, e
+      la rifiuta anche la base (una transazione READ ONLY; su SQLite PRAGMA query_only). }
+    procedure BeginReadOnly(const Conn: string);
+    { Vero se la transazione aperta su quella base è di sola lettura. }
+    function ReadOnly(const Conn: string): Boolean;
     { Vero se su quella base c'è una transazione aperta. }
     function InTransaction(const Conn: string): Boolean;
     procedure Commit(const Conn: string);
@@ -752,6 +757,9 @@ begin
   if FOpened then
     raise Exception.Create('DB.Execute: l''istruzione è già stata eseguita');
   Conn := FConn;
+  { prima della base, e con le stesse parole per ogni motore }
+  if Conn.ReadOnly then
+    raise EPspDbError.Create('DB.Execute: la transazione aperta su ' + Conn.Name + ' è di sola lettura: non si scrive');
   try
     RaisePrepareError();
     Result := FStatement.Execute();
@@ -1395,6 +1403,28 @@ begin
   end;
 end;
 
+procedure TPspDbSession.BeginReadOnly(const Conn: string);
+var
+  Target: TDbConnection;
+begin
+  Target := NeedConn(Conn);
+  RefuseLent(Target, 'DB.BeginReadOnly');
+  if Target.InTransaction then
+    raise Exception.Create('DB.BeginReadOnly: transazione già aperta su ' + Conn);
+  CloseAllOn(Target);
+  try
+    Target.BeginReadOnly();
+  except
+    on E: Exception do
+      raise EPspDbError.Create(PspDbText(E.Message));
+  end;
+end;
+
+function TPspDbSession.ReadOnly(const Conn: string): Boolean;
+begin
+  Result := NeedConn(Conn).ReadOnly;
+end;
+
 procedure TPspDbSession.Commit(const Conn: string);
 var
   Target: TDbConnection;
@@ -1405,8 +1435,9 @@ begin
     raise Exception.Create('DB.Commit: nessuna transazione aperta su ' + Conn);
   if RollbackOnly(Conn) then
     raise Exception.Create('DB.Commit: la transazione su ' + Conn + ' si può solo annullare: un lavoro al suo interno è fallito');
-  { chi segue degli oggetti scrive adesso ciò che è cambiato: dentro la transazione }
-  if Attachment <> nil then
+  { chi segue degli oggetti scrive adesso ciò che è cambiato: dentro la transazione (non in una
+    di sola lettura: lì non si scrive nulla) }
+  if (Attachment <> nil) and not Target.ReadOnly then
     Attachment.BeforeCommit(Self, Conn);
   CloseAllOn(Target);
   try

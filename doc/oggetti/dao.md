@@ -44,6 +44,18 @@ del DAO (per `TPspEntityDao` quella della sua classe; un altro DAO può dirla ri
 `TransactionDatabase`), e per un servizio l'unica base del sito: con più basi, o nessuna, il metodo
 fallisce dicendolo.
 
+Fra parentesi, separate da una virgola, le opzioni:
+
+| Opzione | Che cosa fa |
+|---|---|
+| `[Transactional('read-only')]` | la transazione è **di sola lettura**: una scrittura è rifiutata (`EPspDataError`: «la transazione aperta su … è di sola lettura») prima di arrivare alla base, e la rifiuta anche la base (`READ ONLY` su PostgreSQL, MySQL e MariaDB; `PRAGMA query_only` su SQLite). Il DAO generico lì dentro non scrive: né prima di una ricerca né alla conferma, e ciò che è cambiato negli oggetti seguiti resta da scrivere (in Hibernate: `FlushMode.MANUAL`) |
+| `[Transactional('db=archivio')]` | la base, per nome: serve a un servizio di un sito con più basi, o a un DAO che lavora su una base diversa dalla sua |
+
+Chiamato dentro una transazione già aperta, un metodo di sola lettura si unisce a quella com'è (se scrive,
+continua a scrivere: come in Spring); un metodo che scrive chiamato dentro una di sola lettura trova le
+scritture rifiutate. Un'opzione sconosciuta è un errore alla build; una base che non c'è lo è alla
+prima chiamata.
+
 **Come funziona, e che cosa ne segue.** Blaise non ha proxy: il generatore scrive una sottoclasse
 (`TOrdineDao_Transactional`) che ridefinisce ogni metodo con l'attributo e lo chiama dentro la
 transazione, ed è lei che il file del sito crea per `<bean class="TOrdineDao">`. Quindi:
@@ -61,8 +73,8 @@ transazione, ed è lei che il file del sito crea per `<bean class="TOrdineDao">`
 
 Sono errori alla build, con file, classe e metodo: un metodo non `virtual`, `private`, `overload`, con
 un parametro che ha un valore predefinito; l'attributo su una classe che non è un DAO né un servizio
-(un controller, un oggetto per le pagine) o davanti a qualcosa che non è un metodo; un'opzione fra
-parentesi (oggi nessuna è ammessa). I parametri possono essere di qualunque tipo e anche `var` e `out`:
+(un controller, un oggetto per le pagine) o davanti a qualcosa che non è un metodo; un'opzione che non è
+fra quelle della tabella. I parametri possono essere di qualunque tipo e anche `var` e `out`:
 l'intestazione è ricopiata com'è, e l'unità generata usa le stesse unità di quella della classe.
 `InTransaction` resta, per chi vuole la transazione su un pezzo solo di un metodo.
 

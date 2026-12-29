@@ -253,7 +253,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   oggetto creato a mano sarebbe della classe originale, senza transazione e senza avviso (in Spring: `new`
   al posto dell'iniezione): il generatore lo rifiuta nelle unità che legge, un test lo mostra, la regola è
   in `doc/oggetti/dao.md`;
-  ⬜ TX2 sola lettura e base nominata (`[Transactional('read-only')]`, `'db=nome'`);
+  ✅ TX2 sola lettura e base nominata (`[Transactional('read-only')]`, `'db=nome'`; nella libreria
+  `basedb`: `BeginReadOnly`);
   ⬜ TX3 `requires-new` (comincia dal leggere se `pspdb` regge una seconda connessione alla stessa base
   nella richiesta);
   ⬜ TX4 la bottega: i DAO passano all'attributo, e un servizio vero per il salvataggio del prodotto.

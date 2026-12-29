@@ -29,7 +29,9 @@ vedere va tradotto in `PspDbText` (`pspdb.pas`), altrimenti esce in inglese. Che
 il ciclo `while not DB.EOF do … DB.Next`. **Un'istruzione con un apice è rifiutata** anche se l'apice è un
 testo fisso: i valori passano solo come parametri. Senza `BeginTransaction` ogni `Execute` è confermata
 subito; a fine pagina (anche per un errore) le istruzioni si chiudono e una transazione rimasta aperta si
-annulla. `DB.Prepare` tiene un'istruzione alla volta (una nuova chiude la precedente); `DB.Query` ne dà altre
+annulla. Per il motore (non per le pagine) `TPspDbSession.BeginReadOnly` apre una transazione di sola lettura
+(`BeginReadOnly` di `basedb`): lì `Execute` è rifiutata, dal motore e dalla base; la usa
+`[Transactional('read-only')]`. `DB.Prepare` tiene un'istruzione alla volta (una nuova chiude la precedente); `DB.Query` ne dà altre
 (al più 32 aperte per pagina) sulla stessa connessione e transazione. `DB.LastId`: `last_insert_rowid()`,
 `lastval()`, `last_insert_id()`, ma solo dopo una scrittura di questa pagina su quella connessione: prima
 dà 0 (su PostgreSQL un errore), anche se la connessione viene da un'altra pagina. Assegnare a una variabile `TPspQuery` un valore che non lo è dà errore

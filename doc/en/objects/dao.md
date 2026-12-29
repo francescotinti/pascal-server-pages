@@ -44,6 +44,17 @@ can no longer be committed. The generic DAO writes what is missing before the co
 name it by overriding `TransactionDatabase`), and for a service the only database of the site: with
 several databases, or none, the method fails and says so.
 
+In parentheses, separated by a comma, the options:
+
+| Option | What it does |
+|---|---|
+| `[Transactional('read-only')]` | the transaction is **read-only**: a write is refused (`EPspDataError`: «la transazione aperta su … è di sola lettura») before it reaches the database, and the database refuses it too (`READ ONLY` on PostgreSQL, MySQL and MariaDB; `PRAGMA query_only` on SQLite). The generic DAO does not write in there: neither before a query nor at the commit, and what changed in the followed objects stays to be written (in Hibernate: `FlushMode.MANUAL`) |
+| `[Transactional('db=archivio')]` | the database, by name: for a service of a site with several databases, or for a DAO that works on a database other than its own |
+
+Called inside a transaction that is already open, a read-only method joins it as it is (if it writes, it
+goes on writing: as in Spring); a writing method called inside a read-only one finds its writes refused.
+An unknown option is a build error; a database that does not exist is one at the first call.
+
 **How it works, and what follows.** Blaise has no proxies: the generator writes a subclass
 (`TOrdineDao_Transactional`) that overrides every method with the attribute and calls it inside the
 transaction, and that is what the site file creates for `<bean class="TOrdineDao">`. Therefore:
@@ -63,7 +74,7 @@ transaction, and that is what the site file creates for `<bean class="TOrdineDao
 These are build errors, with file, class and method: a method that is not `virtual`, is `private`,
 `overload`, or has a parameter with a default value; the attribute on a class that is neither a DAO nor
 a service (a controller, an object for the pages) or in front of something that is not a method; an
-option in parentheses (none is accepted today). Parameters can be of any type, `var` and `out` too:
+option that is not among those of the table. Parameters can be of any type, `var` and `out` too:
 the heading is copied as it is, and the generated unit uses the same units as the unit of the class.
 `InTransaction` stays, for a transaction around only part of a method.
 

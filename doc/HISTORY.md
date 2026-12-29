@@ -9,6 +9,31 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-29 — Tappa TX2: sola lettura e base per nome
+
+- **Che cosa**: `[Transactional('read-only')]` e `[Transactional('db=nome')]`, anche insieme, separate
+  da una virgola. Le legge `PspTransactionEnter` a ogni chiamata e le controlla il generatore alla build
+  (un'opzione sconosciuta è un errore con file, classe e metodo).
+- **Sola lettura, due difese**: `TPspDbStatement.Execute` rifiuta la scrittura prima che arrivi alla
+  base, con lo stesso testo per ogni motore; e la base la rifiuterebbe comunque. Per la seconda la
+  libreria `basedb` ha `TDbConnection.BeginReadOnly` (commit `d30e7c0`, 33 test): `BEGIN READ ONLY` su
+  PostgreSQL, `START TRANSACTION READ ONLY` su MySQL e MariaDB, e su SQLite, che non ha una
+  transazione così, `PRAGMA query_only`, tolto alla fine della transazione anche quando è il deposito
+  delle connessioni ad annullarne una lasciata aperta (le connessioni restano fra le pagine: senza,
+  la pagina dopo non potrebbe scrivere).
+- **Il DAO generico** lì dentro non scrive: `TPspDbSession.Commit` non chiama chi segue gli oggetti, e
+  `TPspOrmDatabase.InTransaction` risponde no alla libreria, che così non scrive prima di una ricerca.
+  Ciò che è cambiato resta da scrivere, come con `FlushMode.MANUAL` di Hibernate; un `Flush` chiesto lì
+  dentro è rifiutato.
+- **Unirsi**: un metodo di sola lettura chiamato dentro una transazione che scrive si unisce a quella
+  com'è (scelta di Spring); non è un errore.
+- **Non esposto alle pagine**: `BeginReadOnly` e `ReadOnly` sono di `TPspDbSession`, non dell'oggetto `DB`
+  delle pagine.
+- **Prove**: i due test di TX1 allargati (il controller di prova: lettura, scrittura rifiutata, la
+  connessione che dopo scrive di nuovo, base per nome, base che manca, unione a una transazione che
+  scrive), e `FlushOnOneBase` coi tre server per il DAO generico. Non misurato il costo di leggere le
+  opzioni a ogni chiamata (qualche operazione sul testo).
+
 ## 2026-12-29 — Tappa TX1: `[Transactional]` sui metodi di DAO e servizi
 
 - **Perché**: dal confronto con Spring, la prima cosa che chi viene da lì cerca. Con `InTransaction` il
@@ -39,7 +64,7 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
   A differenza di Spring una chiamata dall'interno dello stesso oggetto passa dalla transazione.
 - **Prove**: 308 test (due nuovi: `TransactionalMethods` sul testo del generatore e i suoi rifiuti,
   `DeclaredTransactions` su un DAO, un servizio che lo usa e un controller, col file del sito dei
-  test). Non provato: il DAO generico con l'attributo (lo farà la bottega in TX4).
+  test). Non provato: il DAO generico con l'attributo dentro un sito (lo farà la bottega in TX4).
 
 ## 2026-12-29 — Tappa V: il progetto vuoto (`examples/starter`, `tools/new-site.sh`)
 

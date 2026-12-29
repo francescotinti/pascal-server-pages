@@ -98,6 +98,16 @@ type
     procedure UnoPoiGuasto(const Nome: string); virtual;
     [Transactional]
     function UnoEConta(const Nome: string): Int; virtual;
+    { di sola lettura: leggere va, scrivere no }
+    [Transactional('read-only')]
+    function ContaInLettura: Int; virtual;
+    [Transactional('read-only')]
+    procedure ScriveInLettura(const Nome: string); virtual;
+    { la base detta per nome }
+    [Transactional('db=prova')]
+    procedure UnoSullaBase(const Nome: string); virtual;
+    [Transactional('read-only, db=manca')]
+    procedure SuUnaBaseCheManca; virtual;
   end;
 
   TServizioDichiarato = class(TPspService)
@@ -1113,6 +1123,30 @@ begin
   Result := Conta();
 end;
 
+function TDaoDichiarato.ContaInLettura: Int;
+begin
+  Result := Conta();
+  if not Db().ReadOnly(BASE) then
+    Result := -1;
+end;
+
+procedure TDaoDichiarato.ScriveInLettura(const Nome: string);
+begin
+  Inserisci(Nome);
+end;
+
+procedure TDaoDichiarato.UnoSullaBase(const Nome: string);
+begin
+  Inserisci(Nome);
+  if not Db().InTransaction(BASE) or Db().ReadOnly(BASE) then
+    raise Exception.Create('attesa una transazione che scrive');
+end;
+
+procedure TDaoDichiarato.SuUnaBaseCheManca;
+begin
+  Conta();
+end;
+
 function TServizioDichiarato.Dentro: Boolean;
 begin
   Result := Db().InTransaction(BASE);
@@ -1198,7 +1232,35 @@ begin
   Dao.DueDichiarate('gelato', 'hummus');
   Write('unita: ' + IntToStr(Dao.Conta()) + ' ' + SiNo(Db().InTransaction(BASE)) + #10);
   Db().Rollback(BASE);
-  Write('annullata: ' + IntToStr(Dao.Conta()));
+  Write('annullata: ' + IntToStr(Dao.Conta()) + #10);
+  { sola lettura: si legge, e una scrittura è rifiutata prima di arrivare alla base }
+  Write('lettura: ' + IntToStr(Dao.ContaInLettura()) + #10);
+  try
+    Dao.ScriveInLettura('zucca');
+    Write('scrive: nessun errore' + #10);
+  except
+    on E: EPspDataError do
+      Write('scrive: ' + E.Message + #10);
+    on E: Exception do
+      Write('scrive: ' + E.ClassName + ' ' + E.Message + #10);
+  end;
+  Write('conta: ' + IntToStr(Dao.Conta()) + #10);
+  { finita quella, la stessa connessione scrive di nuovo; e la base si può dire per nome }
+  Dao.UnoSullaBase('zucca');
+  Write('per nome: ' + IntToStr(Dao.Conta()) + #10);
+  try
+    Dao.SuUnaBaseCheManca();
+    Write('manca: nessun errore' + #10);
+  except
+    on E: Exception do
+      Write('manca: ' + E.Message + #10);
+  end;
+  { dentro una transazione che scrive, un metodo di sola lettura si unisce a quella com'è }
+  Db().BeginTransaction(BASE);
+  Write('unita in lettura: ' + IntToStr(Dao.ContaInLettura()) + #10);
+  Dao.Inserisci('yogurt');
+  Db().Commit(BASE);
+  Write('alla fine: ' + IntToStr(Dao.Conta()));
 end;
 
 constructor TDatiDiProva.Create;

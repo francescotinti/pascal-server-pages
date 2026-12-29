@@ -29,7 +29,9 @@ is in [`ESTRAZIONE_DB.md`](../../ESTRAZIONE_DB.md).
 the loop `while not DB.EOF do … DB.Next`. **A statement with an apostrophe is refused** even if the apostrophe
 is a fixed text: values pass only as parameters. Without `BeginTransaction` every `Execute` is committed
 at once; at the end of the page (also because of an error) the statements are closed and a transaction left open
-is rolled back. `DB.Prepare` holds one statement at a time (a new one closes the previous one); `DB.Query` gives
+is rolled back. For the engine (not for the pages) `TPspDbSession.BeginReadOnly` opens a read-only transaction
+(`BeginReadOnly` of `basedb`): there `Execute` is refused, by the engine and by the database; it is used by
+`[Transactional('read-only')]`. `DB.Prepare` holds one statement at a time (a new one closes the previous one); `DB.Query` gives
 others (at most 32 open per page) on the same connection and transaction. `DB.LastId`: `last_insert_rowid()`,
 `lastval()`, `last_insert_id()`, but only after a write of this page on that connection: before that it
 gives 0 (on PostgreSQL an error), even when the connection comes from another page. Assigning to a `TPspQuery` variable a value that is not one gives an error

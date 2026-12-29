@@ -1241,6 +1241,10 @@ type
     procedure DueDichiarate(const Primo, Secondo: string); override;
     procedure UnoPoiGuasto(const Nome: string); override;
     function UnoEConta(const Nome: string): Int; override;
+    function ContaInLettura: Int; override;
+    procedure ScriveInLettura(const Nome: string); override;
+    procedure UnoSullaBase(const Nome: string); override;
+    procedure SuUnaBaseCheManca; override;
   end;
 
 procedure TDaoDichiarato_Transactional.DueDichiarate(const Primo, Secondo: string);
@@ -1287,6 +1291,78 @@ begin
   try
     Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.UnoEConta', '');
     Result := inherited UnoEConta(Nome);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+function TDaoDichiarato_Transactional.ContaInLettura: Int;
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.ContaInLettura', 'read-only');
+    Result := inherited ContaInLettura();
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TDaoDichiarato_Transactional.ScriveInLettura(const Nome: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.ScriveInLettura', 'read-only');
+    inherited ScriveInLettura(Nome);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TDaoDichiarato_Transactional.UnoSullaBase(const Nome: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.UnoSullaBase', 'db=prova');
+    inherited UnoSullaBase(Nome);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TDaoDichiarato_Transactional.SuUnaBaseCheManca;
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.SuUnaBaseCheManca', 'read-only, db=manca');
+    inherited SuUnaBaseCheManca();
     PspTransactionLeave(Scope_);
   except
     on Error_: Exception do

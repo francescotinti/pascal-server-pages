@@ -83,17 +83,18 @@ function PspIsDuplicateKey(const Message: string): Boolean;
       end;
 
   Begin: se sulla base c'è già una transazione il lavoro si unisce a quella (in Spring: REQUIRED),
-  altrimenti la apre. Leave: chi l'ha aperta la conferma (EPspDataError se un lavoro interno era
+  altrimenti la apre, di sola lettura se ReadOnly (chi si unisce prende quella che trova). Leave: chi l'ha aperta la conferma (EPspDataError se un lavoro interno era
   fallito). Fail: chi l'ha aperta l'annulla; chi si era unito la segna da annullare, e non si
   conferma più nemmeno se chi sta fuori ferma l'eccezione. Poi un errore della base diventa
   EPspDataError (ne parte un'altra); un'eccezione del sito resta com'è, e chi chiama rilancia.
   Who è il nome per i messaggi. }
-function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string): TPspTransactionScope;
+function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string; ReadOnly: Boolean): TPspTransactionScope;
 procedure PspTransactionLeave(Scope: TPspTransactionScope);
 procedure PspTransactionFail(Scope: TPspTransactionScope; E: Exception);
 { Begin per un metodo [Transactional]: Database è la base del DAO (TransactionDatabase); '' vuol
   dire l'unica base del sito (un servizio, o un DAO che non ne dice una). Who: 'TClasse.Metodo'.
-  Options: ciò che sta fra le parentesi dell'attributo. }
+  Options: ciò che sta fra le parentesi dell'attributo, separato da virgole: 'read-only' (la
+  transazione è di sola lettura), 'db=nome' (la base, al posto di Database). }
 function PspTransactionEnter(Session: TPspDbSession; const Database, Who, Options: string): TPspTransactionScope;
 
 implementation
@@ -187,7 +188,7 @@ begin
   Result := True;
 end;
 
-function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string): TPspTransactionScope;
+function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string; ReadOnly: Boolean): TPspTransactionScope;
 begin
   Result := TPspTransactionScope.Create();
   Result.Db := Db;
@@ -199,7 +200,10 @@ begin
   if Result.Owner then
   begin
     try
-      Db.BeginTransaction(Conn);
+      if ReadOnly then
+        Db.BeginReadOnly(Conn)
+      else
+        Db.BeginTransaction(Conn);
     except
       { non è partita: non c'è nulla da annullare }
       Result.Owner := False;
@@ -238,18 +242,41 @@ end;
 
 function PspTransactionEnter(Session: TPspDbSession; const Database, Who, Options: string): TPspTransactionScope;
 var
-  Conn: string;
+  Conn, Rest, Part: string;
+  Comma: Int;
+  ReadOnly: Boolean;
 begin
   if Session = nil then
     raise EPspDataError.Create(Who + ': [Transactional]: manca la sessione della base di dati');
   Conn := Database;
-  if Options <> '' then
-    raise EPspDataError.Create(Who + ': [Transactional(''' + Options + ''')]: opzione sconosciuta');
+  ReadOnly := False;
+  Rest := Options;
+  while Rest <> '' do
+  begin
+    Comma := Pos(',', Rest);
+    if Comma < 0 then
+    begin
+      Part := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Part := Copy(Rest, 0, Comma);
+      Rest := Copy(Rest, Comma + 1, Length(Rest) - Comma - 1);
+    end;
+    Part := LowerCase(Trim(Part));
+    if Part = 'read-only' then
+      ReadOnly := True
+    else if (Copy(Part, 0, 3) = 'db=') and (Length(Part) > 3) then
+      Conn := Copy(Part, 3, Length(Part) - 3)
+    else if Part <> '' then
+      raise EPspDataError.Create(Who + ': [Transactional(''' + Options + ''')]: opzione sconosciuta «' + Part + '»');
+  end;
   if Conn = '' then
     Conn := Session.OnlyDatabase();
   if Conn = '' then
     raise EPspDataError.Create(Who + ': [Transactional] non sa su quale base lavorare: il sito ne ha più d''una, o nessuna');
-  Result := PspTransactionBegin(Session, Conn, Who);
+  Result := PspTransactionBegin(Session, Conn, Who, ReadOnly);
 end;
 
 function TPspDao.TransactionDatabase: string;
@@ -263,7 +290,7 @@ var
 begin
   Scope := nil;
   try
-    Scope := PspTransactionBegin(FDb, Conn, 'InTransaction');
+    Scope := PspTransactionBegin(FDb, Conn, 'InTransaction', False);
     Work();
     PspTransactionLeave(Scope);
   except

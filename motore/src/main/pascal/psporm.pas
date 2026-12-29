@@ -693,9 +693,11 @@ begin
   Result := FSession.LastId(Database);
 end;
 
+{ La libreria lo chiede per sapere se scrivere ciò che manca prima di una ricerca: in una
+  transazione di sola lettura no. }
 function TPspOrmDatabase.InTransaction(const Database: string): Boolean;
 begin
-  Result := FSession.InTransaction(Database);
+  Result := FSession.InTransaction(Database) and not FSession.ReadOnly(Database);
 end;
 
 function TPspOrmDatabase.Dialect(const Database: string): TOrmDialect;

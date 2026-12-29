@@ -1239,6 +1239,31 @@ begin
   AssertEquals(0, PspEntitySession(Session).Count());
   AssertFalse(Linked.Contains(Article));
   AssertEquals('Pagnotta', TArticoloLegato(Linked.Require(1)).Nome);
+  { la base dei metodi [Transactional] di questo DAO è quella della sua classe }
+  AssertEquals('orm', Linked.TransactionDatabase());
+  { in una transazione di sola lettura la sessione non scrive, né prima di una ricerca né alla
+    conferma: ciò che è cambiato resta da scrivere }
+  Session.BeginReadOnly('orm');
+  TArticoloLegato(Linked.Require(1)).Nome := 'Sola lettura';
+  Found := TList<TPspBean>.Create();
+  Linked.Query(TPspExample.Create(nil).WhereText('Nome', pcEqual, 'Sola lettura'), Found);
+  AssertEquals(0, Found.Count);
+  Session.Commit('orm');
+  Linked.Load(1, Fresh);
+  AssertEquals('Pagnotta', Fresh.Nome);
+  { e una scrittura chiesta lì dentro è rifiutata }
+  Session.BeginReadOnly('orm');
+  Message := '';
+  try
+    Linked.Flush();
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  Session.Rollback('orm');
+  AssertEquals('DB.Execute: la transazione aperta su orm è di sola lettura: non si scrive', Message);
+  Linked.Load(1, Fresh);
+  AssertEquals('Pagnotta', Fresh.Nome);
   Run(Session, 'drop table psp_prova_legati');
   Session.Finish();
 end;
