@@ -37,6 +37,7 @@ type
     procedure WhatTheGeneratorReads;
     procedure WhatTheGeneratorRefuses;
     procedure StoredButNotShown;
+    procedure TransactionalMethods;
   end;
 
 implementation
@@ -448,6 +449,81 @@ begin
   Conto.Movimenti := TList<TArticoloLegato>.Create();
   Conto.Movimenti.Add(TArticoloLegato.Create());
   AssertTrue(PspJsonOf(Conto), Pos('ovimenti', PspJsonOf(Conto)) < 0);
+end;
+
+{ [Transactional]: per ogni classe che ne ha il generatore scrive la sottoclasse che apre la
+  transazione, e la fa creare al file del sito. Ciò che non si può fare è un errore alla build. }
+procedure TBeanTests.TransactionalMethods;
+var
+  Sources: TList<TPspBeanSource>;
+  Source: TPspBeanSource;
+  Output, Problem, Opening: string;
+begin
+  Sources := TList<TPspBeanSource>.Create();
+  Source := TPspBeanSource.Create();
+  Source.FileName := 'sito.pas';
+  Source.Text := 'unit sito; interface uses SysUtils, pspdao, modelli; type '
+    + 'TRiga = class(TPspBean) end; '
+    + 'TOrdineDao = class(TPspDao) protected [Transactional] procedure Chiudi; virtual; '
+    + 'public [Transactional] function Crea(const Cliente: string; Righe: TList<TRiga>; var Quante: Int): Int; virtual; '
+    + 'procedure Leggi(Id: Int); end; '
+    + 'TOrdineVeloceDao = class(TOrdineDao) public function Crea(const Cliente: string; Righe: TList<TRiga>; var Quante: Int): Int; override; end; '
+    + 'TCassa = class(TPspService) published [Transactional] procedure Incassa(Id: Int); virtual; end; '
+    + 'implementation end.';
+  Sources.Add(Source);
+  AssertTrue(PspGenerateBeans(Sources, 'sitobeans', Output, Problem));
+  AssertEquals('', Problem);
+  { la sottoclasse: le intestazioni ricopiate, ognuna nella sua sezione }
+  AssertTrue(Pos('  TOrdineDao_Transactional = class(TOrdineDao)' + #10
+    + '  protected' + #10
+    + '    procedure Chiudi; override;' + #10
+    + '  public' + #10
+    + '    function Crea(const Cliente: string; Righe: TList<TRiga>; var Quante: Int): Int; override;' + #10
+    + '  end;', Output) >= 0);
+  AssertTrue(Pos('function TOrdineDao_Transactional.Crea(const Cliente: string; Righe: TList<TRiga>; var Quante: Int): Int;', Output) >= 0);
+  AssertTrue(Pos('    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), ''TOrdineDao.Crea'', '''');' + #10
+    + '    Result := inherited Crea(Cliente, Righe, Quante);' + #10
+    + '    PspTransactionLeave(Scope_);', Output) >= 0);
+  AssertTrue(Pos('    inherited Chiudi();', Output) >= 0);
+  { il file del sito crea lei }
+  AssertTrue(Pos('  Result := TOrdineDao_Transactional.Create(Session);', Output) >= 0);
+  AssertTrue(Pos('  Result := TOrdineDao.Create(Session);', Output) < 0);
+  { chi deriva eredita l'attributo, anche ridefinendo il metodo senza ripeterlo }
+  AssertTrue(Pos('  TOrdineVeloceDao_Transactional = class(TOrdineVeloceDao)', Output) >= 0);
+  AssertTrue(Pos('  Result := TOrdineVeloceDao_Transactional.Create(Session);', Output) >= 0);
+  { un servizio lavora sull'unica base del sito; un metodo published resta anche un membro per le pagine }
+  AssertTrue(Pos('    Scope_ := PspTransactionEnter(Self.Db(), '''', ''TCassa.Incassa'', '''');', Output) >= 0);
+  AssertTrue(Pos('  Result := TCassa_Transactional.Create();', Output) >= 0);
+  { le unità da cui la classe prende i tipi dei parametri, senza ripetere quelle che ci sono già }
+  AssertTrue(Pos('pspdb, pspbean, sito, pspdao, modelli;', Output) >= 0);
+  Opening := 'unit sito; interface type ';
+  AssertEquals('sito.pas: TDaoX.Salva: un metodo [Transactional] dev''essere virtual: la transazione la apre una sottoclasse che lo ridefinisce',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] procedure Salva(Id: Int); end; implementation end.'));
+  AssertEquals('sito.pas: TDaoX.Salva: [Transactional] su un metodo private: la transazione la apre una sottoclasse, che non lo vede; mettilo protected o public',
+    Generated(Opening + 'TDaoX = class(TPspDao) private [Transactional] procedure Salva(Id: Int); virtual; end; implementation end.'));
+  AssertEquals('sito.pas: TCtlX.Salva: [Transactional] vale per i metodi di un DAO o di un servizio (una classe che deriva da TPspDao o da TPspService)',
+    Generated(Opening + 'TCtlX = class(TPspController) published [Transactional] procedure Salva; virtual; end; implementation end.'));
+  AssertEquals('sito.pas: [Transactional]: vale per i metodi di un DAO o di un servizio (una classe che deriva da TPspDao o da TPspService)',
+    Generated(Opening + 'TDaoX = class(TPspDao) end; TAltro = class public [Transactional] procedure Salva; virtual; end; implementation end.'));
+  AssertEquals('sito.pas: TDaoX.Salva: un metodo [Transactional] non può essere overload: il generatore non distingue gli overload',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] procedure Salva(Id: Int); virtual; overload; end; implementation end.'));
+  AssertEquals('sito.pas: TDaoX.Salva: un parametro ha un valore predefinito: in un metodo [Transactional] non è ammesso',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] procedure Salva(Id: Int = 0); virtual; end; implementation end.'));
+  AssertEquals('sito.pas: TDaoX.Salva: [Transactional(''sempre'')]: opzione sconosciuta',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional(''sempre'')] procedure Salva(Id: Int); virtual; end; implementation end.'));
+  AssertEquals('sito.pas: TDaoX: [Transactional] va davanti a un metodo (procedure o function), trovato «property»',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] property Nome: string read FNome; end; implementation end.'));
+  { creata a mano la classe non apre nessuna transazione: è un errore, non un silenzio }
+  AssertEquals('sito.pas: TDaoX.Create: la classe ha metodi [Transactional], e la transazione la apre solo l''oggetto che crea il file '
+    + 'del sito (<bean>): creato a mano girerebbe senza. Fattelo consegnare in una proprietà published',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] procedure Salva(Id: Int); virtual; end; '
+      + 'TCtlX = class(TPspController) protected procedure Get; override; end; implementation '
+      + 'procedure TCtlX.Get; var Dao: TDaoX; begin Dao := TDaoX.Create(Db()); Dao.Salva(1); end; end.'));
+  { anche chi la eredita }
+  AssertTrue(Pos('sito.pas: TDaoFiglio.Create: la classe ha metodi [Transactional]',
+    Generated(Opening + 'TDaoX = class(TPspDao) public [Transactional] procedure Salva(Id: Int); virtual; end; '
+      + 'TDaoFiglio = class(TDaoX) end; implementation function Nuovo(Session: TPspDbSession): TDaoX; begin '
+      + 'Result := TDaoFiglio.Create(Session); end; end.')) = 0);
 end;
 
 initialization

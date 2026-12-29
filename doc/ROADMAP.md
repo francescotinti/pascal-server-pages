@@ -248,11 +248,11 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   propagazione, niente attributo sulle azioni dei controller, `InTransaction` resta.
   ✅ V il progetto vuoto (`examples/starter`: una pagina e un controller `/hello`; `tools/new-site.sh` ne
   fa un sito fuori dal repository in tre passi);
-  ⬜ TX1 `[Transactional]` sui metodi `virtual` di DAO e servizi: il generatore scrive la sottoclasse che
-  apre, conferma o annulla (stesso comportamento di `InTransaction`). Da risolvere qui, prima di TX4: un
-  oggetto creato a mano (`TOrdineDao.Create(…)` in un test, in un lavoro, in un altro DAO) è della classe
-  originale, e il suo metodo girerebbe senza transazione e senza avviso (in Spring: `new` al posto
-  dell'iniezione): serve un controllo, o almeno un test che lo mostri e una regola scritta;
+  ✅ TX1 `[Transactional]` sui metodi `virtual` di DAO e servizi: il generatore scrive la sottoclasse che
+  apre, conferma o annulla (stesso comportamento di `InTransaction`), e il file del sito crea lei. Un
+  oggetto creato a mano sarebbe della classe originale, senza transazione e senza avviso (in Spring: `new`
+  al posto dell'iniezione): il generatore lo rifiuta nelle unità che legge, un test lo mostra, la regola è
+  in `doc/oggetti/dao.md`;
   ⬜ TX2 sola lettura e base nominata (`[Transactional('read-only')]`, `'db=nome'`);
   ⬜ TX3 `requires-new` (comincia dal leggere se `pspdb` regge una seconda connessione alla stessa base
   nella richiesta);

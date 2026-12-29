@@ -61,6 +61,7 @@ type
     procedure ErrorsAndNotFoundInOnePlace;
     procedure TheActionBindingIsCurrent;
     procedure TheSiteFileFillsControllers;
+    procedure DeclaredTransactions;
     procedure JsonBodiesFillActions;
     procedure ApiAnswersAndProblems;
     procedure NestedJsonInAndOut;
@@ -2471,6 +2472,58 @@ procedure TControllerTests.TheSiteFileFillsControllers;
 begin
   AssertEquals('[guardia ada]conta & somma|10|attivo|10|righe 0|stesso dao|stesso contatore|ada', Get('/iniettato', 'chi=ada'));
   AssertEquals('[guardia bea]conta & somma|20|attivo|10|righe 0|stesso dao|stesso contatore|bea', Get('/iniettato', 'chi=bea'));
+end;
+
+{ [Transactional]: il metodo gira in una transazione, aperta dalla sottoclasse che il generatore
+  scrive e che il file del sito crea. Stesse regole di InTransaction. }
+procedure TControllerTests.DeclaredTransactions;
+var
+  Session: TPspDbSession;
+  Make: TPspCreateFunction;
+  ByHand, Wired: TDaoDichiarato;
+begin
+  AssertEquals('classe: TDaoDichiarato_Transactional, nel sito TDaoDichiarato' + #10
+    + 'due: 2' + #10
+    + 'doppia: chiave doppia' + #10
+    + 'conta: 2' + #10
+    + 'sito: errore del sito' + #10
+    + 'conta: 2' + #10
+    + 'funzione: 3' + #10
+    + 'tre: 6' + #10
+    + 'tre rotte: chiave doppia' + #10
+    + 'conta: 6' + #10
+    + 'taciuta: TServizioDichiarato.TaceIlGuasto: un lavoro dentro la transazione è fallito, e la transazione è annullata' + #10
+    + 'conta: 6' + #10
+    + 'dentro: si, dopo: no' + #10
+    + 'unita: 8 si' + #10
+    + 'annullata: 6', Get('/dichiarate', ''));
+  { creato a mano l'oggetto è la classe com'è scritta: il metodo gira senza transazione, e la riga
+    scritta prima dell'errore resta. Per questo il generatore rifiuta un sito che lo fa
+    (beans.tests: TransactionalMethods); qui lo si può fare perché questa unità lui non la legge }
+  Session := TPspDbSession.Create(FEngine.Databases);
+  ByHand := TDaoDichiarato.Create(Session);
+  AssertEquals('TDaoDichiarato', ByHand.ClassName);
+  AssertEquals(6, ByHand.Conta());
+  try
+    ByHand.UnoPoiGuasto('a mano');
+  except
+    on E: Exception do
+      AssertEquals('errore del sito', E.Message);
+  end;
+  AssertEquals(7, ByHand.Conta());
+  { lo stesso, con l'oggetto come lo crea il file del sito }
+  Make := PspBeans().FindWiring('TDaoDichiarato').Creator();
+  Wired := TDaoDichiarato(Make(Session));
+  AssertEquals('TDaoDichiarato_Transactional', Wired.ClassName);
+  try
+    Wired.UnoPoiGuasto('dal file');
+  except
+    on E: Exception do
+      AssertEquals('errore del sito', E.Message);
+  end;
+  AssertEquals(7, Wired.Conta());
+  AssertFalse(Session.InTransaction('prova'));
+  Session.Finish();
 end;
 
 function TControllerTests.MainFile(const Name: string): string;

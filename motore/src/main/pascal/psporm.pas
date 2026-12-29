@@ -257,6 +257,8 @@ type
       'categoria' diventa 'Categoria.Nome'. }
     function SortProperty(const Column: string): string; virtual;
   public
+    { la base della classe di questo DAO }
+    function TransactionDatabase: string; override;
     { Riempie Target con la riga di quella chiave. Falso, e Target resta com'è, se non c'è. }
     function Get(KeyValue: Int64; Target: TPspBean): Boolean;
     { Come Get, ma la riga deve esserci: altrimenti EPspNotFound. }
@@ -959,7 +961,7 @@ end;
 
 function TPspOrmAccess.Title: string;
 begin
-  Result := TObject(FOwner).ClassName;
+  Result := PspSiteClassName(TObject(FOwner));
 end;
 
 procedure TPspOrmAccess.DefaultOrder(Into: TOrmExample);
@@ -1000,6 +1002,11 @@ end;
 function TPspEntityDao.Plan: TPspEntityPlan;
 begin
   Result := Access().Plan();
+end;
+
+function TPspEntityDao.TransactionDatabase: string;
+begin
+  Result := Plan().Database;
 end;
 
 procedure TPspEntityDao.DefaultOrder(Into: TPspExample);

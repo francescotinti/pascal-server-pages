@@ -43,7 +43,10 @@ is in the file is added to what the program has registered.
 Controllers, interceptors, the error class and the DAOs and services themselves receive. The type of the property
 is a DAO (it descends from `TPspDao`), a service (it descends from `TPspService`, the `@Service`: a `TPspBean`
 class with no actions and no members for the pages) or a value: `string`, an integer, `Boolean` (`true`,
-`false`), `Float64` (with the dot). The units of the DAOs and services are given to the generator with the others.
+`false`), `Float64` (with the dot). The units of the DAOs and services are given to the generator with the others. A DAO or a
+service with `[Transactional]` methods is born here as the subclass that opens the transactions
+([`dao.md`](dao.md#declared-transactions-transactional)): this is why those objects are asked of the site file and not created
+by hand.
 
 | In the file | What it does |
 |---|---|

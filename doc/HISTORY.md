@@ -9,6 +9,38 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-29 — Tappa TX1: `[Transactional]` sui metodi di DAO e servizi
+
+- **Perché**: dal confronto con Spring, la prima cosa che chi viene da lì cerca. Con `InTransaction` il
+  lavoro è un metodo senza parametri, e ciò che gli serve va copiato prima nei campi del DAO.
+- **Come**: Blaise accetta gli attributi ma non ha proxy né riflessione, quindi la transazione la apre
+  una sottoclasse scritta dal generatore. `pspbeangen` legge `[Transactional]` davanti a un metodo
+  `virtual` di una classe che deriva da `TPspDao` o `TPspService`, ne ricopia l'intestazione com'è
+  (qualunque tipo, anche `var` e `out`: per questo l'unità generata prende anche le unità della `uses`
+  di quella della classe) e scrive `TClasse_Transactional`, che il collegamento per il file del sito
+  crea al posto di `TClasse`. Le mosse sono tre funzioni nuove di `pspdao` (`PspTransactionBegin`,
+  `Leave`, `Fail`, più `PspTransactionEnter` che sceglie la base), e `InTransaction` è riscritta sopra
+  le stesse: un comportamento solo, non due da tenere uguali.
+- **La base**: quella del DAO (`TransactionDatabase`: per `TPspEntityDao` la base della sua classe), e
+  per un servizio l'unica del sito (`TPspDbSession.OnlyDatabase`); con più basi il metodo fallisce
+  dicendolo. La base nominata nell'attributo è di TX2.
+- **L'oggetto creato a mano** (nota del side agent): `TClasse.Create` dà la classe originale, e il
+  metodo girerebbe senza transazione. Scelta: il generatore rifiuta un sito che lo fa, per la classe e
+  per chi ne deriva, in tutte le unità che legge (cerca `TClasse.Create` anche nella parte
+  `implementation`). Non vede il programma né i test del sito: lì resta la regola scritta
+  (`doc/oggetti/dao.md`). Un test del motore mostra tutti e due i casi: creato a mano la riga scritta
+  prima dell'errore resta, creato dal collegamento no.
+- **Il nome della classe**: l'oggetto è `TClasse_Transactional`, e tre punti del motore cercavano per
+  `ClassName` (la descrizione per le pagine, il piano del file del sito, il logger `site.…`): ora
+  passano da `PspSiteClassName`, che toglie il suffisso.
+- **Scelte piccole**: l'attributo si eredita (chi deriva ha la sua sottoclasse, anche se ridefinisce il
+  metodo senza ripeterlo); due metodi con l'attributo e lo stesso nome, `overload`, i valori
+  predefiniti e un metodo `private` sono rifiutati; un'opzione fra parentesi oggi è sempre un errore.
+  A differenza di Spring una chiamata dall'interno dello stesso oggetto passa dalla transazione.
+- **Prove**: 308 test (due nuovi: `TransactionalMethods` sul testo del generatore e i suoi rifiuti,
+  `DeclaredTransactions` su un DAO, un servizio che lo usa e un controller, col file del sito dei
+  test). Non provato: il DAO generico con l'attributo (lo farà la bottega in TX4).
+
 ## 2026-12-29 — Tappa V: il progetto vuoto (`examples/starter`, `tools/new-site.sh`)
 
 - **Perché**: dal confronto, rifare il quickstart di Spring col controller chiedeva sette passi e un

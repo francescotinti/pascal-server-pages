@@ -43,7 +43,10 @@ file si aggiunge a ciò che il programma ha registrato.
 Ricevono controller, intercettori, la classe degli errori e gli stessi DAO e servizi. Il tipo della proprietà è
 un DAO (deriva da `TPspDao`), un servizio (deriva da `TPspService`, il `@Service`: una classe `TPspBean` senza
 azioni né membri per le pagine) oppure un valore: `string`, un intero, `Boolean` (`true`, `false`), `Float64`
-(col punto). Le unità dei DAO e dei servizi vanno date al generatore insieme alle altre.
+(col punto). Le unità dei DAO e dei servizi vanno date al generatore insieme alle altre. Un DAO o un servizio
+con metodi `[Transactional]` nasce qui come la sottoclasse che apre le transazioni
+([`dao.md`](dao.md#transazioni-dichiarate-transactional)): è il motivo per cui quegli oggetti si chiedono al file del sito e non
+si creano a mano.
 
 | Nel file | Che cosa fa |
 |---|---|

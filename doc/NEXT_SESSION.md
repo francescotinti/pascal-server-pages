@@ -110,11 +110,13 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   le transazioni dichiarate sui servizi e il progetto vuoto, tappe V e TX1–TX4 (`doc/ROADMAP.md`), con le
   scelte: solo l'attributo `[Transactional]`, `requires-new` come seconda propagazione, niente
   attributo sulle azioni, `InTransaction` resta. **Fatta V** (`examples/starter`, `tools/new-site.sh`).
-  **Prossima: TX1**, che deve anche risolvere il caso
-  dell'oggetto creato a mano (nota del side agent, 2026-12-29: `TClasse.Create` fuori dal file del sito dà la
-  classe originale, il metodo gira senza transazione e nessuno avvisa: un controllo o un test, prima di TX4). Provato prima del piano: Blaise accetta un attributo se esiste la classe
-  `TransactionalAttribute` che deriva da `TCustomAttribute`, e una sottoclasse che ridefinisce il metodo
-  `virtual` lo avvolge (è ciò che il generatore dovrà scrivere). Gli altri candidati non sono approvati.
+  **Fatta TX1** (`[Transactional]` sui metodi `virtual` di DAO e servizi: la sottoclasse la scrive il
+  generatore e la crea il file del sito; stesse regole di `InTransaction`; un sito che crea a mano una
+  classe con metodi così è rifiutato alla build). **Prossima: TX2** (sola lettura e base nominata: le
+  opzioni fra parentesi, che oggi il generatore rifiuta tutte). Da sapere per TX4: il DAO generico con
+  `[Transactional]` non ha ancora un test suo (la conferma passa da `Commit`, che scrive ciò che manca
+  come per `InTransaction`: lo proverà la bottega); il controllo degli oggetti creati a mano vede solo
+  le unità date al generatore, non il programma né i test del sito. Gli altri candidati non sono approvati.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

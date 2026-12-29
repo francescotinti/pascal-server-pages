@@ -59,7 +59,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 `project.xml` nella radice è l'aggregatore (`pom`). Un modulo fa un solo programma; i prodotti stanno nella
 `target/` di ogni modulo (PasBuild non li mette altrove). Sorgenti in `src/main/pascal`, test in `src/test/pascal`.
 
-- `motore/` — la libreria `psp`, coi 306 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
+- `motore/` — la libreria `psp`, coi 308 test. In `motore/src/main/pascal`: `psptranslate.pas` pagina → script ·
   `pspscript.pas` interprete · `pspengine.pas` compilazione, cache, oggetti delle pagine · `pspsession.pas` sessioni (`pspsessiondb.pas`, `pspsessionredis.pas`: nella base di dati, in Redis; `pspredis.pas` il cliente Redis, senza dipendenze dal motore) ·
   `psphttp.pas`, `pspserver.pas`, `pspdmain.pas` HTTP e corpo del server (`pspconfig.pas` opzioni; `pspcache.pas` validatori, 304 e scelta della compressione, senza dipendenze dal motore; `pspstatus.pas` lo stato di salute e le misure sulla porta di `--status-port`, `pspmetrics.pas` i conti, senza dipendenze dal motore; `pspjobs.pas` i lavori in sottofondo e a orario del sito, `<job>` e `TPspJob`, `pspjobqueue.pas` la loro coda nella base, tabella `psp_jobs`) · `pspdb.pas` dati,
   sopra `basedb` · `psppaths.pas` percorso → file · `pspmail.pas` posta (sopra `mailkit`) · `pspmultipart.pas`, `pspupload.pas` moduli
@@ -146,7 +146,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 
 ## Comandi
 
-    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (306 tests)»
+    ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (308 tests)»
     ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
     ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (276): quattro righe «ALL OK (N checks)»
@@ -309,6 +309,9 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 
 - Una classe con la versione (`Into.Version`): chi salva da un modulo manda la versione letta (campo nascosto),
   anche negli script di prova; senza, il salvataggio è rifiutato come scheda vecchia.
+- `[Transactional]` vale solo per l'oggetto creato dal file del sito (è la sottoclasse `TClasse_Transactional`
+  scritta dal generatore): `TClasse.Create` in un'unità letta dal generatore è un errore alla build; in un test
+  dà la classe senza transazione. Il nome scritto nel sito: `PspSiteClassName(Oggetto)`, non `ClassName`.
 - Una proprietà `public` scrivibile di un tipo semplice è una colonna per il DAO generico (conservata, non
   mostrata): aggiunta a un'entità senza `auto="false"` va esclusa (`Skip`), o l'avvio dice la colonna che manca.
 - In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe

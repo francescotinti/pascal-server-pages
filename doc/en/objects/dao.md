@@ -12,8 +12,60 @@ Part of [`OBJECTS.md`](../OBJECTS.md).
 |---|---|
 | `MapRow(Oggetto)` | the current row into the published properties that have the names of the columns (`peso_g` → `PesoG`); columns without a property and NULL values are skipped. A `TDate`, `TTime`, `TDateTime` or `TInstant` property takes the column with `FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant` (a date column or an ISO text; a text that is not a date is an error). For different names an `as` in the query is enough. The class of the object must be among those given to the generator |
 | `InTransaction(Base, @Metodo)` | opens the transaction, runs the method (without parameters: what it needs is in the fields of the DAO), commits; on an exception it rolls back and re-raises it. Called inside another one (of the same DAO, of another, or after a `DB.BeginTransaction` of the page) it **joins the open one**, like Spring's `REQUIRED`: committing and rolling back belong to the outer one. If the inner work fails, the transaction can no longer be committed even when the outer work swallows the exception: `EPspDataError` comes out and nothing is left |
+| `[Transactional]` in front of a `virtual` method | the whole method runs in a transaction, with the same rules: see below |
 | `Guarded(@Metodo)` | runs without a transaction, with the same translation of errors |
 | `EPspDataError`, `EPspDuplicateKey` | database errors come out of `InTransaction` and `Guarded` in this form, whatever the engine; the second one for a violated uniqueness constraint |
+
+## Declared transactions: `[Transactional]`
+
+In front of a `virtual` method of a DAO or of a service, `[Transactional]` says that the method runs
+inside a transaction: it is Spring's `@Transactional`. The method is written with its parameters, without
+copying them into fields as `InTransaction` requires:
+
+    TOrdineDao = class(TPspDao)
+    public
+      [Transactional]
+      function Crea(Ordine: TOrdine; Righe: TList<TRigaOrdine>): Int; virtual;
+    end;
+
+    TCassa = class(TPspService)          { a service that uses several DAOs: one transaction }
+    public
+      [Transactional]
+      procedure Incassa(IdOrdine: Int); virtual;
+    published
+      property Ordini: TOrdineDao …;  property Giacenze: TGiacenzaDao …;
+    end;
+
+The rules are those of `InTransaction`: it opens, runs, commits; on an exception it rolls back and
+re-raises it (a database error becomes `EPspDataError` or `EPspDuplicateKey`, one of the site passes as
+it is); called inside a transaction that is already open it **joins that one**, and if it fails that one
+can no longer be committed. The generic DAO writes what is missing before the commit, as at the end of
+`InTransaction`. The database is the DAO's (for `TPspEntityDao` the one of its class; another DAO can
+name it by overriding `TransactionDatabase`), and for a service the only database of the site: with
+several databases, or none, the method fails and says so.
+
+**How it works, and what follows.** Blaise has no proxies: the generator writes a subclass
+(`TOrdineDao_Transactional`) that overrides every method with the attribute and calls it inside the
+transaction, and that is what the site file creates for `<bean class="TOrdineDao">`. Therefore:
+
+- **it only holds for the object the site file creates** (delivered in a `published` property). Created by hand (`TOrdineDao.Create(Db())`) the object is the class as written and
+  the method would run without a transaction: this is why **the generator refuses** a site that creates
+  by hand a class with `[Transactional]` methods (or one derived from it), in any of the units it reads.
+  What the generator does not read (the program, the tests of the site) is not checked: there the rule
+  is only written here;
+- unlike Spring, **a call from inside the same object goes through the transaction** (the method is
+  `virtual`: there is no proxy to bypass);
+- a class that derives from it inherits the attribute, even when it overrides the method without
+  repeating it;
+- the class name of the object (`ClassName`) is the subclass's; `PspSiteClassName(Object)` gives the one
+  written in the site (logs, messages and lookups of the engine use this).
+
+These are build errors, with file, class and method: a method that is not `virtual`, is `private`,
+`overload`, or has a parameter with a default value; the attribute on a class that is neither a DAO nor
+a service (a controller, an object for the pages) or in front of something that is not a method; an
+option in parentheses (none is accepted today). Parameters can be of any type, `var` and `out` too:
+the heading is copied as it is, and the generated unit uses the same units as the unit of the class.
+`InTransaction` stays, for a transaction around only part of a method.
 
 ## The generic DAO: `TPspEntityDao` (units `psporm`, `pspmapping`)
 

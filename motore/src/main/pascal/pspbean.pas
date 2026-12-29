@@ -404,6 +404,19 @@ type
   TPspService = class(TPspBean)
   end;
 
+  { [Transactional] davanti a un metodo virtual di un DAO o di un servizio: il metodo gira dentro
+    una transazione (il @Transactional di Spring). Blaise non ha proxy: la transazione la apre una
+    sottoclasse scritta dal generatore (pspbeangen), che ridefinisce il metodo, e che il file del
+    sito crea al posto della classe. Per questo vale solo per gli oggetti che il file del sito
+    crea: il generatore rifiuta un sito che crea a mano (TClasse.Create) una classe con metodi
+    così. Il comportamento è quello di TPspDao.InTransaction (pspdao: PspTransactionEnter). }
+  TransactionalAttribute = class(TCustomAttribute)
+  public
+    constructor Create; overload;
+    { Options: riservato alle opzioni (sola lettura, base nominata). }
+    constructor Create(const Options: string); overload;
+  end;
+
   { Un controllo dello stato di salute scritto dal sito: lo interroga /ready sulla porta di
     --status-port (pspstatus), col suo id come nome. Una classe derivata, dichiarata nel file del
     sito con <bean id="…" class="…" scope="singleton"/>: vive fuori dalle richieste (niente
@@ -878,6 +891,9 @@ function PspBeans: TPspBeanRegistry;
 { ---- proprietà per nome: la classe dell'oggetto dev'essere fra quelle date al generatore ---- }
 
 { Le proprietà published di un oggetto del sito, nell'ordine in cui sono dichiarate. }
+{ Il nome della classe com'è scritta nel sito: un oggetto con metodi [Transactional] è della
+  sottoclasse scritta dal generatore (TClasse_Transactional), e qui torna TClasse. }
+function PspSiteClassName(Target: TObject): string;
 function PspBeanProperties(Bean: TPspBean): TList<TPspBeanProperty>;
 { Quella con quel nome (senza badare a maiuscole); nil se non c'è. }
 function PspBeanProperty(Bean: TPspBean; const Name: string): TPspBeanProperty;
@@ -1007,7 +1023,7 @@ var
   Keys, Values: TList<String>;
 begin
   if FLogger = nil then
-    FLogger := GetLogger('site.' + Self.ClassName);
+    FLogger := GetLogger('site.' + PspSiteClassName(Self));
   if not FLogger.IsEnabled(Level) then
     Exit;
   Keys := nil;
@@ -1050,7 +1066,7 @@ end;
 function TPspBean.LogIsDebug: Boolean;
 begin
   if FLogger = nil then
-    FLogger := GetLogger('site.' + Self.ClassName);
+    FLogger := GetLogger('site.' + PspSiteClassName(Self));
   Result := FLogger.IsEnabled(llDebug);
 end;
 
@@ -1116,6 +1132,14 @@ end;
 function TPspBean.Db: TPspDbSession;
 begin
   Result := NeedContext().Db();
+end;
+
+constructor TransactionalAttribute.Create;
+begin
+end;
+
+constructor TransactionalAttribute.Create(const Options: string);
+begin
 end;
 
 { ---------- TPspController ---------- }
@@ -1710,11 +1734,24 @@ begin
   end;
 end;
 
+function PspSiteClassName(Target: TObject): string;
+var
+  Suffix: string;
+begin
+  Result := Target.ClassName;
+  Suffix := '_Transactional';
+  if (Length(Result) > Length(Suffix)) and (Copy(Result, Length(Result) - Length(Suffix), Length(Suffix)) = Suffix) then
+    Result := Copy(Result, 0, Length(Result) - Length(Suffix));
+end;
+
 function ClassOfBean(Bean: TPspBean; const What: string): TPspBeanClass;
 begin
   if Bean = nil then
     raise Exception.Create(What + ': manca l''oggetto');
   Result := PspBeans().FindClass(Bean.ClassName);
+  { un servizio con metodi [Transactional] è la sottoclasse scritta dal generatore }
+  if Result = nil then
+    Result := PspBeans().FindClass(PspSiteClassName(Bean));
   if Result = nil then
     raise Exception.Create(What + ': la classe ' + Bean.ClassName + ' non è fra quelle descritte dal generatore '
       + '(la sua unità è fra quelle date a pspbeans?)');
@@ -3353,7 +3390,7 @@ begin
   if not FHasPlans or (Target = nil) then
     Exit;
   Plan := -1;
-  if FPlanByClass.TryGetValue(Target.ClassName, Plan) then
+  if FPlanByClass.TryGetValue(Target.ClassName, Plan) or FPlanByClass.TryGetValue(PspSiteClassName(Target), Plan) then
     FillPlan(Plan, Target, Context);
 end;
 

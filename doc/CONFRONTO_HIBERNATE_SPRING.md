@@ -92,10 +92,10 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | | Messaggi per lingua (`MessageSource`) | **manca** |
 | Core: Validation, Data Binding | Validazione, legatura, conversione, formati | **c'è**: `validator`, `<rules>`, `<formats>`, argomenti delle azioni, corpo JSON |
 | Core: SpEL | | **non serve** |
-| Core: AOP | Codice attorno ai metodi | **in parte**: intercettori attorno ai controller; non attorno ai servizi |
+| Core: AOP | Codice attorno ai metodi | **in parte**: intercettori attorno ai controller; attorno ai servizi solo la transazione (`[Transactional]`) |
 | Core: Resilience | Riprovare, limitare | **in parte**: tentativi dei lavori, `Server.RateLimit` |
 | Data Access: Transactions | Dal codice | **c'è**: `InTransaction` (si unisce a quella aperta, come `REQUIRED`) |
-| | Dichiarate (`@Transactional`) | **manca** |
+| | Dichiarate (`@Transactional`) | **c'è**: `[Transactional]` sui metodi `virtual` di DAO e servizi (una sottoclasse scritta dal generatore, non un proxy: vale per gli oggetti creati dal file del sito) |
 | | Altre propagazioni, sola lettura, isolamento, punti di salvataggio | **manca** (cercato) |
 | | Eventi legati alla transazione | **manca** |
 | Data Access: DAO, JDBC | DAO, parametri per nome | **c'è**: `TPspDao`, `DB` |
@@ -167,7 +167,7 @@ mano fuori dal repository, e servono Blaise, PasBuild e le sette librerie già i
 In ordine di quanto chi viene da Spring e Hibernate lo cerca per primo (lettura mia, da decidere):
 
 1. **Transazioni dichiarate sui servizi**, con sola lettura e una seconda propagazione (`REQUIRES_NEW`).
-   Oggi ogni metodo scrive `InTransaction` a mano. **Approvato** il 2026-12-29 (tappe TX1–TX4, `ROADMAP.md`).
+   **Approvato** il 2026-12-29 (tappe TX1–TX4, `ROADMAP.md`); fatta TX1, l'attributo `[Transactional]`.
 2. **Chiavi non intere** (di testo, poi composte): chiude `paesi`, l'ultimo SQL scritto per forza.
 3. **H6d**: lunghezze, `unique`, `not null`, chiavi esterne nella mappatura e nello schema.
 4. **Enumerazioni e convertitori** dei valori: oggi uno stato è un testo o un numero nudo.

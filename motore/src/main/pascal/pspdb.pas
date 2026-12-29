@@ -233,6 +233,8 @@ type
       Rollback (un lavoro annidato è fallito: ciò che ha scritto a metà non deve restare). }
     procedure MarkRollbackOnly(const Conn: string);
     function RollbackOnly(const Conn: string): Boolean;
+    { Il nome dell'unica base configurata; '' se non ce n'è nessuna o ce n'è più d'una. }
+    function OnlyDatabase: string;
   end;
 
 { Nome di una base di dati: lettere, cifre, trattino basso; al più 32. }
@@ -1463,6 +1465,13 @@ end;
 function TPspDbSession.InTransaction(const Conn: string): Boolean;
 begin
   Result := NeedConn(Conn).InTransaction;
+end;
+
+function TPspDbSession.OnlyDatabase: string;
+begin
+  Result := '';
+  if (FRegistry <> nil) and (FRegistry.Count() = 1) then
+    Result := FRegistry.NameAt(0);
 end;
 
 procedure TPspDbAttachment.BeforeCommit(Db: TPspDbSession; const Conn: string);

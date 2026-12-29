@@ -12,8 +12,59 @@ Fa parte di [`OGGETTI.md`](../OGGETTI.md).
 |---|---|
 | `MapRow(Oggetto)` | la riga corrente nelle proprietà published che hanno il nome delle colonne (`peso_g` → `PesoG`); colonne senza proprietà e valori NULL si saltano. Una proprietà `TDate`, `TTime`, `TDateTime` o `TInstant` prende la colonna con `FieldDate`, `FieldTime`, `FieldDateTime`, `FieldInstant` (una colonna di data o un testo ISO; un testo che non è una data è un errore). Per i nomi diversi basta un `as` nella query. La classe dell'oggetto dev'essere fra quelle date al generatore |
 | `InTransaction(Base, @Metodo)` | apre la transazione, esegue il metodo (senza parametri: ciò che gli serve sta nei campi del DAO), conferma; a un'eccezione annulla e la rilancia. Chiamata dentro un'altra (dello stesso DAO, di un altro, o dopo un `DB.BeginTransaction` della pagina) **si unisce a quella aperta**, come `REQUIRED` di Spring: conferma e annullamento sono di chi sta fuori. Se il lavoro interno fallisce, la transazione non si conferma più nemmeno se chi sta fuori ferma l'eccezione: esce `EPspDataError` e non resta nulla |
+| `[Transactional]` davanti a un metodo `virtual` | il metodo intero gira in una transazione, con le stesse regole: vedi sotto |
 | `Guarded(@Metodo)` | esegue senza transazione, con la stessa traduzione degli errori |
 | `EPspDataError`, `EPspDuplicateKey` | gli errori della base escono da `InTransaction` e `Guarded` con questa forma, qualunque sia il motore; il secondo per un'unicità violata |
+
+## Transazioni dichiarate: `[Transactional]`
+
+Davanti a un metodo `virtual` di un DAO o di un servizio, `[Transactional]` dice che il metodo gira dentro
+una transazione: è il `@Transactional` di Spring. Il metodo si scrive coi suoi parametri, senza copiarli
+nei campi come vuole `InTransaction`:
+
+    TOrdineDao = class(TPspDao)
+    public
+      [Transactional]
+      function Crea(Ordine: TOrdine; Righe: TList<TRigaOrdine>): Int; virtual;
+    end;
+
+    TCassa = class(TPspService)          { un servizio che usa più DAO: una transazione sola }
+    public
+      [Transactional]
+      procedure Incassa(IdOrdine: Int); virtual;
+    published
+      property Ordini: TOrdineDao …;  property Giacenze: TGiacenzaDao …;
+    end;
+
+Le regole sono quelle di `InTransaction`: apre, esegue, conferma; a un'eccezione annulla e la rilancia
+(un errore della base diventa `EPspDataError` o `EPspDuplicateKey`, uno del sito passa com'è); chiamato
+dentro una transazione già aperta **si unisce a quella**, e se fallisce quella non si conferma più. Il DAO
+generico scrive ciò che manca prima della conferma, come alla fine di `InTransaction`. La base è quella
+del DAO (per `TPspEntityDao` quella della sua classe; un altro DAO può dirla ridefinendo
+`TransactionDatabase`), e per un servizio l'unica base del sito: con più basi, o nessuna, il metodo
+fallisce dicendolo.
+
+**Come funziona, e che cosa ne segue.** Blaise non ha proxy: il generatore scrive una sottoclasse
+(`TOrdineDao_Transactional`) che ridefinisce ogni metodo con l'attributo e lo chiama dentro la
+transazione, ed è lei che il file del sito crea per `<bean class="TOrdineDao">`. Quindi:
+
+- **vale solo per l'oggetto che crea il file del sito** (consegnato in una proprietà `published`). Creato a mano (`TOrdineDao.Create(Db())`) l'oggetto è la classe com'è scritta e
+  il metodo girerebbe senza transazione: per questo **il generatore rifiuta** un sito che crea a mano una
+  classe con metodi `[Transactional]` (o una sua derivata), in una qualunque delle unità che legge. Ciò
+  che il generatore non legge (il programma, i test del sito) non è controllato: lì la regola è scritta
+  soltanto qui;
+- a differenza di Spring, **una chiamata dall'interno dello stesso oggetto passa dalla transazione** (il
+  metodo è `virtual`: non c'è un proxy da scavalcare);
+- chi deriva dalla classe eredita l'attributo, anche ridefinendo il metodo senza ripeterlo;
+- il nome della classe dell'oggetto (`ClassName`) è quello della sottoclasse; `PspSiteClassName(Oggetto)`
+  dà quello scritto nel sito (registri, messaggi e ricerche del motore usano questo).
+
+Sono errori alla build, con file, classe e metodo: un metodo non `virtual`, `private`, `overload`, con
+un parametro che ha un valore predefinito; l'attributo su una classe che non è un DAO né un servizio
+(un controller, un oggetto per le pagine) o davanti a qualcosa che non è un metodo; un'opzione fra
+parentesi (oggi nessuna è ammessa). I parametri possono essere di qualunque tipo e anche `var` e `out`:
+l'intestazione è ricopiata com'è, e l'unità generata usa le stesse unità di quella della classe.
+`InTransaction` resta, per chi vuole la transazione su un pezzo solo di un metodo.
 
 ## Il DAO generico: `TPspEntityDao` (unità `psporm`, `pspmapping`)
 

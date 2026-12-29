@@ -84,6 +84,51 @@ type
     procedure Guasto;
   end;
 
+  { ---- le transazioni dichiarate: [Transactional] su un DAO, e su un servizio che lo usa. La
+    transazione la apre la sottoclasse scritta dal generatore, che il file del sito crea ---- }
+  TDaoDichiarato = class(TPspDao)
+  public
+    procedure Prepara;
+    function Inserisci(const Nome: string): Int;
+    function Conta: Int;
+    [Transactional]
+    procedure DueDichiarate(const Primo, Secondo: string); virtual;
+    { una riga, poi un errore del sito }
+    [Transactional]
+    procedure UnoPoiGuasto(const Nome: string); virtual;
+    [Transactional]
+    function UnoEConta(const Nome: string): Int; virtual;
+  end;
+
+  TServizioDichiarato = class(TPspService)
+  private
+    FDao: TDaoDichiarato;
+  protected
+    [Transactional]
+    function Dentro: Boolean; virtual;
+  public
+    { una riga del servizio e due del DAO: la transazione del DAO si unisce a questa }
+    [Transactional]
+    procedure TreInsieme(const Primo, Secondo, Terzo: string); virtual;
+    { il lavoro del DAO fallisce e il servizio ferma l'errore: non resta nulla lo stesso }
+    [Transactional]
+    procedure TaceIlGuasto(const Nome: string); virtual;
+    function Aperta: Boolean;
+  published
+    property Dao: TDaoDichiarato read FDao write FDao;
+  end;
+
+  TCtlDichiarato = class(TPspController)
+  private
+    FDao: TDaoDichiarato;
+    FServizio: TServizioDichiarato;
+  protected
+    procedure Get; override;
+  published
+    property Dao: TDaoDichiarato read FDao write FDao;
+    property Servizio: TServizioDichiarato read FServizio write FServizio;
+  end;
+
   { oggetti dentro oggetti e liste di oggetti: li riempie il corpo JSON, li scrive PspJsonOf }
   TRigaDiProva = class(TPspRequestData)
   private
@@ -451,6 +496,11 @@ const
     + '  <action method="DELETE" path="/servizio/chi" class="TCtlAccesso" action="Chi" api="true"/>' + #10
     + '  <action method="POST" path="/servizio/scrivi" class="TCtlAccesso" action="Chi" api="true"/>' + #10
     + '  <action method="GET" path="/api/chiusa" class="TCtlApi" action="Stato" api="true"/>' + #10
+    + '  <!-- le transazioni dichiarate: gli oggetti li crea il file, quindi sono le sottoclassi del generatore -->' + #10
+    + '  <bean id="declaredDao" class="TDaoDichiarato"/>' + #10
+    + '  <bean id="declaredService" class="TServizioDichiarato" autowire="byType"/>' + #10
+    + '  <bean class="TCtlDichiarato" autowire="byType"/>' + #10
+    + '  <controller path="/dichiarate" class="TCtlDichiarato"/>' + #10
     + '  <interceptor path="/iniettato" class="TGuardiaIniettata"/>' + #10
     + '  <controller path="/iniettato" class="TCtlIniettato"/>' + #10
     + '  <interceptor path="/api" class="TGuardiaApi"/>' + #10
@@ -1021,6 +1071,134 @@ end;
 procedure TDaoProva.Guasto;
 begin
   Guarded(@SqlSbagliato);
+end;
+
+{ ---------- le transazioni dichiarate ---------- }
+
+procedure TDaoDichiarato.Prepara;
+begin
+  Db().Prepare(BASE, 'create table if not exists dichiarate (id integer primary key, nome text not null unique)');
+  Db().Execute();
+end;
+
+function TDaoDichiarato.Inserisci(const Nome: string): Int;
+begin
+  Db().Prepare(BASE, 'insert into dichiarate (nome) values (:nome)');
+  Db().ParamText('nome', Nome);
+  Db().Execute();
+  Result := Int(Db().LastId(BASE));
+end;
+
+function TDaoDichiarato.Conta: Int;
+begin
+  Db().Prepare(BASE, 'select count(*) as quante from dichiarate');
+  Result := Int(Db().FieldInt('quante'));
+end;
+
+procedure TDaoDichiarato.DueDichiarate(const Primo, Secondo: string);
+begin
+  Inserisci(Primo);
+  Inserisci(Secondo);
+end;
+
+procedure TDaoDichiarato.UnoPoiGuasto(const Nome: string);
+begin
+  Inserisci(Nome);
+  raise Exception.Create('errore del sito');
+end;
+
+function TDaoDichiarato.UnoEConta(const Nome: string): Int;
+begin
+  Inserisci(Nome);
+  Result := Conta();
+end;
+
+function TServizioDichiarato.Dentro: Boolean;
+begin
+  Result := Db().InTransaction(BASE);
+end;
+
+function TServizioDichiarato.Aperta: Boolean;
+begin
+  Result := Dentro();
+end;
+
+procedure TServizioDichiarato.TreInsieme(const Primo, Secondo, Terzo: string);
+begin
+  Dao.Inserisci(Primo);
+  Dao.DueDichiarate(Secondo, Terzo);
+end;
+
+procedure TServizioDichiarato.TaceIlGuasto(const Nome: string);
+begin
+  Dao.Inserisci(Nome);
+  try
+    Dao.UnoPoiGuasto(Nome + ' bis');
+  except
+    on E: Exception do
+      Dao.Conta();
+  end;
+end;
+
+procedure TCtlDichiarato.Get;
+begin
+  Dao.Prepara();
+  Write('classe: ' + Dao.ClassName + ', nel sito ' + PspSiteClassName(Dao) + #10);
+  Dao.DueDichiarate('latte', 'pane');
+  Write('due: ' + IntToStr(Dao.Conta()) + #10);
+  { la seconda riga è doppia: non resta nemmeno la prima, e l'errore è tradotto }
+  try
+    Dao.DueDichiarate('sale', 'latte');
+    Write('doppia: nessun errore' + #10);
+  except
+    on E: EPspDuplicateKey do
+      Write('doppia: chiave doppia' + #10);
+    on E: Exception do
+      Write('doppia: ' + E.ClassName + ' ' + E.Message + #10);
+  end;
+  Write('conta: ' + IntToStr(Dao.Conta()) + #10);
+  { un errore del sito passa com'è, dopo l'annullamento }
+  try
+    Dao.UnoPoiGuasto('olio');
+    Write('sito: nessun errore' + #10);
+  except
+    on E: EPspDataError do
+      Write('sito: tradotto' + #10);
+    on E: Exception do
+      Write('sito: ' + E.Message + #10);
+  end;
+  Write('conta: ' + IntToStr(Dao.Conta()) + #10);
+  Write('funzione: ' + IntToStr(Dao.UnoEConta('riso')) + #10);
+  { il servizio apre, il DAO si unisce: tre righe, una conferma sola }
+  Servizio.TreInsieme('aceto', 'burro', 'ceci');
+  Write('tre: ' + IntToStr(Dao.Conta()) + #10);
+  try
+    Servizio.TreInsieme('dado', 'erbe', 'aceto');
+    Write('tre rotte: nessun errore' + #10);
+  except
+    on E: EPspDuplicateKey do
+      Write('tre rotte: chiave doppia' + #10);
+    on E: Exception do
+      Write('tre rotte: ' + E.ClassName + ' ' + E.Message + #10);
+  end;
+  Write('conta: ' + IntToStr(Dao.Conta()) + #10);
+  try
+    Servizio.TaceIlGuasto('farro');
+    Write('taciuta: nessun errore' + #10);
+  except
+    on E: EPspDataError do
+      Write('taciuta: ' + E.Message + #10);
+    on E: Exception do
+      Write('taciuta: ' + E.ClassName + #10);
+  end;
+  Write('conta: ' + IntToStr(Dao.Conta()) + #10);
+  Write('dentro: ' + SiNo(Servizio.Aperta()) + ', dopo: ' + SiNo(Db().InTransaction(BASE)) + #10);
+  { una transazione aperta da chi chiama: il metodo si unisce, e ad annullare è chi l'ha aperta }
+  Db().BeginTransaction(BASE);
+  Dao.DueDichiarate('gelato', 'hummus');
+  Write('unita: ' + IntToStr(Dao.Conta()) + ' ' + SiNo(Db().InTransaction(BASE)) + #10);
+  Db().Rollback(BASE);
+  Write('annullata: ' + IntToStr(Dao.Conta()));
 end;
 
 constructor TDatiDiProva.Create;

@@ -25,6 +25,16 @@ type
 
   TPspDaoWork = procedure of object;
 
+  { Una transazione in corso per conto di un lavoro (InTransaction, o un metodo [Transactional]):
+    su quale base, e se l'ha aperta questo lavoro (allora la conferma o l'annulla lui) o se si è
+    unito a una già aperta. }
+  TPspTransactionScope = class
+  public
+    Db: TPspDbSession;
+    Conn, Who: string;
+    Owner: Boolean;
+  end;
+
   TPspDao = class
   private
     FDb: TPspDbSession;
@@ -49,6 +59,9 @@ type
     constructor Create(Session: TPspDbSession); virtual;
     { la sessione dei dati della richiesta in corso }
     function Db: TPspDbSession;
+    { La base su cui girano i metodi [Transactional] di questo DAO; '' (l'unica base del sito) se
+      non lo si ridefinisce. Il DAO generico dà quella della sua classe. }
+    function TransactionDatabase: string; virtual;
   end;
 
 { Se E viene dalla base di dati ne solleva un'altra, EPspDataError (EPspDuplicateKey per una chiave
@@ -56,6 +69,32 @@ type
 procedure PspTranslateDataError(E: Exception);
 { Vero se il messaggio dell'errore è quello di un'unicità violata. }
 function PspIsDuplicateKey(const Message: string): Boolean;
+
+{ Le tre mosse di un lavoro in transazione; le usano TPspDao.InTransaction e le sottoclassi che il
+  generatore scrive per i metodi [Transactional]:
+
+      Scope := nil;
+      try
+        Scope := PspTransactionBegin(…);
+        …il lavoro…
+        PspTransactionLeave(Scope);
+      except
+        on E: Exception do begin PspTransactionFail(Scope, E); raise; end;
+      end;
+
+  Begin: se sulla base c'è già una transazione il lavoro si unisce a quella (in Spring: REQUIRED),
+  altrimenti la apre. Leave: chi l'ha aperta la conferma (EPspDataError se un lavoro interno era
+  fallito). Fail: chi l'ha aperta l'annulla; chi si era unito la segna da annullare, e non si
+  conferma più nemmeno se chi sta fuori ferma l'eccezione. Poi un errore della base diventa
+  EPspDataError (ne parte un'altra); un'eccezione del sito resta com'è, e chi chiama rilancia.
+  Who è il nome per i messaggi. }
+function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string): TPspTransactionScope;
+procedure PspTransactionLeave(Scope: TPspTransactionScope);
+procedure PspTransactionFail(Scope: TPspTransactionScope; E: Exception);
+{ Begin per un metodo [Transactional]: Database è la base del DAO (TransactionDatabase); '' vuol
+  dire l'unica base del sito (un servizio, o un DAO che non ne dice una). Who: 'TClasse.Metodo'.
+  Options: ciò che sta fra le parentesi dell'attributo. }
+function PspTransactionEnter(Session: TPspDbSession; const Database, Who, Options: string): TPspTransactionScope;
 
 implementation
 
@@ -148,44 +187,89 @@ begin
   Result := True;
 end;
 
-procedure TPspDao.InTransaction(const Conn: string; Work: TPspDaoWork);
+function PspTransactionBegin(Db: TPspDbSession; const Conn, Who: string): TPspTransactionScope;
 begin
-  { una transazione c'è già (un altro InTransaction, di questo DAO o di un altro, o la pagina): il
-    lavoro si unisce a quella, e a confermare o annullare è chi l'ha aperta (in Spring: REQUIRED).
-    Se fallisce, quella transazione non si conferma più, nemmeno se chi sta fuori ferma l'eccezione }
-  if FDb.InTransaction(Conn) then
+  Result := TPspTransactionScope.Create();
+  Result.Db := Db;
+  Result.Conn := Conn;
+  Result.Who := Who;
+  { una transazione c'è già (un altro lavoro, di questo oggetto o di un altro, o la pagina): il
+    lavoro si unisce a quella, e a confermare o annullare è chi l'ha aperta }
+  Result.Owner := not Db.InTransaction(Conn);
+  if Result.Owner then
   begin
     try
-      Work();
+      Db.BeginTransaction(Conn);
     except
-      on E: Exception do
-      begin
-        FDb.MarkRollbackOnly(Conn);
-        PspTranslateDataError(E);
-        raise;
-      end;
+      { non è partita: non c'è nulla da annullare }
+      Result.Owner := False;
+      Result.Db := nil;
+      raise;
     end;
-    Exit;
   end;
-  try
-    FDb.BeginTransaction(Conn);
-    try
-      Work();
-      if FDb.RollbackOnly(Conn) then
-        raise EPspDataError.Create('InTransaction: un lavoro dentro la transazione è fallito, e la transazione è annullata');
-      FDb.Commit(Conn);
-    except
+end;
+
+procedure PspTransactionLeave(Scope: TPspTransactionScope);
+begin
+  if not Scope.Owner then
+    Exit;
+  if Scope.Db.RollbackOnly(Scope.Conn) then
+    raise EPspDataError.Create(Scope.Who + ': un lavoro dentro la transazione è fallito, e la transazione è annullata');
+  Scope.Db.Commit(Scope.Conn);
+end;
+
+procedure PspTransactionFail(Scope: TPspTransactionScope; E: Exception);
+begin
+  if (Scope <> nil) and (Scope.Db <> nil) then
+  begin
+    if Scope.Owner then
+    begin
       try
-        FDb.Rollback(Conn);
+        Scope.Db.Rollback(Scope.Conn);
       except
         { l'errore da mostrare è il primo, non quello dell'annullamento }
       end;
-      raise;
-    end;
+    end
+    else
+      Scope.Db.MarkRollbackOnly(Scope.Conn);
+  end;
+  PspTranslateDataError(E);
+end;
+
+function PspTransactionEnter(Session: TPspDbSession; const Database, Who, Options: string): TPspTransactionScope;
+var
+  Conn: string;
+begin
+  if Session = nil then
+    raise EPspDataError.Create(Who + ': [Transactional]: manca la sessione della base di dati');
+  Conn := Database;
+  if Options <> '' then
+    raise EPspDataError.Create(Who + ': [Transactional(''' + Options + ''')]: opzione sconosciuta');
+  if Conn = '' then
+    Conn := Session.OnlyDatabase();
+  if Conn = '' then
+    raise EPspDataError.Create(Who + ': [Transactional] non sa su quale base lavorare: il sito ne ha più d''una, o nessuna');
+  Result := PspTransactionBegin(Session, Conn, Who);
+end;
+
+function TPspDao.TransactionDatabase: string;
+begin
+  Result := '';
+end;
+
+procedure TPspDao.InTransaction(const Conn: string; Work: TPspDaoWork);
+var
+  Scope: TPspTransactionScope;
+begin
+  Scope := nil;
+  try
+    Scope := PspTransactionBegin(FDb, Conn, 'InTransaction');
+    Work();
+    PspTransactionLeave(Scope);
   except
     on E: Exception do
     begin
-      PspTranslateDataError(E);
+      PspTransactionFail(Scope, E);
       raise;
     end;
   end;

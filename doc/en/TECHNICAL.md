@@ -54,7 +54,7 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (306 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (308 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
     ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), starter (5), bottega (276): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
@@ -161,7 +161,7 @@ All in `motore/src/main/pascal`.
 | `psppassword.pas`, `psptotp.pas` | on top of the `authdb` library (https://github.com/francescotinti/authdb: the engine's names, Italian messages): password hashes, one-time tokens; the time-based codes of the second factor |
 | `pspratelimit.pas` | limit on attempts per key |
 | `pspauth.pas` | who is logged in: `TPspAuth`, the class the site derives to say where the users are; login with name and password, kept in the session (`OBJECTS.md`, "Who is logged in"); personal tokens, single-use values and the second factor are kept in the database through the stores of the `authdb` library |
-| `pspbean.pas`, `pspbeangen.pas` | site objects in the pages, controllers (`TPspController`), interceptors; the generator of the binding (program `tools/pspbeans`) |
+| `pspbean.pas`, `pspbeangen.pas` | site objects in the pages, controllers (`TPspController`), interceptors; the generator of the binding (program `tools/pspbeans`), which for the `[Transactional]` methods (`TransactionalAttribute`) of DAOs and services writes the subclass that opens the transaction (`PspTransactionEnter`, `Leave`, `Fail` in `pspdao.pas`, the same moves as `InTransaction`) |
 | `pspcontext.pas` | the site file (`--context`): reads the XML with Blaise's `Xml.Reader` and registers what it declares. The container is in `pspbean.pas` (`TPspWiring`, written by the generator for every controller, interceptor, error class, DAO and service; `DefineBean`, `ResolveBeans`, `Inject`): everything resolved at startup into tables of numbers and function addresses, at each request only one lookup by class name and the assignments (measured on the bottega: no cost, `HISTORY.md` 2026-12-20); the objects of a request live in `TPspBeanContext.RequestBeans` |
 | `pspdispatch.pas` | the dispatcher of the controllers (`TPspDispatcher`, replaceable with `PspSetDispatcher`): it finds the controller for the address and runs it with the interceptors; it chooses among the actions of a controller (`AddAction`: HTTP method and address → a `published` method, 405 with `Allow` if the method is missing); it calls the site's error class (`SetErrorHandler`) for 404s, 405s, controller exceptions and failed pages; an action can receive a whole object filled from the request (`TPspRequestData` classes). Described in [`OBJECTS.md`](OBJECTS.md), "The dispatcher" |
 | `pspform.pas`, `psptable.pas`, `pspdao.pas`, `pspjson.pas` | for sites with controllers: form with validation, sortable paged table, base of the DAOs, JSON |

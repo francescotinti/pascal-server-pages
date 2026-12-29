@@ -75,9 +75,30 @@ type
     Readable, Writable: Boolean;
   end;
 
+  { Un metodo con [Transactional] davanti: ciò che serve per riscriverne l'intestazione in una
+    sottoclasse e chiamare quello ereditato. }
+  TTransactional = class
+  public
+    Name, Owner: string;
+    { la sezione in cui è dichiarato: protected o public (published vale public) }
+    Section: string;
+    { i parametri com'erano scritti, con le parentesi; '' se non ne ha }
+    ParamsText: string;
+    { i nomi dei parametri, separati da virgole: gli argomenti della chiamata }
+    Arguments: string;
+    { il tipo del risultato; '' per una procedura }
+    ResultType: string;
+    { ciò che sta fra le parentesi dell'attributo; '' se non ce n'è }
+    Options: string;
+  end;
+
   TBeanClass = class
   public
     Name, Parent, UnitName, FileName: string;
+    { i metodi [Transactional] dichiarati in questa classe (quelli ereditati: AllTransactional) }
+    Transactional: TList<TTransactional>;
+    { le unità della uses di interface dell'unità che la dichiara: i tipi dei parametri vengono da lì }
+    UnitUses: TList<String>;
     Members: TList<TMember>;
     { le proprietà della sezione public che si leggono e si scrivono: le pagine non le vedono, chi
       conserva l'oggetto in una tabella sì (per lui sono colonne come le published) }
@@ -199,6 +220,7 @@ type
     Position: Int;
     FileName, UnitName: string;
     Classes: TList<TBeanClass>;
+    UnitUses: TList<String>;
     function Peek: TToken;
     function PeekAt(Ahead: Int): TToken;
     function Next: TToken;
@@ -210,6 +232,7 @@ type
     function ReadTypeName(const Where: string): string;
     procedure ReadParams(Member: TMember; const Where: string);
     procedure ReadStoredProperty(Found: TBeanClass);
+    procedure ReadTransactional(Found: TBeanClass; const Options, Section: string);
     procedure ReadClassBody(Found: TBeanClass);
     procedure ReadUnit(BodiesToo: Boolean);
   end;
@@ -398,19 +421,146 @@ end;
 
 { Dopo «class(…)»: le sezioni e i membri, fino a «end». Si tengono i membri published e, degli
   oggetti del sito, le proprietà public che si possono conservare. }
+{ Aggiunge a Text un pezzo di dichiarazione com'era scritto, con gli spazi dove servono. }
+function Joined(const Text, Written: string): string;
+begin
+  if (Text = '') or (Written = ',') or (Written = ';') or (Written = ':') or (Written = '<') or (Written = '>')
+      or (Written = ')') or (Written = ']') or (Copy(Text, Length(Text) - 1, 1) = '(')
+      or (Copy(Text, Length(Text) - 1, 1) = '<') or (Copy(Text, Length(Text) - 1, 1) = '[') then
+    Result := Text + Written
+  else
+    Result := Text + ' ' + Written;
+end;
+
+{ Un metodo con [Transactional] davanti, da «procedure» o «function» fino alle sue direttive: lo
+  si rilegge per intero, perché la sottoclasse ne ricopia l'intestazione così com'è (qui valgono
+  tutti i tipi, anche quelli che le pagine non vedono). Chi chiama rimette poi il lettore
+  all'inizio: se il metodo è published, è anche un membro per le pagine. }
+procedure TReader.ReadTransactional(Found: TBeanClass; const Options, Section: string);
+var
+  Method: TTransactional;
+  Token: TToken;
+  Where, Keyword, Directive: string;
+  InNames, IsVirtual: Boolean;
+  NamesInGroup, Index: Int;
+begin
+  Keyword := Next().Value;
+  if Peek().Kind <> tkWord then
+    Fail(Found.Name, 'atteso il nome di un metodo');
+  Method := TTransactional.Create();
+  Method.Name := Next().Written;
+  Method.Owner := Found.Name;
+  Method.Section := Section;
+  Method.Options := Options;
+  Method.ParamsText := '';
+  Method.Arguments := '';
+  Method.ResultType := '';
+  Where := Found.Name + '.' + Method.Name;
+  if (Found.Role <> 'dao') and (Found.Role <> 'service') then
+    Fail(Where, '[Transactional] vale per i metodi di un DAO o di un servizio (una classe che deriva da TPspDao o da '
+      + 'TPspService)');
+  if Section = 'private' then
+    Fail(Where, '[Transactional] su un metodo private: la transazione la apre una sottoclasse, che non lo vede; '
+      + 'mettilo protected o public');
+  if Options <> '' then
+    Fail(Where, '[Transactional(''' + Options + ''')]: opzione sconosciuta');
+  for Index := 0 to Found.Transactional.Count - 1 do
+    if LowerCase(Found.Transactional[Index].Name) = LowerCase(Method.Name) then
+      Fail(Where, 'due metodi [Transactional] con lo stesso nome: il generatore non distingue gli overload');
+  if IsSymbol('(') then
+  begin
+    Method.ParamsText := '(';
+    Next();
+    InNames := True;
+    NamesInGroup := 0;
+    while not IsSymbol(')') do
+    begin
+      if Peek().Kind = tkEnd then
+        Fail(Where, 'parentesi non chiusa');
+      Token := Next();
+      if InNames then
+      begin
+        if (Token.Kind = tkSymbol) and (Token.Value = ':') then
+          InNames := False
+        else if (Token.Kind = tkWord) and (NamesInGroup = 0)
+            and ((Token.Value = 'const') or (Token.Value = 'var') or (Token.Value = 'out')) then
+        begin
+          { come passa il parametro: resta nell'intestazione, non è un nome }
+        end
+        else if Token.Kind = tkWord then
+        begin
+          if Method.Arguments <> '' then
+            Method.Arguments := Method.Arguments + ', ';
+          Method.Arguments := Method.Arguments + Token.Written;
+          NamesInGroup := NamesInGroup + 1;
+        end
+        else if not ((Token.Kind = tkSymbol) and (Token.Value = ',')) then
+          Fail(Where, 'atteso il nome di un parametro, trovato «' + Token.Written + '»');
+      end
+      else if (Token.Kind = tkSymbol) and (Token.Value = '=') then
+        Fail(Where, 'un parametro ha un valore predefinito: in un metodo [Transactional] non è ammesso')
+      else if (Token.Kind = tkSymbol) and (Token.Value = ';') then
+      begin
+        InNames := True;
+        NamesInGroup := 0;
+      end;
+      Method.ParamsText := Joined(Method.ParamsText, Token.Written);
+    end;
+    Next();
+    Method.ParamsText := Method.ParamsText + ')';
+  end;
+  if Keyword = 'function' then
+  begin
+    if not IsSymbol(':') then
+      Fail(Where, 'la funzione non ha un tipo di risultato');
+    Next();
+    while not IsSymbol(';') do
+    begin
+      if Peek().Kind = tkEnd then
+        Fail(Where, 'atteso «;» dopo il tipo del risultato');
+      Method.ResultType := Joined(Method.ResultType, Next().Written);
+    end;
+  end;
+  if not IsSymbol(';') then
+    Fail(Where, 'atteso «;», trovato «' + Peek().Written + '»');
+  Next();
+  IsVirtual := False;
+  while (Peek().Kind = tkWord) and (Pos(' ' + Peek().Value + ' ',
+      ' virtual override abstract overload reintroduce static inline final dynamic ') >= 0)
+      and (PeekAt(1).Kind = tkSymbol) and (PeekAt(1).Value = ';') do
+  begin
+    Directive := Next().Value;
+    Next();
+    if (Directive = 'virtual') or (Directive = 'override') then
+      IsVirtual := True;
+    if Directive = 'overload' then
+      Fail(Where, 'un metodo [Transactional] non può essere overload: il generatore non distingue gli overload');
+    if (Directive = 'final') or (Directive = 'static') then
+      Fail(Where, 'un metodo [Transactional] non può essere «' + Directive + '»: una sottoclasse deve ridefinirlo');
+  end;
+  if not IsVirtual then
+    Fail(Where, 'un metodo [Transactional] dev''essere virtual: la transazione la apre una sottoclasse che lo ridefinisce');
+  Found.Transactional.Add(Method);
+end;
+
 procedure TReader.ReadClassBody(Found: TBeanClass);
 var
-  IsPublished, IsPublic: Boolean;
+  IsPublished, IsPublic, PendingTransactional: Boolean;
   Member: TMember;
-  Where, Keyword: string;
-  Index: Int;
+  Where, Keyword, PendingOptions, Section: string;
+  Index, Saved: Int;
 begin
   IsPublished := False;
   IsPublic := False;
+  PendingTransactional := False;
+  PendingOptions := '';
+  Section := 'public';
   while True do
   begin
     if Peek().Kind = tkEnd then
       Fail(Found.Name, 'la classe non è chiusa da «end»');
+    if PendingTransactional and not (Is_('procedure') or Is_('function') or IsSymbol('[')) then
+      Fail(Found.Name, '[Transactional] va davanti a un metodo (procedure o function), trovato «' + Peek().Written + '»');
     if Is_('end') then
     begin
       Next();
@@ -422,17 +572,26 @@ begin
     begin
       IsPublished := False;
       IsPublic := Is_('public');
+      Section := Peek().Value;
       Next();
     end
     else if Is_('published') then
     begin
       IsPublished := True;
       IsPublic := False;
+      Section := 'public';
       Next();
     end
     else if IsSymbol('[') then
     begin
-      { un attributo, come [Unretained] }
+      { un attributo, come [Unretained]; [Transactional] vale per il metodo che segue }
+      if PeekAt(1).Value = 'transactional' then
+      begin
+        PendingTransactional := True;
+        PendingOptions := '';
+        if (PeekAt(2).Value = '(') and (PeekAt(3).Kind = tkText) then
+          PendingOptions := Copy(PeekAt(3).Written, 1, Length(PeekAt(3).Written) - 2);
+      end;
       while not IsSymbol(']') and (Peek().Kind <> tkEnd) do
         Next();
       Next();
@@ -447,6 +606,13 @@ begin
     end
     else if Is_('procedure') or Is_('function') then
     begin
+      if PendingTransactional then
+      begin
+        PendingTransactional := False;
+        Saved := Position;
+        ReadTransactional(Found, PendingOptions, Section);
+        Position := Saved;
+      end;
       Keyword := Next().Value;
       if Peek().Kind <> tkWord then
         Fail(Found.Name, 'atteso il nome di un metodo');
@@ -554,8 +720,26 @@ begin
   if Peek().Kind <> tkWord then
     Fail('inizio', 'manca il nome dell''unità');
   UnitName := Next().Written;
+  if UnitUses = nil then
+    UnitUses := TList<String>.Create();
   while (Peek().Kind <> tkEnd) and not Is_('implementation') do
   begin
+    if Is_('uses') and not BodiesToo then
+    begin
+      Next();
+      while not IsSymbol(';') and (Peek().Kind <> tkEnd) do
+      begin
+        if Peek().Kind = tkWord then
+          UnitUses.Add(Peek().Written);
+        Next();
+      end;
+      Continue;
+    end;
+    { le classi lette per intero (ReadClassBody) l'attributo lo trovano da sé: se lo si incontra
+      qui è dentro una classe che non è né un DAO né un servizio }
+    if BodiesToo and IsSymbol('[') and (PeekAt(1).Value = 'transactional') then
+      Fail('[Transactional]', 'vale per i metodi di un DAO o di un servizio (una classe che deriva da TPspDao o da '
+        + 'TPspService)');
     { Nome = class [(Genitore…)] … end; }
     if (Peek().Kind = tkWord) and (PeekAt(1).Kind = tkSymbol) and (PeekAt(1).Value = '=')
         and (PeekAt(2).Kind = tkWord) and (PeekAt(2).Value = 'class') then
@@ -587,6 +771,8 @@ begin
       Found.FileName := FileName;
       Found.Members := TList<TMember>.Create();
       Found.Stored := TList<TMember>.Create();
+      Found.Transactional := TList<TTransactional>.Create();
+      Found.UnitUses := UnitUses;
       if IsSymbol('(') then
       begin
         Next();
@@ -1344,6 +1530,100 @@ end;
 { Per il file del sito: come creare un oggetto della classe e riempirne per nome le proprietà
   published scrivibili (anche ereditate). Un valore (testo, intero, Boolean, reale) si scrive nel
   file; un oggetto è un DAO o un servizio dichiarato lì. }
+{ I metodi [Transactional] di una classe, compresi quelli ereditati da un'altra classe del sito:
+  l'attributo vale anche per chi deriva (e per chi ridefinisce il metodo senza ripeterlo). }
+function AllTransactional(Classes: TList<TBeanClass>; Found: TBeanClass): TList<TTransactional>;
+var
+  Current: TBeanClass;
+  Steps, Index, Other: Int;
+  Known: Boolean;
+begin
+  Result := TList<TTransactional>.Create();
+  Current := Found;
+  Steps := 0;
+  while (Current <> nil) and (Steps < 50) do
+  begin
+    for Index := 0 to Current.Transactional.Count - 1 do
+    begin
+      Known := False;
+      for Other := 0 to Result.Count - 1 do
+        if LowerCase(Result[Other].Name) = LowerCase(Current.Transactional[Index].Name) then
+          Known := True;
+      if not Known then
+        Result.Add(Current.Transactional[Index]);
+    end;
+    Current := FindClass(Classes, Current.Parent);
+    Steps := Steps + 1;
+  end;
+end;
+
+{ La sottoclasse che apre le transazioni: TClasse_Transactional ridefinisce ogni metodo
+  [Transactional] e lo chiama dentro PspTransactionEnter … Leave (pspdao). È lei che il file del
+  sito crea (TClasse_Create, qui sotto). '' se la classe non ha metodi così. }
+function TransactionalText(Classes: TList<TBeanClass>; Found: TBeanClass): string;
+var
+  Methods: TList<TTransactional>;
+  Method: TTransactional;
+  Index: Int;
+  Section, Keyword, Tail, Declarations, Bodies, Database, Call: string;
+begin
+  Result := '';
+  Methods := AllTransactional(Classes, Found);
+  if Methods.Count = 0 then
+    Exit;
+  { un DAO sa su quale base lavora; un servizio usa l'unica del sito }
+  if Found.Role = 'dao' then
+    Database := 'Self.TransactionDatabase()'
+  else
+    Database := '''''';
+  Declarations := '';
+  Bodies := '';
+  Section := '';
+  for Index := 0 to Methods.Count - 1 do
+  begin
+    Method := Methods[Index];
+    if Method.Section <> Section then
+    begin
+      Section := Method.Section;
+      Declarations := Declarations + '  ' + Section + LineEnd;
+    end;
+    Call := 'inherited ' + Method.Name + '(' + Method.Arguments + ')';
+    Keyword := 'procedure ';
+    Tail := Method.Name + Method.ParamsText;
+    if Method.ResultType <> '' then
+    begin
+      Keyword := 'function ';
+      Tail := Tail + ': ' + Method.ResultType;
+      Call := 'Result := ' + Call;
+    end;
+    Declarations := Declarations + '    ' + Keyword + Tail + '; override;' + LineEnd;
+    Bodies := Bodies
+      + Keyword + Found.Name + '_Transactional.' + Tail + ';' + LineEnd
+      + 'var' + LineEnd
+      + '  Scope_: TPspTransactionScope;' + LineEnd
+      + 'begin' + LineEnd
+      + '  Scope_ := nil;' + LineEnd
+      + '  try' + LineEnd
+      + '    Scope_ := PspTransactionEnter(Self.Db(), ' + Database + ', ''' + Method.Owner + '.' + Method.Name + ''', '''
+      + Method.Options + ''');' + LineEnd
+      + '    ' + Call + ';' + LineEnd
+      + '    PspTransactionLeave(Scope_);' + LineEnd
+      + '  except' + LineEnd
+      + '    on Error_: Exception do' + LineEnd
+      + '    begin' + LineEnd
+      + '      PspTransactionFail(Scope_, Error_);' + LineEnd
+      + '      raise;' + LineEnd
+      + '    end;' + LineEnd
+      + '  end;' + LineEnd
+      + 'end;' + LineEnd + LineEnd;
+  end;
+  Result := 'type' + LineEnd
+    + '  ' + Found.Name + '_Transactional = class(' + Found.Name + ')' + LineEnd
+    + Declarations
+    + '  end;' + LineEnd + LineEnd
+    + Bodies;
+end;
+
 function WiringText(Classes: TList<TBeanClass>; Found: TBeanClass): string;
 var
   Members: TList<TMember>;
@@ -1437,9 +1717,13 @@ begin
     KindName := 'wkDao';
     NewText := Found.Name + '.Create(Session)';
   end;
+  { una classe con metodi [Transactional] nasce dalla sottoclasse che apre le transazioni }
+  if AllTransactional(Classes, Found).Count > 0 then
+    NewText := Found.Name + '_Transactional' + Copy(NewText, Length(Found.Name), Length(NewText) - Length(Found.Name));
   { due funzioni semplici, che il registro chiama a ogni richiesta tramite il loro indirizzo: un
     oggetto nuovo, e l'oggetto Value nella proprietà che in Properties ha il posto Index }
-  Result := 'function ' + Found.Name + '_Create(Session: TPspDbSession): TObject;' + LineEnd
+  Result := TransactionalText(Classes, Found)
+    + 'function ' + Found.Name + '_Create(Session: TPspDbSession): TObject;' + LineEnd
     + 'begin' + LineEnd
     + '  Result := ' + NewText + ';' + LineEnd
     + 'end;' + LineEnd + LineEnd
@@ -1572,8 +1856,10 @@ var
   Classes: TList<TBeanClass>;
   Units: TList<String>;
   Reader: TReader;
-  Index, Other, Count: Int;
-  Body, Uses_, Setup: string;
+  Index, Other, Count, Position: Int;
+  Body, Uses_, Setup, Wanted, Fixed: string;
+  Items: TList<TToken>;
+  AnyTransactional: Boolean;
 begin
   Result := False;
   Output := '';
@@ -1610,6 +1896,24 @@ begin
       Reader.Classes := Classes;
       Reader.ReadUnit(True);
     end;
+    { una classe con metodi [Transactional] creata a mano è la classe com'è scritta, senza la
+      sottoclasse che apre le transazioni: i suoi metodi girerebbero senza, e nessuno avviserebbe }
+    AnyTransactional := False;
+    for Index := 0 to Classes.Count - 1 do
+      if AllTransactional(Classes, Classes[Index]).Count > 0 then
+      begin
+        AnyTransactional := True;
+        Wanted := LowerCase(Classes[Index].Name) + '.create';
+        for Other := 0 to Sources.Count - 1 do
+        begin
+          Items := Tokens(Sources[Other].Text);
+          for Position := 0 to Items.Count - 1 do
+            if (Items[Position].Kind = tkWord) and (Items[Position].Value = Wanted) then
+              raise EGenerate.Create(Sources[Other].FileName + ': ' + Classes[Index].Name + '.Create: la classe ha metodi '
+                + '[Transactional], e la transazione la apre solo l''oggetto che crea il file del sito (<bean>): creato '
+                + 'a mano girerebbe senza. Fattelo consegnare in una proprietà published');
+        end;
+      end;
     Body := '';
     Setup := '';
     Count := 0;
@@ -1663,6 +1967,32 @@ begin
           Uses_ := Uses_ + ', ' + Classes[Index].UnitName;
         end;
       end;
+    { le sottoclasse dei metodi [Transactional] ricopiano le intestazioni: servono pspdao e le unità
+      da cui l'unità della classe prende i suoi tipi }
+    if AnyTransactional then
+    begin
+      Fixed := ' sysutils generics.collections dateutils pspscript pspdate pspdb pspbean ';
+      Units.Add('pspdao');
+      Uses_ := Uses_ + ', pspdao';
+      for Index := 0 to Classes.Count - 1 do
+        for Position := 0 to Classes[Index].UnitUses.Count - 1 do
+        begin
+          if Classes[Index].Transactional.Count = 0 then
+            Break;
+          Wanted := Classes[Index].UnitUses[Position];
+          Count := 0;
+          if Pos(' ' + LowerCase(Wanted) + ' ', Fixed) >= 0 then
+            Count := 1;
+          for Other := 0 to Units.Count - 1 do
+            if LowerCase(Units[Other]) = LowerCase(Wanted) then
+              Count := 1;
+          if Count = 0 then
+          begin
+            Units.Add(Wanted);
+            Uses_ := Uses_ + ', ' + Wanted;
+          end;
+        end;
+    end;
     Output := '{ Scritta da pspbeans: non modificarla a mano, si rifà a ogni build.' + LineEnd
       + '  Collega alle pagine le classi del sito che derivano da TPspBean (vedi pspbean.pas). }' + LineEnd
       + 'unit ' + UnitName + ';' + LineEnd + LineEnd

@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, testcontrollers;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, testcontrollers, pspdao, StrUtils, pspdispatch, pspform, psptable, pspjson, pspcontext, pspauth, pspoidc, psppassword, testbeans;
 
 type
   TRigaDiProva_Object = class(TPspBeanObject)
@@ -1235,6 +1235,312 @@ begin
   Result := False;
 end;
 
+type
+  TDaoDichiarato_Transactional = class(TDaoDichiarato)
+  public
+    procedure DueDichiarate(const Primo, Secondo: string); override;
+    procedure UnoPoiGuasto(const Nome: string); override;
+    function UnoEConta(const Nome: string): Int; override;
+  end;
+
+procedure TDaoDichiarato_Transactional.DueDichiarate(const Primo, Secondo: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.DueDichiarate', '');
+    inherited DueDichiarate(Primo, Secondo);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TDaoDichiarato_Transactional.UnoPoiGuasto(const Nome: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.UnoPoiGuasto', '');
+    inherited UnoPoiGuasto(Nome);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+function TDaoDichiarato_Transactional.UnoEConta(const Nome: string): Int;
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TDaoDichiarato.UnoEConta', '');
+    Result := inherited UnoEConta(Nome);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+function TDaoDichiarato_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TDaoDichiarato_Transactional.Create(Session);
+end;
+
+procedure TDaoDichiarato_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TDaoDichiarato_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TDaoDichiarato_Wiring.TypeName: string;
+begin
+  Result := 'TDaoDichiarato';
+end;
+
+function TDaoDichiarato_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkDao;
+end;
+
+function TDaoDichiarato_Wiring.Lineage: string;
+begin
+  Result := ' tdaodichiarato tpspdao ';
+end;
+
+function TDaoDichiarato_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TDaoDichiarato_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TDaoDichiarato_Create;
+end;
+
+function TDaoDichiarato_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TDaoDichiarato_Assign;
+end;
+
+function TDaoDichiarato_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+type
+  TServizioDichiarato_Transactional = class(TServizioDichiarato)
+  protected
+    function Dentro: Boolean; override;
+  public
+    procedure TreInsieme(const Primo, Secondo, Terzo: string); override;
+    procedure TaceIlGuasto(const Nome: string); override;
+  end;
+
+function TServizioDichiarato_Transactional.Dentro: Boolean;
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), '', 'TServizioDichiarato.Dentro', '');
+    Result := inherited Dentro();
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TServizioDichiarato_Transactional.TreInsieme(const Primo, Secondo, Terzo: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), '', 'TServizioDichiarato.TreInsieme', '');
+    inherited TreInsieme(Primo, Secondo, Terzo);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TServizioDichiarato_Transactional.TaceIlGuasto(const Nome: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), '', 'TServizioDichiarato.TaceIlGuasto', '');
+    inherited TaceIlGuasto(Nome);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+function TServizioDichiarato_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TServizioDichiarato_Transactional.Create();
+end;
+
+procedure TServizioDichiarato_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TServizioDichiarato(Target).Dao := TDaoDichiarato(Value);
+  end;
+end;
+
+type
+  TServizioDichiarato_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TServizioDichiarato_Wiring.TypeName: string;
+begin
+  Result := 'TServizioDichiarato';
+end;
+
+function TServizioDichiarato_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TServizioDichiarato_Wiring.Lineage: string;
+begin
+  Result := ' tserviziodichiarato tpspservice ';
+end;
+
+function TServizioDichiarato_Wiring.Properties: string;
+begin
+  Result := 'Dao=object:TDaoDichiarato' + #10 + '';
+end;
+
+function TServizioDichiarato_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TServizioDichiarato_Create;
+end;
+
+function TServizioDichiarato_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TServizioDichiarato_Assign;
+end;
+
+function TServizioDichiarato_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCtlDichiarato_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TCtlDichiarato.Create();
+end;
+
+procedure TCtlDichiarato_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TCtlDichiarato(Target).Dao := TDaoDichiarato(Value);
+    1: TCtlDichiarato(Target).Servizio := TServizioDichiarato(Value);
+  end;
+end;
+
+type
+  TCtlDichiarato_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TCtlDichiarato_Wiring.TypeName: string;
+begin
+  Result := 'TCtlDichiarato';
+end;
+
+function TCtlDichiarato_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TCtlDichiarato_Wiring.Lineage: string;
+begin
+  Result := ' tctldichiarato tpspcontroller ';
+end;
+
+function TCtlDichiarato_Wiring.Properties: string;
+begin
+  Result := 'Dao=object:TDaoDichiarato' + #10 + 'Servizio=object:TServizioDichiarato' + #10 + '';
+end;
+
+function TCtlDichiarato_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TCtlDichiarato_Create;
+end;
+
+function TCtlDichiarato_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TCtlDichiarato_Assign;
+end;
+
+function TCtlDichiarato_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TCtlDichiarato_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TCtlDichiarato;
+end;
+
 function TCtlAzioni_Create(Session: TPspDbSession): TObject;
 begin
   Result := TCtlAzioni.Create();
@@ -2197,6 +2503,9 @@ initialization
   PspBeans().ProvideWiring(TGuardiaProva_Wiring.Create());
   PspBeans().ProvideWiring(TGuardiaZona_Wiring.Create());
   PspBeans().ProvideWiring(TDaoProva_Wiring.Create());
+  PspBeans().ProvideWiring(TDaoDichiarato_Wiring.Create());
+  PspBeans().ProvideWiring(TServizioDichiarato_Wiring.Create());
+  PspBeans().ProvideWiring(TCtlDichiarato_Wiring.Create());
   PspBeans().ProvideWiring(TCtlAzioni_Wiring.Create());
   PspBeans().ProvideWiring(TCtlAzioniChiuse_Wiring.Create());
   PspBeans().ProvideWiring(TErroriDiProva_Wiring.Create());
