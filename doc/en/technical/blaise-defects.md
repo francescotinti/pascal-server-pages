@@ -94,6 +94,13 @@ the list is new, and has not been reported. The rules for those who write code a
   `malloc`: a preloaded tracer sees only the C libraries.
 
 The dialect (strings counted from 0, `Pos` giving −1, missing names, things not to use) is in [`BLAISE.md`](../../BLAISE.md).
+- **Names of an enumeration asked from a unit with a dot in its name** (found on 2026-12-30, not reported;
+  programs in `~/.cache/psp/segnalazione-enum`): `TType.NameOf` and `TType.TryFromName` (ADR-0143) called
+  from a unit such as `dot.user`: at the second call the compilation stops ("Undeclared function 'user_0'");
+  with one call per function it compiles, but the names come out wrong and the program ends with a
+  segmentation fault. The same unit without the dot (`dotuser`) gives the right values. Remedy: the names are
+  asked only from units without a dot. The descriptor generator of `pasbernate` refuses a name with a dot when
+  a class has an enumerated property; the units written by our generator (`…beans.pas`) have no dots.
 - **`Halt` from inside the fiber scheduler** (found on 2026-12-23, not reported): `Halt` releases the
   program's global variables and then calls `exit()`, which makes the thread free its memory, while the
   other scheduler threads are still running and polling the reactor. Now and then the server ended an

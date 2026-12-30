@@ -132,8 +132,11 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   del file del sito accettano una proprietà di testo; `doc/oggetti/dao.md`). **Fatta K4** (la bottega: `TPaese` entità con la chiave `Codice`, `TSpedizioneDao` senza SQL scritto,
   il nome del paese di un ordine dal legame `TOrdine.Nazione`; pagine uguali). **Le chiavi di testo sono
   finite. Fatta C0** (lettura: Blaise dà già i nomi delle enumerazioni, `TTipo.NameOf` e `TryFromName`, e i
-  nomi da mostrare con `enum … end`; il disegno è in `HISTORY.md`). **Prossima: C1** (nella libreria: il
-  convertitore di una proprietà e i due pronti per le enumerazioni). Da sapere: con la cascata un oggetto legato con chiave di testo costa
+  nomi da mostrare con `enum … end`; il disegno è in `HISTORY.md`). **Fatta C1** (nella libreria: `Convert` e
+  `TOrmConverter`, le enumerazioni per nome o per numero, il generatore dei descrittori; le condizioni su una
+  proprietà convertita si scrivono coi valori della colonna). **Prossima: C2** (generatore e motore). Da
+  sapere: Blaise sbaglia i nomi di un'enumerazione chiesti da un'unità col punto nel nome
+  (`doc/tecnico/blaise-difetti.md`): si chiedono solo da unità senza punto. Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); i metodi `…ByText` nel motore (`TPspEntityDao`) arrivano
   con K3; su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga, per la sessione due oggetti.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
@@ -152,6 +155,9 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   stringhe condivise fra thread, e le fibre che aspettano un socket (misure su Linux e macOS, i due diff
   come proposta). Se l'autore accoglie le correzioni alle fibre: riprovare con la sua versione e rifare
   le misure del cliente PostgreSQL. Niente altro lì senza l'OK dell'utente.
+- Blaise, i nomi di un'enumerazione da un'unità col punto nel nome (trovato il 2026-12-30): i programmi
+  che lo riproducono sono in `~/.cache/psp/segnalazione-enum`; la segnalazione non è scritta, e si invia
+  solo con l'OK dell'utente.
 - Un programma piccolo che riproduca l'errore di segmento di `Halt` all'arresto: non scritto; da
   inviare solo con l'OK dell'utente.
 

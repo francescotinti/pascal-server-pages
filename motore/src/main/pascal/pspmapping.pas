@@ -149,6 +149,11 @@ begin
   FByFault.Add('boolean-texts', '%1: «%2» è conservata come testo: dev''essere un Boolean, con due testi diversi e non vuoti');
   FByFault.Add('read-only-class', '%1 si legge soltanto: %2 è rifiutato');
   FByFault.Add('version-not-integer', '%1: la versione «%2» dev''essere una colonna intera, non la chiave, mai NULL');
+  FByFault.Add('converter-not', '%1: il convertitore della proprietà «%2» non è un TOrmConverter');
+  FByFault.Add('converter-kind', '%1: il convertitore della proprietà «%2» deve dare una colonna di un tipo semplice');
+  FByFault.Add('converter-and-texts', '%1: la proprietà «%2» ha un convertitore e i due testi di un Boolean: o l''uno o gli altri');
+  FByFault.Add('enum-not', '%1: la proprietà «%2» non è di un tipo enumerato: EnumByName ed EnumByNumber sono per quelle');
+  FByFault.Add('enum-unknown', '%1: «%3» non è un valore della proprietà «%2»');
   FByFault.Add('key-kind', '%1: la chiave «%2» dev''essere un numero intero o un testo');
   FByFault.Add('key-missing', '%1: la chiave «%2» è un testo e la dà il programma: è vuota');
   FByFault.Add('key-is-text', '%1.%2: la chiave della classe è un testo: il metodo è %2ByText');

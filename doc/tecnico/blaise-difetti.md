@@ -94,6 +94,13 @@ sono nuovi, e non sono segnalati. Le regole per chi scrive codice sono in `BLAIS
   `malloc`: un tracciatore precaricato vede solo le librerie C.
 
 Il dialetto (stringhe contate da 0, `Pos` che dà −1, nomi che mancano, cose da non usare) è in `BLAISE.md`.
+- **Nomi di un'enumerazione chiesti da un'unità col punto nel nome** (trovato il 2026-12-30, non segnalato;
+  programmi in `~/.cache/psp/segnalazione-enum`): `TTipo.NameOf` e `TTipo.TryFromName` (ADR-0143) chiamati da
+  un'unità come `dot.user`: alla seconda chiamata la compilazione si ferma («Undeclared function 'user_0'»);
+  con una sola chiamata per funzione compila, ma i nomi escono sbagliati e il programma cade con un errore di
+  segmento. La stessa unità senza punto (`dotuser`) dà i valori giusti. Rimedio: i nomi si chiedono solo da
+  unità senza punto. Il generatore dei descrittori di `pasbernate` rifiuta un nome con il punto quando una
+  classe ha una proprietà enumerata; le unità scritte dal nostro generatore (`…beans.pas`) non hanno punti.
 - **`Halt` da dentro lo scheduler delle fibre** (trovato il 2026-12-23, non segnalato): `Halt` rilascia le
   variabili globali del programma e poi chiama `exit()`, che fa liberare al thread la sua memoria, mentre
   gli altri thread dello scheduler girano ancora e interrogano il reattore. Una volta ogni tanto il server

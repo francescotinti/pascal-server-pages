@@ -9,6 +9,29 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa C1: convertitori ed enumerazioni nella libreria
+
+- **Nella libreria** (`pasbernate` `3b149e5`, 29 test sulle quattro basi): `Into.Convert('Proprietà',
+  Convertitore)` con `TOrmConverter` (il tipo della colonna, `ToColumn`, `ToProperty`: l'`AttributeConverter`
+  di JPA), e il tipo `okEnum` per una proprietà enumerata, conservata per nome (predefinito) o per
+  numero (`Into.EnumByNumber`). Com'era nel disegno di C0: dove il piano incontra una proprietà
+  convertita tiene la proprietà «come la vede la tabella», e `OrmLoad`/`OrmStore` passano dal
+  convertitore. Nel resto della libreria è cambiata una sola cosa: nella ricerca per esempio
+  un'enumerazione al primo valore non conta.
+- **Il generatore dei descrittori** riconosce i tipi enumerati delle unità che legge (`TNome = (…)`,
+  `TNome = enum … end`) e scrive il codice: nome e numero insieme in lettura; in scrittura un testo
+  (cercato senza badare alle maiuscole) o un numero, rifiutati con `enum-unknown` se non sono un
+  valore; NULL è il primo valore.
+- **Un difetto di Blaise trovato qui**: i nomi di un'enumerazione chiesti da un'unità col punto nel
+  nome (`shelf.orm`) non compilano alla seconda chiamata e con una sola danno valori sbagliati e un
+  errore di segmento; senza punto vanno. È in `doc/tecnico/blaise-difetti.md`, i programmi che lo
+  riproducono in `~/.cache/psp/segnalazione-enum`; non segnalato (serve l'OK dell'utente). Rimedio:
+  il generatore rifiuta un nome d'unità col punto quando c'è una proprietà enumerata, e l'unità di
+  prova dei descrittori si chiama ora `shelfdescriptors`.
+- **Nel motore**: i testi italiani dei cinque messaggi nuovi. Le enumerazioni nelle classi dei siti
+  arrivano con C2.
+- **Prove**: 310 test coi tre server, prove dal vivo 210 / 10 / 5 / 277, risposte registrate 234.
+
 ## 2026-12-30 — Tappa C0: lettura per enumerazioni e convertitori
 
 - **Che cosa dà Blaise** (ADR-0143 del compilatore, provato con un programma in
