@@ -2334,6 +2334,25 @@ begin
     + 'where r.id = :numero').SetInteger('numero', 1).Rows(Found);
   AssertEquals(1, Found.Count);
   AssertEquals(Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.id = 1').Count()), Int(Found[0].AsInteger(1)));
+  { oggetti confrontati come oggetti, per chiave; member of ed elements() }
+  AssertEquals(Int(Departments_.CreateQuery('from TReparto r where r.Articoli is not empty').Count()),
+    Int(Departments_.CreateQuery('from TReparto r where exists (from TArticoloLegato a where a.Reparto = r)').Count()));
+  AssertEquals(Int(Departments_.CreateQuery('from TReparto r where r.Articoli is not empty').Count()),
+    Int(Departments_.CreateQuery('from TReparto r where r in (select a.Reparto from TArticoloLegato a)').Count()));
+  AssertEquals(Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.id = 1').Count()),
+    Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto = :reparto').SetInteger('reparto', 1).Count()));
+  AssertEquals(Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.id = 1').Count()),
+    Int(Linked.CreateQuery('from TArticoloLegato a where exists (from TReparto r where a member of r.Articoli and r.id = 1)').Count()));
+  AssertEquals(Int(Departments_.CreateQuery('from TReparto r where r.Articoli is not empty').Count()),
+    Int(Departments_.CreateQuery('from TReparto r where exists elements(r.Articoli)').Count()));
+  Message := '';
+  try
+    Departments_.CreateQuery('from TReparto r where r member of r.Articoli');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('query, colonna 23: TArticoloLegato e TReparto non vanno insieme', Message);
   { anche in «having» }
   Found := TList<TPspRow>.Create();
   Departments_.CreateQuery('select r.Nome from TReparto r left join r.Articoli a group by r.Nome '

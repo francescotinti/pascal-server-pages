@@ -9,6 +9,23 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-31 — A2: oggetti confrontati come oggetti, `member of`, `elements()`
+
+Seconda tappa (`pasbernate` `2beae14`, 30 test sui quattro server).
+
+- **Un oggetto dove un confronto vuole un valore è la sua chiave**: `p.Categoria = c`, `c in (select
+  p.Categoria from …)`, `p.Categoria = :categoria`, `p.Categoria is null`. Per un oggetto legato è la
+  colonna del legame, senza join. Vale solo con `=`, `<>`, `in`, `is null` e come valore di una
+  sottoquery: altrove (`upper(c)`, `p.Categoria > 1`, `select p.Categoria`) resta il rifiuto di prima.
+  Due oggetti di tabelle diverse sono rifiutati («TArticoloLegato e TReparto non vanno insieme»).
+- **`x member of a.Lista`**, `not member of`, e `x in elements(a.Lista)`: la stessa `exists` di `is
+  empty`, con in più la chiave dell'elemento; liste e molti a molti. `exists elements(a.Lista)` è `is
+  not empty`.
+- Scelte mie: `select p.Categoria` resta rifiutata (in HQL dà l'oggetto: qui gli oggetti legati si
+  leggono con `join fetch`); niente `max(elements(…))` né `indices()`; un parametro confrontato con un
+  oggetto è la chiave (`SetInteger`, `SetText`), non c'è un `SetObject`.
+- Cambia un rifiuto: `a.id in (select b from TBook b)` prima era rifiutata, ora confronta le chiavi.
+
 ## 2026-12-31 — A1: `all`, `any`, `some`, `every`; la sottoquery fra i valori di `select`
 
 Prima tappa del piano «sottoquery come in HQL» (`pasbernate` `b524ce9`, 30 test sui quattro server).

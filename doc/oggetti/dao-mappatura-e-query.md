@@ -266,12 +266,19 @@ la base in uso.
   alias delle query di fuori (un nome usato due volte è del più vicino) e valgono join, `group by`,
   `having`, parametri, altre sottoquery; non `join fetch` né `order by`. Usata come valore sceglie
   un valore solo (`select p.id`, non `select p`); il filtro fisso della sua classe vale anche lì.
-  Gli oggetti si confrontano per chiave: `p.Categoria.id = c.id`, non `p.Categoria = c`.
   Tutte le righe o qualcuna: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any
   (select …)`; `every` vale `all`, `some` vale `any`. SQLite non ha né `all` né `any`: lì la query
   diventa una `exists` attorno alla sottoquery, con le stesse righe (cambia solo sotto un `not`, se la
   sottoquery dà un NULL). Una sottoquery sta anche fra i valori di `select`: `select c.Nome, (select
   count(*) from TProdotto p where p.Categoria.id = c.id) from TCategoria c`.
+- **Oggetti confrontati come oggetti**, cioè per chiave: `p.Categoria = c`, `p.Categoria <> c`,
+  `p.Categoria = :categoria` (il parametro è la chiave: `SetInteger`, `SetText`), `c in (select
+  p.Categoria from TProdotto p)`, `p.Categoria is null`. Vale con `=`, `<>`, `in`, `is null` e come
+  valore di una sottoquery; due oggetti di tabelle diverse sono rifiutati. `e member of p.Etichette` e
+  `e in elements(p.Etichette)` dicono che l'oggetto (o la chiave data come parametro) è uno della
+  lista, `not member of` che non lo è; `exists elements(p.Etichette)` è `p.Etichette is not empty`.
+  Un oggetto legato non è un valore di `select` (`select p.Categoria` è rifiutata: si chiede una
+  proprietà, o `join fetch`).
 - **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` porta la categoria nella stessa
   lettura. Su una lista (`from TSchedaTecnica s left join fetch s.Voci`) la lista arriva con una seconda
   lettura, una sola per tutti gli oggetti trovati: ogni oggetto compare una volta e le pagine sono
@@ -303,7 +310,8 @@ la base in uso.
   scritta nel codice (`CreateQuery`) si rilegge a ogni chiamata. Nel file del sito un «minore» si
   scrive `&lt;`.
 - **Che cosa non c'è** (c'è in HQL): le sottoquery nel `from` (tabelle derivate, `lateral`) e in
-  `order by`, `order by` e `limit` dentro una sottoquery; `update` e `delete` in blocco, `select new`, più
+  `order by`, `order by` e `limit` dentro una sottoquery, `elements()` altrove che dopo `in` ed `exists`,
+  `indices()`; `update` e `delete` in blocco, `select new`, più
   classi dopo `from`, query polimorfe, `right` e `full join`, `elements()`, `member of`. Per quelle
   resta l'SQL scritto in un DAO.
 

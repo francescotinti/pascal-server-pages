@@ -280,7 +280,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   italiani, test, documenti).
 - **Sottoquery come in HQL, costi, how-to** (approvato il 2026-12-30, in quest'ordine). ✅ **A1**: `all`,
   `any`, `some`, `every` davanti a una sottoquery; la sottoquery nel `select`, provata e dichiarata.
-  **A2**: confronto fra oggetti (`p.Categoria = c`, `select p` in una sottoquery), `member of`,
+  ✅ **A2**: confronto fra oggetti (`p.Categoria = c`, `select p` in una sottoquery), `member of`,
   `elements()`. **M**: la misura (sottoquery, join, `is empty`/`size()`, SQL scritto; il costo di leggere
   e tradurre il testo), sulla base della bottega e sui tre server; dopo A1, rifatta per ciò che A2
   aggiunge. **D**: `doc/howto/` con la traduzione, un file per compito, tredici titoli (sito nuovo,

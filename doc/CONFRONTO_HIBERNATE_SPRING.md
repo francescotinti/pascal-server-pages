@@ -68,7 +68,8 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | 17. HQL | `select`, `join`, `where`, `group by`, `having`, `order by`, aggregati | **c'è** |
 | | Funzioni | **in parte**: `lower`, `upper`, `trim`, `length`, `coalesce`, `size`; non date, `concat`, `substring`, `cast` |
 | | sottoquery, `exists` | **c'è** nelle condizioni (`in`, `exists`, un valore, `all`, `any`, `some`, `every`; anche correlate) e fra i valori di `select`; non nel `from` né in `order by` |
-| | `case`, `member of` | **manca** (`is empty` e `size()` coprono il caso più comune) |
+| | `member of`, `elements()` | **c'è** (`member of`, `in elements()`, `exists elements()`; oggetti confrontati per chiave) |
+| | `case` | **manca** |
 | | `right join`, `full join` | **manca** (scelta) |
 | | Polimorfismo | **manca** (non c'è ereditarietà) |
 | 18–20. Criteria | Query costruite dal codice | **in parte**: `TPspExample` (esempio più condizioni, `AnyOf`, ordine, `Fetch`, `CountBy`, `SumOf`); non un albero di espressioni |

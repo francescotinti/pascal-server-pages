@@ -266,12 +266,20 @@ for the database in use.
   can be named (a name used twice belongs to the nearest), and joins, `group by`, `having`,
   parameters and other subqueries are allowed; `join fetch` and `order by` are not. Used as a value
   it selects exactly one value (`select p.id`, not `select p`); the fixed filter of its class applies
-  there too. Objects are compared by key: `p.Categoria.id = c.id`, not `p.Categoria = c`.
+  there too.
   Every row or some row: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any
   (select …)`; `every` is `all`, `some` is `any`. SQLite has neither `all` nor `any`: there the
   query becomes an `exists` around the subquery, with the same rows (it differs only under a `not`,
   when the subquery gives a NULL). A subquery is also a value of `select`: `select c.Nome, (select
   count(*) from TProdotto p where p.Categoria.id = c.id) from TCategoria c`.
+- **Objects compared as objects**, that is by key: `p.Categoria = c`, `p.Categoria <> c`,
+  `p.Categoria = :categoria` (the parameter is the key: `SetInteger`, `SetText`), `c in (select
+  p.Categoria from TProdotto p)`, `p.Categoria is null`. It holds with `=`, `<>`, `in`, `is null` and
+  as the value of a subquery; two objects of different tables are refused. `e member of p.Etichette`
+  and `e in elements(p.Etichette)` say that the object (or the key given as a parameter) is one of
+  the list, `not member of` that it is not; `exists elements(p.Etichette)` is `p.Etichette is not
+  empty`. A linked object is not a value of `select` (`select p.Categoria` is refused: ask for a
+  property, or use `join fetch`).
 - **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` brings the category in the same
   read. On a list (`from TSchedaTecnica s left join fetch s.Voci`) the list arrives with a second
   read, one for all the objects found: each object appears once and pages are whole (in HQL it is a
@@ -302,7 +310,8 @@ for the database in use.
   the program saying its name, not the page that would one day use it. A query written in the code
   (`CreateQuery`) is read again at every call. In the site file a "less than" is written `&lt;`.
 - **What is not there** (HQL has it): subqueries in `from` (derived tables, `lateral`) and in
-  `order by`, `order by` and `limit` inside a subquery; bulk `update` and `delete`, `select new`, several
+  `order by`, `order by` and `limit` inside a subquery, `elements()` elsewhere than after `in` and
+  `exists`, `indices()`; bulk `update` and `delete`, `select new`, several
   classes after `from`, polymorphic queries, `right` and `full join`, `elements()`, `member of`. For
   those there is still SQL written in a DAO.
 
