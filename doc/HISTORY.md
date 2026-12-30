@@ -9,6 +9,24 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Piano Q: le sottoquery nel linguaggio di query
+
+Chieste dall'utente rispondendo alle domande di F3. Due tappe.
+
+- **Q1, nella libreria** (`pasbernate` `f3d0df0`, 30 test): una query fra parentesi dentro una
+  condizione. `x [not] in (select …)`, `[not] exists (…)`, e una sottoquery come valore in un
+  confronto (`= (select max(…) …)`). Dentro si nominano gli alias delle query di fuori (correlata);
+  valgono join, percorsi col punto, `group by`, `having`, parametri e altre sottoquery; non
+  `join fetch` né `order by`. Il lettore legge una query dentro l'altra (`ParseQuery`), il
+  traduttore tiene per ogni sottoquery le sue tabelle e, a parte, quelle di fuori; gli alias
+  dell'SQL hanno un contatore solo, così l'SQL delle query di prima è uguale. Provata su SQLite,
+  PostgreSQL, MariaDB e MySQL. Nel README anche la riga sul `Close` di `TOrmBasedb` (domanda 15).
+- **Q2, nel motore**: commit nuovo in `toolchain.version`, sei testi italiani, verifiche nel test
+  dei legami (anche in `having` e in `with`), `dao-mappatura-e-query.md` e la traduzione.
+- Scelte mie: solo nelle condizioni (non in `select`, `from`, `order by`); niente `all`, `any`,
+  `some`; gli oggetti si confrontano per chiave; rifiutate in un filtro fisso. Non misurato quanto
+  costano; nessun sito d'esempio le usa ancora.
+
 ## 2026-12-30 — Le quindici risposte, e il difetto delle enumerazioni già corretto in Blaise
 
 - L'utente ha risposto **sì a tutte e quindici** le domande di F3, con un'eccezione: le sottoquery

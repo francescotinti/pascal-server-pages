@@ -97,6 +97,12 @@ begin
   FByFault.Add('hql-word-name', 'il nome di una proprietà');
   FByFault.Add('hql-word-class', 'il nome di una classe');
   FByFault.Add('hql-word-alias', 'un alias');
+  FByFault.Add('hql-word-sub', 'una sottoquery («select … from …»)');
+  FByFault.Add('hql-word-no-fetch', 'una join senza «fetch» (una sottoquery non dà oggetti)');
+  FByFault.Add('hql-sub-one', 'query, colonna %1: una sottoquery usata come valore sceglie un valore solo («select x from …»)');
+  FByFault.Add('hql-sub-no-table', 'query, colonna %1: la classe «%2» della sottoquery non ha una tabella');
+  FByFault.Add('hql-sub-database', 'query, colonna %1: la classe «%2» della sottoquery sta in un''altra base di dati');
+  FByFault.Add('hql-sub-filter', 'un filtro fisso non può avere una sottoquery: va scritta in una formula');
   FByFault.Add('hql-wrong-class', '%1: la query parla di %2, non di %3');
   FByFault.Add('hql-no-property', 'query, colonna %1: la classe %2 non ha una proprietà «%3»');
   FByFault.Add('hql-through-list', 'query, colonna %1: «%2» è una lista: un punto non la attraversa (ci vuole una join)');

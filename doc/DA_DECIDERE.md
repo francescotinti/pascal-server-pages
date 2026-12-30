@@ -245,13 +245,16 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   non ci sono `merge`, `lock`, `saveOrUpdate` sulla sessione. La sessione non è un oggetto del
   file del sito (non si inietta: si chiede con `PspEntitySession(Db())`), e le pagine non la vedono.
   Nella libreria la vecchia `TOrmSession` (gli oggetti seguiti) ora si chiama `TOrmIdentityMap`.
-- **Linguaggio di query** (H5): scostamenti da HQL confermati dall'utente (2026-12-30), tranne le sottoquery, che si fanno (piano Q, `ROADMAP.md`): i nomi non
+- **Linguaggio di query** (H5): scostamenti da HQL confermati dall'utente (2026-12-30), tranne le sottoquery, fatte lo stesso giorno (piano Q): i nomi non
   distinguono maiuscole e minuscole; `join fetch` su una lista fa due letture (nessun doppione, pagine
   intere) invece di una; `with` non passa per altri legami; l'alias di una lista caricata con `join
   fetch` non si può usare nelle condizioni. Una query scritta nel codice si rilegge a ogni chiamata
   (quanto costa non è misurato): quelle col nome no. `Count` non vale per le query che raggruppano.
   Ciò che si sceglie senza `count` e simili deve stare nel `group by`: lo dice la base, non l'ORM.
-  Non ci sono sottoquery, scritture in blocco, `select new`, più classi dopo `from`.
+  Le sottoquery ci sono dal 2026-12-30 nelle condizioni (`in`, `exists`, un valore); scelte mie da
+  confermare: non in `select`, `from`, `order by`; niente `all`, `any`, `some`; gli oggetti si
+  confrontano per chiave (`b.Autore.id = a.id`); in un filtro fisso sono rifiutate. Non misurato quanto
+  costano. Non ci sono scritture in blocco, `select new`, più classi dopo `from`.
 - **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti (i prodotti arrivano
   in una lettura sola, nell'ordine dei numeri: P5), non è nella mappa del sito e
   non c'è un elenco di tutte le etichette. Nessuna pagina del sito usa `CreateQuery` da una vista:

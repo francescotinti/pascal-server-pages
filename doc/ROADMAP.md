@@ -274,7 +274,10 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   lo stato dell'ordine.
   ✅ F1 l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine; ✅ F2 l'annullamento
   di `[Transactional]` sui tre server delle basi, nei test del motore; ✅ F3 l'elenco delle «scelte
-  mie da confermare» dell'ORM, in domande brevi per l'utente.
+  mie da confermare» dell'ORM, in domande brevi per l'utente (risposte: sì a tutte, 2026-12-30).
+- **Sottoquery nel linguaggio di query** (chieste dall'utente il 2026-12-30): ✅ Q1 nella libreria
+  (`in (select …)`, `exists (…)`, una sottoquery come valore; correlate); ✅ Q2 nel motore (testi
+  italiani, test, documenti).
 
 ## Rischi noti
 - **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira

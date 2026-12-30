@@ -259,6 +259,15 @@ for the database in use.
   many-to-many. On a list it gives a row per item, as in HQL: to avoid duplicates
   `select distinct s from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Without a join:
   `s.Etichette is empty`, `is not empty`, `size(s.Etichette) >= 2`.
+- **Subqueries**: a query between parentheses inside a condition (`where`, `having`, `with`), about
+  any class of the same database. Its rows: `c.id in (select p.Categoria.id from TProdotto p where
+  p.Prezzo > 5000)`, `not in`. Whether there are any: `exists (from TProdotto p where p.Categoria.id
+  = c.id)`, `not exists`. One value, compared like a column: `p.Prezzo = (select max(x.Prezzo) from
+  TProdotto x where x.Categoria.id = p.Categoria.id)`. Inside, the aliases of the queries around it
+  can be named (a name used twice belongs to the nearest), and joins, `group by`, `having`,
+  parameters and other subqueries are allowed; `join fetch` and `order by` are not. Used as a value
+  it selects exactly one value (`select p.id`, not `select p`); the fixed filter of its class applies
+  there too. Objects are compared by key: `p.Categoria.id = c.id`, not `p.Categoria = c`.
 - **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` brings the category in the same
   read. On a list (`from TSchedaTecnica s left join fetch s.Voci`) the list arrives with a second
   read, one for all the objects found: each object appears once and pages are whole (in HQL it is a
@@ -288,7 +297,8 @@ for the database in use.
   The text is read once and checked at startup, with the classes: a query that does not hold stops
   the program saying its name, not the page that would one day use it. A query written in the code
   (`CreateQuery`) is read again at every call. In the site file a "less than" is written `&lt;`.
-- **What is not there** (HQL has it): subqueries, bulk `update` and `delete`, `select new`, several
+- **What is not there** (HQL has it): subqueries in `select`, `from` and `order by`, `all`, `any` and
+  `some`; bulk `update` and `delete`, `select new`, several
   classes after `from`, polymorphic queries, `right` and `full join`, `elements()`, `member of`. For
   those there is still SQL written in a DAO.
 

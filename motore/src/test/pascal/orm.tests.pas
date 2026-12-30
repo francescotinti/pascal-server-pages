@@ -2312,6 +2312,39 @@ begin
       Message := E.Message;
   end;
   AssertEquals('query, colonna 30: la classe TArticoloLegato non ha una proprietà «Colore»', Message);
+  { ---- sottoquery: in, exists, un valore; dentro si nominano gli alias di fuori ---- }
+  AssertTrue(Departments_.CreateQuery('from TReparto r where r.Articoli is not empty').Count() > 0);
+  AssertEquals(Int(Departments_.CreateQuery('from TReparto r where r.Articoli is not empty').Count()),
+    Int(Departments_.CreateQuery('from TReparto r where exists (from TArticoloLegato a where a.Reparto.id = r.id)').Count()));
+  AssertEquals(Int(Departments_.CreateQuery('from TReparto r where r.Articoli is empty').Count()),
+    Int(Departments_.CreateQuery('from TReparto r where not exists (select a.id from TArticoloLegato a where a.Reparto.id = r.id)').Count()));
+  AssertEquals(Int(Departments_.CreateQuery('select distinct r from TReparto r join r.Articoli a where a.Posto >= :posto').SetInteger('posto', 2).Count()),
+    Int(Departments_.CreateQuery('from TReparto r where r.id in (select a.Reparto.id from TArticoloLegato a where a.Posto >= :posto)').SetInteger('posto', 2).Count()));
+  AssertTrue(Linked.CreateQuery('from TArticoloLegato a where a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count() >= 1);
+  AssertEquals(Int(Linked.CreateQuery('from TArticoloLegato a where a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count()),
+    Int(Linked.CreateQuery('from TArticoloLegato a join a.Reparto r with a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count())
+    + Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.id is null and a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count()));
+  { anche in «having» }
+  Found := TList<TPspRow>.Create();
+  Departments_.CreateQuery('select r.Nome from TReparto r left join r.Articoli a group by r.Nome '
+    + 'having count(a) >= (select count(*) from TReparto x where x.id = 1)').Rows(Found);
+  AssertEquals(Int(Departments_.CreateQuery('from TReparto r where size(r.Articoli) >= 1').Count()), Found.Count);
+  Message := '';
+  try
+    Departments_.CreateQuery('from TReparto r where r.id in (select a.id, a.Posto from TArticoloLegato a)');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('query, colonna 32: una sottoquery usata come valore sceglie un valore solo («select x from …»)', Message);
+  Message := '';
+  try
+    Departments_.CreateQuery('from TReparto r where exists (from TArticoloLegato a join fetch a.Reparto)');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('query, colonna 59: atteso una join senza «fetch» (una sottoquery non dà oggetti), trovato «fetch»', Message);
   Message := '';
   try
     Linked.NamedQuery('altra');
