@@ -9,6 +9,15 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa F2: l'annullamento di `[Transactional]` sui tre server delle basi
+
+Un test nuovo del motore (`DeclaredTransactionsOnTheServers`, 312 test): con `PSP_TEST_PG`,
+`PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` l'oggetto creato come lo crea il file del sito prova, su ogni
+server: due righe confermate; una riga e poi un errore del sito; una riga e poi un errore della base
+(chiave doppia); la scrittura rifiutata in sola lettura; `'requires-new'` che conferma per conto suo
+dopo che chi chiama ha già scritto e poi annulla (il caso che su SQLite non si può provare, perché chi
+scrive tiene il file). Passato al primo giro sui tre server: nessun difetto trovato.
+
 ## 2026-12-30 — Tappa F1: l'annullamento provato dal sito anche per il prodotto nuovo e per l'ordine
 
 Due verifiche nuove nella prova della bottega (279), con la tecnica di quella che c'era: un trigger

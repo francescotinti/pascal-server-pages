@@ -62,6 +62,7 @@ type
     procedure TheActionBindingIsCurrent;
     procedure TheSiteFileFillsControllers;
     procedure DeclaredTransactions;
+    procedure DeclaredTransactionsOnTheServers;
     procedure JsonBodiesFillActions;
     procedure ApiAnswersAndProblems;
     procedure NestedJsonInAndOut;
@@ -2542,6 +2543,91 @@ begin
   AssertEquals(11, Wired.Conta());
   AssertFalse(Session.InTransaction('prova'));
   Session.Finish();
+end;
+
+{ Lo stesso sui tre server delle basi (PSP_TEST_PG, PSP_TEST_MYSQL, PSP_TEST_MYSQL8): ciò che un
+  metodo [Transactional] ha scritto prima di un errore non resta, sia l'errore del sito o della
+  base; in sola lettura non si scrive; 'requires-new' conferma per conto suo anche se chi chiama
+  poi annulla (qui anche dopo che chi chiama ha scritto: su SQLite non si può). }
+procedure TControllerTests.DeclaredTransactionsOnTheServers;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Server: Int;
+  Address, Message, KeyColumn: string;
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Make: TPspCreateFunction;
+  Wired: TDaoDichiarato;
+begin
+  Make := PspBeans().FindWiring('TDaoDichiarato').Creator();
+  for Server := 0 to 2 do
+  begin
+    Address := GetEnvironmentVariable(Variables[Server]);
+    if Address = '' then
+      Continue;
+    Registry := TPspDbRegistry.Create();
+    Registry.Add('prova', Address);
+    Session := TPspDbSession.Create(Registry);
+    if Pos('postgres', Address) = 0 then
+      KeyColumn := 'id serial primary key'
+    else
+      KeyColumn := 'id integer auto_increment primary key';
+    Session.Prepare('prova', 'drop table if exists dichiarate');
+    Session.Execute();
+    Session.Prepare('prova', 'create table dichiarate (' + KeyColumn + ', nome varchar(80) not null unique)');
+    Session.Execute();
+    Wired := TDaoDichiarato(Make(Session));
+    AssertEquals('TDaoDichiarato_Transactional', Wired.ClassName);
+    Wired.DueDichiarate('uno', 'due');
+    AssertEquals(Variables[Server] + ': due righe', 2, Wired.Conta());
+    AssertFalse(Session.InTransaction('prova'));
+    { un errore del sito dopo una riga }
+    Message := '';
+    try
+      Wired.UnoPoiGuasto('tre');
+    except
+      on E: Exception do
+        Message := E.Message;
+    end;
+    AssertEquals('errore del sito', Message);
+    AssertEquals(Variables[Server] + ': dopo l''errore del sito', 2, Wired.Conta());
+    { un errore della base alla seconda riga: la prima non resta }
+    Message := '';
+    try
+      Wired.DueDichiarate('quattro', 'uno');
+    except
+      on E: Exception do
+        Message := E.Message;
+    end;
+    AssertTrue(Variables[Server] + ': la chiave doppia è un errore', Message <> '');
+    AssertEquals(Variables[Server] + ': dopo l''errore della base', 2, Wired.Conta());
+    AssertFalse(Session.InTransaction('prova'));
+    { sola lettura }
+    AssertEquals(2, Wired.ContaInLettura());
+    Message := '';
+    try
+      Wired.ScriveInLettura('cinque');
+    except
+      on E: Exception do
+        Message := E.Message;
+    end;
+    AssertEquals('DB.Execute: la transazione aperta su prova è di sola lettura: non si scrive', Message);
+    AssertEquals(Variables[Server] + ': dopo la scrittura rifiutata', 2, Wired.Conta());
+    { una transazione sua: chi chiama scrive, poi annulla; la riga a parte resta, l'altra no }
+    Session.BeginTransaction('prova');
+    Wired.Inserisci('fuori');
+    Wired.UnoAParte('a parte');
+    AssertTrue(Session.InTransaction('prova'));
+    Session.Rollback('prova');
+    AssertEquals(Variables[Server] + ': dopo l''annullamento di chi chiama', 3, Wired.Conta());
+    Session.Prepare('prova', 'select count(*) as quante from dichiarate where nome = :nome');
+    Session.ParamText('nome', 'a parte');
+    AssertEquals(1, Int(Session.FieldInt('quante')));
+    Session.Prepare('prova', 'drop table dichiarate');
+    Session.Execute();
+    Session.Finish();
+  end;
 end;
 
 function TControllerTests.MainFile(const Name: string): string;
