@@ -9,6 +9,21 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — La prova dell'annullamento nella bottega
+
+- **Chiesta dall'utente** dopo TX4, che l'aveva lasciata fra le cose non provate. Nella prova della
+  bottega (`CategoriesAndNewProducts`) una verifica nuova: uno script mette nella base di prova un
+  trigger che rifiuta l'etichetta «broken»; il modulo del prodotto è salvato con un nome nuovo, una
+  caratteristica nuova e quell'etichetta. `TProductService.SaveProduct` scrive prodotto e
+  caratteristiche, poi la base rifiuta l'etichetta: la risposta è 500, e dopo il prodotto ha il nome
+  di prima, nessuna caratteristica e le etichette di prima; un salvataggio successivo riesce. Il
+  sito non è cambiato: il guasto lo dà la base, non un interruttore nel codice.
+- **Controprova**: tolto `[Transactional]` da `SaveProduct` e ricompilato, la verifica fallisce (il
+  nome resta quello nuovo e la caratteristica c'è: ogni DAO aveva confermato per conto suo).
+  Rimesso l'attributo, passa. Il conto della bottega è 277.
+- **Non provato**: l'annullamento di `CreateProduct` e quello dell'ordine (`TOrdineDao.Scrivi`) dal
+  sito; sugli altri tre server delle basi (la prova della bottega gira su SQLite).
+
 ## 2026-12-30 — Tappa TX4: la bottega con le transazioni dichiarate
 
 - **I quattro DAO**: `TCategoriaDao.Scambia(Prima, Seconda)`, `TOrdineDao.Scrivi(Carrello, Dati, …)`,

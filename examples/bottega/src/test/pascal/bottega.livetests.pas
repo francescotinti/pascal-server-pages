@@ -1088,7 +1088,9 @@ end;
   dalla vendita. }
 procedure TBottegaLiveTests.CategoriesAndNewProducts;
 var
-  Created, NewProduct, Double, DoubleNumber, Board, OpenedVersion, SavedVersion: string;
+  Created, NewProduct, Double, DoubleNumber, Board, OpenedVersion, SavedVersion, Script, Refused: string;
+  ExitCode: Int;
+  Kept: TTestResponse;
 begin
   Self.Check('categoria: creata, in fondo al menu, con l indirizzo ricavato dal nome');
   Self.ExpectEquals('302 /admin/categorie', Self.Submit(FVisitor, 'admin/categorie', ['azione=crea', 'nome=Tessili per la casa', 'slug=', 'descrizione=Lino e cotone']), 'categoria creata');
@@ -1145,6 +1147,31 @@ begin
   Self.SaveProduct(NewProduct, ['peso=600']);
   FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<p class="etichette"><a href="etichetta/lino">lino</a></p>');
   FVisitor.Get('admin/prodotti/2').ExpectText('name="etichette" value="fatto a mano, regalo"');
+  { l'annullamento: il servizio (TProductService.SaveProduct, [Transactional]) scrive il prodotto, le
+    caratteristiche e per ultime le etichette. Qui la base rifiuta un'etichetta (un trigger messo
+    dalla prova): ciò che era già stato scritto, nome e caratteristiche, deve tornare com'era }
+  Self.Check('prodotto: se il salvataggio fallisce a metà non resta scritto nulla');
+  Script := FDataFolder + '/refuse_tag.py';
+  PutFile(Script, 'import sqlite3, sys' + #10
+    + 'base = sqlite3.connect(sys.argv[1], timeout=5)' + #10
+    + 'if sys.argv[2] == "on":' + #10
+    + '    base.execute("create trigger refuse_broken_tag before insert on etichette when new.nome = ''broken'' "' + #10
+    + '                 "begin select raise(abort, ''tag refused by the test''); end")' + #10
+    + 'else:' + #10
+    + '    base.execute("drop trigger refuse_broken_tag")' + #10
+    + 'base.commit()' + #10
+    + 'print(base.execute("select count(*) from sqlite_master where name = ''refuse_broken_tag''").fetchone()[0])' + #10);
+  Self.ExpectEquals('1', WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'on'], ExitCode)), 'il trigger della prova');
+  Refused := Self.SaveProduct(NewProduct, ['nome=Tovaglia rovinata', 'con_caratteristiche=1', 'caratteristiche=Tessuto: lino',
+    'con_etichette=1', 'etichette=lino, broken']);
+  Self.ExpectEquals('500', Word(Refused, 0), 'il salvataggio con l''etichetta rifiutata');
+  Self.ExpectEquals('0', WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'off'], ExitCode)), 'il trigger tolto');
+  Kept := FVisitor.Get('admin/prodotti/' + NewProduct);
+  Kept.ExpectText('name="nome" value="Tovaglia di lino"').ExpectNoText('Tovaglia rovinata').ExpectNoText('Tessuto: lino')
+    .ExpectText('name="etichette" value="lino"');
+  FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<h1>Tovaglia di lino</h1>');
+  { e dopo il sito salva come prima: la transazione fallita non ha lasciato nulla sulla connessione }
+  Self.ExpectEquals('302 /admin/prodotti/' + NewProduct, Self.SaveProduct(NewProduct, ['peso=600']), 'un salvataggio dopo quello fallito');
   Self.Check('prodotto: un nome già usato dà un indirizzo diverso');
   Double := Self.Submit(FVisitor, 'admin/prodotti/nuovo', ['nome=Tovaglia di lino', 'categoria=5', 'prezzo=1', 'giacenza=0', 'peso=0', 'colore=#aabbcc']);
   DoubleNumber := AfterLast(Double, '/');

@@ -119,7 +119,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `TSchedaTecnicaDao` con l'attributo, senza campi d'appoggio; `TProductService` salva il prodotto
   dell'area con caratteristiche ed etichette; pagine uguali). **Il piano è finito.** Da sapere: il
   controllo degli oggetti creati a mano vede solo le unità date al generatore, non il programma né
-  i test del sito; l'annullamento è provato nei test del motore, non da una prova del sito. Gli altri candidati non sono approvati.
+  i test del sito; l'annullamento è provato anche dal sito (la prova della bottega fa rifiutare alla base un'etichetta
+  a metà del salvataggio di un prodotto: 277 verifiche). Gli altri candidati non sono approvati.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

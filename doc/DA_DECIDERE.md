@@ -190,10 +190,11 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   `DB.BeginTransaction` due volte resta un errore; `DB.Commit` su una transazione segnata è
   rifiutato. Nella bottega il modulo del prodotto dell'area lo salva un servizio, `TProductService`, con
   la transazione dichiarata (`[Transactional]`, TX4); «una transazione nuova a parte» c'è dal
-  2026-12-30 (`'requires-new'`, TX3). L'annullamento è provato nei test del motore, non dal sito.
+  2026-12-30 (`'requires-new'`, TX3). L'annullamento è provato nei test del motore e, per il salvataggio del prodotto dell'area, dalla
+  prova della bottega (un trigger della prova rifiuta un'etichetta).
 - **Scritture dei prodotti** (P4, T1), da sapere: `Crea` e `Aggiorna` sono ognuna una transazione
-  (T1); non c'è una prova automatica dell'annullamento (non ho un modo pulito di far fallire il
-  secondo passo dal sito); `RiscriviIndirizzi` resta una
+  (T1); l'annullamento del salvataggio dall'area è provato dalla bottega (2026-12-30), quello di `Crea` da
+  solo no; `RiscriviIndirizzi` resta una
   update scritta e poi svuota la sessione (ciò che la richiesta aveva letto non è più seguito).
   L'oggetto che il controller ha in mano è quello che il DAO cambia: chi confronta «com'era» con
   «com'è» deve ricordarselo prima di salvare (`EraInVendita` in `TAdminProdottiController.Salva`).
