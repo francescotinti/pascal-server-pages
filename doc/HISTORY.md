@@ -9,6 +9,43 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa K1: la chiave di testo nella libreria
+
+- **Nella libreria** (`pasbernate` `706df3c`): dentro, la chiave è un testo (le cifre di un numero o
+  il testo stesso, `''` per «nessuna»); quattro funzioni fanno il passaggio (`OrmKeyText`,
+  `OrmKeyValue`, `OrmKeyOf`, `BindKey`) e il tipo della proprietà chiave dice come legarla ai
+  parametri. Fuori, i metodi con l'intero sono quelli di prima; per una chiave di testo ci sono
+  `GetByText`, `LoadByText`, `ExistsByText`, `DeleteByText`, `FindByText`, `RequireByText`, e i due
+  della sessione. Ogni tipo rifiuta la classe dell'altro, col nome del metodo giusto. `Save` e
+  `Persist` rifiutano una chiave di testo vuota e restituiscono 0. Lo schema scrive `text primary
+  key` (`varchar(190)` su MySQL). L'errore `key-not-integer` è diventato `key-kind`; nuovi
+  `key-missing`, `key-is-text`, `key-is-integer`, coi testi italiani in `TPspOrmTexts`.
+- **La domanda dell'utente a metà tappa** («ma la lettura di interi come testo?») e la nota del side
+  agent: il percorso nuovo vale anche per le chiavi intere, che la bottega usa ovunque. Dalla base
+  i numeri si leggono e si legano ancora come interi; cambia come la sessione li tiene. Misura
+  anticipata da K4 a qui: la bottega compilata con la libreria di prima e con la nuova, stessa base,
+  senza `--dev`, tre giri a turno, `ab -k` (richieste al secondo, mediane):
+
+  | Pagina | Connessioni | Prima | Dopo | |
+  |---|---|---|---|---|
+  | scheda di un prodotto | 1 | 1 339 | 1 319 | −1,5% |
+  | scheda di un prodotto | 8 | 7 101 | 7 154 | +0,7% |
+  | categoria | 1 | 1 034 | 1 029 | −0,5% |
+  | categoria | 8 | 5 382 | 5 324 | −1,1% |
+  | pagina iniziale | 1 | 392 | 396 | +1,0% |
+  | pagina iniziale | 8 | 2 109 | 2 098 | −0,5% |
+  | pagina di un'etichetta | 1 | 1 917 | 1 883 | −1,8% |
+  | pagina di un'etichetta | 8 | 9 987 | 10 040 | +0,5% |
+
+  Nei due versi e dentro l'oscillazione fra un giro e l'altro: nessun costo che si veda. Sono pagine
+  di lettura: le scritture (`Flush`, i salvataggi dall'area) non sono state misurate.
+- **Prove**: libreria 27 test su SQLite, PostgreSQL, MariaDB e MySQL (il test nuovo, `TextKeys`: riga,
+  errori, sessione, `Flush` della sola colonna cambiata, linguaggio di query, schema).
+- **Da sapere**: su MySQL e MariaDB i testi si confrontano senza badare alle maiuscole, nella
+  sessione sì: `'IT'` e `'it'` sono una riga lì e due oggetti qui. `SaveOrUpdate` con una chiave di
+  testo prova sempre prima l'aggiornamento (dalla chiave non si capisce se la riga è nuova). I
+  legami verso una classe con chiave di testo sono la tappa K2.
+
 ## 2026-12-30 — Piano nuovo, e tappa K0: lettura per le chiavi di testo
 
 - **Il piano** (approvato dall'utente): chiavi di testo (K0–K4), enumerazioni e convertitori (C0–C3),

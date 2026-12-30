@@ -273,8 +273,11 @@ begin
   AssertEquals('TArticolo: la chiave «Codice» non è una proprietà scrivibile della classe', PlanProblem(TArticolo.Create()));
   ArticleMapping().Key('Doppio');
   AssertEquals('TArticolo: la chiave «Doppio» non è una proprietà scrivibile della classe', PlanProblem(TArticolo.Create()));
+  ArticleMapping().Key('Peso');
+  AssertEquals('TArticolo: la chiave «Peso» dev''essere un numero intero o un testo', PlanProblem(TArticolo.Create()));
+  { una chiave di testo è ammessa: la dà il programma }
   ArticleMapping().Key('Nome');
-  AssertEquals('TArticolo: la chiave «Nome» dev''essere un numero intero', PlanProblem(TArticolo.Create()));
+  AssertEquals('', PlanProblem(TArticolo.Create()));
   ArticleMapping().EmptyIsNull('Id');
   AssertEquals('TArticolo: la chiave «Id» non può essere NULL', PlanProblem(TArticolo.Create()));
   ArticleMapping().EmptyIsNull('Colore');

@@ -147,7 +147,10 @@ begin
   FByFault.Add('boolean-texts', '%1: «%2» è conservata come testo: dev''essere un Boolean, con due testi diversi e non vuoti');
   FByFault.Add('read-only-class', '%1 si legge soltanto: %2 è rifiutato');
   FByFault.Add('version-not-integer', '%1: la versione «%2» dev''essere una colonna intera, non la chiave, mai NULL');
-  FByFault.Add('key-not-integer', '%1: la chiave «%2» dev''essere un numero intero');
+  FByFault.Add('key-kind', '%1: la chiave «%2» dev''essere un numero intero o un testo');
+  FByFault.Add('key-missing', '%1: la chiave «%2» è un testo e la dà il programma: è vuota');
+  FByFault.Add('key-is-text', '%1.%2: la chiave della classe è un testo: il metodo è %2ByText');
+  FByFault.Add('key-is-integer', '%1.%2: la chiave della classe è un numero: il metodo è quello senza «ByText»');
   FByFault.Add('dao-no-table', '%1: la classe %2 non dichiara una tabella (il metodo Mapping, o <entity> nel file del sito)');
   FByFault.Add('no-entity', '%1.%2: manca l''oggetto');
   FByFault.Add('other-class', '%1.%2: questo DAO conserva %3, non %4');
