@@ -188,8 +188,9 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   transazione (`TOrdineDao.Crea` con «giacenza finita») chiamato dentro un'altra fa fallire tutto
   il lavoro esterno. Scelte mie ancora da confermare: non c'è «una transazione nuova a parte» (`REQUIRES_NEW`) né i punti di ritorno; nelle pagine
   `DB.BeginTransaction` due volte resta un errore; `DB.Commit` su una transazione segnata è
-  rifiutato. Nella bottega il controller dell'area passa il suo lavoro a `TProdottoDao.Insieme`
-  (non c'è uno strato di servizi). L'annullamento è provato nei test del motore, non dal sito.
+  rifiutato. Nella bottega il modulo del prodotto dell'area lo salva un servizio, `TProductService`, con
+  la transazione dichiarata (`[Transactional]`, TX4); «una transazione nuova a parte» c'è dal
+  2026-12-30 (`'requires-new'`, TX3). L'annullamento è provato nei test del motore, non dal sito.
 - **Scritture dei prodotti** (P4, T1), da sapere: `Crea` e `Aggiorna` sono ognuna una transazione
   (T1); non c'è una prova automatica dell'annullamento (non ho un modo pulito di far fallire il
   secondo passo dal sito); `RiscriviIndirizzi` resta una

@@ -82,7 +82,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   5 verifiche): `tools/new-site.sh CARTELLA [NOME]` ne fa un sito fuori dal repository col suo `build.sh`
   (`tools/new-site/`). Se cambia lo starter, riprovare lo script (i suoi `sed` cercano i nomi dello starter).
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
-  (`models/`, `dao/` (SQL solo lì), `controllers/`, `services/` nella bottega (i controlli dello stato di salute, i lavori in sottofondo: si vedono in `/admin/lavori`), `generated/`), `views/` e `www/` accanto; in bottega e
+  (`models/`, `dao/` (SQL solo lì), `controllers/`, `services/` nella bottega (i controlli dello stato di salute, i lavori in sottofondo: si vedono in `/admin/lavori`; `TProductService`, il servizio con le transazioni dichiarate), `generated/`), `views/` e `www/` accanto; in bottega e
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
   cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `src/test/pascal/bottega.livetests.pas`:

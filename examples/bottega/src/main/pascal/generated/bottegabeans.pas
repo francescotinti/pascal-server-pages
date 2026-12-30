@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, tariffamodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, tokencleanupjob, uploadfoldercheck;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, tariffamodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, productservice, tokencleanupjob, uploadfoldercheck, pspdao, psporm, pspform, psptable;
 
 type
   TAppLog_Object = class(TPspBeanObject)
@@ -3930,9 +3930,33 @@ begin
   Result := False;
 end;
 
+type
+  TCategoriaDao_Transactional = class(TCategoriaDao)
+  protected
+    procedure Scambia(Prima, Seconda: TCategoria); override;
+  end;
+
+procedure TCategoriaDao_Transactional.Scambia(Prima, Seconda: TCategoria);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TCategoriaDao.Scambia', '');
+    inherited Scambia(Prima, Seconda);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
 function TCategoriaDao_Create(Session: TPspDbSession): TObject;
 begin
-  Result := TCategoriaDao.Create(Session);
+  Result := TCategoriaDao_Transactional.Create(Session);
 end;
 
 procedure TCategoriaDao_Assign(Target, Value: TObject; Index: Int);
@@ -4042,9 +4066,33 @@ begin
   Result := False;
 end;
 
+type
+  TOrdineDao_Transactional = class(TOrdineDao)
+  protected
+    function Scrivi(Carrello: TCarrello; Dati: TPspForm; const Spedizione: string; SpedizioneCent: Int; const Modo: string): string; override;
+  end;
+
+function TOrdineDao_Transactional.Scrivi(Carrello: TCarrello; Dati: TPspForm; const Spedizione: string; SpedizioneCent: Int; const Modo: string): string;
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TOrdineDao.Scrivi', '');
+    Result := inherited Scrivi(Carrello, Dati, Spedizione, SpedizioneCent, Modo);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
 function TOrdineDao_Create(Session: TPspDbSession): TObject;
 begin
-  Result := TOrdineDao.Create(Session);
+  Result := TOrdineDao_Transactional.Create(Session);
 end;
 
 procedure TOrdineDao_Assign(Target, Value: TObject; Index: Int);
@@ -4098,9 +4146,52 @@ begin
   Result := False;
 end;
 
+type
+  TProdottoDao_Transactional = class(TProdottoDao)
+  public
+    function Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int): Int; override;
+    function Aggiorna(Id: Int; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int; InVendita: Boolean): Boolean; override;
+  end;
+
+function TProdottoDao_Transactional.Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int): Int;
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TProdottoDao.Crea', '');
+    Result := inherited Crea(Nome, Descrizione, SlugProposto, Colore, CategoriaId, Prezzo, Giacenza, PesoG);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+function TProdottoDao_Transactional.Aggiorna(Id: Int; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int; InVendita: Boolean): Boolean;
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TProdottoDao.Aggiorna', '');
+    Result := inherited Aggiorna(Id, Nome, Descrizione, Colore, CategoriaId, Prezzo, Giacenza, PesoG, InVendita);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
 function TProdottoDao_Create(Session: TPspDbSession): TObject;
 begin
-  Result := TProdottoDao.Create(Session);
+  Result := TProdottoDao_Transactional.Create(Session);
 end;
 
 procedure TProdottoDao_Assign(Target, Value: TObject; Index: Int);
@@ -4266,9 +4357,52 @@ begin
   Result := False;
 end;
 
+type
+  TSchedaTecnicaDao_Transactional = class(TSchedaTecnicaDao)
+  public
+    procedure Scrivi(ProdottoId: Int; const Testo: string); override;
+    procedure ScriviEtichette(ProdottoId: Int; const Testo: string); override;
+  end;
+
+procedure TSchedaTecnicaDao_Transactional.Scrivi(ProdottoId: Int; const Testo: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TSchedaTecnicaDao.Scrivi', '');
+    inherited Scrivi(ProdottoId, Testo);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TSchedaTecnicaDao_Transactional.ScriviEtichette(ProdottoId: Int; const Testo: string);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), Self.TransactionDatabase(), 'TSchedaTecnicaDao.ScriviEtichette', '');
+    inherited ScriviEtichette(ProdottoId, Testo);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
 function TSchedaTecnicaDao_Create(Session: TPspDbSession): TObject;
 begin
-  Result := TSchedaTecnicaDao.Create(Session);
+  Result := TSchedaTecnicaDao_Transactional.Create(Session);
 end;
 
 procedure TSchedaTecnicaDao_Assign(Target, Value: TObject; Index: Int);
@@ -6707,15 +6841,16 @@ procedure TAdminProdottiController_Assign(Target, Value: TObject; Index: Int);
 begin
   case Index of
     0: TAdminProdottiController(Target).SchedeTecniche := TSchedaTecnicaDao(Value);
-    1: TAdminProdottiController(Target).Utenti := TUtenteDao(Value);
-    2: TAdminProdottiController(Target).Accesso := TAccesso(Value);
-    3: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
-    4: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
-    5: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
-    6: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
-    7: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
-    8: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
-    9: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
+    1: TAdminProdottiController(Target).ProductService := TProductService(Value);
+    2: TAdminProdottiController(Target).Utenti := TUtenteDao(Value);
+    3: TAdminProdottiController(Target).Accesso := TAccesso(Value);
+    4: TAdminProdottiController(Target).Categorie := TCategoriaDao(Value);
+    5: TAdminProdottiController(Target).Prodotti := TProdottoDao(Value);
+    6: TAdminProdottiController(Target).Carrelli := TCarrelloDao(Value);
+    7: TAdminProdottiController(Target).Spedizioni := TSpedizioneDao(Value);
+    8: TAdminProdottiController(Target).Ordini := TOrdineDao(Value);
+    9: TAdminProdottiController(Target).Fotografie := TFotoDao(Value);
+    10: TAdminProdottiController(Target).Registro := TRegistroDao(Value);
   end;
 end;
 
@@ -6749,7 +6884,7 @@ end;
 
 function TAdminProdottiController_Wiring.Properties: string;
 begin
-  Result := 'SchedeTecniche=object:TSchedaTecnicaDao' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+  Result := 'SchedeTecniche=object:TSchedaTecnicaDao' + #10 + 'ProductService=object:TProductService' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
 end;
 
 function TAdminProdottiController_Wiring.Creator: TPspCreateFunction;
@@ -7338,6 +7473,109 @@ begin
   end;
 end;
 
+type
+  TProductService_Transactional = class(TProductService)
+  public
+    function CreateProduct(Draft: TProductDraft): Int; override;
+    procedure SaveProduct(ProductId: Int; Draft: TProductDraft); override;
+  end;
+
+function TProductService_Transactional.CreateProduct(Draft: TProductDraft): Int;
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), '', 'TProductService.CreateProduct', 'db=bottega');
+    Result := inherited CreateProduct(Draft);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+procedure TProductService_Transactional.SaveProduct(ProductId: Int; Draft: TProductDraft);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), '', 'TProductService.SaveProduct', 'db=bottega');
+    inherited SaveProduct(ProductId, Draft);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+function TProductService_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TProductService_Transactional.Create();
+end;
+
+procedure TProductService_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TProductService(Target).Products := TProdottoDao(Value);
+    1: TProductService(Target).Sheets := TSchedaTecnicaDao(Value);
+  end;
+end;
+
+type
+  TProductService_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TProductService_Wiring.TypeName: string;
+begin
+  Result := 'TProductService';
+end;
+
+function TProductService_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TProductService_Wiring.Lineage: string;
+begin
+  Result := ' tproductservice tpspservice ';
+end;
+
+function TProductService_Wiring.Properties: string;
+begin
+  Result := 'Products=object:TProdottoDao' + #10 + 'Sheets=object:TSchedaTecnicaDao' + #10 + '';
+end;
+
+function TProductService_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TProductService_Create;
+end;
+
+function TProductService_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TProductService_Assign;
+end;
+
+function TProductService_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
 function TTokenCleanupJob_Create(Session: TPspDbSession): TObject;
 begin
   Result := TTokenCleanupJob.Create();
@@ -7543,6 +7781,7 @@ initialization
   PspBeans().ProvideWiring(TAdminProfiloController_Wiring.Create());
   PspBeans().ProvideWiring(TAuditCleanupJob_Wiring.Create());
   PspBeans().ProvideWiring(TLogCleanupJob_Wiring.Create());
+  PspBeans().ProvideWiring(TProductService_Wiring.Create());
   PspBeans().ProvideWiring(TTokenCleanupJob_Wiring.Create());
   PspBeans().ProvideWiring(TUploadFolderCheck_Wiring.Create());
 

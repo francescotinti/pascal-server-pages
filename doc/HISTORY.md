@@ -9,6 +9,28 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa TX4: la bottega con le transazioni dichiarate
+
+- **I quattro DAO**: `TCategoriaDao.Scambia(Prima, Seconda)`, `TOrdineDao.Scrivi(Carrello, Dati, …)`,
+  `TProdottoDao.Crea` e `Aggiorna`, `TSchedaTecnicaDao.Scrivi` e `ScriviEtichette` portano
+  `[Transactional]` e sono `virtual`. I campi d'appoggio (`FPrima`, `FCarrello`, `FInScrittura`,
+  `FNomi`…) e i metodi senza parametri che `InTransaction` chiamava non ci sono più: ciò che il
+  metodo deve scrivere gli arriva come parametro. Nella bottega non resta nessuna `InTransaction`.
+- **Chiamata dalla stessa classe**: `Sposta` chiama `Scambia`, `TOrdineDao.Crea` chiama `Scrivi` (e ferma
+  «giacenza finita» dopo che la transazione è stata annullata). In Spring una chiamata così scavalca
+  il proxy; qui la transazione è nella sottoclasse scritta dal generatore, e vale.
+- **Il servizio**: `TProductService` (`services/productservice.pas`, nomi in inglese come gli altri
+  servizi), con `CreateProduct` e `SaveProduct` `[Transactional('db=bottega')]`: prodotto,
+  caratteristiche ed etichette, tutto o niente; le transazioni dei DAO si uniscono alla sua. Riceve
+  i DAO per tipo, e il controller dell'area riceve lui. `TProdottoDao.Insieme` e i tre metodi
+  d'appoggio del controller non ci sono più; il modulo arriva al servizio come `TProductDraft`.
+  La base è detta per nome (`db=bottega`): un servizio non ha una base sua, e senza l'opzione
+  varrebbe «l'unica base del sito».
+- **Prove**: giro completo coi tre server delle basi (309 test), prove dal vivo 210, 10, 5 e 276,
+  risposte registrate 234: le attese non sono cambiate. **Non provato**: l'annullamento dentro il
+  sito (non c'è una verifica che faccia fallire il salvataggio a metà: lo provano i test del motore,
+  `DeclaredTransactions`).
+
 ## 2026-12-30 — Tappa TX3: `requires-new`
 
 - **La lettura prima di cominciare** (il piano chiedeva di fermarsi se costava troppo): `pspdb` teneva

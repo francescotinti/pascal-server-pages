@@ -45,7 +45,12 @@ auto="false">` with `<id>` and the `<property>` elements): the hash of the passw
 the dates are properties of the `public` section of `TUtente`, stored but never shown to the views or
 to JSON ("Stored but not shown"). Its writes of one or two columns (password change, last access, role,
 mail) go through the session: `Find`, change the property, `Flush` writes that column only; there is no
-SQL in `TUtenteDao`. The swap of place of two categories is the same inside `InTransaction` (two followed
+SQL in `TUtenteDao`. All the site's transactions are declared with `[Transactional]`: the new order (`TOrdineDao.Scrivi`),
+creating and saving a product (`TProdottoDao.Crea`, `Aggiorna`), features and tags
+(`TSchedaTecnicaDao.Scrivi`, `ScriviEtichette`). The product form of the reserved area touches several
+DAOs, and a service saves it, `TProductService` (`services/productservice.pas`,
+`<bean id="productService">`): its `CreateProduct` and `SaveProduct` are
+`[Transactional('db=bottega')]`, and the transactions of the DAOs called inside join its own. The swap of place of two categories is the same inside a declared transaction (`TCategoriaDao.Scambia`) (two followed
 objects, the session writes at the commit). The characteristics of a product are the cascade example:
 `TSchedaTecnica` has the list `Voci` in the `public` section, declared in the site file with
 `<children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>`;
@@ -190,7 +195,8 @@ SQL: the reserved area lets you write them one per line in the product form.
 | DisplayTag (`<display:table>`, `sortable`, `pagesize`) | `TPspTable` and `<%= Tabella.Render %>` |
 | `@Repository`, DAO | the classes of `src/main/pascal/dao/`, from `TPspDao`: SQL with parameters |
 | `RowMapper`, `BeanPropertyRowMapper` | `MapRow(Oggetto)` |
-| `TransactionTemplate`, `@Transactional` | `InTransaction(Base, @Metodo)` |
+| `@Transactional` | `[Transactional]` on a `virtual` method of a DAO or of a service |
+| `TransactionTemplate` | `InTransaction(Base, @Metodo)` |
 | `DataAccessException`, `DuplicateKeyException` | `EPspDataError`, `EPspDuplicateKey` |
 | `@Autowired`, `<property ref>`, `autowire="byType"` | a writable `published` property, filled by the site file: `<property name ref>` or `autowire="byType"` |
 | `@Service`, `@Scope("singleton")`, `@Scope("request")` | a class from `TPspService`, declared with `<bean id class scope>`; here the default is `request`, not `singleton` |

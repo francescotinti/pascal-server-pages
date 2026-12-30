@@ -16,13 +16,13 @@ type
   private
     function Oggi: TDate;
     function Adesso: TDateTime;
-    { ciò che Scrivi deve scrivere: InTransaction chiama un metodo senza parametri }
-    FCarrello: TCarrello;
-    FDati: TPspForm;
-    FSpedizione, FModo, FCodice: string;
-    FSpedizioneCent: Int;
-    procedure Scrivi;
   protected
+    { Scala le giacenze, scrive l'ordine con le sue righe e ne dà il codice: tutto o niente. La
+      transazione è del motore (in Spring: @Transactional): un'eccezione, EGiacenzaFinita compresa,
+      annulla ciò che era stato scritto ed esce a chi ha chiamato. }
+    [Transactional]
+    function Scrivi(Carrello: TCarrello; Dati: TPspForm; const Spedizione: string;
+      SpedizioneCent: Int; const Modo: string): string; virtual;
     function NewEntity: TPspBean; override;
     { le colonne della tabella dell'area hanno nomi loro: qui la proprietà che le ordina }
     function SortProperty(const Column: string): string; override;
@@ -64,23 +64,17 @@ end;
 function TOrdineDao.Crea(Carrello: TCarrello; Dati: TPspForm; const Spedizione: string;
   SpedizioneCent: Int; const Modo: string): string;
 begin
-  FCarrello := Carrello;
-  FDati := Dati;
-  FSpedizione := Spedizione;
-  FSpedizioneCent := SpedizioneCent;
-  FModo := Modo;
-  FCodice := '';
   try
-    { tutto o niente: se Scrivi solleva un'eccezione, InTransaction annulla e la rilancia }
-    InTransaction(BASE, @Scrivi);
-    Result := FCodice;
+    { tutto o niente: se Scrivi solleva un'eccezione, la sua transazione è annullata e l'eccezione arriva qui }
+    Result := Scrivi(Carrello, Dati, Spedizione, SpedizioneCent, Modo);
   except
     on E: EGiacenzaFinita do
       Result := '';
   end;
 end;
 
-procedure TOrdineDao.Scrivi;
+function TOrdineDao.Scrivi(Carrello: TCarrello; Dati: TPspForm; const Spedizione: string;
+  SpedizioneCent: Int; const Modo: string): string;
 var
   Indice, Supplemento, IdOrdine: Int;
   Stato: string;
@@ -88,24 +82,24 @@ var
   Voce: TRigaOrdine;
 begin
   Supplemento := 0;
-  if FModo = 'contrassegno' then
+  if Modo = 'contrassegno' then
     Supplemento := CONTRASSEGNO_CENT;
-  if FModo = 'carta' then
+  if Modo = 'carta' then
     Stato := 'pagato'
-  else if FModo = 'bonifico' then
+  else if Modo = 'bonifico' then
     Stato := 'in attesa del bonifico'
   else
     Stato := 'da pagare alla consegna';
   { le giacenze scendono solo se bastano: due clienti non comprano lo stesso ultimo pezzo. Resta
     una update scritta: «scendi se basta» è una sola istruzione, leggere e poi scrivere no }
-  for Indice := 0 to FCarrello.Conta - 1 do
+  for Indice := 0 to Carrello.Conta - 1 do
   begin
     Db().Prepare(BASE, 'update prodotti set giacenza = giacenza - :q where id = :id and giacenza >= :q2');
-    Db().ParamInteger('q', FCarrello.Riga(Indice).Quanti);
-    Db().ParamInteger('q2', FCarrello.Riga(Indice).Quanti);
-    Db().ParamInteger('id', FCarrello.Riga(Indice).Id);
+    Db().ParamInteger('q', Carrello.Riga(Indice).Quanti);
+    Db().ParamInteger('q2', Carrello.Riga(Indice).Quanti);
+    Db().ParamInteger('id', Carrello.Riga(Indice).Id);
     if Db().Execute() <> 1 then
-      raise EGiacenzaFinita.Create(FCarrello.Riga(Indice).Nome);
+      raise EGiacenzaFinita.Create(Carrello.Riga(Indice).Nome);
   end;
   { l'ordine e le sue righe sono oggetti dati alla sessione (in Hibernate: persist, con la cascata
     sulla lista): la riga dell'ordine nasce subito e dà il numero, le righe e il codice si scrivono
@@ -113,35 +107,35 @@ begin
   Ordine := TOrdine.Create();
   Ordine.Creato := Adesso();
   Ordine.Stato := Stato;
-  Ordine.Nome := FDati.Value('nome');
-  Ordine.Cognome := FDati.Value('cognome');
-  Ordine.Email := FDati.Value('email');
-  Ordine.Telefono := FDati.Value('telefono');
-  Ordine.Indirizzo := FDati.Value('indirizzo');
-  Ordine.Cap := FDati.Value('cap');
-  Ordine.Citta := FDati.Value('citta');
-  Ordine.Provincia := FDati.Value('provincia');
-  Ordine.Paese := FDati.Value('paese');
-  Ordine.Note := FDati.Value('note');
-  Ordine.Spedizione := FSpedizione;
-  Ordine.SpedizioneCent := FSpedizioneCent;
-  Ordine.Pagamento := FModo;
+  Ordine.Nome := Dati.Value('nome');
+  Ordine.Cognome := Dati.Value('cognome');
+  Ordine.Email := Dati.Value('email');
+  Ordine.Telefono := Dati.Value('telefono');
+  Ordine.Indirizzo := Dati.Value('indirizzo');
+  Ordine.Cap := Dati.Value('cap');
+  Ordine.Citta := Dati.Value('citta');
+  Ordine.Provincia := Dati.Value('provincia');
+  Ordine.Paese := Dati.Value('paese');
+  Ordine.Note := Dati.Value('note');
+  Ordine.Spedizione := Spedizione;
+  Ordine.SpedizioneCent := SpedizioneCent;
+  Ordine.Pagamento := Modo;
   Ordine.SupplementoCent := Supplemento;
-  Ordine.MerceCent := FCarrello.Subtotale;
-  Ordine.TotaleCent := FCarrello.Subtotale + FSpedizioneCent + Supplemento;
+  Ordine.MerceCent := Carrello.Subtotale;
+  Ordine.TotaleCent := Carrello.Subtotale + SpedizioneCent + Supplemento;
   Ordine.Voci := TList<TRigaOrdine>.Create();
-  for Indice := 0 to FCarrello.Conta - 1 do
+  for Indice := 0 to Carrello.Conta - 1 do
   begin
     Voce := TRigaOrdine.Create();
-    Voce.ProdottoId := FCarrello.Riga(Indice).Id;
-    Voce.Nome := FCarrello.Riga(Indice).Nome;
-    Voce.Quanti := FCarrello.Riga(Indice).Quanti;
-    Voce.PrezzoCent := FCarrello.Riga(Indice).Prezzo;
+    Voce.ProdottoId := Carrello.Riga(Indice).Id;
+    Voce.Nome := Carrello.Riga(Indice).Nome;
+    Voce.Quanti := Carrello.Riga(Indice).Quanti;
+    Voce.PrezzoCent := Carrello.Riga(Indice).Prezzo;
     Ordine.Voci.Add(Voce);
   end;
   IdOrdine := Int(Session().Persist(Ordine));
-  FCodice := 'BT' + IntToStr(Oggi().Year) + '-' + Format('%.5d', [IdOrdine]);
-  Ordine.Codice := FCodice;
+  Result := 'BT' + IntToStr(Oggi().Year) + '-' + Format('%.5d', [IdOrdine]);
+  Ordine.Codice := Result;
 end;
 
 function TOrdineDao.Trova(const Codice: string): TOrdine;

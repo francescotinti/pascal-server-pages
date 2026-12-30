@@ -257,7 +257,9 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   `basedb`: `BeginReadOnly`);
   ✅ TX3 `requires-new` (`TPspDbSession.Suspend` e `Resume`: una seconda connessione alla stessa base
   nella richiesta; su SQLite vale solo finché la transazione di fuori non ha scritto);
-  ⬜ TX4 la bottega: i DAO passano all'attributo, e un servizio vero per il salvataggio del prodotto.
+  ✅ TX4 la bottega: i quattro DAO passano all'attributo (i campi d'appoggio non ci sono più), e un
+  servizio vero, `TProductService`, salva il prodotto dell'area con caratteristiche ed etichette.
+  **Il piano è finito.**
 
 ## Rischi noti
 - **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira

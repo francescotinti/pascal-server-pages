@@ -169,7 +169,7 @@ mano fuori dal repository, e servono Blaise, PasBuild e le sette librerie già i
 In ordine di quanto chi viene da Spring e Hibernate lo cerca per primo (lettura mia, da decidere):
 
 1. **Transazioni dichiarate sui servizi**, con sola lettura e una seconda propagazione (`REQUIRES_NEW`).
-   **Approvato** il 2026-12-29 (tappe TX1–TX4, `ROADMAP.md`); fatte TX1, l'attributo `[Transactional]`, TX2, sola lettura e base per nome, e TX3, `requires-new`.
+   **Approvato** il 2026-12-29 (tappe TX1–TX4, `ROADMAP.md`); fatte TX1, l'attributo `[Transactional]`, TX2, sola lettura e base per nome, TX3, `requires-new`, e TX4, la bottega (i suoi DAO e un servizio): **finito**.
 2. **Chiavi non intere** (di testo, poi composte): chiude `paesi`, l'ultimo SQL scritto per forza.
 3. **H6d**: lunghezze, `unique`, `not null`, chiavi esterne nella mappatura e nello schema.
 4. **Enumerazioni e convertitori** dei valori: oggi uno stato è un testo o un numero nudo.

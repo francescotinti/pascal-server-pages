@@ -108,6 +108,12 @@
   <bean id="etichette" class="TEtichettaDao"/>
   <bean id="schedeTecniche" class="TSchedaTecnicaDao"/>
 
+  <!-- ===== I servizi =====
+       Salvare un prodotto dell'area tocca più DAO (prodotto, caratteristiche, etichette): lo fa un
+       servizio, in una transazione sola dichiarata sul metodo ([Transactional]). Uno per richiesta;
+       riceve i DAO per tipo, e chi ha una proprietà TProductService riceve lui. -->
+  <bean id="productService" class="TProductService"/>
+
   <!-- ===== Chi è entrato =====
        TAccesso deriva da TPspAuth, del motore: dice dove stanno gli utenti e scrive il registro; il
        resto (limite ai tentativi, sessione, token personali per l'API) è del motore. Uno per

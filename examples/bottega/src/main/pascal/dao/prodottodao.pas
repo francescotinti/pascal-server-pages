@@ -19,11 +19,6 @@ type
   TProdottoDao = class(TPspEntityDao)
   private
     FGiornoDato: Boolean;
-    { ciò che ScriviNuovo e ScriviCambiato devono scrivere: InTransaction chiama un metodo senza parametri }
-    FInScrittura: TProdotto;
-    FSlugProposto: string;
-    procedure ScriviNuovo;
-    procedure ScriviCambiato;
     function Oggi: TDate;
     { I prodotti con quei numeri, in una lettura sola, con la categoria di ognuno. }
     function ConQuestiNumeri(Numeri: TList<Int>): TList<TPspBean>;
@@ -42,10 +37,6 @@ type
       passa attraverso il legame; per prezzo vale quello di listino, che la colonna mostra. Il
       totale va nella tabella. }
     procedure PerTabella(Tabella: TPspTable; Righe: TList<TPspBean>);
-    { Esegue Lavoro in una transazione sola sulla base dei prodotti: ciò che i DAO scrivono lì
-      dentro, ognuno con la sua InTransaction, si conferma o si annulla insieme (in Spring: un
-      metodo @Transactional che ne chiama altri). }
-    procedure Insieme(Lavoro: TPspDaoWork);
     { I prodotti in vendita con quei numeri, nell'ordine dei numeri: una lettura sola. }
     procedure ConNumeri(Numeri: TList<Int>; Elenco: TElenco);
     { Il prodotto col numero Id, oppure con quello slug (e, se data, in quella categoria); nil se
@@ -54,8 +45,10 @@ type
     { Per l'amministrazione: anche se è fuori vendita. }
     function PerAmministrazione(Id: Int): TProdotto;
     { Un prodotto nuovo, fuori vendita: restituisce il suo numero. Lo slug proposto (dal nome)
-      diventa unico aggiungendo il numero, se serve. }
-    function Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int): Int;
+      diventa unico aggiungendo il numero, se serve. Tutto o niente: la riga, il suo slug e gli
+      indirizzi della categoria (la transazione è del motore: in Spring @Transactional). }
+    [Transactional]
+    function Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int): Int; virtual;
     { Dopo che una categoria ha cambiato slug: gli indirizzi ufficiali dei suoi prodotti. }
     procedure RiscriviIndirizzi(CategoriaId: Int);
     procedure Arrivi(Elenco: TElenco; Quanti: Int);
@@ -76,7 +69,8 @@ type
     { L'id più alto: per scorrere tutti i prodotti. }
     function UltimoId: Int;
     { Per l'amministrazione. L'indirizzo ufficiale del prodotto non cambia col nome. }
-    function Aggiorna(Id: Int; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int; InVendita: Boolean): Boolean;
+    [Transactional]
+    function Aggiorna(Id: Int; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int; InVendita: Boolean): Boolean; virtual;
     procedure Listino(const Colonna: string; Discendente: Boolean; Salta, Righe: Int; Elenco: TElenco; AncheFuoriVendita: Boolean = False);
   end;
 
@@ -129,11 +123,6 @@ begin
   if Tabella.SortColumn = 'categoria' then
     Esempio.OrderBy('Nome');
   FindForTable(Esempio, Tabella, Righe);
-end;
-
-procedure TProdottoDao.Insieme(Lavoro: TPspDaoWork);
-begin
-  InTransaction(Plan().Database, Lavoro);
 end;
 
 function TProdottoDao.ConQuestiNumeri(Numeri: TList<Int>): TList<TPspBean>;
@@ -296,6 +285,7 @@ end;
 function TProdottoDao.Crea(const Nome, Descrizione, SlugProposto, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int): Int;
 var
   Nuovo: TProdotto;
+  Slug: string;
 begin
   { un oggetto nuovo diventa una riga (in Hibernate: session.persist): fuori vendita, arrivato oggi }
   Nuovo := TProdotto.Create();
@@ -308,36 +298,17 @@ begin
   Nuovo.Arrivato := Oggi();
   Nuovo.Colore := Colore;
   Nuovo.InVendita := False;
-  FInScrittura := Nuovo;
-  FSlugProposto := SlugProposto;
-  { tutto o niente: la riga, il suo slug e gli indirizzi della categoria }
-  InTransaction(Plan().Database, @ScriviNuovo);
-  Result := Nuovo.Id;
-end;
-
-procedure TProdottoDao.ScriviNuovo;
-var
-  Numero: Int;
-  Slug: string;
-begin
-  Numero := Int(Sessione().Persist(FInScrittura));
+  Result := Int(Sessione().Persist(Nuovo));
   { lo slug è unico: se il nome ne dà uno già preso, o nessuno, entra il numero del prodotto }
-  Slug := FSlugProposto;
+  Slug := SlugProposto;
   if Slug = '' then
-    Slug := 'prodotto-' + IntToStr(Numero)
+    Slug := 'prodotto-' + IntToStr(Result)
   else if Sessione().CreateQuery('from TProdotto p where p.Slug = :slug').SetText('slug', Slug).Count() > 0 then
-    Slug := Slug + '-' + IntToStr(Numero);
+    Slug := Slug + '-' + IntToStr(Result);
   { l'oggetto è seguito: basta cambiarlo, e Flush scrive la sola colonna cambiata }
-  FInScrittura.Slug := Slug;
+  Nuovo.Slug := Slug;
   Sessione().Flush();
-  RiscriviIndirizzi(FInScrittura.CategoriaId);
-end;
-
-procedure TProdottoDao.ScriviCambiato;
-begin
-  Sessione().Flush();
-  { l'indirizzo ufficiale comincia con la categoria: se è cambiata, cambia anche lui }
-  RiscriviIndirizzi(FInScrittura.CategoriaId);
+  RiscriviIndirizzi(CategoriaId);
 end;
 
 procedure TProdottoDao.RiscriviIndirizzi(CategoriaId: Int);
@@ -363,7 +334,7 @@ var
   Prodotto: TProdotto;
 begin
   { l'oggetto di quella riga, lo stesso che la richiesta ha già letto; si cambia, e Flush scrive
-    le sole colonne che non sono più quelle lette, dentro una transazione }
+    le sole colonne che non sono più quelle lette; con gli indirizzi della categoria, tutto o niente }
   Prodotto := TProdotto(Sessione().Get('TProdotto', Id));
   Result := Prodotto <> nil;
   if not Result then
@@ -376,9 +347,9 @@ begin
   Prodotto.Giacenza := Giacenza;
   Prodotto.PesoG := PesoG;
   Prodotto.InVendita := InVendita;
-  FInScrittura := Prodotto;
-  { tutto o niente: le colonne cambiate e gli indirizzi della categoria }
-  InTransaction(Plan().Database, @ScriviCambiato);
+  Sessione().Flush();
+  { l'indirizzo ufficiale comincia con la categoria: se è cambiata, cambia anche lui }
+  RiscriviIndirizzi(CategoriaId);
 end;
 
 function TProdottoDao.DellaCategoria(CategoriaId: Int): Int;

@@ -24,15 +24,8 @@ type
   TSchedaTecnicaDao = class(TPspEntityDao)
   private
     FEtichette: TEtichettaDao;
-    { i nomi che RiscriviEtichette deve mettere nella lista }
-    FNomiEtichette: TList<String>;
-    procedure RiscriviEtichette;
     { La scheda di quel prodotto, seguita dalla sessione, con la lista delle etichette caricata. }
     function CaricaEtichette(ProdottoId: Int): TSchedaTecnica;
-    { ciò che Riscrivi deve scrivere: InTransaction chiama un metodo senza parametri }
-    FScheda: TSchedaTecnica;
-    FNomi, FValori: TList<String>;
-    procedure Riscrivi;
     { La scheda di quel prodotto, seguita dalla sessione, con la lista caricata; nil se il prodotto non c'è. }
     function Carica(ProdottoId: Int): TSchedaTecnica;
   protected
@@ -44,8 +37,10 @@ type
     { Le caratteristiche come le scrive chi amministra: una per riga, «Nome: valore». }
     function Testo(ProdottoId: Int): string;
     { Le riscrive da quel testo: le righe vuote non contano, ciò che sta prima dei primi due punti
-      è il nome. Tutte o nessuna. }
-    procedure Scrivi(ProdottoId: Int; const Testo: string);
+      è il nome. Tutte o nessuna: la transazione è del motore (in Spring: @Transactional), e dentro
+      si cambia solo la lista; a scrivere è la sessione, alla conferma. }
+    [Transactional]
+    procedure Scrivi(ProdottoId: Int; const Testo: string); virtual;
     { Le etichette del prodotto come le scrive chi amministra: i nomi separati da virgole. }
     function TestoEtichette(ProdottoId: Int): string;
     { I nomi delle etichette del prodotto, in ordine. }
@@ -56,7 +51,8 @@ type
     { Le riscrive da quel testo: nomi in minuscolo, senza doppioni; un nome mai visto è
       un'etichetta nuova. Il DAO cambia solo la lista: le righe della tabella di mezzo le aggiunge
       e le toglie la sessione (il legame molti a molti). Tutte o nessuna. }
-    procedure ScriviEtichette(ProdottoId: Int; const Testo: string);
+    [Transactional]
+    procedure ScriviEtichette(ProdottoId: Int; const Testo: string); virtual;
   published
     { il DAO delle etichette: lo mette qui il motore (context.xml) }
     property Etichette: TEtichettaDao read FEtichette write FEtichette;
@@ -133,12 +129,14 @@ end;
 procedure TSchedaTecnicaDao.ScriviEtichette(ProdottoId: Int; const Testo: string);
 var
   Resto, Nome: string;
-  Virgola: Int;
+  Virgola, Indice: Int;
+  Scheda: TSchedaTecnica;
+  Nomi: TList<String>;
 begin
-  FScheda := CaricaEtichette(ProdottoId);
-  if FScheda = nil then
+  Scheda := CaricaEtichette(ProdottoId);
+  if Scheda = nil then
     Exit;
-  FNomiEtichette := TList<String>.Create();
+  Nomi := TList<String>.Create();
   Resto := Testo;
   while Resto <> '' do
   begin
@@ -154,22 +152,15 @@ begin
       Resto := Copy(Resto, Virgola + 1, Length(Resto) - Virgola - 1);
     end;
     Nome := LowerCase(Trim(Nome));
-    if (Nome <> '') and (FNomiEtichette.IndexOf(Nome) < 0) then
-      FNomiEtichette.Add(Nome);
+    if (Nome <> '') and (Nomi.IndexOf(Nome) < 0) then
+      Nomi.Add(Nome);
   end;
-  InTransaction(Plan().Database, @RiscriviEtichette);
-end;
-
-{ Dentro la transazione la lista diventa quella voluta: alla conferma la sessione confronta con ciò
-  che aveva letto, e scrive nella tabella di mezzo una riga per chi è entrato, ne toglie una per chi
-  è uscito. Le etichette che restano senza prodotti restano nella loro tabella. }
-procedure TSchedaTecnicaDao.RiscriviEtichette;
-var
-  Indice: Int;
-begin
-  FScheda.Etichette.Clear();
-  for Indice := 0 to FNomiEtichette.Count - 1 do
-    FScheda.Etichette.Add(Etichette.ConNome(FNomiEtichette[Indice]));
+  { la lista diventa quella voluta: alla conferma la sessione confronta con ciò che aveva letto, e
+    scrive nella tabella di mezzo una riga per chi è entrato, ne toglie una per chi è uscito. Le
+    etichette che restano senza prodotti restano nella loro tabella }
+  Scheda.Etichette.Clear();
+  for Indice := 0 to Nomi.Count - 1 do
+    Scheda.Etichette.Add(Etichette.ConNome(Nomi[Indice]));
 end;
 
 function TSchedaTecnicaDao.NewEntity: TPspBean;
@@ -220,13 +211,16 @@ end;
 procedure TSchedaTecnicaDao.Scrivi(ProdottoId: Int; const Testo: string);
 var
   Resto, Riga: string;
-  Fine, DuePunti: Int;
+  Fine, DuePunti, Indice: Int;
+  Scheda: TSchedaTecnica;
+  Nomi, Valori: TList<String>;
+  Voce: TCaratteristica;
 begin
-  FScheda := Carica(ProdottoId);
-  if FScheda = nil then
+  Scheda := Carica(ProdottoId);
+  if Scheda = nil then
     Exit;
-  FNomi := TList<String>.Create();
-  FValori := TList<String>.Create();
+  Nomi := TList<String>.Create();
+  Valori := TList<String>.Create();
   Resto := Testo;
   while Resto <> '' do
   begin
@@ -248,41 +242,32 @@ begin
     DuePunti := Pos(':', Riga);
     if DuePunti < 0 then
     begin
-      FNomi.Add(Riga);
-      FValori.Add('');
+      Nomi.Add(Riga);
+      Valori.Add('');
     end
     else
     begin
-      FNomi.Add(Trim(Copy(Riga, 0, DuePunti)));
-      FValori.Add(Trim(Copy(Riga, DuePunti + 1, Length(Riga) - DuePunti - 1)));
+      Nomi.Add(Trim(Copy(Riga, 0, DuePunti)));
+      Valori.Add(Trim(Copy(Riga, DuePunti + 1, Length(Riga) - DuePunti - 1)));
     end;
   end;
-  InTransaction(Plan().Database, @Riscrivi);
-end;
-
-{ Dentro la transazione si cambia solo la lista: a scrivere è la sessione, alla conferma. }
-procedure TSchedaTecnicaDao.Riscrivi;
-var
-  Indice: Int;
-  Voce: TCaratteristica;
-begin
-  for Indice := 0 to FNomi.Count - 1 do
+  for Indice := 0 to Nomi.Count - 1 do
   begin
-    if Indice < FScheda.Voci.Count then
-      Voce := FScheda.Voci[Indice]
+    if Indice < Scheda.Voci.Count then
+      Voce := Scheda.Voci[Indice]
     else
     begin
       { una voce nuova: la chiave la dà la base, il prodotto lo mette la sessione }
       Voce := TCaratteristica.Create();
-      FScheda.Voci.Add(Voce);
+      Scheda.Voci.Add(Voce);
     end;
     Voce.Ordine := Indice + 1;
-    Voce.Nome := FNomi[Indice];
-    Voce.Valore := FValori[Indice];
+    Voce.Nome := Nomi[Indice];
+    Voce.Valore := Valori[Indice];
   end;
   { quelle di troppo escono dalla lista: sono righe da togliere (orphans="delete") }
-  while FScheda.Voci.Count > FNomi.Count do
-    FScheda.Voci.Delete(FScheda.Voci.Count - 1);
+  while Scheda.Voci.Count > Nomi.Count do
+    Scheda.Voci.Delete(Scheda.Voci.Count - 1);
 end;
 
 end.

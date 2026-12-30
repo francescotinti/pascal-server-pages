@@ -12,14 +12,16 @@ uses
 type
   TCategoriaDao = class(TPspEntityDao)
   private
-    { le due che Scambia scambia: InTransaction chiama un metodo senza parametri }
-    FPrima, FSeconda: TCategoria;
-    procedure Scambia;
     function Vicina(Ordine: Int; Prima: Boolean; var VicinaId, VicinaOrdine: Int): Boolean;
   protected
     function NewEntity: TPspBean; override;
     { nell'ordine del menu }
     procedure DefaultOrder(Into: TPspExample); override;
+    { Due oggetti seguiti si scambiano il posto: tutte e due le righe o nessuna. La transazione la
+      apre e la chiude il motore attorno al metodo (in Spring: @Transactional); a differenza di
+      Spring vale anche quando a chiamarlo è un altro metodo della stessa classe, come Sposta. }
+    [Transactional]
+    procedure Scambia(Prima, Seconda: TCategoria); virtual;
   public
     { Tutte le categorie, nell'ordine del menu. }
     procedure Carica(Sito: TSito);
@@ -134,7 +136,7 @@ end;
 
 function TCategoriaDao.Sposta(Id: Int; Su: Boolean): Boolean;
 var
-  Categoria: TCategoria;
+  Categoria, Seconda: TCategoria;
   VicinaId, VicinaOrdine: Int;
 begin
   Result := False;
@@ -143,23 +145,22 @@ begin
     Exit;
   if not Vicina(Categoria.Ordine, Su, VicinaId, VicinaOrdine) then
     Exit;
-  FSeconda := TCategoria(Find(VicinaId));
-  if FSeconda = nil then
+  Seconda := TCategoria(Find(VicinaId));
+  if Seconda = nil then
     Exit;
-  FPrima := Categoria;
   { due oggetti seguiti si scambiano il posto: alla fine della transazione la sessione scrive,
     di ognuno, la sola colonna cambiata; tutte e due o nessuna }
-  InTransaction(Plan().Database, @Scambia);
+  Scambia(Categoria, Seconda);
   Result := True;
 end;
 
-procedure TCategoriaDao.Scambia;
+procedure TCategoriaDao.Scambia(Prima, Seconda: TCategoria);
 var
   Tenuto: Int;
 begin
-  Tenuto := FPrima.Ordine;
-  FPrima.Ordine := FSeconda.Ordine;
-  FSeconda.Ordine := Tenuto;
+  Tenuto := Prima.Ordine;
+  Prima.Ordine := Seconda.Ordine;
+  Seconda.Ordine := Tenuto;
 end;
 
 end.

@@ -45,8 +45,14 @@ e crea gli utenti; qui la mappatura sta tutta nel file del sito, colonna per col
 `public` di `TUtente`, conservate ma mai mostrate alle viste né al JSON («Conservare senza mostrare»).
 Le sue scritture di una o due colonne (cambio della parola, ultimo accesso, ruolo, posta) passano dalla
 sessione: `Find`, si cambia la proprietà, `Flush` scrive quella colonna sola; in `TUtenteDao` non c'è
-SQL. Lo scambio di posto di due categorie è lo stesso dentro `InTransaction` (due oggetti seguiti, la
-sessione scrive alla conferma). Le caratteristiche di un prodotto sono l'esempio di cascata:
+SQL. Lo scambio di posto di due categorie è lo stesso dentro una transazione dichiarata
+(`[Transactional]` su `TCategoriaDao.Scambia`: due oggetti seguiti, la sessione scrive alla conferma).
+Così sono dichiarate tutte le transazioni del sito: l'ordine nuovo (`TOrdineDao.Scrivi`), creare e
+salvare un prodotto (`TProdottoDao.Crea`, `Aggiorna`), le caratteristiche e le etichette
+(`TSchedaTecnicaDao.Scrivi`, `ScriviEtichette`). Il modulo del prodotto dell'area tocca più DAO, e lo
+salva un servizio, `TProductService` (`services/productservice.pas`, `<bean id="productService">`): i
+suoi `CreateProduct` e `SaveProduct` sono `[Transactional('db=bottega')]`, e le transazioni dei DAO
+chiamati dentro si uniscono alla sua. Le caratteristiche di un prodotto sono l'esempio di cascata:
 `TSchedaTecnica` ha la lista `Voci` nella sezione `public`, dichiarata nel file del sito con
 `<children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>`;
 `TSchedaTecnicaDao.Scrivi` cambia la lista (una voce cambiata, una nuova, una tolta) e non contiene
@@ -188,7 +194,8 @@ SQL: l'area le fa scrivere una per riga nel modulo del prodotto.
 | DisplayTag (`<display:table>`, `sortable`, `pagesize`) | `TPspTable` e `<%= Tabella.Render %>` |
 | `@Repository`, DAO | le classi di `src/main/pascal/dao/`, da `TPspDao`: SQL con parametri |
 | `RowMapper`, `BeanPropertyRowMapper` | `MapRow(Oggetto)` |
-| `TransactionTemplate`, `@Transactional` | `InTransaction(Base, @Metodo)` |
+| `@Transactional` | `[Transactional]` su un metodo `virtual` di un DAO o di un servizio |
+| `TransactionTemplate` | `InTransaction(Base, @Metodo)` |
 | `DataAccessException`, `DuplicateKeyException` | `EPspDataError`, `EPspDuplicateKey` |
 | `@Autowired`, `<property ref>`, `autowire="byType"` | una proprietà `published` scrivibile, riempita dal file del sito: `<property name ref>` oppure `autowire="byType"` |
 | `@Service`, `@Scope("singleton")`, `@Scope("request")` | una classe da `TPspService`, dichiarata con `<bean id class scope>`; qui se non si dice altro è `request`, non `singleton` |
