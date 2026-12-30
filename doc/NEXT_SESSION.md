@@ -131,7 +131,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   **Fatta K3** (nel motore: `TPspEntityDao` e `TPspEntitySession` coi metodi `…ByText`; `<id>` e `key`
   del file del sito accettano una proprietà di testo; `doc/oggetti/dao.md`). **Fatta K4** (la bottega: `TPaese` entità con la chiave `Codice`, `TSpedizioneDao` senza SQL scritto,
   il nome del paese di un ordine dal legame `TOrdine.Nazione`; pagine uguali). **Le chiavi di testo sono
-  finite. Prossima: C0** (enumerazioni e convertitori: lettura). Da sapere: con la cascata un oggetto legato con chiave di testo costa
+  finite. Fatta C0** (lettura: Blaise dà già i nomi delle enumerazioni, `TTipo.NameOf` e `TryFromName`, e i
+  nomi da mostrare con `enum … end`; il disegno è in `HISTORY.md`). **Prossima: C1** (nella libreria: il
+  convertitore di una proprietà e i due pronti per le enumerazioni). Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); i metodi `…ByText` nel motore (`TPspEntityDao`) arrivano
   con K3; su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga, per la sessione due oggetti.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.

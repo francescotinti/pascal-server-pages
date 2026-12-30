@@ -9,6 +9,31 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa C0: lettura per enumerazioni e convertitori
+
+- **Che cosa dà Blaise** (ADR-0143 del compilatore, provato con un programma in
+  `~/.cache/psp/prova-c0`): ogni enumerazione ha `TTipo.NameOf(Valore)`, `TTipo.TryFromName(Testo,
+  Valore)` e `TTipo.FromName(Testo)`, scritti dal compilatore senza RTTI; la ricerca non bada alle
+  maiuscole; un numero che non è di nessun membro ha nome `''`. La forma `enum … end` dà a un
+  membro un nome da mostrare (`osPaid = ('pagato')`): è proprio «il nome nel programma, il testo di
+  oggi nella base» scelto per lo stato degli ordini. Una proprietà `published` di tipo enumerato
+  compila e si usa da un'altra unità.
+- **Disegno nella libreria** (C1). Il descrittore dichiara la proprietà di un tipo nuovo, `okEnum`,
+  e ne dà insieme nome e numero; in scrittura riceve l'uno o l'altro. Un **convertitore**
+  (`TOrmConverter`: il tipo della colonna, `ToColumn`, `ToProperty`) sta fra la proprietà e la
+  colonna: dove il piano della classe incontra una proprietà convertita mette al suo posto una
+  proprietà «di colonna» col tipo della colonna, e tutte le letture e scritture passano già da due
+  sole funzioni (`OrmLoad`, `OrmStore`). Così il resto della libreria (condizioni, `Flush`,
+  linguaggio di query, schema) vede una colonna di testo o un intero qualunque e non cambia. I due
+  pronti: enumerazione per nome (predefinito) e per numero. Conseguenza: condizioni e query si
+  scrivono nei termini della colonna (`o.Stato = 'pagato'`), come oggi nella bottega.
+- **Nel motore** (C2): il generatore degli oggetti non conosce i tipi enumerati (li rifiuta come
+  «tipo non ammesso»): deve leggere le dichiarazioni `TNome = (…)` e `TNome = enum … end` delle unità
+  che gli si danno, e una proprietà così nelle viste e nel JSON è il suo nome.
+- **Limiti noti prima di cominciare**: in una ricerca per esempio un'enumerazione al primo valore
+  (numero 0) vale «non detta», come lo zero e il testo vuoto; una colonna NULL si legge come il
+  primo valore; un testo della base che non è il nome di nessun membro è un errore dichiarato.
+
 ## 2026-12-30 — Tappa K4: i paesi della bottega sull'ORM
 
 - **`TPaese`** (`models/paesemodel.pas`): codice, nome, zona; nel file del sito
