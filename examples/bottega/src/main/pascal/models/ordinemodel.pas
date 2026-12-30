@@ -15,7 +15,10 @@ const
 
 type
   { Gli stati di un ordine. I nomi fra parentesi sono ciò che le pagine mostrano e ciò che sta
-    nella colonna stato della tabella: gli stessi testi di quando lo stato era una stringa. }
+    nella colonna stato della tabella: gli stessi testi di quando lo stato era una stringa.
+    Attenzione: un testo si cambia solo insieme a una migrazione che aggiorna le righe già scritte.
+    Una riga con un testo che non è più un nome ferma la lettura, e non solo di quell'ordine:
+    l'elenco dell'area risponde 500. Lo stesso per un valore tolto. }
   TStatoOrdine = enum
     soPagato = ('pagato'),
     soAttesaBonifico = ('in attesa del bonifico'),

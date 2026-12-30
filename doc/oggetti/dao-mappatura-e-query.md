@@ -82,6 +82,11 @@ Da sapere:
 - **Condizioni e query si scrivono coi valori della colonna**: `WhereText('Stato', ocEqual, 'spedito')`,
   `o.Stato = 'spedito'`, `WhereInteger('Urgenza', ocEqual, 2)`. Lo schema (`PspSchemaScript`) ha il tipo
   della colonna.
+- **Per nome, il nome mostrato è anche il valore conservato** (in JPA con `STRING` nella base va il
+  nome della costante e l'etichetta è libera; qui sono la stessa cosa). Riscrivere il testo di un valore,
+  o togliere un valore, lascia nella tabella righe che non corrispondono più a nulla, e una sola ferma
+  la lettura di tutto l'elenco: si fa solo insieme a una migrazione che aggiorna le righe. Prima di
+  rendere enumerata una colonna che c'è già: `select distinct` su quella colonna.
 - Una colonna NULL si legge come il primo valore; in una ricerca per esempio il primo valore non conta
   (come lo zero); un testo della tabella che non è un nome del tipo ferma la lettura con un errore.
 - I nomi li chiede solo l'unità scritta dal generatore, che non deve avere un punto nel nome: Blaise li

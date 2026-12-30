@@ -82,6 +82,11 @@ To know:
 - **Conditions and queries are written with the values of the column**: `WhereText('Stato', ocEqual,
   'spedito')`, `o.Stato = 'spedito'`, `WhereInteger('Urgenza', ocEqual, 2)`. The schema
   (`PspSchemaScript`) has the type of the column.
+- **By name, the display name is also the stored value** (in JPA with `STRING` the database holds the
+  constant's name and the label is free; here they are the same thing). Rewording the text of a value,
+  or removing a value, leaves rows in the table that match nothing, and a single one stops the read of
+  the whole list: do it only together with a migration that updates the rows. Before making an
+  existing column enumerated: `select distinct` on that column.
 - A NULL column reads as the first value; in a search by example the first value does not count
   (like zero); a text of the table that is no name of the type stops the read with an error.
 - Only the unit written by the generator asks for the names, and it must not have a dot in its name:

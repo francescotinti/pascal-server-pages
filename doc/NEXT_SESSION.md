@@ -134,9 +134,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   finite. Fatta C0** (lettura: Blaise dà già i nomi delle enumerazioni, `TTipo.NameOf` e `TryFromName`, e i
   nomi da mostrare con `enum … end`; il disegno è in `HISTORY.md`). **Fatta C1** (nella libreria: `Convert` e
   `TOrmConverter`, le enumerazioni per nome o per numero, il generatore dei descrittori; le condizioni su una
-  proprietà convertita si scrivono coi valori della colonna). **Fatta C2** (generatore e motore: una proprietà di un tipo enumerato in una classe del sito è, per pagine, JSON e moduli, il nome del valore; nella tabella nome o numero, `<property enum="name|number">`; gli argomenti delle azioni restano rifiutati). **Fatta C3** (lo stato degli ordini della bottega è `TStatoOrdine`; nella tabella i testi di prima, più `demo`, lo stato dell'ordine finto dei dati dimostrativi, che l'area non offre). **Enumerazioni e convertitori sono finiti. Fatta F1** (l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine). **Fatta F2** (l'annullamento di `[Transactional]` sui tre server, nei test del motore: 312). **Fatta F3** (quindici domande con la risposta consigliata, in cima alla sezione «ORM» di `DA_DECIDERE.md`: aspettano l'utente). **Il piano è finito.** Da
+  proprietà convertita si scrivono coi valori della colonna). **Fatta C2** (generatore e motore: una proprietà di un tipo enumerato in una classe del sito è, per pagine, JSON e moduli, il nome del valore; nella tabella nome o numero, `<property enum="name|number">`; gli argomenti delle azioni restano rifiutati). **Fatta C3** (lo stato degli ordini della bottega è `TStatoOrdine`; nella tabella i testi di prima, più `demo`, lo stato dell'ordine finto dei dati dimostrativi, che l'area non offre). **Enumerazioni e convertitori sono finiti. Fatta F1** (l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine). **Fatta F2** (l'annullamento di `[Transactional]` sui tre server, nei test del motore: 312). **Fatta F3** (quindici domande con la risposta consigliata; l'utente ha risposto sì a tutte il 2026-12-30, tranne le sottoquery, che si fanno: piano Q). **Il piano è finito.** Da
   sapere: Blaise sbaglia i nomi di un'enumerazione chiesti da un'unità col punto nel nome
-  (`doc/tecnico/blaise-difetti.md`): si chiedono solo da unità senza punto. Da sapere: con la cascata un oggetto legato con chiave di testo costa
+  (`doc/tecnico/blaise-difetti.md`): si chiedono solo da unità senza punto (corretto in Blaise dopo il commit che usiamo: il rimedio si toglie al prossimo aggiornamento). Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga, per la sessione due oggetti.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
@@ -154,9 +154,6 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   stringhe condivise fra thread, e le fibre che aspettano un socket (misure su Linux e macOS, i due diff
   come proposta). Se l'autore accoglie le correzioni alle fibre: riprovare con la sua versione e rifare
   le misure del cliente PostgreSQL. Niente altro lì senza l'OK dell'utente.
-- Blaise, i nomi di un'enumerazione da un'unità col punto nel nome (trovato il 2026-12-30): i programmi
-  che lo riproducono sono in `~/.cache/psp/segnalazione-enum`; la segnalazione non è scritta, e si invia
-  solo con l'OK dell'utente.
 - Un programma piccolo che riproduca l'errore di segmento di `Halt` all'arresto: non scritto; da
   inviare solo con l'OK dell'utente.
 

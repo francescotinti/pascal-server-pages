@@ -115,30 +115,6 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
 
 ## ORM
 
-### Domande aperte, in breve (F3, 2026-12-30)
-
-Le «scelte mie da confermare» di questa sezione, una riga l'una, con la risposta consigliata. «Sì»
-conferma ciò che c'è oggi e non costa lavoro; i particolari sono nelle voci sotto, col nome fra
-parentesi. Una risposta toglie la riga da qui e il «da confermare» dalla voce.
-
-| | Domanda | Consiglio |
-|---|---|---|
-| 1 | **Schema dalle classi** (H6a): testi `text`, interi `bigint`, Boolean `integer`, tutto NULL tranne la chiave, nessuna chiave esterna. Resta così fino a H6d? | sì |
-| 2 | **Confronto e bozza** (H6b, H6c): `--schema` guarda la base com'è (non applica le migrazioni in attesa) ed esce con 1 se ha scritto; il confronto guarda i nomi, non i tipi. Va bene? | sì; i tipi con H6d |
-| 3 | **Filtro fisso** (P2): vale anche per la lettura per chiave e non per le scritture; un oggetto legato lasciato fuori dal filtro si legge come nessuno, senza errore. Va bene? | sì (è Hibernate con `@NotFound(IGNORE)`) |
-| 4 | **Proprietà calcolate** (P1): i parametri valgono per tutta la richiesta e per tutti i DAO; il testo della formula non è controllato all'avvio. Va bene? | sì; il controllo all'avvio solo se un errore così capita davvero |
-| 5 | **Sessione come porta** (H5e): accanto ai DAO, la classe detta per nome, senza `merge` e `lock`; le query con un nome sono della classe, non del sito. Va bene? | sì |
-| 6 | **Linguaggio di query** (H5): nomi senza maiuscole e minuscole, `join fetch` su una lista in due letture, niente sottoquery né scritture in blocco. Va bene? | sì; le sottoquery quando un sito le chiede |
-| 7 | **Ciò che la libreria tiene da parte**: il piano di una classe una volta per programma, fino a 512 testi di query. Va bene? | sì |
-| 8 | **Pulizia** (P5): nella scheda del negozio le caratteristiche vengono da una query con un nome, non dalla lista del legame (cinque punti di velocità). Va bene? | sì |
-| 9 | **Transazioni annidate** (T2): nelle pagine `DB.BeginTransaction` due volte resta un errore; non ci sono punti di ritorno (savepoint). Va bene? | sì |
-| 10 | **Enumerazioni nelle pagine** (C2): per le pagine un valore enumerato è solo il suo nome; un'azione non può avere un argomento di tipo enumerato (riceve il testo e lo riconosce da sé). Va bene? | sì; gli argomenti delle azioni sono una tappa piccola, se serviranno |
-| 11 | **Condizioni su una proprietà convertita** (C1): si scrivono coi valori della colonna (`'spedito'`, `2`), non coi valori del tipo come in Hibernate. Va bene? | sì per ora; è lo scostamento da Hibernate che più può sorprendere |
-| 12 | **Stato `demo`** (C3): l'ordine finto dei dati dimostrativi ha uno stato suo, diventato un valore dell'enumerazione che l'area non offre. Resta, o una migrazione gli dà uno stato vero? | resta (nessuna migrazione, come deciso per gli stati) |
-| 13 | **Chiavi di testo su MySQL e MariaDB** (K1): `'IT'` e `'it'` sono la stessa riga per la base e due oggetti per la sessione. Si lascia, detto nel manuale? | sì |
-| 14 | **Connessioni SQLite ferme** (S0): si chiudono dopo 30 secondi, come sui server. Si allunga per SQLite? | no |
-| 15 | **`pasbernate` da sola**: chi non chiama `Close` lascia aperte le istruzioni preparate. Lo si dice nel README o la libreria chiude da sé? | nel README, alla prossima tappa nella libreria |
-
 - **Utenti della bottega**: tutto sul DAO generico; le scritture di una o due colonne passano dalla
   sessione (H2d). `CambiaParola` legge la versione e scrive versione + 1: due cambi nello stesso istante
   darebbero lo stesso numero (prima era un `versione + 1` dentro l'SQL). Resta così (utente,
@@ -151,16 +127,16 @@ parentesi. Una risposta toglie la riga da qui e il «da confermare» dalla voce.
 - Un campo `private` senza `property` non si conserva. Convertitori: il Boolean come due testi
   (H4b; nessun sito d'esempio lo usa), le enumerazioni per nome o per numero e `Convert` con una
   classe propria (C1, C2; nella bottega lo stato degli ordini). Le condizioni su una proprietà
-  convertita si scrivono coi valori della colonna (scelta mia da confermare). `Convert` si dichiara
+  convertita si scrivono coi valori della colonna (confermato dall'utente, 2026-12-30). `Convert` si dichiara
   solo nel metodo `Mapping`, non nel file del sito.
-- **Enumerazioni** (C2, C3), scelte mie da confermare: per le pagine un valore enumerato è solo il
+- **Enumerazioni** (C2, C3), scelte confermate dall'utente (2026-12-30): per le pagine un valore enumerato è solo il
   suo nome (niente numero, niente elenco dei valori: la tendina degli stati la costruisce il
   controller); gli argomenti delle azioni di tipo enumerato sono rifiutati dal generatore; nella
   bottega `demo`, lo stato dell'ordine finto dei dati dimostrativi, è un valore che l'area non offre.
 - **Prodotti della bottega** (P1–P5): tutto sull'ORM, con `TProdotto` (ogni prodotto, si scrive) e
   `TProdottoInVendita` (il negozio, sola lettura). Nell'area l'ordine per prezzo segue il prezzo di
   listino, quello mostrato (confermato dall'utente il 2026-12-26).
-- **Pulizia** (P5), scelte mie da confermare: nella scheda del negozio le caratteristiche vengono da
+- **Pulizia** (P5), scelte confermate dall'utente (2026-12-30): nella scheda del negozio le caratteristiche vengono da
   una query con un nome che dà solo nome e valore (`diProdotto`), non dalla lista del legame: con
   la lista la pagina del prodotto perdeva altri cinque punti (da −9% a −15% rispetto all'SQL
   scritto; con la query −10%). L'area usa ancora la lista, per scriverla. L'elenco dell'area ora
@@ -178,7 +154,7 @@ parentesi. Una risposta toglie la riga da qui e il «da confermare» dalla voce.
 - **Etichette della bottega** (H4c): si scrivono come testo separato da virgole nel modulo del prodotto;
   un'etichetta rimasta senza prodotti resta nella tabella (la sua pagina dà 404). Nella base del browser la migrazione 017 ha messo due etichette
   di prova sui prodotti 1 e 2.
-- **Schema dalle classi** (H6a), scelte mie da confermare: i testi sono `text` su tutte le basi (su
+- **Schema dalle classi** (H6a), scelte confermate dall'utente (2026-12-30): i testi sono `text` su tutte le basi (su
   MySQL una colonna `text` non può essere `unique` senza lunghezza); gli interi `bigint` fuori da
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
@@ -188,18 +164,18 @@ parentesi. Una risposta toglie la riga da qui e il «da confermare» dalla voce.
   connessione, da −5% a +2% con 24). Le istruzioni preparate tenute da parte sono un piano approvato («Che
   cosa si fa dopo»). Resta, non approvato: il conteggio dei riferimenti, che è di Blaise. La query dei più venduti porta i numeri dei prodotti nel testo
   (`in (3, 17, …)`): ogni insieme diverso è un testo diverso fra i 512 che la libreria tiene.
-- **Connessioni SQLite tenute** (S0, 2026-12-28), da sapere e da decidere con S1: una connessione
+- **Connessioni SQLite tenute** (S0, 2026-12-28), da sapere: una connessione
   ferma da 30 secondi si chiude (`PspDbIdleMaxMs`, nato per i server): su un sito con poche visite
   ogni richiesta apre e prepara da capo come prima, e le misure con `ab` mostrano il caso migliore;
-  da decidere se per SQLite quel tempo va allungato (di contro: un file della base sostituito resta
-  invisibile per quel tempo). Dopo 3 secondi di riposo la connessione è provata con un `select 1`,
+  per SQLite quel tempo non si allunga (utente, 2026-12-30: un file della base sostituito resterebbe
+  invisibile più a lungo). Dopo 3 secondi di riposo la connessione è provata con un `select 1`,
   anche su SQLite. Accettato dall'utente: `PRAGMA` e tabelle temporanee passano da una pagina
   all'altra. Le verifiche di memoria della prova del server girano con un'arena sola di `malloc`:
   con le arene predefinite il livello sale a gradini (non misurato fin dove). Non misurato: quanto
   vale S0 da sola in velocità.
 - **Chiave di testo** (K1–K4): c'è; la dà sempre il programma (niente UUID), le chiavi composte
   no. Su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga per la base e due oggetti per la
-  sessione (scelta mia da confermare: si lascia). Con la cascata un oggetto legato con chiave di
+  sessione (si lascia: utente, 2026-12-30). Con la cascata un oggetto legato con chiave di
   testo costa una lettura in più. Non misurata la velocità del checkout dopo K4.
 - **Scritture degli ordini** (O2), da sapere: dentro la transazione la riga dell'ordine nasce con
   `Persist` (serve il numero per il codice), righe e codice si scrivono alla conferma; le giacenze
@@ -218,7 +194,7 @@ parentesi. Una risposta toglie la riga da qui e il «da confermare» dalla voce.
   fuori riceve `EPspDataError` anche se aveva fermato l'errore (in Spring:
   `UnexpectedRollbackException`). Da ricordare: un metodo che ferma da sé un errore della sua
   transazione (`TOrdineDao.Crea` con «giacenza finita») chiamato dentro un'altra fa fallire tutto
-  il lavoro esterno. Scelte mie ancora da confermare: non ci sono i punti di ritorno; nelle pagine
+  il lavoro esterno. Scelte confermate dall'utente (2026-12-30): non ci sono i punti di ritorno; nelle pagine
   `DB.BeginTransaction` due volte resta un errore; `DB.Commit` su una transazione segnata è
   rifiutato. Nella bottega il modulo del prodotto dell'area lo salva un servizio, `TProductService`, con
   la transazione dichiarata (`[Transactional]`, TX4); «una transazione nuova a parte» c'è dal
@@ -236,40 +212,40 @@ parentesi. Una risposta toglie la riga da qui e il «da confermare» dalla voce.
   rispetto all'SQL scritto (richieste al secondo senza `--dev`, 1 e 24 connessioni): home −14% e
   −4%, categoria −4% e pari, prodotto −9% e −7%. Il carrello legge i prodotti uno alla volta
   (`Get`). Programmi e base della misura in `~/.cache/psp/misure-p3` (si possono buttare).
-- **Ciò che la libreria tiene da parte** (2026-12-27), scelte mie da confermare: il piano di una
+- **Ciò che la libreria tiene da parte** (2026-12-27), scelte confermate dall'utente (2026-12-30): il piano di una
   classe si costruisce una volta per programma (prima una per DAO, quindi a ogni richiesta): una
   mappatura cambiata dopo l'uso non si vede più (`OrmMappingsChanged` nella libreria; nel motore
   le mappature si dichiarano solo all'avvio); le query scritte nel codice si leggono una volta, fino
   a 512 testi diversi; un oggetto di una classe di sola lettura non tiene la copia dei suoi valori.
   Non c'è una prova automatica che i piani condivisi reggano molti thread oltre alle prove sotto carico dei siti.
-- **Filtro fisso** (P2), scelte mie da confermare: vale anche per la lettura per chiave (un prodotto
+- **Filtro fisso** (P2), scelte confermate dall'utente (2026-12-30): vale anche per la lettura per chiave (un prodotto
   fuori vendita è «non trovato», come in Hibernate); non vale per le scritture; un oggetto legato che
   il filtro lascia fuori si legge come nessuno, senza errore; i valori scritti nel filtro sono solo
   numeri interi, `true` e `false` (finiscono nel testo dell'istruzione: gli altri vanno in un
   parametro); un Boolean conservato come due testi (`BooleanAs`) non si può confrontare nel filtro.
   Prima stesura scartata (nota del side agent, 2026-12-27): il filtro come SQL scritto a mano, non
   controllato all'avvio; rifatto come nel piano prima del commit.
-- **Proprietà calcolate** (P1), scelte mie da confermare: le colonne nella formula si scrivono
+- **Proprietà calcolate** (P1), scelte confermate dall'utente (2026-12-30): le colonne nella formula si scrivono
   `{alias}.colonna` (come in Hibernate); i parametri valgono per tutta la richiesta e per tutti i DAO
   (non per classe); i tipi dei parametri sono intero, testo e data (gli altri con `FormulaParam`, solo
   nella libreria); una formula non attraversa i legami (è SQL sulla sola tabella della classe, o una
   sottoquery scritta a mano dentro la formula). Il testo non è controllato all'avvio: un errore di
   SQL esce alla prima lettura. Non misurato quanto costa cercare i parametri in ogni istruzione.
-- **Confronto e bozza** (H6b, H6c), scelte mie da confermare: `--schema` non applica nemmeno le
+- **Confronto e bozza** (H6b, H6c), scelte confermate dall'utente (2026-12-30): `--schema` non applica nemmeno le
   migrazioni in attesa (guarda la base com'è: con file non ancora applicati la bozza li ripete); esce con
   1 se ha scritto istruzioni; una base senza classi conservate è un errore; la bozza sa solo ciò che
   dicono le classi (dei `prodotti` della bottega scrive sei colonne, la tabella vera ne ha di più); il
   confronto guarda i nomi, non i tipi, e fa una lettura a vuoto per tabella a ogni avvio (non misurato
   quanto costa con centinaia di classi). Non provato: una chiave che manca in una tabella che c'è
   (`add column … primary key` in SQLite non vale).
-- **Sessione come porta** (H5e), scelte mie da confermare: sta accanto ai DAO, non al loro posto; la
+- **Sessione come porta** (H5e), scelte confermate dall'utente (2026-12-30): sta accanto ai DAO, non al loro posto; la
   classe si dice per nome (`Get('TCategoria', 3)`: Blaise non dà il nome da un riferimento di classe
   senza un oggetto); le query con un nome restano della classe (`NamedQuery('TClasse', 'nome')`, non
   un nome solo per tutto il sito come in Hibernate); la transazione resta al DAO (`InTransaction`);
   non ci sono `merge`, `lock`, `saveOrUpdate` sulla sessione. La sessione non è un oggetto del
   file del sito (non si inietta: si chiede con `PspEntitySession(Db())`), e le pagine non la vedono.
   Nella libreria la vecchia `TOrmSession` (gli oggetti seguiti) ora si chiama `TOrmIdentityMap`.
-- **Linguaggio di query** (H5): scostamenti da HQL scelti da me e da confermare: i nomi non
+- **Linguaggio di query** (H5): scostamenti da HQL confermati dall'utente (2026-12-30), tranne le sottoquery, che si fanno (piano Q, `ROADMAP.md`): i nomi non
   distinguono maiuscole e minuscole; `join fetch` su una lista fa due letture (nessun doppione, pagine
   intere) invece di una; `with` non passa per altri legami; l'alias di una lista caricata con `join
   fetch` non si può usare nelle condizioni. Una query scritta nel codice si rilegge a ogni chiamata
@@ -305,7 +281,7 @@ parentesi. Una risposta toglie la riga da qui e il «da confermare» dalla voce.
   lì c'è lo stesso costo.
 - `pasbernate` da sola (`TOrmBasedb`): chi non chiama `Close` alla fine di un'unità di lavoro lascia
   aperte le istruzioni preparate (MySQL si ferma a 16 382). Nel motore non succede (le chiude la
-  sessione dei dati). Da dire nel README della libreria, o da chiudere da sé.
+  sessione dei dati). Si dice nel README della libreria (utente, 2026-12-30), alla prossima tappa lì.
 - `FindForTable` conta e poi legge, due istruzioni: fra le due una riga può nascere o sparire.
 
 ## Oggetti, dispatcher, REST, pagine

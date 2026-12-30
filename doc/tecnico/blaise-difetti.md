@@ -94,7 +94,9 @@ sono nuovi, e non sono segnalati. Le regole per chi scrive codice sono in `BLAIS
   `malloc`: un tracciatore precaricato vede solo le librerie C.
 
 Il dialetto (stringhe contate da 0, `Pos` che dà −1, nomi che mancano, cose da non usare) è in `BLAISE.md`.
-- **Nomi di un'enumerazione chiesti da un'unità col punto nel nome** (trovato il 2026-12-30, non segnalato;
+- **Nomi di un'enumerazione chiesti da un'unità col punto nel nome** (trovato il 2026-12-30; **corretto in Blaise
+  dopo il commit che usiamo**: riprovato lo stesso giorno sul ramo principale, `742b5a5`, i due programmi
+  danno l'uscita giusta: non si segnala, e il rimedio si toglie quando si passa a un Blaise più nuovo;
   programmi in `~/.cache/psp/segnalazione-enum`): `TTipo.NameOf` e `TTipo.TryFromName` (ADR-0143) chiamati da
   un'unità come `dot.user`: alla seconda chiamata la compilazione si ferma («Undeclared function 'user_0'»);
   con una sola chiamata per funzione compila, ma i nomi escono sbagliati e il programma cade con un errore di

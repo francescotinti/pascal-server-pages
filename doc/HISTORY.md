@@ -9,6 +9,20 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Le quindici risposte, e il difetto delle enumerazioni già corretto in Blaise
+
+- L'utente ha risposto **sì a tutte e quindici** le domande di F3, con un'eccezione: le sottoquery
+  nel linguaggio di query si fanno comunque (piano Q). La tabella è tolta da `DA_DECIDERE.md` e le
+  voci dicono «confermate».
+- Preparando la bozza per l'autore di Blaise sul difetto dei nomi delle enumerazioni, la prova è
+  stata rifatta: sul nostro commit (`6d6f9b6`) il difetto c'è, sul ramo principale di oggi
+  (`742b5a5`, compilato in `~/.cache/psp-prova-enum` senza toccare gli strumenti di lavoro) **non
+  c'è più**. Niente segnalazione; il rimedio (nomi solo da unità senza punto) si toglie quando si
+  aggiorna Blaise.
+- Nota del side agent, accolta: per nome, il testo mostrato di un valore enumerato è anche ciò che
+  sta nella tabella; cambiarlo senza una migrazione rende illeggibili le righe vecchie e ferma
+  l'elenco intero. Scritto sulla classe `TStatoOrdine` e in `dao-mappatura-e-query.md`.
+
 ## 2026-12-30 — Tappa F3: le scelte dell'ORM da confermare, in quindici domande
 
 Nessun codice. In cima alla sezione «ORM» di `DA_DECIDERE.md` una tabella: una riga per ogni

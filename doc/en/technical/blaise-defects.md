@@ -94,7 +94,7 @@ the list is new, and has not been reported. The rules for those who write code a
   `malloc`: a preloaded tracer sees only the C libraries.
 
 The dialect (strings counted from 0, `Pos` giving −1, missing names, things not to use) is in [`BLAISE.md`](../../BLAISE.md).
-- **Names of an enumeration asked from a unit with a dot in its name** (found on 2026-12-30, not reported;
+- **Names of an enumeration asked from a unit with a dot in its name** (found on 2026-12-30; **fixed in Blaise after the commit we use**: retried the same day on main, `742b5a5`, both programs print the right output: not to be reported, and the workaround goes when we move to a newer Blaise;
   programs in `~/.cache/psp/segnalazione-enum`): `TType.NameOf` and `TType.TryFromName` (ADR-0143) called
   from a unit such as `dot.user`: at the second call the compilation stops ("Undeclared function 'user_0'");
   with one call per function it compiles, but the names come out wrong and the program ends with a
