@@ -251,10 +251,12 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   fetch` non si può usare nelle condizioni. Una query scritta nel codice si rilegge a ogni chiamata
   (quanto costa non è misurato): quelle col nome no. `Count` non vale per le query che raggruppano.
   Ciò che si sceglie senza `count` e simili deve stare nel `group by`: lo dice la base, non l'ORM.
-  Le sottoquery ci sono dal 2026-12-30 nelle condizioni (`in`, `exists`, un valore); scelte mie da
-  confermare: non in `select`, `from`, `order by`; niente `all`, `any`, `some`; gli oggetti si
-  confrontano per chiave (`b.Autore.id = a.id`); in un filtro fisso sono rifiutate. Non misurato quanto
-  costano. Non ci sono scritture in blocco, `select new`, più classi dopo `from`.
+  Le sottoquery ci sono dal 2026-12-30 nelle condizioni (`in`, `exists`, un valore, `all`, `any`,
+  `some`, `every`) e fra i valori di `select`. Verso HQL (utente, 2026-12-30: «cerchiamo di essere
+  compliant»): resta da fare il confronto fra oggetti, `member of`, `elements()` (A2); fuori finché un
+  sito non le chiede le sottoquery nel `from` (A3). In un filtro fisso sono rifiutate. Su SQLite `all` e
+  `any` sono riscritte con `exists`: sotto un `not`, con un NULL nella sottoquery, il risultato può
+  differire dagli altri server. Non misurato quanto costano (tappa M). Non ci sono scritture in blocco, `select new`, più classi dopo `from`.
 - **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti (i prodotti arrivano
   in una lettura sola, nell'ordine dei numeri: P5), non è nella mappa del sito e
   non c'è un elenco di tutte le etichette. Nessuna pagina del sito usa `CreateQuery` da una vista:

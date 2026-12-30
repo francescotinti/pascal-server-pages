@@ -2324,6 +2324,16 @@ begin
   AssertEquals(Int(Linked.CreateQuery('from TArticoloLegato a where a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count()),
     Int(Linked.CreateQuery('from TArticoloLegato a join a.Reparto r with a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count())
     + Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.id is null and a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count()));
+  { tutte le righe della sottoquery, o qualcuna; e una sottoquery fra i valori di select }
+  AssertEquals(Int(Linked.CreateQuery('from TArticoloLegato a where a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count()),
+    Int(Linked.CreateQuery('from TArticoloLegato a where a.Posto >= all (select x.Posto from TArticoloLegato x)').Count()));
+  AssertEquals(Int(Departments_.CreateQuery('from TReparto r where r.Articoli is not empty').Count()),
+    Int(Departments_.CreateQuery('from TReparto r where r.id = any (select a.Reparto.id from TArticoloLegato a)').Count()));
+  Found := TList<TPspRow>.Create();
+  Departments_.CreateQuery('select r.Nome, (select count(*) from TArticoloLegato a where a.Reparto.id = r.id) from TReparto r '
+    + 'where r.id = :numero').SetInteger('numero', 1).Rows(Found);
+  AssertEquals(1, Found.Count);
+  AssertEquals(Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.id = 1').Count()), Int(Found[0].AsInteger(1)));
   { anche in «having» }
   Found := TList<TPspRow>.Create();
   Departments_.CreateQuery('select r.Nome from TReparto r left join r.Articoli a group by r.Nome '

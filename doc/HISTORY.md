@@ -9,6 +9,20 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-31 — A1: `all`, `any`, `some`, `every`; la sottoquery fra i valori di `select`
+
+Prima tappa del piano «sottoquery come in HQL» (`pasbernate` `b524ce9`, 30 test sui quattro server).
+
+- Dopo un confronto, `all`, `every`, `any`, `some` e una sottoquery fra parentesi: `p.Prezzo >= all
+  (select …)`, `:prezzo = any (select …)`. Il lettore ne fa un nodo suo (`hnQuantified`), ammesso solo lì.
+- PostgreSQL, MySQL e MariaDB ricevono `all` e `any` come sono. **SQLite non li ha**: lì diventano
+  `exists (select 1 from (sottoquery) where x > v)` e `not exists (… where (x > v) is not true)`. Le
+  righe sono le stesse; cambia solo sotto un `not` quando la sottoquery dà un NULL (in SQL `all` è
+  allora «non si sa», qui è falso). La sottoquery dentro la tabella derivata nomina la query di
+  fuori, e SQLite lo accetta: provato.
+- La sottoquery fra i valori di `select` funzionava già: ora è provata e dichiarata.
+- Nel motore nessun testo nuovo (i rifiuti sono quelli delle sottoquery); verifiche nel test dei legami.
+
 ## 2026-12-30 — Blaise al commit 742b5a5 (v0.18.0-SNAPSHOT), e le librerie ricompilate
 
 Chiesto dall'utente prima del piano che segue: i sorgenti di Blaise aggiornati (255 commit, da

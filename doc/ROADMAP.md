@@ -278,7 +278,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
 - **Sottoquery nel linguaggio di query** (chieste dall'utente il 2026-12-30): ✅ Q1 nella libreria
   (`in (select …)`, `exists (…)`, una sottoquery come valore; correlate); ✅ Q2 nel motore (testi
   italiani, test, documenti).
-- **Sottoquery come in HQL, costi, how-to** (approvato il 2026-12-30, in quest'ordine). **A1**: `all`,
+- **Sottoquery come in HQL, costi, how-to** (approvato il 2026-12-30, in quest'ordine). ✅ **A1**: `all`,
   `any`, `some`, `every` davanti a una sottoquery; la sottoquery nel `select`, provata e dichiarata.
   **A2**: confronto fra oggetti (`p.Categoria = c`, `select p` in una sottoquery), `member of`,
   `elements()`. **M**: la misura (sottoquery, join, `is empty`/`size()`, SQL scritto; il costo di leggere

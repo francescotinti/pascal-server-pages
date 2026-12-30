@@ -267,6 +267,11 @@ la base in uso.
   `having`, parametri, altre sottoquery; non `join fetch` né `order by`. Usata come valore sceglie
   un valore solo (`select p.id`, non `select p`); il filtro fisso della sua classe vale anche lì.
   Gli oggetti si confrontano per chiave: `p.Categoria.id = c.id`, non `p.Categoria = c`.
+  Tutte le righe o qualcuna: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any
+  (select …)`; `every` vale `all`, `some` vale `any`. SQLite non ha né `all` né `any`: lì la query
+  diventa una `exists` attorno alla sottoquery, con le stesse righe (cambia solo sotto un `not`, se la
+  sottoquery dà un NULL). Una sottoquery sta anche fra i valori di `select`: `select c.Nome, (select
+  count(*) from TProdotto p where p.Categoria.id = c.id) from TCategoria c`.
 - **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` porta la categoria nella stessa
   lettura. Su una lista (`from TSchedaTecnica s left join fetch s.Voci`) la lista arriva con una seconda
   lettura, una sola per tutti gli oggetti trovati: ogni oggetto compare una volta e le pagine sono
@@ -297,8 +302,8 @@ la base in uso.
   piedi ferma il programma dicendo il suo nome, non la pagina che un giorno la userebbe. Una query
   scritta nel codice (`CreateQuery`) si rilegge a ogni chiamata. Nel file del sito un «minore» si
   scrive `&lt;`.
-- **Che cosa non c'è** (c'è in HQL): le sottoquery in `select`, `from` e `order by`, `all`, `any` e
-  `some`; `update` e `delete` in blocco, `select new`, più
+- **Che cosa non c'è** (c'è in HQL): le sottoquery nel `from` (tabelle derivate, `lateral`) e in
+  `order by`, `order by` e `limit` dentro una sottoquery; `update` e `delete` in blocco, `select new`, più
   classi dopo `from`, query polimorfe, `right` e `full join`, `elements()`, `member of`. Per quelle
   resta l'SQL scritto in un DAO.
 

@@ -67,7 +67,7 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | | Scorrere e trasmettere i risultati | **manca** |
 | 17. HQL | `select`, `join`, `where`, `group by`, `having`, `order by`, aggregati | **c'è** |
 | | Funzioni | **in parte**: `lower`, `upper`, `trim`, `length`, `coalesce`, `size`; non date, `concat`, `substring`, `cast` |
-| | sottoquery, `exists` | **c'è** nelle condizioni (`in`, `exists`, un valore; anche correlate); non in `select`, `from`, `order by`; niente `all`, `any`, `some` |
+| | sottoquery, `exists` | **c'è** nelle condizioni (`in`, `exists`, un valore, `all`, `any`, `some`, `every`; anche correlate) e fra i valori di `select`; non nel `from` né in `order by` |
 | | `case`, `member of` | **manca** (`is empty` e `size()` coprono il caso più comune) |
 | | `right join`, `full join` | **manca** (scelta) |
 | | Polimorfismo | **manca** (non c'è ereditarietà) |
