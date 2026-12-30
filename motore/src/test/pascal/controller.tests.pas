@@ -1437,10 +1437,12 @@ begin
   Source.Text := 'unit sbagliato; interface type TTinta = (rosso, verde); TCtlSbagliato = class(TPspController) published procedure Scheda(Tinta: TTinta); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));
   AssertEquals('sbagliato.pas: TCtlSbagliato.Scheda: il tipo «TTinta» del parametro «Tinta» non è ammesso in un''azione (interi, Boolean, string, Float64, TDate, TTime, TDateTime, oppure una classe che deriva da TPspRequestData, descritta al generatore)', Problem);
-  { i nomi di un tipo enumerato li chiede l'unità generata: non può avere un punto nel nome }
-  Source.Text := 'unit sbagliato; interface type TTinta = (rosso, verde); TColorato = class(TPspBean) published property Tinta: TTinta read FTinta; end; implementation end.';
-  AssertTrue(not PspGenerateBeans(Sources, 'sito.beans', Output, Problem));
-  AssertEquals('l''unità sito.beans ha un punto nel nome e una classe usa un tipo enumerato: Blaise sbaglia i nomi di un''enumerazione chiesti da un''unità così; serve un nome senza punti', Problem);
+  { i nomi di un tipo enumerato li chiede l'unità generata: può avere un punto nel nome (fino a
+    dicembre 2026 Blaise li sbagliava da un'unità così, e questa, che ha un punto, li chiede) }
+  Source.Text := 'unit colorato; interface type TTinta = (rosso, verde); TColorato = class(TPspBean) published property Tinta: TTinta read FTinta; end; implementation end.';
+  AssertTrue(PspGenerateBeans(Sources, 'sito.beans', Output, Problem));
+  AssertEquals('', Problem);
+  AssertEquals('urAlta|urSubito', TUrgenza.NameOf(urAlta) + '|' + TUrgenza.NameOf(urSubito));
   { una richiesta porta date e ore scritte, non un punto nel tempo }
   Source.Text := 'unit sbagliato; interface type TCtlSbagliato = class(TPspController) published procedure Scheda(Quando: TInstant); end; implementation end.';
   AssertTrue(not PspGenerateBeans(Sources, 'x', Output, Problem));

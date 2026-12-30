@@ -31,8 +31,26 @@ Prima in una cartella a parte (`PSP_TOOLS=~/.cache/psp-prova`), poi con gli stru
   cartelle. I programmi di `segnalazione/` (tranne `deadline_crash`): memoria uguale a due lunghezze.
 - `BLAISE_BRIDGE` ora è il commit di prima: il compilatore nuovo è stato fatto passando da lì; non
   provato se il programma della release lo compila da solo.
-- **Non fatto**: togliere il rimedio per i nomi delle enumerazioni (il difetto è corretto in questo
-  commit); rimisurare la velocità col compilatore nuovo.
+- **Il rimedio per i nomi delle enumerazioni è tolto** (il difetto è corretto in questo commit): il
+  generatore degli oggetti e quello dei descrittori (`pasbernate` `9a95136`) non rifiutano più un'unità
+  col punto nel nome, e un test per parte chiede i nomi da un'unità così.
+- **Velocità, programma di prima contro nuovo** (bottega senza `--dev`, base in `/dev/shm`, `ab -k`,
+  tre giri a turno, mediane, richieste al secondo; `~/.cache/psp/misure-blaise`):
+
+  | Pagina | 1 connessione | 24 connessioni |
+  |---|---|---|
+  | home | 399 → 395 | 3 611 → 3 559 |
+  | categoria | 1 039 → 1 018 | 8 963 → 8 906 |
+  | prodotto | 1 265 → 1 262 | 12 003 → 12 000 |
+  | `stile.css` | 11 094 → 12 492 | 58 307 → 58 245 |
+
+  Le pagine sono uguali entro il 2%, che è il rumore fra un giro e l'altro; il file statico con una
+  connessione va il 13% in più (tre giri su tre). Memoria a fine giro uguale (39 MB).
+- **`deadline_crash`** col compilatore nuovo: 500 000 richieste con la scadenza di due secondi, nessuna
+  fallita, il programma resta in piedi.
+- Da sapere: due build con strumenti diversi non vanno lanciate insieme. Il deposito locale di PasBuild
+  è uno solo e i due Blaise si presentano con la stessa versione: la build di confronto ha preso la
+  `logkit` dell'altra («undefined symbol»).
 
 Lo stesso giorno l'utente ha approvato il piano che viene dopo: sottoquery come in HQL (A1, A2; A3,
 le sottoquery nel `from`, resta fuori finché un sito non la chiede), la misura dei costi (M), gli

@@ -89,9 +89,8 @@ Da sapere:
   rendere enumerata una colonna che c'è già: `select distinct` su quella colonna.
 - Una colonna NULL si legge come il primo valore; in una ricerca per esempio il primo valore non conta
   (come lo zero); un testo della tabella che non è un nome del tipo ferma la lettura con un errore.
-- I nomi li chiede solo l'unità scritta dal generatore, che non deve avere un punto nel nome: Blaise li
-  sbaglia da un'unità col punto (`doc/tecnico/blaise-difetti.md`). In un'unità del sito col punto nel
-  nome non si chiama `TNome.NameOf`.
+- I nomi li chiede l'unità scritta dal generatore (`TNome.NameOf`, `TryFromName`); un'unità del sito
+  li può chiedere allo stesso modo.
 
 ## Proprietà calcolate: `Formula`
 

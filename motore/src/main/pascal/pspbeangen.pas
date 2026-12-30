@@ -2055,9 +2055,6 @@ begin
     for Index := 0 to Classes.Count - 1 do
       if Classes[Index].IsEnum and Classes[Index].EnumUsed then
         Fixed := Fixed + EnumText(Classes[Index].Name);
-    if (Fixed <> '') and (Pos('.', UnitName) >= 0) then
-      raise EGenerate.Create('l''unità ' + UnitName + ' ha un punto nel nome e una classe usa un tipo enumerato: '
-        + 'Blaise sbaglia i nomi di un''enumerazione chiesti da un''unità così; serve un nome senza punti');
     Body := Fixed + Body;
     Uses_ := '';
     for Index := 0 to Classes.Count - 1 do

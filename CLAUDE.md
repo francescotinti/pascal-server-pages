@@ -250,6 +250,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   il pacchetto di sviluppo; `build.sh` fallisce se un programma chiede `libsqlite3.so`, `libgd.so` o
   `libturbojpeg.so` senza versione (Blaise non cerca in `/usr/lib64`: `LIBRARY_PATH`).
 - Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
+- Due build con strumenti diversi (`PSP_TOOLS`, un `git worktree` con un altro Blaise) mai insieme: il
+  deposito locale di PasBuild è uno solo e una prende le librerie dell'altra («undefined symbol»).
 - Uno script del REPL si ferma a 10 minuti e la CI ne dura circa 15: l'attesa dopo `git push` va in due
   script, non in uno.
 
@@ -260,9 +262,6 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Date di Blaise: `ParseDate` e `MakeDate` non controllano che la data esista (si usano `PspParseDateText` e
   simili di `pspdate.pas`); `TInstant`, `DateAddDays` e `DateDiffDays` valgono solo per gli anni 1678–2262
   (issue 292 di `graemeg/blaise`).
-- I nomi di un'enumerazione (`TNome.NameOf`, `TryFromName`) si chiedono solo da un'unità senza punto nel
-  nome: da una col punto (tutte le unità dei test: `orm.tests`) non compila o dà nomi sbagliati
-  (`doc/tecnico/blaise-difetti.md`). Nei test si confronta `Ord(…)`.
 - Per aspettare altre fibre `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)` (non partivano mai: l'autore
   lo dà per corretto, non riprovato).
 

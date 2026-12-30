@@ -6,7 +6,7 @@ Fa parte di [`TECNICO.md`](../TECNICO.md).
 
 Trovati con la v0.16.2 e segnalati a chi mantiene Blaise (`segnalazione/`: `SEGNALAZIONE.md`, in inglese, con
 i programmi che li riproducono; https://github.com/graemeg/blaise/issues/280). Il 2026-12-18 l'autore li ha
-dati per corretti tutti e nove. Con la v0.17.0 (riprovati il 2026-12-23) e col commit fissato ora (`742b5a5`, il 2026-12-30, tranne `deadline_crash`) i programmi di `segnalazione/` non li
+dati per corretti tutti e nove. Con la v0.17.0 (riprovati il 2026-12-23) e col commit fissato ora (`742b5a5`, il 2026-12-30) i programmi di `segnalazione/` non li
 riproducono più: memoria ferma a due lunghezze, `@Result` compila, `deadline_crash` regge 500 000 richieste
 con le scadenze. I rimedi per le perdite di memoria sono stati tolti, ciascuno con la sua misura
 (`HISTORY.md`); gli altri sono ancora nel codice, e la lista dice quali. Gli ultimi due difetti della lista
@@ -95,14 +95,13 @@ sono nuovi, e non sono segnalati. Le regole per chi scrive codice sono in `BLAIS
 
 Il dialetto (stringhe contate da 0, `Pos` che dà −1, nomi che mancano, cose da non usare) è in `BLAISE.md`.
 - **Nomi di un'enumerazione chiesti da un'unità col punto nel nome** (trovato il 2026-12-30; **corretto nel Blaise
-  che usiamo ora**, `742b5a5`: i due programmi danno l'uscita giusta; non segnalato. Il rimedio è ancora nel
-  codice e si può togliere;
+  che usiamo ora**, `742b5a5`: i due programmi danno l'uscita giusta; non segnalato. Il rimedio è stato tolto
+  (il generatore non rifiuta più un'unità col punto; due test chiedono i nomi da un'unità così);
   programmi in `~/.cache/psp/segnalazione-enum`): `TTipo.NameOf` e `TTipo.TryFromName` (ADR-0143) chiamati da
   un'unità come `dot.user`: alla seconda chiamata la compilazione si ferma («Undeclared function 'user_0'»);
   con una sola chiamata per funzione compila, ma i nomi escono sbagliati e il programma cade con un errore di
-  segmento. La stessa unità senza punto (`dotuser`) dà i valori giusti. Rimedio: i nomi si chiedono solo da
-  unità senza punto. Il generatore dei descrittori di `pasbernate` rifiuta un nome con il punto quando una
-  classe ha una proprietà enumerata; le unità scritte dal nostro generatore (`…beans.pas`) non hanno punti.
+  segmento. La stessa unità senza punto (`dotuser`) dà i valori giusti. Con un Blaise più vecchio di quel commit i
+  nomi si chiedono solo da unità senza punto.
 - **`Halt` da dentro lo scheduler delle fibre** (trovato il 2026-12-23, non segnalato): `Halt` rilascia le
   variabili globali del programma e poi chiama `exit()`, che fa liberare al thread la sua memoria, mentre
   gli altri thread dello scheduler girano ancora e interrogano il reattore. Una volta ogni tanto il server

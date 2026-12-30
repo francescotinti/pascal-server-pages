@@ -89,9 +89,8 @@ To know:
   existing column enumerated: `select distinct` on that column.
 - A NULL column reads as the first value; in a search by example the first value does not count
   (like zero); a text of the table that is no name of the type stops the read with an error.
-- Only the unit written by the generator asks for the names, and it must not have a dot in its name:
-  Blaise gets them wrong from a unit with a dot (`doc/technical/blaise-defects.md`). In a unit of the
-  site with a dot in its name do not call `TNome.NameOf`.
+- The unit written by the generator asks for the names (`TNome.NameOf`, `TryFromName`); a unit of
+  the site can ask for them in the same way.
 
 ## Computed properties: `Formula`
 

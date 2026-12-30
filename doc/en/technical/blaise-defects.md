@@ -6,7 +6,7 @@ Part of [`TECHNICAL.md`](../TECHNICAL.md).
 
 Found with v0.16.2 and reported to the maintainer of Blaise (`segnalazione/`: `SEGNALAZIONE.md`, in English, with
 the programs that reproduce them; https://github.com/graemeg/blaise/issues/280). On 2026-12-18 the author
-declared all nine of them fixed. With v0.17.0 (tried again on 2026-12-23) and with the commit pinned now (`742b5a5`, on 2026-12-30, except `deadline_crash`) the programs in `segnalazione/` no longer
+declared all nine of them fixed. With v0.17.0 (tried again on 2026-12-23) and with the commit pinned now (`742b5a5`, on 2026-12-30) the programs in `segnalazione/` no longer
 reproduce them: memory steady at two lengths, `@Result` compiles, `deadline_crash` withstands 500,000 requests
 with the deadlines. The workarounds for the memory leaks have been removed, each with its own measurement
 ([`HISTORY.md`](../../HISTORY.md)); the others are still in the code, and the list says which. The last defect in
@@ -94,13 +94,12 @@ the list is new, and has not been reported. The rules for those who write code a
   `malloc`: a preloaded tracer sees only the C libraries.
 
 The dialect (strings counted from 0, `Pos` giving −1, missing names, things not to use) is in [`BLAISE.md`](../../BLAISE.md).
-- **Names of an enumeration asked from a unit with a dot in its name** (found on 2026-12-30; **fixed in the Blaise we use now**, `742b5a5`: both programs print the right output; not reported. The workaround is still in the code and can be removed;
+- **Names of an enumeration asked from a unit with a dot in its name** (found on 2026-12-30; **fixed in the Blaise we use now**, `742b5a5`: both programs print the right output; not reported. The workaround is gone (the generator no longer refuses a unit with a dot; two tests ask for the names from such a unit);
   programs in `~/.cache/psp/segnalazione-enum`): `TType.NameOf` and `TType.TryFromName` (ADR-0143) called
   from a unit such as `dot.user`: at the second call the compilation stops ("Undeclared function 'user_0'");
   with one call per function it compiles, but the names come out wrong and the program ends with a
-  segmentation fault. The same unit without the dot (`dotuser`) gives the right values. Remedy: the names are
-  asked only from units without a dot. The descriptor generator of `pasbernate` refuses a name with a dot when
-  a class has an enumerated property; the units written by our generator (`…beans.pas`) have no dots.
+  segmentation fault. The same unit without the dot (`dotuser`) gives the right values. With a Blaise older
+  than that commit the names are asked only from units without a dot.
 - **`Halt` from inside the fiber scheduler** (found on 2026-12-23, not reported): `Halt` releases the
   program's global variables and then calls `exit()`, which makes the thread free its memory, while the
   other scheduler threads are still running and polling the reactor. Now and then the server ended an
