@@ -9,6 +9,15 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa F3: le scelte dell'ORM da confermare, in quindici domande
+
+Nessun codice. In cima alla sezione «ORM» di `DA_DECIDERE.md` una tabella: una riga per ogni
+«scelta mia da confermare», con la risposta consigliata (quasi sempre «sì, resta com'è»). Tolte
+dalla sezione le voci superate dalle tappe K e C (la chiave solo intera, i convertitori che
+mancavano, `REQUIRES_NEW` che non c'era) e aggiunte le scelte nuove: le enumerazioni nelle pagine,
+le condizioni coi valori della colonna, lo stato `demo`, le chiavi di testo su MySQL.
+**Il piano K, C, F è finito.**
+
 ## 2026-12-30 — Tappa F2: l'annullamento di `[Transactional]` sui tre server delle basi
 
 Un test nuovo del motore (`DeclaredTransactionsOnTheServers`, 312 test): con `PSP_TEST_PG`,

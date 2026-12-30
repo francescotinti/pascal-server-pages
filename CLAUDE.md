@@ -260,6 +260,9 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Date di Blaise: `ParseDate` e `MakeDate` non controllano che la data esista (si usano `PspParseDateText` e
   simili di `pspdate.pas`); `TInstant`, `DateAddDays` e `DateDiffDays` valgono solo per gli anni 1678–2262
   (issue 292 di `graemeg/blaise`).
+- I nomi di un'enumerazione (`TNome.NameOf`, `TryFromName`) si chiedono solo da un'unità senza punto nel
+  nome: da una col punto (tutte le unità dei test: `orm.tests`) non compila o dà nomi sbagliati
+  (`doc/tecnico/blaise-difetti.md`). Nei test si confronta `Ord(…)`.
 - Per aspettare altre fibre `FiberSleep(1)`, non `FiberYield()` né `FiberSleep(0)` (non partivano mai: l'autore
   lo dà per corretto, non riprovato).
 

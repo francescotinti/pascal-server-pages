@@ -115,6 +115,30 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
 
 ## ORM
 
+### Domande aperte, in breve (F3, 2026-12-30)
+
+Le «scelte mie da confermare» di questa sezione, una riga l'una, con la risposta consigliata. «Sì»
+conferma ciò che c'è oggi e non costa lavoro; i particolari sono nelle voci sotto, col nome fra
+parentesi. Una risposta toglie la riga da qui e il «da confermare» dalla voce.
+
+| | Domanda | Consiglio |
+|---|---|---|
+| 1 | **Schema dalle classi** (H6a): testi `text`, interi `bigint`, Boolean `integer`, tutto NULL tranne la chiave, nessuna chiave esterna. Resta così fino a H6d? | sì |
+| 2 | **Confronto e bozza** (H6b, H6c): `--schema` guarda la base com'è (non applica le migrazioni in attesa) ed esce con 1 se ha scritto; il confronto guarda i nomi, non i tipi. Va bene? | sì; i tipi con H6d |
+| 3 | **Filtro fisso** (P2): vale anche per la lettura per chiave e non per le scritture; un oggetto legato lasciato fuori dal filtro si legge come nessuno, senza errore. Va bene? | sì (è Hibernate con `@NotFound(IGNORE)`) |
+| 4 | **Proprietà calcolate** (P1): i parametri valgono per tutta la richiesta e per tutti i DAO; il testo della formula non è controllato all'avvio. Va bene? | sì; il controllo all'avvio solo se un errore così capita davvero |
+| 5 | **Sessione come porta** (H5e): accanto ai DAO, la classe detta per nome, senza `merge` e `lock`; le query con un nome sono della classe, non del sito. Va bene? | sì |
+| 6 | **Linguaggio di query** (H5): nomi senza maiuscole e minuscole, `join fetch` su una lista in due letture, niente sottoquery né scritture in blocco. Va bene? | sì; le sottoquery quando un sito le chiede |
+| 7 | **Ciò che la libreria tiene da parte**: il piano di una classe una volta per programma, fino a 512 testi di query. Va bene? | sì |
+| 8 | **Pulizia** (P5): nella scheda del negozio le caratteristiche vengono da una query con un nome, non dalla lista del legame (cinque punti di velocità). Va bene? | sì |
+| 9 | **Transazioni annidate** (T2): nelle pagine `DB.BeginTransaction` due volte resta un errore; non ci sono punti di ritorno (savepoint). Va bene? | sì |
+| 10 | **Enumerazioni nelle pagine** (C2): per le pagine un valore enumerato è solo il suo nome; un'azione non può avere un argomento di tipo enumerato (riceve il testo e lo riconosce da sé). Va bene? | sì; gli argomenti delle azioni sono una tappa piccola, se serviranno |
+| 11 | **Condizioni su una proprietà convertita** (C1): si scrivono coi valori della colonna (`'spedito'`, `2`), non coi valori del tipo come in Hibernate. Va bene? | sì per ora; è lo scostamento da Hibernate che più può sorprendere |
+| 12 | **Stato `demo`** (C3): l'ordine finto dei dati dimostrativi ha uno stato suo, diventato un valore dell'enumerazione che l'area non offre. Resta, o una migrazione gli dà uno stato vero? | resta (nessuna migrazione, come deciso per gli stati) |
+| 13 | **Chiavi di testo su MySQL e MariaDB** (K1): `'IT'` e `'it'` sono la stessa riga per la base e due oggetti per la sessione. Si lascia, detto nel manuale? | sì |
+| 14 | **Connessioni SQLite ferme** (S0): si chiudono dopo 30 secondi, come sui server. Si allunga per SQLite? | no |
+| 15 | **`pasbernate` da sola**: chi non chiama `Close` lascia aperte le istruzioni preparate. Lo si dice nel README o la libreria chiude da sé? | nel README, alla prossima tappa nella libreria |
+
 - **Utenti della bottega**: tutto sul DAO generico; le scritture di una o due colonne passano dalla
   sessione (H2d). `CambiaParola` legge la versione e scrive versione + 1: due cambi nello stesso istante
   darebbero lo stesso numero (prima era un `versione + 1` dentro l'SQL). Resta così (utente,
@@ -124,9 +148,15 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   nelle entità già scritte: chi ne aggiunge una a un'entità senza `auto="false"` deve escluderla (`Skip`)
   o l'avvio si ferma dicendo la colonna che manca. Scelta approvata dall'utente; l'alternativa era un
   segno esplicito sulla proprietà.
-- Un campo `private` senza `property` non si conserva. Convertitori (H4b): solo il Boolean come due
-  testi; nessun sito d'esempio lo usa (provato nei test). Altri (un elenco di valori come testo, una
-  data in un formato suo) se serviranno.
+- Un campo `private` senza `property` non si conserva. Convertitori: il Boolean come due testi
+  (H4b; nessun sito d'esempio lo usa), le enumerazioni per nome o per numero e `Convert` con una
+  classe propria (C1, C2; nella bottega lo stato degli ordini). Le condizioni su una proprietà
+  convertita si scrivono coi valori della colonna (scelta mia da confermare). `Convert` si dichiara
+  solo nel metodo `Mapping`, non nel file del sito.
+- **Enumerazioni** (C2, C3), scelte mie da confermare: per le pagine un valore enumerato è solo il
+  suo nome (niente numero, niente elenco dei valori: la tendina degli stati la costruisce il
+  controller); gli argomenti delle azioni di tipo enumerato sono rifiutati dal generatore; nella
+  bottega `demo`, lo stato dell'ordine finto dei dati dimostrativi, è un valore che l'area non offre.
 - **Prodotti della bottega** (P1–P5): tutto sull'ORM, con `TProdotto` (ogni prodotto, si scrive) e
   `TProdottoInVendita` (il negozio, sola lettura). Nell'area l'ordine per prezzo segue il prezzo di
   listino, quello mostrato (confermato dall'utente il 2026-12-26).
@@ -167,8 +197,10 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   all'altra. Le verifiche di memoria della prova del server girano con un'arena sola di `malloc`:
   con le arene predefinite il livello sale a gradini (non misurato fin dove). Non misurato: quanto
   vale S0 da sola in velocità.
-- **Chiave di testo**: `paesi` non è un'entità perché nell'ORM la chiave è un intero solo. Se
-  servirà, è una tappa nella libreria `pasbernate`.
+- **Chiave di testo** (K1–K4): c'è; la dà sempre il programma (niente UUID), le chiavi composte
+  no. Su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga per la base e due oggetti per la
+  sessione (scelta mia da confermare: si lascia). Con la cascata un oggetto legato con chiave di
+  testo costa una lettura in più. Non misurata la velocità del checkout dopo K4.
 - **Scritture degli ordini** (O2), da sapere: dentro la transazione la riga dell'ordine nasce con
   `Persist` (serve il numero per il codice), righe e codice si scrivono alla conferma; le giacenze
   scendono con la update scritta prima di tutto, alle spalle della sessione (il carrello legge i
@@ -179,22 +211,21 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   previsto dalla scelta 4, come `TScheda` per il prodotto): le viste lo prendono con
   `Ordine := Ricevuta.Ordine`, sulla riga della dichiarazione (su una riga sua lascia un a capo
   nella pagina). Una classe usata come tipo in una vista va dichiarata con `<class>` nel file del
-  sito. Il nome del paese è una formula con una sottoquery su `paesi`. `Destinatario` e
+  sito. Il nome del paese viene dal legame `Nazione` (K4). `Destinatario` e
   `Recapito` sono calcolati dalla classe.
 - **Transazioni annidate** (T2). Confermato dall'utente (2026-12-28): un lavoro interno fallito
   segna la transazione «solo da annullare» (`MarkRollbackOnly` sulla sessione dei dati), e chi sta
   fuori riceve `EPspDataError` anche se aveva fermato l'errore (in Spring:
   `UnexpectedRollbackException`). Da ricordare: un metodo che ferma da sé un errore della sua
   transazione (`TOrdineDao.Crea` con «giacenza finita») chiamato dentro un'altra fa fallire tutto
-  il lavoro esterno. Scelte mie ancora da confermare: non c'è «una transazione nuova a parte» (`REQUIRES_NEW`) né i punti di ritorno; nelle pagine
+  il lavoro esterno. Scelte mie ancora da confermare: non ci sono i punti di ritorno; nelle pagine
   `DB.BeginTransaction` due volte resta un errore; `DB.Commit` su una transazione segnata è
   rifiutato. Nella bottega il modulo del prodotto dell'area lo salva un servizio, `TProductService`, con
   la transazione dichiarata (`[Transactional]`, TX4); «una transazione nuova a parte» c'è dal
-  2026-12-30 (`'requires-new'`, TX3). L'annullamento è provato nei test del motore e, per il salvataggio del prodotto dell'area, dalla
-  prova della bottega (un trigger della prova rifiuta un'etichetta).
+  2026-12-30 (`'requires-new'`, TX3). L'annullamento è provato nei test del motore (anche sui tre server: F2) e dalla
+  prova della bottega per il salvataggio e la creazione di un prodotto e per un ordine (F1: un trigger della prova rifiuta una scrittura).
 - **Scritture dei prodotti** (P4, T1), da sapere: `Crea` e `Aggiorna` sono ognuna una transazione
-  (T1); l'annullamento del salvataggio dall'area è provato dalla bottega (2026-12-30), quello di `Crea` da
-  solo no; `RiscriviIndirizzi` resta una
+  (T1); l'annullamento del salvataggio e della creazione dall'area è provato dalla bottega (2026-12-30); `RiscriviIndirizzi` resta una
   update scritta e poi svuota la sessione (ciò che la richiesta aveva letto non è più seguito).
   L'oggetto che il controller ha in mano è quello che il DAO cambia: chi confronta «com'era» con
   «com'è» deve ricordarselo prima di salvare (`EraInVendita` in `TAdminProdottiController.Salva`).
@@ -256,7 +287,7 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   solo nei test.
 - `EmptyIsNull` vale per zero, vuoto e falso insieme: se servirà distinguerli (un vero zero da conservare
   accanto a un NULL) ci vuole altro.
-- La chiave è un intero solo.
+- La chiave è una colonna sola, intera o di testo.
 - Ricerca per esempio: «o» solo come gruppo di criteri (`AnyOf`), senza gruppi dentro i gruppi; le
   proiezioni sono conti per valore e somme (niente minimo, massimo, media, niente due raggruppamenti); senza `IgnoreCase`
   le maiuscole contano o no secondo la base (MySQL no); in SQLite `lower` non conosce le lettere
