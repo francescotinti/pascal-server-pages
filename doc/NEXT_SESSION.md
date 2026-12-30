@@ -136,8 +136,12 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `TOrmConverter`, le enumerazioni per nome o per numero, il generatore dei descrittori; le condizioni su una
   proprietà convertita si scrivono coi valori della colonna). **Fatta C2** (generatore e motore: una proprietà di un tipo enumerato in una classe del sito è, per pagine, JSON e moduli, il nome del valore; nella tabella nome o numero, `<property enum="name|number">`; gli argomenti delle azioni restano rifiutati). **Fatta C3** (lo stato degli ordini della bottega è `TStatoOrdine`; nella tabella i testi di prima, più `demo`, lo stato dell'ordine finto dei dati dimostrativi, che l'area non offre). **Enumerazioni e convertitori sono finiti. Fatta F1** (l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine). **Fatta F2** (l'annullamento di `[Transactional]` sui tre server, nei test del motore: 312). **Fatta F3** (quindici domande con la risposta consigliata; l'utente ha risposto sì a tutte il 2026-12-30, tranne le sottoquery, fatte lo stesso giorno: piano Q, nella libreria e nel motore; nessun sito d'esempio le usa ancora). **Il piano è finito.** Da
   sapere: Blaise sbaglia i nomi di un'enumerazione chiesti da un'unità col punto nel nome
-  (`doc/tecnico/blaise-difetti.md`): si chiedono solo da unità senza punto (corretto in Blaise dopo il commit che usiamo: il rimedio si toglie al prossimo aggiornamento). Da sapere: con la cascata un oggetto legato con chiave di testo costa
+  (`doc/tecnico/blaise-difetti.md`): si chiedono solo da unità senza punto (corretto nel Blaise fissato dal 2026-12-30: il rimedio si può togliere). Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga, per la sessione due oggetti.
+- **Sottoquery come in HQL, costi, how-to** (approvato il 2026-12-30: A1, A2, M, D in quest'ordine;
+  `doc/ROADMAP.md`): da cominciare da A1. Prima, chiesto dall'utente: Blaise al commit `742b5a5` e le
+  librerie ricompilate (fatto). Resta da quel passaggio: togliere il rimedio per i nomi delle
+  enumerazioni (ora corretti in Blaise), rimisurare la velocità col compilatore nuovo.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

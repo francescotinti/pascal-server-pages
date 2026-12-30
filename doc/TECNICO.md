@@ -67,12 +67,12 @@ titolo, separati da tabulazioni. `PSP_MEMORY_LOG=FILE` lo sposta, `PSP_MEMORY_LO
     examples/starter/run.sh 8080 --dev        # le sue prove: ./build.sh livetest -m starter (5 verifiche)
     tools/new-site.sh ~/siti/agenda           # un sito proprio fuori dal repository: poi ./build.sh e ./run.sh lì dentro
 
-- `toolchain.version` fissa le versioni: Blaise al commit `6d6f9b6a` del 2026-12-25 (90 commit dopo la release v0.17.0),
+- `toolchain.version` fissa le versioni: Blaise al commit `742b5a52` del 2026-12-30 (259 commit dopo la release v0.17.0; si presenta come v0.18.0-SNAPSHOT),
   PasBuild 1.12.0, il commit della libreria `basedb`. `toolchain.sh` le prepara sotto `~/.cache/psp`
   (`PSP_TOOLS` per un'altra cartella): Blaise viene compilato dai suoi sorgenti a tappe, partendo dal programma
   della stessa release: il commit fissato, poi quello fissato compilato da sé stesso (un minuto in tutto), ogni
-  tappa con la libreria di base dei sorgenti che compila (`--rtl-src`). `BLAISE_BRIDGE` è vuoto: serve per
-  fissare un commit più nuovo della release, che il suo programma non sappia più compilare. `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` vengono clonate e installate nel deposito
+  tappa con la libreria di base dei sorgenti che compila (`--rtl-src`). `BLAISE_BRIDGE` (ora il commit fissato prima, `6d6f9b6a`) dice per quali commit passare quando
+  quello fissato è più nuovo della release e il suo programma non sa più compilarlo. `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` e `mailkit` vengono clonate e installate nel deposito
   locale di PasBuild. `BASEDB_SRC=/percorso` usa una copia
   locale dei sorgenti della libreria. Cambiando il commit di Blaise il compilatore si rifà; due versioni del
   compilatore nella stessa cartella si confondono i file `.o`.

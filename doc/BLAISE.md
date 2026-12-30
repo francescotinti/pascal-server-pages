@@ -1,7 +1,7 @@
 # Scrivere per Blaise e migrare da Free Pascal
 
 Regole operative, ricavate portando questo progetto (20 000 righe) da Free Pascal a
-[Blaise](https://github.com/graemeg/blaise) v0.16.2, poi alla v0.17.0 e al ramo principale fissato ora (`toolchain.version`: nessuna riga cambiata dalla v0.17.0). Dalla v0.17.0 ogni indice è controllato, anche
+[Blaise](https://github.com/graemeg/blaise) v0.16.2, poi alla v0.17.0 e al ramo principale fissato ora (`toolchain.version`; dal 2026-12-30 il commit `742b5a5`, che ha chiesto due cose: l'unità di un tipo va nominata nella `uses` di chi lo usa, e due nomi della libreria di base presi con `external name` sono cambiati: §2 e §5). Dalla v0.17.0 ogni indice è controllato, anche
 su stringhe e array statici (`S[Length(S)]` è un `ERangeError`, non un byte a caso), e il compilatore rifiuta
 la scrittura in un parametro `const`, il cambio del contatore di un `for` e un'implementazione che rinomina i
 parametri: il progetto e le quattro librerie sono passati senza cambiare una riga.
@@ -57,6 +57,10 @@ Funzionano, provati: puntatori a metodo (`procedure of object`), vettori aperti 
 `raise;` dentro `on E: … do`, `on EClasse do` senza variabile, funzioni annidate, `Exit(valore)`,
 `case` su stringhe, variabili globali inizializzate, `/` fra interi (dà un reale), `ClassName`.
 
+Dal commit `742b5a5`: un tipo si usa solo se la sua unità è nella `uses` di chi lo scrive. Prima
+`TList<String>` compilava anche in un'unità che non nominava `Generics.Collections`, se la nominava
+un'altra; ora è «Unknown type … which is not in the uses clause», e il messaggio dice l'unità da aggiungere.
+
 ## 3. Trappole che il compilatore non segnala
 
 Sono le più costose: il programma compila e fa un'altra cosa.
@@ -107,6 +111,10 @@ dichiarato (`SpawnFiber` con la misura).
 ## 5. Librerie C
 
 - Una funzione di libc: `function c_malloc(Size: UInt64): Pointer; external name 'malloc';`
+- Una funzione della libreria di base di Blaise presa per nome (`external name '_FdWrite'`) segue i nomi
+  di Blaise, che possono cambiare: dal commit `742b5a5` `WouldBlock` e `Interrupted` sono `_WouldBlock` e
+  `_Interrupted`. Col nome vecchio il programma compila e non parte («undefined symbol»): si vede solo
+  avviandolo. L'elenco dei nomi che restano è nei sorgenti di Blaise (`uRtlNames.pas`).
 - Una libreria che può mancare si carica con `dlopen` e si chiama tramite puntatori a funzione
   (`TTipo = function(…): …; cdecl;`, `Variabile := TTipo(c_dlsym(Libreria, 'nome'))`): il programma
   parte anche senza, e per compilare non serve il pacchetto di sviluppo (`basedb.postgres`, `basedb.mysql` nella libreria `basedb`).

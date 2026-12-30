@@ -9,6 +9,35 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Blaise al commit 742b5a5 (v0.18.0-SNAPSHOT), e le librerie ricompilate
+
+Chiesto dall'utente prima del piano che segue: i sorgenti di Blaise aggiornati (255 commit, da
+`93fd0238` a `742b5a52`), il compilatore rifatto, le sette librerie e il progetto ricompilati e provati.
+Prima in una cartella a parte (`PSP_TOOLS=~/.cache/psp-prova`), poi con gli strumenti di lavoro.
+
+- **Che cosa ha chiesto il compilatore nuovo.** L'unità di un tipo va nominata nella `uses` di chi lo
+  usa: mancava `Generics.Collections` in `authdb.password` e in `pspformat.pas`. Due nomi della libreria
+  di base presi con `external name` sono cambiati (`_WouldBlock`, `_Interrupted`): `logkit` e `mailkit`
+  compilavano e non partivano («undefined symbol»). Nient'altro.
+- **Le librerie**: `authdb` `40a93af`, `logkit` `1cc08ae`, `mailkit` `593a3a3`; le altre quattro senza
+  modifiche. Test: basedb 33, migrationsdb 15, pasbernate 30, authdb 20 (coi tre server), logkit 79,
+  validator 71, mailkit 28. `logkit` e `mailkit` corrette non partono più col Blaise di prima: i loro
+  README dicono la versione che serve, e qui compilatore e librerie cambiano nello stesso commit.
+- **Un test di `logkit` che falliva a caso**, non per il compilatore: fra due file con la stessa ora di
+  modifica al millisecondo quello da tenere era scelto per nome, e dal 26 dicembre il nome fatto con
+  l'orologio vinceva su quelli degli eventi del test. Col compilatore vecchio lo stesso giorno: passa
+  due volte, fallisce la terza. Ora il test aspetta tre millisecondi fra un giorno e l'altro.
+- **Il progetto**: 312 test, prove dal vivo 210, 10, 5, 279, risposte registrate 234, in tutte e due le
+  cartelle. I programmi di `segnalazione/` (tranne `deadline_crash`): memoria uguale a due lunghezze.
+- `BLAISE_BRIDGE` ora è il commit di prima: il compilatore nuovo è stato fatto passando da lì; non
+  provato se il programma della release lo compila da solo.
+- **Non fatto**: togliere il rimedio per i nomi delle enumerazioni (il difetto è corretto in questo
+  commit); rimisurare la velocità col compilatore nuovo.
+
+Lo stesso giorno l'utente ha approvato il piano che viene dopo: sottoquery come in HQL (A1, A2; A3,
+le sottoquery nel `from`, resta fuori finché un sito non la chiede), la misura dei costi (M), gli
+how-to (D). I nomi senza distinzione fra maiuscole e minuscole restano, come scostamento voluto.
+
 ## 2026-12-30 — Piano Q: le sottoquery nel linguaggio di query
 
 Chieste dall'utente rispondendo alle domande di F3. Due tappe.

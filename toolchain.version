@@ -1,13 +1,13 @@
 # Le versioni di Blaise e PasBuild con cui questa cartella è compilata e provata.
-# Blaise: il ramo principale al 2026-12-25 (commit 6d6f9b6a, 90 commit dopo la release v0.17.0 indicata da
-# BLAISE_TAG), compilato dai suoi sorgenti. BLAISE_RELEASE è il programma della release da cui toolchain.sh
+# Blaise: il ramo principale al 2026-12-30 (commit 742b5a52, 259 commit dopo la release v0.17.0 indicata da
+# BLAISE_TAG; si presenta come v0.18.0-SNAPSHOT), compilato dai suoi sorgenti. BLAISE_RELEASE è il programma della release da cui toolchain.sh
 # parte per compilarlo; BLAISE_BRIDGE i commit per cui passare, in
 # ordine, quando si fissa un commit più nuovo della release e il suo programma non sa più compilarne i
-# sorgenti (vuoto se non serve, come ora).
+# sorgenti (vuoto se non serve; ora si passa dal commit fissato prima, 6d6f9b6a: provato così, non senza).
 BLAISE_REPO=https://github.com/graemeg/blaise.git
 BLAISE_TAG=v0.17.0
-BLAISE_COMMIT=6d6f9b6a23d9fbe32a258caa7d4a75a08f27acba
-BLAISE_BRIDGE=
+BLAISE_COMMIT=742b5a5264b7c94b69ed97a33af1fe3b7ff7d86c
+BLAISE_BRIDGE=6d6f9b6a23d9fbe32a258caa7d4a75a08f27acba
 BLAISE_RELEASE=https://github.com/graemeg/blaise/releases/download/v0.17.0/blaise-v0.17.0-linux-x86_64.tar.gz
 PASBUILD_VERSION=1.12.0
 PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.12.0/pasbuild-1.12.0-x86_64-linux.zip
@@ -26,11 +26,11 @@ PASBERNATE_COMMIT=f3d0df01a08fb69ce0347e30f9358f39d94ac7fd
 # authdb: l'autenticazione (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect, e i
 # depositi nella base: token personali, valori monouso, secondo fattore), una libreria a sé sopra basedb. Per lavorare su una copia locale dei sorgenti: AUTHDB_SRC=/percorso/di/authdb.
 AUTHDB_REPO=https://github.com/francescotinti/authdb.git
-AUTHDB_COMMIT=083f8e117c2bf8b211e6ebffef68aa4ec4554f77
+AUTHDB_COMMIT=40a93af185712121839b1d28bc94d50c130db161
 # logkit: i registri (logger, livelli, appender, file che ruotano, JSON, configurazione .properties in
 # stile log4j), una libreria a sé senza dipendenze. Per lavorare su una copia locale dei sorgenti: LOGKIT_SRC=/percorso/di/logkit.
 LOGKIT_REPO=https://github.com/francescotinti/logkit.git
-LOGKIT_COMMIT=33e202694692dc4eb3f8fc1322d66fb23154babb
+LOGKIT_COMMIT=1cc08aee6aff2e1a4b7579a93325f5895a3da226
 # validator: i controlli sui valori scritti da una persona (cifre di controllo, codici, IBAN, carte, indirizzi di
 # rete, domini, posta, URL), sul modello di Apache Commons Validator, una libreria a sé senza dipendenze. Per
 # lavorare su una copia locale dei sorgenti: VALIDATOR_SRC=/percorso/di/validator.
@@ -40,4 +40,4 @@ VALIDATOR_COMMIT=e19e9b05535a5dac7a0a78d15f5f1529bef4c421
 # una libreria a sé senza dipendenze. Per lavorare su una copia locale dei sorgenti:
 # MAILKIT_SRC=/percorso/di/mailkit.
 MAILKIT_REPO=https://github.com/francescotinti/mailkit.git
-MAILKIT_COMMIT=c680fa1aa1784236ede7293cdf49664cc523c2a4
+MAILKIT_COMMIT=593a3a327b11f267f86b547d2e072595f70f6dd9

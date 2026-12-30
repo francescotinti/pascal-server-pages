@@ -11,7 +11,7 @@ unit pspformat;
 interface
 
 uses
-  SysUtils, StrUtils, DateUtils;
+  SysUtils, StrUtils, DateUtils, Generics.Collections;
 
 { Adesso, nell'ora locale del server. }
 function PspNow: Float64;

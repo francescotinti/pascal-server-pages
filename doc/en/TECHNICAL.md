@@ -71,12 +71,12 @@ title, tab-separated. `PSP_MEMORY_LOG=FILE` moves it, `PSP_MEMORY_LOG=` turns it
     examples/starter/run.sh 8080 --dev        # its tests: ./build.sh livetest -m starter (5 checks)
     tools/new-site.sh ~/sites/agenda          # a site of your own outside the repository: then ./build.sh and ./run.sh in there
 
-- `toolchain.version` pins the versions: Blaise at commit `6d6f9b6a` of 2026-12-25 (90 commits after the v0.17.0 release),
+- `toolchain.version` pins the versions: Blaise at commit `742b5a52` of 2026-12-30 (259 commits after the v0.17.0 release; it calls itself v0.18.0-SNAPSHOT),
   PasBuild 1.12.0, the commit of the `basedb` library. `toolchain.sh` prepares them under `~/.cache/psp`
   (`PSP_TOOLS` for another folder): Blaise is compiled from its sources in stages, starting from the binary
   of the same release: the pinned commit, then the pinned one compiled by itself (one minute in all), each
-  stage with the base library of the sources it compiles (`--rtl-src`). `BLAISE_BRIDGE` is empty: it is for
-  pinning a commit newer than the release, which its binary can no longer compile. `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` and `mailkit` are cloned and installed into PasBuild's
+  stage with the base library of the sources it compiles (`--rtl-src`). `BLAISE_BRIDGE` (now the commit pinned before, `6d6f9b6a`) lists the commits to go through when
+  the pinned one is newer than the release and its binary can no longer compile it. `basedb`, `migrationsdb`, `authdb`, `logkit`, `validator` and `mailkit` are cloned and installed into PasBuild's
   local repository. `BASEDB_SRC=/percorso` uses a local
   copy of the library's sources. Changing the Blaise commit rebuilds the compiler; two versions of the
   compiler in the same folder mix up each other's `.o` files.
