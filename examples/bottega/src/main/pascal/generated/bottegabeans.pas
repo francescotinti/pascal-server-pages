@@ -9,6 +9,27 @@ implementation
 uses
   SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, paesemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, tariffamodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, productservice, tokencleanupjob, uploadfoldercheck, pspdao, psporm, pspform, psptable;
 
+function PspEnumValue_TStatoOrdine(Value: TStatoOrdine): TPspValue;
+begin
+  Result := PspEnumValue(TStatoOrdine.NameOf(Value), Ord(Value));
+end;
+
+function PspEnumOf_TStatoOrdine(Args: TList<TPspValue>; Index: Int; const What: string): TStatoOrdine;
+var
+  Number: Int64;
+  Name: string;
+begin
+  Result := Low(TStatoOrdine);
+  if PspEnumGiven(Args, Index, What, Name, Number) then
+  begin
+    Result := TStatoOrdine(Number);
+    if PspEnumValue_TStatoOrdine(Result).Text = '' then
+      PspEnumRefused(What, IntToStr(Number), 'TStatoOrdine');
+  end
+  else if (Name <> '') and not TStatoOrdine.TryFromName(Name, Result) then
+    PspEnumRefused(What, Name, 'TStatoOrdine');
+end;
+
 type
   TAppLog_Object = class(TPspBeanObject)
   public
@@ -899,6 +920,7 @@ type
     function NewBean: TPspBean; override;
     function Wrap(Bean: TPspBean): TPspBeanObject; override;
     function Declarations: string; override;
+    function Enums: string; override;
     function Nested: string; override;
     function Child(Bean: TPspBean; const Name: string): TPspBean; override;
     procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
@@ -972,12 +994,12 @@ begin
       if IsAssignment then
       begin
         PspBeanNeedCount(Args, 1, 'TOrdine.Stato');
-        Target.Stato := PspBeanText(Args, 0, 'TOrdine.Stato');
+        Target.Stato := PspEnumOf_TStatoOrdine(Args, 0, 'TOrdine.Stato');
       end
       else
       begin
         PspBeanNeedCount(Args, 0, 'TOrdine.Stato');
-        Result := PspText(Target.Stato);
+        Result := PspEnumValue_TStatoOrdine(Target.Stato);
       end;
     'creato':
       if IsAssignment then
@@ -1167,6 +1189,11 @@ begin
       TOrdine(Bean).Voci := TList<TRigaOrdine>.Create();
     TOrdine(Bean).Voci.Add(TRigaOrdine(Value));
   end;
+end;
+
+function TOrdine_Class.Enums: string;
+begin
+  Result := ' stato ';
 end;
 
 function TOrdine_Class.Stored: string;

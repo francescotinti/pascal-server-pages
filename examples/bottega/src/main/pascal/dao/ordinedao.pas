@@ -36,7 +36,7 @@ type
     { Per l'amministrazione: una pagina per la tabella dell'area, che ha già letto la richiesta
       (oggetti TOrdine senza righe; il totale va nella tabella), e il cambio di stato. }
     procedure PerTabella(Tabella: TPspTable; Righe: TList<TPspBean>);
-    function CambiaStato(const Codice, Stato: string): Boolean;
+    function CambiaStato(const Codice: string; Stato: TStatoOrdine): Boolean;
   end;
 
 implementation
@@ -77,7 +77,7 @@ function TOrdineDao.Scrivi(Carrello: TCarrello; Dati: TPspForm; const Spedizione
   SpedizioneCent: Int; const Modo: string): string;
 var
   Indice, Supplemento, IdOrdine: Int;
-  Stato: string;
+  Stato: TStatoOrdine;
   Ordine: TOrdine;
   Voce: TRigaOrdine;
 begin
@@ -85,11 +85,11 @@ begin
   if Modo = 'contrassegno' then
     Supplemento := CONTRASSEGNO_CENT;
   if Modo = 'carta' then
-    Stato := 'pagato'
+    Stato := soPagato
   else if Modo = 'bonifico' then
-    Stato := 'in attesa del bonifico'
+    Stato := soAttesaBonifico
   else
-    Stato := 'da pagare alla consegna';
+    Stato := soAllaConsegna;
   { le giacenze scendono solo se bastano: due clienti non comprano lo stesso ultimo pezzo. Resta
     una update scritta: «scendi se basta» è una sola istruzione, leggere e poi scrivere no }
   for Indice := 0 to Carrello.Conta - 1 do
@@ -162,7 +162,7 @@ begin
   FindForTable(TPspExample.Create(nil).WhereNotNull('Codice').OrderBy('Id'), Tabella, Righe);
 end;
 
-function TOrdineDao.CambiaStato(const Codice, Stato: string): Boolean;
+function TOrdineDao.CambiaStato(const Codice: string; Stato: TStatoOrdine): Boolean;
 var
   Ordine: TOrdine;
 begin

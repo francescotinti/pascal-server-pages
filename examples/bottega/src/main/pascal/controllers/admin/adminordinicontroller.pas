@@ -48,7 +48,7 @@ begin
       Tabella.SetCellHtml(Riga, 'codice', '<a href="admin/ordini/' + Html(Ordine.Codice) + '">' + Html(Ordine.Codice) + '</a>');
       Tabella.SetCell(Riga, 'creato', DataOra(Ordine.Creato));
       Tabella.SetCell(Riga, 'cliente', Ordine.Destinatario);
-      Tabella.SetCell(Riga, 'stato', Ordine.Stato);
+      Tabella.SetCell(Riga, 'stato', TStatoOrdine.NameOf(Ordine.Stato));
       Tabella.SetCell(Riga, 'totale', Euro(Ordine.TotaleCent));
     end;
   end;
@@ -70,27 +70,24 @@ begin
   TRicevuta(Bean('Ricevuta')).Imposta(Trovato);
   { gli stati fra cui scegliere, con quello in vigore già scelto }
   Stati := TOpzioni(Bean('Pagamenti'));
-  for Indice := 0 to High(STATI_ORDINE) do
-    Stati.Aggiungi(STATI_ORDINE[Indice], STATI_ORDINE[Indice], '', 0);
-  Stati.Scelta := Trovato.Stato;
+  for Indice := Ord(Low(TStatoOrdine)) to Ord(High(TStatoOrdine)) do
+    if TStatoOrdine(Indice) <> soDimostrativo then
+      Stati.Aggiungi(TStatoOrdine.NameOf(TStatoOrdine(Indice)), TStatoOrdine.NameOf(TStatoOrdine(Indice)), '', 0);
+  Stati.Scelta := TStatoOrdine.NameOf(Trovato.Stato);
   Mostra('Ordine ' + Codice, 'admin/ordine');
 end;
 
 procedure TAdminOrdiniController.CambiaStato(const Codice, Stato: string);
 var
-  Indice: Int;
-  Ammesso: Boolean;
+  Scelto: TStatoOrdine;
 begin
-  Ammesso := False;
-  for Indice := 0 to High(STATI_ORDINE) do
-    if STATI_ORDINE[Indice] = Stato then
-      Ammesso := True;
-  if not Ammesso then
+  { dalla richiesta arriva un testo: è uno stato solo se è uno dei nomi }
+  if (Stato = '') or not TStatoOrdine.TryFromName(Stato, Scelto) or (Scelto = soDimostrativo) then
     Flash('avviso', 'Stato non valido.')
-  else if Ordini.CambiaStato(Codice, Stato) then
+  else if Ordini.CambiaStato(Codice, Scelto) then
   begin
-    Registra('ordine.stato', Codice, Stato);
-    Flash('avviso', 'Ordine ' + Codice + ': ' + Stato + '.');
+    Registra('ordine.stato', Codice, TStatoOrdine.NameOf(Scelto));
+    Flash('avviso', 'Ordine ' + Codice + ': ' + TStatoOrdine.NameOf(Scelto) + '.');
   end
   else
   begin

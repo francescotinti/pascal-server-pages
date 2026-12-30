@@ -14,6 +14,19 @@ const
     'provincia', 'paese', 'note');
 
 type
+  { Gli stati di un ordine. I nomi fra parentesi sono ciò che le pagine mostrano e ciò che sta
+    nella colonna stato della tabella: gli stessi testi di quando lo stato era una stringa. }
+  TStatoOrdine = enum
+    soPagato = ('pagato'),
+    soAttesaBonifico = ('in attesa del bonifico'),
+    soAllaConsegna = ('da pagare alla consegna'),
+    soSpedito = ('spedito'),
+    soAnnullato = ('annullato'),
+    { l'ordine finto dei dati dimostrativi (migrazione 009), che dà le vendite ai «più venduti»:
+      sta nella tabella, quindi è un valore; chi amministra non lo può scegliere }
+    soDimostrativo = ('demo')
+  end;
+
   { Una riga di un ordine: il prodotto com'era quel giorno (nome e prezzo restano anche se cambiano). }
   TRigaOrdine = class(TPspBean)
   private
@@ -32,7 +45,8 @@ type
   private
     FId: Int;
     FCreato: TDateTime;
-    FCodice, FStato, FEmail, FSpedizione, FPagamento: string;
+    FCodice, FEmail, FSpedizione, FPagamento: string;
+    FStato: TStatoOrdine;
     FNome, FCognome, FTelefono, FIndirizzo, FCap, FCitta, FProvincia, FPaese, FNote: string;
     FNazione: TPaese;
     FSpedizioneCent, FSupplementoCent, FMerceCent, FTotaleCent: Int;
@@ -66,7 +80,8 @@ type
     property Righe: Int read GetRighe;
     property Id: Int read FId write FId;
     property Codice: string read FCodice write FCodice;
-    property Stato: string read FStato write FStato;
+    { per le viste è il nome dello stato; nella tabella anche (l'ORM conserva un tipo enumerato per nome) }
+    property Stato: TStatoOrdine read FStato write FStato;
     property Creato: TDateTime read FCreato write FCreato;
     property Destinatario: string read GetDestinatario;
     property Recapito: string read GetRecapito;

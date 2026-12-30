@@ -9,6 +9,21 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa C3: lo stato degli ordini della bottega è un'enumerazione
+
+`TStatoOrdine` (`models/ordinemodel.pas`) coi nomi da mostrare uguali ai testi di prima: la colonna
+`stato` non cambia, nessuna migrazione, pagine uguali (277 verifiche, risposte registrate invariate).
+`TOrdine.Stato` è del tipo; `TOrdineDao.Scrivi` e `CambiaStato` usano i valori; il controller
+dell'area riconosce il testo della richiesta con `TryFromName` e costruisce la tendina dai valori;
+`STATI_ORDINE` non c'è più.
+
+- **Trovato dalla prova**: nella tabella c'è un sesto stato, `demo`, quello dell'ordine finto dei
+  dati dimostrativi (migrazione 009). Con la stringa passava inosservato; con l'enumerazione la
+  lettura si ferma (««demo» non è un valore di TStatoOrdine»). È diventato un valore,
+  `soDimostrativo`, che l'area non offre e non accetta: le pagine restano quelle di prima.
+- Da sapere per chi fa lo stesso passo in un sito suo: prima di rendere enumerata una colonna di
+  testo, `select distinct` su quella colonna.
+
 ## 2026-12-30 — Tappa C2: le enumerazioni nel generatore e nel motore
 
 Una classe del sito può avere proprietà di un tipo enumerato dichiarato nelle sue unità

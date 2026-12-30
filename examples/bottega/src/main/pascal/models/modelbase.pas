@@ -29,9 +29,6 @@ const
   RUOLI: array[0..2] of string = ('amministratore', 'catalogo', 'ordini');
   DESCRIZIONI_RUOLI: array[0..2] of string = ('tutto, utenti compresi', 'prodotti, categorie e foto', 'gli ordini dei clienti');
   PAROLA_MINIMA = 10;
-  { gli stati che un ordine può avere, per chi amministra }
-  STATI_ORDINE: array[0..4] of string = ('pagato', 'in attesa del bonifico', 'da pagare alla consegna',
-    'spedito', 'annullato');
 
 { I ruoli dell'area riservata. Zona è il pezzo d'indirizzo dopo /admin/ (ordini, prodotti,
   utenti, profilo, esci): l'amministratore può tutto, gli altri la propria zona; profilo e uscita
