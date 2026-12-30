@@ -9,6 +9,26 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa K4: i paesi della bottega sull'ORM
+
+- **`TPaese`** (`models/paesemodel.pas`): codice, nome, zona; nel file del sito
+  `<entity class="TPaese" table="paesi" db="bottega" key="Codice" mutable="false"/>`. Nessuna
+  migrazione: la tabella è quella di prima.
+- **`TSpedizioneDao`** non ha più SQL scritto: la zona di un paese è `GetByText('TPaese', Codice)`
+  dalla sessione (in Hibernate `session.get(Paese.class, "IT")`), l'elenco per il modulo è una query
+  (`from TPaese p order by p.Zona, p.Nome`).
+- **Il nome del paese di un ordine** non è più una formula con una sottoquery: `TOrdine` ha il
+  legame `Nazione` (`Reference('Nazione', 'Paese')`: la colonna `paese` contiene la chiave di
+  testo), caricato insieme alle righe da chi legge un ordine intero (`left join fetch o.Voci left
+  join fetch o.Nazione`). Se quel paese non c'è più si mostra il codice, come prima. L'elenco
+  degli ordini dell'area non mostra il recapito e non carica il legame: prima calcolava la
+  sottoquery per ogni riga.
+- **Prove**: la bottega 277 verifiche (fra cui «(MI), Italia» nella pagina di ringraziamento e la
+  zona nel calcolo della spedizione), risposte registrate 234 senza differenze. La velocità di
+  queste pagine non è stata misurata (il carrello e il checkout non erano fra le pagine misurate a K1).
+- **Resta SQL scritto nella bottega**: le giacenze che scendono, il conto delle vendite, la
+  riscrittura degli indirizzi, e i DAO che non erano nei piani (foto, registro).
+
 ## 2026-12-30 — Tappa K3: la chiave di testo nel motore
 
 - **Nel motore**: `TPspEntityDao` ha `GetByText`, `LoadByText`, `ExistsByText`, `DeleteByText`,

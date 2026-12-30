@@ -64,7 +64,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `Persist` con la cascata; `CambiaStato` cambia l'oggetto seguito; le giacenze restano una update
   scritta). **Fatta O3** (le tariffe: `TTariffa`, di sola lettura). **Il piano è finito.** Nella
   bottega restano SQL scritto: le giacenze che scendono, il conto delle vendite, la riscrittura
-  degli indirizzi, i `paesi` (chiave di testo), e i DAO che non erano nel piano (foto, registro).
+  degli indirizzi, e i DAO che non erano nel piano (foto, registro); i `paesi` sono sull'ORM da K4.
   Confermato dall'utente (2026-12-26):
   il `Flush` da solo prima di una ricerca vale solo dentro `InTransaction`.
 - **Istruzioni preparate tenute da parte** (approvato il 2026-12-28, per il 13–15% del profilo): **fatta
@@ -129,8 +129,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   del negozio, che usano chiavi intere, è misurata uguale a prima). **Fatta K2** (i legami da e verso
   una classe con chiave di testo: oggetto legato, lista, molti a molti, `Fetch`, `Need`, `join`, cascata).
   **Fatta K3** (nel motore: `TPspEntityDao` e `TPspEntitySession` coi metodi `…ByText`; `<id>` e `key`
-  del file del sito accettano una proprietà di testo; `doc/oggetti/dao.md`). **Prossima: K4** (la bottega:
-  `TPaese`). Da sapere: con la cascata un oggetto legato con chiave di testo costa
+  del file del sito accettano una proprietà di testo; `doc/oggetti/dao.md`). **Fatta K4** (la bottega: `TPaese` entità con la chiave `Codice`, `TSpedizioneDao` senza SQL scritto,
+  il nome del paese di un ordine dal legame `TOrdine.Nazione`; pagine uguali). **Le chiavi di testo sono
+  finite. Prossima: C0** (enumerazioni e convertitori: lettura). Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); i metodi `…ByText` nel motore (`TPspEntityDao`) arrivano
   con K3; su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga, per la sessione due oggetti.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.

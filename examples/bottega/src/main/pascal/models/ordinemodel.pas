@@ -6,14 +6,12 @@ unit ordinemodel;
 interface
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspbean, pspmapping;
+  SysUtils, Generics.Collections, DateUtils, pspbean, pspmapping, paesemodel;
 
 const
   { i dati del cliente raccolti dal checkout }
   CAMPI_CLIENTE: array[0..9] of string = ('nome', 'cognome', 'email', 'telefono', 'indirizzo', 'cap', 'citta',
     'provincia', 'paese', 'note');
-  (* il nome del paese, dalla tabella dei paesi; il codice stesso se quel paese non c'è più *)
-  NOME_DEL_PAESE = 'coalesce((select paesi.nome from paesi where paesi.codice = {alias}.paese), {alias}.paese)';
 
 type
   { Una riga di un ordine: il prodotto com'era quel giorno (nome e prezzo restano anche se cambiano). }
@@ -35,7 +33,8 @@ type
     FId: Int;
     FCreato: TDateTime;
     FCodice, FStato, FEmail, FSpedizione, FPagamento: string;
-    FNome, FCognome, FTelefono, FIndirizzo, FCap, FCitta, FProvincia, FPaese, FNote, FPaeseNome: string;
+    FNome, FCognome, FTelefono, FIndirizzo, FCap, FCitta, FProvincia, FPaese, FNote: string;
+    FNazione: TPaese;
     FSpedizioneCent, FSupplementoCent, FMerceCent, FTotaleCent: Int;
     FVoci: TList<TRigaOrdine>;
     function GetRighe: Int;
@@ -52,9 +51,10 @@ type
     property Cap: string read FCap write FCap;
     property Citta: string read FCitta write FCitta;
     property Provincia: string read FProvincia write FProvincia;
-    { il codice del paese (IT); il nome lo calcola la base }
+    { il codice del paese (IT), e il paese stesso: un legame per quel codice, caricato da chi
+      legge un ordine intero; nil se non è stato caricato o se quel paese non c'è più }
     property Paese: string read FPaese write FPaese;
-    property PaeseNome: string read FPaeseNome write FPaeseNome;
+    property Nazione: TPaese read FNazione write FNazione;
     property Note: string read FNote write FNote;
     { le righe: un legame, caricato da chi legge un ordine intero (join fetch) }
     property Voci: TList<TRigaOrdine> read FVoci write FVoci;
@@ -97,7 +97,8 @@ begin
   Into.Table('ordini');
   { finché l'ordine non ha il suo codice la colonna resta NULL (è unica) }
   Into.EmptyIsNull('Codice');
-  Into.Formula('PaeseNome', NOME_DEL_PAESE);
+  { il paese: la colonna paese contiene la sua chiave, che è un testo }
+  Into.Reference('Nazione', 'Paese');
   { il legame: le righe hanno il numero dell'ordine in ordine_id, e si leggono nell'ordine in cui sono nate }
   Into.Children('Voci', 'OrdineId', 'Id');
   { la cascata: chi dà alla sessione un ordine nuovo le dà anche le sue righe }
@@ -121,7 +122,11 @@ begin
   Result := FIndirizzo + ', ' + FCap + ' ' + FCitta;
   if FProvincia <> '' then
     Result := Result + ' (' + FProvincia + ')';
-  Result := Result + ', ' + FPaeseNome;
+  { il nome del paese; il codice stesso se quel paese non c'è più }
+  if FNazione <> nil then
+    Result := Result + ', ' + FNazione.Nome
+  else
+    Result := Result + ', ' + FPaese;
 end;
 
 function TOrdine.Voce(Indice: Int): TRigaOrdine;

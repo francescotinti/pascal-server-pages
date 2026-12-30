@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, tariffamodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, productservice, tokencleanupjob, uploadfoldercheck, pspdao, psporm, pspform, psptable;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, paesemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, tariffamodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, productservice, tokencleanupjob, uploadfoldercheck, pspdao, psporm, pspform, psptable;
 
 type
   TAppLog_Object = class(TPspBeanObject)
@@ -1127,6 +1127,7 @@ end;
 function TOrdine_Class.Nested: string;
 begin
   Result := ''
+    + 'Nazione=object:TPaese write hidden' + #10
     + 'Voci=list:TRigaOrdine write hidden' + #10
     ;
 end;
@@ -1134,10 +1135,14 @@ end;
 function TOrdine_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
 begin
   Result := nil;
+  if Name = 'nazione' then
+    Result := TOrdine(Bean).Nazione;
 end;
 
 procedure TOrdine_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
 begin
+  if Name = 'nazione' then
+    TOrdine(Bean).Nazione := TPaese(Value);
 end;
 
 function TOrdine_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
@@ -1175,7 +1180,6 @@ begin
     + 'property Citta: string read write;' + #10
     + 'property Provincia: string read write;' + #10
     + 'property Paese: string read write;' + #10
-    + 'property PaeseNome: string read write;' + #10
     + 'property Note: string read write;' + #10
     ;
 end;
@@ -1192,7 +1196,6 @@ begin
     'citta': Result := PspText(TOrdine(Bean).Citta);
     'provincia': Result := PspText(TOrdine(Bean).Provincia);
     'paese': Result := PspText(TOrdine(Bean).Paese);
-    'paesenome': Result := PspText(TOrdine(Bean).PaeseNome);
     'note': Result := PspText(TOrdine(Bean).Note);
   else
     PspBeanNoMember('TOrdine', Name);
@@ -1210,7 +1213,6 @@ begin
     'citta': TOrdine(Bean).Citta := PspBeanText(Args, 0, 'TOrdine.Citta');
     'provincia': TOrdine(Bean).Provincia := PspBeanText(Args, 0, 'TOrdine.Provincia');
     'paese': TOrdine(Bean).Paese := PspBeanText(Args, 0, 'TOrdine.Paese');
-    'paesenome': TOrdine(Bean).PaeseNome := PspBeanText(Args, 0, 'TOrdine.PaeseNome');
     'note': TOrdine(Bean).Note := PspBeanText(Args, 0, 'TOrdine.Note');
   else
     PspBeanNoMember('TOrdine', Name);
@@ -1276,6 +1278,97 @@ function TRicevuta_Class.Declarations: string;
 begin
   Result := ''
     + 'function Ordine: TOrdine;' + #10
+    ;
+end;
+
+type
+  TPaese_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TPaese_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TPaese_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' codice nome zona ') >= 0;
+end;
+
+function TPaese_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TPaese;
+begin
+  Result := PspNone();
+  Target := TPaese(Bean);
+  case Member of
+    'codice':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPaese.Codice');
+        Target.Codice := PspBeanText(Args, 0, 'TPaese.Codice');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPaese.Codice');
+        Result := PspText(Target.Codice);
+      end;
+    'nome':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPaese.Nome');
+        Target.Nome := PspBeanText(Args, 0, 'TPaese.Nome');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPaese.Nome');
+        Result := PspText(Target.Nome);
+      end;
+    'zona':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPaese.Zona');
+        Target.Zona := PspBeanText(Args, 0, 'TPaese.Zona');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPaese.Zona');
+        Result := PspText(Target.Zona);
+      end;
+  else
+    PspBeanNoMember('TPaese', Member);
+  end;
+end;
+
+function TPaese_Class.TypeName: string;
+begin
+  Result := 'TPaese';
+end;
+
+function TPaese_Class.NewBean: TPspBean;
+begin
+  Result := TPaese.Create();
+end;
+
+function TPaese_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TPaese_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TPaese';
+end;
+
+function TPaese_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Codice: string read write;' + #10
+    + 'property Nome: string read write;' + #10
+    + 'property Zona: string read write;' + #10
     ;
 end;
 
@@ -7706,6 +7799,7 @@ initialization
   PspBeans().Provide(TRigaOrdine_Class.Create());
   PspBeans().Provide(TOrdine_Class.Create());
   PspBeans().Provide(TRicevuta_Class.Create());
+  PspBeans().Provide(TPaese_Class.Create());
   PspBeans().Provide(TProdotto_Class.Create());
   PspBeans().Provide(TProdottoInVendita_Class.Create());
   PspBeans().Provide(TRiga_Class.Create());

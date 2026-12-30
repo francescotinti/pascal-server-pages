@@ -25,7 +25,7 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | | Oggetti incorporati (`@Embeddable`) | **manca** |
 | | Nomi di tabelle e colonne | **in parte**: `Table`, `Column`; non c'è una strategia dei nomi per tutto il sito |
 | | Chiave semplice, generata dalla base | **c'è**: un intero che la base riempie (`LastId`) |
-| | Chiavi composte, di testo, UUID, sequenze | **manca**: la chiave è un intero solo (`paesi` nella bottega è SQL scritto per questo) |
+| | Chiavi composte, di testo, UUID, sequenze | **in parte**: un intero scelto dalla base o un testo dato dal programma (`TPaese` nella bottega); mancano composte, UUID, sequenze |
 | | `@ManyToOne`, `@OneToMany`, `@ManyToMany` | **c'è**: `Reference`, `Children`, `ManyToMany` |
 | | `@OneToOne`, `@Any`, `@JoinFormula` | **manca** (uno a uno si scrive come `Reference`) |
 | | Raccolte: liste, insiemi, mappe, `@ElementCollection` | **in parte**: liste di oggetti legati; non raccolte di valori semplici né mappe |

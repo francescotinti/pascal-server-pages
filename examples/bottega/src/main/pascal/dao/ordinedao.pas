@@ -1,5 +1,5 @@
 { Gli ordini: crearne uno, rileggerlo, cambiarne lo stato. Letture e scritture sono dell'ORM (TOrdine è un'entità, le sue righe
-  un legame): un ordine intero arriva con le righe (join fetch), l'elenco dell'area è la pagina di
+  un legame): un ordine intero arriva con le righe e col suo paese (join fetch), l'elenco dell'area è la pagina di
   una tabella (FindForTable). }
 unit ordinedao;
 
@@ -140,7 +140,7 @@ end;
 
 function TOrdineDao.Trova(const Codice: string): TOrdine;
 begin
-  Result := TOrdine(Session().CreateQuery('from TOrdine o left join fetch o.Voci where o.Codice = :codice')
+  Result := TOrdine(Session().CreateQuery('from TOrdine o left join fetch o.Voci left join fetch o.Nazione where o.Codice = :codice')
     .SetText('codice', Codice).First());
 end;
 

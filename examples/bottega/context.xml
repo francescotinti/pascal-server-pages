@@ -91,6 +91,8 @@
   <entity class="TRigaOrdine" table="ordini_righe" db="bottega"/>
   <!-- Le tariffe di spedizione: il sito le legge e basta. -->
   <entity class="TTariffa" table="tariffe" db="bottega" mutable="false"/>
+  <!-- I paesi serviti: la chiave è il codice (IT, FR), un testo che dà il sito. -->
+  <entity class="TPaese" table="paesi" db="bottega" key="Codice" mutable="false"/>
   <entity class="TProdottoInVendita" db="bottega">
     <query name="perIndirizzo">from TProdottoInVendita p join fetch p.CategoriaLegata where p.Slug = :slug and p.CategoriaLegata.Slug = :categoria</query>
   </entity>

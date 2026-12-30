@@ -1,11 +1,11 @@
-{ Paesi serviti, zone di consegna, tariffe. Le tariffe sono un'entità (TTariffa) letta con l'ORM;
-  i paesi restano SQL scritto: la loro chiave è il codice, un testo, e l'ORM vuole un numero. }
+{ Paesi serviti, zone di consegna, tariffe: due entità lette con l'ORM, senza SQL scritto. Le
+  tariffe (TTariffa) hanno una chiave numerica, i paesi (TPaese) il loro codice, un testo. }
 unit spedizionedao;
 
 interface
 
 uses
-  SysUtils, Generics.Collections, pspbean, psporm, basedao, carrellomodel, opzionimodel, tariffamodel;
+  SysUtils, Generics.Collections, pspbean, psporm, basedao, carrellomodel, opzionimodel, tariffamodel, paesemodel;
 
 type
   TSpedizioneDao = class(TBaseDao)
@@ -25,24 +25,29 @@ const
   ISOLE = ' AG CL CT EN ME PA RG SR TP CA NU OR SS SU ';
 
 function TSpedizioneDao.ZonaDi(const Paese, Provincia: string): string;
+var
+  Trovato: TPaese;
 begin
   Result := '';
-  Db().Prepare(BASE, 'select zona from paesi where codice = :c');
-  Db().ParamText('c', Paese);
-  if not Db().EOF() then
-    Result := Db().Field('zona');
+  Trovato := nil;
+  { per chiave: in Hibernate session.get(Paese.class, "IT") }
+  if Paese <> '' then
+    Trovato := TPaese(PspEntitySession(Db()).GetByText('TPaese', Paese));
+  if Trovato <> nil then
+    Result := Trovato.Zona;
   if (Result = 'IT') and (Length(Provincia) = 2) and (Pos(' ' + UpperCase(Provincia) + ' ', ISOLE) >= 0) then
     Result := 'IT-ISOLE';
 end;
 
 procedure TSpedizioneDao.Paesi(Opzioni: TOpzioni);
+var
+  Trovati: TList<TPspBean>;
+  Indice: Int;
 begin
-  Db().Prepare(BASE, 'select codice, nome from paesi order by zona, nome');
-  while not Db().EOF() do
-  begin
-    Opzioni.Aggiungi(Db().Field('codice'), Db().Field('nome'), '', 0);
-    Db().Next();
-  end;
+  Trovati := TList<TPspBean>.Create();
+  PspEntitySession(Db()).CreateQuery('from TPaese p order by p.Zona, p.Nome').List(Trovati);
+  for Indice := 0 to Trovati.Count - 1 do
+    Opzioni.Aggiungi(TPaese(Trovati[Indice]).Codice, TPaese(Trovati[Indice]).Nome, '', 0);
 end;
 
 procedure TSpedizioneDao.Tariffe(const Zona: string; Carrello: TCarrello; Opzioni: TOpzioni);
