@@ -266,8 +266,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   proprio accanto a quelli di oggi, `GetByText`…; lo stato dell'ordine resta nella base col testo di
   oggi; il ruolo dell'utente resta un testo).
   ✅ K0 lettura e disegno (`HISTORY.md`); ✅ K1 nella libreria la classe con chiave di testo
-  (`GetByText`, `FindByText`…; le pagine del negozio vanno come prima, misurato); ⬜ K2 i
-  legami verso una classe con chiave di testo; ⬜ K3 nel motore (`TPspEntityDao`, `<id>`, testi);
+  (`GetByText`, `FindByText`…; le pagine del negozio vanno come prima, misurato); ✅ K2 i
+  legami verso una classe con chiave di testo (oggetto legato, lista, molti a molti, cascata); ⬜ K3 nel motore (`TPspEntityDao`, `<id>`, testi);
   ⬜ K4 la bottega: `TPaese` entità, `TSpedizioneDao` senza SQL.
   ⬜ C0 lettura (enumerazioni in Blaise e nel generatore); ⬜ C1 nella libreria il convertitore di una
   proprietà, con i due pronti per le enumerazioni; ⬜ C2 nel generatore e nel motore; ⬜ C3 la bottega:

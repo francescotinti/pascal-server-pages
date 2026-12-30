@@ -62,7 +62,9 @@ begin
   FByFault.Add('path-through-list', '%1: %2: «%3» attraversa la lista «%4»: si attraversa solo un oggetto legato (Reference)');
   FByFault.Add('related-not-described', '%1.%2: la classe %3 non è fra quelle descritte dal generatore');
   FByFault.Add('related-no-table', '%1.%2: la classe %3 non dichiara una tabella');
-  FByFault.Add('link-not-integer-of', '%1.%2: il legame «%3» non è una proprietà intera con una colonna della classe %4');
+  FByFault.Add('link-not-key-of', '%1.%2: il legame «%3» non è una proprietà intera o di testo con una colonna della classe %4');
+  FByFault.Add('link-kind-of', '%1.%2: il legame «%3» della classe %4 e la chiave di %1 non sono dello stesso tipo (numero, testo)');
+  FByFault.Add('link-kind', '%1.%2: il legame «%3» e la chiave della classe %4 non sono dello stesso tipo (numero, testo)');
   FByFault.Add('order-not-column', '%1.%2: l''ordine «%3» non è una proprietà con una colonna della classe %4');
   FByFault.Add('not-described', 'la classe %1 non è fra quelle descritte (nessuno ne conosce le proprietà)');
   FByFault.Add('bad-table-name', '%1: «%2» non è il nome di una tabella (lettere, cifre e trattini bassi)');
@@ -79,7 +81,7 @@ begin
   FByFault.Add('link-read-only', '%1: la proprietà «%2» è di sola lettura: il DAO non potrebbe riempirla');
   FByFault.Add('reference-cascade', '%1.%2: per un oggetto legato (Reference) la cascata è solo «save»: togliere una riga non toglie quella a cui punta');
   FByFault.Add('orphans-need-list', '%1.%2: «orphans» vale per una lista (Children) dichiarata con cascade');
-  FByFault.Add('link-not-integer', '%1.%2: il legame «%3» non è una proprietà intera con una colonna della classe');
+  FByFault.Add('link-not-key', '%1.%2: il legame «%3» non è una proprietà intera o di testo con una colonna della classe');
   FByFault.Add('key-nullable', '%1: la chiave «%2» non può essere NULL');
   FByFault.Add('bad-through', '%1.%2: la tabella di mezzo e le sue due colonne devono essere nomi SQL (lettere, cifre e trattini bassi)');
   FByFault.Add('through-no-cascade', '%1.%2: una lista molti a molti non ha cascata: i suoi elementi non si scrivono mai');

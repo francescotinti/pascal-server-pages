@@ -126,8 +126,10 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   chiave diventa un testo canonico, `''` per «nessuna»; fuori restano i metodi con l'intero e si
   aggiungono quelli `…ByText`). **Fatta K1** (nella libreria: una classe con chiave di testo si legge, si scrive ed è
   seguita dalla sessione; `GetByText`, `FindByText`, `RequireByText`…; la velocità delle pagine
-  del negozio, che usano chiavi intere, è misurata uguale a prima). **Prossima: K2** (i legami verso
-  una classe con chiave di testo). Da sapere: i metodi `…ByText` nel motore (`TPspEntityDao`) arrivano
+  del negozio, che usano chiavi intere, è misurata uguale a prima). **Fatta K2** (i legami da e verso
+  una classe con chiave di testo: oggetto legato, lista, molti a molti, `Fetch`, `Need`, `join`, cascata).
+  **Prossima: K3** (nel motore). Da sapere: con la cascata un oggetto legato con chiave di testo costa
+  una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); i metodi `…ByText` nel motore (`TPspEntityDao`) arrivano
   con K3; su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga, per la sessione due oggetti.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).

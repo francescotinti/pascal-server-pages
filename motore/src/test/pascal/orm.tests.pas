@@ -2145,12 +2145,21 @@ begin
   PspDeclareMapping('TArticoloLegato').Reference('Nome', 'RepartoId');
   AssertEquals('TArticoloLegato: la classe non ha una proprietà «Nome» che sia un oggetto o una lista di oggetti del sito',
     PlanProblem(TArticoloLegato.Create()));
-  PspDeclareMapping('TArticoloLegato').Reference('Reparto', 'Nome');
-  AssertEquals('TArticoloLegato.Reparto: il legame «Nome» non è una proprietà intera con una colonna della classe',
-    PlanProblem(TArticoloLegato.Create()));
   PspDeclareMapping('TArticoloLegato').Reference('Reparto', 'Colore');
-  AssertEquals('TArticoloLegato.Reparto: il legame «Colore» non è una proprietà intera con una colonna della classe',
+  AssertEquals('TArticoloLegato.Reparto: il legame «Colore» non è una proprietà intera o di testo con una colonna della classe',
     PlanProblem(TArticoloLegato.Create()));
+  { un legame di testo verso una classe con la chiave intera: la classe da sola sta in piedi, lo si vede guardando l'altra }
+  PspResetMappings();
+  PspDeclareMapping('TArticoloLegato').Reference('Reparto', 'Nome');
+  AssertEquals('', PlanProblem(TArticoloLegato.Create()));
+  Problem := '';
+  try
+    PspCheckLinks(PspEntityPlan(TArticoloLegato.Create()));
+  except
+    on E: EPspMapping do
+      Problem := E.Message;
+  end;
+  AssertEquals('TArticoloLegato.Reparto: il legame «Nome» e la chiave della classe TReparto non sono dello stesso tipo (numero, testo)', Problem);
   { il legame di una lista sta nell'altra classe: lo si vede guardando fino in fondo }
   PspResetMappings();
   PspDeclareMapping('TReparto').Children('Articoli', 'Nome');
@@ -2161,7 +2170,7 @@ begin
     on E: EPspMapping do
       Problem := E.Message;
   end;
-  AssertEquals('TReparto.Articoli: il legame «Nome» non è una proprietà intera con una colonna della classe TArticoloLegato', Problem);
+  AssertEquals('TReparto.Articoli: il legame «Nome» della classe TArticoloLegato e la chiave di TReparto non sono dello stesso tipo (numero, testo)', Problem);
   PspDeclareMapping('TReparto').Children('Articoli', 'RepartoId', 'Colore');
   Problem := '';
   try
@@ -2185,7 +2194,7 @@ begin
     on E: EPspMapping do
       Problem := E.Message;
   end;
-  AssertEquals('TArticoloLegato.Vicini: il legame «Posto» non è una proprietà intera con una colonna della classe TArticoloLegato', Problem);
+  AssertEquals('TArticoloLegato.Vicini: il legame «Posto» non è una proprietà intera o di testo con una colonna della classe TArticoloLegato', Problem);
 end;
 
 initialization

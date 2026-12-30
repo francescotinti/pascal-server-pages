@@ -9,6 +9,26 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa K2: i legami con una chiave di testo
+
+- **Nella libreria** (`pasbernate` `d7846b1`): la colonna di un `Reference`, quella per cui passa
+  una lista e la tabella di mezzo di un `ManyToMany` possono contenere una chiave di testo.
+  `LoadReference`, `LoadChildren`, `Fetch`, `Need`, le `join` del linguaggio di query, la cascata e
+  gli orfani vanno come con un numero: il lavoro era quasi tutto fatto da K1 (le chiavi già testo
+  dentro), qui sono caduti i controlli che volevano un intero.
+- **Controlli nuovi**: la colonna di un legame e la chiave a cui punta devono essere dello stesso
+  tipo (`link-kind`, `link-kind-of`); `link-not-integer` e `link-not-integer-of` sono diventati
+  `link-not-key` e `link-not-key-of`. Il tipo dell'altra classe si vede solo guardando i legami
+  fino in fondo (`PspCheckLinks`, all'avvio): la classe da sola, con un legame di testo verso una
+  chiave intera, sta in piedi (prima era rifiutata subito perché un legame di testo non esisteva).
+- **Cascata**: un oggetto legato con la chiave di testo ha la chiave prima di avere la riga, quindi
+  «ha la chiave» non dice più «è già nella base». Se la sessione non lo segue, si chiede alla tabella
+  (una lettura) e lo si inserisce se manca. Con le chiavi intere la domanda non si fa.
+- **Schema**: una colonna che contiene una chiave di testo è `text` (`varchar(190)` su MySQL, dove
+  ha un indice), anche nella tabella di mezzo.
+- **Prove**: libreria 28 test sulle quattro basi (il nuovo, `TextKeyLinks`: città con chiave intera
+  legate a un paese con chiave di testo, nei due versi e con la tabella di mezzo).
+
 ## 2026-12-30 — Tappa K1: la chiave di testo nella libreria
 
 - **Nella libreria** (`pasbernate` `706df3c`): dentro, la chiave è un testo (le cifre di un numero o
