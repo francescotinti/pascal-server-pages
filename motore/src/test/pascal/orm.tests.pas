@@ -7,7 +7,7 @@ unit orm.tests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, IO.Files, Generics.Collections, DateUtils, pspdb, pspbean, pspmapping, pspdao, psporm,
+  blaise.testing, SysUtils, StrUtils, IO.Files, Generics.Collections, DateUtils, pspscript, pspdb, pspbean, pspmapping, pspdao, psporm,
   pspcontext, psptable, pspjson, testbeans;
 
 type
@@ -54,6 +54,11 @@ type
     procedure DefaultOrder(Into: TPspExample); override;
   end;
 
+  TPraticaDao = class(TPspEntityDao)
+  protected
+    function NewEntity: TPspBean; override;
+  end;
+
   { di una classe che non dichiara una tabella }
   TScadenzaDao = class(TPspEntityDao)
   protected
@@ -76,6 +81,7 @@ type
     procedure FlushOnOneBase(const Address: string);
     procedure CascadeOnOneBase(const Address: string);
     procedure TextKeyOnOneBase(const Address: string);
+    procedure EnumsOnOneBase(const Address: string);
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
@@ -95,6 +101,7 @@ type
     procedure FlushWritesWhatChanged;
     procedure CascadeReachesTheLinked;
     procedure KeysOfText;
+    procedure EnumeratedProperties;
   end;
 
 implementation
@@ -105,6 +112,11 @@ begin
     Result := 'si'
   else
     Result := 'no';
+end;
+
+function TPraticaDao.NewEntity: TPspBean;
+begin
+  Result := TPratica.Create();
 end;
 
 function TArticoloDao.NewEntity: TPspBean;
@@ -327,6 +339,7 @@ begin
   Registry.Provide(PspBeans().FindClass('TConsegna'));
   Registry.Provide(PspBeans().FindClass('TReparto'));
   Registry.Provide(PspBeans().FindClass('TConto'));
+  Registry.Provide(PspBeans().FindClass('TPratica'));
   Registry.Provide(PspBeans().FindClass('TArticoloLegato'));
   Result := '';
   try
@@ -1566,6 +1579,123 @@ begin
   Run(Session, 'drop table psp_prova_legati');
   Run(Session, 'drop table psp_prova_reparti');
   PspResetMappings();
+end;
+
+{ Le proprietà di un tipo enumerato: per le pagine e il JSON il nome del valore; nella tabella il
+  nome (lo stato) o il numero (l'urgenza), come dice la mappatura. }
+procedure TOrmTests.EnumsOnOneBase(const Address: string);
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Files: TPraticaDao;
+  First, Read: TPratica;
+  Found: TList<TPspBean>;
+  Args: TList<TPspValue>;
+  Message: string;
+begin
+  PspResetMappings();
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  Run(Session, 'drop table if exists psp_prova_pratiche');
+  Run(Session, 'create table psp_prova_pratiche (id integer primary key, titolo varchar(80), stato varchar(40), urgenza integer)');
+  { ---- per chi mostra: il nome, e si assegna col nome ---- }
+  First := TPratica.Create();
+  First.Id := 1;
+  First.Titolo := 'Rimborso';
+  First.Stato := spInAttesa;
+  First.Urgenza := urAlta;
+  AssertEquals('in attesa', PspBeanGet(First, 'Stato').Text);
+  AssertEquals('{"Id":1,"Stato":"in attesa","Titolo":"Rimborso"}', PspJsonOf(First));
+  PspBeanStore(First, PspBeanPersistentProperty(First, 'Stato'), PspText('CHIUSA'));
+  AssertEquals(2, Ord(First.Stato));
+  PspBeanStore(First, PspBeanPersistentProperty(First, 'Stato'), PspText(''));
+  AssertEquals(0, Ord(First.Stato));
+  Message := '';
+  try
+    PspBeanStore(First, PspBeanPersistentProperty(First, 'Stato'), PspText('persa'));
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('TPratica.Stato: «persa» non è un valore di TStatoPratica', Message);
+  { un metodo che dà o riceve un valore enumerato: il nome anche lì }
+  Args := TList<TPspValue>.Create();
+  AssertEquals('in attesa', PspBeans().FindClass('TPratica').Wrap(First).Invoke('prossimo', Args, False).Text);
+  Args.Add(PspText('chiusa'));
+  PspBeans().FindClass('TPratica').Wrap(First).Invoke('porta', Args, False);
+  AssertEquals(2, Ord(First.Stato));
+  First.Stato := spInAttesa;
+  { ---- nella tabella: il nome dello stato, il numero dell'urgenza ---- }
+  Files := TPraticaDao.Create(Session);
+  Files.Save(First);
+  Session.Prepare('orm', 'select count(*) as found_rows from psp_prova_pratiche where stato = :stato and urgenza = 1');
+  Session.ParamText('stato', 'in attesa');
+  AssertEquals(1, Int(Session.FieldInt('found_rows')));
+  Read := TPratica(Files.Find(1));
+  AssertEquals(1, Ord(Read.Stato));
+  AssertEquals(1, Ord(Read.Urgenza));
+  { cambiate in un oggetto seguito: una update con le due colonne }
+  Read.Stato := spChiusa;
+  Read.Urgenza := urSubito;
+  AssertEquals(1, Files.Flush());
+  AssertEquals(0, Files.Flush());
+  Session.Prepare('orm', 'select count(*) as found_rows from psp_prova_pratiche where stato = :stato and urgenza = 2');
+  Session.ParamText('stato', 'chiusa');
+  AssertEquals(1, Int(Session.FieldInt('found_rows')));
+  { condizioni e query parlano della colonna: il nome, il numero }
+  Found := TList<TPspBean>.Create();
+  Files.FindFiltered(TPspExample.Create(nil).WhereText('Stato', ocEqual, 'chiusa').WhereInteger('Urgenza', ocEqual, 2), Found);
+  AssertEquals(1, Found.Count);
+  AssertEquals(1, Int(Files.CreateQuery('from TPratica p where p.Stato = :stato and p.Urgenza = 2').SetText('stato', 'chiusa').Count()));
+  { ciò che nella tabella non è un valore del tipo è un errore che dice classe e proprietà }
+  Session.Prepare('orm', 'update psp_prova_pratiche set stato = :stato');
+  Session.ParamText('stato', 'smarrita');
+  Session.Execute();
+  Files.Clear();
+  Message := '';
+  try
+    Files.Find(1);
+  except
+    on E: Exception do
+      Message := E.Message;
+  end;
+  AssertEquals('TPratica.Stato: «smarrita» non è un valore di TStatoPratica', Message);
+  { NULL è il primo valore }
+  Run(Session, 'update psp_prova_pratiche set stato = null, urgenza = null');
+  Files.Clear();
+  Read := TPratica(Files.Find(1));
+  AssertEquals(0, Ord(Read.Stato));
+  AssertEquals(0, Ord(Read.Urgenza));
+  { ---- il file del sito può dire l'altra forma: lo stato per numero ---- }
+  Files.Clear();
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TPratica"><property name="Stato" enum="number" column="urgenza"/><skip property="Urgenza"/></entity>'));
+  Run(Session, 'update psp_prova_pratiche set urgenza = 1');
+  { un DAO nuovo: il piano della classe lo tiene il DAO }
+  Files := TPraticaDao.Create(Session);
+  Read := TPratica(Files.Find(1));
+  AssertEquals(1, Ord(Read.Stato));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TPratica">: <property name="Stato" enum="si">: enum: si scrive "name" (il nome del valore, in una colonna di testo) o "number" (il suo numero)',
+    Loaded('<entity class="TPratica"><property name="Stato" enum="si"/></entity>'));
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TPratica"><property name="Titolo" enum="name"/></entity>'));
+  AssertEquals('TPratica: la proprietà «Titolo» non è di un tipo enumerato: EnumByName ed EnumByNumber sono per quelle', PlanProblem(TPratica.Create()));
+  PspResetMappings();
+  Run(Session, 'drop table psp_prova_pratiche');
+end;
+
+procedure TOrmTests.EnumeratedProperties;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  EnumsOnOneBase(FFolder + '/orm.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      EnumsOnOneBase(GetEnvironmentVariable(Variables[Index]));
 end;
 
 procedure TOrmTests.KeysOfText;

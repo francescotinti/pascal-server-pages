@@ -344,9 +344,12 @@ const
   Finish = '  end;' + #10 + UnitEnd;
 begin
   AssertEquals('ok', Generated(Start + '    function Va: Int;' + #10 + Finish));
-  AssertEquals('sito.pas: TUno.Va: il tipo «Pointer» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, classi del sito)',
+  { un tipo enumerato dell'unità è ammesso: proprietà, parametri, risultati }
+  AssertEquals('ok', Generated(UnitStart + '  TTinta = (rosso, verde);' + #10 + '  TTono = enum chiaro = (''Chiaro''), scuro end;' + #10
+    + '  TUno = class(TPspBean)' + #10 + '  published' + #10 + '    function Va(Tinta: TTinta): TTono;' + #10 + '    property Tinta: TTinta read FTinta write FTinta;' + #10 + Finish));
+  AssertEquals('sito.pas: TUno.Va: il tipo «Pointer» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, tipi enumerati e classi del sito)',
     Generated(Start + '    function Va: Pointer;' + #10 + Finish));
-  AssertEquals('sito.pas: TUno.Va: il tipo «TStrano» del parametro «Cosa» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, classi del sito)',
+  AssertEquals('sito.pas: TUno.Va: il tipo «TStrano» del parametro «Cosa» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, tipi enumerati e classi del sito)',
     Generated(Start + '    procedure Va(Numero: Int; Cosa: TStrano);' + #10 + Finish));
   AssertEquals('sito.pas: TUno.Va: il parametro «Testo» è var: in questa versione i parametri passano solo per valore',
     Generated(Start + '    procedure Va(var Testo: string);' + #10 + Finish));
@@ -356,7 +359,7 @@ begin
     Generated(Start + '    procedure Va(Numero: Int); overload;' + #10 + '    procedure Va(Testo: string); overload;' + #10 + Finish));
   AssertEquals('sito.pas: TUno.Va: il parametro «Numero» ha un valore predefinito: non è ammesso',
     Generated(Start + '    procedure Va(Numero: Int = 3);' + #10 + Finish));
-  AssertEquals('sito.pas: TUno.Va: il tipo «TList<String>» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, classi del sito)',
+  AssertEquals('sito.pas: TUno.Va: il tipo «TList<String>» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, tipi enumerati e classi del sito)',
     Generated(Start + '    function Va: TList<String>;' + #10 + Finish));
   AssertEquals('sito.pas: TUno.Voce: le proprietà con indice non sono ammesse: usa un metodo',
     Generated(Start + '    property Voce[Numero: Int]: string read GetVoce;' + #10 + Finish));

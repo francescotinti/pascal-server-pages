@@ -9,6 +9,48 @@ implementation
 uses
   SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, testbeans;
 
+function PspEnumValue_TStatoPratica(Value: TStatoPratica): TPspValue;
+begin
+  Result := PspEnumValue(TStatoPratica.NameOf(Value), Ord(Value));
+end;
+
+function PspEnumOf_TStatoPratica(Args: TList<TPspValue>; Index: Int; const What: string): TStatoPratica;
+var
+  Number: Int64;
+  Name: string;
+begin
+  Result := Low(TStatoPratica);
+  if PspEnumGiven(Args, Index, What, Name, Number) then
+  begin
+    Result := TStatoPratica(Number);
+    if PspEnumValue_TStatoPratica(Result).Text = '' then
+      PspEnumRefused(What, IntToStr(Number), 'TStatoPratica');
+  end
+  else if (Name <> '') and not TStatoPratica.TryFromName(Name, Result) then
+    PspEnumRefused(What, Name, 'TStatoPratica');
+end;
+
+function PspEnumValue_TUrgenza(Value: TUrgenza): TPspValue;
+begin
+  Result := PspEnumValue(TUrgenza.NameOf(Value), Ord(Value));
+end;
+
+function PspEnumOf_TUrgenza(Args: TList<TPspValue>; Index: Int; const What: string): TUrgenza;
+var
+  Number: Int64;
+  Name: string;
+begin
+  Result := Low(TUrgenza);
+  if PspEnumGiven(Args, Index, What, Name, Number) then
+  begin
+    Result := TUrgenza(Number);
+    if PspEnumValue_TUrgenza(Result).Text = '' then
+      PspEnumRefused(What, IntToStr(Number), 'TUrgenza');
+  end
+  else if (Name <> '') and not TUrgenza.TryFromName(Name, Result) then
+    PspEnumRefused(What, Name, 'TUrgenza');
+end;
+
 type
   TConNome_Object = class(TPspBeanObject)
   public
@@ -1107,6 +1149,146 @@ begin
 end;
 
 type
+  TPratica_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TPratica_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+    function Enums: string; override;
+    function Stored: string; override;
+    function StoredGet(Bean: TPspBean; const Name: string): TPspValue; override;
+    procedure StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>); override;
+  end;
+
+function TPratica_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' prossimo porta id titolo stato ') >= 0;
+end;
+
+function TPratica_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TPratica;
+begin
+  Result := PspNone();
+  Target := TPratica(Bean);
+  case Member of
+    'prossimo':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPratica.Prossimo');
+        PspBeanNeedCount(Args, 0, 'TPratica.Prossimo');
+        Result := PspEnumValue_TStatoPratica(Target.Prossimo());
+      end;
+    'porta':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TPratica.Porta');
+        PspBeanNeedCount(Args, 1, 'TPratica.Porta');
+        Target.Porta(PspEnumOf_TStatoPratica(Args, 0, 'TPratica.Porta'));
+      end;
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPratica.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TPratica.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPratica.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'titolo':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPratica.Titolo');
+        Target.Titolo := PspBeanText(Args, 0, 'TPratica.Titolo');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPratica.Titolo');
+        Result := PspText(Target.Titolo);
+      end;
+    'stato':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TPratica.Stato');
+        Target.Stato := PspEnumOf_TStatoPratica(Args, 0, 'TPratica.Stato');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TPratica.Stato');
+        Result := PspEnumValue_TStatoPratica(Target.Stato);
+      end;
+  else
+    PspBeanNoMember('TPratica', Member);
+  end;
+end;
+
+function TPratica_Class.TypeName: string;
+begin
+  Result := 'TPratica';
+end;
+
+function TPratica_Class.NewBean: TPspBean;
+begin
+  Result := TPratica.Create();
+end;
+
+function TPratica_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TPratica_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TPratica';
+end;
+
+function TPratica_Class.Declarations: string;
+begin
+  Result := ''
+    + 'function Prossimo: string;' + #10
+    + 'procedure Porta(Verso: string);' + #10
+    + 'property Id: Int read write;' + #10
+    + 'property Titolo: string read write;' + #10
+    + 'property Stato: string read write;' + #10
+    ;
+end;
+
+function TPratica_Class.Enums: string;
+begin
+  Result := ' stato urgenza ';
+end;
+
+function TPratica_Class.Stored: string;
+begin
+  Result := ''
+    + 'property Urgenza: string read write;' + #10
+    ;
+end;
+
+function TPratica_Class.StoredGet(Bean: TPspBean; const Name: string): TPspValue;
+begin
+  Result := PspNone();
+  case Name of
+    'urgenza': Result := PspEnumValue_TUrgenza(TPratica(Bean).Urgenza);
+  else
+    PspBeanNoMember('TPratica', Name);
+  end;
+end;
+
+procedure TPratica_Class.StoredSet(Bean: TPspBean; const Name: string; Args: TList<TPspValue>);
+begin
+  case Name of
+    'urgenza': TPratica(Bean).Urgenza := PspEnumOf_TUrgenza(Args, 0, 'TPratica.Urgenza');
+  else
+    PspBeanNoMember('TPratica', Name);
+  end;
+end;
+
+type
   TContatore_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -1191,6 +1373,7 @@ initialization
   PspBeans().Provide(TArticoloLegato_Class.Create());
   PspBeans().Provide(TReparto_Class.Create());
   PspBeans().Provide(TConto_Class.Create());
+  PspBeans().Provide(TPratica_Class.Create());
   PspBeans().Provide(TContatore_Class.Create());
 
 end.

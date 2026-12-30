@@ -161,6 +161,33 @@ type
     property Titolare: string read FTitolare write FTitolare;
   end;
 
+  { lo stato di una pratica: i nomi fra parentesi sono ciò che si mostra e che si conserva }
+  TStatoPratica = enum
+    spAperta = ('aperta'),
+    spInAttesa = ('in attesa'),
+    spChiusa = ('chiusa')
+  end;
+
+  TUrgenza = (urNormale, urAlta, urSubito);
+
+  { una classe con due proprietà di un tipo enumerato: una mostrata, una solo conservata }
+  TPratica = class(TPspBean)
+  private
+    FId: Int;
+    FTitolo: string;
+    FStato: TStatoPratica;
+    FUrgenza: TUrgenza;
+  public
+    procedure Mapping(Into: TPspMapping); override;
+    property Urgenza: TUrgenza read FUrgenza write FUrgenza;
+  published
+    function Prossimo: TStatoPratica;
+    procedure Porta(Verso: TStatoPratica);
+    property Id: Int read FId write FId;
+    property Titolo: string read FTitolo write FTitolo;
+    property Stato: TStatoPratica read FStato write FStato;
+  end;
+
   { condiviso da tutte le pagine }
   TContatore = class(TPspBean)
   private
@@ -196,6 +223,27 @@ begin
   Into.Table('psp_prova_reparti');
   Into.Database('orm');
   Into.Children('Articoli', 'RepartoId', 'Posto');
+end;
+
+procedure TPratica.Mapping(Into: TPspMapping);
+begin
+  Into.Table('psp_prova_pratiche');
+  Into.Database('orm');
+  { per numero; lo stato, senza dire nulla, per nome }
+  Into.EnumByNumber('Urgenza');
+end;
+
+function TPratica.Prossimo: TStatoPratica;
+begin
+  if FStato = spChiusa then
+    Result := spChiusa
+  else
+    Result := Succ(FStato);
+end;
+
+procedure TPratica.Porta(Verso: TStatoPratica);
+begin
+  FStato := Verso;
 end;
 
 procedure TConto.Mapping(Into: TPspMapping);

@@ -53,6 +53,41 @@ classe non diventa una colonna da sola. Nel file del sito l'elenco si scrive coi
 `<property>` e `<column>` dicono la stessa cosa (cambia chi si chiama `name`): il primo è per chi viene
 da Hibernate.
 
+## Enumerazioni e convertitori
+
+Una proprietà può essere di un **tipo enumerato** dichiarato in un'unità del sito (`TNome = (uno, due)`
+oppure, coi nomi da mostrare, `TNome = enum uno = ('Uno'), due = ('Due') end`). Per le pagine, il
+JSON, i moduli e le tabelle è il **nome** del suo valore, un testo: si legge così e si assegna così
+(senza badare alle maiuscole; un nome che non c'è è un errore che dice classe e proprietà). Lo stesso
+vale per il risultato e i parametri dei metodi, non per gli argomenti delle azioni.
+
+    TStatoOrdine = enum
+      soPagato = ('pagato'),
+      soSpedito = ('spedito')
+    end;
+    …
+    property Stato: TStatoOrdine read FStato write FStato;      // nella vista: <%= Ordine.Stato %> → pagato
+
+Nella tabella il DAO generico conserva il nome, in una colonna di testo; il numero del valore, in una
+colonna intera, se lo si chiede:
+
+| Nel metodo `Mapping` | Nel file del sito | Che cosa dice |
+|---|---|---|
+| (niente), `EnumByName('Stato')` | `<property name="Stato" enum="name"/>` | il nome del valore (`@Enumerated(STRING)` di JPA) |
+| `EnumByNumber('Urgenza')` | `<property name="Urgenza" enum="number"/>` | il suo numero (`ORDINAL`): cambiare l'ordine dei valori cambia il senso delle righe |
+| `Convert('PesoG', TGrammiInChili.Create())` | — | un convertitore fra la proprietà e una colonna di un altro tipo (`AttributeConverter`): una classe che deriva da `TOrmConverter` (unità `pasbernate.meta` della libreria) |
+
+Da sapere:
+
+- **Condizioni e query si scrivono coi valori della colonna**: `WhereText('Stato', ocEqual, 'spedito')`,
+  `o.Stato = 'spedito'`, `WhereInteger('Urgenza', ocEqual, 2)`. Lo schema (`PspSchemaScript`) ha il tipo
+  della colonna.
+- Una colonna NULL si legge come il primo valore; in una ricerca per esempio il primo valore non conta
+  (come lo zero); un testo della tabella che non è un nome del tipo ferma la lettura con un errore.
+- I nomi li chiede solo l'unità scritta dal generatore, che non deve avere un punto nel nome: Blaise li
+  sbaglia da un'unità col punto (`doc/tecnico/blaise-difetti.md`). In un'unità del sito col punto nel
+  nome non si chiama `TNome.NameOf`.
+
 ## Proprietà calcolate: `Formula`
 
 Una proprietà che la base calcola a ogni lettura, senza una colonna sua: la `@Formula` di Hibernate

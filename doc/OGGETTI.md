@@ -68,7 +68,7 @@ mano, e se uno cambia va nel commit insieme alla classe che l'ha fatto cambiare.
 
 | Dove | Tipi |
 |---|---|
-| parametri e risultati dei metodi | interi (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, le date di Blaise (`TDate`, `TTime`, `TDateTime`, `TInstant`), oggetti di una classe registrata |
+| parametri e risultati dei metodi | interi (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, le date di Blaise (`TDate`, `TTime`, `TDateTime`, `TInstant`), i tipi enumerati delle unità del sito (per le pagine: il nome del valore, un testo), oggetti di una classe registrata |
 | proprietà | gli stessi, meno gli oggetti |
 
 Le date sono i record di `DateUtils`, gli stessi che le pagine hanno (`MANUALE.md`, «Date e ore»): una vista scrive
@@ -189,7 +189,7 @@ Il resto di questo documento è diviso per argomento nella cartella `oggetti/`:
 | [`oggetti/controller.md`](oggetti/controller.md) | i controller («Model 2», MVC) e gli intercettori |
 | [`oggetti/moduli-e-tabelle.md`](oggetti/moduli-e-tabelle.md) | `TPspForm` (validatori, regole dichiarate una volta, il blocco del campo nelle viste) e `TPspTable` |
 | [`oggetti/dao.md`](oggetti/dao.md) | `TPspDao` e il DAO generico `TPspEntityDao`: mappatura, operazioni per chiave, la sessione |
-| [`oggetti/dao-mappatura-e-query.md`](oggetti/dao-mappatura-e-query.md) | il seguito del DAO generico: proprietà `public`, `Formula`, `Where`, la ricerca per esempio, le associazioni, il linguaggio di query, `TPspEntitySession`, lo schema dalle classi |
+| [`oggetti/dao-mappatura-e-query.md`](oggetti/dao-mappatura-e-query.md) | il seguito del DAO generico: proprietà `public`, enumerazioni e convertitori, `Formula`, `Where`, la ricerca per esempio, le associazioni, il linguaggio di query, `TPspEntitySession`, lo schema dalle classi |
 | [`oggetti/file-del-sito.md`](oggetti/file-del-sito.md) | il file del sito (`--context`): oggetti, dipendenze, indirizzi, regole, entità |
 | [`oggetti/autenticazione.md`](oggetti/autenticazione.md) | `TPspAuth`: chi è entrato, secondo fattore, token, OpenID Connect |
 | [`oggetti/bottega.md`](oggetti/bottega.md) | come organizzare un sito, l'area riservata `/admin`, il confronto con Spring MVC |

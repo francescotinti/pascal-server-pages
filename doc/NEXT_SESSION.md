@@ -134,7 +134,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   finite. Fatta C0** (lettura: Blaise dà già i nomi delle enumerazioni, `TTipo.NameOf` e `TryFromName`, e i
   nomi da mostrare con `enum … end`; il disegno è in `HISTORY.md`). **Fatta C1** (nella libreria: `Convert` e
   `TOrmConverter`, le enumerazioni per nome o per numero, il generatore dei descrittori; le condizioni su una
-  proprietà convertita si scrivono coi valori della colonna). **Prossima: C2** (generatore e motore). Da
+  proprietà convertita si scrivono coi valori della colonna). **Fatta C2** (generatore e motore: una proprietà di un tipo enumerato in una classe del sito è, per pagine, JSON e moduli, il nome del valore; nella tabella nome o numero, `<property enum="name|number">`; gli argomenti delle azioni restano rifiutati). **Prossima: C3** (lo stato degli ordini della bottega). Da
   sapere: Blaise sbaglia i nomi di un'enumerazione chiesti da un'unità col punto nel nome
   (`doc/tecnico/blaise-difetti.md`): si chiedono solo da unità senza punto. Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); i metodi `…ByText` nel motore (`TPspEntityDao`) arrivano

@@ -270,7 +270,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   legami verso una classe con chiave di testo (oggetto legato, lista, molti a molti, cascata); ✅ K3 nel motore (`TPspEntityDao` e `TPspEntitySession` coi metodi `…ByText`, `<id>`, testi);
   ✅ K4 la bottega: `TPaese` entità, `TSpedizioneDao` senza SQL, il nome del paese dell'ordine dal legame.
   ✅ C0 lettura (enumerazioni in Blaise e nel generatore); ✅ C1 nella libreria il convertitore di una
-  proprietà, con i due pronti per le enumerazioni; ⬜ C2 nel generatore e nel motore; ⬜ C3 la bottega:
+  proprietà, con i due pronti per le enumerazioni; ✅ C2 nel generatore e nel motore (proprietà di un tipo enumerato nelle classi del sito: per le pagine il nome; `<property enum>`); ⬜ C3 la bottega:
   lo stato dell'ordine.
   ⬜ F1 l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine; ⬜ F2 l'annullamento
   di `[Transactional]` sui tre server delle basi, nei test del motore; ⬜ F3 l'elenco delle «scelte

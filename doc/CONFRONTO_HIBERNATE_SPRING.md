@@ -20,7 +20,7 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 
 | Capitolo | Voce | Da noi |
 |---|---|---|
-| 3. Domain Model | Tipi semplici | **in parte**: intero, numero con la virgola, testo, Boolean, data, data e ora. Mancano enumerazioni, UUID, JSON, binari, convertitori (`AttributeConverter`); c'è solo `BooleanAs` (Boolean come due testi) |
+| 3. Domain Model | Tipi semplici | **in parte**: intero, numero con la virgola, testo, Boolean, data, data e ora. Ci sono le enumerazioni (per nome o per numero), i convertitori (`Convert`, come `AttributeConverter`) e `BooleanAs`. Mancano UUID, JSON, binari |
 | | `@Formula` | **c'è**: `Formula`, `<formula>` |
 | | Oggetti incorporati (`@Embeddable`) | **manca** |
 | | Nomi di tabelle e colonne | **in parte**: `Table`, `Column`; non c'è una strategia dei nomi per tutto il sito |

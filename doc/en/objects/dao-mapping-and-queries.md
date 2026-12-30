@@ -53,6 +53,41 @@ does not become a column by itself. In the site file the list is written with Hi
 `<property>` and `<column>` say the same thing (what is called `name` changes): the first is for who
 comes from Hibernate.
 
+## Enumerations and converters
+
+A property may be of an **enumerated type** declared in a unit of the site (`TNome = (uno, due)` or,
+with display names, `TNome = enum uno = ('Uno'), due = ('Due') end`). For pages, JSON, forms and
+tables it is the **name** of its value, a text: it is read like that and assigned like that
+(whatever the case; a name that is not there is an error that says class and property). The same
+holds for the result and the parameters of methods, not for the arguments of actions.
+
+    TStatoOrdine = enum
+      soPagato = ('pagato'),
+      soSpedito = ('spedito')
+    end;
+    …
+    property Stato: TStatoOrdine read FStato write FStato;      // in the view: <%= Ordine.Stato %> → pagato
+
+In the table the generic DAO stores the name, in a text column; the number of the value, in an
+integer column, if asked:
+
+| In the `Mapping` method | In the site file | What it says |
+|---|---|---|
+| (nothing), `EnumByName('Stato')` | `<property name="Stato" enum="name"/>` | the name of the value (JPA's `@Enumerated(STRING)`) |
+| `EnumByNumber('Urgenza')` | `<property name="Urgenza" enum="number"/>` | its number (`ORDINAL`): changing the order of the values changes the meaning of the rows |
+| `Convert('PesoG', TGrammiInChili.Create())` | — | a converter between the property and a column of another type (`AttributeConverter`): a class that derives from `TOrmConverter` (unit `pasbernate.meta` of the library) |
+
+To know:
+
+- **Conditions and queries are written with the values of the column**: `WhereText('Stato', ocEqual,
+  'spedito')`, `o.Stato = 'spedito'`, `WhereInteger('Urgenza', ocEqual, 2)`. The schema
+  (`PspSchemaScript`) has the type of the column.
+- A NULL column reads as the first value; in a search by example the first value does not count
+  (like zero); a text of the table that is no name of the type stops the read with an error.
+- Only the unit written by the generator asks for the names, and it must not have a dot in its name:
+  Blaise gets them wrong from a unit with a dot (`doc/technical/blaise-defects.md`). In a unit of the
+  site with a dot in its name do not call `TNome.NameOf`.
+
 ## Computed properties: `Formula`
 
 A property the database computes at every read, with no column of its own: Hibernate's `@Formula`

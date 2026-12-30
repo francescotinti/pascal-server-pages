@@ -68,7 +68,7 @@ not edited by hand, and if one changes it goes into the commit together with the
 
 | Where | Types |
 |---|---|
-| method parameters and results | integers (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, Blaise's dates (`TDate`, `TTime`, `TDateTime`, `TInstant`), objects of a registered class |
+| method parameters and results | integers (`Int`…), `Int64`, `Boolean`, `string`, `Float64`, Blaise's dates (`TDate`, `TTime`, `TDateTime`, `TInstant`), the enumerated types of the units of the site (for pages: the name of the value, a text), objects of a registered class |
 | properties | the same, minus objects |
 
 The dates are the records of `DateUtils`, the same ones the pages have (`MANUAL.md`, "Dates and times"): a view writes
@@ -189,7 +189,7 @@ The rest of this document is split by topic in the `objects/` folder:
 | [`objects/controllers.md`](objects/controllers.md) | controllers ("Model 2", MVC) and interceptors |
 | [`objects/forms-and-tables.md`](objects/forms-and-tables.md) | `TPspForm` (validators, rules declared once, the field block in views) and `TPspTable` |
 | [`objects/dao.md`](objects/dao.md) | `TPspDao` and the generic DAO `TPspEntityDao`: mapping, operations by key, the session |
-| [`objects/dao-mapping-and-queries.md`](objects/dao-mapping-and-queries.md) | the generic DAO continued: `public` properties, `Formula`, `Where`, query by example, associations, the query language, `TPspEntitySession`, the schema from the classes |
+| [`objects/dao-mapping-and-queries.md`](objects/dao-mapping-and-queries.md) | the generic DAO continued: `public` properties, enumerations and converters, `Formula`, `Where`, query by example, associations, the query language, `TPspEntitySession`, the schema from the classes |
 | [`objects/site-file.md`](objects/site-file.md) | the site file (`--context`): objects, dependencies, addresses, rules, entities |
 | [`objects/authentication.md`](objects/authentication.md) | `TPspAuth`: who is logged in, second factor, tokens, OpenID Connect |
 | [`objects/bottega.md`](objects/bottega.md) | how to organise a site, the reserved area `/admin`, the comparison with Spring MVC |

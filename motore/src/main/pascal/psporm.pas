@@ -447,6 +447,9 @@ begin
     Simple.Name := Given.Name;
     Simple.LowerName := Given.LowerName;
     Simple.Kind := KindOf(Given.Kind);
+    { un tipo enumerato: la libreria lo conserva per nome o per numero, come dice la mappatura }
+    if Given.IsEnum then
+      Simple.Kind := okEnum;
     Simple.Writable := Given.Writable;
     Simple.Hidden := Given.Hidden;
     Simple.Owner := Self;
@@ -496,6 +499,8 @@ begin
     okBoolean: Result := OrmBoolean(Value.IntValue <> 0);
     okFloat: Result := OrmFloat(Value.FloatValue);
     okText: Result := OrmText(Value.Text);
+    { il valore di una proprietà enumerata porta il nome e, accanto, il numero }
+    okEnum: Result := OrmEnum(Value.Text, Value.IntValue);
     okDate: Result := OrmDate(PspToDate(Value, Found.Name));
     okTime: Result := OrmTime(PspToTime(Value, Found.Name));
     okDateTime: Result := OrmDateTime(PspToDateTime(Value, Found.Name));
@@ -515,6 +520,11 @@ begin
     okBoolean: Given := PspBoolean(Value.IntValue <> 0);
     okFloat: Given := PspFloat(Value.FloatValue);
     okText: Given := PspText(Value.Text);
+    okEnum:
+      if Value.Kind = okInteger then
+        Given := PspInteger(Value.IntValue)
+      else
+        Given := PspText(Value.Text);
     okDate: Given := PspFromDate(Value.Date);
     okTime: Given := PspFromTime(Value.Time);
     okDateTime: Given := PspFromDateTime(Value.DateTime);

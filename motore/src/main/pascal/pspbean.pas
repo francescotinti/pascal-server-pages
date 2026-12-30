@@ -614,6 +614,9 @@ type
     Name, LowerName: string;
     Kind: TPspPropertyKind;
     Writable: Boolean;
+    { una proprietà di un tipo enumerato: per tutti è un testo, il nome del suo valore (Kind è
+      propText); chi conserva l'oggetto può volerne il numero, che il valore letto porta con sé }
+    IsEnum: Boolean;
     { vero per una proprietà della sezione public: conservata, mai mostrata. Non è fra quelle di
       PspBeanProperties: la trova solo PspBeanPersistent }
     Hidden: Boolean;
@@ -661,6 +664,8 @@ type
     function Wrap(Bean: TPspBean): TPspBeanObject; virtual; abstract;
     { le dichiarazioni che le pagine vedono, una per riga }
     function Declarations: string; virtual; abstract;
+    { i nomi, in minuscolo e fra spazi, delle proprietà di un tipo enumerato; '' se non ce ne sono }
+    function Enums: string; virtual;
   end;
 
   TPspBeanVariable = class
@@ -920,6 +925,12 @@ procedure PspBeanNeedCount(Args: TList<TPspValue>; Count: Int; const What: strin
 function PspBeanText(Args: TList<TPspValue>; Index: Int; const What: string): string;
 function PspBeanInteger(Args: TList<TPspValue>; Index: Int; const What: string): Int64;
 function PspBeanFloat(Args: TList<TPspValue>; Index: Int; const What: string): Float64;
+{ Per il codice generato, i valori di un tipo enumerato. PspEnumValue: il valore per la pagina, un
+  testo col nome, che porta accanto il numero. PspEnumGiven: ciò che arriva a una proprietà: vero
+  se è un numero (in Number), altrimenti il nome è in Name. PspEnumRefused: non è un valore del tipo. }
+function PspEnumValue(const Name: string; Number: Int64): TPspValue;
+function PspEnumGiven(Args: TList<TPspValue>; Index: Int; const What: string; out Name: string; out Number: Int64): Boolean;
+procedure PspEnumRefused(const What, Given, TypeName: string);
 function PspBeanBoolean(Args: TList<TPspValue>; Index: Int; const What: string): Boolean;
 { Un oggetto di una classe registrata passato da una pagina; nil se la pagina passa nil. }
 function PspBeanInstance(Args: TList<TPspValue>; Index: Int; const TypeName, What: string): TPspBean;
@@ -1677,6 +1688,11 @@ procedure TPspInterceptor.After(Controller: TPspController);
 begin
 end;
 
+function TPspBeanClass.Enums: string;
+begin
+  Result := '';
+end;
+
 { ---------- proprietà per nome ---------- }
 
 function KindOfPropertyType(const TypeName: string): TPspPropertyKind;
@@ -2014,6 +2030,9 @@ begin
     Kept[Index].Hidden := True;
     BeanClass.PersistentProperties.Add(Kept[Index]);
   end;
+  for Index := 0 to BeanClass.PersistentProperties.Count - 1 do
+    BeanClass.PersistentProperties[Index].IsEnum :=
+      Pos(' ' + BeanClass.PersistentProperties[Index].LowerName + ' ', BeanClass.Enums()) >= 0;
   FClasses.Add(BeanClass);
   FClassByName.Add(BeanClass.TypeName(), BeanClass);
   FClassByLowerName.Add(LowerCase(BeanClass.TypeName()), BeanClass);
@@ -3441,6 +3460,28 @@ begin
   if Args[Index].Kind <> vkString then
     raise Exception.Create(What + ': l''argomento ' + IntToStr(Index + 1) + ' dev''essere una stringa');
   Result := Args[Index].Text;
+end;
+
+function PspEnumValue(const Name: string; Number: Int64): TPspValue;
+begin
+  Result := PspText(Name);
+  Result.IntValue := Number;
+end;
+
+function PspEnumGiven(Args: TList<TPspValue>; Index: Int; const What: string; out Name: string; out Number: Int64): Boolean;
+begin
+  Name := '';
+  Number := 0;
+  Result := (Args[Index].Kind = vkInteger) and not Args[Index].Loose;
+  if Result then
+    Number := Args[Index].IntValue
+  else
+    Name := PspBeanText(Args, Index, What);
+end;
+
+procedure PspEnumRefused(const What, Given, TypeName: string);
+begin
+  raise Exception.Create(What + ': «' + Given + '» non è un valore di ' + TypeName);
 end;
 
 function PspBeanInteger(Args: TList<TPspValue>; Index: Int; const What: string): Int64;

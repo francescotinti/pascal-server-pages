@@ -9,6 +9,32 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa C2: le enumerazioni nel generatore e nel motore
+
+Una classe del sito può avere proprietà di un tipo enumerato dichiarato nelle sue unità
+(`TNome = (uno, due)`, o `TNome = enum uno = ('Uno') … end` coi nomi da mostrare).
+
+- **Generatore** (`pspbeangen.pas`): la prima lettura delle unità segna i tipi enumerati; una proprietà
+  (mostrata o solo conservata), un parametro o un risultato di quel tipo sono ammessi. Per ogni tipo
+  usato l'unità generata ha due funzioni, `PspEnumValue_TNome` e `PspEnumOf_TNome`: sono le sole a
+  chiederne i nomi a Blaise, e l'unità generata non ha punti nel nome (con un punto il generatore
+  rifiuta, per il difetto di Blaise trovato in C0). Gli argomenti delle azioni restano rifiutati: una
+  tappa a sé, se servirà.
+- **Per le pagine un valore enumerato è un testo**, il suo nome: la dichiarazione che il registro
+  riceve dice `string`, e viste, JSON, moduli e tabelle non hanno avuto bisogno di modifiche. In
+  assegnazione vale il nome senza badare alle maiuscole, `''` è il primo valore, un numero è ammesso
+  (serve a chi conserva per numero); il resto è «… non è un valore di TNome».
+- **Verso l'ORM**: il valore letto porta accanto al nome il suo numero (`PspEnumValue`), la classe
+  dice quali proprietà sono enumerate (`Enums`), e `psporm.pas` le dà alla libreria come `okEnum`:
+  per nome se non si dice nulla, `EnumByNumber` nel `Mapping`, `<property enum="name|number">` nel
+  file del sito.
+- Prove: `EnumeratedProperties` (nome e numero nella tabella, update delle sole colonne cambiate,
+  condizioni e query coi valori della colonna, testo sconosciuto, NULL, file del sito) su SQLite e
+  sui tre server; generatore: ammesso in una classe, rifiutato in un'azione e con un'unità col punto.
+  311 test; prove dal vivo e risposte registrate uguali.
+- Scelta mia: per le pagine il nome e basta (niente oggetto col numero o con l'elenco dei valori);
+  l'elenco dei valori per una tendina lo dà oggi la classe con un suo metodo.
+
 ## 2026-12-30 — Tappa C1: convertitori ed enumerazioni nella libreria
 
 - **Nella libreria** (`pasbernate` `3b149e5`, 29 test sulle quattro basi): `Into.Convert('Proprietà',

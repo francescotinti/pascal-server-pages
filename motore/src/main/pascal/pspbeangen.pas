@@ -54,7 +54,7 @@ type
   end;
 
   TValueKind = (tipoNessuno, tipoIntero, tipoBooleano, tipoTesto, tipoReale, tipoData, tipoOra, tipoDataOra,
-    tipoIstante, tipoOggetto, tipoLista);
+    tipoIstante, tipoOggetto, tipoLista, tipoEnum);
 
   TParam = class
   public
@@ -95,6 +95,10 @@ type
   TBeanClass = class
   public
     Name, Parent, UnitName, FileName: string;
+    { non una classe ma un tipo enumerato (TNome = (…), TNome = enum … end) delle unità lette: una
+      proprietà di quel tipo è, per pagine, JSON e moduli, il nome del suo valore. EnumUsed: una
+      classe del sito lo usa, e l'unità generata ne ha le due funzioni }
+    IsEnum, EnumUsed: Boolean;
     { i metodi [Transactional] dichiarati in questa classe (quelli ereditati: AllTransactional) }
     Transactional: TList<TTransactional>;
     { le unità della uses di interface dell'unità che la dichiara: i tipi dei parametri vengono da lì }
@@ -759,6 +763,26 @@ begin
     if BodiesToo and IsSymbol('[') and (PeekAt(1).Value = 'transactional') then
       Fail('[Transactional]', 'vale per i metodi di un DAO o di un servizio (una classe che deriva da TPspDao o da '
         + 'TPspService)');
+    { Nome = (uno, due) e Nome = enum uno = ('Uno'), due end: un tipo enumerato }
+    if not BodiesToo and (Peek().Kind = tkWord) and (PeekAt(1).Kind = tkSymbol) and (PeekAt(1).Value = '=')
+        and (PeekAt(3).Kind = tkWord)
+        and (((PeekAt(2).Kind = tkSymbol) and (PeekAt(2).Value = '(')) or ((PeekAt(2).Kind = tkWord) and (PeekAt(2).Value = 'enum'))) then
+    begin
+      Found := TBeanClass.Create();
+      Found.Name := Peek().Written;
+      Found.Parent := '';
+      Found.Role := '';
+      Found.IsEnum := True;
+      Found.UnitName := UnitName;
+      Found.FileName := FileName;
+      Found.Members := TList<TMember>.Create();
+      Found.Stored := TList<TMember>.Create();
+      Found.Transactional := TList<TTransactional>.Create();
+      Found.UnitUses := UnitUses;
+      Classes.Add(Found);
+      Next();
+      Continue;
+    end;
     { Nome = class [(Genitore…)] … end; }
     if (Peek().Kind = tkWord) and (PeekAt(1).Kind = tkSymbol) and (PeekAt(1).Value = '=')
         and (PeekAt(2).Kind = tkWord) and (PeekAt(2).Value = 'class') then
@@ -944,6 +968,11 @@ begin
   Found := FindClass(Classes, TypeName);
   if (Found <> nil) and Found.IsBean then
     Exit(tipoOggetto);
+  if (Found <> nil) and Found.IsEnum then
+  begin
+    Found.EnumUsed := True;
+    Exit(tipoEnum);
+  end;
   Result := tipoNessuno;
 end;
 
@@ -1119,7 +1148,7 @@ begin
       Member.Params[ParamIndex].Kind := KindOfType(Classes, Member.Params[ParamIndex].TypeName);
       if Member.Params[ParamIndex].Kind = tipoNessuno then
         raise EGenerate.Create(Where + 'il tipo «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
-          + Member.Params[ParamIndex].Name + '» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, classi del sito)');
+          + Member.Params[ParamIndex].Name + '» non è ammesso (interi, Boolean, string, Double, TDate, TTime, TDateTime, TInstant, tipi enumerati e classi del sito)');
     end;
     if Member.Kind <> mkProcedure then
     begin
@@ -1133,7 +1162,7 @@ begin
       end;
       if Member.ValueKind = tipoNessuno then
         raise EGenerate.Create(Where + 'il tipo «' + Member.TypeName + '» non è ammesso (interi, Boolean, string, Double'
-          + ', TDate, TTime, TDateTime, TInstant, classi del sito)');
+          + ', TDate, TTime, TDateTime, TInstant, tipi enumerati e classi del sito)');
       { ciò che una richiesta riempie è fatto solo di classi dichiarate per questo, a ogni livello }
       if IsNested(Member) and DescendsFromRequestData(Classes, Found)
         and not DescendsFromRequestData(Classes, FindClass(Classes, NestedClassName(Member))) then
@@ -1156,6 +1185,7 @@ begin
     tipoReale: Result := 'PspBeanFloat' + Tail;
     tipoData, tipoOra, tipoDataOra, tipoIstante:
       Result := 'PspTo' + DateWord(Param.Kind) + '(Args[' + IntToStr(Index) + '], ' + What + ')';
+    tipoEnum: Result := 'PspEnumOf_' + Param.TypeName + Tail;
   else
     Result := Param.TypeName + '(PspBeanInstance(Args, ' + IntToStr(Index) + ', ''' + Param.TypeName + ''', ' + What + '))';
   end;
@@ -1170,6 +1200,7 @@ begin
     tipoTesto: Result := 'PspText(' + Expression + ')';
     tipoReale: Result := 'PspFloat(' + Expression + ')';
     tipoData, tipoOra, tipoDataOra, tipoIstante: Result := 'PspFrom' + DateWord(Kind) + '(' + Expression + ')';
+    tipoEnum: Result := 'PspEnumValue_' + TypeName + '(' + Expression + ')';
   else
     Result := 'PspBeanResult(Bean, ' + Expression + ', ''' + TypeName + ''')';
   end;
@@ -1192,11 +1223,17 @@ begin
     begin
       if Index > 0 then
         Result := Result + '; ';
-      Result := Result + Member.Params[Index].Name + ': ' + Member.Params[Index].TypeName;
+      { per le pagine un valore enumerato è il suo nome: un testo }
+      if Member.Params[Index].Kind = tipoEnum then
+        Result := Result + Member.Params[Index].Name + ': string'
+      else
+        Result := Result + Member.Params[Index].Name + ': ' + Member.Params[Index].TypeName;
     end;
     Result := Result + ')';
   end;
-  if Member.Kind <> mkProcedure then
+  if (Member.Kind <> mkProcedure) and (Member.ValueKind = tipoEnum) then
+    Result := Result + ': string'
+  else if Member.Kind <> mkProcedure then
     Result := Result + ': ' + Member.TypeName;
   if Member.Kind = mkProperty then
   begin
@@ -1216,11 +1253,19 @@ var
   Everything, Nested, Stored, HiddenNested: TList<TMember>;
   ShownNested: Int;
   NestedLines, Children, Setters, Counts, Items, Adders, Cast, ItemClass, Lower: string;
-  StoredLines, StoredGetters, StoredSetters: string;
+  StoredLines, StoredGetters, StoredSetters, EnumNames: string;
   Assigned: TParam;
 begin
   Everything := AllMembers(Classes, Found);
   Stored := AllStored(Classes, Found);
+  { le proprietà di un tipo enumerato, mostrate o solo conservate: chi conserva l'oggetto vuole saperlo }
+  EnumNames := '';
+  for Index := 0 to Everything.Count - 1 do
+    if (Everything[Index].Kind = mkProperty) and (Everything[Index].ValueKind = tipoEnum) then
+      EnumNames := EnumNames + LowerCase(Everything[Index].Name) + ' ';
+  for Index := 0 to Stored.Count - 1 do
+    if Stored[Index].ValueKind = tipoEnum then
+      EnumNames := EnumNames + LowerCase(Stored[Index].Name) + ' ';
   StoredLines := '';
   StoredGetters := '';
   StoredSetters := '';
@@ -1311,6 +1356,8 @@ begin
     + '    function NewBean: TPspBean; override;' + LineEnd
     + '    function Wrap(Bean: TPspBean): TPspBeanObject; override;' + LineEnd
     + '    function Declarations: string; override;' + LineEnd;
+  if EnumNames <> '' then
+    Result := Result + '    function Enums: string; override;' + LineEnd;
   if Nested.Count > 0 then
     Result := Result
       + '    function Nested: string; override;' + LineEnd
@@ -1448,7 +1495,13 @@ begin
       + 'procedure ' + Found.Name + '_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);' + LineEnd
       + 'begin' + LineEnd
       + Adders
-      + 'end;' + LineEnd + LineEnd;  if Stored.Count > 0 then
+      + 'end;' + LineEnd + LineEnd;  if EnumNames <> '' then
+    Result := Result
+      + 'function ' + Found.Name + '_Class.Enums: string;' + LineEnd
+      + 'begin' + LineEnd
+      + '  Result := '' ' + EnumNames + ''';' + LineEnd
+      + 'end;' + LineEnd + LineEnd;
+  if Stored.Count > 0 then
     Result := Result
       + 'function ' + Found.Name + '_Class.Stored: string;' + LineEnd
       + 'begin' + LineEnd
@@ -1475,6 +1528,30 @@ begin
       + 'end;' + LineEnd + LineEnd;
 end;
 
+{ Le due funzioni di un tipo enumerato nell'unità generata. Sono le uniche a chiederne i nomi. }
+function EnumText(const TypeName: string): string;
+begin
+  Result := 'function PspEnumValue_' + TypeName + '(Value: ' + TypeName + '): TPspValue;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := PspEnumValue(' + TypeName + '.NameOf(Value), Ord(Value));' + LineEnd
+    + 'end;' + LineEnd + LineEnd
+    + 'function PspEnumOf_' + TypeName + '(Args: TList<TPspValue>; Index: Int; const What: string): ' + TypeName + ';' + LineEnd
+    + 'var' + LineEnd
+    + '  Number: Int64;' + LineEnd
+    + '  Name: string;' + LineEnd
+    + 'begin' + LineEnd
+    + '  Result := Low(' + TypeName + ');' + LineEnd
+    + '  if PspEnumGiven(Args, Index, What, Name, Number) then' + LineEnd
+    + '  begin' + LineEnd
+    + '    Result := ' + TypeName + '(Number);' + LineEnd
+    + '    if PspEnumValue_' + TypeName + '(Result).Text = '''' then' + LineEnd
+    + '      PspEnumRefused(What, IntToStr(Number), ''' + TypeName + ''');' + LineEnd
+    + '  end' + LineEnd
+    + '  else if (Name <> '''') and not ' + TypeName + '.TryFromName(Name, Result) then' + LineEnd
+    + '    PspEnumRefused(What, Name, ''' + TypeName + ''');' + LineEnd
+    + 'end;' + LineEnd + LineEnd;
+end;
+
 { Le azioni di un controller: i metodi published, suoi ed ereditati. Devono essere procedure. }
 procedure CheckActions(Classes: TList<TBeanClass>; Found: TBeanClass);
 var
@@ -1496,7 +1573,7 @@ begin
     for ParamIndex := 0 to Member.Params.Count - 1 do
     begin
       Member.Params[ParamIndex].Kind := KindOfType(Classes, Member.Params[ParamIndex].TypeName);
-      if Member.Params[ParamIndex].Kind = tipoNessuno then
+      if (Member.Params[ParamIndex].Kind = tipoNessuno) or (Member.Params[ParamIndex].Kind = tipoEnum) then
         raise EGenerate.Create(Where + 'il tipo «' + Member.Params[ParamIndex].TypeName + '» del parametro «'
           + Member.Params[ParamIndex].Name + '» non è ammesso in un''azione (interi, Boolean, string, Float64, TDate, TTime, TDateTime, '
           + 'oppure una classe che deriva da TPspRequestData, descritta al generatore)');
@@ -1972,9 +2049,20 @@ begin
       end;
     if Count = 0 then
       raise EGenerate.Create('nessuna classe che derivi da TPspBean nella parte interface delle unità date');
+    { per ogni tipo enumerato che una classe usa: dal valore al nome (col numero accanto, per chi
+      conserva per numero) e ritorno, da un nome o da un numero }
+    Fixed := '';
+    for Index := 0 to Classes.Count - 1 do
+      if Classes[Index].IsEnum and Classes[Index].EnumUsed then
+        Fixed := Fixed + EnumText(Classes[Index].Name);
+    if (Fixed <> '') and (Pos('.', UnitName) >= 0) then
+      raise EGenerate.Create('l''unità ' + UnitName + ' ha un punto nel nome e una classe usa un tipo enumerato: '
+        + 'Blaise sbaglia i nomi di un''enumerazione chiesti da un''unità così; serve un nome senza punti');
+    Body := Fixed + Body;
     Uses_ := '';
     for Index := 0 to Classes.Count - 1 do
-      if Classes[Index].IsBean or Classes[Index].IsController or (Classes[Index].Role <> '') then
+      if Classes[Index].IsBean or Classes[Index].IsController or (Classes[Index].Role <> '')
+        or (Classes[Index].IsEnum and Classes[Index].EnumUsed) then
       begin
         Count := 0;
         for Other := 0 to Units.Count - 1 do

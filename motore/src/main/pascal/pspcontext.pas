@@ -555,7 +555,7 @@ begin
       if Child.Name = 'column' then
         CheckAttributes(Child, ' property name empty-null ')
       else if Child.Name = 'property' then
-        CheckAttributes(Child, ' name column empty-null true false ')
+        CheckAttributes(Child, ' name column empty-null true false enum ')
       else if (Child.Name = 'id') or (Child.Name = 'version') then
         CheckAttributes(Child, ' name column ')
       else
@@ -591,6 +591,17 @@ begin
           { un Boolean conservato come due testi (S e N): che sia un Boolean, e che i testi siano due
             e diversi, lo dice il piano della classe all'avvio }
           Declared.BooleanAs(PropertyName, Child.GetAttribute('true'), Child.GetAttribute('false'));
+        if (Child.Name = 'property') and Child.HasAttribute('enum') then
+        begin
+          { una proprietà di un tipo enumerato: il nome del valore in una colonna di testo, o il suo
+            numero in una intera; che il tipo sia enumerato lo dice il piano della classe all'avvio }
+          if Child.GetAttribute('enum') = 'number' then
+            Declared.EnumByNumber(PropertyName)
+          else if Child.GetAttribute('enum') = 'name' then
+            Declared.EnumByName(PropertyName)
+          else
+            raise Exception.Create('enum: si scrive "name" (il nome del valore, in una colonna di testo) o "number" (il suo numero)');
+        end;
         Continue;
       end;
       if Child.Name = 'column' then
