@@ -9,6 +9,18 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa K3: la chiave di testo nel motore
+
+- **Nel motore**: `TPspEntityDao` ha `GetByText`, `LoadByText`, `ExistsByText`, `DeleteByText`,
+  `FindByText`, `RequireByText`; `TPspEntitySession` ha `GetByText` e `RequireByText`. Sono passaggi
+  alla libreria, come gli altri. Il file del sito non è cambiato: `<id name="…"/>` e `key="…"`
+  nominavano già una proprietà, che ora può essere un testo. I testi italiani dei messaggi nuovi
+  erano entrati con K1 e K2.
+- **Prove**: un test nuovo, `KeysOfText` (310), su SQLite e sui tre server: la riga, i rifiuti in
+  italiano, la sessione, `Flush`, la porta `TPspEntitySession`, il linguaggio di query; nel test del
+  file del sito una classe con `<id>` di testo.
+- **Documenti**: `doc/oggetti/dao.md` («Una chiave di testo») e la traduzione.
+
 ## 2026-12-30 — Tappa K2: i legami con una chiave di testo
 
 - **Nella libreria** (`pasbernate` `d7846b1`): la colonna di un `Reference`, quella per cui passa

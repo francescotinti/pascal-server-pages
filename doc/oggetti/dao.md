@@ -122,7 +122,7 @@ La regola dei nomi è quella di `MapRow` al contrario: ogni proprietà scrivibil
 |---|---|---|
 | `Table('categorie')` | `<entity class="TCategoria" table="categorie">` | la tabella; senza, la classe non è un'entità |
 | `Database('bottega')` | `db="bottega"` | la base di dati |
-| `Key('Codice')` | `key="Codice"` | la proprietà che fa da chiave, un intero; senza, `Id` |
+| `Key('Codice')` | `key="Codice"` | la proprietà che fa da chiave, un intero o un testo (sotto, «Una chiave di testo»); senza, `Id` |
 | `Column('Nome', 'titolo')` | `<column property="Nome" name="titolo"/>` | una colonna che non ha il nome della regola |
 | `EmptyIsNull('Sconto')` | `<column property="Sconto" empty-null="true"/>` | zero, testo vuoto e falso si scrivono NULL |
 | `Skip('Nota')` | `<skip property="Nota"/>` | una proprietà che nella tabella non c'è |
@@ -140,6 +140,30 @@ dice altro vince (si cambia una tabella senza ricompilare).
 | `Update(Oggetto)` | scrive tutte le colonne della riga con quella chiave; falso se la riga non c'è |
 | `SaveOrUpdate(Oggetto)` | `Save` se la chiave è zero o la riga manca, altrimenti `Update` |
 | `Delete(Chiave)` | falso se la riga non c'era |
+
+**Una chiave di testo.** La chiave può essere una proprietà `string`: un codice che dà il programma
+(la sigla di un paese), mai la base; in Hibernate è un identificatore assegnato. Si dichiara come
+ogni chiave (`Key('Codice')`, `<id name="Codice"/>`), e i metodi che prendono una chiave hanno il
+gemello col nome `…ByText`:
+
+    Paese := TPaese(Paesi.FindByText('IT'));      // seguito dalla sessione; nil se non c'è
+    Paesi.GetByText('FR', Altro);                 // staccato, come Get
+
+| Con un intero | Con un testo |
+|---|---|
+| `Get`, `Load`, `Exists`, `Delete` | `GetByText`, `LoadByText`, `ExistsByText`, `DeleteByText` |
+| `Find`, `Require` | `FindByText`, `RequireByText` |
+| `Get('TClasse', 3)`, `Require` della sessione | `GetByText('TClasse', 'IT')`, `RequireByText` |
+
+Ogni tipo di chiave rifiuta i metodi dell'altro, col nome di quello giusto. `Save` e `Persist`
+rifiutano una chiave vuota e restituiscono 0 (non c'è un numero da dare). Tutto il resto è uguale:
+ricerche per esempio, oggetti seguiti, `Flush`, legami nei due versi (la colonna del legame è un
+testo, e dev'essere dello stesso tipo della chiave a cui punta), linguaggio di query, schema
+(`text primary key`; su MySQL `varchar(190)`). Da sapere: `SaveOrUpdate` prova sempre prima
+l'aggiornamento (dalla chiave non si capisce se la riga è nuova); con la cascata un oggetto legato
+con chiave di testo costa una lettura (ha la chiave prima di avere la riga); MySQL e MariaDB
+confrontano i testi senza badare alle maiuscole, la sessione sì: `'IT'` e `'it'` sono una riga lì e
+due oggetti qui.
 
 Da sapere:
 

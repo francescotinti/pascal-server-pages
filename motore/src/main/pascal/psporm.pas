@@ -222,6 +222,9 @@ type
     { L'oggetto di quella riga, lo stesso a ogni chiamata; nil se la riga non c'è. Require: EPspNotFound. }
     function Get(const TypeName: string; Key: Int64): TPspBean;
     function Require(const TypeName: string; Key: Int64): TPspBean;
+    { Gli stessi per una classe con la chiave di testo (un codice che dà il programma). }
+    function GetByText(const TypeName, KeyText: string): TPspBean;
+    function RequireByText(const TypeName, KeyText: string): TPspBean;
     { Un oggetto nuovo diventa una riga ed è seguito; dà la chiave. }
     function Persist(Entity: TPspBean): Int64;
     { La riga di un oggetto seguito sparisce al prossimo Flush (o alla conferma di InTransaction). }
@@ -276,6 +279,13 @@ type
     procedure SaveOrUpdate(Entity: TPspBean);
     { Falso se la riga non c'era. }
     function Delete(KeyValue: Int64): Boolean;
+    { ---- una classe con la chiave di testo (Key di una proprietà string: un codice che dà il
+      programma, mai la base): gli stessi metodi col nome …ByText. Ogni tipo di chiave rifiuta i
+      metodi dell'altro. Save e Persist rifiutano una chiave vuota e restituiscono 0. ---- }
+    function GetByText(const KeyText: string; Target: TPspBean): Boolean;
+    procedure LoadByText(const KeyText: string; Target: TPspBean);
+    function ExistsByText(const KeyText: string): Boolean;
+    function DeleteByText(const KeyText: string): Boolean;
     { ---- associazioni: si caricano solo quando lo si chiede qui ---- }
     { L'oggetto legato (Mapping.Reference) dentro la proprietà di Entity. Falso, e la proprietà
       resta com'è, se il legame è zero o la riga non c'è. }
@@ -337,6 +347,9 @@ type
     function Find(KeyValue: Int64): TPspBean;
     { Come Find, ma la riga deve esserci: altrimenti EPspNotFound. }
     function Require(KeyValue: Int64): TPspBean;
+    { Find e Require per una classe con la chiave di testo. }
+    function FindByText(const KeyText: string): TPspBean;
+    function RequireByText(const KeyText: string): TPspBean;
     { Come FindFiltered, FindSome e FindFirst, ma gli oggetti sono seguiti: una riga che la sessione
       segue già torna col suo oggetto, com'è adesso, non riletta. QueryFirst dà nil se non ce n'è. }
     procedure Query(Example: TPspExample; Into: TList<TPspBean>);
@@ -823,6 +836,16 @@ begin
   Result := TPspBean(FInner.Require(TypeName, Key));
 end;
 
+function TPspEntitySession.GetByText(const TypeName, KeyText: string): TPspBean;
+begin
+  Result := TPspBean(FInner.GetByText(TypeName, KeyText));
+end;
+
+function TPspEntitySession.RequireByText(const TypeName, KeyText: string): TPspBean;
+begin
+  Result := TPspBean(FInner.RequireByText(TypeName, KeyText));
+end;
+
 function TPspEntitySession.Persist(Entity: TPspBean): Int64;
 begin
   Result := FInner.Persist(Entity);
@@ -1062,6 +1085,36 @@ end;
 function TPspEntityDao.Delete(KeyValue: Int64): Boolean;
 begin
   Result := Access().Delete(KeyValue);
+end;
+
+function TPspEntityDao.GetByText(const KeyText: string; Target: TPspBean): Boolean;
+begin
+  Result := Access().GetByText(KeyText, Target);
+end;
+
+procedure TPspEntityDao.LoadByText(const KeyText: string; Target: TPspBean);
+begin
+  Access().LoadByText(KeyText, Target);
+end;
+
+function TPspEntityDao.ExistsByText(const KeyText: string): Boolean;
+begin
+  Result := Access().ExistsByText(KeyText);
+end;
+
+function TPspEntityDao.DeleteByText(const KeyText: string): Boolean;
+begin
+  Result := Access().DeleteByText(KeyText);
+end;
+
+function TPspEntityDao.FindByText(const KeyText: string): TPspBean;
+begin
+  Result := TPspBean(Access().FindByText(KeyText));
+end;
+
+function TPspEntityDao.RequireByText(const KeyText: string): TPspBean;
+begin
+  Result := TPspBean(Access().RequireByText(KeyText));
 end;
 
 function TPspEntityDao.LoadReference(Entity: TPspBean; const PropertyName: string): Boolean;

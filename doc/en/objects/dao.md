@@ -123,7 +123,7 @@ The naming rule is the one of `MapRow` in reverse: every writable property (publ
 |---|---|---|
 | `Table('categorie')` | `<entity class="TCategoria" table="categorie">` | the table; without it the class is not an entity |
 | `Database('bottega')` | `db="bottega"` | the database |
-| `Key('Codice')` | `key="Codice"` | the property that is the key, an integer; without it, `Id` |
+| `Key('Codice')` | `key="Codice"` | the property that is the key, an integer or a text (below, "A text key"); without it, `Id` |
 | `Column('Nome', 'titolo')` | `<column property="Nome" name="titolo"/>` | a column whose name is not the one of the rule |
 | `EmptyIsNull('Sconto')` | `<column property="Sconto" empty-null="true"/>` | zero, empty text and false are written as NULL |
 | `Skip('Nota')` | `<skip property="Nota"/>` | a property that is not in the table |
@@ -141,6 +141,29 @@ where it says something else (a table is changed without recompiling).
 | `Update(Object)` | writes all the columns of the row with that key; false if the row does not exist |
 | `SaveOrUpdate(Object)` | `Save` if the key is zero or the row is missing, otherwise `Update` |
 | `Delete(Key)` | false if the row was not there |
+
+**A text key.** The key may be a `string` property: a code the program gives (the code of a
+country), never the database; in Hibernate it is an assigned identifier. It is declared like any
+key (`Key('Codice')`, `<id name="Codice"/>`), and the methods that take a key have a twin named
+`…ByText`:
+
+    Paese := TPaese(Paesi.FindByText('IT'));      // followed by the session; nil if it is not there
+    Paesi.GetByText('FR', Altro);                 // detached, like Get
+
+| With an integer | With a text |
+|---|---|
+| `Get`, `Load`, `Exists`, `Delete` | `GetByText`, `LoadByText`, `ExistsByText`, `DeleteByText` |
+| `Find`, `Require` | `FindByText`, `RequireByText` |
+| `Get('TClasse', 3)`, `Require` of the session | `GetByText('TClasse', 'IT')`, `RequireByText` |
+
+Each kind of key refuses the methods of the other, naming the right one. `Save` and `Persist`
+refuse an empty key and return 0 (there is no number to give). Everything else is the same:
+searches by example, followed objects, `Flush`, links in both directions (the column of the link is
+a text, and must be of the same kind as the key it points to), query language, schema
+(`text primary key`; `varchar(190)` on MySQL). To know: `SaveOrUpdate` always tries the update
+first (the key does not say whether the row is new); with a cascade a linked object with a text
+key costs one read (it has its key before it has a row); MySQL and MariaDB compare texts without
+looking at case, the session does: `'IT'` and `'it'` are one row there and two objects here.
 
 Worth knowing:
 

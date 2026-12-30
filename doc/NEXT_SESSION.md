@@ -128,7 +128,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   seguita dalla sessione; `GetByText`, `FindByText`, `RequireByText`…; la velocità delle pagine
   del negozio, che usano chiavi intere, è misurata uguale a prima). **Fatta K2** (i legami da e verso
   una classe con chiave di testo: oggetto legato, lista, molti a molti, `Fetch`, `Need`, `join`, cascata).
-  **Prossima: K3** (nel motore). Da sapere: con la cascata un oggetto legato con chiave di testo costa
+  **Fatta K3** (nel motore: `TPspEntityDao` e `TPspEntitySession` coi metodi `…ByText`; `<id>` e `key`
+  del file del sito accettano una proprietà di testo; `doc/oggetti/dao.md`). **Prossima: K4** (la bottega:
+  `TPaese`). Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); i metodi `…ByText` nel motore (`TPspEntityDao`) arrivano
   con K3; su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga, per la sessione due oggetti.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.

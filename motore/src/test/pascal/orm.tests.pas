@@ -75,6 +75,7 @@ type
     procedure IdentityOnOneBase(const Address: string);
     procedure FlushOnOneBase(const Address: string);
     procedure CascadeOnOneBase(const Address: string);
+    procedure TextKeyOnOneBase(const Address: string);
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
@@ -93,6 +94,7 @@ type
     procedure TheSameRowIsTheSameObject;
     procedure FlushWritesWhatChanged;
     procedure CascadeReachesTheLinked;
+    procedure KeysOfText;
   end;
 
 implementation
@@ -354,6 +356,11 @@ begin
   Found := PspEntityPlan(TConsegna.Create());
   AssertEquals('psp_prova_consegne|archivio|id, title_text, nota, giorno, alle, quando, visto',
     Found.Table + '|' + Found.Database + '|' + Found.ColumnList());
+  { la chiave può essere un testo: un codice che dà il programma }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TReparto" table="reparti" db="negozio"><id name="Nome" column="code"/></entity>'));
+  Found := PspEntityPlan(TReparto.Create());
+  AssertEquals('code', Found.Key.Column);
   { alla maniera di un file hbm: la chiave, le proprietà elencate (anche quelle che non si mostrano),
     e nient'altro }
   PspResetMappings();
@@ -1448,6 +1455,129 @@ begin
   end;
   AssertEquals('TReparto.Articoli: «orphans» vale per una lista (Children) dichiarata con cascade', Message);
   PspResetMappings();
+end;
+
+{ Una classe con la chiave di testo: il reparto col nome per chiave, e gli articoli legati per nome. }
+procedure TOrmTests.TextKeyOnOneBase(const Address: string);
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Departments: TRepartoDao;
+  Articles: TLegatoDao;
+  Door: TPspEntitySession;
+  Department, Read: TReparto;
+  Article: TArticoloLegato;
+  Found: TList<TPspBean>;
+  Message: string;
+  Index: Int;
+begin
+  PspResetMappings();
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  Run(Session, 'drop table if exists psp_prova_legati');
+  Run(Session, 'drop table if exists psp_prova_reparti');
+  Run(Session, 'create table psp_prova_reparti (nome varchar(80) primary key, id integer)');
+  Run(Session, 'create table psp_prova_legati (id integer primary key, nome varchar(80), reparto_id integer, posto integer)');
+  { nel file del sito: <id name="Nome"/>; qui la stessa cosa detta in Pascal }
+  PspDeclareMapping('TReparto').Table('psp_prova_reparti');
+  PspDeclaredMapping('TReparto').Database('orm');
+  PspDeclaredMapping('TReparto').Key('Nome');
+  Departments := TRepartoDao.Create(Session);
+  Articles := TLegatoDao.Create(Session);
+  { la riga: la chiave la dà il programma }
+  for Index := 1 to 3 do
+  begin
+    Department := TReparto.Create();
+    Department.Nome := 'R' + IntToStr(Index);
+    Department.Id := Index * 10;
+    AssertEquals(0, Int(Departments.Save(Department)));
+  end;
+  Read := TReparto.Create();
+  AssertTrue(Departments.GetByText('R2', Read));
+  AssertEquals(20, Read.Id);
+  AssertFalse(Departments.GetByText('R9', Read));
+  AssertTrue(Departments.ExistsByText('R3'));
+  Departments.LoadByText('R3', Read);
+  AssertEquals(30, Read.Id);
+  AssertEquals(3, Int(Departments.Count()));
+  { i rifiuti, in italiano }
+  Message := '';
+  try
+    Departments.Save(TReparto.Create());
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TReparto: la chiave «Nome» è un testo e la dà il programma: è vuota', Message);
+  Message := '';
+  try
+    Departments.Find(1);
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TRepartoDao.Find: la chiave della classe è un testo: il metodo è FindByText', Message);
+  Message := '';
+  try
+    Articles.FindByText('uno');
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao.FindByText: la chiave della classe è un numero: il metodo è quello senza «ByText»', Message);
+  Message := '';
+  try
+    Departments.LoadByText('R9', Read);
+  except
+    on E: EPspNotFound do
+      Message := E.Message;
+  end;
+  AssertEquals('TReparto: nessuna riga con nome = R9', Message);
+  { la sessione: la stessa riga è lo stesso oggetto; Flush scrive la sola colonna cambiata }
+  Department := TReparto(Departments.FindByText('R1'));
+  AssertTrue(Departments.FindByText('R1') = Department);
+  AssertTrue(Departments.RequireByText('R1') = Department);
+  AssertTrue(Departments.FindByText('R9') = nil);
+  Door := TPspEntitySession.Create(Session);
+  AssertTrue(Door.GetByText('TReparto', 'R1') = Department);
+  AssertTrue(Door.RequireByText('TReparto', 'R1') = Department);
+  AssertTrue(Door.GetByText('TReparto', 'R9') = nil);
+  AssertTrue(Door.CreateQuery('from TReparto r where r.Nome = :nome').SetText('nome', 'R1').First() = Department);
+  Department.Id := 11;
+  AssertEquals(1, Departments.Flush());
+  Session.Prepare('orm', 'select id from psp_prova_reparti where nome = :nome');
+  Session.ParamText('nome', 'R1');
+  AssertEquals(11, Int(Session.FieldInt('id')));
+  { un oggetto nuovo dato alla sessione, poi tolto }
+  Department := TReparto.Create();
+  Department.Nome := 'R4';
+  AssertEquals(0, Int(Door.Persist(Department)));
+  AssertTrue(Departments.FindByText('R4') = Department);
+  Departments.Remove(Department);
+  AssertEquals(1, Departments.Flush());
+  AssertFalse(Departments.ExistsByText('R4'));
+  AssertTrue(Departments.DeleteByText('R3'));
+  AssertFalse(Departments.DeleteByText('R3'));
+  Found := TList<TPspBean>.Create();
+  Departments.FindAll(Found);
+  AssertEquals(2, Found.Count);
+  AssertEquals('R1', TReparto(Found[0]).Nome);
+  Run(Session, 'drop table psp_prova_legati');
+  Run(Session, 'drop table psp_prova_reparti');
+  PspResetMappings();
+end;
+
+procedure TOrmTests.KeysOfText;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  TextKeyOnOneBase(FFolder + '/orm.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      TextKeyOnOneBase(GetEnvironmentVariable(Variables[Index]));
 end;
 
 procedure TOrmTests.CascadeReachesTheLinked;
