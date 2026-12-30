@@ -9,6 +9,26 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Piano nuovo, e tappa K0: lettura per le chiavi di testo
+
+- **Il piano** (approvato dall'utente): chiavi di testo (K0–K4), enumerazioni e convertitori (C0–C3),
+  e in fondo la chiusura di ciò che TX4 aveva lasciato aperto (F1–F3). Tappe e scelte in `ROADMAP.md`.
+- **Che cosa c'è oggi nella libreria**: la chiave è un `Int64` in circa centocinquanta punti di
+  `pasbernate.core.pas`: i metodi pubblici (`Get`, `Find`, `Require`, `Exists`, `Delete`,
+  `Persist` che la restituisce), l'oggetto seguito (`TOrmTracked.Key`), le liste conosciute e i gruppi
+  di `Need` (`TList<Int64>`), le letture dei legami (`ReadRelated`, `ReadThrough`), i parametri
+  `:k` delle scritture, il tipo di `p.Legame.id` nel linguaggio di query. Il piano rifiuta una chiave
+  che non sia un intero (`key-not-integer`) e un legame la cui colonna non lo sia; lo schema scrive la
+  chiave come colonna riempita dalla base. La mappa degli oggetti li cerca già per nome di classe più
+  chiave scritta come testo.
+- **Disegno scelto**: dentro la libreria la chiave è un testo canonico (il numero scritto in cifre, o
+  il testo stesso; `''` vuol dire «nessuna», al posto dello zero), e il tipo della proprietà chiave
+  dice come legarla ai parametri. Così c'è un solo percorso per i due tipi, senza liste di record.
+  Fuori, i metodi con l'intero restano uguali e si aggiungono quelli `…ByText`; chiamare quelli del
+  tipo sbagliato è un errore col suo messaggio. Una chiave di testo la dà chi crea l'oggetto: vuota,
+  `Persist` la rifiuta. Costo: contenuto, si procede. Da misurare a K4: se scrivere e rileggere i
+  numeri come testo pesa sulle pagine del negozio.
+
 ## 2026-12-30 — La prova dell'annullamento nella bottega
 
 - **Chiesta dall'utente** dopo TX4, che l'aveva lasciata fra le cose non provate. Nella prova della

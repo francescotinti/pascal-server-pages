@@ -121,6 +121,10 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   controllo degli oggetti creati a mano vede solo le unità date al generatore, non il programma né
   i test del sito; l'annullamento è provato anche dal sito (la prova della bottega fa rifiutare alla base un'etichetta
   a metà del salvataggio di un prodotto: 277 verifiche). Gli altri candidati non sono approvati.
+- **Chiavi di testo, enumerazioni e convertitori** (approvato il 2026-12-30; tappe K0–K4, C0–C3,
+  F1–F3 in `doc/ROADMAP.md`, con le scelte). **Fatta K0** (lettura e disegno: dentro la libreria la
+  chiave diventa un testo canonico, `''` per «nessuna»; fuori restano i metodi con l'intero e si
+  aggiungono quelli `…ByText`). **Prossima: K1** (nella libreria `pasbernate`).
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

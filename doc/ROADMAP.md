@@ -261,6 +261,20 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   servizio vero, `TProductService`, salva il prodotto dell'area con caratteristiche ed etichette.
   **Il piano è finito.**
 
+- **Chiavi di testo, enumerazioni e convertitori** (piano approvato il 2026-12-30, con le scelte: chiavi
+  composte fuori dal piano; la chiave di testo la dà chi crea l'oggetto, non la base; metodi con nome
+  proprio accanto a quelli di oggi, `GetByText`…; lo stato dell'ordine resta nella base col testo di
+  oggi; il ruolo dell'utente resta un testo).
+  ✅ K0 lettura e disegno (`HISTORY.md`); ⬜ K1 nella libreria la classe con chiave di testo; ⬜ K2 i
+  legami verso una classe con chiave di testo; ⬜ K3 nel motore (`TPspEntityDao`, `<id>`, testi);
+  ⬜ K4 la bottega: `TPaese` entità, `TSpedizioneDao` senza SQL.
+  ⬜ C0 lettura (enumerazioni in Blaise e nel generatore); ⬜ C1 nella libreria il convertitore di una
+  proprietà, con i due pronti per le enumerazioni; ⬜ C2 nel generatore e nel motore; ⬜ C3 la bottega:
+  lo stato dell'ordine.
+  ⬜ F1 l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine; ⬜ F2 l'annullamento
+  di `[Transactional]` sui tre server delle basi, nei test del motore; ⬜ F3 l'elenco delle «scelte
+  mie da confermare» dell'ORM, in domande brevi per l'utente.
+
 ## Rischi noti
 - **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira
   difetti del compilatore e della sua libreria (`doc/tecnico/blaise-difetti.md`). Ogni funzione nuova esposta alle pagine va
