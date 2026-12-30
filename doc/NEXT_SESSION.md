@@ -119,8 +119,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `TSchedaTecnicaDao` con l'attributo, senza campi d'appoggio; `TProductService` salva il prodotto
   dell'area con caratteristiche ed etichette; pagine uguali). **Il piano è finito.** Da sapere: il
   controllo degli oggetti creati a mano vede solo le unità date al generatore, non il programma né
-  i test del sito; l'annullamento è provato anche dal sito (la prova della bottega fa rifiutare alla base un'etichetta
-  a metà del salvataggio di un prodotto: 277 verifiche). Gli altri candidati non sono approvati.
+  i test del sito; l'annullamento è provato anche dal sito (la prova della bottega fa rifiutare alla base una scrittura
+  a metà del salvataggio di un prodotto, della sua creazione e di un ordine: 279 verifiche). Gli altri candidati non sono approvati.
 - **Chiavi di testo, enumerazioni e convertitori** (approvato il 2026-12-30; tappe K0–K4, C0–C3,
   F1–F3 in `doc/ROADMAP.md`, con le scelte). **Fatta K0** (lettura e disegno: dentro la libreria la
   chiave diventa un testo canonico, `''` per «nessuna»; fuori restano i metodi con l'intero e si
@@ -134,7 +134,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   finite. Fatta C0** (lettura: Blaise dà già i nomi delle enumerazioni, `TTipo.NameOf` e `TryFromName`, e i
   nomi da mostrare con `enum … end`; il disegno è in `HISTORY.md`). **Fatta C1** (nella libreria: `Convert` e
   `TOrmConverter`, le enumerazioni per nome o per numero, il generatore dei descrittori; le condizioni su una
-  proprietà convertita si scrivono coi valori della colonna). **Fatta C2** (generatore e motore: una proprietà di un tipo enumerato in una classe del sito è, per pagine, JSON e moduli, il nome del valore; nella tabella nome o numero, `<property enum="name|number">`; gli argomenti delle azioni restano rifiutati). **Fatta C3** (lo stato degli ordini della bottega è `TStatoOrdine`; nella tabella i testi di prima, più `demo`, lo stato dell'ordine finto dei dati dimostrativi, che l'area non offre). **Enumerazioni e convertitori sono finiti. Prossima: F1.** Da
+  proprietà convertita si scrivono coi valori della colonna). **Fatta C2** (generatore e motore: una proprietà di un tipo enumerato in una classe del sito è, per pagine, JSON e moduli, il nome del valore; nella tabella nome o numero, `<property enum="name|number">`; gli argomenti delle azioni restano rifiutati). **Fatta C3** (lo stato degli ordini della bottega è `TStatoOrdine`; nella tabella i testi di prima, più `demo`, lo stato dell'ordine finto dei dati dimostrativi, che l'area non offre). **Enumerazioni e convertitori sono finiti. Fatta F1** (l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine). **Prossima: F2.** Da
   sapere: Blaise sbaglia i nomi di un'enumerazione chiesti da un'unità col punto nel nome
   (`doc/tecnico/blaise-difetti.md`): si chiedono solo da unità senza punto. Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); i metodi `…ByText` nel motore (`TPspEntityDao`) arrivano

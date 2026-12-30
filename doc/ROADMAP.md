@@ -272,7 +272,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   ✅ C0 lettura (enumerazioni in Blaise e nel generatore); ✅ C1 nella libreria il convertitore di una
   proprietà, con i due pronti per le enumerazioni; ✅ C2 nel generatore e nel motore (proprietà di un tipo enumerato nelle classi del sito: per le pagine il nome; `<property enum>`); ✅ C3 la bottega:
   lo stato dell'ordine.
-  ⬜ F1 l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine; ⬜ F2 l'annullamento
+  ✅ F1 l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine; ⬜ F2 l'annullamento
   di `[Transactional]` sui tre server delle basi, nei test del motore; ⬜ F3 l'elenco delle «scelte
   mie da confermare» dell'ORM, in domande brevi per l'utente.
 

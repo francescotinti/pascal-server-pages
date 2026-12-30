@@ -1088,7 +1088,7 @@ end;
   dalla vendita. }
 procedure TBottegaLiveTests.CategoriesAndNewProducts;
 var
-  Created, NewProduct, Double, DoubleNumber, Board, OpenedVersion, SavedVersion, Script, Refused: string;
+  Created, NewProduct, Double, DoubleNumber, Board, OpenedVersion, SavedVersion, Script, Refused, Before: string;
   ExitCode: Int;
   Kept: TTestResponse;
 begin
@@ -1157,11 +1157,20 @@ begin
     + 'if sys.argv[2] == "on":' + #10
     + '    base.execute("create trigger refuse_broken_tag before insert on etichette when new.nome = ''broken'' "' + #10
     + '                 "begin select raise(abort, ''tag refused by the test''); end")' + #10
-    + 'else:' + #10
+    + '    base.execute("create trigger refuse_broken_row before insert on ordini_righe when new.nome = ''Tovaglia di lino'' "' + #10
+    + '                 "begin select raise(abort, ''order row refused by the test''); end")' + #10
+    + 'elif sys.argv[2] == "off":' + #10
     + '    base.execute("drop trigger refuse_broken_tag")' + #10
+    + '    base.execute("drop trigger refuse_broken_row")' + #10
     + 'base.commit()' + #10
-    + 'print(base.execute("select count(*) from sqlite_master where name = ''refuse_broken_tag''").fetchone()[0])' + #10);
-  Self.ExpectEquals('1', WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'on'], ExitCode)), 'il trigger della prova');
+    + 'if sys.argv[2] == "count":' + #10
+    + '    one = lambda text, *values: base.execute(text, values).fetchone()[0]' + #10
+    + '    print("%s products, stock %s, %s orders, %s rows" % (one("select count(*) from prodotti where nome = ?", sys.argv[3]),' + #10
+    + '          one("select coalesce(sum(giacenza), 0) from prodotti where nome = ?", sys.argv[3]),' + #10
+    + '          one("select count(*) from ordini"), one("select count(*) from ordini_righe")))' + #10
+    + 'else:' + #10
+    + '    print(base.execute("select count(*) from sqlite_master where name like ''refuse_broken_%''").fetchone()[0])' + #10);
+  Self.ExpectEquals('2', WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'on'], ExitCode)), 'il trigger della prova');
   Refused := Self.SaveProduct(NewProduct, ['nome=Tovaglia rovinata', 'con_caratteristiche=1', 'caratteristiche=Tessuto: lino',
     'con_etichette=1', 'etichette=lino, broken']);
   Self.ExpectEquals('500', Word(Refused, 0), 'il salvataggio con l''etichetta rifiutata');
@@ -1172,6 +1181,31 @@ begin
   FVisitor.Get('tessili-per-la-casa/tovaglia-di-lino').ExpectText('<h1>Tovaglia di lino</h1>');
   { e dopo il sito salva come prima: la transazione fallita non ha lasciato nulla sulla connessione }
   Self.ExpectEquals('302 /admin/prodotti/' + NewProduct, Self.SaveProduct(NewProduct, ['peso=600']), 'un salvataggio dopo quello fallito');
+  { lo stesso per un prodotto nuovo (TProductService.CreateProduct): la riga, il suo indirizzo e le
+    etichette sono tutto o niente }
+  Self.Check('prodotto: se la creazione fallisce a metà il prodotto non nasce');
+  Self.ExpectEquals('0 products, stock 0', Copy(WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'count', 'Tovaglia fantasma'], ExitCode)), 0, 19), 'prima');
+  Self.ExpectEquals('2', WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'on'], ExitCode)), 'i trigger della prova');
+  Refused := Self.Submit(FVisitor, 'admin/prodotti/nuovo', ['nome=Tovaglia fantasma', 'categoria=5', 'prezzo=1', 'giacenza=3', 'peso=0',
+    'colore=#aabbcc', 'con_etichette=1', 'etichette=lino, broken']);
+  Self.ExpectEquals('500', Word(Refused, 0), 'la creazione con l''etichetta rifiutata');
+  Self.ExpectEquals('0 products, stock 0', Copy(WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'count', 'Tovaglia fantasma'], ExitCode)), 0, 19), 'dopo');
+  Self.ExpectEquals('44 prodotti', FirstMatch(FVisitor.Get('admin/prodotti').Body, '[0-9]* prodotti'), 'conto dei prodotti');
+  { e per un ordine (TOrdineDao.Scrivi): prima scendono le giacenze, poi nascono l'ordine e le sue
+    righe. Qui la base rifiuta la riga: la giacenza deve tornare com'era, e l'ordine non c'è }
+  Self.Check('ordine: se la scrittura fallisce a metà la giacenza torna com''era e l''ordine non nasce');
+  Before := WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'count', 'Tovaglia di lino'], ExitCode));
+  Self.ExpectEquals('1 products, stock 4', Copy(Before, 0, 19), 'la tovaglia prima dell''ordine');
+  Self.Submit(FVisitor, 'carrello', ['azione=aggiungi', 'id=' + NewProduct, 'quanti=2']);
+  FVisitor.Post('checkout', ['nome=Anna', 'cognome=Rossi', 'email=anna@example.com', 'indirizzo=Via Roma 1', 'cap=20100',
+    'citta=Milano', 'provincia=mi', 'paese=IT']).ExpectRedirect(302, '/conferma');
+  FVisitor.Post('conferma', ['sped=standard', 'modo=contrassegno']).ExpectStatus(500);
+  Self.ExpectEquals(Before, WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'count', 'Tovaglia di lino'], ExitCode)), 'giacenza, ordini e righe dopo l''ordine fallito');
+  Self.ExpectEquals('0', WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase, 'off'], ExitCode)), 'i trigger tolti');
+  { il carrello è rimasto: lo si vuota, e il sito continua come prima }
+  FVisitor.Get('carrello').ExpectText('Tovaglia di lino');
+  Self.Submit(FVisitor, 'carrello', ['azione=togli', 'id=' + NewProduct]);
+  FVisitor.Get('carrello').ExpectNoText('Tovaglia');
   Self.Check('prodotto: un nome già usato dà un indirizzo diverso');
   Double := Self.Submit(FVisitor, 'admin/prodotti/nuovo', ['nome=Tovaglia di lino', 'categoria=5', 'prezzo=1', 'giacenza=0', 'peso=0', 'colore=#aabbcc']);
   DoubleNumber := AfterLast(Double, '/');

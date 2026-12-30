@@ -9,6 +9,18 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-30 — Tappa F1: l'annullamento provato dal sito anche per il prodotto nuovo e per l'ordine
+
+Due verifiche nuove nella prova della bottega (279), con la tecnica di quella che c'era: un trigger
+messo dalla prova fa rifiutare alla base una scrittura a metà del lavoro.
+
+- `TProductService.CreateProduct`: la base rifiuta un'etichetta; il prodotto non nasce (nessuna riga
+  con quel nome, il conto dell'area resta 44).
+- `TOrdineDao.Scrivi`: la base rifiuta la riga dell'ordine, dopo che la giacenza è già scesa; la
+  conferma risponde 500, giacenza, ordini e righe sono quelli di prima, il carrello è rimasto.
+
+Tutte e due sono passate al primo giro: nessun difetto trovato.
+
 ## 2026-12-30 — Tappa C3: lo stato degli ordini della bottega è un'enumerazione
 
 `TStatoOrdine` (`models/ordinemodel.pas`) coi nomi da mostrare uguali ai testi di prima: la colonna
