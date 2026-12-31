@@ -309,10 +309,17 @@ la base in uso.
   piedi ferma il programma dicendo il suo nome, non la pagina che un giorno la userebbe. Una query
   scritta nel codice (`CreateQuery`) si rilegge a ogni chiamata. Nel file del sito un «minore» si
   scrive `&lt;`.
+- **Quanto costano le sottoquery** (misurato il 2026-12-31 su 300 e 6 000 righe, quattro basi; la
+  tabella è in `HISTORY.md` e nel README della libreria): le forme della stessa domanda (`in`,
+  `exists`, `= any`, una join con `distinct`) costano uguale, si sceglie quella che si legge meglio;
+  `is empty` e `not exists` invece di `size() = 0`; leggere due valori invece degli oggetti costa un
+  quinto; una sottoquery correlata gira una volta per ogni riga di fuori, quindi vuole l'indice sulla
+  colonna del legame e le statistiche aggiornate (`analyze` dopo un caricamento grosso: su MySQL la
+  differenza misurata è da 2,9 secondi a 71 ms). Ogni sottoquery aggiunge 10–60 µs alla query.
 - **Che cosa non c'è** (c'è in HQL): le sottoquery nel `from` (tabelle derivate, `lateral`) e in
   `order by`, `order by` e `limit` dentro una sottoquery, `elements()` altrove che dopo `in` ed `exists`,
   `indices()`; `update` e `delete` in blocco, `select new`, più
-  classi dopo `from`, query polimorfe, `right` e `full join`, `elements()`, `member of`. Per quelle
+  classi dopo `from`, query polimorfe, `right` e `full join`. Per quelle
   resta l'SQL scritto in un DAO.
 
 Nella bottega: la pagina `/etichetta/nome` (i prodotti con un'etichetta) usa la query `conEtichetta`

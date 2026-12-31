@@ -9,6 +9,71 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-31 — M: quanto costano le sottoquery
+
+Misurate nella libreria (`pasbernate` `055e9ab`), non sulla base della bottega come diceva il piano:
+con 24 prodotti e 4 categorie ogni forma costa uguale e non si vede nulla. Il programma è nei test
+della libreria (`PASBERNATE_BENCH=1 ./build.sh`): 300 autori e 6 000 libri, un indice sulla colonna
+del legame, statistiche aggiornate, 64 istruzioni tenute preparate, ogni query in un'unità di lavoro
+sua; tempo per query, mediana di tre giri, basi sulla stessa macchina.
+
+  | **Gli autori con un libro lungo (150 su 300)** | SQLite | PostgreSQL | MariaDB | MySQL |
+  |---|---|---|---|---|
+  | `in (select …)` | 1,7 ms | 1,9 ms | 2,2 ms | 2,4 ms |
+  | `exists` | 1,7 ms | 1,9 ms | 2,1 ms | 2,4 ms |
+  | `= any` | 1,5 ms | 1,8 ms | 2,3 ms | 2,4 ms |
+  | `join` e `distinct` | 1,7 ms | 1,9 ms | 2,4 ms | 2,7 ms |
+  | `in (select …)`, due valori invece degli oggetti | 350 µs | 550 µs | 760 µs | 930 µs |
+  | SQL scritto, due colonne | 190 µs | 310 µs | 590 µs | 680 µs |
+
+  | **Gli autori senza libri (50)** | SQLite | PostgreSQL | MariaDB | MySQL |
+  |---|---|---|---|---|
+  | `not exists` | 510 µs | 770 µs | 890 µs | 910 µs |
+  | `is empty` | 500 µs | 770 µs | 910 µs | 920 µs |
+  | `size() = 0` | 600 µs | 1,2 ms | 1,3 ms | 1,4 ms |
+  | `not in (select …)` | 490 µs | 1,1 ms | 1,3 ms | 1,3 ms |
+  | `<> all` | 490 µs | 1,1 ms | 1,3 ms | 1,3 ms |
+  | SQL scritto | 60 µs | 180 µs | 320 µs | 310 µs |
+
+  | **Il libro più lungo di ogni autore (250 su 6 000, sottoquery correlata)** | SQLite | PostgreSQL | MariaDB | MySQL |
+  |---|---|---|---|---|
+  | `= (select max(…))` | 8,6 ms | 13 ms | 4,4 ms | 71 ms |
+  | `>= all` | 4,4 ms | 7,2 ms | 27 ms | 39 ms |
+  | SQL scritto | 7,4 ms | 11 ms | 2,8 ms | 70 ms |
+
+  | **Quanti libri ha ogni autore (300 righe)** | SQLite | PostgreSQL | MariaDB | MySQL |
+  |---|---|---|---|---|
+  | sottoquery nel `select` | 530 µs | 1,1 ms | 1,2 ms | 1,4 ms |
+  | `left join` e `group by` | 670 µs | 1,3 ms | 1,2 ms | 1,7 ms |
+  | SQL scritto | 250 µs | 740 µs | 850 µs | 940 µs |
+
+  | **Una query che non trova righe: il costo prima delle righe** | SQLite | PostgreSQL | MariaDB | MySQL |
+  |---|---|---|---|---|
+  | senza sottoquery | 15 µs | 86 µs | 78 µs | 97 µs |
+  | con una `exists` | 25 µs | 119 µs | 125 µs | 139 µs |
+  | con tre sottoquery | 39 µs | 173 µs | 155 µs | 185 µs |
+  | SQL scritto | 6 µs | 30 µs | 46 µs | 79 µs |
+
+- **Le forme della stessa domanda costano uguale**: `in`, `exists`, `= any` e la join con `distinct`
+  stanno entro un decimo l'una dall'altra. Si sceglie quella che si legge meglio.
+- **Trovato misurando**: `<> all` costava trenta volte `not in` su SQLite (16 ms contro 0,5) e su
+  PostgreSQL (19 contro 1,1). Sono la stessa cosa per definizione, come `= any` e `in`: ora la
+  libreria manda `in` e `not in`, e la riscrittura con `exists` di A1 resta per gli altri confronti.
+- **Il tempo va negli oggetti, non nella query**: la stessa sottoquery letta come due valori costa
+  un quinto di quella letta come oggetti, e sta vicino all'SQL scritto a mano.
+- `size() = 0` conta tutti gli elementi per confrontarli con zero: `is empty` e `not exists` si
+  fermano al primo (su un server costa la metà in più).
+- **Una sottoquery correlata gira una volta per ogni riga della query di fuori** (qui 6 000 volte).
+  Costa quanto in SQL scritto a mano; quale forma vince dipende dalla base: `>= all` va il doppio su
+  SQLite e PostgreSQL, e sei volte più piano su MariaDB.
+- **Le statistiche delle tabelle contano più della forma**: appena caricate le 6 000 righe, prima di
+  `analyze`, la stessa query correlata su MySQL impiegava 2,9 secondi invece di 71 ms, e su MariaDB
+  88 ms invece di 4,4.
+- Ogni sottoquery aggiunge 10–15 µs su SQLite e 30–60 µs su un server (tradurla, e un'istruzione più
+  lunga da pianificare per la base). Il testo di una query si legge una volta e si tiene: richiederla
+  costa circa un microsecondo.
+- Non misurato: più connessioni insieme, tabelle oltre le 6 000 righe, una base su un'altra macchina.
+
 ## 2026-12-31 — A2: oggetti confrontati come oggetti, `member of`, `elements()`
 
 Seconda tappa (`pasbernate` `2beae14`, 30 test sui quattro server).

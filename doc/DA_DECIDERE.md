@@ -259,7 +259,8 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   `select p.Categoria` resta rifiutata (in HQL dà l'oggetto); niente `max(elements(…))` né `indices()`;
   un parametro confrontato con un oggetto è la chiave, non l'oggetto. In un filtro fisso sono rifiutate. Su SQLite `all` e
   `any` sono riscritte con `exists`: sotto un `not`, con un NULL nella sottoquery, il risultato può
-  differire dagli altri server. Non misurato quanto costano (tappa M). Non ci sono scritture in blocco, `select new`, più classi dopo `from`.
+  differire dagli altri server. Quanto costano è misurato (`HISTORY.md`, 2026-12-31); non misurato con
+  più connessioni insieme, oltre le 6 000 righe, con la base su un'altra macchina. Non ci sono scritture in blocco, `select new`, più classi dopo `from`.
 - **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti (i prodotti arrivano
   in una lettura sola, nell'ordine dei numeri: P5), non è nella mappa del sito e
   non c'è un elenco di tutte le etichette. Nessuna pagina del sito usa `CreateQuery` da una vista:

@@ -309,10 +309,17 @@ for the database in use.
   The text is read once and checked at startup, with the classes: a query that does not hold stops
   the program saying its name, not the page that would one day use it. A query written in the code
   (`CreateQuery`) is read again at every call. In the site file a "less than" is written `&lt;`.
+- **What subqueries cost** (measured on 2026-12-31 on 300 and 6 000 rows, four databases; the table
+  is in `HISTORY.md` and in the README of the library): the forms of the same question (`in`,
+  `exists`, `= any`, a join with `distinct`) cost the same, choose the one that reads best;
+  `is empty` and `not exists` rather than `size() = 0`; reading two values instead of the objects
+  costs a fifth; a correlated subquery runs once for each row around it, so it wants the index on
+  the column of the link and up-to-date statistics (`analyze` after a big load: on MySQL the
+  measured difference is from 2.9 seconds to 71 ms). Each subquery adds 10–60 µs to the query.
 - **What is not there** (HQL has it): subqueries in `from` (derived tables, `lateral`) and in
   `order by`, `order by` and `limit` inside a subquery, `elements()` elsewhere than after `in` and
   `exists`, `indices()`; bulk `update` and `delete`, `select new`, several
-  classes after `from`, polymorphic queries, `right` and `full join`, `elements()`, `member of`. For
+  classes after `from`, polymorphic queries, `right` and `full join`. For
   those there is still SQL written in a DAO.
 
 In the bottega: the page `/etichetta/name` (the products with a tag) uses the query `conEtichetta`
