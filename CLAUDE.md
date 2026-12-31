@@ -30,6 +30,9 @@ si aggiorna lì) e per aggiungerne una nuova.
   azioni: prima di `pspdispatch.pas`), `controller.md`, `moduli-e-tabelle.md`, `dao.md` e
   `dao-mappatura-e-query.md` (il DAO generico), `file-del-sito.md` (prima di `pspcontext.pas`),
   `autenticazione.md` (`TPspAuth`), `bottega.md`.
+- `doc/howto/` — tredici guide «come si fa», una per compito, col corrispondente in Spring o Hibernate e il
+  codice preso dai siti d'esempio (indice: `README.md`; traduzione in `doc/en/howto/`, file per file): se cambia
+  il codice di un esempio citato lì, o un comando, la guida si aggiorna.
 - `doc/BLAISE.md` — come si scrive per Blaise (dialetto, nomi che mancano, cose da non usare): aprilo prima di
   scrivere Pascal.
 - `doc/ESTRAZIONE_DB.md` — i driver delle basi di dati sono nella libreria `basedb`, un progetto PasBuild a sé
@@ -324,8 +327,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   argomenti delle azioni no (`QueryStringAnyCase`, `FormAnyCase`).
 - Un'istruzione SQL con un apice è rifiutata dal motore anche se l'apice è un testo fisso (`|| '/' ||`):
   passalo come parametro.
-- Per il dispatcher un indirizzo con la barra in fondo (`/admin/`) è un altro indirizzo, e il file del sito
-  rifiuta un `path` che finisce con la barra: lo rimanda un intercettore (`TAdminGuard` nella bottega).
+- Per il dispatcher un indirizzo con la barra in fondo (`/admin/`) è un altro indirizzo; il file del sito rifiuta
+  solo l'`<interceptor path>` che finisce con la barra: `/admin/` lo rimanda un intercettore (`TAdminGuard` nella bottega).
 
 ### Registri
 

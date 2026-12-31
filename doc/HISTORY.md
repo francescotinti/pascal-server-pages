@@ -9,6 +9,32 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-31 — D: tredici how-to
+
+`doc/howto/` (indice in `README.md`), con la traduzione in `doc/en/howto/`: sito nuovo, controller,
+intercettore, oggetti e iniezione, vista, entità e DAO, sessione, query, servizio con `[Transactional]`,
+validazione, migrazioni, API REST, prove dal vivo. Ognuna: che cosa si ottiene, il corrispondente in Spring
+o Hibernate, i passi col codice, come provarlo, gli errori tipici, il riferimento.
+
+- **Il codice è copiato dai siti che girano** (starter, scheletro, bottega), col file accanto a ogni
+  blocco. Dove nessun sito ha l'esempio la guida lo dice e prende dai test del motore: `group by` e
+  `having`, le sottoquery, `'read-only'` e `'requires-new'`. `Remove`, `Delete(Chiave)` e
+  `InTransaction` nei siti non hanno un uso: le guide rimandano al riferimento.
+- **Come sono state scritte**: tre agenti in parallelo, un gruppo di guide ciascuno, con la regola di non
+  inventare nomi e di dichiarare ciò che non avevano verificato; poi rilette tutte, coi messaggi d'errore
+  citati cercati nei sorgenti. Eseguiti davvero: tutta la guida 01 (`new-site.sh`, il `build.sh` del sito nuovo, le sue prove:
+  «ALL OK (5 checks)») e, della 11, `--migrate-status` e `--schema` su una base vuota; i comandi di
+  «Provarlo» delle altre sono quelli del repository (`compile`, `livetest`, `avvia.sh`) ma **non sono stati
+  rieseguiti guida per guida**; i confronti con Spring e Hibernate sono a memoria, senza versioni.
+- **Scrivendole sono venuti fuori documenti vecchi**, corretti: `prove.md` diceva 265 verifiche della
+  bottega (279); `dao.md` dava ancora per mancanti sessione, caricamento pigro, linguaggio di query e
+  schema dalle classi; `dao-mappatura-e-query.md` usava `ocEqual` (il nome per un sito è `pcEqual`) e
+  metteva `elements()` e `member of` fra ciò che non c'è; `CLAUDE.md` diceva che il file del sito rifiuta
+  ogni `path` con la barra in fondo (lo fa solo per `<interceptor>`); il commento di `tools/livetest.sh`.
+- Restano, non toccati: il commento in testa a `examples/bottega/views/before.psp` («A differenza della
+  bottega…», resto di un altro sito); `minimumVersion` 0.16.2 nei `project.xml` mentre serve un Blaise
+  dopo la v0.17.0; il commento di `SortProperty` in `psporm.pas` che dice `'Categoria.Nome'`.
+
 ## 2026-12-31 — M: quanto costano le sottoquery
 
 Misurate nella libreria (`pasbernate` `055e9ab`), non sulla base della bottega come diceva il piano:

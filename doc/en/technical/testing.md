@@ -14,7 +14,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 
 - The scheletro uses it (`examples/scheletro/src/test/pascal`, 10 checks), the starter (5) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 265 checks:
+  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 279 checks:
   shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for
   `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`). The server has its own next to the
   emporio's (`server.livetests.pas`: ten tests, one per subject, that can also be run alone:

@@ -183,8 +183,7 @@ Worth knowing:
   giacenza». It looks at names, not at types; what the database has in addition is not its business.
   (`--no-migrate` and `--migrate-status` skip the check.)
 - A generic DAO may also have methods of its own with hand-written SQL: it is still a `TPspDao`.
-- Not there yet (`doc/ROADMAP.md`, stages H2–H6): a session that remembers the objects, lazy loading, a
-  query language, the schema generated from the classes; last, composite keys and inheritance.
+- Not there yet: composite keys and inheritance (`doc/ROADMAP.md`).
 
 ### The session: the same row is the same object
 

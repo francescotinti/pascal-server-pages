@@ -90,6 +90,7 @@ allo stesso modo sulle stesse pagine.
 
 ## Documentazione
 
+- [`doc/howto/`](doc/howto/README.md) — le guide «come si fa», una per compito (controller, intercettore, oggetti, viste, entità e DAO, sessione, query, transazioni, validazione, migrazioni, REST, prove dal vivo), ognuna col corrispondente in Spring o Hibernate
 - [`doc/MANUALE.md`](doc/MANUALE.md) — come si scrive una pagina `.psp`
 - [`doc/OGGETTI.md`](doc/OGGETTI.md) — oggetti, controller e dispatcher del sito (per argomento in `doc/oggetti/`)
 - [`doc/TECNICO.md`](doc/TECNICO.md) — riferimento tecnico: stato, opzioni, limiti noti, sicurezza (per argomento in `doc/tecnico/`)

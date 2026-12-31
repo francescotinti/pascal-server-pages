@@ -93,6 +93,7 @@ the same way on the same pages.
 The three main documents are also in English; the rest of the documentation, the comments in the code and the
 messages of the scripts are in Italian.
 
+- [`doc/en/howto/`](doc/en/howto/README.md) — how-to guides, one per task (controller, interceptor, beans, views, entities and DAOs, session, queries, transactions, validation, migrations, REST, live tests), each with its Spring or Hibernate counterpart
 - [`doc/en/MANUAL.md`](doc/en/MANUAL.md) — how to write a `.psp` page
 - [`doc/en/OBJECTS.md`](doc/en/OBJECTS.md) — site objects, controllers and dispatcher (by topic in `doc/en/objects/`)
 - [`doc/en/TECHNICAL.md`](doc/en/TECHNICAL.md) — technical reference: status, options, known limits, security (by topic in `doc/en/technical/`)

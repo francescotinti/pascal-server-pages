@@ -79,8 +79,8 @@ integer column, if asked:
 
 To know:
 
-- **Conditions and queries are written with the values of the column**: `WhereText('Stato', ocEqual,
-  'spedito')`, `o.Stato = 'spedito'`, `WhereInteger('Urgenza', ocEqual, 2)`. The schema
+- **Conditions and queries are written with the values of the column**: `WhereText('Stato', pcEqual,
+  'spedito')`, `o.Stato = 'spedito'`, `WhereInteger('Urgenza', pcEqual, 2)`. The schema
   (`PspSchemaScript`) has the type of the column.
 - **By name, the display name is also the stored value** (in JPA with `STRING` the database holds the
   constant's name and the label is free; here they are the same thing). Rewording the text of a value,

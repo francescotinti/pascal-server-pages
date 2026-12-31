@@ -183,8 +183,7 @@ Da sapere:
   giacenza». Guarda i nomi, non i tipi; ciò che la base ha in più non lo riguarda. (`--no-migrate` e
   `--migrate-status` saltano il controllo.)
 - Un DAO generico può avere anche metodi suoi con l'SQL scritto a mano: resta un `TPspDao`.
-- Non c'è ancora (`doc/ROADMAP.md`, tappe H2–H6): una sessione che ricorda gli oggetti, caricamento
-  pigro, un linguaggio di query, lo schema generato dalle classi; per ultime chiavi composte ed ereditarietà.
+- Non ci sono ancora chiavi composte ed ereditarietà (`doc/ROADMAP.md`).
 
 ### La sessione: la stessa riga è lo stesso oggetto
 

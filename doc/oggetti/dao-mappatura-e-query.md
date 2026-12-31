@@ -79,8 +79,8 @@ colonna intera, se lo si chiede:
 
 Da sapere:
 
-- **Condizioni e query si scrivono coi valori della colonna**: `WhereText('Stato', ocEqual, 'spedito')`,
-  `o.Stato = 'spedito'`, `WhereInteger('Urgenza', ocEqual, 2)`. Lo schema (`PspSchemaScript`) ha il tipo
+- **Condizioni e query si scrivono coi valori della colonna**: `WhereText('Stato', pcEqual, 'spedito')`,
+  `o.Stato = 'spedito'`, `WhereInteger('Urgenza', pcEqual, 2)`. Lo schema (`PspSchemaScript`) ha il tipo
   della colonna.
 - **Per nome, il nome mostrato è anche il valore conservato** (in JPA con `STRING` nella base va il
   nome della costante e l'etichetta è libera; qui sono la stessa cosa). Riscrivere il testo di un valore,

@@ -1,0 +1,160 @@
+# Come scrivere le query
+
+[English](../en/howto/08-queries.md) · **Italiano**
+
+Alla fine si sa cercare in tre modi: con un oggetto d'esempio e dei criteri, col linguaggio di query
+(classi e proprietà, non tabelle e colonne), e con le query dichiarate con un nome nel file del sito.
+
+## In Hibernate
+
+Sono i Criteria con la ricerca per esempio (`Example`), l'HQL di `session.createQuery` e le *named
+query* (`@NamedQuery`, `<query>` nei file hbm). Le differenze principali: maiuscole e minuscole non contano
+nemmeno nei nomi di classi e proprietà; un percorso col punto (`p.Categoria.Nome`) è una `left join`, quindi
+chi non ha il legato non sparisce; i parametri sono solo per nome (`:nome`), e anche un testo fra apici
+scritto nella query arriva alla base come parametro.
+
+## I passi
+
+1. **Cercare per esempio.** Si riempie un oggetto della classe con ciò che si cerca: le proprietà che hanno un
+   valore diventano condizioni. Zero, testo vuoto e falso vogliono dire «non conta».
+   Da `examples/bottega/src/main/pascal/dao/applogdao.pas`:
+
+   ```pascal
+     { un esempio: le righe che hanno questo livello; vuoto vuol dire «tutte» }
+     Cercato := TAppLog.Create();
+     Cercato.Level := Livello;
+     FindForTable(TPspExample.Create(Cercato), Tabella, Righe);
+   ```
+
+   `FindForTable` dà la pagina che una `TPspTable` sta mostrando, ordinata per la colonna scelta da chi
+   guarda, e scrive il totale nella tabella. Senza tabella: `FindFiltered`, `FindSome`, `FindFirst`,
+   `CountFiltered`. Sull'esempio: `Contains()`, `StartsWith()`, `IgnoreCase()`, `Exclude`.
+
+2. **Aggiungere criteri e ordine.** `TPspExample.Create(nil)` è un esempio senza oggetto: valgono solo i
+   criteri.
+   Da `TOrdineDao.PerTabella` in `examples/bottega/src/main/pascal/dao/ordinedao.pas`:
+
+   ```pascal
+     { un ordine senza codice non è mai stato concluso }
+     FindForTable(TPspExample.Create(nil).WhereNotNull('Codice').OrderBy('Id'), Tabella, Righe);
+   ```
+
+   I criteri sono `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` con un confronto
+   (`pcEqual`, `pcLess`…), `WhereBoolean`, `WhereNull`, `WhereNotNull`, e `AnyOf` per «o». In
+   `dao/schedatecnicadao.pas`: `QueryFirst(TPspExample.Create(nil).WhereText('Nome', pcEqual, Nome))`. Un
+   nome `'Legame.Proprietà'` attraversa un oggetto legato, e `Fetch('CategoriaLegata')` lo porta nella
+   stessa lettura (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`).
+
+3. **Usare il linguaggio di query quando l'esempio non basta.** La forma è `[select …] from Classe [alias]
+   [join …] [where …] [group by …] [having …] [order by …]`. `CreateQuery` è del DAO (la classe è la sua)
+   e della sessione (una classe qualsiasi); i valori si danno con `SetText`, `SetInteger`, `SetFloat`,
+   `SetBoolean`, `SetDate`….
+   Da `TProdottoDao.DiCategoria` in `dao/prodottodao.pas`:
+
+   ```pascal
+     Elenco.ImpostaPagine(Int(Sessione().CreateQuery('from TProdottoInVendita p where p.CategoriaId = :categoria')
+       .SetInteger('categoria', Categoria).Count()), Pagina);
+     Raccogli(Sessione().CreateQuery(Da(False) + 'where p.CategoriaId = :categoria order by ' + Ordinamento)
+       .SetInteger('categoria', Categoria).SetFirst((Elenco.Pagina - 1) * PER_PAGINA).SetMax(PER_PAGINA), Elenco);
+   ```
+
+   `Count` conta, `List(Lista)` riempie una lista, `First` dà il primo (`nil` se non c'è); `SetFirst` e
+   `SetMax` fanno le pagine. Gli oggetti letti sono seguiti dalla sessione. `Da(False)` è un metodo di quel
+   DAO che dà `'from TProdottoInVendita p join fetch p.CategoriaLegata '`.
+
+4. **Portare i legati nella stessa lettura: `join fetch`.** Su un oggetto legato è una lettura sola; su una
+   lista la lista arriva con una seconda lettura, una per tutti gli oggetti trovati.
+   Da `TOrdineDao.Trova` in `examples/bottega/src/main/pascal/dao/ordinedao.pas`:
+
+   ```pascal
+     Result := TOrdine(Session().CreateQuery('from TOrdine o left join fetch o.Voci left join fetch o.Nazione where o.Codice = :codice')
+       .SetText('codice', Codice).First());
+   ```
+
+5. **Dare un nome alle query che servono spesso.** Nel file del sito, dentro `<entity>`; nel codice
+   `Into.NamedQuery` nel metodo `Mapping`. Il testo si controlla all'avvio, con le classi.
+   Da `examples/bottega/context.xml`:
+
+   ```xml
+       <query name="conEtichetta">select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome order by s.id</query>
+   ```
+
+   Si usa con `Dao.NamedQuery('nome')`, o dalla sessione dicendo la classe:
+   `Sessione().NamedQuery('TProdottoInVendita', 'perIndirizzo')` in `dao/prodottodao.pas`. Questa query
+   sceglie valori invece di oggetti, quindi si legge con `Rows`: ogni riga è un `TPspRow` (`AsText`,
+   `AsInteger`…, per posizione da 0): `NamedQuery('conEtichetta').SetText('nome', Nome).Rows(Righe);` in
+   `TSchedaTecnicaDao.ConEtichetta` (`dao/schedatecnicadao.pas`).
+
+6. **Leggere valori, aggregati, `group by`.** `select` accetta proprietà, espressioni, `count`, `sum`, `min`,
+   `max`, `avg`; `FirstRow` dà la prima riga: `CreateQuery('select max(p.id) from TProdotto
+   p').FirstRow().AsInteger(0)` in `dao/prodottodao.pas`. Nessun sito d'esempio usa `group by` col
+   linguaggio di query: l'esempio è nei test del motore.
+   Da `motore/src/test/pascal/orm.tests.pas`, dove un `TReparto` ha la lista `Articoli` di `TArticoloLegato`:
+
+   ```pascal
+     Departments_.CreateQuery('select r.Nome from TReparto r left join r.Articoli a group by r.Nome '
+       + 'having count(a) >= (select count(*) from TReparto x where x.id = 1)').Rows(Found);
+   ```
+
+7. **Scrivere una sottoquery.** Una query fra parentesi dentro una condizione (`where`, `having`, `with`) o
+   fra i valori di `select`. Nessun sito d'esempio ne usa ancora una: questi sono i test del motore. Da
+   `motore/src/test/pascal/orm.tests.pas`, accorciati:
+
+   ```pascal
+     { ---- sottoquery: in, exists, un valore; dentro si nominano gli alias di fuori ---- }
+     …
+       Int(Departments_.CreateQuery('from TReparto r where exists (from TArticoloLegato a where a.Reparto.id = r.id)').Count()));
+     …
+       Int(Departments_.CreateQuery('from TReparto r where r.id in (select a.Reparto.id from TArticoloLegato a where a.Posto >= :posto)').SetInteger('posto', 2).Count()));
+     AssertTrue(Linked.CreateQuery('from TArticoloLegato a where a.Posto = (select max(x.Posto) from TArticoloLegato x)').Count() >= 1);
+     …
+       Int(Linked.CreateQuery('from TArticoloLegato a where a.Posto >= all (select x.Posto from TArticoloLegato x)').Count()));
+     …
+     { oggetti confrontati come oggetti, per chiave; member of ed elements() }
+     …
+       Int(Departments_.CreateQuery('from TReparto r where r in (select a.Reparto from TArticoloLegato a)').Count()));
+     …
+       Int(Linked.CreateQuery('from TArticoloLegato a where exists (from TReparto r where a member of r.Articoli and r.id = 1)').Count()));
+     …
+       Int(Departments_.CreateQuery('from TReparto r where exists elements(r.Articoli)').Count()));
+   ```
+
+   Nell'ordine: `exists`, `in`, un valore solo confrontato come una colonna, `all` (c'è anche `any`;
+   `every` vale `all`, `some` vale `any`), due oggetti confrontati per chiave, `member of`, `elements()`.
+   Dentro si nominano gli alias di fuori; non valgono `join fetch` né `order by`. SQLite non ha `all` e
+   `any`: lì la query diventa una `exists`.
+
+   **Quanto costano** (misure in [dao-mappatura-e-query.md](../oggetti/dao-mappatura-e-query.md)): le
+   forme della stessa domanda (`in`, `exists`, `= any`, una join con `distinct`) costano uguale; meglio
+   `is empty` e `not exists` di `size() = 0`; leggere due valori invece degli oggetti costa un quinto; una
+   sottoquery correlata gira una volta per ogni riga di fuori, quindi vuole l'indice sulla colonna del
+   legame e le statistiche aggiornate.
+
+## Provarlo
+
+    ./build.sh compile -m bottega
+    examples/bottega/avvia.sh 8091 --dev
+
+Si apre `http://127.0.0.1:8091/etichetta/NOME` col nome di un'etichetta che un prodotto porta: è la query
+`conEtichetta` (un nome mai visto dà 404). Le sottoquery le provano i test del motore: `./build.sh test -m
+psp`, attesa la riga «OK (312 tests)». Le prove del sito: `./build.sh livetest -m bottega`.
+
+## Errori tipici
+
+- Nomi e tipi si controllano in `CreateQuery`, prima di toccare la base, e l'errore (`EPspMapping`) dice
+  la colonna del testo: «query, colonna 30: la classe TArticoloLegato non ha una proprietà «Colore»».
+- «query, colonna 32: una sottoquery usata come valore sceglie un valore solo («select x from …»)»: dopo
+  `in` o un confronto la sottoquery sceglie un valore, non due.
+- Una query con un nome che non sta in piedi ferma l'avvio dicendo il suo nome. Nel file del sito un
+  «minore» si scrive `&lt;`.
+- Una classe con proprietà calcolate (`Formula`) vuole il valore dei parametri prima della lettura:
+  «formula: il parametro «…» non ha un valore (si dà una volta per richiesta: FormulaInteger, FormulaText,
+  FormulaDate)». Nella bottega lo fa `TProdottoDao.Sessione`.
+- Su una proprietà enumerata condizioni e query si scrivono coi valori della colonna: `o.Stato = 'spedito'`.
+
+## Per saperne di più
+
+- [../oggetti/dao-mappatura-e-query.md](../oggetti/dao-mappatura-e-query.md): «Cercare per esempio», «Il
+  linguaggio di query» (anche ciò che non c'è rispetto a HQL), «La sessione come porta».
+- [../oggetti/moduli-e-tabelle.md](../oggetti/moduli-e-tabelle.md): `TPspTable`, per `FindForTable`.
+- [06-entita-e-dao.md](06-entita-e-dao.md), [07-sessione.md](07-sessione.md).

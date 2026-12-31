@@ -4,7 +4,7 @@
 # controllo un programma di prova che le salta (manca LIVETEST=1) uscirebbe con 0, verde senza aver
 # provato nulla; e una verifica tolta per sbaglio non si noterebbe.
 # Uso: tools/livetest.sh PROGRAMMA VERIFICHE [opzioni del programma]
-#   tools/livetest.sh examples/scheletro/target/TestRunner 9
+#   tools/livetest.sh examples/scheletro/target/TestRunner 10
 #   tools/livetest.sh pspd/target/TestRunner 57 --suite TEmporioLiveTests     (una classe sola)
 set -u
 PROGRAM=${1:?manca il programma delle prove (un TestRunner)}
