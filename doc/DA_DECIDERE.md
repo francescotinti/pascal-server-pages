@@ -263,6 +263,14 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   in una lettura sola, nell'ordine dei numeri: P5), non è nella mappa del sito e
   non c'è un elenco di tutte le etichette. Nessuna pagina del sito usa `CreateQuery` da una vista:
   il linguaggio è dei DAO, non delle pagine.
+- **Riepilogo delle vendite** (`/admin/riepilogo`, 2026-12-31; scritto da un agente, scelte da confermare):
+  l'ordine dimostrativo non conta, né fra gli ordini per stato né come vendita (ha una riga per ogni prodotto
+  di partenza: contandolo i «mai venduti» sarebbero quasi nessuno); un ordine annullato conta come vendita;
+  i prodotti fuori vendita sono compresi fra quelli per categoria e fra i mai venduti; lo stato è mostrato
+  col testo della colonna; lo vede il ruolo `ordini` (e l'amministratore). `ordini_righe.prodotto_id` non ha
+  un indice: coi dati dimostrativi la pagina risponde in un millisecondo, con molti ordini il `not exists`
+  potrebbe volerlo (una migrazione nuova: non aggiunta). Provata solo su SQLite. La prova non tenta una
+  scrittura dentro il metodo di sola lettura (il rifiuto è provato dai test del motore).
 - **`Need`** (H4d): è una chiamata esplicita, non un proxy: chi tocca un legame senza chiederlo trova
   `nil` o una lista vuota, senza errore. Il gruppo è tutta la ricerca, senza un tetto (`@BatchSize`):
   su una ricerca di migliaia di oggetti carica per tutti. Vale nella sessione di una richiesta; nella

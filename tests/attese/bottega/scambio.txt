@@ -3943,6 +3943,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4069,6 +4070,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4133,6 +4135,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4197,6 +4200,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4261,6 +4265,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4326,6 +4331,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4535,6 +4541,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4685,6 +4692,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4757,6 +4765,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4829,6 +4838,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4901,6 +4911,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -4975,6 +4986,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -5062,6 +5074,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -5322,6 +5335,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -5409,6 +5423,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -5504,6 +5519,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -5591,6 +5607,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -5923,6 +5940,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -6132,6 +6150,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -6308,6 +6327,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -6653,6 +6673,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -6727,6 +6748,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -6922,6 +6944,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -7056,6 +7079,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -7232,6 +7256,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -7373,6 +7398,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -7524,6 +7550,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -7681,6 +7708,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -7871,6 +7899,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -7954,6 +7983,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -8098,6 +8128,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -8248,6 +8279,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -8828,6 +8860,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -8895,6 +8928,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -8983,6 +9017,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9172,6 +9207,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9291,6 +9327,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9379,6 +9416,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9471,6 +9509,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9563,6 +9602,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9653,6 +9693,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9743,6 +9784,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9833,6 +9875,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -9976,6 +10019,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10094,6 +10138,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10212,6 +10257,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10330,6 +10376,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10448,6 +10495,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10566,6 +10614,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10684,6 +10733,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10802,6 +10852,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10869,6 +10920,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -10958,6 +11010,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11076,6 +11129,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11143,6 +11197,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11239,6 +11294,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11335,6 +11391,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11431,6 +11488,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11527,6 +11585,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11623,6 +11682,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11719,6 +11779,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
   <a href="admin/ordini">Ordini</a>
+  <a href="admin/riepilogo">Riepilogo</a>
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
   <a href="admin/utenti">Utenti</a>
@@ -11831,6 +11892,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
 
+
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
 
@@ -11905,6 +11967,7 @@ content-type: text/html; charset=utf-8
 
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
+
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
@@ -12056,6 +12119,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
 
+
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
 
@@ -12120,6 +12184,7 @@ content-type: text/html; charset=utf-8
 
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
+
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
@@ -12186,6 +12251,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
 
+
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
 
@@ -12251,6 +12317,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
 
+
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
 
@@ -12315,6 +12382,7 @@ content-type: text/html; charset=utf-8
 
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
+
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
@@ -12424,6 +12492,7 @@ content-type: text/html; charset=utf-8
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
 
+
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
 
@@ -12488,6 +12557,7 @@ content-type: text/html; charset=utf-8
 
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
+
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>
@@ -13083,6 +13153,7 @@ content-type: text/html; charset=utf-8
 
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
+
 
   <a href="admin/prodotti">Prodotti</a>
   <a href="admin/categorie">Categorie</a>

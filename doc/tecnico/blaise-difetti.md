@@ -102,6 +102,12 @@ Il dialetto (stringhe contate da 0, `Pos` che dà −1, nomi che mancano, cose d
   con una sola chiamata per funzione compila, ma i nomi escono sbagliati e il programma cade con un errore di
   segmento. La stessa unità senza punto (`dotuser`) dà i valori giusti. Con un Blaise più vecchio di quel commit i
   nomi si chiedono solo da unità senza punto.
+- **Nomi di un'enumerazione chiesti da due unità** (trovato il 2026-12-31 col Blaise `742b5a5`, non segnalato;
+  programmi in `~/.cache/psp/prova-enumname`: `shades`, `firstuser`, `seconduser`, `both`): se due unità chiedono
+  `TTipo.NameOf` della stessa enumerazione e la seconda non usa la prima, la compilazione si ferma sulla seconda
+  («No matching overload for '__enumname.firstuser.n0' with 1 argument(s)»). Nella bottega è successo a
+  `summaryservice` (lo chiede già `adminordinicontroller`). Rimedio: il nome scritto come testo (`'demo'`), o
+  una funzione sola, in un'unità che tutte usano, che chiede il nome.
 - **`Halt` da dentro lo scheduler delle fibre** (trovato il 2026-12-23, non segnalato): `Halt` rilascia le
   variabili globali del programma e poi chiama `exit()`, che fa liberare al thread la sua memoria, mentre
   gli altri thread dello scheduler girano ancora e interrogano il reattore. Una volta ogni tanto il server

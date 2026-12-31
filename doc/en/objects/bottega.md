@@ -50,7 +50,12 @@ creating and saving a product (`TProdottoDao.Crea`, `Aggiorna`), features and ta
 (`TSchedaTecnicaDao.Scrivi`, `ScriviEtichette`). The product form of the reserved area touches several
 DAOs, and a service saves it, `TProductService` (`services/productservice.pas`,
 `<bean id="productService">`): its `CreateProduct` and `SaveProduct` are
-`[Transactional('db=bottega')]`, and the transactions of the DAOs called inside join its own. The swap of place of two categories is the same inside a declared transaction (`TCategoriaDao.Scambia`) (two followed
+`[Transactional('db=bottega')]`, and the transactions of the DAOs called inside join its own. A second service only reads: `TSummaryService`
+(`services/summaryservice.pas`) builds the sales summary of `/admin/riepilogo` with four reads in the
+query language (a `group by`, a subquery among the values of `select`, a `not exists` on a correlated
+subquery, counted and then listed) inside a `[Transactional('read-only, db=bottega')]` method: the
+figures see the database at the same moment, and it fills a view object with no table
+(`TSalesSummary`, `models/salessummarymodel.pas`). The swap of place of two categories is the same inside a declared transaction (`TCategoriaDao.Scambia`) (two followed
 objects, the session writes at the commit). The characteristics of a product are the cascade example:
 `TSchedaTecnica` has the list `Voci` in the `public` section, declared in the site file with
 `<children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>`;
@@ -111,7 +116,7 @@ SQL: the reserved area lets you write them one per line in the product form.
   addresses give 404; a provider that does not answer gives 502 on the login page, and name and password
   still work. In the bottega's live tests the provider is `tools/fornitore_finto.py`.
 - **Roles**, a fixed list in `ModelBase` (`RuoloPuo`): `amministratore` everything, `catalogo` products, categories and photos,
-  `ordini` the orders. A zone that is not named belongs to the administrator only.
+  `ordini` the orders and their summary (`/admin/riepilogo`). A zone that is not named belongs to the administrator only.
 - **Guard**: `TAdminGuard`, bound to `/admin`: whoever has not logged in goes to `/admin/entra`. It reads the user
   back from the database at every request (someone who is deactivated or changes role feels it at once) and fills in the
   `Utente` object for the views. The role is checked by `TAdminController.Handle`, the base of the area's controllers:

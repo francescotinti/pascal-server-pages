@@ -87,9 +87,16 @@ scritto nella query arriva alla base come parametro.
 
 6. **Leggere valori, aggregati, `group by`.** `select` accetta proprietà, espressioni, `count`, `sum`, `min`,
    `max`, `avg`; `FirstRow` dà la prima riga: `CreateQuery('select max(p.id) from TProdotto
-   p').FirstRow().AsInteger(0)` in `dao/prodottodao.pas`. Nessun sito d'esempio usa `group by` col
-   linguaggio di query: l'esempio è nei test del motore.
-   Da `motore/src/test/pascal/orm.tests.pas`, dove un `TReparto` ha la lista `Articoli` di `TArticoloLegato`:
+   p').FirstRow().AsInteger(0)` in `dao/prodottodao.pas`. Con `group by`, da
+   `TSummaryService.ReadSales` (`examples/bottega/src/main/pascal/services/summaryservice.pas`: il riepilogo
+   delle vendite dell'area, gli ordini per stato; `REAL_ORDERS` è la condizione «ordini veri»):
+
+   ```pascal
+     Entities.CreateQuery('select o.Stato, count(o), sum(o.TotaleCent) from TOrdine o where ' + REAL_ORDERS
+       + ' group by o.Stato order by o.Stato').Rows(Found);
+   ```
+
+   `having` nei siti non c'è: l'esempio è nei test del motore. Da `motore/src/test/pascal/orm.tests.pas`, dove un `TReparto` ha la lista `Articoli` di `TArticoloLegato`:
 
    ```pascal
      Departments_.CreateQuery('select r.Nome from TReparto r left join r.Articoli a group by r.Nome '
@@ -97,8 +104,18 @@ scritto nella query arriva alla base come parametro.
    ```
 
 7. **Scrivere una sottoquery.** Una query fra parentesi dentro una condizione (`where`, `having`, `with`) o
-   fra i valori di `select`. Nessun sito d'esempio ne usa ancora una: questi sono i test del motore. Da
-   `motore/src/test/pascal/orm.tests.pas`, accorciati:
+   fra i valori di `select`. Nella bottega le usa il riepilogo delle vendite (`services/summaryservice.pas`): una fra
+   i valori di `select`, che conta anche le categorie vuote, e un `not exists` con dentro un `in`:
+
+   ```pascal
+     Entities.CreateQuery('select c.Nome, (select count(*) from TProdotto p where p.CategoriaId = c.id) '
+       + 'from TCategoria c order by c.Ordine, c.id').Rows(Found);
+     { … }
+     UNSOLD = 'from TProdotto p where not exists (from TRigaOrdine r where r.ProdottoId = p.id '
+       + 'and r.OrdineId in (select o.id from TOrdine o where ' + REAL_ORDERS + '))';
+   ```
+
+   Le altre forme sono nei test del motore. Da `motore/src/test/pascal/orm.tests.pas`, accorciati:
 
    ```pascal
      { ---- sottoquery: in, exists, un valore; dentro si nominano gli alias di fuori ---- }
@@ -136,8 +153,8 @@ scritto nella query arriva alla base come parametro.
     examples/bottega/avvia.sh 8091 --dev
 
 Si apre `http://127.0.0.1:8091/etichetta/NOME` col nome di un'etichetta che un prodotto porta: è la query
-`conEtichetta` (un nome mai visto dà 404). Le sottoquery le provano i test del motore: `./build.sh test -m
-psp`, attesa la riga «OK (312 tests)». Le prove del sito: `./build.sh livetest -m bottega`.
+`conEtichetta` (un nome mai visto dà 404). `group by` e sottoquery si vedono in `/admin/riepilogo` (serve un utente dell'area); tutte le forme le provano i
+test del motore: `./build.sh test -m psp`, attesa la riga «OK (312 tests)». Le prove del sito: `./build.sh livetest -m bottega`.
 
 ## Errori tipici
 

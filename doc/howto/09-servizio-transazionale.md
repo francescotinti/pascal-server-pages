@@ -110,7 +110,9 @@ dall'interno dello stesso oggetto passa dalla transazione (in Spring scavalchere
    del sito, oppure quella detta con `'db=nome'`, come fa `TProductService`.
 
 6. **Scegliere le opzioni.** Fra parentesi, separate da una virgola: `'read-only'`, `'requires-new'`,
-   `'db=nome'`. I siti d'esempio usano solo `'db=bottega'`; le altre due sono nei test del motore. Da
+   `'db=nome'`. Nella bottega `TProductService` usa `'db=bottega'` e `TSummaryService` (il riepilogo delle vendite,
+   `services/summaryservice.pas`) è di sola lettura: `[Transactional('read-only, db=bottega')]` su
+   `procedure ReadSales(Summary: TSalesSummary); virtual;`. `'requires-new'` è solo nei test del motore. Da
    `motore/src/test/pascal/testcontrollers.pas`:
 
    ```pascal
@@ -137,7 +139,7 @@ dall'interno dello stesso oggetto passa dalla transazione (in Spring scavalchere
     ./build.sh compile -m bottega
     ./build.sh livetest -m bottega
 
-Attesa la riga «ALL OK (279 checks)». La prova (`examples/bottega/src/test/pascal/bottega.livetests.pas`,
+Attesa la riga «ALL OK (285 checks)». La prova (`examples/bottega/src/test/pascal/bottega.livetests.pas`,
 «prodotto: se il salvataggio fallisce a metà non resta scritto nulla») fa rifiutare alla base una scrittura
 a metà di `SaveProduct` e pretende che nome e caratteristiche tornino com'erano.
 

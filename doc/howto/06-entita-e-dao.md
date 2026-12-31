@@ -137,7 +137,7 @@ la classe sta nella tabella lo dice un metodo, `Mapping`, oppure l'elemento `<en
 
 `build.sh` rifà anche i file di `generated/`, che danno al motore l'accesso alle proprietà. All'avvio il
 server prova ogni classe mappata contro la base, dopo le migrazioni: se parte, tabelle e colonne ci sono.
-Le prove del sito: `./build.sh livetest -m bottega`, attesa la riga «ALL OK (279 checks)».
+Le prove del sito: `./build.sh livetest -m bottega`, attesa la riga «ALL OK (285 checks)».
 
 ## Errori tipici
 

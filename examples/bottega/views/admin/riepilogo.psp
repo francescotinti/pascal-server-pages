@@ -1,0 +1,39 @@
+<%! var Position: Integer; %>
+<!--#include file="../parti/testa.inc"-->
+<!--#include file="../parti/admin.inc"-->
+<h1>Riepilogo</h1>
+<h2>Ordini per stato</h2>
+<p class="nota">Solo gli ordini conclusi, come nell’elenco degli ordini; quello finto dei dati dimostrativi non conta.</p>
+<% if SalesSummary.StatusCount = 0 then begin %>
+<p>Nessun ordine.</p>
+<% end else begin %>
+<table class="tabella" id="ordini-per-stato">
+  <thead><tr><th>Stato</th><th class="numero">Ordini</th><th class="numero">Totale</th></tr></thead>
+  <tbody>
+<% for Position := 0 to SalesSummary.StatusCount - 1 do begin %>
+    <tr><td><%= Html(SalesSummary.StatusAt(Position).Status) %></td><td class="numero"><%= SalesSummary.StatusAt(Position).Orders %></td><td class="numero"><%= Euro(SalesSummary.StatusAt(Position).TotalCents) %></td></tr>
+<% end; %>
+  </tbody>
+</table>
+<% end; %>
+<h2>Prodotti per categoria</h2>
+<p class="nota">Tutti i prodotti, anche quelli fuori vendita.</p>
+<table class="tabella" id="prodotti-per-categoria">
+  <thead><tr><th>Categoria</th><th class="numero">Prodotti</th></tr></thead>
+  <tbody>
+<% for Position := 0 to SalesSummary.CategoryCount - 1 do begin %>
+    <tr><td><%= Html(SalesSummary.CategoryAt(Position).Name) %></td><td class="numero"><%= SalesSummary.CategoryAt(Position).Products %></td></tr>
+<% end; %>
+  </tbody>
+</table>
+<h2>Prodotti mai venduti</h2>
+<p class="nota">I prodotti, anche fuori vendita, che non stanno in nessun ordine concluso (un ordine annullato conta come gli altri).</p>
+<p>In tutto: <b id="mai-venduti-totale"><%= SalesSummary.UnsoldTotal %></b><% if SalesSummary.UnsoldCount < SalesSummary.UnsoldTotal then begin %>; qui i primi <%= SalesSummary.UnsoldCount %>, per nome<% end; %>.</p>
+<% if SalesSummary.UnsoldCount > 0 then begin %>
+<ul id="mai-venduti">
+<% for Position := 0 to SalesSummary.UnsoldCount - 1 do begin %>
+  <li><% if Utente.Puo('prodotti') then begin %><a href="admin/prodotti/<%= SalesSummary.UnsoldAt(Position).Id %>"><%= Html(SalesSummary.UnsoldAt(Position).Name) %></a><% end else begin %><%= Html(SalesSummary.UnsoldAt(Position).Name) %><% end; %></li>
+<% end; %>
+</ul>
+<% end; %>
+<!--#include file="../parti/piede.inc"-->

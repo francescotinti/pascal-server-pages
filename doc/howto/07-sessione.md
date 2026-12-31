@@ -133,7 +133,7 @@ carica quando lo si chiede (`Need`), non quando lo si tocca.
     ./build.sh compile -m bottega
     ./build.sh livetest -m bottega
 
-Attesa la riga «ALL OK (279 checks)»: la prova (`examples/bottega/src/test/pascal/bottega.livetests.pas`)
+Attesa la riga «ALL OK (285 checks)»: la prova (`examples/bottega/src/test/pascal/bottega.livetests.pas`)
 salva una categoria con la versione vecchia e pretende il rifiuto. A mano: `examples/bottega/avvia.sh 8091
 --dev` (l'area `/admin` vuole `BOTTEGA_ADMIN` e `BOTTEGA_ADMIN_PASSWORD` al primo avvio, come dice
 `avvia.sh`), si apre la scheda di una categoria in due finestre e si salva in tutte e due: la seconda risponde

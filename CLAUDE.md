@@ -85,11 +85,11 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   5 verifiche): `tools/new-site.sh CARTELLA [NOME]` ne fa un sito fuori dal repository col suo `build.sh`
   (`tools/new-site/`). Se cambia lo starter, riprovare lo script (i suoi `sed` cercano i nomi dello starter).
 - `examples/negozio`, `examples/scheletro`, `examples/bottega` — moduli con oggetti propri: `src/main/pascal`
-  (`models/`, `dao/` (SQL solo lì), `controllers/`, `services/` nella bottega (i controlli dello stato di salute, i lavori in sottofondo: si vedono in `/admin/lavori`; `TProductService`, il servizio con le transazioni dichiarate), `generated/`), `views/` e `www/` accanto; in bottega e
+  (`models/`, `dao/` (SQL solo lì), `controllers/`, `services/` nella bottega (i controlli dello stato di salute, i lavori in sottofondo: si vedono in `/admin/lavori`; `TProductService`, il servizio con le transazioni dichiarate; `TSummaryService`, il riepilogo delle vendite in sola lettura, con `group by` e sottoquery), `generated/`), `views/` e `www/` accanto; in bottega e
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
   cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `src/test/pascal/bottega.livetests.pas`:
-  attese 279 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
+  attese 285 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
@@ -152,9 +152,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (312 tests)»
     ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (279): quattro righe «ALL OK (N checks)»
+    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (285): quattro righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
-    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 279)
+    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 285)
     ./build.sh snapshot              # le risposte di tests/attese (server.snapshots.pas): «ALL OK (207 checks)», 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
@@ -185,7 +185,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
   `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
-- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 279) in
+- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 285) in
   `pasbuild-plugins.properties`, `CLAUDE.md`, `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
   `deploy/psp.ini`, `doc/TECNICO.md`; se è una bandiera senza valore anche in `FlagNames`
@@ -278,7 +278,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   in `AssertEquals`, che stampa atteso e ottenuto.
 - Prove dal vivo in Pascal: il `TestRunner` di un sito parte davvero solo con `LIVETEST=1` (senza dice
   «skipped» ed esce con 0): si lancia con `tools/livetest.sh PROGRAMMA N`, mai da solo per dire che passa.
-  Una verifica nuova cambia N in `pasbuild-plugins.properties`.
+  Una verifica nuova cambia N in `pasbuild-plugins.properties`. `./build.sh compile -m SITO` non rifà il
+  `TestRunner`: dopo aver cambiato una prova, `./build.sh test-compile -m SITO`.
 - Prove sotto carico in Pascal: i visitatori sono un `TLoadTask` (`testclient.load`), ognuno col suo
   `TTestBrowser` senza registro (`Twin()` per lo stesso visitatore da più thread); le verifiche si fanno dopo,
   dal thread della prova. La base di un sito sotto carico va in `NewMemoryFolder` (`/dev/shm`): su btrfs

@@ -52,7 +52,12 @@ salvare un prodotto (`TProdottoDao.Crea`, `Aggiorna`), le caratteristiche e le e
 (`TSchedaTecnicaDao.Scrivi`, `ScriviEtichette`). Il modulo del prodotto dell'area tocca più DAO, e lo
 salva un servizio, `TProductService` (`services/productservice.pas`, `<bean id="productService">`): i
 suoi `CreateProduct` e `SaveProduct` sono `[Transactional('db=bottega')]`, e le transazioni dei DAO
-chiamati dentro si uniscono alla sua. Le caratteristiche di un prodotto sono l'esempio di cascata:
+chiamati dentro si uniscono alla sua. Un secondo servizio legge soltanto: `TSummaryService`
+(`services/summaryservice.pas`) fa il riepilogo delle vendite di `/admin/riepilogo` con quattro letture
+nel linguaggio di query (un `group by`, una sottoquery fra i valori di `select`, un `not exists` su una
+sottoquery correlata, contato e poi elencato) dentro un metodo `[Transactional('read-only, db=bottega')]`:
+i conti vedono la base nello stesso momento, e riempie un oggetto di vista senza tabella
+(`TSalesSummary`, `models/salessummarymodel.pas`). Le caratteristiche di un prodotto sono l'esempio di cascata:
 `TSchedaTecnica` ha la lista `Voci` nella sezione `public`, dichiarata nel file del sito con
 `<children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>`;
 `TSchedaTecnicaDao.Scrivi` cambia la lista (una voce cambiata, una nuova, una tolta) e non contiene
@@ -110,7 +115,7 @@ SQL: l'area le fa scrivere una per riga nel modulo del prodotto.
   404; un fornitore che non risponde dà 502 sulla pagina d'accesso, e con nome e parola si entra comunque.
   Nelle prove della bottega il fornitore è `tools/fornitore_finto.py`.
 - **Ruoli**, un elenco fisso in `ModelBase` (`RuoloPuo`): `amministratore` tutto, `catalogo` prodotti, categorie e foto,
-  `ordini` gli ordini. Una zona non nominata è solo dell'amministratore.
+  `ordini` gli ordini e il loro riepilogo (`/admin/riepilogo`). Una zona non nominata è solo dell'amministratore.
 - **Guardia**: `TAdminGuard`, legato a `/admin`: chi non è entrato va a `/admin/entra`. Rilegge l'utente
   dalla base a ogni richiesta (chi viene disattivato o cambia ruolo lo sente subito) e riempie l'oggetto
   `Utente` per le viste. Il ruolo lo guarda `TAdminController.Handle`, la base dei controller dell'area:

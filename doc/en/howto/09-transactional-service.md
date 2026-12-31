@@ -110,7 +110,9 @@ a call from inside the same object goes through the transaction (in Spring it wo
    of the site, or the one named with `'db=name'`, as `TProductService` does.
 
 6. **Choose the options.** In parentheses, separated by a comma: `'read-only'`, `'requires-new'`,
-   `'db=name'`. The example sites only use `'db=bottega'`; the other two are in the engine's tests. From
+   `'db=name'`. In the bottega `TProductService` uses `'db=bottega'` and `TSummaryService` (the sales summary,
+   `services/summaryservice.pas`) is read-only: `[Transactional('read-only, db=bottega')]` on
+   `procedure ReadSales(Summary: TSalesSummary); virtual;`. `'requires-new'` is only in the engine's tests. From
    `motore/src/test/pascal/testcontrollers.pas`:
 
    ```pascal
@@ -137,7 +139,7 @@ a call from inside the same object goes through the transaction (in Spring it wo
     ./build.sh compile -m bottega
     ./build.sh livetest -m bottega
 
-Expected line "ALL OK (279 checks)". The test (`examples/bottega/src/test/pascal/bottega.livetests.pas`,
+Expected line "ALL OK (285 checks)". The test (`examples/bottega/src/test/pascal/bottega.livetests.pas`,
 «prodotto: se il salvataggio fallisce a metà non resta scritto nulla») makes the database refuse a write
 halfway through `SaveProduct` and demands that name and features go back to what they were.
 

@@ -91,6 +91,7 @@ type
     procedure BackgroundJobs;
     procedure JobsPage;
     procedure MailInTheQueue;
+    procedure SalesSummary;
   published
     procedure TheShopTheReservedAreaAndTheApi;
   end;
@@ -1487,6 +1488,7 @@ begin
   FVisitor.Get('admin/ordini').ExpectText('href="admin/errori"');
   Self.HealthAndNumbers();
   Self.JobsPage();
+  Self.SalesSummary();
   Self.Leave(FOtherVisitor);
   Self.Leave(FVisitor);
 end;
@@ -1624,6 +1626,87 @@ begin
   FOtherVisitor.Get('admin/ordini').ExpectNoText('href="admin/lavori"');
   FVisitor.Get('admin/ordini').ExpectText('href="admin/lavori"');
   FVisitor.Get('admin/lavori').ExpectText('fallite: <b>0</b>');
+end;
+
+{ Una riga del riepilogo: il nome, il conto e, per gli ordini, la somma. }
+function SummaryRow(const Name, Figures: string): string;
+begin
+  Result := '<tr><td>' + Name + '</td><td class="numero">' + ReplaceAll(Figures, '|', '</td><td class="numero">') + '</td></tr>';
+end;
+
+{ Riepilogo delle vendite. Fin qui la storia ha un ordine vero solo (il tagliere, 38,70, spedito) e
+  l'ordine finto dei dati dimostrativi, che ha una riga per ogni prodotto del catalogo di partenza.
+  La prova ne fa un altro, da un visitatore nuovo: l'agenda, il primo dei mai venduti. }
+procedure TBottegaLiveTests.SalesSummary;
+var
+  Page: TTestResponse;
+  Buyer: TTestBrowser;
+  Diary, Thanks, OrderCode, Category, Unsold: string;
+  UnsoldBefore, LettersBefore, Waited: Int;
+begin
+  Self.Check('riepilogo: gli ordini per stato, con la somma; l''ordine dimostrativo non c''è');
+  Page := FVisitor.Get('admin/riepilogo');
+  Page.ExpectStatus(200).ExpectText('<h1>Riepilogo</h1>').ExpectNoText('<td>demo</td>');
+  Self.ExpectEquals(SummaryRow('spedito', '1|38,70 €'), Trim(Page.Between('<tbody>', '</tbody>')), 'gli ordini per stato');
+
+  Self.Check('riepilogo: i prodotti per categoria, una vuota con zero');
+  Self.ExpectEquals('302 /admin/categorie', Self.Submit(FVisitor, 'admin/categorie', ['azione=crea', 'nome=Senza <prodotti>', 'slug=senza-prodotti']), 'categoria vuota creata');
+  Page := FVisitor.Get('admin/riepilogo');
+  Page.ExpectText(SummaryRow('Cucina', '12')).ExpectText(SummaryRow('Tessili', '2'))
+    .ExpectText(SummaryRow('Senza &lt;prodotti&gt;', '0')).ExpectNoText('Senza <prodotti>');
+  Category := FirstMatch(FVisitor.Get('admin/categorie').Body, 'admin/categorie/[0-9]+">Senza');
+  Category := TextBetween(Category, 'admin/categorie/', '"');
+  Self.ExpectEquals('302 /admin/categorie', Self.Submit(FVisitor, 'admin/categorie/' + Category, ['azione=togli']), 'categoria vuota tolta');
+  { l'avviso «tolta» ha ancora il nome: si guarda la riga }
+  FVisitor.Get('admin/riepilogo').ExpectNoText(SummaryRow('Senza &lt;prodotti&gt;', '0'));
+
+  Self.Check('riepilogo: i mai venduti sono tutti i prodotti meno quello dell''unico ordine; se ne elencano venti, per nome');
+  Page := FVisitor.Get('admin/riepilogo');
+  UnsoldBefore := StrToIntDef(Page.Between('id="mai-venduti-totale">', '<'), -1);
+  Self.ExpectEquals(IntToStr(UnsoldBefore + 1) + ' prodotti', FirstMatch(FVisitor.Get('admin/prodotti').Body, '[0-9]* prodotti'), 'i prodotti in tutto');
+  Page.ExpectText('qui i primi 20, per nome');
+  Unsold := Page.Between('<ul id="mai-venduti">', '</ul>');
+  Self.ExpectNumber(20, AllBetween(Unsold, '<li>', '</li>').Count, 'prodotti elencati');
+  Diary := FVisitor.Get('cancelleria/agenda-settimanale').Between('name="id" value="', '"');
+  Self.Expect(StartsStr('<li><a href="admin/prodotti/' + Diary + '">Agenda settimanale</a></li>', Trim(Unsold)), 'il primo non è l''agenda: ' + Unsold);
+
+  { l'agenda, 22,00 + 5,90 di corriere, con bonifico }
+  Self.Check('riepilogo: un ordine nuovo entra nel suo stato, e il prodotto esce dai mai venduti');
+  LettersBefore := Self.LetterCount();
+  Buyer := Self.NewBrowser(FSite);
+  Self.FreshToken(Buyer, 'cancelleria/agenda-settimanale');
+  Buyer.Post('carrello', ['azione=aggiungi', 'id=' + Diary, 'quanti=1']).ExpectRedirect(302, '/carrello');
+  Buyer.Post('checkout', ['nome=Bruno', 'cognome=Verdi', 'email=bruno@example.com', 'indirizzo=Via Roma 2', 'cap=20100',
+    'citta=Milano', 'provincia=mi', 'paese=IT']).ExpectRedirect(302, '/conferma');
+  Thanks := Buyer.Post('conferma', ['sped=standard', 'modo=bonifico']).Location();
+  Self.Expect(StartsStr('/grazie/BT', Thanks), 'il rimando è a "' + Thanks + '", atteso /grazie/BT…');
+  OrderCode := AfterLast(Thanks, '/');
+  Page := FVisitor.Get('admin/riepilogo');
+  Page.ExpectText(SummaryRow('in attesa del bonifico', '1|27,90 €')).ExpectText(SummaryRow('spedito', '1|38,70 €'))
+    .ExpectText('id="mai-venduti-totale">' + IntToStr(UnsoldBefore - 1) + '<').ExpectNoText('Agenda settimanale');
+
+  Self.Check('riepilogo: due ordini nello stesso stato si contano e si sommano');
+  Self.ExpectEquals('302 /admin/ordini/' + OrderCode, Self.Submit(FVisitor, 'admin/ordini/' + OrderCode, ['stato=spedito']), 'cambio di stato');
+  FVisitor.Get('admin/riepilogo').ExpectText(SummaryRow('spedito', '2|66,60 €')).ExpectNoText('in attesa del bonifico');
+
+  Self.Check('riepilogo: lo vede chi ha gli ordini (senza i collegamenti ai prodotti), non chi ha il catalogo né chi non è entrato');
+  FVisitor.Get('admin/ordini').ExpectText('href="admin/riepilogo"');
+  FOtherVisitor.Get('admin/ordini').ExpectText('href="admin/riepilogo"');
+  FOtherVisitor.Get('admin/riepilogo').ExpectStatus(200).ExpectText(SummaryRow('spedito', '2|66,60 €')).ExpectNoText('href="admin/prodotti');
+  Self.ExpectEquals('302 /admin/utenti', Self.Submit(FVisitor, 'admin/utenti/2', ['ruolo=catalogo', 'attivo=1']), 'il magazzino passa al catalogo');
+  FOtherVisitor.Get('admin/riepilogo').ExpectStatus(403).ExpectText('Accesso negato').ExpectNoText('66,60');
+  FOtherVisitor.Get('admin/prodotti').ExpectStatus(200).ExpectNoText('href="admin/riepilogo"');
+  Self.ExpectEquals('302 /admin/utenti', Self.Submit(FVisitor, 'admin/utenti/2', ['ruolo=ordini', 'attivo=1']), 'il magazzino torna agli ordini');
+  Self.Stranger().Get('admin/riepilogo').ExpectRedirect(302, '/admin/entra');
+
+  { la conferma dell'ordine parte dalla coda: le prove che seguono contano le lettere }
+  Waited := 0;
+  while (Self.LetterCount() <= LettersBefore) and (Waited < 5000) do
+  begin
+    PauseMs(100);
+    Waited := Waited + 100;
+  end;
+  Self.Expect(Self.LetterCount() > LettersBefore, 'la conferma dell''ordine non è partita');
 end;
 
 procedure TBottegaLiveTests.SiteOptions(Site: TTestSite; const Database: string);

@@ -138,7 +138,7 @@ when asked.
 `build.sh` also rewrites the files in `generated/`, which give the engine access to the properties. At
 startup the server checks every mapped class against the database, after the migrations: if it starts,
 tables and columns are there. The site's tests: `./build.sh livetest -m bottega`, expected line
-"ALL OK (279 checks)".
+"ALL OK (285 checks)".
 
 ## Typical errors
 

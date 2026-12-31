@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, paesemodel, prodottomodel, rigamodel, schedamodel, schedatecnicamodel, sitomodel, tariffamodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, productservice, tokencleanupjob, uploadfoldercheck, pspdao, psporm, pspform, psptable;
+  SysUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, pspbean, applogmodel, carrellomodel, categoriamodel, elencomodel, homemodel, opzionimodel, ordinemodel, paesemodel, prodottomodel, rigamodel, salessummarymodel, schedamodel, schedatecnicamodel, sitomodel, tariffamodel, utentemodel, applogdao, basedao, carrellodao, categoriadao, fotodao, ordinedao, prodottodao, registrodao, schedatecnicadao, spedizionedao, utentedao, apiprodotticontroller, basecontroller, carrelloapicontroller, carrellocontroller, categoriacontroller, checkoutcontroller, confermacontroller, etichettacontroller, fotocontroller, gestoreerrori, graziecontroller, homecontroller, listinocontroller, prodottocontroller, sitemapcontroller, testatainterceptor, accessoadmin, adminaccesscontroller, admincategoriecontroller, admincontroller, adminerroricontroller, adminguard, adminlavoricontroller, adminloggercontroller, adminordinicontroller, adminprodotticontroller, adminrecuperocontroller, adminregistrocontroller, adminstatocontroller, adminsummarycontroller, adminutenticontroller, auditcleanupjob, logcleanupjob, productservice, summaryservice, tokencleanupjob, uploadfoldercheck, pspdao, psporm, pspform, psptable;
 
 function PspEnumValue_TStatoOrdine(Value: TStatoOrdine): TPspValue;
 begin
@@ -2146,6 +2146,364 @@ begin
     + 'property Prezzo: Int read write;' + #10
     + 'property Giacenza: Int read write;' + #10
     + 'property Importo: Int read;' + #10
+    ;
+end;
+
+type
+  TStatusTotal_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TStatusTotal_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TStatusTotal_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' status orders totalcents ') >= 0;
+end;
+
+function TStatusTotal_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TStatusTotal;
+begin
+  Result := PspNone();
+  Target := TStatusTotal(Bean);
+  case Member of
+    'status':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TStatusTotal.Status');
+        Target.Status := PspBeanText(Args, 0, 'TStatusTotal.Status');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TStatusTotal.Status');
+        Result := PspText(Target.Status);
+      end;
+    'orders':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TStatusTotal.Orders');
+        Target.Orders := Int(PspBeanInteger(Args, 0, 'TStatusTotal.Orders'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TStatusTotal.Orders');
+        Result := PspInteger(Int64(Target.Orders));
+      end;
+    'totalcents':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TStatusTotal.TotalCents');
+        Target.TotalCents := Int(PspBeanInteger(Args, 0, 'TStatusTotal.TotalCents'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TStatusTotal.TotalCents');
+        Result := PspInteger(Int64(Target.TotalCents));
+      end;
+  else
+    PspBeanNoMember('TStatusTotal', Member);
+  end;
+end;
+
+function TStatusTotal_Class.TypeName: string;
+begin
+  Result := 'TStatusTotal';
+end;
+
+function TStatusTotal_Class.NewBean: TPspBean;
+begin
+  Result := TStatusTotal.Create();
+end;
+
+function TStatusTotal_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TStatusTotal_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TStatusTotal';
+end;
+
+function TStatusTotal_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Status: string read write;' + #10
+    + 'property Orders: Int read write;' + #10
+    + 'property TotalCents: Int read write;' + #10
+    ;
+end;
+
+type
+  TCategoryTotal_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TCategoryTotal_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TCategoryTotal_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' name products ') >= 0;
+end;
+
+function TCategoryTotal_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TCategoryTotal;
+begin
+  Result := PspNone();
+  Target := TCategoryTotal(Bean);
+  case Member of
+    'name':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TCategoryTotal.Name');
+        Target.Name := PspBeanText(Args, 0, 'TCategoryTotal.Name');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TCategoryTotal.Name');
+        Result := PspText(Target.Name);
+      end;
+    'products':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TCategoryTotal.Products');
+        Target.Products := Int(PspBeanInteger(Args, 0, 'TCategoryTotal.Products'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TCategoryTotal.Products');
+        Result := PspInteger(Int64(Target.Products));
+      end;
+  else
+    PspBeanNoMember('TCategoryTotal', Member);
+  end;
+end;
+
+function TCategoryTotal_Class.TypeName: string;
+begin
+  Result := 'TCategoryTotal';
+end;
+
+function TCategoryTotal_Class.NewBean: TPspBean;
+begin
+  Result := TCategoryTotal.Create();
+end;
+
+function TCategoryTotal_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TCategoryTotal_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TCategoryTotal';
+end;
+
+function TCategoryTotal_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Name: string read write;' + #10
+    + 'property Products: Int read write;' + #10
+    ;
+end;
+
+type
+  TUnsoldProduct_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TUnsoldProduct_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TUnsoldProduct_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id name ') >= 0;
+end;
+
+function TUnsoldProduct_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TUnsoldProduct;
+begin
+  Result := PspNone();
+  Target := TUnsoldProduct(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TUnsoldProduct.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TUnsoldProduct.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TUnsoldProduct.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'name':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TUnsoldProduct.Name');
+        Target.Name := PspBeanText(Args, 0, 'TUnsoldProduct.Name');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TUnsoldProduct.Name');
+        Result := PspText(Target.Name);
+      end;
+  else
+    PspBeanNoMember('TUnsoldProduct', Member);
+  end;
+end;
+
+function TUnsoldProduct_Class.TypeName: string;
+begin
+  Result := 'TUnsoldProduct';
+end;
+
+function TUnsoldProduct_Class.NewBean: TPspBean;
+begin
+  Result := TUnsoldProduct.Create();
+end;
+
+function TUnsoldProduct_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TUnsoldProduct_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TUnsoldProduct';
+end;
+
+function TUnsoldProduct_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Name: string read write;' + #10
+    ;
+end;
+
+type
+  TSalesSummary_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TSalesSummary_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+  end;
+
+function TSalesSummary_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' statusat categoryat unsoldat statuscount categorycount unsoldcount unsoldtotal ') >= 0;
+end;
+
+function TSalesSummary_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TSalesSummary;
+begin
+  Result := PspNone();
+  Target := TSalesSummary(Bean);
+  case Member of
+    'statusat':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TSalesSummary.StatusAt');
+        PspBeanNeedCount(Args, 1, 'TSalesSummary.StatusAt');
+        Result := PspBeanResult(Bean, Target.StatusAt(Int(PspBeanInteger(Args, 0, 'TSalesSummary.StatusAt'))), 'TStatusTotal');
+      end;
+    'categoryat':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TSalesSummary.CategoryAt');
+        PspBeanNeedCount(Args, 1, 'TSalesSummary.CategoryAt');
+        Result := PspBeanResult(Bean, Target.CategoryAt(Int(PspBeanInteger(Args, 0, 'TSalesSummary.CategoryAt'))), 'TCategoryTotal');
+      end;
+    'unsoldat':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TSalesSummary.UnsoldAt');
+        PspBeanNeedCount(Args, 1, 'TSalesSummary.UnsoldAt');
+        Result := PspBeanResult(Bean, Target.UnsoldAt(Int(PspBeanInteger(Args, 0, 'TSalesSummary.UnsoldAt'))), 'TUnsoldProduct');
+      end;
+    'statuscount':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TSalesSummary.StatusCount');
+        PspBeanNeedCount(Args, 0, 'TSalesSummary.StatusCount');
+        Result := PspInteger(Int64(Target.StatusCount));
+      end;
+    'categorycount':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TSalesSummary.CategoryCount');
+        PspBeanNeedCount(Args, 0, 'TSalesSummary.CategoryCount');
+        Result := PspInteger(Int64(Target.CategoryCount));
+      end;
+    'unsoldcount':
+      begin
+        PspBeanReadOnly(IsAssignment, 'TSalesSummary.UnsoldCount');
+        PspBeanNeedCount(Args, 0, 'TSalesSummary.UnsoldCount');
+        Result := PspInteger(Int64(Target.UnsoldCount));
+      end;
+    'unsoldtotal':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TSalesSummary.UnsoldTotal');
+        Target.UnsoldTotal := Int(PspBeanInteger(Args, 0, 'TSalesSummary.UnsoldTotal'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TSalesSummary.UnsoldTotal');
+        Result := PspInteger(Int64(Target.UnsoldTotal));
+      end;
+  else
+    PspBeanNoMember('TSalesSummary', Member);
+  end;
+end;
+
+function TSalesSummary_Class.TypeName: string;
+begin
+  Result := 'TSalesSummary';
+end;
+
+function TSalesSummary_Class.NewBean: TPspBean;
+begin
+  Result := TSalesSummary.Create();
+end;
+
+function TSalesSummary_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TSalesSummary_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TSalesSummary';
+end;
+
+function TSalesSummary_Class.Declarations: string;
+begin
+  Result := ''
+    + 'function StatusAt(Position: Int): TStatusTotal;' + #10
+    + 'function CategoryAt(Position: Int): TCategoryTotal;' + #10
+    + 'function UnsoldAt(Position: Int): TUnsoldProduct;' + #10
+    + 'property StatusCount: Int read;' + #10
+    + 'property CategoryCount: Int read;' + #10
+    + 'property UnsoldCount: Int read;' + #10
+    + 'property UnsoldTotal: Int read write;' + #10
     ;
 end;
 
@@ -7319,6 +7677,80 @@ begin
   Result := TAdminStatoController;
 end;
 
+function TAdminSummaryController_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TAdminSummaryController.Create();
+end;
+
+procedure TAdminSummaryController_Assign(Target, Value: TObject; Index: Int);
+begin
+  case Index of
+    0: TAdminSummaryController(Target).SummaryService := TSummaryService(Value);
+    1: TAdminSummaryController(Target).Utenti := TUtenteDao(Value);
+    2: TAdminSummaryController(Target).Accesso := TAccesso(Value);
+    3: TAdminSummaryController(Target).Categorie := TCategoriaDao(Value);
+    4: TAdminSummaryController(Target).Prodotti := TProdottoDao(Value);
+    5: TAdminSummaryController(Target).Carrelli := TCarrelloDao(Value);
+    6: TAdminSummaryController(Target).Spedizioni := TSpedizioneDao(Value);
+    7: TAdminSummaryController(Target).Ordini := TOrdineDao(Value);
+    8: TAdminSummaryController(Target).Fotografie := TFotoDao(Value);
+    9: TAdminSummaryController(Target).Registro := TRegistroDao(Value);
+  end;
+end;
+
+type
+  TAdminSummaryController_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+    function ControllerClass: TPspControllerClass; override;
+  end;
+
+function TAdminSummaryController_Wiring.TypeName: string;
+begin
+  Result := 'TAdminSummaryController';
+end;
+
+function TAdminSummaryController_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkController;
+end;
+
+function TAdminSummaryController_Wiring.Lineage: string;
+begin
+  Result := ' tadminsummarycontroller tadmincontroller tbottegacontroller tpspcontroller ';
+end;
+
+function TAdminSummaryController_Wiring.Properties: string;
+begin
+  Result := 'SummaryService=object:TSummaryService' + #10 + 'Utenti=object:TUtenteDao' + #10 + 'Accesso=object:TAccesso' + #10 + 'Categorie=object:TCategoriaDao' + #10 + 'Prodotti=object:TProdottoDao' + #10 + 'Carrelli=object:TCarrelloDao' + #10 + 'Spedizioni=object:TSpedizioneDao' + #10 + 'Ordini=object:TOrdineDao' + #10 + 'Fotografie=object:TFotoDao' + #10 + 'Registro=object:TRegistroDao' + #10 + '';
+end;
+
+function TAdminSummaryController_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TAdminSummaryController_Create;
+end;
+
+function TAdminSummaryController_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TAdminSummaryController_Assign;
+end;
+
+function TAdminSummaryController_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TAdminSummaryController_Wiring.ControllerClass: TPspControllerClass;
+begin
+  Result := TAdminSummaryController;
+end;
+
 function TAdminUtentiController_Create(Session: TPspDbSession): TObject;
 begin
   Result := TAdminUtentiController.Create();
@@ -7696,6 +8128,86 @@ begin
   Result := False;
 end;
 
+type
+  TSummaryService_Transactional = class(TSummaryService)
+  public
+    procedure ReadSales(Summary: TSalesSummary); override;
+  end;
+
+procedure TSummaryService_Transactional.ReadSales(Summary: TSalesSummary);
+var
+  Scope_: TPspTransactionScope;
+begin
+  Scope_ := nil;
+  try
+    Scope_ := PspTransactionEnter(Self.Db(), '', 'TSummaryService.ReadSales', 'read-only, db=bottega');
+    inherited ReadSales(Summary);
+    PspTransactionLeave(Scope_);
+  except
+    on Error_: Exception do
+    begin
+      PspTransactionFail(Scope_, Error_);
+      raise;
+    end;
+  end;
+end;
+
+function TSummaryService_Create(Session: TPspDbSession): TObject;
+begin
+  Result := TSummaryService_Transactional.Create();
+end;
+
+procedure TSummaryService_Assign(Target, Value: TObject; Index: Int);
+begin
+end;
+
+type
+  TSummaryService_Wiring = class(TPspWiring)
+  public
+    function TypeName: string; override;
+    function Kind: TPspWiringKind; override;
+    function Lineage: string; override;
+    function Properties: string; override;
+    function Creator: TPspCreateFunction; override;
+    function Setter: TPspAssignProcedure; override;
+    function SetValue(Target: TObject; const Name, Text: string): Boolean; override;
+  end;
+
+function TSummaryService_Wiring.TypeName: string;
+begin
+  Result := 'TSummaryService';
+end;
+
+function TSummaryService_Wiring.Kind: TPspWiringKind;
+begin
+  Result := wkService;
+end;
+
+function TSummaryService_Wiring.Lineage: string;
+begin
+  Result := ' tsummaryservice tpspservice ';
+end;
+
+function TSummaryService_Wiring.Properties: string;
+begin
+  Result := '';
+end;
+
+function TSummaryService_Wiring.Creator: TPspCreateFunction;
+begin
+  Result := @TSummaryService_Create;
+end;
+
+function TSummaryService_Wiring.Setter: TPspAssignProcedure;
+begin
+  Result := @TSummaryService_Assign;
+end;
+
+function TSummaryService_Wiring.SetValue(Target: TObject; const Name, Text: string): Boolean;
+begin
+  Result := False;
+end;
+
 function TTokenCleanupJob_Create(Session: TPspDbSession): TObject;
 begin
   Result := TTokenCleanupJob.Create();
@@ -7830,6 +8342,10 @@ initialization
   PspBeans().Provide(TProdotto_Class.Create());
   PspBeans().Provide(TProdottoInVendita_Class.Create());
   PspBeans().Provide(TRiga_Class.Create());
+  PspBeans().Provide(TStatusTotal_Class.Create());
+  PspBeans().Provide(TCategoryTotal_Class.Create());
+  PspBeans().Provide(TUnsoldProduct_Class.Create());
+  PspBeans().Provide(TSalesSummary_Class.Create());
   PspBeans().Provide(TScheda_Class.Create());
   PspBeans().Provide(TCaratteristica_Class.Create());
   PspBeans().Provide(TEtichetta_Class.Create());
@@ -7898,11 +8414,13 @@ initialization
   PspBeans().ProvideWiring(TAdminReimpostaController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminRegistroController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminStatoController_Wiring.Create());
+  PspBeans().ProvideWiring(TAdminSummaryController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminUtentiController_Wiring.Create());
   PspBeans().ProvideWiring(TAdminProfiloController_Wiring.Create());
   PspBeans().ProvideWiring(TAuditCleanupJob_Wiring.Create());
   PspBeans().ProvideWiring(TLogCleanupJob_Wiring.Create());
   PspBeans().ProvideWiring(TProductService_Wiring.Create());
+  PspBeans().ProvideWiring(TSummaryService_Wiring.Create());
   PspBeans().ProvideWiring(TTokenCleanupJob_Wiring.Create());
   PspBeans().ProvideWiring(TUploadFolderCheck_Wiring.Create());
 

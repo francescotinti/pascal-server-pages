@@ -122,7 +122,7 @@ Il primo scrive righe come `bottega: 001_catalogo.sql: applicata (20…`; il sec
 manca nulla, scrive `-- bottega: alle classi non manca nulla`. Le stesse due cose le controllano le prove
 della bottega (`MigrationStatus` e `SchemaDraft` in `examples/bottega/src/test/pascal/bottega.livetests.pas`):
 
-    ./build.sh livetest -m bottega          # ultima riga attesa: ALL OK (279 checks)
+    ./build.sh livetest -m bottega          # ultima riga attesa: ALL OK (285 checks)
 
 ## Errori tipici
 

@@ -123,7 +123,7 @@ The first writes lines such as `bottega: 001_catalogo.sql: applicata (20…`; th
 miss nothing, writes `-- bottega: alle classi non manca nulla`. The tests of the bottega check the same two
 things (`MigrationStatus` and `SchemaDraft` in `examples/bottega/src/test/pascal/bottega.livetests.pas`):
 
-    ./build.sh livetest -m bottega          # expected last line: ALL OK (279 checks)
+    ./build.sh livetest -m bottega          # expected last line: ALL OK (285 checks)
 
 ## Typical errors
 

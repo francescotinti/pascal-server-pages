@@ -1,6 +1,7 @@
 <nav class="admin" aria-label="Amministrazione">
   <b>Amministrazione</b>
 <% if Utente.Puo('ordini') then begin %>  <a href="admin/ordini">Ordini</a><% end; %>
+<% if Utente.Puo('riepilogo') then begin %>  <a href="admin/riepilogo">Riepilogo</a><% end; %>
 <% if Utente.Puo('prodotti') then begin %>  <a href="admin/prodotti">Prodotti</a><% end; %>
 <% if Utente.Puo('categorie') then begin %>  <a href="admin/categorie">Categorie</a><% end; %>
 <% if Utente.Puo('utenti') then begin %>  <a href="admin/utenti">Utenti</a><% end; %>

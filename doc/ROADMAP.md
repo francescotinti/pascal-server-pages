@@ -288,6 +288,8 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   `[Transactional]`, validazione, migrazioni, REST, prove dal vivo). Fuori: A3 (sottoquery nel `from`,
   `lateral`, con `order by` e `limit` dentro), finché un sito non la chiede. I nomi restano senza
   distinzione fra maiuscole e minuscole (in HQL la fanno): scostamento voluto.
+  ✅ **Il primo uso in un sito** (2026-12-31): il riepilogo delle vendite della bottega, `/admin/riepilogo`
+  (`group by`, sottoquery nel `select`, `not exists`, un servizio `[Transactional('read-only')]`).
 
 ## Rischi noti
 - **Blaise è giovane**: il progetto è fissato a un commit di una versione non ancora rilasciata, e aggira

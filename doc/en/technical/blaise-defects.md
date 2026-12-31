@@ -100,6 +100,12 @@ The dialect (strings counted from 0, `Pos` giving −1, missing names, things no
   with one call per function it compiles, but the names come out wrong and the program ends with a
   segmentation fault. The same unit without the dot (`dotuser`) gives the right values. With a Blaise older
   than that commit the names are asked only from units without a dot.
+- **Names of an enumeration asked from two units** (found on 2026-12-31 with Blaise `742b5a5`, not reported;
+  programs in `~/.cache/psp/prova-enumname`: `shades`, `firstuser`, `seconduser`, `both`): if two units ask for
+  `TType.NameOf` of the same enumeration and the second does not use the first, the compilation stops at the
+  second ("No matching overload for '__enumname.firstuser.n0' with 1 argument(s)"). In the bottega it happened to
+  `summaryservice` (`adminordinicontroller` already asks for it). Workaround: the name written as a text
+  (`'demo'`), or a single function, in a unit they all use, that asks for the name.
 - **`Halt` from inside the fiber scheduler** (found on 2026-12-23, not reported): `Halt` releases the
   program's global variables and then calls `exit()`, which makes the thread free its memory, while the
   other scheduler threads are still running and polling the reactor. Now and then the server ended an

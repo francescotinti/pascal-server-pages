@@ -87,8 +87,16 @@ written in the query reaches the database as a parameter.
 
 6. **Read values, aggregates, `group by`.** `select` accepts properties, expressions, `count`, `sum`, `min`,
    `max`, `avg`; `FirstRow` returns the first row: `CreateQuery('select max(p.id) from TProdotto
-   p').FirstRow().AsInteger(0)` in `dao/prodottodao.pas`. No example site uses `group by` with the query
-   language: the example is in the engine's tests. From `motore/src/test/pascal/orm.tests.pas`, where a
+   p').FirstRow().AsInteger(0)` in `dao/prodottodao.pas`. With `group by`, from
+   `TSummaryService.ReadSales` (`examples/bottega/src/main/pascal/services/summaryservice.pas`: the sales
+   summary of the reserved area, the orders by status; `REAL_ORDERS` is the "real orders" condition):
+
+   ```pascal
+     Entities.CreateQuery('select o.Stato, count(o), sum(o.TotaleCent) from TOrdine o where ' + REAL_ORDERS
+       + ' group by o.Stato order by o.Stato').Rows(Found);
+   ```
+
+   No site has a `having`: the example is in the engine's tests. From `motore/src/test/pascal/orm.tests.pas`, where a
    `TReparto` has the list `Articoli` of `TArticoloLegato`:
 
    ```pascal
@@ -97,8 +105,18 @@ written in the query reaches the database as a parameter.
    ```
 
 7. **Write a subquery.** A query in parentheses inside a condition (`where`, `having`, `with`) or among the
-   values of `select`. No example site uses one yet: these are the engine's tests.
-   From `motore/src/test/pascal/orm.tests.pas`, shortened:
+   values of `select`. In the bottega the sales summary uses them (`services/summaryservice.pas`): one among
+   the values of `select`, which also counts the empty categories, and a `not exists` with an `in` inside:
+
+   ```pascal
+     Entities.CreateQuery('select c.Nome, (select count(*) from TProdotto p where p.CategoriaId = c.id) '
+       + 'from TCategoria c order by c.Ordine, c.id').Rows(Found);
+     { … }
+     UNSOLD = 'from TProdotto p where not exists (from TRigaOrdine r where r.ProdottoId = p.id '
+       + 'and r.OrdineId in (select o.id from TOrdine o where ' + REAL_ORDERS + '))';
+   ```
+
+   The other forms are in the engine's tests. From `motore/src/test/pascal/orm.tests.pas`, shortened:
 
    ```pascal
      { ---- sottoquery: in, exists, un valore; dentro si nominano gli alias di fuori ---- }
@@ -136,7 +154,7 @@ written in the query reaches the database as a parameter.
     examples/bottega/avvia.sh 8091 --dev
 
 Open `http://127.0.0.1:8091/etichetta/NAME` with the name of a tag some product carries: it is the
-`conEtichetta` query (a name never seen gives 404). The subqueries are exercised by the engine's tests:
+`conEtichetta` query (a name never seen gives 404). `group by` and subqueries can be seen at `/admin/riepilogo` (it needs a user of the reserved area); every form is exercised by the engine's tests:
 `./build.sh test -m psp`, expected line "OK (312 tests)". The site's tests: `./build.sh livetest -m bottega`.
 
 ## Typical errors

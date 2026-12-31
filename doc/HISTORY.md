@@ -9,6 +9,39 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-31 — Il riepilogo delle vendite nella bottega: `group by`, sottoquery e sola lettura in un sito
+
+Finora `group by`, le sottoquery e `[Transactional('read-only')]` erano provati solo dai test del motore, e
+le guide lo dicevano. Ora li usa una pagina dell'area della bottega, `/admin/riepilogo` (approvata
+dall'utente; codice scritto da un agente con Opus 5.6, riletto qui): gli ordini per stato con conto e somma,
+i prodotti di ogni categoria (una sottoquery fra i valori di `select`: le categorie vuote restano, con
+zero), i prodotti mai venduti (`not exists` su una sottoquery correlata con un `in` dentro; contati, e i
+primi venti per nome).
+
+- **Come è fatto**: `TSummaryService.ReadSales` (`services/summaryservice.pas`), un metodo
+  `[Transactional('read-only, db=bottega')]` con quattro letture sulla sessione delle entità; riempie
+  `TSalesSummary` (`models/salessummarymodel.pas`), un oggetto di vista senza tabella;
+  `TAdminSummaryController` lo passa alla vista. Lo vede il ruolo `ordini` (zona `riepilogo` in
+  `RuoloPuo`) e l'amministratore; i nomi dei mai venduti sono collegamenti solo per chi può aprire i
+  prodotti. Al menu dell'area, con una voce in più, è servito `flex-wrap` (il pulsante «Esci» usciva
+  dal riquadro).
+- **Scelte dell'agente, da confermare** (`DA_DECIDERE.md`): l'ordine dimostrativo non conta in nessuna
+  delle parti; gli annullati contano; i fuori vendita sono compresi.
+- **Un difetto di Blaise** (`tecnico/blaise-difetti.md`, non segnalato): `TStatoOrdine.NameOf` chiesto
+  dal servizio fermava la compilazione, perché lo chiede già un'altra unità che il servizio non usa.
+  Riprodotto con tre unità minime (`~/.cache/psp/prova-enumname`), rieseguito qui: stesso errore. Nella
+  query c'è il testo della colonna, `'demo'`.
+- **Prove**: sei verifiche nuove nella prova della bottega (285): i numeri delle tre parti, una categoria
+  vuota col nome da proteggere, un ordine nuovo che entra nel suo stato e toglie il prodotto dai mai
+  venduti, due ordini nello stesso stato, i tre casi dei permessi. Giro intero coi tre server delle basi e
+  Redis: 312 test, prove dal vivo 210, 10, 5, 285, risposte registrate 235 (`scambio.txt` riscritto: la
+  voce nuova nel menu di ogni pagina dell'area, 71 righe aggiunte e nessun'altra differenza).
+- **Non provato**: la pagina su PostgreSQL e MySQL (la bottega gira su SQLite); la velocità con molti
+  ordini (`ordini_righe.prodotto_id` non ha un indice).
+- Le guide 08 e 09 (`doc/howto/`) citano ora il codice del sito al posto dei test del motore, dove c'è.
+- Da sapere: `./build.sh compile -m bottega` non rifà il `TestRunner` del sito: dopo aver cambiato la
+  prova, `./build.sh test-compile -m bottega`.
+
 ## 2026-12-31 — `all` e `any` su SQLite: stesse righe anche sotto un `not`
 
 Da una nota del side agent: la riscrittura di A1 per SQLite (`exists`, `not exists`) dava vero o falso,

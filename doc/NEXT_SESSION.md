@@ -120,7 +120,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   dell'area con caratteristiche ed etichette; pagine uguali). **Il piano è finito.** Da sapere: il
   controllo degli oggetti creati a mano vede solo le unità date al generatore, non il programma né
   i test del sito; l'annullamento è provato anche dal sito (la prova della bottega fa rifiutare alla base una scrittura
-  a metà del salvataggio di un prodotto, della sua creazione e di un ordine: 279 verifiche). Gli altri candidati non sono approvati.
+  a metà del salvataggio di un prodotto, della sua creazione e di un ordine: 285 verifiche). Gli altri candidati non sono approvati.
 - **Chiavi di testo, enumerazioni e convertitori** (approvato il 2026-12-30; tappe K0–K4, C0–C3,
   F1–F3 in `doc/ROADMAP.md`, con le scelte). **Fatta K0** (lettura e disegno: dentro la libreria la
   chiave diventa un testo canonico, `''` per «nessuna»; fuori restano i metodi con l'intero e si
@@ -137,7 +137,7 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   proprietà convertita si scrivono coi valori della colonna). **Fatta C2** (generatore e motore: una proprietà di un tipo enumerato in una classe del sito è, per pagine, JSON e moduli, il nome del valore; nella tabella nome o numero, `<property enum="name|number">`; gli argomenti delle azioni restano rifiutati). **Fatta C3** (lo stato degli ordini della bottega è `TStatoOrdine`; nella tabella i testi di prima, più `demo`, lo stato dell'ordine finto dei dati dimostrativi, che l'area non offre). **Enumerazioni e convertitori sono finiti. Fatta F1** (l'annullamento provato dal sito anche per `CreateProduct` e per l'ordine). **Fatta F2** (l'annullamento di `[Transactional]` sui tre server, nei test del motore: 312). **Fatta F3** (quindici domande con la risposta consigliata; l'utente ha risposto sì a tutte il 2026-12-30, tranne le sottoquery, fatte lo stesso giorno: piano Q, nella libreria e nel motore; nessun sito d'esempio le usa ancora). **Il piano è finito.** (Il difetto di Blaise sui nomi chiesti da un'unità col punto è corretto nel commit fissato dal 2026-12-30, e il rimedio è tolto.) Da sapere: con la cascata un oggetto legato con chiave di testo costa
   una lettura in più (ha la chiave prima di avere la riga: si chiede alla tabella); su MySQL e MariaDB `'IT'` e `'it'` sono la stessa riga, per la sessione due oggetti.
 - **Sottoquery come in HQL, costi, how-to** (approvato il 2026-12-30: A1, A2, M, D in quest'ordine;
-  `doc/ROADMAP.md`). **Fatta A1** (`all`, `any`, `some`, `every`; la sottoquery fra i valori di `select`). **Fatta A2** (oggetti confrontati per chiave, `member of`, `elements()`). **Fatta M** (la misura: nella libreria, su 6 000 righe e quattro basi; `HISTORY.md`). **Fatta D** (tredici how-to in `doc/howto/`, con la traduzione). **Il piano è finito.** Da decidere dall'utente: le scelte mie di A2 (`doc/DA_DECIDERE.md`). Prima, chiesto dall'utente: Blaise al commit `742b5a5` e le
+  `doc/ROADMAP.md`). **Fatta A1** (`all`, `any`, `some`, `every`; la sottoquery fra i valori di `select`). **Fatta A2** (oggetti confrontati per chiave, `member of`, `elements()`). **Fatta M** (la misura: nella libreria, su 6 000 righe e quattro basi; `HISTORY.md`). **Fatta D** (tredici how-to in `doc/howto/`, con la traduzione). **Il piano è finito.** **Fatto dopo** (2026-12-31, approvato dall'utente): il primo uso in un sito, il riepilogo delle vendite della bottega (`/admin/riepilogo`, `TSummaryService`: `group by`, sottoquery, sola lettura). Da decidere dall'utente: le scelte mie di A2 e quelle del riepilogo (`doc/DA_DECIDERE.md`). Prima, chiesto dall'utente: Blaise al commit `742b5a5` e le
   librerie ricompilate (fatto).
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
@@ -155,6 +155,8 @@ Modo di lavorare: un piano approvato a tappe; una tappa, il suo commit, la CI ve
   stringhe condivise fra thread, e le fibre che aspettano un socket (misure su Linux e macOS, i due diff
   come proposta). Se l'autore accoglie le correzioni alle fibre: riprovare con la sua versione e rifare
   le misure del cliente PostgreSQL. Niente altro lì senza l'OK dell'utente.
+- Blaise, i nomi di un'enumerazione chiesti da due unità (`doc/tecnico/blaise-difetti.md`, 2026-12-31): il
+  programma che lo riproduce c'è (`~/.cache/psp/prova-enumname`); da inviare solo con l'OK dell'utente.
 - Un programma piccolo che riproduca l'errore di segmento di `Halt` all'arresto: non scritto; da
   inviare solo con l'OK dell'utente.
 

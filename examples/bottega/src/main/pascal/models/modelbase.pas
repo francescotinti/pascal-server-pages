@@ -31,8 +31,8 @@ const
   PAROLA_MINIMA = 10;
 
 { I ruoli dell'area riservata. Zona è il pezzo d'indirizzo dopo /admin/ (ordini, prodotti,
-  utenti, profilo, esci): l'amministratore può tutto, gli altri la propria zona; profilo e uscita
-  sono di chiunque sia entrato; una zona che qui non è nominata è solo dell'amministratore. }
+  utenti, profilo, esci): l'amministratore può tutto, gli altri la propria zona (chi vede gli
+  ordini vede anche il loro riepilogo); profilo e uscita sono di chiunque sia entrato; una zona che qui non è nominata è solo dell'amministratore. }
 function RuoloValido(const Ruolo: string): Boolean;
 function RuoloPuo(const Ruolo, Zona: string): Boolean;
 { Dove va chi è appena entrato. }
@@ -217,7 +217,7 @@ begin
   else if Ruolo = 'catalogo' then
     Result := (Zona = 'prodotti') or (Zona = 'categorie')
   else
-    Result := Zona = 'ordini';
+    Result := (Zona = 'ordini') or (Zona = 'riepilogo');
 end;
 
 function CasaDelRuolo(const Ruolo: string): string;

@@ -15,6 +15,9 @@
   <class name="TCategoria"/>
   <class name="TRiga"/>
   <class name="TElenco"/>
+  <class name="TStatusTotal"/>
+  <class name="TCategoryTotal"/>
+  <class name="TUnsoldProduct"/>
   <!-- Il nome è quello con cui le viste trovano l'oggetto. -->
   <object name="Sito" class="TSito"/>
   <object name="Home" class="THome"/>
@@ -31,6 +34,8 @@
   <!-- chi è entrato nell'area riservata (lo riempie la guardia) e i ruoli fra cui scegliere -->
   <object name="Utente" class="TUtente"/>
   <object name="Ruoli" class="TOpzioni"/>
+  <!-- il riepilogo delle vendite (/admin/riepilogo): lo riempie TSummaryService -->
+  <object name="SalesSummary" class="TSalesSummary"/>
 
   <!-- ===== Le classi che stanno in una tabella: il loro DAO eredita dal DAO generico leggere,
        scrivere e cercare. La tabella la dice la classe (il metodo Mapping); qui la base di dati,
@@ -115,6 +120,8 @@
        servizio, in una transazione sola dichiarata sul metodo ([Transactional]). Uno per richiesta;
        riceve i DAO per tipo, e chi ha una proprietà TProductService riceve lui. -->
   <bean id="productService" class="TProductService"/>
+  <!-- Il riepilogo delle vendite: tre letture in una transazione di sola lettura. -->
+  <bean id="summaryService" class="TSummaryService"/>
 
   <!-- ===== Chi è entrato =====
        TAccesso deriva da TPspAuth, del motore: dice dove stanno gli utenti e scrive il registro; il
@@ -225,6 +232,7 @@
   <action method="GET" path="/admin/ordini" class="TAdminOrdiniController" action="Elenco"/>
   <action method="GET" path="/admin/ordini/{codice}" class="TAdminOrdiniController" action="Scheda"/>
   <action method="POST" path="/admin/ordini/{codice}" class="TAdminOrdiniController" action="CambiaStato"/>
+  <controller path="/admin/riepilogo" class="TAdminSummaryController"/>
   <action method="GET" path="/admin/prodotti" class="TAdminProdottiController" action="Elenco"/>
   <action method="POST" path="/admin/prodotti" class="TAdminProdottiController" action="Rigenera"/>
   <!-- «nuovo» prima di {id}: fra i modelli vince il primo registrato che corrisponde -->

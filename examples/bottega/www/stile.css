@@ -86,7 +86,7 @@ input[type=number] { width: 4.5rem; }
 .tabella th a { text-decoration: none; }
 .tabella .numero { text-align: right; font-variant-numeric: tabular-nums; }
 
-.admin { display: flex; gap: 1rem; align-items: center; background: #fff; border: 1px solid var(--riga); border-radius: 6px; padding: .5rem .8rem; margin-bottom: 1rem; font-family: system-ui, sans-serif; }
+.admin { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; background: #fff; border: 1px solid var(--riga); border-radius: 6px; padding: .5rem .8rem; margin-bottom: 1rem; font-family: system-ui, sans-serif; }
 .admin form { margin-left: auto; }
 .stretto { max-width: 24rem; }
 .admin .chi { margin-left: auto; color: var(--tenue); font-size: .9rem; }
