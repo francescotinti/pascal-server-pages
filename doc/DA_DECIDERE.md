@@ -107,7 +107,8 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
 - `basedb`: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in due copie; `pspdao` nella
   libreria; il motore pubblicato come libreria.
 - Migrazioni: l'impronta di un passo compilato; il blocco fra due programmi che partono insieme; emporio e
-  negozio sulle migrazioni; i file della bottega per PostgreSQL e MySQL.
+  negozio sulle migrazioni; i file della bottega per PostgreSQL e MySQL (una prima bozza, fatta con `sed` per
+  una prova, è in `~/.cache/psp/prova-motori`: `HISTORY.md`, 2027-01-01; su PostgreSQL mancano le colonne `date`).
 - Foto della bottega: una foto nuova può prendere il numero di una tolta (`autoincrement` con una
   migrazione?).
 - I README di `migrationsdb`, `authdb` e `logkit` non sono stati riletti dall'utente.
@@ -269,7 +270,8 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   i prodotti fuori vendita sono compresi fra quelli per categoria e fra i mai venduti; lo stato è mostrato
   col testo della colonna; lo vede il ruolo `ordini` (e l'amministratore). `ordini_righe.prodotto_id` non ha
   un indice: coi dati dimostrativi la pagina risponde in un millisecondo, con molti ordini il `not exists`
-  potrebbe volerlo (una migrazione nuova: non aggiunta). Provata solo su SQLite. La prova non tenta una
+  potrebbe volerlo (una migrazione nuova: non aggiunta). Su PostgreSQL, MariaDB e MySQL provata a mano il
+  2027-01-01 su una copia adattata delle migrazioni (`HISTORY.md`): pagina identica a SQLite. La prova non tenta una
   scrittura dentro il metodo di sola lettura (il rifiuto è provato dai test del motore).
 - **`Need`** (H4d): è una chiamata esplicita, non un proxy: chi tocca un legame senza chiederlo trova
   `nil` o una lista vuota, senza errore. Il gruppo è tutta la ricerca, senza un tetto (`@BatchSize`):
