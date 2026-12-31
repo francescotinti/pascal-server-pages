@@ -269,8 +269,8 @@ for the database in use.
   there too.
   Every row or some row: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any
   (select …)`; `every` is `all`, `some` is `any`. SQLite has neither `all` nor `any`: there the
-  query becomes an `exists` around the subquery, with the same rows (it differs only under a `not`,
-  when the subquery gives a NULL). A subquery is also a value of `select`: `select c.Nome, (select
+  query becomes an `exists` around the subquery, with the same rows (also under a `not` with a NULL
+  in the subquery, where the result is unknown: tested on the four databases). A subquery is also a value of `select`: `select c.Nome, (select
   count(*) from TProdotto p where p.Categoria.id = c.id) from TCategoria c`.
 - **Objects compared as objects**, that is by key: `p.Categoria = c`, `p.Categoria <> c`,
   `p.Categoria = :categoria` (the parameter is the key: `SetInteger`, `SetText`), `c in (select

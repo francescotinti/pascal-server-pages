@@ -268,8 +268,8 @@ la base in uso.
   un valore solo (`select p.id`, non `select p`); il filtro fisso della sua classe vale anche lì.
   Tutte le righe o qualcuna: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any
   (select …)`; `every` vale `all`, `some` vale `any`. SQLite non ha né `all` né `any`: lì la query
-  diventa una `exists` attorno alla sottoquery, con le stesse righe (cambia solo sotto un `not`, se la
-  sottoquery dà un NULL). Una sottoquery sta anche fra i valori di `select`: `select c.Nome, (select
+  diventa una `exists` attorno alla sottoquery, con le stesse righe (anche sotto un `not` con un NULL
+  nella sottoquery, dove il risultato è «non si sa»: provato sui quattro server). Una sottoquery sta anche fra i valori di `select`: `select c.Nome, (select
   count(*) from TProdotto p where p.Categoria.id = c.id) from TCategoria c`.
 - **Oggetti confrontati come oggetti**, cioè per chiave: `p.Categoria = c`, `p.Categoria <> c`,
   `p.Categoria = :categoria` (il parametro è la chiave: `SetInteger`, `SetText`), `c in (select

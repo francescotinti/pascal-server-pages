@@ -257,9 +257,7 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   finché un sito non le chiede le sottoquery nel `from` (A3). Scelte mie in A2, da confermare: un
   oggetto vale la sua chiave solo con `=`, `<>`, `in`, `is null` e come valore di una sottoquery;
   `select p.Categoria` resta rifiutata (in HQL dà l'oggetto); niente `max(elements(…))` né `indices()`;
-  un parametro confrontato con un oggetto è la chiave, non l'oggetto. In un filtro fisso sono rifiutate. Su SQLite `all` e
-  `any` sono riscritte con `exists`: sotto un `not`, con un NULL nella sottoquery, il risultato può
-  differire dagli altri server. Quanto costano è misurato (`HISTORY.md`, 2026-12-31); non misurato con
+  un parametro confrontato con un oggetto è la chiave, non l'oggetto. In un filtro fisso sono rifiutate. Quanto costano è misurato (`HISTORY.md`, 2026-12-31); non misurato con
   più connessioni insieme, oltre le 6 000 righe, con la base su un'altra macchina. Non ci sono scritture in blocco, `select new`, più classi dopo `from`.
 - **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti (i prodotti arrivano
   in una lettura sola, nell'ordine dei numeri: P5), non è nella mappa del sito e

@@ -9,6 +9,18 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2026-12-31 — `all` e `any` su SQLite: stesse righe anche sotto un `not`
+
+Da una nota del side agent: la riscrittura di A1 per SQLite (`exists`, `not exists`) dava vero o falso,
+mai «non si sa»; sotto un `not`, con un NULL fra le righe della sottoquery, SQLite teneva righe che gli
+altri server scartano, e nessun test lo copriva. La bottega gira su SQLite: una differenza fra sviluppo
+e produzione. Corretto nella libreria (`pasbernate`): sotto un `not` SQLite riceve una forma a tre
+valori (`select case when max(… is false) = 1 then 0 when max(… is null) = 1 then null else 1 end`);
+fuori dal `not` restano le due forme di prima, che si fermano alla prima riga e dove la differenza non
+si può vedere. Il test nuovo (autori senza data di nascita) gira sui quattro server; con la riscrittura
+di prima falliva su SQLite (4 righe invece di 2). La forma a tre valori legge tutte le righe della
+sottoquery: il suo costo non è misurato.
+
 ## 2026-12-31 — D: tredici how-to
 
 `doc/howto/` (indice in `README.md`), con la traduzione in `doc/en/howto/`: sito nuovo, controller,
