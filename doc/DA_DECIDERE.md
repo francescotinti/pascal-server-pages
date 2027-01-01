@@ -5,6 +5,9 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
 
 ## Server e motore
 
+- **Un cookie che non è UTF-8** (2027-01-01, scelta dell'assistente da confermare): il motore risponde 400 come per
+  il resto della richiesta; chi ha nel browser un cookie così (di un altro programma sullo stesso dominio)
+  riceve 400 a ogni pagina finché non lo cancella. L'alternativa: ignorare quel cookie e servire la pagina.
 - **Barra in fondo agli indirizzi**: per il dispatcher `/admin/` non è `/admin` (404). Nella bottega lo
   rimanda `TAdminGuard`, solo per `/admin/`; farlo valere per ogni indirizzo è un cambio nel motore.
 - **Arresto** (M2): servire la richiesta arrivata su una connessione aperta e chiuderla, invece del 503 (una
@@ -112,11 +115,6 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   MariaDB; date in colonne `date` e `timestamp`/`datetime` con l'ora del posto, solo `app_logs.logged_at` in ora
   universale; su MySQL testi `utf8mb4_bin`, che distinguono maiuscole e accenti come SQLite. I dati di una base
   SQLite non si portano di là. Ogni cambio dello schema va scritto tre volte.
-- **Byte che non sono UTF-8 in una richiesta** (trovato il 2027-01-01 con la bottega): SQLite li accetta; PostgreSQL
-  li rifiuta anche in una ricerca (`/cucina/%ff`: 503 invece di 404) e con loro il carattere zero (in un corpo
-  JSON: 503 invece di 201), MySQL e MariaDB quando si scrivono (nome `%ff` in `/admin/entra`: 503 invece di 401).
-  Ogni volta è una riga d'errore nei registri, che chiunque può provocare. Da decidere: se il motore debba
-  rispondere 400 a un indirizzo o a un modulo che non è UTF-8, per tutti i siti, o lasciare com'è.
 - Foto della bottega: una foto nuova può prendere il numero di una tolta (`autoincrement` con una
   migrazione?).
 - I README di `migrationsdb`, `authdb` e `logkit` non sono stati riletti dall'utente.

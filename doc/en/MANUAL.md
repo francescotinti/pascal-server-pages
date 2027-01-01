@@ -324,7 +324,8 @@ text (`[1,2]`). A body that is not valid JSON, or is not an object, gets **400**
 start. To whoever speaks JSON the server's errors (400, 404, 405, 500) come back in JSON:
 `{"status":404,"title":"Not Found","detail":"/address"}`. The form token applies here too: it goes in the `token` field of the body.
 
-A missing parameter is `''`.
+A missing parameter is `''`. A value that reaches the page is always valid UTF-8 without the zero character: a request that
+carries anything else gets **400** and the page does not start (the contents of an uploaded file, instead, are what they are).
 
 ### Response — what goes out
 

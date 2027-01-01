@@ -66,14 +66,14 @@ database indicated gets dirtied with the test tables. Variants: at the end of th
 
 With one of the three variables set, the bottega's `TestRunner` has one more test
 (`examples/bottega/src/test/pascal/bottega.servertests.pas`, class `TBottegaServersLiveTests`, one method per
-server: `Postgres`, `MariaDb`, `Mysql8`): the same tour of the site, 126 steps, made first on SQLite and then on the
+server: `Postgres`, `MariaDb`, `Mysql8`): the same tour of the site, 130 steps, made first on SQLite and then on the
 server, with every response compared with SQLite's (port, tokens, identifiers and moments removed). There are no
 recorded responses; each step also states the outcome it expects. The tour: shop, cart and two orders with their
 letters, login with the second factor, orders and summary, products, categories, users and the forgotten
 password, API, log, three writes refused halfway, a restart on the same database. `./build.sh livetest` runs it
 (or `-m bottega`); alone, with as many variables as you like:
 
-    tools/livetest.sh examples/bottega/target/TestRunner 0+126 --suite TBottegaServersLiveTests
+    tools/livetest.sh examples/bottega/target/TestRunner 0+130 --suite TBottegaServersLiveTests
 
 `N+M` is the count demanded: N checks always, M more for each server given (`pasbuild-plugins.properties`).
 

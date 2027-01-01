@@ -94,7 +94,7 @@ certezza:
   che al tetto delle sessioni quelle vive restino e la richiesta in più riceva un errore.
 - `Session.CheckCsrf` accetta il token della sessione oppure quello del cookie `PSPCSRF`; che il cookie
   `PSPCSRF` riceva `Secure` come quello di sessione.
-- Indirizzi con parametri: che un valore con caratteri di controllo o codifica sbagliata non corrisponda (404).
+- Indirizzi con parametri: che un valore con caratteri di controllo o con un `%XX` sbagliato non corrisponda (i byte che non sono UTF-8 danno 400: provato).
 - `before.psp`: che valga anche per `404.psp` e `500.psp`, e che una pagina compilata senza venga
   ricompilata quando il file compare.
 - Il file delle sessioni: scrittura atomica (c'è una rinomina nel codice) e compatibilità del formato col

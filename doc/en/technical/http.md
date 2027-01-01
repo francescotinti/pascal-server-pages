@@ -70,6 +70,32 @@ cache, limit on attempts) are protected by `psplock.pas`, a system mutex: betwee
   8 KB (414), headers over 64 KB or more than 100 (431), header name with spaces or continuation
   lines (400), two different `Content-Length` (400), `Transfer-Encoding` (501: in front there is a
   proxy that sends the length). A wrong `%XX` or a `%00` in the path gives 400.
+- **UTF-8 text** (`psputf8.pas`, called by `pspserver.pas`): what the request carries as text must be valid UTF-8
+  (RFC 3629: no truncated sequences, stray bytes, overlong forms, surrogates, numbers beyond U+10FFFF) and without
+  the zero character. Otherwise **400** before files, pages, controllers and databases, in the same form as the
+  server's other errors (a minimal page, or a JSON "problem" for whoever speaks JSON, with the reason), with only the
+  request's line in the logs and no error. It is needed because the databases do not agree: SQLite accepts any byte,
+  PostgreSQL refuses it even in a search, MySQL and MariaDB when writing.
+
+  | Input | Checked | What happens |
+  |---|---|---|
+  | path, query string (names and values), after decoding the `%XX` | yes, also for a static file | 400 |
+  | `application/x-www-form-urlencoded` body | yes, decoded names and values | 400 |
+  | `multipart/form-data`: field names and values, file names, declared types | yes, when the page or the controller is about to start | 400 |
+  | `multipart/form-data`: contents of the files | no | passes as it is |
+  | JSON body, at every level: bytes and `\uXXXX` sequences (zero and lone surrogates) | yes | 400 |
+  | JSON written inside a field, when it fills an object or a list of a `TPspRequestData` | yes | 400 like any wrong argument |
+  | cookies | yes | 400 |
+  | the other headers (`User-Agent`, `Referer`…) | yes | the request goes through; every wrong byte becomes U+FFFD |
+  | body of another type (a controller's `RequestBody`) | no | arrives as it is: it may not be text |
+
+  Headers are cleaned because a real client may send a strange one and the person using it can do nothing about it.
+  A cookie, instead, is a value the site reads and may look up in the database (the sessions): a wrong byte there is refused,
+  and whoever has such a cookie gets 400 until it is deleted. The other control characters are not refused: line breaks and tabs are
+  needed in the fields, and the databases accept them all. The check is a single pass over the bytes, without copies;
+  measured on 2027-01-01 with one thread (`ab -k -c 24`, median of five rounds, before and after): static file 24 442 and 24 352 requests per
+  second, `index.psp` 11 961 and 11 848, a page with a query string and a long `User-Agent` 14 163 and 13 953: between 0.4 and 1.5%, less than the rounds differ from one another.
+  The health status port (`--status-port`) does not do it: its addresses are fixed and do not touch the databases.
 - A response header or a cookie with a line break is refused: a page cannot split the response.
 - The visitor's address (`REMOTE_ADDR`) is that of the connection; with `--trust-proxy` the last one
   in `X-Forwarded-For`.

@@ -150,7 +150,8 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   piano è finito.** L'attributo `driver` è confermato dall'utente (2027-01-01).
 - **Dopo H6d** (utente, 2027-01-01): **fatti i vincoli nello schema della bottega** (migrazioni 018 e 019 nelle tre
   cartelle: chiavi esterne, `not null`, `unique` delle tariffe; la mappatura li dichiara; 293 verifiche, 126 per
-  server). Da fare: **U**, i byte non UTF-8 in una richiesta (il motore risponde 400); **Q**, il linguaggio di
+  server). **Fatta U**: una richiesta con testo non UTF-8 o col carattere zero riceve 400 dal motore (`psputf8.pas`;
+  323 test, 214 e 683 verifiche). Da fare: **Q**, il linguaggio di
   query il più possibile vicino a HQL (confronto e piano L1–L7 in `~/.cache/psp/hql/confronto-hql.md`; L1 è nella
   libreria, commit `9d78ff3`, non ancora nel motore).
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.

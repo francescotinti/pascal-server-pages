@@ -66,14 +66,14 @@ indicata viene sporcata con le tabelle di prova. Varianti: in coda all'indirizzo
 
 Con una delle tre variabili impostata, il `TestRunner` della bottega ha una prova in più
 (`examples/bottega/src/test/pascal/bottega.servertests.pas`, classe `TBottegaServersLiveTests`, un metodo per
-server: `Postgres`, `MariaDb`, `Mysql8`): lo stesso giro del sito, 126 passi, fatto prima su SQLite e poi sul
+server: `Postgres`, `MariaDb`, `Mysql8`): lo stesso giro del sito, 130 passi, fatto prima su SQLite e poi sul
 server, e ogni risposta confrontata con quella di SQLite (tolti porta, token, identificativi e momenti). Non ci
 sono attese registrate; ogni passo dice anche l'esito atteso. Il giro: negozio, carrello e due ordini con le
 loro lettere, ingresso col secondo fattore, ordini e riepilogo, prodotti, categorie, utenti e parola
 dimenticata, API, registro, tre scritture rifiutate a metà, un riavvio sulla stessa base. La fa
 `./build.sh livetest` (o `-m bottega`); da sola, con quante variabili si vuole:
 
-    tools/livetest.sh examples/bottega/target/TestRunner 0+126 --suite TBottegaServersLiveTests
+    tools/livetest.sh examples/bottega/target/TestRunner 0+130 --suite TBottegaServersLiveTests
 
 `N+M` è il conto preteso: N verifiche sempre, M in più per ogni server dato (`pasbuild-plugins.properties`).
 

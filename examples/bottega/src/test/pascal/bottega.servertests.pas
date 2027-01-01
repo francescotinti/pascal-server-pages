@@ -493,6 +493,8 @@ begin
   Self.Ask('/categoria/Cucina', '404');
   Self.Ask('/cucina/Tagliere-in-ulivo', '404');
   Self.Ask('/api/prodotti/999', '404');
+  { byte che non sono UTF-8: li rifiuta il motore, prima della base (PostgreSQL non li vuole nemmeno cercare) }
+  Self.Ask('/cucina/%ff', '400');
   FVisitor.Token := FVisitor.Get('/cucina/tagliere-in-ulivo').FormToken();
   Self.Submit('carrello: due taglieri', '302 /carrello', '/carrello', ['azione=aggiungi', 'id=2', 'quanti=2']);
   Self.Submit('carrello: un altro prodotto, via JSON', '200', '/api/carrello', ['id=5', 'quanti=1']);
@@ -530,6 +532,7 @@ var
 begin
   FVisitor.Token := FVisitor.Get('/admin/entra').FormToken();
   Self.Submit('ingresso: nome e parola sbagliati', '401', '/admin/entra', ['nome=Caffè', 'parola=sbagliata']);
+  Self.Submit('ingresso: un nome che non è UTF-8', '400', '/admin/entra', ['nome=' + Chr(255), 'parola=sbagliata']);
   Self.Submit('ingresso: nome e parola', '302 /admin/attiva', '/admin/entra', ['nome=' + Administrator, 'parola=' + AdministratorPassword]);
   FLast := FVisitor.Get('/admin/attiva');
   FVisitor.Token := FLast.FormToken();
@@ -668,6 +671,7 @@ begin
   Self.Answer('api: creato', '201 /api/prodotti/46', Self.Api('POST', '/api/prodotti', Token, '{"Prezzo":1234,' + Accents + '}'));
   Self.Answer('api: cambiato', '200', Self.Api('PUT', '/api/prodotti/46', Token, '{"Prezzo":999,' + Accents + '}'));
   Self.Answer('api: un prezzo che non va', '422', Self.Api('PUT', '/api/prodotti/46', Token, '{"Prezzo":0,' + Accents + '}'));
+  Self.Answer('api: un nome col carattere zero', '400', Self.Api('POST', '/api/prodotti', Token, '{"Prezzo":1234,"Nome":"a\u0000b","CategoriaId":3}'));
   Self.Answer('api: tolto dalla vendita', '204', Self.Api('DELETE', '/api/prodotti/46', Token, ''));
   Self.Answer('api: l''elenco con chi può scrivere', '200', Self.Api('GET', '/api/prodotti?pagina=3', Token, ''));
   Self.Page('/admin/profilo');
@@ -711,6 +715,8 @@ begin
     del posto }
   Self.WaitValue(RefusedRows, '3');
   Self.Fact('errori: i tre rifiuti sono quelli voluti dalla prova', '3', Self.Value(RefusedRows));
+  { nemmeno le richieste rifiutate con 400 hanno lasciato una riga d'errore }
+  Self.Fact('errori: nessun altro in tutto il giro', '3', Self.Value('select count(*) from app_logs where level = ''ERROR'''));
   Shown := FirstMatch(FVisitor.Get('/admin/errori?livello=error').Body, '[0-9]{4}-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9](:[0-9][0-9])?');
   Self.LocalMoment('errori: il momento del rifiuto è l''ora del posto', Moment, Shown);
   { le connessioni dopo una transazione annullata lavorano come prima: lo stesso ordine ora passa }

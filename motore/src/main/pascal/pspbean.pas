@@ -18,7 +18,7 @@ unit pspbean;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, pspcache, psputil, pspproblem, psprules, pspmapping, Json.Types, Json.Reader, logkit.event, logkit.logger;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, pspscript, pspdate, pspdb, psppassword, pspcache, psputil, psputf8, pspproblem, psprules, pspmapping, Json.Types, Json.Reader, logkit.event, logkit.logger;
 
 const
   { quanti livelli di oggetti dentro oggetti, e quanti elementi in una lista, accetta una richiesta }
@@ -3875,6 +3875,10 @@ begin
     Given := Controller.Argument(Nested[Index].Name);
     if Given = '' then
       Continue;
+    { un JSON scritto dentro un campo: il server ha guardato i byte del campo, non ciò che diventano
+      le sue sequenze di escape }
+    if not PspIsCleanJson(Given) then
+      raise EPspBadArgument.Create('il parametro «' + Nested[Index].Name + '» ha un testo che non è UTF-8 valido, o contiene il carattere zero');
     Document := nil;
     try
       Document := GetJSON(Given);

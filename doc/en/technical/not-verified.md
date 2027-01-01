@@ -94,7 +94,7 @@ with certainty:
   that at the cap on sessions the live ones stay and the extra request receives an error.
 - `Session.CheckCsrf` accepts the session's token or that of the `PSPCSRF` cookie; that the `PSPCSRF` cookie
   receives `Secure` like the session one.
-- Routes with parameters: that a value with control characters or wrong encoding does not match (404).
+- Routes with parameters: that a value with control characters or a wrong `%XX` does not match (bytes that are not UTF-8 give 400: tested).
 - `before.psp`: that it also applies to `404.psp` and `500.psp`, and that a page compiled without it is
   recompiled when the file appears.
 - The sessions file: atomic write (there is a rename in the code) and compatibility of the format with the

@@ -324,7 +324,8 @@ testo JSON compatto (`[1,2]`). Un corpo che non è JSON valido, o non è un ogge
 non parte. A chi parla JSON gli errori del server (400, 404, 405, 500) tornano in JSON:
 `{"status":404,"title":"Not Found","detail":"/indirizzo"}`. Il token dei moduli vale anche qui: va nel campo `token` del corpo.
 
-Un parametro che manca vale `''`.
+Un parametro che manca vale `''`. Un valore che arriva alla pagina è sempre UTF-8 valido e senza il carattere zero: una
+richiesta che porta altro riceve **400** e la pagina non parte (il contenuto di un file caricato, invece, è quello che è).
 
 ### Response — ciò che esce
 

@@ -964,6 +964,10 @@ begin
   AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Righe» non è una lista."}', Ask('POST', '/ordina', '', '{"righe": {"prodotto": 3}, "token": "' + Token + '"}'));
   AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Righe[1]» non è un oggetto."}', Ask('POST', '/ordina', '', '{"righe": [3], "token": "' + Token + '"}'));
   AssertEquals('{"status":400,"title":"Bad Request","detail":"Richiesta non valida: il parametro «Indirizzo» non è un oggetto."}', Ask('POST', '/ordina', '', '{"indirizzo": "Via Roma", "token": "' + Token + '"}'));
+  { un JSON dentro un campo di un modulo: le sue sequenze non portano byte che il server rifiuterebbe }
+  AssertTrue(Pos('il parametro «Righe» ha un testo che non è UTF-8 valido, o contiene il carattere zero',
+    Ask('POST', '/ordina', '', 'righe=[{"prodotto":"\u0000"}]&token=' + Token)) >= 0);
+  AssertEquals(400, FResponse.StatusCode);
   { una pagina di un elenco }
   AssertEquals('{"items":[{"Prodotto":21,"Quanti":1},{"Prodotto":22,"Quanti":2}],"page":2,"pageSize":2,"total":5,"pages":3}', Get('/pagina/2', ''));
 end;

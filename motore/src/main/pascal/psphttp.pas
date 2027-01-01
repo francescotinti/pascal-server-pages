@@ -12,7 +12,7 @@ unit psphttp;
 interface
 
 uses
-  SysUtils, StrUtils, Generics.Collections, DateUtils, async.fibers, async.io, Net.Sockets, Net.Tcp, psplock, pspmetrics;
+  SysUtils, StrUtils, Generics.Collections, DateUtils, async.fibers, async.io, Net.Sockets, Net.Tcp, psplock, pspmetrics, psputf8;
 
 const
   PspMaxHeadBytes = 65536;
@@ -308,18 +308,6 @@ begin
   end;
 end;
 
-function HexValue(Code: Int): Int;
-begin
-  if (Code >= 48) and (Code <= 57) then
-    Result := Code - 48
-  else if (Code >= 65) and (Code <= 70) then
-    Result := Code - 55
-  else if (Code >= 97) and (Code <= 102) then
-    Result := Code - 87
-  else
-    Result := -1;
-end;
-
 function PspPercentDecode(const Text: string; PlusIsSpace: Boolean; out Decoded: string): Boolean;
 var
   Builder: TStringBuilder;
@@ -338,8 +326,8 @@ begin
       Low := -1;
       if Position + 2 < Length(Text) then
       begin
-        High := HexValue(Text[Position + 1]);
-        Low := HexValue(Text[Position + 2]);
+        High := PspHexDigitValue(Text[Position + 1]);
+        Low := PspHexDigitValue(Text[Position + 2]);
       end;
       if (High < 0) or (Low < 0) then
       begin

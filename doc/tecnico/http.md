@@ -69,6 +69,32 @@ pagine, limite ai tentativi) sono protetti da `psplock.pas`, un mutex del sistem
   8 KB (414), intestazioni oltre 64 KB o più di 100 (431), nome d'intestazione con spazi o righe di
   continuazione (400), due `Content-Length` diversi (400), `Transfer-Encoding` (501: davanti c'è un
   proxy che manda la lunghezza). Un `%XX` sbagliato o un `%00` nel percorso dà 400.
+- **Testo UTF-8** (`psputf8.pas`, chiamato da `pspserver.pas`): ciò che la richiesta porta come testo dev'essere
+  UTF-8 valido (RFC 3629: niente sequenze troncate, byte spaiati, forme troppo lunghe, surrogati, numeri oltre
+  U+10FFFF) e senza il carattere zero. Altrimenti **400** prima di file, pagine, controller e basi di dati, nella
+  forma degli altri errori del server (pagina minima, o «problema» JSON a chi parla JSON, col motivo), con la sola riga
+  della richiesta nei registri e nessun errore. Serve perché le basi non sono d'accordo: SQLite accetta
+  qualunque byte, PostgreSQL lo rifiuta anche in una ricerca, MySQL e MariaDB quando si scrive.
+
+  | Ingresso | Controllato | Che cosa succede |
+  |---|---|---|
+  | percorso, query string (nomi e valori), dopo la decodifica dei `%XX` | sì, anche per un file statico | 400 |
+  | corpo `application/x-www-form-urlencoded` | sì, nomi e valori decodificati | 400 |
+  | `multipart/form-data`: nomi e valori dei campi, nomi dei file, tipi dichiarati | sì, quando la pagina o il controller sta per partire | 400 |
+  | `multipart/form-data`: contenuto dei file | no | passa com'è |
+  | corpo JSON, a ogni livello: byte e sequenze `\uXXXX` (zero e surrogati spaiati) | sì | 400 |
+  | JSON scritto dentro un campo, quando riempie un oggetto o una lista di un `TPspRequestData` | sì | 400 come ogni argomento sbagliato |
+  | cookie | sì | 400 |
+  | le altre intestazioni (`User-Agent`, `Referer`…) | sì | la richiesta passa; ogni byte sbagliato diventa U+FFFD |
+  | corpo di un altro tipo (`RequestBody` di un controller) | no | arriva com'è: può non essere testo |
+
+  Le intestazioni si ripuliscono perché un cliente vero può mandarne una strana senza che chi lo usa possa farci
+  nulla. Un cookie invece è un valore che il sito legge e può cercare nella base (le sessioni): un byte sbagliato lì è
+  rifiutato, e chi ha un cookie così riceve 400 finché non lo cancella. Gli altri caratteri di controllo non si rifiutano: a capo e
+  tabulazioni servono nei campi, e le basi li accettano tutti. Il controllo è un passaggio solo sui byte, senza copie;
+  misurato il 2027-01-01 con un thread (`ab -k -c 24`, mediana di cinque giri, prima e dopo): file statico 24 442 e 24 352 richieste al
+  secondo, `index.psp` 11 961 e 11 848, una pagina con query string e `User-Agent` lungo 14 163 e 13 953: fra lo 0,4 e l'1,5%, meno di quanto i giri differiscono fra loro.
+  La porta dello stato di salute (`--status-port`) non lo fa: i suoi indirizzi sono fissi e non toccano le basi.
 - Un'intestazione di risposta o un cookie con un a capo è rifiutato: una pagina non può spezzare la risposta.
 - L'indirizzo del visitatore (`REMOTE_ADDR`) è quello della connessione; con `--trust-proxy` l'ultimo
   di `X-Forwarded-For`.

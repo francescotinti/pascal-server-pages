@@ -54,9 +54,9 @@ it change.
 Commands, from the root:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator and mailkit at the versions in toolchain.version, under ~/.cache/psp
-    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (316 tests)"
+    ./build.sh                     # generator, then "pasbuild test" on all modules: expected "OK (323 tests)"
     ./build.sh compile -m pspd     # a PasBuild goal and options: here only pspd with its dependencies
-    ./build.sh livetest            # the live tests: server and emporio (210 checks), scheletro (10), starter (5), bottega (293; 671 with the three database servers): ALL OK (N checks); -m bottega for her alone
+    ./build.sh livetest            # the live tests: server and emporio (214 checks), scheletro (10), starter (5), bottega (293; 683 with the three database servers): ALL OK (N checks); -m bottega for her alone
     ./build.sh snapshot            # the responses recorded in tests/attese: ALL OK (207 checks), 235 with the database servers and Redis; -p record rewrites them
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -94,8 +94,8 @@ title, tab-separated. `PSP_MEMORY_LOG=FILE` moves it, `PSP_MEMORY_LOG=` turns it
   machine. To compile you need `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) or `libsqlite3-dev`,
   `libgd-dev`, `libturbojpeg0-dev` (Debian, Ubuntu); Blaise looks for libraries only in `/usr/local/lib`, `/lib`,
   `/usr/lib`, so `build.sh` gives it `LIBRARY_PATH`.
-- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 153 checks; `./build.sh livetest -m pspd`
-  runs it with the emporio's test purchase: 210) starts `pspd` on `www/` and checks static files, refusals,
+- The server's live test (`pspd/src/test/pascal/server.livetests.pas`, 157 checks; `./build.sh livetest -m pspd`
+  runs it with the emporio's test purchase: 214) starts `pspd` on `www/` and checks static files, refusals,
   pages, errors with their position, limits, forms, sessions, uploaded files, data, and the HTTP protocol by
   hand (`tools/protocollo.py`); then logs, signals and orderly shutdown, timeouts, images, the classes in the
   pages (`tests/pagine-classi`), migrations, and negozio, scheletro and bottega under load, with memory that
@@ -156,6 +156,7 @@ All in `motore/src/main/pascal`.
 | `pspmigrate.pas` | schema migrations on top of the `migrationsdb` library: the `psp_migrations` table, compiled steps (`TPspMigrationStep`, `PspAddMigrationStep`), the runner of `.psp` files, the Italian messages (`PspMigrationText`) |
 | `psplogdb.pas` | the `Database` appenders of the logs on top of `basedb`: who writes the rows into the databases of `--db`, the check at startup ("Logs") |
 | `psplog.pas` | the server's logs on top of the `logkit` library: the default arrangement, `--log`, `--log-config`, re-reading the file, SIGHUP, the request identifier ("Logs") |
+| `psputf8.pas` | the bytes that become text: valid UTF-8 without the zero character, as it is, with the `%XX` or inside a JSON (the 400 of a request: `technical/http.md`); no dependencies on the engine |
 | `pspproblem.pas` | errors in JSON (RFC 9457, `application/problem+json`) and the rule that says who speaks JSON (`Accept`, then the type of the body) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | kind of a file from its signature and dimensions of an image from its header; binding to `libgd` and to TurboJPEG; resizing and cropping of uploaded images |
 | `psppassword.pas`, `psptotp.pas` | on top of the `authdb` library (https://github.com/francescotinti/authdb: the engine's names, Italian messages): password hashes, one-time tokens; the time-based codes of the second factor |
@@ -291,6 +292,8 @@ The rest of the reference is split by topic in the `technical/` folder:
 - No path taken from the request without canonicalisation; a file or a folder whose name starts
   with `_` or `.` is never served; the controllers' views, the uploaded files and the SQLite databases are outside
   the root (startup checks this).
+- A text of the request (path, parameters, fields, JSON, cookies) that is not valid UTF-8 or contains the zero character gets
+  400 and reaches neither the pages nor the database (`technical/http.md`).
 - Values enter the SQL only as parameters; a statement with an apostrophe is refused.
 - Form tokens on every form that modifies something (see "Sessions, forms, `Application`"); a
   session identifier is random, `HttpOnly`, `SameSite=Lax`.

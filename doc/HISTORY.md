@@ -9,6 +9,31 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — I byte non UTF-8 in una richiesta: 400 dal motore
+
+Deciso dall'utente («la gestione dei byte non UTF-8»). Codice di un agente con Opus 5.6, riletto qui.
+
+- **La regola**: un percorso, un parametro, un campo di modulo, un cookie o un testo di un corpo JSON che non è
+  UTF-8 valido (RFC 3629: sequenze troncate, forme troppo lunghe, surrogati, oltre U+10FFFF) o contiene il
+  carattere zero riceve **400** prima di file, pagine, controller e basi. Vale per tutti i siti.
+- **Dove**: `psputf8.pas` (nuova, senza dipendenze dal motore: un passaggio sui byte, senza copie), chiamata
+  da `pspserver.pas`. Percorso, query string e corpo di un modulo si guardano ancora coi loro `%XX`; in un
+  modulo con file si guardano nomi, valori e nomi dei file, non il contenuto; in un JSON anche ciò che
+  diventano le sequenze di escape (lo zero, i surrogati spaiati), pure quando il JSON sta in un campo di modulo.
+- **Le intestazioni** non si rifiutano: i byte sbagliati diventano U+FFFD (uno `User-Agent` strano non deve
+  fermare una visita). I cookie sì, 400: scelta da confermare (`DA_DECIDERE.md`). Degli altri caratteri di
+  controllo nessuno è rifiutato. Un corpo di un altro tipo (`RequestBody`) arriva com'è.
+- **I tre casi trovati con la bottega** (`/cucina/%ff`, nome `%ff` in `/admin/entra`, lo zero nel JSON) danno
+  400 uguale sui quattro motori, e nel giro non resta una riga `ERROR` nei registri.
+- **Velocità** (agente, `ab -k -c 24`, senza `--dev`, mediane coi due programmi alternati): file statico
+  24 442 → 24 352 richieste al secondo con un thread, pagina 11 961 → 11 848; al più −1,5%, dentro la
+  differenza fra i giri (la macchina non era ferma). Le verifiche di memoria passano senza ritocchi.
+- **Conti**: test del motore 323 (erano 316); prova del server 157 (erano 153), quindi 214; bottega 130 per
+  server (erano 126), quindi 683 coi tre.
+- **Giro qui**: 323 test, prove dal vivo 214, 10, 5, 683, risposte registrate 235, `tests/attese` invariato.
+- **Non provato**: il costo su corpi grandi (1 MB); gli altri caratteri di controllo scritti nelle quattro
+  basi; la porta di `--status-port` non fa il controllo (indirizzi fissi).
+
 ## 2027-01-01 — I vincoli nello schema della bottega (migrazioni 018 e 019)
 
 Chiesto dall'utente dopo H6d («aggiungere i vincoli che mancano nelle migrazioni»; con lo stesso messaggio ha

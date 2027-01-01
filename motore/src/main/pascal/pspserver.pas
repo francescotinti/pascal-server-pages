@@ -11,7 +11,7 @@ interface
 
 uses
   SysUtils, StrUtils, DateUtils, Generics.Collections, IO.Files, psppaths, psplock, pspformat,
-  psptranslate, pspengine, psphttp, pspcache, psppassword, Compression.Gzip, pspmultipart, pspjsonbody, pspproblem, pspbean, psplog,
+  psptranslate, pspengine, psphttp, pspcache, psppassword, Compression.Gzip, pspmultipart, pspjsonbody, psputf8, pspproblem, pspbean, psplog,
   logkit.event, logkit.logger;
 
 const
@@ -191,6 +191,74 @@ begin
     ETag, Millis);
 end;
 
+{ Perché una richiesta porta testo che non si accetta. }
+function NotCleanText(const What: string): string;
+begin
+  Result := What + ' non è testo UTF-8 valido, o contiene il carattere zero';
+end;
+
+{ Le intestazioni che non sono UTF-8 si ripuliscono, non si rifiutano: un cliente vero può mandare uno
+  User-Agent o un Referer strano, e chi lo usa non ci può fare nulla. I cookie no: li guarda TextFault.
+  (Il carattere zero in un'intestazione non arriva qui: lo rifiuta già PspParseHead.) }
+procedure CleanHeaders(Request: TPspHttpRequest);
+var
+  Index: Int;
+begin
+  for Index := 0 to Request.Headers.Values.Count - 1 do
+    if (Request.Headers.Names[Index] <> 'cookie') and not PspIsCleanText(Request.Headers.Values[Index]) then
+      Request.Headers.Values[Index] := PspCleanedText(Request.Headers.Values[Index]);
+end;
+
+{ '' se ciò che la richiesta porta come testo è UTF-8 valido e senza il carattere zero; altrimenti che cosa
+  non va, per il 400. Percorso, query string, cookie, corpo di un modulo o JSON. Il corpo di un modulo con
+  file no: lì un file ha i byte che vuole, e i campi si guardano quando sono stati separati (RenderInto).
+  Un corpo di un altro tipo resta com'è: può non essere testo. }
+function TextFault(Request: TPspHttpRequest): string;
+var
+  Index: Int;
+  ContentType: string;
+begin
+  if not PspIsCleanEncoded(Request.RawPath) then
+  begin
+    { il percorso finisce comunque nei registri, e da lì magari in una base: coi byte buoni }
+    Request.RawPath := PspCleanedText(Request.RawPath);
+    Exit(NotCleanText('il percorso'));
+  end;
+  if not PspIsCleanEncoded(Request.QueryString) then
+    Exit(NotCleanText('un parametro dell''indirizzo'));
+  for Index := 0 to Request.Headers.Names.Count - 1 do
+    if (Request.Headers.Names[Index] = 'cookie') and not PspIsCleanText(Request.Headers.Values[Index]) then
+      Exit(NotCleanText('un cookie'));
+  Result := '';
+  if Request.Body = '' then
+    Exit;
+  ContentType := Request.Header('content-type');
+  if PspIsMultipart(ContentType) then
+    Exit;
+  if StartsStr('application/x-www-form-urlencoded', LowerCase(ContentType)) then
+  begin
+    if not PspIsCleanEncoded(Request.Body) then
+      Result := NotCleanText('un campo del modulo');
+  end
+  else if PspIsJsonType(ContentType) and not PspIsCleanJson(Request.Body) then
+    Result := NotCleanText('un testo del corpo JSON');
+end;
+
+{ I campi di un modulo con file: nomi, valori, nomi dei file e tipi dichiarati. Il contenuto dei file no. }
+function MultipartIsClean(Form: TPspPairs; Uploads: TList<TPspUpload>): Boolean;
+var
+  Index: Int;
+begin
+  Result := True;
+  { di un file, fra i campi c'è il nome }
+  for Index := 0 to Form.Names.Count - 1 do
+    if not (PspIsCleanText(Form.Names[Index]) and PspIsCleanText(Form.Values[Index])) then
+      Exit(False);
+  for Index := 0 to Uploads.Count - 1 do
+    if not PspIsCleanText(Uploads[Index].ContentType) then
+      Exit(False);
+end;
+
 { Per quanto si può tenere la copia di un file servito a quell'indirizzo: un anno se l'indirizzo
   porta la versione che il file ha adesso (?v=…, Server.Asset); altrimenti ciò che dice il file del
   sito (<cache>), e senza regole la copia si tiene ma si richiede ogni volta. Una versione che non
@@ -285,7 +353,15 @@ begin
   PspParseCookies(ARequest.Header('cookie'), Request.Cookies);
   { un modulo con file (multipart: campi e file, nell'ordine d'invio) oppure inviato nel modo solito }
   if (ARequest.Body <> '') and PspIsMultipart(ARequest.Header('content-type')) then
-    PspParseMultipart(ARequest.Header('content-type'), ARequest.Body, Request.Form, Request.Uploads)
+  begin
+    PspParseMultipart(ARequest.Header('content-type'), ARequest.Body, Request.Form, Request.Uploads);
+    if not MultipartIsClean(Request.Form, Request.Uploads) then
+    begin
+      SendError(ARequest, AResponse, 400, '400 Richiesta non valida', NotCleanText('un campo del modulo'));
+      Problem := '';
+      Exit(True);
+    end;
+  end
   else if StartsStr('application/x-www-form-urlencoded', LowerCase(ARequest.Header('content-type'))) then
     PspParsePairs(ARequest.Body, Request.Form)
   else if (ARequest.Body <> '') and PspIsJsonType(ARequest.Header('content-type')) then
@@ -508,6 +584,7 @@ var
 begin
   Started := InstantNow().ToUnixMillis();
   Problem := '';
+  CleanHeaders(Request);
   { l'identificativo della richiesta: quello di chi sta davanti (un proxy), se ne manda uno, o
     uno nuovo; torna nella risposta e sta in ogni riga dei registri che la riguarda }
   Request.RequestId := PspRequestId(Request.Header('x-request-id'));
@@ -532,7 +609,7 @@ end;
 procedure TPspHandler.Serve(Request: TPspHttpRequest; Response: TPspHttpResponse; out Problem: string);
 var
   Cors: TPspCorsRule;
-  Full, Mime, Target, Allowed, ETag, Modified: string;
+  Full, Mime, Target, Allowed, ETag, Modified, Fault: string;
   Kind: TPspPathKind;
   Unchanged: Boolean;
   Params: TPspPairs;
@@ -540,6 +617,7 @@ var
 begin
   Problem := '';
   Response.AddHeader('X-Content-Type-Options', 'nosniff');
+  Fault := TextFault(Request);
   { CORS (<cors> nel file del sito): a un'origine ammessa si dice che può leggere la risposta, e alla
     domanda che il browser fa prima (OPTIONS) si risponde qui, senza arrivare a pagine e controller }
   if Request.Header('origin') <> '' then
@@ -563,6 +641,12 @@ begin
         Exit;
       end;
     end;
+  end;
+  { testo che non è UTF-8, o col carattere zero: si ferma qui, prima di file, pagine, controller e basi }
+  if Fault <> '' then
+  begin
+    SendError(Request, Response, 400, '400 Richiesta non valida', Fault);
+    Exit;
   end;
   { un modulo con file dev'essere intero: senza confine o senza la riga di chiusura è una richiesta
     sbagliata, non un modulo vuoto }

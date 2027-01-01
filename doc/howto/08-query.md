@@ -154,7 +154,7 @@ scritto nella query arriva alla base come parametro.
 
 Si apre `http://127.0.0.1:8091/etichetta/NOME` col nome di un'etichetta che un prodotto porta: è la query
 `conEtichetta` (un nome mai visto dà 404). `group by` e sottoquery si vedono in `/admin/riepilogo` (serve un utente dell'area); tutte le forme le provano i
-test del motore: `./build.sh test -m psp`, attesa la riga «OK (316 tests)». Le prove del sito: `./build.sh livetest -m bottega`.
+test del motore: `./build.sh test -m psp`, attesa la riga «OK (323 tests)». Le prove del sito: `./build.sh livetest -m bottega`.
 
 ## Errori tipici
 

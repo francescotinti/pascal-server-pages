@@ -50,9 +50,9 @@ ogni build (`pasbuild generate`): se cambia, va nel commit insieme alla classe c
 Comandi, dalla radice:
 
     ./toolchain.sh                 # Blaise, PasBuild, basedb, migrationsdb, authdb, logkit, validator e mailkit alle versioni di toolchain.version, sotto ~/.cache/psp
-    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (316 tests)»
+    ./build.sh                     # generatore, poi «pasbuild test» su tutti i moduli: atteso «OK (323 tests)»
     ./build.sh compile -m pspd     # un goal e le opzioni di PasBuild: qui solo pspd con le sue dipendenze
-    ./build.sh livetest            # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (293; 671 coi tre server delle basi): ALL OK (N checks); -m bottega solo lei
+    ./build.sh livetest            # le prove dal vivo: server ed emporio (214 verifiche), scheletro (10), starter (5), bottega (293; 683 coi tre server delle basi): ALL OK (N checks); -m bottega solo lei
     ./build.sh snapshot            # le risposte registrate in tests/attese: ALL OK (207 checks), 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev --db=messaggi=$HOME/.cache/psp/messaggi.sqlite \
         --uploads=$HOME/.cache/psp/uploads
@@ -90,8 +90,8 @@ titolo, separati da tabulazioni. `PSP_MEMORY_LOG=FILE` lo sposta, `PSP_MEMORY_LO
   Per compilare servono `sqlite-devel`, `gd-devel`, `turbojpeg-devel` (Fedora) o `libsqlite3-dev`, `libgd-dev`,
   `libturbojpeg0-dev` (Debian, Ubuntu); Blaise cerca le librerie solo in `/usr/local/lib`, `/lib`, `/usr/lib`,
   perciò `build.sh` gli dà `LIBRARY_PATH`.
-- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 153 verifiche; `./build.sh livetest -m pspd`
-  la fa con l'acquisto di prova dell'emporio: 210) avvia `pspd` su `www/` e controlla file statici, divieti,
+- La prova del server (`pspd/src/test/pascal/server.livetests.pas`, 157 verifiche; `./build.sh livetest -m pspd`
+  la fa con l'acquisto di prova dell'emporio: 214) avvia `pspd` su `www/` e controlla file statici, divieti,
   pagine, errori con la loro posizione, limiti, moduli, sessioni, file caricati, dati, e il protocollo HTTP a
   mano (`tools/protocollo.py`); poi registri, segnali e arresto ordinato, tempi massimi, immagini, le classi
   nelle pagine (`tests/pagine-classi`), le migrazioni, e negozio, scheletro e bottega sotto carico, con la
@@ -151,6 +151,7 @@ Tutte in `motore/src/main/pascal`.
 | `pspmigrate.pas` | le migrazioni dello schema sopra la libreria `migrationsdb`: la tabella `psp_migrations`, i passi compilati (`TPspMigrationStep`, `PspAddMigrationStep`), chi esegue i file `.psp`, i messaggi in italiano (`PspMigrationText`) |
 | `psplogdb.pas` | gli appender `Database` dei registri sopra `basedb`: chi scrive le righe nelle basi di `--db`, il controllo all'avvio («Registri») |
 | `psplog.pas` | i registri del server sopra la libreria `logkit`: la disposizione predefinita, `--log`, `--log-config`, la rilettura del file, SIGHUP, l'identificativo delle richieste («Registri») |
+| `psputf8.pas` | i byte che diventano testo: UTF-8 valido e senza il carattere zero, com'è, coi `%XX` o dentro un JSON (il 400 di una richiesta: `tecnico/http.md`); senza dipendenze dal motore |
 | `pspproblem.pas` | gli errori in JSON (RFC 9457, `application/problem+json`) e la regola che dice chi parla JSON (`Accept`, poi il tipo del corpo) |
 | `pspimageinfo.pas`, `pspgd.pas`, `pspimage.pas` | tipo di un file dalla firma e misure di un'immagine dall'intestazione; collegamento a `libgd` e a TurboJPEG; riduzione e taglio delle immagini caricate |
 | `psppassword.pas`, `psptotp.pas` | sopra la libreria `authdb` (https://github.com/francescotinti/authdb: nomi del motore, messaggi in italiano): impronte delle parole d'ordine, token monouso; i codici a tempo del secondo fattore |
@@ -286,6 +287,8 @@ Il resto del riferimento è diviso per argomento nella cartella `tecnico/`:
 - Nessun percorso preso dalla richiesta senza canonicalizzazione; un file o una cartella il cui nome comincia
   con `_` o `.` non si serve mai; le viste dei controller, i file caricati e le basi SQLite stanno fuori
   dalla radice (lo controlla l'avvio).
+- Un testo della richiesta (percorso, parametri, campi, JSON, cookie) che non è UTF-8 valido o contiene il carattere zero riceve
+  400 e non arriva né alle pagine né alla base (`tecnico/http.md`).
 - I valori entrano nell'SQL solo come parametri; un'istruzione con un apice è rifiutata.
 - Token dei moduli su ogni modulo che modifica qualcosa (vedi «Sessioni, moduli, `Application`»); un
   identificativo di sessione è casuale, `HttpOnly`, `SameSite=Lax`.

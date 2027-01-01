@@ -155,7 +155,7 @@ written in the query reaches the database as a parameter.
 
 Open `http://127.0.0.1:8091/etichetta/NAME` with the name of a tag some product carries: it is the
 `conEtichetta` query (a name never seen gives 404). `group by` and subqueries can be seen at `/admin/riepilogo` (it needs a user of the reserved area); every form is exercised by the engine's tests:
-`./build.sh test -m psp`, expected line "OK (316 tests)". The site's tests: `./build.sh livetest -m bottega`.
+`./build.sh test -m psp`, expected line "OK (323 tests)". The site's tests: `./build.sh livetest -m bottega`.
 
 ## Typical errors
 

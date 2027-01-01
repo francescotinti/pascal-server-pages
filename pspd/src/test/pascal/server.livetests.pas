@@ -879,6 +879,22 @@ begin
   Answer := Browser.Send('POST', 'prove/vars.psp', 'application/json', '[1]');
   Self.Expect(HasMatch(Answer.Body, '^\{"status":400,"title":"Bad Request","detail":"il corpo JSON dev.essere un oggetto'), 'il server ha risposto "' + ShortText(Answer.Body, 200) + '"');
   Self.ExpectNumber(200, Self.Status(Browser, 'index.psp'), 'la pagina dopo');
+  Self.Check('byte che non sono UTF-8, o il carattere zero: 400 in percorso, query, modulo, JSON e cookie, e il server continua');
+  Browser.Get('non-esiste/%ff').ExpectStatus(400).ExpectText('400 Richiesta non valida').ExpectText('il percorso non è testo UTF-8 valido');
+  Browser.Get('prove/vars.psp?a=%C3').ExpectStatus(400);
+  Browser.Get('stile.css?v=%00').ExpectStatus(400);
+  Browser.Send('POST', 'prove/vars.psp', FormType, 'b=caff%E8').ExpectStatus(400);
+  Answer := Browser.Send('POST', 'prove/vars.psp', 'application/json', '{"b": "a\u0000"}');
+  Answer.ExpectStatus(400).ExpectHeader('Content-Type', 'application/problem+json');
+  Self.Expect(StartsStr('{"status":400,"title":"Bad Request","detail":"un testo del corpo JSON non è testo UTF-8 valido', Answer.Body),
+    'il server ha risposto "' + ShortText(Answer.Body, 200) + '"');
+  Browser.WithHeader('Cookie', 'c=' + Chr(232)).Get('prove/vars.psp').ExpectStatus(400);
+  Self.ExpectNumber(200, Self.Status(Browser, 'index.psp'), 'la pagina dopo');
+  Self.Check('un modulo con file: il nome del file dev essere UTF-8, il contenuto no');
+  Browser.UploadFile('prove/vars.psp', 'b', 'caff' + Chr(232) + '.jpg', 'image/jpeg', 'x').ExpectStatus(400);
+  Browser.UploadFile('prove/vars.psp', 'b', 'caffè.jpg', 'image/jpeg', Chr(255) + Chr(216) + Chr(0)).ExpectStatus(200).ExpectText('|caffè.jpg|');
+  Self.Check('un intestazione che non è UTF-8 non rompe la visita: la pagina la riceve ripulita');
+  Browser.WithHeader('X-Prova', 'citt' + Chr(224)).Get('prove/vars.psp').ExpectStatus(200).ExpectText('|citt�|');
   Self.Check('errori a chi parla JSON: 404 e 405 come problema (application/problem+json); al browser la pagina di sempre');
   Answer := Browser.WithHeader('Accept', 'application/json').Get('non-esiste');
   Self.ExpectEquals('{"status":404,"title":"Not Found","detail":"/non-esiste"}', TrimRight(Answer.Body), 'il 404 in JSON');
@@ -1054,10 +1070,13 @@ begin
   Browser := Self.NewBrowser(Site);
   Browser.Get('rotta.psp');
   Browser.Post('manca.psp?x=1', ['a=1']);
+  Browser.Get('manca/caff' + Chr(232));
   Written := FileText(LogFile);
   Self.Check('registro: una riga per richiesta, con indirizzo, metodo, stato e durata');
   Self.Expect(HasMatch(Written, '^[0-9-]{10}T[0-9:]{8} 127\.0\.0\.1 GET 200 [0-9]+ms /index\.psp$'), 'manca la riga di /index.psp: ' + ShortText(Written, 300));
   Self.Expect(HasMatch(Written, ' POST 404 [0-9]+ms /manca\.psp$'), 'manca la riga di /manca.psp: ' + ShortText(Written, 300));
+  Self.Check('registro: un percorso che non è UTF-8 ha la sua riga da 400, coi byte ripuliti e senza un errore');
+  Self.Expect(HasMatch(Written, ' GET 400 [0-9]+ms /manca/caff�$'), 'manca la riga del 400: ' + ShortText(Written, 400));
   Self.Check('registro: l errore di una pagina sta nel registro, non sull uscita');
   Self.Expect(HasMatch(Written, ' GET 500 [0-9]+ms /rotta\.psp "rotta\.psp\(1,[0-9]+\): errore di esecuzione'), 'manca la riga di /rotta.psp: ' + ShortText(Written, 300));
   Self.Expect(Pos('rotta', Site.Output()) < 0, 'l errore è anche sull uscita');
