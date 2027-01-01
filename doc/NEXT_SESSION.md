@@ -44,7 +44,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   mezzo). **Fatta H6c** (`--schema=NOME`: la bozza di ciò che manca, scritta e mai applicata). **H6 è finita,
   tranne H6d**, ripresa il 2027-01-01 («procedi con H6d»), tappe D1–D3: **fatta D1** (nella libreria: `Length`,
   `NotNull`, `Unique`, `ForeignKey` nella mappatura; schema e bozza li scrivono). **Fatta D2** (nel motore:
-  gli attributi del file del sito, i testi italiani). Resta D3, la bottega. Scelte mie da confermare in `DA_DECIDERE.md`.
+  gli attributi del file del sito, i testi italiani). **Fatta D3** (la bottega dichiara i vincoli che le tre
+  cartelle di migrazioni hanno tutte; la prova confronta la bozza con la base: 289 verifiche). **H6 è finita.**
+  Scelte mie da confermare e cose trovate in `DA_DECIDERE.md`.
   **I prodotti della bottega sull'ORM**: approvato il 2026-12-27 in cinque tappe, con le scelte: il
   parametro delle formule lo dà il DAO per nome; il filtro fisso con due classi sulla stessa tabella;
   `PiuVenduti` e `RiscriviIndirizzi` restano SQL scritto. **Fatta P1** (proprietà calcolate:

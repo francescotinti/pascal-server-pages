@@ -115,6 +115,7 @@ begin
   Into.Table('ordini');
   { finché l'ordine non ha il suo codice la colonna resta NULL (è unica) }
   Into.EmptyIsNull('Codice');
+  Into.Unique('Codice');
   { il paese: la colonna paese contiene la sua chiave, che è un testo }
   Into.Reference('Nazione', 'Paese');
   { il legame: le righe hanno il numero dell'ordine in ordine_id, e si leggono nell'ordine in cui sono nate }

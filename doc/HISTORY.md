@@ -9,6 +9,30 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — H6d, D3: la bottega dichiara i suoi vincoli
+
+Terza tappa (codice di un agente con Opus 5.6, riletto qui). La mappatura della bottega ripete i vincoli che
+le tre cartelle di migrazioni hanno tutte: nel metodo `Mapping` lo slug unico di `TCategoria` e `TProdotto`,
+la versione `not null` di `TCategoria`, il codice unico di `TOrdine`; in `context.xml` nome e posta unici di
+`TUtente`, il nome `not null` e unico di `TEtichetta`. Servono solo alla bozza di `--schema=bottega`: lo
+schema vero resta nelle migrazioni, nessuna toccata.
+
+- **Nessuna lunghezza, nessuna chiave esterna**: la regola è dichiarare solo ciò che è vero sui tre server.
+  I `varchar(n)` sono solo di MySQL (li vuole per un testo con un indice), e nessuna cartella crea chiavi
+  esterne. Quindi `Length` e `ForeignKey` nella bottega non si vedono: sono provati nei test del motore.
+- **La prova** (`SchemaDraft`, 4 verifiche in più: la bottega è 289, 664 coi tre server): i vincoli sono
+  nella bozza su una base vuota, e ogni `unique` e `not null` della bozza (10, coi due della tabella di
+  mezzo) c'è davvero nella base SQLite nata dalle migrazioni. Sugli altri tre server la corrispondenza è
+  stata letta nei file SQL, non provata in automatico.
+- **Bozza contro migrazioni** (SQLite; il confronto è in `~/.cache/psp/h6d/bozza-bottega.txt`): sette tabelle
+  uguali; a `categorie` manca il `default 0` della versione; a `prodotti` le colonne `prezzo_offerta` e
+  `offerta_dal`, usate solo dalle formule (un sito nato dalla sola bozza non leggerebbe i prodotti); ad
+  `app_logs` l'indice `(level, id)`; `foto`, `registro`, `recuperi` non hanno una classe.
+- **Trovato, da decidere** (`DA_DECIDERE.md`): i vincoli che le migrazioni non hanno (chiavi esterne,
+  diversi `not null`); su MySQL la bozza scrive `default charset=utf8mb4` senza `collate`, quindi un
+  `unique` lì non distingue «Regalo» da «regalo» come fanno le tabelle della bottega.
+- **Giro qui**: 316 test, prove dal vivo 210, 10, 5, 664, risposte registrate 235, `tests/attese` invariato.
+
 ## 2027-01-01 — H6d: lunghezze e vincoli nella mappatura (libreria e motore)
 
 Chiesta dall'utente («procedi con H6d»); piano in tre tappe D1–D3 scritto qui, con le scelte mie segnate in

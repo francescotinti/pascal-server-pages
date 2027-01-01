@@ -98,6 +98,10 @@ begin
   { ciò che un prodotto nuovo non ha ancora resta NULL nella riga, non un testo vuoto }
   Into.EmptyIsNull('IndirizzoScritto');
   Into.EmptyIsNull('Slug');
+  { due prodotti non hanno lo stesso slug: è un vincolo della tabella (migrazione 008), detto qui per
+    la bozza di --schema. Il legame con la categoria non è una chiave esterna in nessuna delle tre
+    cartelle delle migrazioni, e quindi non si dichiara (ForeignKey) }
+  Into.Unique('Slug');
   { non è una colonna: la riempie chi conta le vendite }
   Into.Skip('Venduti');
   Into.Formula('PrezzoAttuale', PREZZO_ORA);

@@ -14,7 +14,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 
 - Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 10 verifiche), lo starter (5) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 285 verifiche:
+  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 289 verifiche:
   negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`
   per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`). Il server ha le sue accanto a quelle
   dell'emporio (`server.livetests.pas`: dieci prove, una per argomento, che si lanciano anche da sole:

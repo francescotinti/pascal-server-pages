@@ -85,6 +85,8 @@ type
     procedure ExternalProvider;
     procedure MigrationStatus;
     procedure SchemaDraft;
+    procedure DraftConstraints(const Draft: string);
+    function InDatabase(const Sql, Table, Column: string): Boolean;
     procedure ProtectedFiles;
     procedure RestApi;
     procedure MailThroughARelay;
@@ -2212,6 +2214,73 @@ begin
   Self.ExpectNumber(2, Command.WaitExit(20000), 'esito con una base che non ha classi');
   Self.Expect(Pos('--schema: nessuna classe conservata sta nella base «magazzino»', Command.Output()) >= 0, 'il motivo: ' + Command.Output());
   Command.Stop();
+  Self.DraftConstraints(First);
+end;
+
+{ Vero se la domanda, un conto su una tabella e una sua colonna, trova qualcosa nella base del sito. }
+function TBottegaLiveTests.InDatabase(const Sql, Table, Column: string): Boolean;
+var
+  Query: TPspDbSession;
+begin
+  Query := Self.Database(Sql);
+  try
+    Query.ParamText('tabella', Table);
+    Query.ParamText('colonna', Column);
+    Result := Query.FieldInt('quanti') > 0;
+  finally
+    Query.Finish();
+  end;
+end;
+
+{ I vincoli che le classi dichiarano, nella bozza scritta per una base vuota; e nessuno che la base
+  nata dalle migrazioni non abbia. }
+procedure TBottegaLiveTests.DraftConstraints(const Draft: string);
+const
+  UniqueIndexes = 'select count(*) as quanti from pragma_index_list(:tabella) l join pragma_index_info(l.name) i '
+    + 'where l."unique" = 1 and i.name = :colonna and (select count(*) from pragma_index_info(l.name)) = 1';
+  NotNullColumns = 'select count(*) as quanti from pragma_table_info(:tabella) where "notnull" = 1 and name = :colonna';
+var
+  Lines, Columns: TList<string>;
+  LineIndex, ColumnIndex, Declared: Int;
+  Table, Column: string;
+begin
+  Self.Check('schema dalle classi: i vincoli detti nel metodo Mapping (slug di categorie e prodotti, codice dell ordine, versione della categoria)');
+  Self.Expect(HasMatch(Draft, '^create table categorie \(.*slug text unique'), 'lo slug di una categoria non è unico: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table categorie \(.*versione integer not null'), 'la versione di una categoria può mancare: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table prodotti \(.*slug text unique'), 'lo slug di un prodotto non è unico: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table ordini \(.*codice text unique'), 'il codice di un ordine non è unico: ' + Draft);
+  Self.Check('schema dalle classi: i vincoli detti nel file del sito (nome e posta di un utente, nome di un etichetta)');
+  Self.Expect(HasMatch(Draft, '^create table utenti \(.*nome text unique'), 'il nome di un utente non è unico: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table utenti \(.*email text unique'), 'la posta di un utente non è unica: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table etichette \(.*nome text not null unique'), 'il nome di un etichetta: ' + Draft);
+  Self.Check('schema dalle classi: ogni unique e not null della bozza c è davvero nella base nata dalle migrazioni');
+  Declared := 0;
+  Lines := AllMatches(Draft, '^create table .*');
+  for LineIndex := 0 to Lines.Count - 1 do
+  begin
+    Table := AllBetween(Lines[LineIndex], 'create table ', ' (')[0];
+    { una colonna per voce: il nome, il tipo, i vincoli }
+    Columns := AllMatches(Lines[LineIndex], '[a-z_]+ (integer|text|real)( not null)?( unique)?[,)]');
+    for ColumnIndex := 0 to Columns.Count - 1 do
+    begin
+      Column := Copy(Columns[ColumnIndex], 0, Pos(' ', Columns[ColumnIndex]));
+      if Pos(' unique', Columns[ColumnIndex]) >= 0 then
+      begin
+        Declared := Declared + 1;
+        Self.Expect(Self.InDatabase(UniqueIndexes, Table, Column), 'nella base non è unica: ' + Table + '.' + Column);
+      end;
+      if Pos(' not null', Columns[ColumnIndex]) >= 0 then
+      begin
+        Declared := Declared + 1;
+        Self.Expect(Self.InDatabase(NotNullColumns, Table, Column), 'nella base può essere NULL: ' + Table + '.' + Column);
+      end;
+    end;
+  end;
+  { sei unique e quattro not null (due della tabella di mezzo delle etichette) }
+  Self.ExpectNumber(10, Declared, 'vincoli trovati nella bozza');
+  Self.Check('schema dalle classi: nessuna lunghezza e nessuna chiave esterna, che le migrazioni non hanno su tutti i server');
+  Self.ExpectNumber(0, CountIn(Draft, 'varchar('), 'lunghezze');
+  Self.ExpectNumber(0, CountIn(Draft, 'foreign key'), 'chiavi esterne');
 end;
 
 function TBottegaLiveTests.Outside(const Path: string): string;

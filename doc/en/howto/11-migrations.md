@@ -118,6 +118,25 @@ missing is written as a draft (`--schema`) and becomes a migration by hand.
    table that is already there comes out as a comment `-- …`: it says what to run after giving the rows a
    value. None of the constraints is checked before writing: it is the database that refuses.
 
+   From `examples/bottega/src/main/pascal/models/categoriamodel.pas` (the `Mapping` method of `TCategoria`):
+
+   ```pascal
+   Into.Unique('Slug');
+   Into.NotNull('Versione');
+   ```
+
+   and from `examples/bottega/context.xml`:
+
+   ```xml
+   <entity class="TEtichetta" table="etichette" db="bottega">
+     <property name="Nome" not-null="true" unique="true"/>
+   </entity>
+   ```
+
+   On an empty database `--schema=bottega` then writes `slug text unique`, `versione integer not null` and
+   `nome text not null unique`. Declare only what the migrations really create, on every server: the bottega has
+   no lengths and no foreign keys ([../objects/bottega.md](../objects/bottega.md), "Lengths and constraints").
+
 8. **A site on several servers: one folder per server.** The SQL files are not the same everywhere
    (self-numbering keys are written one way on SQLite, another on PostgreSQL, another on MySQL). The
    `driver` attribute says which server a folder is for, like `{vendor}` in the Flyway locations of Spring
@@ -162,7 +181,7 @@ The first writes lines such as `bottega: 001_catalogo.sql: applicata (20…`; th
 miss nothing, writes `-- bottega: alle classi non manca nulla`. The tests of the bottega check the same two
 things (`MigrationStatus` and `SchemaDraft` in `examples/bottega/src/test/pascal/bottega.livetests.pas`):
 
-    ./build.sh livetest -m bottega          # expected last line: ALL OK (285 checks)
+    ./build.sh livetest -m bottega          # expected last line: ALL OK (289 checks)
 
 ## Typical errors
 

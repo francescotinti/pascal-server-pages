@@ -139,7 +139,7 @@ dall'interno dello stesso oggetto passa dalla transazione (in Spring scavalchere
     ./build.sh compile -m bottega
     ./build.sh livetest -m bottega
 
-Attesa la riga «ALL OK (285 checks)». La prova (`examples/bottega/src/test/pascal/bottega.livetests.pas`,
+Attesa la riga «ALL OK (289 checks)». La prova (`examples/bottega/src/test/pascal/bottega.livetests.pas`,
 «prodotto: se il salvataggio fallisce a metà non resta scritto nulla») fa rifiutare alla base una scrittura
 a metà di `SaveProduct` e pretende che nome e caratteristiche tornino com'erano.
 

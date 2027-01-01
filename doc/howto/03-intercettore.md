@@ -130,7 +130,7 @@ guardia: senza utenti e senza il primo amministratore nell'ambiente (`BOTTEGA_AD
 `BOTTEGA_ADMIN_PASSWORD`, descritte in testa ad `examples/bottega/avvia.sh`) risponde 404 con «Pagina non
 trovata.»; con l'area accesa rimanda a `/admin/entra`.
 
-    ./build.sh livetest -m bottega         # ultima riga attesa: ALL OK (285 checks)
+    ./build.sh livetest -m bottega         # ultima riga attesa: ALL OK (289 checks)
 
 ## Errori tipici
 

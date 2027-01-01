@@ -35,6 +35,10 @@ begin
   Into.Table('categorie');
   { il blocco ottimistico: due che salvano la stessa scheda non si sovrascrivono in silenzio }
   Into.Version('Versione');
+  { i vincoli che la tabella ha su tutti e tre i server (le cartelle migrazioni*): servono alla bozza
+    di --schema; a rifiutare un doppione è la base, non l'ORM }
+  Into.Unique('Slug');
+  Into.NotNull('Versione');
 end;
 
 end.

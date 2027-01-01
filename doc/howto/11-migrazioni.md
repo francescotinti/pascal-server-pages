@@ -117,6 +117,25 @@ tabelle è l'`hbm2ddl.auto=validate` di Hibernate; l'`update` non c'è: ciò che
    una tabella che c'è già esce come commento `-- …`: dice che cosa eseguire dopo aver dato un valore alle
    righe. Nessuno dei vincoli è controllato prima di scrivere: è la base che rifiuta.
 
+   Da `examples/bottega/src/main/pascal/models/categoriamodel.pas` (il metodo `Mapping` di `TCategoria`):
+
+   ```pascal
+   Into.Unique('Slug');
+   Into.NotNull('Versione');
+   ```
+
+   e da `examples/bottega/context.xml`:
+
+   ```xml
+   <entity class="TEtichetta" table="etichette" db="bottega">
+     <property name="Nome" not-null="true" unique="true"/>
+   </entity>
+   ```
+
+   Su una base vuota `--schema=bottega` scrive allora `slug text unique`, `versione integer not null` e
+   `nome text not null unique`. Si dichiara solo ciò che le migrazioni creano davvero, su ogni server: la bottega
+   non ha lunghezze né chiavi esterne ([../oggetti/bottega.md](../oggetti/bottega.md), «Lunghezze e vincoli»).
+
 8. **Un sito su più server: una cartella per server.** I file SQL non sono gli stessi dappertutto (le chiavi
    che si numerano da sole si scrivono in un modo su SQLite, in un altro su PostgreSQL, in un altro su
    MySQL). L'attributo `driver` dice per quale server vale una cartella, come `{vendor}` nei percorsi di
@@ -160,7 +179,7 @@ Il primo scrive righe come `bottega: 001_catalogo.sql: applicata (20…`; il sec
 manca nulla, scrive `-- bottega: alle classi non manca nulla`. Le stesse due cose le controllano le prove
 della bottega (`MigrationStatus` e `SchemaDraft` in `examples/bottega/src/test/pascal/bottega.livetests.pas`):
 
-    ./build.sh livetest -m bottega          # ultima riga attesa: ALL OK (285 checks)
+    ./build.sh livetest -m bottega          # ultima riga attesa: ALL OK (289 checks)
 
 ## Errori tipici
 

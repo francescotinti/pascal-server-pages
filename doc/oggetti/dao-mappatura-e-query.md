@@ -464,3 +464,6 @@ quando ogni riga ne ha uno:
     alter table tessere add column codice varchar(12) unique;
 
 Su SQLite il commento dice che la tabella va rifatta: non c'è un altro modo.
+
+Nella bottega: `TCategoria`, `TProdotto` e `TOrdine` nel metodo `Mapping`, `TUtente` e `TEtichetta` in
+`context.xml` ([`bottega.md`](bottega.md), «Lunghezze e vincoli»).

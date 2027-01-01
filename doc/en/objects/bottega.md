@@ -56,6 +56,17 @@ database. What differs from SQLite:
 - on MySQL `create` and `alter` commit by themselves: a start interrupted halfway through a file leaves the
   tables already created, and one starts again from an empty database.
 
+**Lengths and constraints.** The mapping repeats the constraints that the migrations give the tables on all
+three servers, and no more: in the `Mapping` method the unique slug of `TCategoria` and of `TProdotto`, the
+`not null` version of `TCategoria`, the unique code of `TOrdine`; in `context.xml` the unique name and mail
+address of `TUtente` (`unique="true"`) and the name of `TEtichetta` (`not-null="true" unique="true"`). They
+serve one thing only, the draft of `--schema=bottega`: the real schema stays in the migrations, and it is the
+database that refuses a duplicate. There are no lengths: the `varchar(n)` are only in the MySQL folder, which
+wants them for the indexed texts, and elsewhere those columns are `text`. There are no foreign keys either,
+because none of the three folders creates any. The test of the bottega checks that every constraint of the
+draft is in the SQLite database born from the migrations; a new constraint is declared together with the file
+that creates it in the three folders.
+
 Who calls whom: the controller asks a DAO to fill in a model, then chooses the view; the view reads
 the model. A DAO is an ordinary Pascal class (not a site object) created on the database session
 of the request. In the bottega `context.xml` declares them (`<bean id="prodotti" class="TProdottoDao"/>`) and the

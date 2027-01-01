@@ -143,7 +143,7 @@ start, as `examples/bottega/avvia.sh` says). The call is the one in `doc/oggetti
 The expected answer is 201 with `Location: /api/prodotti/N`. The whole round (tokens, 401, 403, 415, 422,
 201, `PUT`, `DELETE`, audit log) is done by the test of the bottega:
 
-    ./build.sh livetest -m bottega          # expected last line: ALL OK (285 checks)
+    ./build.sh livetest -m bottega          # expected last line: ALL OK (289 checks)
 
 ## Typical errors
 

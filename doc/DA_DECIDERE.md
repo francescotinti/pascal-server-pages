@@ -184,6 +184,17 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   esterna detta dalla classe (come la cascata). Fuori: valori predefiniti, indici dichiarati, `unique` su
   più colonne, precisione dei numeri. Le lunghezze della mappatura e il `max-length` delle regole dei
   moduli (`Rules`) si dichiarano in due posti, senza che l'uno sappia dell'altro.
+- **Vincoli della bottega** (H6d D3, 2027-01-01): la mappatura dichiara solo ciò che le tre cartelle di migrazioni
+  hanno tutte (scelta dell'assistente), quindi nessuna lunghezza e nessuna chiave esterna. Le migrazioni non
+  hanno, e sarebbe da decidere se aggiungere con un file nuovo nelle tre cartelle: le chiavi esterne
+  (`prodotti.categoria_id`, `caratteristiche.prodotto_id`, `ordini_righe.ordine_id` e `prodotto_id`,
+  `foto.prodotto_id`, le due di `prodotti_etichette`; `ordini.paese` no, un paese può sparire); `not null` su
+  slug e nome delle categorie, nome, prezzo, giacenza e `in_vendita` dei prodotti, nome, impronta, ruolo e
+  attivo degli utenti; `unique` su `tariffe (zona, codice)`, che la mappatura non sa dire.
+- **La bozza su MySQL non dice l'ordinamento** (trovato il 2027-01-01): `create table … default charset=utf8mb4`
+  senza `collate`; con quello predefinito del server un `unique` considera uguali «Regalo» e «regalo». Le
+  tabelle della bottega sono `utf8mb4_bin`. Sarebbe una scelta nella libreria (un ordinamento dichiarato, o
+  `utf8mb4_bin` sempre).
 - **Costo rimasto dell'ORM nel negozio** (profilo con PDR del 2026-12-28, `HISTORY.md`), fatto
   il primo candidato (i più venduti della home con una lettura sola: home da −13% a −5% con una
   connessione, da −5% a +2% con 24). Le istruzioni preparate tenute da parte sono un piano approvato («Che

@@ -463,3 +463,6 @@ without it, and a comment in front of the statement says what to run once every 
     alter table tessere add column codice varchar(12) unique;
 
 On SQLite the comment says that the table must be made again: there is no other way.
+
+In the bottega: `TCategoria`, `TProdotto` and `TOrdine` in the `Mapping` method, `TUtente` and `TEtichetta` in
+`context.xml` ([`bottega.md`](bottega.md), "Lengths and constraints").

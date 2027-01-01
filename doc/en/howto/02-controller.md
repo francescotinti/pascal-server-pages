@@ -138,7 +138,7 @@ page «Pagina non trovata» with status 404.
 
     ./build.sh livetest -m scheletro       # expected last line: ALL OK (10 checks)
 
-For the actions: `./build.sh compile -m bottega` and `./build.sh livetest -m bottega` (`ALL OK (285 checks)`).
+For the actions: `./build.sh compile -m bottega` and `./build.sh livetest -m bottega` (`ALL OK (289 checks)`).
 
 ## Typical errors
 

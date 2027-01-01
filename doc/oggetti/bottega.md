@@ -54,6 +54,16 @@ SQLite. Che cosa cambia rispetto a SQLite:
 - su MySQL `create` e `alter` si confermano da sé: un avvio interrotto a metà di un file lascia le tabelle già
   create, e si riparte da una base vuota.
 
+**Lunghezze e vincoli.** La mappatura ripete i vincoli che le migrazioni danno alle tabelle su tutti e tre i
+server, nessuno di più: nel metodo `Mapping` lo slug unico di `TCategoria` e di `TProdotto`, la versione
+`not null` di `TCategoria`, il codice unico di `TOrdine`; in `context.xml` il nome e la posta unici di
+`TUtente` (`unique="true"`) e il nome di `TEtichetta` (`not-null="true" unique="true"`). Servono a una cosa
+sola, la bozza di `--schema=bottega`: lo schema vero resta nelle migrazioni, e a rifiutare un doppione è la
+base. Le lunghezze non ci sono: i `varchar(n)` sono solo nella cartella di MySQL, che li vuole per i testi con un
+indice, e altrove quelle colonne sono `text`. Non ci sono nemmeno chiavi esterne, perché nessuna delle tre
+cartelle ne crea. La prova della bottega controlla che ogni vincolo della bozza sia nella base SQLite nata dalle
+migrazioni; un vincolo nuovo si dichiara insieme al file che lo crea nelle tre cartelle.
+
 Chi chiama chi: il controller chiede a un DAO di riempire un model, poi sceglie la vista; la vista legge
 il model. Un DAO è una classe Pascal qualunque (non un oggetto del sito) creata sulla sessione della base
 della richiesta. Nella bottega li dichiara `context.xml` (`<bean id="prodotti" class="TProdottoDao"/>`) e li

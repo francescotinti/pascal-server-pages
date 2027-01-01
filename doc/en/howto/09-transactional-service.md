@@ -139,7 +139,7 @@ a call from inside the same object goes through the transaction (in Spring it wo
     ./build.sh compile -m bottega
     ./build.sh livetest -m bottega
 
-Expected line "ALL OK (285 checks)". The test (`examples/bottega/src/test/pascal/bottega.livetests.pas`,
+Expected line "ALL OK (289 checks)". The test (`examples/bottega/src/test/pascal/bottega.livetests.pas`,
 «prodotto: se il salvataggio fallisce a metà non resta scritto nulla») makes the database refuse a write
 halfway through `SaveProduct` and demands that name and features go back to what they were.
 
