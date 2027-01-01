@@ -75,6 +75,7 @@ type
     procedure JobsInAQueue;
     procedure TheSiteFileIsChecked;
     procedure MigrationsInTheSiteFile;
+    procedure MigrationsForEachDriver;
     procedure FlashAndSession;
     procedure WhoIsLoggedIn;
     procedure ProtectedAddresses;
@@ -2326,8 +2327,48 @@ begin
   AssertEquals('altra=/srv/sql', Registry.MigrationDb(1) + '=' + Registry.MigrationFolder(1));
   AssertEquals('sito.xml: <migrations db="A" path="due">: PspBeans.AddMigrations: le migrazioni della base «A» sono già dichiarate',
     ContextProblem('<migrations db="a" path="uno"/><migrations db="A" path="due"/>'));
-  AssertEquals('sito.xml: <migrations db="a" path="uno" quando="mai">: attributo sconosciuto «quando» (ammessi: db path)',
+  AssertEquals('sito.xml: <migrations db="a" path="uno" quando="mai">: attributo sconosciuto «quando» (ammessi: db driver path)',
     ContextProblem('<migrations db="a" path="uno" quando="mai"/>'));
+end;
+
+{ <migrations driver>: una cartella per server, e quella senza driver come riserva. }
+procedure TControllerTests.MigrationsForEachDriver;
+var
+  Registry: TPspBeanRegistry;
+  Problem: string;
+begin
+  Registry := TPspBeanRegistry.Create();
+  PspLoadContextText(Registry, '<beans><migrations db="shop" driver="postgres" path="migrations-postgres"/><migrations db="shop" path="migrations"/>'
+    + '<migrations db="Shop" driver="mysql" path="/srv/mysql"/><migrations db="logs" driver="sqlite" path="logs-sqlite"/>'
+    + '<migrations db="logs" driver="mysql" path="logs-mysql"/></beans>', '/srv/site/context.xml');
+  AssertEquals(5, Registry.MigrationCount());
+  AssertEquals('postgres||mysql', Registry.MigrationDriver(0) + '|' + Registry.MigrationDriver(1) + '|' + Registry.MigrationDriver(2));
+  { vince quella del driver, prima o dopo che sia scritta; le altre basi non c'entrano }
+  AssertEquals('/srv/site/migrations-postgres', Registry.MigrationFolderFor('shop', 'postgres'));
+  AssertEquals('/srv/mysql', Registry.MigrationFolderFor('SHOP', 'mysql'));
+  AssertEquals('/srv/site/migrations', Registry.MigrationFolderFor('shop', 'sqlite'));
+  AssertEquals('/srv/site/logs-sqlite', Registry.MigrationFolderFor('logs', 'sqlite'));
+  AssertEquals('', Registry.MigrationFolderFor('other', 'sqlite'));
+  Problem := '';
+  try
+    Registry.MigrationFolderFor('logs', 'postgres');
+  except
+    on E: Exception do
+      Problem := E.Message;
+  end;
+  AssertEquals('<migrations>: la base «logs» usa il driver postgres, ma ci sono cartelle di migrazioni solo per: sqlite, mysql '
+    + '(serve un elemento con driver="postgres", o uno senza driver)', Problem);
+  { i rifiuti alla lettura: il doppione, il driver che non c'è o vuoto }
+  AssertEquals('sito.xml: <migrations db="A" driver="mysql" path="due">: PspBeans.AddMigrations: le migrazioni della base «A» per il driver mysql sono già dichiarate',
+    ContextProblem('<migrations db="a" driver="mysql" path="uno"/><migrations db="A" driver="mysql" path="due"/>'));
+  AssertEquals('sito.xml: <migrations db="a" driver="mariadb" path="uno">: PspBeans.AddMigrations: driver sconosciuto «mariadb» (ammessi: sqlite, postgres, mysql; per MariaDB è mysql)',
+    ContextProblem('<migrations db="a" driver="mariadb" path="uno"/>'));
+  AssertEquals('sito.xml: <migrations db="a" driver="" path="uno">: manca l''attributo «driver»',
+    ContextProblem('<migrations db="a" driver="" path="uno"/>'));
+  { il driver di una base, dal suo indirizzo }
+  AssertEquals('sqlite', PspDbDriver('shop', '/srv/shop.sqlite'));
+  AssertEquals('postgres', PspDbDriver('shop', 'postgresql://user:x@host/shop'));
+  AssertEquals('mysql', PspDbDriver('shop', 'mariadb://user:x@host/shop'));
 end;
 
 function TControllerTests.ContextProblem(const Xml: string): string;

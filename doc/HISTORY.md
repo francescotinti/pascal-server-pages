@@ -9,6 +9,28 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — Una cartella di migrazioni per server: l'attributo `driver` di `<migrations>`
+
+Prima di tre tappe chieste dall'utente (le migrazioni della bottega per PostgreSQL e MySQL; il codice è di un
+agente con Opus 5.6, riletto qui). Una base aveva una sola cartella di migrazioni, e i file SQL non sono gli
+stessi su tutti i server. Ora `<migrations db="…" driver="postgres" path="…"/>` dice per quale server vale
+una cartella (`sqlite`, `postgres`, `mysql`, che vale anche per MariaDB): vince quella del server della
+base, altrimenti quella senza `driver`; se ci sono solo cartelle per altri server l'avvio si ferma e lo
+dice. Se ne applica sempre una sola. È l'equivalente delle cartelle `{vendor}` di Flyway in Spring Boot;
+il segnaposto nel percorso è stato scartato perché avrebbe spostato i file SQLite già applicati. **Scelta
+mia, da confermare** (`DA_DECIDERE.md`).
+
+- **Nel codice**: `PspDbDriver`, `PspValidDbDriver` (`pspdb.pas`); `AddMigrations` col driver e
+  `MigrationFolderFor` (`pspbean.pas`); `RunMigrations` (`pspdmain.pas`) ora decide tutte le cartelle
+  prima di applicarne una: «dichiarate due volte» esce prima che una base sia toccata (prima usciva dopo
+  aver applicato quelle del file del sito).
+- **Prove**: un test nuovo (313): la lettura del file del sito (accettato, doppione, driver sconosciuto) e
+  la scelta della cartella, anche sui tre server veri. Giro intero coi tre server e Redis: 313 test, prove
+  dal vivo 210, 10, 5, 285, risposte registrate 235.
+- **Non provato in automatico**: i messaggi composti in `pspdmain.pas` (la base che non è fra quelle di
+  `--db`, il doppione con `--migrations`): provati a mano dall'agente con `pspd`. Una base già migrata
+  con la cartella di riserva che passa a quella del suo driver: ci si aspetta «il file è cambiato», non provato.
+
 ## 2027-01-01 — Il riepilogo delle vendite provato su PostgreSQL, MariaDB e MySQL
 
 Chiesto dall'utente. La bottega nasce per SQLite e le sue migrazioni non vanno sugli altri server, quindi

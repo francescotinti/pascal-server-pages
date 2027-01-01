@@ -106,6 +106,21 @@ tabelle è l'`hbm2ddl.auto=validate` di Hibernate; l'`update` non c'è: ciò che
    (lunghezze, `not null`, `unique`, chiavi esterne: la mappatura non li conosce) e si salva a mano come
    file col numero successivo.
 
+8. **Un sito su più server: una cartella per server.** I file SQL non sono gli stessi dappertutto (le chiavi
+   che si numerano da sole si scrivono in un modo su SQLite, in un altro su PostgreSQL, in un altro su
+   MySQL). L'attributo `driver` dice per quale server vale una cartella, come `{vendor}` nei percorsi di
+   Flyway in Spring Boot:
+
+   ```xml
+   <migrations db="shop" path="migrations"/>
+   <migrations db="shop" driver="postgres" path="migrations-postgres"/>
+   <migrations db="shop" driver="mysql" path="migrations-mysql"/>
+   ```
+
+   Vince la cartella del server della base (lo dice l'indirizzo di `--db`; `mysql` vale anche per MariaDB);
+   se non c'è, quella senza `driver`. Se ne applica sempre una sola: ogni cartella contiene lo schema
+   intero, e un cambio è un file nuovo in ognuna.
+
 ## Provarlo
 
     ./build.sh compile -m bottega
@@ -134,6 +149,8 @@ della bottega (`MigrationStatus` e `SchemaDraft` in `examples/bottega/src/test/p
   numero («il nome di una migrazione comincia col suo numero (001_descrizione.sql)») fermano l'avvio.
 - Su MySQL e MariaDB `CREATE` e `ALTER` si confermano da sé, fuori dalla transazione del file: lì conviene
   un cambio di schema per file.
+- Ci sono solo cartelle per altri server: «<migrations>: la base «…» usa il driver postgres, ma ci sono
+  cartelle di migrazioni solo per: …».
 - Un passo compilato non ha impronta: cambiarlo dopo l'applicazione non lo fa rieseguire, senza alcun
   avviso. Una correzione è un passo nuovo con un numero nuovo.
 - Una proprietà `public` scrivibile aggiunta a un'entità è una colonna: senza la migrazione che la crea

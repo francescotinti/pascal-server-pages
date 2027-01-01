@@ -285,11 +285,6 @@ begin
     GetLogger(PspLogMigrations).Info('migrazioni di ' + Log[Line]);
 end;
 
-{ Le migrazioni dichiarate nel file del sito (<migrations db="…" path="…"/>) e quelle di
-  --migrations=NOME=CARTELLA, una per base di dati: all'avvio, prima del codice d'avvio del sito
-  e della prima richiesta. Un errore solleva un'eccezione: il server non parte con uno schema a
-  metà. --no-migrate le salta (le applica un altro, o le si vuole guardare prima); con StatusOnly
-  (--migrate-status) si scrive solo a che punto è ogni base. }
 { Le classi del sito che stanno in una tabella (il metodo Mapping, <entity> nel file del sito),
   provate contro la base vera dopo le migrazioni: '' se corrispondono. }
 function EntityProblem: string;
@@ -329,18 +324,45 @@ begin
     WriteLn(Draft[Index] + ';');
 end;
 
+{ La cartella dichiarata nel file del sito per una base, secondo il server dove sta: quella col suo
+  driver, altrimenti quella senza. }
+function SiteMigrationFolder(const Name: string): string;
+var
+  Target: string;
+begin
+  if not GHandler.Engine.Databases.Find(Name, Target) then
+    raise Exception.Create('<migrations>: la base «' + Name + '» non è fra quelle di --db');
+  Result := PspBeans().MigrationFolderFor(Name, PspDbDriver(Name, Target));
+end;
+
+{ Le migrazioni dichiarate nel file del sito (<migrations>) e quelle di
+  --migrations=NOME=CARTELLA, una cartella per base di dati: all'avvio, prima del codice d'avvio del sito
+  e della prima richiesta. Un errore solleva un'eccezione: il server non parte con uno schema a
+  metà. --no-migrate le salta (le applica un altro, o le si vuole guardare prima); con StatusOnly
+  (--migrate-status) si scrive solo a che punto è ogni base. }
 function RunMigrations(StatusOnly: Boolean): Int;
 var
   Index, Equal, Other: Int;
   Value, Name: string;
-  Seen: TList<String>;
+  Seen, SiteNames, SiteFolders, GivenNames, GivenFolders: TList<String>;
 begin
   Result := 0;
   Seen := TList<String>.Create();
+  SiteNames := TList<String>.Create();
+  SiteFolders := TList<String>.Create();
+  GivenNames := TList<String>.Create();
+  GivenFolders := TList<String>.Create();
+  { prima si decide tutto, poi si applica: una dichiarazione sbagliata non lascia una base migrata
+    e l'altra no }
   for Index := 0 to PspBeans().MigrationCount() - 1 do
   begin
-    Seen.Add(LowerCase(PspBeans().MigrationDb(Index)));
-    Result := Result + MigrateOne(PspBeans().MigrationDb(Index), PspBeans().MigrationFolder(Index), '<migrations>', StatusOnly);
+    Name := PspBeans().MigrationDb(Index);
+    { la stessa base può avere più elementi, uno per driver: la cartella è una sola }
+    if Seen.IndexOf(LowerCase(Name)) < 0 then
+    begin
+      Seen.Add(LowerCase(Name));
+      SiteNames.Add(Name);
+    end;
   end;
   for Index := 0 to GArgs.Count - 1 do
   begin
@@ -355,8 +377,15 @@ begin
       if Seen[Other] = LowerCase(Name) then
         raise Exception.Create('--migrations: le migrazioni della base «' + Name + '» sono dichiarate due volte');
     Seen.Add(LowerCase(Name));
-    Result := Result + MigrateOne(Name, Copy(Value, Equal + 1, Length(Value) - Equal - 1), '--migrations', StatusOnly);
+    GivenNames.Add(Name);
+    GivenFolders.Add(Copy(Value, Equal + 1, Length(Value) - Equal - 1));
   end;
+  for Index := 0 to SiteNames.Count - 1 do
+    SiteFolders.Add(SiteMigrationFolder(SiteNames[Index]));
+  for Index := 0 to SiteNames.Count - 1 do
+    Result := Result + MigrateOne(SiteNames[Index], SiteFolders[Index], '<migrations>', StatusOnly);
+  for Index := 0 to GivenNames.Count - 1 do
+    Result := Result + MigrateOne(GivenNames[Index], GivenFolders[Index], '--migrations', StatusOnly);
   if StatusOnly and (Seen.Count = 0) then
     raise Exception.Create('--migrate-status: nessuna cartella di migrazioni (--migrations=NOME=CARTELLA, o <migrations> nel file del sito)');
 end;

@@ -274,6 +274,11 @@ function PspDbProbe(Registry: TPspDbRegistry; const Name: string): string;
   mariadb://), altrimenti il file di SQLite. Senza parola d'ordine nell'indirizzo la prende da
   PSP_DB_<NOME>_PASSWORD. Un indirizzo sbagliato è un'eccezione che non riporta la parola. }
 function PspParseDbTarget(const Name, Target: string): TDbTarget;
+{ Il driver che serve la destinazione di una base: 'sqlite', 'postgres' o 'mysql' (che vale anche
+  per MariaDB, comunque sia scritto l'indirizzo). }
+function PspDbDriver(const Name, Target: string): string;
+{ Vero se Driver è uno di quei nomi, scritto in minuscolo. }
+function PspValidDbDriver(const Driver: string): Boolean;
 { Il tipo che SQLdb dà a una colonna dichiarata così; Known è falso se non lo riconosce (allora
   conta il valore della prima riga). }
 function PspFieldKindOf(const DeclaredType: string; out Known: Boolean): TPspFieldKind;
@@ -384,6 +389,21 @@ begin
   end;
   if (Result.Kind <> dkSqlite) and not Result.PasswordGiven then
     Result.Password := DbEnvironment('PSP_DB_' + UpperCase(Name) + '_PASSWORD');
+end;
+
+function PspDbDriver(const Name, Target: string): string;
+begin
+  case PspParseDbTarget(Name, Target).Kind of
+    dkPostgres: Result := 'postgres';
+    dkMysql: Result := 'mysql';
+  else
+    Result := 'sqlite';
+  end;
+end;
+
+function PspValidDbDriver(const Driver: string): Boolean;
+begin
+  Result := (Driver = 'sqlite') or (Driver = 'postgres') or (Driver = 'mysql');
 end;
 
 function PspSqlParamNames(const Sql: string): TList<String>;

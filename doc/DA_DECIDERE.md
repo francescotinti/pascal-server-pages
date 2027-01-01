@@ -113,6 +113,10 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   migrazione?).
 - I README di `migrationsdb`, `authdb` e `logkit` non sono stati riletti dall'utente.
 - Certificati client verso la base; basi in sola lettura.
+- **L'attributo `driver` di `<migrations>`** (scelta dell'assistente, 2027-01-01, da confermare): una cartella
+  di migrazioni per server, `<migrations db="…" driver="postgres" path="…"/>`, e quella senza `driver` come
+  riserva. Scartato: un segnaposto `{vendor}` nel percorso, come quello di Spring Boot per Flyway, che avrebbe spostato i file
+  SQLite già applicati.
 
 ## ORM
 

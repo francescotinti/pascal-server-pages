@@ -114,7 +114,17 @@ descrizione, `.sql`; conta il numero, non l'ordine alfabetico; gli altri file de
   un blocco esplicito.
 - **Dove si dichiarano**: nel file del sito, `<migrations db="NOME" path="CARTELLA"/>` (la cartella parte
   da quella del file, se non comincia con una barra): è il modo di bottega e scheletro, e i comandi d'avvio
-  non cambiano. Oppure `--migrations` sulla riga di comando. La stessa base in due posti ferma l'avvio.
+  non cambiano. Oppure `--migrations` sulla riga di comando. La stessa base in due posti ferma l'avvio,
+  prima di applicare qualunque file.
+- **Una cartella per server**: i file SQL dipendono dal server (le chiavi che si numerano da sole si scrivono
+  in tre modi). Nel file del sito `<migrations db="NOME" driver="postgres" path="CARTELLA"/>` vale solo se la
+  base è su quel server; i driver sono `sqlite`, `postgres` e `mysql` (anche per MariaDB), e li dice
+  l'indirizzo dato a `--db`. Per una base c'è al più un elemento senza `driver` e uno per driver. Vince
+  quello del driver della base; se non c'è, quello senza `driver`; se ci sono solo elementi per altri
+  driver l'avvio si ferma e li elenca. A una base si applica sempre una cartella sola, e
+  `--migrate-status` guarda la stessa (`MigrationFolderFor` in `pspbean.pas`); `--no-migrate` e `--schema`
+  non leggono nessuna cartella. I passi compilati (`PspAddMigrationStep`) valgono per tutti i server: il loro
+  numero dev'essere libero in ogni cartella. `--migrations` non ha il driver.
 - Nel file di configurazione: sezione `[migrations]`, una riga `nome = cartella` per base; `no-migrate = 1`
   in `[psp]`.
 

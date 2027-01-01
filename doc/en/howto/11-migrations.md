@@ -107,6 +107,21 @@ missing is written as a draft (`--schema`) and becomes a migration by hand.
    corrected (lengths, `not null`, `unique`, foreign keys: the mapping does not know them) and saved by hand
    as the file with the next number.
 
+8. **A site on several servers: one folder per server.** The SQL files are not the same everywhere
+   (self-numbering keys are written one way on SQLite, another on PostgreSQL, another on MySQL). The
+   `driver` attribute says which server a folder is for, like `{vendor}` in the Flyway locations of Spring
+   Boot:
+
+   ```xml
+   <migrations db="shop" path="migrations"/>
+   <migrations db="shop" driver="postgres" path="migrations-postgres"/>
+   <migrations db="shop" driver="mysql" path="migrations-mysql"/>
+   ```
+
+   The folder for the server of the database wins (the address in `--db` tells which one; `mysql` covers
+   MariaDB too); if there is none, the one without `driver`. Only one is ever applied: each folder holds the
+   whole schema, and a change is a new file in each of them.
+
 ## Trying it
 
     ./build.sh compile -m bottega
@@ -135,6 +150,8 @@ things (`MigrationStatus` and `SchemaDraft` in `examples/bottega/src/test/pascal
   a number («il nome di una migrazione comincia col suo numero (001_descrizione.sql)») stop the start.
 - On MySQL and MariaDB `CREATE` and `ALTER` commit by themselves, outside the transaction of the file:
   there one schema change per file is better.
+- There are only folders for other servers: «<migrations>: la base «…» usa il driver postgres, ma ci sono
+  cartelle di migrazioni solo per: …».
 - A compiled step has no checksum: changing it after it was applied does not run it again, with no warning.
   A correction is a new step with a new number.
 - A writable `public` property added to an entity is a column: without the migration that creates it the

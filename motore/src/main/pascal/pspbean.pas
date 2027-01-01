@@ -733,7 +733,7 @@ type
     FProtections: TList<TPspProtectRule>;
     { il numero, fra i DAO e i servizi, dell'oggetto che dice chi è entrato; -1 se non c'è }
     FAuthNumber: Int;
-    FMigrationDbs, FMigrationFolders: TList<String>;
+    FMigrationDbs, FMigrationDrivers, FMigrationFolders: TList<String>;
     FActionSets: TList<TPspActionSet>;
     { un riferimento a classe non può essere nil: il segno che c'è sta a parte }
     FErrorHandler: TPspErrorHandlerClass;
@@ -830,12 +830,20 @@ type
     { L'oggetto che dice chi è entrato (una classe che deriva da TPspAuth), quello della richiesta
       di Context; nil se il sito non ne dichiara uno. }
     function AuthBean(Context: TPspBeanContext): TObject;
-    { Le migrazioni di una base di dati (<migrations db="…" path="…"/> nel file del sito): la
-      cartella dei file SQL numerati che il server applica all'avvio (pspmigrate). Una per base. }
-    procedure AddMigrations(const Db, Folder: string);
+    { Le migrazioni di una base di dati (<migrations db="…" [driver="…"] path="…"/> nel file del
+      sito): la cartella dei file SQL numerati che il server applica all'avvio (pspmigrate). Per una
+      base, al più una cartella senza Driver (vale per qualunque server) e una per ogni driver
+      ('sqlite', 'postgres', 'mysql'). }
+    procedure AddMigrations(const Db, Folder: string; const Driver: string = '');
     function MigrationCount: Int;
     function MigrationDb(Index: Int): string;
+    { '' per la cartella che vale per qualunque server }
+    function MigrationDriver(Index: Int): string;
     function MigrationFolder(Index: Int): string;
+    { La cartella da applicare a una base servita da quel driver: la sua, se c'è, altrimenti quella
+      senza driver. Se ci sono solo cartelle per altri driver è un errore che li dice; '' se per la
+      base non è dichiarato nulla. }
+    function MigrationFolderFor(const Db, Driver: string): string;
     { ---- il file del sito: classi per nome, oggetti dichiarati, proprietà riempite ---- }
     { La chiama l'unità generata, per ogni controller, intercettore, classe degli errori, DAO e servizio. }
     procedure ProvideWiring(Wiring: TPspWiring);
@@ -1976,6 +1984,7 @@ begin
   FProtections := TList<TPspProtectRule>.Create();
   FAuthNumber := -1;
   FMigrationDbs := TList<String>.Create();
+  FMigrationDrivers := TList<String>.Create();
   FMigrationFolders := TList<String>.Create();
   FClassByName := TDictionary<string, TPspBeanClass>.Create();
   FClassByLowerName := TDictionary<string, TPspBeanClass>.Create();
@@ -2357,17 +2366,26 @@ begin
     Result := ObtainBean(FAuthNumber, Context);
 end;
 
-procedure TPspBeanRegistry.AddMigrations(const Db, Folder: string);
+procedure TPspBeanRegistry.AddMigrations(const Db, Folder: string; const Driver: string = '');
 var
   Index: Int;
 begin
   CheckOpen('PspBeans.AddMigrations');
   if (Db = '') or (Folder = '') then
     raise Exception.Create('PspBeans.AddMigrations: servono il nome della base di dati e la cartella');
+  if (Driver <> '') and not PspValidDbDriver(Driver) then
+    raise Exception.Create('PspBeans.AddMigrations: driver sconosciuto «' + Driver
+      + '» (ammessi: sqlite, postgres, mysql; per MariaDB è mysql)');
   for Index := 0 to FMigrationDbs.Count - 1 do
-    if LowerCase(FMigrationDbs[Index]) = LowerCase(Db) then
-      raise Exception.Create('PspBeans.AddMigrations: le migrazioni della base «' + Db + '» sono già dichiarate');
+    if (LowerCase(FMigrationDbs[Index]) = LowerCase(Db)) and (FMigrationDrivers[Index] = Driver) then
+    begin
+      if Driver = '' then
+        raise Exception.Create('PspBeans.AddMigrations: le migrazioni della base «' + Db + '» sono già dichiarate');
+      raise Exception.Create('PspBeans.AddMigrations: le migrazioni della base «' + Db + '» per il driver ' + Driver
+        + ' sono già dichiarate');
+    end;
   FMigrationDbs.Add(Db);
+  FMigrationDrivers.Add(Driver);
   FMigrationFolders.Add(Folder);
 end;
 
@@ -2381,9 +2399,40 @@ begin
   Result := FMigrationDbs[Index];
 end;
 
+function TPspBeanRegistry.MigrationDriver(Index: Int): string;
+begin
+  Result := FMigrationDrivers[Index];
+end;
+
 function TPspBeanRegistry.MigrationFolder(Index: Int): string;
 begin
   Result := FMigrationFolders[Index];
+end;
+
+function TPspBeanRegistry.MigrationFolderFor(const Db, Driver: string): string;
+var
+  Index: Int;
+  Others: string;
+begin
+  Result := '';
+  Others := '';
+  for Index := 0 to FMigrationDbs.Count - 1 do
+  begin
+    if LowerCase(FMigrationDbs[Index]) <> LowerCase(Db) then
+      Continue;
+    if FMigrationDrivers[Index] = Driver then
+      Exit(FMigrationFolders[Index]);
+    if FMigrationDrivers[Index] = '' then
+      Result := FMigrationFolders[Index]
+    else if Others = '' then
+      Others := FMigrationDrivers[Index]
+    else
+      Others := Others + ', ' + FMigrationDrivers[Index];
+  end;
+  if (Result = '') and (Others <> '') then
+    raise Exception.Create('<migrations>: la base «' + Db + '» usa il driver ' + Driver
+      + ', ma ci sono cartelle di migrazioni solo per: ' + Others + ' (serve un elemento con driver="' + Driver
+      + '", o uno senza driver)');
 end;
 
 { Il valore di un attributo di <security> com'è nella risposta: Unset se non è scritto (si eredita). }

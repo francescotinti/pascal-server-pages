@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, Streams, Generics.Collections, IO.Files, basedb.target, basedb.connection, pspdb,
-  pspengine, migrationsdb.migrator, pspmigrate, pspauth, pspsession, pspsessiondb;
+  pspengine, pspbean, migrationsdb.migrator, pspmigrate, pspauth, pspsession, pspsessiondb;
 
 type
   { Un passo compilato di prova: aggiunge una riga, oppure fallisce dopo averla aggiunta, oppure
@@ -37,7 +37,7 @@ type
     function PageFailure: string;
     function Runner: TMotoreDiProva;
     function States: string;
-    procedure OnServer(const Address: string);
+    procedure OnServer(const Address, Driver: string);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -380,8 +380,9 @@ begin
 end;
 
 { Le stesse cose contro un server: la tabella dei segni e quelle di prova si tolgono prima e dopo. }
-procedure TMigrateTests.OnServer(const Address: string);
+procedure TMigrateTests.OnServer(const Address, Driver: string);
 var
+  Site: TPspBeanRegistry;
   Registry: TPspDbRegistry;
   Backend: TPspDbSessionBackend;
   First, Second: TPspSessionStore;
@@ -402,7 +403,12 @@ begin
     + 'insert into psp_prova_migra (id, nome) values (1, ''uno; due'');');
   WriteSql('2_riga.sql', 'insert into psp_prova_migra (id, nome) values (2, ''due'');');
   Log := TList<String>.Create();
-  Migrator := TPspMigrator.Create('server', Address, FFolder + '/sql');
+  { la cartella è quella dichiarata per il driver di questo server, non la riserva }
+  AssertEquals(Driver, PspDbDriver('server', Address));
+  Site := TPspBeanRegistry.Create();
+  Site.AddMigrations('server', FFolder + '/any');
+  Site.AddMigrations('server', FFolder + '/sql', Driver);
+  Migrator := TPspMigrator.Create('server', Address, Site.MigrationFolderFor('server', PspDbDriver('server', Address)));
   AssertEquals(2, Migrator.Apply(Log));
   AssertEquals(0, Migrator.Apply(Log));
   { una riga che fallisce: la riga buona prima di lei non resta (è un insert, anche su MySQL) }
@@ -570,9 +576,9 @@ end;
 
 procedure TMigrateTests.Servers;
 begin
-  OnServer(GetEnvironmentVariable('PSP_TEST_PG'));
-  OnServer(GetEnvironmentVariable('PSP_TEST_MYSQL'));
-  OnServer(GetEnvironmentVariable('PSP_TEST_MYSQL8'));
+  OnServer(GetEnvironmentVariable('PSP_TEST_PG'), 'postgres');
+  OnServer(GetEnvironmentVariable('PSP_TEST_MYSQL'), 'mysql');
+  OnServer(GetEnvironmentVariable('PSP_TEST_MYSQL8'), 'mysql');
 end;
 
 initialization

@@ -685,7 +685,7 @@ end;
 { BaseFolder: la cartella del file del sito, da cui partono i percorsi relativi. }
 procedure LoadElement(Registry: TPspBeanRegistry; Element: TXMLElement; DefaultAutowire: Boolean; const BaseFolder: string);
 var
-  Folder: string;
+  Folder, Driver: string;
 begin
   case Element.Name of
     'class':
@@ -800,13 +800,16 @@ begin
     'migrations':
       begin
         { i file SQL numerati di una base di dati: la cartella è accanto a questo file, se non
-          comincia con una barra }
-        CheckAttributes(Element, ' db path ');
+          comincia con una barra. Con driver vale solo se la base è di quel server }
+        CheckAttributes(Element, ' db driver path ');
         NoChildren(Element);
         Folder := Required(Element, 'path');
         if Folder[0] <> 47 then
           Folder := BaseFolder + '/' + Folder;
-        Registry.AddMigrations(Required(Element, 'db'), Folder);
+        Driver := '';
+        if Element.HasAttribute('driver') then
+          Driver := Required(Element, 'driver');
+        Registry.AddMigrations(Required(Element, 'db'), Folder, Driver);
       end;
   else
     raise Exception.Create('elemento sconosciuto (ammessi: class, object, bean, job, job-queue, controller, action, interceptor, '

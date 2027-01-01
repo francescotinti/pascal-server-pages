@@ -118,7 +118,16 @@ description, `.sql`; the number counts, not the alphabetical order; other files 
 - **Where they are declared**: in the site file, `<migrations db="NAME" path="FOLDER"/>` (the folder starts
   from that of the file, unless it begins with a slash): this is how bottega and scheletro do it, and the
   start-up commands do not change. Or `--migrations` on the command line. The same database in two places
-  stops the start-up.
+  stops the start-up, before any file is applied.
+- **One folder per server**: SQL files depend on the server (self-numbering keys are written in three ways).
+  In the site file `<migrations db="NAME" driver="postgres" path="FOLDER"/>` counts only if the database is on
+  that server; the drivers are `sqlite`, `postgres` and `mysql` (MariaDB too), and the address given to
+  `--db` tells which one it is. For one database there is at most one element without `driver` and one per
+  driver. The one for the driver of the database wins; if there is none, the one without `driver`; if there
+  are only elements for other drivers the start-up stops and lists them. A single folder is ever applied to
+  a database, and `--migrate-status` looks at the same one (`MigrationFolderFor` in `pspbean.pas`);
+  `--no-migrate` and `--schema` read no folder at all. Compiled steps (`PspAddMigrationStep`) hold for every
+  server: their number must be free in every folder. `--migrations` has no driver.
 - In the configuration file: section `[migrations]`, one line `name = folder` per database; `no-migrate = 1`
   in `[psp]`.
 

@@ -139,6 +139,10 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
 - **Sottoquery come in HQL, costi, how-to** (approvato il 2026-12-30: A1, A2, M, D in quest'ordine;
   `doc/ROADMAP.md`). **Fatta A1** (`all`, `any`, `some`, `every`; la sottoquery fra i valori di `select`). **Fatta A2** (oggetti confrontati per chiave, `member of`, `elements()`). **Fatta M** (la misura: nella libreria, su 6 000 righe e quattro basi; `HISTORY.md`). **Fatta D** (tredici how-to in `doc/howto/`, con la traduzione). **Il piano è finito.** **Fatto dopo** (2026-12-31, approvato dall'utente): il primo uso in un sito, il riepilogo delle vendite della bottega (`/admin/riepilogo`, `TSummaryService`: `group by`, sottoquery, sola lettura). Da decidere dall'utente: le scelte mie di A2 e quelle del riepilogo (`doc/DA_DECIDERE.md`). Prima, chiesto dall'utente: Blaise al commit `742b5a5` e le
   librerie ricompilate (fatto).
+- **La bottega su PostgreSQL e MySQL** (chiesto dall'utente il 2027-01-01, tre tappe): **fatta la 1** (l'attributo
+  `driver` di `<migrations>`: una cartella per server; scelta mia da confermare, `DA_DECIDERE.md`). Restano la 2 (le
+  cartelle della bottega per PostgreSQL e MySQL, con le colonne di data vere su PostgreSQL) e la 3 (una prova
+  ripetibile del sito sui tre server).
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 
