@@ -67,7 +67,7 @@ la classe sta nella tabella lo dice un metodo, `Mapping`, oppure l'elemento `<en
    ```pascal
      Into.Table('prodotti');
      { poche colonne hanno un nome diverso dalla proprietà }
-     Into.Column('OffertaFinoAl', 'offerta_al');
+     Into.Column('OfferEnd', 'offerta_al');
      { … }
      Into.EmptyIsNull('Slug');
      { … }

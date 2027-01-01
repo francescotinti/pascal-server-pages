@@ -14,10 +14,11 @@ var
   UltimoDelMese := Primo;
   UltimoDelMese.Day := Primo.DaysInMonth();
   DB.Prepare(BASE, 'update prodotti set offerta_dal = :dal, offerta_al = :al where prezzo_offerta is not null');
-  DB.Param('dal', Primo.ToString());
-  DB.Param('al', UltimoDelMese.ToString());
+  { date e non testi: su PostgreSQL una colonna date non accetta un testo }
+  DB.Param('dal', Primo);
+  DB.Param('al', UltimoDelMese);
   DB.Execute;
   DB.Prepare(BASE, 'update ordini set creato = :d where stato = :s');
-  DB.Param('d', LocalNow(SystemOffset()).Date.ToString()); DB.Param('s', 'demo');
+  DB.Param('d', LocalNow(SystemOffset()).Date); DB.Param('s', 'demo');
   DB.Execute;
 %>

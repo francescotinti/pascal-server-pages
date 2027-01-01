@@ -291,7 +291,7 @@ anche nella versione attuale, salvo le voci segnate «ramo `fpc`».
   ✅ **Il primo uso in un sito** (2026-12-31): il riepilogo delle vendite della bottega, `/admin/riepilogo`
   (`group by`, sottoquery nel `select`, `not exists`, un servizio `[Transactional('read-only')]`).
 - **La bottega su PostgreSQL e MySQL** (utente, 2027-01-01). ✅ 1: `<migrations driver>`, una cartella di
-  migrazioni per server. 2: le cartelle della bottega per PostgreSQL e MySQL, date vere su PostgreSQL. 3: una
+  migrazioni per server. ✅ 2: le cartelle della bottega per PostgreSQL e MySQL, date vere. 3: una
   prova ripetibile del sito sui tre server.
 
 ## Rischi noti

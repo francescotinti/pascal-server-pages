@@ -107,8 +107,17 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
 - `basedb`: tempo massimo di SQLite per istruzione anche nelle pagine; numeri in due copie; `pspdao` nella
   libreria; il motore pubblicato come libreria.
 - Migrazioni: l'impronta di un passo compilato; il blocco fra due programmi che partono insieme; emporio e
-  negozio sulle migrazioni; i file della bottega per PostgreSQL e MySQL (una prima bozza, fatta con `sed` per
-  una prova, è in `~/.cache/psp/prova-motori`: `HISTORY.md`, 2027-01-01; su PostgreSQL mancano le colonne `date`).
+  negozio sulle migrazioni.
+- **La bottega su PostgreSQL, MySQL e MariaDB** (2027-01-01; scelte dell'assistente, da confermare): tre
+  cartelle con lo schema intero (`migrazioni`, `migrazioni-postgres`, `migrazioni-mysql`), una sola per MySQL e
+  MariaDB; date in colonne `date` e `timestamp`/`datetime` con l'ora del posto, solo `app_logs.logged_at` in ora
+  universale; su MySQL testi `utf8mb4_bin`, che distinguono maiuscole e accenti come SQLite. I dati di una base
+  SQLite non si portano di là. Ogni cambio dello schema va scritto tre volte.
+- **Byte che non sono UTF-8 in una richiesta** (trovato il 2027-01-01 con la bottega): SQLite li accetta; PostgreSQL
+  li rifiuta anche in una ricerca (`/cucina/%ff`: 503 invece di 404) e con loro il carattere zero (in un corpo
+  JSON: 503 invece di 201), MySQL e MariaDB quando si scrivono (nome `%ff` in `/admin/entra`: 503 invece di 401).
+  Ogni volta è una riga d'errore nei registri, che chiunque può provocare. Da decidere: se il motore debba
+  rispondere 400 a un indirizzo o a un modulo che non è UTF-8, per tutti i siti, o lasciare com'è.
 - Foto della bottega: una foto nuova può prendere il numero di una tolta (`autoincrement` con una
   migrazione?).
 - I README di `migrationsdb`, `authdb` e `logkit` non sono stati riletti dall'utente.
@@ -275,7 +284,7 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   col testo della colonna; lo vede il ruolo `ordini` (e l'amministratore). `ordini_righe.prodotto_id` non ha
   un indice: coi dati dimostrativi la pagina risponde in un millisecondo, con molti ordini il `not exists`
   potrebbe volerlo (una migrazione nuova: non aggiunta). Su PostgreSQL, MariaDB e MySQL provata a mano il
-  2027-01-01 su una copia adattata delle migrazioni (`HISTORY.md`): pagina identica a SQLite. La prova non tenta una
+  2027-01-01 con le migrazioni del sito: pagina identica a SQLite. La prova non tenta una
   scrittura dentro il metodo di sola lettura (il rifiuto è provato dai test del motore).
 - **`Need`** (H4d): è una chiamata esplicita, non un proxy: chi tocca un legame senza chiederlo trova
   `nil` o una lista vuota, senza errore. Il gruppo è tutta la ricerca, senza un tetto (`@BatchSize`):
@@ -340,7 +349,10 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   L'installazione come servizio di sistema (serve root).
 - **Servizi veri**: un relay di posta su Internet, Prometheus, un raccoglitore dei registri, Redis (provato
   Valkey), altri fornitori OpenID oltre Google.
-- **PostgreSQL e MySQL**: bottega e `TPspDao` (le istruzioni sono per SQLite); una base che cade sotto un
+- **PostgreSQL e MySQL**: la bottega è provata a mano sui tre server (2027-01-01: negozio, ordini, API e area,
+  pagine uguali a SQLite), ma nessuna prova automatica la rifà; lì non sono provati l'ingresso con un fornitore
+  esterno, i codici di riserva, la revoca di un token, «Rifai le misure» delle foto, il sito sotto carico e una
+  base PostgreSQL che non ordina i testi per byte (provata solo `C.UTF-8`). Una base che cade sotto un
   server acceso; il server senza `libpq`, `libmariadb` o `libssl.so.3`.
 - **Più programmi insieme**: la stessa coda sotto carico, orologi discordi, più macchine.
 - **Sotto carico e nel tempo**: `--compress` con 24 thread, l'impronta di `<etag>` su pagine grandi, i

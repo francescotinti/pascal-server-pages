@@ -1497,13 +1497,8 @@ begin
         Result := PspBoolean(Target.InOfferta);
       end;
     'offertafinoal':
-      if IsAssignment then
       begin
-        PspBeanNeedCount(Args, 1, 'TProdotto.OffertaFinoAl');
-        Target.OffertaFinoAl := PspBeanText(Args, 0, 'TProdotto.OffertaFinoAl');
-      end
-      else
-      begin
+        PspBeanReadOnly(IsAssignment, 'TProdotto.OffertaFinoAl');
         PspBeanNeedCount(Args, 0, 'TProdotto.OffertaFinoAl');
         Result := PspText(Target.OffertaFinoAl);
       end;
@@ -1622,7 +1617,7 @@ begin
     + 'property Prezzo: Int read write;' + #10
     + 'property PrezzoAttuale: Int read write;' + #10
     + 'property InOfferta: Boolean read;' + #10
-    + 'property OffertaFinoAl: string read write;' + #10
+    + 'property OffertaFinoAl: string read;' + #10
     + 'property Giacenza: Int read write;' + #10
     + 'property PesoG: Int read write;' + #10
     + 'property Venduti: Int read write;' + #10
@@ -1674,6 +1669,7 @@ begin
   Result := ''
     + 'property Slug: string read write;' + #10
     + 'property Arrivato: TDate read write;' + #10
+    + 'property OfferEnd: TDate read write;' + #10
     + 'property Promozione: Boolean read write;' + #10
     + 'property Sconto: Int read write;' + #10
     + 'property IndirizzoScritto: string read write;' + #10
@@ -1686,6 +1682,7 @@ begin
   case Name of
     'slug': Result := PspText(TProdotto(Bean).Slug);
     'arrivato': Result := PspFromDate(TProdotto(Bean).Arrivato);
+    'offerend': Result := PspFromDate(TProdotto(Bean).OfferEnd);
     'promozione': Result := PspBoolean(TProdotto(Bean).Promozione);
     'sconto': Result := PspInteger(Int64(TProdotto(Bean).Sconto));
     'indirizzoscritto': Result := PspText(TProdotto(Bean).IndirizzoScritto);
@@ -1699,6 +1696,7 @@ begin
   case Name of
     'slug': TProdotto(Bean).Slug := PspBeanText(Args, 0, 'TProdotto.Slug');
     'arrivato': TProdotto(Bean).Arrivato := PspToDate(Args[0], 'TProdotto.Arrivato');
+    'offerend': TProdotto(Bean).OfferEnd := PspToDate(Args[0], 'TProdotto.OfferEnd');
     'promozione': TProdotto(Bean).Promozione := PspBeanBoolean(Args, 0, 'TProdotto.Promozione');
     'sconto': TProdotto(Bean).Sconto := Int(PspBeanInteger(Args, 0, 'TProdotto.Sconto'));
     'indirizzoscritto': TProdotto(Bean).IndirizzoScritto := PspBeanText(Args, 0, 'TProdotto.IndirizzoScritto');
@@ -1805,13 +1803,8 @@ begin
         Result := PspBoolean(Target.InOfferta);
       end;
     'offertafinoal':
-      if IsAssignment then
       begin
-        PspBeanNeedCount(Args, 1, 'TProdottoInVendita.OffertaFinoAl');
-        Target.OffertaFinoAl := PspBeanText(Args, 0, 'TProdottoInVendita.OffertaFinoAl');
-      end
-      else
-      begin
+        PspBeanReadOnly(IsAssignment, 'TProdottoInVendita.OffertaFinoAl');
         PspBeanNeedCount(Args, 0, 'TProdottoInVendita.OffertaFinoAl');
         Result := PspText(Target.OffertaFinoAl);
       end;
@@ -1930,7 +1923,7 @@ begin
     + 'property Prezzo: Int read write;' + #10
     + 'property PrezzoAttuale: Int read write;' + #10
     + 'property InOfferta: Boolean read;' + #10
-    + 'property OffertaFinoAl: string read write;' + #10
+    + 'property OffertaFinoAl: string read;' + #10
     + 'property Giacenza: Int read write;' + #10
     + 'property PesoG: Int read write;' + #10
     + 'property Venduti: Int read write;' + #10
@@ -1982,6 +1975,7 @@ begin
   Result := ''
     + 'property Slug: string read write;' + #10
     + 'property Arrivato: TDate read write;' + #10
+    + 'property OfferEnd: TDate read write;' + #10
     + 'property Promozione: Boolean read write;' + #10
     + 'property Sconto: Int read write;' + #10
     + 'property IndirizzoScritto: string read write;' + #10
@@ -1994,6 +1988,7 @@ begin
   case Name of
     'slug': Result := PspText(TProdottoInVendita(Bean).Slug);
     'arrivato': Result := PspFromDate(TProdottoInVendita(Bean).Arrivato);
+    'offerend': Result := PspFromDate(TProdottoInVendita(Bean).OfferEnd);
     'promozione': Result := PspBoolean(TProdottoInVendita(Bean).Promozione);
     'sconto': Result := PspInteger(Int64(TProdottoInVendita(Bean).Sconto));
     'indirizzoscritto': Result := PspText(TProdottoInVendita(Bean).IndirizzoScritto);
@@ -2007,6 +2002,7 @@ begin
   case Name of
     'slug': TProdottoInVendita(Bean).Slug := PspBeanText(Args, 0, 'TProdottoInVendita.Slug');
     'arrivato': TProdottoInVendita(Bean).Arrivato := PspToDate(Args[0], 'TProdottoInVendita.Arrivato');
+    'offerend': TProdottoInVendita(Bean).OfferEnd := PspToDate(Args[0], 'TProdottoInVendita.OfferEnd');
     'promozione': TProdottoInVendita(Bean).Promozione := PspBeanBoolean(Args, 0, 'TProdottoInVendita.Promozione');
     'sconto': TProdottoInVendita(Bean).Sconto := Int(PspBeanInteger(Args, 0, 'TProdottoInVendita.Sconto'));
     'indirizzoscritto': TProdottoInVendita(Bean).IndirizzoScritto := PspBeanText(Args, 0, 'TProdottoInVendita.IndirizzoScritto');

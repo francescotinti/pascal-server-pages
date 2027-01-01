@@ -320,9 +320,12 @@ begin
   if Db().EOF() then
     Exit;
   SlugCategoria := Db().Field('slug');
-  { niente testi fissi nell'istruzione: anche la barra arriva come parametro }
-  Db().Prepare(BASE, 'update prodotti set indirizzo = :prefisso || slug where categoria_id = :id and slug is not null');
-  Db().ParamText('prefisso', SlugCategoria + '/');
+  { l'indirizzo si compone con replace, che c'è su ogni server: in «cucina/*» l'asterisco (che uno
+    slug non ha mai) diventa lo slug del prodotto. Su MySQL e MariaDB l'operatore || è un «o», e
+    scriverebbe 1 senza dare errore. Niente testi fissi nell'istruzione: anche questi sono parametri }
+  Db().Prepare(BASE, 'update prodotti set indirizzo = replace(:pattern, :mark, slug) where categoria_id = :id and slug is not null');
+  Db().ParamText('pattern', SlugCategoria + '/*');
+  Db().ParamText('mark', '*');
   Db().ParamInteger('id', CategoriaId);
   Db().Execute();
   { scritto con l'SQL, alle spalle della sessione: ciò che aveva letto non vale più }

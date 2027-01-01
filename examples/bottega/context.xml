@@ -286,6 +286,11 @@
 
   <!-- Lo schema della base: i file SQL numerati della cartella migrazioni/, accanto a questo file.
        All'avvio il programma applica quelli che la base non ha ancora, in ordine, prima di global.psp
-       (doc/TECNICO.md, «Migrazioni»). Un cambio dello schema è un file nuovo in coda. -->
+       (doc/TECNICO.md, «Migrazioni»). Un cambio dello schema è un file nuovo in coda.
+       Le cartelle sono tre, una per server, ognuna con lo schema intero: vale quella del driver della
+       base data con db (mysql è anche MariaDB), e la prima, senza driver, per SQLite. Un cambio è
+       quindi un file nuovo, con lo stesso numero, in tutte e tre. -->
   <migrations db="bottega" path="migrazioni"/>
+  <migrations db="bottega" driver="postgres" path="migrazioni-postgres"/>
+  <migrations db="bottega" driver="mysql" path="migrazioni-mysql"/>
 </beans>

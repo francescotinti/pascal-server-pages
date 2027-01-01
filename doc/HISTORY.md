@@ -9,6 +9,39 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — La bottega su PostgreSQL, MySQL e MariaDB
+
+Seconda tappa (codice di un agente con Opus 5.6, riletto qui). La bottega ha ora tre cartelle di
+migrazioni, ognuna con lo schema intero: `migrazioni` (SQLite, non toccata), `migrazioni-postgres`,
+`migrazioni-mysql` (una sola per MySQL 8.4 e MariaDB 11.8), dichiarate in `context.xml` con `driver`.
+
+- **Tipi**: le chiavi si numerano nel modo del server; i giorni (`offerta_dal`, `offerta_al`, `arrivato`)
+  sono `date`; i momenti nell'ora del posto (`ordini.creato`, `utenti.creato`, `ultimo_accesso`,
+  `registro.quando`) `timestamp` su PostgreSQL e `datetime` su MySQL; `app_logs.logged_at` è in ora
+  universale (`timestamptz`, `datetime(3)`). Su MySQL i testi con un indice sono `varchar` e le tabelle
+  `utf8mb4_bin`, perché maiuscole e accenti contino come su SQLite. Gli importi degli ordini hanno
+  `default 0` (l'ordine dimostrativo aveva il totale nullo, e su PostgreSQL finiva in fondo).
+- **Era questo l'errore su PostgreSQL** («date >= text»): le date dell'offerta erano colonne `text`.
+- **Correzioni al sito**, perché lo stesso codice vada sui quattro: l'indirizzo dei prodotti si compone con
+  `replace` (su MySQL `||` è un «o» e avrebbe scritto 1 senza errore); le pulizie di registro ed errori
+  prendono il massimo da una tabella derivata (MySQL non lascia leggere la tabella da cui cancella); la fine
+  dell'offerta è letta come data (`OfferEnd`; `OffertaFinoAl` resta il testo di prima, di sola lettura);
+  lo sconto delle offerte è una divisione intera anche su MySQL; il registro taglia i testi lunghi senza
+  spezzare un carattere; `global.psp` e la migrazione 009 di PostgreSQL passano date e non testi.
+- **Provato a mano dall'agente**: un giro di 166 risposte uguale su SQLite, PostgreSQL 18, MariaDB 11.8 e
+  MySQL 8.4 (negozio, ordine con la lettera, API, area col secondo fattore, prodotti, categorie, registro,
+  lavori), più 14 compere insieme su 5 pezzi e le scritture rifiutate a metà: stesso esito sui quattro.
+  Qui: giro intero coi tre server e Redis, 313 test, prove dal vivo 210, 10, 5, 285, risposte registrate
+  235 (al primo giro è caduta `errore-lenta.psp` su MySQL 8, il difetto noto; al secondo no).
+  `tests/attese` non è cambiato: su SQLite il sito fa ciò che faceva.
+- **Trovato, da decidere** (`DA_DECIDERE.md`): una richiesta con byte che non sono UTF-8 (`/cucina/%ff`,
+  un nome `%ff` all'ingresso, un carattere zero nel JSON) su SQLite dà 404, 401, 201; su PostgreSQL e in
+  parte su MySQL 503, con una riga d'errore nei registri che chiunque può provocare. È del motore, non
+  corretto.
+- **Da sapere**: `avvia.sh` scrive il suo `--db` e non serve per un altro server (i documenti danno il
+  comando diretto); ogni cambio dello schema va scritto in tre cartelle; su MySQL un avvio interrotto a
+  metà di una migrazione lascia le tabelle create. Manca ancora una prova automatica sui tre server (tappa 3).
+
 ## 2027-01-01 — Una cartella di migrazioni per server: l'attributo `driver` di `<migrations>`
 
 Prima di tre tappe chieste dall'utente (le migrazioni della bottega per PostgreSQL e MySQL; il codice è di un

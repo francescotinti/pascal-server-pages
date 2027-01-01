@@ -34,17 +34,18 @@ begin
   Db().ParamDateTime('q', Adesso());
   Db().ParamInteger('u', UtenteId);
   { ciò che arriva da fuori (un nome tentato) non deve poter riempire la base }
-  Db().ParamText('n', Copy(UtenteNome, 0, 40));
+  Db().ParamText('n', ShortenedText(UtenteNome, 40));
   Db().ParamText('a', Azione);
-  Db().ParamText('o', Copy(Oggetto, 0, 120));
-  Db().ParamText('d', Copy(Dettaglio, 0, 300));
+  Db().ParamText('o', ShortenedText(Oggetto, 120));
+  Db().ParamText('d', ShortenedText(Dettaglio, 300));
   Db().ParamText('i', Copy(Indirizzo, 0, 45));
   Db().Execute();
 end;
 
 procedure TRegistroDao.TieniLeUltime(Righe: Int);
 begin
-  Db().Prepare(BASE, 'delete from registro where id <= (select max(id) from registro) - :righe');
+  { il massimo in una tabella derivata: MySQL non lascia leggere, in una sottoquery, la tabella da cui si cancella }
+  Db().Prepare(BASE, 'delete from registro where id <= (select last_id from (select max(id) as last_id from registro) as latest) - :righe');
   Db().ParamInteger('righe', Righe);
   Db().Execute();
 end;
@@ -77,11 +78,17 @@ begin
 end;
 
 function TRegistroDao.Prossima(var Quando, UtenteNome, Azione, Oggetto, Dettaglio, Indirizzo: string): Boolean;
+var
+  Moment: TDateTime;
 begin
   Result := not Db().EOF();
   if not Result then
     Exit;
-  Quando := Db().Field('quando');
+  { come data e ora e non come testo: una colonna timestamp letta come testo avrebbe un'altra forma }
+  Quando := '';
+  Moment := MomentoDi('quando');
+  if Moment.Date.Year > 0 then
+    Quando := Moment.Date.ToString() + ' ' + Moment.Time.ToString();
   UtenteNome := Db().Field('utente_nome');
   Azione := Db().Field('azione');
   Oggetto := Db().Field('oggetto');

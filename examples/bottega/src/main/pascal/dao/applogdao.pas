@@ -47,7 +47,8 @@ end;
 
 procedure TAppLogDao.TieniLeUltime(Righe: Int);
 begin
-  Db().Prepare(Plan().Database, 'delete from app_logs where id <= (select max(id) from app_logs) - :righe');
+  { il massimo in una tabella derivata: MySQL non lascia leggere, in una sottoquery, la tabella da cui si cancella }
+  Db().Prepare(Plan().Database, 'delete from app_logs where id <= (select last_id from (select max(id) as last_id from app_logs) as latest) - :righe');
   Db().ParamInteger('righe', Righe);
   Db().Execute();
 end;

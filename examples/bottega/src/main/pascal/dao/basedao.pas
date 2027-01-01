@@ -26,6 +26,9 @@ type
     function FraMinuti(Minuti: Int): TDateTime;
     { La colonna come data e ora; la data zero (anno 0) se è nulla o vuota. }
     function MomentoDi(const Colonna: string): TDateTime;
+    { I primi MaxLength byte di Text, senza lasciare mezzo carattere in fondo: PostgreSQL e MySQL
+      rifiutano un testo che non è UTF-8 intero. }
+    function ShortenedText(const Text: string; MaxLength: Int): string;
   end;
 
 implementation
@@ -55,6 +58,19 @@ begin
   Result := MakeDateTime(MakeDate(0, 0, 0), MakeTime(0, 0, 0));
   if not Db().FieldIsNull(Colonna) and (Db().Field(Colonna) <> '') then
     Result := Db().FieldDateTime(Colonna);
+end;
+
+function TBaseDao.ShortenedText(const Text: string; MaxLength: Int): string;
+var
+  TextEnd: Int;
+begin
+  if Length(Text) <= MaxLength then
+    Exit(Text);
+  { il primo byte lasciato fuori è a metà di un carattere (10xxxxxx): si torna al suo inizio }
+  TextEnd := MaxLength;
+  while (TextEnd > 0) and ((Text[TextEnd] and 192) = 128) do
+    TextEnd := TextEnd - 1;
+  Result := Copy(Text, 0, TextEnd);
 end;
 
 end.

@@ -19,18 +19,23 @@ const
   { il prezzo in vigore oggi: quello d'offerta se oggi cade nel periodo dell'offerta }
   PREZZO_ORA = 'case when ' + IN_OFFERTA_OGGI + ' then {alias}.prezzo_offerta else {alias}.prezzo end';
   PROMOZIONE_ORA = 'case when ' + IN_OFFERTA_OGGI + ' then 1 else 0 end';
-  { lo sconto dell'offerta, in centesimi di prezzo: per mettere in fila le offerte }
-  SCONTO_OFFERTA = '({alias}.prezzo - {alias}.prezzo_offerta) * 100 / {alias}.prezzo';
+  { quanto toglie l'offerta: la differenza dal prezzo di listino, cento volte }
+  DISCOUNT_TIMES_HUNDRED = '({alias}.prezzo - {alias}.prezzo_offerta) * 100';
+  { lo sconto dell'offerta, in centesimi di prezzo: per mettere in fila le offerte. Tolto il resto,
+    la divisione è esatta: il numero è intero su ogni server (MySQL e MariaDB dividono due interi
+    coi decimali, e due offerte alla pari cambierebbero ordine) }
+  SCONTO_OFFERTA = '(' + DISCOUNT_TIMES_HUNDRED + ' - ' + DISCOUNT_TIMES_HUNDRED + ' % {alias}.prezzo) / {alias}.prezzo';
 
 type
   TProdotto = class(TPspBean)
   private
     FId, FPrezzo, FPrezzoAttuale, FGiacenza, FPesoG, FVenduti, FCategoriaId, FSconto: Int;
-    FNome, FDescrizione, FIndirizzo, FOffertaFinoAl, FColore, FSlug: string;
+    FNome, FDescrizione, FIndirizzo, FColore, FSlug: string;
     FInVendita, FPromozione: Boolean;
-    FArrivato: TDate;
+    FArrivato, FOfferEnd: TDate;
     FCategoriaLegata: TCategoria;
     function GetInOfferta: Boolean;
+    function GetOffertaFinoAl: string;
     function GetIndirizzo: string;
     function GetCategoria: string;
     function GetCategoriaSlug: string;
@@ -39,6 +44,8 @@ type
     { conservate o calcolate, mai mostrate alle viste né al JSON: servono a cercare e a ordinare }
     property Slug: string read FSlug write FSlug;
     property Arrivato: TDate read FArrivato write FArrivato;
+    { l'ultimo giorno dell'offerta; la data zero (anno 0) se non c'è: nella riga è NULL }
+    property OfferEnd: TDate read FOfferEnd write FOfferEnd;
     property Promozione: Boolean read FPromozione write FPromozione;
     property Sconto: Int read FSconto write FSconto;
     { l'indirizzo com'è nella riga: vuoto finché il prodotto non ha uno slug (Indirizzo, quello che
@@ -54,7 +61,8 @@ type
     property Prezzo: Int read FPrezzo write FPrezzo;
     property PrezzoAttuale: Int read FPrezzoAttuale write FPrezzoAttuale;
     property InOfferta: Boolean read GetInOfferta;
-    property OffertaFinoAl: string read FOffertaFinoAl write FOffertaFinoAl;
+    { l'ultimo giorno dell'offerta come lo mostrano le viste e il JSON, «2026-12-31»; '' se non c'è }
+    property OffertaFinoAl: string read GetOffertaFinoAl;
     property Giacenza: Int read FGiacenza write FGiacenza;
     property PesoG: Int read FPesoG write FPesoG;
     { quanti ne sono usciti negli ultimi trenta giorni: solo nell'elenco dei più venduti }
@@ -85,12 +93,11 @@ procedure TProdotto.Mapping(Into: TPspMapping);
 begin
   Into.Table('prodotti');
   { poche colonne hanno un nome diverso dalla proprietà }
-  Into.Column('OffertaFinoAl', 'offerta_al');
+  Into.Column('OfferEnd', 'offerta_al');
   Into.Column('IndirizzoScritto', 'indirizzo');
   { ciò che un prodotto nuovo non ha ancora resta NULL nella riga, non un testo vuoto }
   Into.EmptyIsNull('IndirizzoScritto');
   Into.EmptyIsNull('Slug');
-  Into.EmptyIsNull('OffertaFinoAl');
   { non è una colonna: la riempie chi conta le vendite }
   Into.Skip('Venduti');
   Into.Formula('PrezzoAttuale', PREZZO_ORA);
@@ -112,6 +119,13 @@ end;
 function TProdotto.GetInOfferta: Boolean;
 begin
   Result := FPrezzoAttuale < FPrezzo;
+end;
+
+function TProdotto.GetOffertaFinoAl: string;
+begin
+  Result := '';
+  if FOfferEnd.Year > 0 then
+    Result := FOfferEnd.ToString();
 end;
 
 function TProdotto.GetIndirizzo: string;

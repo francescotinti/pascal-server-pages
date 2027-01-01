@@ -67,7 +67,7 @@ when asked.
    ```pascal
      Into.Table('prodotti');
      { poche colonne hanno un nome diverso dalla proprietà }
-     Into.Column('OffertaFinoAl', 'offerta_al');
+     Into.Column('OfferEnd', 'offerta_al');
      { … }
      Into.EmptyIsNull('Slug');
      { … }
